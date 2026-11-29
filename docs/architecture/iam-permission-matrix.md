@@ -1,7 +1,7 @@
 # MEMORA IAM — RBAC v1 permission matrix
 
-- **Approval:** `APPROVED` by MEMORA user on **2026-10-15**. v1.1 `APPROVED` on **2026-11-13** (D-P-01, `docs/plans/active/operations-personalization.md`).
-- **Current totals (v1.1):** 6 roles, 48 permissions, 51 mappings. The older `rbac-v1.approved.json` spec (45/48) is not in the repository; `permissions.ts` is the source.
+- **Approval:** `APPROVED` by MEMORA user on **2026-10-15**. v1.1 `APPROVED` on **2026-11-13** (D-P-01, `docs/plans/active/operations-personalization.md`). v1.2 `APPROVED` on **2026-11-25** (D-AI-04, `docs/plans/active/experience-lightrag-consultation.md`).
+- **Current totals (v1.2):** 6 roles, 49 permissions, 52 mappings. The older `rbac-v1.approved.json` spec (45/48) is not in the repository; `permissions.ts` is the source.
 - **Runtime registry:** `libs/contracts/src/iam/permissions.ts`.
 - **Marker key:** `MEMORA_RBAC_V1_2026_10_15`.
 
@@ -27,9 +27,9 @@ There is **no ADMIN wildcard**. ADMIN has seven explicit grants. `IAM_SECURITY_A
 
 Existing role UUIDs must not be recreated. Seed inserts missing roles/permissions only.
 
-v1.1 adds `CUSTOMER` → `CONSENT_MANAGE_OWN` and `CUSTOMER` → `DESIGN_CHANGE_REQUEST_OWN`. Existing databases get them from IAM migration `20261113090000_iam_rbac_v1_1_personalization`, which is idempotent and does not re-activate or touch other rows. The marker key stays `MEMORA_RBAC_V1_2026_10_15`. A database that already holds a v1 marker reports a checksum mismatch in the bootstrap dry-run; that is expected, and the migration has already applied the delta.
+v1.1 adds `CUSTOMER` → `CONSENT_MANAGE_OWN` and `CUSTOMER` → `DESIGN_CHANGE_REQUEST_OWN`. Existing databases get them from IAM migration `20261113090000_iam_rbac_v1_1_personalization`, which is idempotent and does not re-activate or touch other rows. v1.2 adds `MANAGER` → `KNOWLEDGE_MANAGE` (consultation knowledge documents: upload, activate, deactivate, re-index; the same Manager may upload and activate, no separation of duties). Existing databases get it from IAM migration `20261125090000_iam_rbac_v1_2_knowledge`, which is idempotent in the same way. The marker key stays `MEMORA_RBAC_V1_2026_10_15`. A database that already holds a v1 marker reports a checksum mismatch in the bootstrap dry-run; that is expected, and the migration has already applied the delta.
 
-## Grants (51)
+## Grants (52)
 
 ### CUSTOMER (15)
 
@@ -39,9 +39,9 @@ v1.1 adds `CUSTOMER` → `CONSENT_MANAGE_OWN` and `CUSTOMER` → `DESIGN_CHANGE_
 
 `ORDER_READ_OPERATIONS`, `SOURCE_CAPTURE`, `DELIVERY_DISPATCH`, `RECIPIENT_VERIFY`, `HANDOVER_RECORD`, `CLAIM_CREATE_ON_BEHALF`, `CLAIM_INTAKE`
 
-### MANAGER (16)
+### MANAGER (17)
 
-`CATALOG_TEMPLATE_MANAGE`, `CATALOG_VARIANT_MANAGE`, `CATALOG_OPTION_MANAGE`, `INVENTORY_ALLOCATE`, `ORDER_READ_OPERATIONS`, `DESIGN_REVIEW`, `DESIGN_CHANGE_APPROVE`, `PRODUCTION_PLAN`, `PRODUCTION_ASSIGN`, `FINAL_QC`, `PRODUCTION_DISPOSITION`, `PRODUCTION_EXCEPTION_APPROVE`, `DELIVERY_ASSIGN`, `DELIVERY_REASSIGN`, `CLAIM_DECIDE`, `CLAIM_SERVICE_QUOTE_MANAGE`
+`CATALOG_TEMPLATE_MANAGE`, `CATALOG_VARIANT_MANAGE`, `CATALOG_OPTION_MANAGE`, `INVENTORY_ALLOCATE`, `ORDER_READ_OPERATIONS`, `DESIGN_REVIEW`, `DESIGN_CHANGE_APPROVE`, `PRODUCTION_PLAN`, `PRODUCTION_ASSIGN`, `FINAL_QC`, `PRODUCTION_DISPOSITION`, `PRODUCTION_EXCEPTION_APPROVE`, `DELIVERY_ASSIGN`, `DELIVERY_REASSIGN`, `CLAIM_DECIDE`, `CLAIM_SERVICE_QUOTE_MANAGE`, `KNOWLEDGE_MANAGE`
 
 ### JEWELER (2)
 
@@ -55,9 +55,9 @@ v1.1 adds `CUSTOMER` → `CONSENT_MANAGE_OWN` and `CUSTOMER` → `DESIGN_CHANGE_
 
 `IAM_USER_READ`, `IAM_USER_PROVISION`, `IAM_USER_STATUS_MANAGE`, `IAM_USER_ROLE_ASSIGN`, `IAM_RBAC_MANAGE`, `IAM_SECURITY_AUDIT_READ`, `DATA_RIGHTS_PROCESS`
 
-`ORDER_READ_OPERATIONS`, `RECIPIENT_VERIFY`, and `HANDOVER_RECORD` are granted to more than one role (51 mappings of 48 distinct codes).
+`ORDER_READ_OPERATIONS`, `RECIPIENT_VERIFY`, and `HANDOVER_RECORD` are granted to more than one role (52 mappings of 49 distinct codes).
 
-## Permission catalog (48)
+## Permission catalog (49)
 
 The **Business source** column cites the legacy six-flow numbering (for example `MF05-15`, `MF06-02`) used when RBAC v1 was approved. Map it to the current MF01–MF04 with [memora-backend-4-service.md](memora-backend-4-service.md) section 4.0. The citations are kept as recorded.
 
@@ -111,6 +111,7 @@ The **Business source** column cites the legacy six-flow numbering (for example 
 | MEMORY | `MEMORY_MANAGE_OWN` | Manage own memory | MF05-09 to MF05-12; user-approved RBAC v1 |
 | MEMORY | `MEMORY_SHARE_OWN` | Share own memory | MF05-12; MF05-21 to MF05-23; user-approved RBAC v1 |
 | MEMORY | `MEMORY_REVOKE_SHARE_OWN` | Revoke own memory share | MF05-12; MF05-22; user-approved RBAC v1 |
+| PLATFORM | `KNOWLEDGE_MANAGE` | Manage consultation knowledge | BM04 F-11; KNOW-001..007; D-AI-04; user-approved RBAC v1.2 |
 
 ## IAM CheckPermissions vs contextual authorization
 
