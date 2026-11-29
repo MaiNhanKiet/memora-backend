@@ -741,8 +741,15 @@ function composeAnswer(
   // stock" template.
   const withRef = products.refStatus !== '';
   let catalogShown = false;
+  // One knowledge query answers every KNOWLEDGE part of the turn: its text is written once.
+  let knowledgeShown = false;
   for (const part of decision.parts) {
-    const text = part.kind === 'KNOWLEDGE' ? (query?.answer.trim() ?? '') : '';
+    const isKnowledge = part.kind === 'KNOWLEDGE';
+    const text =
+      isKnowledge && !knowledgeShown ? (query?.answer.trim() ?? '') : '';
+    if (text !== '') {
+      knowledgeShown = true;
+    }
     if (products.searched && isCatalogPart(part, withRef)) {
       if (!catalogShown) {
         blocks.push(
@@ -756,8 +763,11 @@ function composeAnswer(
       }
     } else if (part.kind === 'TEMPLATE') {
       blocks.push(renderTemplate(part.template, language));
-    } else {
-      blocks.push(text !== '' ? text : noAnswerLine(language));
+    } else if (text !== '') {
+      blocks.push(text);
+    } else if (!knowledgeShown) {
+      blocks.push(noAnswerLine(language));
+      knowledgeShown = true;
     }
   }
   // A resolved template answers the question; no "did I understand you?" line.
@@ -1047,6 +1057,9 @@ interface ProductContext {
   unavailable: string[];
 }
 
+/** Gold karat ("18k", "14 kt", "24 karat") or a fineness number ("925", "750"). */
+const PURITY = /^(?:\d{1,2}\s*(?:k|kt|karat)|\d{3})$/i;
+
 /**
  * Unmatched values from /v1/analyze that really are missing from the catalog. A value that
  * contains or is contained in an offered option (for example `silver_925` vs `silver`) is a
@@ -1073,6 +1086,9 @@ export function unavailableOptions(
     if (
       value === '' ||
       value === 'none' ||
+      // The catalog options are metal types only ("gold"), so a purity ("18k", "925") is not
+      // a missing option.
+      PURITY.test(value) ||
       // A trait ("da ngăm") or the template name ("nhẫn signet") is not a missing option.
       excluded.some((t) => t.includes(value) || value.includes(t)) ||
       offered.some((o) => value.includes(o) || o.includes(value)) ||
