@@ -27,6 +27,9 @@ message FinalQcQueueItem {
   optional string qc_result_id = 7;
   repeated FinalQcReworkStep eligible_steps = 8;
   optional string work_order_status = 9;
+  optional string new_attempt_id = 10;
+  optional string new_work_order_id = 11;
+  optional string remake_reason = 12;
 }
 message FinalQcReworkStep {
   string step_id = 1;
@@ -63,7 +66,7 @@ message ApplyFinalQcDispositionRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string qc_result_id = 2;
   string disposition = 3;
-  string step_id = 4;
+  optional string step_id = 4;
   string reason = 5;
 }
 message ApplyFinalQcDispositionResponse {
@@ -72,6 +75,7 @@ message ApplyFinalQcDispositionResponse {
   string attempt_id = 3;
   string work_order_id = 4;
   string work_order_status = 5;
+  optional string new_attempt_id = 6;
 }
 message GetOrderFinalQcProofRequest {
   string order_id = 1;

@@ -9,6 +9,8 @@ import type {
   CreateWorkOrderRequest,
   AssignWorkOrderRequest,
   ListAssignedWorkOrdersRequest,
+  ProductionOrderRing,
+  VerifiedActor,
 } from '@app/contracts';
 import { CommerceOrderMilestonesClient } from '../../../../grpc/commerce-order-milestones.client';
 import {
@@ -17,6 +19,8 @@ import {
   PRODUCTION_MATERIALS,
   type WorkOrderRepository,
   type ProductionMaterials,
+  type ProductionPreparation,
+  type RemakePreparation,
   type JewelerAuthorization,
 } from './work-order.repository';
 
@@ -52,15 +56,58 @@ export class WorkOrderPlanningUseCases {
       routeId,
       managerId,
     );
+    return this.allocateAndPlan(input, actor, managerId);
+  }
+
+  prepareRemake(
+    orderId: string,
+    confirmationId: string,
+    sourceAttemptId: string,
+    ring: ProductionOrderRing,
+  ) {
+    return this.workOrders.prepareRemake(
+      orderId,
+      confirmationId,
+      sourceAttemptId,
+      ring,
+    );
+  }
+
+  planRemake(
+    preparation: RemakePreparation,
+    newAttemptId: string,
+    qcResultId: string,
+    actor: VerifiedActor,
+    managerId: string,
+  ) {
+    return this.allocateAndPlan(
+      { ...preparation, attemptId: newAttemptId },
+      actor,
+      managerId,
+      qcResultId,
+    );
+  }
+
+  private async allocateAndPlan(
+    input: ProductionPreparation,
+    actor: VerifiedActor,
+    managerId: string,
+    remakeQcResultId?: string,
+  ) {
     const { allocations } = await this.materials.allocate({
       actor,
-      orderId,
-      ringItemId,
-      ringItemVersionId: ring.ringItemVersionId,
+      orderId: input.orderId,
+      ringItemId: input.ring.ringItemId,
+      ringItemVersionId: input.ring.ringItemVersionId,
       attemptId: input.attemptId,
       lockId: input.lockId,
     });
-    return this.workOrders.plan(input, allocations ?? [], managerId);
+    return this.workOrders.plan(
+      input,
+      allocations ?? [],
+      managerId,
+      remakeQcResultId,
+    );
   }
 
   async assign(

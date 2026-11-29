@@ -40,7 +40,7 @@ export function ApiApplyFinalQcDisposition() {
   return applyDecorators(
     ApiBearerAuth(),
     ApiOperation({
-      summary: '[PRODU-024] Send a failed ring back to one production step',
+      summary: '[PRODU-024] Rework or remake a ring after failed Final QC',
     }),
     ApiSuccessResponse({ type: FinalQcDispositionResultDto, status: 200 }),
     ApiBadRequestResponse({
@@ -50,7 +50,8 @@ export function ApiApplyFinalQcDisposition() {
     ApiForbiddenResponse({ description: 'Permission is required' }),
     ApiNotFoundResponse({ description: 'Final QC result not found' }),
     ApiConflictResponse({
-      description: 'QC result or production state no longer permits rework',
+      description:
+        'QC or production state is invalid, materials are unsupported, or stock is insufficient',
     }),
     ApiServiceUnavailableResponse({
       description: 'Operations or Commerce is unavailable',

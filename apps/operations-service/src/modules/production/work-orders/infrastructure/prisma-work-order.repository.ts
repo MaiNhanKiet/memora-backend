@@ -13,6 +13,7 @@ import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
   ProductionPreparation,
+  RemakePreparation,
   WorkOrderRepository,
   StepWork,
 } from '../application/work-order.repository';
@@ -29,7 +30,8 @@ const WORK_INCLUDE = {
 } as const;
 type WorkRow = Prisma.work_ordersGetPayload<{ include: typeof WORK_INCLUDE }>;
 const REWORK_NUMBER_PREFIX = 'WO-RW-';
-const ORIGINAL_WORK_ORDER = { not: { startsWith: REWORK_NUMBER_PREFIX } };
+const REMAKE_NUMBER_PREFIX = 'WO-RM-';
+const PRIMARY_WORK_ORDER = { not: { startsWith: REWORK_NUMBER_PREFIX } };
 
 @Injectable()
 export class PrismaWorkOrderRepository implements WorkOrderRepository {
@@ -72,7 +74,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           ring_item_id: ring.ringItemId,
           claim_id: null,
           production_attempts: { attempt_type: 'ORIGINAL' },
-          work_order_no: ORIGINAL_WORK_ORDER,
+          work_order_no: PRIMARY_WORK_ORDER,
         },
         include: { work_order_steps: { orderBy: { sequence_no: 'asc' } } },
       });
@@ -179,18 +181,115 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     });
   }
 
+  async prepareRemake(
+    orderId: string,
+    confirmationId: string,
+    sourceAttemptId: string,
+    ring: ProductionOrderRing,
+  ): Promise<RemakePreparation> {
+    const roots = await this.prisma.work_orders.findMany({
+      where: {
+        order_id: orderId,
+        ring_item_id: ring.ringItemId,
+        claim_id: null,
+        production_attempt_id: sourceAttemptId,
+        work_order_no: PRIMARY_WORK_ORDER,
+        production_packages: {
+          is: {
+            status: 'CURRENT',
+            ring_item_id: ring.ringItemId,
+            ring_item_version_id: ring.ringItemVersionId,
+            template_variant_id: ring.templateVariantId,
+            design_locks: {
+              status: 'ACTIVE',
+              final_confirmation_id: confirmationId,
+              design_lock_items: {
+                some: {
+                  ring_item_id: ring.ringItemId,
+                  ring_item_version_id: ring.ringItemVersionId,
+                },
+              },
+            },
+          },
+        },
+      },
+      take: 2,
+      include: WORK_INCLUDE,
+    });
+    const [source] = roots;
+    if (
+      roots.length !== 1 ||
+      source.status !== 'COMPLETED' ||
+      !source.production_packages
+    ) {
+      throw new ConflictException(
+        'The locked primary Work Order is required for remake',
+      );
+    }
+    const steps = source.work_order_steps.map((step) => {
+      const snapshot = step.step_snapshot_json;
+      if (
+        step.status !== 'COMPLETED' ||
+        step.required_permission_code !== 'PRODUCTION_STEP_EXECUTE' ||
+        !snapshot ||
+        typeof snapshot !== 'object' ||
+        Array.isArray(snapshot)
+      )
+        throw new ConflictException(
+          'The locked production steps are incomplete',
+        );
+      return {
+        code: step.step_code,
+        name: step.step_name,
+        sequenceNo: step.sequence_no,
+        instructions:
+          typeof snapshot.instructions === 'string'
+            ? snapshot.instructions
+            : undefined,
+        requiredSkills: readRequiredSkills(step.required_skills_snapshot_json),
+      };
+    });
+    const codes = steps.map((step) => step.code);
+    if (
+      codes[0] !== 'PREPARE' ||
+      codes.at(-1) !== 'FINISHING' ||
+      new Set(codes).size !== codes.length ||
+      codes.some((code) => code.includes('LASER') || code.includes('ENGRAV')) ||
+      (ring.standardSize !== ring.targetSize && !codes.includes('RESIZE')) ||
+      Boolean(ring.gemstones?.length) !== codes.includes('GEMSTONE_SETTING')
+    )
+      throw new ConflictException(
+        'The locked route cannot be used for this remake',
+      );
+
+    return {
+      orderId,
+      lockId: source.production_packages.design_lock_id,
+      packageId: source.production_packages.id,
+      routeId: source.production_route_id,
+      routeVersion: source.route_version_no,
+      sourceWorkOrderId: source.id,
+      ring,
+      steps,
+    };
+  }
+
   plan(
     input: ProductionPreparation,
     materials: ProductionMaterialAllocation[],
     managerId: string,
+    remakeQcResultId?: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
       await this.lockProduction(tx, input.orderId);
+      const workOrderNo = remakeQcResultId
+        ? REMAKE_NUMBER_PREFIX + remakeQcResultId
+        : undefined;
       const previous = await tx.work_orders.findFirst({
         where: {
           production_attempt_id: input.attemptId,
           claim_id: null,
-          work_order_no: ORIGINAL_WORK_ORDER,
+          work_order_no: workOrderNo ?? PRIMARY_WORK_ORDER,
         },
         include: WORK_INCLUDE,
       });
@@ -217,6 +316,8 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         throw new ConflictException(
           'The Production Package is no longer current',
         );
+      if (remakeQcResultId)
+        await this.requirePendingRemake(tx, input, remakeQcResultId);
       const materialKinds = ['RING_BLANK', 'GEMSTONE', 'CERTIFIED_GEMSTONE'];
       if (
         !materials.length ||
@@ -228,6 +329,31 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         throw new ConflictException(
           'Work Order material allocation is incomplete',
         );
+      }
+      if (remakeQcResultId) {
+        const blankQuantity = materials
+          .filter((row) => row.kind === 'RING_BLANK')
+          .reduce((total, row) => total + row.quantity, 0);
+        const gemstoneQuantity = materials
+          .filter((row) => row.kind === 'GEMSTONE')
+          .reduce((total, row) => total + row.quantity, 0);
+        const expectedGemstones = (input.ring.gemstones ?? []).reduce(
+          (total, gem) => total + gem.quantity,
+          0,
+        );
+        if (
+          materials.some(
+            (row) =>
+              row.kind === 'CERTIFIED_GEMSTONE' ||
+              !Number.isInteger(row.quantity) ||
+              row.quantity <= 0,
+          ) ||
+          blankQuantity !== 1 ||
+          gemstoneQuantity !== expectedGemstones
+        )
+          throw new ConflictException(
+            'Remake material allocation does not match the locked ring',
+          );
       }
       const ring = {
         targetSize: input.ring.targetSize,
@@ -241,7 +367,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       };
       const row = await tx.work_orders.create({
         data: {
-          work_order_no: `WO-${randomUUID()}`,
+          work_order_no: workOrderNo ?? `WO-${randomUUID()}`,
           order_id: input.orderId,
           ring_item_id: input.ring.ringItemId,
           production_attempt_id: input.attemptId,
@@ -277,6 +403,46 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       });
       return this.response(row);
     });
+  }
+
+  private async requirePendingRemake(
+    tx: Prisma.TransactionClient,
+    input: ProductionPreparation,
+    qcResultId: string,
+  ) {
+    await tx.$queryRaw`SELECT id FROM production.production_attempts WHERE id = ${input.attemptId}::uuid FOR UPDATE`;
+    const latest = await tx.production_attempts.findFirst({
+      where: {
+        ring_item_id: input.ring.ringItemId,
+        claim_id: null,
+        attempt_type: { in: ['ORIGINAL', 'REMAKE'] },
+      },
+      orderBy: { attempt_no: 'desc' },
+    });
+    const source = await tx.qc_results.findUnique({
+      where: { id: qcResultId },
+      select: {
+        production_attempt_id: true,
+        disposition: true,
+        result: true,
+        ring_item_id: true,
+        qc_type: true,
+        claim_id: true,
+      },
+    });
+    if (
+      latest?.id !== input.attemptId ||
+      latest.attempt_type !== 'REMAKE' ||
+      latest.status !== 'CREATED' ||
+      !source ||
+      source.qc_type !== 'FINAL' ||
+      source.claim_id ||
+      source.disposition !== 'REMAKE' ||
+      source.result !== 'FAIL' ||
+      source.production_attempt_id !== latest.parent_attempt_id ||
+      source.ring_item_id !== input.ring.ringItemId
+    )
+      throw new ConflictException('Remake is no longer awaiting a Work Order');
   }
 
   assign(
@@ -377,12 +543,15 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     return this.response(work);
   }
 
-  async findReworkStartTarget(workOrderId: string, jewelerId: string) {
+  async findCorrectionStartTarget(workOrderId: string, jewelerId: string) {
     const work = await this.prisma.work_orders.findFirst({
       where: {
         id: workOrderId,
         claim_id: null,
-        work_order_no: { startsWith: REWORK_NUMBER_PREFIX },
+        OR: [
+          { work_order_no: { startsWith: REWORK_NUMBER_PREFIX } },
+          { production_attempts: { attempt_type: 'REMAKE' } },
+        ],
         work_order_assignments: {
           some: { jeweler_user_id: jewelerId, status: 'ACTIVE' },
         },
@@ -413,14 +582,15 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     };
   }
 
-  start(workOrderId: string, jewelerId: string, reworkAuthorized = false) {
+  start(workOrderId: string, jewelerId: string, correctionAuthorized = false) {
     return this.prisma.$transaction(async (tx) => {
       await this.lockWorkAttempt(tx, workOrderId);
       const work = await this.lockWork(tx, workOrderId, jewelerId);
       const rework = work.work_order_no.startsWith(REWORK_NUMBER_PREFIX);
-      if (rework && !reworkAuthorized)
+      const remake = work.production_attempts.attempt_type === 'REMAKE';
+      if ((rework || remake) && !correctionAuthorized)
         throw new ConflictException(
-          'Revalidate the order before starting rework',
+          'Revalidate the order before starting the correction Work Order',
         );
       if (work.started_at && ['IN_PROGRESS', 'COMPLETED'].includes(work.status))
         return this.response(work);

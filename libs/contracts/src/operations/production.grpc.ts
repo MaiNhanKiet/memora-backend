@@ -208,6 +208,7 @@ export const FINAL_QC_QUEUE_STATUSES = [
   'AWAITING_QC',
   'AWAITING_DISPOSITION',
   'REWORK_IN_PROGRESS',
+  'REMAKE_IN_PROGRESS',
 ] as const;
 export type FinalQcQueueStatus = (typeof FINAL_QC_QUEUE_STATUSES)[number];
 
@@ -228,6 +229,9 @@ export interface FinalQcQueueItem {
   qcResultId?: string;
   eligibleSteps?: FinalQcReworkStep[];
   workOrderStatus?: string;
+  newAttemptId?: string;
+  newWorkOrderId?: string;
+  remakeReason?: string;
 }
 export interface FinalQcReworkStep {
   stepId: string;
@@ -260,17 +264,20 @@ export interface RecordFinalQcResponse {
   result: string;
   orderStatus: string;
 }
+export type FinalQcDisposition = 'REWORK' | 'REMAKE';
+
 export interface ApplyFinalQcDispositionRequest {
   actor: VerifiedActor;
   qcResultId: string;
-  disposition: 'REWORK';
-  stepId: string;
+  disposition: FinalQcDisposition;
+  stepId?: string;
   reason: string;
 }
 export interface ApplyFinalQcDispositionResponse {
   qcResultId: string;
-  disposition: 'REWORK';
+  disposition: FinalQcDisposition;
   attemptId: string;
+  newAttemptId?: string;
   workOrderId: string;
   workOrderStatus: string;
 }

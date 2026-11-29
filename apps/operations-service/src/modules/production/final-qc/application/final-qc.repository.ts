@@ -17,11 +17,20 @@ export interface RecordFinalQcInput {
   notes?: string;
 }
 
-export interface ReworkFinalQcInput {
+export interface FinalQcDispositionInput {
   qcResultId: string;
   managerId: string;
-  stepId: string;
   reason: string;
+}
+
+export interface ReworkFinalQcInput extends FinalQcDispositionInput {
+  stepId: string;
+}
+
+export interface RemakeDecision {
+  newAttemptId: string;
+  managerId: string;
+  workOrder?: { id: string; status: string };
 }
 
 export interface FinalQcTarget {
@@ -51,6 +60,12 @@ export interface FinalQcRepository {
     target: FinalQcTarget,
     canCreate: boolean,
   ): Promise<ApplyFinalQcDispositionResponse>;
+  beginRemake(
+    input: FinalQcDispositionInput,
+    target: FinalQcTarget,
+    sourceWorkOrderId: string,
+    canCreate: boolean,
+  ): Promise<RemakeDecision>;
   getProof(
     orderId: string,
     finalConfirmationId: string,

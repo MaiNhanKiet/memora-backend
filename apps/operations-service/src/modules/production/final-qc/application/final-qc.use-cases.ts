@@ -13,8 +13,10 @@ import {
   type RecordFinalQcRequest,
 } from '@app/contracts';
 import { CommerceOrderMilestonesClient } from '../../../../grpc/commerce-order-milestones.client';
+import { WorkOrderPlanningUseCases } from '../../work-orders/application/work-order-planning.use-cases';
 import {
   FINAL_QC_REPOSITORY,
+  type FinalQcDispositionInput,
   type FinalQcRepository,
   type FinalQcTarget,
 } from './final-qc.repository';
@@ -24,6 +26,7 @@ export class FinalQcUseCases {
   constructor(
     @Inject(FINAL_QC_REPOSITORY) private readonly repository: FinalQcRepository,
     private readonly orders: CommerceOrderMilestonesClient,
+    private readonly workOrders: WorkOrderPlanningUseCases,
   ) {}
 
   queue({
@@ -103,34 +106,102 @@ export class FinalQcUseCases {
   }
 
   async applyDisposition(
-    { qcResultId, disposition, stepId, reason }: ApplyFinalQcDispositionRequest,
+    {
+      qcResultId,
+      disposition,
+      stepId,
+      reason,
+      actor,
+    }: ApplyFinalQcDispositionRequest,
     managerId: string,
   ) {
     const normalizedReason = reason?.trim();
     if (
       !isUUID(qcResultId) ||
-      disposition !== 'REWORK' ||
-      !isUUID(stepId) ||
       !normalizedReason ||
       normalizedReason.length > 1000
     ) {
-      throw new BadRequestException(
-        'Invalid Final QC disposition, step or reason',
+      throw new BadRequestException('Invalid Final QC disposition or reason');
+    }
+    const input: FinalQcDispositionInput = {
+      qcResultId: qcResultId.toLowerCase(),
+      managerId,
+      reason: normalizedReason,
+    };
+    if (
+      disposition === 'REWORK' &&
+      typeof stepId === 'string' &&
+      isUUID(stepId)
+    ) {
+      const target = await this.repository.findDispositionTarget(
+        input.qcResultId,
+      );
+      const order = await this.getLockedOrder(target);
+      return this.repository.applyDisposition(
+        { ...input, stepId: stepId.toLowerCase() },
+        target,
+        order.status === 'IN_PRODUCTION',
       );
     }
-    const sourceId = qcResultId.toLowerCase();
-    const target = await this.repository.findDispositionTarget(sourceId);
-    const order = await this.getLockedOrder(target);
-    return this.repository.applyDisposition(
-      {
-        qcResultId: sourceId,
-        managerId,
-        stepId: stepId.toLowerCase(),
-        reason: normalizedReason,
-      },
-      target,
-      order.status === 'IN_PRODUCTION',
+    if (disposition !== 'REMAKE' || stepId !== undefined) {
+      throw new BadRequestException(
+        'REWORK requires a step ID and REMAKE cannot specify one',
+      );
+    }
+
+    const target = await this.repository.findDispositionTarget(
+      input.qcResultId,
     );
+    const [order, production] = await Promise.all([
+      this.getLockedOrder(target),
+      this.orders.getProductionContext(target.orderId),
+    ]);
+    const ring = production.items?.find(
+      (item) =>
+        item.ringItemId === target.ringItemId &&
+        item.ringItemVersionId === target.ringItemVersionId,
+    );
+    if (
+      production.finalConfirmationId !== target.finalConfirmationId ||
+      !ring ||
+      ring.gemstones?.some((gem) => gem.certifiedGemstoneId)
+    ) {
+      throw new ConflictException(
+        'Remake requires a confirmed ring with a blank and ordinary stones only',
+      );
+    }
+
+    const preparation = await this.workOrders.prepareRemake(
+      target.orderId,
+      target.finalConfirmationId,
+      target.attemptId,
+      ring,
+    );
+    const decision = await this.repository.beginRemake(
+      input,
+      target,
+      preparation.sourceWorkOrderId,
+      order.status === 'IN_PRODUCTION' && production.status === 'IN_PRODUCTION',
+    );
+    let work = decision.workOrder;
+    if (!work) {
+      const planned = await this.workOrders.planRemake(
+        preparation,
+        decision.newAttemptId,
+        input.qcResultId,
+        actor,
+        decision.managerId,
+      );
+      work = { id: planned.workOrderId, status: planned.status };
+    }
+    return {
+      qcResultId: input.qcResultId,
+      disposition: 'REMAKE' as const,
+      attemptId: target.attemptId,
+      newAttemptId: decision.newAttemptId,
+      workOrderId: work.id,
+      workOrderStatus: work.status,
+    };
   }
 
   private async getLockedOrder(target: FinalQcTarget) {

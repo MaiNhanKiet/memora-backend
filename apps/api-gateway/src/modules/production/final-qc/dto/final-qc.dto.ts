@@ -12,10 +12,12 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import {
   FINAL_QC_QUEUE_STATUSES,
+  type FinalQcDisposition,
   type FinalQcQueueStatus,
 } from '@app/contracts';
 
@@ -143,6 +145,20 @@ export class FinalQcQueueItemDto {
 
   @ApiPropertyOptional({ enum: ['PLANNED', 'ASSIGNED', 'IN_PROGRESS'] })
   workOrderStatus?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'New REMAKE attempt' })
+  newAttemptId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Work Order on the REMAKE attempt, when planned',
+  })
+  newWorkOrderId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Recorded reason to use when retrying REMAKE',
+  })
+  remakeReason?: string;
 }
 
 export class FinalQcQueueDto {
@@ -160,13 +176,20 @@ export class FinalQcQueueDto {
 }
 
 export class ApplyFinalQcDispositionDto {
-  @ApiProperty({ enum: ['REWORK'] })
-  @IsIn(['REWORK'])
-  disposition!: 'REWORK';
+  @ApiProperty({ enum: ['REWORK', 'REMAKE'] })
+  @IsIn(['REWORK', 'REMAKE'])
+  disposition!: FinalQcDisposition;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Required for REWORK. Omit for REMAKE.',
+  })
+  @ValidateIf(
+    (body: ApplyFinalQcDispositionDto, value: unknown) =>
+      body.disposition === 'REWORK' || value !== undefined,
+  )
   @IsUUID()
-  stepId!: string;
+  stepId?: string;
 
   @ApiProperty({ maxLength: 1000 })
   @Transform(({ value }: { value: unknown }) =>
@@ -182,11 +205,17 @@ export class FinalQcDispositionResultDto {
   @ApiProperty({ format: 'uuid' })
   qcResultId!: string;
 
-  @ApiProperty({ enum: ['REWORK'] })
-  disposition!: 'REWORK';
+  @ApiProperty({ enum: ['REWORK', 'REMAKE'] })
+  disposition!: FinalQcDisposition;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Production attempt of the source Final QC',
+  })
   attemptId!: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Present for REMAKE' })
+  newAttemptId?: string;
 
   @ApiProperty({ format: 'uuid' })
   workOrderId!: string;

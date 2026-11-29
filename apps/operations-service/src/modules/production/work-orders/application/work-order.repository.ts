@@ -53,6 +53,13 @@ export interface ProductionPreparation {
   steps: PlannedStep[];
 }
 
+export interface RemakePreparation extends Omit<
+  ProductionPreparation,
+  'attemptId'
+> {
+  sourceWorkOrderId: string;
+}
+
 export interface StepWork {
   orderId: string;
   ringItemId: string;
@@ -69,10 +76,17 @@ export interface WorkOrderRepository {
     routeId: string,
     managerId: string,
   ): Promise<ProductionPreparation>;
+  prepareRemake(
+    orderId: string,
+    confirmationId: string,
+    sourceAttemptId: string,
+    ring: ProductionOrderRing,
+  ): Promise<RemakePreparation>;
   plan(
     input: ProductionPreparation,
     materials: ProductionMaterialAllocation[],
     managerId: string,
+    remakeQcResultId?: string,
   ): Promise<ProductionWorkOrder>;
   assign(
     workOrderId: string,
@@ -87,7 +101,7 @@ export interface WorkOrderRepository {
     limit: number,
   ): Promise<ListAssignedWorkOrdersResponse>;
   get(workOrderId: string, jewelerId: string): Promise<ProductionWorkOrder>;
-  findReworkStartTarget(
+  findCorrectionStartTarget(
     workOrderId: string,
     jewelerId: string,
   ): Promise<{
@@ -100,7 +114,7 @@ export interface WorkOrderRepository {
   start(
     workOrderId: string,
     jewelerId: string,
-    reworkAuthorized?: boolean,
+    correctionAuthorized?: boolean,
   ): Promise<ProductionWorkOrder>;
   getStep(
     workOrderId: string,

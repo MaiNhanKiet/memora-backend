@@ -14,9 +14,11 @@ import type {
   ListFinalQcQueueResponse,
 } from '@app/contracts';
 import type {
+  FinalQcDispositionInput,
   FinalQcRepository,
   FinalQcTarget,
   RecordFinalQcInput,
+  RemakeDecision,
   ReworkFinalQcInput,
 } from '../application/final-qc.repository';
 
@@ -40,6 +42,7 @@ interface Candidate {
 }
 
 const REWORK_NUMBER_PREFIX = 'WO-RW-';
+const REMAKE_NUMBER_PREFIX = 'WO-RM-';
 
 // Keep one row per locked ring. A missing or incomplete round must block handover.
 const CANDIDATES = Prisma.sql`
@@ -53,7 +56,8 @@ const CANDIDATES = Prisma.sql`
   FROM production.design_locks AS lock
   JOIN production.design_lock_items AS item ON item.design_lock_id = lock.id
   LEFT JOIN LATERAL (
-    SELECT a.id, a.status FROM production.production_attempts AS a
+    SELECT a.id, a.status, a.attempt_type, a.parent_attempt_id
+    FROM production.production_attempts AS a
     WHERE a.ring_item_id = item.ring_item_id AND a.claim_id IS NULL
       AND a.attempt_type IN ('ORIGINAL', 'REMAKE')
     ORDER BY a.attempt_no DESC, a.created_at DESC, a.id DESC LIMIT 1
@@ -68,6 +72,20 @@ const CANDIDATES = Prisma.sql`
         AND p.design_lock_id = lock.id AND p.ring_item_id = item.ring_item_id
         AND p.ring_item_version_id = item.ring_item_version_id AND p.status = 'CURRENT'
         AND NOT starts_with(w.work_order_no, ${REWORK_NUMBER_PREFIX})
+        AND (attempt.attempt_type = 'ORIGINAL' OR EXISTS (
+          SELECT 1 FROM production.qc_results AS decision
+          JOIN production.production_attempts AS parent ON parent.id = decision.production_attempt_id
+          JOIN production.work_orders AS source ON source.id = decision.work_order_id
+          WHERE decision.production_attempt_id = attempt.parent_attempt_id
+            AND decision.ring_item_id = item.ring_item_id AND decision.claim_id IS NULL
+            AND decision.qc_type = 'FINAL' AND decision.result = 'FAIL' AND decision.disposition = 'REMAKE'
+            AND parent.status = 'FAILED' AND parent.ring_item_id = item.ring_item_id AND parent.claim_id IS NULL
+            AND source.status = 'COMPLETED' AND source.claim_id IS NULL
+            AND source.order_id = lock.order_id AND source.ring_item_id = item.ring_item_id
+            AND source.production_attempt_id = parent.id
+            AND source.production_package_id = w.production_package_id
+            AND w.work_order_no = ${REMAKE_NUMBER_PREFIX} || decision.id::text
+        ))
     ), rounds AS (
       SELECT id, status, production_package_id, ARRAY[id] AS path, NULL::uuid AS source_qc_id
       FROM roots WHERE (SELECT count(*) FROM roots) = 1
@@ -128,6 +146,8 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     limit: number,
     status: FinalQcQueueStatus,
   ): Promise<ListFinalQcQueueResponse> {
+    if (status === 'REMAKE_IN_PROGRESS')
+      return this.queueRemakes(orderId, page, limit);
     const filters = {
       AWAITING_QC: Prisma.sql`${QC_ELIGIBLE} AND qc_count = 0`,
       AWAITING_DISPOSITION: Prisma.sql`
@@ -201,6 +221,72 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     );
   }
 
+  private async queueRemakes(
+    orderId: string | undefined,
+    page: number,
+    limit: number,
+  ): Promise<ListFinalQcQueueResponse> {
+    const eligible = Prisma.sql`
+      SELECT
+        candidate.order_id AS "orderId", candidate.ring_item_id AS "ringItemId",
+        candidate.ring_item_version_id AS "ringItemVersionId",
+        parent.id AS "attemptId", source.id AS "workOrderId", decision.id AS "qcResultId",
+        remake.id AS "newAttemptId", remake.reason AS "remakeReason",
+        candidate.work_order_id AS "newWorkOrderId", candidate.work_order_status AS "workOrderStatus"
+      FROM (${CANDIDATES}) AS candidate
+      JOIN production.production_attempts AS remake
+        ON remake.id = candidate.attempt_id AND remake.attempt_type = 'REMAKE'
+      JOIN production.production_attempts AS parent
+        ON parent.id = remake.parent_attempt_id AND parent.ring_item_id = candidate.ring_item_id
+        AND parent.status = 'FAILED' AND parent.claim_id IS NULL
+      JOIN production.qc_results AS decision
+        ON decision.production_attempt_id = parent.id AND decision.ring_item_id = candidate.ring_item_id
+        AND decision.qc_type = 'FINAL' AND decision.result = 'FAIL' AND decision.disposition = 'REMAKE'
+        AND decision.claim_id IS NULL
+      JOIN production.work_orders AS source
+        ON source.id = decision.work_order_id AND source.production_attempt_id = parent.id
+        AND source.order_id = candidate.order_id AND source.ring_item_id = candidate.ring_item_id
+        AND source.claim_id IS NULL AND source.status = 'COMPLETED'
+      JOIN production.production_packages AS package
+        ON package.id = source.production_package_id AND package.status = 'CURRENT'
+        AND package.design_lock_id = candidate.lock_id AND package.ring_item_id = candidate.ring_item_id
+        AND package.ring_item_version_id = candidate.ring_item_version_id
+      WHERE candidate.source_qc_id IS NULL AND (
+        (remake.status = 'CREATED' AND candidate.work_order_id IS NULL)
+        OR candidate.work_order_status IN ('PLANNED','ASSIGNED','IN_PROGRESS')
+      )
+      ${orderId ? Prisma.sql`AND candidate.order_id = ${orderId}::uuid` : Prisma.empty}
+    `;
+    const [rows, counts] = await this.prisma.$transaction(
+      [
+        this.prisma.$queryRaw<
+          (Omit<FinalQcQueueItem, 'newWorkOrderId' | 'workOrderStatus'> & {
+            newWorkOrderId: string | null;
+            workOrderStatus: string | null;
+          })[]
+        >`
+        ${eligible}
+        ORDER BY candidate.order_id, candidate.ring_item_id LIMIT ${limit} OFFSET ${(page - 1) * limit}
+      `,
+        this.prisma.$queryRaw<
+          { total: number }[]
+        >`SELECT count(*)::int AS total FROM (${eligible}) AS queue`,
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+    return {
+      items: rows.map((row) => ({
+        ...row,
+        status: 'REMAKE_IN_PROGRESS',
+        newWorkOrderId: row.newWorkOrderId ?? undefined,
+        workOrderStatus: row.workOrderStatus ?? undefined,
+      })),
+      page,
+      limit,
+      total: counts[0]?.total ?? 0,
+    };
+  }
+
   async findTarget(attemptId: string): Promise<FinalQcTarget> {
     const attempt = await this.prisma.production_attempts.findUnique({
       where: { id: attemptId },
@@ -213,25 +299,47 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
   async findDispositionTarget(qcResultId: string): Promise<FinalQcTarget> {
     const source = await this.prisma.qc_results.findUnique({
       where: { id: qcResultId },
-      select: {
-        production_attempt_id: true,
-        qc_type: true,
-        claim_id: true,
-        result: true,
+      include: {
+        work_orders: {
+          include: {
+            production_packages: {
+              include: { design_locks: true },
+            },
+          },
+        },
       },
     });
     if (!source) throw new NotFoundException('Final QC result not found');
+    const work = source.work_orders;
+    const pkg = work?.production_packages;
+    const lock = pkg?.design_locks;
     if (
       source.qc_type !== 'FINAL' ||
       source.claim_id ||
-      source.result !== 'FAIL'
-    )
+      source.result !== 'FAIL' ||
+      !work ||
+      work.claim_id ||
+      work.status !== 'COMPLETED' ||
+      work.production_attempt_id !== source.production_attempt_id ||
+      work.ring_item_id !== source.ring_item_id ||
+      !pkg ||
+      pkg.status !== 'CURRENT' ||
+      pkg.ring_item_id !== source.ring_item_id ||
+      !lock ||
+      lock.status !== 'ACTIVE' ||
+      lock.order_id !== work.order_id
+    ) {
       throw new ConflictException(
-        'Only a failed production Final QC can be reworked',
+        'Only a failed Final QC on a locked production Work Order permits disposition',
       );
-    return this.getTarget(
-      await this.getCandidate(this.prisma, source.production_attempt_id),
-    );
+    }
+    return {
+      attemptId: source.production_attempt_id,
+      orderId: lock.order_id,
+      finalConfirmationId: lock.final_confirmation_id,
+      ringItemId: source.ring_item_id,
+      ringItemVersionId: pkg.ring_item_version_id,
+    };
   }
 
   record(
@@ -433,6 +541,151 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
       });
       return this.dispositionResponse(input.qcResultId, work);
     });
+  }
+
+  beginRemake(
+    input: FinalQcDispositionInput,
+    target: FinalQcTarget,
+    sourceWorkOrderId: string,
+    canCreate: boolean,
+  ): Promise<RemakeDecision> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('production-lock:' || ${target.orderId}::uuid::text, 0))`;
+      await this.lockAttempt(tx, target.attemptId);
+      const source = await tx.qc_results.findUnique({
+        where: { id: input.qcResultId },
+        include: { work_orders: { select: { production_package_id: true } } },
+      });
+      if (
+        !source?.work_orders ||
+        source.production_attempt_id !== target.attemptId ||
+        source.ring_item_id !== target.ringItemId ||
+        source.claim_id ||
+        source.qc_type !== 'FINAL' ||
+        source.result !== 'FAIL'
+      )
+        throw new ConflictException('Final QC is no longer open for remake');
+      if (source.disposition === 'REMAKE') {
+        return this.resumeRemake(
+          tx,
+          input,
+          target,
+          source.work_orders.production_package_id,
+          canCreate,
+        );
+      }
+
+      const candidate = await this.getCandidate(tx, target.attemptId, target);
+      if (
+        !canCreate ||
+        candidate.attempt_status !== 'AWAITING_QC' ||
+        candidate.work_order_status !== 'COMPLETED' ||
+        candidate.work_order_path[0] !== sourceWorkOrderId ||
+        candidate.qc_count !== 1 ||
+        !candidate.qc_matches_ring ||
+        candidate.qc_id !== source.id ||
+        source.disposition !== null
+      )
+        throw new ConflictException('Final QC is no longer open for remake');
+
+      const { _max } = await tx.production_attempts.aggregate({
+        where: { ring_item_id: target.ringItemId },
+        _max: { attempt_no: true },
+      });
+      const remake = await tx.production_attempts.create({
+        data: {
+          ring_item_id: target.ringItemId,
+          parent_attempt_id: target.attemptId,
+          attempt_no: (_max.attempt_no ?? 0) + 1,
+          attempt_type: 'REMAKE',
+          reason: input.reason,
+          created_by_user_id: input.managerId,
+        },
+        select: { id: true },
+      });
+      await tx.production_attempts.update({
+        where: { id: target.attemptId },
+        data: { status: 'FAILED', completed_at: new Date() },
+      });
+      await tx.qc_results.update({
+        where: { id: source.id },
+        data: { disposition: 'REMAKE' },
+      });
+      return { newAttemptId: remake.id, managerId: input.managerId };
+    });
+  }
+
+  private async resumeRemake(
+    tx: Prisma.TransactionClient,
+    input: FinalQcDispositionInput,
+    target: FinalQcTarget,
+    packageId: string | null,
+    canCreate: boolean,
+  ): Promise<RemakeDecision> {
+    const children = await tx.production_attempts.findMany({
+      where: {
+        parent_attempt_id: target.attemptId,
+        ring_item_id: target.ringItemId,
+        attempt_type: 'REMAKE',
+        claim_id: null,
+      },
+      take: 2,
+    });
+    const [remake] = children;
+    if (
+      !remake ||
+      children.length !== 1 ||
+      !remake.created_by_user_id ||
+      remake.reason !== input.reason
+    )
+      throw new ConflictException(
+        'Final QC already has a different remake decision',
+      );
+
+    const work = await tx.work_orders.findUnique({
+      where: { work_order_no: REMAKE_NUMBER_PREFIX + input.qcResultId },
+      select: {
+        id: true,
+        status: true,
+        order_id: true,
+        ring_item_id: true,
+        claim_id: true,
+        production_attempt_id: true,
+        production_package_id: true,
+      },
+    });
+    const result = {
+      newAttemptId: remake.id,
+      managerId: remake.created_by_user_id,
+    };
+    if (work) {
+      if (
+        work.claim_id ||
+        work.production_attempt_id !== remake.id ||
+        work.ring_item_id !== target.ringItemId ||
+        work.order_id !== target.orderId ||
+        !packageId ||
+        work.production_package_id !== packageId
+      )
+        throw new ConflictException(
+          'Stored Work Order does not match the remake decision',
+        );
+      return { ...result, workOrder: { id: work.id, status: work.status } };
+    }
+
+    const [current] = await tx.production_attempts.findMany({
+      where: {
+        ring_item_id: target.ringItemId,
+        claim_id: null,
+        attempt_type: { in: ['ORIGINAL', 'REMAKE'] },
+      },
+      orderBy: { attempt_no: 'desc' },
+      take: 1,
+      select: { id: true },
+    });
+    if (!canCreate || remake.status !== 'CREATED' || current?.id !== remake.id)
+      throw new ConflictException('Remake is no longer awaiting materials');
+    return result;
   }
 
   async getProof(
