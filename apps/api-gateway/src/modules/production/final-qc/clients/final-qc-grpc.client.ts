@@ -4,6 +4,7 @@ import type { ClientGrpc } from '@nestjs/microservices';
 import {
   PRODUCTION_SERVICE_NAME,
   type ProductionServiceClient,
+  type ApplyFinalQcDispositionRequest,
   type ListFinalQcQueueRequest,
   type RecordFinalQcRequest,
 } from '@app/contracts';
@@ -36,6 +37,12 @@ export class FinalQcGrpcClient
   listFinalQcQueue(request: ListFinalQcQueueRequest) {
     return this.unary((metadata) =>
       this.service.listFinalQcQueue(request, metadata),
+    );
+  }
+
+  applyFinalQcDisposition(request: ApplyFinalQcDispositionRequest) {
+    return this.unary((metadata) =>
+      this.service.applyFinalQcDisposition(request, metadata),
     );
   }
 

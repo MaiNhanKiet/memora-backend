@@ -204,11 +204,19 @@ export interface WorkOrdersServiceHandler {
   ): Promise<ProductionWorkOrder>;
 }
 
+export const FINAL_QC_QUEUE_STATUSES = [
+  'AWAITING_QC',
+  'AWAITING_DISPOSITION',
+  'REWORK_IN_PROGRESS',
+] as const;
+export type FinalQcQueueStatus = (typeof FINAL_QC_QUEUE_STATUSES)[number];
+
 export interface ListFinalQcQueueRequest {
   actor: VerifiedActor;
   orderId?: string;
   page: number;
   limit: number;
+  status?: FinalQcQueueStatus;
 }
 export interface FinalQcQueueItem {
   orderId: string;
@@ -216,6 +224,15 @@ export interface FinalQcQueueItem {
   ringItemVersionId: string;
   attemptId: string;
   workOrderId: string;
+  status?: FinalQcQueueStatus;
+  qcResultId?: string;
+  eligibleSteps?: FinalQcReworkStep[];
+  workOrderStatus?: string;
+}
+export interface FinalQcReworkStep {
+  stepId: string;
+  code: string;
+  name: string;
 }
 export interface ListFinalQcQueueResponse {
   items: FinalQcQueueItem[];
@@ -236,11 +253,26 @@ export interface RecordFinalQcRequest {
   result: string;
   checklist: FinalQcChecklist;
   notes?: string;
+  workOrderId?: string;
 }
 export interface RecordFinalQcResponse {
   qcResultId: string;
   result: string;
   orderStatus: string;
+}
+export interface ApplyFinalQcDispositionRequest {
+  actor: VerifiedActor;
+  qcResultId: string;
+  disposition: 'REWORK';
+  stepId: string;
+  reason: string;
+}
+export interface ApplyFinalQcDispositionResponse {
+  qcResultId: string;
+  disposition: 'REWORK';
+  attemptId: string;
+  workOrderId: string;
+  workOrderStatus: string;
 }
 export interface GetOrderFinalQcProofRequest {
   orderId: string;
@@ -261,6 +293,9 @@ export interface ProductionServiceHandler {
     request: ListFinalQcQueueRequest,
   ): Promise<ListFinalQcQueueResponse>;
   recordFinalQc(request: RecordFinalQcRequest): Promise<RecordFinalQcResponse>;
+  applyFinalQcDisposition(
+    request: ApplyFinalQcDispositionRequest,
+  ): Promise<ApplyFinalQcDispositionResponse>;
   getOrderFinalQcProof(
     request: GetOrderFinalQcProofRequest,
   ): Promise<GetOrderFinalQcProofResponse>;
@@ -275,6 +310,10 @@ export interface ProductionServiceClient {
     request: RecordFinalQcRequest,
     metadata?: Metadata,
   ): Observable<RecordFinalQcResponse>;
+  applyFinalQcDisposition(
+    request: ApplyFinalQcDispositionRequest,
+    metadata?: Metadata,
+  ): Observable<ApplyFinalQcDispositionResponse>;
   getOrderFinalQcProof(
     request: GetOrderFinalQcProofRequest,
     metadata?: Metadata,

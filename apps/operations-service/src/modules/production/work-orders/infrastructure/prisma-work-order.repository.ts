@@ -28,6 +28,8 @@ const WORK_INCLUDE = {
   work_order_steps: { orderBy: { sequence_no: 'asc' as const } },
 } as const;
 type WorkRow = Prisma.work_ordersGetPayload<{ include: typeof WORK_INCLUDE }>;
+const REWORK_NUMBER_PREFIX = 'WO-RW-';
+const ORIGINAL_WORK_ORDER = { not: { startsWith: REWORK_NUMBER_PREFIX } };
 
 @Injectable()
 export class PrismaWorkOrderRepository implements WorkOrderRepository {
@@ -70,6 +72,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           ring_item_id: ring.ringItemId,
           claim_id: null,
           production_attempts: { attempt_type: 'ORIGINAL' },
+          work_order_no: ORIGINAL_WORK_ORDER,
         },
         include: { work_order_steps: { orderBy: { sequence_no: 'asc' } } },
       });
@@ -184,7 +187,11 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     return this.prisma.$transaction(async (tx) => {
       await this.lockProduction(tx, input.orderId);
       const previous = await tx.work_orders.findFirst({
-        where: { production_attempt_id: input.attemptId, claim_id: null },
+        where: {
+          production_attempt_id: input.attemptId,
+          claim_id: null,
+          work_order_no: ORIGINAL_WORK_ORDER,
+        },
         include: WORK_INCLUDE,
       });
       if (previous) {
@@ -370,21 +377,67 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     return this.response(work);
   }
 
-  start(workOrderId: string, jewelerId: string) {
+  async findReworkStartTarget(workOrderId: string, jewelerId: string) {
+    const work = await this.prisma.work_orders.findFirst({
+      where: {
+        id: workOrderId,
+        claim_id: null,
+        work_order_no: { startsWith: REWORK_NUMBER_PREFIX },
+        work_order_assignments: {
+          some: { jeweler_user_id: jewelerId, status: 'ACTIVE' },
+        },
+        production_packages: {
+          is: { status: 'CURRENT', design_locks: { status: 'ACTIVE' } },
+        },
+      },
+      select: {
+        order_id: true,
+        ring_item_id: true,
+        started_at: true,
+        production_packages: {
+          select: {
+            ring_item_version_id: true,
+            design_locks: { select: { final_confirmation_id: true } },
+          },
+        },
+      },
+    });
+    if (!work?.production_packages) return null;
+    return {
+      orderId: work.order_id,
+      finalConfirmationId:
+        work.production_packages.design_locks.final_confirmation_id,
+      ringItemId: work.ring_item_id,
+      ringItemVersionId: work.production_packages.ring_item_version_id,
+      started: work.started_at !== null,
+    };
+  }
+
+  start(workOrderId: string, jewelerId: string, reworkAuthorized = false) {
     return this.prisma.$transaction(async (tx) => {
+      await this.lockWorkAttempt(tx, workOrderId);
       const work = await this.lockWork(tx, workOrderId, jewelerId);
+      const rework = work.work_order_no.startsWith(REWORK_NUMBER_PREFIX);
+      if (rework && !reworkAuthorized)
+        throw new ConflictException(
+          'Revalidate the order before starting rework',
+        );
       if (work.started_at && ['IN_PROGRESS', 'COMPLETED'].includes(work.status))
         return this.response(work);
       if (
         work.status !== 'ASSIGNED' ||
-        work.production_attempts.status !== 'CREATED'
+        work.production_attempts.status !== (rework ? 'AWAITING_QC' : 'CREATED')
       )
         throw new ConflictException('Work Order cannot start');
       await this.requireSkills(tx, jewelerId, work);
       const now = new Date();
       await tx.production_attempts.update({
         where: { id: work.production_attempt_id },
-        data: { status: 'IN_PROGRESS', started_at: now },
+        data: {
+          status: 'IN_PROGRESS',
+          started_at: rework ? undefined : now,
+          completed_at: null,
+        },
       });
       const row = await tx.work_orders.update({
         where: { id: work.id },
@@ -445,6 +498,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
 
   complete(workOrderId: string, jewelerId: string) {
     return this.prisma.$transaction(async (tx) => {
+      await this.lockWorkAttempt(tx, workOrderId);
       const work = await this.lockWork(tx, workOrderId, jewelerId);
       if (work.status === 'COMPLETED') return this.response(work);
       if (
@@ -545,6 +599,14 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       );
     }
     return skills;
+  }
+
+  private lockWorkAttempt(tx: Prisma.TransactionClient, workOrderId: string) {
+    return tx.$queryRaw`
+      SELECT attempt.id FROM production.production_attempts AS attempt
+      JOIN production.work_orders AS work ON work.production_attempt_id = attempt.id
+      WHERE work.id = ${workOrderId}::uuid FOR UPDATE OF attempt
+    `;
   }
 
   private async lockWork(

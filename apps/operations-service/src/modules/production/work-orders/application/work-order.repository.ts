@@ -87,7 +87,21 @@ export interface WorkOrderRepository {
     limit: number,
   ): Promise<ListAssignedWorkOrdersResponse>;
   get(workOrderId: string, jewelerId: string): Promise<ProductionWorkOrder>;
-  start(workOrderId: string, jewelerId: string): Promise<ProductionWorkOrder>;
+  findReworkStartTarget(
+    workOrderId: string,
+    jewelerId: string,
+  ): Promise<{
+    orderId: string;
+    finalConfirmationId: string;
+    ringItemId: string;
+    ringItemVersionId: string;
+    started: boolean;
+  } | null>;
+  start(
+    workOrderId: string,
+    jewelerId: string,
+    reworkAuthorized?: boolean,
+  ): Promise<ProductionWorkOrder>;
   getStep(
     workOrderId: string,
     stepId: string,

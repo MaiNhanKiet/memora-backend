@@ -7,6 +7,7 @@ import "common/v1/actor.proto";
 service ProductionService {
   rpc ListFinalQcQueue (ListFinalQcQueueRequest) returns (ListFinalQcQueueResponse);
   rpc RecordFinalQc (RecordFinalQcRequest) returns (RecordFinalQcResponse);
+  rpc ApplyFinalQcDisposition (ApplyFinalQcDispositionRequest) returns (ApplyFinalQcDispositionResponse);
   rpc GetOrderFinalQcProof (GetOrderFinalQcProofRequest) returns (GetOrderFinalQcProofResponse);
 }
 message ListFinalQcQueueRequest {
@@ -14,6 +15,7 @@ message ListFinalQcQueueRequest {
   optional string order_id = 2;
   int32 page = 3;
   int32 limit = 4;
+  optional string status = 5;
 }
 message FinalQcQueueItem {
   string order_id = 1;
@@ -21,6 +23,15 @@ message FinalQcQueueItem {
   string ring_item_version_id = 3;
   string attempt_id = 4;
   string work_order_id = 5;
+  optional string status = 6;
+  optional string qc_result_id = 7;
+  repeated FinalQcReworkStep eligible_steps = 8;
+  optional string work_order_status = 9;
+}
+message FinalQcReworkStep {
+  string step_id = 1;
+  string code = 2;
+  string name = 3;
 }
 message ListFinalQcQueueResponse {
   repeated FinalQcQueueItem items = 1;
@@ -41,11 +52,26 @@ message RecordFinalQcRequest {
   string result = 3;
   FinalQcChecklist checklist = 4;
   optional string notes = 5;
+  optional string work_order_id = 6;
 }
 message RecordFinalQcResponse {
   string qc_result_id = 1;
   string result = 2;
   string order_status = 3;
+}
+message ApplyFinalQcDispositionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string qc_result_id = 2;
+  string disposition = 3;
+  string step_id = 4;
+  string reason = 5;
+}
+message ApplyFinalQcDispositionResponse {
+  string qc_result_id = 1;
+  string disposition = 2;
+  string attempt_id = 3;
+  string work_order_id = 4;
+  string work_order_status = 5;
 }
 message GetOrderFinalQcProofRequest {
   string order_id = 1;

@@ -4,6 +4,7 @@ import { parseVerifiedActor, requireUserActor } from '@app/common';
 import {
   PRODUCTION_SERVICE_NAME,
   type ProductionServiceHandler,
+  type ApplyFinalQcDispositionRequest,
   type ListFinalQcQueueRequest,
   type RecordFinalQcRequest,
   type GetOrderFinalQcProofRequest,
@@ -26,6 +27,12 @@ export class FinalQcGrpcController implements ProductionServiceHandler {
   recordFinalQc(request: RecordFinalQcRequest) {
     const reviewer = requireUserActor(parseVerifiedActor(request.actor));
     return this.useCases.record(request, reviewer.userId);
+  }
+
+  @GrpcMethod(PRODUCTION_SERVICE_NAME, 'ApplyFinalQcDisposition')
+  applyFinalQcDisposition(request: ApplyFinalQcDispositionRequest) {
+    const manager = requireUserActor(parseVerifiedActor(request.actor));
+    return this.useCases.applyDisposition(request, manager.userId);
   }
 
   @GrpcMethod(PRODUCTION_SERVICE_NAME, 'GetOrderFinalQcProof')

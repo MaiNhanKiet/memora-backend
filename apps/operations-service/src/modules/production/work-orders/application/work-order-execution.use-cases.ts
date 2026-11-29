@@ -28,6 +28,30 @@ export class WorkOrderExecutionUseCases {
   async start(workOrderId: string, jewelerId: string) {
     if (!isUUID(workOrderId))
       throw new BadRequestException('Invalid Work Order id');
+    const rework = await this.workOrders.findReworkStartTarget(
+      workOrderId,
+      jewelerId,
+    );
+    if (rework) {
+      const order = await this.orders.getContext(rework.orderId);
+      if (
+        (!rework.started && order.status !== 'IN_PRODUCTION') ||
+        !order.allNone ||
+        order.fulfillmentMode !== 'PICKUP' ||
+        order.finalConfirmationId !== rework.finalConfirmationId ||
+        !order.items?.some(
+          (item) =>
+            item.ringItemId === rework.ringItemId &&
+            item.ringItemVersionId === rework.ringItemVersionId,
+        )
+      ) {
+        throw new ConflictException(
+          'Order no longer permits the repair Work Order',
+        );
+      }
+      const work = await this.workOrders.start(workOrderId, jewelerId, true);
+      return { ...work, orderStatus: order.status };
+    }
     const work = await this.workOrders.start(workOrderId, jewelerId);
     const order = await this.orders.markProductionStarted({
       orderId: work.orderId,

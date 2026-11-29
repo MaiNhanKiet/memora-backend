@@ -20,10 +20,15 @@ import { CurrentUser } from '../../../../common/decorators/current-user.decorato
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { FinalQcGrpcClient } from '../clients/final-qc-grpc.client';
 import {
+  ApiApplyFinalQcDisposition,
   ApiListFinalQcQueue,
   ApiRecordFinalQc,
 } from '../docs/final-qc.swagger';
-import { FinalQcQueueQueryDto, RecordFinalQcDto } from '../dto/final-qc.dto';
+import {
+  ApplyFinalQcDispositionDto,
+  FinalQcQueueQueryDto,
+  RecordFinalQcDto,
+} from '../dto/final-qc.dto';
 
 @ApiTags('production-final-qc')
 @Controller('admin/production')
@@ -43,6 +48,7 @@ export class FinalQcController {
       orderId: query.orderId,
       page: query.page,
       limit: query.limit,
+      status: query.status,
     });
   }
 
@@ -57,9 +63,28 @@ export class FinalQcController {
     return this.client.recordFinalQc({
       actor: toVerifiedActor(user),
       attemptId,
+      workOrderId: body.workOrderId,
       result: body.result,
       checklist: body.checklist,
       notes: body.notes,
+    });
+  }
+
+  @Post('qc/:qcResultId/disposition')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.PRODUCTION_DISPOSITION)
+  @ApiApplyFinalQcDisposition()
+  applyDisposition(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('qcResultId', ParseUUIDPipe) qcResultId: string,
+    @Body() body: ApplyFinalQcDispositionDto,
+  ) {
+    return this.client.applyFinalQcDisposition({
+      actor: toVerifiedActor(user),
+      qcResultId,
+      disposition: body.disposition,
+      stepId: body.stepId,
+      reason: body.reason,
     });
   }
 }

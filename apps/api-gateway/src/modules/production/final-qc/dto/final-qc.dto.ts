@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsDefined,
@@ -8,17 +8,30 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
+import {
+  FINAL_QC_QUEUE_STATUSES,
+  type FinalQcQueueStatus,
+} from '@app/contracts';
 
 export class FinalQcQueueQueryDto {
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @IsUUID()
   orderId?: string;
+
+  @ApiPropertyOptional({
+    enum: FINAL_QC_QUEUE_STATUSES,
+    default: 'AWAITING_QC',
+  })
+  @IsOptional()
+  @IsIn(FINAL_QC_QUEUE_STATUSES)
+  status?: FinalQcQueueStatus;
 
   @ApiPropertyOptional({ default: 1, minimum: 1 })
   @Type(() => Number)
@@ -67,6 +80,14 @@ export class FinalQcChecklistDto {
 }
 
 export class RecordFinalQcDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Work order from the QC queue. Required for a rework round.',
+  })
+  @IsOptional()
+  @IsUUID()
+  workOrderId?: string;
+
   @ApiProperty({ enum: ['PASS', 'FAIL'] })
   @IsIn(['PASS', 'FAIL'])
   result!: string;
@@ -84,6 +105,17 @@ export class RecordFinalQcDto {
   notes?: string;
 }
 
+class FinalQcReworkStepDto {
+  @ApiProperty({ format: 'uuid' })
+  stepId!: string;
+
+  @ApiProperty()
+  code!: string;
+
+  @ApiProperty()
+  name!: string;
+}
+
 export class FinalQcQueueItemDto {
   @ApiProperty({ format: 'uuid' })
   orderId!: string;
@@ -99,6 +131,18 @@ export class FinalQcQueueItemDto {
 
   @ApiProperty({ format: 'uuid' })
   workOrderId!: string;
+
+  @ApiPropertyOptional({ enum: FINAL_QC_QUEUE_STATUSES })
+  status?: FinalQcQueueStatus;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  qcResultId?: string;
+
+  @ApiPropertyOptional({ type: [FinalQcReworkStepDto] })
+  eligibleSteps?: FinalQcReworkStepDto[];
+
+  @ApiPropertyOptional({ enum: ['PLANNED', 'ASSIGNED', 'IN_PROGRESS'] })
+  workOrderStatus?: string;
 }
 
 export class FinalQcQueueDto {
@@ -113,6 +157,42 @@ export class FinalQcQueueDto {
 
   @ApiProperty()
   total!: number;
+}
+
+export class ApplyFinalQcDispositionDto {
+  @ApiProperty({ enum: ['REWORK'] })
+  @IsIn(['REWORK'])
+  disposition!: 'REWORK';
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  stepId!: string;
+
+  @ApiProperty({ maxLength: 1000 })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(1000)
+  reason!: string;
+}
+
+export class FinalQcDispositionResultDto {
+  @ApiProperty({ format: 'uuid' })
+  qcResultId!: string;
+
+  @ApiProperty({ enum: ['REWORK'] })
+  disposition!: 'REWORK';
+
+  @ApiProperty({ format: 'uuid' })
+  attemptId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  workOrderId!: string;
+
+  @ApiProperty()
+  workOrderStatus!: string;
 }
 
 export class FinalQcResultDto {

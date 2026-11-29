@@ -5,15 +5,18 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
-import type {
-  GetOrderFinalQcProofRequest,
-  ListFinalQcQueueRequest,
-  RecordFinalQcRequest,
+import {
+  FINAL_QC_QUEUE_STATUSES,
+  type ApplyFinalQcDispositionRequest,
+  type GetOrderFinalQcProofRequest,
+  type ListFinalQcQueueRequest,
+  type RecordFinalQcRequest,
 } from '@app/contracts';
 import { CommerceOrderMilestonesClient } from '../../../../grpc/commerce-order-milestones.client';
 import {
   FINAL_QC_REPOSITORY,
   type FinalQcRepository,
+  type FinalQcTarget,
 } from './final-qc.repository';
 
 @Injectable()
@@ -23,9 +26,15 @@ export class FinalQcUseCases {
     private readonly orders: CommerceOrderMilestonesClient,
   ) {}
 
-  queue({ orderId, page, limit }: ListFinalQcQueueRequest) {
+  queue({
+    orderId,
+    page,
+    limit,
+    status = 'AWAITING_QC',
+  }: ListFinalQcQueueRequest) {
     if (
       (orderId !== undefined && !isUUID(orderId)) ||
+      !FINAL_QC_QUEUE_STATUSES.includes(status) ||
       !Number.isInteger(page) ||
       page < 1 ||
       !Number.isInteger(limit) ||
@@ -34,14 +43,18 @@ export class FinalQcUseCases {
     ) {
       throw new BadRequestException('Invalid Final QC queue filters');
     }
-    return this.repository.queue(orderId, page, limit);
+    return this.repository.queue(orderId, page, limit, status);
   }
 
   async record(
-    { attemptId, result, checklist, notes }: RecordFinalQcRequest,
+    { attemptId, workOrderId, result, checklist, notes }: RecordFinalQcRequest,
     reviewerId: string,
   ) {
-    if (!isUUID(attemptId) || (result !== 'PASS' && result !== 'FAIL')) {
+    if (
+      !isUUID(attemptId) ||
+      (workOrderId !== undefined && !isUUID(workOrderId)) ||
+      (result !== 'PASS' && result !== 'FAIL')
+    ) {
       throw new BadRequestException('Invalid Final QC attempt or result');
     }
     const marks = [
@@ -61,24 +74,11 @@ export class FinalQcUseCases {
       );
     }
     const target = await this.repository.findTarget(attemptId);
-    const order = await this.orders.getContext(target.orderId);
-    if (
-      !order.allNone ||
-      order.fulfillmentMode !== 'PICKUP' ||
-      order.finalConfirmationId !== target.finalConfirmationId ||
-      !order.items?.some(
-        (item) =>
-          item.ringItemId === target.ringItemId &&
-          item.ringItemVersionId === target.ringItemVersionId,
-      )
-    ) {
-      throw new ConflictException(
-        'Final QC target does not match a confirmed All-NONE pickup order',
-      );
-    }
+    const order = await this.getLockedOrder(target);
     const qcResultId = await this.repository.record(
       {
         attemptId,
+        workOrderId: workOrderId?.toLowerCase(),
         reviewerId,
         result,
         checklist,
@@ -100,6 +100,56 @@ export class FinalQcUseCases {
         ).status
       : order.status;
     return { qcResultId, result, orderStatus };
+  }
+
+  async applyDisposition(
+    { qcResultId, disposition, stepId, reason }: ApplyFinalQcDispositionRequest,
+    managerId: string,
+  ) {
+    const normalizedReason = reason?.trim();
+    if (
+      !isUUID(qcResultId) ||
+      disposition !== 'REWORK' ||
+      !isUUID(stepId) ||
+      !normalizedReason ||
+      normalizedReason.length > 1000
+    ) {
+      throw new BadRequestException(
+        'Invalid Final QC disposition, step or reason',
+      );
+    }
+    const sourceId = qcResultId.toLowerCase();
+    const target = await this.repository.findDispositionTarget(sourceId);
+    const order = await this.getLockedOrder(target);
+    return this.repository.applyDisposition(
+      {
+        qcResultId: sourceId,
+        managerId,
+        stepId: stepId.toLowerCase(),
+        reason: normalizedReason,
+      },
+      target,
+      order.status === 'IN_PRODUCTION',
+    );
+  }
+
+  private async getLockedOrder(target: FinalQcTarget) {
+    const order = await this.orders.getContext(target.orderId);
+    if (
+      !order.allNone ||
+      order.fulfillmentMode !== 'PICKUP' ||
+      order.finalConfirmationId !== target.finalConfirmationId ||
+      !order.items?.some(
+        (item) =>
+          item.ringItemId === target.ringItemId &&
+          item.ringItemVersionId === target.ringItemVersionId,
+      )
+    ) {
+      throw new ConflictException(
+        'Final QC target does not match a confirmed All-NONE pickup order',
+      );
+    }
+    return order;
   }
 
   getProof({ orderId, finalConfirmationId }: GetOrderFinalQcProofRequest) {
