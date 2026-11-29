@@ -5,6 +5,39 @@ import type { Metadata } from '@grpc/grpc-js';
 import type { VerifiedActor } from '../common/actor';
 
 export const COMMERCE_ORDERING_SERVICE_NAME = 'OrderingService';
+
+export interface GetPickupOrderContextRequest {
+  orderId: string;
+}
+export interface PickupOrderRingVersion {
+  ringItemId: string;
+  ringItemVersionId: string;
+}
+export interface GetPickupOrderContextResponse {
+  orderId: string;
+  status: string;
+  fulfillmentMode: string;
+  ownerIdentityId: string;
+  recipientName?: string;
+  finalConfirmationId?: string;
+  items?: PickupOrderRingVersion[];
+  finalPaymentSatisfied: boolean;
+  invoiceIssued: boolean;
+  allNone: boolean;
+}
+export interface MarkOrderReadyForHandoverRequest {
+  orderId: string;
+  finalConfirmationId: string;
+}
+export interface CompleteOrderAfterHandoverRequest {
+  orderId: string;
+  ringItemId: string;
+  handoverId: string;
+}
+export interface OrderHandoverTransitionResponse {
+  orderId: string;
+  status: string;
+}
 export const COMMERCE_RING_ITEM_REVIEW_SERVICE_NAME = 'RingItemReviewService';
 
 export enum RingItemReviewTransition {
@@ -752,6 +785,15 @@ export interface GetOrderPersonalizationContextResponse {
 }
 
 export interface OrderingServiceHandler {
+  getPickupOrderContext(
+    request: GetPickupOrderContextRequest,
+  ): Promise<GetPickupOrderContextResponse>;
+  markOrderReadyForHandover(
+    request: MarkOrderReadyForHandoverRequest,
+  ): Promise<OrderHandoverTransitionResponse>;
+  completeOrderAfterHandover(
+    request: CompleteOrderAfterHandoverRequest,
+  ): Promise<OrderHandoverTransitionResponse>;
   createOrder(request: CreateOrderRequest): Promise<CreateOrderResponse>;
   listOrders(request: ListOrdersRequest): Promise<ListOrdersResponse>;
   getOrderById(request: GetOrderByIdRequest): Promise<GetOrderByIdResponse>;
@@ -816,6 +858,18 @@ export interface OrderingServiceHandler {
 }
 
 export interface CommerceOrderingServiceClient {
+  getPickupOrderContext(
+    request: GetPickupOrderContextRequest,
+    metadata?: Metadata,
+  ): Observable<GetPickupOrderContextResponse>;
+  markOrderReadyForHandover(
+    request: MarkOrderReadyForHandoverRequest,
+    metadata?: Metadata,
+  ): Observable<OrderHandoverTransitionResponse>;
+  completeOrderAfterHandover(
+    request: CompleteOrderAfterHandoverRequest,
+    metadata?: Metadata,
+  ): Observable<OrderHandoverTransitionResponse>;
   createOrder(
     request: CreateOrderRequest,
     metadata?: Metadata,

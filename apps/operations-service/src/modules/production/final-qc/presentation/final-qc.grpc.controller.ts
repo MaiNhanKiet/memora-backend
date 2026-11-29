@@ -1,0 +1,35 @@
+import { Controller, UseGuards } from '@nestjs/common';
+import { GrpcMethod } from '@nestjs/microservices';
+import { parseVerifiedActor, requireUserActor } from '@app/common';
+import {
+  PRODUCTION_SERVICE_NAME,
+  type ProductionServiceHandler,
+  type ListFinalQcQueueRequest,
+  type RecordFinalQcRequest,
+  type GetOrderFinalQcProofRequest,
+} from '@app/contracts';
+import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
+import { FinalQcUseCases } from '../application/final-qc.use-cases';
+
+@Controller()
+@UseGuards(OperationsInternalGrpcAuthGuard)
+export class FinalQcGrpcController implements ProductionServiceHandler {
+  constructor(private readonly useCases: FinalQcUseCases) {}
+
+  @GrpcMethod(PRODUCTION_SERVICE_NAME, 'ListFinalQcQueue')
+  listFinalQcQueue(request: ListFinalQcQueueRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.useCases.queue(request);
+  }
+
+  @GrpcMethod(PRODUCTION_SERVICE_NAME, 'RecordFinalQc')
+  recordFinalQc(request: RecordFinalQcRequest) {
+    const reviewer = requireUserActor(parseVerifiedActor(request.actor));
+    return this.useCases.record(request, reviewer.userId);
+  }
+
+  @GrpcMethod(PRODUCTION_SERVICE_NAME, 'GetOrderFinalQcProof')
+  getOrderFinalQcProof(request: GetOrderFinalQcProofRequest) {
+    return this.useCases.getProof(request);
+  }
+}

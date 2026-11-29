@@ -59,6 +59,42 @@ service OrderingService {
   rpc ProcessPayosWebhook (PayosWebhookRequest) returns (PayosWebhookResponse);
   rpc ReconcilePaymentTransaction (ReconcilePaymentTransactionRequest) returns (PaymentTransactionDetail);
   rpc CreateClaimPaymentLink (CreateClaimPaymentLinkRequest) returns (PaymentLinkResponse);
+  rpc GetPickupOrderContext (GetPickupOrderContextRequest) returns (GetPickupOrderContextResponse);
+  rpc MarkOrderReadyForHandover (MarkOrderReadyForHandoverRequest) returns (OrderHandoverTransitionResponse);
+  rpc CompleteOrderAfterHandover (CompleteOrderAfterHandoverRequest) returns (OrderHandoverTransitionResponse);
+}
+
+message GetPickupOrderContextRequest {
+  string order_id = 1;
+}
+message PickupOrderRingVersion {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+}
+message GetPickupOrderContextResponse {
+  string order_id = 1;
+  string status = 2;
+  string fulfillment_mode = 3;
+  string owner_identity_id = 4;
+  optional string recipient_name = 5;
+  optional string final_confirmation_id = 6;
+  repeated PickupOrderRingVersion items = 7;
+  bool final_payment_satisfied = 8;
+  bool invoice_issued = 9;
+  bool all_none = 10;
+}
+message MarkOrderReadyForHandoverRequest {
+  string order_id = 1;
+  string final_confirmation_id = 2;
+}
+message CompleteOrderAfterHandoverRequest {
+  string order_id = 1;
+  string ring_item_id = 2;
+  string handover_id = 3;
+}
+message OrderHandoverTransitionResponse {
+  string order_id = 1;
+  string status = 2;
 }
 
 message OrderPreP1Acknowledgement {

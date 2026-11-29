@@ -1,4 +1,11 @@
 import { Module } from '@nestjs/common';
+import { ORDER_HANDOVER_REPOSITORY } from './application/order-handover.repository';
+import {
+  OPERATIONS_ORDER_PROOFS,
+  OrderHandoverUseCases,
+} from './application/order-handover.use-cases';
+import { GrpcOperationsOrderProofs } from './infrastructure/grpc-operations-order-proofs';
+import { PrismaOrderHandoverRepository } from './infrastructure/prisma-order-handover.repository';
 import { OPERATIONS_CLAIM_ACCESS } from './application/operations-claim-access.port';
 import { GrpcOperationsClaimAccess } from './infrastructure/grpc-operations-claim-access';
 import {
@@ -58,6 +65,12 @@ import { OrderingGrpcController } from './presentation/ordering.grpc.controller'
 @Module({
   controllers: [OrderingGrpcController],
   providers: [
+    OrderHandoverUseCases,
+    {
+      provide: ORDER_HANDOVER_REPOSITORY,
+      useClass: PrismaOrderHandoverRepository,
+    },
+    { provide: OPERATIONS_ORDER_PROOFS, useClass: GrpcOperationsOrderProofs },
     { provide: OPERATIONS_CLAIM_ACCESS, useClass: GrpcOperationsClaimAccess },
     ApplyRingItemReviewTransitionUseCase,
     CreateOrderUseCase,

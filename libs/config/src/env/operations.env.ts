@@ -120,6 +120,20 @@ export class OperationsEnvironment extends NodeEnvironment {
   @EnvSecret(32)
   OPERATIONS_INTERNAL_GRPC_SECRET!: string;
 
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @IsString()
+  @MinLength(32)
+  OPERATIONS_PICKUP_QR_SECRET?: string;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => parseEnvNumber(value))
+  @IsInt()
+  @Min(30)
+  @Max(900)
+  OPERATIONS_PICKUP_QR_TTL_SECONDS!: number;
+
   // Operations -> Commerce target (host:port) and the secret Commerce's guard checks.
   // Consent reads order facts from Commerce, so both are required.
   @Expose()
@@ -258,6 +272,8 @@ export interface OperationsEnv {
   OPERATIONS_HEALTH_PORT: number;
   OPERATIONS_DATABASE_URL: string;
   OPERATIONS_INTERNAL_GRPC_SECRET: string;
+  OPERATIONS_PICKUP_QR_SECRET: string | undefined;
+  OPERATIONS_PICKUP_QR_TTL_SECONDS: number;
   COMMERCE_GRPC_URL: string;
   COMMERCE_INTERNAL_GRPC_SECRET: string;
   OPERATIONS_CONSENT_POLICY_VERSION: string;
@@ -285,6 +301,10 @@ export function validateOperationsEnv(
     ...source,
     OPERATIONS_GRPC_HOST: defaultText(source.OPERATIONS_GRPC_HOST, '0.0.0.0'),
     OPERATIONS_GRPC_PORT: defaultText(source.OPERATIONS_GRPC_PORT, '50053'),
+    OPERATIONS_PICKUP_QR_TTL_SECONDS: defaultText(
+      source.OPERATIONS_PICKUP_QR_TTL_SECONDS,
+      '300',
+    ),
     OPERATIONS_HEALTH_HOST: defaultText(
       source.OPERATIONS_HEALTH_HOST,
       '127.0.0.1',
@@ -321,6 +341,9 @@ export function validateOperationsEnv(
     OPERATIONS_HEALTH_PORT: validated.OPERATIONS_HEALTH_PORT,
     OPERATIONS_DATABASE_URL: validated.OPERATIONS_DATABASE_URL,
     OPERATIONS_INTERNAL_GRPC_SECRET: validated.OPERATIONS_INTERNAL_GRPC_SECRET,
+    OPERATIONS_PICKUP_QR_SECRET: validated.OPERATIONS_PICKUP_QR_SECRET,
+    OPERATIONS_PICKUP_QR_TTL_SECONDS:
+      validated.OPERATIONS_PICKUP_QR_TTL_SECONDS,
     COMMERCE_GRPC_URL: validated.COMMERCE_GRPC_URL,
     COMMERCE_INTERNAL_GRPC_SECRET: validated.COMMERCE_INTERNAL_GRPC_SECRET,
     OPERATIONS_CONSENT_POLICY_VERSION:
@@ -394,6 +417,8 @@ export const operationsConfig = registerAs('operations', () => {
     healthPort: env.OPERATIONS_HEALTH_PORT,
     databaseUrl: env.OPERATIONS_DATABASE_URL,
     internalGrpcSecret: env.OPERATIONS_INTERNAL_GRPC_SECRET,
+    pickupQrSecret: env.OPERATIONS_PICKUP_QR_SECRET,
+    pickupQrTtlSeconds: env.OPERATIONS_PICKUP_QR_TTL_SECONDS,
     commerceGrpcUrl: env.COMMERCE_GRPC_URL,
     commerceInternalGrpcSecret: env.COMMERCE_INTERNAL_GRPC_SECRET,
     consentPolicyVersion: env.OPERATIONS_CONSENT_POLICY_VERSION,

@@ -8,6 +8,11 @@ import type {
   ApplyRingItemReviewTransitionResponse,
   CancelOrderRequest,
   CancelOrderResponse,
+  CompleteOrderAfterHandoverRequest,
+  GetPickupOrderContextRequest,
+  GetPickupOrderContextResponse,
+  MarkOrderReadyForHandoverRequest,
+  OrderHandoverTransitionResponse,
   ConfirmFinalQuoteRequest,
   ConfirmFinalQuoteResponse,
   CreateClaimPaymentLinkRequest,
@@ -65,6 +70,7 @@ import type {
 } from '@app/contracts';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
 import { ApplyRingItemReviewTransitionUseCase } from '../application/apply-ring-item-review-transition.use-case';
+import { OrderHandoverUseCases } from '../application/order-handover.use-cases';
 import {
   AcceptServiceQuoteUseCase,
   ListClaimQuotesUseCase,
@@ -118,6 +124,7 @@ import {
 @UseGuards(CommerceInternalGrpcAuthGuard)
 export class OrderingGrpcController implements OrderingServiceHandler {
   constructor(
+    private readonly orderHandover: OrderHandoverUseCases,
     private readonly createOrderUseCase: CreateOrderUseCase,
     private readonly listOrdersUseCase: ListOrdersUseCase,
     private readonly getOrderByIdUseCase: GetOrderByIdUseCase,
@@ -151,6 +158,27 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly reconcilePaymentTransactionUseCase: ReconcilePaymentTransactionUseCase,
     private readonly createClaimPaymentLinkUseCase: CreateClaimPaymentLinkUseCase,
   ) {}
+
+  @GrpcMethod('OrderingService', 'GetPickupOrderContext')
+  getPickupOrderContext(
+    request: GetPickupOrderContextRequest,
+  ): Promise<GetPickupOrderContextResponse> {
+    return this.orderHandover.getContext(request);
+  }
+
+  @GrpcMethod('OrderingService', 'MarkOrderReadyForHandover')
+  markOrderReadyForHandover(
+    request: MarkOrderReadyForHandoverRequest,
+  ): Promise<OrderHandoverTransitionResponse> {
+    return this.orderHandover.markReady(request);
+  }
+
+  @GrpcMethod('OrderingService', 'CompleteOrderAfterHandover')
+  completeOrderAfterHandover(
+    request: CompleteOrderAfterHandoverRequest,
+  ): Promise<OrderHandoverTransitionResponse> {
+    return this.orderHandover.complete(request);
+  }
 
   @GrpcMethod('OrderingService', 'CreateOrder')
   createOrder(request: CreateOrderRequest): Promise<CreateOrderResponse> {

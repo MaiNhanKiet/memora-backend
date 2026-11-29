@@ -24,6 +24,15 @@ export class GetFullOrderHandoverUseCase {
       throw new BadRequestException('ringItemId must be a UUID');
     }
 
+    if (request.handoverId !== undefined) {
+      if (!isUUID(request.handoverId))
+        throw new BadRequestException('handoverId must be a UUID');
+      return this.repository.findPickupProof(
+        ringItemId.toLowerCase(),
+        request.handoverId.toLowerCase(),
+      );
+    }
+
     const orderId = await this.repository.findCompletedOrderIdByRingItemId(
       ringItemId.toLowerCase(),
     );

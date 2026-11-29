@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package memora.production.v1;
+
+import "common/v1/actor.proto";
+
+service ProductionService {
+  rpc ListFinalQcQueue (ListFinalQcQueueRequest) returns (ListFinalQcQueueResponse);
+  rpc RecordFinalQc (RecordFinalQcRequest) returns (RecordFinalQcResponse);
+  rpc GetOrderFinalQcProof (GetOrderFinalQcProofRequest) returns (GetOrderFinalQcProofResponse);
+}
+message ListFinalQcQueueRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string order_id = 2;
+  int32 page = 3;
+  int32 limit = 4;
+}
+message FinalQcQueueItem {
+  string order_id = 1;
+  string ring_item_id = 2;
+  string ring_item_version_id = 3;
+  string attempt_id = 4;
+  string work_order_id = 5;
+}
+message ListFinalQcQueueResponse {
+  repeated FinalQcQueueItem items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
+message FinalQcChecklist {
+  optional bool design = 1;
+  optional bool gemstone = 2;
+  optional bool size = 3;
+  optional bool finishing = 4;
+  optional bool safety = 5;
+}
+message RecordFinalQcRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string attempt_id = 2;
+  string result = 3;
+  FinalQcChecklist checklist = 4;
+  optional string notes = 5;
+}
+message RecordFinalQcResponse {
+  string qc_result_id = 1;
+  string result = 2;
+  string order_status = 3;
+}
+message GetOrderFinalQcProofRequest {
+  string order_id = 1;
+  string final_confirmation_id = 2;
+}
+message FinalQcProofItem {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+  string qc_result_id = 3;
+}
+message GetOrderFinalQcProofResponse {
+  bool ready = 1;
+  optional string lock_id = 2;
+  repeated FinalQcProofItem items = 3;
+}
