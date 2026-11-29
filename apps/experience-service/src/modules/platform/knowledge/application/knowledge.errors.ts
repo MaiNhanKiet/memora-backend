@@ -1,0 +1,43 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+
+/**
+ * Reason codes travel as the exception message (same convention as Personalization):
+ * 400 INVALID_ARGUMENT, 404 NOT_FOUND, 409 ALREADY_EXISTS, 503 UNAVAILABLE.
+ * UPLOAD_INVALID and DOCUMENT_EMPTY are sent as INVALID_ARGUMENT; the Gateway client maps
+ * these two reasons to 422. Messages never contain document text.
+ */
+export const KnowledgeReason = {
+  INVALID_FILE_NAME: 'KNOWLEDGE_INVALID_FILE_NAME',
+  INVALID_CONTENT_TYPE: 'KNOWLEDGE_INVALID_CONTENT_TYPE',
+  INVALID_SIZE: 'KNOWLEDGE_INVALID_SIZE',
+  INVALID_UPLOAD_ID: 'KNOWLEDGE_INVALID_UPLOAD_ID',
+  INVALID_DOCUMENT_KEY: 'KNOWLEDGE_INVALID_DOCUMENT_KEY',
+  INVALID_TITLE: 'KNOWLEDGE_INVALID_TITLE',
+  INVALID_DOCUMENT_TYPE: 'KNOWLEDGE_INVALID_DOCUMENT_TYPE',
+  INVALID_DOCUMENT_ID: 'KNOWLEDGE_INVALID_DOCUMENT_ID',
+  INVALID_STATUS_FILTER: 'KNOWLEDGE_INVALID_STATUS_FILTER',
+  INVALID_PAGINATION: 'KNOWLEDGE_INVALID_PAGINATION',
+  PERSONAL_DATA_CONFIRMATION_REQUIRED:
+    'KNOWLEDGE_PERSONAL_DATA_CONFIRMATION_REQUIRED',
+  UPLOAD_NOT_FOUND: 'KNOWLEDGE_UPLOAD_NOT_FOUND',
+  DOCUMENT_NOT_FOUND: 'KNOWLEDGE_DOCUMENT_NOT_FOUND',
+  UPLOAD_INVALID: 'KNOWLEDGE_UPLOAD_INVALID',
+  DOCUMENT_EMPTY: 'KNOWLEDGE_DOCUMENT_EMPTY',
+  DOCUMENT_DUPLICATE: 'KNOWLEDGE_DOCUMENT_DUPLICATE',
+  INVALID_STATE: 'KNOWLEDGE_INVALID_STATE',
+  STORAGE_UNAVAILABLE: 'KNOWLEDGE_STORAGE_UNAVAILABLE',
+  QUEUE_UNAVAILABLE: 'KNOWLEDGE_QUEUE_UNAVAILABLE',
+  NOT_CONFIGURED: 'KNOWLEDGE_NOT_CONFIGURED',
+} as const;
+
+export const knowledgeErrors = {
+  invalid: (reason: string) => new BadRequestException(reason),
+  notFound: (reason: string) => new NotFoundException(reason),
+  conflict: (reason: string) => new ConflictException(reason),
+  unavailable: (reason: string) => new ServiceUnavailableException(reason),
+};

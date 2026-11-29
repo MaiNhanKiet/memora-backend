@@ -1,0 +1,142 @@
+syntax = "proto3";
+
+package memora.experience.v1;
+
+import "common/v1/actor.proto";
+
+// AI consultation chat (MF01-S01, F-11). AI-001..AI-004.
+// Owner of a conversation: signed-in user (user_id) or anonymous guest session
+// (guest_session_id). The actor always comes from the Gateway, never from the client.
+service ConsultationService {
+  rpc CreateAiConversation (CreateAiConversationRequest) returns (CreateAiConversationResponse);
+  rpc SendAiMessage (SendAiMessageRequest) returns (SendAiMessageResponse);
+  rpc ListAiMessages (ListAiMessagesRequest) returns (ListAiMessagesResponse);
+  rpc ListAiConversations (ListAiConversationsRequest) returns (ListAiConversationsResponse);
+}
+
+message CreateAiConversationRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // Optional, at most 200 characters. Empty means no title.
+  string title = 2;
+}
+
+message CreateAiConversationResponse {
+  string conversation_id = 1;
+  string started_at = 2;
+}
+
+message SendAiMessageRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string conversation_id = 2;
+  // 1..2000 characters.
+  string question = 3;
+  // "vi" or "en". Empty means detect.
+  string language = 4;
+  // Template the customer is looking at (FE product page, "Hỏi về mẫu này"). The answer is
+  // then about that template, without guessing it from the text.
+  optional string template_id = 5;
+}
+
+message AiAction {
+  // Always "LINK" in phase 1.
+  string type = 1;
+  // BROWSE_CATALOG, CONFIGURE_RING, VIEW_ORDERS, CREATE_AFTER_SALES_CLAIM,
+  // VIEW_CLAIMS, CONTACT_STORE, SIGN_IN.
+  string code = 2;
+  string label = 3;
+}
+
+message AiReference {
+  string title = 1;
+  string document_type = 2;
+}
+
+message SendAiMessageResponse {
+  string message_id = 1;
+  string answer = 2;
+  bool answered = 3;
+  string intent = 4;
+  // Empty when no follow-up question is needed.
+  string clarifying_question = 5;
+  repeated AiAction actions = 6;
+  repeated AiReference references = 7;
+  // recommend_ring only (D-AI-02 phase 2): ACTIVE templates from Commerce, cheapest first.
+  repeated ProductCandidate product_candidates = 8;
+}
+
+// Estimated "price from" (BR09), not a quote.
+message ProductCandidate {
+  string template_id = 1;
+  string code = 2;
+  string name = 3;
+  double price_from_vnd = 4;
+  string currency = 5;
+  // Variant and material name of the cheapest matching configuration.
+  string price_from_variant_id = 6;
+  string price_from_material = 7;
+  // Names of the matching materials.
+  repeated string materials = 8;
+  repeated string personalization_packages = 9;
+  // READY (blank and stone in stock) | MADE_TO_ORDER (stock to replenish) | empty (unknown).
+  // A snapshot at answer time; nothing is held for the customer.
+  string availability = 10;
+  // Matching materials with their own "price from" (estimate), cheapest first.
+  repeated ProductMaterialPrice material_prices = 11;
+  // Stone types offered with this template (uppercase).
+  repeated string gemstone_types = 12;
+}
+
+message ProductMaterialPrice {
+  string name = 1;
+  string family = 2;
+  double price_from_vnd = 3;
+}
+
+message ListAiMessagesRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string conversation_id = 2;
+  // Opaque cursor from the previous page. Empty for the first page.
+  string cursor = 3;
+  // 1..100. 0 means the default (50).
+  int32 limit = 4;
+}
+
+message AiMessageItem {
+  string id = 1;
+  // USER or ASSISTANT.
+  string role = 2;
+  string content = 3;
+  repeated AiReference references = 4;
+  string created_at = 5;
+  // ASSISTANT only: follow-up question asked with this answer; empty when none.
+  string clarifying_question = 6;
+}
+
+message ListAiMessagesResponse {
+  // Oldest first.
+  repeated AiMessageItem items = 1;
+  // Empty when there is no further page.
+  string next_cursor = 2;
+}
+
+// A signed-in user lists their conversations; an anonymous guest (GUEST_SESSION) lists only the
+// conversations of that guest session.
+message ListAiConversationsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string cursor = 2;
+  int32 limit = 3;
+}
+
+message AiConversationItem {
+  string id = 1;
+  string title = 2;
+  string status = 3;
+  string started_at = 4;
+  string last_message_at = 5;
+}
+
+message ListAiConversationsResponse {
+  // Newest first.
+  repeated AiConversationItem items = 1;
+  string next_cursor = 2;
+}
