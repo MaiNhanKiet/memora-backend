@@ -28,12 +28,54 @@ import type { Prisma } from '../../../../../generated/prisma/client';
 import { PricingRepository } from '../infrastructure/pricing.repository';
 import { PricingMapper } from './pricing.mapper';
 
+/** Active amounts (VND) keyed by variant id, gemstone option id and personalization package. */
+export interface ActiveAmounts {
+  blankByVariantId: ReadonlyMap<string, number>;
+  gemstoneByOptionId: ReadonlyMap<string, number>;
+  personalizationByPackage: ReadonlyMap<string, number>;
+}
+
 @Injectable()
 export class PricingService {
   constructor(
     private readonly repository: PricingRepository,
     private readonly mapper: PricingMapper,
   ) {}
+
+  /**
+   * Port for the catalog domain (consultation price-from): the ACTIVE amounts of many price
+   * items in one query. Items without an ACTIVE price version are absent from the maps.
+   */
+  async findActiveAmounts(input: {
+    variantIds: string[];
+    gemstoneOptionIds: string[];
+    personalizationPackages: string[];
+  }): Promise<ActiveAmounts> {
+    const versions =
+      await this.repository.findActivePriceVersionsForItems(input);
+    const blank = new Map<string, number>();
+    const gemstone = new Map<string, number>();
+    const personalization = new Map<string, number>();
+    for (const version of versions) {
+      const item = version.price_items;
+      const amount = Number(version.amount);
+      if (item.price_type === 'RING_BLANK' && item.template_variant_id) {
+        blank.set(item.template_variant_id, amount);
+      } else if (item.price_type === 'GEMSTONE' && item.gemstone_option_id) {
+        gemstone.set(item.gemstone_option_id, amount);
+      } else if (
+        item.price_type === 'PERSONALIZATION' &&
+        item.personalization_package
+      ) {
+        personalization.set(item.personalization_package, amount);
+      }
+    }
+    return {
+      blankByVariantId: blank,
+      gemstoneByOptionId: gemstone,
+      personalizationByPackage: personalization,
+    };
+  }
 
   async estimatePrice(
     request: EstimatePriceRequest,

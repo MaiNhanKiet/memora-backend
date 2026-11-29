@@ -14,6 +14,67 @@ export class InventoryRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   // --- INVEN-001: List Ring Blank Stocks ---
+  /**
+   * Ids among the given ones that have available stock now: an ACTIVE lot with
+   * on hand > reserved (blanks by variant, stone batches by option) or an AVAILABLE
+   * certified stone. Read only.
+   */
+  async findAvailableStockIds(input: {
+    variantIds: string[];
+    gemstoneOptionIds: string[];
+  }): Promise<{ variantIds: string[]; gemstoneOptionIds: string[] }> {
+    const [lots, certified] = await Promise.all([
+      this.prisma.stock_lots.findMany({
+        where: {
+          status: 'ACTIVE',
+          OR: [
+            {
+              stock_type: 'RING_BLANK',
+              template_variant_id: { in: input.variantIds },
+            },
+            {
+              stock_type: 'GEMSTONE',
+              gemstone_option_id: { in: input.gemstoneOptionIds },
+            },
+          ],
+        },
+        select: {
+          stock_type: true,
+          template_variant_id: true,
+          gemstone_option_id: true,
+          quantity_on_hand: true,
+          quantity_reserved: true,
+        },
+      }),
+      input.gemstoneOptionIds.length === 0
+        ? Promise.resolve([])
+        : this.prisma.certified_gemstones.findMany({
+            where: {
+              status: 'AVAILABLE',
+              gemstone_option_id: { in: input.gemstoneOptionIds },
+            },
+            select: { gemstone_option_id: true },
+            distinct: ['gemstone_option_id'],
+          }),
+    ]);
+    const variants = new Set<string>();
+    const stones = new Set<string>();
+    for (const lot of lots) {
+      if (lot.quantity_on_hand - lot.quantity_reserved <= 0) {
+        continue;
+      }
+      if (lot.stock_type === 'RING_BLANK' && lot.template_variant_id) {
+        variants.add(lot.template_variant_id);
+      } else if (lot.stock_type === 'GEMSTONE' && lot.gemstone_option_id) {
+        stones.add(lot.gemstone_option_id);
+      }
+    }
+    for (const stone of certified) {
+      stones.add(stone.gemstone_option_id);
+    }
+    return { variantIds: [...variants], gemstoneOptionIds: [...stones] };
+  }
+
   async findRingBlankStocks(filter: {
     templateVariantId?: string;
     status?: string;

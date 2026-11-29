@@ -105,6 +105,9 @@ model ring_templates {
   boundary_json                             Json?
   forbidden_zones_json                      Json?               @default("[]")
   placement_tolerance_mm                    Decimal?            @db.Decimal(8, 3)
+  /// Full engraving template JSON (engrave_surface, packages, ...) as embedded in the GLB
+  /// (ENGRAVE_SURFACE.userData.memora_engrave_json). D-P-15, coordinate convention v1.
+  engrave_spec_json                         Json?
   status                                    String              @default("DRAFT") @db.VarChar(20)
   created_by_user_id                        String?             @db.Uuid
   created_at                                DateTime            @default(now()) @db.Timestamptz(6)

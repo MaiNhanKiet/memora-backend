@@ -14,6 +14,12 @@ service CatalogService {
   rpc ListGemstoneOptions (ListGemstoneOptionsRequest) returns (ListGemstoneOptionsResponse);
   rpc ListGemstoneSlots (ListGemstoneSlotsRequest) returns (ListGemstoneSlotsResponse);
   rpc ValidateConfiguration (ValidateConfigurationRequest) returns (ValidateConfigurationResponse);
+  // Read-only search for the consultation chat (D-AI-02 phase 2): ACTIVE templates that match a
+  // need profile, each with an estimated "price from". Internal callers only (Experience).
+  rpc SearchTemplatesForAdvice (SearchTemplatesForAdviceRequest) returns (SearchTemplatesForAdviceResponse);
+  // Engraving surfaces and limits of a template (D-P-15, engraving coordinate convention v1).
+  // Internal callers only (Operations placement). Read-only.
+  rpc GetTemplateEngravingSpec (GetTemplateEngravingSpecRequest) returns (TemplateEngravingSpecResponse);
 
   // Admin APIs
   rpc CreateTemplate (CreateTemplateRequest) returns (TemplateResponse);
@@ -378,3 +384,107 @@ message UpdateResizePoliciesRequest {
 }
 
 
+
+// SearchTemplatesForAdvice. Every filter is optional; an empty list means "any".
+message SearchTemplatesForAdviceRequest {
+  // Upper bound of the estimated price from, in VND.
+  optional double budget_max_vnd = 1;
+  // Material families (SILVER, GOLD, PLATINUM, ...) and/or exact material codes.
+  repeated string material_families = 2;
+  repeated string material_codes = 3;
+  // Gemstone stone types (CUBIC_ZIRCONIA, SAPPHIRE, ...). When set, the template must offer one.
+  repeated string gemstone_types = 4;
+  // NONE, FINGERPRINT or SOUNDWAVE. Empty or NONE = no requirement.
+  optional string personalization_package = 5;
+  // 1..10, default 4.
+  optional int32 limit = 6;
+  // A template the customer names ("SIGNET_001", "signet vân tay"), max 120 characters, or the
+  // id the FE sends from a product page. At most one of the two. With one, the filters above do
+  // not narrow the named template (its full options are returned); they only shape the
+  // suggestions returned when it is not found or not sold.
+  optional string template_ref = 7;
+  optional string template_id = 8;
+}
+
+message AdviceTemplateMaterial {
+  string code = 1;
+  string name = 2;
+  string family = 3;
+  // Cheapest matching configuration in this material (estimate, BR09).
+  double price_from_vnd = 4;
+}
+
+message AdviceTemplate {
+  string template_id = 1;
+  string code = 2;
+  string name = 3;
+  string description = 4;
+  string stone_layout = 5;
+  repeated string supported_personalization_packages = 6;
+  // Cheapest matching configuration: active blank price + cheapest matching stone (when a stone
+  // type is requested or a stone group is required) + personalization fee (when requested).
+  // Estimated price (BR09), not a quote.
+  double price_from_vnd = 7;
+  string currency = 8;
+  // Variant and material of that cheapest configuration.
+  string price_from_variant_id = 9;
+  AdviceTemplateMaterial price_from_material = 10;
+  // Matching materials of this template, cheapest first.
+  repeated AdviceTemplateMaterial materials = 11;
+  // READY: a matching variant has an available blank (and a matching stone when one is needed);
+  // MADE_TO_ORDER: stock must be replenished first; empty: stock could not be read.
+  // A snapshot for advice only: nothing is held until an order reserves it.
+  string availability = 12;
+  // Stone types with an ACTIVE price offered on the matching variants (uppercase).
+  repeated string gemstone_types = 13;
+}
+
+message SearchTemplatesForAdviceResponse {
+  // Cheapest first.
+  repeated AdviceTemplate items = 1;
+  // Number of templates that matched before `limit`.
+  int32 total_matched = 2;
+  // Only with template_ref / template_id: MATCHED (one item), AMBIGUOUS (2-3 items to choose
+  // from), NOT_SOLD (exists but not ACTIVE; items are suggestions), NOT_FOUND (items are
+  // suggestions). Empty without a reference.
+  string ref_status = 3;
+}
+
+// GetTemplateEngravingSpec. Exactly one of the ids: Operations usually knows the variant of the
+// current Ring Item Version. Archived templates are returned too (existing orders keep them).
+message GetTemplateEngravingSpecRequest {
+  optional string ring_template_id = 1;
+  optional string template_variant_id = 2;
+}
+
+// One engraving surface. Placement is stored in the 2D frame of this surface, in mm:
+// CYLINDER = angle theta (deg) + v along the ring axis; PLANE = u, v; UNROLLED_ARC = u (arc length), v.
+message EngravingSurface {
+  // GLB node name, e.g. ENGRAVE_SURFACE (BAND_OUTER for a band without a template JSON).
+  string surface_id = 1;
+  // CYLINDER | PLANE | UNROLLED_ARC
+  string surface_type = 2;
+  // CYLINDER limits; absent for PLANE / UNROLLED_ARC.
+  optional double theta_min_deg = 3;
+  optional double theta_max_deg = 4;
+  optional double v_min_mm = 5;
+  optional double v_max_mm = 6;
+  // The surface object of the template JSON (boundary, forbidden_zones, uv mapping, ...), JSON text.
+  string surface_json = 7;
+}
+
+message TemplateEngravingSpecResponse {
+  string ring_template_id = 1;
+  string code = 2;
+  string status = 3;
+  repeated string supported_personalization_packages = 4;
+  repeated EngravingSurface surfaces = 5;
+  // "packages" object of the template JSON (FINGERPRINT default / scale_limits_mm /
+  // rotation_limits_deg, SOUNDWAVE fixed geometry, ...), JSON text; "{}" when absent.
+  string packages_json = 6;
+  // Template JSON "version" (e.g. 0.1-prototype); empty when unknown.
+  string mapping_version = 7;
+  // sha256 (hex) of the canonical JSON of surfaces + packages. Stored with a placement to prove
+  // which limits validated it.
+  string constraints_hash = 8;
+}
