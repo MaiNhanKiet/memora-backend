@@ -84,7 +84,7 @@ export function ApiConfirmFinalQuoteDocs() {
     ApiOperation({
       summary: '[ORDER-014] Customer confirms Final Quote',
       description:
-        'The customer accepts the active ISSUED final quote. All-NONE orders confirm the quoted versions and skip P2. Orders with personalization advance to AWAITING_P2.',
+        'Accept the active ISSUED final quote. For All-NONE orders, Commerce attempts the Production Lock after saving the confirmation. If the order is still awaiting authorization, retry with the same quoteId. Orders with personalization advance to AWAITING_P2.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiSuccessResponse({
@@ -93,7 +93,8 @@ export function ApiConfirmFinalQuoteDocs() {
     }),
     ApiResponse({
       status: 400,
-      description: 'Quote is not in ISSUED status or has expired',
+      description:
+        'The quote cannot be confirmed or retried, or the initial quote has expired',
     }),
     ApiResponse({
       status: 409,

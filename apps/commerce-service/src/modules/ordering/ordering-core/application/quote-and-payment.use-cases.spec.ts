@@ -9,6 +9,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ClaimQuoteAction } from '@app/contracts';
 import { AcceptServiceQuoteUseCase } from './claim-quote.use-cases';
 import { ConfirmFinalQuoteUseCase } from './final-quote.use-cases';
+import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 import { ORDERING_REPOSITORY } from './ordering.repository';
 import { OPERATIONS_CLAIM_ACCESS } from './operations-claim-access.port';
 import {
@@ -80,6 +81,18 @@ describe('Quote & Payment UseCases', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ConfirmFinalQuoteUseCase,
+        {
+          provide: ProductionAuthorizationUseCases,
+          useValue: {
+            afterConfirmation: jest.fn(
+              (
+                _orderId: string,
+                _confirmationId: string,
+                currentStatus: string,
+              ) => Promise.resolve(currentStatus),
+            ),
+          },
+        },
         AcceptServiceQuoteUseCase,
         CreateOrderPaymentLinkUseCase,
         ProcessPayosWebhookUseCase,

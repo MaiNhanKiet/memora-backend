@@ -145,6 +145,19 @@ export class OperationsEnvironment extends NodeEnvironment {
   @EnvSecret(32)
   COMMERCE_INTERNAL_GRPC_SECRET!: string;
 
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @Validate(GrpcUrlConstraint)
+  IAM_GRPC_URL?: string;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @IsString()
+  @MinLength(32)
+  IAM_INTERNAL_GRPC_SECRET?: string;
+
   // Consent policy version the FE must echo (PERSO-001). Default `dev-1` in development only.
   @Expose()
   @EnvNonEmptyText(50)
@@ -276,6 +289,8 @@ export interface OperationsEnv {
   OPERATIONS_PICKUP_QR_TTL_SECONDS: number;
   COMMERCE_GRPC_URL: string;
   COMMERCE_INTERNAL_GRPC_SECRET: string;
+  IAM_GRPC_URL: string | undefined;
+  IAM_INTERNAL_GRPC_SECRET: string | undefined;
   OPERATIONS_CONSENT_POLICY_VERSION: string;
   OPERATIONS_CAPTURE_SESSION_TTL_SECONDS: number;
   OPERATIONS_CAPTURE_QUALITY_THRESHOLD: number;
@@ -329,6 +344,11 @@ export function validateOperationsEnv(
   });
   assertMqttCredentialsTogether(validated);
   assertProcessingWorkerTogether(validated);
+  if (validated.IAM_GRPC_URL && !validated.IAM_INTERNAL_GRPC_SECRET) {
+    throw new Error(
+      'IAM_GRPC_URL requires IAM_INTERNAL_GRPC_SECRET for Operations',
+    );
+  }
   assertOperationsDatabaseUrl(
     validated.OPERATIONS_DATABASE_URL,
     validated.NODE_ENV,
@@ -346,6 +366,8 @@ export function validateOperationsEnv(
       validated.OPERATIONS_PICKUP_QR_TTL_SECONDS,
     COMMERCE_GRPC_URL: validated.COMMERCE_GRPC_URL,
     COMMERCE_INTERNAL_GRPC_SECRET: validated.COMMERCE_INTERNAL_GRPC_SECRET,
+    IAM_GRPC_URL: validated.IAM_GRPC_URL,
+    IAM_INTERNAL_GRPC_SECRET: validated.IAM_INTERNAL_GRPC_SECRET,
     OPERATIONS_CONSENT_POLICY_VERSION:
       validated.OPERATIONS_CONSENT_POLICY_VERSION,
     OPERATIONS_CAPTURE_SESSION_TTL_SECONDS:
@@ -421,6 +443,8 @@ export const operationsConfig = registerAs('operations', () => {
     pickupQrTtlSeconds: env.OPERATIONS_PICKUP_QR_TTL_SECONDS,
     commerceGrpcUrl: env.COMMERCE_GRPC_URL,
     commerceInternalGrpcSecret: env.COMMERCE_INTERNAL_GRPC_SECRET,
+    iamGrpcUrl: env.IAM_GRPC_URL,
+    iamInternalGrpcSecret: env.IAM_INTERNAL_GRPC_SECRET,
     consentPolicyVersion: env.OPERATIONS_CONSENT_POLICY_VERSION,
     captureSessionTtlSeconds: env.OPERATIONS_CAPTURE_SESSION_TTL_SECONDS,
     captureQualityThreshold: env.OPERATIONS_CAPTURE_QUALITY_THRESHOLD,

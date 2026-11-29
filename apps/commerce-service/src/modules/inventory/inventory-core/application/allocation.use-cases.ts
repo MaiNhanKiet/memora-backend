@@ -6,7 +6,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { parseVerifiedActor, requireUserActor } from '@app/common';
+import { isUUID } from 'class-validator';
 import type {
+  AllocateProductionMaterialsRequest,
+  ConsumeProductionMaterialsRequest,
   AllocateInventoryRequest,
   AllocationResponse,
   ConsumeInventoryRequest,
@@ -19,6 +22,47 @@ import {
   INVENTORY_REPOSITORY,
   type InventoryRepository,
 } from './inventory.repository';
+
+@Injectable()
+export class ProductionMaterialsUseCases {
+  constructor(
+    @Inject(INVENTORY_REPOSITORY)
+    private readonly inventory: InventoryRepository,
+  ) {}
+
+  allocate(request: AllocateProductionMaterialsRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    if (
+      ![
+        request.orderId,
+        request.ringItemId,
+        request.ringItemVersionId,
+        request.attemptId,
+        request.lockId,
+      ].every((id) => isUUID(id))
+    ) {
+      throw new BadRequestException('Invalid production material allocation');
+    }
+    return this.inventory.allocateProductionMaterials(request, actor.userId);
+  }
+
+  consume(request: ConsumeProductionMaterialsRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    if (
+      !request.allocationIds?.length ||
+      new Set(request.allocationIds).size !== request.allocationIds.length ||
+      ![
+        request.orderId,
+        request.ringItemId,
+        request.attemptId,
+        ...request.allocationIds,
+      ].every((id) => isUUID(id))
+    ) {
+      throw new BadRequestException('Invalid production material consumption');
+    }
+    return this.inventory.consumeProductionMaterials(request, actor.userId);
+  }
+}
 
 function mapAllocationTransitionError(
   error: unknown,

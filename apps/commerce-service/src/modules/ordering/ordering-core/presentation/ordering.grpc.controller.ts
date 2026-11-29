@@ -2,6 +2,8 @@ import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import { COMMERCE_RING_ITEM_REVIEW_SERVICE_NAME } from '@app/contracts';
 import type {
+  GetOrderProductionContextRequest,
+  MarkOrderProductionStartedRequest,
   AcceptServiceQuoteRequest,
   AcceptServiceQuoteResponse,
   ApplyRingItemReviewTransitionRequest,
@@ -68,6 +70,7 @@ import type {
   UpdateOrderStatusRequest,
   UpdateOrderStatusResponse,
 } from '@app/contracts';
+import { ProductionAuthorizationUseCases } from '../application/production-authorization.use-cases';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
 import { ApplyRingItemReviewTransitionUseCase } from '../application/apply-ring-item-review-transition.use-case';
 import { OrderHandoverUseCases } from '../application/order-handover.use-cases';
@@ -124,6 +127,7 @@ import {
 @UseGuards(CommerceInternalGrpcAuthGuard)
 export class OrderingGrpcController implements OrderingServiceHandler {
   constructor(
+    private readonly productionAuthorization: ProductionAuthorizationUseCases,
     private readonly orderHandover: OrderHandoverUseCases,
     private readonly createOrderUseCase: CreateOrderUseCase,
     private readonly listOrdersUseCase: ListOrdersUseCase,
@@ -178,6 +182,16 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     request: CompleteOrderAfterHandoverRequest,
   ): Promise<OrderHandoverTransitionResponse> {
     return this.orderHandover.complete(request);
+  }
+
+  @GrpcMethod('OrderingService', 'GetOrderProductionContext')
+  getOrderProductionContext(request: GetOrderProductionContextRequest) {
+    return this.productionAuthorization.getContext(request.orderId);
+  }
+
+  @GrpcMethod('OrderingService', 'MarkOrderProductionStarted')
+  markOrderProductionStarted(request: MarkOrderProductionStartedRequest) {
+    return this.productionAuthorization.markStarted(request);
   }
 
   @GrpcMethod('OrderingService', 'CreateOrder')

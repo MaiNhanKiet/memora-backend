@@ -4,6 +4,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import type {
+  AllocateProductionMaterialsRequest,
+  ConsumeProductionMaterialsRequest,
+  ProductionMaterialAllocation,
+  ProductionMaterialAllocations,
+} from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import type {
   allocations,
@@ -112,6 +118,320 @@ function toAllocationRecord(a: allocations): AllocationRecord {
 @Injectable()
 export class PrismaInventoryRepository implements InventoryRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  allocateProductionMaterials(
+    request: AllocateProductionMaterialsRequest,
+    actorId: string,
+  ): Promise<ProductionMaterialAllocations> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProductionOrder(tx, request.orderId, [
+        'PRODUCTION_AUTHORIZED',
+        'IN_PRODUCTION',
+      ]);
+      const item = await tx.ring_items.findFirst({
+        where: {
+          id: request.ringItemId,
+          order_id: request.orderId,
+          current_version_id: request.ringItemVersionId,
+          final_confirmation_items: {
+            some: {
+              ring_item_version_id: request.ringItemVersionId,
+              final_confirmations: { status: 'ACTIVE' },
+            },
+          },
+        },
+        include: {
+          ring_item_versions_ring_items_current_version_idToring_item_versions:
+            { include: { ring_item_version_gemstones: true } },
+        },
+      });
+      const version =
+        item?.ring_item_versions_ring_items_current_version_idToring_item_versions;
+      if (version?.personalization_package !== 'NONE')
+        throw new ConflictException(
+          'Ring is not authorized for material allocation',
+        );
+
+      const previous = await tx.allocations.findMany({
+        where: { production_attempt_id: request.attemptId },
+        include: { stock_lots: true },
+        orderBy: { id: 'asc' },
+      });
+      if (previous.length) {
+        if (
+          previous.some(
+            (row) =>
+              row.ring_item_id !== request.ringItemId ||
+              !['ALLOCATED', 'CONSUMED'].includes(row.status),
+          )
+        ) {
+          throw new ConflictException(
+            'Production attempt has conflicting allocations',
+          );
+        }
+        return {
+          allocations: previous.map((row) => this.productionAllocation(row)),
+        };
+      }
+
+      const gems = version.ring_item_version_gemstones;
+      const certifiedIds = gems.flatMap((gem) =>
+        gem.certified_gemstone_id ? [gem.certified_gemstone_id] : [],
+      );
+      const ordinary = new Map<string, number>();
+      for (const gem of gems) {
+        if (!gem.certified_gemstone_id)
+          ordinary.set(
+            gem.gemstone_option_id,
+            (ordinary.get(gem.gemstone_option_id) ?? 0) + 1,
+          );
+      }
+      const certified = await tx.allocations.findMany({
+        where: {
+          ring_item_id: request.ringItemId,
+          certified_gemstone_id: { in: certifiedIds },
+        },
+        orderBy: { certified_gemstone_id: 'asc' },
+      });
+      for (const row of certified) await lockAllocationGemstone(tx, row.id);
+      const reserved = await tx.allocations.findMany({
+        where: {
+          ring_item_id: request.ringItemId,
+          certified_gemstone_id: { in: certifiedIds },
+          status: 'RESERVED',
+          production_attempt_id: null,
+          expires_at: null,
+          certified_gemstones: { status: 'RESERVED' },
+        },
+      });
+      if (reserved.length !== certifiedIds.length)
+        throw new ConflictException(
+          'The authorized certified reservation is missing',
+        );
+
+      const options = [...ordinary.keys()];
+      const candidates = await tx.stock_lots.findMany({
+        where: {
+          status: 'ACTIVE',
+          OR: [
+            { template_variant_id: version.template_variant_id },
+            { gemstone_option_id: { in: options } },
+          ],
+        },
+        select: { id: true },
+      });
+      await lockStockLots(
+        tx,
+        candidates.map((row) => row.id),
+      );
+      const lots = await tx.stock_lots.findMany({
+        where: {
+          id: { in: candidates.map((row) => row.id) },
+          status: 'ACTIVE',
+        },
+        orderBy: [{ received_at: 'asc' }, { id: 'asc' }],
+      });
+      const result: ProductionMaterialAllocation[] = [];
+      const requirements = [
+        { variant: version.template_variant_id, option: null, quantity: 1 },
+        ...[...ordinary].map(([option, quantity]) => ({
+          variant: null,
+          option,
+          quantity,
+        })),
+      ];
+      for (const requirement of requirements) {
+        let remaining = requirement.quantity;
+        for (const lot of lots.filter(
+          (row) =>
+            row.template_variant_id === requirement.variant &&
+            row.gemstone_option_id === requirement.option,
+        )) {
+          const quantity = Math.min(
+            remaining,
+            lot.quantity_on_hand - lot.quantity_reserved,
+          );
+          if (quantity <= 0) continue;
+          await tx.stock_lots.update({
+            where: { id: lot.id },
+            data: { quantity_reserved: { increment: quantity } },
+          });
+          const row = await tx.allocations.create({
+            data: {
+              ring_item_id: request.ringItemId,
+              production_attempt_id: request.attemptId,
+              stock_lot_id: lot.id,
+              quantity,
+              status: 'ALLOCATED',
+              allocated_by_user_id: actorId,
+            },
+          });
+          await this.recordProductionMovement(
+            tx,
+            row,
+            'ALLOCATE',
+            actorId,
+            lot.unit_cost,
+          );
+          result.push(this.productionAllocation({ ...row, stock_lots: lot }));
+          remaining -= quantity;
+          if (!remaining) break;
+        }
+        if (remaining)
+          throw new ConflictException(
+            'Insufficient material for the locked ring',
+          );
+      }
+      for (const reservation of reserved) {
+        const gem = await tx.certified_gemstones.update({
+          where: { id: reservation.certified_gemstone_id ?? '' },
+          data: { status: 'ALLOCATED' },
+        });
+        const row = await tx.allocations.update({
+          where: { id: reservation.id },
+          data: {
+            status: 'ALLOCATED',
+            production_attempt_id: request.attemptId,
+            allocated_by_user_id: actorId,
+          },
+        });
+        await this.recordProductionMovement(
+          tx,
+          row,
+          'ALLOCATE',
+          actorId,
+          gem.purchase_cost,
+        );
+        result.push(this.productionAllocation({ ...row, stock_lots: null }));
+      }
+      return { allocations: result };
+    });
+  }
+
+  consumeProductionMaterials(
+    request: ConsumeProductionMaterialsRequest,
+    actorId: string,
+  ): Promise<ProductionMaterialAllocations> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProductionOrder(tx, request.orderId, ['IN_PRODUCTION']);
+      const read = () =>
+        tx.allocations.findMany({
+          where: {
+            id: { in: request.allocationIds },
+            production_attempt_id: request.attemptId,
+            ring_item_id: request.ringItemId,
+            ring_items: { order_id: request.orderId },
+          },
+          include: { stock_lots: true, certified_gemstones: true },
+          orderBy: { id: 'asc' },
+        });
+      const candidates = await read();
+      if (candidates.length !== request.allocationIds.length)
+        throw new ConflictException('Materials do not belong to this attempt');
+      for (const row of [...candidates].sort((a, b) =>
+        (a.certified_gemstone_id ?? '').localeCompare(
+          b.certified_gemstone_id ?? '',
+        ),
+      )) {
+        if (row.certified_gemstone_id) await lockAllocationGemstone(tx, row.id);
+      }
+      await lockStockLots(
+        tx,
+        candidates.flatMap((row) =>
+          row.stock_lot_id ? [row.stock_lot_id] : [],
+        ),
+      );
+      const rows = await read();
+      const debited = new Map<string, number>();
+      for (const row of rows) {
+        if (row.status === 'CONSUMED') continue;
+        if (row.status !== 'ALLOCATED')
+          throw new ConflictException('Materials must be allocated');
+        const lot = row.stock_lots;
+        const gem = row.certified_gemstones;
+        if (lot) {
+          const alreadyDebited = debited.get(lot.id) ?? 0;
+          const total = alreadyDebited + row.quantity;
+          if (lot.quantity_on_hand < total || lot.quantity_reserved < total)
+            throw new ConflictException('Stock balance is inconsistent');
+          await tx.stock_lots.update({
+            where: { id: lot.id },
+            data: {
+              quantity_on_hand: { decrement: row.quantity },
+              quantity_reserved: { decrement: row.quantity },
+              status: lot.quantity_on_hand === total ? 'INACTIVE' : lot.status,
+            },
+          });
+          debited.set(lot.id, total);
+        } else if (gem?.status === 'ALLOCATED') {
+          await tx.certified_gemstones.update({
+            where: { id: gem.id },
+            data: { status: 'USED' },
+          });
+        } else {
+          throw new ConflictException('Certified stone is not allocated');
+        }
+        await tx.allocations.update({
+          where: { id: row.id },
+          data: { status: 'CONSUMED' },
+        });
+        await this.recordProductionMovement(
+          tx,
+          row,
+          'CONSUME',
+          actorId,
+          lot?.unit_cost ?? gem?.purchase_cost ?? null,
+        );
+      }
+      return { allocations: rows.map((row) => this.productionAllocation(row)) };
+    });
+  }
+
+  private async lockProductionOrder(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    statuses: string[],
+  ) {
+    const [order] = await tx.$queryRaw<{ status: string }[]>`
+      SELECT status FROM ordering.orders WHERE id = ${orderId}::uuid FOR UPDATE
+    `;
+    if (!order || !statuses.includes(order.status))
+      throw new ConflictException(
+        'Order is not at the required production milestone',
+      );
+  }
+
+  private productionAllocation(
+    row: allocations & { stock_lots: stock_lots | null },
+  ): ProductionMaterialAllocation {
+    return {
+      allocationId: row.id,
+      quantity: row.quantity,
+      kind: row.stock_lots?.stock_type ?? 'CERTIFIED_GEMSTONE',
+    };
+  }
+
+  private async recordProductionMovement(
+    tx: Prisma.TransactionClient,
+    row: allocations,
+    movement: 'ALLOCATE' | 'CONSUME',
+    actorId: string,
+    cost: Prisma.Decimal | null,
+  ) {
+    await tx.inventory_movements.create({
+      data: {
+        movement_type: movement,
+        stock_lot_id: row.stock_lot_id,
+        certified_gemstone_id: row.certified_gemstone_id,
+        allocation_id: row.id,
+        ring_item_id: row.ring_item_id,
+        production_attempt_id: row.production_attempt_id,
+        quantity: row.quantity,
+        performed_by_user_id: actorId,
+        unit_cost_snapshot: cost,
+      },
+    });
+  }
 
   async findRingBlankStocks(filter: {
     templateVariantId?: string;

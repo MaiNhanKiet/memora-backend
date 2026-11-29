@@ -16,6 +16,7 @@ import {
   type CommerceOrderingServiceClient,
   type CompleteOrderAfterHandoverRequest,
   type MarkOrderReadyForHandoverRequest,
+  type MarkOrderProductionStartedRequest,
 } from '@app/contracts';
 import { createOutgoingGrpcMetadata } from '@app/logger';
 
@@ -48,6 +49,18 @@ export class CommerceOrderMilestonesClient implements OnModuleDestroy {
   getContext(orderId: string) {
     return this.call(ORDER_CONTEXT_TIMEOUT_MS, (service, metadata) =>
       service.getPickupOrderContext({ orderId }, metadata),
+    );
+  }
+
+  getProductionContext(orderId: string) {
+    return this.call(ORDER_CONTEXT_TIMEOUT_MS, (service, metadata) =>
+      service.getOrderProductionContext({ orderId }, metadata),
+    );
+  }
+
+  markProductionStarted(request: MarkOrderProductionStartedRequest) {
+    return this.call(ORDER_TRANSITION_TIMEOUT_MS, (service, metadata) =>
+      service.markOrderProductionStarted(request, metadata),
     );
   }
 

@@ -7,6 +7,8 @@ import {
   FinalQcGrpcClient,
 } from './final-qc/clients/final-qc-grpc.client';
 import { FinalQcController } from './final-qc/controllers/final-qc.controller';
+import { WorkOrdersGrpcClient } from './work-orders/clients/work-orders-grpc.client';
+import { WorkOrdersController } from './work-orders/controllers/work-orders.controller';
 
 @Module({
   imports: [
@@ -20,7 +22,7 @@ import { FinalQcController } from './final-qc/controllers/final-qc.controller';
       }),
     ]),
   ],
-  controllers: [FinalQcController],
-  providers: [FinalQcGrpcClient],
+  controllers: [FinalQcController, WorkOrdersController],
+  providers: [FinalQcGrpcClient, WorkOrdersGrpcClient],
 })
 export class ProductionModule {}

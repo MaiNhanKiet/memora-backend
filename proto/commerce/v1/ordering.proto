@@ -28,6 +28,8 @@ message ApplyRingItemReviewTransitionResponse {
 }
 
 service OrderingService {
+  rpc GetOrderProductionContext (GetOrderProductionContextRequest) returns (GetOrderProductionContextResponse);
+  rpc MarkOrderProductionStarted (MarkOrderProductionStartedRequest) returns (OrderHandoverTransitionResponse);
   rpc CreateOrder (CreateOrderRequest) returns (CreateOrderResponse);
   rpc ListOrders (ListOrdersRequest) returns (ListOrdersResponse);
   rpc GetOrderById (GetOrderByIdRequest) returns (GetOrderByIdResponse);
@@ -66,6 +68,38 @@ service OrderingService {
 
 message GetPickupOrderContextRequest {
   string order_id = 1;
+}
+
+message GetOrderProductionContextRequest {
+  string order_id = 1;
+}
+
+message ProductionOrderRing {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+  string ring_template_id = 3;
+  string template_variant_id = 4;
+  double standard_size = 5;
+  double target_size = 6;
+  repeated ProductionOrderGemstone gemstones = 7;
+}
+
+message ProductionOrderGemstone {
+  string gemstone_option_id = 1;
+  optional string certified_gemstone_id = 2;
+  int32 quantity = 3;
+}
+
+message GetOrderProductionContextResponse {
+  string status = 1;
+  string final_confirmation_id = 2;
+  string final_quote_id = 3;
+  repeated ProductionOrderRing items = 4;
+}
+
+message MarkOrderProductionStartedRequest {
+  string order_id = 1;
+  string work_order_id = 2;
 }
 message PickupOrderRingVersion {
   string ring_item_id = 1;

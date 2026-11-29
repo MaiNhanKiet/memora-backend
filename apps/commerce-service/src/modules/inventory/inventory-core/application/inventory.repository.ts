@@ -1,3 +1,9 @@
+import type {
+  AllocateProductionMaterialsRequest,
+  ConsumeProductionMaterialsRequest,
+  ProductionMaterialAllocations,
+} from '@app/contracts';
+
 export const INVENTORY_REPOSITORY = Symbol('INVENTORY_REPOSITORY');
 
 export interface StockLotRecord {
@@ -63,6 +69,14 @@ export interface AllocationRecord {
 }
 
 export interface InventoryRepository {
+  allocateProductionMaterials(
+    request: AllocateProductionMaterialsRequest,
+    actorId: string,
+  ): Promise<ProductionMaterialAllocations>;
+  consumeProductionMaterials(
+    request: ConsumeProductionMaterialsRequest,
+    actorId: string,
+  ): Promise<ProductionMaterialAllocations>;
   findRingBlankStocks(filter: {
     templateVariantId?: string;
     status?: string;

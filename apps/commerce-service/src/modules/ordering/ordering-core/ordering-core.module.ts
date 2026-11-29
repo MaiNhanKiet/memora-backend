@@ -1,5 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ORDER_HANDOVER_REPOSITORY } from './application/order-handover.repository';
+import { PRODUCTION_AUTHORIZATION_REPOSITORY } from './application/production-authorization.repository';
+import {
+  OPERATIONS_PRODUCTION_PROOFS,
+  ProductionAuthorizationUseCases,
+} from './application/production-authorization.use-cases';
+import { PrismaProductionAuthorizationRepository } from './infrastructure/prisma-production-authorization.repository';
 import {
   OPERATIONS_ORDER_PROOFS,
   OrderHandoverUseCases,
@@ -65,12 +71,25 @@ import { OrderingGrpcController } from './presentation/ordering.grpc.controller'
 @Module({
   controllers: [OrderingGrpcController],
   providers: [
+    ProductionAuthorizationUseCases,
+    GrpcOperationsOrderProofs,
+    {
+      provide: PRODUCTION_AUTHORIZATION_REPOSITORY,
+      useClass: PrismaProductionAuthorizationRepository,
+    },
+    {
+      provide: OPERATIONS_PRODUCTION_PROOFS,
+      useExisting: GrpcOperationsOrderProofs,
+    },
     OrderHandoverUseCases,
     {
       provide: ORDER_HANDOVER_REPOSITORY,
       useClass: PrismaOrderHandoverRepository,
     },
-    { provide: OPERATIONS_ORDER_PROOFS, useClass: GrpcOperationsOrderProofs },
+    {
+      provide: OPERATIONS_ORDER_PROOFS,
+      useExisting: GrpcOperationsOrderProofs,
+    },
     { provide: OPERATIONS_CLAIM_ACCESS, useClass: GrpcOperationsClaimAccess },
     ApplyRingItemReviewTransitionUseCase,
     CreateOrderUseCase,

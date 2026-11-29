@@ -13,6 +13,10 @@ import {
   FULFILLMENT_SERVICE_NAME,
   PRODUCTION_PACKAGE,
   PRODUCTION_SERVICE_NAME,
+  PRODUCTION_LOCK_SERVICE_NAME,
+  type ProductionLockServiceClient,
+  type CreateProductionLockRequest,
+  type GetWorkOrderStartProofRequest,
   type CompleteOrderAfterHandoverRequest,
   type FulfillmentServiceClient,
   type MarkOrderReadyForHandoverRequest,
@@ -20,10 +24,11 @@ import {
 } from '@app/contracts';
 import { createOutgoingGrpcMetadata } from '@app/logger';
 import type { OperationsOrderProofs } from '../application/order-handover.use-cases';
+import type { OperationsProductionProofs } from '../application/production-authorization.use-cases';
 
 @Injectable()
 export class GrpcOperationsOrderProofs
-  implements OperationsOrderProofs, OnModuleDestroy
+  implements OperationsOrderProofs, OperationsProductionProofs, OnModuleDestroy
 {
   private readonly proxy?: ClientGrpcProxy;
   private readonly secret?: string;
@@ -56,6 +61,23 @@ export class GrpcOperationsOrderProofs
       proxy
         .getService<ProductionServiceClient>(PRODUCTION_SERVICE_NAME)
         .getOrderFinalQcProof(request, metadata),
+    );
+  }
+
+  createLock(request: CreateProductionLockRequest) {
+    return this.call((proxy, metadata) => {
+      metadata.setOptions({ waitForReady: true });
+      return proxy
+        .getService<ProductionLockServiceClient>(PRODUCTION_LOCK_SERVICE_NAME)
+        .createProductionLock(request, metadata);
+    });
+  }
+
+  getWorkOrderStart(request: GetWorkOrderStartProofRequest) {
+    return this.call((proxy, metadata) =>
+      proxy
+        .getService<ProductionLockServiceClient>(PRODUCTION_LOCK_SERVICE_NAME)
+        .getWorkOrderStartProof(request, metadata),
     );
   }
 

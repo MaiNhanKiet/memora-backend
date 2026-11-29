@@ -6,6 +6,38 @@ import type { VerifiedActor } from '../common/actor';
 
 export const COMMERCE_ORDERING_SERVICE_NAME = 'OrderingService';
 
+export interface GetOrderProductionContextRequest {
+  orderId: string;
+}
+
+export interface ProductionOrderRing {
+  ringItemId: string;
+  ringItemVersionId: string;
+  ringTemplateId: string;
+  templateVariantId: string;
+  standardSize: number;
+  targetSize: number;
+  gemstones?: ProductionOrderGemstone[];
+}
+
+export interface ProductionOrderGemstone {
+  gemstoneOptionId: string;
+  certifiedGemstoneId?: string;
+  quantity: number;
+}
+
+export interface GetOrderProductionContextResponse {
+  status: string;
+  finalConfirmationId: string;
+  finalQuoteId: string;
+  items: ProductionOrderRing[];
+}
+
+export interface MarkOrderProductionStartedRequest {
+  orderId: string;
+  workOrderId: string;
+}
+
 export interface GetPickupOrderContextRequest {
   orderId: string;
 }
@@ -785,6 +817,12 @@ export interface GetOrderPersonalizationContextResponse {
 }
 
 export interface OrderingServiceHandler {
+  getOrderProductionContext(
+    request: GetOrderProductionContextRequest,
+  ): Promise<GetOrderProductionContextResponse>;
+  markOrderProductionStarted(
+    request: MarkOrderProductionStartedRequest,
+  ): Promise<OrderHandoverTransitionResponse>;
   getPickupOrderContext(
     request: GetPickupOrderContextRequest,
   ): Promise<GetPickupOrderContextResponse>;
@@ -858,6 +896,14 @@ export interface OrderingServiceHandler {
 }
 
 export interface CommerceOrderingServiceClient {
+  getOrderProductionContext(
+    request: GetOrderProductionContextRequest,
+    metadata?: Metadata,
+  ): Observable<GetOrderProductionContextResponse>;
+  markOrderProductionStarted(
+    request: MarkOrderProductionStartedRequest,
+    metadata?: Metadata,
+  ): Observable<OrderHandoverTransitionResponse>;
   getPickupOrderContext(
     request: GetPickupOrderContextRequest,
     metadata?: Metadata,

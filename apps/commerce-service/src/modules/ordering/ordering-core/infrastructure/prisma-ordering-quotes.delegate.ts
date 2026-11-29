@@ -389,7 +389,7 @@ export class PrismaOrderingQuotesDelegate {
       await this.prisma.$transaction(async (tx) => {
         const order = await lockQuoteOrder(tx, orderId);
         if (
-          order?.status !== 'AWAITING_FINAL_CONFIRMATION' ||
+          !order ||
           order.current_quote_id !== quoteId ||
           order.owner_customer_identity_id !== customerIdentityId
         ) {
@@ -398,6 +398,43 @@ export class PrismaOrderingQuotesDelegate {
           );
         }
         const items = await lockQuoteRingItems(tx, orderId);
+        const existing = await tx.final_confirmations.findFirst({
+          where: {
+            order_id: orderId,
+            quote_id: quoteId,
+            status: 'ACTIVE',
+            confirmed_by_customer_identity_id: customerIdentityId,
+            quotes: { quote_type: 'FINAL', status: 'ACCEPTED' },
+          },
+          include: { final_confirmation_items: true },
+        });
+        if (
+          existing &&
+          [
+            'AWAITING_FINAL_CONFIRMATION',
+            'PRODUCTION_AUTHORIZED',
+            'IN_PRODUCTION',
+            'READY_FOR_HANDOVER',
+            'COMPLETED',
+          ].includes(order.status) &&
+          items.length > 0 &&
+          existing.final_confirmation_items.length === items.length &&
+          items.every(
+            (item) =>
+              item.version?.personalizationPackage === 'NONE' &&
+              existing.final_confirmation_items.some(
+                (row) =>
+                  row.ring_item_id === item.id &&
+                  row.ring_item_version_id === item.currentVersionId,
+              ),
+          )
+        ) {
+          return {
+            confirmation: existing,
+            ringItems: items,
+            nextOrderStatus: order.status,
+          };
+        }
         const versions = resolveFinalQuoteVersions(
           order.status,
           'confirm',

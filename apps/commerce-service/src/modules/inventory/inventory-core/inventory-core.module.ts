@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import {
   AllocateInventoryUseCase,
+  ProductionMaterialsUseCases,
   ConsumeInventoryUseCase,
   HoldInventoryUseCase,
   ReleaseInventoryUseCase,
@@ -25,6 +26,7 @@ import { InventoryGrpcController } from './presentation/inventory.grpc.controlle
 @Module({
   controllers: [InventoryGrpcController],
   providers: [
+    ProductionMaterialsUseCases,
     ListRingBlankStocksUseCase,
     ReceiveRingBlankStockUseCase,
     ListGemstoneBatchesUseCase,

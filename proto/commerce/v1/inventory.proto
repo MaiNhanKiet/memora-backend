@@ -5,6 +5,8 @@ package memora.commerce.v1;
 import "common/v1/actor.proto";
 
 service InventoryService {
+  rpc AllocateProductionMaterials (AllocateProductionMaterialsRequest) returns (ProductionMaterialAllocations);
+  rpc ConsumeProductionMaterials (ConsumeProductionMaterialsRequest) returns (ProductionMaterialAllocations);
   rpc ListRingBlankStocks (ListRingBlankStocksRequest) returns (ListRingBlankStocksResponse);
   rpc ReceiveRingBlankStock (ReceiveRingBlankStockRequest) returns (StockLotResponse);
   rpc ListGemstoneBatches (ListGemstoneBatchesRequest) returns (ListGemstoneBatchesResponse);
@@ -21,6 +23,33 @@ service InventoryService {
 }
 
 // Common Stock Lot Response
+message AllocateProductionMaterialsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string ring_item_version_id = 4;
+  string attempt_id = 5;
+  string lock_id = 6;
+}
+
+message ConsumeProductionMaterialsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string attempt_id = 4;
+  repeated string allocation_ids = 5;
+}
+
+message ProductionMaterialAllocation {
+  string allocation_id = 1;
+  string kind = 2;
+  int32 quantity = 3;
+}
+
+message ProductionMaterialAllocations {
+  repeated ProductionMaterialAllocation allocations = 1;
+}
+
 message StockLotResponse {
   string id = 1;
   string stock_code = 2;

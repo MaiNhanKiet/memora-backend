@@ -203,6 +203,14 @@ export interface ReleaseInventoryRequest {
 }
 
 export interface InventoryServiceClient {
+  allocateProductionMaterials(
+    request: AllocateProductionMaterialsRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionMaterialAllocations>;
+  consumeProductionMaterials(
+    request: ConsumeProductionMaterialsRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionMaterialAllocations>;
   listRingBlankStocks(
     request: ListRingBlankStocksRequest,
     metadata?: Metadata,
@@ -269,7 +277,40 @@ export interface InventoryServiceClient {
   ): Observable<AllocationResponse>;
 }
 
+export interface AllocateProductionMaterialsRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+  attemptId: string;
+  lockId: string;
+}
+
+export interface ConsumeProductionMaterialsRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  attemptId: string;
+  allocationIds: string[];
+}
+
+export interface ProductionMaterialAllocation {
+  allocationId: string;
+  kind: string;
+  quantity: number;
+}
+
+export interface ProductionMaterialAllocations {
+  allocations: ProductionMaterialAllocation[];
+}
+
 export interface InventoryServiceHandler {
+  allocateProductionMaterials(
+    request: AllocateProductionMaterialsRequest,
+  ): Promise<ProductionMaterialAllocations>;
+  consumeProductionMaterials(
+    request: ConsumeProductionMaterialsRequest,
+  ): Promise<ProductionMaterialAllocations>;
   listRingBlankStocks(
     request: ListRingBlankStocksRequest,
   ): Promise<ListRingBlankStocksResponse>;

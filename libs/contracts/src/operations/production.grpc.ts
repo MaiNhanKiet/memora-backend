@@ -5,6 +5,205 @@ import type { VerifiedActor } from '../common/actor';
 export const PRODUCTION_PACKAGE = 'memora.production.v1';
 export const PRODUCTION_SERVICE_NAME = 'ProductionService';
 
+export interface ProductionVersionRef {
+  ringItemId: string;
+  ringItemVersionId: string;
+}
+
+export interface CreateProductionLockRequest {
+  orderId: string;
+  finalQuoteId: string;
+  finalConfirmationId: string;
+  items: ProductionVersionRef[];
+  digest: string;
+  invalidatedConfirmationIds?: string[];
+}
+
+export interface ProductionLockProof {
+  lockId: string;
+  orderId: string;
+  finalConfirmationId: string;
+  digest: string;
+  items: ProductionVersionRef[];
+}
+
+export interface GetWorkOrderStartProofRequest {
+  orderId: string;
+  workOrderId: string;
+}
+
+export interface WorkOrderStartProof {
+  orderId: string;
+  workOrderId: string;
+  lockId: string;
+  finalConfirmationId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+}
+
+export interface CreateWorkOrderRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  routeId: string;
+}
+
+export interface AssignWorkOrderRequest {
+  actor: VerifiedActor;
+  workOrderId: string;
+  jewelerUserId: string;
+  reason?: string;
+}
+
+export interface WorkOrderAssignmentResponse {
+  assignmentId: string;
+  status: string;
+  assignedAt: string;
+}
+
+export interface ListAssignedWorkOrdersRequest {
+  actor: VerifiedActor;
+  status?: string;
+  page: number;
+  limit: number;
+}
+
+export interface WorkOrderActorRequest {
+  actor: VerifiedActor;
+  workOrderId: string;
+}
+
+export interface CompleteWorkOrderStepRequest {
+  actor: VerifiedActor;
+  workOrderId: string;
+  stepId: string;
+  result: string;
+  note?: string;
+}
+
+export interface ProductionWorkStep {
+  stepId: string;
+  code: string;
+  name: string;
+  sequence: number;
+  status: string;
+  instructions?: string;
+}
+
+export interface ProductionWorkOrder {
+  workOrderId: string;
+  orderId: string;
+  ringItemId: string;
+  attemptId: string;
+  lockId: string;
+  packageId: string;
+  status: string;
+  attemptStatus: string;
+  startedAt?: string;
+  orderStatus?: string;
+  steps?: ProductionWorkStep[];
+  ringItemVersionId: string;
+  templateVariantId: string;
+  targetSize: number;
+  gemstones?: ProductionWorkGemstone[];
+}
+
+export interface ProductionWorkGemstone {
+  gemstoneOptionId: string;
+  certifiedGemstoneId?: string;
+  quantity: number;
+}
+
+export interface ListAssignedWorkOrdersResponse {
+  items: ProductionWorkOrder[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export interface WorkOrderStepResponse {
+  stepId: string;
+  status: string;
+  completedAt: string;
+}
+
+export const PRODUCTION_LOCK_SERVICE_NAME = 'ProductionLockService';
+
+export interface ProductionLockServiceClient {
+  createProductionLock(
+    request: CreateProductionLockRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionLockProof>;
+  getWorkOrderStartProof(
+    request: GetWorkOrderStartProofRequest,
+    metadata?: Metadata,
+  ): Observable<WorkOrderStartProof>;
+}
+
+export interface ProductionLockServiceHandler {
+  createProductionLock(
+    request: CreateProductionLockRequest,
+  ): Promise<ProductionLockProof>;
+  getWorkOrderStartProof(
+    request: GetWorkOrderStartProofRequest,
+  ): Promise<WorkOrderStartProof>;
+}
+
+export const WORK_ORDERS_SERVICE_NAME = 'WorkOrdersService';
+
+export interface WorkOrdersServiceClient {
+  createWorkOrder(
+    request: CreateWorkOrderRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionWorkOrder>;
+  assignWorkOrder(
+    request: AssignWorkOrderRequest,
+    metadata?: Metadata,
+  ): Observable<WorkOrderAssignmentResponse>;
+  listAssignedWorkOrders(
+    request: ListAssignedWorkOrdersRequest,
+    metadata?: Metadata,
+  ): Observable<ListAssignedWorkOrdersResponse>;
+  getAssignedWorkOrder(
+    request: WorkOrderActorRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionWorkOrder>;
+  startWorkOrder(
+    request: WorkOrderActorRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionWorkOrder>;
+  completeWorkOrderStep(
+    request: CompleteWorkOrderStepRequest,
+    metadata?: Metadata,
+  ): Observable<WorkOrderStepResponse>;
+  completeWorkOrder(
+    request: WorkOrderActorRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionWorkOrder>;
+}
+
+export interface WorkOrdersServiceHandler {
+  createWorkOrder(
+    request: CreateWorkOrderRequest,
+  ): Promise<ProductionWorkOrder>;
+  assignWorkOrder(
+    request: AssignWorkOrderRequest,
+  ): Promise<WorkOrderAssignmentResponse>;
+  listAssignedWorkOrders(
+    request: ListAssignedWorkOrdersRequest,
+  ): Promise<ListAssignedWorkOrdersResponse>;
+  getAssignedWorkOrder(
+    request: WorkOrderActorRequest,
+  ): Promise<ProductionWorkOrder>;
+  startWorkOrder(request: WorkOrderActorRequest): Promise<ProductionWorkOrder>;
+  completeWorkOrderStep(
+    request: CompleteWorkOrderStepRequest,
+  ): Promise<WorkOrderStepResponse>;
+  completeWorkOrder(
+    request: WorkOrderActorRequest,
+  ): Promise<ProductionWorkOrder>;
+}
+
 export interface ListFinalQcQueueRequest {
   actor: VerifiedActor;
   orderId?: string;

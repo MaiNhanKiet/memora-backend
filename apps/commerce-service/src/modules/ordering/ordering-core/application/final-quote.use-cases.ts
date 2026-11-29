@@ -16,6 +16,7 @@ import type {
   UpdateFinalQuoteRequest,
 } from '@app/contracts';
 import { mapQuoteToDetail } from './ordering.mapper';
+import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 import {
   ORDERING_REPOSITORY,
   type OrderingDetailRecord,
@@ -54,7 +55,16 @@ async function loadActiveIssuedQuote(
     throw new NotFoundException(`Quote ${targetQuoteId} not found`);
   }
 
-  if (quote.status !== 'ISSUED') {
+  if (
+    quote.status !== 'ISSUED' &&
+    !(
+      action === 'confirm' &&
+      quote.status === 'ACCEPTED' &&
+      order.currentQuoteId === quote.id &&
+      order.ringItems.length > 0 &&
+      order.ringItems.every((item) => item.personalizationPackage === 'NONE')
+    )
+  ) {
     const suffix =
       action === 'confirm'
         ? 'Only ISSUED quotes are eligible.'
@@ -167,6 +177,7 @@ export class ConfirmFinalQuoteUseCase {
   constructor(
     @Inject(ORDERING_REPOSITORY)
     private readonly repository: OrderingRepository,
+    private readonly productionAuthorization: ProductionAuthorizationUseCases,
   ) {}
 
   async execute(
@@ -187,7 +198,11 @@ export class ConfirmFinalQuoteUseCase {
       'confirm',
     );
 
-    if (quote.validUntil && quote.validUntil < new Date()) {
+    if (
+      quote.status === 'ISSUED' &&
+      quote.validUntil &&
+      quote.validUntil < new Date()
+    ) {
       throw new BadRequestException(
         'This quote has expired. Please contact our support team for an updated quote.',
       );
@@ -198,6 +213,12 @@ export class ConfirmFinalQuoteUseCase {
       quote.id,
       actor.customerIdentityId,
     );
+    const nextOrderStatus =
+      await this.productionAuthorization.afterConfirmation(
+        confirmation.orderId,
+        confirmation.id,
+        confirmation.nextOrderStatus,
+      );
 
     return {
       confirmationId: confirmation.id,
@@ -205,7 +226,7 @@ export class ConfirmFinalQuoteUseCase {
       quoteId: confirmation.quoteId,
       status: confirmation.status,
       confirmedAt: confirmation.confirmedAt.toISOString(),
-      nextOrderStatus: confirmation.nextOrderStatus,
+      nextOrderStatus,
       items: [...confirmation.items],
     };
   }

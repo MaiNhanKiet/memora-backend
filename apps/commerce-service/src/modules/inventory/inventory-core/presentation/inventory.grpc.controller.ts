@@ -1,6 +1,8 @@
 import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import type {
+  AllocateProductionMaterialsRequest,
+  ConsumeProductionMaterialsRequest,
   AdjustInventoryRequest,
   AllocateInventoryRequest,
   AllocationResponse,
@@ -26,6 +28,7 @@ import type {
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
 import {
   AllocateInventoryUseCase,
+  ProductionMaterialsUseCases,
   ConsumeInventoryUseCase,
   HoldInventoryUseCase,
   ReleaseInventoryUseCase,
@@ -49,6 +52,7 @@ import {
 @UseGuards(CommerceInternalGrpcAuthGuard)
 export class InventoryGrpcController implements InventoryServiceHandler {
   constructor(
+    private readonly productionMaterials: ProductionMaterialsUseCases,
     private readonly listRingBlankStocksUseCase: ListRingBlankStocksUseCase,
     private readonly receiveRingBlankStockUseCase: ReceiveRingBlankStockUseCase,
     private readonly listGemstoneBatchesUseCase: ListGemstoneBatchesUseCase,
@@ -63,6 +67,16 @@ export class InventoryGrpcController implements InventoryServiceHandler {
     private readonly consumeInventoryUseCase: ConsumeInventoryUseCase,
     private readonly releaseInventoryUseCase: ReleaseInventoryUseCase,
   ) {}
+
+  @GrpcMethod('InventoryService', 'AllocateProductionMaterials')
+  allocateProductionMaterials(request: AllocateProductionMaterialsRequest) {
+    return this.productionMaterials.allocate(request);
+  }
+
+  @GrpcMethod('InventoryService', 'ConsumeProductionMaterials')
+  consumeProductionMaterials(request: ConsumeProductionMaterialsRequest) {
+    return this.productionMaterials.consume(request);
+  }
 
   @GrpcMethod('InventoryService', 'ListRingBlankStocks')
   listRingBlankStocks(

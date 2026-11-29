@@ -1,0 +1,96 @@
+import { applyDecorators } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import {
+  ProductionWorkOrderDto,
+  ProductionAssignmentDto,
+  AssignedWorkOrdersDto,
+  ProductionStepResultDto,
+} from '../dto/work-orders.dto';
+
+function workOrderDocs(
+  summary: string,
+  type:
+    | typeof ProductionWorkOrderDto
+    | typeof ProductionAssignmentDto
+    | typeof AssignedWorkOrdersDto
+    | typeof ProductionStepResultDto,
+  status = 200,
+) {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({ summary }),
+    ApiSuccessResponse({ type, status }),
+    ApiBadRequestResponse({ description: 'Invalid production inputs' }),
+    ApiUnauthorizedResponse({ description: 'Authentication is required' }),
+    ApiForbiddenResponse({
+      description: 'The required role or permission is missing',
+    }),
+    ApiNotFoundResponse({ description: 'Work order or step not found' }),
+    ApiConflictResponse({
+      description: 'The production requirements are not satisfied',
+    }),
+    ApiServiceUnavailableResponse({
+      description: 'A service required for production is unavailable',
+    }),
+  );
+}
+
+export function ApiCreateWorkOrder() {
+  return workOrderDocs(
+    '[PRODU-012] Plan a work order for an authorized ring',
+    ProductionWorkOrderDto,
+    201,
+  );
+}
+
+export function ApiAssignWorkOrder() {
+  return workOrderDocs(
+    '[PRODU-016] Assign a qualified jeweler to a work order',
+    ProductionAssignmentDto,
+  );
+}
+
+export function ApiListWorkOrder() {
+  return workOrderDocs(
+    '[PRODU-014] List work orders assigned to the signed-in jeweler',
+    AssignedWorkOrdersDto,
+  );
+}
+
+export function ApiDetailsWorkOrder() {
+  return workOrderDocs(
+    '[PRODU-015] Read an assigned work order and its steps',
+    ProductionWorkOrderDto,
+  );
+}
+
+export function ApiStartWorkOrder() {
+  return workOrderDocs(
+    '[PRODU-017] Start an assigned work order',
+    ProductionWorkOrderDto,
+  );
+}
+
+export function ApiStepWorkOrder() {
+  return workOrderDocs(
+    '[PRODU-018] Complete the next production step',
+    ProductionStepResultDto,
+  );
+}
+
+export function ApiCompleteWorkOrder() {
+  return workOrderDocs(
+    '[PRODU-019] Complete a work order and submit the attempt for Final QC',
+    ProductionWorkOrderDto,
+  );
+}

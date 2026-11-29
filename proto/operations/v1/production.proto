@@ -61,3 +61,140 @@ message GetOrderFinalQcProofResponse {
   optional string lock_id = 2;
   repeated FinalQcProofItem items = 3;
 }
+
+service ProductionLockService {
+  rpc CreateProductionLock (CreateProductionLockRequest) returns (ProductionLockProof);
+  rpc GetWorkOrderStartProof (GetWorkOrderStartProofRequest) returns (WorkOrderStartProof);
+}
+
+service WorkOrdersService {
+  rpc CreateWorkOrder (CreateWorkOrderRequest) returns (ProductionWorkOrder);
+  rpc AssignWorkOrder (AssignWorkOrderRequest) returns (WorkOrderAssignmentResponse);
+  rpc ListAssignedWorkOrders (ListAssignedWorkOrdersRequest) returns (ListAssignedWorkOrdersResponse);
+  rpc GetAssignedWorkOrder (WorkOrderActorRequest) returns (ProductionWorkOrder);
+  rpc StartWorkOrder (WorkOrderActorRequest) returns (ProductionWorkOrder);
+  rpc CompleteWorkOrderStep (CompleteWorkOrderStepRequest) returns (WorkOrderStepResponse);
+  rpc CompleteWorkOrder (WorkOrderActorRequest) returns (ProductionWorkOrder);
+}
+
+message ProductionVersionRef {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+}
+
+message CreateProductionLockRequest {
+  string order_id = 1;
+  string final_quote_id = 2;
+  string final_confirmation_id = 3;
+  repeated ProductionVersionRef items = 4;
+  string digest = 5;
+  repeated string invalidated_confirmation_ids = 6;
+}
+
+message ProductionLockProof {
+  string lock_id = 1;
+  string order_id = 2;
+  string final_confirmation_id = 3;
+  string digest = 4;
+  repeated ProductionVersionRef items = 5;
+}
+
+message GetWorkOrderStartProofRequest {
+  string order_id = 1;
+  string work_order_id = 2;
+}
+
+message WorkOrderStartProof {
+  string order_id = 1;
+  string work_order_id = 2;
+  string lock_id = 3;
+  string final_confirmation_id = 4;
+  string ring_item_id = 5;
+  string ring_item_version_id = 6;
+}
+
+message CreateWorkOrderRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string route_id = 4;
+}
+
+message AssignWorkOrderRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string work_order_id = 2;
+  string jeweler_user_id = 3;
+  optional string reason = 4;
+}
+
+message WorkOrderAssignmentResponse {
+  string assignment_id = 1;
+  string status = 2;
+  string assigned_at = 3;
+}
+
+message ListAssignedWorkOrdersRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string status = 2;
+  int32 page = 3;
+  int32 limit = 4;
+}
+
+message WorkOrderActorRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string work_order_id = 2;
+}
+
+message CompleteWorkOrderStepRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string work_order_id = 2;
+  string step_id = 3;
+  string result = 4;
+  optional string note = 5;
+}
+
+message ProductionWorkStep {
+  string step_id = 1;
+  string code = 2;
+  string name = 3;
+  int32 sequence = 4;
+  string status = 5;
+  optional string instructions = 6;
+}
+
+message ProductionWorkOrder {
+  string work_order_id = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string attempt_id = 4;
+  string lock_id = 5;
+  string package_id = 6;
+  string status = 7;
+  string attempt_status = 8;
+  optional string started_at = 9;
+  optional string order_status = 10;
+  repeated ProductionWorkStep steps = 11;
+  string ring_item_version_id = 12;
+  string template_variant_id = 13;
+  double target_size = 14;
+  repeated ProductionWorkGemstone gemstones = 15;
+}
+
+message ProductionWorkGemstone {
+  string gemstone_option_id = 1;
+  optional string certified_gemstone_id = 2;
+  int32 quantity = 3;
+}
+
+message ListAssignedWorkOrdersResponse {
+  repeated ProductionWorkOrder items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
+
+message WorkOrderStepResponse {
+  string step_id = 1;
+  string status = 2;
+  string completed_at = 3;
+}
