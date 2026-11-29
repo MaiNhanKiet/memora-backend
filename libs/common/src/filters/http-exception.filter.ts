@@ -16,9 +16,30 @@ import {
 } from '../exceptions/error-codes';
 import { isRecord } from '../exceptions/grpc-error.mapper';
 
+export interface HttpExceptionFilterOptions {
+  /**
+   * Stable codes a 503 or 504 may show as its message (for example `CONSULTATION_TIMEOUT`),
+   * so a client can tell "retry later" from a failure. Any other 5xx stays masked.
+   */
+  readonly publicServerErrorMessages?: readonly string[];
+}
+
+/** 5xx statuses whose declared stable code may be shown; 500 is always masked. */
+const PUBLIC_SERVER_ERROR_STATUSES: ReadonlySet<number> = new Set([
+  HttpStatus.SERVICE_UNAVAILABLE,
+  HttpStatus.GATEWAY_TIMEOUT,
+]);
+
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
+  private readonly publicServerErrorMessages: ReadonlySet<string>;
+
+  constructor(options: HttpExceptionFilterOptions = {}) {
+    this.publicServerErrorMessages = new Set(
+      options.publicServerErrorMessages ?? [],
+    );
+  }
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
@@ -47,6 +68,21 @@ export class HttpExceptionFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       const statusCode = exception.getStatus();
       const payload = exception.getResponse();
+      const publicServerMessage = this.readPublicServerMessage(
+        payload,
+        statusCode,
+      );
+      if (publicServerMessage !== undefined) {
+        return {
+          statusCode,
+          code: readErrorCode(payload, statusCode),
+          message: publicServerMessage,
+          path,
+          timestamp,
+          ...(requestId === undefined ? {} : { requestId }),
+        };
+      }
+
       const isServerError = statusCode >= 500;
 
       return {
@@ -72,6 +108,25 @@ export class HttpExceptionFilter implements ExceptionFilter {
       timestamp,
       ...(requestId === undefined ? {} : { requestId }),
     };
+  }
+
+  /** The declared stable code of a 503/504, or undefined to mask the error. */
+  private readPublicServerMessage(
+    payload: string | object,
+    statusCode: number,
+  ): string | undefined {
+    if (!PUBLIC_SERVER_ERROR_STATUSES.has(statusCode)) {
+      return undefined;
+    }
+    const message =
+      typeof payload === 'string'
+        ? payload
+        : isRecord(payload) && typeof payload.message === 'string'
+          ? payload.message
+          : undefined;
+    return message !== undefined && this.publicServerErrorMessages.has(message)
+      ? message
+      : undefined;
   }
 }
 
