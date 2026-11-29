@@ -138,6 +138,16 @@ export interface ListAiConversationsResponse {
   nextCursor?: string;
 }
 
+/** AI-005: `guestSessionId` is the IAM-validated id, never a client-chosen value. */
+export interface ClaimGuestAiConversationsRequest {
+  actor: VerifiedActor;
+  guestSessionId: string;
+}
+
+export interface ClaimGuestAiConversationsResponse {
+  claimedCount: number;
+}
+
 export interface ConsultationServiceClient {
   createAiConversation(
     request: CreateAiConversationRequest,
@@ -155,4 +165,8 @@ export interface ConsultationServiceClient {
     request: ListAiConversationsRequest,
     metadata?: Metadata,
   ): Observable<ListAiConversationsResponse>;
+  claimGuestAiConversations(
+    request: ClaimGuestAiConversationsRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimGuestAiConversationsResponse>;
 }

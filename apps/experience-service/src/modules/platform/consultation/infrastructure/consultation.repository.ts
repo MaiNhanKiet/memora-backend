@@ -211,4 +211,17 @@ export class PrismaConsultationRepository extends ConsultationRepository {
     });
     return rows.map(toConversation);
   }
+
+  async claimGuestConversations(
+    guestSessionId: string,
+    userId: string,
+  ): Promise<number> {
+    // One UPDATE: the owner CHECK (exactly one of user_id / guest_session_id) stays true, and a
+    // row already moved no longer matches, so a repeated or concurrent claim moves nothing twice.
+    const result = await this.prisma.ai_conversations.updateMany({
+      where: { guest_session_id: guestSessionId, user_id: null },
+      data: { user_id: userId, guest_session_id: null },
+    });
+    return result.count;
+  }
 }
