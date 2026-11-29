@@ -16,6 +16,43 @@ export interface PriceItemWithActiveVersion extends price_items {
 export class PricingRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * ACTIVE price versions of ACTIVE price items for many variants / gemstone options /
+   * personalization packages at once (consultation price-from, D-AI-02 phase 2).
+   */
+  findActivePriceVersionsForItems(input: {
+    variantIds: string[];
+    gemstoneOptionIds: string[];
+    personalizationPackages: string[];
+  }): Promise<(price_versions & { price_items: price_items })[]> {
+    const or: Prisma.price_itemsWhereInput[] = [];
+    if (input.variantIds.length > 0) {
+      or.push({
+        price_type: 'RING_BLANK',
+        template_variant_id: { in: input.variantIds },
+      });
+    }
+    if (input.gemstoneOptionIds.length > 0) {
+      or.push({
+        price_type: 'GEMSTONE',
+        gemstone_option_id: { in: input.gemstoneOptionIds },
+      });
+    }
+    if (input.personalizationPackages.length > 0) {
+      or.push({
+        price_type: 'PERSONALIZATION',
+        personalization_package: { in: input.personalizationPackages },
+      });
+    }
+    if (or.length === 0) {
+      return Promise.resolve([]);
+    }
+    return this.prisma.price_versions.findMany({
+      where: { status: 'ACTIVE', price_items: { status: 'ACTIVE', OR: or } },
+      include: { price_items: true },
+    });
+  }
+
   findVariantById(id: string): Promise<template_variants | null> {
     return this.prisma.template_variants.findUnique({
       where: { id },

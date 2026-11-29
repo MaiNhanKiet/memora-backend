@@ -8,6 +8,8 @@ import { Prisma } from '../../../../../generated/prisma/client';
 import { CatalogService } from './catalog.service';
 import { CatalogMapper } from './catalog.mapper';
 import { CatalogRepository } from '../infrastructure/catalog.repository';
+import { PricingService } from '../../../pricing/pricing-core/application/pricing.service';
+import { InventoryService } from '../../../inventory/inventory-core/application/inventory.service';
 
 describe('CatalogService', () => {
   let service: CatalogService;
@@ -47,6 +49,12 @@ describe('CatalogService', () => {
         {
           provide: CatalogRepository,
           useValue: mockRepository,
+        },
+        // Pricing port used only by searchTemplatesForAdvice.
+        { provide: PricingService, useValue: { findActiveAmounts: jest.fn() } },
+        {
+          provide: InventoryService,
+          useValue: { findAvailableStock: jest.fn() },
         },
       ],
     }).compile();

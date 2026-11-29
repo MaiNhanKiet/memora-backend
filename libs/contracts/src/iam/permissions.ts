@@ -8,16 +8,19 @@ import { createHash } from 'node:crypto';
  * v1.1 (user-approved 2026-11-13, decision D-P-01 in docs/plans/active/operations-personalization.md):
  * CONSENT_MANAGE_OWN and DESIGN_CHANGE_REQUEST_OWN for CUSTOMER. Existing databases receive
  * them through IAM migration 20261113090000_iam_rbac_v1_1_personalization.
- * The bootstrap marker key stays RBAC v1; its checksum now covers the v1.1 grants.
+ * v1.2 (user-approved 2026-11-25, D-AI-04 in docs/plans/active/experience-lightrag-consultation.md):
+ * KNOWLEDGE_MANAGE for MANAGER. Existing databases receive it through IAM migration
+ * 20261125090000_iam_rbac_v1_2_knowledge.
+ * The bootstrap marker key stays RBAC v1; its checksum now covers the v1.1 and v1.2 grants.
  */
 export const RBAC_V1_MARKER_KEY = 'MEMORA_RBAC_V1_2026_10_15';
 export const RBAC_V1_APPROVAL_DATE = '2026-10-15';
 export const RBAC_V1_APPROVAL_STATUS = 'APPROVED';
-export const RBAC_V1_SCHEMA_VERSION = '1.1.0';
+export const RBAC_V1_SCHEMA_VERSION = '1.2.0';
 export const RBAC_V1_EXPECTED = {
   roles: 6,
-  permissions: 48,
-  rolePermissionMappings: 51,
+  permissions: 49,
+  rolePermissionMappings: 52,
 } as const;
 
 export const PERMISSION_DEFINITIONS = [
@@ -375,6 +378,15 @@ export const PERMISSION_DEFINITIONS = [
     domain: 'MEMORY',
     businessSource: 'MF05-12; MF05-22; user-approved RBAC v1',
   },
+  {
+    code: 'KNOWLEDGE_MANAGE',
+    name: 'Manage consultation knowledge',
+    description:
+      'Upload, review, activate, deactivate and re-index AI consultation knowledge documents.',
+    domain: 'PLATFORM',
+    businessSource:
+      'BM04 F-11; D-AI-04 in docs/plans/active/experience-lightrag-consultation.md; user-approved RBAC v1.2',
+  },
 ] as const;
 
 export type PermissionDefinition = (typeof PERMISSION_DEFINITIONS)[number];
@@ -443,6 +455,7 @@ export const RBAC_V1_ROLE_PERMISSIONS = {
     'DELIVERY_REASSIGN',
     'CLAIM_DECIDE',
     'CLAIM_SERVICE_QUOTE_MANAGE',
+    'KNOWLEDGE_MANAGE',
   ],
   JEWELER: ['PRODUCTION_STEP_EXECUTE', 'LASER_OPERATE'],
   DELIVERY_STAFF: [

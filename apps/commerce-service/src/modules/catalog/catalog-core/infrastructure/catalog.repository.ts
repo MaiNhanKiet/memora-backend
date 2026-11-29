@@ -32,9 +32,68 @@ export interface FindGemstonesFilter {
   status?: string;
 }
 
+/** ACTIVE template with its ACTIVE variants (ACTIVE material) and ACTIVE compatible stones. */
+export type AdviceTemplateRow = ring_templates & {
+  gemstone_groups: { id: string; is_required: boolean }[];
+  template_variants: (template_variants & {
+    materials: materials;
+    template_compatibilities: (template_compatibilities & {
+      gemstone_options: gemstone_options;
+    })[];
+  })[];
+};
+
 @Injectable()
 export class CatalogRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Template of GetTemplateEngravingSpec, by template id or by one of its variants. */
+  findTemplateForEngraving(input: {
+    ringTemplateId?: string;
+    templateVariantId?: string;
+  }): Promise<ring_templates | null> {
+    if (input.ringTemplateId !== undefined) {
+      return this.prisma.ring_templates.findUnique({
+        where: { id: input.ringTemplateId },
+      });
+    }
+    return this.prisma.ring_templates.findFirst({
+      where: {
+        template_variants: { some: { id: input.templateVariantId } },
+      },
+    });
+  }
+
+  /** Candidates of SearchTemplatesForAdvice; filtering and pricing happen in the service. */
+  /** Code, name and status of every template, to resolve a name from the chat. */
+  findTemplateRefs(): Promise<
+    Array<{ id: string; code: string; name: string; status: string }>
+  > {
+    return this.prisma.ring_templates.findMany({
+      select: { id: true, code: true, name: true, status: true },
+      orderBy: { code: 'asc' },
+    });
+  }
+
+  findAdviceCandidates(): Promise<AdviceTemplateRow[]> {
+    return this.prisma.ring_templates.findMany({
+      where: { status: 'ACTIVE' },
+      orderBy: { code: 'asc' },
+      include: {
+        gemstone_groups: { select: { id: true, is_required: true } },
+        template_variants: {
+          where: { status: 'ACTIVE', materials: { status: 'ACTIVE' } },
+          include: {
+            materials: true,
+            template_compatibilities: {
+              where: { gemstone_options: { status: 'ACTIVE' } },
+              include: { gemstone_options: true },
+            },
+          },
+        },
+      },
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // Templates

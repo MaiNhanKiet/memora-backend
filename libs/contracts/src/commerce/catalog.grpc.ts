@@ -207,6 +207,105 @@ export interface ValidationError {
   field: string;
 }
 
+/** SearchTemplatesForAdvice (consultation chat, D-AI-02 phase 2). Empty list = any. */
+export interface SearchTemplatesForAdviceRequest {
+  budgetMaxVnd?: number;
+  materialFamilies?: string[];
+  materialCodes?: string[];
+  gemstoneTypes?: string[];
+  personalizationPackage?: string;
+  /** 1..10, default 4. */
+  limit?: number;
+  /** A template the customer names (max 120 characters). At most one of ref / id. */
+  templateRef?: string;
+  /** A template id sent by the FE from a product page. */
+  templateId?: string;
+}
+
+export interface AdviceTemplateMaterial {
+  code: string;
+  name: string;
+  family: string;
+  /** Cheapest matching configuration in this material (estimate, BR09). */
+  priceFromVnd?: number;
+}
+
+export const TEMPLATE_REF_STATUS_VALUES = [
+  'MATCHED',
+  'AMBIGUOUS',
+  'NOT_SOLD',
+  'NOT_FOUND',
+] as const;
+
+export interface AdviceTemplate {
+  templateId: string;
+  code: string;
+  name: string;
+  description: string;
+  stoneLayout: string;
+  supportedPersonalizationPackages: string[];
+  /** Cheapest matching configuration; estimated price (BR09), not a quote. */
+  priceFromVnd: number;
+  currency: string;
+  priceFromVariantId: string;
+  priceFromMaterial?: AdviceTemplateMaterial;
+  /** Matching materials of this template, cheapest first. */
+  materials: AdviceTemplateMaterial[];
+  /** READY | MADE_TO_ORDER; empty or absent = stock unknown. Snapshot, nothing is held. */
+  availability?: string;
+  /** Stone types with an ACTIVE price on the matching variants (uppercase). */
+  gemstoneTypes?: string[];
+}
+
+export const ADVICE_AVAILABILITY_VALUES = ['READY', 'MADE_TO_ORDER'] as const;
+export type AdviceAvailability = (typeof ADVICE_AVAILABILITY_VALUES)[number];
+
+/** GetTemplateEngravingSpec (D-P-15). Exactly one id. */
+export interface GetTemplateEngravingSpecRequest {
+  ringTemplateId?: string;
+  templateVariantId?: string;
+}
+
+/** Engraving coordinate convention v1. */
+export const ENGRAVING_SURFACE_TYPES = [
+  'CYLINDER',
+  'PLANE',
+  'UNROLLED_ARC',
+] as const;
+export type EngravingSurfaceType = (typeof ENGRAVING_SURFACE_TYPES)[number];
+
+export interface EngravingSurface {
+  surfaceId: string;
+  surfaceType: string;
+  thetaMinDeg?: number;
+  thetaMaxDeg?: number;
+  vMinMm?: number;
+  vMaxMm?: number;
+  /** JSON text of the template surface object. */
+  surfaceJson: string;
+}
+
+/** proto3 without loader defaults: empty lists may be absent. */
+export interface TemplateEngravingSpecResponse {
+  ringTemplateId: string;
+  code: string;
+  status: string;
+  supportedPersonalizationPackages?: string[];
+  surfaces?: EngravingSurface[];
+  /** JSON text of the template "packages" object. */
+  packagesJson: string;
+  mappingVersion: string;
+  constraintsHash: string;
+}
+
+/** proto3 without loader defaults: empty `items` and zero `totalMatched` may be absent. */
+export interface SearchTemplatesForAdviceResponse {
+  items?: AdviceTemplate[];
+  totalMatched?: number;
+  /** MATCHED | AMBIGUOUS | NOT_SOLD | NOT_FOUND with a reference; empty or absent without. */
+  refStatus?: string;
+}
+
 export interface ValidateConfigurationResponse {
   isValid: boolean;
   validationErrors: ValidationError[];
@@ -395,6 +494,14 @@ export interface CatalogServiceClient {
     request: ValidateConfigurationRequest,
     metadata?: Metadata,
   ): Observable<ValidateConfigurationResponse>;
+  searchTemplatesForAdvice(
+    request: SearchTemplatesForAdviceRequest,
+    metadata?: Metadata,
+  ): Observable<SearchTemplatesForAdviceResponse>;
+  getTemplateEngravingSpec(
+    request: GetTemplateEngravingSpecRequest,
+    metadata?: Metadata,
+  ): Observable<TemplateEngravingSpecResponse>;
 
   // Admin APIs
   createTemplate(
@@ -469,6 +576,12 @@ export interface CatalogServiceHandler {
   validateConfiguration(
     request: ValidateConfigurationRequest,
   ): Promise<ValidateConfigurationResponse>;
+  searchTemplatesForAdvice(
+    request: SearchTemplatesForAdviceRequest,
+  ): Promise<SearchTemplatesForAdviceResponse>;
+  getTemplateEngravingSpec(
+    request: GetTemplateEngravingSpecRequest,
+  ): Promise<TemplateEngravingSpecResponse>;
 
   // Admin APIs
   createTemplate(request: CreateTemplateRequest): Promise<TemplateResponse>;

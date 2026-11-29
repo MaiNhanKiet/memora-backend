@@ -32,12 +32,33 @@ import type {
 import { InventoryRepository } from '../infrastructure/inventory.repository';
 import { InventoryMapper } from './inventory.mapper';
 
+/** Variants with an available blank and stone options with available stock (read only). */
+export interface AvailableStock {
+  variantIds: ReadonlySet<string>;
+  gemstoneOptionIds: ReadonlySet<string>;
+}
+
 @Injectable()
 export class InventoryService {
   constructor(
     private readonly repository: InventoryRepository,
     private readonly mapper: InventoryMapper,
   ) {}
+
+  /** Stock snapshot for the consultation chat (D-AI-02 phase 2); never holds anything. */
+  async findAvailableStock(input: {
+    variantIds: string[];
+    gemstoneOptionIds: string[];
+  }): Promise<AvailableStock> {
+    if (input.variantIds.length === 0 && input.gemstoneOptionIds.length === 0) {
+      return { variantIds: new Set(), gemstoneOptionIds: new Set() };
+    }
+    const found = await this.repository.findAvailableStockIds(input);
+    return {
+      variantIds: new Set(found.variantIds),
+      gemstoneOptionIds: new Set(found.gemstoneOptionIds),
+    };
+  }
 
   // --- INVEN-001: List Ring Blank Stocks ---
   async listRingBlankStocks(

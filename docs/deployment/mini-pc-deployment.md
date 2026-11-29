@@ -24,6 +24,42 @@ Re-run the **CI** workflow job **Deploy Mini PC**, or on the Mini PC:
 
 Optional omit `--confirm-migrate` if that SHA has no new Prisma migrations.
 
+## Commerce, Operations and Experience migrations (manual)
+
+`--confirm-migrate` runs **IAM migrations only** (image `memora-iam-migrate`). The helper has no
+migrate step for Commerce, Operations or Experience: their migration roles
+(`commerce_migrate`, `operations_migrate`, `experience_migrate` in
+`deploy/postgres/proposals/service-roles.sql`) are still a proposal and no migrate image exists
+for them. Until that is decided, a developer applies them by hand **before** deploying a release
+that contains a new folder under `apps/<service>/prisma/migrations/`:
+
+1. Connect to the Mini PC network (Tailscale) and use a local `.env` whose
+   `COMMERCE_DATABASE_URL`, `OPERATIONS_DATABASE_URL` and `EXPERIENCE_DATABASE_URL` point at the
+   server `memora` database with a role that may run DDL on that schema.
+2. Check out the release commit, then check what is pending (read-only):
+
+   ```bash
+   npm run prisma:commerce:migrate:status
+   npm run prisma:operations:migrate:status
+   npm run prisma:experience:migrate:status
+   ```
+
+3. Take a backup first (`sudo /opt/memora/bin/memora-deploy backup` on the Mini PC).
+4. Apply only the services that report pending migrations:
+
+   ```bash
+   npm run prisma:commerce:migrate:deploy
+   npm run prisma:operations:migrate:deploy
+   npm run prisma:experience:migrate:deploy
+   ```
+
+5. Run the status commands again: each must print `Database schema is up to date!`.
+6. Deploy the release. Migrations must stay backward compatible with the running images, because
+   a failed health check rolls back images only, never migrations.
+
+Never run `prisma migrate dev` or `prisma migrate reset` against the server database.
+Status on 2026-11-29: Commerce 3, Operations 2 and Experience 2 migrations applied, all up to date.
+
 ## What it does
 
 1. Preflight (Docker, disk, helper ownership).

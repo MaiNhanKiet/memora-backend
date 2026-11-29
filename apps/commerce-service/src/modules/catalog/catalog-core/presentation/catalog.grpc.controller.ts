@@ -37,6 +37,10 @@ import type {
   UpdateVariantRequest,
   ValidateConfigurationRequest,
   ValidateConfigurationResponse,
+  SearchTemplatesForAdviceRequest,
+  SearchTemplatesForAdviceResponse,
+  GetTemplateEngravingSpecRequest,
+  TemplateEngravingSpecResponse,
 } from '@app/contracts';
 import { CatalogService } from '../application/catalog.service';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
@@ -101,6 +105,20 @@ export class CatalogGrpcController implements CatalogServiceHandler {
     request: ValidateConfigurationRequest,
   ): Promise<ValidateConfigurationResponse> {
     return this.catalogService.validateConfiguration(request);
+  }
+
+  @GrpcMethod('CatalogService', 'SearchTemplatesForAdvice')
+  searchTemplatesForAdvice(
+    request: SearchTemplatesForAdviceRequest,
+  ): Promise<SearchTemplatesForAdviceResponse> {
+    return this.catalogService.searchTemplatesForAdvice(request);
+  }
+
+  @GrpcMethod('CatalogService', 'GetTemplateEngravingSpec')
+  getTemplateEngravingSpec(
+    request: GetTemplateEngravingSpecRequest,
+  ): Promise<TemplateEngravingSpecResponse> {
+    return this.catalogService.getTemplateEngravingSpec(request);
   }
 
   // ---------------------------------------------------------------------------
