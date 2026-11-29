@@ -704,6 +704,42 @@ export interface GetOrderPersonalizationContextResponse {
   ringItems: PersonalizationRingItem[];
 }
 
+/** D-P-20 Ring Item Version lifecycle (internal, Operations personalization). */
+export const RING_ITEM_VERSION_STATUS_VALUES = [
+  'DRAFT',
+  'READY_FOR_REVIEW',
+  'SUBMITTED',
+  'MANAGER_APPROVED',
+  'CHANGES_REQUESTED',
+  'SUPERSEDED',
+  'CANCELLED',
+] as const;
+
+export interface TransitionRingItemVersionStatusRequest {
+  ringItemVersionId: string;
+  toStatus: string;
+  expectedFromStatus?: string;
+  reason?: string;
+}
+
+export interface CreateRingItemVersionFromCurrentRequest {
+  ringItemId: string;
+  baseVersionId: string;
+  changeReason: string;
+  createdByUserId?: string;
+}
+
+/** proto3 without loader defaults: false / 0 / "" may be absent. */
+export interface RingItemVersionStatusResponse {
+  ringItemId: string;
+  ringItemVersionId: string;
+  versionNo: number;
+  status: string;
+  previousStatus?: string;
+  changed?: boolean;
+  parentVersionId?: string;
+}
+
 export interface OrderingServiceHandler {
   createOrder(request: CreateOrderRequest): Promise<CreateOrderResponse>;
   listOrders(request: ListOrdersRequest): Promise<ListOrdersResponse>;
@@ -735,6 +771,12 @@ export interface OrderingServiceHandler {
   getOrderPersonalizationContext(
     request: GetOrderPersonalizationContextRequest,
   ): Promise<GetOrderPersonalizationContextResponse>;
+  transitionRingItemVersionStatus(
+    request: TransitionRingItemVersionStatusRequest,
+  ): Promise<RingItemVersionStatusResponse>;
+  createRingItemVersionFromCurrent(
+    request: CreateRingItemVersionFromCurrentRequest,
+  ): Promise<RingItemVersionStatusResponse>;
   cancelOrder(request: CancelOrderRequest): Promise<CancelOrderResponse>;
   createFinalQuote(request: CreateFinalQuoteRequest): Promise<FullQuoteDetail>;
   updateFinalQuote(request: UpdateFinalQuoteRequest): Promise<FullQuoteDetail>;
@@ -817,6 +859,14 @@ export interface CommerceOrderingServiceClient {
     request: GetOrderPersonalizationContextRequest,
     metadata?: Metadata,
   ): Observable<GetOrderPersonalizationContextResponse>;
+  transitionRingItemVersionStatus(
+    request: TransitionRingItemVersionStatusRequest,
+    metadata?: Metadata,
+  ): Observable<RingItemVersionStatusResponse>;
+  createRingItemVersionFromCurrent(
+    request: CreateRingItemVersionFromCurrentRequest,
+    metadata?: Metadata,
+  ): Observable<RingItemVersionStatusResponse>;
   cancelOrder(
     request: CancelOrderRequest,
     metadata?: Metadata,

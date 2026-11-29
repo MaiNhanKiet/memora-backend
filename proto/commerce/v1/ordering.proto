@@ -17,6 +17,9 @@ service OrderingService {
   rpc UpdateCurrentRingItemVersion (UpdateCurrentRingItemVersionRequest) returns (UpdateCurrentRingItemVersionResponse);
   rpc ListOrderQuotes (ListOrderQuotesRequest) returns (ListOrderQuotesResponse);
   rpc GetOrderPersonalizationContext (GetOrderPersonalizationContextRequest) returns (GetOrderPersonalizationContextResponse);
+  // D-P-20: Ring Item Version lifecycle, internal (Operations personalization).
+  rpc TransitionRingItemVersionStatus (TransitionRingItemVersionStatusRequest) returns (RingItemVersionStatusResponse);
+  rpc CreateRingItemVersionFromCurrent (CreateRingItemVersionFromCurrentRequest) returns (RingItemVersionStatusResponse);
   rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
   rpc CreateFinalQuote (CreateFinalQuoteRequest) returns (FullQuoteDetail);
   rpc UpdateFinalQuote (UpdateFinalQuoteRequest) returns (FullQuoteDetail);
@@ -552,6 +555,43 @@ message GetOrderPersonalizationContextResponse {
   bool p1_paid = 4;
   string source_plan_mode = 5;
   repeated PersonalizationRingItem ring_items = 6;
+}
+
+// -----------------------------------------------------------------------------
+// Ring Item Version lifecycle (D-P-20). Internal: Operations personalization only.
+// Statuses: DRAFT, READY_FOR_REVIEW, SUBMITTED, MANAGER_APPROVED, CHANGES_REQUESTED, SUPERSEDED,
+// CANCELLED. Errors: INVALID_ARGUMENT (unknown status / bad id), NOT_FOUND
+// RING_ITEM_VERSION_NOT_FOUND, FAILED_PRECONDITION VERSION_NOT_CURRENT | INVALID_TRANSITION |
+// STATUS_MISMATCH. A repeat of an applied call returns changed = false (idempotent).
+// -----------------------------------------------------------------------------
+
+message TransitionRingItemVersionStatusRequest {
+  string ring_item_version_id = 1;
+  string to_status = 2;
+  // When set, the version must still be in this status (unless already in to_status).
+  optional string expected_from_status = 3;
+  optional string reason = 4;
+}
+
+message CreateRingItemVersionFromCurrentRequest {
+  string ring_item_id = 1;
+  // Must be the current version; READY_FOR_REVIEW, SUBMITTED, MANAGER_APPROVED or CHANGES_REQUESTED.
+  string base_version_id = 2;
+  string change_reason = 3;
+  // Staff user who applied the change request (PERSO-025); stored as created_by_user_id.
+  optional string created_by_user_id = 4;
+}
+
+message RingItemVersionStatusResponse {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+  int32 version_no = 3;
+  string status = 4;
+  string previous_status = 5;
+  // False on an idempotent repeat.
+  bool changed = 6;
+  // CreateRingItemVersionFromCurrent: the superseded base version.
+  string parent_version_id = 7;
 }
 
 // -----------------------------------------------------------------------------

@@ -1,6 +1,9 @@
 import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import type {
+  CreateRingItemVersionFromCurrentRequest,
+  RingItemVersionStatusResponse,
+  TransitionRingItemVersionStatusRequest,
   AcceptServiceQuoteRequest,
   AcceptServiceQuoteResponse,
   CancelOrderRequest,
@@ -61,12 +64,31 @@ import type {
   UpdateOrderStatusResponse,
 } from '@app/contracts';
 import { OrderingService } from '../application/ordering.service';
+import { RingItemVersionLifecycleService } from '../application/ring-item-version-lifecycle.service';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
 
 @Controller()
 @UseGuards(CommerceInternalGrpcAuthGuard)
 export class OrderingGrpcController implements OrderingServiceHandler {
-  constructor(private readonly orderingService: OrderingService) {}
+  constructor(
+    private readonly orderingService: OrderingService,
+    private readonly versionLifecycle: RingItemVersionLifecycleService,
+  ) {}
+
+  // D-P-20: Ring Item Version lifecycle (internal, Operations personalization).
+  @GrpcMethod('OrderingService', 'TransitionRingItemVersionStatus')
+  transitionRingItemVersionStatus(
+    request: TransitionRingItemVersionStatusRequest,
+  ): Promise<RingItemVersionStatusResponse> {
+    return this.versionLifecycle.transition(request);
+  }
+
+  @GrpcMethod('OrderingService', 'CreateRingItemVersionFromCurrent')
+  createRingItemVersionFromCurrent(
+    request: CreateRingItemVersionFromCurrentRequest,
+  ): Promise<RingItemVersionStatusResponse> {
+    return this.versionLifecycle.createFromCurrent(request);
+  }
 
   @GrpcMethod('OrderingService', 'CreateOrder')
   createOrder(request: CreateOrderRequest): Promise<CreateOrderResponse> {
