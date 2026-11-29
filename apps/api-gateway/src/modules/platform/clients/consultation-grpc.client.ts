@@ -12,6 +12,8 @@ import {
   CONSULTATION_ERROR_CODES,
   CONSULTATION_SERVICE_NAME,
   EXPERIENCE_PACKAGE,
+  type ClaimGuestAiConversationsRequest,
+  type ClaimGuestAiConversationsResponse,
   type ConsultationErrorCode,
   type ConsultationServiceClient,
   type CreateAiConversationRequest,
@@ -152,6 +154,14 @@ export class ConsultationGrpcClient
   ): Promise<ListAiConversationsResponse> {
     return this.unary((metadata) =>
       this.consultationService.listAiConversations(request, metadata),
+    );
+  }
+
+  claimGuestAiConversations(
+    request: ClaimGuestAiConversationsRequest,
+  ): Promise<ClaimGuestAiConversationsResponse> {
+    return this.unary((metadata) =>
+      this.consultationService.claimGuestAiConversations(request, metadata),
     );
   }
 }

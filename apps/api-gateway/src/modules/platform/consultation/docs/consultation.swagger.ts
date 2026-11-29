@@ -1,8 +1,15 @@
 import { applyDecorators } from '@nestjs/common';
-import { ApiOperation, ApiParam, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiParam,
+  ApiResponse,
+  ApiSecurity,
+} from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
 import {
+  ClaimGuestAiConversationsResponseDto,
   CreateAiConversationResponseDto,
   ListAiConversationsResponseDto,
   ListAiMessagesResponseDto,
@@ -74,6 +81,32 @@ export function ApiListAiMessagesDocs() {
       description: 'Messages page',
     }),
     ApiResponse({ status: 404, description: 'CONVERSATION_NOT_FOUND' }),
+  );
+}
+
+export function ApiClaimGuestAiConversationsDocs() {
+  return applyDecorators(
+    ApiBearerAuth('bearer'),
+    ApiSecurity('guest-session'),
+    ApiOperation({
+      summary: '[AI-005] Move my guest conversations to my account',
+      description:
+        'Call once right after sign-in or registration, with the Bearer token AND the X-Guest-Session token the browser chatted with as a guest. IAM validates the guest token; every conversation of that guest session moves to the signed-in user (messages included) and then shows in AI-004. Idempotent: a second call returns claimedCount 0. Drop the guest token afterwards.',
+    }),
+    ApiSuccessResponse({
+      type: ClaimGuestAiConversationsResponseDto,
+      status: 200,
+      description: 'Conversations moved',
+    }),
+    ApiResponse({
+      status: 400,
+      description: 'GUEST_SESSION_REQUIRED: X-Guest-Session header missing',
+    }),
+    ApiResponse({
+      status: 401,
+      description:
+        'Missing or invalid Bearer token, or GUEST_SESSION_INVALID (expired or unknown guest token)',
+    }),
   );
 }
 

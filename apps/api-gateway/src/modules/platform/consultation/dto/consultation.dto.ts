@@ -255,3 +255,12 @@ export class ListAiConversationsResponseDto {
   @ApiProperty({ nullable: true, type: String })
   nextCursor!: string | null;
 }
+
+export class ClaimGuestAiConversationsResponseDto {
+  @ApiProperty({
+    example: 3,
+    description:
+      'Conversations moved to the account by this call; 0 when nothing was left to move',
+  })
+  claimedCount!: number;
+}

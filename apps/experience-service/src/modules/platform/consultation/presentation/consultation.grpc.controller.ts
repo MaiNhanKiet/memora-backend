@@ -2,6 +2,8 @@ import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import {
   CONSULTATION_SERVICE_NAME,
+  type ClaimGuestAiConversationsRequest,
+  type ClaimGuestAiConversationsResponse,
   type CreateAiConversationRequest,
   type CreateAiConversationResponse,
   type ListAiConversationsRequest,
@@ -43,5 +45,12 @@ export class ConsultationGrpcController {
     request: ListAiConversationsRequest,
   ): Promise<ListAiConversationsResponse> {
     return this.consultation.listConversations(request);
+  }
+
+  @GrpcMethod(CONSULTATION_SERVICE_NAME, 'ClaimGuestAiConversations')
+  claimGuestAiConversations(
+    request: ClaimGuestAiConversationsRequest,
+  ): Promise<ClaimGuestAiConversationsResponse> {
+    return this.consultation.claimGuestConversations(request);
   }
 }

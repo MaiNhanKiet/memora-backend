@@ -79,6 +79,14 @@ export abstract class ConsultationRepository {
     cursor: PageCursor | null,
     limit: number,
   ): Promise<ConversationRecord[]>;
+  /**
+   * AI-005: moves every conversation still owned by the guest session to the user, in one
+   * statement. Returns how many moved (0 when none are left).
+   */
+  abstract claimGuestConversations(
+    guestSessionId: string,
+    userId: string,
+  ): Promise<number>;
 }
 
 export interface AnalyzeInput {

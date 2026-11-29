@@ -56,7 +56,7 @@
 | AI-002 | POST | /api/v1/ai/conversations/{conversationId}/messages | MF01-S01 | owner of the conversation | SendAiMessage | APPROVED |
 | AI-003 | GET | /api/v1/ai/conversations/{conversationId}/messages | MF01-S01 | owner of the conversation | ListAiMessages | APPROVED |
 | AI-004 | GET | /api/v1/ai/conversations | MF01-S01 | authenticated customer or anonymous guest session (own) | ListAiConversations | APPROVED |
-| AI-005 | POST | /api/v1/ai/conversations/claim-guest | MF01-S01 | authenticated user + valid `X-Guest-Session` | ClaimGuestAiConversations | PROPOSED |
+| AI-005 | POST | /api/v1/ai/conversations/claim-guest | MF01-S01 | authenticated user + valid `X-Guest-Session` | ClaimGuestAiConversations | APPROVED |
 
 ## 4. Dependencies and order
 
@@ -415,8 +415,9 @@ to the intent are `null`.
 
 ### AI-005 — POST /api/v1/ai/conversations/claim-guest
 
-- Status: PROPOSED (the user decided on 2026-11-29 that guest conversations move to the account on
-  sign-in; this API is the proposal, not yet approved for implementation).
+- Status: APPROVED (user, 2026-11-29: approved as proposed; no guest session revocation, the token
+  expires within 30 days and the FE drops it after the claim; the Bearer route may validate
+  `X-Guest-Session` through IAM).
 - Domain / Feature / Service: platform / consultation / Experience (Gateway: `platform/consultation`).
 - Main Flow: MF01-S01.
 - Purpose: after a guest signs in (or registers) in the same browser, the conversations of that
@@ -449,8 +450,7 @@ to the intent are `null`.
   then drop that token from `localStorage`.
 - Existing code: AI-004 owner filter (`ownerFilter`), Gateway `validateGuestSession` in the IAM client.
 - Dependencies: AI-001..004.
-- Open (NEEDS_REVIEW): should IAM revoke the guest session after the claim (no such IAM RPC today);
-  auth-change review of reading `X-Guest-Session` on a Bearer route (skill `auth-change-review`).
+- Decided: no revocation after the claim; auth-change review done (see the progress log).
 
 #### implement-api checklist (each API above)
 
@@ -561,9 +561,9 @@ Decisions recorded from the user on 2026-11-25 (chat):
     (6333, 7474, 7687); Qdrant refuses to start without `QDRANT_API_KEY`.
   - [ ] `memora-lightrag` Arcane project (waits for the image from `memora-python-services` main).
 - [x] D-AI-12 DECIDED (user in chat, 2026-11-29): an anonymous guest's conversations move to the
-  user's account on sign-in. Proposed as AI-005 (section 5); waits for approval of AI-005.
-  - [ ] NEEDS_REVIEW: revoke the guest session after the claim (no IAM RPC for that today).
-  - [ ] NEEDS_REVIEW: auth-change review of validating `X-Guest-Session` inside a Bearer route.
+  user's account on sign-in, as AI-005 (approved 2026-11-29).
+  - [x] No guest session revocation after the claim (user, 2026-11-29).
+  - [x] Auth-change review of validating `X-Guest-Session` inside a Bearer route (2026-11-29).
 - [x] Test ring templates in Commerce (16 ACTIVE `T-AUTO-*` / `T_TEST_BAND` shown to customers):
   left to Duy (user, 2026-11-29); listed in the Commerce handoff document.
 
@@ -596,4 +596,5 @@ Decisions recorded from the user on 2026-11-25 (chat):
 | 2026-11-29 | Knowledge lifecycle live test + LightRAG fixes | IMPLEMENTED (not committed) | Live with test document `zz-test-zeta`: FAILED -> reindex INDEXED in 11 s, answer cites it, deactivate -> INACTIVE/REMOVED in 6 s. Found and fixed in `memora-python-services` `app/rag/engine.py`: (1) LightRAG cached chat answers (`kv_store_llm_response_cache.json`) and served the deactivated document text with the new retrieval references, so `enable_llm_cache=False` (entity-extract cache kept); (2) an answer citing no document returned every retrieved reference with `answered=true`, so `split_references` returns an empty set and `answered` = success and at least one cited reference. pytest 116 PASS, ruff clean. Live after restart: ZETA question answered=false, 0 references, CONTACT_STORE; warranty 1 reference 5.0 s; returns 1 reference 5.0 s; "tay chân" and "da ngăm" 3 / 2 references + 4 cards in 9.0 / 9.4 s (no cache) |
 | 2026-11-29 | Knowledge admin validation live test | PASS | Gateway live as Manager: no token / guest session 401; upload intent 21 MB, 0 byte, exe, png 400 VALIDATION_ERROR, exactly 20 MB 201; unknown document 404; Markdown with invalid UTF-8 422 KNOWLEDGE_UPLOAD_INVALID and blank Markdown 422 KNOWLEDGE_DOCUMENT_EMPTY at create (as documented in Swagger); a fake PDF (`%PDF-` header, no PDF body) is created, then FAILED `DOCUMENT_UNREADABLE` 6 s after activation (no retry). Not run: 403 for a signed-in user without KNOWLEDGE_MANAGE (no such test account) |
 | 2026-11-29 | Knowledge admin 403 live test | PASS | Admin provisioned a STORE_STAFF QA account (`qa.knowledge403.*@example.com`, no email sent, user `1214db66-8fb2-44d4-b414-123a81806249`); signed in, it got 403 on list, upload intent, activate and reindex; the Manager still got 200. The account was then set to DISABLED |
+| 2026-11-29 | AI-005 claim guest conversations | IMPLEMENTED (approved by the user in chat) | Gateway `POST /ai/conversations/claim-guest` (Bearer required; X-Guest-Session validated through IAM `validateGuestSession`, only the returned id is sent), Experience RPC `ClaimGuestAiConversations` (`requireUserActor`, one `updateMany` guest -> user). Checks: eslint, tsc, proto:check, nest build gateway + experience, check-boundaries 0, temporary controller spec 8/8 (no Bearer 401 before IAM, missing / blank / oversized header 400, IAM 401 -> GUEST_SESSION_INVALID, IAM 503 kept, only the IAM id forwarded), then deleted. Live: no Bearer 401; no header 400 GUEST_SESSION_REQUIRED; bad token 401 GUEST_SESSION_INVALID; claim 2 then 0; the account lists both with their messages and keeps chatting; the old guest session lists 0 and reads 404; another user claiming the same session gets 0. QA accounts disabled |
 | 2026-11-25 | Real index + query | NOT RUN | Waits for the Claude key and the sample documents in `memora-knowledge/knowledge/samples/` |

@@ -3,9 +3,15 @@ import { ConfigService } from '@nestjs/config';
 import { DEFAULT_CONSULTATION_TURN_BUDGET_MS } from '@app/config';
 import { RpcException } from '@nestjs/microservices';
 import { status as GrpcStatus } from '@grpc/grpc-js';
-import { parseVerifiedActor, type ParsedVerifiedActor } from '@app/common';
+import {
+  parseVerifiedActor,
+  requireUserActor,
+  type ParsedVerifiedActor,
+} from '@app/common';
 import {
   AI_LANGUAGES,
+  type ClaimGuestAiConversationsRequest,
+  type ClaimGuestAiConversationsResponse,
   type AiAction,
   type AiLanguage,
   type CreateAiConversationRequest,
@@ -82,6 +88,8 @@ export const MAX_QUESTION_LENGTH = 2000;
 export const MIN_QUERY_TIMEOUT_MS = 5_000;
 export const QUERY_HISTORY_LIMIT = 10;
 export const ANALYZE_HISTORY_LIMIT = 5;
+/** `platform.ai_conversations.guest_session_id` is varchar(120). */
+const MAX_GUEST_SESSION_ID = 120;
 const MAX_HISTORY_CONTENT = 2000;
 
 /**
@@ -532,6 +540,29 @@ export class ConsultationService {
           ? encodeCursor({ at: last.startedAt, id: last.id })
           : '',
     };
+  }
+
+  /**
+   * AI-005: after sign-in, the user takes over the conversations of its anonymous guest session.
+   * The Gateway sends the session id IAM returned for the guest token; it is never chosen by the
+   * client. Idempotent: a second call finds nothing left to move.
+   */
+  async claimGuestConversations(
+    request: ClaimGuestAiConversationsRequest,
+  ): Promise<ClaimGuestAiConversationsResponse> {
+    const user = requireUserActor(parseVerifiedActor(request.actor));
+    const guestSessionId = (request.guestSessionId ?? '').trim();
+    if (guestSessionId === '' || guestSessionId.length > MAX_GUEST_SESSION_ID) {
+      throw new BadRequestException('guestSessionId is required');
+    }
+    const claimedCount = await this.repository.claimGuestConversations(
+      guestSessionId,
+      user.userId,
+    );
+    if (claimedCount > 0) {
+      this.logger.log(`Guest conversations claimed: ${claimedCount}`);
+    }
+    return { claimedCount };
   }
 
   private async requireOwned(

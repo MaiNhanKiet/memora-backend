@@ -12,6 +12,7 @@ service ConsultationService {
   rpc SendAiMessage (SendAiMessageRequest) returns (SendAiMessageResponse);
   rpc ListAiMessages (ListAiMessagesRequest) returns (ListAiMessagesResponse);
   rpc ListAiConversations (ListAiConversationsRequest) returns (ListAiConversationsResponse);
+  rpc ClaimGuestAiConversations (ClaimGuestAiConversationsRequest) returns (ClaimGuestAiConversationsResponse);
 }
 
 message CreateAiConversationRequest {
@@ -139,4 +140,17 @@ message ListAiConversationsResponse {
   // Newest first.
   repeated AiConversationItem items = 1;
   string next_cursor = 2;
+}
+
+// AI-005: a signed-in user takes over the conversations of the anonymous guest session it chatted
+// in. `actor` must be a user; `guest_session_id` is the id IAM returned when the Gateway validated
+// the guest session token, never a client-chosen value.
+message ClaimGuestAiConversationsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string guest_session_id = 2;
+}
+
+message ClaimGuestAiConversationsResponse {
+  // Conversations moved by this call; 0 when there was nothing (left) to move.
+  int32 claimed_count = 1;
 }
