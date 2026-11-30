@@ -7,7 +7,6 @@ import type {
 import type {
   OrderingDetailRecord,
   OrderingGemstoneDetailRecord,
-  OrderingInvoiceRecord,
   OrderingListItemRecord,
   OrderingPaymentTransactionRecord,
   OrderingQuoteRecord,
@@ -225,47 +224,5 @@ export function toPaymentTransactionRecord(
     receiptNo: p.receipt_no ?? undefined,
     receiptIssuedAt: p.receipt_issued_at ?? undefined,
     metadataJson: p.metadata_json ?? undefined,
-  };
-}
-
-export function toOrderInvoiceRecord(
-  order: Prisma.ordersGetPayload<{
-    include: {
-      quotes_orders_current_quote_idToquotes: {
-        include: { quote_items: true };
-      };
-      payment_transactions: true;
-    };
-  }>,
-): OrderingInvoiceRecord {
-  const quote = order.quotes_orders_current_quote_idToquotes;
-  return {
-    id: order.id,
-    orderNo: order.order_no,
-    status: order.status,
-    invoiceNo: order.invoice_no ?? undefined,
-    invoiceIssuedAt: order.invoice_issued_at ?? undefined,
-    recipientName: order.recipient_name ?? undefined,
-    recipientPhone: order.recipient_phone ?? undefined,
-    deliveryAddressJson: order.delivery_address_json ?? undefined,
-    quoteCurrency: quote?.currency,
-    quoteTotalAmount: quote ? Number(quote.total_amount) : 0,
-    quoteItems: (quote?.quote_items ?? []).map((i) => ({
-      id: i.id,
-      ringItemId: i.ring_item_id ?? undefined,
-      componentType: i.component_type,
-      description: i.description ?? undefined,
-      quantity: Number(i.quantity),
-      unitAmount: Number(i.unit_amount),
-      lineAmount: Number(i.line_amount),
-      priceSourceType: i.price_source_type,
-    })),
-    paymentTransactions: order.payment_transactions.map((pt) => ({
-      paymentStage: pt.payment_stage,
-      amount: Number(pt.amount),
-      requestedAt: pt.requested_at,
-      completedAt: pt.completed_at ?? undefined,
-      receiptNo: pt.receipt_no ?? undefined,
-    })),
   };
 }

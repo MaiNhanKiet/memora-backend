@@ -6,7 +6,6 @@ import type {
   OrderingDetailRecord,
   OrderingDraftRecord,
   OrderingFinalConfirmationRecord,
-  OrderingInvoiceRecord,
   OrderingListItemRecord,
   OrderingPaymentTransactionRecord,
   OrderingPersonalizationContextRecord,
@@ -282,19 +281,6 @@ export class PrismaOrderingRepository implements OrderingRepository {
     transactionId: string,
   ): Promise<OrderingPaymentTransactionRecord | undefined> {
     return this.payments.findPaymentTransactionById(transactionId);
-  }
-
-  findPaymentReceipt(
-    orderId: string,
-    transactionId: string,
-  ): Promise<OrderingPaymentTransactionRecord | undefined> {
-    return this.payments.findPaymentReceipt(orderId, transactionId);
-  }
-
-  findOrderInvoice(
-    orderId: string,
-  ): Promise<OrderingInvoiceRecord | undefined> {
-    return this.payments.findOrderInvoice(orderId);
   }
 
   createRefundRequest(

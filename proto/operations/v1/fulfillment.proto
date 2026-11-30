@@ -16,6 +16,89 @@ service PickupHandoverService {
   rpc GetPickupHandoverStatus (GetPickupHandoverStatusRequest) returns (GetPickupHandoverStatusResponse);
 }
 
+service DeliveryService {
+  rpc CreateDelivery (CreateDeliveryRequest) returns (DeliverySummary);
+  rpc ListDeliveries (ListDeliveriesRequest) returns (ListDeliveriesResponse);
+  rpc AssignDelivery (AssignDeliveryRequest) returns (AssignDeliveryResponse);
+  rpc ListAssignedDeliveries (ListAssignedDeliveriesRequest) returns (ListAssignedDeliveriesResponse);
+}
+
+message DeliveryRecipient {
+  string name = 1;
+  string phone = 2;
+}
+
+message DeliveryAddress {
+  string street = 1;
+  string city = 2;
+  optional string ward = 3;
+  optional string district = 4;
+}
+
+message DeliveryWindow {
+  string date = 1;
+  string start_time = 2;
+  string end_time = 3;
+}
+
+message CreateDeliveryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  DeliveryWindow window = 3;
+  DeliveryRecipient recipient = 4;
+  DeliveryAddress address = 5;
+}
+
+message DeliverySummary {
+  string delivery_id = 1;
+  string order_id = 2;
+  int32 attempt_no = 3;
+  string status = 4;
+  DeliveryWindow window = 5;
+  optional string staff_id = 6;
+}
+
+message ListDeliveriesRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string status = 2;
+  optional string assignee = 3;
+  int32 page = 4;
+  int32 limit = 5;
+}
+
+message ListDeliveriesResponse {
+  repeated DeliverySummary deliveries = 1;
+  int32 total = 2;
+}
+
+message AssignDeliveryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+  string staff_id = 3;
+}
+
+message AssignDeliveryResponse {
+  string delivery_id = 1;
+  string staff_id = 2;
+  string assigned_at = 3;
+  string status = 4;
+}
+
+message ListAssignedDeliveriesRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string status = 2;
+}
+
+message AssignedDelivery {
+  DeliverySummary summary = 1;
+  DeliveryRecipient recipient = 2;
+  DeliveryAddress address = 3;
+}
+
+message ListAssignedDeliveriesResponse {
+  repeated AssignedDelivery deliveries = 1;
+}
+
 message GetFullOrderHandoverForRingItemRequest {
   string ring_item_id = 1;
   optional string handover_id = 2;

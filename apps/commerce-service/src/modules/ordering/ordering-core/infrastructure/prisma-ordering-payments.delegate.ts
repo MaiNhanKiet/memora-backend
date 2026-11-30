@@ -10,7 +10,6 @@ import {
   setCertifiedGemstoneAssignments,
 } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
 import type {
-  OrderingInvoiceRecord,
   OrderingPaymentTransactionRecord,
   OrderingRepository,
 } from '../application/ordering.repository';
@@ -18,10 +17,10 @@ import { resolveOrderNextPayment } from '../application/ordering-state';
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
   toOrderDetailRecord,
-  toOrderInvoiceRecord,
   toPaymentTransactionRecord,
 } from './prisma-ordering.mappers';
 import { lockCurrentServiceQuote } from './prisma-ordering-quotes.delegate';
+import { enqueueSalesPaymentDocuments } from './prisma-sales-documents.repository';
 
 export class PrismaOrderingPaymentsDelegate {
   constructor(private readonly prisma: PrismaService) {}
@@ -54,76 +53,6 @@ export class PrismaOrderingPaymentsDelegate {
       include: { orders: true, quotes: true },
     });
     return row ? toPaymentTransactionRecord(row) : undefined;
-  }
-
-  async findPaymentReceipt(
-    orderId: string,
-    transactionId: string,
-  ): Promise<OrderingPaymentTransactionRecord | undefined> {
-    const tx = await this.prisma.payment_transactions.findFirst({
-      where: { id: transactionId, order_id: orderId },
-      include: {
-        orders: {
-          select: { order_no: true, recipient_name: true },
-        },
-      },
-    });
-    if (!tx) {
-      return undefined;
-    }
-
-    if (!tx.receipt_no && tx.status === 'SUCCEEDED') {
-      const orderNo = tx.orders?.order_no || 'ORD';
-      const randomSuffix = Math.random()
-        .toString(36)
-        .substring(2, 6)
-        .toUpperCase();
-      const generatedReceiptNo = `REC-${orderNo}-${tx.payment_stage}-${randomSuffix}`;
-      const receiptAssetKey = `receipts/${orderNo}/${generatedReceiptNo}.pdf`;
-      const now = new Date();
-
-      await this.prisma.payment_transactions.update({
-        where: { id: tx.id },
-        data: {
-          receipt_no: generatedReceiptNo,
-          receipt_issued_at: now,
-          receipt_asset_key: receiptAssetKey,
-        },
-      });
-
-      tx.receipt_no = generatedReceiptNo;
-      tx.receipt_issued_at = now;
-      tx.receipt_asset_key = receiptAssetKey;
-    }
-
-    return toPaymentTransactionRecord(tx);
-  }
-
-  async findOrderInvoice(
-    orderId: string,
-  ): Promise<OrderingInvoiceRecord | undefined> {
-    const order = await this.prisma.orders.findFirst({
-      where: {
-        id: orderId,
-        invoice_no: { not: null },
-        invoice_issued_at: { not: null },
-        invoice_asset_key: { not: null },
-      },
-      include: {
-        quotes_orders_current_quote_idToquotes: {
-          include: { quote_items: { orderBy: { created_at: 'asc' } } },
-        },
-        payment_transactions: {
-          where: { status: 'SUCCEEDED', transaction_type: 'PAYMENT' },
-          orderBy: { completed_at: 'asc' },
-        },
-      },
-    });
-    if (order?.quotes_orders_current_quote_idToquotes?.quote_type !== 'FINAL') {
-      return undefined;
-    }
-
-    return toOrderInvoiceRecord(order);
   }
 
   async createRefundRequest(
@@ -656,6 +585,7 @@ export class PrismaOrderingPaymentsDelegate {
         await this.advancePaidDeposit(tx, payment.order_id);
       }
 
+      await enqueueSalesPaymentDocuments(tx, payment);
       return {
         transaction: toPaymentTransactionRecord(payment),
         applied: updated.count === 1,

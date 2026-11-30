@@ -15,6 +15,7 @@ import { OPERATIONS_CLAIM_ACCESS } from './operations-claim-access.port';
 import {
   CreateRefundRequestUseCase,
   GetOrderInvoiceUseCase,
+  GetPaymentReceiptUseCase,
 } from './payment-query-and-refund.use-cases';
 import {
   CreateClaimPaymentLinkUseCase,
@@ -22,6 +23,8 @@ import {
   ProcessPayosWebhookUseCase,
 } from './payos-payment.use-cases';
 import { PAYOS_GATEWAY } from './payos.gateway';
+import { SALES_DOCUMENTS_REPOSITORY } from './sales-documents.repository';
+import { SalesDocumentsUseCases } from './sales-documents.use-cases';
 
 describe('Quote & Payment UseCases', () => {
   let confirmFinalQuoteUseCase: ConfirmFinalQuoteUseCase;
@@ -29,6 +32,7 @@ describe('Quote & Payment UseCases', () => {
   let createOrderPaymentLinkUseCase: CreateOrderPaymentLinkUseCase;
   let processPayosWebhookUseCase: ProcessPayosWebhookUseCase;
   let getOrderInvoiceUseCase: GetOrderInvoiceUseCase;
+  let getPaymentReceiptUseCase: GetPaymentReceiptUseCase;
   let createRefundRequestUseCase: CreateRefundRequestUseCase;
   let createClaimPaymentLinkUseCase: CreateClaimPaymentLinkUseCase;
 
@@ -46,8 +50,6 @@ describe('Quote & Payment UseCases', () => {
     findOrderPayments: jest.fn(),
     findOrderPaymentById: jest.fn(),
     findPaymentTransactionById: jest.fn(),
-    findPaymentReceipt: jest.fn(),
-    findOrderInvoice: jest.fn(),
     createRefundRequest: jest.fn(),
     findClaimQuotes: jest.fn(),
     findClaimQuoteById: jest.fn(),
@@ -67,11 +69,15 @@ describe('Quote & Payment UseCases', () => {
     getPaymentInformation: jest.fn(),
   };
   const mockClaimAccess = { authorize: jest.fn(), getReturnReceipt: jest.fn() };
+  const mockDocuments = { findReceipt: jest.fn(), findInvoice: jest.fn() };
+  const mockPdf = { download: jest.fn() };
 
   const validUserId = '11111111-1111-4111-8111-111111111111';
   const validCustomerIdentityId = '33333333-3333-4333-8333-333333333333';
   const claimId = '44444444-4444-4444-8444-444444444444';
   const claimQuoteId = '55555555-5555-4555-8555-555555555555';
+  const salesOrderId = '62222222-2222-4222-8222-222222222222';
+  const receiptPaymentId = '72222222-2222-4222-8222-222222222222';
   const actor = {
     userId: validUserId,
     customerIdentityId: validCustomerIdentityId,
@@ -97,6 +103,9 @@ describe('Quote & Payment UseCases', () => {
         CreateOrderPaymentLinkUseCase,
         ProcessPayosWebhookUseCase,
         GetOrderInvoiceUseCase,
+        GetPaymentReceiptUseCase,
+        { provide: SALES_DOCUMENTS_REPOSITORY, useValue: mockDocuments },
+        { provide: SalesDocumentsUseCases, useValue: mockPdf },
         CreateRefundRequestUseCase,
         CreateClaimPaymentLinkUseCase,
         { provide: ORDERING_REPOSITORY, useValue: mockRepository },
@@ -120,6 +129,7 @@ describe('Quote & Payment UseCases', () => {
     getOrderInvoiceUseCase = module.get<GetOrderInvoiceUseCase>(
       GetOrderInvoiceUseCase,
     );
+    getPaymentReceiptUseCase = module.get(GetPaymentReceiptUseCase);
     createRefundRequestUseCase = module.get<CreateRefundRequestUseCase>(
       CreateRefundRequestUseCase,
     );
@@ -367,8 +377,8 @@ describe('Quote & Payment UseCases', () => {
     });
 
     it('returns 404 until an invoice has been issued', async () => {
-      mockRepository.findOrderById.mockResolvedValue({ id: 'order-1' });
-      mockRepository.findOrderInvoice.mockResolvedValue(undefined);
+      mockRepository.findOrderById.mockResolvedValue({ id: salesOrderId });
+      mockDocuments.findInvoice.mockResolvedValue(undefined);
 
       await expect(
         getOrderInvoiceUseCase.execute({
@@ -376,29 +386,35 @@ describe('Quote & Payment UseCases', () => {
             userId: validUserId,
             customerIdentityId: validCustomerIdentityId,
           },
-          orderId: 'order-1',
+          orderId: salesOrderId,
+          includePdf: true,
         }),
       ).rejects.toThrow(NotFoundException);
+      expect(mockPdf.download).not.toHaveBeenCalled();
     });
 
     it('should return totals for an issued invoice', async () => {
-      mockRepository.findOrderById.mockResolvedValue({ id: 'order-1' });
-      mockRepository.findOrderInvoice.mockResolvedValue({
-        id: 'order-1',
-        orderNo: 'ORD-001',
+      mockRepository.findOrderById.mockResolvedValue({
+        id: salesOrderId,
         status: 'COMPLETED',
-        invoiceNo: 'INV-ORD-001',
-        invoiceIssuedAt: new Date('2026-11-25T10:00:00Z'),
-        quoteCurrency: 'VND',
-        quoteTotalAmount: 10000000,
-        quoteItems: [],
-        paymentTransactions: [
-          {
-            paymentStage: 'FINAL_PAYMENT',
-            amount: 10000000,
-            requestedAt: new Date('2026-11-25T10:00:00Z'),
+      });
+      mockDocuments.findInvoice.mockResolvedValue({
+        assetKey: 'invoice.pdf',
+        issuedAt: new Date('2026-11-25T10:00:00Z'),
+        snapshot: {
+          kind: 'INVOICE',
+          data: {
+            orderId: salesOrderId,
+            orderNo: 'ORD-001',
+            invoiceNo: 'INV-ORD-001',
+            currency: 'VND',
+            totalAmount: 10000000,
+            totalPaidAmount: 10000000,
+            remainingAmount: 0,
+            items: [],
+            paymentTransactions: [],
           },
-        ],
+        },
       });
 
       const res = await getOrderInvoiceUseCase.execute({
@@ -406,13 +422,59 @@ describe('Quote & Payment UseCases', () => {
           userId: validUserId,
           customerIdentityId: validCustomerIdentityId,
         },
-        orderId: 'order-1',
+        orderId: salesOrderId,
       });
 
       expect(res.invoiceNo).toBe('INV-ORD-001');
       expect(res.totalAmount).toBe(10000000);
       expect(res.totalPaidAmount).toBe(10000000);
       expect(res.remainingAmount).toBe(0);
+      expect(res.status).toBe('COMPLETED');
+      expect(mockPdf.download).not.toHaveBeenCalled();
+    });
+
+    it('checks order ownership before reading a PDF even with a valid transaction id', async () => {
+      mockRepository.findOrderById.mockResolvedValue(undefined);
+      await expect(
+        getPaymentReceiptUseCase.execute({
+          actor,
+          orderId: salesOrderId,
+          transactionId: receiptPaymentId,
+          includePdf: true,
+        }),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockRepository.findOrderPaymentById).not.toHaveBeenCalled();
+      expect(mockDocuments.findReceipt).not.toHaveBeenCalled();
+      expect(mockPdf.download).not.toHaveBeenCalled();
+    });
+
+    it('reads the issued file for the verified guest who owns the payment', async () => {
+      mockRepository.findOrderById.mockResolvedValue({ id: salesOrderId });
+      mockRepository.findOrderPaymentById.mockResolvedValue({
+        status: 'SUCCEEDED',
+        transactionType: 'PAYMENT',
+        amount: 10000,
+      });
+      mockDocuments.findReceipt.mockResolvedValue({
+        assetKey: 'receipt.pdf',
+        issuedAt: new Date('2026-11-25T10:00:00Z'),
+        snapshot: { kind: 'RECEIPT', data: { receiptNo: 'REC-TEST' } },
+      });
+      const pdf = Buffer.from('%PDF-1.3');
+      mockPdf.download.mockResolvedValue(pdf);
+
+      const response = await getPaymentReceiptUseCase.execute({
+        actor: { customerIdentityId: validCustomerIdentityId },
+        orderId: salesOrderId,
+        transactionId: receiptPaymentId,
+        includePdf: true,
+      });
+      expect(mockRepository.findOrderById).toHaveBeenCalledWith(
+        salesOrderId,
+        validCustomerIdentityId,
+      );
+      expect(mockPdf.download).toHaveBeenCalledWith('receipt.pdf');
+      expect(response.pdfBytes).toEqual(pdf);
     });
 
     it('should throw NotFoundException if refund target transaction missing', async () => {

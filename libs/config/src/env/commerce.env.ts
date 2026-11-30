@@ -91,6 +91,26 @@ export class CommerceEnvironment extends NodeEnvironment {
   @IsOptional()
   @EnvSecret(1)
   PAYOS_CHECKSUM_KEY?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvHttpUrl()
+  COMMERCE_SALES_STORAGE_ENDPOINT?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  COMMERCE_SALES_STORAGE_BUCKET?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  COMMERCE_SALES_STORAGE_ACCESS_KEY_ID?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY?: string;
 }
 
 export interface CommerceEnv {
@@ -107,6 +127,10 @@ export interface CommerceEnv {
   PAYOS_CLIENT_ID?: string;
   PAYOS_API_KEY?: string;
   PAYOS_CHECKSUM_KEY?: string;
+  COMMERCE_SALES_STORAGE_ENDPOINT?: string;
+  COMMERCE_SALES_STORAGE_BUCKET?: string;
+  COMMERCE_SALES_STORAGE_ACCESS_KEY_ID?: string;
+  COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY?: string;
 }
 
 export function validateCommerceEnv(
@@ -129,7 +153,30 @@ export function validateCommerceEnv(
     PAYOS_CLIENT_ID: optionalText(source.PAYOS_CLIENT_ID),
     PAYOS_API_KEY: optionalText(source.PAYOS_API_KEY),
     PAYOS_CHECKSUM_KEY: optionalText(source.PAYOS_CHECKSUM_KEY),
+    COMMERCE_SALES_STORAGE_ENDPOINT: optionalText(
+      source.COMMERCE_SALES_STORAGE_ENDPOINT,
+    ),
+    COMMERCE_SALES_STORAGE_BUCKET: optionalText(
+      source.COMMERCE_SALES_STORAGE_BUCKET,
+    ),
+    COMMERCE_SALES_STORAGE_ACCESS_KEY_ID: optionalText(
+      source.COMMERCE_SALES_STORAGE_ACCESS_KEY_ID,
+    ),
+    COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY: optionalText(
+      source.COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY,
+    ),
   });
+  const storage = [
+    validated.COMMERCE_SALES_STORAGE_ENDPOINT,
+    validated.COMMERCE_SALES_STORAGE_BUCKET,
+    validated.COMMERCE_SALES_STORAGE_ACCESS_KEY_ID,
+    validated.COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY,
+  ];
+  if (storage.some(Boolean) && !storage.every(Boolean)) {
+    throw new Error(
+      'Commerce sales document storage requires all COMMERCE_SALES_STORAGE_* settings',
+    );
+  }
   if (
     validated.OPERATIONS_GRPC_URL &&
     !validated.OPERATIONS_INTERNAL_GRPC_SECRET
@@ -156,6 +203,12 @@ export function validateCommerceEnv(
     PAYOS_CLIENT_ID: validated.PAYOS_CLIENT_ID,
     PAYOS_API_KEY: validated.PAYOS_API_KEY,
     PAYOS_CHECKSUM_KEY: validated.PAYOS_CHECKSUM_KEY,
+    COMMERCE_SALES_STORAGE_ENDPOINT: validated.COMMERCE_SALES_STORAGE_ENDPOINT,
+    COMMERCE_SALES_STORAGE_BUCKET: validated.COMMERCE_SALES_STORAGE_BUCKET,
+    COMMERCE_SALES_STORAGE_ACCESS_KEY_ID:
+      validated.COMMERCE_SALES_STORAGE_ACCESS_KEY_ID,
+    COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY:
+      validated.COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY,
   };
 }
 
@@ -167,6 +220,12 @@ export function loadCommerceRuntimeConfig(): CommerceEnv {
 export const commerceConfig = registerAs('commerce', () => {
   const env = validateCommerceEnv(process.env);
   const { PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY } = env;
+  const {
+    COMMERCE_SALES_STORAGE_ENDPOINT: endpoint,
+    COMMERCE_SALES_STORAGE_BUCKET: bucket,
+    COMMERCE_SALES_STORAGE_ACCESS_KEY_ID: accessKeyId,
+    COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY: secretAccessKey,
+  } = env;
   return {
     nodeEnv: env.NODE_ENV,
     grpcHost: env.COMMERCE_GRPC_HOST,
@@ -183,6 +242,10 @@ export const commerceConfig = registerAs('commerce', () => {
           }
         : undefined,
     catalogCdnBaseUrl: env.CATALOG_CDN_BASE_URL,
+    salesStorage:
+      endpoint && bucket && accessKeyId && secretAccessKey
+        ? { endpoint, bucket, accessKeyId, secretAccessKey }
+        : undefined,
     payos:
       PAYOS_CLIENT_ID && PAYOS_API_KEY && PAYOS_CHECKSUM_KEY
         ? {

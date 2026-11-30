@@ -254,27 +254,6 @@ export interface OrderingPaymentTransactionRecord {
   readonly metadataJson?: unknown;
 }
 
-export interface OrderingInvoiceRecord {
-  readonly id: string;
-  readonly orderNo: string;
-  readonly status: string;
-  readonly invoiceNo?: string;
-  readonly invoiceIssuedAt?: Date;
-  readonly recipientName?: string;
-  readonly recipientPhone?: string;
-  readonly deliveryAddressJson?: unknown;
-  readonly quoteCurrency?: string;
-  readonly quoteTotalAmount: number;
-  readonly quoteItems: readonly OrderingQuoteItemRecord[];
-  readonly paymentTransactions: readonly {
-    readonly paymentStage: string;
-    readonly amount: number;
-    readonly requestedAt: Date;
-    readonly completedAt?: Date;
-    readonly receiptNo?: string;
-  }[];
-}
-
 export interface OrderingRepository {
   findDraftsByIds(draftIds: readonly string[]): Promise<OrderingDraftRecord[]>;
   createOrderTransaction(
@@ -442,11 +421,6 @@ export interface OrderingRepository {
   findPaymentTransactionById(
     transactionId: string,
   ): Promise<OrderingPaymentTransactionRecord | undefined>;
-  findPaymentReceipt(
-    orderId: string,
-    transactionId: string,
-  ): Promise<OrderingPaymentTransactionRecord | undefined>;
-  findOrderInvoice(orderId: string): Promise<OrderingInvoiceRecord | undefined>;
   createRefundRequest(params: {
     transactionId: string;
     refundAmount: number;

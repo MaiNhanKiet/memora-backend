@@ -15,6 +15,7 @@ import {
   COMMERCE_ORDERING_SERVICE_NAME,
   type CommerceOrderingServiceClient,
   type CompleteOrderAfterHandoverRequest,
+  type GetOrderDeliveryContextRequest,
   type MarkOrderReadyForHandoverRequest,
   type MarkOrderProductionStartedRequest,
 } from '@app/contracts';
@@ -49,6 +50,12 @@ export class CommerceOrderMilestonesClient implements OnModuleDestroy {
   getContext(orderId: string) {
     return this.call(ORDER_CONTEXT_TIMEOUT_MS, (service, metadata) =>
       service.getPickupOrderContext({ orderId }, metadata),
+    );
+  }
+
+  getDeliveryContext(request: GetOrderDeliveryContextRequest) {
+    return this.call(ORDER_CONTEXT_TIMEOUT_MS, (service, metadata) =>
+      service.getOrderDeliveryContext(request, metadata),
     );
   }
 

@@ -4,7 +4,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type {
+  GetOrderDeliveryContextResponse,
   GetPickupOrderContextResponse,
+  OrderDeliveryAddress,
   PickupOrderRingVersion,
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
@@ -16,6 +18,42 @@ import {
   toOrderDetailRecord,
   toPaymentTransactionRecord,
 } from './prisma-ordering.mappers';
+import {
+  enqueueSalesInvoice,
+  getConfirmedSalesVersions,
+} from './prisma-sales-documents.repository';
+
+const HO_CHI_MINH_CITY_NAMES: ReadonlySet<string> = new Set([
+  'hcm',
+  'tphcm',
+  'hochiminh',
+  'tphochiminh',
+  'thanhphohochiminh',
+  'hochiminhcity',
+]);
+
+function snapshotDeliveryAddress(
+  raw: Prisma.JsonValue,
+): OrderDeliveryAddress | undefined {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw))
+    return undefined;
+  const { street, city, ward, district } = raw;
+  if (typeof street !== 'string' || !street.trim() || typeof city !== 'string')
+    return undefined;
+  const cityKey = city
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[\s.-]/gu, '');
+  if (!HO_CHI_MINH_CITY_NAMES.has(cityKey)) return undefined;
+  return {
+    street: street.trim(),
+    city: city.trim(),
+    ward: typeof ward === 'string' ? ward.trim() || undefined : undefined,
+    district:
+      typeof district === 'string' ? district.trim() || undefined : undefined,
+  };
+}
 
 @Injectable()
 export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
@@ -28,6 +66,32 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
     });
   }
 
+  getDeliveryContext(
+    orderId: string,
+  ): Promise<GetOrderDeliveryContextResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrder(tx, orderId);
+      const context = await this.readContext(tx, orderId);
+      if (
+        context.status !== 'READY_FOR_HANDOVER' ||
+        context.fulfillmentMode !== 'DELIVERY' ||
+        !context.allNone ||
+        !context.finalConfirmationId ||
+        !context.finalPaymentSatisfied ||
+        !context.invoiceIssued
+      ) {
+        throw new ConflictException(
+          'Order is not eligible for delivery assignment',
+        );
+      }
+      return {
+        orderId,
+        finalConfirmationId: context.finalConfirmationId,
+        ...(await this.readDeliveryDetails(tx, orderId)),
+      };
+    });
+  }
+
   markReady(
     orderId: string,
     finalConfirmationId: string,
@@ -36,18 +100,20 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrder(tx, orderId);
       const context = await this.readContext(tx, orderId);
-      this.requirePickupItems(context, items);
+      this.requireConfirmedItems(context, items, true);
       if (context.finalConfirmationId !== finalConfirmationId) {
         throw new ConflictException('Final Confirmation changed');
       }
-      if (
-        context.status === 'READY_FOR_HANDOVER' ||
-        context.status === 'COMPLETED'
-      )
-        return context.status;
-      if (context.status !== 'IN_PRODUCTION')
+      if (context.status === 'COMPLETED') return context.status;
+      if (context.fulfillmentMode === 'DELIVERY')
+        await this.readDeliveryDetails(tx, orderId);
+      if (context.status === 'IN_PRODUCTION') {
+        await this.setStatus(tx, orderId, 'READY_FOR_HANDOVER');
+      } else if (context.status !== 'READY_FOR_HANDOVER') {
         throw new ConflictException('Order is not in production');
-      return this.setStatus(tx, orderId, 'READY_FOR_HANDOVER');
+      }
+      await enqueueSalesInvoice(tx, orderId);
+      return 'READY_FOR_HANDOVER';
     });
   }
 
@@ -59,7 +125,7 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrder(tx, orderId);
       const context = await this.readContext(tx, orderId);
-      this.requirePickupItems(context, items);
+      this.requireConfirmedItems(context, items, false);
       if (context.finalConfirmationId !== finalConfirmationId) {
         throw new ConflictException('Final Confirmation changed');
       }
@@ -104,34 +170,11 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
       include: ORDER_WITH_RELATIONS_INCLUDE,
     });
     if (!order) throw new NotFoundException('Order not found');
-    const confirmation = await tx.final_confirmations.findFirst({
-      where: {
-        order_id: orderId,
-        status: 'ACTIVE',
-        quote_id: order.current_quote_id ?? undefined,
-        confirmed_by_customer_identity_id: order.owner_customer_identity_id,
-      },
-      include: { final_confirmation_items: true },
-    });
-    const confirmedVersions = new Map(
-      confirmation?.final_confirmation_items.map((item) => [
-        item.ring_item_id,
-        item.ring_item_version_id,
-      ]),
-    );
-    const items = order.ring_items.flatMap((item) => {
-      const version = confirmedVersions.get(item.id);
-      return version && version === item.current_version_id
-        ? [{ ringItemId: item.id, ringItemVersionId: version }]
-        : [];
-    });
-    const validConfirmation =
+    const confirmation =
       order.quotes_orders_current_quote_idToquotes?.quote_type === 'FINAL' &&
-      order.quotes_orders_current_quote_idToquotes.status === 'ACCEPTED' &&
-      items.length >= 1 &&
-      items.length <= 2 &&
-      items.length === confirmedVersions.size &&
-      items.length === order.ring_items.length;
+      order.quotes_orders_current_quote_idToquotes.status === 'ACCEPTED'
+        ? await getConfirmedSalesVersions(tx, order)
+        : undefined;
     const payments = await tx.payment_transactions.findMany({
       where: { order_id: orderId },
     });
@@ -141,8 +184,8 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
       fulfillmentMode: order.fulfillment_mode ?? '',
       ownerIdentityId: order.owner_customer_identity_id,
       recipientName: order.recipient_name ?? undefined,
-      finalConfirmationId: validConfirmation ? confirmation?.id : undefined,
-      items: validConfirmation ? items : [],
+      finalConfirmationId: confirmation?.id,
+      items: confirmation?.items ?? [],
       finalPaymentSatisfied: isFinalPaymentSatisfied(
         toOrderDetailRecord(order),
         payments.map(toPaymentTransactionRecord),
@@ -162,9 +205,41 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
     };
   }
 
-  private requirePickupItems(
+  private async readDeliveryDetails(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ) {
+    const order = await tx.orders.findUniqueOrThrow({
+      where: { id: orderId },
+      select: {
+        recipient_name: true,
+        recipient_phone: true,
+        delivery_address_json: true,
+        quotes_orders_current_quote_idToquotes: {
+          select: { delivery_amount: true },
+        },
+      },
+    });
+    const address = snapshotDeliveryAddress(order.delivery_address_json);
+    const recipientName = order.recipient_name?.trim();
+    const recipientPhone = order.recipient_phone?.trim();
+    if (
+      !address ||
+      !recipientName ||
+      !recipientPhone ||
+      !order.quotes_orders_current_quote_idToquotes?.delivery_amount.eq(0)
+    ) {
+      throw new ConflictException(
+        'Delivery requires a confirmed recipient, Ho Chi Minh City address and zero delivery fee',
+      );
+    }
+    return { address, recipientName, recipientPhone };
+  }
+
+  private requireConfirmedItems(
     context: GetPickupOrderContextResponse,
     evidence: readonly PickupOrderRingVersion[],
+    includeDelivery: boolean,
   ): void {
     const items = context.items ?? [];
     const versions = new Map(
@@ -174,7 +249,8 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
       ]),
     );
     if (
-      context.fulfillmentMode !== 'PICKUP' ||
+      (context.fulfillmentMode !== 'PICKUP' &&
+        !(includeDelivery && context.fulfillmentMode === 'DELIVERY')) ||
       !context.allNone ||
       !context.finalConfirmationId ||
       items.length !== evidence.length ||
@@ -185,7 +261,7 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
       )
     ) {
       throw new ConflictException(
-        'Proof does not match the confirmed All-NONE pickup order',
+        'Proof does not match the confirmed All-NONE order for this action',
       );
     }
   }

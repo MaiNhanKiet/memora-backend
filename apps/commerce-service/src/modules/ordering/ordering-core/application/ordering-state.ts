@@ -205,12 +205,33 @@ export function resolvePaymentCredit(
   );
 }
 
-const FINAL_PAYMENT_CREDIT_STAGES = new Set([
+export const FINAL_PAYMENT_CREDIT_STAGES: ReadonlySet<string> = new Set([
   'DEPOSIT_P1',
   'MILESTONE_P2',
   'FINAL_P3',
   'FULL_PAYMENT',
 ]);
+
+export function finalPaymentTransactions(
+  order: OrderingDetailRecord,
+  payments: readonly OrderingPaymentTransactionRecord[],
+): readonly OrderingPaymentTransactionRecord[] {
+  if (
+    order.fulfillmentMode !== 'DELIVERY' ||
+    order.ringItems.length === 0 ||
+    order.ringItems.some(
+      ({ personalizationPackage }) => personalizationPackage !== 'NONE',
+    )
+  ) {
+    return payments;
+  }
+
+  return payments.filter(
+    (item) =>
+      item.transactionType !== 'PAYMENT' ||
+      (item.provider === 'PAYOS' && item.paymentMethod === 'PAYOS'),
+  );
+}
 
 export function isFinalPaymentSatisfied(
   order: OrderingDetailRecord,
@@ -226,8 +247,12 @@ export function isFinalPaymentSatisfied(
     return false;
   }
   return (
-    resolvePaymentCredit(payments, quote, FINAL_PAYMENT_CREDIT_STAGES, false) >=
-    Math.round(quote.totalAmount)
+    resolvePaymentCredit(
+      finalPaymentTransactions(order, payments),
+      quote,
+      FINAL_PAYMENT_CREDIT_STAGES,
+      false,
+    ) >= Math.round(quote.totalAmount)
   );
 }
 
@@ -275,7 +300,9 @@ export function resolveOrderNextPayment(
       ? new Set(['DEPOSIT_P1'])
       : FINAL_PAYMENT_CREDIT_STAGES;
   const paidAmount = resolvePaymentCredit(
-    payments,
+    stage === 'FULL_PAYMENT'
+      ? finalPaymentTransactions(order, payments)
+      : payments,
     quote,
     creditedStages,
     stage === 'DEPOSIT_P1',

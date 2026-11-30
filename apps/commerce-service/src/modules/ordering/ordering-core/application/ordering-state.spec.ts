@@ -245,6 +245,57 @@ describe('ordering-state', () => {
       });
     });
 
+    it('counts only settled PayOS payments and linked refunds for All-NONE delivery', () => {
+      const delivery = {
+        ...order,
+        status: 'READY_FOR_HANDOVER',
+        fulfillmentMode: 'DELIVERY',
+        ringItems: order.ringItems.map((ring) => ({
+          ...ring,
+          personalizationPackage: 'NONE',
+        })),
+      };
+      const payos = {
+        ...deposit,
+        id: 'paid-payos',
+        provider: 'PAYOS',
+        paymentMethod: 'PAYOS',
+        paymentStage: 'FULL_PAYMENT',
+        amount: quote.totalAmount,
+      };
+      const cash = {
+        ...payos,
+        id: 'paid-cash',
+        provider: undefined,
+        paymentMethod: 'STORE_CASH',
+      };
+      const refund = {
+        ...payos,
+        id: 'refund-payos',
+        transactionType: 'REFUND',
+        relatedTransactionId: payos.id,
+        amount: 500000,
+      };
+      expect(isFinalPaymentSatisfied(delivery, [cash])).toBe(false);
+      expect(isFinalPaymentSatisfied(delivery, [payos])).toBe(true);
+      expect(isFinalPaymentSatisfied(delivery, [payos, cash, refund])).toBe(
+        false,
+      );
+      expect(
+        resolveOrderNextPayment(delivery, [payos, cash, refund]),
+      ).toMatchObject({
+        stage: 'FULL_PAYMENT',
+        paidAmount: 9500000,
+        amountDue: 500000,
+        canPay: true,
+      });
+      expect(
+        isFinalPaymentSatisfied({ ...delivery, fulfillmentMode: 'PICKUP' }, [
+          cash,
+        ]),
+      ).toBe(true);
+    });
+
     it('keeps settled P1 credit visible after the provisional quote expires', () => {
       const now = new Date('2026-11-27T12:00:00Z');
       const expiredOrder = {
