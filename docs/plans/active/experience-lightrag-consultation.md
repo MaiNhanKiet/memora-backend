@@ -478,9 +478,12 @@ to the intent are `null`.
 
 ### AI-001..004
 
-- [ ] Guest and customer can create; another owner's conversation -> 404 (live 2026-11-29 with a guest and a
-  signed-in staff account: create 201, read or send into the other owner's conversation -> 404; a real
-  CUSTOMER account not tried yet)
+- [x] Guest and customer can create; another owner's conversation -> 404 (live 2026-11-29 with a guest and a
+  signed-in staff account: create 201, read or send into the other owner's conversation -> 404. Live
+  2026-11-29 with a real CUSTOMER (self-registered QA account `memoraqa1`, email OTP) and a new guest
+  session: both create 201; customer send/read own 201/200; list shows only the customer's own
+  conversation; customer read/send into the guest's -> 404 and guest read/send into the customer's
+  -> 404; list without auth 401)
 - [x] Answer within 20 s on the demo dataset (NFR-P-01); timeout -> 504 and the question is kept
   (live 2026-11-29: 5.0-9.4 s; hanging LightRAG -> 504 after 20.2 s, question stored)
 - [x] Answers cite ACTIVE documents only; a deactivated document is no longer cited (live 2026-11-29,
@@ -583,8 +586,14 @@ Decisions recorded from the user on 2026-11-25 (chat):
   - [x] Garage bucket `memora-knowledge` with an Experience owner key and a read-only LightRAG key.
   - [x] Qdrant v1.20.0 + Neo4j 5.26 community in `memora-infra`, published on the Tailscale IP
     (6333, 7474, 7687); Qdrant refuses to start without `QDRANT_API_KEY`.
-  - [ ] Arcane project `memora-python-services` (`memora-lightrag` + worker; images published from
-    `memora-python-services` main `cb8e86f` on 2026-11-29).
+  - [x] Arcane project `memora-python-services` (`memora-lightrag` + worker; images published from
+    `memora-python-services` main `cb8e86f` on 2026-11-29). Deployed by the user 2026-11-29 (compose
+    from main `1d1c427`, docs on through `LIGHTRAG_DOCS_ENABLED` / `WORKER_DOCS_ENABLED`). Smoke test
+    over Tailscale, laptop services stopped: `/health`, `/docs`, `/openapi.json` 200 on 8020 and 8010;
+    no or wrong secret 401 on both; `/v1/query` warranty answered with 1 reference in 5.7 s;
+    `/v1/analyze` 200 in 4.6 s; worker fingerprint presets 4 and soundwave presets 3. Still to do:
+    wipe/re-index `memora_consultation` from the server instance (doc status of the laptop runs is
+    not in the server volume).
 - [x] D-AI-12 DECIDED (user in chat, 2026-11-29): an anonymous guest's conversations move to the
   user's account on sign-in, as AI-005 (approved 2026-11-29).
   - [x] No guest session revocation after the claim (user, 2026-11-29).
