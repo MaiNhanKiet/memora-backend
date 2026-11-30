@@ -37,7 +37,7 @@ function activeCertifiedAllocations(now: Date): Prisma.allocationsWhereInput {
   };
 }
 
-async function lockCertifiedGemstones(
+export async function lockCertifiedGemstones(
   tx: Prisma.TransactionClient,
   ids: readonly string[],
 ): Promise<void> {

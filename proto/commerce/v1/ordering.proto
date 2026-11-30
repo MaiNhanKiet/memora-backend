@@ -319,6 +319,14 @@ message GetRingItemDetailsResponse {
   repeated RingItemGemstoneDetail gemstones = 14;
   string created_at = 15;
   optional string maintenance_plan = 16;
+  repeated RingItemReplacementCertificate replacement_certificates = 17;
+}
+message RingItemReplacementCertificate {
+  string gemstone_slot_id = 1;
+  string locked_certificate_provider = 2;
+  string locked_certificate_number = 3;
+  string certificate_provider = 4;
+  string certificate_number = 5;
 }
 
 // -----------------------------------------------------------------------------

@@ -143,6 +143,7 @@ export interface OrderingRingItemDetailRecord extends OrderingRingItemRecord {
   readonly orderId: string;
   readonly maintenancePlan?: string;
   readonly gemstones: readonly OrderingGemstoneDetailRecord[];
+  readonly replacementProofConfirmationId?: string;
   readonly createdAt: Date;
 }
 

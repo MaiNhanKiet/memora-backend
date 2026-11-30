@@ -144,6 +144,11 @@ export function readStepMaterials(
       allocationId: item.allocationId,
       kind: item.kind,
       quantity: item.quantity,
+      certifiedGemstoneId:
+        'certifiedGemstoneId' in item &&
+        typeof item.certifiedGemstoneId === 'string'
+          ? item.certifiedGemstoneId
+          : undefined,
     };
   });
 }

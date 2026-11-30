@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { parseVerifiedActor, requireUserActor } from '@app/common';
 import { isUUID } from 'class-validator';
+import { CERTIFIED_STONE_RECOVERY_ACTIONS } from '@app/contracts';
 import type {
   AllocateProductionMaterialsRequest,
   ConsumeProductionMaterialsRequest,
@@ -43,6 +44,44 @@ export class ProductionMaterialsUseCases {
       ].every((id) => isUUID(id))
     ) {
       throw new BadRequestException('Invalid production material allocation');
+    }
+    const recovery = request.postScrap;
+    if (recovery) {
+      const stones = recovery.certifiedStoneDecisions ?? [];
+      if (
+        ![
+          recovery.exceptionId,
+          recovery.sourceAttemptId,
+          recovery.finalConfirmationId,
+        ].every((id) => isUUID(id)) ||
+        recovery.sourceAttemptId === request.attemptId ||
+        !recovery.writeOffs?.length ||
+        recovery.writeOffs.some(
+          ({ movementId, allocationId, quantity }) =>
+            !isUUID(movementId) ||
+            !isUUID(allocationId) ||
+            !Number.isInteger(quantity) ||
+            quantity < 1,
+        ) ||
+        new Set(recovery.writeOffs.map(({ allocationId }) => allocationId))
+          .size !== recovery.writeOffs.length ||
+        new Set(stones.map(({ sourceAllocationId }) => sourceAllocationId))
+          .size !== stones.length ||
+        stones.some(
+          (stone) =>
+            !isUUID(stone.sourceAllocationId) ||
+            !CERTIFIED_STONE_RECOVERY_ACTIONS.includes(stone.action) ||
+            !stone.inspectionNote?.trim() ||
+            stone.inspectionNote.length > 1000 ||
+            !stone.certificateNumber?.trim() ||
+            stone.certificateNumber.length > 150 ||
+            (stone.action === 'REPLACE_EQUIVALENT'
+              ? !isUUID(stone.replacementGemstoneId)
+              : stone.replacementGemstoneId !== undefined),
+        )
+      ) {
+        throw new BadRequestException('Invalid post-scrap material allocation');
+      }
     }
     return this.inventory.allocateProductionMaterials(request, actor.userId);
   }

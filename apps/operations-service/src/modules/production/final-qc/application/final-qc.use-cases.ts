@@ -7,13 +7,17 @@ import {
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import {
+  CERTIFIED_STONE_RECOVERY_ACTIONS,
   FINAL_QC_QUEUE_STATUSES,
+  type CertifiedStoneDecision,
   type ApplyFinalQcDispositionRequest,
   type GetOrderFinalQcProofRequest,
   type ListFinalQcQueueRequest,
   type RecordFinalQcRequest,
   type ApplyFinalQcDispositionResponse,
   type ProductionWriteOffItem,
+  type ResolveProductionExceptionRequest,
+  type ResolveProductionExceptionResponse,
   type VerifiedActor,
 } from '@app/contracts';
 import { CommerceOrderMilestonesClient } from '../../../../grpc/commerce-order-milestones.client';
@@ -27,6 +31,7 @@ import {
   type FinalQcDispositionInput,
   type FinalQcRepository,
   type FinalQcTarget,
+  type ResolveScrapInput,
   type ScrapFinalQcInput,
 } from './final-qc.repository';
 
@@ -226,6 +231,141 @@ export class FinalQcUseCases {
       workOrderId: work.id,
       workOrderStatus: work.status,
     };
+  }
+
+  async resolveProductionException(
+    {
+      actor,
+      reason,
+      exceptionId,
+      decision,
+      certifiedStoneDecisions,
+    }: ResolveProductionExceptionRequest,
+    managerId: string,
+  ): Promise<ResolveProductionExceptionResponse> {
+    const normalizedReason = reason?.trim();
+    if (
+      !isUUID(exceptionId) ||
+      decision !== 'REMAKE' ||
+      !normalizedReason ||
+      normalizedReason.length > 1000
+    )
+      throw new BadRequestException('Invalid post-scrap production decision');
+    const input: ResolveScrapInput = {
+      exceptionId: exceptionId.toLowerCase(),
+      managerId,
+      reason: normalizedReason,
+      certifiedStoneDecisions: this.normalizeStoneDecisions(
+        certifiedStoneDecisions ?? [],
+      ),
+    };
+    const target = await this.repository.findScrapTarget(input.exceptionId);
+    const [order, production] = await Promise.all([
+      this.getLockedOrder(target),
+      this.orders.getProductionContext(target.orderId),
+    ]);
+    const ring = production.items?.find(
+      (item) =>
+        item.ringItemId === target.ringItemId &&
+        item.ringItemVersionId === target.ringItemVersionId,
+    );
+    if (!ring || production.finalConfirmationId !== target.finalConfirmationId)
+      throw new ConflictException('Remake requires the confirmed ring version');
+    if (
+      input.certifiedStoneDecisions.length !==
+      (ring.gemstones?.filter(({ certifiedGemstoneId }) => certifiedGemstoneId)
+        .length ?? 0)
+    )
+      throw new ConflictException(
+        'Select an action for every certified gemstone',
+      );
+    const preparation = await this.workOrders.prepareRemake(
+      target.orderId,
+      target.finalConfirmationId,
+      target.attemptId,
+      ring,
+    );
+    const recovery = await this.repository.beginScrapRecovery(
+      input,
+      target,
+      preparation.sourceWorkOrderId,
+      order.status === 'IN_PRODUCTION' && production.status === 'IN_PRODUCTION',
+    );
+    let work = recovery.workOrder;
+    if (!work) {
+      try {
+        const planned = await this.workOrders.planRemake(
+          preparation,
+          recovery.newAttemptId,
+          input.exceptionId,
+          actor,
+          recovery.managerId,
+          {
+            exceptionId: input.exceptionId,
+            sourceAttemptId: target.attemptId,
+            finalConfirmationId: target.finalConfirmationId,
+            writeOffs: recovery.writeOffs,
+            certifiedStoneDecisions: input.certifiedStoneDecisions,
+          },
+          recovery.approvedSelections,
+        );
+        work = { id: planned.workOrderId, status: planned.status };
+      } catch (error) {
+        if (
+          input.certifiedStoneDecisions.length &&
+          error instanceof ConflictException
+        )
+          await this.repository.allowRecoveryReselection(
+            recovery.recoveryId,
+            input.certifiedStoneDecisions,
+          );
+        throw error;
+      }
+    }
+    return {
+      exceptionId: input.exceptionId,
+      decision,
+      sourceAttemptId: target.attemptId,
+      newAttemptId: recovery.newAttemptId,
+      workOrderId: work.id,
+      workOrderStatus: work.status,
+    };
+  }
+
+  private normalizeStoneDecisions(stones: CertifiedStoneDecision[]) {
+    const normalized = stones
+      .map((stone): CertifiedStoneDecision => {
+        if (
+          !isUUID(stone.sourceAllocationId) ||
+          !CERTIFIED_STONE_RECOVERY_ACTIONS.includes(stone.action) ||
+          !stone.inspectionNote?.trim() ||
+          stone.inspectionNote.length > 1000 ||
+          !stone.certificateNumber?.trim() ||
+          stone.certificateNumber.length > 150 ||
+          (stone.action === 'REPLACE_EQUIVALENT'
+            ? !isUUID(stone.replacementGemstoneId)
+            : stone.replacementGemstoneId !== undefined)
+        )
+          throw new BadRequestException(
+            'Invalid certified gemstone recovery decision',
+          );
+        return {
+          sourceAllocationId: stone.sourceAllocationId.toLowerCase(),
+          action: stone.action,
+          inspectionNote: stone.inspectionNote.trim(),
+          certificateNumber: stone.certificateNumber.trim(),
+          replacementGemstoneId: stone.replacementGemstoneId?.toLowerCase(),
+        };
+      })
+      .sort((left, right) =>
+        left.sourceAllocationId.localeCompare(right.sourceAllocationId),
+      );
+    if (
+      new Set(normalized.map(({ sourceAllocationId }) => sourceAllocationId))
+        .size !== normalized.length
+    )
+      throw new BadRequestException('Duplicate certified gemstone decision');
+    return normalized;
   }
 
   private async applyScrap(

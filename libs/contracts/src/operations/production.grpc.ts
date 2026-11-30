@@ -2,8 +2,10 @@ import type { Metadata } from '@grpc/grpc-js';
 import type { Observable } from 'rxjs';
 import type { VerifiedActor } from '../common/actor';
 import type {
+  CertifiedStoneDecision,
   ProductionWriteOffItem,
   ProductionWriteOffMovement,
+  ReplacementCertificate,
 } from '../commerce/inventory.grpc';
 
 export const PRODUCTION_PACKAGE = 'memora.production.v1';
@@ -240,6 +242,28 @@ export interface FinalQcQueueItem {
   remakeReason?: string;
   scrapEligibleMaterials?: FinalQcScrapEligibleMaterial[];
   scrapDecision?: FinalQcScrapDecision;
+  scrapExceptionId?: string;
+  remakeStatus?:
+    'AVAILABLE' | 'PENDING' | 'PLANNED' | 'REQUIRES_MATERIAL_DECISION';
+  certifiedStones?: { sourceAllocationId: string; writtenOff: boolean }[];
+  certifiedStoneDecisions?: CertifiedStoneDecision[];
+}
+
+export interface ResolveProductionExceptionRequest {
+  actor: VerifiedActor;
+  exceptionId: string;
+  decision: 'REMAKE';
+  reason: string;
+  certifiedStoneDecisions?: CertifiedStoneDecision[];
+}
+
+export interface ResolveProductionExceptionResponse {
+  exceptionId: string;
+  decision: 'REMAKE';
+  sourceAttemptId: string;
+  newAttemptId: string;
+  workOrderId: string;
+  workOrderStatus: string;
 }
 export interface FinalQcScrapEligibleMaterial extends ProductionWriteOffItem {
   kind: string;
@@ -313,6 +337,7 @@ export interface FinalQcProofItem {
   ringItemId: string;
   ringItemVersionId: string;
   qcResultId: string;
+  replacementCertificates?: ReplacementCertificate[];
 }
 export interface GetOrderFinalQcProofResponse {
   ready: boolean;
@@ -327,6 +352,9 @@ export interface ProductionServiceHandler {
   applyFinalQcDisposition(
     request: ApplyFinalQcDispositionRequest,
   ): Promise<ApplyFinalQcDispositionResponse>;
+  resolveProductionException(
+    request: ResolveProductionExceptionRequest,
+  ): Promise<ResolveProductionExceptionResponse>;
   getOrderFinalQcProof(
     request: GetOrderFinalQcProofRequest,
   ): Promise<GetOrderFinalQcProofResponse>;
@@ -345,6 +373,10 @@ export interface ProductionServiceClient {
     request: ApplyFinalQcDispositionRequest,
     metadata?: Metadata,
   ): Observable<ApplyFinalQcDispositionResponse>;
+  resolveProductionException(
+    request: ResolveProductionExceptionRequest,
+    metadata?: Metadata,
+  ): Observable<ResolveProductionExceptionResponse>;
   getOrderFinalQcProof(
     request: GetOrderFinalQcProofRequest,
     metadata?: Metadata,

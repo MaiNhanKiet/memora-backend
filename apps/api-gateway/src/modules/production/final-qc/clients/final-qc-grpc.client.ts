@@ -7,6 +7,7 @@ import {
   type ApplyFinalQcDispositionRequest,
   type ListFinalQcQueueRequest,
   type RecordFinalQcRequest,
+  type ResolveProductionExceptionRequest,
 } from '@app/contracts';
 import { DomainGrpcClient } from '../../../../common/grpc/domain-grpc';
 
@@ -49,6 +50,12 @@ export class FinalQcGrpcClient
   recordFinalQc(request: RecordFinalQcRequest) {
     return this.unary((metadata) =>
       this.service.recordFinalQc(request, metadata),
+    );
+  }
+
+  resolveProductionException(request: ResolveProductionExceptionRequest) {
+    return this.unary((metadata) =>
+      this.service.resolveProductionException(request, metadata),
     );
   }
 }

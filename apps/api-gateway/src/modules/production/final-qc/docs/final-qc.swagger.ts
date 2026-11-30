@@ -14,6 +14,7 @@ import {
   FinalQcDispositionResultDto,
   FinalQcQueueDto,
   FinalQcResultDto,
+  ResolveProductionExceptionResultDto,
 } from '../dto/final-qc.dto';
 
 export function ApiListFinalQcQueue() {
@@ -73,6 +74,31 @@ export function ApiRecordFinalQc() {
     ApiNotFoundResponse({ description: 'Resource not found' }),
     ApiConflictResponse({
       description: 'The operation is invalid for the current state',
+    }),
+    ApiServiceUnavailableResponse({
+      description: 'Operations or Commerce is unavailable',
+    }),
+  );
+}
+
+export function ApiResolveProductionException() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary: '[PRODU-026] Approve a remake after completed scrap',
+    }),
+    ApiSuccessResponse({
+      type: ResolveProductionExceptionResultDto,
+      status: 200,
+    }),
+    ApiBadRequestResponse({ description: 'Invalid decision or evidence' }),
+    ApiUnauthorizedResponse({ description: 'Authentication is required' }),
+    ApiForbiddenResponse({
+      description: 'Production exception permission is required',
+    }),
+    ApiNotFoundResponse({ description: 'Scrap exception not found' }),
+    ApiConflictResponse({
+      description: 'The source, decision or materials are ineligible',
     }),
     ApiServiceUnavailableResponse({
       description: 'Operations or Commerce is unavailable',

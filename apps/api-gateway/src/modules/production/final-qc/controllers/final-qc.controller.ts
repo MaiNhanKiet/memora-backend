@@ -23,11 +23,13 @@ import {
   ApiApplyFinalQcDisposition,
   ApiListFinalQcQueue,
   ApiRecordFinalQc,
+  ApiResolveProductionException,
 } from '../docs/final-qc.swagger';
 import {
   ApplyFinalQcDispositionDto,
   FinalQcQueueQueryDto,
   RecordFinalQcDto,
+  ResolveProductionExceptionDto,
 } from '../dto/final-qc.dto';
 
 @ApiTags('production-final-qc')
@@ -87,6 +89,24 @@ export class FinalQcController {
       reason: body.reason,
       evidenceNote: body.evidenceNote,
       materials: body.materials,
+    });
+  }
+
+  @Post('exceptions/:exceptionId/resolve')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.PRODUCTION_EXCEPTION_APPROVE)
+  @ApiResolveProductionException()
+  resolveProductionException(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('exceptionId', ParseUUIDPipe) exceptionId: string,
+    @Body() body: ResolveProductionExceptionDto,
+  ) {
+    return this.client.resolveProductionException({
+      actor: toVerifiedActor(user),
+      exceptionId,
+      decision: body.decision,
+      reason: body.reason,
+      certifiedStoneDecisions: body.certifiedStoneDecisions,
     });
   }
 }

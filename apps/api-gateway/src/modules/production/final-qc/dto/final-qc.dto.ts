@@ -19,7 +19,9 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  CERTIFIED_STONE_RECOVERY_ACTIONS,
   FINAL_QC_QUEUE_STATUSES,
+  type CertifiedStoneDecision,
   type FinalQcDisposition,
   type FinalQcQueueStatus,
 } from '@app/contracts';
@@ -166,6 +168,47 @@ class FinalQcScrapDecisionDto {
   writeOffs?: FinalQcScrapWriteOffDto[];
 }
 
+class ScrappedCertifiedStoneDto {
+  @ApiProperty({ format: 'uuid' })
+  sourceAllocationId!: string;
+
+  @ApiProperty()
+  writtenOff!: boolean;
+}
+
+class CertifiedStoneDecisionDto implements CertifiedStoneDecision {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  sourceAllocationId!: string;
+
+  @ApiProperty({ enum: CERTIFIED_STONE_RECOVERY_ACTIONS })
+  @IsIn(CERTIFIED_STONE_RECOVERY_ACTIONS)
+  action!: CertifiedStoneDecision['action'];
+
+  @ApiProperty({ maxLength: 1000 })
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(1000)
+  inspectionNote!: string;
+
+  @ApiProperty({ maxLength: 150 })
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(150)
+  certificateNumber!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Required for REPLACE_EQUIVALENT',
+  })
+  @ValidateIf(
+    (body: CertifiedStoneDecisionDto, value: unknown) =>
+      body.action === 'REPLACE_EQUIVALENT' || value !== undefined,
+  )
+  @IsUUID()
+  replacementGemstoneId?: string;
+}
+
 export class FinalQcQueueItemDto {
   @ApiProperty({ format: 'uuid' })
   orderId!: string;
@@ -215,6 +258,62 @@ export class FinalQcQueueItemDto {
 
   @ApiPropertyOptional({ type: FinalQcScrapDecisionDto })
   scrapDecision?: FinalQcScrapDecisionDto;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  scrapExceptionId?: string;
+
+  @ApiPropertyOptional({
+    enum: ['AVAILABLE', 'PENDING', 'PLANNED', 'REQUIRES_MATERIAL_DECISION'],
+  })
+  remakeStatus?: string;
+
+  @ApiPropertyOptional({ type: [ScrappedCertifiedStoneDto] })
+  certifiedStones?: ScrappedCertifiedStoneDto[];
+
+  @ApiPropertyOptional({ type: [CertifiedStoneDecisionDto] })
+  certifiedStoneDecisions?: CertifiedStoneDecisionDto[];
+}
+
+export class ResolveProductionExceptionDto {
+  @ApiProperty({ enum: ['REMAKE'] })
+  @IsIn(['REMAKE'])
+  decision!: 'REMAKE';
+
+  @ApiProperty({ maxLength: 1000 })
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(1000)
+  reason!: string;
+
+  @ApiPropertyOptional({ type: [CertifiedStoneDecisionDto] })
+  @ValidateIf(
+    (_body: ResolveProductionExceptionDto, value: unknown) =>
+      value !== undefined,
+  )
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CertifiedStoneDecisionDto)
+  certifiedStoneDecisions?: CertifiedStoneDecisionDto[];
+}
+
+export class ResolveProductionExceptionResultDto {
+  @ApiProperty({ format: 'uuid' })
+  exceptionId!: string;
+
+  @ApiProperty({ enum: ['REMAKE'] })
+  decision!: 'REMAKE';
+
+  @ApiProperty({ format: 'uuid' })
+  sourceAttemptId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  newAttemptId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  workOrderId!: string;
+
+  @ApiProperty()
+  workOrderStatus!: string;
 }
 
 export class FinalQcQueueDto {

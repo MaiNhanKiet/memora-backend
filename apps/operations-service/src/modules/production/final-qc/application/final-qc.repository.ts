@@ -1,5 +1,6 @@
 import type {
   ApplyFinalQcDispositionResponse,
+  CertifiedStoneDecision,
   FinalQcChecklist,
   FinalQcQueueStatus,
   GetOrderFinalQcProofResponse,
@@ -46,6 +47,19 @@ export interface RemakeDecision {
   workOrder?: { id: string; status: string };
 }
 
+export interface ResolveScrapInput {
+  exceptionId: string;
+  managerId: string;
+  reason: string;
+  certifiedStoneDecisions: CertifiedStoneDecision[];
+}
+
+export interface ScrapRecovery extends RemakeDecision {
+  recoveryId: string;
+  writeOffs: ProductionWriteOffMovement[];
+  approvedSelections: CertifiedStoneDecision[][];
+}
+
 export interface FinalQcTarget {
   attemptId: string;
   orderId: string;
@@ -63,6 +77,17 @@ export interface FinalQcRepository {
   ): Promise<ListFinalQcQueueResponse>;
   findTarget(attemptId: string): Promise<FinalQcTarget>;
   findDispositionTarget(qcResultId: string): Promise<FinalQcTarget>;
+  findScrapTarget(exceptionId: string): Promise<FinalQcTarget>;
+  beginScrapRecovery(
+    input: ResolveScrapInput,
+    target: FinalQcTarget,
+    sourceWorkOrderId: string,
+    canCreate: boolean,
+  ): Promise<ScrapRecovery>;
+  allowRecoveryReselection(
+    recoveryId: string,
+    selection: CertifiedStoneDecision[],
+  ): Promise<void>;
   record(
     input: RecordFinalQcInput,
     target: FinalQcTarget,

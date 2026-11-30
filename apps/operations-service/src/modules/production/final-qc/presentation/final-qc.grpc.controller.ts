@@ -8,6 +8,7 @@ import {
   type ListFinalQcQueueRequest,
   type RecordFinalQcRequest,
   type GetOrderFinalQcProofRequest,
+  type ResolveProductionExceptionRequest,
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import { FinalQcUseCases } from '../application/final-qc.use-cases';
@@ -33,6 +34,12 @@ export class FinalQcGrpcController implements ProductionServiceHandler {
   applyFinalQcDisposition(request: ApplyFinalQcDispositionRequest) {
     const manager = requireUserActor(parseVerifiedActor(request.actor));
     return this.useCases.applyDisposition(request, manager.userId);
+  }
+
+  @GrpcMethod(PRODUCTION_SERVICE_NAME, 'ResolveProductionException')
+  resolveProductionException(request: ResolveProductionExceptionRequest) {
+    const manager = requireUserActor(parseVerifiedActor(request.actor));
+    return this.useCases.resolveProductionException(request, manager.userId);
   }
 
   @GrpcMethod(PRODUCTION_SERVICE_NAME, 'GetOrderFinalQcProof')

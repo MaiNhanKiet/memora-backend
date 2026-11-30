@@ -8,6 +8,7 @@ service ProductionService {
   rpc ListFinalQcQueue (ListFinalQcQueueRequest) returns (ListFinalQcQueueResponse);
   rpc RecordFinalQc (RecordFinalQcRequest) returns (RecordFinalQcResponse);
   rpc ApplyFinalQcDisposition (ApplyFinalQcDispositionRequest) returns (ApplyFinalQcDispositionResponse);
+  rpc ResolveProductionException (ResolveProductionExceptionRequest) returns (ResolveProductionExceptionResponse);
   rpc GetOrderFinalQcProof (GetOrderFinalQcProofRequest) returns (GetOrderFinalQcProofResponse);
 }
 message ListFinalQcQueueRequest {
@@ -32,6 +33,36 @@ message FinalQcQueueItem {
   optional string remake_reason = 12;
   repeated FinalQcScrapEligibleMaterial scrap_eligible_materials = 13;
   FinalQcScrapDecision scrap_decision = 14;
+  optional string scrap_exception_id = 15;
+  optional string remake_status = 16;
+  repeated ScrappedCertifiedStone certified_stones = 17;
+  repeated RecoveryStoneDecision certified_stone_decisions = 18;
+}
+message ScrappedCertifiedStone {
+  string source_allocation_id = 1;
+  bool written_off = 2;
+}
+message RecoveryStoneDecision {
+  string source_allocation_id = 1;
+  string action = 2;
+  string inspection_note = 3;
+  string certificate_number = 4;
+  optional string replacement_gemstone_id = 5;
+}
+message ResolveProductionExceptionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string exception_id = 2;
+  string decision = 3;
+  string reason = 4;
+  repeated RecoveryStoneDecision certified_stone_decisions = 5;
+}
+message ResolveProductionExceptionResponse {
+  string exception_id = 1;
+  string decision = 2;
+  string source_attempt_id = 3;
+  string new_attempt_id = 4;
+  string work_order_id = 5;
+  string work_order_status = 6;
 }
 message FinalQcScrapMaterial {
   string allocation_id = 1;
@@ -114,6 +145,14 @@ message FinalQcProofItem {
   string ring_item_id = 1;
   string ring_item_version_id = 2;
   string qc_result_id = 3;
+  repeated ReplacementCertificate replacement_certificates = 4;
+}
+message ReplacementCertificate {
+  string gemstone_slot_id = 1;
+  string locked_certificate_provider = 2;
+  string locked_certificate_number = 3;
+  string certificate_provider = 4;
+  string certificate_number = 5;
 }
 message GetOrderFinalQcProofResponse {
   bool ready = 1;

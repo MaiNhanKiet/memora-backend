@@ -9,6 +9,8 @@ import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
   ApplyFinalQcDispositionResponse,
+  CertifiedStoneDecision,
+  ReplacementCertificate,
   FinalQcQueueItem,
   FinalQcQueueStatus,
   GetOrderFinalQcProofResponse,
@@ -26,6 +28,8 @@ import type {
   ReworkFinalQcInput,
   ScrapDecision,
   ScrapFinalQcInput,
+  ResolveScrapInput,
+  ScrapRecovery,
 } from '../application/final-qc.repository';
 
 interface Candidate {
@@ -50,6 +54,7 @@ interface Candidate {
 const REWORK_NUMBER_PREFIX = 'WO-RW-';
 const REMAKE_NUMBER_PREFIX = 'WO-RM-';
 const SCRAP_EXCEPTION_TYPE = 'FINAL_QC_SCRAP';
+const POST_SCRAP_REMAKE = 'POST_SCRAP_REMAKE';
 
 interface ScrapRecord {
   id: string;
@@ -60,6 +65,97 @@ interface ScrapRecord {
   resolution_note: string | null;
   reviewed_at: Date | null;
   resolved_at: Date | null;
+}
+
+interface RecoverySelection {
+  managerId: string;
+  approvedAt: string;
+  stones: CertifiedStoneDecision[];
+}
+
+interface StoredRecovery {
+  version: 1;
+  newAttemptId: string;
+  selections: RecoverySelection[];
+  canReselect: boolean;
+  acceptedStones?: CertifiedStoneDecision[];
+}
+
+function isStoneDecision(value: unknown): value is CertifiedStoneDecision {
+  if (!value || typeof value !== 'object') return false;
+  return (
+    'sourceAllocationId' in value &&
+    isUUID(value.sourceAllocationId) &&
+    'inspectionNote' in value &&
+    typeof value.inspectionNote === 'string' &&
+    'certificateNumber' in value &&
+    typeof value.certificateNumber === 'string' &&
+    'action' in value &&
+    (value.action === 'REUSE_ORIGINAL' ||
+      (value.action === 'REPLACE_EQUIVALENT' &&
+        'replacementGemstoneId' in value &&
+        isUUID(value.replacementGemstoneId)))
+  );
+}
+
+function isRecoverySelection(value: unknown): value is RecoverySelection {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    'managerId' in value &&
+    isUUID(value.managerId) &&
+    'approvedAt' in value &&
+    typeof value.approvedAt === 'string' &&
+    'stones' in value &&
+    Array.isArray(value.stones) &&
+    value.stones.every(isStoneDecision)
+  );
+}
+
+function readRecovery(note: string | null): StoredRecovery {
+  let data: unknown;
+  try {
+    data = JSON.parse(note ?? '');
+  } catch (cause) {
+    throw new ConflictException('Invalid recovery decision', { cause });
+  }
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    !('version' in data) ||
+    data.version !== 1 ||
+    !('newAttemptId' in data) ||
+    typeof data.newAttemptId !== 'string' ||
+    !isUUID(data.newAttemptId) ||
+    !('selections' in data) ||
+    !Array.isArray(data.selections) ||
+    !data.selections.length ||
+    !data.selections.every(isRecoverySelection) ||
+    !('canReselect' in data) ||
+    typeof data.canReselect !== 'boolean'
+  )
+    throw new ConflictException('Invalid recovery decision');
+  const acceptedStones =
+    'acceptedStones' in data ? data.acceptedStones : undefined;
+  if (
+    acceptedStones !== undefined &&
+    (!Array.isArray(acceptedStones) || !acceptedStones.every(isStoneDecision))
+  )
+    throw new ConflictException('Invalid completed recovery selection');
+  return {
+    version: 1,
+    newAttemptId: data.newAttemptId,
+    selections: data.selections,
+    canReselect: data.canReselect,
+    acceptedStones,
+  };
+}
+
+function sameResourceSelection(
+  first: CertifiedStoneDecision[],
+  second: CertifiedStoneDecision[],
+) {
+  return JSON.stringify(first) === JSON.stringify(second);
 }
 
 function isWriteOffItem(value: unknown): value is ProductionWriteOffItem {
@@ -119,8 +215,20 @@ const CANDIDATES = Prisma.sql`
           JOIN production.work_orders AS source ON source.id = decision.work_order_id
           WHERE decision.production_attempt_id = attempt.parent_attempt_id
             AND decision.ring_item_id = item.ring_item_id AND decision.claim_id IS NULL
-            AND decision.qc_type = 'FINAL' AND decision.result = 'FAIL' AND decision.disposition = 'REMAKE'
-            AND parent.status = 'FAILED' AND parent.ring_item_id = item.ring_item_id AND parent.claim_id IS NULL
+            AND decision.qc_type = 'FINAL' AND decision.result = 'FAIL'
+            AND parent.ring_item_id = item.ring_item_id AND parent.claim_id IS NULL
+            AND (
+              (decision.disposition = 'REMAKE' AND parent.status = 'FAILED')
+              OR (decision.disposition = 'SCRAP' AND parent.status = 'SCRAPPED'
+                AND EXISTS (
+                  SELECT 1 FROM production.production_exceptions AS recovery
+                  WHERE recovery.production_attempt_id = parent.id
+                    AND recovery.work_order_id = decision.work_order_id
+                    AND recovery.exception_type = ${POST_SCRAP_REMAKE}
+                    AND recovery.status = 'RESOLVED'
+                )
+              )
+            )
             AND source.status = 'COMPLETED' AND source.claim_id IS NULL
             AND source.order_id = lock.order_id AND source.ring_item_id = item.ring_item_id
             AND source.production_attempt_id = parent.id
@@ -282,7 +390,46 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     status: 'SCRAP_PENDING' | 'SCRAPPED',
   ): Promise<ListFinalQcQueueResponse> {
     const complete = status === 'SCRAPPED';
-    const eligible = Prisma.sql`
+    const eligible = complete
+      ? Prisma.sql`
+      SELECT decision.id, decision.work_order_id, decision.production_attempt_id,
+             decision.reason, decision.status, decision.resolution_note,
+             decision.reviewed_at, decision.resolved_at,
+             work.order_id, work.ring_item_id, package.ring_item_version_id,
+             recovery.resolution_note AS recovery_note, recovery.reason AS recovery_reason,
+             replacement.id AS new_work_order_id, (latest.id = attempt.id) AS current_source
+      FROM production.production_exceptions AS decision
+      JOIN production.production_attempts AS attempt ON attempt.id = decision.production_attempt_id
+      JOIN production.qc_results AS qc ON qc.id = decision.id
+      JOIN production.work_orders AS work ON work.id = decision.work_order_id
+      JOIN production.production_packages AS package ON package.id = work.production_package_id
+      JOIN production.design_locks AS lock ON lock.id = package.design_lock_id
+      JOIN production.design_lock_items AS item ON item.design_lock_id = lock.id
+         AND item.ring_item_id = work.ring_item_id AND item.ring_item_version_id = package.ring_item_version_id
+      JOIN LATERAL (
+        SELECT child.id FROM production.production_attempts AS child
+        WHERE child.ring_item_id = work.ring_item_id AND child.claim_id IS NULL
+          AND child.attempt_type IN ('ORIGINAL', 'REMAKE')
+        ORDER BY child.attempt_no DESC LIMIT 1
+      ) AS latest ON TRUE
+      LEFT JOIN production.production_exceptions AS recovery
+        ON recovery.production_attempt_id = attempt.id AND recovery.work_order_id = work.id
+        AND recovery.exception_type = ${POST_SCRAP_REMAKE}
+      LEFT JOIN production.work_orders AS replacement
+        ON replacement.work_order_no = ${REMAKE_NUMBER_PREFIX} || decision.id::text
+        AND replacement.order_id = work.order_id AND replacement.ring_item_id = work.ring_item_id
+        AND replacement.production_package_id = package.id
+      WHERE decision.exception_type = ${SCRAP_EXCEPTION_TYPE} AND decision.status = 'RESOLVED'
+        AND attempt.status = 'SCRAPPED' AND attempt.ring_item_id = work.ring_item_id AND attempt.claim_id IS NULL
+        AND work.status = 'COMPLETED' AND work.claim_id IS NULL
+        AND work.production_attempt_id = attempt.id AND work.order_id = lock.order_id
+        AND package.status = 'CURRENT' AND lock.status = 'ACTIVE'
+        AND qc.work_order_id = work.id AND qc.production_attempt_id = attempt.id
+        AND qc.ring_item_id = work.ring_item_id AND qc.claim_id IS NULL
+        AND qc.qc_type = 'FINAL' AND qc.result = 'FAIL' AND qc.disposition = 'SCRAP'
+      ${orderId ? Prisma.sql`AND work.order_id = ${orderId}::uuid` : Prisma.empty}
+    `
+      : Prisma.sql`
       SELECT decision.id, decision.work_order_id, decision.production_attempt_id,
              decision.reason, decision.status, decision.resolution_note,
              decision.reviewed_at, decision.resolved_at,
@@ -306,10 +453,15 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
             Pick<
               Candidate,
               'order_id' | 'ring_item_id' | 'ring_item_version_id'
-            >)[]
+            > & {
+              recovery_note?: string | null;
+              recovery_reason?: string | null;
+              new_work_order_id?: string | null;
+              current_source?: boolean;
+            })[]
         >`
         SELECT * FROM (${eligible}) AS queue
-        ORDER BY order_id, ring_item_id LIMIT ${limit} OFFSET ${(page - 1) * limit}
+        ORDER BY order_id, ring_item_id, id LIMIT ${limit} OFFSET ${(page - 1) * limit}
       `,
         this.prisma.$queryRaw<
           { total: number }[]
@@ -317,18 +469,70 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
       ],
       { isolationLevel: 'RepeatableRead' },
     );
+    const roots =
+      complete && rows.length
+        ? await this.prisma.work_orders.findMany({
+            where: {
+              production_attempt_id: {
+                in: rows.map((row) => row.production_attempt_id),
+              },
+              claim_id: null,
+              work_order_no: { not: { startsWith: REWORK_NUMBER_PREFIX } },
+            },
+            select: { id: true, production_attempt_id: true },
+          })
+        : [];
+    const materials = await this.scrapMaterials(
+      this.prisma,
+      roots.map((root) => root.id),
+    );
     return {
-      items: rows.map((row) => ({
-        orderId: row.order_id,
-        ringItemId: row.ring_item_id,
-        ringItemVersionId: row.ring_item_version_id,
-        attemptId: row.production_attempt_id,
-        workOrderId: row.work_order_id,
-        workOrderStatus: 'COMPLETED',
-        status,
-        qcResultId: row.id,
-        scrapDecision: this.scrapDecision(row),
-      })),
+      items: rows.map((row): FinalQcQueueItem => {
+        const scrapDecision = this.scrapDecision(row);
+        const recovery = row.recovery_note
+          ? readRecovery(row.recovery_note)
+          : undefined;
+        const root = roots.find(
+          (work) => work.production_attempt_id === row.production_attempt_id,
+        );
+        const certifiedStones = (materials.get(root?.id ?? '') ?? [])
+          .filter((entry) => entry.kind === 'CERTIFIED_GEMSTONE')
+          .map((entry) => ({
+            sourceAllocationId: entry.allocationId,
+            writtenOff: !!scrapDecision.writeOffs?.some(
+              (movement) => movement.allocationId === entry.allocationId,
+            ),
+          }));
+        return {
+          orderId: row.order_id,
+          ringItemId: row.ring_item_id,
+          ringItemVersionId: row.ring_item_version_id,
+          attemptId: row.production_attempt_id,
+          workOrderId: row.work_order_id,
+          workOrderStatus: 'COMPLETED',
+          status,
+          qcResultId: row.id,
+          scrapDecision,
+          scrapExceptionId: complete ? row.id : undefined,
+          newAttemptId: recovery?.newAttemptId,
+          newWorkOrderId: row.new_work_order_id ?? undefined,
+          remakeReason: row.recovery_reason ?? undefined,
+          certifiedStones: complete ? certifiedStones : undefined,
+          certifiedStoneDecisions:
+            recovery?.acceptedStones ?? recovery?.selections.at(-1)?.stones,
+          remakeStatus: recovery
+            ? row.new_work_order_id
+              ? 'PLANNED'
+              : recovery.canReselect
+                ? 'REQUIRES_MATERIAL_DECISION'
+                : 'PENDING'
+            : row.current_source
+              ? certifiedStones.length
+                ? 'REQUIRES_MATERIAL_DECISION'
+                : 'AVAILABLE'
+              : undefined,
+        };
+      }),
       page,
       limit,
       total: counts[0]?.total ?? 0,
@@ -454,6 +658,293 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
       ringItemId: source.ring_item_id,
       ringItemVersionId: pkg.ring_item_version_id,
     };
+  }
+
+  async findScrapTarget(exceptionId: string): Promise<FinalQcTarget> {
+    const entry = await this.prisma.production_exceptions.findUnique({
+      where: { id: exceptionId },
+      select: { exception_type: true, status: true },
+    });
+    if (!entry) throw new NotFoundException('Scrap exception not found');
+    if (
+      entry.exception_type !== SCRAP_EXCEPTION_TYPE ||
+      entry.status !== 'RESOLVED'
+    )
+      throw new ConflictException(
+        'The scrap exception must have verified write-offs',
+      );
+    return this.findDispositionTarget(exceptionId);
+  }
+
+  beginScrapRecovery(
+    input: ResolveScrapInput,
+    target: FinalQcTarget,
+    sourceWorkOrderId: string,
+    canCreate: boolean,
+  ): Promise<ScrapRecovery> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('production-lock:' || ${target.orderId}::uuid::text, 0))`;
+      await this.lockAttempt(tx, target.attemptId);
+      const entry = await tx.production_exceptions.findUniqueOrThrow({
+        where: { id: input.exceptionId },
+      });
+      const proof = this.scrapDecision(entry);
+      const qc = await tx.qc_results.findUnique({
+        where: { id: input.exceptionId },
+      });
+      const parent = await tx.production_attempts.findUnique({
+        where: { id: target.attemptId },
+      });
+      if (
+        entry.exception_type !== SCRAP_EXCEPTION_TYPE ||
+        !proof.completedAt ||
+        !proof.writeOffs?.length ||
+        entry.production_attempt_id !== target.attemptId ||
+        parent?.status !== 'SCRAPPED' ||
+        parent.claim_id ||
+        parent.ring_item_id !== target.ringItemId ||
+        qc?.work_order_id !== entry.work_order_id ||
+        qc.production_attempt_id !== target.attemptId ||
+        qc.ring_item_id !== target.ringItemId ||
+        qc.claim_id ||
+        qc.qc_type !== 'FINAL' ||
+        qc.result !== 'FAIL' ||
+        qc.disposition !== 'SCRAP'
+      )
+        throw new ConflictException(
+          'The failed Final QC does not have a completed scrap proof',
+        );
+      await this.assertRecoveryApprover(tx, target.attemptId, input.managerId);
+
+      const scoped = {
+        production_attempt_id: target.attemptId,
+        work_order_id: entry.work_order_id,
+        exception_type: POST_SCRAP_REMAKE,
+      };
+      const existing = await tx.production_exceptions.findFirst({
+        where: scoped,
+      });
+      if (existing) {
+        const saved = readRecovery(existing.resolution_note);
+        const selection = saved.selections.at(-1);
+        if (!selection || existing.reason !== input.reason)
+          throw new ConflictException(
+            'The scrap already has a different recovery decision',
+          );
+        if (existing.status === 'RESOLVED') {
+          if (
+            !saved.acceptedStones ||
+            !sameResourceSelection(
+              saved.acceptedStones,
+              input.certifiedStoneDecisions,
+            )
+          )
+            throw new ConflictException(
+              'The remake materials have already been allocated',
+            );
+          const work = await tx.work_orders.findUnique({
+            where: { work_order_no: REMAKE_NUMBER_PREFIX + input.exceptionId },
+            select: {
+              id: true,
+              status: true,
+              production_attempt_id: true,
+              order_id: true,
+              ring_item_id: true,
+            },
+          });
+          if (
+            !work ||
+            work.production_attempt_id !== saved.newAttemptId ||
+            work.order_id !== target.orderId ||
+            work.ring_item_id !== target.ringItemId
+          )
+            throw new ConflictException(
+              'The recovery Work Order does not match the scrapped ring',
+            );
+          return {
+            recoveryId: existing.id,
+            newAttemptId: saved.newAttemptId,
+            managerId: selection.managerId,
+            workOrder: { id: work.id, status: work.status },
+            writeOffs: proof.writeOffs,
+            approvedSelections: saved.selections.map(({ stones }) => stones),
+          };
+        }
+        const latest = await tx.production_attempts.findFirst({
+          where: {
+            ring_item_id: target.ringItemId,
+            claim_id: null,
+            attempt_type: { in: ['ORIGINAL', 'REMAKE'] },
+          },
+          orderBy: { attempt_no: 'desc' },
+          select: { id: true, status: true, parent_attempt_id: true },
+        });
+        if (
+          !canCreate ||
+          existing.status !== 'APPROVED' ||
+          latest?.id !== saved.newAttemptId ||
+          latest.status !== 'CREATED' ||
+          latest.parent_attempt_id !== target.attemptId
+        )
+          throw new ConflictException(
+            'The remake is no longer awaiting materials',
+          );
+        if (
+          !sameResourceSelection(
+            selection.stones,
+            input.certifiedStoneDecisions,
+          )
+        ) {
+          if (!saved.canReselect)
+            throw new ConflictException(
+              'Resolve the pending material decision before changing the selection',
+            );
+          saved.selections.push({
+            managerId: input.managerId,
+            approvedAt: new Date().toISOString(),
+            stones: input.certifiedStoneDecisions,
+          });
+          saved.canReselect = false;
+          await tx.production_exceptions.update({
+            where: { id: existing.id },
+            data: { resolution_note: JSON.stringify(saved) },
+          });
+        }
+        return {
+          recoveryId: existing.id,
+          newAttemptId: saved.newAttemptId,
+          managerId: existing.requested_by_user_id,
+          writeOffs: proof.writeOffs,
+          approvedSelections: saved.selections.map(({ stones }) => stones),
+        };
+      }
+
+      const candidate = await this.getCandidate(tx, target.attemptId, target);
+      if (
+        !canCreate ||
+        candidate.attempt_status !== 'SCRAPPED' ||
+        candidate.qc_count !== 1 ||
+        !candidate.qc_matches_ring ||
+        candidate.qc_id !== input.exceptionId ||
+        candidate.work_order_path?.[0] !== sourceWorkOrderId
+      )
+        throw new ConflictException(
+          'The scrap is no longer current for remake',
+        );
+      const sourceMaterials = await this.scrapMaterials(tx, [
+        sourceWorkOrderId,
+      ]);
+      const certified =
+        sourceMaterials
+          .get(sourceWorkOrderId)
+          ?.filter((entry) => entry.kind === 'CERTIFIED_GEMSTONE') ?? [];
+      if (
+        certified.length !== input.certifiedStoneDecisions.length ||
+        !certified.every((material) =>
+          input.certifiedStoneDecisions.some(
+            (stone) =>
+              stone.sourceAllocationId === material.allocationId &&
+              (stone.action === 'REPLACE_EQUIVALENT') ===
+                proof.writeOffs?.some(
+                  (movement) => movement.allocationId === material.allocationId,
+                ),
+          ),
+        )
+      )
+        throw new ConflictException(
+          'The selected stones do not match the scrapped Work Order',
+        );
+      const remake = await tx.production_attempts.create({
+        data: {
+          ring_item_id: target.ringItemId,
+          parent_attempt_id: target.attemptId,
+          attempt_no: parent.attempt_no + 1,
+          attempt_type: 'REMAKE',
+          reason: input.reason,
+          created_by_user_id: input.managerId,
+        },
+        select: { id: true },
+      });
+      const now = new Date();
+      const recovery = await tx.production_exceptions.create({
+        data: {
+          ...scoped,
+          reason: input.reason,
+          status: 'APPROVED',
+          requested_by_user_id: input.managerId,
+          reviewed_by_user_id: input.managerId,
+          reviewed_at: now,
+          resolution_note: JSON.stringify({
+            version: 1,
+            newAttemptId: remake.id,
+            canReselect: false,
+            selections: [
+              {
+                managerId: input.managerId,
+                approvedAt: now.toISOString(),
+                stones: input.certifiedStoneDecisions,
+              },
+            ],
+          } satisfies StoredRecovery),
+        },
+        select: { id: true },
+      });
+      return {
+        recoveryId: recovery.id,
+        newAttemptId: remake.id,
+        managerId: input.managerId,
+        writeOffs: proof.writeOffs,
+        approvedSelections: [input.certifiedStoneDecisions],
+      };
+    });
+  }
+
+  async allowRecoveryReselection(
+    recoveryId: string,
+    selection: CertifiedStoneDecision[],
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      const row = await tx.production_exceptions.findUniqueOrThrow({
+        where: { id: recoveryId },
+      });
+      await this.lockAttempt(tx, row.production_attempt_id);
+      const current = await tx.production_exceptions.findUniqueOrThrow({
+        where: { id: recoveryId },
+      });
+      if (current.status !== 'APPROVED') return;
+      const stored = readRecovery(current.resolution_note);
+      const approved = stored.selections.at(-1);
+      if (!approved || !sameResourceSelection(approved.stones, selection))
+        return;
+      await tx.production_exceptions.updateMany({
+        where: { id: recoveryId, status: 'APPROVED' },
+        data: {
+          resolution_note: JSON.stringify({ ...stored, canReselect: true }),
+        },
+      });
+    });
+  }
+
+  private async assertRecoveryApprover(
+    tx: Prisma.TransactionClient,
+    attemptId: string,
+    managerId: string,
+  ) {
+    const work = { production_attempt_id: attemptId };
+    const [assigned, performed] = await Promise.all([
+      tx.work_order_assignments.findFirst({
+        where: { work_orders: work, jeweler_user_id: managerId },
+        select: { id: true },
+      }),
+      tx.work_order_steps.findFirst({
+        where: { work_orders: work, performed_by_user_id: managerId },
+        select: { id: true },
+      }),
+    ]);
+    if (assigned || performed)
+      throw new ConflictException(
+        'Recovery approval must be independent of production',
+      );
   }
 
   record(
@@ -1100,7 +1591,99 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     const lockId = candidates[0]?.lock_id;
     if (!lockId || candidates.length > 2 || items.length !== candidates.length)
       return { ready: false };
-    return { ready: true, lockId, items };
+    const roots = candidates.flatMap(
+      (candidate) => candidate.work_order_path?.[0] ?? [],
+    );
+    const gemstoneSteps = await this.prisma.work_order_steps.findMany({
+      where: {
+        work_order_id: { in: roots },
+        step_code: 'GEMSTONE_SETTING',
+        status: 'COMPLETED',
+      },
+      select: {
+        work_order_id: true,
+        step_snapshot_json: true,
+        step_data_json: true,
+      },
+    });
+    return {
+      ready: true,
+      lockId,
+      items: items.map((item, index) => {
+        const step = gemstoneSteps.find(
+          (value) =>
+            value.work_order_id === candidates[index].work_order_path?.[0],
+        );
+        return {
+          ...item,
+          replacementCertificates: this.replacementCertificates(step),
+        };
+      }),
+    };
+  }
+
+  private replacementCertificates(step?: {
+    step_snapshot_json: Prisma.JsonValue;
+    step_data_json: Prisma.JsonValue;
+  }): ReplacementCertificate[] | undefined {
+    const snapshot = step?.step_snapshot_json;
+    if (
+      !snapshot ||
+      typeof snapshot !== 'object' ||
+      Array.isArray(snapshot) ||
+      snapshot.certifiedRecoveries === undefined
+    )
+      return undefined;
+    const recoveries = snapshot.certifiedRecoveries;
+    const data = step.step_data_json;
+    if (
+      !Array.isArray(recoveries) ||
+      !data ||
+      typeof data !== 'object' ||
+      Array.isArray(data) ||
+      !Array.isArray(data.allocations)
+    )
+      throw new ConflictException(
+        'Certified gemstone usage proof is incomplete',
+      );
+    const consumed = data.allocations;
+    return recoveries.flatMap((row): ReplacementCertificate[] => {
+      if (
+        !row ||
+        typeof row !== 'object' ||
+        Array.isArray(row) ||
+        typeof row.allocationId !== 'string' ||
+        typeof row.gemstoneSlotId !== 'string' ||
+        typeof row.lockedGemstoneId !== 'string' ||
+        typeof row.certifiedGemstoneId !== 'string' ||
+        typeof row.lockedCertificateProvider !== 'string' ||
+        typeof row.lockedCertificateNumber !== 'string' ||
+        typeof row.certificateProvider !== 'string' ||
+        typeof row.certificateNumber !== 'string' ||
+        !consumed.some(
+          (allocation) =>
+            !!allocation &&
+            typeof allocation === 'object' &&
+            !Array.isArray(allocation) &&
+            allocation.allocationId === row.allocationId &&
+            allocation.certifiedGemstoneId === row.certifiedGemstoneId,
+        )
+      )
+        throw new ConflictException(
+          'Certified gemstone usage proof is incomplete',
+        );
+      return row.lockedGemstoneId === row.certifiedGemstoneId
+        ? []
+        : [
+            {
+              gemstoneSlotId: row.gemstoneSlotId,
+              lockedCertificateProvider: row.lockedCertificateProvider,
+              lockedCertificateNumber: row.lockedCertificateNumber,
+              certificateProvider: row.certificateProvider,
+              certificateNumber: row.certificateNumber,
+            },
+          ];
+    });
   }
 
   private async getCandidate(

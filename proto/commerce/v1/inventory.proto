@@ -31,6 +31,23 @@ message AllocateProductionMaterialsRequest {
   string ring_item_version_id = 4;
   string attempt_id = 5;
   string lock_id = 6;
+  PostScrapAllocation post_scrap = 7;
+}
+
+message CertifiedStoneDecision {
+  string source_allocation_id = 1;
+  string action = 2;
+  string inspection_note = 3;
+  string certificate_number = 4;
+  optional string replacement_gemstone_id = 5;
+}
+
+message PostScrapAllocation {
+  string exception_id = 1;
+  string source_attempt_id = 2;
+  string final_confirmation_id = 3;
+  repeated ProductionWriteOffMovement write_offs = 4;
+  repeated CertifiedStoneDecision certified_stone_decisions = 5;
 }
 
 message ConsumeProductionMaterialsRequest {
@@ -72,6 +89,19 @@ message ProductionMaterialAllocation {
   string allocation_id = 1;
   string kind = 2;
   int32 quantity = 3;
+  optional string certified_gemstone_id = 4;
+  CertifiedStoneAllocationProof certified_stone = 5;
+}
+
+message CertifiedStoneAllocationProof {
+  string source_allocation_id = 1;
+  string gemstone_slot_id = 2;
+  string locked_gemstone_id = 3;
+  string certified_gemstone_id = 4;
+  string locked_certificate_provider = 5;
+  string locked_certificate_number = 6;
+  string certificate_provider = 7;
+  string certificate_number = 8;
 }
 
 message ProductionMaterialAllocations {

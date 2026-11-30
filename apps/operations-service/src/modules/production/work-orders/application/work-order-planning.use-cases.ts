@@ -3,13 +3,17 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import type {
+  CertifiedStoneDecision,
   CreateWorkOrderRequest,
   AssignWorkOrderRequest,
   ListAssignedWorkOrdersRequest,
   ProductionOrderRing,
+  PostScrapAllocation,
+  ProductionMaterialAllocation,
   VerifiedActor,
 } from '@app/contracts';
 import { CommerceOrderMilestonesClient } from '../../../../grpc/commerce-order-milestones.client';
@@ -79,12 +83,16 @@ export class WorkOrderPlanningUseCases {
     qcResultId: string,
     actor: VerifiedActor,
     managerId: string,
+    postScrap?: PostScrapAllocation,
+    approvedSelections?: CertifiedStoneDecision[][],
   ) {
     return this.allocateAndPlan(
       { ...preparation, attemptId: newAttemptId },
       actor,
       managerId,
       qcResultId,
+      postScrap,
+      approvedSelections,
     );
   }
 
@@ -93,6 +101,8 @@ export class WorkOrderPlanningUseCases {
     actor: VerifiedActor,
     managerId: string,
     remakeQcResultId?: string,
+    postScrap?: PostScrapAllocation,
+    approvedSelections?: CertifiedStoneDecision[][],
   ) {
     const { allocations } = await this.materials.allocate({
       actor,
@@ -101,13 +111,76 @@ export class WorkOrderPlanningUseCases {
       ringItemVersionId: input.ring.ringItemVersionId,
       attemptId: input.attemptId,
       lockId: input.lockId,
+      postScrap,
     });
+    const acceptedStones = postScrap
+      ? this.verifyCertifiedRecovery(
+          input.ring,
+          allocations ?? [],
+          approvedSelections ?? [],
+        )
+      : undefined;
     return this.workOrders.plan(
       input,
       allocations ?? [],
       managerId,
       remakeQcResultId,
+      acceptedStones,
     );
+  }
+
+  private verifyCertifiedRecovery(
+    ring: ProductionOrderRing,
+    allocations: ProductionMaterialAllocation[],
+    selections: CertifiedStoneDecision[][],
+  ) {
+    const lockedIds = (ring.gemstones ?? []).flatMap(
+      (gem) => gem.certifiedGemstoneId ?? [],
+    );
+    const certified = allocations.filter(
+      (entry) => entry.kind === 'CERTIFIED_GEMSTONE',
+    );
+    const proofs = certified.flatMap((entry) =>
+      entry.certifiedStone &&
+      entry.quantity === 1 &&
+      entry.certifiedGemstoneId === entry.certifiedStone.certifiedGemstoneId
+        ? [entry.certifiedStone]
+        : [],
+    );
+    const accepted = selections.find(
+      (selection) =>
+        selection.length === proofs.length &&
+        selection.every((choice) =>
+          proofs.some(
+            (proof) =>
+              proof.sourceAllocationId === choice.sourceAllocationId &&
+              proof.certificateNumber === choice.certificateNumber &&
+              (choice.action === 'REUSE_ORIGINAL' ||
+                proof.certifiedGemstoneId === choice.replacementGemstoneId) &&
+              isUUID(proof.gemstoneSlotId) &&
+              isUUID(proof.certifiedGemstoneId) &&
+              proof.certificateProvider &&
+              proof.lockedCertificateProvider &&
+              proof.lockedCertificateNumber,
+          ),
+        ),
+    );
+    if (
+      certified.length !== lockedIds.length ||
+      proofs.length !== lockedIds.length ||
+      new Set(proofs.map((proof) => proof.gemstoneSlotId)).size !==
+        proofs.length ||
+      new Set(proofs.map((proof) => proof.certifiedGemstoneId)).size !==
+        proofs.length ||
+      !lockedIds.every((id) =>
+        proofs.some((proof) => proof.lockedGemstoneId === id),
+      ) ||
+      !accepted
+    )
+      throw new ServiceUnavailableException(
+        'The certified gemstone allocation proof is incomplete',
+      );
+    return accepted;
   }
 
   async assign(

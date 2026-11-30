@@ -289,6 +289,28 @@ export interface AllocateProductionMaterialsRequest {
   ringItemVersionId: string;
   attemptId: string;
   lockId: string;
+  postScrap?: PostScrapAllocation;
+}
+
+export const CERTIFIED_STONE_RECOVERY_ACTIONS = [
+  'REUSE_ORIGINAL',
+  'REPLACE_EQUIVALENT',
+] as const;
+
+export interface CertifiedStoneDecision {
+  sourceAllocationId: string;
+  action: (typeof CERTIFIED_STONE_RECOVERY_ACTIONS)[number];
+  inspectionNote: string;
+  certificateNumber: string;
+  replacementGemstoneId?: string;
+}
+
+export interface PostScrapAllocation {
+  exceptionId: string;
+  sourceAttemptId: string;
+  finalConfirmationId: string;
+  writeOffs: ProductionWriteOffMovement[];
+  certifiedStoneDecisions?: CertifiedStoneDecision[];
 }
 
 export interface ConsumeProductionMaterialsRequest {
@@ -331,6 +353,22 @@ export interface ProductionMaterialAllocation {
   allocationId: string;
   kind: string;
   quantity: number;
+  certifiedGemstoneId?: string;
+  certifiedStone?: CertifiedStoneAllocationProof;
+}
+
+export interface ReplacementCertificate {
+  gemstoneSlotId: string;
+  lockedCertificateProvider: string;
+  lockedCertificateNumber: string;
+  certificateProvider: string;
+  certificateNumber: string;
+}
+
+export interface CertifiedStoneAllocationProof extends ReplacementCertificate {
+  sourceAllocationId: string;
+  lockedGemstoneId: string;
+  certifiedGemstoneId: string;
 }
 
 export interface ProductionMaterialAllocations {

@@ -104,7 +104,9 @@ export class WorkOrderExecutionUseCases {
               (actual) =>
                 actual.allocationId === expected.allocationId &&
                 actual.kind === expected.kind &&
-                actual.quantity === expected.quantity,
+                actual.quantity === expected.quantity &&
+                (!expected.certifiedGemstoneId ||
+                  actual.certifiedGemstoneId === expected.certifiedGemstoneId),
             ),
         )
       ) {

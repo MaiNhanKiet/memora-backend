@@ -1,4 +1,5 @@
 import type {
+  CertifiedStoneDecision,
   ProductionMaterialAllocation,
   ProductionOrderRing,
   ProductionWorkOrder,
@@ -92,6 +93,7 @@ export interface WorkOrderRepository {
     materials: ProductionMaterialAllocation[],
     managerId: string,
     remakeQcResultId?: string,
+    acceptedStones?: CertifiedStoneDecision[],
   ): Promise<ProductionWorkOrder>;
   assign(
     workOrderId: string,

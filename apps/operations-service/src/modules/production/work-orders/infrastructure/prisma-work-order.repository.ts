@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import type {
+  CertifiedStoneDecision,
   ProductionMaterialAllocation,
   ProductionOrderRing,
   ProductionWorkOrder,
@@ -31,6 +32,7 @@ const WORK_INCLUDE = {
 type WorkRow = Prisma.work_ordersGetPayload<{ include: typeof WORK_INCLUDE }>;
 const REWORK_NUMBER_PREFIX = 'WO-RW-';
 const REMAKE_NUMBER_PREFIX = 'WO-RM-';
+const POST_SCRAP_REMAKE = 'POST_SCRAP_REMAKE';
 const PRIMARY_WORK_ORDER = { not: { startsWith: REWORK_NUMBER_PREFIX } };
 
 @Injectable()
@@ -279,6 +281,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     materials: ProductionMaterialAllocation[],
     managerId: string,
     remakeQcResultId?: string,
+    acceptedStones?: CertifiedStoneDecision[],
   ) {
     return this.prisma.$transaction(async (tx) => {
       await this.lockProduction(tx, input.orderId);
@@ -316,8 +319,9 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         throw new ConflictException(
           'The Production Package is no longer current',
         );
-      if (remakeQcResultId)
-        await this.requirePendingRemake(tx, input, remakeQcResultId);
+      const recovery = remakeQcResultId
+        ? await this.requirePendingRemake(tx, input, remakeQcResultId)
+        : null;
       const materialKinds = ['RING_BLANK', 'GEMSTONE', 'CERTIFIED_GEMSTONE'];
       if (
         !materials.length ||
@@ -338,13 +342,14 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           .filter((row) => row.kind === 'GEMSTONE')
           .reduce((total, row) => total + row.quantity, 0);
         const expectedGemstones = (input.ring.gemstones ?? []).reduce(
-          (total, gem) => total + gem.quantity,
+          (total, gem) => total + (gem.certifiedGemstoneId ? 0 : gem.quantity),
           0,
         );
         if (
           materials.some(
             (row) =>
-              row.kind === 'CERTIFIED_GEMSTONE' ||
+              (row.kind === 'CERTIFIED_GEMSTONE' &&
+                (!recovery || !row.certifiedStone)) ||
               !Number.isInteger(row.quantity) ||
               row.quantity <= 0,
           ) ||
@@ -355,12 +360,29 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
             'Remake material allocation does not match the locked ring',
           );
       }
+      const certifiedRecoveries = materials.flatMap((material) =>
+        material.certifiedStone
+          ? [
+              {
+                ...material.certifiedStone,
+                allocationId: material.allocationId,
+              },
+            ]
+          : [],
+      );
       const ring = {
         targetSize: input.ring.targetSize,
         gemstones: (input.ring.gemstones ?? []).map(
           ({ gemstoneOptionId, certifiedGemstoneId, quantity }) => ({
             gemstoneOptionId,
-            ...(certifiedGemstoneId ? { certifiedGemstoneId } : {}),
+            ...(certifiedGemstoneId
+              ? {
+                  certifiedGemstoneId:
+                    certifiedRecoveries.find(
+                      (proof) => proof.lockedGemstoneId === certifiedGemstoneId,
+                    )?.certifiedGemstoneId ?? certifiedGemstoneId,
+                }
+              : {}),
             quantity,
           }),
         ),
@@ -387,6 +409,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
               step_snapshot_json: {
                 instructions: step.instructions ?? null,
                 ring,
+                ...(certifiedRecoveries.length ? { certifiedRecoveries } : {}),
                 materials: materials
                   .filter((material) =>
                     step.code === 'PREPARE'
@@ -394,13 +417,45 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
                       : step.code === 'GEMSTONE_SETTING' &&
                         material.kind !== 'RING_BLANK',
                   )
-                  .map((material) => ({ ...material })),
+                  .map(
+                    ({
+                      allocationId,
+                      kind,
+                      quantity,
+                      certifiedGemstoneId,
+                    }) => ({
+                      allocationId,
+                      kind,
+                      quantity,
+                      ...(certifiedGemstoneId ? { certifiedGemstoneId } : {}),
+                    }),
+                  ),
               },
             })),
           },
         },
         include: WORK_INCLUDE,
       });
+      if (recovery) {
+        const stored: unknown = JSON.parse(recovery.resolution_note ?? 'null');
+        if (
+          !stored ||
+          typeof stored !== 'object' ||
+          Array.isArray(stored) ||
+          !acceptedStones
+        )
+          throw new ConflictException(
+            'The approved recovery is missing its material selection',
+          );
+        await tx.production_exceptions.update({
+          where: { id: recovery.id },
+          data: {
+            status: 'RESOLVED',
+            resolved_at: new Date(),
+            resolution_note: JSON.stringify({ ...stored, acceptedStones }),
+          },
+        });
+      }
       return this.response(row);
     });
   }
@@ -422,6 +477,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     const source = await tx.qc_results.findUnique({
       where: { id: qcResultId },
       select: {
+        work_order_id: true,
         production_attempt_id: true,
         disposition: true,
         result: true,
@@ -437,12 +493,29 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       !source ||
       source.qc_type !== 'FINAL' ||
       source.claim_id ||
-      source.disposition !== 'REMAKE' ||
       source.result !== 'FAIL' ||
       source.production_attempt_id !== latest.parent_attempt_id ||
       source.ring_item_id !== input.ring.ringItemId
     )
       throw new ConflictException('Remake is no longer awaiting a Work Order');
+    if (source.disposition === 'REMAKE') return null;
+    const recovery =
+      source.disposition === 'SCRAP' && source.work_order_id
+        ? await tx.production_exceptions.findFirst({
+            where: {
+              exception_type: POST_SCRAP_REMAKE,
+              production_attempt_id: source.production_attempt_id,
+              work_order_id: source.work_order_id,
+              status: 'APPROVED',
+            },
+            select: { id: true, resolution_note: true },
+          })
+        : null;
+    if (!recovery)
+      throw new ConflictException(
+        'Remake requires an approved post-scrap decision',
+      );
+    return recovery;
   }
 
   assign(
@@ -656,9 +729,14 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           result: 'SUCCESS',
           note: notes ?? null,
           step_data_json: {
-            allocations: condition.materials.map((material) => ({
-              ...material,
-            })),
+            allocations: condition.materials.map(
+              ({ allocationId, kind, quantity, certifiedGemstoneId }) => ({
+                allocationId,
+                kind,
+                quantity,
+                ...(certifiedGemstoneId ? { certifiedGemstoneId } : {}),
+              }),
+            ),
           },
         },
       });

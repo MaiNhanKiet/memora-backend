@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type {
   GetRingItemDetailsRequest,
@@ -13,6 +14,10 @@ import type {
   UpdateCurrentRingItemVersionResponse,
 } from '@app/contracts';
 import { mapRingItemDetail, mapRingItemVersion } from './ordering.mapper';
+import {
+  OPERATIONS_ORDER_PROOFS,
+  type OperationsOrderProofs,
+} from './order-handover.use-cases';
 import {
   ORDERING_REPOSITORY,
   type OrderingRepository,
@@ -27,6 +32,8 @@ export class GetRingItemDetailsUseCase {
   constructor(
     @Inject(ORDERING_REPOSITORY)
     private readonly repository: OrderingRepository,
+    @Inject(OPERATIONS_ORDER_PROOFS)
+    private readonly proofs: OperationsOrderProofs,
   ) {}
 
   async execute(
@@ -47,7 +54,25 @@ export class GetRingItemDetailsUseCase {
       );
     }
 
-    return mapRingItemDetail(item);
+    const detail = mapRingItemDetail(item);
+    if (!item.replacementProofConfirmationId) return detail;
+    const proof = await this.proofs.getFinalQc({
+      orderId: item.orderId,
+      finalConfirmationId: item.replacementProofConfirmationId,
+    });
+    const checked = proof.items?.find(
+      (entry) =>
+        entry.ringItemId === item.id &&
+        entry.ringItemVersionId === item.currentVersionId,
+    );
+    if (!proof.ready || !checked?.replacementCertificates?.length)
+      throw new ServiceUnavailableException(
+        'Replacement certificate proof is unavailable',
+      );
+    return {
+      ...detail,
+      replacementCertificates: checked.replacementCertificates,
+    };
   }
 }
 

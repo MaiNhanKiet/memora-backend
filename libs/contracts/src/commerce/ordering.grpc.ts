@@ -3,6 +3,7 @@
 import type { Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
 import type { VerifiedActor } from '../common/actor';
+import type { ReplacementCertificate } from './inventory.grpc';
 
 export const COMMERCE_ORDERING_SERVICE_NAME = 'OrderingService';
 
@@ -362,6 +363,7 @@ export interface GetRingItemDetailsResponse {
   memoryEnabled: boolean;
   maintenancePlan?: string;
   gemstones: RingItemGemstoneDetail[];
+  replacementCertificates?: ReplacementCertificate[];
   createdAt: string;
 }
 

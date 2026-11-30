@@ -65,6 +65,32 @@ export class PrismaOrderingRingItemsDelegate {
       typeof ver.preview_snapshot_json.maintenancePlan === 'string'
         ? ver.preview_snapshot_json.maintenancePlan
         : undefined;
+    let replacementProofConfirmationId: string | undefined;
+    if (
+      order.fulfillment_mode === 'PICKUP' &&
+      order.current_quote_id &&
+      ['READY_FOR_HANDOVER', 'COMPLETED'].includes(order.status)
+    ) {
+      const replacement = await this.prisma.inventory_movements.findFirst({
+        where: {
+          ring_item_id: item.id,
+          movement_type: 'CONSUME',
+          metadata_json: { path: ['action'], equals: 'REPLACE_EQUIVALENT' },
+        },
+        select: { id: true },
+      });
+      if (replacement) {
+        const confirmation = await this.prisma.final_confirmations.findFirst({
+          where: {
+            order_id: order.id,
+            quote_id: order.current_quote_id,
+            status: 'ACTIVE',
+          },
+          select: { id: true },
+        });
+        replacementProofConfirmationId = confirmation?.id;
+      }
+    }
 
     return {
       id: item.id,
@@ -81,6 +107,7 @@ export class PrismaOrderingRingItemsDelegate {
       personalizationPackage: ver?.personalization_package ?? 'NONE',
       memoryEnabled: ver?.memory_enabled ?? false,
       maintenancePlan,
+      replacementProofConfirmationId,
       gemstones: toGemstoneDetailRecords(
         ver?.ring_item_version_gemstones ?? [],
       ),

@@ -141,7 +141,7 @@ export function ApiGetRingItemDetailsDocs() {
     ApiOperation({
       summary: '[ORDER-007] Get Ring Item Details in Order',
       description:
-        'Returns specifications, gemstone slot assignments, target size, and current design version of a specific ring item.',
+        'Returns the locked specifications and, when ready for handover, the verified certificates of any equivalent replacement stones.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiParam({
