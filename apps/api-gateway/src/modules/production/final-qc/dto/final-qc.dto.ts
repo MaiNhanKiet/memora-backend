@@ -1,6 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
   IsDefined,
   IsIn,
@@ -118,6 +121,51 @@ class FinalQcReworkStepDto {
   name!: string;
 }
 
+export class FinalQcScrapMaterialDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  allocationId!: string;
+
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  quantity!: number;
+}
+
+class FinalQcScrapEligibleMaterialDto extends FinalQcScrapMaterialDto {
+  @ApiProperty()
+  kind!: string;
+
+  @ApiProperty()
+  stepCode!: string;
+}
+
+class FinalQcScrapWriteOffDto extends FinalQcScrapMaterialDto {
+  @ApiProperty({ format: 'uuid' })
+  movementId!: string;
+}
+
+class FinalQcScrapDecisionDto {
+  @ApiProperty()
+  reason!: string;
+
+  @ApiProperty()
+  evidenceNote!: string;
+
+  @ApiProperty({ type: [FinalQcScrapMaterialDto] })
+  materials!: FinalQcScrapMaterialDto[];
+
+  @ApiProperty({ format: 'date-time' })
+  decidedAt!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  completedAt?: string;
+
+  @ApiPropertyOptional({ type: [FinalQcScrapWriteOffDto] })
+  writeOffs?: FinalQcScrapWriteOffDto[];
+}
+
 export class FinalQcQueueItemDto {
   @ApiProperty({ format: 'uuid' })
   orderId!: string;
@@ -143,7 +191,9 @@ export class FinalQcQueueItemDto {
   @ApiPropertyOptional({ type: [FinalQcReworkStepDto] })
   eligibleSteps?: FinalQcReworkStepDto[];
 
-  @ApiPropertyOptional({ enum: ['PLANNED', 'ASSIGNED', 'IN_PROGRESS'] })
+  @ApiPropertyOptional({
+    enum: ['PLANNED', 'ASSIGNED', 'IN_PROGRESS', 'COMPLETED'],
+  })
   workOrderStatus?: string;
 
   @ApiPropertyOptional({ format: 'uuid', description: 'New REMAKE attempt' })
@@ -159,6 +209,12 @@ export class FinalQcQueueItemDto {
     description: 'Recorded reason to use when retrying REMAKE',
   })
   remakeReason?: string;
+
+  @ApiPropertyOptional({ type: [FinalQcScrapEligibleMaterialDto] })
+  scrapEligibleMaterials?: FinalQcScrapEligibleMaterialDto[];
+
+  @ApiPropertyOptional({ type: FinalQcScrapDecisionDto })
+  scrapDecision?: FinalQcScrapDecisionDto;
 }
 
 export class FinalQcQueueDto {
@@ -176,13 +232,13 @@ export class FinalQcQueueDto {
 }
 
 export class ApplyFinalQcDispositionDto {
-  @ApiProperty({ enum: ['REWORK', 'REMAKE'] })
-  @IsIn(['REWORK', 'REMAKE'])
+  @ApiProperty({ enum: ['REWORK', 'REMAKE', 'SCRAP'] })
+  @IsIn(['REWORK', 'REMAKE', 'SCRAP'])
   disposition!: FinalQcDisposition;
 
   @ApiPropertyOptional({
     format: 'uuid',
-    description: 'Required for REWORK. Omit for REMAKE.',
+    description: 'Required for REWORK.',
   })
   @ValidateIf(
     (body: ApplyFinalQcDispositionDto, value: unknown) =>
@@ -190,6 +246,41 @@ export class ApplyFinalQcDispositionDto {
   )
   @IsUUID()
   stepId?: string;
+
+  @ApiPropertyOptional({
+    maxLength: 1000,
+    description: 'Condition observed during SCRAP',
+  })
+  @ValidateIf(
+    (body: ApplyFinalQcDispositionDto, value: unknown) =>
+      body.disposition === 'SCRAP' || value !== undefined,
+  )
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(1000)
+  evidenceNote?: string;
+
+  @ApiPropertyOptional({
+    type: [FinalQcScrapMaterialDto],
+    description: 'Consumed quantities to write off for SCRAP',
+  })
+  @ValidateIf(
+    (body: ApplyFinalQcDispositionDto, value: unknown) =>
+      body.disposition === 'SCRAP' || value !== undefined,
+  )
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique((item: FinalQcScrapMaterialDto | null) =>
+    typeof item?.allocationId === 'string'
+      ? item.allocationId.toLowerCase()
+      : item,
+  )
+  @ValidateNested({ each: true })
+  @Type(() => FinalQcScrapMaterialDto)
+  materials?: FinalQcScrapMaterialDto[];
 
   @ApiProperty({ maxLength: 1000 })
   @Transform(({ value }: { value: unknown }) =>
@@ -205,7 +296,7 @@ export class FinalQcDispositionResultDto {
   @ApiProperty({ format: 'uuid' })
   qcResultId!: string;
 
-  @ApiProperty({ enum: ['REWORK', 'REMAKE'] })
+  @ApiProperty({ enum: ['REWORK', 'REMAKE', 'SCRAP'] })
   disposition!: FinalQcDisposition;
 
   @ApiProperty({
@@ -222,6 +313,12 @@ export class FinalQcDispositionResultDto {
 
   @ApiProperty()
   workOrderStatus!: string;
+
+  @ApiPropertyOptional({ enum: ['SCRAPPED'] })
+  attemptStatus?: 'SCRAPPED';
+
+  @ApiPropertyOptional({ type: [FinalQcScrapWriteOffDto] })
+  writeOffs?: FinalQcScrapWriteOffDto[];
 }
 
 export class FinalQcResultDto {

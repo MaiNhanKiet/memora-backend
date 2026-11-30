@@ -30,6 +30,31 @@ message FinalQcQueueItem {
   optional string new_attempt_id = 10;
   optional string new_work_order_id = 11;
   optional string remake_reason = 12;
+  repeated FinalQcScrapEligibleMaterial scrap_eligible_materials = 13;
+  FinalQcScrapDecision scrap_decision = 14;
+}
+message FinalQcScrapMaterial {
+  string allocation_id = 1;
+  int32 quantity = 2;
+}
+message FinalQcScrapWriteOff {
+  string allocation_id = 1;
+  int32 quantity = 2;
+  string movement_id = 3;
+}
+message FinalQcScrapEligibleMaterial {
+  string allocation_id = 1;
+  int32 quantity = 2;
+  string kind = 3;
+  string step_code = 4;
+}
+message FinalQcScrapDecision {
+  string reason = 1;
+  string evidence_note = 2;
+  repeated FinalQcScrapMaterial materials = 3;
+  string decided_at = 4;
+  optional string completed_at = 5;
+  repeated FinalQcScrapWriteOff write_offs = 6;
 }
 message FinalQcReworkStep {
   string step_id = 1;
@@ -68,6 +93,8 @@ message ApplyFinalQcDispositionRequest {
   string disposition = 3;
   optional string step_id = 4;
   string reason = 5;
+  optional string evidence_note = 6;
+  repeated FinalQcScrapMaterial materials = 7;
 }
 message ApplyFinalQcDispositionResponse {
   string qc_result_id = 1;
@@ -76,6 +103,8 @@ message ApplyFinalQcDispositionResponse {
   string work_order_id = 4;
   string work_order_status = 5;
   optional string new_attempt_id = 6;
+  optional string attempt_status = 7;
+  repeated FinalQcScrapWriteOff write_offs = 8;
 }
 message GetOrderFinalQcProofRequest {
   string order_id = 1;

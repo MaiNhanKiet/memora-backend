@@ -21,7 +21,7 @@ export function ApiListInventoryMovementsDocs() {
     ApiOperation({
       summary: '[INVEN-012] List Inventory Movement Ledger',
       description:
-        'Requires INVENTORY_VIEW permission / MANAGER role. Returns immutable audit ledger of all inventory transactions and state transitions.',
+        'Lists the immutable inventory ledger for Manager and Admin. Filter by productionAttemptId and movementType CONSUME or WRITE_OFF to reconcile failed Final QC.',
     }),
     bearer,
     ApiSuccessResponse({

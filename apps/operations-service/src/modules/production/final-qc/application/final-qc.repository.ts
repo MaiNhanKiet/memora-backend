@@ -4,6 +4,9 @@ import type {
   FinalQcQueueStatus,
   GetOrderFinalQcProofResponse,
   ListFinalQcQueueResponse,
+  FinalQcScrapDecision,
+  ProductionWriteOffItem,
+  ProductionWriteOffMovement,
 } from '@app/contracts';
 
 export const FINAL_QC_REPOSITORY = Symbol('FINAL_QC_REPOSITORY');
@@ -25,6 +28,16 @@ export interface FinalQcDispositionInput {
 
 export interface ReworkFinalQcInput extends FinalQcDispositionInput {
   stepId: string;
+}
+
+export interface ScrapFinalQcInput extends FinalQcDispositionInput {
+  evidenceNote: string;
+  materials: ProductionWriteOffItem[];
+}
+
+export interface ScrapDecision extends FinalQcScrapDecision {
+  workOrderId: string;
+  workOrderStatus: string;
 }
 
 export interface RemakeDecision {
@@ -66,6 +79,16 @@ export interface FinalQcRepository {
     sourceWorkOrderId: string,
     canCreate: boolean,
   ): Promise<RemakeDecision>;
+  beginScrap(
+    input: ScrapFinalQcInput,
+    target: FinalQcTarget,
+    canCreate: boolean,
+  ): Promise<ScrapDecision>;
+  completeScrap(
+    input: ScrapFinalQcInput,
+    target: FinalQcTarget,
+    writeOffs: ProductionWriteOffMovement[],
+  ): Promise<ScrapDecision>;
   getProof(
     orderId: string,
     finalConfirmationId: string,

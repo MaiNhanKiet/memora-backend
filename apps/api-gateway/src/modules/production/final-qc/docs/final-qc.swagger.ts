@@ -40,11 +40,12 @@ export function ApiApplyFinalQcDisposition() {
   return applyDecorators(
     ApiBearerAuth(),
     ApiOperation({
-      summary: '[PRODU-024] Rework or remake a ring after failed Final QC',
+      summary:
+        '[PRODU-024] Decide rework, remake or scrap after failed Final QC',
     }),
     ApiSuccessResponse({ type: FinalQcDispositionResultDto, status: 200 }),
     ApiBadRequestResponse({
-      description: 'Invalid disposition, step or reason',
+      description: 'Invalid disposition, step, reason or scrap evidence',
     }),
     ApiUnauthorizedResponse({ description: 'Authentication is required' }),
     ApiForbiddenResponse({ description: 'Permission is required' }),

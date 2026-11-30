@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto';
 import type {
   AllocateProductionMaterialsRequest,
   ConsumeProductionMaterialsRequest,
+  WriteOffProductionMaterialsRequest,
+  WriteOffProductionMaterialsResponse,
   ProductionMaterialAllocation,
   ProductionMaterialAllocations,
 } from '@app/contracts';
@@ -387,6 +389,191 @@ export class PrismaInventoryRepository implements InventoryRepository {
     });
   }
 
+  writeOffProductionMaterials(
+    request: WriteOffProductionMaterialsRequest,
+    actorId: string,
+  ): Promise<WriteOffProductionMaterialsResponse> {
+    const {
+      orderId,
+      ringItemId,
+      attemptId,
+      qcResultId,
+      reason,
+      evidenceNote,
+      materials,
+    } = request;
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProductionOrder(tx, orderId, ['IN_PRODUCTION']);
+      const order = await tx.orders.findUniqueOrThrow({
+        where: { id: orderId },
+        select: {
+          fulfillment_mode: true,
+          owner_customer_identity_id: true,
+          quotes_orders_current_quote_idToquotes: {
+            select: { id: true, quote_type: true, status: true },
+          },
+        },
+      });
+      const quote = order.quotes_orders_current_quote_idToquotes;
+      if (
+        order.fulfillment_mode !== 'PICKUP' ||
+        quote?.quote_type !== 'FINAL' ||
+        quote.status !== 'ACCEPTED'
+      ) {
+        throw new ConflictException(
+          'Write-off requires the confirmed production order',
+        );
+      }
+      const ring = await tx.ring_items.findFirst({
+        where: {
+          id: ringItemId,
+          order_id: orderId,
+          current_version_id: request.ringItemVersionId,
+          final_confirmation_items: {
+            some: {
+              final_confirmation_id: request.finalConfirmationId,
+              ring_item_version_id: request.ringItemVersionId,
+              final_confirmations: {
+                order_id: orderId,
+                quote_id: quote.id,
+                confirmed_by_customer_identity_id:
+                  order.owner_customer_identity_id,
+                status: 'ACTIVE',
+              },
+            },
+          },
+          ring_item_versions_ring_items_current_version_idToring_item_versions:
+            {
+              is: { personalization_package: 'NONE' },
+            },
+        },
+        select: { id: true },
+      });
+      if (!ring)
+        throw new ConflictException(
+          'Write-off requires the confirmed production ring',
+        );
+
+      const previous = await tx.inventory_movements.findMany({
+        where: { production_attempt_id: attemptId, movement_type: 'WRITE_OFF' },
+      });
+      if (previous.length) {
+        if (previous.length !== materials.length)
+          throw new ConflictException(
+            'Production attempt has a different write-off',
+          );
+        const writeOffs = materials.map(({ allocationId, quantity }) => {
+          const movement = previous.find(
+            (entry) => entry.allocation_id === allocationId,
+          );
+          const metadata = movement?.metadata_json;
+          if (
+            !movement ||
+            movement.ring_item_id !== ringItemId ||
+            movement.quantity !== quantity ||
+            movement.reason !== reason ||
+            !metadata ||
+            typeof metadata !== 'object' ||
+            Array.isArray(metadata) ||
+            metadata.source !== 'FINAL_QC_SCRAP' ||
+            metadata.qcResultId !== qcResultId ||
+            metadata.evidenceNote !== evidenceNote
+          )
+            throw new ConflictException(
+              'Production attempt has a different write-off',
+            );
+          return { allocationId, quantity, movementId: movement.id };
+        });
+        return { attemptId, qcResultId, writeOffs };
+      }
+
+      const ids = materials.map((item) => item.allocationId);
+      const allocations = await tx.allocations.findMany({
+        where: {
+          id: { in: ids },
+          ring_item_id: ringItemId,
+          production_attempt_id: attemptId,
+        },
+        orderBy: { certified_gemstone_id: 'asc' },
+      });
+      if (allocations.length !== ids.length)
+        throw new ConflictException(
+          'Write-off materials do not belong to this attempt',
+        );
+      for (const allocation of allocations) {
+        if (allocation.certified_gemstone_id)
+          await lockAllocationGemstone(tx, allocation.id);
+      }
+      await lockStockLots(
+        tx,
+        allocations.flatMap((row) =>
+          row.stock_lot_id ? [row.stock_lot_id] : [],
+        ),
+      );
+      const consumed = await tx.inventory_movements.findMany({
+        where: { allocation_id: { in: ids }, movement_type: 'CONSUME' },
+      });
+
+      const writeOffs: WriteOffProductionMaterialsResponse['writeOffs'] = [];
+      for (const { allocationId, quantity } of materials) {
+        const allocation = allocations.find((row) => row.id === allocationId);
+        const evidence = consumed.filter(
+          (movement) => movement.allocation_id === allocationId,
+        );
+        const [movement] = evidence;
+        if (
+          !allocation ||
+          allocation.status !== 'CONSUMED' ||
+          quantity > allocation.quantity ||
+          !movement ||
+          evidence.length !== 1 ||
+          movement.quantity !== allocation.quantity ||
+          movement.ring_item_id !== ringItemId ||
+          movement.production_attempt_id !== attemptId ||
+          movement.stock_lot_id !== allocation.stock_lot_id ||
+          movement.certified_gemstone_id !== allocation.certified_gemstone_id
+        ) {
+          throw new ConflictException(
+            'Write-off requires matching material consumption',
+          );
+        }
+        if (allocation.certified_gemstone_id) {
+          const updated = await tx.certified_gemstones.updateMany({
+            where: { id: allocation.certified_gemstone_id, status: 'USED' },
+            data: { status: 'SCRAPPED', updated_at: new Date() },
+          });
+          if (updated.count !== 1 || quantity !== 1)
+            throw new ConflictException(
+              'Only the used certified gemstone can be scrapped',
+            );
+        }
+        const written = await tx.inventory_movements.create({
+          data: {
+            movement_type: 'WRITE_OFF',
+            stock_lot_id: allocation.stock_lot_id,
+            certified_gemstone_id: allocation.certified_gemstone_id,
+            allocation_id: allocationId,
+            ring_item_id: ringItemId,
+            production_attempt_id: attemptId,
+            quantity,
+            unit_cost_snapshot: movement.unit_cost_snapshot,
+            reason,
+            performed_by_user_id: actorId,
+            metadata_json: {
+              source: 'FINAL_QC_SCRAP',
+              qcResultId,
+              evidenceNote,
+              alreadyConsumed: true,
+            },
+          },
+          select: { id: true },
+        });
+        writeOffs.push({ allocationId, quantity, movementId: written.id });
+      }
+      return { attemptId, qcResultId, writeOffs };
+    });
+  }
+
   private async lockProductionOrder(
     tx: Prisma.TransactionClient,
     orderId: string,
@@ -687,6 +874,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
   }
 
   async findInventoryMovements(filter: {
+    productionAttemptId?: string;
     stockLotId?: string;
     certifiedGemstoneId?: string;
     movementType?: string;
@@ -694,6 +882,9 @@ export class PrismaInventoryRepository implements InventoryRepository {
     offset: number;
   }): Promise<{ items: InventoryMovementRecord[]; total: number }> {
     const where: Prisma.inventory_movementsWhereInput = {
+      ...(filter.productionAttemptId
+        ? { production_attempt_id: filter.productionAttemptId }
+        : {}),
       ...(filter.stockLotId ? { stock_lot_id: filter.stockLotId } : {}),
       ...(filter.certifiedGemstoneId
         ? { certified_gemstone_id: filter.certifiedGemstoneId }

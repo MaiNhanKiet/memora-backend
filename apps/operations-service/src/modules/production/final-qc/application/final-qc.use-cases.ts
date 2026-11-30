@@ -3,6 +3,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import {
@@ -11,14 +12,22 @@ import {
   type GetOrderFinalQcProofRequest,
   type ListFinalQcQueueRequest,
   type RecordFinalQcRequest,
+  type ApplyFinalQcDispositionResponse,
+  type ProductionWriteOffItem,
+  type VerifiedActor,
 } from '@app/contracts';
 import { CommerceOrderMilestonesClient } from '../../../../grpc/commerce-order-milestones.client';
+import {
+  PRODUCTION_MATERIALS,
+  type ProductionMaterials,
+} from '../../work-orders/application/work-order.repository';
 import { WorkOrderPlanningUseCases } from '../../work-orders/application/work-order-planning.use-cases';
 import {
   FINAL_QC_REPOSITORY,
   type FinalQcDispositionInput,
   type FinalQcRepository,
   type FinalQcTarget,
+  type ScrapFinalQcInput,
 } from './final-qc.repository';
 
 @Injectable()
@@ -27,6 +36,8 @@ export class FinalQcUseCases {
     @Inject(FINAL_QC_REPOSITORY) private readonly repository: FinalQcRepository,
     private readonly orders: CommerceOrderMilestonesClient,
     private readonly workOrders: WorkOrderPlanningUseCases,
+    @Inject(PRODUCTION_MATERIALS)
+    private readonly materials: ProductionMaterials,
   ) {}
 
   queue({
@@ -112,6 +123,8 @@ export class FinalQcUseCases {
       stepId,
       reason,
       actor,
+      evidenceNote,
+      materials,
     }: ApplyFinalQcDispositionRequest,
     managerId: string,
   ) {
@@ -128,6 +141,17 @@ export class FinalQcUseCases {
       managerId,
       reason: normalizedReason,
     };
+    if (disposition === 'SCRAP') {
+      if (stepId !== undefined)
+        throw new BadRequestException(
+          'SCRAP does not take a production step ID',
+        );
+      return this.applyScrap(input, actor, evidenceNote, materials);
+    }
+    if (evidenceNote !== undefined || materials?.length)
+      throw new BadRequestException(
+        'Material write-off evidence is specific to SCRAP',
+      );
     if (
       disposition === 'REWORK' &&
       typeof stepId === 'string' &&
@@ -201,6 +225,98 @@ export class FinalQcUseCases {
       newAttemptId: decision.newAttemptId,
       workOrderId: work.id,
       workOrderStatus: work.status,
+    };
+  }
+
+  private async applyScrap(
+    disposition: FinalQcDispositionInput,
+    actor: VerifiedActor,
+    evidence: string | undefined,
+    selection: ProductionWriteOffItem[] | undefined,
+  ): Promise<ApplyFinalQcDispositionResponse> {
+    const evidenceNote = evidence?.trim();
+    if (
+      !evidenceNote ||
+      evidenceNote.length > 1000 ||
+      !selection?.length ||
+      selection.some(
+        (item) =>
+          !isUUID(item.allocationId) ||
+          !Number.isInteger(item.quantity) ||
+          item.quantity <= 0 ||
+          item.quantity > 2147483647,
+      )
+    ) {
+      throw new BadRequestException(
+        'Select the consumed materials and describe their condition',
+      );
+    }
+    const materials = selection
+      .map((item) => ({
+        allocationId: item.allocationId.toLowerCase(),
+        quantity: item.quantity,
+      }))
+      .sort((a, b) => a.allocationId.localeCompare(b.allocationId));
+    if (
+      new Set(materials.map((item) => item.allocationId)).size !==
+      materials.length
+    )
+      throw new BadRequestException('Duplicate scrap allocation');
+
+    const input: ScrapFinalQcInput = {
+      ...disposition,
+      evidenceNote,
+      materials,
+    };
+    const target = await this.repository.findDispositionTarget(
+      input.qcResultId,
+    );
+    const order = await this.getLockedOrder(target);
+    let decision = await this.repository.beginScrap(
+      input,
+      target,
+      order.status === 'IN_PRODUCTION',
+    );
+    if (!decision.completedAt) {
+      const receipt = await this.materials.writeOff({
+        actor,
+        ...target,
+        qcResultId: input.qcResultId,
+        reason: decision.reason,
+        evidenceNote: decision.evidenceNote,
+        materials: decision.materials,
+      });
+      const writeOffs = receipt.writeOffs
+        ?.slice()
+        .sort((a, b) => a.allocationId.localeCompare(b.allocationId));
+      if (
+        receipt.attemptId !== target.attemptId ||
+        receipt.qcResultId !== input.qcResultId ||
+        !writeOffs ||
+        writeOffs.length !== materials.length ||
+        new Set(writeOffs.map((item) => item.movementId)).size !==
+          materials.length ||
+        !materials.every(
+          (item, index) =>
+            writeOffs[index].allocationId === item.allocationId &&
+            writeOffs[index].quantity === item.quantity &&
+            isUUID(writeOffs[index].movementId),
+        )
+      ) {
+        throw new ServiceUnavailableException(
+          'Commerce write-off proof is incomplete',
+        );
+      }
+      decision = await this.repository.completeScrap(input, target, writeOffs);
+    }
+    return {
+      qcResultId: input.qcResultId,
+      disposition: 'SCRAP',
+      attemptId: target.attemptId,
+      workOrderId: decision.workOrderId,
+      workOrderStatus: decision.workOrderStatus,
+      attemptStatus: 'SCRAPPED',
+      writeOffs: decision.writeOffs,
     };
   }
 

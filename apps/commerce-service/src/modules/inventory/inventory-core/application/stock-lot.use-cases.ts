@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   Inject,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import type {
   AdjustInventoryRequest,
   ListGemstoneBatchesRequest,
@@ -148,10 +150,16 @@ export class ListInventoryMovementsUseCase {
   async execute(
     request: ListInventoryMovementsRequest,
   ): Promise<ListInventoryMovementsResponse> {
+    if (
+      request.productionAttemptId !== undefined &&
+      !isUUID(request.productionAttemptId)
+    )
+      throw new BadRequestException('Invalid production attempt ID');
     const limit = request.limit && request.limit > 0 ? request.limit : 20;
     const offset = request.offset && request.offset >= 0 ? request.offset : 0;
 
     const { items, total } = await this.repository.findInventoryMovements({
+      productionAttemptId: request.productionAttemptId,
       stockLotId: request.stockLotId,
       certifiedGemstoneId: request.certifiedGemstoneId,
       movementType: request.movementType,

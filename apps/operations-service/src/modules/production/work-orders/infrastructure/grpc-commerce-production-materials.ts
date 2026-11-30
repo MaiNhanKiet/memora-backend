@@ -15,6 +15,7 @@ import type {
   AllocateProductionMaterialsRequest,
   ConsumeProductionMaterialsRequest,
   InventoryServiceClient,
+  WriteOffProductionMaterialsRequest,
 } from '@app/contracts';
 
 @Injectable()
@@ -48,6 +49,12 @@ export class GrpcCommerceProductionMaterials implements OnModuleDestroy {
   consume(request: ConsumeProductionMaterialsRequest) {
     return this.call((service, metadata) =>
       service.consumeProductionMaterials(request, metadata),
+    );
+  }
+
+  writeOff(request: WriteOffProductionMaterialsRequest) {
+    return this.call((service, metadata) =>
+      service.writeOffProductionMaterials(request, metadata),
     );
   }
 

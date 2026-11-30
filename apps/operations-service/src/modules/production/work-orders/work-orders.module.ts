@@ -30,6 +30,6 @@ import { WorkOrdersGrpcController } from './presentation/work-orders.grpc.contro
     },
     { provide: WORK_ORDER_REPOSITORY, useClass: PrismaWorkOrderRepository },
   ],
-  exports: [WorkOrderPlanningUseCases],
+  exports: [WorkOrderPlanningUseCases, PRODUCTION_MATERIALS],
 })
 export class WorkOrdersModule {}

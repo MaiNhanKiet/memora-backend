@@ -132,6 +132,7 @@ export interface InventoryMovementResponse {
 }
 
 export interface ListInventoryMovementsRequest {
+  productionAttemptId?: string;
   stockLotId?: string;
   certifiedGemstoneId?: string;
   movementType?: string;
@@ -211,6 +212,10 @@ export interface InventoryServiceClient {
     request: ConsumeProductionMaterialsRequest,
     metadata?: Metadata,
   ): Observable<ProductionMaterialAllocations>;
+  writeOffProductionMaterials(
+    request: WriteOffProductionMaterialsRequest,
+    metadata?: Metadata,
+  ): Observable<WriteOffProductionMaterialsResponse>;
   listRingBlankStocks(
     request: ListRingBlankStocksRequest,
     metadata?: Metadata,
@@ -294,6 +299,34 @@ export interface ConsumeProductionMaterialsRequest {
   allocationIds: string[];
 }
 
+export interface ProductionWriteOffItem {
+  allocationId: string;
+  quantity: number;
+}
+
+export interface ProductionWriteOffMovement extends ProductionWriteOffItem {
+  movementId: string;
+}
+
+export interface WriteOffProductionMaterialsRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+  finalConfirmationId: string;
+  attemptId: string;
+  qcResultId: string;
+  reason: string;
+  evidenceNote: string;
+  materials: ProductionWriteOffItem[];
+}
+
+export interface WriteOffProductionMaterialsResponse {
+  attemptId: string;
+  qcResultId: string;
+  writeOffs: ProductionWriteOffMovement[];
+}
+
 export interface ProductionMaterialAllocation {
   allocationId: string;
   kind: string;
@@ -311,6 +344,9 @@ export interface InventoryServiceHandler {
   consumeProductionMaterials(
     request: ConsumeProductionMaterialsRequest,
   ): Promise<ProductionMaterialAllocations>;
+  writeOffProductionMaterials(
+    request: WriteOffProductionMaterialsRequest,
+  ): Promise<WriteOffProductionMaterialsResponse>;
   listRingBlankStocks(
     request: ListRingBlankStocksRequest,
   ): Promise<ListRingBlankStocksResponse>;

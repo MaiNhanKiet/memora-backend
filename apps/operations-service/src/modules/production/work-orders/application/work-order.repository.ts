@@ -10,6 +10,8 @@ import type {
   AllocateProductionMaterialsRequest,
   ConsumeProductionMaterialsRequest,
   ProductionMaterialAllocations,
+  WriteOffProductionMaterialsRequest,
+  WriteOffProductionMaterialsResponse,
 } from '@app/contracts';
 
 export const WORK_ORDER_REPOSITORY = Symbol('WORK_ORDER_REPOSITORY');
@@ -17,6 +19,9 @@ export const PRODUCTION_MATERIALS = Symbol('PRODUCTION_MATERIALS');
 export const JEWELER_AUTHORIZATION = Symbol('JEWELER_AUTHORIZATION');
 
 export interface ProductionMaterials {
+  writeOff(
+    request: WriteOffProductionMaterialsRequest,
+  ): Promise<WriteOffProductionMaterialsResponse>;
   allocate(
     request: AllocateProductionMaterialsRequest,
   ): Promise<ProductionMaterialAllocations>;

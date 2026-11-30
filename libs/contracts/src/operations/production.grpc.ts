@@ -1,6 +1,10 @@
 import type { Metadata } from '@grpc/grpc-js';
 import type { Observable } from 'rxjs';
 import type { VerifiedActor } from '../common/actor';
+import type {
+  ProductionWriteOffItem,
+  ProductionWriteOffMovement,
+} from '../commerce/inventory.grpc';
 
 export const PRODUCTION_PACKAGE = 'memora.production.v1';
 export const PRODUCTION_SERVICE_NAME = 'ProductionService';
@@ -209,6 +213,8 @@ export const FINAL_QC_QUEUE_STATUSES = [
   'AWAITING_DISPOSITION',
   'REWORK_IN_PROGRESS',
   'REMAKE_IN_PROGRESS',
+  'SCRAP_PENDING',
+  'SCRAPPED',
 ] as const;
 export type FinalQcQueueStatus = (typeof FINAL_QC_QUEUE_STATUSES)[number];
 
@@ -232,6 +238,20 @@ export interface FinalQcQueueItem {
   newAttemptId?: string;
   newWorkOrderId?: string;
   remakeReason?: string;
+  scrapEligibleMaterials?: FinalQcScrapEligibleMaterial[];
+  scrapDecision?: FinalQcScrapDecision;
+}
+export interface FinalQcScrapEligibleMaterial extends ProductionWriteOffItem {
+  kind: string;
+  stepCode: string;
+}
+export interface FinalQcScrapDecision {
+  reason: string;
+  evidenceNote: string;
+  materials: ProductionWriteOffItem[];
+  decidedAt: string;
+  completedAt?: string;
+  writeOffs?: ProductionWriteOffMovement[];
 }
 export interface FinalQcReworkStep {
   stepId: string;
@@ -264,7 +284,7 @@ export interface RecordFinalQcResponse {
   result: string;
   orderStatus: string;
 }
-export type FinalQcDisposition = 'REWORK' | 'REMAKE';
+export type FinalQcDisposition = 'REWORK' | 'REMAKE' | 'SCRAP';
 
 export interface ApplyFinalQcDispositionRequest {
   actor: VerifiedActor;
@@ -272,6 +292,8 @@ export interface ApplyFinalQcDispositionRequest {
   disposition: FinalQcDisposition;
   stepId?: string;
   reason: string;
+  evidenceNote?: string;
+  materials?: ProductionWriteOffItem[];
 }
 export interface ApplyFinalQcDispositionResponse {
   qcResultId: string;
@@ -280,6 +302,8 @@ export interface ApplyFinalQcDispositionResponse {
   newAttemptId?: string;
   workOrderId: string;
   workOrderStatus: string;
+  attemptStatus?: 'SCRAPPED';
+  writeOffs?: ProductionWriteOffMovement[];
 }
 export interface GetOrderFinalQcProofRequest {
   orderId: string;

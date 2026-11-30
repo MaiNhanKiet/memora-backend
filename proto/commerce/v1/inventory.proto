@@ -7,6 +7,7 @@ import "common/v1/actor.proto";
 service InventoryService {
   rpc AllocateProductionMaterials (AllocateProductionMaterialsRequest) returns (ProductionMaterialAllocations);
   rpc ConsumeProductionMaterials (ConsumeProductionMaterialsRequest) returns (ProductionMaterialAllocations);
+  rpc WriteOffProductionMaterials (WriteOffProductionMaterialsRequest) returns (WriteOffProductionMaterialsResponse);
   rpc ListRingBlankStocks (ListRingBlankStocksRequest) returns (ListRingBlankStocksResponse);
   rpc ReceiveRingBlankStock (ReceiveRingBlankStockRequest) returns (StockLotResponse);
   rpc ListGemstoneBatches (ListGemstoneBatchesRequest) returns (ListGemstoneBatchesResponse);
@@ -38,6 +39,33 @@ message ConsumeProductionMaterialsRequest {
   string ring_item_id = 3;
   string attempt_id = 4;
   repeated string allocation_ids = 5;
+}
+
+message ProductionWriteOffItem {
+  string allocation_id = 1;
+  int32 quantity = 2;
+}
+message ProductionWriteOffMovement {
+  string allocation_id = 1;
+  int32 quantity = 2;
+  string movement_id = 3;
+}
+message WriteOffProductionMaterialsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string ring_item_version_id = 4;
+  string final_confirmation_id = 5;
+  string attempt_id = 6;
+  string qc_result_id = 7;
+  string reason = 8;
+  string evidence_note = 9;
+  repeated ProductionWriteOffItem materials = 10;
+}
+message WriteOffProductionMaterialsResponse {
+  string attempt_id = 1;
+  string qc_result_id = 2;
+  repeated ProductionWriteOffMovement write_offs = 3;
 }
 
 message ProductionMaterialAllocation {
@@ -180,6 +208,7 @@ message ListInventoryMovementsRequest {
   string movement_type = 3;
   int32 limit = 4;
   int32 offset = 5;
+  optional string production_attempt_id = 6;
 }
 
 message ListInventoryMovementsResponse {

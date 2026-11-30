@@ -85,6 +85,8 @@ export class FinalQcController {
       disposition: body.disposition,
       stepId: body.stepId,
       reason: body.reason,
+      evidenceNote: body.evidenceNote,
+      materials: body.materials,
     });
   }
 }

@@ -10,6 +10,7 @@ import { isUUID } from 'class-validator';
 import type {
   AllocateProductionMaterialsRequest,
   ConsumeProductionMaterialsRequest,
+  WriteOffProductionMaterialsRequest,
   AllocateInventoryRequest,
   AllocationResponse,
   ConsumeInventoryRequest,
@@ -61,6 +62,59 @@ export class ProductionMaterialsUseCases {
       throw new BadRequestException('Invalid production material consumption');
     }
     return this.inventory.consumeProductionMaterials(request, actor.userId);
+  }
+
+  writeOff(request: WriteOffProductionMaterialsRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    const reason = request.reason?.trim();
+    const evidenceNote = request.evidenceNote?.trim();
+    if (
+      !reason ||
+      reason.length > 1000 ||
+      !evidenceNote ||
+      evidenceNote.length > 1000 ||
+      ![
+        request.orderId,
+        request.ringItemId,
+        request.ringItemVersionId,
+        request.finalConfirmationId,
+        request.attemptId,
+        request.qcResultId,
+      ].every((id) => isUUID(id)) ||
+      !request.materials?.length ||
+      request.materials.some(
+        (item) =>
+          !isUUID(item.allocationId) ||
+          !Number.isInteger(item.quantity) ||
+          item.quantity <= 0 ||
+          item.quantity > 2147483647,
+      )
+    ) {
+      throw new BadRequestException('Invalid production write-off');
+    }
+    const materials = request.materials
+      .map((item) => ({
+        allocationId: item.allocationId.toLowerCase(),
+        quantity: item.quantity,
+      }))
+      .sort((a, b) => a.allocationId.localeCompare(b.allocationId));
+    if (
+      new Set(materials.map((item) => item.allocationId)).size !==
+      materials.length
+    ) {
+      throw new BadRequestException('Duplicate write-off allocation');
+    }
+    return this.inventory.writeOffProductionMaterials(
+      {
+        ...request,
+        qcResultId: request.qcResultId.toLowerCase(),
+        attemptId: request.attemptId.toLowerCase(),
+        reason,
+        evidenceNote,
+        materials,
+      },
+      actor.userId,
+    );
   }
 }
 

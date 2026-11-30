@@ -3,6 +3,7 @@ import { GrpcMethod } from '@nestjs/microservices';
 import type {
   AllocateProductionMaterialsRequest,
   ConsumeProductionMaterialsRequest,
+  WriteOffProductionMaterialsRequest,
   AdjustInventoryRequest,
   AllocateInventoryRequest,
   AllocationResponse,
@@ -76,6 +77,11 @@ export class InventoryGrpcController implements InventoryServiceHandler {
   @GrpcMethod('InventoryService', 'ConsumeProductionMaterials')
   consumeProductionMaterials(request: ConsumeProductionMaterialsRequest) {
     return this.productionMaterials.consume(request);
+  }
+
+  @GrpcMethod('InventoryService', 'WriteOffProductionMaterials')
+  writeOffProductionMaterials(request: WriteOffProductionMaterialsRequest) {
+    return this.productionMaterials.writeOff(request);
   }
 
   @GrpcMethod('InventoryService', 'ListRingBlankStocks')

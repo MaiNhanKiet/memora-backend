@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
@@ -12,6 +13,9 @@ import type {
   FinalQcQueueStatus,
   GetOrderFinalQcProofResponse,
   ListFinalQcQueueResponse,
+  FinalQcScrapEligibleMaterial,
+  ProductionWriteOffItem,
+  ProductionWriteOffMovement,
 } from '@app/contracts';
 import type {
   FinalQcDispositionInput,
@@ -20,6 +24,8 @@ import type {
   RecordFinalQcInput,
   RemakeDecision,
   ReworkFinalQcInput,
+  ScrapDecision,
+  ScrapFinalQcInput,
 } from '../application/final-qc.repository';
 
 interface Candidate {
@@ -43,6 +49,41 @@ interface Candidate {
 
 const REWORK_NUMBER_PREFIX = 'WO-RW-';
 const REMAKE_NUMBER_PREFIX = 'WO-RM-';
+const SCRAP_EXCEPTION_TYPE = 'FINAL_QC_SCRAP';
+
+interface ScrapRecord {
+  id: string;
+  work_order_id: string;
+  production_attempt_id: string;
+  reason: string;
+  status: string;
+  resolution_note: string | null;
+  reviewed_at: Date | null;
+  resolved_at: Date | null;
+}
+
+function isWriteOffItem(value: unknown): value is ProductionWriteOffItem {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    'allocationId' in value &&
+    typeof value.allocationId === 'string' &&
+    isUUID(value.allocationId) &&
+    'quantity' in value &&
+    typeof value.quantity === 'number' &&
+    Number.isInteger(value.quantity) &&
+    value.quantity > 0 &&
+    value.quantity <= 2147483647
+  );
+}
+
+function isWriteOffMovement(
+  value: unknown,
+): value is ProductionWriteOffMovement {
+  return (
+    isWriteOffItem(value) && 'movementId' in value && isUUID(value.movementId)
+  );
+}
 
 // Keep one row per locked ring. A missing or incomplete round must block handover.
 const CANDIDATES = Prisma.sql`
@@ -148,6 +189,8 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
   ): Promise<ListFinalQcQueueResponse> {
     if (status === 'REMAKE_IN_PROGRESS')
       return this.queueRemakes(orderId, page, limit);
+    if (status === 'SCRAP_PENDING' || status === 'SCRAPPED')
+      return this.queueScraps(orderId, page, limit, status);
     const filters = {
       AWAITING_QC: Prisma.sql`${QC_ELIGIBLE} AND qc_count = 0`,
       AWAITING_DISPOSITION: Prisma.sql`
@@ -179,6 +222,13 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
                 rows.flatMap((row) => row.work_order_path ?? []),
               )
             : [];
+        const scrapMaterials =
+          status === 'AWAITING_DISPOSITION'
+            ? await this.scrapMaterials(
+                tx,
+                rows.flatMap((row) => row.work_order_path?.slice(0, 1) ?? []),
+              )
+            : undefined;
         const items = rows.map((row): FinalQcQueueItem => {
           if (!row.attempt_id || !row.work_order_id)
             throw new ConflictException('Invalid Final QC queue entry');
@@ -201,6 +251,10 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
               status === 'REWORK_IN_PROGRESS'
                 ? (row.work_order_status ?? undefined)
                 : undefined,
+            scrapEligibleMaterials:
+              status === 'AWAITING_DISPOSITION'
+                ? (scrapMaterials?.get(row.work_order_path?.[0] ?? '') ?? [])
+                : undefined,
             eligibleSteps:
               status === 'AWAITING_DISPOSITION'
                 ? steps
@@ -219,6 +273,66 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
       },
       { isolationLevel: 'RepeatableRead' },
     );
+  }
+
+  private async queueScraps(
+    orderId: string | undefined,
+    page: number,
+    limit: number,
+    status: 'SCRAP_PENDING' | 'SCRAPPED',
+  ): Promise<ListFinalQcQueueResponse> {
+    const complete = status === 'SCRAPPED';
+    const eligible = Prisma.sql`
+      SELECT decision.id, decision.work_order_id, decision.production_attempt_id,
+             decision.reason, decision.status, decision.resolution_note,
+             decision.reviewed_at, decision.resolved_at,
+             candidate.order_id, candidate.ring_item_id, candidate.ring_item_version_id
+      FROM (${CANDIDATES}) AS candidate
+      JOIN production.production_exceptions AS decision
+        ON decision.id = candidate.qc_id
+        AND decision.production_attempt_id = candidate.attempt_id
+        AND decision.work_order_id = candidate.work_order_id
+      WHERE decision.exception_type = ${SCRAP_EXCEPTION_TYPE}
+        AND decision.status = ${complete ? 'RESOLVED' : 'APPROVED'}
+        AND candidate.attempt_status = ${complete ? 'SCRAPPED' : 'AWAITING_QC'}
+        AND candidate.qc_disposition = 'SCRAP' AND candidate.qc_result = 'FAIL'
+        AND candidate.qc_count = 1 AND candidate.qc_matches_ring AND candidate.work_order_status = 'COMPLETED'
+      ${orderId ? Prisma.sql`AND candidate.order_id = ${orderId}::uuid` : Prisma.empty}
+    `;
+    const [rows, counts] = await this.prisma.$transaction(
+      [
+        this.prisma.$queryRaw<
+          (ScrapRecord &
+            Pick<
+              Candidate,
+              'order_id' | 'ring_item_id' | 'ring_item_version_id'
+            >)[]
+        >`
+        SELECT * FROM (${eligible}) AS queue
+        ORDER BY order_id, ring_item_id LIMIT ${limit} OFFSET ${(page - 1) * limit}
+      `,
+        this.prisma.$queryRaw<
+          { total: number }[]
+        >`SELECT count(*)::int AS total FROM (${eligible}) AS queue`,
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+    return {
+      items: rows.map((row) => ({
+        orderId: row.order_id,
+        ringItemId: row.ring_item_id,
+        ringItemVersionId: row.ring_item_version_id,
+        attemptId: row.production_attempt_id,
+        workOrderId: row.work_order_id,
+        workOrderStatus: 'COMPLETED',
+        status,
+        qcResultId: row.id,
+        scrapDecision: this.scrapDecision(row),
+      })),
+      page,
+      limit,
+      total: counts[0]?.total ?? 0,
+    };
   }
 
   private async queueRemakes(
@@ -686,6 +800,275 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     if (!canCreate || remake.status !== 'CREATED' || current?.id !== remake.id)
       throw new ConflictException('Remake is no longer awaiting materials');
     return result;
+  }
+
+  beginScrap(
+    input: ScrapFinalQcInput,
+    target: FinalQcTarget,
+    canCreate: boolean,
+  ): Promise<ScrapDecision> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockAttempt(tx, target.attemptId);
+      const candidate = await this.getCandidate(tx, target.attemptId, target);
+      this.requireScrapSource(candidate, input);
+      if (candidate.qc_disposition === 'SCRAP') {
+        const decision = await this.readScrap(
+          tx,
+          input,
+          target,
+          candidate.work_order_id,
+        );
+        const expectedStatus = decision.completedAt
+          ? 'SCRAPPED'
+          : 'AWAITING_QC';
+        if (
+          candidate.attempt_status !== expectedStatus ||
+          (!decision.completedAt && !canCreate)
+        )
+          throw new ConflictException('Order is no longer eligible for scrap');
+        return decision;
+      }
+      if (
+        !canCreate ||
+        candidate.attempt_status !== 'AWAITING_QC' ||
+        candidate.qc_disposition !== null
+      )
+        throw new ConflictException('Final QC is no longer open for scrap');
+
+      const rootId = candidate.work_order_path[0];
+      const available =
+        (await this.scrapMaterials(tx, [rootId])).get(rootId) ?? [];
+      if (
+        !input.materials.every((selected) => {
+          const matches = available.filter(
+            (item) => item.allocationId === selected.allocationId,
+          );
+          return (
+            matches.length === 1 && matches[0].quantity >= selected.quantity
+          );
+        })
+      )
+        throw new ConflictException(
+          'Selected material exceeds or differs from the consumed Work Order materials',
+        );
+
+      const entry = await tx.production_exceptions.create({
+        data: {
+          id: input.qcResultId,
+          work_order_id: candidate.work_order_id,
+          production_attempt_id: target.attemptId,
+          exception_type: SCRAP_EXCEPTION_TYPE,
+          reason: input.reason,
+          requested_by_user_id: input.managerId,
+          reviewed_by_user_id: input.managerId,
+          reviewed_at: new Date(),
+          status: 'APPROVED',
+          resolution_note: this.scrapPayload(input),
+        },
+      });
+      await tx.qc_results.update({
+        where: { id: input.qcResultId },
+        data: { disposition: 'SCRAP' },
+      });
+      return this.scrapDecision(entry);
+    });
+  }
+
+  completeScrap(
+    input: ScrapFinalQcInput,
+    target: FinalQcTarget,
+    writeOffs: ProductionWriteOffMovement[],
+  ): Promise<ScrapDecision> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockAttempt(tx, target.attemptId);
+      const candidate = await this.getCandidate(tx, target.attemptId, target);
+      this.requireScrapSource(candidate, input);
+      if (candidate.qc_disposition !== 'SCRAP')
+        throw new ConflictException('Final QC has no matching scrap decision');
+      const decision = await this.readScrap(
+        tx,
+        input,
+        target,
+        candidate.work_order_id,
+      );
+      if (decision.completedAt && candidate.attempt_status === 'SCRAPPED')
+        return decision;
+      if (decision.completedAt || candidate.attempt_status !== 'AWAITING_QC')
+        throw new ConflictException(
+          'Production attempt is no longer awaiting scrap',
+        );
+
+      const now = new Date();
+      const entry = await tx.production_exceptions.update({
+        where: { id: input.qcResultId },
+        data: {
+          status: 'RESOLVED',
+          resolved_at: now,
+          resolution_note: this.scrapPayload(input, writeOffs),
+        },
+      });
+      await tx.production_attempts.update({
+        where: { id: target.attemptId },
+        data: { status: 'SCRAPPED', completed_at: now },
+      });
+      return this.scrapDecision(entry);
+    });
+  }
+
+  private requireScrapSource(candidate: Candidate, input: ScrapFinalQcInput) {
+    if (
+      candidate.qc_id !== input.qcResultId ||
+      candidate.work_order_status !== 'COMPLETED' ||
+      candidate.qc_count !== 1 ||
+      !candidate.qc_matches_ring ||
+      candidate.qc_result !== 'FAIL'
+    )
+      throw new ConflictException('Final QC is no longer current for scrap');
+  }
+
+  private async readScrap(
+    tx: Prisma.TransactionClient,
+    input: ScrapFinalQcInput,
+    target: FinalQcTarget,
+    workOrderId: string,
+  ) {
+    const entry = await tx.production_exceptions.findUnique({
+      where: { id: input.qcResultId },
+    });
+    if (
+      !entry ||
+      entry.exception_type !== SCRAP_EXCEPTION_TYPE ||
+      entry.production_attempt_id !== target.attemptId ||
+      entry.work_order_id !== workOrderId
+    )
+      throw new ConflictException('No matching SCRAP decision');
+    const decision = this.scrapDecision(entry);
+    if (
+      decision.reason !== input.reason ||
+      decision.evidenceNote !== input.evidenceNote ||
+      decision.materials.length !== input.materials.length ||
+      !decision.materials.every(
+        (item, index) =>
+          item.allocationId === input.materials[index].allocationId &&
+          item.quantity === input.materials[index].quantity,
+      )
+    )
+      throw new ConflictException(
+        'Final QC already has a different scrap decision',
+      );
+    return decision;
+  }
+
+  private scrapPayload(
+    input: ScrapFinalQcInput,
+    writeOffs?: ProductionWriteOffMovement[],
+  ) {
+    return JSON.stringify({
+      version: 1,
+      qcResultId: input.qcResultId,
+      evidenceNote: input.evidenceNote,
+      materials: input.materials,
+      writeOffs,
+    });
+  }
+
+  private scrapDecision(entry: ScrapRecord): ScrapDecision {
+    let content: unknown;
+    try {
+      content = JSON.parse(entry.resolution_note ?? '');
+    } catch (cause) {
+      throw new ConflictException('Invalid SCRAP decision payload', { cause });
+    }
+    if (
+      !content ||
+      typeof content !== 'object' ||
+      !('version' in content) ||
+      content.version !== 1 ||
+      !('qcResultId' in content) ||
+      content.qcResultId !== entry.id ||
+      !('evidenceNote' in content) ||
+      typeof content.evidenceNote !== 'string' ||
+      !('materials' in content) ||
+      !Array.isArray(content.materials) ||
+      !content.materials.length ||
+      !content.materials.every(isWriteOffItem) ||
+      !entry.reviewed_at
+    )
+      throw new ConflictException('Invalid SCRAP decision payload');
+    const writeOffs = 'writeOffs' in content ? content.writeOffs : undefined;
+    const complete = entry.status === 'RESOLVED';
+    if (
+      complete
+        ? !entry.resolved_at ||
+          !Array.isArray(writeOffs) ||
+          !writeOffs.every(isWriteOffMovement) ||
+          writeOffs.length !== content.materials.length ||
+          !content.materials.every(
+            (item, index) =>
+              writeOffs[index].allocationId === item.allocationId &&
+              writeOffs[index].quantity === item.quantity,
+          )
+        : entry.status !== 'APPROVED' ||
+          entry.resolved_at ||
+          writeOffs !== undefined
+    )
+      throw new ConflictException('Invalid SCRAP proof state');
+    return {
+      workOrderId: entry.work_order_id,
+      workOrderStatus: 'COMPLETED',
+      reason: entry.reason,
+      evidenceNote: content.evidenceNote,
+      materials: content.materials,
+      decidedAt: entry.reviewed_at.toISOString(),
+      completedAt: entry.resolved_at?.toISOString(),
+      writeOffs:
+        Array.isArray(writeOffs) && writeOffs.every(isWriteOffMovement)
+          ? writeOffs
+          : undefined,
+    };
+  }
+
+  private async scrapMaterials(
+    tx: Prisma.TransactionClient,
+    workOrderIds: string[],
+  ) {
+    const steps = await tx.work_order_steps.findMany({
+      where: {
+        work_order_id: { in: workOrderIds },
+        status: 'COMPLETED',
+        result: 'SUCCESS',
+      },
+      select: { work_order_id: true, step_code: true, step_data_json: true },
+      orderBy: { sequence_no: 'asc' },
+    });
+    const materials = new Map<string, FinalQcScrapEligibleMaterial[]>();
+    for (const step of steps) {
+      const data = step.step_data_json;
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        Array.isArray(data) ||
+        !Array.isArray(data.allocations)
+      )
+        continue;
+      const entries = materials.get(step.work_order_id) ?? [];
+      for (const item of data.allocations) {
+        if (
+          isWriteOffItem(item) &&
+          'kind' in item &&
+          typeof item.kind === 'string'
+        ) {
+          entries.push({
+            allocationId: item.allocationId,
+            quantity: item.quantity,
+            kind: item.kind,
+            stepCode: step.step_code,
+          });
+        }
+      }
+      materials.set(step.work_order_id, entries);
+    }
+    return materials;
   }
 
   async getProof(

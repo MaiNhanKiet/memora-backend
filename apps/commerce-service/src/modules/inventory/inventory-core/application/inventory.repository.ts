@@ -2,6 +2,8 @@ import type {
   AllocateProductionMaterialsRequest,
   ConsumeProductionMaterialsRequest,
   ProductionMaterialAllocations,
+  WriteOffProductionMaterialsRequest,
+  WriteOffProductionMaterialsResponse,
 } from '@app/contracts';
 
 export const INVENTORY_REPOSITORY = Symbol('INVENTORY_REPOSITORY');
@@ -77,6 +79,10 @@ export interface InventoryRepository {
     request: ConsumeProductionMaterialsRequest,
     actorId: string,
   ): Promise<ProductionMaterialAllocations>;
+  writeOffProductionMaterials(
+    request: WriteOffProductionMaterialsRequest,
+    actorId: string,
+  ): Promise<WriteOffProductionMaterialsResponse>;
   findRingBlankStocks(filter: {
     templateVariantId?: string;
     status?: string;
@@ -137,6 +143,7 @@ export interface InventoryRepository {
   }): Promise<CertifiedGemstoneRecord>;
 
   findInventoryMovements(filter: {
+    productionAttemptId?: string;
     stockLotId?: string;
     certifiedGemstoneId?: string;
     movementType?: string;
