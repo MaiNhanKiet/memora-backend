@@ -79,6 +79,24 @@ export class CaptureSessionResponseDto {
   })
   acceptedSourceId!: string | null;
 
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    enum: ['ACCEPTED', 'PROCESSING', 'READY', 'PROCESSING_FAILED', 'DELETED'],
+    description:
+      'Processing status of the accepted source. Null before the session is COMPLETED',
+  })
+  sourceStatus!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    example: 'WORKER_UNAVAILABLE',
+    description:
+      'Set when sourceStatus is PROCESSING_FAILED. WORKER_UNAVAILABLE / WORKER_UNAUTHORIZED: retry (PERSO-040); other codes: capture again',
+  })
+  sourceFailureCode!: string | null;
+
   @ApiProperty({ type: [CaptureAttemptResponseDto] })
   attempts!: CaptureAttemptResponseDto[];
 }

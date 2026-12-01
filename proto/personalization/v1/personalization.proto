@@ -18,6 +18,8 @@ service ConsentService {
 service FingerprintCaptureService {
   rpc CreateCaptureSession (CreateCaptureSessionRequest) returns (CaptureSession);
   rpc GetCaptureSession (GetCaptureSessionRequest) returns (CaptureSession);
+  // PERSO-043 (approved 2026-12-01). Capture staff: sessions of an order, newest first.
+  rpc ListOrderCaptureSessions (ListOrderCaptureSessionsRequest) returns (ListOrderCaptureSessionsResponse);
   rpc CompleteCaptureSession (CompleteCaptureSessionRequest) returns (CaptureSession);
   // PERSO-026 / PERSO-027: the capture staff reviews each PENDING_REVIEW attempt.
   rpc GetCaptureAttemptImage (GetCaptureAttemptImageRequest) returns (CaptureAttemptImage);
@@ -258,6 +260,19 @@ message CaptureSession {
   // Set once COMPLETED.
   optional string accepted_source_id = 10;
   repeated CaptureAttemptSummary attempts = 11;
+  // Processing status of the accepted source: ACCEPTED | PROCESSING | READY |
+  // PROCESSING_FAILED | DELETED. The failure code is set only when it failed.
+  optional string source_status = 12;
+  optional string source_failure_code = 13;
+}
+
+message ListOrderCaptureSessionsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+
+message ListOrderCaptureSessionsResponse {
+  repeated CaptureSession items = 1;
 }
 
 message CreateCaptureSessionRequest {

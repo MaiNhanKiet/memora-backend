@@ -10,6 +10,8 @@ import {
   type FingerprintCaptureServiceHandler,
   type GetCaptureAttemptImageRequest,
   type GetCaptureSessionRequest,
+  type ListOrderCaptureSessionsRequest,
+  type ListOrderCaptureSessionsResponse,
   type NextCaptureAttemptRequest,
   type RejectCaptureAttemptRequest,
 } from '@app/contracts';
@@ -21,6 +23,7 @@ import { CompleteCaptureSessionUseCase } from '../../application/complete-captur
 import { CreateCaptureSessionUseCase } from '../../application/create-capture-session.use-case';
 import { GetCaptureAttemptImageUseCase } from '../../application/get-capture-attempt-image.use-case';
 import { GetCaptureSessionUseCase } from '../../application/get-capture-session.use-case';
+import { ListOrderCaptureSessionsUseCase } from '../../application/list-order-capture-sessions.use-case';
 
 /** Thin gRPC adapter. Actor parsing and resource authorization live in the use cases. */
 @Controller()
@@ -29,6 +32,7 @@ export class CaptureGrpcController implements FingerprintCaptureServiceHandler {
   constructor(
     private readonly createUseCase: CreateCaptureSessionUseCase,
     private readonly getUseCase: GetCaptureSessionUseCase,
+    private readonly listUseCase: ListOrderCaptureSessionsUseCase,
     private readonly completeUseCase: CompleteCaptureSessionUseCase,
     private readonly imageUseCase: GetCaptureAttemptImageUseCase,
     private readonly rejectUseCase: RejectCaptureAttemptUseCase,
@@ -54,6 +58,16 @@ export class CaptureGrpcController implements FingerprintCaptureServiceHandler {
     request: GetCaptureSessionRequest,
   ): Promise<CaptureSession> {
     return this.getUseCase.execute(request);
+  }
+
+  @GrpcMethod(
+    PERSONALIZATION_FINGERPRINT_CAPTURE_SERVICE_NAME,
+    'ListOrderCaptureSessions',
+  )
+  listOrderCaptureSessions(
+    request: ListOrderCaptureSessionsRequest,
+  ): Promise<ListOrderCaptureSessionsResponse> {
+    return this.listUseCase.execute(request);
   }
 
   @GrpcMethod(

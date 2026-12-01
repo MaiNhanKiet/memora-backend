@@ -23,7 +23,9 @@ export function toCaptureSessionResponse(
     expiresAt: session.expiresAt,
     createdAt: session.createdAt,
     acceptedSourceId: orNull(session.acceptedSourceId),
-    attempts: session.attempts.map((attempt) => ({
+    sourceStatus: orNull(session.sourceStatus),
+    sourceFailureCode: orNull(session.sourceFailureCode),
+    attempts: (session.attempts ?? []).map((attempt) => ({
       attemptNo: attempt.attemptNo,
       result: attempt.result,
       qualityScore: orNull(attempt.qualityScore),

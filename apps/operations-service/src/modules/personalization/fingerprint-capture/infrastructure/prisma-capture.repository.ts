@@ -29,7 +29,11 @@ const OPEN = ['CREATED', 'IN_PROGRESS'];
 
 const WITH_ATTEMPTS = {
   capture_attempts: { orderBy: { attempt_no: 'asc' } },
+  personalization_sources: { select: { status: true, metadata_json: true } },
 } as const;
+
+/** Newest sessions returned by PERSO-043. */
+const ORDER_SESSIONS_LIMIT = 50;
 
 interface AttemptRow {
   id: string;
@@ -55,6 +59,7 @@ interface SessionRow {
   ended_at: Date | null;
   created_at: Date;
   capture_attempts: AttemptRow[];
+  personalization_sources?: { status: string; metadata_json: unknown } | null;
 }
 
 @Injectable()
@@ -199,6 +204,24 @@ export class PrismaCaptureRepository implements CaptureRepository {
         include: WITH_ATTEMPTS,
       });
       return toSession(created);
+    });
+  }
+
+  async listSessionsForOrder(
+    orderId: string,
+    window: ExpiryWindow,
+  ): Promise<CaptureSessionRecord[]> {
+    return this.transact(async (tx, expiredKeys) => {
+      expiredKeys.push(
+        ...(await expireStale(tx, { order_id: orderId }, window)),
+      );
+      const rows = await tx.capture_sessions.findMany({
+        where: { order_id: orderId },
+        include: WITH_ATTEMPTS,
+        orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+        take: ORDER_SESSIONS_LIMIT,
+      });
+      return rows.map(toSession);
     });
   }
 
@@ -765,10 +788,27 @@ function toSession(row: SessionRow): CaptureSessionRecord {
     sourcePlanMode: row.source_plan_mode,
     staffUserId: row.staff_user_id,
     acceptedSourceId: row.accepted_source_id,
+    ...sourceState(row.personalization_sources),
     createdAt: row.created_at,
     startedAt: row.started_at,
     endedAt: row.ended_at,
     attempts: row.capture_attempts.map(toAttempt),
+  };
+}
+
+function sourceState(source: SessionRow['personalization_sources']): {
+  sourceStatus?: string;
+  sourceFailureCode?: string;
+} {
+  if (!source) {
+    return {};
+  }
+  const code = metadataRecord(source.metadata_json).failureCode;
+  return {
+    sourceStatus: source.status,
+    ...(source.status === 'PROCESSING_FAILED' && typeof code === 'string'
+      ? { sourceFailureCode: code }
+      : {}),
   };
 }
 

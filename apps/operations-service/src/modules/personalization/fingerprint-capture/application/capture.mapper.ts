@@ -26,6 +26,12 @@ export function toCaptureSession(
     ...(record.acceptedSourceId === null
       ? {}
       : { acceptedSourceId: record.acceptedSourceId }),
+    ...(record.sourceStatus === undefined
+      ? {}
+      : { sourceStatus: record.sourceStatus }),
+    ...(record.sourceFailureCode === undefined
+      ? {}
+      : { sourceFailureCode: record.sourceFailureCode }),
     attempts: record.attempts.map((attempt) => ({
       attemptNo: attempt.attemptNo,
       result: attempt.result,

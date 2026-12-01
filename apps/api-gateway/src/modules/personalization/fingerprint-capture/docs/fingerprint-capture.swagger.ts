@@ -184,3 +184,21 @@ export function ApiRetrySourceProcessingDocs() {
     ApiServiceUnavailableResponse({ description: 'Operations is unavailable' }),
   );
 }
+
+export function ApiListOrderCaptureSessionsDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PERSO-043] List the capture sessions of an order',
+      description:
+        'Requires Bearer auth and permission SOURCE_CAPTURE. Newest first, at most 50, same body as PERSO-006 including sourceStatus. No images or files.',
+    }),
+    ApiBearerAuth(),
+    ApiBadRequestResponse({ description: 'Validation failed' }),
+    ApiUnauthorizedResponse({ description: 'Missing or invalid credentials' }),
+    ApiForbiddenResponse({ description: 'Missing SOURCE_CAPTURE' }),
+    ApiNotFoundResponse({ description: 'ORDER_NOT_FOUND' }),
+    ApiServiceUnavailableResponse({
+      description: 'Operations or Commerce is unavailable',
+    }),
+  );
+}

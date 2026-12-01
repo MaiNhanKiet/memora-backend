@@ -55,6 +55,10 @@ export interface CaptureSession {
   createdAt: string;
   /** Set once COMPLETED. */
   acceptedSourceId?: string;
+  /** Processing status of the accepted source. */
+  sourceStatus?: string;
+  /** Set only when the processing failed. */
+  sourceFailureCode?: string;
   attempts: CaptureAttemptSummary[];
 }
 
@@ -63,6 +67,16 @@ export interface CreateCaptureSessionRequest {
   orderId: string;
   consentId: string;
   deviceCode: string;
+}
+
+export interface ListOrderCaptureSessionsRequest {
+  actor: VerifiedActor;
+  orderId: string;
+}
+
+export interface ListOrderCaptureSessionsResponse {
+  /** gRPC omits an empty list. */
+  items?: CaptureSession[];
 }
 
 export interface GetCaptureSessionRequest {
@@ -114,6 +128,9 @@ export interface FingerprintCaptureServiceHandler {
     request: CreateCaptureSessionRequest,
   ): Promise<CaptureSession>;
   getCaptureSession(request: GetCaptureSessionRequest): Promise<CaptureSession>;
+  listOrderCaptureSessions(
+    request: ListOrderCaptureSessionsRequest,
+  ): Promise<ListOrderCaptureSessionsResponse>;
   completeCaptureSession(
     request: CompleteCaptureSessionRequest,
   ): Promise<CaptureSession>;
@@ -140,6 +157,10 @@ export interface PersonalizationFingerprintCaptureServiceClient {
     request: GetCaptureSessionRequest,
     metadata?: Metadata,
   ): Observable<CaptureSession>;
+  listOrderCaptureSessions(
+    request: ListOrderCaptureSessionsRequest,
+    metadata?: Metadata,
+  ): Observable<ListOrderCaptureSessionsResponse>;
   completeCaptureSession(
     request: CompleteCaptureSessionRequest,
     metadata?: Metadata,

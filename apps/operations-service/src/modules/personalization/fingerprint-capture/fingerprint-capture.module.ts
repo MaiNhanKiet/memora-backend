@@ -17,6 +17,7 @@ import { CompleteCaptureSessionUseCase } from './application/complete-capture-se
 import { CreateCaptureSessionUseCase } from './application/create-capture-session.use-case';
 import { GetCaptureAttemptImageUseCase } from './application/get-capture-attempt-image.use-case';
 import { GetCaptureSessionUseCase } from './application/get-capture-session.use-case';
+import { ListOrderCaptureSessionsUseCase } from './application/list-order-capture-sessions.use-case';
 import { HandleDeviceHelloUseCase } from './application/handle-device-hello.use-case';
 import { NextCaptureAttemptUseCase } from './application/next-capture-attempt.use-case';
 import { RejectCaptureAttemptUseCase } from './application/reject-capture-attempt.use-case';
@@ -35,6 +36,7 @@ import { CaptureMqttListener } from './presentation/mqtt/capture-mqtt.listener';
   providers: [
     CreateCaptureSessionUseCase,
     GetCaptureSessionUseCase,
+    ListOrderCaptureSessionsUseCase,
     CompleteCaptureSessionUseCase,
     GetCaptureAttemptImageUseCase,
     RejectCaptureAttemptUseCase,

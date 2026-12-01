@@ -56,6 +56,8 @@ import {
   type CreateCaptureSessionRequest,
   type GetCaptureAttemptImageRequest,
   type GetCaptureSessionRequest,
+  type ListOrderCaptureSessionsRequest,
+  type ListOrderCaptureSessionsResponse,
   type GetSourceProcessingRequest,
   type RetrySourceProcessingRequest,
   type ApproveFingerprintRecaptureRequest,
@@ -165,6 +167,14 @@ export class PersonalizationGrpcClient
   ): Promise<CaptureSession> {
     return this.unary((metadata) =>
       this.captureService.createCaptureSession(request, metadata),
+    );
+  }
+
+  listOrderCaptureSessions(
+    request: ListOrderCaptureSessionsRequest,
+  ): Promise<ListOrderCaptureSessionsResponse> {
+    return this.unary((metadata) =>
+      this.captureService.listOrderCaptureSessions(request, metadata),
     );
   }
 

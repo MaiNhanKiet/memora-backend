@@ -113,6 +113,7 @@ No approved code for: accepting/listing/revoking Consent, setting the source pla
 | PERSO-040 | POST | /api/v1/personalization-sources/{sourceId}/processing/retry | MF01-S07 | SOURCE_CAPTURE | RetrySourceProcessing | APPROVED (user 2026-12-01) |
 | PERSO-041 | POST | /api/v1/admin/personalization-sources/{sourceId}/recapture | MF01-S07 | DESIGN_REVIEW | ApproveFingerprintRecapture | APPROVED (user 2026-12-01) |
 | PERSO-042 | GET | /api/v1/admin/orders/{orderId}/personalization-sources | MF01-S07 | DESIGN_REVIEW | ListOrderSourcesForReview | APPROVED (user 2026-12-01) |
+| PERSO-043 | GET | /api/v1/orders/{orderId}/fingerprint/capture-sessions | MF01-S07 | SOURCE_CAPTURE | ListOrderCaptureSessions | APPROVED (user 2026-12-01) |
 | PERSO-011 | GET | /api/v1/orders/{orderId}/personalization-sources | MF01-S07 | DESIGN_SUBMIT_OWN | ListOrderSources | APPROVED |
 | PERSO-012 | GET | /api/v1/personalization-sources/{sourceId}/processing | MF01-S07 | DESIGN_SUBMIT_OWN | GetSourceProcessing | APPROVED |
 | PERSO-013 | INTERNAL | BullMQ job in Operations → Python worker (D-P-09) | MF01-S07 | internal only | none (queue) + worker HTTP | APPROVED |
@@ -586,6 +587,11 @@ Worker (memora-python-services, contract in `docs/api/personalization/processing
 
 - Status: APPROVED (user 2026-12-01). Manager, `DESIGN_REVIEW`, body `{ reason }` (1..500). The first capture stays with Store Staff; a failed source can be recaptured by staff without this call. The accepted FINGERPRINT source becomes `DELETED` (reason and approver kept), its bindings are released and its files deleted. Allowed only while every bound ring item version is `DRAFT` or `CHANGES_REQUESTED` (else 409 `DESIGN_LOCKED`) and the consent is ACCEPTED. No limit: each approval allows one new accepted sample; staff may open any number of sessions until then.
 - The Manager finds the `sourceId` with PERSO-042 (`GET /api/v1/admin/orders/{orderId}/personalization-sources`, `DESIGN_REVIEW`, same body as PERSO-011, no files; user 2026-12-01).
+
+#### PERSO-043 — GET /api/v1/orders/{orderId}/fingerprint/capture-sessions
+
+- Status: APPROVED (user 2026-12-01). Store staff, `SOURCE_CAPTURE`, newest first, at most 50, lazy expiry applied; unknown order -> 404.
+- Same decision: every CaptureSession answer (PERSO-005, 006, 008, 027..029, 043) also carries `sourceStatus` and `sourceFailureCode` of the accepted source (null before COMPLETED), so the staff screen can offer retry (PERSO-040) or recapture.
 
 ### Remaining IDs after MF01 (summary)
 
