@@ -1,0 +1,152 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type {
+  ApproveDesignRequest,
+  DesignTransitionResponse,
+  SubmitDesignForReviewRequest,
+} from '@app/contracts';
+import { placementErrors, PlacementReason } from './placement.errors';
+import {
+  PLACEMENT_REPOSITORY,
+  type PlacementRepository,
+} from './placement.repository';
+import {
+  PlacementSupport,
+  requireId,
+  type ItemContext,
+} from './placement-support';
+
+const HASH = /^[0-9a-f]{64}$/;
+
+function requireCurrentVersion(item: ItemContext, versionId: unknown): void {
+  const id = requireId(versionId, PlacementReason.INVALID_VERSION_ID);
+  if (id !== item.versionId) {
+    throw placementErrors.conflict(PlacementReason.VERSION_NOT_CURRENT);
+  }
+}
+
+/**
+ * PERSO-018. The customer approves exactly the placement they saw: the body hash must equal
+ * the stored one, and the placement must sit on the accepted artwork / wavecode style. Writes
+ * a CUSTOMER_APPROVAL review (once per version and hash), then Commerce DRAFT ->
+ * READY_FOR_REVIEW. An already READY_FOR_REVIEW version with the same approval is a success.
+ */
+@Injectable()
+export class ApproveDesignUseCase {
+  constructor(
+    private readonly support: PlacementSupport,
+    @Inject(PLACEMENT_REPOSITORY)
+    private readonly repository: PlacementRepository,
+  ) {}
+
+  async execute(
+    request: ApproveDesignRequest,
+  ): Promise<DesignTransitionResponse> {
+    const item = await this.support.resolveItem(request);
+    requireCurrentVersion(item, request.ringItemVersionId);
+    if (
+      typeof request.placementHash !== 'string' ||
+      !HASH.test(request.placementHash)
+    ) {
+      throw placementErrors.invalid(PlacementReason.INVALID_PLACEMENT_HASH);
+    }
+    const placementHash = request.placementHash;
+
+    const stored = await this.repository.findPlacement(item.versionId);
+    if (stored === undefined) {
+      throw placementErrors.conflict(PlacementReason.PLACEMENT_NOT_FOUND);
+    }
+    if (stored.placementHash !== placementHash) {
+      throw placementErrors.conflict(PlacementReason.PLACEMENT_CHANGED);
+    }
+
+    if (item.versionStatus === 'READY_FOR_REVIEW') {
+      const approved = await this.repository.findLatestApprovalHash(
+        item.versionId,
+      );
+      if (approved === placementHash) {
+        return transition(item, item.versionStatus);
+      }
+    }
+    if (item.versionStatus !== 'DRAFT') {
+      throw placementErrors.conflict(PlacementReason.VERSION_NOT_EDITABLE);
+    }
+
+    const source = await this.support.resolveSource(item);
+    const accepted = source.acceptedVector;
+    if (
+      stored.sourceId !== source.sourceId ||
+      accepted === undefined ||
+      stored.vectorAssetKey !== accepted.key ||
+      this.support.hashOfRecord(stored, accepted.checksum) !== placementHash
+    ) {
+      throw placementErrors.conflict(PlacementReason.ARTWORK_NOT_ACCEPTED);
+    }
+
+    await this.repository.recordApproval(
+      item.versionId,
+      item.customerIdentityId,
+      placementHash,
+    );
+    const moved = await this.support.versions.transition({
+      ringItemVersionId: item.versionId,
+      toStatus: 'READY_FOR_REVIEW',
+      expectedFromStatus: 'DRAFT',
+    });
+    return transition(item, moved.status);
+  }
+}
+
+/**
+ * PERSO-019. Needs the version READY_FOR_REVIEW and a customer approval of the placement that
+ * is stored now, then Commerce READY_FOR_REVIEW -> SUBMITTED. An already SUBMITTED version is
+ * an idempotent success.
+ */
+@Injectable()
+export class SubmitDesignForReviewUseCase {
+  constructor(
+    private readonly support: PlacementSupport,
+    @Inject(PLACEMENT_REPOSITORY)
+    private readonly repository: PlacementRepository,
+  ) {}
+
+  async execute(
+    request: SubmitDesignForReviewRequest,
+  ): Promise<DesignTransitionResponse> {
+    const item = await this.support.resolveItem(request);
+    requireCurrentVersion(item, request.ringItemVersionId);
+    if (item.versionStatus === 'SUBMITTED') {
+      return transition(item, item.versionStatus);
+    }
+    if (item.versionStatus !== 'READY_FOR_REVIEW') {
+      throw placementErrors.conflict(PlacementReason.VERSION_NOT_EDITABLE);
+    }
+    const stored = await this.repository.findPlacement(item.versionId);
+    const approved = await this.repository.findLatestApprovalHash(
+      item.versionId,
+    );
+    if (
+      stored === undefined ||
+      approved === undefined ||
+      approved !== stored.placementHash
+    ) {
+      throw placementErrors.conflict(PlacementReason.APPROVAL_REQUIRED);
+    }
+    const moved = await this.support.versions.transition({
+      ringItemVersionId: item.versionId,
+      toStatus: 'SUBMITTED',
+      expectedFromStatus: 'READY_FOR_REVIEW',
+    });
+    return transition(item, moved.status);
+  }
+}
+
+function transition(
+  item: ItemContext,
+  status: string,
+): DesignTransitionResponse {
+  return {
+    ringItemId: item.ringItemId,
+    ringItemVersionId: item.versionId,
+    status,
+  };
+}

@@ -1,0 +1,124 @@
+import { applyDecorators } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOperation,
+  ApiResponse,
+  ApiServiceUnavailableResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import {
+  DesignTransitionResponseDto,
+  PlacementResponseDto,
+  ValidatePlacementResponseDto,
+} from '../dto/placement.dto';
+
+const AUTH = 'Requires Bearer auth and permission DESIGN_SUBMIT_OWN.';
+
+function common(conflict: string) {
+  return [
+    ApiBearerAuth(),
+    ApiBadRequestResponse({
+      description:
+        'Validation failed, or SOUNDWAVE_TRANSFORM_NOT_ALLOWED / INVALID_PLACEMENT_INPUT',
+    }),
+    ApiUnauthorizedResponse({ description: 'Missing or invalid credentials' }),
+    ApiForbiddenResponse({ description: 'Missing DESIGN_SUBMIT_OWN' }),
+    ApiNotFoundResponse({
+      description:
+        'ORDER_NOT_FOUND (missing or not yours) or RING_ITEM_NOT_FOUND',
+    }),
+    ApiConflictResponse({ description: conflict }),
+    ApiServiceUnavailableResponse({
+      description:
+        'Operations or Commerce is unavailable (COMMERCE_UNAVAILABLE)',
+    }),
+  ];
+}
+
+const PLACEMENT_CONFLICTS =
+  'PLACEMENT_NOT_APPLICABLE, VERSION_NOT_EDITABLE, SOURCE_NOT_READY or ENGRAVING_SPEC_MISSING';
+
+export function ApiGetPlacementDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary:
+        '[PERSO-015] Read the placement and its constraints of a ring item',
+      description: `${AUTH} Returns the template constraints (surfaces, size and rotation limits, default placement), the current placement if one was saved, and whether the current version is editable. Works for every version status.`,
+    }),
+    ...common(PLACEMENT_CONFLICTS),
+    ApiSuccessResponse({
+      type: PlacementResponseDto,
+      description: 'Placement view',
+    }),
+  );
+}
+
+export function ApiValidatePlacementDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PERSO-017] Check a placement without saving it',
+      description: `${AUTH} Dry run: nothing is stored. A placement that breaks the constraints still answers 200 with valid false and the list of violations; placementHash is returned only when valid.`,
+    }),
+    ...common(PLACEMENT_CONFLICTS),
+    ApiSuccessResponse({
+      type: ValidatePlacementResponseDto,
+      description: 'Validation result',
+    }),
+  );
+}
+
+export function ApiSavePlacementDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PERSO-016] Save the placement of a ring item',
+      description: `${AUTH} Saves (replaces) the single placement of the current version. Allowed while the version is DRAFT, CHANGES_REQUESTED or READY_FOR_REVIEW; the last two move the version back to DRAFT first. A SOUNDWAVE body carries only segmentStartMs.`,
+    }),
+    ...common(`${PLACEMENT_CONFLICTS}, or VERSION_STATUS_CONFLICT`),
+    ApiResponse({
+      status: 422,
+      description:
+        'PLACEMENT_INVALID: the placement breaks the template constraints. The violation codes are in details[0].messages.',
+    }),
+    ApiSuccessResponse({
+      type: PlacementResponseDto,
+      description: 'Saved placement view',
+    }),
+  );
+}
+
+export function ApiApproveDesignDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PERSO-018] Customer approves the design',
+      description: `${AUTH} Records the approval of the stored placement (placementHash must match) and moves the version DRAFT to READY_FOR_REVIEW. Needs the artwork or wavecode style to be accepted first. Idempotent for the same approval.`,
+    }),
+    ...common(
+      'PLACEMENT_NOT_FOUND, PLACEMENT_CHANGED, ARTWORK_NOT_ACCEPTED, VERSION_NOT_CURRENT, VERSION_NOT_EDITABLE or VERSION_STATUS_CONFLICT',
+    ),
+    ApiSuccessResponse({
+      type: DesignTransitionResponseDto,
+      description: 'New version status',
+    }),
+  );
+}
+
+export function ApiSubmitDesignDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PERSO-019] Submit the approved design for review',
+      description: `${AUTH} Moves the version READY_FOR_REVIEW to SUBMITTED. Needs a customer approval of the stored placement (APPROVAL_REQUIRED otherwise). Idempotent when already SUBMITTED.`,
+    }),
+    ...common(
+      'APPROVAL_REQUIRED, VERSION_NOT_CURRENT, VERSION_NOT_EDITABLE or VERSION_STATUS_CONFLICT',
+    ),
+    ApiSuccessResponse({
+      type: DesignTransitionResponseDto,
+      description: 'New version status',
+    }),
+  );
+}

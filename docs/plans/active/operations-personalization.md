@@ -114,14 +114,14 @@ No approved code for: accepting/listing/revoking Consent, setting the source pla
 | PERSO-012 | GET | /api/v1/personalization-sources/{sourceId}/processing | MF01-S07 | DESIGN_SUBMIT_OWN | GetSourceProcessing | APPROVED |
 | PERSO-013 | INTERNAL | BullMQ job in Operations → Python worker (D-P-09) | MF01-S07 | internal only | none (queue) + worker HTTP | APPROVED |
 | PERSO-014 | POST | /api/v1/orders/{orderId}/source-bindings | MF01-S07 | DESIGN_SUBMIT_OWN | BindSource | DEFERRED (D-P-18 = automatic binding) |
-| PERSO-015 | GET | /api/v1/orders/{orderId}/items/{ringItemId}/placement | MF01-S07 | DESIGN_SUBMIT_OWN | GetPlacement | NEEDS_REVIEW (D-P-15) |
-| PERSO-016 | PUT | /api/v1/orders/{orderId}/items/{ringItemId}/placement | MF01-S07 | DESIGN_SUBMIT_OWN | SavePlacement | NEEDS_REVIEW (D-P-15) |
-| PERSO-017 | POST | /api/v1/orders/{orderId}/items/{ringItemId}/placement/validate | MF01-S07 | DESIGN_SUBMIT_OWN | ValidatePlacement | NEEDS_REVIEW (D-P-15) |
-| PERSO-018 | POST | /api/v1/orders/{orderId}/items/{ringItemId}/customer-approvals | MF01-S08 | DESIGN_SUBMIT_OWN | ApproveItemDesign | NEEDS_REVIEW (D-P-20) |
-| PERSO-019 | POST | /api/v1/orders/{orderId}/items/{ringItemId}/submit-review | MF01-S08 | DESIGN_SUBMIT_OWN | SubmitForReview | NEEDS_REVIEW (D-P-20) |
-| PERSO-020 | GET | /api/v1/admin/design/reviews | WF-02 F-04 | DESIGN_REVIEW | ListDesignReviews | PROPOSED |
-| PERSO-021 | GET | /api/v1/admin/design/reviews/{reviewId} | WF-02 F-04 | DESIGN_REVIEW | GetDesignReview | PROPOSED |
-| PERSO-022 | POST | /api/v1/admin/design/reviews/{reviewId}/decide | WF-02 F-04 | DESIGN_REVIEW | DecideDesignReview | PROPOSED |
+| PERSO-015 | GET | /api/v1/orders/{orderId}/items/{ringItemId}/placement | MF01-S07 | DESIGN_SUBMIT_OWN | GetPlacement | APPROVED (user 2026-11-30) |
+| PERSO-016 | PUT | /api/v1/orders/{orderId}/items/{ringItemId}/placement | MF01-S07 | DESIGN_SUBMIT_OWN | SavePlacement | APPROVED (user 2026-11-30) |
+| PERSO-017 | POST | /api/v1/orders/{orderId}/items/{ringItemId}/placement/validate | MF01-S07 | DESIGN_SUBMIT_OWN | ValidatePlacement | APPROVED (user 2026-11-30) |
+| PERSO-018 | POST | /api/v1/orders/{orderId}/items/{ringItemId}/customer-approvals | MF01-S08 | DESIGN_SUBMIT_OWN | ApproveItemDesign | APPROVED (user 2026-11-30) |
+| PERSO-019 | POST | /api/v1/orders/{orderId}/items/{ringItemId}/submit-review | MF01-S08 | DESIGN_SUBMIT_OWN | SubmitForReview | APPROVED (user 2026-11-30) |
+| PERSO-020 | GET | /api/v1/admin/design/reviews | WF-02 F-04 | DESIGN_REVIEW | ListDesignReviews | APPROVED (user 2026-11-30; build after the DuyPQ merge) |
+| PERSO-021 | GET | /api/v1/admin/design/reviews/{reviewId} | WF-02 F-04 | DESIGN_REVIEW | GetDesignReview | APPROVED (user 2026-11-30; build after the DuyPQ merge) |
+| PERSO-022 | POST | /api/v1/admin/design/reviews/{reviewId}/decide | WF-02 F-04 | DESIGN_REVIEW | DecideDesignReview | APPROVED (user 2026-11-30; build after the DuyPQ merge) |
 | PERSO-023 | POST | /api/v1/orders/{orderId}/items/{ringItemId}/change-requests | WF-02 F-12 | NEEDS_REVIEW | CreateChangeRequest | NEEDS_REVIEW |
 | PERSO-024 | GET | /api/v1/admin/design/change-requests | WF-02 F-12 | DESIGN_CHANGE_APPROVE | ListChangeRequests | PROPOSED |
 | PERSO-025 | POST | /api/v1/admin/design/change-requests/{changeRequestId}/decide | WF-02 F-12 | DESIGN_CHANGE_APPROVE | DecideChangeRequest | PROPOSED |
@@ -511,7 +511,7 @@ Storage layout (2026-11-23, user-approved): keys are package -> order -> session
 
 #### PERSO-015 / 017 / 016 — placement (read, validate, save)
 
-- Status: NEEDS_REVIEW (D-P-15)
+- Status: APPROVED (user 2026-11-30). Decisions: new migration on `personalization_placements` (`surface_id`, `surface_type`, `center_u_mm`, `constraints_hash`, `updated_at`; `center_angle_deg` nullable, required for CYLINDER); the outline check uses the accepted (else current) artwork convex hull, not the square; size minimum = max(template `scale_limits_mm.min`, artwork `minEngraveSizeMm`); missing `rotation_limits_deg` = [-180, 180]; SW stores the template fixed geometry and the source segment (changed only by PERSO-035). Implementation spec: branch `feat/personalization-placement-approval`.
 - Actor / Permission: Customer, `DESIGN_SUBMIT_OWN`.
 - Rules: Ring Item has an active binding to a `READY` source. FP: `center_angle_deg`, `axial_offset_mm`, `width_mm`, `height_mm`, `rotation_deg` inside the template limits from Commerce Catalog. SW: only `segmentStartMs` (`segment_end_ms` = start + 3000, inside the clip); geometry is fixed by the template, transforms are rejected. One placement per Ring Item Version (`ring_item_version_id` unique): save replaces it while the version is not approved. `placement_hash` = hash of the values + `vector_checksum` + `mapping_version`. Validate (017) is a dry run that returns violations and stores nothing.
 - Blocker: Catalog has `engrave_surface_type` and anchor `surface_type`, but no min/max limits or SW fixed geometry (request sent to Commerce).
@@ -519,7 +519,7 @@ Storage layout (2026-11-23, user-approved): keys are package -> order -> session
 
 #### PERSO-018 / 019 — customer approval and submit
 
-- Status: NEEDS_REVIEW (D-P-20)
+- Status: APPROVED (user 2026-11-30). PERSO-018 also requires the accepted artwork (FP, PERSO-039) or accepted wavecode style (SW, PERSO-034), and the placement vector must be that accepted file.
 - Actor / Permission: Customer, `DESIGN_SUBMIT_OWN`.
 - PERSO-018: body `{ ringItemVersionId, placementHash }`. The version must be the current one and the hash must match the stored placement (the customer approves exactly what they saw). Writes `design_reviews` (`CUSTOMER_APPROVAL`, `APPROVE`, evidence = placement hash) and asks Commerce to move the version to `READY_FOR_REVIEW`.
 - PERSO-019: body `{ ringItemVersionId }`. Requires the latest `CUSTOMER_APPROVAL` for that current version with an unchanged placement; Commerce moves the version to `SUBMITTED`. Per Ring Item, independent (MF01-S08). Memory Design opt-in is Experience and out of scope here.
@@ -578,7 +578,7 @@ Worker (memora-python-services, contract in `docs/api/personalization/processing
 
 | API ID | Status | Key rules | Tables | Blockers |
 |---|---|---|---|---|
-| PERSO-020..022 | PROPOSED | Manager reviews current SUBMITTED FP/SW only; REQUEST_CHANGES needs notes | design_reviews | D-P-20 |
+| PERSO-020..022 | APPROVED (user 2026-11-30; after the DuyPQ merge, Commerce `RingItemReviewService`) | Manager reviews current SUBMITTED FP/SW only; REQUEST_CHANGES needs notes | design_reviews | D-P-20 |
 | PERSO-023 | NEEDS_REVIEW | One SUBMITTED request per item; before Lock | change_requests | D-P-01, D-P-20 |
 | PERSO-024/025 | PROPOSED | APPLIED needs a new Commerce version id | change_requests | D-P-20 |
 
@@ -681,3 +681,4 @@ Decided by the user on 2026-11-13. "Decided" means the direction is chosen. Each
 | 2026-11-23 | PERSO-036..039 (fingerprint artwork design) | APPROVED (user 2026-11-23) | Frames NATURAL/CIRCLE/HEART/SQUARE, drag+zoom only, eraser with 15 % cap, minEngraveSizeMm >= 0.07 mm ridges; IMPLEMENTED 2026-11-23 (see the next row) |
 | 2026-11-23 | PERSO-036..039 (fingerprint artwork design) | IMPLEMENTED (not deployed, not committed) | RPCs `ListFingerprintFrames`, `GetFingerprintArtwork`, `CreateFingerprintCrop`, `AcceptFingerprintArtwork` on `PersonalizationSourceService`; Gateway `GET /api/v1/personalization/fingerprint/frames` (public, 10 min cache in Operations, stale when the worker is down), `GET /api/v1/personalization-sources/{sourceId}/artwork`, `POST .../artwork/crops`, `POST .../artwork/accept` (`DESIGN_SUBMIT_OWN`). `metadata_json.artwork` = `{ baseKey, currentVersionId, versions{vN{shape, offsetX, offsetY, zoom, erasedRatio, ridgeWidthRatio, minEngraveSizeMm, coverage, svgKey, svgSha256, pngKey, pngSha256, hull, createdAt, eraseStrokes?}}, acceptedVersionId?, acceptedAt? }` written by PERSO-013 from the worker `base` / `version` (older worker: no editing, 409 `ARTWORK_NOT_EDITABLE`). Advisory lock `artwork:{sourceId}`; worker 422 `ERASE_AREA_TOO_LARGE` / `FRAME_COVERAGE_TOO_LOW` pass through as 422; accept = commit, then worker `select-version`, cleanup retried on repeat; PERSO-013 never reprocesses an accepted artwork. Worker contract documented in `processing-worker.md` (2.1.1..2.1.3). PERSO-018 should later require an accepted artwork (open). NOT RUN: real worker, Garage, Postgres lock, E2E, deploy |
 | 2026-11-26 | Commerce contracts for Operations (D-P-15, D-P-20) | IMPLEMENTED (Commerce, not committed; Duy to review) | proto:check, tsc, eslint, prisma validate, jest Commerce 161 PASS incl. 24 temporary specs (then deleted), jest all 184 PASS, nest build commerce/operations/experience/gateway PASS, boundaries 0, guardrails 8/8. Server: both Commerce migrations applied (user-authorized), engrave_spec_json loaded for 5 templates (one transaction, 1 row each). Live gRPC (local Commerce, server DB): spec PLANE / UNROLLED_ARC / CYLINDER / by variant OK; 3 / 5 / 16 errors OK; transition rejects (9 INVALID_TRANSITION, 9 STATUS_MISMATCH, 3, 5) and an idempotent repeat (no write). NOT RUN: an applied transition or version creation on real data (would change server orders); Operations PERSO-015..025 not started |
+| 2026-11-30 | PERSO-015..019 placement + customer approval | IMPLEMENTED (not committed), migration APPLIED on the server | Branch `feat/personalization-placement-approval`. Operations: `DesignPlacementService` (5 RPCs), geometry on the artwork convex hull, Commerce `ListRingItemVersions` / `GetTemplateEngravingSpec` / `TransitionRingItemVersionStatus` adapters, migration `20261130090000_placement_surface_frame` (applied to the server DB 2026-11-30, user-authorized; table was empty). Gateway: 5 routes, `DESIGN_SUBMIT_OWN`, 422 `PLACEMENT_INVALID` with violation codes. Checks PASS: tsc, lint:check, proto:check, jest 244 passed / 4 skipped, nest build x5, boundaries 0, guardrails 8/8, prisma validate. NOT RUN: live E2E (no READY bound FP/SW source on the server yet). Known gaps: 503 reason masked at the HTTP edge; approval idempotency without a unique index |
