@@ -275,9 +275,9 @@ export class FinalQcQueueItemDto {
 }
 
 export class ResolveProductionExceptionDto {
-  @ApiProperty({ enum: ['REMAKE'] })
-  @IsIn(['REMAKE'])
-  decision!: 'REMAKE';
+  @ApiProperty({ enum: ['REMAKE', 'RESUME'] })
+  @IsIn(['REMAKE', 'RESUME'])
+  decision!: 'REMAKE' | 'RESUME';
 
   @ApiProperty({ maxLength: 1000 })
   @IsString()
@@ -285,7 +285,10 @@ export class ResolveProductionExceptionDto {
   @MaxLength(1000)
   reason!: string;
 
-  @ApiPropertyOptional({ type: [CertifiedStoneDecisionDto] })
+  @ApiPropertyOptional({
+    type: [CertifiedStoneDecisionDto],
+    description: 'Only for REMAKE',
+  })
   @ValidateIf(
     (_body: ResolveProductionExceptionDto, value: unknown) =>
       value !== undefined,
@@ -314,6 +317,26 @@ export class ResolveProductionExceptionResultDto {
 
   @ApiProperty()
   workOrderStatus!: string;
+}
+
+export class ResumeProductionExceptionResultDto {
+  @ApiProperty({ format: 'uuid' })
+  exceptionId!: string;
+
+  @ApiProperty({ enum: ['RESUME'] })
+  decision!: 'RESUME';
+
+  @ApiProperty({ format: 'uuid' })
+  workOrderId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  stepId!: string;
+
+  @ApiProperty({ enum: ['RESOLVED'] })
+  status!: 'RESOLVED';
+
+  @ApiProperty({ format: 'date-time' })
+  resolvedAt!: string;
 }
 
 export class FinalQcQueueDto {

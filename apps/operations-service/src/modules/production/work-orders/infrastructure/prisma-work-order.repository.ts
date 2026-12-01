@@ -1,22 +1,31 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import type {
   CertifiedStoneDecision,
+  ListManagedWorkOrdersRequest,
   ProductionMaterialAllocation,
   ProductionOrderRing,
   ProductionWorkOrder,
 } from '@app/contracts';
+import { PRODUCTION_INCIDENT_TYPES } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import type {
-  ProductionPreparation,
-  RemakePreparation,
-  WorkOrderRepository,
-  StepWork,
+import {
+  matchesIncidentReport,
+  matchesIncidentResolution,
+  type ProductionIncidentRecord,
+  type ProductionIncidentTarget,
+  type ProductionPreparation,
+  type RemakePreparation,
+  type ReportIncident,
+  type ResolveIncident,
+  type StepWork,
+  type WorkOrderRepository,
 } from '../application/work-order.repository';
 import {
   readRequiredSkills,
@@ -30,6 +39,32 @@ const WORK_INCLUDE = {
   work_order_steps: { orderBy: { sequence_no: 'asc' as const } },
 } as const;
 type WorkRow = Prisma.work_ordersGetPayload<{ include: typeof WORK_INCLUDE }>;
+const INCIDENTS = {
+  work_order_step_id: { not: null },
+  exception_type: { in: [...PRODUCTION_INCIDENT_TYPES] },
+} as const satisfies Prisma.production_exceptionsWhereInput;
+const OPEN_INCIDENTS = { ...INCIDENTS, status: 'PENDING' };
+const SALES_WORK_ORDERS = {
+  claim_id: null,
+  production_packages: { isNot: null },
+} satisfies Prisma.work_ordersWhereInput;
+const WORK_DETAIL_INCLUDE = {
+  ...WORK_INCLUDE,
+  production_exceptions: {
+    where: INCIDENTS,
+    orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+  },
+  work_order_assignments: {
+    where: { status: 'ACTIVE' },
+    orderBy: [{ assigned_at: 'desc' }, { id: 'asc' }],
+    take: 1,
+    select: { jeweler_user_id: true },
+  },
+} as const satisfies Prisma.work_ordersInclude;
+type WorkDetailRow = Prisma.work_ordersGetPayload<{
+  include: typeof WORK_DETAIL_INCLUDE;
+}>;
+type WorkIncidentRow = WorkDetailRow['production_exceptions'][number];
 const REWORK_NUMBER_PREFIX = 'WO-RW-';
 const REMAKE_NUMBER_PREFIX = 'WO-RM-';
 const POST_SCRAP_REMAKE = 'POST_SCRAP_REMAKE';
@@ -610,10 +645,307 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           some: { jeweler_user_id: jewelerId, status: 'ACTIVE' },
         },
       },
-      include: WORK_INCLUDE,
+      include: {
+        ...WORK_DETAIL_INCLUDE,
+        production_exceptions: {
+          ...WORK_DETAIL_INCLUDE.production_exceptions,
+          where: OPEN_INCIDENTS,
+        },
+      },
     });
     if (!work) throw new NotFoundException('Assigned Work Order not found');
-    return this.response(work);
+    return this.detail(work, false);
+  }
+
+  async listManaged(filters: Omit<ListManagedWorkOrdersRequest, 'actor'>) {
+    const { status, jewelerId, hasOpenIncident, page, limit } = filters;
+    const where: Prisma.work_ordersWhereInput = {
+      ...SALES_WORK_ORDERS,
+      status,
+      work_order_assignments: jewelerId
+        ? { some: { status: 'ACTIVE', jeweler_user_id: jewelerId } }
+        : undefined,
+      production_exceptions:
+        hasOpenIncident === undefined
+          ? undefined
+          : hasOpenIncident
+            ? { some: OPEN_INCIDENTS }
+            : { none: OPEN_INCIDENTS },
+    };
+    const [rows, total] = await this.prisma.$transaction(
+      [
+        this.prisma.work_orders.findMany({
+          where,
+          select: {
+            id: true,
+            work_order_no: true,
+            order_id: true,
+            ring_item_id: true,
+            production_attempt_id: true,
+            status: true,
+            created_at: true,
+            work_order_assignments: WORK_DETAIL_INCLUDE.work_order_assignments,
+            _count: {
+              select: { production_exceptions: { where: OPEN_INCIDENTS } },
+            },
+          },
+          skip: (page - 1) * limit,
+          take: limit,
+          orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+        }),
+        this.prisma.work_orders.count({ where }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+    return {
+      items: rows.map((row) => ({
+        workOrderId: row.id,
+        workOrderNo: row.work_order_no,
+        orderId: row.order_id,
+        ringItemId: row.ring_item_id,
+        attemptId: row.production_attempt_id,
+        status: row.status,
+        createdAt: row.created_at.toISOString(),
+        jewelerId: row.work_order_assignments[0]?.jeweler_user_id,
+        openIncidentCount: row._count.production_exceptions,
+      })),
+      page,
+      limit,
+      total,
+    };
+  }
+
+  async getManaged(workOrderId: string) {
+    const order = await this.prisma.work_orders.findFirst({
+      where: { id: workOrderId, ...SALES_WORK_ORDERS },
+      include: WORK_DETAIL_INCLUDE,
+    });
+    if (!order) throw new NotFoundException('Work Order not found');
+    return this.detail(order, true);
+  }
+
+  async getIncidentTarget(workOrderId: string, jewelerId?: string) {
+    const order = await this.prisma.work_orders.findFirst({
+      where: {
+        id: workOrderId,
+        ...SALES_WORK_ORDERS,
+        work_order_assignments: jewelerId
+          ? { some: { jeweler_user_id: jewelerId, status: 'ACTIVE' } }
+          : undefined,
+      },
+      select: {
+        order_id: true,
+        ring_item_id: true,
+        production_packages: {
+          select: {
+            ring_item_version_id: true,
+            design_locks: { select: { final_confirmation_id: true } },
+          },
+        },
+      },
+    });
+    if (!order?.production_packages) {
+      throw new NotFoundException('Work Order not found');
+    }
+    return {
+      orderId: order.order_id,
+      ringItemId: order.ring_item_id,
+      ringItemVersionId: order.production_packages.ring_item_version_id,
+      finalConfirmationId:
+        order.production_packages.design_locks.final_confirmation_id,
+    };
+  }
+
+  async findIncident(exceptionId: string) {
+    const row = await this.prisma.production_exceptions.findFirst({
+      where: {
+        id: exceptionId,
+        ...INCIDENTS,
+        work_orders: { is: SALES_WORK_ORDERS },
+      },
+    });
+    return row ? this.incidentRecord(row) : null;
+  }
+
+  reportIncident(input: ReportIncident, target: ProductionIncidentTarget) {
+    return this.prisma.$transaction(async (tx) => {
+      const work = await this.lockWork(
+        tx,
+        input.workOrderId,
+        input.jewelerId,
+        false,
+      );
+      const existing = await tx.production_exceptions.findUnique({
+        where: { id: input.requestId },
+      });
+      if (existing) {
+        if (
+          !PRODUCTION_INCIDENT_TYPES.some(
+            (type) => type === existing.exception_type,
+          ) ||
+          !matchesIncidentReport(this.incidentRecord(existing), input)
+        ) {
+          throw new ConflictException(
+            'The incident request ID is already in use',
+          );
+        }
+        return this.incidentRecord(existing);
+      }
+
+      const step = this.assertIncidentStep(work, input.stepId, target);
+      await this.requireNoOpenIncident(tx, work.id, step.id);
+      const { count } = await tx.production_exceptions.createMany({
+        skipDuplicates: true,
+        data: {
+          id: input.requestId,
+          work_order_id: work.id,
+          work_order_step_id: step.id,
+          production_attempt_id: work.production_attempt_id,
+          exception_type: input.exceptionType,
+          reason: input.evidence,
+          requested_by_user_id: input.jewelerId,
+          status: 'PENDING',
+        },
+      });
+      if (count !== 1) {
+        throw new ConflictException(
+          'The incident request ID is already in use',
+        );
+      }
+      const incident = await tx.production_exceptions.findUniqueOrThrow({
+        where: { id: input.requestId },
+      });
+      return this.incidentRecord(incident);
+    });
+  }
+
+  resolveIncident(input: ResolveIncident, target: ProductionIncidentTarget) {
+    return this.prisma.$transaction(async (tx) => {
+      const work = await this.lockWork(tx, input.workOrderId, undefined, false);
+      const row = await tx.production_exceptions.findFirst({
+        where: {
+          id: input.exceptionId,
+          work_order_id: work.id,
+          production_attempt_id: work.production_attempt_id,
+          ...INCIDENTS,
+        },
+      });
+      if (!row?.work_order_step_id) {
+        throw new NotFoundException('Production incident not found');
+      }
+      if (row.requested_by_user_id === input.managerId) {
+        throw new ForbiddenException(
+          'A second person must resolve the incident',
+        );
+      }
+      const existing = this.incidentRecord(row);
+      if (
+        row.status === 'RESOLVED' &&
+        matchesIncidentResolution(existing, input)
+      ) {
+        return existing;
+      }
+      if (row.status !== 'PENDING') {
+        throw new ConflictException(
+          'The production incident is no longer open',
+        );
+      }
+      this.assertIncidentStep(work, row.work_order_step_id, target);
+      const now = new Date();
+      const resolved = await tx.production_exceptions.update({
+        where: { id: row.id },
+        data: {
+          status: 'RESOLVED',
+          reviewed_by_user_id: input.managerId,
+          reviewed_at: now,
+          resolution_note: input.reason,
+          resolved_at: now,
+        },
+      });
+      return this.incidentRecord(resolved);
+    });
+  }
+
+  private assertIncidentStep(
+    work: WorkRow,
+    stepId: string,
+    target: ProductionIncidentTarget,
+  ) {
+    const step = this.requireStep(work, stepId);
+    const pkg = work.production_packages;
+    if (
+      work.status !== 'IN_PROGRESS' ||
+      work.production_attempts.status !== 'IN_PROGRESS' ||
+      work.order_id !== target.orderId ||
+      work.ring_item_id !== target.ringItemId ||
+      pkg?.status !== 'CURRENT' ||
+      pkg.design_locks.status !== 'ACTIVE' ||
+      pkg.design_locks.final_confirmation_id !== target.finalConfirmationId ||
+      pkg.ring_item_version_id !== target.ringItemVersionId ||
+      step.status !== 'PENDING' ||
+      work.work_order_steps.find((item) => item.status !== 'COMPLETED')?.id !==
+        step.id ||
+      this.completionIntent(step)
+    ) {
+      throw new ConflictException(
+        'The production step cannot accept this incident action',
+      );
+    }
+    return step;
+  }
+
+  private incidentRecord(row: WorkIncidentRow): ProductionIncidentRecord {
+    if (!row.work_order_step_id) {
+      throw new ConflictException('Production incident has no step');
+    }
+    return {
+      exceptionId: row.id,
+      workOrderId: row.work_order_id,
+      stepId: row.work_order_step_id,
+      exceptionType: row.exception_type,
+      evidence: row.reason,
+      status: row.status,
+      reportedBy: row.requested_by_user_id,
+      reviewedBy: row.reviewed_by_user_id ?? undefined,
+      createdAt: row.created_at.toISOString(),
+      resolution: row.resolution_note ?? undefined,
+      resolvedAt: row.resolved_at?.toISOString(),
+    };
+  }
+
+  private detail(work: WorkDetailRow, managed: boolean): ProductionWorkOrder {
+    const detail = this.response(work);
+    const incidents = work.production_exceptions.map((row) => {
+      const incident = this.incidentRecord(row);
+      const {
+        workOrderId: _workOrderId,
+        reportedBy,
+        reviewedBy,
+        ...visible
+      } = incident;
+      return managed ? { ...visible, reportedBy, reviewedBy } : visible;
+    });
+    const open = new Map(
+      incidents
+        .filter(({ status }) => status === 'PENDING')
+        .map(({ stepId, exceptionId }) => [stepId, exceptionId]),
+    );
+    return {
+      ...detail,
+      steps: detail.steps?.map((step) => {
+        const incidentId = open.get(step.stepId);
+        return incidentId
+          ? { ...step, blockedByIncident: true, activeIncidentId: incidentId }
+          : step;
+      }),
+      incidents,
+      ...(managed && {
+        packageVersion: work.production_packages?.package_version,
+        routeId: work.production_route_id,
+        routeVersion: work.route_version_no,
+        jewelerId: work.work_order_assignments[0]?.jeweler_user_id,
+      }),
+    };
   }
 
   async findCorrectionStartTarget(workOrderId: string, jewelerId: string) {
@@ -708,6 +1040,75 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     );
   }
 
+  beginMaterialStepCompletion(
+    workOrderId: string,
+    stepId: string,
+    jewelerId: string,
+    notes?: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const work = await this.lockWork(tx, workOrderId, jewelerId);
+      const condition = await this.step(tx, work, stepId, jewelerId, notes);
+      if (condition.completed) return { ...condition, firstAttempt: false };
+      const step = this.requireStep(work, stepId);
+      const data = this.stepData(step);
+      const intent = this.completionIntent(step);
+      const allocationIds = condition.materials.map(
+        ({ allocationId }) => allocationId,
+      );
+      if (
+        intent &&
+        !this.matchesCompletionIntent(intent, jewelerId, notes, allocationIds)
+      ) {
+        throw new ConflictException('A different step completion is pending');
+      }
+      await tx.work_order_steps.update({
+        where: { id: stepId },
+        data: {
+          step_data_json: {
+            ...data,
+            materialCompletion: {
+              jewelerId,
+              note: notes ?? null,
+              allocationIds,
+              retried: Boolean(intent),
+            },
+          },
+        },
+      });
+      return { ...condition, firstAttempt: !intent };
+    });
+  }
+
+  async releaseRejectedMaterialStepCompletion(
+    workOrderId: string,
+    stepId: string,
+    jewelerId: string,
+    notes?: string,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const work = await this.lockWork(tx, workOrderId, jewelerId, false);
+      const step = work.work_order_steps.find((item) => item.id === stepId);
+      if (!step || step.status !== 'PENDING') return;
+      const intent = this.completionIntent(step);
+      const allocationIds = readStepMaterials(step.step_snapshot_json).map(
+        ({ allocationId }) => allocationId,
+      );
+      if (
+        !intent ||
+        intent.retried !== false ||
+        !this.matchesCompletionIntent(intent, jewelerId, notes, allocationIds)
+      )
+        return;
+
+      const { materialCompletion: _intent, ...data } = this.stepData(step);
+      await tx.work_order_steps.update({
+        where: { id: stepId },
+        data: { step_data_json: data },
+      });
+    });
+  }
+
   completeStep(
     workOrderId: string,
     stepId: string,
@@ -718,6 +1119,24 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       const work = await this.lockWork(tx, workOrderId, jewelerId);
       const condition = await this.step(tx, work, stepId, jewelerId, notes);
       if (condition.completed) return condition.completed;
+      const step = this.requireStep(work, stepId);
+      const allocationIds = condition.materials.map(
+        ({ allocationId }) => allocationId,
+      );
+      if (
+        allocationIds.length &&
+        !this.matchesCompletionIntent(
+          this.completionIntent(step),
+          jewelerId,
+          notes,
+          allocationIds,
+        )
+      ) {
+        throw new ConflictException(
+          'The material step has no matching completion',
+        );
+      }
+      const { materialCompletion: _intent, ...data } = this.stepData(step);
       const now = new Date();
       await tx.work_order_steps.update({
         where: { id: stepId },
@@ -729,6 +1148,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           result: 'SUCCESS',
           note: notes ?? null,
           step_data_json: {
+            ...data,
             allocations: condition.materials.map(
               ({ allocationId, kind, quantity, certifiedGemstoneId }) => ({
                 allocationId,
@@ -749,6 +1169,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       await this.lockWorkAttempt(tx, workOrderId);
       const work = await this.lockWork(tx, workOrderId, jewelerId);
       if (work.status === 'COMPLETED') return this.response(work);
+      await this.requireNoOpenIncident(tx, work.id);
       if (
         work.status !== 'IN_PROGRESS' ||
         work.production_attempts.status !== 'IN_PROGRESS' ||
@@ -780,8 +1201,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     jewelerId: string,
     notes?: string,
   ): Promise<StepWork> {
-    const step = work.work_order_steps.find((item) => item.id === stepId);
-    if (!step) throw new NotFoundException('Production step not found');
+    const step = this.requireStep(work, stepId);
     const result = {
       orderId: work.order_id,
       ringItemId: work.ring_item_id,
@@ -813,8 +1233,63 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         'Production steps must follow the Work Order sequence',
       );
     }
+    await this.requireNoOpenIncident(tx, work.id, step.id);
     await this.requireSkills(tx, jewelerId, work);
     return result;
+  }
+
+  private async requireNoOpenIncident(
+    tx: Prisma.TransactionClient,
+    workOrderId: string,
+    stepId?: string,
+  ) {
+    const incident = await tx.production_exceptions.findFirst({
+      where: {
+        work_order_id: workOrderId,
+        ...OPEN_INCIDENTS,
+        ...(stepId && { work_order_step_id: stepId }),
+      },
+      select: { id: true },
+    });
+    if (incident) {
+      throw new ConflictException('Resolve the open production incident first');
+    }
+  }
+
+  private requireStep(work: WorkRow, stepId: string) {
+    const step = work.work_order_steps.find((item) => item.id === stepId);
+    if (!step) throw new NotFoundException('Production step not found');
+    return step;
+  }
+
+  private stepData(
+    step: WorkRow['work_order_steps'][number],
+  ): Prisma.JsonObject {
+    const data = step.step_data_json;
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  }
+
+  private completionIntent(step: WorkRow['work_order_steps'][number]) {
+    const intent = this.stepData(step).materialCompletion;
+    return intent && typeof intent === 'object' && !Array.isArray(intent)
+      ? intent
+      : undefined;
+  }
+
+  private matchesCompletionIntent(
+    intent: Prisma.JsonObject | undefined,
+    jewelerId: string,
+    notes: string | undefined,
+    allocationIds: readonly string[],
+  ) {
+    const stored = intent?.allocationIds;
+    return (
+      intent?.jewelerId === jewelerId &&
+      intent.note === (notes ?? null) &&
+      Array.isArray(stored) &&
+      stored.length === allocationIds.length &&
+      stored.every((id, position) => id === allocationIds[position])
+    );
   }
 
   private async requireSkills(
@@ -861,6 +1336,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     tx: Prisma.TransactionClient,
     workOrderId: string,
     jewelerId?: string,
+    requireCurrentPackage = true,
   ) {
     await tx.$queryRaw`SELECT id FROM production.work_orders WHERE id = ${workOrderId}::uuid FOR UPDATE`;
     const row = await tx.work_orders.findFirst({
@@ -879,8 +1355,9 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     });
     if (!row) throw new NotFoundException('Work Order not found');
     if (
-      row.production_packages?.status !== 'CURRENT' ||
-      row.production_packages.design_locks.status !== 'ACTIVE'
+      requireCurrentPackage &&
+      (row.production_packages?.status !== 'CURRENT' ||
+        row.production_packages.design_locks.status !== 'ACTIVE')
     ) {
       throw new ConflictException(
         'Work Order does not reference a current Production Package',

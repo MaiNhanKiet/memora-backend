@@ -7,6 +7,8 @@ import {
   type CreateWorkOrderRequest,
   type AssignWorkOrderRequest,
   type ListAssignedWorkOrdersRequest,
+  type ListManagedWorkOrdersRequest,
+  type ReportProductionExceptionRequest,
   type WorkOrderActorRequest,
   type CompleteWorkOrderStepRequest,
 } from '@app/contracts';
@@ -74,6 +76,24 @@ export class WorkOrdersGrpcClient
   completeWorkOrder(request: WorkOrderActorRequest) {
     return this.unary((metadata) =>
       this.service.completeWorkOrder(request, metadata),
+    );
+  }
+
+  listManagedWorkOrders(request: ListManagedWorkOrdersRequest) {
+    return this.unary((metadata) =>
+      this.service.listManagedWorkOrders(request, metadata),
+    );
+  }
+
+  getManagedWorkOrder(request: WorkOrderActorRequest) {
+    return this.unary((metadata) =>
+      this.service.getManagedWorkOrder(request, metadata),
+    );
+  }
+
+  reportProductionException(request: ReportProductionExceptionRequest) {
+    return this.unary((metadata) =>
+      this.service.reportProductionException(request, metadata),
     );
   }
 }

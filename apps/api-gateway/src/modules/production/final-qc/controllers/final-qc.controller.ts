@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -101,6 +102,19 @@ export class FinalQcController {
     @Param('exceptionId', ParseUUIDPipe) exceptionId: string,
     @Body() body: ResolveProductionExceptionDto,
   ) {
+    if (body.decision === 'RESUME') {
+      if (body.certifiedStoneDecisions !== undefined) {
+        throw new BadRequestException(
+          'Stone decisions are only allowed for REMAKE',
+        );
+      }
+      return this.client.resolveProductionException({
+        actor: toVerifiedActor(user),
+        exceptionId,
+        decision: body.decision,
+        reason: body.reason,
+      });
+    }
     return this.client.resolveProductionException({
       actor: toVerifiedActor(user),
       exceptionId,

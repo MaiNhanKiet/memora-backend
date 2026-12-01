@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsIn,
   IsInt,
@@ -8,8 +8,16 @@ import {
   IsUUID,
   Max,
   MaxLength,
+  Matches,
   Min,
+  ValidateIf,
 } from 'class-validator';
+import {
+  PRODUCTION_INCIDENT_TYPES,
+  WORK_ORDER_STATUSES,
+  type ProductionIncidentType,
+  type WorkOrderStatus,
+} from '@app/contracts';
 
 export class CreateWorkOrderDto {
   @ApiProperty({ format: 'uuid' })
@@ -57,6 +65,141 @@ export class AssignedWorkOrdersQueryDto {
   limit = 20;
 }
 
+export class ManagedWorkOrdersQueryDto {
+  @ApiPropertyOptional({ enum: WORK_ORDER_STATUSES })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @IsIn(WORK_ORDER_STATUSES)
+  status?: WorkOrderStatus;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @IsUUID()
+  jewelerId?: string;
+
+  @ApiPropertyOptional({ enum: ['true', 'false'] })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @IsIn(['true', 'false'])
+  hasOpenIncident?: 'true' | 'false';
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 2147483647, default: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  page = 1;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit = 20;
+}
+
+export class ReportProductionIncidentDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  requestId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  stepId!: string;
+
+  @ApiProperty({ enum: PRODUCTION_INCIDENT_TYPES })
+  @IsIn(PRODUCTION_INCIDENT_TYPES)
+  exceptionType!: ProductionIncidentType;
+
+  @ApiProperty({
+    maxLength: 1000,
+    description: 'Text description of the incident',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(1000)
+  evidence!: string;
+}
+
+export class ReportedProductionIncidentDto {
+  @ApiProperty({ format: 'uuid' })
+  exceptionId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  workOrderId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  stepId!: string;
+
+  @ApiProperty({ enum: ['PENDING', 'RESOLVED'] })
+  status!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+}
+
+export class ProductionIncidentDto {
+  @ApiProperty({ format: 'uuid' })
+  exceptionId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  stepId!: string;
+
+  @ApiProperty({ enum: PRODUCTION_INCIDENT_TYPES })
+  exceptionType!: string;
+
+  @ApiProperty({ enum: ['PENDING', 'RESOLVED'] })
+  status!: string;
+
+  @ApiProperty()
+  evidence!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Visible to managers' })
+  reportedBy?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Visible to managers' })
+  reviewedBy?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  resolvedAt?: string;
+
+  @ApiPropertyOptional()
+  resolution?: string;
+}
+
+export class ManagedWorkOrderSummaryDto {
+  @ApiProperty({ format: 'uuid' })
+  workOrderId!: string;
+
+  @ApiProperty()
+  workOrderNo!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  attemptId!: string;
+
+  @ApiProperty({ enum: WORK_ORDER_STATUSES })
+  status!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  jewelerId?: string;
+
+  @ApiProperty()
+  openIncidentCount!: number;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+}
+
 export class CompleteProductionStepDto {
   @ApiProperty({ enum: ['SUCCESS'] })
   @IsIn(['SUCCESS'])
@@ -87,6 +230,12 @@ export class ProductionStepDto {
 
   @ApiProperty()
   status!: string;
+
+  @ApiPropertyOptional()
+  blockedByIncident?: boolean;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  activeIncidentId?: string;
 }
 
 export class ProductionGemstoneDto {
@@ -145,6 +294,21 @@ export class ProductionWorkOrderDto {
 
   @ApiProperty({ type: [ProductionStepDto] })
   steps!: ProductionStepDto[];
+
+  @ApiPropertyOptional({ type: [ProductionIncidentDto] })
+  incidents?: ProductionIncidentDto[];
+
+  @ApiPropertyOptional({ description: 'Visible to managers' })
+  packageVersion?: number;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Visible to managers' })
+  routeId?: string;
+
+  @ApiPropertyOptional({ description: 'Visible to managers' })
+  routeVersion?: number;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Visible to managers' })
+  jewelerId?: string;
 }
 
 export class AssignedWorkOrdersDto {

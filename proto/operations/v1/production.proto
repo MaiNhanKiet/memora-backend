@@ -63,6 +63,9 @@ message ResolveProductionExceptionResponse {
   string new_attempt_id = 4;
   string work_order_id = 5;
   string work_order_status = 6;
+  optional string step_id = 7;
+  optional string status = 8;
+  optional string resolved_at = 9;
 }
 message FinalQcScrapMaterial {
   string allocation_id = 1;
@@ -173,6 +176,9 @@ service WorkOrdersService {
   rpc StartWorkOrder (WorkOrderActorRequest) returns (ProductionWorkOrder);
   rpc CompleteWorkOrderStep (CompleteWorkOrderStepRequest) returns (WorkOrderStepResponse);
   rpc CompleteWorkOrder (WorkOrderActorRequest) returns (ProductionWorkOrder);
+  rpc ListManagedWorkOrders (ListManagedWorkOrdersRequest) returns (ListManagedWorkOrdersResponse);
+  rpc GetManagedWorkOrder (WorkOrderActorRequest) returns (ProductionWorkOrder);
+  rpc ReportProductionException (ReportProductionExceptionRequest) returns (ReportProductionExceptionResponse);
 }
 
 message ProductionVersionRef {
@@ -243,6 +249,64 @@ message WorkOrderActorRequest {
   string work_order_id = 2;
 }
 
+message ListManagedWorkOrdersRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string status = 2;
+  optional string jeweler_id = 3;
+  optional bool has_open_incident = 4;
+  int32 page = 5;
+  int32 limit = 6;
+}
+
+message ManagedWorkOrderSummary {
+  string work_order_id = 1;
+  string work_order_no = 2;
+  string order_id = 3;
+  string ring_item_id = 4;
+  string attempt_id = 5;
+  string status = 6;
+  optional string jeweler_id = 7;
+  int32 open_incident_count = 8;
+  string created_at = 9;
+}
+
+message ListManagedWorkOrdersResponse {
+  repeated ManagedWorkOrderSummary items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
+
+message ReportProductionExceptionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string work_order_id = 2;
+  string step_id = 3;
+  string request_id = 4;
+  string exception_type = 5;
+  string evidence = 6;
+}
+
+message ReportProductionExceptionResponse {
+  string exception_id = 1;
+  string work_order_id = 2;
+  string step_id = 3;
+  string status = 4;
+  string created_at = 5;
+}
+
+message ProductionIncident {
+  string exception_id = 1;
+  string step_id = 2;
+  string exception_type = 3;
+  string status = 4;
+  string evidence = 5;
+  string created_at = 6;
+  optional string reported_by = 7;
+  optional string reviewed_by = 8;
+  optional string resolved_at = 9;
+  optional string resolution = 10;
+}
+
 message CompleteWorkOrderStepRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string work_order_id = 2;
@@ -258,6 +322,8 @@ message ProductionWorkStep {
   int32 sequence = 4;
   string status = 5;
   optional string instructions = 6;
+  optional bool blocked_by_incident = 7;
+  optional string active_incident_id = 8;
 }
 
 message ProductionWorkOrder {
@@ -276,6 +342,11 @@ message ProductionWorkOrder {
   string template_variant_id = 13;
   double target_size = 14;
   repeated ProductionWorkGemstone gemstones = 15;
+  repeated ProductionIncident incidents = 16;
+  optional int32 package_version = 17;
+  optional string route_id = 18;
+  optional int32 route_version = 19;
+  optional string jeweler_id = 20;
 }
 
 message ProductionWorkGemstone {

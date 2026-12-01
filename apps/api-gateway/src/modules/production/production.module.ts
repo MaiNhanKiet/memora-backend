@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ClientsModule } from '@nestjs/microservices';
 import { PRODUCTION_PACKAGE } from '@app/contracts';
 import { domainGrpcClientOptions } from '../../common/grpc/domain-grpc';
+import { IamClientsModule } from '../iam/clients/iam-clients.module';
+import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permission.resolver';
 import {
   PRODUCTION_GRPC_CLIENT,
   FinalQcGrpcClient,
@@ -9,9 +11,11 @@ import {
 import { FinalQcController } from './final-qc/controllers/final-qc.controller';
 import { WorkOrdersGrpcClient } from './work-orders/clients/work-orders-grpc.client';
 import { WorkOrdersController } from './work-orders/controllers/work-orders.controller';
+import { WorkOrderAccessService } from './work-orders/services/work-order-access.service';
 
 @Module({
   imports: [
+    IamClientsModule,
     ClientsModule.registerAsync([
       domainGrpcClientOptions({
         name: PRODUCTION_GRPC_CLIENT,
@@ -23,6 +27,11 @@ import { WorkOrdersController } from './work-orders/controllers/work-orders.cont
     ]),
   ],
   controllers: [FinalQcController, WorkOrdersController],
-  providers: [FinalQcGrpcClient, WorkOrdersGrpcClient],
+  providers: [
+    FinalQcGrpcClient,
+    WorkOrdersGrpcClient,
+    IamGrpcPermissionResolver,
+    WorkOrderAccessService,
+  ],
 })
 export class ProductionModule {}

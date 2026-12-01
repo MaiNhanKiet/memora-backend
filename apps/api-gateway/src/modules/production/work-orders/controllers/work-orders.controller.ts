@@ -18,6 +18,7 @@ import {
 import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
 import { WorkOrdersGrpcClient } from '../clients/work-orders-grpc.client';
 import {
   ApiCreateWorkOrder,
@@ -27,18 +28,56 @@ import {
   ApiStartWorkOrder,
   ApiStepWorkOrder,
   ApiCompleteWorkOrder,
+  ApiListManagedWorkOrders,
+  ApiReportProductionIncident,
 } from '../docs/work-orders.swagger';
 import {
   AssignWorkOrderDto,
   CreateWorkOrderDto,
   AssignedWorkOrdersQueryDto,
   CompleteProductionStepDto,
+  ManagedWorkOrdersQueryDto,
+  ReportProductionIncidentDto,
 } from '../dto/work-orders.dto';
+import { WorkOrderAccessService } from '../services/work-order-access.service';
 
 @ApiTags('production-work-orders')
 @Controller()
 export class WorkOrdersController {
-  constructor(private readonly workOrders: WorkOrdersGrpcClient) {}
+  constructor(
+    private readonly workOrders: WorkOrdersGrpcClient,
+    private readonly access: WorkOrderAccessService,
+  ) {}
+
+  @Get('admin/production/work-orders')
+  @Roles('MANAGER')
+  @RequirePermissions(PERMISSIONS.PRODUCTION_PLAN)
+  @ApiListManagedWorkOrders()
+  async listManaged(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Query() query: ManagedWorkOrdersQueryDto,
+  ) {
+    const result = await this.workOrders.listManagedWorkOrders({
+      actor: toVerifiedActor(user),
+      status: query.status,
+      jewelerId: query.jewelerId?.toLowerCase(),
+      hasOpenIncident:
+        query.hasOpenIncident === undefined
+          ? undefined
+          : query.hasOpenIncident === 'true',
+      page: query.page,
+      limit: query.limit,
+    });
+    return toPaginatedSuccessResponse({
+      data: result.items,
+      pagination: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: Math.ceil(result.total / result.limit),
+      },
+    });
+  }
 
   @Post('admin/production/work-orders')
   @Roles('MANAGER')
@@ -94,16 +133,37 @@ export class WorkOrdersController {
   }
 
   @Get('production/work-orders/:workOrderId')
-  @Roles('JEWELER')
-  @RequirePermissions(PERMISSIONS.PRODUCTION_STEP_EXECUTE)
   @ApiDetailsWorkOrder()
-  details(
+  async details(
     @CurrentUser() user: AuthenticatedPrincipal,
     @Param('workOrderId', ParseUUIDPipe) workOrderId: string,
   ) {
-    return this.workOrders.getAssignedWorkOrder({
+    const access = await this.access.detailAccess(user);
+    const request = {
       actor: toVerifiedActor(user),
       workOrderId: workOrderId.toLowerCase(),
+    };
+    return access === 'manager'
+      ? this.workOrders.getManagedWorkOrder(request)
+      : this.workOrders.getAssignedWorkOrder(request);
+  }
+
+  @Post('production/work-orders/:workOrderId/exceptions')
+  @Roles('JEWELER')
+  @RequirePermissions(PERMISSIONS.PRODUCTION_STEP_EXECUTE)
+  @ApiReportProductionIncident()
+  reportIncident(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('workOrderId', ParseUUIDPipe) workOrderId: string,
+    @Body() body: ReportProductionIncidentDto,
+  ) {
+    return this.workOrders.reportProductionException({
+      actor: toVerifiedActor(user),
+      workOrderId: workOrderId.toLowerCase(),
+      stepId: body.stepId,
+      requestId: body.requestId,
+      exceptionType: body.exceptionType,
+      evidence: body.evidence,
     });
   }
 
