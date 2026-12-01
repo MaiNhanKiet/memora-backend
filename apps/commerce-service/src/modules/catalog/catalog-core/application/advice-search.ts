@@ -3,9 +3,9 @@ import type {
   AdviceTemplateMaterial,
   SearchTemplatesForAdviceRequest,
 } from '@app/contracts';
-import type { ActiveAmounts } from '../../../pricing/pricing-core/application/pricing.service';
-import type { AvailableStock } from '../../../inventory/inventory-core/application/inventory.service';
-import type { AdviceTemplateRow } from '../infrastructure/catalog.repository';
+import type { ActiveAmounts } from '../../../pricing/pricing-core/application/pricing.repository';
+import type { AvailableStock } from '../../../inventory/inventory-core/application/inventory.repository';
+import type { AdviceTemplateRow } from './catalog.repository';
 
 export const ADVICE_DEFAULT_LIMIT = 4;
 export const ADVICE_MAX_LIMIT = 10;

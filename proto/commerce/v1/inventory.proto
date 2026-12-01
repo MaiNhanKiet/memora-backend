@@ -5,6 +5,9 @@ package memora.commerce.v1;
 import "common/v1/actor.proto";
 
 service InventoryService {
+  rpc AllocateProductionMaterials (AllocateProductionMaterialsRequest) returns (ProductionMaterialAllocations);
+  rpc ConsumeProductionMaterials (ConsumeProductionMaterialsRequest) returns (ProductionMaterialAllocations);
+  rpc WriteOffProductionMaterials (WriteOffProductionMaterialsRequest) returns (WriteOffProductionMaterialsResponse);
   rpc ListRingBlankStocks (ListRingBlankStocksRequest) returns (ListRingBlankStocksResponse);
   rpc ReceiveRingBlankStock (ReceiveRingBlankStockRequest) returns (StockLotResponse);
   rpc ListGemstoneBatches (ListGemstoneBatchesRequest) returns (ListGemstoneBatchesResponse);
@@ -21,6 +24,90 @@ service InventoryService {
 }
 
 // Common Stock Lot Response
+message AllocateProductionMaterialsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string ring_item_version_id = 4;
+  string attempt_id = 5;
+  string lock_id = 6;
+  PostScrapAllocation post_scrap = 7;
+}
+
+message CertifiedStoneDecision {
+  string source_allocation_id = 1;
+  string action = 2;
+  string inspection_note = 3;
+  string certificate_number = 4;
+  optional string replacement_gemstone_id = 5;
+}
+
+message PostScrapAllocation {
+  string exception_id = 1;
+  string source_attempt_id = 2;
+  string final_confirmation_id = 3;
+  repeated ProductionWriteOffMovement write_offs = 4;
+  repeated CertifiedStoneDecision certified_stone_decisions = 5;
+}
+
+message ConsumeProductionMaterialsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string attempt_id = 4;
+  repeated string allocation_ids = 5;
+}
+
+message ProductionWriteOffItem {
+  string allocation_id = 1;
+  int32 quantity = 2;
+}
+message ProductionWriteOffMovement {
+  string allocation_id = 1;
+  int32 quantity = 2;
+  string movement_id = 3;
+}
+message WriteOffProductionMaterialsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string ring_item_version_id = 4;
+  string final_confirmation_id = 5;
+  string attempt_id = 6;
+  string qc_result_id = 7;
+  string reason = 8;
+  string evidence_note = 9;
+  repeated ProductionWriteOffItem materials = 10;
+}
+message WriteOffProductionMaterialsResponse {
+  string attempt_id = 1;
+  string qc_result_id = 2;
+  repeated ProductionWriteOffMovement write_offs = 3;
+}
+
+message ProductionMaterialAllocation {
+  string allocation_id = 1;
+  string kind = 2;
+  int32 quantity = 3;
+  optional string certified_gemstone_id = 4;
+  CertifiedStoneAllocationProof certified_stone = 5;
+}
+
+message CertifiedStoneAllocationProof {
+  string source_allocation_id = 1;
+  string gemstone_slot_id = 2;
+  string locked_gemstone_id = 3;
+  string certified_gemstone_id = 4;
+  string locked_certificate_provider = 5;
+  string locked_certificate_number = 6;
+  string certificate_provider = 7;
+  string certificate_number = 8;
+}
+
+message ProductionMaterialAllocations {
+  repeated ProductionMaterialAllocation allocations = 1;
+}
+
 message StockLotResponse {
   string id = 1;
   string stock_code = 2;
@@ -151,6 +238,7 @@ message ListInventoryMovementsRequest {
   string movement_type = 3;
   int32 limit = 4;
   int32 offset = 5;
+  optional string production_attempt_id = 6;
 }
 
 message ListInventoryMovementsResponse {

@@ -1,0 +1,121 @@
+import type {
+  ApplyFinalQcDispositionResponse,
+  CertifiedStoneDecision,
+  FinalQcChecklist,
+  FinalQcQueueStatus,
+  GetOrderFinalQcProofResponse,
+  ListFinalQcQueueResponse,
+  FinalQcScrapDecision,
+  ProductionWriteOffItem,
+  ProductionWriteOffMovement,
+} from '@app/contracts';
+
+export const FINAL_QC_REPOSITORY = Symbol('FINAL_QC_REPOSITORY');
+
+export interface RecordFinalQcInput {
+  attemptId: string;
+  reviewerId: string;
+  workOrderId?: string;
+  result: 'PASS' | 'FAIL';
+  checklist: FinalQcChecklist;
+  notes?: string;
+}
+
+export interface FinalQcDispositionInput {
+  qcResultId: string;
+  managerId: string;
+  reason: string;
+}
+
+export interface ReworkFinalQcInput extends FinalQcDispositionInput {
+  stepId: string;
+}
+
+export interface ScrapFinalQcInput extends FinalQcDispositionInput {
+  evidenceNote: string;
+  materials: ProductionWriteOffItem[];
+}
+
+export interface ScrapDecision extends FinalQcScrapDecision {
+  workOrderId: string;
+  workOrderStatus: string;
+}
+
+export interface RemakeDecision {
+  newAttemptId: string;
+  managerId: string;
+  workOrder?: { id: string; status: string };
+}
+
+export interface ResolveScrapInput {
+  exceptionId: string;
+  managerId: string;
+  reason: string;
+  certifiedStoneDecisions: CertifiedStoneDecision[];
+}
+
+export interface ScrapRecovery extends RemakeDecision {
+  recoveryId: string;
+  writeOffs: ProductionWriteOffMovement[];
+  approvedSelections: CertifiedStoneDecision[][];
+}
+
+export interface FinalQcTarget {
+  attemptId: string;
+  orderId: string;
+  finalConfirmationId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+}
+
+export interface FinalQcRepository {
+  queue(
+    orderId: string | undefined,
+    page: number,
+    limit: number,
+    status: FinalQcQueueStatus,
+  ): Promise<ListFinalQcQueueResponse>;
+  findTarget(attemptId: string): Promise<FinalQcTarget>;
+  findDispositionTarget(qcResultId: string): Promise<FinalQcTarget>;
+  findScrapTarget(exceptionId: string): Promise<FinalQcTarget>;
+  beginScrapRecovery(
+    input: ResolveScrapInput,
+    target: FinalQcTarget,
+    sourceWorkOrderId: string,
+    canCreate: boolean,
+  ): Promise<ScrapRecovery>;
+  allowRecoveryReselection(
+    recoveryId: string,
+    selection: CertifiedStoneDecision[],
+  ): Promise<void>;
+  record(
+    input: RecordFinalQcInput,
+    target: FinalQcTarget,
+    canCreate: boolean,
+  ): Promise<string>;
+  applyDisposition(
+    input: ReworkFinalQcInput,
+    target: FinalQcTarget,
+    canCreate: boolean,
+  ): Promise<ApplyFinalQcDispositionResponse>;
+  beginRemake(
+    input: FinalQcDispositionInput,
+    target: FinalQcTarget,
+    sourceWorkOrderId: string,
+    canCreate: boolean,
+  ): Promise<RemakeDecision>;
+  beginScrap(
+    input: ScrapFinalQcInput,
+    target: FinalQcTarget,
+    canCreate: boolean,
+  ): Promise<ScrapDecision>;
+  completeScrap(
+    input: ScrapFinalQcInput,
+    target: FinalQcTarget,
+    writeOffs: ProductionWriteOffMovement[],
+  ): Promise<ScrapDecision>;
+  getProof(
+    orderId: string,
+    finalConfirmationId: string,
+  ): Promise<GetOrderFinalQcProofResponse>;
+}

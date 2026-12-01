@@ -4,6 +4,13 @@ import { IsIn, IsInt, IsOptional, IsUUID, Min } from 'class-validator';
 
 export class ListInventoryMovementsQueryDto {
   @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Filter by production attempt ID',
+  })
+  @IsOptional()
+  @IsUUID()
+  productionAttemptId?: string;
+  @ApiPropertyOptional({
     description: 'Filter by stock lot ID',
     example: '11111111-1111-1111-1111-111111111111',
   })
@@ -27,6 +34,8 @@ export class ListInventoryMovementsQueryDto {
       'RESERVATION',
       'ALLOCATION',
       'CONSUMPTION',
+      'CONSUME',
+      'WRITE_OFF',
       'RELEASE',
       'ADJUSTMENT',
     ],
@@ -38,6 +47,8 @@ export class ListInventoryMovementsQueryDto {
     'RESERVATION',
     'ALLOCATION',
     'CONSUMPTION',
+    'CONSUME',
+    'WRITE_OFF',
     'RELEASE',
     'ADJUSTMENT',
   ])

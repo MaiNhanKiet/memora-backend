@@ -1,0 +1,384 @@
+import type { Metadata } from '@grpc/grpc-js';
+import type { Observable } from 'rxjs';
+import type { VerifiedActor } from '../common/actor';
+import type {
+  CertifiedStoneDecision,
+  ProductionWriteOffItem,
+  ProductionWriteOffMovement,
+  ReplacementCertificate,
+} from '../commerce/inventory.grpc';
+
+export const PRODUCTION_PACKAGE = 'memora.production.v1';
+export const PRODUCTION_SERVICE_NAME = 'ProductionService';
+
+export interface ProductionVersionRef {
+  ringItemId: string;
+  ringItemVersionId: string;
+}
+
+export interface CreateProductionLockRequest {
+  orderId: string;
+  finalQuoteId: string;
+  finalConfirmationId: string;
+  items: ProductionVersionRef[];
+  digest: string;
+  invalidatedConfirmationIds?: string[];
+}
+
+export interface ProductionLockProof {
+  lockId: string;
+  orderId: string;
+  finalConfirmationId: string;
+  digest: string;
+  items: ProductionVersionRef[];
+}
+
+export interface GetWorkOrderStartProofRequest {
+  orderId: string;
+  workOrderId: string;
+}
+
+export interface WorkOrderStartProof {
+  orderId: string;
+  workOrderId: string;
+  lockId: string;
+  finalConfirmationId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+}
+
+export interface CreateWorkOrderRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  routeId: string;
+}
+
+export interface AssignWorkOrderRequest {
+  actor: VerifiedActor;
+  workOrderId: string;
+  jewelerUserId: string;
+  reason?: string;
+}
+
+export interface WorkOrderAssignmentResponse {
+  assignmentId: string;
+  status: string;
+  assignedAt: string;
+}
+
+export interface ListAssignedWorkOrdersRequest {
+  actor: VerifiedActor;
+  status?: string;
+  page: number;
+  limit: number;
+}
+
+export interface WorkOrderActorRequest {
+  actor: VerifiedActor;
+  workOrderId: string;
+}
+
+export interface CompleteWorkOrderStepRequest {
+  actor: VerifiedActor;
+  workOrderId: string;
+  stepId: string;
+  result: string;
+  note?: string;
+}
+
+export interface ProductionWorkStep {
+  stepId: string;
+  code: string;
+  name: string;
+  sequence: number;
+  status: string;
+  instructions?: string;
+}
+
+export interface ProductionWorkOrder {
+  workOrderId: string;
+  orderId: string;
+  ringItemId: string;
+  attemptId: string;
+  lockId: string;
+  packageId: string;
+  status: string;
+  attemptStatus: string;
+  startedAt?: string;
+  orderStatus?: string;
+  steps?: ProductionWorkStep[];
+  ringItemVersionId: string;
+  templateVariantId: string;
+  targetSize: number;
+  gemstones?: ProductionWorkGemstone[];
+}
+
+export interface ProductionWorkGemstone {
+  gemstoneOptionId: string;
+  certifiedGemstoneId?: string;
+  quantity: number;
+}
+
+export interface ListAssignedWorkOrdersResponse {
+  items: ProductionWorkOrder[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export interface WorkOrderStepResponse {
+  stepId: string;
+  status: string;
+  completedAt: string;
+}
+
+export const PRODUCTION_LOCK_SERVICE_NAME = 'ProductionLockService';
+
+export interface ProductionLockServiceClient {
+  createProductionLock(
+    request: CreateProductionLockRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionLockProof>;
+  getWorkOrderStartProof(
+    request: GetWorkOrderStartProofRequest,
+    metadata?: Metadata,
+  ): Observable<WorkOrderStartProof>;
+}
+
+export interface ProductionLockServiceHandler {
+  createProductionLock(
+    request: CreateProductionLockRequest,
+  ): Promise<ProductionLockProof>;
+  getWorkOrderStartProof(
+    request: GetWorkOrderStartProofRequest,
+  ): Promise<WorkOrderStartProof>;
+}
+
+export const WORK_ORDERS_SERVICE_NAME = 'WorkOrdersService';
+
+export interface WorkOrdersServiceClient {
+  createWorkOrder(
+    request: CreateWorkOrderRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionWorkOrder>;
+  assignWorkOrder(
+    request: AssignWorkOrderRequest,
+    metadata?: Metadata,
+  ): Observable<WorkOrderAssignmentResponse>;
+  listAssignedWorkOrders(
+    request: ListAssignedWorkOrdersRequest,
+    metadata?: Metadata,
+  ): Observable<ListAssignedWorkOrdersResponse>;
+  getAssignedWorkOrder(
+    request: WorkOrderActorRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionWorkOrder>;
+  startWorkOrder(
+    request: WorkOrderActorRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionWorkOrder>;
+  completeWorkOrderStep(
+    request: CompleteWorkOrderStepRequest,
+    metadata?: Metadata,
+  ): Observable<WorkOrderStepResponse>;
+  completeWorkOrder(
+    request: WorkOrderActorRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionWorkOrder>;
+}
+
+export interface WorkOrdersServiceHandler {
+  createWorkOrder(
+    request: CreateWorkOrderRequest,
+  ): Promise<ProductionWorkOrder>;
+  assignWorkOrder(
+    request: AssignWorkOrderRequest,
+  ): Promise<WorkOrderAssignmentResponse>;
+  listAssignedWorkOrders(
+    request: ListAssignedWorkOrdersRequest,
+  ): Promise<ListAssignedWorkOrdersResponse>;
+  getAssignedWorkOrder(
+    request: WorkOrderActorRequest,
+  ): Promise<ProductionWorkOrder>;
+  startWorkOrder(request: WorkOrderActorRequest): Promise<ProductionWorkOrder>;
+  completeWorkOrderStep(
+    request: CompleteWorkOrderStepRequest,
+  ): Promise<WorkOrderStepResponse>;
+  completeWorkOrder(
+    request: WorkOrderActorRequest,
+  ): Promise<ProductionWorkOrder>;
+}
+
+export const FINAL_QC_QUEUE_STATUSES = [
+  'AWAITING_QC',
+  'AWAITING_DISPOSITION',
+  'REWORK_IN_PROGRESS',
+  'REMAKE_IN_PROGRESS',
+  'SCRAP_PENDING',
+  'SCRAPPED',
+] as const;
+export type FinalQcQueueStatus = (typeof FINAL_QC_QUEUE_STATUSES)[number];
+
+export interface ListFinalQcQueueRequest {
+  actor: VerifiedActor;
+  orderId?: string;
+  page: number;
+  limit: number;
+  status?: FinalQcQueueStatus;
+}
+export interface FinalQcQueueItem {
+  orderId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+  attemptId: string;
+  workOrderId: string;
+  status?: FinalQcQueueStatus;
+  qcResultId?: string;
+  eligibleSteps?: FinalQcReworkStep[];
+  workOrderStatus?: string;
+  newAttemptId?: string;
+  newWorkOrderId?: string;
+  remakeReason?: string;
+  scrapEligibleMaterials?: FinalQcScrapEligibleMaterial[];
+  scrapDecision?: FinalQcScrapDecision;
+  scrapExceptionId?: string;
+  remakeStatus?:
+    'AVAILABLE' | 'PENDING' | 'PLANNED' | 'REQUIRES_MATERIAL_DECISION';
+  certifiedStones?: { sourceAllocationId: string; writtenOff: boolean }[];
+  certifiedStoneDecisions?: CertifiedStoneDecision[];
+}
+
+export interface ResolveProductionExceptionRequest {
+  actor: VerifiedActor;
+  exceptionId: string;
+  decision: 'REMAKE';
+  reason: string;
+  certifiedStoneDecisions?: CertifiedStoneDecision[];
+}
+
+export interface ResolveProductionExceptionResponse {
+  exceptionId: string;
+  decision: 'REMAKE';
+  sourceAttemptId: string;
+  newAttemptId: string;
+  workOrderId: string;
+  workOrderStatus: string;
+}
+export interface FinalQcScrapEligibleMaterial extends ProductionWriteOffItem {
+  kind: string;
+  stepCode: string;
+}
+export interface FinalQcScrapDecision {
+  reason: string;
+  evidenceNote: string;
+  materials: ProductionWriteOffItem[];
+  decidedAt: string;
+  completedAt?: string;
+  writeOffs?: ProductionWriteOffMovement[];
+}
+export interface FinalQcReworkStep {
+  stepId: string;
+  code: string;
+  name: string;
+}
+export interface ListFinalQcQueueResponse {
+  items: FinalQcQueueItem[];
+  page: number;
+  limit: number;
+  total: number;
+}
+export interface FinalQcChecklist {
+  design: boolean;
+  gemstone: boolean;
+  size: boolean;
+  finishing: boolean;
+  safety: boolean;
+}
+export interface RecordFinalQcRequest {
+  actor: VerifiedActor;
+  attemptId: string;
+  result: string;
+  checklist: FinalQcChecklist;
+  notes?: string;
+  workOrderId?: string;
+}
+export interface RecordFinalQcResponse {
+  qcResultId: string;
+  result: string;
+  orderStatus: string;
+}
+export type FinalQcDisposition = 'REWORK' | 'REMAKE' | 'SCRAP';
+
+export interface ApplyFinalQcDispositionRequest {
+  actor: VerifiedActor;
+  qcResultId: string;
+  disposition: FinalQcDisposition;
+  stepId?: string;
+  reason: string;
+  evidenceNote?: string;
+  materials?: ProductionWriteOffItem[];
+}
+export interface ApplyFinalQcDispositionResponse {
+  qcResultId: string;
+  disposition: FinalQcDisposition;
+  attemptId: string;
+  newAttemptId?: string;
+  workOrderId: string;
+  workOrderStatus: string;
+  attemptStatus?: 'SCRAPPED';
+  writeOffs?: ProductionWriteOffMovement[];
+}
+export interface GetOrderFinalQcProofRequest {
+  orderId: string;
+  finalConfirmationId: string;
+}
+export interface FinalQcProofItem {
+  ringItemId: string;
+  ringItemVersionId: string;
+  qcResultId: string;
+  replacementCertificates?: ReplacementCertificate[];
+}
+export interface GetOrderFinalQcProofResponse {
+  ready: boolean;
+  lockId?: string;
+  items?: FinalQcProofItem[];
+}
+export interface ProductionServiceHandler {
+  listFinalQcQueue(
+    request: ListFinalQcQueueRequest,
+  ): Promise<ListFinalQcQueueResponse>;
+  recordFinalQc(request: RecordFinalQcRequest): Promise<RecordFinalQcResponse>;
+  applyFinalQcDisposition(
+    request: ApplyFinalQcDispositionRequest,
+  ): Promise<ApplyFinalQcDispositionResponse>;
+  resolveProductionException(
+    request: ResolveProductionExceptionRequest,
+  ): Promise<ResolveProductionExceptionResponse>;
+  getOrderFinalQcProof(
+    request: GetOrderFinalQcProofRequest,
+  ): Promise<GetOrderFinalQcProofResponse>;
+}
+
+export interface ProductionServiceClient {
+  listFinalQcQueue(
+    request: ListFinalQcQueueRequest,
+    metadata?: Metadata,
+  ): Observable<ListFinalQcQueueResponse>;
+  recordFinalQc(
+    request: RecordFinalQcRequest,
+    metadata?: Metadata,
+  ): Observable<RecordFinalQcResponse>;
+  applyFinalQcDisposition(
+    request: ApplyFinalQcDispositionRequest,
+    metadata?: Metadata,
+  ): Observable<ApplyFinalQcDispositionResponse>;
+  resolveProductionException(
+    request: ResolveProductionExceptionRequest,
+    metadata?: Metadata,
+  ): Observable<ResolveProductionExceptionResponse>;
+  getOrderFinalQcProof(
+    request: GetOrderFinalQcProofRequest,
+    metadata?: Metadata,
+  ): Observable<GetOrderFinalQcProofResponse>;
+}

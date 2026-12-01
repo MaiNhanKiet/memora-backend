@@ -1,0 +1,341 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { parseVerifiedActor, requireUserActor } from '@app/common';
+import { isUUID } from 'class-validator';
+import { CERTIFIED_STONE_RECOVERY_ACTIONS } from '@app/contracts';
+import type {
+  AllocateProductionMaterialsRequest,
+  ConsumeProductionMaterialsRequest,
+  WriteOffProductionMaterialsRequest,
+  AllocateInventoryRequest,
+  AllocationResponse,
+  ConsumeInventoryRequest,
+  HoldInventoryRequest,
+  ReleaseInventoryRequest,
+  ReserveInventoryRequest,
+} from '@app/contracts';
+import { toAllocationResponse } from './inventory.mapper';
+import {
+  INVENTORY_REPOSITORY,
+  type InventoryRepository,
+} from './inventory.repository';
+
+@Injectable()
+export class ProductionMaterialsUseCases {
+  constructor(
+    @Inject(INVENTORY_REPOSITORY)
+    private readonly inventory: InventoryRepository,
+  ) {}
+
+  allocate(request: AllocateProductionMaterialsRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    if (
+      ![
+        request.orderId,
+        request.ringItemId,
+        request.ringItemVersionId,
+        request.attemptId,
+        request.lockId,
+      ].every((id) => isUUID(id))
+    ) {
+      throw new BadRequestException('Invalid production material allocation');
+    }
+    const recovery = request.postScrap;
+    if (recovery) {
+      const stones = recovery.certifiedStoneDecisions ?? [];
+      if (
+        ![
+          recovery.exceptionId,
+          recovery.sourceAttemptId,
+          recovery.finalConfirmationId,
+        ].every((id) => isUUID(id)) ||
+        recovery.sourceAttemptId === request.attemptId ||
+        !recovery.writeOffs?.length ||
+        recovery.writeOffs.some(
+          ({ movementId, allocationId, quantity }) =>
+            !isUUID(movementId) ||
+            !isUUID(allocationId) ||
+            !Number.isInteger(quantity) ||
+            quantity < 1,
+        ) ||
+        new Set(recovery.writeOffs.map(({ allocationId }) => allocationId))
+          .size !== recovery.writeOffs.length ||
+        new Set(stones.map(({ sourceAllocationId }) => sourceAllocationId))
+          .size !== stones.length ||
+        stones.some(
+          (stone) =>
+            !isUUID(stone.sourceAllocationId) ||
+            !CERTIFIED_STONE_RECOVERY_ACTIONS.includes(stone.action) ||
+            !stone.inspectionNote?.trim() ||
+            stone.inspectionNote.length > 1000 ||
+            !stone.certificateNumber?.trim() ||
+            stone.certificateNumber.length > 150 ||
+            (stone.action === 'REPLACE_EQUIVALENT'
+              ? !isUUID(stone.replacementGemstoneId)
+              : stone.replacementGemstoneId !== undefined),
+        )
+      ) {
+        throw new BadRequestException('Invalid post-scrap material allocation');
+      }
+    }
+    return this.inventory.allocateProductionMaterials(request, actor.userId);
+  }
+
+  consume(request: ConsumeProductionMaterialsRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    if (
+      !request.allocationIds?.length ||
+      new Set(request.allocationIds).size !== request.allocationIds.length ||
+      ![
+        request.orderId,
+        request.ringItemId,
+        request.attemptId,
+        ...request.allocationIds,
+      ].every((id) => isUUID(id))
+    ) {
+      throw new BadRequestException('Invalid production material consumption');
+    }
+    return this.inventory.consumeProductionMaterials(request, actor.userId);
+  }
+
+  writeOff(request: WriteOffProductionMaterialsRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    const reason = request.reason?.trim();
+    const evidenceNote = request.evidenceNote?.trim();
+    if (
+      !reason ||
+      reason.length > 1000 ||
+      !evidenceNote ||
+      evidenceNote.length > 1000 ||
+      ![
+        request.orderId,
+        request.ringItemId,
+        request.ringItemVersionId,
+        request.finalConfirmationId,
+        request.attemptId,
+        request.qcResultId,
+      ].every((id) => isUUID(id)) ||
+      !request.materials?.length ||
+      request.materials.some(
+        (item) =>
+          !isUUID(item.allocationId) ||
+          !Number.isInteger(item.quantity) ||
+          item.quantity <= 0 ||
+          item.quantity > 2147483647,
+      )
+    ) {
+      throw new BadRequestException('Invalid production write-off');
+    }
+    const materials = request.materials
+      .map((item) => ({
+        allocationId: item.allocationId.toLowerCase(),
+        quantity: item.quantity,
+      }))
+      .sort((a, b) => a.allocationId.localeCompare(b.allocationId));
+    if (
+      new Set(materials.map((item) => item.allocationId)).size !==
+      materials.length
+    ) {
+      throw new BadRequestException('Duplicate write-off allocation');
+    }
+    return this.inventory.writeOffProductionMaterials(
+      {
+        ...request,
+        qcResultId: request.qcResultId.toLowerCase(),
+        attemptId: request.attemptId.toLowerCase(),
+        reason,
+        evidenceNote,
+        materials,
+      },
+      actor.userId,
+    );
+  }
+}
+
+function mapAllocationTransitionError(
+  error: unknown,
+  invalidStatusMessage: string,
+): never {
+  if (error instanceof Error) {
+    if (error.message === 'ALLOCATION_NOT_FOUND') {
+      throw new NotFoundException(error.message);
+    }
+    if (error.message === 'INVALID_ALLOCATION_STATUS') {
+      throw new BadRequestException(invalidStatusMessage);
+    }
+  }
+  throw error;
+}
+
+@Injectable()
+export class HoldInventoryUseCase {
+  constructor(
+    @Inject(INVENTORY_REPOSITORY)
+    private readonly repository: InventoryRepository,
+  ) {}
+
+  async execute(request: HoldInventoryRequest): Promise<AllocationResponse> {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    if (!request.stockLotId && !request.certifiedGemstoneId) {
+      throw new BadRequestException(
+        'Either stockLotId or certifiedGemstoneId must be provided',
+      );
+    }
+
+    const quantity =
+      request.quantity && request.quantity > 0 ? request.quantity : 1;
+    const ttlMinutes =
+      request.ttlMinutes && request.ttlMinutes > 0 ? request.ttlMinutes : 60;
+    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+
+    try {
+      const created = await this.repository.holdInventory({
+        ringItemId: request.ringItemId,
+        stockLotId: request.stockLotId,
+        certifiedGemstoneId: request.certifiedGemstoneId,
+        quantity,
+        expiresAt,
+        allocatedByUserId: actor.userId,
+      });
+
+      return toAllocationResponse(created);
+    } catch (error) {
+      if (error instanceof Error) {
+        if (error.message === 'INVALID_CERTIFIED_ALLOCATION') {
+          throw new BadRequestException(
+            'An exact gemstone requires quantity 1 and cannot use a stock lot',
+          );
+        }
+        if (
+          error.message === 'STOCK_LOT_NOT_FOUND' ||
+          error.message === 'CERTIFIED_GEMSTONE_NOT_FOUND'
+        ) {
+          throw new NotFoundException(error.message);
+        }
+        if (
+          error.message === 'STOCK_INSUFFICIENT' ||
+          error.message === 'GEMSTONE_NOT_AVAILABLE'
+        ) {
+          throw new ConflictException(error.message);
+        }
+      }
+      throw error;
+    }
+  }
+}
+
+@Injectable()
+export class ReserveInventoryUseCase {
+  constructor(
+    @Inject(INVENTORY_REPOSITORY)
+    private readonly repository: InventoryRepository,
+  ) {}
+
+  async execute(request: ReserveInventoryRequest): Promise<AllocationResponse> {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+
+    try {
+      const updated = await this.repository.reserveInventory({
+        allocationId: request.allocationId,
+        allocatedByUserId: actor.userId,
+      });
+
+      return toAllocationResponse(updated);
+    } catch (error) {
+      mapAllocationTransitionError(
+        error,
+        'Allocation can only be reserved from HOLD status',
+      );
+    }
+  }
+}
+
+@Injectable()
+export class AllocateInventoryUseCase {
+  constructor(
+    @Inject(INVENTORY_REPOSITORY)
+    private readonly repository: InventoryRepository,
+  ) {}
+
+  async execute(
+    request: AllocateInventoryRequest,
+  ): Promise<AllocationResponse> {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    if (!request.productionAttemptId) {
+      throw new BadRequestException('productionAttemptId is required');
+    }
+
+    try {
+      const updated = await this.repository.allocateInventory({
+        allocationId: request.allocationId,
+        productionAttemptId: request.productionAttemptId,
+        allocatedByUserId: actor.userId,
+      });
+
+      return toAllocationResponse(updated);
+    } catch (error) {
+      mapAllocationTransitionError(
+        error,
+        'Allocation must be in HOLD or RESERVED status to allocate',
+      );
+    }
+  }
+}
+
+@Injectable()
+export class ConsumeInventoryUseCase {
+  constructor(
+    @Inject(INVENTORY_REPOSITORY)
+    private readonly repository: InventoryRepository,
+  ) {}
+
+  async execute(request: ConsumeInventoryRequest): Promise<AllocationResponse> {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+
+    try {
+      const updated = await this.repository.consumeInventory({
+        allocationId: request.allocationId,
+        allocatedByUserId: actor.userId,
+      });
+
+      return toAllocationResponse(updated);
+    } catch (error) {
+      mapAllocationTransitionError(
+        error,
+        'Allocation must be in ALLOCATED status to consume',
+      );
+    }
+  }
+}
+
+@Injectable()
+export class ReleaseInventoryUseCase {
+  constructor(
+    @Inject(INVENTORY_REPOSITORY)
+    private readonly repository: InventoryRepository,
+  ) {}
+
+  async execute(request: ReleaseInventoryRequest): Promise<AllocationResponse> {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+
+    try {
+      const updated = await this.repository.releaseInventory({
+        allocationId: request.allocationId,
+        reason: request.reason,
+        allocatedByUserId: actor.userId,
+      });
+
+      return toAllocationResponse(updated);
+    } catch (error) {
+      mapAllocationTransitionError(
+        error,
+        'Cannot release already consumed or released allocation',
+      );
+    }
+  }
+}

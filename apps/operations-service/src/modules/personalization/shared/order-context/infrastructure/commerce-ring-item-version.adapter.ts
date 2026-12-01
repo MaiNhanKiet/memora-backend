@@ -14,7 +14,10 @@ import { firstValueFrom, timeout, TimeoutError } from 'rxjs';
 import { INTERNAL_GRPC_AUTH_METADATA_KEY } from '@app/common';
 import {
   COMMERCE_ORDERING_SERVICE_NAME,
+  COMMERCE_RING_ITEM_REVIEW_SERVICE_NAME,
+  RingItemReviewTransition,
   type CommerceOrderingServiceClient,
+  type CommerceRingItemReviewServiceClient,
   type VerifiedActor,
 } from '@app/contracts';
 import { createOutgoingGrpcMetadata } from '@app/logger';
@@ -34,7 +37,7 @@ export const VERSION_STATUS_CONFLICT = 'VERSION_STATUS_CONFLICT';
 
 /**
  * Real RingItemVersionPort: Commerce `OrderingService.ListRingItemVersions` (caller's actor
- * forwarded) and `TransitionRingItemVersionStatus`, both with the Commerce internal secret.
+ * forwarded) and `RingItemReviewService.ApplyRingItemReviewTransition`, both with the Commerce internal secret.
  */
 @Injectable()
 export class CommerceRingItemVersionAdapter
@@ -42,6 +45,7 @@ export class CommerceRingItemVersionAdapter
 {
   private readonly logger = new Logger(CommerceRingItemVersionAdapter.name);
   private ordering!: CommerceOrderingServiceClient;
+  private review!: CommerceRingItemReviewServiceClient;
   private readonly internalSecret: string;
 
   constructor(
@@ -56,6 +60,9 @@ export class CommerceRingItemVersionAdapter
   onModuleInit(): void {
     this.ordering = this.client.getService<CommerceOrderingServiceClient>(
       COMMERCE_ORDERING_SERVICE_NAME,
+    );
+    this.review = this.client.getService<CommerceRingItemReviewServiceClient>(
+      COMMERCE_RING_ITEM_REVIEW_SERVICE_NAME,
     );
   }
 
@@ -88,12 +95,13 @@ export class CommerceRingItemVersionAdapter
   ): Promise<{ readonly status: string }> {
     try {
       const response = await firstValueFrom(
-        this.ordering
-          .transitionRingItemVersionStatus(
+        this.review
+          .applyRingItemReviewTransition(
             {
+              orderId: input.orderId,
+              ringItemId: input.ringItemId,
               ringItemVersionId: input.ringItemVersionId,
-              toStatus: input.toStatus,
-              expectedFromStatus: input.expectedFromStatus,
+              transition: RingItemReviewTransition[input.transition],
             },
             this.metadata(),
           )
@@ -105,6 +113,7 @@ export class CommerceRingItemVersionAdapter
       if (
         code === GrpcStatus.FAILED_PRECONDITION ||
         code === GrpcStatus.ABORTED ||
+        code === GrpcStatus.ALREADY_EXISTS ||
         code === GrpcStatus.NOT_FOUND
       ) {
         throw new ConflictException(VERSION_STATUS_CONFLICT);

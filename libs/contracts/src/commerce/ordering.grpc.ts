@@ -3,8 +3,103 @@
 import type { Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
 import type { VerifiedActor } from '../common/actor';
+import type { ReplacementCertificate } from './inventory.grpc';
 
 export const COMMERCE_ORDERING_SERVICE_NAME = 'OrderingService';
+
+export interface GetOrderProductionContextRequest {
+  orderId: string;
+}
+
+export interface ProductionOrderRing {
+  ringItemId: string;
+  ringItemVersionId: string;
+  ringTemplateId: string;
+  templateVariantId: string;
+  standardSize: number;
+  targetSize: number;
+  gemstones?: ProductionOrderGemstone[];
+}
+
+export interface ProductionOrderGemstone {
+  gemstoneOptionId: string;
+  certifiedGemstoneId?: string;
+  quantity: number;
+}
+
+export interface GetOrderProductionContextResponse {
+  status: string;
+  finalConfirmationId: string;
+  finalQuoteId: string;
+  items: ProductionOrderRing[];
+}
+
+export interface MarkOrderProductionStartedRequest {
+  orderId: string;
+  workOrderId: string;
+}
+
+export interface GetPickupOrderContextRequest {
+  orderId: string;
+}
+export interface PickupOrderRingVersion {
+  ringItemId: string;
+  ringItemVersionId: string;
+}
+export interface GetPickupOrderContextResponse {
+  orderId: string;
+  status: string;
+  fulfillmentMode: string;
+  ownerIdentityId: string;
+  recipientName?: string;
+  finalConfirmationId?: string;
+  items?: PickupOrderRingVersion[];
+  finalPaymentSatisfied: boolean;
+  invoiceIssued: boolean;
+  allNone: boolean;
+}
+export interface MarkOrderReadyForHandoverRequest {
+  orderId: string;
+  finalConfirmationId: string;
+}
+export interface CompleteOrderAfterHandoverRequest {
+  orderId: string;
+  ringItemId: string;
+  handoverId: string;
+}
+export interface OrderHandoverTransitionResponse {
+  orderId: string;
+  status: string;
+}
+export const COMMERCE_RING_ITEM_REVIEW_SERVICE_NAME = 'RingItemReviewService';
+
+export enum RingItemReviewTransition {
+  UNSPECIFIED = 0,
+  MARK_READY_FOR_REVIEW = 1,
+  SUBMIT_FOR_REVIEW = 2,
+  APPROVE_REVIEW = 3,
+  RETURN_TO_DRAFT = 4,
+  REQUEST_CHANGES = 5,
+}
+
+export interface ApplyRingItemReviewTransitionRequest {
+  readonly orderId: string;
+  readonly ringItemId: string;
+  readonly ringItemVersionId: string;
+  readonly transition: RingItemReviewTransition;
+}
+
+export interface ApplyRingItemReviewTransitionResponse {
+  readonly ringItemVersionId: string;
+  readonly status: string;
+}
+
+export interface CommerceRingItemReviewServiceClient {
+  applyRingItemReviewTransition(
+    request: ApplyRingItemReviewTransitionRequest,
+    metadata?: Metadata,
+  ): Observable<ApplyRingItemReviewTransitionResponse>;
+}
 
 export interface OrderPreP1Acknowledgement {
   noticeVersion: string;
@@ -96,7 +191,23 @@ export interface RingItemSummary {
   memoryEnabled: boolean;
 }
 
+export interface OrderNextPayment {
+  stage: string;
+  amountDue: number;
+  paidAmount: number;
+  orderTotal: number;
+  currency: string;
+  canPay: boolean;
+  expiresAt?: string;
+  pendingAttempt?: {
+    transactionId: string;
+    expiresAt?: string;
+  };
+}
+
 export interface GetOrderByIdResponse {
+  finalPaymentSatisfied?: boolean;
+  nextPayment?: OrderNextPayment;
   id: string;
   orderNo: string;
   status: string;
@@ -203,6 +314,7 @@ export interface AdminCustomerInfo {
 }
 
 export interface GetAdminOrderDetailsResponse {
+  attentionReason?: 'CERTIFIED_GEMSTONE_RESERVATION_REQUIRED';
   id: string;
   orderNo: string;
   status: string;
@@ -253,6 +365,7 @@ export interface GetRingItemDetailsResponse {
   memoryEnabled: boolean;
   maintenancePlan?: string;
   gemstones: RingItemGemstoneDetail[];
+  replacementCertificates?: ReplacementCertificate[];
   createdAt: string;
 }
 
@@ -600,6 +713,8 @@ export interface CreateRefundRequestMessage {
   reason: string;
   notes?: string;
   staffUserId?: string;
+  claimId?: string;
+  actor?: VerifiedActor;
 }
 
 export interface CreateRefundResponse {
@@ -665,6 +780,7 @@ export interface PayosWebhookRequest {
 
 export interface PayosWebhookResponse {
   success: boolean;
+  applied?: boolean;
   message: string;
   transactionId?: string;
   status?: string;
@@ -715,13 +831,6 @@ export const RING_ITEM_VERSION_STATUS_VALUES = [
   'CANCELLED',
 ] as const;
 
-export interface TransitionRingItemVersionStatusRequest {
-  ringItemVersionId: string;
-  toStatus: string;
-  expectedFromStatus?: string;
-  reason?: string;
-}
-
 export interface CreateRingItemVersionFromCurrentRequest {
   ringItemId: string;
   baseVersionId: string;
@@ -741,6 +850,21 @@ export interface RingItemVersionStatusResponse {
 }
 
 export interface OrderingServiceHandler {
+  getOrderProductionContext(
+    request: GetOrderProductionContextRequest,
+  ): Promise<GetOrderProductionContextResponse>;
+  markOrderProductionStarted(
+    request: MarkOrderProductionStartedRequest,
+  ): Promise<OrderHandoverTransitionResponse>;
+  getPickupOrderContext(
+    request: GetPickupOrderContextRequest,
+  ): Promise<GetPickupOrderContextResponse>;
+  markOrderReadyForHandover(
+    request: MarkOrderReadyForHandoverRequest,
+  ): Promise<OrderHandoverTransitionResponse>;
+  completeOrderAfterHandover(
+    request: CompleteOrderAfterHandoverRequest,
+  ): Promise<OrderHandoverTransitionResponse>;
   createOrder(request: CreateOrderRequest): Promise<CreateOrderResponse>;
   listOrders(request: ListOrdersRequest): Promise<ListOrdersResponse>;
   getOrderById(request: GetOrderByIdRequest): Promise<GetOrderByIdResponse>;
@@ -771,9 +895,6 @@ export interface OrderingServiceHandler {
   getOrderPersonalizationContext(
     request: GetOrderPersonalizationContextRequest,
   ): Promise<GetOrderPersonalizationContextResponse>;
-  transitionRingItemVersionStatus(
-    request: TransitionRingItemVersionStatusRequest,
-  ): Promise<RingItemVersionStatusResponse>;
   createRingItemVersionFromCurrent(
     request: CreateRingItemVersionFromCurrentRequest,
   ): Promise<RingItemVersionStatusResponse>;
@@ -811,6 +932,26 @@ export interface OrderingServiceHandler {
 }
 
 export interface CommerceOrderingServiceClient {
+  getOrderProductionContext(
+    request: GetOrderProductionContextRequest,
+    metadata?: Metadata,
+  ): Observable<GetOrderProductionContextResponse>;
+  markOrderProductionStarted(
+    request: MarkOrderProductionStartedRequest,
+    metadata?: Metadata,
+  ): Observable<OrderHandoverTransitionResponse>;
+  getPickupOrderContext(
+    request: GetPickupOrderContextRequest,
+    metadata?: Metadata,
+  ): Observable<GetPickupOrderContextResponse>;
+  markOrderReadyForHandover(
+    request: MarkOrderReadyForHandoverRequest,
+    metadata?: Metadata,
+  ): Observable<OrderHandoverTransitionResponse>;
+  completeOrderAfterHandover(
+    request: CompleteOrderAfterHandoverRequest,
+    metadata?: Metadata,
+  ): Observable<OrderHandoverTransitionResponse>;
   createOrder(
     request: CreateOrderRequest,
     metadata?: Metadata,
@@ -859,10 +1000,6 @@ export interface CommerceOrderingServiceClient {
     request: GetOrderPersonalizationContextRequest,
     metadata?: Metadata,
   ): Observable<GetOrderPersonalizationContextResponse>;
-  transitionRingItemVersionStatus(
-    request: TransitionRingItemVersionStatusRequest,
-    metadata?: Metadata,
-  ): Observable<RingItemVersionStatusResponse>;
   createRingItemVersionFromCurrent(
     request: CreateRingItemVersionFromCurrentRequest,
     metadata?: Metadata,

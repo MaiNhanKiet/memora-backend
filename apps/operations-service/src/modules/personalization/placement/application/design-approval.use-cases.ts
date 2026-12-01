@@ -88,9 +88,10 @@ export class ApproveDesignUseCase {
       placementHash,
     );
     const moved = await this.support.versions.transition({
+      orderId: item.orderId,
+      ringItemId: item.ringItemId,
       ringItemVersionId: item.versionId,
-      toStatus: 'READY_FOR_REVIEW',
-      expectedFromStatus: 'DRAFT',
+      transition: 'MARK_READY_FOR_REVIEW',
     });
     return transition(item, moved.status);
   }
@@ -132,9 +133,10 @@ export class SubmitDesignForReviewUseCase {
       throw placementErrors.conflict(PlacementReason.APPROVAL_REQUIRED);
     }
     const moved = await this.support.versions.transition({
+      orderId: item.orderId,
+      ringItemId: item.ringItemId,
       ringItemVersionId: item.versionId,
-      toStatus: 'SUBMITTED',
-      expectedFromStatus: 'READY_FOR_REVIEW',
+      transition: 'SUBMIT_FOR_REVIEW',
     });
     return transition(item, moved.status);
   }

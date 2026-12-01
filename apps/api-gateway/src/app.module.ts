@@ -21,6 +21,8 @@ import { OrderingModule } from './modules/ordering/ordering.module';
 import { PersonalizationModule } from './modules/personalization/personalization.module';
 import { MemoryModule } from './modules/memory/memory.module';
 import { PlatformModule } from './modules/platform/platform.module';
+import { ProductionModule } from './modules/production/production.module';
+import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 
 @Module({
   imports: [
@@ -53,6 +55,8 @@ import { PlatformModule } from './modules/platform/platform.module';
     PersonalizationModule,
     MemoryModule,
     PlatformModule,
+    ProductionModule,
+    FulfillmentModule,
   ],
   providers: [
     {

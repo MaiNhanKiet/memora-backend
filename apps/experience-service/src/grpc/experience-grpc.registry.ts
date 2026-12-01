@@ -8,4 +8,5 @@ export const EXPERIENCE_GRPC_PROTOS = [
   { package: 'memora.experience.v1', file: 'experience/v1/memory.proto' },
   { package: 'memora.experience.v1', file: 'experience/v1/knowledge.proto' },
   { package: 'memora.experience.v1', file: 'experience/v1/consultation.proto' },
+  { package: 'memora.experience.v1', file: 'experience/v1/platform.proto' },
 ] as const;

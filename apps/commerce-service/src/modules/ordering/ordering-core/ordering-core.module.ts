@@ -1,20 +1,140 @@
 import { Module } from '@nestjs/common';
-import { OrderingGrpcController } from './presentation/ordering.grpc.controller';
-import { OrderingService } from './application/ordering.service';
-import { OrderingRepository } from './infrastructure/ordering.repository';
+import { ORDER_HANDOVER_REPOSITORY } from './application/order-handover.repository';
+import { PRODUCTION_AUTHORIZATION_REPOSITORY } from './application/production-authorization.repository';
+import {
+  OPERATIONS_PRODUCTION_PROOFS,
+  ProductionAuthorizationUseCases,
+} from './application/production-authorization.use-cases';
+import { PrismaProductionAuthorizationRepository } from './infrastructure/prisma-production-authorization.repository';
+import {
+  OPERATIONS_ORDER_PROOFS,
+  OrderHandoverUseCases,
+} from './application/order-handover.use-cases';
+import { GrpcOperationsOrderProofs } from './infrastructure/grpc-operations-order-proofs';
+import { PrismaOrderHandoverRepository } from './infrastructure/prisma-order-handover.repository';
+import { OPERATIONS_CLAIM_ACCESS } from './application/operations-claim-access.port';
+import { GrpcOperationsClaimAccess } from './infrastructure/grpc-operations-claim-access';
+import {
+  AcceptServiceQuoteUseCase,
+  ListClaimQuotesUseCase,
+} from './application/claim-quote.use-cases';
+import { ApplyRingItemReviewTransitionUseCase } from './application/apply-ring-item-review-transition.use-case';
+import { CreateOrderUseCase } from './application/create-order.use-case';
+import {
+  ConfirmFinalQuoteUseCase,
+  CreateFinalQuoteUseCase,
+  PublishFinalQuoteUseCase,
+  RejectFinalQuoteUseCase,
+  UpdateFinalQuoteUseCase,
+} from './application/final-quote.use-cases';
+import {
+  CancelOrderUseCase,
+  UpdateOrderStatusUseCase,
+} from './application/order-lifecycle.use-cases';
+import {
+  GetAdminOrderDetailsUseCase,
+  GetOrderByIdUseCase,
+  GetOrderPersonalizationContextUseCase,
+  GetOrderTimelineUseCase,
+  ListAdminOrdersUseCase,
+  ListOrdersUseCase,
+} from './application/order-query.use-cases';
+import {
+  GetOrderFinalConfirmationsUseCase,
+  GetOrderQuoteByIdUseCase,
+  ListOrderQuotesUseCase,
+} from './application/order-quote-query.use-cases';
+import { ORDERING_REPOSITORY } from './application/ordering.repository';
+import {
+  CreateRefundRequestUseCase,
+  GetOrderInvoiceUseCase,
+  GetOrderPaymentByIdUseCase,
+  GetPaymentReceiptUseCase,
+  ListOrderPaymentsUseCase,
+} from './application/payment-query-and-refund.use-cases';
+import {
+  CreateClaimPaymentLinkUseCase,
+  CreateOrderPaymentLinkUseCase,
+  ProcessPayosWebhookUseCase,
+  ReconcilePaymentTransactionUseCase,
+} from './application/payos-payment.use-cases';
+import { PAYOS_GATEWAY } from './application/payos.gateway';
+import {
+  GetRingItemDetailsUseCase,
+  ListRingItemVersionsUseCase,
+  UpdateCurrentRingItemVersionUseCase,
+} from './application/ring-item.use-cases';
 import { PayosProvider } from './infrastructure/payment/payos.provider';
-import { RingItemVersionLifecycleService } from './application/ring-item-version-lifecycle.service';
-import { RingItemVersionRepository } from './infrastructure/ring-item-version.repository';
+import { PrismaOrderingRepository } from './infrastructure/prisma-ordering.repository';
+import { OrderingGrpcController } from './presentation/ordering.grpc.controller';
+import { CreateRingItemVersionFromCurrentUseCase } from './application/create-ring-item-version-from-current.use-case';
+import { RING_ITEM_VERSION_REPOSITORY } from './application/ring-item-version.repository';
+import { PrismaRingItemVersionRepository } from './infrastructure/prisma-ring-item-version.repository';
 
 @Module({
   controllers: [OrderingGrpcController],
   providers: [
-    OrderingService,
-    OrderingRepository,
+    ProductionAuthorizationUseCases,
+    GrpcOperationsOrderProofs,
+    {
+      provide: PRODUCTION_AUTHORIZATION_REPOSITORY,
+      useClass: PrismaProductionAuthorizationRepository,
+    },
+    {
+      provide: OPERATIONS_PRODUCTION_PROOFS,
+      useExisting: GrpcOperationsOrderProofs,
+    },
+    OrderHandoverUseCases,
+    {
+      provide: ORDER_HANDOVER_REPOSITORY,
+      useClass: PrismaOrderHandoverRepository,
+    },
+    {
+      provide: OPERATIONS_ORDER_PROOFS,
+      useExisting: GrpcOperationsOrderProofs,
+    },
+    { provide: OPERATIONS_CLAIM_ACCESS, useClass: GrpcOperationsClaimAccess },
+    ApplyRingItemReviewTransitionUseCase,
+    CreateRingItemVersionFromCurrentUseCase,
+    {
+      provide: RING_ITEM_VERSION_REPOSITORY,
+      useClass: PrismaRingItemVersionRepository,
+    },
+    CreateOrderUseCase,
+    ListOrdersUseCase,
+    GetOrderByIdUseCase,
+    GetOrderTimelineUseCase,
+    ListAdminOrdersUseCase,
+    GetAdminOrderDetailsUseCase,
+    GetOrderPersonalizationContextUseCase,
+    GetRingItemDetailsUseCase,
+    ListRingItemVersionsUseCase,
+    UpdateCurrentRingItemVersionUseCase,
+    UpdateOrderStatusUseCase,
+    CancelOrderUseCase,
+    ListOrderQuotesUseCase,
+    GetOrderQuoteByIdUseCase,
+    GetOrderFinalConfirmationsUseCase,
+    CreateFinalQuoteUseCase,
+    UpdateFinalQuoteUseCase,
+    PublishFinalQuoteUseCase,
+    ConfirmFinalQuoteUseCase,
+    RejectFinalQuoteUseCase,
+    ListClaimQuotesUseCase,
+    AcceptServiceQuoteUseCase,
+    ListOrderPaymentsUseCase,
+    GetOrderPaymentByIdUseCase,
+    GetPaymentReceiptUseCase,
+    GetOrderInvoiceUseCase,
+    CreateRefundRequestUseCase,
+    CreateOrderPaymentLinkUseCase,
+    ProcessPayosWebhookUseCase,
+    ReconcilePaymentTransactionUseCase,
+    CreateClaimPaymentLinkUseCase,
     PayosProvider,
-    RingItemVersionLifecycleService,
-    RingItemVersionRepository,
+    { provide: PAYOS_GATEWAY, useExisting: PayosProvider },
+    { provide: ORDERING_REPOSITORY, useClass: PrismaOrderingRepository },
   ],
-  exports: [OrderingService, OrderingRepository, PayosProvider],
+  exports: [ORDERING_REPOSITORY, PAYOS_GATEWAY, PayosProvider],
 })
 export class OrderingCoreModule {}
