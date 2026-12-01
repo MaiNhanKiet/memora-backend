@@ -93,7 +93,7 @@ export class CaptureSessionResponseDto {
     type: String,
     example: 'WORKER_UNAVAILABLE',
     description:
-      'Set when sourceStatus is PROCESSING_FAILED. WORKER_UNAVAILABLE / WORKER_UNAUTHORIZED: retry (PERSO-040); other codes: capture again',
+      'Set when sourceStatus is PROCESSING_FAILED. WORKER_UNAVAILABLE / WORKER_UNAUTHORIZED / QUEUE_UNAVAILABLE: retry (PERSO-040); other codes: capture again',
   })
   sourceFailureCode!: string | null;
 
