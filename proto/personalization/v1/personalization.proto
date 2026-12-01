@@ -414,3 +414,134 @@ message CompleteSoundwaveUploadResponse {
   // ACCEPTED | PROCESSING | READY | PROCESSING_FAILED
   string status = 3;
 }
+
+// PERSO-015..019 (approved 2026-11-30). The Gateway checks DESIGN_SUBMIT_OWN and fills `actor`.
+// Owner only: a foreign or missing order is NOT_FOUND ORDER_NOT_FOUND, a ring item outside the order is NOT_FOUND RING_ITEM_NOT_FOUND.
+// ALREADY_EXISTS (Gateway 409): PLACEMENT_NOT_APPLICABLE, VERSION_NOT_EDITABLE, SOURCE_NOT_READY, ENGRAVING_SPEC_MISSING,
+// PLACEMENT_NOT_FOUND, PLACEMENT_CHANGED, ARTWORK_NOT_ACCEPTED, APPROVAL_REQUIRED, VERSION_STATUS_CONFLICT.
+// INVALID_ARGUMENT: SOUNDWAVE_TRANSFORM_NOT_ALLOWED (400), PLACEMENT_INVALID:<CODE>[,<CODE>...] (Gateway 422, violation codes after the colon).
+// UNAVAILABLE COMMERCE_UNAVAILABLE (503).
+service DesignPlacementService {
+  rpc GetPlacement (GetPlacementRequest) returns (PlacementView);
+  // Dry run: stores nothing. Violations are data, not an error.
+  rpc ValidatePlacement (ValidatePlacementRequest) returns (ValidatePlacementResponse);
+  rpc SavePlacement (SavePlacementRequest) returns (PlacementView);
+  rpc ApproveDesign (ApproveDesignRequest) returns (DesignTransitionResponse);
+  rpc SubmitDesignForReview (SubmitDesignForReviewRequest) returns (DesignTransitionResponse);
+}
+
+message GetPlacementRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+}
+
+// Customer input. FINGERPRINT: surface_id? center_u_mm? center_angle_deg? center_v_mm size_mm rotation_deg.
+// SOUNDWAVE: only segment_start_ms; any FINGERPRINT field present is INVALID_ARGUMENT SOUNDWAVE_TRANSFORM_NOT_ALLOWED.
+message PlacementInput {
+  optional string surface_id = 1;
+  optional double center_u_mm = 2;
+  optional double center_angle_deg = 3;
+  optional double center_v_mm = 4;
+  optional double size_mm = 5;
+  optional double rotation_deg = 6;
+  optional int32 segment_start_ms = 7;
+}
+
+message ValidatePlacementRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  PlacementInput placement = 4;
+}
+
+message SavePlacementRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  PlacementInput placement = 4;
+}
+
+message PlacementViolation {
+  string code = 1;
+  string message = 2;
+}
+
+message ValidatePlacementResponse {
+  bool valid = 1;
+  repeated PlacementViolation violations = 2;
+  // Only when valid.
+  optional string placement_hash = 3;
+}
+
+message PlacementSurface {
+  string surface_id = 1;
+  // PLANE | CYLINDER | UNROLLED_ARC
+  string surface_type = 2;
+}
+
+message PlacementDefault {
+  optional double center_u_mm = 1;
+  double center_v_mm = 2;
+  double size_mm = 3;
+  double rotation_deg = 4;
+}
+
+message PlacementConstraints {
+  repeated PlacementSurface surfaces = 1;
+  optional double size_min_mm = 2;
+  optional double size_max_mm = 3;
+  optional double rotation_min_deg = 4;
+  optional double rotation_max_deg = 5;
+  optional PlacementDefault default_placement = 6;
+  string mapping_version = 7;
+  string constraints_hash = 8;
+}
+
+message StoredPlacement {
+  string surface_id = 1;
+  string surface_type = 2;
+  optional double center_u_mm = 3;
+  optional double center_angle_deg = 4;
+  double center_v_mm = 5;
+  double size_mm = 6;
+  double rotation_deg = 7;
+  optional int32 segment_start_ms = 8;
+  optional int32 segment_end_ms = 9;
+  string placement_hash = 10;
+  // ISO-8601 UTC.
+  string updated_at = 11;
+}
+
+message PlacementView {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+  // FINGERPRINT | SOUNDWAVE
+  string personalization_package = 3;
+  string version_status = 4;
+  string source_id = 5;
+  bool editable = 6;
+  PlacementConstraints constraints = 7;
+  optional StoredPlacement placement = 8;
+}
+
+message ApproveDesignRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string ring_item_version_id = 4;
+  string placement_hash = 5;
+}
+
+message SubmitDesignForReviewRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string ring_item_version_id = 4;
+}
+
+message DesignTransitionResponse {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+  string status = 3;
+}

@@ -18,6 +18,16 @@ import {
 } from '@app/common';
 import {
   PERSONALIZATION_CONSENT_SERVICE_NAME,
+  PERSONALIZATION_DESIGN_PLACEMENT_SERVICE_NAME,
+  type ApproveDesignRequest,
+  type DesignTransitionResponse,
+  type GetPlacementRequest,
+  type PersonalizationDesignPlacementServiceClient,
+  type PlacementView,
+  type SavePlacementRequest,
+  type SubmitDesignForReviewRequest,
+  type ValidatePlacementRequest,
+  type ValidatePlacementResponse,
   PERSONALIZATION_FINGERPRINT_CAPTURE_SERVICE_NAME,
   PERSONALIZATION_SOUNDWAVE_UPLOAD_SERVICE_NAME,
   PERSONALIZATION_SOURCE_SERVICE_NAME,
@@ -75,6 +85,10 @@ const UNPROCESSABLE_REASONS: readonly string[] = [
 ];
 /** PERSO-031: no style list from the worker and nothing cached. Answered 503 with this reason. */
 const WORKER_UNAVAILABLE_REASON = 'PROCESSING_WORKER_UNAVAILABLE';
+/** PERSO-016: the placement breaks the template constraints. INVALID_ARGUMENT, answered 422. */
+const PLACEMENT_INVALID_REASON = 'PLACEMENT_INVALID';
+/** PERSO-015..019: Commerce did not answer. UNAVAILABLE, answered 503 with this reason. */
+const COMMERCE_UNAVAILABLE_REASON = 'COMMERCE_UNAVAILABLE';
 
 /**
  * Gateway client for `memora.personalization.v1.ConsentService` and
@@ -91,6 +105,7 @@ export class PersonalizationGrpcClient
   private captureService!: PersonalizationFingerprintCaptureServiceClient;
   private sourceService!: PersonalizationSourceServiceClient;
   private soundwaveUploadService!: SoundwaveUploadServiceClient;
+  private placementService!: PersonalizationDesignPlacementServiceClient;
 
   constructor(
     @Inject(OPERATIONS_PERSONALIZATION_GRPC_CLIENT)
@@ -118,6 +133,10 @@ export class PersonalizationGrpcClient
     this.soundwaveUploadService =
       this.grpcClient.getService<SoundwaveUploadServiceClient>(
         PERSONALIZATION_SOUNDWAVE_UPLOAD_SERVICE_NAME,
+      );
+    this.placementService =
+      this.grpcClient.getService<PersonalizationDesignPlacementServiceClient>(
+        PERSONALIZATION_DESIGN_PLACEMENT_SERVICE_NAME,
       );
   }
 
@@ -297,6 +316,42 @@ export class PersonalizationGrpcClient
     );
   }
 
+  getPlacement(request: GetPlacementRequest): Promise<PlacementView> {
+    return this.unary((metadata) =>
+      this.placementService.getPlacement(request, metadata),
+    );
+  }
+
+  validatePlacement(
+    request: ValidatePlacementRequest,
+  ): Promise<ValidatePlacementResponse> {
+    return this.unary((metadata) =>
+      this.placementService.validatePlacement(request, metadata),
+    );
+  }
+
+  savePlacement(request: SavePlacementRequest): Promise<PlacementView> {
+    return this.unary((metadata) =>
+      this.placementService.savePlacement(request, metadata),
+    );
+  }
+
+  approveDesign(
+    request: ApproveDesignRequest,
+  ): Promise<DesignTransitionResponse> {
+    return this.unary((metadata) =>
+      this.placementService.approveDesign(request, metadata),
+    );
+  }
+
+  submitDesignForReview(
+    request: SubmitDesignForReviewRequest,
+  ): Promise<DesignTransitionResponse> {
+    return this.unary((metadata) =>
+      this.placementService.submitDesignForReview(request, metadata),
+    );
+  }
+
   /**
    * Consent and capture contract: FAILED_PRECONDITION and ALREADY_EXISTS are 409 (the shared
    * mapper turns FAILED_PRECONDITION into 412), deadline is 503. The Operations
@@ -324,11 +379,23 @@ export class PersonalizationGrpcClient
     ) {
       return unprocessable(readReason(error));
     }
+    if (grpcStatus === GrpcStatus.INVALID_ARGUMENT) {
+      const violations = parsePlacementViolations(readReason(error));
+      if (violations !== undefined) {
+        return placementInvalid(violations);
+      }
+    }
     if (
       grpcStatus === GrpcStatus.UNAVAILABLE &&
       readReason(error) === WORKER_UNAVAILABLE_REASON
     ) {
       return unavailable(WORKER_UNAVAILABLE_REASON);
+    }
+    if (
+      grpcStatus === GrpcStatus.UNAVAILABLE &&
+      readReason(error) === COMMERCE_UNAVAILABLE_REASON
+    ) {
+      return unavailable(COMMERCE_UNAVAILABLE_REASON);
     }
     if (grpcStatus === GrpcStatus.FAILED_PRECONDITION) {
       return conflict(readReason(error));
@@ -355,6 +422,36 @@ function unprocessable(message: string): HttpException {
       statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
       code: ERROR_CODES.BAD_REQUEST,
       message,
+    },
+    HttpStatus.UNPROCESSABLE_ENTITY,
+  );
+}
+
+/**
+ * PERSO-016: Operations sends `PLACEMENT_INVALID:CODE1,CODE2` as INVALID_ARGUMENT.
+ * Returns the violation codes, or undefined when the reason is not that prefix.
+ */
+export function parsePlacementViolations(reason: string): string[] | undefined {
+  const prefix = `${PLACEMENT_INVALID_REASON}:`;
+  if (!reason.startsWith(prefix)) {
+    return undefined;
+  }
+  const codes = reason
+    .slice(prefix.length)
+    .split(',')
+    .map((code) => code.trim())
+    .filter((code) => /^[A-Z][A-Z0-9_]{0,63}$/.test(code));
+  return codes;
+}
+
+/** 422 with code BAD_REQUEST, message PLACEMENT_INVALID and the violation codes in `details`. */
+export function placementInvalid(violations: string[]): HttpException {
+  return new HttpException(
+    {
+      statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+      code: ERROR_CODES.BAD_REQUEST,
+      message: PLACEMENT_INVALID_REASON,
+      details: [{ field: 'placement', messages: violations }],
     },
     HttpStatus.UNPROCESSABLE_ENTITY,
   );

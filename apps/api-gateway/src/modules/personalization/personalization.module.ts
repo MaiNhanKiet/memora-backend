@@ -8,6 +8,7 @@ import {
 } from './clients/personalization-grpc.client';
 import { ConsentController } from './consent/controllers/consent.controller';
 import { FingerprintCaptureController } from './fingerprint-capture/controllers/fingerprint-capture.controller';
+import { PlacementController } from './placement/controllers/placement.controller';
 import { FingerprintArtworkController } from './sources/controllers/fingerprint-artwork.controller';
 import { FingerprintFramesController } from './sources/controllers/fingerprint-frames.controller';
 import { SoundwaveStylesController } from './sources/controllers/soundwave-styles.controller';
@@ -34,6 +35,7 @@ import { SourcesController } from './sources/controllers/sources.controller';
     SoundwaveStylesController,
     FingerprintFramesController,
     FingerprintArtworkController,
+    PlacementController,
   ],
   providers: [PersonalizationGrpcClient],
   exports: [PersonalizationGrpcClient],
