@@ -164,3 +164,41 @@ export function ApiCloseCaptureSessionDocs() {
     }),
   );
 }
+
+export function ApiRetrySourceProcessingDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PERSO-040] Re-run processing of a failed fingerprint source',
+      description:
+        'Requires Bearer auth and permission SOURCE_CAPTURE. For a temporary processing failure: the stored image is processed again, at most 3 times per source. For a bad image open a new capture session instead. The sourceId is acceptedSourceId of the capture session.',
+    }),
+    ApiBearerAuth(),
+    ApiBadRequestResponse({ description: 'Validation failed' }),
+    ApiUnauthorizedResponse({ description: 'Missing or invalid credentials' }),
+    ApiForbiddenResponse({ description: 'Missing SOURCE_CAPTURE' }),
+    ApiNotFoundResponse({ description: 'SOURCE_NOT_FOUND' }),
+    ApiConflictResponse({
+      description:
+        'SOURCE_NOT_READY, CONSENT_NOT_ACCEPTED, SESSION_ALREADY_OPEN or RETRY_LIMIT_REACHED',
+    }),
+    ApiServiceUnavailableResponse({ description: 'Operations is unavailable' }),
+  );
+}
+
+export function ApiListOrderCaptureSessionsDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PERSO-043] List the capture sessions of an order',
+      description:
+        'Requires Bearer auth and permission SOURCE_CAPTURE. Newest first, at most 50, same body as PERSO-006 including sourceStatus. No images or files.',
+    }),
+    ApiBearerAuth(),
+    ApiBadRequestResponse({ description: 'Validation failed' }),
+    ApiUnauthorizedResponse({ description: 'Missing or invalid credentials' }),
+    ApiForbiddenResponse({ description: 'Missing SOURCE_CAPTURE' }),
+    ApiNotFoundResponse({ description: 'ORDER_NOT_FOUND' }),
+    ApiServiceUnavailableResponse({
+      description: 'Operations or Commerce is unavailable',
+    }),
+  );
+}

@@ -56,7 +56,11 @@ import {
   type CreateCaptureSessionRequest,
   type GetCaptureAttemptImageRequest,
   type GetCaptureSessionRequest,
+  type ListOrderCaptureSessionsRequest,
+  type ListOrderCaptureSessionsResponse,
   type GetSourceProcessingRequest,
+  type RetrySourceProcessingRequest,
+  type ApproveFingerprintRecaptureRequest,
   type ListConsentsRequest,
   type ListOrderSourcesRequest,
   type ListOrderSourcesResponse,
@@ -166,6 +170,14 @@ export class PersonalizationGrpcClient
     );
   }
 
+  listOrderCaptureSessions(
+    request: ListOrderCaptureSessionsRequest,
+  ): Promise<ListOrderCaptureSessionsResponse> {
+    return this.unary((metadata) =>
+      this.captureService.listOrderCaptureSessions(request, metadata),
+    );
+  }
+
   getCaptureSession(
     request: GetCaptureSessionRequest,
   ): Promise<CaptureSession> {
@@ -219,6 +231,30 @@ export class PersonalizationGrpcClient
   ): Promise<ListOrderSourcesResponse> {
     return this.unary((metadata) =>
       this.sourceService.listOrderSources(request, metadata),
+    );
+  }
+
+  listOrderSourcesForReview(
+    request: ListOrderSourcesRequest,
+  ): Promise<ListOrderSourcesResponse> {
+    return this.unary((metadata) =>
+      this.sourceService.listOrderSourcesForReview(request, metadata),
+    );
+  }
+
+  approveFingerprintRecapture(
+    request: ApproveFingerprintRecaptureRequest,
+  ): Promise<SourceProcessing> {
+    return this.unary((metadata) =>
+      this.sourceService.approveFingerprintRecapture(request, metadata),
+    );
+  }
+
+  retrySourceProcessing(
+    request: RetrySourceProcessingRequest,
+  ): Promise<SourceProcessing> {
+    return this.unary((metadata) =>
+      this.sourceService.retrySourceProcessing(request, metadata),
     );
   }
 

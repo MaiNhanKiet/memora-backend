@@ -18,6 +18,8 @@ service ConsentService {
 service FingerprintCaptureService {
   rpc CreateCaptureSession (CreateCaptureSessionRequest) returns (CaptureSession);
   rpc GetCaptureSession (GetCaptureSessionRequest) returns (CaptureSession);
+  // PERSO-043 (approved 2026-12-01). Capture staff: sessions of an order, newest first.
+  rpc ListOrderCaptureSessions (ListOrderCaptureSessionsRequest) returns (ListOrderCaptureSessionsResponse);
   rpc CompleteCaptureSession (CompleteCaptureSessionRequest) returns (CaptureSession);
   // PERSO-026 / PERSO-027: the capture staff reviews each PENDING_REVIEW attempt.
   rpc GetCaptureAttemptImage (GetCaptureAttemptImageRequest) returns (CaptureAttemptImage);
@@ -33,6 +35,15 @@ service PersonalizationSourceService {
   rpc ListOrderSources (ListOrderSourcesRequest) returns (ListOrderSourcesResponse);
   // PERSO-012 (approved 2026-11-19). Owner only; a foreign, missing or DELETED source is NOT_FOUND.
   rpc GetSourceProcessing (GetSourceProcessingRequest) returns (SourceProcessing);
+  // PERSO-040 (approved 2026-12-01). Store staff re-run a PROCESSING_FAILED fingerprint source.
+  // ALREADY_EXISTS: SOURCE_NOT_READY, CONSENT_NOT_ACCEPTED, SESSION_ALREADY_OPEN, RETRY_LIMIT_REACHED.
+  rpc RetrySourceProcessing (RetrySourceProcessingRequest) returns (SourceProcessing);
+  // PERSO-041 (approved 2026-12-01). Manager discards an accepted fingerprint source so the
+  // customer can be captured again. ALREADY_EXISTS: SOURCE_NOT_READY, CONSENT_NOT_ACCEPTED,
+  // DESIGN_LOCKED.
+  rpc ApproveFingerprintRecapture (ApproveFingerprintRecaptureRequest) returns (SourceProcessing);
+  // PERSO-042 (approved 2026-12-01). Manager view of the sources of any order.
+  rpc ListOrderSourcesForReview (ListOrderSourcesRequest) returns (ListOrderSourcesResponse);
   // PERSO-032..034 (approved 2026-11-23). Owner only; foreign, missing or DELETED is NOT_FOUND; not a READY SOUNDWAVE is ALREADY_EXISTS (SOURCE_NOT_READY).
   rpc GetSoundwaveWavecode (GetSoundwaveWavecodeRequest) returns (SoundwaveWavecode);
   // ALREADY_EXISTS WAVECODE_STYLE_LOCKED after accept; UNAVAILABLE PROCESSING_WORKER_UNAVAILABLE when the worker is needed and down.
@@ -249,6 +260,19 @@ message CaptureSession {
   // Set once COMPLETED.
   optional string accepted_source_id = 10;
   repeated CaptureAttemptSummary attempts = 11;
+  // Processing status of the accepted source: ACCEPTED | PROCESSING | READY |
+  // PROCESSING_FAILED | DELETED. The failure code is set only when it failed.
+  optional string source_status = 12;
+  optional string source_failure_code = 13;
+}
+
+message ListOrderCaptureSessionsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+
+message ListOrderCaptureSessionsResponse {
+  repeated CaptureSession items = 1;
 }
 
 message CreateCaptureSessionRequest {
@@ -324,6 +348,17 @@ message ListOrderSourcesRequest {
 
 message ListOrderSourcesResponse {
   repeated PersonalizationSource items = 1;
+}
+
+message ApproveFingerprintRecaptureRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string source_id = 2;
+  string reason = 3;
+}
+
+message RetrySourceProcessingRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string source_id = 2;
 }
 
 message GetSourceProcessingRequest {

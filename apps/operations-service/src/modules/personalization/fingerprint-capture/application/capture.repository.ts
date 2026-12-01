@@ -34,6 +34,9 @@ export interface CaptureSessionRecord {
   readonly sourcePlanMode: string;
   readonly staffUserId: string;
   readonly acceptedSourceId: string | null;
+  /** Processing status of the accepted source (never its files). */
+  readonly sourceStatus?: string;
+  readonly sourceFailureCode?: string;
   readonly createdAt: Date;
   readonly startedAt: Date | null;
   readonly endedAt: Date | null;
@@ -145,6 +148,12 @@ export interface CaptureRepository {
    * their images are deleted after commit) before returning.
    * Undefined when it does not exist.
    */
+  /** PERSO-043: the sessions of an order, newest first, after lazy expiry. */
+  listSessionsForOrder(
+    orderId: string,
+    window: ExpiryWindow,
+  ): Promise<CaptureSessionRecord[]>;
+
   findSession(
     sessionId: string,
     window: ExpiryWindow,

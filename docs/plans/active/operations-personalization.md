@@ -110,6 +110,10 @@ No approved code for: accepting/listing/revoking Consent, setting the source pla
 | PERSO-037 | GET | /api/v1/personalization-sources/{sourceId}/artwork | MF01-S07 | DESIGN_SUBMIT_OWN | GetFingerprintArtwork | APPROVED (user 2026-11-23) |
 | PERSO-038 | POST | /api/v1/personalization-sources/{sourceId}/artwork/crops | MF01-S07 | DESIGN_SUBMIT_OWN | CreateFingerprintCrop | APPROVED (user 2026-11-23) |
 | PERSO-039 | POST | /api/v1/personalization-sources/{sourceId}/artwork/accept | MF01-S07 | DESIGN_SUBMIT_OWN | AcceptFingerprintArtwork | APPROVED (user 2026-11-23) |
+| PERSO-040 | POST | /api/v1/personalization-sources/{sourceId}/processing/retry | MF01-S07 | SOURCE_CAPTURE | RetrySourceProcessing | APPROVED (user 2026-12-01) |
+| PERSO-041 | POST | /api/v1/admin/personalization-sources/{sourceId}/recapture | MF01-S07 | DESIGN_REVIEW | ApproveFingerprintRecapture | APPROVED (user 2026-12-01) |
+| PERSO-042 | GET | /api/v1/admin/orders/{orderId}/personalization-sources | MF01-S07 | DESIGN_REVIEW | ListOrderSourcesForReview | APPROVED (user 2026-12-01) |
+| PERSO-043 | GET | /api/v1/orders/{orderId}/fingerprint/capture-sessions | MF01-S07 | SOURCE_CAPTURE | ListOrderCaptureSessions | APPROVED (user 2026-12-01) |
 | PERSO-011 | GET | /api/v1/orders/{orderId}/personalization-sources | MF01-S07 | DESIGN_SUBMIT_OWN | ListOrderSources | APPROVED |
 | PERSO-012 | GET | /api/v1/personalization-sources/{sourceId}/processing | MF01-S07 | DESIGN_SUBMIT_OWN | GetSourceProcessing | APPROVED |
 | PERSO-013 | INTERNAL | BullMQ job in Operations → Python worker (D-P-09) | MF01-S07 | internal only | none (queue) + worker HTTP | APPROVED |
@@ -574,6 +578,21 @@ Worker (memora-python-services, contract in `docs/api/personalization/processing
 - [ ] Accept deletes the other versions, locks; crop after accept → 409; accept repeat is idempotent
 - [ ] `minEngraveSizeMm` stored per version for PERSO-015..017
 
+#### PERSO-040 — POST /api/v1/personalization-sources/{sourceId}/processing/retry
+
+- Status: APPROVED (user 2026-12-01). Store staff, `SOURCE_CAPTURE`. Re-runs a `PROCESSING_FAILED` fingerprint source on the stored image, at most 3 times; consent must still be ACCEPTED, no open capture session, and the source must still be bound. Answers the PERSO-012 body with status `ACCEPTED`.
+- Recapture (same decision): a COMPLETED session whose source is `PROCESSING_FAILED` no longer blocks a new session; completing the new session releases the failed source bindings.
+
+#### PERSO-041 — POST /api/v1/admin/personalization-sources/{sourceId}/recapture
+
+- Status: APPROVED (user 2026-12-01). Manager, `DESIGN_REVIEW`, body `{ reason }` (1..500). The first capture stays with Store Staff; a failed source can be recaptured by staff without this call. The accepted FINGERPRINT source becomes `DELETED` (reason and approver kept), its bindings are released and its files deleted. Allowed only while every bound ring item version is `DRAFT` or `CHANGES_REQUESTED` (else 409 `DESIGN_LOCKED`) and the consent is ACCEPTED. No limit: each approval allows one new accepted sample; staff may open any number of sessions until then.
+- The Manager finds the `sourceId` with PERSO-042 (`GET /api/v1/admin/orders/{orderId}/personalization-sources`, `DESIGN_REVIEW`, same body as PERSO-011, no files; user 2026-12-01).
+
+#### PERSO-043 — GET /api/v1/orders/{orderId}/fingerprint/capture-sessions
+
+- Status: APPROVED (user 2026-12-01). Store staff, `SOURCE_CAPTURE`, newest first, at most 50, lazy expiry applied; unknown order -> 404.
+- Same decision: every CaptureSession answer (PERSO-005, 006, 008, 027..029, 043) also carries `sourceStatus` and `sourceFailureCode` of the accepted source (null before COMPLETED), so the staff screen can offer retry (PERSO-040) or recapture.
+
 ### Remaining IDs after MF01 (summary)
 
 | API ID | Status | Key rules | Tables | Blockers |
@@ -682,3 +701,5 @@ Decided by the user on 2026-11-13. "Decided" means the direction is chosen. Each
 | 2026-11-23 | PERSO-036..039 (fingerprint artwork design) | IMPLEMENTED (not deployed, not committed) | RPCs `ListFingerprintFrames`, `GetFingerprintArtwork`, `CreateFingerprintCrop`, `AcceptFingerprintArtwork` on `PersonalizationSourceService`; Gateway `GET /api/v1/personalization/fingerprint/frames` (public, 10 min cache in Operations, stale when the worker is down), `GET /api/v1/personalization-sources/{sourceId}/artwork`, `POST .../artwork/crops`, `POST .../artwork/accept` (`DESIGN_SUBMIT_OWN`). `metadata_json.artwork` = `{ baseKey, currentVersionId, versions{vN{shape, offsetX, offsetY, zoom, erasedRatio, ridgeWidthRatio, minEngraveSizeMm, coverage, svgKey, svgSha256, pngKey, pngSha256, hull, createdAt, eraseStrokes?}}, acceptedVersionId?, acceptedAt? }` written by PERSO-013 from the worker `base` / `version` (older worker: no editing, 409 `ARTWORK_NOT_EDITABLE`). Advisory lock `artwork:{sourceId}`; worker 422 `ERASE_AREA_TOO_LARGE` / `FRAME_COVERAGE_TOO_LOW` pass through as 422; accept = commit, then worker `select-version`, cleanup retried on repeat; PERSO-013 never reprocesses an accepted artwork. Worker contract documented in `processing-worker.md` (2.1.1..2.1.3). PERSO-018 should later require an accepted artwork (open). NOT RUN: real worker, Garage, Postgres lock, E2E, deploy |
 | 2026-11-26 | Commerce contracts for Operations (D-P-15, D-P-20) | IMPLEMENTED (Commerce, not committed; Duy to review) | proto:check, tsc, eslint, prisma validate, jest Commerce 161 PASS incl. 24 temporary specs (then deleted), jest all 184 PASS, nest build commerce/operations/experience/gateway PASS, boundaries 0, guardrails 8/8. Server: both Commerce migrations applied (user-authorized), engrave_spec_json loaded for 5 templates (one transaction, 1 row each). Live gRPC (local Commerce, server DB): spec PLANE / UNROLLED_ARC / CYLINDER / by variant OK; 3 / 5 / 16 errors OK; transition rejects (9 INVALID_TRANSITION, 9 STATUS_MISMATCH, 3, 5) and an idempotent repeat (no write). NOT RUN: an applied transition or version creation on real data (would change server orders); Operations PERSO-015..025 not started |
 | 2026-11-30 | PERSO-015..019 placement + customer approval | IMPLEMENTED (not committed), migration APPLIED on the server | Branch `feat/personalization-placement-approval`. Operations: `DesignPlacementService` (5 RPCs), geometry on the artwork convex hull, Commerce `ListRingItemVersions` / `GetTemplateEngravingSpec` / `TransitionRingItemVersionStatus` adapters, migration `20261130090000_placement_surface_frame` (applied to the server DB 2026-11-30, user-authorized; table was empty). Gateway: 5 routes, `DESIGN_SUBMIT_OWN`, 422 `PLACEMENT_INVALID` with violation codes. Checks PASS: tsc, lint:check, proto:check, jest 244 passed / 4 skipped, nest build x5, boundaries 0, guardrails 8/8, prisma validate. NOT RUN: live E2E (no READY bound FP/SW source on the server yet). Known gaps: 503 reason masked at the HTTP edge; approval idempotency without a unique index |
+| 2026-12-01 | PERSO-040 retry + recapture after failed fingerprint | IMPLEMENTED (not committed) | Branch `fix/personalization-fingerprint-retry` from `dev`. No migration. Temporary use-case spec 8/8 (deleted), tsc, lint, proto:check, jest 184 PASS / 4 skipped, nest build gateway/operations, boundaries 0. NOT RUN: live retry or recapture (needs a failed fingerprint source) |
+| 2026-12-01 | PERSO-041 Manager recapture approval | IMPLEMENTED (not committed) | Same branch. No migration. Temporary use-case spec 10/10 (deleted), tsc, lint, proto:check, jest 184 PASS / 4 skipped, nest build gateway/operations, boundaries 0, DI compile gateway/operations, new queries run read-only with unknown ids on the server DB. NOT RUN: live discard / recapture |
