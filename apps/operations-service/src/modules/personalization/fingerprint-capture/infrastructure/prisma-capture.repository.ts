@@ -151,7 +151,20 @@ export class PrismaCaptureRepository implements CaptureRepository {
         throw captureErrors.precondition(CaptureReason.CONSENT_NOT_ACCEPTED);
       }
       const completed = await tx.capture_sessions.findFirst({
-        where: { consent_id: input.consentId, status: 'COMPLETED' },
+        // A COMPLETED session whose source failed processing, or was discarded by a Manager
+        // (PERSO-041), does not block a recapture.
+        where: {
+          consent_id: input.consentId,
+          status: 'COMPLETED',
+          OR: [
+            { accepted_source_id: null },
+            {
+              personalization_sources: {
+                is: { status: { notIn: ['PROCESSING_FAILED', 'DELETED'] } },
+              },
+            },
+          ],
+        },
         select: { id: true },
       });
       if (completed !== null) {
@@ -380,6 +393,17 @@ export class PrismaCaptureRepository implements CaptureRepository {
         select: { ring_item_id: true },
       });
       const ringItemIds = consentItems.map((item) => item.ring_item_id);
+      // The recapture replaces a failed fingerprint source: release its bindings first.
+      await tx.source_bindings.updateMany({
+        where: {
+          ring_item_id: { in: ringItemIds },
+          released_at: null,
+          personalization_sources: {
+            is: { source_type: 'FINGERPRINT', status: 'PROCESSING_FAILED' },
+          },
+        },
+        data: { released_at: input.now },
+      });
       const alreadyBound = await tx.source_bindings.findFirst({
         where: { ring_item_id: { in: ringItemIds }, released_at: null },
         select: { id: true },

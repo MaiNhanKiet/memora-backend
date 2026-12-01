@@ -10,6 +10,8 @@ import {
   type ListFingerprintFramesResponse,
   type GetSoundwaveWavecodeRequest,
   type ResegmentSoundwaveSourceRequest,
+  type RetrySourceProcessingRequest,
+  type ApproveFingerprintRecaptureRequest,
   type SelectWavecodeStyleRequest,
   type SoundwaveWavecode,
   type GetSourceProcessingRequest,
@@ -26,8 +28,13 @@ import {
   GetFingerprintArtworkUseCase,
 } from '../application/artwork.use-cases';
 import { ListFingerprintFramesUseCase } from '../application/list-fingerprint-frames.use-case';
-import { ListOrderSourcesUseCase } from '../application/list-order-sources.use-case';
+import {
+  ListOrderSourcesForReviewUseCase,
+  ListOrderSourcesUseCase,
+} from '../application/list-order-sources.use-case';
 import { ResegmentSoundwaveSourceUseCase } from '../application/resegment-soundwave-source.use-case';
+import { RetryFingerprintProcessingUseCase } from '../application/retry-fingerprint-processing.use-case';
+import { ApproveFingerprintRecaptureUseCase } from '../application/approve-fingerprint-recapture.use-case';
 import {
   AcceptWavecodeStyleUseCase,
   GetSoundwaveWavecodeUseCase,
@@ -49,7 +56,34 @@ export class SourcesGrpcController implements PersonalizationSourceServiceHandle
     private readonly getArtworkUseCase: GetFingerprintArtworkUseCase,
     private readonly cropUseCase: CreateFingerprintCropUseCase,
     private readonly acceptArtworkUseCase: AcceptFingerprintArtworkUseCase,
+    private readonly retryUseCase: RetryFingerprintProcessingUseCase,
+    private readonly recaptureUseCase: ApproveFingerprintRecaptureUseCase,
+    private readonly reviewSourcesUseCase: ListOrderSourcesForReviewUseCase,
   ) {}
+
+  @GrpcMethod(PERSONALIZATION_SOURCE_SERVICE_NAME, 'ListOrderSourcesForReview')
+  listOrderSourcesForReview(
+    request: ListOrderSourcesRequest,
+  ): Promise<ListOrderSourcesResponse> {
+    return this.reviewSourcesUseCase.execute(request);
+  }
+
+  @GrpcMethod(
+    PERSONALIZATION_SOURCE_SERVICE_NAME,
+    'ApproveFingerprintRecapture',
+  )
+  approveFingerprintRecapture(
+    request: ApproveFingerprintRecaptureRequest,
+  ): Promise<SourceProcessing> {
+    return this.recaptureUseCase.execute(request);
+  }
+
+  @GrpcMethod(PERSONALIZATION_SOURCE_SERVICE_NAME, 'RetrySourceProcessing')
+  retrySourceProcessing(
+    request: RetrySourceProcessingRequest,
+  ): Promise<SourceProcessing> {
+    return this.retryUseCase.execute(request);
+  }
 
   @GrpcMethod(PERSONALIZATION_SOURCE_SERVICE_NAME, 'ListOrderSources')
   listOrderSources(

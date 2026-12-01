@@ -27,6 +27,7 @@ import {
   ApiGetCaptureSessionDocs,
   ApiNextCaptureAttemptDocs,
   ApiRejectCaptureAttemptDocs,
+  ApiRetrySourceProcessingDocs,
 } from '../docs/fingerprint-capture.swagger';
 import type { CaptureAttemptImageResponseDto } from '../dto/capture-attempt-image.response.dto';
 import type { CaptureSessionResponseDto } from '../dto/capture-session.response.dto';
@@ -34,6 +35,8 @@ import { CompleteCaptureSessionRequestDto } from '../dto/complete-capture-sessio
 import { CreateCaptureSessionRequestDto } from '../dto/create-capture-session.request.dto';
 import { toCaptureAttemptImageResponse } from '../mappers/capture-attempt-image-http.mapper';
 import { toCaptureSessionResponse } from '../mappers/capture-session-http.mapper';
+import type { SourceProcessingResponseDto } from '../../sources/dto/source-processing.response.dto';
+import { toSourceProcessingResponse } from '../../sources/mappers/source-processing-http.mapper';
 
 const ATTEMPT_NO_MESSAGE = `attemptNo must be an integer between 1 and ${CAPTURE_MAX_ATTEMPTS}`;
 
@@ -178,5 +181,20 @@ export class FingerprintCaptureController {
       sessionId,
     });
     return toCaptureSessionResponse(session);
+  }
+
+  // [PERSO-040] POST /api/v1/personalization-sources/:sourceId/processing/retry
+  @Post('personalization-sources/:sourceId/processing/retry')
+  @HttpCode(HttpStatus.OK)
+  @ApiRetrySourceProcessingDocs()
+  async retrySourceProcessing(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('sourceId', ParseUUIDPipe) sourceId: string,
+  ): Promise<SourceProcessingResponseDto> {
+    const response = await this.personalizationClient.retrySourceProcessing({
+      actor: toVerifiedActor(principal),
+      sourceId,
+    });
+    return toSourceProcessingResponse(response);
   }
 }

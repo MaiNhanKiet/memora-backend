@@ -57,6 +57,8 @@ import {
   type GetCaptureAttemptImageRequest,
   type GetCaptureSessionRequest,
   type GetSourceProcessingRequest,
+  type RetrySourceProcessingRequest,
+  type ApproveFingerprintRecaptureRequest,
   type ListConsentsRequest,
   type ListOrderSourcesRequest,
   type ListOrderSourcesResponse,
@@ -219,6 +221,30 @@ export class PersonalizationGrpcClient
   ): Promise<ListOrderSourcesResponse> {
     return this.unary((metadata) =>
       this.sourceService.listOrderSources(request, metadata),
+    );
+  }
+
+  listOrderSourcesForReview(
+    request: ListOrderSourcesRequest,
+  ): Promise<ListOrderSourcesResponse> {
+    return this.unary((metadata) =>
+      this.sourceService.listOrderSourcesForReview(request, metadata),
+    );
+  }
+
+  approveFingerprintRecapture(
+    request: ApproveFingerprintRecaptureRequest,
+  ): Promise<SourceProcessing> {
+    return this.unary((metadata) =>
+      this.sourceService.approveFingerprintRecapture(request, metadata),
+    );
+  }
+
+  retrySourceProcessing(
+    request: RetrySourceProcessingRequest,
+  ): Promise<SourceProcessing> {
+    return this.unary((metadata) =>
+      this.sourceService.retrySourceProcessing(request, metadata),
     );
   }
 

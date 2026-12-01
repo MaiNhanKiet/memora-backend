@@ -9,6 +9,7 @@ import {
 import { ConsentController } from './consent/controllers/consent.controller';
 import { FingerprintCaptureController } from './fingerprint-capture/controllers/fingerprint-capture.controller';
 import { PlacementController } from './placement/controllers/placement.controller';
+import { SourceRecaptureController } from './sources/controllers/source-recapture.controller';
 import { FingerprintArtworkController } from './sources/controllers/fingerprint-artwork.controller';
 import { FingerprintFramesController } from './sources/controllers/fingerprint-frames.controller';
 import { SoundwaveStylesController } from './sources/controllers/soundwave-styles.controller';
@@ -36,6 +37,7 @@ import { SourcesController } from './sources/controllers/sources.controller';
     FingerprintFramesController,
     FingerprintArtworkController,
     PlacementController,
+    SourceRecaptureController,
   ],
   providers: [PersonalizationGrpcClient],
   exports: [PersonalizationGrpcClient],
