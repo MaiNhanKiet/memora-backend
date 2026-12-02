@@ -7,6 +7,7 @@ import {
   PersonalizationGrpcClient,
 } from './clients/personalization-grpc.client';
 import { ConsentController } from './consent/controllers/consent.controller';
+import { CaptureDeviceBridgeController } from './fingerprint-capture/controllers/capture-device-bridge.controller';
 import { FingerprintCaptureController } from './fingerprint-capture/controllers/fingerprint-capture.controller';
 import { PlacementController } from './placement/controllers/placement.controller';
 import { SourceRecaptureController } from './sources/controllers/source-recapture.controller';
@@ -31,6 +32,7 @@ import { SourcesController } from './sources/controllers/sources.controller';
   controllers: [
     ConsentController,
     FingerprintCaptureController,
+    CaptureDeviceBridgeController,
     SourcesController,
     SoundwaveUploadController,
     SoundwaveStylesController,

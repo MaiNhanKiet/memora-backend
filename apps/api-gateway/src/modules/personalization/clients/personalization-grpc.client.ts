@@ -54,6 +54,10 @@ import {
   type CompleteCaptureSessionRequest,
   type Consent,
   type CreateCaptureSessionRequest,
+  type DeviceHelloRequest,
+  type PullDeviceMessagesRequest,
+  type PullDeviceMessagesResponse,
+  type RecordDeviceAttemptRequest,
   type GetCaptureAttemptImageRequest,
   type GetCaptureSessionRequest,
   type ListOrderCaptureSessionsRequest,
@@ -73,7 +77,13 @@ import {
   type RevokeConsentRequest,
   type SourceProcessing,
 } from '@app/contracts';
-import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
+import {
+  DOMAIN_RPC_TIMEOUT_MS,
+  DomainGrpcClient,
+} from '../../../common/grpc/domain-grpc';
+
+/** RecordDeviceAttempt: image upload plus the result/end sends (PERSO-045). */
+const DEVICE_ATTEMPT_RPC_TIMEOUT_MS = 15_000;
 
 export const OPERATIONS_PERSONALIZATION_GRPC_CLIENT =
   'OPERATIONS_PERSONALIZATION_GRPC_CLIENT';
@@ -223,6 +233,33 @@ export class PersonalizationGrpcClient
   ): Promise<CaptureSession> {
     return this.unary((metadata) =>
       this.captureService.closeCaptureSession(request, metadata),
+    );
+  }
+
+  // PERSO-044..046: USB bridge for a capture device.
+  async deviceHello(request: DeviceHelloRequest): Promise<void> {
+    await this.unary((metadata) =>
+      this.captureService.deviceHello(request, metadata),
+    );
+  }
+
+  /** Recording stores the image and then waits up to 2 s per device channel. */
+  async recordDeviceAttempt(
+    request: RecordDeviceAttemptRequest,
+  ): Promise<void> {
+    await this.unary(
+      (metadata) => this.captureService.recordDeviceAttempt(request, metadata),
+      DEVICE_ATTEMPT_RPC_TIMEOUT_MS,
+    );
+  }
+
+  /** Long-poll: the deadline is the wait plus the normal RPC budget. */
+  pullDeviceMessages(
+    request: PullDeviceMessagesRequest,
+  ): Promise<PullDeviceMessagesResponse> {
+    return this.unary(
+      (metadata) => this.captureService.pullDeviceMessages(request, metadata),
+      request.waitSeconds * 1000 + DOMAIN_RPC_TIMEOUT_MS,
     );
   }
 

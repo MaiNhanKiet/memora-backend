@@ -34,6 +34,7 @@ All messages are UTF-8 JSON, QoS 1, `retain = false`. Maximum message size is 25
 
 The device subscribes to `commands` and `results` (QoS 1) on every connect.
 
+
 ## 3. Sequence
 
 1. Device connects, subscribes to `commands` and `results`, publishes `hello` (payload `{}` or any JSON, it is not read).
@@ -256,5 +257,6 @@ The firmware computes `qualityScore` (0 to 1000): the AS608 `Img2Tz` conversion 
 ## 7. Not in this contract
 
 - Staff HTTP APIs: PERSO-005, 006, 008, 026, 027 (see the plan and Swagger).
+- The USB fallback without the broker (PERSO-044..046): [fingerprint-capture-usb.md](fingerprint-capture-usb.md). It carries the same payloads as this contract.
 - Public TLS exposure of the broker (deferred).
 - Tuning of the quality threshold: set from real captures in the Phase 1 hardware tests (D-P-06).
