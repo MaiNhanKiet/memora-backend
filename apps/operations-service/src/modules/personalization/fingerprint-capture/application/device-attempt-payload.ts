@@ -5,7 +5,11 @@ import { isUuid } from './capture.validation';
 export const MAX_PAYLOAD_BYTES = 262_144;
 
 const NONCE = /^[A-Za-z0-9_-]{16,64}$/;
-const FIRMWARE_VERSION = /^[\x20-\x7E]{1,40}$/;
+/**
+ * Firmware version as the device sends it (printable ASCII, 1..40 chars, CAPTURE_FIRMWARE_VERSION_MAX_LENGTH).
+ * Shared by the attempts payload and device presence (PERSO-047) so both accept the same values.
+ */
+export const FIRMWARE_VERSION = /^[\x20-\x7E]{1,40}$/;
 
 export type ParsedAttempt =
   | { readonly kind: 'VALID'; readonly message: DeviceAttemptMessage }

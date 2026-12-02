@@ -49,6 +49,8 @@ export class PullDeviceMessagesUseCase {
     if (!this.inbound.isRegistered(deviceCode)) {
       throw captureErrors.notFound(CaptureReason.CAPTURE_DEVICE_NOT_REGISTERED);
     }
+    // An open bridge keeps the device ONLINE over USB (PERSO-047); write-limited, never fails.
+    this.inbound.seen(deviceCode, 'USB');
 
     const cursor =
       after === undefined ? await this.outbox.latestSeq(deviceCode) : after;

@@ -166,6 +166,15 @@ export interface CaptureRepository {
   ): Promise<CaptureSessionRecord | undefined>;
 
   /**
+   * PERSO-047: the open sessions of several devices in one query, after lazy expiry,
+   * newest first. Normally at most one per device.
+   */
+  findOpenSessionsForDevices(
+    deviceCodes: readonly string[],
+    window: ExpiryWindow,
+  ): Promise<CaptureSessionRecord[]>;
+
+  /**
    * One transaction under an advisory lock on the session: re-evaluates the session
    * for the attempt, replays an already recorded nonce, allocates attempt_no, inserts
    * the attempt and moves the session to IN_PROGRESS or FAILED.

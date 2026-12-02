@@ -12,6 +12,8 @@ import {
   type FingerprintCaptureServiceHandler,
   type GetCaptureAttemptImageRequest,
   type GetCaptureSessionRequest,
+  type ListCaptureDevicesRequest,
+  type ListCaptureDevicesResponse,
   type ListOrderCaptureSessionsRequest,
   type ListOrderCaptureSessionsResponse,
   type NextCaptureAttemptRequest,
@@ -24,6 +26,7 @@ import {
 import { OperationsInternalGrpcAuthGuard } from '../../../../../grpc/operations-internal-grpc-auth.guard';
 import { CaptureDeviceBridgeUseCase } from '../../application/capture-device-bridge.use-case';
 import { PullDeviceMessagesUseCase } from '../../application/pull-device-messages.use-case';
+import { ListCaptureDevicesUseCase } from '../../application/list-capture-devices.use-case';
 import { CloseCaptureSessionUseCase } from '../../application/close-capture-session.use-case';
 import { NextCaptureAttemptUseCase } from '../../application/next-capture-attempt.use-case';
 import { RejectCaptureAttemptUseCase } from '../../application/reject-capture-attempt.use-case';
@@ -48,6 +51,7 @@ export class CaptureGrpcController implements FingerprintCaptureServiceHandler {
     private readonly closeUseCase: CloseCaptureSessionUseCase,
     private readonly bridgeUseCase: CaptureDeviceBridgeUseCase,
     private readonly pullUseCase: PullDeviceMessagesUseCase,
+    private readonly listDevicesUseCase: ListCaptureDevicesUseCase,
   ) {}
 
   @GrpcMethod(
@@ -153,5 +157,15 @@ export class CaptureGrpcController implements FingerprintCaptureServiceHandler {
     request: PullDeviceMessagesRequest,
   ): Promise<PullDeviceMessagesResponse> {
     return this.pullUseCase.execute(request);
+  }
+
+  @GrpcMethod(
+    PERSONALIZATION_FINGERPRINT_CAPTURE_SERVICE_NAME,
+    'ListCaptureDevices',
+  )
+  listCaptureDevices(
+    request: ListCaptureDevicesRequest,
+  ): Promise<ListCaptureDevicesResponse> {
+    return this.listDevicesUseCase.execute(request);
   }
 }

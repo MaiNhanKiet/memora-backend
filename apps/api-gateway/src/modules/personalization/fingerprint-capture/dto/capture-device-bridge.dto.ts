@@ -3,7 +3,9 @@ import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
 import {
   CAPTURE_DEVICE_MESSAGE_KINDS,
+  CAPTURE_DEVICE_PRESENCE_STATES,
   CAPTURE_DEVICE_PULL_MAX_WAIT_SECONDS,
+  CAPTURE_DEVICE_TRANSPORTS,
 } from '@app/contracts';
 
 /** PERSO-046 query. */
@@ -83,4 +85,74 @@ export class PullDeviceMessagesResponseDto {
 export class DeviceAttemptAcceptedResponseDto {
   @ApiProperty({ example: true })
   accepted!: true;
+}
+
+/** PERSO-047: the open session occupying a device. No customer data. */
+export class CaptureDeviceOpenSessionDto {
+  @ApiProperty({ format: 'uuid' })
+  sessionId!: string;
+
+  @ApiProperty({ enum: ['CREATED', 'IN_PROGRESS'] })
+  status!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+}
+
+export class CaptureDeviceDto {
+  @ApiProperty({ example: 'esp32-store-01' })
+  deviceCode!: string;
+
+  @ApiProperty({
+    example: 'Quầy 1',
+    description: 'OPERATIONS_CAPTURE_DEVICE_LABELS, or the device code',
+  })
+  label!: string;
+
+  @ApiProperty({
+    enum: CAPTURE_DEVICE_PRESENCE_STATES,
+    description:
+      'ONLINE: MQTT status online, or a USB bridge request within 60 s. OFFLINE: MQTT status offline or USB silent for 60 s. UNKNOWN: never seen, or old firmware without the status topic.',
+  })
+  presence!: string;
+
+  @ApiProperty({
+    enum: CAPTURE_DEVICE_TRANSPORTS,
+    nullable: true,
+    type: String,
+    description: 'Path of the online signal, else of the last signal',
+  })
+  transport!: string | null;
+
+  @ApiProperty({ example: '1.0.0', nullable: true, type: String })
+  firmwareVersion!: string | null;
+
+  @ApiProperty({ format: 'date-time', nullable: true, type: String })
+  lastSeenAt!: string | null;
+
+  @ApiProperty({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description: 'Only for OFFLINE',
+  })
+  offlineSince!: string | null;
+
+  @ApiProperty({
+    type: CaptureDeviceOpenSessionDto,
+    nullable: true,
+    description: 'null = the device is free',
+  })
+  openSession!: CaptureDeviceOpenSessionDto | null;
+}
+
+export class ListCaptureDevicesResponseDto {
+  @ApiProperty({ type: [CaptureDeviceDto] })
+  devices!: CaptureDeviceDto[];
+
+  @ApiProperty({ format: 'date-time' })
+  serverTime!: string;
 }

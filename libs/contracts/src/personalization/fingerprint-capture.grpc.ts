@@ -136,6 +136,8 @@ export const CAPTURE_DEVICE_PULL_MAX_LIMIT = 50;
 export interface DeviceHelloRequest {
   actor: VerifiedActor;
   deviceCode: string;
+  /** From the hello body; optional, invalid values are ignored (PERSO-047). Empty = not sent. */
+  firmwareVersion?: string;
 }
 
 export type DeviceHelloResponse = Record<string, never>;
@@ -175,6 +177,54 @@ export interface PullDeviceMessagesResponse {
   serverTime: string;
 }
 
+/** PERSO-047: registered capture devices with presence and open session. */
+export const CAPTURE_DEVICE_PRESENCE_STATES = [
+  'ONLINE',
+  'OFFLINE',
+  'UNKNOWN',
+] as const;
+export type CaptureDevicePresenceState =
+  (typeof CAPTURE_DEVICE_PRESENCE_STATES)[number];
+
+/** Firmware version: printable ASCII, 1..40 chars (same rule for attempts and presence). */
+export const CAPTURE_FIRMWARE_VERSION_MAX_LENGTH = 40;
+
+export const CAPTURE_DEVICE_TRANSPORTS = ['MQTT', 'USB'] as const;
+export type CaptureDeviceTransport = (typeof CAPTURE_DEVICE_TRANSPORTS)[number];
+
+export interface ListCaptureDevicesRequest {
+  actor: VerifiedActor;
+}
+
+/** The open session that occupies a device. No customer data. */
+export interface CaptureDeviceOpenSession {
+  sessionId: string;
+  status: string;
+  orderId: string;
+  expiresAt: string;
+}
+
+export interface CaptureDevice {
+  deviceCode: string;
+  label: string;
+  /** ONLINE | OFFLINE | UNKNOWN. */
+  presence: string;
+  /** MQTT | USB; empty when never seen. */
+  transport?: string;
+  firmwareVersion?: string;
+  lastSeenAt?: string;
+  /** Only for OFFLINE. */
+  offlineSince?: string;
+  /** Absent (null after proto-loader decoding) when the device is free. */
+  openSession?: CaptureDeviceOpenSession | null;
+}
+
+export interface ListCaptureDevicesResponse {
+  /** gRPC omits an empty list. */
+  devices?: CaptureDevice[];
+  serverTime: string;
+}
+
 export interface FingerprintCaptureServiceHandler {
   createCaptureSession(
     request: CreateCaptureSessionRequest,
@@ -205,6 +255,9 @@ export interface FingerprintCaptureServiceHandler {
   pullDeviceMessages(
     request: PullDeviceMessagesRequest,
   ): Promise<PullDeviceMessagesResponse>;
+  listCaptureDevices(
+    request: ListCaptureDevicesRequest,
+  ): Promise<ListCaptureDevicesResponse>;
 }
 
 export interface PersonalizationFingerprintCaptureServiceClient {
@@ -252,4 +305,8 @@ export interface PersonalizationFingerprintCaptureServiceClient {
     request: PullDeviceMessagesRequest,
     metadata?: Metadata,
   ): Observable<PullDeviceMessagesResponse>;
+  listCaptureDevices(
+    request: ListCaptureDevicesRequest,
+    metadata?: Metadata,
+  ): Observable<ListCaptureDevicesResponse>;
 }

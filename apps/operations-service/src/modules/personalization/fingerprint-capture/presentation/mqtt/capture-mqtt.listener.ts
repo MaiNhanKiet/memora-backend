@@ -35,11 +35,19 @@ export class CaptureMqttListener implements OnModuleInit {
       return;
     }
 
+    if (parsed.kind === 'status') {
+      this.logOutcome(
+        parsed.deviceCode,
+        await this.inbound.status(parsed.deviceCode, payload),
+      );
+      return;
+    }
+
     if (parsed.kind === 'hello') {
       try {
         this.logOutcome(
           parsed.deviceCode,
-          await this.inbound.hello(parsed.deviceCode),
+          await this.inbound.hello(parsed.deviceCode, 'MQTT'),
         );
       } catch (error) {
         this.logger.error(
@@ -51,7 +59,7 @@ export class CaptureMqttListener implements OnModuleInit {
 
     this.logOutcome(
       parsed.deviceCode,
-      await this.inbound.attempt(parsed.deviceCode, payload),
+      await this.inbound.attempt(parsed.deviceCode, payload, 'MQTT'),
     );
   }
 

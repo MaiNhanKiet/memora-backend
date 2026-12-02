@@ -17,6 +17,7 @@ import {
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
   DeviceAttemptAcceptedResponseDto,
+  ListCaptureDevicesResponseDto,
   PullDeviceMessagesResponseDto,
 } from '../dto/capture-device-bridge.dto';
 
@@ -46,7 +47,21 @@ export function ApiDeviceHelloDocs() {
   return applyDecorators(
     ApiOperation({
       summary: '[PERSO-044] Forward a device hello (USB bridge)',
-      description: `${USB_NOTE} Same as MQTT topic memora/capture/{deviceCode}/hello. The body (for example {"firmwareVersion":"1.0.2"}) is not read. When the device has an open session its start command is queued again on /messages.`,
+      description: `${USB_NOTE} Same as MQTT topic memora/capture/{deviceCode}/hello. Marks the device ONLINE over USB (PERSO-047). Only firmwareVersion is read from the body, optional; an invalid value is ignored. When the device has an open session its start command is queued again on /messages.`,
+    }),
+    ApiBody({
+      required: false,
+      schema: {
+        type: 'object',
+        properties: {
+          firmwareVersion: {
+            type: 'string',
+            example: '1.0.0',
+            description:
+              'Printable ASCII, 1..40 chars (same rule as attempts), else ignored',
+          },
+        },
+      },
     }),
     ...common('Reason INVALID_DEVICE_CODE'),
     ApiNoContentResponse({ description: 'Handled' }),
@@ -82,6 +97,26 @@ export function ApiRecordDeviceAttemptDocs() {
       type: DeviceAttemptAcceptedResponseDto,
       status: 202,
       description: 'Accepted; the answer for the device is on /messages',
+    }),
+  );
+}
+
+export function ApiListCaptureDevicesDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary:
+        '[PERSO-047] List capture devices with presence and open session',
+      description:
+        'Requires Bearer auth and permission SOURCE_CAPTURE. Every device in OPERATIONS_CAPTURE_DEVICE_CODES, in that order, including devices never seen. presence is computed at read time: ONLINE (MQTT status online, or a USB bridge request within 60 s), OFFLINE (with offlineSince), UNKNOWN (never seen, or old firmware without the status topic). openSession is the open session after lazy expiry, the one that makes session creation return 409 SESSION_ALREADY_OPEN; null = free. Creating a session on an OFFLINE device is still allowed. Poll every 5-10 s on the picker screen.',
+    }),
+    ApiBearerAuth(),
+    ApiUnauthorizedResponse({ description: 'Missing or invalid credentials' }),
+    ApiForbiddenResponse({ description: 'Missing SOURCE_CAPTURE' }),
+    ApiTooManyRequestsResponse({ description: 'Rate limit exceeded' }),
+    ApiServiceUnavailableResponse({ description: 'Operations is unavailable' }),
+    ApiSuccessResponse({
+      type: ListCaptureDevicesResponseDto,
+      description: 'Registered devices',
     }),
   );
 }

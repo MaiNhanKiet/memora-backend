@@ -26,7 +26,14 @@ export class CaptureDeviceBridgeUseCase {
   async hello(request: DeviceHelloRequest): Promise<DeviceHelloResponse> {
     requireUserActor(parseVerifiedActor(request.actor));
     const deviceCode = requireDeviceCode(request.deviceCode);
-    throwOnFailure(await this.inbound.hello(deviceCode));
+    // An empty firmware_version means not sent; invalid values are ignored downstream.
+    throwOnFailure(
+      await this.inbound.hello(
+        deviceCode,
+        'USB',
+        request.firmwareVersion === '' ? undefined : request.firmwareVersion,
+      ),
+    );
     return {};
   }
 
@@ -43,7 +50,7 @@ export class CaptureDeviceBridgeUseCase {
             request.payload.byteOffset,
             request.payload.byteLength,
           );
-    throwOnFailure(await this.inbound.attempt(deviceCode, payload));
+    throwOnFailure(await this.inbound.attempt(deviceCode, payload, 'USB'));
     return {};
   }
 }

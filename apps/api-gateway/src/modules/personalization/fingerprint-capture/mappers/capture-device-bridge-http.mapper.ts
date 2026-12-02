@@ -1,6 +1,11 @@
-import type { PullDeviceMessagesResponse } from '@app/contracts';
 import type {
+  ListCaptureDevicesResponse,
+  PullDeviceMessagesResponse,
+} from '@app/contracts';
+import type {
+  CaptureDeviceDto,
   CaptureDeviceMessageDto,
+  ListCaptureDevicesResponseDto,
   PullDeviceMessagesResponseDto,
 } from '../dto/capture-device-bridge.dto';
 
@@ -23,6 +28,33 @@ export function toPullDeviceMessagesResponse(
   return {
     messages,
     nextAfter: Number(response.nextAfter),
+    serverTime: response.serverTime,
+  };
+}
+
+/** gRPC drops empty strings and unset messages; HTTP returns them as null. */
+export function toListCaptureDevicesResponse(
+  response: ListCaptureDevicesResponse,
+): ListCaptureDevicesResponseDto {
+  return {
+    devices: (response.devices ?? []).map((device): CaptureDeviceDto => ({
+      deviceCode: device.deviceCode,
+      label: device.label || device.deviceCode,
+      presence: device.presence,
+      transport: device.transport || null,
+      firmwareVersion: device.firmwareVersion || null,
+      lastSeenAt: device.lastSeenAt || null,
+      offlineSince: device.offlineSince || null,
+      openSession:
+        device.openSession == null
+          ? null
+          : {
+              sessionId: device.openSession.sessionId,
+              status: device.openSession.status,
+              orderId: device.openSession.orderId,
+              expiresAt: device.openSession.expiresAt,
+            },
+    })),
     serverTime: response.serverTime,
   };
 }

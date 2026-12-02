@@ -23,17 +23,31 @@ Device code: `[A-Za-z0-9_-]{1,80}`. It must be one of the codes registered in `O
 
 ## 2. Topics
 
-All messages are UTF-8 JSON, QoS 1, `retain = false`. Maximum message size is 256 KB (broker limit; larger messages are dropped).
+All messages are UTF-8 JSON, QoS 1, `retain = false`, except `status`, which is the only topic with `retain = true`. Maximum message size is 256 KB (broker limit; larger messages are dropped).
 
 | Topic                                  | Direction            | Purpose                                                                                         |
 | -------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
 | `memora/capture/{deviceCode}/hello`    | device to Operations | Optional. Publish after every (re)connect.                                                      |
+| `memora/capture/{deviceCode}/status`   | device (and broker Last Will) to Operations | **Retained.** Presence for the device picker (PERSO-047), see section 2.1.   |
 | `memora/capture/{deviceCode}/commands` | Operations to device | The device subscribes. Carries the `start`, `next` and `end` commands.                               |
 | `memora/capture/{deviceCode}/attempts` | device to Operations | One message per capture attempt.                                                                |
 | `memora/capture/{deviceCode}/results`  | Operations to device | The device subscribes. One result per attempt message, plus one when the staff reject an image. |
 
 The device subscribes to `commands` and `results` (QoS 1) on every connect.
 
+### 2.1 `status` (presence, PERSO-047)
+
+| When | Published by | Payload |
+| --- | --- | --- |
+| Every connect to the broker (after `hello`) | Device | `{"online":true,"firmwareVersion":"1.0.0"}` |
+| Unannounced disconnect (power loss, Wi-Fi drop) | **Broker**, as the Last Will, about 1.5 × keepalive (≈ 45 s) later | `{"online":false}` |
+| Planned restart (switch to USB, reset) | Device, just before restarting | `{"online":false}` |
+
+- QoS 1, `retain = true`. Operations subscribes to `memora/capture/+/status` and gets the current state of every device as soon as it starts.
+- The broker ACL needs `pattern write memora/capture/%u/status` (in `deploy/infra/compose.yaml`). The Last Will is checked against the ACL too; without that line both `online:true` and `online:false` are dropped silently and the device shows `UNKNOWN`. Capture itself is not affected.
+- Operations ignores a payload that is not a JSON object or whose `online` is not a boolean, and status messages from unregistered devices. `firmwareVersion` must be printable ASCII, 1 to 40 characters (`^[\x20-\x7E]{1,40}$`, the same rule as in `attempts`), otherwise it is ignored. Payloads are never logged.
+- Old firmware without `status` still works; the device shows `UNKNOWN` in the picker.
+- **Removing a device for good (runbook):** publish an empty retained message to `memora/capture/{code}/status` so the broker forgets the last state. Operations then clears `mqtt_online`.
 
 ## 3. Sequence
 
@@ -258,5 +272,6 @@ The firmware computes `qualityScore` (0 to 1000): the AS608 `Img2Tz` conversion 
 
 - Staff HTTP APIs: PERSO-005, 006, 008, 026, 027 (see the plan and Swagger).
 - The USB fallback without the broker (PERSO-044..046): [fingerprint-capture-usb.md](fingerprint-capture-usb.md). It carries the same payloads as this contract.
+- The device picker API (PERSO-047): [fingerprint-capture-devices.md](fingerprint-capture-devices.md).
 - Public TLS exposure of the broker (deferred).
 - Tuning of the quality threshold: set from real captures in the Phase 1 hardware tests (D-P-06).

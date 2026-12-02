@@ -60,6 +60,8 @@ import {
   type RecordDeviceAttemptRequest,
   type GetCaptureAttemptImageRequest,
   type GetCaptureSessionRequest,
+  type ListCaptureDevicesRequest,
+  type ListCaptureDevicesResponse,
   type ListOrderCaptureSessionsRequest,
   type ListOrderCaptureSessionsResponse,
   type GetSourceProcessingRequest,
@@ -260,6 +262,15 @@ export class PersonalizationGrpcClient
     return this.unary(
       (metadata) => this.captureService.pullDeviceMessages(request, metadata),
       request.waitSeconds * 1000 + DOMAIN_RPC_TIMEOUT_MS,
+    );
+  }
+
+  // PERSO-047: device picker (presence + open session).
+  listCaptureDevices(
+    request: ListCaptureDevicesRequest,
+  ): Promise<ListCaptureDevicesResponse> {
+    return this.unary((metadata) =>
+      this.captureService.listCaptureDevices(request, metadata),
     );
   }
 

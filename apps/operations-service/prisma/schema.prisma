@@ -242,6 +242,18 @@ model capture_device_messages {
   @@schema("personalization")
 }
 
+model capture_device_presence {
+  device_code      String    @id @db.VarChar(80)
+  mqtt_online      Boolean?
+  mqtt_status_at   DateTime? @db.Timestamptz(6)
+  last_seen_at     DateTime? @db.Timestamptz(6)
+  last_transport   String?   @db.VarChar(8)
+  firmware_version String?   @db.VarChar(40)
+  updated_at       DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@schema("personalization")
+}
+
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model capture_sessions {
   id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

@@ -41,8 +41,10 @@ The base contract is [fingerprint-capture-mqtt.md](fingerprint-capture-mqtt.md).
 
 This is the same as a publish to `memora/capture/{deviceCode}/hello`.
 
-- **Body:** the device `hello` payload, for example `{"firmwareVersion":"1.0.2"}`. It is not read.
-- **Effect:** if the device has an open session, its `start` command is queued again with the correct `expiresAt`.
+- **Body:** the device `hello` payload, for example `{"firmwareVersion":"1.0.2"}`. Only `firmwareVersion` is read. It is optional; a value that is not printable ASCII of 1 to 40 characters (the same rule as in `attempts`) is ignored.
+- **Effect:**
+  - If the device has an open session, its `start` command is queued again with the correct `expiresAt`.
+  - The device shows `ONLINE · USB` in the picker (PERSO-047), with its firmware version.
 - **Response:** `204 No Content`.
 
 ## 4. `POST …/attempts` (PERSO-045)
@@ -143,6 +145,12 @@ Behaviour details:
 - **Outbox ordering:** inserts for one device take the advisory lock `capture-device:{deviceCode}`. For one device, `seq` order is therefore the commit order, so a reader can never skip a row.
 - **Long-poll:** reads the outbox every 500 ms until `wait` ends.
 - **Cleanup:** after an insert, at most once every 10 minutes, rows older than `max(2 × OPERATIONS_CAPTURE_SESSION_TTL_SECONDS, 24 h)` are deleted. That is always longer than an open session lives.
+- **Presence (PERSO-047):**
+  - `hello`, `attempts` and `messages` update `last_seen_at` with `last_transport = USB` in `personalization.capture_device_presence`.
+  - The device counts as `ONLINE · USB` for 60 s after the last request, which covers the 25 s long-poll plus retries.
+  - `last_seen_at` is written at most once every 15 s per device and Operations instance, unless the transport changed or `hello` carries a firmware version.
+  - A failed presence write is logged as a warning and never fails the request.
+  - The bridge page should stop the long-poll as soon as Web Serial reports `disconnect`, so the device turns `OFFLINE` after 60 s instead of staying online while the tab is open.
 
 ## 8. Open questions
 

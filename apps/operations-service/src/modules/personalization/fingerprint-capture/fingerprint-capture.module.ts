@@ -31,6 +31,10 @@ import { CaptureDeviceBridgeUseCase } from './application/capture-device-bridge.
 import { CaptureDeviceInbound } from './application/capture-device-inbound';
 import { CAPTURE_DEVICE_OUTBOX } from './application/capture-device-outbox';
 import { PullDeviceMessagesUseCase } from './application/pull-device-messages.use-case';
+import { CAPTURE_DEVICE_PRESENCE_STORE } from './application/capture-device-presence';
+import { CaptureDevicePresenceTracker } from './application/capture-device-presence-tracker';
+import { ListCaptureDevicesUseCase } from './application/list-capture-devices.use-case';
+import { PrismaCaptureDevicePresence } from './infrastructure/prisma-capture-device-presence';
 import { CompositeCaptureDeviceGateway } from './infrastructure/composite-capture-device.gateway';
 import { OutboxCaptureDeviceGateway } from './infrastructure/outbox-capture-device.gateway';
 import { PrismaCaptureDeviceOutbox } from './infrastructure/prisma-capture-device-outbox';
@@ -87,6 +91,13 @@ import { CaptureMqttListener } from './presentation/mqtt/capture-mqtt.listener';
     CaptureDeviceInbound,
     CaptureDeviceBridgeUseCase,
     PullDeviceMessagesUseCase,
+    // Device presence (PERSO-047).
+    {
+      provide: CAPTURE_DEVICE_PRESENCE_STORE,
+      useClass: PrismaCaptureDevicePresence,
+    },
+    CaptureDevicePresenceTracker,
+    ListCaptureDevicesUseCase,
     {
       provide: CAPTURE_CONFIG,
       inject: [ConfigService],
@@ -99,6 +110,13 @@ import { CaptureMqttListener } from './presentation/mqtt/capture-mqtt.listener';
         ),
         allowedDeviceCodes: new Set(
           config.getOrThrow<string[]>('operations.captureDeviceCodes'),
+        ),
+        deviceLabels: new Map(
+          Object.entries(
+            config.get<Record<string, string>>(
+              'operations.captureDeviceLabels',
+            ) ?? {},
+          ),
         ),
       }),
     },

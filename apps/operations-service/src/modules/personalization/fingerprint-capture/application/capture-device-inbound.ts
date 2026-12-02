@@ -1,4 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { CaptureDeviceTransport } from '@app/contracts';
+import { parseFirmwareVersion } from './capture-device-presence';
+import { CaptureDevicePresenceTracker } from './capture-device-presence-tracker';
 import {
   CAPTURE_DEVICE_GATEWAY,
   type CaptureDeviceGateway,
@@ -33,17 +36,49 @@ export class CaptureDeviceInbound {
     @Inject(CAPTURE_CONFIG) private readonly config: CaptureConfig,
     private readonly recordAttempt: RecordCaptureAttemptUseCase,
     private readonly helloUseCase: HandleDeviceHelloUseCase,
+    private readonly presence: CaptureDevicePresenceTracker,
   ) {}
 
   isRegistered(deviceCode: string): boolean {
     return this.config.allowedDeviceCodes.has(deviceCode);
   }
 
-  /** Re-sends the start command of the device's open session, if any. */
-  async hello(deviceCode: string): Promise<CaptureInboundOutcome> {
+  /**
+   * Presence only (PERSO-047): a signal that carries nothing else, such as a USB long-poll.
+   * Fire and forget; never fails the caller.
+   */
+  seen(deviceCode: string, transport: CaptureDeviceTransport): void {
+    if (this.isRegistered(deviceCode)) {
+      void this.presence.seen(deviceCode, transport);
+    }
+  }
+
+  /** Retained MQTT `status` (PERSO-047). An invalid payload is ignored. */
+  async status(
+    deviceCode: string,
+    payload: Buffer,
+  ): Promise<CaptureInboundOutcome> {
     if (!this.isRegistered(deviceCode)) {
       return 'UNREGISTERED';
     }
+    await this.presence.status(deviceCode, payload);
+    return 'HANDLED';
+  }
+
+  /** Re-sends the start command of the device's open session, if any. */
+  async hello(
+    deviceCode: string,
+    transport: CaptureDeviceTransport,
+    firmwareVersion?: string,
+  ): Promise<CaptureInboundOutcome> {
+    if (!this.isRegistered(deviceCode)) {
+      return 'UNREGISTERED';
+    }
+    void this.presence.seen(
+      deviceCode,
+      transport,
+      parseFirmwareVersion(firmwareVersion),
+    );
     await this.helloUseCase.execute(deviceCode);
     return 'HANDLED';
   }
@@ -52,10 +87,12 @@ export class CaptureDeviceInbound {
   async attempt(
     deviceCode: string,
     payload: Buffer,
+    transport: CaptureDeviceTransport,
   ): Promise<CaptureInboundOutcome> {
     if (!this.isRegistered(deviceCode)) {
       return 'UNREGISTERED';
     }
+    void this.presence.seen(deviceCode, transport);
     const attempt = parseAttemptPayload(deviceCode, payload);
     if (attempt.kind === 'DROP') {
       return 'UNPARSEABLE';
