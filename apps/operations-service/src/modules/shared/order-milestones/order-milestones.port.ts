@@ -1,4 +1,4 @@
-rimport type {
+import type {
   CompleteOrderAfterHandoverRequest,
   GetOrderDeliveryContextRequest,
   GetOrderDeliveryContextResponse,
