@@ -19,7 +19,10 @@ import {
   type SubmitOwnClaimRequest,
   type TriageClaimRequest,
 } from '@app/contracts';
-import { CommerceOrderMilestonesClient } from '../../../../grpc/commerce-order-milestones.client';
+import {
+  ORDER_MILESTONES,
+  type OrderMilestones,
+} from '../../../shared/order-milestones/order-milestones.port';
 import { GetFullOrderHandoverUseCase } from '../../../fulfillment/handover/application/get-full-order-handover.use-case';
 import {
   CLAIM_INTAKE_REPOSITORY,
@@ -92,7 +95,7 @@ export class ClaimIntakeUseCases {
   constructor(
     @Inject(CLAIM_INTAKE_REPOSITORY)
     private readonly claims: ClaimIntakeRepository,
-    private readonly orders: CommerceOrderMilestonesClient,
+    @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     private readonly handover: GetFullOrderHandoverUseCase,
   ) {}
 

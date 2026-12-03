@@ -19,7 +19,10 @@ import {
   type OrderDeliveryAddress,
 } from '@app/contracts';
 import { getRequestId } from '@app/logger';
-import { CommerceOrderMilestonesClient } from '../../../../grpc/commerce-order-milestones.client';
+import {
+  ORDER_MILESTONES,
+  type OrderMilestones,
+} from '../../../shared/order-milestones/order-milestones.port';
 import {
   DELIVERY_REPOSITORY,
   DELIVERY_STAFF_AUTHORIZATION,
@@ -114,7 +117,7 @@ export class DeliveryUseCases {
     private readonly repository: DeliveryRepository,
     @Inject(DELIVERY_STAFF_AUTHORIZATION)
     private readonly staff: DeliveryStaffAuthorization,
-    private readonly orders: CommerceOrderMilestonesClient,
+    @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
   ) {}
 
   async create(request: CreateDeliveryRequest, actorId: string) {

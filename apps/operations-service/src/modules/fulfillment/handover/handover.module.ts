@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { CommerceOrderMilestonesModule } from '../../../grpc/commerce-order-milestones.module';
+import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
 import { FinalQcModule } from '../../production/final-qc/final-qc.module';
 import { PICKUP_HANDOVER_REPOSITORY } from './application/pickup-handover.repository';
 import { PickupHandoverUseCases } from './application/pickup-handover.use-cases';
@@ -11,7 +11,7 @@ import { PrismaHandoverProofRepository } from './infrastructure/prisma-handover-
 import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.controller';
 
 @Module({
-  imports: [CommerceOrderMilestonesModule, FinalQcModule],
+  imports: [OrderMilestonesModule, FinalQcModule],
   controllers: [HandoverProofGrpcController, PickupHandoverGrpcController],
   providers: [
     PickupHandoverUseCases,

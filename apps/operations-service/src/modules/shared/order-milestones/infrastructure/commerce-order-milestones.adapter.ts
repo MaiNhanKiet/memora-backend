@@ -20,13 +20,17 @@ import {
   type MarkOrderProductionStartedRequest,
 } from '@app/contracts';
 import { createOutgoingGrpcMetadata } from '@app/logger';
+import type { OrderMilestones } from '../order-milestones.port';
 
 // A write may follow a context lookup before the Gateway's five-second deadline.
 const ORDER_CONTEXT_TIMEOUT_MS = 1500;
 const ORDER_TRANSITION_TIMEOUT_MS = 2500;
 
+/** gRPC adapter of the ORDER_MILESTONES port: Commerce CommerceOrderingService. */
 @Injectable()
-export class CommerceOrderMilestonesClient implements OnModuleDestroy {
+export class CommerceOrderMilestonesClient
+  implements OrderMilestones, OnModuleDestroy
+{
   private readonly proxy: ClientGrpcProxy;
   private readonly secret: string;
 

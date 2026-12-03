@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { CommerceOrderMilestonesModule } from '../../../grpc/commerce-order-milestones.module';
+import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
 import {
   DELIVERY_REPOSITORY,
   DELIVERY_STAFF_AUTHORIZATION,
@@ -10,7 +10,7 @@ import { PrismaDeliveryRepository } from './infrastructure/prisma-delivery.repos
 import { DeliveryGrpcController } from './presentation/delivery.grpc.controller';
 
 @Module({
-  imports: [CommerceOrderMilestonesModule],
+  imports: [OrderMilestonesModule],
   controllers: [DeliveryGrpcController],
   providers: [
     DeliveryUseCases,

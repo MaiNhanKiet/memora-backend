@@ -7,7 +7,10 @@ import {
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import type { CompleteWorkOrderStepRequest } from '@app/contracts';
-import { CommerceOrderMilestonesClient } from '../../../../grpc/commerce-order-milestones.client';
+import {
+  ORDER_MILESTONES,
+  type OrderMilestones,
+} from '../../../shared/order-milestones/order-milestones.port';
 import {
   WORK_ORDER_REPOSITORY,
   PRODUCTION_MATERIALS,
@@ -20,7 +23,7 @@ export class WorkOrderExecutionUseCases {
   constructor(
     @Inject(WORK_ORDER_REPOSITORY)
     private readonly workOrders: WorkOrderRepository,
-    private readonly orders: CommerceOrderMilestonesClient,
+    @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     @Inject(PRODUCTION_MATERIALS)
     private readonly materials: ProductionMaterials,
   ) {}
