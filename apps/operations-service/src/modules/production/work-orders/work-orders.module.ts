@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { CommerceOrderMilestonesModule } from '../../../grpc/commerce-order-milestones.module';
+import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
 import {
   WORK_ORDER_REPOSITORY,
   JEWELER_AUTHORIZATION,
@@ -9,12 +9,12 @@ import { WorkOrderPlanningUseCases } from './application/work-order-planning.use
 import { WorkOrderExecutionUseCases } from './application/work-order-execution.use-cases';
 import { WorkOrderManagementUseCases } from './application/work-order-management.use-cases';
 import { PrismaWorkOrderRepository } from './infrastructure/prisma-work-order.repository';
-import { GrpcCommerceProductionMaterials } from './infrastructure/grpc-commerce-production-materials';
-import { GrpcIamJewelerAuthorization } from './infrastructure/grpc-iam-jeweler-authorization';
+import { GrpcCommerceProductionMaterials } from './infrastructure/commerce-production-materials.adapter';
+import { GrpcIamJewelerAuthorization } from './infrastructure/iam-jeweler-authorization.adapter';
 import { WorkOrdersGrpcController } from './presentation/work-orders.grpc.controller';
 
 @Module({
-  imports: [CommerceOrderMilestonesModule],
+  imports: [OrderMilestonesModule],
   controllers: [WorkOrdersGrpcController],
   providers: [
     WorkOrderPlanningUseCases,

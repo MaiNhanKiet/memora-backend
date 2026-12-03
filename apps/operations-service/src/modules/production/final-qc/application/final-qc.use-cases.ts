@@ -20,7 +20,10 @@ import {
   type ResolveProductionExceptionResponse,
   type VerifiedActor,
 } from '@app/contracts';
-import { CommerceOrderMilestonesClient } from '../../../../grpc/commerce-order-milestones.client';
+import {
+  ORDER_MILESTONES,
+  type OrderMilestones,
+} from '../../../shared/order-milestones/order-milestones.port';
 import {
   PRODUCTION_MATERIALS,
   type ProductionMaterials,
@@ -39,7 +42,7 @@ import {
 export class FinalQcUseCases {
   constructor(
     @Inject(FINAL_QC_REPOSITORY) private readonly repository: FinalQcRepository,
-    private readonly orders: CommerceOrderMilestonesClient,
+    @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     private readonly workOrders: WorkOrderPlanningUseCases,
     @Inject(PRODUCTION_MATERIALS)
     private readonly materials: ProductionMaterials,

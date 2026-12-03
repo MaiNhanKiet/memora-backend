@@ -16,7 +16,10 @@ import {
   type ResolveProductionExceptionRequest,
   type ResumeProductionExceptionResponse,
 } from '@app/contracts';
-import { CommerceOrderMilestonesClient } from '../../../../grpc/commerce-order-milestones.client';
+import {
+  ORDER_MILESTONES,
+  type OrderMilestones,
+} from '../../../shared/order-milestones/order-milestones.port';
 import {
   matchesIncidentReport,
   matchesIncidentResolution,
@@ -31,7 +34,7 @@ export class WorkOrderManagementUseCases {
   constructor(
     @Inject(WORK_ORDER_REPOSITORY)
     private readonly workOrders: WorkOrderRepository,
-    private readonly orders: CommerceOrderMilestonesClient,
+    @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
   ) {}
 
   list(request: ListManagedWorkOrdersRequest) {

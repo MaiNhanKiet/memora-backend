@@ -6,7 +6,7 @@ import {
   LightragGateway,
   ProductCatalog,
 } from './application/consultation.ports';
-import { GrpcProductCatalog } from './infrastructure/grpc-product-catalog';
+import { GrpcProductCatalog } from './infrastructure/commerce-product-catalog.adapter';
 import { ConsultationService } from './application/consultation.service';
 import {
   CounterStore,

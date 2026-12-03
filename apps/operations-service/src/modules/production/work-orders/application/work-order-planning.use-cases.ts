@@ -16,7 +16,10 @@ import type {
   ProductionMaterialAllocation,
   VerifiedActor,
 } from '@app/contracts';
-import { CommerceOrderMilestonesClient } from '../../../../grpc/commerce-order-milestones.client';
+import {
+  ORDER_MILESTONES,
+  type OrderMilestones,
+} from '../../../shared/order-milestones/order-milestones.port';
 import {
   WORK_ORDER_REPOSITORY,
   JEWELER_AUTHORIZATION,
@@ -33,7 +36,7 @@ export class WorkOrderPlanningUseCases {
   constructor(
     @Inject(WORK_ORDER_REPOSITORY)
     private readonly workOrders: WorkOrderRepository,
-    private readonly orders: CommerceOrderMilestonesClient,
+    @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     @Inject(PRODUCTION_MATERIALS)
     private readonly materials: ProductionMaterials,
     @Inject(JEWELER_AUTHORIZATION) private readonly iam: JewelerAuthorization,

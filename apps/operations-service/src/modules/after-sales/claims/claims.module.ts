@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { CommerceOrderMilestonesModule } from '../../../grpc/commerce-order-milestones.module';
+import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
 import { FulfillmentModule } from '../../fulfillment/fulfillment.module';
 import { CLAIM_ACCESS_REPOSITORY } from './application/claim-access.repository';
 import { ClaimAccessUseCase } from './application/claim-access.use-case';
@@ -12,7 +12,7 @@ import { PrismaClaimIntakeRepository } from './infrastructure/prisma-claim-intak
 import { ClaimsGrpcController } from './presentation/claims.grpc.controller';
 
 @Module({
-  imports: [CommerceOrderMilestonesModule, FulfillmentModule],
+  imports: [OrderMilestonesModule, FulfillmentModule],
   controllers: [ClaimAccessGrpcController, ClaimsGrpcController],
   providers: [
     ClaimAccessUseCase,

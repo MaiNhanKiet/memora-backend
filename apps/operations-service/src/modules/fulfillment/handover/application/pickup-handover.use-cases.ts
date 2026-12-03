@@ -18,7 +18,10 @@ import type {
   GetPickupOrderContextResponse,
   PickupHandoverSessionResponse,
 } from '@app/contracts';
-import { CommerceOrderMilestonesClient } from '../../../../grpc/commerce-order-milestones.client';
+import {
+  ORDER_MILESTONES,
+  type OrderMilestones,
+} from '../../../shared/order-milestones/order-milestones.port';
 import { FinalQcUseCases } from '../../../production/final-qc/application/final-qc.use-cases';
 import {
   PICKUP_HANDOVER_REPOSITORY,
@@ -31,7 +34,7 @@ export class PickupHandoverUseCases {
   constructor(
     @Inject(PICKUP_HANDOVER_REPOSITORY)
     private readonly repository: PickupHandoverRepository,
-    private readonly orders: CommerceOrderMilestonesClient,
+    @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     private readonly finalQc: FinalQcUseCases,
     private readonly config: ConfigService,
   ) {}

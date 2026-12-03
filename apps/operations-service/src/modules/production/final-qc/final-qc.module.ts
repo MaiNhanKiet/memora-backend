@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { CommerceOrderMilestonesModule } from '../../../grpc/commerce-order-milestones.module';
+import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
 import { WorkOrdersModule } from '../work-orders/work-orders.module';
 import { FINAL_QC_REPOSITORY } from './application/final-qc.repository';
 import { FinalQcUseCases } from './application/final-qc.use-cases';
@@ -7,7 +7,7 @@ import { PrismaFinalQcRepository } from './infrastructure/prisma-final-qc.reposi
 import { FinalQcGrpcController } from './presentation/final-qc.grpc.controller';
 
 @Module({
-  imports: [CommerceOrderMilestonesModule, WorkOrdersModule],
+  imports: [OrderMilestonesModule, WorkOrdersModule],
   controllers: [FinalQcGrpcController],
   providers: [
     FinalQcUseCases,
