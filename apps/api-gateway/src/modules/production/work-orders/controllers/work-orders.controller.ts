@@ -15,7 +15,7 @@ import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
-import { WorkOrdersGrpcClient } from '../clients/work-orders-grpc.client';
+import { WorkOrdersGrpcClient } from '../../clients/work-orders-grpc.client';
 import {
   ApiCreateWorkOrder,
   ApiAssignWorkOrder,

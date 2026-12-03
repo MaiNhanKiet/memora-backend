@@ -7,9 +7,9 @@ import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permiss
 import {
   PRODUCTION_GRPC_CLIENT,
   FinalQcGrpcClient,
-} from './final-qc/clients/final-qc-grpc.client';
+} from './clients/final-qc-grpc.client';
 import { FinalQcController } from './final-qc/controllers/final-qc.controller';
-import { WorkOrdersGrpcClient } from './work-orders/clients/work-orders-grpc.client';
+import { WorkOrdersGrpcClient } from './clients/work-orders-grpc.client';
 import { WorkOrdersController } from './work-orders/controllers/work-orders.controller';
 import { WorkOrderAccessService } from './work-orders/services/work-order-access.service';
 

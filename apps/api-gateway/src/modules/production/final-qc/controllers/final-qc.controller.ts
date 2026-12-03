@@ -15,7 +15,7 @@ import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
 import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
-import { FinalQcGrpcClient } from '../clients/final-qc-grpc.client';
+import { FinalQcGrpcClient } from '../../clients/final-qc-grpc.client';
 import {
   ApiApplyFinalQcDisposition,
   ApiListFinalQcQueue,

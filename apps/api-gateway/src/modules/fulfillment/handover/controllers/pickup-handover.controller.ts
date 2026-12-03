@@ -18,7 +18,7 @@ import {
 import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
-import { PickupHandoverGrpcClient } from '../clients/pickup-handover-grpc.client';
+import { PickupHandoverGrpcClient } from '../../clients/pickup-handover-grpc.client';
 import {
   ApiCompletePickup,
   ApiCreatePickupSession,

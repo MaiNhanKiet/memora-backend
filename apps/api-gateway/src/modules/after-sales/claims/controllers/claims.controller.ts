@@ -15,7 +15,7 @@ import { PERMISSIONS, type ClaimPageResult } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
-import { ClaimsGrpcClient } from '../clients/claims-grpc.client';
+import { ClaimsGrpcClient } from '../../clients/claims-grpc.client';
 import {
   ApiAddOwnClaimEvidence,
   ApiGetOwnClaim,

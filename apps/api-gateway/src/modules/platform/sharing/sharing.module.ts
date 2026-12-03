@@ -3,7 +3,7 @@ import { ClientsModule } from '@nestjs/microservices';
 import {
   PlatformSharingGrpcClient,
   experiencePlatformSharingGrpcClientOptions,
-} from './clients/platform-sharing-grpc.client';
+} from '../clients/platform-sharing-grpc.client';
 import { SharingController } from './controllers/sharing.controller';
 
 @Module({

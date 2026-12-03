@@ -9,7 +9,7 @@ import {
   type RecordFinalQcRequest,
   type ResolveProductionExceptionRequest,
 } from '@app/contracts';
-import { DomainGrpcClient } from '../../../../common/grpc/domain-grpc';
+import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
 
 export const PRODUCTION_GRPC_CLIENT = 'PRODUCTION_GRPC_CLIENT';
 

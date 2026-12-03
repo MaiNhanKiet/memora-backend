@@ -11,7 +11,7 @@ import {
   type SubmitOwnClaimRequest,
   type TriageClaimRequest,
 } from '@app/contracts';
-import { DomainGrpcClient } from '../../../../common/grpc/domain-grpc';
+import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
 
 export const AFTER_SALES_GRPC_CLIENT = 'AFTER_SALES_GRPC_CLIENT';
 

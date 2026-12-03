@@ -9,8 +9,8 @@ import {
   type ListAssignedDeliveriesRequest,
   type ListDeliveriesRequest,
 } from '@app/contracts';
-import { DomainGrpcClient } from '../../../../common/grpc/domain-grpc';
-import { PICKUP_HANDOVER_GRPC_CLIENT } from '../../handover/clients/pickup-handover-grpc.client';
+import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
+import { PICKUP_HANDOVER_GRPC_CLIENT } from './pickup-handover-grpc.client';
 
 @Injectable()
 export class DeliveryGrpcClient

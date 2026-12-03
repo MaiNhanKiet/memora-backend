@@ -15,7 +15,7 @@ import {
 import {
   DomainGrpcClient,
   domainGrpcClientOptions,
-} from '../../../../common/grpc/domain-grpc';
+} from '../../../common/grpc/domain-grpc';
 
 export const EXPERIENCE_PLATFORM_SHARING_GRPC_CLIENT =
   'EXPERIENCE_PLATFORM_SHARING_GRPC_CLIENT';
