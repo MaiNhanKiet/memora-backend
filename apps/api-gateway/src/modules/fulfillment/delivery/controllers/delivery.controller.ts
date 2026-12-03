@@ -84,7 +84,6 @@ export class DeliveryController {
 
   @Post('admin/fulfillment/deliveries/:deliveryId/assign')
   @HttpCode(HttpStatus.OK)
-  @Roles('MANAGER')
   @RequirePermissions(PERMISSIONS.DELIVERY_ASSIGN)
   @ApiAssignDelivery()
   assign(

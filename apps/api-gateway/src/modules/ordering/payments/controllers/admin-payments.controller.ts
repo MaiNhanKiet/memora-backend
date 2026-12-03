@@ -25,7 +25,7 @@ import {
 
 @ApiTags('commerce-admin-payments')
 @Controller('admin/payments')
-@Roles('STORE_MANAGER', 'STORE_STAFF', 'SUPER_ADMIN', 'ADMIN', 'MANAGER')
+@Roles('STORE_STAFF', 'MANAGER', 'ADMIN')
 export class AdminPaymentsController {
   constructor(private readonly orderingClient: OrderingGrpcClient) {}
 

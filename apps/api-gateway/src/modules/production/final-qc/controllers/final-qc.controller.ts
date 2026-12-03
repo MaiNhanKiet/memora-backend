@@ -11,11 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import {
-  RequirePermissions,
-  Roles,
-  type AuthenticatedPrincipal,
-} from '@app/auth';
+import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
 import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
@@ -35,7 +31,6 @@ import {
 
 @ApiTags('production-final-qc')
 @Controller('admin/production')
-@Roles('MANAGER')
 @RequirePermissions(PERMISSIONS.FINAL_QC)
 export class FinalQcController {
   constructor(private readonly client: FinalQcGrpcClient) {}
