@@ -83,6 +83,7 @@ Circular imports are a design error. If two features need each other, move the s
 |---|---|
 | Policy used by two features in one domain | That domain's shared folder, for example `modules/catalog/shared/`, with no Prisma |
 | Port used by two domains in one service | Application port exported by the owning domain module |
+| Port to **another service** used by several domains in one service | `modules/shared/<capability>/`, see section 6.1 |
 | PostgreSQL pool for the process | `src/persistence/prisma/` of that service. One pool per process, not one global client for the monorepo |
 | ENV validation, logging, tracing, gRPC message types | `libs/config`, `libs/logger`, `libs/observability`, `libs/contracts` |
 | Business repository or entity | Stays in the owning service. Never `libs/` |
@@ -99,6 +100,46 @@ infrastructure/prisma-ring-template.repository.ts
 ```
 
 The feature module binds the interface token to the Prisma implementation. Tests replace the token. Presentation and application code depend on the token, not on the class that opens the database.
+
+### 6.1 Calling another service (outbound port and adapter)
+
+A use case that needs another service depends on a **port**, never on a gRPC client class. The adapter that makes the call lives in `infrastructure/`, next to the port.
+
+Name the port after **what the use case needs**, not after the service it calls. One port per capability, even when several ports call the same service:
+
+```text
+Operations → Commerce: ORDER_PERSONALIZATION_CONTEXT, ENGRAVING_SPEC, RING_ITEM_VERSION,
+                       PRODUCTION_MATERIALS, ORDER_MILESTONES
+Operations → IAM:      JEWELER_AUTHORIZATION
+```
+
+Place the port by who uses it. The adapter goes in the `infrastructure/` folder beside it.
+
+| Used by | Port | Adapter |
+|---|---|---|
+| One feature | `<domain>/<feature>/application/<capability>.port.ts` | `<domain>/<feature>/infrastructure/` |
+| Several features of one domain | `<domain>/shared/<capability>/<capability>.port.ts` | `<domain>/shared/<capability>/infrastructure/` |
+| Several domains of one service | `modules/shared/<capability>/<capability>.port.ts` | `modules/shared/<capability>/infrastructure/` |
+
+Example, used by production, fulfillment and after-sales in Operations:
+
+```text
+modules/shared/order-milestones/
+  order-milestones.port.ts                              # interface OrderMilestones + ORDER_MILESTONES token
+  order-milestones.module.ts                            # { provide: ORDER_MILESTONES, useClass: adapter }, exports the token
+  infrastructure/commerce-order-milestones.adapter.ts  # gRPC call to Commerce
+```
+
+Rules:
+
+- **Port file:** an interface plus a `Symbol` token. Request and response types may reuse `@app/contracts`. Document the errors the use case can expect in the port's comment.
+- **Adapter file:** name it `<target-service>-<capability>.adapter.ts`, for example `commerce-order-milestones.adapter.ts`. The class `implements` the port. An adapter that calls more than one service drops the service prefix: `memory-activation-eligibility.adapter.ts`.
+- **What the adapter does:** sets the target's internal gRPC secret (`<TARGET>_INTERNAL_GRPC_SECRET`) and a timeout, and translates gRPC status codes into Nest exceptions: `NOT_FOUND` → `NotFoundException`, `FAILED_PRECONDITION` / `ALREADY_EXISTS` → `ConflictException`, anything else → `ServiceUnavailableException`. It never logs the secret or a payload.
+- **Module:** the module that owns the port binds the token to the adapter and exports **the token only**. Feature modules import that module, and use cases inject `@Inject(TOKEN) private readonly x: Port`.
+- **`src/grpc/`:** keep it for the service's own gRPC hosting: the proto registry and the internal auth guard. Do not put business adapters there.
+- **The contract** (proto and `libs/contracts`) belongs to the service that is called. See `business-service-api-recipe.md`.
+
+**Planned, not done yet:** one shared gRPC connection per target service (for example `modules/shared/commerce-grpc/`) that all adapters to that service inject. Today each adapter opens its own connection. New adapters may follow the existing pattern until that module exists.
 
 ## 7. Errors, logging, transactions, authorization
 
