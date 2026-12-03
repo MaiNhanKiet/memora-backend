@@ -11,5 +11,6 @@ export * from './pipes/validation.pipe';
 export * from './filters/http-exception.filter';
 export * from './filters/grpc-exception.filter';
 export * from './guards/internal-grpc-auth.guard';
+export * from './grpc/outbound-grpc-connection';
 export * from './utils/pagination';
 export * from './utils/verified-actor';

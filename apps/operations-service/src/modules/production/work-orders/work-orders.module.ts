@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { CommerceGrpcModule } from '../../shared/commerce-grpc/commerce-grpc.module';
+import { IamGrpcModule } from '../../shared/iam-grpc/iam-grpc.module';
 import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
 import {
   WORK_ORDER_REPOSITORY,
@@ -14,7 +16,7 @@ import { GrpcIamJewelerAuthorization } from './infrastructure/iam-jeweler-author
 import { WorkOrdersGrpcController } from './presentation/work-orders.grpc.controller';
 
 @Module({
-  imports: [OrderMilestonesModule],
+  imports: [OrderMilestonesModule, CommerceGrpcModule, IamGrpcModule],
   controllers: [WorkOrdersGrpcController],
   providers: [
     WorkOrderPlanningUseCases,

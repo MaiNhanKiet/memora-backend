@@ -1,50 +1,26 @@
 import {
+  Inject,
   Injectable,
   ServiceUnavailableException,
-  type OnModuleDestroy,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { ClientGrpcProxy } from '@nestjs/microservices';
 import { isUUID } from 'class-validator';
-import { join } from 'node:path';
 import { firstValueFrom, timeout } from 'rxjs';
-import { INTERNAL_GRPC_AUTH_METADATA_KEY } from '@app/common';
+import type { OutboundGrpcConnection } from '@app/common';
 import {
   AFTER_SALES_CLAIMS_SERVICE_NAME,
-  AFTER_SALES_PACKAGE,
   type AfterSalesClaimsServiceClient,
   type AuthorizeClaimQuoteAccessRequest,
   type GetReturnReceiptForRefundResponse,
 } from '@app/contracts';
-import { createOutgoingGrpcMetadata } from '@app/logger';
+import { OPERATIONS_GRPC } from '../../../shared/operations-grpc/operations-grpc.module';
 import type { OperationsClaimAccess } from '../application/operations-claim-access.port';
 
 @Injectable()
-export class GrpcOperationsClaimAccess
-  implements OperationsClaimAccess, OnModuleDestroy
-{
-  private readonly proxy?: ClientGrpcProxy;
-  private readonly secret?: string;
-
-  constructor(config: ConfigService) {
-    const target = config.get<{ url: string; secret: string }>(
-      'commerce.operationsClaimAccess',
-    );
-    if (target) {
-      const protoRoot = join(process.cwd(), 'proto');
-      this.secret = target.secret;
-      this.proxy = new ClientGrpcProxy({
-        url: target.url,
-        package: AFTER_SALES_PACKAGE,
-        protoPath: join(protoRoot, 'operations/v1/after-sales.proto'),
-        loader: { includeDirs: [protoRoot], keepCase: false, longs: String },
-      });
-    }
-  }
-
-  onModuleDestroy(): void {
-    this.proxy?.close();
-  }
+export class GrpcOperationsClaimAccess implements OperationsClaimAccess {
+  constructor(
+    @Inject(OPERATIONS_GRPC)
+    private readonly operations: OutboundGrpcConnection,
+  ) {}
 
   async authorize(request: AuthorizeClaimQuoteAccessRequest): Promise<boolean> {
     const { service, metadata } = this.requestContext();
@@ -91,16 +67,14 @@ export class GrpcOperationsClaimAccess
   }
 
   private requestContext() {
-    if (!this.proxy || !this.secret) {
+    if (!this.operations.isConfigured) {
       throw new ServiceUnavailableException(
         'After-sales verification is unavailable',
       );
     }
-    const service = this.proxy.getService<AfterSalesClaimsServiceClient>(
+    const service = this.operations.service<AfterSalesClaimsServiceClient>(
       AFTER_SALES_CLAIMS_SERVICE_NAME,
     );
-    const metadata = createOutgoingGrpcMetadata();
-    metadata.set(INTERNAL_GRPC_AUTH_METADATA_KEY, this.secret);
-    return { service, metadata };
+    return { service, metadata: this.operations.metadata() };
   }
 }

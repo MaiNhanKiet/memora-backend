@@ -5,17 +5,15 @@ import {
   OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { ClientGrpc } from '@nestjs/microservices';
 import { status as GrpcStatus } from '@grpc/grpc-js';
 import { firstValueFrom, timeout, TimeoutError } from 'rxjs';
-import { INTERNAL_GRPC_AUTH_METADATA_KEY } from '@app/common';
+import type { OutboundGrpcConnection } from '@app/common';
 import {
   COMMERCE_ORDERING_SERVICE_NAME,
   type CommerceOrderingServiceClient,
   type GetOrderPersonalizationContextResponse,
 } from '@app/contracts';
-import { createOutgoingGrpcMetadata } from '@app/logger';
+import { COMMERCE_GRPC } from '../../../../shared/commerce-grpc/commerce-grpc.module';
 import {
   ORDER_PERSONALIZATION_CONTEXT_PORT,
   type OrderPersonalizationContext,
@@ -25,9 +23,6 @@ import {
   type SourcePlanMode,
 } from '../order-personalization-context.port';
 
-export const COMMERCE_ORDERING_GRPC_CLIENT = Symbol(
-  'COMMERCE_ORDERING_GRPC_CLIENT',
-);
 export const COMMERCE_RPC_TIMEOUT_MS = 5000;
 export const COMMERCE_UNAVAILABLE = 'COMMERCE_UNAVAILABLE';
 
@@ -47,19 +42,13 @@ export class CommerceOrderPersonalizationContextAdapter
     CommerceOrderPersonalizationContextAdapter.name,
   );
   private ordering!: CommerceOrderingServiceClient;
-  private readonly internalSecret: string;
 
   constructor(
-    @Inject(COMMERCE_ORDERING_GRPC_CLIENT) private readonly client: ClientGrpc,
-    configService: ConfigService,
-  ) {
-    this.internalSecret = configService.getOrThrow<string>(
-      'operations.commerceInternalGrpcSecret',
-    );
-  }
+    @Inject(COMMERCE_GRPC) private readonly commerce: OutboundGrpcConnection,
+  ) {}
 
   onModuleInit(): void {
-    this.ordering = this.client.getService<CommerceOrderingServiceClient>(
+    this.ordering = this.commerce.service<CommerceOrderingServiceClient>(
       COMMERCE_ORDERING_SERVICE_NAME,
     );
   }
@@ -67,8 +56,7 @@ export class CommerceOrderPersonalizationContextAdapter
   async getOrderPersonalizationContext(
     orderId: string,
   ): Promise<OrderPersonalizationContext | undefined> {
-    const metadata = createOutgoingGrpcMetadata();
-    metadata.set(INTERNAL_GRPC_AUTH_METADATA_KEY, this.internalSecret);
+    const metadata = this.commerce.metadata();
     let response: GetOrderPersonalizationContextResponse;
     try {
       response = await firstValueFrom(

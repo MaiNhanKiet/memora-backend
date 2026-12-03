@@ -14,6 +14,17 @@ paths:
 - For sensitive business actions, Gateway RBAC is coarse; the owning service enforces ownership, assignment and state transitions.
 - Read `docs/architecture/api-gateway-structure.md`. Existing feature shape takes precedence over examples.
 
+## gRPC clients
+
+- A domain's gRPC client lives in `modules/<domain>/clients/<name>-grpc.client.ts`, never in `modules/<domain>/<feature>/clients/`. Several features of the domain inject the same client.
+
+## Route authorization
+
+- Authorize a route with `@RequirePermissions(PERMISSIONS.X)`. Do not add `@Roles` when the permission already expresses who may call the route: RBAC is managed through role-permission grants in IAM, and a hard-coded role defeats those grants.
+- `@Roles` is allowed only when no permission code expresses the rule yet (a pending decision). Then leave a comment with the reason, use only the six system role codes (`CUSTOMER`, `STORE_STAFF`, `MANAGER`, `JEWELER`, `DELIVERY_STAFF`, `ADMIN`; see `apps/iam-service/prisma/system-roles.ts`), and list the route in `docs/architecture/api-gateway-structure.md` "Pending role-based routes".
+- When one route serves several scopes (for example manager view vs assigned-jeweler view), pick the scope from permissions, not role names, and call one RPC per scope. Never send roles or permissions to the owning service.
+- Removing or replacing a `@Roles` changes who may call the route only if the permission is granted to other roles. Check `docs/architecture/iam-permission-matrix.md` first; a change that widens access is a privilege-policy change and needs approval.
+
 ## Feature Transport Organization
 
 Follow Domain → Feature → Layer by default.

@@ -24,6 +24,26 @@ test('reject contract importing service implementation',()=>{
 test('ignore spec sources so fixtures can model violations',()=>{
  assert.equal(checkSource('libs/auth/authorization/src/foo.spec.ts',"import { Prisma } from '@prisma/client';").length,0);
 });
+test('reject a business adapter that opens its own gRPC client',()=>{
+ const rules=checkSource('apps/operations-service/src/modules/production/work-orders/infrastructure/commerce-x.adapter.ts',"this.proxy = new ClientGrpcProxy({ url });").map(x=>x.rule);
+ assert.deepEqual(rules,['outbound-grpc-must-use-shared-connection']);
+ assert.equal(checkSource('apps/experience-service/src/modules/memory/x.module.ts',"ClientsModule.registerAsync([])").length,1);
+});
+test('allow the shared connection in libs and adapters that inject it',()=>{
+ assert.equal(checkSource('libs/common/src/grpc/outbound-grpc-connection.ts',"this.proxy = new ClientGrpcProxy({ url });").length,0);
+ assert.equal(checkSource('apps/operations-service/src/modules/shared/order-milestones/infrastructure/commerce-order-milestones.adapter.ts',"constructor(private readonly commerce: OutboundGrpcConnection) {}").length,0);
+});
+test('reject an outbound adapter without the .adapter.ts name',()=>{
+ assert.deepEqual(checkSource('apps/commerce-service/src/modules/ordering/x/infrastructure/grpc-operations-proofs.ts',"constructor(private readonly operations: OutboundGrpcConnection) {}").map(x=>x.rule),['outbound-adapter-naming']);
+});
+test('reject a Gateway client inside a feature folder',()=>{
+ assert.deepEqual(checkSource('apps/api-gateway/src/modules/production/work-orders/clients/work-orders-grpc.client.ts',"export class C {}").map(x=>x.rule),['gateway-client-in-domain-clients']);
+ assert.equal(checkSource('apps/api-gateway/src/modules/production/clients/work-orders-grpc.client.ts',"export class C {}").length,0);
+});
+test('reject @Roles with a role that is not a system role',()=>{
+ assert.deepEqual(checkSource('apps/api-gateway/src/modules/ordering/x/controllers/a.controller.ts',"@Roles('STORE_MANAGER', 'STORE_STAFF')").map(x=>x.rule),['gateway-role-must-be-system-role']);
+ assert.equal(checkSource('apps/api-gateway/src/modules/ordering/x/controllers/a.controller.ts',"@Roles('STORE_STAFF', 'MANAGER', 'ADMIN')").length,0);
+});
 test('module extractor handles imports and requires',()=>{
  assert.deepEqual(getImports("import x from 'x'; export {y} from 'y'; const z=require('z')"),['x','y','z']);
 });
