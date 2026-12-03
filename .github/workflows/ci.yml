@@ -407,6 +407,8 @@ jobs:
             -e SWAGGER_ENABLED=false \
             -e IAM_GRPC_URL=iam-service:50051 \
             -e IAM_INTERNAL_GRPC_SECRET=0123456789abcdef0123456789abcdef \
+            -e EXPERIENCE_GRPC_URL=experience-service:50054 \
+            -e EXPERIENCE_INTERNAL_GRPC_SECRET=0123456789abcdef0123456789abcdef \
             -p 127.0.0.1:3000:3000 \
             "${IMAGE}:${TAG}")"
           cleanup() { docker rm -f "$cid" >/dev/null 2>&1 || true; }
