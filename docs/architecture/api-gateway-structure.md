@@ -76,16 +76,9 @@ Orchestration đa service trên Gateway chỉ khi đúng API boundary; invariant
 
 ### Pending role-based routes
 
-Các route dưới đây còn dùng `@Roles` vì chưa có mã quyền phù hợp. Cần quyết định chính sách trước khi đổi:
+Không còn route nào dùng `@Roles` (2026-12-03, RBAC v1.3). Các route nhận hàng tại quầy, kho, giá, quản trị đơn và giao hàng đã chuyển sang mã quyền: `PICKUP_HANDOVER`, `INVENTORY_ALLOCATE`, `INVENTORY_MANAGE`, `PRICING_MANAGE`, `ORDER_READ_OPERATIONS`, `ORDER_MANAGE_OPERATIONS`, `DELIVERY_ASSIGN`, `DELIVERY_ACCEPT` (xem `iam-permission-matrix.md`).
 
-| Route | `@Roles` hiện tại | Vì sao chưa đổi |
-| --- | --- | --- |
-| `POST /admin/fulfillment/handover-sessions`, `POST /fulfillment/handover-sessions/:id/verify`, `POST /fulfillment/handover-sessions/:id/complete` | `STORE_STAFF` | `HANDOVER_RECORD`/`RECIPIENT_VERIFY` cũng được cấp cho `DELIVERY_STAFF`. Bỏ `@Roles` thì nhân viên giao hàng làm được thủ tục nhận hàng tại quầy. Cần quyết định có tách quyền riêng cho quầy không |
-| `POST /admin/fulfillment/deliveries`, `GET /admin/fulfillment/deliveries` | `MANAGER` | Chưa có mã quyền (`DELIVERY_ASSIGN` chỉ đang dùng cho route assign) |
-| `GET /fulfillment/deliveries/assigned` | `DELIVERY_STAFF` | Chưa gắn mã quyền (ứng viên: `DELIVERY_ACCEPT`) |
-| 12 route `/admin/inventory/...` (allocations, movements, gemstones, ring blanks) | `MANAGER`, `ADMIN` | Chưa có mã quyền; `ADMIN` hiện không có quyền nghiệp vụ kho trong ma trận |
-| 9 route `/admin/pricing/...` (items, versions, rules) | `MANAGER`, `ADMIN` | Chưa có mã quyền giá trong catalog quyền |
-| 6 route `/admin/orders/...` và 2 route `/admin/payments/...` | `STORE_STAFF`, `MANAGER`, `ADMIN` | Chưa gắn mã quyền (ứng viên: `ORDER_READ_OPERATIONS` cho đọc; thao tác ghi cần quyết định) |
+Nếu sau này buộc phải dùng `@Roles` tạm thời, ghi route vào bảng ở đây kèm lý do, và tạo yêu cầu bổ sung mã quyền.
 
 ## Naming
 

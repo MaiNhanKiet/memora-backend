@@ -8,7 +8,8 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Roles } from '@app/auth';
+import { RequirePermissions } from '@app/auth';
+import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
@@ -35,13 +36,13 @@ import {
 
 @ApiTags('commerce-admin-inventory')
 @Controller('admin/inventory/allocations')
-@Roles('MANAGER', 'ADMIN')
 export class AdminAllocationController {
   constructor(private readonly inventoryClient: InventoryGrpcClient) {}
 
   // ---------------------------------------------------------------------------
   // [INVEN-007] POST /api/v1/admin/inventory/allocations/hold
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.INVENTORY_ALLOCATE)
   @Post('hold')
   @HttpCode(HttpStatus.CREATED)
   @ApiHoldInventoryDocs()
@@ -58,6 +59,7 @@ export class AdminAllocationController {
   // ---------------------------------------------------------------------------
   // [INVEN-008] POST /api/v1/admin/inventory/allocations/:allocationId/reserve
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.INVENTORY_ALLOCATE)
   @Post(':allocationId/reserve')
   @HttpCode(HttpStatus.OK)
   @ApiReserveInventoryDocs()
@@ -74,6 +76,7 @@ export class AdminAllocationController {
   // ---------------------------------------------------------------------------
   // [INVEN-009] POST /api/v1/admin/inventory/allocations/:allocationId/allocate
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.INVENTORY_ALLOCATE)
   @Post(':allocationId/allocate')
   @HttpCode(HttpStatus.OK)
   @ApiAllocateInventoryDocs()
@@ -91,6 +94,7 @@ export class AdminAllocationController {
   // ---------------------------------------------------------------------------
   // [INVEN-010] POST /api/v1/admin/inventory/allocations/:allocationId/consume
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.INVENTORY_ALLOCATE)
   @Post(':allocationId/consume')
   @HttpCode(HttpStatus.OK)
   @ApiConsumeInventoryDocs()
@@ -107,6 +111,7 @@ export class AdminAllocationController {
   // ---------------------------------------------------------------------------
   // [INVEN-011] POST /api/v1/admin/inventory/allocations/:allocationId/release
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.INVENTORY_ALLOCATE)
   @Post(':allocationId/release')
   @HttpCode(HttpStatus.OK)
   @ApiReleaseInventoryDocs()

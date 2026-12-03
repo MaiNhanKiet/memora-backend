@@ -10,7 +10,8 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Roles } from '@app/auth';
+import { RequirePermissions } from '@app/auth';
+import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { PricingGrpcClient } from '../../clients/pricing-grpc.client';
@@ -41,13 +42,13 @@ import {
 
 @ApiTags('commerce-admin-pricing')
 @Controller('admin/pricing')
-@Roles('MANAGER', 'ADMIN')
 export class AdminPriceItemController {
   constructor(private readonly pricingClient: PricingGrpcClient) {}
 
   // ---------------------------------------------------------------------------
   // [PRICI-002] GET /api/v1/admin/pricing/items
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
   @Get('items')
   @HttpCode(HttpStatus.OK)
   @ApiListPriceItemsDocs()
@@ -60,6 +61,7 @@ export class AdminPriceItemController {
   // ---------------------------------------------------------------------------
   // [PRICI-003] POST /api/v1/admin/pricing/items
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
   @Post('items')
   @HttpCode(HttpStatus.CREATED)
   @ApiCreatePriceItemDocs()
@@ -72,6 +74,7 @@ export class AdminPriceItemController {
   // ---------------------------------------------------------------------------
   // [PRICI-004] GET /api/v1/admin/pricing/versions
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
   @Get('versions')
   @HttpCode(HttpStatus.OK)
   @ApiListPriceVersionsDocs()
@@ -84,6 +87,7 @@ export class AdminPriceItemController {
   // ---------------------------------------------------------------------------
   // [PRICI-005] POST /api/v1/admin/pricing/versions
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
   @Post('versions')
   @HttpCode(HttpStatus.CREATED)
   @ApiCreatePriceVersionDocs()
@@ -99,6 +103,7 @@ export class AdminPriceItemController {
   // ---------------------------------------------------------------------------
   // [PRICI-006] POST /api/v1/admin/pricing/versions/:versionId/approve
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
   @Post('versions/:versionId/approve')
   @HttpCode(HttpStatus.OK)
   @ApiApprovePriceVersionDocs()
@@ -115,6 +120,7 @@ export class AdminPriceItemController {
   // ---------------------------------------------------------------------------
   // [PRICI-007] POST /api/v1/admin/pricing/versions/:versionId/reject
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
   @Post('versions/:versionId/reject')
   @HttpCode(HttpStatus.OK)
   @ApiRejectPriceVersionDocs()

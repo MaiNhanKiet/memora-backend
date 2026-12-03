@@ -8,7 +8,8 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Roles } from '@app/auth';
+import { RequirePermissions } from '@app/auth';
+import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { InventoryGrpcClient } from '../../clients/inventory-grpc.client';
@@ -24,13 +25,13 @@ import {
 
 @ApiTags('commerce-admin-inventory')
 @Controller('admin/inventory')
-@Roles('MANAGER', 'ADMIN')
 export class AdminMovementController {
   constructor(private readonly inventoryClient: InventoryGrpcClient) {}
 
   // ---------------------------------------------------------------------------
   // [INVEN-012] GET /api/v1/admin/inventory/movements
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.INVENTORY_MANAGE)
   @Get('movements')
   @HttpCode(HttpStatus.OK)
   @ApiListInventoryMovementsDocs()
@@ -43,6 +44,7 @@ export class AdminMovementController {
   // ---------------------------------------------------------------------------
   // [INVEN-013] POST /api/v1/admin/inventory/adjustments
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.INVENTORY_MANAGE)
   @Post('adjustments')
   @HttpCode(HttpStatus.OK)
   @ApiAdjustInventoryDocs()

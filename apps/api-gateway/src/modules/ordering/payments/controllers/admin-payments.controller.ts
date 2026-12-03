@@ -8,7 +8,8 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Roles } from '@app/auth';
+import { RequirePermissions } from '@app/auth';
+import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
@@ -25,13 +26,13 @@ import {
 
 @ApiTags('commerce-admin-payments')
 @Controller('admin/payments')
-@Roles('STORE_STAFF', 'MANAGER', 'ADMIN')
 export class AdminPaymentsController {
   constructor(private readonly orderingClient: OrderingGrpcClient) {}
 
   // ---------------------------------------------------------------------------
   // [ORDER-023] POST /api/v1/admin/payments/:transactionId/refund-requests
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
   @Post(':transactionId/refund-requests')
   @HttpCode(HttpStatus.CREATED)
   @ApiCreateRefundRequestDocs()
@@ -52,6 +53,7 @@ export class AdminPaymentsController {
   // ---------------------------------------------------------------------------
   // [ORDER-020] POST /api/v1/admin/payments/:transactionId/reconcile
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
   @Post(':transactionId/reconcile')
   @HttpCode(HttpStatus.OK)
   @ApiReconcilePaymentTransaction()

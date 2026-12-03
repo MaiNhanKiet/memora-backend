@@ -10,11 +10,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import {
-  RequirePermissions,
-  Roles,
-  type AuthenticatedPrincipal,
-} from '@app/auth';
+import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
 import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
@@ -37,9 +33,8 @@ import {
 export class PickupHandoverController {
   constructor(private readonly client: PickupHandoverGrpcClient) {}
 
+  @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
   @Post('admin/fulfillment/handover-sessions')
-  @Roles('STORE_STAFF')
-  @RequirePermissions(PERMISSIONS.HANDOVER_RECORD)
   @ApiCreatePickupSession()
   create(
     @CurrentUser() user: AuthenticatedPrincipal,
@@ -65,10 +60,9 @@ export class PickupHandoverController {
     });
   }
 
+  @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
   @Post('fulfillment/handover-sessions/:sessionId/verify')
   @HttpCode(HttpStatus.OK)
-  @Roles('STORE_STAFF')
-  @RequirePermissions(PERMISSIONS.RECIPIENT_VERIFY)
   @ApiVerifyPickup()
   verify(
     @CurrentUser() user: AuthenticatedPrincipal,
@@ -82,10 +76,9 @@ export class PickupHandoverController {
     });
   }
 
+  @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
   @Post('fulfillment/handover-sessions/:sessionId/complete')
   @HttpCode(HttpStatus.OK)
-  @Roles('STORE_STAFF')
-  @RequirePermissions(PERMISSIONS.HANDOVER_RECORD)
   @ApiCompletePickup()
   complete(
     @CurrentUser() user: AuthenticatedPrincipal,
