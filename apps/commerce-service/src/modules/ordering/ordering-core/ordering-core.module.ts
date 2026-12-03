@@ -10,10 +10,10 @@ import {
   OPERATIONS_ORDER_PROOFS,
   OrderHandoverUseCases,
 } from './application/order-handover.use-cases';
-import { GrpcOperationsOrderProofs } from './infrastructure/grpc-operations-order-proofs';
+import { GrpcOperationsOrderProofs } from './infrastructure/operations-order-proofs.adapter';
 import { PrismaOrderHandoverRepository } from './infrastructure/prisma-order-handover.repository';
 import { OPERATIONS_CLAIM_ACCESS } from './application/operations-claim-access.port';
-import { GrpcOperationsClaimAccess } from './infrastructure/grpc-operations-claim-access';
+import { GrpcOperationsClaimAccess } from './infrastructure/operations-claim-access.adapter';
 import {
   AcceptServiceQuoteUseCase,
   ListClaimQuotesUseCase,

@@ -17,7 +17,7 @@ import {
 import { MEMORY_ACTIVATION_ELIGIBILITY } from './application/memory-activation-eligibility.port';
 import { MEMORY_CARD_REPOSITORY } from './application/memory-card.repository';
 import { PinHasher } from './application/pin-hasher';
-import { GrpcMemoryActivationEligibility } from './infrastructure/grpc-memory-activation-eligibility';
+import { GrpcMemoryActivationEligibility } from './infrastructure/memory-activation-eligibility.adapter';
 import { PrismaMemoryCardRepository } from './infrastructure/prisma-memory-card.repository';
 import { MemoryCardGrpcController } from './presentation/memory-card.grpc.controller';
 
