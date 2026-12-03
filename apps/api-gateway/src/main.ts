@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { createHttpValidationPipe, HttpExceptionFilter } from '@app/common';
 import type { NodeEnvName } from '@app/config';
+import { CONSULTATION_ERROR_CODES } from '@app/contracts';
 import { createMemoraLogger, requestIdMiddleware } from '@app/logger';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
@@ -15,6 +16,7 @@ import {
 } from './config/cors.policy';
 import { setupSwagger } from './config/swagger.config';
 import { applyTrustProxy } from './config/trust-proxy';
+import { captureAttemptBodyMiddleware } from './modules/personalization/fingerprint-capture/middleware/capture-attempt-body.middleware';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -59,6 +61,8 @@ async function bootstrap() {
     maxAge: 600,
     optionsSuccessStatus: 204,
   });
+  // PERSO-045: raw body with its own 300 KB limit, read before Nest's JSON parser (100 KB).
+  app.use(captureAttemptBodyMiddleware);
   app.setGlobalPrefix('api/v1', {
     exclude: [
       { path: 'health/live', method: RequestMethod.GET },
@@ -66,7 +70,12 @@ async function bootstrap() {
     ],
   });
   app.useGlobalPipes(createHttpValidationPipe());
-  app.useGlobalFilters(new HttpExceptionFilter());
+  app.useGlobalFilters(
+    new HttpExceptionFilter({
+      // 503/504 of the consultation chat keep their stable code so clients can retry.
+      publicServerErrorMessages: CONSULTATION_ERROR_CODES,
+    }),
+  );
   setupSwagger(app, configService);
   app.enableShutdownHooks();
 

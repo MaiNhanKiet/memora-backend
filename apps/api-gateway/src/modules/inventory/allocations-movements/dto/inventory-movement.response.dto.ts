@@ -11,6 +11,8 @@ export class InventoryMovementResponseDto {
       'RESERVATION',
       'ALLOCATION',
       'CONSUMPTION',
+      'CONSUME',
+      'WRITE_OFF',
       'RELEASE',
       'ADJUSTMENT',
     ],

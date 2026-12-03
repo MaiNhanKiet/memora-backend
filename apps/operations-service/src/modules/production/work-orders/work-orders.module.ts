@@ -1,0 +1,43 @@
+import { Module } from '@nestjs/common';
+import { CommerceGrpcModule } from '../../shared/commerce-grpc/commerce-grpc.module';
+import { IamGrpcModule } from '../../shared/iam-grpc/iam-grpc.module';
+import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
+import {
+  WORK_ORDER_REPOSITORY,
+  JEWELER_AUTHORIZATION,
+  PRODUCTION_MATERIALS,
+} from './application/work-order.repository';
+import { WorkOrderPlanningUseCases } from './application/work-order-planning.use-cases';
+import { WorkOrderExecutionUseCases } from './application/work-order-execution.use-cases';
+import { WorkOrderManagementUseCases } from './application/work-order-management.use-cases';
+import { PrismaWorkOrderRepository } from './infrastructure/prisma-work-order.repository';
+import { GrpcCommerceProductionMaterials } from './infrastructure/commerce-production-materials.adapter';
+import { GrpcIamJewelerAuthorization } from './infrastructure/iam-jeweler-authorization.adapter';
+import { WorkOrdersGrpcController } from './presentation/work-orders.grpc.controller';
+
+@Module({
+  imports: [OrderMilestonesModule, CommerceGrpcModule, IamGrpcModule],
+  controllers: [WorkOrdersGrpcController],
+  providers: [
+    WorkOrderPlanningUseCases,
+    WorkOrderExecutionUseCases,
+    WorkOrderManagementUseCases,
+    GrpcCommerceProductionMaterials,
+    GrpcIamJewelerAuthorization,
+    {
+      provide: JEWELER_AUTHORIZATION,
+      useExisting: GrpcIamJewelerAuthorization,
+    },
+    {
+      provide: PRODUCTION_MATERIALS,
+      useExisting: GrpcCommerceProductionMaterials,
+    },
+    { provide: WORK_ORDER_REPOSITORY, useClass: PrismaWorkOrderRepository },
+  ],
+  exports: [
+    WorkOrderPlanningUseCases,
+    WorkOrderManagementUseCases,
+    PRODUCTION_MATERIALS,
+  ],
+})
+export class WorkOrdersModule {}

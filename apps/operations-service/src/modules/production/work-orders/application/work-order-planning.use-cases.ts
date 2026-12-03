@@ -1,0 +1,230 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { isUUID } from 'class-validator';
+import type {
+  CertifiedStoneDecision,
+  CreateWorkOrderRequest,
+  AssignWorkOrderRequest,
+  ListAssignedWorkOrdersRequest,
+  ProductionOrderRing,
+  PostScrapAllocation,
+  ProductionMaterialAllocation,
+  VerifiedActor,
+} from '@app/contracts';
+import {
+  ORDER_MILESTONES,
+  type OrderMilestones,
+} from '../../../shared/order-milestones/order-milestones.port';
+import {
+  WORK_ORDER_REPOSITORY,
+  JEWELER_AUTHORIZATION,
+  PRODUCTION_MATERIALS,
+  type WorkOrderRepository,
+  type ProductionMaterials,
+  type ProductionPreparation,
+  type RemakePreparation,
+  type JewelerAuthorization,
+} from './work-order.repository';
+
+@Injectable()
+export class WorkOrderPlanningUseCases {
+  constructor(
+    @Inject(WORK_ORDER_REPOSITORY)
+    private readonly workOrders: WorkOrderRepository,
+    @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
+    @Inject(PRODUCTION_MATERIALS)
+    private readonly materials: ProductionMaterials,
+    @Inject(JEWELER_AUTHORIZATION) private readonly iam: JewelerAuthorization,
+  ) {}
+
+  async create(request: CreateWorkOrderRequest, managerId: string) {
+    const { orderId, ringItemId, routeId, actor } = request;
+    if (![orderId, ringItemId, routeId].every((id) => isUUID(id)))
+      throw new BadRequestException('Invalid Work Order inputs');
+    const context = await this.orders.getProductionContext(orderId);
+    const ring = context.items?.find((item) => item.ringItemId === ringItemId);
+    if (
+      !ring ||
+      !['PRODUCTION_AUTHORIZED', 'IN_PRODUCTION'].includes(context.status)
+    ) {
+      throw new ConflictException(
+        'Order must be authorized before creating a Work Order',
+      );
+    }
+    const input = await this.workOrders.prepare(
+      orderId,
+      context.finalConfirmationId,
+      ring,
+      routeId,
+      managerId,
+    );
+    return this.allocateAndPlan(input, actor, managerId);
+  }
+
+  prepareRemake(
+    orderId: string,
+    confirmationId: string,
+    sourceAttemptId: string,
+    ring: ProductionOrderRing,
+  ) {
+    return this.workOrders.prepareRemake(
+      orderId,
+      confirmationId,
+      sourceAttemptId,
+      ring,
+    );
+  }
+
+  planRemake(
+    preparation: RemakePreparation,
+    newAttemptId: string,
+    qcResultId: string,
+    actor: VerifiedActor,
+    managerId: string,
+    postScrap?: PostScrapAllocation,
+    approvedSelections?: CertifiedStoneDecision[][],
+  ) {
+    return this.allocateAndPlan(
+      { ...preparation, attemptId: newAttemptId },
+      actor,
+      managerId,
+      qcResultId,
+      postScrap,
+      approvedSelections,
+    );
+  }
+
+  private async allocateAndPlan(
+    input: ProductionPreparation,
+    actor: VerifiedActor,
+    managerId: string,
+    remakeQcResultId?: string,
+    postScrap?: PostScrapAllocation,
+    approvedSelections?: CertifiedStoneDecision[][],
+  ) {
+    const { allocations } = await this.materials.allocate({
+      actor,
+      orderId: input.orderId,
+      ringItemId: input.ring.ringItemId,
+      ringItemVersionId: input.ring.ringItemVersionId,
+      attemptId: input.attemptId,
+      lockId: input.lockId,
+      postScrap,
+    });
+    const acceptedStones = postScrap
+      ? this.verifyCertifiedRecovery(
+          input.ring,
+          allocations ?? [],
+          approvedSelections ?? [],
+        )
+      : undefined;
+    return this.workOrders.plan(
+      input,
+      allocations ?? [],
+      managerId,
+      remakeQcResultId,
+      acceptedStones,
+    );
+  }
+
+  private verifyCertifiedRecovery(
+    ring: ProductionOrderRing,
+    allocations: ProductionMaterialAllocation[],
+    selections: CertifiedStoneDecision[][],
+  ) {
+    const lockedIds = (ring.gemstones ?? []).flatMap(
+      (gem) => gem.certifiedGemstoneId ?? [],
+    );
+    const certified = allocations.filter(
+      (entry) => entry.kind === 'CERTIFIED_GEMSTONE',
+    );
+    const proofs = certified.flatMap((entry) =>
+      entry.certifiedStone &&
+      entry.quantity === 1 &&
+      entry.certifiedGemstoneId === entry.certifiedStone.certifiedGemstoneId
+        ? [entry.certifiedStone]
+        : [],
+    );
+    const accepted = selections.find(
+      (selection) =>
+        selection.length === proofs.length &&
+        selection.every((choice) =>
+          proofs.some(
+            (proof) =>
+              proof.sourceAllocationId === choice.sourceAllocationId &&
+              proof.certificateNumber === choice.certificateNumber &&
+              (choice.action === 'REUSE_ORIGINAL' ||
+                proof.certifiedGemstoneId === choice.replacementGemstoneId) &&
+              isUUID(proof.gemstoneSlotId) &&
+              isUUID(proof.certifiedGemstoneId) &&
+              proof.certificateProvider &&
+              proof.lockedCertificateProvider &&
+              proof.lockedCertificateNumber,
+          ),
+        ),
+    );
+    if (
+      certified.length !== lockedIds.length ||
+      proofs.length !== lockedIds.length ||
+      new Set(proofs.map((proof) => proof.gemstoneSlotId)).size !==
+        proofs.length ||
+      new Set(proofs.map((proof) => proof.certifiedGemstoneId)).size !==
+        proofs.length ||
+      !lockedIds.every((id) =>
+        proofs.some((proof) => proof.lockedGemstoneId === id),
+      ) ||
+      !accepted
+    )
+      throw new ServiceUnavailableException(
+        'The certified gemstone allocation proof is incomplete',
+      );
+    return accepted;
+  }
+
+  async assign(
+    { workOrderId, jewelerUserId, reason }: AssignWorkOrderRequest,
+    managerId: string,
+  ) {
+    if (
+      !isUUID(workOrderId) ||
+      !isUUID(jewelerUserId) ||
+      (reason?.length ?? 0) > 1000
+    )
+      throw new BadRequestException('Invalid assignment');
+    await this.iam.requireEligible(jewelerUserId);
+    return this.workOrders.assign(
+      workOrderId,
+      jewelerUserId,
+      managerId,
+      reason?.trim() || undefined,
+    );
+  }
+
+  list(
+    { status, page, limit }: ListAssignedWorkOrdersRequest,
+    jewelerId: string,
+  ) {
+    if (
+      (status && !['ASSIGNED', 'IN_PROGRESS', 'COMPLETED'].includes(status)) ||
+      !Number.isInteger(page) ||
+      page < 1 ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100
+    ) {
+      throw new BadRequestException('Invalid assigned Work Order filters');
+    }
+    return this.workOrders.list(jewelerId, status, page, limit);
+  }
+
+  get(workOrderId: string, jewelerId: string) {
+    if (!isUUID(workOrderId))
+      throw new BadRequestException('Invalid Work Order id');
+    return this.workOrders.get(workOrderId, jewelerId);
+  }
+}

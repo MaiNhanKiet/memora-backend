@@ -11,7 +11,8 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Roles } from '@app/auth';
+import { RequirePermissions } from '@app/auth';
+import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
@@ -41,13 +42,13 @@ import {
 
 @ApiTags('commerce-admin-orders')
 @Controller('admin/orders')
-@Roles('STORE_MANAGER', 'STORE_STAFF', 'SUPER_ADMIN', 'ADMIN', 'MANAGER')
 export class AdminOrdersController {
   constructor(private readonly orderingClient: OrderingGrpcClient) {}
 
   // ---------------------------------------------------------------------------
   // [ORDER-006] GET /api/v1/admin/orders
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
   @Get()
   @HttpCode(HttpStatus.OK)
   @ApiListAdminOrdersDocs()
@@ -74,6 +75,7 @@ export class AdminOrdersController {
   // ---------------------------------------------------------------------------
   // [ORDER-ADMIN-01] GET /api/v1/admin/orders/:orderId
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
   @Get(':orderId')
   @HttpCode(HttpStatus.OK)
   @ApiGetAdminOrderDetailsDocs()
@@ -86,6 +88,7 @@ export class AdminOrdersController {
   // ---------------------------------------------------------------------------
   // [ORDER-ADMIN-02] PATCH /api/v1/admin/orders/:orderId/status
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
   @Patch(':orderId/status')
   @HttpCode(HttpStatus.OK)
   @ApiUpdateOrderStatusDocs()
@@ -102,6 +105,7 @@ export class AdminOrdersController {
   // ---------------------------------------------------------------------------
   // [ORDER-011] POST /api/v1/admin/orders/:orderId/quotes
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
   @Post(':orderId/quotes')
   @HttpCode(HttpStatus.CREATED)
   @ApiCreateFinalQuoteDocs()
@@ -118,6 +122,7 @@ export class AdminOrdersController {
   // ---------------------------------------------------------------------------
   // [ORDER-012] PATCH /api/v1/admin/orders/:orderId/quotes/:quoteId
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
   @Patch(':orderId/quotes/:quoteId')
   @HttpCode(HttpStatus.OK)
   @ApiUpdateFinalQuoteDocs()
@@ -135,6 +140,7 @@ export class AdminOrdersController {
   // ---------------------------------------------------------------------------
   // [ORDER-013 Part A] POST /api/v1/admin/orders/:orderId/quotes/:quoteId/publish
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
   @Post(':orderId/quotes/:quoteId/publish')
   @HttpCode(HttpStatus.OK)
   @ApiPublishFinalQuoteDocs()

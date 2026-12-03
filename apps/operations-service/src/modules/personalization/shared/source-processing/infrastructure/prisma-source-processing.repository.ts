@@ -8,6 +8,7 @@ import type {
   SaveSoundwaveReadyInput,
   SourceProcessingRepository,
 } from '../application/source-processing.repository';
+import { QUEUE_UNAVAILABLE_FAILURE_CODE } from '../source-processing.constants';
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 
@@ -160,6 +161,41 @@ export class PrismaSourceProcessingRepository implements SourceProcessingReposit
       }
     }
     return used;
+  }
+
+  markNotQueued(
+    sourceId: string,
+    revision: number,
+    now: Date,
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const row = await tx.personalization_sources.findFirst({
+        where: { id: sourceId, status: 'ACCEPTED' },
+        select: { metadata_json: true },
+      });
+      if (row === null) {
+        return false;
+      }
+      const metadata = asRecord(row.metadata_json);
+      const current =
+        typeof metadata.revision === 'number' ? metadata.revision : 0;
+      // A newer revision (re-segmentation, retry) owns the source now.
+      if (current !== revision) {
+        return false;
+      }
+      const updated = await tx.personalization_sources.updateMany({
+        where: { id: sourceId, status: 'ACCEPTED' },
+        data: {
+          status: 'PROCESSING_FAILED',
+          metadata_json: {
+            ...metadata,
+            failureCode: QUEUE_UNAVAILABLE_FAILURE_CODE,
+            failedAt: now.toISOString(),
+          },
+        },
+      });
+      return updated.count === 1;
+    });
   }
 
   markFailed(

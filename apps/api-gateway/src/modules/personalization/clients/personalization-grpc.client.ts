@@ -18,6 +18,16 @@ import {
 } from '@app/common';
 import {
   PERSONALIZATION_CONSENT_SERVICE_NAME,
+  PERSONALIZATION_DESIGN_PLACEMENT_SERVICE_NAME,
+  type ApproveDesignRequest,
+  type DesignTransitionResponse,
+  type GetPlacementRequest,
+  type PersonalizationDesignPlacementServiceClient,
+  type PlacementView,
+  type SavePlacementRequest,
+  type SubmitDesignForReviewRequest,
+  type ValidatePlacementRequest,
+  type ValidatePlacementResponse,
   PERSONALIZATION_FINGERPRINT_CAPTURE_SERVICE_NAME,
   PERSONALIZATION_SOUNDWAVE_UPLOAD_SERVICE_NAME,
   PERSONALIZATION_SOURCE_SERVICE_NAME,
@@ -44,9 +54,19 @@ import {
   type CompleteCaptureSessionRequest,
   type Consent,
   type CreateCaptureSessionRequest,
+  type DeviceHelloRequest,
+  type PullDeviceMessagesRequest,
+  type PullDeviceMessagesResponse,
+  type RecordDeviceAttemptRequest,
   type GetCaptureAttemptImageRequest,
   type GetCaptureSessionRequest,
+  type ListCaptureDevicesRequest,
+  type ListCaptureDevicesResponse,
+  type ListOrderCaptureSessionsRequest,
+  type ListOrderCaptureSessionsResponse,
   type GetSourceProcessingRequest,
+  type RetrySourceProcessingRequest,
+  type ApproveFingerprintRecaptureRequest,
   type ListConsentsRequest,
   type ListOrderSourcesRequest,
   type ListOrderSourcesResponse,
@@ -59,7 +79,13 @@ import {
   type RevokeConsentRequest,
   type SourceProcessing,
 } from '@app/contracts';
-import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
+import {
+  DOMAIN_RPC_TIMEOUT_MS,
+  DomainGrpcClient,
+} from '../../../common/grpc/domain-grpc';
+
+/** RecordDeviceAttempt: image upload plus the result/end sends (PERSO-045). */
+const DEVICE_ATTEMPT_RPC_TIMEOUT_MS = 15_000;
 
 export const OPERATIONS_PERSONALIZATION_GRPC_CLIENT =
   'OPERATIONS_PERSONALIZATION_GRPC_CLIENT';
@@ -75,6 +101,10 @@ const UNPROCESSABLE_REASONS: readonly string[] = [
 ];
 /** PERSO-031: no style list from the worker and nothing cached. Answered 503 with this reason. */
 const WORKER_UNAVAILABLE_REASON = 'PROCESSING_WORKER_UNAVAILABLE';
+/** PERSO-016: the placement breaks the template constraints. INVALID_ARGUMENT, answered 422. */
+const PLACEMENT_INVALID_REASON = 'PLACEMENT_INVALID';
+/** PERSO-015..019: Commerce did not answer. UNAVAILABLE, answered 503 with this reason. */
+const COMMERCE_UNAVAILABLE_REASON = 'COMMERCE_UNAVAILABLE';
 
 /**
  * Gateway client for `memora.personalization.v1.ConsentService` and
@@ -91,6 +121,7 @@ export class PersonalizationGrpcClient
   private captureService!: PersonalizationFingerprintCaptureServiceClient;
   private sourceService!: PersonalizationSourceServiceClient;
   private soundwaveUploadService!: SoundwaveUploadServiceClient;
+  private placementService!: PersonalizationDesignPlacementServiceClient;
 
   constructor(
     @Inject(OPERATIONS_PERSONALIZATION_GRPC_CLIENT)
@@ -119,6 +150,10 @@ export class PersonalizationGrpcClient
       this.grpcClient.getService<SoundwaveUploadServiceClient>(
         PERSONALIZATION_SOUNDWAVE_UPLOAD_SERVICE_NAME,
       );
+    this.placementService =
+      this.grpcClient.getService<PersonalizationDesignPlacementServiceClient>(
+        PERSONALIZATION_DESIGN_PLACEMENT_SERVICE_NAME,
+      );
   }
 
   acceptConsent(request: AcceptConsentRequest): Promise<Consent> {
@@ -144,6 +179,14 @@ export class PersonalizationGrpcClient
   ): Promise<CaptureSession> {
     return this.unary((metadata) =>
       this.captureService.createCaptureSession(request, metadata),
+    );
+  }
+
+  listOrderCaptureSessions(
+    request: ListOrderCaptureSessionsRequest,
+  ): Promise<ListOrderCaptureSessionsResponse> {
+    return this.unary((metadata) =>
+      this.captureService.listOrderCaptureSessions(request, metadata),
     );
   }
 
@@ -195,11 +238,71 @@ export class PersonalizationGrpcClient
     );
   }
 
+  // PERSO-044..046: USB bridge for a capture device.
+  async deviceHello(request: DeviceHelloRequest): Promise<void> {
+    await this.unary((metadata) =>
+      this.captureService.deviceHello(request, metadata),
+    );
+  }
+
+  /** Recording stores the image and then waits up to 2 s per device channel. */
+  async recordDeviceAttempt(
+    request: RecordDeviceAttemptRequest,
+  ): Promise<void> {
+    await this.unary(
+      (metadata) => this.captureService.recordDeviceAttempt(request, metadata),
+      DEVICE_ATTEMPT_RPC_TIMEOUT_MS,
+    );
+  }
+
+  /** Long-poll: the deadline is the wait plus the normal RPC budget. */
+  pullDeviceMessages(
+    request: PullDeviceMessagesRequest,
+  ): Promise<PullDeviceMessagesResponse> {
+    return this.unary(
+      (metadata) => this.captureService.pullDeviceMessages(request, metadata),
+      request.waitSeconds * 1000 + DOMAIN_RPC_TIMEOUT_MS,
+    );
+  }
+
+  // PERSO-047: device picker (presence + open session).
+  listCaptureDevices(
+    request: ListCaptureDevicesRequest,
+  ): Promise<ListCaptureDevicesResponse> {
+    return this.unary((metadata) =>
+      this.captureService.listCaptureDevices(request, metadata),
+    );
+  }
+
   listOrderSources(
     request: ListOrderSourcesRequest,
   ): Promise<ListOrderSourcesResponse> {
     return this.unary((metadata) =>
       this.sourceService.listOrderSources(request, metadata),
+    );
+  }
+
+  listOrderSourcesForReview(
+    request: ListOrderSourcesRequest,
+  ): Promise<ListOrderSourcesResponse> {
+    return this.unary((metadata) =>
+      this.sourceService.listOrderSourcesForReview(request, metadata),
+    );
+  }
+
+  approveFingerprintRecapture(
+    request: ApproveFingerprintRecaptureRequest,
+  ): Promise<SourceProcessing> {
+    return this.unary((metadata) =>
+      this.sourceService.approveFingerprintRecapture(request, metadata),
+    );
+  }
+
+  retrySourceProcessing(
+    request: RetrySourceProcessingRequest,
+  ): Promise<SourceProcessing> {
+    return this.unary((metadata) =>
+      this.sourceService.retrySourceProcessing(request, metadata),
     );
   }
 
@@ -297,6 +400,42 @@ export class PersonalizationGrpcClient
     );
   }
 
+  getPlacement(request: GetPlacementRequest): Promise<PlacementView> {
+    return this.unary((metadata) =>
+      this.placementService.getPlacement(request, metadata),
+    );
+  }
+
+  validatePlacement(
+    request: ValidatePlacementRequest,
+  ): Promise<ValidatePlacementResponse> {
+    return this.unary((metadata) =>
+      this.placementService.validatePlacement(request, metadata),
+    );
+  }
+
+  savePlacement(request: SavePlacementRequest): Promise<PlacementView> {
+    return this.unary((metadata) =>
+      this.placementService.savePlacement(request, metadata),
+    );
+  }
+
+  approveDesign(
+    request: ApproveDesignRequest,
+  ): Promise<DesignTransitionResponse> {
+    return this.unary((metadata) =>
+      this.placementService.approveDesign(request, metadata),
+    );
+  }
+
+  submitDesignForReview(
+    request: SubmitDesignForReviewRequest,
+  ): Promise<DesignTransitionResponse> {
+    return this.unary((metadata) =>
+      this.placementService.submitDesignForReview(request, metadata),
+    );
+  }
+
   /**
    * Consent and capture contract: FAILED_PRECONDITION and ALREADY_EXISTS are 409 (the shared
    * mapper turns FAILED_PRECONDITION into 412), deadline is 503. The Operations
@@ -324,11 +463,23 @@ export class PersonalizationGrpcClient
     ) {
       return unprocessable(readReason(error));
     }
+    if (grpcStatus === GrpcStatus.INVALID_ARGUMENT) {
+      const violations = parsePlacementViolations(readReason(error));
+      if (violations !== undefined) {
+        return placementInvalid(violations);
+      }
+    }
     if (
       grpcStatus === GrpcStatus.UNAVAILABLE &&
       readReason(error) === WORKER_UNAVAILABLE_REASON
     ) {
       return unavailable(WORKER_UNAVAILABLE_REASON);
+    }
+    if (
+      grpcStatus === GrpcStatus.UNAVAILABLE &&
+      readReason(error) === COMMERCE_UNAVAILABLE_REASON
+    ) {
+      return unavailable(COMMERCE_UNAVAILABLE_REASON);
     }
     if (grpcStatus === GrpcStatus.FAILED_PRECONDITION) {
       return conflict(readReason(error));
@@ -355,6 +506,36 @@ function unprocessable(message: string): HttpException {
       statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
       code: ERROR_CODES.BAD_REQUEST,
       message,
+    },
+    HttpStatus.UNPROCESSABLE_ENTITY,
+  );
+}
+
+/**
+ * PERSO-016: Operations sends `PLACEMENT_INVALID:CODE1,CODE2` as INVALID_ARGUMENT.
+ * Returns the violation codes, or undefined when the reason is not that prefix.
+ */
+export function parsePlacementViolations(reason: string): string[] | undefined {
+  const prefix = `${PLACEMENT_INVALID_REASON}:`;
+  if (!reason.startsWith(prefix)) {
+    return undefined;
+  }
+  const codes = reason
+    .slice(prefix.length)
+    .split(',')
+    .map((code) => code.trim())
+    .filter((code) => /^[A-Z][A-Z0-9_]{0,63}$/.test(code));
+  return codes;
+}
+
+/** 422 with code BAD_REQUEST, message PLACEMENT_INVALID and the violation codes in `details`. */
+export function placementInvalid(violations: string[]): HttpException {
+  return new HttpException(
+    {
+      statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+      code: ERROR_CODES.BAD_REQUEST,
+      message: PLACEMENT_INVALID_REASON,
+      details: [{ field: 'placement', messages: violations }],
     },
     HttpStatus.UNPROCESSABLE_ENTITY,
   );

@@ -36,7 +36,8 @@ export class CommerceDatabaseService implements OnModuleDestroy {
       max: COMMERCE_POOL_MAX,
       connectionTimeoutMillis: 5000,
       application_name: 'commerce-service',
-      options: `-c search_path=${COMMERCE_POSTGRES_SCHEMAS.join(',')}`,
+      // Keep Prisma's UTC timestamp conversion aligned with PostgreSQL reservation deadlines.
+      options: `-c search_path=${COMMERCE_POSTGRES_SCHEMAS.join(',')} -c timezone=UTC`,
     });
   }
 

@@ -8,7 +8,8 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Roles } from '@app/auth';
+import { RequirePermissions } from '@app/auth';
+import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { InventoryGrpcClient } from '../../clients/inventory-grpc.client';
@@ -27,13 +28,13 @@ import {
 
 @ApiTags('commerce-admin-inventory')
 @Controller('admin/inventory/ring-blanks')
-@Roles('MANAGER', 'ADMIN')
 export class AdminRingBlankController {
   constructor(private readonly inventoryClient: InventoryGrpcClient) {}
 
   // ---------------------------------------------------------------------------
   // [INVEN-001] GET /api/v1/admin/inventory/ring-blanks
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.INVENTORY_MANAGE)
   @Get()
   @HttpCode(HttpStatus.OK)
   @ApiListRingBlankStocksDocs()
@@ -46,6 +47,7 @@ export class AdminRingBlankController {
   // ---------------------------------------------------------------------------
   // [INVEN-002] POST /api/v1/admin/inventory/ring-blanks/receipts
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.INVENTORY_MANAGE)
   @Post('receipts')
   @HttpCode(HttpStatus.CREATED)
   @ApiReceiveRingBlankStockDocs()

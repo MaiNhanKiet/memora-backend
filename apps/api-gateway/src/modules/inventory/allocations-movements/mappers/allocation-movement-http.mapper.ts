@@ -78,6 +78,7 @@ export function toListInventoryMovementsGrpcRequest(
   query: ListInventoryMovementsQueryDto,
 ): ListInventoryMovementsRequest {
   return {
+    productionAttemptId: query.productionAttemptId,
     stockLotId: query.stockLotId,
     certifiedGemstoneId: query.certifiedGemstoneId,
     movementType: query.movementType,

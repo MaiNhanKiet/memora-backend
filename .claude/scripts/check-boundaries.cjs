@@ -92,6 +92,39 @@ function checkSource(rel, source) {
       errors.push(finding(normalized, rule, imported, message));
     }
   }
+  errors.push(...checkConventions(normalized, owner, source));
+  return errors;
+}
+
+// Conventions of docs/architecture/business-service-structure.md 6.1 and rule 10.
+const BUSINESS_SERVICES = new Set(['commerce-service', 'operations-service', 'experience-service']);
+const SYSTEM_ROLES = new Set(['CUSTOMER', 'STORE_STAFF', 'MANAGER', 'JEWELER', 'DELIVERY_STAFF', 'ADMIN']);
+function checkConventions(rel, owner, source) {
+  const errors = [];
+  if (BUSINESS_SERVICES.has(owner)) {
+    const opened = /new\s+ClientGrpcProxy\s*\(|ClientsModule\.register(?:Async)?\s*\(/.exec(source);
+    if (opened) {
+      errors.push(finding(rel, 'outbound-grpc-must-use-shared-connection', opened[0],
+        'Inject the target connection from modules/shared/<target>-grpc (OutboundGrpcConnection); do not open a gRPC client here.'));
+    }
+    if (/\/infrastructure\/[^/]+\.ts$/.test(rel) && /\bOutboundGrpcConnection\b/.test(source) && !/\.adapter\.ts$/.test(rel)) {
+      errors.push(finding(rel, 'outbound-adapter-naming', path.posix.basename(rel),
+        'Name an outbound adapter <target-service>-<capability>.adapter.ts.'));
+    }
+  }
+  if (owner === 'api-gateway') {
+    if (/^apps\/api-gateway\/src\/modules\/[^/]+\/[^/]+\/clients\//.test(rel)) {
+      errors.push(finding(rel, 'gateway-client-in-domain-clients', path.posix.basename(rel),
+        'Put a domain gRPC client in modules/<domain>/clients/, not in a feature folder.'));
+    }
+    for (const m of source.matchAll(/@Roles\(([^)]*)\)/g)) {
+      const unknown = [...m[1].matchAll(/['"]([A-Z_]+)['"]/g)].map((x) => x[1]).filter((r) => !SYSTEM_ROLES.has(r));
+      if (unknown.length) {
+        errors.push(finding(rel, 'gateway-role-must-be-system-role', `@Roles(${unknown.join(', ')})`,
+          'Use only CUSTOMER, STORE_STAFF, MANAGER, JEWELER, DELIVERY_STAFF, ADMIN; prefer @RequirePermissions.'));
+      }
+    }
+  }
   return errors;
 }
 function walk(dir, result = []) {

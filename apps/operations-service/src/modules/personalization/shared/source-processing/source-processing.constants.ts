@@ -41,3 +41,6 @@ export const FailureCode = {
   WAVECODE_EXHAUSTED: 'WAVECODE_EXHAUSTED',
   SOURCE_INVALID: 'SOURCE_INVALID',
 } as const;
+
+/** The job could not be queued (Redis down): nothing was processed, a retry costs nothing. */
+export const QUEUE_UNAVAILABLE_FAILURE_CODE = 'QUEUE_UNAVAILABLE';

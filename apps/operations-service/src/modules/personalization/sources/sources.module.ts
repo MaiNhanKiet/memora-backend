@@ -3,7 +3,10 @@ import { ObjectStorageModule } from '../shared/object-storage/object-storage.mod
 import { OrderContextModule } from '../shared/order-context/order-context.module';
 import { SourceProcessingModule } from '../shared/source-processing/source-processing.module';
 import { GetSourceProcessingUseCase } from './application/get-source-processing.use-case';
-import { ListOrderSourcesUseCase } from './application/list-order-sources.use-case';
+import {
+  ListOrderSourcesForReviewUseCase,
+  ListOrderSourcesUseCase,
+} from './application/list-order-sources.use-case';
 import { ORDER_SOURCES_REPOSITORY } from './application/order-sources.repository';
 import {
   AcceptWavecodeStyleUseCase,
@@ -20,6 +23,10 @@ import {
 import { ListFingerprintFramesUseCase } from './application/list-fingerprint-frames.use-case';
 import { PrismaArtworkRepository } from './infrastructure/prisma-artwork.repository';
 import { ResegmentSoundwaveSourceUseCase } from './application/resegment-soundwave-source.use-case';
+import { RetryFingerprintProcessingUseCase } from './application/retry-fingerprint-processing.use-case';
+import { ApproveFingerprintRecaptureUseCase } from './application/approve-fingerprint-recapture.use-case';
+import { RECAPTURE_REPOSITORY } from './application/recapture.repository';
+import { PrismaRecaptureRepository } from './infrastructure/prisma-recapture.repository';
 import { WavecodeSupport } from './application/wavecode-support';
 import { WAVECODE_REPOSITORY } from './application/wavecode.repository';
 import { PrismaWavecodeRepository } from './infrastructure/prisma-wavecode.repository';
@@ -31,11 +38,15 @@ import { SourcesGrpcController } from './presentation/sources.grpc.controller';
   controllers: [SourcesGrpcController],
   providers: [
     ListOrderSourcesUseCase,
+    ListOrderSourcesForReviewUseCase,
     GetSourceProcessingUseCase,
     GetSoundwaveWavecodeUseCase,
     SelectWavecodeStyleUseCase,
     AcceptWavecodeStyleUseCase,
     ResegmentSoundwaveSourceUseCase,
+    RetryFingerprintProcessingUseCase,
+    ApproveFingerprintRecaptureUseCase,
+    { provide: RECAPTURE_REPOSITORY, useClass: PrismaRecaptureRepository },
     WavecodeSupport,
     ListFingerprintFramesUseCase,
     GetFingerprintArtworkUseCase,

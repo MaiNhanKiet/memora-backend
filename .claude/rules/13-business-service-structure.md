@@ -31,6 +31,16 @@ Applies to Commerce, Operations, and Experience. Read `docs/architecture/busines
 - Register a new proto in `src/grpc/<service>-grpc.registry.ts`. Guard every business gRPC controller with `<Service>InternalGrpcAuthGuard`.
 - There are no database foreign keys across services. Verify cross-service ids through a contract in the owning use case.
 
+## Calling another service
+
+Full convention: `docs/architecture/business-service-structure.md` section 6.1.
+
+- A use case depends on an outbound **port** (interface + `Symbol` token), never on a gRPC client class. Name the port after the capability (`ORDER_MILESTONES`, `PRODUCTION_MATERIALS`), not after the target service.
+- Place the port by who uses it: one feature → `<domain>/<feature>/application/`; several features of one domain → `<domain>/shared/<capability>/`; several domains → `modules/shared/<capability>/`. The adapter goes in `infrastructure/` beside the port, named `<target-service>-<capability>.adapter.ts` (no prefix when it calls several services), and `implements` the port.
+- The adapter sets the target's internal gRPC secret and a timeout and maps gRPC status to Nest exceptions (`NOT_FOUND` → 404, `FAILED_PRECONDITION`/`ALREADY_EXISTS` → 409, else 503). The owning module exports the token only.
+- `src/grpc/` holds only the service's own gRPC hosting (proto registry, internal auth guard). Do not put business adapters there.
+- An adapter never creates a `ClientGrpcProxy` or registers `ClientsModule` itself. It injects the one connection of its target service from `modules/shared/<target>-grpc/<target>-grpc.module.ts` (an `OutboundGrpcConnection` from `@app/common`), uses `service<T>(name)` and `metadata()`, and checks `isConfigured` for an optional target. A new proto file of an existing target goes into that connection module.
+
 ## More than one inbound protocol
 
 - gRPC is the default and the only inbound transport wired today (`NestFactory.createMicroservice` in `main.ts`, plus the plain HTTP health server). Do not change `main.ts` to add a transport unless the task needs it.

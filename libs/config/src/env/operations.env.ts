@@ -3,6 +3,7 @@ import {
   IsArray,
   IsInt,
   IsNumber,
+  IsObject,
   IsString,
   Matches,
   Max,
@@ -89,6 +90,41 @@ function parseDeviceCodes(value: unknown): unknown {
     .filter((code) => code !== '');
 }
 
+/** Longest display name of a capture device. */
+const DEVICE_LABEL_MAX_LENGTH = 60;
+
+/**
+ * `code=Label;code=Label`. Blank means no labels. Returns a string (the error) when the
+ * value is malformed, so validation fails at startup instead of silently dropping a label.
+ */
+function parseDeviceLabels(value: unknown): unknown {
+  if (value === undefined || value === null) {
+    return {};
+  }
+  if (typeof value !== 'string') {
+    return value;
+  }
+  const labels = new Map<string, string>();
+  for (const entry of value.split(';')) {
+    if (entry.trim() === '') {
+      continue;
+    }
+    const separator = entry.indexOf('=');
+    const code = separator < 0 ? '' : entry.slice(0, separator).trim();
+    const label = separator < 0 ? '' : entry.slice(separator + 1).trim();
+    if (
+      !DEVICE_CODE_PATTERN.test(code) ||
+      label === '' ||
+      label.length > DEVICE_LABEL_MAX_LENGTH ||
+      labels.has(code)
+    ) {
+      return 'invalid';
+    }
+    labels.set(code, label);
+  }
+  return Object.fromEntries(labels);
+}
+
 /** Validate when set; when unset only outside development. */
 const presentOrRequired =
   (key: string) =>
@@ -120,6 +156,20 @@ export class OperationsEnvironment extends NodeEnvironment {
   @EnvSecret(32)
   OPERATIONS_INTERNAL_GRPC_SECRET!: string;
 
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @IsString()
+  @MinLength(32)
+  OPERATIONS_PICKUP_QR_SECRET?: string;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => parseEnvNumber(value))
+  @IsInt()
+  @Min(30)
+  @Max(900)
+  OPERATIONS_PICKUP_QR_TTL_SECONDS!: number;
+
   // Operations -> Commerce target (host:port) and the secret Commerce's guard checks.
   // Consent reads order facts from Commerce, so both are required.
   @Expose()
@@ -130,6 +180,19 @@ export class OperationsEnvironment extends NodeEnvironment {
   @Expose()
   @EnvSecret(32)
   COMMERCE_INTERNAL_GRPC_SECRET!: string;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @Validate(GrpcUrlConstraint)
+  IAM_GRPC_URL?: string;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @IsString()
+  @MinLength(32)
+  IAM_INTERNAL_GRPC_SECRET?: string;
 
   // Consent policy version the FE must echo (PERSO-001). Default `dev-1` in development only.
   @Expose()
@@ -166,6 +229,15 @@ export class OperationsEnvironment extends NodeEnvironment {
   @IsArray()
   @Matches(DEVICE_CODE_PATTERN, { each: true })
   OPERATIONS_CAPTURE_DEVICE_CODES!: string[];
+
+  // Optional display names (PERSO-047): `esp32-store-01=Quầy 1;esp32-store-02=Quầy 2`.
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => parseDeviceLabels(value))
+  @IsObject({
+    message:
+      'OPERATIONS_CAPTURE_DEVICE_LABELS must be code=Label pairs separated by ";" (label 1..60 chars, no duplicate code)',
+  })
+  OPERATIONS_CAPTURE_DEVICE_LABELS!: Record<string, string>;
 
   // MQTT broker (device channel). Optional in development: unset disables MQTT.
   @Expose()
@@ -258,12 +330,17 @@ export interface OperationsEnv {
   OPERATIONS_HEALTH_PORT: number;
   OPERATIONS_DATABASE_URL: string;
   OPERATIONS_INTERNAL_GRPC_SECRET: string;
+  OPERATIONS_PICKUP_QR_SECRET: string | undefined;
+  OPERATIONS_PICKUP_QR_TTL_SECONDS: number;
   COMMERCE_GRPC_URL: string;
   COMMERCE_INTERNAL_GRPC_SECRET: string;
+  IAM_GRPC_URL: string | undefined;
+  IAM_INTERNAL_GRPC_SECRET: string | undefined;
   OPERATIONS_CONSENT_POLICY_VERSION: string;
   OPERATIONS_CAPTURE_SESSION_TTL_SECONDS: number;
   OPERATIONS_CAPTURE_QUALITY_THRESHOLD: number;
   OPERATIONS_CAPTURE_DEVICE_CODES: string[];
+  OPERATIONS_CAPTURE_DEVICE_LABELS: Record<string, string>;
   OPERATIONS_SOUNDWAVE_UPLOAD_TTL_SECONDS: number;
   OPERATIONS_MQTT_URL: string | undefined;
   OPERATIONS_MQTT_USERNAME: string | undefined;
@@ -285,6 +362,10 @@ export function validateOperationsEnv(
     ...source,
     OPERATIONS_GRPC_HOST: defaultText(source.OPERATIONS_GRPC_HOST, '0.0.0.0'),
     OPERATIONS_GRPC_PORT: defaultText(source.OPERATIONS_GRPC_PORT, '50053'),
+    OPERATIONS_PICKUP_QR_TTL_SECONDS: defaultText(
+      source.OPERATIONS_PICKUP_QR_TTL_SECONDS,
+      '300',
+    ),
     OPERATIONS_HEALTH_HOST: defaultText(
       source.OPERATIONS_HEALTH_HOST,
       '127.0.0.1',
@@ -309,6 +390,11 @@ export function validateOperationsEnv(
   });
   assertMqttCredentialsTogether(validated);
   assertProcessingWorkerTogether(validated);
+  if (validated.IAM_GRPC_URL && !validated.IAM_INTERNAL_GRPC_SECRET) {
+    throw new Error(
+      'IAM_GRPC_URL requires IAM_INTERNAL_GRPC_SECRET for Operations',
+    );
+  }
   assertOperationsDatabaseUrl(
     validated.OPERATIONS_DATABASE_URL,
     validated.NODE_ENV,
@@ -321,8 +407,13 @@ export function validateOperationsEnv(
     OPERATIONS_HEALTH_PORT: validated.OPERATIONS_HEALTH_PORT,
     OPERATIONS_DATABASE_URL: validated.OPERATIONS_DATABASE_URL,
     OPERATIONS_INTERNAL_GRPC_SECRET: validated.OPERATIONS_INTERNAL_GRPC_SECRET,
+    OPERATIONS_PICKUP_QR_SECRET: validated.OPERATIONS_PICKUP_QR_SECRET,
+    OPERATIONS_PICKUP_QR_TTL_SECONDS:
+      validated.OPERATIONS_PICKUP_QR_TTL_SECONDS,
     COMMERCE_GRPC_URL: validated.COMMERCE_GRPC_URL,
     COMMERCE_INTERNAL_GRPC_SECRET: validated.COMMERCE_INTERNAL_GRPC_SECRET,
+    IAM_GRPC_URL: validated.IAM_GRPC_URL,
+    IAM_INTERNAL_GRPC_SECRET: validated.IAM_INTERNAL_GRPC_SECRET,
     OPERATIONS_CONSENT_POLICY_VERSION:
       validated.OPERATIONS_CONSENT_POLICY_VERSION,
     OPERATIONS_CAPTURE_SESSION_TTL_SECONDS:
@@ -330,6 +421,8 @@ export function validateOperationsEnv(
     OPERATIONS_CAPTURE_QUALITY_THRESHOLD:
       validated.OPERATIONS_CAPTURE_QUALITY_THRESHOLD,
     OPERATIONS_CAPTURE_DEVICE_CODES: validated.OPERATIONS_CAPTURE_DEVICE_CODES,
+    OPERATIONS_CAPTURE_DEVICE_LABELS:
+      validated.OPERATIONS_CAPTURE_DEVICE_LABELS,
     OPERATIONS_SOUNDWAVE_UPLOAD_TTL_SECONDS:
       validated.OPERATIONS_SOUNDWAVE_UPLOAD_TTL_SECONDS,
     OPERATIONS_MQTT_URL: validated.OPERATIONS_MQTT_URL,
@@ -394,12 +487,17 @@ export const operationsConfig = registerAs('operations', () => {
     healthPort: env.OPERATIONS_HEALTH_PORT,
     databaseUrl: env.OPERATIONS_DATABASE_URL,
     internalGrpcSecret: env.OPERATIONS_INTERNAL_GRPC_SECRET,
+    pickupQrSecret: env.OPERATIONS_PICKUP_QR_SECRET,
+    pickupQrTtlSeconds: env.OPERATIONS_PICKUP_QR_TTL_SECONDS,
     commerceGrpcUrl: env.COMMERCE_GRPC_URL,
     commerceInternalGrpcSecret: env.COMMERCE_INTERNAL_GRPC_SECRET,
+    iamGrpcUrl: env.IAM_GRPC_URL,
+    iamInternalGrpcSecret: env.IAM_INTERNAL_GRPC_SECRET,
     consentPolicyVersion: env.OPERATIONS_CONSENT_POLICY_VERSION,
     captureSessionTtlSeconds: env.OPERATIONS_CAPTURE_SESSION_TTL_SECONDS,
     captureQualityThreshold: env.OPERATIONS_CAPTURE_QUALITY_THRESHOLD,
     captureDeviceCodes: env.OPERATIONS_CAPTURE_DEVICE_CODES,
+    captureDeviceLabels: env.OPERATIONS_CAPTURE_DEVICE_LABELS,
     soundwaveUploadTtlSeconds: env.OPERATIONS_SOUNDWAVE_UPLOAD_TTL_SECONDS,
     mqttUrl: env.OPERATIONS_MQTT_URL,
     mqttUsername: env.OPERATIONS_MQTT_USERNAME,

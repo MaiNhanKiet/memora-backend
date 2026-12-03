@@ -29,7 +29,11 @@ const OPEN = ['CREATED', 'IN_PROGRESS'];
 
 const WITH_ATTEMPTS = {
   capture_attempts: { orderBy: { attempt_no: 'asc' } },
+  personalization_sources: { select: { status: true, metadata_json: true } },
 } as const;
+
+/** Newest sessions returned by PERSO-043. */
+const ORDER_SESSIONS_LIMIT = 50;
 
 interface AttemptRow {
   id: string;
@@ -55,6 +59,7 @@ interface SessionRow {
   ended_at: Date | null;
   created_at: Date;
   capture_attempts: AttemptRow[];
+  personalization_sources?: { status: string; metadata_json: unknown } | null;
 }
 
 @Injectable()
@@ -151,7 +156,20 @@ export class PrismaCaptureRepository implements CaptureRepository {
         throw captureErrors.precondition(CaptureReason.CONSENT_NOT_ACCEPTED);
       }
       const completed = await tx.capture_sessions.findFirst({
-        where: { consent_id: input.consentId, status: 'COMPLETED' },
+        // A COMPLETED session whose source failed processing, or was discarded by a Manager
+        // (PERSO-041), does not block a recapture.
+        where: {
+          consent_id: input.consentId,
+          status: 'COMPLETED',
+          OR: [
+            { accepted_source_id: null },
+            {
+              personalization_sources: {
+                is: { status: { notIn: ['PROCESSING_FAILED', 'DELETED'] } },
+              },
+            },
+          ],
+        },
         select: { id: true },
       });
       if (completed !== null) {
@@ -189,6 +207,24 @@ export class PrismaCaptureRepository implements CaptureRepository {
     });
   }
 
+  async listSessionsForOrder(
+    orderId: string,
+    window: ExpiryWindow,
+  ): Promise<CaptureSessionRecord[]> {
+    return this.transact(async (tx, expiredKeys) => {
+      expiredKeys.push(
+        ...(await expireStale(tx, { order_id: orderId }, window)),
+      );
+      const rows = await tx.capture_sessions.findMany({
+        where: { order_id: orderId },
+        include: WITH_ATTEMPTS,
+        orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+        take: ORDER_SESSIONS_LIMIT,
+      });
+      return rows.map(toSession);
+    });
+  }
+
   async findSession(
     sessionId: string,
     window: ExpiryWindow,
@@ -217,6 +253,25 @@ export class PrismaCaptureRepository implements CaptureRepository {
         include: WITH_ATTEMPTS,
       });
       return row === null ? undefined : toSession(row);
+    });
+  }
+
+  async findOpenSessionsForDevices(
+    deviceCodes: readonly string[],
+    window: ExpiryWindow,
+  ): Promise<CaptureSessionRecord[]> {
+    if (deviceCodes.length === 0) {
+      return [];
+    }
+    const devices = { device_code: { in: [...deviceCodes] } };
+    return this.transact(async (tx, expiredKeys) => {
+      expiredKeys.push(...(await expireStale(tx, devices, window)));
+      const rows = await tx.capture_sessions.findMany({
+        where: { ...devices, status: { in: OPEN } },
+        orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+        include: WITH_ATTEMPTS,
+      });
+      return rows.map(toSession);
     });
   }
 
@@ -380,6 +435,17 @@ export class PrismaCaptureRepository implements CaptureRepository {
         select: { ring_item_id: true },
       });
       const ringItemIds = consentItems.map((item) => item.ring_item_id);
+      // The recapture replaces a failed fingerprint source: release its bindings first.
+      await tx.source_bindings.updateMany({
+        where: {
+          ring_item_id: { in: ringItemIds },
+          released_at: null,
+          personalization_sources: {
+            is: { source_type: 'FINGERPRINT', status: 'PROCESSING_FAILED' },
+          },
+        },
+        data: { released_at: input.now },
+      });
       const alreadyBound = await tx.source_bindings.findFirst({
         where: { ring_item_id: { in: ringItemIds }, released_at: null },
         select: { id: true },
@@ -741,10 +807,27 @@ function toSession(row: SessionRow): CaptureSessionRecord {
     sourcePlanMode: row.source_plan_mode,
     staffUserId: row.staff_user_id,
     acceptedSourceId: row.accepted_source_id,
+    ...sourceState(row.personalization_sources),
     createdAt: row.created_at,
     startedAt: row.started_at,
     endedAt: row.ended_at,
     attempts: row.capture_attempts.map(toAttempt),
+  };
+}
+
+function sourceState(source: SessionRow['personalization_sources']): {
+  sourceStatus?: string;
+  sourceFailureCode?: string;
+} {
+  if (!source) {
+    return {};
+  }
+  const code = metadataRecord(source.metadata_json).failureCode;
+  return {
+    sourceStatus: source.status,
+    ...(source.status === 'PROCESSING_FAILED' && typeof code === 'string'
+      ? { sourceFailureCode: code }
+      : {}),
   };
 }
 

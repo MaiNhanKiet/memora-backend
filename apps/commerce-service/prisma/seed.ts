@@ -332,12 +332,15 @@ async function main(): Promise<void> {
       let packages: string[] = ['NONE'];
       let gemsList: RawGemSlot[] = [];
       let stoneLayout = 'NONE';
+      // D-P-15: the whole template JSON, served by GetTemplateEngravingSpec.
+      let engraveSpecJson: Prisma.InputJsonValue | null = null;
 
       if (existsSync(jsonPath)) {
         try {
           const raw = JSON.parse(
             readFileSync(jsonPath, 'utf8'),
           ) as RawTemplateJson;
+          engraveSpecJson = raw as unknown as Prisma.InputJsonValue;
           boundaryJson =
             raw.engrave_surface?.boundary ??
             raw.engrave_surface?.boundary_uv ??
@@ -365,6 +368,7 @@ async function main(): Promise<void> {
           design_supported_personalization_packages: packages,
           boundary_json: boundaryJson ?? Prisma.DbNull,
           forbidden_zones_json: forbiddenZonesJson,
+          engrave_spec_json: engraveSpecJson ?? Prisma.DbNull,
           status: 'ACTIVE',
         },
         create: {
@@ -377,6 +381,7 @@ async function main(): Promise<void> {
           design_supported_personalization_packages: packages,
           boundary_json: boundaryJson ?? Prisma.DbNull,
           forbidden_zones_json: forbiddenZonesJson,
+          engrave_spec_json: engraveSpecJson ?? Prisma.DbNull,
           theta_min_deg: new Prisma.Decimal(-180.0),
           theta_max_deg: new Prisma.Decimal(180.0),
           v_min_mm: new Prisma.Decimal(-2.5),

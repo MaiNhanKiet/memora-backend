@@ -1,0 +1,170 @@
+// gRPC contract for Design Placement and customer approval (PERSO-015..019),
+// mirrors proto/personalization/v1/personalization.proto (DesignPlacementService).
+
+import type { Observable } from 'rxjs';
+import type { Metadata } from '@grpc/grpc-js';
+import type { VerifiedActor } from '../common/actor';
+
+export const PERSONALIZATION_DESIGN_PLACEMENT_SERVICE_NAME =
+  'DesignPlacementService';
+
+export const PLACEMENT_SURFACE_TYPES = [
+  'PLANE',
+  'CYLINDER',
+  'UNROLLED_ARC',
+] as const;
+export type PlacementSurfaceType = (typeof PLACEMENT_SURFACE_TYPES)[number];
+
+export interface GetPlacementRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+}
+
+/**
+ * FINGERPRINT: surfaceId?, centerUMm? (PLANE), centerAngleDeg? (CYLINDER), centerVMm, sizeMm, rotationDeg.
+ * SOUNDWAVE: only segmentStartMs; any other field is 400 SOUNDWAVE_TRANSFORM_NOT_ALLOWED.
+ */
+export interface PlacementInput {
+  surfaceId?: string;
+  centerUMm?: number;
+  centerAngleDeg?: number;
+  centerVMm?: number;
+  sizeMm?: number;
+  rotationDeg?: number;
+  segmentStartMs?: number;
+}
+
+export interface ValidatePlacementRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  placement?: PlacementInput;
+}
+
+export interface SavePlacementRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  placement?: PlacementInput;
+}
+
+export interface PlacementViolation {
+  code: string;
+  message: string;
+}
+
+export interface ValidatePlacementResponse {
+  valid: boolean;
+  violations: PlacementViolation[];
+  /** Only when valid. */
+  placementHash?: string;
+}
+
+export interface PlacementSurface {
+  surfaceId: string;
+  surfaceType: string;
+}
+
+export interface PlacementDefault {
+  centerUMm?: number;
+  centerVMm: number;
+  sizeMm: number;
+  rotationDeg: number;
+}
+
+export interface PlacementConstraints {
+  surfaces: PlacementSurface[];
+  sizeMinMm?: number;
+  sizeMaxMm?: number;
+  rotationMinDeg?: number;
+  rotationMaxDeg?: number;
+  defaultPlacement?: PlacementDefault;
+  mappingVersion: string;
+  constraintsHash: string;
+}
+
+export interface StoredPlacement {
+  surfaceId: string;
+  surfaceType: string;
+  centerUMm?: number;
+  centerAngleDeg?: number;
+  centerVMm: number;
+  sizeMm: number;
+  rotationDeg: number;
+  segmentStartMs?: number;
+  segmentEndMs?: number;
+  placementHash: string;
+  /** ISO-8601 UTC. */
+  updatedAt: string;
+}
+
+export interface PlacementView {
+  ringItemId: string;
+  ringItemVersionId: string;
+  /** FINGERPRINT | SOUNDWAVE */
+  personalizationPackage: string;
+  versionStatus: string;
+  sourceId: string;
+  editable: boolean;
+  constraints: PlacementConstraints;
+  placement?: StoredPlacement;
+}
+
+export interface ApproveDesignRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+  placementHash: string;
+}
+
+export interface SubmitDesignForReviewRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+}
+
+export interface DesignTransitionResponse {
+  ringItemId: string;
+  ringItemVersionId: string;
+  status: string;
+}
+
+export interface DesignPlacementServiceHandler {
+  getPlacement(request: GetPlacementRequest): Promise<PlacementView>;
+  validatePlacement(
+    request: ValidatePlacementRequest,
+  ): Promise<ValidatePlacementResponse>;
+  savePlacement(request: SavePlacementRequest): Promise<PlacementView>;
+  approveDesign(
+    request: ApproveDesignRequest,
+  ): Promise<DesignTransitionResponse>;
+  submitDesignForReview(
+    request: SubmitDesignForReviewRequest,
+  ): Promise<DesignTransitionResponse>;
+}
+
+export interface PersonalizationDesignPlacementServiceClient {
+  getPlacement(
+    request: GetPlacementRequest,
+    metadata?: Metadata,
+  ): Observable<PlacementView>;
+  validatePlacement(
+    request: ValidatePlacementRequest,
+    metadata?: Metadata,
+  ): Observable<ValidatePlacementResponse>;
+  savePlacement(
+    request: SavePlacementRequest,
+    metadata?: Metadata,
+  ): Observable<PlacementView>;
+  approveDesign(
+    request: ApproveDesignRequest,
+    metadata?: Metadata,
+  ): Observable<DesignTransitionResponse>;
+  submitDesignForReview(
+    request: SubmitDesignForReviewRequest,
+    metadata?: Metadata,
+  ): Observable<DesignTransitionResponse>;
+}

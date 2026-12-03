@@ -2,6 +2,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   NotFoundException,
   PreconditionFailedException,
 } from '@nestjs/common';
@@ -34,9 +36,19 @@ export const CaptureReason = {
   ATTEMPT_ALREADY_ACCEPTED: 'ATTEMPT_ALREADY_ACCEPTED',
   MAX_ATTEMPTS_REACHED: 'MAX_ATTEMPTS_REACHED',
   RING_ITEM_ALREADY_BOUND: 'RING_ITEM_ALREADY_BOUND',
+  // USB bridge (PERSO-044..046).
+  CAPTURE_DEVICE_NOT_REGISTERED: 'CAPTURE_DEVICE_NOT_REGISTERED',
+  CAPTURE_ATTEMPT_UNPARSEABLE: 'CAPTURE_ATTEMPT_UNPARSEABLE',
+  INVALID_CURSOR: 'INVALID_CURSOR',
+  INVALID_WAIT: 'INVALID_WAIT',
+  INVALID_LIMIT: 'INVALID_LIMIT',
+  TOO_MANY_WAITING_PULLS: 'TOO_MANY_WAITING_PULLS',
 } as const;
 
 export const captureErrors = {
+  /** 429 on HTTP, RESOURCE_EXHAUSTED on gRPC. */
+  tooManyRequests: (reason: string) =>
+    new HttpException(reason, HttpStatus.TOO_MANY_REQUESTS),
   invalid: (reason: string) => new BadRequestException(reason),
   forbidden: (reason: string) => new ForbiddenException(reason),
   notFound: (reason: string) => new NotFoundException(reason),

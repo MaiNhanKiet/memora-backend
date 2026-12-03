@@ -1,0 +1,160 @@
+syntax = "proto3";
+
+package memora.fulfillment.v1;
+
+import "common/v1/actor.proto";
+
+service FulfillmentService {
+  rpc GetFullOrderHandoverForRingItem (GetFullOrderHandoverForRingItemRequest) returns (GetFullOrderHandoverForRingItemResponse);
+}
+
+service PickupHandoverService {
+  rpc CreatePickupHandoverSession (CreatePickupHandoverSessionRequest) returns (PickupHandoverSessionResponse);
+  rpc GetPickupHandoverSession (GetPickupHandoverSessionRequest) returns (PickupHandoverSessionResponse);
+  rpc VerifyPickupRecipient (VerifyPickupRecipientRequest) returns (PickupHandoverSessionResponse);
+  rpc CompletePickupHandover (CompletePickupHandoverRequest) returns (CompletePickupHandoverResponse);
+  rpc GetPickupHandoverStatus (GetPickupHandoverStatusRequest) returns (GetPickupHandoverStatusResponse);
+}
+
+service DeliveryService {
+  rpc CreateDelivery (CreateDeliveryRequest) returns (DeliverySummary);
+  rpc ListDeliveries (ListDeliveriesRequest) returns (ListDeliveriesResponse);
+  rpc AssignDelivery (AssignDeliveryRequest) returns (AssignDeliveryResponse);
+  rpc ListAssignedDeliveries (ListAssignedDeliveriesRequest) returns (ListAssignedDeliveriesResponse);
+}
+
+message DeliveryRecipient {
+  string name = 1;
+  string phone = 2;
+}
+
+message DeliveryAddress {
+  string street = 1;
+  string city = 2;
+  optional string ward = 3;
+  optional string district = 4;
+}
+
+message DeliveryWindow {
+  string date = 1;
+  string start_time = 2;
+  string end_time = 3;
+}
+
+message CreateDeliveryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  DeliveryWindow window = 3;
+  DeliveryRecipient recipient = 4;
+  DeliveryAddress address = 5;
+}
+
+message DeliverySummary {
+  string delivery_id = 1;
+  string order_id = 2;
+  int32 attempt_no = 3;
+  string status = 4;
+  DeliveryWindow window = 5;
+  optional string staff_id = 6;
+}
+
+message ListDeliveriesRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string status = 2;
+  optional string assignee = 3;
+  int32 page = 4;
+  int32 limit = 5;
+}
+
+message ListDeliveriesResponse {
+  repeated DeliverySummary deliveries = 1;
+  int32 total = 2;
+}
+
+message AssignDeliveryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+  string staff_id = 3;
+}
+
+message AssignDeliveryResponse {
+  string delivery_id = 1;
+  string staff_id = 2;
+  string assigned_at = 3;
+  string status = 4;
+}
+
+message ListAssignedDeliveriesRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string status = 2;
+}
+
+message AssignedDelivery {
+  DeliverySummary summary = 1;
+  DeliveryRecipient recipient = 2;
+  DeliveryAddress address = 3;
+}
+
+message ListAssignedDeliveriesResponse {
+  repeated AssignedDelivery deliveries = 1;
+}
+
+message GetFullOrderHandoverForRingItemRequest {
+  string ring_item_id = 1;
+  optional string handover_id = 2;
+}
+
+message GetFullOrderHandoverForRingItemResponse {
+  bool completed = 1;
+  optional string order_id = 2;
+  optional string handover_id = 3;
+  optional string handover_type = 4;
+  repeated HandoverRingVersion items = 5;
+  optional string final_confirmation_id = 6;
+}
+
+message CreatePickupHandoverSessionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+message GetPickupHandoverSessionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string session_id = 2;
+}
+message VerifyPickupRecipientRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string session_id = 2;
+  string qr_token = 3;
+}
+message CompletePickupHandoverRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string session_id = 2;
+  repeated string ring_item_ids = 3;
+  optional string notes = 4;
+}
+message GetPickupHandoverStatusRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+message PickupHandoverSessionResponse {
+  string session_id = 1;
+  string status = 2;
+  string expires_at = 3;
+  optional string qr_token = 4;
+  optional string verified_at = 5;
+}
+message HandoverRingVersion {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+}
+message CompletePickupHandoverResponse {
+  string handover_id = 1;
+  string completed_at = 2;
+  string order_status = 3;
+}
+message GetPickupHandoverStatusResponse {
+  string status = 1;
+  optional string session_id = 2;
+  optional string handover_id = 3;
+  optional string completed_at = 4;
+}

@@ -67,6 +67,19 @@ Orchestration đa service trên Gateway chỉ khi đúng API boundary; invariant
 - Global `APP_GUARD` đăng ký **một lần**, thứ tự hiện tại: `JwtAuthGuard` → `RolesGuard` → `PermissionsGuard`.
 - Không đăng ký cùng provider ở nhiều module nếu sẽ tạo nhiều instance ngoài ý muốn.
 
+## Phân quyền route
+
+- Dùng `@RequirePermissions(PERMISSIONS.X)`. Không thêm `@Roles` khi mã quyền đã nói rõ ai được gọi: phân quyền do IAM quản lý qua bảng gán quyền cho role, viết cứng tên role sẽ vô hiệu hoá việc gán quyền đó.
+- Một route phục vụ nhiều phạm vi (ví dụ Manager xem mọi lệnh, thợ chỉ xem lệnh được giao): chọn phạm vi theo **quyền**, không theo tên role, và gọi RPC riêng cho từng phạm vi. Ví dụ `WorkOrderAccessService`, `ClaimQueueAccessService`.
+- Chỉ dùng 6 role hệ thống: `CUSTOMER`, `STORE_STAFF`, `MANAGER`, `JEWELER`, `DELIVERY_STAFF`, `ADMIN` (`apps/iam-service/prisma/system-roles.ts`).
+- Bỏ hoặc thay `@Roles` chỉ an toàn khi quyền đi kèm không được cấp cho role nào khác (đối chiếu `iam-permission-matrix.md`). Nếu làm mở rộng quyền thì đó là thay đổi chính sách, phải được duyệt.
+
+### Pending role-based routes
+
+Không còn route nào dùng `@Roles` (2026-12-03, RBAC v1.3). Các route nhận hàng tại quầy, kho, giá, quản trị đơn và giao hàng đã chuyển sang mã quyền: `PICKUP_HANDOVER`, `INVENTORY_ALLOCATE`, `INVENTORY_MANAGE`, `PRICING_MANAGE`, `ORDER_READ_OPERATIONS`, `ORDER_MANAGE_OPERATIONS`, `DELIVERY_ASSIGN`, `DELIVERY_ACCEPT` (xem `iam-permission-matrix.md`).
+
+Nếu sau này buộc phải dùng `@Roles` tạm thời, ghi route vào bảng ở đây kèm lý do, và tạo yêu cầu bổ sung mã quyền.
+
 ## Naming
 
 - Folder domain/feature: kebab-case (`ring-templates`).

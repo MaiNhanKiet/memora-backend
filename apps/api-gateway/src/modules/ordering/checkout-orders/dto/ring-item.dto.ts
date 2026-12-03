@@ -118,6 +118,23 @@ export class MemoryCardSummaryDto {
   status!: string;
 }
 
+class RingItemReplacementCertificateDto {
+  @ApiProperty({ format: 'uuid' })
+  gemstoneSlotId!: string;
+
+  @ApiProperty()
+  lockedCertificateProvider!: string;
+
+  @ApiProperty()
+  lockedCertificateNumber!: string;
+
+  @ApiProperty()
+  certificateProvider!: string;
+
+  @ApiProperty()
+  certificateNumber!: string;
+}
+
 export class RingItemDetailResponseDto {
   @ApiProperty({ example: 'r1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
   id!: string;
@@ -157,6 +174,9 @@ export class RingItemDetailResponseDto {
 
   @ApiPropertyOptional({ example: 'LIFETIME_POLISHING' })
   maintenancePlan?: string;
+
+  @ApiPropertyOptional({ type: [RingItemReplacementCertificateDto] })
+  replacementCertificates?: RingItemReplacementCertificateDto[];
 
   @ApiPropertyOptional({ type: MemoryCardSummaryDto })
   memoryCard?: MemoryCardSummaryDto;

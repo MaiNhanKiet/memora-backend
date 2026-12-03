@@ -20,6 +20,10 @@ import { DesignModule } from './modules/design/design.module';
 import { OrderingModule } from './modules/ordering/ordering.module';
 import { PersonalizationModule } from './modules/personalization/personalization.module';
 import { MemoryModule } from './modules/memory/memory.module';
+import { PlatformModule } from './modules/platform/platform.module';
+import { ProductionModule } from './modules/production/production.module';
+import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
+import { AfterSalesModule } from './modules/after-sales/after-sales.module';
 
 @Module({
   imports: [
@@ -51,6 +55,10 @@ import { MemoryModule } from './modules/memory/memory.module';
     OrderingModule,
     PersonalizationModule,
     MemoryModule,
+    PlatformModule,
+    ProductionModule,
+    FulfillmentModule,
+    AfterSalesModule,
   ],
   providers: [
     {

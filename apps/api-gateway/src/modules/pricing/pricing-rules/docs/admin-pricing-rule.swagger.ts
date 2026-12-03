@@ -28,7 +28,7 @@ export function ApiListPricingRulesDocs() {
     ApiOperation({
       summary: '[PRICI-008] List Pricing Rules',
       description:
-        'Requires MANAGER or ADMIN role. Returns matrix rules for resize, delivery, cancellation, and rush orders.',
+        'Requires permission PRICING_MANAGE. Returns matrix rules for resize, delivery, cancellation, and rush orders.',
     }),
     bearer,
     ApiSuccessResponse({
@@ -46,7 +46,7 @@ export function ApiCreatePricingRuleDocs() {
     ApiOperation({
       summary: '[PRICI-009] Create Pricing Rule',
       description:
-        'Requires MANAGER or ADMIN role. Creates a new DRAFT pricing rule with JSON configuration payload.',
+        'Requires permission PRICING_MANAGE. Creates a new DRAFT pricing rule with JSON configuration payload.',
     }),
     bearer,
     ApiSuccessResponse({
@@ -68,7 +68,7 @@ export function ApiActivatePricingRuleDocs() {
     ApiOperation({
       summary: '[PRICI-010] Activate Pricing Rule',
       description:
-        'Requires MANAGER or ADMIN role. Transitions a pricing rule from DRAFT to ACTIVE.',
+        'Requires permission PRICING_MANAGE. Transitions a pricing rule from DRAFT to ACTIVE.',
     }),
     bearer,
     ApiParam({

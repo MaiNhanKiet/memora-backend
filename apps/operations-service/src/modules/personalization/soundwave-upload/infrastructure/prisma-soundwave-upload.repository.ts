@@ -19,6 +19,10 @@ import type {
   UploadMetadata,
   UploadSourceRecord,
 } from '../application/soundwave-upload.repository';
+import {
+  isReplaceableSoundwave,
+  soundwaveObjectKeys,
+} from './replaceable-soundwave';
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 
@@ -39,6 +43,9 @@ export class PrismaSoundwaveUploadRepository implements SoundwaveUploadRepositor
         status: true,
         personalization_source_id: true,
         consent_ring_items: { select: { ring_item_id: true } },
+        personalization_sources: {
+          select: { source_type: true, status: true, metadata_json: true },
+        },
       },
     });
     if (row === null) {
@@ -51,6 +58,9 @@ export class PrismaSoundwaveUploadRepository implements SoundwaveUploadRepositor
       consentType: row.consent_type,
       status: row.status,
       personalizationSourceId: row.personalization_source_id ?? undefined,
+      sourceReplaceable:
+        row.personalization_sources !== null &&
+        isReplaceableSoundwave(row.personalization_sources),
       ringItemIds: row.consent_ring_items.map((item) => item.ring_item_id),
     };
   }
@@ -88,14 +98,26 @@ export class PrismaSoundwaveUploadRepository implements SoundwaveUploadRepositor
 
       const consent = await tx.consents.findUnique({
         where: { id: input.metadata.consentId },
-        select: { status: true, personalization_source_id: true },
+        select: {
+          status: true,
+          personalization_source_id: true,
+          personalization_sources: {
+            select: { source_type: true, status: true, metadata_json: true },
+          },
+        },
       });
       if (consent === null || consent.status !== 'ACCEPTED') {
         throw soundwaveUploadErrors.precondition(
           SoundwaveUploadReason.CONSENT_NOT_ACCEPTED,
         );
       }
-      if (consent.personalization_source_id !== null) {
+      if (
+        consent.personalization_source_id !== null &&
+        !(
+          consent.personalization_sources !== null &&
+          isReplaceableSoundwave(consent.personalization_sources)
+        )
+      ) {
         throw soundwaveUploadErrors.alreadyExists(
           SoundwaveUploadReason.SOURCE_ALREADY_UPLOADED,
         );
@@ -192,11 +214,14 @@ export class PrismaSoundwaveUploadRepository implements SoundwaveUploadRepositor
           SoundwaveUploadReason.CONSENT_NOT_ACCEPTED,
         );
       }
-      if (consent.personalization_source_id !== null) {
-        throw soundwaveUploadErrors.alreadyExists(
-          SoundwaveUploadReason.SOURCE_ALREADY_UPLOADED,
-        );
-      }
+      const replacedKeys =
+        consent.personalization_source_id === null
+          ? []
+          : await replaceRecording(
+              tx,
+              consent.personalization_source_id,
+              input.now,
+            );
 
       // D-P-18: every Ring Item of the consent gets one active binding. An item that is
       // already bound fails the whole complete (the transaction rolls back).
@@ -255,9 +280,51 @@ export class PrismaSoundwaveUploadRepository implements SoundwaveUploadRepositor
         }
         throw error;
       }
-      return { status: 'ACCEPTED', accepted: true };
+      return { status: 'ACCEPTED', accepted: true, replacedKeys };
     });
   }
+}
+
+/**
+ * Retires the linked recording inside the accept transaction. The wavecode lock is the one
+ * PERSO-034 takes, so a style cannot be accepted while the recording is being replaced.
+ */
+async function replaceRecording(
+  tx: Tx,
+  sourceId: string,
+  now: Date,
+): Promise<string[]> {
+  await lock(tx, `wavecode-style:${sourceId}`);
+  const previous = await tx.personalization_sources.findFirst({
+    where: { id: sourceId },
+    select: {
+      source_type: true,
+      status: true,
+      raw_asset_key: true,
+      processed_asset_key: true,
+      vector_asset_key: true,
+      metadata_json: true,
+    },
+  });
+  if (previous === null || !isReplaceableSoundwave(previous)) {
+    throw soundwaveUploadErrors.alreadyExists(
+      SoundwaveUploadReason.SOURCE_ALREADY_UPLOADED,
+    );
+  }
+  const updated = await tx.personalization_sources.updateMany({
+    where: { id: sourceId, status: previous.status },
+    data: { status: 'DELETED', delete_reason: 'REPLACED', deleted_at: now },
+  });
+  if (updated.count !== 1) {
+    throw soundwaveUploadErrors.alreadyExists(
+      SoundwaveUploadReason.SOURCE_ALREADY_UPLOADED,
+    );
+  }
+  await tx.source_bindings.updateMany({
+    where: { personalization_source_id: sourceId, released_at: null },
+    data: { released_at: now },
+  });
+  return soundwaveObjectKeys(previous);
 }
 
 /** Serializes concurrent writers on one key until the transaction ends. */

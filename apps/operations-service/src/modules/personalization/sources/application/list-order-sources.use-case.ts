@@ -1,5 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { parseVerifiedActor, requireCustomerActor } from '@app/common';
+import {
+  parseVerifiedActor,
+  requireCustomerActor,
+  requireUserActor,
+} from '@app/common';
 import type {
   ListOrderSourcesRequest,
   ListOrderSourcesResponse,
@@ -55,6 +59,40 @@ export class ListOrderSourcesUseCase {
     const records = await this.sources.listForOrder(
       orderId,
       actor.customerIdentityId,
+    );
+    return { items: records.map(toPersonalizationSource) };
+  }
+}
+
+/**
+ * PERSO-042. The same list for a Manager (DESIGN_REVIEW checked by the Gateway), so the
+ * source of a recapture approval can be found. No ownership check; no keys or images.
+ */
+@Injectable()
+export class ListOrderSourcesForReviewUseCase {
+  constructor(
+    @Inject(ORDER_SOURCES_REPOSITORY)
+    private readonly sources: OrderSourcesRepository,
+    @Inject(ORDER_PERSONALIZATION_CONTEXT_PORT)
+    private readonly orders: OrderPersonalizationContextPort,
+  ) {}
+
+  async execute(
+    request: ListOrderSourcesRequest,
+  ): Promise<ListOrderSourcesResponse> {
+    requireUserActor(parseVerifiedActor(request.actor));
+    if (typeof request.orderId !== 'string' || !UUID.test(request.orderId)) {
+      throw sourceErrors.invalid(SourceReason.INVALID_ORDER_ID);
+    }
+    const orderId = request.orderId.toLowerCase();
+
+    const order = await this.orders.getOrderPersonalizationContext(orderId);
+    if (order === undefined) {
+      throw sourceErrors.notFound(SourceReason.ORDER_NOT_FOUND);
+    }
+    const records = await this.sources.listForOrder(
+      orderId,
+      order.ownerCustomerIdentityId,
     );
     return { items: records.map(toPersonalizationSource) };
   }

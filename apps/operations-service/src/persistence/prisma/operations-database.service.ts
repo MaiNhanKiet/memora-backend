@@ -36,7 +36,8 @@ export class OperationsDatabaseService implements OnModuleDestroy {
       max: OPERATIONS_POOL_MAX,
       connectionTimeoutMillis: 5000,
       application_name: 'operations-service',
-      options: `-c search_path=${OPERATIONS_POSTGRES_SCHEMAS.join(',')}`,
+      // Prisma's pg adapter interprets TIMESTAMPTZ values as UTC.
+      options: `-c search_path=${OPERATIONS_POSTGRES_SCHEMAS.join(',')} -c timezone=UTC`,
     });
   }
 

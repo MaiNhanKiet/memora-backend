@@ -1,0 +1,244 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import type { HandoverRingVersion } from '@app/contracts';
+import type {
+  handover_sessions,
+  Prisma,
+} from '../../../../../generated/prisma/client';
+import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type {
+  PickupHandoverRepository,
+  PickupReceipt,
+  PickupSession,
+} from '../application/pickup-handover.repository';
+
+const TYPE = 'SALE_PICKUP';
+const pickupSession = { handover_type: TYPE, claim_id: null } as const;
+const pickupRecord = {
+  ...pickupSession,
+  handover_scope: 'ORDER',
+  ring_item_id: null,
+} as const;
+
+@Injectable()
+export class PrismaPickupHandoverRepository implements PickupHandoverRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  create(
+    session: PickupSession,
+    recipientName: string,
+  ): Promise<PickupSession> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrder(tx, session.orderId);
+      if (
+        await tx.handover_records.findFirst({
+          where: { ...pickupRecord, order_id: session.orderId },
+          select: { id: true },
+        })
+      ) {
+        throw new ConflictException('Order has already been handed over');
+      }
+      const existing = await this.findActive(tx, session.orderId);
+      if (existing) return this.toSession(existing);
+      await tx.handover_sessions.updateMany({
+        where: {
+          ...pickupSession,
+          order_id: session.orderId,
+          status: 'CREATED',
+        },
+        data: { status: 'EXPIRED' },
+      });
+      const row = await tx.handover_sessions.create({
+        data: {
+          id: session.id,
+          order_id: session.orderId,
+          handover_type: TYPE,
+          recipient_name: recipientName,
+          token_hash: session.tokenHash,
+          qr_nonce: session.nonce,
+          expires_at: session.expiresAt,
+        },
+      });
+      return this.toSession(row);
+    });
+  }
+
+  async getSession(sessionId: string): Promise<PickupSession> {
+    const row = await this.prisma.handover_sessions.findFirst({
+      where: { ...pickupSession, id: sessionId },
+    });
+    if (!row) throw new NotFoundException('Pickup session not found');
+    return this.toSession(row);
+  }
+
+  getOrderProgress(orderId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrder(tx, orderId);
+      const receipt = await tx.handover_records.findFirst({
+        where: { ...pickupRecord, order_id: orderId },
+        select: { id: true, completed_at: true },
+      });
+      if (receipt)
+        return {
+          receipt: { id: receipt.id, completedAt: receipt.completed_at },
+        };
+      const session = await this.findActive(tx, orderId);
+      return session ? { session: this.toSession(session) } : {};
+    });
+  }
+
+  async verify(
+    session: PickupSession,
+    verifierId: string,
+  ): Promise<PickupSession> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrder(tx, session.orderId);
+      const now = new Date();
+      const changed = await tx.handover_sessions.updateMany({
+        where: {
+          ...pickupSession,
+          id: session.id,
+          order_id: session.orderId,
+          token_hash: session.tokenHash,
+          status: 'CREATED',
+          expires_at: { gt: now },
+        },
+        data: {
+          status: 'VERIFIED',
+          verified_via: 'QR',
+          verified_by_user_id: verifierId,
+          verified_at: now,
+        },
+      });
+      if (changed.count !== 1)
+        throw new ConflictException('Pickup QR is expired or already used');
+      return { ...session, status: 'VERIFIED', verifiedAt: now };
+    });
+  }
+
+  complete(
+    session: PickupSession,
+    actorId: string,
+    finalConfirmationId: string,
+    items: HandoverRingVersion[],
+    notes?: string,
+  ): Promise<PickupReceipt> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrder(tx, session.orderId);
+      const current = await tx.handover_sessions.findFirst({
+        where: { ...pickupSession, id: session.id, order_id: session.orderId },
+      });
+      if (!current) throw new NotFoundException('Pickup session not found');
+      const existing = await tx.handover_records.findFirst({
+        where: { ...pickupRecord, order_id: session.orderId },
+        select: { id: true, handover_session_id: true, completed_at: true },
+      });
+      if (existing) {
+        if (
+          current.status !== 'COMPLETED' ||
+          existing.handover_session_id !== current.id
+        ) {
+          throw new ConflictException(
+            'Order already has a different pickup receipt',
+          );
+        }
+        return { id: existing.id, completedAt: existing.completed_at };
+      }
+      if (
+        current.status !== 'VERIFIED' ||
+        current.verified_via !== 'QR' ||
+        !current.verified_at ||
+        !current.verified_by_user_id ||
+        current.token_hash !== session.tokenHash
+      ) {
+        throw new ConflictException(
+          'Verify the pickup recipient before completing handover',
+        );
+      }
+      const completedAt = new Date();
+      const snapshot = {
+        finalConfirmationId,
+        items: items.map(({ ringItemId, ringItemVersionId }) => ({
+          ringItemId,
+          ringItemVersionId,
+        })),
+        ...(notes ? { notes } : {}),
+      };
+      const recordHash = createHash('sha256')
+        .update(
+          JSON.stringify({
+            sessionId: current.id,
+            orderId: current.order_id,
+            handoverType: TYPE,
+            snapshot,
+            verifierId: current.verified_by_user_id,
+            verifiedAt: current.verified_at.toISOString(),
+            actorId,
+            completedAt: completedAt.toISOString(),
+          }),
+        )
+        .digest('hex');
+
+      const record = await tx.handover_records.create({
+        data: {
+          handover_session_id: current.id,
+          order_id: current.order_id,
+          handover_type: TYPE,
+          handover_scope: 'ORDER',
+          verification_method: 'QR',
+          verification_reference: current.id,
+          handover_actor_user_id: actorId,
+          record_hash: recordHash,
+          completed_at: completedAt,
+          handed_over_items_snapshot_json: snapshot,
+        },
+        select: { id: true, completed_at: true },
+      });
+      await tx.handover_sessions.update({
+        where: { id: current.id },
+        data: { status: 'COMPLETED' },
+      });
+      return { id: record.id, completedAt: record.completed_at };
+    });
+  }
+
+  private async lockOrder(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ): Promise<void> {
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('pickup:' || ${orderId}::uuid::text, 0))`;
+  }
+
+  private findActive(tx: Prisma.TransactionClient, orderId: string) {
+    return tx.handover_sessions.findFirst({
+      where: {
+        ...pickupSession,
+        order_id: orderId,
+        OR: [
+          { status: 'VERIFIED' },
+          { status: 'CREATED', expires_at: { gt: new Date() } },
+        ],
+      },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    });
+  }
+
+  private toSession(row: handover_sessions): PickupSession {
+    return {
+      id: row.id,
+      orderId: row.order_id,
+      status:
+        row.status === 'CREATED' && row.expires_at <= new Date()
+          ? 'EXPIRED'
+          : row.status,
+      expiresAt: row.expires_at,
+      nonce: row.qr_nonce,
+      tokenHash: row.token_hash,
+      verifiedAt: row.verified_at ?? undefined,
+    };
+  }
+}

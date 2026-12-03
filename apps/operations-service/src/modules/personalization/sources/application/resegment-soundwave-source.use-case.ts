@@ -14,7 +14,10 @@ import {
   SOURCE_PROCESSING_TRIGGER,
   type SourceProcessingTrigger,
 } from '../../shared/source-processing/source-processing.port';
-import { sourceOutputPrefix } from '../../shared/source-processing/source-processing.constants';
+import {
+  QUEUE_UNAVAILABLE_FAILURE_CODE,
+  sourceOutputPrefix,
+} from '../../shared/source-processing/source-processing.constants';
 import { sourceErrors, SourceReason } from './sources.errors';
 import {
   requireSourceId,
@@ -131,7 +134,10 @@ function plan(
   if (record.wavecode?.acceptedStyle !== undefined) {
     throw sourceErrors.conflict(SourceReason.WAVECODE_STYLE_LOCKED);
   }
-  if (record.resegmentCount >= RESEGMENT_LIMIT) {
+  if (
+    record.failureCode !== QUEUE_UNAVAILABLE_FAILURE_CODE &&
+    record.resegmentCount >= RESEGMENT_LIMIT
+  ) {
     throw sourceErrors.conflict(SourceReason.RESEGMENT_LIMIT_REACHED);
   }
   const durationMs = record.measuredDurationMs ?? record.declaredDurationMs;

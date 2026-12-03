@@ -1,7 +1,7 @@
 # MEMORA IAM — RBAC v1 permission matrix
 
-- **Approval:** `APPROVED` by MEMORA user on **2026-10-15**. v1.1 `APPROVED` on **2026-11-13** (D-P-01, `docs/plans/active/operations-personalization.md`).
-- **Current totals (v1.1):** 6 roles, 48 permissions, 51 mappings. The older `rbac-v1.approved.json` spec (45/48) is not in the repository; `permissions.ts` is the source.
+- **Approval:** `APPROVED` by MEMORA user on **2026-10-15**. v1.1 `APPROVED` on **2026-11-13** (D-P-01, `docs/plans/active/operations-personalization.md`). v1.2 `APPROVED` on **2026-11-25** (D-AI-04, `docs/plans/active/experience-lightrag-consultation.md`). v1.3 `APPROVED` on **2026-12-03** (permissions that replace role-name checks on Gateway routes).
+- **Current totals (v1.3):** 6 roles, 53 permissions, 57 mappings. The older `rbac-v1.approved.json` spec (45/48) is not in the repository; `permissions.ts` is the source.
 - **Runtime registry:** `libs/contracts/src/iam/permissions.ts`.
 - **Marker key:** `MEMORA_RBAC_V1_2026_10_15`.
 
@@ -27,21 +27,21 @@ There is **no ADMIN wildcard**. ADMIN has seven explicit grants. `IAM_SECURITY_A
 
 Existing role UUIDs must not be recreated. Seed inserts missing roles/permissions only.
 
-v1.1 adds `CUSTOMER` → `CONSENT_MANAGE_OWN` and `CUSTOMER` → `DESIGN_CHANGE_REQUEST_OWN`. Existing databases get them from IAM migration `20261113090000_iam_rbac_v1_1_personalization`, which is idempotent and does not re-activate or touch other rows. The marker key stays `MEMORA_RBAC_V1_2026_10_15`. A database that already holds a v1 marker reports a checksum mismatch in the bootstrap dry-run; that is expected, and the migration has already applied the delta.
+v1.1 adds `CUSTOMER` → `CONSENT_MANAGE_OWN` and `CUSTOMER` → `DESIGN_CHANGE_REQUEST_OWN`. Existing databases get them from IAM migration `20261113090000_iam_rbac_v1_1_personalization`, which is idempotent and does not re-activate or touch other rows. v1.2 adds `MANAGER` → `KNOWLEDGE_MANAGE` (consultation knowledge documents: upload, activate, deactivate, re-index; the same Manager may upload and activate, no separation of duties). Existing databases get it from IAM migration `20261125090000_iam_rbac_v1_2_knowledge`, which is idempotent in the same way. The marker key stays `MEMORA_RBAC_V1_2026_10_15`. v1.3 adds `STORE_STAFF` → `PICKUP_HANDOVER` (store pickup counter; `DELIVERY_STAFF` keeps `HANDOVER_RECORD`/`RECIPIENT_VERIFY` for deliveries but not the counter routes), `MANAGER` → `INVENTORY_MANAGE` and `PRICING_MANAGE`, and `STORE_STAFF`, `MANAGER` → `ORDER_MANAGE_OPERATIONS`. `ADMIN` deliberately gets none of them: it is the IAM administrator and no longer reaches the inventory, pricing and admin order routes. Existing databases get them from IAM migration `20261203090000_iam_rbac_v1_3_operations_admin`, idempotent in the same way. A database that already holds a v1 marker reports a checksum mismatch in the bootstrap dry-run; that is expected, and the migration has already applied the delta.
 
-## Grants (51)
+## Grants (57)
 
 ### CUSTOMER (15)
 
 `CART_MANAGE_OWN`, `ORDER_CREATE`, `ORDER_READ_OWN`, `ORDER_FINAL_CONFIRM`, `ORDER_CANCEL_REQUEST_OWN`, `DESIGN_SUBMIT_OWN`, `DESIGN_CHANGE_REQUEST_OWN`, `SOURCE_AUDIO_UPLOAD_OWN`, `CONSENT_MANAGE_OWN`, `FULFILLMENT_PREFERENCE_UPDATE_OWN`, `CLAIM_SUBMIT_OWN`, `DATA_RIGHTS_REQUEST_OWN`, `MEMORY_MANAGE_OWN`, `MEMORY_SHARE_OWN`, `MEMORY_REVOKE_SHARE_OWN`
 
-### STORE_STAFF (7)
+### STORE_STAFF (9)
 
-`ORDER_READ_OPERATIONS`, `SOURCE_CAPTURE`, `DELIVERY_DISPATCH`, `RECIPIENT_VERIFY`, `HANDOVER_RECORD`, `CLAIM_CREATE_ON_BEHALF`, `CLAIM_INTAKE`
+`ORDER_READ_OPERATIONS`, `SOURCE_CAPTURE`, `DELIVERY_DISPATCH`, `RECIPIENT_VERIFY`, `HANDOVER_RECORD`, `CLAIM_CREATE_ON_BEHALF`, `CLAIM_INTAKE`, `PICKUP_HANDOVER`, `ORDER_MANAGE_OPERATIONS`
 
-### MANAGER (16)
+### MANAGER (20)
 
-`CATALOG_TEMPLATE_MANAGE`, `CATALOG_VARIANT_MANAGE`, `CATALOG_OPTION_MANAGE`, `INVENTORY_ALLOCATE`, `ORDER_READ_OPERATIONS`, `DESIGN_REVIEW`, `DESIGN_CHANGE_APPROVE`, `PRODUCTION_PLAN`, `PRODUCTION_ASSIGN`, `FINAL_QC`, `PRODUCTION_DISPOSITION`, `PRODUCTION_EXCEPTION_APPROVE`, `DELIVERY_ASSIGN`, `DELIVERY_REASSIGN`, `CLAIM_DECIDE`, `CLAIM_SERVICE_QUOTE_MANAGE`
+`CATALOG_TEMPLATE_MANAGE`, `CATALOG_VARIANT_MANAGE`, `CATALOG_OPTION_MANAGE`, `INVENTORY_ALLOCATE`, `ORDER_READ_OPERATIONS`, `DESIGN_REVIEW`, `DESIGN_CHANGE_APPROVE`, `PRODUCTION_PLAN`, `PRODUCTION_ASSIGN`, `FINAL_QC`, `PRODUCTION_DISPOSITION`, `PRODUCTION_EXCEPTION_APPROVE`, `DELIVERY_ASSIGN`, `DELIVERY_REASSIGN`, `CLAIM_DECIDE`, `CLAIM_SERVICE_QUOTE_MANAGE`, `KNOWLEDGE_MANAGE`, `INVENTORY_MANAGE`, `PRICING_MANAGE`, `ORDER_MANAGE_OPERATIONS`
 
 ### JEWELER (2)
 
@@ -55,9 +55,9 @@ v1.1 adds `CUSTOMER` → `CONSENT_MANAGE_OWN` and `CUSTOMER` → `DESIGN_CHANGE_
 
 `IAM_USER_READ`, `IAM_USER_PROVISION`, `IAM_USER_STATUS_MANAGE`, `IAM_USER_ROLE_ASSIGN`, `IAM_RBAC_MANAGE`, `IAM_SECURITY_AUDIT_READ`, `DATA_RIGHTS_PROCESS`
 
-`ORDER_READ_OPERATIONS`, `RECIPIENT_VERIFY`, and `HANDOVER_RECORD` are granted to more than one role (51 mappings of 48 distinct codes).
+`ORDER_READ_OPERATIONS`, `ORDER_MANAGE_OPERATIONS`, `RECIPIENT_VERIFY`, and `HANDOVER_RECORD` are granted to more than one role (57 mappings of 53 distinct codes).
 
-## Permission catalog (48)
+## Permission catalog (53)
 
 The **Business source** column cites the legacy six-flow numbering (for example `MF05-15`, `MF06-02`) used when RBAC v1 was approved. Map it to the current MF01–MF04 with [memora-backend-4-service.md](memora-backend-4-service.md) section 4.0. The citations are kept as recorded.
 
@@ -73,10 +73,13 @@ The **Business source** column cites the legacy six-flow numbering (for example 
 | CATALOG_INVENTORY | `CATALOG_VARIANT_MANAGE` | Manage template variants | MF01-08; MF04-19; user-approved RBAC v1 |
 | CATALOG_INVENTORY | `CATALOG_OPTION_MANAGE` | Manage catalog options | MF01-07; user-approved RBAC v1 |
 | CATALOG_INVENTORY | `INVENTORY_ALLOCATE` | Allocate inventory | MF04-03; user-approved RBAC v1 |
+| CATALOG_INVENTORY | `INVENTORY_MANAGE` | Manage inventory stock | BM04 F-05; inventory admin APIs; user-approved RBAC v1.3 |
+| CATALOG_INVENTORY | `PRICING_MANAGE` | Manage pricing | BM04 F-01, F-03; pricing admin APIs; user-approved RBAC v1.3 |
 | ORDERING_DESIGN | `CART_MANAGE_OWN` | Manage own cart | MF01-13 to MF01-20; user-approved RBAC v1 |
 | ORDERING_DESIGN | `ORDER_CREATE` | Create order | MF01-22; MF02-01; user-approved RBAC v1 |
 | ORDERING_DESIGN | `ORDER_READ_OWN` | Read own orders | MF02-19 to MF02-20; user-approved RBAC v1 |
 | ORDERING_DESIGN | `ORDER_READ_OPERATIONS` | Read operational orders | MF02; MF05; user-approved RBAC v1 |
+| ORDERING_DESIGN | `ORDER_MANAGE_OPERATIONS` | Manage orders in operations | MF02-S02 to MF02-S05; MF04-S07; user-approved RBAC v1.3 |
 | ORDERING_DESIGN | `ORDER_FINAL_CONFIRM` | Confirm own final quote | MF03-08; user-approved RBAC v1 |
 | ORDERING_DESIGN | `ORDER_CANCEL_REQUEST_OWN` | Request own order cancellation | MF03-14; user-approved RBAC v1 |
 | ORDERING_DESIGN | `DESIGN_SUBMIT_OWN` | Submit own design for review | MF02-15 to MF02-17; MF03-01; user-approved RBAC v1 |
@@ -98,6 +101,7 @@ The **Business source** column cites the legacy six-flow numbering (for example 
 | FULFILLMENT | `DELIVERY_REASSIGN` | Reassign delivery staff | MF05-15; user-approved RBAC v1 |
 | FULFILLMENT | `DELIVERY_ACCEPT` | Accept delivery task | MF05-15; user-approved RBAC v1 |
 | FULFILLMENT | `DELIVERY_UPDATE` | Update delivery task | MF05-15 to MF05-16; user-approved RBAC v1 |
+| FULFILLMENT | `PICKUP_HANDOVER` | Run store pickup handover | MF03-S05 to MF03-S08; user-approved RBAC v1.3 |
 | FULFILLMENT | `DELIVERY_DISPATCH` | Dispatch delivery package | MF05-16; user-approved RBAC v1 |
 | FULFILLMENT | `RECIPIENT_VERIFY` | Verify recipient | MF05-05; MF05-18; user-approved RBAC v1 |
 | FULFILLMENT | `HANDOVER_RECORD` | Record handover | MF05-06; MF05-16; user-approved RBAC v1 |
@@ -111,6 +115,7 @@ The **Business source** column cites the legacy six-flow numbering (for example 
 | MEMORY | `MEMORY_MANAGE_OWN` | Manage own memory | MF05-09 to MF05-12; user-approved RBAC v1 |
 | MEMORY | `MEMORY_SHARE_OWN` | Share own memory | MF05-12; MF05-21 to MF05-23; user-approved RBAC v1 |
 | MEMORY | `MEMORY_REVOKE_SHARE_OWN` | Revoke own memory share | MF05-12; MF05-22; user-approved RBAC v1 |
+| PLATFORM | `KNOWLEDGE_MANAGE` | Manage consultation knowledge | BM04 F-11; KNOW-001..007; D-AI-04; user-approved RBAC v1.2 |
 
 ## IAM CheckPermissions vs contextual authorization
 

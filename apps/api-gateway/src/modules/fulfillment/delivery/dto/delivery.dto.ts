@@ -1,0 +1,196 @@
+import { Type } from 'class-transformer';
+import {
+  IsIn,
+  IsInt,
+  IsISO8601,
+  IsNotEmpty,
+  IsObject,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  DELIVERY_ASSIGNMENT_STATUSES,
+  type DeliveryAssignmentStatus,
+} from '@app/contracts';
+
+export class DeliveryWindowDto {
+  @ApiProperty({ example: '2026-12-01' })
+  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  date!: string;
+
+  @ApiProperty({ example: '09:00', description: 'Local time in Vietnam' })
+  @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
+  startTime!: string;
+
+  @ApiProperty({ example: '12:00', description: 'Local time in Vietnam' })
+  @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
+  endTime!: string;
+}
+
+export class DeliveryRecipientDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(150)
+  name!: string;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(30)
+  phone!: string;
+}
+
+export class DeliveryAddressDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  street!: string;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  city!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  ward?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  district?: string;
+}
+
+export class CreateDeliveryDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  orderId!: string;
+
+  @ApiPropertyOptional({ type: DeliveryWindowDto })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => DeliveryWindowDto)
+  window?: DeliveryWindowDto;
+
+  @ApiPropertyOptional({
+    type: DeliveryRecipientDto,
+    description: 'Optional check against the confirmed order recipient',
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => DeliveryRecipientDto)
+  recipient?: DeliveryRecipientDto;
+
+  @ApiPropertyOptional({
+    type: DeliveryAddressDto,
+    description: 'Optional check against the confirmed order address',
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => DeliveryAddressDto)
+  address?: DeliveryAddressDto;
+}
+
+export class ListDeliveriesQueryDto {
+  @ApiPropertyOptional({ enum: DELIVERY_ASSIGNMENT_STATUSES })
+  @IsOptional()
+  @IsIn([...DELIVERY_ASSIGNMENT_STATUSES])
+  status?: DeliveryAssignmentStatus;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  assignee?: string;
+
+  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2_147_483_647)
+  page?: number;
+
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+}
+
+export class AssignDeliveryDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  staffId!: string;
+}
+
+export class ListAssignedDeliveriesQueryDto {
+  @ApiPropertyOptional({ enum: ['ASSIGNED'], default: 'ASSIGNED' })
+  @IsOptional()
+  @IsIn(['ASSIGNED'])
+  status?: 'ASSIGNED';
+}
+
+export class DeliverySummaryDto {
+  @ApiProperty({ format: 'uuid' })
+  deliveryId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  @ApiProperty({ example: 1 })
+  attemptNo!: number;
+
+  @ApiProperty({ enum: DELIVERY_ASSIGNMENT_STATUSES })
+  status!: DeliveryAssignmentStatus;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  staffId?: string;
+
+  @ApiPropertyOptional({ type: DeliveryWindowDto })
+  window?: DeliveryWindowDto;
+}
+
+export class DeliveryAssignmentDto {
+  @ApiProperty({ format: 'uuid' })
+  deliveryId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  staffId!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  assignedAt!: string;
+
+  @ApiProperty({ enum: ['ASSIGNED'] })
+  status!: 'ASSIGNED';
+}
+
+export class AssignedDeliveryDto {
+  @ApiProperty({ type: DeliverySummaryDto })
+  summary!: DeliverySummaryDto;
+
+  @ApiProperty({ type: DeliveryRecipientDto })
+  recipient!: DeliveryRecipientDto;
+
+  @ApiProperty({ type: DeliveryAddressDto })
+  address!: DeliveryAddressDto;
+}
+
+export class AssignedDeliveriesDto {
+  @ApiProperty({ type: [AssignedDeliveryDto] })
+  deliveries!: AssignedDeliveryDto[];
+}

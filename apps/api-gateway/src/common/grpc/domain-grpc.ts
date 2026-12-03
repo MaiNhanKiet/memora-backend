@@ -90,6 +90,7 @@ export abstract class DomainGrpcClient {
 
   protected async unary<T>(
     call: (metadata: Metadata) => Observable<T>,
+    timeoutMs: number = DOMAIN_RPC_TIMEOUT_MS,
   ): Promise<T> {
     if (this.internalSecret === undefined) {
       throw new ServiceUnavailableException();
@@ -97,9 +98,7 @@ export abstract class DomainGrpcClient {
     const metadata = createOutgoingGrpcMetadata();
     metadata.set(INTERNAL_GRPC_AUTH_METADATA_KEY, this.internalSecret);
     try {
-      return await firstValueFrom(
-        call(metadata).pipe(timeout(DOMAIN_RPC_TIMEOUT_MS)),
-      );
+      return await firstValueFrom(call(metadata).pipe(timeout(timeoutMs)));
     } catch (error: unknown) {
       throw this.mapError(error);
     }

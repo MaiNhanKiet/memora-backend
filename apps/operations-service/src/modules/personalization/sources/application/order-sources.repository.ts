@@ -25,7 +25,27 @@ export interface SourceProcessingRecord {
   readonly finishedAt: Date | undefined;
 }
 
+export type RetryFingerprintOutcome =
+  | { readonly kind: 'QUEUED'; readonly revision: number }
+  | {
+      readonly kind:
+        | 'NOT_FOUND'
+        | 'NOT_RETRYABLE'
+        | 'CONSENT_NOT_ACCEPTED'
+        | 'CAPTURE_SESSION_OPEN'
+        | 'LIMIT_REACHED';
+    };
+
 export interface OrderSourcesRepository {
+  /**
+   * PERSO-040, one transaction under the consent lock of capture sessions: a bound
+   * PROCESSING_FAILED fingerprint source goes back to ACCEPTED with the next revision.
+   */
+  retryFailedFingerprint(
+    sourceId: string,
+    limit: number,
+  ): Promise<RetryFingerprintOutcome>;
+
   /** Sources linked to the order through consents or active bindings. DELETED is excluded. */
   listForOrder(
     orderId: string,
