@@ -228,6 +228,32 @@ model capture_attempts {
   @@schema("personalization")
 }
 
+/// USB bridge outbox (PERSO-044..046): device-bound MQTT payloads the staff browser pulls by seq.
+model capture_device_messages {
+  seq         BigInt   @id @default(autoincrement())
+  device_code String   @db.VarChar(80)
+  kind        String   @db.VarChar(16)
+  payload     Json
+  session_id  String?  @db.Uuid
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([device_code, seq], map: "personalization_capture_device_messages_device_seq_idx")
+  @@index([created_at], map: "personalization_capture_device_messages_created_at_idx")
+  @@schema("personalization")
+}
+
+model capture_device_presence {
+  device_code      String    @id @db.VarChar(80)
+  mqtt_online      Boolean?
+  mqtt_status_at   DateTime? @db.Timestamptz(6)
+  last_seen_at     DateTime? @db.Timestamptz(6)
+  last_transport   String?   @db.VarChar(8)
+  firmware_version String?   @db.VarChar(40)
+  updated_at       DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@schema("personalization")
+}
+
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model capture_sessions {
   id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

@@ -2,7 +2,10 @@
 export interface CaptureConfig {
   readonly sessionTtlSeconds: number;
   readonly qualityThreshold: number;
+  /** Registered devices, in OPERATIONS_CAPTURE_DEVICE_CODES order. */
   readonly allowedDeviceCodes: ReadonlySet<string>;
+  /** Display names from OPERATIONS_CAPTURE_DEVICE_LABELS (PERSO-047); optional per device. */
+  readonly deviceLabels: ReadonlyMap<string, string>;
 }
 
 export const CAPTURE_CONFIG = Symbol('CAPTURE_CONFIG');

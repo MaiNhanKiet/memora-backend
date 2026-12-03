@@ -47,6 +47,17 @@ export interface ListOrderSourcesResponse {
   items: PersonalizationSource[];
 }
 
+export interface ApproveFingerprintRecaptureRequest {
+  actor: VerifiedActor;
+  sourceId: string;
+  reason: string;
+}
+
+export interface RetrySourceProcessingRequest {
+  actor: VerifiedActor;
+  sourceId: string;
+}
+
 export interface GetSourceProcessingRequest {
   actor: VerifiedActor;
   sourceId: string;
@@ -222,6 +233,15 @@ export interface PersonalizationSourceServiceHandler {
   getSourceProcessing(
     request: GetSourceProcessingRequest,
   ): Promise<SourceProcessing>;
+  retrySourceProcessing(
+    request: RetrySourceProcessingRequest,
+  ): Promise<SourceProcessing>;
+  approveFingerprintRecapture(
+    request: ApproveFingerprintRecaptureRequest,
+  ): Promise<SourceProcessing>;
+  listOrderSourcesForReview(
+    request: ListOrderSourcesRequest,
+  ): Promise<ListOrderSourcesResponse>;
   getSoundwaveWavecode(
     request: GetSoundwaveWavecodeRequest,
   ): Promise<SoundwaveWavecode>;
@@ -257,6 +277,18 @@ export interface PersonalizationSourceServiceClient {
     request: GetSourceProcessingRequest,
     metadata?: Metadata,
   ): Observable<SourceProcessing>;
+  retrySourceProcessing(
+    request: RetrySourceProcessingRequest,
+    metadata?: Metadata,
+  ): Observable<SourceProcessing>;
+  approveFingerprintRecapture(
+    request: ApproveFingerprintRecaptureRequest,
+    metadata?: Metadata,
+  ): Observable<SourceProcessing>;
+  listOrderSourcesForReview(
+    request: ListOrderSourcesRequest,
+    metadata?: Metadata,
+  ): Observable<ListOrderSourcesResponse>;
   getSoundwaveWavecode(
     request: GetSoundwaveWavecodeRequest,
     metadata?: Metadata,

@@ -4,6 +4,8 @@ export const CAPTURE_TOPIC_PREFIX = 'memora/capture';
 export const CAPTURE_SUBSCRIPTIONS = [
   `${CAPTURE_TOPIC_PREFIX}/+/attempts`,
   `${CAPTURE_TOPIC_PREFIX}/+/hello`,
+  // Retained presence (device + broker Last Will), PERSO-047.
+  `${CAPTURE_TOPIC_PREFIX}/+/status`,
 ] as const;
 
 export function commandsTopic(deviceCode: string): string {
