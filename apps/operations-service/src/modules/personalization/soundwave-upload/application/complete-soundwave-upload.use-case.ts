@@ -120,7 +120,10 @@ export class CompleteSoundwaveUploadUseCase {
       );
     }
     assertConsentUsable(order, consent, orderId, actor.customerIdentityId);
-    if (consent.personalizationSourceId !== undefined) {
+    if (
+      consent.personalizationSourceId !== undefined &&
+      consent.sourceReplaceable !== true
+    ) {
       throw soundwaveUploadErrors.alreadyExists(
         SoundwaveUploadReason.SOURCE_ALREADY_UPLOADED,
       );
@@ -138,7 +141,18 @@ export class CompleteSoundwaveUploadUseCase {
       now: new Date(),
     });
 
-    // After commit. The source stays ACCEPTED if the seam fails; PERSO-013 can pick it up.
+    // Best effort: a replaced recording that cannot be deleted is only logged.
+    for (const key of outcome.replacedKeys ?? []) {
+      try {
+        await this.storage.deleteObject(key);
+      } catch (error: unknown) {
+        this.logger.warn(
+          `An object of the recording replaced by ${source.id} was not deleted: ${describe(error)}`,
+        );
+      }
+    }
+
+    // After commit. A job that cannot be queued marks the source PROCESSING_FAILED.
     if (outcome.accepted) {
       try {
         await this.processing.enqueue(source.id, 0);

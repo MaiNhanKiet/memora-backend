@@ -7,6 +7,7 @@ import type {
   RetryFingerprintOutcome,
   SourceProcessingRecord,
 } from '../application/order-sources.repository';
+import { QUEUE_UNAVAILABLE_FAILURE_CODE } from '../../shared/source-processing/source-processing.constants';
 
 @Injectable()
 export class PrismaOrderSourcesRepository implements OrderSourcesRepository {
@@ -81,7 +82,9 @@ export class PrismaOrderSourcesRepository implements OrderSourcesRepository {
         typeof metadata.fingerprintRetryCount === 'number'
           ? metadata.fingerprintRetryCount
           : 0;
-      if (retries >= limit) {
+      const neverQueued =
+        metadata.failureCode === QUEUE_UNAVAILABLE_FAILURE_CODE;
+      if (!neverQueued && retries >= limit) {
         return { kind: 'LIMIT_REACHED' };
       }
       const revision =
@@ -90,7 +93,7 @@ export class PrismaOrderSourcesRepository implements OrderSourcesRepository {
       delete metadata.failedAt;
       delete metadata.processingStartedAt;
       metadata.revision = revision;
-      metadata.fingerprintRetryCount = retries + 1;
+      metadata.fingerprintRetryCount = neverQueued ? retries : retries + 1;
 
       const updated = await tx.personalization_sources.updateMany({
         where: { id: sourceId, status: 'PROCESSING_FAILED' },

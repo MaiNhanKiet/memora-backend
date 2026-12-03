@@ -9,6 +9,8 @@ export interface UploadConsentRecord {
   readonly status: string;
   /** Undefined while the consent has no source. */
   readonly personalizationSourceId: string | undefined;
+  /** The linked recording may be replaced (failed, or style not accepted yet). */
+  readonly sourceReplaceable?: boolean;
   readonly ringItemIds: readonly string[];
 }
 
@@ -57,6 +59,8 @@ export interface AcceptUploadOutcome {
   readonly status: string;
   /** False when the source had already been accepted (idempotent repeat). */
   readonly accepted: boolean;
+  /** Objects of the replaced recording; the caller deletes them after commit. */
+  readonly replacedKeys?: readonly string[];
 }
 
 export interface SoundwaveUploadRepository {
@@ -64,7 +68,7 @@ export interface SoundwaveUploadRepository {
   findUpload(sourceId: string): Promise<UploadSourceRecord | undefined>;
   /**
    * One transaction under the `soundwave-consent:{id}` lock: re-checks that the consent is
-   * ACCEPTED and unlinked (SOURCE_ALREADY_UPLOADED), marks an older PENDING upload of the
+   * ACCEPTED and unlinked or its recording replaceable (else SOURCE_ALREADY_UPLOADED), marks an older PENDING upload of the
    * same consent DELETED / SUPERSEDED, creates the PENDING source. Returns the raw keys of
    * the superseded uploads; the caller deletes the objects after commit.
    */
@@ -75,7 +79,8 @@ export interface SoundwaveUploadRepository {
   rejectUpload(sourceId: string, now: Date): Promise<void>;
   /**
    * One transaction under the consent lock: source -> ACCEPTED (segment stored), consent
-   * linked, one binding per consent Ring Item (D-P-18). An already accepted source is
+   * linked, one binding per consent Ring Item (D-P-18). A replaceable previous recording
+   * becomes DELETED / REPLACED and releases its bindings. An already accepted source is
    * returned unchanged; any other non-PENDING status is UPLOAD_NOT_PENDING.
    */
   acceptUpload(input: AcceptUploadInput): Promise<AcceptUploadOutcome>;

@@ -55,6 +55,16 @@ export interface SourceProcessingRepository {
     candidates: readonly (readonly number[])[],
   ): Promise<readonly (readonly number[])[]>;
 
+  /**
+   * The job of this revision could not be queued: ACCEPTED -> PROCESSING_FAILED
+   * (QUEUE_UNAVAILABLE), so the source never waits for a job that does not exist.
+   */
+  markNotQueued(
+    sourceId: string,
+    revision: number,
+    now: Date,
+  ): Promise<boolean>;
+
   /** Conditional PROCESSING -> PROCESSING_FAILED with `metadata_json.failureCode`. */
   markFailed(
     sourceId: string,

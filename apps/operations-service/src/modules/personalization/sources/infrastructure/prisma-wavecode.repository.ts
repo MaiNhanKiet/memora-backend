@@ -13,6 +13,7 @@ import type {
   WavecodeRepository,
   WavecodeSourceRecord,
 } from '../application/wavecode.repository';
+import { QUEUE_UNAVAILABLE_FAILURE_CODE } from '../../shared/source-processing/source-processing.constants';
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 
@@ -133,7 +134,11 @@ export class PrismaWavecodeRepository implements WavecodeRepository {
       const before = toRecord(row);
       const { segmentStartMs, wavecodeStyle } = plan(before);
       const revision = before.revision + 1;
-      const resegmentCount = before.resegmentCount + 1;
+      // A segment that was never queued does not use up the limit.
+      const resegmentCount =
+        before.failureCode === QUEUE_UNAVAILABLE_FAILURE_CODE
+          ? before.resegmentCount
+          : before.resegmentCount + 1;
 
       const metadata: Record<string, JsonValue> = {
         ...asRecord(row.metadata_json),

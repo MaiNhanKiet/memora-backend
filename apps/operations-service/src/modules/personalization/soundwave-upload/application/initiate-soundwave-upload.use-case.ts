@@ -87,7 +87,10 @@ export class InitiateSoundwaveUploadUseCase {
       orderId,
       actor.customerIdentityId,
     );
-    if (consent.personalizationSourceId !== undefined) {
+    if (
+      consent.personalizationSourceId !== undefined &&
+      consent.sourceReplaceable !== true
+    ) {
       throw soundwaveUploadErrors.alreadyExists(
         SoundwaveUploadReason.SOURCE_ALREADY_UPLOADED,
       );
