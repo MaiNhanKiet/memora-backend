@@ -11,11 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import {
-  RequirePermissions,
-  Roles,
-  type AuthenticatedPrincipal,
-} from '@app/auth';
+import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
 import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
@@ -39,8 +35,8 @@ import {
 export class DeliveryController {
   constructor(private readonly client: DeliveryGrpcClient) {}
 
+  @RequirePermissions(PERMISSIONS.DELIVERY_ASSIGN)
   @Post('admin/fulfillment/deliveries')
-  @Roles('MANAGER')
   @ApiCreateDelivery()
   create(
     @CurrentUser() user: AuthenticatedPrincipal,
@@ -56,8 +52,8 @@ export class DeliveryController {
     });
   }
 
+  @RequirePermissions(PERMISSIONS.DELIVERY_ASSIGN)
   @Get('admin/fulfillment/deliveries')
-  @Roles('MANAGER')
   @ApiListDeliveries()
   async list(
     @CurrentUser() user: AuthenticatedPrincipal,
@@ -98,9 +94,9 @@ export class DeliveryController {
     });
   }
 
+  @RequirePermissions(PERMISSIONS.DELIVERY_ACCEPT)
   @Get('fulfillment/deliveries/assigned')
   @Header('Cache-Control', 'private, no-store')
-  @Roles('DELIVERY_STAFF')
   @ApiListAssignedDeliveries()
   async listAssigned(
     @CurrentUser() user: AuthenticatedPrincipal,

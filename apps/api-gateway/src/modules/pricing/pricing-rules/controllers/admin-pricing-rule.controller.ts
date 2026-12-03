@@ -10,7 +10,8 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Roles } from '@app/auth';
+import { RequirePermissions } from '@app/auth';
+import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { PricingGrpcClient } from '../../clients/pricing-grpc.client';
@@ -28,13 +29,13 @@ import {
 
 @ApiTags('commerce-admin-pricing')
 @Controller('admin/pricing')
-@Roles('MANAGER', 'ADMIN')
 export class AdminPricingRuleController {
   constructor(private readonly pricingClient: PricingGrpcClient) {}
 
   // ---------------------------------------------------------------------------
   // [PRICI-008] GET /api/v1/admin/pricing/rules
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
   @Get('rules')
   @HttpCode(HttpStatus.OK)
   @ApiListPricingRulesDocs()
@@ -47,6 +48,7 @@ export class AdminPricingRuleController {
   // ---------------------------------------------------------------------------
   // [PRICI-009] POST /api/v1/admin/pricing/rules
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
   @Post('rules')
   @HttpCode(HttpStatus.CREATED)
   @ApiCreatePricingRuleDocs()
@@ -62,6 +64,7 @@ export class AdminPricingRuleController {
   // ---------------------------------------------------------------------------
   // [PRICI-010] POST /api/v1/admin/pricing/rules/:ruleId/activate
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
   @Post('rules/:ruleId/activate')
   @HttpCode(HttpStatus.OK)
   @ApiActivatePricingRuleDocs()

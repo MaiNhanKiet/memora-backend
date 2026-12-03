@@ -33,7 +33,7 @@ export function ApiListPriceItemsDocs() {
     ApiOperation({
       summary: '[PRICI-002] List Price Items',
       description:
-        'Requires MANAGER or ADMIN role. Returns paginated price items with active version price info.',
+        'Requires permission PRICING_MANAGE. Returns paginated price items with active version price info.',
     }),
     bearer,
     ApiSuccessResponse({
@@ -51,7 +51,7 @@ export function ApiCreatePriceItemDocs() {
     ApiOperation({
       summary: '[PRICI-003] Create Price Item',
       description:
-        'Requires MANAGER or ADMIN role. Defines a new price item mapped to a template variant, gemstone, or personalization package.',
+        'Requires permission PRICING_MANAGE. Defines a new price item mapped to a template variant, gemstone, or personalization package.',
     }),
     bearer,
     ApiSuccessResponse({
@@ -77,7 +77,7 @@ export function ApiListPriceVersionsDocs() {
     ApiOperation({
       summary: '[PRICI-004] List Price Versions',
       description:
-        'Requires MANAGER or ADMIN role. Lists historical price versions for a price item.',
+        'Requires permission PRICING_MANAGE. Lists historical price versions for a price item.',
     }),
     bearer,
     ApiSuccessResponse({
@@ -95,7 +95,7 @@ export function ApiCreatePriceVersionDocs() {
     ApiOperation({
       summary: '[PRICI-005] Create Price Version',
       description:
-        'Requires MANAGER or ADMIN role. Creates a new DRAFT price version for a price item.',
+        'Requires permission PRICING_MANAGE. Creates a new DRAFT price version for a price item.',
     }),
     bearer,
     ApiSuccessResponse({
@@ -114,7 +114,7 @@ export function ApiApprovePriceVersionDocs() {
     ApiOperation({
       summary: '[PRICI-006] Approve Price Version',
       description:
-        'Requires MANAGER or ADMIN role. Activates a DRAFT price version, superseding previously active version.',
+        'Requires permission PRICING_MANAGE. Activates a DRAFT price version, superseding previously active version.',
     }),
     bearer,
     ApiParam({
@@ -143,7 +143,7 @@ export function ApiRejectPriceVersionDocs() {
     ApiOperation({
       summary: '[PRICI-007] Reject Price Version',
       description:
-        'Requires MANAGER or ADMIN role. Rejects a DRAFT price version with a required review note.',
+        'Requires permission PRICING_MANAGE. Rejects a DRAFT price version with a required review note.',
     }),
     bearer,
     ApiParam({

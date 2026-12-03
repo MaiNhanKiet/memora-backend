@@ -11,16 +11,20 @@ import { createHash } from 'node:crypto';
  * v1.2 (user-approved 2026-11-25, D-AI-04 in docs/plans/active/experience-lightrag-consultation.md):
  * KNOWLEDGE_MANAGE for MANAGER. Existing databases receive it through IAM migration
  * 20261125090000_iam_rbac_v1_2_knowledge.
- * The bootstrap marker key stays RBAC v1; its checksum now covers the v1.1 and v1.2 grants.
+ * v1.3 (user-approved 2026-12-03, replaces role-name checks on Gateway routes):
+ * PICKUP_HANDOVER for STORE_STAFF, INVENTORY_MANAGE and PRICING_MANAGE for MANAGER,
+ * ORDER_MANAGE_OPERATIONS for STORE_STAFF and MANAGER. Existing databases receive them through
+ * IAM migration 20261203090000_iam_rbac_v1_3_operations_admin.
+ * The bootstrap marker key stays RBAC v1; its checksum now covers the v1.1 to v1.3 grants.
  */
 export const RBAC_V1_MARKER_KEY = 'MEMORA_RBAC_V1_2026_10_15';
 export const RBAC_V1_APPROVAL_DATE = '2026-10-15';
 export const RBAC_V1_APPROVAL_STATUS = 'APPROVED';
-export const RBAC_V1_SCHEMA_VERSION = '1.2.0';
+export const RBAC_V1_SCHEMA_VERSION = '1.3.0';
 export const RBAC_V1_EXPECTED = {
   roles: 6,
-  permissions: 49,
-  rolePermissionMappings: 52,
+  permissions: 53,
+  rolePermissionMappings: 57,
 } as const;
 
 export const PERMISSION_DEFINITIONS = [
@@ -387,6 +391,39 @@ export const PERMISSION_DEFINITIONS = [
     businessSource:
       'BM04 F-11; D-AI-04 in docs/plans/active/experience-lightrag-consultation.md; user-approved RBAC v1.2',
   },
+  {
+    code: 'PICKUP_HANDOVER',
+    name: 'Run store pickup handover',
+    description:
+      'Open a store pickup session, verify the recipient by QR and record the full-order handover at the counter.',
+    domain: 'FULFILLMENT',
+    businessSource: 'MF03-S05 to MF03-S08; user-approved RBAC v1.3',
+  },
+  {
+    code: 'INVENTORY_MANAGE',
+    name: 'Manage inventory stock',
+    description:
+      'Receive ring blanks and gemstone batches, register certified gemstones, read and adjust inventory movements.',
+    domain: 'CATALOG_INVENTORY',
+    businessSource: 'BM04 F-05; inventory admin APIs; user-approved RBAC v1.3',
+  },
+  {
+    code: 'PRICING_MANAGE',
+    name: 'Manage pricing',
+    description:
+      'Create price items and price versions, approve or reject price versions, create and activate pricing rules.',
+    domain: 'CATALOG_INVENTORY',
+    businessSource:
+      'BM04 F-01, F-03; pricing admin APIs; user-approved RBAC v1.3',
+  },
+  {
+    code: 'ORDER_MANAGE_OPERATIONS',
+    name: 'Manage orders in operations',
+    description:
+      'Update order production status, draft and publish final quotes, request refunds and reconcile payments.',
+    domain: 'ORDERING_DESIGN',
+    businessSource: 'MF02-S02 to MF02-S05; MF04-S07; user-approved RBAC v1.3',
+  },
 ] as const;
 
 export type PermissionDefinition = (typeof PERMISSION_DEFINITIONS)[number];
@@ -437,6 +474,8 @@ export const RBAC_V1_ROLE_PERMISSIONS = {
     'HANDOVER_RECORD',
     'CLAIM_CREATE_ON_BEHALF',
     'CLAIM_INTAKE',
+    'PICKUP_HANDOVER',
+    'ORDER_MANAGE_OPERATIONS',
   ],
   MANAGER: [
     'CATALOG_TEMPLATE_MANAGE',
@@ -456,6 +495,9 @@ export const RBAC_V1_ROLE_PERMISSIONS = {
     'CLAIM_DECIDE',
     'CLAIM_SERVICE_QUOTE_MANAGE',
     'KNOWLEDGE_MANAGE',
+    'INVENTORY_MANAGE',
+    'PRICING_MANAGE',
+    'ORDER_MANAGE_OPERATIONS',
   ],
   JEWELER: ['PRODUCTION_STEP_EXECUTE', 'LASER_OPERATE'],
   DELIVERY_STAFF: [

@@ -35,7 +35,7 @@ export function ApiListAdminOrdersDocs() {
     ApiOperation({
       summary: '[ORDER-006] List Orders for Administration',
       description:
-        'Requires one of the roles `STORE_STAFF`, `MANAGER`, `ADMIN`. Supports filters by status, dates, search, and pagination.',
+        'Requires permission ORDER_READ_OPERATIONS. Supports filters by status, dates, search, and pagination.',
     }),
     ApiSuccessResponse({
       type: AdminOrderSummaryDto,
@@ -55,7 +55,7 @@ export function ApiGetAdminOrderDetailsDocs() {
     ApiOperation({
       summary: '[ORDER-ADMIN-01] Get Admin Order Details',
       description:
-        'Requires one of the roles `STORE_STAFF`, `MANAGER`, `ADMIN`. Returns complete operational details, customer identity info, and payment records.',
+        'Requires permission ORDER_READ_OPERATIONS. Returns complete operational details, customer identity info, and payment records.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiSuccessResponse({
@@ -74,7 +74,7 @@ export function ApiUpdateOrderStatusDocs() {
     ApiOperation({
       summary: '[ORDER-ADMIN-02] Update Order Production Status',
       description:
-        'Requires one of the roles `STORE_STAFF`, `MANAGER`, `ADMIN`. Validates state transition machine.',
+        'Requires permission ORDER_MANAGE_OPERATIONS. Validates state transition machine.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiSuccessResponse({
