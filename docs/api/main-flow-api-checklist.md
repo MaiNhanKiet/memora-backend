@@ -1,6 +1,6 @@
 # Checklist API theo main flow (MF01–MF04)
 
-Cập nhật: 2026-12-02. Trạng thái đối chiếu route thật trong Gateway trên `origin/dev` (`491c22b`), `origin/DuyPQ` (`e889793`) và nhánh `feat/personalization-usb-capture-bridge` (`8da367e`).
+Cập nhật: 2026-12-03. Trạng thái đối chiếu route thật trong Gateway trên `origin/dev` (`d36dd59`), sau khi đã merge `DuyPQ` và nhánh `feat/personalization-usb-capture-bridge`.
 
 Nguồn: [MF01](../requirements/MF01.md) · [MF02](../requirements/MF02.md) · [MF03](../requirements/MF03.md) · [MF04](../requirements/MF04.md) (mục 4.2 và 8.4), [BM04 Review 2](../requirements/MEMORA_BM04_Review2_Commitment.md) (F-01..F-13), [BM04 74 bảng](../../db/MEMORA_BM04_PostgreSQL_74_tables.sql), các plan trong [docs/plans](../plans/).
 
@@ -11,15 +11,13 @@ Nguồn: [MF01](../requirements/MF01.md) · [MF02](../requirements/MF02.md) · [
 - **Gọi sang service khác** là contract mà API cần ngoài service sở hữu: gRPC giữa các service, hoặc hệ thống ngoài (PayOS, Python worker, LightRAG, ESP32, object storage). Mọi route đều qua IAM để xác thực, nên cột này không ghi lại.
 - **Nhánh** lấy `dev` làm chuẩn:
   - ✅ dev: đã có trên `dev`.
-  - 🟣 DuyPQ: chỉ có trên nhánh `DuyPQ`, chưa vào `dev`, chờ merge.
-  - 🔵 feat: đã commit trên nhánh `feat/personalization-usb-capture-bridge`, chưa merge vào `dev`.
-  - ❌ Chưa có: chưa có trên nhánh nào.
+  - ❌ Chưa có: chưa có trên `dev`.
   - (nội bộ): chạy qua gRPC, MQTT hoặc queue, không có route HTTP.
 - Bảng API của mỗi MF chia theo bước. Ô **API** ghi mã API (in đậm) rồi method và đường dẫn. Dòng không có mã là bước requirement chưa có mã API.
 - Một API dùng ở nhiều bước (ví dụ ORDER-016 cho P1, P2, P3) được ghi lại ở mỗi bước.
 - **Làm gì**: việc API làm, tóm tắt từ Swagger và plan.
 - **Bảng truy vấn**: bảng PostgreSQL mà API thật sự đọc hoặc ghi.
-  - Lấy bằng phân tích tĩnh code: route Gateway → RPC → use case, repository → model Prisma hoặc SQL raw. Dòng ✅ lấy code `dev`, dòng 🟣 lấy code `DuyPQ`, dòng 🔵 lấy code `feat/personalization-usb-capture-bridge`.
+  - Lấy bằng phân tích tĩnh code: route Gateway → RPC → use case, repository → model Prisma hoặc SQL raw. Lấy code `dev`.
   - **Ghi** gồm insert, update, delete. Một số API GET cũng ghi, vì đọc phiên hoặc thẻ sẽ chuyển bản ghi quá hạn sang hết hạn (lazy expiry).
   - Có cả bảng của service khác khi Gateway gọi thẳng service đó, ví dụ ORDER-001 ghi `memory.memory_cards` qua Experience.
   - Bảng có dấu † không thuộc 74 bảng BM04.
@@ -29,13 +27,13 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 
 ## Tổng quan
 
-| Main flow | Dòng API | ✅ dev | 🔵 feat | 🟣 DuyPQ | ❌ Chưa có |
-| --- | --- | --- | --- | --- | --- |
-| MF01 | 97 | 86 | 4 | 0 | 7 |
-| MF02 | 52 | 16 | 0 | 16 | 20 |
-| MF03 | 49 | 18 | 0 | 12 | 19 |
-| MF04 | 26 | 4 | 0 | 6 | 16 |
-| Hỗ trợ chung | 19 | 14 | 0 | 2 | 3 |
+| Main flow | Dòng API | ✅ dev | ❌ Chưa có |
+| --- | --- | --- | --- |
+| MF01 | 97 | 90 | 7 |
+| MF02 | 52 | 32 | 20 |
+| MF03 | 49 | 30 | 19 |
+| MF04 | 26 | 10 | 16 |
+| Hỗ trợ chung | 19 | 16 | 3 |
 
 ## MF01 · Cấu hình và đặt nhẫn (WF-01)
 
@@ -89,13 +87,13 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | --- | --- | --- | --- | --- | --- | --- |
 | 17 | **PRICI-001**<br>POST `/pricing/estimates` | Ước tính giá theo cấu hình đang chọn | **Đọc:** catalog.template_variants, pricing.price_versions, pricing.pricing_rules | Commerce | — | ✅ dev |
 | 18 | **DESIG-001**<br>GET `/cart` | Lấy giỏ hàng đang mở và các thiết kế trong giỏ | **Ghi:** design.carts | Commerce | Gateway → IAM `ValidateGuestSession` (khách) | ✅ dev |
-| 19 | **DESIG-002**<br>POST `/cart/items` | Thêm thiết kế nhẫn vào giỏ, chốt giá tạm | **Ghi:** design.carts, design.ring_design_drafts<br>**Đọc:** catalog.template_variants, pricing.price_versions, pricing.pricing_rules | Commerce | Payload có gói bảo dưỡng (price item `MAINTENANCE_PLAN`) và `memoryEnabled` | ✅ dev |
-| 20 | **DESIG-003**<br>PATCH `/cart/items/:draftId` | Sửa tuỳ chọn của thiết kế trong giỏ | **Ghi:** design.ring_design_drafts<br>**Đọc:** catalog.template_variants, pricing.price_versions, pricing.pricing_rules, design.carts | Commerce | Đổi gói bảo dưỡng, `memoryEnabled` | ✅ dev |
+| 19 | **DESIG-002**<br>POST `/cart/items` | Thêm thiết kế nhẫn vào giỏ, chốt giá tạm | **Ghi:** design.carts, design.ring_design_drafts<br>**Đọc:** catalog.template_variants, catalog.template_compatibilities, inventory.certified_gemstones, pricing.price_versions, pricing.pricing_rules | Commerce | Payload có gói bảo dưỡng (price item `MAINTENANCE_PLAN`) và `memoryEnabled` | ✅ dev |
+| 20 | **DESIG-003**<br>PATCH `/cart/items/:draftId` | Sửa tuỳ chọn của thiết kế trong giỏ | **Ghi:** design.ring_design_drafts<br>**Đọc:** catalog.template_variants, catalog.template_compatibilities, inventory.certified_gemstones, pricing.price_versions, pricing.pricing_rules, design.carts | Commerce | Đổi gói bảo dưỡng, `memoryEnabled` | ✅ dev |
 | 21 | Chặn bật Memory cho nhẫn NONE (MF01-BR17) | _(xem cột API)_ | _Dự kiến._ **Đọc:** design.ring_design_drafts | Commerce | — | ❌ Chưa có |
 | 22 | **DESIG-004**<br>DELETE `/cart/items/:draftId` | Xoá thiết kế khỏi giỏ | **Ghi:** design.ring_design_drafts<br>**Đọc:** design.carts | Commerce | — | ✅ dev |
 | 23 | **DESIG-006**<br>POST `/cart/abandon` | Bỏ giỏ hàng hiện tại | **Ghi:** design.carts | Commerce | — | ✅ dev |
 | 24 | **DESIG-007**<br>GET `/design/drafts/:draftId` | Xem chi tiết một bản thiết kế | **Đọc:** design.ring_design_drafts | Commerce | — | ✅ dev |
-| 25 | **DESIG-008**<br>POST `/design/drafts/:draftId/duplicate` | Nhân bản thiết kế vào giỏ đang mở | **Ghi:** design.ring_design_drafts, design.carts<br>**Đọc:** catalog.template_variants, pricing.price_versions, pricing.pricing_rules | Commerce | — | ✅ dev |
+| 25 | **DESIG-008**<br>POST `/design/drafts/:draftId/duplicate` | Nhân bản thiết kế vào giỏ đang mở | **Ghi:** design.ring_design_drafts, design.carts<br>**Đọc:** catalog.template_variants, catalog.template_compatibilities, inventory.certified_gemstones, pricing.price_versions, pricing.pricing_rules | Commerce | — | ✅ dev |
 | 26 | **DESIG-009**<br>POST `/design/drafts/:draftId`<br>`/share-links` | Tạo mã và link chia sẻ thiết kế | **Ghi:** design.design_codes<br>**Đọc:** design.ring_design_drafts | Commerce | Sinh mã và link chia sẻ (bảng `design_codes`) | ✅ dev |
 | 27 | **DESIG-010**<br>DELETE `/design/drafts/:draftId`<br>`/share-links/:linkId` | Thu hồi link chia sẻ thiết kế | **Ghi:** design.design_codes<br>**Đọc:** design.ring_design_drafts | Commerce | — | ✅ dev |
 | 28 | Mở link chia sẻ để xem chỉ đọc (MF01-BR23) | _(xem cột API)_ | _Dự kiến._ **Đọc:** design.design_codes, design.ring_design_drafts | Commerce | — | ❌ Chưa có |
@@ -110,7 +108,7 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | 32 | **IAM-012**<br>POST `/identities/guest/verify/confirm` | Xác nhận mã email, tạo danh tính khách | **Ghi:** iam.customer_identities | IAM | — | ✅ dev |
 | 33 | **IAM-014**<br>POST `/identities/link-account` | Gắn danh tính khách đã xác minh vào tài khoản | **Ghi:** iam.customer_identities, iam.security_audit_events†<br>**Đọc:** iam.users, iam.user_roles, iam.role_permissions | IAM | — | ✅ dev |
 | 34 | Gộp giỏ khách vào giỏ tài khoản sau khi đăng nhập (MF01-AF01, BR31) | _(xem cột API)_ | _Dự kiến._ **Ghi:** design.carts, design.ring_design_drafts | Commerce | Gateway → IAM `ValidateGuestSession` | ❌ Chưa có |
-| 35 | **DESIG-005**<br>POST `/cart/validate-checkout` | Kiểm tra giỏ đủ điều kiện checkout (giá, tồn, cấu hình) | **Đọc:** design.carts, catalog.template_variants, pricing.price_versions, pricing.pricing_rules | Commerce | — | ✅ dev |
+| 35 | **DESIG-005**<br>POST `/cart/validate-checkout` | Kiểm tra giỏ đủ điều kiện checkout (giá, tồn, cấu hình) | **Đọc:** design.carts, catalog.template_variants, catalog.template_compatibilities, inventory.certified_gemstones, pricing.price_versions, pricing.pricing_rules | Commerce | — | ✅ dev |
 | 36 | **PERSO-004**<br>Source plan SHARED/SEPARATE | Chọn dùng chung hay tách nguồn FP/SW cho 2 nhẫn, gửi kèm lúc tạo đơn | **Ghi:** ordering.orders | Commerce | Nằm trong payload ORDER-001 (`sourcePlanMode`), không có route riêng | ✅ dev |
 | 37 | Xác nhận thông báo privacy trước P1 | Lưu xác nhận đã đọc thông báo quyền riêng tư, gửi kèm lúc tạo đơn | **Ghi:** ordering.orders | Commerce | Nằm trong payload ORDER-001 (`PreP1Acknowledgement`) | ✅ dev |
 
@@ -118,20 +116,20 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 38 | **ORDER-001**<br>POST `/orders` | Tạo đơn từ thiết kế trong giỏ, sinh báo giá tạm, tạo thẻ Memory | **Ghi:** design.ring_design_drafts, ordering.orders, ordering.quotes, ordering.ring_items, ordering.ring_item_versions, ordering.ring_item_version_gemstones, ordering.quote_items, memory.memory_cards<br>**Đọc:** catalog.gemstone_slots | Commerce | Gateway → Experience `ProvisionMemoryCard` (khi `memory_enabled`) | ✅ dev |
+| 38 | **ORDER-001**<br>POST `/orders` | Tạo đơn từ thiết kế trong giỏ, sinh báo giá tạm, tạo thẻ Memory | **Ghi:** design.ring_design_drafts, inventory.certified_gemstones, ordering.orders, ordering.quotes, ordering.ring_items, ordering.ring_item_versions, ordering.ring_item_version_gemstones, ordering.quote_items, inventory.allocations, inventory.inventory_movements, memory.memory_cards<br>**Đọc:** catalog.template_variants, catalog.template_compatibilities, pricing.price_versions, pricing.pricing_rules | Commerce | Gateway → Experience `ProvisionMemoryCard` (khi `memory_enabled`) | ✅ dev |
 | 39 | **ORDER-002**<br>GET `/orders` | Liệt kê đơn của khách | **Đọc:** ordering.orders | Commerce | — | ✅ dev |
-| 40 | **ORDER-003**<br>GET `/orders/:orderId` | Xem chi tiết đơn | **Đọc:** ordering.orders | Commerce | — | ✅ dev |
+| 40 | **ORDER-003**<br>GET `/orders/:orderId` | Xem chi tiết đơn | **Đọc:** ordering.orders, ordering.payment_transactions | Commerce | — | ✅ dev |
 | 41 | **ORDER-004**<br>GET `/orders/:orderId/timeline` | Xem mốc trạng thái và các cổng sản xuất của đơn | **Đọc:** ordering.orders | Commerce | — | ✅ dev |
-| 42 | **ORDER-007**<br>GET `/orders/:orderId/items/:ringItemId` | Xem chi tiết một nhẫn trong đơn, kèm thẻ Memory | **Ghi:** memory.memory_cards<br>**Đọc:** ordering.orders, ordering.ring_items | Commerce | Gateway → Experience `GetCardByRingItemId` | ✅ dev |
+| 42 | **ORDER-007**<br>GET `/orders/:orderId/items/:ringItemId` | Xem chi tiết một nhẫn trong đơn, kèm thẻ Memory | **Ghi:** memory.memory_cards<br>**Đọc:** ordering.orders, ordering.ring_items, inventory.inventory_movements, ordering.final_confirmations, ordering.payment_transactions | Commerce | Gateway → Experience `GetCardByRingItemId` | ✅ dev |
 | 43 | **ORDER-010**<br>GET `/orders/:orderId/quotes` | Liệt kê báo giá của đơn | **Đọc:** ordering.orders, ordering.quotes | Commerce | — | ✅ dev |
-| 44 | **ORDER-005**<br>POST `/orders/:orderId/cancel` | Khách huỷ đơn trước sản xuất, trả đá đang giữ | **Ghi:** ordering.orders, inventory.allocations<br>**Đọc:** ordering.ring_items | Commerce | — | ✅ dev |
+| 44 | **ORDER-005**<br>POST `/orders/:orderId/cancel` | Khách huỷ đơn trước sản xuất, trả đá đang giữ | **Ghi:** ordering.orders, inventory.allocations, inventory.certified_gemstones, inventory.inventory_movements, inventory.stock_lots<br>**Đọc:** ordering.payment_transactions, ordering.ring_items | Commerce | — | ✅ dev |
 
 ### MF01-S06 · Thanh toán cọc P1 (chỉ đơn có FP/SW)
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 45 | **ORDER-016**<br>POST `/orders/:orderId/payments` | Tạo link thanh toán PayOS cho đợt P1, P2 hoặc P3 | **Ghi:** ordering.payment_transactions<br>**Đọc:** ordering.orders | Commerce | → PayOS (tạo link) | ✅ dev |
-| 46 | **ORDER-019**<br>POST `/payments/payos/webhook` | Nhận kết quả thanh toán từ PayOS, cập nhật giao dịch và đơn | **Ghi:** ordering.payment_transactions, ordering.orders | Commerce | ← PayOS | ✅ dev |
+| 45 | **ORDER-016**<br>POST `/orders/:orderId/payments` | Tạo link thanh toán PayOS cho đợt P1, P2 hoặc P3 | **Ghi:** ordering.payment_transactions, inventory.certified_gemstones, inventory.allocations, inventory.inventory_movements<br>**Đọc:** ordering.orders, ordering.ring_item_version_gemstones | Commerce | → PayOS (tạo link) | ✅ dev |
+| 46 | **ORDER-019**<br>POST `/payments/payos/webhook` | Nhận kết quả thanh toán từ PayOS, cập nhật giao dịch và đơn | **Ghi:** ordering.payment_transactions, ordering.orders, inventory.certified_gemstones, inventory.allocations, inventory.inventory_movements, ordering.sales_document_jobs†<br>**Đọc:** ordering.ring_item_version_gemstones, ordering.final_confirmations | Commerce | ← PayOS | ✅ dev |
 | 47 | **ORDER-017**<br>GET `/orders/:orderId/payments` | Liệt kê giao dịch thanh toán của đơn | **Đọc:** ordering.orders, ordering.payment_transactions | Commerce | — | ✅ dev |
 | 48 | **ORDER-018**<br>GET `/orders/:orderId/payments`<br>`/:transactionId` | Xem chi tiết một giao dịch | **Đọc:** ordering.orders, ordering.payment_transactions | Commerce | — | ✅ dev |
 | 49 | SSE /orders/:orderId/payments/stream | Đẩy trạng thái thanh toán realtime cho FE | **Đọc:** ordering.orders, ordering.payment_transactions | Commerce | — | ✅ dev |
@@ -149,19 +147,19 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 54 | **PERSO-047**<br>GET `/fingerprint/capture-devices` | Liệt kê máy lấy vân tay: online/offline, MQTT/USB, phiên đang mở | **Ghi:** personalization.capture_sessions, personalization.capture_attempts<br>**Đọc:** personalization.capture_device_presence† | Operations | ← ESP32 MQTT `status` (retained, Last Will) | 🔵 feat |
-| 55 | **PERSO-005**<br>POST `/orders/:orderId/fingerprint`<br>`/capture-sessions` | Nhân viên mở phiên lấy vân tay trên máy, gửi lệnh start | **Ghi:** personalization.capture_sessions, personalization.capture_attempts<br>**Đọc:** personalization.consents | Operations | → Commerce `GetOrderPersonalizationContext` | ✅ dev |
+| 54 | **PERSO-047**<br>GET `/fingerprint/capture-devices` | Liệt kê máy lấy vân tay: online/offline, MQTT/USB, phiên đang mở | **Ghi:** personalization.capture_sessions, personalization.capture_attempts<br>**Đọc:** personalization.capture_device_presence† | Operations | ← ESP32 MQTT `status` (retained, Last Will) | ✅ dev |
+| 55 | **PERSO-005**<br>POST `/orders/:orderId/fingerprint`<br>`/capture-sessions` | Nhân viên mở phiên lấy vân tay trên máy, gửi lệnh start | **Ghi:** personalization.capture_sessions, personalization.capture_attempts, personalization.capture_device_messages†<br>**Đọc:** personalization.consents | Operations | → Commerce `GetOrderPersonalizationContext` | ✅ dev |
 | 56 | **PERSO-043**<br>GET `/orders/:orderId/fingerprint`<br>`/capture-sessions` | Liệt kê phiên lấy vân tay của đơn | **Ghi:** personalization.capture_sessions, personalization.capture_attempts | Operations | → Commerce `GetOrderPersonalizationContext` | ✅ dev |
 | 57 | **PERSO-006**<br>GET `/fingerprint/capture-sessions`<br>`/:sessionId` | Xem phiên lấy vân tay và các lượt quét | **Ghi:** personalization.capture_sessions, personalization.capture_attempts | Operations | — | ✅ dev |
 | 58 | **PERSO-007**<br>MQTT `memora/capture/{deviceCode}/attempts` | Máy gửi ảnh vân tay mỗi lượt quét, lưu ảnh và trả kết quả | **Ghi:** personalization.capture_attempts, personalization.capture_sessions | Operations | ↔ ESP32/AS608 (MQTT) | ✅ dev (nội bộ) |
-| 59 | **PERSO-044**<br>POST `/fingerprint/capture-devices`<br>`/:deviceCode/hello` | Trình duyệt báo máy USB vừa kết nối, gửi lại lệnh start nếu có phiên | **Ghi:** personalization.capture_device_presence†, personalization.capture_sessions, personalization.capture_attempts, personalization.capture_device_messages† | Operations | ↔ ESP32 qua USB (trình duyệt làm cầu) | 🔵 feat |
-| 60 | **PERSO-045**<br>POST `/fingerprint/capture-devices`<br>`/:deviceCode/attempts` | Trình duyệt chuyển lượt quét từ máy USB lên | **Ghi:** personalization.capture_device_presence†, personalization.capture_sessions, personalization.capture_attempts, personalization.capture_device_messages† | Operations | ↔ ESP32 qua USB (trình duyệt làm cầu) | 🔵 feat |
-| 61 | **PERSO-046**<br>GET `/fingerprint/capture-devices`<br>`/:deviceCode/messages` | Trình duyệt long-poll lệnh và kết quả để ghi xuống máy USB | **Ghi:** personalization.capture_device_presence†<br>**Đọc:** personalization.capture_device_messages† | Operations | ↔ ESP32 qua USB (trình duyệt làm cầu) | 🔵 feat |
+| 59 | **PERSO-044**<br>POST `/fingerprint/capture-devices`<br>`/:deviceCode/hello` | Trình duyệt báo máy USB vừa kết nối, gửi lại lệnh start nếu có phiên | **Ghi:** personalization.capture_device_presence†, personalization.capture_sessions, personalization.capture_attempts, personalization.capture_device_messages† | Operations | ↔ ESP32 qua USB (trình duyệt làm cầu) | ✅ dev |
+| 60 | **PERSO-045**<br>POST `/fingerprint/capture-devices`<br>`/:deviceCode/attempts` | Trình duyệt chuyển lượt quét từ máy USB lên | **Ghi:** personalization.capture_device_presence†, personalization.capture_sessions, personalization.capture_attempts, personalization.capture_device_messages† | Operations | ↔ ESP32 qua USB (trình duyệt làm cầu) | ✅ dev |
+| 61 | **PERSO-046**<br>GET `/fingerprint/capture-devices`<br>`/:deviceCode/messages` | Trình duyệt long-poll lệnh và kết quả để ghi xuống máy USB | **Ghi:** personalization.capture_device_presence†<br>**Đọc:** personalization.capture_device_messages† | Operations | ↔ ESP32 qua USB (trình duyệt làm cầu) | ✅ dev |
 | 62 | **PERSO-026**<br>GET `/fingerprint/capture-sessions`<br>`/:sessionId/attempts/:attemptNo/image` | Lấy URL ảnh của một lượt quét để nhân viên xem | **Ghi:** personalization.capture_sessions, personalization.capture_attempts | Operations | — | ✅ dev |
-| 63 | **PERSO-027**<br>POST `/fingerprint/capture-sessions`<br>`/:sessionId/attempts/:attemptNo/reject` | Nhân viên loại một lượt quét | **Ghi:** personalization.capture_sessions, personalization.capture_attempts | Operations | — | ✅ dev |
-| 64 | **PERSO-028**<br>POST `/fingerprint/capture-sessions`<br>`/:sessionId/next-attempt` | Yêu cầu máy quét thêm lượt | **Ghi:** personalization.capture_sessions, personalization.capture_attempts | Operations | — | ✅ dev |
-| 65 | **PERSO-029**<br>POST `/fingerprint/capture-sessions`<br>`/:sessionId/close` | Đóng phiên không chọn ảnh nào | **Ghi:** personalization.capture_sessions, personalization.capture_attempts | Operations | — | ✅ dev |
-| 66 | **PERSO-008**<br>POST `/fingerprint/capture-sessions`<br>`/:sessionId/complete` | Chọn một lượt quét, tạo nguồn vân tay, gắn vào nhẫn, đưa vào hàng xử lý | **Ghi:** personalization.capture_sessions, personalization.capture_attempts, personalization.consents, personalization.source_bindings, personalization.personalization_sources<br>**Đọc:** personalization.consent_ring_items | Operations | → Python worker (BullMQ) | ✅ dev |
+| 63 | **PERSO-027**<br>POST `/fingerprint/capture-sessions`<br>`/:sessionId/attempts/:attemptNo/reject` | Nhân viên loại một lượt quét | **Ghi:** personalization.capture_sessions, personalization.capture_attempts, personalization.capture_device_messages† | Operations | — | ✅ dev |
+| 64 | **PERSO-028**<br>POST `/fingerprint/capture-sessions`<br>`/:sessionId/next-attempt` | Yêu cầu máy quét thêm lượt | **Ghi:** personalization.capture_sessions, personalization.capture_attempts, personalization.capture_device_messages† | Operations | — | ✅ dev |
+| 65 | **PERSO-029**<br>POST `/fingerprint/capture-sessions`<br>`/:sessionId/close` | Đóng phiên không chọn ảnh nào | **Ghi:** personalization.capture_sessions, personalization.capture_attempts, personalization.capture_device_messages† | Operations | — | ✅ dev |
+| 66 | **PERSO-008**<br>POST `/fingerprint/capture-sessions`<br>`/:sessionId/complete` | Chọn một lượt quét, tạo nguồn vân tay, gắn vào nhẫn, đưa vào hàng xử lý | **Ghi:** personalization.capture_sessions, personalization.capture_attempts, personalization.consents, personalization.source_bindings, personalization.personalization_sources, personalization.capture_device_messages†<br>**Đọc:** personalization.consent_ring_items | Operations | → Python worker (BullMQ) | ✅ dev |
 
 ### MF01-S07c · Tải hoặc ghi âm soundwave (SW)
 
@@ -249,7 +247,7 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | **PERSO-020**<br>GET `/admin/design/reviews` | Manager xem hàng đợi duyệt thiết kế | _Dự kiến._ **Đọc:** personalization.design_reviews | Operations | → Commerce `GetOrderPersonalizationContext` | ❌ Chưa có |
 | 2 | **PERSO-021**<br>GET `/admin/design/reviews/:reviewId` | Xem chi tiết một yêu cầu duyệt | _Dự kiến._ **Đọc:** personalization.design_reviews, personalization.personalization_placements | Operations | — | ❌ Chưa có |
-| 3 | **PERSO-022**<br>POST `/admin/design/reviews/:reviewId`<br>`/decide` | Manager duyệt hoặc yêu cầu sửa thiết kế | _Dự kiến._ **Ghi:** personalization.design_reviews | Operations | → Commerce `ApplyRingItemReviewTransition` (RPC chỉ có trên DuyPQ) | ❌ Chưa có |
+| 3 | **PERSO-022**<br>POST `/admin/design/reviews/:reviewId`<br>`/decide` | Manager duyệt hoặc yêu cầu sửa thiết kế | _Dự kiến._ **Ghi:** personalization.design_reviews | Operations | → Commerce `ApplyRingItemReviewTransition` | ❌ Chưa có |
 | 4 | **PERSO-023**<br>POST `/orders/:orderId/items/:ringItemId`<br>`/change-requests` | Khách gửi yêu cầu sửa thiết kế | _Dự kiến._ **Ghi:** personalization.change_requests | Operations | → Commerce `CreateRingItemVersionFromCurrent` | ❌ Chưa có |
 | 5 | **PERSO-024**<br>GET `/admin/design/change-requests` | Manager xem yêu cầu sửa | _Dự kiến._ **Đọc:** personalization.change_requests | Operations | — | ❌ Chưa có |
 | 6 | **PERSO-025**<br>POST `/admin/design/change-requests`<br>`/:changeRequestId/decide` | Manager duyệt yêu cầu sửa, tạo phiên bản mới | _Dự kiến._ **Ghi:** personalization.change_requests | Operations | → Commerce `CreateRingItemVersionFromCurrent` | ❌ Chưa có |
@@ -258,87 +256,87 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 7 | **ORDER-011**<br>POST `/admin/orders/:orderId/quotes` | Nhân viên tạo báo giá cuối (nháp) | **Ghi:** ordering.quotes<br>**Đọc:** ordering.orders | Commerce | — (gate: mọi version `MANAGER_APPROVED` hoặc `REVIEW_NOT_REQUIRED`) | ✅ dev |
-| 8 | **ORDER-012**<br>PATCH `/admin/orders/:orderId/quotes`<br>`/:quoteId` | Sửa báo giá cuối khi còn nháp | **Ghi:** ordering.quotes, ordering.quote_items | Commerce | — | ✅ dev |
-| 9 | **ORDER-013**<br>POST `/admin/orders/:orderId/quotes`<br>`/:quoteId/publish` | Gửi báo giá cuối cho khách | **Ghi:** ordering.quotes, ordering.orders | Commerce | — | ✅ dev |
+| 7 | **ORDER-011**<br>POST `/admin/orders/:orderId/quotes` | Nhân viên tạo báo giá cuối (nháp) | **Ghi:** ordering.quotes<br>**Đọc:** ordering.orders, ordering.ring_items, ordering.ring_item_versions | Commerce | — (gate: mọi version `MANAGER_APPROVED` hoặc `REVIEW_NOT_REQUIRED`) | ✅ dev |
+| 8 | **ORDER-012**<br>PATCH `/admin/orders/:orderId/quotes`<br>`/:quoteId` | Sửa báo giá cuối khi còn nháp | **Ghi:** ordering.quotes, ordering.quote_items<br>**Đọc:** ordering.orders, ordering.ring_items, ordering.ring_item_versions | Commerce | — | ✅ dev |
+| 9 | **ORDER-013**<br>POST `/admin/orders/:orderId/quotes`<br>`/:quoteId/publish` | Gửi báo giá cuối cho khách | **Ghi:** ordering.quotes, ordering.orders<br>**Đọc:** ordering.ring_items, ordering.ring_item_versions, ordering.quote_items | Commerce | — | ✅ dev |
 | 10 | **ORDER-013**<br>GET `/orders/:orderId/quotes/:quoteId` | Khách xem một báo giá | **Đọc:** ordering.orders, ordering.quotes | Commerce | — | ✅ dev |
 
 ### MF02-S04 · Khách xác nhận cuối
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 11 | **ORDER-014**<br>POST `/orders/:orderId`<br>`/final-confirmations` | Khách xác nhận báo giá cuối | **Ghi:** ordering.orders, ordering.quotes, ordering.final_confirmations<br>**Đọc:** ordering.ring_items | Commerce | — | ✅ dev |
+| 11 | **ORDER-014**<br>POST `/orders/:orderId`<br>`/final-confirmations` | Khách xác nhận báo giá cuối | **Ghi:** ordering.orders, ordering.quotes, ordering.final_confirmations, inventory.certified_gemstones, inventory.allocations, inventory.inventory_movements<br>**Đọc:** ordering.ring_items, ordering.ring_item_versions, ordering.quote_items, ordering.ring_item_version_gemstones | Commerce | — | ✅ dev |
 | 12 | **ORDER-015**<br>GET `/orders/:orderId`<br>`/final-confirmations` | Xem các lần xác nhận cuối | **Đọc:** ordering.orders, ordering.final_confirmations | Commerce | — | ✅ dev |
-| 13 | **ORDER-015**<br>POST `/orders/:orderId/quotes/reject` | Khách từ chối báo giá cuối | **Ghi:** ordering.orders, ordering.quotes | Commerce | — | ✅ dev |
+| 13 | **ORDER-015**<br>POST `/orders/:orderId/quotes/reject` | Khách từ chối báo giá cuối | **Ghi:** ordering.orders, ordering.quotes<br>**Đọc:** ordering.ring_items, ordering.ring_item_versions | Commerce | — | ✅ dev |
 
 ### MF02-S05 · Thanh toán P2, giữ đá kiểm định
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 14 | **ORDER-016**<br>POST `/orders/:orderId/payments` | Tạo link thanh toán PayOS cho đợt P1, P2 hoặc P3 | **Ghi:** ordering.payment_transactions<br>**Đọc:** ordering.orders | Commerce | → PayOS | ✅ dev |
-| 15 | **ORDER-019**<br>POST `/payments/payos/webhook` | Nhận kết quả thanh toán từ PayOS, cập nhật giao dịch và đơn | **Ghi:** ordering.payment_transactions, ordering.orders | Commerce | ← PayOS | ✅ dev |
-| 16 | **ORDER-020**<br>POST `/admin/payments/:transactionId`<br>`/reconcile` | Đối soát lại giao dịch với PayOS | **Ghi:** ordering.payment_transactions, ordering.orders | Commerce | → PayOS | ✅ dev |
-| 17 | **INVEN-007**<br>POST `/admin/inventory/allocations/hold` | Giữ phôi hoặc đá kiểm định cho đơn | **Ghi:** inventory.stock_lots, inventory.certified_gemstones, inventory.allocations | Commerce | — | ✅ dev |
-| 18 | **INVEN-008**<br>POST `/admin/inventory/allocations`<br>`/:allocationId/reserve` | Chuyển phần giữ sang đặt chỗ chắc chắn | **Ghi:** inventory.allocations | Commerce | — | ✅ dev |
-| 19 | **INVEN-011**<br>POST `/admin/inventory/allocations`<br>`/:allocationId/release` | Trả phần giữ về kho | **Ghi:** inventory.allocations, inventory.stock_lots, inventory.certified_gemstones | Commerce | — | ✅ dev |
+| 14 | **ORDER-016**<br>POST `/orders/:orderId/payments` | Tạo link thanh toán PayOS cho đợt P1, P2 hoặc P3 | **Ghi:** ordering.payment_transactions, inventory.certified_gemstones, inventory.allocations, inventory.inventory_movements<br>**Đọc:** ordering.orders, ordering.ring_item_version_gemstones | Commerce | → PayOS | ✅ dev |
+| 15 | **ORDER-019**<br>POST `/payments/payos/webhook` | Nhận kết quả thanh toán từ PayOS, cập nhật giao dịch và đơn | **Ghi:** ordering.payment_transactions, ordering.orders, inventory.certified_gemstones, inventory.allocations, inventory.inventory_movements, ordering.sales_document_jobs†<br>**Đọc:** ordering.ring_item_version_gemstones, ordering.final_confirmations | Commerce | ← PayOS | ✅ dev |
+| 16 | **ORDER-020**<br>POST `/admin/payments/:transactionId`<br>`/reconcile` | Đối soát lại giao dịch với PayOS | **Ghi:** ordering.payment_transactions, ordering.orders, inventory.certified_gemstones, inventory.allocations, inventory.inventory_movements, ordering.sales_document_jobs†<br>**Đọc:** ordering.ring_item_version_gemstones, ordering.final_confirmations | Commerce | → PayOS | ✅ dev |
+| 17 | **INVEN-007**<br>POST `/admin/inventory/allocations/hold` | Giữ phôi hoặc đá kiểm định cho đơn | **Ghi:** inventory.stock_lots, inventory.certified_gemstones, inventory.allocations, inventory.inventory_movements<br>**Đọc:** ordering.orders, ordering.ring_items | Commerce | — | ✅ dev |
+| 18 | **INVEN-008**<br>POST `/admin/inventory/allocations`<br>`/:allocationId/reserve` | Chuyển phần giữ sang đặt chỗ chắc chắn | **Ghi:** inventory.allocations, inventory.certified_gemstones, inventory.inventory_movements<br>**Đọc:** inventory.stock_lots | Commerce | — | ✅ dev |
+| 19 | **INVEN-011**<br>POST `/admin/inventory/allocations`<br>`/:allocationId/release` | Trả phần giữ về kho | **Ghi:** inventory.allocations, inventory.certified_gemstones, inventory.stock_lots, inventory.inventory_movements | Commerce | — | ✅ dev |
 | 20 | Gia hạn giữ đá kiểm định: 7 ngày, khách trễ tối đa 14 ngày (MF02-BR14, AF06) | _(xem cột API)_ | _Dự kiến._ **Ghi:** inventory.allocations | Commerce | — | ❌ Chưa có |
 
 ### MF02-AF14/AF15 · Huỷ đơn trước và sau khoá sản xuất
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 21 | **ORDER-005**<br>POST `/orders/:orderId/cancel` | Khách huỷ đơn trước sản xuất, trả đá đang giữ | **Ghi:** ordering.orders, inventory.allocations<br>**Đọc:** ordering.ring_items | Commerce | Chỉ huỷ được trước sản xuất | ✅ dev |
+| 21 | **ORDER-005**<br>POST `/orders/:orderId/cancel` | Khách huỷ đơn trước sản xuất, trả đá đang giữ | **Ghi:** ordering.orders, inventory.allocations, inventory.certified_gemstones, inventory.inventory_movements, inventory.stock_lots<br>**Đọc:** ordering.payment_transactions, ordering.ring_items | Commerce | Chỉ huỷ được trước sản xuất | ✅ dev |
 | 22 | Gửi yêu cầu huỷ sau khoá, Manager duyệt hoặc từ chối (MF02-AF15, BR24) | _(xem cột API)_ | _Dự kiến._ **Ghi:** ordering.orders<br>**Đọc:** production.design_locks | Commerce | → Operations dừng lệnh sản xuất, xử lý vật tư (chưa có RPC) | ❌ Chưa có |
 
 ### MF02-S06 · Khoá sản xuất (Design Lock)
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 23 | **PRODU-002**<br>gRPC `CreateProductionLock` | Commerce gọi khi đơn đủ điều kiện, khoá thiết kế để sản xuất | **Ghi:** production.design_locks<br>**Đọc:** production.production_packages | Operations | Commerce → Operations, sau khi đủ điều kiện thanh toán | 🟣 DuyPQ (nội bộ) |
+| 23 | **PRODU-002**<br>gRPC `CreateProductionLock` | Commerce gọi khi đơn đủ điều kiện, khoá thiết kế để sản xuất | **Ghi:** production.design_locks<br>**Đọc:** production.production_packages | Operations | Commerce → Operations, sau khi đủ điều kiện thanh toán | ✅ dev (nội bộ) |
 | 24 | **PRODU-001**<br>GET `/orders/:orderId/production-lock` | Xem khoá sản xuất của đơn | _Dự kiến._ **Đọc:** production.design_locks, production.design_lock_items | Operations | — | ❌ Chưa có |
 
 ### MF02-S07 · Lập kế hoạch, phân bổ vật tư, tạo lệnh, giao thợ
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 25 | **PRODU-003**<br>Tạo gói sản xuất | Gói thông tin sản xuất của nhẫn, tạo cùng lệnh sản xuất | **Ghi:** production.production_packages | Operations | Tạo kèm khi tạo lệnh (PRODU-012) | 🟣 DuyPQ (nội bộ) |
+| 25 | **PRODU-003**<br>Tạo gói sản xuất | Gói thông tin sản xuất của nhẫn, tạo cùng lệnh sản xuất | **Ghi:** production.production_packages | Operations | Tạo kèm khi tạo lệnh (PRODU-012) | ✅ dev (nội bộ) |
 | 26 | **PRODU-004**<br>GET `/admin/production/packages`<br>`/:packageId` | Xem gói sản xuất | _Dự kiến._ **Đọc:** production.production_packages | Operations | — | ❌ Chưa có |
 | 27 | **PRODU-005**<br>GET `/admin/production/laser-profiles` | Liệt kê thông số laser | _Dự kiến._ **Đọc:** production.laser_process_profiles | Operations | — | ❌ Chưa có |
 | 28 | **PRODU-006**<br>POST `/admin/production/laser-profiles` | Tạo thông số laser | _Dự kiến._ **Ghi:** production.laser_process_profiles | Operations | — | ❌ Chưa có |
 | 29 | **PRODU-007**<br>POST `/admin/production/laser-profiles`<br>`/:profileId/approve` | Duyệt thông số laser | _Dự kiến._ **Ghi:** production.laser_process_profiles | Operations | — | ❌ Chưa có |
 | 30 | **PRODU-008**<br>GET `/admin/production/routes` | Liệt kê quy trình sản xuất | _Dự kiến._ **Đọc:** production.production_routes | Operations | — | ❌ Chưa có |
 | 31 | **PRODU-009**<br>POST `/admin/production/routes` | Tạo quy trình sản xuất | _Dự kiến._ **Ghi:** production.production_routes | Operations | — | ❌ Chưa có |
-| 32 | **PRODU-011**<br>Tạo lần sản xuất (attempt) | Lần sản xuất của nhẫn, tạo cùng lệnh sản xuất | **Ghi:** production.production_attempts | Operations | Tạo kèm khi tạo lệnh (PRODU-012) | 🟣 DuyPQ (nội bộ) |
-| 33 | **PRODU-012**<br>POST `/admin/production/work-orders` | Tạo lệnh sản xuất, gói và lần sản xuất, phân bổ vật tư | **Ghi:** production.work_orders, production.production_packages, production.production_attempts, production.production_exceptions<br>**Đọc:** production.design_locks, production.production_routes, production.qc_results | Operations | → Commerce `GetOrderProductionContext`, `AllocateProductionMaterials`; → IAM `GetUserAuthorization` | 🟣 DuyPQ |
-| 34 | **PRODU-013**<br>GET `/admin/production/work-orders` | Manager liệt kê lệnh sản xuất | **Đọc:** production.work_orders | Operations | — | 🟣 DuyPQ |
-| 35 | **PRODU-016**<br>POST `/admin/production/work-orders`<br>`/:workOrderId/assignments` | Giao lệnh cho thợ đủ kỹ năng | **Ghi:** production.work_orders, production.work_order_assignments<br>**Đọc:** production.jeweler_skills | Operations | → IAM `GetUserAuthorization` | 🟣 DuyPQ |
+| 32 | **PRODU-011**<br>Tạo lần sản xuất (attempt) | Lần sản xuất của nhẫn, tạo cùng lệnh sản xuất | **Ghi:** production.production_attempts | Operations | Tạo kèm khi tạo lệnh (PRODU-012) | ✅ dev (nội bộ) |
+| 33 | **PRODU-012**<br>POST `/admin/production/work-orders` | Tạo lệnh sản xuất, gói và lần sản xuất, phân bổ vật tư | **Ghi:** production.work_orders, production.production_packages, production.production_attempts, production.production_exceptions<br>**Đọc:** production.design_locks, production.production_routes, production.qc_results | Operations | → Commerce `GetOrderProductionContext`, `AllocateProductionMaterials`; → IAM `GetUserAuthorization` | ✅ dev |
+| 34 | **PRODU-013**<br>GET `/admin/production/work-orders` | Manager liệt kê lệnh sản xuất | **Đọc:** production.work_orders | Operations | — | ✅ dev |
+| 35 | **PRODU-016**<br>POST `/admin/production/work-orders`<br>`/:workOrderId/assignments` | Giao lệnh cho thợ đủ kỹ năng | **Ghi:** production.work_orders, production.work_order_assignments<br>**Đọc:** production.jeweler_skills | Operations | → IAM `GetUserAuthorization` | ✅ dev |
 | 36 | **PRODU-027**<br>GET `/admin/production/jeweler-skills` | Xem kỹ năng của thợ | _Dự kiến._ **Đọc:** production.jeweler_skills | Operations | — | ❌ Chưa có |
 | 37 | **PRODU-028**<br>PUT `/admin/production/jeweler-skills`<br>`/:jewelerId` | Cập nhật kỹ năng của thợ | _Dự kiến._ **Ghi:** production.jeweler_skills | Operations | — | ❌ Chưa có |
 | 38 | **PRODU-010**<br>GET `/admin/production/dashboard` | Bảng tổng quan sản xuất | _Dự kiến._ **Đọc:** production.work_orders, production.production_attempts, production.qc_results | Operations | — | ❌ Chưa có |
-| 39 | **INVEN-009**<br>POST `/admin/inventory/allocations`<br>`/:allocationId/allocate` | Gán vật tư cho lần sản xuất | **Ghi:** inventory.allocations | Commerce | — | ✅ dev |
+| 39 | **INVEN-009**<br>POST `/admin/inventory/allocations`<br>`/:allocationId/allocate` | Gán vật tư cho lần sản xuất | **Ghi:** inventory.allocations, inventory.certified_gemstones<br>**Đọc:** inventory.stock_lots | Commerce | — | ✅ dev |
 
 ### MF02-S08 · Thợ thực hiện, laser, sự cố
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 40 | **PRODU-014**<br>GET `/production/work-orders/assigned` | Thợ xem lệnh được giao | **Đọc:** production.work_orders | Operations | — | 🟣 DuyPQ |
-| 41 | **PRODU-015**<br>GET `/production/work-orders`<br>`/:workOrderId` | Thợ xem chi tiết lệnh | **Đọc:** iam.users, iam.user_roles, iam.role_permissions, production.work_orders | Operations | — | 🟣 DuyPQ |
-| 42 | **PRODU-017**<br>POST `/production/work-orders`<br>`/:workOrderId/start` | Thợ bắt đầu lệnh, báo Commerce đơn vào sản xuất | **Ghi:** production.work_orders, production.production_attempts<br>**Đọc:** production.jeweler_skills | Operations | → Commerce `MarkOrderProductionStarted` (Commerce kiểm tra lại qua Operations `GetWorkOrderStartProof`) | 🟣 DuyPQ |
-| 43 | **PRODU-018**<br>POST `/production/work-orders`<br>`/:workOrderId/steps/:stepId/complete` | Thợ hoàn tất một bước | **Ghi:** production.work_order_steps<br>**Đọc:** production.production_exceptions, production.jeweler_skills, production.work_orders | Operations | — | 🟣 DuyPQ |
-| 44 | **PRODU-019**<br>POST `/production/work-orders`<br>`/:workOrderId/complete` | Thợ hoàn tất lệnh, tiêu hao vật tư | **Ghi:** production.production_attempts, production.work_orders<br>**Đọc:** production.production_exceptions | Operations | → Commerce `ConsumeProductionMaterials` | 🟣 DuyPQ |
+| 40 | **PRODU-014**<br>GET `/production/work-orders/assigned` | Thợ xem lệnh được giao | **Đọc:** production.work_orders | Operations | — | ✅ dev |
+| 41 | **PRODU-015**<br>GET `/production/work-orders`<br>`/:workOrderId` | Thợ xem chi tiết lệnh | **Đọc:** iam.users, iam.user_roles, iam.role_permissions, production.work_orders | Operations | — | ✅ dev |
+| 42 | **PRODU-017**<br>POST `/production/work-orders`<br>`/:workOrderId/start` | Thợ bắt đầu lệnh, báo Commerce đơn vào sản xuất | **Ghi:** production.work_orders, production.production_attempts<br>**Đọc:** production.jeweler_skills | Operations | → Commerce `MarkOrderProductionStarted` (Commerce kiểm tra lại qua Operations `GetWorkOrderStartProof`) | ✅ dev |
+| 43 | **PRODU-018**<br>POST `/production/work-orders`<br>`/:workOrderId/steps/:stepId/complete` | Thợ hoàn tất một bước | **Ghi:** production.work_order_steps<br>**Đọc:** production.production_exceptions, production.jeweler_skills, production.work_orders | Operations | — | ✅ dev |
+| 44 | **PRODU-019**<br>POST `/production/work-orders`<br>`/:workOrderId/complete` | Thợ hoàn tất lệnh, tiêu hao vật tư | **Ghi:** production.production_attempts, production.work_orders<br>**Đọc:** production.production_exceptions | Operations | → Commerce `ConsumeProductionMaterials` | ✅ dev |
 | 45 | **PRODU-020**<br>POST `/production/work-orders`<br>`/:workOrderId/laser/authorize` | Cho phép chạy laser khắc | _Dự kiến._ **Ghi:** production.laser_executions<br>**Đọc:** production.laser_process_profiles | Operations | — | ❌ Chưa có |
 | 46 | **PRODU-021**<br>POST `/production/work-orders`<br>`/:workOrderId/laser/executions` | Ghi lại một lần chạy laser | _Dự kiến._ **Ghi:** production.laser_executions | Operations | — | ❌ Chưa có |
-| 47 | **PRODU-025**<br>POST `/production/work-orders`<br>`/:workOrderId/exceptions` | Thợ báo sự cố trong sản xuất | **Ghi:** production.production_exceptions<br>**Đọc:** production.work_orders | Operations | — | 🟣 DuyPQ |
-| 48 | **PRODU-026**<br>POST `/admin/production/exceptions`<br>`/:exceptionId/resolve` | Manager xử lý sự cố: làm tiếp hoặc làm lại | **Ghi:** production.production_exceptions, production.work_orders, production.production_attempts<br>**Đọc:** production.qc_results, production.work_order_assignments, production.work_order_steps, production.production_packages | Operations | — | 🟣 DuyPQ |
-| 49 | **INVEN-010**<br>POST `/admin/inventory/allocations`<br>`/:allocationId/consume` | Tiêu hao vật tư đã gán, ghi biến động kho | **Ghi:** inventory.allocations, inventory.stock_lots, inventory.inventory_movements, inventory.certified_gemstones | Commerce | — | ✅ dev |
+| 47 | **PRODU-025**<br>POST `/production/work-orders`<br>`/:workOrderId/exceptions` | Thợ báo sự cố trong sản xuất | **Ghi:** production.production_exceptions<br>**Đọc:** production.work_orders | Operations | — | ✅ dev |
+| 48 | **PRODU-026**<br>POST `/admin/production/exceptions`<br>`/:exceptionId/resolve` | Manager xử lý sự cố: làm tiếp hoặc làm lại | **Ghi:** production.production_exceptions, production.work_orders, production.production_attempts<br>**Đọc:** production.qc_results, production.work_order_assignments, production.work_order_steps, production.production_packages | Operations | — | ✅ dev |
+| 49 | **INVEN-010**<br>POST `/admin/inventory/allocations`<br>`/:allocationId/consume` | Tiêu hao vật tư đã gán, ghi biến động kho | **Ghi:** inventory.allocations, inventory.certified_gemstones, inventory.stock_lots, inventory.inventory_movements | Commerce | — | ✅ dev |
 
 ### MF02-S09/S10 · QC cuối, làm lại, đơn sẵn sàng bàn giao
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 50 | **PRODU-022**<br>GET `/admin/production/qc/queue` | Hàng đợi QC cuối | **Đọc:** production.production_attempts, production.qc_results, production.work_orders, production.production_packages, production.production_exceptions, production.design_locks, production.design_lock_items, production.work_order_steps | Operations | — | 🟣 DuyPQ |
-| 51 | **PRODU-023**<br>POST `/admin/production/attempts`<br>`/:attemptId/qc` | Ghi kết quả QC cuối (không sửa được) | **Ghi:** production.production_attempts, production.qc_results<br>**Đọc:** production.work_order_assignments, production.work_order_steps | Operations | → Commerce `MarkOrderReadyForHandover` (Commerce kiểm tra lại qua Operations `GetOrderFinalQcProof`) | 🟣 DuyPQ |
-| 52 | **PRODU-024**<br>POST `/admin/production/qc/:qcResultId`<br>`/disposition` | Quyết định sửa, làm lại hoặc huỷ sau QC trượt | **Ghi:** production.qc_results, production.production_attempts, production.production_exceptions, production.work_orders<br>**Đọc:** production.work_order_steps, production.production_packages | Operations | → Commerce `WriteOffProductionMaterials` | 🟣 DuyPQ |
+| 50 | **PRODU-022**<br>GET `/admin/production/qc/queue` | Hàng đợi QC cuối | **Đọc:** production.production_attempts, production.qc_results, production.work_orders, production.production_packages, production.production_exceptions, production.design_locks, production.design_lock_items, production.work_order_steps | Operations | — | ✅ dev |
+| 51 | **PRODU-023**<br>POST `/admin/production/attempts`<br>`/:attemptId/qc` | Ghi kết quả QC cuối (không sửa được) | **Ghi:** production.production_attempts, production.qc_results<br>**Đọc:** production.work_order_assignments, production.work_order_steps | Operations | → Commerce `MarkOrderReadyForHandover` (Commerce kiểm tra lại qua Operations `GetOrderFinalQcProof`) | ✅ dev |
+| 52 | **PRODU-024**<br>POST `/admin/production/qc/:qcResultId`<br>`/disposition` | Quyết định sửa, làm lại hoặc huỷ sau QC trượt | **Ghi:** production.qc_results, production.production_attempts, production.production_exceptions, production.work_orders<br>**Đọc:** production.work_order_steps, production.production_packages | Operations | → Commerce `WriteOffProductionMaterials` | ✅ dev |
 
 ## MF03 · Thanh toán cuối và bàn giao (WF-03)
 
@@ -357,26 +355,26 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | **ORDER-016**<br>POST `/orders/:orderId/payments` | Tạo link thanh toán PayOS cho đợt P1, P2 hoặc P3 | **Ghi:** ordering.payment_transactions<br>**Đọc:** ordering.orders | Commerce | → PayOS (P3 hoặc 100% với All-NONE) | ✅ dev |
-| 2 | **ORDER-019**<br>POST `/payments/payos/webhook` | Nhận kết quả thanh toán từ PayOS, cập nhật giao dịch và đơn | **Ghi:** ordering.payment_transactions, ordering.orders | Commerce | ← PayOS | ✅ dev |
+| 1 | **ORDER-016**<br>POST `/orders/:orderId/payments` | Tạo link thanh toán PayOS cho đợt P1, P2 hoặc P3 | **Ghi:** ordering.payment_transactions, inventory.certified_gemstones, inventory.allocations, inventory.inventory_movements<br>**Đọc:** ordering.orders, ordering.ring_item_version_gemstones | Commerce | → PayOS (P3 hoặc 100% với All-NONE) | ✅ dev |
+| 2 | **ORDER-019**<br>POST `/payments/payos/webhook` | Nhận kết quả thanh toán từ PayOS, cập nhật giao dịch và đơn | **Ghi:** ordering.payment_transactions, ordering.orders, inventory.certified_gemstones, inventory.allocations, inventory.inventory_movements, ordering.sales_document_jobs†<br>**Đọc:** ordering.ring_item_version_gemstones, ordering.final_confirmations | Commerce | ← PayOS | ✅ dev |
 | 3 | Thu tiền mặt tại cửa hàng (All-NONE nhận tại cửa hàng) | _(xem cột API)_ | _Dự kiến._ **Ghi:** ordering.payment_transactions, ordering.payment_item_allocations | Commerce | — | ❌ Chưa có |
 
 ### MF03-S04 · Hoá đơn, biên lai PDF
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 4 | **ORDER-021**<br>GET `/orders/:orderId/payments`<br>`/:transactionId/receipt` | Lấy biên lai của giao dịch | **Ghi:** ordering.payment_transactions<br>**Đọc:** ordering.orders | Commerce | — | ✅ dev |
-| 5 | **ORDER-022**<br>GET `/orders/:orderId/invoice` | Lấy hoá đơn hoặc tóm tắt đơn | **Ghi:** ordering.orders | Commerce | — | ✅ dev |
+| 4 | **ORDER-021**<br>GET `/orders/:orderId/payments`<br>`/:transactionId/receipt` | Lấy biên lai của giao dịch | **Đọc:** ordering.orders, ordering.payment_transactions | Commerce | — | ✅ dev |
+| 5 | **ORDER-022**<br>GET `/orders/:orderId/invoice` | Lấy hoá đơn hoặc tóm tắt đơn | **Đọc:** ordering.orders, ordering.sales_document_jobs† | Commerce | — | ✅ dev |
 
 ### MF03-S05 · Chuẩn bị nhận hàng hoặc giao hàng
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 6 | **FULFI-001**<br>POST `/admin/fulfillment`<br>`/handover-sessions` | Mở phiên nhận hàng tại cửa hàng | **Ghi:** fulfillment.handover_sessions<br>**Đọc:** production.work_order_steps, fulfillment.handover_records | Operations | → Commerce `GetPickupOrderContext` | 🟣 DuyPQ |
-| 7 | **FULFI-006**<br>POST `/admin/fulfillment/deliveries` | Tạo nhiệm vụ giao hàng | **Ghi:** fulfillment.deliveries | Operations | → Commerce `GetOrderDeliveryContext` | 🟣 DuyPQ |
-| 8 | **FULFI-007**<br>GET `/admin/fulfillment/deliveries` | Manager liệt kê nhiệm vụ giao | **Đọc:** fulfillment.deliveries | Operations | — | 🟣 DuyPQ |
-| 9 | **FULFI-008**<br>POST `/admin/fulfillment/deliveries`<br>`/:deliveryId/assign` | Giao nhiệm vụ cho nhân viên giao nhận | **Ghi:** fulfillment.deliveries | Operations | → IAM `GetUserAuthorization` | 🟣 DuyPQ |
-| 10 | **FULFI-009**<br>GET `/fulfillment/deliveries/assigned` | Nhân viên giao xem nhiệm vụ của mình | **Đọc:** fulfillment.deliveries | Operations | — | 🟣 DuyPQ |
+| 6 | **FULFI-001**<br>POST `/admin/fulfillment`<br>`/handover-sessions` | Mở phiên nhận hàng tại cửa hàng | **Ghi:** fulfillment.handover_sessions<br>**Đọc:** production.work_order_steps, fulfillment.handover_records | Operations | → Commerce `GetPickupOrderContext` | ✅ dev |
+| 7 | **FULFI-006**<br>POST `/admin/fulfillment/deliveries` | Tạo nhiệm vụ giao hàng | **Ghi:** fulfillment.deliveries | Operations | → Commerce `GetOrderDeliveryContext` | ✅ dev |
+| 8 | **FULFI-007**<br>GET `/admin/fulfillment/deliveries` | Manager liệt kê nhiệm vụ giao | **Đọc:** fulfillment.deliveries | Operations | — | ✅ dev |
+| 9 | **FULFI-008**<br>POST `/admin/fulfillment/deliveries`<br>`/:deliveryId/assign` | Giao nhiệm vụ cho nhân viên giao nhận | **Ghi:** fulfillment.deliveries | Operations | → IAM `GetUserAuthorization` | ✅ dev |
+| 10 | **FULFI-009**<br>GET `/fulfillment/deliveries/assigned` | Nhân viên giao xem nhiệm vụ của mình | **Đọc:** fulfillment.deliveries | Operations | — | ✅ dev |
 | 11 | Nhân viên giao nhận nhận hoặc từ chối nhiệm vụ (MF03-BR16, AF11) | _(xem cột API)_ | _Dự kiến._ **Ghi:** fulfillment.deliveries | Operations | — | ❌ Chưa có |
 | 12 | **FULFI-010**<br>POST `/fulfillment/deliveries`<br>`/:deliveryId/dispatch` | Xuất hàng đi giao | _Dự kiến._ **Ghi:** fulfillment.deliveries, after_sales.chain_of_custody_events | Operations | — | ❌ Chưa có |
 | 13 | Ngoại lệ khi xuất hàng: thiếu nhẫn, sai niêm phong, hư hỏng (MF03-AF12) | _(xem cột API)_ | _Dự kiến._ **Ghi:** fulfillment.deliveries, after_sales.chain_of_custody_events | Operations | — | ❌ Chưa có |
@@ -385,8 +383,8 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 14 | **FULFI-002**<br>GET `/fulfillment/handover-sessions`<br>`/:sessionId` | Khách xem phiên nhận hàng và mã QR | **Đọc:** fulfillment.handover_sessions, production.work_order_steps | Operations | — | 🟣 DuyPQ |
-| 15 | **FULFI-003**<br>POST `/fulfillment/handover-sessions`<br>`/:sessionId/verify` | Nhân viên quét QR xác minh người nhận | **Ghi:** fulfillment.handover_sessions<br>**Đọc:** production.work_order_steps | Operations | Hiện chỉ có QR | 🟣 DuyPQ |
+| 14 | **FULFI-002**<br>GET `/fulfillment/handover-sessions`<br>`/:sessionId` | Khách xem phiên nhận hàng và mã QR | **Đọc:** fulfillment.handover_sessions, production.work_order_steps | Operations | — | ✅ dev |
+| 15 | **FULFI-003**<br>POST `/fulfillment/handover-sessions`<br>`/:sessionId/verify` | Nhân viên quét QR xác minh người nhận | **Ghi:** fulfillment.handover_sessions<br>**Đọc:** production.work_order_steps | Operations | Hiện chỉ có QR | ✅ dev |
 | 16 | Xác minh dự phòng qua OTP email hoặc magic link (MF03-AF08, BR12) | _(xem cột API)_ | _Dự kiến._ **Ghi:** fulfillment.handover_sessions | Operations | → email | ❌ Chưa có |
 | 17 | Manager cho phép bỏ qua xác minh, có lý do (`HANDOVER_OVERRIDE`, MF03-AF09) | _(xem cột API)_ | _Dự kiến._ **Ghi:** fulfillment.handover_sessions, platform.audit_logs | Operations | — | ❌ Chưa có |
 | 18 | **FULFI-011**<br>POST `/fulfillment/deliveries`<br>`/:deliveryId/recipient-verify` | Xác minh người nhận khi giao | _Dự kiến._ **Ghi:** fulfillment.deliveries | Operations | — | ❌ Chưa có |
@@ -395,8 +393,8 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 19 | **FULFI-004**<br>POST `/fulfillment/handover-sessions`<br>`/:sessionId/complete` | Ghi nhận bàn giao đủ đơn, hoàn tất đơn | **Ghi:** fulfillment.handover_sessions, fulfillment.handover_records<br>**Đọc:** production.work_order_steps | Operations | → Commerce `CompleteOrderAfterHandover` (Commerce kiểm tra lại qua Operations `GetFullOrderHandoverForRingItem`) | 🟣 DuyPQ |
-| 20 | **FULFI-005**<br>GET `/orders/:orderId/handover` | Khách xem tiến độ nhận hàng | **Đọc:** fulfillment.handover_records, fulfillment.handover_sessions | Operations | — | 🟣 DuyPQ |
+| 19 | **FULFI-004**<br>POST `/fulfillment/handover-sessions`<br>`/:sessionId/complete` | Ghi nhận bàn giao đủ đơn, hoàn tất đơn | **Ghi:** fulfillment.handover_sessions, fulfillment.handover_records<br>**Đọc:** production.work_order_steps | Operations | → Commerce `CompleteOrderAfterHandover` (Commerce kiểm tra lại qua Operations `GetFullOrderHandoverForRingItem`) | ✅ dev |
+| 20 | **FULFI-005**<br>GET `/orders/:orderId/handover` | Khách xem tiến độ nhận hàng | **Đọc:** fulfillment.handover_records, fulfillment.handover_sessions | Operations | — | ✅ dev |
 | 21 | **FULFI-012**<br>POST `/fulfillment/deliveries`<br>`/:deliveryId/complete` | Giao thành công, hoàn tất đơn | _Dự kiến._ **Ghi:** fulfillment.deliveries, fulfillment.handover_records | Operations | → Commerce `CompleteOrderAfterHandover` (RPC đã có) | ❌ Chưa có |
 | 22 | **FULFI-013**<br>POST `/fulfillment/deliveries`<br>`/:deliveryId/failed` | Ghi giao thất bại | _Dự kiến._ **Ghi:** fulfillment.deliveries | Operations | — | ❌ Chưa có |
 | 23 | **FULFI-014**<br>POST `/admin/fulfillment/deliveries`<br>`/:deliveryId/redeliver` | Lên lịch giao lại | _Dự kiến._ **Ghi:** fulfillment.deliveries | Operations | — | ❌ Chưa có |
@@ -417,7 +415,7 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | --- | --- | --- | --- | --- | --- | --- |
 | 29 | Kích hoạt bảo hành và gói bảo dưỡng sau bàn giao, thử lại khi lỗi (MF03-BR25, BR37, AF26) | _(xem cột API)_ | _Dự kiến._ **Ghi:** after_sales.maintenance_plans | Operations | ← Commerce dòng gói trong báo giá cuối (chưa có RPC) | ❌ Chưa có (nội bộ) |
 | 30 | Hệ thống tự kích hoạt thẻ Memory sau bàn giao, thử lại khi lỗi (MF03-BR33, AF18, AF23) | _(xem cột API)_ | _Dự kiến._ **Ghi:** memory.memory_cards | Experience | ← Operations sau bàn giao (chưa có RPC) | ❌ Chưa có (nội bộ) |
-| 31 | **MEMOR-003**<br>POST `/memory/cards/:cardId/activate` | Chủ thẻ kích hoạt thẻ Memory sau bàn giao | **Ghi:** memory.memory_cards | Experience | Chủ thẻ tự bấm. → Operations `GetFullOrderHandoverForRingItem`, → Commerce `GetOrderById` (chỉ có trên DuyPQ) | ✅ dev |
+| 31 | **MEMOR-003**<br>POST `/memory/cards/:cardId/activate` | Chủ thẻ kích hoạt thẻ Memory sau bàn giao | **Ghi:** memory.memory_cards | Experience | Chủ thẻ tự bấm. → Operations `GetFullOrderHandoverForRingItem`, → Commerce `GetOrderById` | ✅ dev |
 
 ### MF03-S10 · Memory: PIN, nội dung, lời mời, truy cập, chia sẻ 3D (không chặn hoàn tất đơn)
 
@@ -438,9 +436,9 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | 44 | **MEMOR-013**<br>POST `/memory/invitations/redeem` | Người được mời đổi token lấy phiên xem | **Ghi:** memory.access_grants | Experience | — | ✅ dev |
 | 45 | **MEMOR-014**<br>GET `/memory/access/:accessSessionId` | Xem nội dung ký ức qua phiên xem | **Ghi:** memory.access_grants, memory.memory_cards<br>**Đọc:** memory.memory_contents | Experience | Trang ký ức (FP) hoặc WebAR (SW) | ✅ dev |
 | 46 | Lưu ảnh nhận diện AR cho soundwave (`ar_target_asset_key`, MF03-BR36) | _(xem cột API)_ | _Dự kiến._ **Ghi:** memory.memory_cards | Experience | — | ❌ Chưa có |
-| 47 | **PLATF-011**<br>POST `/shares` | Tạo link chia sẻ xem trước 3D | **Ghi:** platform.share_links | Experience | — | 🟣 DuyPQ |
-| 48 | **PLATF-010**<br>GET `/shares/:shareToken` | Xem bản 3D công khai qua link chia sẻ | **Ghi:** platform.share_links | Experience | — | 🟣 DuyPQ |
-| 49 | DELETE `/shares/:shareLinkId` | Thu hồi link chia sẻ 3D | **Ghi:** platform.share_links | Experience | — | 🟣 DuyPQ |
+| 47 | **PLATF-011**<br>POST `/shares` | Tạo link chia sẻ xem trước 3D | **Ghi:** platform.share_links | Experience | — | ✅ dev |
+| 48 | **PLATF-010**<br>GET `/shares/:shareToken` | Xem bản 3D công khai qua link chia sẻ | **Ghi:** platform.share_links | Experience | — | ✅ dev |
+| 49 | DELETE `/shares/:shareLinkId` | Thu hồi link chia sẻ 3D | **Ghi:** platform.share_links | Experience | — | ✅ dev |
 
 ## MF04 · Hậu mãi (WF-04)
 
@@ -460,18 +458,18 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | **AFTER-001**<br>POST `/claims` | Khách gửi yêu cầu hậu mãi | **Ghi:** after_sales.claims, after_sales.claim_events<br>**Đọc:** fulfillment.handover_records, fulfillment.handover_sessions | Operations | → Commerce (ngữ cảnh đơn qua `CommerceOrderMilestonesClient`) | 🟣 DuyPQ |
-| 2 | **AFTER-002**<br>GET `/claims` | Khách liệt kê yêu cầu của mình | **Đọc:** after_sales.claims | Operations | — | 🟣 DuyPQ |
-| 3 | **AFTER-003**<br>GET `/claims/:claimId` | Xem chi tiết yêu cầu | **Đọc:** after_sales.claims | Operations | — | 🟣 DuyPQ |
-| 4 | **AFTER-004**<br>POST `/claims/:claimId/evidence` | Gửi thêm bằng chứng (ảnh, mô tả) | **Ghi:** after_sales.claim_events<br>**Đọc:** after_sales.claims | Operations | — | 🟣 DuyPQ |
+| 1 | **AFTER-001**<br>POST `/claims` | Khách gửi yêu cầu hậu mãi | **Ghi:** after_sales.claims, after_sales.claim_events<br>**Đọc:** fulfillment.handover_records, fulfillment.handover_sessions | Operations | → Commerce (ngữ cảnh đơn qua `CommerceOrderMilestonesClient`) | ✅ dev |
+| 2 | **AFTER-002**<br>GET `/claims` | Khách liệt kê yêu cầu của mình | **Đọc:** after_sales.claims | Operations | — | ✅ dev |
+| 3 | **AFTER-003**<br>GET `/claims/:claimId` | Xem chi tiết yêu cầu | **Đọc:** after_sales.claims | Operations | — | ✅ dev |
+| 4 | **AFTER-004**<br>POST `/claims/:claimId/evidence` | Gửi thêm bằng chứng (ảnh, mô tả) | **Ghi:** after_sales.claim_events<br>**Đọc:** after_sales.claims | Operations | — | ✅ dev |
 | 5 | Huỷ yêu cầu (`CANCELLED`, MF04 §5.3) | _(xem cột API)_ | _Dự kiến._ **Ghi:** after_sales.claims, after_sales.claim_events | Operations | — | ❌ Chưa có |
 
 ### MF04-S02 · Hàng đợi, phân loại
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 6 | **AFTER-005**<br>GET `/admin/claims` | Nhân viên xem hàng đợi yêu cầu | **Đọc:** iam.users, iam.user_roles, iam.role_permissions, after_sales.claims | Operations | — | 🟣 DuyPQ |
-| 7 | **AFTER-007**<br>POST `/admin/claims/:claimId/triage` | Phân loại yêu cầu | **Ghi:** after_sales.claim_events, after_sales.claims<br>**Đọc:** fulfillment.handover_records, fulfillment.handover_sessions | Operations | — | 🟣 DuyPQ |
+| 6 | **AFTER-005**<br>GET `/admin/claims` | Nhân viên xem hàng đợi yêu cầu | **Đọc:** iam.users, iam.user_roles, iam.role_permissions, after_sales.claims | Operations | — | ✅ dev |
+| 7 | **AFTER-007**<br>POST `/admin/claims/:claimId/triage` | Phân loại yêu cầu | **Ghi:** after_sales.claim_events, after_sales.claims<br>**Đọc:** fulfillment.handover_records, fulfillment.handover_sessions | Operations | — | ✅ dev |
 
 ### MF04-S03 · Kiểm tra, Manager quyết định
 
@@ -488,10 +486,10 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | 11 | **AFTER-015**<br>GET `/admin/maintenance-plans` | Liệt kê gói bảo dưỡng | _Dự kiến._ **Đọc:** after_sales.maintenance_plans | Operations | — | ❌ Chưa có |
 | 12 | **AFTER-016**<br>POST `/admin/maintenance-plans` | Tạo gói bảo dưỡng | _Dự kiến._ **Ghi:** after_sales.maintenance_plans | Operations | — | ❌ Chưa có |
 | 13 | Tạo báo giá dịch vụ cho bảo dưỡng trả phí (`ISSUED`, MF04-BR14) | _(xem cột API)_ | _Dự kiến._ **Ghi:** ordering.quotes, ordering.quote_items | Commerce | ← Operations sau quyết định của Manager (chưa có RPC) | ❌ Chưa có |
-| 14 | **ORDER-024**<br>GET `/claims/:claimId/quotes` | Khách xem báo giá dịch vụ của yêu cầu | **Đọc:** ordering.quotes | Commerce | → Operations `AuthorizeClaimQuoteAccess` (RPC chỉ có trên DuyPQ) | ✅ dev |
-| 15 | **ORDER-025**<br>POST `/claims/:claimId/quotes/:quoteId`<br>`/accept` | Khách chấp nhận báo giá dịch vụ | **Ghi:** ordering.quotes | Commerce | → Operations `AuthorizeClaimQuoteAccess` (RPC chỉ có trên DuyPQ) | ✅ dev |
+| 14 | **ORDER-024**<br>GET `/claims/:claimId/quotes` | Khách xem báo giá dịch vụ của yêu cầu | **Đọc:** ordering.quotes | Commerce | → Operations `AuthorizeClaimQuoteAccess` | ✅ dev |
+| 15 | **ORDER-025**<br>POST `/claims/:claimId/quotes/:quoteId`<br>`/accept` | Khách chấp nhận báo giá dịch vụ | **Ghi:** ordering.quotes | Commerce | → Operations `AuthorizeClaimQuoteAccess` | ✅ dev |
 | 16 | Khách từ chối báo giá dịch vụ (`SERVICE_DECLINED`, MF04-AF05) | _(xem cột API)_ | _Dự kiến._ **Ghi:** ordering.quotes | Commerce | → Operations cập nhật yêu cầu (chưa có RPC) | ❌ Chưa có |
-| 17 | **ORDER-026**<br>POST `/claims/:claimId/payments` | Tạo link thanh toán PayOS cho báo giá dịch vụ | **Ghi:** ordering.payment_transactions<br>**Đọc:** ordering.quotes | Commerce | → Operations `AuthorizeClaimQuoteAccess`; → PayOS | ✅ dev |
+| 17 | **ORDER-026**<br>POST `/claims/:claimId/payments` | Tạo link thanh toán PayOS cho báo giá dịch vụ | **Ghi:** ordering.payment_transactions, ordering.orders, inventory.certified_gemstones, inventory.allocations, inventory.inventory_movements, ordering.sales_document_jobs†<br>**Đọc:** ordering.quotes, ordering.ring_item_version_gemstones, ordering.final_confirmations | Commerce | → Operations `AuthorizeClaimQuoteAccess`; → PayOS | ✅ dev |
 
 ### MF04-S05 · Tiếp nhận nhẫn, theo dõi người giữ
 
@@ -511,7 +509,7 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
 | 21 | **AFTER-011**<br>POST `/admin/claims/:claimId/qc` | QC sau khi sửa | _Dự kiến._ **Ghi:** production.qc_results, after_sales.claim_events | Operations | — | ❌ Chưa có |
-| 22 | **ORDER-023**<br>POST `/admin/payments/:transactionId`<br>`/refund-requests` | Tạo yêu cầu hoàn tiền | **Ghi:** ordering.payment_transactions | Commerce | → Operations `GetReturnReceiptForRefund` (RPC chỉ có trên DuyPQ) | ✅ dev |
+| 22 | **ORDER-023**<br>POST `/admin/payments/:transactionId`<br>`/refund-requests` | Tạo yêu cầu hoàn tiền | **Ghi:** ordering.payment_transactions, ordering.payment_item_allocations<br>**Đọc:** ordering.orders, ordering.final_confirmations, ordering.ring_items, ordering.quote_items | Commerce | → Operations `GetReturnReceiptForRefund` | ✅ dev |
 
 ### MF04-S08 · Trả nhẫn sau hậu mãi
 
@@ -552,8 +550,8 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 
 | # | API | Làm gì | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- |
-| 8 | **PLATF-017**<br>GET `/admin/audit-logs` | Tra cứu nhật ký kiểm toán | **Đọc:** platform.audit_logs | Experience | — | 🟣 DuyPQ |
-| 9 | **PLATF-018**<br>gRPC `RecordAuditEvent` | Các service ghi sự kiện kiểm toán | **Ghi:** platform.audit_logs | Experience | Các service → Experience | 🟣 DuyPQ (nội bộ) |
+| 8 | **PLATF-017**<br>GET `/admin/audit-logs` | Tra cứu nhật ký kiểm toán | **Đọc:** platform.audit_logs | Experience | — | ✅ dev |
+| 9 | **PLATF-018**<br>gRPC `RecordAuditEvent` | Các service ghi sự kiện kiểm toán | **Ghi:** platform.audit_logs | Experience | Các service → Experience | ✅ dev (nội bộ) |
 | 10 | **AFTER-017**<br>POST /claims/data-rights (phải chuyển sang use case DATA_RIGHTS) | Khách yêu cầu xem, sửa, xoá dữ liệu cá nhân | _Dự kiến._ **Ghi:** platform.privacy_requests | Operations hoặc Experience | — | ❌ Chưa có |
 | 11 | **AFTER-018**<br>POST /admin/claims/:claimId/data-rights/resolve (như trên) | Xử lý yêu cầu dữ liệu cá nhân | _Dự kiến._ **Ghi:** platform.privacy_requests | Operations hoặc Experience | — | ❌ Chưa có |
 
@@ -572,8 +570,8 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | 15 | **PRICI-002..010**<br>Bảng giá, phiên bản giá, quy tắc giá | Quản trị giá | **Ghi:** pricing.price_items, pricing.price_versions, pricing.pricing_rules | Commerce | — | ✅ dev |
 | 16 | **INVEN-001..004, 006, 012, 013**<br>Phôi, lô đá, đá kiểm định, lịch sử, điều chỉnh kho | Quản trị kho | **Ghi:** inventory.stock_lots, inventory.certified_gemstones, inventory.inventory_movements | Commerce | — | ✅ dev |
 | 17 | **ORDER-006**<br>GET `/admin/orders` | Nhân viên liệt kê đơn | **Đọc:** ordering.orders | Commerce | — | ✅ dev |
-| 18 | GET `/admin/orders/:orderId` | Nhân viên xem chi tiết đơn | **Đọc:** ordering.orders | Commerce | — | ✅ dev |
-| 19 | PATCH `/admin/orders/:orderId/status` | Nhân viên đổi trạng thái sản xuất của đơn | **Ghi:** ordering.orders | Commerce | — | ✅ dev |
+| 18 | GET `/admin/orders/:orderId` | Nhân viên xem chi tiết đơn | **Đọc:** ordering.orders, ordering.payment_transactions | Commerce | — | ✅ dev |
+| 19 | PATCH `/admin/orders/:orderId/status` | Nhân viên đổi trạng thái sản xuất của đơn | **Ghi:** ordering.orders, inventory.allocations, inventory.certified_gemstones, inventory.inventory_movements, inventory.stock_lots<br>**Đọc:** ordering.ring_items | Commerce | — | ✅ dev |
 
 ## Contract giữa các service
 
@@ -583,20 +581,20 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | Operations → Commerce | `GetTemplateEngravingSpec` | PERSO-015..017 | ✅ dev |
 | Operations → Commerce | `ListRingItemVersions`, `TransitionRingItemVersionStatus` | PERSO-015, 016, 018, 019 | ✅ dev |
 | Operations → Commerce | `CreateRingItemVersionFromCurrent` | PERSO-023, 025 (RPC có, API chưa có) | ✅ dev |
-| Operations → Commerce | `ApplyRingItemReviewTransition` | PERSO-022 | 🟣 DuyPQ |
+| Operations → Commerce | `ApplyRingItemReviewTransition` | PERSO-022 | ✅ dev |
 | Experience → Commerce | `ListMaterials`, `ListGemstoneOptions`, `SearchTemplatesForAdvice` | AI-002 | ✅ dev |
 | Gateway → Experience | `ProvisionMemoryCard`, `GetCardByRingItemId` | ORDER-001, ORDER-007 | ✅ dev |
-| Commerce → Operations | `CreateProductionLock` | PRODU-002 sau khi đủ điều kiện thanh toán | 🟣 DuyPQ |
-| Operations → Commerce | `GetOrderProductionContext`, `MarkOrderProductionStarted`, `MarkOrderReadyForHandover` | PRODU-012, 017, 023 | 🟣 DuyPQ |
-| Commerce → Operations | `GetWorkOrderStartProof`, `GetOrderFinalQcProof` | Commerce kiểm tra lại khi Operations báo bắt đầu sản xuất, QC đạt | 🟣 DuyPQ |
-| Operations → Commerce | `AllocateProductionMaterials`, `ConsumeProductionMaterials`, `WriteOffProductionMaterials` | PRODU-012, 019, 024 | 🟣 DuyPQ |
-| Operations → IAM | `GetUserAuthorization` | PRODU-012, 016 (thợ), FULFI-008 (nhân viên giao) | 🟣 DuyPQ |
-| Operations → Commerce | `GetPickupOrderContext`, `GetOrderDeliveryContext`, `CompleteOrderAfterHandover` | FULFI-001, 004, 006 | 🟣 DuyPQ |
-| Commerce → Operations | `GetFullOrderHandoverForRingItem` | Commerce kiểm tra bàn giao trước khi hoàn tất đơn | 🟣 DuyPQ |
-| Experience → Operations, Experience → Commerce | `GetFullOrderHandoverForRingItem`, `GetOrderById` | MEMOR-003 | 🟣 DuyPQ |
-| Commerce → Operations | `AuthorizeClaimQuoteAccess` | ORDER-024..026 | 🟣 DuyPQ |
-| Commerce → Operations | `GetReturnReceiptForRefund` | ORDER-023 (hoàn tiền trả hàng) | 🟣 DuyPQ |
-| Operations → Commerce | ngữ cảnh đơn cho yêu cầu hậu mãi | AFTER-001 | 🟣 DuyPQ |
+| Commerce → Operations | `CreateProductionLock` | PRODU-002 sau khi đủ điều kiện thanh toán | ✅ dev |
+| Operations → Commerce | `GetOrderProductionContext`, `MarkOrderProductionStarted`, `MarkOrderReadyForHandover` | PRODU-012, 017, 023 | ✅ dev |
+| Commerce → Operations | `GetWorkOrderStartProof`, `GetOrderFinalQcProof` | Commerce kiểm tra lại khi Operations báo bắt đầu sản xuất, QC đạt | ✅ dev |
+| Operations → Commerce | `AllocateProductionMaterials`, `ConsumeProductionMaterials`, `WriteOffProductionMaterials` | PRODU-012, 019, 024 | ✅ dev |
+| Operations → IAM | `GetUserAuthorization` | PRODU-012, 016 (thợ), FULFI-008 (nhân viên giao) | ✅ dev |
+| Operations → Commerce | `GetPickupOrderContext`, `GetOrderDeliveryContext`, `CompleteOrderAfterHandover` | FULFI-001, 004, 006 | ✅ dev |
+| Commerce → Operations | `GetFullOrderHandoverForRingItem` | Commerce kiểm tra bàn giao trước khi hoàn tất đơn | ✅ dev |
+| Experience → Operations, Experience → Commerce | `GetFullOrderHandoverForRingItem`, `GetOrderById` | MEMOR-003 | ✅ dev |
+| Commerce → Operations | `AuthorizeClaimQuoteAccess` | ORDER-024..026 | ✅ dev |
+| Commerce → Operations | `GetReturnReceiptForRefund` | ORDER-023 (hoàn tiền trả hàng) | ✅ dev |
+| Operations → Commerce | ngữ cảnh đơn cho yêu cầu hậu mãi | AFTER-001 | ✅ dev |
 | Operations ← Commerce | dòng gói bảo dưỡng trong báo giá cuối | Kích hoạt gói sau bàn giao (MF03-S09) | ❌ Chưa có |
 | Operations (after-sales → production) | lệnh sản xuất gắn yêu cầu | AFTER-010 | ❌ Chưa có |
 | Operations → Experience | kiểm tra nội dung Memory của nhẫn | PERSO-018 (MF01-BR19, chờ quyết định) | ❌ Chưa có |
@@ -620,10 +618,12 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 
 ## Ghi chú
 
-- PERSO-020..022 đã được duyệt, làm sau khi merge `DuyPQ` vì cần RPC `ApplyRingItemReviewTransition`. PERSO-023..025 chưa duyệt.
-- Thẻ Memory được tạo `PENDING` lúc tạo đơn (Gateway gọi Experience). Khách thiết kế nội dung ở MF01-S07h; kích hoạt, PIN, lời mời chỉ sau bàn giao (MF01-BR17, MF03-BR33). Hiện kích hoạt có kiểm tra bàn giao trên `DuyPQ`, còn PIN và lời mời chưa chặn ở nhánh nào.
+- PERSO-020..022 đã được duyệt nhưng chưa làm. RPC `ApplyRingItemReviewTransition` mà chúng cần đã có trên `dev`. PERSO-023..025 chưa duyệt.
+- Thẻ Memory được tạo `PENDING` lúc tạo đơn (Gateway gọi Experience). Khách thiết kế nội dung ở MF01-S07h; kích hoạt, PIN, lời mời chỉ sau bàn giao (MF01-BR17, MF03-BR33). Hiện kích hoạt đã kiểm tra bàn giao, còn PIN và lời mời chưa chặn.
 - Hai điểm cần chốt trước khi làm: nội dung Memory có bắt buộc không rỗng khi khách duyệt (MF01-BR19) không; có chặn sửa nội dung trước P1 không.
 - Dòng có mã `—` là bước requirement yêu cầu nhưng chưa có mã API trong plan. Khi duyệt, cần cấp mã mới hoặc gộp vào API có sẵn.
 - Chưa đưa vào: maker-checker cho hoàn tiền, làm lại, huỷ bỏ vượt ngưỡng (MF04-BR31); tính lượt gói bảo dưỡng khi đóng yêu cầu (MF04-BR12, nằm trong AFTER-012).
-- `DuyPQ` thêm vài bảng ngoài 74 bảng BM04 (ví dụ `sales_document_jobs`, bằng chứng hậu mãi). Cần chốt trước khi merge.
+- `dev` có vài bảng ngoài 74 bảng BM04 (dấu †, ví dụ `sales_document_jobs`, bằng chứng hậu mãi). Cần cập nhật BM04 cho khớp.
+- Ba route phụ gọi chung RPC với API đã có, nên không có dòng riêng: `POST /orders/:orderId/quotes/confirm` (như ORDER-014), `POST /orders/:orderId/quotes/:quoteId/reject` (như ORDER-015 Part B), `POST /orders/:orderId/cancel-requests` (như ORDER-005, chưa phải luồng huỷ sau khoá MF02-AF15).
+- Checklist chỉ gồm API của main flow. Các API đăng nhập, tài khoản, quản trị user, role, permission (IAM) và quản trị catalog, giá, kho (CATAL-005..008, 010, 011, 013, 014, 017, 018, 020; PRICI-002..010; INVEN-001..004, 006, 012, 013) có trên `dev` nhưng không liệt kê ở đây.
 - PRODU-003 và PRODU-011 không có route riêng: gói sản xuất và lần sản xuất được tạo cùng lệnh sản xuất (PRODU-012).
