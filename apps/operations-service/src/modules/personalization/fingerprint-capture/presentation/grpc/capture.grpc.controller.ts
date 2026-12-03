@@ -7,15 +7,26 @@ import {
   type CloseCaptureSessionRequest,
   type CompleteCaptureSessionRequest,
   type CreateCaptureSessionRequest,
+  type DeviceHelloRequest,
+  type DeviceHelloResponse,
   type FingerprintCaptureServiceHandler,
   type GetCaptureAttemptImageRequest,
   type GetCaptureSessionRequest,
+  type ListCaptureDevicesRequest,
+  type ListCaptureDevicesResponse,
   type ListOrderCaptureSessionsRequest,
   type ListOrderCaptureSessionsResponse,
   type NextCaptureAttemptRequest,
+  type PullDeviceMessagesRequest,
+  type PullDeviceMessagesResponse,
+  type RecordDeviceAttemptRequest,
+  type RecordDeviceAttemptResponse,
   type RejectCaptureAttemptRequest,
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../../grpc/operations-internal-grpc-auth.guard';
+import { CaptureDeviceBridgeUseCase } from '../../application/capture-device-bridge.use-case';
+import { PullDeviceMessagesUseCase } from '../../application/pull-device-messages.use-case';
+import { ListCaptureDevicesUseCase } from '../../application/list-capture-devices.use-case';
 import { CloseCaptureSessionUseCase } from '../../application/close-capture-session.use-case';
 import { NextCaptureAttemptUseCase } from '../../application/next-capture-attempt.use-case';
 import { RejectCaptureAttemptUseCase } from '../../application/reject-capture-attempt.use-case';
@@ -38,6 +49,9 @@ export class CaptureGrpcController implements FingerprintCaptureServiceHandler {
     private readonly rejectUseCase: RejectCaptureAttemptUseCase,
     private readonly nextUseCase: NextCaptureAttemptUseCase,
     private readonly closeUseCase: CloseCaptureSessionUseCase,
+    private readonly bridgeUseCase: CaptureDeviceBridgeUseCase,
+    private readonly pullUseCase: PullDeviceMessagesUseCase,
+    private readonly listDevicesUseCase: ListCaptureDevicesUseCase,
   ) {}
 
   @GrpcMethod(
@@ -118,5 +132,40 @@ export class CaptureGrpcController implements FingerprintCaptureServiceHandler {
     request: CloseCaptureSessionRequest,
   ): Promise<CaptureSession> {
     return this.closeUseCase.execute(request);
+  }
+
+  @GrpcMethod(PERSONALIZATION_FINGERPRINT_CAPTURE_SERVICE_NAME, 'DeviceHello')
+  deviceHello(request: DeviceHelloRequest): Promise<DeviceHelloResponse> {
+    return this.bridgeUseCase.hello(request);
+  }
+
+  @GrpcMethod(
+    PERSONALIZATION_FINGERPRINT_CAPTURE_SERVICE_NAME,
+    'RecordDeviceAttempt',
+  )
+  recordDeviceAttempt(
+    request: RecordDeviceAttemptRequest,
+  ): Promise<RecordDeviceAttemptResponse> {
+    return this.bridgeUseCase.recordAttempt(request);
+  }
+
+  @GrpcMethod(
+    PERSONALIZATION_FINGERPRINT_CAPTURE_SERVICE_NAME,
+    'PullDeviceMessages',
+  )
+  pullDeviceMessages(
+    request: PullDeviceMessagesRequest,
+  ): Promise<PullDeviceMessagesResponse> {
+    return this.pullUseCase.execute(request);
+  }
+
+  @GrpcMethod(
+    PERSONALIZATION_FINGERPRINT_CAPTURE_SERVICE_NAME,
+    'ListCaptureDevices',
+  )
+  listCaptureDevices(
+    request: ListCaptureDevicesRequest,
+  ): Promise<ListCaptureDevicesResponse> {
+    return this.listDevicesUseCase.execute(request);
   }
 }

@@ -84,6 +84,8 @@ configs:
       # Devices: username = deviceCode. Each device only touches its own subtree.
       pattern write memora/capture/%u/attempts
       pattern write memora/capture/%u/hello
+      # Retained presence (PERSO-047). Also checked for the broker's Last Will {"online":false}.
+      pattern write memora/capture/%u/status
       pattern read memora/capture/%u/commands
       pattern read memora/capture/%u/results
 

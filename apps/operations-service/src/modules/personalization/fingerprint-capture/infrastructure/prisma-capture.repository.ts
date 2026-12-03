@@ -256,6 +256,25 @@ export class PrismaCaptureRepository implements CaptureRepository {
     });
   }
 
+  async findOpenSessionsForDevices(
+    deviceCodes: readonly string[],
+    window: ExpiryWindow,
+  ): Promise<CaptureSessionRecord[]> {
+    if (deviceCodes.length === 0) {
+      return [];
+    }
+    const devices = { device_code: { in: [...deviceCodes] } };
+    return this.transact(async (tx, expiredKeys) => {
+      expiredKeys.push(...(await expireStale(tx, devices, window)));
+      const rows = await tx.capture_sessions.findMany({
+        where: { ...devices, status: { in: OPEN } },
+        orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+        include: WITH_ATTEMPTS,
+      });
+      return rows.map(toSession);
+    });
+  }
+
   recordAttempt(input: RecordAttemptInput): Promise<RecordAttemptOutcome> {
     return this.transact(async (tx, expiredKeys) => {
       await lock(tx, `capture-session:${input.sessionId}`);

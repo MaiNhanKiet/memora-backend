@@ -3,6 +3,7 @@ import {
   IsArray,
   IsInt,
   IsNumber,
+  IsObject,
   IsString,
   Matches,
   Max,
@@ -89,6 +90,41 @@ function parseDeviceCodes(value: unknown): unknown {
     .filter((code) => code !== '');
 }
 
+/** Longest display name of a capture device. */
+const DEVICE_LABEL_MAX_LENGTH = 60;
+
+/**
+ * `code=Label;code=Label`. Blank means no labels. Returns a string (the error) when the
+ * value is malformed, so validation fails at startup instead of silently dropping a label.
+ */
+function parseDeviceLabels(value: unknown): unknown {
+  if (value === undefined || value === null) {
+    return {};
+  }
+  if (typeof value !== 'string') {
+    return value;
+  }
+  const labels = new Map<string, string>();
+  for (const entry of value.split(';')) {
+    if (entry.trim() === '') {
+      continue;
+    }
+    const separator = entry.indexOf('=');
+    const code = separator < 0 ? '' : entry.slice(0, separator).trim();
+    const label = separator < 0 ? '' : entry.slice(separator + 1).trim();
+    if (
+      !DEVICE_CODE_PATTERN.test(code) ||
+      label === '' ||
+      label.length > DEVICE_LABEL_MAX_LENGTH ||
+      labels.has(code)
+    ) {
+      return 'invalid';
+    }
+    labels.set(code, label);
+  }
+  return Object.fromEntries(labels);
+}
+
 /** Validate when set; when unset only outside development. */
 const presentOrRequired =
   (key: string) =>
@@ -166,6 +202,15 @@ export class OperationsEnvironment extends NodeEnvironment {
   @IsArray()
   @Matches(DEVICE_CODE_PATTERN, { each: true })
   OPERATIONS_CAPTURE_DEVICE_CODES!: string[];
+
+  // Optional display names (PERSO-047): `esp32-store-01=Quầy 1;esp32-store-02=Quầy 2`.
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => parseDeviceLabels(value))
+  @IsObject({
+    message:
+      'OPERATIONS_CAPTURE_DEVICE_LABELS must be code=Label pairs separated by ";" (label 1..60 chars, no duplicate code)',
+  })
+  OPERATIONS_CAPTURE_DEVICE_LABELS!: Record<string, string>;
 
   // MQTT broker (device channel). Optional in development: unset disables MQTT.
   @Expose()
@@ -264,6 +309,7 @@ export interface OperationsEnv {
   OPERATIONS_CAPTURE_SESSION_TTL_SECONDS: number;
   OPERATIONS_CAPTURE_QUALITY_THRESHOLD: number;
   OPERATIONS_CAPTURE_DEVICE_CODES: string[];
+  OPERATIONS_CAPTURE_DEVICE_LABELS: Record<string, string>;
   OPERATIONS_SOUNDWAVE_UPLOAD_TTL_SECONDS: number;
   OPERATIONS_MQTT_URL: string | undefined;
   OPERATIONS_MQTT_USERNAME: string | undefined;
@@ -330,6 +376,8 @@ export function validateOperationsEnv(
     OPERATIONS_CAPTURE_QUALITY_THRESHOLD:
       validated.OPERATIONS_CAPTURE_QUALITY_THRESHOLD,
     OPERATIONS_CAPTURE_DEVICE_CODES: validated.OPERATIONS_CAPTURE_DEVICE_CODES,
+    OPERATIONS_CAPTURE_DEVICE_LABELS:
+      validated.OPERATIONS_CAPTURE_DEVICE_LABELS,
     OPERATIONS_SOUNDWAVE_UPLOAD_TTL_SECONDS:
       validated.OPERATIONS_SOUNDWAVE_UPLOAD_TTL_SECONDS,
     OPERATIONS_MQTT_URL: validated.OPERATIONS_MQTT_URL,
@@ -400,6 +448,7 @@ export const operationsConfig = registerAs('operations', () => {
     captureSessionTtlSeconds: env.OPERATIONS_CAPTURE_SESSION_TTL_SECONDS,
     captureQualityThreshold: env.OPERATIONS_CAPTURE_QUALITY_THRESHOLD,
     captureDeviceCodes: env.OPERATIONS_CAPTURE_DEVICE_CODES,
+    captureDeviceLabels: env.OPERATIONS_CAPTURE_DEVICE_LABELS,
     soundwaveUploadTtlSeconds: env.OPERATIONS_SOUNDWAVE_UPLOAD_TTL_SECONDS,
     mqttUrl: env.OPERATIONS_MQTT_URL,
     mqttUsername: env.OPERATIONS_MQTT_USERNAME,

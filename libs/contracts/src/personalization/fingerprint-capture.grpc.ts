@@ -123,6 +123,108 @@ export interface CloseCaptureSessionRequest {
   sessionId: string;
 }
 
+/** PERSO-044..046: USB fallback, the staff browser bridges the device. */
+export const CAPTURE_DEVICE_MESSAGE_KINDS = ['commands', 'results'] as const;
+export type CaptureDeviceMessageKind =
+  (typeof CAPTURE_DEVICE_MESSAGE_KINDS)[number];
+
+/** Longest long-poll wait of PullDeviceMessages, in seconds. */
+export const CAPTURE_DEVICE_PULL_MAX_WAIT_SECONDS = 25;
+/** Most messages returned by one PullDeviceMessages call. */
+export const CAPTURE_DEVICE_PULL_MAX_LIMIT = 50;
+
+export interface DeviceHelloRequest {
+  actor: VerifiedActor;
+  deviceCode: string;
+  /** From the hello body; optional, invalid values are ignored (PERSO-047). Empty = not sent. */
+  firmwareVersion?: string;
+}
+
+export type DeviceHelloResponse = Record<string, never>;
+
+export interface RecordDeviceAttemptRequest {
+  actor: VerifiedActor;
+  deviceCode: string;
+  /** Raw JSON of the MQTT attempts payload (bytes). Never log it. */
+  payload: Uint8Array;
+}
+
+export type RecordDeviceAttemptResponse = Record<string, never>;
+
+export interface PullDeviceMessagesRequest {
+  actor: VerifiedActor;
+  deviceCode: string;
+  /** int64 as a decimal string (loader `longs: String`); "-1" = current cursor. */
+  after: string;
+  waitSeconds: number;
+  limit: number;
+}
+
+export interface DeviceMessage {
+  /** int64 as a decimal string. */
+  seq: string;
+  kind: string;
+  /** The exact MQTT payload as JSON. */
+  payloadJson: string;
+  createdAt: string;
+}
+
+export interface PullDeviceMessagesResponse {
+  /** gRPC omits an empty list. */
+  messages?: DeviceMessage[];
+  /** int64 as a decimal string. */
+  nextAfter: string;
+  serverTime: string;
+}
+
+/** PERSO-047: registered capture devices with presence and open session. */
+export const CAPTURE_DEVICE_PRESENCE_STATES = [
+  'ONLINE',
+  'OFFLINE',
+  'UNKNOWN',
+] as const;
+export type CaptureDevicePresenceState =
+  (typeof CAPTURE_DEVICE_PRESENCE_STATES)[number];
+
+/** Firmware version: printable ASCII, 1..40 chars (same rule for attempts and presence). */
+export const CAPTURE_FIRMWARE_VERSION_MAX_LENGTH = 40;
+
+export const CAPTURE_DEVICE_TRANSPORTS = ['MQTT', 'USB'] as const;
+export type CaptureDeviceTransport = (typeof CAPTURE_DEVICE_TRANSPORTS)[number];
+
+export interface ListCaptureDevicesRequest {
+  actor: VerifiedActor;
+}
+
+/** The open session that occupies a device. No customer data. */
+export interface CaptureDeviceOpenSession {
+  sessionId: string;
+  status: string;
+  orderId: string;
+  expiresAt: string;
+}
+
+export interface CaptureDevice {
+  deviceCode: string;
+  label: string;
+  /** ONLINE | OFFLINE | UNKNOWN. */
+  presence: string;
+  /** MQTT | USB; empty when never seen. */
+  transport?: string;
+  firmwareVersion?: string;
+  lastSeenAt?: string;
+  /** Only for OFFLINE. */
+  offlineSince?: string;
+  /** Absent (null after proto-loader decoding) when the device is free. */
+  openSession?: CaptureDeviceOpenSession | null;
+}
+
+export interface ListCaptureDevicesResponse {
+  /** gRPC omits an empty list. */
+  devices?: CaptureDevice[];
+  serverTime: string;
+}
+
 export interface FingerprintCaptureServiceHandler {
   createCaptureSession(
     request: CreateCaptureSessionRequest,
@@ -146,6 +248,16 @@ export interface FingerprintCaptureServiceHandler {
   closeCaptureSession(
     request: CloseCaptureSessionRequest,
   ): Promise<CaptureSession>;
+  deviceHello(request: DeviceHelloRequest): Promise<DeviceHelloResponse>;
+  recordDeviceAttempt(
+    request: RecordDeviceAttemptRequest,
+  ): Promise<RecordDeviceAttemptResponse>;
+  pullDeviceMessages(
+    request: PullDeviceMessagesRequest,
+  ): Promise<PullDeviceMessagesResponse>;
+  listCaptureDevices(
+    request: ListCaptureDevicesRequest,
+  ): Promise<ListCaptureDevicesResponse>;
 }
 
 export interface PersonalizationFingerprintCaptureServiceClient {
@@ -181,4 +293,20 @@ export interface PersonalizationFingerprintCaptureServiceClient {
     request: CloseCaptureSessionRequest,
     metadata?: Metadata,
   ): Observable<CaptureSession>;
+  deviceHello(
+    request: DeviceHelloRequest,
+    metadata?: Metadata,
+  ): Observable<DeviceHelloResponse>;
+  recordDeviceAttempt(
+    request: RecordDeviceAttemptRequest,
+    metadata?: Metadata,
+  ): Observable<RecordDeviceAttemptResponse>;
+  pullDeviceMessages(
+    request: PullDeviceMessagesRequest,
+    metadata?: Metadata,
+  ): Observable<PullDeviceMessagesResponse>;
+  listCaptureDevices(
+    request: ListCaptureDevicesRequest,
+    metadata?: Metadata,
+  ): Observable<ListCaptureDevicesResponse>;
 }

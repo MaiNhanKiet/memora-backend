@@ -27,6 +27,17 @@ import {
   type MqttSettings,
 } from './infrastructure/mqtt-capture-device.gateway';
 import { PrismaCaptureRepository } from './infrastructure/prisma-capture.repository';
+import { CaptureDeviceBridgeUseCase } from './application/capture-device-bridge.use-case';
+import { CaptureDeviceInbound } from './application/capture-device-inbound';
+import { CAPTURE_DEVICE_OUTBOX } from './application/capture-device-outbox';
+import { PullDeviceMessagesUseCase } from './application/pull-device-messages.use-case';
+import { CAPTURE_DEVICE_PRESENCE_STORE } from './application/capture-device-presence';
+import { CaptureDevicePresenceTracker } from './application/capture-device-presence-tracker';
+import { ListCaptureDevicesUseCase } from './application/list-capture-devices.use-case';
+import { PrismaCaptureDevicePresence } from './infrastructure/prisma-capture-device-presence';
+import { CompositeCaptureDeviceGateway } from './infrastructure/composite-capture-device.gateway';
+import { OutboxCaptureDeviceGateway } from './infrastructure/outbox-capture-device.gateway';
+import { PrismaCaptureDeviceOutbox } from './infrastructure/prisma-capture-device-outbox';
 import { CaptureGrpcController } from './presentation/grpc/capture.grpc.controller';
 import { CaptureMqttListener } from './presentation/mqtt/capture-mqtt.listener';
 
@@ -60,8 +71,33 @@ import { CaptureMqttListener } from './presentation/mqtt/capture-mqtt.listener';
         return new MqttCaptureDeviceGateway(settings);
       },
     },
-    { provide: CAPTURE_DEVICE_GATEWAY, useExisting: MqttCaptureDeviceGateway },
+    // USB bridge (PERSO-044..046): every device-bound message also goes to the outbox,
+    // which keeps working when MQTT is disabled or the broker is down.
+    { provide: CAPTURE_DEVICE_OUTBOX, useClass: PrismaCaptureDeviceOutbox },
+    OutboxCaptureDeviceGateway,
+    {
+      provide: CAPTURE_DEVICE_GATEWAY,
+      inject: [MqttCaptureDeviceGateway, OutboxCaptureDeviceGateway],
+      useFactory: (
+        mqtt: MqttCaptureDeviceGateway,
+        outbox: OutboxCaptureDeviceGateway,
+      ): CompositeCaptureDeviceGateway =>
+        new CompositeCaptureDeviceGateway([
+          { name: 'mqtt', gateway: mqtt },
+          { name: 'outbox', gateway: outbox },
+        ]),
+    },
     { provide: CAPTURE_MESSAGE_SOURCE, useExisting: MqttCaptureDeviceGateway },
+    CaptureDeviceInbound,
+    CaptureDeviceBridgeUseCase,
+    PullDeviceMessagesUseCase,
+    // Device presence (PERSO-047).
+    {
+      provide: CAPTURE_DEVICE_PRESENCE_STORE,
+      useClass: PrismaCaptureDevicePresence,
+    },
+    CaptureDevicePresenceTracker,
+    ListCaptureDevicesUseCase,
     {
       provide: CAPTURE_CONFIG,
       inject: [ConfigService],
@@ -74,6 +110,13 @@ import { CaptureMqttListener } from './presentation/mqtt/capture-mqtt.listener';
         ),
         allowedDeviceCodes: new Set(
           config.getOrThrow<string[]>('operations.captureDeviceCodes'),
+        ),
+        deviceLabels: new Map(
+          Object.entries(
+            config.get<Record<string, string>>(
+              'operations.captureDeviceLabels',
+            ) ?? {},
+          ),
         ),
       }),
     },
