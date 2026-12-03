@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AdminAuditController } from './admin-audit.controller';
-import { PlatformAuditGrpcClient } from '../clients/platform-audit-grpc.client';
+import { PlatformAuditGrpcClient } from '../../clients/platform-audit-grpc.client';
 
 describe('AdminAuditController', () => {
   let controller: AdminAuditController;

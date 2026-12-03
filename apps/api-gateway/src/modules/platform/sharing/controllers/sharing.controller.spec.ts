@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { SharingController } from './sharing.controller';
-import { PlatformSharingGrpcClient } from '../clients/platform-sharing-grpc.client';
+import { PlatformSharingGrpcClient } from '../../clients/platform-sharing-grpc.client';
 
 describe('SharingController', () => {
   let controller: SharingController;

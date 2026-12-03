@@ -10,16 +10,12 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import {
-  Roles,
-  RequirePermissions,
-  type AuthenticatedPrincipal,
-} from '@app/auth';
+import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
 import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
-import { WorkOrdersGrpcClient } from '../clients/work-orders-grpc.client';
+import { WorkOrdersGrpcClient } from '../../clients/work-orders-grpc.client';
 import {
   ApiCreateWorkOrder,
   ApiAssignWorkOrder,
@@ -50,7 +46,6 @@ export class WorkOrdersController {
   ) {}
 
   @Get('admin/production/work-orders')
-  @Roles('MANAGER')
   @RequirePermissions(PERMISSIONS.PRODUCTION_PLAN)
   @ApiListManagedWorkOrders()
   async listManaged(
@@ -80,7 +75,6 @@ export class WorkOrdersController {
   }
 
   @Post('admin/production/work-orders')
-  @Roles('MANAGER')
   @RequirePermissions(
     PERMISSIONS.PRODUCTION_PLAN,
     PERMISSIONS.INVENTORY_ALLOCATE,
@@ -100,7 +94,6 @@ export class WorkOrdersController {
 
   @Post('admin/production/work-orders/:workOrderId/assignments')
   @HttpCode(HttpStatus.OK)
-  @Roles('MANAGER')
   @RequirePermissions(PERMISSIONS.PRODUCTION_ASSIGN)
   @ApiAssignWorkOrder()
   assign(
@@ -117,7 +110,6 @@ export class WorkOrdersController {
   }
 
   @Get('production/work-orders/assigned')
-  @Roles('JEWELER')
   @RequirePermissions(PERMISSIONS.PRODUCTION_STEP_EXECUTE)
   @ApiListWorkOrder()
   list(
@@ -149,7 +141,6 @@ export class WorkOrdersController {
   }
 
   @Post('production/work-orders/:workOrderId/exceptions')
-  @Roles('JEWELER')
   @RequirePermissions(PERMISSIONS.PRODUCTION_STEP_EXECUTE)
   @ApiReportProductionIncident()
   reportIncident(
@@ -169,7 +160,6 @@ export class WorkOrdersController {
 
   @Post('production/work-orders/:workOrderId/start')
   @HttpCode(HttpStatus.OK)
-  @Roles('JEWELER')
   @RequirePermissions(PERMISSIONS.PRODUCTION_STEP_EXECUTE)
   @ApiStartWorkOrder()
   start(
@@ -184,7 +174,6 @@ export class WorkOrdersController {
 
   @Post('production/work-orders/:workOrderId/steps/:stepId/complete')
   @HttpCode(HttpStatus.OK)
-  @Roles('JEWELER')
   @RequirePermissions(PERMISSIONS.PRODUCTION_STEP_EXECUTE)
   @ApiStepWorkOrder()
   step(
@@ -204,7 +193,6 @@ export class WorkOrdersController {
 
   @Post('production/work-orders/:workOrderId/complete')
   @HttpCode(HttpStatus.OK)
-  @Roles('JEWELER')
   @RequirePermissions(PERMISSIONS.PRODUCTION_STEP_EXECUTE)
   @ApiCompleteWorkOrder()
   complete(

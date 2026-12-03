@@ -3,7 +3,7 @@ import { ClientsModule } from '@nestjs/microservices';
 import {
   PlatformAuditGrpcClient,
   experiencePlatformAuditGrpcClientOptions,
-} from './clients/platform-audit-grpc.client';
+} from '../clients/platform-audit-grpc.client';
 import { AdminAuditController } from './controllers/admin-audit.controller';
 
 @Module({

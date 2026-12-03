@@ -67,6 +67,26 @@ Orchestration đa service trên Gateway chỉ khi đúng API boundary; invariant
 - Global `APP_GUARD` đăng ký **một lần**, thứ tự hiện tại: `JwtAuthGuard` → `RolesGuard` → `PermissionsGuard`.
 - Không đăng ký cùng provider ở nhiều module nếu sẽ tạo nhiều instance ngoài ý muốn.
 
+## Phân quyền route
+
+- Dùng `@RequirePermissions(PERMISSIONS.X)`. Không thêm `@Roles` khi mã quyền đã nói rõ ai được gọi: phân quyền do IAM quản lý qua bảng gán quyền cho role, viết cứng tên role sẽ vô hiệu hoá việc gán quyền đó.
+- Một route phục vụ nhiều phạm vi (ví dụ Manager xem mọi lệnh, thợ chỉ xem lệnh được giao): chọn phạm vi theo **quyền**, không theo tên role, và gọi RPC riêng cho từng phạm vi. Ví dụ `WorkOrderAccessService`, `ClaimQueueAccessService`.
+- Chỉ dùng 6 role hệ thống: `CUSTOMER`, `STORE_STAFF`, `MANAGER`, `JEWELER`, `DELIVERY_STAFF`, `ADMIN` (`apps/iam-service/prisma/system-roles.ts`).
+- Bỏ hoặc thay `@Roles` chỉ an toàn khi quyền đi kèm không được cấp cho role nào khác (đối chiếu `iam-permission-matrix.md`). Nếu làm mở rộng quyền thì đó là thay đổi chính sách, phải được duyệt.
+
+### Pending role-based routes
+
+Các route dưới đây còn dùng `@Roles` vì chưa có mã quyền phù hợp. Cần quyết định chính sách trước khi đổi:
+
+| Route | `@Roles` hiện tại | Vì sao chưa đổi |
+| --- | --- | --- |
+| `POST /admin/fulfillment/handover-sessions`, `POST /fulfillment/handover-sessions/:id/verify`, `POST /fulfillment/handover-sessions/:id/complete` | `STORE_STAFF` | `HANDOVER_RECORD`/`RECIPIENT_VERIFY` cũng được cấp cho `DELIVERY_STAFF`. Bỏ `@Roles` thì nhân viên giao hàng làm được thủ tục nhận hàng tại quầy. Cần quyết định có tách quyền riêng cho quầy không |
+| `POST /admin/fulfillment/deliveries`, `GET /admin/fulfillment/deliveries` | `MANAGER` | Chưa có mã quyền (`DELIVERY_ASSIGN` chỉ đang dùng cho route assign) |
+| `GET /fulfillment/deliveries/assigned` | `DELIVERY_STAFF` | Chưa gắn mã quyền (ứng viên: `DELIVERY_ACCEPT`) |
+| 12 route `/admin/inventory/...` (allocations, movements, gemstones, ring blanks) | `MANAGER`, `ADMIN` | Chưa có mã quyền; `ADMIN` hiện không có quyền nghiệp vụ kho trong ma trận |
+| 9 route `/admin/pricing/...` (items, versions, rules) | `MANAGER`, `ADMIN` | Chưa có mã quyền giá trong catalog quyền |
+| 6 route `/admin/orders/...` và 2 route `/admin/payments/...` | `STORE_STAFF`, `MANAGER`, `ADMIN` | Chưa gắn mã quyền (ứng viên: `ORDER_READ_OPERATIONS` cho đọc; thao tác ghi cần quyết định) |
+
 ## Naming
 
 - Folder domain/feature: kebab-case (`ring-templates`).

@@ -1,16 +1,13 @@
 import {
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
-  type OnModuleDestroy,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { ClientGrpcProxy } from '@nestjs/microservices';
 import { status, type Metadata, type ServiceError } from '@grpc/grpc-js';
-import { join } from 'node:path';
 import { firstValueFrom, timeout, type Observable } from 'rxjs';
-import { INTERNAL_GRPC_AUTH_METADATA_KEY } from '@app/common';
+import type { OutboundGrpcConnection } from '@app/common';
 import {
   COMMERCE_ORDERING_SERVICE_NAME,
   type CommerceOrderingServiceClient,
@@ -19,7 +16,7 @@ import {
   type MarkOrderReadyForHandoverRequest,
   type MarkOrderProductionStartedRequest,
 } from '@app/contracts';
-import { createOutgoingGrpcMetadata } from '@app/logger';
+import { COMMERCE_GRPC } from '../../commerce-grpc/commerce-grpc.module';
 import type { OrderMilestones } from '../order-milestones.port';
 
 // A write may follow a context lookup before the Gateway's five-second deadline.
@@ -28,28 +25,10 @@ const ORDER_TRANSITION_TIMEOUT_MS = 2500;
 
 /** gRPC adapter of the ORDER_MILESTONES port: Commerce CommerceOrderingService. */
 @Injectable()
-export class CommerceOrderMilestonesClient
-  implements OrderMilestones, OnModuleDestroy
-{
-  private readonly proxy: ClientGrpcProxy;
-  private readonly secret: string;
-
-  constructor(config: ConfigService) {
-    const protoRoot = join(process.cwd(), 'proto');
-    this.secret = config.getOrThrow<string>(
-      'operations.commerceInternalGrpcSecret',
-    );
-    this.proxy = new ClientGrpcProxy({
-      url: config.getOrThrow<string>('operations.commerceGrpcUrl'),
-      package: 'memora.commerce.v1',
-      protoPath: join(protoRoot, 'commerce/v1/ordering.proto'),
-      loader: { includeDirs: [protoRoot], keepCase: false },
-    });
-  }
-
-  onModuleDestroy(): void {
-    this.proxy.close();
-  }
+export class CommerceOrderMilestonesClient implements OrderMilestones {
+  constructor(
+    @Inject(COMMERCE_GRPC) private readonly commerce: OutboundGrpcConnection,
+  ) {}
 
   getContext(orderId: string) {
     return this.call(ORDER_CONTEXT_TIMEOUT_MS, (service, metadata) =>
@@ -94,10 +73,9 @@ export class CommerceOrderMilestonesClient
       metadata: Metadata,
     ) => Observable<T>,
   ): Promise<T> {
-    const metadata = createOutgoingGrpcMetadata();
-    metadata.set(INTERNAL_GRPC_AUTH_METADATA_KEY, this.secret);
+    const metadata = this.commerce.metadata();
     try {
-      const service = this.proxy.getService<CommerceOrderingServiceClient>(
+      const service = this.commerce.service<CommerceOrderingServiceClient>(
         COMMERCE_ORDERING_SERVICE_NAME,
       );
       return await firstValueFrom(

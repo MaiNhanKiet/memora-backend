@@ -41,7 +41,7 @@ import {
 
 @ApiTags('commerce-admin-orders')
 @Controller('admin/orders')
-@Roles('STORE_MANAGER', 'STORE_STAFF', 'SUPER_ADMIN', 'ADMIN', 'MANAGER')
+@Roles('STORE_STAFF', 'MANAGER', 'ADMIN')
 export class AdminOrdersController {
   constructor(private readonly orderingClient: OrderingGrpcClient) {}
 

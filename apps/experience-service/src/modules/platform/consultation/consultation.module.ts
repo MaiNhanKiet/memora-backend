@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CommerceGrpcModule } from '../../shared/commerce-grpc/commerce-grpc.module';
 import { PrismaModule } from '../../../persistence/prisma/prisma.module';
 import {
   ConsultationRateLimiter,
@@ -18,7 +19,7 @@ import { RedisCounterStore } from './infrastructure/redis-counter.store';
 import { ConsultationGrpcController } from './presentation/consultation.grpc.controller';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, CommerceGrpcModule],
   controllers: [ConsultationGrpcController],
   providers: [
     ConsultationService,

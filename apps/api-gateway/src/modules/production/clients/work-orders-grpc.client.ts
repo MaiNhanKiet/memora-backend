@@ -12,8 +12,8 @@ import {
   type WorkOrderActorRequest,
   type CompleteWorkOrderStepRequest,
 } from '@app/contracts';
-import { DomainGrpcClient } from '../../../../common/grpc/domain-grpc';
-import { PRODUCTION_GRPC_CLIENT } from '../../final-qc/clients/final-qc-grpc.client';
+import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
+import { PRODUCTION_GRPC_CLIENT } from './final-qc-grpc.client';
 
 @Injectable()
 export class WorkOrdersGrpcClient

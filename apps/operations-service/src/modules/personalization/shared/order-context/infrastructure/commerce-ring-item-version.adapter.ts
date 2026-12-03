@@ -6,12 +6,10 @@ import {
   OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { ClientGrpc } from '@nestjs/microservices';
 import { status as GrpcStatus } from '@grpc/grpc-js';
 import type { Metadata } from '@grpc/grpc-js';
 import { firstValueFrom, timeout, TimeoutError } from 'rxjs';
-import { INTERNAL_GRPC_AUTH_METADATA_KEY } from '@app/common';
+import type { OutboundGrpcConnection } from '@app/common';
 import {
   COMMERCE_ORDERING_SERVICE_NAME,
   COMMERCE_RING_ITEM_REVIEW_SERVICE_NAME,
@@ -20,7 +18,7 @@ import {
   type CommerceRingItemReviewServiceClient,
   type VerifiedActor,
 } from '@app/contracts';
-import { createOutgoingGrpcMetadata } from '@app/logger';
+import { COMMERCE_GRPC } from '../../../../shared/commerce-grpc/commerce-grpc.module';
 import {
   RING_ITEM_VERSION_PORT,
   type RingItemVersionPort,
@@ -28,7 +26,6 @@ import {
   type VersionTransitionInput,
 } from '../ring-item-version.port';
 import {
-  COMMERCE_ORDERING_GRPC_CLIENT,
   COMMERCE_RPC_TIMEOUT_MS,
   COMMERCE_UNAVAILABLE,
 } from './commerce-order-personalization-context.adapter';
@@ -46,22 +43,16 @@ export class CommerceRingItemVersionAdapter
   private readonly logger = new Logger(CommerceRingItemVersionAdapter.name);
   private ordering!: CommerceOrderingServiceClient;
   private review!: CommerceRingItemReviewServiceClient;
-  private readonly internalSecret: string;
 
   constructor(
-    @Inject(COMMERCE_ORDERING_GRPC_CLIENT) private readonly client: ClientGrpc,
-    configService: ConfigService,
-  ) {
-    this.internalSecret = configService.getOrThrow<string>(
-      'operations.commerceInternalGrpcSecret',
-    );
-  }
+    @Inject(COMMERCE_GRPC) private readonly commerce: OutboundGrpcConnection,
+  ) {}
 
   onModuleInit(): void {
-    this.ordering = this.client.getService<CommerceOrderingServiceClient>(
+    this.ordering = this.commerce.service<CommerceOrderingServiceClient>(
       COMMERCE_ORDERING_SERVICE_NAME,
     );
-    this.review = this.client.getService<CommerceRingItemReviewServiceClient>(
+    this.review = this.commerce.service<CommerceRingItemReviewServiceClient>(
       COMMERCE_RING_ITEM_REVIEW_SERVICE_NAME,
     );
   }
@@ -123,9 +114,7 @@ export class CommerceRingItemVersionAdapter
   }
 
   private metadata(): Metadata {
-    const metadata = createOutgoingGrpcMetadata();
-    metadata.set(INTERNAL_GRPC_AUTH_METADATA_KEY, this.internalSecret);
-    return metadata;
+    return this.commerce.metadata();
   }
 
   private unavailable(

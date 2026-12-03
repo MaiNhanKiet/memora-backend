@@ -20,7 +20,7 @@ import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
-import { DeliveryGrpcClient } from '../clients/delivery-grpc.client';
+import { DeliveryGrpcClient } from '../../clients/delivery-grpc.client';
 import {
   ApiAssignDelivery,
   ApiCreateDelivery,
@@ -84,7 +84,6 @@ export class DeliveryController {
 
   @Post('admin/fulfillment/deliveries/:deliveryId/assign')
   @HttpCode(HttpStatus.OK)
-  @Roles('MANAGER')
   @RequirePermissions(PERMISSIONS.DELIVERY_ASSIGN)
   @ApiAssignDelivery()
   assign(

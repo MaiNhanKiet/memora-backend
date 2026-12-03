@@ -7,7 +7,7 @@ import { IamClientsModule } from '../iam/clients/iam-clients.module';
 import {
   AFTER_SALES_GRPC_CLIENT,
   ClaimsGrpcClient,
-} from './claims/clients/claims-grpc.client';
+} from './clients/claims-grpc.client';
 import { ClaimsController } from './claims/controllers/claims.controller';
 import { ClaimQueueAccessService } from './claims/services/claim-queue-access.service';
 

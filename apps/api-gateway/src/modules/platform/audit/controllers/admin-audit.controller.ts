@@ -5,7 +5,7 @@ import type { AuthenticatedPrincipal } from '@app/auth';
 import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
-import { PlatformAuditGrpcClient } from '../clients/platform-audit-grpc.client';
+import { PlatformAuditGrpcClient } from '../../clients/platform-audit-grpc.client';
 import { ApiListAuditLogsDocs } from '../docs/admin-audit.swagger';
 import { ListAuditLogsQueryDto, ListAuditLogsResponseDto } from '../dto';
 import {

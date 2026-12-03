@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { OperationsGrpcModule } from '../../shared/operations-grpc/operations-grpc.module';
 import { ORDER_HANDOVER_REPOSITORY } from './application/order-handover.repository';
 import { PRODUCTION_AUTHORIZATION_REPOSITORY } from './application/production-authorization.repository';
 import {
@@ -82,6 +83,7 @@ import { SalesDocumentStorageAdapter } from './infrastructure/sales-document-sto
 import { SalesDocumentWorker } from './infrastructure/sales-document-worker';
 
 @Module({
+  imports: [OperationsGrpcModule],
   controllers: [OrderingGrpcController],
   providers: [
     ProductionAuthorizationUseCases,

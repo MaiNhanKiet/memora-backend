@@ -10,7 +10,7 @@ import {
   type CompletePickupHandoverRequest,
   type GetPickupHandoverStatusRequest,
 } from '@app/contracts';
-import { DomainGrpcClient } from '../../../../common/grpc/domain-grpc';
+import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
 
 export const PICKUP_HANDOVER_GRPC_CLIENT = 'PICKUP_HANDOVER_GRPC_CLIENT';
 

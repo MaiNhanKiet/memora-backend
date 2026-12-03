@@ -16,7 +16,7 @@ import { CurrentUser } from '../../../../common/decorators/current-user.decorato
 import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
 import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
 import { toActorFromUserOrGuest } from '../../../../common/grpc/verified-actor';
-import { PlatformSharingGrpcClient } from '../clients/platform-sharing-grpc.client';
+import { PlatformSharingGrpcClient } from '../../clients/platform-sharing-grpc.client';
 import {
   ApiCreateShareLinkDocs,
   ApiResolveShareLinkDocs,

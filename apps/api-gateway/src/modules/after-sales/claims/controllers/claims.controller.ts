@@ -10,16 +10,12 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import {
-  RequirePermissions,
-  Roles,
-  type AuthenticatedPrincipal,
-} from '@app/auth';
+import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
 import { PERMISSIONS, type ClaimPageResult } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
-import { ClaimsGrpcClient } from '../clients/claims-grpc.client';
+import { ClaimsGrpcClient } from '../../clients/claims-grpc.client';
 import {
   ApiAddOwnClaimEvidence,
   ApiGetOwnClaim,
@@ -53,7 +49,6 @@ export class ClaimsController {
   ) {}
 
   @Post('claims')
-  @Roles('CUSTOMER')
   @RequirePermissions(PERMISSIONS.CLAIM_SUBMIT_OWN)
   @ApiSubmitOwnClaim()
   submit(
@@ -64,7 +59,6 @@ export class ClaimsController {
   }
 
   @Get('claims')
-  @Roles('CUSTOMER')
   @RequirePermissions(PERMISSIONS.CLAIM_SUBMIT_OWN)
   @ApiListOwnClaims()
   async listOwn(
@@ -80,7 +74,6 @@ export class ClaimsController {
   }
 
   @Get('claims/:claimId')
-  @Roles('CUSTOMER')
   @RequirePermissions(PERMISSIONS.CLAIM_SUBMIT_OWN)
   @ApiGetOwnClaim()
   async getOwn(
@@ -99,7 +92,6 @@ export class ClaimsController {
   }
 
   @Post('claims/:claimId/evidence')
-  @Roles('CUSTOMER')
   @RequirePermissions(PERMISSIONS.CLAIM_SUBMIT_OWN)
   @ApiAddOwnClaimEvidence()
   addEvidence(
@@ -134,7 +126,6 @@ export class ClaimsController {
 
   @Post('admin/claims/:claimId/triage')
   @HttpCode(HttpStatus.OK)
-  @Roles('MANAGER')
   @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
   @ApiTriageClaim()
   triage(

@@ -39,6 +39,7 @@ Full convention: `docs/architecture/business-service-structure.md` section 6.1.
 - Place the port by who uses it: one feature → `<domain>/<feature>/application/`; several features of one domain → `<domain>/shared/<capability>/`; several domains → `modules/shared/<capability>/`. The adapter goes in `infrastructure/` beside the port, named `<target-service>-<capability>.adapter.ts` (no prefix when it calls several services), and `implements` the port.
 - The adapter sets the target's internal gRPC secret and a timeout and maps gRPC status to Nest exceptions (`NOT_FOUND` → 404, `FAILED_PRECONDITION`/`ALREADY_EXISTS` → 409, else 503). The owning module exports the token only.
 - `src/grpc/` holds only the service's own gRPC hosting (proto registry, internal auth guard). Do not put business adapters there.
+- An adapter never creates a `ClientGrpcProxy` or registers `ClientsModule` itself. It injects the one connection of its target service from `modules/shared/<target>-grpc/<target>-grpc.module.ts` (an `OutboundGrpcConnection` from `@app/common`), uses `service<T>(name)` and `metadata()`, and checks `isConfigured` for an optional target. A new proto file of an existing target goes into that connection module.
 
 ## More than one inbound protocol
 

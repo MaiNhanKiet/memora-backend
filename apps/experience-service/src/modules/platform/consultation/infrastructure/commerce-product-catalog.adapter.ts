@@ -1,16 +1,8 @@
-import {
-  Injectable,
-  Logger,
-  type OnModuleDestroy,
-  type OnModuleInit,
-} from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { ClientGrpcProxy } from '@nestjs/microservices';
-import { join } from 'node:path';
+import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { firstValueFrom, timeout } from 'rxjs';
-import { INTERNAL_GRPC_AUTH_METADATA_KEY } from '@app/common';
+import type { OutboundGrpcConnection } from '@app/common';
 import type { AdviceTemplate, CatalogServiceClient } from '@app/contracts';
-import { createOutgoingGrpcMetadata } from '@app/logger';
+import { COMMERCE_GRPC } from '../../../shared/commerce-grpc/commerce-grpc.module';
 import {
   ProductCatalog,
   type CatalogOptions,
@@ -31,43 +23,26 @@ const MAX_GEMSTONE_OPTIONS = 100;
  * failure is logged and degrades to no product data.
  */
 @Injectable()
-export class GrpcProductCatalog
-  extends ProductCatalog
-  implements OnModuleInit, OnModuleDestroy
-{
+export class GrpcProductCatalog extends ProductCatalog implements OnModuleInit {
   private readonly logger = new Logger(GrpcProductCatalog.name);
-  private proxy: ClientGrpcProxy | undefined;
   private catalog: CatalogServiceClient | undefined;
   private cached: { at: number; value: CatalogOptions } | undefined;
 
-  constructor(private readonly config: ConfigService) {
+  constructor(
+    @Inject(COMMERCE_GRPC) private readonly commerce: OutboundGrpcConnection,
+  ) {
     super();
   }
 
   onModuleInit(): void {
-    const url = this.config.get<string>('experience.commerceGrpcUrl');
-    if (url === undefined || this.secret() === undefined) {
+    if (!this.commerce.isConfigured) {
       this.logger.log(
         'Commerce catalog not configured: chat without product data',
       );
       return;
     }
-    this.proxy = new ClientGrpcProxy({
-      url,
-      package: 'memora.commerce.v1',
-      protoPath: join(process.cwd(), 'proto', 'commerce/v1/catalog.proto'),
-      loader: {
-        includeDirs: [join(process.cwd(), 'proto')],
-        longs: String,
-        keepCase: false,
-      },
-    });
     this.catalog =
-      this.proxy.getService<CatalogServiceClient>('CatalogService');
-  }
-
-  onModuleDestroy(): void {
-    this.proxy?.close();
+      this.commerce.service<CatalogServiceClient>('CatalogService');
   }
 
   async options(): Promise<CatalogOptions | undefined> {
@@ -155,14 +130,8 @@ export class GrpcProductCatalog
     }
   }
 
-  private secret(): string | undefined {
-    return this.config.get<string>('experience.commerceInternalGrpcSecret');
-  }
-
   private metadata() {
-    const metadata = createOutgoingGrpcMetadata();
-    metadata.set(INTERNAL_GRPC_AUTH_METADATA_KEY, this.secret() ?? '');
-    return metadata;
+    return this.commerce.metadata();
   }
 }
 
