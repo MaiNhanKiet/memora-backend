@@ -231,6 +231,9 @@ jobs:
               -e QUEUE_REDIS_DB=2 \
               -e OPERATIONS_PROCESSING_WORKER_URL=http://127.0.0.1:1 \
               -e OPERATIONS_PROCESSING_WORKER_SECRET=0123456789abcdef0123456789abcdef \
+              -e EXPERIENCE_OBJECT_STORAGE_ENDPOINT=http://127.0.0.1:3900 \
+              -e EXPERIENCE_OBJECT_STORAGE_ACCESS_KEY_ID=ci-smoke \
+              -e EXPERIENCE_OBJECT_STORAGE_SECRET_ACCESS_KEY=ci-smoke \
               -p "127.0.0.1:${port}:${port}" \
               "$image")"
             cids+=("$cid")
