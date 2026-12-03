@@ -3,6 +3,9 @@ import type {
   ProductionMaterialAllocation,
   ProductionOrderRing,
   ProductionWorkOrder,
+  ProductionIncidentType,
+  ListManagedWorkOrdersRequest,
+  ListManagedWorkOrdersResponse,
   ListAssignedWorkOrdersResponse,
   WorkOrderAssignmentResponse,
   WorkOrderStepResponse,
@@ -74,6 +77,66 @@ export interface StepWork {
   completed?: WorkOrderStepResponse;
 }
 
+export interface ProductionIncidentTarget {
+  readonly orderId: string;
+  readonly ringItemId: string;
+  readonly ringItemVersionId: string;
+  readonly finalConfirmationId: string;
+}
+
+export interface ProductionIncidentRecord {
+  readonly exceptionId: string;
+  readonly workOrderId: string;
+  readonly stepId: string;
+  readonly exceptionType: string;
+  readonly evidence: string;
+  readonly status: string;
+  readonly reportedBy: string;
+  readonly reviewedBy?: string;
+  readonly createdAt: string;
+  readonly resolution?: string;
+  readonly resolvedAt?: string;
+}
+
+export interface ReportIncident {
+  readonly workOrderId: string;
+  readonly stepId: string;
+  readonly requestId: string;
+  readonly exceptionType: ProductionIncidentType;
+  readonly evidence: string;
+  readonly jewelerId: string;
+}
+
+export interface ResolveIncident {
+  readonly exceptionId: string;
+  readonly workOrderId: string;
+  readonly managerId: string;
+  readonly reason: string;
+}
+
+export function matchesIncidentReport(
+  existing: ProductionIncidentRecord,
+  input: ReportIncident,
+): boolean {
+  return (
+    existing.workOrderId === input.workOrderId &&
+    existing.stepId === input.stepId &&
+    existing.exceptionType === input.exceptionType &&
+    existing.evidence === input.evidence &&
+    existing.reportedBy === input.jewelerId
+  );
+}
+
+export function matchesIncidentResolution(
+  existing: ProductionIncidentRecord,
+  input: ResolveIncident,
+): boolean {
+  return (
+    existing.reviewedBy === input.managerId &&
+    existing.resolution === input.reason
+  );
+}
+
 export interface WorkOrderRepository {
   prepare(
     orderId: string,
@@ -108,6 +171,23 @@ export interface WorkOrderRepository {
     limit: number,
   ): Promise<ListAssignedWorkOrdersResponse>;
   get(workOrderId: string, jewelerId: string): Promise<ProductionWorkOrder>;
+  listManaged(
+    filters: Omit<ListManagedWorkOrdersRequest, 'actor'>,
+  ): Promise<ListManagedWorkOrdersResponse>;
+  getManaged(workOrderId: string): Promise<ProductionWorkOrder>;
+  getIncidentTarget(
+    workOrderId: string,
+    jewelerId?: string,
+  ): Promise<ProductionIncidentTarget>;
+  findIncident(exceptionId: string): Promise<ProductionIncidentRecord | null>;
+  reportIncident(
+    input: ReportIncident,
+    target: ProductionIncidentTarget,
+  ): Promise<ProductionIncidentRecord>;
+  resolveIncident(
+    input: ResolveIncident,
+    target: ProductionIncidentTarget,
+  ): Promise<ProductionIncidentRecord>;
   findCorrectionStartTarget(
     workOrderId: string,
     jewelerId: string,
@@ -129,6 +209,18 @@ export interface WorkOrderRepository {
     jewelerId: string,
     notes?: string,
   ): Promise<StepWork>;
+  beginMaterialStepCompletion(
+    workOrderId: string,
+    stepId: string,
+    jewelerId: string,
+    notes?: string,
+  ): Promise<StepWork & { firstAttempt?: boolean }>;
+  releaseRejectedMaterialStepCompletion(
+    workOrderId: string,
+    stepId: string,
+    jewelerId: string,
+    notes?: string,
+  ): Promise<void>;
   completeStep(
     workOrderId: string,
     stepId: string,

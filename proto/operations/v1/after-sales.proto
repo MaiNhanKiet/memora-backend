@@ -7,6 +7,140 @@ import "common/v1/actor.proto";
 service AfterSalesClaimsService {
   rpc AuthorizeClaimQuoteAccess (AuthorizeClaimQuoteAccessRequest) returns (AuthorizeClaimQuoteAccessResponse);
   rpc GetReturnReceiptForRefund (GetReturnReceiptForRefundRequest) returns (GetReturnReceiptForRefundResponse);
+  rpc SubmitOwnClaim (SubmitOwnClaimRequest) returns (SubmitOwnClaimResponse);
+  rpc ListOwnClaims (ListOwnClaimsRequest) returns (ListOwnClaimsResponse);
+  rpc GetOwnClaim (ClaimActorRequest) returns (OwnClaimDetails);
+  rpc AddOwnClaimEvidence (AddOwnClaimEvidenceRequest) returns (AddOwnClaimEvidenceResponse);
+  rpc ListClaimTriageQueue (ListClaimTriageQueueRequest) returns (ListClaimTriageQueueResponse);
+  rpc TriageClaim (TriageClaimRequest) returns (TriageClaimResponse);
+}
+
+message SubmitOwnClaimRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string request_id = 2;
+  string order_id = 3;
+  string ring_item_id = 4;
+  string claim_type = 5;
+  string issue_category = 6;
+  string description = 7;
+  optional string discovered_at = 8;
+  optional string requested_resolution = 9;
+  optional string evidence_note = 10;
+}
+
+message SubmitOwnClaimResponse {
+  string claim_id = 1;
+  string claim_no = 2;
+  string status = 3;
+  string submitted_at = 4;
+}
+
+message ClaimActorRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+}
+
+message ListOwnClaimsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string status = 2;
+  int32 page = 3;
+  int32 limit = 4;
+}
+
+message ClaimSummary {
+  string claim_id = 1;
+  string claim_no = 2;
+  string order_id = 3;
+  string ring_item_id = 4;
+  string claim_type = 5;
+  string status = 6;
+  string submitted_at = 7;
+}
+
+message ListOwnClaimsResponse {
+  repeated ClaimSummary items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
+
+message ClaimStatusEntry {
+  string status = 1;
+  string occurred_at = 2;
+}
+
+message ClaimEvidenceNote {
+  string evidence_id = 1;
+  string evidence_note = 2;
+  string created_at = 3;
+}
+
+message ClaimEligibilityPreview {
+  string warranty_until = 1;
+  bool within_warranty_window = 2;
+  string direct_return_until = 3;
+  bool within_direct_return_window = 4;
+  string maintenance_plan_coverage = 5;
+}
+
+message OwnClaimDetails {
+  ClaimSummary summary = 1;
+  string issue_category = 2;
+  string description = 3;
+  optional string discovered_at = 4;
+  optional string requested_resolution = 5;
+  string handed_over_at = 6;
+  repeated ClaimStatusEntry timeline = 7;
+  repeated ClaimEvidenceNote evidence = 8;
+  ClaimEligibilityPreview eligibility = 9;
+}
+
+message AddOwnClaimEvidenceRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  string evidence_note = 4;
+}
+
+message AddOwnClaimEvidenceResponse {
+  string evidence_id = 1;
+  string created_at = 2;
+}
+
+message ListClaimTriageQueueRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string status = 2;
+  optional string claim_type = 3;
+  int32 page = 4;
+  int32 limit = 5;
+}
+
+message ClaimTriageQueueItem {
+  ClaimSummary summary = 1;
+  string issue_category = 2;
+  string description = 3;
+  optional string latest_evidence_note = 4;
+}
+
+message ListClaimTriageQueueResponse {
+  repeated ClaimTriageQueueItem items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
+
+message TriageClaimRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string proposed_claim_type = 3;
+  string reason = 4;
+}
+
+message TriageClaimResponse {
+  string claim_id = 1;
+  string status = 2;
+  string proposed_claim_type = 3;
+  string triaged_at = 4;
 }
 
 enum ClaimQuoteAction {

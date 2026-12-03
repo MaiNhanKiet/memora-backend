@@ -42,6 +42,11 @@ export class OrderHandoverUseCases {
     return this.repository.getContext(orderId);
   }
 
+  getDeliveryContext(orderId: string) {
+    this.validateIds(orderId);
+    return this.repository.getDeliveryContext(orderId);
+  }
+
   async markReady(request: MarkOrderReadyForHandoverRequest) {
     this.validateIds(request.orderId, request.finalConfirmationId);
     const { ready, items } = await this.proofs.getFinalQc(request);

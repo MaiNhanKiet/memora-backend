@@ -4,16 +4,13 @@ import type {
   GetAdminOrderDetailsResponse,
   GetOrderByIdResponse,
   GetRingItemDetailsResponse,
-  OrderInvoiceDetail,
   OrderSummaryItem,
-  PaymentReceiptDetail,
   PaymentTransactionDetail,
   RingItemSummary,
   RingItemVersionSummary,
 } from '@app/contracts';
 import type {
   OrderingDetailRecord,
-  OrderingInvoiceRecord,
   OrderingListItemRecord,
   OrderingPaymentTransactionRecord,
   OrderingQuoteRecord,
@@ -252,65 +249,5 @@ export function mapPaymentTransactionDetail(
     receiptNo: p.receiptNo,
     receiptIssuedAt: p.receiptIssuedAt?.toISOString(),
     metadataJson: p.metadataJson ? JSON.stringify(p.metadataJson) : undefined,
-  };
-}
-
-export function mapPaymentReceipt(
-  tx: OrderingPaymentTransactionRecord,
-  fallbackOrderId: string,
-): PaymentReceiptDetail {
-  return {
-    receiptNo: tx.receiptNo || `REC-${tx.orderNo || 'ORD'}-${tx.paymentStage}`,
-    transactionId: tx.id,
-    orderId: tx.orderId || fallbackOrderId,
-    orderNo: tx.orderNo || '',
-    paymentStage: tx.paymentStage,
-    amount: tx.amount,
-    currency: tx.currency,
-    paymentMethod: tx.paymentMethod ?? '',
-    completedAt: (tx.completedAt ?? tx.requestedAt).toISOString(),
-    recipientName: tx.recipientName || '',
-    issuedAt: (tx.receiptIssuedAt ?? new Date()).toISOString(),
-  };
-}
-
-export function mapOrderInvoice(
-  orderDetails: OrderingInvoiceRecord,
-): OrderInvoiceDetail {
-  const totalAmount = orderDetails.quoteTotalAmount;
-  const totalPaidAmount = orderDetails.paymentTransactions.reduce(
-    (sum, p) => sum + p.amount,
-    0,
-  );
-  const remainingAmount = Math.max(0, totalAmount - totalPaidAmount);
-
-  return {
-    invoiceNo: orderDetails.invoiceNo || `INV-${orderDetails.orderNo}`,
-    orderId: orderDetails.id,
-    orderNo: orderDetails.orderNo,
-    status: orderDetails.status,
-    issuedAt: (orderDetails.invoiceIssuedAt ?? new Date()).toISOString(),
-    totalAmount,
-    totalPaidAmount,
-    remainingAmount,
-    currency: orderDetails.quoteCurrency || 'VND',
-    recipientName: orderDetails.recipientName || '',
-    recipientPhone: orderDetails.recipientPhone,
-    deliveryAddressJson: orderDetails.deliveryAddressJson
-      ? JSON.stringify(orderDetails.deliveryAddressJson)
-      : undefined,
-    items: orderDetails.quoteItems.map((item) => ({
-      componentType: item.componentType,
-      description: item.description || '',
-      quantity: item.quantity,
-      unitAmount: item.unitAmount,
-      lineAmount: item.lineAmount,
-    })),
-    paymentTransactions: orderDetails.paymentTransactions.map((pt) => ({
-      paymentStage: pt.paymentStage,
-      amount: pt.amount,
-      completedAt: (pt.completedAt ?? pt.requestedAt).toISOString(),
-      receiptNo: pt.receiptNo,
-    })),
   };
 }

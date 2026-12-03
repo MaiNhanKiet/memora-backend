@@ -1,5 +1,6 @@
 import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
+import { parseVerifiedActor, requireUserActor } from '@app/common';
 import { COMMERCE_RING_ITEM_REVIEW_SERVICE_NAME } from '@app/contracts';
 import type {
   CreateRingItemVersionFromCurrentRequest,
@@ -13,6 +14,7 @@ import type {
   CancelOrderRequest,
   CancelOrderResponse,
   CompleteOrderAfterHandoverRequest,
+  GetOrderDeliveryContextRequest,
   GetPickupOrderContextRequest,
   GetPickupOrderContextResponse,
   MarkOrderReadyForHandoverRequest,
@@ -172,6 +174,12 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     request: GetPickupOrderContextRequest,
   ): Promise<GetPickupOrderContextResponse> {
     return this.orderHandover.getContext(request);
+  }
+
+  @GrpcMethod('OrderingService', 'GetOrderDeliveryContext')
+  getOrderDeliveryContext(request: GetOrderDeliveryContextRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.orderHandover.getDeliveryContext(request.orderId);
   }
 
   @GrpcMethod('OrderingService', 'MarkOrderReadyForHandover')

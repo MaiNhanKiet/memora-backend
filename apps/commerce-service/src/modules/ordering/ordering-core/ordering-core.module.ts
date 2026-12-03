@@ -70,6 +70,16 @@ import { OrderingGrpcController } from './presentation/ordering.grpc.controller'
 import { CreateRingItemVersionFromCurrentUseCase } from './application/create-ring-item-version-from-current.use-case';
 import { RING_ITEM_VERSION_REPOSITORY } from './application/ring-item-version.repository';
 import { PrismaRingItemVersionRepository } from './infrastructure/prisma-ring-item-version.repository';
+import {
+  SALES_DOCUMENTS_REPOSITORY,
+  SALES_DOCUMENT_RENDERER,
+  SALES_DOCUMENT_STORAGE,
+} from './application/sales-documents.repository';
+import { SalesDocumentsUseCases } from './application/sales-documents.use-cases';
+import { PrismaSalesDocumentsRepository } from './infrastructure/prisma-sales-documents.repository';
+import { SalesDocumentPdfAdapter } from './infrastructure/sales-document-pdf.adapter';
+import { SalesDocumentStorageAdapter } from './infrastructure/sales-document-storage.adapter';
+import { SalesDocumentWorker } from './infrastructure/sales-document-worker';
 
 @Module({
   controllers: [OrderingGrpcController],
@@ -126,6 +136,14 @@ import { PrismaRingItemVersionRepository } from './infrastructure/prisma-ring-it
     GetOrderPaymentByIdUseCase,
     GetPaymentReceiptUseCase,
     GetOrderInvoiceUseCase,
+    SalesDocumentsUseCases,
+    SalesDocumentWorker,
+    {
+      provide: SALES_DOCUMENTS_REPOSITORY,
+      useClass: PrismaSalesDocumentsRepository,
+    },
+    { provide: SALES_DOCUMENT_RENDERER, useClass: SalesDocumentPdfAdapter },
+    { provide: SALES_DOCUMENT_STORAGE, useClass: SalesDocumentStorageAdapter },
     CreateRefundRequestUseCase,
     CreateOrderPaymentLinkUseCase,
     ProcessPayosWebhookUseCase,

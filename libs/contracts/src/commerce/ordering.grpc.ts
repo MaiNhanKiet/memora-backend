@@ -42,6 +42,26 @@ export interface MarkOrderProductionStartedRequest {
 export interface GetPickupOrderContextRequest {
   orderId: string;
 }
+
+export interface OrderDeliveryAddress {
+  readonly street: string;
+  readonly city: string;
+  readonly ward?: string;
+  readonly district?: string;
+}
+
+export interface GetOrderDeliveryContextRequest {
+  readonly actor: VerifiedActor;
+  readonly orderId: string;
+}
+
+export interface GetOrderDeliveryContextResponse {
+  readonly orderId: string;
+  readonly finalConfirmationId: string;
+  readonly recipientName: string;
+  readonly recipientPhone: string;
+  readonly address: OrderDeliveryAddress;
+}
 export interface PickupOrderRingVersion {
   ringItemId: string;
   ringItemVersionId: string;
@@ -654,6 +674,7 @@ export interface GetPaymentReceiptRequest {
   actor: VerifiedActor;
   orderId: string;
   transactionId: string;
+  includePdf?: boolean;
 }
 
 export interface PaymentReceiptDetail {
@@ -668,11 +689,13 @@ export interface PaymentReceiptDetail {
   completedAt: string;
   recipientName: string;
   issuedAt: string;
+  pdfBytes?: Buffer;
 }
 
 export interface GetOrderInvoiceRequest {
   actor: VerifiedActor;
   orderId: string;
+  includePdf?: boolean;
 }
 
 export interface InvoiceItemSummary {
@@ -705,6 +728,7 @@ export interface OrderInvoiceDetail {
   deliveryAddressJson?: string;
   items: InvoiceItemSummary[];
   paymentTransactions: InvoicePaymentRecord[];
+  pdfBytes?: Buffer;
 }
 
 export interface CreateRefundRequestMessage {
@@ -859,6 +883,9 @@ export interface OrderingServiceHandler {
   getPickupOrderContext(
     request: GetPickupOrderContextRequest,
   ): Promise<GetPickupOrderContextResponse>;
+  getOrderDeliveryContext(
+    request: GetOrderDeliveryContextRequest,
+  ): Promise<GetOrderDeliveryContextResponse>;
   markOrderReadyForHandover(
     request: MarkOrderReadyForHandoverRequest,
   ): Promise<OrderHandoverTransitionResponse>;
@@ -944,6 +971,10 @@ export interface CommerceOrderingServiceClient {
     request: GetPickupOrderContextRequest,
     metadata?: Metadata,
   ): Observable<GetPickupOrderContextResponse>;
+  getOrderDeliveryContext(
+    request: GetOrderDeliveryContextRequest,
+    metadata?: Metadata,
+  ): Observable<GetOrderDeliveryContextResponse>;
   markOrderReadyForHandover(
     request: MarkOrderReadyForHandoverRequest,
     metadata?: Metadata,

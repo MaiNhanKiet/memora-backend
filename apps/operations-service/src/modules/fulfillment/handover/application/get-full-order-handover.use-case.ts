@@ -16,6 +16,13 @@ export class GetFullOrderHandoverUseCase {
     private readonly repository: HandoverProofRepository,
   ) {}
 
+  executePickupProofForOrder(orderId: string) {
+    if (!isUUID(orderId)) {
+      throw new BadRequestException('orderId must be a UUID');
+    }
+    return this.repository.findPickupProofByOrder(orderId.toLowerCase());
+  }
+
   async execute(
     request: GetFullOrderHandoverForRingItemRequest,
   ): Promise<GetFullOrderHandoverForRingItemResponse> {

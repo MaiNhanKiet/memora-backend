@@ -6,7 +6,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
-import { parseVerifiedActor, requireUserActor } from '@app/common';
+import {
+  parseVerifiedActor,
+  requireCustomerIdentity,
+  requireUserActor,
+} from '@app/common';
 import type {
   CreateRefundRequestMessage,
   CreateRefundResponse,
@@ -20,11 +24,7 @@ import type {
   PaymentTransactionDetail,
   VerifiedActor,
 } from '@app/contracts';
-import {
-  mapOrderInvoice,
-  mapPaymentReceipt,
-  mapPaymentTransactionDetail,
-} from './ordering.mapper';
+import { mapPaymentTransactionDetail } from './ordering.mapper';
 import {
   ORDERING_REPOSITORY,
   type OrderingRepository,
@@ -37,6 +37,11 @@ import {
   resolveOrderingActorId,
   validateOrderingActor,
 } from './ordering.validation';
+import {
+  SALES_DOCUMENTS_REPOSITORY,
+  type SalesDocumentsRepository,
+} from './sales-documents.repository';
+import { SalesDocumentsUseCases } from './sales-documents.use-cases';
 
 async function assertOrderExistsForActor(
   repository: OrderingRepository,
@@ -53,6 +58,19 @@ async function assertOrderExistsForActor(
   if (!order) {
     throw new NotFoundException(`Order ${orderId} not found`);
   }
+}
+
+async function getOwnedSalesOrder(
+  repository: OrderingRepository,
+  actor: VerifiedActor | undefined,
+  orderId: string,
+) {
+  if (!isUUID(orderId))
+    throw new BadRequestException('Order id must be a UUID');
+  const identity = requireCustomerIdentity(parseVerifiedActor(actor));
+  const order = await repository.findOrderById(orderId, identity);
+  if (!order) throw new NotFoundException('Order not found');
+  return order;
 }
 
 @Injectable()
@@ -135,18 +153,20 @@ export class GetPaymentReceiptUseCase {
   constructor(
     @Inject(ORDERING_REPOSITORY)
     private readonly repository: OrderingRepository,
+    @Inject(SALES_DOCUMENTS_REPOSITORY)
+    private readonly documents: SalesDocumentsRepository,
+    private readonly salesDocuments: SalesDocumentsUseCases,
   ) {}
 
   async execute(
     request: GetPaymentReceiptRequest,
   ): Promise<PaymentReceiptDetail> {
-    await assertOrderExistsForActor(
-      this.repository,
-      request.actor,
-      request.orderId,
-    );
+    if (!isUUID(request.transactionId)) {
+      throw new BadRequestException('Transaction id must be a UUID');
+    }
+    await getOwnedSalesOrder(this.repository, request.actor, request.orderId);
 
-    const tx = await this.repository.findPaymentReceipt(
+    const tx = await this.repository.findOrderPaymentById(
       request.orderId,
       request.transactionId,
     );
@@ -156,13 +176,29 @@ export class GetPaymentReceiptUseCase {
       );
     }
 
-    if (tx.status !== 'SUCCEEDED') {
+    if (
+      tx.status !== 'SUCCEEDED' ||
+      tx.transactionType !== 'PAYMENT' ||
+      tx.amount <= 0
+    ) {
       throw new BadRequestException(
-        `Receipt is only available for SUCCEEDED transactions. Current status: '${tx.status}'.`,
+        'Receipt is only available for a successful positive payment',
       );
     }
 
-    return mapPaymentReceipt(tx, request.orderId);
+    const document = await this.documents.findReceipt(
+      request.orderId,
+      request.transactionId,
+    );
+    if (!document)
+      throw new NotFoundException('Payment receipt has not been issued');
+    return {
+      ...document.snapshot.data,
+      issuedAt: document.issuedAt.toISOString(),
+      pdfBytes: request.includePdf
+        ? await this.salesDocuments.download(document.assetKey)
+        : undefined,
+    };
   }
 }
 
@@ -171,25 +207,33 @@ export class GetOrderInvoiceUseCase {
   constructor(
     @Inject(ORDERING_REPOSITORY)
     private readonly repository: OrderingRepository,
+    @Inject(SALES_DOCUMENTS_REPOSITORY)
+    private readonly documents: SalesDocumentsRepository,
+    private readonly salesDocuments: SalesDocumentsUseCases,
   ) {}
 
   async execute(request: GetOrderInvoiceRequest): Promise<OrderInvoiceDetail> {
-    await assertOrderExistsForActor(
+    const order = await getOwnedSalesOrder(
       this.repository,
       request.actor,
       request.orderId,
     );
 
-    const orderDetails = await this.repository.findOrderInvoice(
-      request.orderId,
-    );
-    if (!orderDetails) {
+    const document = await this.documents.findInvoice(request.orderId);
+    if (!document) {
       throw new NotFoundException(
         `No issued invoice found for order ${request.orderId}`,
       );
     }
 
-    return mapOrderInvoice(orderDetails);
+    return {
+      ...document.snapshot.data,
+      status: order.status,
+      issuedAt: document.issuedAt.toISOString(),
+      pdfBytes: request.includePdf
+        ? await this.salesDocuments.download(document.assetKey)
+        : undefined,
+    };
   }
 }
 

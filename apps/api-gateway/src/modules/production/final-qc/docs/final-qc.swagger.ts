@@ -3,11 +3,14 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
+  ApiExtraModels,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiServiceUnavailableResponse,
   ApiUnauthorizedResponse,
+  getSchemaPath,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
@@ -15,6 +18,7 @@ import {
   FinalQcQueueDto,
   FinalQcResultDto,
   ResolveProductionExceptionResultDto,
+  ResumeProductionExceptionResultDto,
 } from '../dto/final-qc.dto';
 
 export function ApiListFinalQcQueue() {
@@ -85,18 +89,37 @@ export function ApiResolveProductionException() {
   return applyDecorators(
     ApiBearerAuth(),
     ApiOperation({
-      summary: '[PRODU-026] Approve a remake after completed scrap',
+      summary:
+        '[PRODU-026] Resume a production step or approve a post-scrap remake',
     }),
-    ApiSuccessResponse({
-      type: ResolveProductionExceptionResultDto,
-      status: 200,
+    ApiExtraModels(
+      ResolveProductionExceptionResultDto,
+      ResumeProductionExceptionResultDto,
+    ),
+    ApiOkResponse({
+      schema: {
+        type: 'object',
+        required: ['statusCode', 'message', 'data'],
+        properties: {
+          statusCode: { type: 'number', example: 200 },
+          message: { type: 'string' },
+          data: {
+            oneOf: [
+              { $ref: getSchemaPath(ResolveProductionExceptionResultDto) },
+              { $ref: getSchemaPath(ResumeProductionExceptionResultDto) },
+            ],
+          },
+        },
+      },
     }),
     ApiBadRequestResponse({ description: 'Invalid decision or evidence' }),
     ApiUnauthorizedResponse({ description: 'Authentication is required' }),
     ApiForbiddenResponse({
       description: 'Production exception permission is required',
     }),
-    ApiNotFoundResponse({ description: 'Scrap exception not found' }),
+    ApiNotFoundResponse({
+      description: 'Production incident or scrap exception not found',
+    }),
     ApiConflictResponse({
       description: 'The source, decision or materials are ineligible',
     }),

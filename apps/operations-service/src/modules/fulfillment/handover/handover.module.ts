@@ -25,5 +25,6 @@ import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.
       useClass: PrismaHandoverProofRepository,
     },
   ],
+  exports: [GetFullOrderHandoverUseCase],
 })
 export class HandoverModule {}

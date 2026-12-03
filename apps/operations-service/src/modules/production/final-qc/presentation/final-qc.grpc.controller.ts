@@ -12,11 +12,15 @@ import {
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import { FinalQcUseCases } from '../application/final-qc.use-cases';
+import { WorkOrderManagementUseCases } from '../../work-orders/application/work-order-management.use-cases';
 
 @Controller()
 @UseGuards(OperationsInternalGrpcAuthGuard)
 export class FinalQcGrpcController implements ProductionServiceHandler {
-  constructor(private readonly useCases: FinalQcUseCases) {}
+  constructor(
+    private readonly useCases: FinalQcUseCases,
+    private readonly workOrders: WorkOrderManagementUseCases,
+  ) {}
 
   @GrpcMethod(PRODUCTION_SERVICE_NAME, 'ListFinalQcQueue')
   listFinalQcQueue(request: ListFinalQcQueueRequest) {
@@ -39,6 +43,9 @@ export class FinalQcGrpcController implements ProductionServiceHandler {
   @GrpcMethod(PRODUCTION_SERVICE_NAME, 'ResolveProductionException')
   resolveProductionException(request: ResolveProductionExceptionRequest) {
     const manager = requireUserActor(parseVerifiedActor(request.actor));
+    if (request.decision === 'RESUME') {
+      return this.workOrders.resume(request, manager.userId);
+    }
     return this.useCases.resolveProductionException(request, manager.userId);
   }
 

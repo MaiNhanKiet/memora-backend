@@ -1,4 +1,4 @@
-import { applyDecorators } from '@nestjs/common';
+import { applyDecorators, type Type } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -15,21 +15,20 @@ import {
   ProductionAssignmentDto,
   AssignedWorkOrdersDto,
   ProductionStepResultDto,
+  ManagedWorkOrderSummaryDto,
+  ReportedProductionIncidentDto,
 } from '../dto/work-orders.dto';
 
 function workOrderDocs(
   summary: string,
-  type:
-    | typeof ProductionWorkOrderDto
-    | typeof ProductionAssignmentDto
-    | typeof AssignedWorkOrdersDto
-    | typeof ProductionStepResultDto,
+  type: Type<unknown>,
   status = 200,
+  paginated = false,
 ) {
   return applyDecorators(
     ApiBearerAuth(),
     ApiOperation({ summary }),
-    ApiSuccessResponse({ type, status }),
+    ApiSuccessResponse({ type, status, paginated, isArray: paginated }),
     ApiBadRequestResponse({ description: 'Invalid production inputs' }),
     ApiUnauthorizedResponse({ description: 'Authentication is required' }),
     ApiForbiddenResponse({
@@ -69,8 +68,25 @@ export function ApiListWorkOrder() {
 
 export function ApiDetailsWorkOrder() {
   return workOrderDocs(
-    '[PRODU-015] Read an assigned work order and its steps',
+    '[PRODU-015] Read an authorized work order, its steps and incidents',
     ProductionWorkOrderDto,
+  );
+}
+
+export function ApiListManagedWorkOrders() {
+  return workOrderDocs(
+    '[PRODU-013] List sales work orders for production managers',
+    ManagedWorkOrderSummaryDto,
+    200,
+    true,
+  );
+}
+
+export function ApiReportProductionIncident() {
+  return workOrderDocs(
+    '[PRODU-025] Report an incident on the current assigned work step',
+    ReportedProductionIncidentDto,
+    201,
   );
 }
 

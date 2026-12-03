@@ -86,19 +86,38 @@ export class WorkOrderExecutionUseCases {
         'Synchronize Work Order start before completing steps',
       );
     if (step.materials.length) {
-      const allocationIds = step.materials.map(
+      const pending = await this.workOrders.beginMaterialStepCompletion(
+        workOrderId,
+        stepId,
+        jewelerId,
+        notes,
+      );
+      if (pending.completed) return pending.completed;
+      const allocationIds = pending.materials.map(
         (material) => material.allocationId,
       );
-      const { allocations } = await this.materials.consume({
-        actor,
-        orderId: step.orderId,
-        ringItemId: step.ringItemId,
-        attemptId: step.attemptId,
-        allocationIds,
-      });
+      const { allocations } = await this.materials
+        .consume({
+          actor,
+          orderId: pending.orderId,
+          ringItemId: pending.ringItemId,
+          attemptId: pending.attemptId,
+          allocationIds,
+        })
+        .catch(async (error: unknown) => {
+          if (pending.firstAttempt && error instanceof ConflictException) {
+            await this.workOrders.releaseRejectedMaterialStepCompletion(
+              workOrderId,
+              stepId,
+              jewelerId,
+              notes,
+            );
+          }
+          throw error;
+        });
       if (
         allocations?.length !== allocationIds.length ||
-        step.materials.some(
+        pending.materials.some(
           (expected) =>
             !allocations.some(
               (actual) =>

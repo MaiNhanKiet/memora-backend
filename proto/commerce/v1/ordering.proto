@@ -68,12 +68,33 @@ service OrderingService {
   rpc ReconcilePaymentTransaction (ReconcilePaymentTransactionRequest) returns (PaymentTransactionDetail);
   rpc CreateClaimPaymentLink (CreateClaimPaymentLinkRequest) returns (PaymentLinkResponse);
   rpc GetPickupOrderContext (GetPickupOrderContextRequest) returns (GetPickupOrderContextResponse);
+  rpc GetOrderDeliveryContext (GetOrderDeliveryContextRequest) returns (GetOrderDeliveryContextResponse);
   rpc MarkOrderReadyForHandover (MarkOrderReadyForHandoverRequest) returns (OrderHandoverTransitionResponse);
   rpc CompleteOrderAfterHandover (CompleteOrderAfterHandoverRequest) returns (OrderHandoverTransitionResponse);
 }
 
 message GetPickupOrderContextRequest {
   string order_id = 1;
+}
+
+message GetOrderDeliveryContextRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+
+message OrderDeliveryAddress {
+  string street = 1;
+  string city = 2;
+  optional string ward = 3;
+  optional string district = 4;
+}
+
+message GetOrderDeliveryContextResponse {
+  string order_id = 1;
+  string final_confirmation_id = 2;
+  string recipient_name = 3;
+  string recipient_phone = 4;
+  OrderDeliveryAddress address = 5;
 }
 
 message GetOrderProductionContextRequest {
@@ -773,6 +794,7 @@ message GetPaymentReceiptRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string order_id = 2;
   string transaction_id = 3;
+  optional bool include_pdf = 4;
 }
 
 message PaymentReceiptDetail {
@@ -787,11 +809,13 @@ message PaymentReceiptDetail {
   string completed_at = 9;
   string recipient_name = 10;
   string issued_at = 11;
+  optional bytes pdf_bytes = 12;
 }
 
 message GetOrderInvoiceRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string order_id = 2;
+  optional bool include_pdf = 3;
 }
 
 message InvoiceItemSummary {
@@ -824,6 +848,7 @@ message OrderInvoiceDetail {
   string delivery_address_json = 12;
   repeated InvoiceItemSummary items = 13;
   repeated InvoicePaymentRecord payment_transactions = 14;
+  optional bytes pdf_bytes = 15;
 }
 
 message CreateRefundRequestMessage {

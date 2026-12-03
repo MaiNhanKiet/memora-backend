@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ClientsModule } from '@nestjs/microservices';
 import { FULFILLMENT_PACKAGE } from '@app/contracts';
 import { domainGrpcClientOptions } from '../../common/grpc/domain-grpc';
+import { DeliveryGrpcClient } from './delivery/clients/delivery-grpc.client';
+import { DeliveryController } from './delivery/controllers/delivery.controller';
 import {
   PICKUP_HANDOVER_GRPC_CLIENT,
   PickupHandoverGrpcClient,
@@ -20,7 +22,7 @@ import { PickupHandoverController } from './handover/controllers/pickup-handover
       }),
     ]),
   ],
-  controllers: [PickupHandoverController],
-  providers: [PickupHandoverGrpcClient],
+  controllers: [PickupHandoverController, DeliveryController],
+  providers: [PickupHandoverGrpcClient, DeliveryGrpcClient],
 })
 export class FulfillmentModule {}

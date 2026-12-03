@@ -93,7 +93,7 @@ export class FinalQcUseCases {
       );
     }
     const target = await this.repository.findTarget(attemptId);
-    const order = await this.getLockedOrder(target);
+    const order = await this.getLockedOrder(target, true);
     const qcResultId = await this.repository.record(
       {
         attemptId,
@@ -460,11 +460,12 @@ export class FinalQcUseCases {
     };
   }
 
-  private async getLockedOrder(target: FinalQcTarget) {
+  private async getLockedOrder(target: FinalQcTarget, includeDelivery = false) {
     const order = await this.orders.getContext(target.orderId);
     if (
       !order.allNone ||
-      order.fulfillmentMode !== 'PICKUP' ||
+      (order.fulfillmentMode !== 'PICKUP' &&
+        !(includeDelivery && order.fulfillmentMode === 'DELIVERY')) ||
       order.finalConfirmationId !== target.finalConfirmationId ||
       !order.items?.some(
         (item) =>
@@ -473,7 +474,7 @@ export class FinalQcUseCases {
       )
     ) {
       throw new ConflictException(
-        'Final QC target does not match a confirmed All-NONE pickup order',
+        'Final QC target does not match a confirmed All-NONE order for this action',
       );
     }
     return order;

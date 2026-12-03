@@ -5,11 +5,19 @@ import type {
   HandoverRingVersion,
 } from '@app/contracts';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import type { HandoverProofRepository } from '../application/handover-proof.repository';
+import type {
+  HandoverProofRepository,
+  VerifiedPickupProof,
+} from '../application/handover-proof.repository';
 
 interface HandoverProofRow {
   readonly order_id: string;
   readonly snapshot: unknown;
+}
+
+interface PickupProofRow extends HandoverProofRow {
+  readonly id: string;
+  readonly completed_at: Date;
 }
 
 function hasValidRingItems(snapshot: unknown): boolean {
@@ -49,35 +57,69 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
     ringItemId: string,
     handoverId: string,
   ): Promise<GetFullOrderHandoverForRingItemResponse> {
-    const [row] = await this.prisma.$queryRaw<HandoverProofRow[]>`
-      SELECT proof.order_id, proof.handed_over_items_snapshot_json AS snapshot
+    const [row] = await this.readPickupProofs({ handoverId });
+    const proof = row && this.parsePickupProof(row);
+    if (!proof?.items.some((item) => item.ringItemId === ringItemId)) {
+      return { completed: false };
+    }
+    return {
+      completed: true,
+      orderId: proof.orderId,
+      handoverId,
+      handoverType: 'SALE_PICKUP',
+      finalConfirmationId: proof.finalConfirmationId,
+      items: [...proof.items],
+    };
+  }
+
+  async findPickupProofByOrder(orderId: string) {
+    const [row, duplicate] = await this.readPickupProofs({ orderId });
+    return row && !duplicate ? this.parsePickupProof(row) : undefined;
+  }
+
+  private readPickupProofs({
+    orderId = null,
+    handoverId = null,
+  }: {
+    orderId?: string | null;
+    handoverId?: string | null;
+  }) {
+    return this.prisma.$queryRaw<PickupProofRow[]>`
+      SELECT proof.id, proof.order_id, proof.completed_at,
+        proof.handed_over_items_snapshot_json AS snapshot
       FROM fulfillment.handover_records AS proof
       JOIN fulfillment.handover_sessions AS session
         ON session.id = proof.handover_session_id
         AND session.order_id = proof.order_id AND session.handover_type = proof.handover_type
-      WHERE proof.id = ${handoverId}::uuid AND proof.handover_scope = 'ORDER'
+      WHERE (${handoverId}::uuid IS NULL OR proof.id = ${handoverId}::uuid)
+        AND (${orderId}::uuid IS NULL OR proof.order_id = ${orderId}::uuid)
+        AND proof.handover_scope = 'ORDER'
         AND proof.ring_item_id IS NULL AND proof.claim_id IS NULL AND session.claim_id IS NULL
         AND proof.handover_type = 'SALE_PICKUP' AND session.status = 'COMPLETED'
         AND proof.verification_method = 'QR' AND proof.verification_reference = session.id::text
         AND session.verified_via = 'QR' AND session.verified_by_user_id IS NOT NULL
         AND session.verified_at < session.expires_at AND session.verified_at <= proof.completed_at
+      LIMIT 2
     `;
-    if (!row) return { completed: false };
+  }
+
+  private parsePickupProof(
+    row: PickupProofRow,
+  ): VerifiedPickupProof | undefined {
     const items = this.readVersionedItems(row.snapshot);
     if (
-      !items?.some((item) => item.ringItemId === ringItemId) ||
+      !items ||
       row.snapshot === null ||
       typeof row.snapshot !== 'object' ||
       !('finalConfirmationId' in row.snapshot) ||
       typeof row.snapshot.finalConfirmationId !== 'string' ||
       !isUUID(row.snapshot.finalConfirmationId)
     )
-      return { completed: false };
+      return undefined;
     return {
-      completed: true,
       orderId: row.order_id,
-      handoverId,
-      handoverType: 'SALE_PICKUP',
+      handoverId: row.id,
+      completedAt: row.completed_at,
       finalConfirmationId: row.snapshot.finalConfirmationId,
       items,
     };

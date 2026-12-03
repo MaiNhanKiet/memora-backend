@@ -79,6 +79,78 @@ export interface WorkOrderActorRequest {
   workOrderId: string;
 }
 
+export const WORK_ORDER_STATUSES = [
+  'PLANNED',
+  'ASSIGNED',
+  'IN_PROGRESS',
+  'COMPLETED',
+  'CANCELLED',
+] as const;
+export type WorkOrderStatus = (typeof WORK_ORDER_STATUSES)[number];
+
+export interface ListManagedWorkOrdersRequest {
+  actor: VerifiedActor;
+  status?: WorkOrderStatus;
+  jewelerId?: string;
+  hasOpenIncident?: boolean;
+  page: number;
+  limit: number;
+}
+
+export interface ManagedWorkOrderSummary {
+  workOrderId: string;
+  workOrderNo: string;
+  orderId: string;
+  ringItemId: string;
+  attemptId: string;
+  status: string;
+  jewelerId?: string;
+  openIncidentCount: number;
+  createdAt: string;
+}
+
+export interface ListManagedWorkOrdersResponse {
+  items?: ManagedWorkOrderSummary[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export const PRODUCTION_INCIDENT_TYPES = [
+  'MATERIAL_SHORTAGE',
+  'TOLERANCE_FAIL',
+  'OTHER',
+] as const;
+export type ProductionIncidentType = (typeof PRODUCTION_INCIDENT_TYPES)[number];
+
+export interface ReportProductionExceptionRequest extends WorkOrderActorRequest {
+  stepId: string;
+  requestId: string;
+  exceptionType: ProductionIncidentType;
+  evidence: string;
+}
+
+export interface ReportProductionExceptionResponse {
+  exceptionId: string;
+  workOrderId: string;
+  stepId: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface ProductionIncident {
+  exceptionId: string;
+  stepId: string;
+  exceptionType: string;
+  status: string;
+  evidence: string;
+  createdAt: string;
+  reportedBy?: string;
+  reviewedBy?: string;
+  resolvedAt?: string;
+  resolution?: string;
+}
+
 export interface CompleteWorkOrderStepRequest {
   actor: VerifiedActor;
   workOrderId: string;
@@ -94,6 +166,8 @@ export interface ProductionWorkStep {
   sequence: number;
   status: string;
   instructions?: string;
+  blockedByIncident?: boolean;
+  activeIncidentId?: string;
 }
 
 export interface ProductionWorkOrder {
@@ -112,6 +186,11 @@ export interface ProductionWorkOrder {
   templateVariantId: string;
   targetSize: number;
   gemstones?: ProductionWorkGemstone[];
+  incidents?: ProductionIncident[];
+  packageVersion?: number;
+  routeId?: string;
+  routeVersion?: number;
+  jewelerId?: string;
 }
 
 export interface ProductionWorkGemstone {
@@ -186,6 +265,18 @@ export interface WorkOrdersServiceClient {
     request: WorkOrderActorRequest,
     metadata?: Metadata,
   ): Observable<ProductionWorkOrder>;
+  listManagedWorkOrders(
+    request: ListManagedWorkOrdersRequest,
+    metadata?: Metadata,
+  ): Observable<ListManagedWorkOrdersResponse>;
+  getManagedWorkOrder(
+    request: WorkOrderActorRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionWorkOrder>;
+  reportProductionException(
+    request: ReportProductionExceptionRequest,
+    metadata?: Metadata,
+  ): Observable<ReportProductionExceptionResponse>;
 }
 
 export interface WorkOrdersServiceHandler {
@@ -208,6 +299,15 @@ export interface WorkOrdersServiceHandler {
   completeWorkOrder(
     request: WorkOrderActorRequest,
   ): Promise<ProductionWorkOrder>;
+  listManagedWorkOrders(
+    request: ListManagedWorkOrdersRequest,
+  ): Promise<ListManagedWorkOrdersResponse>;
+  getManagedWorkOrder(
+    request: WorkOrderActorRequest,
+  ): Promise<ProductionWorkOrder>;
+  reportProductionException(
+    request: ReportProductionExceptionRequest,
+  ): Promise<ReportProductionExceptionResponse>;
 }
 
 export const FINAL_QC_QUEUE_STATUSES = [
@@ -249,7 +349,7 @@ export interface FinalQcQueueItem {
   certifiedStoneDecisions?: CertifiedStoneDecision[];
 }
 
-export interface ResolveProductionExceptionRequest {
+export interface ResolveScrapExceptionRequest {
   actor: VerifiedActor;
   exceptionId: string;
   decision: 'REMAKE';
@@ -257,7 +357,7 @@ export interface ResolveProductionExceptionRequest {
   certifiedStoneDecisions?: CertifiedStoneDecision[];
 }
 
-export interface ResolveProductionExceptionResponse {
+export interface ResolveScrapExceptionResponse {
   exceptionId: string;
   decision: 'REMAKE';
   sourceAttemptId: string;
@@ -265,6 +365,29 @@ export interface ResolveProductionExceptionResponse {
   workOrderId: string;
   workOrderStatus: string;
 }
+
+export interface ResumeProductionExceptionRequest {
+  actor: VerifiedActor;
+  exceptionId: string;
+  decision: 'RESUME';
+  reason: string;
+  certifiedStoneDecisions?: never;
+}
+
+export interface ResumeProductionExceptionResponse {
+  exceptionId: string;
+  decision: 'RESUME';
+  workOrderId: string;
+  stepId: string;
+  status: 'RESOLVED';
+  resolvedAt: string;
+}
+
+export type ResolveProductionExceptionRequest =
+  ResolveScrapExceptionRequest | ResumeProductionExceptionRequest;
+
+export type ResolveProductionExceptionResponse =
+  ResolveScrapExceptionResponse | ResumeProductionExceptionResponse;
 export interface FinalQcScrapEligibleMaterial extends ProductionWriteOffItem {
   kind: string;
   stepCode: string;
