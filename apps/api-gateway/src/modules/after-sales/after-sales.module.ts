@@ -1,0 +1,34 @@
+import { Module } from '@nestjs/common';
+import { ClientsModule } from '@nestjs/microservices';
+import { AFTER_SALES_PACKAGE } from '@app/contracts';
+import { domainGrpcClientOptions } from '../../common/grpc/domain-grpc';
+import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permission.resolver';
+import { IamClientsModule } from '../iam/clients/iam-clients.module';
+import {
+  AFTER_SALES_GRPC_CLIENT,
+  ClaimsGrpcClient,
+} from './claims/clients/claims-grpc.client';
+import { ClaimsController } from './claims/controllers/claims.controller';
+import { ClaimQueueAccessService } from './claims/services/claim-queue-access.service';
+
+@Module({
+  imports: [
+    IamClientsModule,
+    ClientsModule.registerAsync([
+      domainGrpcClientOptions({
+        name: AFTER_SALES_GRPC_CLIENT,
+        urlConfigKey: 'apiGateway.operationsGrpcUrl',
+        protoPackage: AFTER_SALES_PACKAGE,
+        protoFile: 'operations/v1/after-sales.proto',
+        optional: true,
+      }),
+    ]),
+  ],
+  controllers: [ClaimsController],
+  providers: [
+    ClaimsGrpcClient,
+    ClaimQueueAccessService,
+    IamGrpcPermissionResolver,
+  ],
+})
+export class AfterSalesModule {}

@@ -97,9 +97,10 @@ export class SavePlacementUseCase {
     let status = item.versionStatus;
     if (status !== 'DRAFT') {
       const moved = await this.support.versions.transition({
+        orderId: item.orderId,
+        ringItemId: item.ringItemId,
         ringItemVersionId: item.versionId,
-        toStatus: 'DRAFT',
-        expectedFromStatus: status,
+        transition: 'RETURN_TO_DRAFT',
       });
       status = moved.status;
     }

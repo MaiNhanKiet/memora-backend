@@ -12,10 +12,15 @@ export interface RingItemVersionRef {
   readonly templateVariantId: string;
 }
 
+/** Customer-side review transitions (Commerce RingItemReviewService). */
+export type VersionTransition =
+  'MARK_READY_FOR_REVIEW' | 'SUBMIT_FOR_REVIEW' | 'RETURN_TO_DRAFT';
+
 export interface VersionTransitionInput {
+  readonly orderId: string;
+  readonly ringItemId: string;
   readonly ringItemVersionId: string;
-  readonly toStatus: string;
-  readonly expectedFromStatus: string;
+  readonly transition: VersionTransition;
 }
 
 export interface RingItemVersionPort {
@@ -30,8 +35,8 @@ export interface RingItemVersionPort {
   ): Promise<readonly RingItemVersionRef[] | undefined>;
 
   /**
-   * `OrderingService.TransitionRingItemVersionStatus`. FAILED_PRECONDITION / ABORTED /
-   * NOT_FOUND throw 409 VERSION_STATUS_CONFLICT. Returns the status Commerce reports.
+   * `RingItemReviewService.ApplyRingItemReviewTransition`. A rejected or conflicting
+   * transition throws 409 VERSION_STATUS_CONFLICT. Returns the status Commerce reports.
    */
   transition(
     input: VersionTransitionInput,

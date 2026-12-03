@@ -4,7 +4,36 @@ package memora.commerce.v1;
 
 import "common/v1/actor.proto";
 
+service RingItemReviewService {
+  rpc ApplyRingItemReviewTransition (ApplyRingItemReviewTransitionRequest) returns (ApplyRingItemReviewTransitionResponse);
+}
+
+enum RingItemReviewTransition {
+  RING_ITEM_REVIEW_TRANSITION_UNSPECIFIED = 0;
+  MARK_READY_FOR_REVIEW = 1;
+  SUBMIT_FOR_REVIEW = 2;
+  APPROVE_REVIEW = 3;
+  // READY_FOR_REVIEW or CHANGES_REQUESTED -> DRAFT: the customer edits again.
+  RETURN_TO_DRAFT = 4;
+  // SUBMITTED -> CHANGES_REQUESTED: the Manager asks for changes (PERSO-022).
+  REQUEST_CHANGES = 5;
+}
+
+message ApplyRingItemReviewTransitionRequest {
+  string order_id = 1;
+  string ring_item_id = 2;
+  string ring_item_version_id = 3;
+  RingItemReviewTransition transition = 4;
+}
+
+message ApplyRingItemReviewTransitionResponse {
+  string ring_item_version_id = 1;
+  string status = 2;
+}
+
 service OrderingService {
+  rpc GetOrderProductionContext (GetOrderProductionContextRequest) returns (GetOrderProductionContextResponse);
+  rpc MarkOrderProductionStarted (MarkOrderProductionStartedRequest) returns (OrderHandoverTransitionResponse);
   rpc CreateOrder (CreateOrderRequest) returns (CreateOrderResponse);
   rpc ListOrders (ListOrdersRequest) returns (ListOrdersResponse);
   rpc GetOrderById (GetOrderByIdRequest) returns (GetOrderByIdResponse);
@@ -17,8 +46,7 @@ service OrderingService {
   rpc UpdateCurrentRingItemVersion (UpdateCurrentRingItemVersionRequest) returns (UpdateCurrentRingItemVersionResponse);
   rpc ListOrderQuotes (ListOrderQuotesRequest) returns (ListOrderQuotesResponse);
   rpc GetOrderPersonalizationContext (GetOrderPersonalizationContextRequest) returns (GetOrderPersonalizationContextResponse);
-  // D-P-20: Ring Item Version lifecycle, internal (Operations personalization).
-  rpc TransitionRingItemVersionStatus (TransitionRingItemVersionStatusRequest) returns (RingItemVersionStatusResponse);
+  // D-P-20: new version for an approved change request, internal (Operations personalization).
   rpc CreateRingItemVersionFromCurrent (CreateRingItemVersionFromCurrentRequest) returns (RingItemVersionStatusResponse);
   rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
   rpc CreateFinalQuote (CreateFinalQuoteRequest) returns (FullQuoteDetail);
@@ -39,6 +67,95 @@ service OrderingService {
   rpc ProcessPayosWebhook (PayosWebhookRequest) returns (PayosWebhookResponse);
   rpc ReconcilePaymentTransaction (ReconcilePaymentTransactionRequest) returns (PaymentTransactionDetail);
   rpc CreateClaimPaymentLink (CreateClaimPaymentLinkRequest) returns (PaymentLinkResponse);
+  rpc GetPickupOrderContext (GetPickupOrderContextRequest) returns (GetPickupOrderContextResponse);
+  rpc GetOrderDeliveryContext (GetOrderDeliveryContextRequest) returns (GetOrderDeliveryContextResponse);
+  rpc MarkOrderReadyForHandover (MarkOrderReadyForHandoverRequest) returns (OrderHandoverTransitionResponse);
+  rpc CompleteOrderAfterHandover (CompleteOrderAfterHandoverRequest) returns (OrderHandoverTransitionResponse);
+}
+
+message GetPickupOrderContextRequest {
+  string order_id = 1;
+}
+
+message GetOrderDeliveryContextRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+
+message OrderDeliveryAddress {
+  string street = 1;
+  string city = 2;
+  optional string ward = 3;
+  optional string district = 4;
+}
+
+message GetOrderDeliveryContextResponse {
+  string order_id = 1;
+  string final_confirmation_id = 2;
+  string recipient_name = 3;
+  string recipient_phone = 4;
+  OrderDeliveryAddress address = 5;
+}
+
+message GetOrderProductionContextRequest {
+  string order_id = 1;
+}
+
+message ProductionOrderRing {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+  string ring_template_id = 3;
+  string template_variant_id = 4;
+  double standard_size = 5;
+  double target_size = 6;
+  repeated ProductionOrderGemstone gemstones = 7;
+}
+
+message ProductionOrderGemstone {
+  string gemstone_option_id = 1;
+  optional string certified_gemstone_id = 2;
+  int32 quantity = 3;
+}
+
+message GetOrderProductionContextResponse {
+  string status = 1;
+  string final_confirmation_id = 2;
+  string final_quote_id = 3;
+  repeated ProductionOrderRing items = 4;
+}
+
+message MarkOrderProductionStartedRequest {
+  string order_id = 1;
+  string work_order_id = 2;
+}
+message PickupOrderRingVersion {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+}
+message GetPickupOrderContextResponse {
+  string order_id = 1;
+  string status = 2;
+  string fulfillment_mode = 3;
+  string owner_identity_id = 4;
+  optional string recipient_name = 5;
+  optional string final_confirmation_id = 6;
+  repeated PickupOrderRingVersion items = 7;
+  bool final_payment_satisfied = 8;
+  bool invoice_issued = 9;
+  bool all_none = 10;
+}
+message MarkOrderReadyForHandoverRequest {
+  string order_id = 1;
+  string final_confirmation_id = 2;
+}
+message CompleteOrderAfterHandoverRequest {
+  string order_id = 1;
+  string ring_item_id = 2;
+  string handover_id = 3;
+}
+message OrderHandoverTransitionResponse {
+  string order_id = 1;
+  string status = 2;
 }
 
 message OrderPreP1Acknowledgement {
@@ -131,6 +248,22 @@ message RingItemSummary {
   bool memory_enabled = 12;
 }
 
+message PendingOrderPayment {
+  string transaction_id = 1;
+  optional string expires_at = 2;
+}
+
+message OrderNextPayment {
+  string stage = 1;
+  double amount_due = 2;
+  double paid_amount = 3;
+  double order_total = 4;
+  string currency = 5;
+  bool can_pay = 6;
+  PendingOrderPayment pending_attempt = 7;
+  optional string expires_at = 8;
+}
+
 message GetOrderByIdResponse {
   string id = 1;
   string order_no = 2;
@@ -145,6 +278,8 @@ message GetOrderByIdResponse {
   repeated RingItemSummary items = 11;
   string created_at = 12;
   string updated_at = 13;
+  OrderNextPayment next_payment = 14;
+  optional bool final_payment_satisfied = 15;
 }
 
 message GetOrderTimelineRequest {
@@ -211,6 +346,14 @@ message GetRingItemDetailsResponse {
   repeated RingItemGemstoneDetail gemstones = 14;
   string created_at = 15;
   optional string maintenance_plan = 16;
+  repeated RingItemReplacementCertificate replacement_certificates = 17;
+}
+message RingItemReplacementCertificate {
+  string gemstone_slot_id = 1;
+  string locked_certificate_provider = 2;
+  string locked_certificate_number = 3;
+  string certificate_provider = 4;
+  string certificate_number = 5;
 }
 
 // -----------------------------------------------------------------------------
@@ -278,6 +421,7 @@ message GetAdminOrderDetailsResponse {
   string cancellation_reason = 15;
   string created_at = 16;
   string updated_at = 17;
+  optional string attention_reason = 18;
 }
 
 message UpdateOrderStatusRequest {
@@ -565,14 +709,6 @@ message GetOrderPersonalizationContextResponse {
 // STATUS_MISMATCH. A repeat of an applied call returns changed = false (idempotent).
 // -----------------------------------------------------------------------------
 
-message TransitionRingItemVersionStatusRequest {
-  string ring_item_version_id = 1;
-  string to_status = 2;
-  // When set, the version must still be in this status (unless already in to_status).
-  optional string expected_from_status = 3;
-  optional string reason = 4;
-}
-
 message CreateRingItemVersionFromCurrentRequest {
   string ring_item_id = 1;
   // Must be the current version; READY_FOR_REVIEW, SUBMITTED, MANAGER_APPROVED or CHANGES_REQUESTED.
@@ -658,6 +794,7 @@ message GetPaymentReceiptRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string order_id = 2;
   string transaction_id = 3;
+  optional bool include_pdf = 4;
 }
 
 message PaymentReceiptDetail {
@@ -672,11 +809,13 @@ message PaymentReceiptDetail {
   string completed_at = 9;
   string recipient_name = 10;
   string issued_at = 11;
+  optional bytes pdf_bytes = 12;
 }
 
 message GetOrderInvoiceRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string order_id = 2;
+  optional bool include_pdf = 3;
 }
 
 message InvoiceItemSummary {
@@ -709,6 +848,7 @@ message OrderInvoiceDetail {
   string delivery_address_json = 12;
   repeated InvoiceItemSummary items = 13;
   repeated InvoicePaymentRecord payment_transactions = 14;
+  optional bytes pdf_bytes = 15;
 }
 
 message CreateRefundRequestMessage {
@@ -717,6 +857,8 @@ message CreateRefundRequestMessage {
   string reason = 3;
   string notes = 4;
   string staff_user_id = 5;
+  optional string claim_id = 6;
+  memora.common.v1.VerifiedActor actor = 7;
 }
 
 message CreateRefundResponse {
@@ -786,6 +928,7 @@ message PayosWebhookResponse {
   string transaction_id = 3;
   string status = 4;
   string order_id = 5;
+  bool applied = 6;
 }
 
 message ReconcilePaymentTransactionRequest {

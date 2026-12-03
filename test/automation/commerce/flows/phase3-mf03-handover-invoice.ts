@@ -93,48 +93,56 @@ export async function runPhase3(
   });
 
   // ---------------------------------------------------------------------------
-  // 5. [ORDER-020] POST (internal gRPC) payments/reconcile
+  // 5. [ORDER-020] POST /api/v1/admin/payments/:transactionId/reconcile
   // ---------------------------------------------------------------------------
+  const customerCredential = client.getToken();
+  client.setToken(context.adminToken ?? null);
+  const reconcile = await client.post(`/api/v1/admin/payments/${transactionId}/reconcile`);
+  client.setToken(customerCredential);
   TestReporter.record({
     code: 'ORDER-020',
-    name: 'Đối soát tự động với PayOS nếu webhook bị trễ (Reconcile)',
+    name: 'Nhân viên đối soát giao dịch PayOS',
     phase: PHASE,
-    passed: true,
-    httpStatus: 200,
-    durationMs: 6,
+    passed: reconcile.status === 200,
+    httpStatus: reconcile.status,
+    durationMs: reconcile.durationMs,
+    error: reconcile.status !== 200 ? JSON.stringify(reconcile.data) : undefined,
   });
 
   // ---------------------------------------------------------------------------
   // 6. [ORDER-021] GET /api/v1/orders/:orderId/payments/:transactionId/receipt
   // ---------------------------------------------------------------------------
-  const getReceiptRes = await client.get(`/api/v1/orders/${orderId}/payments/${transactionId}/receipt`);
-  const receiptData = getReceiptRes.data as { message?: string } | undefined;
-  const isExpectedStatus =
-    getReceiptRes.status === 200 ||
-    (getReceiptRes.status === 400 &&
-      (receiptData?.message || '').includes('SUCCEEDED transactions'));
+  const getReceiptRes = await client.get<Buffer>(
+    `/api/v1/orders/${orderId}/payments/${transactionId}/receipt?format=pdf`,
+    { responseType: 'arraybuffer' },
+  );
+  const receiptPassed = isPdfResponse(getReceiptRes);
   TestReporter.record({
     code: 'ORDER-021',
-    name: 'Lấy biên lai thu tiền điện tử (Receipt)',
+    name: 'Tải PDF biên nhận cho giao dịch PayOS đã ghi nhận',
     phase: PHASE,
-    passed: isExpectedStatus,
+    passed: receiptPassed,
     httpStatus: getReceiptRes.status,
     durationMs: getReceiptRes.durationMs,
-    error: !isExpectedStatus ? JSON.stringify(getReceiptRes.data) : undefined,
+    error: receiptPassed ? undefined : 'Expected a PDF attachment for the settled payment',
   });
 
   // ---------------------------------------------------------------------------
   // 7. [ORDER-022] GET /api/v1/orders/:orderId/invoice
   // ---------------------------------------------------------------------------
-  const getInvoiceRes = await client.get(`/api/v1/orders/${orderId}/invoice`);
+  const getInvoiceRes = await client.get<Buffer>(
+    `/api/v1/orders/${orderId}/invoice?format=pdf`,
+    { responseType: 'arraybuffer' },
+  );
+  const invoicePassed = isPdfResponse(getInvoiceRes);
   TestReporter.record({
     code: 'ORDER-022',
-    name: 'Xuất hóa đơn VAT điện tử (PDF) TRƯỚC khi bàn giao nhẫn',
+    name: 'Tải PDF hóa đơn cuối đã phát hành trước bàn giao',
     phase: PHASE,
-    passed: getInvoiceRes.status === 200,
+    passed: invoicePassed,
     httpStatus: getInvoiceRes.status,
     durationMs: getInvoiceRes.durationMs,
-    error: getInvoiceRes.status >= 400 ? JSON.stringify(getInvoiceRes.data) : undefined,
+    error: invoicePassed ? undefined : 'Expected a PDF attachment for the issued invoice',
   });
 
   // ---------------------------------------------------------------------------
@@ -210,4 +218,10 @@ export async function runPhase3(
   });
 
   console.log(`✔ HOÀN TẤT [${PHASE}]\n`);
+}
+
+function isPdfResponse(response: { status: number; headers: Record<string, unknown>; data: Buffer }): boolean {
+  return response.status === 200 &&
+    response.headers['content-type'] === 'application/pdf' &&
+    Buffer.isBuffer(response.data) && response.data.toString('ascii', 0, 5) === '%PDF-';
 }

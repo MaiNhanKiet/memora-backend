@@ -95,7 +95,10 @@ export interface ListCertifiedGemstoneAvailabilityRequest {
 }
 
 export interface ListCertifiedGemstoneAvailabilityResponse {
-  items: CertifiedGemstoneResponse[];
+  items: Pick<
+    CertifiedGemstoneResponse,
+    'id' | 'gemstoneOptionId' | 'certificateProvider' | 'status'
+  >[];
   total: number;
 }
 
@@ -129,6 +132,7 @@ export interface InventoryMovementResponse {
 }
 
 export interface ListInventoryMovementsRequest {
+  productionAttemptId?: string;
   stockLotId?: string;
   certifiedGemstoneId?: string;
   movementType?: string;
@@ -200,6 +204,18 @@ export interface ReleaseInventoryRequest {
 }
 
 export interface InventoryServiceClient {
+  allocateProductionMaterials(
+    request: AllocateProductionMaterialsRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionMaterialAllocations>;
+  consumeProductionMaterials(
+    request: ConsumeProductionMaterialsRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionMaterialAllocations>;
+  writeOffProductionMaterials(
+    request: WriteOffProductionMaterialsRequest,
+    metadata?: Metadata,
+  ): Observable<WriteOffProductionMaterialsResponse>;
   listRingBlankStocks(
     request: ListRingBlankStocksRequest,
     metadata?: Metadata,
@@ -266,7 +282,109 @@ export interface InventoryServiceClient {
   ): Observable<AllocationResponse>;
 }
 
+export interface AllocateProductionMaterialsRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+  attemptId: string;
+  lockId: string;
+  postScrap?: PostScrapAllocation;
+}
+
+export const CERTIFIED_STONE_RECOVERY_ACTIONS = [
+  'REUSE_ORIGINAL',
+  'REPLACE_EQUIVALENT',
+] as const;
+
+export interface CertifiedStoneDecision {
+  sourceAllocationId: string;
+  action: (typeof CERTIFIED_STONE_RECOVERY_ACTIONS)[number];
+  inspectionNote: string;
+  certificateNumber: string;
+  replacementGemstoneId?: string;
+}
+
+export interface PostScrapAllocation {
+  exceptionId: string;
+  sourceAttemptId: string;
+  finalConfirmationId: string;
+  writeOffs: ProductionWriteOffMovement[];
+  certifiedStoneDecisions?: CertifiedStoneDecision[];
+}
+
+export interface ConsumeProductionMaterialsRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  attemptId: string;
+  allocationIds: string[];
+}
+
+export interface ProductionWriteOffItem {
+  allocationId: string;
+  quantity: number;
+}
+
+export interface ProductionWriteOffMovement extends ProductionWriteOffItem {
+  movementId: string;
+}
+
+export interface WriteOffProductionMaterialsRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+  finalConfirmationId: string;
+  attemptId: string;
+  qcResultId: string;
+  reason: string;
+  evidenceNote: string;
+  materials: ProductionWriteOffItem[];
+}
+
+export interface WriteOffProductionMaterialsResponse {
+  attemptId: string;
+  qcResultId: string;
+  writeOffs: ProductionWriteOffMovement[];
+}
+
+export interface ProductionMaterialAllocation {
+  allocationId: string;
+  kind: string;
+  quantity: number;
+  certifiedGemstoneId?: string;
+  certifiedStone?: CertifiedStoneAllocationProof;
+}
+
+export interface ReplacementCertificate {
+  gemstoneSlotId: string;
+  lockedCertificateProvider: string;
+  lockedCertificateNumber: string;
+  certificateProvider: string;
+  certificateNumber: string;
+}
+
+export interface CertifiedStoneAllocationProof extends ReplacementCertificate {
+  sourceAllocationId: string;
+  lockedGemstoneId: string;
+  certifiedGemstoneId: string;
+}
+
+export interface ProductionMaterialAllocations {
+  allocations: ProductionMaterialAllocation[];
+}
+
 export interface InventoryServiceHandler {
+  allocateProductionMaterials(
+    request: AllocateProductionMaterialsRequest,
+  ): Promise<ProductionMaterialAllocations>;
+  consumeProductionMaterials(
+    request: ConsumeProductionMaterialsRequest,
+  ): Promise<ProductionMaterialAllocations>;
+  writeOffProductionMaterials(
+    request: WriteOffProductionMaterialsRequest,
+  ): Promise<WriteOffProductionMaterialsResponse>;
   listRingBlankStocks(
     request: ListRingBlankStocksRequest,
   ): Promise<ListRingBlankStocksResponse>;

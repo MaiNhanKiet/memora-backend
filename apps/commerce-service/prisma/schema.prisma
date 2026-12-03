@@ -242,6 +242,7 @@ model certified_gemstones {
   allocations               allocations[]
   gemstone_options          gemstone_options      @relation(fields: [gemstone_option_id], references: [id], onUpdate: Restrict, map: "inventory_certified_gemstones_gemstone_option_id_fk")
   inventory_movements       inventory_movements[]
+  ring_item_version_gemstones ring_item_version_gemstones[]
   price_items               price_items?
 
   @@unique([certificate_provider, certificate_number], map: "inventory_certified_gemstones_certificate_provider_c_4247bcd7")
@@ -337,6 +338,7 @@ model orders {
   payment_transactions                   payment_transactions[]
   quotes_quotes_order_idToorders         quotes[]               @relation("quotes_order_idToorders")
   ring_items                             ring_items[]
+  sales_document_jobs                    sales_document_jobs[]
 
   @@schema("ordering")
 }
@@ -373,6 +375,7 @@ model payment_transactions {
   quotes                     quotes?                    @relation(fields: [quote_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "ordering_payment_transactions_quote_id_fk")
   payment_transactions       payment_transactions?      @relation("payment_transactionsTopayment_transactions", fields: [related_transaction_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "ordering_payment_transactions_related_transaction_id_fk")
   other_payment_transactions payment_transactions[]     @relation("payment_transactionsTopayment_transactions")
+  sales_document_job         sales_document_jobs?
 
   @@unique([provider, provider_order_code], map: "ordering_payment_transactions_provider_provider_orde_85beb578", where: raw("(provider_order_code IS NOT NULL)"))
   @@unique([provider, provider_transaction_id], map: "ordering_payment_transactions_provider_provider_tran_de04a9cd", where: raw("(provider_transaction_id IS NOT NULL)"))
@@ -380,6 +383,24 @@ model payment_transactions {
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model sales_document_jobs {
+  id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  document_kind   String                @db.VarChar(10)
+  order_id        String                @db.Uuid
+  transaction_id  String?               @unique(map: "sales_document_jobs_transaction_uq") @db.Uuid
+  run_at          DateTime              @default(now()) @db.Timestamptz(6)
+  lease_id        String?               @db.Uuid
+  attempt_count   Int                   @default(0)
+  published_at    DateTime?             @db.Timestamptz(6)
+  snapshot        Json?
+  order           orders                @relation(fields: [order_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "sales_document_jobs_order_fk")
+  transaction     payment_transactions? @relation(fields: [transaction_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "sales_document_jobs_transaction_fk")
+
+  @@unique([order_id], map: "sales_document_jobs_invoice_uq", where: raw("((document_kind)::text = 'INVOICE'::text)"))
+  @@index([run_at, id], map: "sales_document_jobs_pending_idx", where: raw("(published_at IS NULL)"))
+  @@schema("ordering")
+}
+
 model quote_items {
   id                String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   quote_id          String          @db.Uuid
@@ -442,6 +463,8 @@ model ring_item_version_gemstones {
   ring_item_version_id String             @db.Uuid
   gemstone_slot_id     String             @db.Uuid
   gemstone_option_id   String             @db.Uuid
+  certified_gemstone_id String?             @db.Uuid
+  certified_gemstone   certified_gemstones? @relation(fields: [certified_gemstone_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "ordering_ring_item_version_gemstones_certified_gemstone_id_fk")
   created_at           DateTime           @default(now()) @db.Timestamptz(6)
   gemstone_options     gemstone_options   @relation(fields: [gemstone_option_id], references: [id], onUpdate: Restrict, map: "ordering_ring_item_version_gemstones_gemstone_option_id_fk")
   gemstone_slots       gemstone_slots     @relation(fields: [gemstone_slot_id], references: [id], onUpdate: Restrict, map: "ordering_ring_item_version_gemstones_gemstone_slot_id_fk")

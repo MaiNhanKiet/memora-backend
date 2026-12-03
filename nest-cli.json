@@ -72,7 +72,8 @@
       "sourceRoot": "apps/commerce-service/src",
       "compilerOptions": {
         "webpackConfigPath": "apps/commerce-service/webpack.config.js",
-        "tsConfigPath": "apps/commerce-service/tsconfig.app.json"
+        "tsConfigPath": "apps/commerce-service/tsconfig.app.json",
+        "assets": ["modules/ordering/ordering-core/assets/fonts/*"]
       }
     },
     "operations-service": {

@@ -1,6 +1,24 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsIn, ValidateIf } from 'class-validator';
+
+export class SalesDocumentQueryDto {
+  @ApiPropertyOptional({
+    enum: ['pdf'],
+    description: 'Download the PDF instead of its JSON details',
+  })
+  @ValidateIf(
+    (_dto: SalesDocumentQueryDto, value: unknown) => value !== undefined,
+  )
+  @IsIn(['pdf'])
+  format?: 'pdf';
+}
 
 export class PaymentReceiptDetailDto {
+  @ApiProperty({
+    example:
+      '/api/v1/orders/{orderId}/payments/{transactionId}/receipt?format=pdf',
+  })
+  downloadUrl!: string;
   @ApiProperty({ example: 'REC-ORD-123-P1-A1' })
   receiptNo!: string;
 
@@ -67,6 +85,8 @@ export class InvoicePaymentRecordDto {
 }
 
 export class OrderInvoiceDetailDto {
+  @ApiProperty({ example: '/api/v1/orders/{orderId}/invoice?format=pdf' })
+  downloadUrl!: string;
   @ApiProperty({ example: 'INV-ORD-20261115-A1B2' })
   invoiceNo!: string;
 
@@ -76,7 +96,7 @@ export class OrderInvoiceDetailDto {
   @ApiProperty({ example: 'ORD-20261115-A1B2' })
   orderNo!: string;
 
-  @ApiProperty({ example: 'AWAITING_CUSTOMER_CONFIRMATION' })
+  @ApiProperty({ example: 'AWAITING_FINAL_CONFIRMATION' })
   status!: string;
 
   @ApiProperty({ example: '2026-11-15T09:00:00.000Z' })

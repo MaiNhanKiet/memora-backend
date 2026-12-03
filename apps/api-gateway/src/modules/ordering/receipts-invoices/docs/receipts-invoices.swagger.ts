@@ -1,80 +1,81 @@
-import { applyDecorators } from '@nestjs/common';
+import { applyDecorators, type Type } from '@nestjs/common';
 import {
-  ApiBearerAuth,
-  ApiHeader,
+  ApiExtraModels,
   ApiOperation,
   ApiParam,
   ApiResponse,
+  getSchemaPath,
 } from '@nestjs/swagger';
-import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import { DEFAULT_SUCCESS_MESSAGE } from '@app/common';
+import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
 import { OrderInvoiceDetailDto, PaymentReceiptDetailDto } from '../dto';
 
-const bearer = ApiBearerAuth('bearer');
-const guestSessionHeader = ApiHeader({
-  name: 'x-guest-session-id',
-  description: 'Anonymous guest session UUID',
-  required: false,
-});
-const unauthorized = ApiResponse({
-  status: 401,
-  description: 'Missing or invalid access token',
-});
-const forbidden = (reason?: string) =>
-  ApiResponse({
-    status: 403,
-    description: reason ?? 'Caller lacks required role or ownership',
-  });
-const notFound = (resource: string) =>
-  ApiResponse({
-    status: 404,
-    description: `${resource} not found`,
-  });
+function ApiSalesDocumentResponse(type: Type<unknown>) {
+  return applyDecorators(
+    ApiExtraModels(type),
+    ApiResponse({
+      status: 200,
+      description:
+        'Issued document details by default, PDF attachment with format=pdf',
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['statusCode', 'message', 'data'],
+            properties: {
+              statusCode: { type: 'number', example: 200 },
+              message: { type: 'string', example: DEFAULT_SUCCESS_MESSAGE },
+              data: { $ref: getSchemaPath(type) },
+            },
+          },
+        },
+        'application/pdf': { schema: { type: 'string', format: 'binary' } },
+      },
+    }),
+    ApiResponse({
+      status: 403,
+      description: 'Caller has no verified customer identity',
+    }),
+    ApiResponse({
+      status: 404,
+      description: 'Order or issued document not found',
+    }),
+    ApiResponse({ status: 503, description: 'PDF is temporarily unavailable' }),
+  );
+}
 
 export function ApiGetPaymentReceiptDocs() {
   return applyDecorators(
-    bearer,
-    guestSessionHeader,
+    ApiAllowGuest({ verified: true }),
     ApiOperation({
-      summary: '[ORDER-021] Get Immutable Payment Receipt',
+      summary: '[ORDER-021] Get Immutable PayOS Payment Receipt',
       description:
-        'Retrieves official electronic payment receipt with immutable receipt_no for a completed payment.',
+        'The order owner can read or download the receipt for an issued PayOS payment.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiParam({
       name: 'transactionId',
-      description: 'Transaction UUID',
+      description: 'Payment transaction UUID',
       type: String,
     }),
-    ApiSuccessResponse({
-      type: PaymentReceiptDetailDto,
-      description: 'Payment receipt returned successfully',
-    }),
+    ApiSalesDocumentResponse(PaymentReceiptDetailDto),
     ApiResponse({
       status: 400,
-      description: 'Receipt is only available for SUCCEEDED transactions',
+      description: 'Invalid UUID or format, or payment cannot have a receipt',
     }),
-    unauthorized,
-    forbidden('Caller does not own this receipt'),
-    notFound('Payment transaction or order'),
   );
 }
 
 export function ApiGetOrderInvoiceDocs() {
   return applyDecorators(
-    bearer,
-    guestSessionHeader,
+    ApiAllowGuest({ verified: true }),
     ApiOperation({
-      summary: '[ORDER-022] Get Order Invoice / Summary',
+      summary: '[ORDER-022] Get Issued Order Invoice',
       description:
-        'Retrieves comprehensive order invoice breakdown with invoice_no, total, totalPaid, remaining, and items.',
+        'The order owner can read or download the invoice issued after final payment is satisfied and before handover.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
-    ApiSuccessResponse({
-      type: OrderInvoiceDetailDto,
-      description: 'Order invoice returned successfully',
-    }),
-    unauthorized,
-    forbidden('Caller does not own this order invoice'),
-    notFound('Order'),
+    ApiSalesDocumentResponse(OrderInvoiceDetailDto),
+    ApiResponse({ status: 400, description: 'Invalid order UUID or format' }),
   );
 }
