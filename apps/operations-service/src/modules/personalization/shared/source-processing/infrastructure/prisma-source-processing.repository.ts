@@ -72,6 +72,18 @@ export class PrismaSourceProcessingRepository implements SourceProcessingReposit
     };
   }
 
+  async isConsentAccepted(sourceId: string): Promise<boolean> {
+    const consent = await this.prisma.consents.findFirst({
+      where: {
+        personalization_source_id: sourceId,
+        status: 'ACCEPTED',
+        revoked_at: null,
+      },
+      select: { id: true },
+    });
+    return consent !== null;
+  }
+
   startProcessing(sourceId: string, now: Date): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {
       const row = await tx.personalization_sources.findFirst({

@@ -40,6 +40,8 @@ export const FailureCode = {
   WORKER_UNAUTHORIZED: 'WORKER_UNAUTHORIZED',
   WAVECODE_EXHAUSTED: 'WAVECODE_EXHAUSTED',
   SOURCE_INVALID: 'SOURCE_INVALID',
+  /** The consent of the source was revoked before the job wrote its result. */
+  CONSENT_NOT_ACCEPTED: 'CONSENT_NOT_ACCEPTED',
 } as const;
 
 /** The job could not be queued (Redis down): nothing was processed, a retry costs nothing. */

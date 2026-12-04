@@ -42,6 +42,15 @@ export interface PlacementRepository {
     ownerCustomerIdentityId: string,
   ): Promise<BoundSourceRecord | undefined>;
 
+  /**
+   * True when an ACCEPTED (not revoked) consent of `ownerCustomerIdentityId` covers
+   * `ringItemId` and is linked to the source that is actively bound to that ring item.
+   */
+  hasAcceptedConsent(
+    ringItemId: string,
+    ownerCustomerIdentityId: string,
+  ): Promise<boolean>;
+
   findPlacement(
     ringItemVersionId: string,
   ): Promise<PlacementRecord | undefined>;
