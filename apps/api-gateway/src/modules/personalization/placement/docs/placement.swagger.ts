@@ -76,10 +76,10 @@ export function ApiSavePlacementDocs() {
   return applyDecorators(
     ApiOperation({
       summary: '[PERSO-016] Save the placement of a ring item',
-      description: `${AUTH} Saves (replaces) the single placement of the current version. Allowed while the version is DRAFT, CHANGES_REQUESTED or READY_FOR_REVIEW; the last two move the version back to DRAFT first. A SOUNDWAVE body carries only segmentStartMs.`,
+      description: `${AUTH} Saves (replaces) the single placement of the current version. Allowed while the version is DRAFT, CHANGES_REQUESTED or READY_FOR_REVIEW. READY_FOR_REVIEW moves the version back to DRAFT first. CHANGES_REQUESTED (Manager asked for changes) keeps the old version as history and creates a new version N+1 (DRAFT, current) that the placement is saved on; read ringItemVersionId in the response to follow it. Optional expectedVersionId guards against editing a stale version. A SOUNDWAVE body carries only segmentStartMs.`,
     }),
     ...common(
-      `${PLACEMENT_CONFLICTS}, VERSION_STATUS_CONFLICT, or CONSENT_NOT_ACCEPTED (consent revoked or not accepted)`,
+      `${PLACEMENT_CONFLICTS}, VERSION_STATUS_CONFLICT, VERSION_NOT_CURRENT (expectedVersionId is not the current version, or the version changed while saving) or CONSENT_NOT_ACCEPTED (consent revoked or not accepted)`,
     ),
     ApiResponse({
       status: 422,
