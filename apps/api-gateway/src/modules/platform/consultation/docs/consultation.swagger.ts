@@ -91,7 +91,7 @@ export function ApiClaimGuestAiConversationsDocs() {
     ApiOperation({
       summary: '[AI-005] Move my guest conversations to my account',
       description:
-        'Call once right after sign-in or registration, with the Bearer token AND the X-Guest-Session token the browser chatted with as a guest. IAM validates the guest token; every conversation of that guest session moves to the signed-in user (messages included) and then shows in AI-004. Idempotent: a second call returns claimedCount 0. Drop the guest token afterwards.',
+        'Call once right after sign-in or registration, with the Bearer token AND the X-Guest-Session token the browser chatted with as a guest. IAM validates the guest token; every conversation of that guest session moves to the signed-in user (messages included) and then shows in AI-004. Idempotent: a second call returns claimedCount 0. Keep the guest token until the guest cart has also been moved to the account (call both right after sign-in, in parallel); drop it only when both succeed.',
     }),
     ApiSuccessResponse({
       type: ClaimGuestAiConversationsResponseDto,
