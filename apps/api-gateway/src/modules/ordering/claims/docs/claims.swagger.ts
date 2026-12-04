@@ -19,7 +19,7 @@ const unauthorized = ApiResponse({
 });
 const forbidden = ApiResponse({
   status: 403,
-  description: 'Caller lacks required role or ownership',
+  description: 'Caller lacks the required permission or ownership',
 });
 const notFound = (resource: string) =>
   ApiResponse({

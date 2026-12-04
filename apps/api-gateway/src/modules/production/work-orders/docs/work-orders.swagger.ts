@@ -32,7 +32,7 @@ function workOrderDocs(
     ApiBadRequestResponse({ description: 'Invalid production inputs' }),
     ApiUnauthorizedResponse({ description: 'Authentication is required' }),
     ApiForbiddenResponse({
-      description: 'The required role or permission is missing',
+      description: 'The required permission is missing',
     }),
     ApiNotFoundResponse({ description: 'Work order or step not found' }),
     ApiConflictResponse({
