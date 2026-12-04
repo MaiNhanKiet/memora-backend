@@ -166,7 +166,7 @@ export class CompleteSoundwaveUploadUseCase {
   }
 
   /**
-   * Missing object: 422 and the row stays PENDING so the client can PUT again. Any other
+   * Missing object: 422 UPLOAD_FILE_MISSING and the row stays PENDING so the client can PUT again. Any other
    * mismatch removes the object and the row (DELETED / UPLOAD_INVALID): start over.
    */
   private async verifyObject(
@@ -195,7 +195,9 @@ export class CompleteSoundwaveUploadUseCase {
       tooLarge = true;
     }
     if (bytes === undefined && !tooLarge) {
-      throw soundwaveUploadErrors.invalid(SoundwaveUploadReason.UPLOAD_INVALID);
+      throw soundwaveUploadErrors.invalid(
+        SoundwaveUploadReason.UPLOAD_FILE_MISSING,
+      );
     }
 
     const valid =

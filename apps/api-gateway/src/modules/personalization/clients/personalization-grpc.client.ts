@@ -94,8 +94,11 @@ const FAILED_PRECONDITION_MESSAGE = 'Failed precondition';
 /** PERSO-010: the uploaded object failed verification. Sent as INVALID_ARGUMENT, answered 422. */
 const UPLOAD_INVALID_REASON = 'UPLOAD_INVALID';
 /** PERSO-038: the worker refused the crop. Sent as INVALID_ARGUMENT, answered 422. */
+/** PERSO-010: the object is not in storage yet; the upload stays PENDING. INVALID_ARGUMENT, answered 422. */
+const UPLOAD_FILE_MISSING_REASON = 'UPLOAD_FILE_MISSING';
 const UNPROCESSABLE_REASONS: readonly string[] = [
   UPLOAD_INVALID_REASON,
+  UPLOAD_FILE_MISSING_REASON,
   'ERASE_AREA_TOO_LARGE',
   'FRAME_COVERAGE_TOO_LOW',
 ];
