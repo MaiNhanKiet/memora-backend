@@ -10,7 +10,7 @@ const unauthorized = ApiResponse({
 });
 const forbidden = ApiResponse({
   status: 403,
-  description: 'Caller lacks required role or ownership',
+  description: 'Caller lacks the required permission',
 });
 
 export function ApiListRingBlankStocksDocs() {
@@ -18,7 +18,7 @@ export function ApiListRingBlankStocksDocs() {
     ApiOperation({
       summary: '[INVEN-001] List Ring Blank Stocks',
       description:
-        'Requires INVENTORY_VIEW permission / MANAGER role. Lists inventory stock lots for ring blanks with quantities and locations.',
+        'Requires permission `INVENTORY_MANAGE`. Lists inventory stock lots for ring blanks with quantities and locations.',
     }),
     bearer,
     ApiSuccessResponse({
@@ -36,7 +36,7 @@ export function ApiReceiveRingBlankStockDocs() {
     ApiOperation({
       summary: '[INVEN-002] Receive Ring Blank Stock',
       description:
-        'Requires INVENTORY_RECEIVE permission / MANAGER role. Records incoming physical ring blanks, creates or updates stock lot, and appends RECEIPT movement ledger entry.',
+        'Requires permission `INVENTORY_MANAGE`. Records incoming physical ring blanks, creates or updates stock lot, and appends RECEIPT movement ledger entry.',
     }),
     bearer,
     ApiSuccessResponse({

@@ -21,7 +21,7 @@ const unauthorized = ApiResponse({
 const forbidden = (reason?: string) =>
   ApiResponse({
     status: 403,
-    description: reason ?? 'Caller lacks staff/admin role',
+    description: reason ?? 'Caller lacks the required permission',
   });
 const notFound = (resource: string) =>
   ApiResponse({
@@ -45,7 +45,7 @@ export function ApiListAdminOrdersDocs() {
     }),
     ApiResponse({ status: 400, description: 'Invalid query filters' }),
     unauthorized,
-    forbidden('Caller lacks staff/admin role'),
+    forbidden('Caller lacks the required permission'),
   );
 }
 
@@ -63,7 +63,7 @@ export function ApiGetAdminOrderDetailsDocs() {
       description: 'Admin order details returned successfully',
     }),
     unauthorized,
-    forbidden('Caller lacks staff/admin role'),
+    forbidden('Caller lacks the required permission'),
     notFound('Order'),
   );
 }
@@ -86,7 +86,7 @@ export function ApiUpdateOrderStatusDocs() {
       description: 'Invalid state machine transition',
     }),
     unauthorized,
-    forbidden('Caller lacks staff/admin role'),
+    forbidden('Caller lacks the required permission'),
     notFound('Order'),
   );
 }
@@ -115,7 +115,7 @@ export function ApiCreateFinalQuoteDocs() {
         'The order or its ring versions are not ready for a final quote',
     }),
     unauthorized,
-    forbidden('Caller lacks staff/admin role'),
+    forbidden('Caller lacks the required permission'),
     notFound('Order'),
   );
 }
@@ -145,7 +145,7 @@ export function ApiUpdateFinalQuoteDocs() {
         'The quote is stale or the order or its ring versions are not ready',
     }),
     unauthorized,
-    forbidden('Caller lacks staff/admin role'),
+    forbidden('Caller lacks the required permission'),
     notFound('Quote or order'),
   );
 }
@@ -171,7 +171,7 @@ export function ApiPublishFinalQuoteDocs() {
         'The quote is stale or the order or its ring versions are not ready',
     }),
     unauthorized,
-    forbidden('Caller lacks staff/admin role'),
+    forbidden('Caller lacks the required permission'),
     notFound('Quote or order'),
   );
 }
