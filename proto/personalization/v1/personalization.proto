@@ -13,6 +13,18 @@ service ConsentService {
   rpc RevokeConsent (RevokeConsentRequest) returns (Consent);
 }
 
+// Public read (no actor). The versions come from the Operations env; the policy text is kept by the FE per version.
+service PolicyService {
+  rpc GetCurrentPolicies (GetCurrentPoliciesRequest) returns (CurrentPolicies);
+}
+
+message GetCurrentPoliciesRequest {}
+
+message CurrentPolicies {
+  string consent_policy_version = 1;
+  string privacy_notice_version = 2;
+}
+
 // PERSO-005/006/008 (approved 2026-11-15). The Gateway checks SOURCE_CAPTURE.
 // Device attempts (PERSO-007) arrive over MQTT inside Operations, or over the USB bridge
 // RPCs below (PERSO-044..046).

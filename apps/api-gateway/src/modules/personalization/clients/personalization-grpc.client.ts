@@ -19,6 +19,7 @@ import {
 import {
   PERSONALIZATION_CHANGE_REQUEST_SERVICE_NAME,
   PERSONALIZATION_CONSENT_SERVICE_NAME,
+  PERSONALIZATION_POLICY_SERVICE_NAME,
   type ChangeRequest,
   type CreateChangeRequestRequest,
   type DecideChangeRequestRequest,
@@ -87,6 +88,8 @@ import {
   type ListConsentsResponse,
   type NextCaptureAttemptRequest,
   type PersonalizationConsentServiceClient,
+  type CurrentPolicies,
+  type PersonalizationPolicyServiceClient,
   type PersonalizationFingerprintCaptureServiceClient,
   type PersonalizationSourceServiceClient,
   type RejectCaptureAttemptRequest,
@@ -135,6 +138,7 @@ export class PersonalizationGrpcClient
   implements OnModuleInit
 {
   private consentService!: PersonalizationConsentServiceClient;
+  private policyService!: PersonalizationPolicyServiceClient;
   private captureService!: PersonalizationFingerprintCaptureServiceClient;
   private sourceService!: PersonalizationSourceServiceClient;
   private soundwaveUploadService!: SoundwaveUploadServiceClient;
@@ -156,6 +160,10 @@ export class PersonalizationGrpcClient
     this.consentService =
       this.grpcClient.getService<PersonalizationConsentServiceClient>(
         PERSONALIZATION_CONSENT_SERVICE_NAME,
+      );
+    this.policyService =
+      this.grpcClient.getService<PersonalizationPolicyServiceClient>(
+        PERSONALIZATION_POLICY_SERVICE_NAME,
       );
     this.captureService =
       this.grpcClient.getService<PersonalizationFingerprintCaptureServiceClient>(
@@ -362,6 +370,12 @@ export class PersonalizationGrpcClient
   ): Promise<SoundwaveWavecode> {
     return this.unary((metadata) =>
       this.sourceService.acceptWavecodeStyle(request, metadata),
+    );
+  }
+
+  getCurrentPolicies(): Promise<CurrentPolicies> {
+    return this.unary((metadata) =>
+      this.policyService.getCurrentPolicies({}, metadata),
     );
   }
 

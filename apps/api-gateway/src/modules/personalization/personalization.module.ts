@@ -13,6 +13,7 @@ import { CaptureDeviceBridgeController } from './fingerprint-capture/controllers
 import { FingerprintCaptureController } from './fingerprint-capture/controllers/fingerprint-capture.controller';
 import { DesignReviewsController } from './design-reviews/controllers/design-reviews.controller';
 import { PlacementController } from './placement/controllers/placement.controller';
+import { PoliciesController } from './policies/controllers/policies.controller';
 import { SourceRecaptureController } from './sources/controllers/source-recapture.controller';
 import { FingerprintArtworkController } from './sources/controllers/fingerprint-artwork.controller';
 import { FingerprintFramesController } from './sources/controllers/fingerprint-frames.controller';
@@ -34,6 +35,7 @@ import { SourcesController } from './sources/controllers/sources.controller';
   ],
   controllers: [
     ConsentController,
+    PoliciesController,
     FingerprintCaptureController,
     CaptureDeviceBridgeController,
     SourcesController,
