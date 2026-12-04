@@ -6,6 +6,8 @@ import {
   OPERATIONS_PERSONALIZATION_GRPC_CLIENT,
   PersonalizationGrpcClient,
 } from './clients/personalization-grpc.client';
+import { AdminChangeRequestsController } from './change-requests/controllers/admin-change-requests.controller';
+import { ChangeRequestsController } from './change-requests/controllers/change-requests.controller';
 import { ConsentController } from './consent/controllers/consent.controller';
 import { CaptureDeviceBridgeController } from './fingerprint-capture/controllers/capture-device-bridge.controller';
 import { FingerprintCaptureController } from './fingerprint-capture/controllers/fingerprint-capture.controller';
@@ -41,6 +43,8 @@ import { SourcesController } from './sources/controllers/sources.controller';
     FingerprintArtworkController,
     PlacementController,
     DesignReviewsController,
+    ChangeRequestsController,
+    AdminChangeRequestsController,
     SourceRecaptureController,
   ],
   providers: [PersonalizationGrpcClient],

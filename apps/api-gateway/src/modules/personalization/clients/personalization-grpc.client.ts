@@ -17,7 +17,14 @@ import {
   mapGrpcErrorToHttpException,
 } from '@app/common';
 import {
+  PERSONALIZATION_CHANGE_REQUEST_SERVICE_NAME,
   PERSONALIZATION_CONSENT_SERVICE_NAME,
+  type ChangeRequest,
+  type CreateChangeRequestRequest,
+  type DecideChangeRequestRequest,
+  type ListChangeRequestsRequest,
+  type ListChangeRequestsResponse,
+  type PersonalizationChangeRequestServiceClient,
   PERSONALIZATION_DESIGN_PLACEMENT_SERVICE_NAME,
   PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME,
   type DecideDesignReviewRequest,
@@ -133,6 +140,7 @@ export class PersonalizationGrpcClient
   private soundwaveUploadService!: SoundwaveUploadServiceClient;
   private placementService!: PersonalizationDesignPlacementServiceClient;
   private designReviewService!: PersonalizationDesignReviewServiceClient;
+  private changeRequestService!: PersonalizationChangeRequestServiceClient;
 
   constructor(
     @Inject(OPERATIONS_PERSONALIZATION_GRPC_CLIENT)
@@ -168,6 +176,10 @@ export class PersonalizationGrpcClient
     this.designReviewService =
       this.grpcClient.getService<PersonalizationDesignReviewServiceClient>(
         PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME,
+      );
+    this.changeRequestService =
+      this.grpcClient.getService<PersonalizationChangeRequestServiceClient>(
+        PERSONALIZATION_CHANGE_REQUEST_SERVICE_NAME,
       );
   }
 
@@ -472,6 +484,30 @@ export class PersonalizationGrpcClient
   ): Promise<DesignTransitionResponse> {
     return this.unary((metadata) =>
       this.designReviewService.decideDesignReview(request, metadata),
+    );
+  }
+
+  createChangeRequest(
+    request: CreateChangeRequestRequest,
+  ): Promise<ChangeRequest> {
+    return this.unary((metadata) =>
+      this.changeRequestService.createChangeRequest(request, metadata),
+    );
+  }
+
+  listChangeRequests(
+    request: ListChangeRequestsRequest,
+  ): Promise<ListChangeRequestsResponse> {
+    return this.unary((metadata) =>
+      this.changeRequestService.listChangeRequests(request, metadata),
+    );
+  }
+
+  decideChangeRequest(
+    request: DecideChangeRequestRequest,
+  ): Promise<ChangeRequest> {
+    return this.unary((metadata) =>
+      this.changeRequestService.decideChangeRequest(request, metadata),
     );
   }
 
