@@ -27,6 +27,19 @@ export interface VersionTransitionInput {
   readonly transition: VersionTransition;
 }
 
+export interface CreateVersionFromCurrentInput {
+  readonly ringItemId: string;
+  /** Must still be the current version in Commerce. */
+  readonly baseVersionId: string;
+  readonly changeReason: string;
+  readonly createdByUserId: string;
+}
+
+/** STALE: the base is no longer the current version, or Commerce refuses it as a base. */
+export type CreateVersionFromCurrentResult =
+  | { readonly kind: 'CREATED'; readonly versionId: string }
+  | { readonly kind: 'STALE' };
+
 export interface RingItemVersionPort {
   /**
    * `OrderingService.ListRingItemVersions` with the caller's verified actor (Commerce checks
@@ -45,6 +58,15 @@ export interface RingItemVersionPort {
   transition(
     input: VersionTransitionInput,
   ): Promise<{ readonly status: string }>;
+
+  /**
+   * `OrderingService.CreateRingItemVersionFromCurrent` (PERSO-025): version N+1 from the
+   * current one. Idempotent in Commerce: a repeat returns the same new version id.
+   * FAILED_PRECONDITION and NOT_FOUND are STALE; anything else throws 503.
+   */
+  createVersionFromCurrent(
+    input: CreateVersionFromCurrentInput,
+  ): Promise<CreateVersionFromCurrentResult>;
 }
 
 export const RING_ITEM_VERSION_PORT = Symbol('RING_ITEM_VERSION_PORT');
