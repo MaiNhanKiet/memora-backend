@@ -45,7 +45,7 @@ export function ApiReserveInventoryDocs() {
     ApiOperation({
       summary: '[INVEN-008] Reserve Inventory Stock',
       description:
-        'Requires permission `INVENTORY_ALLOCATE`. Confirms reservation after deposit payment, clearing TTL.',
+        'Requires permission `INVENTORY_ALLOCATE`. Confirms reservation after deposit payment. A certified gemstone stays RESERVED for 7 days until Production Lock; the expiry is cleared when the Lock authorizes production.',
     }),
     bearer,
     ApiParam({

@@ -85,7 +85,7 @@ export function ApiAcceptServiceQuote() {
     }),
     ApiSuccessResponse({
       type: AcceptServiceQuoteResponseDto,
-      status: 200,
+      status: 201,
       description: 'Service quote accepted successfully',
     }),
     ApiResponse({
