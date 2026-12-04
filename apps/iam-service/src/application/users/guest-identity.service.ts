@@ -247,7 +247,18 @@ export class GuestIdentityService {
     contactEmail: string,
     guestSessionToken?: string,
   ): Promise<GuestVerificationProof> {
-    const identityId = randomUUID();
+    // MF01-BR07: the same verified email resumes the earliest verified guest
+    // identity (never one linked to an account), so earlier orders stay visible.
+    // Two concurrent first-time verifications may still create two identities;
+    // the earliest-created one wins on later lookups.
+    const reusable =
+      await this.identities.findEarliestVerifiedGuestByEmail(contactEmail);
+    const identityId =
+      reusable !== null &&
+      reusable.userId === null &&
+      reusable.emailVerifiedAt !== null
+        ? reusable.id
+        : randomUUID();
     const attached = await this.store.attachIdentity(challengeId, identityId);
     if (attached === 'conflict') {
       throw new ServiceUnavailableException(
