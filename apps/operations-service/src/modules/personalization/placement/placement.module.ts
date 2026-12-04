@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { OrderContextModule } from '../shared/order-context/order-context.module';
+import { SourceProcessingModule } from '../shared/source-processing/source-processing.module';
 import {
   ApproveDesignUseCase,
   SubmitDesignForReviewUseCase,
@@ -11,6 +12,7 @@ import {
   ListDesignReviewsUseCase,
 } from './application/design-review.use-cases';
 import { PlacementSupport } from './application/placement-support';
+import { RingWavecodeService } from './application/ring-wavecode.service';
 import { PLACEMENT_REPOSITORY } from './application/placement.repository';
 import {
   GetPlacementUseCase,
@@ -22,10 +24,11 @@ import { DesignReviewGrpcController } from './presentation/design-review.grpc.co
 import { PlacementGrpcController } from './presentation/placement.grpc.controller';
 
 @Module({
-  imports: [OrderContextModule],
+  imports: [OrderContextModule, SourceProcessingModule],
   controllers: [PlacementGrpcController, DesignReviewGrpcController],
   providers: [
     PlacementSupport,
+    RingWavecodeService,
     GetPlacementUseCase,
     ValidatePlacementUseCase,
     SavePlacementUseCase,

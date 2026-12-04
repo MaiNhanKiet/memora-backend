@@ -573,7 +573,8 @@ message GetPlacementRequest {
 }
 
 // Customer input. FINGERPRINT: surface_id? center_u_mm? center_angle_deg? center_v_mm size_mm rotation_deg.
-// SOUNDWAVE: only segment_start_ms; any FINGERPRINT field present is INVALID_ARGUMENT SOUNDWAVE_TRANSFORM_NOT_ALLOWED.
+// SOUNDWAVE: only segment_start_ms and wave_style (both optional: the source's segment and style
+// are the defaults); any FINGERPRINT field present is INVALID_ARGUMENT SOUNDWAVE_TRANSFORM_NOT_ALLOWED.
 message PlacementInput {
   optional string surface_id = 1;
   optional double center_u_mm = 2;
@@ -582,6 +583,8 @@ message PlacementInput {
   optional double size_mm = 5;
   optional double rotation_deg = 6;
   optional int32 segment_start_ms = 7;
+  // SOUNDWAVE: CLASSIC | HAIRLINE | OSCILLOSCOPE.
+  optional string wave_style = 8;
 }
 
 message ValidatePlacementRequest {
@@ -650,6 +653,8 @@ message StoredPlacement {
   string placement_hash = 10;
   // ISO-8601 UTC.
   string updated_at = 11;
+  // SOUNDWAVE only: wave style of this ring item version.
+  optional string wave_style = 12;
 }
 
 message PlacementView {

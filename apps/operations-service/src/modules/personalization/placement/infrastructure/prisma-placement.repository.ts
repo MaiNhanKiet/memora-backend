@@ -27,6 +27,7 @@ interface PlacementRow {
   readonly segment_start_ms: number | null;
   readonly segment_end_ms: number | null;
   readonly vector_asset_key: string;
+  readonly wave_style: string | null;
   readonly mapping_version: string;
   readonly constraints_hash: string | null;
   readonly placement_hash: string;
@@ -60,6 +61,7 @@ export class PrismaPlacementRepository implements PlacementRepository {
             source_type: true,
             status: true,
             metadata_json: true,
+            raw_asset_key: true,
           },
         },
       },
@@ -72,6 +74,9 @@ export class PrismaPlacementRepository implements PlacementRepository {
       sourceId: source.id,
       sourceType: source.source_type,
       status: source.status,
+      ...(source.raw_asset_key === null
+        ? {}
+        : { rawAssetKey: source.raw_asset_key }),
       metadata: asRecord(source.metadata_json),
     };
   }
@@ -120,6 +125,7 @@ export class PrismaPlacementRepository implements PlacementRepository {
       mapping_version: write.mappingVersion,
       segment_start_ms: write.segmentStartMs ?? null,
       segment_end_ms: write.segmentEndMs ?? null,
+      wave_style: write.waveStyle ?? null,
       vector_asset_key: write.vectorAssetKey,
       constraints_hash: write.constraintsHash,
       placement_hash: write.placementHash,
@@ -335,6 +341,7 @@ function toRecord(row: PlacementRow): PlacementRecord {
     rotationDeg: row.rotation_deg.toNumber(),
     segmentStartMs: row.segment_start_ms ?? undefined,
     segmentEndMs: row.segment_end_ms ?? undefined,
+    waveStyle: row.wave_style ?? undefined,
     vectorAssetKey: row.vector_asset_key,
     mappingVersion: row.mapping_version,
     constraintsHash: row.constraints_hash ?? '',

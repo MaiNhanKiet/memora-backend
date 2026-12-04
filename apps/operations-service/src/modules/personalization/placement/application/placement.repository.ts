@@ -3,6 +3,8 @@ export interface BoundSourceRecord {
   readonly sourceId: string;
   readonly sourceType: string;
   readonly status: string;
+  /** Uploaded audio of a SOUNDWAVE source (the worker re-renders ring wavecodes from it). */
+  readonly rawAssetKey?: string;
   /** `personalization_sources.metadata_json`; read with artwork-state / wavecode-state. */
   readonly metadata: Readonly<Record<string, unknown>>;
 }
@@ -21,6 +23,8 @@ export interface PlacementRecord {
   readonly rotationDeg: number;
   readonly segmentStartMs: number | undefined;
   readonly segmentEndMs: number | undefined;
+  /** SOUNDWAVE: wave style of this ring item version (NULL on rows saved before the column). */
+  readonly waveStyle: string | undefined;
   readonly vectorAssetKey: string;
   readonly mappingVersion: string;
   readonly constraintsHash: string;

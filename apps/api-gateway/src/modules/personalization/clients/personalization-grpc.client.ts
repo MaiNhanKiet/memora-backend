@@ -104,6 +104,12 @@ import {
 /** RecordDeviceAttempt: image upload plus the result/end sends (PERSO-045). */
 const DEVICE_ATTEMPT_RPC_TIMEOUT_MS = 15_000;
 
+/**
+ * SavePlacement (PERSO-016) may render a ring's own SoundWave wavecode through the worker
+ * (Operations allows the worker 90 s). Stays under the 100 s Cloudflare edge limit.
+ */
+const SAVE_PLACEMENT_RPC_TIMEOUT_MS = 95_000;
+
 export const OPERATIONS_PERSONALIZATION_GRPC_CLIENT =
   'OPERATIONS_PERSONALIZATION_GRPC_CLIENT';
 
@@ -456,8 +462,9 @@ export class PersonalizationGrpcClient
   }
 
   savePlacement(request: SavePlacementRequest): Promise<PlacementView> {
-    return this.unary((metadata) =>
-      this.placementService.savePlacement(request, metadata),
+    return this.unary(
+      (metadata) => this.placementService.savePlacement(request, metadata),
+      SAVE_PLACEMENT_RPC_TIMEOUT_MS,
     );
   }
 

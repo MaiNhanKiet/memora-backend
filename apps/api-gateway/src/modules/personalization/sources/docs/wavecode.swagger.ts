@@ -37,7 +37,7 @@ export function ApiResegmentSoundwaveDocs() {
   return applyDecorators(
     ApiOperation({
       summary: '[PERSO-035] Pick another 3 s segment of the uploaded audio',
-      description: `Requires Bearer auth and permission DESIGN_SUBMIT_OWN. Allowed for a SOUNDWAVE source that is READY or PROCESSING_FAILED and has no accepted style, at most 10 times. The old results are deleted, the source returns to ACCEPTED and is processed again (poll PERSO-012 or PERSO-032). Optional wavecodeStyle replaces the current style. ${PREVIEWS}`,
+      description: `Requires Bearer auth and permission DESIGN_SUBMIT_OWN. Allowed for a SOUNDWAVE source that is READY or PROCESSING_FAILED and has no accepted style, at most 10 times. The old results are deleted, the source returns to ACCEPTED and is processed again (poll PERSO-012 or PERSO-032). Optional wavecodeStyle replaces the current style. This sets the DEFAULT segment and style of the source only. For a SHARED SoundWave (one audio file, several rings) each ring picks its own segment and wave style with PERSO-016 (PUT placement), which is not blocked by WAVECODE_STYLE_LOCKED. ${PREVIEWS}`,
     }),
     ...common(
       'SOURCE_BUSY (ACCEPTED or PROCESSING), WAVECODE_STYLE_LOCKED (a style was accepted), SOURCE_NOT_READY, or RESEGMENT_LIMIT_REACHED',

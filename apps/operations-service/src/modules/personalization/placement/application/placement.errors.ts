@@ -2,12 +2,14 @@ import {
   BadRequestException,
   ConflictException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 
 /**
  * Reason codes travel as the exception message (same convention as Sources).
  * 400 INVALID_ARGUMENT, 404 NOT_FOUND, 409 ALREADY_EXISTS (Gateway: 409), 503 UNAVAILABLE.
- * COMMERCE_UNAVAILABLE (503), ENGRAVING_SPEC_MISSING and VERSION_STATUS_CONFLICT (409) come
+ * PROCESSING_WORKER_UNAVAILABLE (503) and RING_WAVECODE_FAILED (409) come from the per-ring
+ * SoundWave render (PERSO-016). COMMERCE_UNAVAILABLE (503), ENGRAVING_SPEC_MISSING and VERSION_STATUS_CONFLICT (409) come
  * from the Commerce adapters in `shared/order-context`.
  * A rejected placement is INVALID_ARGUMENT `PLACEMENT_INVALID:<CODE>[,<CODE>...]`; the
  * Gateway answers 422 and reads the violation codes after the colon.
@@ -39,6 +41,8 @@ export const PlacementReason = {
   APPROVAL_REQUIRED: 'APPROVAL_REQUIRED',
   CONSENT_NOT_ACCEPTED: 'CONSENT_NOT_ACCEPTED',
   COMMERCE_UNAVAILABLE: 'COMMERCE_UNAVAILABLE',
+  PROCESSING_WORKER_UNAVAILABLE: 'PROCESSING_WORKER_UNAVAILABLE',
+  RING_WAVECODE_FAILED: 'RING_WAVECODE_FAILED',
 } as const;
 
 /** The gRPC message is capped at 200 characters by the shared safe-message check. */
@@ -48,6 +52,10 @@ export const placementErrors = {
   invalid: (reason: string) => new BadRequestException(reason),
   notFound: (reason: string) => new NotFoundException(reason),
   conflict: (reason: string) => new ConflictException(reason),
+  workerUnavailable: () =>
+    new ServiceUnavailableException(
+      PlacementReason.PROCESSING_WORKER_UNAVAILABLE,
+    ),
   invalidPlacement: (violations: readonly { readonly code: string }[]) => {
     let message: string = PlacementReason.PLACEMENT_INVALID;
     let separator = ':';

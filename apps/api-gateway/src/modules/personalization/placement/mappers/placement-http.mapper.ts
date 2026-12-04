@@ -23,6 +23,7 @@ export function toPlacementInput(body: PlacementRequestDto): PlacementInput {
     sizeMm: body.sizeMm,
     rotationDeg: body.rotationDeg,
     segmentStartMs: body.segmentStartMs,
+    waveStyle: body.waveStyle,
   };
 }
 
@@ -39,6 +40,7 @@ export function toStoredPlacementResponse(
     rotationDeg: placement.rotationDeg,
     segmentStartMs: placement.segmentStartMs,
     segmentEndMs: placement.segmentEndMs,
+    waveStyle: placement.waveStyle,
     placementHash: placement.placementHash,
     updatedAt: placement.updatedAt,
   };
