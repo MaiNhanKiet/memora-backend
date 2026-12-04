@@ -12,9 +12,13 @@ export interface RingItemVersionRef {
   readonly templateVariantId: string;
 }
 
-/** Customer-side review transitions (Commerce RingItemReviewService). */
+/** Review transitions, customer and Manager (Commerce RingItemReviewService). */
 export type VersionTransition =
-  'MARK_READY_FOR_REVIEW' | 'SUBMIT_FOR_REVIEW' | 'RETURN_TO_DRAFT';
+  | 'MARK_READY_FOR_REVIEW'
+  | 'SUBMIT_FOR_REVIEW'
+  | 'RETURN_TO_DRAFT'
+  | 'APPROVE_REVIEW'
+  | 'REQUEST_CHANGES';
 
 export interface VersionTransitionInput {
   readonly orderId: string;

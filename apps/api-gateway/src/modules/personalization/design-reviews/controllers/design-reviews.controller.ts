@@ -1,0 +1,103 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { RequirePermissions } from '@app/auth';
+import type { AuthenticatedPrincipal } from '@app/auth';
+import { PERMISSIONS } from '@app/contracts';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
+import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
+import { PersonalizationGrpcClient } from '../../clients/personalization-grpc.client';
+import {
+  ApiDecideDesignReviewDocs,
+  ApiGetDesignReviewDocs,
+  ApiListDesignReviewsDocs,
+} from '../docs/design-review.swagger';
+import {
+  DecideDesignReviewRequestDto,
+  ListDesignReviewsQueryDto,
+  type DecideDesignReviewResponseDto,
+  type DesignReviewDetailResponseDto,
+} from '../dto/design-review.dto';
+import {
+  toDecideDesignReviewResponse,
+  toDesignReviewDetail,
+  toDesignReviewSummary,
+} from '../mappers/design-review-http.mapper';
+
+@ApiTags('design-review')
+@Controller('admin/design/reviews')
+@RequirePermissions(PERMISSIONS.DESIGN_REVIEW)
+export class DesignReviewsController {
+  constructor(
+    private readonly personalizationClient: PersonalizationGrpcClient,
+  ) {}
+
+  // [PERSO-020] GET /api/v1/admin/design/reviews
+  @Get()
+  @ApiListDesignReviewsDocs()
+  async list(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Query() query: ListDesignReviewsQueryDto,
+  ) {
+    const result = await this.personalizationClient.listDesignReviews({
+      actor: toVerifiedActor(principal),
+      page: query.page,
+      limit: query.limit,
+      orderId: query.orderId,
+    });
+    return toPaginatedSuccessResponse({
+      data: result.items.map(toDesignReviewSummary),
+      pagination: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: Math.ceil(result.total / result.limit),
+      },
+    });
+  }
+
+  // [PERSO-021] GET /api/v1/admin/design/reviews/:reviewId
+  @Get(':reviewId')
+  @ApiGetDesignReviewDocs()
+  async get(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('reviewId', ParseUUIDPipe) reviewId: string,
+  ): Promise<DesignReviewDetailResponseDto> {
+    return toDesignReviewDetail(
+      await this.personalizationClient.getDesignReview({
+        actor: toVerifiedActor(principal),
+        reviewId,
+      }),
+    );
+  }
+
+  // [PERSO-022] POST /api/v1/admin/design/reviews/:reviewId/decide
+  @Post(':reviewId/decide')
+  @HttpCode(HttpStatus.OK)
+  @ApiDecideDesignReviewDocs()
+  async decide(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('reviewId', ParseUUIDPipe) reviewId: string,
+    @Body() body: DecideDesignReviewRequestDto,
+  ): Promise<DecideDesignReviewResponseDto> {
+    return toDecideDesignReviewResponse(
+      await this.personalizationClient.decideDesignReview({
+        actor: toVerifiedActor(principal),
+        reviewId,
+        decision: body.decision,
+        notes: body.notes,
+        expectedRingItemVersionId: body.expectedRingItemVersionId,
+      }),
+    );
+  }
+}

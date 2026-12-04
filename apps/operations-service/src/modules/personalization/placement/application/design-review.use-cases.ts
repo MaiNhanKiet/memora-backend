@@ -1,0 +1,358 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  parseVerifiedActor,
+  requireUserActor,
+  type VerifiedActorWire,
+} from '@app/common';
+import {
+  DESIGN_REVIEW_DECISIONS,
+  type DecideDesignReviewRequest,
+  type DesignReviewDecision,
+  type DesignReviewDetail,
+  type DesignReviewSummary,
+  type DesignTransitionResponse,
+  type GetDesignReviewRequest,
+  type ListDesignReviewsRequest,
+  type ListDesignReviewsResponse,
+} from '@app/contracts';
+import {
+  ORDER_PERSONALIZATION_CONTEXT_PORT,
+  type OrderPersonalizationContext,
+  type OrderPersonalizationContextPort,
+  type RingItemPersonalizationContext,
+} from '../../shared/order-context/order-personalization-context.port';
+import {
+  RING_ITEM_VERSION_PORT,
+  type RingItemVersionPort,
+} from '../../shared/order-context/ring-item-version.port';
+import { placementErrors, PlacementReason } from './placement.errors';
+import {
+  PLACEMENT_REPOSITORY,
+  type ApprovalReviewRecord,
+  type PlacementRepository,
+} from './placement.repository';
+import { requireId, storedOf } from './placement-support';
+
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 100;
+const MAX_NOTES = 1000;
+/** Orders fetched from Commerce at the same time while building the queue. */
+const ORDER_FETCH_BATCH = 10;
+
+const SUBMITTED = 'SUBMITTED';
+const TARGET_STATUS: Record<DesignReviewDecision, string> = {
+  APPROVE: 'MANAGER_APPROVED',
+  REQUEST_CHANGES: 'CHANGES_REQUESTED',
+};
+
+/** A review located in Commerce: the order and ring item whose current version is the review's. */
+interface LocatedReview {
+  readonly review: ApprovalReviewRecord;
+  readonly order: OrderPersonalizationContext;
+  readonly item: RingItemPersonalizationContext;
+  readonly package: 'FINGERPRINT' | 'SOUNDWAVE';
+  readonly sourceId: string;
+}
+
+/** Shared steps of PERSO-020..022. The system has one Store, so nothing is filtered by Store. */
+@Injectable()
+export class DesignReviewSupport {
+  constructor(
+    @Inject(PLACEMENT_REPOSITORY)
+    readonly repository: PlacementRepository,
+    @Inject(ORDER_PERSONALIZATION_CONTEXT_PORT)
+    private readonly orders: OrderPersonalizationContextPort,
+  ) {}
+
+  /** The caller must be a signed-in user; the Gateway already checked DESIGN_REVIEW. */
+  requireUserId(actor: VerifiedActorWire | undefined): string {
+    return requireUserActor(parseVerifiedActor(actor)).userId;
+  }
+
+  /**
+   * Finds the order and ring item that currently hold `review`'s version, or undefined when
+   * the order is unknown or the version is no longer current (or not FP/SW).
+   */
+  async locate(
+    review: ApprovalReviewRecord,
+    orderCache: Map<string, Promise<OrderPersonalizationContext | undefined>>,
+  ): Promise<LocatedReview | undefined> {
+    const placement = await this.repository.findPlacement(
+      review.ringItemVersionId,
+    );
+    if (placement === undefined) {
+      return undefined;
+    }
+    const orderIds = await this.repository.findOrderIdsOfSource(
+      placement.sourceId,
+    );
+    for (const orderId of orderIds) {
+      const order = await this.fetchOrder(orderId, orderCache);
+      const item = order?.ringItems.find(
+        (candidate) =>
+          candidate.currentVersionId?.toLowerCase() ===
+          review.ringItemVersionId,
+      );
+      if (
+        order !== undefined &&
+        item !== undefined &&
+        (item.personalizationPackage === 'FINGERPRINT' ||
+          item.personalizationPackage === 'SOUNDWAVE')
+      ) {
+        return {
+          review,
+          order,
+          item,
+          package: item.personalizationPackage,
+          sourceId: placement.sourceId,
+        };
+      }
+    }
+    return undefined;
+  }
+
+  fetchOrder(
+    orderId: string,
+    cache: Map<string, Promise<OrderPersonalizationContext | undefined>>,
+  ): Promise<OrderPersonalizationContext | undefined> {
+    let pending = cache.get(orderId);
+    if (pending === undefined) {
+      pending = this.orders.getOrderPersonalizationContext(orderId);
+      cache.set(orderId, pending);
+    }
+    return pending;
+  }
+
+  /** The review row, only when it is the latest approval of its version. */
+  async requireReview(reviewId: unknown): Promise<ApprovalReviewRecord> {
+    const id = requireId(reviewId, PlacementReason.INVALID_REVIEW_ID);
+    const review = await this.repository.findApprovalReview(id);
+    if (review === undefined || !review.isLatest) {
+      throw placementErrors.notFound(PlacementReason.REVIEW_NOT_FOUND);
+    }
+    return {
+      ...review,
+      ringItemVersionId: review.ringItemVersionId.toLowerCase(),
+    };
+  }
+}
+
+function toSummary(located: LocatedReview): DesignReviewSummary {
+  return {
+    reviewId: located.review.reviewId,
+    orderId: located.order.orderId,
+    ringItemId: located.item.ringItemId,
+    ringItemVersionId: located.review.ringItemVersionId,
+    personalizationPackage: located.package,
+    submittedAt: located.review.approvedAt.toISOString(),
+  };
+}
+
+/**
+ * PERSO-020. Ring item versions that are the current one and SUBMITTED in Commerce, FP/SW
+ * only, oldest first. Candidates come from the latest customer approval per version
+ * (`reviewId`); Commerce is the authority for the status.
+ */
+@Injectable()
+export class ListDesignReviewsUseCase {
+  constructor(private readonly support: DesignReviewSupport) {}
+
+  async execute(
+    request: ListDesignReviewsRequest,
+  ): Promise<ListDesignReviewsResponse> {
+    this.support.requireUserId(request.actor);
+    const page = positiveInt(request.page, 1);
+    const limit = Math.min(
+      positiveInt(request.limit, DEFAULT_LIMIT),
+      MAX_LIMIT,
+    );
+    const orderFilter =
+      request.orderId === undefined || request.orderId === ''
+        ? undefined
+        : requireId(request.orderId, PlacementReason.INVALID_ORDER_ID);
+
+    const candidates = await this.support.repository.listPendingApprovals();
+    const cache = new Map<
+      string,
+      Promise<OrderPersonalizationContext | undefined>
+    >();
+    const queue: DesignReviewSummary[] = [];
+    for (let start = 0; start < candidates.length; start += ORDER_FETCH_BATCH) {
+      const located = await Promise.all(
+        candidates
+          .slice(start, start + ORDER_FETCH_BATCH)
+          .map((review) => this.support.locate(review, cache)),
+      );
+      for (const entry of located) {
+        if (
+          entry !== undefined &&
+          entry.item.versionStatus === SUBMITTED &&
+          (orderFilter === undefined ||
+            entry.order.orderId.toLowerCase() === orderFilter)
+        ) {
+          queue.push(toSummary(entry));
+        }
+      }
+    }
+    const offset = (page - 1) * limit;
+    return {
+      items: queue.slice(offset, offset + limit),
+      total: queue.length,
+      page,
+      limit,
+    };
+  }
+}
+
+/** PERSO-021. Detail of one review for the Manager; no images or URLs, only ids and statuses. */
+@Injectable()
+export class GetDesignReviewUseCase {
+  constructor(private readonly support: DesignReviewSupport) {}
+
+  async execute(request: GetDesignReviewRequest): Promise<DesignReviewDetail> {
+    this.support.requireUserId(request.actor);
+    const review = await this.support.requireReview(request.reviewId);
+    const located = await this.support.locate(review, new Map());
+    if (located === undefined) {
+      throw placementErrors.notFound(PlacementReason.REVIEW_NOT_FOUND);
+    }
+    const placement = await this.support.repository.findPlacement(
+      review.ringItemVersionId,
+    );
+    const source = await this.support.repository.findActiveBoundSource(
+      located.item.ringItemId,
+    );
+    const summary = toSummary(located);
+    return {
+      ...summary,
+      versionStatus: located.item.versionStatus,
+      ...(placement === undefined ? {} : { placement: storedOf(placement) }),
+      placementHash: placement?.placementHash ?? '',
+      customerApproval: {
+        approvedAt: review.approvedAt.toISOString(),
+        placementHash: review.placementHash,
+      },
+      sources:
+        source === undefined
+          ? []
+          : [
+              {
+                sourceId: source.sourceId,
+                sourceType: source.sourceType,
+                status: source.status,
+              },
+            ],
+    };
+  }
+}
+
+/**
+ * PERSO-022. The version must still be the current one and SUBMITTED. APPROVE moves it to
+ * MANAGER_APPROVED, REQUEST_CHANGES (notes required) to CHANGES_REQUESTED, then a MANAGER_REVIEW
+ * row is written with the verified caller. A repeat of the same decision on a version that is
+ * already in the target status returns that state and writes at most the missing row.
+ * Consent is not re-checked: the Manager reviews what the customer already approved.
+ */
+@Injectable()
+export class DecideDesignReviewUseCase {
+  constructor(
+    private readonly support: DesignReviewSupport,
+    @Inject(RING_ITEM_VERSION_PORT)
+    private readonly versions: RingItemVersionPort,
+  ) {}
+
+  async execute(
+    request: DecideDesignReviewRequest,
+  ): Promise<DesignTransitionResponse> {
+    const userId = this.support.requireUserId(request.actor);
+    const decision = parseDecision(request.decision);
+    const notes = parseNotes(decision, request.notes);
+    const expectedVersionId = requireId(
+      request.expectedRingItemVersionId,
+      PlacementReason.INVALID_VERSION_ID,
+    );
+    const review = await this.support.requireReview(request.reviewId);
+    if (review.ringItemVersionId !== expectedVersionId) {
+      throw placementErrors.conflict(PlacementReason.VERSION_NOT_CURRENT);
+    }
+    const located = await this.support.locate(review, new Map());
+    if (located === undefined) {
+      throw placementErrors.conflict(PlacementReason.VERSION_NOT_CURRENT);
+    }
+
+    const target = TARGET_STATUS[decision];
+    const record = {
+      ringItemVersionId: review.ringItemVersionId,
+      actorUserId: userId,
+      decision,
+      notes,
+      placementHash: review.placementHash,
+    } as const;
+    const repository = this.support.repository;
+
+    if (located.item.versionStatus === target) {
+      if (
+        (await repository.findLatestManagerDecision(
+          review.ringItemVersionId,
+        )) !== decision
+      ) {
+        await repository.recordManagerReview(record);
+      }
+      return result(located, target);
+    }
+    if (located.item.versionStatus !== SUBMITTED) {
+      throw placementErrors.conflict(PlacementReason.VERSION_STATUS_CONFLICT);
+    }
+
+    const moved = await this.versions.transition({
+      orderId: located.order.orderId,
+      ringItemId: located.item.ringItemId,
+      ringItemVersionId: review.ringItemVersionId,
+      transition: decision === 'APPROVE' ? 'APPROVE_REVIEW' : 'REQUEST_CHANGES',
+    });
+    await repository.recordManagerReview(record);
+    return result(located, moved.status);
+  }
+}
+
+function result(
+  located: LocatedReview,
+  status: string,
+): DesignTransitionResponse {
+  return {
+    ringItemId: located.item.ringItemId,
+    ringItemVersionId: located.review.ringItemVersionId,
+    status,
+  };
+}
+
+function parseDecision(value: unknown): DesignReviewDecision {
+  const decision = DESIGN_REVIEW_DECISIONS.find((known) => known === value);
+  if (decision === undefined) {
+    throw placementErrors.invalid(PlacementReason.INVALID_DECISION);
+  }
+  return decision;
+}
+
+function parseNotes(
+  decision: DesignReviewDecision,
+  value: unknown,
+): string | undefined {
+  if (value !== undefined && typeof value !== 'string') {
+    throw placementErrors.invalid(PlacementReason.INVALID_NOTES);
+  }
+  const notes = value?.trim() ?? '';
+  if (notes.length > MAX_NOTES) {
+    throw placementErrors.invalid(PlacementReason.INVALID_NOTES);
+  }
+  if (decision === 'REQUEST_CHANGES' && notes.length === 0) {
+    throw placementErrors.invalid(PlacementReason.NOTES_REQUIRED);
+  }
+  return notes.length === 0 ? undefined : notes;
+}
+
+function positiveInt(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1
+    ? value
+    : fallback;
+}

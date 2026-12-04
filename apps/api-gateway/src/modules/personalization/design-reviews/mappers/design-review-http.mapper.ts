@@ -1,0 +1,56 @@
+import type {
+  DesignReviewDetail,
+  DesignReviewSummary,
+  DesignTransitionResponse,
+} from '@app/contracts';
+import { toStoredPlacementResponse } from '../../placement/mappers/placement-http.mapper';
+import type {
+  DecideDesignReviewResponseDto,
+  DesignReviewDetailResponseDto,
+  DesignReviewSummaryResponseDto,
+} from '../dto/design-review.dto';
+
+export function toDesignReviewSummary(
+  summary: DesignReviewSummary,
+): DesignReviewSummaryResponseDto {
+  return {
+    reviewId: summary.reviewId,
+    orderId: summary.orderId,
+    ringItemId: summary.ringItemId,
+    ringItemVersionId: summary.ringItemVersionId,
+    personalizationPackage: summary.personalizationPackage,
+    submittedAt: summary.submittedAt,
+  };
+}
+
+export function toDesignReviewDetail(
+  detail: DesignReviewDetail,
+): DesignReviewDetailResponseDto {
+  return {
+    ...toDesignReviewSummary(detail),
+    versionStatus: detail.versionStatus,
+    placement:
+      detail.placement === undefined
+        ? undefined
+        : toStoredPlacementResponse(detail.placement),
+    placementHash: detail.placementHash,
+    customerApproval: {
+      approvedAt: detail.customerApproval.approvedAt,
+      placementHash: detail.customerApproval.placementHash,
+    },
+    sources: (detail.sources ?? []).map((source) => ({
+      sourceId: source.sourceId,
+      sourceType: source.sourceType,
+      status: source.status,
+    })),
+  };
+}
+
+export function toDecideDesignReviewResponse(
+  response: DesignTransitionResponse,
+): DecideDesignReviewResponseDto {
+  return {
+    ringItemVersionId: response.ringItemVersionId,
+    status: response.status,
+  };
+}
