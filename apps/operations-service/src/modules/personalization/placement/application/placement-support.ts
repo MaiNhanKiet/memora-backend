@@ -540,7 +540,7 @@ function constraintsOf(
   };
 }
 
-function storedOf(record: PlacementRecord): StoredPlacement {
+export function storedOf(record: PlacementRecord): StoredPlacement {
   return {
     surfaceId: record.surfaceId,
     surfaceType: record.surfaceType,

@@ -1,0 +1,90 @@
+import { applyDecorators } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import {
+  DecideDesignReviewResponseDto,
+  DesignReviewDetailResponseDto,
+  DesignReviewSummaryResponseDto,
+} from '../dto/design-review.dto';
+
+const AUTH = 'Requires Bearer auth and permission DESIGN_REVIEW.';
+
+function common() {
+  return [
+    ApiBearerAuth(),
+    ApiUnauthorizedResponse({ description: 'Missing or invalid credentials' }),
+    ApiForbiddenResponse({ description: 'Missing DESIGN_REVIEW' }),
+    ApiServiceUnavailableResponse({
+      description:
+        'Operations or Commerce is unavailable (COMMERCE_UNAVAILABLE)',
+    }),
+  ];
+}
+
+export function ApiListDesignReviewsDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PERSO-020] List the design review queue',
+      description: `${AUTH} Current ring item versions of FINGERPRINT / SOUNDWAVE items whose status is SUBMITTED, oldest submission first. Optional orderId filter. The system has one Store, so there is no Store filter.`,
+    }),
+    ...common(),
+    ApiBadRequestResponse({ description: 'Invalid page, limit or orderId' }),
+    ApiSuccessResponse({
+      type: DesignReviewSummaryResponseDto,
+      isArray: true,
+      paginated: true,
+      description: 'Review queue page',
+    }),
+  );
+}
+
+export function ApiGetDesignReviewDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PERSO-021] Read one design review',
+      description: `${AUTH} Ids, the stored placement with its hash, the customer approval and the bound sources (id, type, status). Load previews through the existing source routes; this response has no images or signed URLs.`,
+    }),
+    ...common(),
+    ApiBadRequestResponse({ description: 'INVALID_REVIEW_ID' }),
+    ApiNotFoundResponse({
+      description:
+        'REVIEW_NOT_FOUND (unknown, superseded by a newer approval, or the version is no longer current)',
+    }),
+    ApiSuccessResponse({
+      type: DesignReviewDetailResponseDto,
+      description: 'Design review detail',
+    }),
+  );
+}
+
+export function ApiDecideDesignReviewDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PERSO-022] Approve or request changes on a design',
+      description: `${AUTH} APPROVE moves the version SUBMITTED to MANAGER_APPROVED. REQUEST_CHANGES (notes required, 1..1000 characters) moves it to CHANGES_REQUESTED. The decider is the signed-in user. Repeating the same decision on a version already in that status returns the current state without a second review row.`,
+    }),
+    ...common(),
+    ApiBadRequestResponse({
+      description:
+        'Validation failed: INVALID_DECISION, NOTES_REQUIRED, INVALID_NOTES, INVALID_REVIEW_ID or INVALID_VERSION_ID',
+    }),
+    ApiNotFoundResponse({ description: 'REVIEW_NOT_FOUND' }),
+    ApiConflictResponse({
+      description:
+        'VERSION_NOT_CURRENT (expectedRingItemVersionId differs or the version is not current) or VERSION_STATUS_CONFLICT (not SUBMITTED)',
+    }),
+    ApiSuccessResponse({
+      type: DecideDesignReviewResponseDto,
+      description: 'New version status',
+    }),
+  );
+}

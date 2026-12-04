@@ -19,6 +19,13 @@ import {
 import {
   PERSONALIZATION_CONSENT_SERVICE_NAME,
   PERSONALIZATION_DESIGN_PLACEMENT_SERVICE_NAME,
+  PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME,
+  type DecideDesignReviewRequest,
+  type DesignReviewDetail,
+  type GetDesignReviewRequest,
+  type ListDesignReviewsRequest,
+  type ListDesignReviewsResponse,
+  type PersonalizationDesignReviewServiceClient,
   type ApproveDesignRequest,
   type DesignTransitionResponse,
   type GetPlacementRequest,
@@ -125,6 +132,7 @@ export class PersonalizationGrpcClient
   private sourceService!: PersonalizationSourceServiceClient;
   private soundwaveUploadService!: SoundwaveUploadServiceClient;
   private placementService!: PersonalizationDesignPlacementServiceClient;
+  private designReviewService!: PersonalizationDesignReviewServiceClient;
 
   constructor(
     @Inject(OPERATIONS_PERSONALIZATION_GRPC_CLIENT)
@@ -156,6 +164,10 @@ export class PersonalizationGrpcClient
     this.placementService =
       this.grpcClient.getService<PersonalizationDesignPlacementServiceClient>(
         PERSONALIZATION_DESIGN_PLACEMENT_SERVICE_NAME,
+      );
+    this.designReviewService =
+      this.grpcClient.getService<PersonalizationDesignReviewServiceClient>(
+        PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME,
       );
   }
 
@@ -436,6 +448,30 @@ export class PersonalizationGrpcClient
   ): Promise<DesignTransitionResponse> {
     return this.unary((metadata) =>
       this.placementService.submitDesignForReview(request, metadata),
+    );
+  }
+
+  listDesignReviews(
+    request: ListDesignReviewsRequest,
+  ): Promise<ListDesignReviewsResponse> {
+    return this.unary((metadata) =>
+      this.designReviewService.listDesignReviews(request, metadata),
+    );
+  }
+
+  getDesignReview(
+    request: GetDesignReviewRequest,
+  ): Promise<DesignReviewDetail> {
+    return this.unary((metadata) =>
+      this.designReviewService.getDesignReview(request, metadata),
+    );
+  }
+
+  decideDesignReview(
+    request: DecideDesignReviewRequest,
+  ): Promise<DesignTransitionResponse> {
+    return this.unary((metadata) =>
+      this.designReviewService.decideDesignReview(request, metadata),
     );
   }
 
