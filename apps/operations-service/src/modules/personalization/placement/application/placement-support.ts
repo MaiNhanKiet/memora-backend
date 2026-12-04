@@ -211,6 +211,17 @@ export class PlacementSupport {
       : soundwaveSource(source);
   }
 
+  /** D-P: the Consent covering the ring item must still be ACCEPTED (not revoked). */
+  async requireConsentAccepted(item: ItemContext): Promise<void> {
+    const accepted = await this.repository.hasAcceptedConsent(
+      item.ringItemId,
+      item.customerIdentityId,
+    );
+    if (!accepted) {
+      throw placementErrors.conflict(PlacementReason.CONSENT_NOT_ACCEPTED);
+    }
+  }
+
   /** Rule 3. Commerce versions -> template variant -> engraving spec. */
   async resolveSpec(
     item: ItemContext,
@@ -529,7 +540,7 @@ function constraintsOf(
   };
 }
 
-function storedOf(record: PlacementRecord): StoredPlacement {
+export function storedOf(record: PlacementRecord): StoredPlacement {
   return {
     surfaceId: record.surfaceId,
     surfaceType: record.surfaceType,

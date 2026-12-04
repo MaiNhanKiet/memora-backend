@@ -90,8 +90,19 @@ class PrismaKnowledgeDocumentTx implements KnowledgeDocumentTx {
   ): Promise<KnowledgeDocumentRecord | undefined> {
     const row = await this.client.lightrag_knowledge_documents.findFirst({
       where: { document_key: documentKey, status: toDbStatus('ACTIVE') },
+      orderBy: { version_no: 'desc' },
     });
     return row === null ? undefined : toRecord(row);
+  }
+
+  async listActiveOfKey(
+    documentKey: string,
+  ): Promise<KnowledgeDocumentRecord[]> {
+    const rows = await this.client.lightrag_knowledge_documents.findMany({
+      where: { document_key: documentKey, status: toDbStatus('ACTIVE') },
+      orderBy: { version_no: 'asc' },
+    });
+    return rows.map(toRecord);
   }
 
   async lastVersionNo(documentKey: string): Promise<number> {

@@ -109,12 +109,14 @@ export class ProcessSourceUseCase {
       );
     }
     const orderId = requireOrderId(source);
+    await this.requireConsentAccepted(source.id);
     const result = await this.worker.processFingerprint({
       sourceId: source.id,
       rawKey: source.rawAssetKey,
       outputPrefix: sourceOutputPrefix('FINGERPRINT', orderId, source.id),
       context: workerContext(source, orderId),
     });
+    await this.requireConsentAccepted(source.id);
     const saved = await this.sources.saveReady({
       sourceId: source.id,
       ...outputFields(result.outputs),
@@ -147,6 +149,7 @@ export class ProcessSourceUseCase {
     const outputPrefix = sourceOutputPrefix('SOUNDWAVE', orderId, source.id);
     const context = workerContext(source, orderId);
     const style = storedWavecodeStyle(source.metadata.wavecodeStyle);
+    await this.requireConsentAccepted(source.id);
     const first = await this.worker.processSoundwave({
       sourceId: source.id,
       rawKey: source.rawAssetKey,
@@ -186,6 +189,7 @@ export class ProcessSourceUseCase {
         wavecode = rendered.wavecode;
         processorVersion = rendered.processorVersion ?? processorVersion;
       }
+      await this.requireConsentAccepted(source.id);
       // The lock and the final uniqueness check happen inside the repository transaction.
       const outcome = await this.sources.saveSoundwaveReady({
         sourceId: source.id,
@@ -216,6 +220,17 @@ export class ProcessSourceUseCase {
       from = index + 1;
     }
     return this.fail(source.id, FailureCode.WAVECODE_EXHAUSTED);
+  }
+
+  /** A revoked consent ends the job as a non-retryable DATA failure; nothing is written. */
+  private async requireConsentAccepted(sourceId: string): Promise<void> {
+    if (!(await this.sources.isConsentAccepted(sourceId))) {
+      throw new ProcessingWorkerError(
+        'DATA',
+        'Consent of the source is no longer ACCEPTED',
+        FailureCode.CONSENT_NOT_ACCEPTED,
+      );
+    }
   }
 
   private afterSave(sourceId: string, saved: boolean): ProcessSourceOutcome {

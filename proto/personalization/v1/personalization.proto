@@ -669,3 +669,80 @@ message DesignTransitionResponse {
   string ring_item_version_id = 2;
   string status = 3;
 }
+
+// PERSO-020..022 (approved 2026-11-30). Manager design review of FINGERPRINT / SOUNDWAVE ring item versions.
+// The Gateway checks DESIGN_REVIEW and fills `actor` (a signed-in user; the decider is always that user).
+// review_id = id of the latest CUSTOMER_APPROVAL design_reviews row of the version (written by PERSO-018).
+// NOT_FOUND: REVIEW_NOT_FOUND. ALREADY_EXISTS (Gateway 409): VERSION_NOT_CURRENT, VERSION_STATUS_CONFLICT.
+// INVALID_ARGUMENT: INVALID_REVIEW_ID, INVALID_ORDER_ID, INVALID_VERSION_ID, INVALID_DECISION, NOTES_REQUIRED, INVALID_NOTES.
+// UNAVAILABLE COMMERCE_UNAVAILABLE (503).
+service DesignReviewService {
+  rpc ListDesignReviews (ListDesignReviewsRequest) returns (ListDesignReviewsResponse);
+  rpc GetDesignReview (GetDesignReviewRequest) returns (DesignReviewDetail);
+  rpc DecideDesignReview (DecideDesignReviewRequest) returns (DesignTransitionResponse);
+}
+
+message ListDesignReviewsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  optional string order_id = 4;
+}
+
+message DesignReviewSummary {
+  string review_id = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string ring_item_version_id = 4;
+  // FINGERPRINT | SOUNDWAVE
+  string personalization_package = 5;
+  // ISO-8601 UTC: when the customer approved the design that was then submitted.
+  string submitted_at = 6;
+}
+
+message ListDesignReviewsResponse {
+  repeated DesignReviewSummary items = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 limit = 4;
+}
+
+message GetDesignReviewRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string review_id = 2;
+}
+
+message DesignReviewApproval {
+  // ISO-8601 UTC.
+  string approved_at = 1;
+  string placement_hash = 2;
+}
+
+message DesignReviewSource {
+  string source_id = 1;
+  string source_type = 2;
+  string status = 3;
+}
+
+message DesignReviewDetail {
+  string review_id = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string ring_item_version_id = 4;
+  string personalization_package = 5;
+  string version_status = 6;
+  string submitted_at = 7;
+  optional StoredPlacement placement = 8;
+  string placement_hash = 9;
+  DesignReviewApproval customer_approval = 10;
+  repeated DesignReviewSource sources = 11;
+}
+
+message DecideDesignReviewRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string review_id = 2;
+  // APPROVE | REQUEST_CHANGES
+  string decision = 3;
+  optional string notes = 4;
+  string expected_ring_item_version_id = 5;
+}

@@ -30,7 +30,7 @@ const unauthorized = ApiResponse({
 const forbidden = (reason?: string) =>
   ApiResponse({
     status: 403,
-    description: reason ?? 'Caller lacks required role or ownership',
+    description: reason ?? 'Caller lacks the required permission or ownership',
   });
 const notFound = (resource: string) =>
   ApiResponse({
@@ -62,7 +62,7 @@ export function ApiCreateOrderPaymentLink() {
       description: 'Invalid order state or amount calculation error',
     }),
     unauthorized,
-    forbidden('Caller lacks required role or ownership'),
+    forbidden('Caller lacks the required permission or ownership'),
     notFound('Order'),
   );
 }
@@ -136,7 +136,7 @@ export function ApiCreateRefundRequestDocs() {
       description: 'Invalid refund amount or missing reason',
     }),
     unauthorized,
-    forbidden('Caller lacks staff/admin role'),
+    forbidden('Caller lacks the required permission'),
     notFound('Original payment transaction'),
     ApiResponse({
       status: 409,
@@ -173,7 +173,7 @@ export function ApiReconcilePaymentTransaction() {
       description: 'Failed to reconcile payment with PayOS',
     }),
     unauthorized,
-    forbidden('Caller lacks staff/admin role'),
+    forbidden('Caller lacks the required permission'),
     notFound('Transaction'),
   );
 }

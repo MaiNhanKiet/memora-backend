@@ -71,6 +71,7 @@ export class ApproveDesignUseCase {
       throw placementErrors.conflict(PlacementReason.VERSION_NOT_EDITABLE);
     }
 
+    await this.support.requireConsentAccepted(item);
     const source = await this.support.resolveSource(item);
     const accepted = source.acceptedVector;
     if (
@@ -121,6 +122,7 @@ export class SubmitDesignForReviewUseCase {
     if (item.versionStatus !== 'READY_FOR_REVIEW') {
       throw placementErrors.conflict(PlacementReason.VERSION_NOT_EDITABLE);
     }
+    await this.support.requireConsentAccepted(item);
     const stored = await this.repository.findPlacement(item.versionId);
     const approved = await this.repository.findLatestApprovalHash(
       item.versionId,

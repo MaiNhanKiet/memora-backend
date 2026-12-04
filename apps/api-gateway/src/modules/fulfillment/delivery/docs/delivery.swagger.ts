@@ -19,7 +19,7 @@ function ApiDeliveryErrors() {
     ApiResponse({ status: 401, description: 'Authentication required' }),
     ApiResponse({
       status: 403,
-      description: 'Role or permission does not allow this action',
+      description: 'The permission does not allow this action',
     }),
     ApiResponse({
       status: 503,

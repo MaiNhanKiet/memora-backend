@@ -48,7 +48,9 @@ export class KnowledgeDocumentDuplicateError extends Error {
 /** Reads and writes inside one transaction that holds the per-document-key lock. */
 export interface KnowledgeDocumentTx {
   findById(id: string): Promise<KnowledgeDocumentRecord | undefined>;
-  /** The ACTIVE version of the key, if any. */
+  /** Every ACTIVE version of the key (several while a new version is not INDEXED yet). */
+  listActiveOfKey(documentKey: string): Promise<KnowledgeDocumentRecord[]>;
+  /** The newest ACTIVE version of the key, if any. */
   findActiveOfKey(
     documentKey: string,
   ): Promise<KnowledgeDocumentRecord | undefined>;

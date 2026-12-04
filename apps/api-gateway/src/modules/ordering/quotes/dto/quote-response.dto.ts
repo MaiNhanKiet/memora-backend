@@ -24,6 +24,13 @@ export class QuoteLineItemDto {
   @ApiProperty({ example: 'item-uuid' })
   id!: string;
 
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Ring Item this line belongs to. Missing on order-level lines.',
+  })
+  ringItemId?: string;
+
   @ApiProperty({ example: 'RING_BLANK' })
   componentType!: string;
 

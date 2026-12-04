@@ -19,6 +19,7 @@ import {
   LightragRequestError,
   type LightragDocumentsPort,
 } from './lightrag-documents.port';
+import { KnowledgeJobDispatcher } from './knowledge-job-dispatcher';
 import { KNOWLEDGE_FALLBACK_DOCUMENT_TYPE } from './knowledge.config';
 
 export type KnowledgeJobOutcome =
@@ -54,6 +55,7 @@ export class ProcessKnowledgeIndexJobUseCase {
     private readonly documents: KnowledgeDocumentRepository,
     @Inject(LIGHTRAG_DOCUMENTS_PORT)
     private readonly lightrag: LightragDocumentsPort,
+    private readonly dispatcher: KnowledgeJobDispatcher,
   ) {}
 
   /**
@@ -88,18 +90,64 @@ export class ProcessKnowledgeIndexJobUseCase {
         title: start.title,
         documentType: start.documentType ?? KNOWLEDGE_FALLBACK_DOCUMENT_TYPE,
       });
-      await this.finish(job, ['ACTIVE'], 'INDEXING', {
-        ingestionStatus: 'INDEXED',
-        indexedAt: new Date(),
-        lastIngestionError: null,
-        ...(result.workspace === undefined
-          ? {}
-          : { lightragWorkspace: result.workspace }),
-      });
+      const removals = await this.finishIndex(job, result.workspace);
+      await this.dispatcher.dispatch(removals);
       return { kind: 'DONE' };
     } catch (error: unknown) {
       return this.handleFailure(job, 'INDEXING', error, isFinalAttempt);
     }
+  }
+
+  /**
+   * Marks the document INDEXED and, in the same transaction, supersedes every older ACTIVE
+   * version of the key (status SUPERSEDED, REMOVING) so its LightRAG removal is queued only
+   * now. Returns the removal jobs; empty for a stale or repeated job (nothing is superseded
+   * twice, and the new version is never a removal target).
+   */
+  private async finishIndex(
+    job: KnowledgeIndexJob,
+    workspace: string | undefined,
+  ): Promise<KnowledgeIndexJob[]> {
+    const existing = await this.documents.findById(job.documentId);
+    if (existing === undefined) {
+      return [];
+    }
+    return this.documents.withKeyLock(existing.documentKey, async (tx) => {
+      const current = await tx.findById(job.documentId);
+      if (
+        current === undefined ||
+        current.requestSeq !== job.seq ||
+        current.status !== 'ACTIVE' ||
+        current.ingestionStatus !== 'INDEXING'
+      ) {
+        return [];
+      }
+      const now = new Date();
+      await tx.update(current.id, {
+        ingestionStatus: 'INDEXED',
+        indexedAt: now,
+        lastIngestionError: null,
+        ...(workspace === undefined ? {} : { lightragWorkspace: workspace }),
+      });
+      const removals: KnowledgeIndexJob[] = [];
+      for (const other of await tx.listActiveOfKey(current.documentKey)) {
+        // Only older versions: a newer version activated meanwhile keeps indexing and
+        // supersedes this one when it reaches INDEXED.
+        if (other.id === current.id || other.versionNo > current.versionNo) {
+          continue;
+        }
+        const seq = other.requestSeq + 1;
+        await tx.update(other.id, {
+          status: 'SUPERSEDED',
+          ingestionStatus: 'REMOVING',
+          lastIngestionError: null,
+          deactivatedAt: now,
+          requestSeq: seq,
+        });
+        removals.push({ kind: 'REMOVE', documentId: other.id, seq });
+      }
+      return removals;
+    });
   }
 
   private async runRemoval(

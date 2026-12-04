@@ -1,0 +1,149 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
+import {
+  DESIGN_REVIEW_DECISIONS,
+  type DesignReviewDecision,
+} from '@app/contracts';
+import { StoredPlacementResponseDto } from '../../placement/dto/placement.dto';
+
+function trimText({ value }: { value: unknown }): unknown {
+  return typeof value === 'string' ? value.trim() : value;
+}
+
+export class ListDesignReviewsQueryDto {
+  @ApiPropertyOptional({ minimum: 1, default: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  page = 1;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit = 20;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Only reviews of this order.',
+  })
+  @IsOptional()
+  @IsUUID()
+  orderId?: string;
+}
+
+export class DecideDesignReviewRequestDto {
+  @ApiProperty({ enum: DESIGN_REVIEW_DECISIONS })
+  @IsIn(DESIGN_REVIEW_DECISIONS)
+  decision!: DesignReviewDecision;
+
+  @ApiPropertyOptional({
+    minLength: 1,
+    maxLength: 1000,
+    description: 'Required (1..1000 characters) for REQUEST_CHANGES.',
+  })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  notes?: string;
+
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'The ring item version the Manager reviewed. A different or no longer current version is 409 VERSION_NOT_CURRENT.',
+  })
+  @IsUUID()
+  expectedRingItemVersionId!: string;
+}
+
+export class DesignReviewSummaryResponseDto {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'Id of the latest customer approval (PERSO-018) of the version. Use it in PERSO-021 and PERSO-022.',
+  })
+  reviewId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  ringItemVersionId!: string;
+
+  @ApiProperty({ enum: ['FINGERPRINT', 'SOUNDWAVE'] })
+  personalizationPackage!: string;
+
+  @ApiProperty({
+    format: 'date-time',
+    description:
+      'When the customer approved the design that was then submitted.',
+  })
+  submittedAt!: string;
+}
+
+export class DesignReviewApprovalResponseDto {
+  @ApiProperty({ format: 'date-time' })
+  approvedAt!: string;
+
+  @ApiProperty({ description: 'Placement hash the customer approved.' })
+  placementHash!: string;
+}
+
+export class DesignReviewSourceResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  sourceId!: string;
+
+  @ApiProperty({ enum: ['FINGERPRINT', 'SOUNDWAVE'] })
+  sourceType!: string;
+
+  @ApiProperty({ example: 'READY' })
+  status!: string;
+}
+
+export class DesignReviewDetailResponseDto extends DesignReviewSummaryResponseDto {
+  @ApiProperty({ example: 'SUBMITTED' })
+  versionStatus!: string;
+
+  @ApiPropertyOptional({ type: StoredPlacementResponseDto })
+  placement?: StoredPlacementResponseDto;
+
+  @ApiProperty({ description: 'Hash of the stored placement.' })
+  placementHash!: string;
+
+  @ApiProperty({ type: DesignReviewApprovalResponseDto })
+  customerApproval!: DesignReviewApprovalResponseDto;
+
+  @ApiProperty({
+    type: [DesignReviewSourceResponseDto],
+    description:
+      'Sources bound to the ring item. Load previews through the existing source routes; no images or URLs here.',
+  })
+  sources!: DesignReviewSourceResponseDto[];
+}
+
+export class DecideDesignReviewResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  ringItemVersionId!: string;
+
+  @ApiProperty({ enum: ['MANAGER_APPROVED', 'CHANGES_REQUESTED'] })
+  status!: string;
+}

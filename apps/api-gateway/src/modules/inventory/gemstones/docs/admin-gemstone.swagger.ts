@@ -14,7 +14,7 @@ const unauthorized = ApiResponse({
 });
 const forbidden = ApiResponse({
   status: 403,
-  description: 'Caller lacks required role or ownership',
+  description: 'Caller lacks the required permission',
 });
 
 export function ApiListGemstoneBatchesDocs() {
@@ -22,7 +22,7 @@ export function ApiListGemstoneBatchesDocs() {
     ApiOperation({
       summary: '[INVEN-003] List Gemstone Batches',
       description:
-        'Requires INVENTORY_VIEW permission / MANAGER role. Lists melee/accent gemstone inventory batches.',
+        'Requires permission `INVENTORY_MANAGE`. Lists melee/accent gemstone inventory batches.',
     }),
     bearer,
     ApiSuccessResponse({
@@ -40,7 +40,7 @@ export function ApiReceiveGemstoneBatchDocs() {
     ApiOperation({
       summary: '[INVEN-004] Receive Gemstone Batch',
       description:
-        'Requires INVENTORY_RECEIVE permission / MANAGER role. Records incoming melee/accent gemstones lot, increments on-hand quantity, and appends movement ledger.',
+        'Requires permission `INVENTORY_MANAGE`. Records incoming melee/accent gemstones lot, increments on-hand quantity, and appends movement ledger.',
     }),
     bearer,
     ApiSuccessResponse({
@@ -62,7 +62,7 @@ export function ApiCreateCertifiedGemstoneDocs() {
     ApiOperation({
       summary: '[INVEN-006] Create Certified Gemstone',
       description:
-        'Requires INVENTORY_RECEIVE permission / MANAGER role. Registers a unique certified gemstone (center stone) with laboratory certificate details.',
+        'Requires permission `INVENTORY_MANAGE`. Registers a unique certified gemstone (center stone) with laboratory certificate details.',
     }),
     bearer,
     ApiSuccessResponse({

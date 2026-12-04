@@ -168,3 +168,98 @@ export interface PersonalizationDesignPlacementServiceClient {
     metadata?: Metadata,
   ): Observable<DesignTransitionResponse>;
 }
+
+// PERSO-020..022: Manager design review (DesignReviewService in the same proto file).
+
+export const PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME = 'DesignReviewService';
+
+export const DESIGN_REVIEW_DECISIONS = ['APPROVE', 'REQUEST_CHANGES'] as const;
+export type DesignReviewDecision = (typeof DESIGN_REVIEW_DECISIONS)[number];
+
+export interface ListDesignReviewsRequest {
+  actor: VerifiedActor;
+  page: number;
+  limit: number;
+  orderId?: string;
+}
+
+export interface DesignReviewSummary {
+  reviewId: string;
+  orderId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+  personalizationPackage: string;
+  /** ISO-8601 UTC. */
+  submittedAt: string;
+}
+
+export interface ListDesignReviewsResponse {
+  items: DesignReviewSummary[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface GetDesignReviewRequest {
+  actor: VerifiedActor;
+  reviewId: string;
+}
+
+export interface DesignReviewApproval {
+  approvedAt: string;
+  placementHash: string;
+}
+
+export interface DesignReviewSource {
+  sourceId: string;
+  sourceType: string;
+  status: string;
+}
+
+export interface DesignReviewDetail {
+  reviewId: string;
+  orderId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+  personalizationPackage: string;
+  versionStatus: string;
+  submittedAt: string;
+  placement?: StoredPlacement;
+  placementHash: string;
+  customerApproval: DesignReviewApproval;
+  sources: DesignReviewSource[];
+}
+
+export interface DecideDesignReviewRequest {
+  actor: VerifiedActor;
+  reviewId: string;
+  /** APPROVE | REQUEST_CHANGES */
+  decision: string;
+  notes?: string;
+  expectedRingItemVersionId: string;
+}
+
+export interface DesignReviewServiceHandler {
+  listDesignReviews(
+    request: ListDesignReviewsRequest,
+  ): Promise<ListDesignReviewsResponse>;
+  getDesignReview(request: GetDesignReviewRequest): Promise<DesignReviewDetail>;
+  decideDesignReview(
+    request: DecideDesignReviewRequest,
+  ): Promise<DesignTransitionResponse>;
+}
+
+export interface PersonalizationDesignReviewServiceClient {
+  listDesignReviews(
+    request: ListDesignReviewsRequest,
+    metadata?: Metadata,
+  ): Observable<ListDesignReviewsResponse>;
+  getDesignReview(
+    request: GetDesignReviewRequest,
+    metadata?: Metadata,
+  ): Observable<DesignReviewDetail>;
+  decideDesignReview(
+    request: DecideDesignReviewRequest,
+    metadata?: Metadata,
+  ): Observable<DesignTransitionResponse>;
+}

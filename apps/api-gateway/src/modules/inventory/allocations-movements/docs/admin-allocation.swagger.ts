@@ -15,7 +15,7 @@ const unauthorized = ApiResponse({
 });
 const forbidden = ApiResponse({
   status: 403,
-  description: 'Caller lacks required role or ownership',
+  description: 'Caller lacks the required permission',
 });
 
 export function ApiHoldInventoryDocs() {
@@ -23,7 +23,7 @@ export function ApiHoldInventoryDocs() {
     ApiOperation({
       summary: '[INVEN-007] Hold Inventory Stock',
       description:
-        'Requires INVENTORY_ALLOCATE permission / MANAGER role. Holds stock lot or certified gemstone with TTL for a ring item.',
+        'Requires permission `INVENTORY_ALLOCATE`. Holds stock lot or certified gemstone with TTL for a ring item.',
     }),
     bearer,
     ApiSuccessResponse({
@@ -45,7 +45,7 @@ export function ApiReserveInventoryDocs() {
     ApiOperation({
       summary: '[INVEN-008] Reserve Inventory Stock',
       description:
-        'Requires INVENTORY_ALLOCATE permission / MANAGER role. Confirms reservation after deposit payment, clearing TTL.',
+        'Requires permission `INVENTORY_ALLOCATE`. Confirms reservation after deposit payment. A certified gemstone stays RESERVED for 7 days until Production Lock; the expiry is cleared when the Lock authorizes production.',
     }),
     bearer,
     ApiParam({
@@ -73,7 +73,7 @@ export function ApiAllocateInventoryDocs() {
     ApiOperation({
       summary: '[INVEN-009] Allocate Inventory to Production Attempt',
       description:
-        'Requires INVENTORY_ALLOCATE permission / MANAGER role. Binds held/reserved stock to a production attempt.',
+        'Requires permission `INVENTORY_ALLOCATE`. Binds held/reserved stock to a production attempt.',
     }),
     bearer,
     ApiParam({
@@ -97,7 +97,7 @@ export function ApiConsumeInventoryDocs() {
     ApiOperation({
       summary: '[INVEN-010] Consume Allocated Stock',
       description:
-        'Requires INVENTORY_ALLOCATE permission / MANAGER role. Consumes stock after successful production, deducting on-hand.',
+        'Requires permission `INVENTORY_ALLOCATE`. Consumes stock after successful production, deducting on-hand.',
     }),
     bearer,
     ApiParam({
@@ -121,7 +121,7 @@ export function ApiReleaseInventoryDocs() {
     ApiOperation({
       summary: '[INVEN-011] Release Allocation Back to Stock',
       description:
-        'Requires INVENTORY_ALLOCATE permission / MANAGER role. Releases reserved or allocated stock back to available warehouse pool.',
+        'Requires permission `INVENTORY_ALLOCATE`. Releases reserved or allocated stock back to available warehouse pool.',
     }),
     bearer,
     ApiParam({

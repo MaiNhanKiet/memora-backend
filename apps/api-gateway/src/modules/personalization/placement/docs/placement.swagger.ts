@@ -78,7 +78,9 @@ export function ApiSavePlacementDocs() {
       summary: '[PERSO-016] Save the placement of a ring item',
       description: `${AUTH} Saves (replaces) the single placement of the current version. Allowed while the version is DRAFT, CHANGES_REQUESTED or READY_FOR_REVIEW; the last two move the version back to DRAFT first. A SOUNDWAVE body carries only segmentStartMs.`,
     }),
-    ...common(`${PLACEMENT_CONFLICTS}, or VERSION_STATUS_CONFLICT`),
+    ...common(
+      `${PLACEMENT_CONFLICTS}, VERSION_STATUS_CONFLICT, or CONSENT_NOT_ACCEPTED (consent revoked or not accepted)`,
+    ),
     ApiResponse({
       status: 422,
       description:
@@ -98,7 +100,7 @@ export function ApiApproveDesignDocs() {
       description: `${AUTH} Records the approval of the stored placement (placementHash must match) and moves the version DRAFT to READY_FOR_REVIEW. Needs the artwork or wavecode style to be accepted first. Idempotent for the same approval.`,
     }),
     ...common(
-      'PLACEMENT_NOT_FOUND, PLACEMENT_CHANGED, ARTWORK_NOT_ACCEPTED, VERSION_NOT_CURRENT, VERSION_NOT_EDITABLE or VERSION_STATUS_CONFLICT',
+      'PLACEMENT_NOT_FOUND, PLACEMENT_CHANGED, ARTWORK_NOT_ACCEPTED, VERSION_NOT_CURRENT, VERSION_NOT_EDITABLE, VERSION_STATUS_CONFLICT or CONSENT_NOT_ACCEPTED (consent revoked or not accepted)',
     ),
     ApiSuccessResponse({
       type: DesignTransitionResponseDto,
@@ -114,7 +116,7 @@ export function ApiSubmitDesignDocs() {
       description: `${AUTH} Moves the version READY_FOR_REVIEW to SUBMITTED. Needs a customer approval of the stored placement (APPROVAL_REQUIRED otherwise). Idempotent when already SUBMITTED.`,
     }),
     ...common(
-      'APPROVAL_REQUIRED, VERSION_NOT_CURRENT, VERSION_NOT_EDITABLE or VERSION_STATUS_CONFLICT',
+      'APPROVAL_REQUIRED, VERSION_NOT_CURRENT, VERSION_NOT_EDITABLE, VERSION_STATUS_CONFLICT or CONSENT_NOT_ACCEPTED (consent revoked or not accepted)',
     ),
     ApiSuccessResponse({
       type: DesignTransitionResponseDto,

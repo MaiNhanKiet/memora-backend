@@ -13,7 +13,7 @@ const unauthorized = ApiResponse({
 });
 const forbidden = ApiResponse({
   status: 403,
-  description: 'Caller lacks required role or ownership',
+  description: 'Caller lacks the required permission',
 });
 
 export function ApiListInventoryMovementsDocs() {
@@ -21,7 +21,7 @@ export function ApiListInventoryMovementsDocs() {
     ApiOperation({
       summary: '[INVEN-012] List Inventory Movement Ledger',
       description:
-        'Lists the immutable inventory ledger for Manager and Admin. Filter by productionAttemptId and movementType CONSUME or WRITE_OFF to reconcile failed Final QC.',
+        'Requires permission `INVENTORY_MANAGE`. Lists the immutable inventory ledger. Filter by productionAttemptId and movementType CONSUME or WRITE_OFF to reconcile failed Final QC.',
     }),
     bearer,
     ApiSuccessResponse({
@@ -40,7 +40,7 @@ export function ApiAdjustInventoryDocs() {
     ApiOperation({
       summary: '[INVEN-013] Adjust Stock Lot Quantity',
       description:
-        'Requires INVENTORY_ADJUST permission / ADMIN role. Manual stock correction (spoilage, shrinkage, audit discrepancy) with mandatory reason.',
+        'Requires permission `INVENTORY_MANAGE`. Manual stock correction (spoilage, shrinkage, audit discrepancy) with mandatory reason.',
     }),
     bearer,
     ApiSuccessResponse({

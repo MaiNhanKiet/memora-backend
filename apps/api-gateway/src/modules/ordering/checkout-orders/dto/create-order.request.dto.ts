@@ -117,9 +117,10 @@ export class CreateOrderBodyDto {
   deliveryAddress?: DeliveryAddressDto;
 
   @ApiPropertyOptional({
-    description: 'Source plan mode (SINGLE or COUPLE)',
-    example: 'SINGLE',
-    default: 'SINGLE',
+    description:
+      'Source plan (PERSO-004). Only read when both rings use the same package (two FINGERPRINT or two SOUNDWAVE): SHARED = one source for both rings, SEPARATE = one source per ring. Missing or other value = SHARED. Every other order is stored as N/A.',
+    enum: ['SHARED', 'SEPARATE'],
+    example: 'SEPARATE',
   })
   @IsOptional()
   @IsString()
