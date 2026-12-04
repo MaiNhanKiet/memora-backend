@@ -35,6 +35,9 @@ export type SaveSoundwaveOutcome = 'SAVED' | 'COLLISION' | 'NOT_PROCESSING';
 export interface SourceProcessingRepository {
   find(sourceId: string): Promise<ProcessableSource | undefined>;
 
+  /** True when an ACCEPTED (not revoked) consent is linked to the source. */
+  isConsentAccepted(sourceId: string): Promise<boolean>;
+
   /** Conditional ACCEPTED -> PROCESSING; stores `processingStartedAt`. False when not ACCEPTED. */
   startProcessing(sourceId: string, now: Date): Promise<boolean>;
 

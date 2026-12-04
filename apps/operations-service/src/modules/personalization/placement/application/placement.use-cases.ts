@@ -82,6 +82,7 @@ export class SavePlacementUseCase {
   async execute(request: SavePlacementRequest): Promise<PlacementView> {
     const item = await this.support.resolveItem(request);
     this.support.requireEditable(item);
+    await this.support.requireConsentAccepted(item);
     const source = await this.support.resolveSource(item);
     const context = await this.support.resolveSpec(item, source);
     const { violations, placement } = this.support.evaluate(

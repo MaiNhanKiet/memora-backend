@@ -73,6 +73,27 @@ export class PrismaPlacementRepository implements PlacementRepository {
     };
   }
 
+  async hasAcceptedConsent(
+    ringItemId: string,
+    ownerCustomerIdentityId: string,
+  ): Promise<boolean> {
+    const consent = await this.prisma.consents.findFirst({
+      where: {
+        customer_identity_id: ownerCustomerIdentityId,
+        status: 'ACCEPTED',
+        revoked_at: null,
+        consent_ring_items: { some: { ring_item_id: ringItemId } },
+        personalization_sources: {
+          source_bindings: {
+            some: { ring_item_id: ringItemId, released_at: null },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    return consent !== null;
+  }
+
   async findPlacement(
     ringItemVersionId: string,
   ): Promise<PlacementRecord | undefined> {
