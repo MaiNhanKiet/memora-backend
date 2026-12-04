@@ -17,6 +17,8 @@ import {
   UpdateCurrentRingItemVersionResponseDto,
 } from '../dto';
 
+import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
+
 const bearer = ApiBearerAuth('bearer');
 const guestSessionHeader = ApiHeader({
   name: 'x-guest-session-id',
@@ -40,7 +42,7 @@ const notFound = (resource: string) =>
 
 export function ApiCreateOrderDocs() {
   return applyDecorators(
-    bearer,
+    ApiAllowGuest({ verified: true }),
     guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-001] Create Order from selected ring design drafts',
@@ -73,7 +75,7 @@ export function ApiCreateOrderDocs() {
 
 export function ApiListOrdersDocs() {
   return applyDecorators(
-    bearer,
+    ApiAllowGuest({ verified: true }),
     guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-002] List customer orders',
@@ -96,7 +98,7 @@ export function ApiListOrdersDocs() {
 
 export function ApiGetOrderByIdDocs() {
   return applyDecorators(
-    bearer,
+    ApiAllowGuest({ verified: true }),
     guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-003] Get Order Details by ID',

@@ -10,8 +10,10 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedPrincipal } from '@app/auth';
+import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
-import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
+import { toActorFromUserOrGuest } from '../../../../common/grpc/verified-actor';
 import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
 import { CreateOrderPaymentLinkBodyDto } from '../dto';
 import {
@@ -37,11 +39,12 @@ export class OrderPaymentsController {
   @HttpCode(HttpStatus.CREATED)
   @ApiCreateOrderPaymentLink()
   async createOrderPaymentLink(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() body: CreateOrderPaymentLinkBodyDto,
   ) {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingClient.createOrderPaymentLink(
       toCreateOrderPaymentLinkGrpcRequest(orderId, body, actor),
     );
@@ -53,10 +56,11 @@ export class OrderPaymentsController {
   @Get(':orderId/payments')
   @ApiListOrderPaymentsDocs()
   async listOrderPayments(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
   ) {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingClient.listOrderPayments(
       toListOrderPaymentsGrpcRequest(actor, orderId),
     );
@@ -68,11 +72,12 @@ export class OrderPaymentsController {
   @Get(':orderId/payments/:transactionId')
   @ApiGetOrderPaymentByIdDocs()
   async getOrderPaymentById(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Param('transactionId', ParseUUIDPipe) transactionId: string,
   ) {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingClient.getOrderPaymentById(
       toGetOrderPaymentByIdGrpcRequest(actor, orderId, transactionId),
     );

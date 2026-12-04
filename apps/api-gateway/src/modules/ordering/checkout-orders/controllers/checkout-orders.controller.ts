@@ -12,8 +12,13 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedPrincipal } from '@app/auth';
+import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
-import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
+import {
+  toActorFromUserOrGuest,
+  toVerifiedActor,
+} from '../../../../common/grpc/verified-actor';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
 import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
 import { CheckoutOrderMemoryOrchestrator } from '../services/checkout-order-memory.orchestrator';
@@ -59,12 +64,19 @@ export class CheckoutOrdersController {
   @HttpCode(HttpStatus.CREATED)
   @ApiCreateOrderDocs()
   async createOrder(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Body() body: CreateOrderBodyDto,
   ) {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     const order = await this.orderingClient.createOrder(
-      toCreateOrderGrpcRequest(actor, body),
+      toCreateOrderGrpcRequest(
+        actor,
+        body,
+        principal === undefined && guest?.kind === 'VERIFIED_GUEST'
+          ? guest.checkoutGuestSessionId
+          : undefined,
+      ),
     );
     await this.memoryOrchestrator.provisionCardsForCreatedOrder(
       actor,
@@ -80,10 +92,11 @@ export class CheckoutOrdersController {
   @Get()
   @ApiListOrdersDocs()
   async listOrders(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Query() query: ListOrdersQueryDto,
   ) {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     const res = await this.orderingClient.listOrders(
       toListOrdersGrpcRequest(actor, query),
     );
@@ -109,10 +122,11 @@ export class CheckoutOrdersController {
   @Get(':orderId')
   @ApiGetOrderByIdDocs()
   async getOrderById(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
   ) {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     const { finalPaymentSatisfied: _finalPaymentSatisfied, ...order } =
       await this.orderingClient.getOrderById(
         toGetOrderByIdGrpcRequest(actor, orderId),
@@ -154,7 +168,7 @@ export class CheckoutOrdersController {
         actor,
         orderId,
         ringItemId,
-        details.memoryEnabled,
+        details.memoryEnabled && details.personalizationPackage !== 'NONE',
       );
 
     return {

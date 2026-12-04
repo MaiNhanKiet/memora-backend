@@ -2,14 +2,12 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString, IsUUID } from 'class-validator';
 
 export class ConfirmFinalQuoteBodyDto {
-  @ApiPropertyOptional({
-    description:
-      'Specific quote UUID to confirm (defaults to order current_quote_id if omitted)',
+  @ApiProperty({
+    description: 'Final quote UUID displayed to the customer',
     example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
   })
-  @IsOptional()
   @IsUUID('4')
-  quoteId?: string;
+  quoteId!: string;
 
   @ApiPropertyOptional({
     description: 'Customer notes',

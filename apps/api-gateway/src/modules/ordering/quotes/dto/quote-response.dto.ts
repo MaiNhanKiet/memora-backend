@@ -1,5 +1,25 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+export class QuoteMaintenancePlanDto {
+  @ApiProperty({ example: 'LIFETIME_POLISHING' })
+  planCode!: string;
+
+  @ApiProperty({ example: 'LIFETIME_POLISHING_V1' })
+  policyVersion!: string;
+
+  @ApiProperty({ type: [String], example: ['STANDARD_CLEANING'] })
+  coveredServices!: string[];
+
+  @ApiProperty({ type: [String], example: ['RESIZE'] })
+  excludedServices!: string[];
+
+  @ApiProperty({ example: 2 })
+  maxCompletedBenefits!: number;
+
+  @ApiProperty({ example: 12 })
+  periodMonths!: number;
+}
+
 export class QuoteLineItemDto {
   @ApiProperty({ example: 'item-uuid' })
   id!: string;
@@ -21,6 +41,12 @@ export class QuoteLineItemDto {
 
   @ApiProperty({ example: 'CATALOG_BASE' })
   priceSourceType!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  ringItemId?: string;
+
+  @ApiPropertyOptional({ type: QuoteMaintenancePlanDto })
+  maintenancePlan?: QuoteMaintenancePlanDto;
 }
 
 export class FullQuoteDetailDto {

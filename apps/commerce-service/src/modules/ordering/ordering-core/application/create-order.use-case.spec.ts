@@ -18,6 +18,10 @@ describe('CreateOrderUseCase', () => {
   const validUserId = '11111111-1111-4111-8111-111111111111';
   const validCustomerIdentityId = '33333333-3333-4333-8333-333333333333';
   const validGuestId = '22222222-2222-4222-8222-222222222222';
+  const verifiedGuest = {
+    actor: { customerIdentityId: validCustomerIdentityId },
+    checkoutGuestSessionId: validGuestId,
+  };
 
   const basePayload = {
     actor: {
@@ -104,6 +108,7 @@ describe('CreateOrderUseCase', () => {
     mockRepository.findDraftsByIds.mockResolvedValue([
       {
         id: 'draft-1',
+        cartGuestSessionId: validGuestId,
         guestSessionId: validGuestId,
         personalizationPackage: 'FINGERPRINT',
       },
@@ -112,9 +117,57 @@ describe('CreateOrderUseCase', () => {
     await expect(
       useCase.execute({
         ...basePayload,
+        ...verifiedGuest,
+      }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('requires verified guest identity before reading checkout drafts', async () => {
+    await expect(
+      useCase.execute({
+        ...basePayload,
         actor: { guestSessionId: validGuestId },
       }),
     ).rejects.toThrow(ForbiddenException);
+    expect(mockRepository.findDraftsByIds).not.toHaveBeenCalled();
+  });
+
+  it('rejects a verified guest token without a bound cart before reading drafts', async () => {
+    await expect(
+      useCase.execute({ ...basePayload, actor: verifiedGuest.actor }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(mockRepository.findDraftsByIds).not.toHaveBeenCalled();
+  });
+
+  it('rejects checkout of a draft from a different guest cart', async () => {
+    mockRepository.findDraftsByIds.mockResolvedValue([
+      {
+        id: 'draft-1',
+        cartGuestSessionId: '55555555-5555-4555-8555-555555555555',
+        personalizationPackage: 'NONE',
+      },
+    ]);
+
+    await expect(
+      useCase.execute({ ...basePayload, ...verifiedGuest }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(mockRepository.createOrderTransaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects an existing draft with Memory enabled for NONE before saving', async () => {
+    mockRepository.findDraftsByIds.mockResolvedValue([
+      {
+        id: 'draft-1',
+        cartOwnerUserId: validUserId,
+        personalizationPackage: 'NONE',
+        memoryEnabled: true,
+      },
+    ]);
+
+    await expect(useCase.execute(basePayload)).rejects.toThrow(
+      BadRequestException,
+    );
+    expect(mockRepository.createOrderTransaction).not.toHaveBeenCalled();
   });
 
   it('should throw BadRequestException if personalized ring has no preP1Acknowledgement', async () => {
@@ -179,39 +232,49 @@ describe('CreateOrderUseCase', () => {
     expect(res.depositAmount).toBe(3000000);
   });
 
-  it('should create order successfully for all-NONE rings with PENDING_FINAL_QUOTE and 0 deposit', async () => {
-    mockRepository.findDraftsByIds.mockResolvedValue([
-      {
-        id: 'draft-1',
-        cartId: 'cart-1',
-        cartOwnerUserId: validUserId,
-        templateVariantId: 'var-1',
-        templateCode: 'T1',
-        templateName: 'Ring 1',
-        materialName: 'Gold',
-        targetSize: 12,
-        personalizationPackage: 'NONE',
-        memoryEnabled: false,
-        gemstoneConfigJson: [],
-        estimatedPrice: 5000000,
-        updatedAt: new Date(),
-      },
-    ]);
-    mockRepository.createOrderTransaction.mockResolvedValue({
-      orderId: 'order-2',
-      orderNo: 'ORD-002',
-      status: 'PENDING_FINAL_QUOTE',
-      sourcePlanMode: 'N/A',
-      createdAt: new Date('2026-11-25T10:00:00Z'),
-      itemsCount: 1,
-      totalAmount: 5000000,
-      items: [],
-    });
+  it.each(['account', 'verified guest'] as const)(
+    'creates an all-NONE order with no deposit for a %s',
+    async (owner) => {
+      const ownership =
+        owner === 'account'
+          ? { cartOwnerUserId: validUserId }
+          : { cartGuestSessionId: validGuestId, guestSessionId: validGuestId };
+      mockRepository.findDraftsByIds.mockResolvedValue([
+        {
+          id: 'draft-1',
+          cartId: 'cart-1',
+          ...ownership,
+          templateVariantId: 'var-1',
+          templateCode: 'T1',
+          templateName: 'Ring 1',
+          materialName: 'Gold',
+          targetSize: 12,
+          personalizationPackage: 'NONE',
+          memoryEnabled: false,
+          gemstoneConfigJson: [],
+          estimatedPrice: 5000000,
+          updatedAt: new Date(),
+        },
+      ]);
+      mockRepository.createOrderTransaction.mockResolvedValue({
+        orderId: 'order-2',
+        orderNo: 'ORD-002',
+        status: 'PENDING_FINAL_QUOTE',
+        sourcePlanMode: 'N/A',
+        createdAt: new Date('2026-11-25T10:00:00Z'),
+        itemsCount: 1,
+        totalAmount: 5000000,
+        items: [],
+      });
 
-    const res = await useCase.execute(basePayload);
+      const res = await useCase.execute({
+        ...basePayload,
+        ...(owner === 'verified guest' ? verifiedGuest : {}),
+      });
 
-    expect(res.orderId).toBe('order-2');
-    expect(res.status).toBe('PENDING_FINAL_QUOTE');
-    expect(res.depositAmount).toBe(0);
-  });
+      expect(res.orderId).toBe('order-2');
+      expect(res.status).toBe('PENDING_FINAL_QUOTE');
+      expect(res.depositAmount).toBe(0);
+    },
+  );
 });

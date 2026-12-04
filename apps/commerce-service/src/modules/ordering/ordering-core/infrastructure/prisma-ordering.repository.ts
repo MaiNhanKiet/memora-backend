@@ -189,10 +189,8 @@ export class PrismaOrderingRepository implements OrderingRepository {
 
   createFinalQuote(params: {
     orderId: string;
-    subtotalAmount?: number;
     deliveryAmount?: number;
     adjustmentAmount?: number;
-    totalAmount: number;
     currency?: string;
     validUntil?: string;
     staffUserId?: string;
@@ -219,10 +217,8 @@ export class PrismaOrderingRepository implements OrderingRepository {
   updateFinalQuote(params: {
     orderId: string;
     quoteId: string;
-    subtotalAmount?: number;
     deliveryAmount?: number;
     adjustmentAmount?: number;
-    totalAmount?: number;
     validUntil?: string;
     staffUserId?: string;
     items?: readonly {

@@ -142,9 +142,13 @@ export class GuestIdentityService {
   async confirmVerification(
     challengeId: string,
     otp: string,
+    guestSessionToken?: string,
   ): Promise<GuestVerificationProof> {
     if (!/^\d{6}$/.test(otp)) {
       throw new BadRequestException(INVALID_CODE);
+    }
+    if (guestSessionToken !== undefined) {
+      await this.guestAccess.validateSession(guestSessionToken);
     }
     const claim = await this.store.claimChallenge(
       challengeId,
@@ -163,13 +167,18 @@ export class GuestIdentityService {
       );
     }
     if (claim.status === 'create') {
-      return this.finishChallenge(challengeId, claim.contactEmail);
+      return this.finishChallenge(
+        challengeId,
+        claim.contactEmail,
+        guestSessionToken,
+      );
     }
     if (claim.status === 'resume') {
       return this.finishExisting(
         challengeId,
         claim.identityId,
         claim.contactEmail,
+        guestSessionToken,
       );
     }
     throw new BadRequestException(INVALID_CODE);
@@ -236,6 +245,7 @@ export class GuestIdentityService {
   private async finishChallenge(
     challengeId: string,
     contactEmail: string,
+    guestSessionToken?: string,
   ): Promise<GuestVerificationProof> {
     const identityId = randomUUID();
     const attached = await this.store.attachIdentity(challengeId, identityId);
@@ -247,13 +257,19 @@ export class GuestIdentityService {
     if (attached === 'missing') {
       throw new BadRequestException(INVALID_CODE);
     }
-    return this.finishExisting(challengeId, identityId, contactEmail);
+    return this.finishExisting(
+      challengeId,
+      identityId,
+      contactEmail,
+      guestSessionToken,
+    );
   }
 
   private async finishExisting(
     challengeId: string,
     identityId: string,
     contactEmail: string,
+    guestSessionToken?: string,
   ): Promise<GuestVerificationProof> {
     const existing = await this.identities.findById(identityId);
     if (
@@ -273,7 +289,10 @@ export class GuestIdentityService {
       identity.id,
       GUEST_PROOF_TTL_SECONDS,
     );
-    const access = await this.guestAccess.issueAccessToken(identity.id);
+    const access = await this.guestAccess.issueAccessToken(
+      identity.id,
+      guestSessionToken,
+    );
     await this.store.markReady(challengeId, identity.id).catch(() => {
       this.logger.error('Guest challenge finalize failed');
     });

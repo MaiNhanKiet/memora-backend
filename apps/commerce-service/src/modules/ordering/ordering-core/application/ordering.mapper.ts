@@ -218,6 +218,13 @@ export function mapQuoteToDetail(quote: OrderingQuoteRecord): FullQuoteDetail {
       unitAmount: i.unitAmount,
       lineAmount: i.lineAmount,
       priceSourceType: i.priceSourceType,
+      maintenancePlan: i.maintenancePlan
+        ? {
+            ...i.maintenancePlan,
+            coveredServices: [...i.maintenancePlan.coveredServices],
+            excludedServices: [...i.maintenancePlan.excludedServices],
+          }
+        : undefined,
     })),
   };
 }

@@ -13,6 +13,7 @@ import {
 } from './cart.mapper';
 import { CART_REPOSITORY, type CartRepository } from './cart.repository';
 import {
+  assertCartMemoryAllowed,
   assertDraftOwnership,
   priceCartSelections,
   validateCartActor,
@@ -41,6 +42,7 @@ export class UpdateCartItemUseCase {
     const targetSize = request.targetSize ?? draft.targetSize;
     const pkg = request.personalizationPackage ?? draft.personalizationPackage;
     const memoryEnabled = request.memoryEnabled ?? draft.memoryEnabled;
+    assertCartMemoryAllowed(pkg, memoryEnabled);
 
     const selections = request.gemstoneSelectionUpdate
       ? (request.gemstoneSelectionUpdate.items ?? [])

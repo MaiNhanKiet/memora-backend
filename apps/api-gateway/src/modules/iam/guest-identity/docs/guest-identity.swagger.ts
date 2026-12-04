@@ -1,5 +1,10 @@
 import { applyDecorators } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiResponse,
+} from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import { GuestSessionResponseDto } from '../dto/response/guest-verification.response.dto';
 import { GuestVerificationChallengeResponseDto } from '../dto/response/guest-verification.response.dto';
@@ -52,6 +57,12 @@ export function ApiCreateGuestSessionDocs() {
 
 export function ApiConfirmGuestVerificationDocs() {
   return applyDecorators(
+    ApiHeader({
+      name: 'X-Guest-Session',
+      required: false,
+      description:
+        'Guest Cart token to bind checkout at OTP confirmation. Omit when verifying to read existing orders only.',
+    }),
     ApiOperation({
       summary: 'Confirm a guest email verification code',
       description:

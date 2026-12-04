@@ -50,6 +50,7 @@ export class GuestIdentityGrpcController {
     return this.guests.confirmVerification(
       requireText(request.challengeId, 'challenge_id', 128),
       requireText(request.otp, 'otp', 16),
+      request.guestSessionToken,
     );
   }
 

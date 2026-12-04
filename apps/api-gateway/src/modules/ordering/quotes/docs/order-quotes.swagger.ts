@@ -14,6 +14,8 @@ import {
   RejectFinalQuoteResponseDto,
 } from '../dto';
 
+import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
+
 const bearer = ApiBearerAuth('bearer');
 const guestSessionHeader = ApiHeader({
   name: 'x-guest-session-id',
@@ -37,7 +39,7 @@ const notFound = (resource: string) =>
 
 export function ApiListOrderQuotesDocs() {
   return applyDecorators(
-    bearer,
+    ApiAllowGuest({ verified: true }),
     guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-010] List Quotes associated with Order',
@@ -58,7 +60,7 @@ export function ApiListOrderQuotesDocs() {
 
 export function ApiGetOrderQuoteByIdDocs() {
   return applyDecorators(
-    bearer,
+    ApiAllowGuest({ verified: true }),
     guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-013 Part B] Get specific quote details',
@@ -79,7 +81,7 @@ export function ApiGetOrderQuoteByIdDocs() {
 
 export function ApiConfirmFinalQuoteDocs() {
   return applyDecorators(
-    bearer,
+    ApiAllowGuest({ verified: true }),
     guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-014] Customer confirms Final Quote',
@@ -130,7 +132,7 @@ export function ApiRejectFinalQuoteDocs() {
 
 export function ApiGetOrderFinalConfirmationsDocs() {
   return applyDecorators(
-    bearer,
+    ApiAllowGuest({ verified: true }),
     guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-015 Part A] List Final Confirmations for Order',

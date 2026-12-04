@@ -92,6 +92,9 @@ export class JwtAuthGuard implements CanActivate {
         request.guest = {
           kind: 'VERIFIED_GUEST',
           customerIdentityId: result.customerIdentityId,
+          ...(result.checkoutGuestSessionId
+            ? { checkoutGuestSessionId: result.checkoutGuestSessionId }
+            : {}),
         };
         setActorContext(
           parseActorContext(

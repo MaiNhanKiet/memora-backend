@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { CartDraftRecord } from './cart.repository';
 import {
+  assertCartMemoryAllowed,
   assertDraftOwnership,
   assertShareLinkDraftOwnership,
   validateCartActor,
@@ -9,6 +10,15 @@ import {
 describe('cart.validation', () => {
   const userId = '11111111-1111-4111-8111-111111111111';
   const guestSessionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+  it('rejects Memory for NONE and preserves the available configurations', () => {
+    expect(() => assertCartMemoryAllowed('NONE', true)).toThrow(
+      BadRequestException,
+    );
+    expect(() => assertCartMemoryAllowed('NONE', false)).not.toThrow();
+    expect(() => assertCartMemoryAllowed('FINGERPRINT', true)).not.toThrow();
+    expect(() => assertCartMemoryAllowed('SOUNDWAVE', true)).not.toThrow();
+  });
 
   describe('validateCartActor', () => {
     it('should accept USER actor', () => {

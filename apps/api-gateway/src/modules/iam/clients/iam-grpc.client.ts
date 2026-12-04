@@ -435,10 +435,11 @@ export class IamGrpcClient implements OnModuleInit {
   confirmGuestIdentityVerification(
     challengeId: string,
     otp: string,
+    guestSessionToken?: string,
   ): Promise<ConfirmGuestIdentityVerificationResponse> {
     return this.unary((metadata) =>
       this.iamService.confirmGuestIdentityVerification(
-        { challengeId, otp },
+        { challengeId, otp, guestSessionToken },
         metadata,
       ),
     );
