@@ -63,6 +63,8 @@
 
 **Đã duyệt 2026-12-04:** thêm `GET /api/v1/personalization/policies/current` (công khai) trả hai version từ env Operations; văn bản FE giữ; ORDER-001 kiểm `noticeVersion` bằng env `COMMERCE_PRIVACY_NOTICE_VERSION` (phần Commerce báo Duy).
 
+**Đã làm 2026-12-05:** route công khai `GET /api/v1/personalization/policies/current` (Gateway -> `PolicyService.GetCurrentPolicies` của Operations), trả `{ consentPolicyVersion, privacyNoticeVersion }`, có `Cache-Control: public, max-age=300`. Thêm env `OPERATIONS_PRIVACY_NOTICE_VERSION` (bắt buộc ngoài development như `OPERATIONS_CONSENT_POLICY_VERSION`; đã thêm vào `.env.example`, `deploy/secrets/operations.env.example`, `ci.yml` smoke; server cần đặt biến này trước lần deploy `main` kế tiếp). Chưa làm kiểm tra `noticeVersion` ở Commerce ORDER-001 (env `COMMERCE_PRIVACY_NOTICE_VERSION`): phần này để Duy.
+
 **Đã cân nhắc:**
 - (a) Văn bản chính sách để FE giữ (đề xuất) hay BE lưu và trả nội dung.
 - (b) ORDER-001 kiểm `noticeVersion` qua RPC Operations (một nguồn duy nhất, thêm phụ thuộc) hay env riêng trong Commerce (đơn giản, phải nhớ đổi cả hai nơi). Đề xuất: env riêng.
