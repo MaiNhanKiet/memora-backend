@@ -42,6 +42,8 @@
 
 **Đã duyệt 2026-12-04:** dùng danh tính guest tạo sớm nhất cùng email; không viết script gộp.
 
+**Đã làm 2026-12-04:** `finishChallenge` tra danh tính guest đã xác minh cùng email (`contact_email` là CITEXT nên không phân biệt hoa thường), `user_id IS NULL`, `email_verified_at` có giá trị, `status = ACTIVE`, lấy bản tạo sớm nhất (`created_at, id`) để dùng lại; không có thì tạo mới. Thêm `findEarliestVerifiedGuestByEmail` (repository và service) và `guest-identity.service.spec.ts`. Hai lần OTP đầu tiên đồng thời vẫn có thể tạo hai danh tính (không thêm ràng buộc DB), lần sau bản sớm nhất được chọn.
+
 **Đã cân nhắc:**
 - (a) Dữ liệu guest trùng email đã có trên server: chấp nhận "chỉ thấy đơn của danh tính sớm nhất" (đề xuất, vì hiện production gần như chưa có đơn guest), hay viết script gộp đơn (đụng dữ liệu Commerce).
 
