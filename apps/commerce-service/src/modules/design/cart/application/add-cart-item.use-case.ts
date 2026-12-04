@@ -11,7 +11,11 @@ import {
   ensureActiveCart,
   type CartRepository,
 } from './cart.repository';
-import { priceCartSelections, validateCartActor } from './cart.validation';
+import {
+  assertCartMemoryAllowed,
+  priceCartSelections,
+  validateCartActor,
+} from './cart.validation';
 
 @Injectable()
 export class AddCartItemUseCase {
@@ -23,6 +27,9 @@ export class AddCartItemUseCase {
 
   async execute(request: AddCartItemRequest): Promise<AddCartItemResponse> {
     const actor = validateCartActor(request.actor);
+    const personalizationPackage = request.personalizationPackage || 'NONE';
+    const memoryEnabled = request.memoryEnabled ?? false;
+    assertCartMemoryAllowed(personalizationPackage, memoryEnabled);
     const cart = await ensureActiveCart(this.repository, actor);
 
     const maintenancePlan = request.maintenancePlan || 'NONE';
@@ -34,7 +41,7 @@ export class AddCartItemUseCase {
       {
         templateVariantId: request.templateVariantId,
         targetSize: request.targetSize,
-        personalizationPackage: request.personalizationPackage || 'NONE',
+        personalizationPackage,
         maintenancePlan,
       },
       selections,
@@ -51,8 +58,8 @@ export class AddCartItemUseCase {
         maintenancePlan,
         pricing.certifiedPriceVersionIds,
       ),
-      personalizationPackage: request.personalizationPackage || 'NONE',
-      memoryEnabled: request.memoryEnabled ?? false,
+      personalizationPackage,
+      memoryEnabled,
       estimatedPrice: pricing.total,
       currency: pricing.currency,
     });

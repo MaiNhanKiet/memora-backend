@@ -174,6 +174,8 @@ message CreateOrderRequest {
   string delivery_address_json = 7;
   string source_plan_mode = 8;
   OrderPreP1Acknowledgement pre_p1_acknowledgement = 9;
+  // Session bound to the verified guest credential by IAM, forwarded by Gateway.
+  optional string checkout_guest_session_id = 10;
 }
 
 message CreateOrderResponse {
@@ -501,6 +503,15 @@ message ListOrderQuotesRequest {
   string order_id = 2;
 }
 
+message QuoteMaintenancePlan {
+  string plan_code = 1;
+  string policy_version = 2;
+  repeated string covered_services = 3;
+  repeated string excluded_services = 4;
+  int32 max_completed_benefits = 5;
+  int32 period_months = 6;
+}
+
 message QuoteLineItem {
   string id = 1;
   string component_type = 2;
@@ -510,6 +521,7 @@ message QuoteLineItem {
   double line_amount = 6;
   string price_source_type = 7;
   string ring_item_id = 8;
+  QuoteMaintenancePlan maintenance_plan = 9;
 }
 
 message FullQuoteDetail {
@@ -568,10 +580,10 @@ message QuoteLineItemInput {
 
 message CreateFinalQuoteRequest {
   string order_id = 1;
-  double subtotal_amount = 2;
+  double subtotal_amount = 2 [deprecated = true];
   double delivery_amount = 3;
   double adjustment_amount = 4;
-  double total_amount = 5;
+  double total_amount = 5 [deprecated = true];
   string currency = 6;
   string valid_until = 7;
   string staff_user_id = 8;
@@ -592,10 +604,10 @@ message UpdateQuoteLineItemInput {
 message UpdateFinalQuoteRequest {
   string order_id = 1;
   string quote_id = 2;
-  double subtotal_amount = 3;
+  double subtotal_amount = 3 [deprecated = true];
   double delivery_amount = 4;
   double adjustment_amount = 5;
-  double total_amount = 6;
+  double total_amount = 6 [deprecated = true];
   string valid_until = 7;
   string staff_user_id = 8;
   repeated UpdateQuoteLineItemInput items = 9;

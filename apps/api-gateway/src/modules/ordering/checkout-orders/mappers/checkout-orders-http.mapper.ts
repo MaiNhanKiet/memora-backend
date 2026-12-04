@@ -19,6 +19,7 @@ import type {
 export function toCreateOrderGrpcRequest(
   actor: VerifiedActor,
   body: CreateOrderBodyDto,
+  checkoutGuestSessionId?: string,
 ): CreateOrderRequest {
   return {
     actor,
@@ -29,6 +30,7 @@ export function toCreateOrderGrpcRequest(
     recipientEmail: body.recipientEmail,
     deliveryAddressJson: JSON.stringify(body.deliveryAddress),
     sourcePlanMode: body.sourcePlanMode,
+    ...(checkoutGuestSessionId ? { checkoutGuestSessionId } : {}),
     preP1Acknowledgement: body.preP1Acknowledgement
       ? {
           noticeVersion: body.preP1Acknowledgement.noticeVersion,

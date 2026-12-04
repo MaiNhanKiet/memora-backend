@@ -136,6 +136,7 @@ export interface RequestGuestIdentityVerificationResponse {
 export interface ConfirmGuestIdentityVerificationRequest {
   challengeId: string;
   otp: string;
+  guestSessionToken?: string;
 }
 
 export interface ConfirmGuestIdentityVerificationResponse {
@@ -200,6 +201,7 @@ export interface ValidateGuestAccessTokenRequest {
 export interface ValidateGuestAccessTokenResponse {
   customerIdentityId: string;
   expiresAt: string;
+  checkoutGuestSessionId?: string;
 }
 
 export interface RevokeGuestSessionRequest {

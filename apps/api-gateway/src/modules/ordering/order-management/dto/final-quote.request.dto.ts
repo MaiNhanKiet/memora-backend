@@ -50,7 +50,10 @@ export class CreateQuoteLineItemDto {
 }
 
 export class CreateFinalQuoteBodyDto {
-  @ApiPropertyOptional({ example: 15000000 })
+  @ApiPropertyOptional({
+    deprecated: true,
+    description: 'Commerce calculates the subtotal.',
+  })
   @IsOptional()
   @IsNumber()
   @Type(() => Number)
@@ -68,10 +71,14 @@ export class CreateFinalQuoteBodyDto {
   @Type(() => Number)
   adjustmentAmount?: number;
 
-  @ApiProperty({ example: 14550000 })
+  @ApiPropertyOptional({
+    deprecated: true,
+    description: 'Commerce calculates the total.',
+  })
+  @IsOptional()
   @IsNumber()
   @Type(() => Number)
-  totalAmount!: number;
+  totalAmount?: number;
 
   @ApiPropertyOptional({ example: 'VND', default: 'VND' })
   @IsOptional()
@@ -135,7 +142,10 @@ export class UpdateQuoteLineItemDto {
 }
 
 export class UpdateFinalQuoteBodyDto {
-  @ApiPropertyOptional({ example: 15000000 })
+  @ApiPropertyOptional({
+    deprecated: true,
+    description: 'Commerce calculates the subtotal.',
+  })
   @IsOptional()
   @IsNumber()
   @Type(() => Number)
@@ -153,7 +163,10 @@ export class UpdateFinalQuoteBodyDto {
   @Type(() => Number)
   adjustmentAmount?: number;
 
-  @ApiPropertyOptional({ example: 14550000 })
+  @ApiPropertyOptional({
+    deprecated: true,
+    description: 'Commerce calculates the total.',
+  })
   @IsOptional()
   @IsNumber()
   @Type(() => Number)

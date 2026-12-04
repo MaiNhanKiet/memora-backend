@@ -38,6 +38,7 @@ export type GuestAccessIssued = {
 export type GuestAccessValidated = {
   customerIdentityId: string;
   expiresAt: string;
+  checkoutGuestSessionId?: string;
 };
 
 @Injectable()
@@ -110,6 +111,7 @@ export class GuestAccessService {
 
   async issueAccessToken(
     customerIdentityId: string,
+    guestSessionToken?: string,
   ): Promise<GuestAccessIssued> {
     const token = `ga_${randomBytes(32).toString('base64url')}`;
     await this.store.saveAccess(
@@ -118,6 +120,9 @@ export class GuestAccessService {
         customerIdentityId,
         scope: GUEST_ACCESS_SCOPE,
         expiresAtMs: Date.now() + GUEST_ACCESS_TTL_SECONDS * 1000,
+        ...(guestSessionToken === undefined
+          ? {}
+          : { checkoutSessionHash: sha256(guestSessionToken) }),
       },
       GUEST_ACCESS_TTL_SECONDS,
     );
@@ -143,9 +148,18 @@ export class GuestAccessService {
     ) {
       throw invalidCredential();
     }
+    const checkoutSession = record.checkoutSessionHash
+      ? await this.store.findActiveSession(
+          record.checkoutSessionHash,
+          Date.now(),
+        )
+      : null;
     return {
       customerIdentityId: identity.id,
       expiresAt: new Date(record.expiresAtMs).toISOString(),
+      ...(checkoutSession
+        ? { checkoutGuestSessionId: checkoutSession.guestSessionId }
+        : {}),
     };
   }
 

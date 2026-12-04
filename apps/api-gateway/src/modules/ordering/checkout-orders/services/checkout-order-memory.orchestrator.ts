@@ -32,7 +32,7 @@ export class CheckoutOrderMemoryOrchestrator {
     }
 
     for (const item of items) {
-      if (!item.memoryEnabled) {
+      if (!item.memoryEnabled || item.personalizationPackage === 'NONE') {
         continue;
       }
 
