@@ -56,6 +56,14 @@ configs:
       s3_region = "garage"
       api_bind_addr = "[::]:3900"
 
+      # Public website endpoint (catalog 3D assets). A bucket is served when its global alias
+      # equals the request host, e.g. alias cdn.memora.style. Reached only inside memora-network
+      # by cloudflared; no host port is published.
+      [s3_web]
+      bind_addr = "[::]:3902"
+      root_domain = ".web.garage"
+      index = "index.html"
+
       [admin]
       api_bind_addr = "[::]:3903"
   mosquitto_conf:
