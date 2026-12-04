@@ -62,7 +62,7 @@ export function ApiValidatePlacementDocs() {
   return applyDecorators(
     ApiOperation({
       summary: '[PERSO-017] Check a placement without saving it',
-      description: `${AUTH} Dry run: nothing is stored. A placement that breaks the constraints still answers 200 with valid false and the list of violations; placementHash is returned only when valid.`,
+      description: `${AUTH} Dry run: nothing is stored and the worker is never called. SOUNDWAVE accepts the same optional segmentStartMs and waveStyle as PERSO-016 and reports SEGMENT_OUT_OF_RANGE or INVALID_WAVECODE_STYLE as violations. A placement that breaks the constraints still answers 200 with valid false and the list of violations; placementHash is returned only when valid.`,
     }),
     ...common(PLACEMENT_CONFLICTS),
     ApiSuccessResponse({
@@ -76,15 +76,15 @@ export function ApiSavePlacementDocs() {
   return applyDecorators(
     ApiOperation({
       summary: '[PERSO-016] Save the placement of a ring item',
-      description: `${AUTH} Saves (replaces) the single placement of the current version. Allowed while the version is DRAFT, CHANGES_REQUESTED or READY_FOR_REVIEW. READY_FOR_REVIEW moves the version back to DRAFT first. CHANGES_REQUESTED (Manager asked for changes) keeps the old version as history and creates a new version N+1 (DRAFT, current) that the placement is saved on; read ringItemVersionId in the response to follow it. Optional expectedVersionId guards against editing a stale version. A SOUNDWAVE body carries only segmentStartMs.`,
+      description: `${AUTH} Saves (replaces) the single placement of the current version. Allowed while the version is DRAFT, CHANGES_REQUESTED or READY_FOR_REVIEW. READY_FOR_REVIEW moves the version back to DRAFT first. CHANGES_REQUESTED (Manager asked for changes) keeps the old version as history and creates a new version N+1 (DRAFT, current) that the placement is saved on; read ringItemVersionId in the response to follow it. Optional expectedVersionId guards against editing a stale version. SOUNDWAVE: segment, wave style and artwork are per ring item version, so two rings of a SHARED order share one audio file but each has its own placement. The body carries only segmentStartMs and waveStyle, both optional (defaults: the segment and the accepted/current style of the source). A ring whose segment or style differs from the source gets its own wavecode rendered by the processing worker (can take several seconds); the source-level style lock (WAVECODE_STYLE_LOCKED) does not apply here.`,
     }),
     ...common(
-      `${PLACEMENT_CONFLICTS}, VERSION_STATUS_CONFLICT, VERSION_NOT_CURRENT (expectedVersionId is not the current version, or the version changed while saving) or CONSENT_NOT_ACCEPTED (consent revoked or not accepted)`,
+      `${PLACEMENT_CONFLICTS}, VERSION_STATUS_CONFLICT, VERSION_NOT_CURRENT (expectedVersionId is not the current version, or the version changed while saving), CONSENT_NOT_ACCEPTED (consent revoked or not accepted) or RING_WAVECODE_FAILED (the worker rejected the ring segment). PROCESSING_WORKER_UNAVAILABLE (503) when the ring wavecode must be rendered and the worker is down`,
     ),
     ApiResponse({
       status: 422,
       description:
-        'PLACEMENT_INVALID: the placement breaks the template constraints. The violation codes are in details[0].messages.',
+        'PLACEMENT_INVALID: the placement breaks the template constraints, or a SOUNDWAVE ring has SEGMENT_OUT_OF_RANGE / INVALID_WAVECODE_STYLE. The violation codes are in details[0].messages.',
     }),
     ApiSuccessResponse({
       type: PlacementResponseDto,

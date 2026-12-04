@@ -7,10 +7,12 @@ import type {
   ValidatePlacementResponse,
 } from '@app/contracts';
 import { PlacementReason, placementErrors } from './placement.errors';
+import { RingWavecodeService } from './ring-wavecode.service';
 import {
   PlacementSupport,
   requireId,
   type ItemContext,
+  type SourceContext,
 } from './placement-support';
 import {
   PLACEMENT_REPOSITORY,
@@ -82,6 +84,10 @@ export class ValidatePlacementUseCase {
  *   the old version. `personalization_placements` holds one row per version, so the edited
  *   placement is the only Operations row the new version needs; source bindings and consents
  *   are keyed by ring item and carry over untouched.
+ * SOUNDWAVE: segment, wave style and artwork are per ring. The source's segment and style are
+ * only the defaults; a ring that asks for another (segment, style) gets its own wavecode
+ * rendered by the worker under a ring-scoped key (the source-level style lock does not apply),
+ * otherwise it reuses the source's vector.
  * `expectedVersionId` (optional) must equal the current version, else 409 VERSION_NOT_CURRENT.
  */
 @Injectable()
@@ -90,6 +96,7 @@ export class SavePlacementUseCase {
     private readonly support: PlacementSupport,
     @Inject(PLACEMENT_REPOSITORY)
     private readonly repository: PlacementRepository,
+    private readonly ringWavecode: RingWavecodeService,
   ) {}
 
   async execute(request: SavePlacementRequest): Promise<PlacementView> {
@@ -139,7 +146,16 @@ export class SavePlacementUseCase {
         versionStatus: 'DRAFT',
       };
       status = 'DRAFT';
-    } else if (status !== 'DRAFT') {
+    }
+
+    // The ring's own wavecode is rendered under the (possibly new) version id, before the
+    // READY_FOR_REVIEW -> DRAFT transition so a worker failure changes nothing in Commerce.
+    const { ownArtwork, ...stored } = placement;
+    const vectorAssetKey = ownArtwork
+      ? await this.renderRingWavecode(target, source, stored)
+      : source.vector.key;
+
+    if (status !== 'DRAFT') {
       const moved = await this.support.versions.transition({
         orderId: item.orderId,
         ringItemId: item.ringItemId,
@@ -152,13 +168,41 @@ export class SavePlacementUseCase {
     const saved = await this.repository.savePlacement({
       ringItemVersionId: target.versionId,
       sourceId: source.sourceId,
-      ...placement,
-      vectorAssetKey: source.vector.key,
+      ...stored,
+      vectorAssetKey,
       mappingVersion: context.spec.mappingVersion,
       constraintsHash: context.spec.constraintsHash,
       placementHash: this.support.hashOf(target, source, context, placement),
       customerIdentityId: item.customerIdentityId,
     });
     return this.support.toView(target, source, context, saved, status);
+  }
+
+  private renderRingWavecode(
+    target: ItemContext,
+    source: SourceContext,
+    placement: { segmentStartMs?: number; waveStyle?: string },
+  ): Promise<string> {
+    const facts = source.soundwave;
+    if (
+      facts?.rawAssetKey === undefined ||
+      facts.contentType === undefined ||
+      facts.declaredDurationMs === undefined ||
+      placement.segmentStartMs === undefined ||
+      placement.waveStyle === undefined
+    ) {
+      throw placementErrors.conflict(PlacementReason.SOURCE_NOT_READY);
+    }
+    return this.ringWavecode.render({
+      sourceId: source.sourceId,
+      orderId: target.orderId,
+      ringItemId: target.ringItemId,
+      ringItemVersionId: target.versionId,
+      rawAssetKey: facts.rawAssetKey,
+      contentType: facts.contentType,
+      declaredDurationMs: facts.declaredDurationMs,
+      segmentStartMs: placement.segmentStartMs,
+      style: placement.waveStyle,
+    });
   }
 }
