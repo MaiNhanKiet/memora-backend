@@ -49,9 +49,6 @@ export class QuoteLineItemDto {
   @ApiProperty({ example: 'CATALOG_BASE' })
   priceSourceType!: string;
 
-  @ApiPropertyOptional({ format: 'uuid' })
-  ringItemId?: string;
-
   @ApiPropertyOptional({ type: QuoteMaintenancePlanDto })
   maintenancePlan?: QuoteMaintenancePlanDto;
 }
