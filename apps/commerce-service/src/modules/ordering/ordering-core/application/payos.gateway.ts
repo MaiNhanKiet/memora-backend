@@ -54,6 +54,11 @@ export interface PayosPaymentInfo {
   readonly amountRemaining: number;
   readonly orderCode: number;
   readonly id: string;
+  readonly transactions?: readonly {
+    readonly reference: string;
+    readonly amount: number;
+    readonly transactionDateTime: string;
+  }[];
 }
 
 export interface PayosGateway {

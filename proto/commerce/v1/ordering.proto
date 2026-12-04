@@ -424,6 +424,7 @@ message GetAdminOrderDetailsResponse {
   string created_at = 16;
   string updated_at = 17;
   optional string attention_reason = 18;
+  repeated string payment_attention_transaction_ids = 19;
 }
 
 message UpdateOrderStatusRequest {
@@ -912,6 +913,7 @@ message CreateOrderPaymentLinkRequest {
   string return_url = 3;
   string cancel_url = 4;
   memora.common.v1.VerifiedActor actor = 5;
+  optional string expected_quote_id = 6;
 }
 
 message PaymentLinkResponse {

@@ -6,10 +6,8 @@ import {
   ApiResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
-import {
-  AdminOrderDetailsResponseDto,
-  AdminOrderSummaryDto,
-} from '../../checkout-orders/dto';
+import { AdminOrderSummaryDto } from '../../checkout-orders/dto';
+import { AdminOrderPaymentAttentionResponseDto } from '../dto/admin-order-payment-attention.response.dto';
 import { FullQuoteDetailDto } from '../../quotes/dto/quote-response.dto';
 import { UpdateOrderStatusResponseDto } from '../dto';
 
@@ -59,7 +57,7 @@ export function ApiGetAdminOrderDetailsDocs() {
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiSuccessResponse({
-      type: AdminOrderDetailsResponseDto,
+      type: AdminOrderPaymentAttentionResponseDto,
       description: 'Admin order details returned successfully',
     }),
     unauthorized,

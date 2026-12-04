@@ -1,3 +1,4 @@
+import { wakeOrderPaymentForStone } from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import {
   ConflictException,
   Injectable,
@@ -1382,6 +1383,11 @@ export class PrismaInventoryRepository implements InventoryRepository {
             gem ? 'GEMSTONE_NOT_AVAILABLE' : 'CERTIFIED_GEMSTONE_NOT_FOUND',
           );
         }
+        await wakeOrderPaymentForStone(
+          tx,
+          allocation.ring_item_id,
+          params.certifiedGemstoneId,
+        );
         return allocation;
       }
 
@@ -1406,6 +1412,13 @@ export class PrismaInventoryRepository implements InventoryRepository {
     allocatedByUserId: string;
   }): Promise<AllocationRecord> {
     const row = await this.prisma.$transaction(async (tx) => {
+      // Use the same lock order as payment settlement (order before gemstone).
+      await tx.$queryRaw`
+        SELECT o.id FROM ordering.orders o
+        JOIN ordering.ring_items r ON r.order_id = o.id
+        JOIN inventory.allocations a ON a.ring_item_id = r.id
+        WHERE a.id = ${params.allocationId}::uuid FOR NO KEY UPDATE OF o
+      `;
       await lockAllocationGemstone(tx, params.allocationId);
       await lockAllocationStockLot(tx, params.allocationId);
       const allocation = await tx.allocations.findUnique({
@@ -1431,6 +1444,11 @@ export class PrismaInventoryRepository implements InventoryRepository {
           )) ?? [];
         if (!reserved || reserved.id !== allocation.id)
           throw new Error('INVALID_ALLOCATION_STATUS');
+        await wakeOrderPaymentForStone(
+          tx,
+          reserved.ring_item_id,
+          allocation.certified_gemstone_id,
+        );
         return tx.allocations.update({
           where: { id: reserved.id },
           data: { allocated_by_user_id: params.allocatedByUserId },

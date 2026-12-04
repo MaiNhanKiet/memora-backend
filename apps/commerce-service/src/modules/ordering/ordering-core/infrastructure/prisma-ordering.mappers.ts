@@ -127,6 +127,7 @@ export function toOrderDetailRecord(
     cancelledAt: o.cancelled_at ?? undefined,
     cancellationReason: o.cancellation_reason ?? undefined,
     currentQuoteId: o.current_quote_id ?? undefined,
+    paymentAttentionReason: o.payment_attention_reason ?? undefined,
     currentQuote: o.quotes_orders_current_quote_idToquotes
       ? toQuoteSummaryRecord(o.quotes_orders_current_quote_idToquotes)
       : undefined,

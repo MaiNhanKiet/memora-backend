@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsUrl } from 'class-validator';
+import { IsOptional, IsString, IsUrl, IsUUID } from 'class-validator';
 
 export class CreateOrderPaymentLinkBodyDto {
   @ApiPropertyOptional({
@@ -10,6 +10,15 @@ export class CreateOrderPaymentLinkBodyDto {
   @IsOptional()
   @IsString()
   paymentStage?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Required for DEPOSIT_P1 and MILESTONE_P2. Send the current quote ID shown to the customer.',
+  })
+  @IsOptional()
+  @IsUUID()
+  expectedQuoteId?: string;
 
   @ApiPropertyOptional({
     description: 'Client return URL on successful redirect',

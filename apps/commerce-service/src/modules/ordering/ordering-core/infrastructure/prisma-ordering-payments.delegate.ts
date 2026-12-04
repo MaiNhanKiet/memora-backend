@@ -14,6 +14,11 @@ import type {
   OrderingRepository,
 } from '../application/ordering.repository';
 import { resolveOrderNextPayment } from '../application/ordering-state';
+import { readP1PaymentTiming } from '../domain/p1-payment-time';
+import {
+  P1_PAYMENT_WINDOW_MS,
+  scheduleOrderPaymentAction,
+} from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
   toOrderDetailRecord,
@@ -334,6 +339,20 @@ export class PrismaOrderingPaymentsDelegate {
       });
       if (!order) throw new NotFoundException('Order not found');
 
+      const requiresQuote =
+        order.status === 'AWAITING_P1' || order.status === 'AWAITING_P2';
+      if (requiresQuote && !params.expectedQuoteId) {
+        throw new BadRequestException('expectedQuoteId is required for P1/P2');
+      }
+      if (
+        params.expectedQuoteId &&
+        params.expectedQuoteId.toLowerCase() !== order.current_quote_id
+      ) {
+        throw new ConflictException(
+          'The current quote changed; reload the order',
+        );
+      }
+
       const payments = await tx.payment_transactions.findMany({
         where: { order_id: order.id },
         orderBy: { requested_at: 'desc' },
@@ -426,10 +445,18 @@ export class PrismaOrderingPaymentsDelegate {
     transactionId: string,
     metadata: Record<string, string>,
   ): Promise<OrderingPaymentTransactionRecord> {
-    const updated = await this.prisma.payment_transactions.update({
-      where: { id: transactionId },
-      data: { metadata_json: metadata },
-    });
+    const [updated] = await this.prisma.$queryRaw<
+      Awaited<
+        ReturnType<typeof this.prisma.payment_transactions.findUniqueOrThrow>
+      >[]
+    >`
+      UPDATE ordering.payment_transactions
+      SET metadata_json = (CASE WHEN jsonb_typeof(metadata_json) = 'object'
+        THEN metadata_json ELSE '{}'::jsonb END) || ${JSON.stringify(metadata)}::jsonb
+      WHERE id = ${transactionId}::uuid
+      RETURNING *
+    `;
+    if (!updated) throw new NotFoundException('Payment transaction not found');
     return toPaymentTransactionRecord(updated);
   }
 
@@ -552,11 +579,49 @@ export class PrismaOrderingPaymentsDelegate {
       if (!existing)
         throw new NotFoundException('Payment transaction not found');
 
-      if (existing.order_id) {
-        await tx.$queryRaw`
-          SELECT id FROM ordering.orders WHERE id = ${existing.order_id}::uuid FOR UPDATE
-        `;
-      }
+      const [order] = existing.order_id
+        ? await tx.$queryRaw<
+            { id: string; status: string; created_at: Date }[]
+          >`
+            SELECT id, status, created_at FROM ordering.orders
+            WHERE id = ${existing.order_id}::uuid FOR UPDATE
+          `
+        : [];
+      const isDeposit = order && existing.payment_stage === 'DEPOSIT_P1';
+      const lockedPayment = await tx.payment_transactions.findUniqueOrThrow({
+        where: { id: params.transactionId },
+      });
+      const previousTiming = readP1PaymentTiming(lockedPayment.metadata_json);
+      const canImproveTiming =
+        isDeposit &&
+        (previousTiming === undefined || previousTiming === 'UNVERIFIED') &&
+        (!lockedPayment.provider_transaction_id ||
+          lockedPayment.provider_transaction_id ===
+            params.providerTransactionId);
+      const verifiedPaidAt =
+        isDeposit &&
+        params.paidAt &&
+        params.paidAt >= order.created_at &&
+        params.paidAt <= params.completedAt
+          ? params.paidAt
+          : undefined;
+      const depositDeadline = isDeposit
+        ? order.created_at.getTime() + P1_PAYMENT_WINDOW_MS
+        : undefined;
+      const observedInTime =
+        depositDeadline !== undefined &&
+        !params.paidAt &&
+        params.paymentTimeSource !== undefined &&
+        params.completedAt >= lockedPayment.requested_at &&
+        params.completedAt.getTime() <= depositDeadline;
+      const verifiedTiming =
+        verifiedPaidAt && depositDeadline !== undefined
+          ? verifiedPaidAt.getTime() <= depositDeadline
+            ? 'ON_TIME'
+            : 'LATE'
+          : observedInTime
+            ? 'ON_TIME'
+            : undefined;
 
       const updated = await tx.payment_transactions.updateMany({
         where: {
@@ -567,22 +632,78 @@ export class PrismaOrderingPaymentsDelegate {
         },
         data: {
           status: 'SUCCEEDED',
-          completed_at: params.completedAt,
+          completed_at: verifiedPaidAt ?? params.completedAt,
           provider_transaction_id: params.providerTransactionId,
           provider_reference: params.providerReference,
         },
       });
+      const timing = verifiedTiming ?? 'UNVERIFIED';
+      const timingChanged =
+        isDeposit &&
+        (updated.count === 1 ||
+          (canImproveTiming && verifiedTiming !== undefined));
+      if (timingChanged) {
+        const evidence = JSON.stringify({
+          p1Timing: timing,
+          ...(verifiedPaidAt && {
+            p1PaidAt: verifiedPaidAt.toISOString(),
+            p1TimeSource: params.paymentTimeSource,
+          }),
+          ...(observedInTime && {
+            p1PaidObservedAt: params.completedAt.toISOString(),
+            p1TimeSource: params.paymentTimeSource,
+          }),
+        });
+        await tx.$executeRaw`
+          UPDATE ordering.payment_transactions
+          SET metadata_json = (CASE WHEN jsonb_typeof(metadata_json) = 'object'
+            THEN metadata_json ELSE '{}'::jsonb END) || ${evidence}::jsonb,
+              completed_at = COALESCE(${verifiedPaidAt ?? null}::timestamptz, completed_at),
+              provider_transaction_id = COALESCE(provider_transaction_id, ${params.providerTransactionId ?? null}),
+              provider_reference = COALESCE(provider_reference, ${params.providerReference ?? null})
+          WHERE id = ${params.transactionId}::uuid AND status = 'SUCCEEDED'
+        `;
+      }
       const payment = await tx.payment_transactions.findUniqueOrThrow({
         where: { id: params.transactionId },
         include: { orders: true, quotes: true },
       });
 
-      if (
-        payment.status === 'SUCCEEDED' &&
-        payment.order_id &&
-        payment.payment_stage === 'DEPOSIT_P1'
-      ) {
-        await this.advancePaidDeposit(tx, payment.order_id);
+      if (order && payment.status === 'SUCCEEDED') {
+        if (
+          order.status === 'AWAITING_P1' &&
+          isDeposit &&
+          (timingChanged || params.retryPaymentAction)
+        ) {
+          await scheduleOrderPaymentAction(
+            tx,
+            order.id,
+            'AWAITING_P1',
+            new Date(),
+            true,
+          );
+        } else if (order.status === 'EXPIRED_UNPAID' && timingChanged) {
+          await tx.orders.update({
+            where: { id: order.id },
+            data: {
+              payment_attention_reason:
+                timing === 'LATE'
+                  ? 'P1_PAID_LATE'
+                  : 'P1_RECONCILIATION_REQUIRED',
+            },
+          });
+        } else if (
+          order.status === 'AWAITING_P2' &&
+          (updated.count === 1 || timingChanged || params.retryPaymentAction)
+        ) {
+          await scheduleOrderPaymentAction(
+            tx,
+            order.id,
+            'AWAITING_P2',
+            new Date(),
+            true,
+          );
+        }
       }
 
       await enqueueSalesPaymentDocuments(tx, payment);
@@ -590,44 +711,6 @@ export class PrismaOrderingPaymentsDelegate {
         transaction: toPaymentTransactionRecord(payment),
         applied: updated.count === 1,
       };
-    });
-  }
-
-  private async advancePaidDeposit(
-    tx: Prisma.TransactionClient,
-    orderId: string,
-  ): Promise<void> {
-    const order = await tx.orders.findUnique({
-      where: { id: orderId },
-      include: ORDER_WITH_RELATIONS_INCLUDE,
-    });
-    if (!order || order.status !== 'AWAITING_P1') return;
-
-    const payments = await tx.payment_transactions.findMany({
-      where: { order_id: orderId },
-    });
-    const nextPayment = resolveOrderNextPayment(
-      toOrderDetailRecord(order),
-      payments.map((row) => toPaymentTransactionRecord(row)),
-    );
-    if (nextPayment?.stage !== 'DEPOSIT_P1' || nextPayment.amountDue !== 0)
-      return;
-
-    const assignments = await findCertifiedGemstoneAssignments(
-      tx,
-      order.ring_items.flatMap(({ current_version_id }) =>
-        current_version_id ? [current_version_id] : [],
-      ),
-    );
-    if (
-      !assignments ||
-      !(await setCertifiedGemstoneAssignments(tx, assignments, 'RESERVED'))
-    )
-      return;
-
-    await tx.orders.updateMany({
-      where: { id: orderId, status: 'AWAITING_P1' },
-      data: { status: 'DESIGN_IN_PROGRESS' },
     });
   }
 }

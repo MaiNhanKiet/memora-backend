@@ -1,3 +1,7 @@
+import {
+  P1_PAYMENT_WINDOW_MS,
+  scheduleOrderPaymentAction,
+} from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { RingItemSummary } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
@@ -364,6 +368,14 @@ export class PrismaOrderingOrdersDelegate {
         where: { id: order.id },
         data: { current_quote_id: quote.id },
       });
+      if (updatedOrder.status === 'AWAITING_P1') {
+        await scheduleOrderPaymentAction(
+          tx,
+          order.id,
+          'AWAITING_P1',
+          new Date(order.created_at.getTime() + P1_PAYMENT_WINDOW_MS),
+        );
+      }
 
       if (
         !(await setCertifiedGemstoneAssignments(

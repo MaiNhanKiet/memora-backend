@@ -335,7 +335,8 @@ export interface AdminCustomerInfo {
 }
 
 export interface GetAdminOrderDetailsResponse {
-  attentionReason?: 'CERTIFIED_GEMSTONE_RESERVATION_REQUIRED';
+  attentionReason?: OrderPaymentAttentionReason;
+  paymentAttentionTransactionIds?: string[];
   id: string;
   orderNo: string;
   status: string;
@@ -788,10 +789,17 @@ export interface AcceptServiceQuoteResponse {
 export interface CreateOrderPaymentLinkRequest {
   orderId: string;
   paymentStage?: string;
+  expectedQuoteId?: string;
   returnUrl?: string;
   cancelUrl?: string;
   actor: VerifiedActor;
 }
+
+export type OrderPaymentAttentionReason =
+  | 'CERTIFIED_GEMSTONE_RESERVATION_REQUIRED'
+  | 'P1_PAID_LATE'
+  | 'P1_RECONCILIATION_REQUIRED'
+  | 'PRODUCTION_LOCK_RETRY_EXHAUSTED';
 
 export interface PaymentLinkResponse {
   transactionId: string;

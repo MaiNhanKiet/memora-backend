@@ -1,3 +1,4 @@
+import { scheduleOrderPaymentAction } from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
 import { Prisma } from '../../../../../generated/prisma/client';
@@ -581,20 +582,24 @@ export class PrismaOrderingQuotesDelegate {
           },
           include: { final_confirmation_items: true },
         });
+        const allNone = items.every(
+          (item) => item.version?.personalizationPackage === 'NONE',
+        );
         if (
           existing &&
-          [
-            'AWAITING_FINAL_CONFIRMATION',
-            'PRODUCTION_AUTHORIZED',
-            'IN_PRODUCTION',
-            'READY_FOR_HANDOVER',
-            'COMPLETED',
-          ].includes(order.status) &&
+          (order.status ===
+            (allNone ? 'AWAITING_FINAL_CONFIRMATION' : 'AWAITING_P2') ||
+            [
+              'PRODUCTION_AUTHORIZED',
+              'IN_PRODUCTION',
+              'READY_FOR_HANDOVER',
+              'COMPLETED',
+            ].includes(order.status)) &&
           items.length > 0 &&
           existing.final_confirmation_items.length === items.length &&
           items.every(
             (item) =>
-              item.version?.personalizationPackage === 'NONE' &&
+              item.version &&
               existing.final_confirmation_items.some(
                 (row) =>
                   row.ring_item_id === item.id &&
@@ -674,8 +679,6 @@ export class PrismaOrderingQuotesDelegate {
           include: { final_confirmation_items: true },
         });
 
-        const allNone =
-          resolveFinalQuotePreparationStatus(items) === 'PENDING_FINAL_QUOTE';
         if (allNone) {
           const assignments = await findCertifiedGemstoneAssignments(
             tx,
@@ -704,6 +707,15 @@ export class PrismaOrderingQuotesDelegate {
           where: { id: orderId },
           data: { status: nextOrderStatus },
         });
+        if (nextOrderStatus === 'AWAITING_P2') {
+          await scheduleOrderPaymentAction(
+            tx,
+            orderId,
+            'AWAITING_P2',
+            new Date(),
+            true,
+          );
+        }
 
         return { confirmation: created, ringItems: items, nextOrderStatus };
       });

@@ -44,7 +44,7 @@ export function ApiCreateOrderPaymentLink() {
     ApiOperation({
       summary: '[ORDER-016] Create PayOS payment link for an order (P1/P2/P3)',
       description:
-        'Generates dynamic VietQR and PayOS hosted checkout URL for the order deposit stages (P1: 30%, P2: 40%, P3: 30% or 100% for all-NONE).',
+        'Creates a PayOS link for the amount due. P1 and P2 require expectedQuoteId from currentQuote.quoteId. P2 collects the balance needed to reach 70% of the accepted Final Quote.',
     }),
     ApiParam({
       name: 'orderId',
@@ -59,7 +59,13 @@ export function ApiCreateOrderPaymentLink() {
     }),
     ApiResponse({
       status: 400,
-      description: 'Invalid order state or amount calculation error',
+      description:
+        'Missing or invalid expectedQuoteId, or no payment is due for the stage',
+    }),
+    ApiResponse({
+      status: 409,
+      description:
+        'The quote has changed, or a previous payment attempt is still active',
     }),
     unauthorized,
     forbidden('Caller lacks the required permission or ownership'),

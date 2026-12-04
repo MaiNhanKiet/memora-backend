@@ -81,6 +81,10 @@ import { PrismaSalesDocumentsRepository } from './infrastructure/prisma-sales-do
 import { SalesDocumentPdfAdapter } from './infrastructure/sales-document-pdf.adapter';
 import { SalesDocumentStorageAdapter } from './infrastructure/sales-document-storage.adapter';
 import { SalesDocumentWorker } from './infrastructure/sales-document-worker';
+import { ORDER_PAYMENT_ACTIONS_REPOSITORY } from './application/order-payment-actions.repository';
+import { OrderPaymentActionsUseCases } from './application/order-payment-actions.use-cases';
+import { OrderPaymentActionsWorker } from './infrastructure/order-payment-actions-worker';
+import { PrismaOrderPaymentActionsRepository } from './infrastructure/prisma-order-payment-actions.repository';
 
 @Module({
   imports: [OperationsGrpcModule],
@@ -140,6 +144,12 @@ import { SalesDocumentWorker } from './infrastructure/sales-document-worker';
     GetOrderInvoiceUseCase,
     SalesDocumentsUseCases,
     SalesDocumentWorker,
+    OrderPaymentActionsUseCases,
+    OrderPaymentActionsWorker,
+    {
+      provide: ORDER_PAYMENT_ACTIONS_REPOSITORY,
+      useClass: PrismaOrderPaymentActionsRepository,
+    },
     {
       provide: SALES_DOCUMENTS_REPOSITORY,
       useClass: PrismaSalesDocumentsRepository,

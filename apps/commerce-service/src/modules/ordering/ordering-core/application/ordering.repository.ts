@@ -127,6 +127,7 @@ export interface OrderingDetailRecord {
   readonly privacyNoticeAcknowledgedAt?: Date;
   readonly cancelledAt?: Date;
   readonly cancellationReason?: string;
+  readonly paymentAttentionReason?: string;
   readonly currentQuoteId?: string;
   readonly currentQuote?: OrderingQuoteSummaryRecord;
   readonly ringItems: readonly OrderingRingItemRecord[];
@@ -464,6 +465,7 @@ export interface OrderingRepository {
   beginOrderPaymentAttempt(params: {
     orderId: string;
     paymentStage?: string;
+    expectedQuoteId?: string;
     providerOrderCode: bigint;
   }): Promise<{
     transaction: OrderingPaymentTransactionRecord;
@@ -481,6 +483,9 @@ export interface OrderingRepository {
     providerTransactionId?: string;
     providerReference?: string;
     completedAt: Date;
+    paidAt?: Date;
+    paymentTimeSource?: 'PAYOS_WEBHOOK' | 'PAYOS_LOOKUP';
+    retryPaymentAction?: boolean;
   }): Promise<{
     transaction: OrderingPaymentTransactionRecord;
     applied: boolean;

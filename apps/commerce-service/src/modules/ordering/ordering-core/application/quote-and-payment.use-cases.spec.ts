@@ -368,9 +368,13 @@ describe('Quote & Payment UseCases', () => {
           customerIdentityId: validCustomerIdentityId,
         },
         orderId: 'order-1',
+        expectedQuoteId: 'q-1',
       });
 
       expect(res.amount).toBe(4500000);
+      expect(mockRepository.beginOrderPaymentAttempt).toHaveBeenCalledWith(
+        expect.objectContaining({ orderId: 'order-1', expectedQuoteId: 'q-1' }),
+      );
       expect(res.paymentStage).toBe('DEPOSIT_P1');
       expect(res.checkoutUrl).toContain('pl_987654');
     });
@@ -417,6 +421,7 @@ describe('Quote & Payment UseCases', () => {
           paymentLinkId: 'pl-1',
           amount: 4500000,
           currency: 'VND',
+          transactionDateTime: '2026-12-05T10:00:00+07:00',
           code: '00',
         }),
         signature: 'good-sig',
@@ -424,6 +429,14 @@ describe('Quote & Payment UseCases', () => {
 
       expect(res.success).toBe(true);
       expect(res.status).toBe('SUCCEEDED');
+      expect(
+        mockRepository.markPaymentTransactionSucceeded,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          paidAt: new Date('2026-12-05T03:00:00Z'),
+          paymentTimeSource: 'PAYOS_WEBHOOK',
+        }),
+      );
     });
 
     it('does not record a signed webhook when the amount is different', async () => {

@@ -38,17 +38,14 @@ import {
   type PayosPaymentLinkData,
 } from './payos.gateway';
 
-function readPaymentLinkId(metadata: unknown): string | undefined {
-  if (
-    typeof metadata === 'object' &&
-    metadata !== null &&
-    'paymentLinkId' in metadata &&
-    typeof metadata.paymentLinkId === 'string'
-  ) {
-    return metadata.paymentLinkId;
-  }
-  return undefined;
-}
+import {
+  payosLookupEvidence,
+  readPaymentLinkId,
+} from './payos-payment-evidence';
+import {
+  readP1PaymentTiming,
+  readPayosTransactionTime,
+} from '../domain/p1-payment-time';
 
 function readStoredLink(
   metadata: unknown,
@@ -113,6 +110,7 @@ export class CreateOrderPaymentLinkUseCase {
       await this.repository.beginOrderPaymentAttempt({
         orderId: order.id,
         paymentStage: request.paymentStage,
+        expectedQuoteId: request.expectedQuoteId,
         providerOrderCode: BigInt(this.payosGateway.generateOrderCode()),
       });
     const orderCode = Number(transaction.providerOrderCode);
@@ -206,6 +204,7 @@ export class ProcessPayosWebhookUseCase {
       currency,
       paymentLinkId,
       reference,
+      transactionDateTime,
     } = payloadData;
     if (
       typeof providerCode !== 'number' ||
@@ -251,6 +250,10 @@ export class ProcessPayosWebhookUseCase {
         providerTransactionId: reference,
         providerReference: reference,
         completedAt: new Date(),
+        ...(tx.paymentStage === 'DEPOSIT_P1' && {
+          paidAt: readPayosTransactionTime(transactionDateTime),
+          paymentTimeSource: 'PAYOS_WEBHOOK' as const,
+        }),
       });
 
     return {
@@ -291,11 +294,18 @@ export class ReconcilePaymentTransactionUseCase {
       throw new BadRequestException('Only PayOS payments can be reconciled');
     }
 
-    if (tx.status === 'SUCCEEDED') {
+    if (
+      tx.status === 'SUCCEEDED' &&
+      (tx.paymentStage !== 'DEPOSIT_P1' ||
+        ['ON_TIME', 'LATE'].includes(
+          readP1PaymentTiming(tx.metadataJson) ?? '',
+        ))
+    ) {
       const { transaction } =
         await this.repository.markPaymentTransactionSucceeded({
           transactionId: tx.id,
           completedAt: tx.completedAt ?? new Date(),
+          ...(tx.orderId && { retryPaymentAction: true }),
         });
       return mapPaymentTransactionDetail(transaction);
     }
@@ -310,19 +320,19 @@ export class ReconcilePaymentTransactionUseCase {
       Number(tx.providerOrderCode),
     );
 
-    const storedLinkId = readPaymentLinkId(tx.metadataJson);
-    if (
-      info?.status === 'PAID' &&
-      info.orderCode === Number(tx.providerOrderCode) &&
-      info.amount === tx.amount &&
-      info.amountPaid === tx.amount &&
-      info.amountRemaining === 0 &&
-      (!storedLinkId || info.id === storedLinkId)
-    ) {
+    const evidence = payosLookupEvidence(tx, info);
+    if (evidence.kind === 'PAID') {
       const { transaction } =
         await this.repository.markPaymentTransactionSucceeded({
           transactionId: tx.id,
           completedAt: new Date(),
+          ...(tx.orderId && { retryPaymentAction: true }),
+          ...(tx.paymentStage === 'DEPOSIT_P1' && {
+            paidAt: evidence.paidAt,
+            providerTransactionId: evidence.reference,
+            providerReference: evidence.reference,
+            paymentTimeSource: 'PAYOS_LOOKUP' as const,
+          }),
         });
       return mapPaymentTransactionDetail(transaction);
     }

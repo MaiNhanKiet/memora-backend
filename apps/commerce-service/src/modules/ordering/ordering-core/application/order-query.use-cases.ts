@@ -1,3 +1,4 @@
+import { readP1PaymentTiming } from '../domain/p1-payment-time';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type {
   GetAdminOrderDetailsRequest,
@@ -212,12 +213,54 @@ export class GetAdminOrderDetailsUseCase {
       throw new NotFoundException(`Order ${request.orderId} not found`);
     }
     const detail = mapAdminOrderDetail(order);
+    const payments = await this.repository.findOrderPayments(order.id);
+    const hasLateDeposit = payments.some(
+      ({ metadataJson, status, paymentStage }) =>
+        status === 'SUCCEEDED' &&
+        paymentStage === 'DEPOSIT_P1' &&
+        readP1PaymentTiming(metadataJson) === 'LATE',
+    );
+    const reason =
+      order.paymentAttentionReason ??
+      (hasLateDeposit ? 'P1_PAID_LATE' : undefined);
+    if (
+      reason === 'CERTIFIED_GEMSTONE_RESERVATION_REQUIRED' ||
+      reason === 'P1_PAID_LATE' ||
+      reason === 'P1_RECONCILIATION_REQUIRED' ||
+      reason === 'PRODUCTION_LOCK_RETRY_EXHAUSTED'
+    ) {
+      detail.attentionReason = reason;
+      detail.paymentAttentionTransactionIds = payments
+        .filter((payment) => {
+          if (
+            payment.provider !== 'PAYOS' ||
+            payment.transactionType !== 'PAYMENT'
+          )
+            return false;
+          const timing = readP1PaymentTiming(payment.metadataJson);
+          if (reason === 'P1_PAID_LATE') return timing === 'LATE';
+          if (reason === 'P1_RECONCILIATION_REQUIRED') {
+            return (
+              payment.paymentStage === 'DEPOSIT_P1' &&
+              ((payment.status === 'SUCCEEDED' &&
+                (order.status === 'EXPIRED_UNPAID' ||
+                  !timing ||
+                  timing === 'UNVERIFIED')) ||
+                payment.status === 'PENDING')
+            );
+          }
+          return (
+            payment.status === 'SUCCEEDED' &&
+            timing !== 'LATE' &&
+            timing !== 'UNVERIFIED'
+          );
+        })
+        .map(({ id }) => id);
+      return detail;
+    }
     if (order.status !== 'AWAITING_P1') return detail;
 
-    const nextPayment = resolveOrderNextPayment(
-      order,
-      await this.repository.findOrderPayments(order.id),
-    );
+    const nextPayment = resolveOrderNextPayment(order, payments);
     if (
       nextPayment?.stage === 'DEPOSIT_P1' &&
       nextPayment.amountDue === 0 &&

@@ -149,6 +149,7 @@ export class PayosProvider implements PayosGateway {
         `https://api-merchant.payos.vn/v2/payment-requests/${orderCode}`,
         {
           method: 'GET',
+          signal: AbortSignal.timeout(5_000),
           headers: {
             'x-client-id': credentials.clientId,
             'x-api-key': credentials.apiKey,

@@ -245,6 +245,34 @@ describe('ordering-state', () => {
       });
     });
 
+    it.each(['LATE', 'UNVERIFIED'])(
+      'excludes a %s P1 payment from credit towards production',
+      (p1Timing) => {
+        expect(
+          resolveOrderNextPayment(order, [
+            { ...deposit, metadataJson: { p1Timing } },
+          ]),
+        ).toMatchObject({ paidAmount: 0, amountDue: 7000000 });
+      },
+    );
+
+    it('blocks another P1 link while a paid attempt needs reconciliation', () => {
+      const awaitingDeposit = {
+        ...order,
+        status: 'AWAITING_P1',
+        currentQuote: { ...quote, quoteType: 'PROVISIONAL', status: 'ISSUED' },
+      };
+      expect(
+        resolveOrderNextPayment(awaitingDeposit, [
+          {
+            ...deposit,
+            quoteId: quote.id,
+            metadataJson: { p1Timing: 'UNVERIFIED' },
+          },
+        ]),
+      ).toMatchObject({ stage: 'DEPOSIT_P1', paidAmount: 0, canPay: false });
+    });
+
     it('counts only settled PayOS payments and linked refunds for All-NONE delivery', () => {
       const delivery = {
         ...order,

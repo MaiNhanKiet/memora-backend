@@ -1,3 +1,4 @@
+import { readP1PaymentTiming } from '../domain/p1-payment-time';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { OrderNextPayment, StageGateItem } from '@app/contracts';
 import type {
@@ -187,6 +188,10 @@ export function resolvePaymentCredit(
     (item) =>
       item.transactionType === 'PAYMENT' &&
       creditedStages.has(item.paymentStage) &&
+      (item.paymentStage !== 'DEPOSIT_P1' ||
+        !['LATE', 'UNVERIFIED'].includes(
+          readP1PaymentTiming(item.metadataJson) ?? '',
+        )) &&
       (!restrictToQuote || item.quoteId === quote.id),
   );
   const paymentIds = new Set(eligiblePayments.map(({ id }) => id));
@@ -317,7 +322,20 @@ export function resolveOrderNextPayment(
           ),
         )
       : undefined;
-  const canPay = amountDue > 0 && (!expiresAt || expiresAt > now);
+  const depositNeedsReconciliation =
+    stage === 'DEPOSIT_P1' &&
+    payments.some(
+      (payment) =>
+        payment.status === 'SUCCEEDED' &&
+        payment.transactionType === 'PAYMENT' &&
+        payment.paymentStage === stage &&
+        payment.quoteId === quote.id &&
+        readP1PaymentTiming(payment.metadataJson) === 'UNVERIFIED',
+    );
+  const canPay =
+    amountDue > 0 &&
+    !depositNeedsReconciliation &&
+    (!expiresAt || expiresAt > now);
   const pending = payments.find(
     (item) =>
       canPay &&

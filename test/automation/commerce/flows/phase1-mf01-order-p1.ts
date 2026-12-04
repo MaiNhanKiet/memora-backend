@@ -670,6 +670,7 @@ export async function runPhase1(
     };
   }>(`/api/v1/orders/${context.orderId}/payments`, {
     paymentStage: 'DEPOSIT_P1',
+    expectedQuoteId: context.provisionalQuoteId,
   });
 
   const paymentData = createPaymentRes.data?.data || createPaymentRes.data;

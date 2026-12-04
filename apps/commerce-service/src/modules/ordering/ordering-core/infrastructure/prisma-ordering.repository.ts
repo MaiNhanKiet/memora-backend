@@ -334,12 +334,11 @@ export class PrismaOrderingRepository implements OrderingRepository {
     return this.payments.findTransactionByOrderCode(orderCode);
   }
 
-  markPaymentTransactionSucceeded(params: {
-    transactionId: string;
-    providerTransactionId?: string;
-    providerReference?: string;
-    completedAt: Date;
-  }): ReturnType<OrderingRepository['markPaymentTransactionSucceeded']> {
+  markPaymentTransactionSucceeded(
+    params: Parameters<
+      OrderingRepository['markPaymentTransactionSucceeded']
+    >[0],
+  ): ReturnType<OrderingRepository['markPaymentTransactionSucceeded']> {
     return this.payments.markPaymentTransactionSucceeded(params);
   }
 }
