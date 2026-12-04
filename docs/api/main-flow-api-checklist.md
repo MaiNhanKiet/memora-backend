@@ -1,6 +1,6 @@
 # Checklist API theo main flow (MF01–MF04)
 
-Cập nhật: 2026-12-04. Trạng thái đối chiếu route thật trong Gateway trên `origin/dev` (`a34914c`), sau khi đã merge `DuyPQ` và nhánh `feat/personalization-usb-capture-bridge`.
+Cập nhật: 2026-12-04. Trạng thái đối chiếu route thật trong Gateway trên `origin/dev` (`c401b8e`), sau khi đã merge `DuyPQ` và nhánh `feat/personalization-usb-capture-bridge`.
 
 Nguồn: [MF01](../requirements/MF01.md) · [MF02](../requirements/MF02.md) · [MF03](../requirements/MF03.md) · [MF04](../requirements/MF04.md) (mục 4.2 và 8.4), [BM04 Review 2](../requirements/MEMORA_BM04_Review2_Commitment.md) (F-01..F-13), [BM04 74 bảng](../../db/MEMORA_BM04_PostgreSQL_74_tables.sql), các plan trong [docs/plans](../plans/).
 
