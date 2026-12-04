@@ -6,12 +6,18 @@ import type {
   ValidatePlacementRequest,
   ValidatePlacementResponse,
 } from '@app/contracts';
-import { placementErrors } from './placement.errors';
-import { PlacementSupport } from './placement-support';
+import { PlacementReason, placementErrors } from './placement.errors';
+import {
+  PlacementSupport,
+  requireId,
+  type ItemContext,
+} from './placement-support';
 import {
   PLACEMENT_REPOSITORY,
   type PlacementRepository,
 } from './placement.repository';
+
+const CUSTOMER_REVISION_REASON = 'Customer revision after manager review';
 
 /** PERSO-015. Read only; works in every version status (`editable` tells the client). */
 @Injectable()
@@ -68,8 +74,15 @@ export class ValidatePlacementUseCase {
 
 /**
  * PERSO-016. Upsert of the single placement of the current version while it is editable.
- * A READY_FOR_REVIEW or CHANGES_REQUESTED version first goes back to DRAFT through Commerce
- * (the earlier customer approval no longer matches the new placement).
+ * - DRAFT: saved in place.
+ * - READY_FOR_REVIEW: first goes back to DRAFT through Commerce (the earlier customer approval no
+ *   longer matches the new placement).
+ * - CHANGES_REQUESTED (MF02-AF01): the version stays as history; Commerce creates version N+1
+ *   (DRAFT, current) and the placement is saved on it. Approvals and Manager reviews stay with
+ *   the old version. `personalization_placements` holds one row per version, so the edited
+ *   placement is the only Operations row the new version needs; source bindings and consents
+ *   are keyed by ring item and carry over untouched.
+ * `expectedVersionId` (optional) must equal the current version, else 409 VERSION_NOT_CURRENT.
  */
 @Injectable()
 export class SavePlacementUseCase {
@@ -80,9 +93,22 @@ export class SavePlacementUseCase {
   ) {}
 
   async execute(request: SavePlacementRequest): Promise<PlacementView> {
-    const item = await this.support.resolveItem(request);
-    this.support.requireEditable(item);
-    await this.support.requireConsentAccepted(item);
+    const current = await this.support.resolveItem(request);
+    if (
+      request.expectedVersionId !== undefined &&
+      request.expectedVersionId !== ''
+    ) {
+      const expected = requireId(
+        request.expectedVersionId,
+        PlacementReason.INVALID_VERSION_ID,
+      );
+      if (expected !== current.versionId) {
+        throw placementErrors.conflict(PlacementReason.VERSION_NOT_CURRENT);
+      }
+    }
+    this.support.requireEditable(current);
+    await this.support.requireConsentAccepted(current);
+    const item = current;
     const source = await this.support.resolveSource(item);
     const context = await this.support.resolveSpec(item, source);
     const { violations, placement } = this.support.evaluate(
@@ -95,8 +121,25 @@ export class SavePlacementUseCase {
       throw placementErrors.invalidPlacement(violations);
     }
 
+    let target: ItemContext = item;
     let status = item.versionStatus;
-    if (status !== 'DRAFT') {
+    if (status === 'CHANGES_REQUESTED') {
+      const created = await this.support.versions.createVersionFromCurrent({
+        ringItemId: item.ringItemId,
+        baseVersionId: item.versionId,
+        changeReason: CUSTOMER_REVISION_REASON,
+        createdByUserId: '',
+      });
+      if (created.kind === 'STALE') {
+        throw placementErrors.conflict(PlacementReason.VERSION_NOT_CURRENT);
+      }
+      target = {
+        ...item,
+        versionId: created.versionId.toLowerCase(),
+        versionStatus: 'DRAFT',
+      };
+      status = 'DRAFT';
+    } else if (status !== 'DRAFT') {
       const moved = await this.support.versions.transition({
         orderId: item.orderId,
         ringItemId: item.ringItemId,
@@ -107,15 +150,15 @@ export class SavePlacementUseCase {
     }
 
     const saved = await this.repository.savePlacement({
-      ringItemVersionId: item.versionId,
+      ringItemVersionId: target.versionId,
       sourceId: source.sourceId,
       ...placement,
       vectorAssetKey: source.vector.key,
       mappingVersion: context.spec.mappingVersion,
       constraintsHash: context.spec.constraintsHash,
-      placementHash: this.support.hashOf(item, source, context, placement),
+      placementHash: this.support.hashOf(target, source, context, placement),
       customerIdentityId: item.customerIdentityId,
     });
-    return this.support.toView(item, source, context, saved, status);
+    return this.support.toView(target, source, context, saved, status);
   }
 }

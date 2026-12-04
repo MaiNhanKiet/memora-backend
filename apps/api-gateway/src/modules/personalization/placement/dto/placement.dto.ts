@@ -64,6 +64,18 @@ export class PlacementRequestDto {
   segmentStartMs?: number;
 }
 
+/** PERSO-016 body: the placement fields plus the optional optimistic-concurrency version id. */
+export class SavePlacementRequestDto extends PlacementRequestDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Ring item version the client is editing. When present and it is not the current version, the call is 409 VERSION_NOT_CURRENT.',
+  })
+  @IsOptional()
+  @IsUUID()
+  expectedVersionId?: string;
+}
+
 export class ApproveDesignRequestDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()

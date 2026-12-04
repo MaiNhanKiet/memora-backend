@@ -47,6 +47,8 @@ export interface SavePlacementRequest {
   orderId: string;
   ringItemId: string;
   placement?: PlacementInput;
+  /** Version the client edits; a different current version is 409 VERSION_NOT_CURRENT. */
+  expectedVersionId?: string;
 }
 
 export interface PlacementViolation {

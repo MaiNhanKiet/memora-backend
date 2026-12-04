@@ -584,6 +584,9 @@ message SavePlacementRequest {
   string order_id = 2;
   string ring_item_id = 3;
   PlacementInput placement = 4;
+  // Optimistic concurrency: the ring item version the client is editing. When set and it is not the
+  // current version, SavePlacement is rejected as 409 VERSION_NOT_CURRENT.
+  optional string expected_version_id = 5;
 }
 
 message PlacementViolation {
