@@ -465,3 +465,4 @@ Tất cả đã chốt trong chat ngày 2026-12-05:
 | 2026-12-05 | AFTER-014 | PART B implemented, not merged. `GetClaimEligibility` owner scope | `claim-eligibility.use-case.spec.ts`; plan data untested against a DB |
 | 2026-12-05 | AFTER-022 | PART B implemented, not merged. Same RPC with `adminScope`, CLAIM_DECIDE | same |
 | 2026-12-05 | Tất cả | Review đạt (Kiệt). tsc, eslint, jest 234 pass (spec mới chạy xong đã xoá), proto, boundaries, guardrails, prisma validate PASS. Chưa merge, migration chưa chạy | review trong worktree |
+| 2026-12-05 | Tất cả | Merge dev `cd0093a`; migration `20261205120000_after_sales_claim_need_more_info` đã áp lên DB server (`prisma:operations:migrate:deploy`). Chưa deploy | migrate status: up to date |
