@@ -1,4 +1,7 @@
-import type { GemstoneSelectionItem } from '@app/contracts';
+import type {
+  ClaimGuestCartResponse,
+  GemstoneSelectionItem,
+} from '@app/contracts';
 import type { ValidatedGemstoneSelection } from '../../../shared/gemstone-configuration/domain/validated-gemstone-selection';
 
 export const CART_REPOSITORY = Symbol('CART_REPOSITORY');
@@ -13,6 +16,7 @@ export interface CartDraftVariantInfo {
   readonly materialName: string;
   readonly templateCode: string;
   readonly templateName: string;
+  readonly glbAssetKey?: string;
 }
 
 export interface CartDraftRecord {
@@ -34,6 +38,7 @@ export interface CartDraftRecord {
   readonly estimatedPriceAt?: Date;
   readonly status: string;
   readonly createdAt: Date;
+  readonly updatedAt?: Date;
   readonly variant?: CartDraftVariantInfo;
 }
 
@@ -75,6 +80,17 @@ export interface UpdateCartDraftInput {
   readonly gemstoneConfigJson?: object;
 }
 
+export interface CartDraftPrice {
+  readonly total: number;
+  readonly currency: string;
+  readonly certifiedPriceVersionIds: string[];
+}
+
+export interface DesignCodeSource {
+  readonly draft: CartDraftRecord;
+  readonly expiresAt: Date;
+}
+
 export interface CartRepository {
   validateGemstoneSelections(
     variantId: string,
@@ -86,21 +102,44 @@ export interface CartRepository {
     expiresAt?: Date,
   ): Promise<CartRecord>;
   findDraftById(draftId: string): Promise<CartDraftRecord | undefined>;
-  createDraft(data: CreateCartDraftInput): Promise<CartDraftRecord>;
+  createDraft(
+    data: CreateCartDraftInput,
+    duplicate?: { id: string; source: CartDraftRecord },
+  ): Promise<CartDraftRecord>;
+  claimGuestCart(
+    userId: string,
+    guestSessionId: string,
+  ): Promise<ClaimGuestCartResponse>;
+  priceDraft(
+    draft: CartDraftRecord,
+    selections: GemstoneSelectionItem[],
+  ): Promise<CartDraftPrice>;
+  findDesignCodeSource(codeHash: string): Promise<DesignCodeSource | undefined>;
+  redeemDesignCode(
+    codeHash: string,
+    source: CartDraftRecord,
+    cart: CartRecord,
+    actor: CartActor,
+    selections: GemstoneSelectionItem[],
+  ): Promise<CartDraftRecord>;
   updateDraft(
     draftId: string,
     data: UpdateCartDraftInput,
+    actor: CartActor,
+    cartId: string | undefined,
   ): Promise<CartDraftRecord>;
-  deleteDraft(draftId: string): Promise<void>;
+  deleteDraft(draft: CartDraftRecord, actor: CartActor): Promise<void>;
   abandonActiveCart(actor: CartActor, expectedCartId: string): Promise<boolean>;
   createDesignShareCode(params: {
     draftId: string;
     codeHash: string;
     expiresAt: Date;
+    activeSource?: { actor: CartActor; draft: CartDraftRecord };
   }): Promise<DesignShareCodeRecord>;
   findDesignCodeById(
     linkId: string,
     draftId: string,
+    designCode?: boolean,
   ): Promise<DesignShareCodeRecord | undefined>;
   revokeDesignShareCode(linkId: string): Promise<void>;
 }

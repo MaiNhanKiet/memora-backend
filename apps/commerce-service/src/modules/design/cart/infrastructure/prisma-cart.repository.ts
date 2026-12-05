@@ -2,14 +2,28 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
-import type { GemstoneSelectionItem } from '@app/contracts';
+import type {
+  ClaimGuestCartResponse,
+  GemstoneSelectionItem,
+} from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { resolveGemstoneSelections } from '../../../shared/gemstone-configuration/infrastructure/resolve-gemstone-selections';
 import type { ValidatedGemstoneSelection } from '../../../shared/gemstone-configuration/domain/validated-gemstone-selection';
+import { estimatePriceInTransaction } from '../../../pricing/pricing-core/infrastructure/prisma-pricing.repository';
+import {
+  buildGemstoneConfigJson,
+  extractMaintenancePlan,
+  parseGemstoneSelections,
+} from '../application/cart.mapper';
+import { assertCartMemoryAllowed } from '../application/cart.validation';
 import type {
   CartActor,
+  CartDraftPrice,
+  DesignCodeSource,
   CartDraftRecord,
   CartRecord,
   CartRepository,
@@ -21,7 +35,9 @@ import type {
 const VARIANT_INCLUDE = {
   include: {
     materials: { select: { name: true } },
-    ring_templates: { select: { code: true, name: true } },
+    ring_templates: {
+      select: { id: true, code: true, name: true, glb_asset_key: true },
+    },
   },
 } as const;
 
@@ -68,6 +84,133 @@ function readActiveCart(
   });
 }
 
+async function lockCartRows(
+  tx: Prisma.TransactionClient,
+  ...ids: string[]
+): Promise<void> {
+  for (const id of [...new Set(ids)].sort()) {
+    await tx.$queryRaw`SELECT id FROM design.carts WHERE id = ${id}::uuid FOR NO KEY UPDATE`;
+  }
+}
+
+async function lookupDraft(tx: Prisma.TransactionClient, id: string) {
+  return tx.ring_design_drafts.findUnique({
+    where: { id },
+    include: { carts: true, template_variants: VARIANT_INCLUDE },
+  });
+}
+
+async function requireOpenCart(
+  tx: Prisma.TransactionClient,
+  id: string | undefined,
+  actor: CartActor,
+) {
+  if (!id) throw new ConflictException('The cart is no longer active');
+  const cart = await tx.carts.findFirst({
+    where: { id, ...cartOwner(actor), ...activeCart(new Date()) },
+    select: { id: true },
+  });
+  if (!cart) throw new ConflictException('The cart is no longer active');
+  return cart.id;
+}
+
+async function requireUnchangedDraft(
+  tx: Prisma.TransactionClient,
+  source: CartDraftRecord,
+  actor: CartActor,
+) {
+  const cartId = await requireOpenCart(tx, source.cartId, actor);
+  const row = await lookupDraft(tx, source.id);
+  if (
+    !row ||
+    row.status !== 'IN_CART' ||
+    row.cart_id !== cartId ||
+    row.updated_at.getTime() !== source.updatedAt?.getTime()
+  ) {
+    throw new ConflictException(
+      'The draft changed or is no longer in the cart',
+    );
+  }
+  return row;
+}
+
+async function priceDraftAt(
+  tx: Prisma.TransactionClient,
+  draft: CartDraftRecord,
+  selections: GemstoneSelectionItem[],
+  at: Date,
+): Promise<CartDraftPrice> {
+  const priced = await estimatePriceInTransaction(
+    tx,
+    {
+      templateVariantId: draft.templateVariantId,
+      targetSize: draft.targetSize,
+      personalizationPackage: draft.personalizationPackage,
+      maintenancePlan:
+        extractMaintenancePlan(draft.gemstoneConfigJson) ?? 'NONE',
+      gemstoneOptionIds: [],
+      gemstoneConfiguration: { items: selections },
+    },
+    at,
+  );
+  return {
+    total: Number(priced.estimate.estimatedTotal.toFixed(2)),
+    currency: priced.estimate.currency,
+    certifiedPriceVersionIds: priced.estimate.gemstoneLineItems.flatMap(
+      ({ priceVersionId }, index) =>
+        selections[index]?.certifiedGemstoneId && priceVersionId
+          ? [priceVersionId]
+          : [],
+    ),
+  };
+}
+
+async function openActiveCart(
+  tx: Prisma.TransactionClient,
+  actor: CartActor,
+  now: Date,
+  expiresAt?: Date,
+) {
+  const owner = cartOwner(actor);
+  await tx.carts.updateMany({
+    where: { ...owner, status: 'ACTIVE', expires_at: { lte: now } },
+    data: { status: 'EXPIRED', updated_at: now },
+  });
+  const existing = await readActiveCart(tx, actor, now);
+  if (existing) return existing;
+  return tx.carts.create({
+    data: { ...owner, status: 'ACTIVE', expires_at: expiresAt ?? null },
+    include: ACTIVE_CART_INCLUDE,
+  });
+}
+
+function insertDraft(
+  tx: Prisma.TransactionClient,
+  data: CreateCartDraftInput,
+  id?: string,
+) {
+  return tx.ring_design_drafts.create({
+    data: {
+      id,
+      cart_id: data.cartId,
+      owner_user_id: data.ownerUserId ?? null,
+      guest_session_id: data.guestSessionId ?? null,
+      template_variant_id: data.templateVariantId,
+      target_size: data.targetSize,
+      gemstone_config_json: data.gemstoneConfigJson,
+      personalization_package: data.personalizationPackage,
+      memory_enabled: data.memoryEnabled,
+      estimated_price: data.estimatedPrice,
+      currency: data.currency,
+      estimated_price_at: new Date(),
+      status: 'IN_CART',
+    },
+    include: { template_variants: VARIANT_INCLUDE },
+  });
+}
+
+const DESIGN_CODE_HASH_PREFIX = 'handoff:';
+
 type DraftWithVariantRow = Prisma.ring_design_draftsGetPayload<{
   include: {
     template_variants: typeof VARIANT_INCLUDE;
@@ -113,12 +256,14 @@ function toDraftRecord(row: DraftRow): CartDraftRecord {
     estimatedPriceAt: row.estimated_price_at ?? undefined,
     status: row.status,
     createdAt: row.created_at,
+    updatedAt: row.updated_at,
     variant: row.template_variants
       ? {
           standardSize: Number(row.template_variants.standard_size),
           materialName: row.template_variants.materials.name,
           templateCode: row.template_variants.ring_templates.code,
           templateName: row.template_variants.ring_templates.name,
+          glbAssetKey: row.template_variants.ring_templates.glb_asset_key,
         }
       : undefined,
   };
@@ -157,25 +302,11 @@ export class PrismaCartRepository implements CartRepository {
     actor: CartActor,
     expiresAt?: Date,
   ): Promise<CartRecord> {
-    const owner = cartOwner(actor);
     return this.prisma.$transaction(async (tx) => {
       await lockCartOwner(tx, actor);
-      const now = new Date();
-      await tx.carts.updateMany({
-        where: { ...owner, status: 'ACTIVE', expires_at: { lte: now } },
-        data: { status: 'EXPIRED', updated_at: now },
-      });
-      const existing = await readActiveCart(tx, actor, now);
-      if (existing) return toCartRecord(existing);
-      const created = await tx.carts.create({
-        data: {
-          ...owner,
-          status: 'ACTIVE',
-          expires_at: expiresAt ?? null,
-        },
-        include: ACTIVE_CART_INCLUDE,
-      });
-      return toCartRecord(created);
+      return toCartRecord(
+        await openActiveCart(tx, actor, new Date(), expiresAt),
+      );
     });
   }
 
@@ -191,35 +322,261 @@ export class PrismaCartRepository implements CartRepository {
     return row ? toDraftRecord(row) : undefined;
   }
 
-  async createDraft(data: CreateCartDraftInput): Promise<CartDraftRecord> {
-    const row = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM design.carts WHERE id = ${data.cartId}::uuid FOR NO KEY UPDATE`;
-      const cart = await tx.carts.findFirst({
+  async createDraft(
+    data: CreateCartDraftInput,
+    duplicate?: { id: string; source: CartDraftRecord },
+  ): Promise<CartDraftRecord> {
+    const actor = {
+      userId: data.ownerUserId,
+      guestSessionId: data.guestSessionId,
+    };
+    return this.prisma.$transaction(async (tx) => {
+      await lockCartRows(
+        tx,
+        data.cartId,
+        ...(duplicate?.source.cartId ? [duplicate.source.cartId] : []),
+      );
+      await requireOpenCart(tx, data.cartId, actor);
+      if (duplicate) {
+        const replay = await lookupDraft(tx, duplicate.id);
+        if (replay) {
+          if (replay.status !== 'IN_CART' || replay.cart_id !== data.cartId) {
+            throw new ConflictException(
+              'The duplicated draft is no longer available',
+            );
+          }
+          return toDraftRecord(replay);
+        }
+        await requireUnchangedDraft(tx, duplicate.source, actor);
+      }
+      return toDraftRecord(await insertDraft(tx, data, duplicate?.id));
+    });
+  }
+
+  async claimGuestCart(
+    userId: string,
+    guestSessionId: string,
+  ): Promise<ClaimGuestCartResponse> {
+    const user = { userId };
+    const guest = { guestSessionId };
+    return this.prisma.$transaction(
+      async (tx) => {
+        await lockCartOwner(tx, guest);
+        await lockCartOwner(tx, user);
+        const target = await openActiveCart(tx, user, new Date());
+        const initial = await readActiveCart(tx, guest, new Date());
+        const result: ClaimGuestCartResponse = {
+          cartId: target.id,
+          drafts: [],
+          issues: [],
+        };
+        if (!initial?.ring_design_drafts.length) return result;
+
+        await lockCartRows(tx, initial.id, target.id);
+        await requireOpenCart(tx, target.id, user);
+        const source = await readActiveCart(tx, guest, new Date());
+        if (!source || source.id !== initial.id) return result;
+
+        for (const row of source.ring_design_drafts) {
+          const draft = toDraftRecord(row);
+          if (draft.guestSessionId !== guestSessionId || draft.ownerUserId)
+            continue;
+          const selections = parseGemstoneSelections(draft.gemstoneConfigJson);
+          let pricing: CartDraftPrice;
+          try {
+            assertCartMemoryAllowed(
+              draft.personalizationPackage,
+              draft.memoryEnabled,
+            );
+            pricing = await priceDraftAt(tx, draft, selections, new Date());
+          } catch (error) {
+            if (!(
+              error instanceof BadRequestException ||
+              error instanceof ConflictException ||
+              error instanceof NotFoundException ||
+              error instanceof UnprocessableEntityException
+            )) {
+              throw error;
+            }
+            result.issues.push({
+              draftId: draft.id,
+              code: 'DRAFT_REVALIDATION_FAILED',
+              message: error.message,
+            });
+            continue;
+          }
+
+          const now = new Date();
+          if (source.expires_at && source.expires_at <= now) {
+            throw new ConflictException('The guest cart is no longer active');
+          }
+          await tx.ring_design_drafts.update({
+            where: { id: draft.id, cart_id: source.id, status: 'IN_CART' },
+            data: {
+              cart_id: target.id,
+              owner_user_id: userId,
+              guest_session_id: null,
+              gemstone_config_json: buildGemstoneConfigJson(
+                selections,
+                extractMaintenancePlan(draft.gemstoneConfigJson) ?? 'NONE',
+                pricing.certifiedPriceVersionIds,
+              ),
+              estimated_price: pricing.total,
+              currency: pricing.currency,
+              estimated_price_at: now,
+              updated_at: now,
+            },
+          });
+          result.drafts.push({
+            sourceDraftId: draft.id,
+            draftId: draft.id,
+            previousEstimatedPrice: draft.estimatedPrice,
+            estimatedPrice: pricing.total,
+            priceChanged: draft.estimatedPrice !== pricing.total,
+          });
+        }
+        return result;
+      },
+      { timeout: 20_000 },
+    );
+  }
+
+  priceDraft(
+    draft: CartDraftRecord,
+    selections: GemstoneSelectionItem[],
+  ): Promise<CartDraftPrice> {
+    return priceDraftAt(this.prisma, draft, selections, new Date());
+  }
+
+  async findDesignCodeSource(
+    codeHash: string,
+  ): Promise<DesignCodeSource | undefined> {
+    const row = await this.prisma.design_codes.findUnique({
+      where: {
+        code_hash: codeHash,
+        status: 'ACTIVE',
+        expires_at: { gt: new Date() },
+      },
+      include: {
+        ring_design_drafts_design_codes_ring_design_draft_idToring_design_drafts:
+          {
+            include: { carts: true, template_variants: VARIANT_INCLUDE },
+          },
+      },
+    });
+    if (!row) return undefined;
+    const draft = toDraftRecord(
+      row.ring_design_drafts_design_codes_ring_design_draft_idToring_design_drafts,
+    );
+    if (
+      draft.status !== 'IN_CART' ||
+      draft.cartStatus !== 'ACTIVE' ||
+      (draft.cartExpiresAt && draft.cartExpiresAt <= new Date())
+    ) {
+      return undefined;
+    }
+    return { draft, expiresAt: row.expires_at };
+  }
+
+  async redeemDesignCode(
+    codeHash: string,
+    source: CartDraftRecord,
+    cart: CartRecord,
+    actor: CartActor,
+    selections: GemstoneSelectionItem[],
+  ): Promise<CartDraftRecord> {
+    if (!source.cartId)
+      throw new NotFoundException('Design code is unavailable');
+    const sourceCartId = source.cartId;
+    const sourceActor = {
+      userId: source.ownerUserId,
+      guestSessionId: source.guestSessionId,
+    };
+    return this.prisma.$transaction(async (tx) => {
+      await lockCartRows(tx, sourceCartId, cart.id);
+      await requireUnchangedDraft(tx, source, sourceActor);
+      await requireOpenCart(tx, cart.id, actor);
+      const code = await tx.design_codes.findUnique({
         where: {
-          id: data.cartId,
-          ...cartOwner({
-            userId: data.ownerUserId,
-            guestSessionId: data.guestSessionId,
-          }),
-          ...activeCart(new Date()),
+          code_hash: codeHash,
+          ring_design_draft_id: source.id,
+          status: 'ACTIVE',
+          expires_at: { gt: new Date() },
         },
         select: { id: true },
       });
-      if (!cart) throw new ConflictException('The cart is no longer active');
-      return tx.ring_design_drafts.create({
+      if (!code) throw new NotFoundException('Design code is unavailable');
+
+      const price = await priceDraftAt(tx, source, selections, new Date());
+      const draft = await insertDraft(tx, {
+        cartId: cart.id,
+        ownerUserId: actor.userId,
+        guestSessionId: actor.guestSessionId,
+        templateVariantId: source.templateVariantId,
+        targetSize: source.targetSize,
+        personalizationPackage: source.personalizationPackage,
+        memoryEnabled: false,
+        gemstoneConfigJson: buildGemstoneConfigJson(
+          selections,
+          extractMaintenancePlan(source.gemstoneConfigJson) ?? 'NONE',
+          price.certifiedPriceVersionIds,
+        ),
+        estimatedPrice: price.total,
+        currency: price.currency,
+      });
+      const now = new Date();
+      await requireOpenCart(tx, source.cartId, sourceActor);
+      await requireOpenCart(tx, cart.id, actor);
+      const used = await tx.design_codes.updateMany({
+        where: { id: code.id, status: 'ACTIVE', expires_at: { gt: now } },
         data: {
-          cart_id: data.cartId,
-          owner_user_id: data.ownerUserId ?? null,
-          guest_session_id: data.guestSessionId ?? null,
-          template_variant_id: data.templateVariantId,
-          target_size: data.targetSize,
-          gemstone_config_json: data.gemstoneConfigJson,
-          personalization_package: data.personalizationPackage,
-          memory_enabled: data.memoryEnabled,
-          estimated_price: data.estimatedPrice,
-          currency: data.currency,
-          estimated_price_at: new Date(),
-          status: 'IN_CART',
+          status: 'USED',
+          redeemed_at: now,
+          redeemed_into_draft_id: draft.id,
+        },
+      });
+      if (used.count !== 1)
+        throw new NotFoundException('Design code is unavailable');
+      return toDraftRecord(draft);
+    });
+  }
+
+  async updateDraft(
+    draftId: string,
+    data: UpdateCartDraftInput,
+    actor: CartActor,
+    cartId: string | undefined,
+  ): Promise<CartDraftRecord> {
+    if (!cartId) throw new ConflictException('The cart is no longer active');
+    const row = await this.prisma.$transaction(async (tx) => {
+      await lockCartRows(tx, cartId);
+      await requireOpenCart(tx, cartId, actor);
+      const current = await lookupDraft(tx, draftId);
+      if (current?.cart_id !== cartId || current.status !== 'IN_CART') {
+        throw new ConflictException('The draft is no longer in the cart');
+      }
+      return tx.ring_design_drafts.update({
+        where: { id: draftId },
+        data: {
+          updated_at: new Date(),
+          ...(data.targetSize !== undefined
+            ? { target_size: data.targetSize }
+            : {}),
+          ...(data.personalizationPackage !== undefined
+            ? { personalization_package: data.personalizationPackage }
+            : {}),
+          ...(data.memoryEnabled !== undefined
+            ? { memory_enabled: data.memoryEnabled }
+            : {}),
+          ...(data.gemstoneConfigJson !== undefined
+            ? { gemstone_config_json: data.gemstoneConfigJson }
+            : {}),
+          ...(data.estimatedPrice !== undefined
+            ? {
+                estimated_price: data.estimatedPrice,
+                estimated_price_at: data.estimatedPriceAt ?? new Date(),
+              }
+            : {}),
         },
         include: {
           template_variants: VARIANT_INCLUDE,
@@ -230,44 +587,35 @@ export class PrismaCartRepository implements CartRepository {
     return toDraftRecord(row);
   }
 
-  async updateDraft(
-    draftId: string,
-    data: UpdateCartDraftInput,
-  ): Promise<CartDraftRecord> {
-    const row = await this.prisma.ring_design_drafts.update({
-      where: { id: draftId, status: 'IN_CART' },
-      data: {
-        updated_at: new Date(),
-        ...(data.targetSize !== undefined
-          ? { target_size: data.targetSize }
-          : {}),
-        ...(data.personalizationPackage !== undefined
-          ? { personalization_package: data.personalizationPackage }
-          : {}),
-        ...(data.memoryEnabled !== undefined
-          ? { memory_enabled: data.memoryEnabled }
-          : {}),
-        ...(data.gemstoneConfigJson !== undefined
-          ? { gemstone_config_json: data.gemstoneConfigJson }
-          : {}),
-        ...(data.estimatedPrice !== undefined
-          ? {
-              estimated_price: data.estimatedPrice,
-              estimated_price_at: data.estimatedPriceAt ?? new Date(),
-            }
-          : {}),
-      },
-      include: {
-        template_variants: VARIANT_INCLUDE,
-      },
-    });
-
-    return toDraftRecord(row);
-  }
-
-  async deleteDraft(draftId: string): Promise<void> {
-    await this.prisma.ring_design_drafts.delete({
-      where: { id: draftId },
+  async deleteDraft(draft: CartDraftRecord, actor: CartActor): Promise<void> {
+    if (!draft.cartId)
+      throw new ConflictException('The cart is no longer active');
+    const cartId = draft.cartId;
+    await this.prisma.$transaction(async (tx) => {
+      await lockCartRows(tx, cartId);
+      await requireUnchangedDraft(tx, draft, actor);
+      const linkedCode = await tx.design_codes.findFirst({
+        where: {
+          OR: [
+            { ring_design_draft_id: draft.id },
+            { redeemed_into_draft_id: draft.id },
+          ],
+        },
+        select: { id: true },
+      });
+      if (!linkedCode) {
+        await tx.ring_design_drafts.delete({ where: { id: draft.id } });
+        return;
+      }
+      const now = new Date();
+      await tx.design_codes.updateMany({
+        where: { ring_design_draft_id: draft.id, status: 'ACTIVE' },
+        data: { status: 'REVOKED', revoked_at: now },
+      });
+      await tx.ring_design_drafts.update({
+        where: { id: draft.id },
+        data: { status: 'REMOVED', cart_id: null, updated_at: now },
+      });
     });
   }
 
@@ -293,16 +641,23 @@ export class PrismaCartRepository implements CartRepository {
     draftId: string;
     codeHash: string;
     expiresAt: Date;
+    activeSource?: { actor: CartActor; draft: CartDraftRecord };
   }): Promise<DesignShareCodeRecord> {
-    const row = await this.prisma.design_codes.create({
-      data: {
-        ring_design_draft_id: params.draftId,
-        code_hash: params.codeHash,
-        status: 'ACTIVE',
-        expires_at: params.expiresAt,
-      },
+    const row = await this.prisma.$transaction(async (tx) => {
+      const draft = params.activeSource?.draft;
+      if (draft?.cartId && params.activeSource) {
+        await lockCartRows(tx, draft.cartId);
+        await requireUnchangedDraft(tx, draft, params.activeSource.actor);
+      }
+      return tx.design_codes.create({
+        data: {
+          ring_design_draft_id: params.draftId,
+          code_hash: params.codeHash,
+          status: 'ACTIVE',
+          expires_at: params.expiresAt,
+        },
+      });
     });
-
     return {
       id: row.id,
       ringDesignDraftId: row.ring_design_draft_id,
@@ -314,11 +669,15 @@ export class PrismaCartRepository implements CartRepository {
   async findDesignCodeById(
     linkId: string,
     draftId: string,
+    designCode = false,
   ): Promise<DesignShareCodeRecord | undefined> {
     const row = await this.prisma.design_codes.findFirst({
       where: {
         id: linkId,
         ring_design_draft_id: draftId,
+        code_hash: designCode
+          ? { startsWith: DESIGN_CODE_HASH_PREFIX }
+          : { not: { startsWith: DESIGN_CODE_HASH_PREFIX } },
       },
     });
 
@@ -333,8 +692,8 @@ export class PrismaCartRepository implements CartRepository {
   }
 
   async revokeDesignShareCode(linkId: string): Promise<void> {
-    await this.prisma.design_codes.update({
-      where: { id: linkId },
+    await this.prisma.design_codes.updateMany({
+      where: { id: linkId, status: 'ACTIVE' },
       data: {
         status: 'REVOKED',
         revoked_at: new Date(),

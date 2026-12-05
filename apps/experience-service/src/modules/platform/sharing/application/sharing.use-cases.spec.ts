@@ -172,6 +172,7 @@ describe('Sharing UseCases', () => {
 
       const res = await createShareLinkUseCase.execute({
         actor: sampleGuestActor,
+        ringDesignDraftId: '44444444-4444-4444-8444-444444444444',
         sanitizedSnapshotJson: JSON.stringify({
           templateCode: 'T_GUEST_BAND',
         }),
@@ -182,6 +183,7 @@ describe('Sharing UseCases', () => {
       expect(mockRepository.createShareLink).toHaveBeenCalledWith(
         expect.objectContaining({
           guestSessionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          ringDesignDraftId: '44444444-4444-4444-8444-444444444444',
         }),
       );
     });
@@ -193,6 +195,23 @@ describe('Sharing UseCases', () => {
           sanitizedSnapshotJson: '{}',
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it.each([
+      {},
+      {
+        ringTemplateId: '33333333-3333-4333-8333-333333333333',
+        ringDesignDraftId: '44444444-4444-4444-8444-444444444444',
+      },
+    ])('should reject links without exactly one target', async (target) => {
+      await expect(
+        createShareLinkUseCase.execute({
+          ...target,
+          actor: sampleUserActor,
+          sanitizedSnapshotJson: '{}',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockRepository.createShareLink).not.toHaveBeenCalled();
     });
 
     it('should strip sensitive fields from snapshot using whitelist', () => {
@@ -244,6 +263,21 @@ describe('Sharing UseCases', () => {
       expect(mockRepository.revokeShareLink).toHaveBeenCalledWith(
         existingLink.id,
       );
+    });
+
+    it('should reject revocation through a different draft path', async () => {
+      mockRepository.findById.mockResolvedValue({
+        ...existingLink,
+        ringDesignDraftId: '44444444-4444-4444-8444-444444444444',
+      });
+      await expect(
+        revokeShareLinkUseCase.execute({
+          actor: sampleUserActor,
+          shareLinkId: existingLink.id,
+          expectedRingDesignDraftId: '33333333-3333-4333-8333-333333333333',
+        }),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockRepository.revokeShareLink).not.toHaveBeenCalled();
     });
 
     it('should throw ForbiddenException if another user attempts to revoke', async () => {

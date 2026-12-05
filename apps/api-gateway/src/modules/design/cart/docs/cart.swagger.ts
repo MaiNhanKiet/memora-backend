@@ -1,5 +1,7 @@
+import { ClaimGuestCartResponseDto } from '../dto/claim-guest-cart.response.dto';
 import { applyDecorators } from '@nestjs/common';
 import {
+  ApiBearerAuth,
   ApiHeader,
   ApiOperation,
   ApiParam,
@@ -16,9 +18,9 @@ import {
 } from '../dto';
 
 const GUEST_HEADER_DOC = ApiHeader({
-  name: 'x-guest-session-id',
+  name: 'X-Guest-Session',
   required: false,
-  description: 'Guest session UUID when not authenticated with Bearer JWT',
+  description: 'IAM guest session token when not authenticated with Bearer JWT',
 });
 
 export function ApiGetCartDocs() {
@@ -160,5 +162,25 @@ export function ApiAbandonCartDocs() {
       description: 'The current cart changed or expired',
     }),
     ApiResponse({ status: 401, description: 'Missing actor identity' }),
+  );
+}
+
+export function ApiClaimGuestCartDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Move valid guest drafts into the signed-in cart',
+    }),
+    ApiBearerAuth('bearer'),
+    ApiHeader({
+      name: 'X-Guest-Session',
+      required: true,
+      description: 'Guest session token issued by IAM',
+    }),
+    ApiSuccessResponse({ type: ClaimGuestCartResponseDto, status: 200 }),
+    ApiResponse({ status: 400, description: 'Missing guest session token' }),
+    ApiResponse({
+      status: 401,
+      description: 'Invalid session or missing user authentication',
+    }),
   );
 }
