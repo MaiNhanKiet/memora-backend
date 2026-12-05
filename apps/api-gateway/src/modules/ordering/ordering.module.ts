@@ -14,7 +14,10 @@ import { OrderPaymentsSseController } from './payments/controllers/order-payment
 import { AdminPaymentsController } from './payments/controllers/admin-payments.controller';
 import { PaymentsWebhookController } from './payments/controllers/payments-webhook.controller';
 import { ReceiptsInvoicesController } from './receipts-invoices/controllers/receipts-invoices.controller';
-import { ClaimQuotesController } from './claims/controllers/claim-quotes.controller';
+import {
+  AdminClaimQuotesController,
+  ClaimQuotesController,
+} from './claims/controllers/claim-quotes.controller';
 import {
   COMMERCE_ORDERING_GRPC_CLIENT,
   OrderingGrpcClient,
@@ -46,6 +49,7 @@ import { MemoryCardsModule } from '../memory/cards/memory-cards.module';
     AdminPaymentsController,
     PaymentsWebhookController,
     ReceiptsInvoicesController,
+    AdminClaimQuotesController,
     ClaimQuotesController,
   ],
   providers: [

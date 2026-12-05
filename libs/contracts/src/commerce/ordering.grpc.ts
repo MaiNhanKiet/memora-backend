@@ -21,6 +21,8 @@ export interface ProductionOrderRing {
   gemstones?: ProductionOrderGemstone[];
   materialId?: string;
   personalizationPackage?: string;
+  maxResizeUp?: number;
+  maxResizeDown?: number;
 }
 
 export interface ProductionOrderGemstone {
@@ -67,6 +69,7 @@ export interface GetOrderDeliveryContextResponse {
 export interface PickupOrderRingVersion {
   ringItemId: string;
   ringItemVersionId: string;
+  readonly saleCertificateNos?: string[];
 }
 export interface GetPickupOrderContextResponse {
   orderId: string;
@@ -1023,7 +1026,113 @@ export interface OrderingServiceHandler {
   ): Promise<CreateRefundResponse>;
 }
 
+export interface ManageClaimServiceQuoteRequest {
+  readonly actor: VerifiedActor;
+  readonly claimId: string;
+  readonly requestId: string;
+  readonly action: 'ISSUE' | 'REVISE' | 'VOID';
+  readonly expectedQuoteId?: string;
+  readonly decisionEventId?: string;
+  readonly reason?: string;
+  readonly quantity?: number;
+}
+export interface DeclineClaimServiceQuoteRequest {
+  readonly actor: VerifiedActor;
+  readonly claimId: string;
+  readonly quoteId: string;
+  readonly reason?: string;
+}
+export interface ListAdminPaymentsRequest {
+  readonly actor: VerifiedActor;
+  readonly orderId?: string;
+  readonly claimId?: string;
+  readonly page: number;
+  readonly limit: number;
+  readonly includeSettlementEvidence?: boolean;
+}
+export interface AdminPaymentItem {
+  readonly transactionId: string;
+  readonly orderId?: string;
+  readonly claimId?: string;
+  readonly quoteId?: string;
+  readonly stage: string;
+  readonly transactionType: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly status: string;
+  readonly payosOrderCode?: string;
+  readonly providerReference?: string;
+  readonly statusBeforeReconcile?: string;
+  readonly statusAfterReconcile?: string;
+  readonly requestedAt: string;
+  readonly completedAt?: string;
+  readonly settlementEvidenceRequestId?: string;
+  readonly settlementEvidenceUrl?: string;
+  readonly transferReference?: string;
+}
+export interface ListAdminPaymentsResponse {
+  readonly items?: AdminPaymentItem[];
+  readonly page: number;
+  readonly limit: number;
+  readonly total: number;
+}
+export interface GetClaimFinanceStatusRequest {
+  readonly claimId: string;
+}
+export interface GetClaimFinanceStatusResponse {
+  readonly quoteId?: string;
+  readonly accepted: boolean;
+  readonly paid: boolean;
+  readonly hasPendingRefund: boolean;
+  readonly ringRefundSettled: boolean;
+  readonly quoteStatus?: string;
+  readonly decisionEventId?: string;
+}
+export interface RecordRefundSettlementEvidenceRequest {
+  readonly actor: VerifiedActor;
+  readonly refundTransactionId: string;
+  readonly requestId: string;
+  readonly transferReference: string;
+  readonly evidenceBytes: Uint8Array;
+  readonly contentType: string;
+}
+export interface ConfirmRefundSettlementRequest {
+  readonly actor: VerifiedActor;
+  readonly refundTransactionId: string;
+  readonly expectedEvidenceRequestId: string;
+}
+export interface RefundSettlementResponse {
+  readonly refundTransactionId: string;
+  readonly status: string;
+  readonly evidenceRequestId: string;
+  readonly confirmedAt?: string;
+}
+
 export interface CommerceOrderingServiceClient {
+  manageClaimServiceQuote(
+    request: ManageClaimServiceQuoteRequest,
+    metadata?: Metadata,
+  ): Observable<FullQuoteDetail>;
+  declineClaimServiceQuote(
+    request: DeclineClaimServiceQuoteRequest,
+    metadata?: Metadata,
+  ): Observable<FullQuoteDetail>;
+  listAdminPayments(
+    request: ListAdminPaymentsRequest,
+    metadata?: Metadata,
+  ): Observable<ListAdminPaymentsResponse>;
+  getClaimFinanceStatus(
+    request: GetClaimFinanceStatusRequest,
+    metadata?: Metadata,
+  ): Observable<GetClaimFinanceStatusResponse>;
+  recordRefundSettlementEvidence(
+    request: RecordRefundSettlementEvidenceRequest,
+    metadata?: Metadata,
+  ): Observable<RefundSettlementResponse>;
+  confirmRefundSettlement(
+    request: ConfirmRefundSettlementRequest,
+    metadata?: Metadata,
+  ): Observable<RefundSettlementResponse>;
   getOrderProductionContext(
     request: GetOrderProductionContextRequest,
     metadata?: Metadata,

@@ -15,11 +15,17 @@ import { PickupProofModule } from './pickup-proof.module';
 import { MaintenanceModule } from '../../after-sales/maintenance/maintenance.module';
 import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.controller';
 
+import { ClaimExecutionContextModule } from '../../after-sales/claims/claim-execution-context.module';
+import { CLAIM_HANDBACK_REPOSITORY } from './application/claim-handback.repository';
+import { ClaimHandbackUseCases } from './application/claim-handback.use-cases';
+import { PrismaClaimHandbackRepository } from './infrastructure/prisma-claim-handback.repository';
+
 @Module({
   imports: [
     OrderMilestonesModule,
     FinalQcModule,
     AppointmentsModule,
+    ClaimExecutionContextModule,
     PickupProofModule,
     MaintenanceModule,
   ],
@@ -29,6 +35,11 @@ import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.
     {
       provide: PICKUP_CANCELLATION_CONTROL,
       useClass: PrismaPickupCancellationRepository,
+    },
+    ClaimHandbackUseCases,
+    {
+      provide: CLAIM_HANDBACK_REPOSITORY,
+      useClass: PrismaClaimHandbackRepository,
     },
     PickupHandoverUseCases,
     {

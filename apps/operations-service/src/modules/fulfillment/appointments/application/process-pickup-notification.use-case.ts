@@ -35,6 +35,8 @@ export class ProcessPickupNotificationUseCase {
 
   async process(event: PickupEmailEvent, now = new Date()) {
     const order = await this.orders.getContext(event.orderId);
+    if (event.eventType.startsWith('CLAIM_'))
+      return this.processClaim(event, order, now);
     const stop = () => this.repository.finish(event, now);
     const wait = (minutes: number) =>
       this.repository.defer(event, new Date(now.getTime() + minutes * 60_000));
@@ -135,6 +137,82 @@ export class ProcessPickupNotificationUseCase {
       variables: { ...variables, reminderDay },
     });
     return stop();
+  }
+
+  private async processClaim(
+    event: PickupEmailEvent,
+    order: GetPickupOrderContextResponse,
+    now: Date,
+  ) {
+    if (
+      !event.claimId ||
+      order.status !== 'COMPLETED' ||
+      !(await this.repository.hasUnclaimedRing(event.claimId, event.orderId))
+    ) {
+      return this.repository.finish(event, now);
+    }
+    const wait = (minutes: number) =>
+      this.repository.defer(event, new Date(now.getTime() + minutes * 60_000));
+    const reference = {
+      dedupeKey: event.eventType + ':' + event.claimId,
+      referenceType: 'ORDER',
+      referenceId: order.orderId,
+    };
+    const variables = {
+      orderCode: order.orderNumber,
+      actionPath: '/claims/' + event.claimId,
+    };
+    if (event.eventType === 'CLAIM_PICKUP_REVIEW_30') {
+      await this.repository.openReview(event, now);
+      const managerEmail = this.config.get<string>(
+        'operations.pickupManagerEmail',
+      );
+      if (managerEmail)
+        await this.delivery.enqueue({
+          ...reference,
+          recipientEmail: managerEmail,
+          notificationType: 'CLAIM_PICKUP_MANAGER_REVIEW',
+          variables: {
+            ...variables,
+            actionPath: '/admin/claims/' + event.claimId,
+          },
+        });
+      return this.repository.finish(event, now);
+    }
+    if (!order.recipientEmail || !order.orderNumber) return wait(30);
+    const destination = {
+      ...reference,
+      recipientEmail: order.recipientEmail,
+      recipientCustomerIdentityId: order.ownerIdentityId,
+    };
+    if (event.eventType === 'CLAIM_READY_EMAIL') {
+      const queued = await this.delivery.enqueue({
+        ...destination,
+        notificationType: 'CLAIM_SERVICE_READY',
+        variables,
+      });
+      const status = await this.delivery.status(
+        queued.notificationId,
+        order.orderId,
+      );
+      const sentAt = status.sentAt && new Date(status.sentAt);
+      if (!sentAt || Number.isNaN(sentAt.getTime()))
+        return wait(status.status === 'FAILED' ? 30 : 2);
+      return this.repository.markInvitationSent(
+        event,
+        queued.notificationId,
+        sentAt,
+      );
+    }
+    await this.delivery.enqueue({
+      ...destination,
+      notificationType: 'CLAIM_PICKUP_REMINDER',
+      variables: {
+        ...variables,
+        reminderDay: event.eventType.split('_').at(-1) ?? '',
+      },
+    });
+    return this.repository.finish(event, now);
   }
 
   private base(

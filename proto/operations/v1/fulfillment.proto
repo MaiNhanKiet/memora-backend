@@ -124,21 +124,25 @@ message CreatePickupHandoverSessionRequest {
   string order_id = 2;
   optional string expected_session_id = 3;
   optional string reason = 4;
+  optional string claim_id = 5;
 }
 message GetPickupHandoverSessionRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string session_id = 2;
+  optional string scope = 3;
 }
 message VerifyPickupRecipientRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string session_id = 2;
   string qr_token = 3;
+  optional string scope = 4;
 }
 message CompletePickupHandoverRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string session_id = 2;
   repeated string ring_item_ids = 3;
   optional string notes = 4;
+  optional string scope = 5;
 }
 message GetPickupHandoverStatusRequest {
   memora.common.v1.VerifiedActor actor = 1;

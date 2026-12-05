@@ -10,7 +10,10 @@ import {
 } from './clients/final-qc-grpc.client';
 import { ProductionLockController } from './locks/controllers/production-lock.controller';
 import { ProductionLockGrpcClient } from './clients/production-lock-grpc.client';
-import { FinalQcController } from './final-qc/controllers/final-qc.controller';
+import {
+  ClaimQcController,
+  FinalQcController,
+} from './final-qc/controllers/final-qc.controller';
 import { WorkOrdersGrpcClient } from './clients/work-orders-grpc.client';
 import { WorkOrdersController } from './work-orders/controllers/work-orders.controller';
 import { WorkOrderAccessService } from './work-orders/services/work-order-access.service';
@@ -29,6 +32,7 @@ import { WorkOrderAccessService } from './work-orders/services/work-order-access
     ]),
   ],
   controllers: [
+    ClaimQcController,
     FinalQcController,
     WorkOrdersController,
     ProductionLockController,

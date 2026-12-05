@@ -176,9 +176,11 @@ export class PrismaInventoryRepository implements InventoryRepository {
       await this.lockProductionOrder(
         tx,
         request.orderId,
-        recovery
-          ? ['IN_PRODUCTION']
-          : ['PRODUCTION_AUTHORIZED', 'IN_PRODUCTION'],
+        request.claimId
+          ? ['COMPLETED']
+          : recovery
+            ? ['IN_PRODUCTION']
+            : ['PRODUCTION_AUTHORIZED', 'IN_PRODUCTION'],
       );
       const item = await tx.ring_items.findFirst({
         where: {
@@ -643,7 +645,11 @@ export class PrismaInventoryRepository implements InventoryRepository {
     actorId: string,
   ): Promise<ProductionMaterialAllocations> {
     return this.prisma.$transaction(async (tx) => {
-      await this.lockProductionOrder(tx, request.orderId, ['IN_PRODUCTION']);
+      await this.lockProductionOrder(
+        tx,
+        request.orderId,
+        request.claimId ? ['COMPLETED'] : ['IN_PRODUCTION'],
+      );
       const read = () =>
         tx.allocations.findMany({
           where: {
@@ -761,7 +767,14 @@ export class PrismaInventoryRepository implements InventoryRepository {
       materials,
     } = request;
     return this.prisma.$transaction(async (tx) => {
-      await this.lockProductionOrder(tx, orderId, ['IN_PRODUCTION']);
+      await this.lockProductionOrder(
+        tx,
+        orderId,
+        request.claimId ? ['COMPLETED'] : ['IN_PRODUCTION'],
+      );
+      const source = request.claimId
+        ? 'AFTER_SALES_QC_SCRAP'
+        : 'FINAL_QC_SCRAP';
       const order = await tx.orders.findUniqueOrThrow({
         where: { id: orderId },
         select: {
@@ -801,9 +814,9 @@ export class PrismaInventoryRepository implements InventoryRepository {
             },
           },
           ring_item_versions_ring_items_current_version_idToring_item_versions:
-            {
-              is: { personalization_package: 'NONE' },
-            },
+            request.claimId
+              ? undefined
+              : { is: { personalization_package: 'NONE' } },
         },
         select: { id: true },
       });
@@ -833,7 +846,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
             !metadata ||
             typeof metadata !== 'object' ||
             Array.isArray(metadata) ||
-            metadata.source !== 'FINAL_QC_SCRAP' ||
+            metadata.source !== source ||
             metadata.qcResultId !== qcResultId ||
             metadata.evidenceNote !== evidenceNote
           )
@@ -918,7 +931,8 @@ export class PrismaInventoryRepository implements InventoryRepository {
             reason,
             performed_by_user_id: actorId,
             metadata_json: {
-              source: 'FINAL_QC_SCRAP',
+              source,
+              ...(request.claimId && { claimId: request.claimId }),
               qcResultId,
               evidenceNote,
               alreadyConsumed: true,

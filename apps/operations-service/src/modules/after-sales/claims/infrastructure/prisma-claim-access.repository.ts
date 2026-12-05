@@ -51,6 +51,7 @@ export class PrismaClaimAccessRepository implements ClaimAccessRepository {
             id: true,
             ring_item_id: true,
             handoff_at: true,
+            evidence_asset_id: true,
             condition_note: true,
           },
         },
@@ -65,10 +66,30 @@ export class PrismaClaimAccessRepository implements ClaimAccessRepository {
         Boolean(event.condition_note?.trim()),
     );
     if (!receipt) return { eligible: false };
+    const evidence = await this.prisma.claim_events.findFirst({
+      where: {
+        claim_id: claimId,
+        decision_code: 'RETURN_RECEIVED',
+        metadata_json: {
+          path: ['document', 'assetId'],
+          equals: receipt.evidence_asset_id ?? '',
+        },
+      },
+      select: { id: true },
+    });
+    if (!evidence) return { eligible: false };
+    const used = await this.prisma.claims.count({
+      where: {
+        ring_item_id: claim.ring_item_id,
+        status: 'CLOSED',
+        maintenance_plan_id: { not: null },
+      },
+    });
     return {
       eligible: true,
       orderId: claim.order_id,
       ringItemId: claim.ring_item_id,
+      maintenancePlanUsed: used > 0,
       receiptId: receipt.id,
     };
   }

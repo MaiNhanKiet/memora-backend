@@ -141,6 +141,7 @@ export class WorkOrdersController {
       actor: toVerifiedActor(user),
       orderId: body.orderId.toLowerCase(),
       ringItemId: body.ringItemId.toLowerCase(),
+      claimId: body.claimId?.toLowerCase(),
       routeId: body.routeId.toLowerCase(),
     });
   }

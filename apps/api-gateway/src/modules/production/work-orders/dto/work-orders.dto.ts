@@ -32,6 +32,11 @@ export class CreateWorkOrderDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   routeId!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  claimId?: string;
 }
 
 export class AssignWorkOrderDto {
@@ -388,6 +393,9 @@ export class ProductionWorkOrderDto {
       'Locked engraving of a FINGERPRINT / SOUNDWAVE ring; absent for NONE rings',
   })
   engraving?: ProductionEngravingDto;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  claimId?: string;
 }
 
 export class AssignedWorkOrdersDto {

@@ -22,6 +22,8 @@ export interface RecordFinalQcInput {
   result: 'PASS' | 'FAIL';
   checklist: FinalQcChecklist;
   notes?: string;
+  measuredSizeBefore?: number;
+  measuredSizeAfter?: number;
 }
 
 export interface FinalQcDispositionInput {
@@ -102,6 +104,23 @@ export interface FinalQcRepository {
     recoveryId: string,
     selection: CertifiedStoneDecision[],
   ): Promise<void>;
+  claimTarget(
+    attemptId: string,
+    reviewerId: string,
+  ): Promise<
+    | {
+        claimId: string;
+        workOrderId: string;
+        paidService: boolean;
+        requestedSize?: number;
+      }
+    | undefined
+  >;
+  recordClaimQc(
+    claimId: string,
+    requestId: string,
+    input: RecordFinalQcInput,
+  ): Promise<string>;
   record(
     input: RecordFinalQcInput,
     target: FinalQcTarget,

@@ -27,10 +27,14 @@ import { MATERIAL_ALLOCATION_PROOF } from './application/material-allocation-pro
 import { OperationsMaterialAllocationProofReader } from './infrastructure/operations-material-allocation-proof.adapter';
 import { InventoryGrpcController } from './presentation/inventory.grpc.controller';
 
+import { CLAIM_MATERIAL_CONTEXT } from './application/claim-material-context.port';
+import { GrpcClaimMaterialContext } from './infrastructure/claim-material-context.adapter';
+
 @Module({
   imports: [OperationsGrpcModule],
   controllers: [InventoryGrpcController],
   providers: [
+    { provide: CLAIM_MATERIAL_CONTEXT, useClass: GrpcClaimMaterialContext },
     ProductionMaterialsUseCases,
     ListRingBlankStocksUseCase,
     ReceiveRingBlankStockUseCase,

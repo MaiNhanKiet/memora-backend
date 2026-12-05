@@ -31,14 +31,21 @@ import {
   type InventoryRepository,
 } from './inventory.repository';
 
+import {
+  CLAIM_MATERIAL_CONTEXT,
+  type ClaimMaterialContext,
+} from './claim-material-context.port';
+
 @Injectable()
 export class ProductionMaterialsUseCases {
   constructor(
     @Inject(INVENTORY_REPOSITORY)
     private readonly inventory: InventoryRepository,
+    @Inject(CLAIM_MATERIAL_CONTEXT)
+    private readonly claimMaterial: ClaimMaterialContext,
   ) {}
 
-  allocate(request: AllocateProductionMaterialsRequest) {
+  async allocate(request: AllocateProductionMaterialsRequest) {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
     if (
       ![
@@ -89,10 +96,18 @@ export class ProductionMaterialsUseCases {
         throw new BadRequestException('Invalid post-scrap material allocation');
       }
     }
+    if (request.claimId !== undefined) {
+      if (!isUUID(request.claimId) || request.postScrap)
+        throw new BadRequestException('Invalid claim material scope');
+      await this.claimMaterial.verify(
+        { ...request, claimId: request.claimId },
+        true,
+      );
+    }
     return this.inventory.allocateProductionMaterials(request, actor.userId);
   }
 
-  consume(request: ConsumeProductionMaterialsRequest) {
+  async consume(request: ConsumeProductionMaterialsRequest) {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
     if (
       !request.allocationIds?.length ||
@@ -106,10 +121,18 @@ export class ProductionMaterialsUseCases {
     ) {
       throw new BadRequestException('Invalid production material consumption');
     }
+    if (request.claimId !== undefined) {
+      if (!isUUID(request.claimId))
+        throw new BadRequestException('Invalid claim material scope');
+      await this.claimMaterial.verify(
+        { ...request, claimId: request.claimId },
+        false,
+      );
+    }
     return this.inventory.consumeProductionMaterials(request, actor.userId);
   }
 
-  writeOff(request: WriteOffProductionMaterialsRequest) {
+  async writeOff(request: WriteOffProductionMaterialsRequest) {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
     const reason = request.reason?.trim();
     const evidenceNote = request.evidenceNote?.trim();
@@ -148,6 +171,14 @@ export class ProductionMaterialsUseCases {
       materials.length
     ) {
       throw new BadRequestException('Duplicate write-off allocation');
+    }
+    if (request.claimId !== undefined) {
+      if (!isUUID(request.claimId))
+        throw new BadRequestException('Invalid claim material scope');
+      await this.claimMaterial.verifyScrap({
+        ...request,
+        claimId: request.claimId,
+      });
     }
     return this.inventory.writeOffProductionMaterials(
       {

@@ -11,12 +11,35 @@ import { ClaimIntakeUseCases } from './application/claim-intake.use-cases';
 import { PrismaClaimIntakeRepository } from './infrastructure/prisma-claim-intake.repository';
 import { ClaimsGrpcController } from './presentation/claims.grpc.controller';
 
+import { ClaimEvidenceUseCase } from './application/claim-evidence.use-case';
+import { ObjectStorageModule } from '../../personalization/shared/object-storage/object-storage.module';
+
+import { ClaimExecutionContextModule } from './claim-execution-context.module';
+import { ClaimResolutionUseCases } from './application/claim-resolution.use-cases';
+import { ClaimResolutionGrpcController } from './presentation/claim-resolution.grpc.controller';
+import { MaintenanceModule } from '../maintenance/maintenance.module';
+
+import { WorkOrdersModule } from '../../production/work-orders/work-orders.module';
+
 @Module({
-  imports: [OrderMilestonesModule, FulfillmentModule],
-  controllers: [ClaimAccessGrpcController, ClaimsGrpcController],
+  imports: [
+    OrderMilestonesModule,
+    FulfillmentModule,
+    ObjectStorageModule,
+    MaintenanceModule,
+    WorkOrdersModule,
+    ClaimExecutionContextModule,
+  ],
+  controllers: [
+    ClaimAccessGrpcController,
+    ClaimsGrpcController,
+    ClaimResolutionGrpcController,
+  ],
   providers: [
     ClaimAccessUseCase,
     ReturnReceiptUseCase,
+    ClaimEvidenceUseCase,
+    ClaimResolutionUseCases,
     ClaimIntakeUseCases,
     {
       provide: CLAIM_ACCESS_REPOSITORY,

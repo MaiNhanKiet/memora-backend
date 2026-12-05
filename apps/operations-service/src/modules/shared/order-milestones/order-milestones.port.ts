@@ -4,6 +4,7 @@ import type {
   GetOrderDeliveryContextResponse,
   GetOrderProductionContextResponse,
   GetPickupOrderContextResponse,
+  GetClaimFinanceStatusResponse,
   GetSoldRingEntitlementContextRequest,
   GetSoldRingEntitlementContextResponse,
   MarkOrderProductionStartedRequest,
@@ -23,6 +24,9 @@ export interface OrderMilestones {
   getDeliveryContext(
     request: GetOrderDeliveryContextRequest,
   ): Promise<GetOrderDeliveryContextResponse>;
+  getClaimFinanceStatus(
+    claimId: string,
+  ): Promise<GetClaimFinanceStatusResponse>;
   getSoldRingEntitlements(
     request: GetSoldRingEntitlementContextRequest,
   ): Promise<GetSoldRingEntitlementContextResponse>;

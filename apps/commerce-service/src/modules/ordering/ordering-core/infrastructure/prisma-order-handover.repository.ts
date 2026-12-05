@@ -330,7 +330,20 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
         }),
       ),
       finalConfirmationId: confirmation?.id,
-      items: confirmation?.items ?? [],
+      items:
+        confirmation?.items && order.status === 'COMPLETED'
+          ? await Promise.all(
+              confirmation.items.map(async (item) => ({
+                ...item,
+                saleCertificateNos: await this.readSoldCertificates(
+                  tx,
+                  item.ringItemId,
+                  order.ring_items.find((ring) => ring.id === item.ringItemId)
+                    ?.warranty_started_at ?? undefined,
+                ),
+              })),
+            )
+          : (confirmation?.items ?? []),
       finalPaymentSatisfied: isFinalPaymentSatisfied(
         toOrderDetailRecord(order),
         payments.map(toPaymentTransactionRecord),
@@ -348,6 +361,36 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
         ),
       ),
     };
+  }
+
+  private async readSoldCertificates(
+    tx: Prisma.TransactionClient,
+    ringItemId: string,
+    handoverAt: Date | undefined,
+  ) {
+    const where: Prisma.allocationsWhereInput = {
+      ring_item_id: ringItemId,
+      certified_gemstone_id: { not: null },
+      status: 'CONSUMED',
+      ...(handoverAt && { created_at: { lte: handoverAt } }),
+    };
+    const newest = await tx.allocations.findFirst({
+      where,
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      select: { production_attempt_id: true },
+    });
+    if (!newest?.production_attempt_id) return [];
+    const rows = await tx.allocations.findMany({
+      where: { ...where, production_attempt_id: newest.production_attempt_id },
+      select: { certified_gemstones: { select: { certificate_number: true } } },
+    });
+    return [
+      ...new Set(
+        rows.flatMap(
+          (row) => row.certified_gemstones?.certificate_number ?? [],
+        ),
+      ),
+    ];
   }
 
   private async readDeliveryDetails(

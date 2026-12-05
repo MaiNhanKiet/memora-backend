@@ -96,6 +96,10 @@ import { OrderPaymentActionsUseCases } from './application/order-payment-actions
 import { OrderPaymentActionsWorker } from './infrastructure/order-payment-actions-worker';
 import { PrismaOrderPaymentActionsRepository } from './infrastructure/prisma-order-payment-actions.repository';
 
+import { CLAIM_FINANCE_REPOSITORY } from './application/claim-finance.repository';
+import { ClaimFinanceUseCases } from './application/claim-finance.use-cases';
+import { PrismaClaimFinanceRepository } from './infrastructure/prisma-claim-finance.repository';
+
 @Module({
   imports: [OperationsGrpcModule],
   controllers: [OrderingGrpcController],
@@ -119,7 +123,11 @@ import { PrismaOrderPaymentActionsRepository } from './infrastructure/prisma-ord
       provide: OPERATIONS_ORDER_PROOFS,
       useExisting: GrpcOperationsOrderProofs,
     },
-    { provide: OPERATIONS_CLAIM_ACCESS, useClass: GrpcOperationsClaimAccess },
+    GrpcOperationsClaimAccess,
+    {
+      provide: OPERATIONS_CLAIM_ACCESS,
+      useExisting: GrpcOperationsClaimAccess,
+    },
     ApplyRingItemReviewTransitionUseCase,
     CreateRingItemVersionFromCurrentUseCase,
     {
@@ -160,6 +168,11 @@ import { PrismaOrderPaymentActionsRepository } from './infrastructure/prisma-ord
     PublishFinalQuoteUseCase,
     ConfirmFinalQuoteUseCase,
     RejectFinalQuoteUseCase,
+    ClaimFinanceUseCases,
+    {
+      provide: CLAIM_FINANCE_REPOSITORY,
+      useClass: PrismaClaimFinanceRepository,
+    },
     ListClaimQuotesUseCase,
     AcceptServiceQuoteUseCase,
     ListOrderPaymentsUseCase,

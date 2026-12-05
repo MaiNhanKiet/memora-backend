@@ -43,6 +43,12 @@ export class CommerceOrderMilestonesClient implements OrderMilestones {
     );
   }
 
+  getClaimFinanceStatus(claimId: string) {
+    return this.call(ORDER_CONTEXT_TIMEOUT_MS, (service, metadata) =>
+      service.getClaimFinanceStatus({ claimId }, metadata),
+    );
+  }
+
   getSoldRingEntitlements(request: GetSoldRingEntitlementContextRequest) {
     return this.call(ORDER_CONTEXT_TIMEOUT_MS, (service, metadata) =>
       service.getSoldRingEntitlementContext(request, metadata),

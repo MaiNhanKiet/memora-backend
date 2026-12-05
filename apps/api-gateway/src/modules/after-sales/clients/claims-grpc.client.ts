@@ -3,6 +3,12 @@ import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
   AFTER_SALES_CLAIMS_SERVICE_NAME,
+  type CreateClaimEvidenceUploadsRequest,
+  type RecordClaimDecisionRequest,
+  type ReceiveClaimRingRequest,
+  type RecordClaimCustodyEventRequest,
+  type CloseClaimRequest,
+  type ListClaimTimelineRequest,
   type AddOwnClaimEvidenceRequest,
   type AfterSalesClaimsServiceClient,
   type ClaimActorRequest,
@@ -11,6 +17,7 @@ import {
   type ListPurchasedMaintenancePlansRequest,
   type ListClaimTriageQueueRequest,
   type ListOwnClaimsRequest,
+  type SubmitClaimOnBehalfRequest,
   type SubmitOwnClaimRequest,
   type TriageClaimRequest,
 } from '@app/contracts';
@@ -40,6 +47,12 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
   submit(request: SubmitOwnClaimRequest) {
     return this.unary((metadata) =>
       this.service.submitOwnClaim(request, metadata),
+    );
+  }
+
+  submitOnBehalf(request: SubmitClaimOnBehalfRequest) {
+    return this.unary((metadata) =>
+      this.service.submitClaimOnBehalf(request, metadata),
     );
   }
 
@@ -82,6 +95,40 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
   ensureMaintenancePlan(request: EnsurePurchasedMaintenancePlanRequest) {
     return this.unary((metadata) =>
       this.service.ensurePurchasedMaintenancePlan(request, metadata),
+    );
+  }
+
+  createClaimEvidenceUploads(request: CreateClaimEvidenceUploadsRequest) {
+    return this.unary((metadata) =>
+      this.service.createClaimEvidenceUploads(request, metadata),
+    );
+  }
+
+  recordClaimDecision(request: RecordClaimDecisionRequest) {
+    return this.unary((metadata) =>
+      this.service.recordClaimDecision(request, metadata),
+    );
+  }
+
+  receiveClaimRing(request: ReceiveClaimRingRequest) {
+    return this.unary((metadata) =>
+      this.service.receiveClaimRing(request, metadata),
+    );
+  }
+
+  recordClaimCustodyEvent(request: RecordClaimCustodyEventRequest) {
+    return this.unary((metadata) =>
+      this.service.recordClaimCustodyEvent(request, metadata),
+    );
+  }
+
+  closeClaim(request: CloseClaimRequest) {
+    return this.unary((metadata) => this.service.closeClaim(request, metadata));
+  }
+
+  listClaimTimeline(request: ListClaimTimelineRequest) {
+    return this.unary((metadata) =>
+      this.service.listClaimTimeline(request, metadata),
     );
   }
 

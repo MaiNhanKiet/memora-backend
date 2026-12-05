@@ -15,6 +15,7 @@ import type {
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
+  ClaimEvidencePhoto,
   ClaimIntakeRepository,
   ClaimOrigin,
   ClaimRequester,
@@ -148,6 +149,28 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
     submittedAt: Date,
   ): Promise<SubmitOwnClaimResponse> {
     return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM fulfillment.handover_records WHERE id = ${origin.handoverId}::uuid FOR UPDATE`;
+      const replay = await this.readSubmissionReplay(
+        tx,
+        claim.requestId,
+        requester.customerIdentityId,
+        fingerprint,
+      );
+      if (replay) return replay;
+      const active = await tx.claims.findFirst({
+        where: {
+          ring_item_id: claim.ringItemId,
+          status: { notIn: ['DRAFT', 'CLOSED', 'REJECTED', 'CANCELLED'] },
+        },
+        select: { claim_no: true, requester_customer_identity_id: true },
+      });
+      if (active) {
+        throw new ConflictException(
+          active.requester_customer_identity_id === requester.customerIdentityId
+            ? 'Ring already has an open claim: ' + active.claim_no
+            : 'Ring already has an open claim',
+        );
+      }
       const claimNo = `CLM-${claim.requestId.toUpperCase()}`;
       const { count } = await tx.claims.createMany({
         skipDuplicates: true,
@@ -158,7 +181,9 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
           order_id: claim.orderId,
           ring_item_id: claim.ringItemId,
           requester_customer_identity_id: requester.customerIdentityId,
-          created_by_customer_identity_id: requester.customerIdentityId,
+          created_by_customer_identity_id: requester.submittedOnBehalf
+            ? undefined
+            : requester.customerIdentityId,
           created_by_user_id: requester.userId,
           issue_category: claim.issueCategory,
           description: claim.description,
@@ -188,6 +213,9 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
           metadata_json: {
             ...origin,
             fingerprint,
+            ...(requester.submittedOnBehalf && {
+              verifiedInStoreAt: submittedAt.toISOString(),
+            }),
             ...(claim.evidenceNote && { evidenceNote: claim.evidenceNote }),
           },
         },
@@ -267,6 +295,16 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
         ...PICKUP_CLAIMS,
       },
       include: {
+        handover_sessions: {
+          where: {
+            handover_type: 'AFTER_SALES_RETURN',
+            status: { in: ['CREATED', 'VERIFIED'] },
+            expires_at: { gt: new Date() },
+          },
+          orderBy: { created_at: 'desc' },
+          take: 1,
+          select: { id: true },
+        },
         claim_events: {
           where: { event_type: { in: ['STATUS_CHANGED', 'EVIDENCE_ADDED'] } },
           orderBy: EVENTS_ASC,
@@ -286,6 +324,7 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
     const { handedOverAt } = originFromEvent(submission?.metadata_json);
     return {
       summary: summary(row),
+      handbackSessionId: row.handover_sessions[0]?.id,
       issueCategory: row.issue_category ?? '',
       description: row.description,
       discoveredAt: row.discovered_at?.toISOString(),
@@ -304,19 +343,77 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
       evidence: row.claim_events.flatMap((event) => {
         if (event !== submission && event.event_type !== 'EVIDENCE_ADDED')
           return [];
-        const evidence = objectData(event.metadata_json)?.evidenceNote;
+        const data = objectData(event.metadata_json);
+        const evidence = data?.evidenceNote;
+        const photoIds = Array.isArray(data?.photos)
+          ? data.photos.flatMap((photo) => {
+              const id = objectData(photo)?.evidenceId;
+              return typeof id === 'string' ? [id] : [];
+            })
+          : [];
         return typeof evidence === 'string'
           ? [
               {
                 evidenceId: event.id,
+                photoIds,
                 evidenceNote: evidence,
                 createdAt: event.occurred_at.toISOString(),
               },
             ]
           : [];
       }),
+      evidenceRevision: row.claim_events.filter(
+        (event) => event.event_type === 'EVIDENCE_ADDED',
+      ).length,
       eligibility: readEligibility(triage?.metadata_json),
     };
+  }
+
+  async listPhotos(claimIds: readonly string[]) {
+    if (!claimIds.length) return new Map<string, ClaimEvidencePhoto[]>();
+    const rows = await this.prisma.claim_events.findMany({
+      where: { claim_id: { in: [...claimIds] }, event_type: 'EVIDENCE_ADDED' },
+      orderBy: EVENTS_ASC,
+      select: { claim_id: true, metadata_json: true },
+    });
+    const result = new Map<string, ClaimEvidencePhoto[]>();
+    for (const row of rows) {
+      const raw = objectData(row.metadata_json)?.photos;
+      if (!Array.isArray(raw)) continue;
+      for (const value of raw) {
+        const photo = objectData(value);
+        if (
+          typeof photo?.evidenceId !== 'string' ||
+          typeof photo.key !== 'string' ||
+          !photo.key.startsWith(
+            'after-sales/claim-photos/' +
+              row.claim_id +
+              '/' +
+              photo.evidenceId +
+              '/',
+          ) ||
+          typeof photo.checksum !== 'string' ||
+          typeof photo.contentType !== 'string' ||
+          typeof photo.sizeBytes !== 'number'
+        )
+          continue;
+        const photos = result.get(row.claim_id) ?? [];
+        if (
+          photos.length < 5 &&
+          !photos.some((item) => item.evidenceId === photo.evidenceId)
+        ) {
+          photos.push({
+            evidenceId: photo.evidenceId,
+            key: photo.key,
+            checksum: photo.checksum,
+            contentType: photo.contentType,
+            sizeBytes: photo.sizeBytes,
+          });
+          result.set(row.claim_id, photos);
+        }
+      }
+    }
+    return result;
   }
 
   appendEvidence(
@@ -324,6 +421,7 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
     requestId: string,
     evidenceNote: string,
     requester: ClaimRequester,
+    photos: readonly ClaimEvidencePhoto[],
   ) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM after_sales.claims
@@ -346,7 +444,9 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
           event.claim_id !== claim.id ||
           event.event_type !== 'EVIDENCE_ADDED' ||
           event.actor_customer_identity_id !== requester.customerIdentityId ||
-          objectData(event.metadata_json)?.evidenceNote !== evidenceNote
+          objectData(event.metadata_json)?.evidenceNote !== evidenceNote ||
+          JSON.stringify(objectData(event.metadata_json)?.photos ?? []) !==
+            JSON.stringify(photos)
         ) {
           throw new ConflictException(
             'The evidence request ID is already in use',
@@ -360,6 +460,26 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
       if (claim.status !== 'SUBMITTED' && claim.status !== 'TRIAGE_PENDING') {
         throw new ConflictException('This claim no longer accepts evidence');
       }
+      if (photos.length) {
+        const existing = await tx.claim_events.findMany({
+          where: { claim_id: claim.id, event_type: 'EVIDENCE_ADDED' },
+          select: { metadata_json: true },
+        });
+        const ids = existing.flatMap((row) => {
+          const images = objectData(row.metadata_json)?.photos;
+          return Array.isArray(images)
+            ? images.flatMap((image) => {
+                const id = objectData(image)?.evidenceId;
+                return typeof id === 'string' ? [id] : [];
+              })
+            : [];
+        });
+        if (
+          new Set([...ids, ...photos.map((image) => image.evidenceId)]).size > 5
+        ) {
+          throw new ConflictException('A claim can have at most five photos');
+        }
+      }
       const occurredAt = new Date();
       const { count } = await tx.claim_events.createMany({
         skipDuplicates: true,
@@ -369,7 +489,10 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
           event_type: 'EVIDENCE_ADDED',
           actor_user_id: requester.userId,
           actor_customer_identity_id: requester.customerIdentityId,
-          metadata_json: { evidenceNote },
+          metadata_json: {
+            evidenceNote,
+            photos: photos.map((photo) => ({ ...photo })),
+          },
           occurred_at: occurredAt,
         },
       });
@@ -399,6 +522,11 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
           select: {
             ...CLAIM_SUMMARY,
             issue_category: true,
+            _count: {
+              select: {
+                claim_events: { where: { event_type: 'EVIDENCE_ADDED' } },
+              },
+            },
             description: true,
             claim_events: {
               where: {
@@ -426,6 +554,7 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
           summary: summary(row),
           issueCategory: row.issue_category ?? '',
           description: row.description,
+          evidenceRevision: row._count.claim_events,
           latestEvidenceNote: typeof note === 'string' ? note : undefined,
         };
       }),
@@ -469,6 +598,11 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
     const { claimId, managerId, proposedClaimType, reason } = decision;
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM after_sales.claims WHERE id = ${claimId}::uuid FOR UPDATE`;
+      const revision = await tx.claim_events.count({
+        where: { claim_id: claimId, event_type: 'EVIDENCE_ADDED' },
+      });
+      if (revision !== decision.expectedEvidenceRevision)
+        throw new ConflictException('Claim evidence was updated');
       const replay = await this.readTriageReplay(tx, decision);
       if (replay) return replay;
       const row = await tx.claims.findFirst({

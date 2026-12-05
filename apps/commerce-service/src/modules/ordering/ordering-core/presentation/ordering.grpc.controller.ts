@@ -1,3 +1,11 @@
+import type {
+  ManageClaimServiceQuoteRequest,
+  DeclineClaimServiceQuoteRequest,
+  ListAdminPaymentsRequest,
+  GetClaimFinanceStatusRequest,
+  RecordRefundSettlementEvidenceRequest,
+  ConfirmRefundSettlementRequest,
+} from '@app/contracts';
 import { OrderCancellationUseCases } from '../application/order-cancellation.use-cases';
 import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
@@ -83,6 +91,7 @@ import { ProductionAuthorizationUseCases } from '../application/production-autho
 import { CreateRingItemVersionFromCurrentUseCase } from '../application/create-ring-item-version-from-current.use-case';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
 import { ApplyRingItemReviewTransitionUseCase } from '../application/apply-ring-item-review-transition.use-case';
+import { ClaimFinanceUseCases } from '../application/claim-finance.use-cases';
 import { OrderHandoverUseCases } from '../application/order-handover.use-cases';
 import {
   AcceptServiceQuoteUseCase,
@@ -139,6 +148,7 @@ export class OrderingGrpcController implements OrderingServiceHandler {
   constructor(
     private readonly createRingItemVersionFromCurrentUseCase: CreateRingItemVersionFromCurrentUseCase,
     private readonly productionAuthorization: ProductionAuthorizationUseCases,
+    private readonly claimFinance: ClaimFinanceUseCases,
     private readonly orderHandover: OrderHandoverUseCases,
     private readonly createOrderUseCase: CreateOrderUseCase,
     private readonly listOrdersUseCase: ListOrdersUseCase,
@@ -407,6 +417,38 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     request: CreateRefundRequestMessage,
   ): Promise<CreateRefundResponse> {
     return this.createRefundRequestUseCase.execute(request);
+  }
+
+  @GrpcMethod('OrderingService', 'ManageClaimServiceQuote')
+  manageClaimServiceQuote(request: ManageClaimServiceQuoteRequest) {
+    return this.claimFinance.manage(request);
+  }
+
+  @GrpcMethod('OrderingService', 'DeclineClaimServiceQuote')
+  declineClaimServiceQuote(request: DeclineClaimServiceQuoteRequest) {
+    return this.claimFinance.decline(request);
+  }
+
+  @GrpcMethod('OrderingService', 'ListAdminPayments')
+  listAdminPayments(request: ListAdminPaymentsRequest) {
+    return this.claimFinance.list(request);
+  }
+
+  @GrpcMethod('OrderingService', 'GetClaimFinanceStatus')
+  getClaimFinanceStatus(request: GetClaimFinanceStatusRequest) {
+    return this.claimFinance.status(request.claimId);
+  }
+
+  @GrpcMethod('OrderingService', 'RecordRefundSettlementEvidence')
+  recordRefundSettlementEvidence(
+    request: RecordRefundSettlementEvidenceRequest,
+  ) {
+    return this.claimFinance.record(request);
+  }
+
+  @GrpcMethod('OrderingService', 'ConfirmRefundSettlement')
+  confirmRefundSettlement(request: ConfirmRefundSettlementRequest) {
+    return this.claimFinance.confirm(request);
   }
 
   @GrpcMethod('OrderingService', 'ListClaimQuotes')

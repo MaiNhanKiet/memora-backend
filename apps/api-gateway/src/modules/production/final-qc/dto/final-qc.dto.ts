@@ -19,6 +19,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { IsNumber } from 'class-validator';
 import {
   CERTIFIED_STONE_RECOVERY_ACTIONS,
   FINAL_QC_QUEUE_STATUSES,
@@ -527,4 +528,24 @@ class AttemptFinalQcResultDto {
 export class AttemptFinalQcHistoryDto {
   @ApiProperty({ type: [AttemptFinalQcResultDto] })
   results!: AttemptFinalQcResultDto[];
+}
+
+export class RecordClaimQcDto extends RecordFinalQcDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  attemptId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  requestId!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  measuredSizeBefore?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  measuredSizeAfter?: number;
 }

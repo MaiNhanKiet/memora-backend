@@ -27,7 +27,8 @@ export interface ClaimSubmission {
 
 export interface ClaimRequester {
   readonly customerIdentityId: string;
-  readonly userId: string;
+  readonly userId?: string;
+  readonly submittedOnBehalf?: boolean;
 }
 
 export interface ClaimOrigin {
@@ -50,6 +51,15 @@ export interface ClaimTriageDecision {
   readonly managerId: string;
   readonly proposedClaimType: PhysicalClaimType;
   readonly reason: string;
+  readonly expectedEvidenceRevision: number;
+}
+
+export interface ClaimEvidencePhoto {
+  readonly evidenceId: string;
+  readonly key: string;
+  readonly checksum: string;
+  readonly contentType: string;
+  readonly sizeBytes: number;
 }
 
 export interface ClaimIntakeRepository {
@@ -70,11 +80,15 @@ export interface ClaimIntakeRepository {
     filters: Omit<ListOwnClaimsRequest, 'actor'>,
   ): Promise<ClaimPageResult<ClaimSummary>>;
   getOwn(claimId: string, customerIdentityId: string): Promise<OwnClaimDetails>;
+  listPhotos(
+    claimIds: readonly string[],
+  ): Promise<ReadonlyMap<string, ClaimEvidencePhoto[]>>;
   appendEvidence(
     claimId: string,
     requestId: string,
     evidenceNote: string,
     requester: ClaimRequester,
+    photos: readonly ClaimEvidencePhoto[],
   ): Promise<AddOwnClaimEvidenceResponse>;
   listQueue(
     filters: Omit<ListClaimTriageQueueRequest, 'actor'>,

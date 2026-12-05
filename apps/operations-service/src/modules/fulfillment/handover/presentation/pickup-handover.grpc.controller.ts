@@ -20,11 +20,14 @@ import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-int
 import { PickupAppointmentUseCases } from '../../appointments/application/pickup-appointment.use-cases';
 import { PickupHandoverUseCases } from '../application/pickup-handover.use-cases';
 
+import { ClaimHandbackUseCases } from '../application/claim-handback.use-cases';
+
 @Controller()
 @UseGuards(OperationsInternalGrpcAuthGuard)
 export class PickupHandoverGrpcController implements PickupHandoverServiceHandler {
   constructor(
     private readonly useCases: PickupHandoverUseCases,
+    private readonly handback: ClaimHandbackUseCases,
     private readonly appointments: PickupAppointmentUseCases,
   ) {}
 
@@ -50,6 +53,12 @@ export class PickupHandoverGrpcController implements PickupHandoverServiceHandle
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'CreatePickupHandoverSession')
   createPickupHandoverSession(request: CreatePickupHandoverSessionRequest) {
     requireUserActor(parseVerifiedActor(request.actor));
+    if (request.claimId)
+      return this.handback.create(
+        request.claimId,
+        request.expectedSessionId,
+        request.reason,
+      );
     return this.useCases.create(
       request.orderId,
       request.expectedSessionId,
@@ -62,12 +71,20 @@ export class PickupHandoverGrpcController implements PickupHandoverServiceHandle
     const customerIdentityId = requireCustomerIdentity(
       parseVerifiedActor(request.actor),
     );
+    if (request.scope === 'AFTER_SALES')
+      return this.handback.get(request.sessionId, customerIdentityId);
     return this.useCases.get(request.sessionId, customerIdentityId);
   }
 
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'VerifyPickupRecipient')
   verifyPickupRecipient(request: VerifyPickupRecipientRequest) {
     const staff = requireUserActor(parseVerifiedActor(request.actor));
+    if (request.scope === 'AFTER_SALES')
+      return this.handback.verify(
+        request.sessionId,
+        request.qrToken,
+        staff.userId,
+      );
     return this.useCases.verify(
       request.sessionId,
       request.qrToken,
@@ -78,6 +95,13 @@ export class PickupHandoverGrpcController implements PickupHandoverServiceHandle
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'CompletePickupHandover')
   completePickupHandover(request: CompletePickupHandoverRequest) {
     const staff = requireUserActor(parseVerifiedActor(request.actor));
+    if (request.scope === 'AFTER_SALES')
+      return this.handback.complete(
+        request.sessionId,
+        request.ringItemIds,
+        staff.userId,
+        request.notes,
+      );
     return this.useCases.complete(
       request.sessionId,
       request.ringItemIds,

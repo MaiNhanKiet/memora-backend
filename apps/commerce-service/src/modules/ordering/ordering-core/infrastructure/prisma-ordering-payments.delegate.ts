@@ -24,7 +24,14 @@ import {
   toOrderDetailRecord,
   toPaymentTransactionRecord,
 } from './prisma-ordering.mappers';
-import { lockCurrentServiceQuote } from './prisma-ordering-quotes.delegate';
+import {
+  readClaimFeeLedger,
+  reserveServiceFeeRefund,
+} from './claim-fee-ledger';
+import {
+  claimQuoteDecisionId,
+  lockCurrentServiceQuote,
+} from './prisma-ordering-quotes.delegate';
 import { enqueueSalesPaymentDocuments } from './prisma-sales-documents.repository';
 
 export class PrismaOrderingPaymentsDelegate {
@@ -140,7 +147,7 @@ export class PrismaOrderingPaymentsDelegate {
         );
       }
 
-      const allocations = receipt
+      const returnCalculation = receipt
         ? await this.prepareRingRefund(
             tx,
             receipt,
@@ -157,7 +164,8 @@ export class PrismaOrderingPaymentsDelegate {
               return total.plus(Prisma.Decimal.max(0, unattributed));
             }, new Prisma.Decimal(0)),
           )
-        : [];
+        : undefined;
+      const allocations = returnCalculation?.allocations ?? [];
       const refund = await tx.payment_transactions.create({
         data: {
           order_id: original.order_id,
@@ -173,6 +181,11 @@ export class PrismaOrderingPaymentsDelegate {
           recorded_by_user_id: params.staffUserId ?? null,
           metadata_json: {
             reason: params.reason,
+            ...(returnCalculation && {
+              expectedRingRefundTotal:
+                returnCalculation.expectedTotal.toString(),
+              returnReceiptId: receipt?.receiptId,
+            }),
             notes: params.notes ?? null,
             originalProviderTransactionId:
               original.provider_transaction_id ?? null,
@@ -231,13 +244,92 @@ export class PrismaOrderingPaymentsDelegate {
         'The returned ring is not in the locked Final Quote',
       );
     }
-    const lines = await tx.quote_items.findMany({
-      where: { quote_id: finalQuoteId, ring_item_id: ringItemId },
-      select: { id: true, line_amount: true },
+    const quote = await tx.quotes.findUniqueOrThrow({
+      where: { id: finalQuoteId },
+      select: { total_amount: true, delivery_amount: true },
     });
-    const quoteAmount = lines.reduce(
-      (sum, line) => sum.plus(line.line_amount),
+    const lines = await tx.quote_items.findMany({
+      where: {
+        quote_id: finalQuoteId,
+        ring_item_id: { not: null },
+        component_type: { not: 'DELIVERY' },
+      },
+      select: {
+        id: true,
+        ring_item_id: true,
+        line_amount: true,
+        component_type: true,
+      },
+    });
+    const rings = await tx.ring_items.findMany({
+      where: { order_id: orderId },
+      orderBy: [{ item_no: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    const totals = rings.map(({ id }) => ({
+      id,
+      total: lines
+        .filter((line) => line.ring_item_id === id)
+        .reduce(
+          (sum, line) => sum.plus(line.line_amount),
+          new Prisma.Decimal(0),
+        ),
+    }));
+    const gross = totals.reduce(
+      (sum, item) => sum.plus(item.total),
       new Prisma.Decimal(0),
+    );
+    if (!gross.gt(0))
+      throw new ConflictException(
+        'The locked quote does not have a refundable ring price',
+      );
+    const adjustment = quote.total_amount
+      .minus(quote.delivery_amount)
+      .minus(gross);
+    let adjustmentLeft = adjustment;
+    let share = new Prisma.Decimal(0);
+    for (const [index, item] of totals.entries()) {
+      const part =
+        index === totals.length - 1
+          ? adjustmentLeft
+          : adjustment.mul(item.total).div(gross).toDecimalPlaces(0);
+      if (item.id === ringItemId) share = part;
+      adjustmentLeft = adjustmentLeft.minus(part);
+    }
+    const ringLines = lines.filter((line) => line.ring_item_id === ringItemId);
+    const retainedPlan = receipt.maintenancePlanUsed
+      ? ringLines
+          .filter((line) => line.component_type === 'MAINTENANCE_PLAN')
+          .reduce(
+            (sum, line) => sum.plus(line.line_amount),
+            new Prisma.Decimal(0),
+          )
+      : new Prisma.Decimal(0);
+    const quoteAmount = Prisma.Decimal.max(
+      0,
+      (
+        totals.find((item) => item.id === ringItemId)?.total ??
+        new Prisma.Decimal(0)
+      )
+        .plus(share)
+        .minus(retainedPlan),
+    );
+    const credited = await tx.payment_item_allocations.aggregate({
+      where: {
+        ring_item_id: ringItemId,
+        allocation_kind: 'RING_ITEM',
+        original_allocation_id: null,
+        payment_transactions: {
+          order_id: orderId,
+          status: 'SUCCEEDED',
+          transaction_type: 'PAYMENT',
+        },
+      },
+      _sum: { allocated_amount: true },
+    });
+    const expectedTotal = Prisma.Decimal.min(
+      quoteAmount,
+      credited._sum.allocated_amount ?? 0,
     );
     const previousRingRefunds = await tx.payment_item_allocations.aggregate({
       where: {
@@ -253,7 +345,7 @@ export class PrismaOrderingPaymentsDelegate {
     });
     if (
       amount.gt(
-        quoteAmount.minus(previousRingRefunds._sum.allocated_amount ?? 0),
+        expectedTotal.minus(previousRingRefunds._sum.allocated_amount ?? 0),
       )
     ) {
       throw new ConflictException(
@@ -312,14 +404,14 @@ export class PrismaOrderingPaymentsDelegate {
             receiptId,
             finalQuoteId,
             confirmationId: confirmation.id,
-            quoteLineIds: lines.map(({ id }) => id),
+            quoteLineIds: ringLines.map(({ id }) => id),
             quoteRingAmount: quoteAmount.toString(),
             originalPaymentBasis: source.basis_snapshot_json,
           },
         });
       }
       remaining = remaining.minus(allocated);
-      if (remaining.isZero()) return allocations;
+      if (remaining.isZero()) return { allocations, expectedTotal };
     }
     throw new ConflictException(
       'Refund exceeds the remaining paid allocation for this ring',
@@ -533,47 +625,23 @@ export class PrismaOrderingPaymentsDelegate {
   ): ReturnType<OrderingRepository['beginClaimPaymentAttempt']> {
     return this.prisma.$transaction(async (tx) => {
       const quote = await lockCurrentServiceQuote(tx, params.claimId);
-      if (quote?.status !== 'ACCEPTED') {
+      if (
+        quote?.status !== 'ACCEPTED' ||
+        claimQuoteDecisionId(quote) !== params.decisionEventId
+      ) {
         throw new ConflictException(
           'An accepted current service quote is required',
         );
       }
-      const payments = await tx.payment_transactions.findMany({
-        where: {
-          claim_id: params.claimId,
-          transaction_type: 'PAYMENT',
-          status: { in: ['PENDING', 'SUCCEEDED'] },
-        },
-        orderBy: [{ requested_at: 'asc' }, { id: 'asc' }],
-      });
-      const paid = payments.filter(({ status }) => status === 'SUCCEEDED');
-      if (
-        paid.some(
-          (row) => row.quote_id !== quote.id || row.currency !== quote.currency,
-        )
-      ) {
-        throw new ConflictException(
-          'Previous service payments require reconciliation',
-        );
-      }
-      const due = paid.reduce(
-        (remaining, row) => remaining.minus(row.amount),
-        quote.total_amount,
-      );
-      if (due.lte(0))
-        throw new ConflictException('The service quote is already paid');
-      if (quote.currency !== 'VND' || !Number.isSafeInteger(due.toNumber())) {
-        throw new ConflictException(
-          'The remaining service amount cannot be paid by PayOS',
-        );
-      }
-
-      const open = payments.filter(({ status }) => status === 'PENDING');
+      const ledger = await readClaimFeeLedger(tx, params.claimId);
+      const due = quote.total_amount.minus(ledger.netCredit);
+      const open = ledger.pending;
       const pending = open[0];
       if (pending) {
         return {
           transaction: toPaymentTransactionRecord(pending),
           created: false,
+          superseded: pending.quote_id !== quote.id,
           reusable:
             open.length === 1 &&
             pending.provider === 'PAYOS' &&
@@ -584,6 +652,14 @@ export class PrismaOrderingPaymentsDelegate {
             pending.expires_at > new Date(),
           quoteNo: quote.quote_no,
         };
+      }
+
+      if (due.lte(0))
+        throw new ConflictException('The service quote is already paid');
+      if (quote.currency !== 'VND' || !Number.isSafeInteger(due.toNumber())) {
+        throw new ConflictException(
+          'The remaining service amount cannot be paid by PayOS',
+        );
       }
 
       const row = await tx.payment_transactions.create({
@@ -655,6 +731,10 @@ export class PrismaOrderingPaymentsDelegate {
             WHERE id = ${existing.order_id}::uuid FOR UPDATE
           `
         : [];
+      const claimQuote =
+        existing.claim_id && existing.payment_stage === 'SERVICE_FEE'
+          ? await lockCurrentServiceQuote(tx, existing.claim_id)
+          : undefined;
       const isDeposit = order && existing.payment_stage === 'DEPOSIT_P1';
       const lockedPayment = await tx.payment_transactions.findUniqueOrThrow({
         where: { id: params.transactionId },
@@ -698,9 +778,10 @@ export class PrismaOrderingPaymentsDelegate {
           provider: 'PAYOS',
           transaction_type: 'PAYMENT',
           status:
-            order &&
-            lockedPayment.quotes?.quote_type === 'FINAL' &&
-            lockedPayment.quotes.status === 'SUPERSEDED'
+            (existing.claim_id && existing.payment_stage === 'SERVICE_FEE') ||
+            (order &&
+              lockedPayment.quotes?.quote_type === 'FINAL' &&
+              lockedPayment.quotes.status === 'SUPERSEDED')
               ? { in: ['PENDING', 'CANCELLED', 'EXPIRED'] }
               : 'PENDING',
         },
@@ -711,6 +792,28 @@ export class PrismaOrderingPaymentsDelegate {
           provider_reference: params.providerReference,
         },
       });
+      if (updated.count === 1) {
+        const audit = JSON.stringify({
+          statusBeforeReconcile: lockedPayment.status,
+          statusAfterReconcile: 'SUCCEEDED',
+        });
+        await tx.$executeRaw`UPDATE ordering.payment_transactions SET metadata_json = COALESCE(metadata_json, '{}'::jsonb) || ${audit}::jsonb WHERE id = ${params.transactionId}::uuid`;
+      }
+      if (
+        updated.count === 1 &&
+        existing.claim_id &&
+        claimQuote &&
+        ['ACCEPTED', 'CANCELLED', 'DECLINED'].includes(claimQuote.status)
+      ) {
+        await reserveServiceFeeRefund(
+          tx,
+          existing.claim_id,
+          claimQuote.id,
+          claimQuote.status === 'ACCEPTED'
+            ? claimQuote.total_amount
+            : new Prisma.Decimal(0),
+        );
+      }
       const timing = verifiedTiming ?? 'UNVERIFIED';
       const timingChanged =
         isDeposit &&

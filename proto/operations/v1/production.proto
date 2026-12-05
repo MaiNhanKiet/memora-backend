@@ -118,6 +118,10 @@ message RecordFinalQcRequest {
   optional string notes = 5;
   optional string work_order_id = 6;
   repeated string evidence_ids = 7;
+  optional string claim_id = 8;
+  optional string request_id = 9;
+  optional double measured_size_before = 10;
+  optional double measured_size_after = 11;
 }
 message RecordFinalQcResponse {
   string qc_result_id = 1;
@@ -230,6 +234,7 @@ message CreateWorkOrderRequest {
   string order_id = 2;
   string ring_item_id = 3;
   string route_id = 4;
+  optional string claim_id = 5;
 }
 
 message AssignWorkOrderRequest {
@@ -281,6 +286,7 @@ message ManagedWorkOrderSummary {
   int32 open_incident_count = 8;
   string created_at = 9;
   optional string active_assignment_id = 10;
+  optional string claim_id = 11;
 }
 
 message ListManagedWorkOrdersResponse {
@@ -363,6 +369,7 @@ message ProductionWorkOrder {
   // Locked engraving of a FINGERPRINT / SOUNDWAVE ring; absent for NONE rings (backlog 1.6).
   optional ProductionEngraving engraving = 21;
   optional string active_assignment_id = 22;
+  optional string claim_id = 23;
 }
 
 message ProductionEngraving {

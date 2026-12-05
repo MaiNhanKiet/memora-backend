@@ -440,6 +440,7 @@ export interface OrderingRepository {
       claimId: string;
       orderId: string;
       ringItemId: string;
+      maintenancePlanUsed?: boolean;
       receiptId: string;
     };
   }): Promise<OrderingPaymentTransactionRecord | undefined>;
@@ -449,16 +450,19 @@ export interface OrderingRepository {
     quoteId: string,
   ): Promise<OrderingQuoteRecord | undefined>;
   acceptClaimQuote(params: {
+    decisionEventId: string;
     claimId: string;
     quoteId: string;
     customerIdentityId: string;
   }): Promise<OrderingQuoteRecord>;
   beginClaimPaymentAttempt(params: {
+    decisionEventId: string;
     claimId: string;
     providerOrderCode: bigint;
   }): Promise<{
     transaction: OrderingPaymentTransactionRecord;
     created: boolean;
+    superseded?: boolean;
     reusable: boolean;
     quoteNo: string;
   }>;

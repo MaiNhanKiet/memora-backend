@@ -5,6 +5,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
@@ -13,9 +14,15 @@ import {
 } from 'class-validator';
 
 export class CreatePickupSessionDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
   @IsUUID()
-  orderId!: string;
+  orderId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  claimId?: string;
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @IsUUID()
@@ -26,6 +33,13 @@ export class CreatePickupSessionDto {
   @IsString()
   @MaxLength(1000)
   reason?: string;
+}
+
+export class PickupSessionScopeQueryDto {
+  @ApiPropertyOptional({ enum: ['AFTER_SALES'] })
+  @IsOptional()
+  @IsIn(['AFTER_SALES'])
+  scope?: 'AFTER_SALES';
 }
 
 export class VerifyPickupRecipientDto {

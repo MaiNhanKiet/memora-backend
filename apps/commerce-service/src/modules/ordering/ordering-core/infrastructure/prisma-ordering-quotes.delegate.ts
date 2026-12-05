@@ -1,3 +1,4 @@
+import { reserveServiceFeeRefund } from './claim-fee-ledger';
 import { scheduleOrderPaymentAction } from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
@@ -848,6 +849,7 @@ export class PrismaOrderingQuotesDelegate {
   }
 
   async acceptClaimQuote(params: {
+    decisionEventId: string;
     claimId: string;
     quoteId: string;
     customerIdentityId: string;
@@ -857,6 +859,8 @@ export class PrismaOrderingQuotesDelegate {
       if (!quote || quote.id !== params.quoteId) {
         throw new ConflictException('The service quote is no longer current');
       }
+      if (claimQuoteDecisionId(quote) !== params.decisionEventId)
+        throw new ConflictException('The service quote decision was revised');
       if (quote.status === 'ACCEPTED') return toQuoteRecord(quote);
       const now = new Date();
       if (
@@ -876,6 +880,12 @@ export class PrismaOrderingQuotesDelegate {
         },
         include: { quote_items: { orderBy: { created_at: 'asc' } } },
       });
+      await reserveServiceFeeRefund(
+        tx,
+        params.claimId,
+        quote.id,
+        quote.total_amount,
+      );
       return toQuoteRecord(updated);
     });
   }
@@ -899,4 +909,17 @@ export async function lockCurrentServiceQuote(
     orderBy: [{ version_no: 'desc' }, { created_at: 'desc' }, { id: 'desc' }],
     include: { quote_items: { orderBy: { created_at: 'asc' } } },
   });
+}
+
+export function claimQuoteDecisionId(quote: {
+  quote_items: readonly { metadata_json: Prisma.JsonValue | null }[];
+}) {
+  const values = quote.quote_items.map((item) => item.metadata_json);
+  const metadata = values[0];
+  return metadata &&
+    typeof metadata === 'object' &&
+    !Array.isArray(metadata) &&
+    typeof metadata.decisionEventId === 'string'
+    ? metadata.decisionEventId
+    : undefined;
 }

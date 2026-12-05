@@ -33,6 +33,7 @@ export type GetReturnReceiptForRefundResponse =
       readonly orderId: string;
       readonly ringItemId: string;
       readonly receiptId: string;
+      readonly maintenancePlanUsed?: boolean;
     };
 
 export const PHYSICAL_CLAIM_TYPES = [
@@ -69,6 +70,11 @@ export interface SubmitOwnClaimRequest {
   discoveredAt?: string;
   requestedResolution?: string;
   evidenceNote?: string;
+}
+
+export interface SubmitClaimOnBehalfRequest {
+  readonly claim: SubmitOwnClaimRequest;
+  readonly customerVerifiedInStore: boolean;
 }
 
 export interface SubmitOwnClaimResponse {
@@ -112,6 +118,7 @@ export interface ClaimEvidenceNote {
   evidenceId: string;
   evidenceNote: string;
   createdAt: string;
+  photoIds?: string[];
 }
 
 export interface ClaimStatusEntry {
@@ -137,11 +144,22 @@ export interface OwnClaimDetails {
   timeline?: ClaimStatusEntry[];
   evidence?: ClaimEvidenceNote[];
   eligibility?: ClaimEligibilityPreview;
+  evidenceRevision?: number;
+  handbackSessionId?: string;
+  photoEvidence?: ClaimEvidencePhotoView[];
+}
+
+export interface ClaimEvidencePhotoView {
+  readonly evidenceId: string;
+  readonly url: string;
+  readonly contentType: string;
+  readonly sizeBytes: number;
 }
 
 export interface AddOwnClaimEvidenceRequest extends ClaimActorRequest {
   requestId: string;
   evidenceNote: string;
+  photoIds?: string[];
 }
 
 export type AddOwnClaimEvidenceResponse = Omit<
@@ -160,11 +178,14 @@ export interface ClaimTriageQueueItem {
   issueCategory: string;
   description: string;
   latestEvidenceNote?: string;
+  evidenceRevision?: number;
+  photoEvidence?: ClaimEvidencePhotoView[];
 }
 
 export interface TriageClaimRequest extends ClaimActorRequest {
   proposedClaimType: PhysicalClaimType;
   reason: string;
+  expectedEvidenceRevision?: number;
 }
 
 export interface TriageClaimResponse {
@@ -240,6 +261,148 @@ export interface EnsurePurchasedMaintenancePlanResponse {
   readonly created: boolean;
 }
 
+export interface ClaimImageSpec {
+  readonly contentType: string;
+  readonly sizeBytes: number;
+}
+export interface CreateClaimEvidenceUploadsRequest extends ClaimActorRequest {
+  readonly files: readonly ClaimImageSpec[];
+}
+export interface ClaimEvidenceUpload {
+  readonly evidenceId: string;
+  readonly uploadUrl: string;
+  readonly expiresAt: string;
+  readonly contentType: string;
+}
+export interface CreateClaimEvidenceUploadsResponse {
+  readonly uploads: readonly ClaimEvidenceUpload[];
+}
+
+export const CLAIM_DECISIONS = [
+  'REQUEST_MORE_INFO',
+  'REQUEST_INSPECTION',
+  'APPROVE_WARRANTY',
+  'APPROVE_PLAN_MAINTENANCE',
+  'APPROVE_PAID_MAINTENANCE',
+  'APPROVE_RETURN',
+  'APPROVE_SERVICE_REFUND',
+  'APPROVE_REWORK',
+  'APPROVE_REMAKE',
+  'APPROVE_SCRAP',
+  'REJECT',
+  'CONFIRM_PROPOSAL',
+] as const;
+export type ClaimDecision = (typeof CLAIM_DECISIONS)[number];
+
+export interface RecordClaimDecisionRequest extends ClaimActorRequest {
+  readonly requestId: string;
+  readonly expectedDecisionVersion: number;
+  readonly decision: ClaimDecision;
+  readonly reason: string;
+  readonly serviceCode?: string;
+  readonly amount?: number;
+  readonly refundTransactionId?: string;
+  readonly requestedSize?: number;
+}
+export interface ClaimDecisionResponse {
+  readonly claimEventId: string;
+  readonly decisionVersion: number;
+  readonly status: string;
+  readonly processingStatus: string;
+}
+
+export interface ClaimPrivateFile {
+  readonly bytes: Uint8Array;
+  readonly contentType: string;
+}
+export interface GetRefundEvidenceDownloadRequest {
+  readonly refundTransactionId: string;
+  readonly requestId: string;
+  readonly key: string;
+  readonly contentType: string;
+}
+export interface StoreRefundEvidenceRequest {
+  readonly refundTransactionId: string;
+  readonly requestId: string;
+  readonly evidence: ClaimPrivateFile;
+}
+export interface StoredRefundEvidence {
+  readonly key: string;
+  readonly checksum: string;
+  readonly contentType: string;
+  readonly sizeBytes: number;
+}
+export interface ReceiveClaimRingRequest extends ClaimActorRequest {
+  readonly requestId: string;
+  readonly ringItemId: string;
+  readonly purpose: 'INSPECTION' | 'SERVICE' | 'RETURN';
+  readonly conditionNote: string;
+  readonly location: string;
+  readonly certificateNo?: string;
+  readonly evidence?: ClaimPrivateFile;
+}
+export interface RecordClaimCustodyEventRequest extends ClaimActorRequest {
+  readonly requestId: string;
+  readonly expectedCustodyEventId: string;
+  readonly action: 'TO_JEWELER' | 'TO_STORE' | 'RETAIN_RETURN';
+  readonly location: string;
+  readonly conditionNote: string;
+  readonly holderId?: string;
+}
+export interface ClaimCustodyResponse {
+  readonly custodyEventId: string;
+  readonly holder: string;
+  readonly occurredAt: string;
+}
+export interface GetClaimExecutionContextRequest {
+  readonly claimId: string;
+}
+export interface ClaimExecutionContext {
+  readonly claimId: string;
+  readonly orderId: string;
+  readonly ringItemId: string;
+  readonly ringItemVersionId: string;
+  readonly status: string;
+  readonly processingStatus?: string;
+  readonly decisionEventId?: string;
+  readonly serviceCode?: string;
+  readonly approvedAmount?: number;
+  readonly ownerIdentityId: string;
+  readonly custodyId?: string;
+  readonly holder?: string;
+  readonly decisionCode?: string;
+  readonly decisionReason?: string;
+  readonly decisionVersion?: number;
+  readonly approvedServiceRefundId?: string;
+  readonly holderUserId?: string;
+  readonly scrapAttemptId?: string;
+  readonly scrapQcResultId?: string;
+  readonly requestedSize?: number;
+}
+export interface CloseClaimRequest extends ClaimActorRequest {
+  readonly requestId: string;
+  readonly expectedDecisionVersion: number;
+  readonly resolutionNote: string;
+}
+export interface CloseClaimResponse {
+  readonly claimId: string;
+  readonly status: string;
+  readonly closedAt: string;
+  readonly resolutionOutcome: string;
+}
+export interface ListClaimTimelineRequest
+  extends ClaimActorRequest, ClaimPage {}
+export interface ClaimTimelineEvent {
+  readonly eventId: string;
+  readonly eventType: string;
+  readonly occurredAt: string;
+  readonly decisionCode?: string;
+  readonly fromStatus?: string;
+  readonly toStatus?: string;
+  readonly reason?: string;
+  readonly actorUserId?: string;
+}
+
 export interface AfterSalesClaimsServiceClient {
   authorizeClaimQuoteAccess(
     request: AuthorizeClaimQuoteAccessRequest,
@@ -249,6 +412,10 @@ export interface AfterSalesClaimsServiceClient {
     request: GetReturnReceiptForRefundRequest,
     metadata?: Metadata,
   ): Observable<GetReturnReceiptForRefundResponse>;
+  submitClaimOnBehalf(
+    request: SubmitClaimOnBehalfRequest,
+    metadata?: Metadata,
+  ): Observable<SubmitOwnClaimResponse>;
   submitOwnClaim(
     request: SubmitOwnClaimRequest,
     metadata?: Metadata,
@@ -281,6 +448,42 @@ export interface AfterSalesClaimsServiceClient {
     request: EnsurePurchasedMaintenancePlanRequest,
     metadata?: Metadata,
   ): Observable<EnsurePurchasedMaintenancePlanResponse>;
+  createClaimEvidenceUploads(
+    request: CreateClaimEvidenceUploadsRequest,
+    metadata?: Metadata,
+  ): Observable<CreateClaimEvidenceUploadsResponse>;
+  recordClaimDecision(
+    request: RecordClaimDecisionRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimDecisionResponse>;
+  receiveClaimRing(
+    request: ReceiveClaimRingRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimCustodyResponse>;
+  recordClaimCustodyEvent(
+    request: RecordClaimCustodyEventRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimCustodyResponse>;
+  getRefundEvidenceDownload(
+    request: GetRefundEvidenceDownloadRequest,
+    metadata?: Metadata,
+  ): Observable<{ url: string }>;
+  storeRefundEvidence(
+    request: StoreRefundEvidenceRequest,
+    metadata?: Metadata,
+  ): Observable<StoredRefundEvidence>;
+  getClaimExecutionContext(
+    request: GetClaimExecutionContextRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimExecutionContext>;
+  closeClaim(
+    request: CloseClaimRequest,
+    metadata?: Metadata,
+  ): Observable<CloseClaimResponse>;
+  listClaimTimeline(
+    request: ListClaimTimelineRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimPageResult<ClaimTimelineEvent>>;
   triageClaim(
     request: TriageClaimRequest,
     metadata?: Metadata,

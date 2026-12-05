@@ -63,6 +63,12 @@ service OrderingService {
   rpc GetPaymentReceipt (GetPaymentReceiptRequest) returns (PaymentReceiptDetail);
   rpc GetOrderInvoice (GetOrderInvoiceRequest) returns (OrderInvoiceDetail);
   rpc CreateRefundRequest (CreateRefundRequestMessage) returns (CreateRefundResponse);
+  rpc ManageClaimServiceQuote (ManageClaimServiceQuoteRequest) returns (FullQuoteDetail);
+  rpc DeclineClaimServiceQuote (DeclineClaimServiceQuoteRequest) returns (FullQuoteDetail);
+  rpc ListAdminPayments (ListAdminPaymentsRequest) returns (ListAdminPaymentsResponse);
+  rpc GetClaimFinanceStatus (GetClaimFinanceStatusRequest) returns (GetClaimFinanceStatusResponse);
+  rpc RecordRefundSettlementEvidence (RecordRefundSettlementEvidenceRequest) returns (RefundSettlementResponse);
+  rpc ConfirmRefundSettlement (ConfirmRefundSettlementRequest) returns (RefundSettlementResponse);
   rpc ListClaimQuotes (ListClaimQuotesRequest) returns (ListClaimQuotesResponse);
   rpc AcceptServiceQuote (AcceptServiceQuoteRequest) returns (AcceptServiceQuoteResponse);
   rpc CreateOrderPaymentLink (CreateOrderPaymentLinkRequest) returns (PaymentLinkResponse);
@@ -114,6 +120,8 @@ message ProductionOrderRing {
   repeated ProductionOrderGemstone gemstones = 7;
   optional string material_id = 8;
   optional string personalization_package = 9;
+  optional double max_resize_up = 10;
+  optional double max_resize_down = 11;
 }
 
 message ProductionOrderGemstone {
@@ -136,6 +144,7 @@ message MarkOrderProductionStartedRequest {
 message PickupOrderRingVersion {
   string ring_item_id = 1;
   string ring_item_version_id = 2;
+  repeated string sale_certificate_nos = 4;
 }
 message GetPickupOrderContextResponse {
   string order_id = 1;
@@ -1029,4 +1038,86 @@ message OrderCancellationSummary {
   optional double payment_credit = 10;
   optional double deduction_amount = 11;
   optional double refund_amount = 12;
+}
+
+message ManageClaimServiceQuoteRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  string action = 4;
+  optional string expected_quote_id = 5;
+  optional string decision_event_id = 6;
+  optional string reason = 7;
+  optional int32 quantity = 8;
+}
+message DeclineClaimServiceQuoteRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string quote_id = 3;
+  optional string reason = 4;
+}
+message ListAdminPaymentsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string order_id = 2;
+  optional string claim_id = 3;
+  int32 page = 4;
+  int32 limit = 5;
+  bool include_settlement_evidence = 6;
+}
+message AdminPaymentItem {
+  string transaction_id = 1;
+  optional string order_id = 2;
+  optional string claim_id = 3;
+  optional string quote_id = 4;
+  string stage = 5;
+  string transaction_type = 6;
+  double amount = 7;
+  string currency = 8;
+  string status = 9;
+  optional string payos_order_code = 10;
+  optional string provider_reference = 11;
+  optional string status_before_reconcile = 12;
+  optional string status_after_reconcile = 13;
+  string requested_at = 14;
+  optional string completed_at = 15;
+  optional string settlement_evidence_request_id = 16;
+  optional string settlement_evidence_url = 17;
+  optional string transfer_reference = 18;
+}
+message ListAdminPaymentsResponse {
+  repeated AdminPaymentItem items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
+message GetClaimFinanceStatusRequest {
+  string claim_id = 1;
+}
+message GetClaimFinanceStatusResponse {
+  optional string quote_id = 1;
+  bool accepted = 2;
+  bool paid = 3;
+  bool has_pending_refund = 4;
+  bool ring_refund_settled = 5;
+  optional string quote_status = 6;
+  optional string decision_event_id = 7;
+}
+message RecordRefundSettlementEvidenceRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string refund_transaction_id = 2;
+  string request_id = 3;
+  string transfer_reference = 4;
+  bytes evidence_bytes = 5;
+  string content_type = 6;
+}
+message ConfirmRefundSettlementRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string refund_transaction_id = 2;
+  string expected_evidence_request_id = 3;
+}
+message RefundSettlementResponse {
+  string refund_transaction_id = 1;
+  string status = 2;
+  string evidence_request_id = 3;
+  optional string confirmed_at = 4;
 }

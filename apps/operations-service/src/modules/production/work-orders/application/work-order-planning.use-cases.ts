@@ -41,6 +41,11 @@ import {
   type JewelerAuthorization,
 } from './work-order.repository';
 
+import {
+  CLAIM_RESOLUTION_REPOSITORY,
+  type ClaimResolutionRepository,
+} from '../../../after-sales/claims/application/claim-resolution.repository';
+
 @Injectable()
 export class WorkOrderPlanningUseCases {
   constructor(
@@ -49,6 +54,8 @@ export class WorkOrderPlanningUseCases {
     @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     @Inject(PRODUCTION_MATERIALS)
     private readonly materials: ProductionMaterials,
+    @Inject(CLAIM_RESOLUTION_REPOSITORY)
+    private readonly claims: ClaimResolutionRepository,
     @Inject(JEWELER_AUTHORIZATION) private readonly iam: JewelerAuthorization,
     @Inject(ENGRAVING_ASSET_PORT)
     private readonly engraving: EngravingAssetPort,
@@ -59,6 +66,60 @@ export class WorkOrderPlanningUseCases {
     const { orderId, ringItemId, routeId, actor } = request;
     if (![orderId, ringItemId, routeId].every((id) => isUUID(id)))
       throw new BadRequestException('Invalid Work Order inputs');
+    if (request.claimId !== undefined) {
+      if (!isUUID(request.claimId))
+        throw new BadRequestException('Invalid claim identifier');
+      const claim = await this.claims.getContext(request.claimId);
+      if (
+        claim.orderId !== orderId ||
+        claim.ringItemId !== ringItemId ||
+        claim.status !== 'RESOLUTION_IN_PROGRESS' ||
+        claim.holder !== 'STORE' ||
+        ![
+          'WARRANTY_AUTHORIZED',
+          'PLAN_AUTHORIZED',
+          'WAITING_SERVICE_QUOTE',
+          'REMAKE_AUTHORIZED',
+          'REWORK_AUTHORIZED',
+        ].includes(claim.processingStatus ?? '')
+      ) {
+        throw new ConflictException(
+          'Approved claim and store custody are required',
+        );
+      }
+      if (claim.processingStatus === 'WAITING_SERVICE_QUOTE') {
+        const finance = await this.orders.getClaimFinanceStatus(claim.claimId);
+        if (!finance.paid || finance.decisionEventId !== claim.decisionEventId)
+          throw new ConflictException(
+            'The current approved service quote must be paid before planning',
+          );
+      }
+      const order = await this.orders.getProductionContext(orderId);
+      const ring = order.items?.find(
+        (item) =>
+          item.ringItemId === ringItemId &&
+          item.ringItemVersionId === claim.ringItemVersionId,
+      );
+      if (order.status !== 'COMPLETED' || !ring)
+        throw new ConflictException('The original confirmed ring is required');
+      if (
+        claim.decisionCode === 'REMAKE_APPROVED' &&
+        ring.gemstones?.some((gem) => gem.certifiedGemstoneId)
+      ) {
+        throw new ConflictException(
+          'A verified certified-stone recovery or replacement is required before remake',
+        );
+      }
+      const input = await this.workOrders.prepareClaim(
+        claim,
+        ring,
+        routeId,
+        managerId,
+      );
+      if (input.claimWork?.requiresMaterials)
+        return this.allocateAndPlan(input, actor, managerId);
+      return this.workOrders.plan(input, [], managerId);
+    }
     const context = await this.orders.getProductionContext(orderId);
     const ring = context.items?.find((item) => item.ringItemId === ringItemId);
     if (
@@ -142,6 +203,7 @@ export class WorkOrderPlanningUseCases {
       ringItemVersionId: input.ring.ringItemVersionId,
       attemptId: input.attemptId,
       lockId: input.lockId,
+      claimId: input.claimWork?.claimId,
       postScrap,
     });
     const acceptedStones = postScrap

@@ -1,14 +1,21 @@
 import {
+  BadRequestException,
+  Get,
+  Query,
+  UploadedFile,
+  UseInterceptors,
   Body,
   Controller,
   HttpCode,
+  Header,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
-import { RequirePermissions } from '@app/auth';
+import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { RequirePermissions, Roles } from '@app/auth';
 import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
@@ -24,10 +31,98 @@ import {
   toReconcilePaymentTransactionGrpcRequest,
 } from '../mappers/payments-http.mapper';
 
+import {
+  ConfirmRefundSettlementDto,
+  ListAdminPaymentsQueryDto,
+  RefundSettlementEvidenceDto,
+} from '../dto/admin-claim-payments.dto';
+import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
+
+import { IamGrpcPermissionResolver } from '../../../iam/authorization/iam-grpc-permission.resolver';
+
 @ApiTags('commerce-admin-payments')
 @Controller('admin/payments')
 export class AdminPaymentsController {
-  constructor(private readonly orderingClient: OrderingGrpcClient) {}
+  constructor(
+    private readonly orderingClient: OrderingGrpcClient,
+    private readonly permissions: IamGrpcPermissionResolver,
+  ) {}
+
+  @Header('Cache-Control', 'private, no-store')
+  @Get()
+  @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
+  @ApiOperation({ summary: 'List sales and claim payment transactions' })
+  async listPayments(
+    @Query() query: ListAdminPaymentsQueryDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    const includeSettlementEvidence =
+      Boolean(query.orderId || query.claimId) &&
+      (await this.permissions.hasAllPermissions(user, [
+        PERMISSIONS.CLAIM_DECIDE,
+        PERMISSIONS.ORDER_MANAGE_OPERATIONS,
+      ]));
+    const result = await this.orderingClient.listAdminPayments({
+      ...query,
+      includeSettlementEvidence,
+      actor: toVerifiedActor(user),
+    });
+    return toPaginatedSuccessResponse({
+      data: result.items ?? [],
+      pagination: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: Math.ceil(result.total / result.limit),
+      },
+    });
+  }
+
+  @Post(':refundTransactionId/settlement-evidence')
+  @Roles('STORE_STAFF')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 3_000_000, files: 1 } }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({
+    summary: 'Attach private bank transfer evidence to a claim refund',
+  })
+  recordEvidence(
+    @Param('refundTransactionId', ParseUUIDPipe) refundTransactionId: string,
+    @Body() body: RefundSettlementEvidenceDto,
+    @UploadedFile()
+    file: { readonly mimetype: string; readonly buffer: Buffer } | undefined,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    if (!file)
+      throw new BadRequestException('Bank transfer evidence file is required');
+    return this.orderingClient.recordRefundSettlementEvidence({
+      ...body,
+      refundTransactionId,
+      contentType: file.mimetype,
+      evidenceBytes: file.buffer,
+      actor: toVerifiedActor(user),
+    });
+  }
+
+  @Post(':refundTransactionId/confirm-settlement')
+  @Roles('MANAGER')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Confirm that a claim refund was transferred' })
+  confirmSettlement(
+    @Param('refundTransactionId', ParseUUIDPipe) refundTransactionId: string,
+    @Body() body: ConfirmRefundSettlementDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return this.orderingClient.confirmRefundSettlement({
+      ...body,
+      refundTransactionId,
+      actor: toVerifiedActor(user),
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // [ORDER-023] POST /api/v1/admin/payments/:transactionId/refund-requests

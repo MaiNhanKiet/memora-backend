@@ -1058,6 +1058,162 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
       );
   }
 
+  async claimTarget(attemptId: string, reviewerId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const work = await tx.work_orders.findFirst({
+        where: { production_attempt_id: attemptId, claim_id: { not: null } },
+        orderBy: { created_at: 'desc' },
+        include: {
+          claims: true,
+          work_order_steps: { orderBy: { sequence_no: 'asc' }, take: 1 },
+        },
+      });
+      if (!work?.claim_id) return undefined;
+      if (work.status !== 'COMPLETED' || !work.claims)
+        throw new ConflictException('Work Order is not ready for QC');
+      await this.assertIndependentReviewer(tx, [work.id], reviewerId);
+      const snapshot = work.work_order_steps[0]?.step_snapshot_json;
+      const requestedSize =
+        snapshot &&
+        typeof snapshot === 'object' &&
+        !Array.isArray(snapshot) &&
+        typeof snapshot.requestedSize === 'number'
+          ? snapshot.requestedSize
+          : undefined;
+      return {
+        requestedSize,
+        claimId: work.claim_id,
+        workOrderId: work.id,
+        paidService: work.claims.processing_status === 'WAITING_SERVICE_QUOTE',
+      };
+    });
+  }
+
+  recordClaimQc(claimId: string, requestId: string, input: RecordFinalQcInput) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM after_sales.claims WHERE id = ${claimId}::uuid FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM production.production_attempts WHERE id = ${input.attemptId}::uuid FOR UPDATE`;
+      const existing = await tx.qc_results.findUnique({
+        where: { id: requestId },
+      });
+      const fingerprint = JSON.stringify({
+        claimId,
+        attemptId: input.attemptId,
+        workOrderId: input.workOrderId,
+        reviewer: input.reviewerId,
+        result: input.result,
+        checklist: input.checklist,
+        notes: input.notes,
+        measuredSizeBefore: input.measuredSizeBefore,
+        measuredSizeAfter: input.measuredSizeAfter,
+        evidenceIds: (input.evidence ?? []).map((photo) => photo.evidenceId),
+      });
+      if (existing) {
+        const data = existing.checklist_json;
+        if (
+          existing.claim_id !== claimId ||
+          existing.reviewer_user_id !== input.reviewerId ||
+          !data ||
+          typeof data !== 'object' ||
+          Array.isArray(data) ||
+          data.inputFingerprint !== fingerprint
+        ) {
+          throw new ConflictException(
+            'QC request identifier has already been used',
+          );
+        }
+        return existing.id;
+      }
+      const work = await tx.work_orders.findFirst({
+        where: {
+          id: input.workOrderId,
+          claim_id: claimId,
+          production_attempt_id: input.attemptId,
+          status: 'COMPLETED',
+          production_attempts: { status: 'AWAITING_QC' },
+          claims: { status: 'RESOLUTION_IN_PROGRESS' },
+        },
+      });
+      if (!work)
+        throw new ConflictException(
+          'Current claim work is not ready for review',
+        );
+      const lastCustody = await tx.chain_of_custody_events.findFirst({
+        where: { claim_id: claimId },
+        orderBy: [{ handoff_at: 'desc' }, { id: 'desc' }],
+        select: { to_holder_type: true },
+      });
+      if (lastCustody?.to_holder_type !== 'STORE')
+        throw new ConflictException('Store custody is required for QC');
+      await this.assertIndependentReviewer(tx, [work.id], input.reviewerId);
+      const now = new Date();
+      const pass = input.result === 'PASS';
+      const qc = await tx.qc_results.create({
+        data: {
+          id: requestId,
+          claim_id: claimId,
+          production_attempt_id: input.attemptId,
+          work_order_id: work.id,
+          ring_item_id: work.ring_item_id,
+          reviewer_user_id: input.reviewerId,
+          result: input.result,
+          qc_type: 'AFTER_SALES',
+          notes: input.notes,
+          checklist_json: {
+            ...input.checklist,
+            inputFingerprint: fingerprint,
+            ...(input.measuredSizeBefore !== undefined && {
+              measuredSizeBefore: input.measuredSizeBefore,
+            }),
+            ...(input.measuredSizeAfter !== undefined && {
+              measuredSizeAfter: input.measuredSizeAfter,
+            }),
+            evidence: (input.evidence ?? []).map((photo) => ({ ...photo })),
+          },
+        },
+      });
+      await tx.production_attempts.update({
+        where: { id: input.attemptId },
+        data: { status: pass ? 'COMPLETED' : 'FAILED', completed_at: now },
+      });
+      const status = pass ? 'READY_FOR_RETURN' : 'DECISION_PENDING';
+      await tx.claims.update({
+        where: { id: claimId },
+        data: {
+          status,
+          updated_at: now,
+          processing_status: pass ? 'QC_PASSED' : 'QC_FAILED',
+        },
+      });
+      await tx.claim_events.create({
+        data: {
+          claim_id: claimId,
+          event_type: 'STATUS_CHANGED',
+          decision_code: pass ? 'AFTER_SALES_QC_PASS' : 'AFTER_SALES_QC_FAIL',
+          from_status: 'RESOLUTION_IN_PROGRESS',
+          to_status: status,
+          actor_user_id: input.reviewerId,
+          occurred_at: now,
+          metadata_json: { qcResultId: qc.id, workOrderId: work.id },
+        },
+      });
+      if (pass)
+        await tx.fulfillment_events.createMany({
+          data: [
+            {
+              order_id: work.order_id,
+              event_type: 'CLAIM_READY_EMAIL',
+              dedupe_key: 'CLAIM_READY_EMAIL:' + claimId,
+              payload_json: { claimId },
+              due_at: now,
+            },
+          ],
+          skipDuplicates: true,
+        });
+      return qc.id;
+    });
+  }
+
   record(
     input: RecordFinalQcInput,
     target: FinalQcTarget,

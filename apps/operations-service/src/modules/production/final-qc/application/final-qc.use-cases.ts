@@ -81,6 +81,12 @@ export class FinalQcUseCases {
   ) {
     if (!isUUID(request.attemptId))
       throw new BadRequestException('Invalid Final QC attempt');
+    const claim = await this.repository.claimTarget(
+      request.attemptId,
+      reviewerId,
+    );
+    if (claim)
+      return this.photos.prepare(request.attemptId, reviewerId, request.files);
     const target = await this.repository.findTarget(request.attemptId);
     const order = await this.getLockedOrder(target);
     if (order.status !== 'IN_PRODUCTION')
@@ -111,6 +117,10 @@ export class FinalQcUseCases {
       checklist,
       notes,
       evidenceIds = [],
+      claimId,
+      requestId,
+      measuredSizeBefore,
+      measuredSizeAfter,
     }: RecordFinalQcRequest,
     reviewerId: string,
   ) {
@@ -149,6 +159,73 @@ export class FinalQcUseCases {
         'Final QC FAIL requires a note and one to five distinct photos',
       );
 
+    if (claimId !== undefined) {
+      if (!isUUID(claimId) || !requestId || !isUUID(requestId) || !workOrderId)
+        throw new BadRequestException(
+          'Claim, request and Work Order identifiers are required',
+        );
+      const target = await this.repository.claimTarget(attemptId, reviewerId);
+      if (
+        !target ||
+        target.claimId !== claimId ||
+        target.workOrderId !== workOrderId
+      )
+        throw new ConflictException('QC does not match the claim Work Order');
+      if (target.requestedSize !== undefined) {
+        if (
+          !measuredSizeBefore ||
+          !measuredSizeAfter ||
+          !Number.isFinite(measuredSizeBefore) ||
+          !Number.isFinite(measuredSizeAfter) ||
+          measuredSizeBefore <= 0 ||
+          measuredSizeAfter <= 0
+        ) {
+          throw new BadRequestException(
+            'Measured sizes before and after resize are required',
+          );
+        }
+        if (
+          result === 'PASS' &&
+          Math.round(measuredSizeAfter * 100) !==
+            Math.round(target.requestedSize * 100)
+        ) {
+          throw new ConflictException(
+            'Measured size does not match the approved resize',
+          );
+        }
+      }
+      if (target.paidService) {
+        const finance = await this.orders.getClaimFinanceStatus(claimId);
+        if (!finance.paid || finance.decisionEventId !== attemptId)
+          throw new ConflictException(
+            'The approved service quote must be paid',
+          );
+      }
+      const evidence =
+        result === 'FAIL'
+          ? await this.photos.finalize(
+              attemptId,
+              reviewerId,
+              [...evidenceIds].sort(),
+            )
+          : undefined;
+      const qcResultId = await this.repository.recordClaimQc(
+        claimId,
+        requestId,
+        {
+          attemptId,
+          workOrderId,
+          reviewerId,
+          result,
+          checklist,
+          notes: note || undefined,
+          evidence,
+          measuredSizeBefore,
+          measuredSizeAfter,
+        },
+      );
+      return { qcResultId, result, orderStatus: 'COMPLETED' };
+    }
     const target = await this.repository.findTarget(attemptId);
     const order = await this.getLockedOrder(target, true);
     const orderedIds = [...evidenceIds].sort();

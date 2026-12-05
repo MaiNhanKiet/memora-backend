@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  Query,
   Body,
   Controller,
   Get,
@@ -32,6 +34,7 @@ import {
 import {
   CompletePickupDto,
   CreatePickupSessionDto,
+  PickupSessionScopeQueryDto,
   VerifyPickupRecipientDto,
 } from '../dto/pickup-handover.dto';
 
@@ -50,9 +53,12 @@ export class PickupHandoverController {
     @CurrentUser() user: AuthenticatedPrincipal,
     @Body() body: CreatePickupSessionDto,
   ) {
+    if (Boolean(body.claimId) === Boolean(body.orderId))
+      throw new BadRequestException('Supply either orderId or claimId');
     return this.client.createPickupHandoverSession({
       actor: toVerifiedActor(user),
-      orderId: body.orderId,
+      orderId: body.orderId ?? '',
+      claimId: body.claimId,
       expectedSessionId: body.expectedSessionId,
       reason: body.reason,
     });
@@ -66,11 +72,18 @@ export class PickupHandoverController {
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
+    @Query() query: PickupSessionScopeQueryDto,
   ) {
-    await this.access.requirePermission(user, PERMISSIONS.ORDER_READ_OWN);
+    await this.access.requirePermission(
+      user,
+      query.scope === 'AFTER_SALES'
+        ? PERMISSIONS.CLAIM_SUBMIT_OWN
+        : PERMISSIONS.ORDER_READ_OWN,
+    );
     return this.client.getPickupHandoverSession({
       actor: toActorFromUserOrGuest(user, guest),
       sessionId,
+      scope: query.scope,
     });
   }
 
@@ -81,11 +94,13 @@ export class PickupHandoverController {
   verify(
     @CurrentUser() user: AuthenticatedPrincipal,
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
+    @Query() query: PickupSessionScopeQueryDto,
     @Body() body: VerifyPickupRecipientDto,
   ) {
     return this.client.verifyPickupRecipient({
       actor: toVerifiedActor(user),
       sessionId,
+      scope: query.scope,
       qrToken: body.qrToken,
     });
   }
@@ -97,11 +112,13 @@ export class PickupHandoverController {
   complete(
     @CurrentUser() user: AuthenticatedPrincipal,
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
+    @Query() query: PickupSessionScopeQueryDto,
     @Body() body: CompletePickupDto,
   ) {
     return this.client.completePickupHandover({
       actor: toVerifiedActor(user),
       sessionId,
+      scope: query.scope,
       ringItemIds: body.ringItemIds,
       notes: body.notes,
     });

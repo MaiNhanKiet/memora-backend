@@ -67,6 +67,7 @@ describe('MaintenanceUseCases', () => {
   const orders: jest.Mocked<OrderMilestones> = {
     getContext: jest.fn(),
     getDeliveryContext: jest.fn(),
+    getClaimFinanceStatus: jest.fn(),
     getSoldRingEntitlements: jest.fn(),
     getProductionContext: jest.fn(),
     markProductionStarted: jest.fn(),

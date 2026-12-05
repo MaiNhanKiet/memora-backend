@@ -599,6 +599,20 @@ async function main(): Promise<void> {
 
       await upsertPriceVersion(prisma, item.id, amount);
     }
+    const servicePrices = {
+      STANDARD_POLISHING: 150000,
+      RESIZE: 300000,
+      STONE_SETTING_REPAIR: 200000,
+    };
+    for (const [service, amount] of Object.entries(servicePrices)) {
+      const code = 'SERVICE_' + service;
+      const item = await prisma.price_items.upsert({
+        where: { code },
+        update: {},
+        create: { id: randomUUID(), code, price_type: 'SERVICE' },
+      });
+      await upsertPriceVersion(prisma, item.id, amount);
+    }
     console.log(
       '  - Seeded Price Items and Active Price Versions successfully',
     );

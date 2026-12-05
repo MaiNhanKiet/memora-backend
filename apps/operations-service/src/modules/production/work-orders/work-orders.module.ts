@@ -18,8 +18,11 @@ import { GrpcCommerceProductionMaterials } from './infrastructure/commerce-produ
 import { GrpcIamJewelerAuthorization } from './infrastructure/iam-jeweler-authorization.adapter';
 import { WorkOrdersGrpcController } from './presentation/work-orders.grpc.controller';
 
+import { ClaimExecutionContextModule } from '../../after-sales/claims/claim-execution-context.module';
+
 @Module({
   imports: [
+    ClaimExecutionContextModule,
     OrderMilestonesModule,
     CommerceGrpcModule,
     IamGrpcModule,

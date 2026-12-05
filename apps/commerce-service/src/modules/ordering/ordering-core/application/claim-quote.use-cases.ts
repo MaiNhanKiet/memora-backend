@@ -14,6 +14,7 @@ import {
 } from '@app/contracts';
 import {
   OPERATIONS_CLAIM_ACCESS,
+  requirePaidClaimDecision,
   requireClaimQuoteAccess,
   type OperationsClaimAccess,
 } from './operations-claim-access.port';
@@ -104,9 +105,14 @@ export class AcceptServiceQuoteUseCase {
       );
     }
 
+    const decisionEventId = await requirePaidClaimDecision(
+      this.claimAccess,
+      request.claimId,
+    );
     const updated = await this.repository.acceptClaimQuote({
       claimId: request.claimId,
       quoteId: quote.id,
+      decisionEventId,
       customerIdentityId,
     });
 

@@ -1,6 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
+  Equals,
   IsIn,
   IsInt,
   IsISO8601,
@@ -80,6 +83,12 @@ export class SubmitOwnClaimDto {
   evidenceNote?: string;
 }
 
+export class SubmitClaimOnBehalfDto extends SubmitOwnClaimDto {
+  @ApiProperty({ example: true })
+  @Equals(true)
+  customerVerifiedInStore!: boolean;
+}
+
 class ClaimPageQueryDto {
   @ApiPropertyOptional({ minimum: 1, maximum: 2147483647, default: 1 })
   @Type(() => Number)
@@ -120,12 +129,23 @@ export class AddOwnClaimEvidenceDto {
   @IsUUID('4')
   requestId!: string;
 
-  @ApiProperty({ maxLength: 1000, description: 'Text evidence for the claim' })
+  @ApiPropertyOptional({
+    maxLength: 1000,
+    description: 'Text evidence for the claim',
+  })
   @Transform(trimText)
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
   @IsString()
   @IsNotEmpty()
   @MaxLength(1000)
-  evidenceNote!: string;
+  evidenceNote?: string;
+
+  @ApiPropertyOptional({ type: [String], maxItems: 5 })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(5)
+  @IsString({ each: true })
+  photoIds?: string[];
 }
 
 export class TriageClaimDto {
@@ -139,6 +159,12 @@ export class TriageClaimDto {
   @IsNotEmpty()
   @MaxLength(1000)
   reason!: string;
+
+  @ApiPropertyOptional({ type: Number, minimum: 0 })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  expectedEvidenceRevision?: number;
 }
 
 export class SubmittedClaimDto {
@@ -243,6 +269,12 @@ export class OwnClaimDetailsDto {
 
   @ApiPropertyOptional({ type: ClaimEligibilityPreviewDto })
   eligibility?: ClaimEligibilityPreviewDto;
+
+  @ApiProperty({ type: Number, minimum: 0 })
+  evidenceRevision!: number;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  handbackSessionId?: string;
 }
 
 export class ClaimQueueItemDto {
@@ -257,6 +289,9 @@ export class ClaimQueueItemDto {
 
   @ApiPropertyOptional()
   latestEvidenceNote?: string;
+
+  @ApiProperty({ type: Number, minimum: 0 })
+  evidenceRevision!: number;
 }
 
 export class TriagedClaimDto {

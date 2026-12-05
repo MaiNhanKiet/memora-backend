@@ -8,6 +8,19 @@ import { IamGrpcPermissionResolver } from '../../../iam/authorization/iam-grpc-p
 export class ClaimQueueAccessService {
   constructor(private readonly permissions: IamGrpcPermissionResolver) {}
 
+  async assertCustomerAllowed(
+    user: AuthenticatedPrincipal | undefined,
+  ): Promise<void> {
+    if (
+      user &&
+      !(await this.permissions.hasAllPermissions(user, [
+        PERMISSIONS.CLAIM_SUBMIT_OWN,
+      ]))
+    ) {
+      throw new ForbiddenException('Claim access is forbidden');
+    }
+  }
+
   async assertAllowed(user: AuthenticatedPrincipal): Promise<void> {
     if (
       (await this.permissions.hasAllPermissions(user, [

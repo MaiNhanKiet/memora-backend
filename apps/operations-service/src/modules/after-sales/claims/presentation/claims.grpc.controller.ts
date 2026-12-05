@@ -2,15 +2,17 @@ import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import {
   parseVerifiedActor,
-  requireCustomerActor,
+  requireCustomerIdentity,
   requireUserActor,
 } from '@app/common';
 import {
   AFTER_SALES_CLAIMS_SERVICE_NAME,
+  type CreateClaimEvidenceUploadsRequest,
   type AddOwnClaimEvidenceRequest,
   type ClaimActorRequest,
   type ListClaimTriageQueueRequest,
   type ListOwnClaimsRequest,
+  type SubmitClaimOnBehalfRequest,
   type SubmitOwnClaimRequest,
   type TriageClaimRequest,
 } from '@app/contracts';
@@ -24,30 +26,48 @@ export class ClaimsGrpcController {
 
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'SubmitOwnClaim')
   submit(request: SubmitOwnClaimRequest) {
-    return this.claims.submit(
+    const actor = parseVerifiedActor(request.actor);
+    return this.claims.submit(request, {
+      customerIdentityId: requireCustomerIdentity(actor),
+      userId: actor.kind === 'USER' ? actor.userId : undefined,
+    });
+  }
+
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'SubmitClaimOnBehalf')
+  submitOnBehalf(request: SubmitClaimOnBehalfRequest) {
+    return this.claims.submitOnBehalf(
       request,
-      requireCustomerActor(parseVerifiedActor(request.actor)),
+      requireUserActor(parseVerifiedActor(request.claim?.actor)).userId,
     );
   }
 
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'ListOwnClaims')
   listOwn(request: ListOwnClaimsRequest) {
-    const actor = requireCustomerActor(parseVerifiedActor(request.actor));
-    return this.claims.listOwn(request, actor.customerIdentityId);
+    const actor = requireCustomerIdentity(parseVerifiedActor(request.actor));
+    return this.claims.listOwn(request, actor);
   }
 
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'GetOwnClaim')
   getOwn(request: ClaimActorRequest) {
-    const actor = requireCustomerActor(parseVerifiedActor(request.actor));
-    return this.claims.getOwn(request.claimId, actor.customerIdentityId);
+    const actor = requireCustomerIdentity(parseVerifiedActor(request.actor));
+    return this.claims.getOwn(request.claimId, actor);
+  }
+
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'CreateClaimEvidenceUploads')
+  prepareEvidence(request: CreateClaimEvidenceUploadsRequest) {
+    return this.claims.prepareEvidence(
+      request,
+      requireCustomerIdentity(parseVerifiedActor(request.actor)),
+    );
   }
 
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'AddOwnClaimEvidence')
   addEvidence(request: AddOwnClaimEvidenceRequest) {
-    return this.claims.addEvidence(
-      request,
-      requireCustomerActor(parseVerifiedActor(request.actor)),
-    );
+    const actor = parseVerifiedActor(request.actor);
+    return this.claims.addEvidence(request, {
+      customerIdentityId: requireCustomerIdentity(actor),
+      userId: actor.kind === 'USER' ? actor.userId : undefined,
+    });
   }
 
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'ListClaimTriageQueue')

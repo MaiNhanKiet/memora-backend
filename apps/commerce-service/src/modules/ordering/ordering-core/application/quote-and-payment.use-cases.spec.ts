@@ -73,7 +73,11 @@ describe('Quote & Payment UseCases', () => {
     verifyWebhookSignature: jest.fn(),
     getPaymentInformation: jest.fn(),
   };
-  const mockClaimAccess = { authorize: jest.fn(), getReturnReceipt: jest.fn() };
+  const mockClaimAccess = {
+    authorize: jest.fn(),
+    getReturnReceipt: jest.fn(),
+    getExecutionContext: jest.fn(),
+  };
   const mockDocuments = { findReceipt: jest.fn(), findInvoice: jest.fn() };
   const mockPdf = { download: jest.fn() };
 
@@ -145,6 +149,13 @@ describe('Quote & Payment UseCases', () => {
     createClaimPaymentLinkUseCase = module.get(CreateClaimPaymentLinkUseCase);
     jest.clearAllMocks();
     mockClaimAccess.authorize.mockResolvedValue(true);
+    mockClaimAccess.getExecutionContext.mockResolvedValue({
+      claimId,
+      status: 'RESOLUTION_IN_PROGRESS',
+      processingStatus: 'WAITING_SERVICE_QUOTE',
+      decisionCode: 'PAID_MAINTENANCE_APPROVED',
+      decisionEventId: '76666666-6666-4666-8666-666666666666',
+    });
   });
 
   describe('Quote UseCases', () => {

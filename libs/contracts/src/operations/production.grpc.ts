@@ -52,6 +52,7 @@ export interface CreateWorkOrderRequest {
   orderId: string;
   ringItemId: string;
   routeId: string;
+  claimId?: string;
 }
 
 export interface AssignWorkOrderRequest {
@@ -110,6 +111,7 @@ export interface ManagedWorkOrderSummary {
   activeAssignmentId?: string;
   openIncidentCount: number;
   createdAt: string;
+  claimId?: string;
 }
 
 export interface ListManagedWorkOrdersResponse {
@@ -196,6 +198,7 @@ export interface ProductionWorkOrder {
   jewelerId?: string;
   engraving?: ProductionEngraving;
   activeAssignmentId?: string;
+  claimId?: string;
 }
 
 export interface ProductionEngravingPlacement {
@@ -571,6 +574,10 @@ export interface RecordFinalQcRequest {
   notes?: string;
   workOrderId?: string;
   evidenceIds?: string[];
+  claimId?: string;
+  requestId?: string;
+  measuredSizeBefore?: number;
+  measuredSizeAfter?: number;
 }
 export interface RecordFinalQcResponse {
   qcResultId: string;

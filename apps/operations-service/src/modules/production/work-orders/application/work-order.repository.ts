@@ -1,3 +1,4 @@
+import type { ClaimExecutionContext } from '@app/contracts';
 import type {
   MaterialAllocationProof,
   WorkOrderPlanningRoute,
@@ -93,6 +94,12 @@ export interface ProductionPreparation {
   routeVersion: number;
   ring: ProductionOrderRing;
   steps: PlannedStep[];
+  readonly claimWork?: {
+    readonly claimId: string;
+    readonly requiresMaterials: boolean;
+    readonly workOrderNo?: string;
+    readonly requestedSize?: number;
+  };
 }
 
 export interface RemakePreparation extends Omit<
@@ -108,6 +115,7 @@ export interface StepWork {
   attemptId: string;
   materials: ProductionMaterialAllocation[];
   completed?: WorkOrderStepResponse;
+  readonly claimId?: string;
 }
 
 export interface ProductionIncidentTarget {
@@ -243,6 +251,16 @@ export interface WorkOrderRepository {
     input: ResolveIncident,
     target: ProductionIncidentTarget,
   ): Promise<ProductionIncidentRecord>;
+  prepareClaim(
+    context: ClaimExecutionContext,
+    ring: ProductionOrderRing,
+    routeId: string,
+    managerId: string,
+  ): Promise<ProductionPreparation>;
+  findClaimWorkOrder(
+    workOrderId: string,
+    jewelerId: string,
+  ): Promise<string | undefined>;
   findCorrectionStartTarget(
     workOrderId: string,
     jewelerId: string,

@@ -313,6 +313,7 @@ export interface AllocateProductionMaterialsRequest {
   attemptId: string;
   lockId: string;
   postScrap?: PostScrapAllocation;
+  readonly claimId?: string;
 }
 
 export const CERTIFIED_STONE_RECOVERY_ACTIONS = [
@@ -342,6 +343,7 @@ export interface ConsumeProductionMaterialsRequest {
   ringItemId: string;
   attemptId: string;
   allocationIds: string[];
+  readonly claimId?: string;
 }
 
 export interface ProductionWriteOffItem {
@@ -364,6 +366,7 @@ export interface WriteOffProductionMaterialsRequest {
   reason: string;
   evidenceNote: string;
   materials: ProductionWriteOffItem[];
+  readonly claimId?: string;
 }
 
 export interface WriteOffProductionMaterialsResponse {

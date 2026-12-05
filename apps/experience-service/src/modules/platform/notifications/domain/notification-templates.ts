@@ -89,6 +89,30 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
       'Vui lòng chọn lại lịch tại liên kết bên dưới.',
     ],
   },
+  CLAIM_SERVICE_READY: {
+    required: ['orderCode', 'actionPath'],
+    subject: () => 'MEMORA - Nhẫn hậu mãi đã sẵn sàng nhận',
+    lines: (v) => [
+      'Nhẫn hậu mãi của đơn ' +
+        v.orderCode +
+        ' đã qua kiểm tra và có thể nhận tại cửa hàng.',
+    ],
+  },
+  CLAIM_PICKUP_REMINDER: {
+    required: ['orderCode', 'reminderDay', 'actionPath'],
+    subject: (v) =>
+      'MEMORA - Nhắc nhận nhẫn sau hậu mãi (ngày ' + v.reminderDay + ')',
+    lines: (v) => [
+      'Nhẫn hậu mãi của đơn ' + v.orderCode + ' vẫn đang chờ bạn tại cửa hàng.',
+    ],
+  },
+  CLAIM_PICKUP_MANAGER_REVIEW: {
+    required: ['orderCode', 'actionPath'],
+    subject: () => 'MEMORA - Cần xem xét nhẫn hậu mãi chưa nhận',
+    lines: (v) => [
+      'Nhẫn hậu mãi của đơn ' + v.orderCode + ' chưa được nhận sau 30 ngày.',
+    ],
+  },
   MEMORY_INVITATION: {
     required: ['inviterName', 'ringLabel', 'actionPath'],
     subject: (v) =>

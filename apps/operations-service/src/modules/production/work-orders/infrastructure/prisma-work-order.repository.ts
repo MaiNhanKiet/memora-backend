@@ -1,3 +1,4 @@
+import type { ClaimExecutionContext } from '@app/contracts';
 import {
   verifyLaserProfile,
   storedLaserBinding,
@@ -319,6 +320,172 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     });
   }
 
+  prepareClaim(
+    context: ClaimExecutionContext,
+    ring: ProductionOrderRing,
+    routeId: string,
+    managerId: string,
+  ) {
+    const { claimId, orderId, decisionEventId } = context;
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProduction(tx, orderId);
+      await tx.$queryRaw`SELECT id FROM after_sales.claims WHERE id = ${claimId}::uuid FOR UPDATE`;
+      if (!decisionEventId)
+        throw new ConflictException('An approved claim decision is required');
+      const actual = await tx.claims.findUnique({
+        where: { id: claimId },
+        select: { status: true, ring_item_id: true, processing_status: true },
+      });
+      if (
+        actual?.status !== 'RESOLUTION_IN_PROGRESS' ||
+        actual.ring_item_id !== ring.ringItemId ||
+        actual.processing_status !== context.processingStatus
+      )
+        throw new ConflictException('Claim state changed');
+      const source = await tx.work_orders.findFirst({
+        where: {
+          order_id: orderId,
+          ring_item_id: ring.ringItemId,
+          claim_id: null,
+          status: 'COMPLETED',
+          production_packages: {
+            is: {
+              ring_item_version_id: ring.ringItemVersionId,
+              status: 'CURRENT',
+              design_locks: { status: 'ACTIVE' },
+            },
+          },
+          qc_results: { some: { qc_type: 'FINAL', result: 'PASS' } },
+        },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+        include: { production_packages: true },
+      });
+      if (!source?.production_packages)
+        throw new ConflictException(
+          'Locked production package is missing for the original ring',
+        );
+      const route = await tx.production_routes.findUnique({
+        where: { id: routeId },
+      });
+      const now = new Date();
+      if (
+        !route ||
+        route.ring_template_id !== ring.ringTemplateId ||
+        route.status !== 'ACTIVE' ||
+        (route.effective_from && route.effective_from > now) ||
+        (route.effective_to && route.effective_to <= now)
+      ) {
+        throw new ConflictException(
+          'An active route for the locked ring template is required',
+        );
+      }
+      const rework = context.decisionCode === 'REWORK_APPROVED';
+      const workOrderNo = rework ? 'WO-CLM-RW-' + decisionEventId : undefined;
+      const recorded = workOrderNo
+        ? await tx.work_orders.findUnique({
+            where: { work_order_no: workOrderNo },
+            select: { production_attempts: true },
+          })
+        : undefined;
+      const reusable =
+        rework && !recorded
+          ? await tx.production_attempts.findFirst({
+              where: {
+                claim_id: claimId,
+                ring_item_id: ring.ringItemId,
+                status: 'FAILED',
+                qc_results: {
+                  some: {
+                    claim_id: claimId,
+                    qc_type: 'AFTER_SALES',
+                    result: 'FAIL',
+                  },
+                },
+              },
+              orderBy: { attempt_no: 'desc' },
+            })
+          : undefined;
+      if (rework && !recorded && !reusable)
+        throw new ConflictException(
+          'A failed attempt is required to rework the ring',
+        );
+      const prior =
+        recorded?.production_attempts ??
+        reusable ??
+        (rework
+          ? undefined
+          : await tx.production_attempts.findUnique({
+              where: { id: decisionEventId },
+            }));
+      const open = await tx.production_attempts.findFirst({
+        where: {
+          claim_id: claimId,
+          id: { not: prior?.id ?? decisionEventId },
+          status: { in: ['CREATED', 'IN_PROGRESS', 'AWAITING_QC'] },
+        },
+        select: { id: true },
+      });
+      if (open)
+        throw new ConflictException('The claim already has active work');
+      if (
+        prior &&
+        (prior.claim_id !== claimId || prior.ring_item_id !== ring.ringItemId)
+      )
+        throw new ConflictException('Attempt does not belong to this claim');
+      const previous = await tx.production_attempts.findFirst({
+        where: { ring_item_id: ring.ringItemId },
+        orderBy: { attempt_no: 'desc' },
+        select: { id: true, attempt_no: true },
+      });
+      const attempt =
+        prior ??
+        (await tx.production_attempts.create({
+          data: {
+            id: decisionEventId,
+            claim_id: claimId,
+            ring_item_id: ring.ringItemId,
+            attempt_type: 'AFTER_SALES',
+            parent_attempt_id: previous?.id ?? source.production_attempt_id,
+            attempt_no: (previous?.attempt_no ?? 0) + 1,
+            created_by_user_id: managerId,
+          },
+        }));
+      const remake = context.decisionCode === 'REMAKE_APPROVED';
+      const usesEngraving = context.serviceCode === 'RE_ENGRAVING' || remake;
+      const scopedRing =
+        context.requestedSize === undefined
+          ? ring
+          : {
+              ...ring,
+              targetSize: context.requestedSize,
+              standardSize: ring.targetSize,
+            };
+      const steps = resolveProductionSteps(
+        route.steps_json,
+        scopedRing,
+        !!source.production_packages.laser_svg_asset_key,
+      ).filter((step) => usesEngraving || step.code !== 'LASER_ENGRAVE');
+      if (!steps.length)
+        throw new ConflictException('The claim route has no executable steps');
+      return {
+        orderId,
+        lockId: source.production_packages.design_lock_id,
+        packageId: source.production_packages.id,
+        attemptId: attempt.id,
+        routeId,
+        routeVersion: route.version_no,
+        ring: scopedRing,
+        steps,
+        claimWork: {
+          claimId,
+          requiresMaterials: remake,
+          workOrderNo,
+          requestedSize: context.requestedSize,
+        },
+      };
+    });
+  }
+
   async prepareRemake(
     orderId: string,
     confirmationId: string,
@@ -423,11 +590,11 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       await this.lockProduction(tx, input.orderId);
       const workOrderNo = remakeQcResultId
         ? REMAKE_NUMBER_PREFIX + remakeQcResultId
-        : undefined;
+        : input.claimWork?.workOrderNo;
       const previous = await tx.work_orders.findFirst({
         where: {
           production_attempt_id: input.attemptId,
-          claim_id: null,
+          claim_id: input.claimWork?.claimId ?? null,
           work_order_no: workOrderNo ?? PRIMARY_WORK_ORDER,
         },
         include: WORK_INCLUDE,
@@ -460,11 +627,12 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         : null;
       const materialKinds = ['RING_BLANK', 'GEMSTONE', 'CERTIFIED_GEMSTONE'];
       if (
-        !materials.length ||
-        new Set(materials.map((row) => row.allocationId)).size !==
-          materials.length ||
-        materials.some((row) => !materialKinds.includes(row.kind)) ||
-        !materials.some((row) => row.kind === 'RING_BLANK')
+        (!input.claimWork || input.claimWork.requiresMaterials) &&
+        (!materials.length ||
+          new Set(materials.map((row) => row.allocationId)).size !==
+            materials.length ||
+          materials.some((row) => !materialKinds.includes(row.kind)) ||
+          !materials.some((row) => row.kind === 'RING_BLANK'))
       ) {
         throw new ConflictException(
           'Work Order material allocation is incomplete',
@@ -523,11 +691,24 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           }),
         ),
       };
+      if (input.claimWork?.workOrderNo) {
+        const reset = await tx.production_attempts.updateMany({
+          where: {
+            id: input.attemptId,
+            claim_id: input.claimWork.claimId,
+            status: 'FAILED',
+          },
+          data: { status: 'CREATED', completed_at: null },
+        });
+        if (reset.count !== 1)
+          throw new ConflictException('The rework attempt changed');
+      }
       const row = await tx.work_orders.create({
         data: {
           work_order_no: workOrderNo ?? `WO-${randomUUID()}`,
           order_id: input.orderId,
           ring_item_id: input.ring.ringItemId,
+          claim_id: input.claimWork?.claimId,
           production_attempt_id: input.attemptId,
           production_package_id: input.packageId,
           production_route_id: input.routeId,
@@ -547,6 +728,9 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
               ),
               step_snapshot_json: {
                 instructions: step.instructions ?? null,
+                ...(input.claimWork?.requestedSize !== undefined && {
+                  requestedSize: input.claimWork.requestedSize,
+                }),
                 ring,
                 ...(certifiedRecoveries.length ? { certifiedRecoveries } : {}),
                 materials: materials
@@ -664,7 +848,6 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     const work = await this.prisma.work_orders.findFirst({
       where: {
         id: workOrderId,
-        claim_id: null,
         work_order_assignments: {
           some: { jeweler_user_id: jewelerId, status: 'ACTIVE' },
         },
@@ -1159,7 +1342,6 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
   ) {
     const where = {
       status,
-      claim_id: null,
       work_order_assignments: {
         some: { jeweler_user_id: jewelerId, status: 'ACTIVE' },
       },
@@ -1184,7 +1366,6 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     const work = await this.prisma.work_orders.findFirst({
       where: {
         id: workOrderId,
-        claim_id: null,
         work_order_assignments: {
           some: { jeweler_user_id: jewelerId, status: 'ACTIVE' },
         },
@@ -1204,7 +1385,6 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
   async listManaged(filters: Omit<ListManagedWorkOrdersRequest, 'actor'>) {
     const { status, jewelerId, hasOpenIncident, page, limit } = filters;
     const where: Prisma.work_ordersWhereInput = {
-      ...SALES_WORK_ORDERS,
       status,
       work_order_assignments: jewelerId
         ? { some: { status: 'ACTIVE', jeweler_user_id: jewelerId } }
@@ -1224,6 +1404,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
             id: true,
             work_order_no: true,
             order_id: true,
+            claim_id: true,
             ring_item_id: true,
             production_attempt_id: true,
             status: true,
@@ -1246,6 +1427,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         workOrderId: row.id,
         workOrderNo: row.work_order_no,
         orderId: row.order_id,
+        claimId: row.claim_id ?? undefined,
         ringItemId: row.ring_item_id,
         attemptId: row.production_attempt_id,
         status: row.status,
@@ -1262,7 +1444,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
 
   async getManaged(workOrderId: string) {
     const order = await this.prisma.work_orders.findFirst({
-      where: { id: workOrderId, ...SALES_WORK_ORDERS },
+      where: { id: workOrderId },
       include: WORK_DETAIL_INCLUDE,
     });
     if (!order) throw new NotFoundException('Work Order not found');
@@ -1535,6 +1717,20 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     };
   }
 
+  async findClaimWorkOrder(workOrderId: string, jewelerId: string) {
+    const work = await this.prisma.work_orders.findFirst({
+      where: {
+        id: workOrderId,
+        claim_id: { not: null },
+        work_order_assignments: {
+          some: { jeweler_user_id: jewelerId, status: 'ACTIVE' },
+        },
+      },
+      select: { claim_id: true },
+    });
+    return work?.claim_id ?? undefined;
+  }
+
   start(workOrderId: string, jewelerId: string, correctionAuthorized = false) {
     return this.prisma.$transaction(async (tx) => {
       await this.lockWorkAttempt(tx, workOrderId);
@@ -1759,6 +1955,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       orderId: work.order_id,
       ringItemId: work.ring_item_id,
       attemptId: work.production_attempt_id,
+      claimId: work.claim_id ?? undefined,
       materials: readStepMaterials(step.step_snapshot_json),
     };
     if (step.status === 'COMPLETED' && step.completed_at) {
@@ -1895,7 +2092,6 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     const row = await tx.work_orders.findFirst({
       where: {
         id: workOrderId,
-        claim_id: null,
         ...(jewelerId
           ? {
               work_order_assignments: {
@@ -1907,6 +2103,28 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       include: WORK_INCLUDE,
     });
     if (!row) throw new NotFoundException('Work Order not found');
+    if (jewelerId && row.claim_id) {
+      const claim = await tx.claims.findUnique({
+        where: { id: row.claim_id },
+        select: {
+          status: true,
+          chain_of_custody_events: {
+            orderBy: [{ handoff_at: 'desc' }, { id: 'desc' }],
+            take: 1,
+          },
+        },
+      });
+      const custody = claim?.chain_of_custody_events[0];
+      if (
+        claim?.status !== 'RESOLUTION_IN_PROGRESS' ||
+        custody?.to_holder_type !== 'JEWELER' ||
+        custody.to_holder_id !== jewelerId
+      ) {
+        throw new ConflictException(
+          'This jeweler does not hold the claim ring',
+        );
+      }
+    }
     if (
       requireCurrentPackage &&
       (row.production_packages?.status !== 'CURRENT' ||
@@ -1984,6 +2202,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     return {
       workOrderId: row.id,
       orderId: row.order_id,
+      claimId: row.claim_id ?? undefined,
       ringItemId: row.ring_item_id,
       attemptId: row.production_attempt_id,
       lockId: pkg.design_lock_id,

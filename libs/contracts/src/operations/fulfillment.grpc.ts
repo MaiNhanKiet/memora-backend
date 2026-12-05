@@ -133,21 +133,25 @@ export interface CreatePickupHandoverSessionRequest {
   orderId: string;
   expectedSessionId?: string;
   reason?: string;
+  claimId?: string;
 }
 export interface GetPickupHandoverSessionRequest {
   actor: VerifiedActor;
   sessionId: string;
+  scope?: 'AFTER_SALES';
 }
 export interface VerifyPickupRecipientRequest {
   actor: VerifiedActor;
   sessionId: string;
   qrToken: string;
+  scope?: 'AFTER_SALES';
 }
 export interface CompletePickupHandoverRequest {
   actor: VerifiedActor;
   sessionId: string;
   ringItemIds: string[];
   notes?: string;
+  scope?: 'AFTER_SALES';
 }
 export interface GetPickupHandoverStatusRequest {
   actor: VerifiedActor;

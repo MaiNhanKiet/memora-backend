@@ -12,7 +12,11 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
+import {
+  RequirePermissions,
+  Roles,
+  type AuthenticatedPrincipal,
+} from '@app/auth';
 import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
@@ -28,6 +32,7 @@ import {
 import {
   ApplyFinalQcDispositionDto,
   FinalQcQueueQueryDto,
+  RecordClaimQcDto,
   RecordFinalQcDto,
   FinalQcEvidenceUploadsDto,
   ResolveProductionExceptionDto,
@@ -149,6 +154,29 @@ export class FinalQcController {
       decision: body.decision,
       reason: body.reason,
       certifiedStoneDecisions: body.certifiedStoneDecisions,
+    });
+  }
+}
+
+@ApiTags('after-sales-qc')
+@Controller('admin/claims')
+@Roles('MANAGER')
+@RequirePermissions(PERMISSIONS.FINAL_QC)
+export class ClaimQcController {
+  constructor(private readonly client: FinalQcGrpcClient) {}
+
+  @Post(':claimId/qc')
+  @HttpCode(HttpStatus.OK)
+  @ApiRecordFinalQc()
+  record(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: RecordClaimQcDto,
+  ) {
+    return this.client.recordFinalQc({
+      ...body,
+      actor: toVerifiedActor(user),
+      claimId,
     });
   }
 }

@@ -237,6 +237,8 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
           materialId: variant.material_id,
           personalizationPackage: version.personalization_package,
         }),
+        maxResizeUp: variant.max_up_delta?.toNumber(),
+        maxResizeDown: variant.max_down_delta?.toNumber(),
         standardSize: Number(variant.standard_size),
         targetSize: Number(version.target_size),
         gemstones: version.ring_item_version_gemstones

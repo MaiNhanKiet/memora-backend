@@ -20,6 +20,7 @@ import { ClaimQuoteAction } from '@app/contracts';
 import { CloseSupersededOrderPaymentsUseCase } from './close-superseded-order-payments.use-case';
 import {
   OPERATIONS_CLAIM_ACCESS,
+  requirePaidClaimDecision,
   requireClaimQuoteAccess,
   type OperationsClaimAccess,
 } from './operations-claim-access.port';
@@ -380,7 +381,12 @@ export class CreateClaimPaymentLinkUseCase {
       request.actor,
       ClaimQuoteAction.PAY_QUOTE,
     );
+    const decisionEventId = await requirePaidClaimDecision(
+      this.claimAccess,
+      request.claimId,
+    );
     const attempt = await this.repository.beginClaimPaymentAttempt({
+      decisionEventId,
       claimId: request.claimId,
       providerOrderCode: BigInt(this.payosGateway.generateOrderCode()),
     });
@@ -404,7 +410,11 @@ export class CreateClaimPaymentLinkUseCase {
           link,
           transaction.paymentStage,
         );
-      return this.reconcileClaimPayment(transaction, orderCode);
+      return this.reconcileClaimPayment(
+        transaction,
+        orderCode,
+        attempt.superseded ?? false,
+      );
     }
 
     const paymentLink = await this.payosGateway.createPaymentLink({
@@ -452,8 +462,9 @@ export class CreateClaimPaymentLinkUseCase {
   private async reconcileClaimPayment(
     transaction: OrderingPaymentTransactionRecord,
     orderCode: number,
+    superseded: boolean,
   ): Promise<never> {
-    const info = await this.payosGateway.getPaymentInformation(orderCode);
+    let info = await this.payosGateway.getPaymentInformation(orderCode);
     const knownLinkId = readPaymentLinkId(transaction.metadataJson);
     if (
       !info ||
@@ -465,6 +476,25 @@ export class CreateClaimPaymentLinkUseCase {
       throw new ServiceUnavailableException(
         'The previous PayOS link could not be verified',
       );
+    }
+    if (
+      superseded &&
+      info.status === 'PENDING' &&
+      info.amountPaid === 0 &&
+      info.amountRemaining === transaction.amount
+    ) {
+      const closed = await this.payosGateway.cancelPaymentLink(orderCode);
+      if (
+        !closed ||
+        closed.orderCode !== orderCode ||
+        closed.id !== info.id ||
+        closed.amount !== transaction.amount
+      ) {
+        throw new ServiceUnavailableException(
+          'Unable to verify cancellation of the previous link',
+        );
+      }
+      info = closed;
     }
     if (
       info.status === 'PAID' &&
