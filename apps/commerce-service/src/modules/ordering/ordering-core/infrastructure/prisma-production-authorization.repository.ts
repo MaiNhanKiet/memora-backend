@@ -233,6 +233,10 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
         ringItemVersionId: version.id,
         ringTemplateId: variant.ring_template_id,
         templateVariantId: variant.id,
+        ...(version.personalization_package !== 'NONE' && {
+          materialId: variant.material_id,
+          personalizationPackage: version.personalization_package,
+        }),
         standardSize: Number(variant.standard_size),
         targetSize: Number(version.target_size),
         gemstones: version.ring_item_version_gemstones

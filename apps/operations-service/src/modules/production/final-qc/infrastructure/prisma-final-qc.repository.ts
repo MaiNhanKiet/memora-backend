@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { Prisma } from '../../../../../generated/prisma/client';
+import { readStoredQcEvidence } from '../application/final-qc-evidence.use-case';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
   ApplyFinalQcDispositionResponse,
@@ -947,6 +948,116 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
       );
   }
 
+  async listQcResults(attemptId: string) {
+    const attempt = await this.prisma.production_attempts.findFirst({
+      where: { id: attemptId, claim_id: null },
+      select: { id: true },
+    });
+    if (!attempt) throw new NotFoundException('Production attempt not found');
+    const rows = await this.prisma.qc_results.findMany({
+      where: {
+        production_attempt_id: attemptId,
+        claim_id: null,
+        qc_type: 'FINAL',
+      },
+      orderBy: [{ inspected_at: 'desc' }, { id: 'desc' }],
+    });
+    const reworks = await this.prisma.work_orders.findMany({
+      where: {
+        production_attempt_id: attemptId,
+        work_order_no: { in: rows.map((row) => REWORK_NUMBER_PREFIX + row.id) },
+      },
+      select: {
+        work_order_no: true,
+        work_order_steps: { select: { step_snapshot_json: true }, take: 1 },
+      },
+    });
+    const notes = new Map(
+      reworks.map((work) => {
+        const snapshot = work.work_order_steps[0]?.step_snapshot_json;
+        const rework =
+          snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot)
+            ? snapshot.rework
+            : undefined;
+        const note =
+          rework &&
+          typeof rework === 'object' &&
+          !Array.isArray(rework) &&
+          typeof rework.evidenceNote === 'string'
+            ? rework.evidenceNote
+            : undefined;
+        return [work.work_order_no, note] as const;
+      }),
+    );
+    return rows.map((row) => {
+      const all = row.checklist_json;
+      const checklist =
+        all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+      return {
+        qcResultId: row.id,
+        workOrderId: row.work_order_id ?? '',
+        result: row.result,
+        checklist: {
+          design: checklist.design === true,
+          gemstone: checklist.gemstone === true,
+          size: checklist.size === true,
+          finishing: checklist.finishing === true,
+          safety: checklist.safety === true,
+        },
+        notes: row.notes ?? undefined,
+        inspectedAt: row.inspected_at.toISOString(),
+        disposition: row.disposition ?? undefined,
+        reviewerId: row.reviewer_user_id,
+        evidence: readStoredQcEvidence(checklist),
+        reworkEvidenceNote: notes.get(REWORK_NUMBER_PREFIX + row.id),
+      };
+    });
+  }
+
+  async assertCanUploadEvidence(target: FinalQcTarget, reviewerId: string) {
+    const candidate = await this.getCandidate(
+      this.prisma,
+      target.attemptId,
+      target,
+    );
+    if (
+      candidate.attempt_status !== 'AWAITING_QC' ||
+      candidate.work_order_status !== 'COMPLETED' ||
+      candidate.qc_count
+    ) {
+      throw new ConflictException(
+        'Production attempt is not awaiting new Final QC',
+      );
+    }
+    await this.assertIndependentReviewer(
+      this.prisma,
+      candidate.work_order_path,
+      reviewerId,
+    );
+  }
+
+  private async assertIndependentReviewer(
+    tx: Prisma.TransactionClient,
+    pathIds: string[],
+    reviewerId: string,
+  ) {
+    const lineage = { in: pathIds };
+    const [assigned, performed] = await Promise.all([
+      tx.work_order_assignments.findFirst({
+        where: { work_order_id: lineage, jeweler_user_id: reviewerId },
+        select: { id: true },
+      }),
+      tx.work_order_steps.findFirst({
+        where: { work_order_id: lineage, performed_by_user_id: reviewerId },
+        select: { id: true },
+      }),
+    ]);
+    if (assigned || performed)
+      throw new ConflictException(
+        'Final QC reviewer must be independent of production',
+      );
+  }
+
   record(
     input: RecordFinalQcInput,
     target: FinalQcTarget,
@@ -994,6 +1105,18 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
           existing.reviewer_user_id !== input.reviewerId ||
           existing.result !== input.result ||
           existing.notes !== (input.notes ?? null) ||
+          JSON.stringify(
+            readStoredQcEvidence(checklist).map(({ evidenceId, checksum }) => [
+              evidenceId,
+              checksum,
+            ]),
+          ) !==
+            JSON.stringify(
+              (input.evidence ?? []).map(({ evidenceId, checksum }) => [
+                evidenceId,
+                checksum,
+              ]),
+            ) ||
           checklist === null ||
           typeof checklist !== 'object' ||
           Array.isArray(checklist) ||
@@ -1012,24 +1135,11 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
         throw new ConflictException(
           'Production attempt is not awaiting Final QC',
         );
-      const lineage = { in: candidate.work_order_path };
-      const [assigned, performed] = await Promise.all([
-        tx.work_order_assignments.findFirst({
-          where: { work_order_id: lineage, jeweler_user_id: input.reviewerId },
-          select: { id: true },
-        }),
-        tx.work_order_steps.findFirst({
-          where: {
-            work_order_id: lineage,
-            performed_by_user_id: input.reviewerId,
-          },
-          select: { id: true },
-        }),
-      ]);
-      if (assigned || performed)
-        throw new ConflictException(
-          'Final QC reviewer must be independent of production',
-        );
+      await this.assertIndependentReviewer(
+        tx,
+        candidate.work_order_path,
+        input.reviewerId,
+      );
 
       const qc = await tx.qc_results.create({
         data: {
@@ -1038,7 +1148,12 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
           production_attempt_id: target.attemptId,
           reviewer_user_id: input.reviewerId,
           result: input.result,
-          checklist_json: { ...input.checklist },
+          checklist_json: {
+            ...input.checklist,
+            ...(input.evidence?.length
+              ? { evidence: input.evidence.map((item) => ({ ...item })) }
+              : {}),
+          },
           notes: input.notes,
         },
         select: { id: true },
@@ -1079,7 +1194,8 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
           typeof decision !== 'object' ||
           Array.isArray(decision) ||
           decision.sourceStepId !== input.stepId ||
-          decision.reason !== input.reason
+          decision.reason !== input.reason ||
+          decision.evidenceNote !== input.evidenceNote
         )
           throw new ConflictException(
             'Final QC already has a different disposition',
@@ -1134,7 +1250,11 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
               step_snapshot_json: {
                 ...snapshot,
                 materials: [],
-                rework: { sourceStepId: input.stepId, reason: input.reason },
+                rework: {
+                  sourceStepId: input.stepId,
+                  reason: input.reason,
+                  evidenceNote: input.evidenceNote,
+                },
               },
             },
           },

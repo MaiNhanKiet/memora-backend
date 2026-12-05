@@ -13,6 +13,7 @@ import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import { ExtendCertifiedGemstoneReservationDto } from '../dto/allocate-inventory.request.dto';
 import { InventoryGrpcClient } from '../../clients/inventory-grpc.client';
 import {
   AllocateInventoryBodyDto,
@@ -25,6 +26,7 @@ import {
   ApiHoldInventoryDocs,
   ApiReleaseInventoryDocs,
   ApiReserveInventoryDocs,
+  ApiExtendCertifiedGemstoneReservation,
 } from '../docs/admin-allocation.swagger';
 import {
   toAllocateInventoryGrpcRequest,
@@ -76,6 +78,24 @@ export class AdminAllocationController {
   // ---------------------------------------------------------------------------
   // [INVEN-009] POST /api/v1/admin/inventory/allocations/:allocationId/allocate
   // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.INVENTORY_ALLOCATE)
+  @Post(':allocationId/extend-reservation')
+  @HttpCode(HttpStatus.OK)
+  @ApiExtendCertifiedGemstoneReservation()
+  extendReservation(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('allocationId', ParseUUIDPipe) allocationId: string,
+    @Body() body: ExtendCertifiedGemstoneReservationDto,
+  ) {
+    return this.inventoryClient.extendCertifiedGemstoneReservation({
+      actor: toVerifiedActor(principal),
+      allocationId,
+      requestedExpiresAt: body.requestedExpiresAt,
+      expectedExpiresAt: body.expectedExpiresAt,
+      reason: body.reason,
+    });
+  }
+
   @RequirePermissions(PERMISSIONS.INVENTORY_ALLOCATE)
   @Post(':allocationId/allocate')
   @HttpCode(HttpStatus.OK)

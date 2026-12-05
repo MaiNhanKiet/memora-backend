@@ -14,6 +14,8 @@ import {
   type GetOrderFinalQcProofRequest,
   type ListFinalQcQueueRequest,
   type RecordFinalQcRequest,
+  type CreateFinalQcEvidenceUploadsRequest,
+  type ListAttemptFinalQcResultsRequest,
   type ApplyFinalQcDispositionResponse,
   type ProductionWriteOffItem,
   type ResolveProductionExceptionRequest,
@@ -28,6 +30,10 @@ import {
   PRODUCTION_MATERIALS,
   type ProductionMaterials,
 } from '../../work-orders/application/work-order.repository';
+import {
+  FinalQcEvidenceUseCase,
+  type StoredQcEvidence,
+} from './final-qc-evidence.use-case';
 import { WorkOrderPlanningUseCases } from '../../work-orders/application/work-order-planning.use-cases';
 import {
   FINAL_QC_REPOSITORY,
@@ -46,6 +52,7 @@ export class FinalQcUseCases {
     private readonly workOrders: WorkOrderPlanningUseCases,
     @Inject(PRODUCTION_MATERIALS)
     private readonly materials: ProductionMaterials,
+    private readonly photos: FinalQcEvidenceUseCase,
   ) {}
 
   queue({
@@ -68,8 +75,43 @@ export class FinalQcUseCases {
     return this.repository.queue(orderId, page, limit, status);
   }
 
+  async createEvidenceUploads(
+    request: CreateFinalQcEvidenceUploadsRequest,
+    reviewerId: string,
+  ) {
+    if (!isUUID(request.attemptId))
+      throw new BadRequestException('Invalid Final QC attempt');
+    const target = await this.repository.findTarget(request.attemptId);
+    const order = await this.getLockedOrder(target);
+    if (order.status !== 'IN_PRODUCTION')
+      throw new ConflictException('Order is not in production');
+    await this.repository.assertCanUploadEvidence(target, reviewerId);
+    return this.photos.prepare(target.attemptId, reviewerId, request.files);
+  }
+
+  async listAttemptResults(request: ListAttemptFinalQcResultsRequest) {
+    if (!isUUID(request.attemptId))
+      throw new BadRequestException('Invalid Final QC attempt');
+    const rows = await this.repository.listQcResults(request.attemptId);
+    return {
+      results: await Promise.all(
+        rows.map(async ({ evidence, reviewerId: _reviewerId, ...row }) => ({
+          ...row,
+          evidence: await this.photos.view(evidence),
+        })),
+      ),
+    };
+  }
+
   async record(
-    { attemptId, workOrderId, result, checklist, notes }: RecordFinalQcRequest,
+    {
+      attemptId,
+      workOrderId,
+      result,
+      checklist,
+      notes,
+      evidenceIds = [],
+    }: RecordFinalQcRequest,
     reviewerId: string,
   ) {
     if (
@@ -79,6 +121,7 @@ export class FinalQcUseCases {
     ) {
       throw new BadRequestException('Invalid Final QC attempt or result');
     }
+    const note = notes?.trim();
     const marks = [
       checklist?.design,
       checklist?.gemstone,
@@ -89,14 +132,49 @@ export class FinalQcUseCases {
     if (
       marks.some((value) => typeof value !== 'boolean') ||
       (result === 'PASS') !== marks.every((value) => value === true) ||
-      (notes?.length ?? 0) > 1000
+      (note?.length ?? 0) > 1000
     ) {
       throw new BadRequestException(
         'Final QC result must match the completed checklist',
       );
     }
+    if (
+      result === 'FAIL' &&
+      (!note ||
+        evidenceIds.length < 1 ||
+        evidenceIds.length > 5 ||
+        new Set(evidenceIds).size !== evidenceIds.length)
+    )
+      throw new BadRequestException(
+        'Final QC FAIL requires a note and one to five distinct photos',
+      );
+
     const target = await this.repository.findTarget(attemptId);
     const order = await this.getLockedOrder(target, true);
+    const orderedIds = [...evidenceIds].sort();
+    let evidence: StoredQcEvidence[] | undefined;
+    if (result === 'FAIL') {
+      const results = await this.repository.listQcResults(target.attemptId);
+      const replay = results.find(
+        (item) =>
+          item.reviewerId === reviewerId &&
+          (!workOrderId || item.workOrderId === workOrderId.toLowerCase()) &&
+          item.evidence
+            .map((photo) => photo.evidenceId)
+            .sort()
+            .join(',') === orderedIds.join(','),
+      );
+      if (!replay) {
+        await this.repository.assertCanUploadEvidence(target, reviewerId);
+        evidence = await this.photos.finalize(
+          target.attemptId,
+          reviewerId,
+          orderedIds,
+        );
+      } else {
+        evidence = replay.evidence;
+      }
+    }
     const qcResultId = await this.repository.record(
       {
         attemptId,
@@ -104,7 +182,8 @@ export class FinalQcUseCases {
         reviewerId,
         result,
         checklist,
-        notes: notes?.trim() || undefined,
+        notes: note || undefined,
+        evidence,
       },
       target,
       order.status === 'IN_PRODUCTION',
@@ -156,7 +235,10 @@ export class FinalQcUseCases {
         );
       return this.applyScrap(input, actor, evidenceNote, materials);
     }
-    if (evidenceNote !== undefined || materials?.length)
+    if (
+      (disposition !== 'REWORK' && evidenceNote !== undefined) ||
+      materials?.length
+    )
       throw new BadRequestException(
         'Material write-off evidence is specific to SCRAP',
       );
@@ -165,12 +247,15 @@ export class FinalQcUseCases {
       typeof stepId === 'string' &&
       isUUID(stepId)
     ) {
+      const note = evidenceNote?.trim();
+      if (!note || note.length > 1000)
+        throw new BadRequestException('REWORK requires an evidence note');
       const target = await this.repository.findDispositionTarget(
         input.qcResultId,
       );
       const order = await this.getLockedOrder(target);
       return this.repository.applyDisposition(
-        { ...input, stepId: stepId.toLowerCase() },
+        { ...input, stepId: stepId.toLowerCase(), evidenceNote: note },
         target,
         order.status === 'IN_PRODUCTION',
       );

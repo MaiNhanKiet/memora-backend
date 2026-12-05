@@ -19,6 +19,9 @@ import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated
 import { WorkOrdersGrpcClient } from '../../clients/work-orders-grpc.client';
 import {
   ApiCreateWorkOrder,
+  ApiWorkOrderPlanningOptions,
+  ApiAuthorizeLaserExecution,
+  ApiRecordLaserExecution,
   ApiAssignWorkOrder,
   ApiListWorkOrder,
   ApiDetailsWorkOrder,
@@ -30,6 +33,9 @@ import {
 } from '../docs/work-orders.swagger';
 import {
   AssignWorkOrderDto,
+  WorkOrderPlanningOptionsQueryDto,
+  AuthorizeLaserExecutionDto,
+  RecordLaserExecutionDto,
   CreateWorkOrderDto,
   AssignedWorkOrdersQueryDto,
   CompleteProductionStepDto,
@@ -45,6 +51,52 @@ export class WorkOrdersController {
     private readonly workOrders: WorkOrdersGrpcClient,
     private readonly access: WorkOrderAccessService,
   ) {}
+
+  @Get('admin/production/routes')
+  @RequirePermissions(PERMISSIONS.PRODUCTION_PLAN)
+  @ApiWorkOrderPlanningOptions()
+  planningOptions(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Query() query: WorkOrderPlanningOptionsQueryDto,
+  ) {
+    return this.workOrders.listWorkOrderPlanningOptions({
+      actor: toVerifiedActor(user),
+      orderId: query.orderId,
+      ringItemId: query.ringItemId,
+    });
+  }
+
+  @Post('production/work-orders/:workOrderId/laser/authorize')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSIONS.LASER_OPERATE)
+  @ApiAuthorizeLaserExecution()
+  authorizeLaser(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('workOrderId', ParseUUIDPipe) workOrderId: string,
+    @Body() body: AuthorizeLaserExecutionDto,
+  ) {
+    return this.workOrders.authorizeLaserExecution({
+      actor: toVerifiedActor(user),
+      workOrderId,
+      stepId: body.stepId,
+    });
+  }
+
+  @Post('production/work-orders/:workOrderId/laser/executions')
+  @RequirePermissions(PERMISSIONS.LASER_OPERATE)
+  @ApiRecordLaserExecution()
+  recordLaser(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('workOrderId', ParseUUIDPipe) workOrderId: string,
+    @Body() body: RecordLaserExecutionDto,
+  ) {
+    return this.workOrders.recordLaserExecution({
+      ...body,
+      actor: toVerifiedActor(user),
+      workOrderId,
+    });
+  }
 
   @Get('admin/production/work-orders')
   @RequirePermissions(PERMISSIONS.PRODUCTION_PLAN)
@@ -106,6 +158,9 @@ export class WorkOrdersController {
       actor: toVerifiedActor(user),
       workOrderId: workOrderId.toLowerCase(),
       jewelerUserId: body.jewelerUserId.toLowerCase(),
+      ...(body.expectedAssignment === null
+        ? { expectUnassigned: true }
+        : { expectedAssignmentId: body.expectedAssignment.toLowerCase() }),
       reason: body.reason,
     });
   }

@@ -7,6 +7,8 @@ import {
   type ApplyFinalQcDispositionRequest,
   type ListFinalQcQueueRequest,
   type RecordFinalQcRequest,
+  type CreateFinalQcEvidenceUploadsRequest,
+  type ListAttemptFinalQcResultsRequest,
   type GetOrderFinalQcProofRequest,
   type ResolveProductionExceptionRequest,
 } from '@app/contracts';
@@ -26,6 +28,18 @@ export class FinalQcGrpcController implements ProductionServiceHandler {
   listFinalQcQueue(request: ListFinalQcQueueRequest) {
     requireUserActor(parseVerifiedActor(request.actor));
     return this.useCases.queue(request);
+  }
+
+  @GrpcMethod(PRODUCTION_SERVICE_NAME, 'CreateFinalQcEvidenceUploads')
+  createFinalQcEvidenceUploads(request: CreateFinalQcEvidenceUploadsRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    return this.useCases.createEvidenceUploads(request, actor.userId);
+  }
+
+  @GrpcMethod(PRODUCTION_SERVICE_NAME, 'ListAttemptFinalQcResults')
+  listAttemptFinalQcResults(request: ListAttemptFinalQcResultsRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.useCases.listAttemptResults(request);
   }
 
   @GrpcMethod(PRODUCTION_SERVICE_NAME, 'RecordFinalQc')

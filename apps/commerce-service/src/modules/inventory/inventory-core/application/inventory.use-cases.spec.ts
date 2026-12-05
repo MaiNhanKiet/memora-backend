@@ -17,6 +17,7 @@ import {
   ListCertifiedGemstoneAvailabilityUseCase,
 } from './certified-gemstone.use-cases';
 import { INVENTORY_REPOSITORY } from './inventory.repository';
+import { MATERIAL_ALLOCATION_PROOF } from './material-allocation-proof.port';
 import {
   AdjustInventoryUseCase,
   ListRingBlankStocksUseCase,
@@ -54,6 +55,8 @@ describe('Inventory Use Cases', () => {
     releaseInventory: jest.fn(),
   };
 
+  const readAllocationProof = jest.fn();
+
   const validUserId = '11111111-1111-4111-8111-111111111111';
 
   beforeEach(async () => {
@@ -71,6 +74,10 @@ describe('Inventory Use Cases', () => {
         ConsumeInventoryUseCase,
         ReleaseInventoryUseCase,
         { provide: INVENTORY_REPOSITORY, useValue: mockRepository },
+        {
+          provide: MATERIAL_ALLOCATION_PROOF,
+          useValue: { get: readAllocationProof },
+        },
       ],
     }).compile();
 
@@ -313,12 +320,23 @@ describe('Inventory Use Cases', () => {
         ...baseAlloc,
         status: 'ALLOCATED',
       });
+      const attemptId = '22222222-2222-4222-8222-222222222222';
+      const allocationId = '33333333-3333-4333-8333-333333333333';
+      const proof = { attemptId, ringItemId: baseAlloc.ringItemId };
+      readAllocationProof.mockResolvedValue(proof);
       const allocated = await allocateInventoryUseCase.execute({
         actor: { userId: validUserId },
-        allocationId: 'alloc-1',
-        productionAttemptId: 'pa-1',
+        allocationId,
+        productionAttemptId: attemptId,
       });
       expect(allocated.status).toBe('ALLOCATED');
+      expect(readAllocationProof).toHaveBeenCalledWith(attemptId);
+      expect(mockRepository.allocateInventory).toHaveBeenCalledWith({
+        allocationId,
+        productionAttemptId: attemptId,
+        allocatedByUserId: validUserId,
+        proof,
+      });
 
       mockRepository.consumeInventory.mockResolvedValue({
         ...baseAlloc,

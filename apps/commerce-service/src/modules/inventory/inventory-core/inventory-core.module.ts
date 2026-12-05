@@ -6,6 +6,7 @@ import {
   HoldInventoryUseCase,
   ReleaseInventoryUseCase,
   ReserveInventoryUseCase,
+  ExtendCertifiedGemstoneReservationUseCase,
 } from './application/allocation.use-cases';
 import {
   CreateCertifiedGemstoneUseCase,
@@ -21,9 +22,13 @@ import {
   ReceiveRingBlankStockUseCase,
 } from './application/stock-lot.use-cases';
 import { PrismaInventoryRepository } from './infrastructure/prisma-inventory.repository';
+import { OperationsGrpcModule } from '../../shared/operations-grpc/operations-grpc.module';
+import { MATERIAL_ALLOCATION_PROOF } from './application/material-allocation-proof.port';
+import { OperationsMaterialAllocationProofReader } from './infrastructure/operations-material-allocation-proof.adapter';
 import { InventoryGrpcController } from './presentation/inventory.grpc.controller';
 
 @Module({
+  imports: [OperationsGrpcModule],
   controllers: [InventoryGrpcController],
   providers: [
     ProductionMaterialsUseCases,
@@ -37,6 +42,11 @@ import { InventoryGrpcController } from './presentation/inventory.grpc.controlle
     AdjustInventoryUseCase,
     HoldInventoryUseCase,
     ReserveInventoryUseCase,
+    ExtendCertifiedGemstoneReservationUseCase,
+    {
+      provide: MATERIAL_ALLOCATION_PROOF,
+      useClass: OperationsMaterialAllocationProofReader,
+    },
     AllocateInventoryUseCase,
     ConsumeInventoryUseCase,
     ReleaseInventoryUseCase,

@@ -3,6 +3,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -34,6 +35,16 @@ export class CreateWorkOrderDto {
 }
 
 export class AssignWorkOrderDto {
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'Current assignment ID or null when unassigned',
+  })
+  @ValidateIf((_object, value: unknown) => value !== null)
+  @IsUUID()
+  expectedAssignment!: string | null;
+
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   jewelerUserId!: string;
@@ -75,6 +86,9 @@ export class ManagedWorkOrdersQueryDto {
   @ValidateIf((_object, value: unknown) => value !== undefined)
   @IsUUID()
   jewelerId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Visible to managers' })
+  activeAssignmentId?: string;
 
   @ApiPropertyOptional({ enum: ['true', 'false'] })
   @ValidateIf((_object, value: unknown) => value !== undefined)
@@ -192,6 +206,9 @@ export class ManagedWorkOrderSummaryDto {
 
   @ApiPropertyOptional({ format: 'uuid' })
   jewelerId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  activeAssignmentId?: string;
 
   @ApiProperty()
   openIncidentCount!: number;
@@ -407,4 +424,81 @@ export class ProductionStepResultDto {
 
   @ApiProperty()
   status!: string;
+}
+
+export class WorkOrderPlanningOptionsQueryDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() orderId!: string;
+  @ApiProperty({ format: 'uuid' }) @IsUUID() ringItemId!: string;
+}
+
+export class AuthorizeLaserExecutionDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() stepId!: string;
+}
+
+export class RecordLaserExecutionDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() authorizationId!: string;
+  @ApiProperty({ enum: ['SUCCESS', 'FAILED', 'ABORTED'] })
+  @IsIn(['SUCCESS', 'FAILED', 'ABORTED'])
+  result!: string;
+  @ApiPropertyOptional({ maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  machineCode?: string;
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  evidence?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  measuredDepthMm?: number;
+  @ApiPropertyOptional({ maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  depthMeasurementMethod?: string;
+}
+
+class PlannedRouteSkillDto {
+  @ApiProperty() skillCode!: string;
+  @ApiProperty() minLevel!: number;
+}
+
+class PlannedRouteStepDto {
+  @ApiProperty() code!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() sequenceNo!: number;
+  @ApiProperty({ type: [PlannedRouteSkillDto] })
+  requiredSkills!: PlannedRouteSkillDto[];
+  @ApiPropertyOptional() depthMeasurementRequired?: boolean;
+}
+class WorkOrderPlanningRouteDto {
+  @ApiProperty() routeId!: string;
+  @ApiProperty() routeCode!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() version!: number;
+  @ApiProperty({ type: [PlannedRouteStepDto] }) steps!: PlannedRouteStepDto[];
+  @ApiProperty({ type: [String] }) eligibleJewelerIds!: string[];
+}
+export class WorkOrderPlanningOptionsResponseDto {
+  @ApiProperty({ type: [WorkOrderPlanningRouteDto] })
+  routes!: WorkOrderPlanningRouteDto[];
+}
+export class LaserAuthorizationResponseDto {
+  @ApiProperty() authorizationId!: string;
+  @ApiProperty() expiresAt!: string;
+  @ApiProperty() packageId!: string;
+  @ApiProperty() profileId!: string;
+  @ApiProperty() machineCode!: string;
+  @ApiProperty() svgUrl!: string;
+  @ApiProperty() depthMeasurementRequired!: boolean;
+}
+export class LaserExecutionResponseDto {
+  @ApiProperty() executionId!: string;
+  @ApiProperty() stepId!: string;
+  @ApiProperty() result!: string;
+  @ApiPropertyOptional() exceptionId?: string;
 }

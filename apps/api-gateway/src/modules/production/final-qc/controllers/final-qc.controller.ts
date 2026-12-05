@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -20,12 +21,15 @@ import {
   ApiApplyFinalQcDisposition,
   ApiListFinalQcQueue,
   ApiRecordFinalQc,
+  ApiCreateFinalQcEvidenceUploads,
+  ApiListAttemptFinalQcResults,
   ApiResolveProductionException,
 } from '../docs/final-qc.swagger';
 import {
   ApplyFinalQcDispositionDto,
   FinalQcQueueQueryDto,
   RecordFinalQcDto,
+  FinalQcEvidenceUploadsDto,
   ResolveProductionExceptionDto,
 } from '../dto/final-qc.dto';
 
@@ -50,6 +54,34 @@ export class FinalQcController {
     });
   }
 
+  @Post('attempts/:attemptId/qc/evidence/uploads')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiCreateFinalQcEvidenceUploads()
+  uploadEvidence(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('attemptId', ParseUUIDPipe) attemptId: string,
+    @Body() body: FinalQcEvidenceUploadsDto,
+  ) {
+    return this.client.createFinalQcEvidenceUploads({
+      actor: toVerifiedActor(user),
+      attemptId,
+      files: body.files,
+    });
+  }
+
+  @Get('attempts/:attemptId/qc')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiListAttemptFinalQcResults()
+  history(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('attemptId', ParseUUIDPipe) attemptId: string,
+  ) {
+    return this.client.listAttemptFinalQcResults({
+      actor: toVerifiedActor(user),
+      attemptId,
+    });
+  }
+
   @Post('attempts/:attemptId/qc')
   @HttpCode(HttpStatus.OK)
   @ApiRecordFinalQc()
@@ -65,6 +97,7 @@ export class FinalQcController {
       result: body.result,
       checklist: body.checklist,
       notes: body.notes,
+      evidenceIds: body.evidenceIds,
     });
   }
 

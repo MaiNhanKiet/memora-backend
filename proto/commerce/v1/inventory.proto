@@ -5,6 +5,7 @@ package memora.commerce.v1;
 import "common/v1/actor.proto";
 
 service InventoryService {
+  rpc ExtendCertifiedGemstoneReservation (ExtendCertifiedGemstoneReservationRequest) returns (ExtendCertifiedGemstoneReservationResponse);
   rpc AllocateProductionMaterials (AllocateProductionMaterialsRequest) returns (ProductionMaterialAllocations);
   rpc ConsumeProductionMaterials (ConsumeProductionMaterialsRequest) returns (ProductionMaterialAllocations);
   rpc WriteOffProductionMaterials (WriteOffProductionMaterialsRequest) returns (WriteOffProductionMaterialsResponse);
@@ -307,4 +308,17 @@ message ReleaseInventoryRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string allocation_id = 2;
   string reason = 3;
+}
+
+message ExtendCertifiedGemstoneReservationRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string allocation_id = 2;
+  string requested_expires_at = 3;
+  string expected_expires_at = 4;
+  string reason = 5;
+}
+
+message ExtendCertifiedGemstoneReservationResponse {
+  AllocationResponse allocation = 1;
+  string maximum_expires_at = 2;
 }

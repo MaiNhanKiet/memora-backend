@@ -1,4 +1,14 @@
 import {
+  verifyLaserProfile,
+  storedLaserBinding,
+} from './laser-route-configuration';
+import type {
+  MaterialAllocationProof,
+  WorkOrderPlanningRoute,
+  RecordLaserExecutionRequest,
+} from '@app/contracts';
+import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -13,7 +23,7 @@ import type {
   ProductionWorkOrder,
 } from '@app/contracts';
 import { PRODUCTION_INCIDENT_TYPES } from '@app/contracts';
-import type { Prisma } from '../../../../../generated/prisma/client';
+import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import {
   matchesIncidentReport,
@@ -61,7 +71,7 @@ const WORK_DETAIL_INCLUDE = {
     where: { status: 'ACTIVE' },
     orderBy: [{ assigned_at: 'desc' }, { id: 'asc' }],
     take: 1,
-    select: { jeweler_user_id: true },
+    select: { id: true, jeweler_user_id: true },
   },
 } as const satisfies Prisma.work_ordersInclude;
 type WorkDetailRow = Prisma.work_ordersGetPayload<{
@@ -207,13 +217,27 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       ) {
         throw new ConflictException('An active Production Route is required');
       }
-      const steps = resolveProductionSteps(route.steps_json, ring);
+      const steps = resolveProductionSteps(route.steps_json, ring, !!engraving);
+      const binding = steps.find(({ laser }) => laser)?.laser;
+      const laser =
+        binding && engraving
+          ? {
+              ...binding,
+              ...(await verifyLaserProfile(
+                tx,
+                binding,
+                ring.personalizationPackage,
+                now,
+              )),
+              svgChecksum: engraving.svgChecksum,
+            }
+          : undefined;
       const checksum = createHash('sha256')
         // NONE rings keep the original input so existing checksums stay identical.
         .update(
           JSON.stringify(
             engraving
-              ? [lock.lock_hash, ring, engraving.placementHash]
+              ? [lock.lock_hash, ring, engraving.placementHash, laser]
               : [lock.lock_hash, ring],
           ),
         )
@@ -247,10 +271,12 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
             ...(engraving && {
               // laser_dxf_asset_key stays null: no DXF producer exists yet.
               laser_svg_asset_key: engraving.vectorAssetKey,
+              laser_process_profile_id: laser?.profileId,
               placement_snapshot_json: {
                 sourceType: engraving.sourceType,
                 placementHash: engraving.placementHash,
                 constraintsHash: engraving.constraintsHash,
+                ...(laser && { laser }),
                 ...engraving.placementSnapshot,
               },
               mapping_version: engraving.mappingVersion,
@@ -512,7 +538,10 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
               sequence_no: step.sequenceNo,
               step_code: step.code,
               step_name: step.name,
-              required_permission_code: 'PRODUCTION_STEP_EXECUTE',
+              required_permission_code:
+                step.code === 'LASER_ENGRAVE'
+                  ? 'LASER_OPERATE'
+                  : 'PRODUCTION_STEP_EXECUTE',
               required_skills_snapshot_json: step.requiredSkills.map(
                 (skill) => ({ ...skill }),
               ),
@@ -628,11 +657,448 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     return recovery;
   }
 
+  async findLaserAssetKey(
+    workOrderId: string,
+    jewelerId: string,
+  ): Promise<string> {
+    const work = await this.prisma.work_orders.findFirst({
+      where: {
+        id: workOrderId,
+        claim_id: null,
+        work_order_assignments: {
+          some: { jeweler_user_id: jewelerId, status: 'ACTIVE' },
+        },
+      },
+      select: {
+        production_packages: { select: { laser_svg_asset_key: true } },
+      },
+    });
+    if (!work?.production_packages?.laser_svg_asset_key)
+      throw new NotFoundException('Locked engraving asset not found');
+    return work.production_packages.laser_svg_asset_key;
+  }
+
+  async authorizeLaserExecution(
+    workOrderId: string,
+    stepId: string,
+    jewelerId: string,
+    svgChecksum: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const work = await this.lockWork(tx, workOrderId, jewelerId);
+      const step = this.requireStep(work, stepId);
+      if (step.step_code !== 'LASER_ENGRAVE' || step.status === 'COMPLETED') {
+        throw new ConflictException('The laser step is not open');
+      }
+      await this.step(tx, work, stepId, jewelerId, undefined, true);
+      const { pkg, laser } = await this.requireLockedLaser(
+        tx,
+        work,
+        svgChecksum,
+      );
+      const snapshot = this.stepData(step);
+      const pending = snapshot.laserAuthorization;
+      const now = new Date();
+      const existing =
+        pending &&
+        typeof pending === 'object' &&
+        !Array.isArray(pending) &&
+        typeof pending.id === 'string' &&
+        typeof pending.expiresAt === 'string' &&
+        pending.jewelerId === jewelerId &&
+        Date.parse(pending.expiresAt) > now.getTime()
+          ? { id: pending.id, expiresAt: pending.expiresAt }
+          : undefined;
+      const authorizationId = existing?.id ?? randomUUID();
+      const expiresAt =
+        existing?.expiresAt ??
+        new Date(now.getTime() + 30 * 60 * 1000).toISOString();
+      if (!existing) {
+        await tx.work_order_steps.update({
+          where: { id: stepId },
+          data: {
+            step_data_json: {
+              ...snapshot,
+              laserAuthorization: {
+                id: authorizationId,
+                jewelerId,
+                issuedAt: now.toISOString(),
+                expiresAt,
+              },
+            },
+          },
+        });
+      }
+      return {
+        authorizationId,
+        expiresAt,
+        packageId: pkg.id,
+        profileId: laser.profileId,
+        machineCode: laser.machineCode,
+        depthMeasurementRequired: laser.depthMeasurementRequired,
+      };
+    });
+  }
+
+  async recordLaserExecution(
+    request: RecordLaserExecutionRequest,
+    jewelerId: string,
+    svgChecksum: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const work = await this.lockWork(tx, request.workOrderId, jewelerId);
+      const existing = await tx.laser_executions.findUnique({
+        where: { id: request.authorizationId },
+        include: { work_order_steps: { select: { work_order_id: true } } },
+      });
+      const report = {
+        requestedResult: request.result,
+        evidence: request.evidence ?? null,
+        depthMm: request.measuredDepthMm ?? null,
+        method: request.depthMeasurementMethod ?? null,
+      };
+      if (existing) {
+        const original = existing.execution_metadata_json;
+        if (
+          existing.work_order_steps.work_order_id !== work.id ||
+          existing.operator_user_id !== jewelerId ||
+          (request.machineCode &&
+            request.machineCode !== existing.machine_code) ||
+          !original ||
+          typeof original !== 'object' ||
+          Array.isArray(original) ||
+          !Object.entries(report).every(
+            ([key, value]) => original[key] === value,
+          )
+        ) {
+          throw new ConflictException(
+            'Laser authorization already has a different result',
+          );
+        }
+        return {
+          executionId: existing.id,
+          stepId: existing.work_order_step_id,
+          result: existing.result,
+          ...(existing.result !== 'SUCCESS' && { exceptionId: existing.id }),
+        };
+      }
+
+      const step = work.work_order_steps.find((candidate) => {
+        const value = this.stepData(candidate).laserAuthorization;
+        return (
+          value &&
+          typeof value === 'object' &&
+          !Array.isArray(value) &&
+          value.id === request.authorizationId
+        );
+      });
+      if (!step || step.step_code !== 'LASER_ENGRAVE')
+        throw new ConflictException('Laser authorization not found');
+      const { laserAuthorization, ...stepData } = this.stepData(step);
+      if (
+        !laserAuthorization ||
+        typeof laserAuthorization !== 'object' ||
+        Array.isArray(laserAuthorization) ||
+        laserAuthorization.jewelerId !== jewelerId ||
+        typeof laserAuthorization.issuedAt !== 'string' ||
+        typeof laserAuthorization.expiresAt !== 'string' ||
+        Date.parse(laserAuthorization.expiresAt) <= Date.now()
+      ) {
+        throw new ConflictException(
+          'Laser authorization expired or belongs to another operator',
+        );
+      }
+      await this.step(tx, work, step.id, jewelerId, undefined, true);
+      const { pkg, laser } = await this.requireLockedLaser(
+        tx,
+        work,
+        svgChecksum,
+      );
+      if (request.machineCode && request.machineCode !== laser.machineCode)
+        throw new ConflictException(
+          'Laser machine does not match the production package',
+        );
+      const depth = request.measuredDepthMm;
+      if (
+        request.result === 'SUCCESS' &&
+        laser.depthMeasurementRequired &&
+        depth === undefined
+      ) {
+        throw new BadRequestException(
+          'The approved procedure requires a depth measurement',
+        );
+      }
+      const outsideTolerance =
+        depth !== undefined &&
+        (depth > laser.maximumSafeDepthMm ||
+          new Prisma.Decimal(depth)
+            .minus(laser.expectedDepthMm)
+            .abs()
+            .gt(laser.depthToleranceMm));
+      const result =
+        outsideTolerance && request.result === 'SUCCESS'
+          ? 'FAILED'
+          : request.result;
+      const now = new Date();
+      await tx.laser_executions.create({
+        data: {
+          id: request.authorizationId,
+          work_order_step_id: step.id,
+          ring_item_id: work.ring_item_id,
+          production_package_id: pkg.id,
+          operator_user_id: jewelerId,
+          machine_code: laser.machineCode,
+          laser_process_profile_id: laser.profileId,
+          file_checksum: svgChecksum,
+          measured_depth_mm: depth,
+          depth_measurement_method: request.depthMeasurementMethod,
+          started_at: new Date(laserAuthorization.issuedAt),
+          completed_at: now,
+          result,
+          error_note:
+            result !== 'SUCCESS'
+              ? outsideTolerance
+                ? 'Measured depth outside approved limits'
+                : request.evidence
+              : undefined,
+          execution_metadata_json: report,
+        },
+      });
+      if (result === 'SUCCESS') {
+        await tx.work_order_steps.update({
+          where: { id: step.id },
+          data: {
+            status: 'COMPLETED',
+            started_at: new Date(laserAuthorization.issuedAt),
+            completed_at: now,
+            performed_by_user_id: jewelerId,
+            result: 'SUCCESS',
+            note: request.evidence,
+            step_data_json: {
+              ...stepData,
+              laserExecutionId: request.authorizationId,
+            },
+          },
+        });
+        return {
+          executionId: request.authorizationId,
+          stepId: step.id,
+          result,
+        };
+      }
+      await tx.production_exceptions.create({
+        data: {
+          id: request.authorizationId,
+          work_order_id: work.id,
+          work_order_step_id: step.id,
+          production_attempt_id: work.production_attempt_id,
+          exception_type: outsideTolerance ? 'TOLERANCE_FAIL' : 'OTHER',
+          reason: outsideTolerance
+            ? 'Laser measurement is outside the approved limits'
+            : (request.evidence ?? 'Laser execution did not complete'),
+          requested_by_user_id: jewelerId,
+          status: 'PENDING',
+        },
+      });
+      await tx.work_order_steps.update({
+        where: { id: step.id },
+        data: { step_data_json: stepData },
+      });
+      return {
+        executionId: request.authorizationId,
+        stepId: step.id,
+        result,
+        exceptionId: request.authorizationId,
+      };
+    });
+  }
+
+  private async requireLockedLaser(
+    tx: Prisma.TransactionClient,
+    work: WorkRow,
+    svgChecksum: string,
+  ) {
+    const pkg = work.production_packages;
+    if (!pkg?.laser_svg_asset_key || !pkg.laser_process_profile_id)
+      throw new ConflictException(
+        'The locked package has no approved laser configuration',
+      );
+    const snapshot = pkg.placement_snapshot_json;
+    if (
+      !snapshot ||
+      typeof snapshot !== 'object' ||
+      Array.isArray(snapshot) ||
+      typeof snapshot.sourceType !== 'string'
+    ) {
+      throw new ConflictException(
+        'The locked engraving snapshot is unavailable',
+      );
+    }
+    const laser = storedLaserBinding(snapshot.laser);
+    if (
+      laser.svgChecksum !== svgChecksum ||
+      laser.profileId !== pkg.laser_process_profile_id ||
+      laser.templateVariantId !== pkg.template_variant_id
+    )
+      throw new ConflictException(
+        'Laser file or profile has changed since the production lock',
+      );
+    const current = await verifyLaserProfile(
+      tx,
+      laser,
+      snapshot.sourceType,
+      new Date(),
+    );
+    if (
+      current.profileVersion !== laser.profileVersion ||
+      current.expectedDepthMm !== laser.expectedDepthMm ||
+      current.depthToleranceMm !== laser.depthToleranceMm
+    ) {
+      throw new ConflictException('The approved laser profile has changed');
+    }
+    return { pkg, laser };
+  }
+
+  async listPlanningRoutes(
+    orderId: string,
+    confirmationId: string,
+    ring: ProductionOrderRing,
+  ) {
+    const lock = await this.prisma.design_locks.findFirst({
+      where: {
+        order_id: orderId,
+        status: 'ACTIVE',
+        final_confirmation_id: confirmationId,
+        design_lock_items: {
+          some: {
+            ring_item_id: ring.ringItemId,
+            ring_item_version_id: ring.ringItemVersionId,
+          },
+        },
+      },
+      select: { id: true },
+    });
+    if (!lock)
+      throw new ConflictException('The authorized Production Lock is missing');
+    const now = new Date();
+    const [routes, skills] = await Promise.all([
+      this.prisma.production_routes.findMany({
+        where: {
+          ring_template_id: ring.ringTemplateId,
+          status: 'ACTIVE',
+          AND: [
+            {
+              OR: [{ effective_from: null }, { effective_from: { lte: now } }],
+            },
+            { OR: [{ effective_to: null }, { effective_to: { gt: now } }] },
+          ],
+        },
+        orderBy: [{ route_code: 'asc' }, { version_no: 'desc' }],
+      }),
+      this.prisma.jeweler_skills.findMany({
+        where: {
+          active: true,
+          verified_at: { not: null },
+          OR: [{ expires_at: null }, { expires_at: { gt: now } }],
+        },
+        select: { jeweler_user_id: true, skill_code: true, level: true },
+      }),
+    ]);
+    const byJeweler = new Map<string, Map<string, number>>();
+    for (const skill of skills) {
+      const known =
+        byJeweler.get(skill.jeweler_user_id) ?? new Map<string, number>();
+      known.set(
+        skill.skill_code,
+        Math.max(skill.level, known.get(skill.skill_code) ?? 0),
+      );
+      byJeweler.set(skill.jeweler_user_id, known);
+    }
+    const result: WorkOrderPlanningRoute[] = [];
+    for (const row of routes) {
+      try {
+        const needsLaser = ['FINGERPRINT', 'SOUNDWAVE'].includes(
+          ring.personalizationPackage ?? '',
+        );
+        const steps = resolveProductionSteps(row.steps_json, ring, needsLaser);
+        const laser = steps.find((step) => step.laser)?.laser;
+        if (laser) {
+          await verifyLaserProfile(
+            this.prisma,
+            laser,
+            ring.personalizationPackage,
+            now,
+          );
+        }
+        const required = steps.flatMap((step) => step.requiredSkills);
+        result.push({
+          routeId: row.id,
+          routeCode: row.route_code,
+          name: row.name,
+          version: row.version_no,
+          steps: steps.map(
+            ({ code, name, sequenceNo, requiredSkills, laser }) => ({
+              code,
+              name,
+              sequenceNo,
+              requiredSkills,
+              depthMeasurementRequired: laser?.depthMeasurementRequired,
+            }),
+          ),
+          eligibleJewelerIds: [...byJeweler]
+            .filter(([, known]) =>
+              required.every(
+                ({ skillCode, minLevel }) =>
+                  (known.get(skillCode) ?? 0) >= minLevel,
+              ),
+            )
+            .map(([id]) => id)
+            .sort(),
+        });
+      } catch (error) {
+        if (!(error instanceof ConflictException)) throw error;
+      }
+    }
+    return result;
+  }
+
+  async getMaterialAllocationProof(
+    attemptId: string,
+  ): Promise<MaterialAllocationProof> {
+    const [proof] = await this.prisma.$queryRaw<MaterialAllocationProof[]>`
+      SELECT w.order_id AS "orderId", w.ring_item_id AS "ringItemId",
+        p.ring_item_version_id AS "ringItemVersionId", l.id AS "lockId",
+        l.final_confirmation_id AS "finalConfirmationId", a.id AS "attemptId",
+        (a.status = 'CREATED' AND w.status IN ('PLANNED', 'ASSIGNED')) AS "openForAllocation"
+      FROM production.production_attempts a
+      JOIN production.work_orders w ON w.production_attempt_id = a.id AND w.ring_item_id = a.ring_item_id
+      JOIN production.production_packages p ON p.id = w.production_package_id AND p.ring_item_id = w.ring_item_id
+      JOIN production.design_locks l ON l.id = p.design_lock_id AND l.order_id = w.order_id
+      JOIN production.design_lock_items i ON i.design_lock_id = l.id AND i.ring_item_id = w.ring_item_id
+        AND i.ring_item_version_id = p.ring_item_version_id
+      WHERE a.id = ${attemptId}::uuid AND a.claim_id IS NULL AND w.claim_id IS NULL
+        AND ((a.status = 'CREATED' AND w.status IN ('PLANNED', 'ASSIGNED'))
+          OR (a.status = 'IN_PROGRESS' AND w.status = 'IN_PROGRESS'))
+        AND l.status = 'ACTIVE' AND p.status = 'CURRENT'
+        AND NOT EXISTS (
+          SELECT 1 FROM production.production_attempts newer
+          WHERE newer.ring_item_id = a.ring_item_id AND newer.claim_id IS NULL AND newer.attempt_no > a.attempt_no
+        )
+      ORDER BY w.created_at DESC, w.id DESC LIMIT 1
+    `;
+    if (!proof)
+      throw new ConflictException(
+        'Production attempt is not open for material allocation',
+      );
+    return proof;
+  }
+
   assign(
     workOrderId: string,
     jewelerId: string,
     managerId: string,
-    reason?: string,
+    reason: string | undefined,
+    expectedAssignment: string | null,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const work = await this.lockWork(tx, workOrderId);
@@ -645,6 +1111,9 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       const active = await tx.work_order_assignments.findFirst({
         where: { work_order_id: work.id, status: 'ACTIVE' },
       });
+      if ((active?.id ?? null) !== expectedAssignment) {
+        throw new ConflictException('Work Order assignment changed');
+      }
       if (active?.jeweler_user_id === jewelerId)
         return this.assignment(active.id, active.assigned_at);
       if (active) {
@@ -782,6 +1251,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         status: row.status,
         createdAt: row.created_at.toISOString(),
         jewelerId: row.work_order_assignments[0]?.jeweler_user_id,
+        activeAssignmentId: row.work_order_assignments[0]?.id,
         openIncidentCount: row._count.production_exceptions,
       })),
       page,
@@ -1021,6 +1491,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         routeId: work.production_route_id,
         routeVersion: work.route_version_no,
         jewelerId: work.work_order_assignments[0]?.jeweler_user_id,
+        activeAssignmentId: work.work_order_assignments[0]?.id,
       }),
     };
   }
@@ -1277,8 +1748,13 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     stepId: string,
     jewelerId: string,
     notes?: string,
+    allowLaser = false,
   ): Promise<StepWork> {
     const step = this.requireStep(work, stepId);
+    if (step.step_code === 'LASER_ENGRAVE' && !allowLaser)
+      throw new ConflictException(
+        'Record the authorized laser execution to complete this step',
+      );
     const result = {
       orderId: work.order_id,
       ringItemId: work.ring_item_id,

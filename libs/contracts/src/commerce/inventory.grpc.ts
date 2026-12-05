@@ -209,7 +209,24 @@ export interface ReleaseInventoryRequest {
   reason?: string;
 }
 
+export interface ExtendCertifiedGemstoneReservationRequest {
+  actor: VerifiedActor;
+  allocationId: string;
+  requestedExpiresAt: string;
+  expectedExpiresAt: string;
+  reason: string;
+}
+
+export interface ExtendCertifiedGemstoneReservationResponse {
+  allocation: AllocationResponse;
+  maximumExpiresAt: string;
+}
+
 export interface InventoryServiceClient {
+  extendCertifiedGemstoneReservation(
+    request: ExtendCertifiedGemstoneReservationRequest,
+    metadata?: Metadata,
+  ): Observable<ExtendCertifiedGemstoneReservationResponse>;
   allocateProductionMaterials(
     request: AllocateProductionMaterialsRequest,
     metadata?: Metadata,
@@ -382,6 +399,9 @@ export interface ProductionMaterialAllocations {
 }
 
 export interface InventoryServiceHandler {
+  extendCertifiedGemstoneReservation(
+    request: ExtendCertifiedGemstoneReservationRequest,
+  ): Promise<ExtendCertifiedGemstoneReservationResponse>;
   allocateProductionMaterials(
     request: AllocateProductionMaterialsRequest,
   ): Promise<ProductionMaterialAllocations>;

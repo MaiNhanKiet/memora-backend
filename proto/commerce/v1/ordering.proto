@@ -109,6 +109,8 @@ message ProductionOrderRing {
   double standard_size = 5;
   double target_size = 6;
   repeated ProductionOrderGemstone gemstones = 7;
+  optional string material_id = 8;
+  optional string personalization_package = 9;
 }
 
 message ProductionOrderGemstone {

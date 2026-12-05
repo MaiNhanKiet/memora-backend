@@ -19,6 +19,8 @@ export interface ProductionOrderRing {
   standardSize: number;
   targetSize: number;
   gemstones?: ProductionOrderGemstone[];
+  materialId?: string;
+  personalizationPackage?: string;
 }
 
 export interface ProductionOrderGemstone {

@@ -59,6 +59,8 @@ export interface AssignWorkOrderRequest {
   workOrderId: string;
   jewelerUserId: string;
   reason?: string;
+  expectedAssignmentId?: string;
+  expectUnassigned?: boolean;
 }
 
 export interface WorkOrderAssignmentResponse {
@@ -105,6 +107,7 @@ export interface ManagedWorkOrderSummary {
   attemptId: string;
   status: string;
   jewelerId?: string;
+  activeAssignmentId?: string;
   openIncidentCount: number;
   createdAt: string;
 }
@@ -192,6 +195,7 @@ export interface ProductionWorkOrder {
   routeVersion?: number;
   jewelerId?: string;
   engraving?: ProductionEngraving;
+  activeAssignmentId?: string;
 }
 
 export interface ProductionEngravingPlacement {
@@ -237,7 +241,27 @@ export interface WorkOrderStepResponse {
 
 export const PRODUCTION_LOCK_SERVICE_NAME = 'ProductionLockService';
 
+export interface GetProductionLockRequest {
+  actor: VerifiedActor;
+  orderId: string;
+}
+
+export interface ProductionLockDetail {
+  orderId: string;
+  lockId: string;
+  lockVersion: number;
+  status: string;
+  lockedAt: string;
+  finalConfirmationId: string;
+  quoteId: string;
+  items: ProductionVersionRef[];
+}
+
 export interface ProductionLockServiceClient {
+  getProductionLock(
+    request: GetProductionLockRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionLockDetail>;
   createProductionLock(
     request: CreateProductionLockRequest,
     metadata?: Metadata,
@@ -249,6 +273,9 @@ export interface ProductionLockServiceClient {
 }
 
 export interface ProductionLockServiceHandler {
+  getProductionLock(
+    request: GetProductionLockRequest,
+  ): Promise<ProductionLockDetail>;
   createProductionLock(
     request: CreateProductionLockRequest,
   ): Promise<ProductionLockProof>;
@@ -259,7 +286,90 @@ export interface ProductionLockServiceHandler {
 
 export const WORK_ORDERS_SERVICE_NAME = 'WorkOrdersService';
 
+export interface GetMaterialAllocationProofRequest {
+  attemptId: string;
+}
+
+export interface MaterialAllocationProof {
+  orderId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+  lockId: string;
+  finalConfirmationId: string;
+  attemptId: string;
+  openForAllocation: boolean;
+}
+
+export interface ListWorkOrderPlanningOptionsRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+}
+export interface WorkOrderPlanningRoute {
+  routeId: string;
+  routeCode: string;
+  name: string;
+  version: number;
+  steps: {
+    code: string;
+    name: string;
+    sequenceNo: number;
+    requiredSkills: { skillCode: string; minLevel: number }[];
+    depthMeasurementRequired?: boolean;
+  }[];
+  eligibleJewelerIds: string[];
+}
+export interface ListWorkOrderPlanningOptionsResponse {
+  routes: WorkOrderPlanningRoute[];
+}
+export interface AuthorizeLaserExecutionRequest {
+  actor: VerifiedActor;
+  workOrderId: string;
+  stepId: string;
+}
+export interface AuthorizeLaserExecutionResponse {
+  authorizationId: string;
+  expiresAt: string;
+  packageId: string;
+  profileId: string;
+  machineCode: string;
+  svgUrl: string;
+  depthMeasurementRequired: boolean;
+}
+export interface RecordLaserExecutionRequest {
+  actor: VerifiedActor;
+  workOrderId: string;
+  authorizationId: string;
+  result: string;
+  machineCode?: string;
+  evidence?: string;
+  measuredDepthMm?: number;
+  depthMeasurementMethod?: string;
+}
+export interface RecordLaserExecutionResponse {
+  executionId: string;
+  stepId: string;
+  result: string;
+  exceptionId?: string;
+}
+
 export interface WorkOrdersServiceClient {
+  listWorkOrderPlanningOptions(
+    request: ListWorkOrderPlanningOptionsRequest,
+    metadata?: Metadata,
+  ): Observable<ListWorkOrderPlanningOptionsResponse>;
+  authorizeLaserExecution(
+    request: AuthorizeLaserExecutionRequest,
+    metadata?: Metadata,
+  ): Observable<AuthorizeLaserExecutionResponse>;
+  recordLaserExecution(
+    request: RecordLaserExecutionRequest,
+    metadata?: Metadata,
+  ): Observable<RecordLaserExecutionResponse>;
+  getMaterialAllocationProof(
+    request: GetMaterialAllocationProofRequest,
+    metadata?: Metadata,
+  ): Observable<MaterialAllocationProof>;
   createWorkOrder(
     request: CreateWorkOrderRequest,
     metadata?: Metadata,
@@ -303,6 +413,18 @@ export interface WorkOrdersServiceClient {
 }
 
 export interface WorkOrdersServiceHandler {
+  listWorkOrderPlanningOptions(
+    request: ListWorkOrderPlanningOptionsRequest,
+  ): Promise<ListWorkOrderPlanningOptionsResponse>;
+  authorizeLaserExecution(
+    request: AuthorizeLaserExecutionRequest,
+  ): Promise<AuthorizeLaserExecutionResponse>;
+  recordLaserExecution(
+    request: RecordLaserExecutionRequest,
+  ): Promise<RecordLaserExecutionResponse>;
+  getMaterialAllocationProof(
+    request: GetMaterialAllocationProofRequest,
+  ): Promise<MaterialAllocationProof>;
   createWorkOrder(
     request: CreateWorkOrderRequest,
   ): Promise<ProductionWorkOrder>;
@@ -448,6 +570,7 @@ export interface RecordFinalQcRequest {
   checklist: FinalQcChecklist;
   notes?: string;
   workOrderId?: string;
+  evidenceIds?: string[];
 }
 export interface RecordFinalQcResponse {
   qcResultId: string;
@@ -490,7 +613,51 @@ export interface GetOrderFinalQcProofResponse {
   lockId?: string;
   items?: FinalQcProofItem[];
 }
+export interface CreateFinalQcEvidenceUploadsRequest {
+  actor: VerifiedActor;
+  attemptId: string;
+  files: { contentType: string; sizeBytes: number }[];
+}
+export interface CreateFinalQcEvidenceUploadsResponse {
+  uploads: {
+    evidenceId: string;
+    uploadUrl: string;
+    uploadHeaders: Record<string, string>;
+    expiresAt: string;
+  }[];
+}
+export interface ListAttemptFinalQcResultsRequest {
+  actor: VerifiedActor;
+  attemptId: string;
+}
+export interface FinalQcEvidenceView {
+  evidenceId: string;
+  contentType: string;
+  sizeBytes: number;
+  url: string;
+}
+export interface AttemptFinalQcResult {
+  qcResultId: string;
+  workOrderId: string;
+  result: string;
+  checklist: FinalQcChecklist;
+  notes?: string;
+  inspectedAt: string;
+  disposition?: string;
+  evidence: FinalQcEvidenceView[];
+  reworkEvidenceNote?: string;
+}
+export interface ListAttemptFinalQcResultsResponse {
+  results: AttemptFinalQcResult[];
+}
+
 export interface ProductionServiceHandler {
+  createFinalQcEvidenceUploads(
+    request: CreateFinalQcEvidenceUploadsRequest,
+  ): Promise<CreateFinalQcEvidenceUploadsResponse>;
+  listAttemptFinalQcResults(
+    request: ListAttemptFinalQcResultsRequest,
+  ): Promise<ListAttemptFinalQcResultsResponse>;
   listFinalQcQueue(
     request: ListFinalQcQueueRequest,
   ): Promise<ListFinalQcQueueResponse>;
@@ -507,6 +674,14 @@ export interface ProductionServiceHandler {
 }
 
 export interface ProductionServiceClient {
+  createFinalQcEvidenceUploads(
+    request: CreateFinalQcEvidenceUploadsRequest,
+    metadata?: Metadata,
+  ): Observable<CreateFinalQcEvidenceUploadsResponse>;
+  listAttemptFinalQcResults(
+    request: ListAttemptFinalQcResultsRequest,
+    metadata?: Metadata,
+  ): Observable<ListAttemptFinalQcResultsResponse>;
   listFinalQcQueue(
     request: ListFinalQcQueueRequest,
     metadata?: Metadata,

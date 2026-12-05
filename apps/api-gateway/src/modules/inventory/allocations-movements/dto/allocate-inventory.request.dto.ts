@@ -1,5 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsUUID } from 'class-validator';
+import {
+  IsISO8601,
+  IsNotEmpty,
+  IsString,
+  MaxLength,
+  IsUUID,
+} from 'class-validator';
 
 export class AllocateInventoryBodyDto {
   @ApiProperty({
@@ -8,4 +14,20 @@ export class AllocateInventoryBodyDto {
   })
   @IsUUID()
   productionAttemptId!: string;
+}
+
+export class ExtendCertifiedGemstoneReservationDto {
+  @ApiProperty({ format: 'date-time' })
+  @IsISO8601({ strict: true })
+  requestedExpiresAt!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  @IsISO8601({ strict: true })
+  expectedExpiresAt!: string;
+
+  @ApiProperty({ maxLength: 1000 })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  reason!: string;
 }

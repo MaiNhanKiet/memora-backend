@@ -6,6 +6,10 @@ import {
   type WorkOrdersServiceHandler,
   type CreateWorkOrderRequest,
   type AssignWorkOrderRequest,
+  type AuthorizeLaserExecutionRequest,
+  type ListWorkOrderPlanningOptionsRequest,
+  type RecordLaserExecutionRequest,
+  type GetMaterialAllocationProofRequest,
   type ListAssignedWorkOrdersRequest,
   type ListManagedWorkOrdersRequest,
   type ReportProductionExceptionRequest,
@@ -13,6 +17,7 @@ import {
   type CompleteWorkOrderStepRequest,
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
+import { WorkOrderLaserUseCases } from '../application/work-order-laser.use-cases';
 import { WorkOrderPlanningUseCases } from '../application/work-order-planning.use-cases';
 import { WorkOrderExecutionUseCases } from '../application/work-order-execution.use-cases';
 import { WorkOrderManagementUseCases } from '../application/work-order-management.use-cases';
@@ -22,9 +27,28 @@ import { WorkOrderManagementUseCases } from '../application/work-order-managemen
 export class WorkOrdersGrpcController implements WorkOrdersServiceHandler {
   constructor(
     private readonly planning: WorkOrderPlanningUseCases,
+    private readonly laser: WorkOrderLaserUseCases,
     private readonly execution: WorkOrderExecutionUseCases,
     private readonly management: WorkOrderManagementUseCases,
   ) {}
+
+  @GrpcMethod(WORK_ORDERS_SERVICE_NAME, 'ListWorkOrderPlanningOptions')
+  listWorkOrderPlanningOptions(request: ListWorkOrderPlanningOptionsRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.planning.listPlanningOptions(request);
+  }
+
+  @GrpcMethod(WORK_ORDERS_SERVICE_NAME, 'AuthorizeLaserExecution')
+  authorizeLaserExecution(request: AuthorizeLaserExecutionRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    return this.laser.authorize(request, actor.userId);
+  }
+
+  @GrpcMethod(WORK_ORDERS_SERVICE_NAME, 'RecordLaserExecution')
+  recordLaserExecution(request: RecordLaserExecutionRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    return this.laser.record(request, actor.userId);
+  }
 
   @GrpcMethod(WORK_ORDERS_SERVICE_NAME, 'CreateWorkOrder')
   createWorkOrder(request: CreateWorkOrderRequest) {
@@ -33,6 +57,11 @@ export class WorkOrdersGrpcController implements WorkOrdersServiceHandler {
       requireUserActor(parseVerifiedActor(request.actor)).userId,
     );
   }
+  @GrpcMethod(WORK_ORDERS_SERVICE_NAME, 'GetMaterialAllocationProof')
+  getMaterialAllocationProof(request: GetMaterialAllocationProofRequest) {
+    return this.planning.getMaterialAllocationProof(request.attemptId);
+  }
+
   @GrpcMethod(WORK_ORDERS_SERVICE_NAME, 'AssignWorkOrder')
   assignWorkOrder(request: AssignWorkOrderRequest) {
     return this.planning.assign(

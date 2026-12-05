@@ -24,6 +24,7 @@ import type {
   ReceiveRingBlankStockRequest,
   ReleaseInventoryRequest,
   ReserveInventoryRequest,
+  ExtendCertifiedGemstoneReservationRequest,
   StockLotResponse,
 } from '@app/contracts';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
@@ -34,6 +35,7 @@ import {
   HoldInventoryUseCase,
   ReleaseInventoryUseCase,
   ReserveInventoryUseCase,
+  ExtendCertifiedGemstoneReservationUseCase,
 } from '../application/allocation.use-cases';
 import {
   CreateCertifiedGemstoneUseCase,
@@ -53,6 +55,7 @@ import {
 @UseGuards(CommerceInternalGrpcAuthGuard)
 export class InventoryGrpcController implements InventoryServiceHandler {
   constructor(
+    private readonly extendReservationUseCase: ExtendCertifiedGemstoneReservationUseCase,
     private readonly productionMaterials: ProductionMaterialsUseCases,
     private readonly listRingBlankStocksUseCase: ListRingBlankStocksUseCase,
     private readonly receiveRingBlankStockUseCase: ReceiveRingBlankStockUseCase,
@@ -148,6 +151,13 @@ export class InventoryGrpcController implements InventoryServiceHandler {
     request: ReserveInventoryRequest,
   ): Promise<AllocationResponse> {
     return this.reserveInventoryUseCase.execute(request);
+  }
+
+  @GrpcMethod('InventoryService', 'ExtendCertifiedGemstoneReservation')
+  extendCertifiedGemstoneReservation(
+    request: ExtendCertifiedGemstoneReservationRequest,
+  ) {
+    return this.extendReservationUseCase.execute(request);
   }
 
   @GrpcMethod('InventoryService', 'AllocateInventory')

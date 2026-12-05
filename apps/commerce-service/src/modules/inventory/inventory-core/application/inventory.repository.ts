@@ -1,3 +1,4 @@
+import type { MaterialAllocationProof } from '@app/contracts';
 import type {
   AllocateProductionMaterialsRequest,
   ConsumeProductionMaterialsRequest,
@@ -196,7 +197,16 @@ export interface InventoryRepository {
     allocatedByUserId: string;
   }): Promise<AllocationRecord>;
 
+  extendCertifiedReservation(input: {
+    allocationId: string;
+    requestedAt: Date;
+    expectedAt: Date;
+    reason: string;
+    actorId: string;
+  }): Promise<{ allocation: AllocationRecord; maximumExpiresAt: Date }>;
+
   allocateInventory(params: {
+    proof: MaterialAllocationProof;
     allocationId: string;
     productionAttemptId: string;
     allocatedByUserId: string;

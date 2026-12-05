@@ -7,6 +7,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import type {
   AllocateProductionMaterialsRequest,
+  MaterialAllocationProof,
   CertifiedStoneAllocationProof,
   PostScrapAllocation,
   ConsumeProductionMaterialsRequest,
@@ -203,7 +204,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
       });
       const version =
         item?.ring_item_versions_ring_items_current_version_idToring_item_versions;
-      if (version?.personalization_package !== 'NONE')
+      if (!version || (recovery && version.personalization_package !== 'NONE'))
         throw new ConflictException(
           'Ring is not authorized for material allocation',
         );
@@ -1519,19 +1520,195 @@ export class PrismaInventoryRepository implements InventoryRepository {
     return toAllocationRecord(row);
   }
 
+  async extendCertifiedReservation(input: {
+    allocationId: string;
+    requestedAt: Date;
+    expectedAt: Date;
+    reason: string;
+    actorId: string;
+  }): Promise<{ allocation: AllocationRecord; maximumExpiresAt: Date }> {
+    return this.prisma.$transaction(async (tx) => {
+      const [order] = await tx.$queryRaw<{ status: string }[]>`
+        SELECT o.status FROM ordering.orders o
+        JOIN ordering.ring_items r ON r.order_id = o.id
+        JOIN inventory.allocations a ON a.ring_item_id = r.id
+        WHERE a.id = ${input.allocationId}::uuid FOR NO KEY UPDATE OF o
+      `;
+      if (!order) throw new NotFoundException('Allocation not found');
+      if (
+        ![
+          'DESIGN_IN_PROGRESS',
+          'PENDING_FINAL_QUOTE',
+          'AWAITING_FINAL_CONFIRMATION',
+          'AWAITING_P2',
+        ].includes(order.status)
+      ) {
+        throw new ConflictException(
+          'Reservation extensions are only available before Production Authorization',
+        );
+      }
+      await lockAllocationGemstone(tx, input.allocationId);
+      const row = await tx.allocations.findUnique({
+        where: { id: input.allocationId },
+        include: { certified_gemstones: { select: { status: true } } },
+      });
+      const now = new Date();
+      if (
+        !row ||
+        row.status !== 'RESERVED' ||
+        !row.expires_at ||
+        row.expires_at <= now ||
+        row.certified_gemstones?.status !== 'RESERVED'
+      ) {
+        throw new ConflictException(
+          'Certified gemstone reservation is no longer active',
+        );
+      }
+      const reserved = await tx.inventory_movements.findFirst({
+        where: { allocation_id: row.id, movement_type: 'RESERVE' },
+        orderBy: [{ occurred_at: 'desc' }, { id: 'desc' }],
+      });
+      if (!reserved)
+        throw new ConflictException('Reservation start could not be verified');
+      const maximumExpiresAt = new Date(
+        reserved.occurred_at.getTime() + 14 * 24 * 60 * 60 * 1000,
+      );
+      const metadata = isJsonObject(reserved.metadata_json)
+        ? reserved.metadata_json
+        : {};
+      const history = Array.isArray(metadata.reservationExtensions)
+        ? metadata.reservationExtensions
+        : [];
+      const audit = {
+        previousExpiresAt: input.expectedAt.toISOString(),
+        expiresAt: input.requestedAt.toISOString(),
+        actorId: input.actorId,
+        reason: input.reason,
+      };
+      if (
+        row.expires_at.getTime() === input.requestedAt.getTime() &&
+        history.some(
+          (entry) =>
+            isJsonObject(entry) &&
+            entry.previousExpiresAt === audit.previousExpiresAt &&
+            entry.expiresAt === audit.expiresAt &&
+            entry.actorId === audit.actorId &&
+            entry.reason === audit.reason,
+        )
+      ) {
+        return { allocation: toAllocationRecord(row), maximumExpiresAt };
+      }
+      if (
+        row.expires_at.getTime() !== input.expectedAt.getTime() ||
+        input.requestedAt <= row.expires_at ||
+        input.requestedAt > maximumExpiresAt
+      ) {
+        throw new ConflictException(
+          'Reservation changed or the requested extension is outside its allowed period',
+        );
+      }
+      const updated = await tx.allocations.update({
+        where: { id: row.id },
+        data: { expires_at: input.requestedAt, updated_at: now },
+      });
+      await tx.inventory_movements.update({
+        where: { id: reserved.id },
+        data: {
+          metadata_json: {
+            ...metadata,
+            reservationExtensions: [
+              ...history,
+              { ...audit, recordedAt: now.toISOString() },
+            ],
+          },
+        },
+      });
+      return { allocation: toAllocationRecord(updated), maximumExpiresAt };
+    });
+  }
+
   async allocateInventory(params: {
+    proof: MaterialAllocationProof;
     allocationId: string;
     productionAttemptId: string;
     allocatedByUserId: string;
   }): Promise<AllocationRecord> {
     const row = await this.prisma.$transaction(async (tx) => {
+      const proof = params.proof;
+      await this.lockProductionOrder(tx, proof.orderId, [
+        'PRODUCTION_AUTHORIZED',
+        'IN_PRODUCTION',
+      ]);
+      const item = await tx.ring_items.findFirst({
+        where: {
+          id: proof.ringItemId,
+          order_id: proof.orderId,
+          current_version_id: proof.ringItemVersionId,
+          final_confirmation_items: {
+            some: {
+              final_confirmation_id: proof.finalConfirmationId,
+              ring_item_version_id: proof.ringItemVersionId,
+              final_confirmations: {
+                status: 'ACTIVE',
+                order_id: proof.orderId,
+              },
+            },
+          },
+        },
+        include: {
+          ring_item_versions_ring_items_current_version_idToring_item_versions:
+            { include: { ring_item_version_gemstones: true } },
+        },
+      });
+      if (!item || proof.attemptId !== params.productionAttemptId)
+        throw new ConflictException(
+          'Production lock does not match the allocation',
+        );
       await lockAllocationGemstone(tx, params.allocationId);
       await lockAllocationStockLot(tx, params.allocationId);
       const allocation = await tx.allocations.findUnique({
         where: { id: params.allocationId },
+        include: {
+          certified_gemstones: { select: { purchase_cost: true } },
+          stock_lots: { select: { unit_cost: true } },
+        },
       });
-      if (!allocation) throw new Error('ALLOCATION_NOT_FOUND');
+      if (!allocation || allocation.ring_item_id !== item.id)
+        throw new ConflictException(
+          'Allocation does not belong to the production ring',
+        );
+      if (
+        allocation.status === 'ALLOCATED' &&
+        allocation.production_attempt_id === proof.attemptId
+      )
+        return allocation;
+      if (!proof.openForAllocation)
+        throw new ConflictException(
+          'Production attempt is not open for material allocation',
+        );
+      if (
+        allocation.production_attempt_id &&
+        allocation.production_attempt_id !== proof.attemptId
+      ) {
+        throw new ConflictException(
+          'Allocation is bound to a different attempt',
+        );
+      }
       if (allocation.certified_gemstone_id) {
+        const lockedStones =
+          item
+            .ring_item_versions_ring_items_current_version_idToring_item_versions
+            ?.ring_item_version_gemstones ?? [];
+        if (
+          !lockedStones.some(
+            (stone) =>
+              stone.certified_gemstone_id === allocation.certified_gemstone_id,
+          )
+        ) {
+          throw new ConflictException(
+            'Certified gemstone does not match the locked version',
+          );
+        }
         if (allocation.status !== 'RESERVED')
           throw new Error('INVALID_ALLOCATION_STATUS');
         const gemstone = await tx.certified_gemstones.updateMany({
@@ -1546,7 +1723,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
         throw new Error('INVALID_ALLOCATION_STATUS');
       }
 
-      return tx.allocations.update({
+      const updated = await tx.allocations.update({
         where: { id: params.allocationId },
         data: {
           status: 'ALLOCATED',
@@ -1555,6 +1732,17 @@ export class PrismaInventoryRepository implements InventoryRepository {
           updated_at: new Date(),
         },
       });
+      await this.recordProductionMovement(
+        tx,
+        updated,
+        'ALLOCATE',
+        params.allocatedByUserId,
+        allocation.certified_gemstones?.purchase_cost ??
+          allocation.stock_lots?.unit_cost ??
+          null,
+        { lockId: proof.lockId, ringItemVersionId: proof.ringItemVersionId },
+      );
+      return updated;
     });
 
     return toAllocationRecord(row);

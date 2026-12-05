@@ -6,7 +6,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { parseVerifiedActor, requireUserActor } from '@app/common';
-import { isUUID } from 'class-validator';
+import { isISO8601, isUUID } from 'class-validator';
+import {
+  MATERIAL_ALLOCATION_PROOF,
+  type MaterialAllocationProofReader,
+} from './material-allocation-proof.port';
 import { CERTIFIED_STONE_RECOVERY_ACTIONS } from '@app/contracts';
 import type {
   AllocateProductionMaterialsRequest,
@@ -18,6 +22,8 @@ import type {
   HoldInventoryRequest,
   ReleaseInventoryRequest,
   ReserveInventoryRequest,
+  ExtendCertifiedGemstoneReservationRequest,
+  ExtendCertifiedGemstoneReservationResponse,
 } from '@app/contracts';
 import { toAllocationResponse } from './inventory.mapper';
 import {
@@ -260,18 +266,22 @@ export class AllocateInventoryUseCase {
   constructor(
     @Inject(INVENTORY_REPOSITORY)
     private readonly repository: InventoryRepository,
+    @Inject(MATERIAL_ALLOCATION_PROOF)
+    private readonly proofs: MaterialAllocationProofReader,
   ) {}
 
   async execute(
     request: AllocateInventoryRequest,
   ): Promise<AllocationResponse> {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
-    if (!request.productionAttemptId) {
+    if (!isUUID(request.productionAttemptId) || !isUUID(request.allocationId)) {
       throw new BadRequestException('productionAttemptId is required');
     }
 
     try {
+      const proof = await this.proofs.get(request.productionAttemptId);
       const updated = await this.repository.allocateInventory({
+        proof,
         allocationId: request.allocationId,
         productionAttemptId: request.productionAttemptId,
         allocatedByUserId: actor.userId,
@@ -337,5 +347,44 @@ export class ReleaseInventoryUseCase {
         'Cannot release already consumed or released allocation',
       );
     }
+  }
+}
+
+@Injectable()
+export class ExtendCertifiedGemstoneReservationUseCase {
+  constructor(
+    @Inject(INVENTORY_REPOSITORY)
+    private readonly repository: InventoryRepository,
+  ) {}
+
+  async execute(
+    request: ExtendCertifiedGemstoneReservationRequest,
+  ): Promise<ExtendCertifiedGemstoneReservationResponse> {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    const reason = request.reason?.trim();
+    const validTimestamp = (value: string) =>
+      isISO8601(value, { strict: true }) && /(?:Z|[+-]\d\d:\d\d)$/.test(value);
+    if (
+      !isUUID(request.allocationId) ||
+      !reason ||
+      reason.length > 1000 ||
+      !validTimestamp(request.expectedExpiresAt) ||
+      !validTimestamp(request.requestedExpiresAt)
+    ) {
+      throw new BadRequestException(
+        'Invalid certified gemstone reservation extension',
+      );
+    }
+    const result = await this.repository.extendCertifiedReservation({
+      allocationId: request.allocationId,
+      requestedAt: new Date(request.requestedExpiresAt),
+      expectedAt: new Date(request.expectedExpiresAt),
+      actorId: actor.userId,
+      reason,
+    });
+    return {
+      allocation: toAllocationResponse(result.allocation),
+      maximumExpiresAt: result.maximumExpiresAt.toISOString(),
+    };
   }
 }

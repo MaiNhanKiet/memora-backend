@@ -1,3 +1,5 @@
+import type { AttemptFinalQcResult } from '@app/contracts';
+import type { StoredQcEvidence } from './final-qc-evidence.use-case';
 import type {
   ApplyFinalQcDispositionResponse,
   CertifiedStoneDecision,
@@ -13,6 +15,7 @@ import type {
 export const FINAL_QC_REPOSITORY = Symbol('FINAL_QC_REPOSITORY');
 
 export interface RecordFinalQcInput {
+  evidence?: StoredQcEvidence[];
   attemptId: string;
   reviewerId: string;
   workOrderId?: string;
@@ -28,6 +31,7 @@ export interface FinalQcDispositionInput {
 }
 
 export interface ReworkFinalQcInput extends FinalQcDispositionInput {
+  evidenceNote: string;
   stepId: string;
 }
 
@@ -69,6 +73,16 @@ export interface FinalQcTarget {
 }
 
 export interface FinalQcRepository {
+  listQcResults(attemptId: string): Promise<
+    (Omit<AttemptFinalQcResult, 'evidence'> & {
+      evidence: StoredQcEvidence[];
+      reviewerId: string;
+    })[]
+  >;
+  assertCanUploadEvidence(
+    target: FinalQcTarget,
+    reviewerId: string,
+  ): Promise<void>;
   queue(
     orderId: string | undefined,
     page: number,

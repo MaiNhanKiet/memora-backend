@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayNotEmpty,
+  ArrayMaxSize,
   ArrayUnique,
   IsArray,
   IsBoolean,
@@ -108,8 +109,26 @@ export class RecordFinalQcDto {
   @ApiPropertyOptional({ maxLength: 1000 })
   @IsOptional()
   @IsString()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @MaxLength(1000)
   notes?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'One to five uploaded photo IDs for FAIL',
+  })
+  @ValidateIf(
+    (body: RecordFinalQcDto, value: unknown) =>
+      body.result === 'FAIL' || value !== undefined,
+  )
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(5)
+  @ArrayUnique()
+  @IsString({ each: true })
+  evidenceIds?: string[];
 }
 
 class FinalQcReworkStepDto {
@@ -371,11 +390,11 @@ export class ApplyFinalQcDispositionDto {
 
   @ApiPropertyOptional({
     maxLength: 1000,
-    description: 'Condition observed during SCRAP',
+    description: 'Evidence for REWORK or condition observed during SCRAP',
   })
   @ValidateIf(
     (body: ApplyFinalQcDispositionDto, value: unknown) =>
-      body.disposition === 'SCRAP' || value !== undefined,
+      ['SCRAP', 'REWORK'].includes(body.disposition) || value !== undefined,
   )
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
@@ -452,4 +471,60 @@ export class FinalQcResultDto {
 
   @ApiProperty()
   orderStatus!: string;
+}
+
+class FinalQcEvidenceFileDto {
+  @ApiProperty({ enum: ['image/jpeg', 'image/png', 'image/webp'] })
+  @IsIn(['image/jpeg', 'image/png', 'image/webp'])
+  contentType!: string;
+
+  @ApiProperty({ minimum: 1, maximum: 10000000 })
+  @IsInt()
+  @Min(1)
+  sizeBytes!: number;
+}
+
+export class FinalQcEvidenceUploadsDto {
+  @ApiProperty({ type: [FinalQcEvidenceFileDto] })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(5)
+  @ValidateNested({ each: true })
+  @Type(() => FinalQcEvidenceFileDto)
+  files!: FinalQcEvidenceFileDto[];
+}
+
+class QcEvidenceUploadDto {
+  @ApiProperty() evidenceId!: string;
+  @ApiProperty() uploadUrl!: string;
+  @ApiProperty({ type: Object }) uploadHeaders!: Record<string, string>;
+  @ApiProperty() expiresAt!: string;
+}
+
+export class QcEvidenceUploadsResponseDto {
+  @ApiProperty({ type: [QcEvidenceUploadDto] }) uploads!: QcEvidenceUploadDto[];
+}
+
+class QcEvidenceViewDto {
+  @ApiProperty() evidenceId!: string;
+  @ApiProperty() contentType!: string;
+  @ApiProperty() sizeBytes!: number;
+  @ApiProperty() url!: string;
+}
+
+class AttemptFinalQcResultDto {
+  @ApiProperty() qcResultId!: string;
+  @ApiProperty() workOrderId!: string;
+  @ApiProperty() result!: string;
+  @ApiProperty({ type: FinalQcChecklistDto }) checklist!: FinalQcChecklistDto;
+  @ApiPropertyOptional() notes?: string;
+  @ApiProperty() inspectedAt!: string;
+  @ApiPropertyOptional() disposition?: string;
+  @ApiProperty({ type: [QcEvidenceViewDto] }) evidence!: QcEvidenceViewDto[];
+  @ApiPropertyOptional() reworkEvidenceNote?: string;
+}
+
+export class AttemptFinalQcHistoryDto {
+  @ApiProperty({ type: [AttemptFinalQcResultDto] })
+  results!: AttemptFinalQcResultDto[];
 }

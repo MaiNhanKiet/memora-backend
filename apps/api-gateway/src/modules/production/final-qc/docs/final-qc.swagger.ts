@@ -1,3 +1,7 @@
+import {
+  AttemptFinalQcHistoryDto,
+  QcEvidenceUploadsResponseDto,
+} from '../dto/final-qc.dto';
 import { applyDecorators } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -8,6 +12,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiPayloadTooLargeResponse,
   ApiServiceUnavailableResponse,
   ApiUnauthorizedResponse,
   getSchemaPath,
@@ -72,6 +77,7 @@ export function ApiRecordFinalQc() {
       summary: '[PRODU-023] Record the immutable Final QC decision',
     }),
     ApiSuccessResponse({ type: FinalQcResultDto, status: 200 }),
+    ApiPayloadTooLargeResponse({ description: 'A QC photo exceeds 10 MB' }),
     ApiBadRequestResponse({ description: 'Invalid request' }),
     ApiUnauthorizedResponse({ description: 'Authentication is required' }),
     ApiForbiddenResponse({ description: 'Permission is required' }),
@@ -126,5 +132,33 @@ export function ApiResolveProductionException() {
     ApiServiceUnavailableResponse({
       description: 'Operations or Commerce is unavailable',
     }),
+  );
+}
+
+export function ApiCreateFinalQcEvidenceUploads() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Sign private uploads for one to five Final QC photos',
+    }),
+    ApiSuccessResponse({ type: QcEvidenceUploadsResponseDto, status: 201 }),
+    ApiBadRequestResponse({
+      description: 'Invalid file count, size or media type',
+    }),
+    ApiPayloadTooLargeResponse({ description: 'A QC photo exceeds 10 MB' }),
+    ApiConflictResponse({
+      description: 'Attempt is not open for independent Final QC',
+    }),
+    ApiServiceUnavailableResponse({
+      description: 'QC evidence storage unavailable',
+    }),
+  );
+}
+
+export function ApiListAttemptFinalQcResults() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Read Final QC history and evidence for a production attempt',
+    }),
+    ApiSuccessResponse({ type: AttemptFinalQcHistoryDto, status: 200 }),
   );
 }
