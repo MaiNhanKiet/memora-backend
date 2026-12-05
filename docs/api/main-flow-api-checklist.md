@@ -1,6 +1,6 @@
 # Checklist API theo main flow (MF01–MF04)
 
-Cập nhật: 2026-12-04. Trạng thái đối chiếu route thật trong Gateway trên `origin/dev` (`c401b8e`), sau khi đã merge `DuyPQ` và nhánh `feat/personalization-usb-capture-bridge`.
+Cập nhật: 2026-12-05. Trạng thái đối chiếu route thật trong Gateway trên `origin/dev` (`e459fdb`, đã release `main` `e7f20e3`). Lần trước: 2026-12-04 (`c401b8e`).
 
 Nguồn: [MF01](../requirements/MF01.md) · [MF02](../requirements/MF02.md) · [MF03](../requirements/MF03.md) · [MF04](../requirements/MF04.md) (mục 4.2 và 8.4), [BM04 Review 2](../requirements/MEMORA_BM04_Review2_Commitment.md) (F-01..F-13), [BM04 74 bảng](../../db/MEMORA_BM04_PostgreSQL_74_tables.sql), các plan trong [docs/plans](../plans/).
 
@@ -126,7 +126,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | 18 | **DESIG-001**<br>GET `/cart` | Lấy giỏ hàng đang mở và các thiết kế trong giỏ | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** design.carts | Commerce | Gateway → IAM `ValidateGuestSession` (khách) | ✅ dev |
 | 19 | **DESIG-002**<br>POST `/cart/items` | Thêm thiết kế nhẫn vào giỏ, chốt giá tạm | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** design.carts, design.ring_design_drafts<br>**Đọc:** catalog.template_variants, catalog.template_compatibilities, inventory.certified_gemstones, pricing.price_versions, pricing.pricing_rules | Commerce | Payload có gói bảo dưỡng (price item `MAINTENANCE_PLAN`) và `memoryEnabled` | ✅ dev |
 | 20 | **DESIG-003**<br>PATCH `/cart/items/:draftId` | Sửa tuỳ chọn của thiết kế trong giỏ | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** design.ring_design_drafts<br>**Đọc:** catalog.template_variants, catalog.template_compatibilities, inventory.certified_gemstones, pricing.price_versions, pricing.pricing_rules, design.carts | Commerce | Đổi gói bảo dưỡng, `memoryEnabled` | ✅ dev |
-| 21 | Chặn bật Memory cho nhẫn NONE (MF01-BR17) | _(xem cột API)_ | — | _Dự kiến._ **Đọc:** design.ring_design_drafts | Commerce | — | ❌ Chưa có |
+| 21 | Chặn bật Memory cho nhẫn NONE (MF01-BR17) | Giỏ (DESIG-002/003) và ORDER-001 trả 400 khi nhẫn NONE bật Memory | Như DESIG-002/003, ORDER-001 | **Đọc:** design.ring_design_drafts | Commerce | — | ✅ dev (giỏ, ORDER-001); ❌ provision thẻ chưa trả 400 |
 | 22 | **DESIG-004**<br>DELETE `/cart/items/:draftId` | Xoá thiết kế khỏi giỏ | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** design.ring_design_drafts<br>**Đọc:** design.carts | Commerce | — | ✅ dev |
 | 23 | **DESIG-006**<br>POST `/cart/abandon` | Bỏ giỏ hàng hiện tại | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** design.carts | Commerce | — | ✅ dev |
 | 24 | **DESIG-007**<br>GET `/design/drafts/:draftId` | Xem chi tiết một bản thiết kế | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Đọc:** design.ring_design_drafts | Commerce | — | ✅ dev |
@@ -148,6 +148,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | 35 | **DESIG-005**<br>POST `/cart/validate-checkout` | Kiểm tra giỏ đủ điều kiện checkout (giá, tồn, cấu hình) | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Đọc:** design.carts, catalog.template_variants, catalog.template_compatibilities, inventory.certified_gemstones, pricing.price_versions, pricing.pricing_rules | Commerce | — | ✅ dev |
 | 36 | **PERSO-004**<br>Source plan SHARED/SEPARATE | Chọn dùng chung hay tách nguồn FP/SW cho 2 nhẫn, gửi kèm lúc tạo đơn | Như ORDER-001 | **Ghi:** ordering.orders | Commerce | Nằm trong payload ORDER-001 (`sourcePlanMode`), không có route riêng | ✅ dev |
 | 37 | Xác nhận thông báo privacy trước P1 | Lưu xác nhận đã đọc thông báo quyền riêng tư, gửi kèm lúc tạo đơn | Như ORDER-001 | **Ghi:** ordering.orders | Commerce | Nằm trong payload ORDER-001 (`PreP1Acknowledgement`) | ✅ dev |
+| 37a | GET `/personalization/policies/current` | Đọc version consent và thông báo quyền riêng tư đang hiệu lực (FE giữ văn bản theo version) | Public (không cần đăng nhập) | không đụng DB (env `OPERATIONS_CONSENT_POLICY_VERSION`, `OPERATIONS_PRIVACY_NOTICE_VERSION`) | Operations | — | ✅ dev |
 
 ### MF01-S05 · Tạo đơn, báo giá tạm
 
@@ -281,12 +282,12 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | **PERSO-020**<br>GET `/admin/design/reviews` | Manager xem hàng đợi duyệt thiết kế | — | _Dự kiến._ **Đọc:** personalization.design_reviews | Operations | → Commerce `GetOrderPersonalizationContext` | ❌ Chưa có |
-| 2 | **PERSO-021**<br>GET `/admin/design/reviews/:reviewId` | Xem chi tiết một yêu cầu duyệt | — | _Dự kiến._ **Đọc:** personalization.design_reviews, personalization.personalization_placements | Operations | — | ❌ Chưa có |
-| 3 | **PERSO-022**<br>POST `/admin/design/reviews/:reviewId`<br>`/decide` | Manager duyệt hoặc yêu cầu sửa thiết kế | — | _Dự kiến._ **Ghi:** personalization.design_reviews | Operations | → Commerce `ApplyRingItemReviewTransition` | ❌ Chưa có |
-| 4 | **PERSO-023**<br>POST `/orders/:orderId/items/:ringItemId`<br>`/change-requests` | Khách gửi yêu cầu sửa thiết kế | — | _Dự kiến._ **Ghi:** personalization.change_requests | Operations | → Commerce `CreateRingItemVersionFromCurrent` | ❌ Chưa có |
-| 5 | **PERSO-024**<br>GET `/admin/design/change-requests` | Manager xem yêu cầu sửa | — | _Dự kiến._ **Đọc:** personalization.change_requests | Operations | — | ❌ Chưa có |
-| 6 | **PERSO-025**<br>POST `/admin/design/change-requests`<br>`/:changeRequestId/decide` | Manager duyệt yêu cầu sửa, tạo phiên bản mới | — | _Dự kiến._ **Ghi:** personalization.change_requests | Operations | → Commerce `CreateRingItemVersionFromCurrent` | ❌ Chưa có |
+| 1 | **PERSO-020**<br>GET `/admin/design/reviews` | Manager xem hàng đợi duyệt thiết kế | MANAGER<br>`DESIGN_REVIEW` | **Đọc:** personalization.design_reviews, personalization.personalization_placements, personalization.source_bindings | Operations | → Commerce `GetOrderPersonalizationContext` | ✅ dev |
+| 2 | **PERSO-021**<br>GET `/admin/design/reviews/:reviewId` | Xem chi tiết một yêu cầu duyệt | MANAGER<br>`DESIGN_REVIEW` | **Đọc:** personalization.design_reviews, personalization.personalization_placements, personalization.source_bindings | Operations | → Commerce `GetOrderPersonalizationContext` | ✅ dev |
+| 3 | **PERSO-022**<br>POST `/admin/design/reviews/:reviewId`<br>`/decide` | Manager duyệt hoặc yêu cầu sửa thiết kế (kèm lý do, theo exact version) | MANAGER<br>`DESIGN_REVIEW` | **Ghi:** personalization.design_reviews<br>**Đọc:** personalization.personalization_placements, personalization.source_bindings | Operations | → Commerce `GetOrderPersonalizationContext`, `ApplyRingItemReviewTransition` | ✅ dev |
+| 4 | **PERSO-023**<br>POST `/orders/:orderId/items/:ringItemId`<br>`/change-requests` | Khách gửi yêu cầu sửa thiết kế trước Lock | CUSTOMER<br>`DESIGN_CHANGE_REQUEST_OWN` | **Ghi:** personalization.change_requests<br>**Đọc:** production.design_locks | Operations | → Commerce `GetOrderPersonalizationContext` | ✅ dev |
+| 5 | **PERSO-024**<br>GET `/admin/design/change-requests` | Manager xem yêu cầu sửa | MANAGER<br>`DESIGN_CHANGE_APPROVE` | **Đọc:** personalization.change_requests | Operations | — | ✅ dev |
+| 6 | **PERSO-025**<br>POST `/admin/design/change-requests`<br>`/:changeRequestId/decide` | Manager duyệt yêu cầu sửa (tạo phiên bản mới) hoặc từ chối | MANAGER<br>`DESIGN_CHANGE_APPROVE` | **Ghi:** personalization.change_requests<br>**Đọc:** production.design_locks | Operations | → Commerce `CreateRingItemVersionFromCurrent` | ✅ dev |
 
 ### MF02-S02/S03 · Đủ điều kiện thiết kế, tạo báo giá cuối
 
@@ -594,7 +595,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 12 | Gửi thông báo: đơn sẵn sàng, nhắc nhận hàng, hoá đơn, yêu cầu hậu mãi (MF03-AF17, BR21) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** platform.notifications | Experience | Các service → Experience (chưa có RPC) | ❌ Chưa có |
+| 12 | Gửi thông báo: đơn sẵn sàng, nhắc nhận hàng, hoá đơn, yêu cầu hậu mãi (MF03-AF17, BR21) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** platform.notifications | Experience | Các service → Experience `EnqueueNotification` (RPC đã có, chưa service nào gọi) | ❌ Chưa có |
 
 ### Quản trị · Catalog, giá, kho, đơn
 
@@ -615,8 +616,8 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | Operations → Commerce | `GetOrderPersonalizationContext` | PERSO-001..003, 005, 009..011, 020, 041..043 | ✅ dev |
 | Operations → Commerce | `GetTemplateEngravingSpec` | PERSO-015..017 | ✅ dev |
 | Operations → Commerce | `ListRingItemVersions`, `ApplyRingItemReviewTransition` | PERSO-015, 016, 018, 019 (lưu vị trí khắc, khách duyệt, gửi duyệt) | ✅ dev |
-| Operations → Commerce | `CreateRingItemVersionFromCurrent` | PERSO-023, 025 (đã duyệt 2026-12-04; RPC có, API chưa có) | ✅ dev |
-| Operations → Commerce | `ApplyRingItemReviewTransition` | PERSO-022 Manager quyết định (route chưa có; RPC đã dùng cho PERSO-016, 018, 019) | ✅ dev |
+| Operations → Commerce | `CreateRingItemVersionFromCurrent` | PERSO-025; PERSO-016 khi lưu bản `CHANGES_REQUESTED` | ✅ dev |
+| Operations → Commerce | `ApplyRingItemReviewTransition` | PERSO-022 Manager quyết định | ✅ dev |
 | Experience → Commerce | `ListMaterials`, `ListGemstoneOptions`, `SearchTemplatesForAdvice` | AI-002 | ✅ dev |
 | Gateway → Experience | `ProvisionMemoryCard`, `GetCardByRingItemId` | ORDER-001, ORDER-007 | ✅ dev |
 | Commerce → Operations | `CreateProductionLock` | PRODU-002 sau khi đủ điều kiện thanh toán | ✅ dev |
@@ -636,7 +637,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | Operations → Experience | tự kích hoạt thẻ Memory sau bàn giao | MF03-S09 | ❌ Chưa có |
 | Commerce → Operations | dừng lệnh sản xuất khi Manager duyệt huỷ sau khoá | MF02-AF15 | ❌ Chưa có |
 | Operations → Commerce | tạo báo giá dịch vụ, báo khách từ chối | MF04-S04 | ❌ Chưa có |
-| Các service → Experience | gửi thông báo | MF03 nhắc nhận hàng, hoá đơn; MF04 | ❌ Chưa có |
+| Các service → Experience | `EnqueueNotification` (gửi email) | MF03 nhắc nhận hàng, hoá đơn; MF04 | ✅ dev (RPC nhận); ❌ chưa service nào gọi |
 | Operations → Python worker | HTTP, qua BullMQ | PERSO-008, 010, 013, 035, 038, 040 | ✅ dev |
 | Experience → LightRAG | HTTP `/v1/analyze`, `/v1/query`, `/v1/documents/index` | AI-002, KNOW-002, 005..007 | ✅ dev |
 | Commerce ↔ PayOS | link thanh toán, webhook, đối soát | ORDER-016, 019, 020, 026 | ✅ dev |
@@ -645,14 +646,14 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 ## Còn thiếu
 
 - **MF01**: Chặn bật Memory cho nhẫn NONE (MF01-BR17) (MF01-S03), Mở link chia sẻ để xem chỉ đọc (MF01-BR23) (MF01-S03), Nhập Design Code để chép thiết kế vào giỏ trên thiết bị khác (MF01-AF15, BR29, BR30) (MF01-S03), Gộp giỏ khách vào giỏ tài khoản sau khi đăng nhập (MF01-AF01, BR31). Đề xuất `POST /cart/claim-guest` (Bearer + `X-Guest-Session`, idempotent), FE gọi song song với AI-005 (MF01-S04), P1 quá 24 giờ chuyển `EXPIRED_UNPAID`, trả đá đang giữ (MF01-AF05, AF13) (MF01-S06), Chỉ cho sửa nội dung thẻ của nhẫn FP/SW bật Memory, sau P1 thành công, kèm expected revision (MF01-BR19, chốt 2026-12-04) (MF01-S07h)
-- **MF02**: PERSO-020 (MF02-S01), PERSO-021 (MF02-S01), PERSO-022 (MF02-S01), PERSO-023 (MF02-S01), PERSO-024 (MF02-S01), PERSO-025 (MF02-S01), Gia hạn giữ đá kiểm định: 7 ngày, khách trễ tối đa 14 ngày (MF02-BR14, AF06) (MF02-S05), Gửi yêu cầu huỷ sau khoá, Manager duyệt hoặc từ chối (MF02-AF15, BR24) (MF02-AF14/AF15), PRODU-001 (MF02-S06), PRODU-004 (MF02-S07), PRODU-005 (MF02-S07), PRODU-006 (MF02-S07), PRODU-007 (MF02-S07), PRODU-008 (MF02-S07), PRODU-009 (MF02-S07), PRODU-027 (MF02-S07), PRODU-028 (MF02-S07), PRODU-010 (MF02-S07), PRODU-020 (MF02-S08), PRODU-021 (MF02-S08)
+- **MF02**: Gia hạn giữ đá kiểm định: 7 ngày, khách trễ tối đa 14 ngày (MF02-BR14, AF06) (MF02-S05), Gửi yêu cầu huỷ sau khoá, Manager duyệt hoặc từ chối (MF02-AF15, BR24) (MF02-AF14/AF15), PRODU-001 (MF02-S06), PRODU-004 (MF02-S07), PRODU-005 (MF02-S07), PRODU-006 (MF02-S07), PRODU-007 (MF02-S07), PRODU-008 (MF02-S07), PRODU-009 (MF02-S07), PRODU-027 (MF02-S07), PRODU-028 (MF02-S07), PRODU-010 (MF02-S07), PRODU-020 (MF02-S08), PRODU-021 (MF02-S08)
 - **MF03**: Thu tiền mặt tại cửa hàng (All-NONE nhận tại cửa hàng) (MF03-S01..S03), Manager phát hành chuyến; shipper nhận assignment do hệ thống phân, báo sự cố khi không thực hiện được (MF03-BR16, AF11) (MF03-S05), FULFI-010 (MF03-S05), Ngoại lệ khi xuất hàng: thiếu nhẫn, sai niêm phong, hư hỏng (MF03-AF12) (MF03-S05), Cấp lại QR qua email đã xác minh (OTP hoặc magic link), thu hồi QR cũ; bàn giao vẫn phải quét QR (MF03-AF08, BR12) (MF03-S06), FULFI-011 (MF03-S06), FULFI-012 (MF03-S07/S08), FULFI-013 (MF03-S07/S08), FULFI-014 (MF03-S07/S08), Mỗi lần giao hụt trả kiện về Store trong ngày; sau lượt giao hụt thực tế thứ 2 chuyển sang hẹn nhận tại Store (MF03-AF13, AF14) (MF03-S07/S08), Ngoại lệ hư hỏng hoặc thiếu nhẫn trước bàn giao (MF03-AF15, BR20) (MF03-S07/S08), Đổi địa chỉ hoặc người nhận sau khoá, chỉ trong TP.HCM (MF03-AF20) (MF03-S07/S08), Nhắc ngày 3, 7, 14; mở hồ sơ cho Manager ngày 30 (MF03-BR21) (MF03-§5.1), Manager gia hạn hoặc duyệt huỷ đơn chưa nhận (MF03-AF06, AF19, BR23) (MF03-§5.1), Kích hoạt bảo hành và gói bảo dưỡng sau bàn giao, thử lại khi lỗi (MF03-BR25, BR37, AF26) (MF03-S09), Hệ thống tự kích hoạt thẻ Memory sau bàn giao, thử lại khi lỗi (MF03-BR33, AF18, AF23) (MF03-S09), Chặn đặt PIN và mời người nhận khi thẻ chưa kích hoạt (MF01-BR17) (MF03-S10), Lưu ảnh nhận diện AR cho soundwave (`ar_target_asset_key`, MF03-BR36) (MF03-S10)
 - **MF04**: Huỷ yêu cầu (`CANCELLED`, MF04 §5.3) (MF04-S01), Yêu cầu bổ sung thông tin, kiểm tra trực tiếp (`NEED_MORE_INFO`, `INSPECTION_REQUIRED`, MF04-AF02) (MF04-S03), AFTER-008 (MF04-S03), AFTER-014 (MF04-S04), AFTER-015 (MF04-S04), AFTER-016 (MF04-S04), Tạo báo giá dịch vụ cho bảo dưỡng trả phí (`ISSUED`, MF04-BR14) (MF04-S04), Khách từ chối báo giá dịch vụ (`SERVICE_DECLINED`, MF04-AF05) (MF04-S04), AFTER-006 (MF04-S05), AFTER-009 (MF04-S05), AFTER-010 (MF04-S06), AFTER-011 (MF04-S07), Bàn giao lại gắn với yêu cầu (bản ghi bàn giao mới) (MF04-S08), AFTER-012 (MF04-S09), AFTER-013 (MF04-S09), Gắn cờ quá hạn SLA, nhắc và chuyển cấp (`SLA_OVERDUE`, MF04-BR29, BR30) (MF04-S09)
 - **Hỗ trợ chung**: AFTER-017 (F-13), AFTER-018 (F-13), Gửi thông báo: đơn sẵn sàng, nhắc nhận hàng, hoá đơn, yêu cầu hậu mãi (MF03-AF17, BR21) (Thông báo)
 
 ## Ghi chú
 
-- PERSO-020..022 đã được duyệt nhưng chưa làm. RPC `ApplyRingItemReviewTransition` mà chúng cần đã có trên `dev`. PERSO-023..025 (yêu cầu thay đổi thiết kế trước Lock) đã duyệt 2026-12-04, chưa làm; RPC `CreateRingItemVersionFromCurrent` đã có.
+- PERSO-020..022 (Manager duyệt thiết kế) và PERSO-023..025 (yêu cầu thay đổi thiết kế trước Lock) đã làm, merge `dev` 05/12/2026.
 - Thẻ Memory được tạo `PENDING` lúc tạo đơn (Gateway gọi Experience). Khách thiết kế nội dung ở MF01-S07h; kích hoạt, PIN, lời mời chỉ sau bàn giao (MF01-BR17, MF03-BR33). Hiện kích hoạt đã kiểm tra bàn giao, còn PIN và lời mời chưa chặn.
 - Nội dung Memory (chốt 2026-12-04, MF01-BR19): không bắt buộc khi khách gửi duyệt thiết kế, nên không cần Operations kiểm nội dung Memory; chỉ sửa được sau P1 thành công.
 - Dòng có mã `—` là bước requirement yêu cầu nhưng chưa có mã API trong plan. Khi duyệt, cần cấp mã mới hoặc gộp vào API có sẵn.
