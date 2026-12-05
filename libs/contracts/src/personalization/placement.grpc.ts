@@ -23,7 +23,8 @@ export interface GetPlacementRequest {
 
 /**
  * FINGERPRINT: surfaceId?, centerUMm? (PLANE), centerAngleDeg? (CYLINDER), centerVMm, sizeMm, rotationDeg.
- * SOUNDWAVE: only segmentStartMs; any other field is 400 SOUNDWAVE_TRANSFORM_NOT_ALLOWED.
+ * SOUNDWAVE: only segmentStartMs and waveStyle, both optional (the source's segment and style are
+ * the defaults); any other field is 400 SOUNDWAVE_TRANSFORM_NOT_ALLOWED.
  */
 export interface PlacementInput {
   surfaceId?: string;
@@ -33,6 +34,8 @@ export interface PlacementInput {
   sizeMm?: number;
   rotationDeg?: number;
   segmentStartMs?: number;
+  /** SOUNDWAVE: CLASSIC | HAIRLINE | OSCILLOSCOPE. */
+  waveStyle?: string;
 }
 
 export interface ValidatePlacementRequest {
@@ -47,6 +50,8 @@ export interface SavePlacementRequest {
   orderId: string;
   ringItemId: string;
   placement?: PlacementInput;
+  /** Version the client edits; a different current version is 409 VERSION_NOT_CURRENT. */
+  expectedVersionId?: string;
 }
 
 export interface PlacementViolation {
@@ -94,6 +99,8 @@ export interface StoredPlacement {
   rotationDeg: number;
   segmentStartMs?: number;
   segmentEndMs?: number;
+  /** SOUNDWAVE only. */
+  waveStyle?: string;
   placementHash: string;
   /** ISO-8601 UTC. */
   updatedAt: string;
@@ -165,6 +172,101 @@ export interface PersonalizationDesignPlacementServiceClient {
   ): Observable<DesignTransitionResponse>;
   submitDesignForReview(
     request: SubmitDesignForReviewRequest,
+    metadata?: Metadata,
+  ): Observable<DesignTransitionResponse>;
+}
+
+// PERSO-020..022: Manager design review (DesignReviewService in the same proto file).
+
+export const PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME = 'DesignReviewService';
+
+export const DESIGN_REVIEW_DECISIONS = ['APPROVE', 'REQUEST_CHANGES'] as const;
+export type DesignReviewDecision = (typeof DESIGN_REVIEW_DECISIONS)[number];
+
+export interface ListDesignReviewsRequest {
+  actor: VerifiedActor;
+  page: number;
+  limit: number;
+  orderId?: string;
+}
+
+export interface DesignReviewSummary {
+  reviewId: string;
+  orderId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+  personalizationPackage: string;
+  /** ISO-8601 UTC. */
+  submittedAt: string;
+}
+
+export interface ListDesignReviewsResponse {
+  items: DesignReviewSummary[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface GetDesignReviewRequest {
+  actor: VerifiedActor;
+  reviewId: string;
+}
+
+export interface DesignReviewApproval {
+  approvedAt: string;
+  placementHash: string;
+}
+
+export interface DesignReviewSource {
+  sourceId: string;
+  sourceType: string;
+  status: string;
+}
+
+export interface DesignReviewDetail {
+  reviewId: string;
+  orderId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+  personalizationPackage: string;
+  versionStatus: string;
+  submittedAt: string;
+  placement?: StoredPlacement;
+  placementHash: string;
+  customerApproval: DesignReviewApproval;
+  sources: DesignReviewSource[];
+}
+
+export interface DecideDesignReviewRequest {
+  actor: VerifiedActor;
+  reviewId: string;
+  /** APPROVE | REQUEST_CHANGES */
+  decision: string;
+  notes?: string;
+  expectedRingItemVersionId: string;
+}
+
+export interface DesignReviewServiceHandler {
+  listDesignReviews(
+    request: ListDesignReviewsRequest,
+  ): Promise<ListDesignReviewsResponse>;
+  getDesignReview(request: GetDesignReviewRequest): Promise<DesignReviewDetail>;
+  decideDesignReview(
+    request: DecideDesignReviewRequest,
+  ): Promise<DesignTransitionResponse>;
+}
+
+export interface PersonalizationDesignReviewServiceClient {
+  listDesignReviews(
+    request: ListDesignReviewsRequest,
+    metadata?: Metadata,
+  ): Observable<ListDesignReviewsResponse>;
+  getDesignReview(
+    request: GetDesignReviewRequest,
+    metadata?: Metadata,
+  ): Observable<DesignReviewDetail>;
+  decideDesignReview(
+    request: DecideDesignReviewRequest,
     metadata?: Metadata,
   ): Observable<DesignTransitionResponse>;
 }

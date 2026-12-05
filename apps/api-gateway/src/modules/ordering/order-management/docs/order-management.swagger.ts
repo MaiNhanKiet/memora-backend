@@ -97,7 +97,7 @@ export function ApiCreateFinalQuoteDocs() {
     ApiOperation({
       summary: '[ORDER-011] Create Final Quote Draft (Staff)',
       description:
-        'All current ring item versions must be ready. All-NONE orders use PENDING_FINAL_QUOTE. Personalized orders use DESIGN_IN_PROGRESS and require Manager approval.',
+        'All current ring item versions must be ready. Send the manually priced lines. Commerce adds the selected maintenance plans and returns the calculated subtotal and total.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiSuccessResponse({
@@ -126,7 +126,7 @@ export function ApiUpdateFinalQuoteDocs() {
     ApiOperation({
       summary: '[ORDER-012] Update Final Quote Draft (Staff)',
       description:
-        'Allows staff to modify line items and amounts of a DRAFT quote before publishing.',
+        'Allows staff to edit a DRAFT quote. Commerce regenerates maintenance lines when the submitted lines change and recalculates the totals.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiParam({ name: 'quoteId', description: 'Quote UUID', type: String }),
@@ -156,7 +156,7 @@ export function ApiPublishFinalQuoteDocs() {
     ApiOperation({
       summary: '[ORDER-013 Part A] Publish Final Quote to Customer (Staff)',
       description:
-        'Transitions quote status from DRAFT to ISSUED, and advances order to AWAITING_FINAL_CONFIRMATION.',
+        'Validates the draft totals and saved maintenance plan terms, then issues the quote and sets the order to AWAITING_FINAL_CONFIRMATION.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiParam({ name: 'quoteId', description: 'Quote UUID', type: String }),

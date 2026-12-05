@@ -12,6 +12,17 @@ import type {
   CartRepository,
 } from './cart.repository';
 
+export function assertCartMemoryAllowed(
+  personalizationPackage: string,
+  memoryEnabled: boolean,
+): void {
+  if (memoryEnabled && personalizationPackage === 'NONE') {
+    throw new BadRequestException(
+      'Digital Memory requires a personalized ring',
+    );
+  }
+}
+
 export async function priceCartSelections(
   repository: CartRepository,
   estimatePrice: EstimatePriceUseCase,

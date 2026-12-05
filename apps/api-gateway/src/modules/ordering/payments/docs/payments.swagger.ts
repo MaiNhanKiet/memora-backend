@@ -15,6 +15,8 @@ import {
   PayosWebhookResponseDto,
 } from '../dto';
 
+import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
+
 const bearer = ApiBearerAuth('bearer');
 const guestSessionHeader = ApiHeader({
   name: 'x-guest-session-id',
@@ -38,7 +40,7 @@ const notFound = (resource: string) =>
 
 export function ApiCreateOrderPaymentLink() {
   return applyDecorators(
-    bearer,
+    ApiAllowGuest({ verified: true }),
     ApiOperation({
       summary: '[ORDER-016] Create PayOS payment link for an order (P1/P2/P3)',
       description:
@@ -67,7 +69,7 @@ export function ApiCreateOrderPaymentLink() {
 
 export function ApiListOrderPaymentsDocs() {
   return applyDecorators(
-    bearer,
+    ApiAllowGuest({ verified: true }),
     guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-017] List Order Payment Transactions',
@@ -88,7 +90,7 @@ export function ApiListOrderPaymentsDocs() {
 
 export function ApiGetOrderPaymentByIdDocs() {
   return applyDecorators(
-    bearer,
+    ApiAllowGuest({ verified: true }),
     guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-018] Get Payment Transaction Attempt Details',

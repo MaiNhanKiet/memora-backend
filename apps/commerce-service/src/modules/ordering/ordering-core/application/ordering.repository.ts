@@ -1,4 +1,5 @@
 import type { RingItemSummary } from '@app/contracts';
+import type { FinalQuoteMaintenancePlan } from '../domain/final-quote-maintenance-plan';
 
 export const ORDERING_REPOSITORY = Symbol('ORDERING_REPOSITORY');
 
@@ -178,6 +179,7 @@ export interface OrderingQuoteItemRecord {
   readonly unitAmount: number;
   readonly lineAmount: number;
   readonly priceSourceType: string;
+  readonly maintenancePlan?: FinalQuoteMaintenancePlan;
 }
 
 export interface OrderingQuoteRecord {
@@ -359,10 +361,8 @@ export interface OrderingRepository {
   }>;
   createFinalQuote(params: {
     orderId: string;
-    subtotalAmount?: number;
     deliveryAmount?: number;
     adjustmentAmount?: number;
-    totalAmount: number;
     currency?: string;
     validUntil?: string;
     staffUserId?: string;
@@ -383,10 +383,8 @@ export interface OrderingRepository {
   updateFinalQuote(params: {
     orderId: string;
     quoteId: string;
-    subtotalAmount?: number;
     deliveryAmount?: number;
     adjustmentAmount?: number;
-    totalAmount?: number;
     validUntil?: string;
     staffUserId?: string;
     items?: readonly {

@@ -14,6 +14,11 @@ export interface PlacementHashFields {
   readonly rotationDeg: number;
   readonly segmentStartMs: number | null;
   readonly segmentEndMs: number | null;
+  /**
+   * SOUNDWAVE wave style of the ring. Left out of the canonical JSON while null/undefined, so
+   * the hashes stored before the column existed (and FINGERPRINT hashes) stay the same.
+   */
+  readonly waveStyle?: string | null;
   readonly vectorChecksum: string;
   readonly mappingVersion: string;
   readonly constraintsHash: string;
@@ -27,7 +32,12 @@ export function round3(value: number): number {
 
 /** sha256 hex of the canonical JSON (sorted keys, numbers with at most 3 decimals). */
 export function computePlacementHash(fields: PlacementHashFields): string {
-  const entries = Object.entries(fields) as [string, string | number | null][];
+  const entries = (
+    Object.entries(fields) as [string, string | number | null | undefined][]
+  ).filter(
+    (entry): entry is [string, string | number | null] =>
+      entry[0] !== 'waveStyle' || typeof entry[1] === 'string',
+  );
   const sorted = entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const body = sorted
     .map(([key, value]) => `${JSON.stringify(key)}:${canonical(value)}`)

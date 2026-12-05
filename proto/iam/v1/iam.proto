@@ -397,6 +397,7 @@ message RequestGuestIdentityVerificationResponse {
 message ConfirmGuestIdentityVerificationRequest {
   string challenge_id = 1;
   string otp = 2;
+  optional string guest_session_token = 3;
 }
 
 message ConfirmGuestIdentityVerificationResponse {
@@ -461,6 +462,7 @@ message ValidateGuestAccessTokenRequest {
 message ValidateGuestAccessTokenResponse {
   string customer_identity_id = 1;
   string expires_at = 2;
+  optional string checkout_guest_session_id = 3;
 }
 
 message RevokeGuestSessionRequest {

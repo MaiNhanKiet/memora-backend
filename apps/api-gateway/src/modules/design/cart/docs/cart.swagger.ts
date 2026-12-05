@@ -101,7 +101,8 @@ export function ApiRemoveCartItemDocs() {
   return applyDecorators(
     ApiOperation({
       summary: '[DESIG-004] Remove draft item from cart',
-      description: 'Soft removes a ring draft item from active cart.',
+      description:
+        'Removes a ring draft item from the active cart. The draft row is deleted; drafts already converted into an order keep their history through the order.',
     }),
     GUEST_HEADER_DOC,
     ApiParam({

@@ -22,6 +22,8 @@ import { COMMERCE_GRPC } from '../../../../shared/commerce-grpc/commerce-grpc.mo
 import {
   RING_ITEM_VERSION_PORT,
   type RingItemVersionPort,
+  type CreateVersionFromCurrentInput,
+  type CreateVersionFromCurrentResult,
   type RingItemVersionRef,
   type VersionTransitionInput,
 } from '../ring-item-version.port';
@@ -34,7 +36,7 @@ export const VERSION_STATUS_CONFLICT = 'VERSION_STATUS_CONFLICT';
 
 /**
  * Real RingItemVersionPort: Commerce `OrderingService.ListRingItemVersions` (caller's actor
- * forwarded) and `RingItemReviewService.ApplyRingItemReviewTransition`, both with the Commerce internal secret.
+ * forwarded) and `RingItemReviewService.ApplyRingItemReviewTransition` and `OrderingService.CreateRingItemVersionFromCurrent`, all with the Commerce internal secret.
  */
 @Injectable()
 export class CommerceRingItemVersionAdapter
@@ -110,6 +112,36 @@ export class CommerceRingItemVersionAdapter
         throw new ConflictException(VERSION_STATUS_CONFLICT);
       }
       throw this.unavailable('transition version', error);
+    }
+  }
+
+  async createVersionFromCurrent(
+    input: CreateVersionFromCurrentInput,
+  ): Promise<CreateVersionFromCurrentResult> {
+    try {
+      const response = await firstValueFrom(
+        this.ordering
+          .createRingItemVersionFromCurrent(
+            {
+              ringItemId: input.ringItemId,
+              baseVersionId: input.baseVersionId,
+              changeReason: input.changeReason,
+              createdByUserId: input.createdByUserId,
+            },
+            this.metadata(),
+          )
+          .pipe(timeout(COMMERCE_RPC_TIMEOUT_MS)),
+      );
+      return { kind: 'CREATED', versionId: response.ringItemVersionId };
+    } catch (error: unknown) {
+      const code = readGrpcCode(error);
+      if (
+        code === GrpcStatus.FAILED_PRECONDITION ||
+        code === GrpcStatus.NOT_FOUND
+      ) {
+        return { kind: 'STALE' };
+      }
+      throw this.unavailable('create version from current', error);
     }
   }
 

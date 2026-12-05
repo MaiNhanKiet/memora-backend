@@ -11,7 +11,8 @@ import {
  * Reason codes travel as the exception message (same convention as Consent and capture):
  * 400 INVALID_ARGUMENT, 403 PERMISSION_DENIED, 404 NOT_FOUND, 409 ALREADY_EXISTS,
  * 412 FAILED_PRECONDITION (Gateway: 409), 503 UNAVAILABLE.
- * UPLOAD_INVALID is sent as INVALID_ARGUMENT; the Gateway client maps that reason to 422.
+ * UPLOAD_INVALID and UPLOAD_FILE_MISSING are sent as INVALID_ARGUMENT; the Gateway client
+ * maps both reasons to 422.
  */
 export const SoundwaveUploadReason = {
   INVALID_ORDER_ID: 'INVALID_ORDER_ID',
@@ -26,6 +27,7 @@ export const SoundwaveUploadReason = {
   AUDIO_DURATION_INVALID: 'AUDIO_DURATION_INVALID',
   SEGMENT_OUT_OF_RANGE: 'SEGMENT_OUT_OF_RANGE',
   UPLOAD_INVALID: 'UPLOAD_INVALID',
+  UPLOAD_FILE_MISSING: 'UPLOAD_FILE_MISSING',
   ORDER_NOT_FOUND: 'ORDER_NOT_FOUND',
   ORDER_NOT_OWNED: 'ORDER_NOT_OWNED',
   CONSENT_NOT_FOUND: 'CONSENT_NOT_FOUND',

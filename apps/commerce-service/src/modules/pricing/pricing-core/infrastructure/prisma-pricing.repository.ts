@@ -109,6 +109,25 @@ function activeAt(at: Date) {
   };
 }
 
+export function findActiveMaintenancePlanPriceVersion(
+  db: Prisma.TransactionClient,
+  planCode: string,
+  at: Date,
+) {
+  return db.price_versions.findFirst({
+    where: {
+      ...activeAt(at),
+      currency: 'VND',
+      price_items: {
+        code: `PLAN_${planCode}`,
+        price_type: 'MAINTENANCE_PLAN',
+        status: 'ACTIVE',
+      },
+    },
+    include: { price_items: true },
+  });
+}
+
 class PrismaPricingEstimateReader implements PricingEstimateReader {
   constructor(private readonly db: Prisma.TransactionClient) {}
 
@@ -187,18 +206,11 @@ class PrismaPricingEstimateReader implements PricingEstimateReader {
     planCode: string,
     at: Date,
   ): Promise<PriceVersionRecord | undefined> {
-    const row = await this.db.price_versions.findFirst({
-      where: {
-        ...activeAt(at),
-        currency: 'VND',
-        price_items: {
-          code: `PLAN_${planCode}`,
-          price_type: 'MAINTENANCE_PLAN',
-          status: 'ACTIVE',
-        },
-      },
-      include: { price_items: true },
-    });
+    const row = await findActiveMaintenancePlanPriceVersion(
+      this.db,
+      planCode,
+      at,
+    );
     return row ? toPriceVersionRecord(row) : undefined;
   }
 

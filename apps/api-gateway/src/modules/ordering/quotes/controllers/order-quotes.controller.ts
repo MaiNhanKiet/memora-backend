@@ -10,8 +10,13 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedPrincipal } from '@app/auth';
+import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
-import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
+import {
+  toActorFromUserOrGuest,
+  toVerifiedActor,
+} from '../../../../common/grpc/verified-actor';
 import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
 import { ConfirmFinalQuoteBodyDto, RejectFinalQuoteBodyDto } from '../dto';
 import {
@@ -40,10 +45,11 @@ export class OrderQuotesController {
   @Get(':orderId/quotes')
   @ApiListOrderQuotesDocs()
   async listOrderQuotes(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
   ) {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingClient.listOrderQuotes(
       toListOrderQuotesGrpcRequest(actor, orderId),
     );
@@ -55,11 +61,12 @@ export class OrderQuotesController {
   @Get(':orderId/quotes/:quoteId')
   @ApiGetOrderQuoteByIdDocs()
   async getOrderQuoteById(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Param('quoteId', ParseUUIDPipe) quoteId: string,
   ) {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingClient.getOrderQuoteById(
       toGetOrderQuoteByIdGrpcRequest(actor, orderId, quoteId),
     );
@@ -72,11 +79,12 @@ export class OrderQuotesController {
   @HttpCode(HttpStatus.OK)
   @ApiConfirmFinalQuoteDocs()
   async confirmFinalQuote(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() body: ConfirmFinalQuoteBodyDto,
   ) {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingClient.confirmFinalQuote(
       toConfirmFinalQuoteGrpcRequest(actor, orderId, body),
     );
@@ -86,11 +94,12 @@ export class OrderQuotesController {
   @HttpCode(HttpStatus.OK)
   @ApiConfirmFinalQuoteDocs()
   async confirmFinalQuoteAlias(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() body: ConfirmFinalQuoteBodyDto,
   ) {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingClient.confirmFinalQuote(
       toConfirmFinalQuoteGrpcRequest(actor, orderId, body),
     );
@@ -134,10 +143,11 @@ export class OrderQuotesController {
   @Get(':orderId/final-confirmations')
   @ApiGetOrderFinalConfirmationsDocs()
   async getOrderFinalConfirmations(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
   ) {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingClient.getOrderFinalConfirmations(
       toGetOrderFinalConfirmationsGrpcRequest(actor, orderId),
     );

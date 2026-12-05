@@ -52,6 +52,7 @@ export type GuestAccessRecord = {
   customerIdentityId: string;
   scope: typeof GUEST_ACCESS_SCOPE;
   expiresAtMs: number;
+  checkoutSessionHash?: string;
 };
 
 @Injectable()
@@ -114,6 +115,21 @@ export class RedisGuestAccessStore {
           String(slidingSeconds),
         );
       return typeof raw === 'string' ? parseSession(raw) : null;
+    } catch (error) {
+      throwUnavailable(error);
+    }
+  }
+
+  async findActiveSession(
+    tokenHash: string,
+    nowMs: number,
+  ): Promise<GuestSessionRecord | null> {
+    try {
+      const raw = await this.redis
+        .getClient()
+        .get(`${SESSION_PREFIX}${tokenHash}`);
+      const session = raw === null ? null : parseSession(raw);
+      return session && session.absoluteExpiresAtMs > nowMs ? session : null;
     } catch (error) {
       throwUnavailable(error);
     }
@@ -214,6 +230,9 @@ function parseAccess(raw: string): GuestAccessRecord | null {
       customerIdentityId: value.customerIdentityId,
       scope: GUEST_ACCESS_SCOPE,
       expiresAtMs: value.expiresAtMs,
+      ...(typeof value.checkoutSessionHash === 'string'
+        ? { checkoutSessionHash: value.checkoutSessionHash }
+        : {}),
     };
   } catch {
     return null;

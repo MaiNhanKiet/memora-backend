@@ -2,12 +2,14 @@ import type {
   DesignTransitionResponse,
   PlacementInput,
   PlacementView,
+  StoredPlacement,
   ValidatePlacementResponse,
 } from '@app/contracts';
 import type {
   DesignTransitionResponseDto,
   PlacementRequestDto,
   PlacementResponseDto,
+  StoredPlacementResponseDto,
   ValidatePlacementResponseDto,
 } from '../dto/placement.dto';
 
@@ -21,6 +23,26 @@ export function toPlacementInput(body: PlacementRequestDto): PlacementInput {
     sizeMm: body.sizeMm,
     rotationDeg: body.rotationDeg,
     segmentStartMs: body.segmentStartMs,
+    waveStyle: body.waveStyle,
+  };
+}
+
+export function toStoredPlacementResponse(
+  placement: StoredPlacement,
+): StoredPlacementResponseDto {
+  return {
+    surfaceId: placement.surfaceId,
+    surfaceType: placement.surfaceType,
+    centerUMm: placement.centerUMm,
+    centerAngleDeg: placement.centerAngleDeg,
+    centerVMm: placement.centerVMm,
+    sizeMm: placement.sizeMm,
+    rotationDeg: placement.rotationDeg,
+    segmentStartMs: placement.segmentStartMs,
+    segmentEndMs: placement.segmentEndMs,
+    waveStyle: placement.waveStyle,
+    placementHash: placement.placementHash,
+    updatedAt: placement.updatedAt,
   };
 }
 
@@ -58,19 +80,7 @@ export function toPlacementResponse(view: PlacementView): PlacementResponseDto {
     placement:
       placement === undefined
         ? undefined
-        : {
-            surfaceId: placement.surfaceId,
-            surfaceType: placement.surfaceType,
-            centerUMm: placement.centerUMm,
-            centerAngleDeg: placement.centerAngleDeg,
-            centerVMm: placement.centerVMm,
-            sizeMm: placement.sizeMm,
-            rotationDeg: placement.rotationDeg,
-            segmentStartMs: placement.segmentStartMs,
-            segmentEndMs: placement.segmentEndMs,
-            placementHash: placement.placementHash,
-            updatedAt: placement.updatedAt,
-          },
+        : toStoredPlacementResponse(placement),
   };
 }
 

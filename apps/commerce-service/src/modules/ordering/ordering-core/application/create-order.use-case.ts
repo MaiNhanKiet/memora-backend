@@ -26,6 +26,16 @@ export class CreateOrderUseCase {
 
   async execute(request: CreateOrderRequest): Promise<CreateOrderResponse> {
     const actor = validateOrderingActor(request.actor);
+    if (actor.kind === 'GUEST_SESSION') {
+      throw new ForbiddenException(
+        'Verify your email before creating an order',
+      );
+    }
+    if (actor.kind === 'VERIFIED_GUEST' && !request.checkoutGuestSessionId) {
+      throw new ForbiddenException(
+        'Verify your email with an active guest cart session before checkout',
+      );
+    }
     const { actorId } = resolveOrderingActorId(actor);
 
     if (
@@ -47,7 +57,21 @@ export class CreateOrderUseCase {
       );
     }
 
-    assertOrderingDraftsOwnedByActor(drafts, actor);
+    assertOrderingDraftsOwnedByActor(
+      drafts,
+      actor,
+      request.checkoutGuestSessionId,
+    );
+    if (
+      drafts.some(
+        (draft) =>
+          draft.personalizationPackage === 'NONE' && draft.memoryEnabled,
+      )
+    ) {
+      throw new BadRequestException(
+        'Digital Memory requires a personalized ring',
+      );
+    }
 
     const hasPersonalization = drafts.some(
       (d) =>

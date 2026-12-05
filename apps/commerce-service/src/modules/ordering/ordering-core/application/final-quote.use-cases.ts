@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -43,6 +44,11 @@ async function loadActiveIssuedQuote(
     throw new NotFoundException(`Order ${orderId} not found`);
   }
 
+  if (action === 'confirm' && requestedQuoteId !== order.currentQuoteId) {
+    throw new ConflictException(
+      'This quote is no longer the active final quote',
+    );
+  }
   const targetQuoteId = requestedQuoteId || order.currentQuoteId;
   if (!targetQuoteId) {
     throw new BadRequestException(
@@ -184,19 +190,30 @@ export class ConfirmFinalQuoteUseCase {
     request: ConfirmFinalQuoteRequest,
   ): Promise<ConfirmFinalQuoteResponse> {
     const actor = validateOrderingActor(request.actor);
-    if (actor.kind !== 'USER') {
+    if (actor.kind === 'GUEST_SESSION') {
       throw new ForbiddenException(
-        'Only registered customers can confirm a final quote',
+        'Verify your email before confirming a final quote',
       );
     }
+    if (!request.quoteId) {
+      throw new BadRequestException('The final quote to confirm is required');
+    }
 
-    const { quote } = await loadActiveIssuedQuote(
+    const { order, quote } = await loadActiveIssuedQuote(
       this.repository,
       request.orderId,
       actor.customerIdentityId,
       request.quoteId,
       'confirm',
     );
+    if (
+      actor.kind === 'VERIFIED_GUEST' &&
+      order.ringItems.some((item) => item.personalizationPackage !== 'NONE')
+    ) {
+      throw new ForbiddenException(
+        'Please sign in to confirm an order with personalized rings',
+      );
+    }
 
     if (
       quote.status === 'ISSUED' &&

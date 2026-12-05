@@ -10,6 +10,10 @@ import {
   type PlacementRepository,
 } from './placement.repository';
 import {
+  RING_ARTWORK_CHECKSUM,
+  ringWavecodePrefix,
+} from './ring-wavecode.service';
+import {
   PlacementSupport,
   requireId,
   type ItemContext,
@@ -26,7 +30,8 @@ function requireCurrentVersion(item: ItemContext, versionId: unknown): void {
 
 /**
  * PERSO-018. The customer approves exactly the placement they saw: the body hash must equal
- * the stored one, and the placement must sit on the accepted artwork / wavecode style. Writes
+ * the stored one, and the placement must sit on the accepted artwork / wavecode style (a
+ * SOUNDWAVE ring with its own per-ring wavecode is already final). Writes
  * a CUSTOMER_APPROVAL review (once per version and hash), then Commerce DRAFT ->
  * READY_FOR_REVIEW. An already READY_FOR_REVIEW version with the same approval is a success.
  */
@@ -71,14 +76,24 @@ export class ApproveDesignUseCase {
       throw placementErrors.conflict(PlacementReason.VERSION_NOT_EDITABLE);
     }
 
+    await this.support.requireConsentAccepted(item);
     const source = await this.support.resolveSource(item);
+    if (stored.sourceId !== source.sourceId) {
+      throw placementErrors.conflict(PlacementReason.ARTWORK_NOT_ACCEPTED);
+    }
+    // SOUNDWAVE ring with its own wavecode (rendered at PERSO-016 for this exact segment and
+    // style): the ring file is final, so the source-level acceptance (PERSO-034) is not needed.
+    const ringOwned = stored.vectorAssetKey.startsWith(
+      ringWavecodePrefix(item.orderId, item.versionId),
+    );
     const accepted = source.acceptedVector;
-    if (
-      stored.sourceId !== source.sourceId ||
-      accepted === undefined ||
-      stored.vectorAssetKey !== accepted.key ||
-      this.support.hashOfRecord(stored, accepted.checksum) !== placementHash
-    ) {
+    const matches = ringOwned
+      ? this.support.hashOfRecord(stored, RING_ARTWORK_CHECKSUM) ===
+        placementHash
+      : accepted !== undefined &&
+        stored.vectorAssetKey === accepted.key &&
+        this.support.hashOfRecord(stored, accepted.checksum) === placementHash;
+    if (!matches) {
       throw placementErrors.conflict(PlacementReason.ARTWORK_NOT_ACCEPTED);
     }
 
@@ -121,6 +136,7 @@ export class SubmitDesignForReviewUseCase {
     if (item.versionStatus !== 'READY_FOR_REVIEW') {
       throw placementErrors.conflict(PlacementReason.VERSION_NOT_EDITABLE);
     }
+    await this.support.requireConsentAccepted(item);
     const stored = await this.repository.findPlacement(item.versionId);
     const approved = await this.repository.findLatestApprovalHash(
       item.versionId,

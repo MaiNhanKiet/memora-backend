@@ -82,7 +82,7 @@
 
 - Table `platform.lightrag_knowledge_documents` (no migration needed for the fields below).
 - `status`: `DRAFT` -> `ACTIVE` -> `INACTIVE`; `ACTIVE` -> `SUPERSEDED` when a newer version of the
-  same `document_key` is activated (proposed values, D-AI-03).
+  same `document_key` reaches `INDEXED` (proposed values, D-AI-03; ordering changed 2026-12-04).
 - `ingestion_status` (VARCHAR 24): `NOT_STARTED` -> `QUEUED` -> `INDEXING` -> `INDEXED` |
   `FAILED`; on deactivation `REMOVING` -> `REMOVED` (proposed values, D-AI-03).
 - `lightrag_doc_id` = `kd-{documentId}` (unique per workspace, already constrained);
@@ -136,9 +136,11 @@
 
 - Purpose: review + activate (the reviewer is the actor; `reviewed_by_user_id`, `reviewed_at`).
 - Rules: only `DRAFT` (or `INACTIVE`, re-activation) may be activated; advisory lock per
-  `document_key`; in one transaction: set `ACTIVE`, `activated_at`, `ingestion_status = QUEUED`,
-  previous ACTIVE version of the key -> `SUPERSEDED` and its removal job queued; then enqueue
-  the index job (`jobId = index-{documentId}-{attempt}`).
+  `document_key`; in one transaction: set `ACTIVE`, `activated_at`, `ingestion_status = QUEUED`;
+  then enqueue the index job (`jobId = index-{documentId}-{attempt}`). The previous ACTIVE version
+  stays ACTIVE and in LightRAG until the new version reaches `INDEXED`; only then the worker, under
+  the key lock, moves older ACTIVE versions to `SUPERSEDED`/`REMOVING` and queues their removal.
+  If indexing fails the previous version keeps serving (FE review 2026-12-04, backlog 0.12).
 - Separation of duties (D-AI-04): none; the uploader may activate their own document.
 - Response: the document. Errors: 404, 409 `KNOWLEDGE_INVALID_STATE`.
 - gRPC: `ActivateKnowledgeDocument`.
@@ -468,7 +470,7 @@ to the intent are `null`.
 
 - [x] Non-Manager -> 403; upload over 20 MB or wrong type -> 400 (live 2026-11-29)
 - [x] Create stores SHA-256; same key creates version + 1 and links `supersedes_document_id` (live: `chat-lieu-nhan` v2)
-- [x] Activate DRAFT -> ACTIVE + QUEUED; worker -> INDEXED; previous version -> SUPERSEDED and removed from the index
+- [x] Activate DRAFT -> ACTIVE + QUEUED; worker -> INDEXED; previous version -> SUPERSEDED and removed from the index (2026-12-04: supersede moved to the worker after INDEXED)
 - [x] Unreadable/empty file -> FAILED with error code, no retry; Python down -> retried, then FAILED (live
   2026-11-29: fake PDF FAILED `DOCUMENT_UNREADABLE` in 6 s; invalid UTF-8 / blank text refused at create
   with 422; LightRAG down FAILED after 3 retries, 636 s)

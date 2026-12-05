@@ -13,6 +13,10 @@ import type {
   OrderingQuoteSummaryRecord,
   OrderingRingItemRecord,
 } from '../application/ordering.repository';
+import {
+  MAINTENANCE_PLAN_COMPONENT,
+  readFinalQuoteMaintenancePlan,
+} from '../domain/final-quote-maintenance-plan';
 
 export const ORDER_WITH_RELATIONS_INCLUDE = {
   quotes_orders_current_quote_idToquotes: true,
@@ -185,6 +189,10 @@ export function toQuoteRecord(q: QuoteWithItemsRow): OrderingQuoteRecord {
       unitAmount: Number(i.unit_amount),
       lineAmount: Number(i.line_amount),
       priceSourceType: i.price_source_type,
+      maintenancePlan:
+        i.component_type === MAINTENANCE_PLAN_COMPONENT
+          ? readFinalQuoteMaintenancePlan(i.metadata_json)
+          : undefined,
     })),
   };
 }

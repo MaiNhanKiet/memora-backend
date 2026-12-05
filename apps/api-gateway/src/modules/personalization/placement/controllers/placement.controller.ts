@@ -26,6 +26,7 @@ import {
 import {
   ApproveDesignRequestDto,
   PlacementRequestDto,
+  SavePlacementRequestDto,
   SubmitDesignRequestDto,
   type DesignTransitionResponseDto,
   type PlacementResponseDto,
@@ -91,7 +92,7 @@ export class PlacementController {
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Param('ringItemId', ParseUUIDPipe) ringItemId: string,
-    @Body() body: PlacementRequestDto,
+    @Body() body: SavePlacementRequestDto,
   ): Promise<PlacementResponseDto> {
     return toPlacementResponse(
       await this.personalizationClient.savePlacement({
@@ -99,6 +100,7 @@ export class PlacementController {
         orderId,
         ringItemId,
         placement: toPlacementInput(body),
+        expectedVersionId: body.expectedVersionId,
       }),
     );
   }

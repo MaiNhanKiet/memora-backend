@@ -137,6 +137,7 @@ export interface CreateOrderRequest {
   deliveryAddressJson: string;
   sourcePlanMode?: string;
   preP1Acknowledgement?: OrderPreP1Acknowledgement;
+  checkoutGuestSessionId?: string;
 }
 
 export interface CreateOrderResponse {
@@ -447,6 +448,15 @@ export interface ListOrderQuotesRequest {
   orderId: string;
 }
 
+export interface QuoteMaintenancePlan {
+  planCode: string;
+  policyVersion: string;
+  coveredServices: string[];
+  excludedServices: string[];
+  maxCompletedBenefits: number;
+  periodMonths: number;
+}
+
 export interface QuoteLineItem {
   id: string;
   componentType: string;
@@ -456,6 +466,7 @@ export interface QuoteLineItem {
   lineAmount: number;
   priceSourceType: string;
   ringItemId?: string;
+  maintenancePlan?: QuoteMaintenancePlan;
 }
 
 export interface FullQuoteDetail {
@@ -509,7 +520,7 @@ export interface CreateFinalQuoteRequest {
   subtotalAmount?: number;
   deliveryAmount?: number;
   adjustmentAmount?: number;
-  totalAmount: number;
+  totalAmount?: number;
   currency?: string;
   validUntil?: string;
   staffUserId?: string;

@@ -12,9 +12,13 @@ export interface RingItemVersionRef {
   readonly templateVariantId: string;
 }
 
-/** Customer-side review transitions (Commerce RingItemReviewService). */
+/** Review transitions, customer and Manager (Commerce RingItemReviewService). */
 export type VersionTransition =
-  'MARK_READY_FOR_REVIEW' | 'SUBMIT_FOR_REVIEW' | 'RETURN_TO_DRAFT';
+  | 'MARK_READY_FOR_REVIEW'
+  | 'SUBMIT_FOR_REVIEW'
+  | 'RETURN_TO_DRAFT'
+  | 'APPROVE_REVIEW'
+  | 'REQUEST_CHANGES';
 
 export interface VersionTransitionInput {
   readonly orderId: string;
@@ -22,6 +26,19 @@ export interface VersionTransitionInput {
   readonly ringItemVersionId: string;
   readonly transition: VersionTransition;
 }
+
+export interface CreateVersionFromCurrentInput {
+  readonly ringItemId: string;
+  /** Must still be the current version in Commerce. */
+  readonly baseVersionId: string;
+  readonly changeReason: string;
+  readonly createdByUserId: string;
+}
+
+/** STALE: the base is no longer the current version, or Commerce refuses it as a base. */
+export type CreateVersionFromCurrentResult =
+  | { readonly kind: 'CREATED'; readonly versionId: string }
+  | { readonly kind: 'STALE' };
 
 export interface RingItemVersionPort {
   /**
@@ -41,6 +58,15 @@ export interface RingItemVersionPort {
   transition(
     input: VersionTransitionInput,
   ): Promise<{ readonly status: string }>;
+
+  /**
+   * `OrderingService.CreateRingItemVersionFromCurrent` (PERSO-025): version N+1 from the
+   * current one. Idempotent in Commerce: a repeat returns the same new version id.
+   * FAILED_PRECONDITION and NOT_FOUND are STALE; anything else throws 503.
+   */
+  createVersionFromCurrent(
+    input: CreateVersionFromCurrentInput,
+  ): Promise<CreateVersionFromCurrentResult>;
 }
 
 export const RING_ITEM_VERSION_PORT = Symbol('RING_ITEM_VERSION_PORT');

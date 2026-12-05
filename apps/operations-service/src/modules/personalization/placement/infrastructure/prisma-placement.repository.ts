@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
+  ApprovalReviewRecord,
   BoundSourceRecord,
+  ManagerReviewWrite,
   PlacementRecord,
   PlacementRepository,
   PlacementWrite,
@@ -25,6 +27,7 @@ interface PlacementRow {
   readonly segment_start_ms: number | null;
   readonly segment_end_ms: number | null;
   readonly vector_asset_key: string;
+  readonly wave_style: string | null;
   readonly mapping_version: string;
   readonly constraints_hash: string | null;
   readonly placement_hash: string;
@@ -32,6 +35,7 @@ interface PlacementRow {
 }
 
 const CUSTOMER_APPROVAL = 'CUSTOMER_APPROVAL';
+const MANAGER_REVIEW = 'MANAGER_REVIEW';
 
 @Injectable()
 export class PrismaPlacementRepository implements PlacementRepository {
@@ -57,6 +61,7 @@ export class PrismaPlacementRepository implements PlacementRepository {
             source_type: true,
             status: true,
             metadata_json: true,
+            raw_asset_key: true,
           },
         },
       },
@@ -69,8 +74,32 @@ export class PrismaPlacementRepository implements PlacementRepository {
       sourceId: source.id,
       sourceType: source.source_type,
       status: source.status,
+      ...(source.raw_asset_key === null
+        ? {}
+        : { rawAssetKey: source.raw_asset_key }),
       metadata: asRecord(source.metadata_json),
     };
+  }
+
+  async hasAcceptedConsent(
+    ringItemId: string,
+    ownerCustomerIdentityId: string,
+  ): Promise<boolean> {
+    const consent = await this.prisma.consents.findFirst({
+      where: {
+        customer_identity_id: ownerCustomerIdentityId,
+        status: 'ACCEPTED',
+        revoked_at: null,
+        consent_ring_items: { some: { ring_item_id: ringItemId } },
+        personalization_sources: {
+          source_bindings: {
+            some: { ring_item_id: ringItemId, released_at: null },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    return consent !== null;
   }
 
   async findPlacement(
@@ -96,6 +125,7 @@ export class PrismaPlacementRepository implements PlacementRepository {
       mapping_version: write.mappingVersion,
       segment_start_ms: write.segmentStartMs ?? null,
       segment_end_ms: write.segmentEndMs ?? null,
+      wave_style: write.waveStyle ?? null,
       vector_asset_key: write.vectorAssetKey,
       constraints_hash: write.constraintsHash,
       placement_hash: write.placementHash,
@@ -160,6 +190,137 @@ export class PrismaPlacementRepository implements PlacementRepository {
       return true;
     });
   }
+
+  async listPendingApprovals(): Promise<readonly ApprovalReviewRecord[]> {
+    const decided = await this.prisma.design_reviews.findMany({
+      where: { review_type: MANAGER_REVIEW, decision: 'APPROVE' },
+      select: { ring_item_version_id: true },
+      distinct: ['ring_item_version_id'],
+    });
+    const rows = await this.prisma.design_reviews.findMany({
+      where: {
+        review_type: CUSTOMER_APPROVAL,
+        decision: 'APPROVE',
+        ring_item_version_id: {
+          notIn: decided.map((row) => row.ring_item_version_id),
+        },
+      },
+      orderBy: [{ reviewed_at: 'asc' }, { created_at: 'asc' }],
+    });
+    const latest = new Map<string, ApprovalReviewRecord>();
+    for (const row of rows) {
+      const hash = hashOf(row.review_evidence_json);
+      if (hash !== undefined) {
+        // Rows are oldest first, so a later row of the same version replaces the earlier one.
+        latest.set(row.ring_item_version_id, {
+          reviewId: row.id,
+          ringItemVersionId: row.ring_item_version_id,
+          approvedAt: row.reviewed_at,
+          placementHash: hash,
+          isLatest: true,
+        });
+      }
+    }
+    return [...latest.values()].sort(
+      (a, b) => a.approvedAt.getTime() - b.approvedAt.getTime(),
+    );
+  }
+
+  async findApprovalReview(
+    reviewId: string,
+  ): Promise<ApprovalReviewRecord | undefined> {
+    const row = await this.prisma.design_reviews.findFirst({
+      where: {
+        id: reviewId,
+        review_type: CUSTOMER_APPROVAL,
+        decision: 'APPROVE',
+      },
+    });
+    const hash = row === null ? undefined : hashOf(row.review_evidence_json);
+    if (row === null || hash === undefined) {
+      return undefined;
+    }
+    const newer = await this.prisma.design_reviews.findFirst({
+      where: {
+        ring_item_version_id: row.ring_item_version_id,
+        review_type: CUSTOMER_APPROVAL,
+        decision: 'APPROVE',
+        id: { not: row.id },
+        OR: [
+          { reviewed_at: { gt: row.reviewed_at } },
+          { reviewed_at: row.reviewed_at, created_at: { gt: row.created_at } },
+        ],
+      },
+      select: { id: true },
+    });
+    return {
+      reviewId: row.id,
+      ringItemVersionId: row.ring_item_version_id,
+      approvedAt: row.reviewed_at,
+      placementHash: hash,
+      isLatest: newer === null,
+    };
+  }
+
+  async findOrderIdsOfSource(sourceId: string): Promise<readonly string[]> {
+    const rows = await this.prisma.source_bindings.findMany({
+      where: { personalization_source_id: sourceId },
+      select: { order_id: true },
+      distinct: ['order_id'],
+    });
+    return rows.map((row) => row.order_id);
+  }
+
+  async findActiveBoundSource(
+    ringItemId: string,
+  ): Promise<BoundSourceRecord | undefined> {
+    const binding = await this.prisma.source_bindings.findFirst({
+      where: { ring_item_id: ringItemId, released_at: null },
+      select: {
+        personalization_sources: {
+          select: { id: true, source_type: true, status: true },
+        },
+      },
+    });
+    const source = binding?.personalization_sources;
+    return source === undefined
+      ? undefined
+      : {
+          sourceId: source.id,
+          sourceType: source.source_type,
+          status: source.status,
+          metadata: {},
+        };
+  }
+
+  async findLatestManagerDecision(
+    ringItemVersionId: string,
+  ): Promise<'APPROVE' | 'REQUEST_CHANGES' | undefined> {
+    const row = await this.prisma.design_reviews.findFirst({
+      where: {
+        ring_item_version_id: ringItemVersionId,
+        review_type: MANAGER_REVIEW,
+      },
+      orderBy: [{ reviewed_at: 'desc' }, { created_at: 'desc' }],
+      select: { decision: true },
+    });
+    return row?.decision === 'APPROVE' || row?.decision === 'REQUEST_CHANGES'
+      ? row.decision
+      : undefined;
+  }
+
+  async recordManagerReview(write: ManagerReviewWrite): Promise<void> {
+    await this.prisma.design_reviews.create({
+      data: {
+        ring_item_version_id: write.ringItemVersionId,
+        review_type: MANAGER_REVIEW,
+        decision: write.decision,
+        actor_user_id: write.actorUserId,
+        notes: write.notes ?? null,
+        review_evidence_json: { placementHash: write.placementHash },
+      },
+    });
+  }
 }
 
 function toRecord(row: PlacementRow): PlacementRecord {
@@ -180,6 +341,7 @@ function toRecord(row: PlacementRow): PlacementRecord {
     rotationDeg: row.rotation_deg.toNumber(),
     segmentStartMs: row.segment_start_ms ?? undefined,
     segmentEndMs: row.segment_end_ms ?? undefined,
+    waveStyle: row.wave_style ?? undefined,
     vectorAssetKey: row.vector_asset_key,
     mappingVersion: row.mapping_version,
     constraintsHash: row.constraints_hash ?? '',

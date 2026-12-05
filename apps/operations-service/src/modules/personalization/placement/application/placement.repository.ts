@@ -3,6 +3,8 @@ export interface BoundSourceRecord {
   readonly sourceId: string;
   readonly sourceType: string;
   readonly status: string;
+  /** Uploaded audio of a SOUNDWAVE source (the worker re-renders ring wavecodes from it). */
+  readonly rawAssetKey?: string;
   /** `personalization_sources.metadata_json`; read with artwork-state / wavecode-state. */
   readonly metadata: Readonly<Record<string, unknown>>;
 }
@@ -21,6 +23,8 @@ export interface PlacementRecord {
   readonly rotationDeg: number;
   readonly segmentStartMs: number | undefined;
   readonly segmentEndMs: number | undefined;
+  /** SOUNDWAVE: wave style of this ring item version (NULL on rows saved before the column). */
+  readonly waveStyle: string | undefined;
   readonly vectorAssetKey: string;
   readonly mappingVersion: string;
   readonly constraintsHash: string;
@@ -32,6 +36,24 @@ export type PlacementWrite = Omit<PlacementRecord, 'updatedAt'> & {
   readonly customerIdentityId: string;
 };
 
+/** One CUSTOMER_APPROVAL design review: the "review" a Manager decides on (PERSO-020..022). */
+export interface ApprovalReviewRecord {
+  readonly reviewId: string;
+  readonly ringItemVersionId: string;
+  readonly approvedAt: Date;
+  readonly placementHash: string;
+  /** False when a newer CUSTOMER_APPROVAL exists for the same version. */
+  readonly isLatest: boolean;
+}
+
+export interface ManagerReviewWrite {
+  readonly ringItemVersionId: string;
+  readonly actorUserId: string;
+  readonly decision: 'APPROVE' | 'REQUEST_CHANGES';
+  readonly notes: string | undefined;
+  readonly placementHash: string;
+}
+
 export interface PlacementRepository {
   /**
    * The active binding of `ringItemId` whose source belongs to `ownerCustomerIdentityId` and
@@ -41,6 +63,15 @@ export interface PlacementRepository {
     ringItemId: string,
     ownerCustomerIdentityId: string,
   ): Promise<BoundSourceRecord | undefined>;
+
+  /**
+   * True when an ACCEPTED (not revoked) consent of `ownerCustomerIdentityId` covers
+   * `ringItemId` and is linked to the source that is actively bound to that ring item.
+   */
+  hasAcceptedConsent(
+    ringItemId: string,
+    ownerCustomerIdentityId: string,
+  ): Promise<boolean>;
 
   findPlacement(
     ringItemVersionId: string,
@@ -63,6 +94,34 @@ export interface PlacementRepository {
     customerIdentityId: string,
     placementHash: string,
   ): Promise<boolean>;
+
+  /**
+   * Latest CUSTOMER_APPROVAL (APPROVE) per version, oldest first, for versions that have no
+   * MANAGER_REVIEW APPROVE yet (a Manager approval is terminal for that version). Commerce
+   * decides which of them is currently SUBMITTED.
+   */
+  listPendingApprovals(): Promise<readonly ApprovalReviewRecord[]>;
+
+  /** The CUSTOMER_APPROVAL row `reviewId`, or undefined when it is not one. */
+  findApprovalReview(
+    reviewId: string,
+  ): Promise<ApprovalReviewRecord | undefined>;
+
+  /** Order ids this source is (or was) bound in; used to find the order of a version. */
+  findOrderIdsOfSource(sourceId: string): Promise<readonly string[]>;
+
+  /** Source actively bound to `ringItemId`, whoever owns it (Manager read, no owner check). */
+  findActiveBoundSource(
+    ringItemId: string,
+  ): Promise<BoundSourceRecord | undefined>;
+
+  /** Decision of the latest MANAGER_REVIEW of the version. */
+  findLatestManagerDecision(
+    ringItemVersionId: string,
+  ): Promise<'APPROVE' | 'REQUEST_CHANGES' | undefined>;
+
+  /** Inserts one `MANAGER_REVIEW` design review (actor = Manager user id). */
+  recordManagerReview(write: ManagerReviewWrite): Promise<void>;
 }
 
 export const PLACEMENT_REPOSITORY = Symbol('PLACEMENT_REPOSITORY');

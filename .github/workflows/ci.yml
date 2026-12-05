@@ -216,6 +216,7 @@ jobs:
               -e COMMERCE_GRPC_URL=commerce-service:50052 \
               -e COMMERCE_INTERNAL_GRPC_SECRET=0123456789abcdef0123456789abcdef \
               -e OPERATIONS_CONSENT_POLICY_VERSION=ci-smoke \
+              -e OPERATIONS_PRIVACY_NOTICE_VERSION=ci-smoke \
               -e OPERATIONS_CAPTURE_QUALITY_THRESHOLD=50 \
               -e OPERATIONS_MQTT_URL=mqtt://127.0.0.1:1883 \
               -e OPERATIONS_MQTT_USERNAME=ci-smoke \

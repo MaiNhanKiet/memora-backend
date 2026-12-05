@@ -17,8 +17,9 @@ import { KnowledgeJobDispatcher } from './knowledge-job-dispatcher';
 
 /**
  * KNOW-005. In one transaction under the per-key advisory lock: the document becomes ACTIVE
- * and QUEUED, the previous ACTIVE version of the key becomes SUPERSEDED and REMOVING.
- * The index and removal jobs are queued after the commit. The reviewer is the actor; the
+ * and QUEUED. The previous ACTIVE version of the key is left untouched (still ACTIVE and in
+ * LightRAG); the indexing worker supersedes it and queues its removal only once this
+ * document is INDEXED. The index job is queued after the commit. The reviewer is the actor; the
  * uploader may activate their own document (D-AI-04).
  */
 @Injectable()
@@ -53,19 +54,6 @@ export class ActivateKnowledgeDocumentUseCase {
         if (!canActivate(current.status)) {
           throw knowledgeErrors.conflict(KnowledgeReason.INVALID_STATE);
         }
-        const jobs: KnowledgeIndexJob[] = [];
-        const previous = await tx.findActiveOfKey(current.documentKey);
-        if (previous !== undefined && previous.id !== current.id) {
-          const seq = previous.requestSeq + 1;
-          await tx.update(previous.id, {
-            status: 'SUPERSEDED',
-            ingestionStatus: 'REMOVING',
-            lastIngestionError: null,
-            deactivatedAt: now,
-            requestSeq: seq,
-          });
-          jobs.push({ kind: 'REMOVE', documentId: previous.id, seq });
-        }
         const seq = current.requestSeq + 1;
         const document = await tx.update(current.id, {
           status: 'ACTIVE',
@@ -79,7 +67,9 @@ export class ActivateKnowledgeDocumentUseCase {
           lightragDocId: lightragDocId(current.id),
           requestSeq: seq,
         });
-        jobs.push({ kind: 'INDEX', documentId: current.id, seq });
+        const jobs: KnowledgeIndexJob[] = [
+          { kind: 'INDEX', documentId: current.id, seq },
+        ];
         return { document, jobs };
       },
     );

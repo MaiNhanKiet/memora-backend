@@ -65,7 +65,8 @@ export function resolveOrderingActorId(actor: OrderingActor): {
 
 export function assertOrderingDraftsOwnedByActor(
   drafts: readonly OrderingDraftRecord[],
-  actor: OrderingActor,
+  actor: Exclude<OrderingActor, { kind: 'GUEST_SESSION' }>,
+  checkoutGuestSessionId?: string,
 ): void {
   for (const draft of drafts) {
     if (actor.kind === 'USER') {
@@ -78,22 +79,13 @@ export function assertOrderingDraftsOwnedByActor(
       continue;
     }
 
-    if (actor.kind === 'GUEST_SESSION') {
-      const hasUserOwner = Boolean(draft.ownerUserId || draft.cartOwnerUserId);
-      const draftGuestId = draft.guestSessionId ?? draft.cartGuestSessionId;
-      if (hasUserOwner || draftGuestId !== actor.guestSessionId) {
-        throw new ForbiddenException(
-          'You do not have permission to create an order with one or more selected drafts',
-        );
-      }
-      continue;
-    }
-
     if (
+      !checkoutGuestSessionId ||
       draft.ownerUserId ||
       draft.cartOwnerUserId ||
-      draft.guestSessionId ||
-      draft.cartGuestSessionId
+      draft.cartGuestSessionId !== checkoutGuestSessionId ||
+      (draft.guestSessionId !== undefined &&
+        draft.guestSessionId !== checkoutGuestSessionId)
     ) {
       throw new ForbiddenException(
         'You do not have permission to create an order with one or more selected drafts',

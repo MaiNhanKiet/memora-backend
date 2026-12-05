@@ -18,6 +18,7 @@ import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import {
   matchesIncidentReport,
   matchesIncidentResolution,
+  type PackageEngraving,
   type ProductionIncidentRecord,
   type ProductionIncidentTarget,
   type ProductionPreparation,
@@ -25,6 +26,8 @@ import {
   type ReportIncident,
   type ResolveIncident,
   type StepWork,
+  type StoredEngraving,
+  type WorkOrderDetailRecord,
   type WorkOrderRepository,
 } from '../application/work-order.repository';
 import {
@@ -65,6 +68,59 @@ type WorkDetailRow = Prisma.work_ordersGetPayload<{
   include: typeof WORK_DETAIL_INCLUDE;
 }>;
 type WorkIncidentRow = WorkDetailRow['production_exceptions'][number];
+type PackageRow = WorkRow['production_packages'];
+
+function numberOrUndefined(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined;
+}
+
+function stringOrUndefined(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+/** NONE packages (no svg key) have no engraving; a half-filled one is a data fault. */
+function readStoredEngraving(pkg: PackageRow): StoredEngraving | undefined {
+  if (!pkg || !pkg.laser_svg_asset_key) return undefined;
+  const raw = pkg.placement_snapshot_json;
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    Array.isArray(raw) ||
+    (raw.sourceType !== 'FINGERPRINT' && raw.sourceType !== 'SOUNDWAVE') ||
+    typeof raw.placementHash !== 'string' ||
+    typeof raw.surfaceId !== 'string' ||
+    typeof raw.surfaceType !== 'string' ||
+    typeof raw.centerVMm !== 'number' ||
+    typeof raw.widthMm !== 'number' ||
+    typeof raw.heightMm !== 'number' ||
+    typeof raw.rotationDeg !== 'number' ||
+    !pkg.mapping_version
+  ) {
+    throw new ConflictException(
+      'Production Package has an invalid engraving snapshot',
+    );
+  }
+  return {
+    sourceType: raw.sourceType,
+    vectorAssetKey: pkg.laser_svg_asset_key,
+    placementHash: raw.placementHash,
+    mappingVersion: pkg.mapping_version,
+    placement: {
+      surfaceId: raw.surfaceId,
+      surfaceType: raw.surfaceType,
+      centerUMm: numberOrUndefined(raw.centerUMm),
+      centerAngleDeg: numberOrUndefined(raw.centerAngleDeg),
+      centerVMm: raw.centerVMm,
+      widthMm: raw.widthMm,
+      heightMm: raw.heightMm,
+      rotationDeg: raw.rotationDeg,
+      segmentStartMs: numberOrUndefined(raw.segmentStartMs),
+      segmentEndMs: numberOrUndefined(raw.segmentEndMs),
+      waveStyle: stringOrUndefined(raw.waveStyle),
+    },
+  };
+}
+
 const REWORK_NUMBER_PREFIX = 'WO-RW-';
 const REMAKE_NUMBER_PREFIX = 'WO-RM-';
 const POST_SCRAP_REMAKE = 'POST_SCRAP_REMAKE';
@@ -80,6 +136,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     ring: ProductionOrderRing,
     routeId: string,
     managerId: string,
+    engraving?: PackageEngraving,
   ) {
     return this.prisma.$transaction(async (tx) => {
       await this.lockProduction(tx, orderId);
@@ -152,7 +209,14 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       }
       const steps = resolveProductionSteps(route.steps_json, ring);
       const checksum = createHash('sha256')
-        .update(JSON.stringify([lock.lock_hash, ring]))
+        // NONE rings keep the original input so existing checksums stay identical.
+        .update(
+          JSON.stringify(
+            engraving
+              ? [lock.lock_hash, ring, engraving.placementHash]
+              : [lock.lock_hash, ring],
+          ),
+        )
         .digest('hex');
       const existing = await tx.production_packages.findFirst({
         where: {
@@ -180,6 +244,17 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
             ring_item_version_id: ring.ringItemVersionId,
             template_variant_id: ring.templateVariantId,
             file_checksum: checksum,
+            ...(engraving && {
+              // laser_dxf_asset_key stays null: no DXF producer exists yet.
+              laser_svg_asset_key: engraving.vectorAssetKey,
+              placement_snapshot_json: {
+                sourceType: engraving.sourceType,
+                placementHash: engraving.placementHash,
+                constraintsHash: engraving.constraintsHash,
+                ...engraving.placementSnapshot,
+              },
+              mapping_version: engraving.mappingVersion,
+            }),
             generated_by_user_id: managerId,
           },
         }));
@@ -913,8 +988,9 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     };
   }
 
-  private detail(work: WorkDetailRow, managed: boolean): ProductionWorkOrder {
-    const detail = this.response(work);
+  private detail(work: WorkDetailRow, managed: boolean): WorkOrderDetailRecord {
+    const detail: Omit<ProductionWorkOrder, 'engraving'> = this.response(work);
+    const engraving = readStoredEngraving(work.production_packages);
     const incidents = work.production_exceptions.map((row) => {
       const incident = this.incidentRecord(row);
       const {
@@ -939,6 +1015,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           : step;
       }),
       incidents,
+      ...(engraving && { engraving }),
       ...(managed && {
         packageVersion: work.production_packages?.package_version,
         routeId: work.production_route_id,

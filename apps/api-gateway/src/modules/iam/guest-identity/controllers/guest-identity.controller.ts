@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   Post,
   Req,
@@ -70,10 +71,12 @@ export class GuestIdentityController {
   @ApiConfirmGuestVerificationDocs()
   confirmVerification(
     @Body() body: ConfirmGuestVerificationRequestDto,
+    @Headers('x-guest-session') guestSessionToken?: string,
   ): Promise<GuestVerificationProofResponseDto> {
     return this.iam.confirmGuestIdentityVerification(
       body.challengeId,
       body.otp,
+      guestSessionToken,
     );
   }
 

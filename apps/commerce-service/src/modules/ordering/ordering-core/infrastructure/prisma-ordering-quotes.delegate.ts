@@ -1,10 +1,13 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { isDeepStrictEqual } from 'node:util';
 import { Prisma } from '../../../../../generated/prisma/client';
 import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { extractMaintenancePlan } from '../../../design/cart/application/cart.mapper';
 import {
   findCertifiedGemstoneAssignments,
   setCertifiedGemstoneAssignments,
 } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
+import { findActiveMaintenancePlanPriceVersion } from '../../../pricing/pricing-core/infrastructure/prisma-pricing.repository';
 import type {
   OrderingFinalConfirmationRecord,
   OrderingQuoteRecord,
@@ -13,6 +16,11 @@ import {
   resolveFinalQuotePreparationStatus,
   resolveFinalQuoteVersions,
 } from '../application/ordering-state';
+import {
+  LIFETIME_POLISHING_POLICY,
+  MAINTENANCE_PLAN_COMPONENT,
+  readFinalQuoteMaintenancePlan,
+} from '../domain/final-quote-maintenance-plan';
 import { toQuoteRecord } from './prisma-ordering.mappers';
 
 async function lockQuoteOrder(tx: Prisma.TransactionClient, orderId: string) {
@@ -55,6 +63,7 @@ async function lockQuoteRingItems(
           status: true,
           version_no: true,
           personalization_package: true,
+          preview_snapshot_json: true,
         },
       },
     },
@@ -72,9 +81,195 @@ async function lockQuoteRingItems(
         status: version.status,
         versionNo: version.version_no,
         personalizationPackage: version.personalization_package,
+        previewSnapshotJson: version.preview_snapshot_json,
       },
     };
   });
+}
+
+type FinalQuoteLineInput = {
+  ringItemId?: string;
+  componentType: string;
+  description?: string;
+  quantity?: number;
+  unitAmount: number;
+  lineAmount: number;
+  priceSourceType?: string;
+};
+
+type FinalQuoteLine = Prisma.quote_itemsUncheckedCreateWithoutQuotesInput & {
+  line_amount: Prisma.Decimal;
+};
+
+function selectedMaintenanceRingIds(
+  items: Awaited<ReturnType<typeof lockQuoteRingItems>>,
+): string[] {
+  return items.flatMap(({ id, version }) => {
+    const plan = extractMaintenancePlan(version?.previewSnapshotJson);
+    if (!plan || plan === 'NONE') return [];
+    if (plan !== LIFETIME_POLISHING_POLICY.planCode) {
+      throw new ConflictException(
+        'The selected maintenance plan is not supported',
+      );
+    }
+    return [id];
+  });
+}
+
+function quoteAmount(value: number | Prisma.Decimal): Prisma.Decimal {
+  const amount = new Prisma.Decimal(value);
+  if (!amount.isFinite()) {
+    throw new BadRequestException('Final quote amounts must be finite');
+  }
+  return amount.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+}
+
+function calculateFinalQuoteAmounts(
+  lines: readonly { line_amount: Prisma.Decimal }[],
+  delivery: number | Prisma.Decimal,
+  adjustment: number | Prisma.Decimal,
+) {
+  const subtotal = lines.reduce(
+    (sum, line) => sum.add(line.line_amount),
+    new Prisma.Decimal(0),
+  );
+  const deliveryAmount = quoteAmount(delivery);
+  const adjustmentAmount = quoteAmount(adjustment);
+  const total = subtotal.add(deliveryAmount).add(adjustmentAmount);
+  if (total.isNegative()) {
+    throw new BadRequestException('The final quote total cannot be negative');
+  }
+  return {
+    subtotal_amount: subtotal,
+    delivery_amount: deliveryAmount,
+    adjustment_amount: adjustmentAmount,
+    total_amount: total,
+  };
+}
+
+async function buildFinalQuoteLines(
+  tx: Prisma.TransactionClient,
+  input: readonly FinalQuoteLineInput[],
+  versions: Record<string, string>,
+  maintenanceRingIds: readonly string[],
+  currency: string,
+) {
+  const manualItems = input.filter(
+    ({ componentType }) =>
+      componentType.trim().toUpperCase() !== MAINTENANCE_PLAN_COMPONENT,
+  );
+  if (manualItems.length === 0) {
+    throw new BadRequestException(
+      'Final quote must contain at least one non-plan line',
+    );
+  }
+  assertQuoteLinesBelongToOrder(versions, manualItems);
+  const metadata = { finalQuoteRingItemVersions: versions };
+  const lines: FinalQuoteLine[] = manualItems.map((item) => ({
+    ring_item_id: item.ringItemId ?? null,
+    component_type: item.componentType,
+    description: item.description ?? null,
+    quantity: new Prisma.Decimal(item.quantity ?? 1),
+    unit_amount: quoteAmount(item.unitAmount),
+    line_amount: quoteAmount(item.lineAmount),
+    price_source_type: item.priceSourceType ?? 'MANUAL',
+    metadata_json: metadata,
+  }));
+  if (maintenanceRingIds.length === 0) return lines;
+  if (currency !== 'VND') {
+    throw new BadRequestException(
+      'Final quotes with a maintenance plan must use VND',
+    );
+  }
+  const price = await findActiveMaintenancePlanPriceVersion(
+    tx,
+    LIFETIME_POLISHING_POLICY.planCode,
+    new Date(),
+  );
+  if (!price) {
+    throw new ConflictException(
+      'No active VND price is configured for the selected maintenance plan',
+    );
+  }
+  for (const ringItemId of maintenanceRingIds) {
+    lines.push({
+      ring_item_id: ringItemId,
+      component_type: MAINTENANCE_PLAN_COMPONENT,
+      description: LIFETIME_POLISHING_POLICY.planCode,
+      quantity: 1,
+      unit_amount: price.amount,
+      line_amount: price.amount,
+      price_source_type: 'PRICE_VERSION',
+      price_version_id: price.id,
+      metadata_json: {
+        ...metadata,
+        maintenancePlan: LIFETIME_POLISHING_POLICY,
+      },
+    });
+  }
+  return lines;
+}
+
+type FinalQuoteToPublish = Prisma.quotesGetPayload<{
+  include: {
+    quote_items: {
+      include: { price_versions: { include: { price_items: true } } };
+    };
+  };
+}>;
+
+function assertFinalQuoteReadyToPublish(
+  quote: FinalQuoteToPublish,
+  maintenanceRingIds: readonly string[],
+): void {
+  const expectedRings = new Set(maintenanceRingIds);
+  for (const line of quote.quote_items) {
+    if (
+      line.component_type.trim().toUpperCase() !== MAINTENANCE_PLAN_COMPONENT
+    ) {
+      continue;
+    }
+    const price = line.price_versions;
+    if (
+      line.component_type !== MAINTENANCE_PLAN_COMPONENT ||
+      !line.ring_item_id ||
+      !expectedRings.delete(line.ring_item_id) ||
+      !isDeepStrictEqual(
+        readFinalQuoteMaintenancePlan(line.metadata_json),
+        LIFETIME_POLISHING_POLICY,
+      ) ||
+      !price ||
+      price.currency !== quote.currency ||
+      price.price_items.price_type !== MAINTENANCE_PLAN_COMPONENT ||
+      price.price_items.code !== `PLAN_${LIFETIME_POLISHING_POLICY.planCode}` ||
+      !line.quantity.equals(1) ||
+      !line.unit_amount.equals(price.amount) ||
+      !line.line_amount.equals(price.amount)
+    ) {
+      throw new ConflictException(
+        'Update the final quote to refresh its maintenance plan lines',
+      );
+    }
+  }
+  if (expectedRings.size > 0) {
+    throw new ConflictException(
+      'Update the final quote to add its selected maintenance plan lines',
+    );
+  }
+
+  const totals = calculateFinalQuoteAmounts(
+    quote.quote_items,
+    quote.delivery_amount,
+    quote.adjustment_amount,
+  );
+  if (
+    !quote.subtotal_amount.equals(totals.subtotal_amount) ||
+    !quote.total_amount.equals(totals.total_amount)
+  ) {
+    throw new ConflictException(
+      'Update the final quote to recalculate its totals',
+    );
+  }
 }
 
 function assertQuoteLinesBelongToOrder(
@@ -154,22 +349,12 @@ export class PrismaOrderingQuotesDelegate {
 
   async createFinalQuote(params: {
     orderId: string;
-    subtotalAmount?: number;
     deliveryAmount?: number;
     adjustmentAmount?: number;
-    totalAmount: number;
     currency?: string;
     validUntil?: string;
     staffUserId?: string;
-    items: readonly {
-      ringItemId?: string;
-      componentType: string;
-      description?: string;
-      quantity?: number;
-      unitAmount: number;
-      lineAmount: number;
-      priceSourceType?: string;
-    }[];
+    items: readonly FinalQuoteLineInput[];
   }): Promise<OrderingQuoteRecord | undefined> {
     const created = await this.prisma.$transaction(async (tx) => {
       const order = await lockQuoteOrder(tx, params.orderId);
@@ -177,12 +362,25 @@ export class PrismaOrderingQuotesDelegate {
         return undefined;
       }
 
+      const lockedItems = await lockQuoteRingItems(tx, params.orderId);
       const versions = resolveFinalQuoteVersions(
         order.status,
         'prepare',
-        await lockQuoteRingItems(tx, params.orderId),
+        lockedItems,
       );
-      assertQuoteLinesBelongToOrder(versions, params.items);
+      const currency = params.currency?.trim().toUpperCase() || 'VND';
+      const lines = await buildFinalQuoteLines(
+        tx,
+        params.items,
+        versions,
+        selectedMaintenanceRingIds(lockedItems),
+        currency,
+      );
+      const amounts = calculateFinalQuoteAmounts(
+        lines,
+        params.deliveryAmount ?? 0,
+        params.adjustmentAmount ?? 0,
+      );
 
       const lastQuote = await tx.quotes.findFirst({
         where: { order_id: params.orderId, quote_type: 'FINAL' },
@@ -198,28 +396,11 @@ export class PrismaOrderingQuotesDelegate {
           quote_type: 'FINAL',
           version_no: versionNo,
           status: 'DRAFT',
-          subtotal_amount: new Prisma.Decimal(
-            params.subtotalAmount ?? params.totalAmount,
-          ),
-          delivery_amount: new Prisma.Decimal(params.deliveryAmount ?? 0),
-          adjustment_amount: new Prisma.Decimal(params.adjustmentAmount ?? 0),
-          total_amount: new Prisma.Decimal(params.totalAmount),
-          currency: params.currency ?? 'VND',
+          ...amounts,
+          currency,
           valid_until: params.validUntil ? new Date(params.validUntil) : null,
           created_by_user_id: params.staffUserId ?? null,
-          quote_items: {
-            create: params.items.map((item) => ({
-              ring_item_id: item.ringItemId ?? null,
-              component_type: item.componentType,
-              description: item.description ?? null,
-              quantity: new Prisma.Decimal(item.quantity ?? 1),
-              unit_amount: new Prisma.Decimal(item.unitAmount),
-              line_amount: new Prisma.Decimal(item.lineAmount),
-              price_source_type: item.priceSourceType ?? 'MANUAL',
-              // Every line carries the order snapshot so order-level lines work too.
-              metadata_json: { finalQuoteRingItemVersions: versions },
-            })),
-          },
+          quote_items: { create: lines },
         },
         include: { quote_items: { orderBy: { created_at: 'asc' } } },
       });
@@ -242,22 +423,11 @@ export class PrismaOrderingQuotesDelegate {
   async updateFinalQuote(params: {
     orderId: string;
     quoteId: string;
-    subtotalAmount?: number;
     deliveryAmount?: number;
     adjustmentAmount?: number;
-    totalAmount?: number;
     validUntil?: string;
     staffUserId?: string;
-    items?: readonly {
-      id?: string;
-      ringItemId?: string;
-      componentType: string;
-      description?: string;
-      quantity?: number;
-      unitAmount: number;
-      lineAmount: number;
-      priceSourceType?: string;
-    }[];
+    items?: readonly FinalQuoteLineInput[];
   }): Promise<OrderingQuoteRecord> {
     const updated = await this.prisma.$transaction(async (tx) => {
       const order = await lockQuoteOrder(tx, params.orderId);
@@ -268,59 +438,56 @@ export class PrismaOrderingQuotesDelegate {
           quote_type: 'FINAL',
           status: 'DRAFT',
         },
-        select: { id: true },
+        include: { quote_items: true },
       });
       if (!order || !existing) {
         throw new ConflictException('The final quote can no longer be edited');
       }
 
+      const lockedItems = await lockQuoteRingItems(tx, params.orderId);
       const versions = resolveFinalQuoteVersions(
         order.status,
         'prepare',
-        await lockQuoteRingItems(tx, params.orderId),
+        lockedItems,
       );
       await assertFinalQuoteSnapshotMatches(tx, params.quoteId, versions);
-      assertQuoteLinesBelongToOrder(versions, params.items ?? []);
-      const updateData: Prisma.quotesUpdateInput = {
-        ...(params.subtotalAmount !== undefined
-          ? { subtotal_amount: new Prisma.Decimal(params.subtotalAmount) }
-          : {}),
-        ...(params.deliveryAmount !== undefined
-          ? { delivery_amount: new Prisma.Decimal(params.deliveryAmount) }
-          : {}),
-        ...(params.adjustmentAmount !== undefined
-          ? { adjustment_amount: new Prisma.Decimal(params.adjustmentAmount) }
-          : {}),
-        ...(params.totalAmount !== undefined
-          ? { total_amount: new Prisma.Decimal(params.totalAmount) }
-          : {}),
-        ...(params.validUntil !== undefined
-          ? { valid_until: new Date(params.validUntil) }
-          : {}),
-      };
 
+      let replacementLines: FinalQuoteLine[] | undefined;
       if (params.items && params.items.length > 0) {
+        replacementLines = await buildFinalQuoteLines(
+          tx,
+          params.items,
+          versions,
+          selectedMaintenanceRingIds(lockedItems),
+          existing.currency,
+        );
+      }
+      const amounts = calculateFinalQuoteAmounts(
+        replacementLines ?? existing.quote_items,
+        params.deliveryAmount ?? existing.delivery_amount,
+        params.adjustmentAmount ?? existing.adjustment_amount,
+      );
+
+      if (replacementLines) {
         await tx.quote_items.deleteMany({
           where: { quote_id: params.quoteId },
         });
         await tx.quote_items.createMany({
-          data: params.items.map((item) => ({
+          data: replacementLines.map((line) => ({
+            ...line,
             quote_id: params.quoteId,
-            ring_item_id: item.ringItemId ?? null,
-            component_type: item.componentType,
-            description: item.description ?? null,
-            quantity: new Prisma.Decimal(item.quantity ?? 1),
-            unit_amount: new Prisma.Decimal(item.unitAmount),
-            line_amount: new Prisma.Decimal(item.lineAmount),
-            price_source_type: item.priceSourceType ?? 'MANUAL',
-            metadata_json: { finalQuoteRingItemVersions: versions },
           })),
         });
       }
 
       return tx.quotes.update({
         where: { id: params.quoteId },
-        data: updateData,
+        data: {
+          ...amounts,
+          ...(params.validUntil !== undefined
+            ? { valid_until: new Date(params.validUntil) }
+            : {}),
+        },
         include: { quote_items: { orderBy: { created_at: 'asc' } } },
       });
     });
@@ -341,27 +508,33 @@ export class PrismaOrderingQuotesDelegate {
           quote_type: 'FINAL',
           status: 'DRAFT',
         },
+        include: {
+          quote_items: {
+            include: { price_versions: { include: { price_items: true } } },
+          },
+        },
       });
       if (!order || !existing) {
         throw new ConflictException(
           'The final quote can no longer be published',
         );
       }
+      const lockedItems = await lockQuoteRingItems(tx, orderId);
       const versions = resolveFinalQuoteVersions(
         order.status,
         'prepare',
-        await lockQuoteRingItems(tx, orderId),
+        lockedItems,
       );
       await assertFinalQuoteSnapshotMatches(tx, quoteId, versions);
-      const validUntil =
-        existing.valid_until ?? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
+      assertFinalQuoteReadyToPublish(
+        existing,
+        selectedMaintenanceRingIds(lockedItems),
+      );
       const quote = await tx.quotes.update({
         where: { id: quoteId },
         data: {
           status: 'ISSUED',
           issued_at: new Date(),
-          valid_until: validUntil,
         },
         include: { quote_items: { orderBy: { created_at: 'asc' } } },
       });

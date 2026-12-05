@@ -170,6 +170,7 @@ describe('Quote & Payment UseCases', () => {
           customerIdentityId: validCustomerIdentityId,
         },
         orderId: 'order-1',
+        quoteId: 'q-1',
       });
 
       expect(mockRepository.confirmFinalQuote).toHaveBeenCalledWith(
@@ -179,6 +180,87 @@ describe('Quote & Payment UseCases', () => {
       );
       expect(res.nextOrderStatus).toBe('AWAITING_P2');
       expect(res.confirmationId).toBe('conf-1');
+    });
+
+    it('requires the client to identify the final quote explicitly', async () => {
+      await expect(
+        confirmFinalQuoteUseCase.execute({ actor, orderId: 'order-1' }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockRepository.confirmFinalQuote).not.toHaveBeenCalled();
+    });
+
+    it('rejects confirmation after a different final quote becomes active', async () => {
+      mockRepository.findOrderById.mockResolvedValue({
+        id: 'order-1',
+        currentQuoteId: 'q-2',
+      });
+
+      await expect(
+        confirmFinalQuoteUseCase.execute({
+          actor,
+          orderId: 'order-1',
+          quoteId: 'q-1',
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(mockRepository.confirmFinalQuote).not.toHaveBeenCalled();
+    });
+
+    it('lets the verified guest who owns an all-NONE order confirm a quote without an expiry', async () => {
+      mockRepository.findOrderById.mockResolvedValue({
+        id: 'order-1',
+        currentQuoteId: 'q-1',
+        ringItems: [
+          { personalizationPackage: 'NONE' },
+          { personalizationPackage: 'NONE' },
+        ],
+      });
+      mockRepository.findQuoteById.mockResolvedValue({
+        id: 'q-1',
+        status: 'ISSUED',
+      });
+      mockRepository.confirmFinalQuote.mockResolvedValue({
+        id: 'conf-1',
+        orderId: 'order-1',
+        quoteId: 'q-1',
+        nextOrderStatus: 'PRODUCTION_AUTHORIZED',
+        status: 'ACTIVE',
+        confirmedAt: new Date('2026-11-25T10:00:00Z'),
+        items: [],
+      });
+
+      await expect(
+        confirmFinalQuoteUseCase.execute({
+          actor: { customerIdentityId: validCustomerIdentityId },
+          orderId: 'order-1',
+          quoteId: 'q-1',
+        }),
+      ).resolves.toMatchObject({ confirmationId: 'conf-1', quoteId: 'q-1' });
+      expect(mockRepository.findOrderById).toHaveBeenCalledWith(
+        'order-1',
+        validCustomerIdentityId,
+      );
+    });
+
+    it('preserves the expiry of a previously issued final quote', async () => {
+      mockRepository.findOrderById.mockResolvedValue({
+        id: 'order-1',
+        currentQuoteId: 'q-1',
+        ringItems: [{ personalizationPackage: 'NONE' }],
+      });
+      mockRepository.findQuoteById.mockResolvedValue({
+        id: 'q-1',
+        status: 'ISSUED',
+        validUntil: new Date('2000-01-01T00:00:00Z'),
+      });
+
+      await expect(
+        confirmFinalQuoteUseCase.execute({
+          actor,
+          orderId: 'order-1',
+          quoteId: 'q-1',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockRepository.confirmFinalQuote).not.toHaveBeenCalled();
     });
 
     it('should accept SERVICE quote idempotently or when ISSUED', async () => {

@@ -29,7 +29,10 @@ import {
   type RingItemVersionPort,
 } from '../../shared/order-context/ring-item-version.port';
 import { readArtworkState } from '../../shared/source-processing/application/artwork-state';
-import { readWavecodeState } from '../../shared/source-processing/application/wavecode-state';
+import {
+  knownStyle,
+  readWavecodeState,
+} from '../../shared/source-processing/application/wavecode-state';
 import {
   computePlacementHash,
   round3,
@@ -44,6 +47,7 @@ import {
   type FingerprintPlacementInput,
 } from '../domain/placement-geometry';
 import { placementErrors, PlacementReason } from './placement.errors';
+import { RING_ARTWORK_CHECKSUM } from './ring-wavecode.service';
 import {
   PLACEMENT_REPOSITORY,
   type BoundSourceRecord,
@@ -95,8 +99,21 @@ export interface SourceContext {
   /** FINGERPRINT only. */
   readonly hull: readonly (readonly number[])[];
   readonly minEngraveSizeMm: number;
-  /** SOUNDWAVE only. */
+  /** SOUNDWAVE only: the source's DEFAULT segment (PERSO-010 / PERSO-035). */
   readonly segmentStartMs: number | undefined;
+  /** SOUNDWAVE only. */
+  readonly soundwave: SoundwaveSourceFacts | undefined;
+}
+
+/** What a ring needs from the shared SoundWave source. */
+export interface SoundwaveSourceFacts {
+  /** Accepted style if any, else the current one: the source's DEFAULT style. */
+  readonly style: string;
+  /** Measured duration, else the declared one. */
+  readonly durationMs: number | undefined;
+  readonly declaredDurationMs: number | undefined;
+  readonly rawAssetKey: string | undefined;
+  readonly contentType: string | undefined;
 }
 
 export interface SpecContext {
@@ -116,6 +133,13 @@ export interface ComputedPlacement {
   readonly rotationDeg: number;
   readonly segmentStartMs: number | undefined;
   readonly segmentEndMs: number | undefined;
+  /** SOUNDWAVE only. */
+  readonly waveStyle: string | undefined;
+  /**
+   * SOUNDWAVE only: true when (segment, style) differs from the source's, so the ring needs its
+   * own wavecode file; false reuses the source's vector.
+   */
+  readonly ownArtwork: boolean;
 }
 
 export interface Evaluation {
@@ -211,6 +235,17 @@ export class PlacementSupport {
       : soundwaveSource(source);
   }
 
+  /** D-P: the Consent covering the ring item must still be ACCEPTED (not revoked). */
+  async requireConsentAccepted(item: ItemContext): Promise<void> {
+    const accepted = await this.repository.hasAcceptedConsent(
+      item.ringItemId,
+      item.customerIdentityId,
+    );
+    if (!accepted) {
+      throw placementErrors.conflict(PlacementReason.CONSENT_NOT_ACCEPTED);
+    }
+  }
+
   /** Rule 3. Commerce versions -> template variant -> engraving spec. */
   async resolveSpec(
     item: ItemContext,
@@ -265,7 +300,7 @@ export class PlacementSupport {
         item.versionId,
         source.sourceId,
         placement,
-        source.vector.checksum,
+        placement.ownArtwork ? RING_ARTWORK_CHECKSUM : source.vector.checksum,
         context.spec.mappingVersion,
         context.spec.constraintsHash,
       ),
@@ -376,6 +411,8 @@ export class PlacementSupport {
         rotationDeg: rounded.rotationDeg,
         segmentStartMs: undefined,
         segmentEndMs: undefined,
+        waveStyle: undefined,
+        ownArtwork: false,
       },
     };
   }
@@ -412,12 +449,54 @@ export class PlacementSupport {
     if (source.segmentStartMs === undefined) {
       throw placementErrors.conflict(PlacementReason.SOURCE_NOT_READY);
     }
-    const requested = numberOrUndefined(input?.segmentStartMs);
-    if (requested !== undefined && requested !== source.segmentStartMs) {
-      return rejected(
-        'SEGMENT_MISMATCH',
-        'The segment is changed with the re-segment API',
-      );
+    const facts = source.soundwave;
+    if (facts === undefined) {
+      throw placementErrors.conflict(PlacementReason.SOURCE_NOT_READY);
+    }
+    // Segment, style and artwork belong to the ring; the source only supplies the defaults.
+    const requested = input?.segmentStartMs;
+    if (
+      requested !== undefined &&
+      requested !== null &&
+      (typeof requested !== 'number' || !Number.isInteger(requested))
+    ) {
+      throw placementErrors.invalid(PlacementReason.INVALID_PLACEMENT_INPUT);
+    }
+    const requestedStyle = input?.waveStyle;
+    if (
+      requestedStyle !== undefined &&
+      requestedStyle !== null &&
+      typeof requestedStyle !== 'string'
+    ) {
+      throw placementErrors.invalid(PlacementReason.INVALID_PLACEMENT_INPUT);
+    }
+    const segmentStartMs = requested ?? source.segmentStartMs;
+    const violations: PlacementViolation[] = [];
+    if (
+      segmentStartMs < 0 ||
+      facts.durationMs === undefined ||
+      segmentStartMs + SOUNDWAVE_SEGMENT_MS > facts.durationMs
+    ) {
+      violations.push({
+        code: 'SEGMENT_OUT_OF_RANGE',
+        message:
+          'segmentStartMs must be >= 0 and segmentStartMs + 3000 must not exceed the audio duration',
+      });
+    }
+    const waveStyle =
+      requestedStyle === undefined ||
+      requestedStyle === null ||
+      requestedStyle === ''
+        ? facts.style
+        : knownStyle(requestedStyle);
+    if (waveStyle === undefined) {
+      violations.push({
+        code: 'INVALID_WAVECODE_STYLE',
+        message: 'waveStyle must be CLASSIC, HAIRLINE or OSCILLOSCOPE',
+      });
+    }
+    if (violations.length > 0 || waveStyle === undefined) {
+      return { violations, placement: undefined };
     }
     return {
       violations: [],
@@ -430,11 +509,18 @@ export class PlacementSupport {
         widthMm: round3(fixed.widthMm),
         heightMm: round3(fixed.heightMm),
         rotationDeg: round3(fixed.rotationDeg),
-        segmentStartMs: source.segmentStartMs,
-        segmentEndMs: source.segmentStartMs + SOUNDWAVE_SEGMENT_MS,
+        segmentStartMs,
+        segmentEndMs: segmentStartMs + SOUNDWAVE_SEGMENT_MS,
+        waveStyle,
+        ownArtwork:
+          segmentStartMs !== source.segmentStartMs || waveStyle !== facts.style,
       },
     };
   }
+}
+
+function asNumber(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined;
 }
 
 function rejected(code: string, message: string): Evaluation {
@@ -464,6 +550,7 @@ interface HashedGeometry {
   readonly rotationDeg: number;
   readonly segmentStartMs: number | undefined;
   readonly segmentEndMs: number | undefined;
+  readonly waveStyle?: string | undefined;
 }
 
 function hashFields(
@@ -487,6 +574,7 @@ function hashFields(
     rotationDeg: placement.rotationDeg,
     segmentStartMs: placement.segmentStartMs ?? null,
     segmentEndMs: placement.segmentEndMs ?? null,
+    waveStyle: placement.waveStyle ?? null,
     vectorChecksum,
     mappingVersion,
     constraintsHash,
@@ -529,7 +617,7 @@ function constraintsOf(
   };
 }
 
-function storedOf(record: PlacementRecord): StoredPlacement {
+export function storedOf(record: PlacementRecord): StoredPlacement {
   return {
     surfaceId: record.surfaceId,
     surfaceType: record.surfaceType,
@@ -546,6 +634,7 @@ function storedOf(record: PlacementRecord): StoredPlacement {
     ...(record.segmentEndMs === undefined
       ? {}
       : { segmentEndMs: record.segmentEndMs }),
+    ...(record.waveStyle === undefined ? {} : { waveStyle: record.waveStyle }),
     placementHash: record.placementHash,
     updatedAt: record.updatedAt.toISOString(),
   };
@@ -573,6 +662,7 @@ function fingerprintSource(source: BoundSourceRecord): SourceContext {
     hull: used.hull,
     minEngraveSizeMm: used.minEngraveSizeMm,
     segmentStartMs: undefined,
+    soundwave: undefined,
   };
 }
 
@@ -597,5 +687,18 @@ function soundwaveSource(source: BoundSourceRecord): SourceContext {
     hull: [],
     minEngraveSizeMm: 0,
     segmentStartMs: typeof start === 'number' ? start : undefined,
+    soundwave: {
+      style: wavecode.acceptedStyle ?? wavecode.style,
+      durationMs: numberOrUndefined(
+        asNumber(source.metadata.measuredDurationMs) ??
+          asNumber(source.metadata.durationMs),
+      ),
+      declaredDurationMs: asNumber(source.metadata.durationMs),
+      rawAssetKey: source.rawAssetKey,
+      contentType:
+        typeof source.metadata.contentType === 'string'
+          ? source.metadata.contentType
+          : undefined,
+    },
   };
 }
