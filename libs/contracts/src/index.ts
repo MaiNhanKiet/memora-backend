@@ -21,3 +21,4 @@ export * from './experience/memory.grpc';
 export * from './experience/knowledge.grpc';
 export * from './experience/consultation.grpc';
 export * from './experience/platform.grpc';
+export * from './experience/notification.grpc';
