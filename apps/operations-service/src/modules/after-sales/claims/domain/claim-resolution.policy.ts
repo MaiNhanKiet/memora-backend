@@ -1,8 +1,8 @@
-import type { ClaimDecision } from '@app/contracts';
+import type { ClaimResolutionDecision } from '@app/contracts';
 
 export const DIRECT_RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
-export const NEEDS_SECOND_MANAGER = new Set<ClaimDecision>([
+export const NEEDS_SECOND_MANAGER = new Set<ClaimResolutionDecision>([
   'APPROVE_RETURN',
   'APPROVE_SERVICE_REFUND',
   'APPROVE_REMAKE',
@@ -19,11 +19,11 @@ export function isFixedService(code: string) {
   return FIXED_SERVICE_CODES.some((value) => value === code);
 }
 
-export function claimDecisionOutcome(decision: ClaimDecision) {
+export function claimDecisionOutcome(decision: ClaimResolutionDecision) {
   switch (decision) {
     case 'REQUEST_MORE_INFO':
       return {
-        status: 'TRIAGE_PENDING',
+        status: 'NEED_MORE_INFO',
         processing: 'NEED_MORE_INFO',
         code: decision,
       };

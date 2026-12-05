@@ -64,7 +64,7 @@ export class MaintenanceUseCases {
     @Inject(GetFullOrderHandoverUseCase)
     private readonly proofs: Pick<
       GetFullOrderHandoverUseCase,
-      'executePickupProofForOrder'
+      'executeFullOrderProofForOrder'
     >,
   ) {}
 
@@ -145,7 +145,7 @@ export class MaintenanceUseCases {
     request: GetSoldRingEntitlementContextRequest,
   ) {
     const sale = await this.orders.getSoldRingEntitlements(request);
-    const proof = await this.proofs.executePickupProofForOrder(sale.orderId);
+    const proof = await this.proofs.executeFullOrderProofForOrder(sale.orderId);
     if (
       !proof ||
       proof.finalConfirmationId !== sale.finalConfirmationId ||

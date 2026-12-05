@@ -3,18 +3,21 @@ import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
   AFTER_SALES_CLAIMS_SERVICE_NAME,
-  type CreateClaimEvidenceUploadsRequest,
+  type AddOwnClaimEvidenceRequest,
+  type AfterSalesClaimsServiceClient,
+  type CancelOwnClaimRequest,
+  type ClaimActorRequest,
+  type DecideClaimRequest,
+  type GetClaimMaintenanceEligibilityRequest,
+  type ListPurchasedMaintenancePlansRequest,
+  type EnsurePurchasedMaintenancePlanRequest,
   type RecordClaimDecisionRequest,
   type ReceiveClaimRingRequest,
   type RecordClaimCustodyEventRequest,
   type CloseClaimRequest,
   type ListClaimTimelineRequest,
-  type AddOwnClaimEvidenceRequest,
-  type AfterSalesClaimsServiceClient,
-  type ClaimActorRequest,
-  type EnsurePurchasedMaintenancePlanRequest,
-  type GetClaimMaintenanceEligibilityRequest,
-  type ListPurchasedMaintenancePlansRequest,
+  type GetClaimEligibilityRequest,
+  type InitiateClaimEvidenceUploadRequest,
   type ListClaimTriageQueueRequest,
   type ListOwnClaimsRequest,
   type SubmitClaimOnBehalfRequest,
@@ -53,6 +56,30 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
   submitOnBehalf(request: SubmitClaimOnBehalfRequest) {
     return this.unary((metadata) =>
       this.service.submitClaimOnBehalf(request, metadata),
+    );
+  }
+
+  cancel(request: CancelOwnClaimRequest) {
+    return this.unary((metadata) =>
+      this.service.cancelOwnClaim(request, metadata),
+    );
+  }
+
+  initiateEvidenceUpload(request: InitiateClaimEvidenceUploadRequest) {
+    return this.unary((metadata) =>
+      this.service.initiateClaimEvidenceUpload(request, metadata),
+    );
+  }
+
+  decide(request: DecideClaimRequest) {
+    return this.unary((metadata) =>
+      this.service.decideClaim(request, metadata),
+    );
+  }
+
+  getEligibility(request: GetClaimEligibilityRequest) {
+    return this.unary((metadata) =>
+      this.service.getClaimEligibility(request, metadata),
     );
   }
 
@@ -95,12 +122,6 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
   ensureMaintenancePlan(request: EnsurePurchasedMaintenancePlanRequest) {
     return this.unary((metadata) =>
       this.service.ensurePurchasedMaintenancePlan(request, metadata),
-    );
-  }
-
-  createClaimEvidenceUploads(request: CreateClaimEvidenceUploadsRequest) {
-    return this.unary((metadata) =>
-      this.service.createClaimEvidenceUploads(request, metadata),
     );
   }
 

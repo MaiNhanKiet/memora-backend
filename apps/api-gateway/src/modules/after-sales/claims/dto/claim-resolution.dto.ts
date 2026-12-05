@@ -16,7 +16,10 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CLAIM_DECISIONS, type ClaimDecision } from '@app/contracts';
+import {
+  CLAIM_RESOLUTION_DECISIONS,
+  type ClaimResolutionDecision,
+} from '@app/contracts';
 import { PaginationQueryDto } from '../../../../common/dto/pagination-query.dto';
 
 class ClaimCommandDto {
@@ -33,9 +36,9 @@ class ClaimDecisionCommandDto extends ClaimCommandDto {
 }
 
 export class RecordClaimDecisionDto extends ClaimDecisionCommandDto {
-  @ApiProperty({ enum: CLAIM_DECISIONS })
-  @IsIn(CLAIM_DECISIONS)
-  decision!: ClaimDecision;
+  @ApiProperty({ enum: CLAIM_RESOLUTION_DECISIONS })
+  @IsIn(CLAIM_RESOLUTION_DECISIONS)
+  decision!: ClaimResolutionDecision;
 
   @ApiProperty({ maxLength: 1000 })
   @IsString()

@@ -5,7 +5,8 @@ import type {
 
 export const HANDOVER_PROOF_REPOSITORY = Symbol('HANDOVER_PROOF_REPOSITORY');
 
-export interface VerifiedPickupProof {
+export interface VerifiedHandoverProof {
+  readonly handoverType: 'SALE_PICKUP' | 'SALE_DELIVERY';
   readonly orderId: string;
   readonly handoverId: string;
   readonly completedAt: Date;
@@ -21,7 +22,11 @@ export interface HandoverProofRepository {
   findCompletedOrderIdByRingItemId(
     ringItemId: string,
   ): Promise<string | undefined>;
-  findPickupProofByOrder(
+  /**
+   * The verified full-order handover proof of an order. Only the store pickup reader
+   * exists today; a delivery reader (FULFI-012) plugs in here and sets `handoverType`.
+   */
+  findFullOrderProofByOrder(
     orderId: string,
-  ): Promise<VerifiedPickupProof | undefined>;
+  ): Promise<VerifiedHandoverProof | undefined>;
 }

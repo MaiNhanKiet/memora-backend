@@ -2,15 +2,16 @@ import {
   Body,
   Controller,
   Get,
-  HttpCode,
   Header,
+  HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   UploadedFile,
   UseInterceptors,
-  Query,
+  ValidationPipe,
 } from '@nestjs/common';
 import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -19,43 +20,63 @@ import {
   Roles,
   type AuthenticatedPrincipal,
 } from '@app/auth';
-import { AllowGuest } from '@app/common';
-import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
-import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
-import { PERMISSIONS, type ClaimPageResult } from '@app/contracts';
-import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import {
-  toActorFromUserOrGuest,
-  toVerifiedActor,
-} from '../../../../common/grpc/verified-actor';
+  PERMISSIONS,
+  type ClaimEligibility,
+  type ClaimPageResult,
+} from '@app/contracts';
+import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
+import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
+import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
 import { ClaimsGrpcClient } from '../../clients/claims-grpc.client';
 import {
   ApiAddOwnClaimEvidence,
+  ApiCancelOwnClaim,
+  ApiDecideClaim,
+  ApiGetAdminClaimEligibility,
+  ApiGetClaimEligibility,
   ApiGetOwnClaim,
+  ApiInitiateClaimEvidenceUpload,
   ApiListClaimQueue,
   ApiListOwnClaims,
+  ApiSubmitClaimOnBehalf,
   ApiSubmitOwnClaim,
   ApiTriageClaim,
 } from '../docs/claims.swagger';
 import {
   AddOwnClaimEvidenceDto,
+  AdminSubmitClaimDto,
+  CancelOwnClaimDto,
+  DecideClaimDto,
+  InitiateClaimEvidenceUploadDto,
   ListClaimQueueQueryDto,
   ListOwnClaimsQueryDto,
-  SubmitClaimOnBehalfDto,
   SubmitOwnClaimDto,
   TriageClaimDto,
 } from '../dto/claims.dto';
-import { ClaimQueueAccessService } from '../services/claim-queue-access.service';
-
 import {
   ClaimCustodyDto,
-  ClaimEvidenceUploadsDto,
   ClaimIntakeDto,
   ClaimTimelineQueryDto,
   CloseClaimDto,
   RecordClaimDecisionDto,
 } from '../dto/claim-resolution.dto';
+import { MaintenanceEligibilityQueryDto } from '../../maintenance/dto/maintenance.dto';
+import { ClaimOwnerAccessService } from '../services/claim-owner-access.service';
+import { ClaimQueueAccessService } from '../services/claim-queue-access.service';
+
+const decisionValidation = new ValidationPipe({
+  transform: true,
+  whitelist: true,
+  forbidNonWhitelisted: true,
+  forbidUnknownValues: true,
+});
+
+function toEligibilityBody(eligibility: ClaimEligibility) {
+  return { ...eligibility, plan: eligibility.plan ?? null };
+}
 
 function paginatedClaims<T>({ items, page, limit, total }: ClaimPageResult<T>) {
   return toPaginatedSuccessResponse({
@@ -70,63 +91,169 @@ export class ClaimsController {
   constructor(
     private readonly claims: ClaimsGrpcClient,
     private readonly queueAccess: ClaimQueueAccessService,
+    private readonly ownerAccess: ClaimOwnerAccessService,
   ) {}
 
+  // Customer-side routes accept a signed-in user or a verified guest (`@AllowGuest` cannot
+  // be combined with `@RequirePermissions`); ClaimOwnerAccessService checks CLAIM_SUBMIT_OWN.
   @Post('claims')
-  @AllowGuest({ verified: true })
   @ApiSubmitOwnClaim()
   async submit(
     @CurrentUser() principal: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
     @Body() body: SubmitOwnClaimDto,
   ) {
-    await this.queueAccess.assertCustomerAllowed(principal);
     return this.claims.submit({
       ...body,
-      actor: toActorFromUserOrGuest(principal, guest),
+      actor: await this.ownerAccess.actorFor(principal, guest),
+    });
+  }
+
+  @Post('admin/claims')
+  @RequirePermissions(PERMISSIONS.CLAIM_CREATE_ON_BEHALF)
+  @ApiSubmitClaimOnBehalf()
+  submitOnBehalf(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Body() body: AdminSubmitClaimDto,
+  ) {
+    return this.claims.submitOnBehalf({
+      ...body,
+      actor: toVerifiedActor(principal),
     });
   }
 
   @Get('claims')
-  @AllowGuest({ verified: true })
   @ApiListOwnClaims()
   async listOwn(
     @CurrentUser() principal: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
     @Query() query: ListOwnClaimsQueryDto,
   ) {
-    await this.queueAccess.assertCustomerAllowed(principal);
     return paginatedClaims(
       await this.claims.listOwn({
         ...query,
-        actor: toActorFromUserOrGuest(principal, guest),
+        actor: await this.ownerAccess.actorFor(principal, guest),
       }),
     );
   }
 
-  @Header('Cache-Control', 'private, no-store')
+  @Get('claims/:claimId/maintenance-eligibility')
+  @Header('Cache-Control', 'no-store')
+  @ApiGetClaimEligibility()
+  async getEligibility(
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Query() query: MaintenanceEligibilityQueryDto,
+  ) {
+    const actor = await this.ownerAccess.actorFor(principal, guest);
+    if (query.serviceCode !== undefined) {
+      const result = await this.claims.maintenanceEligibility({
+        actor,
+        claimId,
+        serviceCode: query.serviceCode,
+      });
+      return {
+        ...result,
+        coveredServices: result.coveredServices ?? [],
+        excludedServices: result.excludedServices ?? [],
+      };
+    }
+    return toEligibilityBody(
+      await this.claims.getEligibility({
+        claimId,
+        adminScope: false,
+        actor,
+      }),
+    );
+  }
+
+  @Get('admin/claims/:claimId/eligibility')
+  @Header('Cache-Control', 'no-store')
+  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
+  @ApiGetAdminClaimEligibility()
+  async getAdminEligibility(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+  ) {
+    return toEligibilityBody(
+      await this.claims.getEligibility({
+        claimId,
+        adminScope: true,
+        actor: toVerifiedActor(principal),
+      }),
+    );
+  }
+
+  @Post('admin/claims/:claimId/decisions')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
+  @ApiDecideClaim()
+  async decide(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: unknown,
+  ) {
+    const actor = toVerifiedActor(principal);
+    if (
+      typeof body === 'object' &&
+      body !== null &&
+      'expectedDecisionVersion' in body
+    ) {
+      const input = (await decisionValidation.transform(body, {
+        type: 'body',
+        metatype: RecordClaimDecisionDto,
+      })) as RecordClaimDecisionDto;
+      return this.claims.recordClaimDecision({ ...input, claimId, actor });
+    }
+    const input = (await decisionValidation.transform(body, {
+      type: 'body',
+      metatype: DecideClaimDto,
+    })) as DecideClaimDto;
+    return this.claims.decide({ ...input, claimId, actor });
+  }
+
   @Get('claims/:claimId')
-  @AllowGuest({ verified: true })
+  @Header('Cache-Control', 'no-store')
   @ApiGetOwnClaim()
   async getOwn(
     @CurrentUser() principal: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('claimId', ParseUUIDPipe) claimId: string,
   ) {
-    await this.queueAccess.assertCustomerAllowed(principal);
     const claim = await this.claims.getOwn({
       claimId,
-      actor: toActorFromUserOrGuest(principal, guest),
+      actor: await this.ownerAccess.actorFor(principal, guest),
     });
     return {
       ...claim,
       timeline: claim.timeline ?? [],
-      evidence: claim.evidence ?? [],
+      evidence: (claim.evidence ?? []).map((item) => ({
+        ...item,
+        photos: item.photos ?? [],
+      })),
+      evidenceRevision: claim.evidenceRevision ?? 0,
     };
   }
 
+  @Post('claims/:claimId/evidence/uploads')
+  @Header('Cache-Control', 'no-store')
+  @ApiInitiateClaimEvidenceUpload()
+  async initiateEvidenceUpload(
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: InitiateClaimEvidenceUploadDto,
+  ) {
+    const upload = await this.claims.initiateEvidenceUpload({
+      ...body,
+      claimId,
+      actor: await this.ownerAccess.actorFor(principal, guest),
+    });
+    return { ...upload, uploadHeaders: upload.uploadHeaders ?? {} };
+  }
+
   @Post('claims/:claimId/evidence')
-  @AllowGuest({ verified: true })
   @ApiAddOwnClaimEvidence()
   async addEvidence(
     @CurrentUser() principal: AuthenticatedPrincipal | undefined,
@@ -134,30 +261,29 @@ export class ClaimsController {
     @Param('claimId', ParseUUIDPipe) claimId: string,
     @Body() body: AddOwnClaimEvidenceDto,
   ) {
-    await this.queueAccess.assertCustomerAllowed(principal);
     return this.claims.addEvidence({
       ...body,
-      evidenceNote: body.evidenceNote ?? '',
       claimId,
-      actor: toActorFromUserOrGuest(principal, guest),
+      actor: await this.ownerAccess.actorFor(principal, guest),
     });
   }
 
-  @Post('admin/claims')
-  @Roles('STORE_STAFF')
-  @RequirePermissions(PERMISSIONS.CLAIM_CREATE_ON_BEHALF)
-  @ApiSubmitOwnClaim()
-  submitOnBehalf(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Body() { customerVerifiedInStore, ...body }: SubmitClaimOnBehalfDto,
+  @Post('claims/:claimId/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ApiCancelOwnClaim()
+  async cancel(
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: CancelOwnClaimDto,
   ) {
-    return this.claims.submitOnBehalf({
-      claim: { ...body, actor: toVerifiedActor(principal) },
-      customerVerifiedInStore,
+    return this.claims.cancel({
+      ...body,
+      claimId,
+      actor: await this.ownerAccess.actorFor(principal, guest),
     });
   }
 
-  @Header('Cache-Control', 'private, no-store')
   @Get('admin/claims')
   @ApiListClaimQueue()
   async listQueue(
@@ -174,40 +300,6 @@ export class ClaimsController {
         limit: query.limit,
       }),
     );
-  }
-
-  @Post('claims/:claimId/evidence/uploads')
-  @AllowGuest({ verified: true })
-  @ApiOperation({ summary: 'Prepare private photo uploads for a claim' })
-  async prepareEvidence(
-    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
-    @CurrentGuest() guest: GatewayGuest | undefined,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: ClaimEvidenceUploadsDto,
-  ) {
-    await this.queueAccess.assertCustomerAllowed(principal);
-    return this.claims.createClaimEvidenceUploads({
-      ...body,
-      claimId,
-      actor: toActorFromUserOrGuest(principal, guest),
-    });
-  }
-
-  @Post('admin/claims/:claimId/decisions')
-  @Roles('MANAGER')
-  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'AFTER-008 Record a versioned claim decision' })
-  decide(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: RecordClaimDecisionDto,
-  ) {
-    return this.claims.recordClaimDecision({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
   }
 
   @Post('admin/claims/:claimId/intake')
@@ -290,13 +382,14 @@ export class ClaimsController {
 
   @Post('admin/claims/:claimId/triage')
   @HttpCode(HttpStatus.OK)
-  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
   @ApiTriageClaim()
-  triage(
+  async triage(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('claimId', ParseUUIDPipe) claimId: string,
     @Body() body: TriageClaimDto,
   ) {
+    // CLAIM_INTAKE or CLAIM_DECIDE (one of the two), same rule as the queue.
+    await this.queueAccess.assertAllowed(principal);
     return this.claims.triage({
       ...body,
       claimId,

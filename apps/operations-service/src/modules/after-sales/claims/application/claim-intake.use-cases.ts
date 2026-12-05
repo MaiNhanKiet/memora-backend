@@ -3,21 +3,27 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
-import { addHoChiMinhCalendarMonths } from '@app/common';
 import { createHash } from 'node:crypto';
 import { isISO8601, isUUID } from 'class-validator';
 import {
+  CLAIM_EVIDENCE_CONTENT_TYPES,
+  CLAIM_EVIDENCE_MAX_BYTES,
+  CLAIM_EVIDENCE_MAX_UPLOADS,
   CLAIM_STATUSES,
   CLAIM_TRIAGE_STATUSES,
   PHYSICAL_CLAIM_TYPES,
-  type CreateClaimEvidenceUploadsRequest,
   type AddOwnClaimEvidenceRequest,
-  type ClaimEligibilityPreview,
+  type CancelOwnClaimRequest,
   type ClaimPage,
+  type InitiateClaimEvidenceUploadRequest,
+  type InitiateClaimEvidenceUploadResponse,
   type ListClaimTriageQueueRequest,
   type ListOwnClaimsRequest,
+  type OwnClaimDetails,
   type SubmitClaimOnBehalfRequest,
   type SubmitOwnClaimRequest,
   type TriageClaimRequest,
@@ -28,15 +34,28 @@ import {
 } from '../../../shared/order-milestones/order-milestones.port';
 import { GetFullOrderHandoverUseCase } from '../../../fulfillment/handover/application/get-full-order-handover.use-case';
 import {
+  OBJECT_STORAGE_PORT,
+  type ObjectStoragePort,
+} from '../../../shared/object-storage/object-storage.port';
+import {
+  eligibilityPreview,
+  evidenceObjectKey,
+  isTerminalClaimStatus,
+  systemSuggestion,
+} from '../domain/claim-policy';
+import { ClaimReason } from './claim.errors';
+import { ClaimEvidenceUseCase } from './claim-evidence.use-case';
+import {
   CLAIM_INTAKE_REPOSITORY,
   type ClaimIntakeRepository,
   type ClaimRequester,
   type ClaimSubmission,
+  type ClaimSubmitter,
+  type StoredEvidencePhoto,
 } from './claim-intake.repository';
 
-import { DIRECT_RETURN_WINDOW_MS } from '../domain/claim-resolution.policy';
-import { ClaimEvidenceUseCase } from './claim-evidence.use-case';
-
+/** Presigned evidence URLs (upload and read) live for 300 seconds. */
+const EVIDENCE_URL_TTL_SECONDS = 300;
 const OFFSET_SUFFIX = /T.*(?:Z|[+-]\d{2}:\d{2})$/;
 
 function requiredText(value: string | undefined, limit: number): string {
@@ -44,6 +63,13 @@ function requiredText(value: string | undefined, limit: number): string {
   if (!text || text.length > limit)
     throw new BadRequestException('Invalid claim text');
   return text;
+}
+
+export function requiredRevision(value: number): number {
+  if (!Number.isInteger(value) || value < 0 || value > 2147483647) {
+    throw new BadRequestException('Invalid evidence revision');
+  }
+  return value;
 }
 
 function optionalText(value: string | undefined, limit: number) {
@@ -70,27 +96,6 @@ function checkedPage({ page, limit }: ClaimPage): ClaimPage {
   return { page, limit };
 }
 
-function eligibilityPreview(
-  handedOverAt: string,
-  submittedAt: string,
-): ClaimEligibilityPreview {
-  const handover = Date.parse(handedOverAt);
-  const submitted = Date.parse(submittedAt);
-  const warrantyUntil = addHoChiMinhCalendarMonths(
-    new Date(handover),
-    12,
-  ).getTime();
-  const directReturnUntil = handover + DIRECT_RETURN_WINDOW_MS;
-  return {
-    warrantyUntil: new Date(warrantyUntil).toISOString(),
-    withinWarrantyWindow: submitted >= handover && submitted <= warrantyUntil,
-    directReturnUntil: new Date(directReturnUntil).toISOString(),
-    withinDirectReturnWindow:
-      submitted >= handover && submitted <= directReturnUntil,
-    maintenancePlanCoverage: 'NOT_EVALUATED',
-  };
-}
-
 @Injectable()
 export class ClaimIntakeUseCases {
   constructor(
@@ -98,67 +103,76 @@ export class ClaimIntakeUseCases {
     private readonly claims: ClaimIntakeRepository,
     @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     private readonly handover: GetFullOrderHandoverUseCase,
+    @Inject(OBJECT_STORAGE_PORT) private readonly storage: ObjectStoragePort,
     private readonly evidence: ClaimEvidenceUseCase,
   ) {}
 
-  async submitOnBehalf(request: SubmitClaimOnBehalfRequest, userId: string) {
-    if (request.customerVerifiedInStore !== true) {
-      throw new BadRequestException(
-        'Confirm the customer was verified in store',
-      );
-    }
-    return this.submitClaim(request.claim, { userId });
+  private readonly logger = new Logger(ClaimIntakeUseCases.name);
+
+  /** AFTER-001: the actor submits for their own customer identity (signed-in or verified guest). */
+  submitOwn(request: SubmitOwnClaimRequest, requester: ClaimRequester) {
+    return this.submit(request, { mode: 'SELF', requester });
   }
 
-  submit(request: SubmitOwnClaimRequest, requester: ClaimRequester) {
-    return this.submitClaim(request, requester);
+  /** AFTER-020: store staff submit for the order owner, resolved from Commerce. */
+  async submitOnBehalf(
+    request: SubmitClaimOnBehalfRequest,
+    staffUserId: string,
+  ) {
+    return this.submit(request, {
+      mode: 'ON_BEHALF',
+      staffUserId,
+      customerVerificationNote: requiredText(
+        request.customerVerificationNote,
+        500,
+      ),
+    });
   }
 
-  private async submitClaim(
+  private async submit(
     request: SubmitOwnClaimRequest,
-    actor: { readonly userId?: string; readonly customerIdentityId?: string },
+    submitter: ClaimSubmitter,
   ) {
     const submittedAt = new Date();
     const claim = this.normalizeSubmission(request, submittedAt);
-    const order = await this.orders.getContext(claim.orderId);
-    const submittedOnBehalf = actor.customerIdentityId === undefined;
-    if (
-      !submittedOnBehalf &&
-      order.ownerIdentityId !== actor.customerIdentityId
-    ) {
-      throw new NotFoundException('Order or ring not found');
-    }
-    const requester: ClaimRequester = {
-      customerIdentityId: order.ownerIdentityId,
-      userId: actor.userId,
-      submittedOnBehalf,
-    };
     const fingerprint = createHash('sha256')
       .update(
         JSON.stringify(
-          submittedOnBehalf ? { ...claim, staffId: actor.userId } : claim,
+          submitter.mode === 'SELF'
+            ? claim
+            : [claim, submitter.customerVerificationNote],
         ),
       )
       .digest('hex');
+    // Replay first: it must win over the open-claim conflict and the Commerce lookup.
     const replay = await this.claims.findSubmissionReplay(
       claim.requestId,
-      requester.customerIdentityId,
+      submitter,
       fingerprint,
     );
     if (replay) return replay;
+    const order = await this.orders.getContext(claim.orderId);
+    const requesterCustomerIdentityId =
+      submitter.mode === 'SELF'
+        ? submitter.requester.customerIdentityId
+        : order.ownerIdentityId;
     if (
-      order.status !== 'COMPLETED' ||
-      order.fulfillmentMode !== 'PICKUP' ||
-      (!actor.userId && !order.allNone)
+      !order.ownerIdentityId ||
+      order.ownerIdentityId !== requesterCustomerIdentityId
     ) {
-      throw new ConflictException('A completed store pickup is required');
+      throw new NotFoundException('Order or ring not found');
+    }
+    if (order.status !== 'COMPLETED') {
+      throw new ConflictException(ClaimReason.ORDER_NOT_HANDED_OVER);
     }
     const items = order.items ?? [];
     const ring = items.find(
       ({ ringItemId }) => ringItemId === claim.ringItemId,
     );
     if (!ring) throw new NotFoundException('Order or ring not found');
-    const proof = await this.handover.executePickupProofForOrder(claim.orderId);
+    const proof = await this.handover.executeFullOrderProofForOrder(
+      claim.orderId,
+    );
     if (
       !proof ||
       proof.completedAt > submittedAt ||
@@ -172,20 +186,27 @@ export class ClaimIntakeUseCases {
         ),
       )
     ) {
-      throw new ConflictException(
-        'A completed handover of the full order is required',
-      );
+      throw new ConflictException(ClaimReason.ORDER_NOT_HANDED_OVER);
     }
+    const eligibility = eligibilityPreview(
+      proof.completedAt.toISOString(),
+      submittedAt.toISOString(),
+    );
     return this.claims.submit(
       claim,
-      requester,
+      submitter,
+      requesterCustomerIdentityId,
       fingerprint,
       {
-        source: 'SALE_PICKUP',
+        source: proof.handoverType,
         handoverId: proof.handoverId,
         handedOverAt: proof.completedAt.toISOString(),
         finalConfirmationId: proof.finalConfirmationId,
         ringItemVersionId: ring.ringItemVersionId,
+      },
+      {
+        eligibility,
+        suggestion: systemSuggestion(eligibility, claim.claimType),
       },
       submittedAt,
     );
@@ -204,25 +225,23 @@ export class ClaimIntakeUseCases {
     });
   }
 
-  async getOwn(rawClaimId: string, customerIdentityId: string) {
-    const claimId = normalizedId(rawClaimId);
-    const result = await this.claims.getOwn(claimId, customerIdentityId);
-    const photos = await this.claims.listPhotos([claimId]);
-    return {
-      ...result,
-      photoEvidence: await this.evidence.viewClaimPhotos(
-        photos.get(claimId) ?? [],
-      ),
-    };
-  }
-
-  async prepareEvidence(
-    request: CreateClaimEvidenceUploadsRequest,
+  async getOwn(
+    claimId: string,
     customerIdentityId: string,
-  ) {
-    const claimId = normalizedId(request.claimId);
-    await this.claims.getOwn(claimId, customerIdentityId);
-    return this.evidence.prepare(claimId, customerIdentityId, request.files);
+  ): Promise<OwnClaimDetails> {
+    const details = await this.claims.getOwn(
+      normalizedId(claimId),
+      customerIdentityId,
+    );
+    const evidence = await Promise.all(
+      details.evidence.map(async (item) => ({
+        ...item,
+        photos: await Promise.all(
+          item.photos.map((photo) => this.signedPhoto(photo)),
+        ),
+      })),
+    );
+    return { ...details, evidence };
   }
 
   async addEvidence(
@@ -230,27 +249,145 @@ export class ClaimIntakeUseCases {
     requester: ClaimRequester,
   ) {
     const claimId = normalizedId(request.claimId);
-    const requestId = normalizedId(request.requestId, '4');
-    const note = request.evidenceNote?.trim() || '';
-    const ids = request.photoIds ?? [];
-    if (note.length > 1000 || (!note && !ids.length))
-      throw new BadRequestException('Supply a note or photos');
-    await this.claims.getOwn(claimId, requester.customerIdentityId);
-    const photos = await this.evidence.finalize(
-      claimId,
-      requester.customerIdentityId,
-      ids,
+    const evidenceNote = request.evidenceNote
+      ? requiredText(request.evidenceNote, 1000)
+      : undefined;
+    const uploadIds = (request.uploadIds ?? []).map((id) =>
+      normalizedId(id, '4'),
     );
+    if (
+      uploadIds.length > CLAIM_EVIDENCE_MAX_UPLOADS ||
+      new Set(uploadIds).size !== uploadIds.length ||
+      (evidenceNote === undefined && uploadIds.length === 0)
+    ) {
+      throw new BadRequestException('Invalid claim evidence');
+    }
+    const requestId = normalizedId(request.requestId, '4');
+    const photos: StoredEvidencePhoto[] = [];
+    if (uploadIds.length > 0) {
+      // Ownership and openness first, so a stranger cannot probe storage.
+      const status = await this.claims.getOwnStatus(
+        claimId,
+        requester.customerIdentityId,
+      );
+      if (isTerminalClaimStatus(status)) {
+        throw new ConflictException(ClaimReason.CLAIM_NOT_OPEN);
+      }
+      for (const uploadId of uploadIds) {
+        const key = evidenceObjectKey(claimId, uploadId);
+        const head = await this.head(key);
+        if (!head) throw new ConflictException(ClaimReason.UPLOAD_MISSING);
+        const contentType = CLAIM_EVIDENCE_CONTENT_TYPES.find(
+          (type) => type === head.contentType,
+        );
+        if (
+          !contentType ||
+          (head.contentLength !== undefined &&
+            head.contentLength > CLAIM_EVIDENCE_MAX_BYTES)
+        ) {
+          throw new BadRequestException(ClaimReason.UPLOAD_INVALID);
+        }
+        photos.push(
+          await this.evidence.sealUploadedPhoto(
+            claimId,
+            uploadId,
+            key,
+            contentType,
+          ),
+        );
+      }
+    }
     return this.claims.appendEvidence(
       claimId,
       requestId,
-      note,
+      { evidenceNote, photos },
       requester,
-      photos,
     );
   }
 
-  async listQueue(request: ListClaimTriageQueueRequest) {
+  /** AFTER-021. Pending uploads are not stored: the key is derived from the claim and upload id, then HEAD-checked on attach. */
+  async initiateEvidenceUpload(
+    request: InitiateClaimEvidenceUploadRequest,
+    requester: ClaimRequester,
+  ): Promise<InitiateClaimEvidenceUploadResponse> {
+    const claimId = normalizedId(request.claimId);
+    const uploadId = normalizedId(request.requestId, '4');
+    const contentType = CLAIM_EVIDENCE_CONTENT_TYPES.find(
+      (type) => type === request.contentType,
+    );
+    if (
+      !contentType ||
+      !Number.isInteger(request.byteSize) ||
+      request.byteSize < 1 ||
+      request.byteSize > CLAIM_EVIDENCE_MAX_BYTES
+    ) {
+      throw new BadRequestException('Invalid evidence upload');
+    }
+    const status = await this.claims.getOwnStatus(
+      claimId,
+      requester.customerIdentityId,
+    );
+    if (isTerminalClaimStatus(status)) {
+      throw new ConflictException(ClaimReason.CLAIM_NOT_OPEN);
+    }
+    try {
+      const presigned = await this.storage.presignPut(
+        evidenceObjectKey(claimId, uploadId),
+        {
+          expiresInSeconds: EVIDENCE_URL_TTL_SECONDS,
+          contentType,
+          contentLength: request.byteSize,
+        },
+      );
+      return {
+        uploadId,
+        uploadUrl: presigned.url,
+        uploadHeaders: { 'Content-Type': contentType },
+        expiresAt: presigned.expiresAt.toISOString(),
+      };
+    } catch (error: unknown) {
+      this.logger.error(`Evidence presign failed: ${describe(error)}`);
+      throw new ServiceUnavailableException(ClaimReason.STORAGE_UNAVAILABLE);
+    }
+  }
+
+  cancelOwn(request: CancelOwnClaimRequest, requester: ClaimRequester) {
+    return this.claims.cancelOwn(
+      normalizedId(request.claimId),
+      normalizedId(request.requestId, '4'),
+      request.reason ? requiredText(request.reason, 500) : undefined,
+      requester,
+    );
+  }
+
+  private async head(key: string) {
+    try {
+      return await this.storage.headObject(key);
+    } catch (error: unknown) {
+      this.logger.error(`Evidence HEAD failed: ${describe(error)}`);
+      throw new ServiceUnavailableException(ClaimReason.STORAGE_UNAVAILABLE);
+    }
+  }
+
+  private async signedPhoto(photo: StoredEvidencePhoto) {
+    try {
+      const { url, expiresAt } = await this.storage.presignGet(photo.key, {
+        expiresInSeconds: EVIDENCE_URL_TTL_SECONDS,
+        contentType: photo.contentType,
+      });
+      return {
+        uploadId: photo.uploadId,
+        contentType: photo.contentType,
+        url,
+        expiresAt: expiresAt.toISOString(),
+      };
+    } catch (error: unknown) {
+      this.logger.error(`Evidence presign failed: ${describe(error)}`);
+      throw new ServiceUnavailableException(ClaimReason.STORAGE_UNAVAILABLE);
+    }
+  }
+
+  listQueue(request: ListClaimTriageQueueRequest) {
     if (
       (request.status !== undefined &&
         !CLAIM_TRIAGE_STATUSES.includes(request.status)) ||
@@ -259,54 +396,35 @@ export class ClaimIntakeUseCases {
     ) {
       throw new BadRequestException('Invalid triage filters');
     }
-    const result = await this.claims.listQueue({
+    return this.claims.listQueue({
       ...checkedPage(request),
       status: request.status,
       claimType: request.claimType,
     });
-    const items = result.items ?? [];
-    const photos = await this.claims.listPhotos(
-      items.map((row) => row.summary.claimId),
-    );
-    return {
-      ...result,
-      items: await Promise.all(
-        items.map(async (row) => ({
-          ...row,
-          photoEvidence: await this.evidence.viewClaimPhotos(
-            photos.get(row.summary.claimId) ?? [],
-          ),
-        })),
-      ),
-    };
   }
 
   async triage(request: TriageClaimRequest, managerId: string) {
     if (!PHYSICAL_CLAIM_TYPES.includes(request.proposedClaimType)) {
       throw new BadRequestException('Invalid initial claim classification');
     }
-    const expectedEvidenceRevision = request.expectedEvidenceRevision ?? 0;
-    if (
-      !Number.isSafeInteger(expectedEvidenceRevision) ||
-      expectedEvidenceRevision < 0
-    ) {
-      throw new BadRequestException('Invalid evidence revision');
-    }
     const decision = {
       claimId: normalizedId(request.claimId),
       managerId,
       proposedClaimType: request.proposedClaimType,
-      expectedEvidenceRevision,
       reason: requiredText(request.reason, 1000),
+      expectedEvidenceRevision: requiredRevision(
+        request.expectedEvidenceRevision,
+      ),
     };
     const replay = await this.claims.findTriageReplay(decision);
     if (replay) return replay;
     const context = await this.claims.getTriageContext(decision.claimId);
-    const proof = await this.handover.executePickupProofForOrder(
+    const proof = await this.handover.executeFullOrderProofForOrder(
       context.orderId,
     );
     if (
       !proof ||
+      proof.handoverType !== context.origin.source ||
       proof.handoverId !== context.origin.handoverId ||
       proof.finalConfirmationId !== context.origin.finalConfirmationId ||
       proof.completedAt.toISOString() !== context.origin.handedOverAt ||
@@ -331,7 +449,7 @@ export class ClaimIntakeUseCases {
     request: SubmitOwnClaimRequest,
     submittedAt: Date,
   ): ClaimSubmission {
-    if (!request || !PHYSICAL_CLAIM_TYPES.includes(request.claimType)) {
+    if (!PHYSICAL_CLAIM_TYPES.includes(request.claimType)) {
       throw new BadRequestException('Invalid physical claim type');
     }
     let discoveredAt: string | undefined;
@@ -360,4 +478,8 @@ export class ClaimIntakeUseCases {
       evidenceNote: optionalText(request.evidenceNote, 1000),
     };
   }
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : 'unknown error';
 }

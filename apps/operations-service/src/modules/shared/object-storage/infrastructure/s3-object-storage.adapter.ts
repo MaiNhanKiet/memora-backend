@@ -10,6 +10,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
   ObjectTooLargeError,
+  type ObjectHead,
   type ObjectStoragePort,
   type PresignedUrl,
   type PresignGetOptions,
@@ -91,6 +92,23 @@ export class S3ObjectStorageAdapter implements ObjectStoragePort {
     } catch (error: unknown) {
       if (isMissingObject(error)) {
         return false;
+      }
+      throw error;
+    }
+  }
+
+  async headObject(key: string): Promise<ObjectHead | undefined> {
+    try {
+      const head = await this.client.send(
+        new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }),
+      );
+      return {
+        contentType: head.ContentType,
+        contentLength: head.ContentLength,
+      };
+    } catch (error: unknown) {
+      if (isMissingObject(error)) {
+        return undefined;
       }
       throw error;
     }

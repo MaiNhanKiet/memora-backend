@@ -43,14 +43,19 @@ export const PHYSICAL_CLAIM_TYPES = [
 ] as const;
 export type PhysicalClaimType = (typeof PHYSICAL_CLAIM_TYPES)[number];
 
-export const CLAIM_TRIAGE_STATUSES = ['SUBMITTED', 'TRIAGE_PENDING'] as const;
+/** What staff see in the queue: legacy intake statuses plus what the Manager acts on now. */
+export const CLAIM_TRIAGE_STATUSES = [
+  'SUBMITTED',
+  'TRIAGE_PENDING',
+  'DECISION_PENDING',
+  'INSPECTION_REQUIRED',
+  'NEED_MORE_INFO',
+] as const;
 export type ClaimTriageStatus = (typeof CLAIM_TRIAGE_STATUSES)[number];
 
 export const CLAIM_STATUSES = [
   'DRAFT',
   ...CLAIM_TRIAGE_STATUSES,
-  'INSPECTION_REQUIRED',
-  'DECISION_PENDING',
   'RESOLUTION_IN_PROGRESS',
   'READY_FOR_RETURN',
   'CLOSED',
@@ -72,16 +77,52 @@ export interface SubmitOwnClaimRequest {
   evidenceNote?: string;
 }
 
-export interface SubmitClaimOnBehalfRequest {
-  readonly claim: SubmitOwnClaimRequest;
-  readonly customerVerifiedInStore: boolean;
+/** Store staff creating a claim for the order owner (AFTER-020). The requester is never sent. */
+export interface SubmitClaimOnBehalfRequest extends SubmitOwnClaimRequest {
+  customerVerificationNote: string;
 }
 
 export interface SubmitOwnClaimResponse {
   claimId: string;
   claimNo: string;
-  status: 'SUBMITTED';
+  /** Automatic triage moves a new claim to DECISION_PENDING in the same transaction. */
+  status: 'SUBMITTED' | 'DECISION_PENDING';
   submittedAt: string;
+  eligibility?: ClaimEligibilityPreview;
+}
+
+export interface CancelOwnClaimRequest extends ClaimActorRequest {
+  requestId: string;
+  reason?: string;
+}
+
+export interface CancelOwnClaimResponse {
+  claimId: string;
+  status: 'CANCELLED';
+  cancelledAt: string;
+}
+
+export const CLAIM_EVIDENCE_CONTENT_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const;
+export type ClaimEvidenceContentType =
+  (typeof CLAIM_EVIDENCE_CONTENT_TYPES)[number];
+export const CLAIM_EVIDENCE_MAX_BYTES = 10 * 1024 * 1024;
+export const CLAIM_EVIDENCE_MAX_UPLOADS = 5;
+
+export interface InitiateClaimEvidenceUploadRequest extends ClaimActorRequest {
+  requestId: string;
+  contentType: ClaimEvidenceContentType;
+  byteSize: number;
+}
+
+export interface InitiateClaimEvidenceUploadResponse {
+  uploadId: string;
+  uploadUrl: string;
+  uploadHeaders?: Record<string, string>;
+  expiresAt: string;
 }
 
 export interface ClaimActorRequest {
@@ -114,11 +155,19 @@ export interface ClaimPageResult<T> extends ClaimPage {
   total: number;
 }
 
+export interface ClaimEvidencePhoto {
+  uploadId: string;
+  contentType: string;
+  url: string;
+  expiresAt: string;
+}
+
 export interface ClaimEvidenceNote {
   evidenceId: string;
+  /** Empty when the evidence has photos only. */
   evidenceNote: string;
   createdAt: string;
-  photoIds?: string[];
+  photos?: ClaimEvidencePhoto[];
 }
 
 export interface ClaimStatusEntry {
@@ -144,28 +193,22 @@ export interface OwnClaimDetails {
   timeline?: ClaimStatusEntry[];
   evidence?: ClaimEvidenceNote[];
   eligibility?: ClaimEligibilityPreview;
-  evidenceRevision?: number;
+  evidenceRevision: number;
+  requiredInfo?: string;
   handbackSessionId?: string;
-  photoEvidence?: ClaimEvidencePhotoView[];
-}
-
-export interface ClaimEvidencePhotoView {
-  readonly evidenceId: string;
-  readonly url: string;
-  readonly contentType: string;
-  readonly sizeBytes: number;
 }
 
 export interface AddOwnClaimEvidenceRequest extends ClaimActorRequest {
   requestId: string;
-  evidenceNote: string;
-  photoIds?: string[];
+  evidenceNote?: string;
+  uploadIds?: string[];
 }
 
-export type AddOwnClaimEvidenceResponse = Omit<
-  ClaimEvidenceNote,
-  'evidenceNote'
->;
+export interface AddOwnClaimEvidenceResponse {
+  evidenceId: string;
+  createdAt: string;
+  evidenceRevision: number;
+}
 
 export interface ListClaimTriageQueueRequest extends ClaimPage {
   actor: VerifiedActor;
@@ -178,19 +221,70 @@ export interface ClaimTriageQueueItem {
   issueCategory: string;
   description: string;
   latestEvidenceNote?: string;
-  evidenceRevision?: number;
-  photoEvidence?: ClaimEvidencePhotoView[];
+  evidenceRevision: number;
 }
 
 export interface TriageClaimRequest extends ClaimActorRequest {
   proposedClaimType: PhysicalClaimType;
   reason: string;
-  expectedEvidenceRevision?: number;
+  expectedEvidenceRevision: number;
+}
+
+export const CLAIM_DECISIONS = [
+  'REQUEST_INFO',
+  'REQUIRE_INSPECTION',
+  'WARRANTY',
+  'MAINTENANCE',
+  'RETURN',
+  'REJECT',
+] as const;
+export type ClaimDecision = (typeof CLAIM_DECISIONS)[number];
+
+export interface DecideClaimRequest extends ClaimActorRequest {
+  requestId: string;
+  expectedEvidenceRevision: number;
+  decision: ClaimDecision;
+  reason: string;
+  policyBasis?: string;
+  requiredInfo?: string;
+}
+
+export interface DecideClaimResponse {
+  claimId: string;
+  status: ClaimStatus;
+  claimType: string;
+  decisionId: string;
+  decidedAt: string;
+}
+
+export interface GetClaimEligibilityRequest extends ClaimActorRequest {
+  /** Set by the Gateway only on the Manager route (CLAIM_DECIDE). */
+  adminScope: boolean;
+}
+
+export interface ClaimPlanEligibility {
+  planCode: string;
+  status: string;
+  endsAt?: string;
+  currentPeriod?: {
+    startsAt: string;
+    endsAt: string;
+    used: number;
+    limit: number;
+  };
+  usableAtSubmission: boolean;
+}
+
+export interface ClaimEligibility {
+  handedOverAt: string;
+  warranty: { until: string; coveredAtSubmission: boolean };
+  directReturn: { until: string; openAtSubmission: boolean };
+  plan?: ClaimPlanEligibility;
 }
 
 export interface TriageClaimResponse {
   claimId: string;
-  status: 'TRIAGE_PENDING';
+  status: 'TRIAGE_PENDING' | 'DECISION_PENDING';
   proposedClaimType: PhysicalClaimType;
   triagedAt: string;
 }
@@ -261,24 +355,7 @@ export interface EnsurePurchasedMaintenancePlanResponse {
   readonly created: boolean;
 }
 
-export interface ClaimImageSpec {
-  readonly contentType: string;
-  readonly sizeBytes: number;
-}
-export interface CreateClaimEvidenceUploadsRequest extends ClaimActorRequest {
-  readonly files: readonly ClaimImageSpec[];
-}
-export interface ClaimEvidenceUpload {
-  readonly evidenceId: string;
-  readonly uploadUrl: string;
-  readonly expiresAt: string;
-  readonly contentType: string;
-}
-export interface CreateClaimEvidenceUploadsResponse {
-  readonly uploads: readonly ClaimEvidenceUpload[];
-}
-
-export const CLAIM_DECISIONS = [
+export const CLAIM_RESOLUTION_DECISIONS = [
   'REQUEST_MORE_INFO',
   'REQUEST_INSPECTION',
   'APPROVE_WARRANTY',
@@ -292,12 +369,13 @@ export const CLAIM_DECISIONS = [
   'REJECT',
   'CONFIRM_PROPOSAL',
 ] as const;
-export type ClaimDecision = (typeof CLAIM_DECISIONS)[number];
+export type ClaimResolutionDecision =
+  (typeof CLAIM_RESOLUTION_DECISIONS)[number];
 
 export interface RecordClaimDecisionRequest extends ClaimActorRequest {
   readonly requestId: string;
   readonly expectedDecisionVersion: number;
-  readonly decision: ClaimDecision;
+  readonly decision: ClaimResolutionDecision;
   readonly reason: string;
   readonly serviceCode?: string;
   readonly amount?: number;
@@ -412,10 +490,6 @@ export interface AfterSalesClaimsServiceClient {
     request: GetReturnReceiptForRefundRequest,
     metadata?: Metadata,
   ): Observable<GetReturnReceiptForRefundResponse>;
-  submitClaimOnBehalf(
-    request: SubmitClaimOnBehalfRequest,
-    metadata?: Metadata,
-  ): Observable<SubmitOwnClaimResponse>;
   submitOwnClaim(
     request: SubmitOwnClaimRequest,
     metadata?: Metadata,
@@ -436,56 +510,83 @@ export interface AfterSalesClaimsServiceClient {
     request: ListClaimTriageQueueRequest,
     metadata?: Metadata,
   ): Observable<ClaimPageResult<ClaimTriageQueueItem>>;
-  getClaimMaintenanceEligibility(
-    request: GetClaimMaintenanceEligibilityRequest,
-    metadata?: Metadata,
-  ): Observable<ClaimMaintenanceEligibilityResponse>;
-  listPurchasedMaintenancePlans(
-    request: ListPurchasedMaintenancePlansRequest,
-    metadata?: Metadata,
-  ): Observable<ClaimPageResult<PurchasedMaintenancePlan>>;
-  ensurePurchasedMaintenancePlan(
-    request: EnsurePurchasedMaintenancePlanRequest,
-    metadata?: Metadata,
-  ): Observable<EnsurePurchasedMaintenancePlanResponse>;
-  createClaimEvidenceUploads(
-    request: CreateClaimEvidenceUploadsRequest,
-    metadata?: Metadata,
-  ): Observable<CreateClaimEvidenceUploadsResponse>;
-  recordClaimDecision(
-    request: RecordClaimDecisionRequest,
-    metadata?: Metadata,
-  ): Observable<ClaimDecisionResponse>;
-  receiveClaimRing(
-    request: ReceiveClaimRingRequest,
-    metadata?: Metadata,
-  ): Observable<ClaimCustodyResponse>;
-  recordClaimCustodyEvent(
-    request: RecordClaimCustodyEventRequest,
-    metadata?: Metadata,
-  ): Observable<ClaimCustodyResponse>;
-  getRefundEvidenceDownload(
-    request: GetRefundEvidenceDownloadRequest,
-    metadata?: Metadata,
-  ): Observable<{ url: string }>;
-  storeRefundEvidence(
-    request: StoreRefundEvidenceRequest,
-    metadata?: Metadata,
-  ): Observable<StoredRefundEvidence>;
-  getClaimExecutionContext(
-    request: GetClaimExecutionContextRequest,
-    metadata?: Metadata,
-  ): Observable<ClaimExecutionContext>;
-  closeClaim(
-    request: CloseClaimRequest,
-    metadata?: Metadata,
-  ): Observable<CloseClaimResponse>;
-  listClaimTimeline(
-    request: ListClaimTimelineRequest,
-    metadata?: Metadata,
-  ): Observable<ClaimPageResult<ClaimTimelineEvent>>;
   triageClaim(
     request: TriageClaimRequest,
     metadata?: Metadata,
   ): Observable<TriageClaimResponse>;
+  decideClaim(
+    request: DecideClaimRequest,
+    metadata?: Metadata,
+  ): Observable<DecideClaimResponse>;
+  getClaimEligibility(
+    request: GetClaimEligibilityRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimEligibility>;
+  submitClaimOnBehalf(
+    request: SubmitClaimOnBehalfRequest,
+    metadata?: Metadata,
+  ): Observable<SubmitOwnClaimResponse>;
+  cancelOwnClaim(
+    request: CancelOwnClaimRequest,
+    metadata?: Metadata,
+  ): Observable<CancelOwnClaimResponse>;
+  getClaimMaintenanceEligibility(
+    request: GetClaimMaintenanceEligibilityRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimMaintenanceEligibilityResponse>;
+
+  listPurchasedMaintenancePlans(
+    request: ListPurchasedMaintenancePlansRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimPageResult<PurchasedMaintenancePlan>>;
+
+  ensurePurchasedMaintenancePlan(
+    request: EnsurePurchasedMaintenancePlanRequest,
+    metadata?: Metadata,
+  ): Observable<EnsurePurchasedMaintenancePlanResponse>;
+
+  recordClaimDecision(
+    request: RecordClaimDecisionRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimDecisionResponse>;
+
+  receiveClaimRing(
+    request: ReceiveClaimRingRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimCustodyResponse>;
+
+  recordClaimCustodyEvent(
+    request: RecordClaimCustodyEventRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimCustodyResponse>;
+
+  getRefundEvidenceDownload(
+    request: GetRefundEvidenceDownloadRequest,
+    metadata?: Metadata,
+  ): Observable<{ url: string }>;
+
+  storeRefundEvidence(
+    request: StoreRefundEvidenceRequest,
+    metadata?: Metadata,
+  ): Observable<StoredRefundEvidence>;
+
+  getClaimExecutionContext(
+    request: GetClaimExecutionContextRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimExecutionContext>;
+
+  closeClaim(
+    request: CloseClaimRequest,
+    metadata?: Metadata,
+  ): Observable<CloseClaimResponse>;
+
+  listClaimTimeline(
+    request: ListClaimTimelineRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimPageResult<ClaimTimelineEvent>>;
+
+  initiateClaimEvidenceUpload(
+    request: InitiateClaimEvidenceUploadRequest,
+    metadata?: Metadata,
+  ): Observable<InitiateClaimEvidenceUploadResponse>;
 }

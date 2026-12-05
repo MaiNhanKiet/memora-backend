@@ -75,6 +75,7 @@ describe('MaintenanceUseCases', () => {
     complete: jest.fn(),
   };
   const proof = {
+    handoverType: 'SALE_PICKUP' as const,
     orderId,
     handoverId,
     completedAt: handedOverAt,
@@ -82,9 +83,9 @@ describe('MaintenanceUseCases', () => {
     items: sale.items,
   };
   const source: jest.Mocked<
-    Pick<GetFullOrderHandoverUseCase, 'executePickupProofForOrder'>
+    Pick<GetFullOrderHandoverUseCase, 'executeFullOrderProofForOrder'>
   > = {
-    executePickupProofForOrder: jest.fn(),
+    executeFullOrderProofForOrder: jest.fn(),
   };
 
   const maintenance = new MaintenanceUseCases(repository, orders, source);
@@ -92,7 +93,7 @@ describe('MaintenanceUseCases', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     orders.getSoldRingEntitlements.mockResolvedValue(sale);
-    source.executePickupProofForOrder.mockResolvedValue(proof);
+    source.executeFullOrderProofForOrder.mockResolvedValue(proof);
   });
 
   it('activates only the purchased quote line from a two-ring pickup', async () => {
@@ -107,7 +108,7 @@ describe('MaintenanceUseCases', () => {
   });
 
   it('rejects activation when the proof has a different ring version', async () => {
-    source.executePickupProofForOrder.mockResolvedValueOnce({
+    source.executeFullOrderProofForOrder.mockResolvedValueOnce({
       ...proof,
       items: sale.items.map((item) => ({
         ...item,

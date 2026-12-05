@@ -7,7 +7,7 @@ import {
 import { isUUID } from 'class-validator';
 import { isValidPagination } from '@app/common';
 import {
-  CLAIM_DECISIONS,
+  CLAIM_RESOLUTION_DECISIONS,
   type CloseClaimRequest,
   type ListClaimTimelineRequest,
   type ReceiveClaimRingRequest,
@@ -73,7 +73,7 @@ export class ClaimResolutionUseCases {
   }
 
   async decide(request: RecordClaimDecisionRequest, userId: string) {
-    if (!CLAIM_DECISIONS.includes(request.decision))
+    if (!CLAIM_RESOLUTION_DECISIONS.includes(request.decision))
       throw new BadRequestException('Unknown claim decision');
     const serviceCode =
       request.serviceCode === undefined

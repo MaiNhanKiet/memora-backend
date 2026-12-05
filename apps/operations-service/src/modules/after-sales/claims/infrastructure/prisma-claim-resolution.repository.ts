@@ -7,13 +7,13 @@ import {
 import { createHash, randomUUID } from 'node:crypto';
 import type {
   ClaimCustodyResponse,
-  ClaimDecision,
+  ClaimResolutionDecision,
   ClaimDecisionResponse,
   ClaimExecutionContext,
   ClaimPage,
   CloseClaimResponse,
 } from '@app/contracts';
-import { CLAIM_DECISIONS } from '@app/contracts';
+import { CLAIM_RESOLUTION_DECISIONS } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
@@ -47,8 +47,8 @@ function string(value: Prisma.JsonValue | undefined) {
 }
 function decision(
   value: Prisma.JsonValue | undefined,
-): ClaimDecision | undefined {
-  return CLAIM_DECISIONS.find((code) => code === value);
+): ClaimResolutionDecision | undefined {
+  return CLAIM_RESOLUTION_DECISIONS.find((code) => code === value);
 }
 function hash(command: object) {
   return createHash('sha256').update(JSON.stringify(command)).digest('hex');
@@ -126,7 +126,10 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
         )?.refundTransactionId,
       ),
       decisionEventId: approved?.id,
-      decisionCode: approved?.decision_code ?? undefined,
+      decisionCode:
+        approved?.decision_code === 'WARRANTY'
+          ? 'WARRANTY_APPROVED'
+          : (approved?.decision_code ?? undefined),
       decisionReason: approved?.reason ?? undefined,
       decisionVersion: typeof latestVersion === 'number' ? latestVersion : 0,
       requestedSize:
@@ -312,10 +315,16 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
         ![
           'TRIAGE_PENDING',
           'DECISION_PENDING',
+          'NEED_MORE_INFO',
           'RESOLUTION_IN_PROGRESS',
         ].includes(row.status)
       ) {
         throw new ConflictException('Claim is outside manager decision');
+      }
+      if (row.status === 'NEED_MORE_INFO' && command.decision !== 'REJECT') {
+        throw new ConflictException(
+          'Resolve the evidence request before choosing a resolution',
+        );
       }
       if (row.processing_status === 'SCRAP_AUTHORIZED')
         throw new ConflictException(
@@ -416,10 +425,11 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
         const warrantyResolution =
           Number.isFinite(elapsed) &&
           elapsed >= 0 &&
-          row.claim_type === 'WARRANTY' &&
           holder === 'STORE' &&
           row.claim_events.some(
-            (event) => event.decision_code === 'WARRANTY_APPROVED',
+            (event) =>
+              event.decision_code === 'WARRANTY_APPROVED' ||
+              event.decision_code === 'WARRANTY',
           );
         if (!directReturn && !warrantyResolution) {
           throw new ConflictException(
@@ -431,11 +441,7 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
         NEEDS_SECOND_MANAGER.has(chosen) &&
         command.decision !== 'CONFIRM_PROPOSAL';
       const returnWithoutService = chosen === 'REJECT' && hasCustody;
-      const status = isProposal
-        ? row.status
-        : returnWithoutService
-          ? 'READY_FOR_RETURN'
-          : result.status;
+      const status = isProposal ? row.status : result.status;
       const processingStatus = isProposal
         ? 'DECISION_PROPOSED'
         : returnWithoutService
@@ -460,6 +466,9 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
             proposal: isProposal,
             proposedDecision: chosen,
             processingStatus,
+            ...(chosen === 'REQUEST_MORE_INFO' && {
+              requiredInfo: command.reason,
+            }),
             ...(chosen === 'APPROVE_SERVICE_REFUND' && {
               refundTransactionId:
                 command.decision === 'CONFIRM_PROPOSAL'
@@ -494,6 +503,7 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
                   ? null
                   : undefined)),
           resolved_at: status === 'REJECTED' ? now : undefined,
+          closed_at: status === 'REJECTED' ? now : undefined,
         },
       });
       return {
@@ -783,6 +793,7 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
       );
       const warrantyService =
         activeDecision?.decision_code === 'WARRANTY_APPROVED' ||
+        activeDecision?.decision_code === 'WARRANTY' ||
         (activeDecision?.decision_code === 'REMAKE_APPROVED' &&
           row.claim_type === 'WARRANTY');
       const submission =

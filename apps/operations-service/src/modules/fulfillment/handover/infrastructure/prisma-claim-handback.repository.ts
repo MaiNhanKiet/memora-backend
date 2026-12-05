@@ -254,16 +254,17 @@ export class PrismaClaimHandbackRepository implements ClaimHandbackRepository {
 
   private async requireStore(
     tx: Prisma.TransactionClient,
-    claim: { id: string; status: string },
+    claim: { id: string; status: string; processing_status: string | null },
   ) {
     const custody = await tx.chain_of_custody_events.findFirst({
       where: { claim_id: claim.id },
       orderBy: [{ handoff_at: 'desc' }, { id: 'desc' }],
     });
-    if (
-      claim.status !== 'READY_FOR_RETURN' ||
-      custody?.to_holder_type !== 'STORE'
-    )
+    const ready =
+      claim.status === 'READY_FOR_RETURN' ||
+      (claim.status === 'REJECTED' &&
+        claim.processing_status === 'HAND_BACK_WITHOUT_SERVICE');
+    if (!ready || custody?.to_holder_type !== 'STORE')
       throw new ConflictException('Claim is not ready for handback');
     return custody;
   }
