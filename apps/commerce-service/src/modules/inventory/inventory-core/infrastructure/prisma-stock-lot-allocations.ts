@@ -69,11 +69,22 @@ export async function releaseStockLotAllocation(
 export async function releaseOrderStockLotAllocations(
   tx: Prisma.TransactionClient,
   ringItemIds: readonly string[],
+  unusedAttemptIds: readonly string[] = [],
 ): Promise<void> {
   const where = {
     ring_item_id: { in: [...ringItemIds] },
     stock_lot_id: { not: null },
-    status: { in: ['HOLD', 'RESERVED'] },
+    OR: [
+      { status: { in: ['HOLD', 'RESERVED'] } },
+      ...(unusedAttemptIds.length
+        ? [
+            {
+              status: 'ALLOCATED',
+              production_attempt_id: { in: [...unusedAttemptIds] },
+            },
+          ]
+        : []),
+    ],
   };
   const candidates = await tx.allocations.findMany({
     where,

@@ -45,7 +45,19 @@ export interface EnqueueNotificationResponse {
   created: boolean;
 }
 
+export interface GetNotificationDeliveryStatusRequest {
+  notificationId: string;
+  orderId: string;
+}
+export interface NotificationDeliveryStatus {
+  status: string;
+  sentAt?: string;
+}
+
 export interface PlatformNotificationServiceGrpcController {
+  getNotificationDeliveryStatus(
+    request: GetNotificationDeliveryStatusRequest,
+  ): Promise<NotificationDeliveryStatus>;
   enqueueNotification(
     request: EnqueueNotificationRequest,
     metadata?: Metadata,

@@ -79,6 +79,10 @@ export interface GetPickupOrderContextResponse {
   finalPaymentSatisfied: boolean;
   invoiceIssued: boolean;
   allNone: boolean;
+  pickupBlocked?: boolean;
+  recipientEmail?: string;
+  orderNumber: string;
+  invoiceNumber?: string;
 }
 export interface MarkOrderReadyForHandoverRequest {
   orderId: string;
@@ -229,6 +233,7 @@ export interface OrderNextPayment {
 }
 
 export interface GetOrderByIdResponse {
+  cancellationRequest?: OrderCancellationSummary;
   finalPaymentSatisfied?: boolean;
   nextPayment?: OrderNextPayment;
   id: string;
@@ -305,6 +310,8 @@ export interface ListAdminOrdersRequest {
 }
 
 export interface AdminOrderSummaryItem {
+  cancellationRequest?: OrderCancellationSummary;
+  fulfillmentMode?: string;
   id: string;
   orderNo: string;
   status: string;
@@ -339,6 +346,7 @@ export interface AdminCustomerInfo {
 }
 
 export interface GetAdminOrderDetailsResponse {
+  cancellationRequest?: OrderCancellationSummary;
   attentionReason?: OrderPaymentAttentionReason;
   paymentAttentionTransactionIds?: string[];
   id: string;
@@ -950,6 +958,12 @@ export interface OrderingServiceHandler {
     request: CreateRingItemVersionFromCurrentRequest,
   ): Promise<RingItemVersionStatusResponse>;
   cancelOrder(request: CancelOrderRequest): Promise<CancelOrderResponse>;
+  requestOrderCancellation(
+    request: RequestOrderCancellationRequest,
+  ): Promise<OrderCancellationSummary>;
+  decideOrderCancellation(
+    request: DecideOrderCancellationRequest,
+  ): Promise<OrderCancellationSummary>;
   createFinalQuote(request: CreateFinalQuoteRequest): Promise<FullQuoteDetail>;
   updateFinalQuote(request: UpdateFinalQuoteRequest): Promise<FullQuoteDetail>;
   publishFinalQuote(
@@ -1059,6 +1073,14 @@ export interface CommerceOrderingServiceClient {
     request: CreateRingItemVersionFromCurrentRequest,
     metadata?: Metadata,
   ): Observable<RingItemVersionStatusResponse>;
+  requestOrderCancellation(
+    request: RequestOrderCancellationRequest,
+    metadata?: Metadata,
+  ): Observable<OrderCancellationSummary>;
+  decideOrderCancellation(
+    request: DecideOrderCancellationRequest,
+    metadata?: Metadata,
+  ): Observable<OrderCancellationSummary>;
   cancelOrder(
     request: CancelOrderRequest,
     metadata?: Metadata,
@@ -1135,4 +1157,33 @@ export interface CommerceOrderingServiceClient {
     request: CreateClaimPaymentLinkRequest,
     metadata?: Metadata,
   ): Observable<PaymentLinkResponse>;
+}
+
+export interface RequestOrderCancellationRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  reason: string;
+}
+export interface DecideOrderCancellationRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
+  decision: string;
+  reason: string;
+  approvedCost?: number;
+  costEvidence?: string;
+}
+export interface OrderCancellationSummary {
+  requestId: string;
+  status: string;
+  orderStatus: string;
+  requestedAt: string;
+  reason: string;
+  requestedStage?: string;
+  decisionStage?: string;
+  decisionReason?: string;
+  decidedAt?: string;
+  paymentCredit?: number;
+  deductionAmount?: number;
+  refundAmount?: number;
 }

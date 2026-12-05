@@ -1163,6 +1163,17 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
           where: { id: target.attemptId },
           data: { status: 'COMPLETED', completed_at: new Date() },
         });
+        await tx.fulfillment_events.createMany({
+          data: ['PICKUP_READY_EMAIL', 'PICKUP_INVOICE_EMAIL'].map(
+            (eventType) => ({
+              order_id: target.orderId,
+              event_type: eventType,
+              dedupe_key: eventType + ':' + target.orderId,
+              due_at: new Date(),
+            }),
+          ),
+          skipDuplicates: true,
+        });
       }
       return qc.id;
     });

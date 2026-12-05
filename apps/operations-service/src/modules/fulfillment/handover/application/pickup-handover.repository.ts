@@ -2,9 +2,12 @@ import type { HandoverRingVersion } from '@app/contracts';
 
 export const PICKUP_HANDOVER_REPOSITORY = Symbol('PICKUP_HANDOVER_REPOSITORY');
 
+export const PICKUP_VERIFICATION_MS = 15 * 60_000;
+
 export interface PickupSession {
   id: string;
   orderId: string;
+  appointmentId?: string;
   status: string;
   expiresAt: Date;
   nonce: string;
@@ -18,7 +21,12 @@ export interface PickupReceipt {
 }
 
 export interface PickupHandoverRepository {
-  create(session: PickupSession, recipientName: string): Promise<PickupSession>;
+  create(
+    session: PickupSession,
+    recipientName: string,
+    expectedSessionId?: string,
+    reason?: string,
+  ): Promise<PickupSession>;
   getSession(sessionId: string): Promise<PickupSession>;
   getOrderProgress(
     orderId: string,

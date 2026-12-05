@@ -1,4 +1,8 @@
 import { Module } from '@nestjs/common';
+import { FulfillmentModule } from '../fulfillment/fulfillment.module';
+import { IamClientsModule } from '../iam/clients/iam-clients.module';
+import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permission.resolver';
+import { AdminPickupFollowUpService } from './order-management/services/admin-pickup-follow-up.service';
 import { ClientsModule } from '@nestjs/microservices';
 import { domainGrpcClientOptions } from '../../common/grpc/domain-grpc';
 import { CheckoutOrdersController } from './checkout-orders/controllers/checkout-orders.controller';
@@ -21,6 +25,8 @@ import { MemoryCardsModule } from '../memory/cards/memory-cards.module';
 @Module({
   imports: [
     MemoryCardsModule,
+    FulfillmentModule,
+    IamClientsModule,
     ClientsModule.registerAsync([
       domainGrpcClientOptions({
         name: COMMERCE_ORDERING_GRPC_CLIENT,
@@ -46,6 +52,8 @@ import { MemoryCardsModule } from '../memory/cards/memory-cards.module';
     OrderingGrpcClient,
     PaymentEventsService,
     CheckoutOrderMemoryOrchestrator,
+    AdminPickupFollowUpService,
+    IamGrpcPermissionResolver,
   ],
   exports: [OrderingGrpcClient, PaymentEventsService],
 })

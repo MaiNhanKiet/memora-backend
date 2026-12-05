@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PickupAppointmentDto } from '../../appointments/dto/pickup-appointment.dto';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -15,6 +16,16 @@ export class CreatePickupSessionDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   orderId!: string;
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  expectedSessionId?: string;
+
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
 }
 
 export class VerifyPickupRecipientDto {
@@ -62,6 +73,9 @@ export class PickupSessionDto {
 
   @ApiPropertyOptional({ format: 'date-time' })
   verifiedAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  verificationExpiresAt?: string;
 }
 
 export class PickupReceiptDto {
@@ -76,6 +90,16 @@ export class PickupReceiptDto {
 }
 
 export class PickupProgressDto {
+  @ApiProperty()
+  orderStatus!: string;
+  @ApiProperty()
+  handoverStatus!: string;
+  @ApiPropertyOptional()
+  benefitActivationStatus?: string;
+  @ApiPropertyOptional({ type: PickupAppointmentDto })
+  appointment?: PickupAppointmentDto;
+  @ApiProperty({ type: [String] })
+  availablePickupDates!: string[];
   @ApiProperty()
   status!: string;
 

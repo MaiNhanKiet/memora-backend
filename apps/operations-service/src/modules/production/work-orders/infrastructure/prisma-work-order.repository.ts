@@ -1921,6 +1921,14 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
 
   private async lockProduction(tx: Prisma.TransactionClient, orderId: string) {
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('production-lock:' || ${orderId}::uuid::text, 0))`;
+    if (
+      await tx.fulfillment_events.findFirst({
+        where: { order_id: orderId, event_type: 'ORDER_CANCELLATION_STARTED' },
+        select: { id: true },
+      })
+    ) {
+      throw new ConflictException('Order cancellation has stopped production');
+    }
   }
 
   private assignment(assignmentId: string, assignedAt: Date) {

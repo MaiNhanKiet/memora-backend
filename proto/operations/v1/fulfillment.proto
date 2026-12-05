@@ -6,6 +6,8 @@ import "common/v1/actor.proto";
 
 service FulfillmentService {
   rpc GetFullOrderHandoverForRingItem (GetFullOrderHandoverForRingItemRequest) returns (GetFullOrderHandoverForRingItemResponse);
+  rpc GetCancellationProductionSnapshot (GetCancellationProductionSnapshotRequest) returns (CancellationProductionSnapshot);
+  rpc StopOrderForCancellation (StopOrderForCancellationRequest) returns (CancellationProductionSnapshot);
 }
 
 service PickupHandoverService {
@@ -14,6 +16,9 @@ service PickupHandoverService {
   rpc VerifyPickupRecipient (VerifyPickupRecipientRequest) returns (PickupHandoverSessionResponse);
   rpc CompletePickupHandover (CompletePickupHandoverRequest) returns (CompletePickupHandoverResponse);
   rpc GetPickupHandoverStatus (GetPickupHandoverStatusRequest) returns (GetPickupHandoverStatusResponse);
+  rpc SetOwnPickupAppointment (SetPickupAppointmentRequest) returns (PickupAppointment);
+  rpc SetManagedPickupAppointment (SetPickupAppointmentRequest) returns (PickupAppointment);
+  rpc ListPickupFollowUps (ListPickupFollowUpsRequest) returns (ListPickupFollowUpsResponse);
 }
 
 service DeliveryService {
@@ -116,6 +121,8 @@ message GetFullOrderHandoverForRingItemResponse {
 message CreatePickupHandoverSessionRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string order_id = 2;
+  optional string expected_session_id = 3;
+  optional string reason = 4;
 }
 message GetPickupHandoverSessionRequest {
   memora.common.v1.VerifiedActor actor = 1;
@@ -142,6 +149,7 @@ message PickupHandoverSessionResponse {
   string expires_at = 3;
   optional string qr_token = 4;
   optional string verified_at = 5;
+  optional string verification_expires_at = 6;
 }
 message HandoverRingVersion {
   string ring_item_id = 1;
@@ -157,4 +165,52 @@ message GetPickupHandoverStatusResponse {
   optional string session_id = 2;
   optional string handover_id = 3;
   optional string completed_at = 4;
+  optional PickupAppointment appointment = 5;
+  repeated string available_pickup_dates = 6;
+  string order_status = 7;
+  string handover_status = 8;
+  optional string benefit_activation_status = 9;
+}
+
+message SetPickupAppointmentRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string date = 3;
+  oneof expected_appointment {
+    string expected_appointment_id = 4;
+    bool expect_unscheduled = 5;
+  }
+  optional string reason = 6;
+}
+
+message PickupAppointment {
+  string appointment_id = 1;
+  string date = 2;
+  string status = 3;
+}
+
+message GetCancellationProductionSnapshotRequest { string order_id = 1; }
+message StopOrderForCancellationRequest { string order_id = 1; string request_id = 2; string final_confirmation_id = 3; }
+message CancellationWorkOrder {
+  string id = 1;
+  string attempt_id = 2;
+  string status = 3;
+  optional string stage = 4;
+  bool started = 5;
+}
+message CancellationProductionSnapshot {
+  string lock_id = 1;
+  string final_confirmation_id = 2;
+  repeated CancellationWorkOrder work_orders = 3;
+  optional string stage = 4;
+  bool handover_already_recorded = 5;
+}
+
+message ListPickupFollowUpsRequest { repeated string order_ids = 1; }
+message ListPickupFollowUpsResponse { repeated PickupFollowUp items = 1; }
+message PickupFollowUp {
+  string order_id = 1;
+  string status = 2;
+  optional PickupAppointment appointment = 3;
+  optional string ready_email_sent_at = 4;
 }

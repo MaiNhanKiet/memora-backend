@@ -9,6 +9,7 @@ import {
   type VerifyPickupRecipientRequest,
   type CompletePickupHandoverRequest,
   type GetPickupHandoverStatusRequest,
+  type SetPickupAppointmentRequest,
 } from '@app/contracts';
 import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
 
@@ -33,6 +34,24 @@ export class PickupHandoverGrpcClient
   onModuleInit(): void {
     this.service = this.client.getService<PickupHandoverServiceClient>(
       PICKUP_HANDOVER_SERVICE_NAME,
+    );
+  }
+
+  listFollowUps(orderIds: string[]) {
+    return this.unary((metadata) =>
+      this.service.listPickupFollowUps({ orderIds }, metadata),
+    );
+  }
+
+  setOwnPickupAppointment(request: SetPickupAppointmentRequest) {
+    return this.unary((metadata) =>
+      this.service.setOwnPickupAppointment(request, metadata),
+    );
+  }
+
+  setManagedPickupAppointment(request: SetPickupAppointmentRequest) {
+    return this.unary((metadata) =>
+      this.service.setManagedPickupAppointment(request, metadata),
     );
   }
 

@@ -11,7 +11,11 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { RequirePermissions } from '@app/auth';
+import { AdminPickupFollowUpService } from '../services/admin-pickup-follow-up.service';
+import { RequirePermissions, Roles } from '@app/auth';
+import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import { DecideCancellationDto } from '../dto/order-cancellation.dto';
+import { ApiOrderCancellation } from '../docs/order-cancellation.swagger';
 import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
@@ -43,7 +47,10 @@ import {
 @ApiTags('commerce-admin-orders')
 @Controller('admin/orders')
 export class AdminOrdersController {
-  constructor(private readonly orderingClient: OrderingGrpcClient) {}
+  constructor(
+    private readonly orderingClient: OrderingGrpcClient,
+    private readonly pickup: AdminPickupFollowUpService,
+  ) {}
 
   // ---------------------------------------------------------------------------
   // [ORDER-006] GET /api/v1/admin/orders
@@ -61,8 +68,13 @@ export class AdminOrdersController {
     const total = res.total ?? 0;
     const totalPages = total <= 0 ? 0 : Math.ceil(total / limit);
 
+    const orders = res.items ?? [];
+    const followUps = await this.pickup.forOrders(orders);
     return toPaginatedSuccessResponse({
-      data: res.items ?? [],
+      data: orders.map((order) => ({
+        ...order,
+        pickupFollowUp: followUps.get(order.id),
+      })),
       pagination: {
         page,
         limit,
@@ -80,14 +92,37 @@ export class AdminOrdersController {
   @HttpCode(HttpStatus.OK)
   @ApiGetAdminOrderDetailsDocs()
   async getAdminOrderDetails(@Param('orderId', ParseUUIDPipe) orderId: string) {
-    return this.orderingClient.getAdminOrderDetails(
+    const order = await this.orderingClient.getAdminOrderDetails(
       toGetAdminOrderDetailsGrpcRequest(orderId),
     );
+    const followUps = await this.pickup.forOrders([order]);
+    return { ...order, pickupFollowUp: followUps.get(order.id) };
   }
 
   // ---------------------------------------------------------------------------
   // [ORDER-ADMIN-02] PATCH /api/v1/admin/orders/:orderId/status
   // ---------------------------------------------------------------------------
+  @Roles('MANAGER')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @Post(':orderId/cancel-requests/:requestId/decision')
+  @HttpCode(HttpStatus.OK)
+  @ApiOrderCancellation(
+    'Approve or reject cancellation after the Production Lock',
+  )
+  decideCancellation(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+    @Body() body: DecideCancellationDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return this.orderingClient.decideOrderCancellation({
+      actor: toVerifiedActor(user),
+      orderId,
+      requestId,
+      ...body,
+    });
+  }
+
   @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
   @Patch(':orderId/status')
   @HttpCode(HttpStatus.OK)

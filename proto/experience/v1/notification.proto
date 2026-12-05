@@ -6,6 +6,7 @@ package memora.experience.v1;
 // There is no Gateway route. The caller must use the Experience internal gRPC secret.
 service PlatformNotificationService {
   rpc EnqueueNotification (EnqueueNotificationRequest) returns (EnqueueNotificationResponse);
+  rpc GetNotificationDeliveryStatus (GetNotificationDeliveryStatusRequest) returns (NotificationDeliveryStatus);
 }
 
 message EnqueueNotificationRequest {
@@ -30,3 +31,6 @@ message EnqueueNotificationResponse {
   // False when a row with the same dedupe_key already existed.
   bool created = 3;
 }
+
+message GetNotificationDeliveryStatusRequest { string notification_id = 1; string order_id = 2; }
+message NotificationDeliveryStatus { string status = 1; optional string sent_at = 2; }

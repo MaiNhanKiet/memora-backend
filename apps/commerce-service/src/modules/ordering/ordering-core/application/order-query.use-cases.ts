@@ -90,7 +90,13 @@ export class GetOrderByIdUseCase {
     const payments = await this.repository.findOrderPayments(order.id);
     return {
       ...mapOrderDetail(order),
-      nextPayment: resolveOrderNextPayment(order, payments),
+      nextPayment:
+        order.cancellationRequest &&
+        ['PROCESSING', 'REFUND_PENDING'].includes(
+          order.cancellationRequest.status,
+        )
+          ? undefined
+          : resolveOrderNextPayment(order, payments),
       finalPaymentSatisfied: isFinalPaymentSatisfied(order, payments),
     };
   }

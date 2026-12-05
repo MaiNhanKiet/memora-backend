@@ -4,6 +4,7 @@ import {
   PLATFORM_NOTIFICATION_SERVICE_NAME,
   type EnqueueNotificationRequest,
   type EnqueueNotificationResponse,
+  type GetNotificationDeliveryStatusRequest,
   type PlatformNotificationServiceGrpcController,
 } from '@app/contracts';
 import { ExperienceInternalGrpcAuthGuard } from '../../../../grpc/experience-internal-grpc-auth.guard';
@@ -16,6 +17,14 @@ export class NotificationGrpcController implements PlatformNotificationServiceGr
   constructor(
     private readonly enqueueNotificationUseCase: EnqueueNotificationUseCase,
   ) {}
+
+  @GrpcMethod(
+    PLATFORM_NOTIFICATION_SERVICE_NAME,
+    'GetNotificationDeliveryStatus',
+  )
+  getNotificationDeliveryStatus(request: GetNotificationDeliveryStatusRequest) {
+    return this.enqueueNotificationUseCase.readDeliveryStatus(request);
+  }
 
   @GrpcMethod(PLATFORM_NOTIFICATION_SERVICE_NAME, 'EnqueueNotification')
   enqueueNotification(

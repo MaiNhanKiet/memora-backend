@@ -34,6 +34,7 @@ import {
 import { POLISHING_3Y_POLICY } from '../domain/final-quote-maintenance-plan';
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
+  LATEST_ORDER_CANCELLATION,
   toOrderDetailRecord,
   toOrderListItemRecord,
   toPaymentTransactionRecord,
@@ -474,6 +475,7 @@ export class PrismaOrderingOrdersDelegate {
         take,
         orderBy: { created_at: 'desc' },
         include: {
+          order_cancellation_requests: LATEST_ORDER_CANCELLATION,
           quotes_orders_current_quote_idToquotes: true,
           _count: { select: { ring_items: true } },
         },
@@ -594,6 +596,8 @@ export class PrismaOrderingOrdersDelegate {
       const current = await this.lockOrder(tx, params.orderId);
       assertValidOrderStatusTransition(current.status, params.targetStatus);
       if (params.targetStatus === 'CANCELLED') {
+        assertOrderCancellable(current.status);
+        await this.assertNoCancellationPayments(tx, params.orderId);
         await this.releaseOrderAllocations(tx, params.orderId);
       }
       return tx.orders.update({ where: { id: params.orderId }, data });
@@ -713,6 +717,25 @@ export class PrismaOrderingOrdersDelegate {
     await releaseOrderStockLotAllocations(tx, ringItemIds);
   }
 
+  private async assertNoCancellationPayments(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ) {
+    if (
+      await tx.payment_transactions.findFirst({
+        where: {
+          order_id: orderId,
+          transaction_type: 'PAYMENT',
+          status: { in: ['PENDING', 'SUCCEEDED'] },
+        },
+        select: { id: true },
+      })
+    )
+      throw new ConflictException(
+        'Contact support to cancel an order with a confirmed or pending payment',
+      );
+  }
+
   async cancelOrder(
     orderId: string,
     reason?: string,
@@ -725,18 +748,7 @@ export class PrismaOrderingOrdersDelegate {
     const updated = await this.prisma.$transaction(async (tx) => {
       const order = await this.lockOrder(tx, orderId);
       assertOrderCancellable(order.status);
-      const payment = await tx.payment_transactions.findFirst({
-        where: {
-          order_id: orderId,
-          transaction_type: 'PAYMENT',
-          status: 'SUCCEEDED',
-        },
-        select: { id: true },
-      });
-      if (payment)
-        throw new ConflictException(
-          'Contact support to cancel an order with a confirmed payment',
-        );
+      await this.assertNoCancellationPayments(tx, orderId);
       await this.releaseOrderAllocations(tx, orderId);
       return tx.orders.update({
         where: { id: orderId },

@@ -1,3 +1,10 @@
+import {
+  ORDER_CANCELLATION_REPOSITORY,
+  OPERATIONS_CANCELLATION_CONTROL,
+} from './application/order-cancellation.repository';
+import { OrderCancellationUseCases } from './application/order-cancellation.use-cases';
+import { PrismaOrderCancellationRepository } from './infrastructure/prisma-order-cancellation.repository';
+import { GrpcOperationsCancellationControl } from './infrastructure/operations-cancellation-control.adapter';
 import { Module } from '@nestjs/common';
 import { OperationsGrpcModule } from '../../shared/operations-grpc/operations-grpc.module';
 import { ORDER_HANDOVER_REPOSITORY } from './application/order-handover.repository';
@@ -136,6 +143,15 @@ import { PrismaOrderPaymentActionsRepository } from './infrastructure/prisma-ord
     UpdateCurrentRingItemVersionUseCase,
     UpdateOrderStatusUseCase,
     CancelOrderUseCase,
+    OrderCancellationUseCases,
+    {
+      provide: ORDER_CANCELLATION_REPOSITORY,
+      useClass: PrismaOrderCancellationRepository,
+    },
+    {
+      provide: OPERATIONS_CANCELLATION_CONTROL,
+      useClass: GrpcOperationsCancellationControl,
+    },
     ListOrderQuotesUseCase,
     GetOrderQuoteByIdUseCase,
     GetOrderFinalConfirmationsUseCase,

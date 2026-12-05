@@ -184,6 +184,20 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
       fulfillmentMode: order.fulfillment_mode ?? '',
       ownerIdentityId: order.owner_customer_identity_id,
       recipientName: order.recipient_name ?? undefined,
+      recipientEmail: order.guest_email_verified_at
+        ? (order.guest_email ?? undefined)
+        : (order.recipient_email ?? undefined),
+      orderNumber: order.order_no,
+      invoiceNumber: order.invoice_no ?? undefined,
+      pickupBlocked: Boolean(
+        await tx.order_cancellation_requests.findFirst({
+          where: {
+            order_id: orderId,
+            status: { in: ['PROCESSING', 'REFUND_PENDING'] },
+          },
+          select: { id: true },
+        }),
+      ),
       finalConfirmationId: confirmation?.id,
       items: confirmation?.items ?? [],
       finalPaymentSatisfied: isFinalPaymentSatisfied(
@@ -250,8 +264,12 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
     );
     if (
       (context.fulfillmentMode !== 'PICKUP' &&
-        !(includeDelivery && context.fulfillmentMode === 'DELIVERY')) ||
-      !context.allNone ||
+        !(
+          includeDelivery &&
+          context.fulfillmentMode === 'DELIVERY' &&
+          context.allNone
+        )) ||
+      context.pickupBlocked ||
       !context.finalConfirmationId ||
       items.length !== evidence.length ||
       items.length !== versions.size ||
@@ -261,7 +279,7 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
       )
     ) {
       throw new ConflictException(
-        'Proof does not match the confirmed All-NONE order for this action',
+        'Proof does not match the confirmed order for this action',
       );
     }
   }

@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
+import { PICKUP_VERIFICATION_MS } from '../application/pickup-handover.repository';
 import type { HandoverRingVersion } from '@app/contracts';
 import type {
   handover_sessions,
@@ -31,6 +32,8 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
   create(
     session: PickupSession,
     recipientName: string,
+    expectedSessionId?: string,
+    reason?: string,
   ): Promise<PickupSession> {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrder(tx, session.orderId);
@@ -42,27 +45,54 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
       ) {
         throw new ConflictException('Order has already been handed over');
       }
+      await this.assertCurrentAppointment(tx, session);
       const existing = await this.findActive(tx, session.orderId);
-      if (existing) return this.toSession(existing);
+      if (expectedSessionId && existing?.id !== expectedSessionId)
+        throw new ConflictException('Pickup session changed');
+      if (
+        !expectedSessionId &&
+        existing &&
+        existing.appointment_id === session.appointmentId
+      ) {
+        const current = this.toSession(existing);
+        if (current.status !== 'EXPIRED') return current;
+        throw new ConflictException(
+          'Reissue the expired pickup QR using its session ID',
+        );
+      }
       await tx.handover_sessions.updateMany({
         where: {
           ...pickupSession,
           order_id: session.orderId,
-          status: 'CREATED',
+          status: { in: ['CREATED', 'VERIFIED'] },
         },
-        data: { status: 'EXPIRED' },
+        data: { status: 'CANCELLED' },
       });
       const row = await tx.handover_sessions.create({
         data: {
           id: session.id,
           order_id: session.orderId,
           handover_type: TYPE,
+          appointment_id: session.appointmentId,
           recipient_name: recipientName,
           token_hash: session.tokenHash,
           qr_nonce: session.nonce,
           expires_at: session.expiresAt,
         },
       });
+      if (expectedSessionId)
+        await tx.fulfillment_events.create({
+          data: {
+            order_id: session.orderId,
+            appointment_id: session.appointmentId,
+            event_type: 'PICKUP_QR_REISSUED',
+            dedupe_key: 'pickup:qr:' + row.id,
+            payload_json: {
+              previousSessionId: expectedSessionId,
+              reason: reason ?? null,
+            },
+          },
+        });
       return this.toSession(row);
     });
   }
@@ -97,6 +127,7 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
   ): Promise<PickupSession> {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrder(tx, session.orderId);
+      await this.assertCurrentAppointment(tx, session);
       const now = new Date();
       const changed = await tx.handover_sessions.updateMany({
         where: {
@@ -148,11 +179,13 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
         }
         return { id: existing.id, completedAt: existing.completed_at };
       }
+      await this.assertCurrentAppointment(tx, session);
       if (
         current.status !== 'VERIFIED' ||
         current.verified_via !== 'QR' ||
         !current.verified_at ||
         !current.verified_by_user_id ||
+        current.verified_at.getTime() + PICKUP_VERIFICATION_MS <= Date.now() ||
         current.token_hash !== session.tokenHash
       ) {
         throw new ConflictException(
@@ -162,6 +195,7 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
       const completedAt = new Date();
       const snapshot = {
         finalConfirmationId,
+        appointmentId: session.appointmentId,
         items: items.map(({ ringItemId, ringItemVersionId }) => ({
           ringItemId,
           ringItemVersionId,
@@ -202,8 +236,45 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
         where: { id: current.id },
         data: { status: 'COMPLETED' },
       });
+      await tx.appointments.updateMany({
+        where: {
+          id: session.appointmentId,
+          order_id: session.orderId,
+          status: 'SCHEDULED',
+        },
+        data: { status: 'COMPLETED' },
+      });
       return { id: record.id, completedAt: record.completed_at };
     });
+  }
+
+  private async assertCurrentAppointment(
+    tx: Prisma.TransactionClient,
+    session: PickupSession,
+  ) {
+    if (
+      !session.appointmentId ||
+      !(await tx.appointments.findFirst({
+        where: {
+          id: session.appointmentId,
+          order_id: session.orderId,
+          mode: 'PICKUP',
+          status: 'SCHEDULED',
+        },
+        select: { id: true },
+      }))
+    )
+      throw new ConflictException('Pickup appointment has changed');
+    if (
+      await tx.fulfillment_events.findFirst({
+        where: {
+          order_id: session.orderId,
+          event_type: 'ORDER_CANCELLATION_STARTED',
+        },
+        select: { id: true },
+      })
+    )
+      throw new ConflictException('Order cancellation is being processed');
   }
 
   private async lockOrder(
@@ -218,10 +289,7 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
       where: {
         ...pickupSession,
         order_id: orderId,
-        OR: [
-          { status: 'VERIFIED' },
-          { status: 'CREATED', expires_at: { gt: new Date() } },
-        ],
+        status: { in: ['VERIFIED', 'CREATED'] },
       },
       orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     });
@@ -231,8 +299,12 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
     return {
       id: row.id,
       orderId: row.order_id,
+      appointmentId: row.appointment_id ?? undefined,
       status:
-        row.status === 'CREATED' && row.expires_at <= new Date()
+        (row.status === 'CREATED' && row.expires_at <= new Date()) ||
+        (row.status === 'VERIFIED' &&
+          row.verified_at &&
+          row.verified_at.getTime() + PICKUP_VERIFICATION_MS <= Date.now())
           ? 'EXPIRED'
           : row.status,
       expiresAt: row.expires_at,

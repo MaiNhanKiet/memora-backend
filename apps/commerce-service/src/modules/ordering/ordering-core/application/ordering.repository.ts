@@ -1,3 +1,4 @@
+import type { OrderCancellationSummary } from '@app/contracts';
 import type { RingItemSummary } from '@app/contracts';
 import type { FinalQuoteMaintenancePlan } from '../domain/final-quote-maintenance-plan';
 
@@ -80,6 +81,8 @@ export interface OrderingQuoteSummaryRecord {
 }
 
 export interface OrderingListItemRecord {
+  cancellationRequest?: OrderCancellationSummary;
+  fulfillmentMode?: string;
   readonly id: string;
   readonly orderNo: string;
   readonly status: string;
@@ -110,6 +113,7 @@ export interface OrderingRingItemRecord {
 }
 
 export interface OrderingDetailRecord {
+  cancellationRequest?: OrderCancellationSummary;
   readonly id: string;
   readonly orderNo: string;
   readonly status: string;

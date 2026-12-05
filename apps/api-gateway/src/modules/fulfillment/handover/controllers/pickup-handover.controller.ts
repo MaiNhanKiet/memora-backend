@@ -11,9 +11,16 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
+import { AllowGuest } from '@app/common';
 import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
-import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
+import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
+import {
+  toActorFromUserOrGuest,
+  toVerifiedActor,
+} from '../../../../common/grpc/verified-actor';
+import { PickupCustomerAccess } from '../services/pickup-customer-access.service';
 import { PickupHandoverGrpcClient } from '../../clients/pickup-handover-grpc.client';
 import {
   ApiCompletePickup,
@@ -31,7 +38,10 @@ import {
 @ApiTags('fulfillment-pickup')
 @Controller()
 export class PickupHandoverController {
-  constructor(private readonly client: PickupHandoverGrpcClient) {}
+  constructor(
+    private readonly client: PickupHandoverGrpcClient,
+    private readonly access: PickupCustomerAccess,
+  ) {}
 
   @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
   @Post('admin/fulfillment/handover-sessions')
@@ -43,19 +53,23 @@ export class PickupHandoverController {
     return this.client.createPickupHandoverSession({
       actor: toVerifiedActor(user),
       orderId: body.orderId,
+      expectedSessionId: body.expectedSessionId,
+      reason: body.reason,
     });
   }
 
+  @AllowGuest({ verified: true })
   @Get('fulfillment/handover-sessions/:sessionId')
   @Header('Cache-Control', 'no-store')
-  @RequirePermissions(PERMISSIONS.ORDER_READ_OWN)
   @ApiReadPickupSession()
-  get(
-    @CurrentUser() user: AuthenticatedPrincipal,
+  async get(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
   ) {
+    await this.access.requirePermission(user, PERMISSIONS.ORDER_READ_OWN);
     return this.client.getPickupHandoverSession({
-      actor: toVerifiedActor(user),
+      actor: toActorFromUserOrGuest(user, guest),
       sessionId,
     });
   }
@@ -93,15 +107,17 @@ export class PickupHandoverController {
     });
   }
 
+  @AllowGuest({ verified: true })
   @Get('orders/:orderId/handover')
-  @RequirePermissions(PERMISSIONS.ORDER_READ_OWN)
   @ApiReadPickupStatus()
-  status(
-    @CurrentUser() user: AuthenticatedPrincipal,
+  async status(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
   ) {
+    await this.access.requirePermission(user, PERMISSIONS.ORDER_READ_OWN);
     return this.client.getPickupHandoverStatus({
-      actor: toVerifiedActor(user),
+      actor: toActorFromUserOrGuest(user, guest),
       orderId,
     });
   }

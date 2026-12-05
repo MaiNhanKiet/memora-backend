@@ -49,6 +49,8 @@ service OrderingService {
   // D-P-20: new version for an approved change request, internal (Operations personalization).
   rpc CreateRingItemVersionFromCurrent (CreateRingItemVersionFromCurrentRequest) returns (RingItemVersionStatusResponse);
   rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
+  rpc RequestOrderCancellation (RequestOrderCancellationRequest) returns (OrderCancellationSummary);
+  rpc DecideOrderCancellation (DecideOrderCancellationRequest) returns (OrderCancellationSummary);
   rpc CreateFinalQuote (CreateFinalQuoteRequest) returns (FullQuoteDetail);
   rpc UpdateFinalQuote (UpdateFinalQuoteRequest) returns (FullQuoteDetail);
   rpc PublishFinalQuote (PublishFinalQuoteRequest) returns (FullQuoteDetail);
@@ -145,6 +147,10 @@ message GetPickupOrderContextResponse {
   bool final_payment_satisfied = 8;
   bool invoice_issued = 9;
   bool all_none = 10;
+  bool pickup_blocked = 11;
+  optional string recipient_email = 12;
+  string order_number = 13;
+  optional string invoice_number = 14;
 }
 message MarkOrderReadyForHandoverRequest {
   string order_id = 1;
@@ -284,6 +290,7 @@ message GetOrderByIdResponse {
   string updated_at = 13;
   OrderNextPayment next_payment = 14;
   optional bool final_payment_satisfied = 15;
+  optional OrderCancellationSummary cancellation_request = 16;
 }
 
 message GetOrderTimelineRequest {
@@ -389,6 +396,8 @@ message AdminOrderSummaryItem {
   string currency = 11;
   string created_at = 12;
   string updated_at = 13;
+  optional OrderCancellationSummary cancellation_request = 14;
+  optional string fulfillment_mode = 15;
 }
 
 message ListAdminOrdersResponse {
@@ -429,6 +438,7 @@ message GetAdminOrderDetailsResponse {
   string updated_at = 17;
   optional string attention_reason = 18;
   repeated string payment_attention_transaction_ids = 19;
+  optional OrderCancellationSummary cancellation_request = 20;
 }
 
 message UpdateOrderStatusRequest {
@@ -966,3 +976,32 @@ message CreateClaimPaymentLinkRequest {
 
 
 
+
+message RequestOrderCancellationRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string reason = 3;
+}
+message DecideOrderCancellationRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  string decision = 4;
+  string reason = 5;
+  optional double approved_cost = 6;
+  optional string cost_evidence = 7;
+}
+message OrderCancellationSummary {
+  string request_id = 1;
+  string status = 2;
+  string order_status = 3;
+  string requested_at = 4;
+  string reason = 5;
+  optional string requested_stage = 6;
+  optional string decision_stage = 7;
+  optional string decision_reason = 8;
+  optional string decided_at = 9;
+  optional double payment_credit = 10;
+  optional double deduction_amount = 11;
+  optional double refund_amount = 12;
+}

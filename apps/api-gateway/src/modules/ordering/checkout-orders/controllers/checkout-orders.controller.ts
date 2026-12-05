@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  ForbiddenException,
   HttpCode,
   HttpStatus,
   Param,
@@ -11,6 +12,11 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { AllowGuest } from '@app/common';
+import { PERMISSIONS } from '@app/contracts';
+import { IamGrpcPermissionResolver } from '../../../iam/authorization/iam-grpc-permission.resolver';
+import { RequestCancellationDto } from '../../order-management/dto/order-cancellation.dto';
+import { ApiOrderCancellation } from '../../order-management/docs/order-cancellation.swagger';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
@@ -55,6 +61,7 @@ export class CheckoutOrdersController {
   constructor(
     private readonly orderingClient: OrderingGrpcClient,
     private readonly memoryOrchestrator: CheckoutOrderMemoryOrchestrator,
+    private readonly permissions: IamGrpcPermissionResolver,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -220,31 +227,50 @@ export class CheckoutOrdersController {
   // ---------------------------------------------------------------------------
   // [ORDER-005] POST /api/v1/orders/:orderId/cancel (and /cancel-requests)
   // ---------------------------------------------------------------------------
+  @AllowGuest({ verified: true })
   @Post(':orderId/cancel')
   @HttpCode(HttpStatus.OK)
   @ApiCancelOrderDocs()
   async cancelOrder(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() body: CancelOrderBodyDto,
   ) {
-    const actor = toVerifiedActor(principal);
+    await this.requireCancelPermission(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingClient.cancelOrder(
       toCancelOrderGrpcRequest(actor, orderId, body),
     );
   }
 
+  @AllowGuest({ verified: true })
   @Post(':orderId/cancel-requests')
   @HttpCode(HttpStatus.OK)
-  @ApiCancelOrderDocs()
+  @ApiOrderCancellation('Request cancellation after the Production Lock')
   async cancelOrderRequest(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
-    @Body() body: CancelOrderBodyDto,
+    @Body() body: RequestCancellationDto,
   ) {
-    const actor = toVerifiedActor(principal);
-    return this.orderingClient.cancelOrder(
-      toCancelOrderGrpcRequest(actor, orderId, body),
-    );
+    await this.requireCancelPermission(principal);
+    return this.orderingClient.requestOrderCancellation({
+      actor: toActorFromUserOrGuest(principal, guest),
+      orderId,
+      reason: body.reason,
+    });
+  }
+
+  private async requireCancelPermission(
+    user: AuthenticatedPrincipal | undefined,
+  ) {
+    if (
+      user &&
+      !(await this.permissions.hasAllPermissions(user, [
+        PERMISSIONS.ORDER_CANCEL_REQUEST_OWN,
+      ]))
+    )
+      throw new ForbiddenException('Order cancellation is forbidden');
   }
 }

@@ -130,6 +130,8 @@ export interface GetFullOrderHandoverForRingItemResponse {
 export interface CreatePickupHandoverSessionRequest {
   actor: VerifiedActor;
   orderId: string;
+  expectedSessionId?: string;
+  reason?: string;
 }
 export interface GetPickupHandoverSessionRequest {
   actor: VerifiedActor;
@@ -156,6 +158,7 @@ export interface PickupHandoverSessionResponse {
   expiresAt: string;
   qrToken?: string;
   verifiedAt?: string;
+  verificationExpiresAt?: string;
 }
 export interface HandoverRingVersion {
   ringItemId: string;
@@ -171,8 +174,47 @@ export interface GetPickupHandoverStatusResponse {
   sessionId?: string;
   handoverId?: string;
   completedAt?: string;
+  appointment?: PickupAppointment;
+  availablePickupDates?: string[];
+  orderStatus: string;
+  handoverStatus: string;
+  benefitActivationStatus?: string;
+}
+export interface PickupAppointment {
+  appointmentId: string;
+  date: string;
+  status: string;
+}
+export interface SetPickupAppointmentRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  date: string;
+  expectedAppointmentId?: string;
+  expectUnscheduled?: boolean;
+  reason?: string;
+}
+export interface PickupFollowUp {
+  orderId: string;
+  status: string;
+  appointment?: PickupAppointment;
+  readyEmailSentAt?: string;
+}
+export interface ListPickupFollowUpsRequest {
+  orderIds: string[];
+}
+export interface ListPickupFollowUpsResponse {
+  items: PickupFollowUp[];
 }
 export interface PickupHandoverServiceHandler {
+  listPickupFollowUps(
+    request: ListPickupFollowUpsRequest,
+  ): Promise<ListPickupFollowUpsResponse>;
+  setOwnPickupAppointment(
+    request: SetPickupAppointmentRequest,
+  ): Promise<PickupAppointment>;
+  setManagedPickupAppointment(
+    request: SetPickupAppointmentRequest,
+  ): Promise<PickupAppointment>;
   createPickupHandoverSession(
     request: CreatePickupHandoverSessionRequest,
   ): Promise<PickupHandoverSessionResponse>;
@@ -191,6 +233,18 @@ export interface PickupHandoverServiceHandler {
 }
 
 export interface PickupHandoverServiceClient {
+  listPickupFollowUps(
+    request: ListPickupFollowUpsRequest,
+    metadata?: Metadata,
+  ): Observable<ListPickupFollowUpsResponse>;
+  setOwnPickupAppointment(
+    request: SetPickupAppointmentRequest,
+    metadata?: Metadata,
+  ): Observable<PickupAppointment>;
+  setManagedPickupAppointment(
+    request: SetPickupAppointmentRequest,
+    metadata?: Metadata,
+  ): Observable<PickupAppointment>;
   createPickupHandoverSession(
     request: CreatePickupHandoverSessionRequest,
     metadata?: Metadata,
@@ -213,13 +267,48 @@ export interface PickupHandoverServiceClient {
   ): Observable<GetPickupHandoverStatusResponse>;
 }
 
+export interface GetCancellationProductionSnapshotRequest {
+  orderId: string;
+}
+export interface StopOrderForCancellationRequest {
+  orderId: string;
+  requestId: string;
+  finalConfirmationId: string;
+}
+export interface CancellationProductionSnapshot {
+  lockId: string;
+  finalConfirmationId: string;
+  workOrders?: {
+    id: string;
+    attemptId: string;
+    status: string;
+    stage?: string;
+    started: boolean;
+  }[];
+  stage?: string;
+  handoverAlreadyRecorded?: boolean;
+}
 export interface FulfillmentServiceHandler {
+  getCancellationProductionSnapshot(
+    request: GetCancellationProductionSnapshotRequest,
+  ): Promise<CancellationProductionSnapshot>;
+  stopOrderForCancellation(
+    request: StopOrderForCancellationRequest,
+  ): Promise<CancellationProductionSnapshot>;
   getFullOrderHandoverForRingItem(
     request: GetFullOrderHandoverForRingItemRequest,
   ): Promise<GetFullOrderHandoverForRingItemResponse>;
 }
 
 export interface FulfillmentServiceClient {
+  getCancellationProductionSnapshot(
+    request: GetCancellationProductionSnapshotRequest,
+    metadata?: Metadata,
+  ): Observable<CancellationProductionSnapshot>;
+  stopOrderForCancellation(
+    request: StopOrderForCancellationRequest,
+    metadata?: Metadata,
+  ): Observable<CancellationProductionSnapshot>;
   getFullOrderHandoverForRingItem(
     request: GetFullOrderHandoverForRingItemRequest,
     metadata?: Metadata,

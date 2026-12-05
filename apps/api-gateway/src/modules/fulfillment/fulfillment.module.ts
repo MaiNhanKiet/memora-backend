@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { IamClientsModule } from '../iam/clients/iam-clients.module';
+import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permission.resolver';
+import { PickupCustomerAccess } from './handover/services/pickup-customer-access.service';
 import { ClientsModule } from '@nestjs/microservices';
 import { FULFILLMENT_PACKAGE } from '@app/contracts';
 import { domainGrpcClientOptions } from '../../common/grpc/domain-grpc';
@@ -8,10 +11,12 @@ import {
   PICKUP_HANDOVER_GRPC_CLIENT,
   PickupHandoverGrpcClient,
 } from './clients/pickup-handover-grpc.client';
+import { PickupAppointmentsController } from './appointments/controllers/pickup-appointments.controller';
 import { PickupHandoverController } from './handover/controllers/pickup-handover.controller';
 
 @Module({
   imports: [
+    IamClientsModule,
     ClientsModule.registerAsync([
       domainGrpcClientOptions({
         name: PICKUP_HANDOVER_GRPC_CLIENT,
@@ -22,7 +27,17 @@ import { PickupHandoverController } from './handover/controllers/pickup-handover
       }),
     ]),
   ],
-  controllers: [PickupHandoverController, DeliveryController],
-  providers: [PickupHandoverGrpcClient, DeliveryGrpcClient],
+  controllers: [
+    PickupHandoverController,
+    PickupAppointmentsController,
+    DeliveryController,
+  ],
+  providers: [
+    PickupHandoverGrpcClient,
+    DeliveryGrpcClient,
+    IamGrpcPermissionResolver,
+    PickupCustomerAccess,
+  ],
+  exports: [PickupHandoverGrpcClient],
 })
 export class FulfillmentModule {}

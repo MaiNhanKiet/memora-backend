@@ -1,4 +1,10 @@
 import { Module } from '@nestjs/common';
+import {
+  PICKUP_CANCELLATION_CONTROL,
+  StopOrderForCancellationUseCase,
+} from './application/stop-order-for-cancellation.use-case';
+import { PrismaPickupCancellationRepository } from './infrastructure/prisma-pickup-cancellation.repository';
+import { AppointmentsModule } from '../appointments/appointments.module';
 import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
 import { FinalQcModule } from '../../production/final-qc/final-qc.module';
 import { PICKUP_HANDOVER_REPOSITORY } from './application/pickup-handover.repository';
@@ -11,9 +17,14 @@ import { PrismaHandoverProofRepository } from './infrastructure/prisma-handover-
 import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.controller';
 
 @Module({
-  imports: [OrderMilestonesModule, FinalQcModule],
+  imports: [OrderMilestonesModule, FinalQcModule, AppointmentsModule],
   controllers: [HandoverProofGrpcController, PickupHandoverGrpcController],
   providers: [
+    StopOrderForCancellationUseCase,
+    {
+      provide: PICKUP_CANCELLATION_CONTROL,
+      useClass: PrismaPickupCancellationRepository,
+    },
     PickupHandoverUseCases,
     {
       provide: PICKUP_HANDOVER_REPOSITORY,

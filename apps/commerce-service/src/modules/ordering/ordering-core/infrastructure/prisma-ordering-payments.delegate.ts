@@ -338,6 +338,16 @@ export class PrismaOrderingPaymentsDelegate {
         include: ORDER_WITH_RELATIONS_INCLUDE,
       });
       if (!order) throw new NotFoundException('Order not found');
+      if (
+        await tx.order_cancellation_requests.findFirst({
+          where: {
+            order_id: order.id,
+            status: { in: ['PROCESSING', 'REFUND_PENDING'] },
+          },
+          select: { id: true },
+        })
+      )
+        throw new ConflictException('Order cancellation is in progress');
 
       const requiresQuote =
         order.status === 'AWAITING_P1' ||

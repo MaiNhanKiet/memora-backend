@@ -1,3 +1,4 @@
+import { OrderCancellationUseCases } from '../application/order-cancellation.use-cases';
 import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import { parseVerifiedActor, requireUserActor } from '@app/common';
@@ -13,6 +14,8 @@ import type {
   ApplyRingItemReviewTransitionResponse,
   CancelOrderRequest,
   CancelOrderResponse,
+  RequestOrderCancellationRequest,
+  DecideOrderCancellationRequest,
   CompleteOrderAfterHandoverRequest,
   GetOrderDeliveryContextRequest,
   GetPickupOrderContextRequest,
@@ -149,6 +152,7 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly listOrderQuotesUseCase: ListOrderQuotesUseCase,
     private readonly getOrderPersonalizationContextUseCase: GetOrderPersonalizationContextUseCase,
     private readonly cancelOrderUseCase: CancelOrderUseCase,
+    private readonly cancellation: OrderCancellationUseCases,
     private readonly createFinalQuoteUseCase: CreateFinalQuoteUseCase,
     private readonly updateFinalQuoteUseCase: UpdateFinalQuoteUseCase,
     private readonly publishFinalQuoteUseCase: PublishFinalQuoteUseCase,
@@ -299,6 +303,16 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     request: GetOrderPersonalizationContextRequest,
   ): Promise<GetOrderPersonalizationContextResponse> {
     return this.getOrderPersonalizationContextUseCase.execute(request);
+  }
+
+  @GrpcMethod('OrderingService', 'RequestOrderCancellation')
+  requestOrderCancellation(request: RequestOrderCancellationRequest) {
+    return this.cancellation.request(request);
+  }
+
+  @GrpcMethod('OrderingService', 'DecideOrderCancellation')
+  decideOrderCancellation(request: DecideOrderCancellationRequest) {
+    return this.cancellation.decide(request);
   }
 
   @GrpcMethod('OrderingService', 'CancelOrder')

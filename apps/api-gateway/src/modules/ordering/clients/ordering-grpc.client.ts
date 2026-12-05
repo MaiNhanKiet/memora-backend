@@ -5,6 +5,8 @@ import type {
   AcceptServiceQuoteRequest,
   AcceptServiceQuoteResponse,
   CancelOrderRequest,
+  RequestOrderCancellationRequest,
+  DecideOrderCancellationRequest,
   CancelOrderResponse,
   CommerceOrderingServiceClient,
   ConfirmFinalQuoteRequest,
@@ -166,6 +168,18 @@ export class OrderingGrpcClient
   ): Promise<ListOrderQuotesResponse> {
     return this.unary((metadata) =>
       this.orderingService.listOrderQuotes(request, metadata),
+    );
+  }
+
+  requestOrderCancellation(request: RequestOrderCancellationRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.requestOrderCancellation(request, metadata),
+    );
+  }
+
+  decideOrderCancellation(request: DecideOrderCancellationRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.decideOrderCancellation(request, metadata),
     );
   }
 

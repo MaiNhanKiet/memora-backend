@@ -119,6 +119,9 @@ function toRecord(row: notifications): NotificationRecord {
     body: row.body,
     status: row.status,
     scheduledAt: row.scheduled_at,
+    referenceType: row.reference_type ?? undefined,
+    referenceId: row.reference_id ?? undefined,
+    sentAt: row.sent_at ?? undefined,
     attemptCount: row.attempt_count,
     createdAt: row.created_at,
   };
