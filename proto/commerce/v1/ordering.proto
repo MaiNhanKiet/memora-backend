@@ -975,6 +975,7 @@ message PaymentLinkResponse {
   string payment_stage = 7;
   string status = 8;
   string expires_at = 9;
+  optional double amount_due = 10;
 }
 
 message PayosWebhookRequest {
@@ -1004,6 +1005,7 @@ message CreateClaimPaymentLinkRequest {
   string return_url = 2;
   string cancel_url = 3;
   memora.common.v1.VerifiedActor actor = 4;
+  string expected_quote_id = 5;
 }
 
 

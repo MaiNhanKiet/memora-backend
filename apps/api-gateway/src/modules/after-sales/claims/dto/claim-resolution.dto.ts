@@ -18,6 +18,8 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   CLAIM_RESOLUTION_DECISIONS,
+  CERTIFIED_STONE_RECOVERY_ACTIONS,
+  type ClaimCertifiedStoneDecision,
   type ClaimResolutionDecision,
 } from '@app/contracts';
 import { PaginationQueryDto } from '../../../../common/dto/pagination-query.dto';
@@ -33,6 +35,36 @@ class ClaimDecisionCommandDto extends ClaimCommandDto {
   @IsInt()
   @Min(0)
   expectedDecisionVersion!: number;
+}
+
+class ClaimCertifiedStoneDecisionDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  sourceAllocationId!: string;
+
+  @ApiProperty({ enum: CERTIFIED_STONE_RECOVERY_ACTIONS })
+  @IsIn(CERTIFIED_STONE_RECOVERY_ACTIONS)
+  action!: ClaimCertifiedStoneDecision['action'];
+
+  @ApiProperty({ maxLength: 1000 })
+  @IsString()
+  @MaxLength(1000)
+  inspectionNote!: string;
+
+  @ApiProperty({ maxLength: 150 })
+  @IsString()
+  @MaxLength(150)
+  certificateNumber!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  replacementGemstoneId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  consentEvidenceId?: string;
 }
 
 export class RecordClaimDecisionDto extends ClaimDecisionCommandDto {
@@ -69,6 +101,14 @@ export class RecordClaimDecisionDto extends ClaimDecisionCommandDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
   requestedSize?: number;
+
+  @ApiPropertyOptional({ type: [ClaimCertifiedStoneDecisionDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => ClaimCertifiedStoneDecisionDto)
+  certifiedStoneDecisions?: ClaimCertifiedStoneDecisionDto[];
 }
 
 class ClaimCustodyCommandDto extends ClaimCommandDto {
@@ -90,9 +130,25 @@ export class ClaimIntakeDto extends ClaimCustodyCommandDto {
   @IsUUID()
   ringItemId!: string;
 
-  @ApiProperty({ enum: ['INSPECTION', 'SERVICE', 'RETURN'] })
-  @IsIn(['INSPECTION', 'SERVICE', 'RETURN'])
-  purpose!: 'INSPECTION' | 'SERVICE' | 'RETURN';
+  @ApiProperty({ enum: ['INSPECTION', 'SERVICE', 'RETURN', 'STONE_CONSENT'] })
+  @IsIn(['INSPECTION', 'SERVICE', 'RETURN', 'STONE_CONSENT'])
+  purpose!: 'INSPECTION' | 'SERVICE' | 'RETURN' | 'STONE_CONSENT';
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  inspectionEventId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  replacementGemstoneId?: string;
+
+  @ApiPropertyOptional({ maxLength: 150 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  replacementCertificateNumber?: string;
 
   @ApiPropertyOptional({ maxLength: 150 })
   @IsOptional()

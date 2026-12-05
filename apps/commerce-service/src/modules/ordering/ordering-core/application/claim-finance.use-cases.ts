@@ -210,6 +210,7 @@ export class ClaimFinanceUseCases {
     target: RefundTarget,
     transactionId: string,
   ) {
+    if (target.kind === 'ORDER_CANCELLATION') return;
     if (target.stage === 'SERVICE_FEE') {
       const claim = await this.operations.getExecutionContext(target.claimId);
       if (claim.approvedServiceRefundId !== transactionId)

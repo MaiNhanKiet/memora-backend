@@ -124,8 +124,18 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
           throw new ConflictException(
             'Cancellation request already has a different decision',
           );
-        if (row.status !== 'PROCESSING')
+        if (row.status !== 'PROCESSING') {
+          if (row.status === 'REFUND_PENDING' && row.refund_amount?.gt(0)) {
+            await this.reserveRefund(
+              tx,
+              row.id,
+              row.order_id,
+              row.refund_amount,
+              input.managerId,
+            );
+          }
           return { done: orderCancellationSummary(row, order.status) };
+        }
         const finalConfirmationId = readText(
           row.decision_snapshot,
           'finalConfirmationId',
@@ -226,6 +236,15 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
         select: { id: true, status: true },
       });
       const status = refund.isZero() ? 'CANCELLED' : 'REFUND_PENDING';
+      if (refund.gt(0)) {
+        await this.reserveRefund(
+          tx,
+          row.id,
+          row.order_id,
+          refund,
+          input.managerId,
+        );
+      }
       if (status === 'CANCELLED')
         await tx.orders.update({
           where: { id: order.id },
@@ -256,6 +275,91 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
         updated,
         status === 'CANCELLED' ? status : order.status,
       );
+    });
+  }
+
+  private async reserveRefund(
+    tx: Prisma.TransactionClient,
+    requestId: string,
+    orderId: string,
+    amount: Prisma.Decimal,
+    managerId: string,
+  ) {
+    const ledger = await tx.payment_transactions.findMany({
+      where: {
+        order_id: orderId,
+        claim_id: null,
+        status: { in: ['PENDING', 'SUCCEEDED'] },
+      },
+      orderBy: [{ requested_at: 'asc' }, { id: 'asc' }],
+    });
+    const refunds = ledger.filter((row) => row.transaction_type === 'REFUND');
+    if (
+      refunds.some(
+        (row) =>
+          readText(row.metadata_json, 'orderCancellationRequestId') ===
+          requestId,
+      )
+    )
+      return;
+    const payments = ledger.filter(
+      (row) => row.transaction_type === 'PAYMENT' && row.status === 'SUCCEEDED',
+    );
+    const availableBalance = payments
+      .reduce((total, row) => total.plus(row.amount), new Prisma.Decimal(0))
+      .minus(
+        refunds.reduce(
+          (total, row) => total.plus(row.amount),
+          new Prisma.Decimal(0),
+        ),
+      );
+    if (availableBalance.lt(amount))
+      throw new ConflictException(
+        'Refund exceeds the remaining order payment credit',
+      );
+    let outstanding = amount;
+    const sourcePayments: { transactionId: string; amount: string }[] = [];
+    for (const payment of payments) {
+      if (!outstanding.gt(0)) break;
+      const reserved = refunds
+        .filter((row) => row.related_transaction_id === payment.id)
+        .reduce((total, row) => total.plus(row.amount), new Prisma.Decimal(0));
+      const available = Prisma.Decimal.min(
+        outstanding,
+        payment.amount.minus(reserved),
+      );
+      if (!available.gt(0)) continue;
+      sourcePayments.push({
+        transactionId: payment.id,
+        amount: available.toString(),
+      });
+      outstanding = outstanding.minus(available);
+    }
+    const original = payments.find(
+      (payment) => payment.id === sourcePayments[0]?.transactionId,
+    );
+    if (outstanding.gt(0) || !original)
+      throw new ConflictException(
+        'Refund cannot be traced to settled order payments',
+      );
+    await tx.payment_transactions.create({
+      data: {
+        order_id: orderId,
+        quote_id: original.quote_id,
+        related_transaction_id:
+          sourcePayments.length === 1 ? original.id : undefined,
+        payment_stage: original.payment_stage,
+        transaction_type: 'REFUND',
+        payment_method: original.payment_method,
+        recorded_by_user_id: managerId,
+        amount,
+        currency: original.currency,
+        status: 'PENDING',
+        metadata_json: {
+          orderCancellationRequestId: requestId,
+          sourcePayments,
+        },
+      },
     });
   }
 

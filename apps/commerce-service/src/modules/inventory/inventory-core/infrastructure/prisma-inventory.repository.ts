@@ -10,6 +10,7 @@ import type {
   MaterialAllocationProof,
   CertifiedStoneAllocationProof,
   PostScrapAllocation,
+  ClaimCertifiedStoneDecision,
   ConsumeProductionMaterialsRequest,
   WriteOffProductionMaterialsRequest,
   WriteOffProductionMaterialsResponse,
@@ -50,6 +51,16 @@ import {
 } from './prisma-stock-lot-allocations';
 
 const STONE_RECOVERY_SOURCE = 'POST_SCRAP_REMAKE';
+const CLAIM_STONE_RECOVERY_SOURCE = 'AFTER_SALES_CERTIFIED_REMAKE';
+
+type CertifiedRecoveryScope = Pick<
+  PostScrapAllocation,
+  'exceptionId' | 'sourceAttemptId'
+> & {
+  writeOffs?: PostScrapAllocation['writeOffs'];
+  certifiedStoneDecisions?: readonly ClaimCertifiedStoneDecision[];
+  claimId?: string;
+};
 
 function isJsonObject(
   value: Prisma.JsonValue | undefined,
@@ -60,7 +71,11 @@ function isJsonObject(
 function readStoneProof(
   metadata: Prisma.JsonValue | undefined,
 ): CertifiedStoneAllocationProof | undefined {
-  if (!isJsonObject(metadata) || metadata.source !== STONE_RECOVERY_SOURCE)
+  if (
+    !isJsonObject(metadata) ||
+    (metadata.source !== STONE_RECOVERY_SOURCE &&
+      metadata.source !== CLAIM_STONE_RECOVERY_SOURCE)
+  )
     return undefined;
   const proof = metadata.certifiedStone;
   if (
@@ -170,6 +185,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
   allocateProductionMaterials(
     request: AllocateProductionMaterialsRequest,
     actorId: string,
+    claimStones: readonly ClaimCertifiedStoneDecision[] = [],
   ): Promise<ProductionMaterialAllocations> {
     return this.prisma.$transaction(async (tx) => {
       const recovery = request.postScrap;
@@ -228,7 +244,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
             'Production attempt has conflicting allocations',
           );
         }
-        if (!recovery)
+        if (!recovery && !claimStones.length)
           return {
             allocations: previous.map((row) => this.productionAllocation(row)),
           };
@@ -248,8 +264,11 @@ export class PrismaInventoryRepository implements InventoryRepository {
               row.certified_gemstone_id &&
               (!proof ||
                 !isJsonObject(saved) ||
-                saved.exceptionId !== recovery.exceptionId ||
-                saved.sourceAttemptId !== recovery.sourceAttemptId ||
+                saved.exceptionId !==
+                  (recovery?.exceptionId ?? request.attemptId) ||
+                (recovery &&
+                  saved.sourceAttemptId !== recovery.sourceAttemptId) ||
+                (!recovery && saved.claimId !== request.claimId) ||
                 proof.certifiedGemstoneId !== row.certified_gemstone_id)
             )
               throw new ConflictException(
@@ -272,10 +291,46 @@ export class PrismaInventoryRepository implements InventoryRepository {
             (ordinary.get(gem.gemstone_option_id) ?? 0) + 1,
           );
       }
-      const recovered = recovery
-        ? await this.prepareCertifiedRecovery(tx, request, recovery, gems)
+      const sourceAttempts = claimStones.length
+        ? await tx.allocations.findMany({
+            where: {
+              id: { in: claimStones.map((stone) => stone.sourceAllocationId) },
+              ring_item_id: request.ringItemId,
+              status: 'CONSUMED',
+              certified_gemstone_id: { not: null },
+            },
+            select: { production_attempt_id: true },
+          })
         : [];
-      const certified = recovery
+      const sourceAttemptId = sourceAttempts[0]?.production_attempt_id;
+      if (
+        claimStones.length &&
+        (!request.claimId ||
+          !sourceAttemptId ||
+          sourceAttemptId === request.attemptId ||
+          sourceAttempts.length !== claimStones.length ||
+          sourceAttempts.some(
+            (row) => row.production_attempt_id !== sourceAttemptId,
+          ))
+      ) {
+        throw new ConflictException(
+          'Certified stones must belong to a consumed attempt of this ring',
+        );
+      }
+      const claimRecovery =
+        sourceAttemptId && request.claimId
+          ? {
+              exceptionId: request.attemptId,
+              sourceAttemptId,
+              certifiedStoneDecisions: claimStones,
+              claimId: request.claimId,
+            }
+          : undefined;
+      const recoveryScope = recovery ?? claimRecovery;
+      const recovered = recoveryScope
+        ? await this.prepareCertifiedRecovery(tx, request, recoveryScope, gems)
+        : [];
+      const certified = recoveryScope
         ? []
         : await tx.allocations.findMany({
             where: {
@@ -285,7 +340,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
             orderBy: { certified_gemstone_id: 'asc' },
           });
       for (const row of certified) await lockAllocationGemstone(tx, row.id);
-      const reserved = recovery
+      const reserved = recoveryScope
         ? []
         : await tx.allocations.findMany({
             where: {
@@ -297,7 +352,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
               certified_gemstones: { status: 'RESERVED' },
             },
           });
-      if (!recovery && reserved.length !== certifiedIds.length)
+      if (!recoveryScope && reserved.length !== certifiedIds.length)
         throw new ConflictException(
           'The authorized certified reservation is missing',
         );
@@ -405,7 +460,33 @@ export class PrismaInventoryRepository implements InventoryRepository {
         sourceAttemptId,
         exceptionId,
         action,
+        claimId,
+        consentEvidenceId,
+        stoneToWriteOff,
       } of recovered) {
+        if (claimId && stoneToWriteOff) {
+          await tx.certified_gemstones.updateMany({
+            where: {
+              id: stoneToWriteOff.id,
+              status: { in: ['USED', 'DAMAGED'] },
+            },
+            data: { status: 'DAMAGED', updated_at: new Date() },
+          });
+          await this.recordProductionMovement(
+            tx,
+            stoneToWriteOff.allocation,
+            'WRITE_OFF',
+            actorId,
+            stoneToWriteOff.purchaseCost,
+            {
+              source: 'AFTER_SALES_CERTIFIED_REMAKE',
+              claimId,
+              replacementGemstoneId: gem.id,
+              consentEvidenceId: consentEvidenceId ?? null,
+              decisionId: exceptionId,
+            },
+          );
+        }
         await tx.certified_gemstones.update({
           where: { id: gem.id },
           data: { status: 'ALLOCATED', updated_at: new Date() },
@@ -429,7 +510,13 @@ export class PrismaInventoryRepository implements InventoryRepository {
             ? new Prisma.Decimal(0)
             : gem.purchase_cost,
           {
-            source: STONE_RECOVERY_SOURCE,
+            source: claimId
+              ? CLAIM_STONE_RECOVERY_SOURCE
+              : STONE_RECOVERY_SOURCE,
+            ...(claimId && {
+              claimId,
+              consentEvidenceId: consentEvidenceId ?? null,
+            }),
             sourceAttemptId,
             exceptionId,
             action,
@@ -449,10 +536,10 @@ export class PrismaInventoryRepository implements InventoryRepository {
   private async prepareCertifiedRecovery(
     tx: Prisma.TransactionClient,
     request: AllocateProductionMaterialsRequest,
-    recovery: PostScrapAllocation,
+    recovery: CertifiedRecoveryScope,
     gems: ring_item_version_gemstones[],
   ) {
-    const { exceptionId, sourceAttemptId, writeOffs } = recovery;
+    const { exceptionId, sourceAttemptId, writeOffs, claimId } = recovery;
     const where = {
       ring_item_id: request.ringItemId,
       production_attempt_id: sourceAttemptId,
@@ -461,18 +548,19 @@ export class PrismaInventoryRepository implements InventoryRepository {
       where: { ...where, movement_type: 'WRITE_OFF' },
     });
     if (
-      evidence.length !== writeOffs.length ||
-      !writeOffs.every((entry) =>
-        evidence.some(
-          (proof) =>
-            proof.id === entry.movementId &&
-            proof.allocation_id === entry.allocationId &&
-            proof.quantity === entry.quantity &&
-            isJsonObject(proof.metadata_json) &&
-            proof.metadata_json.qcResultId === exceptionId &&
-            proof.metadata_json.source === 'FINAL_QC_SCRAP',
-        ),
-      )
+      writeOffs &&
+      (evidence.length !== writeOffs.length ||
+        !writeOffs.every((entry) =>
+          evidence.some(
+            (proof) =>
+              proof.id === entry.movementId &&
+              proof.allocation_id === entry.allocationId &&
+              proof.quantity === entry.quantity &&
+              isJsonObject(proof.metadata_json) &&
+              proof.metadata_json.qcResultId === exceptionId &&
+              proof.metadata_json.source === 'FINAL_QC_SCRAP',
+          ),
+        ))
     )
       throw new ConflictException(
         'Post-scrap allocation requires the recorded write-offs',
@@ -555,7 +643,8 @@ export class PrismaInventoryRepository implements InventoryRepository {
         );
         if (
           !actualId ||
-          replacing !== writtenOff ||
+          (!claimId && replacing !== writtenOff) ||
+          (claimId && replacing && !choice.consentEvidenceId) ||
           actualIds.has(actualId) ||
           (replacing && (actualId === usedId || actualId === lockedId))
         )
@@ -590,7 +679,10 @@ export class PrismaInventoryRepository implements InventoryRepository {
           priorRecovery ||
           !original?.certificate_provider ||
           !original.certificate_number ||
-          used?.status !== (replacing ? 'SCRAPPED' : 'USED') ||
+          !used ||
+          !(replacing && claimId
+            ? ['USED', 'DAMAGED', 'SCRAPPED'].includes(used.status)
+            : used.status === (replacing ? 'SCRAPPED' : 'USED')) ||
           !gem?.certificate_provider ||
           gem.certificate_number !== choice.certificateNumber ||
           gem.gemstone_option_id !== locked.gemstone_option_id ||
@@ -606,6 +698,16 @@ export class PrismaInventoryRepository implements InventoryRepository {
           gem,
           sourceAttemptId,
           exceptionId,
+          claimId,
+          consentEvidenceId: choice.consentEvidenceId,
+          stoneToWriteOff:
+            replacing && claimId && !writtenOff
+              ? {
+                  id: used.id,
+                  allocation: row,
+                  purchaseCost: used.purchase_cost,
+                }
+              : undefined,
           action: choice.action,
           note: choice.inspectionNote,
           inspected: gem.certificate_metadata_json,
@@ -976,7 +1078,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
   private async recordProductionMovement(
     tx: Prisma.TransactionClient,
     row: allocations,
-    movement: 'ALLOCATE' | 'CONSUME',
+    movement: 'ALLOCATE' | 'CONSUME' | 'WRITE_OFF',
     actorId: string,
     cost: Prisma.Decimal | null,
     metadata?: Prisma.InputJsonObject,

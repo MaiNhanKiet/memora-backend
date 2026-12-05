@@ -19,11 +19,12 @@ export interface ClaimQuoteCommand extends Omit<
   readonly context: ClaimExecutionContext;
 }
 
-export interface RefundTarget {
-  readonly claimId: string;
-  readonly stage: string;
+export type RefundTarget = {
   readonly status: string;
-}
+} & (
+  | { readonly kind: 'CLAIM'; readonly claimId: string; readonly stage: string }
+  | { readonly kind: 'ORDER_CANCELLATION' }
+);
 
 export interface ClaimFinanceRepository {
   manageQuote(command: ClaimQuoteCommand): Promise<OrderingQuoteRecord>;

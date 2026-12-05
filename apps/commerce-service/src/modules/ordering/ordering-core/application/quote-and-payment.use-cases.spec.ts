@@ -710,12 +710,73 @@ describe('Quote & Payment UseCases', () => {
         },
       });
       await expect(
-        createClaimPaymentLinkUseCase.execute({ actor, claimId }),
+        createClaimPaymentLinkUseCase.execute({
+          actor,
+          claimId,
+          expectedQuoteId: claimQuoteId,
+        }),
       ).resolves.toMatchObject({
         transactionId: transaction.id,
         orderCode: 123456,
+        amountDue: 100000,
       });
+      expect(mockRepository.beginClaimPaymentAttempt).toHaveBeenCalledWith(
+        expect.objectContaining({ expectedQuoteId: claimQuoteId }),
+      );
       expect(mockPayosGateway.createPaymentLink).not.toHaveBeenCalled();
+    });
+
+    it('reconciles a link when the service quote changed during provider creation', async () => {
+      mockRepository.beginClaimPaymentAttempt.mockResolvedValue({
+        created: true,
+        reusable: true,
+        quoteNo: 'SERVICE-1',
+        transaction,
+      });
+      mockRepository.saveOrderPaymentLink.mockResolvedValue({
+        transaction,
+        supersededQuote: true,
+      });
+      mockPayosGateway.createPaymentLink.mockResolvedValue({
+        orderCode: 123456,
+        amount: 100000,
+        currency: 'VND',
+        paymentLinkId: 'claim-provider-link',
+        checkoutUrl: 'https://pay.example/link',
+        qrCode: 'qr',
+      });
+      const providerPayment = {
+        id: 'claim-provider-link',
+        orderCode: 123456,
+        amount: 100000,
+        amountPaid: 0,
+        amountRemaining: 100000,
+      };
+      mockPayosGateway.getPaymentInformation.mockResolvedValue({
+        ...providerPayment,
+        status: 'PENDING',
+      });
+      mockPayosGateway.cancelPaymentLink.mockResolvedValue({
+        ...providerPayment,
+        status: 'CANCELLED',
+      });
+      await expect(
+        createClaimPaymentLinkUseCase.execute({
+          actor,
+          claimId,
+          expectedQuoteId: claimQuoteId,
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(mockPayosGateway.cancelPaymentLink).toHaveBeenCalledWith(123456);
+      expect(mockRepository.closeClaimPaymentAttempt).toHaveBeenCalledWith(
+        transaction.id,
+        'CANCELLED',
+      );
+      expect(mockRepository.saveOrderPaymentLink).toHaveBeenCalledWith(
+        transaction.id,
+        expect.objectContaining({ paymentLinkId: 'claim-provider-link' }),
+        expect.objectContaining({ claimId, quoteId: claimQuoteId }),
+      );
     });
 
     it('holds the reserved code after an indeterminate provider response', async () => {
@@ -726,7 +787,11 @@ describe('Quote & Payment UseCases', () => {
       });
       mockPayosGateway.getPaymentInformation.mockResolvedValue(null);
       await expect(
-        createClaimPaymentLinkUseCase.execute({ actor, claimId }),
+        createClaimPaymentLinkUseCase.execute({
+          actor,
+          claimId,
+          expectedQuoteId: claimQuoteId,
+        }),
       ).rejects.toThrow(ServiceUnavailableException);
       expect(mockPayosGateway.getPaymentInformation).toHaveBeenCalledWith(
         123456,

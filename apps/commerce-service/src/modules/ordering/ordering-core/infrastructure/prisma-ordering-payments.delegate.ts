@@ -565,8 +565,39 @@ export class PrismaOrderingPaymentsDelegate {
   async saveOrderPaymentLink(
     transactionId: string,
     metadata: Record<string, string>,
+    claimQuote?: { claimId: string; quoteId: string; decisionEventId: string },
   ): ReturnType<OrderingRepository['saveOrderPaymentLink']> {
-    const [updated] = await this.prisma.$queryRaw<
+    if (!claimQuote)
+      return this.persistPaymentLink(this.prisma, transactionId, metadata);
+    return this.prisma.$transaction(async (tx) => {
+      const quote = await lockCurrentServiceQuote(tx, claimQuote.claimId);
+      const source = await tx.payment_transactions.findFirst({
+        where: {
+          id: transactionId,
+          claim_id: claimQuote.claimId,
+          quote_id: claimQuote.quoteId,
+        },
+        select: { id: true },
+      });
+      if (!source)
+        throw new NotFoundException('Claim payment transaction not found');
+      const saved = await this.persistPaymentLink(tx, transactionId, metadata);
+      return {
+        ...saved,
+        supersededQuote:
+          quote?.id !== claimQuote.quoteId ||
+          quote.status !== 'ACCEPTED' ||
+          claimQuoteDecisionId(quote) !== claimQuote.decisionEventId,
+      };
+    });
+  }
+
+  private async persistPaymentLink(
+    tx: Prisma.TransactionClient,
+    transactionId: string,
+    metadata: Record<string, string>,
+  ) {
+    const [updated] = await tx.$queryRaw<
       (Awaited<
         ReturnType<typeof this.prisma.payment_transactions.findUniqueOrThrow>
       > & {
@@ -627,6 +658,7 @@ export class PrismaOrderingPaymentsDelegate {
       const quote = await lockCurrentServiceQuote(tx, params.claimId);
       if (
         quote?.status !== 'ACCEPTED' ||
+        quote.id !== params.expectedQuoteId ||
         claimQuoteDecisionId(quote) !== params.decisionEventId
       ) {
         throw new ConflictException(

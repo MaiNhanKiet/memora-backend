@@ -366,6 +366,14 @@ message EnsurePurchasedMaintenancePlanResponse {
   bool created = 2;
 }
 
+message ClaimCertifiedStoneDecision {
+  string source_allocation_id = 1;
+  string action = 2;
+  string inspection_note = 3;
+  string certificate_number = 4;
+  optional string replacement_gemstone_id = 5;
+  optional string consent_evidence_id = 6;
+}
 message RecordClaimDecisionRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string claim_id = 2;
@@ -377,6 +385,7 @@ message RecordClaimDecisionRequest {
   optional int32 amount = 8;
   optional string refund_transaction_id = 9;
   optional double requested_size = 10;
+  repeated ClaimCertifiedStoneDecision certified_stone_decisions = 11;
 }
 message ClaimDecisionResponse {
   string claim_event_id = 1;
@@ -398,6 +407,9 @@ message ReceiveClaimRingRequest {
   string location = 7;
   optional string certificate_no = 8;
   optional ClaimPrivateFile evidence = 9;
+  optional string inspection_event_id = 10;
+  optional string replacement_gemstone_id = 11;
+  optional string replacement_certificate_number = 12;
 }
 message RecordClaimCustodyEventRequest {
   memora.common.v1.VerifiedActor actor = 1;
@@ -410,6 +422,7 @@ message RecordClaimCustodyEventRequest {
   optional string holder_id = 8;
 }
 message ClaimCustodyResponse {
+  optional string evidence_id = 4;
   string custody_event_id = 1;
   string holder = 2;
   string occurred_at = 3;
@@ -418,6 +431,8 @@ message GetClaimExecutionContextRequest {
   string claim_id = 1;
 }
 message ClaimExecutionContext {
+  repeated ClaimCertifiedStoneDecision certified_stone_decisions = 21;
+  optional string certified_inspection_event_id = 22;
   string claim_id = 1;
   string order_id = 2;
   string ring_item_id = 3;
@@ -459,6 +474,8 @@ message ListClaimTimelineRequest {
   int32 limit = 4;
 }
 message ClaimTimelineEvent {
+  optional string consent_evidence_url = 9;
+  optional string replacement_certificate_number = 10;
   string event_id = 1;
   string event_type = 2;
   string occurred_at = 3;

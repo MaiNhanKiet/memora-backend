@@ -332,8 +332,13 @@ export class PrismaOrderingRepository implements OrderingRepository {
   saveOrderPaymentLink(
     transactionId: string,
     metadata: Record<string, string>,
+    claimQuote?: Parameters<OrderingRepository['saveOrderPaymentLink']>[2],
   ): ReturnType<OrderingRepository['saveOrderPaymentLink']> {
-    return this.payments.saveOrderPaymentLink(transactionId, metadata);
+    return this.payments.saveOrderPaymentLink(
+      transactionId,
+      metadata,
+      claimQuote,
+    );
   }
 
   findTransactionByOrderCode(

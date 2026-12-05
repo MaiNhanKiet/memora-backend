@@ -529,7 +529,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | 14 | **ORDER-024**<br>GET `/claims/:claimId/quotes` | Khách xem báo giá dịch vụ của yêu cầu | User đã đăng nhập, chỉ dữ liệu của mình | **Đọc:** ordering.quotes | Commerce | → Operations `AuthorizeClaimQuoteAccess` | ✅ dev |
 | 15 | **ORDER-025**<br>POST `/claims/:claimId/quotes/:quoteId`<br>`/accept` | Khách chấp nhận báo giá dịch vụ | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** ordering.quotes | Commerce | → Operations `AuthorizeClaimQuoteAccess` | ✅ dev |
 | 16 | Khách từ chối báo giá dịch vụ (`SERVICE_DECLINED`, MF04-AF05) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** ordering.quotes | Commerce | → Operations cập nhật yêu cầu (chưa có RPC) | 🟡 DuyPQ · `ea2993a` |
-| 17 | **ORDER-026**<br>POST `/claims/:claimId/payments` | Tạo link thanh toán PayOS cho báo giá dịch vụ | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** ordering.payment_transactions, ordering.orders, inventory.certified_gemstones, inventory.allocations, inventory.inventory_movements, ordering.sales_document_jobs†<br>**Đọc:** ordering.quotes, ordering.ring_item_version_gemstones, ordering.final_confirmations | Commerce | → Operations `AuthorizeClaimQuoteAccess`; → PayOS | ✅ dev |
+| 17 | **ORDER-026**<br>POST `/claims/:claimId/payments` | Tạo hoặc dùng lại link PayOS cho Service Quote theo `expectedQuoteId`, trả `amountDue`, quote cũ trả 409 | Chủ Claim đã đăng nhập hoặc guest đã xác minh | **Ghi:** ordering.payment_transactions<br>**Đọc:** ordering.quotes, ordering.quote_items, ordering.payment_transactions | Commerce | → Operations `AuthorizeClaimQuoteAccess`, `GetClaimExecutionContext`; → PayOS | ✅ dev · route gốc; 🟡 DuyPQ · kiểm phiên bản và số tiền còn thiếu |
 
 ### MF04-S05 · Tiếp nhận nhẫn, theo dõi người giữ
 
@@ -656,8 +656,18 @@ Mốc đối chiếu `DuyPQ@ea2993a` và `dev@bba9608`. Các dòng **🟡 DuyPQ*
 | --- | --- | --- |
 | MF01 | Giỏ duy nhất, checkout đúng giỏ, nhân bản theo khóa, gộp giỏ guest, Design Code, estimate/option theo slot và timeline có nguồn. `b75365c`, `ab9eb99`. | Nghiệm thu Web/Mobile và dọn mẫu QA trên production. |
 | MF02 | Kiểm notice version, xử lý báo giá cũ khi đổi thiết kế, kiểm giá Final Quote, P2 → Lock cho FP/SW, đọc Lock, route/thợ, cấp vật tư, QC và gia hạn đá. `75d11ab`, `349e460`, `b75365c`, `8a4db7f`. | Nghiệm thu cấu hình và kho ảnh thật. |
-| MF03 | Nhận tại Store cho FP/SW và guest với lịch, QR và retry theo proof. Hủy sau Lock có yêu cầu và quyết định riêng. Ghi bảo hành và cấp gói từ proof bàn giao Store. `528b9e1`, `174dbba`. | Hoàn tiền hủy đơn còn `REFUND_PENDING`, giao nhà và các thông báo giao nhà thuộc Phase 6. |
-| MF04 | DuyPQ có duyệt dùng gói hoặc trả phí, Service Quote, PayOS, nhận và giữ nhẫn, Work Order, QC, trả QR, đóng, nhắc và hoàn tiền có chứng từ. `ea2993a`. | Đã giữ luồng tiếp nhận mới của dev. Còn bổ sung `expectedQuoteId` và `amountDue` cho ORDER-026, thu hồi/thay đá chứng nhận cho remake, chạy grant IAM và seed trên staging. |
+| MF03 | Nhận tại Store cho FP/SW và guest với lịch, QR và retry theo proof. Hủy sau Lock có yêu cầu và quyết định riêng. Ghi bảo hành và cấp gói từ proof bàn giao Store. `528b9e1`, `174dbba`. | Hoàn tiền hủy đơn theo 1A đã nối chung đường chứng từ. Giao nhà và các thông báo giao nhà thuộc Phase 6. |
+| MF04 | DuyPQ có duyệt dùng gói hoặc trả phí, Service Quote, PayOS, nhận và giữ nhẫn, Work Order, QC, trả QR, đóng, nhắc và hoàn tiền có chứng từ. `ea2993a`. | Đã giữ luồng tiếp nhận mới của dev. ORDER-026 đã kiểm phiên bản và trả tiền còn thiếu. Làm lại nhẫn có đá chứng nhận dùng quy trình 2A. Còn nghiệm thu staging và áp grant IAM, seed giá dịch vụ. |
+
+### Phase 4–5 · Phần hoàn thiện trên DuyPQ
+
+| API | Tiến độ hiện tại |
+| --- | --- |
+| `ORDER-026 POST /claims/:claimId/payments` | Request nhận `expectedQuoteId`. Trả 409 khi quote đã đổi, response trả `amountDue` theo phần còn thiếu. |
+| `POST /admin/payments/:refundTransactionId/settlement-evidence` và `/confirm-settlement` | 1A áp dụng cả cho yêu cầu hủy sau Production Lock. Staff nộp chứng từ, Manager khác người nộp xác nhận. Sau khi xác nhận đủ tiền, Commerce kết thúc đơn và yêu cầu hủy. |
+| `AFTER-006`, `AFTER-008`, `PRODU-012` | 2A ghi chứng từ đồng ý khi thay mã chứng thư, duyệt đúng phiên bản qua hai Manager, rồi cấp đúng đá cho Work Order. Timeline duyệt hậu mãi có URL chứng từ riêng tư. Giữ dấu vết viên gốc và viên mới. |
+
+Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng đơn sau khi xác nhận hoàn tiền, và cả hai nhánh dùng lại/thay đá qua Work Order, QC, bàn giao QR. Triển khai dùng route, RPC và schema hiện có. Hợp đồng mới cần đồng bộ với Web/Mobile khi nghiệm thu staging.
 
 ## Còn thiếu trên dev theo checklist gốc
 

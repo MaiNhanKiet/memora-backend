@@ -1,6 +1,7 @@
 import type { Metadata } from '@grpc/grpc-js';
 import type { Observable } from 'rxjs';
 import type { VerifiedActor } from '../common/actor';
+import type { CertifiedStoneDecision } from '../commerce/inventory.grpc';
 
 export const AFTER_SALES_PACKAGE = 'memora.after_sales.v1';
 export const AFTER_SALES_CLAIMS_SERVICE_NAME = 'AfterSalesClaimsService';
@@ -372,6 +373,10 @@ export const CLAIM_RESOLUTION_DECISIONS = [
 export type ClaimResolutionDecision =
   (typeof CLAIM_RESOLUTION_DECISIONS)[number];
 
+export interface ClaimCertifiedStoneDecision extends CertifiedStoneDecision {
+  readonly consentEvidenceId?: string;
+}
+
 export interface RecordClaimDecisionRequest extends ClaimActorRequest {
   readonly requestId: string;
   readonly expectedDecisionVersion: number;
@@ -381,6 +386,7 @@ export interface RecordClaimDecisionRequest extends ClaimActorRequest {
   readonly amount?: number;
   readonly refundTransactionId?: string;
   readonly requestedSize?: number;
+  readonly certifiedStoneDecisions?: ClaimCertifiedStoneDecision[];
 }
 export interface ClaimDecisionResponse {
   readonly claimEventId: string;
@@ -413,7 +419,10 @@ export interface StoredRefundEvidence {
 export interface ReceiveClaimRingRequest extends ClaimActorRequest {
   readonly requestId: string;
   readonly ringItemId: string;
-  readonly purpose: 'INSPECTION' | 'SERVICE' | 'RETURN';
+  readonly purpose: 'INSPECTION' | 'SERVICE' | 'RETURN' | 'STONE_CONSENT';
+  readonly inspectionEventId?: string;
+  readonly replacementGemstoneId?: string;
+  readonly replacementCertificateNumber?: string;
   readonly conditionNote: string;
   readonly location: string;
   readonly certificateNo?: string;
@@ -428,6 +437,7 @@ export interface RecordClaimCustodyEventRequest extends ClaimActorRequest {
   readonly holderId?: string;
 }
 export interface ClaimCustodyResponse {
+  readonly evidenceId?: string;
   readonly custodyEventId: string;
   readonly holder: string;
   readonly occurredAt: string;
@@ -436,6 +446,8 @@ export interface GetClaimExecutionContextRequest {
   readonly claimId: string;
 }
 export interface ClaimExecutionContext {
+  readonly certifiedStoneDecisions?: ClaimCertifiedStoneDecision[];
+  readonly certifiedInspectionEventId?: string;
   readonly claimId: string;
   readonly orderId: string;
   readonly ringItemId: string;
@@ -471,6 +483,8 @@ export interface CloseClaimResponse {
 export interface ListClaimTimelineRequest
   extends ClaimActorRequest, ClaimPage {}
 export interface ClaimTimelineEvent {
+  readonly consentEvidenceUrl?: string;
+  readonly replacementCertificateNumber?: string;
   readonly eventId: string;
   readonly eventType: string;
   readonly occurredAt: string;

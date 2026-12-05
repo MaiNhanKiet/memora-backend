@@ -458,6 +458,7 @@ export interface OrderingRepository {
   beginClaimPaymentAttempt(params: {
     decisionEventId: string;
     claimId: string;
+    expectedQuoteId: string;
     providerOrderCode: bigint;
   }): Promise<{
     transaction: OrderingPaymentTransactionRecord;
@@ -486,6 +487,7 @@ export interface OrderingRepository {
   saveOrderPaymentLink(
     transactionId: string,
     metadata: Record<string, string>,
+    claimQuote?: { claimId: string; quoteId: string; decisionEventId: string },
   ): Promise<{
     transaction: OrderingPaymentTransactionRecord;
     supersededQuote: boolean;

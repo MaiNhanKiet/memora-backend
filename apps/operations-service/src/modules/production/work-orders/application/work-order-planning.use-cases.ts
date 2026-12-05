@@ -102,9 +102,13 @@ export class WorkOrderPlanningUseCases {
       );
       if (order.status !== 'COMPLETED' || !ring)
         throw new ConflictException('The original confirmed ring is required');
+      const certifiedCount =
+        ring.gemstones?.filter((gem) => gem.certifiedGemstoneId).length ?? 0;
       if (
         claim.decisionCode === 'REMAKE_APPROVED' &&
-        ring.gemstones?.some((gem) => gem.certifiedGemstoneId)
+        certifiedCount &&
+        (claim.certifiedStoneDecisions?.length !== certifiedCount ||
+          claim.certifiedInspectionEventId !== claim.custodyId)
       ) {
         throw new ConflictException(
           'A verified certified-stone recovery or replacement is required before remake',
@@ -117,7 +121,16 @@ export class WorkOrderPlanningUseCases {
         managerId,
       );
       if (input.claimWork?.requiresMaterials)
-        return this.allocateAndPlan(input, actor, managerId);
+        return this.allocateAndPlan(
+          input,
+          actor,
+          managerId,
+          undefined,
+          undefined,
+          claim.certifiedStoneDecisions?.length
+            ? [claim.certifiedStoneDecisions]
+            : undefined,
+        );
       return this.workOrders.plan(input, [], managerId);
     }
     const context = await this.orders.getProductionContext(orderId);
@@ -206,13 +219,14 @@ export class WorkOrderPlanningUseCases {
       claimId: input.claimWork?.claimId,
       postScrap,
     });
-    const acceptedStones = postScrap
-      ? this.verifyCertifiedRecovery(
-          input.ring,
-          allocations ?? [],
-          approvedSelections ?? [],
-        )
-      : undefined;
+    const acceptedStones =
+      postScrap || approvedSelections?.length
+        ? this.verifyCertifiedRecovery(
+            input.ring,
+            allocations ?? [],
+            approvedSelections ?? [],
+          )
+        : undefined;
     return this.workOrders.plan(
       input,
       allocations ?? [],

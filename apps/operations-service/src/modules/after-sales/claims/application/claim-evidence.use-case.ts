@@ -82,7 +82,7 @@ export class ClaimEvidenceUseCase {
   }
 
   async storePrivateDocument(
-    scope: 'return' | 'settlement',
+    scope: 'return' | 'settlement' | 'consent',
     resourceId: string,
     requestId: string,
     input: ClaimPrivateFile,
@@ -111,6 +111,22 @@ export class ClaimEvidenceUseCase {
       contentType: input.contentType,
       sizeBytes: bytes.length,
     };
+  }
+
+  async downloadStoneConsent(
+    claimId: string,
+    evidenceId: string,
+    key: string,
+    contentType: string,
+  ) {
+    if (
+      !key.startsWith(`after-sales/documents/consent/${claimId}/${evidenceId}/`)
+    )
+      throw new BadRequestException('Invalid replacement consent scope');
+    const signed = await this.stored(() =>
+      this.storage.presignGet(key, { contentType, expiresInSeconds: 300 }),
+    );
+    return signed.url;
   }
 
   async downloadSettlement(

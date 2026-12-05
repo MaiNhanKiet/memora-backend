@@ -1,6 +1,7 @@
 import type { MaterialAllocationProof } from '@app/contracts';
 import type {
   AllocateProductionMaterialsRequest,
+  ClaimCertifiedStoneDecision,
   ConsumeProductionMaterialsRequest,
   ProductionMaterialAllocations,
   WriteOffProductionMaterialsRequest,
@@ -90,6 +91,7 @@ export interface InventoryRepository {
   allocateProductionMaterials(
     request: AllocateProductionMaterialsRequest,
     actorId: string,
+    certifiedClaimRecovery?: readonly ClaimCertifiedStoneDecision[],
   ): Promise<ProductionMaterialAllocations>;
   consumeProductionMaterials(
     request: ConsumeProductionMaterialsRequest,

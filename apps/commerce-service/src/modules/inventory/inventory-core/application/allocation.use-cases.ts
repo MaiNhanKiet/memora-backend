@@ -99,9 +99,14 @@ export class ProductionMaterialsUseCases {
     if (request.claimId !== undefined) {
       if (!isUUID(request.claimId) || request.postScrap)
         throw new BadRequestException('Invalid claim material scope');
-      await this.claimMaterial.verify(
+      const context = await this.claimMaterial.verify(
         { ...request, claimId: request.claimId },
         true,
+      );
+      return this.inventory.allocateProductionMaterials(
+        request,
+        actor.userId,
+        context.certifiedStoneDecisions,
       );
     }
     return this.inventory.allocateProductionMaterials(request, actor.userId);

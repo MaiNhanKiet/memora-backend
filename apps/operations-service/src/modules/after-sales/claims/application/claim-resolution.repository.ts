@@ -62,12 +62,31 @@ export interface ClaimScrapTarget {
   }[];
 }
 
+export interface StoneConsentCommand {
+  readonly claimId: string;
+  readonly ringItemId: string;
+  readonly userId: string;
+  readonly requestId: string;
+  readonly inspectionEventId: string;
+  readonly replacementGemstoneId: string;
+  readonly replacementCertificateNumber: string;
+  readonly note: string;
+  readonly evidence: NonNullable<IntakeCommand['evidence']>;
+}
+
 export interface ClaimResolutionRepository {
+  recordStoneConsent(
+    command: StoneConsentCommand,
+  ): Promise<ClaimCustodyResponse>;
   hasRepairWarranty(
     claimId: string,
     serviceCode: string | undefined,
   ): Promise<boolean>;
   getContext(claimId: string): Promise<ClaimExecutionContext>;
+  findHandedBackCertificateNumbers(
+    orderId: string,
+    ringItemId: string,
+  ): Promise<string[] | undefined>;
   getScrapTarget(claimId: string): Promise<ClaimScrapTarget | undefined>;
   recordScrap(
     claimId: string,
@@ -85,5 +104,11 @@ export interface ClaimResolutionRepository {
   timeline(
     claimId: string,
     page: ClaimPage,
-  ): Promise<ClaimPageResult<ClaimTimelineEvent>>;
+  ): Promise<
+    ClaimPageResult<
+      ClaimTimelineEvent & {
+        consentDocument?: { key: string; contentType: string };
+      }
+    >
+  >;
 }

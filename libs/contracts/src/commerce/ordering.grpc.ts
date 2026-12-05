@@ -847,6 +847,7 @@ export interface PaymentLinkResponse {
   checkoutUrl: string;
   qrCode: string;
   amount: number;
+  amountDue?: number;
   currency: string;
   paymentStage: string;
   status: string;
@@ -877,6 +878,7 @@ export interface ReconcilePaymentTransactionRequest {
 
 export interface CreateClaimPaymentLinkRequest {
   claimId: string;
+  expectedQuoteId: string;
   returnUrl?: string;
   cancelUrl?: string;
   actor: VerifiedActor;

@@ -7,6 +7,7 @@ import {
 import { createHash, randomUUID } from 'node:crypto';
 import type {
   ClaimCustodyResponse,
+  ClaimCertifiedStoneDecision,
   ClaimResolutionDecision,
   ClaimDecisionResponse,
   ClaimExecutionContext,
@@ -23,6 +24,7 @@ import type {
   CustodyCommand,
   DecisionCommand,
   IntakeCommand,
+  StoneConsentCommand,
 } from '../application/claim-resolution.repository';
 import {
   claimDecisionOutcome,
@@ -50,6 +52,39 @@ function decision(
 ): ClaimResolutionDecision | undefined {
   return CLAIM_RESOLUTION_DECISIONS.find((code) => code === value);
 }
+function readCertifiedStoneDecisions(
+  value: Prisma.JsonValue | undefined,
+): ClaimCertifiedStoneDecision[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    const fields = data(entry);
+    const action = fields?.action;
+    const sourceAllocationId = string(fields?.sourceAllocationId);
+    const inspectionNote = string(fields?.inspectionNote);
+    const certificateNumber = string(fields?.certificateNumber);
+    if (
+      (action !== 'REUSE_ORIGINAL' && action !== 'REPLACE_EQUIVALENT') ||
+      !sourceAllocationId ||
+      !inspectionNote ||
+      !certificateNumber
+    ) {
+      throw new ConflictException(
+        'Recorded certified stone decision is incomplete',
+      );
+    }
+    return [
+      {
+        action,
+        sourceAllocationId,
+        inspectionNote,
+        certificateNumber,
+        replacementGemstoneId: string(fields?.replacementGemstoneId),
+        consentEvidenceId: string(fields?.consentEvidenceId),
+      },
+    ];
+  });
+}
+
 function hash(command: object) {
   return createHash('sha256').update(JSON.stringify(command)).digest('hex');
 }
@@ -141,6 +176,10 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
                 .find((size): size is number => typeof size === 'number')
             : undefined,
       serviceCode: string(metadata?.serviceCode),
+      certifiedStoneDecisions: readCertifiedStoneDecisions(
+        metadata?.certifiedStoneDecisions,
+      ),
+      certifiedInspectionEventId: string(metadata?.certifiedInspectionEventId),
       approvedAmount:
         typeof metadata?.amount === 'number' ? metadata.amount : undefined,
       ownerIdentityId: row.requester_customer_identity_id,
@@ -150,6 +189,36 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
       holder: custody?.to_holder_type,
       holderUserId: custody?.to_holder_id ?? undefined,
     };
+  }
+
+  async findHandedBackCertificateNumbers(
+    orderId: string,
+    ringItemId: string,
+  ): Promise<string[] | undefined> {
+    const [record] = await this.prisma.$queryRaw<
+      { metadata_json: Prisma.JsonValue }[]
+    >`
+      SELECT decision.metadata_json
+      FROM fulfillment.handover_records handback
+      JOIN production.qc_results qc ON qc.claim_id = handback.claim_id
+        AND qc.ring_item_id = handback.ring_item_id
+        AND qc.qc_type = 'AFTER_SALES' AND qc.result = 'PASS'
+        AND qc.inspected_at <= handback.completed_at
+      JOIN after_sales.claim_events decision ON decision.id = qc.production_attempt_id
+        AND decision.claim_id = handback.claim_id
+        AND decision.decision_code = 'REMAKE_APPROVED'
+      WHERE handback.order_id = ${orderId}::uuid AND handback.ring_item_id = ${ringItemId}::uuid
+        AND handback.handover_type = 'AFTER_SALES_RETURN' AND handback.verification_method = 'QR'
+        AND decision.metadata_json ? 'certifiedStoneDecisions'
+      ORDER BY handback.completed_at DESC, qc.inspected_at DESC, decision.id DESC
+      LIMIT 1
+    `;
+    const stones = readCertifiedStoneDecisions(
+      data(record?.metadata_json)?.certifiedStoneDecisions,
+    );
+    return stones.length
+      ? stones.map((stone) => stone.certificateNumber)
+      : undefined;
   }
 
   async hasRepairWarranty(claimId: string, serviceCode: string | undefined) {
@@ -362,6 +431,20 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
           'Failed claim QC is required before authorizing rework',
         );
       }
+      if (
+        chosen === 'APPROVE_REMAKE' &&
+        (await tx.production_attempts.findFirst({
+          where: {
+            claim_id: row.id,
+            status: { in: ['CREATED', 'IN_PROGRESS', 'AWAITING_QC'] },
+          },
+          select: { id: true },
+        }))
+      ) {
+        throw new ConflictException(
+          'Complete active claim work before approving a remake',
+        );
+      }
       const result = claimDecisionOutcome(chosen);
       if (!result)
         throw new ConflictException('Claim decision is not actionable');
@@ -437,6 +520,28 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
           );
         }
       }
+      const certifiedStoneDecisions =
+        chosen === 'APPROVE_REMAKE'
+          ? pending
+            ? readCertifiedStoneDecisions(latestData?.certifiedStoneDecisions)
+            : (command.certifiedStoneDecisions ?? [])
+          : [];
+      const inspection = row.chain_of_custody_events[0];
+      if (certifiedStoneDecisions.length) {
+        if (
+          inspection?.to_holder_type !== 'STORE' ||
+          (pending && latestData?.certifiedInspectionEventId !== inspection.id)
+        )
+          throw new ConflictException(
+            'The certified stone inspection has changed',
+          );
+        await this.verifyStoneConsent(
+          tx,
+          row.id,
+          inspection.id,
+          certifiedStoneDecisions,
+        );
+      }
       const isProposal =
         NEEDS_SECOND_MANAGER.has(chosen) &&
         command.decision !== 'CONFIRM_PROPOSAL';
@@ -465,6 +570,13 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
             decisionVersion,
             proposal: isProposal,
             proposedDecision: chosen,
+            ...(certifiedStoneDecisions.length &&
+              inspection && {
+                certifiedStoneDecisions: certifiedStoneDecisions.map(
+                  (stone) => ({ ...stone }),
+                ),
+                certifiedInspectionEventId: inspection.id,
+              }),
             processingStatus,
             ...(chosen === 'REQUEST_MORE_INFO' && {
               requiredInfo: command.reason,
@@ -513,6 +625,109 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
         decisionVersion,
       };
     });
+  }
+
+  recordStoneConsent(
+    command: StoneConsentCommand,
+  ): Promise<ClaimCustodyResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lock(tx, command.claimId);
+      const claim = await tx.claims.findUnique({
+        where: { id: command.claimId },
+      });
+      if (!claim || claim.ring_item_id !== command.ringItemId)
+        throw new NotFoundException('Claim ring not found');
+      const previous = await tx.claim_events.findUnique({
+        where: { id: command.requestId },
+      });
+      if (previous) {
+        if (
+          previous.claim_id !== claim.id ||
+          previous.decision_code !== 'STONE_REPLACEMENT_CONSENT' ||
+          data(previous.metadata_json)?.fingerprint !== hash(command)
+        )
+          throw new ConflictException(
+            'Consent request identifier has already been used',
+          );
+        return {
+          custodyEventId: command.inspectionEventId,
+          holder: 'STORE',
+          evidenceId: previous.id,
+          occurredAt: previous.occurred_at.toISOString(),
+        };
+      }
+      const custody = await tx.chain_of_custody_events.findFirst({
+        where: { claim_id: claim.id },
+        orderBy: custodyOrder,
+      });
+      if (
+        !['DECISION_PENDING', 'RESOLUTION_IN_PROGRESS'].includes(
+          claim.status,
+        ) ||
+        custody?.to_holder_type !== 'STORE' ||
+        custody.id !== command.inspectionEventId
+      )
+        throw new ConflictException('Store custody or inspection changed');
+      const event = await tx.claim_events.create({
+        data: {
+          id: command.requestId,
+          claim_id: claim.id,
+          event_type: 'RESOLUTION',
+          decision_code: 'STONE_REPLACEMENT_CONSENT',
+          actor_user_id: command.userId,
+          reason: command.note,
+          metadata_json: {
+            fingerprint: hash(command),
+            inspectionEventId: custody.id,
+            replacementGemstoneId: command.replacementGemstoneId,
+            certificateNumber: command.replacementCertificateNumber,
+            document: { ...command.evidence },
+          },
+        },
+      });
+      return {
+        ...custodyReceipt(custody),
+        evidenceId: event.id,
+        occurredAt: event.occurred_at.toISOString(),
+      };
+    });
+  }
+
+  private async verifyStoneConsent(
+    tx: Prisma.TransactionClient,
+    claimId: string,
+    inspectionEventId: string,
+    choices: readonly ClaimCertifiedStoneDecision[],
+  ) {
+    const replacing = choices.filter(
+      (choice) => choice.action === 'REPLACE_EQUIVALENT',
+    );
+    if (!replacing.length) return;
+    const events = await tx.claim_events.findMany({
+      where: {
+        id: { in: replacing.map((choice) => choice.consentEvidenceId ?? '') },
+        claim_id: claimId,
+        decision_code: 'STONE_REPLACEMENT_CONSENT',
+        event_type: 'RESOLUTION',
+      },
+    });
+    for (const choice of replacing) {
+      const proof = data(
+        events.find((event) => event.id === choice.consentEvidenceId)
+          ?.metadata_json,
+      );
+      const document = data(proof?.document);
+      if (
+        proof?.inspectionEventId !== inspectionEventId ||
+        proof.replacementGemstoneId !== choice.replacementGemstoneId ||
+        proof.certificateNumber !== choice.certificateNumber ||
+        typeof document?.key !== 'string' ||
+        typeof document.checksum !== 'string'
+      )
+        throw new ConflictException(
+          'Customer consent does not match the replacement and current inspection',
+        );
+    }
   }
 
   receive(command: IntakeCommand): Promise<ClaimCustodyResponse> {
@@ -896,16 +1111,28 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
       page,
       limit,
       total,
-      items: events.map((event) => ({
-        eventId: event.id,
-        eventType: event.event_type,
-        occurredAt: event.occurred_at.toISOString(),
-        decisionCode: event.decision_code ?? undefined,
-        fromStatus: event.from_status ?? undefined,
-        toStatus: event.to_status ?? undefined,
-        reason: event.reason ?? undefined,
-        actorUserId: event.actor_user_id ?? undefined,
-      })),
+      items: events.map((event) => {
+        const metadata =
+          event.decision_code === 'STONE_REPLACEMENT_CONSENT'
+            ? data(event.metadata_json)
+            : undefined;
+        const document = data(metadata?.document);
+        const key = string(document?.key);
+        const contentType = string(document?.contentType);
+        return {
+          eventId: event.id,
+          eventType: event.event_type,
+          occurredAt: event.occurred_at.toISOString(),
+          decisionCode: event.decision_code ?? undefined,
+          fromStatus: event.from_status ?? undefined,
+          toStatus: event.to_status ?? undefined,
+          reason: event.reason ?? undefined,
+          actorUserId: event.actor_user_id ?? undefined,
+          replacementCertificateNumber: string(metadata?.certificateNumber),
+          consentDocument:
+            key && contentType ? { key, contentType } : undefined,
+        };
+      }),
     };
   }
 
@@ -928,6 +1155,7 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
       serviceCode: command.serviceCode,
       amount: command.amount,
       refundTransactionId: command.refundTransactionId,
+      certifiedStoneDecisions: command.certifiedStoneDecisions,
     });
   }
 

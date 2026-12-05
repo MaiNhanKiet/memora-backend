@@ -58,6 +58,12 @@ export class PaymentLinkResponseDto {
   @ApiProperty({ description: 'Payment amount in VND', example: 4500000 })
   amount!: number;
 
+  @ApiPropertyOptional({
+    description: 'Remaining service amount for a Claim in VND',
+    example: 100000,
+  })
+  amountDue?: number;
+
   @ApiProperty({ description: 'Currency', example: 'VND' })
   currency!: string;
 

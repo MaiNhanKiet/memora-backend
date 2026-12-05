@@ -87,7 +87,8 @@ export class AdminPaymentsController {
   )
   @ApiConsumes('multipart/form-data')
   @ApiOperation({
-    summary: 'Attach private bank transfer evidence to a claim refund',
+    summary:
+      'Attach private bank transfer evidence to a claim or order cancellation refund',
   })
   recordEvidence(
     @Param('refundTransactionId', ParseUUIDPipe) refundTransactionId: string,
@@ -111,7 +112,9 @@ export class AdminPaymentsController {
   @Roles('MANAGER')
   @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Confirm that a claim refund was transferred' })
+  @ApiOperation({
+    summary: 'Confirm a claim or order cancellation refund was transferred',
+  })
   confirmSettlement(
     @Param('refundTransactionId', ParseUUIDPipe) refundTransactionId: string,
     @Body() body: ConfirmRefundSettlementDto,

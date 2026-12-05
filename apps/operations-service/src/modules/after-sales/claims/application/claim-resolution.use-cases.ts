@@ -8,6 +8,7 @@ import { isUUID } from 'class-validator';
 import { isValidPagination } from '@app/common';
 import {
   CLAIM_RESOLUTION_DECISIONS,
+  CERTIFIED_STONE_RECOVERY_ACTIONS,
   type CloseClaimRequest,
   type ListClaimTimelineRequest,
   type ReceiveClaimRingRequest,
@@ -134,7 +135,46 @@ export class ClaimResolutionUseCases {
         'Requested size only applies to a resize decision',
       );
     }
+    const choices = request.certifiedStoneDecisions?.length
+      ? request.certifiedStoneDecisions.map((stone) => {
+          const replacing = stone.action === 'REPLACE_EQUIVALENT';
+          if (
+            !CERTIFIED_STONE_RECOVERY_ACTIONS.includes(stone.action) ||
+            (replacing
+              ? !stone.replacementGemstoneId || !stone.consentEvidenceId
+              : stone.replacementGemstoneId !== undefined ||
+                stone.consentEvidenceId !== undefined)
+          ) {
+            throw new BadRequestException(
+              'Invalid certified stone decision or missing replacement consent',
+            );
+          }
+          return {
+            action: stone.action,
+            sourceAllocationId: uuid(stone.sourceAllocationId),
+            inspectionNote: requiredText(stone.inspectionNote),
+            certificateNumber: requiredText(stone.certificateNumber, 150),
+            replacementGemstoneId: stone.replacementGemstoneId
+              ? uuid(stone.replacementGemstoneId)
+              : undefined,
+            consentEvidenceId: stone.consentEvidenceId
+              ? uuid(stone.consentEvidenceId)
+              : undefined,
+          };
+        })
+      : undefined;
+    if (
+      choices &&
+      (request.decision !== 'APPROVE_REMAKE' ||
+        new Set(choices.map(({ sourceAllocationId }) => sourceAllocationId))
+          .size !== choices.length)
+    ) {
+      throw new BadRequestException(
+        'Certified stone decisions must be distinct and belong to a remake proposal',
+      );
+    }
     const command = {
+      certifiedStoneDecisions: choices,
       claimId: uuid(request.claimId),
       requestId: uuid(request.requestId),
       userId,
@@ -153,6 +193,26 @@ export class ClaimResolutionUseCases {
     if (replay) {
       await this.applyScrap(request, replay.processingStatus, userId);
       return replay;
+    }
+    if (request.decision === 'APPROVE_REMAKE') {
+      const context = await this.repository.getContext(command.claimId);
+      const order = await this.orders.getProductionContext(context.orderId);
+      const ring = order.items?.find(
+        (item) =>
+          item.ringItemId === context.ringItemId &&
+          item.ringItemVersionId === context.ringItemVersionId,
+      );
+      const count =
+        ring?.gemstones?.filter((stone) => stone.certifiedGemstoneId).length ??
+        0;
+      if (
+        !ring ||
+        order.status !== 'COMPLETED' ||
+        count !== (choices?.length ?? 0)
+      )
+        throw new ConflictException(
+          'Select recovery for every certified stone on the sold ring',
+        );
     }
     let maintenancePlanId: string | undefined;
     if (request.decision === 'APPROVE_PLAN_MAINTENANCE') {
@@ -236,7 +296,11 @@ export class ClaimResolutionUseCases {
   }
 
   async receive(request: ReceiveClaimRingRequest, userId: string) {
-    if (!['INSPECTION', 'SERVICE', 'RETURN'].includes(request.purpose)) {
+    if (
+      !['INSPECTION', 'SERVICE', 'RETURN', 'STONE_CONSENT'].includes(
+        request.purpose,
+      )
+    ) {
       throw new BadRequestException('Invalid intake purpose');
     }
     const command = {
@@ -255,6 +319,47 @@ export class ClaimResolutionUseCases {
     const context = await this.repository.getContext(command.claimId);
     if (context.ringItemId !== command.ringItemId)
       throw new ConflictException('Ring does not match the claim');
+    if (request.purpose === 'STONE_CONSENT') {
+      const inspectionEventId = uuid(request.inspectionEventId ?? '');
+      const replacementGemstoneId = uuid(request.replacementGemstoneId ?? '');
+      const replacementCertificateNumber = requiredText(
+        request.replacementCertificateNumber,
+        150,
+      );
+      if (!request.evidence)
+        throw new BadRequestException(
+          'Evidence of customer consent is required',
+        );
+      if (context.holder !== 'STORE' || context.custodyId !== inspectionEventId)
+        throw new ConflictException(
+          'The current Store inspection is required for replacement consent',
+        );
+      const evidence = await this.evidence.storePrivateDocument(
+        'consent',
+        command.claimId,
+        command.requestId,
+        request.evidence,
+      );
+      return this.repository.recordStoneConsent({
+        claimId: command.claimId,
+        ringItemId: command.ringItemId,
+        userId,
+        requestId: command.requestId,
+        inspectionEventId,
+        replacementGemstoneId,
+        replacementCertificateNumber,
+        note: command.conditionNote,
+        evidence,
+      });
+    }
+    if (
+      request.inspectionEventId ||
+      request.replacementGemstoneId ||
+      request.replacementCertificateNumber
+    )
+      throw new BadRequestException(
+        'Replacement consent fields require the consent action',
+      );
     if (request.purpose === 'RETURN' && !request.evidence)
       throw new BadRequestException('Return evidence file is required');
     const order = await this.orders.getContext(context.orderId);
@@ -267,7 +372,14 @@ export class ClaimResolutionUseCases {
       throw new ConflictException(
         'The original sold ring does not match the claim',
       );
-    const required = [...(item.saleCertificateNos ?? [])]
+    const handedBackCertificates =
+      await this.repository.findHandedBackCertificateNumbers(
+        context.orderId,
+        context.ringItemId,
+      );
+    const required = [
+      ...(handedBackCertificates ?? item.saleCertificateNos ?? []),
+    ]
       .map((value) => value.toUpperCase().trim())
       .sort();
     const photographed =
@@ -332,12 +444,28 @@ export class ClaimResolutionUseCases {
     });
   }
 
-  timeline(request: ListClaimTimelineRequest) {
+  async timeline(request: ListClaimTimelineRequest) {
     if (!isValidPagination(request.page, request.limit))
       throw new BadRequestException('Invalid timeline pagination');
-    return this.repository.timeline(uuid(request.claimId), {
+    const claimId = uuid(request.claimId);
+    const page = await this.repository.timeline(claimId, {
       page: request.page,
       limit: request.limit,
     });
+    return {
+      ...page,
+      items: await Promise.all(
+        (page.items ?? []).map(async ({ consentDocument, ...item }) => {
+          if (!consentDocument) return item;
+          const consentEvidenceUrl = await this.evidence.downloadStoneConsent(
+            claimId,
+            item.eventId,
+            consentDocument.key,
+            consentDocument.contentType,
+          );
+          return { ...item, consentEvidenceUrl };
+        }),
+      ),
+    };
   }
 }

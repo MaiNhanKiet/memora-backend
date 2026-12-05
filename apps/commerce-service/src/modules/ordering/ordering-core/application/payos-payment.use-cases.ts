@@ -17,6 +17,7 @@ import type {
   ReconcilePaymentTransactionRequest,
 } from '@app/contracts';
 import { ClaimQuoteAction } from '@app/contracts';
+import { isUUID } from 'class-validator';
 import { CloseSupersededOrderPaymentsUseCase } from './close-superseded-order-payments.use-case';
 import {
   OPERATIONS_CLAIM_ACCESS,
@@ -77,6 +78,7 @@ function toPaymentLinkResponse(
     checkoutUrl: paymentLink.checkoutUrl,
     qrCode: paymentLink.qrCode,
     amount: tx.amount,
+    ...(paymentStage === 'SERVICE_FEE' && { amountDue: tx.amount }),
     currency: tx.currency,
     paymentStage,
     status: tx.status,
@@ -375,6 +377,8 @@ export class CreateClaimPaymentLinkUseCase {
   async execute(
     request: CreateClaimPaymentLinkRequest,
   ): Promise<PaymentLinkResponse> {
+    if (!isUUID(request.expectedQuoteId))
+      throw new BadRequestException('Expected service quote ID must be a UUID');
     await requireClaimQuoteAccess(
       this.claimAccess,
       request.claimId,
@@ -388,6 +392,7 @@ export class CreateClaimPaymentLinkUseCase {
     const attempt = await this.repository.beginClaimPaymentAttempt({
       decisionEventId,
       claimId: request.claimId,
+      expectedQuoteId: request.expectedQuoteId.toLowerCase(),
       providerOrderCode: BigInt(this.payosGateway.generateOrderCode()),
     });
     const { transaction } = attempt;
@@ -440,14 +445,23 @@ export class CreateClaimPaymentLinkUseCase {
         'PayOS returned a mismatched payment link',
       );
     }
-    const { transaction: saved } = await this.repository.saveOrderPaymentLink(
-      transaction.id,
-      {
-        paymentLinkId: paymentLink.paymentLinkId,
-        checkoutUrl: paymentLink.checkoutUrl,
-        qrCode: paymentLink.qrCode,
-      },
-    );
+    const { transaction: saved, supersededQuote } =
+      await this.repository.saveOrderPaymentLink(
+        transaction.id,
+        {
+          paymentLinkId: paymentLink.paymentLinkId,
+          checkoutUrl: paymentLink.checkoutUrl,
+          qrCode: paymentLink.qrCode,
+        },
+        {
+          claimId: request.claimId,
+          quoteId: request.expectedQuoteId.toLowerCase(),
+          decisionEventId,
+        },
+      );
+    if (supersededQuote && saved.status === 'PENDING') {
+      return this.reconcileClaimPayment(saved, orderCode, true);
+    }
     if (saved.status !== 'PENDING') {
       throw new ConflictException('The service payment is no longer pending');
     }

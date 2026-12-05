@@ -1,3 +1,5 @@
+import type { ClaimExecutionContext } from '@app/contracts';
+
 export const CLAIM_MATERIAL_CONTEXT = Symbol('CLAIM_MATERIAL_CONTEXT');
 
 export interface ClaimMaterialContext {
@@ -18,5 +20,5 @@ export interface ClaimMaterialContext {
       ringItemVersionId?: string;
     },
     preparing: boolean,
-  ): Promise<void>;
+  ): Promise<ClaimExecutionContext>;
 }

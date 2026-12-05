@@ -33,12 +33,16 @@ export class GrpcClaimMaterialContext implements ClaimMaterialContext {
       context.decisionCode !== 'REMAKE_APPROVED' ||
       context.status !== 'RESOLUTION_IN_PROGRESS' ||
       context.holder !== (preparing ? 'STORE' : 'JEWELER') ||
+      (preparing &&
+        context.certifiedStoneDecisions?.length &&
+        context.certifiedInspectionEventId !== context.custodyId) ||
       (scope.ringItemVersionId !== undefined &&
         context.ringItemVersionId !== scope.ringItemVersionId)
     )
       throw new ConflictException(
         'Claim is not eligible for material allocation or consumption',
       );
+    return context;
   }
 
   async verifyScrap(scope: Parameters<ClaimMaterialContext['verifyScrap']>[0]) {

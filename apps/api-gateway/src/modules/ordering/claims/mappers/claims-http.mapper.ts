@@ -28,6 +28,7 @@ export function toCreateClaimPaymentLinkGrpcRequest(
 ): CreateClaimPaymentLinkRequest {
   return {
     claimId,
+    expectedQuoteId: body.expectedQuoteId,
     returnUrl: body.returnUrl,
     cancelUrl: body.cancelUrl,
     actor,
