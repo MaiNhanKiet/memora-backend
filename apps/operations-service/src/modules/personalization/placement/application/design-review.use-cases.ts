@@ -9,12 +9,17 @@ import {
   type DecideDesignReviewRequest,
   type DesignReviewDecision,
   type DesignReviewDetail,
+  type DesignReviewPreview,
   type DesignReviewSummary,
   type DesignTransitionResponse,
   type GetDesignReviewRequest,
   type ListDesignReviewsRequest,
   type ListDesignReviewsResponse,
 } from '@app/contracts';
+import {
+  OBJECT_STORAGE_PORT,
+  type ObjectStoragePort,
+} from '../../shared/object-storage/object-storage.port';
 import {
   ORDER_PERSONALIZATION_CONTEXT_PORT,
   type OrderPersonalizationContext,
@@ -39,6 +44,7 @@ const MAX_NOTES = 1000;
 /** Orders fetched from Commerce at the same time while building the queue. */
 const ORDER_FETCH_BATCH = 10;
 
+const PREVIEW_SECONDS = 300;
 const SUBMITTED = 'SUBMITTED';
 const TARGET_STATUS: Record<DesignReviewDecision, string> = {
   APPROVE: 'MANAGER_APPROVED',
@@ -204,10 +210,16 @@ export class ListDesignReviewsUseCase {
   }
 }
 
-/** PERSO-021. Detail of one review for the Manager; no images or URLs, only ids and statuses. */
+/**
+ * PERSO-021. Detail of one review for the Manager: ids, statuses and, when the exact version
+ * under review has a stored vector asset, a 300 s presigned SVG preview (never the object key).
+ */
 @Injectable()
 export class GetDesignReviewUseCase {
-  constructor(private readonly support: DesignReviewSupport) {}
+  constructor(
+    private readonly support: DesignReviewSupport,
+    @Inject(OBJECT_STORAGE_PORT) private readonly storage: ObjectStoragePort,
+  ) {}
 
   async execute(request: GetDesignReviewRequest): Promise<DesignReviewDetail> {
     this.support.requireUserId(request.actor);
@@ -223,6 +235,13 @@ export class GetDesignReviewUseCase {
       located.item.ringItemId,
     );
     const summary = toSummary(located);
+    const preview =
+      placement === undefined || placement.vectorAssetKey === ''
+        ? undefined
+        : await this.buildPreview(
+            placement.vectorAssetKey,
+            placement.placementHash === review.placementHash,
+          );
     return {
       ...summary,
       versionStatus: located.item.versionStatus,
@@ -242,7 +261,31 @@ export class GetDesignReviewUseCase {
                 status: source.status,
               },
             ],
+      ...(preview === undefined ? {} : { preview }),
     };
+  }
+
+  /** A missing object or a storage failure omits the preview instead of failing the read. */
+  private async buildPreview(
+    vectorAssetKey: string,
+    matchesCustomerApproval: boolean,
+  ): Promise<DesignReviewPreview | undefined> {
+    try {
+      if (!(await this.storage.objectExists(vectorAssetKey))) {
+        return undefined;
+      }
+      const presigned = await this.storage.presignGet(vectorAssetKey, {
+        expiresInSeconds: PREVIEW_SECONDS,
+        contentType: 'image/svg+xml',
+      });
+      return {
+        svgUrl: presigned.url,
+        expiresInSeconds: PREVIEW_SECONDS,
+        matchesCustomerApproval,
+      };
+    } catch {
+      return undefined;
+    }
   }
 }
 

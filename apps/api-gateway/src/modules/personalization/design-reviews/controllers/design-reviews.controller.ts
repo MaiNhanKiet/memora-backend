@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -68,6 +69,7 @@ export class DesignReviewsController {
 
   // [PERSO-021] GET /api/v1/admin/design/reviews/:reviewId
   @Get(':reviewId')
+  @Header('Cache-Control', 'private, no-store')
   @ApiGetDesignReviewDocs()
   async get(
     @CurrentUser() principal: AuthenticatedPrincipal,

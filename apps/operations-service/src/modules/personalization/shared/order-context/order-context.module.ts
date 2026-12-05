@@ -15,6 +15,7 @@ import {
 import { ENGRAVING_SPEC_PORT } from './engraving-spec.port';
 import { ORDER_PERSONALIZATION_CONTEXT_PORT } from './order-personalization-context.port';
 import { RING_ITEM_VERSION_PORT } from './ring-item-version.port';
+import { SourceRingLockGuard } from './source-ring-lock.guard';
 
 /**
  * Binds the order-facts, Ring Item Version and engraving-spec ports to the Commerce gRPC
@@ -29,11 +30,13 @@ import { RING_ITEM_VERSION_PORT } from './ring-item-version.port';
     ringItemVersionProvider,
     CommerceEngravingSpecAdapter,
     engravingSpecProvider,
+    SourceRingLockGuard,
   ],
   exports: [
     ORDER_PERSONALIZATION_CONTEXT_PORT,
     RING_ITEM_VERSION_PORT,
     ENGRAVING_SPEC_PORT,
+    SourceRingLockGuard,
   ],
 })
 export class OrderContextModule {}

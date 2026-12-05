@@ -235,6 +235,13 @@ export interface DesignReviewDetail {
   placementHash: string;
   customerApproval: DesignReviewApproval;
   sources: DesignReviewSource[];
+  preview?: DesignReviewPreview;
+}
+
+export interface DesignReviewPreview {
+  svgUrl: string;
+  expiresInSeconds: number;
+  matchesCustomerApproval: boolean;
 }
 
 export interface DecideDesignReviewRequest {

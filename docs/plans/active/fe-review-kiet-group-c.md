@@ -1,6 +1,6 @@
 # Plan nhóm C (phần Kiệt) · backlog 1.3, 2.3, 2.9
 
-- Nguồn: [fe-review-be-backlog.md](fe-review-be-backlog.md), quyết định đã chốt 04/12/2026 trong [main-flow-api-checklist.md](../../api/main-flow-api-checklist.md).
+- Nguồn: [fe-review-be-backlog.md](../../api/fe-review-be-backlog.md), quyết định đã chốt 04/12/2026 trong [main-flow-api-checklist.md](../../api/main-flow-api-checklist.md).
 - Plan status: **APPROVED (user 2026-12-04)**. Quyết định ghi ở từng mục, dòng "Đã duyệt".
 - Hệ thống một Store. C1 cần **một migration nhỏ** (cột `wave_style`); C2, C3 không migration.
 

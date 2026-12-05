@@ -2,8 +2,8 @@
 
 File này gom mọi thay đổi BE cần làm sau khi rà `BE_CHECKLIST_REVIEW.md` của FE (cột **BE phản hồi**), gồm cả API lẫn tài liệu. Mỗi việc ghi: API hoặc chỗ sửa, service sở hữu, loại thay đổi, nguồn (mã G của FE, quyết định đã chốt, requirement) và điều kiện xong.
 
-- Quyết định gốc: [main-flow-api-checklist.md](../../api/main-flow-api-checklist.md) mục "Quyết định đã chốt với FE (04/12/2026)".
-- Requirement đã cập nhật: [MF01](../../requirements/MF01.md), [MF02](../../requirements/MF02.md), [MF03](../../requirements/MF03.md), [MF04](../../requirements/MF04.md) (các dòng "Chốt 2026-12-04", MF04 §4.6).
+- Quyết định gốc: [main-flow-api-checklist.md](main-flow-api-checklist.md) mục "Quyết định đã chốt với FE (04/12/2026)".
+- Requirement đã cập nhật: [MF01](../requirements/MF01.md), [MF02](../requirements/MF02.md), [MF03](../requirements/MF03.md), [MF04](../requirements/MF04.md) (các dòng "Chốt 2026-12-04", MF04 §4.6).
 - Hệ thống chỉ có **một Store**: không thêm bảng, cột, bộ lọc hay quyền theo Store ở bất kỳ việc nào dưới đây.
 
 ## Cách đọc
@@ -77,7 +77,7 @@ Xác định bằng `git blame` số dòng hiện tại của module mỗi việ
 | 0.10 | MF01-S03 | Duplicate draft nhận khoá idempotency | DESIG-008 `POST /design/drafts/:draftId/duplicate` | Commerce, Gateway | Duy | Sửa API | G03 | Gửi lại cùng khoá không tạo bản sao thứ hai |  |
 | 0.11 | MF01-S06, MF02-S04/S05, MF03-S01, MF04-S04 | Thanh toán và xác nhận nhận `expectedQuoteId` (+ `stage`), từ chối khi quote đã đổi; response trả `amountDue` | ORDER-016 `POST /orders/:orderId/payments`, ORDER-014 `POST /orders/:orderId/final-confirmations`, ORDER-026 `POST /claims/:claimId/payments` | Commerce, Gateway | Duy | Sửa API | G06, G11 | Quote đổi giữa lúc xem và bấm thì 409 | 🟡 (Duy) · ORDER-014 bắt buộc `quoteId` (`df2d65f`, dev); ORDER-016 `expectedQuoteId` + `amountDue` ở nhánh `DuyPQ` (`349e460`, chưa merge); ORDER-026 chưa có |
 | 0.12 | Hỗ trợ F-11 (Knowledge) | Knowledge chỉ chuyển bản cũ `SUPERSEDED` khi bản mới đã `INDEXED` | KNOW-005 `POST /admin/knowledge/documents/:documentId/activate` | Experience | Kiệt | Sửa API | G12 | Worker lỗi thì bản cũ vẫn hoạt động | ✅ 04/12 · review đạt, commit `f4693da`, đã merge `dev` (`cce32dd`) |
-| 0.13 | MF01-S03, MF04 | Đổi mã gói `LIFETIME_POLISHING` → `POLISHING_3Y` (3 năm) | Enum DTO giỏ (DESIG-002/003), seed `PLAN_POLISHING_3Y`, ngừng `PLAN_LIFETIME_POLISHING`, chuyển draft và đơn đang lưu mã cũ | Gateway, Commerce | Duy | Dữ liệu + Sửa API | MF04 §4.6 | Giỏ nhận mã mới, giá 500.000đ; dữ liệu cũ đã chuyển | 🟡 (Duy) · Gateway DTO và Commerce dùng `POLISHING_3Y`; seed vẫn `PLAN_LIFETIME_POLISHING`, chưa chuyển dữ liệu cũ |
+| 0.13 | MF01-S03, MF04 | Đổi mã gói `LIFETIME_POLISHING` → `POLISHING_3Y` (3 năm) | Enum DTO giỏ (DESIG-002/003), seed `PLAN_POLISHING_3Y`, ngừng `PLAN_LIFETIME_POLISHING`, chuyển draft và đơn đang lưu mã cũ | Gateway, Commerce | Duy | Dữ liệu + Sửa API | MF04 §4.6 | Giỏ nhận mã mới, giá 500.000đ; dữ liệu cũ đã chuyển | ⏳ (Duy) · chưa làm: code, DTO, seed vẫn dùng `LIFETIME_POLISHING` (rà lại 05/12; ghi 🟡 trước đó là nhầm) |
 | 0.14 | MF04-S04 | Seed bảng giá dịch vụ loại `SERVICE`: đánh bóng 150.000đ, đổi size 300.000đ, siết/gắn đá 200.000đ/viên | pricing seed | Commerce | Duy | Dữ liệu | MF04 §4.6 | Price item `SERVICE` có phiên bản giá hiệu lực |  |
 | 0.15 | MF01-S01 | Ẩn 16 mẫu QA khỏi catalog công khai (chuyển `ARCHIVED`); kiểm 04/12: 15 mẫu trỏ `models/rings/solitaire-autotest.glb`, 1 mẫu trỏ `models/minimal_01.glb`, đều không tồn tại | CATAL-001 | Commerce (dữ liệu production) | Duy | Dữ liệu | FE review CATAL-001 | `GET /catalog/templates` chỉ trả mẫu bán thật |  |
 | 0.16 | MF01-S02 | Sửa DNS và CORS `cdn.memora.style`, gửi FE mẫu GLB hợp lệ | CATAL-004 | Hạ tầng | Kiệt | Hạ tầng | FE review CATAL-004 | GLB tải được từ web FE | ✅ 04/12 · Garage bật cổng web 3902, bucket `memora-catalog` có alias `cdn.memora.style` + website access, CORS GET/HEAD, Cloudflare hostname `cdn.memora.style` → `garage:3902`. 5 mẫu bán thật tải GLB được; 16 mẫu QA trỏ file không tồn tại (xem 0.15) |
@@ -137,7 +137,7 @@ Hiện đơn FP/SW kẹt: Manager chưa duyệt được thiết kế, và P2 kh
 | 3.8 | MF03-S07/S08 | Giao hụt: trả kiện về Store trong ngày; sau lượt thứ 2 chuyển nhận tại Store; giao lại do lỗi khách thu 30.000đ qua PayOS | FULFI-013 `POST /fulfillment/deliveries/:deliveryId/failed`, FULFI-014 `POST /admin/fulfillment/deliveries/:deliveryId/redeliver` | Operations, Commerce | Duy | API mới | MF03-AF13/14, BR18 | — |  |
 | 3.9 | MF03-S01..S03 | Staff ghi nhận tiền mặt tại Store cho đơn All-NONE nhận tại Store | Route mới | Commerce, Gateway | Duy | API mới | MF03 | Có biên lai, đối soát |  |
 | 3.10 | MF02-AF14/AF15 | Huỷ sau Lock: khách gửi yêu cầu, một Manager duyệt, khấu trừ chi phí thực tế có bằng chứng; tách `/cancel-requests` khỏi huỷ ngay | `POST /orders/:orderId/cancel-requests` + route quyết định | Commerce, Operations | Duy | Sửa API + API mới | MF02-AF15, G07 | Không còn alias của huỷ ngay |  |
-| 3.11 | MF03 §5.1, thông báo | Thông báo chỉ email: QC đạt (mở đặt ngày), hoá đơn, nhắc 3/7/14 (ngày 30 báo Manager), D-3, D-1, giao hụt, lời mời Memory; gửi lỗi retry riêng | Job + email | Experience hoặc service phát sự kiện | Chưa có code, cần phân công | API mới | MF03-BR21, BR30 | Mỗi loại idempotent, không chặn nghiệp vụ | 🟡 05/12 (Kiệt) · phần 1 hạ tầng email: RPC nội bộ Experience `EnqueueNotification`, Resend + BullMQ retry, migration `dedupe_key` (đã áp DB server 05/12) · merge dev 05/12 · chưa nối sự kiện; xem [platform-notifications.md](platform-notifications.md) |
+| 3.11 | MF03 §5.1, thông báo | Thông báo chỉ email: QC đạt (mở đặt ngày), hoá đơn, nhắc 3/7/14 (ngày 30 báo Manager), D-3, D-1, giao hụt, lời mời Memory; gửi lỗi retry riêng | Job + email | Experience hoặc service phát sự kiện | Chưa có code, cần phân công | API mới | MF03-BR21, BR30 | Mỗi loại idempotent, không chặn nghiệp vụ | 🟡 05/12 (Kiệt) · phần 1 hạ tầng email: RPC nội bộ Experience `EnqueueNotification`, Resend + BullMQ retry, migration `dedupe_key` (đã áp DB server 05/12) · merge dev 05/12 · chưa nối sự kiện; xem [platform-notifications.md](../plans/active/platform-notifications.md) |
 
 ## Đợt 4 · Hậu mãi, bảo hành, gói, tài chính, Memory
 
@@ -162,10 +162,10 @@ Hiện đơn FP/SW kẹt: Manager chưa duyệt được thiết kế, và P2 kh
 
 ## Tài liệu phải cập nhật khi làm từng việc
 
-- **Plan feature:** mỗi đợt 1–4 có một plan trong `docs/plans/active/` (skill `plan-api`), được duyệt từng API trước khi code. Việc đã có plan: PERSO-020..025 trong [operations-personalization.md](operations-personalization.md).
+- **Plan feature:** mỗi đợt 1–4 có một plan trong `docs/plans/active/` (skill `plan-api`), được duyệt từng API trước khi code. Việc đã có plan: PERSO-020..025 trong [operations-personalization.md](../plans/active/operations-personalization.md).
 - **Swagger:** mọi API mới hoặc đổi contract cập nhật DTO và `*.swagger.ts` cùng commit.
 - **Checklist:** đổi ô "Nhánh" sang ✅ dev khi merge, chạy lại cột Role nếu thêm mã quyền.
-- **Permission matrix:** chỉ khi thêm hoặc đổi mã quyền ([iam-permission-matrix.md](../../architecture/iam-permission-matrix.md)). Hiện các việc trên dùng mã quyền có sẵn.
+- **Permission matrix:** chỉ khi thêm hoặc đổi mã quyền ([iam-permission-matrix.md](../architecture/iam-permission-matrix.md)). Hiện các việc trên dùng mã quyền có sẵn.
 - **Báo FE:** đổi contract ở 0.3 (PIN), 0.11 (`expectedQuoteId`), 0.13 (mã gói), 2.2 (guest) phải báo trước khi deploy.
 
 ## Không làm (đã bỏ theo quyết định)

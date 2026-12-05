@@ -136,7 +136,7 @@ export function ApiActivateKnowledgeDocumentDocs() {
     ApiOperation({
       summary: '[KNOW-005] Review and activate a knowledge document (Manager)',
       description:
-        'Requires Bearer auth and permission KNOWLEDGE_MANAGE. Only DRAFT or INACTIVE. The caller is recorded as the reviewer (the uploader may activate their own document). The document becomes ACTIVE with ingestionStatus QUEUED and is indexed in the background; the previous ACTIVE version of the same documentKey becomes SUPERSEDED and is removed from the index. 409 KNOWLEDGE_INVALID_STATE for any other state. 503 when the indexing queue is not configured.',
+        'Requires Bearer auth and permission KNOWLEDGE_MANAGE. Only DRAFT or INACTIVE. The caller is recorded as the reviewer (the uploader may activate their own document). The document becomes ACTIVE with ingestionStatus QUEUED and is indexed in the background; the previous ACTIVE version of the same documentKey stays ACTIVE and keeps serving until this new version reaches ingestionStatus INDEXED; only then is the old version marked SUPERSEDED and queued for removal from the index. If indexing fails (ingestionStatus FAILED) the old version stays active and nothing is superseded. 409 KNOWLEDGE_INVALID_STATE for any other state. 503 when the indexing queue is not configured.',
     }),
     ApiParam(DOCUMENT_ID),
     ...adminErrors({

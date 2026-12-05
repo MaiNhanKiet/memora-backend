@@ -10,6 +10,11 @@ import {
   OBJECT_STORAGE_PORT,
   type ObjectStoragePort,
 } from '../../shared/object-storage/object-storage.port';
+import { SourceRingLockGuard } from '../../shared/order-context/source-ring-lock.guard';
+import {
+  SOURCE_PROCESSING_REPOSITORY,
+  type SourceProcessingRepository,
+} from '../../shared/source-processing/application/source-processing.repository';
 import {
   SOURCE_PROCESSING_TRIGGER,
   type SourceProcessingTrigger,
@@ -34,10 +39,33 @@ import {
 /** At most this many re-segmentations per source. */
 export const RESEGMENT_LIMIT = 10;
 
+const RING_ARTWORK_KEY = /^personalization\/soundwave\/[^/]+\/rings\//;
+
+/**
+ * K3/K4. Only source-level outputs (under the source's own `selected/{sourceId}/` prefix) may be
+ * deleted. Ring-level wavecode artwork lives under `rings/{ringItemVersionId}/` and belongs to
+ * a ring item version, never to the source.
+ */
+export function isSourceLevelOutputKey(
+  key: string,
+  orderId: string | undefined,
+  sourceId: string,
+): boolean {
+  if (RING_ARTWORK_KEY.test(key)) {
+    return false;
+  }
+  return (
+    orderId !== undefined &&
+    key.startsWith(sourceOutputPrefix('SOUNDWAVE', orderId, sourceId))
+  );
+}
+
 /**
  * PERSO-035. Lets the customer pick another 3 s segment of the uploaded audio. Under the
  * wavecode lock the source goes back to ACCEPTED with its results cleared; after commit the
  * old outputs are deleted (best effort) and processing is queued again with the new revision.
+ * Before any write, the consent must be ACCEPTED (K3) and no ring bound to the source may be
+ * past DRAFT / CHANGES_REQUESTED (K4, SOURCE_LOCKED_BY_RING).
  */
 @Injectable()
 export class ResegmentSoundwaveSourceUseCase {
@@ -49,6 +77,9 @@ export class ResegmentSoundwaveSourceUseCase {
     @Inject(OBJECT_STORAGE_PORT) private readonly storage: ObjectStoragePort,
     @Inject(SOURCE_PROCESSING_TRIGGER)
     private readonly processing: SourceProcessingTrigger,
+    @Inject(SOURCE_PROCESSING_REPOSITORY)
+    private readonly processingSources: SourceProcessingRepository,
+    private readonly ringLock: SourceRingLockGuard,
   ) {}
 
   async execute(
@@ -70,6 +101,16 @@ export class ResegmentSoundwaveSourceUseCase {
       request.wavecodeStyle === ''
         ? undefined
         : requireStyle(request.wavecodeStyle);
+
+    const current = await this.sources.find(sourceId, actor.customerIdentityId);
+    if (current === undefined) {
+      throw sourceErrors.notFound(SourceReason.SOURCE_NOT_FOUND);
+    }
+    // Same lookup the processing job uses; a revoked consent must stop the change itself.
+    if (!(await this.processingSources.isConsentAccepted(sourceId))) {
+      throw sourceErrors.conflict(SourceReason.CONSENT_NOT_ACCEPTED);
+    }
+    await this.ringLock.assertUnlocked(current.orderId, current.ringItemIds);
 
     const outcome = await this.sources.resegment(
       sourceId,
@@ -106,6 +147,12 @@ export class ResegmentSoundwaveSourceUseCase {
       );
     }
     for (const key of keys) {
+      if (!isSourceLevelOutputKey(key, before.orderId, before.sourceId)) {
+        this.logger.warn(
+          `Key outside source ${before.sourceId} outputs was not deleted`,
+        );
+        continue;
+      }
       try {
         await this.storage.deleteObject(key);
       } catch (error: unknown) {
