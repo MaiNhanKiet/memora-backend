@@ -8,6 +8,7 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { ClaimQuoteAction } from '@app/contracts';
 import { AcceptServiceQuoteUseCase } from './claim-quote.use-cases';
+import { CloseSupersededOrderPaymentsUseCase } from './close-superseded-order-payments.use-case';
 import { ConfirmFinalQuoteUseCase } from './final-quote.use-cases';
 import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 import { ORDERING_REPOSITORY } from './ordering.repository';
@@ -35,6 +36,7 @@ describe('Quote & Payment UseCases', () => {
   let getPaymentReceiptUseCase: GetPaymentReceiptUseCase;
   let createRefundRequestUseCase: CreateRefundRequestUseCase;
   let createClaimPaymentLinkUseCase: CreateClaimPaymentLinkUseCase;
+  let closeSupersededOrderPayments: CloseSupersededOrderPaymentsUseCase;
 
   const mockRepository = {
     findOrderById: jest.fn(),
@@ -57,6 +59,8 @@ describe('Quote & Payment UseCases', () => {
     beginClaimPaymentAttempt: jest.fn(),
     closeClaimPaymentAttempt: jest.fn(),
     beginOrderPaymentAttempt: jest.fn(),
+    findSupersededOrderPaymentAttempts: jest.fn(),
+    closeSupersededOrderPaymentAttempt: jest.fn(),
     saveOrderPaymentLink: jest.fn(),
     findTransactionByOrderCode: jest.fn(),
     markPaymentTransactionSucceeded: jest.fn(),
@@ -65,6 +69,7 @@ describe('Quote & Payment UseCases', () => {
   const mockPayosGateway = {
     generateOrderCode: jest.fn().mockReturnValue(123456),
     createPaymentLink: jest.fn(),
+    cancelPaymentLink: jest.fn(),
     verifyWebhookSignature: jest.fn(),
     getPaymentInformation: jest.fn(),
   };
@@ -100,6 +105,7 @@ describe('Quote & Payment UseCases', () => {
           },
         },
         AcceptServiceQuoteUseCase,
+        CloseSupersededOrderPaymentsUseCase,
         CreateOrderPaymentLinkUseCase,
         ProcessPayosWebhookUseCase,
         GetOrderInvoiceUseCase,
@@ -122,6 +128,9 @@ describe('Quote & Payment UseCases', () => {
     );
     createOrderPaymentLinkUseCase = module.get<CreateOrderPaymentLinkUseCase>(
       CreateOrderPaymentLinkUseCase,
+    );
+    closeSupersededOrderPayments = module.get(
+      CloseSupersededOrderPaymentsUseCase,
     );
     processPayosWebhookUseCase = module.get<ProcessPayosWebhookUseCase>(
       ProcessPayosWebhookUseCase,
@@ -360,7 +369,10 @@ describe('Quote & Payment UseCases', () => {
         transaction,
         created: true,
       });
-      mockRepository.saveOrderPaymentLink.mockResolvedValue(transaction);
+      mockRepository.saveOrderPaymentLink.mockResolvedValue({
+        transaction,
+        supersededQuote: false,
+      });
 
       const res = await createOrderPaymentLinkUseCase.execute({
         actor: {
@@ -377,6 +389,70 @@ describe('Quote & Payment UseCases', () => {
       );
       expect(res.paymentStage).toBe('DEPOSIT_P1');
       expect(res.checkoutUrl).toContain('pl_987654');
+    });
+
+    describe('Superseded final quote payments', () => {
+      const payment = {
+        id: 'old-p2',
+        amount: 4000000,
+        providerOrderCode: 42n,
+        metadataJson: { paymentLinkId: 'old-link' },
+      };
+      const link = { orderCode: 42, id: 'old-link', amount: 4000000 };
+
+      beforeEach(() => {
+        mockRepository.findSupersededOrderPaymentAttempts.mockResolvedValue([
+          payment,
+        ]);
+      });
+
+      it('closes the old attempt only after PayOS confirms cancellation', async () => {
+        mockPayosGateway.cancelPaymentLink.mockResolvedValue({
+          ...link,
+          status: 'CANCELLED',
+          amountPaid: 0,
+          amountRemaining: 4000000,
+        });
+        await closeSupersededOrderPayments.execute('order-1');
+        expect(mockPayosGateway.cancelPaymentLink).toHaveBeenCalledWith(42);
+        expect(
+          mockRepository.closeSupersededOrderPaymentAttempt,
+        ).toHaveBeenCalledWith('old-p2');
+        expect(
+          mockRepository.markPaymentTransactionSucceeded,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('records a payment received before the cancellation completed', async () => {
+        mockPayosGateway.cancelPaymentLink.mockResolvedValue(null);
+        mockPayosGateway.getPaymentInformation.mockResolvedValue({
+          ...link,
+          status: 'PAID',
+          amountPaid: 4000000,
+          amountRemaining: 0,
+        });
+        await closeSupersededOrderPayments.execute('order-1');
+        expect(
+          mockRepository.markPaymentTransactionSucceeded,
+        ).toHaveBeenCalledWith(
+          expect.objectContaining({ transactionId: 'old-p2' }),
+        );
+        expect(
+          mockRepository.closeSupersededOrderPaymentAttempt,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('leaves an uncertain payment pending for retry', async () => {
+        mockPayosGateway.cancelPaymentLink.mockResolvedValue(null);
+        mockPayosGateway.getPaymentInformation.mockResolvedValue(null);
+        await closeSupersededOrderPayments.execute('order-1');
+        expect(
+          mockRepository.closeSupersededOrderPaymentAttempt,
+        ).not.toHaveBeenCalled();
+        expect(
+          mockRepository.markPaymentTransactionSucceeded,
+        ).not.toHaveBeenCalled();
+      });
     });
 
     it('should throw ForbiddenException if PayOS webhook signature is invalid', async () => {

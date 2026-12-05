@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -10,6 +11,10 @@ import {
   ORDERING_REPOSITORY,
   type OrderingRepository,
 } from './ordering.repository';
+import {
+  OPERATIONS_PRIVACY_NOTICE,
+  type OperationsPrivacyNotice,
+} from './operations-privacy-notice.port';
 import {
   assertOrderingDraftsOwnedByActor,
   parseDeliveryAddressJson,
@@ -22,6 +27,8 @@ export class CreateOrderUseCase {
   constructor(
     @Inject(ORDERING_REPOSITORY)
     private readonly repository: OrderingRepository,
+    @Inject(OPERATIONS_PRIVACY_NOTICE)
+    private readonly privacyNotice: OperationsPrivacyNotice,
   ) {}
 
   async execute(request: CreateOrderRequest): Promise<CreateOrderResponse> {
@@ -100,7 +107,23 @@ export class CreateOrderUseCase {
           'Pre-P1 consent and non-refund acknowledgment are mandatory for orders with personalized items',
         );
       }
-      preP1NoticeVersion = request.preP1Acknowledgement.noticeVersion || 'v1.0';
+      const { noticeVersion } = request.preP1Acknowledgement;
+      if (
+        typeof noticeVersion !== 'string' ||
+        !noticeVersion.trim() ||
+        noticeVersion.length > 50
+      ) {
+        throw new BadRequestException(
+          'A valid Pre-P1 noticeVersion is required',
+        );
+      }
+      const currentVersion = await this.privacyNotice.getCurrentVersion();
+      if (currentVersion !== noticeVersion) {
+        throw new ConflictException(
+          'The privacy notice changed; reload and acknowledge the current notice',
+        );
+      }
+      preP1NoticeVersion = currentVersion;
       privacyNoticeAcknowledgedAt = new Date();
       p1NonrefundAcknowledgedAt = new Date();
       preP1EvidenceJson = {

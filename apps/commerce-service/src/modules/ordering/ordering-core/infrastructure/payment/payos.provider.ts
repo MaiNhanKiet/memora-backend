@@ -139,21 +139,35 @@ export class PayosProvider implements PayosGateway {
     return signature === expectedSignature;
   }
 
-  async getPaymentInformation(
+  getPaymentInformation(orderCode: number): Promise<PayosPaymentInfo | null> {
+    return this.requestPaymentInformation(orderCode);
+  }
+
+  cancelPaymentLink(orderCode: number): Promise<PayosPaymentInfo | null> {
+    return this.requestPaymentInformation(orderCode, 'Ring design changed');
+  }
+
+  private async requestPaymentInformation(
     orderCode: number,
+    cancellationReason?: string,
   ): Promise<PayosPaymentInfo | null> {
     const credentials = this.requireCredentials();
+    const path = cancellationReason ? `${orderCode}/cancel` : String(orderCode);
 
     try {
       const response = await fetch(
-        `https://api-merchant.payos.vn/v2/payment-requests/${orderCode}`,
+        `https://api-merchant.payos.vn/v2/payment-requests/${path}`,
         {
-          method: 'GET',
+          method: cancellationReason ? 'POST' : 'GET',
           signal: AbortSignal.timeout(5_000),
           headers: {
             'x-client-id': credentials.clientId,
             'x-api-key': credentials.apiKey,
+            ...(cancellationReason && { 'Content-Type': 'application/json' }),
           },
+          ...(cancellationReason && {
+            body: JSON.stringify({ cancellationReason }),
+          }),
         },
       );
 
@@ -170,7 +184,7 @@ export class PayosProvider implements PayosGateway {
       return resData.data;
     } catch (err) {
       this.logger.error(
-        `Failed to get PayOS payment information for ${orderCode}`,
+        `Failed to ${cancellationReason ? 'cancel' : 'read'} PayOS link ${orderCode}`,
         err,
       );
       return null;

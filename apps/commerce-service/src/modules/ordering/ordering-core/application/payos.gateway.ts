@@ -68,6 +68,7 @@ export interface PayosGateway {
   ): Promise<PayosPaymentLinkData>;
   verifyWebhookSignature(payload: PayosWebhookPayload): boolean;
   getPaymentInformation(orderCode: number): Promise<PayosPaymentInfo | null>;
+  cancelPaymentLink(orderCode: number): Promise<PayosPaymentInfo | null>;
 }
 
 export const PAYOS_GATEWAY = Symbol('PAYOS_GATEWAY');

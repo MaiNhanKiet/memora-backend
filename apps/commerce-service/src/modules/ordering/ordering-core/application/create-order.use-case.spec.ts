@@ -1,10 +1,13 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { CreateOrderUseCase } from './create-order.use-case';
+import { OPERATIONS_PRIVACY_NOTICE } from './operations-privacy-notice.port';
 import { ORDERING_REPOSITORY } from './ordering.repository';
 
 describe('CreateOrderUseCase', () => {
@@ -14,6 +17,7 @@ describe('CreateOrderUseCase', () => {
     findDraftsByIds: jest.fn(),
     createOrderTransaction: jest.fn(),
   };
+  const mockPrivacyNotice = { getCurrentVersion: jest.fn() };
 
   const validUserId = '11111111-1111-4111-8111-111111111111';
   const validCustomerIdentityId = '33333333-3333-4333-8333-333333333333';
@@ -41,11 +45,13 @@ describe('CreateOrderUseCase', () => {
       providers: [
         CreateOrderUseCase,
         { provide: ORDERING_REPOSITORY, useValue: mockRepository },
+        { provide: OPERATIONS_PRIVACY_NOTICE, useValue: mockPrivacyNotice },
       ],
     }).compile();
 
     useCase = module.get<CreateOrderUseCase>(CreateOrderUseCase);
     jest.clearAllMocks();
+    mockPrivacyNotice.getCurrentVersion.mockResolvedValue('v1');
   });
 
   it('should throw BadRequestException if actor is missing', async () => {
@@ -184,6 +190,52 @@ describe('CreateOrderUseCase', () => {
     );
   });
 
+  describe('current Pre-P1 notice checks', () => {
+    const checkout = (noticeVersion: string) => ({
+      ...basePayload,
+      preP1Acknowledgement: {
+        noticeVersion,
+        privacyNoticeAcknowledged: true,
+        p1NonrefundAcknowledged: true,
+      },
+    });
+
+    beforeEach(() => {
+      mockRepository.findDraftsByIds.mockResolvedValue([
+        {
+          id: 'draft-1',
+          ownerUserId: validUserId,
+          personalizationPackage: 'SOUNDWAVE',
+        },
+      ]);
+    });
+
+    it('returns a conflict if the submitted version is stale', async () => {
+      await expect(useCase.execute(checkout('v1.0'))).rejects.toThrow(
+        ConflictException,
+      );
+      expect(mockRepository.createOrderTransaction).not.toHaveBeenCalled();
+    });
+
+    it('requires a notice version before checking Operations', async () => {
+      await expect(useCase.execute(checkout(' '))).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mockPrivacyNotice.getCurrentVersion).not.toHaveBeenCalled();
+      expect(mockRepository.createOrderTransaction).not.toHaveBeenCalled();
+    });
+
+    it('keeps the drafts in the cart when Operations is unavailable', async () => {
+      mockPrivacyNotice.getCurrentVersion.mockRejectedValue(
+        new ServiceUnavailableException(),
+      );
+      await expect(useCase.execute(checkout('v1'))).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+      expect(mockRepository.createOrderTransaction).not.toHaveBeenCalled();
+    });
+  });
+
   it('should create order successfully for personalized ring with AWAITING_P1 and 30% deposit using customerIdentityId', async () => {
     mockRepository.findDraftsByIds.mockResolvedValue([
       {
@@ -218,13 +270,14 @@ describe('CreateOrderUseCase', () => {
       preP1Acknowledgement: {
         privacyNoticeAcknowledged: true,
         p1NonrefundAcknowledged: true,
-        noticeVersion: 'v1.0',
+        noticeVersion: 'v1',
       },
     });
 
     expect(mockRepository.createOrderTransaction).toHaveBeenCalledWith(
       expect.objectContaining({
         ownerCustomerIdentityId: validCustomerIdentityId,
+        preP1NoticeVersion: 'v1',
       }),
     );
     expect(res.orderId).toBe('order-1');

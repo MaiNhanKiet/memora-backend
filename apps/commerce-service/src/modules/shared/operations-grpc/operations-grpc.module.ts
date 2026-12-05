@@ -4,11 +4,12 @@ import { OutboundGrpcConnection, type OutboundGrpcTarget } from '@app/common';
 import {
   AFTER_SALES_PACKAGE,
   FULFILLMENT_PACKAGE,
+  PERSONALIZATION_PACKAGE,
   PRODUCTION_PACKAGE,
 } from '@app/contracts';
 
 /**
- * The one gRPC connection from Commerce to Operations (after-sales, production, fulfillment).
+ * The shared gRPC connection from Commerce to Operations.
  * Optional: unset OPERATIONS_GRPC_URL / OPERATIONS_INTERNAL_GRPC_SECRET means callers answer 503.
  */
 export const OPERATIONS_GRPC = Symbol('OPERATIONS_GRPC');
@@ -27,11 +28,13 @@ export const OPERATIONS_GRPC = Symbol('OPERATIONS_GRPC');
             AFTER_SALES_PACKAGE,
             PRODUCTION_PACKAGE,
             FULFILLMENT_PACKAGE,
+            PERSONALIZATION_PACKAGE,
           ],
           protoFiles: [
             'operations/v1/after-sales.proto',
             'operations/v1/production.proto',
             'operations/v1/fulfillment.proto',
+            'personalization/v1/personalization.proto',
           ],
         }),
     },

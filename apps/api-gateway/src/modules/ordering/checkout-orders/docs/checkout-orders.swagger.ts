@@ -49,6 +49,7 @@ export function ApiCreateOrderDocs() {
       description:
         'Converts 1-2 selected drafts into an Order with Ring Items, Version V1 snapshot, and Provisional Quote. ' +
         'Sets initial status to AWAITING_P1 (for FP/SW rings) or PENDING_FINAL_QUOTE (for All-NONE rings). ' +
+        'For FP/SW, use the current privacyNoticeVersion from GET /api/v1/personalization/policies/current. ' +
         'Certified gemstones selected in the cart are held for 15 minutes. If any cannot be held, all selected drafts remain in the cart. ' +
         'Selected drafts are converted and detached from active cart upon success.',
     }),
@@ -68,7 +69,12 @@ export function ApiCreateOrderDocs() {
     ApiResponse({
       status: 409,
       description:
-        'A selected draft changed, a selected price changed or is no longer available, or a certified gemstone became unavailable. Review the cart before placing the order again.',
+        'The privacy notice changed, a selected draft or price changed, or a certified gemstone became unavailable. Reload the affected data before placing the order again.',
+    }),
+    ApiResponse({
+      status: 503,
+      description:
+        'The current privacy notice could not be verified for FP/SW checkout. Retry later.',
     }),
   );
 }

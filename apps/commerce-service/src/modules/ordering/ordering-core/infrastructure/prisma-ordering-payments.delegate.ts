@@ -356,7 +356,22 @@ export class PrismaOrderingPaymentsDelegate {
       const payments = await tx.payment_transactions.findMany({
         where: { order_id: order.id },
         orderBy: { requested_at: 'desc' },
+        include: { quotes: { select: { status: true, quote_type: true } } },
       });
+      if (
+        payments.some(
+          (row) =>
+            row.provider === 'PAYOS' &&
+            row.transaction_type === 'PAYMENT' &&
+            row.status === 'PENDING' &&
+            row.quotes?.quote_type === 'FINAL' &&
+            row.quotes.status === 'SUPERSEDED',
+        )
+      ) {
+        throw new ConflictException(
+          'Previous payment link requires reconciliation',
+        );
+      }
       const now = new Date();
       const payment = resolveOrderNextPayment(
         toOrderDetailRecord(order),
@@ -444,20 +459,59 @@ export class PrismaOrderingPaymentsDelegate {
   async saveOrderPaymentLink(
     transactionId: string,
     metadata: Record<string, string>,
-  ): Promise<OrderingPaymentTransactionRecord> {
+  ): ReturnType<OrderingRepository['saveOrderPaymentLink']> {
     const [updated] = await this.prisma.$queryRaw<
-      Awaited<
+      (Awaited<
         ReturnType<typeof this.prisma.payment_transactions.findUniqueOrThrow>
-      >[]
+      > & {
+        superseded_quote: boolean;
+      })[]
     >`
       UPDATE ordering.payment_transactions
       SET metadata_json = (CASE WHEN jsonb_typeof(metadata_json) = 'object'
         THEN metadata_json ELSE '{}'::jsonb END) || ${JSON.stringify(metadata)}::jsonb
       WHERE id = ${transactionId}::uuid
-      RETURNING *
+      RETURNING *, EXISTS (
+        SELECT 1 FROM ordering.quotes q
+        WHERE q.id = payment_transactions.quote_id
+          AND q.quote_type = 'FINAL' AND q.status = 'SUPERSEDED'
+      ) AS superseded_quote
     `;
     if (!updated) throw new NotFoundException('Payment transaction not found');
-    return toPaymentTransactionRecord(updated);
+    return {
+      transaction: toPaymentTransactionRecord(updated),
+      supersededQuote: updated.superseded_quote,
+    };
+  }
+
+  async findSupersededOrderPaymentAttempts(orderId: string) {
+    const rows = await this.prisma.payment_transactions.findMany({
+      where: {
+        order_id: orderId,
+        provider: 'PAYOS',
+        transaction_type: 'PAYMENT',
+        status: 'PENDING',
+        quotes: { quote_type: 'FINAL', status: 'SUPERSEDED' },
+      },
+      orderBy: { requested_at: 'asc' },
+    });
+    return rows.map((row) => toPaymentTransactionRecord(row));
+  }
+
+  async closeSupersededOrderPaymentAttempt(
+    transactionId: string,
+  ): Promise<void> {
+    await this.prisma.payment_transactions.updateMany({
+      where: {
+        id: transactionId,
+        order_id: { not: null },
+        provider: 'PAYOS',
+        transaction_type: 'PAYMENT',
+        status: 'PENDING',
+        quotes: { quote_type: 'FINAL', status: 'SUPERSEDED' },
+      },
+      data: { status: 'CANCELLED' },
+    });
   }
 
   beginClaimPaymentAttempt(
@@ -590,6 +644,7 @@ export class PrismaOrderingPaymentsDelegate {
       const isDeposit = order && existing.payment_stage === 'DEPOSIT_P1';
       const lockedPayment = await tx.payment_transactions.findUniqueOrThrow({
         where: { id: params.transactionId },
+        include: { quotes: { select: { quote_type: true, status: true } } },
       });
       const previousTiming = readP1PaymentTiming(lockedPayment.metadata_json);
       const canImproveTiming =
@@ -628,7 +683,12 @@ export class PrismaOrderingPaymentsDelegate {
           id: params.transactionId,
           provider: 'PAYOS',
           transaction_type: 'PAYMENT',
-          status: 'PENDING',
+          status:
+            order &&
+            lockedPayment.quotes?.quote_type === 'FINAL' &&
+            lockedPayment.quotes.status === 'SUPERSEDED'
+              ? { in: ['PENDING', 'CANCELLED', 'EXPIRED'] }
+              : 'PENDING',
         },
         data: {
           status: 'SUCCEEDED',

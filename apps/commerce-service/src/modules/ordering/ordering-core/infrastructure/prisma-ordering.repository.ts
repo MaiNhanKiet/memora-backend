@@ -321,10 +321,18 @@ export class PrismaOrderingRepository implements OrderingRepository {
     return this.payments.beginOrderPaymentAttempt(params);
   }
 
+  findSupersededOrderPaymentAttempts(orderId: string) {
+    return this.payments.findSupersededOrderPaymentAttempts(orderId);
+  }
+
+  closeSupersededOrderPaymentAttempt(transactionId: string) {
+    return this.payments.closeSupersededOrderPaymentAttempt(transactionId);
+  }
+
   saveOrderPaymentLink(
     transactionId: string,
     metadata: Record<string, string>,
-  ): Promise<OrderingPaymentTransactionRecord> {
+  ): ReturnType<OrderingRepository['saveOrderPaymentLink']> {
     return this.payments.saveOrderPaymentLink(transactionId, metadata);
   }
 

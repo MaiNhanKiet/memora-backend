@@ -471,10 +471,17 @@ export interface OrderingRepository {
     transaction: OrderingPaymentTransactionRecord;
     created: boolean;
   }>;
+  findSupersededOrderPaymentAttempts(
+    orderId: string,
+  ): Promise<OrderingPaymentTransactionRecord[]>;
+  closeSupersededOrderPaymentAttempt(transactionId: string): Promise<void>;
   saveOrderPaymentLink(
     transactionId: string,
     metadata: Record<string, string>,
-  ): Promise<OrderingPaymentTransactionRecord>;
+  ): Promise<{
+    transaction: OrderingPaymentTransactionRecord;
+    supersededQuote: boolean;
+  }>;
   findTransactionByOrderCode(
     orderCode: bigint,
   ): Promise<OrderingPaymentTransactionRecord | undefined>;

@@ -17,6 +17,7 @@ import type {
   ReconcilePaymentTransactionRequest,
 } from '@app/contracts';
 import { ClaimQuoteAction } from '@app/contracts';
+import { CloseSupersededOrderPaymentsUseCase } from './close-superseded-order-payments.use-case';
 import {
   OPERATIONS_CLAIM_ACCESS,
   requireClaimQuoteAccess,
@@ -89,6 +90,7 @@ export class CreateOrderPaymentLinkUseCase {
     private readonly repository: OrderingRepository,
     @Inject(PAYOS_GATEWAY)
     private readonly payosGateway: PayosGateway,
+    private readonly closeSupersededPayments: CloseSupersededOrderPaymentsUseCase,
   ) {}
 
   async execute(
@@ -106,6 +108,12 @@ export class CreateOrderPaymentLinkUseCase {
       throw new NotFoundException(`Order ${request.orderId} not found`);
     }
 
+    if (
+      order.status === 'AWAITING_P2' ||
+      order.status === 'READY_FOR_HANDOVER'
+    ) {
+      await this.closeSupersededPayments.execute(order.id);
+    }
     const { transaction, created } =
       await this.repository.beginOrderPaymentAttempt({
         orderId: order.id,
@@ -149,7 +157,18 @@ export class CreateOrderPaymentLinkUseCase {
       checkoutUrl: paymentLink.checkoutUrl,
       qrCode: paymentLink.qrCode,
     });
-    return toPaymentLinkResponse(saved, orderCode, paymentLink, stage);
+    if (saved.supersededQuote) {
+      this.closeSupersededPayments.afterQuoteChange(order.id);
+      throw new ConflictException(
+        'The current quote changed; reload the order',
+      );
+    }
+    return toPaymentLinkResponse(
+      saved.transaction,
+      orderCode,
+      paymentLink,
+      stage,
+    );
   }
 }
 
@@ -411,11 +430,14 @@ export class CreateClaimPaymentLinkUseCase {
         'PayOS returned a mismatched payment link',
       );
     }
-    const saved = await this.repository.saveOrderPaymentLink(transaction.id, {
-      paymentLinkId: paymentLink.paymentLinkId,
-      checkoutUrl: paymentLink.checkoutUrl,
-      qrCode: paymentLink.qrCode,
-    });
+    const { transaction: saved } = await this.repository.saveOrderPaymentLink(
+      transaction.id,
+      {
+        paymentLinkId: paymentLink.paymentLinkId,
+        checkoutUrl: paymentLink.checkoutUrl,
+        qrCode: paymentLink.qrCode,
+      },
+    );
     if (saved.status !== 'PENDING') {
       throw new ConflictException('The service payment is no longer pending');
     }

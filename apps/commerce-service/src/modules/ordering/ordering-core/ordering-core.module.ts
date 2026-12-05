@@ -21,6 +21,9 @@ import {
 } from './application/claim-quote.use-cases';
 import { ApplyRingItemReviewTransitionUseCase } from './application/apply-ring-item-review-transition.use-case';
 import { CreateOrderUseCase } from './application/create-order.use-case';
+import { CloseSupersededOrderPaymentsUseCase } from './application/close-superseded-order-payments.use-case';
+import { OPERATIONS_PRIVACY_NOTICE } from './application/operations-privacy-notice.port';
+import { GrpcOperationsPrivacyNotice } from './infrastructure/operations-privacy-notice.adapter';
 import {
   ConfirmFinalQuoteUseCase,
   CreateFinalQuoteUseCase,
@@ -117,6 +120,11 @@ import { PrismaOrderPaymentActionsRepository } from './infrastructure/prisma-ord
       useClass: PrismaRingItemVersionRepository,
     },
     CreateOrderUseCase,
+    {
+      provide: OPERATIONS_PRIVACY_NOTICE,
+      useClass: GrpcOperationsPrivacyNotice,
+    },
+    CloseSupersededOrderPaymentsUseCase,
     ListOrdersUseCase,
     GetOrderByIdUseCase,
     GetOrderTimelineUseCase,

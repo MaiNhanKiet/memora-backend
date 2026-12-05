@@ -5,6 +5,7 @@ export const RING_ITEM_VERSION_REPOSITORY = Symbol(
 export type CreateFromCurrentOutcome =
   | {
       kind: 'CREATED' | 'ALREADY';
+      orderId: string;
       ringItemId: string;
       versionId: string;
       versionNo: number;
@@ -27,8 +28,8 @@ export interface CreateFromCurrentInput {
 export interface RingItemVersionRepository {
   /**
    * Creates version N+1 as a DRAFT copy of the current version (fields and gemstones), marks the
-   * base SUPERSEDED and makes the new one current, in one transaction with the ring item row
-   * locked. A repeat after success returns the version created first (ALREADY).
+   * base SUPERSEDED, makes the new one current and invalidates affected final quotes and
+   * confirmations in the same transaction. A repeat returns the first new version (ALREADY).
    */
   createFromCurrent(
     input: CreateFromCurrentInput,
