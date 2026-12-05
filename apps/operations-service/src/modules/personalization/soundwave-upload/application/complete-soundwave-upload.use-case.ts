@@ -23,6 +23,7 @@ import {
   type SourceProcessingTrigger,
 } from '../../shared/source-processing/source-processing.port';
 import { matchesAudioMagicBytes } from './audio-magic-bytes';
+import { SourceRingLockGuard } from '../../shared/order-context/source-ring-lock.guard';
 import {
   assertConsentUsable,
   assertOrderOwned,
@@ -64,6 +65,7 @@ export class CompleteSoundwaveUploadUseCase {
     @Inject(OBJECT_STORAGE_PORT) private readonly storage: ObjectStoragePort,
     @Inject(SOURCE_PROCESSING_TRIGGER)
     private readonly processing: SourceProcessingTrigger,
+    private readonly ringLock: SourceRingLockGuard,
   ) {}
 
   async execute(
@@ -127,6 +129,11 @@ export class CompleteSoundwaveUploadUseCase {
       throw soundwaveUploadErrors.alreadyExists(
         SoundwaveUploadReason.SOURCE_ALREADY_UPLOADED,
       );
+    }
+
+    // K4: this call retires the linked recording (shared by every ring of the consent).
+    if (consent.personalizationSourceId !== undefined) {
+      await this.ringLock.assertUnlocked(orderId, consent.ringItemIds);
     }
 
     await this.verifyObject(source, metadata);

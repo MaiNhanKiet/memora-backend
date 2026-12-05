@@ -37,10 +37,10 @@ export function ApiResegmentSoundwaveDocs() {
   return applyDecorators(
     ApiOperation({
       summary: '[PERSO-035] Pick another 3 s segment of the uploaded audio',
-      description: `Requires Bearer auth and permission DESIGN_SUBMIT_OWN. Allowed for a SOUNDWAVE source that is READY or PROCESSING_FAILED and has no accepted style, at most 10 times. The old results are deleted, the source returns to ACCEPTED and is processed again (poll PERSO-012 or PERSO-032). Optional wavecodeStyle replaces the current style. This sets the DEFAULT segment and style of the source only. For a SHARED SoundWave (one audio file, several rings) each ring picks its own segment and wave style with PERSO-016 (PUT placement), which is not blocked by WAVECODE_STYLE_LOCKED. ${PREVIEWS}`,
+      description: `Requires Bearer auth and permission DESIGN_SUBMIT_OWN. Allowed for a SOUNDWAVE source that is READY or PROCESSING_FAILED and has no accepted style, at most 10 times. The old results are deleted, the source returns to ACCEPTED and is processed again (poll PERSO-012 or PERSO-032). Optional wavecodeStyle replaces the current style. The consent must still be ACCEPTED (else 409 CONSENT_NOT_ACCEPTED) and this is checked before anything is changed. Source lock: once any ring item bound to the source has a current version past DRAFT (READY_FOR_REVIEW, SUBMITTED, MANAGER_APPROVED), the shared source cannot change and the call answers 409 SOURCE_LOCKED_BY_RING; DRAFT and CHANGES_REQUESTED rings do not lock it. This sets the DEFAULT segment and style of the source only. For a SHARED SoundWave (one audio file, several rings) each ring picks its own segment and wave style with PERSO-016 (PUT placement), which is not blocked by WAVECODE_STYLE_LOCKED. ${PREVIEWS}`,
     }),
     ...common(
-      'SOURCE_BUSY (ACCEPTED or PROCESSING), WAVECODE_STYLE_LOCKED (a style was accepted), SOURCE_NOT_READY, or RESEGMENT_LIMIT_REACHED',
+      'SOURCE_BUSY (ACCEPTED or PROCESSING), WAVECODE_STYLE_LOCKED (a style was accepted), SOURCE_LOCKED_BY_RING (a bound ring is past DRAFT), CONSENT_NOT_ACCEPTED (consent revoked), SOURCE_NOT_READY, or RESEGMENT_LIMIT_REACHED',
       'Operations or object storage is unavailable',
     ),
   );
