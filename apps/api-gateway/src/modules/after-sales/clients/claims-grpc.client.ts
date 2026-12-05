@@ -5,9 +5,14 @@ import {
   AFTER_SALES_CLAIMS_SERVICE_NAME,
   type AddOwnClaimEvidenceRequest,
   type AfterSalesClaimsServiceClient,
+  type CancelOwnClaimRequest,
   type ClaimActorRequest,
+  type DecideClaimRequest,
+  type GetClaimEligibilityRequest,
+  type InitiateClaimEvidenceUploadRequest,
   type ListClaimTriageQueueRequest,
   type ListOwnClaimsRequest,
+  type SubmitClaimOnBehalfRequest,
   type SubmitOwnClaimRequest,
   type TriageClaimRequest,
 } from '@app/contracts';
@@ -37,6 +42,36 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
   submit(request: SubmitOwnClaimRequest) {
     return this.unary((metadata) =>
       this.service.submitOwnClaim(request, metadata),
+    );
+  }
+
+  submitOnBehalf(request: SubmitClaimOnBehalfRequest) {
+    return this.unary((metadata) =>
+      this.service.submitClaimOnBehalf(request, metadata),
+    );
+  }
+
+  cancel(request: CancelOwnClaimRequest) {
+    return this.unary((metadata) =>
+      this.service.cancelOwnClaim(request, metadata),
+    );
+  }
+
+  initiateEvidenceUpload(request: InitiateClaimEvidenceUploadRequest) {
+    return this.unary((metadata) =>
+      this.service.initiateClaimEvidenceUpload(request, metadata),
+    );
+  }
+
+  decide(request: DecideClaimRequest) {
+    return this.unary((metadata) =>
+      this.service.decideClaim(request, metadata),
+    );
+  }
+
+  getEligibility(request: GetClaimEligibilityRequest) {
+    return this.unary((metadata) =>
+      this.service.getClaimEligibility(request, metadata),
     );
   }
 

@@ -9,6 +9,7 @@ import {
   ClaimsGrpcClient,
 } from './clients/claims-grpc.client';
 import { ClaimsController } from './claims/controllers/claims.controller';
+import { ClaimOwnerAccessService } from './claims/services/claim-owner-access.service';
 import { ClaimQueueAccessService } from './claims/services/claim-queue-access.service';
 
 @Module({
@@ -28,6 +29,7 @@ import { ClaimQueueAccessService } from './claims/services/claim-queue-access.se
   providers: [
     ClaimsGrpcClient,
     ClaimQueueAccessService,
+    ClaimOwnerAccessService,
     IamGrpcPermissionResolver,
   ],
 })

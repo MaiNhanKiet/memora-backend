@@ -498,7 +498,9 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | 2 | **AFTER-002**<br>GET `/claims` | Khách liệt kê yêu cầu của mình | CUSTOMER<br>`CLAIM_SUBMIT_OWN` | **Đọc:** after_sales.claims | Operations | — | ✅ dev |
 | 3 | **AFTER-003**<br>GET `/claims/:claimId` | Xem chi tiết yêu cầu | CUSTOMER<br>`CLAIM_SUBMIT_OWN` | **Đọc:** after_sales.claims | Operations | — | ✅ dev |
 | 4 | **AFTER-004**<br>POST `/claims/:claimId/evidence` | Gửi thêm bằng chứng (ảnh, mô tả) | CUSTOMER<br>`CLAIM_SUBMIT_OWN` | **Ghi:** after_sales.claim_events<br>**Đọc:** after_sales.claims | Operations | — | ✅ dev |
-| 5 | Huỷ yêu cầu (`CANCELLED`, MF04 §5.3) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** after_sales.claims, after_sales.claim_events | Operations | — | ❌ Chưa có |
+| 5 | **AFTER-019**<br>POST `/claims/:claimId/cancel` | Khách huỷ yêu cầu (`CANCELLED`, MF04 §5.3) | CUSTOMER, guest đã xác minh<br>`CLAIM_SUBMIT_OWN` | **Ghi:** after_sales.claims, after_sales.claim_events<br>**Đọc:** after_sales.chain_of_custody_events | Operations | — | ❌ Chưa có (nhánh feat/after-sales-claims-phase1) |
+| 5b | **AFTER-020**<br>POST `/admin/claims` | Nhân viên tạo yêu cầu hộ khách | STORE_STAFF<br>`CLAIM_CREATE_ON_BEHALF` | **Ghi:** after_sales.claims, after_sales.claim_events<br>**Đọc:** fulfillment.handover_records, fulfillment.handover_sessions | Operations | → Commerce (ngữ cảnh đơn) | ❌ Chưa có (nhánh feat/after-sales-claims-phase1) |
+| 5c | **AFTER-021**<br>POST `/claims/:claimId/evidence/uploads` | Khách xin URL tải ảnh bằng chứng | CUSTOMER, guest đã xác minh<br>`CLAIM_SUBMIT_OWN` | **Đọc:** after_sales.claims (ảnh lưu ở bucket Operations) | Operations | — | ❌ Chưa có (nhánh feat/after-sales-claims-phase1) |
 
 ### MF04-S02 · Hàng đợi, phân loại
 
@@ -511,14 +513,15 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 8 | Yêu cầu bổ sung thông tin, kiểm tra trực tiếp (`NEED_MORE_INFO`, `INSPECTION_REQUIRED`, MF04-AF02) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** after_sales.claims, after_sales.claim_events | Operations | — | ❌ Chưa có |
-| 9 | **AFTER-008**<br>POST `/admin/claims/:claimId/decisions` | Manager quyết định xử lý yêu cầu | — | _Dự kiến._ **Ghi:** after_sales.claims, after_sales.claim_events | Operations | — | ❌ Chưa có |
+| 8 | Yêu cầu bổ sung thông tin, kiểm tra trực tiếp (`NEED_MORE_INFO`, `INSPECTION_REQUIRED`, MF04-AF02) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** after_sales.claims, after_sales.claim_events | Operations | — | ❌ Chưa có (làm trong AFTER-008, nhánh feat/after-sales-claims-phase1) |
+| 9 | **AFTER-008**<br>POST `/admin/claims/:claimId/decisions` | Manager quyết định xử lý yêu cầu | — | _Dự kiến._ **Ghi:** after_sales.claims, after_sales.claim_events | Operations | — | ❌ Chưa có (nhánh feat/after-sales-claims-phase1) |
 
 ### MF04-S04 · Quyền lợi, gói bảo dưỡng, báo giá dịch vụ
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 10 | **AFTER-014**<br>GET `/claims/:claimId`<br>`/maintenance-eligibility` | Kiểm tra yêu cầu có được hưởng bảo hành, gói bảo dưỡng | — | _Dự kiến._ **Đọc:** after_sales.claims, after_sales.maintenance_plans | Operations | — | ❌ Chưa có |
+| 10 | **AFTER-014**<br>GET `/claims/:claimId`<br>`/maintenance-eligibility` | Kiểm tra yêu cầu có được hưởng bảo hành, gói bảo dưỡng | — | _Dự kiến._ **Đọc:** after_sales.claims, after_sales.maintenance_plans | Operations | — | ❌ Chưa có (nhánh feat/after-sales-claims-phase1) |
+| 10b | **AFTER-022**<br>GET `/admin/claims/:claimId/eligibility` | Manager xem quyền lợi của yêu cầu | MANAGER<br>`CLAIM_DECIDE` | **Đọc:** after_sales.claims, after_sales.maintenance_plans, fulfillment.handover_records | Operations | — | ❌ Chưa có (nhánh feat/after-sales-claims-phase1) |
 | 11 | **AFTER-015**<br>GET `/admin/maintenance-plans` | Liệt kê gói bảo dưỡng | — | _Dự kiến._ **Đọc:** after_sales.maintenance_plans | Operations | — | ❌ Chưa có |
 | 12 | **AFTER-016**<br>POST `/admin/maintenance-plans` | Tạo gói bảo dưỡng | — | _Dự kiến._ **Ghi:** after_sales.maintenance_plans | Operations | — | ❌ Chưa có |
 | 13 | Tạo báo giá dịch vụ cho bảo dưỡng trả phí (`ISSUED`, MF04-BR14) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** ordering.quotes, ordering.quote_items | Commerce | ← Operations sau quyết định của Manager (chưa có RPC) | ❌ Chưa có |
