@@ -7,7 +7,7 @@ import type {
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
   HandoverProofRepository,
-  VerifiedPickupProof,
+  VerifiedHandoverProof,
 } from '../application/handover-proof.repository';
 
 interface HandoverProofRow {
@@ -72,7 +72,7 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
     };
   }
 
-  async findPickupProofByOrder(orderId: string) {
+  async findFullOrderProofByOrder(orderId: string) {
     const [row, duplicate] = await this.readPickupProofs({ orderId });
     return row && !duplicate ? this.parsePickupProof(row) : undefined;
   }
@@ -105,7 +105,7 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
 
   private parsePickupProof(
     row: PickupProofRow,
-  ): VerifiedPickupProof | undefined {
+  ): VerifiedHandoverProof | undefined {
     const items = this.readVersionedItems(row.snapshot);
     if (
       !items ||
@@ -117,6 +117,7 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
     )
       return undefined;
     return {
+      handoverType: 'SALE_PICKUP',
       orderId: row.order_id,
       handoverId: row.id,
       completedAt: row.completed_at,

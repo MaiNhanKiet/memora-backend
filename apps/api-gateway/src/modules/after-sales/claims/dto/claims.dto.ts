@@ -1,6 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsArray,
   IsIn,
   IsInt,
   IsISO8601,
@@ -14,9 +18,15 @@ import {
   ValidateIf,
 } from 'class-validator';
 import {
+  CLAIM_DECISIONS,
+  CLAIM_EVIDENCE_CONTENT_TYPES,
+  CLAIM_EVIDENCE_MAX_BYTES,
+  CLAIM_EVIDENCE_MAX_UPLOADS,
   CLAIM_STATUSES,
   CLAIM_TRIAGE_STATUSES,
   PHYSICAL_CLAIM_TYPES,
+  type ClaimDecision,
+  type ClaimEvidenceContentType,
   type ClaimStatus,
   type ClaimTriageStatus,
   type PhysicalClaimType,
@@ -80,6 +90,54 @@ export class SubmitOwnClaimDto {
   evidenceNote?: string;
 }
 
+export class AdminSubmitClaimDto extends SubmitOwnClaimDto {
+  @ApiProperty({
+    maxLength: 500,
+    description:
+      'How the staff member verified the customer at the Store. Stored in the creation event',
+  })
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  customerVerificationNote!: string;
+}
+
+export class CancelOwnClaimDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  requestId!: string;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason?: string;
+}
+
+export class InitiateClaimEvidenceUploadDto {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'Becomes the uploadId. Repeating it signs the same upload again',
+  })
+  @IsUUID('4')
+  requestId!: string;
+
+  @ApiProperty({ enum: CLAIM_EVIDENCE_CONTENT_TYPES })
+  @IsIn(CLAIM_EVIDENCE_CONTENT_TYPES)
+  contentType!: ClaimEvidenceContentType;
+
+  @ApiProperty({ minimum: 1, maximum: CLAIM_EVIDENCE_MAX_BYTES })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(CLAIM_EVIDENCE_MAX_BYTES)
+  byteSize!: number;
+}
+
 class ClaimPageQueryDto {
   @ApiPropertyOptional({ minimum: 1, maximum: 2147483647, default: 1 })
   @Type(() => Number)
@@ -120,12 +178,33 @@ export class AddOwnClaimEvidenceDto {
   @IsUUID('4')
   requestId!: string;
 
-  @ApiProperty({ maxLength: 1000, description: 'Text evidence for the claim' })
+  @ApiPropertyOptional({
+    maxLength: 1000,
+    description: 'Text evidence. Required when no uploadIds are sent',
+  })
+  @ValidateIf(
+    (dto: AddOwnClaimEvidenceDto) =>
+      dto.uploadIds === undefined || dto.evidenceNote !== undefined,
+  )
   @Transform(trimText)
   @IsString()
   @IsNotEmpty()
   @MaxLength(1000)
-  evidenceNote!: string;
+  evidenceNote?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: CLAIM_EVIDENCE_MAX_UPLOADS,
+    description:
+      'Upload ids returned by the evidence upload route. Each file must already be uploaded',
+  })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(CLAIM_EVIDENCE_MAX_UPLOADS)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  uploadIds?: string[];
 }
 
 export class TriageClaimDto {
@@ -139,20 +218,70 @@ export class TriageClaimDto {
   @IsNotEmpty()
   @MaxLength(1000)
   reason!: string;
+
+  @ApiProperty({
+    minimum: 0,
+    description:
+      'evidenceRevision the staff member saw. A different current value answers 409 EVIDENCE_CHANGED',
+  })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  expectedEvidenceRevision!: number;
 }
 
-export class SubmittedClaimDto {
-  @ApiProperty({ format: 'uuid' })
-  claimId!: string;
+export class DecideClaimDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Idempotency key and decision id',
+  })
+  @IsUUID('4')
+  requestId!: string;
 
-  @ApiProperty()
-  claimNo!: string;
+  @ApiProperty({ minimum: 0 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  expectedEvidenceRevision!: number;
 
-  @ApiProperty({ enum: ['SUBMITTED'] })
-  status!: string;
+  @ApiProperty({ enum: CLAIM_DECISIONS })
+  @IsIn(CLAIM_DECISIONS)
+  decision!: ClaimDecision;
 
-  @ApiProperty({ format: 'date-time' })
-  submittedAt!: string;
+  @ApiProperty({ maxLength: 2000 })
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000)
+  reason!: string;
+
+  @ApiPropertyOptional({
+    maxLength: 500,
+    description:
+      'Required for RETURN after the 7 day window: why warranty repair cannot fix the issue',
+  })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  policyBasis?: string;
+
+  @ApiPropertyOptional({
+    maxLength: 2000,
+    description: 'Required for REQUEST_INFO: what the customer must add',
+  })
+  @ValidateIf(
+    (dto: DecideClaimDto) =>
+      dto.decision === 'REQUEST_INFO' || dto.requiredInfo !== undefined,
+  )
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000)
+  requiredInfo?: string;
 }
 
 export class ClaimSummaryDto {
@@ -184,11 +313,39 @@ export class ClaimEvidenceReceiptDto {
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
+
+  @ApiPropertyOptional({
+    description: 'Number of evidence additions so far (AFTER-004 response)',
+  })
+  evidenceRevision?: number;
 }
 
-class ClaimEvidenceNoteDto extends ClaimEvidenceReceiptDto {
-  @ApiProperty()
+class ClaimEvidencePhotoDto {
+  @ApiProperty({ format: 'uuid' })
+  uploadId!: string;
+
+  @ApiProperty({ enum: CLAIM_EVIDENCE_CONTENT_TYPES })
+  contentType!: string;
+
+  @ApiProperty({ description: 'Presigned GET URL, valid 300 seconds' })
+  url!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+}
+
+class ClaimEvidenceNoteDto {
+  @ApiProperty({ format: 'uuid' })
+  evidenceId!: string;
+
+  @ApiProperty({ description: 'Empty when the evidence has photos only' })
   evidenceNote!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiProperty({ type: [ClaimEvidencePhotoDto] })
+  photos!: ClaimEvidencePhotoDto[];
 }
 
 class ClaimStatusEntryDto {
@@ -214,6 +371,61 @@ class ClaimEligibilityPreviewDto {
 
   @ApiProperty({ enum: ['NOT_EVALUATED'] })
   maintenancePlanCoverage!: string;
+}
+
+export class SubmittedClaimDto {
+  @ApiProperty({ format: 'uuid' })
+  claimId!: string;
+
+  @ApiProperty()
+  claimNo!: string;
+
+  @ApiProperty({
+    enum: ['DECISION_PENDING'],
+    description:
+      'Automatic triage moves a new claim from SUBMITTED to DECISION_PENDING. claimType stays the customer request',
+  })
+  status!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  submittedAt!: string;
+
+  @ApiPropertyOptional({ type: ClaimEligibilityPreviewDto })
+  eligibility?: ClaimEligibilityPreviewDto;
+}
+
+export class CancelledClaimDto {
+  @ApiProperty({ format: 'uuid' })
+  claimId!: string;
+
+  @ApiProperty({ enum: ['CANCELLED'] })
+  status!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  cancelledAt!: string;
+}
+
+export class InitiatedClaimEvidenceUploadDto {
+  @ApiProperty({ format: 'uuid' })
+  uploadId!: string;
+
+  @ApiProperty({
+    description: 'Presigned PUT URL. A credential: never log or store it',
+  })
+  uploadUrl!: string;
+
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    description: 'Headers the PUT request must send',
+  })
+  uploadHeaders!: Record<string, string>;
+
+  @ApiProperty({
+    format: 'date-time',
+    description: 'The URL lives 300 seconds',
+  })
+  expiresAt!: string;
 }
 
 export class OwnClaimDetailsDto {
@@ -243,6 +455,18 @@ export class OwnClaimDetailsDto {
 
   @ApiPropertyOptional({ type: ClaimEligibilityPreviewDto })
   eligibility?: ClaimEligibilityPreviewDto;
+
+  @ApiProperty({
+    description:
+      'Number of evidence additions (EVIDENCE_ADDED events). Staff decisions echo it',
+  })
+  evidenceRevision!: number;
+
+  @ApiPropertyOptional({
+    description:
+      'What the Manager asked for, while the status is NEED_MORE_INFO',
+  })
+  requiredInfo?: string;
 }
 
 export class ClaimQueueItemDto {
@@ -257,13 +481,18 @@ export class ClaimQueueItemDto {
 
   @ApiPropertyOptional()
   latestEvidenceNote?: string;
+
+  @ApiProperty({
+    description: 'Echo it as expectedEvidenceRevision on AFTER-007/008',
+  })
+  evidenceRevision!: number;
 }
 
 export class TriagedClaimDto {
   @ApiProperty({ format: 'uuid' })
   claimId!: string;
 
-  @ApiProperty({ enum: ['TRIAGE_PENDING'] })
+  @ApiProperty({ enum: ['DECISION_PENDING'] })
   status!: string;
 
   @ApiProperty({ enum: PHYSICAL_CLAIM_TYPES })
@@ -271,4 +500,86 @@ export class TriagedClaimDto {
 
   @ApiProperty({ format: 'date-time' })
   triagedAt!: string;
+}
+
+export class DecidedClaimDto {
+  @ApiProperty({ format: 'uuid' })
+  claimId!: string;
+
+  @ApiProperty({ enum: CLAIM_STATUSES })
+  status!: string;
+
+  @ApiProperty({ enum: PHYSICAL_CLAIM_TYPES })
+  claimType!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  decisionId!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  decidedAt!: string;
+}
+
+class ClaimWarrantyEligibilityDto {
+  @ApiProperty({ format: 'date-time' })
+  until!: string;
+
+  @ApiProperty()
+  coveredAtSubmission!: boolean;
+}
+
+class ClaimDirectReturnEligibilityDto {
+  @ApiProperty({ format: 'date-time' })
+  until!: string;
+
+  @ApiProperty()
+  openAtSubmission!: boolean;
+}
+
+class ClaimPlanPeriodDto {
+  @ApiProperty({ format: 'date-time' })
+  startsAt!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  endsAt!: string;
+
+  @ApiProperty()
+  used!: number;
+
+  @ApiProperty()
+  limit!: number;
+}
+
+class ClaimPlanEligibilityDto {
+  @ApiProperty()
+  planCode!: string;
+
+  @ApiProperty()
+  status!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  endsAt?: string;
+
+  @ApiPropertyOptional({ type: ClaimPlanPeriodDto })
+  currentPeriod?: ClaimPlanPeriodDto;
+
+  @ApiProperty()
+  usableAtSubmission!: boolean;
+}
+
+export class ClaimEligibilityDto {
+  @ApiProperty({ format: 'date-time' })
+  handedOverAt!: string;
+
+  @ApiProperty({ type: ClaimWarrantyEligibilityDto })
+  warranty!: ClaimWarrantyEligibilityDto;
+
+  @ApiProperty({ type: ClaimDirectReturnEligibilityDto })
+  directReturn!: ClaimDirectReturnEligibilityDto;
+
+  @ApiProperty({
+    type: ClaimPlanEligibilityDto,
+    nullable: true,
+    description: 'null when the ring has no maintenance plan',
+  })
+  plan!: ClaimPlanEligibilityDto | null;
 }

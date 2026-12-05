@@ -13,6 +13,11 @@ service AfterSalesClaimsService {
   rpc AddOwnClaimEvidence (AddOwnClaimEvidenceRequest) returns (AddOwnClaimEvidenceResponse);
   rpc ListClaimTriageQueue (ListClaimTriageQueueRequest) returns (ListClaimTriageQueueResponse);
   rpc TriageClaim (TriageClaimRequest) returns (TriageClaimResponse);
+  rpc DecideClaim (DecideClaimRequest) returns (DecideClaimResponse);
+  rpc GetClaimEligibility (GetClaimEligibilityRequest) returns (ClaimEligibility);
+  rpc SubmitClaimOnBehalf (SubmitClaimOnBehalfRequest) returns (SubmitOwnClaimResponse);
+  rpc CancelOwnClaim (CancelOwnClaimRequest) returns (CancelOwnClaimResponse);
+  rpc InitiateClaimEvidenceUpload (InitiateClaimEvidenceUploadRequest) returns (InitiateClaimEvidenceUploadResponse);
 }
 
 message SubmitOwnClaimRequest {
@@ -28,11 +33,57 @@ message SubmitOwnClaimRequest {
   optional string evidence_note = 10;
 }
 
+message SubmitClaimOnBehalfRequest {
+  // Store staff (USER actor). The requester is the order owner, resolved by the service.
+  memora.common.v1.VerifiedActor actor = 1;
+  string request_id = 2;
+  string order_id = 3;
+  string ring_item_id = 4;
+  string claim_type = 5;
+  string issue_category = 6;
+  string description = 7;
+  optional string discovered_at = 8;
+  optional string requested_resolution = 9;
+  optional string evidence_note = 10;
+  string customer_verification_note = 11;
+}
+
 message SubmitOwnClaimResponse {
   string claim_id = 1;
   string claim_no = 2;
+  // SUBMITTED is moved straight to DECISION_PENDING by automatic triage.
   string status = 3;
   string submitted_at = 4;
+  ClaimEligibilityPreview eligibility = 5;
+}
+
+message CancelOwnClaimRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  optional string reason = 4;
+}
+
+message CancelOwnClaimResponse {
+  string claim_id = 1;
+  string status = 2;
+  string cancelled_at = 3;
+}
+
+message InitiateClaimEvidenceUploadRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  // Becomes the upload id; repeating it signs the same object key again.
+  string request_id = 3;
+  string content_type = 4;
+  int32 byte_size = 5;
+}
+
+message InitiateClaimEvidenceUploadResponse {
+  string upload_id = 1;
+  string upload_url = 2;
+  map<string, string> upload_headers = 3;
+  string expires_at = 4;
 }
 
 message ClaimActorRequest {
@@ -69,10 +120,20 @@ message ClaimStatusEntry {
   string occurred_at = 2;
 }
 
+message ClaimEvidencePhoto {
+  string upload_id = 1;
+  string content_type = 2;
+  // Presigned GET URL (300 s). Object keys never leave the service.
+  string url = 3;
+  string expires_at = 4;
+}
+
 message ClaimEvidenceNote {
   string evidence_id = 1;
+  // Empty when the evidence has photos only.
   string evidence_note = 2;
   string created_at = 3;
+  repeated ClaimEvidencePhoto photos = 4;
 }
 
 message ClaimEligibilityPreview {
@@ -93,18 +154,25 @@ message OwnClaimDetails {
   repeated ClaimStatusEntry timeline = 7;
   repeated ClaimEvidenceNote evidence = 8;
   ClaimEligibilityPreview eligibility = 9;
+  // Number of EVIDENCE_ADDED events. Staff decisions echo it to detect late evidence.
+  int32 evidence_revision = 10;
+  // What the Manager asked for, while the claim is NEED_MORE_INFO.
+  optional string required_info = 11;
 }
 
 message AddOwnClaimEvidenceRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string claim_id = 2;
   string request_id = 3;
+  // Empty when only photos are sent.
   string evidence_note = 4;
+  repeated string upload_ids = 5;
 }
 
 message AddOwnClaimEvidenceResponse {
   string evidence_id = 1;
   string created_at = 2;
+  int32 evidence_revision = 3;
 }
 
 message ListClaimTriageQueueRequest {
@@ -120,6 +188,7 @@ message ClaimTriageQueueItem {
   string issue_category = 2;
   string description = 3;
   optional string latest_evidence_note = 4;
+  int32 evidence_revision = 5;
 }
 
 message ListClaimTriageQueueResponse {
@@ -134,6 +203,65 @@ message TriageClaimRequest {
   string claim_id = 2;
   string proposed_claim_type = 3;
   string reason = 4;
+  int32 expected_evidence_revision = 5;
+}
+
+message DecideClaimRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  int32 expected_evidence_revision = 4;
+  string decision = 5;
+  string reason = 6;
+  optional string policy_basis = 7;
+  optional string required_info = 8;
+}
+
+message DecideClaimResponse {
+  string claim_id = 1;
+  string status = 2;
+  string claim_type = 3;
+  string decision_id = 4;
+  string decided_at = 5;
+}
+
+message GetClaimEligibilityRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  // Set by the Gateway only on the Manager route (CLAIM_DECIDE): any claim, no ownership check.
+  bool admin_scope = 3;
+}
+
+message ClaimWarrantyEligibility {
+  string until = 1;
+  bool covered_at_submission = 2;
+}
+
+message ClaimDirectReturnEligibility {
+  string until = 1;
+  bool open_at_submission = 2;
+}
+
+message ClaimPlanPeriod {
+  string starts_at = 1;
+  string ends_at = 2;
+  int32 used = 3;
+  int32 limit = 4;
+}
+
+message ClaimPlanEligibility {
+  string plan_code = 1;
+  string status = 2;
+  optional string ends_at = 3;
+  optional ClaimPlanPeriod current_period = 4;
+  bool usable_at_submission = 5;
+}
+
+message ClaimEligibility {
+  string handed_over_at = 1;
+  ClaimWarrantyEligibility warranty = 2;
+  ClaimDirectReturnEligibility direct_return = 3;
+  optional ClaimPlanEligibility plan = 4;
 }
 
 message TriageClaimResponse {
