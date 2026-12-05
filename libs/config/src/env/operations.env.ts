@@ -199,6 +199,11 @@ export class OperationsEnvironment extends NodeEnvironment {
   @EnvNonEmptyText(50)
   OPERATIONS_CONSENT_POLICY_VERSION!: string;
 
+  // Privacy notice version shown at checkout (public policies/current API). Default `dev-1` in development only.
+  @Expose()
+  @EnvNonEmptyText(50)
+  OPERATIONS_PRIVACY_NOTICE_VERSION!: string;
+
   // Fingerprint capture (PERSO-005..008, D-P-10).
   @Expose()
   @Transform(({ value }: { value: unknown }) => parseEnvNumber(value))
@@ -337,6 +342,7 @@ export interface OperationsEnv {
   IAM_GRPC_URL: string | undefined;
   IAM_INTERNAL_GRPC_SECRET: string | undefined;
   OPERATIONS_CONSENT_POLICY_VERSION: string;
+  OPERATIONS_PRIVACY_NOTICE_VERSION: string;
   OPERATIONS_CAPTURE_SESSION_TTL_SECONDS: number;
   OPERATIONS_CAPTURE_QUALITY_THRESHOLD: number;
   OPERATIONS_CAPTURE_DEVICE_CODES: string[];
@@ -375,6 +381,10 @@ export function validateOperationsEnv(
       source.NODE_ENV === 'development'
         ? defaultText(source.OPERATIONS_CONSENT_POLICY_VERSION, 'dev-1')
         : source.OPERATIONS_CONSENT_POLICY_VERSION,
+    OPERATIONS_PRIVACY_NOTICE_VERSION:
+      source.NODE_ENV === 'development'
+        ? defaultText(source.OPERATIONS_PRIVACY_NOTICE_VERSION, 'dev-1')
+        : source.OPERATIONS_PRIVACY_NOTICE_VERSION,
     OPERATIONS_CAPTURE_SESSION_TTL_SECONDS: defaultText(
       source.OPERATIONS_CAPTURE_SESSION_TTL_SECONDS,
       '900',
@@ -416,6 +426,8 @@ export function validateOperationsEnv(
     IAM_INTERNAL_GRPC_SECRET: validated.IAM_INTERNAL_GRPC_SECRET,
     OPERATIONS_CONSENT_POLICY_VERSION:
       validated.OPERATIONS_CONSENT_POLICY_VERSION,
+    OPERATIONS_PRIVACY_NOTICE_VERSION:
+      validated.OPERATIONS_PRIVACY_NOTICE_VERSION,
     OPERATIONS_CAPTURE_SESSION_TTL_SECONDS:
       validated.OPERATIONS_CAPTURE_SESSION_TTL_SECONDS,
     OPERATIONS_CAPTURE_QUALITY_THRESHOLD:
@@ -494,6 +506,7 @@ export const operationsConfig = registerAs('operations', () => {
     iamGrpcUrl: env.IAM_GRPC_URL,
     iamInternalGrpcSecret: env.IAM_INTERNAL_GRPC_SECRET,
     consentPolicyVersion: env.OPERATIONS_CONSENT_POLICY_VERSION,
+    privacyNoticeVersion: env.OPERATIONS_PRIVACY_NOTICE_VERSION,
     captureSessionTtlSeconds: env.OPERATIONS_CAPTURE_SESSION_TTL_SECONDS,
     captureQualityThreshold: env.OPERATIONS_CAPTURE_QUALITY_THRESHOLD,
     captureDeviceCodes: env.OPERATIONS_CAPTURE_DEVICE_CODES,

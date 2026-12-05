@@ -1,5 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  SOUNDWAVE_SEGMENT_MS,
+  SOUNDWAVE_WAVECODE_STYLES,
+} from '@app/contracts';
+import {
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -12,7 +17,7 @@ import {
 /**
  * PERSO-016 / PERSO-017 body.
  * FINGERPRINT: surfaceId?, centerUMm (PLANE) or centerAngleDeg (CYLINDER), centerVMm, sizeMm, rotationDeg.
- * SOUNDWAVE: only segmentStartMs. The service decides which fields apply to the package.
+ * SOUNDWAVE: only segmentStartMs and waveStyle, both optional. The service decides which fields apply to the package.
  */
 export class PlacementRequestDto {
   @ApiPropertyOptional({
@@ -55,13 +60,34 @@ export class PlacementRequestDto {
   rotationDeg?: number;
 
   @ApiPropertyOptional({
-    description:
-      'SOUNDWAVE only: must equal the current segment start (change it with PERSO-035).',
+    description: `SOUNDWAVE only: start of this ring's ${SOUNDWAVE_SEGMENT_MS} ms segment. Optional: defaults to the segment of the shared source (PERSO-010 / PERSO-035). Must be >= 0 and segmentStartMs + ${SOUNDWAVE_SEGMENT_MS} must not exceed the audio duration (else SEGMENT_OUT_OF_RANGE).`,
+    minimum: 0,
   })
   @IsOptional()
   @IsInt()
   @Min(0)
   segmentStartMs?: number;
+
+  @ApiPropertyOptional({
+    enum: SOUNDWAVE_WAVECODE_STYLES,
+    description:
+      'SOUNDWAVE only: wave style of this ring. Optional: defaults to the accepted (else current) style of the shared source. A style different from the source default is not blocked by the source-level style lock.',
+  })
+  @IsOptional()
+  @IsIn(SOUNDWAVE_WAVECODE_STYLES)
+  waveStyle?: string;
+}
+
+/** PERSO-016 body: the placement fields plus the optional optimistic-concurrency version id. */
+export class SavePlacementRequestDto extends PlacementRequestDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Ring item version the client is editing. When present and it is not the current version, the call is 409 VERSION_NOT_CURRENT.',
+  })
+  @IsOptional()
+  @IsUUID()
+  expectedVersionId?: string;
 }
 
 export class ApproveDesignRequestDto {
@@ -160,6 +186,12 @@ export class StoredPlacementResponseDto {
 
   @ApiPropertyOptional()
   segmentEndMs?: number;
+
+  @ApiPropertyOptional({
+    enum: SOUNDWAVE_WAVECODE_STYLES,
+    description: 'SOUNDWAVE only: wave style of this ring item version.',
+  })
+  waveStyle?: string;
 
   @ApiProperty({
     description: 'Send it back in PERSO-018 to approve exactly this placement.',

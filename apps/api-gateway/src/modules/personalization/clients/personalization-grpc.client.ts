@@ -17,7 +17,15 @@ import {
   mapGrpcErrorToHttpException,
 } from '@app/common';
 import {
+  PERSONALIZATION_CHANGE_REQUEST_SERVICE_NAME,
   PERSONALIZATION_CONSENT_SERVICE_NAME,
+  PERSONALIZATION_POLICY_SERVICE_NAME,
+  type ChangeRequest,
+  type CreateChangeRequestRequest,
+  type DecideChangeRequestRequest,
+  type ListChangeRequestsRequest,
+  type ListChangeRequestsResponse,
+  type PersonalizationChangeRequestServiceClient,
   PERSONALIZATION_DESIGN_PLACEMENT_SERVICE_NAME,
   PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME,
   type DecideDesignReviewRequest,
@@ -80,6 +88,8 @@ import {
   type ListConsentsResponse,
   type NextCaptureAttemptRequest,
   type PersonalizationConsentServiceClient,
+  type CurrentPolicies,
+  type PersonalizationPolicyServiceClient,
   type PersonalizationFingerprintCaptureServiceClient,
   type PersonalizationSourceServiceClient,
   type RejectCaptureAttemptRequest,
@@ -93,6 +103,12 @@ import {
 
 /** RecordDeviceAttempt: image upload plus the result/end sends (PERSO-045). */
 const DEVICE_ATTEMPT_RPC_TIMEOUT_MS = 15_000;
+
+/**
+ * SavePlacement (PERSO-016) may render a ring's own SoundWave wavecode through the worker
+ * (Operations allows the worker 90 s). Stays under the 100 s Cloudflare edge limit.
+ */
+const SAVE_PLACEMENT_RPC_TIMEOUT_MS = 95_000;
 
 export const OPERATIONS_PERSONALIZATION_GRPC_CLIENT =
   'OPERATIONS_PERSONALIZATION_GRPC_CLIENT';
@@ -128,11 +144,13 @@ export class PersonalizationGrpcClient
   implements OnModuleInit
 {
   private consentService!: PersonalizationConsentServiceClient;
+  private policyService!: PersonalizationPolicyServiceClient;
   private captureService!: PersonalizationFingerprintCaptureServiceClient;
   private sourceService!: PersonalizationSourceServiceClient;
   private soundwaveUploadService!: SoundwaveUploadServiceClient;
   private placementService!: PersonalizationDesignPlacementServiceClient;
   private designReviewService!: PersonalizationDesignReviewServiceClient;
+  private changeRequestService!: PersonalizationChangeRequestServiceClient;
 
   constructor(
     @Inject(OPERATIONS_PERSONALIZATION_GRPC_CLIENT)
@@ -148,6 +166,10 @@ export class PersonalizationGrpcClient
     this.consentService =
       this.grpcClient.getService<PersonalizationConsentServiceClient>(
         PERSONALIZATION_CONSENT_SERVICE_NAME,
+      );
+    this.policyService =
+      this.grpcClient.getService<PersonalizationPolicyServiceClient>(
+        PERSONALIZATION_POLICY_SERVICE_NAME,
       );
     this.captureService =
       this.grpcClient.getService<PersonalizationFingerprintCaptureServiceClient>(
@@ -168,6 +190,10 @@ export class PersonalizationGrpcClient
     this.designReviewService =
       this.grpcClient.getService<PersonalizationDesignReviewServiceClient>(
         PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME,
+      );
+    this.changeRequestService =
+      this.grpcClient.getService<PersonalizationChangeRequestServiceClient>(
+        PERSONALIZATION_CHANGE_REQUEST_SERVICE_NAME,
       );
   }
 
@@ -353,6 +379,12 @@ export class PersonalizationGrpcClient
     );
   }
 
+  getCurrentPolicies(): Promise<CurrentPolicies> {
+    return this.unary((metadata) =>
+      this.policyService.getCurrentPolicies({}, metadata),
+    );
+  }
+
   listFingerprintFrames(): Promise<ListFingerprintFramesResponse> {
     return this.unary((metadata) =>
       this.sourceService.listFingerprintFrames({}, metadata),
@@ -430,8 +462,9 @@ export class PersonalizationGrpcClient
   }
 
   savePlacement(request: SavePlacementRequest): Promise<PlacementView> {
-    return this.unary((metadata) =>
-      this.placementService.savePlacement(request, metadata),
+    return this.unary(
+      (metadata) => this.placementService.savePlacement(request, metadata),
+      SAVE_PLACEMENT_RPC_TIMEOUT_MS,
     );
   }
 
@@ -472,6 +505,30 @@ export class PersonalizationGrpcClient
   ): Promise<DesignTransitionResponse> {
     return this.unary((metadata) =>
       this.designReviewService.decideDesignReview(request, metadata),
+    );
+  }
+
+  createChangeRequest(
+    request: CreateChangeRequestRequest,
+  ): Promise<ChangeRequest> {
+    return this.unary((metadata) =>
+      this.changeRequestService.createChangeRequest(request, metadata),
+    );
+  }
+
+  listChangeRequests(
+    request: ListChangeRequestsRequest,
+  ): Promise<ListChangeRequestsResponse> {
+    return this.unary((metadata) =>
+      this.changeRequestService.listChangeRequests(request, metadata),
+    );
+  }
+
+  decideChangeRequest(
+    request: DecideChangeRequestRequest,
+  ): Promise<ChangeRequest> {
+    return this.unary((metadata) =>
+      this.changeRequestService.decideChangeRequest(request, metadata),
     );
   }
 

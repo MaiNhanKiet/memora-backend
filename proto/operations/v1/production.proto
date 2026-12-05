@@ -347,6 +347,31 @@ message ProductionWorkOrder {
   optional string route_id = 18;
   optional int32 route_version = 19;
   optional string jeweler_id = 20;
+  // Locked engraving of a FINGERPRINT / SOUNDWAVE ring; absent for NONE rings (backlog 1.6).
+  optional ProductionEngraving engraving = 21;
+}
+
+message ProductionEngraving {
+  string source_type = 1; // FINGERPRINT | SOUNDWAVE
+  ProductionEngravingPlacement placement = 2;
+  string placement_hash = 3;
+  string mapping_version = 4;
+  // Presigned GET (300 s) of the locked SVG. Never log it.
+  string svg_url = 5;
+}
+
+message ProductionEngravingPlacement {
+  string surface_id = 1;
+  string surface_type = 2;
+  optional double center_u_mm = 3;
+  optional double center_angle_deg = 4;
+  double center_v_mm = 5;
+  double width_mm = 6;
+  double height_mm = 7;
+  double rotation_deg = 8;
+  optional int32 segment_start_ms = 9;
+  optional int32 segment_end_ms = 10;
+  optional string wave_style = 11;
 }
 
 message ProductionWorkGemstone {

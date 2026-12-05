@@ -17,6 +17,11 @@ import {
   type ResumeProductionExceptionResponse,
 } from '@app/contracts';
 import {
+  ENGRAVING_ASSET_PORT,
+  type EngravingAssetPort,
+} from '../../../personalization/placement/application/engraving-asset.port';
+import { withEngravingUrl } from './work-order-engraving';
+import {
   ORDER_MILESTONES,
   type OrderMilestones,
 } from '../../../shared/order-milestones/order-milestones.port';
@@ -35,6 +40,8 @@ export class WorkOrderManagementUseCases {
     @Inject(WORK_ORDER_REPOSITORY)
     private readonly workOrders: WorkOrderRepository,
     @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
+    @Inject(ENGRAVING_ASSET_PORT)
+    private readonly engraving: EngravingAssetPort,
   ) {}
 
   list(request: ListManagedWorkOrdersRequest) {
@@ -61,11 +68,14 @@ export class WorkOrderManagementUseCases {
     });
   }
 
-  get(workOrderId: string) {
+  async get(workOrderId: string) {
     if (!isUUID(workOrderId)) {
       throw new BadRequestException('Invalid Work Order id');
     }
-    return this.workOrders.getManaged(workOrderId.toLowerCase());
+    return withEngravingUrl(
+      await this.workOrders.getManaged(workOrderId.toLowerCase()),
+      this.engraving,
+    );
   }
 
   async report(

@@ -35,6 +35,25 @@ export class CustomerIdentityRepository {
     });
   }
 
+  /**
+   * Earliest-created active, email-verified guest identity (never linked to a
+   * user) for a contact email. `contact_email` is CITEXT, so equality is
+   * case-insensitive.
+   */
+  findEarliestVerifiedGuestByEmail(
+    contactEmail: string,
+  ): Promise<CustomerIdentity | null> {
+    return this.prisma.customerIdentity.findFirst({
+      where: {
+        contactEmail,
+        userId: null,
+        emailVerifiedAt: { not: null },
+        status: 'ACTIVE',
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+  }
+
   create(
     data: Prisma.CustomerIdentityUncheckedCreateInput,
   ): Promise<CustomerIdentity> {

@@ -45,6 +45,8 @@ export interface ObjectStoragePort {
    * with `ObjectTooLargeError` when the object is larger than `maxBytes`.
    */
   getObject(key: string, maxBytes: number): Promise<Uint8Array | undefined>;
+  /** HEAD check: true when the key exists. Other errors (network, auth) reject. */
+  objectExists(key: string): Promise<boolean>;
   /** Idempotent: deleting a missing key is not an error. */
   deleteObject(key: string): Promise<void>;
 }

@@ -263,6 +263,30 @@ export class ExperienceEnvironment extends NodeEnvironment {
   @IsString()
   @MinLength(1)
   EXPERIENCE_OBJECT_STORAGE_SECRET_ACCESS_KEY?: string;
+
+  // Email notifications (backlog 3.11). All optional: without the Resend key or sender the
+  // notification rows are marked FAILED (EMAIL_NOT_CONFIGURED) instead of being sent.
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf(isPresent)
+  @IsString()
+  @MinLength(8)
+  EXPERIENCE_RESEND_API_KEY?: string;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf(isPresent)
+  @IsString()
+  @MinLength(3)
+  EXPERIENCE_EMAIL_FROM?: string;
+
+  // Absolute web origin used to build links in emails (a relative actionPath is appended).
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf(isPresent)
+  @IsString()
+  @Matches(HTTP_URL_PATTERN, { message: 'must be an absolute http(s) URL' })
+  EXPERIENCE_NOTIFICATION_WEB_BASE_URL?: string;
 }
 
 export const DEFAULT_LIGHTRAG_ANALYZE_TIMEOUT_MS = 5500;
@@ -300,6 +324,9 @@ export interface ExperienceEnv {
   EXPERIENCE_OBJECT_STORAGE_BUCKET?: string;
   EXPERIENCE_OBJECT_STORAGE_ACCESS_KEY_ID?: string;
   EXPERIENCE_OBJECT_STORAGE_SECRET_ACCESS_KEY?: string;
+  EXPERIENCE_RESEND_API_KEY?: string;
+  EXPERIENCE_EMAIL_FROM?: string;
+  EXPERIENCE_NOTIFICATION_WEB_BASE_URL?: string;
 }
 
 export function validateExperienceEnv(
@@ -396,6 +423,10 @@ export function validateExperienceEnv(
       validated.EXPERIENCE_OBJECT_STORAGE_ACCESS_KEY_ID,
     EXPERIENCE_OBJECT_STORAGE_SECRET_ACCESS_KEY:
       validated.EXPERIENCE_OBJECT_STORAGE_SECRET_ACCESS_KEY,
+    EXPERIENCE_RESEND_API_KEY: validated.EXPERIENCE_RESEND_API_KEY,
+    EXPERIENCE_EMAIL_FROM: validated.EXPERIENCE_EMAIL_FROM,
+    EXPERIENCE_NOTIFICATION_WEB_BASE_URL:
+      validated.EXPERIENCE_NOTIFICATION_WEB_BASE_URL?.replace(/\/+$/, ''),
   };
 }
 
@@ -501,6 +532,9 @@ export const experienceConfig = registerAs('experience', () => {
       accessKeyId: env.EXPERIENCE_OBJECT_STORAGE_ACCESS_KEY_ID,
       secretAccessKey: env.EXPERIENCE_OBJECT_STORAGE_SECRET_ACCESS_KEY,
     },
+    resendApiKey: env.EXPERIENCE_RESEND_API_KEY,
+    emailFrom: env.EXPERIENCE_EMAIL_FROM,
+    notificationWebBaseUrl: env.EXPERIENCE_NOTIFICATION_WEB_BASE_URL,
   };
 });
 

@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
+import { ObjectStorageModule } from '../shared/object-storage/object-storage.module';
 import { OrderContextModule } from '../shared/order-context/order-context.module';
+import { SourceProcessingModule } from '../shared/source-processing/source-processing.module';
 import {
   ApproveDesignUseCase,
   SubmitDesignForReviewUseCase,
@@ -10,7 +12,10 @@ import {
   GetDesignReviewUseCase,
   ListDesignReviewsUseCase,
 } from './application/design-review.use-cases';
+import { ENGRAVING_ASSET_PORT } from './application/engraving-asset.port';
+import { EngravingAssetService } from './application/engraving-asset.service';
 import { PlacementSupport } from './application/placement-support';
+import { RingWavecodeService } from './application/ring-wavecode.service';
 import { PLACEMENT_REPOSITORY } from './application/placement.repository';
 import {
   GetPlacementUseCase,
@@ -22,10 +27,11 @@ import { DesignReviewGrpcController } from './presentation/design-review.grpc.co
 import { PlacementGrpcController } from './presentation/placement.grpc.controller';
 
 @Module({
-  imports: [OrderContextModule],
+  imports: [OrderContextModule, SourceProcessingModule, ObjectStorageModule],
   controllers: [PlacementGrpcController, DesignReviewGrpcController],
   providers: [
     PlacementSupport,
+    RingWavecodeService,
     GetPlacementUseCase,
     ValidatePlacementUseCase,
     SavePlacementUseCase,
@@ -36,6 +42,9 @@ import { PlacementGrpcController } from './presentation/placement.grpc.controlle
     GetDesignReviewUseCase,
     DecideDesignReviewUseCase,
     { provide: PLACEMENT_REPOSITORY, useClass: PrismaPlacementRepository },
+    EngravingAssetService,
+    { provide: ENGRAVING_ASSET_PORT, useExisting: EngravingAssetService },
   ],
+  exports: [ENGRAVING_ASSET_PORT],
 })
 export class PlacementModule {}

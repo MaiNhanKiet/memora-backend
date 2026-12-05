@@ -23,7 +23,8 @@ export interface GetPlacementRequest {
 
 /**
  * FINGERPRINT: surfaceId?, centerUMm? (PLANE), centerAngleDeg? (CYLINDER), centerVMm, sizeMm, rotationDeg.
- * SOUNDWAVE: only segmentStartMs; any other field is 400 SOUNDWAVE_TRANSFORM_NOT_ALLOWED.
+ * SOUNDWAVE: only segmentStartMs and waveStyle, both optional (the source's segment and style are
+ * the defaults); any other field is 400 SOUNDWAVE_TRANSFORM_NOT_ALLOWED.
  */
 export interface PlacementInput {
   surfaceId?: string;
@@ -33,6 +34,8 @@ export interface PlacementInput {
   sizeMm?: number;
   rotationDeg?: number;
   segmentStartMs?: number;
+  /** SOUNDWAVE: CLASSIC | HAIRLINE | OSCILLOSCOPE. */
+  waveStyle?: string;
 }
 
 export interface ValidatePlacementRequest {
@@ -47,6 +50,8 @@ export interface SavePlacementRequest {
   orderId: string;
   ringItemId: string;
   placement?: PlacementInput;
+  /** Version the client edits; a different current version is 409 VERSION_NOT_CURRENT. */
+  expectedVersionId?: string;
 }
 
 export interface PlacementViolation {
@@ -94,6 +99,8 @@ export interface StoredPlacement {
   rotationDeg: number;
   segmentStartMs?: number;
   segmentEndMs?: number;
+  /** SOUNDWAVE only. */
+  waveStyle?: string;
   placementHash: string;
   /** ISO-8601 UTC. */
   updatedAt: string;

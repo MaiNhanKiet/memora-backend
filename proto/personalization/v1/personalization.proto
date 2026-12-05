@@ -13,6 +13,18 @@ service ConsentService {
   rpc RevokeConsent (RevokeConsentRequest) returns (Consent);
 }
 
+// Public read (no actor). The versions come from the Operations env; the policy text is kept by the FE per version.
+service PolicyService {
+  rpc GetCurrentPolicies (GetCurrentPoliciesRequest) returns (CurrentPolicies);
+}
+
+message GetCurrentPoliciesRequest {}
+
+message CurrentPolicies {
+  string consent_policy_version = 1;
+  string privacy_notice_version = 2;
+}
+
 // PERSO-005/006/008 (approved 2026-11-15). The Gateway checks SOURCE_CAPTURE.
 // Device attempts (PERSO-007) arrive over MQTT inside Operations, or over the USB bridge
 // RPCs below (PERSO-044..046).
@@ -561,7 +573,8 @@ message GetPlacementRequest {
 }
 
 // Customer input. FINGERPRINT: surface_id? center_u_mm? center_angle_deg? center_v_mm size_mm rotation_deg.
-// SOUNDWAVE: only segment_start_ms; any FINGERPRINT field present is INVALID_ARGUMENT SOUNDWAVE_TRANSFORM_NOT_ALLOWED.
+// SOUNDWAVE: only segment_start_ms and wave_style (both optional: the source's segment and style
+// are the defaults); any FINGERPRINT field present is INVALID_ARGUMENT SOUNDWAVE_TRANSFORM_NOT_ALLOWED.
 message PlacementInput {
   optional string surface_id = 1;
   optional double center_u_mm = 2;
@@ -570,6 +583,8 @@ message PlacementInput {
   optional double size_mm = 5;
   optional double rotation_deg = 6;
   optional int32 segment_start_ms = 7;
+  // SOUNDWAVE: CLASSIC | HAIRLINE | OSCILLOSCOPE.
+  optional string wave_style = 8;
 }
 
 message ValidatePlacementRequest {
@@ -584,6 +599,9 @@ message SavePlacementRequest {
   string order_id = 2;
   string ring_item_id = 3;
   PlacementInput placement = 4;
+  // Optimistic concurrency: the ring item version the client is editing. When set and it is not the
+  // current version, SavePlacement is rejected as 409 VERSION_NOT_CURRENT.
+  optional string expected_version_id = 5;
 }
 
 message PlacementViolation {
@@ -635,6 +653,8 @@ message StoredPlacement {
   string placement_hash = 10;
   // ISO-8601 UTC.
   string updated_at = 11;
+  // SOUNDWAVE only: wave style of this ring item version.
+  optional string wave_style = 12;
 }
 
 message PlacementView {
@@ -745,4 +765,71 @@ message DecideDesignReviewRequest {
   string decision = 3;
   optional string notes = 4;
   string expected_ring_item_version_id = 5;
+}
+
+// PERSO-023..025 (approved 2026-12-04). Design change requests before Lock (D-P-20).
+// PERSO-023: the Gateway checks DESIGN_CHANGE_REQUEST_OWN and fills `actor` (a customer); Operations verifies
+// the order owner and reads the current version from Commerce. PERSO-024/025: DESIGN_CHANGE_APPROVE, the
+// decider is the signed-in user.
+// NOT_FOUND: ORDER_NOT_FOUND, RING_ITEM_NOT_FOUND, CHANGE_REQUEST_NOT_FOUND.
+// ALREADY_EXISTS (Gateway 409): CHANGE_REQUEST_NOT_ALLOWED, ORDER_LOCKED, CHANGE_REQUEST_ALREADY_SUBMITTED,
+// CHANGE_REQUEST_ALREADY_DECIDED, CHANGE_REQUEST_STALE.
+// INVALID_ARGUMENT: INVALID_ORDER_ID, INVALID_RING_ITEM_ID, INVALID_CHANGE_REQUEST_ID, INVALID_REASON,
+// INVALID_REQUESTED_CHANGES, INVALID_STATUS, INVALID_DECISION, NOTES_REQUIRED, INVALID_NOTES.
+// UNAVAILABLE COMMERCE_UNAVAILABLE (503).
+service ChangeRequestService {
+  rpc CreateChangeRequest (CreateChangeRequestRequest) returns (ChangeRequest);
+  rpc ListChangeRequests (ListChangeRequestsRequest) returns (ListChangeRequestsResponse);
+  rpc DecideChangeRequest (DecideChangeRequestRequest) returns (ChangeRequest);
+}
+
+message CreateChangeRequestRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string reason = 4;
+  // JSON text of a non-empty object.
+  string requested_changes_json = 5;
+}
+
+message ChangeRequest {
+  string change_request_id = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string from_version_id = 4;
+  // SUBMITTED | APPLIED | REJECTED
+  string status = 5;
+  string reason = 6;
+  // JSON text of an object.
+  string requested_changes_json = 7;
+  // ISO-8601 UTC.
+  string requested_at = 8;
+  optional string reviewed_by_user_id = 9;
+  optional string reviewed_at = 10;
+  optional string decision_note = 11;
+  optional string created_version_id = 12;
+}
+
+message ListChangeRequestsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // Empty means SUBMITTED.
+  optional string status = 2;
+  optional string order_id = 3;
+  int32 page = 4;
+  int32 limit = 5;
+}
+
+message ListChangeRequestsResponse {
+  repeated ChangeRequest items = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 limit = 4;
+}
+
+message DecideChangeRequestRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string change_request_id = 2;
+  // APPROVE | REJECT
+  string decision = 3;
+  optional string note = 4;
 }

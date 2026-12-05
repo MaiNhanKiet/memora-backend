@@ -1,6 +1,7 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   type GetObjectCommandOutput,
   PutObjectCommand,
   S3Client,
@@ -81,6 +82,20 @@ export class S3ObjectStorageAdapter implements ObjectStoragePort {
     );
   }
 
+  async objectExists(key: string): Promise<boolean> {
+    try {
+      await this.client.send(
+        new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }),
+      );
+      return true;
+    } catch (error: unknown) {
+      if (isMissingObject(error)) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
   async presignGet(
     key: string,
     options: PresignGetOptions,
@@ -152,6 +167,8 @@ export class S3ObjectStorageAdapter implements ObjectStoragePort {
 function isMissingObject(error: unknown): boolean {
   return (
     error instanceof S3ServiceException &&
-    (error.name === 'NoSuchKey' || error.$metadata.httpStatusCode === 404)
+    (error.name === 'NoSuchKey' ||
+      error.name === 'NotFound' ||
+      error.$metadata.httpStatusCode === 404)
   );
 }

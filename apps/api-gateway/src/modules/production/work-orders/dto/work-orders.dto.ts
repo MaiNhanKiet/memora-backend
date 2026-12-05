@@ -249,6 +249,61 @@ export class ProductionGemstoneDto {
   quantity!: number;
 }
 
+export class ProductionEngravingPlacementDto {
+  @ApiProperty({ format: 'uuid' })
+  surfaceId!: string;
+
+  @ApiProperty()
+  surfaceType!: string;
+
+  @ApiPropertyOptional()
+  centerUMm?: number;
+
+  @ApiPropertyOptional()
+  centerAngleDeg?: number;
+
+  @ApiProperty()
+  centerVMm!: number;
+
+  @ApiProperty()
+  widthMm!: number;
+
+  @ApiProperty()
+  heightMm!: number;
+
+  @ApiProperty()
+  rotationDeg!: number;
+
+  @ApiPropertyOptional({ description: 'SOUNDWAVE only' })
+  segmentStartMs?: number;
+
+  @ApiPropertyOptional({ description: 'SOUNDWAVE only' })
+  segmentEndMs?: number;
+
+  @ApiPropertyOptional({ description: 'SOUNDWAVE only' })
+  waveStyle?: string;
+}
+
+export class ProductionEngravingDto {
+  @ApiProperty({ enum: ['FINGERPRINT', 'SOUNDWAVE'] })
+  sourceType!: string;
+
+  @ApiProperty({ type: ProductionEngravingPlacementDto })
+  placement!: ProductionEngravingPlacementDto;
+
+  @ApiProperty({ description: 'sha256 the customer approved' })
+  placementHash!: string;
+
+  @ApiProperty()
+  mappingVersion!: string;
+
+  @ApiProperty({
+    description:
+      'Presigned GET of the locked SVG, valid 300 seconds. Never log or cache it.',
+  })
+  svgUrl!: string;
+}
+
 export class ProductionWorkOrderDto {
   @ApiProperty({ format: 'uuid' })
   workOrderId!: string;
@@ -309,6 +364,13 @@ export class ProductionWorkOrderDto {
 
   @ApiPropertyOptional({ format: 'uuid', description: 'Visible to managers' })
   jewelerId?: string;
+
+  @ApiPropertyOptional({
+    type: ProductionEngravingDto,
+    description:
+      'Locked engraving of a FINGERPRINT / SOUNDWAVE ring; absent for NONE rings',
+  })
+  engraving?: ProductionEngravingDto;
 }
 
 export class AssignedWorkOrdersDto {

@@ -23,6 +23,8 @@
 
 **Đã duyệt 2026-12-04:** (a) thêm cột `wave_style` (VARCHAR, nullable) vào `personalization.personalization_placements` bằng migration Operations, kiểu sóng nằm trong `placement_hash`; (b) giữ PERSO-035 làm đoạn mặc định của nguồn, SHARED chọn đoạn từng nhẫn qua PERSO-016. Migration chỉ chạy lên server khi được cho phép riêng.
 
+**Đã làm 2026-12-05:** migration `20261205090000_personalization_placement_wave_style` thêm cột `personalization_placements.wave_style VARCHAR(20) NULL` (đã áp lên DB server 05/12 sau khi được cho phép). PERSO-016/017 với SOUNDWAVE nhận thêm `segmentStartMs` (mặc định = đoạn của nguồn) và `waveStyle` (mặc định = kiểu đã duyệt/hiện tại của nguồn); sai khoảng thì `SEGMENT_OUT_OF_RANGE`, sai kiểu thì `INVALID_WAVECODE_STYLE` (PERSO-016 trả 422 `PLACEMENT_INVALID:<mã>`, PERSO-017 trả mã trong `violations`). Bỏ `SEGMENT_MISMATCH`. Artwork: nếu (đoạn, kiểu) của nhẫn trùng nguồn thì dùng lại khoá vector của nguồn (không gọi worker); khác thì gọi worker `POST /v1/soundwave/process` (hợp đồng hiện có, không cần sửa worker) với audio dùng chung, đoạn và kiểu của nhẫn, `outputPrefix` = `personalization/soundwave/{orderId}/rings/{ringItemVersionId}/`; khoá lưu vào `vector_asset_key`. Khoá đoạn/kiểu của nguồn (`WAVECODE_STYLE_LOCKED`) chỉ áp cho nguồn, không chặn kiểu riêng của nhẫn vì file của nhẫn nằm ở prefix riêng. `placement_hash` thêm `waveStyle` (chỉ khi có giá trị nên hash cũ giữ nguyên); nhẫn có artwork riêng được PERSO-018 duyệt mà không cần nguồn chấp nhận kiểu. PERSO-015/016 trả `segmentStartMs`, `segmentEndMs`, `waveStyle`. PERSO-035 ghi rõ chỉ đặt đoạn mặc định của nguồn. Lỗi mới: 503 `PROCESSING_WORKER_UNAVAILABLE`, 409 `RING_WAVECODE_FAILED`. Chưa làm: kiểm tra wavecode không trùng (uniqueness theo levels) cho file riêng của nhẫn; dọn file cũ của nhẫn khi đổi lại về nguồn. Chưa chạy worker thật, Postgres, E2E.
+
 **Đã cân nhắc:**
 - (a) Kiểu sóng theo nhẫn lưu ở đâu: **đề xuất** thêm vào `placement_hash`/metadata placement qua cột có sẵn `mapping_version` hoặc mã hoá trong `vector_asset_key` (không migration). Nếu muốn cột riêng `wave_style` thì cần migration nhỏ.
 - (b) Có giữ PERSO-035 hay bỏ hẳn, dồn mọi chọn đoạn về PERSO-016.
@@ -42,6 +44,8 @@
 
 **Đã duyệt 2026-12-04:** dùng danh tính guest tạo sớm nhất cùng email; không viết script gộp.
 
+**Đã làm 2026-12-04:** `finishChallenge` tra danh tính guest đã xác minh cùng email (`contact_email` là CITEXT nên không phân biệt hoa thường), `user_id IS NULL`, `email_verified_at` có giá trị, `status = ACTIVE`, lấy bản tạo sớm nhất (`created_at, id`) để dùng lại; không có thì tạo mới. Thêm `findEarliestVerifiedGuestByEmail` (repository và service) và `guest-identity.service.spec.ts`. Hai lần OTP đầu tiên đồng thời vẫn có thể tạo hai danh tính (không thêm ràng buộc DB), lần sau bản sớm nhất được chọn.
+
 **Đã cân nhắc:**
 - (a) Dữ liệu guest trùng email đã có trên server: chấp nhận "chỉ thấy đơn của danh tính sớm nhất" (đề xuất, vì hiện production gần như chưa có đơn guest), hay viết script gộp đơn (đụng dữ liệu Commerce).
 
@@ -60,6 +64,8 @@
 4. **Nội dung** chính sách (văn bản) không lưu ở BE: FE giữ văn bản theo version (hoặc trang tĩnh), BE chỉ trả version.
 
 **Đã duyệt 2026-12-04:** thêm `GET /api/v1/personalization/policies/current` (công khai) trả hai version từ env Operations; văn bản FE giữ; ORDER-001 kiểm `noticeVersion` bằng env `COMMERCE_PRIVACY_NOTICE_VERSION` (phần Commerce báo Duy).
+
+**Đã làm 2026-12-05:** route công khai `GET /api/v1/personalization/policies/current` (Gateway -> `PolicyService.GetCurrentPolicies` của Operations), trả `{ consentPolicyVersion, privacyNoticeVersion }`, có `Cache-Control: public, max-age=300`. Thêm env `OPERATIONS_PRIVACY_NOTICE_VERSION` (bắt buộc ngoài development như `OPERATIONS_CONSENT_POLICY_VERSION`; đã thêm vào `.env.example`, `deploy/secrets/operations.env.example`, `ci.yml` smoke; server cần đặt biến này trước lần deploy `main` kế tiếp). Chưa làm kiểm tra `noticeVersion` ở Commerce ORDER-001 (env `COMMERCE_PRIVACY_NOTICE_VERSION`): phần này để Duy.
 
 **Đã cân nhắc:**
 - (a) Văn bản chính sách để FE giữ (đề xuất) hay BE lưu và trả nội dung.
