@@ -45,7 +45,7 @@ Mẫu tiếng Việt, văn bản thuần (không HTML), render lúc enqueue: ti�
 
 ## Migration
 
-`apps/experience-service/prisma/migrations/20261205120000_platform_notification_delivery`: thêm `dedupe_key VARCHAR(160)` (nullable), `attempt_count INT NOT NULL DEFAULT 0`, unique index một phần trên `dedupe_key`, index một phần `(status, scheduled_at)` cho `PENDING`. Chưa áp lên server. CHECK baseline đã cho phép `channel='EMAIL'` và các status `PENDING/SENT/READ/FAILED`, không đổi ràng buộc nào.
+`apps/experience-service/prisma/migrations/20261205120000_platform_notification_delivery`: thêm `dedupe_key VARCHAR(160)` (nullable), `attempt_count INT NOT NULL DEFAULT 0`, unique index một phần trên `dedupe_key`, index một phần `(status, scheduled_at)` cho `PENDING`. Đã áp lên DB server 05/12/2026 (`prisma:experience:migrate:deploy`). CHECK baseline đã cho phép `channel='EMAIL'` và các status `PENDING/SENT/READ/FAILED`, không đổi ràng buộc nào.
 
 ## Env (tất cả tùy chọn)
 
