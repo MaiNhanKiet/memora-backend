@@ -63,6 +63,10 @@ import { SOURCE_PROCESSING_TRIGGER } from './source-processing.port';
       },
     },
   ],
-  exports: [SOURCE_PROCESSING_TRIGGER, PROCESSING_WORKER_PORT],
+  exports: [
+    SOURCE_PROCESSING_TRIGGER,
+    PROCESSING_WORKER_PORT,
+    SOURCE_PROCESSING_REPOSITORY,
+  ],
 })
 export class SourceProcessingModule {}

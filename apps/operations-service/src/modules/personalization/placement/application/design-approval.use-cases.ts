@@ -64,6 +64,8 @@ export class ApproveDesignUseCase {
       throw placementErrors.conflict(PlacementReason.PLACEMENT_CHANGED);
     }
 
+    // Before the idempotent branch: a revoked consent is rejected on a retry too.
+    await this.support.requireConsentAccepted(item);
     if (item.versionStatus === 'READY_FOR_REVIEW') {
       const approved = await this.repository.findLatestApprovalHash(
         item.versionId,
@@ -76,7 +78,6 @@ export class ApproveDesignUseCase {
       throw placementErrors.conflict(PlacementReason.VERSION_NOT_EDITABLE);
     }
 
-    await this.support.requireConsentAccepted(item);
     const source = await this.support.resolveSource(item);
     if (stored.sourceId !== source.sourceId) {
       throw placementErrors.conflict(PlacementReason.ARTWORK_NOT_ACCEPTED);

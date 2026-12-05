@@ -24,10 +24,14 @@ export class CustomerIdentitiesService {
     return this.identities.findPrimaryByUserId(userId);
   }
 
-  findEarliestVerifiedGuestByEmail(
+  resolveOrCreateVerifiedGuestByEmail(
     contactEmail: string,
-  ): Promise<CustomerIdentity | null> {
-    return this.identities.findEarliestVerifiedGuestByEmail(contactEmail);
+    newIdentityId: string,
+  ): Promise<CustomerIdentity> {
+    return this.identities.resolveOrCreateVerifiedGuestByEmail(
+      contactEmail,
+      newIdentityId,
+    );
   }
 
   createVerifiedGuest(input: {

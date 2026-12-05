@@ -14,6 +14,7 @@ import {
   ORDER_PERSONALIZATION_CONTEXT_PORT,
   type OrderPersonalizationContextPort,
 } from '../../shared/order-context/order-personalization-context.port';
+import { SourceRingLockGuard } from '../../shared/order-context/source-ring-lock.guard';
 import {
   assertConsentUsable,
   assertOrderOwned,
@@ -56,6 +57,7 @@ export class InitiateSoundwaveUploadUseCase {
     @Inject(OBJECT_STORAGE_PORT) private readonly storage: ObjectStoragePort,
     @Inject(SOUNDWAVE_UPLOAD_CONFIG)
     private readonly config: SoundwaveUploadConfig,
+    private readonly ringLock: SourceRingLockGuard,
   ) {}
 
   async execute(
@@ -94,6 +96,11 @@ export class InitiateSoundwaveUploadUseCase {
       throw soundwaveUploadErrors.alreadyExists(
         SoundwaveUploadReason.SOURCE_ALREADY_UPLOADED,
       );
+    }
+
+    // K4: replacing the recording changes the shared source; refuse early when a ring is past DRAFT.
+    if (consent.personalizationSourceId !== undefined) {
+      await this.ringLock.assertUnlocked(orderId, consent.ringItemIds);
     }
 
     // Signing is local, so a storage failure leaves no row behind.
