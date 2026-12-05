@@ -43,6 +43,14 @@ export function toDesignReviewDetail(
       sourceType: source.sourceType,
       status: source.status,
     })),
+    preview:
+      detail.preview === undefined
+        ? undefined
+        : {
+            svgUrl: detail.preview.svgUrl,
+            expiresInSeconds: detail.preview.expiresInSeconds,
+            matchesCustomerApproval: detail.preview.matchesCustomerApproval,
+          },
   };
 }
 

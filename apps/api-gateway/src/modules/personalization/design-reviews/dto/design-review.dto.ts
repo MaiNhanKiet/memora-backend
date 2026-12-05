@@ -119,6 +119,23 @@ export class DesignReviewSourceResponseDto {
   status!: string;
 }
 
+export class DesignReviewPreviewResponseDto {
+  @ApiProperty({
+    description:
+      'Presigned GET URL of the engraving SVG of this exact version. Short-lived; do not cache or log.',
+  })
+  svgUrl!: string;
+
+  @ApiProperty({ example: 300 })
+  expiresInSeconds!: number;
+
+  @ApiProperty({
+    description:
+      'True when the stored placement hash equals the hash the customer approved.',
+  })
+  matchesCustomerApproval!: boolean;
+}
+
 export class DesignReviewDetailResponseDto extends DesignReviewSummaryResponseDto {
   @ApiProperty({ example: 'SUBMITTED' })
   versionStatus!: string;
@@ -134,10 +151,16 @@ export class DesignReviewDetailResponseDto extends DesignReviewSummaryResponseDt
 
   @ApiProperty({
     type: [DesignReviewSourceResponseDto],
-    description:
-      'Sources bound to the ring item. Load previews through the existing source routes; no images or URLs here.',
+    description: 'Sources bound to the ring item (id, type, status only).',
   })
   sources!: DesignReviewSourceResponseDto[];
+
+  @ApiPropertyOptional({
+    type: DesignReviewPreviewResponseDto,
+    description:
+      'Preview of the engraving under review. Omitted when the version has no stored vector asset or the file is missing.',
+  })
+  preview?: DesignReviewPreviewResponseDto;
 }
 
 export class DecideDesignReviewResponseDto {

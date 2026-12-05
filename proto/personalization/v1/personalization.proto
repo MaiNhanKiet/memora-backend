@@ -756,6 +756,17 @@ message DesignReviewDetail {
   string placement_hash = 9;
   DesignReviewApproval customer_approval = 10;
   repeated DesignReviewSource sources = 11;
+  // Absent when the placement has no vector asset or the object is missing.
+  optional DesignReviewPreview preview = 12;
+}
+
+// Short-lived preview of the exact version under review (never the object key).
+message DesignReviewPreview {
+  // Presigned GET URL of the engraving SVG; must not be logged.
+  string svg_url = 1;
+  int32 expires_in_seconds = 2;
+  // True when the stored placement hash equals the customer approval hash of the review.
+  bool matches_customer_approval = 3;
 }
 
 message DecideDesignReviewRequest {
