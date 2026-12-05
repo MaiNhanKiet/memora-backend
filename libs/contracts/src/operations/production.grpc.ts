@@ -191,6 +191,29 @@ export interface ProductionWorkOrder {
   routeId?: string;
   routeVersion?: number;
   jewelerId?: string;
+  engraving?: ProductionEngraving;
+}
+
+export interface ProductionEngravingPlacement {
+  surfaceId: string;
+  surfaceType: string;
+  centerUMm?: number;
+  centerAngleDeg?: number;
+  centerVMm: number;
+  widthMm: number;
+  heightMm: number;
+  rotationDeg: number;
+  segmentStartMs?: number;
+  segmentEndMs?: number;
+  waveStyle?: string;
+}
+
+export interface ProductionEngraving {
+  sourceType: string;
+  placement: ProductionEngravingPlacement;
+  placementHash: string;
+  mappingVersion: string;
+  svgUrl: string;
 }
 
 export interface ProductionWorkGemstone {

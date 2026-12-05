@@ -1,6 +1,7 @@
 import type {
   CertifiedStoneDecision,
   ProductionMaterialAllocation,
+  ProductionEngraving,
   ProductionOrderRing,
   ProductionWorkOrder,
   ProductionIncidentType,
@@ -10,6 +11,7 @@ import type {
   WorkOrderAssignmentResponse,
   WorkOrderStepResponse,
 } from '@app/contracts';
+import type { LockedEngravingAsset } from '../../../personalization/placement/application/engraving-asset.port';
 import type {
   AllocateProductionMaterialsRequest,
   ConsumeProductionMaterialsRequest,
@@ -33,6 +35,21 @@ export interface ProductionMaterials {
     request: ConsumeProductionMaterialsRequest,
   ): Promise<ProductionMaterialAllocations>;
 }
+
+/** Locked FINGERPRINT / SOUNDWAVE engraving written into the Production Package. */
+export type PackageEngraving = Extract<
+  LockedEngravingAsset,
+  { kind: 'ENGRAVED' }
+>;
+
+/** Engraving as stored; the use case adds the presigned `svgUrl` before it leaves the service. */
+export type StoredEngraving = Omit<ProductionEngraving, 'svgUrl'> & {
+  vectorAssetKey: string;
+};
+
+export type WorkOrderDetailRecord = Omit<ProductionWorkOrder, 'engraving'> & {
+  engraving?: StoredEngraving;
+};
 
 export interface JewelerAuthorization {
   requireEligible(userId: string): Promise<void>;
@@ -144,6 +161,7 @@ export interface WorkOrderRepository {
     ring: ProductionOrderRing,
     routeId: string,
     managerId: string,
+    engraving?: PackageEngraving,
   ): Promise<ProductionPreparation>;
   prepareRemake(
     orderId: string,
@@ -170,11 +188,11 @@ export interface WorkOrderRepository {
     page: number,
     limit: number,
   ): Promise<ListAssignedWorkOrdersResponse>;
-  get(workOrderId: string, jewelerId: string): Promise<ProductionWorkOrder>;
+  get(workOrderId: string, jewelerId: string): Promise<WorkOrderDetailRecord>;
   listManaged(
     filters: Omit<ListManagedWorkOrdersRequest, 'actor'>,
   ): Promise<ListManagedWorkOrdersResponse>;
-  getManaged(workOrderId: string): Promise<ProductionWorkOrder>;
+  getManaged(workOrderId: string): Promise<WorkOrderDetailRecord>;
   getIncidentTarget(
     workOrderId: string,
     jewelerId?: string,

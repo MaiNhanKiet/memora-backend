@@ -68,7 +68,7 @@ export function ApiListWorkOrder() {
 
 export function ApiDetailsWorkOrder() {
   return workOrderDocs(
-    '[PRODU-015] Read an authorized work order, its steps and incidents',
+    '[PRODU-015] Read an authorized work order, its steps, incidents and locked engraving (FINGERPRINT / SOUNDWAVE: placement, hash and a 300 s presigned SVG URL; the response is sent with Cache-Control: no-store)',
     ProductionWorkOrderDto,
   );
 }

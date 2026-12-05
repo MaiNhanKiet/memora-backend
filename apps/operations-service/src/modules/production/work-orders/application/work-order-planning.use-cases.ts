@@ -17,6 +17,11 @@ import type {
   VerifiedActor,
 } from '@app/contracts';
 import {
+  ENGRAVING_ASSET_PORT,
+  type EngravingAssetPort,
+} from '../../../personalization/placement/application/engraving-asset.port';
+import { withEngravingUrl } from './work-order-engraving';
+import {
   ORDER_MILESTONES,
   type OrderMilestones,
 } from '../../../shared/order-milestones/order-milestones.port';
@@ -40,6 +45,8 @@ export class WorkOrderPlanningUseCases {
     @Inject(PRODUCTION_MATERIALS)
     private readonly materials: ProductionMaterials,
     @Inject(JEWELER_AUTHORIZATION) private readonly iam: JewelerAuthorization,
+    @Inject(ENGRAVING_ASSET_PORT)
+    private readonly engraving: EngravingAssetPort,
   ) {}
 
   async create(request: CreateWorkOrderRequest, managerId: string) {
@@ -56,12 +63,19 @@ export class WorkOrderPlanningUseCases {
         'Order must be authorized before creating a Work Order',
       );
     }
+    // 409 ENGRAVING_NOT_APPROVED / ENGRAVING_ASSET_MISSING: no package without its engraving.
+    const locked = await this.engraving.getLockedEngravingAsset({
+      orderId,
+      ringItemId,
+      ringItemVersionId: ring.ringItemVersionId,
+    });
     const input = await this.workOrders.prepare(
       orderId,
       context.finalConfirmationId,
       ring,
       routeId,
       managerId,
+      locked.kind === 'ENGRAVED' ? locked : undefined,
     );
     return this.allocateAndPlan(input, actor, managerId);
   }
@@ -222,9 +236,12 @@ export class WorkOrderPlanningUseCases {
     return this.workOrders.list(jewelerId, status, page, limit);
   }
 
-  get(workOrderId: string, jewelerId: string) {
+  async get(workOrderId: string, jewelerId: string) {
     if (!isUUID(workOrderId))
       throw new BadRequestException('Invalid Work Order id');
-    return this.workOrders.get(workOrderId, jewelerId);
+    return withEngravingUrl(
+      await this.workOrders.get(workOrderId, jewelerId),
+      this.engraving,
+    );
   }
 }
