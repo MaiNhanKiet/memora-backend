@@ -249,16 +249,16 @@ export class GuestIdentityService {
   ): Promise<GuestVerificationProof> {
     // MF01-BR07: the same verified email resumes the earliest verified guest
     // identity (never one linked to an account), so earlier orders stay visible.
-    // Two concurrent first-time verifications may still create two identities;
-    // the earliest-created one wins on later lookups.
-    const reusable =
-      await this.identities.findEarliestVerifiedGuestByEmail(contactEmail);
-    const identityId =
-      reusable !== null &&
-      reusable.userId === null &&
-      reusable.emailVerifiedAt !== null
-        ? reusable.id
-        : randomUUID();
+    // Reached only after claimChallenge accepted the OTP hash, so no identity is
+    // created for an unverified code. Find-or-create runs under a per-email
+    // Postgres advisory lock, so concurrent first-time confirmations for the
+    // same email resolve to one identity. Pre-existing duplicates are not
+    // merged: the earliest-created one wins.
+    const resolved = await this.identities.resolveOrCreateVerifiedGuestByEmail(
+      contactEmail,
+      randomUUID(),
+    );
+    const identityId = resolved.id;
     const attached = await this.store.attachIdentity(challengeId, identityId);
     if (attached === 'conflict') {
       throw new ServiceUnavailableException(
