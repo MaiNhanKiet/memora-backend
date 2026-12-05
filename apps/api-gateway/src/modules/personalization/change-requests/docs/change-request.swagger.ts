@@ -33,7 +33,7 @@ export function ApiCreateChangeRequestDocs() {
   return applyDecorators(
     ApiOperation({
       summary: '[PERSO-023] Ask to change a submitted design before Lock',
-      description: `${CUSTOMER_AUTH} The order must belong to the caller and the ring item to the order. Allowed only while the current ring item version is SUBMITTED or MANAGER_APPROVED (in DRAFT, READY_FOR_REVIEW or CHANGES_REQUESTED the customer edits directly) and the order has no active production design lock. fromVersionId is the current version, read by the server. One SUBMITTED request per ring item.`,
+      description: `${CUSTOMER_AUTH} The order must belong to the caller and the ring item to the order. Allowed only while the current ring item version is SUBMITTED or MANAGER_APPROVED (in DRAFT, READY_FOR_REVIEW or CHANGES_REQUESTED the customer edits directly) and the order has no active production design lock. fromVersionId is the current version, read by the server. One SUBMITTED request per ring item. Applies to FINGERPRINT / SOUNDWAVE ring versions only (SUBMITTED / MANAGER_APPROVED); changing the configuration of an all-NONE (REVIEW_NOT_REQUIRED) order is a Commerce flow, not this API.`,
     }),
     ...common('DESIGN_CHANGE_REQUEST_OWN'),
     ApiBadRequestResponse({
@@ -79,7 +79,7 @@ export function ApiDecideChangeRequestDocs() {
   return applyDecorators(
     ApiOperation({
       summary: '[PERSO-025] Approve or reject a design change request',
-      description: `${MANAGER_AUTH} APPROVE creates the next ring item version in Commerce from fromVersionId (the base becomes SUPERSEDED) and marks the request APPLIED with createdVersionId. REJECT (note required, 1..1000 characters) marks it REJECTED. Only SUBMITTED requests can be decided. Repeating the same decision returns the stored request; the opposite decision is 409. The decider is the signed-in user.`,
+      description: `${MANAGER_AUTH} APPROVE creates the next ring item version in Commerce from fromVersionId (the base becomes SUPERSEDED) and marks the request APPLIED with createdVersionId. REJECT (note required, 1..1000 characters) marks it REJECTED. Only SUBMITTED requests can be decided. Repeating the same decision returns the stored request; the opposite decision is 409. The decider is the signed-in user. APPROVE only opens a new DRAFT version from the current one; it does not apply any payload: the customer then makes the requested change through PERSO-016 (and Commerce flows for configuration). The active Design Lock is re-checked at approval time; a Lock created concurrently after that check is a known, accepted race.`,
     }),
     ...common('DESIGN_CHANGE_APPROVE'),
     ApiBadRequestResponse({

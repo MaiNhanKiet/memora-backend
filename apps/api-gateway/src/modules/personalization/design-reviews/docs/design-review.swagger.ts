@@ -51,7 +51,7 @@ export function ApiGetDesignReviewDocs() {
   return applyDecorators(
     ApiOperation({
       summary: '[PERSO-021] Read one design review',
-      description: `${AUTH} Ids, the stored placement with its hash, the customer approval and the bound sources (id, type, status). Load previews through the existing source routes; this response has no images or signed URLs.`,
+      description: `${AUTH} Ids, the stored placement with its hash, the customer approval and the bound sources (id, type, status) and an optional preview ({ svgUrl, expiresInSeconds: 300, matchesCustomerApproval }): a presigned SVG of the engraving of this exact version, so the Manager can see what they approve without the owner-only artwork routes. preview is omitted when the version has no stored vector asset or the file is missing; matchesCustomerApproval is false when the stored placement hash differs from the customer approval hash. The object key is never returned. Sent with Cache-Control: private, no-store; the URL must not be cached or logged.`,
     }),
     ...common(),
     ApiBadRequestResponse({ description: 'INVALID_REVIEW_ID' }),
@@ -70,7 +70,7 @@ export function ApiDecideDesignReviewDocs() {
   return applyDecorators(
     ApiOperation({
       summary: '[PERSO-022] Approve or request changes on a design',
-      description: `${AUTH} APPROVE moves the version SUBMITTED to MANAGER_APPROVED. REQUEST_CHANGES (notes required, 1..1000 characters) moves it to CHANGES_REQUESTED. The decider is the signed-in user. Repeating the same decision on a version already in that status returns the current state without a second review row.`,
+      description: `${AUTH} APPROVE moves the version SUBMITTED to MANAGER_APPROVED. REQUEST_CHANGES (notes required, 1..1000 characters) moves it to CHANGES_REQUESTED. The decider is the signed-in user. Repeating the same decision on a version already in that status returns the current state without a second review row. Consent is not re-checked here: a consent cannot be revoked (PERSO-003 CONSENT_LOCKED) while a linked ring item's current version is SUBMITTED or MANAGER_APPROVED, so it cannot change between submission and this decision.`,
     }),
     ...common(),
     ApiBadRequestResponse({
