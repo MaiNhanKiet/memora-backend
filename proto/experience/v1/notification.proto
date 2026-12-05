@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package memora.experience.v1;
+
+// Internal only: other services enqueue an email notification (backlog 3.11, phase 1).
+// There is no Gateway route. The caller must use the Experience internal gRPC secret.
+service PlatformNotificationService {
+  rpc EnqueueNotification (EnqueueNotificationRequest) returns (EnqueueNotificationResponse);
+}
+
+message EnqueueNotificationRequest {
+  // Idempotency key chosen by the caller, 1..160 chars of [A-Za-z0-9:._-].
+  string dedupe_key = 1;
+  // One of the stable notification type codes (see libs/contracts notification.grpc.ts).
+  string notification_type = 2;
+  string recipient_email = 3;
+  string recipient_user_id = 4;
+  string recipient_customer_identity_id = 5;
+  string reference_type = 6;
+  string reference_id = 7;
+  // Template variables (at most 20 entries, values up to 500 chars).
+  map<string, string> variables = 8;
+  // ISO-8601. Empty means send now. At most 400 days ahead.
+  string scheduled_at = 9;
+}
+
+message EnqueueNotificationResponse {
+  string notification_id = 1;
+  string status = 2;
+  // False when a row with the same dedupe_key already existed.
+  bool created = 3;
+}
