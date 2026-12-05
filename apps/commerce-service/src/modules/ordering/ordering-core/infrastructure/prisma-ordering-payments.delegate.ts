@@ -340,9 +340,13 @@ export class PrismaOrderingPaymentsDelegate {
       if (!order) throw new NotFoundException('Order not found');
 
       const requiresQuote =
-        order.status === 'AWAITING_P1' || order.status === 'AWAITING_P2';
+        order.status === 'AWAITING_P1' ||
+        order.status === 'AWAITING_P2' ||
+        order.status === 'READY_FOR_HANDOVER';
       if (requiresQuote && !params.expectedQuoteId) {
-        throw new BadRequestException('expectedQuoteId is required for P1/P2');
+        throw new BadRequestException(
+          'expectedQuoteId is required for an order payment',
+        );
       }
       if (
         params.expectedQuoteId &&

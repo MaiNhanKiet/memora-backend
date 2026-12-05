@@ -11,14 +11,13 @@ export class CreateOrderPaymentLinkBodyDto {
   @IsString()
   paymentStage?: string;
 
-  @ApiPropertyOptional({
+  @ApiProperty({
     format: 'uuid',
     description:
-      'Required for DEPOSIT_P1 and MILESTONE_P2. Send the current quote ID shown to the customer.',
+      'ID of the quote shown to the customer for P1, P2, P3, or All-NONE full payment.',
   })
-  @IsOptional()
   @IsUUID()
-  expectedQuoteId?: string;
+  expectedQuoteId!: string;
 
   @ApiPropertyOptional({
     description: 'Client return URL on successful redirect',

@@ -94,6 +94,7 @@ message ProvisionMemoryCardRequest {
   string ring_item_id = 2;
   string owner_customer_identity_id = 3;
   string owner_email = 4;
+  string order_id = 5;
 }
 
 message GetCardByRingItemIdRequest {

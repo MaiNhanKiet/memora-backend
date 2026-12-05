@@ -92,6 +92,7 @@ export interface ActivateCardRequest {
 
 export interface ProvisionMemoryCardRequest {
   actor: VerifiedActor;
+  orderId: string;
   ringItemId: string;
   ownerCustomerIdentityId: string;
   ownerEmail: string;

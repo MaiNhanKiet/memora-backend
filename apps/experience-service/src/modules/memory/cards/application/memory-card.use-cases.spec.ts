@@ -25,6 +25,7 @@ import {
   type MemoryCardWithGrantsRecord,
 } from './memory-card.repository';
 import { MEMORY_ACTIVATION_ELIGIBILITY } from './memory-activation-eligibility.port';
+import { MEMORY_PROVISIONING_RING } from './memory-provisioning-ring.port';
 import { PinHasher } from './pin-hasher';
 
 describe('MemoryCard UseCases', () => {
@@ -49,6 +50,7 @@ describe('MemoryCard UseCases', () => {
   };
 
   const mockEligibility = { isEligible: jest.fn() };
+  const mockProvisioningRings = { find: jest.fn() };
 
   const mockPinHasher = {
     hash: jest
@@ -81,6 +83,7 @@ describe('MemoryCard UseCases', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     mockEligibility.isEligible.mockReset().mockResolvedValue(true);
+    mockProvisioningRings.find.mockReset();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -95,6 +98,7 @@ describe('MemoryCard UseCases', () => {
         { provide: MEMORY_CARD_REPOSITORY, useValue: mockCardRepository },
         { provide: PinHasher, useValue: mockPinHasher },
         { provide: MEMORY_ACTIVATION_ELIGIBILITY, useValue: mockEligibility },
+        { provide: MEMORY_PROVISIONING_RING, useValue: mockProvisioningRings },
       ],
     }).compile();
 
@@ -407,23 +411,79 @@ describe('MemoryCard UseCases', () => {
   });
 
   describe('ProvisionMemoryCardUseCase', () => {
-    it('should provision memory card idempotently', async () => {
-      mockCardRepository.provisionCard.mockResolvedValue(sampleCard);
+    const request = {
+      actor: sampleActor,
+      orderId: '55555555-5555-4555-8555-555555555555',
+      ringItemId: sampleCard.ringItemId,
+      ownerCustomerIdentityId: sampleCard.ownerCustomerIdentityId,
+      ownerEmail: sampleCard.ownerEmail,
+    };
 
-      const res = await provisionMemoryCardUseCase.execute({
-        actor: sampleActor,
-        ringItemId: sampleCard.ringItemId,
-        ownerCustomerIdentityId: sampleCard.ownerCustomerIdentityId,
-        ownerEmail: sampleCard.ownerEmail,
-      });
+    it.each(['FINGERPRINT', 'SOUNDWAVE'])(
+      'provisions an eligible %s ring',
+      async (personalizationPackage) => {
+        mockProvisioningRings.find.mockResolvedValue({
+          personalizationPackage,
+          memoryEnabled: true,
+        });
+        mockCardRepository.provisionCard.mockResolvedValue(sampleCard);
 
-      expect(res.id).toBe(sampleCard.id);
-      expect(res.ringItemId).toBe(sampleCard.ringItemId);
-      expect(mockCardRepository.provisionCard).toHaveBeenCalledWith({
-        ringItemId: sampleCard.ringItemId,
-        ownerCustomerIdentityId: sampleCard.ownerCustomerIdentityId,
-        ownerEmail: sampleCard.ownerEmail,
-      });
+        const res = await provisionMemoryCardUseCase.execute(request);
+
+        expect(mockProvisioningRings.find).toHaveBeenCalledWith({
+          actor: request.actor,
+          orderId: request.orderId,
+          ringItemId: request.ringItemId,
+        });
+
+        expect(res.id).toBe(sampleCard.id);
+        expect(res.ringItemId).toBe(sampleCard.ringItemId);
+        expect(mockCardRepository.provisionCard).toHaveBeenCalledWith({
+          ringItemId: sampleCard.ringItemId,
+          ownerCustomerIdentityId: sampleCard.ownerCustomerIdentityId,
+          ownerEmail: sampleCard.ownerEmail,
+        });
+      },
+    );
+
+    it.each([
+      { personalizationPackage: 'NONE', memoryEnabled: true },
+      { personalizationPackage: 'FINGERPRINT', memoryEnabled: false },
+    ])('rejects ineligible rings before saving a card (%o)', async (item) => {
+      mockProvisioningRings.find.mockResolvedValue(item);
+      await expect(provisionMemoryCardUseCase.execute(request)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mockCardRepository.provisionCard).not.toHaveBeenCalled();
+    });
+
+    it('rejects a caller supplying another customer identity', async () => {
+      await expect(
+        provisionMemoryCardUseCase.execute({
+          ...request,
+          ownerCustomerIdentityId: '66666666-6666-4666-8666-666666666666',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockProvisioningRings.find).not.toHaveBeenCalled();
+      expect(mockCardRepository.provisionCard).not.toHaveBeenCalled();
+    });
+
+    it('rejects a ring outside the verified owner order', async () => {
+      mockProvisioningRings.find.mockResolvedValue(undefined);
+      await expect(provisionMemoryCardUseCase.execute(request)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(mockCardRepository.provisionCard).not.toHaveBeenCalled();
+    });
+
+    it('does not create a card when Commerce verification is unavailable', async () => {
+      mockProvisioningRings.find.mockRejectedValue(
+        new ServiceUnavailableException(),
+      );
+      await expect(provisionMemoryCardUseCase.execute(request)).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+      expect(mockCardRepository.provisionCard).not.toHaveBeenCalled();
     });
   });
 

@@ -42,9 +42,9 @@ export function ApiCreateOrderPaymentLink() {
   return applyDecorators(
     ApiAllowGuest({ verified: true }),
     ApiOperation({
-      summary: '[ORDER-016] Create PayOS payment link for an order (P1/P2/P3)',
+      summary: '[ORDER-016] Create PayOS payment link for an order',
       description:
-        'Creates a PayOS link for the amount due. P1 and P2 require expectedQuoteId from currentQuote.quoteId. P2 collects the balance needed to reach 70% of the accepted Final Quote.',
+        'Send expectedQuoteId from currentQuote.quoteId for P1, P2, P3, and All-NONE full payment. Commerce determines the payment stage and amount due. P2 collects the balance needed to reach 70% of the accepted Final Quote.',
     }),
     ApiParam({
       name: 'orderId',

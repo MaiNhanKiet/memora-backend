@@ -17,6 +17,7 @@ export class CheckoutOrderMemoryOrchestrator {
 
   async provisionCardsForCreatedOrder(
     actor: VerifiedActor,
+    orderId: string,
     items: readonly RingItemSummary[] | undefined,
     recipientEmail?: string,
   ): Promise<void> {
@@ -41,6 +42,7 @@ export class CheckoutOrderMemoryOrchestrator {
         await Promise.race([
           this.memoryClient.provisionMemoryCard({
             actor,
+            orderId,
             ringItemId: item.id,
             ownerCustomerIdentityId,
             ownerEmail,
@@ -104,6 +106,7 @@ export class CheckoutOrderMemoryOrchestrator {
 
       const card = await this.memoryClient.provisionMemoryCard({
         actor,
+        orderId,
         ringItemId,
         ownerCustomerIdentityId: actor.customerIdentityId,
         ownerEmail,

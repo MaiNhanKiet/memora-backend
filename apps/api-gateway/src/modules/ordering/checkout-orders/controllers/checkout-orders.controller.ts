@@ -80,6 +80,7 @@ export class CheckoutOrdersController {
     );
     await this.memoryOrchestrator.provisionCardsForCreatedOrder(
       actor,
+      order.orderId,
       order.items,
       body.recipientEmail,
     );
