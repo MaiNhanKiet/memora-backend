@@ -10,6 +10,7 @@ import type {
   ListCertifiedGemstoneAvailabilityRequest,
   ListCertifiedGemstoneAvailabilityResponse,
 } from '@app/contracts';
+import { isUUID } from 'class-validator';
 import {
   parseJsonRecord,
   toCertifiedGemstoneResponse,
@@ -32,12 +33,26 @@ export class ListCertifiedGemstoneAvailabilityUseCase {
     if (request.status && request.status !== 'AVAILABLE') {
       throw new BadRequestException('Only AVAILABLE gemstones can be listed');
     }
+    const { templateVariantId, slotNumber } = request;
+    if (
+      (templateVariantId !== undefined || slotNumber !== undefined) &&
+      (!isUUID(templateVariantId) ||
+        typeof slotNumber !== 'number' ||
+        !Number.isInteger(slotNumber) ||
+        slotNumber < 0)
+    ) {
+      throw new BadRequestException(
+        'templateVariantId and a valid slotNumber are required together',
+      );
+    }
     const limit = request.limit && request.limit > 0 ? request.limit : 20;
     const offset = request.offset && request.offset >= 0 ? request.offset : 0;
 
     const { items, total } =
       await this.repository.findCertifiedGemstoneAvailability({
         gemstoneOptionId: request.gemstoneOptionId,
+        templateVariantId,
+        slotNumber,
         status: 'AVAILABLE',
         limit,
         offset,
@@ -45,11 +60,25 @@ export class ListCertifiedGemstoneAvailabilityUseCase {
 
     return {
       items: items.map(
-        ({ id, gemstoneOptionId, certificateProvider, status }) => ({
+        ({
           id,
           gemstoneOptionId,
           certificateProvider,
+          certificateNumber,
           status,
+          saleAmount,
+          priceVersionId,
+        }) => ({
+          id,
+          gemstoneOptionId,
+          certificateProvider,
+          certificateNumber,
+          status,
+          ...(saleAmount !== undefined && {
+            saleAmount,
+            priceVersionId,
+            currency: 'VND',
+          }),
         }),
       ),
       total,

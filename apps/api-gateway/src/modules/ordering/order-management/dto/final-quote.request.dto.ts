@@ -17,7 +17,11 @@ export class CreateQuoteLineItemDto {
   @IsUUID('4')
   ringItemId?: string;
 
-  @ApiProperty({ example: 'GOLD_MATERIAL' })
+  @ApiProperty({
+    example: 'RING_BLANK',
+    description:
+      'Catalog component for the ring. Use adjustmentAmount for separate adjustments.',
+  })
   @IsString()
   @IsNotEmpty()
   componentType!: string;
@@ -43,7 +47,11 @@ export class CreateQuoteLineItemDto {
   @Type(() => Number)
   lineAmount!: number;
 
-  @ApiPropertyOptional({ example: 'CATALOG_RULE', default: 'MANUAL' })
+  @ApiPropertyOptional({
+    example: 'PRICE_VERSION',
+    deprecated: true,
+    description: 'Commerce assigns the verified price source.',
+  })
   @IsOptional()
   @IsString()
   priceSourceType?: string;
@@ -109,7 +117,11 @@ export class UpdateQuoteLineItemDto {
   @IsUUID('4')
   ringItemId?: string;
 
-  @ApiProperty({ example: 'GOLD_MATERIAL' })
+  @ApiProperty({
+    example: 'RING_BLANK',
+    description:
+      'Catalog component for the ring. Use adjustmentAmount for separate adjustments.',
+  })
   @IsString()
   @IsNotEmpty()
   componentType!: string;
@@ -135,7 +147,11 @@ export class UpdateQuoteLineItemDto {
   @Type(() => Number)
   lineAmount!: number;
 
-  @ApiPropertyOptional({ example: 'MANUAL' })
+  @ApiPropertyOptional({
+    example: 'PRICE_VERSION',
+    deprecated: true,
+    description: 'Commerce assigns the verified price source.',
+  })
   @IsOptional()
   @IsString()
   priceSourceType?: string;

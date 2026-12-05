@@ -255,6 +255,7 @@ export interface TimelineEventItem {
   description: string;
   occurredAt: string;
   status: string;
+  source: 'RECORDED' | 'DERIVED';
 }
 
 export interface StageGateItem {
@@ -263,6 +264,7 @@ export interface StageGateItem {
   status: string;
   isCurrent: boolean;
   completedAt?: string;
+  source: 'RECORDED' | 'DERIVED';
 }
 
 export interface GetOrderTimelineResponse {
@@ -456,6 +458,7 @@ export interface QuoteMaintenancePlan {
   excludedServices: string[];
   maxCompletedBenefits: number;
   periodMonths: number;
+  durationMonths?: number;
 }
 
 export interface QuoteLineItem {

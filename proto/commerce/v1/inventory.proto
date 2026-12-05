@@ -189,6 +189,9 @@ message CertifiedGemstoneResponse {
   string location_code = 10;
   string received_at = 11;
   string updated_at = 12;
+  optional double sale_amount = 13;
+  optional string price_version_id = 14;
+  optional string currency = 15;
 }
 
 message ListCertifiedGemstoneAvailabilityRequest {
@@ -196,6 +199,8 @@ message ListCertifiedGemstoneAvailabilityRequest {
   string status = 2;
   int32 limit = 3;
   int32 offset = 4;
+  optional string template_variant_id = 5;
+  optional int32 slot_number = 6;
 }
 
 message ListCertifiedGemstoneAvailabilityResponse {

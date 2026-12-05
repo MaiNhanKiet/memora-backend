@@ -579,9 +579,9 @@ async function main(): Promise<void> {
       await upsertPriceVersion(prisma, item.id, amount);
     }
 
-    // D. Maintenance Plan Price (LIFETIME_POLISHING: 500k)
+    // D. Maintenance Plan Price (POLISHING_3Y: 500k)
     const maintenancePrices: Record<string, number> = {
-      LIFETIME_POLISHING: 500000,
+      POLISHING_3Y: 500000,
     };
 
     for (const [planCode, amount] of Object.entries(maintenancePrices)) {

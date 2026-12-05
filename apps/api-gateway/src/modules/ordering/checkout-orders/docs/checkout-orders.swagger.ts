@@ -129,7 +129,7 @@ export function ApiGetOrderTimelineDocs() {
     ApiOperation({
       summary: '[ORDER-004] Get Order Timeline & Production Stage-Gates',
       description:
-        'Returns sequential production milestones (Deposit P1, Sourcing, Design Approval, Milestone P2, Manufacturing, Delivery P3) and historical events.',
+        'Returns historical events and current stage gates. The source is RECORDED for a stored timestamp and DERIVED for a stage inferred from the current order status.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiSuccessResponse({

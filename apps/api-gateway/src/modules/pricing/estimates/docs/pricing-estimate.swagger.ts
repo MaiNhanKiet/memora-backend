@@ -8,7 +8,7 @@ export function ApiEstimatePriceDocs() {
     ApiOperation({
       summary: '[PRICI-001] Estimate configuration price in real-time',
       description:
-        'Calculates real-time price estimation for a configured ring including ring blank, gemstones, personalization package, and resize surcharge',
+        'Estimates the configured ring price, including resize and the selected maintenance plan.',
     }),
     ApiSuccessResponse({
       type: EstimatePriceResponseDto,

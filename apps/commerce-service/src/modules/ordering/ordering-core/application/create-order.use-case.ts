@@ -69,6 +69,12 @@ export class CreateOrderUseCase {
       actor,
       request.checkoutGuestSessionId,
     );
+    const cartId = drafts[0]?.cartId;
+    if (!cartId || drafts.some((draft) => draft.cartId !== cartId)) {
+      throw new BadRequestException(
+        'Select all drafts from the same active cart',
+      );
+    }
     if (
       drafts.some(
         (draft) =>
@@ -158,7 +164,7 @@ export class CreateOrderUseCase {
       ownerCustomerIdentityId: actorId,
       guestEmail: actor.kind === 'USER' ? undefined : request.recipientEmail,
       guestPhone: actor.kind === 'USER' ? undefined : request.recipientPhone,
-      createdFromCartId: drafts[0]?.cartId,
+      createdFromCartId: cartId,
       status: initialStatus,
       sourcePlanMode: resolvedSourcePlanMode,
       preP1NoticeVersion,

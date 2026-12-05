@@ -24,6 +24,7 @@ import type {
   stock_lots,
 } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { findActiveCertifiedGemstonePriceVersions } from '../../../shared/pricing/infrastructure/active-prices';
 import type {
   AllocationRecord,
   CertifiedGemstoneRecord,
@@ -1139,16 +1140,48 @@ export class PrismaInventoryRepository implements InventoryRepository {
 
   async findCertifiedGemstoneAvailability(filter: {
     gemstoneOptionId?: string;
+    templateVariantId?: string;
+    slotNumber?: number;
     status?: string;
     limit: number;
     offset: number;
-  }): Promise<{ items: CertifiedGemstoneRecord[]; total: number }> {
+  }) {
+    const now = new Date();
+    const variant = filter.templateVariantId
+      ? await this.prisma.template_variants.findFirst({
+          where: {
+            id: filter.templateVariantId,
+            status: 'ACTIVE',
+            ring_templates: { status: 'ACTIVE' },
+            materials: { status: 'ACTIVE' },
+          },
+          select: { id: true, ring_template_id: true },
+        })
+      : undefined;
+    if (filter.templateVariantId && !variant)
+      throw new NotFoundException('Template variant not found or not active');
     const where: Prisma.certified_gemstonesWhereInput = {
       ...(filter.gemstoneOptionId
         ? { gemstone_option_id: filter.gemstoneOptionId }
         : {}),
+      ...(variant &&
+        filter.slotNumber !== undefined && {
+          gemstone_options: {
+            status: 'ACTIVE',
+            certified_required: true,
+            template_compatibilities: {
+              some: {
+                template_variant_id: variant.id,
+                gemstone_groups: {
+                  ring_template_id: variant.ring_template_id,
+                  gemstone_slots: { some: { slot_index: filter.slotNumber } },
+                },
+              },
+            },
+          },
+        }),
       ...(filter.status === 'AVAILABLE'
-        ? availableCertifiedGemstones(new Date())
+        ? availableCertifiedGemstones(now)
         : filter.status
           ? { status: filter.status }
           : {}),
@@ -1164,12 +1197,29 @@ export class PrismaInventoryRepository implements InventoryRepository {
       this.prisma.certified_gemstones.count({ where }),
     ]);
 
+    const prices = await findActiveCertifiedGemstonePriceVersions(
+      this.prisma,
+      items.map(({ id }) => id),
+      now,
+    );
     return {
-      items: items.map((g) =>
-        toCertifiedGemstoneRecord(
-          filter.status === 'AVAILABLE' ? { ...g, status: 'AVAILABLE' } : g,
-        ),
-      ),
+      items: items.map((gemstone) => {
+        const price = prices.find(
+          ({ price_items }) =>
+            price_items.certified_gemstone_id === gemstone.id,
+        );
+        return {
+          ...toCertifiedGemstoneRecord(
+            filter.status === 'AVAILABLE'
+              ? { ...gemstone, status: 'AVAILABLE' }
+              : gemstone,
+          ),
+          ...(price && {
+            saleAmount: Number(price.amount),
+            priceVersionId: price.id,
+          }),
+        };
+      }),
       total,
     };
   }

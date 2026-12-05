@@ -142,13 +142,22 @@ export function ApiAbandonCartDocs() {
   return applyDecorators(
     ApiOperation({
       summary: '[DESIG-006] Abandon cart',
-      description: 'Marks current active cart as abandoned.',
+      description:
+        'Abandons the active cart only when its ID matches expectedCartId.',
     }),
     GUEST_HEADER_DOC,
     ApiSuccessResponse({
       type: AbandonCartResponseDto,
       status: 200,
       description: 'Cart marked as abandoned',
+    }),
+    ApiResponse({
+      status: 400,
+      description: 'expectedCartId is missing or invalid',
+    }),
+    ApiResponse({
+      status: 409,
+      description: 'The current cart changed or expired',
     }),
     ApiResponse({ status: 401, description: 'Missing actor identity' }),
   );

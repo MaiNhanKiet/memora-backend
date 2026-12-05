@@ -19,6 +19,7 @@ import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
 import { toActorFromUserOrGuest } from '../../../../common/grpc/verified-actor';
 import { DesignGrpcClient } from '../../clients/design-grpc.client';
 import {
+  AbandonCartBodyDto,
   AddCartItemBodyDto,
   UpdateCartItemBodyDto,
   ValidateCheckoutBodyDto,
@@ -134,10 +135,14 @@ export class CartController {
   @HttpCode(HttpStatus.OK)
   @ApiAbandonCartDocs()
   async abandonCart(
+    @Body() body: AbandonCartBodyDto,
     @CurrentUser() user?: AuthenticatedPrincipal,
     @CurrentGuest() guest?: GatewayGuest,
   ) {
     const actor = toActorFromUserOrGuest(user, guest);
-    return this.designClient.abandonCart({ actor });
+    return this.designClient.abandonCart({
+      actor,
+      expectedCartId: body.expectedCartId,
+    });
   }
 }

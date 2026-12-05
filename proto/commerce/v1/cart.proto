@@ -125,6 +125,7 @@ message ValidateCheckoutResponse {
 
 message AbandonCartRequest {
   memora.common.v1.VerifiedActor actor = 1;
+  string expected_cart_id = 2;
 }
 
 message AbandonCartResponse {

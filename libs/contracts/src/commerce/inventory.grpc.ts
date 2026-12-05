@@ -92,13 +92,19 @@ export interface ListCertifiedGemstoneAvailabilityRequest {
   status?: string;
   limit?: number;
   offset?: number;
+  templateVariantId?: string;
+  slotNumber?: number;
 }
 
 export interface ListCertifiedGemstoneAvailabilityResponse {
-  items: Pick<
+  items: (Pick<
     CertifiedGemstoneResponse,
-    'id' | 'gemstoneOptionId' | 'certificateProvider' | 'status'
-  >[];
+    | 'id'
+    | 'gemstoneOptionId'
+    | 'certificateProvider'
+    | 'certificateNumber'
+    | 'status'
+  > & { saleAmount?: number; currency?: string; priceVersionId?: string })[];
   total: number;
 }
 

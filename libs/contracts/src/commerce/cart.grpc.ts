@@ -112,6 +112,7 @@ export interface ValidateCheckoutResponse {
 
 export interface AbandonCartRequest {
   actor: VerifiedActor;
+  expectedCartId: string;
 }
 
 export interface AbandonCartResponse {

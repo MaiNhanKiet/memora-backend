@@ -133,6 +133,34 @@ describe('Inventory Use Cases', () => {
       ).resolves.toEqual({ items: [expected], total: 1 });
     });
 
+    it('passes the chosen slot and returns sale pricing without internal inventory fields', async () => {
+      const templateVariantId = '11111111-1111-4111-8111-111111111111';
+      const item = {
+        id: 'stone-1',
+        gemstoneOptionId: 'gem-1',
+        certificateProvider: 'GIA',
+        certificateNumber: '1234',
+        saleAmount: 3500000,
+        priceVersionId: 'price-1',
+        status: 'AVAILABLE',
+      };
+      mockRepository.findCertifiedGemstoneAvailability.mockResolvedValue({
+        items: [{ ...item, purchaseCost: 1000000, locationCode: 'store' }],
+        total: 1,
+      });
+      await expect(
+        listCertifiedGemstoneAvailabilityUseCase.execute({
+          templateVariantId,
+          slotNumber: 1,
+        }),
+      ).resolves.toEqual({ items: [{ ...item, currency: 'VND' }], total: 1 });
+      expect(
+        mockRepository.findCertifiedGemstoneAvailability,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({ templateVariantId, slotNumber: 1 }),
+      );
+    });
+
     it('rejects non-available status before reading inventory', async () => {
       await expect(
         listCertifiedGemstoneAvailabilityUseCase.execute({

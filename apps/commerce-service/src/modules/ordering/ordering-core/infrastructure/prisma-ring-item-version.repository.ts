@@ -102,6 +102,7 @@ export class PrismaRingItemVersionRepository implements RingItemVersionRepositor
             ring_item_version_id: created.id,
             gemstone_slot_id: g.gemstone_slot_id,
             gemstone_option_id: g.gemstone_option_id,
+            certified_gemstone_id: g.certified_gemstone_id,
           })),
         });
       }

@@ -2,6 +2,9 @@
 
 import type { Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
+import type { GemstoneSelectionItem } from './cart.grpc';
+
+export const POLISHING_3Y_PLAN_CODE = 'POLISHING_3Y';
 
 export interface EstimatePriceRequest {
   templateVariantId: string;
@@ -9,6 +12,7 @@ export interface EstimatePriceRequest {
   gemstoneOptionIds: string[];
   personalizationPackage: string;
   maintenancePlan?: string;
+  gemstoneConfiguration?: { items: GemstoneSelectionItem[] };
 }
 
 export interface PriceBreakdown {
@@ -22,6 +26,9 @@ export interface PriceBreakdown {
 export interface GemstonePriceLineItem {
   gemstoneOptionId: string;
   price: number;
+  slotNumber?: number;
+  certifiedGemstoneId?: string;
+  priceVersionId?: string;
 }
 
 export interface EstimatePriceResponse {
@@ -30,6 +37,12 @@ export interface EstimatePriceResponse {
   estimatedAt: string;
   breakdown: PriceBreakdown;
   gemstoneLineItems: GemstonePriceLineItem[];
+  priceSources?: {
+    blankPriceVersionId: string;
+    personalizationPriceVersionId?: string;
+    resizeRuleId?: string;
+    maintenancePlanPriceVersionId?: string;
+  };
 }
 
 // Admin Price Items

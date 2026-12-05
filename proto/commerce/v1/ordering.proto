@@ -295,6 +295,7 @@ message TimelineEventItem {
   string description = 3;
   string occurred_at = 4;
   string status = 5;
+  string source = 6; // RECORDED or DERIVED
 }
 
 message StageGateItem {
@@ -303,6 +304,7 @@ message StageGateItem {
   string status = 3; // PENDING, ACTIVE, COMPLETED, SKIPPED
   bool is_current = 4;
   string completed_at = 5;
+  string source = 6; // RECORDED or DERIVED
 }
 
 message GetOrderTimelineResponse {
@@ -511,6 +513,7 @@ message QuoteMaintenancePlan {
   repeated string excluded_services = 4;
   int32 max_completed_benefits = 5;
   int32 period_months = 6;
+  optional int32 duration_months = 7;
 }
 
 message QuoteLineItem {

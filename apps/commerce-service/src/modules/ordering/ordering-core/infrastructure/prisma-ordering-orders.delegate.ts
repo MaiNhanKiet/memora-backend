@@ -11,7 +11,7 @@ import {
   extractMaintenancePlan,
   parseGemstoneSelections,
 } from '../../../design/cart/application/cart.mapper';
-import { resolveGemstoneSelections } from '../../../design/cart/infrastructure/prisma-cart.repository';
+import { resolveGemstoneSelections } from '../../../shared/gemstone-configuration/infrastructure/resolve-gemstone-selections';
 import {
   releaseCertifiedGemstoneAssignments,
   setCertifiedGemstoneAssignments,
@@ -31,6 +31,7 @@ import {
   assertValidOrderStatusTransition,
   resolvePaymentCredit,
 } from '../application/ordering-state';
+import { POLISHING_3Y_POLICY } from '../domain/final-quote-maintenance-plan';
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
   toOrderDetailRecord,
@@ -127,6 +128,7 @@ async function priceDraftForCheckout(
       description: maintenancePlan,
       amount: new Prisma.Decimal(breakdown.maintenancePlanFee),
       price_version_id: pricing.maintenancePlanPriceVersionId,
+      metadata_json: { maintenancePlan: POLISHING_3Y_POLICY },
     });
   }
   const total = quoteLines.reduce(
@@ -152,6 +154,10 @@ export class PrismaOrderingOrdersDelegate {
       where: {
         id: { in: [...draftIds] },
         status: 'IN_CART',
+        carts: {
+          status: 'ACTIVE',
+          OR: [{ expires_at: null }, { expires_at: { gt: new Date() } }],
+        },
       },
       include: {
         carts: {
@@ -201,7 +207,29 @@ export class PrismaOrderingOrdersDelegate {
     const quoteNo = `QUO-${timestamp}-${randomSuffix}`;
 
     const createOrder = async (tx: Prisma.TransactionClient) => {
+      const cartId = params.createdFromCartId;
+      if (
+        !cartId ||
+        params.selectedDrafts.some((draft) => draft.cartId !== cartId)
+      ) {
+        throw new ConflictException(
+          'The selected drafts no longer belong to one cart',
+        );
+      }
+      await tx.$queryRaw`SELECT id FROM design.carts WHERE id = ${cartId}::uuid FOR NO KEY UPDATE`;
       const pricedAt = new Date();
+      const cart = await tx.carts.findFirst({
+        where: {
+          id: cartId,
+          status: 'ACTIVE',
+          OR: [{ expires_at: null }, { expires_at: { gt: pricedAt } }],
+        },
+        select: { id: true },
+      });
+      if (!cart)
+        throw new ConflictException(
+          'The cart has expired or is no longer active',
+        );
       const pricedDrafts = await Promise.all(
         params.selectedDrafts.map((draft) =>
           priceDraftForCheckout(tx, draft, pricedAt),
@@ -210,6 +238,7 @@ export class PrismaOrderingOrdersDelegate {
       const converted = await tx.ring_design_drafts.updateMany({
         where: {
           status: 'IN_CART',
+          cart_id: cartId,
           OR: params.selectedDrafts.map((draft) => ({
             id: draft.id,
             updated_at: draft.updatedAt,

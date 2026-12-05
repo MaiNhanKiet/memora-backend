@@ -1,4 +1,5 @@
 import type { GemstoneSelectionItem } from '@app/contracts';
+import type { ValidatedGemstoneSelection } from '../../../shared/gemstone-configuration/domain/validated-gemstone-selection';
 
 export const CART_REPOSITORY = Symbol('CART_REPOSITORY');
 
@@ -21,6 +22,8 @@ export interface CartDraftRecord {
   readonly guestSessionId?: string;
   readonly cartOwnerUserId?: string;
   readonly cartGuestSessionId?: string;
+  readonly cartStatus?: string;
+  readonly cartExpiresAt?: Date;
   readonly templateVariantId: string;
   readonly targetSize: number;
   readonly personalizationPackage: string;
@@ -72,29 +75,16 @@ export interface UpdateCartDraftInput {
   readonly gemstoneConfigJson?: object;
 }
 
-export type ValidatedGemstoneSelection = {
-  readonly slotId: string;
-  readonly optionId: string;
-} & (
-  | { readonly certifiedGemstoneId?: undefined }
-  | {
-      readonly certifiedGemstoneId: string;
-      readonly priceVersionId: string;
-      readonly certifiedPrice: number;
-    }
-);
-
 export interface CartRepository {
   validateGemstoneSelections(
     variantId: string,
     selections: readonly GemstoneSelectionItem[],
   ): Promise<ValidatedGemstoneSelection[]>;
   findActiveCartByActor(actor: CartActor): Promise<CartRecord | undefined>;
-  createActiveCart(data: {
-    userId?: string;
-    guestSessionId?: string;
-    expiresAt?: Date;
-  }): Promise<CartRecord>;
+  findOrCreateActiveCart(
+    actor: CartActor,
+    expiresAt?: Date,
+  ): Promise<CartRecord>;
   findDraftById(draftId: string): Promise<CartDraftRecord | undefined>;
   createDraft(data: CreateCartDraftInput): Promise<CartDraftRecord>;
   updateDraft(
@@ -102,7 +92,7 @@ export interface CartRepository {
     data: UpdateCartDraftInput,
   ): Promise<CartDraftRecord>;
   deleteDraft(draftId: string): Promise<void>;
-  updateCartStatus(cartId: string, status: string): Promise<void>;
+  abandonActiveCart(actor: CartActor, expectedCartId: string): Promise<boolean>;
   createDesignShareCode(params: {
     draftId: string;
     codeHash: string;
@@ -121,18 +111,9 @@ export async function ensureActiveCart(
   repository: CartRepository,
   actor: CartActor,
 ): Promise<CartRecord> {
-  const existing = await repository.findActiveCartByActor(actor);
-  if (existing) {
-    return existing;
-  }
-
   const expiresAt = actor.guestSessionId
     ? new Date(Date.now() + GUEST_CART_TTL_MS)
     : undefined;
 
-  return repository.createActiveCart({
-    userId: actor.userId,
-    guestSessionId: actor.guestSessionId,
-    expiresAt,
-  });
+  return repository.findOrCreateActiveCart(actor, expiresAt);
 }

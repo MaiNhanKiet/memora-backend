@@ -116,6 +116,11 @@ export interface CreatePricingRuleInput {
 }
 
 export interface PricingEstimateReader {
+  validateGemstoneSelections(
+    variantId: string,
+    selections: readonly GemstoneSelectionItem[],
+    at: Date,
+  ): Promise<ValidatedGemstoneSelection[]>;
   findVariantById(id: string): Promise<PricingVariantRecord | undefined>;
   findActivePriceVersionByVariantId(
     variantId: string,
@@ -194,3 +199,5 @@ export interface PricingRepository extends PricingEstimateReader {
     actorId?: string,
   ): Promise<PricingRuleRecord>;
 }
+import type { GemstoneSelectionItem } from '@app/contracts';
+import type { ValidatedGemstoneSelection } from '../../../shared/gemstone-configuration/domain/validated-gemstone-selection';

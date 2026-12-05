@@ -125,6 +125,7 @@ export class GetOrderTimelineUseCase {
         description: `Đơn hàng ${order.orderNo} được khởi tạo thành công`,
         occurredAt: order.createdAt.toISOString(),
         status: 'COMPLETED',
+        source: 'RECORDED',
       },
     ];
 
@@ -136,6 +137,7 @@ export class GetOrderTimelineUseCase {
           'Khách hàng đã xác nhận điều khoản cá nhân hóa và hiểu rõ chính sách cọc P1',
         occurredAt: order.privacyNoticeAcknowledgedAt.toISOString(),
         status: 'COMPLETED',
+        source: 'RECORDED',
       });
     }
 
@@ -147,6 +149,7 @@ export class GetOrderTimelineUseCase {
           order.cancellationReason || 'Đơn hàng đã được hủy theo yêu cầu',
         occurredAt: order.cancelledAt.toISOString(),
         status: 'CANCELLED',
+        source: 'RECORDED',
       });
     }
 

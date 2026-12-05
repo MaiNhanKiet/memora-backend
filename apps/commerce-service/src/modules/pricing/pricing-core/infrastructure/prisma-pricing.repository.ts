@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import type { EstimatePriceRequest } from '@app/contracts';
+import type {
+  EstimatePriceRequest,
+  GemstoneSelectionItem,
+} from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import type {
   price_items,
@@ -8,6 +11,8 @@ import type {
   template_variants,
 } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { activeAt } from '../../../shared/pricing/infrastructure/active-prices';
+import { resolveGemstoneSelections } from '../../../shared/gemstone-configuration/infrastructure/resolve-gemstone-selections';
 import { EstimatePriceUseCase } from '../application/estimate-price.use-case';
 import type {
   CreatePriceItemInput,
@@ -99,16 +104,6 @@ function toPricingRuleRecord(rule: pricing_rules): PricingRuleRecord {
   };
 }
 
-function activeAt(at: Date) {
-  return {
-    status: 'ACTIVE',
-    AND: [
-      { OR: [{ effective_from: null }, { effective_from: { lte: at } }] },
-      { OR: [{ effective_to: null }, { effective_to: { gt: at } }] },
-    ],
-  };
-}
-
 export function findActiveMaintenancePlanPriceVersion(
   db: Prisma.TransactionClient,
   planCode: string,
@@ -130,6 +125,14 @@ export function findActiveMaintenancePlanPriceVersion(
 
 class PrismaPricingEstimateReader implements PricingEstimateReader {
   constructor(private readonly db: Prisma.TransactionClient) {}
+
+  validateGemstoneSelections(
+    variantId: string,
+    selections: readonly GemstoneSelectionItem[],
+    at: Date,
+  ) {
+    return resolveGemstoneSelections(this.db, variantId, selections, at);
+  }
 
   async findVariantById(id: string): Promise<PricingVariantRecord | undefined> {
     const row = await this.db.template_variants.findFirst({

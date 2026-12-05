@@ -1,8 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { POLISHING_3Y_PLAN_CODE } from '@app/contracts';
 import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -47,12 +49,11 @@ export class UpdateCartItemBodyDto {
   memoryEnabled?: boolean;
 
   @ApiPropertyOptional({
-    description: 'Maintenance plan (NONE, LIFETIME_POLISHING)',
-    enum: ['NONE', 'LIFETIME_POLISHING'],
-    example: 'LIFETIME_POLISHING',
-    default: 'NONE',
+    description: 'Omit to keep the current plan, or use NONE to remove it',
+    enum: ['NONE', POLISHING_3Y_PLAN_CODE],
+    example: POLISHING_3Y_PLAN_CODE,
   })
   @IsOptional()
-  @IsString()
+  @IsIn(['NONE', POLISHING_3Y_PLAN_CODE])
   maintenancePlan?: string;
 }

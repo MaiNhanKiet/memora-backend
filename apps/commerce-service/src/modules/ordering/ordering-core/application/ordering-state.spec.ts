@@ -139,6 +139,13 @@ describe('ordering-state', () => {
       expect(
         gates.find((g) => g.stageCode === 'FINAL_QUOTE_APPROVAL')?.isCurrent,
       ).toBe(true);
+      expect(gates[0]).toMatchObject({
+        source: 'RECORDED',
+        completedAt: '2026-11-25T00:00:00Z',
+      });
+      expect(gates.slice(1).every(({ source }) => source === 'DERIVED')).toBe(
+        true,
+      );
     });
   });
 

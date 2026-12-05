@@ -119,6 +119,7 @@ export function resolveOrderStageGates(
       status: 'COMPLETED',
       isCurrent: false,
       completedAt: createdAtIso,
+      source: 'RECORDED',
     },
     {
       stageCode: 'DEPOSIT_P1',
@@ -129,6 +130,7 @@ export function resolveOrderStageGates(
           ? 'ACTIVE'
           : 'COMPLETED',
       isCurrent: orderStatus === 'AWAITING_P1',
+      source: 'DERIVED',
     },
     {
       stageCode: 'PERSONALIZATION_SOURCE',
@@ -139,6 +141,7 @@ export function resolveOrderStageGates(
           ? 'ACTIVE'
           : 'PENDING',
       isCurrent: orderStatus === 'DESIGN_IN_PROGRESS',
+      source: 'DERIVED',
     },
     {
       stageCode: 'FINAL_QUOTE_APPROVAL',
@@ -159,18 +162,21 @@ export function resolveOrderStageGates(
       isCurrent:
         orderStatus === 'PENDING_FINAL_QUOTE' ||
         orderStatus === 'AWAITING_FINAL_CONFIRMATION',
+      source: 'DERIVED',
     },
     {
       stageCode: 'PRODUCTION',
       stageName: 'Chế tác & Kiểm định chất lượng',
       status: orderStatus === 'IN_PRODUCTION' ? 'ACTIVE' : 'PENDING',
       isCurrent: orderStatus === 'IN_PRODUCTION',
+      source: 'DERIVED',
     },
     {
       stageCode: 'FULFILLMENT',
       stageName: 'Bàn giao / Giao hàng',
       status: orderStatus === 'COMPLETED' ? 'COMPLETED' : 'PENDING',
       isCurrent: orderStatus === 'READY_FOR_HANDOVER',
+      source: 'DERIVED',
     },
   ];
 }

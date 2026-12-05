@@ -1,11 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { POLISHING_3Y_PLAN_CODE } from '@app/contracts';
+import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  ValidateNested,
 } from 'class-validator';
+import { GemstoneSelectionDto } from '../../../design/cart/dto/add-cart-item.request.dto';
 
 export class EstimatePriceBodyDto {
   @ApiProperty({
@@ -33,10 +38,30 @@ export class EstimatePriceBodyDto {
   gemstoneOptionIds?: string[];
 
   @ApiPropertyOptional({
+    type: [GemstoneSelectionDto],
+    description:
+      'Stone selections by slot, including a specific certified stone when required',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => GemstoneSelectionDto)
+  gemstoneSelections?: GemstoneSelectionDto[];
+
+  @ApiPropertyOptional({
     description: 'Personalization package (NONE, FINGERPRINT, SOUNDWAVE)',
     example: 'SOUNDWAVE',
   })
   @IsOptional()
   @IsString()
   personalizationPackage?: string;
+
+  @ApiPropertyOptional({
+    description: 'Maintenance plan selected for this ring',
+    enum: ['NONE', POLISHING_3Y_PLAN_CODE],
+    default: 'NONE',
+  })
+  @IsOptional()
+  @IsIn(['NONE', POLISHING_3Y_PLAN_CODE])
+  maintenancePlan?: string;
 }

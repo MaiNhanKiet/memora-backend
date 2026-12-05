@@ -264,7 +264,9 @@ export async function runPhase1(
   // ---------------------------------------------------------------------------
   // 12. [DESIG-001] GET /api/v1/cart
   // ---------------------------------------------------------------------------
-  const getCartRes = await client.get('/api/v1/cart');
+  const getCartRes = await client.get<{ id?: string; data?: { id?: string } }>(
+    '/api/v1/cart',
+  );
   TestReporter.record({
     code: 'DESIG-001',
     name: 'Lấy thông tin giỏ hàng',
@@ -488,7 +490,7 @@ export async function runPhase1(
   // 21. [DESIG-006] POST /api/v1/cart/abandon
   // ---------------------------------------------------------------------------
   const abandonCartRes = await client.post('/api/v1/cart/abandon', {
-    reason: 'TEST_REFRESH_CART',
+    expectedCartId: getCartRes.data?.data?.id ?? getCartRes.data?.id,
   });
   TestReporter.record({
     code: 'DESIG-006',

@@ -6,8 +6,8 @@ import {
 import type { GemstoneSelectionItem } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import { validateGemstoneSlotSelections } from '../../../catalog/catalog-core/application/gemstone-selection.validation';
-import { availableCertifiedGemstones } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
+import { resolveGemstoneSelections } from '../../../shared/gemstone-configuration/infrastructure/resolve-gemstone-selections';
+import type { ValidatedGemstoneSelection } from '../../../shared/gemstone-configuration/domain/validated-gemstone-selection';
 import type {
   CartActor,
   CartDraftRecord,
@@ -16,151 +16,7 @@ import type {
   CreateCartDraftInput,
   DesignShareCodeRecord,
   UpdateCartDraftInput,
-  ValidatedGemstoneSelection,
 } from '../application/cart.repository';
-
-export async function resolveGemstoneSelections(
-  db: Prisma.TransactionClient,
-  variantId: string,
-  selections: readonly GemstoneSelectionItem[],
-  at = new Date(),
-): Promise<ValidatedGemstoneSelection[]> {
-  const optionIds = selections.map(({ gemstoneOptionId }) =>
-    gemstoneOptionId.toLowerCase(),
-  );
-  const certifiedIds = selections.flatMap(({ certifiedGemstoneId }) =>
-    certifiedGemstoneId ? [certifiedGemstoneId.toLowerCase()] : [],
-  );
-  if (new Set(certifiedIds).size !== certifiedIds.length) {
-    throw new BadRequestException(
-      'A certified gemstone can only be selected once',
-    );
-  }
-  const variant = await db.template_variants.findFirst({
-    where: {
-      id: variantId,
-      status: 'ACTIVE',
-      ring_templates: { status: 'ACTIVE' },
-      materials: { status: 'ACTIVE' },
-    },
-    select: {
-      ring_templates: {
-        select: {
-          gemstone_groups: {
-            select: {
-              id: true,
-              is_required: true,
-              gemstone_slots: { select: { id: true, slot_index: true } },
-            },
-          },
-        },
-      },
-    },
-  });
-  if (!variant)
-    throw new BadRequestException(
-      'The ring template or variant is no longer active',
-    );
-
-  const compatibilities = optionIds.length
-    ? await db.template_compatibilities.findMany({
-        where: {
-          template_variant_id: variantId,
-          gemstone_option_id: { in: optionIds },
-          gemstone_options: { status: 'ACTIVE' },
-        },
-        select: {
-          gemstone_option_id: true,
-          gemstone_group_id: true,
-          gemstone_options: { select: { certified_required: true } },
-        },
-      })
-    : [];
-  const slots = variant.ring_templates.gemstone_groups.flatMap((group) =>
-    group.gemstone_slots.map((slot) => ({
-      id: slot.id,
-      slotIndex: slot.slot_index,
-      gemstoneGroupId: group.id,
-      isRequired: group.is_required,
-    })),
-  );
-  const { slotIds, errors } = validateGemstoneSlotSelections(
-    slots,
-    compatibilities.map((option) => ({
-      gemstoneOptionId: option.gemstone_option_id,
-      gemstoneGroupId: option.gemstone_group_id,
-    })),
-    selections,
-  );
-  if (errors[0]) throw new BadRequestException(errors[0].message);
-
-  const gems = certifiedIds.length
-    ? await db.certified_gemstones.findMany({
-        where: {
-          id: { in: certifiedIds },
-          ...availableCertifiedGemstones(at),
-        },
-        select: { id: true, gemstone_option_id: true },
-      })
-    : [];
-  const prices = certifiedIds.length
-    ? await db.price_versions.findMany({
-        where: {
-          status: 'ACTIVE',
-          currency: 'VND',
-          OR: [{ effective_from: null }, { effective_from: { lte: at } }],
-          AND: [{ OR: [{ effective_to: null }, { effective_to: { gt: at } }] }],
-          price_items: {
-            price_type: 'CERTIFIED_GEMSTONE',
-            certified_gemstone_id: { in: certifiedIds },
-            status: 'ACTIVE',
-          },
-        },
-        select: {
-          id: true,
-          amount: true,
-          price_items: { select: { certified_gemstone_id: true } },
-        },
-      })
-    : [];
-
-  return selections.map(({ gemstoneOptionId, certifiedGemstoneId }, index) => {
-    const optionId = gemstoneOptionId.toLowerCase();
-    const slotId = slotIds[index];
-    const requiresCertificate = compatibilities.some(
-      (option) =>
-        option.gemstone_option_id === optionId &&
-        option.gemstone_options.certified_required,
-    );
-    if (requiresCertificate !== Boolean(certifiedGemstoneId)) {
-      throw new BadRequestException(
-        'Select an exact inventory gemstone only for a certified option',
-      );
-    }
-    if (!certifiedGemstoneId) return { slotId, optionId };
-    const certifiedId = certifiedGemstoneId.toLowerCase();
-    const gem = gems.find(({ id }) => id === certifiedId);
-    if (!gem || gem.gemstone_option_id !== optionId) {
-      throw new ConflictException(
-        'Selected certified gemstone is unavailable or does not match the option',
-      );
-    }
-    const price = prices.find(
-      ({ price_items }) => price_items.certified_gemstone_id === certifiedId,
-    );
-    if (!price)
-      throw new ConflictException(
-        'Selected certified gemstone has no active price',
-      );
-    return {
-      slotId,
-      optionId,
-      certifiedGemstoneId: certifiedId,
-      priceVersionId: price.id,
-      certifiedPrice: Number(price.amount),
-    };
-  });
-}
 
 const VARIANT_INCLUDE = {
   include: {
@@ -169,6 +25,49 @@ const VARIANT_INCLUDE = {
   },
 } as const;
 
+const ACTIVE_CART_INCLUDE = {
+  ring_design_drafts: {
+    where: { status: 'IN_CART' },
+    include: { template_variants: VARIANT_INCLUDE },
+    orderBy: { created_at: 'desc' },
+  },
+} as const;
+
+function cartOwner(actor: CartActor) {
+  if (actor.userId) return { user_id: actor.userId };
+  if (actor.guestSessionId) return { guest_session_id: actor.guestSessionId };
+  throw new BadRequestException('A cart owner is required');
+}
+
+function activeCart(at: Date): Prisma.cartsWhereInput {
+  return {
+    status: 'ACTIVE',
+    OR: [{ expires_at: null }, { expires_at: { gt: at } }],
+  };
+}
+
+async function lockCartOwner(
+  tx: Prisma.TransactionClient,
+  actor: CartActor,
+): Promise<void> {
+  const key = actor.userId
+    ? `cart:user:${actor.userId.toLowerCase()}`
+    : `cart:guest:${actor.guestSessionId}`;
+  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+}
+
+function readActiveCart(
+  tx: Prisma.TransactionClient,
+  actor: CartActor,
+  at: Date,
+) {
+  return tx.carts.findFirst({
+    where: { ...cartOwner(actor), ...activeCart(at) },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    include: ACTIVE_CART_INCLUDE,
+  });
+}
+
 type DraftWithVariantRow = Prisma.ring_design_draftsGetPayload<{
   include: {
     template_variants: typeof VARIANT_INCLUDE;
@@ -176,7 +75,12 @@ type DraftWithVariantRow = Prisma.ring_design_draftsGetPayload<{
 }>;
 
 type DraftRow = DraftWithVariantRow & {
-  carts?: { user_id: string | null; guest_session_id: string | null } | null;
+  carts?: {
+    user_id: string | null;
+    guest_session_id: string | null;
+    status: string;
+    expires_at: Date | null;
+  } | null;
 };
 
 type CartRow = Prisma.cartsGetPayload<{
@@ -197,6 +101,8 @@ function toDraftRecord(row: DraftRow): CartDraftRecord {
     guestSessionId: row.guest_session_id ?? undefined,
     cartOwnerUserId: row.carts?.user_id ?? undefined,
     cartGuestSessionId: row.carts?.guest_session_id ?? undefined,
+    cartStatus: row.carts?.status,
+    cartExpiresAt: row.carts?.expires_at ?? undefined,
     templateVariantId: row.template_variant_id,
     targetSize: Number(row.target_size),
     personalizationPackage: row.personalization_package,
@@ -243,53 +149,34 @@ export class PrismaCartRepository implements CartRepository {
   async findActiveCartByActor(
     actor: CartActor,
   ): Promise<CartRecord | undefined> {
-    const where: Prisma.cartsWhereInput = { status: 'ACTIVE' };
-    if (actor.userId) {
-      where.user_id = actor.userId;
-    } else if (actor.guestSessionId) {
-      where.guest_session_id = actor.guestSessionId;
-    } else {
-      return undefined;
-    }
-
-    const row = await this.prisma.carts.findFirst({
-      where,
-      include: {
-        ring_design_drafts: {
-          where: { status: 'IN_CART' },
-          include: {
-            template_variants: VARIANT_INCLUDE,
-          },
-          orderBy: { created_at: 'desc' },
-        },
-      },
-    });
-
+    const row = await readActiveCart(this.prisma, actor, new Date());
     return row ? toCartRecord(row) : undefined;
   }
 
-  async createActiveCart(data: {
-    userId?: string;
-    guestSessionId?: string;
-    expiresAt?: Date;
-  }): Promise<CartRecord> {
-    const row = await this.prisma.carts.create({
-      data: {
-        user_id: data.userId ?? null,
-        guest_session_id: data.guestSessionId ?? null,
-        status: 'ACTIVE',
-        expires_at: data.expiresAt ?? null,
-      },
-      include: {
-        ring_design_drafts: {
-          include: {
-            template_variants: VARIANT_INCLUDE,
-          },
+  async findOrCreateActiveCart(
+    actor: CartActor,
+    expiresAt?: Date,
+  ): Promise<CartRecord> {
+    const owner = cartOwner(actor);
+    return this.prisma.$transaction(async (tx) => {
+      await lockCartOwner(tx, actor);
+      const now = new Date();
+      await tx.carts.updateMany({
+        where: { ...owner, status: 'ACTIVE', expires_at: { lte: now } },
+        data: { status: 'EXPIRED', updated_at: now },
+      });
+      const existing = await readActiveCart(tx, actor, now);
+      if (existing) return toCartRecord(existing);
+      const created = await tx.carts.create({
+        data: {
+          ...owner,
+          status: 'ACTIVE',
+          expires_at: expiresAt ?? null,
         },
-      },
+        include: ACTIVE_CART_INCLUDE,
+      });
+      return toCartRecord(created);
     });
-
-    return toCartRecord(row);
   }
 
   async findDraftById(draftId: string): Promise<CartDraftRecord | undefined> {
@@ -305,24 +192,39 @@ export class PrismaCartRepository implements CartRepository {
   }
 
   async createDraft(data: CreateCartDraftInput): Promise<CartDraftRecord> {
-    const row = await this.prisma.ring_design_drafts.create({
-      data: {
-        cart_id: data.cartId,
-        owner_user_id: data.ownerUserId ?? null,
-        guest_session_id: data.guestSessionId ?? null,
-        template_variant_id: data.templateVariantId,
-        target_size: data.targetSize,
-        gemstone_config_json: data.gemstoneConfigJson,
-        personalization_package: data.personalizationPackage,
-        memory_enabled: data.memoryEnabled,
-        estimated_price: data.estimatedPrice,
-        currency: data.currency,
-        estimated_price_at: new Date(),
-        status: 'IN_CART',
-      },
-      include: {
-        template_variants: VARIANT_INCLUDE,
-      },
+    const row = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM design.carts WHERE id = ${data.cartId}::uuid FOR NO KEY UPDATE`;
+      const cart = await tx.carts.findFirst({
+        where: {
+          id: data.cartId,
+          ...cartOwner({
+            userId: data.ownerUserId,
+            guestSessionId: data.guestSessionId,
+          }),
+          ...activeCart(new Date()),
+        },
+        select: { id: true },
+      });
+      if (!cart) throw new ConflictException('The cart is no longer active');
+      return tx.ring_design_drafts.create({
+        data: {
+          cart_id: data.cartId,
+          owner_user_id: data.ownerUserId ?? null,
+          guest_session_id: data.guestSessionId ?? null,
+          template_variant_id: data.templateVariantId,
+          target_size: data.targetSize,
+          gemstone_config_json: data.gemstoneConfigJson,
+          personalization_package: data.personalizationPackage,
+          memory_enabled: data.memoryEnabled,
+          estimated_price: data.estimatedPrice,
+          currency: data.currency,
+          estimated_price_at: new Date(),
+          status: 'IN_CART',
+        },
+        include: {
+          template_variants: VARIANT_INCLUDE,
+        },
+      });
     });
 
     return toDraftRecord(row);
@@ -369,10 +271,21 @@ export class PrismaCartRepository implements CartRepository {
     });
   }
 
-  async updateCartStatus(cartId: string, status: string): Promise<void> {
-    await this.prisma.carts.update({
-      where: { id: cartId },
-      data: { status },
+  async abandonActiveCart(
+    actor: CartActor,
+    expectedCartId: string,
+  ): Promise<boolean> {
+    const owner = cartOwner(actor);
+    return this.prisma.$transaction(async (tx) => {
+      await lockCartOwner(tx, actor);
+      const now = new Date();
+      const cart = await readActiveCart(tx, actor, now);
+      if (cart?.id !== expectedCartId) return false;
+      const updated = await tx.carts.updateMany({
+        where: { id: expectedCartId, ...owner, ...activeCart(now) },
+        data: { status: 'ABANDONED', updated_at: now },
+      });
+      return updated.count === 1;
     });
   }
 

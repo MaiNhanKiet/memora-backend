@@ -136,10 +136,18 @@ export interface InventoryRepository {
 
   findCertifiedGemstoneAvailability(filter: {
     gemstoneOptionId?: string;
+    templateVariantId?: string;
+    slotNumber?: number;
     status?: string;
     limit: number;
     offset: number;
-  }): Promise<{ items: CertifiedGemstoneRecord[]; total: number }>;
+  }): Promise<{
+    items: (CertifiedGemstoneRecord & {
+      saleAmount?: number;
+      priceVersionId?: string;
+    })[];
+    total: number;
+  }>;
 
   findCertifiedGemstoneByCode(
     internalCode: string,

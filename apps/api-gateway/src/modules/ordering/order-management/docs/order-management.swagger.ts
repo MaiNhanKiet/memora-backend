@@ -95,7 +95,7 @@ export function ApiCreateFinalQuoteDocs() {
     ApiOperation({
       summary: '[ORDER-011] Create Final Quote Draft (Staff)',
       description:
-        'All current ring item versions must be ready. Send the manually priced lines. Commerce adds the selected maintenance plans and returns the calculated subtotal and total.',
+        'Send the catalog price lines for the current ring item versions. Commerce verifies their prices, adds selected maintenance plans, and calculates the subtotal and total. Use adjustmentAmount for separate adjustments.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiSuccessResponse({
@@ -110,7 +110,7 @@ export function ApiCreateFinalQuoteDocs() {
     ApiResponse({
       status: 409,
       description:
-        'The order or its ring versions are not ready for a final quote',
+        'A catalog line is missing or has changed in price, or the order is not ready for a final quote',
     }),
     unauthorized,
     forbidden('Caller lacks the required permission'),
@@ -124,7 +124,7 @@ export function ApiUpdateFinalQuoteDocs() {
     ApiOperation({
       summary: '[ORDER-012] Update Final Quote Draft (Staff)',
       description:
-        'Allows staff to edit a DRAFT quote. Commerce regenerates maintenance lines when the submitted lines change and recalculates the totals.',
+        'Commerce verifies changed catalog lines in the draft, regenerates selected maintenance plans, and recalculates the totals.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiParam({ name: 'quoteId', description: 'Quote UUID', type: String }),
@@ -140,7 +140,7 @@ export function ApiUpdateFinalQuoteDocs() {
     ApiResponse({
       status: 409,
       description:
-        'The quote is stale or the order or its ring versions are not ready',
+        'The quote or catalog prices have changed, or the order is not ready',
     }),
     unauthorized,
     forbidden('Caller lacks the required permission'),

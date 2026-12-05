@@ -114,6 +114,7 @@ describe('CreateOrderUseCase', () => {
     mockRepository.findDraftsByIds.mockResolvedValue([
       {
         id: 'draft-1',
+        cartId: 'cart-1',
         cartGuestSessionId: validGuestId,
         guestSessionId: validGuestId,
         personalizationPackage: 'FINGERPRINT',
@@ -164,6 +165,7 @@ describe('CreateOrderUseCase', () => {
     mockRepository.findDraftsByIds.mockResolvedValue([
       {
         id: 'draft-1',
+        cartId: 'cart-1',
         cartOwnerUserId: validUserId,
         personalizationPackage: 'NONE',
         memoryEnabled: true,
@@ -180,6 +182,7 @@ describe('CreateOrderUseCase', () => {
     mockRepository.findDraftsByIds.mockResolvedValue([
       {
         id: 'draft-1',
+        cartId: 'cart-1',
         ownerUserId: validUserId,
         personalizationPackage: 'SOUNDWAVE',
       },
@@ -204,6 +207,7 @@ describe('CreateOrderUseCase', () => {
       mockRepository.findDraftsByIds.mockResolvedValue([
         {
           id: 'draft-1',
+          cartId: 'cart-1',
           ownerUserId: validUserId,
           personalizationPackage: 'SOUNDWAVE',
         },
@@ -234,6 +238,30 @@ describe('CreateOrderUseCase', () => {
       );
       expect(mockRepository.createOrderTransaction).not.toHaveBeenCalled();
     });
+  });
+
+  it('rejects drafts spread across two carts owned by the same user', async () => {
+    mockRepository.findDraftsByIds.mockResolvedValue([
+      {
+        id: 'draft-1',
+        cartId: 'cart-1',
+        cartOwnerUserId: validUserId,
+        personalizationPackage: 'NONE',
+      },
+      {
+        id: 'draft-2',
+        cartId: 'cart-2',
+        cartOwnerUserId: validUserId,
+        personalizationPackage: 'NONE',
+      },
+    ]);
+    await expect(
+      useCase.execute({
+        ...basePayload,
+        selectedDraftIds: ['draft-1', 'draft-2'],
+      }),
+    ).rejects.toThrow('Select all drafts from the same active cart');
+    expect(mockRepository.createOrderTransaction).not.toHaveBeenCalled();
   });
 
   it('should create order successfully for personalized ring with AWAITING_P1 and 30% deposit using customerIdentityId', async () => {

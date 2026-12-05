@@ -1,4 +1,8 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import type { CartDraftRecord } from './cart.repository';
 import {
   assertCartMemoryAllowed,
@@ -41,6 +45,7 @@ describe('cart.validation', () => {
       id: 'draft-1',
       cartOwnerUserId: 'user-1',
       cartGuestSessionId: 'guest-1',
+      cartStatus: 'ACTIVE',
       templateVariantId: 'var-1',
       targetSize: 12,
       personalizationPackage: 'NONE',
@@ -90,6 +95,21 @@ describe('cart.validation', () => {
       expect(() =>
         assertDraftOwnership(baseDraft, { userId: 'user-2' }),
       ).toThrow(ForbiddenException);
+    });
+
+    it('rejects drafts from an expired or abandoned cart even for the owner', () => {
+      expect(() =>
+        assertDraftOwnership(
+          { ...baseDraft, cartExpiresAt: new Date(0) },
+          { userId: 'user-1' },
+        ),
+      ).toThrow(ConflictException);
+      expect(() =>
+        assertDraftOwnership(
+          { ...baseDraft, cartStatus: 'ABANDONED' },
+          { userId: 'user-1' },
+        ),
+      ).toThrow(ConflictException);
     });
   });
 });
