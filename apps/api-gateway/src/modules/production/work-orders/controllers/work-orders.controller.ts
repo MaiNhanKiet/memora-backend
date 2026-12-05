@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -125,6 +126,7 @@ export class WorkOrdersController {
   }
 
   @Get('production/work-orders/:workOrderId')
+  @Header('Cache-Control', 'private, no-store')
   @ApiDetailsWorkOrder()
   async details(
     @CurrentUser() user: AuthenticatedPrincipal,

@@ -17,5 +17,6 @@ import { SoundwaveUploadModule } from './soundwave-upload/soundwave-upload.modul
     SourcesModule,
     SoundwaveUploadModule,
   ],
+  exports: [PlacementModule],
 })
 export class PersonalizationModule {}
