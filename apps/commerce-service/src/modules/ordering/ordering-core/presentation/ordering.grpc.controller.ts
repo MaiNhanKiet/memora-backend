@@ -20,6 +20,8 @@ import type {
   GetOrderDeliveryContextRequest,
   GetPickupOrderContextRequest,
   GetPickupOrderContextResponse,
+  GetSoldRingEntitlementContextRequest,
+  GetSoldRingEntitlementContextResponse,
   MarkOrderReadyForHandoverRequest,
   OrderHandoverTransitionResponse,
   ConfirmFinalQuoteRequest,
@@ -184,6 +186,13 @@ export class OrderingGrpcController implements OrderingServiceHandler {
   getOrderDeliveryContext(request: GetOrderDeliveryContextRequest) {
     requireUserActor(parseVerifiedActor(request.actor));
     return this.orderHandover.getDeliveryContext(request.orderId);
+  }
+
+  @GrpcMethod('OrderingService', 'GetSoldRingEntitlementContext')
+  getSoldRingEntitlementContext(
+    request: GetSoldRingEntitlementContextRequest,
+  ): Promise<GetSoldRingEntitlementContextResponse> {
+    return this.orderHandover.getSoldRingEntitlements(request);
   }
 
   @GrpcMethod('OrderingService', 'MarkOrderReadyForHandover')

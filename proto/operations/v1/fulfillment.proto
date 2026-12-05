@@ -116,6 +116,7 @@ message GetFullOrderHandoverForRingItemResponse {
   optional string handover_type = 4;
   repeated HandoverRingVersion items = 5;
   optional string final_confirmation_id = 6;
+  optional string completed_at = 7;
 }
 
 message CreatePickupHandoverSessionRequest {

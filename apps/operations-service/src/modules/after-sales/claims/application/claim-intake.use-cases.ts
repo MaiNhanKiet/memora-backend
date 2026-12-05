@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { addHoChiMinhCalendarMonths } from '@app/common';
 import { createHash } from 'node:crypto';
 import { isISO8601, isUUID } from 'class-validator';
 import {
@@ -31,7 +32,6 @@ import {
   type ClaimSubmission,
 } from './claim-intake.repository';
 
-const HCMC_OFFSET = 7 * 60 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
 const OFFSET_SUFFIX = /T.*(?:Z|[+-]\d{2}:\d{2})$/;
 
@@ -72,13 +72,10 @@ function eligibilityPreview(
 ): ClaimEligibilityPreview {
   const handover = Date.parse(handedOverAt);
   const submitted = Date.parse(submittedAt);
-  const local = new Date(handover + HCMC_OFFSET);
-  const year = local.getUTCFullYear() + 1;
-  const month = local.getUTCMonth();
-  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  const warrantyUntil =
-    local.setUTCFullYear(year, month, Math.min(local.getUTCDate(), lastDay)) -
-    HCMC_OFFSET;
+  const warrantyUntil = addHoChiMinhCalendarMonths(
+    new Date(handover),
+    12,
+  ).getTime();
   const directReturnUntil = handover + 7 * DAY;
   return {
     warrantyUntil: new Date(warrantyUntil).toISOString(),

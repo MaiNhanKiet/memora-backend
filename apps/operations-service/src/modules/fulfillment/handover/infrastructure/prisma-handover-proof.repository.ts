@@ -67,6 +67,7 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
       orderId: proof.orderId,
       handoverId,
       handoverType: 'SALE_PICKUP',
+      completedAt: proof.completedAt.toISOString(),
       finalConfirmationId: proof.finalConfirmationId,
       items: [...proof.items],
     };

@@ -174,6 +174,72 @@ export interface TriageClaimResponse {
   triagedAt: string;
 }
 
+export const PURCHASED_MAINTENANCE_PLAN_STATUSES = [
+  'PENDING',
+  'ACTIVE',
+  'SUSPENDED',
+  'CANCELLED',
+  'EXPIRED',
+] as const;
+export type PurchasedMaintenancePlanStatus =
+  (typeof PURCHASED_MAINTENANCE_PLAN_STATUSES)[number];
+
+export interface PurchasedMaintenancePlan {
+  readonly maintenancePlanId: string;
+  readonly ringItemId: string;
+  readonly planCode: string;
+  readonly planName: string;
+  readonly policyVersion: string;
+  readonly status: PurchasedMaintenancePlanStatus;
+  readonly startsAt?: string;
+  readonly endsAt?: string;
+  readonly activatedAt?: string;
+}
+
+export const CLAIM_MAINTENANCE_ELIGIBILITY_REASONS = [
+  'ELIGIBLE',
+  'PLAN_NOT_AVAILABLE',
+  'PLAN_NOT_ACTIVE',
+  'OUTSIDE_PLAN_PERIOD',
+  'SERVICE_NOT_COVERED',
+  'QUOTA_EXHAUSTED',
+] as const;
+export type ClaimMaintenanceEligibilityReason =
+  (typeof CLAIM_MAINTENANCE_ELIGIBILITY_REASONS)[number];
+
+export interface GetClaimMaintenanceEligibilityRequest extends ClaimActorRequest {
+  readonly serviceCode?: string;
+}
+export interface ClaimMaintenanceEligibilityResponse {
+  readonly claimId: string;
+  readonly ringItemId: string;
+  readonly eligible: boolean;
+  readonly reason: ClaimMaintenanceEligibilityReason;
+  readonly plan?: PurchasedMaintenancePlan;
+  readonly coveredServices?: readonly string[];
+  readonly excludedServices?: readonly string[];
+  readonly periodStartsAt?: string;
+  readonly periodEndsAt?: string;
+  readonly maxBenefits: number;
+  readonly used: number;
+  readonly reserved: number;
+  readonly remaining: number;
+}
+export interface ListPurchasedMaintenancePlansRequest extends ClaimPage {
+  readonly actor: VerifiedActor;
+  readonly ringItemId?: string;
+  readonly planCode?: string;
+  readonly status?: PurchasedMaintenancePlanStatus;
+}
+export interface EnsurePurchasedMaintenancePlanRequest {
+  readonly actor: VerifiedActor;
+  readonly ringItemId: string;
+}
+export interface EnsurePurchasedMaintenancePlanResponse {
+  readonly plan: PurchasedMaintenancePlan;
+  readonly created: boolean;
+}
+
 export interface AfterSalesClaimsServiceClient {
   authorizeClaimQuoteAccess(
     request: AuthorizeClaimQuoteAccessRequest,
@@ -203,6 +269,18 @@ export interface AfterSalesClaimsServiceClient {
     request: ListClaimTriageQueueRequest,
     metadata?: Metadata,
   ): Observable<ClaimPageResult<ClaimTriageQueueItem>>;
+  getClaimMaintenanceEligibility(
+    request: GetClaimMaintenanceEligibilityRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimMaintenanceEligibilityResponse>;
+  listPurchasedMaintenancePlans(
+    request: ListPurchasedMaintenancePlansRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimPageResult<PurchasedMaintenancePlan>>;
+  ensurePurchasedMaintenancePlan(
+    request: EnsurePurchasedMaintenancePlanRequest,
+    metadata?: Metadata,
+  ): Observable<EnsurePurchasedMaintenancePlanResponse>;
   triageClaim(
     request: TriageClaimRequest,
     metadata?: Metadata,

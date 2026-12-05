@@ -3,6 +3,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -28,6 +29,7 @@ import {
   type PickupAppointmentRepository,
 } from '../../appointments/application/pickup-appointment.repository';
 import { PickupCalendar } from '../../appointments/application/pickup-calendar';
+import { MaintenanceUseCases } from '../../../after-sales/maintenance/application/maintenance.use-cases';
 import { FinalQcUseCases } from '../../../production/final-qc/application/final-qc.use-cases';
 import {
   PICKUP_HANDOVER_REPOSITORY,
@@ -38,6 +40,7 @@ import {
 
 @Injectable()
 export class PickupHandoverUseCases {
+  private readonly logger = new Logger(PickupHandoverUseCases.name);
   constructor(
     @Inject(PICKUP_HANDOVER_REPOSITORY)
     private readonly repository: PickupHandoverRepository,
@@ -47,6 +50,7 @@ export class PickupHandoverUseCases {
     @Inject(PICKUP_APPOINTMENTS)
     private readonly appointments: PickupAppointmentRepository,
     private readonly calendar: PickupCalendar,
+    private readonly maintenance: MaintenanceUseCases,
   ) {}
 
   async create(
@@ -190,6 +194,16 @@ export class PickupHandoverUseCases {
       ringItemId: ringItemIds[0].toLowerCase(),
       handoverId: receipt.id,
     });
+    if (status === 'COMPLETED') {
+      try {
+        await this.maintenance.activateAfterPickup(order.orderId, receipt.id);
+      } catch (error: unknown) {
+        this.logger.warn(
+          `Purchased maintenance activation deferred for order ${order.orderId}`,
+          error,
+        );
+      }
+    }
     return {
       handoverId: receipt.id,
       completedAt: receipt.completedAt.toISOString(),
@@ -226,8 +240,34 @@ export class PickupHandoverUseCases {
         !order.pickupBlocked
           ? this.calendar.pickupDates()
           : [],
-      benefitActivationStatus: receipt ? 'PENDING' : undefined,
+      benefitActivationStatus: receipt
+        ? await this.readActivationStatus(
+            order.orderId,
+            order.status,
+            receipt.id,
+          )
+        : undefined,
     };
+  }
+
+  private async readActivationStatus(
+    orderId: string,
+    orderStatus: string,
+    handoverId: string,
+  ) {
+    if (orderStatus !== 'COMPLETED') return 'PENDING';
+    try {
+      return await this.maintenance.getPickupActivationStatus(
+        orderId,
+        handoverId,
+      );
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Could not read maintenance activation for order ${orderId}`,
+        error,
+      );
+      return 'PENDING';
+    }
   }
 
   private async requireCurrentAppointment(session: PickupSession) {

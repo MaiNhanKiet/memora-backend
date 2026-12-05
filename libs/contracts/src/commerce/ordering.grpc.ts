@@ -84,6 +84,30 @@ export interface GetPickupOrderContextResponse {
   orderNumber: string;
   invoiceNumber?: string;
 }
+export interface GetSoldRingEntitlementContextRequest {
+  readonly orderId?: string;
+  readonly ringItemId?: string;
+}
+export interface SoldMaintenancePlan {
+  readonly quoteItemId: string;
+  readonly ringItemId: string;
+  readonly planCode: string;
+  readonly planName: string;
+  readonly policyVersion: string;
+  readonly coveredServices?: readonly string[];
+  readonly excludedServices?: readonly string[];
+  readonly maxCompletedBenefits: number;
+  readonly periodMonths: number;
+  readonly durationMonths?: number;
+}
+export interface GetSoldRingEntitlementContextResponse {
+  readonly orderId: string;
+  readonly finalConfirmationId: string;
+  readonly handedOverAt: string;
+  readonly items: readonly PickupOrderRingVersion[];
+  readonly plans?: readonly SoldMaintenancePlan[];
+}
+
 export interface MarkOrderReadyForHandoverRequest {
   orderId: string;
   finalConfirmationId: string;
@@ -915,6 +939,9 @@ export interface OrderingServiceHandler {
   getPickupOrderContext(
     request: GetPickupOrderContextRequest,
   ): Promise<GetPickupOrderContextResponse>;
+  getSoldRingEntitlementContext(
+    request: GetSoldRingEntitlementContextRequest,
+  ): Promise<GetSoldRingEntitlementContextResponse>;
   getOrderDeliveryContext(
     request: GetOrderDeliveryContextRequest,
   ): Promise<GetOrderDeliveryContextResponse>;
@@ -1009,6 +1036,10 @@ export interface CommerceOrderingServiceClient {
     request: GetPickupOrderContextRequest,
     metadata?: Metadata,
   ): Observable<GetPickupOrderContextResponse>;
+  getSoldRingEntitlementContext(
+    request: GetSoldRingEntitlementContextRequest,
+    metadata?: Metadata,
+  ): Observable<GetSoldRingEntitlementContextResponse>;
   getOrderDeliveryContext(
     request: GetOrderDeliveryContextRequest,
     metadata?: Metadata,

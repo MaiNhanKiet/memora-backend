@@ -4,6 +4,8 @@ import type {
   GetOrderDeliveryContextResponse,
   GetOrderProductionContextResponse,
   GetPickupOrderContextResponse,
+  GetSoldRingEntitlementContextRequest,
+  GetSoldRingEntitlementContextResponse,
   MarkOrderProductionStartedRequest,
   MarkOrderReadyForHandoverRequest,
   OrderHandoverTransitionResponse,
@@ -21,6 +23,9 @@ export interface OrderMilestones {
   getDeliveryContext(
     request: GetOrderDeliveryContextRequest,
   ): Promise<GetOrderDeliveryContextResponse>;
+  getSoldRingEntitlements(
+    request: GetSoldRingEntitlementContextRequest,
+  ): Promise<GetSoldRingEntitlementContextResponse>;
   getProductionContext(
     orderId: string,
   ): Promise<GetOrderProductionContextResponse>;

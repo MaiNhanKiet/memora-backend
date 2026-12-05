@@ -6,6 +6,9 @@ import {
   type AddOwnClaimEvidenceRequest,
   type AfterSalesClaimsServiceClient,
   type ClaimActorRequest,
+  type EnsurePurchasedMaintenancePlanRequest,
+  type GetClaimMaintenanceEligibilityRequest,
+  type ListPurchasedMaintenancePlansRequest,
   type ListClaimTriageQueueRequest,
   type ListOwnClaimsRequest,
   type SubmitOwnClaimRequest,
@@ -61,6 +64,24 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
   listQueue(request: ListClaimTriageQueueRequest) {
     return this.unary((metadata) =>
       this.service.listClaimTriageQueue(request, metadata),
+    );
+  }
+
+  maintenanceEligibility(request: GetClaimMaintenanceEligibilityRequest) {
+    return this.unary((metadata) =>
+      this.service.getClaimMaintenanceEligibility(request, metadata),
+    );
+  }
+
+  listMaintenancePlans(request: ListPurchasedMaintenancePlansRequest) {
+    return this.unary((metadata) =>
+      this.service.listPurchasedMaintenancePlans(request, metadata),
+    );
+  }
+
+  ensureMaintenancePlan(request: EnsurePurchasedMaintenancePlanRequest) {
+    return this.unary((metadata) =>
+      this.service.ensurePurchasedMaintenancePlan(request, metadata),
     );
   }
 

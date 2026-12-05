@@ -12,6 +12,7 @@ import {
   COMMERCE_ORDERING_SERVICE_NAME,
   type CommerceOrderingServiceClient,
   type CompleteOrderAfterHandoverRequest,
+  type GetSoldRingEntitlementContextRequest,
   type GetOrderDeliveryContextRequest,
   type MarkOrderReadyForHandoverRequest,
   type MarkOrderProductionStartedRequest,
@@ -39,6 +40,12 @@ export class CommerceOrderMilestonesClient implements OrderMilestones {
   getDeliveryContext(request: GetOrderDeliveryContextRequest) {
     return this.call(ORDER_CONTEXT_TIMEOUT_MS, (service, metadata) =>
       service.getOrderDeliveryContext(request, metadata),
+    );
+  }
+
+  getSoldRingEntitlements(request: GetSoldRingEntitlementContextRequest) {
+    return this.call(ORDER_CONTEXT_TIMEOUT_MS, (service, metadata) =>
+      service.getSoldRingEntitlementContext(request, metadata),
     );
   }
 

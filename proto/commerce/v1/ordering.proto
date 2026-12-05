@@ -71,6 +71,7 @@ service OrderingService {
   rpc CreateClaimPaymentLink (CreateClaimPaymentLinkRequest) returns (PaymentLinkResponse);
   rpc GetPickupOrderContext (GetPickupOrderContextRequest) returns (GetPickupOrderContextResponse);
   rpc GetOrderDeliveryContext (GetOrderDeliveryContextRequest) returns (GetOrderDeliveryContextResponse);
+  rpc GetSoldRingEntitlementContext (GetSoldRingEntitlementContextRequest) returns (GetSoldRingEntitlementContextResponse);
   rpc MarkOrderReadyForHandover (MarkOrderReadyForHandoverRequest) returns (OrderHandoverTransitionResponse);
   rpc CompleteOrderAfterHandover (CompleteOrderAfterHandoverRequest) returns (OrderHandoverTransitionResponse);
 }
@@ -152,6 +153,30 @@ message GetPickupOrderContextResponse {
   string order_number = 13;
   optional string invoice_number = 14;
 }
+message GetSoldRingEntitlementContextRequest {
+  optional string order_id = 1;
+  optional string ring_item_id = 2;
+}
+message SoldMaintenancePlan {
+  string quote_item_id = 1;
+  string ring_item_id = 2;
+  string plan_code = 3;
+  string plan_name = 4;
+  string policy_version = 5;
+  repeated string covered_services = 6;
+  repeated string excluded_services = 7;
+  int32 max_completed_benefits = 8;
+  int32 period_months = 9;
+  optional int32 duration_months = 10;
+}
+message GetSoldRingEntitlementContextResponse {
+  string order_id = 1;
+  string final_confirmation_id = 2;
+  string handed_over_at = 3;
+  repeated PickupOrderRingVersion items = 4;
+  repeated SoldMaintenancePlan plans = 5;
+}
+
 message MarkOrderReadyForHandoverRequest {
   string order_id = 1;
   string final_confirmation_id = 2;

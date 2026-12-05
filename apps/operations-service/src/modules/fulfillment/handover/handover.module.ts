@@ -11,13 +11,18 @@ import { PICKUP_HANDOVER_REPOSITORY } from './application/pickup-handover.reposi
 import { PickupHandoverUseCases } from './application/pickup-handover.use-cases';
 import { PrismaPickupHandoverRepository } from './infrastructure/prisma-pickup-handover.repository';
 import { PickupHandoverGrpcController } from './presentation/pickup-handover.grpc.controller';
-import { GetFullOrderHandoverUseCase } from './application/get-full-order-handover.use-case';
-import { HANDOVER_PROOF_REPOSITORY } from './application/handover-proof.repository';
-import { PrismaHandoverProofRepository } from './infrastructure/prisma-handover-proof.repository';
+import { PickupProofModule } from './pickup-proof.module';
+import { MaintenanceModule } from '../../after-sales/maintenance/maintenance.module';
 import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.controller';
 
 @Module({
-  imports: [OrderMilestonesModule, FinalQcModule, AppointmentsModule],
+  imports: [
+    OrderMilestonesModule,
+    FinalQcModule,
+    AppointmentsModule,
+    PickupProofModule,
+    MaintenanceModule,
+  ],
   controllers: [HandoverProofGrpcController, PickupHandoverGrpcController],
   providers: [
     StopOrderForCancellationUseCase,
@@ -30,12 +35,7 @@ import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.
       provide: PICKUP_HANDOVER_REPOSITORY,
       useClass: PrismaPickupHandoverRepository,
     },
-    GetFullOrderHandoverUseCase,
-    {
-      provide: HANDOVER_PROOF_REPOSITORY,
-      useClass: PrismaHandoverProofRepository,
-    },
   ],
-  exports: [GetFullOrderHandoverUseCase],
+  exports: [PickupProofModule],
 })
 export class HandoverModule {}

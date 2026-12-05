@@ -6,12 +6,19 @@ import {
 import type {
   GetOrderDeliveryContextResponse,
   GetPickupOrderContextResponse,
+  GetSoldRingEntitlementContextRequest,
+  GetSoldRingEntitlementContextResponse,
   OrderDeliveryAddress,
   PickupOrderRingVersion,
 } from '@app/contracts';
+import { addHoChiMinhCalendarMonths } from '@app/common';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type { OrderHandoverRepository } from '../application/order-handover.repository';
+import {
+  MAINTENANCE_PLAN_COMPONENT,
+  readFinalQuoteMaintenancePlan,
+} from '../domain/final-quote-maintenance-plan';
 import { isFinalPaymentSatisfied } from '../application/ordering-state';
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
@@ -92,6 +99,114 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
     });
   }
 
+  getSoldRingEntitlements({
+    orderId,
+    ringItemId,
+  }: GetSoldRingEntitlementContextRequest): Promise<GetSoldRingEntitlementContextResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      const id =
+        orderId ??
+        (
+          await tx.ring_items.findUnique({
+            where: { id: ringItemId },
+            select: { order_id: true },
+          })
+        )?.order_id;
+      if (!id) throw new NotFoundException('Order or ring not found');
+      await this.lockOrder(tx, id);
+      const order = await tx.orders.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          owner_customer_identity_id: true,
+          current_quote_id: true,
+          status: true,
+          fulfillment_mode: true,
+          quotes_orders_current_quote_idToquotes: {
+            select: { quote_type: true, status: true },
+          },
+          ring_items: {
+            select: {
+              id: true,
+              current_version_id: true,
+              warranty_started_at: true,
+            },
+          },
+        },
+      });
+      if (
+        !order ||
+        (ringItemId && !order.ring_items.some((item) => item.id === ringItemId))
+      ) {
+        throw new NotFoundException('Order or ring not found');
+      }
+      const quote = order.quotes_orders_current_quote_idToquotes;
+      if (
+        order.status !== 'COMPLETED' ||
+        order.fulfillment_mode !== 'PICKUP' ||
+        !order.current_quote_id ||
+        quote?.quote_type !== 'FINAL' ||
+        quote.status !== 'ACCEPTED'
+      ) {
+        throw new ConflictException(
+          'Completed pickup and accepted Final Quote required',
+        );
+      }
+      const confirmation = await getConfirmedSalesVersions(tx, order);
+      const handedOverAt =
+        order.ring_items[0]?.warranty_started_at?.toISOString();
+      if (
+        !confirmation ||
+        !handedOverAt ||
+        order.ring_items.some(
+          (item) => item.warranty_started_at?.toISOString() !== handedOverAt,
+        )
+      ) {
+        throw new ConflictException(
+          'Verified pickup and warranty start required',
+        );
+      }
+      const rows = await tx.quote_items.findMany({
+        where: {
+          quote_id: order.current_quote_id,
+          component_type: MAINTENANCE_PLAN_COMPONENT,
+        },
+        select: {
+          id: true,
+          ring_item_id: true,
+          description: true,
+          metadata_json: true,
+        },
+      });
+      const ringIds = new Set(
+        confirmation.items.map((item) => item.ringItemId),
+      );
+      const plans = rows.map((row) => {
+        const policy = readFinalQuoteMaintenancePlan(row.metadata_json);
+        if (!row.ring_item_id || !ringIds.delete(row.ring_item_id) || !policy) {
+          throw new ConflictException(
+            'Invalid purchased maintenance plan in Final Quote',
+          );
+        }
+        return {
+          ...policy,
+          quoteItemId: row.id,
+          ringItemId: row.ring_item_id,
+          planName: row.description || policy.planCode,
+        };
+      });
+      return {
+        orderId: id,
+        finalConfirmationId: confirmation.id,
+        handedOverAt,
+        items: confirmation.items,
+        plans: ringItemId
+          ? plans.filter((plan) => plan.ringItemId === ringItemId)
+          : plans,
+      };
+    });
+  }
+
   markReady(
     orderId: string,
     finalConfirmationId: string,
@@ -121,6 +236,7 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
     orderId: string,
     finalConfirmationId: string,
     items: readonly PickupOrderRingVersion[],
+    completedAt: Date,
   ): Promise<string> {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrder(tx, orderId);
@@ -129,16 +245,31 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
       if (context.finalConfirmationId !== finalConfirmationId) {
         throw new ConflictException('Final Confirmation changed');
       }
-      if (context.status === 'COMPLETED') return context.status;
       if (
-        context.status !== 'READY_FOR_HANDOVER' ||
-        !context.finalPaymentSatisfied ||
-        !context.invoiceIssued
+        context.status !== 'COMPLETED' &&
+        (context.status !== 'READY_FOR_HANDOVER' ||
+          !context.finalPaymentSatisfied ||
+          !context.invoiceIssued)
       ) {
         throw new ConflictException(
           'Order is not eligible for pickup completion',
         );
       }
+      await tx.ring_items.updateMany({
+        where: {
+          order_id: orderId,
+          id: { in: items.map(({ ringItemId }) => ringItemId) },
+          warranty_started_at: null,
+          warranty_expires_at: null,
+          warranty_policy_version: null,
+        },
+        data: {
+          warranty_started_at: completedAt,
+          warranty_expires_at: addHoChiMinhCalendarMonths(completedAt, 12),
+          warranty_policy_version: 'WARRANTY_12M_V1',
+        },
+      });
+      if (context.status === 'COMPLETED') return context.status;
       return this.setStatus(tx, orderId, 'COMPLETED');
     });
   }

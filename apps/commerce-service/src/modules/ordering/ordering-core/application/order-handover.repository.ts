@@ -1,6 +1,8 @@
 import type {
   GetOrderDeliveryContextResponse,
   GetPickupOrderContextResponse,
+  GetSoldRingEntitlementContextRequest,
+  GetSoldRingEntitlementContextResponse,
   PickupOrderRingVersion,
 } from '@app/contracts';
 
@@ -9,6 +11,9 @@ export const ORDER_HANDOVER_REPOSITORY = Symbol('ORDER_HANDOVER_REPOSITORY');
 export interface OrderHandoverRepository {
   getContext(orderId: string): Promise<GetPickupOrderContextResponse>;
   getDeliveryContext(orderId: string): Promise<GetOrderDeliveryContextResponse>;
+  getSoldRingEntitlements(
+    request: GetSoldRingEntitlementContextRequest,
+  ): Promise<GetSoldRingEntitlementContextResponse>;
   markReady(
     orderId: string,
     finalConfirmationId: string,
@@ -18,5 +23,6 @@ export interface OrderHandoverRepository {
     orderId: string,
     finalConfirmationId: string,
     items: readonly PickupOrderRingVersion[],
+    completedAt: Date,
   ): Promise<string>;
 }

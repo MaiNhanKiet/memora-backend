@@ -12,6 +12,9 @@ service AfterSalesClaimsService {
   rpc GetOwnClaim (ClaimActorRequest) returns (OwnClaimDetails);
   rpc AddOwnClaimEvidence (AddOwnClaimEvidenceRequest) returns (AddOwnClaimEvidenceResponse);
   rpc ListClaimTriageQueue (ListClaimTriageQueueRequest) returns (ListClaimTriageQueueResponse);
+  rpc GetClaimMaintenanceEligibility (GetClaimMaintenanceEligibilityRequest) returns (ClaimMaintenanceEligibilityResponse);
+  rpc ListPurchasedMaintenancePlans (ListPurchasedMaintenancePlansRequest) returns (PurchasedMaintenancePlansResponse);
+  rpc EnsurePurchasedMaintenancePlan (EnsurePurchasedMaintenancePlanRequest) returns (EnsurePurchasedMaintenancePlanResponse);
   rpc TriageClaim (TriageClaimRequest) returns (TriageClaimResponse);
 }
 
@@ -169,4 +172,58 @@ message GetReturnReceiptForRefundResponse {
   optional string order_id = 2;
   optional string ring_item_id = 3;
   optional string receipt_id = 4;
+}
+
+message GetClaimMaintenanceEligibilityRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  optional string service_code = 3;
+}
+message PurchasedMaintenancePlan {
+  string maintenance_plan_id = 1;
+  string ring_item_id = 2;
+  string plan_code = 3;
+  string plan_name = 4;
+  string policy_version = 5;
+  string status = 6;
+  optional string starts_at = 7;
+  optional string ends_at = 8;
+  optional string activated_at = 9;
+}
+message ClaimMaintenanceEligibilityResponse {
+  string claim_id = 1;
+  string ring_item_id = 2;
+  bool eligible = 3;
+  string reason = 4;
+  optional PurchasedMaintenancePlan plan = 5;
+  repeated string covered_services = 6;
+  repeated string excluded_services = 7;
+  optional string period_starts_at = 8;
+  optional string period_ends_at = 9;
+  int32 max_benefits = 10;
+  int32 used = 11;
+  int32 reserved = 12;
+  int32 remaining = 13;
+}
+message ListPurchasedMaintenancePlansRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string ring_item_id = 2;
+  optional string plan_code = 3;
+  optional string status = 4;
+  int32 page = 5;
+  int32 limit = 6;
+}
+message PurchasedMaintenancePlansResponse {
+  repeated PurchasedMaintenancePlan items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
+message EnsurePurchasedMaintenancePlanRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string ring_item_id = 2;
+}
+message EnsurePurchasedMaintenancePlanResponse {
+  PurchasedMaintenancePlan plan = 1;
+  bool created = 2;
 }

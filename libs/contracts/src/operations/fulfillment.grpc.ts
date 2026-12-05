@@ -125,6 +125,7 @@ export interface GetFullOrderHandoverForRingItemResponse {
   readonly handoverType?: string;
   readonly items?: HandoverRingVersion[];
   readonly finalConfirmationId?: string;
+  readonly completedAt?: string;
 }
 
 export interface CreatePickupHandoverSessionRequest {
