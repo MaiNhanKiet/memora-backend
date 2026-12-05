@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { PICKUP_VERIFICATION_MS } from '../application/pickup-handover.repository';
-import type { HandoverRingVersion } from '@app/contracts';
+import type { PickupOrderRingVersion } from '@app/contracts';
 import type {
   handover_sessions,
   Prisma,
@@ -155,7 +155,7 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
     session: PickupSession,
     actorId: string,
     finalConfirmationId: string,
-    items: HandoverRingVersion[],
+    items: PickupOrderRingVersion[],
     notes?: string,
   ): Promise<PickupReceipt> {
     return this.prisma.$transaction(async (tx) => {
@@ -244,6 +244,25 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
         },
         data: { status: 'COMPLETED' },
       });
+      const pendingMemory = items.filter(
+        (item) => item.memoryEligible === true,
+      );
+      if (pendingMemory.length) {
+        await tx.fulfillment_events.createMany({
+          data: pendingMemory.map((item) => ({
+            order_id: session.orderId,
+            appointment_id: session.appointmentId,
+            event_type: 'MEMORY_ACTIVATION_PENDING',
+            dedupe_key: `memory-activation:${record.id}:${item.ringItemId}`,
+            payload_json: {
+              handoverId: record.id,
+              ringItemId: item.ringItemId,
+            },
+            due_at: completedAt,
+          })),
+          skipDuplicates: true,
+        });
+      }
       return { id: record.id, completedAt: record.completed_at };
     });
   }

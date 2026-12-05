@@ -19,6 +19,7 @@ import {
   DELIVERY_ASSIGNMENT_STATUSES,
   type DeliveryAssignmentStatus,
 } from '@app/contracts';
+import { DeliveryTripDto } from './delivery-trip.dto';
 
 export class DeliveryWindowDto {
   @ApiProperty({ example: '2026-12-01' })
@@ -193,4 +194,7 @@ export class AssignedDeliveryDto {
 export class AssignedDeliveriesDto {
   @ApiProperty({ type: [AssignedDeliveryDto] })
   deliveries!: AssignedDeliveryDto[];
+
+  @ApiProperty({ type: [DeliveryTripDto] })
+  trips!: DeliveryTripDto[];
 }

@@ -1,0 +1,94 @@
+import type {
+  ActOnOwnDeliveryTripRequest,
+  DeliveryCustodyResponse,
+  DeliveryManifestStop,
+  DeliveryTripSummary,
+  RecordDeliveryCustodyRequest,
+} from '@app/contracts';
+import type { DeliveryPoint } from '../../appointments/application/delivery-feasibility.port';
+
+export const DELIVERY_TRIP_REPOSITORY = Symbol('DELIVERY_TRIP_REPOSITORY');
+
+export interface DraftDeliveryTrip {
+  readonly requestId: string;
+  readonly date: Date;
+  readonly shipperId: string;
+  readonly capacity: number;
+  readonly expectedRevision?: number;
+  readonly actorId: string;
+}
+
+export interface DeliveryTripRepository {
+  getPreviewCandidates(
+    date: Date,
+  ): Promise<readonly { orderId: string; point: DeliveryPoint }[]>;
+  getAutomaticTripPlanInput(tripId: string): Promise<AutomaticTripPlanInput>;
+  list(
+    from: Date,
+    to: Date,
+    shipperId?: string,
+  ): Promise<DeliveryTripSummary[]>;
+  setDraft(input: DraftDeliveryTrip): Promise<DeliveryTripSummary>;
+  setManifest(input: SetDraftTripManifest): Promise<DeliveryTripSummary>;
+  getPublicationContext(
+    tripId: string,
+  ): Promise<DeliveryTripPublicationContext>;
+  publish(input: QualifiedDeliveryTrip): Promise<DeliveryTripSummary>;
+  close(input: PublishDeliveryTrip): Promise<DeliveryTripSummary>;
+  cancel(
+    input: PublishDeliveryTrip & { reason?: string },
+  ): Promise<DeliveryTripSummary>;
+  recordCustody(input: RecordDeliveryCustody): Promise<DeliveryCustodyResponse>;
+  actAsShipper(input: ActAsShipper): Promise<DeliveryTripSummary>;
+}
+
+export interface AutomaticTripPlanInput {
+  readonly roster: readonly { tripId: string; capacity: number }[];
+  readonly candidates: readonly {
+    orderId: string;
+    point: DeliveryPoint;
+    deliveryId?: string;
+  }[];
+}
+
+export interface RecordDeliveryCustody extends Omit<
+  RecordDeliveryCustodyRequest,
+  'actor'
+> {
+  readonly actorId: string;
+}
+
+export interface ActAsShipper extends Omit<
+  ActOnOwnDeliveryTripRequest,
+  'actor'
+> {
+  readonly actorId: string;
+}
+
+export interface DeliveryTripPublicationContext {
+  readonly trip: DeliveryTripSummary;
+  readonly orderIds: readonly string[];
+}
+
+export interface PublishDeliveryTrip {
+  readonly tripId: string;
+  readonly requestId: string;
+  readonly expectedRevision: number;
+  readonly actorId: string;
+}
+
+export interface QualifiedDeliveryTrip extends PublishDeliveryTrip {
+  readonly verifiedOrders?: ReadonlyMap<
+    string,
+    { ownerIdentityId: string; finalConfirmationId: string }
+  >;
+}
+
+export interface SetDraftTripManifest {
+  readonly tripId: string;
+  readonly requestId: string;
+  readonly expectedRevision: number;
+  readonly actorId: string;
+  readonly stops: readonly DeliveryManifestStop[];
+  readonly automatic?: boolean;
+}

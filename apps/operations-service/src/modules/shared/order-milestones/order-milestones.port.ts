@@ -1,4 +1,7 @@
 import type {
+  CheckDeliveryPaymentCutoffRequest,
+  CheckDeliveryPaymentCutoffResponse,
+  DeliveryPickupFallbackRequest,
   CompleteOrderAfterHandoverRequest,
   GetOrderDeliveryContextRequest,
   GetOrderDeliveryContextResponse,
@@ -19,8 +22,14 @@ import type {
  * ServiceUnavailableException (Commerce unreachable).
  */
 export interface OrderMilestones {
+  switchReturnedDeliveryToPickup(
+    request: DeliveryPickupFallbackRequest,
+  ): Promise<OrderHandoverTransitionResponse>;
   /** Order, items and fulfillment facts for store pickup, rework and claims. */
   getContext(orderId: string): Promise<GetPickupOrderContextResponse>;
+  checkDeliveryPaymentCutoff(
+    request: CheckDeliveryPaymentCutoffRequest,
+  ): Promise<CheckDeliveryPaymentCutoffResponse>;
   getDeliveryContext(
     request: GetOrderDeliveryContextRequest,
   ): Promise<GetOrderDeliveryContextResponse>;

@@ -21,7 +21,11 @@ export class PrismaPickupNotificationRepository implements PickupNotificationRep
       )
       UPDATE fulfillment.fulfillment_events e SET due_at = ${retryAt}
       FROM due WHERE e.id = due.id
-      RETURNING e.id, e.order_id AS "orderId", e.event_type AS "eventType", e.payload_json->>'claimId' AS "claimId"
+      RETURNING e.id, e.order_id AS "orderId", e.event_type AS "eventType",
+        e.payload_json->>'claimId' AS "claimId", e.appointment_id AS "appointmentId",
+        e.payload_json->>'timeWindow' AS "timeWindow", e.delivery_id AS "deliveryId",
+        e.dedupe_key AS "dedupeKey", e.payload_json->>'tripId' AS "tripId",
+        e.payload_json->>'shipperUserId' AS "shipperUserId", e.payload_json->>'tripDate' AS "tripDate"
     `;
   }
 
@@ -67,10 +71,123 @@ export class PrismaPickupNotificationRepository implements PickupNotificationRep
     );
   }
 
+  async getCurrentDeliveryDate(orderId: string, appointmentId: string) {
+    const appointment = await this.prisma.appointments.findFirst({
+      where: {
+        id: appointmentId,
+        order_id: orderId,
+        mode: 'DELIVERY',
+        status: 'SCHEDULED',
+      },
+      select: { scheduled_date: true },
+    });
+    return appointment?.scheduled_date.toISOString().slice(0, 10);
+  }
+
+  async isTripPublished(tripId: string) {
+    return Boolean(
+      await this.prisma.delivery_trips.findFirst({
+        where: { id: tripId, status: { in: ['PUBLISHED', 'IN_PROGRESS'] } },
+        select: { id: true },
+      }),
+    );
+  }
+
+  async getDeliveryCutoff(orderId: string, appointmentId: string) {
+    const appointment = await this.prisma.appointments.findFirst({
+      where: {
+        id: appointmentId,
+        order_id: orderId,
+        mode: 'DELIVERY',
+        status: 'SCHEDULED',
+      },
+      select: {
+        scheduled_date: true,
+        payment_deadline_at: true,
+        delivery_snapshot_json: true,
+      },
+    });
+    const snapshot = appointment?.delivery_snapshot_json;
+    const deliveryId =
+      snapshot &&
+      typeof snapshot === 'object' &&
+      !Array.isArray(snapshot) &&
+      typeof snapshot.redeliveryId === 'string'
+        ? snapshot.redeliveryId
+        : undefined;
+    return appointment?.payment_deadline_at
+      ? {
+          date: appointment.scheduled_date.toISOString().slice(0, 10),
+          cutoffAt: appointment.payment_deadline_at,
+          deliveryId,
+        }
+      : undefined;
+  }
+
+  async settleDeliveryCutoff(
+    event: PickupEmailEvent,
+    now: Date,
+    paidInTime: boolean,
+  ) {
+    if (!event.appointmentId) return this.finish(event, now);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${event.orderId}::uuid::text, 0))
+      `;
+      const appointment = await tx.appointments.findFirst({
+        where: {
+          id: event.appointmentId,
+          order_id: event.orderId,
+          mode: 'DELIVERY',
+          status: 'SCHEDULED',
+        },
+        select: { id: true },
+      });
+      if (appointment && !paidInTime) {
+        await tx.appointments.update({
+          where: { id: appointment.id },
+          data: { status: 'CANCELLED' },
+        });
+        await tx.handover_sessions.updateMany({
+          where: {
+            appointment_id: appointment.id,
+            status: { in: ['CREATED', 'VERIFIED'] },
+          },
+          data: { status: 'CANCELLED' },
+        });
+      }
+      await tx.fulfillment_events.updateMany({
+        where: { id: event.id, processed_at: null },
+        data: {
+          processed_at: now,
+          payload_json: {
+            outcome: !appointment
+              ? 'SUPERSEDED'
+              : paidInTime
+                ? 'PAID_IN_TIME'
+                : 'UNPAID_AT_CUTOFF',
+          },
+        },
+      });
+    });
+  }
+
+  async markRedeliveryInvitationSent(event: PickupEmailEvent, sentAt: Date) {
+    await this.prisma.fulfillment_events.updateMany({
+      where: { id: event.id, processed_at: null },
+      data: {
+        processed_at: new Date(),
+        payload_json: { sentAt: sentAt.toISOString() },
+      },
+    });
+  }
+
   async markInvitationSent(
     event: PickupEmailEvent,
     notificationId: string,
     sentAt: Date,
+    schedulePickupReminders = true,
+    deliveryContactAt?: Date,
   ) {
     const dayMs = 86_400_000;
     await this.prisma.$transaction(async (tx) => {
@@ -86,6 +203,17 @@ export class PrismaPickupNotificationRepository implements PickupNotificationRep
         },
       });
       if (!processed.count) return;
+      if (deliveryContactAt) {
+        await tx.fulfillment_events.create({
+          data: {
+            order_id: event.orderId,
+            event_type: 'DELIVERY_DATE_CONTACT_DUE',
+            dedupe_key: 'DELIVERY_DATE_CONTACT_DUE:' + event.orderId,
+            due_at: deliveryContactAt,
+          },
+        });
+      }
+      if (!schedulePickupReminders) return;
       await tx.fulfillment_events.createMany({
         data: [3, 7, 14, 30].map((day) => {
           const type = event.claimId

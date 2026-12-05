@@ -82,6 +82,27 @@ export interface ListAssignedDeliveriesResponse {
 }
 
 export interface DeliveryServiceHandler {
+  checkDeliveryPickupFallback(
+    request: DeliveryPickupFallbackRequest,
+  ): Promise<DeliveryPickupFallbackProof>;
+  prepareRedelivery(
+    request: PrepareRedeliveryRequest,
+  ): Promise<PrepareRedeliveryResponse>;
+  getRedeliveryPaymentContext(
+    request: GetRedeliveryPaymentContextRequest,
+  ): Promise<GetRedeliveryPaymentContextResponse>;
+  reportDeliveryFailed(
+    request: ReportDeliveryFailedRequest,
+  ): Promise<ReportDeliveryFailedResponse>;
+  verifyDeliveryRecipient(
+    request: VerifyDeliveryRecipientRequest,
+  ): Promise<PickupHandoverSessionResponse>;
+  completeDelivery(
+    request: CompleteDeliveryRequest,
+  ): Promise<CompleteDeliveryResponse>;
+  recordDeliveryCustody(
+    request: RecordDeliveryCustodyRequest,
+  ): Promise<DeliveryCustodyResponse>;
   createDelivery(request: CreateDeliveryRequest): Promise<DeliverySummary>;
   listDeliveries(
     request: ListDeliveriesRequest,
@@ -95,6 +116,34 @@ export interface DeliveryServiceHandler {
 }
 
 export interface DeliveryServiceClient {
+  checkDeliveryPickupFallback(
+    request: DeliveryPickupFallbackRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryPickupFallbackProof>;
+  prepareRedelivery(
+    request: PrepareRedeliveryRequest,
+    metadata?: Metadata,
+  ): Observable<PrepareRedeliveryResponse>;
+  getRedeliveryPaymentContext(
+    request: GetRedeliveryPaymentContextRequest,
+    metadata?: Metadata,
+  ): Observable<GetRedeliveryPaymentContextResponse>;
+  reportDeliveryFailed(
+    request: ReportDeliveryFailedRequest,
+    metadata?: Metadata,
+  ): Observable<ReportDeliveryFailedResponse>;
+  verifyDeliveryRecipient(
+    request: VerifyDeliveryRecipientRequest,
+    metadata?: Metadata,
+  ): Observable<PickupHandoverSessionResponse>;
+  completeDelivery(
+    request: CompleteDeliveryRequest,
+    metadata?: Metadata,
+  ): Observable<CompleteDeliveryResponse>;
+  recordDeliveryCustody(
+    request: RecordDeliveryCustodyRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryCustodyResponse>;
   createDelivery(
     request: CreateDeliveryRequest,
     metadata?: Metadata,
@@ -183,7 +232,61 @@ export interface GetPickupHandoverStatusResponse {
   availablePickupDates?: string[];
   orderStatus: string;
   handoverStatus: string;
+  deliveryAppointment?: DeliveryAppointment;
+  availableDeliveryDates?: string[];
+  redeliveryId?: string;
+  redeliveryAmountDue?: number;
+  deliveryAddress?: DeliveryChangeAddress;
+  deliveryRecipient?: DeliveryChangeRecipient;
+  deliveryChange?: DeliveryChangeStatus;
   benefitActivationStatus?: string;
+}
+
+export interface SetDeliveryAppointmentRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  date: string;
+  expectedAppointmentId?: string;
+  requestId: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface DeliveryAppointment {
+  appointmentId: string;
+  date: string;
+  status: string;
+  paymentDeadlineAt: string;
+  latitude: number;
+  longitude: number;
+}
+export const DELIVERY_FOLLOW_UP_OUTCOMES = [
+  'CONTACTED',
+  'UNREACHABLE',
+] as const;
+export type DeliveryFollowUpOutcome =
+  (typeof DELIVERY_FOLLOW_UP_OUTCOMES)[number];
+export interface ListDeliveryFollowUpsRequest {
+  actor: VerifiedActor;
+  orderIds?: string[];
+  allPending?: boolean;
+}
+export interface ListDeliveryFollowUpsResponse {
+  items: DeliveryFollowUp[];
+}
+export interface RecordDeliveryFollowUpRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
+  outcome: DeliveryFollowUpOutcome;
+  note?: string;
+}
+export interface DeliveryFollowUp {
+  orderId: string;
+  status: 'AWAITING_DATE' | 'NEEDS_DATE_CONTACT';
+  dueAt: string;
+  lastContactAt?: string;
+  lastOutcome?: DeliveryFollowUpOutcome;
 }
 export interface PickupAppointment {
   appointmentId: string;
@@ -211,6 +314,27 @@ export interface ListPickupFollowUpsResponse {
   items: PickupFollowUp[];
 }
 export interface PickupHandoverServiceHandler {
+  requestDeliveryChange(
+    request: RequestDeliveryChangeRequest,
+  ): Promise<DeliveryChangeStatus>;
+  decideDeliveryChange(
+    request: DecideDeliveryChangeRequest,
+  ): Promise<DeliveryChangeStatus>;
+  issueDeliveryQrReissueChallenge(
+    request: IssueDeliveryQrReissueChallengeRequest,
+  ): Promise<DeliveryQrReissueChallenge>;
+  reissueDeliveryQr(
+    request: ReissueDeliveryQrRequest,
+  ): Promise<DeliveryQrReissueResponse>;
+  listDeliveryFollowUps(
+    request: ListDeliveryFollowUpsRequest,
+  ): Promise<ListDeliveryFollowUpsResponse>;
+  recordDeliveryFollowUp(
+    request: RecordDeliveryFollowUpRequest,
+  ): Promise<DeliveryFollowUp>;
+  setOwnDeliveryAppointment(
+    request: SetDeliveryAppointmentRequest,
+  ): Promise<DeliveryAppointment>;
   listPickupFollowUps(
     request: ListPickupFollowUpsRequest,
   ): Promise<ListPickupFollowUpsResponse>;
@@ -238,6 +362,34 @@ export interface PickupHandoverServiceHandler {
 }
 
 export interface PickupHandoverServiceClient {
+  requestDeliveryChange(
+    request: RequestDeliveryChangeRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryChangeStatus>;
+  decideDeliveryChange(
+    request: DecideDeliveryChangeRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryChangeStatus>;
+  issueDeliveryQrReissueChallenge(
+    request: IssueDeliveryQrReissueChallengeRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryQrReissueChallenge>;
+  reissueDeliveryQr(
+    request: ReissueDeliveryQrRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryQrReissueResponse>;
+  listDeliveryFollowUps(
+    request: ListDeliveryFollowUpsRequest,
+    metadata?: Metadata,
+  ): Observable<ListDeliveryFollowUpsResponse>;
+  recordDeliveryFollowUp(
+    request: RecordDeliveryFollowUpRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryFollowUp>;
+  setOwnDeliveryAppointment(
+    request: SetDeliveryAppointmentRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryAppointment>;
   listPickupFollowUps(
     request: ListPickupFollowUpsRequest,
     metadata?: Metadata,
@@ -270,6 +422,57 @@ export interface PickupHandoverServiceClient {
     request: GetPickupHandoverStatusRequest,
     metadata?: Metadata,
   ): Observable<GetPickupHandoverStatusResponse>;
+}
+
+export interface DeliveryChangeAddress extends OrderDeliveryAddress {
+  latitude: number;
+  longitude: number;
+}
+export interface DeliveryChangeRecipient {
+  name: string;
+  phone: string;
+}
+export interface RequestDeliveryChangeRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
+  expectedAppointmentId?: string;
+  address?: DeliveryChangeAddress;
+  recipient?: DeliveryChangeRecipient;
+}
+export interface DecideDeliveryChangeRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
+  expectedAppointmentId?: string;
+  decision: 'APPROVE' | 'REJECT';
+  reason: string;
+}
+export interface DeliveryChangeStatus {
+  requestId: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  appointmentId?: string;
+}
+
+export interface IssueDeliveryQrReissueChallengeRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  expectedSessionId: string;
+}
+export interface DeliveryQrReissueChallenge {
+  challengeId: string;
+  expiresInSeconds: number;
+  retryAfterSeconds: number;
+  maskedEmail: string;
+}
+export interface ReissueDeliveryQrRequest extends IssueDeliveryQrReissueChallengeRequest {
+  challengeId: string;
+  otp: string;
+  requestId: string;
+}
+export interface DeliveryQrReissueResponse {
+  sessionId: string;
+  expiresAt: string;
 }
 
 export interface GetCancellationProductionSnapshotRequest {
@@ -318,4 +521,217 @@ export interface FulfillmentServiceClient {
     request: GetFullOrderHandoverForRingItemRequest,
     metadata?: Metadata,
   ): Observable<GetFullOrderHandoverForRingItemResponse>;
+}
+export const DELIVERY_TRIP_SERVICE_NAME = 'DeliveryTripService';
+
+export interface ListDeliveryTripsRequest {
+  actor: VerifiedActor;
+  from: string;
+  to: string;
+}
+
+export interface SetDraftDeliveryTripRequest {
+  actor: VerifiedActor;
+  requestId: string;
+  date: string;
+  shipperId: string;
+  capacity: number;
+  expectedRevision?: number;
+}
+
+export interface DeliveryTripStopSummary {
+  deliveryId: string;
+  sequence: number;
+  packageCode: string;
+  sealCode: string;
+  windowStart?: string;
+  windowEnd?: string;
+}
+
+export interface DeliveryTripSummary {
+  tripId: string;
+  date: string;
+  shipperId: string;
+  capacity: number;
+  status: string;
+  revision: number;
+  stops?: readonly DeliveryTripStopSummary[];
+  preview?: DeliveryTripPreview;
+}
+
+export interface DeliveryTripPreview {
+  status: 'AVAILABLE' | 'UNAVAILABLE';
+  stops: { orderId: string; sequence: number; estimatedArrivalAt: string }[];
+  unplannedOrderIds: string[];
+}
+
+export interface ListDeliveryTripsResponse {
+  trips?: readonly DeliveryTripSummary[];
+}
+
+export interface DeliveryTripServiceClient {
+  cancelDeliveryTrip(
+    request: DeliveryTripRevisionRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryTripSummary>;
+  closeDeliveryTrip(
+    request: DeliveryTripRevisionRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryTripSummary>;
+  actOnOwnDeliveryTrip(
+    request: ActOnOwnDeliveryTripRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryTripSummary>;
+  publishDeliveryTrip(
+    request: DeliveryTripRevisionRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryTripSummary>;
+  setDeliveryTripManifest(
+    request: SetDeliveryTripManifestRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryTripSummary>;
+  listDeliveryTrips(
+    request: ListDeliveryTripsRequest,
+    metadata?: Metadata,
+  ): Observable<ListDeliveryTripsResponse>;
+  listOwnDeliveryTrips(
+    request: ListDeliveryTripsRequest,
+    metadata?: Metadata,
+  ): Observable<ListDeliveryTripsResponse>;
+  setDraftDeliveryTrip(
+    request: SetDraftDeliveryTripRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryTripSummary>;
+}
+
+export interface DeliveryTripRevisionRequest {
+  actor: VerifiedActor;
+  tripId: string;
+  requestId: string;
+  expectedRevision: number;
+  reason?: string;
+}
+
+export const DELIVERY_CUSTODY_ACTIONS = [
+  'STORE_RELEASE',
+  'STAFF_RECEIVE',
+  'STORE_RETURN_RECEIVE',
+] as const;
+export const DELIVERY_PACKAGE_CONDITIONS = ['INTACT', 'DAMAGED'] as const;
+export interface RecordDeliveryCustodyRequest {
+  actor: VerifiedActor;
+  deliveryId: string;
+  requestId: string;
+  expectedRevision: number;
+  action: (typeof DELIVERY_CUSTODY_ACTIONS)[number];
+  packageCode: string;
+  sealCode: string;
+  condition: (typeof DELIVERY_PACKAGE_CONDITIONS)[number];
+}
+
+export interface VerifyDeliveryRecipientRequest {
+  actor: VerifiedActor;
+  deliveryId: string;
+  requestId: string;
+  qrCode: string;
+}
+
+export interface CompleteDeliveryRequest {
+  actor: VerifiedActor;
+  deliveryId: string;
+  sessionId: string;
+  requestId: string;
+}
+
+export interface CompleteDeliveryResponse {
+  handoverRecordId: string;
+  orderStatus: string;
+  benefitActivationStatus: string;
+}
+
+export const DELIVERY_FAILURE_REASONS = [
+  'RECIPIENT_ABSENT',
+  'RECIPIENT_REFUSED',
+  'RECIPIENT_UNREACHABLE',
+  'QR_NOT_VERIFIED',
+  'PACKAGE_DAMAGED',
+  'SYSTEM_UNAVAILABLE',
+] as const;
+
+export interface ReportDeliveryFailedRequest {
+  actor: VerifiedActor;
+  deliveryId: string;
+  requestId: string;
+  reasonCode: (typeof DELIVERY_FAILURE_REASONS)[number];
+  note?: string;
+}
+
+export interface ReportDeliveryFailedResponse {
+  deliveryId: string;
+  status: string;
+  attemptNo: number;
+}
+
+export interface PrepareRedeliveryRequest {
+  actor: VerifiedActor;
+  deliveryId: string;
+  requestId: string;
+  customerAtFault: boolean;
+  reason: string;
+}
+export interface PrepareRedeliveryResponse {
+  deliveryId: string;
+  status: string;
+  attemptNo: number;
+  amountDue: number;
+}
+export interface GetRedeliveryPaymentContextRequest {
+  orderId: string;
+  deliveryId: string;
+}
+export interface GetRedeliveryPaymentContextResponse {
+  amountDue: number;
+}
+
+export interface DeliveryPickupFallbackRequest {
+  orderId: string;
+  deliveryId: string;
+}
+export interface DeliveryPickupFallbackProof {
+  ready: boolean;
+}
+export interface DeliveryCustodyResponse {
+  deliveryId: string;
+  status: string;
+  recordedAt: string;
+}
+export const SHIPPER_TRIP_ACTIONS = ['START_TRIP', 'REPORT_INCIDENT'] as const;
+export interface ActOnOwnDeliveryTripRequest {
+  actor: VerifiedActor;
+  tripId: string;
+  requestId: string;
+  expectedRevision: number;
+  action: (typeof SHIPPER_TRIP_ACTIONS)[number];
+  reason?: string;
+}
+
+export interface SetDeliveryTripManifestRequest {
+  actor: VerifiedActor;
+  tripId: string;
+  requestId: string;
+  expectedRevision: number;
+  stops?: readonly DeliveryManifestStopInput[];
+  automatic?: boolean;
+}
+
+export interface DeliveryManifestStopInput {
+  deliveryId: string;
+  packageCode?: string;
+  sealCode?: string;
+}
+
+export interface DeliveryManifestStop {
+  deliveryId: string;
+  packageCode: string;
+  sealCode: string;
 }

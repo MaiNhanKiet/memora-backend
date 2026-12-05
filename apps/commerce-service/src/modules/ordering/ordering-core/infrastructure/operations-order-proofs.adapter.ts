@@ -8,6 +8,9 @@ import { firstValueFrom, timeout, type Observable } from 'rxjs';
 import type { OutboundGrpcConnection } from '@app/common';
 import {
   FULFILLMENT_SERVICE_NAME,
+  DELIVERY_SERVICE_NAME,
+  type DeliveryServiceClient,
+  type DeliveryPickupFallbackRequest,
   PRODUCTION_SERVICE_NAME,
   PRODUCTION_LOCK_SERVICE_NAME,
   type ProductionLockServiceClient,
@@ -61,6 +64,22 @@ export class GrpcOperationsOrderProofs
       operations
         .service<FulfillmentServiceClient>(FULFILLMENT_SERVICE_NAME)
         .getFullOrderHandoverForRingItem({ ringItemId, handoverId }, metadata),
+    );
+  }
+
+  getRedeliveryFee(orderId: string, deliveryId: string) {
+    return this.call((operations, metadata) =>
+      operations
+        .service<DeliveryServiceClient>(DELIVERY_SERVICE_NAME)
+        .getRedeliveryPaymentContext({ orderId, deliveryId }, metadata),
+    );
+  }
+
+  checkDeliveryPickupFallback(request: DeliveryPickupFallbackRequest) {
+    return this.call((operations, metadata) =>
+      operations
+        .service<DeliveryServiceClient>(DELIVERY_SERVICE_NAME)
+        .checkDeliveryPickupFallback(request, metadata),
     );
   }
 

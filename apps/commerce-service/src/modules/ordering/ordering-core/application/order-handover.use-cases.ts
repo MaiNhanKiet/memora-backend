@@ -12,6 +12,7 @@ import type {
   GetPickupOrderContextRequest,
   GetSoldRingEntitlementContextRequest,
   MarkOrderReadyForHandoverRequest,
+  DeliveryPickupFallbackRequest,
 } from '@app/contracts';
 import {
   ORDER_HANDOVER_REPOSITORY,
@@ -21,6 +22,9 @@ import {
 export const OPERATIONS_ORDER_PROOFS = Symbol('OPERATIONS_ORDER_PROOFS');
 
 export interface OperationsOrderProofs {
+  checkDeliveryPickupFallback(
+    request: DeliveryPickupFallbackRequest,
+  ): Promise<{ ready: boolean }>;
   getFinalQc(
     request: MarkOrderReadyForHandoverRequest,
   ): Promise<GetOrderFinalQcProofResponse>;
@@ -37,6 +41,19 @@ export class OrderHandoverUseCases {
     @Inject(OPERATIONS_ORDER_PROOFS)
     private readonly proofs: OperationsOrderProofs,
   ) {}
+
+  async switchReturnedDeliveryToPickup(request: DeliveryPickupFallbackRequest) {
+    this.validateIds(request.orderId, request.deliveryId);
+    const proof = await this.proofs.checkDeliveryPickupFallback(request);
+    if (!proof.ready)
+      throw new ConflictException(
+        'Two failed deliveries must be returned before scheduling pickup',
+      );
+    const status = await this.repository.switchDeliveryToPickup(
+      request.orderId,
+    );
+    return { orderId: request.orderId, status };
+  }
 
   getContext({ orderId }: GetPickupOrderContextRequest) {
     this.validateIds(orderId);
@@ -88,18 +105,22 @@ export class OrderHandoverUseCases {
       !proof.completed ||
       proof.orderId !== request.orderId ||
       proof.handoverId !== request.handoverId ||
-      proof.handoverType !== 'SALE_PICKUP' ||
+      (proof.handoverType !== 'SALE_PICKUP' &&
+        proof.handoverType !== 'SALE_DELIVERY') ||
       !Number.isFinite(completedAt.getTime()) ||
       !proof.finalConfirmationId ||
       !proof.items?.length
     ) {
-      throw new ConflictException('Full order pickup proof is required');
+      throw new ConflictException(
+        'Verified full order handover proof is required',
+      );
     }
     const status = await this.repository.complete(
       request.orderId,
       proof.finalConfirmationId,
       proof.items,
       completedAt,
+      proof.handoverType === 'SALE_PICKUP' ? 'PICKUP' : 'DELIVERY',
     );
     return { orderId: request.orderId, status };
   }

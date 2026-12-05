@@ -1,25 +1,52 @@
 import { Module } from '@nestjs/common';
 import { IamGrpcModule } from '../../shared/iam-grpc/iam-grpc.module';
 import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
+import { AppointmentsModule } from '../appointments/appointments.module';
 import {
   DELIVERY_REPOSITORY,
   DELIVERY_STAFF_AUTHORIZATION,
 } from './application/delivery.repository';
 import { DeliveryUseCases } from './application/delivery.use-cases';
+import { DELIVERY_TRIP_REPOSITORY } from './application/delivery-trip.repository';
+import { DeliveryTripUseCases } from './application/delivery-trip.use-cases';
+import { DeliveryQrSigner } from './application/delivery-qr-signer';
+import { FinalQcModule } from '../../production/final-qc/final-qc.module';
+import { DELIVERY_HANDOVER } from './application/delivery-handover.repository';
+import { DeliveryHandoverUseCases } from './application/delivery-handover.use-cases';
+import { PrismaDeliveryHandoverRepository } from './infrastructure/prisma-delivery-handover.repository';
+import { IamDeliveryQrOtpAdapter } from './infrastructure/iam-delivery-qr-otp.adapter';
+import { DELIVERY_QR_OTP } from './application/delivery-qr-otp.port';
 import { GrpcIamDeliveryStaffAuthorization } from './infrastructure/iam-delivery-staff-authorization.adapter';
 import { PrismaDeliveryRepository } from './infrastructure/prisma-delivery.repository';
+import { PrismaDeliveryTripRepository } from './infrastructure/prisma-delivery-trip.repository';
 import { DeliveryGrpcController } from './presentation/delivery.grpc.controller';
+import { DeliveryTripGrpcController } from './presentation/delivery-trip.grpc.controller';
 
 @Module({
-  imports: [OrderMilestonesModule, IamGrpcModule],
-  controllers: [DeliveryGrpcController],
+  imports: [
+    AppointmentsModule,
+    OrderMilestonesModule,
+    IamGrpcModule,
+    FinalQcModule,
+  ],
+  controllers: [DeliveryGrpcController, DeliveryTripGrpcController],
   providers: [
     DeliveryUseCases,
+    DeliveryTripUseCases,
+    DeliveryQrSigner,
+    DeliveryHandoverUseCases,
+    { provide: DELIVERY_HANDOVER, useClass: PrismaDeliveryHandoverRepository },
+    { provide: DELIVERY_QR_OTP, useClass: IamDeliveryQrOtpAdapter },
+    {
+      provide: DELIVERY_TRIP_REPOSITORY,
+      useClass: PrismaDeliveryTripRepository,
+    },
     { provide: DELIVERY_REPOSITORY, useClass: PrismaDeliveryRepository },
     {
       provide: DELIVERY_STAFF_AUTHORIZATION,
       useClass: GrpcIamDeliveryStaffAuthorization,
     },
   ],
+  exports: [DeliveryHandoverUseCases],
 })
 export class DeliveryModule {}

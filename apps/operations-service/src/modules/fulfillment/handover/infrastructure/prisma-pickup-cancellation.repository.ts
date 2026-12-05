@@ -66,7 +66,14 @@ export class PrismaPickupCancellationRepository implements PickupCancellationCon
         where: {
           order_id: orderId,
           claim_id: null,
-          status: { in: ['PICKED_UP', 'OUT_FOR_DELIVERY', 'RETURN_TO_STORE'] },
+          status: {
+            in: [
+              'READY_FOR_PICKUP',
+              'PICKED_UP',
+              'OUT_FOR_DELIVERY',
+              'RETURN_TO_STORE',
+            ],
+          },
         },
         select: { id: true },
       });
@@ -108,7 +115,7 @@ export class PrismaPickupCancellationRepository implements PickupCancellationCon
         where: {
           order_id: orderId,
           claim_id: null,
-          handover_type: 'SALE_PICKUP',
+          handover_type: { in: ['SALE_PICKUP', 'SALE_DELIVERY'] },
           status: { in: ['CREATED', 'VERIFIED'] },
         },
         data: { status: 'CANCELLED' },

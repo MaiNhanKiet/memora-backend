@@ -15,9 +15,10 @@ interface HandoverProofRow {
   readonly snapshot: unknown;
 }
 
-interface PickupProofRow extends HandoverProofRow {
+interface VerifiedProofRow extends HandoverProofRow {
   readonly id: string;
   readonly completed_at: Date;
+  readonly handover_type: VerifiedHandoverProof['handoverType'];
 }
 
 function hasValidRingItems(snapshot: unknown): boolean {
@@ -53,12 +54,12 @@ function hasValidRingItems(snapshot: unknown): boolean {
 export class PrismaHandoverProofRepository implements HandoverProofRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findPickupProof(
+  async findProofForRing(
     ringItemId: string,
     handoverId: string,
   ): Promise<GetFullOrderHandoverForRingItemResponse> {
-    const [row] = await this.readPickupProofs({ handoverId });
-    const proof = row && this.parsePickupProof(row);
+    const [row] = await this.readVerifiedProofs({ handoverId });
+    const proof = row && this.parseVerifiedProof(row);
     if (!proof?.items.some((item) => item.ringItemId === ringItemId)) {
       return { completed: false };
     }
@@ -66,7 +67,7 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
       completed: true,
       orderId: proof.orderId,
       handoverId,
-      handoverType: 'SALE_PICKUP',
+      handoverType: proof.handoverType,
       completedAt: proof.completedAt.toISOString(),
       finalConfirmationId: proof.finalConfirmationId,
       items: [...proof.items],
@@ -74,19 +75,19 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
   }
 
   async findFullOrderProofByOrder(orderId: string) {
-    const [row, duplicate] = await this.readPickupProofs({ orderId });
-    return row && !duplicate ? this.parsePickupProof(row) : undefined;
+    const [row, duplicate] = await this.readVerifiedProofs({ orderId });
+    return row && !duplicate ? this.parseVerifiedProof(row) : undefined;
   }
 
-  private readPickupProofs({
+  private readVerifiedProofs({
     orderId = null,
     handoverId = null,
   }: {
     orderId?: string | null;
     handoverId?: string | null;
   }) {
-    return this.prisma.$queryRaw<PickupProofRow[]>`
-      SELECT proof.id, proof.order_id, proof.completed_at,
+    return this.prisma.$queryRaw<VerifiedProofRow[]>`
+      SELECT proof.id, proof.order_id, proof.completed_at, proof.handover_type,
         proof.handed_over_items_snapshot_json AS snapshot
       FROM fulfillment.handover_records AS proof
       JOIN fulfillment.handover_sessions AS session
@@ -96,7 +97,23 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
         AND (${orderId}::uuid IS NULL OR proof.order_id = ${orderId}::uuid)
         AND proof.handover_scope = 'ORDER'
         AND proof.ring_item_id IS NULL AND proof.claim_id IS NULL AND session.claim_id IS NULL
-        AND proof.handover_type = 'SALE_PICKUP' AND session.status = 'COMPLETED'
+        AND session.status = 'COMPLETED'
+        AND (
+          proof.handover_type = 'SALE_PICKUP' OR (
+            proof.handover_type = 'SALE_DELIVERY'
+            AND proof.completed_at <= session.verified_at + interval '15 minutes'
+            AND proof.handover_actor_user_id = session.verified_by_user_id
+            AND EXISTS (
+              SELECT 1 FROM fulfillment.deliveries attempt
+              JOIN fulfillment.appointments appointment ON appointment.id = session.appointment_id
+              WHERE attempt.order_id = proof.order_id AND attempt.claim_id IS NULL
+                AND attempt.handover_session_id = session.id AND attempt.handover_record_id = proof.id
+                AND attempt.assigned_delivery_staff_id = session.verified_by_user_id
+                AND attempt.status = 'DELIVERED' AND appointment.mode = 'DELIVERY'
+                AND appointment.order_id = proof.order_id
+            )
+          )
+        )
         AND proof.verification_method = 'QR' AND proof.verification_reference = session.id::text
         AND session.verified_via = 'QR' AND session.verified_by_user_id IS NOT NULL
         AND session.verified_at < session.expires_at AND session.verified_at <= proof.completed_at
@@ -104,8 +121,8 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
     `;
   }
 
-  private parsePickupProof(
-    row: PickupProofRow,
+  private parseVerifiedProof(
+    row: VerifiedProofRow,
   ): VerifiedHandoverProof | undefined {
     const items = this.readVersionedItems(row.snapshot);
     if (
@@ -118,7 +135,7 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
     )
       return undefined;
     return {
-      handoverType: 'SALE_PICKUP',
+      handoverType: row.handover_type,
       orderId: row.order_id,
       handoverId: row.id,
       completedAt: row.completed_at,

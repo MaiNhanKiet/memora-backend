@@ -9,6 +9,7 @@ import {
 import { parseVerifiedActor, requireCustomerIdentity } from '@app/common';
 import { isUUID } from 'class-validator';
 import type {
+  ActivateMemoryAfterHandoverRequest,
   ActivateCardRequest,
   MemoryCardDetailResponse,
   ProvisionMemoryCardRequest,
@@ -101,6 +102,37 @@ export class ActivateCardUseCase {
     @Inject(MEMORY_ACTIVATION_ELIGIBILITY)
     private readonly eligibility: MemoryActivationEligibility,
   ) {}
+
+  async afterHandover(request: ActivateMemoryAfterHandoverRequest) {
+    if (
+      ![request.orderId, request.ringItemId, request.handoverId].every((id) =>
+        isUUID(id),
+      )
+    ) {
+      throw new BadRequestException(
+        'Invalid Memory activation handover identifiers',
+      );
+    }
+    const ownerIdentity = await this.eligibility.getHandoverOwner(request);
+    if (!ownerIdentity) return { activated: false };
+    const card = await this.cardRepository.findByRingItemId(request.ringItemId);
+    if (!card || card.ownerCustomerIdentityId !== ownerIdentity) {
+      throw new ConflictException(
+        'Memory card is not provisioned for the confirmed owner',
+      );
+    }
+    if (card.status === 'ACTIVE') return { activated: true };
+    if (card.status !== 'PENDING') return { activated: false };
+    const activated = await this.cardRepository.activateCard(card.id);
+    if (
+      activated ||
+      (await this.cardRepository.findByRingItemId(request.ringItemId))
+        ?.status === 'ACTIVE'
+    ) {
+      return { activated: true };
+    }
+    throw new ConflictException('Memory card changed during activation');
+  }
 
   async execute(
     request: ActivateCardRequest,

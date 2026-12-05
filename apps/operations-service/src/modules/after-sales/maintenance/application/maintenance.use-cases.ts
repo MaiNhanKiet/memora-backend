@@ -113,10 +113,10 @@ export class MaintenanceUseCases {
     return result;
   }
 
-  async activateAfterPickup(orderId: string, handoverId: string) {
+  async activateAfterHandover(orderId: string, handoverId: string) {
     const { proof, plans } = await this.readVerifiedSale({ orderId });
     if (proof.handoverId !== handoverId)
-      throw new ConflictException('Sales pickup proof changed');
+      throw new ConflictException('Sales handover proof changed');
     if (plans.length) {
       await this.repository.activate(
         proof.orderId,
@@ -128,7 +128,7 @@ export class MaintenanceUseCases {
     }
   }
 
-  async getPickupActivationStatus(
+  async getActivationStatus(
     orderId: string,
     handoverId: string,
   ): Promise<'PENDING' | 'COMPLETED'> {
@@ -160,7 +160,7 @@ export class MaintenanceUseCases {
       )
     )
       throw new ConflictException(
-        'Verified full-order pickup does not match the sale',
+        'Verified full-order handover does not match the sale',
       );
 
     const plans = sale.plans ?? [];

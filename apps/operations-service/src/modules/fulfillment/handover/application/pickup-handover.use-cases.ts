@@ -29,8 +29,11 @@ import {
   type PickupAppointmentRepository,
 } from '../../appointments/application/pickup-appointment.repository';
 import { PickupCalendar } from '../../appointments/application/pickup-calendar';
+import { DeliveryAppointmentUseCases } from '../../appointments/application/delivery-appointment.use-cases';
+import { DeliveryHandoverUseCases } from '../../delivery/application/delivery-handover.use-cases';
 import { MaintenanceUseCases } from '../../../after-sales/maintenance/application/maintenance.use-cases';
 import { FinalQcUseCases } from '../../../production/final-qc/application/final-qc.use-cases';
+import { GetFullOrderHandoverUseCase } from './get-full-order-handover.use-case';
 import {
   PICKUP_HANDOVER_REPOSITORY,
   PICKUP_VERIFICATION_MS,
@@ -51,6 +54,9 @@ export class PickupHandoverUseCases {
     private readonly appointments: PickupAppointmentRepository,
     private readonly calendar: PickupCalendar,
     private readonly maintenance: MaintenanceUseCases,
+    private readonly deliveryAppointments: DeliveryAppointmentUseCases,
+    private readonly handoverProof: GetFullOrderHandoverUseCase,
+    private readonly deliveryHandover: DeliveryHandoverUseCases,
   ) {}
 
   async create(
@@ -196,7 +202,7 @@ export class PickupHandoverUseCases {
     });
     if (status === 'COMPLETED') {
       try {
-        await this.maintenance.activateAfterPickup(order.orderId, receipt.id);
+        await this.maintenance.activateAfterHandover(order.orderId, receipt.id);
       } catch (error: unknown) {
         this.logger.warn(
           `Purchased maintenance activation deferred for order ${order.orderId}`,
@@ -219,6 +225,35 @@ export class PickupHandoverUseCases {
       this.uuid(orderId),
       customerIdentityId,
     );
+    if (order.fulfillmentMode === 'DELIVERY') {
+      const [schedule, proof, session] = await Promise.all([
+        this.deliveryAppointments.status(order),
+        this.handoverProof.executeFullOrderProofForOrder(order.orderId),
+        this.deliveryHandover.currentForOrder(order.orderId),
+      ]);
+      const deliveryProof =
+        proof?.handoverType === 'SALE_DELIVERY' ? proof : undefined;
+      const status = deliveryProof
+        ? 'COMPLETED'
+        : (session?.status ?? 'NOT_STARTED');
+      return {
+        ...schedule,
+        status,
+        orderStatus: order.status,
+        handoverStatus: status,
+        handoverId: deliveryProof?.handoverId,
+        sessionId: session?.sessionId,
+        completedAt: deliveryProof?.completedAt.toISOString(),
+        benefitActivationStatus:
+          deliveryProof &&
+          (await this.readActivationStatus(
+            order.orderId,
+            order.status,
+            deliveryProof.handoverId,
+          )),
+        availablePickupDates: [],
+      };
+    }
     if (order.fulfillmentMode !== 'PICKUP')
       throw new NotFoundException('Pickup not found');
     const { session, receipt } = await this.repository.getOrderProgress(
@@ -257,10 +292,7 @@ export class PickupHandoverUseCases {
   ) {
     if (orderStatus !== 'COMPLETED') return 'PENDING';
     try {
-      return await this.maintenance.getPickupActivationStatus(
-        orderId,
-        handoverId,
-      );
+      return await this.maintenance.getActivationStatus(orderId, handoverId);
     } catch (error: unknown) {
       this.logger.warn(
         `Could not read maintenance activation for order ${orderId}`,

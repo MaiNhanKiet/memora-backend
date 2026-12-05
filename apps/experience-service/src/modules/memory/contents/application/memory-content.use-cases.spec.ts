@@ -1,10 +1,14 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import {
   MEMORY_CARD_REPOSITORY,
   type MemoryCardWithGrantsRecord,
 } from '../../cards/application/memory-card.repository';
 import { PinHasher } from '../../cards/application/pin-hasher';
+import {
+  MEMORY_UNLOCK_STORE,
+  MemoryPinUnlock,
+} from '../../shared/pin-unlock/application/memory-pin-unlock.service';
 import {
   MEMORY_CONTENT_REPOSITORY,
   type MemoryContentRecord,
@@ -15,6 +19,7 @@ import {
   UpdateCardContentsUseCase,
 } from './memory-content.use-cases';
 import { MEMORY_STORAGE_PORT } from './memory-storage.port';
+import { MEMORY_CONTENT_ELIGIBILITY } from './memory-content-eligibility.port';
 
 describe('MemoryContent UseCases', () => {
   let listCardContentsUseCase: ListCardContentsUseCase;
@@ -22,9 +27,10 @@ describe('MemoryContent UseCases', () => {
   let initiateMediaUploadUseCase: InitiateMediaUploadUseCase;
 
   const mockContentRepository = {
-    listContentsByCardId: jest.fn(),
+    readOwnerContents: jest.fn(),
     replaceContents: jest.fn(),
   };
+  const mockEligibility = { check: jest.fn() };
 
   const mockCardRepository = {
     findById: jest.fn(),
@@ -80,6 +86,7 @@ describe('MemoryContent UseCases', () => {
   beforeEach(async () => {
     mockStoragePort.checkObjectExists.mockResolvedValue(true);
     jest.clearAllMocks();
+    mockEligibility.check.mockResolvedValue(true);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -92,7 +99,13 @@ describe('MemoryContent UseCases', () => {
         },
         { provide: MEMORY_CARD_REPOSITORY, useValue: mockCardRepository },
         { provide: MEMORY_STORAGE_PORT, useValue: mockStoragePort },
+        { provide: MEMORY_CONTENT_ELIGIBILITY, useValue: mockEligibility },
         { provide: PinHasher, useValue: mockPinHasher },
+        MemoryPinUnlock,
+        {
+          provide: MEMORY_UNLOCK_STORE,
+          useValue: { save: jest.fn(), read: jest.fn() },
+        },
       ],
     }).compile();
 
@@ -110,9 +123,10 @@ describe('MemoryContent UseCases', () => {
   describe('ListCardContentsUseCase', () => {
     it('should list contents with presigned URLs for card owner', async () => {
       mockCardRepository.findById.mockResolvedValue(sampleCard);
-      mockContentRepository.listContentsByCardId.mockResolvedValue([
-        sampleContent,
-      ]);
+      mockContentRepository.readOwnerContents.mockResolvedValue({
+        revision: '1710000000000000',
+        items: [sampleContent],
+      });
 
       const res = await listCardContentsUseCase.execute({
         actor: sampleActor,
@@ -120,13 +134,14 @@ describe('MemoryContent UseCases', () => {
       });
 
       expect(res.cardId).toBe(sampleCard.id);
+      expect(res.revision).toBe('1710000000000000');
       expect(res.items).toHaveLength(1);
       expect(res.items[0].assetUrl).toBe(
         'https://storage.memora.vn/get/signed',
       );
     });
 
-    it('should require PIN when card is PIN protected', async () => {
+    it('requires an unlock token when the card is PIN protected', async () => {
       mockCardRepository.findById.mockResolvedValue({
         ...sampleCard,
         pinHash: 'hash_1234',
@@ -137,11 +152,34 @@ describe('MemoryContent UseCases', () => {
           actor: sampleActor,
           cardId: sampleCard.id,
         }),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockContentRepository.readOwnerContents).not.toHaveBeenCalled();
     });
   });
 
   describe('UpdateCardContentsUseCase', () => {
+    const expectedRevision = '1710000000000000';
+
+    it('rejects editing before P1 and rejects a stale revision after P1', async () => {
+      mockCardRepository.findById.mockResolvedValue(sampleCard);
+      const request = {
+        actor: sampleActor,
+        cardId: sampleCard.id,
+        expectedRevision,
+        items: [],
+      };
+      mockEligibility.check.mockResolvedValueOnce(false);
+      await expect(updateCardContentsUseCase.execute(request)).rejects.toThrow(
+        'confirmed P1',
+      );
+      expect(mockContentRepository.replaceContents).not.toHaveBeenCalled();
+
+      mockContentRepository.replaceContents.mockResolvedValueOnce(undefined);
+      await expect(updateCardContentsUseCase.execute(request)).rejects.toThrow(
+        'Memory contents changed',
+      );
+    });
+
     it('rejects a key issued for another Memory Card', async () => {
       mockCardRepository.findById.mockResolvedValue(sampleCard);
 
@@ -149,6 +187,7 @@ describe('MemoryContent UseCases', () => {
         updateCardContentsUseCase.execute({
           actor: sampleActor,
           cardId: sampleCard.id,
+          expectedRevision,
           items: [
             {
               contentType: 'IMAGE',
@@ -164,11 +203,15 @@ describe('MemoryContent UseCases', () => {
 
     it('should replace contents when owner submits valid items', async () => {
       mockCardRepository.findById.mockResolvedValue(sampleCard);
-      mockContentRepository.replaceContents.mockResolvedValue([sampleContent]);
+      mockContentRepository.replaceContents.mockResolvedValue({
+        revision: '1710000000000001',
+        items: [sampleContent],
+      });
 
       const res = await updateCardContentsUseCase.execute({
         actor: sampleActor,
         cardId: sampleCard.id,
+        expectedRevision,
         items: [
           {
             contentType: 'IMAGE',
@@ -181,6 +224,7 @@ describe('MemoryContent UseCases', () => {
 
       expect(res.success).toBe(true);
       expect(res.items).toHaveLength(1);
+      expect(res.revision).toBe('1710000000000001');
     });
 
     it('should throw ForbiddenException if caller is not card owner', async () => {
@@ -193,6 +237,7 @@ describe('MemoryContent UseCases', () => {
         updateCardContentsUseCase.execute({
           actor: sampleActor,
           cardId: sampleCard.id,
+          expectedRevision,
           items: [],
         }),
       ).rejects.toThrow(ForbiddenException);

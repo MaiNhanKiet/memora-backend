@@ -9,6 +9,7 @@ import type {
 export const ORDER_HANDOVER_REPOSITORY = Symbol('ORDER_HANDOVER_REPOSITORY');
 
 export interface OrderHandoverRepository {
+  switchDeliveryToPickup(orderId: string): Promise<string>;
   getContext(orderId: string): Promise<GetPickupOrderContextResponse>;
   getDeliveryContext(orderId: string): Promise<GetOrderDeliveryContextResponse>;
   getSoldRingEntitlements(
@@ -24,5 +25,6 @@ export interface OrderHandoverRepository {
     finalConfirmationId: string,
     items: readonly PickupOrderRingVersion[],
     completedAt: Date,
+    fulfillmentMode: 'PICKUP' | 'DELIVERY',
   ): Promise<string>;
 }

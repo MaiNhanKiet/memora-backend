@@ -9,6 +9,7 @@ service MemoryService {
   rpc ListMyCards (ListMyCardsRequest) returns (ListMyCardsResponse);
   rpc GetCardDetail (GetCardDetailRequest) returns (MemoryCardDetailResponse);
   rpc ActivateCard (ActivateCardRequest) returns (MemoryCardDetailResponse);
+  rpc ActivateMemoryAfterHandover (ActivateMemoryAfterHandoverRequest) returns (ActivateMemoryAfterHandoverResponse);
   rpc ProvisionMemoryCard (ProvisionMemoryCardRequest) returns (MemoryCardDetailResponse);
   rpc GetCardByRingItemId (GetCardByRingItemIdRequest) returns (MemoryCardDetailResponse);
 
@@ -16,9 +17,11 @@ service MemoryService {
   rpc SetupPin (SetupPinRequest) returns (SetupPinResponse);
   rpc ChangePin (ChangePinRequest) returns (ChangePinResponse);
   rpc ResetPin (ResetPinRequest) returns (ResetPinResponse);
+  rpc RequestPinResetChallenge (RequestPinResetChallengeRequest) returns (PinResetChallenge);
 
   // Memory Contents & Media
   rpc ListCardContents (ListCardContentsRequest) returns (ListCardContentsResponse);
+  rpc UnlockCardContents (UnlockCardContentsRequest) returns (MemoryUnlockResponse);
   rpc UpdateCardContents (UpdateCardContentsRequest) returns (UpdateCardContentsResponse);
   rpc InitiateMediaUpload (InitiateMediaUploadRequest) returns (InitiateMediaUploadResponse);
 
@@ -27,7 +30,9 @@ service MemoryService {
   rpc ListAccessGrants (ListAccessGrantsRequest) returns (ListAccessGrantsResponse);
   rpc RevokeAccessGrant (RevokeAccessGrantRequest) returns (RevokeAccessGrantResponse);
   rpc RedeemInvitation (RedeemInvitationRequest) returns (RedeemInvitationResponse);
+  rpc RequestInvitationChallenge (RequestInvitationChallengeRequest) returns (PinResetChallenge);
   rpc GetMemoryBySession (GetMemoryBySessionRequest) returns (GetMemoryBySessionResponse);
+  rpc UnlockMemoryBySession (UnlockMemoryBySessionRequest) returns (MemoryUnlockResponse);
 }
 
 // ---------------------------------------------------------------------------
@@ -97,6 +102,16 @@ message ProvisionMemoryCardRequest {
   string order_id = 5;
 }
 
+message ActivateMemoryAfterHandoverRequest {
+  string order_id = 1;
+  string ring_item_id = 2;
+  string handover_id = 3;
+}
+
+message ActivateMemoryAfterHandoverResponse {
+  bool activated = 1;
+}
+
 message GetCardByRingItemIdRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string ring_item_id = 2;
@@ -137,6 +152,20 @@ message ResetPinRequest {
   string new_pin = 3;
   reserved 4;
   reserved "verification_code";
+  string challenge_id = 5;
+  string otp = 6;
+}
+
+message RequestPinResetChallengeRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string card_id = 2;
+}
+
+message PinResetChallenge {
+  string challenge_id = 1;
+  uint32 expires_in_seconds = 2;
+  uint32 retry_after_seconds = 3;
+  string masked_email = 4;
 }
 
 message ResetPinResponse {
@@ -167,12 +196,26 @@ message MemoryContentItem {
 message ListCardContentsRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string card_id = 2;
-  optional string pin = 3;
+  reserved 3;
+  reserved "pin";
+  optional string unlock_token = 4;
+}
+
+message UnlockCardContentsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string card_id = 2;
+  string pin = 3;
+}
+
+message MemoryUnlockResponse {
+  string unlock_token = 1;
+  uint32 expires_in_seconds = 2;
 }
 
 message ListCardContentsResponse {
   string card_id = 1;
   repeated MemoryContentItem items = 2;
+  string revision = 3;
 }
 
 message ContentItemInput {
@@ -189,11 +232,13 @@ message UpdateCardContentsRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string card_id = 2;
   repeated ContentItemInput items = 3;
+  string expected_revision = 4;
 }
 
 message UpdateCardContentsResponse {
   bool success = 1;
   repeated MemoryContentItem items = 2;
+  string revision = 3;
 }
 
 message InitiateMediaUploadRequest {
@@ -264,6 +309,12 @@ message RevokeAccessGrantResponse {
 message RedeemInvitationRequest {
   string invitation_token = 1;
   optional memora.common.v1.VerifiedActor actor = 2;
+  string challenge_id = 3;
+  string otp = 4;
+}
+
+message RequestInvitationChallengeRequest {
+  string invitation_token = 1;
 }
 
 message RedeemInvitationResponse {
@@ -276,7 +327,14 @@ message RedeemInvitationResponse {
 
 message GetMemoryBySessionRequest {
   string access_session_id = 1;
-  optional string pin = 2;
+  reserved 2;
+  reserved "pin";
+  optional string unlock_token = 3;
+}
+
+message UnlockMemoryBySessionRequest {
+  string access_session_id = 1;
+  string pin = 2;
 }
 
 message GetMemoryBySessionResponse {

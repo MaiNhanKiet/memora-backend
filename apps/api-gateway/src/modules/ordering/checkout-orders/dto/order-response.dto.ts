@@ -3,8 +3,11 @@ import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
 import { PickupFollowUpDto } from '../../order-management/dto/pickup-follow-up.dto';
 import { OrderCancellationSummaryDto } from '../../order-management/dto/order-cancellation.dto';
+import { DeliveryFollowUpDto } from '../../order-management/dto/delivery-follow-up.dto';
 
 export class AdminOrderSummaryDto {
+  @ApiPropertyOptional({ type: DeliveryFollowUpDto })
+  deliveryFollowUp?: DeliveryFollowUpDto;
   @ApiPropertyOptional({ type: PickupFollowUpDto })
   pickupFollowUp?: PickupFollowUpDto;
   @ApiPropertyOptional({ type: OrderCancellationSummaryDto })
@@ -64,6 +67,8 @@ export class AdminCustomerInfoDto {
 }
 
 export class AdminOrderDetailsResponseDto {
+  @ApiPropertyOptional({ type: DeliveryFollowUpDto })
+  deliveryFollowUp?: DeliveryFollowUpDto;
   @ApiPropertyOptional({ type: PickupFollowUpDto })
   pickupFollowUp?: PickupFollowUpDto;
   @ApiPropertyOptional({ type: OrderCancellationSummaryDto })

@@ -30,7 +30,13 @@ export class PrismaPickupAppointmentRepository implements PickupAppointmentRepos
       this.prisma.fulfillment_events.findMany({
         where: {
           order_id: { in: orderIds },
-          event_type: { in: ['PICKUP_READY_EMAIL', 'PICKUP_MANAGER_CASE'] },
+          event_type: {
+            in: [
+              'PICKUP_READY_EMAIL',
+              'PICKUP_MANAGER_CASE',
+              'DELIVERY_PICKUP_READY',
+            ],
+          },
           processed_at: { not: null },
         },
       }),
@@ -38,7 +44,16 @@ export class PrismaPickupAppointmentRepository implements PickupAppointmentRepos
     const byOrder = new Map(appointments.map((row) => [row.order_id, row]));
     const emails = new Map(
       events
-        .filter((row) => row.event_type === 'PICKUP_READY_EMAIL')
+        .filter(
+          (row) =>
+            row.event_type === 'PICKUP_READY_EMAIL' ||
+            row.event_type === 'DELIVERY_PICKUP_READY',
+        )
+        .sort(
+          (left, right) =>
+            Number(left.event_type === 'DELIVERY_PICKUP_READY') -
+            Number(right.event_type === 'DELIVERY_PICKUP_READY'),
+        )
         .map((row) => [row.order_id, row.payload_json]),
     );
     const reviews = new Map(

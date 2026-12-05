@@ -7,6 +7,7 @@ import { FULFILLMENT_PACKAGE } from '@app/contracts';
 import { domainGrpcClientOptions } from '../../common/grpc/domain-grpc';
 import { DeliveryGrpcClient } from './clients/delivery-grpc.client';
 import { DeliveryController } from './delivery/controllers/delivery.controller';
+import { DeliveryTripController } from './delivery/controllers/delivery-trip.controller';
 import {
   PICKUP_HANDOVER_GRPC_CLIENT,
   PickupHandoverGrpcClient,
@@ -31,6 +32,7 @@ import { PickupHandoverController } from './handover/controllers/pickup-handover
     PickupHandoverController,
     PickupAppointmentsController,
     DeliveryController,
+    DeliveryTripController,
   ],
   providers: [
     PickupHandoverGrpcClient,

@@ -10,7 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiConflictResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AdminPickupFollowUpService } from '../services/admin-pickup-follow-up.service';
 import { RequirePermissions, Roles } from '@app/auth';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
@@ -20,6 +20,12 @@ import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
+import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import { PickupHandoverGrpcClient } from '../../../fulfillment/clients/pickup-handover-grpc.client';
+import {
+  DeliveryFollowUpDto,
+  RecordDeliveryFollowUpDto,
+} from '../dto/delivery-follow-up.dto';
 import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
 import {
   CreateFinalQuoteBodyDto,
@@ -50,6 +56,7 @@ export class AdminOrdersController {
   constructor(
     private readonly orderingClient: OrderingGrpcClient,
     private readonly pickup: AdminPickupFollowUpService,
+    private readonly handover: PickupHandoverGrpcClient,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -59,21 +66,45 @@ export class AdminOrdersController {
   @Get()
   @HttpCode(HttpStatus.OK)
   @ApiListAdminOrdersDocs()
-  async listAdminOrders(@Query() query: ListAdminOrdersQueryDto) {
-    const res = await this.orderingClient.listAdminOrders(
-      toListAdminOrdersGrpcRequest(query),
-    );
+  async listAdminOrders(
+    @Query() query: ListAdminOrdersQueryDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    const actor = toVerifiedActor(user);
+    const request = toListAdminOrdersGrpcRequest(query);
+    const pending =
+      query.deliveryContactRequired === 'true'
+        ? await this.pickup.pendingDeliveries(actor)
+        : undefined;
+    if (pending && !pending.length)
+      return toPaginatedSuccessResponse({
+        data: [],
+        pagination: {
+          page: query.page ?? 1,
+          limit: query.limit ?? 20,
+          total: 0,
+          totalPages: 0,
+        },
+      });
+    request.orderIds = pending?.map(({ orderId }) => orderId);
+    const res = await this.orderingClient.listAdminOrders(request);
     const page = res.page ?? query.page ?? 1;
     const limit = res.limit ?? query.limit ?? 20;
     const total = res.total ?? 0;
     const totalPages = total <= 0 ? 0 : Math.ceil(total / limit);
 
     const orders = res.items ?? [];
-    const followUps = await this.pickup.forOrders(orders);
+    const [followUps, deliveryFollowUps] = await Promise.all([
+      this.pickup.forOrders(orders),
+      pending
+        ? new Map(pending.map((item) => [item.orderId, item]))
+        : this.pickup.forDeliveryOrders(orders, actor),
+    ]);
     return toPaginatedSuccessResponse({
       data: orders.map((order) => ({
         ...order,
         pickupFollowUp: followUps.get(order.id),
+        deliveryFollowUp: deliveryFollowUps.get(order.id),
       })),
       pagination: {
         page,
@@ -91,12 +122,45 @@ export class AdminOrdersController {
   @Get(':orderId')
   @HttpCode(HttpStatus.OK)
   @ApiGetAdminOrderDetailsDocs()
-  async getAdminOrderDetails(@Param('orderId', ParseUUIDPipe) orderId: string) {
+  async getAdminOrderDetails(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
     const order = await this.orderingClient.getAdminOrderDetails(
       toGetAdminOrderDetailsGrpcRequest(orderId),
     );
-    const followUps = await this.pickup.forOrders([order]);
-    return { ...order, pickupFollowUp: followUps.get(order.id) };
+    const [pickup, delivery] = await Promise.all([
+      this.pickup.forOrders([order]),
+      this.pickup.forDeliveryOrders([order], toVerifiedActor(user)),
+    ]);
+    return {
+      ...order,
+      pickupFollowUp: pickup.get(order.id),
+      deliveryFollowUp: delivery.get(order.id),
+    };
+  }
+
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @Post(':orderId/delivery-follow-ups')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Record a call about choosing a home delivery date',
+  })
+  @ApiSuccessResponse({ type: DeliveryFollowUpDto, status: 200 })
+  @ApiConflictResponse({
+    description:
+      'The order no longer needs a delivery date call or the request changed',
+  })
+  recordDeliveryFollowUp(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Body() body: RecordDeliveryFollowUpDto,
+  ) {
+    return this.handover.recordDeliveryFollowUp({
+      ...body,
+      orderId,
+      actor: toVerifiedActor(user),
+    });
   }
 
   // ---------------------------------------------------------------------------

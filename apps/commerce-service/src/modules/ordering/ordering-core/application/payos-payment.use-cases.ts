@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type {
@@ -40,6 +41,14 @@ import {
   type PayosGateway,
   type PayosPaymentLinkData,
 } from './payos.gateway';
+
+export const REDELIVERY_PAYMENT_ACCESS = Symbol('REDELIVERY_PAYMENT_ACCESS');
+export interface RedeliveryPaymentAccess {
+  getRedeliveryFee(
+    orderId: string,
+    deliveryId: string,
+  ): Promise<{ amountDue: number }>;
+}
 
 import {
   payosLookupEvidence,
@@ -78,7 +87,9 @@ function toPaymentLinkResponse(
     checkoutUrl: paymentLink.checkoutUrl,
     qrCode: paymentLink.qrCode,
     amount: tx.amount,
-    ...(paymentStage === 'SERVICE_FEE' && { amountDue: tx.amount }),
+    ...(['SERVICE_FEE', 'REDELIVERY_FEE'].includes(paymentStage) && {
+      amountDue: tx.amount,
+    }),
     currency: tx.currency,
     paymentStage,
     status: tx.status,
@@ -94,6 +105,9 @@ export class CreateOrderPaymentLinkUseCase {
     @Inject(PAYOS_GATEWAY)
     private readonly payosGateway: PayosGateway,
     private readonly closeSupersededPayments: CloseSupersededOrderPaymentsUseCase,
+    @Optional()
+    @Inject(REDELIVERY_PAYMENT_ACCESS)
+    private readonly redeliveryAccess?: RedeliveryPaymentAccess,
   ) {}
 
   async execute(
@@ -110,6 +124,7 @@ export class CreateOrderPaymentLinkUseCase {
     if (!order) {
       throw new NotFoundException(`Order ${request.orderId} not found`);
     }
+    const redelivery = await this.redeliveryInput(order.id, request);
 
     if (
       order.status === 'AWAITING_P2' ||
@@ -123,6 +138,7 @@ export class CreateOrderPaymentLinkUseCase {
         paymentStage: request.paymentStage,
         expectedQuoteId: request.expectedQuoteId,
         providerOrderCode: BigInt(this.payosGateway.generateOrderCode()),
+        ...(redelivery && { redelivery }),
       });
     const orderCode = Number(transaction.providerOrderCode);
     const stage = transaction.paymentStage;
@@ -172,6 +188,69 @@ export class CreateOrderPaymentLinkUseCase {
       paymentLink,
       stage,
     );
+  }
+
+  private async redeliveryInput(
+    orderId: string,
+    request: CreateOrderPaymentLinkRequest,
+  ) {
+    if (request.paymentStage !== 'REDELIVERY_FEE') {
+      if (request.deliveryId)
+        throw new BadRequestException(
+          'Delivery ID applies to the redelivery fee',
+        );
+      return undefined;
+    }
+    if (!request.deliveryId || !isUUID(request.deliveryId))
+      throw new BadRequestException('A redelivery ID is required');
+    if (!this.redeliveryAccess)
+      throw new ServiceUnavailableException(
+        'Redelivery confirmation is unavailable',
+      );
+    const id = request.deliveryId.toLowerCase();
+    const { amountDue } = await this.redeliveryAccess.getRedeliveryFee(
+      orderId,
+      id,
+    );
+    if (amountDue !== 30_000)
+      throw new ConflictException(
+        'This delivery does not require a redelivery fee',
+      );
+    const previous = (await this.repository.findOrderPayments(orderId)).find(
+      (payment) =>
+        payment.paymentStage === 'REDELIVERY_FEE' &&
+        typeof payment.metadataJson === 'object' &&
+        payment.metadataJson !== null &&
+        'redeliveryId' in payment.metadataJson &&
+        payment.metadataJson.redeliveryId === id &&
+        payment.status === 'PENDING' &&
+        payment.expiresAt &&
+        payment.expiresAt <= new Date(),
+    );
+    if (previous?.providerOrderCode) {
+      const evidence = payosLookupEvidence(
+        previous,
+        await this.payosGateway.getPaymentInformation(
+          Number(previous.providerOrderCode),
+        ),
+      );
+      if (evidence.kind === 'UNRESOLVED')
+        throw new ConflictException(
+          'The previous redelivery fee requires PayOS confirmation',
+        );
+      if (evidence.kind === 'UNPAID')
+        await this.repository.closeExpiredRedeliveryFee(previous.id);
+      if (evidence.kind === 'PAID')
+        await this.repository.markPaymentTransactionSucceeded({
+          transactionId: previous.id,
+          completedAt: new Date(),
+          paidAt: evidence.paidAt,
+          providerTransactionId: evidence.reference,
+          providerReference: evidence.reference,
+          paymentTimeSource: 'PAYOS_LOOKUP',
+        });
+    }
+    return { id, amountDue };
   }
 }
 
@@ -272,7 +351,7 @@ export class ProcessPayosWebhookUseCase {
         providerTransactionId: reference,
         providerReference: reference,
         completedAt: new Date(),
-        ...(tx.paymentStage === 'DEPOSIT_P1' && {
+        ...(tx.orderId && {
           paidAt: readPayosTransactionTime(transactionDateTime),
           paymentTimeSource: 'PAYOS_WEBHOOK' as const,
         }),
@@ -349,7 +428,7 @@ export class ReconcilePaymentTransactionUseCase {
           transactionId: tx.id,
           completedAt: new Date(),
           ...(tx.orderId && { retryPaymentAction: true }),
-          ...(tx.paymentStage === 'DEPOSIT_P1' && {
+          ...(tx.orderId && {
             paidAt: evidence.paidAt,
             providerTransactionId: evidence.reference,
             providerReference: evidence.reference,

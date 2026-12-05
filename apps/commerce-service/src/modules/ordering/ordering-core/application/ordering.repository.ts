@@ -290,7 +290,12 @@ export interface OrderingRepository {
     actorId: string,
     guestSessionId?: string,
   ): Promise<OrderingRingItemDetailRecord | undefined>;
+  qualifiesForMemoryContents(
+    ringItemId: string,
+    customerIdentityId: string,
+  ): Promise<boolean>;
   listAdminOrders(params: {
+    orderIds?: string[];
     page?: number;
     limit?: number;
     status?: string;
@@ -476,6 +481,7 @@ export interface OrderingRepository {
     paymentStage?: string;
     expectedQuoteId?: string;
     providerOrderCode: bigint;
+    redelivery?: { id: string; amountDue: number };
   }): Promise<{
     transaction: OrderingPaymentTransactionRecord;
     created: boolean;
@@ -484,6 +490,7 @@ export interface OrderingRepository {
     orderId: string,
   ): Promise<OrderingPaymentTransactionRecord[]>;
   closeSupersededOrderPaymentAttempt(transactionId: string): Promise<void>;
+  closeExpiredRedeliveryFee(transactionId: string): Promise<void>;
   saveOrderPaymentLink(
     transactionId: string,
     metadata: Record<string, string>,

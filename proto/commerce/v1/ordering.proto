@@ -39,6 +39,7 @@ service OrderingService {
   rpc GetOrderById (GetOrderByIdRequest) returns (GetOrderByIdResponse);
   rpc GetOrderTimeline (GetOrderTimelineRequest) returns (GetOrderTimelineResponse);
   rpc GetRingItemDetails (GetRingItemDetailsRequest) returns (GetRingItemDetailsResponse);
+  rpc GetMemoryContentEligibility (GetMemoryContentEligibilityRequest) returns (GetMemoryContentEligibilityResponse);
   rpc ListAdminOrders (ListAdminOrdersRequest) returns (ListAdminOrdersResponse);
   rpc GetAdminOrderDetails (GetAdminOrderDetailsRequest) returns (GetAdminOrderDetailsResponse);
   rpc UpdateOrderStatus (UpdateOrderStatusRequest) returns (UpdateOrderStatusResponse);
@@ -76,6 +77,8 @@ service OrderingService {
   rpc ReconcilePaymentTransaction (ReconcilePaymentTransactionRequest) returns (PaymentTransactionDetail);
   rpc CreateClaimPaymentLink (CreateClaimPaymentLinkRequest) returns (PaymentLinkResponse);
   rpc GetPickupOrderContext (GetPickupOrderContextRequest) returns (GetPickupOrderContextResponse);
+  rpc CheckDeliveryPaymentCutoff (CheckDeliveryPaymentCutoffRequest) returns (CheckDeliveryPaymentCutoffResponse);
+  rpc SwitchReturnedDeliveryToPickup (DeliveryPickupFallbackRequest) returns (OrderHandoverTransitionResponse);
   rpc GetOrderDeliveryContext (GetOrderDeliveryContextRequest) returns (GetOrderDeliveryContextResponse);
   rpc GetSoldRingEntitlementContext (GetSoldRingEntitlementContextRequest) returns (GetSoldRingEntitlementContextResponse);
   rpc MarkOrderReadyForHandover (MarkOrderReadyForHandoverRequest) returns (OrderHandoverTransitionResponse);
@@ -85,6 +88,18 @@ service OrderingService {
 message GetPickupOrderContextRequest {
   string order_id = 1;
 }
+
+message CheckDeliveryPaymentCutoffRequest {
+  string order_id = 1;
+  string cutoff_at = 2;
+  optional string delivery_id = 3;
+}
+
+message CheckDeliveryPaymentCutoffResponse {
+  string outcome = 1;
+}
+
+message DeliveryPickupFallbackRequest { string order_id = 1; string delivery_id = 2; }
 
 message GetOrderDeliveryContextRequest {
   memora.common.v1.VerifiedActor actor = 1;
@@ -145,6 +160,7 @@ message PickupOrderRingVersion {
   string ring_item_id = 1;
   string ring_item_version_id = 2;
   repeated string sale_certificate_nos = 4;
+  optional bool memory_eligible = 5;
 }
 message GetPickupOrderContextResponse {
   string order_id = 1;
@@ -161,6 +177,8 @@ message GetPickupOrderContextResponse {
   optional string recipient_email = 12;
   string order_number = 13;
   optional string invoice_number = 14;
+  optional OrderDeliveryAddress delivery_address = 15;
+  optional string recipient_phone = 16;
 }
 message GetSoldRingEntitlementContextRequest {
   optional string order_id = 1;
@@ -364,6 +382,15 @@ message GetRingItemDetailsRequest {
   string ring_item_id = 3;
 }
 
+message GetMemoryContentEligibilityRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string ring_item_id = 2;
+}
+
+message GetMemoryContentEligibilityResponse {
+  bool eligible = 1;
+}
+
 message RingItemGemstoneDetail {
   int32 slot_number = 1;
   string gemstone_slot_id = 2;
@@ -414,6 +441,7 @@ message ListAdminOrdersRequest {
   string search = 4;
   string date_from = 5;
   string date_to = 6;
+  repeated string order_ids = 7;
 }
 
 message AdminOrderSummaryItem {
@@ -963,6 +991,7 @@ message CreateOrderPaymentLinkRequest {
   string cancel_url = 4;
   memora.common.v1.VerifiedActor actor = 5;
   optional string expected_quote_id = 6;
+  optional string delivery_id = 7;
 }
 
 message PaymentLinkResponse {

@@ -3,6 +3,7 @@
 import type { Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
 import type { VerifiedActor } from '../common/actor';
+import type { DeliveryPickupFallbackRequest } from '../operations/fulfillment.grpc';
 import type { ReplacementCertificate } from './inventory.grpc';
 
 export const COMMERCE_ORDERING_SERVICE_NAME = 'OrderingService';
@@ -47,6 +48,17 @@ export interface GetPickupOrderContextRequest {
   orderId: string;
 }
 
+export interface CheckDeliveryPaymentCutoffRequest {
+  orderId: string;
+  cutoffAt: string;
+  deliveryId?: string;
+}
+
+export interface CheckDeliveryPaymentCutoffResponse {
+  outcome:
+    'PAID_IN_TIME' | 'UNPAID_AT_CUTOFF' | 'UNVERIFIED' | 'ORDER_UNAVAILABLE';
+}
+
 export interface OrderDeliveryAddress {
   readonly street: string;
   readonly city: string;
@@ -70,6 +82,7 @@ export interface PickupOrderRingVersion {
   ringItemId: string;
   ringItemVersionId: string;
   readonly saleCertificateNos?: string[];
+  memoryEligible?: boolean;
 }
 export interface GetPickupOrderContextResponse {
   orderId: string;
@@ -86,6 +99,8 @@ export interface GetPickupOrderContextResponse {
   recipientEmail?: string;
   orderNumber: string;
   invoiceNumber?: string;
+  deliveryAddress?: OrderDeliveryAddress;
+  recipientPhone?: string;
 }
 export interface GetSoldRingEntitlementContextRequest {
   readonly orderId?: string;
@@ -315,6 +330,15 @@ export interface GetRingItemDetailsRequest {
   ringItemId: string;
 }
 
+export interface GetMemoryContentEligibilityRequest {
+  actor: VerifiedActor;
+  ringItemId: string;
+}
+
+export interface GetMemoryContentEligibilityResponse {
+  eligible: boolean;
+}
+
 export interface RingItemGemstoneDetail {
   slotNumber: number;
   gemstoneSlotId: string;
@@ -328,6 +352,7 @@ export interface RingItemGemstoneDetail {
 }
 
 export interface ListAdminOrdersRequest {
+  orderIds?: string[];
   page?: number;
   limit?: number;
   status?: string;
@@ -830,6 +855,7 @@ export interface CreateOrderPaymentLinkRequest {
   orderId: string;
   paymentStage?: string;
   expectedQuoteId?: string;
+  deliveryId?: string;
   returnUrl?: string;
   cancelUrl?: string;
   actor: VerifiedActor;
@@ -941,6 +967,12 @@ export interface OrderingServiceHandler {
   markOrderProductionStarted(
     request: MarkOrderProductionStartedRequest,
   ): Promise<OrderHandoverTransitionResponse>;
+  switchReturnedDeliveryToPickup(
+    request: DeliveryPickupFallbackRequest,
+  ): Promise<OrderHandoverTransitionResponse>;
+  checkDeliveryPaymentCutoff(
+    request: CheckDeliveryPaymentCutoffRequest,
+  ): Promise<CheckDeliveryPaymentCutoffResponse>;
   getPickupOrderContext(
     request: GetPickupOrderContextRequest,
   ): Promise<GetPickupOrderContextResponse>;
@@ -965,6 +997,9 @@ export interface OrderingServiceHandler {
   getRingItemDetails(
     request: GetRingItemDetailsRequest,
   ): Promise<GetRingItemDetailsResponse>;
+  getMemoryContentEligibility(
+    request: GetMemoryContentEligibilityRequest,
+  ): Promise<GetMemoryContentEligibilityResponse>;
   listAdminOrders(
     request: ListAdminOrdersRequest,
   ): Promise<ListAdminOrdersResponse>;
@@ -1143,6 +1178,14 @@ export interface CommerceOrderingServiceClient {
     request: MarkOrderProductionStartedRequest,
     metadata?: Metadata,
   ): Observable<OrderHandoverTransitionResponse>;
+  switchReturnedDeliveryToPickup(
+    request: DeliveryPickupFallbackRequest,
+    metadata?: Metadata,
+  ): Observable<OrderHandoverTransitionResponse>;
+  checkDeliveryPaymentCutoff(
+    request: CheckDeliveryPaymentCutoffRequest,
+    metadata?: Metadata,
+  ): Observable<CheckDeliveryPaymentCutoffResponse>;
   getPickupOrderContext(
     request: GetPickupOrderContextRequest,
     metadata?: Metadata,
@@ -1183,6 +1226,10 @@ export interface CommerceOrderingServiceClient {
     request: GetRingItemDetailsRequest,
     metadata?: Metadata,
   ): Observable<GetRingItemDetailsResponse>;
+  getMemoryContentEligibility(
+    request: GetMemoryContentEligibilityRequest,
+    metadata?: Metadata,
+  ): Observable<GetMemoryContentEligibilityResponse>;
   listAdminOrders(
     request: ListAdminOrdersRequest,
     metadata?: Metadata,

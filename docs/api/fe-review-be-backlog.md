@@ -175,3 +175,12 @@ Hiện đơn FP/SW kẹt: Manager chưa duyệt được thiết kế, và P2 kh
 - Bán gói bảo dưỡng sau bàn giao.
 - Kiểm nội dung Memory trước khi gửi duyệt thiết kế.
 - Thêm mã quyền `*_OWN` cho 40 route chỉ cần đăng nhập; quyền Finance riêng.
+
+## Tiến độ Phase 6–7 trên DuyPQ
+
+- **3.2–3.4** Có đề xuất D-2, xếp manifest tự động và sinh mã kiện/mã niêm phong, kiểm OSRM lúc phát hành, xác nhận kiện, xuất phát, hoàn kiện, đóng chuyến và thông báo app đúng Shipper. FULFI-009 có lịch 7 ngày. Chờ nghiệm thu với app.
+- **3.1 và email giao nhà ở 3.11** Có email mời sau QC, giữ/đổi lịch theo tọa độ, duyệt đổi địa chỉ/người nhận, nhắc D-3, giờ dự kiến D-1, email lúc xuất phát và cuộc gọi Staff. Tại giờ chốt PayOS, giữ lịch khi chưa xác minh được hoặc nhả lịch và thông báo khi xác minh thiếu tiền.
+- **3.7–3.8** Có QR theo chuyến, OTP cấp lại, quét và ghi proof một lần, kiểm phiên bản tại Commerce, giao hụt và nhận kiện về Store. Manager duyệt giao lại, tính E+2 từ email mới, thu PayOS 30.000đ nếu lỗi khách và chuyển Pickup sau hai lượt hụt. Chờ nghiệm thu PayOS, email và lưu phiên trên staging.
+- **0.1–0.3** 🟡 Phase 7 đã có OTP reset PIN, gate `ACTIVE` và token mở khóa qua body/headers trên DuyPQ. Cần phối hợp Web/Mobile và kiểm hệ thống email/Redis trên staging.
+- **4.2** 🟡 Nhận tại Store và giao nhà đã nối trigger kích hoạt/retry theo từng nhẫn đủ điều kiện. Cần xác minh xuyên luồng trên staging.
+- **4.14–4.16** 🟡 Có gửi lời mời theo host cấu hình, OTP đến đúng email người nhận, thêm P1/revision, và link media 15 phút. Nghiệm thu staging còn mở.

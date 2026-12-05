@@ -1,5 +1,6 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { PickupCalendar } from './pickup-calendar';
 import type {
   EnqueueNotificationRequest,
   GetPickupOrderContextResponse,
@@ -27,6 +28,7 @@ export class ProcessPickupNotificationUseCase {
     private readonly delivery: PickupNotificationDelivery,
     @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     private readonly config: ConfigService,
+    private readonly calendar: PickupCalendar,
   ) {}
 
   get configured() {
@@ -34,6 +36,21 @@ export class ProcessPickupNotificationUseCase {
   }
 
   async process(event: PickupEmailEvent, now = new Date()) {
+    if (event.eventType === 'SHIPPER_TRIP_PUBLISHED') {
+      const { tripId, shipperUserId, tripDate } = event;
+      if (
+        tripId &&
+        shipperUserId &&
+        tripDate &&
+        (await this.repository.isTripPublished(tripId))
+      )
+        await this.delivery.announceTrip({
+          tripId,
+          shipperUserId,
+          date: tripDate,
+        });
+      return this.repository.finish(event, now);
+    }
     const order = await this.orders.getContext(event.orderId);
     if (event.eventType.startsWith('CLAIM_'))
       return this.processClaim(event, order, now);
@@ -41,12 +58,35 @@ export class ProcessPickupNotificationUseCase {
     const wait = (minutes: number) =>
       this.repository.defer(event, new Date(now.getTime() + minutes * 60_000));
     if (
-      order.fulfillmentMode !== 'PICKUP' ||
+      event.eventType === 'DELIVERY_PICKUP_READY' &&
+      order.fulfillmentMode === 'DELIVERY' &&
+      order.status === 'READY_FOR_HANDOVER'
+    )
+      return wait(5);
+    const delivery = order.fulfillmentMode === 'DELIVERY';
+    if (
+      (order.fulfillmentMode !== 'PICKUP' &&
+        !(
+          delivery &&
+          [
+            'PICKUP_READY_EMAIL',
+            'PICKUP_INVOICE_EMAIL',
+            'DELIVERY_DATE_CONFIRMED',
+            'DELIVERY_REMINDER_D3',
+            'DELIVERY_REMINDER_D1',
+            'DELIVERY_PAYMENT_CUTOFF',
+            'DELIVERY_FAILED_EMAIL',
+            'DELIVERY_REBOOK_EMAIL',
+            'DELIVERY_DEPARTED_EMAIL',
+          ].includes(event.eventType)
+        )) ||
       ['CANCELLED', 'EXPIRED_UNPAID'].includes(order.status)
     )
       return stop();
     if (order.pickupBlocked && event.eventType !== 'PICKUP_INVOICE_EMAIL')
       return wait(5);
+    if (event.eventType === 'DELIVERY_PAYMENT_CUTOFF')
+      return this.processDeliveryCutoff(event, order, now);
     if (event.eventType === 'PICKUP_INVOICE_EMAIL') {
       if (!order.invoiceIssued || !order.invoiceNumber) return wait(5);
       const message = this.base(event, order);
@@ -111,10 +151,100 @@ export class ProcessPickupNotificationUseCase {
     }
     const message = this.base(event, order);
     if (!message) return wait(30);
-    if (event.eventType === 'PICKUP_READY_EMAIL') {
+    if (event.eventType === 'DELIVERY_DEPARTED_EMAIL') {
+      if (
+        !event.deliveryId ||
+        !event.tripId ||
+        !(await this.repository.isTripPublished(event.tripId))
+      )
+        return stop();
+      await this.delivery.enqueue({
+        ...message,
+        dedupeKey: event.eventType + ':' + event.deliveryId,
+        notificationType: 'DELIVERY_DEPARTED',
+        variables: { orderCode, actionPath: variables.actionPath },
+      });
+      return stop();
+    }
+    if (event.eventType === 'DELIVERY_REBOOK_EMAIL') {
+      if (!event.deliveryId) return stop();
+      const notice = await this.delivery.enqueue({
+        ...message,
+        dedupeKey: event.eventType + ':' + event.deliveryId,
+        notificationType: 'DELIVERY_REBOOK',
+        variables: { orderCode, actionPath: variables.actionPath },
+      });
+      const status = await this.delivery.status(
+        notice.notificationId,
+        order.orderId,
+      );
+      const sentAt = status.sentAt && new Date(status.sentAt);
+      if (!sentAt || !Number.isFinite(sentAt.getTime()))
+        return wait(status.status === 'FAILED' ? 30 : 2);
+      return this.repository.markRedeliveryInvitationSent(event, sentAt);
+    }
+    if (event.eventType === 'DELIVERY_FAILED_EMAIL') {
+      if (!event.deliveryId) return stop();
+      await this.delivery.enqueue({
+        ...message,
+        dedupeKey: 'DELIVERY_FAILED:' + event.deliveryId,
+        notificationType: 'DELIVERY_FAILED',
+        variables: { orderCode, actionPath: variables.actionPath },
+      });
+      return stop();
+    }
+    if (
+      event.eventType === 'DELIVERY_DATE_CONFIRMED' ||
+      event.eventType === 'DELIVERY_REMINDER_D3' ||
+      event.eventType === 'DELIVERY_REMINDER_D1'
+    ) {
+      if (!event.appointmentId) return stop();
+      const date = await this.repository.getCurrentDeliveryDate(
+        order.orderId,
+        event.appointmentId,
+      );
+      if (!date) return stop();
+      if (
+        event.eventType === 'DELIVERY_REMINDER_D1' &&
+        (!event.timeWindow ||
+          !event.tripId ||
+          !(await this.repository.isTripPublished(event.tripId)) ||
+          new Date(Date.parse(this.calendar.localDay(now)) + 86_400_000)
+            .toISOString()
+            .slice(0, 10) !== date)
+      )
+        return stop();
+      if (
+        event.eventType === 'DELIVERY_REMINDER_D3' &&
+        new Date(Date.parse(this.calendar.localDay(now)) + 3 * 86_400_000)
+          .toISOString()
+          .slice(0, 10) !== date
+      )
+        return stop();
+      await this.delivery.enqueue({
+        ...message,
+        dedupeKey:
+          event.dedupeKey ?? event.eventType + ':' + event.appointmentId,
+        notificationType: event.eventType,
+        variables: {
+          orderCode,
+          deliveryDate: date,
+          actionPath: variables.actionPath,
+          ...(event.timeWindow && { timeWindow: event.timeWindow }),
+        },
+      });
+      return stop();
+    }
+    if (
+      event.eventType === 'PICKUP_READY_EMAIL' ||
+      event.eventType === 'DELIVERY_PICKUP_READY'
+    ) {
       const queued = await this.delivery.enqueue({
         ...message,
-        notificationType: 'QC_PASSED_READY_TO_SCHEDULE',
+        notificationType:
+          event.eventType === 'DELIVERY_PICKUP_READY'
+            ? 'DELIVERY_PICKUP_READY'
+            : 'QC_PASSED_READY_TO_SCHEDULE',
         variables,
       });
       const status = await this.delivery.status(
@@ -124,10 +254,20 @@ export class ProcessPickupNotificationUseCase {
       if (!status.sentAt) return wait(status.status === 'FAILED' ? 30 : 2);
       const sentAt = new Date(status.sentAt);
       if (Number.isNaN(sentAt.getTime())) return wait(5);
+      const contactTime =
+        this.config.get<string>('operations.deliveryRouting.contactTime') ??
+        '16:30';
+      const cutoff = new Date(
+        this.calendar.localDay(sentAt) + 'T' + contactTime + ':00+07:00',
+      );
       return this.repository.markInvitationSent(
         event,
         queued.notificationId,
         sentAt,
+        !delivery,
+        delivery
+          ? new Date(Math.max(sentAt.getTime(), cutoff.getTime()))
+          : undefined,
       );
     }
     const reminderDay = event.eventType.split('_').at(-1) ?? '';
@@ -213,6 +353,47 @@ export class ProcessPickupNotificationUseCase {
       },
     });
     return this.repository.finish(event, now);
+  }
+
+  private async processDeliveryCutoff(
+    event: PickupEmailEvent,
+    order: GetPickupOrderContextResponse,
+    now: Date,
+  ) {
+    if (!event.appointmentId) return this.repository.finish(event, now);
+    const schedule = await this.repository.getDeliveryCutoff(
+      order.orderId,
+      event.appointmentId,
+    );
+    if (!schedule) return this.repository.finish(event, now);
+    if (schedule.cutoffAt > now)
+      return this.repository.defer(event, schedule.cutoffAt);
+    const result = await this.orders.checkDeliveryPaymentCutoff({
+      orderId: order.orderId,
+      cutoffAt: schedule.cutoffAt.toISOString(),
+      deliveryId: schedule.deliveryId,
+    });
+    if (result.outcome === 'PAID_IN_TIME') {
+      return this.repository.settleDeliveryCutoff(event, now, true);
+    }
+    if (result.outcome === 'ORDER_UNAVAILABLE')
+      return this.repository.finish(event, now);
+    const retryAt = new Date(now.getTime() + 5 * 60_000);
+    if (result.outcome !== 'UNPAID_AT_CUTOFF')
+      return this.repository.defer(event, retryAt);
+    const message = this.base(event, order);
+    if (!message) return this.repository.defer(event, retryAt);
+    await this.delivery.enqueue({
+      ...message,
+      dedupeKey: 'DELIVERY_DATE_RELEASED:' + event.appointmentId,
+      notificationType: 'DELIVERY_DATE_RELEASED',
+      variables: {
+        orderCode: order.orderNumber,
+        deliveryDate: schedule.date,
+        actionPath: '/orders/' + order.orderId,
+      },
+    });
+    return this.repository.settleDeliveryCutoff(event, now, false);
   }
 
   private base(

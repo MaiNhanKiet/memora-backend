@@ -5,11 +5,14 @@ import {
 } from './application/stop-order-for-cancellation.use-case';
 import { PrismaPickupCancellationRepository } from './infrastructure/prisma-pickup-cancellation.repository';
 import { AppointmentsModule } from '../appointments/appointments.module';
+import { DeliveryModule } from '../delivery/delivery.module';
 import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
+import { ExperienceGrpcModule } from '../../shared/experience-grpc/experience-grpc.module';
 import { FinalQcModule } from '../../production/final-qc/final-qc.module';
 import { PICKUP_HANDOVER_REPOSITORY } from './application/pickup-handover.repository';
 import { PickupHandoverUseCases } from './application/pickup-handover.use-cases';
 import { PrismaPickupHandoverRepository } from './infrastructure/prisma-pickup-handover.repository';
+import { HandoverFollowUpWorker } from './infrastructure/handover-follow-up.worker';
 import { PickupHandoverGrpcController } from './presentation/pickup-handover.grpc.controller';
 import { PickupProofModule } from './pickup-proof.module';
 import { MaintenanceModule } from '../../after-sales/maintenance/maintenance.module';
@@ -23,8 +26,10 @@ import { PrismaClaimHandbackRepository } from './infrastructure/prisma-claim-han
 @Module({
   imports: [
     OrderMilestonesModule,
+    ExperienceGrpcModule,
     FinalQcModule,
     AppointmentsModule,
+    DeliveryModule,
     ClaimExecutionContextModule,
     PickupProofModule,
     MaintenanceModule,
@@ -42,6 +47,7 @@ import { PrismaClaimHandbackRepository } from './infrastructure/prisma-claim-han
       useClass: PrismaClaimHandbackRepository,
     },
     PickupHandoverUseCases,
+    HandoverFollowUpWorker,
     {
       provide: PICKUP_HANDOVER_REPOSITORY,
       useClass: PrismaPickupHandoverRepository,

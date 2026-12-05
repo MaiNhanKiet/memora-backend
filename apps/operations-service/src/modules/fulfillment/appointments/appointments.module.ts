@@ -12,12 +12,33 @@ import { PICKUP_APPOINTMENTS } from './application/pickup-appointment.repository
 import { PickupAppointmentUseCases } from './application/pickup-appointment.use-cases';
 import { PickupCalendar } from './application/pickup-calendar';
 import { PrismaPickupAppointmentRepository } from './infrastructure/prisma-pickup-appointment.repository';
+import { DELIVERY_APPOINTMENTS } from './application/delivery-appointment.repository';
+import { DeliveryAppointmentUseCases } from './application/delivery-appointment.use-cases';
+import { DELIVERY_FEASIBILITY } from './application/delivery-feasibility.port';
+import { OsrmDeliveryFeasibility } from './infrastructure/osrm-delivery-feasibility.adapter';
+import { PrismaDeliveryAppointmentRepository } from './infrastructure/prisma-delivery-appointment.repository';
+import {
+  DELIVERY_CHANGES,
+  DeliveryChangeUseCases,
+} from './application/delivery-change.use-cases';
+import { PrismaDeliveryChangeRepository } from './infrastructure/prisma-delivery-change.repository';
 
 @Module({
   imports: [FinalQcModule, OrderMilestonesModule, ExperienceGrpcModule],
   providers: [
     PickupAppointmentUseCases,
     PickupCalendar,
+    DeliveryAppointmentUseCases,
+    DeliveryChangeUseCases,
+    { provide: DELIVERY_CHANGES, useClass: PrismaDeliveryChangeRepository },
+    {
+      provide: DELIVERY_APPOINTMENTS,
+      useClass: PrismaDeliveryAppointmentRepository,
+    },
+    {
+      provide: DELIVERY_FEASIBILITY,
+      useClass: OsrmDeliveryFeasibility,
+    },
     ProcessPickupNotificationUseCase,
     PickupNotificationWorker,
     {
@@ -33,6 +54,13 @@ import { PrismaPickupAppointmentRepository } from './infrastructure/prisma-picku
       useClass: PrismaPickupAppointmentRepository,
     },
   ],
-  exports: [PickupAppointmentUseCases, PickupCalendar, PICKUP_APPOINTMENTS],
+  exports: [
+    PickupAppointmentUseCases,
+    PickupCalendar,
+    PICKUP_APPOINTMENTS,
+    DeliveryAppointmentUseCases,
+    DeliveryChangeUseCases,
+    DELIVERY_FEASIBILITY,
+  ],
 })
 export class AppointmentsModule {}

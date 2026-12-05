@@ -77,6 +77,7 @@ export class PrismaOrderingRepository implements OrderingRepository {
   }
 
   listAdminOrders(params: {
+    orderIds?: string[];
     page?: number;
     limit?: number;
     status?: string;
@@ -173,6 +174,16 @@ export class PrismaOrderingRepository implements OrderingRepository {
     orderId: string,
   ): Promise<OrderingPersonalizationContextRecord | undefined> {
     return this.orders.findOrderPersonalizationContext(orderId);
+  }
+
+  qualifiesForMemoryContents(
+    ringItemId: string,
+    customerIdentityId: string,
+  ): Promise<boolean> {
+    return this.orders.qualifiesForMemoryContents(
+      ringItemId,
+      customerIdentityId,
+    );
   }
 
   cancelOrder(
@@ -319,6 +330,10 @@ export class PrismaOrderingRepository implements OrderingRepository {
     params: Parameters<OrderingRepository['beginOrderPaymentAttempt']>[0],
   ): ReturnType<OrderingRepository['beginOrderPaymentAttempt']> {
     return this.payments.beginOrderPaymentAttempt(params);
+  }
+
+  closeExpiredRedeliveryFee(transactionId: string) {
+    return this.payments.closeExpiredRedeliveryFee(transactionId);
   }
 
   findSupersededOrderPaymentAttempts(orderId: string) {

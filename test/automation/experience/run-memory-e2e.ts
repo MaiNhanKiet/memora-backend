@@ -1,9 +1,22 @@
 import { Pool } from 'pg';
+import { createInterface } from 'node:readline/promises';
 import axios from 'axios';
 import { TestHttpClient, ApiResponse } from '../commerce/core/http-client';
 import { TestReporter } from '../commerce/core/assertions';
 import { TEST_ACTORS } from '../commerce/config/test-actors';
 import { testConfig } from '../commerce/config/env.config';
+
+async function readOtp(question: string): Promise<string> {
+  const prompt = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+  try {
+    return (await prompt.question(question)).trim();
+  } finally {
+    prompt.close();
+  }
+}
 
 interface DbSetupContext {
   customerIdentityId: string;
@@ -12,9 +25,9 @@ interface DbSetupContext {
 }
 
 async function prepareDatabaseSeed(): Promise<DbSetupContext> {
-  const connectionString =
-    process.env.EXPERIENCE_DATABASE_URL ||
-    'postgresql://memora:Memora123!@100.78.222.34:5432/memora';
+  const connectionString = process.env.EXPERIENCE_DATABASE_URL;
+  if (!connectionString)
+    throw new Error('EXPERIENCE_DATABASE_URL is required for the test fixture');
   const pool = new Pool({ connectionString });
 
   try {
@@ -191,13 +204,21 @@ async function provisionCardViaCommerce(
 }
 
 async function main(): Promise<void> {
-  console.log('================================================================================');
-  console.log('🚀 MEMORA EXPERIENCE SERVICE — MEMORY DOMAIN AUTOMATION TEST SUITE (14 APIS)');
-  console.log('================================================================================');
+  console.log(
+    '================================================================================',
+  );
+  console.log(
+    '🚀 MEMORA EXPERIENCE SERVICE — MEMORY DOMAIN AUTOMATION TEST SUITE (14 APIS)',
+  );
+  console.log(
+    '================================================================================',
+  );
   console.log(`- Base Gateway URL : ${testConfig.baseUrl}`);
   console.log(`- Target Service   : experience-service (Domain: memory)`);
   console.log(`- Storage Backend  : Garage S3 (http://100.78.222.34:3900)`);
-  console.log('================================================================================\n');
+  console.log(
+    '================================================================================\n',
+  );
 
   const client = new TestHttpClient();
 
@@ -206,18 +227,24 @@ async function main(): Promise<void> {
   client.setToken(customerToken);
   console.log('\x1b[32m✔ Đăng nhập thành công, đã cấp Bearer Token.\x1b[0m\n');
 
-  console.log('🛒 Tự động sinh Thẻ Ký Ức qua Luồng Đơn Hàng Commerce (Bridge Integration)...');
+  console.log(
+    '🛒 Tự động sinh Thẻ Ký Ức qua Luồng Đơn Hàng Commerce (Bridge Integration)...',
+  );
   let cardId: string;
   let ringItemId: string;
   try {
     const prov = await provisionCardViaCommerce(client);
     cardId = prov.cardId;
     ringItemId = prov.ringItemId;
-    console.log(`\x1b[32m✔ Tự động cấp Thẻ Ký Ức thành công qua Đơn hàng Commerce:\x1b[0m`);
+    console.log(
+      `\x1b[32m✔ Tự động cấp Thẻ Ký Ức thành công qua Đơn hàng Commerce:\x1b[0m`,
+    );
     console.log(`  • Memory Card ID: ${cardId}`);
     console.log(`  • Ring Item ID  : ${ringItemId}\n`);
   } catch (err: any) {
-    console.log(`⚠️ Luồng Commerce chưa cấp thẻ (${err.message}), dùng thẻ từ DB seed...`);
+    console.log(
+      `⚠️ Luồng Commerce chưa cấp thẻ (${err.message}), dùng thẻ từ DB seed...`,
+    );
     const dbContext = await prepareDatabaseSeed();
     cardId = dbContext.cardId;
     ringItemId = dbContext.ringItemId;
@@ -231,9 +258,15 @@ async function main(): Promise<void> {
   console.log('--- [PHASE 1: Quản lý Thẻ Ký Ức & Kích hoạt thẻ] ---');
 
   // [MEMOR-001] GET /api/v1/memory/cards
-  const listCardsRes = await client.get<{ data?: Array<{ id: string; status: string }> }>('/api/v1/memory/cards');
-  const cards = listCardsRes.data.data || (listCardsRes.data as unknown as Array<{ id: string; status: string }>) || [];
-  const foundCard = Array.isArray(cards) && cards.some((c) => c.id === dbContext.cardId);
+  const listCardsRes = await client.get<{
+    data?: Array<{ id: string; status: string }>;
+  }>('/api/v1/memory/cards');
+  const cards =
+    listCardsRes.data.data ||
+    (listCardsRes.data as unknown as Array<{ id: string; status: string }>) ||
+    [];
+  const foundCard =
+    Array.isArray(cards) && cards.some((c) => c.id === dbContext.cardId);
   TestReporter.record({
     code: 'MEMOR-001',
     name: 'Danh sách Thẻ Ký Ức sở hữu (ListMyCards)',
@@ -244,30 +277,45 @@ async function main(): Promise<void> {
   });
 
   // [MEMOR-002] GET /api/v1/memory/cards/:cardId
-  const getCardRes = await client.get<{ data?: { id: string; isOwner: boolean; status: string } }>(
-    `/api/v1/memory/cards/${dbContext.cardId}`,
-  );
-  const cardData = getCardRes.data.data || (getCardRes.data as unknown as { id: string; isOwner: boolean; status: string });
+  const getCardRes = await client.get<{
+    data?: { id: string; isOwner: boolean; status: string };
+  }>(`/api/v1/memory/cards/${dbContext.cardId}`);
+  const cardData =
+    getCardRes.data.data ||
+    (getCardRes.data as unknown as {
+      id: string;
+      isOwner: boolean;
+      status: string;
+    });
   TestReporter.record({
     code: 'MEMOR-002',
     name: 'Xem chi tiết Thẻ Ký Ức (GetCardDetail)',
     phase: 'Phase 1: Memory Cards',
-    passed: getCardRes.status === 200 && cardData.id === dbContext.cardId && cardData.isOwner === true,
+    passed:
+      getCardRes.status === 200 &&
+      cardData.id === dbContext.cardId &&
+      cardData.isOwner === true,
     httpStatus: getCardRes.status,
     durationMs: getCardRes.durationMs,
   });
 
   // [MEMOR-003] POST /api/v1/memory/cards/:cardId/activate
-  const activateRes = await client.post<{ data?: { status: string; hasPin: boolean } }>(
-    `/api/v1/memory/cards/${dbContext.cardId}/activate`,
-    { initialPin: '1234' },
-  );
-  const activatedData = activateRes.data.data || (activateRes.data as unknown as { status: string; hasPin: boolean });
+  const activateRes = await client.post<{
+    data?: { status: string; hasPin: boolean };
+  }>(`/api/v1/memory/cards/${dbContext.cardId}/activate`, {
+    initialPin: '1234',
+  });
+  const activatedData =
+    activateRes.data.data ||
+    (activateRes.data as unknown as { status: string; hasPin: boolean });
   TestReporter.record({
     code: 'MEMOR-003',
     name: 'Kích hoạt Thẻ Ký Ức kèm mã PIN ban đầu (ActivateCard)',
     phase: 'Phase 1: Memory Cards',
-    passed: activateRes.status === 200 && activatedData.status === 'ACTIVE' && activatedData.hasPin === true,
+    passed:
+      activateRes.status === 200 &&
+      activatedData.status === 'ACTIVE' &&
+      activatedData.hasPin === true,
     httpStatus: activateRes.status,
     durationMs: activateRes.durationMs,
   });
@@ -296,7 +344,9 @@ async function main(): Promise<void> {
     `/api/v1/memory/cards/${dbContext.cardId}/pin`,
     { currentPin: '1234', newPin: '5678' },
   );
-  const changePinData = changePinRes.data.data || (changePinRes.data as unknown as { success: boolean });
+  const changePinData =
+    changePinRes.data.data ||
+    (changePinRes.data as unknown as { success: boolean });
   TestReporter.record({
     code: 'MEMOR-005',
     name: 'Đổi mã PIN thẻ thành công với mã PIN hiện tại (ChangePin)',
@@ -307,11 +357,20 @@ async function main(): Promise<void> {
   });
 
   // [MEMOR-006] POST /api/v1/memory/cards/:cardId/pin/reset (Chủ thẻ đặt lại PIN thành 9999)
+  const pinChallenge = await client.post<{ data?: { challengeId: string } }>(
+    `/api/v1/memory/cards/${dbContext.cardId}/pin/reset/challenge`,
+  );
+  if (pinChallenge.status !== 202 || !pinChallenge.data.data?.challengeId) {
+    throw new Error('Cannot request the Memory PIN reset email');
+  }
+  const otp = await readOtp('Nhập OTP từ email reset PIN test: ');
   const resetPinRes = await client.post<{ data?: { success: boolean } }>(
     `/api/v1/memory/cards/${dbContext.cardId}/pin/reset`,
-    { newPin: '9999' },
+    { newPin: '9999', challengeId: pinChallenge.data.data.challengeId, otp },
   );
-  const resetPinData = resetPinRes.data.data || (resetPinRes.data as unknown as { success: boolean });
+  const resetPinData =
+    resetPinRes.data.data ||
+    (resetPinRes.data as unknown as { success: boolean });
   TestReporter.record({
     code: 'MEMOR-006',
     name: 'Đặt lại mã PIN qua mã xác thực OTP (ResetPin)',
@@ -346,7 +405,9 @@ async function main(): Promise<void> {
   if (initiateUploadRes.status === 200 && uploadInfo.uploadUrl) {
     try {
       // Test tải file giả lập trực tiếp lên Garage S3 qua Presigned PUT URL
-      const dummyBuffer = Buffer.from('MEMORA_SAMPLE_DIGITAL_MEMORY_IMAGE_BINARY');
+      const dummyBuffer = Buffer.from(
+        'MEMORA_SAMPLE_DIGITAL_MEMORY_IMAGE_BINARY',
+      );
       const s3PutRes = await axios.put(uploadInfo.uploadUrl, dummyBuffer, {
         headers: { 'Content-Type': 'image/jpeg' },
         timeout: 10000,
@@ -361,32 +422,56 @@ async function main(): Promise<void> {
     code: 'MEMOR-009',
     name: 'Khởi tạo Presigned URL & Upload file lên Garage S3 thật (InitiateMediaUpload)',
     phase: 'Phase 3: Memory Contents',
-    passed: initiateUploadRes.status === 200 && Boolean(uploadInfo.assetKey) && liveUploadPassed,
+    passed:
+      initiateUploadRes.status === 200 &&
+      Boolean(uploadInfo.assetKey) &&
+      liveUploadPassed,
     httpStatus: initiateUploadRes.status,
     durationMs: initiateUploadRes.durationMs,
   });
 
-  // [MEMOR-008] PUT /api/v1/memory/cards/:cardId/contents (Cập nhật kỷ niệm: 1 Text, 1 Ảnh S3)
-  const updateContentsRes = await client.put<{ data?: { success: boolean; items: Array<{ id: string }> } }>(
-    `/api/v1/memory/cards/${dbContext.cardId}/contents`,
-    {
-      items: [
-        {
-          contentType: 'TEXT',
-          title: 'Lời Thề Nguyện',
-          textContent: 'Cùng em đi đến cuối con đường hạnh phúc.',
-          sortOrder: 0,
-        },
-        {
-          contentType: 'IMAGE',
-          title: 'Khoảnh Khắc Đeo Nhẫn',
-          assetKey: uploadInfo.assetKey,
-          sortOrder: 1,
-        },
-      ],
-    },
+  const ownerContentsPath = `/api/v1/memory/cards/${dbContext.cardId}/contents`;
+  const ownerUnlock = await client.post<{ data?: { unlockToken: string } }>(
+    `${ownerContentsPath}/unlock`,
+    { pin: '9999' },
   );
-  const updateData = updateContentsRes.data.data || (updateContentsRes.data as unknown as { success: boolean; items: unknown[] });
+  if (ownerUnlock.status !== 200 || !ownerUnlock.data.data?.unlockToken) {
+    throw new Error('Cannot unlock Memory card contents');
+  }
+  const ownerHeaders = { 'X-Memory-Unlock': ownerUnlock.data.data.unlockToken };
+  const ownerSnapshot = await client.get<{ data?: { revision: string } }>(
+    ownerContentsPath,
+    { headers: ownerHeaders },
+  );
+  if (ownerSnapshot.status !== 200 || !ownerSnapshot.data.data?.revision) {
+    throw new Error('Cannot load the current Memory content revision');
+  }
+  // [MEMOR-008] PUT /api/v1/memory/cards/:cardId/contents (Cập nhật kỷ niệm: 1 Text, 1 Ảnh S3)
+  const updateContentsRes = await client.put<{
+    data?: { success: boolean; items: Array<{ id: string }> };
+  }>(`/api/v1/memory/cards/${dbContext.cardId}/contents`, {
+    expectedRevision: ownerSnapshot.data.data.revision,
+    items: [
+      {
+        contentType: 'TEXT',
+        title: 'Lời Thề Nguyện',
+        textContent: 'Cùng em đi đến cuối con đường hạnh phúc.',
+        sortOrder: 0,
+      },
+      {
+        contentType: 'IMAGE',
+        title: 'Khoảnh Khắc Đeo Nhẫn',
+        assetKey: uploadInfo.assetKey,
+        sortOrder: 1,
+      },
+    ],
+  });
+  const updateData =
+    updateContentsRes.data.data ||
+    (updateContentsRes.data as unknown as {
+      success: boolean;
+      items: unknown[];
+    });
   TestReporter.record({
     code: 'MEMOR-008',
     name: 'Cập nhật danh sách nội dung Ký Ức Số (UpdateCardContents)',
@@ -396,19 +481,25 @@ async function main(): Promise<void> {
     durationMs: updateContentsRes.durationMs,
   });
 
-  // [MEMOR-007] GET /api/v1/memory/cards/:cardId/contents (Xem kỷ niệm kèm xác thực PIN: 9999)
-  const listContentsRes = await client.get<{ data?: { items: Array<{ id: string; assetUrl?: string }> } }>(
-    `/api/v1/memory/cards/${dbContext.cardId}/contents?pin=9999`,
-  );
-  const contentsData = listContentsRes.data.data || (listContentsRes.data as unknown as { items: Array<{ id: string; assetUrl?: string }> });
-  const hasItems = Array.isArray(contentsData.items) && contentsData.items.length === 2;
+  // [MEMOR-007] Đọc nội dung bằng token do thao tác mở khóa cấp.
+  const listContentsRes = await client.get<{
+    data?: { items: Array<{ id: string; assetUrl?: string }> };
+  }>(ownerContentsPath, { headers: ownerHeaders });
+  const contentsData =
+    listContentsRes.data.data ||
+    (listContentsRes.data as unknown as {
+      items: Array<{ id: string; assetUrl?: string }>;
+    });
+  const hasItems =
+    Array.isArray(contentsData.items) && contentsData.items.length === 2;
   const imageItemHasPresignedUrl = Boolean(contentsData.items?.[1]?.assetUrl);
 
   TestReporter.record({
     code: 'MEMOR-007',
     name: 'Đọc nội dung Ký Ức Số kèm xác thực mã PIN (ListCardContents)',
     phase: 'Phase 3: Memory Contents',
-    passed: listContentsRes.status === 200 && hasItems && imageItemHasPresignedUrl,
+    passed:
+      listContentsRes.status === 200 && hasItems && imageItemHasPresignedUrl,
     httpStatus: listContentsRes.status,
     durationMs: listContentsRes.durationMs,
   });
@@ -416,7 +507,9 @@ async function main(): Promise<void> {
   // ===========================================================================
   // PHASE 4: Chia sẻ quyền & Xem qua Web Session — MEMOR-010..014
   // ===========================================================================
-  console.log('\n--- [PHASE 4: Chia sẻ quyền & Khách vãng lai xem qua Web] ---');
+  console.log(
+    '\n--- [PHASE 4: Chia sẻ quyền & Khách vãng lai xem qua Web] ---',
+  );
 
   // [MEMOR-010] POST /api/v1/memory/cards/:cardId/grants (Mời người thân)
   const createGrantRes = await client.post<{
@@ -443,11 +536,17 @@ async function main(): Promise<void> {
   });
 
   // [MEMOR-011] GET /api/v1/memory/cards/:cardId/grants (Danh sách quyền đã cấp)
-  const listGrantsRes = await client.get<{ data?: { items: Array<{ id: string; granteeEmail: string }> } }>(
-    `/api/v1/memory/cards/${dbContext.cardId}/grants`,
-  );
-  const grantsList = listGrantsRes.data.data || (listGrantsRes.data as unknown as { items: Array<{ id: string; granteeEmail: string }> });
-  const foundGrant = Array.isArray(grantsList.items) && grantsList.items.some((g) => g.id === grantData.grantId);
+  const listGrantsRes = await client.get<{
+    data?: { items: Array<{ id: string; granteeEmail: string }> };
+  }>(`/api/v1/memory/cards/${dbContext.cardId}/grants`);
+  const grantsList =
+    listGrantsRes.data.data ||
+    (listGrantsRes.data as unknown as {
+      items: Array<{ id: string; granteeEmail: string }>;
+    });
+  const foundGrant =
+    Array.isArray(grantsList.items) &&
+    grantsList.items.some((g) => g.id === grantData.grantId);
 
   TestReporter.record({
     code: 'MEMOR-011',
@@ -460,10 +559,26 @@ async function main(): Promise<void> {
 
   // [MEMOR-013] POST /api/v1/memory/invitations/redeem (Khách đổi token lấy session - Không cần đăng nhập)
   const guestClient = new TestHttpClient(); // Client vãng lai không có token Bearer
+  const invitationChallenge = await guestClient.post<{
+    data?: { challengeId: string };
+  }>('/api/v1/memory/invitations/challenge', {
+    invitationToken: grantData.invitationToken,
+  });
+  if (
+    invitationChallenge.status !== 202 ||
+    !invitationChallenge.data.data?.challengeId
+  ) {
+    throw new Error('Cannot request the Memory invitation OTP');
+  }
+  const invitationOtp = await readOtp(
+    'Nhập OTP từ email nhận lời mời Memory test: ',
+  );
   const redeemRes = await guestClient.post<{
     data?: { accessSessionId: string; requiresPin: boolean };
   }>('/api/v1/memory/invitations/redeem', {
     invitationToken: grantData.invitationToken,
+    challengeId: invitationChallenge.data.data.challengeId,
+    otp: invitationOtp,
   });
   const redeemData =
     redeemRes.data.data ||
@@ -476,19 +591,32 @@ async function main(): Promise<void> {
     code: 'MEMOR-013',
     name: 'Đổi token lời mời lấy Web Session không cần tài khoản (RedeemInvitation)',
     phase: 'Phase 4: Sharing & Access',
-    passed: redeemRes.status === 200 && Boolean(redeemData.accessSessionId) && redeemData.requiresPin === true,
+    passed:
+      redeemRes.status === 200 &&
+      Boolean(redeemData.accessSessionId) &&
+      redeemData.requiresPin === true,
     httpStatus: redeemRes.status,
     durationMs: redeemRes.durationMs,
   });
 
-  // [MEMOR-014] GET /api/v1/memory/access/:accessSessionId (Khách xem kỷ vật qua Web Session với PIN)
+  const sharingPath = `/api/v1/memory/access/${redeemData.accessSessionId}`;
+  const guestUnlock = await guestClient.post<{
+    data?: { unlockToken: string };
+  }>(`${sharingPath}/unlock`, { pin: '9999' });
+  if (guestUnlock.status !== 200 || !guestUnlock.data.data?.unlockToken) {
+    throw new Error('Cannot unlock the shared Memory session');
+  }
+  const grantHeaders = { 'X-Memory-Unlock': guestUnlock.data.data.unlockToken };
+  // [MEMOR-014] Đọc nội dung đã chia sẻ bằng token gắn với phiên.
   const sessionAccessRes = await guestClient.get<{
     data?: { items: Array<{ id: string }> };
-  }>(`/api/v1/memory/access/${redeemData.accessSessionId}?pin=9999`);
+  }>(sharingPath, { headers: grantHeaders });
   const sessionAccessData =
     sessionAccessRes.data.data ||
     (sessionAccessRes.data as unknown as { items: Array<{ id: string }> });
-  const sessionHasItems = Array.isArray(sessionAccessData.items) && sessionAccessData.items.length === 2;
+  const sessionHasItems =
+    Array.isArray(sessionAccessData.items) &&
+    sessionAccessData.items.length === 2;
 
   TestReporter.record({
     code: 'MEMOR-014',
@@ -503,19 +631,23 @@ async function main(): Promise<void> {
   const revokeRes = await client.delete<{ data?: { success: boolean } }>(
     `/api/v1/memory/cards/${dbContext.cardId}/grants/${grantData.grantId}`,
   );
-  const revokeData = revokeRes.data.data || (revokeRes.data as unknown as { success: boolean });
+  const revokeData =
+    revokeRes.data.data || (revokeRes.data as unknown as { success: boolean });
 
   // Kiểm tra ngay sau khi thu hồi: Khách vãng lai truy cập lại bằng session cũ phải bị chặn 403 Forbidden!
-  const revokedAccessRes = await guestClient.get(
-    `/api/v1/memory/access/${redeemData.accessSessionId}?pin=9999`,
-  );
+  const revokedAccessRes = await guestClient.get(sharingPath, {
+    headers: grantHeaders,
+  });
   const correctlyBlocked = revokedAccessRes.status === 403;
 
   TestReporter.record({
     code: 'MEMOR-012',
     name: 'Thu hồi quyền chia sẻ & Chặn truy cập phiên cũ (RevokeAccessGrant)',
     phase: 'Phase 4: Sharing & Access',
-    passed: revokeRes.status === 200 && revokeData.success === true && correctlyBlocked,
+    passed:
+      revokeRes.status === 200 &&
+      revokeData.success === true &&
+      correctlyBlocked,
     httpStatus: revokeRes.status,
     durationMs: revokeRes.durationMs,
   });

@@ -68,8 +68,10 @@ import {
   CreateOrderPaymentLinkUseCase,
   ProcessPayosWebhookUseCase,
   ReconcilePaymentTransactionUseCase,
+  REDELIVERY_PAYMENT_ACCESS,
 } from './application/payos-payment.use-cases';
 import { PAYOS_GATEWAY } from './application/payos.gateway';
+import { CheckDeliveryPaymentCutoffUseCase } from './application/check-delivery-payment-cutoff.use-case';
 import {
   GetRingItemDetailsUseCase,
   ListRingItemVersionsUseCase,
@@ -106,6 +108,10 @@ import { PrismaClaimFinanceRepository } from './infrastructure/prisma-claim-fina
   providers: [
     ProductionAuthorizationUseCases,
     GrpcOperationsOrderProofs,
+    {
+      provide: REDELIVERY_PAYMENT_ACCESS,
+      useExisting: GrpcOperationsOrderProofs,
+    },
     {
       provide: PRODUCTION_AUTHORIZATION_REPOSITORY,
       useClass: PrismaProductionAuthorizationRepository,
@@ -197,6 +203,7 @@ import { PrismaClaimFinanceRepository } from './infrastructure/prisma-claim-fina
     CreateOrderPaymentLinkUseCase,
     ProcessPayosWebhookUseCase,
     ReconcilePaymentTransactionUseCase,
+    CheckDeliveryPaymentCutoffUseCase,
     CreateClaimPaymentLinkUseCase,
     PayosProvider,
     { provide: PAYOS_GATEWAY, useExisting: PayosProvider },

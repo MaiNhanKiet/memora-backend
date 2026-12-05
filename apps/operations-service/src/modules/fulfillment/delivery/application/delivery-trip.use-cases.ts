@@ -1,0 +1,413 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { isISO8601, isUUID } from 'class-validator';
+import { createHash } from 'node:crypto';
+import {
+  DELIVERY_CUSTODY_ACTIONS,
+  DELIVERY_PACKAGE_CONDITIONS,
+  SHIPPER_TRIP_ACTIONS,
+  type ActOnOwnDeliveryTripRequest,
+  type RecordDeliveryCustodyRequest,
+  type ListDeliveryTripsRequest,
+  type ListDeliveryTripsResponse,
+  type DeliveryTripRevisionRequest,
+  type SetDraftDeliveryTripRequest,
+  type SetDeliveryTripManifestRequest,
+} from '@app/contracts';
+import {
+  ORDER_MILESTONES,
+  type OrderMilestones,
+} from '../../../shared/order-milestones/order-milestones.port';
+import {
+  DELIVERY_FEASIBILITY,
+  type DeliveryFeasibility,
+} from '../../appointments/application/delivery-feasibility.port';
+import { DeliveryUseCases } from './delivery.use-cases';
+import {
+  DELIVERY_STAFF_AUTHORIZATION,
+  type DeliveryStaffAuthorization,
+} from './delivery.repository';
+import {
+  DELIVERY_TRIP_REPOSITORY,
+  type DeliveryTripRepository,
+} from './delivery-trip.repository';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const PACKAGE_LABEL = /^[A-Za-z0-9._-]{1,80}$/;
+
+function manifestLabel(
+  kind: 'PKG' | 'SEAL',
+  tripId: string,
+  deliveryId: string,
+) {
+  return (
+    kind +
+    '-' +
+    createHash('sha256')
+      .update(`${kind}:${tripId}:${deliveryId}`)
+      .digest('hex')
+      .slice(0, 24)
+      .toUpperCase()
+  );
+}
+
+function parseDate(value: string): Date {
+  if (
+    !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value) ||
+    !isISO8601(value, { strict: true })
+  ) {
+    throw new BadRequestException('Delivery trip date must be YYYY-MM-DD');
+  }
+  return new Date(value);
+}
+
+@Injectable()
+export class DeliveryTripUseCases {
+  constructor(
+    @Inject(DELIVERY_TRIP_REPOSITORY)
+    private readonly trips: DeliveryTripRepository,
+    @Inject(DELIVERY_STAFF_AUTHORIZATION)
+    private readonly deliveryStaff: DeliveryStaffAuthorization,
+    @Inject(ORDER_MILESTONES)
+    private readonly orders: OrderMilestones,
+    @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
+    private readonly deliveries: DeliveryUseCases,
+  ) {}
+
+  recordCustody(request: RecordDeliveryCustodyRequest, actorId: string) {
+    if (
+      !isUUID(request.deliveryId) ||
+      !isUUID(request.requestId) ||
+      !Number.isInteger(request.expectedRevision) ||
+      request.expectedRevision < 1 ||
+      !DELIVERY_CUSTODY_ACTIONS.includes(request.action) ||
+      !DELIVERY_PACKAGE_CONDITIONS.includes(request.condition) ||
+      !PACKAGE_LABEL.test(request.packageCode) ||
+      !PACKAGE_LABEL.test(request.sealCode)
+    )
+      throw new BadRequestException('Invalid delivery package custody action');
+    return this.trips.recordCustody({
+      deliveryId: request.deliveryId.toLowerCase(),
+      requestId: request.requestId.toLowerCase(),
+      action: request.action,
+      expectedRevision: request.expectedRevision,
+      packageCode: request.packageCode,
+      sealCode: request.sealCode,
+      condition: request.condition,
+      actorId,
+    });
+  }
+
+  actAsShipper(request: ActOnOwnDeliveryTripRequest, actorId: string) {
+    const reason = request.reason?.trim();
+    if (
+      !isUUID(request.tripId) ||
+      !isUUID(request.requestId) ||
+      !Number.isInteger(request.expectedRevision) ||
+      request.expectedRevision < 1 ||
+      !SHIPPER_TRIP_ACTIONS.includes(request.action) ||
+      (reason?.length ?? 0) > 1000 ||
+      (request.action === 'REPORT_INCIDENT' ? !reason : Boolean(reason))
+    )
+      throw new BadRequestException('Invalid trip action');
+    return this.trips.actAsShipper({
+      tripId: request.tripId.toLowerCase(),
+      requestId: request.requestId.toLowerCase(),
+      action: request.action,
+      expectedRevision: request.expectedRevision,
+      reason,
+      actorId,
+    });
+  }
+
+  async publish(request: DeliveryTripRevisionRequest, actorId: string) {
+    if (
+      !isUUID(request.tripId) ||
+      !isUUID(request.requestId) ||
+      !Number.isInteger(request.expectedRevision) ||
+      request.expectedRevision < 1
+    )
+      throw new BadRequestException(
+        'Invalid delivery trip publication request',
+      );
+    const tripId = request.tripId.toLowerCase();
+    const { trip, orderIds } = await this.trips.getPublicationContext(tripId);
+    const verifiedOrders = new Map<
+      string,
+      { ownerIdentityId: string; finalConfirmationId: string }
+    >();
+    if (trip.status === 'DRAFT') {
+      if (trip.revision !== request.expectedRevision || !orderIds.length)
+        throw new ConflictException(
+          'The delivery manifest is missing or has changed',
+        );
+      await this.deliveryStaff.requireEligible(trip.shipperId);
+      const orders = await Promise.all(
+        orderIds.map((id) => this.orders.getContext(id)),
+      );
+      for (const order of orders) {
+        if (
+          order.fulfillmentMode !== 'DELIVERY' ||
+          order.status !== 'READY_FOR_HANDOVER' ||
+          !order.finalPaymentSatisfied ||
+          !order.invoiceIssued ||
+          order.pickupBlocked ||
+          !order.ownerIdentityId ||
+          !order.finalConfirmationId
+        )
+          throw new ConflictException(
+            'All manifest orders need confirmed payment and invoice',
+          );
+        verifiedOrders.set(order.orderId, {
+          ownerIdentityId: order.ownerIdentityId,
+          finalConfirmationId: order.finalConfirmationId,
+        });
+      }
+    }
+    return this.trips.publish({
+      tripId,
+      requestId: request.requestId.toLowerCase(),
+      expectedRevision: request.expectedRevision,
+      actorId,
+      verifiedOrders,
+    });
+  }
+
+  close(request: DeliveryTripRevisionRequest, actorId: string) {
+    if (
+      !isUUID(request.tripId) ||
+      !isUUID(request.requestId) ||
+      !Number.isInteger(request.expectedRevision) ||
+      request.expectedRevision < 1
+    )
+      throw new BadRequestException('Invalid delivery trip close request');
+    return this.trips.close({
+      tripId: request.tripId.toLowerCase(),
+      requestId: request.requestId.toLowerCase(),
+      expectedRevision: request.expectedRevision,
+      actorId,
+    });
+  }
+
+  cancel(request: DeliveryTripRevisionRequest, actorId: string) {
+    const reason = request.reason?.trim();
+    if (
+      !isUUID(request.tripId) ||
+      !isUUID(request.requestId) ||
+      !Number.isInteger(request.expectedRevision) ||
+      request.expectedRevision < 1 ||
+      (reason?.length ?? 0) > 1000
+    )
+      throw new BadRequestException(
+        'Invalid delivery trip cancellation request',
+      );
+    return this.trips.cancel({
+      tripId: request.tripId.toLowerCase(),
+      requestId: request.requestId.toLowerCase(),
+      expectedRevision: request.expectedRevision,
+      actorId,
+      reason,
+    });
+  }
+
+  async list(
+    request: ListDeliveryTripsRequest,
+    shipperId?: string,
+  ): Promise<ListDeliveryTripsResponse> {
+    const from = parseDate(request.from);
+    const to = parseDate(request.to);
+    const days = (to.getTime() - from.getTime()) / DAY_MS;
+    if (days < 0 || days >= (shipperId ? 7 : 31)) {
+      throw new BadRequestException('Invalid delivery trip date range');
+    }
+    const trips = await this.trips.list(from, to, shipperId);
+    if (shipperId) return { trips };
+    const planningDate = new Date(Date.now() + 7 * 60 * 60_000 + 2 * DAY_MS)
+      .toISOString()
+      .slice(0, 10);
+    const draft = trips.filter(
+      (trip) => trip.date === planningDate && trip.status === 'DRAFT',
+    );
+    if (!draft.length) return { trips };
+    const candidates = await this.trips.getPreviewCandidates(
+      new Date(planningDate),
+    );
+    if (!candidates.length) return { trips };
+    try {
+      const plan = await this.routes.plan(
+        candidates.map(({ point }) => point),
+        draft.map(({ capacity }) => capacity),
+      );
+      const departure = Date.parse(planningDate + 'T08:00:00+07:00');
+      const unplannedOrderIds = plan.unplanned.map(
+        (index) => candidates[index].orderId,
+      );
+      draft.forEach((trip, index) => {
+        trip.preview = {
+          status: 'AVAILABLE',
+          unplannedOrderIds,
+          stops: plan.routes[index].map((candidate, sequence) => ({
+            orderId: candidates[candidate].orderId,
+            sequence: sequence + 1,
+            estimatedArrivalAt: new Date(
+              departure + plan.arrivalSeconds[candidate] * 1000,
+            ).toISOString(),
+          })),
+        };
+      });
+    } catch (error: unknown) {
+      if (!(error instanceof ServiceUnavailableException)) throw error;
+      for (const trip of draft)
+        trip.preview = {
+          status: 'UNAVAILABLE',
+          stops: [],
+          unplannedOrderIds: [],
+        };
+    }
+    return { trips };
+  }
+
+  async setDraft(request: SetDraftDeliveryTripRequest, actorId: string) {
+    const date = parseDate(request.date);
+    if (
+      !isUUID(request.requestId) ||
+      !isUUID(request.shipperId) ||
+      !Number.isInteger(request.capacity) ||
+      request.capacity < 2 ||
+      request.capacity > 5 ||
+      (request.expectedRevision !== undefined &&
+        (!Number.isInteger(request.expectedRevision) ||
+          request.expectedRevision < 1))
+    ) {
+      throw new BadRequestException('Invalid delivery trip configuration');
+    }
+    const shipperId = request.shipperId.toLowerCase();
+    await this.deliveryStaff.requireEligible(shipperId);
+    return this.trips.setDraft({
+      requestId: request.requestId.toLowerCase(),
+      shipperId,
+      date,
+      capacity: request.capacity,
+      expectedRevision: request.expectedRevision,
+      actorId,
+    });
+  }
+
+  async setManifest(request: SetDeliveryTripManifestRequest, actorId: string) {
+    let stops = request.stops ?? [];
+    if (
+      !isUUID(request.tripId) ||
+      !isUUID(request.requestId) ||
+      !Number.isInteger(request.expectedRevision) ||
+      request.expectedRevision < 1 ||
+      stops.length > 5 ||
+      stops.some(
+        (stop) =>
+          !isUUID(stop.deliveryId) ||
+          (stop.packageCode !== undefined &&
+            !PACKAGE_LABEL.test(stop.packageCode)) ||
+          (stop.sealCode !== undefined && !PACKAGE_LABEL.test(stop.sealCode)),
+      )
+    ) {
+      throw new BadRequestException('Invalid delivery trip manifest');
+    }
+    const tripId = request.tripId.toLowerCase();
+    if (request.automatic) {
+      if (stops.length)
+        throw new BadRequestException(
+          'Automatic planning selects packages on the server',
+        );
+      stops = await this.automaticStops(tripId, request, actorId);
+    }
+    const normalized = stops.map((stop) => {
+      const deliveryId = stop.deliveryId.toLowerCase();
+      return {
+        deliveryId,
+        packageCode:
+          stop.packageCode ?? manifestLabel('PKG', tripId, deliveryId),
+        sealCode: stop.sealCode ?? manifestLabel('SEAL', tripId, deliveryId),
+      };
+    });
+    if (
+      new Set(normalized.map((stop) => stop.deliveryId)).size !==
+        stops.length ||
+      new Set(normalized.map((stop) => stop.packageCode)).size !==
+        stops.length ||
+      new Set(normalized.map((stop) => stop.sealCode)).size !== stops.length
+    ) {
+      throw new BadRequestException(
+        'A trip manifest cannot repeat a delivery, package or seal',
+      );
+    }
+    return this.trips.setManifest({
+      tripId,
+      requestId: request.requestId.toLowerCase(),
+      expectedRevision: request.expectedRevision,
+      actorId,
+      stops: normalized,
+      automatic: request.automatic,
+    });
+  }
+
+  private async automaticStops(
+    tripId: string,
+    request: SetDeliveryTripManifestRequest,
+    actorId: string,
+  ) {
+    const { trip } = await this.trips.getPublicationContext(tripId);
+    const currentStops = trip.stops ?? [];
+    if (trip.revision !== request.expectedRevision) {
+      if (trip.revision === request.expectedRevision + 1 && currentStops.length)
+        return currentStops;
+      throw new ConflictException('Delivery manifest changed');
+    }
+    if (trip.status !== 'DRAFT' || currentStops.length)
+      throw new ConflictException('Automatic planning requires an empty draft');
+    await this.deliveryStaff.requireEligible(trip.shipperId);
+    const { roster, candidates } =
+      await this.trips.getAutomaticTripPlanInput(tripId);
+    const routeIndex = roster.findIndex((draft) => draft.tripId === tripId);
+    if (routeIndex < 0 || !candidates.length)
+      throw new ConflictException(
+        'There are no verified deliveries to plan for this trip',
+      );
+    const contexts = await Promise.all(
+      candidates.map((candidate) => this.orders.getContext(candidate.orderId)),
+    );
+    const eligible = candidates.filter((_, i) => {
+      const context = contexts[i];
+      return (
+        context.fulfillmentMode === 'DELIVERY' &&
+        context.status === 'READY_FOR_HANDOVER' &&
+        !context.pickupBlocked &&
+        context.finalPaymentSatisfied &&
+        context.invoiceIssued
+      );
+    });
+    if (!eligible.length)
+      throw new ConflictException('There are no invoiced deliveries to plan');
+    const planning = await this.routes.plan(
+      eligible.map(({ point }) => point),
+      roster.map(({ capacity }) => capacity),
+    );
+    return Promise.all(
+      planning.routes[routeIndex].map(async (index) => {
+        const candidate = eligible[index];
+        const { deliveryId } = candidate.deliveryId
+          ? candidate
+          : await this.deliveries.create(
+              { actor: request.actor, orderId: candidate.orderId },
+              actorId,
+            );
+        if (!deliveryId)
+          throw new ConflictException('A planned delivery could not be opened');
+        return { deliveryId };
+      }),
+    );
+  }
+}

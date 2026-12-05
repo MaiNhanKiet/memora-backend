@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   Inject,
   Injectable,
   ServiceUnavailableException,
@@ -10,6 +11,7 @@ import type { OutboundGrpcConnection } from '@app/common';
 import {
   COMMERCE_ORDERING_SERVICE_NAME,
   FULFILLMENT_SERVICE_NAME,
+  type ActivateMemoryAfterHandoverRequest,
   type CommerceOrderingServiceClient,
   type FulfillmentServiceClient,
   type VerifiedActor,
@@ -28,6 +30,69 @@ export class GrpcMemoryActivationEligibility implements MemoryActivationEligibil
     private readonly operations: OutboundGrpcConnection,
     @Inject(COMMERCE_GRPC) private readonly commerce: OutboundGrpcConnection,
   ) {}
+
+  async getHandoverOwner(
+    request: ActivateMemoryAfterHandoverRequest,
+  ): Promise<string | undefined> {
+    if (!this.operations.isConfigured || !this.commerce.isConfigured) {
+      throw new ServiceUnavailableException(
+        'Memory activation checks are unavailable',
+      );
+    }
+    const fulfillment = this.operations.service<FulfillmentServiceClient>(
+      FULFILLMENT_SERVICE_NAME,
+    );
+    const ordering = this.commerce.service<CommerceOrderingServiceClient>(
+      COMMERCE_ORDERING_SERVICE_NAME,
+    );
+    const [proof, order] = await Promise.all([
+      firstValueFrom(
+        fulfillment
+          .getFullOrderHandoverForRingItem(
+            { ringItemId: request.ringItemId },
+            this.operations.metadata(),
+          )
+          .pipe(timeout(ACTIVATION_RPC_TIMEOUT_MS)),
+      ),
+      firstValueFrom(
+        ordering
+          .getPickupOrderContext(
+            { orderId: request.orderId },
+            this.commerce.metadata(),
+          )
+          .pipe(timeout(ACTIVATION_RPC_TIMEOUT_MS)),
+      ),
+    ]).catch((cause: unknown) => {
+      throw new ServiceUnavailableException(
+        'Handover or order verification is unavailable',
+        { cause },
+      );
+    });
+    const ring = order.items?.find(
+      (item) => item.ringItemId === request.ringItemId,
+    );
+    if (
+      !proof.completed ||
+      proof.orderId !== request.orderId ||
+      proof.handoverId !== request.handoverId ||
+      !['SALE_PICKUP', 'SALE_DELIVERY'].includes(proof.handoverType ?? '') ||
+      order.orderId !== request.orderId ||
+      order.status !== 'COMPLETED' ||
+      !order.finalPaymentSatisfied ||
+      !order.invoiceIssued ||
+      !ring ||
+      !proof.items?.some(
+        (item) =>
+          item.ringItemId === ring.ringItemId &&
+          item.ringItemVersionId === ring.ringItemVersionId,
+      )
+    ) {
+      throw new ConflictException(
+        'Memory requires the matching completed sale handover',
+      );
+    }
+    return ring.memoryEligible === true ? order.ownerIdentityId : undefined;
+  }
 
   async isEligible(ringItemId: string, actor: VerifiedActor): Promise<boolean> {
     if (!this.operations.isConfigured || !this.commerce.isConfigured) {

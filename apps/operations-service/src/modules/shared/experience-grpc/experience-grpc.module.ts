@@ -15,7 +15,10 @@ export const EXPERIENCE_GRPC = Symbol('EXPERIENCE_GRPC');
             'operations.experienceNotifications',
           ),
           packages: ['memora.experience.v1'],
-          protoFiles: ['experience/v1/notification.proto'],
+          protoFiles: [
+            'experience/v1/notification.proto',
+            'experience/v1/memory.proto',
+          ],
         }),
     },
   ],

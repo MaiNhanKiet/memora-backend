@@ -506,6 +506,7 @@ export class PrismaOrderingOrdersDelegate {
   }
 
   async listAdminOrders(params: {
+    orderIds?: string[];
     page?: number;
     limit?: number;
     status?: string;
@@ -523,8 +524,13 @@ export class PrismaOrderingOrdersDelegate {
     const skip = (page - 1) * limit;
 
     const where: Prisma.ordersWhereInput = {};
+    if (params.orderIds?.length) {
+      where.id = { in: params.orderIds };
+      where.fulfillment_mode = 'DELIVERY';
+      where.status = 'READY_FOR_HANDOVER';
+    }
     if (params.status) {
-      where.status = params.status;
+      where.AND = [{ status: params.status }];
     }
     if (params.search) {
       const search = params.search.trim();
@@ -609,6 +615,28 @@ export class PrismaOrderingOrdersDelegate {
       status: updated.status,
       updatedAt: updated.updated_at,
     };
+  }
+
+  async qualifiesForMemoryContents(
+    ringItemId: string,
+    customerIdentityId: string,
+  ): Promise<boolean> {
+    const ring = await this.prisma.ring_items.findFirst({
+      where: {
+        id: ringItemId,
+        orders: { owner_customer_identity_id: customerIdentityId },
+        ring_item_versions_ring_items_current_version_idToring_item_versions: {
+          memory_enabled: true,
+          personalization_package: { in: ['FINGERPRINT', 'SOUNDWAVE'] },
+        },
+      },
+      select: { order_id: true },
+    });
+    if (!ring) return false;
+    const order = await this.findOrderPersonalizationContext(ring.order_id);
+    return Boolean(
+      order?.ownerCustomerIdentityId === customerIdentityId && order.p1Paid,
+    );
   }
 
   async findOrderPersonalizationContext(

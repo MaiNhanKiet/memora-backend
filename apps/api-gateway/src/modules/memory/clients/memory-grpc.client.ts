@@ -27,11 +27,15 @@ import {
   type RedeemInvitationRequest,
   type RedeemInvitationResponse,
   type ResetPinRequest,
+  type RequestPinResetChallengeRequest,
+  type RequestInvitationChallengeRequest,
   type ResetPinResponse,
   type RevokeAccessGrantRequest,
   type RevokeAccessGrantResponse,
   type SetupPinRequest,
   type SetupPinResponse,
+  type UnlockCardContentsRequest,
+  type UnlockMemoryBySessionRequest,
   type UpdateCardContentsRequest,
   type UpdateCardContentsResponse,
 } from '@app/contracts';
@@ -129,7 +133,19 @@ export class MemoryGrpcClient extends DomainGrpcClient implements OnModuleInit {
     );
   }
 
+  requestPinResetChallenge(request: RequestPinResetChallengeRequest) {
+    return this.unary((metadata) =>
+      this.memoryService.requestPinResetChallenge(request, metadata),
+    );
+  }
+
   // Memory Contents & Media Upload
+  unlockCardContents(request: UnlockCardContentsRequest) {
+    return this.unary((metadata) =>
+      this.memoryService.unlockCardContents(request, metadata),
+    );
+  }
+
   listCardContents(
     request: ListCardContentsRequest,
   ): Promise<ListCardContentsResponse> {
@@ -187,11 +203,23 @@ export class MemoryGrpcClient extends DomainGrpcClient implements OnModuleInit {
     );
   }
 
+  requestInvitationChallenge(request: RequestInvitationChallengeRequest) {
+    return this.unary((metadata) =>
+      this.memoryService.requestInvitationChallenge(request, metadata),
+    );
+  }
+
   getMemoryBySession(
     request: GetMemoryBySessionRequest,
   ): Promise<GetMemoryBySessionResponse> {
     return this.unary((metadata) =>
       this.memoryService.getMemoryBySession(request, metadata),
+    );
+  }
+
+  unlockMemoryBySession(request: UnlockMemoryBySessionRequest) {
+    return this.unary((metadata) =>
+      this.memoryService.unlockMemoryBySession(request, metadata),
     );
   }
 }

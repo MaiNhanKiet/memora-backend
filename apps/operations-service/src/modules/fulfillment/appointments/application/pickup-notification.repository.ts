@@ -3,6 +3,15 @@ export const PICKUP_NOTIFICATIONS = Symbol('PICKUP_NOTIFICATIONS');
 export const PICKUP_EMAIL_TYPES = [
   'PICKUP_READY_EMAIL',
   'PICKUP_INVOICE_EMAIL',
+  'DELIVERY_DATE_CONFIRMED',
+  'DELIVERY_REMINDER_D3',
+  'DELIVERY_REMINDER_D1',
+  'DELIVERY_PAYMENT_CUTOFF',
+  'DELIVERY_FAILED_EMAIL',
+  'DELIVERY_REBOOK_EMAIL',
+  'DELIVERY_DEPARTED_EMAIL',
+  'DELIVERY_PICKUP_READY',
+  'SHIPPER_TRIP_PUBLISHED',
   'PICKUP_REMINDER_3',
   'PICKUP_REMINDER_7',
   'PICKUP_REMINDER_14',
@@ -20,6 +29,13 @@ export interface PickupEmailEvent {
   readonly orderId: string;
   readonly eventType: PickupEmailEventType;
   readonly claimId?: string;
+  readonly appointmentId?: string;
+  readonly timeWindow?: string;
+  readonly deliveryId?: string;
+  readonly dedupeKey?: string;
+  readonly tripId?: string;
+  readonly shipperUserId?: string;
+  readonly tripDate?: string;
 }
 
 export interface PickupNotificationRepository {
@@ -28,10 +44,30 @@ export interface PickupNotificationRepository {
   finish(event: PickupEmailEvent, now: Date): Promise<void>;
   hasUnclaimedRing(claimId: string, orderId: string): Promise<boolean>;
   hasHandover(orderId: string): Promise<boolean>;
+  getCurrentDeliveryDate(
+    orderId: string,
+    appointmentId: string,
+  ): Promise<string | undefined>;
+  isTripPublished(tripId: string): Promise<boolean>;
+  getDeliveryCutoff(
+    orderId: string,
+    appointmentId: string,
+  ): Promise<{ date: string; cutoffAt: Date; deliveryId?: string } | undefined>;
+  settleDeliveryCutoff(
+    event: PickupEmailEvent,
+    now: Date,
+    paidInTime: boolean,
+  ): Promise<void>;
+  markRedeliveryInvitationSent(
+    event: PickupEmailEvent,
+    sentAt: Date,
+  ): Promise<void>;
   markInvitationSent(
     event: PickupEmailEvent,
     notificationId: string,
     sentAt: Date,
+    schedulePickupReminders?: boolean,
+    deliveryContactAt?: Date,
   ): Promise<void>;
   openReview(event: PickupEmailEvent, now: Date): Promise<void>;
 }

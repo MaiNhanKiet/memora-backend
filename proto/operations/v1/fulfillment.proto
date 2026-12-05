@@ -11,21 +11,306 @@ service FulfillmentService {
 }
 
 service PickupHandoverService {
+  rpc RequestDeliveryChange (RequestDeliveryChangeRequest) returns (DeliveryChangeStatus);
+  rpc DecideDeliveryChange (DecideDeliveryChangeRequest) returns (DeliveryChangeStatus);
+  rpc IssueDeliveryQrReissueChallenge (IssueDeliveryQrReissueChallengeRequest) returns (DeliveryQrReissueChallenge);
+  rpc ReissueDeliveryQr (ReissueDeliveryQrRequest) returns (DeliveryQrReissueResponse);
   rpc CreatePickupHandoverSession (CreatePickupHandoverSessionRequest) returns (PickupHandoverSessionResponse);
   rpc GetPickupHandoverSession (GetPickupHandoverSessionRequest) returns (PickupHandoverSessionResponse);
   rpc VerifyPickupRecipient (VerifyPickupRecipientRequest) returns (PickupHandoverSessionResponse);
   rpc CompletePickupHandover (CompletePickupHandoverRequest) returns (CompletePickupHandoverResponse);
   rpc GetPickupHandoverStatus (GetPickupHandoverStatusRequest) returns (GetPickupHandoverStatusResponse);
   rpc SetOwnPickupAppointment (SetPickupAppointmentRequest) returns (PickupAppointment);
+  rpc SetOwnDeliveryAppointment (SetDeliveryAppointmentRequest) returns (DeliveryAppointment);
+  rpc ListDeliveryFollowUps (ListDeliveryFollowUpsRequest) returns (ListDeliveryFollowUpsResponse);
+  rpc RecordDeliveryFollowUp (RecordDeliveryFollowUpRequest) returns (DeliveryFollowUp);
   rpc SetManagedPickupAppointment (SetPickupAppointmentRequest) returns (PickupAppointment);
   rpc ListPickupFollowUps (ListPickupFollowUpsRequest) returns (ListPickupFollowUpsResponse);
 }
 
+message DeliveryChangeAddress {
+  string street = 1;
+  string city = 2;
+  optional string ward = 3;
+  optional string district = 4;
+  optional double latitude = 5;
+  optional double longitude = 6;
+}
+message DeliveryChangeRecipient {
+  string name = 1;
+  string phone = 2;
+}
+message RequestDeliveryChangeRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  optional string expected_appointment_id = 4;
+  DeliveryChangeAddress address = 5;
+  DeliveryChangeRecipient recipient = 6;
+}
+message DecideDeliveryChangeRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  optional string expected_appointment_id = 4;
+  string decision = 5;
+  string reason = 6;
+}
+message DeliveryChangeStatus {
+  string request_id = 1;
+  string status = 2;
+  optional string appointment_id = 3;
+}
+
+message IssueDeliveryQrReissueChallengeRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string expected_session_id = 3;
+}
+
+message DeliveryQrReissueChallenge {
+  string challenge_id = 1;
+  int32 expires_in_seconds = 2;
+  int32 retry_after_seconds = 3;
+  string masked_email = 4;
+}
+
+message ReissueDeliveryQrRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string expected_session_id = 3;
+  string challenge_id = 4;
+  string otp = 5;
+  string request_id = 6;
+}
+
+message DeliveryQrReissueResponse {
+  string session_id = 1;
+  string expires_at = 2;
+}
+
+message SetDeliveryAppointmentRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string date = 3;
+  optional string expected_appointment_id = 4;
+  string request_id = 5;
+  optional double latitude = 6;
+  optional double longitude = 7;
+}
+
+message DeliveryAppointment {
+  string appointment_id = 1;
+  string date = 2;
+  string status = 3;
+  string payment_deadline_at = 4;
+  double latitude = 5;
+  double longitude = 6;
+}
+
+message ListDeliveryFollowUpsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  repeated string order_ids = 2;
+  bool all_pending = 3;
+}
+
+message ListDeliveryFollowUpsResponse { repeated DeliveryFollowUp items = 1; }
+
+message RecordDeliveryFollowUpRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  string outcome = 4;
+  optional string note = 5;
+}
+
+message DeliveryFollowUp {
+  string order_id = 1;
+  string status = 2;
+  string due_at = 3;
+  optional string last_contact_at = 4;
+  optional string last_outcome = 5;
+}
+
 service DeliveryService {
+  rpc CheckDeliveryPickupFallback (DeliveryPickupFallbackRequest) returns (DeliveryPickupFallbackProof);
+  rpc PrepareRedelivery (PrepareRedeliveryRequest) returns (PrepareRedeliveryResponse);
+  rpc GetRedeliveryPaymentContext (GetRedeliveryPaymentContextRequest) returns (GetRedeliveryPaymentContextResponse);
+  rpc ReportDeliveryFailed (ReportDeliveryFailedRequest) returns (ReportDeliveryFailedResponse);
+  rpc VerifyDeliveryRecipient (VerifyDeliveryRecipientRequest) returns (PickupHandoverSessionResponse);
+  rpc CompleteDelivery (CompleteDeliveryRequest) returns (CompleteDeliveryResponse);
+  rpc RecordDeliveryCustody (RecordDeliveryCustodyRequest) returns (DeliveryCustodyResponse);
   rpc CreateDelivery (CreateDeliveryRequest) returns (DeliverySummary);
   rpc ListDeliveries (ListDeliveriesRequest) returns (ListDeliveriesResponse);
   rpc AssignDelivery (AssignDeliveryRequest) returns (AssignDeliveryResponse);
   rpc ListAssignedDeliveries (ListAssignedDeliveriesRequest) returns (ListAssignedDeliveriesResponse);
+}
+
+service DeliveryTripService {
+  rpc CancelDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
+  rpc CloseDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
+  rpc ActOnOwnDeliveryTrip (ActOnOwnDeliveryTripRequest) returns (DeliveryTripSummary);
+  rpc PublishDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
+  rpc ListDeliveryTrips (ListDeliveryTripsRequest) returns (ListDeliveryTripsResponse);
+  rpc ListOwnDeliveryTrips (ListDeliveryTripsRequest) returns (ListDeliveryTripsResponse);
+  rpc SetDraftDeliveryTrip (SetDraftDeliveryTripRequest) returns (DeliveryTripSummary);
+  rpc SetDeliveryTripManifest (SetDeliveryTripManifestRequest) returns (DeliveryTripSummary);
+}
+
+message DeliveryTripRevisionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string trip_id = 2;
+  string request_id = 3;
+  int32 expected_revision = 4;
+  optional string reason = 5;
+}
+
+message RecordDeliveryCustodyRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+  string request_id = 3;
+  int32 expected_revision = 4;
+  string action = 5;
+  string package_code = 6;
+  string seal_code = 7;
+  string condition = 8;
+}
+
+message VerifyDeliveryRecipientRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+  string request_id = 3;
+  string qr_code = 4;
+}
+
+message CompleteDeliveryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+  string session_id = 3;
+  string request_id = 4;
+}
+
+message CompleteDeliveryResponse {
+  string handover_record_id = 1;
+  string order_status = 2;
+  string benefit_activation_status = 3;
+}
+
+message ReportDeliveryFailedRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+  string request_id = 3;
+  string reason_code = 4;
+  optional string note = 5;
+}
+
+message ReportDeliveryFailedResponse {
+  string delivery_id = 1;
+  string status = 2;
+  int32 attempt_no = 3;
+}
+
+message PrepareRedeliveryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+  string request_id = 3;
+  bool customer_at_fault = 4;
+  string reason = 5;
+}
+message PrepareRedeliveryResponse {
+  string delivery_id = 1;
+  string status = 2;
+  int32 attempt_no = 3;
+  int32 amount_due = 4;
+}
+message GetRedeliveryPaymentContextRequest {
+  string order_id = 1;
+  string delivery_id = 2;
+}
+message GetRedeliveryPaymentContextResponse {
+  int32 amount_due = 1;
+}
+message DeliveryPickupFallbackRequest { string order_id = 1; string delivery_id = 2; }
+message DeliveryPickupFallbackProof { bool ready = 1; }
+
+message DeliveryCustodyResponse {
+  string delivery_id = 1;
+  string status = 2;
+  string recorded_at = 3;
+}
+
+message ActOnOwnDeliveryTripRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string trip_id = 2;
+  string request_id = 3;
+  int32 expected_revision = 4;
+  string action = 5;
+  optional string reason = 6;
+}
+
+message ListDeliveryTripsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string from = 2;
+  string to = 3;
+}
+
+message ListDeliveryTripsResponse {
+  repeated DeliveryTripSummary trips = 1;
+}
+
+message SetDraftDeliveryTripRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string request_id = 2;
+  string date = 3;
+  string shipper_id = 4;
+  uint32 capacity = 5;
+  optional uint32 expected_revision = 6;
+}
+
+message DeliveryTripSummary {
+  string trip_id = 1;
+  string date = 2;
+  string shipper_id = 3;
+  uint32 capacity = 4;
+  string status = 5;
+  uint32 revision = 6;
+  repeated DeliveryTripStopSummary stops = 7;
+  DeliveryTripPreview preview = 8;
+}
+
+message DeliveryTripPreview {
+  string status = 1;
+  repeated DeliveryPreviewStop stops = 2;
+  repeated string unplanned_order_ids = 3;
+}
+message DeliveryPreviewStop {
+  string order_id = 1;
+  int32 sequence = 2;
+  string estimated_arrival_at = 3;
+}
+
+message SetDeliveryTripManifestRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string trip_id = 2;
+  string request_id = 3;
+  uint32 expected_revision = 4;
+  repeated DeliveryManifestStop stops = 5;
+  bool automatic = 6;
+}
+
+message DeliveryManifestStop {
+  string delivery_id = 1;
+  optional string package_code = 2;
+  optional string seal_code = 3;
+}
+
+message DeliveryTripStopSummary {
+  string delivery_id = 1;
+  uint32 sequence = 2;
+  string package_code = 3;
+  string seal_code = 4;
+  optional string window_start = 5;
+  optional string window_end = 6;
 }
 
 message DeliveryRecipient {
@@ -174,6 +459,13 @@ message GetPickupHandoverStatusResponse {
   repeated string available_pickup_dates = 6;
   string order_status = 7;
   string handover_status = 8;
+  optional DeliveryAppointment delivery_appointment = 10;
+  repeated string available_delivery_dates = 11;
+  optional string redelivery_id = 12;
+  optional int32 redelivery_amount_due = 13;
+  optional DeliveryChangeAddress delivery_address = 14;
+  optional DeliveryChangeRecipient delivery_recipient = 15;
+  optional DeliveryChangeStatus delivery_change = 16;
   optional string benefit_activation_status = 9;
 }
 

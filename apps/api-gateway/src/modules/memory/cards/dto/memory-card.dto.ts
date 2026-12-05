@@ -5,6 +5,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   Min,
@@ -81,6 +82,14 @@ export class ChangePinDto {
 }
 
 export class ResetPinDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  challengeId!: string;
+
+  @ApiProperty({ description: 'Mã xác minh 6 chữ số gửi qua email' })
+  @Matches(/^\d{6}$/)
+  otp!: string;
+
   @ApiProperty({
     description: 'Mã PIN mới sau khi đặt lại (4 đến 6 chữ số)',
     example: '987654',
@@ -89,6 +98,20 @@ export class ResetPinDto {
   @IsString()
   @Matches(/^\d{4,6}$/, { message: 'Mã PIN mới phải gồm từ 4 đến 6 chữ số' })
   newPin!: string;
+}
+
+export class MemoryPinResetChallengeDto {
+  @ApiProperty({ format: 'uuid' })
+  challengeId!: string;
+
+  @ApiProperty()
+  expiresInSeconds!: number;
+
+  @ApiProperty()
+  retryAfterSeconds!: number;
+
+  @ApiProperty()
+  maskedEmail!: string;
 }
 
 export class PinActionResponseDto {

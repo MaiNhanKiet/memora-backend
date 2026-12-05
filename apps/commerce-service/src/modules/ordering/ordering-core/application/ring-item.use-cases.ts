@@ -5,7 +5,10 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { parseVerifiedActor, requireCustomerActor } from '@app/common';
+import { isUUID } from 'class-validator';
 import type {
+  GetMemoryContentEligibilityRequest,
   GetRingItemDetailsRequest,
   GetRingItemDetailsResponse,
   ListRingItemVersionsRequest,
@@ -72,6 +75,20 @@ export class GetRingItemDetailsUseCase {
     return {
       ...detail,
       replacementCertificates: checked.replacementCertificates,
+    };
+  }
+
+  async getMemoryContentEligibility(
+    request: GetMemoryContentEligibilityRequest,
+  ) {
+    const actor = requireCustomerActor(parseVerifiedActor(request.actor));
+    if (!isUUID(request.ringItemId))
+      throw new BadRequestException('Invalid ring item ID');
+    return {
+      eligible: await this.repository.qualifiesForMemoryContents(
+        request.ringItemId.toLowerCase(),
+        actor.customerIdentityId,
+      ),
     };
   }
 }

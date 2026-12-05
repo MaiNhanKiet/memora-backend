@@ -10,9 +10,11 @@ import {
   type ListAccessGrantsResponse,
   type MemoryServiceHandler,
   type RedeemInvitationRequest,
+  type RequestInvitationChallengeRequest,
   type RedeemInvitationResponse,
   type RevokeAccessGrantRequest,
   type RevokeAccessGrantResponse,
+  type UnlockMemoryBySessionRequest,
 } from '@app/contracts';
 import { ExperienceInternalGrpcAuthGuard } from '../../../../grpc/experience-internal-grpc-auth.guard';
 import {
@@ -32,7 +34,9 @@ export class MemoryGrantGrpcController implements Pick<
   | 'listAccessGrants'
   | 'revokeAccessGrant'
   | 'redeemInvitation'
+  | 'requestInvitationChallenge'
   | 'getMemoryBySession'
+  | 'unlockMemoryBySession'
 > {
   constructor(
     private readonly createAccessGrantUseCase: CreateAccessGrantUseCase,
@@ -70,10 +74,20 @@ export class MemoryGrantGrpcController implements Pick<
     return this.redeemInvitationUseCase.execute(request);
   }
 
+  @GrpcMethod(MEMORY_SERVICE_NAME, 'RequestInvitationChallenge')
+  requestInvitationChallenge(request: RequestInvitationChallengeRequest) {
+    return this.redeemInvitationUseCase.requestChallenge(request);
+  }
+
   @GrpcMethod(MEMORY_SERVICE_NAME, 'GetMemoryBySession')
   getMemoryBySession(
     request: GetMemoryBySessionRequest,
   ): Promise<GetMemoryBySessionResponse> {
     return this.getMemoryBySessionUseCase.execute(request);
+  }
+
+  @GrpcMethod(MEMORY_SERVICE_NAME, 'UnlockMemoryBySession')
+  unlockMemoryBySession(request: UnlockMemoryBySessionRequest) {
+    return this.getMemoryBySessionUseCase.unlockContents(request);
   }
 }

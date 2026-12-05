@@ -2,11 +2,50 @@ syntax = "proto3";
 
 package memora.experience.v1;
 
-// Internal only: other services enqueue an email notification (backlog 3.11, phase 1).
-// There is no Gateway route. The caller must use the Experience internal gRPC secret.
+import "common/v1/actor.proto";
+
+// All clients use the Experience internal gRPC secret.
 service PlatformNotificationService {
+  rpc AnnounceDeliveryTrip (AnnounceDeliveryTripRequest) returns (AnnounceDeliveryTripResponse);
+  rpc ListOwnNotifications (ListOwnNotificationsRequest) returns (ListOwnNotificationsResponse);
+  rpc MarkOwnNotificationRead (MarkOwnNotificationReadRequest) returns (InAppNotification);
   rpc EnqueueNotification (EnqueueNotificationRequest) returns (EnqueueNotificationResponse);
   rpc GetNotificationDeliveryStatus (GetNotificationDeliveryStatusRequest) returns (NotificationDeliveryStatus);
+}
+
+message AnnounceDeliveryTripRequest {
+  string trip_id = 1;
+  string shipper_user_id = 2;
+  string date = 3;
+}
+
+message AnnounceDeliveryTripResponse { string notification_id = 1; }
+
+message ListOwnNotificationsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  uint32 page = 2;
+  uint32 limit = 3;
+}
+
+message ListOwnNotificationsResponse {
+  repeated InAppNotification items = 1;
+  uint32 total = 2;
+}
+
+message MarkOwnNotificationReadRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string notification_id = 2;
+}
+
+message InAppNotification {
+  string notification_id = 1;
+  string notification_type = 2;
+  string title = 3;
+  string body = 4;
+  optional string reference_type = 5;
+  optional string reference_id = 6;
+  string created_at = 7;
+  optional string read_at = 8;
 }
 
 message EnqueueNotificationRequest {

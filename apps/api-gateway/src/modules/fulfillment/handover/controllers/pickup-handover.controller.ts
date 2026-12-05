@@ -26,6 +26,7 @@ import { PickupCustomerAccess } from '../services/pickup-customer-access.service
 import { PickupHandoverGrpcClient } from '../../clients/pickup-handover-grpc.client';
 import {
   ApiCompletePickup,
+  ApiDeliveryQrReissue,
   ApiCreatePickupSession,
   ApiReadPickupSession,
   ApiReadPickupStatus,
@@ -34,6 +35,8 @@ import {
 import {
   CompletePickupDto,
   CreatePickupSessionDto,
+  IssueDeliveryQrReissueDto,
+  ReissueDeliveryQrDto,
   PickupSessionScopeQueryDto,
   VerifyPickupRecipientDto,
 } from '../dto/pickup-handover.dto';
@@ -45,6 +48,44 @@ export class PickupHandoverController {
     private readonly client: PickupHandoverGrpcClient,
     private readonly access: PickupCustomerAccess,
   ) {}
+
+  @AllowGuest({ verified: true })
+  @Post('orders/:orderId/handover/qr-reissue/challenge')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiDeliveryQrReissue(true)
+  async issueDeliveryQrChallenge(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() body: IssueDeliveryQrReissueDto,
+  ) {
+    await this.access.requirePermission(user, PERMISSIONS.ORDER_READ_OWN);
+    return this.client.issueDeliveryQrReissueChallenge({
+      ...body,
+      orderId,
+      actor: toActorFromUserOrGuest(user, guest),
+    });
+  }
+
+  @AllowGuest({ verified: true })
+  @Post('orders/:orderId/handover/qr-reissue')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiDeliveryQrReissue()
+  async reissueDeliveryQr(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() body: ReissueDeliveryQrDto,
+  ) {
+    await this.access.requirePermission(user, PERMISSIONS.ORDER_READ_OWN);
+    return this.client.reissueDeliveryQr({
+      ...body,
+      orderId,
+      actor: toActorFromUserOrGuest(user, guest),
+    });
+  }
 
   @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
   @Post('admin/fulfillment/handover-sessions')

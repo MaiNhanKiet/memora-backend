@@ -4,7 +4,7 @@ import { IsOptional, IsString, IsUrl, IsUUID } from 'class-validator';
 export class CreateOrderPaymentLinkBodyDto {
   @ApiPropertyOptional({
     description:
-      'Payment stage: DEPOSIT_P1, MILESTONE_P2, FINAL_P3, FULL_PAYMENT',
+      'Payment stage: DEPOSIT_P1, MILESTONE_P2, FINAL_P3, FULL_PAYMENT, REDELIVERY_FEE',
     example: 'DEPOSIT_P1',
   })
   @IsOptional()
@@ -18,6 +18,14 @@ export class CreateOrderPaymentLinkBodyDto {
   })
   @IsUUID()
   expectedQuoteId!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Delivery attempt ID for REDELIVERY_FEE',
+  })
+  @IsOptional()
+  @IsUUID()
+  deliveryId?: string;
 
   @ApiPropertyOptional({
     description: 'Client return URL on successful redirect',

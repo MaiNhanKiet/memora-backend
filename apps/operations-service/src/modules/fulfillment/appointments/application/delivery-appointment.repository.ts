@@ -1,0 +1,45 @@
+import type {
+  DeliveryAppointment,
+  DeliveryFollowUp,
+  DeliveryFollowUpOutcome,
+  OrderDeliveryAddress,
+} from '@app/contracts';
+import type { DeliveryPoint } from './delivery-feasibility.port';
+
+export const DELIVERY_APPOINTMENTS = Symbol('DELIVERY_APPOINTMENTS');
+
+export interface ScheduleDeliveryAppointment {
+  readonly orderId: string;
+  readonly customerIdentityId: string;
+  readonly date: string;
+  readonly deadline: Date;
+  readonly expectedAppointmentId?: string;
+  readonly requestId: string;
+  readonly address: OrderDeliveryAddress;
+  readonly recipientName: string;
+  readonly recipientPhone: string;
+  readonly point: DeliveryPoint;
+  readonly redeliveryId?: string;
+  readonly deliveryApprovalId?: string;
+}
+
+export interface DeliveryAppointmentRepository {
+  orderSchedule(orderId: string): Promise<{
+    readonly readyEmailSentAt?: Date;
+    readonly appointment?: DeliveryAppointment;
+    readonly redelivery?: { id: string; amountDue: number };
+  }>;
+  candidateDays(from: string): Promise<string[]>;
+  schedule(input: ScheduleDeliveryAppointment): Promise<DeliveryAppointment>;
+  listFollowUps(now: Date, orderIds?: string[]): Promise<DeliveryFollowUp[]>;
+  recordFollowUp(input: DeliveryFollowUpAction): Promise<DeliveryFollowUp>;
+}
+
+export interface DeliveryFollowUpAction {
+  readonly orderId: string;
+  readonly requestId: string;
+  readonly staffUserId: string;
+  readonly now: Date;
+  readonly outcome: DeliveryFollowUpOutcome;
+  readonly note?: string;
+}

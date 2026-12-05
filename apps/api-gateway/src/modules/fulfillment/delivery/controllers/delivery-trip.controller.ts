@@ -1,0 +1,119 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import {
+  RequireAnyPermissions,
+  RequirePermissions,
+  type AuthenticatedPrincipal,
+} from '@app/auth';
+import { PERMISSIONS } from '@app/contracts';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
+import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import { DeliveryGrpcClient } from '../../clients/delivery-grpc.client';
+import { IamGrpcPermissionResolver } from '../../../iam/authorization/iam-grpc-permission.resolver';
+import {
+  ApiListDeliveryTrips,
+  ApiSetDraftDeliveryTrip,
+  ApiSetDeliveryTripManifest,
+} from '../docs/delivery-trip.swagger';
+import {
+  ListDeliveryTripsQueryDto,
+  DeliveryManifestActionDto,
+  SetDraftDeliveryTripDto,
+} from '../dto/delivery-trip.dto';
+
+@ApiTags('fulfillment-delivery')
+@Controller('admin/fulfillment/delivery-trips')
+export class DeliveryTripController {
+  constructor(
+    private readonly client: DeliveryGrpcClient,
+    private readonly permissions: IamGrpcPermissionResolver,
+  ) {}
+
+  @Get()
+  @RequirePermissions(PERMISSIONS.DELIVERY_ASSIGN)
+  @ApiListDeliveryTrips()
+  async list(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Query() query: ListDeliveryTripsQueryDto,
+  ) {
+    const { trips = [] } = await this.client.listTrips({
+      actor: toVerifiedActor(user),
+      from: query.from,
+      to: query.to,
+    });
+    return { trips };
+  }
+
+  @Post()
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.DELIVERY_ASSIGN)
+  @ApiSetDraftDeliveryTrip()
+  setDraft(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Body() body: SetDraftDeliveryTripDto,
+  ) {
+    return this.client.setDraftTrip({ ...body, actor: toVerifiedActor(user) });
+  }
+
+  @Post(':tripId/actions')
+  @HttpCode(HttpStatus.OK)
+  @RequireAnyPermissions(
+    PERMISSIONS.DELIVERY_ASSIGN,
+    PERMISSIONS.DELIVERY_DISPATCH,
+    PERMISSIONS.DELIVERY_REASSIGN,
+  )
+  @ApiSetDeliveryTripManifest()
+  async act(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Body() body: DeliveryManifestActionDto,
+  ) {
+    const actionPermissions = {
+      CLOSE: PERMISSIONS.DELIVERY_DISPATCH,
+      CANCEL: PERMISSIONS.DELIVERY_REASSIGN,
+      PUBLISH: PERMISSIONS.DELIVERY_ASSIGN,
+      SET_MANIFEST: PERMISSIONS.DELIVERY_ASSIGN,
+    };
+    const permission = actionPermissions[body.action];
+    if (!(await this.permissions.hasAllPermissions(user, [permission])))
+      throw new ForbiddenException('Permission does not match the trip action');
+    const command = {
+      actor: toVerifiedActor(user),
+      tripId,
+      requestId: body.requestId,
+      expectedRevision: body.expectedRevision,
+    };
+    if (body.action === 'PUBLISH') {
+      if (body.stops !== undefined)
+        throw new BadRequestException('Publish uses the current manifest');
+      return this.client.publishTrip(command);
+    }
+    if (body.action === 'CLOSE') {
+      if (body.stops !== undefined)
+        throw new BadRequestException('Close uses the current manifest');
+      return this.client.closeTrip(command);
+    }
+    if (body.action === 'CANCEL') {
+      if (body.stops !== undefined)
+        throw new BadRequestException('Cancel uses the current manifest');
+      return this.client.cancelTrip({ ...command, reason: body.reason });
+    }
+    return this.client.setTripManifest({
+      ...command,
+      stops: body.stops,
+      automatic: body.automatic,
+    });
+  }
+}

@@ -20,13 +20,21 @@ import { MEMORY_ACTIVATION_ELIGIBILITY } from './application/memory-activation-e
 import { MEMORY_CARD_REPOSITORY } from './application/memory-card.repository';
 import { MEMORY_PROVISIONING_RING } from './application/memory-provisioning-ring.port';
 import { PinHasher } from './application/pin-hasher';
+import { IamGrpcModule } from '../../shared/iam-grpc/iam-grpc.module';
+import { MEMORY_PIN_RESET_OTP } from './application/memory-pin-reset-otp.port';
+import { IamMemoryPinResetOtp } from './infrastructure/iam-memory-pin-reset-otp.adapter';
 import { GrpcMemoryActivationEligibility } from './infrastructure/memory-activation-eligibility.adapter';
 import { GrpcMemoryProvisioningRingReader } from './infrastructure/memory-provisioning-ring.adapter';
 import { PrismaMemoryCardRepository } from './infrastructure/prisma-memory-card.repository';
 import { MemoryCardGrpcController } from './presentation/memory-card.grpc.controller';
 
 @Module({
-  imports: [PrismaModule, CommerceGrpcModule, OperationsGrpcModule],
+  imports: [
+    PrismaModule,
+    CommerceGrpcModule,
+    OperationsGrpcModule,
+    IamGrpcModule,
+  ],
   controllers: [MemoryCardGrpcController],
   providers: [
     PinHasher,
@@ -38,6 +46,7 @@ import { MemoryCardGrpcController } from './presentation/memory-card.grpc.contro
     SetupPinUseCase,
     ChangePinUseCase,
     ResetPinUseCase,
+    { provide: MEMORY_PIN_RESET_OTP, useClass: IamMemoryPinResetOtp },
     { provide: MEMORY_CARD_REPOSITORY, useClass: PrismaMemoryCardRepository },
     {
       provide: MEMORY_PROVISIONING_RING,
@@ -48,6 +57,6 @@ import { MemoryCardGrpcController } from './presentation/memory-card.grpc.contro
       useClass: GrpcMemoryActivationEligibility,
     },
   ],
-  exports: [MEMORY_CARD_REPOSITORY, PinHasher],
+  exports: [MEMORY_CARD_REPOSITORY, MEMORY_PIN_RESET_OTP, PinHasher],
 })
 export class MemoryCardsModule {}

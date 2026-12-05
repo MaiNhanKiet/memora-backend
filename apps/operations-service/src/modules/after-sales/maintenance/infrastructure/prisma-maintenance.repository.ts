@@ -159,12 +159,12 @@ export class PrismaMaintenanceRepository implements MaintenanceRepository {
       const [proof] = await tx.$queryRaw<Array<{ completed_at: Date }>>`
         SELECT completed_at FROM fulfillment.handover_records
         WHERE id = ${handoverId}::uuid AND order_id = ${orderId}::uuid
-          AND handover_scope = 'ORDER' AND handover_type = 'SALE_PICKUP'
+          AND handover_scope = 'ORDER' AND handover_type IN ('SALE_PICKUP', 'SALE_DELIVERY')
           AND ring_item_id IS NULL AND claim_id IS NULL
         FOR UPDATE
       `;
       if (!proof || proof.completed_at.getTime() !== handedOverAt.getTime()) {
-        throw new ConflictException('Sales pickup proof does not match');
+        throw new ConflictException('Sales handover proof does not match');
       }
       const results: Array<{
         plan: MaintenancePlanRecord['plan'];

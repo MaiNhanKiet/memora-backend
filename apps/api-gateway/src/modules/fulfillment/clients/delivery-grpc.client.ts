@@ -3,11 +3,23 @@ import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
   DELIVERY_SERVICE_NAME,
+  DELIVERY_TRIP_SERVICE_NAME,
   type AssignDeliveryRequest,
   type CreateDeliveryRequest,
   type DeliveryServiceClient,
+  type DeliveryTripServiceClient,
   type ListAssignedDeliveriesRequest,
   type ListDeliveriesRequest,
+  type ListDeliveryTripsRequest,
+  type ActOnOwnDeliveryTripRequest,
+  type RecordDeliveryCustodyRequest,
+  type CompleteDeliveryRequest,
+  type VerifyDeliveryRecipientRequest,
+  type ReportDeliveryFailedRequest,
+  type PrepareRedeliveryRequest,
+  type DeliveryTripRevisionRequest,
+  type SetDraftDeliveryTripRequest,
+  type SetDeliveryTripManifestRequest,
 } from '@app/contracts';
 import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
 import { PICKUP_HANDOVER_GRPC_CLIENT } from './pickup-handover-grpc.client';
@@ -18,6 +30,7 @@ export class DeliveryGrpcClient
   implements OnModuleInit
 {
   private service!: DeliveryServiceClient;
+  private trips!: DeliveryTripServiceClient;
 
   constructor(
     config: ConfigService,
@@ -31,6 +44,9 @@ export class DeliveryGrpcClient
   onModuleInit(): void {
     this.service = this.client.getService<DeliveryServiceClient>(
       DELIVERY_SERVICE_NAME,
+    );
+    this.trips = this.client.getService<DeliveryTripServiceClient>(
+      DELIVERY_TRIP_SERVICE_NAME,
     );
   }
 
@@ -55,6 +71,84 @@ export class DeliveryGrpcClient
   listAssigned(request: ListAssignedDeliveriesRequest) {
     return this.unary((metadata) =>
       this.service.listAssignedDeliveries(request, metadata),
+    );
+  }
+
+  listTrips(request: ListDeliveryTripsRequest) {
+    return this.unary((metadata) =>
+      this.trips.listDeliveryTrips(request, metadata),
+    );
+  }
+
+  listOwnTrips(request: ListDeliveryTripsRequest) {
+    return this.unary((metadata) =>
+      this.trips.listOwnDeliveryTrips(request, metadata),
+    );
+  }
+
+  setDraftTrip(request: SetDraftDeliveryTripRequest) {
+    return this.unary((metadata) =>
+      this.trips.setDraftDeliveryTrip(request, metadata),
+    );
+  }
+
+  setTripManifest(request: SetDeliveryTripManifestRequest) {
+    return this.unary((metadata) =>
+      this.trips.setDeliveryTripManifest(request, metadata),
+    );
+  }
+
+  publishTrip(request: DeliveryTripRevisionRequest) {
+    return this.unary((metadata) =>
+      this.trips.publishDeliveryTrip(request, metadata),
+    );
+  }
+
+  closeTrip(request: DeliveryTripRevisionRequest) {
+    return this.unary((metadata) =>
+      this.trips.closeDeliveryTrip(request, metadata),
+    );
+  }
+
+  cancelTrip(request: DeliveryTripRevisionRequest) {
+    return this.unary((metadata) =>
+      this.trips.cancelDeliveryTrip(request, metadata),
+    );
+  }
+
+  recordCustody(request: RecordDeliveryCustodyRequest) {
+    return this.unary((metadata) =>
+      this.service.recordDeliveryCustody(request, metadata),
+    );
+  }
+
+  verifyRecipient(request: VerifyDeliveryRecipientRequest) {
+    return this.unary((metadata) =>
+      this.service.verifyDeliveryRecipient(request, metadata),
+    );
+  }
+
+  complete(request: CompleteDeliveryRequest) {
+    return this.unary((metadata) =>
+      this.service.completeDelivery(request, metadata),
+    );
+  }
+
+  reportFailed(request: ReportDeliveryFailedRequest) {
+    return this.unary((metadata) =>
+      this.service.reportDeliveryFailed(request, metadata),
+    );
+  }
+
+  prepareRedelivery(request: PrepareRedeliveryRequest) {
+    return this.unary((metadata) =>
+      this.service.prepareRedelivery(request, metadata),
+    );
+  }
+
+  actOnOwnTrip(request: ActOnOwnDeliveryTripRequest) {
+    return this.unary((metadata) =>
+      this.trips.actOnOwnDeliveryTrip(request, metadata),
     );
   }
 }

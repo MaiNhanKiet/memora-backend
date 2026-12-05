@@ -479,6 +479,60 @@ export class PrismaOrderingPaymentsDelegate {
         );
       }
       const now = new Date();
+      if (params.redelivery) {
+        if (
+          order.status !== 'READY_FOR_HANDOVER' ||
+          order.fulfillment_mode !== 'DELIVERY' ||
+          order.quotes_orders_current_quote_idToquotes?.quote_type !==
+            'FINAL' ||
+          order.quotes_orders_current_quote_idToquotes.status !== 'ACCEPTED' ||
+          params.paymentStage !== 'REDELIVERY_FEE' ||
+          params.redelivery.amountDue !== 30_000
+        )
+          throw new ConflictException(
+            'Order is not eligible to pay for redelivery',
+          );
+        const priorFees = payments.filter(
+          ({ payment_stage, metadata_json }) =>
+            payment_stage === 'REDELIVERY_FEE' &&
+            metadata_json !== null &&
+            typeof metadata_json === 'object' &&
+            !Array.isArray(metadata_json) &&
+            metadata_json.redeliveryId === params.redelivery?.id,
+        );
+        if (priorFees.some(({ status }) => status === 'SUCCEEDED'))
+          throw new ConflictException('This redelivery fee is already paid');
+        const existing = priorFees.find(({ status }) => status === 'PENDING');
+        if (existing) {
+          if (existing.expires_at && existing.expires_at <= now)
+            throw new ConflictException(
+              'The previous redelivery fee requires PayOS confirmation',
+            );
+          return {
+            transaction: toPaymentTransactionRecord(existing),
+            created: false,
+          };
+        }
+        const created = await tx.payment_transactions.create({
+          data: {
+            order_id: order.id,
+            quote_id: order.current_quote_id,
+            payment_stage: 'REDELIVERY_FEE',
+            transaction_type: 'PAYMENT',
+            payment_method: 'PAYOS',
+            provider: 'PAYOS',
+            provider_order_code: params.providerOrderCode,
+            amount: params.redelivery.amountDue,
+            currency: 'VND',
+            expires_at: new Date(now.getTime() + 15 * 60 * 1000),
+            metadata_json: { redeliveryId: params.redelivery.id },
+          },
+        });
+        return {
+          transaction: toPaymentTransactionRecord(created),
+          created: true,
+        };
+      }
       const payment = resolveOrderNextPayment(
         toOrderDetailRecord(order),
         payments.map((row) => toPaymentTransactionRecord(row)),
@@ -651,6 +705,20 @@ export class PrismaOrderingPaymentsDelegate {
     });
   }
 
+  async closeExpiredRedeliveryFee(transactionId: string) {
+    await this.prisma.payment_transactions.updateMany({
+      where: {
+        id: transactionId,
+        provider: 'PAYOS',
+        transaction_type: 'PAYMENT',
+        payment_stage: 'REDELIVERY_FEE',
+        status: 'PENDING',
+        expires_at: { lte: new Date() },
+      },
+      data: { status: 'EXPIRED' },
+    });
+  }
+
   beginClaimPaymentAttempt(
     params: Parameters<OrderingRepository['beginClaimPaymentAttempt']>[0],
   ): ReturnType<OrderingRepository['beginClaimPaymentAttempt']> {
@@ -757,9 +825,14 @@ export class PrismaOrderingPaymentsDelegate {
 
       const [order] = existing.order_id
         ? await tx.$queryRaw<
-            { id: string; status: string; created_at: Date }[]
+            {
+              id: string;
+              status: string;
+              created_at: Date;
+              fulfillment_mode: string | null;
+            }[]
           >`
-            SELECT id, status, created_at FROM ordering.orders
+            SELECT id, status, created_at, fulfillment_mode FROM ordering.orders
             WHERE id = ${existing.order_id}::uuid FOR UPDATE
           `
         : [];
@@ -779,10 +852,16 @@ export class PrismaOrderingPaymentsDelegate {
         (!lockedPayment.provider_transaction_id ||
           lockedPayment.provider_transaction_id ===
             params.providerTransactionId);
+      const isDeliveryFinalPayment =
+        order?.fulfillment_mode === 'DELIVERY' &&
+        ['FINAL_P3', 'FULL_PAYMENT', 'REDELIVERY_FEE'].includes(
+          lockedPayment.payment_stage,
+        );
       const verifiedPaidAt =
-        isDeposit &&
+        (isDeposit || isDeliveryFinalPayment) &&
         params.paidAt &&
-        params.paidAt >= order.created_at &&
+        params.paidAt >=
+          (isDeposit ? order.created_at : lockedPayment.requested_at) &&
         params.paidAt <= params.completedAt
           ? params.paidAt
           : undefined;
@@ -811,6 +890,11 @@ export class PrismaOrderingPaymentsDelegate {
           transaction_type: 'PAYMENT',
           status:
             (existing.claim_id && existing.payment_stage === 'SERVICE_FEE') ||
+            (isDeliveryFinalPayment &&
+              order.status === 'READY_FOR_HANDOVER' &&
+              lockedPayment.quotes?.quote_type === 'FINAL' &&
+              lockedPayment.quotes.status === 'ACCEPTED' &&
+              verifiedPaidAt !== undefined) ||
             (order &&
               lockedPayment.quotes?.quote_type === 'FINAL' &&
               lockedPayment.quotes.status === 'SUPERSEDED')
@@ -830,6 +914,28 @@ export class PrismaOrderingPaymentsDelegate {
           statusAfterReconcile: 'SUCCEEDED',
         });
         await tx.$executeRaw`UPDATE ordering.payment_transactions SET metadata_json = COALESCE(metadata_json, '{}'::jsonb) || ${audit}::jsonb WHERE id = ${params.transactionId}::uuid`;
+      }
+      if (
+        isDeliveryFinalPayment &&
+        verifiedPaidAt &&
+        lockedPayment.status === 'SUCCEEDED' &&
+        (!lockedPayment.provider_transaction_id ||
+          lockedPayment.provider_transaction_id ===
+            params.providerTransactionId)
+      ) {
+        await tx.payment_transactions.updateMany({
+          where: {
+            id: lockedPayment.id,
+            provider: 'PAYOS',
+            transaction_type: 'PAYMENT',
+            completed_at: { gt: verifiedPaidAt },
+          },
+          data: {
+            completed_at: verifiedPaidAt,
+            provider_transaction_id: params.providerTransactionId,
+            provider_reference: params.providerReference,
+          },
+        });
       }
       if (
         updated.count === 1 &&

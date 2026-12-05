@@ -66,6 +66,8 @@ describe('MaintenanceUseCases', () => {
   };
   const orders: jest.Mocked<OrderMilestones> = {
     getContext: jest.fn(),
+    checkDeliveryPaymentCutoff: jest.fn(),
+    switchReturnedDeliveryToPickup: jest.fn(),
     getDeliveryContext: jest.fn(),
     getClaimFinanceStatus: jest.fn(),
     getSoldRingEntitlements: jest.fn(),
@@ -98,7 +100,7 @@ describe('MaintenanceUseCases', () => {
 
   it('activates only the purchased quote line from a two-ring pickup', async () => {
     repository.activate.mockResolvedValueOnce([{ plan, created: true }]);
-    await maintenance.activateAfterPickup(orderId, handoverId);
+    await maintenance.activateAfterHandover(orderId, handoverId);
     expect(repository.activate.mock.calls[0]?.slice(0, 4)).toEqual([
       orderId,
       handoverId,
@@ -116,7 +118,7 @@ describe('MaintenanceUseCases', () => {
       })),
     });
     await expect(
-      maintenance.activateAfterPickup(orderId, handoverId),
+      maintenance.activateAfterHandover(orderId, handoverId),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(repository.activate.mock.calls).toHaveLength(0);
   });
@@ -140,10 +142,10 @@ describe('MaintenanceUseCases', () => {
   it('reports completion only after the sold plan is recorded', async () => {
     repository.countActivated.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
     await expect(
-      maintenance.getPickupActivationStatus(orderId, handoverId),
+      maintenance.getActivationStatus(orderId, handoverId),
     ).resolves.toBe('PENDING');
     await expect(
-      maintenance.getPickupActivationStatus(orderId, handoverId),
+      maintenance.getActivationStatus(orderId, handoverId),
     ).resolves.toBe('COMPLETED');
   });
 

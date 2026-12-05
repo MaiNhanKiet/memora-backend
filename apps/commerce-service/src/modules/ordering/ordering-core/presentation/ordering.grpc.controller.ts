@@ -9,6 +9,9 @@ import type {
 import { OrderCancellationUseCases } from '../application/order-cancellation.use-cases';
 import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
+import type { CheckDeliveryPaymentCutoffRequest } from '@app/contracts';
+import type { DeliveryPickupFallbackRequest } from '@app/contracts';
+import { CheckDeliveryPaymentCutoffUseCase } from '../application/check-delivery-payment-cutoff.use-case';
 import { parseVerifiedActor, requireUserActor } from '@app/common';
 import { COMMERCE_RING_ITEM_REVIEW_SERVICE_NAME } from '@app/contracts';
 import type {
@@ -51,6 +54,7 @@ import type {
   GetOrderInvoiceRequest,
   GetOrderPaymentByIdRequest,
   GetOrderPersonalizationContextRequest,
+  GetMemoryContentEligibilityRequest,
   GetOrderPersonalizationContextResponse,
   GetOrderQuoteByIdRequest,
   GetOrderTimelineRequest,
@@ -145,6 +149,11 @@ import {
 @Controller()
 @UseGuards(CommerceInternalGrpcAuthGuard)
 export class OrderingGrpcController implements OrderingServiceHandler {
+  @GrpcMethod('OrderingService', 'GetMemoryContentEligibility')
+  getMemoryContentEligibility(request: GetMemoryContentEligibilityRequest) {
+    return this.getRingItemDetailsUseCase.getMemoryContentEligibility(request);
+  }
+
   constructor(
     private readonly createRingItemVersionFromCurrentUseCase: CreateRingItemVersionFromCurrentUseCase,
     private readonly productionAuthorization: ProductionAuthorizationUseCases,
@@ -183,7 +192,18 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly processPayosWebhookUseCase: ProcessPayosWebhookUseCase,
     private readonly reconcilePaymentTransactionUseCase: ReconcilePaymentTransactionUseCase,
     private readonly createClaimPaymentLinkUseCase: CreateClaimPaymentLinkUseCase,
+    private readonly deliveryPaymentCutoff: CheckDeliveryPaymentCutoffUseCase,
   ) {}
+
+  @GrpcMethod('OrderingService', 'CheckDeliveryPaymentCutoff')
+  checkDeliveryPaymentCutoff(request: CheckDeliveryPaymentCutoffRequest) {
+    return this.deliveryPaymentCutoff.execute(request);
+  }
+
+  @GrpcMethod('OrderingService', 'SwitchReturnedDeliveryToPickup')
+  switchReturnedDeliveryToPickup(request: DeliveryPickupFallbackRequest) {
+    return this.orderHandover.switchReturnedDeliveryToPickup(request);
+  }
 
   @GrpcMethod('OrderingService', 'GetPickupOrderContext')
   getPickupOrderContext(

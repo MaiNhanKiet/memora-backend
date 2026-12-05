@@ -16,7 +16,6 @@ export class GetFullOrderHandoverUseCase {
     private readonly repository: HandoverProofRepository,
   ) {}
 
-  /** Any verified full-order handover proof (store pickup today; delivery plugs in later). */
   executeFullOrderProofForOrder(orderId: string) {
     if (!isUUID(orderId)) {
       throw new BadRequestException('orderId must be a UUID');
@@ -35,7 +34,7 @@ export class GetFullOrderHandoverUseCase {
     if (request.handoverId !== undefined) {
       if (!isUUID(request.handoverId))
         throw new BadRequestException('handoverId must be a UUID');
-      return this.repository.findPickupProof(
+      return this.repository.findProofForRing(
         ringItemId.toLowerCase(),
         request.handoverId.toLowerCase(),
       );

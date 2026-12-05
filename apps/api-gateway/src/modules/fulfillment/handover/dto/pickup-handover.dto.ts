@@ -1,5 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { PickupAppointmentDto } from '../../appointments/dto/pickup-appointment.dto';
+import {
+  DeliveryAppointmentDto,
+  DeliveryChangeAddressDto,
+  DeliveryChangeStatusDto,
+  PickupAppointmentDto,
+} from '../../appointments/dto/pickup-appointment.dto';
+import { DeliveryRecipientDto } from '../../delivery/dto/delivery.dto';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -114,6 +120,20 @@ export class PickupProgressDto {
   appointment?: PickupAppointmentDto;
   @ApiProperty({ type: [String] })
   availablePickupDates!: string[];
+  @ApiPropertyOptional({ type: DeliveryAppointmentDto })
+  deliveryAppointment?: DeliveryAppointmentDto;
+  @ApiPropertyOptional({ type: [String] })
+  availableDeliveryDates?: string[];
+  @ApiPropertyOptional({ format: 'uuid' })
+  redeliveryId?: string;
+  @ApiPropertyOptional()
+  redeliveryAmountDue?: number;
+  @ApiPropertyOptional({ type: DeliveryChangeAddressDto })
+  deliveryAddress?: DeliveryChangeAddressDto;
+  @ApiPropertyOptional({ type: DeliveryRecipientDto })
+  deliveryRecipient?: DeliveryRecipientDto;
+  @ApiPropertyOptional({ type: DeliveryChangeStatusDto })
+  deliveryChange?: DeliveryChangeStatusDto;
   @ApiProperty()
   status!: string;
 
@@ -125,4 +145,42 @@ export class PickupProgressDto {
 
   @ApiPropertyOptional({ format: 'date-time' })
   completedAt?: string;
+}
+
+export class IssueDeliveryQrReissueDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  expectedSessionId!: string;
+}
+
+export class ReissueDeliveryQrDto extends IssueDeliveryQrReissueDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  challengeId!: string;
+
+  @ApiProperty()
+  @Matches(/^\d{6}$/)
+  otp!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  requestId!: string;
+}
+
+export class DeliveryQrReissueChallengeDto {
+  @ApiProperty({ format: 'uuid' })
+  challengeId!: string;
+  @ApiProperty()
+  expiresInSeconds!: number;
+  @ApiProperty()
+  retryAfterSeconds!: number;
+  @ApiProperty()
+  maskedEmail!: string;
+}
+
+export class ReissueDeliveryQrResultDto {
+  @ApiProperty({ format: 'uuid' })
+  sessionId!: string;
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
 }

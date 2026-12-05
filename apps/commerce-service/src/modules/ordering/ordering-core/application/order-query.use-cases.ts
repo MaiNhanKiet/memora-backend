@@ -195,6 +195,7 @@ export class ListAdminOrdersUseCase {
         search: request.search,
         dateFrom: request.dateFrom,
         dateTo: request.dateTo,
+        orderIds: request.orderIds,
       },
     );
 
