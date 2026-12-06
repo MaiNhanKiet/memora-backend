@@ -59,7 +59,7 @@ Kiểm 06/12 trên worktree tạm (đã gỡ), bản `3067294`:
 | `8a4db7f` | Đọc Lock, route đủ điều kiện, `expectedAssignment`, laser theo gói, ảnh bằng chứng Final QC |
 | `528b9e1` | Hẹn lịch nhận tại cửa hàng, QR gắn lịch, 15 phút, tách huỷ sau Lock |
 | `174dbba` | **Kích hoạt gói sau bàn giao (4.1), AFTER-014..016** |
-| `ea2993a`, `90f2544` | **MF04 đợt 2**: báo giá dịch vụ có version (`POST /claims/:claimId/service-quotes`), từ chối (`.../decline`), PayOS cho claim gắn đúng quote, hoàn tiền có bằng chứng, **REMAKE cho claim**, seed giá dịch vụ (cùng mã với script của Kiệt) |
+| `ea2993a`, `90f2544` | **MF04 đợt 2**: báo giá dịch vụ có version (`POST /admin/claims/:claimId/service-quotes`), từ chối (`.../decline`), PayOS cho claim gắn đúng quote, hoàn tiền có bằng chứng, **REMAKE cho claim**, seed giá dịch vụ (cùng mã với script của Kiệt) |
 | `92cb899` | Giao hàng tận nhà (OSRM, chuyến, QR), phí giao lại, kích hoạt Memory, bảo mật PIN/lời mời Memory |
 | `3067294` (06/12 12:51) | Khung giờ giao trước khi phát hành chuyến (Portal phải gọi `SEND_DELIVERY_WINDOW` trước `PUBLISH`), ETA, xử lý chuyến gián đoạn, ngoại lệ trước bàn giao. MF04: `findReturnReceipt` chấp nhận claim RETURN đã `CLOSED` khi có event `REFUND_AUTHORIZED` và `refundTransactionRef`, nên hoàn tiền được sau khi đóng claim. Không migration mới |
 
@@ -84,7 +84,7 @@ Kiểm 06/12 trên worktree tạm (đã gỡ), bản `3067294`:
    - (a) Khoảng 30 dòng Duy xoá trong code đợt 1/3: có đổi hành vi AFTER-008/012 không.
    - (b) REMAKE cho claim (Kiệt từng chốt để sau, D2).
    - (c) Quyền báo giá cho STORE_STAFF (plan đợt 2 chốt chỉ Manager; MF04 §4.6 ghi "staff lập Service Quote").
-   - (d) Route báo giá nằm dưới `/claims/...`, khác plan `/admin/claims/...`.
+   - (d) ~~Route báo giá nằm dưới `/claims/...`~~: kiểm lại 06/12, route thật là `POST /admin/claims/:claimId/service-quotes`, đúng plan.
 
 **06/12 chiều, đã xong:**
 - Chạy 5 migration của Duy lên DB server (Commerce ×2, Operations ×2, IAM ×1 cấp `CLAIM_SERVICE_QUOTE_MANAGE` cho STORE_STAFF; user đã duyệt). **DB server khớp `dev` ở cả 4 service.**

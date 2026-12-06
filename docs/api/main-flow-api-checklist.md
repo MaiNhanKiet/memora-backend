@@ -616,27 +616,250 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | 18 | GET `/admin/orders/:orderId` | Nhân viên xem chi tiết đơn | STORE_STAFF, MANAGER<br>`ORDER_READ_OPERATIONS` | **Đọc:** ordering.orders, ordering.payment_transactions | Commerce | — | ✅ dev |
 | 19 | PATCH `/admin/orders/:orderId/status` | Nhân viên đổi trạng thái sản xuất của đơn | STORE_STAFF, MANAGER<br>`ORDER_MANAGE_OPERATIONS` | **Ghi:** ordering.orders, inventory.allocations, inventory.certified_gemstones, inventory.inventory_movements, inventory.stock_lots<br>**Đọc:** ordering.ring_items | Commerce | — | ✅ dev |
 
-## Route mới sau khi merge `DuyPQ` (06/12)
+## Route bổ sung chưa có mã API (06/12)
 
-Các route sau chưa có dòng riêng ở bảng theo bước. Quyền lấy từ `@RequirePermissions` trong code.
+Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng theo bước. Quyền lấy từ `@RequirePermissions`; "service" là quyền hoặc chủ sở hữu được kiểm trong service. Cột Nhánh để script đối chiếu đọc được.
 
-| Method | Route | Làm gì | Quyền | Backlog |
-| --- | --- | --- | --- | --- |
-| PUT | `/orders/:orderId/pickup-appointment` | Khách đặt hoặc đổi lịch nhận tại Store | `FULFILLMENT_PREFERENCE_UPDATE_OWN` | 3.1, 3.5 |
-| PUT | `/admin/orders/:orderId/pickup-appointment` | Nhân viên đặt lịch nhận hộ khách | kiểm trong service | 3.1 |
-| PUT | `/orders/:orderId/delivery-appointment` | Khách đặt lịch giao nhà (nhận guest đã xác minh) | `FULFILLMENT_PREFERENCE_UPDATE_OWN` | 3.1 |
-| GET, POST | `/admin/fulfillment/delivery-trips` | Manager xem và tạo chuyến giao | `DELIVERY_ASSIGN` | 3.2, 3.3 |
-| POST | `/admin/fulfillment/delivery-trips/:tripId/actions` | Gửi khung giờ, phát hành, huỷ, xuất hàng… của chuyến | `DELIVERY_ASSIGN`/`DELIVERY_DISPATCH`/`DELIVERY_REASSIGN` | 3.2, 3.3 |
-| POST | `/fulfillment/delivery-trips/:tripId/actions` | Shipper thao tác trên chuyến được giao | `DELIVERY_ASSIGN` | 3.4 |
-| POST | `/admin/orders/:orderId/delivery-follow-ups` | Ghi xử lý đơn chưa nhận hoặc giao hụt | `ORDER_MANAGE_OPERATIONS` | 3.8 |
-| GET | `/admin/payments` | Bảng giao dịch cho staff, lọc theo đơn hoặc Claim | `ORDER_READ_OPERATIONS`/`CLAIM_DECIDE`/`ORDER_MANAGE_OPERATIONS` | 4.13 |
-| POST | `/admin/payments/:refundTransactionId/settlement-evidence` | Staff ghi chứng từ hoàn tiền | `ORDER_MANAGE_OPERATIONS` | 3.10, 4.12 |
-| POST | `/admin/payments/:refundTransactionId/confirm-settlement` | Manager khác người ghi xác nhận hoàn tiền | `ORDER_MANAGE_OPERATIONS` | 3.10, 4.12 |
-| GET | `/admin/production/attempts/:attemptId/qc` | Đọc kết quả QC theo attempt | kiểm trong service | 1.13 |
-| POST | `/admin/production/attempts/:attemptId/qc/evidence/uploads` | Xin URL tải ảnh bằng chứng QC | kiểm trong service | 1.13 |
-| POST | `/claims/:claimId/service-quotes` | Phát hành hoặc sửa báo giá dịch vụ cho Claim | `CLAIM_SERVICE_QUOTE_MANAGE` | 4.7 |
-| POST | `/claims/:claimId/quotes/:quoteId/decline` | Khách từ chối báo giá dịch vụ (nhận guest) | chủ Claim | 4.7 |
-| GET | `/notifications`, PATCH `/notifications/:notificationId/read` | Thông báo trong app của người dùng | đã đăng nhập | 3.11 |
+| # | API | Làm gì | Quyền | Backlog | Nhánh |
+| --- | --- | --- | --- | --- | --- |
+| R1 | PUT `/orders/:orderId/pickup-appointment` | Khách đặt hoặc đổi ngày nhận tại Store | `FULFILLMENT_PREFERENCE_UPDATE_OWN` | 3.1, 3.5 | ✅ dev |
+| R2 | PUT `/admin/orders/:orderId/pickup-appointment` | Nhân viên đặt lịch nhận hộ khách | service | 3.1 | ✅ dev |
+| R3 | PUT `/orders/:orderId/delivery-appointment` | Đặt hoặc đổi ngày giao nhà, kèm vị trí đã ghim (nhận guest đã xác minh) | `FULFILLMENT_PREFERENCE_UPDATE_OWN` | 3.1 | ✅ dev |
+| R4 | POST `/orders/:orderId/delivery-appointment/change-requests` | Xin đổi địa chỉ hoặc người nhận sau khoá (TP.HCM) | `FULFILLMENT_PREFERENCE_UPDATE_OWN`, `DELIVERY_REASSIGN` | 3.1 | ✅ dev |
+| R5 | POST `/admin/orders/:orderId/delivery-change-requests/:requestId/decision` | Duyệt yêu cầu đổi địa chỉ, người nhận | service | 3.1 | ✅ dev |
+| R6 | GET `/admin/fulfillment/delivery-trips` | Danh sách chuyến giao, tối đa 31 ngày | `DELIVERY_ASSIGN` | 3.2, 3.3 | ✅ dev |
+| R7 | POST `/admin/fulfillment/delivery-trips` | Tạo hoặc chỉnh sức chứa chuyến nháp | `DELIVERY_ASSIGN` | 3.2, 3.3 | ✅ dev |
+| R8 | POST `/admin/fulfillment/delivery-trips/:tripId/actions` | Quản lý chuyến: gửi khung giờ, phát hành, sự cố | `DELIVERY_ASSIGN`, `DELIVERY_DISPATCH`, `DELIVERY_REASSIGN` | 3.2, 3.3 | ✅ dev |
+| R9 | POST `/fulfillment/delivery-trips/:tripId/actions` | Shipper bắt đầu chuyến, báo trễ, báo sự cố | `DELIVERY_ASSIGN` | 3.4 | ✅ dev |
+| R10 | POST `/admin/orders/:orderId/delivery-follow-ups` | Xử lý đơn chưa nhận hoặc giao hụt | service | 3.8 | ✅ dev |
+| R11 | POST `/orders/:orderId/handover/qr-reissue/challenge` | Gửi OTP để cấp lại QR nhận hàng | `ORDER_READ_OWN` | 3.5 | ✅ dev |
+| R12 | POST `/orders/:orderId/handover/qr-reissue` | Cấp lại QR sau OTP, thu hồi QR cũ | `ORDER_READ_OWN` | 3.5 | ✅ dev |
+| R13 | POST `/orders/:orderId/cancel-requests` | Khách gửi yêu cầu huỷ sau khoá (không còn là alias huỷ ngay) | service | 3.10 | ✅ dev |
+| R14 | POST `/admin/orders/:orderId/cancel-requests/:requestId/decision` | Manager duyệt hoặc từ chối yêu cầu huỷ | `ORDER_MANAGE_OPERATIONS` | 3.10 | ✅ dev |
+| R15 | GET `/admin/payments` | Bảng giao dịch cho staff, lọc theo đơn hoặc Claim | `ORDER_READ_OPERATIONS`, `ORDER_MANAGE_OPERATIONS`, `CLAIM_DECIDE` | 4.13 | ✅ dev |
+| R16 | POST `/admin/payments/:refundTransactionId/settlement-evidence` | Staff ghi chứng từ hoàn tiền | `ORDER_MANAGE_OPERATIONS` | 3.10, 4.12 | ✅ dev |
+| R17 | POST `/admin/payments/:refundTransactionId/confirm-settlement` | Người khác người ghi xác nhận hoàn tiền | `ORDER_MANAGE_OPERATIONS` | 3.10, 4.12 | ✅ dev |
+| R18 | GET `/admin/production/attempts/:attemptId/qc` | Lịch sử Final QC và bằng chứng theo attempt | `FINAL_QC` | 1.13 | ✅ dev |
+| R19 | POST `/admin/production/attempts/:attemptId/qc/evidence/uploads` | Ký URL tải 1–5 ảnh bằng chứng Final QC | `FINAL_QC` | 1.13 | ✅ dev |
+| R20 | POST `/admin/claims/:claimId/service-quotes` | Phát hành hoặc sửa báo giá dịch vụ cho Claim | `CLAIM_SERVICE_QUOTE_MANAGE` (STORE_STAFF, MANAGER) | 4.7 | ✅ dev |
+| R21 | POST `/claims/:claimId/quotes/:quoteId/decline` | Khách từ chối báo giá dịch vụ (nhận guest) | chủ Claim | 4.7 | ✅ dev |
+| R22 | POST `/cart/claim-guest` | Gộp draft guest vào giỏ tài khoản sau đăng nhập (`X-Guest-Session`) | service | 2.1 | ✅ dev |
+| R23 | POST `/design/drafts/design-code/preview` | Xem trước Design Code và giá hiện hành | service | 2.8 | ✅ dev |
+| R24 | POST `/design/drafts/design-code/redeem` | Nhận Design Code: chép thiết kế vào giỏ | service | 2.8 | ✅ dev |
+| R25 | GET `/notifications` | Thông báo trong app **của shipper** (PLATF-012) | service | 3.4 | ✅ dev |
+| R26 | PATCH `/notifications/:notificationId/read` | Shipper đánh dấu đã đọc (PLATF-013) | service | 3.4 | ✅ dev |
+| R27 | POST `/orders/:orderId/quotes/confirm` | Alias của ORDER-014 (nhận guest) | như ORDER-014 | 0.11 | ✅ dev |
+| R28 | POST `/orders/:orderId/quotes/:quoteId/reject` | ORDER-015 Part B: khách từ chối báo giá cuối | như ORDER-015 | — | ✅ dev |
+
+## Ràng buộc cần chú ý khi gọi API (06/12)
+
+### Quy ước chung
+
+- **Header guest** (D-P-17):
+  - `X-Guest-Session` cho khách vãng lai ẩn danh (giỏ, AI, xác minh OTP).
+  - `X-Guest-Access` cho guest **đã xác minh email**: đơn All-NONE, báo giá, thanh toán, Claim, đọc QR.
+  - Guest không đặt được đơn FP/SW; đơn FP/SW bắt buộc tài khoản. Swagger của từng route ghi rõ nhận loại nào.
+- **Chống ghi đè (optimistic concurrency):** route có trường `expected*` (xem bảng cuối mục). FE gửi giá trị đang hiển thị; lệch thì **409** và phải đọc lại rồi hỏi người dùng. Ví dụ:
+  - `expectedQuoteId` khi thanh toán;
+  - `expectedVersionId` khi lưu vị trí khắc;
+  - `expectedCartId` khi abandon giỏ;
+  - `expectedAssignment` khi giao thợ;
+  - `expectedDecisionVersion` khi Manager quyết Claim;
+  - `expectedRevision` cho nội dung Memory và chuyến giao.
+- **Chống gửi trùng:**
+  - Route có `requestId` dùng UUID v4 do FE sinh **một lần cho mỗi thao tác**; gửi lại đúng `requestId` và nội dung thì nhận lại kết quả cũ.
+  - Cùng `requestId` mà khác nội dung thì 409 `REQUEST_ID_IN_USE`.
+  - Riêng nhân bản draft dùng header `Idempotency-Key`.
+- **Upload file:**
+  - Luôn 3 bước: xin URL ký sẵn (300 giây) → PUT thẳng lên storage → gửi `uploadIds`/`evidenceIds` ở API nghiệp vụ.
+  - Không gửi file qua Gateway.
+  - Ảnh: jpeg/png/webp ≤ 10 MB, 1–5 file. Riêng route upload của nhân viên Claim nhận thêm PDF.
+  - File chưa có trên storage thì 409 `UPLOAD_MISSING`; sai loại hoặc quá cỡ thì 400 `UPLOAD_INVALID`.
+- **Đọc file:** BE chỉ trả URL ký sẵn (thường 300 giây; media Memory 900 giây), không trả object key. Response có ảnh hoặc dữ liệu nhạy cảm gửi `Cache-Control: no-store`; FE không cache hay log các URL này.
+- **Lỗi nghiệp vụ:**
+  - 409 kèm mã lý do trong `message`.
+  - Một số mã kèm dữ liệu sau dấu `:`, ví dụ `OPEN_CLAIM_EXISTS:<claimId>`, `CLAIM_OBLIGATIONS_PENDING:QC_PASS,HANDBACK_RECORD`.
+  - FE tách phần trước `:` làm mã lỗi.
+  - 503 là service phía sau tạm lỗi, thử lại được.
+- **Quyền:**
+  - Portal ẩn hoặc hiện chức năng theo `GET /me/permissions`, không theo tên role. Gán quyền có thể đổi trong IAM mà không sửa code.
+  - Tiền tố `/admin` nghĩa là "Portal nội bộ", không phải role ADMIN.
+- **Múi giờ:** mọi mốc ngày (lịch hẹn, D-1, E+2, hạn bảo hành, kỳ gói) tính theo `Asia/Ho_Chi_Minh`.
+
+### Theo main flow
+
+**MF01 · Đặt nhẫn**
+- Mỗi người chỉ có một giỏ `ACTIVE`. Abandon cần `expectedCartId`. Giỏ hết hạn không dùng lại.
+- Nhẫn NONE không bật được Memory: giỏ, ORDER-001 và provision thẻ đều trả 400.
+- ORDER-001:
+  - chỉ nhận draft thuộc giỏ `ACTIVE` chưa hết hạn, chỉ convert draft được chọn;
+  - `noticeVersion` phải trùng `privacyNoticeVersion` của `GET /personalization/policies/current` (hiện `v1`), lệch thì 409.
+- **P1 chỉ có hiệu lực 24 giờ.** Quá hạn thì đơn sang `EXPIRED_UNPAID` và trả đá đang giữ. Callback PayOS đến muộn chỉ ghi giao dịch.
+- Consent phải `ACCEPTED` trước khi lưu vị trí khắc, khách duyệt, gửi duyệt và trong job xử lý. Version consent phải trùng `consentPolicyVersion`.
+- PERSO-016 lưu vị trí khắc:
+  - nên gửi `expectedVersionId`;
+  - SoundWave gửi `segmentStartMs` (đoạn 3 giây) và `waveStyle` **theo từng nhẫn**;
+  - lưu trên bản `CHANGES_REQUESTED` tự tạo version mới, nên FE đọc lại version hiện tại.
+- Nguồn dùng chung (SHARED) bị khoá (409 `SOURCE_LOCKED_BY_RING`) khi có nhẫn đã qua `DRAFT`/`CHANGES_REQUESTED`. Muốn đổi đoạn thì dùng PERSO-016, không dùng PERSO-035.
+- Mã gói bảo dưỡng là `POLISHING_3Y` (500.000đ/nhẫn, chỉ mua lúc đặt).
+
+**MF02 · Duyệt, báo giá cuối, sản xuất**
+- Manager duyệt **theo đúng version** (`expectedRingItemVersionId`).
+  - PERSO-021 trả `preview.svgUrl` (300 giây) và cờ `matchesCustomerApproval`.
+  - Đủ nhẫn được duyệt mới tạo được Final Quote.
+- Final Quote **không tự hết hạn**; chỉ mất hiệu lực khi version thay đổi. Giá từng dòng được kiểm theo bảng giá.
+- ORDER-014 bắt buộc `quoteId` của báo giá đang hiển thị. ORDER-016 (P1/P2/P3) bắt buộc `expectedQuoteId`; response có `amountDue`.
+- P2 đã trả (hoặc `amountDue = 0`) với đơn FP/SW thì tự tạo Production Lock. Callback lặp chỉ tạo một Lock.
+- Yêu cầu đổi thiết kế (PERSO-023) chỉ cho nhẫn FP/SW trước Lock. Khi chấp thuận, báo giá và xác nhận cũ mất hiệu lực.
+- Giao thợ cần `expectedAssignment`.
+- QC FAIL bắt buộc ghi chú và 1–5 ảnh (`evidenceIds`); REWORK cần `evidenceNote`.
+- Huỷ sau Lock: khách gửi `POST /orders/:orderId/cancel-requests`; Manager quyết; khấu trừ chi phí có bằng chứng; hoàn tiền cần một người ghi chứng từ và **một người khác** xác nhận.
+
+**MF03 · Thanh toán cuối, giao nhận, bàn giao**
+- Nhận tại Store **phải có lịch hẹn** hiện hành. QR dùng một lần, gắn lịch hiện hành, hoàn tất trong **15 phút** sau khi quét. Đổi lịch hoặc cấp lại QR (qua OTP) thì QR cũ bị thu hồi.
+- Giao nhà:
+  - thứ 2–thứ 7, khung 9h–18h, sớm nhất E+2;
+  - Manager phải **gửi khung giờ (`SEND_DELIVERY_WINDOW`) trước `PUBLISH`** chuyến;
+  - giao hụt thì trả kiện về Store trong ngày; giao lại do lỗi khách thu 30.000đ qua PayOS;
+  - kiểm tuyến cần OSRM trên server.
+- Đơn chưa nhận: nhắc email ngày 3/7/14, ngày 30 báo Manager. Đơn không tự huỷ.
+- Bàn giao xong thì tự ghi bảo hành 12 tháng theo nhẫn, kích hoạt gói đã mua và tự kích hoạt thẻ Memory đủ điều kiện. Kích hoạt gói lỗi thì thử lại bằng AFTER-016.
+- Memory:
+  - PIN và lời mời chỉ dùng khi thẻ `ACTIVE`;
+  - mở khoá bằng body rồi dùng header `X-Memory-Unlock` (15 phút);
+  - reset PIN cần OTP;
+  - lời mời cần OTP của email được mời;
+  - sửa nội dung cần `expectedRevision`.
+
+**MF04 · Hậu mãi**
+- **Gửi Claim:**
+  - đơn `COMPLETED`, có biên bản bàn giao đủ đơn, đúng một nhẫn của đơn, người gửi là chủ đơn (hoặc guest đã OTP, hoặc nhân viên tạo hộ có ghi chú xác minh);
+  - không chặn theo hạn bảo hành hay hạn đổi trả;
+  - **mỗi nhẫn chỉ một Claim đang mở** (409 `OPEN_CLAIM_EXISTS:<claimId>`).
+- Claim mới vào thẳng `DECISION_PENDING`, kèm gợi ý loại của hệ thống. `claimType` khách gửi chỉ là đề nghị.
+- `NEED_MORE_INFO` là trạng thái riêng; khách thêm bằng chứng thì Claim về `DECISION_PENDING`. Khách huỷ được trước khi Manager chấp nhận hoặc từ chối. `REJECTED` và `CANCELLED` là trạng thái kết thúc.
+- **Một contract duy nhất** cho AFTER-006/008/009:
+  - quyết định dùng `expectedDecisionVersion`, `requestId` và các mã `REQUEST_MORE_INFO`, `REQUEST_INSPECTION`, `APPROVE_WARRANTY`, `APPROVE_PLAN_MAINTENANCE`, `APPROVE_PAID_MAINTENANCE`, `APPROVE_REWORK`, `APPROVE_REMAKE`, `APPROVE_RETURN`, `APPROVE_SCRAP`, `APPROVE_SERVICE_REFUND`, `REJECT` (dịch vụ cụ thể như `STANDARD_POLISHING`, `RESIZE`, `STONE_SETTING_REPAIR` đi kèm qua `serviceCode`);
+  - một số quyết định cần **hai Manager**;
+  - nhận nhẫn bắt buộc `uploadIds` (1–5), không gửi file.
+- Bảo hành chỉ khi còn hạn **tại thời điểm gửi Claim** (12 tháng từ bàn giao). Đổi trả trong 7 ngày; sau 7 ngày chỉ khi đã duyệt bảo hành và Store đang giữ nhẫn.
+- **Đổi trả có thứ tự cố định:** `APPROVE_RETURN` (`RETURN_APPROVED`) → nhận nhẫn `RETURN` (`RETURN_RECEIVED`, có ảnh) → AFTER-023 (`REFUND_AUTHORIZED`) → ORDER-023 tạo yêu cầu hoàn tiền → AFTER-012 đóng Claim kèm `refundTransactionRef`. ORDER-023 vẫn đọc được biên nhận sau khi Claim đã đóng.
+- **Báo giá dịch vụ:**
+  - STORE_STAFF hoặc MANAGER phát hành (`/admin/claims/:claimId/service-quotes`), có version, dòng giá nhập tay phải có mô tả, không tự hết hạn;
+  - khách chấp nhận rồi trả 100% (`expectedQuoteId`) **trước khi** sửa; hoặc từ chối thì không thu tiền, trả nhẫn và đóng Claim.
+- Gói `POLISHING_3Y`: 2 lượt mỗi kỳ 12 tháng tính từ kích hoạt, hết sau 3 năm. Lượt chỉ bị trừ khi Claim `CLOSED`.
+- QC sau sửa: `POST /admin/claims/:claimId/qc` (`FINAL_QC`, người QC không được là người đã làm). FAIL thì Manager chọn REWORK hoặc REMAKE.
+- Nhận và trả nhẫn hậu mãi **chỉ tại Store**, trả bằng QR (khách hoặc guest lấy QR qua `GET /claims/:claimId/handback-session`). Đóng Claim cần QC PASS, đã trả nhẫn và đã thanh toán đủ (nếu trả phí).
+
+### Trường bắt buộc theo API
+
+Sinh từ DTO trong code Gateway (06/12). Chỉ liệt kê route có trường hoặc header đặc biệt.
+
+| Method | Route | Chống ghi đè | Chống gửi trùng | Upload | Header riêng | no-store |
+| --- | --- | --- | --- | --- | --- | --- |
+| POST | `/admin/claims` | — | `requestId` | — | — | — |
+| POST | `/admin/claims/:claimId/close` | `expectedDecisionVersion` | `requestId` | — | — | — |
+| POST | `/admin/claims/:claimId/custody-events` | `expectedCustodyEventId` | — | — | — | — |
+| GET | `/admin/claims/:claimId/eligibility` | — | — | — | — | có |
+| POST | `/admin/claims/:claimId/evidence/uploads` | — | `requestId` | — | — | có |
+| POST | `/admin/claims/:claimId/handback-sessions` | — | `requestId` | — | — | — |
+| POST | `/admin/claims/:claimId/intake` | — | — | `uploadIds` | — | — |
+| POST | `/admin/claims/:claimId/qc` | — | `requestId` | `evidenceIds` | — | — |
+| POST | `/admin/claims/:claimId/refund-authorization` | — | `requestId` | — | — | — |
+| POST | `/admin/claims/:claimId/service-quotes` | `expectedQuoteId` | `requestId` | — | — | — |
+| GET | `/admin/claims/:claimId/timeline` | — | — | — | — | có |
+| POST | `/admin/claims/:claimId/triage` | `expectedEvidenceRevision` | — | — | — | — |
+| POST | `/admin/claims/:claimId/work-orders` | — | `requestId` | — | — | — |
+| GET | `/admin/design/reviews/:reviewId` | — | — | — | — | có |
+| POST | `/admin/design/reviews/:reviewId/decide` | `expectedRingItemVersionId` | — | — | — | — |
+| POST | `/admin/fulfillment/deliveries/:deliveryId/redeliver` | — | `requestId` | — | — | — |
+| POST | `/admin/fulfillment/delivery-trips` | `expectedRevision` | `requestId` | — | — | — |
+| POST | `/admin/fulfillment/delivery-trips/:tripId/actions` | `expectedRevision` | `requestId` | — | — | — |
+| POST | `/admin/fulfillment/handover-sessions` | `expectedSessionId` | — | — | — | — |
+| POST | `/admin/inventory/allocations/:allocationId/extend-reservation` | `expectedExpiresAt` | — | — | — | — |
+| POST | `/admin/knowledge/documents` | — | — | — | — | có |
+| GET | `/admin/knowledge/documents/:documentId` | — | — | — | — | có |
+| POST | `/admin/knowledge/documents/uploads` | — | — | — | — | có |
+| POST | `/admin/orders/:orderId/delivery-change-requests/:requestId/decision` | `expectedAppointmentId` | — | — | — | — |
+| POST | `/admin/orders/:orderId/delivery-follow-ups` | — | `requestId` | — | — | — |
+| PUT | `/admin/orders/:orderId/pickup-appointment` | `expectedAppointmentId` | — | — | — | — |
+| POST | `/admin/payments/:refundTransactionId/confirm-settlement` | `expectedEvidenceRequestId` | — | — | — | — |
+| POST | `/admin/payments/:refundTransactionId/settlement-evidence` | — | `requestId` | — | — | — |
+| GET | `/admin/production/attempts/:attemptId/qc` | — | — | — | — | có |
+| POST | `/admin/production/attempts/:attemptId/qc` | — | — | `evidenceIds` | — | — |
+| POST | `/admin/production/attempts/:attemptId/qc/evidence/uploads` | — | — | — | — | có |
+| POST | `/admin/production/exceptions/:exceptionId/resolve` | — | `requestId` | — | — | — |
+| POST | `/admin/production/work-orders/:workOrderId/assignments` | `expectedAssignment` | — | — | — | — |
+| POST | `/ai/conversations/claim-guest` | — | — | — | `x-guest-session` | — |
+| GET | `/cart` | — | — | — | — | — |
+| POST | `/cart/abandon` | `expectedCartId` | — | — | — | — |
+| POST | `/cart/claim-guest` | — | — | — | `x-guest-session` | — |
+| POST | `/cart/items` | — | — | — | — | — |
+| DELETE | `/cart/items/:draftId` | — | — | — | — | — |
+| PATCH | `/cart/items/:draftId` | — | — | — | — | — |
+| POST | `/cart/validate-checkout` | — | — | — | — | — |
+| POST | `/claims` | — | `requestId` | — | — | — |
+| GET | `/claims/:claimId` | — | — | — | — | có |
+| POST | `/claims/:claimId/cancel` | — | `requestId` | — | — | — |
+| POST | `/claims/:claimId/evidence` | — | `requestId` | `uploadIds` | — | — |
+| POST | `/claims/:claimId/evidence/uploads` | — | `requestId` | — | — | có |
+| GET | `/claims/:claimId/handback-session` | — | — | — | — | có |
+| GET | `/claims/:claimId/maintenance-eligibility` | — | — | — | — | có |
+| POST | `/claims/:claimId/payments` | `expectedQuoteId` | — | — | — | — |
+| GET | `/claims/:claimId/quotes` | — | — | — | — | — |
+| POST | `/claims/:claimId/quotes/:quoteId/accept` | — | — | — | — | — |
+| POST | `/claims/:claimId/quotes/:quoteId/decline` | — | — | — | — | — |
+| GET | `/design/drafts/:draftId` | — | — | — | — | — |
+| POST | `/design/drafts/:draftId/duplicate` | — | — | — | `idempotency-key` | — |
+| POST | `/design/drafts/:draftId/share-links` | — | — | — | — | — |
+| POST | `/design/drafts/design-code/preview` | — | — | — | — | — |
+| POST | `/design/drafts/design-code/redeem` | — | — | — | — | — |
+| GET | `/fingerprint/capture-sessions/:sessionId/attempts/:attemptNo/image` | — | — | — | — | có |
+| POST | `/fulfillment/deliveries/:deliveryId/complete` | — | `requestId` | — | — | — |
+| POST | `/fulfillment/deliveries/:deliveryId/dispatch` | `expectedRevision` | `requestId` | — | — | — |
+| POST | `/fulfillment/deliveries/:deliveryId/failed` | — | `requestId` | — | — | — |
+| POST | `/fulfillment/deliveries/:deliveryId/recipient-verify` | — | `requestId` | — | — | có |
+| GET | `/fulfillment/deliveries/assigned` | — | — | — | — | có |
+| POST | `/fulfillment/delivery-trips/:tripId/actions` | `expectedRevision` | `requestId` | — | — | — |
+| GET | `/fulfillment/handover-sessions/:sessionId` | — | — | — | — | có |
+| POST | `/fulfillment/handover-sessions/:sessionId/complete` | — | — | — | — | — |
+| POST | `/identities/guest/verify/confirm` | — | — | — | `x-guest-session` | — |
+| GET | `/memory/access/:accessSessionId` | — | — | — | `x-memory-unlock` | có |
+| POST | `/memory/access/:accessSessionId/unlock` | — | — | — | — | có |
+| GET | `/memory/cards/:cardId/contents` | — | — | — | `x-memory-unlock` | có |
+| PUT | `/memory/cards/:cardId/contents` | `expectedRevision` | — | — | — | — |
+| POST | `/memory/cards/:cardId/contents/unlock` | — | — | — | — | có |
+| POST | `/memory/cards/:cardId/pin/reset` | — | — | — | — | có |
+| POST | `/memory/cards/:cardId/pin/reset/challenge` | — | — | — | — | có |
+| POST | `/memory/invitations/challenge` | — | — | — | — | có |
+| POST | `/memory/invitations/redeem` | — | — | — | — | có |
+| GET | `/notifications` | — | — | — | — | có |
+| POST | `/orders/:orderId/cancel` | — | — | — | — | — |
+| PUT | `/orders/:orderId/delivery-appointment` | `expectedAppointmentId` | `requestId` | — | — | — |
+| POST | `/orders/:orderId/delivery-appointment/change-requests` | `expectedAppointmentId` | `requestId` | — | — | — |
+| POST | `/orders/:orderId/final-confirmations` | `quoteId (bắt buộc)` | — | — | — | — |
+| POST | `/orders/:orderId/handover/qr-reissue` | `expectedSessionId` | `requestId` | — | — | có |
+| POST | `/orders/:orderId/handover/qr-reissue/challenge` | `expectedSessionId` | — | — | — | có |
+| GET | `/orders/:orderId/invoice` | — | — | — | — | có |
+| PUT | `/orders/:orderId/items/:ringItemId/placement` | `expectedVersionId` | — | — | — | — |
+| PATCH | `/orders/:orderId/items/:ringItemId/versions/current` | — | — | — | — | — |
+| POST | `/orders/:orderId/payments` | `expectedQuoteId` | — | — | — | — |
+| GET | `/orders/:orderId/payments/:transactionId/receipt` | — | — | — | — | có |
+| PUT | `/orders/:orderId/pickup-appointment` | `expectedAppointmentId` | — | — | — | — |
+| GET | `/orders/:orderId/production-lock` | — | — | — | — | — |
+| POST | `/orders/:orderId/soundwave/uploads/initiate` | — | — | — | — | có |
+| GET | `/personalization-sources/:sourceId/artwork` | — | — | — | — | có |
+| POST | `/personalization-sources/:sourceId/artwork/accept` | — | — | — | — | có |
+| POST | `/personalization-sources/:sourceId/artwork/crops` | — | — | — | — | có |
+| POST | `/personalization-sources/:sourceId/segment` | — | — | — | — | có |
+| GET | `/personalization-sources/:sourceId/wavecode` | — | — | — | — | có |
+| POST | `/personalization-sources/:sourceId/wavecode/accept` | — | — | — | — | có |
+| POST | `/personalization-sources/:sourceId/wavecode/style` | — | — | — | — | có |
+| GET | `/production/work-orders/:workOrderId` | — | — | — | — | có |
+| POST | `/production/work-orders/:workOrderId/exceptions` | — | `requestId` | — | — | — |
+| POST | `/production/work-orders/:workOrderId/laser/authorize` | — | — | — | — | có |
+| POST | `/shares` | — | — | — | — | — |
+| GET | `/shares/:shareToken` | — | — | — | — | — |
 
 ## Contract giữa các service
 

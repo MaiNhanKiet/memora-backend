@@ -5,6 +5,7 @@ File này gom mọi thay đổi BE cần làm sau khi rà `BE_CHECKLIST_REVIEW.m
 - Quyết định gốc: [main-flow-api-checklist.md](main-flow-api-checklist.md) mục "Quyết định đã chốt với FE (04/12/2026)".
 - Requirement đã cập nhật: [MF01](../requirements/MF01.md), [MF02](../requirements/MF02.md), [MF03](../requirements/MF03.md), [MF04](../requirements/MF04.md) (các dòng "Chốt 2026-12-04", MF04 §4.6).
 - Hệ thống chỉ có **một Store**: không thêm bảng, cột, bộ lọc hay quyền theo Store ở bất kỳ việc nào dưới đây.
+- **Ràng buộc khi gọi API** (header guest, `expected*`, `requestId`, upload qua URL ký sẵn, mã lỗi 409, ràng buộc theo MF01–MF04) và **bảng trường bắt buộc theo từng route** nằm ở [main-flow-api-checklist.md](main-flow-api-checklist.md), mục "Ràng buộc cần chú ý khi gọi API".
 
 ## Cách đọc
 
