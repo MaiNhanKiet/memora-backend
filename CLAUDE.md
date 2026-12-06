@@ -10,6 +10,8 @@ NestJS 11 monorepo: 4 microservices (`iam`, `commerce`, `operations`, `experienc
 - Database baseline: `db/` (BM04, 74 tables). No foreign keys across services; verify cross-service ids through contracts.
 
 ## Commands
+- `npm run verify` — full pre-merge suite (typecheck, lint, jest, proto, boundaries, guardrails), one line per check; add `-- --build` to also build
+- `npm run wt:new -- <name> <branch> [-Base origin/dev]` / `npm run wt:remove -- <name> [-Force] [-DeleteBranch]` — agent worktree in `../wt/<name>` sharing `node_modules` and Prisma `generated` through junctions (Windows); remove deletes the junctions first, never the targets
 - `node .claude/scripts/check-boundaries.cjs --all` — architecture boundary scan
 - `node --test .claude/tests/guardrails.test.cjs` — hook/boundary guardrail tests
 
