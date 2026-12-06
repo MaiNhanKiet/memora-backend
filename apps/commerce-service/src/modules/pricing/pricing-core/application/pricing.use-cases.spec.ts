@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   NotFoundException,
   UnprocessableEntityException,
@@ -31,6 +32,7 @@ describe('Pricing Use Cases', () => {
   let activatePricingRuleUseCase: ActivatePricingRuleUseCase;
 
   const mockRepository = {
+    validateGemstoneSelections: jest.fn(),
     findVariantById: jest.fn(),
     findActivePriceVersionByVariantId: jest.fn(),
     findActivePriceVersionsByGemstoneOptionIds: jest.fn(),
@@ -209,7 +211,7 @@ describe('Pricing Use Cases', () => {
           targetSize: 13.0,
           gemstoneOptionIds: ['g-1'],
           personalizationPackage: 'FINGERPRINT',
-          maintenancePlan: 'LIFETIME_POLISHING',
+          maintenancePlan: 'POLISHING_3Y',
         },
         at,
       );
@@ -232,7 +234,74 @@ describe('Pricing Use Cases', () => {
       );
       expect(
         mockRepository.findActivePriceVersionByMaintenancePlan,
-      ).toHaveBeenCalledWith('LIFETIME_POLISHING', at);
+      ).toHaveBeenCalledWith('POLISHING_3Y', at);
+    });
+
+    it('rejects retired plans for new estimates before looking up prices', async () => {
+      await expect(
+        estimateUseCase.execute({
+          templateVariantId: 'v-1',
+          targetSize: 12,
+          gemstoneOptionIds: [],
+          personalizationPackage: 'NONE',
+          maintenancePlan: 'LIFETIME_POLISHING',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(
+        mockRepository.findActivePriceVersionByMaintenancePlan,
+      ).not.toHaveBeenCalled();
+    });
+  });
+
+  it('uses the exact certified stone price and returns the selected slot and price versions', async () => {
+    mockRepository.findVariantById.mockResolvedValue({
+      id: 'v-1',
+      standardSize: 12,
+      status: 'ACTIVE',
+    });
+    mockRepository.findActivePriceVersionByVariantId.mockResolvedValue({
+      id: 'blank-price',
+      amount: 8000000,
+    });
+    mockRepository.findActivePriceVersionsByGemstoneOptionIds.mockResolvedValue(
+      [],
+    );
+    mockRepository.validateGemstoneSelections.mockResolvedValue([
+      {
+        slotId: 'slot-1',
+        optionId: 'option-1',
+        certifiedGemstoneId: 'stone-1',
+        certifiedPrice: 3200000,
+        priceVersionId: 'stone-price',
+      },
+    ]);
+    const result = await estimateUseCase.execute({
+      templateVariantId: 'v-1',
+      targetSize: 12,
+      personalizationPackage: 'NONE',
+      gemstoneOptionIds: [],
+      gemstoneConfiguration: {
+        items: [
+          {
+            slotNumber: 1,
+            gemstoneOptionId: 'option-1',
+            certifiedGemstoneId: 'stone-1',
+          },
+        ],
+      },
+    });
+    expect(result).toMatchObject({
+      estimatedTotal: 11200000,
+      gemstoneLineItems: [
+        {
+          slotNumber: 1,
+          gemstoneOptionId: 'option-1',
+          certifiedGemstoneId: 'stone-1',
+          price: 3200000,
+          priceVersionId: 'stone-price',
+        },
+      ],
+      priceSources: { blankPriceVersionId: 'blank-price' },
     });
   });
 

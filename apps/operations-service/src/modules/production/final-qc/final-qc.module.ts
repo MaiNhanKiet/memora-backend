@@ -1,3 +1,5 @@
+import { ObjectStorageModule } from '../../personalization/shared/object-storage/object-storage.module';
+import { FinalQcEvidenceUseCase } from './application/final-qc-evidence.use-case';
 import { Module } from '@nestjs/common';
 import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
 import { WorkOrdersModule } from '../work-orders/work-orders.module';
@@ -7,10 +9,11 @@ import { PrismaFinalQcRepository } from './infrastructure/prisma-final-qc.reposi
 import { FinalQcGrpcController } from './presentation/final-qc.grpc.controller';
 
 @Module({
-  imports: [OrderMilestonesModule, WorkOrdersModule],
+  imports: [OrderMilestonesModule, WorkOrdersModule, ObjectStorageModule],
   controllers: [FinalQcGrpcController],
   providers: [
     FinalQcUseCases,
+    FinalQcEvidenceUseCase,
     { provide: FINAL_QC_REPOSITORY, useClass: PrismaFinalQcRepository },
   ],
   exports: [FinalQcUseCases],

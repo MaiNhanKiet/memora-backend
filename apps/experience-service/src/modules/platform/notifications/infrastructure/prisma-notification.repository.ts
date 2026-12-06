@@ -1,4 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
+import type {
+  AnnounceDeliveryTripRequest,
+  InAppNotification,
+} from '@app/contracts';
+import type { InAppNotificationsRepository } from '../application/in-app-notifications.use-cases';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import {
   Prisma,
@@ -13,8 +18,84 @@ import {
 } from '../application/notification.repository';
 
 @Injectable()
-export class PrismaNotificationRepository implements NotificationRepository {
+export class PrismaNotificationRepository
+  implements NotificationRepository, InAppNotificationsRepository
+{
   constructor(private readonly prisma: PrismaService) {}
+
+  async announceTrip({
+    tripId,
+    shipperUserId,
+    date,
+  }: AnnounceDeliveryTripRequest) {
+    const dedupeKey = 'delivery-trip-announced:' + tripId;
+    const body = `Chuyến giao ngày ${date} đã được phát hành. Bạn có thể xem kiện hàng và lịch giao trong ứng dụng.`;
+    const saved = await this.prisma.$transaction(async (tx) => {
+      await tx.notifications.createMany({
+        data: {
+          dedupe_key: dedupeKey,
+          notification_type: 'DELIVERY_TRIP_PUBLISHED',
+          recipient_user_id: shipperUserId,
+          reference_type: 'DELIVERY_TRIP',
+          reference_id: tripId,
+          title: 'MEMORA – Chuyến giao đã được phát hành',
+          body,
+          channel: 'IN_APP',
+          status: 'SENT',
+          sent_at: new Date(),
+        },
+        skipDuplicates: true,
+      });
+      return tx.notifications.findFirstOrThrow({
+        where: { dedupe_key: dedupeKey },
+      });
+    });
+    if (
+      saved.recipient_user_id !== shipperUserId ||
+      saved.reference_id !== tripId ||
+      saved.body !== body
+    )
+      throw new ConflictException('Delivery trip announcement changed');
+    return { notificationId: saved.id };
+  }
+
+  async list(userId: string, page: number, limit: number) {
+    const where = {
+      recipient_user_id: userId,
+      channel: 'IN_APP',
+      status: 'SENT',
+    };
+    const [rows, total] = await this.prisma.$transaction(
+      [
+        this.prisma.notifications.findMany({
+          where,
+          orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        this.prisma.notifications.count({ where }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+    return { items: rows.map(toInApp), total };
+  }
+
+  async markRead(userId: string, notificationId: string, now: Date) {
+    const where = {
+      id: notificationId,
+      recipient_user_id: userId,
+      channel: 'IN_APP',
+      status: 'SENT',
+    };
+    return this.prisma.$transaction(async (tx) => {
+      await tx.notifications.updateMany({
+        where: { ...where, read_at: null },
+        data: { read_at: now },
+      });
+      const row = await tx.notifications.findFirst({ where });
+      return row ? toInApp(row) : undefined;
+    });
+  }
 
   async insert(input: NewNotification): Promise<NotificationRecord> {
     try {
@@ -110,6 +191,19 @@ export class PrismaNotificationRepository implements NotificationRepository {
   }
 }
 
+function toInApp(row: notifications): InAppNotification {
+  return {
+    notificationId: row.id,
+    notificationType: row.notification_type,
+    title: row.title,
+    body: row.body,
+    referenceType: row.reference_type ?? undefined,
+    referenceId: row.reference_id ?? undefined,
+    createdAt: row.created_at.toISOString(),
+    readAt: row.read_at?.toISOString(),
+  };
+}
+
 function toRecord(row: notifications): NotificationRecord {
   return {
     id: row.id,
@@ -119,6 +213,9 @@ function toRecord(row: notifications): NotificationRecord {
     body: row.body,
     status: row.status,
     scheduledAt: row.scheduled_at,
+    referenceType: row.reference_type ?? undefined,
+    referenceId: row.reference_id ?? undefined,
+    sentAt: row.sent_at ?? undefined,
     attemptCount: row.attempt_count,
     createdAt: row.created_at,
   };

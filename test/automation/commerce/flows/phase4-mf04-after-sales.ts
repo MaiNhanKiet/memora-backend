@@ -99,6 +99,7 @@ export async function runPhase4(
   // 3. [ORDER-026] POST /api/v1/claims/:claimId/payments
   // ---------------------------------------------------------------------------
   const createClaimPaymentRes = await client.post(`/api/v1/claims/${claimId}/payments`, {
+    expectedQuoteId: claimQuoteId,
     returnUrl: 'https://memora.vn/claims/success',
     cancelUrl: 'https://memora.vn/claims/cancel',
   });

@@ -1,3 +1,5 @@
+import { orderCancellationSummary } from './prisma-order-cancellation.repository';
+import type { order_cancellation_requests } from '../../../../../generated/prisma/client';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import type {
   payment_transactions,
@@ -18,7 +20,12 @@ import {
   readFinalQuoteMaintenancePlan,
 } from '../domain/final-quote-maintenance-plan';
 
+export const LATEST_ORDER_CANCELLATION = {
+  orderBy: [{ requested_at: 'desc' as const }, { id: 'desc' as const }],
+  take: 1,
+};
 export const ORDER_WITH_RELATIONS_INCLUDE = {
+  order_cancellation_requests: LATEST_ORDER_CANCELLATION,
   quotes_orders_current_quote_idToquotes: true,
   ring_items: {
     orderBy: { item_no: 'asc' as const },
@@ -67,8 +74,17 @@ export function toQuoteSummaryRecord(q: quotes): OrderingQuoteSummaryRecord {
   };
 }
 
-export function toOrderListItemRecord(o: OrderListRow): OrderingListItemRecord {
+export function toOrderListItemRecord(
+  o: OrderListRow & {
+    order_cancellation_requests?: order_cancellation_requests[];
+  },
+): OrderingListItemRecord {
+  const cancellation = o.order_cancellation_requests?.[0];
   return {
+    fulfillmentMode: o.fulfillment_mode ?? undefined,
+    cancellationRequest: cancellation
+      ? orderCancellationSummary(cancellation, o.status)
+      : undefined,
     id: o.id,
     orderNo: o.order_no,
     status: o.status,
@@ -89,6 +105,7 @@ export function toOrderListItemRecord(o: OrderListRow): OrderingListItemRecord {
 export function toOrderDetailRecord(
   o: OrderWithRelationsRow,
 ): OrderingDetailRecord {
+  const cancellation = o.order_cancellation_requests[0];
   const ringItems: OrderingRingItemRecord[] = o.ring_items.map((item) => {
     const ver =
       item.ring_item_versions_ring_items_current_version_idToring_item_versions;
@@ -126,7 +143,11 @@ export function toOrderDetailRecord(
     privacyNoticeAcknowledgedAt: o.privacy_notice_acknowledged_at ?? undefined,
     cancelledAt: o.cancelled_at ?? undefined,
     cancellationReason: o.cancellation_reason ?? undefined,
+    cancellationRequest: cancellation
+      ? orderCancellationSummary(cancellation, o.status)
+      : undefined,
     currentQuoteId: o.current_quote_id ?? undefined,
+    paymentAttentionReason: o.payment_attention_reason ?? undefined,
     currentQuote: o.quotes_orders_current_quote_idToquotes
       ? toQuoteSummaryRecord(o.quotes_orders_current_quote_idToquotes)
       : undefined,

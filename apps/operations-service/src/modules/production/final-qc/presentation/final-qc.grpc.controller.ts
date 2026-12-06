@@ -7,6 +7,8 @@ import {
   type ApplyFinalQcDispositionRequest,
   type ListFinalQcQueueRequest,
   type RecordFinalQcRequest,
+  type CreateFinalQcEvidenceUploadsRequest,
+  type ListAttemptFinalQcResultsRequest,
   type GetOrderFinalQcProofRequest,
   type ResolveProductionExceptionRequest,
 } from '@app/contracts';
@@ -28,6 +30,18 @@ export class FinalQcGrpcController implements ProductionServiceHandler {
     return this.useCases.queue(request);
   }
 
+  @GrpcMethod(PRODUCTION_SERVICE_NAME, 'CreateFinalQcEvidenceUploads')
+  createFinalQcEvidenceUploads(request: CreateFinalQcEvidenceUploadsRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    return this.useCases.createEvidenceUploads(request, actor.userId);
+  }
+
+  @GrpcMethod(PRODUCTION_SERVICE_NAME, 'ListAttemptFinalQcResults')
+  listAttemptFinalQcResults(request: ListAttemptFinalQcResultsRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.useCases.listAttemptResults(request);
+  }
+
   @GrpcMethod(PRODUCTION_SERVICE_NAME, 'RecordFinalQc')
   recordFinalQc(request: RecordFinalQcRequest) {
     const reviewer = requireUserActor(parseVerifiedActor(request.actor));
@@ -46,6 +60,8 @@ export class FinalQcGrpcController implements ProductionServiceHandler {
     if (request.decision === 'RESUME') {
       return this.workOrders.resume(request, manager.userId);
     }
+    if (request.decision !== 'REMAKE')
+      return this.useCases.resolveHandoverException(request, manager.userId);
     return this.useCases.resolveProductionException(request, manager.userId);
   }
 

@@ -1,6 +1,6 @@
 # Checklist API theo main flow (MF01–MF04)
 
-Cập nhật: 2026-12-05. Trạng thái đối chiếu route thật trong Gateway trên `origin/dev` (`e459fdb`, đã release `main` `e7f20e3`). Lần trước: 2026-12-04 (`c401b8e`).
+Cập nhật 05/12/2026. Giữ mốc release trước `main@e7f20e3` và bổ sung đối chiếu `dev@bba9608`, `DuyPQ@ea2993a`. Bản hợp nhất đã được kiểm thử local và đang chờ commit merge.
 
 Nguồn: [MF01](../requirements/MF01.md) · [MF02](../requirements/MF02.md) · [MF03](../requirements/MF03.md) · [MF04](../requirements/MF04.md) (mục 4.2 và 8.4), [BM04 Review 2](../requirements/MEMORA_BM04_Review2_Commitment.md) (F-01..F-13), [BM04 74 bảng](../../db/MEMORA_BM04_PostgreSQL_74_tables.sql), các plan trong [docs/plans](../plans/).
 
@@ -11,7 +11,8 @@ Nguồn: [MF01](../requirements/MF01.md) · [MF02](../requirements/MF02.md) · [
 - **Gọi sang service khác** là contract mà API cần ngoài service sở hữu: gRPC giữa các service, hoặc hệ thống ngoài (PayOS, Python worker, LightRAG, ESP32, object storage). Mọi route đều qua IAM để xác thực, nên cột này không ghi lại.
 - **Nhánh** lấy `dev` làm chuẩn:
   - ✅ dev: đã có trên `dev`.
-  - ❌ Chưa có: chưa có trên `dev`.
+  - 🟡 DuyPQ: có trên DuyPQ, chờ nghiệm thu sau khi hợp nhất vào dev.
+  - ❌ Chưa có: chưa có trên `dev` ở mốc đối chiếu.
   - (nội bộ): chạy qua gRPC, MQTT hoặc queue, không có route HTTP.
 - Bảng API của mỗi MF chia theo bước. Ô **API** ghi mã API (in đậm) rồi method và đường dẫn. Dòng không có mã là bước requirement chưa có mã API.
 - Một API dùng ở nhiều bước (ví dụ ORDER-016 cho P1, P2, P3) được ghi lại ở mỗi bước.
@@ -330,7 +331,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 23 | **PRODU-002**<br>gRPC `CreateProductionLock` | Commerce gọi khi đơn đủ điều kiện, khoá thiết kế để sản xuất | Hệ thống (Commerce) | **Ghi:** production.design_locks<br>**Đọc:** production.production_packages | Operations | Commerce → Operations, sau khi đủ điều kiện thanh toán | ✅ dev (nội bộ) |
-| 24 | **PRODU-001**<br>GET `/orders/:orderId/production-lock` | Xem khoá sản xuất của đơn | — | _Dự kiến._ **Đọc:** production.design_locks, production.design_lock_items | Operations | — | ❌ Chưa có |
+| 24 | **PRODU-001**<br>GET `/orders/:orderId/production-lock` | Xem khoá sản xuất của đơn | — | _Dự kiến._ **Đọc:** production.design_locks, production.design_lock_items | Operations | — | 🟡 DuyPQ · đọc Lock · `8a4db7f` |
 
 ### MF02-S07 · Lập kế hoạch, phân bổ vật tư, tạo lệnh, giao thợ
 
@@ -413,7 +414,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | 9 | **FULFI-008**<br>POST `/admin/fulfillment/deliveries`<br>`/:deliveryId/assign` | Giao nhiệm vụ cho nhân viên giao nhận | MANAGER<br>`DELIVERY_ASSIGN` | **Ghi:** fulfillment.deliveries | Operations | → IAM `GetUserAuthorization` | ✅ dev |
 | 10 | **FULFI-009**<br>GET `/fulfillment/deliveries/assigned` | Nhân viên giao xem nhiệm vụ của mình | DELIVERY_STAFF<br>`DELIVERY_ACCEPT` | **Đọc:** fulfillment.deliveries | Operations | — | ✅ dev |
 | 11 | Manager phát hành chuyến; shipper nhận assignment do hệ thống phân, báo sự cố khi không thực hiện được (MF03-BR16, AF11) | _(xem cột API)_ | — | _chưa xác định_ | Operations | — | ❌ Chưa có |
-| 12 | **FULFI-010**<br>POST `/fulfillment/deliveries`<br>`/:deliveryId/dispatch` | Xuất hàng đi giao | — | _Dự kiến._ **Ghi:** fulfillment.deliveries, after_sales.chain_of_custody_events | Operations | — | ❌ Chưa có |
+| 12 | **FULFI-010**<br>POST `/fulfillment/deliveries`<br>`/:deliveryId/dispatch` | Ghi xuất/nhận kiện, nhận lại và báo ngoại lệ | `DELIVERY_DISPATCH`, `DELIVERY_UPDATE` | **Ghi:** fulfillment.deliveries, fulfillment.fulfillment_events | Operations | — | 🟡 Thử local |
 | 13 | Ngoại lệ khi xuất hàng: thiếu nhẫn, sai niêm phong, hư hỏng (MF03-AF12) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** fulfillment.deliveries, after_sales.chain_of_custody_events | Operations | — | ❌ Chưa có |
 
 ### MF03-S06 · Xác minh người nhận
@@ -435,7 +436,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | 21 | **FULFI-013**<br>POST `/fulfillment/deliveries`<br>`/:deliveryId/failed` | Ghi giao thất bại | — | _Dự kiến._ **Ghi:** fulfillment.deliveries | Operations | — | ❌ Chưa có |
 | 22 | **FULFI-014**<br>POST `/admin/fulfillment/deliveries`<br>`/:deliveryId/redeliver` | Lên lịch giao lại | — | _Dự kiến._ **Ghi:** fulfillment.deliveries | Operations | — | ❌ Chưa có |
 | 23 | Mỗi lần giao hụt trả kiện về Store trong ngày; sau lượt giao hụt thực tế thứ 2 chuyển sang hẹn nhận tại Store (MF03-AF13, AF14) | _(xem cột API)_ | — | _chưa xác định_ | Operations | — | ❌ Chưa có |
-| 24 | Ngoại lệ hư hỏng hoặc thiếu nhẫn trước bàn giao (MF03-AF15, BR20) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** production.production_exceptions | Operations | Quay lại QC của MF02 | ❌ Chưa có |
+| 24 | Ngoại lệ hư hỏng hoặc thiếu nhẫn trước bàn giao (MF03-AF15, BR20) | `FULFI-010`, `PRODU-026` | — | _Dự kiến._ **Ghi:** production.production_exceptions | Operations | Quay lại QC của MF02 | 🟡 PROCEED/REWORK đã thử local |
 | 25 | Đổi địa chỉ hoặc người nhận sau khoá, chỉ trong TP.HCM (MF03-AF20) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** fulfillment.deliveries | Operations | — | ❌ Chưa có |
 
 ### MF03-§5.1 · Đơn chưa thanh toán hoặc chưa đến nhận
@@ -507,7 +508,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 6 | **AFTER-005**<br>GET `/admin/claims` | Nhân viên xem hàng đợi yêu cầu | STORE_STAFF: hàng chờ tiếp nhận<br>`CLAIM_INTAKE`<br>MANAGER: hàng chờ quyết định<br>`CLAIM_DECIDE` | **Đọc:** iam.users, iam.user_roles, iam.role_permissions, after_sales.claims | Operations | — | ✅ dev |
-| 7 | **AFTER-007**<br>POST `/admin/claims/:claimId/triage` | Phân loại yêu cầu | MANAGER<br>`CLAIM_DECIDE` | **Ghi:** after_sales.claim_events, after_sales.claims<br>**Đọc:** fulfillment.handover_records, fulfillment.handover_sessions | Operations | — | ✅ dev |
+| 7 | **AFTER-007**<br>POST `/admin/claims/:claimId/triage` | Ghi gợi ý loại Claim, kiểm phiên bản bằng chứng | STORE_STAFF hoặc MANAGER<br>`CLAIM_INTAKE` hoặc `CLAIM_DECIDE` | **Ghi:** after_sales.claim_events, after_sales.claims<br>**Đọc:** fulfillment.handover_records, fulfillment.handover_sessions | Operations | — | ✅ dev |
 
 ### MF04-S03 · Kiểm tra, Manager quyết định
 
@@ -522,13 +523,13 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 10 | **AFTER-014**<br>GET `/claims/:claimId`<br>`/maintenance-eligibility` | Kiểm tra yêu cầu có được hưởng bảo hành, gói bảo dưỡng | CUSTOMER, guest đã xác minh<br>`CLAIM_SUBMIT_OWN` | **Đọc:** after_sales.claims, after_sales.maintenance_plans, fulfillment.handover_records | Operations | — | ✅ dev |
 | 10b | **AFTER-022**<br>GET `/admin/claims/:claimId/eligibility` | Manager xem quyền lợi của yêu cầu | MANAGER<br>`CLAIM_DECIDE` | **Đọc:** after_sales.claims, after_sales.maintenance_plans, fulfillment.handover_records | Operations | — | ✅ dev |
-| 11 | **AFTER-015**<br>GET `/admin/maintenance-plans` | Liệt kê gói bảo dưỡng | — | _Dự kiến._ **Đọc:** after_sales.maintenance_plans | Operations | — | ❌ Chưa có |
-| 12 | **AFTER-016**<br>POST `/admin/maintenance-plans` | Tạo gói bảo dưỡng | — | _Dự kiến._ **Ghi:** after_sales.maintenance_plans | Operations | — | ❌ Chưa có |
-| 13 | Tạo báo giá dịch vụ cho bảo dưỡng trả phí (`ISSUED`, MF04-BR14) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** ordering.quotes, ordering.quote_items | Commerce | ← Operations sau quyết định của Manager (chưa có RPC) | ❌ Chưa có |
+| 11 | **AFTER-015**<br>GET `/admin/maintenance-plans` | Liệt kê gói bảo dưỡng | — | _Dự kiến._ **Đọc:** after_sales.maintenance_plans | Operations | — | 🟡 DuyPQ · list gói · `174dbba` |
+| 12 | **AFTER-016**<br>POST `/admin/maintenance-plans` | Tạo gói bảo dưỡng | — | _Dự kiến._ **Ghi:** after_sales.maintenance_plans | Operations | — | 🟡 DuyPQ · phục hồi gói đã mua · `174dbba` |
+| 13 | Tạo báo giá dịch vụ cho bảo dưỡng trả phí (`ISSUED`, MF04-BR14) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** ordering.quotes, ordering.quote_items | Commerce | ← Operations sau quyết định của Manager (chưa có RPC) | 🟡 DuyPQ · `ea2993a` |
 | 14 | **ORDER-024**<br>GET `/claims/:claimId/quotes` | Khách xem báo giá dịch vụ của yêu cầu | User đã đăng nhập, chỉ dữ liệu của mình | **Đọc:** ordering.quotes | Commerce | → Operations `AuthorizeClaimQuoteAccess` | ✅ dev |
 | 15 | **ORDER-025**<br>POST `/claims/:claimId/quotes/:quoteId`<br>`/accept` | Khách chấp nhận báo giá dịch vụ | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** ordering.quotes | Commerce | → Operations `AuthorizeClaimQuoteAccess` | ✅ dev |
-| 16 | Khách từ chối báo giá dịch vụ (`SERVICE_DECLINED`, MF04-AF05) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** ordering.quotes | Commerce | → Operations cập nhật yêu cầu (chưa có RPC) | ❌ Chưa có |
-| 17 | **ORDER-026**<br>POST `/claims/:claimId/payments` | Tạo link thanh toán PayOS cho báo giá dịch vụ | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** ordering.payment_transactions, ordering.orders, inventory.certified_gemstones, inventory.allocations, inventory.inventory_movements, ordering.sales_document_jobs†<br>**Đọc:** ordering.quotes, ordering.ring_item_version_gemstones, ordering.final_confirmations | Commerce | → Operations `AuthorizeClaimQuoteAccess`; → PayOS | ✅ dev |
+| 16 | Khách từ chối báo giá dịch vụ (`SERVICE_DECLINED`, MF04-AF05) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** ordering.quotes | Commerce | → Operations cập nhật yêu cầu (chưa có RPC) | 🟡 DuyPQ · `ea2993a` |
+| 17 | **ORDER-026**<br>POST `/claims/:claimId/payments` | Tạo hoặc dùng lại link PayOS cho Service Quote theo `expectedQuoteId`, trả `amountDue`, quote cũ trả 409 | Chủ Claim đã đăng nhập hoặc guest đã xác minh | **Ghi:** ordering.payment_transactions<br>**Đọc:** ordering.quotes, ordering.quote_items, ordering.payment_transactions | Commerce | → Operations `AuthorizeClaimQuoteAccess`, `GetClaimExecutionContext`; → PayOS | ✅ dev · route gốc; 🟡 DuyPQ · kiểm phiên bản và số tiền còn thiếu |
 
 ### MF04-S05 · Tiếp nhận nhẫn, theo dõi người giữ
 
@@ -563,7 +564,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 23b | **AFTER-025**<br>GET `/claims/:claimId/handback-session` | Khách (hoặc guest đã xác minh) chủ yêu cầu đọc phiên trả nhẫn đang hoạt động để lấy QR | CUSTOMER, guest đã xác minh<br>`CLAIM_SUBMIT_OWN` | **Đọc:** after_sales.claims, after_sales.chain_of_custody_events, fulfillment.handover_sessions | Operations | — | ✅ dev |
-| 24 | **AFTER-012**<br>POST `/admin/claims/:claimId/close` | Đóng yêu cầu (bảo hành: QC PASS, biên bản trả nhẫn; đổi trả: đã cho phép hoàn tiền và có mã chuyển khoản). Chưa trừ lượt gói bảo dưỡng | MANAGER<br>`CLAIM_DECIDE` | **Ghi:** after_sales.claims, after_sales.claim_events<br>**Đọc:** production.qc_results, fulfillment.handover_records, after_sales.chain_of_custody_events | Operations | — | ✅ dev |
+| 24 | **AFTER-012**<br>POST `/admin/claims/:claimId/close` | Đóng yêu cầu (bảo hành: QC PASS, biên bản trả nhẫn; đổi trả: đã cho phép hoàn tiền và có mã chuyển khoản). Nhánh có quyết định theo phiên bản giữ kiểm tra Commerce và quyền lợi gói của DuyPQ | MANAGER<br>`CLAIM_DECIDE` | **Ghi:** after_sales.claims, after_sales.claim_events<br>**Đọc:** production.qc_results, fulfillment.handover_records, after_sales.chain_of_custody_events | Operations | — | ✅ dev |
 | 25 | **AFTER-013**<br>GET `/admin/claims/:claimId/timeline` | Xem lịch sử xử lý yêu cầu (sự kiện, người giữ nhẫn, lệnh sửa, QC, biên bản trả nhẫn) | STORE_STAFF, MANAGER<br>`CLAIM_INTAKE` hoặc `CLAIM_DECIDE` | **Đọc:** after_sales.claims, after_sales.claim_events, after_sales.chain_of_custody_events, production.work_orders, production.production_attempts, production.qc_results, fulfillment.handover_records | Operations | — | ✅ dev |
 | 26 | Gắn cờ quá hạn SLA, nhắc và chuyển cấp (`SLA_OVERDUE`, MF04-BR29, BR30) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** after_sales.claims, after_sales.claim_events, platform.notifications | Operations | Job nội bộ | ❌ Chưa có (nội bộ) |
 
@@ -649,7 +650,29 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | Commerce ↔ PayOS | link thanh toán, webhook, đối soát | ORDER-016, 019, 020, 026 | ✅ dev |
 | ESP32 → Operations | MQTT | PERSO-007 | ✅ dev |
 
-## Còn thiếu
+
+## Tiến độ đã có trên DuyPQ
+
+Mốc đối chiếu `DuyPQ@ea2993a` và `dev@bba9608`. Các dòng **🟡 DuyPQ** có code trên nhánh DuyPQ. Bản hợp nhất đã kiểm thử local và còn chờ nghiệm thu staging. Các mục **✅ dev** giữ trạng thái trên dev. Kết quả local từng nhánh được ghi trong [plan tổng](../plans/active/mf01-mf03-completion.md) và lịch sử commit của `DuyPQ`.
+
+| Flow | Tiến độ trên DuyPQ | Việc còn mở |
+| --- | --- | --- |
+| MF01 | Giỏ duy nhất, checkout đúng giỏ, nhân bản theo khóa, gộp giỏ guest, Design Code, estimate/option theo slot và timeline có nguồn. `b75365c`, `ab9eb99`. | Nghiệm thu Web/Mobile và dọn mẫu QA trên production. |
+| MF02 | Kiểm notice version, xử lý báo giá cũ khi đổi thiết kế, kiểm giá Final Quote, P2 → Lock cho FP/SW, đọc Lock, route/thợ, cấp vật tư, QC và gia hạn đá. `75d11ab`, `349e460`, `b75365c`, `8a4db7f`. | Nghiệm thu cấu hình và kho ảnh thật. |
+| MF03 | Nhận tại Store cho FP/SW và guest với lịch, QR và retry theo proof. Hủy sau Lock có yêu cầu và quyết định riêng. Ghi bảo hành và cấp gói từ proof bàn giao Store. `528b9e1`, `174dbba`. | Hoàn tiền hủy đơn theo 1A đã nối chung đường chứng từ. Giao nhà và các thông báo giao nhà thuộc Phase 6. |
+| MF04 | DuyPQ có duyệt dùng gói hoặc trả phí, Service Quote, PayOS, nhận và giữ nhẫn, Work Order, QC, trả QR, đóng, nhắc và hoàn tiền có chứng từ. `ea2993a`. | Đã giữ luồng tiếp nhận mới của dev. ORDER-026 đã kiểm phiên bản và trả tiền còn thiếu. Làm lại nhẫn có đá chứng nhận dùng quy trình 2A. Còn nghiệm thu staging và áp grant IAM, seed giá dịch vụ. |
+
+### Phase 4–5 · Phần hoàn thiện trên DuyPQ
+
+| API | Tiến độ hiện tại |
+| --- | --- |
+| `ORDER-026 POST /claims/:claimId/payments` | Request nhận `expectedQuoteId`. Trả 409 khi quote đã đổi, response trả `amountDue` theo phần còn thiếu. |
+| `POST /admin/payments/:refundTransactionId/settlement-evidence` và `/confirm-settlement` | 1A áp dụng cả cho yêu cầu hủy sau Production Lock. Staff nộp chứng từ, Manager khác người nộp xác nhận. Sau khi xác nhận đủ tiền, Commerce kết thúc đơn và yêu cầu hủy. |
+| `AFTER-006`, `AFTER-008`, `PRODU-012` | 2A ghi chứng từ đồng ý khi thay mã chứng thư, duyệt đúng phiên bản qua hai Manager, rồi cấp đúng đá cho Work Order. Timeline duyệt hậu mãi có URL chứng từ riêng tư. Giữ dấu vết viên gốc và viên mới. |
+
+Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng đơn sau khi xác nhận hoàn tiền, và cả hai nhánh dùng lại/thay đá qua Work Order, QC, bàn giao QR. Triển khai dùng route, RPC và schema hiện có. Hợp đồng mới cần đồng bộ với Web/Mobile khi nghiệm thu staging.
+
+## Còn thiếu trên dev theo checklist gốc
 
 - **MF01**: Chặn bật Memory cho nhẫn NONE (MF01-BR17) (MF01-S03), Mở link chia sẻ để xem chỉ đọc (MF01-BR23) (MF01-S03), Nhập Design Code để chép thiết kế vào giỏ trên thiết bị khác (MF01-AF15, BR29, BR30) (MF01-S03), Gộp giỏ khách vào giỏ tài khoản sau khi đăng nhập (MF01-AF01, BR31). Đề xuất `POST /cart/claim-guest` (Bearer + `X-Guest-Session`, idempotent), FE gọi song song với AI-005 (MF01-S04), P1 quá 24 giờ chuyển `EXPIRED_UNPAID`, trả đá đang giữ (MF01-AF05, AF13) (MF01-S06), Chỉ cho sửa nội dung thẻ của nhẫn FP/SW bật Memory, sau P1 thành công, kèm expected revision (MF01-BR19, chốt 2026-12-04) (MF01-S07h)
 - **MF02**: Gia hạn giữ đá kiểm định: 7 ngày, khách trễ tối đa 14 ngày (MF02-BR14, AF06) (MF02-S05), Gửi yêu cầu huỷ sau khoá, Manager duyệt hoặc từ chối (MF02-AF15, BR24) (MF02-AF14/AF15), PRODU-001 (MF02-S06), PRODU-004 (MF02-S07), PRODU-005 (MF02-S07), PRODU-006 (MF02-S07), PRODU-007 (MF02-S07), PRODU-008 (MF02-S07), PRODU-009 (MF02-S07), PRODU-027 (MF02-S07), PRODU-028 (MF02-S07), PRODU-010 (MF02-S07), PRODU-020 (MF02-S08), PRODU-021 (MF02-S08)
@@ -663,8 +686,25 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 - Thẻ Memory được tạo `PENDING` lúc tạo đơn (Gateway gọi Experience). Khách thiết kế nội dung ở MF01-S07h; kích hoạt, PIN, lời mời chỉ sau bàn giao (MF01-BR17, MF03-BR33). Hiện kích hoạt đã kiểm tra bàn giao, còn PIN và lời mời chưa chặn.
 - Nội dung Memory (chốt 2026-12-04, MF01-BR19): không bắt buộc khi khách gửi duyệt thiết kế, nên không cần Operations kiểm nội dung Memory; chỉ sửa được sau P1 thành công.
 - Dòng có mã `—` là bước requirement yêu cầu nhưng chưa có mã API trong plan. Khi duyệt, cần cấp mã mới hoặc gộp vào API có sẵn.
-- Chưa đưa vào: maker-checker cho hoàn tiền, làm lại, huỷ bỏ vượt ngưỡng (MF04-BR31); tính lượt gói bảo dưỡng khi đóng yêu cầu (MF04-BR12, nằm trong AFTER-012).
+- DuyPQ `ea2993a` có hai người duyệt các quyết định hoàn tiền, làm lại và scrap theo phạm vi Phase 5B, cùng cơ chế tính lượt gói tại AFTER-012. Chờ nghiệm thu trên bản đã hợp nhất.
 - `dev` có vài bảng ngoài 74 bảng BM04 (dấu †, ví dụ `sales_document_jobs`, bằng chứng hậu mãi). Cần cập nhật BM04 cho khớp.
 - Ba route phụ gọi chung RPC với API đã có, nên không có dòng riêng: `POST /orders/:orderId/quotes/confirm` (như ORDER-014), `POST /orders/:orderId/quotes/:quoteId/reject` (như ORDER-015 Part B), `POST /orders/:orderId/cancel-requests` (như ORDER-005, chưa phải luồng huỷ sau khoá MF02-AF15).
 - Checklist chỉ gồm API của main flow. Các API đăng nhập, tài khoản, quản trị user, role, permission (IAM) và quản trị catalog, giá, kho (CATAL-005..008, 010, 011, 013, 014, 017, 018, 020; PRICI-002..010; INVEN-001..004, 006, 012, 013) có trên `dev` nhưng không liệt kê ở đây.
 - PRODU-003 và PRODU-011 không có route riêng: gói sản xuất và lần sản xuất được tạo cùng lệnh sản xuất (PRODU-012).
+
+## Tiến độ Phase 6–7 trên DuyPQ
+
+- **6.1 · Chuyến và manifest.** Có đề xuất D-2 khi Manager đọc danh sách, `SET_MANIFEST` tự xếp đơn đủ điều kiện và sinh mã kiện, `PUBLISH`, `CANCEL`, `CLOSE` và lịch 7 ngày trong FULFI-009. Chuyến vận hành qua `START_TRIP/REPORT_INCIDENT` và FULFI-010 với `STORE_RELEASE`, `STAFF_RECEIVE`, `STORE_RETURN_RECEIVE`.
+- **6.2 · Đặt lịch giao.** `PUT /orders/{orderId}/delivery-appointment` nhận ngày và tọa độ đã ghim. `FULFI-005` trả lịch, ngày khả dụng và kết quả duyệt thay đổi. Có email mời sau QC, giữ lịch, nhắc D-3 và khung giờ D-1, cùng bộ lọc/ghi kết quả cuộc gọi Staff. Operations kiểm E+2, sức chứa, OSRM và giữ chỗ khi chưa kiểm được PayOS. Khi xác minh thiếu tiền đúng hạn, hệ thống thông báo và nhả chỗ. `FULFI-006` yêu cầu lịch có kết quả đủ tiền đúng hạn.
+- **6.3 · Hoàn tất giao nhà.** Phát hành kiểm OSRM, cấp QR đầu tiên và báo app (PLATF-012/013). Chủ đơn đọc mã hoặc cấp lại qua OTP. FULFI-011/012 ghi proof một lần và Commerce cập nhật `COMPLETED`. FULFI-013 ghi giao hụt, FULFI-014 duyệt giao lại, ORDER-016 thu phí qua PayOS theo đúng `deliveryId`. Hai lượt hụt thực tế sau khi Store nhận đủ kiện chuyển sang Pickup.
+- **7 · Memory.** Pickup ghi việc kích hoạt Memory theo nhẫn sau khi có proof, Experience chờ Order `COMPLETED`. Reset PIN và nhận lời mời có thao tác xin OTP. MEMOR-007/014 đọc bằng `X-Memory-Unlock` sau POST mở khóa, giữ luồng đọc thẻ không PIN theo quyền. MEMOR-008 trả `revision` khi đọc và so `expectedRevision` khi cập nhật; MEMOR-008/009 kiểm đúng nhẫn FP/SW bật Memory và P1 tại Commerce. Media tải xuống ký 15 phút, revoke quản lý quyền ở lần đọc tiếp theo.
+- Phase 7 đã nối sự kiện kích hoạt vào biên bản giao nhà. Còn xác minh trên staging với email OTP, Redis, kho media và FE/Mobile.
+
+### Giao nhận và đối soát theo đợt 9.11 trên DuyPQ
+
+| Luồng | API / RPC | Tiến độ |
+| --- | --- | --- |
+| MF03-S05–S08, AF12/AF13 | API hành động chuyến, FULFI-010, FULFI-009 | Có gửi khung D−1, báo sự cố, hoàn kiện, xếp lại cùng lượt và ETA. Đã thử local, chờ staging. |
+| MF03-AF15, BR20 | FULFI-010 → PRODU-026 → PRODU-022/023, FULFI-005 | Có hồ sơ theo nhẫn đúng phiên bản, `PROCEED` và `REWORK`. `BeginHandoverRecovery` và `MarkOrderReadyForHandover` xác minh đúng lượt. Đã thử local ca hai nhẫn. |
+| MF04 đổi trả | AFTER-023, AFTER-012, ORDER-023 và `GetReturnReceiptForRefund` | Cho Commerce đọc proof hậu mãi đủ điều kiện sau khi Claim đóng. Đã thử local, chờ đối soát xuyên luồng. |
+| MF04 bảo dưỡng, MF01 catalog QA | ORDER-024–028, CATAL-001/008 | Chờ nghiệm thu bảo dưỡng cùng Operations và chạy archive đúng ID QA trên staging. |

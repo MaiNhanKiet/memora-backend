@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package memora.commerce.v1;
 
+import "commerce/v1/cart.proto";
+
 service PricingService {
   rpc EstimatePrice (EstimatePriceRequest) returns (EstimatePriceResponse);
   rpc ListPriceItems (ListPriceItemsRequest) returns (ListPriceItemsResponse);
@@ -21,6 +23,11 @@ message EstimatePriceRequest {
   repeated string gemstone_option_ids = 3;
   string personalization_package = 4;
   optional string maintenance_plan = 5;
+  EstimateGemstoneConfiguration gemstone_configuration = 6;
+}
+
+message EstimateGemstoneConfiguration {
+  repeated GemstoneSelectionItem items = 1;
 }
 
 message PriceBreakdown {
@@ -34,6 +41,9 @@ message PriceBreakdown {
 message GemstonePriceLineItem {
   string gemstone_option_id = 1;
   double price = 2;
+  optional int32 slot_number = 3;
+  optional string certified_gemstone_id = 4;
+  optional string price_version_id = 5;
 }
 
 message EstimatePriceResponse {
@@ -42,6 +52,14 @@ message EstimatePriceResponse {
   string estimated_at = 3;
   PriceBreakdown breakdown = 4;
   repeated GemstonePriceLineItem gemstone_line_items = 5;
+  EstimatePriceSources price_sources = 6;
+}
+
+message EstimatePriceSources {
+  string blank_price_version_id = 1;
+  optional string personalization_price_version_id = 2;
+  optional string resize_rule_id = 3;
+  optional string maintenance_plan_price_version_id = 4;
 }
 
 // Admin Price Items

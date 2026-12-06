@@ -1,9 +1,21 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { parseVerifiedActor, requireCustomerIdentity } from '@app/common';
+import {
+  LOCK_ORDER_CONFIRMATIONS,
+  type LockOrderConfirmations,
+} from './lock-order-confirmations.port';
 import { createHash } from 'node:crypto';
 import { isUUID } from 'class-validator';
 import type {
   CreateProductionLockRequest,
   GetWorkOrderStartProofRequest,
+  GetProductionLockRequest,
+  ProductionLockDetail,
 } from '@app/contracts';
 import {
   PRODUCTION_LOCK_REPOSITORY,
@@ -60,5 +72,31 @@ export class ProductionLockUseCases {
     if (!isUUID(request.orderId) || !isUUID(request.workOrderId))
       throw new BadRequestException('Invalid Work Order proof request');
     return this.repository.getWorkOrderStartProof(request);
+  }
+}
+
+@Injectable()
+export class ReadProductionLockUseCase {
+  constructor(
+    @Inject(PRODUCTION_LOCK_REPOSITORY)
+    private readonly repository: ProductionLockRepository,
+    @Inject(LOCK_ORDER_CONFIRMATIONS)
+    private readonly confirmations: LockOrderConfirmations,
+  ) {}
+
+  async execute(
+    request: GetProductionLockRequest,
+  ): Promise<ProductionLockDetail> {
+    requireCustomerIdentity(parseVerifiedActor(request.actor));
+    if (!isUUID(request.orderId))
+      throw new BadRequestException('Invalid order id');
+    const confirmations = await this.confirmations.list(request);
+    const lock = await this.repository.readActive(request.orderId);
+    const confirmation = confirmations.find(
+      ({ id, status }) =>
+        id === lock.finalConfirmationId && status === 'ACTIVE',
+    );
+    if (!confirmation) throw new NotFoundException('Production Lock not found');
+    return { ...lock, quoteId: confirmation.quoteId };
   }
 }

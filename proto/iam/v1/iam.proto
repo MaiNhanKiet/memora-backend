@@ -3,8 +3,15 @@ syntax = "proto3";
 package memora.iam.v1;
 
 import "common/v1/pagination.proto";
+import "common/v1/actor.proto";
 
 service IamService {
+  rpc IssueDeliveryQrOtp (DeliveryQrOtpRequest) returns (MemoryPinResetChallenge);
+  rpc ConsumeDeliveryQrOtp (ConsumeDeliveryQrOtpRequest) returns (MemoryPinResetOtpResult);
+  rpc IssueMemoryPinResetOtp (MemoryPinResetOtpRequest) returns (MemoryPinResetChallenge);
+  rpc ConsumeMemoryPinResetOtp (ConsumeMemoryPinResetOtpRequest) returns (MemoryPinResetOtpResult);
+  rpc IssueMemoryInviteOtp (MemoryInviteOtpRequest) returns (MemoryPinResetChallenge);
+  rpc ConsumeMemoryInviteOtp (ConsumeMemoryInviteOtpRequest) returns (MemoryPinResetOtpResult);
   rpc Register (RegisterRequest) returns (RegisterChallengeResponse);
   rpc ConfirmRegistration (ConfirmRegistrationRequest) returns (AuthSessionResponse);
   rpc Login (LoginRequest) returns (AuthSessionResponse);
@@ -53,6 +60,54 @@ service IamService {
   rpc ValidateGuestSession (ValidateGuestSessionRequest) returns (ValidateGuestSessionResponse);
   rpc ValidateGuestAccessToken (ValidateGuestAccessTokenRequest) returns (ValidateGuestAccessTokenResponse);
   rpc RevokeGuestSession (RevokeGuestSessionRequest) returns (RevokeGuestSessionResponse);
+}
+
+message DeliveryQrOtpRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string session_id = 3;
+  string qr_binding = 4;
+}
+
+message ConsumeDeliveryQrOtpRequest {
+  DeliveryQrOtpRequest scope = 1;
+  string challenge_id = 2;
+  string otp = 3;
+}
+
+message MemoryPinResetOtpRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string card_id = 2;
+  string pin_binding = 3;
+}
+
+message ConsumeMemoryPinResetOtpRequest {
+  MemoryPinResetOtpRequest reset = 1;
+  string challenge_id = 2;
+  string otp = 3;
+}
+
+message MemoryPinResetChallenge {
+  string challenge_id = 1;
+  uint32 expires_in_seconds = 2;
+  uint32 retry_after_seconds = 3;
+  string masked_email = 4;
+}
+
+message MemoryPinResetOtpResult {
+  bool verified = 1;
+}
+
+message MemoryInviteOtpRequest {
+  string grant_id = 1;
+  string grantee_email = 2;
+  string invitation_hash = 3;
+}
+
+message ConsumeMemoryInviteOtpRequest {
+  MemoryInviteOtpRequest invitation = 1;
+  string challenge_id = 2;
+  string otp = 3;
 }
 
 message RegisterRequest {

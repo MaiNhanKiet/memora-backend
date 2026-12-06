@@ -1,22 +1,30 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '@app/auth';
 import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
+import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
+import { toListTemplatesGrpcRequest } from '../../browse/mappers/catalog-browse-http.mapper';
 import { CatalogGrpcClient } from '../../clients/catalog-grpc.client';
+import { ListAdminTemplatesQueryDto } from '../dto/list-admin-templates.query.dto';
 import { CreateTemplateBodyDto, UpdateTemplateBodyDto } from '../dto';
 import {
   ApiArchiveTemplateDocs,
+  ApiGetAdminTemplateDocs,
+  ApiListAdminTemplatesDocs,
   ApiPublishTemplateDocs,
   ApiCreateTemplateDocs,
   ApiUpdateTemplateDocs,
@@ -32,6 +40,37 @@ import {
 @Controller('admin/catalog/templates')
 export class AdminTemplateController {
   constructor(private readonly catalogClient: CatalogGrpcClient) {}
+
+  @Get()
+  @RequirePermissions(PERMISSIONS.CATALOG_TEMPLATE_MANAGE)
+  @ApiListAdminTemplatesDocs()
+  async listTemplates(
+    @Query() query: ListAdminTemplatesQueryDto,
+    @CurrentUser() principal: AuthenticatedPrincipal,
+  ) {
+    const res = await this.catalogClient.listAdminTemplates({
+      actor: toVerifiedActor(principal),
+      filters: toListTemplatesGrpcRequest(query),
+      status: query.status,
+    });
+    return toPaginatedSuccessResponse({
+      data: res.data ?? [],
+      pagination: res.pagination,
+    });
+  }
+
+  @Get(':templateId')
+  @RequirePermissions(PERMISSIONS.CATALOG_TEMPLATE_MANAGE)
+  @ApiGetAdminTemplateDocs()
+  getTemplate(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @CurrentUser() principal: AuthenticatedPrincipal,
+  ) {
+    return this.catalogClient.getAdminTemplateById({
+      templateId,
+      actor: toVerifiedActor(principal),
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // [CATAL-005] POST /api/v1/admin/catalog/templates

@@ -7,14 +7,36 @@ import {
   ApiNotFoundResponse,
   ApiOperation,
   ApiServiceUnavailableResponse,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
+  DeliveryQrReissueChallengeDto,
+  ReissueDeliveryQrResultDto,
   PickupSessionDto,
   PickupReceiptDto,
   PickupProgressDto,
 } from '../dto/pickup-handover.dto';
+
+export function ApiDeliveryQrReissue(challenge = false) {
+  return applyDecorators(
+    ApiOperation({
+      summary: challenge
+        ? 'Request an email OTP to replace a delivery QR'
+        : 'Replace a delivery QR with a verified email OTP',
+    }),
+    challenge
+      ? ApiSuccessResponse({ type: DeliveryQrReissueChallengeDto, status: 202 })
+      : ApiSuccessResponse({ type: ReissueDeliveryQrResultDto, status: 200 }),
+    ApiNotFoundResponse(),
+    ApiUnauthorizedResponse({ description: 'The OTP is invalid or expired' }),
+    ApiConflictResponse({
+      description: 'The delivery session or appointment changed',
+    }),
+    ApiTooManyRequestsResponse(),
+  );
+}
 
 export function ApiCreatePickupSession() {
   return applyDecorators(
@@ -101,7 +123,8 @@ export function ApiReadPickupStatus() {
   return applyDecorators(
     ApiBearerAuth(),
     ApiOperation({
-      summary: '[FULFI-005] Read pickup progress as the order owner',
+      summary:
+        '[FULFI-005] Read pickup or delivery progress as the order owner',
     }),
     ApiSuccessResponse({ type: PickupProgressDto, status: 200 }),
     ApiBadRequestResponse({ description: 'Invalid request' }),

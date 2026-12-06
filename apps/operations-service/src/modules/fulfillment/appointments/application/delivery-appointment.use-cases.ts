@@ -1,0 +1,224 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { isISO8601, isUUID } from 'class-validator';
+import {
+  DELIVERY_FOLLOW_UP_OUTCOMES,
+  type GetPickupOrderContextResponse,
+  type ListDeliveryFollowUpsRequest,
+  type RecordDeliveryFollowUpRequest,
+  type SetDeliveryAppointmentRequest,
+} from '@app/contracts';
+import {
+  ORDER_MILESTONES,
+  type OrderMilestones,
+} from '../../../shared/order-milestones/order-milestones.port';
+import { PickupCalendar } from './pickup-calendar';
+import {
+  DELIVERY_CHANGES,
+  type DeliveryChangeRepository,
+} from './delivery-change.use-cases';
+import {
+  DELIVERY_APPOINTMENTS,
+  type DeliveryAppointmentRepository,
+} from './delivery-appointment.repository';
+
+const DAY_MS = 86_400_000;
+
+function addDays(date: string, days: number) {
+  return new Date(Date.parse(date) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+@Injectable()
+export class DeliveryAppointmentUseCases {
+  constructor(
+    @Inject(DELIVERY_APPOINTMENTS)
+    private readonly appointments: DeliveryAppointmentRepository,
+    @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
+    private readonly calendar: PickupCalendar,
+    private readonly config: ConfigService,
+    @Inject(DELIVERY_CHANGES)
+    private readonly changes: DeliveryChangeRepository,
+  ) {}
+
+  async listFollowUps({
+    orderIds = [],
+    allPending,
+  }: ListDeliveryFollowUpsRequest) {
+    if (
+      allPending
+        ? orderIds.length > 0
+        : orderIds.length < 1 ||
+          orderIds.length > 100 ||
+          !orderIds.every((id) => isUUID(id))
+    ) {
+      throw new BadRequestException('Invalid delivery follow-up filters');
+    }
+    return {
+      items: await this.appointments.listFollowUps(
+        new Date(),
+        allPending ? undefined : orderIds.map((id) => id.toLowerCase()),
+      ),
+    };
+  }
+
+  async recordFollowUp(
+    request: RecordDeliveryFollowUpRequest,
+    staffUserId: string,
+  ) {
+    const note = request.note?.trim();
+    if (
+      !isUUID(request.orderId) ||
+      !isUUID(request.requestId) ||
+      !DELIVERY_FOLLOW_UP_OUTCOMES.includes(request.outcome) ||
+      (note?.length ?? 0) > 1000
+    )
+      throw new BadRequestException('Invalid delivery follow-up result');
+    const order = await this.orders.getContext(request.orderId.toLowerCase());
+    if (
+      order.fulfillmentMode !== 'DELIVERY' ||
+      order.status !== 'READY_FOR_HANDOVER' ||
+      order.pickupBlocked
+    )
+      throw new ConflictException(
+        'The order is no longer awaiting a delivery date',
+      );
+    return this.appointments.recordFollowUp({
+      orderId: order.orderId,
+      requestId: request.requestId.toLowerCase(),
+      staffUserId,
+      now: new Date(),
+      outcome: request.outcome,
+      note,
+    });
+  }
+
+  async status(order: GetPickupOrderContextResponse, now = new Date()) {
+    const [{ appointment, readyEmailSentAt, redelivery }, change] =
+      await Promise.all([
+        this.appointments.orderSchedule(order.orderId),
+        this.changes.findForOrder(order.orderId),
+      ]);
+    const availableDeliveryDates: string[] = [];
+    if (
+      order.status === 'READY_FOR_HANDOVER' &&
+      !order.pickupBlocked &&
+      readyEmailSentAt
+    ) {
+      const firstAfterEmail = addDays(
+        this.calendar.localDay(readyEmailSentAt),
+        2,
+      );
+      const tomorrow = addDays(this.calendar.localDay(now), 1);
+      const firstByCutoff =
+        this.deadline(tomorrow) > now ? tomorrow : addDays(tomorrow, 1);
+      const first =
+        firstAfterEmail > firstByCutoff ? firstAfterEmail : firstByCutoff;
+      availableDeliveryDates.push(
+        ...(await this.appointments.candidateDays(first)),
+      );
+    }
+    return {
+      deliveryAppointment: appointment,
+      availableDeliveryDates,
+      redeliveryId: redelivery?.id,
+      redeliveryAmountDue: redelivery?.amountDue,
+      deliveryAddress: change.approved?.address,
+      deliveryRecipient: change.approved?.recipient,
+      deliveryChange: change.latest,
+    };
+  }
+
+  async set(
+    request: SetDeliveryAppointmentRequest,
+    customerIdentityId: string,
+    now = new Date(),
+  ) {
+    if (
+      !isUUID(request.orderId) ||
+      !isUUID(request.requestId) ||
+      (request.expectedAppointmentId !== undefined &&
+        !isUUID(request.expectedAppointmentId)) ||
+      !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(request.date) ||
+      !isISO8601(request.date, { strict: true }) ||
+      !Number.isFinite(request.latitude) ||
+      request.latitude < -90 ||
+      request.latitude > 90 ||
+      !Number.isFinite(request.longitude) ||
+      request.longitude < -180 ||
+      request.longitude > 180 ||
+      (request.latitude === 0 && request.longitude === 0)
+    ) {
+      throw new BadRequestException(
+        'Invalid delivery appointment or pinned coordinates',
+      );
+    }
+    const order = await this.orders.getContext(request.orderId.toLowerCase());
+    if (order.ownerIdentityId !== customerIdentityId.toLowerCase())
+      throw new NotFoundException('Delivery order not found');
+    if (
+      order.fulfillmentMode !== 'DELIVERY' ||
+      order.status !== 'READY_FOR_HANDOVER' ||
+      order.pickupBlocked ||
+      !order.finalConfirmationId ||
+      !order.deliveryAddress?.street ||
+      !order.recipientName ||
+      !order.recipientPhone
+    ) {
+      throw new ConflictException(
+        'The order is not ready to schedule delivery',
+      );
+    }
+    const [{ readyEmailSentAt, redelivery }, { approved }] = await Promise.all([
+      this.appointments.orderSchedule(order.orderId),
+      this.changes.findForOrder(order.orderId),
+    ]);
+    if (
+      approved?.address &&
+      (approved.address.latitude !== request.latitude ||
+        approved.address.longitude !== request.longitude)
+    )
+      throw new ConflictException(
+        'Use the pinned location approved by the Store',
+      );
+    const deadline = this.deadline(request.date);
+    const earliest =
+      readyEmailSentAt && addDays(this.calendar.localDay(readyEmailSentAt), 2);
+    if (
+      !earliest ||
+      request.date < earliest ||
+      new Date(request.date).getUTCDay() === 0 ||
+      deadline <= now
+    ) {
+      throw new ConflictException(
+        'The requested delivery date is outside the booking window',
+      );
+    }
+    return this.appointments.schedule({
+      orderId: order.orderId,
+      customerIdentityId,
+      date: request.date,
+      deadline,
+      expectedAppointmentId: request.expectedAppointmentId?.toLowerCase(),
+      requestId: request.requestId.toLowerCase(),
+      address: approved?.address ?? order.deliveryAddress,
+      recipientName: approved?.recipient?.name ?? order.recipientName,
+      recipientPhone: approved?.recipient?.phone ?? order.recipientPhone,
+      point: { latitude: request.latitude, longitude: request.longitude },
+      redeliveryId: redelivery?.id,
+      deliveryApprovalId: approved?.approvalId,
+    });
+  }
+
+  private deadline(date: string) {
+    const cutoff =
+      this.config.get<string>('operations.deliveryRouting.paymentCutoff') ??
+      '15:00';
+    return new Date(addDays(date, -1) + 'T' + cutoff + ':00+07:00');
+  }
+}

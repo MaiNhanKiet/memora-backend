@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayNotEmpty,
+  ArrayMaxSize,
   ArrayUnique,
   IsArray,
   IsBoolean,
@@ -18,6 +19,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { IsNumber } from 'class-validator';
 import {
   CERTIFIED_STONE_RECOVERY_ACTIONS,
   FINAL_QC_QUEUE_STATUSES,
@@ -108,8 +110,26 @@ export class RecordFinalQcDto {
   @ApiPropertyOptional({ maxLength: 1000 })
   @IsOptional()
   @IsString()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @MaxLength(1000)
   notes?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'One to five uploaded photo IDs for FAIL',
+  })
+  @ValidateIf(
+    (body: RecordFinalQcDto, value: unknown) =>
+      body.result === 'FAIL' || value !== undefined,
+  )
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(5)
+  @ArrayUnique()
+  @IsString({ each: true })
+  evidenceIds?: string[];
 }
 
 class FinalQcReworkStepDto {
@@ -275,9 +295,18 @@ export class FinalQcQueueItemDto {
 }
 
 export class ResolveProductionExceptionDto {
-  @ApiProperty({ enum: ['REMAKE', 'RESUME'] })
-  @IsIn(['REMAKE', 'RESUME'])
-  decision!: 'REMAKE' | 'RESUME';
+  @ApiProperty({ enum: ['REMAKE', 'RESUME', 'PROCEED', 'REWORK'] })
+  @IsIn(['REMAKE', 'RESUME', 'PROCEED', 'REWORK'])
+  decision!: 'REMAKE' | 'RESUME' | 'PROCEED' | 'REWORK';
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  requestId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  stepId?: string;
 
   @ApiProperty({ maxLength: 1000 })
   @IsString()
@@ -317,6 +346,23 @@ export class ResolveProductionExceptionResultDto {
 
   @ApiProperty()
   workOrderStatus!: string;
+}
+
+export class HandoverProductionExceptionResultDto {
+  @ApiProperty({ format: 'uuid' })
+  exceptionId!: string;
+  @ApiProperty({ enum: ['PROCEED', 'REWORK'] })
+  decision!: 'PROCEED' | 'REWORK';
+  @ApiProperty({ format: 'uuid' })
+  recoveryId!: string;
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+  @ApiProperty({ format: 'uuid' })
+  sourceAttemptId!: string;
+  @ApiPropertyOptional({ format: 'uuid' })
+  workOrderId?: string;
+  @ApiPropertyOptional()
+  workOrderStatus?: string;
 }
 
 export class ResumeProductionExceptionResultDto {
@@ -371,11 +417,11 @@ export class ApplyFinalQcDispositionDto {
 
   @ApiPropertyOptional({
     maxLength: 1000,
-    description: 'Condition observed during SCRAP',
+    description: 'Evidence for REWORK or condition observed during SCRAP',
   })
   @ValidateIf(
     (body: ApplyFinalQcDispositionDto, value: unknown) =>
-      body.disposition === 'SCRAP' || value !== undefined,
+      ['SCRAP', 'REWORK'].includes(body.disposition) || value !== undefined,
   )
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
@@ -452,4 +498,80 @@ export class FinalQcResultDto {
 
   @ApiProperty()
   orderStatus!: string;
+}
+
+class FinalQcEvidenceFileDto {
+  @ApiProperty({ enum: ['image/jpeg', 'image/png', 'image/webp'] })
+  @IsIn(['image/jpeg', 'image/png', 'image/webp'])
+  contentType!: string;
+
+  @ApiProperty({ minimum: 1, maximum: 10000000 })
+  @IsInt()
+  @Min(1)
+  sizeBytes!: number;
+}
+
+export class FinalQcEvidenceUploadsDto {
+  @ApiProperty({ type: [FinalQcEvidenceFileDto] })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(5)
+  @ValidateNested({ each: true })
+  @Type(() => FinalQcEvidenceFileDto)
+  files!: FinalQcEvidenceFileDto[];
+}
+
+class QcEvidenceUploadDto {
+  @ApiProperty() evidenceId!: string;
+  @ApiProperty() uploadUrl!: string;
+  @ApiProperty({ type: Object }) uploadHeaders!: Record<string, string>;
+  @ApiProperty() expiresAt!: string;
+}
+
+export class QcEvidenceUploadsResponseDto {
+  @ApiProperty({ type: [QcEvidenceUploadDto] }) uploads!: QcEvidenceUploadDto[];
+}
+
+class QcEvidenceViewDto {
+  @ApiProperty() evidenceId!: string;
+  @ApiProperty() contentType!: string;
+  @ApiProperty() sizeBytes!: number;
+  @ApiProperty() url!: string;
+}
+
+class AttemptFinalQcResultDto {
+  @ApiProperty() qcResultId!: string;
+  @ApiProperty() workOrderId!: string;
+  @ApiProperty() result!: string;
+  @ApiProperty({ type: FinalQcChecklistDto }) checklist!: FinalQcChecklistDto;
+  @ApiPropertyOptional() notes?: string;
+  @ApiProperty() inspectedAt!: string;
+  @ApiPropertyOptional() disposition?: string;
+  @ApiProperty({ type: [QcEvidenceViewDto] }) evidence!: QcEvidenceViewDto[];
+  @ApiPropertyOptional() reworkEvidenceNote?: string;
+}
+
+export class AttemptFinalQcHistoryDto {
+  @ApiProperty({ type: [AttemptFinalQcResultDto] })
+  results!: AttemptFinalQcResultDto[];
+}
+
+export class RecordClaimQcDto extends RecordFinalQcDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  attemptId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  requestId!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  measuredSizeBefore?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  measuredSizeAfter?: number;
 }

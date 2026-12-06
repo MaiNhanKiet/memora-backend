@@ -14,9 +14,13 @@ import {
   type GetOrderFinalQcProofRequest,
   type ListFinalQcQueueRequest,
   type RecordFinalQcRequest,
+  type CreateFinalQcEvidenceUploadsRequest,
+  type ListAttemptFinalQcResultsRequest,
   type ApplyFinalQcDispositionResponse,
   type ProductionWriteOffItem,
-  type ResolveProductionExceptionRequest,
+  type ResolveScrapExceptionRequest,
+  type ResolveHandoverExceptionRequest,
+  type BeginHandoverRecoveryRequest,
   type ResolveProductionExceptionResponse,
   type VerifiedActor,
 } from '@app/contracts';
@@ -28,6 +32,10 @@ import {
   PRODUCTION_MATERIALS,
   type ProductionMaterials,
 } from '../../work-orders/application/work-order.repository';
+import {
+  FinalQcEvidenceUseCase,
+  type StoredQcEvidence,
+} from './final-qc-evidence.use-case';
 import { WorkOrderPlanningUseCases } from '../../work-orders/application/work-order-planning.use-cases';
 import {
   FINAL_QC_REPOSITORY,
@@ -38,6 +46,10 @@ import {
   type ScrapFinalQcInput,
 } from './final-qc.repository';
 
+function hasEntries(value: unknown) {
+  return Array.isArray(value) && value.length > 0;
+}
+
 @Injectable()
 export class FinalQcUseCases {
   constructor(
@@ -46,6 +58,7 @@ export class FinalQcUseCases {
     private readonly workOrders: WorkOrderPlanningUseCases,
     @Inject(PRODUCTION_MATERIALS)
     private readonly materials: ProductionMaterials,
+    private readonly photos: FinalQcEvidenceUseCase,
   ) {}
 
   queue({
@@ -68,8 +81,53 @@ export class FinalQcUseCases {
     return this.repository.queue(orderId, page, limit, status);
   }
 
+  async createEvidenceUploads(
+    request: CreateFinalQcEvidenceUploadsRequest,
+    reviewerId: string,
+  ) {
+    if (!isUUID(request.attemptId))
+      throw new BadRequestException('Invalid Final QC attempt');
+    const claim = await this.repository.claimTarget(
+      request.attemptId,
+      reviewerId,
+    );
+    if (claim)
+      return this.photos.prepare(request.attemptId, reviewerId, request.files);
+    const target = await this.repository.findTarget(request.attemptId);
+    const order = await this.getLockedOrder(target);
+    if (order.status !== 'IN_PRODUCTION')
+      throw new ConflictException('Order is not in production');
+    await this.repository.assertCanUploadEvidence(target, reviewerId);
+    return this.photos.prepare(target.attemptId, reviewerId, request.files);
+  }
+
+  async listAttemptResults(request: ListAttemptFinalQcResultsRequest) {
+    if (!isUUID(request.attemptId))
+      throw new BadRequestException('Invalid Final QC attempt');
+    const rows = await this.repository.listQcResults(request.attemptId);
+    return {
+      results: await Promise.all(
+        rows.map(async ({ evidence, reviewerId: _reviewerId, ...row }) => ({
+          ...row,
+          evidence: await this.photos.view(evidence),
+        })),
+      ),
+    };
+  }
+
   async record(
-    { attemptId, workOrderId, result, checklist, notes }: RecordFinalQcRequest,
+    {
+      attemptId,
+      workOrderId,
+      result,
+      checklist,
+      notes,
+      evidenceIds = [],
+      claimId,
+      requestId,
+      measuredSizeBefore,
+      measuredSizeAfter,
+    }: RecordFinalQcRequest,
     reviewerId: string,
   ) {
     if (
@@ -79,6 +137,7 @@ export class FinalQcUseCases {
     ) {
       throw new BadRequestException('Invalid Final QC attempt or result');
     }
+    const note = notes?.trim();
     const marks = [
       checklist?.design,
       checklist?.gemstone,
@@ -89,14 +148,116 @@ export class FinalQcUseCases {
     if (
       marks.some((value) => typeof value !== 'boolean') ||
       (result === 'PASS') !== marks.every((value) => value === true) ||
-      (notes?.length ?? 0) > 1000
+      (note?.length ?? 0) > 1000
     ) {
       throw new BadRequestException(
         'Final QC result must match the completed checklist',
       );
     }
+    if (
+      result === 'FAIL' &&
+      (!note ||
+        evidenceIds.length < 1 ||
+        evidenceIds.length > 5 ||
+        new Set(evidenceIds).size !== evidenceIds.length)
+    )
+      throw new BadRequestException(
+        'Final QC FAIL requires a note and one to five distinct photos',
+      );
+
+    if (claimId !== undefined) {
+      if (!isUUID(claimId) || !requestId || !isUUID(requestId) || !workOrderId)
+        throw new BadRequestException(
+          'Claim, request and Work Order identifiers are required',
+        );
+      const target = await this.repository.claimTarget(attemptId, reviewerId);
+      if (
+        !target ||
+        target.claimId !== claimId ||
+        target.workOrderId !== workOrderId
+      )
+        throw new ConflictException('QC does not match the claim Work Order');
+      if (target.requestedSize !== undefined) {
+        if (
+          !measuredSizeBefore ||
+          !measuredSizeAfter ||
+          !Number.isFinite(measuredSizeBefore) ||
+          !Number.isFinite(measuredSizeAfter) ||
+          measuredSizeBefore <= 0 ||
+          measuredSizeAfter <= 0
+        ) {
+          throw new BadRequestException(
+            'Measured sizes before and after resize are required',
+          );
+        }
+        if (
+          result === 'PASS' &&
+          Math.round(measuredSizeAfter * 100) !==
+            Math.round(target.requestedSize * 100)
+        ) {
+          throw new ConflictException(
+            'Measured size does not match the approved resize',
+          );
+        }
+      }
+      if (target.paidService) {
+        const finance = await this.orders.getClaimFinanceStatus(claimId);
+        if (!finance.paid || finance.decisionEventId !== attemptId)
+          throw new ConflictException(
+            'The approved service quote must be paid',
+          );
+      }
+      const evidence =
+        result === 'FAIL'
+          ? await this.photos.finalize(
+              attemptId,
+              reviewerId,
+              [...evidenceIds].sort(),
+            )
+          : undefined;
+      const qcResultId = await this.repository.recordClaimQc(
+        claimId,
+        requestId,
+        {
+          attemptId,
+          workOrderId,
+          reviewerId,
+          result,
+          checklist,
+          notes: note || undefined,
+          evidence,
+          measuredSizeBefore,
+          measuredSizeAfter,
+        },
+      );
+      return { qcResultId, result, orderStatus: 'COMPLETED' };
+    }
     const target = await this.repository.findTarget(attemptId);
     const order = await this.getLockedOrder(target, true);
+    const orderedIds = [...evidenceIds].sort();
+    let evidence: StoredQcEvidence[] | undefined;
+    if (result === 'FAIL') {
+      const results = await this.repository.listQcResults(target.attemptId);
+      const replay = results.find(
+        (item) =>
+          item.reviewerId === reviewerId &&
+          (!workOrderId || item.workOrderId === workOrderId.toLowerCase()) &&
+          item.evidence
+            .map((photo) => photo.evidenceId)
+            .sort()
+            .join(',') === orderedIds.join(','),
+      );
+      if (!replay) {
+        await this.repository.assertCanUploadEvidence(target, reviewerId);
+        evidence = await this.photos.finalize(
+          target.attemptId,
+          reviewerId,
+          orderedIds,
+        );
+      } else {
+        evidence = replay.evidence;
+      }
+    }
     const qcResultId = await this.repository.record(
       {
         attemptId,
@@ -104,7 +265,8 @@ export class FinalQcUseCases {
         reviewerId,
         result,
         checklist,
-        notes: notes?.trim() || undefined,
+        notes: note || undefined,
+        evidence,
       },
       target,
       order.status === 'IN_PRODUCTION',
@@ -156,7 +318,10 @@ export class FinalQcUseCases {
         );
       return this.applyScrap(input, actor, evidenceNote, materials);
     }
-    if (evidenceNote !== undefined || materials?.length)
+    if (
+      (disposition !== 'REWORK' && evidenceNote !== undefined) ||
+      materials?.length
+    )
       throw new BadRequestException(
         'Material write-off evidence is specific to SCRAP',
       );
@@ -165,12 +330,15 @@ export class FinalQcUseCases {
       typeof stepId === 'string' &&
       isUUID(stepId)
     ) {
+      const note = evidenceNote?.trim();
+      if (!note || note.length > 1000)
+        throw new BadRequestException('REWORK requires an evidence note');
       const target = await this.repository.findDispositionTarget(
         input.qcResultId,
       );
       const order = await this.getLockedOrder(target);
       return this.repository.applyDisposition(
-        { ...input, stepId: stepId.toLowerCase() },
+        { ...input, stepId: stepId.toLowerCase(), evidenceNote: note },
         target,
         order.status === 'IN_PRODUCTION',
       );
@@ -236,6 +404,63 @@ export class FinalQcUseCases {
     };
   }
 
+  resolveHandoverException(
+    request: ResolveHandoverExceptionRequest,
+    managerId: string,
+  ) {
+    const { exceptionId, requestId, decision, stepId } = request;
+    const reason = request.reason?.trim();
+    if (
+      !isUUID(exceptionId) ||
+      !isUUID(requestId) ||
+      !reason ||
+      reason.length > 1000 ||
+      hasEntries(request.certifiedStoneDecisions) ||
+      (decision === 'REWORK'
+        ? !stepId || !isUUID(stepId)
+        : stepId !== undefined)
+    )
+      throw new BadRequestException('Invalid handover recovery decision');
+    return this.repository.resolveHandoverException({
+      exceptionId: exceptionId.toLowerCase(),
+      requestId: requestId.toLowerCase(),
+      decision,
+      managerId,
+      reason,
+      stepId: stepId?.toLowerCase(),
+    });
+  }
+
+  async synchronizeHandoverRecovery(
+    request: BeginHandoverRecoveryRequest,
+    action: 'BEGIN' | 'FINISH',
+  ): Promise<boolean> {
+    if (action === 'BEGIN') {
+      const state = await this.orders.beginRecovery(request);
+      return (
+        state.status === 'IN_PRODUCTION' &&
+        state.recoveryId === request.recoveryId
+      );
+    }
+    const proof = await this.repository.getProof(
+      request.orderId,
+      request.finalConfirmationId,
+      request.recoveryId,
+    );
+    if (!proof.ready || proof.recoveryId !== request.recoveryId) return false;
+    const state = await this.orders.markReady(request);
+    if (
+      state.status !== 'READY_FOR_HANDOVER' ||
+      state.recoveryId !== request.recoveryId
+    )
+      return false;
+    await this.repository.acknowledgeHandoverRecovery(
+      request.orderId,
+      request.recoveryId,
+    );
+    return true;
+  }
+
   async resolveProductionException(
     {
       actor,
@@ -243,7 +468,7 @@ export class FinalQcUseCases {
       exceptionId,
       decision,
       certifiedStoneDecisions,
-    }: ResolveProductionExceptionRequest,
+    }: ResolveScrapExceptionRequest,
     managerId: string,
   ): Promise<ResolveProductionExceptionResponse> {
     const normalizedReason = reason?.trim();
@@ -466,9 +691,10 @@ export class FinalQcUseCases {
   private async getLockedOrder(target: FinalQcTarget, includeDelivery = false) {
     const order = await this.orders.getContext(target.orderId);
     if (
-      !order.allNone ||
-      (order.fulfillmentMode !== 'PICKUP' &&
-        !(includeDelivery && order.fulfillmentMode === 'DELIVERY')) ||
+      ((!order.allNone ||
+        (order.fulfillmentMode !== 'PICKUP' &&
+          !(includeDelivery && order.fulfillmentMode === 'DELIVERY'))) &&
+        !(await this.repository.isHandoverRecoveryRing(target))) ||
       order.finalConfirmationId !== target.finalConfirmationId ||
       !order.items?.some(
         (item) =>
@@ -483,10 +709,25 @@ export class FinalQcUseCases {
     return order;
   }
 
-  getProof({ orderId, finalConfirmationId }: GetOrderFinalQcProofRequest) {
+  getProof({
+    orderId,
+    finalConfirmationId,
+    recoveryId,
+    purpose,
+  }: GetOrderFinalQcProofRequest) {
     if (!isUUID(orderId) || !isUUID(finalConfirmationId)) {
       throw new BadRequestException('Invalid Final QC proof query');
     }
-    return this.repository.getProof(orderId, finalConfirmationId);
+    if (
+      (recoveryId !== undefined && !isUUID(recoveryId)) ||
+      (purpose !== undefined && purpose !== 'BEGIN_HANDOVER_RECOVERY')
+    )
+      throw new BadRequestException('Invalid handover proof scope');
+    return this.repository.getProof(
+      orderId,
+      finalConfirmationId,
+      recoveryId,
+      purpose,
+    );
   }
 }

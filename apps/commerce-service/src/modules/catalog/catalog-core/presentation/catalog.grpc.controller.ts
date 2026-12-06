@@ -1,5 +1,6 @@
 import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
+import { parseVerifiedActor, requireUserActor } from '@app/common';
 import type {
   ArchiveTemplateRequest,
   CatalogServiceHandler,
@@ -8,11 +9,13 @@ import type {
   CreateTemplateRequest,
   CreateVariantRequest,
   GemstoneOptionResponse,
+  GetAdminTemplateByIdRequest,
   GetResizePoliciesRequest,
   GetTemplate3DAssetsRequest,
   GetTemplateByIdRequest,
   GetTemplateConfigurationOptionsRequest,
   ListGemstoneOptionsRequest,
+  ListAdminTemplatesRequest,
   ListGemstoneOptionsResponse,
   ListGemstoneSlotsRequest,
   ListGemstoneSlotsResponse,
@@ -119,6 +122,25 @@ export class CatalogGrpcController implements CatalogServiceHandler {
   @GrpcMethod('CatalogService', 'GetTemplateById')
   getTemplateById(request: GetTemplateByIdRequest): Promise<TemplateResponse> {
     return this.getTemplateByIdUseCase.execute(request);
+  }
+
+  @GrpcMethod('CatalogService', 'ListAdminTemplates')
+  listAdminTemplates(
+    request: ListAdminTemplatesRequest,
+  ): Promise<ListTemplatesResponse> {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.listTemplatesUseCase.executeAdmin(
+      request.filters ?? {},
+      request.status,
+    );
+  }
+
+  @GrpcMethod('CatalogService', 'GetAdminTemplateById')
+  getAdminTemplateById(
+    request: GetAdminTemplateByIdRequest,
+  ): Promise<TemplateResponse> {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.getTemplateByIdUseCase.executeAdmin(request.templateId);
   }
 
   @GrpcMethod('CatalogService', 'GetTemplateConfigurationOptions')

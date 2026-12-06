@@ -8,6 +8,7 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { ClaimQuoteAction } from '@app/contracts';
 import { AcceptServiceQuoteUseCase } from './claim-quote.use-cases';
+import { CloseSupersededOrderPaymentsUseCase } from './close-superseded-order-payments.use-case';
 import { ConfirmFinalQuoteUseCase } from './final-quote.use-cases';
 import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 import { ORDERING_REPOSITORY } from './ordering.repository';
@@ -35,6 +36,7 @@ describe('Quote & Payment UseCases', () => {
   let getPaymentReceiptUseCase: GetPaymentReceiptUseCase;
   let createRefundRequestUseCase: CreateRefundRequestUseCase;
   let createClaimPaymentLinkUseCase: CreateClaimPaymentLinkUseCase;
+  let closeSupersededOrderPayments: CloseSupersededOrderPaymentsUseCase;
 
   const mockRepository = {
     findOrderById: jest.fn(),
@@ -57,6 +59,8 @@ describe('Quote & Payment UseCases', () => {
     beginClaimPaymentAttempt: jest.fn(),
     closeClaimPaymentAttempt: jest.fn(),
     beginOrderPaymentAttempt: jest.fn(),
+    findSupersededOrderPaymentAttempts: jest.fn(),
+    closeSupersededOrderPaymentAttempt: jest.fn(),
     saveOrderPaymentLink: jest.fn(),
     findTransactionByOrderCode: jest.fn(),
     markPaymentTransactionSucceeded: jest.fn(),
@@ -65,10 +69,15 @@ describe('Quote & Payment UseCases', () => {
   const mockPayosGateway = {
     generateOrderCode: jest.fn().mockReturnValue(123456),
     createPaymentLink: jest.fn(),
+    cancelPaymentLink: jest.fn(),
     verifyWebhookSignature: jest.fn(),
     getPaymentInformation: jest.fn(),
   };
-  const mockClaimAccess = { authorize: jest.fn(), getReturnReceipt: jest.fn() };
+  const mockClaimAccess = {
+    authorize: jest.fn(),
+    getReturnReceipt: jest.fn(),
+    getExecutionContext: jest.fn(),
+  };
   const mockDocuments = { findReceipt: jest.fn(), findInvoice: jest.fn() };
   const mockPdf = { download: jest.fn() };
 
@@ -100,6 +109,7 @@ describe('Quote & Payment UseCases', () => {
           },
         },
         AcceptServiceQuoteUseCase,
+        CloseSupersededOrderPaymentsUseCase,
         CreateOrderPaymentLinkUseCase,
         ProcessPayosWebhookUseCase,
         GetOrderInvoiceUseCase,
@@ -123,6 +133,9 @@ describe('Quote & Payment UseCases', () => {
     createOrderPaymentLinkUseCase = module.get<CreateOrderPaymentLinkUseCase>(
       CreateOrderPaymentLinkUseCase,
     );
+    closeSupersededOrderPayments = module.get(
+      CloseSupersededOrderPaymentsUseCase,
+    );
     processPayosWebhookUseCase = module.get<ProcessPayosWebhookUseCase>(
       ProcessPayosWebhookUseCase,
     );
@@ -136,6 +149,13 @@ describe('Quote & Payment UseCases', () => {
     createClaimPaymentLinkUseCase = module.get(CreateClaimPaymentLinkUseCase);
     jest.clearAllMocks();
     mockClaimAccess.authorize.mockResolvedValue(true);
+    mockClaimAccess.getExecutionContext.mockResolvedValue({
+      claimId,
+      status: 'RESOLUTION_IN_PROGRESS',
+      processingStatus: 'WAITING_SERVICE_QUOTE',
+      decisionCode: 'PAID_MAINTENANCE_APPROVED',
+      decisionEventId: '76666666-6666-4666-8666-666666666666',
+    });
   });
 
   describe('Quote UseCases', () => {
@@ -360,7 +380,10 @@ describe('Quote & Payment UseCases', () => {
         transaction,
         created: true,
       });
-      mockRepository.saveOrderPaymentLink.mockResolvedValue(transaction);
+      mockRepository.saveOrderPaymentLink.mockResolvedValue({
+        transaction,
+        supersededQuote: false,
+      });
 
       const res = await createOrderPaymentLinkUseCase.execute({
         actor: {
@@ -368,11 +391,79 @@ describe('Quote & Payment UseCases', () => {
           customerIdentityId: validCustomerIdentityId,
         },
         orderId: 'order-1',
+        expectedQuoteId: 'q-1',
       });
 
       expect(res.amount).toBe(4500000);
+      expect(mockRepository.beginOrderPaymentAttempt).toHaveBeenCalledWith(
+        expect.objectContaining({ orderId: 'order-1', expectedQuoteId: 'q-1' }),
+      );
       expect(res.paymentStage).toBe('DEPOSIT_P1');
       expect(res.checkoutUrl).toContain('pl_987654');
+    });
+
+    describe('Superseded final quote payments', () => {
+      const payment = {
+        id: 'old-p2',
+        amount: 4000000,
+        providerOrderCode: 42n,
+        metadataJson: { paymentLinkId: 'old-link' },
+      };
+      const link = { orderCode: 42, id: 'old-link', amount: 4000000 };
+
+      beforeEach(() => {
+        mockRepository.findSupersededOrderPaymentAttempts.mockResolvedValue([
+          payment,
+        ]);
+      });
+
+      it('closes the old attempt only after PayOS confirms cancellation', async () => {
+        mockPayosGateway.cancelPaymentLink.mockResolvedValue({
+          ...link,
+          status: 'CANCELLED',
+          amountPaid: 0,
+          amountRemaining: 4000000,
+        });
+        await closeSupersededOrderPayments.execute('order-1');
+        expect(mockPayosGateway.cancelPaymentLink).toHaveBeenCalledWith(42);
+        expect(
+          mockRepository.closeSupersededOrderPaymentAttempt,
+        ).toHaveBeenCalledWith('old-p2');
+        expect(
+          mockRepository.markPaymentTransactionSucceeded,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('records a payment received before the cancellation completed', async () => {
+        mockPayosGateway.cancelPaymentLink.mockResolvedValue(null);
+        mockPayosGateway.getPaymentInformation.mockResolvedValue({
+          ...link,
+          status: 'PAID',
+          amountPaid: 4000000,
+          amountRemaining: 0,
+        });
+        await closeSupersededOrderPayments.execute('order-1');
+        expect(
+          mockRepository.markPaymentTransactionSucceeded,
+        ).toHaveBeenCalledWith(
+          expect.objectContaining({ transactionId: 'old-p2' }),
+        );
+        expect(
+          mockRepository.closeSupersededOrderPaymentAttempt,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('leaves an uncertain payment pending for retry', async () => {
+        mockPayosGateway.cancelPaymentLink.mockResolvedValue(null);
+        mockPayosGateway.getPaymentInformation.mockResolvedValue(null);
+        await closeSupersededOrderPayments.execute('order-1');
+        expect(
+          mockRepository.closeSupersededOrderPaymentAttempt,
+        ).not.toHaveBeenCalled();
+        expect(
+          mockRepository.markPaymentTransactionSucceeded,
+        ).not.toHaveBeenCalled();
+      });
     });
 
     it('should throw ForbiddenException if PayOS webhook signature is invalid', async () => {
@@ -417,6 +508,7 @@ describe('Quote & Payment UseCases', () => {
           paymentLinkId: 'pl-1',
           amount: 4500000,
           currency: 'VND',
+          transactionDateTime: '2026-12-05T10:00:00+07:00',
           code: '00',
         }),
         signature: 'good-sig',
@@ -424,6 +516,14 @@ describe('Quote & Payment UseCases', () => {
 
       expect(res.success).toBe(true);
       expect(res.status).toBe('SUCCEEDED');
+      expect(
+        mockRepository.markPaymentTransactionSucceeded,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          paidAt: new Date('2026-12-05T03:00:00Z'),
+          paymentTimeSource: 'PAYOS_WEBHOOK',
+        }),
+      );
     });
 
     it('does not record a signed webhook when the amount is different', async () => {
@@ -610,12 +710,73 @@ describe('Quote & Payment UseCases', () => {
         },
       });
       await expect(
-        createClaimPaymentLinkUseCase.execute({ actor, claimId }),
+        createClaimPaymentLinkUseCase.execute({
+          actor,
+          claimId,
+          expectedQuoteId: claimQuoteId,
+        }),
       ).resolves.toMatchObject({
         transactionId: transaction.id,
         orderCode: 123456,
+        amountDue: 100000,
       });
+      expect(mockRepository.beginClaimPaymentAttempt).toHaveBeenCalledWith(
+        expect.objectContaining({ expectedQuoteId: claimQuoteId }),
+      );
       expect(mockPayosGateway.createPaymentLink).not.toHaveBeenCalled();
+    });
+
+    it('reconciles a link when the service quote changed during provider creation', async () => {
+      mockRepository.beginClaimPaymentAttempt.mockResolvedValue({
+        created: true,
+        reusable: true,
+        quoteNo: 'SERVICE-1',
+        transaction,
+      });
+      mockRepository.saveOrderPaymentLink.mockResolvedValue({
+        transaction,
+        supersededQuote: true,
+      });
+      mockPayosGateway.createPaymentLink.mockResolvedValue({
+        orderCode: 123456,
+        amount: 100000,
+        currency: 'VND',
+        paymentLinkId: 'claim-provider-link',
+        checkoutUrl: 'https://pay.example/link',
+        qrCode: 'qr',
+      });
+      const providerPayment = {
+        id: 'claim-provider-link',
+        orderCode: 123456,
+        amount: 100000,
+        amountPaid: 0,
+        amountRemaining: 100000,
+      };
+      mockPayosGateway.getPaymentInformation.mockResolvedValue({
+        ...providerPayment,
+        status: 'PENDING',
+      });
+      mockPayosGateway.cancelPaymentLink.mockResolvedValue({
+        ...providerPayment,
+        status: 'CANCELLED',
+      });
+      await expect(
+        createClaimPaymentLinkUseCase.execute({
+          actor,
+          claimId,
+          expectedQuoteId: claimQuoteId,
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(mockPayosGateway.cancelPaymentLink).toHaveBeenCalledWith(123456);
+      expect(mockRepository.closeClaimPaymentAttempt).toHaveBeenCalledWith(
+        transaction.id,
+        'CANCELLED',
+      );
+      expect(mockRepository.saveOrderPaymentLink).toHaveBeenCalledWith(
+        transaction.id,
+        expect.objectContaining({ paymentLinkId: 'claim-provider-link' }),
+        expect.objectContaining({ claimId, quoteId: claimQuoteId }),
+      );
     });
 
     it('holds the reserved code after an indeterminate provider response', async () => {
@@ -626,7 +787,11 @@ describe('Quote & Payment UseCases', () => {
       });
       mockPayosGateway.getPaymentInformation.mockResolvedValue(null);
       await expect(
-        createClaimPaymentLinkUseCase.execute({ actor, claimId }),
+        createClaimPaymentLinkUseCase.execute({
+          actor,
+          claimId,
+          expectedQuoteId: claimQuoteId,
+        }),
       ).rejects.toThrow(ServiceUnavailableException);
       expect(mockPayosGateway.getPaymentInformation).toHaveBeenCalledWith(
         123456,

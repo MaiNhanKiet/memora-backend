@@ -1,3 +1,10 @@
+import {
+  ORDER_CANCELLATION_REPOSITORY,
+  OPERATIONS_CANCELLATION_CONTROL,
+} from './application/order-cancellation.repository';
+import { OrderCancellationUseCases } from './application/order-cancellation.use-cases';
+import { PrismaOrderCancellationRepository } from './infrastructure/prisma-order-cancellation.repository';
+import { GrpcOperationsCancellationControl } from './infrastructure/operations-cancellation-control.adapter';
 import { Module } from '@nestjs/common';
 import { OperationsGrpcModule } from '../../shared/operations-grpc/operations-grpc.module';
 import { ORDER_HANDOVER_REPOSITORY } from './application/order-handover.repository';
@@ -21,6 +28,9 @@ import {
 } from './application/claim-quote.use-cases';
 import { ApplyRingItemReviewTransitionUseCase } from './application/apply-ring-item-review-transition.use-case';
 import { CreateOrderUseCase } from './application/create-order.use-case';
+import { CloseSupersededOrderPaymentsUseCase } from './application/close-superseded-order-payments.use-case';
+import { OPERATIONS_PRIVACY_NOTICE } from './application/operations-privacy-notice.port';
+import { GrpcOperationsPrivacyNotice } from './infrastructure/operations-privacy-notice.adapter';
 import {
   ConfirmFinalQuoteUseCase,
   CreateFinalQuoteUseCase,
@@ -58,8 +68,10 @@ import {
   CreateOrderPaymentLinkUseCase,
   ProcessPayosWebhookUseCase,
   ReconcilePaymentTransactionUseCase,
+  REDELIVERY_PAYMENT_ACCESS,
 } from './application/payos-payment.use-cases';
 import { PAYOS_GATEWAY } from './application/payos.gateway';
+import { CheckDeliveryPaymentCutoffUseCase } from './application/check-delivery-payment-cutoff.use-case';
 import {
   GetRingItemDetailsUseCase,
   ListRingItemVersionsUseCase,
@@ -81,6 +93,14 @@ import { PrismaSalesDocumentsRepository } from './infrastructure/prisma-sales-do
 import { SalesDocumentPdfAdapter } from './infrastructure/sales-document-pdf.adapter';
 import { SalesDocumentStorageAdapter } from './infrastructure/sales-document-storage.adapter';
 import { SalesDocumentWorker } from './infrastructure/sales-document-worker';
+import { ORDER_PAYMENT_ACTIONS_REPOSITORY } from './application/order-payment-actions.repository';
+import { OrderPaymentActionsUseCases } from './application/order-payment-actions.use-cases';
+import { OrderPaymentActionsWorker } from './infrastructure/order-payment-actions-worker';
+import { PrismaOrderPaymentActionsRepository } from './infrastructure/prisma-order-payment-actions.repository';
+
+import { CLAIM_FINANCE_REPOSITORY } from './application/claim-finance.repository';
+import { ClaimFinanceUseCases } from './application/claim-finance.use-cases';
+import { PrismaClaimFinanceRepository } from './infrastructure/prisma-claim-finance.repository';
 
 @Module({
   imports: [OperationsGrpcModule],
@@ -88,6 +108,10 @@ import { SalesDocumentWorker } from './infrastructure/sales-document-worker';
   providers: [
     ProductionAuthorizationUseCases,
     GrpcOperationsOrderProofs,
+    {
+      provide: REDELIVERY_PAYMENT_ACCESS,
+      useExisting: GrpcOperationsOrderProofs,
+    },
     {
       provide: PRODUCTION_AUTHORIZATION_REPOSITORY,
       useClass: PrismaProductionAuthorizationRepository,
@@ -105,7 +129,11 @@ import { SalesDocumentWorker } from './infrastructure/sales-document-worker';
       provide: OPERATIONS_ORDER_PROOFS,
       useExisting: GrpcOperationsOrderProofs,
     },
-    { provide: OPERATIONS_CLAIM_ACCESS, useClass: GrpcOperationsClaimAccess },
+    GrpcOperationsClaimAccess,
+    {
+      provide: OPERATIONS_CLAIM_ACCESS,
+      useExisting: GrpcOperationsClaimAccess,
+    },
     ApplyRingItemReviewTransitionUseCase,
     CreateRingItemVersionFromCurrentUseCase,
     {
@@ -113,6 +141,11 @@ import { SalesDocumentWorker } from './infrastructure/sales-document-worker';
       useClass: PrismaRingItemVersionRepository,
     },
     CreateOrderUseCase,
+    {
+      provide: OPERATIONS_PRIVACY_NOTICE,
+      useClass: GrpcOperationsPrivacyNotice,
+    },
+    CloseSupersededOrderPaymentsUseCase,
     ListOrdersUseCase,
     GetOrderByIdUseCase,
     GetOrderTimelineUseCase,
@@ -124,6 +157,15 @@ import { SalesDocumentWorker } from './infrastructure/sales-document-worker';
     UpdateCurrentRingItemVersionUseCase,
     UpdateOrderStatusUseCase,
     CancelOrderUseCase,
+    OrderCancellationUseCases,
+    {
+      provide: ORDER_CANCELLATION_REPOSITORY,
+      useClass: PrismaOrderCancellationRepository,
+    },
+    {
+      provide: OPERATIONS_CANCELLATION_CONTROL,
+      useClass: GrpcOperationsCancellationControl,
+    },
     ListOrderQuotesUseCase,
     GetOrderQuoteByIdUseCase,
     GetOrderFinalConfirmationsUseCase,
@@ -132,6 +174,11 @@ import { SalesDocumentWorker } from './infrastructure/sales-document-worker';
     PublishFinalQuoteUseCase,
     ConfirmFinalQuoteUseCase,
     RejectFinalQuoteUseCase,
+    ClaimFinanceUseCases,
+    {
+      provide: CLAIM_FINANCE_REPOSITORY,
+      useClass: PrismaClaimFinanceRepository,
+    },
     ListClaimQuotesUseCase,
     AcceptServiceQuoteUseCase,
     ListOrderPaymentsUseCase,
@@ -140,6 +187,12 @@ import { SalesDocumentWorker } from './infrastructure/sales-document-worker';
     GetOrderInvoiceUseCase,
     SalesDocumentsUseCases,
     SalesDocumentWorker,
+    OrderPaymentActionsUseCases,
+    OrderPaymentActionsWorker,
+    {
+      provide: ORDER_PAYMENT_ACTIONS_REPOSITORY,
+      useClass: PrismaOrderPaymentActionsRepository,
+    },
     {
       provide: SALES_DOCUMENTS_REPOSITORY,
       useClass: PrismaSalesDocumentsRepository,
@@ -150,6 +203,7 @@ import { SalesDocumentWorker } from './infrastructure/sales-document-worker';
     CreateOrderPaymentLinkUseCase,
     ProcessPayosWebhookUseCase,
     ReconcilePaymentTransactionUseCase,
+    CheckDeliveryPaymentCutoffUseCase,
     CreateClaimPaymentLinkUseCase,
     PayosProvider,
     { provide: PAYOS_GATEWAY, useExisting: PayosProvider },

@@ -32,7 +32,7 @@ export class AddCartItemUseCase {
     assertCartMemoryAllowed(personalizationPackage, memoryEnabled);
     const cart = await ensureActiveCart(this.repository, actor);
 
-    const maintenancePlan = request.maintenancePlan || 'NONE';
+    const maintenancePlan = request.maintenancePlan ?? 'NONE';
     const selections = request.gemstoneSelections || [];
 
     const pricing = await priceCartSelections(

@@ -61,6 +61,7 @@ message CreateShareLinkResponse {
 message RevokeShareLinkRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string share_link_id = 2;
+  optional string expected_ring_design_draft_id = 3;
 }
 
 message RevokeShareLinkResponse {

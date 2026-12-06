@@ -1,0 +1,142 @@
+import { applyDecorators } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiForbiddenResponse,
+  ApiOperation,
+} from '@nestjs/swagger';
+import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import {
+  CompleteDeliveryResultDto,
+  DeliveryCustodyResultDto,
+  DeliveryTripDto,
+  DeliveryTripsDto,
+  ReportDeliveryFailedResultDto,
+  PrepareRedeliveryResultDto,
+} from '../dto/delivery-trip.dto';
+import { PickupSessionDto } from '../../handover/dto/pickup-handover.dto';
+
+export function ApiListDeliveryTrips() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({ summary: 'List delivery trips for up to 31 calendar days' }),
+    ApiSuccessResponse({ type: DeliveryTripsDto }),
+    ApiForbiddenResponse(),
+  );
+}
+
+export function ApiSetDraftDeliveryTrip() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary: 'Create or update the capacity of a draft delivery trip',
+    }),
+    ApiSuccessResponse({ type: DeliveryTripDto, status: 200 }),
+    ApiForbiddenResponse(),
+    ApiConflictResponse({
+      description:
+        'Trip revision, status or capacity no longer permits this update',
+    }),
+  );
+}
+
+export function ApiSetDeliveryTripManifest() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary: 'Manage a draft, publication, delivery window, or incident',
+    }),
+    ApiSuccessResponse({ type: DeliveryTripDto }),
+    ApiForbiddenResponse(),
+    ApiConflictResponse({
+      description:
+        'Trip revision, assigned deliveries, payment or route is no longer valid',
+    }),
+  );
+}
+
+export function ApiRecordDeliveryCustody() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary:
+        '[FULFI-010] Record package custody or report a package exception',
+    }),
+    ApiSuccessResponse({ type: DeliveryCustodyResultDto, status: 200 }),
+    ApiForbiddenResponse(),
+    ApiConflictResponse({
+      description: 'The trip, package, seal or custody step changed',
+    }),
+  );
+}
+
+export function ApiActOnOwnDeliveryTrip() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary:
+        'Start an assigned delivery trip, report delay or report an incident',
+    }),
+    ApiSuccessResponse({ type: DeliveryTripDto, status: 200 }),
+    ApiForbiddenResponse(),
+    ApiConflictResponse({
+      description: 'The trip changed, or not all packages have been received',
+    }),
+  );
+}
+
+export function ApiVerifyDeliveryRecipient() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary: '[FULFI-011] Verify the recipient QR for an assigned delivery',
+    }),
+    ApiSuccessResponse({ type: PickupSessionDto, status: 200 }),
+    ApiConflictResponse({
+      description: 'The delivery session or QR is no longer valid',
+    }),
+  );
+}
+
+export function ApiCompleteDelivery() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary: '[FULFI-012] Record full order handover for a verified delivery',
+    }),
+    ApiSuccessResponse({ type: CompleteDeliveryResultDto, status: 200 }),
+    ApiConflictResponse({
+      description:
+        'The QR verification expired or the order is no longer eligible',
+    }),
+  );
+}
+
+export function ApiReportDeliveryFailed() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary: '[FULFI-013] Record a failed physical delivery attempt',
+    }),
+    ApiSuccessResponse({ type: ReportDeliveryFailedResultDto, status: 200 }),
+    ApiConflictResponse({
+      description:
+        'The delivery is outside the current trip or has already ended',
+    }),
+  );
+}
+
+export function ApiPrepareRedelivery() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary:
+        '[FULFI-014] Approve another delivery after the parcel was returned',
+    }),
+    ApiSuccessResponse({ type: PrepareRedeliveryResultDto, status: 200 }),
+    ApiConflictResponse({
+      description:
+        'The first failed attempt was not returned or a redelivery already exists',
+    }),
+  );
+}

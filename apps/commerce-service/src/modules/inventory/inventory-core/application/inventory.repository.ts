@@ -1,5 +1,7 @@
+import type { MaterialAllocationProof } from '@app/contracts';
 import type {
   AllocateProductionMaterialsRequest,
+  ClaimCertifiedStoneDecision,
   ConsumeProductionMaterialsRequest,
   ProductionMaterialAllocations,
   WriteOffProductionMaterialsRequest,
@@ -89,6 +91,7 @@ export interface InventoryRepository {
   allocateProductionMaterials(
     request: AllocateProductionMaterialsRequest,
     actorId: string,
+    certifiedClaimRecovery?: readonly ClaimCertifiedStoneDecision[],
   ): Promise<ProductionMaterialAllocations>;
   consumeProductionMaterials(
     request: ConsumeProductionMaterialsRequest,
@@ -136,10 +139,18 @@ export interface InventoryRepository {
 
   findCertifiedGemstoneAvailability(filter: {
     gemstoneOptionId?: string;
+    templateVariantId?: string;
+    slotNumber?: number;
     status?: string;
     limit: number;
     offset: number;
-  }): Promise<{ items: CertifiedGemstoneRecord[]; total: number }>;
+  }): Promise<{
+    items: (CertifiedGemstoneRecord & {
+      saleAmount?: number;
+      priceVersionId?: string;
+    })[];
+    total: number;
+  }>;
 
   findCertifiedGemstoneByCode(
     internalCode: string,
@@ -188,7 +199,16 @@ export interface InventoryRepository {
     allocatedByUserId: string;
   }): Promise<AllocationRecord>;
 
+  extendCertifiedReservation(input: {
+    allocationId: string;
+    requestedAt: Date;
+    expectedAt: Date;
+    reason: string;
+    actorId: string;
+  }): Promise<{ allocation: AllocationRecord; maximumExpiresAt: Date }>;
+
   allocateInventory(params: {
+    proof: MaterialAllocationProof;
     allocationId: string;
     productionAttemptId: string;
     allocatedByUserId: string;

@@ -235,11 +235,22 @@ export async function releaseCertifiedGemstoneAssignments(
   ringItemIds: readonly string[],
   statuses: ('HOLD' | 'RESERVED')[],
   reason: string,
+  unusedAttemptIds: readonly string[] = [],
 ): Promise<void> {
   const where = {
     ring_item_id: { in: [...ringItemIds] },
     certified_gemstone_id: { not: null },
-    status: { in: statuses },
+    OR: [
+      { status: { in: statuses } },
+      ...(unusedAttemptIds.length
+        ? [
+            {
+              status: 'ALLOCATED',
+              production_attempt_id: { in: [...unusedAttemptIds] },
+            },
+          ]
+        : []),
+    ],
   };
   const rows = await tx.allocations.findMany({
     where,

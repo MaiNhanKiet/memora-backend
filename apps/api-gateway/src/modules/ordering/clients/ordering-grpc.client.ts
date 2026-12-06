@@ -1,3 +1,10 @@
+import type {
+  ManageClaimServiceQuoteRequest,
+  DeclineClaimServiceQuoteRequest,
+  ListAdminPaymentsRequest,
+  RecordRefundSettlementEvidenceRequest,
+  ConfirmRefundSettlementRequest,
+} from '@app/contracts';
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
@@ -5,6 +12,8 @@ import type {
   AcceptServiceQuoteRequest,
   AcceptServiceQuoteResponse,
   CancelOrderRequest,
+  RequestOrderCancellationRequest,
+  DecideOrderCancellationRequest,
   CancelOrderResponse,
   CommerceOrderingServiceClient,
   ConfirmFinalQuoteRequest,
@@ -169,6 +178,18 @@ export class OrderingGrpcClient
     );
   }
 
+  requestOrderCancellation(request: RequestOrderCancellationRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.requestOrderCancellation(request, metadata),
+    );
+  }
+
+  decideOrderCancellation(request: DecideOrderCancellationRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.decideOrderCancellation(request, metadata),
+    );
+  }
+
   cancelOrder(request: CancelOrderRequest): Promise<CancelOrderResponse> {
     return this.unary((metadata) =>
       this.orderingService.cancelOrder(request, metadata),
@@ -264,6 +285,38 @@ export class OrderingGrpcClient
   ): Promise<CreateRefundResponse> {
     return this.unary((metadata) =>
       this.orderingService.createRefundRequest(request, metadata),
+    );
+  }
+
+  manageClaimServiceQuote(request: ManageClaimServiceQuoteRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.manageClaimServiceQuote(request, metadata),
+    );
+  }
+
+  declineClaimServiceQuote(request: DeclineClaimServiceQuoteRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.declineClaimServiceQuote(request, metadata),
+    );
+  }
+
+  listAdminPayments(request: ListAdminPaymentsRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.listAdminPayments(request, metadata),
+    );
+  }
+
+  recordRefundSettlementEvidence(
+    request: RecordRefundSettlementEvidenceRequest,
+  ) {
+    return this.unary((metadata) =>
+      this.orderingService.recordRefundSettlementEvidence(request, metadata),
+    );
+  }
+
+  confirmRefundSettlement(request: ConfirmRefundSettlementRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.confirmRefundSettlement(request, metadata),
     );
   }
 

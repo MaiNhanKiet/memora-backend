@@ -12,6 +12,9 @@ import {
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
   ProductionWorkOrderDto,
+  WorkOrderPlanningOptionsResponseDto,
+  LaserAuthorizationResponseDto,
+  LaserExecutionResponseDto,
   ProductionAssignmentDto,
   AssignedWorkOrdersDto,
   ProductionStepResultDto,
@@ -108,5 +111,27 @@ export function ApiCompleteWorkOrder() {
   return workOrderDocs(
     '[PRODU-019] Complete a work order and submit the attempt for Final QC',
     ProductionWorkOrderDto,
+  );
+}
+
+export function ApiWorkOrderPlanningOptions() {
+  return workOrderDocs(
+    'Read route and jeweler options for a locked ring',
+    WorkOrderPlanningOptionsResponseDto,
+  );
+}
+
+export function ApiAuthorizeLaserExecution() {
+  return workOrderDocs(
+    '[PRODU-020] Authorize the matching locked engraving',
+    LaserAuthorizationResponseDto,
+  );
+}
+
+export function ApiRecordLaserExecution() {
+  return workOrderDocs(
+    '[PRODU-021] Record an authorized engraving result',
+    LaserExecutionResponseDto,
+    201,
   );
 }

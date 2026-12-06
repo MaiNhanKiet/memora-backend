@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import type {
   GetOrderProductionContextResponse,
   WorkOrderStartProof,
@@ -9,6 +10,19 @@ export const PRODUCTION_AUTHORIZATION_REPOSITORY = Symbol(
 
 export interface AuthorizationCandidate extends GetOrderProductionContextResponse {
   invalidatedConfirmationIds: string[];
+  paymentActionClaimId?: string;
+}
+
+export class CertifiedStoneReservationRequired extends ConflictException {
+  constructor() {
+    super('The confirmed certified stone reservation is not active');
+  }
+}
+
+export class MilestoneEligibilityChanged extends ConflictException {
+  constructor() {
+    super('P2 is no longer eligible for production authorization');
+  }
 }
 
 export interface ProductionAuthorizationRepository {
@@ -17,6 +31,10 @@ export interface ProductionAuthorizationRepository {
     orderId: string,
     confirmationId: string,
   ): Promise<AuthorizationCandidate>;
+  getPaidMilestoneCandidate(
+    orderId: string,
+    claimId: string,
+  ): Promise<AuthorizationCandidate | undefined>;
   authorize(
     orderId: string,
     candidate: AuthorizationCandidate,

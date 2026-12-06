@@ -109,7 +109,7 @@ export function ApiCreateClaimPaymentLink() {
     ApiOperation({
       summary: '[ORDER-026] Create PayOS payment link for claim service quote',
       description:
-        'Creates or reuses a PayOS link for the current accepted service quote after verifying claim access.',
+        'Creates or reuses a PayOS link for the accepted service quote matching expectedQuoteId and returns the remaining amount.',
     }),
     ApiParam({
       name: 'claimId',
@@ -131,7 +131,7 @@ export function ApiCreateClaimPaymentLink() {
     ApiResponse({
       status: 409,
       description:
-        'No payment is due or an existing payment must be reconciled',
+        'The quote has changed, no payment is due, or an existing payment must be reconciled',
     }),
     unavailable,
   );

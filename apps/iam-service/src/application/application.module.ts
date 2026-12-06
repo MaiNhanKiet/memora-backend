@@ -7,6 +7,8 @@ import { GoogleAuthService } from './auth/google-auth.service';
 import { GoogleIdTokenVerifier } from './auth/google-id-token.verifier';
 import { EMAIL_SENDER } from './auth/email-sender';
 import { EmailVerificationService } from './auth/email-verification.service';
+import { MemoryPinResetOtpService } from './auth/memory-pin-reset-otp.service';
+import { DeliveryQrOtpService } from './auth/delivery-qr-otp.service';
 import { ResendEmailSender } from './auth/resend-email.sender';
 import { PasswordHasher } from './auth/password-hasher';
 import { PasswordRecoveryService } from './auth/password-recovery.service';
@@ -42,6 +44,8 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
       useClass: ResendEmailSender,
     },
     EmailVerificationService,
+    MemoryPinResetOtpService,
+    DeliveryQrOtpService,
     PasswordRecoveryService,
     SecurityAuditService,
     IamAdminPolicyService,
@@ -51,6 +55,8 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
     SecurityAuditAdminService,
   ],
   exports: [
+    DeliveryQrOtpService,
+    MemoryPinResetOtpService,
     UsersService,
     CustomerIdentitiesService,
     GuestAccessService,

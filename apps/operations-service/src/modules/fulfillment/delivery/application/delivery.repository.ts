@@ -32,6 +32,9 @@ export interface DeliveryListFilters {
 }
 
 export interface DeliveryRepository {
+  getScheduledDeliverySnapshot(
+    orderId: string,
+  ): Promise<Pick<DeliveryDraft, 'address' | 'recipient'> | undefined>;
   findFirstForOrder(orderId: string): Promise<AssignedDelivery | undefined>;
   createFirst(
     draft: DeliveryDraft,
@@ -45,7 +48,10 @@ export interface DeliveryRepository {
     actorId: string,
   ): Promise<DeliveryAssignmentRecord | undefined>;
   list(filters: DeliveryListFilters): Promise<ListDeliveriesResponse>;
-  listAssigned(staffId: string): Promise<readonly AssignedDelivery[]>;
+  listAssigned(
+    staffId: string,
+    assignedOnly: boolean,
+  ): Promise<readonly AssignedDelivery[]>;
 }
 
 export interface DeliveryStaffAuthorization {

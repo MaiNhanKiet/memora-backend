@@ -529,3 +529,52 @@ export interface IamServiceHandler {
     request: RevokeGuestSessionRequest,
   ): Promise<RevokeGuestSessionResponse>;
 }
+import type { VerifiedActor } from '../common/actor';
+
+export interface MemoryPinResetOtpRequest {
+  actor: VerifiedActor;
+  cardId: string;
+  pinBinding: string;
+}
+
+export interface ConsumeMemoryPinResetOtpRequest {
+  reset: MemoryPinResetOtpRequest;
+  challengeId: string;
+  otp: string;
+}
+
+export interface MemoryPinResetChallenge {
+  challengeId: string;
+  expiresInSeconds: number;
+  retryAfterSeconds: number;
+  maskedEmail: string;
+}
+
+export interface MemoryPinResetOtpResult {
+  verified: boolean;
+}
+
+export interface MemoryInviteOtpRequest {
+  grantId: string;
+  granteeEmail: string;
+  invitationHash: string;
+}
+
+export interface ConsumeMemoryInviteOtpRequest {
+  invitation: MemoryInviteOtpRequest;
+  challengeId: string;
+  otp: string;
+}
+
+export interface DeliveryQrOtpRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  sessionId: string;
+  qrBinding: string;
+}
+
+export interface ConsumeDeliveryQrOtpRequest {
+  scope: DeliveryQrOtpRequest;
+  challengeId: string;
+  otp: string;
+}

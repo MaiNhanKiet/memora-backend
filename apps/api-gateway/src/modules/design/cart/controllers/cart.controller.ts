@@ -1,14 +1,18 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
+  HttpException,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { AllowGuest } from '@app/common';
@@ -16,9 +20,15 @@ import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
 import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
-import { toActorFromUserOrGuest } from '../../../../common/grpc/verified-actor';
+import {
+  toActorFromUserOrGuest,
+  toVerifiedActor,
+} from '../../../../common/grpc/verified-actor';
+import { IamGrpcClient } from '../../../iam/clients/iam-grpc.client';
+import type { ClaimGuestCartResponseDto } from '../dto/claim-guest-cart.response.dto';
 import { DesignGrpcClient } from '../../clients/design-grpc.client';
 import {
+  AbandonCartBodyDto,
   AddCartItemBodyDto,
   UpdateCartItemBodyDto,
   ValidateCheckoutBodyDto,
@@ -26,6 +36,7 @@ import {
 import {
   ApiAbandonCartDocs,
   ApiAddCartItemDocs,
+  ApiClaimGuestCartDocs,
   ApiGetCartDocs,
   ApiRemoveCartItemDocs,
   ApiUpdateCartItemDocs,
@@ -40,7 +51,36 @@ import {
 @ApiTags('commerce-cart')
 @Controller('cart')
 export class CartController {
-  constructor(private readonly designClient: DesignGrpcClient) {}
+  constructor(
+    private readonly designClient: DesignGrpcClient,
+    private readonly iam: IamGrpcClient,
+  ) {}
+
+  @Post('claim-guest')
+  @HttpCode(HttpStatus.OK)
+  @ApiClaimGuestCartDocs()
+  async claimGuestCart(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @Headers('x-guest-session') guestSessionToken: string | undefined,
+  ): Promise<ClaimGuestCartResponseDto> {
+    const actor = toVerifiedActor(user);
+    const token = guestSessionToken?.trim();
+    if (!token || token.length > 4096) {
+      throw new BadRequestException('GUEST_SESSION_REQUIRED');
+    }
+    const guest = await this.iam
+      .validateGuestSession(token)
+      .catch((error: unknown) => {
+        if (error instanceof HttpException && error.getStatus() === 401) {
+          throw new UnauthorizedException('GUEST_SESSION_INVALID');
+        }
+        throw error;
+      });
+    return this.designClient.claimGuestCart({
+      actor,
+      guestSessionId: guest.guestSessionId,
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // [DESIG-001] GET /api/v1/cart
@@ -134,10 +174,14 @@ export class CartController {
   @HttpCode(HttpStatus.OK)
   @ApiAbandonCartDocs()
   async abandonCart(
+    @Body() body: AbandonCartBodyDto,
     @CurrentUser() user?: AuthenticatedPrincipal,
     @CurrentGuest() guest?: GatewayGuest,
   ) {
     const actor = toActorFromUserOrGuest(user, guest);
-    return this.designClient.abandonCart({ actor });
+    return this.designClient.abandonCart({
+      actor,
+      expectedCartId: body.expectedCartId,
+    });
   }
 }

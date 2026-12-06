@@ -9,6 +9,7 @@ export function toUpdateCardContentsGrpcRequest(
   return {
     actor,
     cardId,
+    expectedRevision: body.expectedRevision,
     items: body.items.map((item) => ({
       id: item.id,
       contentType: item.contentType,

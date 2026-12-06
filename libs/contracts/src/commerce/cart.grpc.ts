@@ -112,6 +112,7 @@ export interface ValidateCheckoutResponse {
 
 export interface AbandonCartRequest {
   actor: VerifiedActor;
+  expectedCartId: string;
 }
 
 export interface AbandonCartResponse {
@@ -121,16 +122,19 @@ export interface AbandonCartResponse {
 
 // DESIG-007: Get Design Draft
 export interface GetDesignDraftRequest {
+  includeSharePreview?: boolean;
   actor: VerifiedActor;
   draftId: string;
 }
 
 export interface GetDesignDraftResponse {
+  sanitizedSnapshotJson?: string;
   draft: CartItemDraft;
 }
 
 // DESIG-008: Duplicate Design Draft
 export interface DuplicateDesignDraftRequest {
+  idempotencyKey?: string;
   actor: VerifiedActor;
   draftId: string;
 }
@@ -159,6 +163,7 @@ export interface CreateDesignShareLinkResponse {
 
 // DESIG-010: Revoke Design Share Link
 export interface RevokeDesignShareLinkRequest {
+  designCode?: boolean;
   draftId: string;
   linkId: string;
   actor: VerifiedActor;
@@ -169,7 +174,72 @@ export interface RevokeDesignShareLinkResponse {
   message: string;
 }
 
+export interface ClaimGuestCartRequest {
+  actor: VerifiedActor;
+  guestSessionId: string;
+}
+
+export interface ClaimGuestCartResponse {
+  cartId: string;
+  drafts: {
+    sourceDraftId: string;
+    draftId: string;
+    previousEstimatedPrice: number;
+    estimatedPrice: number;
+    priceChanged: boolean;
+  }[];
+  issues: CheckoutValidationIssue[];
+}
+
+export interface IssueDesignCodeRequest {
+  actor: VerifiedActor;
+  draftId: string;
+}
+
+export interface DesignCodeRequest {
+  actor: VerifiedActor;
+  code: string;
+  gemstoneSelections?: GemstoneSelectionItem[];
+  previewEstimatedPrice?: number;
+}
+
+export interface PreviewDesignCodeResponse {
+  templateVariantId: string;
+  targetSize: number;
+  personalizationPackage: string;
+  maintenancePlan?: string;
+  gemstoneSelections: GemstoneSelectionItem[];
+  requiredCertifiedSlots: number[];
+  estimatedPrice?: number;
+  currency: string;
+  expiresAt: string;
+}
+
+export interface RedeemDesignCodeResponse {
+  draft: CartItemDraft;
+  estimatedPrice: number;
+  currency: string;
+  priceChanged: boolean;
+  previousEstimatedPrice?: number;
+}
+
 export interface CartServiceClient {
+  claimGuestCart(
+    request: ClaimGuestCartRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimGuestCartResponse>;
+  issueDesignCode(
+    request: IssueDesignCodeRequest,
+    metadata?: Metadata,
+  ): Observable<CreateDesignShareLinkResponse>;
+  previewDesignCode(
+    request: DesignCodeRequest,
+    metadata?: Metadata,
+  ): Observable<PreviewDesignCodeResponse>;
+  redeemDesignCode(
+    request: DesignCodeRequest,
+    metadata?: Metadata,
+  ): Observable<RedeemDesignCodeResponse>;
   getCart(
     request: GetCartRequest,
     metadata?: Metadata,
@@ -213,6 +283,18 @@ export interface CartServiceClient {
 }
 
 export interface CartServiceHandler {
+  claimGuestCart(
+    request: ClaimGuestCartRequest,
+  ): Promise<ClaimGuestCartResponse> | ClaimGuestCartResponse;
+  issueDesignCode(
+    request: IssueDesignCodeRequest,
+  ): Promise<CreateDesignShareLinkResponse> | CreateDesignShareLinkResponse;
+  previewDesignCode(
+    request: DesignCodeRequest,
+  ): Promise<PreviewDesignCodeResponse> | PreviewDesignCodeResponse;
+  redeemDesignCode(
+    request: DesignCodeRequest,
+  ): Promise<RedeemDesignCodeResponse> | RedeemDesignCodeResponse;
   getCart(request: GetCartRequest): Promise<GetCartResponse>;
   addCartItem(request: AddCartItemRequest): Promise<AddCartItemResponse>;
   updateCartItem(

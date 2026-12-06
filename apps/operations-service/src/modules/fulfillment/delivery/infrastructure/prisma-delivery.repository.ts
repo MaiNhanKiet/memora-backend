@@ -1,4 +1,8 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import {
   DELIVERY_ASSIGNMENT_STATUSES,
   type AssignedDelivery,
@@ -86,6 +90,24 @@ function readAddress(raw: Prisma.JsonValue): OrderDeliveryAddress {
   );
 }
 
+function readBooking(raw: Prisma.JsonValue) {
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    Array.isArray(raw) ||
+    typeof raw.recipientName !== 'string' ||
+    typeof raw.recipientPhone !== 'string' ||
+    !raw.address
+  )
+    throw new ConflictException(
+      'Delivery booking is missing recipient or address details',
+    );
+  return {
+    recipient: { name: raw.recipientName, phone: raw.recipientPhone },
+    address: readAddress(raw.address),
+  };
+}
+
 function toDelivery(
   row: Prisma.deliveriesGetPayload<{ select: typeof DETAILS }>,
 ): AssignedDelivery {
@@ -100,6 +122,16 @@ function toDelivery(
 export class PrismaDeliveryRepository implements DeliveryRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  async getScheduledDeliverySnapshot(orderId: string) {
+    const appointment = await this.prisma.appointments.findFirst({
+      where: { order_id: orderId, mode: 'DELIVERY', status: 'SCHEDULED' },
+      select: { delivery_snapshot_json: true },
+    });
+    return appointment
+      ? readBooking(appointment.delivery_snapshot_json)
+      : undefined;
+  }
+
   async findFirstForOrder(orderId: string) {
     const row = await this.prisma.deliveries.findFirst({
       where: { ...FIRST_SALE_DELIVERY, order_id: orderId },
@@ -110,13 +142,59 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
 
   createFirst({ orderId, recipient, address, window }: DeliveryDraft) {
     return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${orderId}::uuid::text, 0))
+      `;
+      const appointment = await tx.appointments.findFirst({
+        where: { order_id: orderId, mode: 'DELIVERY', status: 'SCHEDULED' },
+        select: {
+          id: true,
+          scheduled_date: true,
+          delivery_snapshot_json: true,
+        },
+      });
+      const gate =
+        appointment &&
+        (await tx.fulfillment_events.findUnique({
+          where: { dedupe_key: 'DELIVERY_PAYMENT_CUTOFF:' + appointment.id },
+          select: { processed_at: true, payload_json: true },
+        }));
+      if (
+        !appointment ||
+        !gate?.processed_at ||
+        !gate.payload_json ||
+        typeof gate.payload_json !== 'object' ||
+        Array.isArray(gate.payload_json) ||
+        gate.payload_json.outcome !== 'PAID_IN_TIME'
+      ) {
+        throw new ConflictException(
+          'An active delivery appointment with verified payment is required',
+        );
+      }
+      const scheduledDate = appointment.scheduled_date
+        .toISOString()
+        .slice(0, 10);
+      const booking = readBooking(appointment.delivery_snapshot_json);
+      if (
+        booking.recipient.name !== recipient.name ||
+        booking.recipient.phone !== recipient.phone ||
+        booking.address.street !== address.street ||
+        booking.address.city !== address.city ||
+        booking.address.ward !== address.ward ||
+        booking.address.district !== address.district
+      )
+        throw new ConflictException('Delivery address or recipient changed');
+      if (window && window.date !== scheduledDate)
+        throw new ConflictException(
+          'Delivery window must match the confirmed date',
+        );
       const [inserted] = await tx.$queryRaw<Array<{ id: string }>>`
         INSERT INTO fulfillment.deliveries (
           order_id, recipient_name, recipient_phone, address_snapshot_json,
           scheduled_date, delivery_window_start, delivery_window_end
         ) VALUES (
           ${orderId}::uuid, ${recipient.name}, ${recipient.phone}, ${JSON.stringify(address)}::jsonb,
-          ${window?.date ?? null}::date, ${window?.startTime ?? null}::time, ${window?.endTime ?? null}::time
+          ${scheduledDate}::date, ${window?.startTime ?? null}::time, ${window?.endTime ?? null}::time
         ) ON CONFLICT (order_id, attempt_no) WHERE claim_id IS NULL DO NOTHING
         RETURNING id
       `;
@@ -130,15 +208,60 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
 
   async findForAssignment(deliveryId: string) {
     const row = await this.prisma.deliveries.findFirst({
-      where: { ...FIRST_SALE_DELIVERY, id: deliveryId },
+      where: { claim_id: null, id: deliveryId },
       select: ASSIGNMENT,
     });
     return row ? toAssignment(row) : undefined;
   }
 
   assignFirst(deliveryId: string, staffId: string, actorId: string) {
-    const where = { ...FIRST_SALE_DELIVERY, id: deliveryId };
+    const where = { claim_id: null, id: deliveryId };
     return this.prisma.$transaction(async (tx) => {
+      const delivery = await tx.deliveries.findFirst({
+        where,
+        select: {
+          order_id: true,
+          attempt_no: true,
+          scheduled_date: true,
+          status: true,
+        },
+      });
+      if (!delivery) return undefined;
+      if (delivery.attempt_no === 2 && delivery.status === 'CREATED') {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${delivery.order_id}::uuid::text, 0))`;
+        const appointment = await tx.appointments.findFirst({
+          where: {
+            order_id: delivery.order_id,
+            mode: 'DELIVERY',
+            status: 'SCHEDULED',
+            scheduled_date: delivery.scheduled_date ?? undefined,
+          },
+          select: { id: true, delivery_snapshot_json: true },
+        });
+        const snapshot = appointment?.delivery_snapshot_json;
+        const finance =
+          appointment &&
+          (await tx.fulfillment_events.findUnique({
+            where: { dedupe_key: 'DELIVERY_PAYMENT_CUTOFF:' + appointment.id },
+            select: { processed_at: true, payload_json: true },
+          }));
+        const result = finance?.payload_json;
+        if (
+          !delivery.scheduled_date ||
+          !snapshot ||
+          typeof snapshot !== 'object' ||
+          Array.isArray(snapshot) ||
+          snapshot.redeliveryId !== deliveryId ||
+          !finance?.processed_at ||
+          !result ||
+          typeof result !== 'object' ||
+          Array.isArray(result) ||
+          result.outcome !== 'PAID_IN_TIME'
+        )
+          throw new ConflictException(
+            'Redelivery requires a scheduled and paid appointment',
+          );
+      }
       await tx.deliveries.updateMany({
         where: {
           ...where,
@@ -160,7 +283,7 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
 
   async list({ status, assignee, page, limit }: DeliveryListFilters) {
     const where = {
-      ...FIRST_SALE_DELIVERY,
+      claim_id: null,
       status: status ?? { in: [...DELIVERY_ASSIGNMENT_STATUSES] },
       assigned_delivery_staff_id: assignee,
     } satisfies Prisma.deliveriesWhereInput;
@@ -180,11 +303,34 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
     return { deliveries: rows.map(toSummary), total };
   }
 
-  async listAssigned(staffId: string) {
+  async listAssigned(staffId: string, assignedOnly: boolean) {
     const rows = await this.prisma.deliveries.findMany({
       where: {
-        ...FIRST_SALE_DELIVERY,
-        status: 'ASSIGNED',
+        claim_id: null,
+        OR: [
+          { status: 'ASSIGNED' },
+          ...(!assignedOnly
+            ? [
+                {
+                  status: {
+                    in: [
+                      'READY_FOR_PICKUP',
+                      'PICKED_UP',
+                      'OUT_FOR_DELIVERY',
+                      'DELIVERY_FAILED',
+                      'RETURN_TO_STORE',
+                    ],
+                  },
+                  delivery_trip_stops: {
+                    some: {
+                      removed_at: null,
+                      trip: { status: { in: ['PUBLISHED', 'IN_PROGRESS'] } },
+                    },
+                  },
+                },
+              ]
+            : []),
+        ],
         assigned_delivery_staff_id: staffId,
       },
       select: DETAILS,

@@ -96,6 +96,14 @@ export class CreateShareLinkUseCase {
       );
     }
 
+    if (
+      Boolean(request.ringTemplateId) === Boolean(request.ringDesignDraftId)
+    ) {
+      throw new BadRequestException(
+        'Select exactly one ring template or design draft',
+      );
+    }
+
     let parsedRaw: unknown;
     try {
       parsedRaw = JSON.parse(request.sanitizedSnapshotJson);
@@ -154,7 +162,11 @@ export class RevokeShareLinkUseCase {
     }
 
     const link = await this.sharingRepository.findById(request.shareLinkId);
-    if (!link) {
+    if (
+      !link ||
+      (request.expectedRingDesignDraftId &&
+        link.ringDesignDraftId !== request.expectedRingDesignDraftId)
+    ) {
       throw new NotFoundException('Share link not found');
     }
 

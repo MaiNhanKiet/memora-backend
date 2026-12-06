@@ -17,6 +17,7 @@ import type {
 } from '@app/contracts';
 import {
   PRODUCTION_AUTHORIZATION_REPOSITORY,
+  type AuthorizationCandidate,
   type ProductionAuthorizationRepository,
 } from './production-authorization.repository';
 
@@ -56,55 +57,7 @@ export class ProductionAuthorizationUseCases {
         finalConfirmationId,
       );
       if (context.status !== status) return context.status;
-      const { finalQuoteId, invalidatedConfirmationIds } = context;
-      const items = context.items.map(({ ringItemId, ringItemVersionId }) => ({
-        ringItemId,
-        ringItemVersionId,
-      }));
-      const versions = items
-        .map(({ ringItemId, ringItemVersionId }) => [
-          ringItemId,
-          ringItemVersionId,
-        ])
-        .sort((a, b) => a[0].localeCompare(b[0]));
-      const digest = createHash('sha256')
-        .update(
-          JSON.stringify([
-            orderId,
-            finalQuoteId,
-            finalConfirmationId,
-            versions,
-          ]),
-        )
-        .digest('hex');
-      const proof = await this.operations.createLock({
-        orderId,
-        finalQuoteId,
-        finalConfirmationId,
-        items,
-        digest,
-        invalidatedConfirmationIds,
-      });
-      const proofVersions = new Map(
-        proof.items?.map((item) => [item.ringItemId, item.ringItemVersionId]),
-      );
-      if (
-        !isUUID(proof.lockId) ||
-        proof.orderId !== orderId ||
-        proof.finalConfirmationId !== finalConfirmationId ||
-        proof.digest !== digest ||
-        proof.items?.length !== items.length ||
-        proofVersions.size !== items.length ||
-        items.some(
-          (item) =>
-            proofVersions.get(item.ringItemId) !== item.ringItemVersionId,
-        )
-      ) {
-        throw new ConflictException(
-          'Production Lock proof does not match the confirmation',
-        );
-      }
-      return await this.repository.authorize(orderId, context);
+      return await this.createAndApplyLock(orderId, context);
     } catch (error: unknown) {
       if (
         !(error instanceof ServiceUnavailableException) &&
@@ -116,6 +69,64 @@ export class ProductionAuthorizationUseCases {
       );
       return status;
     }
+  }
+
+  async afterPaidMilestone(orderId: string, claimId: string): Promise<void> {
+    const context = await this.repository.getPaidMilestoneCandidate(
+      orderId,
+      claimId,
+    );
+    if (context) await this.createAndApplyLock(orderId, context);
+  }
+
+  private async createAndApplyLock(
+    orderId: string,
+    context: AuthorizationCandidate,
+  ) {
+    const { finalConfirmationId } = context;
+    const { finalQuoteId, invalidatedConfirmationIds } = context;
+    const items = context.items.map(({ ringItemId, ringItemVersionId }) => ({
+      ringItemId,
+      ringItemVersionId,
+    }));
+    const versions = items
+      .map(({ ringItemId, ringItemVersionId }) => [
+        ringItemId,
+        ringItemVersionId,
+      ])
+      .sort((a, b) => a[0].localeCompare(b[0]));
+    const digest = createHash('sha256')
+      .update(
+        JSON.stringify([orderId, finalQuoteId, finalConfirmationId, versions]),
+      )
+      .digest('hex');
+    const proof = await this.operations.createLock({
+      orderId,
+      finalQuoteId,
+      finalConfirmationId,
+      items,
+      digest,
+      invalidatedConfirmationIds,
+    });
+    const proofVersions = new Map(
+      proof.items?.map((item) => [item.ringItemId, item.ringItemVersionId]),
+    );
+    if (
+      !isUUID(proof.lockId) ||
+      proof.orderId !== orderId ||
+      proof.finalConfirmationId !== finalConfirmationId ||
+      proof.digest !== digest ||
+      proof.items?.length !== items.length ||
+      proofVersions.size !== items.length ||
+      items.some(
+        (item) => proofVersions.get(item.ringItemId) !== item.ringItemVersionId,
+      )
+    ) {
+      throw new ConflictException(
+        'Production Lock proof does not match the confirmation',
+      );
+    }
+    return await this.repository.authorize(orderId, context);
   }
 
   async getContext(orderId: string) {

@@ -1,0 +1,146 @@
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+} from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
+import { AllowGuest } from '@app/common';
+import { PERMISSIONS } from '@app/contracts';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
+import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
+import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
+import {
+  toActorFromUserOrGuest,
+  toVerifiedActor,
+} from '../../../../common/grpc/verified-actor';
+import { PickupCustomerAccess } from '../../handover/services/pickup-customer-access.service';
+import { PickupHandoverGrpcClient } from '../../clients/pickup-handover-grpc.client';
+import {
+  ApiSetDeliveryAppointment,
+  ApiSetPickupAppointment,
+  ApiDeliveryChange,
+} from '../docs/pickup-appointment.swagger';
+import {
+  SetDeliveryAppointmentDto,
+  SetManagedPickupAppointmentDto,
+  SetPickupAppointmentDto,
+  RequestDeliveryChangeDto,
+  DecideDeliveryChangeDto,
+} from '../dto/pickup-appointment.dto';
+
+@ApiTags('fulfillment-pickup')
+@Controller()
+export class PickupAppointmentsController {
+  constructor(
+    private readonly client: PickupHandoverGrpcClient,
+    private readonly access: PickupCustomerAccess,
+  ) {}
+
+  @AllowGuest({ verified: true })
+  @Post('orders/:orderId/delivery-appointment/change-requests')
+  @ApiDeliveryChange()
+  async requestDeliveryChange(
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() body: RequestDeliveryChangeDto,
+  ) {
+    await this.access.requirePermission(
+      principal,
+      PERMISSIONS.FULFILLMENT_PREFERENCE_UPDATE_OWN,
+    );
+    return this.client.requestDeliveryChange({
+      ...body,
+      orderId,
+      actor: toActorFromUserOrGuest(principal, guest),
+    });
+  }
+
+  @RequirePermissions(PERMISSIONS.DELIVERY_REASSIGN)
+  @Post('admin/orders/:orderId/delivery-change-requests/:requestId/decision')
+  @HttpCode(HttpStatus.OK)
+  @ApiDeliveryChange(true)
+  decideDeliveryChange(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+    @Body() body: DecideDeliveryChangeDto,
+  ) {
+    return this.client.decideDeliveryChange({
+      ...body,
+      orderId,
+      requestId,
+      actor: toVerifiedActor(principal),
+    });
+  }
+
+  @AllowGuest({ verified: true })
+  @Put('orders/:orderId/delivery-appointment')
+  @ApiSetDeliveryAppointment()
+  async setOwnDelivery(
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() body: SetDeliveryAppointmentDto,
+  ) {
+    await this.access.requirePermission(
+      principal,
+      PERMISSIONS.FULFILLMENT_PREFERENCE_UPDATE_OWN,
+    );
+    return this.client.setOwnDeliveryAppointment({
+      ...body,
+      actor: toActorFromUserOrGuest(principal, guest),
+      orderId,
+    });
+  }
+
+  @AllowGuest({ verified: true })
+  @Put('orders/:orderId/pickup-appointment')
+  @ApiSetPickupAppointment()
+  async setOwn(
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() body: SetPickupAppointmentDto,
+  ) {
+    await this.access.requirePermission(
+      principal,
+      PERMISSIONS.FULFILLMENT_PREFERENCE_UPDATE_OWN,
+    );
+    return this.client.setOwnPickupAppointment({
+      actor: toActorFromUserOrGuest(principal, guest),
+      orderId,
+      date: body.date,
+      ...this.expectation(body),
+    });
+  }
+
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @Put('admin/orders/:orderId/pickup-appointment')
+  @ApiSetPickupAppointment()
+  setManaged(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() body: SetManagedPickupAppointmentDto,
+  ) {
+    return this.client.setManagedPickupAppointment({
+      actor: toVerifiedActor(principal),
+      orderId,
+      date: body.date,
+      reason: body.reason,
+      ...this.expectation(body),
+    });
+  }
+
+  private expectation(body: SetPickupAppointmentDto) {
+    return body.expectedAppointmentId === null
+      ? { expectUnscheduled: true }
+      : { expectedAppointmentId: body.expectedAppointmentId };
+  }
+}

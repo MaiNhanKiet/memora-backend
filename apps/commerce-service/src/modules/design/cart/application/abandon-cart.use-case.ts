@@ -1,5 +1,11 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import type { AbandonCartRequest, AbandonCartResponse } from '@app/contracts';
+import { isUUID } from 'class-validator';
 import { CART_REPOSITORY, type CartRepository } from './cart.repository';
 import { validateCartActor } from './cart.validation';
 
@@ -12,16 +18,18 @@ export class AbandonCartUseCase {
 
   async execute(request: AbandonCartRequest): Promise<AbandonCartResponse> {
     const actor = validateCartActor(request.actor);
-    const cart = await this.repository.findActiveCartByActor(actor);
-
-    if (!cart) {
-      throw new NotFoundException('No active cart found for actor');
+    if (!isUUID(request.expectedCartId)) {
+      throw new BadRequestException('expectedCartId must be a UUID');
+    }
+    const cartId = request.expectedCartId.toLowerCase();
+    if (!(await this.repository.abandonActiveCart(actor, cartId))) {
+      throw new ConflictException(
+        'The current cart changed or expired; reload the cart',
+      );
     }
 
-    await this.repository.updateCartStatus(cart.id, 'ABANDONED');
-
     return {
-      cartId: cart.id,
+      cartId,
       status: 'ABANDONED',
     };
   }

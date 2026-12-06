@@ -8,6 +8,9 @@ export interface NotificationRecord {
   readonly body: string;
   readonly status: string;
   readonly scheduledAt: Date | null;
+  readonly referenceType?: string;
+  readonly referenceId?: string;
+  readonly sentAt?: Date;
   readonly attemptCount: number;
   readonly createdAt: Date;
 }

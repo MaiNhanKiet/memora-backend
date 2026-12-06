@@ -45,6 +45,7 @@ import {
   systemSuggestion,
 } from '../domain/claim-policy';
 import { ClaimReason } from './claim.errors';
+import { ClaimEvidenceUseCase } from './claim-evidence.use-case';
 import {
   CLAIM_INTAKE_REPOSITORY,
   type ClaimIntakeRepository,
@@ -104,6 +105,7 @@ export class ClaimIntakeUseCases {
     @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     private readonly handover: GetFullOrderHandoverUseCase,
     @Inject(OBJECT_STORAGE_PORT) private readonly storage: ObjectStoragePort,
+    private readonly evidence: ClaimEvidenceUseCase,
   ) {}
 
   private readonly logger = new Logger(ClaimIntakeUseCases.name);
@@ -378,7 +380,14 @@ export class ClaimIntakeUseCases {
       ) {
         throw new BadRequestException(ClaimReason.UPLOAD_INVALID);
       }
-      photos.push({ uploadId, key, contentType });
+      photos.push(
+        await this.evidence.sealUploadedPhoto(
+          claimId,
+          uploadId,
+          key,
+          contentType,
+        ),
+      );
     }
     return photos;
   }

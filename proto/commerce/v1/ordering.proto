@@ -39,6 +39,7 @@ service OrderingService {
   rpc GetOrderById (GetOrderByIdRequest) returns (GetOrderByIdResponse);
   rpc GetOrderTimeline (GetOrderTimelineRequest) returns (GetOrderTimelineResponse);
   rpc GetRingItemDetails (GetRingItemDetailsRequest) returns (GetRingItemDetailsResponse);
+  rpc GetMemoryContentEligibility (GetMemoryContentEligibilityRequest) returns (GetMemoryContentEligibilityResponse);
   rpc ListAdminOrders (ListAdminOrdersRequest) returns (ListAdminOrdersResponse);
   rpc GetAdminOrderDetails (GetAdminOrderDetailsRequest) returns (GetAdminOrderDetailsResponse);
   rpc UpdateOrderStatus (UpdateOrderStatusRequest) returns (UpdateOrderStatusResponse);
@@ -49,6 +50,8 @@ service OrderingService {
   // D-P-20: new version for an approved change request, internal (Operations personalization).
   rpc CreateRingItemVersionFromCurrent (CreateRingItemVersionFromCurrentRequest) returns (RingItemVersionStatusResponse);
   rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
+  rpc RequestOrderCancellation (RequestOrderCancellationRequest) returns (OrderCancellationSummary);
+  rpc DecideOrderCancellation (DecideOrderCancellationRequest) returns (OrderCancellationSummary);
   rpc CreateFinalQuote (CreateFinalQuoteRequest) returns (FullQuoteDetail);
   rpc UpdateFinalQuote (UpdateFinalQuoteRequest) returns (FullQuoteDetail);
   rpc PublishFinalQuote (PublishFinalQuoteRequest) returns (FullQuoteDetail);
@@ -61,6 +64,12 @@ service OrderingService {
   rpc GetPaymentReceipt (GetPaymentReceiptRequest) returns (PaymentReceiptDetail);
   rpc GetOrderInvoice (GetOrderInvoiceRequest) returns (OrderInvoiceDetail);
   rpc CreateRefundRequest (CreateRefundRequestMessage) returns (CreateRefundResponse);
+  rpc ManageClaimServiceQuote (ManageClaimServiceQuoteRequest) returns (FullQuoteDetail);
+  rpc DeclineClaimServiceQuote (DeclineClaimServiceQuoteRequest) returns (FullQuoteDetail);
+  rpc ListAdminPayments (ListAdminPaymentsRequest) returns (ListAdminPaymentsResponse);
+  rpc GetClaimFinanceStatus (GetClaimFinanceStatusRequest) returns (GetClaimFinanceStatusResponse);
+  rpc RecordRefundSettlementEvidence (RecordRefundSettlementEvidenceRequest) returns (RefundSettlementResponse);
+  rpc ConfirmRefundSettlement (ConfirmRefundSettlementRequest) returns (RefundSettlementResponse);
   rpc ListClaimQuotes (ListClaimQuotesRequest) returns (ListClaimQuotesResponse);
   rpc AcceptServiceQuote (AcceptServiceQuoteRequest) returns (AcceptServiceQuoteResponse);
   rpc CreateOrderPaymentLink (CreateOrderPaymentLinkRequest) returns (PaymentLinkResponse);
@@ -68,7 +77,11 @@ service OrderingService {
   rpc ReconcilePaymentTransaction (ReconcilePaymentTransactionRequest) returns (PaymentTransactionDetail);
   rpc CreateClaimPaymentLink (CreateClaimPaymentLinkRequest) returns (PaymentLinkResponse);
   rpc GetPickupOrderContext (GetPickupOrderContextRequest) returns (GetPickupOrderContextResponse);
+  rpc CheckDeliveryPaymentCutoff (CheckDeliveryPaymentCutoffRequest) returns (CheckDeliveryPaymentCutoffResponse);
+  rpc SwitchReturnedDeliveryToPickup (DeliveryPickupFallbackRequest) returns (OrderHandoverTransitionResponse);
   rpc GetOrderDeliveryContext (GetOrderDeliveryContextRequest) returns (GetOrderDeliveryContextResponse);
+  rpc GetSoldRingEntitlementContext (GetSoldRingEntitlementContextRequest) returns (GetSoldRingEntitlementContextResponse);
+  rpc BeginHandoverRecovery (BeginHandoverRecoveryRequest) returns (OrderHandoverTransitionResponse);
   rpc MarkOrderReadyForHandover (MarkOrderReadyForHandoverRequest) returns (OrderHandoverTransitionResponse);
   rpc CompleteOrderAfterHandover (CompleteOrderAfterHandoverRequest) returns (OrderHandoverTransitionResponse);
 }
@@ -76,6 +89,18 @@ service OrderingService {
 message GetPickupOrderContextRequest {
   string order_id = 1;
 }
+
+message CheckDeliveryPaymentCutoffRequest {
+  string order_id = 1;
+  string cutoff_at = 2;
+  optional string delivery_id = 3;
+}
+
+message CheckDeliveryPaymentCutoffResponse {
+  string outcome = 1;
+}
+
+message DeliveryPickupFallbackRequest { string order_id = 1; string delivery_id = 2; }
 
 message GetOrderDeliveryContextRequest {
   memora.common.v1.VerifiedActor actor = 1;
@@ -109,6 +134,10 @@ message ProductionOrderRing {
   double standard_size = 5;
   double target_size = 6;
   repeated ProductionOrderGemstone gemstones = 7;
+  optional string material_id = 8;
+  optional string personalization_package = 9;
+  optional double max_resize_up = 10;
+  optional double max_resize_down = 11;
 }
 
 message ProductionOrderGemstone {
@@ -131,6 +160,8 @@ message MarkOrderProductionStartedRequest {
 message PickupOrderRingVersion {
   string ring_item_id = 1;
   string ring_item_version_id = 2;
+  repeated string sale_certificate_nos = 4;
+  optional bool memory_eligible = 5;
 }
 message GetPickupOrderContextResponse {
   string order_id = 1;
@@ -143,10 +174,46 @@ message GetPickupOrderContextResponse {
   bool final_payment_satisfied = 8;
   bool invoice_issued = 9;
   bool all_none = 10;
+  bool pickup_blocked = 11;
+  optional string recipient_email = 12;
+  string order_number = 13;
+  optional string invoice_number = 14;
+  optional OrderDeliveryAddress delivery_address = 15;
+  optional string recipient_phone = 16;
+}
+message GetSoldRingEntitlementContextRequest {
+  optional string order_id = 1;
+  optional string ring_item_id = 2;
+}
+message SoldMaintenancePlan {
+  string quote_item_id = 1;
+  string ring_item_id = 2;
+  string plan_code = 3;
+  string plan_name = 4;
+  string policy_version = 5;
+  repeated string covered_services = 6;
+  repeated string excluded_services = 7;
+  int32 max_completed_benefits = 8;
+  int32 period_months = 9;
+  optional int32 duration_months = 10;
+}
+message GetSoldRingEntitlementContextResponse {
+  string order_id = 1;
+  string final_confirmation_id = 2;
+  string handed_over_at = 3;
+  repeated PickupOrderRingVersion items = 4;
+  repeated SoldMaintenancePlan plans = 5;
+}
+
+message BeginHandoverRecoveryRequest {
+  string order_id = 1;
+  string final_confirmation_id = 2;
+  string recovery_id = 3;
 }
 message MarkOrderReadyForHandoverRequest {
   string order_id = 1;
   string final_confirmation_id = 2;
+  optional string recovery_id = 3;
 }
 message CompleteOrderAfterHandoverRequest {
   string order_id = 1;
@@ -156,6 +223,7 @@ message CompleteOrderAfterHandoverRequest {
 message OrderHandoverTransitionResponse {
   string order_id = 1;
   string status = 2;
+  optional string recovery_id = 3;
 }
 
 message OrderPreP1Acknowledgement {
@@ -282,6 +350,7 @@ message GetOrderByIdResponse {
   string updated_at = 13;
   OrderNextPayment next_payment = 14;
   optional bool final_payment_satisfied = 15;
+  optional OrderCancellationSummary cancellation_request = 16;
 }
 
 message GetOrderTimelineRequest {
@@ -295,6 +364,7 @@ message TimelineEventItem {
   string description = 3;
   string occurred_at = 4;
   string status = 5;
+  string source = 6; // RECORDED or DERIVED
 }
 
 message StageGateItem {
@@ -303,6 +373,7 @@ message StageGateItem {
   string status = 3; // PENDING, ACTIVE, COMPLETED, SKIPPED
   bool is_current = 4;
   string completed_at = 5;
+  string source = 6; // RECORDED or DERIVED
 }
 
 message GetOrderTimelineResponse {
@@ -317,6 +388,15 @@ message GetRingItemDetailsRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string order_id = 2;
   string ring_item_id = 3;
+}
+
+message GetMemoryContentEligibilityRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string ring_item_id = 2;
+}
+
+message GetMemoryContentEligibilityResponse {
+  bool eligible = 1;
 }
 
 message RingItemGemstoneDetail {
@@ -369,6 +449,7 @@ message ListAdminOrdersRequest {
   string search = 4;
   string date_from = 5;
   string date_to = 6;
+  repeated string order_ids = 7;
 }
 
 message AdminOrderSummaryItem {
@@ -385,6 +466,8 @@ message AdminOrderSummaryItem {
   string currency = 11;
   string created_at = 12;
   string updated_at = 13;
+  optional OrderCancellationSummary cancellation_request = 14;
+  optional string fulfillment_mode = 15;
 }
 
 message ListAdminOrdersResponse {
@@ -424,6 +507,8 @@ message GetAdminOrderDetailsResponse {
   string created_at = 16;
   string updated_at = 17;
   optional string attention_reason = 18;
+  repeated string payment_attention_transaction_ids = 19;
+  optional OrderCancellationSummary cancellation_request = 20;
 }
 
 message UpdateOrderStatusRequest {
@@ -510,6 +595,7 @@ message QuoteMaintenancePlan {
   repeated string excluded_services = 4;
   int32 max_completed_benefits = 5;
   int32 period_months = 6;
+  optional int32 duration_months = 7;
 }
 
 message QuoteLineItem {
@@ -912,6 +998,8 @@ message CreateOrderPaymentLinkRequest {
   string return_url = 3;
   string cancel_url = 4;
   memora.common.v1.VerifiedActor actor = 5;
+  optional string expected_quote_id = 6;
+  optional string delivery_id = 7;
 }
 
 message PaymentLinkResponse {
@@ -924,6 +1012,7 @@ message PaymentLinkResponse {
   string payment_stage = 7;
   string status = 8;
   string expires_at = 9;
+  optional double amount_due = 10;
 }
 
 message PayosWebhookRequest {
@@ -953,9 +1042,121 @@ message CreateClaimPaymentLinkRequest {
   string return_url = 2;
   string cancel_url = 3;
   memora.common.v1.VerifiedActor actor = 4;
+  string expected_quote_id = 5;
 }
 
 
 
 
 
+
+message RequestOrderCancellationRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string reason = 3;
+}
+message DecideOrderCancellationRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  string decision = 4;
+  string reason = 5;
+  optional double approved_cost = 6;
+  optional string cost_evidence = 7;
+}
+message OrderCancellationSummary {
+  string request_id = 1;
+  string status = 2;
+  string order_status = 3;
+  string requested_at = 4;
+  string reason = 5;
+  optional string requested_stage = 6;
+  optional string decision_stage = 7;
+  optional string decision_reason = 8;
+  optional string decided_at = 9;
+  optional double payment_credit = 10;
+  optional double deduction_amount = 11;
+  optional double refund_amount = 12;
+}
+
+message ManageClaimServiceQuoteRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  string action = 4;
+  optional string expected_quote_id = 5;
+  optional string decision_event_id = 6;
+  optional string reason = 7;
+  optional int32 quantity = 8;
+}
+message DeclineClaimServiceQuoteRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string quote_id = 3;
+  optional string reason = 4;
+}
+message ListAdminPaymentsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string order_id = 2;
+  optional string claim_id = 3;
+  int32 page = 4;
+  int32 limit = 5;
+  bool include_settlement_evidence = 6;
+}
+message AdminPaymentItem {
+  string transaction_id = 1;
+  optional string order_id = 2;
+  optional string claim_id = 3;
+  optional string quote_id = 4;
+  string stage = 5;
+  string transaction_type = 6;
+  double amount = 7;
+  string currency = 8;
+  string status = 9;
+  optional string payos_order_code = 10;
+  optional string provider_reference = 11;
+  optional string status_before_reconcile = 12;
+  optional string status_after_reconcile = 13;
+  string requested_at = 14;
+  optional string completed_at = 15;
+  optional string settlement_evidence_request_id = 16;
+  optional string settlement_evidence_url = 17;
+  optional string transfer_reference = 18;
+}
+message ListAdminPaymentsResponse {
+  repeated AdminPaymentItem items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
+message GetClaimFinanceStatusRequest {
+  string claim_id = 1;
+}
+message GetClaimFinanceStatusResponse {
+  optional string quote_id = 1;
+  bool accepted = 2;
+  bool paid = 3;
+  bool has_pending_refund = 4;
+  bool ring_refund_settled = 5;
+  optional string quote_status = 6;
+  optional string decision_event_id = 7;
+}
+message RecordRefundSettlementEvidenceRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string refund_transaction_id = 2;
+  string request_id = 3;
+  string transfer_reference = 4;
+  bytes evidence_bytes = 5;
+  string content_type = 6;
+}
+message ConfirmRefundSettlementRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string refund_transaction_id = 2;
+  string expected_evidence_request_id = 3;
+}
+message RefundSettlementResponse {
+  string refund_transaction_id = 1;
+  string status = 2;
+  string evidence_request_id = 3;
+  optional string confirmed_at = 4;
+}

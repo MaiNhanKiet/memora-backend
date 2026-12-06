@@ -8,6 +8,10 @@ import {
 } from './application/email-sender.port';
 import { EnqueueNotificationUseCase } from './application/enqueue-notification.use-case';
 import {
+  IN_APP_NOTIFICATIONS,
+  InAppNotificationsUseCases,
+} from './application/in-app-notifications.use-cases';
+import {
   NOTIFICATION_CONFIG,
   type NotificationConfig,
 } from './application/notification.config';
@@ -41,6 +45,8 @@ import { NotificationGrpcController } from './presentation/notification.grpc.con
   controllers: [NotificationGrpcController],
   providers: [
     EnqueueNotificationUseCase,
+    InAppNotificationsUseCases,
+    { provide: IN_APP_NOTIFICATIONS, useExisting: NOTIFICATION_REPOSITORY },
     ProcessNotificationDeliveryUseCase,
     SweepPendingNotificationsUseCase,
     NotificationDeliveryWorker,
@@ -88,5 +94,6 @@ import { NotificationGrpcController } from './presentation/notification.grpc.con
       },
     },
   ],
+  exports: [EnqueueNotificationUseCase],
 })
 export class NotificationsModule {}

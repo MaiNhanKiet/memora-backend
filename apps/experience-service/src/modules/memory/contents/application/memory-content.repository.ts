@@ -26,9 +26,20 @@ export interface ReplaceMemoryContentItemInput {
 
 export interface MemoryContentRepository {
   listContentsByCardId(cardId: string): Promise<readonly MemoryContentRecord[]>;
+  readOwnerContents(
+    cardId: string,
+    customerIdentityId: string,
+    pinHash?: string,
+  ): Promise<MemoryContentSnapshot | undefined>;
   replaceContents(
     cardId: string,
     customerIdentityId: string,
+    expectedRevision: string,
     items: readonly ReplaceMemoryContentItemInput[],
-  ): Promise<readonly MemoryContentRecord[]>;
+  ): Promise<MemoryContentSnapshot | undefined>;
+}
+
+export interface MemoryContentSnapshot {
+  readonly revision: string;
+  readonly items: readonly MemoryContentRecord[];
 }

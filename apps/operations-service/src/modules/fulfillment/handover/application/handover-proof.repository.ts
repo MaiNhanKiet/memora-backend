@@ -15,17 +15,13 @@ export interface VerifiedHandoverProof {
 }
 
 export interface HandoverProofRepository {
-  findPickupProof(
+  findProofForRing(
     ringItemId: string,
     handoverId: string,
   ): Promise<GetFullOrderHandoverForRingItemResponse>;
   findCompletedOrderIdByRingItemId(
     ringItemId: string,
   ): Promise<string | undefined>;
-  /**
-   * The verified full-order handover proof of an order. Only the store pickup reader
-   * exists today; a delivery reader (FULFI-012) plugs in here and sets `handoverType`.
-   */
   findFullOrderProofByOrder(
     orderId: string,
   ): Promise<VerifiedHandoverProof | undefined>;

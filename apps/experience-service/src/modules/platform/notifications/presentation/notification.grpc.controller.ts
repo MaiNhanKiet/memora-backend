@@ -1,13 +1,19 @@
 import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
+import { parseVerifiedActor, requireUserActor } from '@app/common';
 import {
   PLATFORM_NOTIFICATION_SERVICE_NAME,
   type EnqueueNotificationRequest,
+  type AnnounceDeliveryTripRequest,
+  type ListOwnNotificationsRequest,
+  type MarkOwnNotificationReadRequest,
   type EnqueueNotificationResponse,
+  type GetNotificationDeliveryStatusRequest,
   type PlatformNotificationServiceGrpcController,
 } from '@app/contracts';
 import { ExperienceInternalGrpcAuthGuard } from '../../../../grpc/experience-internal-grpc-auth.guard';
 import { EnqueueNotificationUseCase } from '../application/enqueue-notification.use-case';
+import { InAppNotificationsUseCases } from '../application/in-app-notifications.use-cases';
 
 /** Thin internal gRPC adapter. Validation and error mapping live in the use case. */
 @Controller()
@@ -15,7 +21,33 @@ import { EnqueueNotificationUseCase } from '../application/enqueue-notification.
 export class NotificationGrpcController implements PlatformNotificationServiceGrpcController {
   constructor(
     private readonly enqueueNotificationUseCase: EnqueueNotificationUseCase,
+    private readonly inApp: InAppNotificationsUseCases,
   ) {}
+
+  @GrpcMethod(PLATFORM_NOTIFICATION_SERVICE_NAME, 'AnnounceDeliveryTrip')
+  announceDeliveryTrip(request: AnnounceDeliveryTripRequest) {
+    return this.inApp.announce(request);
+  }
+
+  @GrpcMethod(PLATFORM_NOTIFICATION_SERVICE_NAME, 'ListOwnNotifications')
+  listOwnNotifications(request: ListOwnNotificationsRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    return this.inApp.list(actor.userId, request.page, request.limit);
+  }
+
+  @GrpcMethod(PLATFORM_NOTIFICATION_SERVICE_NAME, 'MarkOwnNotificationRead')
+  markOwnNotificationRead(request: MarkOwnNotificationReadRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    return this.inApp.markRead(actor.userId, request.notificationId);
+  }
+
+  @GrpcMethod(
+    PLATFORM_NOTIFICATION_SERVICE_NAME,
+    'GetNotificationDeliveryStatus',
+  )
+  getNotificationDeliveryStatus(request: GetNotificationDeliveryStatusRequest) {
+    return this.enqueueNotificationUseCase.readDeliveryStatus(request);
+  }
 
   @GrpcMethod(PLATFORM_NOTIFICATION_SERVICE_NAME, 'EnqueueNotification')
   enqueueNotification(

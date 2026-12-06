@@ -1,5 +1,8 @@
 import { ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import { EnqueueNotificationUseCase } from '../../../platform/notifications/application/enqueue-notification.use-case';
+import { MEMORY_PIN_RESET_OTP } from '../../cards/application/memory-pin-reset-otp.port';
 import {
   MEMORY_CARD_REPOSITORY,
   type MemoryCardWithGrantsRecord,
@@ -10,6 +13,10 @@ import {
   type MemoryContentRecord,
 } from '../../contents/application/memory-content.repository';
 import { MEMORY_STORAGE_PORT } from '../../contents/application/memory-storage.port';
+import {
+  MEMORY_UNLOCK_STORE,
+  MemoryPinUnlock,
+} from '../../shared/pin-unlock/application/memory-pin-unlock.service';
 import {
   MEMORY_GRANT_REPOSITORY,
   type MemoryAccessGrantWithCardRecord,
@@ -54,6 +61,19 @@ describe('MemoryGrant UseCases', () => {
   const mockPinHasher = {
     verify: jest.fn(),
   };
+  const mockOtp = { issueInvitation: jest.fn(), consumeInvitation: jest.fn() };
+  const mockNotifications = { execute: jest.fn() };
+  const invitationProof = {
+    challengeId: '66666666-6666-4666-8666-666666666666',
+    otp: '123456',
+  };
+  const unlockBindings = new Map<string, string>();
+  const unlockStore = {
+    save: jest.fn((key: string, binding: string) =>
+      unlockBindings.set(key, binding),
+    ),
+    read: jest.fn((key: string) => unlockBindings.get(key) ?? null),
+  };
 
   const sampleActor = {
     userId: '11111111-1111-4111-8111-111111111111',
@@ -83,6 +103,7 @@ describe('MemoryGrant UseCases', () => {
   };
 
   beforeEach(async () => {
+    unlockBindings.clear();
     jest.clearAllMocks();
 
     const module: TestingModule = await Test.createTestingModule({
@@ -95,6 +116,14 @@ describe('MemoryGrant UseCases', () => {
         { provide: MEMORY_CONTENT_REPOSITORY, useValue: mockContentRepository },
         { provide: MEMORY_STORAGE_PORT, useValue: mockStoragePort },
         { provide: PinHasher, useValue: mockPinHasher },
+        { provide: MEMORY_PIN_RESET_OTP, useValue: mockOtp },
+        { provide: EnqueueNotificationUseCase, useValue: mockNotifications },
+        {
+          provide: ConfigService,
+          useValue: { get: () => 'https://memory.test' },
+        },
+        MemoryPinUnlock,
+        { provide: MEMORY_UNLOCK_STORE, useValue: unlockStore },
       ],
     }).compile();
 
@@ -110,6 +139,22 @@ describe('MemoryGrant UseCases', () => {
   });
 
   describe('CreateAccessGrantUseCase', () => {
+    it('rejects invitations while the owner card is pending', async () => {
+      mockCardRepository.findById.mockResolvedValue({
+        ...sampleCard,
+        status: 'PENDING',
+      });
+
+      await expect(
+        createAccessGrantUseCase.execute({
+          actor: sampleActor,
+          cardId: sampleCard.id,
+          granteeEmail: sampleGrant.granteeEmail,
+        }),
+      ).rejects.toThrow('Memory card must be ACTIVE');
+      expect(mockGrantRepository.createGrant).not.toHaveBeenCalled();
+    });
+
     it('should create an access grant and return secure invitation token', async () => {
       mockCardRepository.findById.mockResolvedValue(sampleCard);
       mockGrantRepository.createGrant.mockResolvedValue(sampleGrant);
@@ -124,6 +169,12 @@ describe('MemoryGrant UseCases', () => {
       expect(res.grantId).toBe(sampleGrant.id);
       expect(res.invitationToken).toBeDefined();
       expect(res.inviteUrl).toContain('/memory/redeem?token=');
+      expect(mockNotifications.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recipientEmail: sampleGrant.granteeEmail,
+          dedupeKey: `memory-invitation:${sampleGrant.id}`,
+        }),
+      );
       expect(mockGrantRepository.createGrant).toHaveBeenCalled();
     });
 
@@ -144,6 +195,31 @@ describe('MemoryGrant UseCases', () => {
   });
 
   describe('RedeemInvitationUseCase', () => {
+    it('sends verification only to the address on the grant', async () => {
+      mockGrantRepository.findByTokenHash.mockResolvedValue(sampleGrant);
+      await redeemInvitationUseCase.requestChallenge({
+        invitationToken: 'test-token',
+      });
+      expect(mockOtp.issueInvitation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          grantId: sampleGrant.id,
+          granteeEmail: sampleGrant.granteeEmail,
+        }),
+      );
+    });
+
+    it('does not accept an invitation when OTP verification fails', async () => {
+      mockGrantRepository.findByTokenHash.mockResolvedValue(sampleGrant);
+      mockOtp.consumeInvitation.mockRejectedValueOnce(new ForbiddenException());
+      await expect(
+        redeemInvitationUseCase.execute({
+          invitationToken: 'test-token',
+          ...invitationProof,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockGrantRepository.markAccepted).not.toHaveBeenCalled();
+    });
+
     it('should activate grant and return accessSessionId', async () => {
       mockGrantRepository.findByTokenHash.mockResolvedValue(sampleGrant);
       mockGrantRepository.markAccepted.mockResolvedValue({
@@ -154,6 +230,7 @@ describe('MemoryGrant UseCases', () => {
 
       const res = await redeemInvitationUseCase.execute({
         invitationToken: 'test-token',
+        ...invitationProof,
         actor: sampleActor,
       });
 
@@ -175,7 +252,10 @@ describe('MemoryGrant UseCases', () => {
     });
 
     await expect(
-      redeemInvitationUseCase.execute({ invitationToken: 'test-token' }),
+      redeemInvitationUseCase.execute({
+        invitationToken: 'test-token',
+        ...invitationProof,
+      }),
     ).rejects.toThrow(ForbiddenException);
 
     expect(mockGrantRepository.markAccepted).not.toHaveBeenCalled();
@@ -186,11 +266,66 @@ describe('MemoryGrant UseCases', () => {
     mockGrantRepository.markAccepted.mockResolvedValue(undefined);
 
     await expect(
-      redeemInvitationUseCase.execute({ invitationToken: 'test-token' }),
+      redeemInvitationUseCase.execute({
+        invitationToken: 'test-token',
+        ...invitationProof,
+      }),
     ).rejects.toThrow(ForbiddenException);
   });
 
   describe('GetMemoryBySessionUseCase', () => {
+    it('binds an unlock token to the same PIN, grant, and session', async () => {
+      const grant = {
+        ...sampleGrant,
+        status: 'ACTIVE',
+        card: { ...sampleCard, pinHash: 'pin-v1' },
+      };
+      mockGrantRepository.findSessionByHash.mockResolvedValue(grant);
+      mockGrantRepository.updateLastAccessed.mockResolvedValue(true);
+      mockContentRepository.listContentsByCardId.mockResolvedValue([]);
+      mockPinHasher.verify.mockResolvedValue(true);
+      mockCardRepository.applyPinVerification.mockResolvedValue({
+        kind: 'verified',
+      });
+
+      const unlocked = await getMemoryBySessionUseCase.unlockContents({
+        accessSessionId: sampleGrant.id,
+        pin: '1234',
+      });
+      expect(unlocked.expiresInSeconds).toBe(900);
+      expect(unlockStore.save).toHaveBeenCalledWith(
+        expect.not.stringMatching(unlocked.unlockToken),
+        expect.any(String),
+        900,
+      );
+      const request = {
+        accessSessionId: sampleGrant.id,
+        unlockToken: unlocked.unlockToken,
+      };
+      await expect(
+        getMemoryBySessionUseCase.execute(request),
+      ).resolves.toMatchObject({ cardId: sampleCard.id });
+      await expect(
+        getMemoryBySessionUseCase.execute({
+          ...request,
+          accessSessionId: sampleCard.id,
+        }),
+      ).rejects.toThrow('MEMORY_UNLOCK_REQUIRED');
+      mockGrantRepository.findSessionByHash.mockResolvedValue({
+        ...grant,
+        card: { ...grant.card, pinHash: 'pin-v2' },
+      });
+      await expect(getMemoryBySessionUseCase.execute(request)).rejects.toThrow(
+        'MEMORY_UNLOCK_REQUIRED',
+      );
+      mockGrantRepository.findSessionByHash.mockResolvedValue({
+        ...grant,
+        status: 'REVOKED',
+      });
+      await expect(getMemoryBySessionUseCase.execute(request)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
     it('denies a session after its grant has been revoked', async () => {
       mockGrantRepository.findSessionByHash.mockResolvedValue({
         ...sampleGrant,
@@ -235,6 +370,10 @@ describe('MemoryGrant UseCases', () => {
       expect(res.items.length).toBe(1);
       expect(res.items[0].assetUrl).toBe(
         'https://storage.memora.vn/sample.jpg',
+      );
+      expect(mockStoragePort.presignGetUrl).toHaveBeenCalledWith(
+        contentRecord.assetKey,
+        900,
       );
       expect(mockGrantRepository.updateLastAccessed).toHaveBeenCalledWith(
         sampleGrant.id,

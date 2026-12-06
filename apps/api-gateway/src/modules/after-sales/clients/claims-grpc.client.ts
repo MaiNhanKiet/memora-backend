@@ -8,14 +8,19 @@ import {
   type CancelOwnClaimRequest,
   type ClaimActorRequest,
   type DecideClaimRequest,
+  type GetClaimMaintenanceEligibilityRequest,
+  type ListPurchasedMaintenancePlansRequest,
+  type EnsurePurchasedMaintenancePlanRequest,
+  type RecordClaimDecisionRequest,
+  type ReceiveClaimRingRequest,
+  type RecordClaimCustodyEventRequest,
+  type CloseClaimRequest,
   type GetClaimEligibilityRequest,
   type InitiateClaimEvidenceUploadRequest,
   type ListClaimTriageQueueRequest,
   type ListOwnClaimsRequest,
   type AuthorizeClaimRefundRequest,
-  type CloseClaimRequest,
   type CreateClaimHandbackSessionRequest,
-  type RecordClaimCustodyEventRequest,
   type RecordClaimQcRequest,
   type RecordClaimIntakeRequest,
   type StartClaimRepairRequest,
@@ -106,6 +111,30 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
     );
   }
 
+  maintenanceEligibility(request: GetClaimMaintenanceEligibilityRequest) {
+    return this.unary((metadata) =>
+      this.service.getClaimMaintenanceEligibility(request, metadata),
+    );
+  }
+
+  listMaintenancePlans(request: ListPurchasedMaintenancePlansRequest) {
+    return this.unary((metadata) =>
+      this.service.listPurchasedMaintenancePlans(request, metadata),
+    );
+  }
+
+  ensureMaintenancePlan(request: EnsurePurchasedMaintenancePlanRequest) {
+    return this.unary((metadata) =>
+      this.service.ensurePurchasedMaintenancePlan(request, metadata),
+    );
+  }
+
+  recordClaimDecision(request: RecordClaimDecisionRequest) {
+    return this.unary((metadata) =>
+      this.service.recordClaimDecision(request, metadata),
+    );
+  }
+
   triage(request: TriageClaimRequest) {
     return this.unary((metadata) =>
       this.service.triageClaim(request, metadata),
@@ -118,6 +147,11 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
     );
   }
 
+  receiveClaimRing(request: ReceiveClaimRingRequest) {
+    return this.unary((metadata) =>
+      this.service.receiveClaimRing(request, metadata),
+    );
+  }
   recordIntake(request: RecordClaimIntakeRequest) {
     return this.unary((metadata) =>
       this.service.recordClaimIntake(request, metadata),

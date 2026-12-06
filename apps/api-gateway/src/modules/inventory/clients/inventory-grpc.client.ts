@@ -22,6 +22,7 @@ import type {
   ReceiveRingBlankStockRequest,
   ReleaseInventoryRequest,
   ReserveInventoryRequest,
+  ExtendCertifiedGemstoneReservationRequest,
   StockLotResponse,
 } from '@app/contracts';
 import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
@@ -126,6 +127,17 @@ export class InventoryGrpcClient
   ): Promise<AllocationResponse> {
     return this.unary((metadata) =>
       this.inventoryService.reserveInventory(request, metadata),
+    );
+  }
+
+  extendCertifiedGemstoneReservation(
+    request: ExtendCertifiedGemstoneReservationRequest,
+  ) {
+    return this.unary((metadata) =>
+      this.inventoryService.extendCertifiedGemstoneReservation(
+        request,
+        metadata,
+      ),
     );
   }
 

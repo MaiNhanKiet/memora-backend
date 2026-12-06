@@ -74,17 +74,69 @@ export class PrismaClaimAccessRepository implements ClaimAccessRepository {
     const claim = await this.prisma.claims.findFirst({
       where: {
         id: claimId,
-        status: 'RESOLUTION_IN_PROGRESS',
-        processing_status: { in: ['REFUND_AUTHORIZED', 'REFUND_PENDING'] },
+        OR: [
+          {
+            status: 'RESOLUTION_IN_PROGRESS',
+            processing_status: { in: ['REFUND_AUTHORIZED', 'REFUND_PENDING'] },
+          },
+          {
+            claim_type: 'RETURN',
+            status: 'CLOSED',
+            processing_status: 'REFUND_COMPLETED',
+          },
+        ],
       },
-      select: RETURN_RECEIPT_SELECT,
+      select: { ...RETURN_RECEIPT_SELECT, status: true, closed_at: true },
     });
     const receipt = claim ? findValidReturnReceipt(claim) : undefined;
     if (!claim || !receipt) return { eligible: false };
+    if (claim.status === 'CLOSED') {
+      if (!claim.closed_at) return { eligible: false };
+      const [authorization, close] = await Promise.all([
+        this.prisma.claim_events.findFirst({
+          where: {
+            claim_id: claimId,
+            event_type: 'RESOLUTION',
+            decision_code: 'REFUND_AUTHORIZED',
+            actor_user_id: { not: null },
+            occurred_at: { gte: receipt.handoff_at, lte: claim.closed_at },
+          },
+          select: { id: true },
+        }),
+        this.prisma.claim_events.findFirst({
+          where: {
+            claim_id: claimId,
+            event_type: 'STATUS_CHANGED',
+            to_status: 'CLOSED',
+            actor_user_id: { not: null },
+            occurred_at: claim.closed_at,
+          },
+          select: { metadata_json: true },
+        }),
+      ]);
+      const details = close?.metadata_json;
+      if (
+        !authorization ||
+        !details ||
+        typeof details !== 'object' ||
+        Array.isArray(details) ||
+        typeof details.refundTransactionRef !== 'string' ||
+        !details.refundTransactionRef.trim()
+      )
+        return { eligible: false };
+    }
+    const used = await this.prisma.claims.count({
+      where: {
+        ring_item_id: claim.ring_item_id,
+        status: 'CLOSED',
+        maintenance_plan_id: { not: null },
+      },
+    });
     return {
       eligible: true,
       orderId: claim.order_id,
       ringItemId: claim.ring_item_id,
+      maintenancePlanUsed: used > 0,
       receiptId: receipt.id,
     };
   }

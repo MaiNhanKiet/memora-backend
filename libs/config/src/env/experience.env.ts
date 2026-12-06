@@ -214,6 +214,18 @@ export class ExperienceEnvironment extends NodeEnvironment {
   @MinLength(32)
   COMMERCE_INTERNAL_GRPC_SECRET?: string;
 
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @IsOptional()
+  @Validate(GrpcUrlConstraint)
+  IAM_GRPC_URL?: string;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @IsOptional()
+  @EnvSecret(32)
+  IAM_INTERNAL_GRPC_SECRET?: string;
+
   // HMAC key of the signed upload token (D-AI-06). Never reuse another secret.
   @Expose()
   @Transform(({ value }: { value: unknown }) => optionalText(value))
@@ -313,6 +325,8 @@ export interface ExperienceEnv {
   EXPERIENCE_CONSULTATION_TURN_BUDGET_MS: number;
   COMMERCE_GRPC_URL: string | undefined;
   COMMERCE_INTERNAL_GRPC_SECRET: string | undefined;
+  IAM_GRPC_URL?: string;
+  IAM_INTERNAL_GRPC_SECRET?: string;
   EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET: string | undefined;
   /** Shared BullMQ Redis (QUEUE_REDIS_*). Undefined when QUEUE_REDIS_HOST is not set. */
   knowledgeQueue: QueueRedisEnv | undefined;
@@ -364,6 +378,14 @@ export function validateExperienceEnv(
   });
   assertKnowledgeGroupsTogether(validated);
   if (
+    Boolean(validated.IAM_GRPC_URL) !==
+    Boolean(validated.IAM_INTERNAL_GRPC_SECRET)
+  ) {
+    throw new Error(
+      'Experience Memory OTP requires IAM_GRPC_URL and IAM_INTERNAL_GRPC_SECRET together',
+    );
+  }
+  if (
     (validated.OPERATIONS_GRPC_URL &&
       !validated.OPERATIONS_INTERNAL_GRPC_SECRET) ||
     (validated.COMMERCE_GRPC_URL && !validated.COMMERCE_INTERNAL_GRPC_SECRET)
@@ -406,6 +428,8 @@ export function validateExperienceEnv(
       validated.EXPERIENCE_CONSULTATION_TURN_BUDGET_MS,
     COMMERCE_GRPC_URL: validated.COMMERCE_GRPC_URL,
     COMMERCE_INTERNAL_GRPC_SECRET: validated.COMMERCE_INTERNAL_GRPC_SECRET,
+    IAM_GRPC_URL: validated.IAM_GRPC_URL,
+    IAM_INTERNAL_GRPC_SECRET: validated.IAM_INTERNAL_GRPC_SECRET,
     EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET:
       validated.EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET,
     knowledgeQueue: readKnowledgeQueue(source),
@@ -506,6 +530,8 @@ export const experienceConfig = registerAs('experience', () => {
     consultationTurnBudgetMs: env.EXPERIENCE_CONSULTATION_TURN_BUDGET_MS,
     commerceGrpcUrl: env.COMMERCE_GRPC_URL,
     commerceInternalGrpcSecret: env.COMMERCE_INTERNAL_GRPC_SECRET,
+    iamGrpcUrl: env.IAM_GRPC_URL,
+    iamInternalGrpcSecret: env.IAM_INTERNAL_GRPC_SECRET,
     knowledgeUploadTokenSecret: env.EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET,
     knowledgeQueue: env.knowledgeQueue,
     memoryActivation: {

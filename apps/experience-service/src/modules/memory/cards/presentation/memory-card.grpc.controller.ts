@@ -3,6 +3,7 @@ import { GrpcMethod } from '@nestjs/microservices';
 import {
   MEMORY_SERVICE_NAME,
   type ActivateCardRequest,
+  type ActivateMemoryAfterHandoverRequest,
   type ChangePinRequest,
   type ChangePinResponse,
   type GetCardByRingItemIdRequest,
@@ -13,6 +14,7 @@ import {
   type MemoryServiceHandler,
   type ProvisionMemoryCardRequest,
   type ResetPinRequest,
+  type RequestPinResetChallengeRequest,
   type ResetPinResponse,
   type SetupPinRequest,
   type SetupPinResponse,
@@ -41,11 +43,13 @@ export class MemoryCardGrpcController implements Pick<
   | 'listMyCards'
   | 'getCardDetail'
   | 'activateCard'
+  | 'activateMemoryAfterHandover'
   | 'provisionMemoryCard'
   | 'getCardByRingItemId'
   | 'setupPin'
   | 'changePin'
   | 'resetPin'
+  | 'requestPinResetChallenge'
 > {
   constructor(
     private readonly listMyCardsUseCase: ListMyCardsUseCase,
@@ -77,6 +81,11 @@ export class MemoryCardGrpcController implements Pick<
     return this.activateCardUseCase.execute(request);
   }
 
+  @GrpcMethod(MEMORY_SERVICE_NAME, 'ActivateMemoryAfterHandover')
+  activateMemoryAfterHandover(request: ActivateMemoryAfterHandoverRequest) {
+    return this.activateCardUseCase.afterHandover(request);
+  }
+
   @GrpcMethod(MEMORY_SERVICE_NAME, 'ProvisionMemoryCard')
   provisionMemoryCard(
     request: ProvisionMemoryCardRequest,
@@ -104,5 +113,10 @@ export class MemoryCardGrpcController implements Pick<
   @GrpcMethod(MEMORY_SERVICE_NAME, 'ResetPin')
   resetPin(request: ResetPinRequest): Promise<ResetPinResponse> {
     return this.resetPinUseCase.execute(request);
+  }
+
+  @GrpcMethod(MEMORY_SERVICE_NAME, 'RequestPinResetChallenge')
+  requestPinResetChallenge(request: RequestPinResetChallengeRequest) {
+    return this.resetPinUseCase.requestChallenge(request);
   }
 }

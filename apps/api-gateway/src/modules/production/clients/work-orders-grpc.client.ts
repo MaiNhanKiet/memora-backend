@@ -5,6 +5,9 @@ import {
   WORK_ORDERS_SERVICE_NAME,
   type WorkOrdersServiceClient,
   type CreateWorkOrderRequest,
+  type ListWorkOrderPlanningOptionsRequest,
+  type AuthorizeLaserExecutionRequest,
+  type RecordLaserExecutionRequest,
   type AssignWorkOrderRequest,
   type ListAssignedWorkOrdersRequest,
   type ListManagedWorkOrdersRequest,
@@ -34,6 +37,24 @@ export class WorkOrdersGrpcClient
   onModuleInit() {
     this.service = this.client.getService<WorkOrdersServiceClient>(
       WORK_ORDERS_SERVICE_NAME,
+    );
+  }
+
+  listWorkOrderPlanningOptions(request: ListWorkOrderPlanningOptionsRequest) {
+    return this.unary((metadata) =>
+      this.service.listWorkOrderPlanningOptions(request, metadata),
+    );
+  }
+
+  authorizeLaserExecution(request: AuthorizeLaserExecutionRequest) {
+    return this.unary((metadata) =>
+      this.service.authorizeLaserExecution(request, metadata),
+    );
+  }
+
+  recordLaserExecution(request: RecordLaserExecutionRequest) {
+    return this.unary((metadata) =>
+      this.service.recordLaserExecution(request, metadata),
     );
   }
 

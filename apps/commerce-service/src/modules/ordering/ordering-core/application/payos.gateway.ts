@@ -54,6 +54,11 @@ export interface PayosPaymentInfo {
   readonly amountRemaining: number;
   readonly orderCode: number;
   readonly id: string;
+  readonly transactions?: readonly {
+    readonly reference: string;
+    readonly amount: number;
+    readonly transactionDateTime: string;
+  }[];
 }
 
 export interface PayosGateway {
@@ -63,6 +68,7 @@ export interface PayosGateway {
   ): Promise<PayosPaymentLinkData>;
   verifyWebhookSignature(payload: PayosWebhookPayload): boolean;
   getPaymentInformation(orderCode: number): Promise<PayosPaymentInfo | null>;
+  cancelPaymentLink(orderCode: number): Promise<PayosPaymentInfo | null>;
 }
 
 export const PAYOS_GATEWAY = Symbol('PAYOS_GATEWAY');

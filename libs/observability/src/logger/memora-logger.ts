@@ -25,12 +25,12 @@ export interface MemoraLogEvent {
 }
 
 const SENSITIVE_KEY =
-  /(authorization|cookie|password|passwd|secret|token|jwt|otp|pin|credential|code[_-]?verifier|client[_-]?secret|refresh|id[_-]?token|access[_-]?token|biometric|email|request[_-]?body|response[_-]?body|^body$)/i;
+  /(authorization|cookie|password|passwd|secret|token|jwt|otp|pin|qr[_-]?code|credential|x-memory-unlock|code[_-]?verifier|client[_-]?secret|refresh|id[_-]?token|access[_-]?token|biometric|email|request[_-]?body|response[_-]?body|^body$)/i;
 const JWT = /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g;
 const BEARER = /Bearer\s+[A-Za-z0-9._~+/-]+=*/gi;
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const LABELED_SECRET =
-  /((?:password|passwd|otp|pin|secret|token|jwt|code[_-]?verifier|client[_-]?secret|authorization|cookie|email)\s*[=:]\s*)(["']?)[^\s"',}]+/gi;
+  /((?:password|passwd|otp|pin|qr[_-]?code|secret|token|jwt|code[_-]?verifier|client[_-]?secret|authorization|cookie|email)\s*[=:]\s*)(["']?)[^\s"',}]+/gi;
 
 export class MemoraLogger extends ConsoleLogger {
   private readonly serviceName: string;

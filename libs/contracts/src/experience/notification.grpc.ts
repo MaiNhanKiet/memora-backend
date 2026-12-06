@@ -1,6 +1,8 @@
 // gRPC contract for Experience platform notifications (internal), mirrors proto/experience/v1/notification.proto.
 
 import type { Metadata } from '@grpc/grpc-js';
+import type { Observable } from 'rxjs';
+import type { VerifiedActor } from '../common/actor';
 
 export const PLATFORM_NOTIFICATION_SERVICE_NAME = 'PlatformNotificationService';
 
@@ -9,9 +11,19 @@ export const NOTIFICATION_TYPES = [
   'FINAL_INVOICE_ISSUED',
   'UNCLAIMED_REMINDER',
   'UNCLAIMED_MANAGER_REVIEW',
+  'DELIVERY_DATE_CONFIRMED',
+  'DELIVERY_DATE_RELEASED',
+  'DELIVERY_REBOOK',
+  'DELIVERY_DEPARTED',
+  'DELIVERY_ETA_NEAR',
+  'DELIVERY_ETA_CHANGED',
+  'DELIVERY_PICKUP_READY',
   'DELIVERY_REMINDER_D3',
   'DELIVERY_REMINDER_D1',
   'DELIVERY_FAILED',
+  'CLAIM_SERVICE_READY',
+  'CLAIM_PICKUP_REMINDER',
+  'CLAIM_PICKUP_MANAGER_REVIEW',
   'MEMORY_INVITATION',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
@@ -45,9 +57,77 @@ export interface EnqueueNotificationResponse {
   created: boolean;
 }
 
+export interface GetNotificationDeliveryStatusRequest {
+  notificationId: string;
+  orderId: string;
+}
+export interface NotificationDeliveryStatus {
+  status: string;
+  sentAt?: string;
+}
+
 export interface PlatformNotificationServiceGrpcController {
+  announceDeliveryTrip(
+    request: AnnounceDeliveryTripRequest,
+  ): Promise<AnnounceDeliveryTripResponse>;
+  listOwnNotifications(
+    request: ListOwnNotificationsRequest,
+  ): Promise<ListOwnNotificationsResponse>;
+  markOwnNotificationRead(
+    request: MarkOwnNotificationReadRequest,
+  ): Promise<InAppNotification>;
+  getNotificationDeliveryStatus(
+    request: GetNotificationDeliveryStatusRequest,
+  ): Promise<NotificationDeliveryStatus>;
   enqueueNotification(
     request: EnqueueNotificationRequest,
     metadata?: Metadata,
   ): Promise<EnqueueNotificationResponse>;
+}
+
+export interface InAppNotification {
+  notificationId: string;
+  notificationType: string;
+  title: string;
+  body: string;
+  referenceType?: string;
+  referenceId?: string;
+  createdAt: string;
+  readAt?: string;
+}
+
+export interface AnnounceDeliveryTripRequest {
+  tripId: string;
+  shipperUserId: string;
+  date: string;
+}
+export interface AnnounceDeliveryTripResponse {
+  notificationId: string;
+}
+export interface ListOwnNotificationsRequest {
+  actor: VerifiedActor;
+  page: number;
+  limit: number;
+}
+export interface ListOwnNotificationsResponse {
+  items: InAppNotification[];
+  total: number;
+}
+export interface MarkOwnNotificationReadRequest {
+  actor: VerifiedActor;
+  notificationId: string;
+}
+export interface InAppNotificationClient {
+  announceDeliveryTrip(
+    request: AnnounceDeliveryTripRequest,
+    metadata?: Metadata,
+  ): Observable<AnnounceDeliveryTripResponse>;
+  listOwnNotifications(
+    request: ListOwnNotificationsRequest,
+    metadata?: Metadata,
+  ): Observable<ListOwnNotificationsResponse>;
+  markOwnNotificationRead(
+    request: MarkOwnNotificationReadRequest,
+    metadata?: Metadata,
+  ): Observable<InAppNotification>;
 }

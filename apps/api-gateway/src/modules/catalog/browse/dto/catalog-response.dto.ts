@@ -195,6 +195,20 @@ export class Template3DAssetsResponseDto {
   anchors!: AnchorNodeDto[];
 }
 
+export class VariantSlotOptionsDto {
+  @ApiProperty({ format: 'uuid' })
+  templateVariantId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  slotId!: string;
+
+  @ApiProperty({ example: 1 })
+  slotNumber!: number;
+
+  @ApiProperty({ type: [String] })
+  gemstoneOptionIds!: string[];
+}
+
 export class TemplateConfigurationOptionsResponseDto {
   @ApiProperty({ example: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
   templateId!: string;
@@ -213,6 +227,12 @@ export class TemplateConfigurationOptionsResponseDto {
     example: ['NONE', 'FINGERPRINT', 'SOUNDWAVE'],
   })
   allowedPersonalizationPackages!: string[];
+
+  @ApiProperty({ type: [VariantSlotOptionsDto] })
+  variantSlotOptions!: VariantSlotOptionsDto[];
+
+  @ApiProperty({ type: [GemstoneOptionResponseDto] })
+  gemstoneOptions!: GemstoneOptionResponseDto[];
 }
 
 export class ValidationErrorDto {

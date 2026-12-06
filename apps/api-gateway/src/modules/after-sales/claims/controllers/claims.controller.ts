@@ -9,8 +9,12 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
+  ValidationPipe,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
 import {
   PERMISSIONS,
@@ -65,8 +69,21 @@ import {
   SubmitOwnClaimDto,
   TriageClaimDto,
 } from '../dto/claims.dto';
+import {
+  ClaimCustodyDto,
+  ClaimIntakeDto,
+  RecordClaimDecisionDto,
+} from '../dto/claim-resolution.dto';
+import { MaintenanceEligibilityQueryDto } from '../../maintenance/dto/maintenance.dto';
 import { ClaimOwnerAccessService } from '../services/claim-owner-access.service';
 import { ClaimQueueAccessService } from '../services/claim-queue-access.service';
+
+const decisionValidation = new ValidationPipe({
+  transform: true,
+  whitelist: true,
+  forbidNonWhitelisted: true,
+  forbidUnknownValues: true,
+});
 
 function toEligibilityBody(eligibility: ClaimEligibility) {
   return { ...eligibility, plan: eligibility.plan ?? null };
@@ -138,12 +155,26 @@ export class ClaimsController {
     @CurrentUser() principal: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Query() query: MaintenanceEligibilityQueryDto,
   ) {
+    const actor = await this.ownerAccess.actorFor(principal, guest);
+    if (query.serviceCode !== undefined) {
+      const result = await this.claims.maintenanceEligibility({
+        actor,
+        claimId,
+        serviceCode: query.serviceCode,
+      });
+      return {
+        ...result,
+        coveredServices: result.coveredServices ?? [],
+        excludedServices: result.excludedServices ?? [],
+      };
+    }
     return toEligibilityBody(
       await this.claims.getEligibility({
         claimId,
         adminScope: false,
-        actor: await this.ownerAccess.actorFor(principal, guest),
+        actor,
       }),
     );
   }
@@ -169,16 +200,28 @@ export class ClaimsController {
   @HttpCode(HttpStatus.OK)
   @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
   @ApiDecideClaim()
-  decide(
+  async decide(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: DecideClaimDto,
+    @Body() body: unknown,
   ) {
-    return this.claims.decide({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
+    const actor = toVerifiedActor(principal);
+    if (
+      typeof body === 'object' &&
+      body !== null &&
+      'expectedDecisionVersion' in body
+    ) {
+      const input = (await decisionValidation.transform(body, {
+        type: 'body',
+        metatype: RecordClaimDecisionDto,
+      })) as RecordClaimDecisionDto;
+      return this.claims.recordClaimDecision({ ...input, claimId, actor });
+    }
+    const input = (await decisionValidation.transform(body, {
+      type: 'body',
+      metatype: DecideClaimDto,
+    })) as DecideClaimDto;
+    return this.claims.decide({ ...input, claimId, actor });
   }
 
   @Get('claims/:claimId/handback-session')
@@ -321,32 +364,61 @@ export class ClaimsController {
 
   @Post('admin/claims/:claimId/intake')
   @RequirePermissions(PERMISSIONS.CLAIM_INTAKE)
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 3_000_000, files: 1 } }),
+  )
+  @ApiConsumes('application/json', 'multipart/form-data')
   @ApiRecordClaimIntake()
-  recordIntake(
+  async recordIntake(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: RecordClaimIntakeDto,
+    @Body() body: RecordClaimIntakeDto | ClaimIntakeDto,
+    @UploadedFile()
+    file?: { readonly mimetype: string; readonly buffer: Buffer },
   ) {
-    return this.claims.recordIntake({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
+    const actor = toVerifiedActor(principal);
+    if (body && typeof body === 'object' && 'purpose' in body) {
+      const command = (await decisionValidation.transform(body, {
+        type: 'body',
+        metatype: ClaimIntakeDto,
+      })) as ClaimIntakeDto;
+      return this.claims.receiveClaimRing({
+        ...command,
+        claimId,
+        actor,
+        evidence: file
+          ? { contentType: file.mimetype, bytes: file.buffer }
+          : undefined,
+      });
+    }
+    const command = (await decisionValidation.transform(body, {
+      type: 'body',
+      metatype: RecordClaimIntakeDto,
+    })) as RecordClaimIntakeDto;
+    return this.claims.recordIntake({ ...command, claimId, actor });
   }
 
   @Post('admin/claims/:claimId/custody-events')
   @RequirePermissions(PERMISSIONS.CLAIM_INTAKE)
   @ApiRecordClaimCustodyEvent()
-  recordCustodyEvent(
+  async recordCustodyEvent(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: RecordClaimCustodyEventDto,
+    @Body() body: RecordClaimCustodyEventDto | ClaimCustodyDto,
   ) {
-    return this.claims.recordCustodyEvent({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
+    const actor = toVerifiedActor(principal);
+    if (body && typeof body === 'object' && 'action' in body) {
+      const command = (await decisionValidation.transform(body, {
+        type: 'body',
+        metatype: ClaimCustodyDto,
+      })) as ClaimCustodyDto;
+      return this.claims.recordCustodyEvent({ ...command, claimId, actor });
+    }
+    const command = (await decisionValidation.transform(body, {
+      type: 'body',
+      metatype: RecordClaimCustodyEventDto,
+    })) as RecordClaimCustodyEventDto;
+    return this.claims.recordCustodyEvent({ ...command, claimId, actor });
   }
 
   @Post('admin/claims/:claimId/work-orders')

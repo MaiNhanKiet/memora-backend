@@ -1,3 +1,7 @@
+import {
+  P1_PAYMENT_WINDOW_MS,
+  scheduleOrderPaymentAction,
+} from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { RingItemSummary } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
@@ -7,7 +11,7 @@ import {
   extractMaintenancePlan,
   parseGemstoneSelections,
 } from '../../../design/cart/application/cart.mapper';
-import { resolveGemstoneSelections } from '../../../design/cart/infrastructure/prisma-cart.repository';
+import { resolveGemstoneSelections } from '../../../shared/gemstone-configuration/infrastructure/resolve-gemstone-selections';
 import {
   releaseCertifiedGemstoneAssignments,
   setCertifiedGemstoneAssignments,
@@ -27,8 +31,10 @@ import {
   assertValidOrderStatusTransition,
   resolvePaymentCredit,
 } from '../application/ordering-state';
+import { POLISHING_3Y_POLICY } from '../domain/final-quote-maintenance-plan';
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
+  LATEST_ORDER_CANCELLATION,
   toOrderDetailRecord,
   toOrderListItemRecord,
   toPaymentTransactionRecord,
@@ -123,6 +129,7 @@ async function priceDraftForCheckout(
       description: maintenancePlan,
       amount: new Prisma.Decimal(breakdown.maintenancePlanFee),
       price_version_id: pricing.maintenancePlanPriceVersionId,
+      metadata_json: { maintenancePlan: POLISHING_3Y_POLICY },
     });
   }
   const total = quoteLines.reduce(
@@ -148,6 +155,10 @@ export class PrismaOrderingOrdersDelegate {
       where: {
         id: { in: [...draftIds] },
         status: 'IN_CART',
+        carts: {
+          status: 'ACTIVE',
+          OR: [{ expires_at: null }, { expires_at: { gt: new Date() } }],
+        },
       },
       include: {
         carts: {
@@ -197,7 +208,29 @@ export class PrismaOrderingOrdersDelegate {
     const quoteNo = `QUO-${timestamp}-${randomSuffix}`;
 
     const createOrder = async (tx: Prisma.TransactionClient) => {
+      const cartId = params.createdFromCartId;
+      if (
+        !cartId ||
+        params.selectedDrafts.some((draft) => draft.cartId !== cartId)
+      ) {
+        throw new ConflictException(
+          'The selected drafts no longer belong to one cart',
+        );
+      }
+      await tx.$queryRaw`SELECT id FROM design.carts WHERE id = ${cartId}::uuid FOR NO KEY UPDATE`;
       const pricedAt = new Date();
+      const cart = await tx.carts.findFirst({
+        where: {
+          id: cartId,
+          status: 'ACTIVE',
+          OR: [{ expires_at: null }, { expires_at: { gt: pricedAt } }],
+        },
+        select: { id: true },
+      });
+      if (!cart)
+        throw new ConflictException(
+          'The cart has expired or is no longer active',
+        );
       const pricedDrafts = await Promise.all(
         params.selectedDrafts.map((draft) =>
           priceDraftForCheckout(tx, draft, pricedAt),
@@ -206,6 +239,7 @@ export class PrismaOrderingOrdersDelegate {
       const converted = await tx.ring_design_drafts.updateMany({
         where: {
           status: 'IN_CART',
+          cart_id: cartId,
           OR: params.selectedDrafts.map((draft) => ({
             id: draft.id,
             updated_at: draft.updatedAt,
@@ -364,6 +398,14 @@ export class PrismaOrderingOrdersDelegate {
         where: { id: order.id },
         data: { current_quote_id: quote.id },
       });
+      if (updatedOrder.status === 'AWAITING_P1') {
+        await scheduleOrderPaymentAction(
+          tx,
+          order.id,
+          'AWAITING_P1',
+          new Date(order.created_at.getTime() + P1_PAYMENT_WINDOW_MS),
+        );
+      }
 
       if (
         !(await setCertifiedGemstoneAssignments(
@@ -433,6 +475,7 @@ export class PrismaOrderingOrdersDelegate {
         take,
         orderBy: { created_at: 'desc' },
         include: {
+          order_cancellation_requests: LATEST_ORDER_CANCELLATION,
           quotes_orders_current_quote_idToquotes: true,
           _count: { select: { ring_items: true } },
         },
@@ -463,6 +506,7 @@ export class PrismaOrderingOrdersDelegate {
   }
 
   async listAdminOrders(params: {
+    orderIds?: string[];
     page?: number;
     limit?: number;
     status?: string;
@@ -480,8 +524,13 @@ export class PrismaOrderingOrdersDelegate {
     const skip = (page - 1) * limit;
 
     const where: Prisma.ordersWhereInput = {};
+    if (params.orderIds?.length) {
+      where.id = { in: params.orderIds };
+      where.fulfillment_mode = 'DELIVERY';
+      where.status = 'READY_FOR_HANDOVER';
+    }
     if (params.status) {
-      where.status = params.status;
+      where.AND = [{ status: params.status }];
     }
     if (params.search) {
       const search = params.search.trim();
@@ -553,6 +602,8 @@ export class PrismaOrderingOrdersDelegate {
       const current = await this.lockOrder(tx, params.orderId);
       assertValidOrderStatusTransition(current.status, params.targetStatus);
       if (params.targetStatus === 'CANCELLED') {
+        assertOrderCancellable(current.status);
+        await this.assertNoCancellationPayments(tx, params.orderId);
         await this.releaseOrderAllocations(tx, params.orderId);
       }
       return tx.orders.update({ where: { id: params.orderId }, data });
@@ -564,6 +615,28 @@ export class PrismaOrderingOrdersDelegate {
       status: updated.status,
       updatedAt: updated.updated_at,
     };
+  }
+
+  async qualifiesForMemoryContents(
+    ringItemId: string,
+    customerIdentityId: string,
+  ): Promise<boolean> {
+    const ring = await this.prisma.ring_items.findFirst({
+      where: {
+        id: ringItemId,
+        orders: { owner_customer_identity_id: customerIdentityId },
+        ring_item_versions_ring_items_current_version_idToring_item_versions: {
+          memory_enabled: true,
+          personalization_package: { in: ['FINGERPRINT', 'SOUNDWAVE'] },
+        },
+      },
+      select: { order_id: true },
+    });
+    if (!ring) return false;
+    const order = await this.findOrderPersonalizationContext(ring.order_id);
+    return Boolean(
+      order?.ownerCustomerIdentityId === customerIdentityId && order.p1Paid,
+    );
   }
 
   async findOrderPersonalizationContext(
@@ -672,6 +745,25 @@ export class PrismaOrderingOrdersDelegate {
     await releaseOrderStockLotAllocations(tx, ringItemIds);
   }
 
+  private async assertNoCancellationPayments(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ) {
+    if (
+      await tx.payment_transactions.findFirst({
+        where: {
+          order_id: orderId,
+          transaction_type: 'PAYMENT',
+          status: { in: ['PENDING', 'SUCCEEDED'] },
+        },
+        select: { id: true },
+      })
+    )
+      throw new ConflictException(
+        'Contact support to cancel an order with a confirmed or pending payment',
+      );
+  }
+
   async cancelOrder(
     orderId: string,
     reason?: string,
@@ -684,18 +776,7 @@ export class PrismaOrderingOrdersDelegate {
     const updated = await this.prisma.$transaction(async (tx) => {
       const order = await this.lockOrder(tx, orderId);
       assertOrderCancellable(order.status);
-      const payment = await tx.payment_transactions.findFirst({
-        where: {
-          order_id: orderId,
-          transaction_type: 'PAYMENT',
-          status: 'SUCCEEDED',
-        },
-        select: { id: true },
-      });
-      if (payment)
-        throw new ConflictException(
-          'Contact support to cancel an order with a confirmed payment',
-        );
+      await this.assertNoCancellationPayments(tx, orderId);
       await this.releaseOrderAllocations(tx, orderId);
       return tx.orders.update({
         where: { id: orderId },

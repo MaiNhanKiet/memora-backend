@@ -5,6 +5,49 @@ import {
   ApiParam,
   ApiResponse,
 } from '@nestjs/swagger';
+import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import { TemplateResponseDto } from '../../browse/dto/catalog-response.dto';
+
+export function ApiListAdminTemplatesDocs() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary: 'List ring templates for catalog administration',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. Omitting status includes DRAFT, ACTIVE and ARCHIVED templates.',
+    }),
+    ApiSuccessResponse({
+      type: TemplateResponseDto,
+      isArray: true,
+      paginated: true,
+      description: 'Paginated ring templates',
+    }),
+    ApiResponse({
+      status: 403,
+      description: 'Catalog management permission is required',
+    }),
+  );
+}
+
+export function ApiGetAdminTemplateDocs() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary: 'Get a ring template in any status',
+      description: 'Requires CATALOG_TEMPLATE_MANAGE.',
+    }),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiSuccessResponse({
+      type: TemplateResponseDto,
+      description: 'Ring template details',
+    }),
+    ApiResponse({
+      status: 403,
+      description: 'Catalog management permission is required',
+    }),
+    ApiResponse({ status: 404, description: 'Template not found' }),
+  );
+}
 
 export function ApiCreateTemplateDocs() {
   return applyDecorators(

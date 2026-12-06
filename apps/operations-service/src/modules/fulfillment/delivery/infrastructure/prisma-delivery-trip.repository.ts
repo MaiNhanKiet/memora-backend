@@ -1,0 +1,2006 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
+import type {
+  DeliveryTripStopSummary,
+  DeliveryTripSummary,
+} from '@app/contracts';
+import type { Prisma } from '../../../../../generated/prisma/client';
+import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import {
+  DELIVERY_FEASIBILITY,
+  readDeliveryPoint,
+  type DeliveryFeasibility,
+} from '../../appointments/application/delivery-feasibility.port';
+import { DeliveryQrSigner } from '../application/delivery-qr-signer';
+import {
+  OBJECT_STORAGE_PORT,
+  type ObjectStoragePort,
+} from '../../../shared/object-storage/object-storage.port';
+import {
+  activeHandoverRecovery,
+  HANDOVER_DAMAGE_EXCEPTION,
+  type HandoverRecoveryTarget,
+  requireDispatchUnblocked,
+  requireHandoverUnblocked,
+} from '../../handover/infrastructure/handover-recovery-events';
+import type {
+  ActAsShipper,
+  DeliveryTripRepository,
+  DraftDeliveryTrip,
+  ManagedDeliveryTrip,
+  PublishDeliveryTrip,
+  QualifiedDeliveryTrip,
+  RecordDeliveryCustody,
+  SetDraftTripManifest,
+} from '../application/delivery-trip.repository';
+
+const TRIP_INCLUDE = {
+  stops: {
+    where: { removed_at: null },
+    orderBy: { stop_sequence: 'asc' },
+  },
+} satisfies Prisma.delivery_tripsInclude;
+
+const CUSTODY_TRANSITIONS = {
+  STORE_RELEASE: {
+    from: ['ASSIGNED'],
+    to: 'READY_FOR_PICKUP',
+    trip: 'PUBLISHED',
+  },
+  STAFF_RECEIVE: {
+    from: ['READY_FOR_PICKUP'],
+    to: 'PICKED_UP',
+    trip: 'PUBLISHED',
+  },
+  STORE_RETURN_RECEIVE: {
+    from: ['DELIVERY_FAILED', 'RETURN_TO_STORE'],
+    to: 'RETURNED_TO_STORE',
+    trip: 'IN_PROGRESS',
+  },
+};
+
+type TripRow = Prisma.delivery_tripsGetPayload<{
+  include: typeof TRIP_INCLUDE;
+}>;
+
+type DispatchStop = Prisma.delivery_trip_stopsGetPayload<{
+  include: { trip: true; delivery: true };
+}>;
+
+function toSummary(trip: TripRow): DeliveryTripSummary {
+  return {
+    tripId: trip.id,
+    date: trip.trip_date.toISOString().slice(0, 10),
+    shipperId: trip.shipper_user_id,
+    capacity: trip.capacity,
+    status: trip.status,
+    revision: trip.revision,
+    stops: trip.stops
+      .filter(() => trip.status !== 'CANCELLED')
+      .map((stop) => ({
+        deliveryId: stop.delivery_id,
+        sequence: stop.stop_sequence,
+        packageCode: stop.package_code,
+        sealCode: stop.seal_code,
+        windowStart: stop.window_start?.toISOString(),
+        windowEnd: stop.window_end?.toISOString(),
+      })),
+  };
+}
+
+function jsonObject(
+  value: Prisma.JsonValue | undefined,
+): Prisma.JsonObject | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value
+    : undefined;
+}
+
+function vietnamDay(value: Date) {
+  return new Date(value.getTime() + 7 * 60 * 60_000).toISOString().slice(0, 10);
+}
+
+function windowNoticeKey(
+  tripId: string,
+  appointmentId: string,
+  stopId: string,
+) {
+  return `DELIVERY_REMINDER_D1:${tripId}:${appointmentId}:${stopId}`;
+}
+
+@Injectable()
+export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
+    private readonly qr: DeliveryQrSigner,
+    @Inject(OBJECT_STORAGE_PORT) private readonly storage: ObjectStoragePort,
+  ) {}
+
+  async list(from: Date, to: Date, shipperId?: string) {
+    const trips = await this.prisma.delivery_trips.findMany({
+      where: {
+        trip_date: { gte: from, lte: to },
+        ...(shipperId
+          ? { shipper_user_id: shipperId, status: { not: 'CANCELLED' } }
+          : {}),
+      },
+      orderBy: [{ trip_date: 'asc' }, { id: 'asc' }],
+      include: TRIP_INCLUDE,
+    });
+
+    if (!trips.length) return [];
+    const events = await this.prisma.fulfillment_events.findMany({
+      where: {
+        OR: trips.map(({ id }) => ({
+          payload_json: { path: ['tripId'], equals: id },
+        })),
+        event_type: {
+          in: [
+            'REPORT_INCIDENT',
+            'DISPATCH_EXCEPTION',
+            'DELIVERY_REMINDER_D1',
+            'DELIVERY_ETA',
+            'DELIVERY_ETA_RECALCULATE',
+          ],
+        },
+      },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    });
+    return Promise.all(
+      trips.map(async (trip) => {
+        const summary = toSummary(trip);
+        const history = events.filter(
+          (event) => jsonObject(event.payload_json)?.tripId === trip.id,
+        );
+        const source = history.find(
+          ({ event_type }) => event_type === 'DELIVERY_ETA_RECALCULATE',
+        );
+        const stops = summary.stops?.map(
+          (stop, index): DeliveryTripStopSummary => {
+            const stopId = trip.stops[index].id;
+            const window = history.find(
+              (row) =>
+                row.event_type === 'DELIVERY_REMINDER_D1' &&
+                jsonObject(row.payload_json)?.stopId === stopId,
+            );
+            const windowDetails = jsonObject(window?.payload_json);
+            const eta =
+              trip.status === 'IN_PROGRESS' &&
+              history.find(
+                (row) =>
+                  row.event_type === 'DELIVERY_ETA' &&
+                  jsonObject(row.payload_json)?.stopId === stopId &&
+                  jsonObject(row.payload_json)?.sourceId === source?.id,
+              );
+            const arrival = eta
+              ? jsonObject(eta.payload_json)?.estimatedArrivalAt
+              : undefined;
+            return {
+              ...stop,
+              ...(window && {
+                windowEmailStatus: windowDetails?.sentAt
+                  ? 'SENT'
+                  : windowDetails?.emailFailed
+                    ? 'FAILED'
+                    : 'PENDING',
+              }),
+              ...(eta &&
+                typeof arrival === 'string' && {
+                  estimatedArrivalAt: arrival,
+                  etaUpdatedAt: eta.created_at.toISOString(),
+                }),
+            };
+          },
+        );
+        const incidents = await Promise.all(
+          history
+            .filter((event) =>
+              ['REPORT_INCIDENT', 'DISPATCH_EXCEPTION'].includes(
+                event.event_type,
+              ),
+            )
+            .map(async (row) => {
+              const saved = jsonObject(row.payload_json);
+              const note = saved?.reason ?? saved?.note;
+              const evidence = jsonObject(saved?.evidence);
+              const evidenceUrl =
+                !shipperId &&
+                typeof evidence?.key === 'string' &&
+                typeof evidence?.contentType === 'string'
+                  ? (
+                      await this.storage
+                        .presignGet(evidence.key, {
+                          contentType: evidence.contentType,
+                          expiresInSeconds: 300,
+                        })
+                        .catch(() => undefined)
+                    )?.url
+                  : undefined;
+              return {
+                incidentId: row.id,
+                type: row.event_type,
+                deliveryId: row.delivery_id ?? undefined,
+                reason: typeof note === 'string' ? note : undefined,
+                reportedAt: row.created_at.toISOString(),
+                evidenceUrl,
+                issueCode:
+                  typeof saved?.issueCode === 'string'
+                    ? saved.issueCode
+                    : undefined,
+                recoveryId:
+                  !shipperId && typeof saved?.recoveryId === 'string'
+                    ? saved.recoveryId
+                    : undefined,
+                productionExceptionIds:
+                  !shipperId && Array.isArray(saved?.productionExceptionIds)
+                    ? saved.productionExceptionIds.filter(
+                        (id) => typeof id === 'string',
+                      )
+                    : undefined,
+                ringItemIds:
+                  !shipperId &&
+                  typeof saved?.ringItemIdsKey === 'string' &&
+                  saved.ringItemIdsKey.length
+                    ? saved.ringItemIdsKey.split(',')
+                    : undefined,
+              };
+            }),
+        );
+        return { ...summary, stops, incidents };
+      }),
+    );
+  }
+
+  async getPublicationContext(tripId: string) {
+    const trip = await this.prisma.delivery_trips.findUnique({
+      where: { id: tripId },
+      include: {
+        stops: {
+          where: { removed_at: null },
+          orderBy: { stop_sequence: 'asc' },
+          include: { delivery: { select: { order_id: true } } },
+        },
+      },
+    });
+    if (!trip) throw new NotFoundException('Delivery trip not found');
+    return {
+      trip: toSummary(trip),
+      orderIds: trip.stops.map((stop) => stop.delivery.order_id),
+    };
+  }
+
+  async getAutomaticTripPlanInput(tripId: string) {
+    const trip = await this.prisma.delivery_trips.findUnique({
+      where: { id: tripId },
+      select: { trip_date: true },
+    });
+    if (!trip) throw new NotFoundException('Delivery trip not found');
+    const [roster, candidates] = await Promise.all([
+      this.prisma.delivery_trips.findMany({
+        where: {
+          trip_date: trip.trip_date,
+          status: 'DRAFT',
+          stops: { none: { removed_at: null } },
+        },
+        select: { id: true, capacity: true },
+        orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+      }),
+      this.prisma.$queryRaw<
+        { orderId: string; deliveryId: string | null; snapshot: unknown }[]
+      >`
+        SELECT slot.order_id AS "orderId", latest.id AS "deliveryId", slot.delivery_snapshot_json AS snapshot
+        FROM fulfillment.appointments slot
+        JOIN fulfillment.fulfillment_events gate ON gate.appointment_id = slot.id
+          AND gate.event_type = 'DELIVERY_PAYMENT_CUTOFF' AND gate.processed_at IS NOT NULL
+          AND gate.payload_json->>'outcome' = 'PAID_IN_TIME'
+        LEFT JOIN LATERAL (
+          SELECT attempts.id, attempts.status FROM fulfillment.deliveries attempts
+          WHERE attempts.order_id = slot.order_id AND attempts.claim_id IS NULL
+          ORDER BY attempts.attempt_no DESC LIMIT 1
+        ) latest ON true
+        WHERE slot.mode = 'DELIVERY' AND slot.status = 'SCHEDULED'
+          AND slot.scheduled_date = ${trip.trip_date.toISOString().slice(0, 10)}::date
+          AND (latest.id IS NULL OR latest.status = 'CREATED')
+        ORDER BY slot.created_at, slot.id
+      `,
+    ]);
+    return {
+      roster: roster.map(({ id, capacity }) => ({ tripId: id, capacity })),
+      candidates: candidates.flatMap(({ orderId, deliveryId, snapshot }) => {
+        const point = readDeliveryPoint(snapshot);
+        return point
+          ? [{ orderId, deliveryId: deliveryId ?? undefined, point }]
+          : [];
+      }),
+    };
+  }
+
+  async getPreviewCandidates(date: Date) {
+    const appointments = await this.prisma.appointments.findMany({
+      where: { scheduled_date: date, mode: 'DELIVERY', status: 'SCHEDULED' },
+      select: { order_id: true, delivery_snapshot_json: true },
+      orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+    });
+    return appointments.flatMap((appointment) => {
+      const point = readDeliveryPoint(appointment.delivery_snapshot_json);
+      return point ? [{ orderId: appointment.order_id, point }] : [];
+    });
+  }
+
+  async recordCustody(input: RecordDeliveryCustody) {
+    const evidence = await this.storeDispatchEvidence(input);
+    return this.prisma.$transaction(async (tx) => {
+      const reference = await tx.deliveries.findUnique({
+        where: { id: input.deliveryId },
+        select: { order_id: true },
+      });
+      if (!reference) throw new NotFoundException('Delivery not found');
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${reference.order_id}::uuid::text, 0))`;
+      const bookedStop = await tx.delivery_trip_stops.findFirst({
+        where: { delivery_id: input.deliveryId, removed_at: null },
+        select: { trip_id: true },
+      });
+      if (!bookedStop)
+        throw new NotFoundException('Delivery is outside an active manifest');
+      await tx.$queryRaw`SELECT id FROM fulfillment.delivery_trips WHERE id = ${bookedStop.trip_id}::uuid FOR UPDATE`;
+      const stop = await tx.delivery_trip_stops.findFirst({
+        where: {
+          delivery_id: input.deliveryId,
+          trip_id: bookedStop.trip_id,
+          removed_at: null,
+        },
+        include: { trip: true, delivery: true },
+      });
+      if (!stop || stop.delivery.claim_id)
+        throw new NotFoundException(
+          'Sales delivery is outside an active manifest',
+        );
+      if (
+        input.action === 'STAFF_RECEIVE' &&
+        (stop.trip.shipper_user_id !== input.actorId ||
+          stop.delivery.assigned_delivery_staff_id !== input.actorId)
+      )
+        throw new ForbiddenException(
+          'Only the assigned shipper can receive this package',
+        );
+
+      const dedupeKey = `delivery-custody:${input.deliveryId}:${input.requestId}`;
+
+      const existing = await tx.fulfillment_events.findUnique({
+        where: { dedupe_key: dedupeKey },
+      });
+      const proof = {
+        action: input.action,
+        actorId: input.actorId,
+        tripRevision: input.expectedRevision,
+        packageCode: input.packageCode,
+        sealCode: input.sealCode,
+        condition: input.condition,
+        tripId: stop.trip_id,
+      };
+      if (input.action === 'REPORT_DISPATCH_EXCEPTION')
+        return this.reportDispatchException(
+          tx,
+          input,
+          stop,
+          dedupeKey,
+          proof,
+          existing,
+          evidence,
+        );
+      const transition = CUSTODY_TRANSITIONS[input.action];
+      if (existing) {
+        const saved = existing.payload_json;
+        if (
+          saved === null ||
+          typeof saved !== 'object' ||
+          Array.isArray(saved) ||
+          Object.entries(proof).some(([key, value]) => saved[key] !== value)
+        )
+          throw new ConflictException(
+            'The same custody request has different data',
+          );
+        return {
+          deliveryId: input.deliveryId,
+          status: transition.to,
+          recordedAt: existing.created_at.toISOString(),
+        };
+      }
+      const sealMatches =
+        input.sealCode === stop.seal_code ||
+        (input.action === 'STORE_RETURN_RECEIVE' &&
+          (await this.isReportedReturnSeal(tx, stop, input.sealCode)));
+      if (
+        stop.trip.revision !== input.expectedRevision ||
+        (stop.trip.status !== transition.trip &&
+          !(
+            input.action === 'STORE_RETURN_RECEIVE' &&
+            stop.trip.status === 'PUBLISHED'
+          )) ||
+        !transition.from.includes(stop.delivery.status) ||
+        input.packageCode !== stop.package_code ||
+        !sealMatches ||
+        (input.action !== 'STORE_RETURN_RECEIVE' &&
+          input.condition !== 'INTACT')
+      ) {
+        throw new ConflictException(
+          'Custody action does not match the current trip, package or seal',
+        );
+      }
+      if (input.action !== 'STORE_RETURN_RECEIVE') {
+        await requireHandoverUnblocked(tx, reference.order_id);
+        await requireDispatchUnblocked(tx, stop.delivery_id, stop.trip_id);
+      }
+      const now = new Date();
+      await tx.deliveries.update({
+        where: { id: stop.delivery_id },
+        data: {
+          status: transition.to,
+          updated_at: now,
+          ...(input.action === 'STAFF_RECEIVE' && { picked_up_at: now }),
+        },
+      });
+      await tx.fulfillment_events.create({
+        data: {
+          order_id: reference.order_id,
+          delivery_id: stop.delivery_id,
+          event_type: input.action,
+          dedupe_key: dedupeKey,
+          payload_json: { ...proof, expectedSealCode: stop.seal_code },
+          created_at: now,
+          processed_at: now,
+        },
+      });
+      if (input.action === 'STORE_RETURN_RECEIVE')
+        await tx.fulfillment_events.updateMany({
+          where: {
+            delivery_id: stop.delivery_id,
+            event_type: 'DISPATCH_EXCEPTION',
+            processed_at: null,
+            payload_json: { path: ['tripId'], equals: stop.trip_id },
+          },
+          data: { processed_at: now },
+        });
+      if (
+        input.action === 'STORE_RETURN_RECEIVE' &&
+        stop.delivery.attempt_no === 2
+      ) {
+        const failure = await tx.fulfillment_events.findFirst({
+          where: {
+            delivery_id: stop.delivery_id,
+            event_type: 'DELIVERY_FAILED_ATTEMPT',
+          },
+          select: { id: true },
+        });
+        if (failure) {
+          await tx.appointments.updateMany({
+            where: {
+              order_id: reference.order_id,
+              mode: 'DELIVERY',
+              status: 'SCHEDULED',
+            },
+            data: { status: 'CANCELLED' },
+          });
+          await tx.fulfillment_events.createMany({
+            data: ['DELIVERY_PICKUP_PENDING', 'DELIVERY_PICKUP_READY'].map(
+              (eventType) => ({
+                order_id: reference.order_id,
+                delivery_id: stop.delivery_id,
+                event_type: eventType,
+                dedupe_key: eventType + ':' + stop.delivery_id,
+                due_at: now,
+              }),
+            ),
+          });
+        }
+      }
+      return {
+        deliveryId: input.deliveryId,
+        status: transition.to,
+        recordedAt: now.toISOString(),
+      };
+    });
+  }
+
+  private async isReportedReturnSeal(
+    tx: Prisma.TransactionClient,
+    stop: DispatchStop,
+    observedSeal: string,
+  ) {
+    if (stop.delivery.status !== 'RETURN_TO_STORE') return false;
+    const events = await tx.fulfillment_events.findMany({
+      where: {
+        delivery_id: stop.delivery_id,
+        event_type: 'DELIVERY_OPERATIONAL_RETURN',
+        payload_json: { path: ['tripId'], equals: stop.trip_id },
+      },
+      select: { payload_json: true },
+    });
+    const ids = events.flatMap(({ payload_json }) => {
+      const id = jsonObject(payload_json)?.incidentId;
+      return typeof id === 'string' ? [id] : [];
+    });
+    const incidents = await tx.fulfillment_events.findMany({
+      where: {
+        id: { in: ids },
+        event_type: 'DISPATCH_EXCEPTION',
+        processed_at: null,
+      },
+      select: { payload_json: true },
+    });
+    return incidents.some(({ payload_json }) => {
+      const report = jsonObject(payload_json);
+      return (
+        report?.issueCode === 'SEAL_MISMATCH' &&
+        report.packageCode === stop.package_code &&
+        report.sealCode === observedSeal
+      );
+    });
+  }
+
+  private async storeDispatchEvidence(input: RecordDeliveryCustody) {
+    if (!input.evidenceBytes?.length) return undefined;
+    const file = Buffer.from(input.evidenceBytes);
+    const contentType = input.evidenceContentType;
+    const valid =
+      (contentType === 'image/jpeg' &&
+        file.subarray(0, 3).equals(Buffer.from([255, 216, 255]))) ||
+      (contentType === 'image/png' &&
+        file
+          .subarray(0, 8)
+          .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) ||
+      (contentType === 'image/webp' &&
+        file.subarray(0, 4).toString() === 'RIFF' &&
+        file.subarray(8, 12).toString() === 'WEBP');
+    if (!valid || !contentType || file.length > 3 * 1024 * 1024)
+      throw new BadRequestException(
+        'Dispatch evidence must be a JPEG, PNG or WebP up to 3 MB',
+      );
+    const stop = await this.prisma.delivery_trip_stops.findFirst({
+      where: { delivery_id: input.deliveryId, removed_at: null },
+      include: { trip: true, delivery: true },
+    });
+    if (!stop || stop.delivery.claim_id)
+      throw new NotFoundException(
+        'Sales delivery is outside an active manifest',
+      );
+    this.assertReporterScope(input, stop);
+    const checksum = createHash('sha256').update(file).digest('hex');
+    const key = [
+      'fulfillment',
+      'dispatch-evidence',
+      input.deliveryId,
+      input.requestId,
+      checksum,
+    ].join('/');
+    await this.storage.putObject(key, file, checksum, contentType);
+    return { key, contentType, checksum };
+  }
+
+  private assertReporterScope(
+    input: RecordDeliveryCustody,
+    stop: DispatchStop,
+  ) {
+    if (input.reporterScope === 'SHIPPER') {
+      if (
+        stop.trip.shipper_user_id !== input.actorId ||
+        stop.delivery.assigned_delivery_staff_id !== input.actorId
+      )
+        throw new ForbiddenException(
+          'Only the assigned shipper may report this delivery exception',
+        );
+    } else if (input.reporterScope !== 'STORE') {
+      throw new ForbiddenException(
+        'Dispatch permission is required to report this delivery exception',
+      );
+    }
+  }
+
+  private async reportDispatchException(
+    tx: Prisma.TransactionClient,
+    input: RecordDeliveryCustody,
+    stop: DispatchStop,
+    dedupeKey: string,
+    custody: Prisma.InputJsonObject,
+    existing: {
+      id: string;
+      payload_json: Prisma.JsonValue;
+      created_at: Date;
+    } | null,
+    evidence?: { key: string; contentType: string; checksum: string },
+  ) {
+    this.assertReporterScope(input, stop);
+    const proof = {
+      ...custody,
+      issueCode: input.issueCode ?? null,
+      note: input.note ?? null,
+      reporterScope: input.reporterScope ?? null,
+      ringItemIdsKey: input.ringItemIds?.join(',') ?? '',
+      evidenceChecksum: evidence?.checksum ?? null,
+      ...(evidence && { evidence }),
+    };
+    if (existing) {
+      const saved = jsonObject(existing.payload_json);
+      if (
+        !saved ||
+        Object.entries(proof).some(
+          ([key, value]) => key !== 'evidence' && saved[key] !== value,
+        )
+      )
+        throw new ConflictException(
+          'The same custody request has different data',
+        );
+      return {
+        deliveryId: input.deliveryId,
+        status: 'DISPATCH_EXCEPTION_RECORDED',
+        recordedAt: existing.created_at.toISOString(),
+        exceptionId: existing.id,
+        recoveryId:
+          typeof saved.recoveryId === 'string' ? saved.recoveryId : undefined,
+        productionExceptionIds: Array.isArray(saved.productionExceptionIds)
+          ? saved.productionExceptionIds.filter((id) => typeof id === 'string')
+          : undefined,
+      };
+    }
+    const allowedStatuses =
+      input.reporterScope === 'SHIPPER'
+        ? ['READY_FOR_PICKUP', 'PICKED_UP', 'OUT_FOR_DELIVERY']
+        : [
+            'ASSIGNED',
+            'READY_FOR_PICKUP',
+            'RETURN_TO_STORE',
+            'RETURNED_TO_STORE',
+          ];
+    if (
+      stop.trip.revision !== input.expectedRevision ||
+      !['PUBLISHED', 'IN_PROGRESS'].includes(stop.trip.status) ||
+      !allowedStatuses.includes(stop.delivery.status) ||
+      stop.delivery.handover_record_id
+    )
+      throw new ConflictException(
+        'The dispatch exception does not match current custody',
+      );
+    const isRingIssue =
+      input.issueCode === 'RING_MISSING' || input.issueCode === 'RING_DAMAGED';
+    if (!isRingIssue)
+      await requireDispatchUnblocked(tx, stop.delivery_id, stop.trip_id);
+    const now = new Date();
+    const reportId = randomUUID();
+    const recovery = isRingIssue
+      ? await this.openHandoverRecovery(tx, stop, input, reportId, now)
+      : undefined;
+    const saved = await tx.fulfillment_events.create({
+      data: {
+        order_id: stop.delivery.order_id,
+        delivery_id: stop.delivery_id,
+        id: reportId,
+        event_type: 'DISPATCH_EXCEPTION',
+        dedupe_key: dedupeKey,
+        payload_json: { ...proof, ...recovery },
+        created_at: now,
+        ...(stop.delivery.status === 'RETURNED_TO_STORE' && {
+          processed_at: now,
+        }),
+      },
+    });
+    await this.revokeDeliverySessions(tx, [stop.delivery.handover_session_id]);
+    return {
+      deliveryId: input.deliveryId,
+      status: 'DISPATCH_EXCEPTION_RECORDED',
+      recordedAt: now.toISOString(),
+      exceptionId: saved.id,
+      ...recovery,
+    };
+  }
+
+  private async openHandoverRecovery(
+    tx: Prisma.TransactionClient,
+    stop: DispatchStop,
+    input: RecordDeliveryCustody,
+    reportId: string,
+    now: Date,
+  ) {
+    const orderId = stop.delivery.order_id;
+    if (await activeHandoverRecovery(tx, orderId))
+      throw new ConflictException(
+        'There is already an open ring exception for this order',
+      );
+    const receipt = await tx.handover_records.findFirst({
+      where: { order_id: orderId, claim_id: null, handover_scope: 'ORDER' },
+      select: { id: true },
+    });
+    if (receipt)
+      throw new ConflictException('The sale handover is already complete');
+    const lock = await tx.design_locks.findFirst({
+      where: { order_id: orderId, status: 'ACTIVE' },
+      include: { design_lock_items: true },
+    });
+    if (!lock)
+      throw new ConflictException('The confirmed ring versions are missing');
+    const targets: HandoverRecoveryTarget[] = [];
+    for (const ringItemId of input.ringItemIds ?? []) {
+      const item = lock.design_lock_items.find(
+        (entry) => entry.ring_item_id === ringItemId,
+      );
+      if (!item)
+        throw new ConflictException(
+          'The ring does not belong to the confirmed order',
+        );
+      const qc = await tx.qc_results.findFirst({
+        where: {
+          ring_item_id: ringItemId,
+          claim_id: null,
+          qc_type: 'FINAL',
+          work_orders: {
+            order_id: orderId,
+            ring_item_id: ringItemId,
+            claim_id: null,
+            status: 'COMPLETED',
+            production_packages: {
+              design_lock_id: lock.id,
+              ring_item_version_id: item.ring_item_version_id,
+              status: 'CURRENT',
+            },
+          },
+        },
+        orderBy: [{ inspected_at: 'desc' }, { id: 'desc' }],
+        select: {
+          id: true,
+          result: true,
+          disposition: true,
+          work_order_id: true,
+          production_attempt_id: true,
+        },
+      });
+      if (!qc?.work_order_id || qc.result !== 'PASS' || qc.disposition !== null)
+        throw new ConflictException(
+          'The ring does not have a current passed Final QC',
+        );
+      const exception = await tx.production_exceptions.create({
+        data: {
+          exception_type: HANDOVER_DAMAGE_EXCEPTION,
+          work_order_id: qc.work_order_id,
+          production_attempt_id: qc.production_attempt_id,
+          requested_by_user_id: input.actorId,
+          reason: input.note ?? '',
+        },
+        select: { id: true },
+      });
+      targets.push({
+        exceptionId: exception.id,
+        ringItemId,
+        ringItemVersionId: item.ring_item_version_id,
+        priorQcId: qc.id,
+      });
+    }
+    const event = await tx.fulfillment_events.create({
+      data: {
+        order_id: orderId,
+        delivery_id: stop.delivery_id,
+        event_type: HANDOVER_DAMAGE_EXCEPTION,
+        dedupe_key: 'handover-damage:' + reportId,
+        created_at: now,
+        payload_json: {
+          targets: targets.map((target) => ({ ...target })),
+          tripId: stop.trip_id,
+          deliveryId: stop.delivery_id,
+          finalConfirmationId: lock.final_confirmation_id,
+        },
+      },
+    });
+    await tx.handover_sessions.updateMany({
+      where: {
+        order_id: orderId,
+        claim_id: null,
+        status: { in: ['CREATED', 'VERIFIED'] },
+      },
+      data: { status: 'CANCELLED' },
+    });
+    return {
+      recoveryId: event.id,
+      productionExceptionIds: targets.map((target) => target.exceptionId),
+    };
+  }
+
+  async actAsShipper(input: ActAsShipper) {
+    const snapshot = await this.getPublicationContext(input.tripId);
+    if (snapshot.trip.shipperId !== input.actorId)
+      throw new NotFoundException('Delivery trip not found');
+    return this.prisma.$transaction(async (tx) => {
+      for (const orderId of [...snapshot.orderIds].sort()) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${orderId}::uuid::text, 0))`;
+      }
+      await tx.$queryRaw`SELECT id FROM fulfillment.delivery_trips WHERE id = ${input.tripId}::uuid FOR UPDATE`;
+      const trip = await tx.delivery_trips.findUniqueOrThrow({
+        where: { id: input.tripId },
+        include: TRIP_INCLUDE,
+      });
+      const dedupeKey = `delivery-trip-action:${trip.id}:${input.requestId}`;
+      const existing = await tx.fulfillment_events.findUnique({
+        where: { dedupe_key: dedupeKey },
+      });
+      if (existing) {
+        const saved = existing.payload_json;
+        if (
+          saved === null ||
+          typeof saved !== 'object' ||
+          Array.isArray(saved) ||
+          saved.action !== input.action ||
+          saved.reason !== (input.reason ?? null) ||
+          (saved.delayMinutes ?? null) !== (input.delayMinutes ?? null) ||
+          saved.expectedRevision !== input.expectedRevision ||
+          saved.actorId !== input.actorId
+        )
+          throw new ConflictException(
+            'The same trip action has different data',
+          );
+        return toSummary(trip);
+      }
+      if (
+        !trip.stops.length ||
+        trip.revision !== input.expectedRevision ||
+        !['PUBLISHED', 'IN_PROGRESS'].includes(trip.status)
+      )
+        throw new ConflictException('Delivery trip status or revision changed');
+
+      const now = new Date();
+      let summary = toSummary(trip);
+      if (input.action === 'REPORT_DELAY' && trip.status !== 'IN_PROGRESS')
+        throw new ConflictException('The trip is not active');
+      if (input.action === 'START_TRIP') {
+        const today = new Date(now.getTime() + 7 * 60 * 60_000)
+          .toISOString()
+          .slice(0, 10);
+        if (trip.status !== 'PUBLISHED' || summary.date !== today)
+          throw new ConflictException(
+            'The trip must be published for today before departure',
+          );
+        for (const stop of trip.stops)
+          await requireDispatchUnblocked(tx, stop.delivery_id, trip.id);
+        for (const orderId of snapshot.orderIds)
+          await requireHandoverUnblocked(tx, orderId);
+        const updatedDeliveries = await tx.deliveries.updateMany({
+          where: {
+            id: { in: trip.stops.map(({ delivery_id }) => delivery_id) },
+            status: 'PICKED_UP',
+            assigned_delivery_staff_id: input.actorId,
+          },
+          data: {
+            status: 'OUT_FOR_DELIVERY',
+            out_for_delivery_at: now,
+            updated_at: now,
+          },
+        });
+        if (updatedDeliveries.count !== trip.stops.length)
+          throw new ConflictException(
+            'The shipper has not received every package in the manifest',
+          );
+        const started = await tx.delivery_trips.update({
+          where: { id: trip.id },
+          data: {
+            status: 'IN_PROGRESS',
+            started_at: now,
+            updated_at: now,
+            revision: { increment: 1 },
+          },
+          include: TRIP_INCLUDE,
+        });
+        summary = toSummary(started);
+        const packages = await tx.deliveries.findMany({
+          where: {
+            id: { in: trip.stops.map(({ delivery_id }) => delivery_id) },
+          },
+          select: { id: true, order_id: true },
+        });
+        await tx.fulfillment_events.createMany({
+          data: packages.map((delivery) => ({
+            order_id: delivery.order_id,
+            delivery_id: delivery.id,
+            event_type: 'DELIVERY_DEPARTED_EMAIL',
+            dedupe_key: 'DELIVERY_DEPARTED_EMAIL:' + delivery.id,
+            due_at: now,
+            payload_json: { tripId: trip.id },
+          })),
+        });
+      }
+      if (trip.status === 'IN_PROGRESS' || input.action === 'START_TRIP')
+        await this.queueEta(
+          tx,
+          trip.id,
+          snapshot.orderIds[0],
+          input.requestId,
+          now,
+          input.delayMinutes,
+        );
+      await tx.fulfillment_events.create({
+        data: {
+          order_id: snapshot.orderIds[0],
+          event_type: input.action,
+          dedupe_key: dedupeKey,
+          processed_at: now,
+          payload_json: {
+            tripId: trip.id,
+            actorId: input.actorId,
+            action: input.action,
+            reason: input.reason ?? null,
+            delayMinutes: input.delayMinutes ?? null,
+            expectedRevision: input.expectedRevision,
+            revision: summary.revision,
+          },
+        },
+      });
+      return summary;
+    });
+  }
+
+  async actAsManager(input: ManagedDeliveryTrip) {
+    const snapshot = await this.getPublicationContext(input.tripId);
+    if (
+      input.action === 'SEND_DELIVERY_WINDOW' &&
+      snapshot.trip.status === 'DRAFT'
+    ) {
+      const draft = await this.prisma.delivery_trips.findUniqueOrThrow({
+        where: { id: input.tripId },
+        include: TRIP_INCLUDE,
+      });
+      const stops = await this.readPublicationStops(this.prisma, draft);
+      if (!stops.length || !(await this.routes.canFollow(stops)))
+        throw new ConflictException('The current manifest is not feasible');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      for (const orderId of [...snapshot.orderIds].sort()) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${orderId}::uuid::text, 0))`;
+      }
+      await tx.$queryRaw`SELECT id FROM fulfillment.delivery_trips WHERE id = ${input.tripId}::uuid FOR UPDATE`;
+      const trip = await tx.delivery_trips.findUniqueOrThrow({
+        where: { id: input.tripId },
+        include: TRIP_INCLUDE,
+      });
+      const dedupeKey = `managed-delivery-trip:${trip.id}:${input.requestId}`;
+      const command = {
+        action: input.action,
+        actorId: input.actorId,
+        tripId: trip.id,
+        expectedRevision: input.expectedRevision,
+        reason: input.reason ?? null,
+        incidentId: input.incidentId ?? null,
+        deliveryId: input.deliveryId ?? null,
+        chooseNewDate: input.chooseNewDate ?? null,
+      };
+      const previous = await tx.fulfillment_events.findUnique({
+        where: { dedupe_key: dedupeKey },
+      });
+      if (previous) {
+        const saved = jsonObject(previous.payload_json);
+        if (
+          !saved ||
+          Object.entries(command).some(([key, value]) => saved[key] !== value)
+        )
+          throw new ConflictException(
+            'The same trip action has different data',
+          );
+        return toSummary(trip);
+      }
+      if (
+        trip.revision !== input.expectedRevision ||
+        trip.revision !== snapshot.trip.revision
+      )
+        throw new ConflictException('The delivery trip changed');
+      if (!snapshot.orderIds[0])
+        throw new ConflictException('The manifest is empty');
+      const now = new Date();
+      if (input.action === 'SEND_DELIVERY_WINDOW') {
+        if (trip.status !== 'DRAFT')
+          throw new ConflictException(
+            'The delivery trip must still be a draft',
+          );
+        await this.prepareDeliveryWindows(tx, trip, now);
+      } else if (input.action === 'RESOLVE_INCIDENT') {
+        await this.resolveOperationalIncident(tx, trip, input.incidentId, now);
+        if (trip.status === 'IN_PROGRESS')
+          await this.queueEta(
+            tx,
+            trip.id,
+            snapshot.orderIds[0],
+            'incident:' + input.requestId,
+            now,
+          );
+      } else if (input.action === 'REQUEUE_DELIVERY') {
+        await this.requeueReturnedDelivery(tx, trip, input, now);
+      } else {
+        if (trip.status !== 'IN_PROGRESS')
+          throw new ConflictException('The trip is not active');
+        await this.queueEta(
+          tx,
+          trip.id,
+          snapshot.orderIds[0],
+          input.requestId,
+          now,
+        );
+      }
+      const updated =
+        input.action === 'SEND_DELIVERY_WINDOW' ||
+        input.action === 'REFRESH_ETA'
+          ? trip
+          : await tx.delivery_trips.update({
+              where: { id: trip.id },
+              data: { revision: { increment: 1 }, updated_at: now },
+              include: TRIP_INCLUDE,
+            });
+      await tx.fulfillment_events.create({
+        data: {
+          order_id: snapshot.orderIds[0],
+          event_type: input.action,
+          dedupe_key: dedupeKey,
+          processed_at: now,
+          payload_json: command,
+        },
+      });
+      return toSummary(updated);
+    });
+  }
+
+  private async prepareDeliveryWindows(
+    tx: Prisma.TransactionClient,
+    trip: TripRow,
+    now: Date,
+  ) {
+    const date = trip.trip_date.toISOString().slice(0, 10);
+    const today = vietnamDay(now);
+    const tomorrow = vietnamDay(new Date(now.getTime() + 86_400_000));
+    if (date !== today && date !== tomorrow)
+      throw new ConflictException(
+        'The window is sent on D-1 or when replanning today',
+      );
+    const stops = await this.readPublicationStops(tx, trip);
+    await tx.fulfillment_events.createMany({
+      data: stops.map((stop) => ({
+        order_id: stop.orderId,
+        appointment_id: stop.appointmentId,
+        event_type: 'DELIVERY_REMINDER_D1',
+        dedupe_key: windowNoticeKey(trip.id, stop.appointmentId, stop.stopId),
+        due_at: now,
+        payload_json: {
+          timeWindow: stop.timeWindow,
+          tripId: trip.id,
+          stopId: stop.stopId,
+          deliveryId: stop.deliveryId,
+        },
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  private async resolveOperationalIncident(
+    tx: Prisma.TransactionClient,
+    trip: TripRow,
+    incidentId: string | undefined,
+    now: Date,
+  ) {
+    if (!incidentId || !['IN_PROGRESS', 'PUBLISHED'].includes(trip.status))
+      throw new ConflictException('An active trip incident is required');
+    const incident = await tx.fulfillment_events.findFirst({
+      where: {
+        id: incidentId,
+        event_type: { in: ['REPORT_INCIDENT', 'DISPATCH_EXCEPTION'] },
+        payload_json: { path: ['tripId'], equals: trip.id },
+      },
+      select: {
+        id: true,
+        delivery_id: true,
+        processed_at: true,
+        event_type: true,
+      },
+    });
+    if (!incident) throw new NotFoundException('Delivery incident not found');
+    const affected = await tx.deliveries.findMany({
+      where: {
+        id: {
+          in: trip.stops.map((stop) => stop.delivery_id),
+          ...(incident.delivery_id && { equals: incident.delivery_id }),
+        },
+        status: {
+          in: ['ASSIGNED', 'READY_FOR_PICKUP', 'PICKED_UP', 'OUT_FOR_DELIVERY'],
+        },
+        handover_record_id: null,
+      },
+      select: {
+        id: true,
+        order_id: true,
+        handover_session_id: true,
+        status: true,
+      },
+    });
+    if (incident.event_type === 'DISPATCH_EXCEPTION' && incident.processed_at)
+      throw new ConflictException(
+        'The dispatch exception has already been cleared',
+      );
+    if (!affected.length)
+      throw new ConflictException('No outstanding packages match the incident');
+    await this.revokeDeliverySessions(
+      tx,
+      affected.map((record) => record.handover_session_id),
+    );
+    await tx.deliveries.updateMany({
+      where: { id: { in: affected.map((record) => record.id) } },
+      data: {
+        status: 'RETURN_TO_STORE',
+        handover_session_id: null,
+        updated_at: now,
+      },
+    });
+    await tx.fulfillment_events.createMany({
+      data: affected.map((record) => ({
+        order_id: record.order_id,
+        delivery_id: record.id,
+        event_type: 'DELIVERY_OPERATIONAL_RETURN',
+        dedupe_key: `operational-return:${incident.id}:${record.id}`,
+        processed_at: now,
+        payload_json: {
+          tripId: trip.id,
+          incidentId: incident.id,
+          previousStatus: record.status,
+        },
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  private async requeueReturnedDelivery(
+    tx: Prisma.TransactionClient,
+    trip: TripRow,
+    input: ManagedDeliveryTrip,
+    now: Date,
+  ) {
+    if (trip.status !== 'CLOSED' || !input.deliveryId)
+      throw new ConflictException(
+        'Reconcile and close the interrupted trip before replanning',
+      );
+    const stop = trip.stops.find((row) => row.delivery_id === input.deliveryId);
+    if (!stop)
+      throw new NotFoundException(
+        'Delivery is outside the reconciled manifest',
+      );
+    const delivery = await tx.deliveries.findUniqueOrThrow({
+      where: { id: stop.delivery_id },
+    });
+    const [incident, receipt] = await Promise.all([
+      tx.fulfillment_events.findFirst({
+        where: {
+          delivery_id: delivery.id,
+          event_type: 'DELIVERY_OPERATIONAL_RETURN',
+          payload_json: { path: ['tripId'], equals: trip.id },
+        },
+        select: { id: true, created_at: true },
+      }),
+      tx.fulfillment_events.findFirst({
+        where: {
+          delivery_id: delivery.id,
+          event_type: 'STORE_RETURN_RECEIVE',
+          payload_json: { path: ['tripId'], equals: trip.id },
+        },
+        select: { created_at: true },
+      }),
+    ]);
+    if (
+      delivery.status !== 'RETURNED_TO_STORE' ||
+      !incident ||
+      !receipt ||
+      receipt.created_at < incident.created_at
+    )
+      throw new ConflictException(
+        'Store custody must be verified for the interrupted delivery',
+      );
+    await requireHandoverUnblocked(tx, delivery.order_id);
+    const chooseNewDate = input.chooseNewDate === true;
+    if (
+      !chooseNewDate &&
+      trip.trip_date.toISOString().slice(0, 10) !== vietnamDay(now)
+    )
+      throw new ConflictException(
+        'The customer must choose a new delivery date',
+      );
+    await tx.delivery_trip_stops.update({
+      where: { id: stop.id },
+      data: { removed_at: now },
+    });
+    await tx.deliveries.update({
+      where: { id: delivery.id },
+      data: {
+        status: 'CREATED',
+        assigned_delivery_staff_id: null,
+        assigned_by_user_id: null,
+        assigned_at: null,
+        picked_up_at: null,
+        out_for_delivery_at: null,
+        handover_session_id: null,
+        ...(chooseNewDate && {
+          scheduled_date: null,
+          delivery_window_start: null,
+          delivery_window_end: null,
+        }),
+        updated_at: now,
+      },
+    });
+    if (chooseNewDate) {
+      await tx.appointments.updateMany({
+        where: {
+          order_id: delivery.order_id,
+          mode: 'DELIVERY',
+          status: 'SCHEDULED',
+        },
+        data: { status: 'SUPERSEDED' },
+      });
+      await tx.fulfillment_events.create({
+        data: {
+          order_id: delivery.order_id,
+          delivery_id: delivery.id,
+          event_type: 'DELIVERY_REBOOK_EMAIL',
+          dedupe_key: `DELIVERY_INCIDENT_REBOOK:${delivery.id}:${input.requestId}`,
+          due_at: now,
+          payload_json: { operationalRecovery: true },
+        },
+      });
+    }
+  }
+
+  private async revokeDeliverySessions(
+    tx: Prisma.TransactionClient,
+    ids: readonly (string | null)[],
+  ) {
+    await tx.handover_sessions.updateMany({
+      where: {
+        id: { in: ids.filter((id): id is string => id !== null) },
+        status: { in: ['CREATED', 'VERIFIED'] },
+      },
+      data: { status: 'CANCELLED' },
+    });
+  }
+
+  private async queueEta(
+    tx: Prisma.TransactionClient,
+    tripId: string,
+    orderId: string,
+    requestId: string,
+    now: Date,
+    delayMinutes?: number,
+  ) {
+    await tx.fulfillment_events.createMany({
+      data: [
+        {
+          order_id: orderId,
+          event_type: 'DELIVERY_ETA_RECALCULATE',
+          dedupe_key: `DELIVERY_ETA_RECALCULATE:${tripId}:${requestId}`,
+          due_at: now,
+          created_at: now,
+          payload_json: { tripId, delayMinutes: delayMinutes ?? null },
+        },
+      ],
+      skipDuplicates: true,
+    });
+  }
+
+  async publish(input: QualifiedDeliveryTrip) {
+    const snapshot = await this.getPublicationContext(input.tripId);
+    if (snapshot.trip.status === 'DRAFT') {
+      const draft = await this.prisma.delivery_trips.findUniqueOrThrow({
+        where: { id: input.tripId },
+        include: TRIP_INCLUDE,
+      });
+      if (
+        !(await this.routes.canFollow(
+          await this.readPublicationStops(this.prisma, draft),
+        ))
+      )
+        throw new ConflictException(
+          'The manifest sequence cannot be served and return to the Store in time',
+        );
+    }
+    return this.prisma.$transaction(
+      async (tx) => {
+        for (const orderId of [...snapshot.orderIds].sort()) {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${orderId}::uuid::text, 0))`;
+        }
+        await tx.$queryRaw`SELECT id FROM fulfillment.delivery_trips WHERE id = ${input.tripId}::uuid FOR UPDATE`;
+        const trip = await tx.delivery_trips.findUniqueOrThrow({
+          where: { id: input.tripId },
+          include: TRIP_INCLUDE,
+        });
+        const dedupeKey = `delivery-trip-published:${trip.id}:${input.requestId}`;
+        const previous = await tx.fulfillment_events.findUnique({
+          where: { dedupe_key: dedupeKey },
+        });
+        if (
+          previous &&
+          trip.status === 'PUBLISHED' &&
+          trip.revision === input.expectedRevision + 1
+        )
+          return toSummary(trip);
+        if (
+          trip.status !== 'DRAFT' ||
+          trip.revision !== input.expectedRevision ||
+          trip.revision !== snapshot.trip.revision ||
+          !trip.stops.length ||
+          trip.stops.length > trip.capacity
+        ) {
+          throw new ConflictException(
+            'The delivery trip changed or cannot be published',
+          );
+        }
+        const now = new Date();
+        const date = trip.trip_date.toISOString().slice(0, 10);
+        const today = new Date(now.getTime() + 7 * 60 * 60_000)
+          .toISOString()
+          .slice(0, 10);
+        if (date < today)
+          throw new ConflictException('The delivery trip date has passed');
+        const stops = await this.readPublicationStops(tx, trip);
+        for (const stop of stops) {
+          const notice = await tx.fulfillment_events.findUnique({
+            where: {
+              dedupe_key: windowNoticeKey(
+                trip.id,
+                stop.appointmentId,
+                stop.stopId,
+              ),
+            },
+            select: { id: true },
+          });
+          if (!notice)
+            throw new ConflictException(
+              'Send the current delivery window before publishing',
+            );
+          const verified = input.verifiedOrders?.get(stop.orderId);
+          const expiresAt = new Date(date + 'T' + stop.windowEnd + ':00+07:00');
+          if (!verified || expiresAt <= now || stop.existingSessionId)
+            throw new ConflictException(
+              'The delivery QR session cannot be opened for this manifest',
+            );
+          const sessionId = randomUUID();
+          const nonce = randomUUID();
+          const token = this.qr.issue({
+            ...verified,
+            orderId: stop.orderId,
+            deliveryId: stop.deliveryId,
+            appointmentId: stop.appointmentId,
+            sessionId,
+            recipientName: stop.recipientName,
+            expiresAt,
+            nonce,
+          });
+          await tx.handover_sessions.create({
+            data: {
+              id: sessionId,
+              order_id: stop.orderId,
+              appointment_id: stop.appointmentId,
+              handover_type: 'SALE_DELIVERY',
+              recipient_name: stop.recipientName,
+              recipient_phone: stop.recipientPhone,
+              qr_nonce: nonce,
+              token_hash: this.qr.hash(token),
+              expires_at: expiresAt,
+            },
+          });
+          await tx.deliveries.update({
+            where: { id: stop.deliveryId },
+            data: { handover_session_id: sessionId },
+          });
+        }
+        const updated = await tx.delivery_trips.update({
+          where: { id: trip.id },
+          data: {
+            status: 'PUBLISHED',
+            published_at: now,
+            updated_at: now,
+            revision: { increment: 1 },
+          },
+          include: TRIP_INCLUDE,
+        });
+        await tx.fulfillment_events.create({
+          data: {
+            order_id: snapshot.orderIds[0],
+            event_type: 'DELIVERY_TRIP_PUBLISHED',
+            dedupe_key: dedupeKey,
+            processed_at: now,
+            payload_json: {
+              tripId: trip.id,
+              actorId: input.actorId,
+              revision: updated.revision,
+            },
+          },
+        });
+        await tx.fulfillment_events.createMany({
+          data: [
+            {
+              order_id: snapshot.orderIds[0],
+              event_type: 'SHIPPER_TRIP_PUBLISHED',
+              dedupe_key: 'SHIPPER_TRIP_PUBLISHED:' + trip.id,
+              due_at: now,
+              payload_json: {
+                tripId: trip.id,
+                shipperUserId: trip.shipper_user_id,
+                tripDate: date,
+              },
+            },
+          ],
+        });
+        return toSummary(updated);
+      },
+      { timeout: 8000 },
+    );
+  }
+
+  async close(input: PublishDeliveryTrip) {
+    const snapshot = await this.getPublicationContext(input.tripId);
+    return this.prisma.$transaction(async (tx) => {
+      for (const orderId of [...snapshot.orderIds].sort()) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${orderId}::uuid::text, 0))`;
+      }
+      await tx.$queryRaw`SELECT id FROM fulfillment.delivery_trips WHERE id = ${input.tripId}::uuid FOR UPDATE`;
+      const trip = await tx.delivery_trips.findUniqueOrThrow({
+        where: { id: input.tripId },
+        include: TRIP_INCLUDE,
+      });
+      const dedupeKey = `delivery-trip-closed:${trip.id}:${input.requestId}`;
+      const previous = await tx.fulfillment_events.findUnique({
+        where: { dedupe_key: dedupeKey },
+      });
+      if (
+        previous &&
+        trip.status === 'CLOSED' &&
+        trip.revision === input.expectedRevision + 1
+      )
+        return toSummary(trip);
+      if (
+        !['IN_PROGRESS', 'PUBLISHED'].includes(trip.status) ||
+        trip.revision !== input.expectedRevision ||
+        !trip.stops.length
+      )
+        throw new ConflictException(
+          'Delivery trip status or revision does not permit closing',
+        );
+      const ids = trip.stops.map(({ delivery_id }) => delivery_id);
+      const reconciled = await tx.deliveries.count({
+        where: {
+          id: { in: ids },
+          OR: [
+            { status: 'DELIVERED', handover_record_id: { not: null } },
+            {
+              status: 'RETURNED_TO_STORE',
+              fulfillment_events: {
+                some: { event_type: 'STORE_RETURN_RECEIVE' },
+              },
+            },
+          ],
+        },
+      });
+      if (reconciled !== ids.length)
+        throw new ConflictException(
+          'Every package must be delivered or received back by the Store',
+        );
+      const now = new Date();
+      const closed = await tx.delivery_trips.update({
+        where: { id: trip.id },
+        data: {
+          status: 'CLOSED',
+          closed_at: now,
+          updated_at: now,
+          revision: { increment: 1 },
+        },
+        include: TRIP_INCLUDE,
+      });
+      await tx.fulfillment_events.create({
+        data: {
+          order_id: snapshot.orderIds[0],
+          event_type: 'DELIVERY_TRIP_CLOSED',
+          dedupe_key: dedupeKey,
+          processed_at: now,
+          payload_json: {
+            tripId: trip.id,
+            actorId: input.actorId,
+            revision: closed.revision,
+          },
+        },
+      });
+      return toSummary(closed);
+    });
+  }
+
+  async cancel(input: PublishDeliveryTrip & { reason?: string }) {
+    const snapshot = await this.getPublicationContext(input.tripId);
+    return this.prisma.$transaction(async (tx) => {
+      for (const orderId of [...snapshot.orderIds].sort()) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${orderId}::uuid::text, 0))`;
+      }
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'fulfillment:delivery-date:' + snapshot.trip.date}, 0))`;
+      await tx.$queryRaw`SELECT id FROM fulfillment.delivery_trips WHERE id = ${input.tripId}::uuid FOR UPDATE`;
+      const trip = await tx.delivery_trips.findUniqueOrThrow({
+        where: { id: input.tripId },
+        include: TRIP_INCLUDE,
+      });
+      if (
+        trip.status === 'CANCELLED' &&
+        trip.revision === input.expectedRevision + 1
+      )
+        return toSummary(trip);
+      if (
+        !['DRAFT', 'PUBLISHED'].includes(trip.status) ||
+        trip.revision !== input.expectedRevision ||
+        trip.revision !== snapshot.trip.revision
+      )
+        throw new ConflictException(
+          'Delivery trip status or revision does not permit cancellation',
+        );
+      const deliveries = await tx.deliveries.findMany({
+        where: { id: { in: trip.stops.map(({ delivery_id }) => delivery_id) } },
+        select: {
+          id: true,
+          order_id: true,
+          status: true,
+          handover_session_id: true,
+        },
+      });
+      if (
+        deliveries.some(
+          ({ status }) => !['ASSIGNED', 'CANCELLED'].includes(status),
+        )
+      )
+        throw new ConflictException(
+          'A package has already left the Store release workflow',
+        );
+      for (const delivery of deliveries) {
+        await requireDispatchUnblocked(tx, delivery.id, trip.id);
+        await requireHandoverUnblocked(tx, delivery.order_id);
+      }
+      if (trip.status === 'DRAFT') {
+        const [roster, bookings] = await Promise.all([
+          tx.delivery_trips.aggregate({
+            where: {
+              trip_date: trip.trip_date,
+              status: 'DRAFT',
+              id: { not: trip.id },
+            },
+            _sum: { capacity: true },
+          }),
+          tx.appointments.count({
+            where: {
+              scheduled_date: trip.trip_date,
+              mode: 'DELIVERY',
+              status: 'SCHEDULED',
+            },
+          }),
+        ]);
+        if (bookings > Math.floor((roster._sum.capacity ?? 0) * 0.85))
+          throw new ConflictException(
+            'Confirmed reservations need a replacement shipper before cancelling the draft',
+          );
+      }
+      const now = new Date();
+      const sessions = deliveries.flatMap(({ handover_session_id }) =>
+        handover_session_id ? [handover_session_id] : [],
+      );
+      await tx.handover_sessions.updateMany({
+        where: {
+          id: { in: sessions },
+          status: { in: ['CREATED', 'VERIFIED'] },
+        },
+        data: { status: 'CANCELLED' },
+      });
+      await tx.deliveries.updateMany({
+        where: { id: { in: deliveries.map(({ id }) => id) } },
+        data: { handover_session_id: null },
+      });
+      await tx.delivery_trip_stops.updateMany({
+        where: { trip_id: trip.id, removed_at: null },
+        data: { removed_at: now },
+      });
+      await tx.fulfillment_events.updateMany({
+        where: {
+          processed_at: null,
+          OR: [
+            { dedupe_key: { startsWith: `DELIVERY_REMINDER_D1:${trip.id}:` } },
+            { dedupe_key: 'SHIPPER_TRIP_PUBLISHED:' + trip.id },
+          ],
+        },
+        data: { processed_at: now },
+      });
+      const cancelled = await tx.delivery_trips.update({
+        where: { id: trip.id },
+        data: {
+          status: 'CANCELLED',
+          cancelled_at: now,
+          updated_at: now,
+          revision: { increment: 1 },
+        },
+        include: TRIP_INCLUDE,
+      });
+      if (deliveries[0])
+        await tx.fulfillment_events.create({
+          data: {
+            order_id: deliveries[0].order_id,
+            event_type: 'DELIVERY_TRIP_CANCELLED',
+            dedupe_key: `delivery-trip-cancelled:${trip.id}:${input.requestId}`,
+            processed_at: now,
+            payload_json: {
+              tripId: trip.id,
+              actorId: input.actorId,
+              reason: input.reason ?? null,
+              revision: cancelled.revision,
+            },
+          },
+        });
+      return toSummary(cancelled);
+    });
+  }
+
+  private readPublicationStops(tx: Prisma.TransactionClient, trip: TripRow) {
+    return Promise.all(
+      trip.stops.map(async (stop) => {
+        const delivery = await tx.deliveries.findFirst({
+          where: {
+            id: stop.delivery_id,
+            claim_id: null,
+            status: 'ASSIGNED',
+            assigned_delivery_staff_id: trip.shipper_user_id,
+            scheduled_date: trip.trip_date,
+          },
+          select: {
+            order_id: true,
+            id: true,
+            handover_session_id: true,
+            recipient_name: true,
+            recipient_phone: true,
+            delivery_window_start: true,
+            delivery_window_end: true,
+          },
+        });
+        if (!delivery)
+          throw new ConflictException(
+            'The manifest has a delivery that no longer belongs to this trip',
+          );
+        const [appointment, cancellation] = await Promise.all([
+          tx.appointments.findFirst({
+            where: {
+              order_id: delivery.order_id,
+              mode: 'DELIVERY',
+              status: 'SCHEDULED',
+              scheduled_date: trip.trip_date,
+            },
+            select: { id: true, delivery_snapshot_json: true },
+          }),
+          tx.fulfillment_events.findFirst({
+            where: {
+              order_id: delivery.order_id,
+              event_type: 'ORDER_CANCELLATION_STARTED',
+            },
+            select: { id: true },
+          }),
+        ]);
+        await requireHandoverUnblocked(tx, delivery.order_id);
+        await requireDispatchUnblocked(tx, delivery.id, trip.id);
+        const point = readDeliveryPoint(appointment?.delivery_snapshot_json);
+        const finance =
+          appointment &&
+          (await tx.fulfillment_events.findUnique({
+            where: { dedupe_key: 'DELIVERY_PAYMENT_CUTOFF:' + appointment.id },
+            select: { processed_at: true, payload_json: true },
+          }));
+        const payload = finance?.payload_json;
+        if (
+          !point ||
+          !appointment ||
+          cancellation ||
+          !finance?.processed_at ||
+          !payload ||
+          typeof payload !== 'object' ||
+          Array.isArray(payload) ||
+          payload.outcome !== 'PAID_IN_TIME'
+        )
+          throw new ConflictException(
+            'The manifest has a delivery awaiting a valid appointment or PayOS confirmation',
+          );
+        const start =
+          delivery.delivery_window_start?.toISOString().slice(11, 16) ??
+          '09:00';
+        const end =
+          delivery.delivery_window_end?.toISOString().slice(11, 16) ?? '18:00';
+        return {
+          point,
+          stopId: stop.id,
+          deliveryId: delivery.id,
+          orderId: delivery.order_id,
+          appointmentId: appointment.id,
+          timeWindow: start + '–' + end,
+          windowStart: start,
+          windowEnd: end,
+          recipientName: delivery.recipient_name,
+          recipientPhone: delivery.recipient_phone,
+          existingSessionId: delivery.handover_session_id,
+        };
+      }),
+    );
+  }
+
+  async setDraft(input: DraftDeliveryTrip) {
+    const dateKey = input.date.toISOString().slice(0, 10);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(hashtextextended(${'fulfillment:delivery-date:' + dateKey}, 0))
+      `;
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(
+          hashtextextended(${`fulfillment:delivery-trip:${input.shipperId}:${dateKey}`}, 0)
+        )
+      `;
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM fulfillment.delivery_trips
+        WHERE shipper_user_id = ${input.shipperId}::uuid AND trip_date = ${dateKey}::date
+          AND status <> 'CANCELLED'
+        FOR UPDATE
+      `;
+      const trip =
+        locked &&
+        (await tx.delivery_trips.findUniqueOrThrow({
+          where: { id: locked.id },
+          include: TRIP_INCLUDE,
+        }));
+      if (!trip) {
+        if (input.expectedRevision !== undefined) {
+          throw new ConflictException('Delivery trip changed');
+        }
+        const { count } = await tx.delivery_trips.createMany({
+          data: {
+            id: input.requestId,
+            trip_date: input.date,
+            shipper_user_id: input.shipperId,
+            capacity: input.capacity,
+            created_by_user_id: input.actorId,
+          },
+          skipDuplicates: true,
+        });
+        if (count !== 1) {
+          throw new ConflictException(
+            'Request id or active delivery trip already exists',
+          );
+        }
+        const created = await tx.delivery_trips.findUniqueOrThrow({
+          where: { id: input.requestId },
+          include: TRIP_INCLUDE,
+        });
+        return toSummary(created);
+      }
+
+      if (trip.status !== 'DRAFT' || input.capacity < trip.stops.length) {
+        throw new ConflictException('Delivery trip cannot change capacity');
+      }
+      if (
+        input.capacity === trip.capacity &&
+        ((input.expectedRevision === undefined &&
+          trip.id === input.requestId &&
+          trip.revision === 1) ||
+          input.expectedRevision === trip.revision ||
+          input.expectedRevision === trip.revision - 1)
+      ) {
+        return toSummary(trip);
+      }
+      if (input.expectedRevision !== trip.revision) {
+        throw new ConflictException('Delivery trip changed');
+      }
+      if (input.capacity < trip.capacity) {
+        const [roster, bookings] = await Promise.all([
+          tx.delivery_trips.aggregate({
+            where: { trip_date: input.date, status: 'DRAFT' },
+            _sum: { capacity: true },
+          }),
+          tx.appointments.count({
+            where: {
+              scheduled_date: input.date,
+              mode: 'DELIVERY',
+              status: 'SCHEDULED',
+            },
+          }),
+        ]);
+        const remainingCapacity =
+          (roster._sum.capacity ?? 0) - trip.capacity + input.capacity;
+        if (bookings > Math.floor(remainingCapacity * 0.85))
+          throw new ConflictException(
+            'Capacity cannot be lower than the confirmed bookings',
+          );
+      }
+      const updated = await tx.delivery_trips.update({
+        where: { id: trip.id },
+        data: {
+          capacity: input.capacity,
+          revision: { increment: 1 },
+          updated_at: new Date(),
+        },
+        include: TRIP_INCLUDE,
+      });
+      return toSummary(updated);
+    });
+  }
+
+  async setManifest(input: SetDraftTripManifest) {
+    return this.prisma.$transaction(async (tx) => {
+      if (input.automatic) {
+        const candidates = await tx.deliveries.findMany({
+          where: {
+            id: { in: input.stops.map(({ deliveryId }) => deliveryId) },
+          },
+          select: { order_id: true },
+          orderBy: { order_id: 'asc' },
+        });
+        for (const { order_id: orderId } of candidates)
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${orderId}::uuid::text, 0))`;
+      }
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM fulfillment.delivery_trips WHERE id = ${input.tripId}::uuid FOR UPDATE
+      `;
+      if (!locked) throw new NotFoundException('Delivery trip not found');
+      const trip = await tx.delivery_trips.findUniqueOrThrow({
+        where: { id: locked.id },
+        include: TRIP_INCLUDE,
+      });
+      if (trip.status !== 'DRAFT' || input.stops.length > trip.capacity) {
+        throw new ConflictException(
+          'Trip status or capacity does not permit changing its manifest',
+        );
+      }
+      const dedupeKey = `delivery-trip-manifest:${trip.id}:${input.requestId}`;
+      const previous = await tx.fulfillment_events.findUnique({
+        where: { dedupe_key: dedupeKey },
+        select: { payload_json: true },
+      });
+      if (previous) {
+        const same =
+          previous.payload_json !== null &&
+          typeof previous.payload_json === 'object' &&
+          'revision' in previous.payload_json &&
+          previous.payload_json.revision === trip.revision &&
+          input.stops.length === trip.stops.length &&
+          input.stops.every(
+            (stop, index) =>
+              stop.deliveryId === trip.stops[index]?.delivery_id &&
+              stop.packageCode === trip.stops[index]?.package_code &&
+              stop.sealCode === trip.stops[index]?.seal_code,
+          );
+        if (!same)
+          throw new ConflictException(
+            'Manifest request no longer matches the trip',
+          );
+        return toSummary(trip);
+      }
+      if (trip.revision !== input.expectedRevision) {
+        throw new ConflictException('Delivery manifest changed');
+      }
+      if (input.automatic) {
+        if (trip.stops.length || !input.stops.length)
+          throw new ConflictException(
+            'Automatic planning requires an empty draft with eligible packages',
+          );
+        const ids = input.stops.map(({ deliveryId }) => deliveryId);
+        const assigned = await tx.$executeRaw`
+          UPDATE fulfillment.deliveries d
+          SET status = 'ASSIGNED', assigned_delivery_staff_id = ${trip.shipper_user_id}::uuid,
+            assigned_by_user_id = ${input.actorId}::uuid, assigned_at = now(), updated_at = now()
+          WHERE d.id = ANY(${ids}::uuid[]) AND d.claim_id IS NULL AND d.status = 'CREATED'
+            AND d.scheduled_date = ${trip.trip_date.toISOString().slice(0, 10)}::date
+            AND EXISTS (
+              SELECT 1 FROM fulfillment.appointments slot
+              JOIN fulfillment.fulfillment_events gate ON gate.appointment_id = slot.id
+                AND gate.event_type = 'DELIVERY_PAYMENT_CUTOFF' AND gate.processed_at IS NOT NULL
+                AND gate.payload_json->>'outcome' = 'PAID_IN_TIME'
+              WHERE slot.order_id = d.order_id AND slot.scheduled_date = d.scheduled_date
+                AND slot.mode = 'DELIVERY' AND slot.status = 'SCHEDULED'
+            )
+        `;
+        if (assigned !== ids.length)
+          throw new ConflictException(
+            'A delivery or payment changed while planning the route',
+          );
+      }
+      if (!trip.stops.length && !input.stops.length) return toSummary(trip);
+      const deliveries = await tx.deliveries.findMany({
+        where: {
+          id: { in: input.stops.map((stop) => stop.deliveryId) },
+          claim_id: null,
+          status: 'ASSIGNED',
+          scheduled_date: trip.trip_date,
+          assigned_delivery_staff_id: trip.shipper_user_id,
+        },
+        select: {
+          id: true,
+          order_id: true,
+          delivery_window_start: true,
+          delivery_window_end: true,
+        },
+      });
+      if (
+        deliveries.length !== input.stops.length ||
+        new Set(deliveries.map((delivery) => delivery.order_id)).size !==
+          deliveries.length
+      ) {
+        throw new ConflictException(
+          'Manifest must match assigned sales deliveries for this shipper and date',
+        );
+      }
+      const firstOrder =
+        deliveries[0] ??
+        (await tx.deliveries.findUniqueOrThrow({
+          where: { id: trip.stops[0].delivery_id },
+          select: { order_id: true },
+        }));
+      const now = new Date();
+      await tx.delivery_trip_stops.updateMany({
+        where: { trip_id: trip.id, removed_at: null },
+        data: { removed_at: now },
+      });
+      if (input.stops.length) {
+        const date = trip.trip_date.toISOString().slice(0, 10);
+        const byId = new Map(
+          deliveries.map((delivery) => [delivery.id, delivery]),
+        );
+        const deliveryTime = (
+          time: Date | null | undefined,
+          fallback: string,
+        ) =>
+          new Date(
+            date +
+              'T' +
+              (time?.toISOString().slice(11, 19) ?? fallback) +
+              '+07:00',
+          );
+        const { count } = await tx.delivery_trip_stops.createMany({
+          data: input.stops.map((stop, index) => ({
+            trip_id: trip.id,
+            delivery_id: stop.deliveryId,
+            stop_sequence: index + 1,
+            package_code: stop.packageCode,
+            seal_code: stop.sealCode,
+            window_start: deliveryTime(
+              byId.get(stop.deliveryId)?.delivery_window_start,
+              '09:00:00',
+            ),
+            window_end: deliveryTime(
+              byId.get(stop.deliveryId)?.delivery_window_end,
+              '18:00:00',
+            ),
+          })),
+          skipDuplicates: true,
+        });
+        if (count !== input.stops.length) {
+          throw new ConflictException(
+            'A manifest delivery belongs to another active trip',
+          );
+        }
+      }
+      const updated = await tx.delivery_trips.update({
+        where: { id: trip.id },
+        data: { revision: { increment: 1 }, updated_at: now },
+        include: TRIP_INCLUDE,
+      });
+      await tx.fulfillment_events.create({
+        data: {
+          order_id: firstOrder.order_id,
+          event_type: 'DELIVERY_TRIP_MANIFEST_SET',
+          dedupe_key: dedupeKey,
+          payload_json: {
+            tripId: trip.id,
+            actorId: input.actorId,
+            revision: updated.revision,
+            deliveryIds: input.stops.map((stop) => stop.deliveryId),
+          },
+        },
+      });
+      return toSummary(updated);
+    });
+  }
+}

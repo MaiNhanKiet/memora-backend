@@ -3,6 +3,7 @@
 import type { Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
 import type { VerifiedActor } from '../common/actor';
+import type { DeliveryPickupFallbackRequest } from '../operations/fulfillment.grpc';
 import type { ReplacementCertificate } from './inventory.grpc';
 
 export const COMMERCE_ORDERING_SERVICE_NAME = 'OrderingService';
@@ -19,6 +20,10 @@ export interface ProductionOrderRing {
   standardSize: number;
   targetSize: number;
   gemstones?: ProductionOrderGemstone[];
+  materialId?: string;
+  personalizationPackage?: string;
+  maxResizeUp?: number;
+  maxResizeDown?: number;
 }
 
 export interface ProductionOrderGemstone {
@@ -43,6 +48,17 @@ export interface GetPickupOrderContextRequest {
   orderId: string;
 }
 
+export interface CheckDeliveryPaymentCutoffRequest {
+  orderId: string;
+  cutoffAt: string;
+  deliveryId?: string;
+}
+
+export interface CheckDeliveryPaymentCutoffResponse {
+  outcome:
+    'PAID_IN_TIME' | 'UNPAID_AT_CUTOFF' | 'UNVERIFIED' | 'ORDER_UNAVAILABLE';
+}
+
 export interface OrderDeliveryAddress {
   readonly street: string;
   readonly city: string;
@@ -65,6 +81,8 @@ export interface GetOrderDeliveryContextResponse {
 export interface PickupOrderRingVersion {
   ringItemId: string;
   ringItemVersionId: string;
+  readonly saleCertificateNos?: string[];
+  memoryEligible?: boolean;
 }
 export interface GetPickupOrderContextResponse {
   orderId: string;
@@ -77,10 +95,47 @@ export interface GetPickupOrderContextResponse {
   finalPaymentSatisfied: boolean;
   invoiceIssued: boolean;
   allNone: boolean;
+  pickupBlocked?: boolean;
+  recipientEmail?: string;
+  orderNumber: string;
+  invoiceNumber?: string;
+  deliveryAddress?: OrderDeliveryAddress;
+  recipientPhone?: string;
 }
+export interface GetSoldRingEntitlementContextRequest {
+  readonly orderId?: string;
+  readonly ringItemId?: string;
+}
+export interface SoldMaintenancePlan {
+  readonly quoteItemId: string;
+  readonly ringItemId: string;
+  readonly planCode: string;
+  readonly planName: string;
+  readonly policyVersion: string;
+  readonly coveredServices?: readonly string[];
+  readonly excludedServices?: readonly string[];
+  readonly maxCompletedBenefits: number;
+  readonly periodMonths: number;
+  readonly durationMonths?: number;
+}
+export interface GetSoldRingEntitlementContextResponse {
+  readonly orderId: string;
+  readonly finalConfirmationId: string;
+  readonly handedOverAt: string;
+  readonly items: readonly PickupOrderRingVersion[];
+  readonly plans?: readonly SoldMaintenancePlan[];
+}
+
+export interface BeginHandoverRecoveryRequest {
+  orderId: string;
+  finalConfirmationId: string;
+  recoveryId: string;
+}
+
 export interface MarkOrderReadyForHandoverRequest {
   orderId: string;
   finalConfirmationId: string;
+  recoveryId?: string;
 }
 export interface CompleteOrderAfterHandoverRequest {
   orderId: string;
@@ -90,6 +145,7 @@ export interface CompleteOrderAfterHandoverRequest {
 export interface OrderHandoverTransitionResponse {
   orderId: string;
   status: string;
+  recoveryId?: string;
 }
 export const COMMERCE_RING_ITEM_REVIEW_SERVICE_NAME = 'RingItemReviewService';
 
@@ -227,6 +283,7 @@ export interface OrderNextPayment {
 }
 
 export interface GetOrderByIdResponse {
+  cancellationRequest?: OrderCancellationSummary;
   finalPaymentSatisfied?: boolean;
   nextPayment?: OrderNextPayment;
   id: string;
@@ -255,6 +312,7 @@ export interface TimelineEventItem {
   description: string;
   occurredAt: string;
   status: string;
+  source: 'RECORDED' | 'DERIVED';
 }
 
 export interface StageGateItem {
@@ -263,6 +321,7 @@ export interface StageGateItem {
   status: string;
   isCurrent: boolean;
   completedAt?: string;
+  source: 'RECORDED' | 'DERIVED';
 }
 
 export interface GetOrderTimelineResponse {
@@ -279,6 +338,15 @@ export interface GetRingItemDetailsRequest {
   ringItemId: string;
 }
 
+export interface GetMemoryContentEligibilityRequest {
+  actor: VerifiedActor;
+  ringItemId: string;
+}
+
+export interface GetMemoryContentEligibilityResponse {
+  eligible: boolean;
+}
+
 export interface RingItemGemstoneDetail {
   slotNumber: number;
   gemstoneSlotId: string;
@@ -292,6 +360,7 @@ export interface RingItemGemstoneDetail {
 }
 
 export interface ListAdminOrdersRequest {
+  orderIds?: string[];
   page?: number;
   limit?: number;
   status?: string;
@@ -301,6 +370,8 @@ export interface ListAdminOrdersRequest {
 }
 
 export interface AdminOrderSummaryItem {
+  cancellationRequest?: OrderCancellationSummary;
+  fulfillmentMode?: string;
   id: string;
   orderNo: string;
   status: string;
@@ -335,7 +406,9 @@ export interface AdminCustomerInfo {
 }
 
 export interface GetAdminOrderDetailsResponse {
-  attentionReason?: 'CERTIFIED_GEMSTONE_RESERVATION_REQUIRED';
+  cancellationRequest?: OrderCancellationSummary;
+  attentionReason?: OrderPaymentAttentionReason;
+  paymentAttentionTransactionIds?: string[];
   id: string;
   orderNo: string;
   status: string;
@@ -455,6 +528,7 @@ export interface QuoteMaintenancePlan {
   excludedServices: string[];
   maxCompletedBenefits: number;
   periodMonths: number;
+  durationMonths?: number;
 }
 
 export interface QuoteLineItem {
@@ -788,10 +862,18 @@ export interface AcceptServiceQuoteResponse {
 export interface CreateOrderPaymentLinkRequest {
   orderId: string;
   paymentStage?: string;
+  expectedQuoteId?: string;
+  deliveryId?: string;
   returnUrl?: string;
   cancelUrl?: string;
   actor: VerifiedActor;
 }
+
+export type OrderPaymentAttentionReason =
+  | 'CERTIFIED_GEMSTONE_RESERVATION_REQUIRED'
+  | 'P1_PAID_LATE'
+  | 'P1_RECONCILIATION_REQUIRED'
+  | 'PRODUCTION_LOCK_RETRY_EXHAUSTED';
 
 export interface PaymentLinkResponse {
   transactionId: string;
@@ -799,6 +881,7 @@ export interface PaymentLinkResponse {
   checkoutUrl: string;
   qrCode: string;
   amount: number;
+  amountDue?: number;
   currency: string;
   paymentStage: string;
   status: string;
@@ -829,6 +912,7 @@ export interface ReconcilePaymentTransactionRequest {
 
 export interface CreateClaimPaymentLinkRequest {
   claimId: string;
+  expectedQuoteId: string;
   returnUrl?: string;
   cancelUrl?: string;
   actor: VerifiedActor;
@@ -891,12 +975,24 @@ export interface OrderingServiceHandler {
   markOrderProductionStarted(
     request: MarkOrderProductionStartedRequest,
   ): Promise<OrderHandoverTransitionResponse>;
+  switchReturnedDeliveryToPickup(
+    request: DeliveryPickupFallbackRequest,
+  ): Promise<OrderHandoverTransitionResponse>;
+  checkDeliveryPaymentCutoff(
+    request: CheckDeliveryPaymentCutoffRequest,
+  ): Promise<CheckDeliveryPaymentCutoffResponse>;
   getPickupOrderContext(
     request: GetPickupOrderContextRequest,
   ): Promise<GetPickupOrderContextResponse>;
+  getSoldRingEntitlementContext(
+    request: GetSoldRingEntitlementContextRequest,
+  ): Promise<GetSoldRingEntitlementContextResponse>;
   getOrderDeliveryContext(
     request: GetOrderDeliveryContextRequest,
   ): Promise<GetOrderDeliveryContextResponse>;
+  beginHandoverRecovery(
+    request: BeginHandoverRecoveryRequest,
+  ): Promise<OrderHandoverTransitionResponse>;
   markOrderReadyForHandover(
     request: MarkOrderReadyForHandoverRequest,
   ): Promise<OrderHandoverTransitionResponse>;
@@ -912,6 +1008,9 @@ export interface OrderingServiceHandler {
   getRingItemDetails(
     request: GetRingItemDetailsRequest,
   ): Promise<GetRingItemDetailsResponse>;
+  getMemoryContentEligibility(
+    request: GetMemoryContentEligibilityRequest,
+  ): Promise<GetMemoryContentEligibilityResponse>;
   listAdminOrders(
     request: ListAdminOrdersRequest,
   ): Promise<ListAdminOrdersResponse>;
@@ -937,6 +1036,12 @@ export interface OrderingServiceHandler {
     request: CreateRingItemVersionFromCurrentRequest,
   ): Promise<RingItemVersionStatusResponse>;
   cancelOrder(request: CancelOrderRequest): Promise<CancelOrderResponse>;
+  requestOrderCancellation(
+    request: RequestOrderCancellationRequest,
+  ): Promise<OrderCancellationSummary>;
+  decideOrderCancellation(
+    request: DecideOrderCancellationRequest,
+  ): Promise<OrderCancellationSummary>;
   createFinalQuote(request: CreateFinalQuoteRequest): Promise<FullQuoteDetail>;
   updateFinalQuote(request: UpdateFinalQuoteRequest): Promise<FullQuoteDetail>;
   publishFinalQuote(
@@ -969,7 +1074,113 @@ export interface OrderingServiceHandler {
   ): Promise<CreateRefundResponse>;
 }
 
+export interface ManageClaimServiceQuoteRequest {
+  readonly actor: VerifiedActor;
+  readonly claimId: string;
+  readonly requestId: string;
+  readonly action: 'ISSUE' | 'REVISE' | 'VOID';
+  readonly expectedQuoteId?: string;
+  readonly decisionEventId?: string;
+  readonly reason?: string;
+  readonly quantity?: number;
+}
+export interface DeclineClaimServiceQuoteRequest {
+  readonly actor: VerifiedActor;
+  readonly claimId: string;
+  readonly quoteId: string;
+  readonly reason?: string;
+}
+export interface ListAdminPaymentsRequest {
+  readonly actor: VerifiedActor;
+  readonly orderId?: string;
+  readonly claimId?: string;
+  readonly page: number;
+  readonly limit: number;
+  readonly includeSettlementEvidence?: boolean;
+}
+export interface AdminPaymentItem {
+  readonly transactionId: string;
+  readonly orderId?: string;
+  readonly claimId?: string;
+  readonly quoteId?: string;
+  readonly stage: string;
+  readonly transactionType: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly status: string;
+  readonly payosOrderCode?: string;
+  readonly providerReference?: string;
+  readonly statusBeforeReconcile?: string;
+  readonly statusAfterReconcile?: string;
+  readonly requestedAt: string;
+  readonly completedAt?: string;
+  readonly settlementEvidenceRequestId?: string;
+  readonly settlementEvidenceUrl?: string;
+  readonly transferReference?: string;
+}
+export interface ListAdminPaymentsResponse {
+  readonly items?: AdminPaymentItem[];
+  readonly page: number;
+  readonly limit: number;
+  readonly total: number;
+}
+export interface GetClaimFinanceStatusRequest {
+  readonly claimId: string;
+}
+export interface GetClaimFinanceStatusResponse {
+  readonly quoteId?: string;
+  readonly accepted: boolean;
+  readonly paid: boolean;
+  readonly hasPendingRefund: boolean;
+  readonly ringRefundSettled: boolean;
+  readonly quoteStatus?: string;
+  readonly decisionEventId?: string;
+}
+export interface RecordRefundSettlementEvidenceRequest {
+  readonly actor: VerifiedActor;
+  readonly refundTransactionId: string;
+  readonly requestId: string;
+  readonly transferReference: string;
+  readonly evidenceBytes: Uint8Array;
+  readonly contentType: string;
+}
+export interface ConfirmRefundSettlementRequest {
+  readonly actor: VerifiedActor;
+  readonly refundTransactionId: string;
+  readonly expectedEvidenceRequestId: string;
+}
+export interface RefundSettlementResponse {
+  readonly refundTransactionId: string;
+  readonly status: string;
+  readonly evidenceRequestId: string;
+  readonly confirmedAt?: string;
+}
+
 export interface CommerceOrderingServiceClient {
+  manageClaimServiceQuote(
+    request: ManageClaimServiceQuoteRequest,
+    metadata?: Metadata,
+  ): Observable<FullQuoteDetail>;
+  declineClaimServiceQuote(
+    request: DeclineClaimServiceQuoteRequest,
+    metadata?: Metadata,
+  ): Observable<FullQuoteDetail>;
+  listAdminPayments(
+    request: ListAdminPaymentsRequest,
+    metadata?: Metadata,
+  ): Observable<ListAdminPaymentsResponse>;
+  getClaimFinanceStatus(
+    request: GetClaimFinanceStatusRequest,
+    metadata?: Metadata,
+  ): Observable<GetClaimFinanceStatusResponse>;
+  recordRefundSettlementEvidence(
+    request: RecordRefundSettlementEvidenceRequest,
+    metadata?: Metadata,
+  ): Observable<RefundSettlementResponse>;
+  confirmRefundSettlement(
+    request: ConfirmRefundSettlementRequest,
+    metadata?: Metadata,
+  ): Observable<RefundSettlementResponse>;
   getOrderProductionContext(
     request: GetOrderProductionContextRequest,
     metadata?: Metadata,
@@ -978,14 +1189,30 @@ export interface CommerceOrderingServiceClient {
     request: MarkOrderProductionStartedRequest,
     metadata?: Metadata,
   ): Observable<OrderHandoverTransitionResponse>;
+  switchReturnedDeliveryToPickup(
+    request: DeliveryPickupFallbackRequest,
+    metadata?: Metadata,
+  ): Observable<OrderHandoverTransitionResponse>;
+  checkDeliveryPaymentCutoff(
+    request: CheckDeliveryPaymentCutoffRequest,
+    metadata?: Metadata,
+  ): Observable<CheckDeliveryPaymentCutoffResponse>;
   getPickupOrderContext(
     request: GetPickupOrderContextRequest,
     metadata?: Metadata,
   ): Observable<GetPickupOrderContextResponse>;
+  getSoldRingEntitlementContext(
+    request: GetSoldRingEntitlementContextRequest,
+    metadata?: Metadata,
+  ): Observable<GetSoldRingEntitlementContextResponse>;
   getOrderDeliveryContext(
     request: GetOrderDeliveryContextRequest,
     metadata?: Metadata,
   ): Observable<GetOrderDeliveryContextResponse>;
+  beginHandoverRecovery(
+    request: BeginHandoverRecoveryRequest,
+    metadata?: Metadata,
+  ): Observable<OrderHandoverTransitionResponse>;
   markOrderReadyForHandover(
     request: MarkOrderReadyForHandoverRequest,
     metadata?: Metadata,
@@ -1014,6 +1241,10 @@ export interface CommerceOrderingServiceClient {
     request: GetRingItemDetailsRequest,
     metadata?: Metadata,
   ): Observable<GetRingItemDetailsResponse>;
+  getMemoryContentEligibility(
+    request: GetMemoryContentEligibilityRequest,
+    metadata?: Metadata,
+  ): Observable<GetMemoryContentEligibilityResponse>;
   listAdminOrders(
     request: ListAdminOrdersRequest,
     metadata?: Metadata,
@@ -1046,6 +1277,14 @@ export interface CommerceOrderingServiceClient {
     request: CreateRingItemVersionFromCurrentRequest,
     metadata?: Metadata,
   ): Observable<RingItemVersionStatusResponse>;
+  requestOrderCancellation(
+    request: RequestOrderCancellationRequest,
+    metadata?: Metadata,
+  ): Observable<OrderCancellationSummary>;
+  decideOrderCancellation(
+    request: DecideOrderCancellationRequest,
+    metadata?: Metadata,
+  ): Observable<OrderCancellationSummary>;
   cancelOrder(
     request: CancelOrderRequest,
     metadata?: Metadata,
@@ -1122,4 +1361,33 @@ export interface CommerceOrderingServiceClient {
     request: CreateClaimPaymentLinkRequest,
     metadata?: Metadata,
   ): Observable<PaymentLinkResponse>;
+}
+
+export interface RequestOrderCancellationRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  reason: string;
+}
+export interface DecideOrderCancellationRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
+  decision: string;
+  reason: string;
+  approvedCost?: number;
+  costEvidence?: string;
+}
+export interface OrderCancellationSummary {
+  requestId: string;
+  status: string;
+  orderStatus: string;
+  requestedAt: string;
+  reason: string;
+  requestedStage?: string;
+  decisionStage?: string;
+  decisionReason?: string;
+  decidedAt?: string;
+  paymentCredit?: number;
+  deductionAmount?: number;
+  refundAmount?: number;
 }

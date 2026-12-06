@@ -9,11 +9,13 @@ import type {
   CreateTemplateRequest,
   CreateVariantRequest,
   GemstoneOptionResponse,
+  GetAdminTemplateByIdRequest,
   GetResizePoliciesRequest,
   GetTemplate3DAssetsRequest,
   GetTemplateByIdRequest,
   GetTemplateConfigurationOptionsRequest,
   ListGemstoneOptionsRequest,
+  ListAdminTemplatesRequest,
   ListGemstoneOptionsResponse,
   ListGemstoneSlotsRequest,
   ListGemstoneSlotsResponse,
@@ -68,6 +70,22 @@ export class CatalogGrpcClient
   listTemplates(request: ListTemplatesRequest): Promise<ListTemplatesResponse> {
     return this.unary((metadata) =>
       this.catalogService.listTemplates(request, metadata),
+    );
+  }
+
+  listAdminTemplates(
+    request: ListAdminTemplatesRequest,
+  ): Promise<ListTemplatesResponse> {
+    return this.unary((metadata) =>
+      this.catalogService.listAdminTemplates(request, metadata),
+    );
+  }
+
+  getAdminTemplateById(
+    request: GetAdminTemplateByIdRequest,
+  ): Promise<TemplateResponse> {
+    return this.unary((metadata) =>
+      this.catalogService.getAdminTemplateById(request, metadata),
     );
   }
 

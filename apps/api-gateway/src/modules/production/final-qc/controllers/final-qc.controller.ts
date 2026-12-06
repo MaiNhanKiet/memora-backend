@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -11,7 +12,11 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
+import {
+  RequirePermissions,
+  Roles,
+  type AuthenticatedPrincipal,
+} from '@app/auth';
 import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
@@ -20,12 +25,16 @@ import {
   ApiApplyFinalQcDisposition,
   ApiListFinalQcQueue,
   ApiRecordFinalQc,
+  ApiCreateFinalQcEvidenceUploads,
+  ApiListAttemptFinalQcResults,
   ApiResolveProductionException,
 } from '../docs/final-qc.swagger';
 import {
   ApplyFinalQcDispositionDto,
   FinalQcQueueQueryDto,
+  RecordClaimQcDto,
   RecordFinalQcDto,
+  FinalQcEvidenceUploadsDto,
   ResolveProductionExceptionDto,
 } from '../dto/final-qc.dto';
 
@@ -50,6 +59,34 @@ export class FinalQcController {
     });
   }
 
+  @Post('attempts/:attemptId/qc/evidence/uploads')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiCreateFinalQcEvidenceUploads()
+  uploadEvidence(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('attemptId', ParseUUIDPipe) attemptId: string,
+    @Body() body: FinalQcEvidenceUploadsDto,
+  ) {
+    return this.client.createFinalQcEvidenceUploads({
+      actor: toVerifiedActor(user),
+      attemptId,
+      files: body.files,
+    });
+  }
+
+  @Get('attempts/:attemptId/qc')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiListAttemptFinalQcResults()
+  history(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('attemptId', ParseUUIDPipe) attemptId: string,
+  ) {
+    return this.client.listAttemptFinalQcResults({
+      actor: toVerifiedActor(user),
+      attemptId,
+    });
+  }
+
   @Post('attempts/:attemptId/qc')
   @HttpCode(HttpStatus.OK)
   @ApiRecordFinalQc()
@@ -65,6 +102,7 @@ export class FinalQcController {
       result: body.result,
       checklist: body.checklist,
       notes: body.notes,
+      evidenceIds: body.evidenceIds,
     });
   }
 
@@ -97,6 +135,28 @@ export class FinalQcController {
     @Param('exceptionId', ParseUUIDPipe) exceptionId: string,
     @Body() body: ResolveProductionExceptionDto,
   ) {
+    if (body.decision === 'PROCEED' || body.decision === 'REWORK') {
+      if (
+        !body.requestId ||
+        body.certifiedStoneDecisions !== undefined ||
+        (body.decision === 'REWORK' ? !body.stepId : body.stepId !== undefined)
+      )
+        throw new BadRequestException(
+          'Supply a request ID and a step only for REWORK',
+        );
+      return this.client.resolveProductionException({
+        actor: toVerifiedActor(user),
+        exceptionId,
+        decision: body.decision,
+        reason: body.reason,
+        requestId: body.requestId,
+        stepId: body.stepId,
+      });
+    }
+    if (body.requestId !== undefined || body.stepId !== undefined)
+      throw new BadRequestException(
+        'These fields apply to handover recovery decisions',
+      );
     if (body.decision === 'RESUME') {
       if (body.certifiedStoneDecisions !== undefined) {
         throw new BadRequestException(
@@ -116,6 +176,29 @@ export class FinalQcController {
       decision: body.decision,
       reason: body.reason,
       certifiedStoneDecisions: body.certifiedStoneDecisions,
+    });
+  }
+}
+
+@ApiTags('after-sales-qc')
+@Controller('admin/claims')
+@Roles('MANAGER')
+@RequirePermissions(PERMISSIONS.FINAL_QC)
+export class ClaimQcController {
+  constructor(private readonly client: FinalQcGrpcClient) {}
+
+  @Post(':claimId/qc')
+  @HttpCode(HttpStatus.OK)
+  @ApiRecordFinalQc()
+  record(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: RecordClaimQcDto,
+  ) {
+    return this.client.recordFinalQc({
+      ...body,
+      actor: toVerifiedActor(user),
+      claimId,
     });
   }
 }

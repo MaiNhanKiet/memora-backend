@@ -124,7 +124,7 @@ export class PrismaCatalogRepository implements CatalogRepository {
     filter: FindTemplatesFilter,
   ): Promise<PaginatedResult<RingTemplateRecord>> {
     const where: Prisma.ring_templatesWhereInput = {
-      status: filter.status ?? 'ACTIVE',
+      status: filter.status ?? (filter.includeInactive ? undefined : 'ACTIVE'),
     };
 
     if (filter.search && filter.search.trim() !== '') {
@@ -492,6 +492,21 @@ export class PrismaCatalogRepository implements CatalogRepository {
       },
     });
     return rows.map((r) => toCompatibilityRecord(r));
+  }
+
+  async findConfigurationCompatibilities(variantIds: readonly string[]) {
+    const rows = await this.prisma.template_compatibilities.findMany({
+      where: {
+        template_variant_id: { in: [...variantIds] },
+        gemstone_options: { status: 'ACTIVE' },
+      },
+      include: { gemstone_options: true },
+      orderBy: { gemstone_option_id: 'asc' },
+    });
+    return rows.map((row) => ({
+      ...toCompatibilityRecord(row),
+      option: toGemstoneOptionRecord(row.gemstone_options),
+    }));
   }
 
   async updateCompatibilities(

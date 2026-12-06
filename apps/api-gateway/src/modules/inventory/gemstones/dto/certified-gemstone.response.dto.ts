@@ -53,6 +53,18 @@ export class AvailableCertifiedGemstoneResponseDto {
   @ApiPropertyOptional({ example: 'GIA' })
   certificateProvider?: string;
 
+  @ApiPropertyOptional()
+  certificateNumber?: string;
+
+  @ApiPropertyOptional({ example: 6500000 })
+  saleAmount?: number;
+
+  @ApiPropertyOptional({ example: 'VND' })
+  currency?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  priceVersionId?: string;
+
   @ApiProperty({ enum: ['AVAILABLE'] })
   status!: string;
 }

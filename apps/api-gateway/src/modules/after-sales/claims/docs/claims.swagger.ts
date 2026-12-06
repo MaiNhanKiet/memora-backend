@@ -1,6 +1,9 @@
 import { applyDecorators, type Type } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBody,
+  ApiExtraModels,
+  getSchemaPath,
   ApiBearerAuth,
   ApiConflictResponse,
   ApiForbiddenResponse,
@@ -21,17 +24,25 @@ import {
   ClaimEligibilityDto,
   ClaimEvidenceReceiptDto,
   DecidedClaimDto,
+  DecideClaimDto,
   InitiatedClaimEvidenceUploadDto,
   ClaimQueueItemDto,
   ClaimSummaryDto,
   ClaimTimelineDto,
   OwnClaimDetailsDto,
   RecordedClaimCustodyEventDto,
+  RecordClaimIntakeDto,
+  RecordClaimCustodyEventDto,
   RecordedClaimIntakeDto,
   StartedClaimRepairDto,
   SubmittedClaimDto,
   TriagedClaimDto,
 } from '../dto/claims.dto';
+import {
+  ClaimCustodyDto,
+  ClaimIntakeDto,
+  RecordClaimDecisionDto,
+} from '../dto/claim-resolution.dto';
 
 function claimDocs(
   summary: string,
@@ -200,18 +211,30 @@ export const ApiTriageClaim = () =>
     },
   );
 export const ApiDecideClaim = () =>
-  claimDocs('[AFTER-008] Manager decision on a claim', DecidedClaimDto, 200, {
-    resource: true,
-    conflict:
-      'INVALID_CLAIM_TRANSITION: the claim is not in TRIAGE_PENDING, DECISION_PENDING or INSPECTION_REQUIRED (NEED_MORE_INFO accepts only REJECT). ' +
-      'EVIDENCE_CHANGED: evidenceRevision differs from expectedEvidenceRevision. ' +
-      'WARRANTY_EXPIRED: warranty was not valid when the claim was submitted. ' +
-      'RETURN_WINDOW_CLOSED: more than 7 days after handover at submission and no policyBasis. ' +
-      'REQUEST_ID_IN_USE: the requestId belongs to another decision',
-    description:
-      'Needs CLAIM_DECIDE. REQUEST_INFO to NEED_MORE_INFO, REQUIRE_INSPECTION to INSPECTION_REQUIRED, WARRANTY/MAINTENANCE/RETURN to ' +
-      'RESOLUTION_IN_PROGRESS (claimType becomes the decision; a RETURN decision is stored as the event RETURN_APPROVED, which comes before the ring intake), REJECT to REJECTED (terminal). Repeating a requestId returns the first result.',
-  });
+  applyDecorators(
+    claimDocs('[AFTER-008] Manager decision on a claim', DecidedClaimDto, 200, {
+      resource: true,
+      conflict:
+        'INVALID_CLAIM_TRANSITION: the claim is not in TRIAGE_PENDING, DECISION_PENDING or INSPECTION_REQUIRED (NEED_MORE_INFO accepts only REJECT). ' +
+        'EVIDENCE_CHANGED: evidenceRevision differs from expectedEvidenceRevision. ' +
+        'WARRANTY_EXPIRED: warranty was not valid when the claim was submitted. ' +
+        'RETURN_WINDOW_CLOSED: more than 7 days after handover at submission and no policyBasis. ' +
+        'REQUEST_ID_IN_USE: the requestId belongs to another decision',
+      description:
+        'Needs CLAIM_DECIDE. REQUEST_INFO to NEED_MORE_INFO, REQUIRE_INSPECTION to INSPECTION_REQUIRED, WARRANTY/MAINTENANCE/RETURN to ' +
+        'RESOLUTION_IN_PROGRESS (claimType becomes the decision; RETURN is stored as RETURN_APPROVED before intake), REJECT to REJECTED (terminal). Repeating a requestId returns the first result.',
+    }),
+    ApiExtraModels(DecideClaimDto, RecordClaimDecisionDto),
+    ApiBody({
+      schema: {
+        oneOf: [
+          { $ref: getSchemaPath(DecideClaimDto) },
+          { $ref: getSchemaPath(RecordClaimDecisionDto) },
+        ],
+      },
+    }),
+  );
+
 export const ApiGetClaimEligibility = () =>
   claimDocs(
     '[AFTER-014] Warranty, return window and maintenance plan of an owned claim',
@@ -249,38 +272,60 @@ export const ApiInitiateStaffClaimEvidenceUpload = () =>
     },
   );
 export const ApiRecordClaimIntake = () =>
-  claimDocs(
-    '[AFTER-006] Receive the ring at the Store and record its condition',
-    RecordedClaimIntakeDto,
-    201,
-    {
-      resource: true,
-      conflict:
-        'CLAIM_NOT_READY_FOR_INTAKE: the claim is not INSPECTION_REQUIRED, or RESOLUTION_IN_PROGRESS as WARRANTY or RETURN. ' +
-        'ALREADY_IN_CUSTODY: the Store or a jeweler already holds the ring. ' +
-        'UPLOAD_MISSING: an upload id has no file in storage yet. ' +
-        'REQUEST_ID_IN_USE: the requestId was used for another action',
-      description:
-        'Needs CLAIM_INTAKE. The receiver is the signed-in staff member. Needs 1 to 5 uploaded photos (400 UPLOAD_INVALID for a wrong file type or size), conditionNote and identityCheckNote. ' +
-        'Writes a custody event CUSTOMER to STORE: RETURN_RECEIVED for a RETURN claim, INTAKE_RECEIVED otherwise. Repeating a requestId returns the first result.',
-    },
+  applyDecorators(
+    claimDocs(
+      '[AFTER-006] Receive the ring at the Store and record its condition',
+      RecordedClaimIntakeDto,
+      201,
+      {
+        resource: true,
+        conflict:
+          'CLAIM_NOT_READY_FOR_INTAKE: the claim is not INSPECTION_REQUIRED, or RESOLUTION_IN_PROGRESS as WARRANTY or RETURN. ' +
+          'ALREADY_IN_CUSTODY: the Store or a jeweler already holds the ring. ' +
+          'UPLOAD_MISSING: an upload id has no file in storage yet. ' +
+          'REQUEST_ID_IN_USE: the requestId was used for another action',
+        description:
+          'Needs CLAIM_INTAKE. The receiver is the signed-in staff member. Needs 1 to 5 uploaded photos (400 UPLOAD_INVALID for a wrong file type or size), conditionNote and identityCheckNote. ' +
+          'Writes a custody event CUSTOMER to STORE: RETURN_RECEIVED for a RETURN claim, INTAKE_RECEIVED otherwise. Repeating a requestId returns the first result.',
+      },
+    ),
+    ApiExtraModels(RecordClaimIntakeDto, ClaimIntakeDto),
+    ApiBody({
+      schema: {
+        oneOf: [
+          { $ref: getSchemaPath(RecordClaimIntakeDto) },
+          { $ref: getSchemaPath(ClaimIntakeDto) },
+        ],
+      },
+    }),
   );
 export const ApiRecordClaimCustodyEvent = () =>
-  claimDocs(
-    '[AFTER-009] Record the ring moving between the Store and a jeweler',
-    RecordedClaimCustodyEventDto,
-    201,
-    {
-      resource: true,
-      conflict:
-        'NOT_IN_CUSTODY: the ring is still with the customer. ' +
-        'INVALID_CUSTODY_TRANSFER: not STORE to JEWELER or JEWELER to STORE, or the Work Order is not an open Work Order of this claim assigned to that jeweler. ' +
-        'CLAIM_NOT_OPEN: the claim is CLOSED, REJECTED or CANCELLED. ' +
-        'REQUEST_ID_IN_USE: the requestId was used for another action',
-      description:
-        'Needs CLAIM_INTAKE. The current holder comes from the latest custody event. JEWELER needs toHolderUserId (the jeweler assigned to the Work Order) and workOrderId. ' +
-        'Events are append-only. Repeating a requestId returns the first result.',
-    },
+  applyDecorators(
+    claimDocs(
+      '[AFTER-009] Record the ring moving between the Store and a jeweler',
+      RecordedClaimCustodyEventDto,
+      201,
+      {
+        resource: true,
+        conflict:
+          'NOT_IN_CUSTODY: the ring is still with the customer. ' +
+          'INVALID_CUSTODY_TRANSFER: not STORE to JEWELER or JEWELER to STORE, or the Work Order is not an open Work Order of this claim assigned to that jeweler. ' +
+          'CLAIM_NOT_OPEN: the claim is CLOSED, REJECTED or CANCELLED. ' +
+          'REQUEST_ID_IN_USE: the requestId was used for another action',
+        description:
+          'Needs CLAIM_INTAKE. The current holder comes from the latest custody event. JEWELER needs toHolderUserId (the jeweler assigned to the Work Order) and workOrderId. ' +
+          'Events are append-only. Repeating a requestId returns the first result.',
+      },
+    ),
+    ApiExtraModels(RecordClaimCustodyEventDto, ClaimCustodyDto),
+    ApiBody({
+      schema: {
+        oneOf: [
+          { $ref: getSchemaPath(RecordClaimCustodyEventDto) },
+          { $ref: getSchemaPath(ClaimCustodyDto) },
+        ],
+      },
+    }),
   );
 export const ApiStartClaimRepair = () =>
   claimDocs(

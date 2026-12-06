@@ -6,11 +6,15 @@ import {
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import type {
+  BeginHandoverRecoveryRequest,
   CompleteOrderAfterHandoverRequest,
+  GetOrderFinalQcProofRequest,
   GetFullOrderHandoverForRingItemResponse,
   GetOrderFinalQcProofResponse,
   GetPickupOrderContextRequest,
+  GetSoldRingEntitlementContextRequest,
   MarkOrderReadyForHandoverRequest,
+  DeliveryPickupFallbackRequest,
 } from '@app/contracts';
 import {
   ORDER_HANDOVER_REPOSITORY,
@@ -20,8 +24,11 @@ import {
 export const OPERATIONS_ORDER_PROOFS = Symbol('OPERATIONS_ORDER_PROOFS');
 
 export interface OperationsOrderProofs {
+  checkDeliveryPickupFallback(
+    request: DeliveryPickupFallbackRequest,
+  ): Promise<{ ready: boolean }>;
   getFinalQc(
-    request: MarkOrderReadyForHandoverRequest,
+    request: GetOrderFinalQcProofRequest,
   ): Promise<GetOrderFinalQcProofResponse>;
   getHandover(
     request: CompleteOrderAfterHandoverRequest,
@@ -37,6 +44,19 @@ export class OrderHandoverUseCases {
     private readonly proofs: OperationsOrderProofs,
   ) {}
 
+  async switchReturnedDeliveryToPickup(request: DeliveryPickupFallbackRequest) {
+    this.validateIds(request.orderId, request.deliveryId);
+    const proof = await this.proofs.checkDeliveryPickupFallback(request);
+    if (!proof.ready)
+      throw new ConflictException(
+        'Two failed deliveries must be returned before scheduling pickup',
+      );
+    const status = await this.repository.switchDeliveryToPickup(
+      request.orderId,
+    );
+    return { orderId: request.orderId, status };
+  }
+
   getContext({ orderId }: GetPickupOrderContextRequest) {
     this.validateIds(orderId);
     return this.repository.getContext(orderId);
@@ -47,11 +67,48 @@ export class OrderHandoverUseCases {
     return this.repository.getDeliveryContext(orderId);
   }
 
+  getSoldRingEntitlements(request: GetSoldRingEntitlementContextRequest) {
+    const { orderId, ringItemId } = request;
+    const id = orderId ?? ringItemId;
+    if (!id || (orderId !== undefined && ringItemId !== undefined)) {
+      throw new BadRequestException('Supply one order or ring identifier');
+    }
+    this.validateIds(id);
+    return this.repository.getSoldRingEntitlements(
+      orderId
+        ? { orderId: id.toLowerCase() }
+        : { ringItemId: id.toLowerCase() },
+    );
+  }
+
+  async beginRecovery(request: BeginHandoverRecoveryRequest) {
+    const { orderId, finalConfirmationId, recoveryId } = request;
+    this.validateIds(orderId, finalConfirmationId, recoveryId);
+    const version = await this.repository.readStatusVersion(orderId);
+    const proof = await this.proofs.getFinalQc({
+      ...request,
+      purpose: 'BEGIN_HANDOVER_RECOVERY',
+    });
+    if (proof.recoveryId !== recoveryId || !proof.recoveryApproved)
+      throw new ConflictException(
+        'The current handover recovery has not been approved',
+      );
+    const status = await this.repository.beginRecovery(
+      orderId,
+      finalConfirmationId,
+      version,
+    );
+    return { orderId, status, recoveryId };
+  }
+
   async markReady(request: MarkOrderReadyForHandoverRequest) {
     this.validateIds(request.orderId, request.finalConfirmationId);
-    const { ready, items } = await this.proofs.getFinalQc(request);
+    if (request.recoveryId !== undefined) this.validateIds(request.recoveryId);
+    const version = await this.repository.readStatusVersion(request.orderId);
+    const { ready, items, recoveryId } = await this.proofs.getFinalQc(request);
     if (
       !ready ||
+      recoveryId !== request.recoveryId ||
       !items?.length ||
       items.some(({ qcResultId }) => !isUUID(qcResultId))
     ) {
@@ -61,27 +118,35 @@ export class OrderHandoverUseCases {
       request.orderId,
       request.finalConfirmationId,
       items,
+      version,
     );
-    return { orderId: request.orderId, status };
+    return { orderId: request.orderId, status, recoveryId };
   }
 
   async complete(request: CompleteOrderAfterHandoverRequest) {
     this.validateIds(request.orderId, request.ringItemId, request.handoverId);
     const proof = await this.proofs.getHandover(request);
+    const completedAt = new Date(proof.completedAt ?? '');
     if (
       !proof.completed ||
       proof.orderId !== request.orderId ||
       proof.handoverId !== request.handoverId ||
-      proof.handoverType !== 'SALE_PICKUP' ||
+      (proof.handoverType !== 'SALE_PICKUP' &&
+        proof.handoverType !== 'SALE_DELIVERY') ||
+      !Number.isFinite(completedAt.getTime()) ||
       !proof.finalConfirmationId ||
       !proof.items?.length
     ) {
-      throw new ConflictException('Full order pickup proof is required');
+      throw new ConflictException(
+        'Verified full order handover proof is required',
+      );
     }
     const status = await this.repository.complete(
       request.orderId,
       proof.finalConfirmationId,
       proof.items,
+      completedAt,
+      proof.handoverType === 'SALE_PICKUP' ? 'PICKUP' : 'DELIVERY',
     );
     return { orderId: request.orderId, status };
   }

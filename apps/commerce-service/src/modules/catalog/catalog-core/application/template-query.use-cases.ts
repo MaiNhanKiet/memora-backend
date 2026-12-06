@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Inject,
   Injectable,
   NotFoundException,
@@ -20,6 +21,7 @@ import {
   DEFAULT_CATALOG_CDN_BASE_URL,
   resolveGlbUrl,
   toAnchorNodes,
+  toGemstoneOptionResponse,
   toGemstoneSlotResponse,
   toMaterialResponse,
   toTemplateResponse,
@@ -28,6 +30,7 @@ import {
 import {
   CATALOG_REPOSITORY,
   type CatalogRepository,
+  type GemstoneOptionRecord,
   type RingTemplateRecord,
 } from './catalog.repository';
 
@@ -55,6 +58,27 @@ export class ListTemplatesUseCase {
   ) {}
 
   async execute(request: ListTemplatesRequest): Promise<ListTemplatesResponse> {
+    return this.list(request, 'ACTIVE', false);
+  }
+
+  async executeAdmin(
+    request: ListTemplatesRequest,
+    status?: string,
+  ): Promise<ListTemplatesResponse> {
+    if (
+      status !== undefined &&
+      !['DRAFT', 'ACTIVE', 'ARCHIVED'].includes(status)
+    ) {
+      throw new BadRequestException('Invalid template status');
+    }
+    return this.list(request, status, true);
+  }
+
+  private async list(
+    request: ListTemplatesRequest,
+    status: string | undefined,
+    includeInactive: boolean,
+  ): Promise<ListTemplatesResponse> {
     const page = Math.max(1, request.pagination?.page ?? 1);
     const limit = Math.min(100, Math.max(1, request.pagination?.limit ?? 20));
     const skip = (page - 1) * limit;
@@ -64,7 +88,8 @@ export class ListTemplatesUseCase {
       take: limit,
       gender: request.gender,
       search: request.search,
-      status: 'ACTIVE',
+      status,
+      ...(includeInactive && { includeInactive }),
     });
 
     const totalPages = total <= 0 ? 0 : Math.ceil(total / limit);
@@ -98,6 +123,13 @@ export class GetTemplateByIdUseCase {
     );
     return toTemplateResponse(template, this.cdnBaseUrl);
   }
+
+  async executeAdmin(templateId: string): Promise<TemplateResponse> {
+    const template = await this.repository.findTemplateById(templateId);
+    if (!template)
+      throw new NotFoundException(`Template ${templateId} not found`);
+    return toTemplateResponse(template, this.cdnBaseUrl);
+  }
 }
 
 @Injectable()
@@ -128,12 +160,44 @@ export class GetTemplateConfigurationOptionsUseCase {
     const slots: GemstoneSlotResponse[] = rawSlots.map((s) =>
       toGemstoneSlotResponse(s, template.id),
     );
+    const compatibilities =
+      await this.repository.findConfigurationCompatibilities(
+        variants.map(({ id }) => id),
+      );
+    const byVariantAndGroup = new Map<string, string[]>();
+    const options = new Map<string, GemstoneOptionRecord>();
+    const groups = new Set(
+      rawSlots.map(({ gemstoneGroupId }) => gemstoneGroupId),
+    );
+    for (const {
+      templateVariantId,
+      gemstoneGroupId,
+      gemstoneOptionId,
+      option,
+    } of compatibilities) {
+      if (!groups.has(gemstoneGroupId)) continue;
+      const key = `${templateVariantId}:${gemstoneGroupId}`;
+      const ids = byVariantAndGroup.get(key) ?? [];
+      ids.push(gemstoneOptionId);
+      byVariantAndGroup.set(key, ids);
+      options.set(gemstoneOptionId, option);
+    }
 
     return {
       templateId: template.id,
       availableMaterials: materials.map((m) => toMaterialResponse(m)),
       availableVariants: variants.map((v) => toVariantResponse(v)),
       gemstoneSlots: slots,
+      gemstoneOptions: Array.from(options.values(), toGemstoneOptionResponse),
+      variantSlotOptions: variants.flatMap(({ id }) =>
+        slots.map((slot) => ({
+          templateVariantId: id,
+          slotId: slot.id,
+          slotNumber: slot.slotNumber,
+          gemstoneOptionIds:
+            byVariantAndGroup.get(`${id}:${slot.gemstoneGroupId}`) ?? [],
+        })),
+      ),
       allowedPersonalizationPackages:
         template.designSupportedPersonalizationPackages.length > 0
           ? [...template.designSupportedPersonalizationPackages]
