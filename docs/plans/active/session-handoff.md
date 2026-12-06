@@ -1,6 +1,6 @@
 # Bàn giao session · MEMORA backend
 
-> Cập nhật: **2026-12-06**.
+> Cập nhật: **2026-12-06** (chiều).
 > - Người phụ trách: **Kiệt** (personalization, IAM, Experience platform/knowledge, hạ tầng, MF04 đợt 1 và 3).
 > - Cộng sự: **Duy** (Commerce, production, fulfillment, after-sales đợt 2, Memory).
 >
@@ -11,8 +11,8 @@
 | Nhánh | Commit | Nội dung |
 | --- | --- | --- |
 | `origin/main` | `fa607e7` | Release gần nhất (05/12): FE review K1–K7, 1.6, 3.11 hạ tầng email, policies, guest. **Chưa có MF04.** |
-| `origin/dev` | `513cd59` | `main` + 10 commit: **MF04 đợt 1** (`cd0093a`), **MF04 đợt 3** (`d8e033f`), seed giá dịch vụ, plan đợt 2, skill graphify, script `verify`/`wt:*`. Đã chạy `verify` + build: sạch. |
-| `origin/DuyPQ` | `3067294` | **Đã merge vào `dev` ở máy** (`7a3be1d`, 06/12), **chưa push**. `npm run verify -- --build`: PASS, trừ 1 cảnh báo boundaries (đặt tên `handover-follow-up.worker.ts`). |
+| `origin/dev` | `010615b` | `main` + MF04 đợt 1, 3 + toàn bộ `DuyPQ` (merge `7a3be1d`) + gỡ route QC trùng (`97c618f`) + **gộp contract claim** (`88a4d98`). `npm run verify`: PASS (trừ cảnh báo đặt tên `handover-follow-up.worker.ts`). |
+| `origin/DuyPQ` | `3067294` | **Đã merge vào `dev`.** |
 
 Không có worktree hay nhánh tạm nào đang mở. Repo chính sạch.
 
@@ -85,6 +85,21 @@ Kiểm 06/12 trên worktree tạm (đã gỡ), bản `3067294`:
    - (b) REMAKE cho claim (Kiệt từng chốt để sau, D2).
    - (c) Quyền báo giá cho STORE_STAFF (plan đợt 2 chốt chỉ Manager; MF04 §4.6 ghi "staff lập Service Quote").
    - (d) Route báo giá nằm dưới `/claims/...`, khác plan `/admin/claims/...`.
+
+**06/12 chiều, đã xong:**
+- Chạy 5 migration của Duy lên DB server (Commerce ×2, Operations ×2, IAM ×1 cấp `CLAIM_SERVICE_QUOTE_MANAGE` cho STORE_STAFF; user đã duyệt). **DB server khớp `dev` ở cả 4 service.**
+- Gộp contract claim (`88a4d98`):
+  - AFTER-006/008/009 chỉ còn contract của Duy, bỏ multipart ở intake (dùng `uploadIds` qua `POST /admin/claims/:claimId/evidence/uploads`).
+  - Sửa lỗi nhận nhẫn RETURN đặt thẳng `REFUND_AUTHORIZED`; giờ là `RETURN_RECEIVED`, sau đó AFTER-023.
+  - Đổi trả sau 7 ngày cần đã duyệt bảo hành và Store đang giữ nhẫn (chặt hơn quyết định cũ "ghi căn cứ").
+- Còn ghi nhận, chưa sửa: 4 cặp DTO trùng tên trong Gateway (`PaginationMetaDto`, `GemstoneSelectionDto`, `DeliveryAddressDto`, `MemoryCardSummaryDto`).
+
+**Env cần thêm trên server trước release `main`:**
+- `operations.env`:
+  - `EXPERIENCE_GRPC_URL` + `EXPERIENCE_INTERNAL_GRPC_SECRET` (gửi email).
+  - `OPERATIONS_DELIVERY_OSRM_BASE_URL` + `OPERATIONS_DELIVERY_STORE_LATITUDE`/`LONGITUDE` (chưa có container OSRM trong compose).
+  - Tuỳ chọn: `OPERATIONS_PICKUP_STORE_DAYS`/`CLOSE_TIME`, `OPERATIONS_PICKUP_MANAGER_EMAIL`, `OPERATIONS_DELIVERY_CONTACT_TIME`, `OPERATIONS_DELIVERY_PAYMENT_CUTOFF`.
+- `experience.env`: `IAM_GRPC_URL` + `IAM_INTERNAL_GRPC_SECRET` (OTP reset PIN Memory).
 
 ## 4. Việc tiếp theo (thứ tự đề xuất)
 
