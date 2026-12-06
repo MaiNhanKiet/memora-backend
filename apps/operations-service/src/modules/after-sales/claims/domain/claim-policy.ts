@@ -147,3 +147,69 @@ export function planPeriodAt(startsAt: number, at: number): PlanPeriod {
     endsAt: addMonthsHcmc(startsAt, (index + 1) * 12),
   };
 }
+
+export type CustodyHolder = 'CUSTOMER' | 'STORE' | 'JEWELER';
+
+export function claimLockKey(claimId: string): string {
+  return `memora:claim:${claimId.toLowerCase()}`;
+}
+
+export function isCustodyHolder(value: string): value is CustodyHolder {
+  return value === 'CUSTOMER' || value === 'STORE' || value === 'JEWELER';
+}
+
+/** Who holds the ring: the target of the latest custody event, the customer before any. */
+export function currentHolder(
+  latestToHolderType: string | undefined,
+): CustodyHolder {
+  return latestToHolderType !== undefined && isCustodyHolder(latestToHolderType)
+    ? latestToHolderType
+    : 'CUSTOMER';
+}
+
+/**
+ * The Store may receive the ring while the claim waits for inspection, or after the
+ * Manager chose warranty or return (MF04 S05). Maintenance has no intake in phase 3.
+ */
+export function canReceiveRing(status: string, claimType: string): boolean {
+  // A RETURN ring is received only after the Manager approved the return (RETURN_APPROVED
+  // comes first, MF04 5.1), so RETURN_RECEIVED always follows the approval.
+  return (
+    (status === 'INSPECTION_REQUIRED' && claimType !== 'RETURN') ||
+    (status === 'RESOLUTION_IN_PROGRESS' &&
+      (claimType === 'WARRANTY' || claimType === 'RETURN'))
+  );
+}
+
+export function intakeEventType(claimType: string): string {
+  return claimType === 'RETURN' ? 'RETURN_RECEIVED' : 'INTAKE_RECEIVED';
+}
+
+/** Only STORE to JEWELER and JEWELER to STORE are custody transfers (MF04 5.2). */
+export function isValidCustodyTransfer(
+  from: CustodyHolder,
+  to: 'STORE' | 'JEWELER',
+): boolean {
+  return (
+    (from === 'STORE' && to === 'JEWELER') ||
+    (from === 'JEWELER' && to === 'STORE')
+  );
+}
+
+/** A claim work order still holds the ring: it is not cancelled and its attempt is unfinished. */
+export const CLOSED_ATTEMPT_STATUSES = [
+  'COMPLETED',
+  'FAILED',
+  'SCRAPPED',
+  'CANCELLED',
+] as const;
+
+export function isOpenClaimWork(
+  workOrderStatus: string,
+  attemptStatus: string,
+): boolean {
+  return (
+    workOrderStatus !== 'CANCELLED' &&
+    !(CLOSED_ATTEMPT_STATUSES as readonly string[]).includes(attemptStatus)
+  );
+}

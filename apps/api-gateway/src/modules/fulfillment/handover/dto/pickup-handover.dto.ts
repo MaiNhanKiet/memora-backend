@@ -62,6 +62,12 @@ export class PickupSessionDto {
 
   @ApiPropertyOptional({ format: 'date-time' })
   verifiedAt?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Set for an AFTER_SALES_RETURN session of a claim (AFTER-024)',
+  })
+  claimId?: string;
 }
 
 export class PickupReceiptDto {
@@ -73,6 +79,13 @@ export class PickupReceiptDto {
 
   @ApiProperty({ enum: ['COMPLETED'] })
   orderStatus!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Set when a claim ring was handed back: the sales order is not changed',
+  })
+  claimId?: string;
 }
 
 export class PickupProgressDto {

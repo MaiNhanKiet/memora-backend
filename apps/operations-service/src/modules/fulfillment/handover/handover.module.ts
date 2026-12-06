@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
 import { FinalQcModule } from '../../production/final-qc/final-qc.module';
 import { PICKUP_HANDOVER_REPOSITORY } from './application/pickup-handover.repository';
+import { CLAIM_HANDBACK_REPOSITORY } from './application/claim-handback.repository';
+import { ClaimHandbackUseCases } from './application/claim-handback.use-cases';
+import { PrismaClaimHandbackRepository } from './infrastructure/prisma-claim-handback.repository';
 import { PickupHandoverUseCases } from './application/pickup-handover.use-cases';
 import { PrismaPickupHandoverRepository } from './infrastructure/prisma-pickup-handover.repository';
 import { PickupHandoverGrpcController } from './presentation/pickup-handover.grpc.controller';
@@ -15,6 +18,11 @@ import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.
   controllers: [HandoverProofGrpcController, PickupHandoverGrpcController],
   providers: [
     PickupHandoverUseCases,
+    ClaimHandbackUseCases,
+    {
+      provide: CLAIM_HANDBACK_REPOSITORY,
+      useClass: PrismaClaimHandbackRepository,
+    },
     {
       provide: PICKUP_HANDOVER_REPOSITORY,
       useClass: PrismaPickupHandoverRepository,
@@ -25,6 +33,6 @@ import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.
       useClass: PrismaHandoverProofRepository,
     },
   ],
-  exports: [GetFullOrderHandoverUseCase],
+  exports: [GetFullOrderHandoverUseCase, ClaimHandbackUseCases],
 })
 export class HandoverModule {}
