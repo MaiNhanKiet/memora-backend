@@ -18,6 +18,20 @@ name: memora-infra
 # Qdrant + Neo4j (LightRAG knowledge index) need QDRANT_API_KEY and NEO4J_PASSWORD in .env. Ports 6333 (Qdrant),
 # 7474 (Neo4j Browser) and 7687 (Bolt) are published only on the Tailscale IP. Add them with
 # `up -d qdrant neo4j` so the other services are left untouched.
+# OSRM (road travel times for home delivery, operations-service only) reads prebuilt Ho Chi Minh City data
+# from the osrmdata volume. Containers use http://osrm:5000; port 5000 is published only on the Tailscale IP
+# (dev backend on a laptop, manual checks), never on 0.0.0.0 or Cloudflare. Build or refresh the data once
+# (about 1.5 GB RAM while building), then `up -d osrm`:
+#   docker volume create memora-infra_osrmdata
+#   docker run --rm -v memora-infra_osrmdata:/data debian:bookworm-slim sh -c 'apt-get update -qq &&
+#     apt-get install -y -qq osmium-tool wget >/dev/null &&
+#     wget -qO /data/vietnam.osm.pbf https://download.geofabrik.de/asia/vietnam-latest.osm.pbf &&
+#     osmium extract --overwrite -b 106.35,10.35,107.05,11.20 /data/vietnam.osm.pbf -o /data/hcmc.osm.pbf &&
+#     rm /data/vietnam.osm.pbf'
+#   docker run --rm -v memora-infra_osrmdata:/data ghcr.io/project-osrm/osrm-backend:v6.0.0 osrm-extract -p /opt/car.lua /data/hcmc.osm.pbf
+#   docker run --rm -v memora-infra_osrmdata:/data ghcr.io/project-osrm/osrm-backend:v6.0.0 osrm-partition /data/hcmc.osrm
+#   docker run --rm -v memora-infra_osrmdata:/data ghcr.io/project-osrm/osrm-backend:v6.0.0 osrm-customize /data/hcmc.osrm
+# After a refresh run `restart osrm`. Map data (c) OpenStreetMap contributors, ODbL.
 
 networks:
   memora-network:
@@ -39,6 +53,9 @@ volumes:
     name: memora-infra_qdrantdata
   neo4jdata:
     name: memora-infra_neo4jdata
+  osrmdata:
+    name: memora-infra_osrmdata
+    external: true
 
 configs:
   garage_toml:
@@ -368,6 +385,42 @@ services:
         limits:
           cpus: '1.0'
           memory: 1G
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '5'
+    labels:
+      com.memora.stack: infra
+      com.memora.managed: 'true'
+
+  osrm:
+    image: ${OSRM_IMAGE:-ghcr.io/project-osrm/osrm-backend:v6.0.0}
+    container_name: memora-osrm
+    restart: unless-stopped
+    stop_grace_period: 10s
+    command:
+      - osrm-routed
+      - --algorithm
+      - mld
+      - --max-table-size
+      - '200'
+      - /data/hcmc.osrm
+    volumes:
+      - osrmdata:/data:ro
+    ports:
+      - '${TAILSCALE_IPV4:-100.78.222.34}:5000:5000'
+    networks:
+      memora-network:
+        aliases:
+          - osrm
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
     logging:
       driver: json-file
       options:
