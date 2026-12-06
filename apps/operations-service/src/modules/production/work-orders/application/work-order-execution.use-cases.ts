@@ -31,6 +31,15 @@ export class WorkOrderExecutionUseCases {
   async start(workOrderId: string, jewelerId: string) {
     if (!isUUID(workOrderId))
       throw new BadRequestException('Invalid Work Order id');
+    // A claim Work Order is gated by its claim; the completed sales order is never touched.
+    const claim = await this.workOrders.findClaimWorkOrder(
+      workOrderId,
+      jewelerId,
+    );
+    if (claim) {
+      this.assertClaimInProgress(claim.status);
+      return this.workOrders.start(workOrderId, jewelerId);
+    }
     const correction = await this.workOrders.findCorrectionStartTarget(
       workOrderId,
       jewelerId,
@@ -83,11 +92,15 @@ export class WorkOrderExecutionUseCases {
       notes,
     );
     if (step.completed) return step.completed;
-    const context = await this.orders.getProductionContext(step.orderId);
-    if (context.status !== 'IN_PRODUCTION')
-      throw new ConflictException(
-        'Synchronize Work Order start before completing steps',
-      );
+    if (step.claim) {
+      this.assertClaimInProgress(step.claim.status);
+    } else {
+      const context = await this.orders.getProductionContext(step.orderId);
+      if (context.status !== 'IN_PRODUCTION')
+        throw new ConflictException(
+          'Synchronize Work Order start before completing steps',
+        );
+    }
     if (step.materials.length) {
       const pending = await this.workOrders.beginMaterialStepCompletion(
         workOrderId,
@@ -140,9 +153,23 @@ export class WorkOrderExecutionUseCases {
     return this.workOrders.completeStep(workOrderId, stepId, jewelerId, notes);
   }
 
-  complete(workOrderId: string, jewelerId: string) {
+  private assertClaimInProgress(claimStatus: string) {
+    if (claimStatus !== 'RESOLUTION_IN_PROGRESS') {
+      throw new ConflictException(
+        'The claim no longer permits this Work Order',
+      );
+    }
+  }
+
+  async complete(workOrderId: string, jewelerId: string) {
     if (!isUUID(workOrderId))
       throw new BadRequestException('Invalid Work Order id');
+    const claim = await this.workOrders.findClaimWorkOrder(
+      workOrderId,
+      jewelerId,
+    );
+    if (claim) this.assertClaimInProgress(claim.status);
+    // The repository moves the attempt to AWAITING_QC for sales and claim Work Orders alike.
     return this.workOrders.complete(workOrderId, jewelerId);
   }
 }

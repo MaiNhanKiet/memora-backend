@@ -91,6 +91,8 @@ export interface StepWork {
   ringItemId: string;
   attemptId: string;
   materials: ProductionMaterialAllocation[];
+  /** Set when the Work Order belongs to a claim; there is then no Commerce order to check. */
+  claim?: { id: string; status: string };
   completed?: WorkOrderStepResponse;
 }
 
@@ -206,6 +208,11 @@ export interface WorkOrderRepository {
     input: ResolveIncident,
     target: ProductionIncidentTarget,
   ): Promise<ProductionIncidentRecord>;
+  /** The claim of a Work Order assigned to this jeweler, or null for a sales Work Order. */
+  findClaimWorkOrder(
+    workOrderId: string,
+    jewelerId: string,
+  ): Promise<{ id: string; status: string } | null>;
   findCorrectionStartTarget(
     workOrderId: string,
     jewelerId: string,

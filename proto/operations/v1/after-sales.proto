@@ -18,6 +18,16 @@ service AfterSalesClaimsService {
   rpc SubmitClaimOnBehalf (SubmitClaimOnBehalfRequest) returns (SubmitOwnClaimResponse);
   rpc CancelOwnClaim (CancelOwnClaimRequest) returns (CancelOwnClaimResponse);
   rpc InitiateClaimEvidenceUpload (InitiateClaimEvidenceUploadRequest) returns (InitiateClaimEvidenceUploadResponse);
+  rpc InitiateStaffClaimEvidenceUpload (InitiateClaimEvidenceUploadRequest) returns (InitiateClaimEvidenceUploadResponse);
+  rpc RecordClaimIntake (RecordClaimIntakeRequest) returns (RecordClaimIntakeResponse);
+  rpc RecordClaimCustodyEvent (RecordClaimCustodyEventRequest) returns (RecordClaimCustodyEventResponse);
+  rpc StartClaimRepair (StartClaimRepairRequest) returns (StartClaimRepairResponse);
+  rpc GetClaimTimeline (ClaimActorRequest) returns (ClaimTimeline);
+  rpc AuthorizeClaimRefund (AuthorizeClaimRefundRequest) returns (AuthorizeClaimRefundResponse);
+  rpc RecordClaimQc (RecordClaimQcRequest) returns (RecordClaimQcResponse);
+  rpc CreateClaimHandbackSession (CreateClaimHandbackSessionRequest) returns (ClaimHandbackSessionResponse);
+  rpc CloseClaim (CloseClaimRequest) returns (CloseClaimResponse);
+  rpc GetOwnClaimHandbackSession (ClaimActorRequest) returns (OwnClaimHandbackSession);
 }
 
 message SubmitOwnClaimRequest {
@@ -297,4 +307,208 @@ message GetReturnReceiptForRefundResponse {
   optional string order_id = 2;
   optional string ring_item_id = 3;
   optional string receipt_id = 4;
+}
+
+message RecordClaimIntakeRequest {
+  // Store staff (USER actor). The receiver is always the actor.
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  string condition_note = 4;
+  repeated string upload_ids = 5;
+  optional string stone_certificate_ref = 6;
+  string identity_check_note = 7;
+}
+
+message RecordClaimIntakeResponse {
+  string custody_event_id = 1;
+  string event_type = 2;
+  string holder = 3;
+  string received_at = 4;
+}
+
+message RecordClaimCustodyEventRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  string to_holder_type = 4;
+  optional string to_holder_user_id = 5;
+  optional string work_order_id = 6;
+  optional string condition_note = 7;
+  optional string location = 8;
+}
+
+message RecordClaimCustodyEventResponse {
+  string custody_event_id = 1;
+  string from = 2;
+  string to = 3;
+  string handoff_at = 4;
+}
+
+message StartClaimRepairRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  string route_id = 4;
+  string reason = 5;
+}
+
+message StartClaimRepairResponse {
+  string work_order_id = 1;
+  string work_order_no = 2;
+  string production_attempt_id = 3;
+  string status = 4;
+}
+
+message ClaimTimelineEvent {
+  string event_id = 1;
+  string event_type = 2;
+  optional string from_status = 3;
+  optional string to_status = 4;
+  optional string decision_code = 5;
+  optional string actor_user_id = 6;
+  optional string reason = 7;
+  // Customer evidence note or staff condition note.
+  optional string note = 8;
+  optional string identity_check_note = 9;
+  optional string stone_certificate_ref = 10;
+  repeated ClaimEvidencePhoto photos = 11;
+  string occurred_at = 12;
+}
+
+message ClaimCustodyTimelineEntry {
+  string custody_event_id = 1;
+  string event_type = 2;
+  optional string from_holder_type = 3;
+  string to_holder_type = 4;
+  optional string to_holder_user_id = 5;
+  optional string work_order_id = 6;
+  optional string condition_note = 7;
+  optional string location = 8;
+  optional string evidence_asset_id = 9;
+  string performed_by_user_id = 10;
+  optional string received_by_user_id = 11;
+  string handoff_at = 12;
+}
+
+message ClaimWorkOrderTimelineEntry {
+  string work_order_id = 1;
+  string work_order_no = 2;
+  string status = 3;
+  string production_attempt_id = 4;
+  int32 attempt_no = 5;
+  string attempt_type = 6;
+  string attempt_status = 7;
+  optional string attempt_reason = 8;
+  optional string jeweler_user_id = 9;
+  string created_at = 10;
+  optional string started_at = 11;
+  optional string completed_at = 12;
+}
+
+message ClaimQcTimelineEntry {
+  string qc_result_id = 1;
+  string production_attempt_id = 2;
+  optional string work_order_id = 3;
+  string result = 4;
+  optional string disposition = 5;
+  optional string notes = 6;
+  string reviewer_user_id = 7;
+  string inspected_at = 8;
+}
+
+message ClaimHandoverTimelineEntry {
+  string handover_record_id = 1;
+  string handover_session_id = 2;
+  string handover_type = 3;
+  string handover_scope = 4;
+  optional string ring_item_id = 5;
+  string handover_actor_user_id = 6;
+  string completed_at = 7;
+}
+
+message ClaimTimeline {
+  ClaimSummary claim = 1;
+  optional string processing_status = 2;
+  repeated ClaimTimelineEvent events = 3;
+  repeated ClaimCustodyTimelineEntry custody = 4;
+  repeated ClaimWorkOrderTimelineEntry work_orders = 5;
+  repeated ClaimQcTimelineEntry qc_results = 6;
+  repeated ClaimHandoverTimelineEntry handovers = 7;
+}
+
+message AuthorizeClaimRefundRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  string inspection_note = 4;
+}
+
+message AuthorizeClaimRefundResponse {
+  string claim_id = 1;
+  string processing_status = 2;
+  string authorized_at = 3;
+}
+
+message ClaimQcChecklist {
+  bool design = 1;
+  bool gemstone = 2;
+  bool size = 3;
+  bool finishing = 4;
+  bool safety = 5;
+}
+
+message RecordClaimQcRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  string result = 4;
+  ClaimQcChecklist checklist = 5;
+  optional string notes = 6;
+  optional string disposition = 7;
+  repeated string upload_ids = 8;
+}
+
+message RecordClaimQcResponse {
+  string qc_result_id = 1;
+  string result = 2;
+  string claim_status = 3;
+}
+
+message CreateClaimHandbackSessionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  string recipient_name = 4;
+}
+
+message ClaimHandbackSessionResponse {
+  string session_id = 1;
+  string claim_id = 2;
+  string status = 3;
+  string expires_at = 4;
+}
+
+message CloseClaimRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  optional string closing_note = 4;
+  optional string refund_transaction_ref = 5;
+}
+
+message CloseClaimResponse {
+  string claim_id = 1;
+  string status = 2;
+  string closed_at = 3;
+}
+
+message OwnClaimHandbackSession {
+  string session_id = 1;
+  string claim_id = 2;
+  string status = 3;
+  string expires_at = 4;
+  // Live QR token, only while the session is CREATED.
+  optional string qr_token = 5;
+  optional string verified_at = 6;
 }

@@ -11,6 +11,13 @@ import {
   type AddOwnClaimEvidenceRequest,
   type CancelOwnClaimRequest,
   type ClaimActorRequest,
+  type AuthorizeClaimRefundRequest,
+  type CloseClaimRequest,
+  type CreateClaimHandbackSessionRequest,
+  type RecordClaimCustodyEventRequest,
+  type RecordClaimQcRequest,
+  type RecordClaimIntakeRequest,
+  type StartClaimRepairRequest,
   type DecideClaimRequest,
   type GetClaimEligibilityRequest,
   type InitiateClaimEvidenceUploadRequest,
@@ -22,6 +29,11 @@ import {
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import type { ClaimRequester } from '../application/claim-intake.repository';
+import { ClaimCustodyUseCases } from '../application/claim-custody.use-cases';
+import { ClaimQcUseCase } from '../application/claim-qc.use-case';
+import { ClaimResolutionUseCases } from '../application/claim-resolution.use-cases';
+import { ClaimHandbackUseCases } from '../../../fulfillment/handover/application/claim-handback.use-cases';
+import { ClaimRepairUseCase } from '../application/claim-repair.use-case';
 import { ClaimDecisionUseCase } from '../application/claim-decision.use-case';
 import { ClaimEligibilityUseCase } from '../application/claim-eligibility.use-case';
 import { ClaimIntakeUseCases } from '../application/claim-intake.use-cases';
@@ -45,6 +57,11 @@ export class ClaimsGrpcController {
     private readonly claims: ClaimIntakeUseCases,
     private readonly decisions: ClaimDecisionUseCase,
     private readonly eligibility: ClaimEligibilityUseCase,
+    private readonly custody: ClaimCustodyUseCases,
+    private readonly repairs: ClaimRepairUseCase,
+    private readonly qc: ClaimQcUseCase,
+    private readonly resolution: ClaimResolutionUseCases,
+    private readonly handback: ClaimHandbackUseCases,
   ) {}
 
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'SubmitOwnClaim')
@@ -122,5 +139,71 @@ export class ClaimsGrpcController {
   triage(request: TriageClaimRequest) {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
     return this.claims.triage(request, actor.userId);
+  }
+
+  /** Staff variant of AFTER-021 (CLAIM_INTAKE at the Gateway). */
+  @GrpcMethod(
+    AFTER_SALES_CLAIMS_SERVICE_NAME,
+    'InitiateStaffClaimEvidenceUpload',
+  )
+  initiateStaffEvidenceUpload(request: InitiateClaimEvidenceUploadRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.custody.initiateEvidenceUpload(request);
+  }
+
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'RecordClaimIntake')
+  recordIntake(request: RecordClaimIntakeRequest) {
+    const staff = requireUserActor(parseVerifiedActor(request.actor));
+    return this.custody.recordIntake(request, staff.userId);
+  }
+
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'RecordClaimCustodyEvent')
+  recordCustodyEvent(request: RecordClaimCustodyEventRequest) {
+    const staff = requireUserActor(parseVerifiedActor(request.actor));
+    return this.custody.recordCustodyEvent(request, staff.userId);
+  }
+
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'StartClaimRepair')
+  startRepair(request: StartClaimRepairRequest) {
+    const manager = requireUserActor(parseVerifiedActor(request.actor));
+    return this.repairs.execute(request, manager.userId);
+  }
+
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'GetClaimTimeline')
+  getTimeline(request: ClaimActorRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.custody.timeline(request.claimId);
+  }
+
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'AuthorizeClaimRefund')
+  authorizeRefund(request: AuthorizeClaimRefundRequest) {
+    const manager = requireUserActor(parseVerifiedActor(request.actor));
+    return this.resolution.authorizeRefund(request, manager.userId);
+  }
+
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'RecordClaimQc')
+  recordQc(request: RecordClaimQcRequest) {
+    const reviewer = requireUserActor(parseVerifiedActor(request.actor));
+    return this.qc.execute(request, reviewer.userId);
+  }
+
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'CreateClaimHandbackSession')
+  createHandbackSession(request: CreateClaimHandbackSessionRequest) {
+    const staff = requireUserActor(parseVerifiedActor(request.actor));
+    return this.handback.create(request, staff.userId);
+  }
+
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'GetOwnClaimHandbackSession')
+  getOwnHandbackSession(request: ClaimActorRequest) {
+    return this.handback.getOwnActive(
+      request.claimId,
+      requesterOf(request.actor).customerIdentityId,
+    );
+  }
+
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'CloseClaim')
+  close(request: CloseClaimRequest) {
+    const manager = requireUserActor(parseVerifiedActor(request.actor));
+    return this.resolution.close(request, manager.userId);
   }
 }

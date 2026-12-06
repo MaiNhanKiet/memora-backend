@@ -12,6 +12,13 @@ import {
   type InitiateClaimEvidenceUploadRequest,
   type ListClaimTriageQueueRequest,
   type ListOwnClaimsRequest,
+  type AuthorizeClaimRefundRequest,
+  type CloseClaimRequest,
+  type CreateClaimHandbackSessionRequest,
+  type RecordClaimCustodyEventRequest,
+  type RecordClaimQcRequest,
+  type RecordClaimIntakeRequest,
+  type StartClaimRepairRequest,
   type SubmitClaimOnBehalfRequest,
   type SubmitOwnClaimRequest,
   type TriageClaimRequest,
@@ -102,6 +109,64 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
   triage(request: TriageClaimRequest) {
     return this.unary((metadata) =>
       this.service.triageClaim(request, metadata),
+    );
+  }
+
+  initiateStaffEvidenceUpload(request: InitiateClaimEvidenceUploadRequest) {
+    return this.unary((metadata) =>
+      this.service.initiateStaffClaimEvidenceUpload(request, metadata),
+    );
+  }
+
+  recordIntake(request: RecordClaimIntakeRequest) {
+    return this.unary((metadata) =>
+      this.service.recordClaimIntake(request, metadata),
+    );
+  }
+
+  recordCustodyEvent(request: RecordClaimCustodyEventRequest) {
+    return this.unary((metadata) =>
+      this.service.recordClaimCustodyEvent(request, metadata),
+    );
+  }
+
+  startRepair(request: StartClaimRepairRequest) {
+    return this.unary((metadata) =>
+      this.service.startClaimRepair(request, metadata),
+    );
+  }
+
+  getTimeline(request: ClaimActorRequest) {
+    return this.unary((metadata) =>
+      this.service.getClaimTimeline(request, metadata),
+    );
+  }
+
+  authorizeRefund(request: AuthorizeClaimRefundRequest) {
+    return this.unary((metadata) =>
+      this.service.authorizeClaimRefund(request, metadata),
+    );
+  }
+
+  recordQc(request: RecordClaimQcRequest) {
+    return this.unary((metadata) =>
+      this.service.recordClaimQc(request, metadata),
+    );
+  }
+
+  createHandbackSession(request: CreateClaimHandbackSessionRequest) {
+    return this.unary((metadata) =>
+      this.service.createClaimHandbackSession(request, metadata),
+    );
+  }
+
+  close(request: CloseClaimRequest) {
+    return this.unary((metadata) => this.service.closeClaim(request, metadata));
+  }
+
+  getOwnHandbackSession(request: ClaimActorRequest) {
+    return this.unary((metadata) =>
+      this.service.getOwnClaimHandbackSession(request, metadata),
     );
   }
 }

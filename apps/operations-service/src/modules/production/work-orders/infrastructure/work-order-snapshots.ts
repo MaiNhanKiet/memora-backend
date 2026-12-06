@@ -31,6 +31,24 @@ export function readRequiredSkills(value: unknown): WorkSkill[] {
   });
 }
 
+/** PRODU-012 route rule: an ACTIVE route inside its effective window. */
+export function assertActiveRoute(
+  route: {
+    status: string;
+    effective_from: Date | null;
+    effective_to: Date | null;
+  },
+  now = new Date(),
+): void {
+  if (
+    route.status !== 'ACTIVE' ||
+    (route.effective_from && route.effective_from > now) ||
+    (route.effective_to && route.effective_to <= now)
+  ) {
+    throw new ConflictException('An active Production Route is required');
+  }
+}
+
 export function resolveProductionSteps(
   value: unknown,
   ring: ProductionOrderRing,

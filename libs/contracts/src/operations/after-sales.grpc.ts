@@ -287,6 +287,211 @@ export interface TriageClaimResponse {
   triagedAt: string;
 }
 
+/** AFTER-006. The receiver is the acting staff member; the Gateway never sends one. */
+export interface RecordClaimIntakeRequest extends ClaimActorRequest {
+  requestId: string;
+  conditionNote: string;
+  uploadIds: string[];
+  stoneCertificateRef?: string;
+  identityCheckNote: string;
+}
+
+export interface RecordClaimIntakeResponse {
+  custodyEventId: string;
+  eventType: string;
+  holder: string;
+  receivedAt: string;
+}
+
+export const CLAIM_CUSTODY_TARGETS = ['STORE', 'JEWELER'] as const;
+export type ClaimCustodyTarget = (typeof CLAIM_CUSTODY_TARGETS)[number];
+
+/** AFTER-009. */
+export interface RecordClaimCustodyEventRequest extends ClaimActorRequest {
+  requestId: string;
+  toHolderType: ClaimCustodyTarget;
+  toHolderUserId?: string;
+  workOrderId?: string;
+  conditionNote?: string;
+  location?: string;
+}
+
+export interface RecordClaimCustodyEventResponse {
+  custodyEventId: string;
+  from: string;
+  to: string;
+  handoffAt: string;
+}
+
+/** AFTER-010. */
+export interface StartClaimRepairRequest extends ClaimActorRequest {
+  requestId: string;
+  routeId: string;
+  reason: string;
+}
+
+export interface StartClaimRepairResponse {
+  workOrderId: string;
+  workOrderNo: string;
+  productionAttemptId: string;
+  status: string;
+}
+
+export interface ClaimTimelineEvent {
+  eventId: string;
+  eventType: string;
+  fromStatus?: string;
+  toStatus?: string;
+  decisionCode?: string;
+  actorUserId?: string;
+  reason?: string;
+  note?: string;
+  identityCheckNote?: string;
+  stoneCertificateRef?: string;
+  photos?: ClaimEvidencePhoto[];
+  occurredAt: string;
+}
+
+export interface ClaimCustodyTimelineEntry {
+  custodyEventId: string;
+  eventType: string;
+  fromHolderType?: string;
+  toHolderType: string;
+  toHolderUserId?: string;
+  workOrderId?: string;
+  conditionNote?: string;
+  location?: string;
+  evidenceAssetId?: string;
+  performedByUserId: string;
+  receivedByUserId?: string;
+  handoffAt: string;
+}
+
+export interface ClaimWorkOrderTimelineEntry {
+  workOrderId: string;
+  workOrderNo: string;
+  status: string;
+  productionAttemptId: string;
+  attemptNo: number;
+  attemptType: string;
+  attemptStatus: string;
+  attemptReason?: string;
+  jewelerUserId?: string;
+  createdAt: string;
+  startedAt?: string;
+  completedAt?: string;
+}
+
+export interface ClaimQcTimelineEntry {
+  qcResultId: string;
+  productionAttemptId: string;
+  workOrderId?: string;
+  result: string;
+  disposition?: string;
+  notes?: string;
+  reviewerUserId: string;
+  inspectedAt: string;
+}
+
+export interface ClaimHandoverTimelineEntry {
+  handoverRecordId: string;
+  handoverSessionId: string;
+  handoverType: string;
+  handoverScope: string;
+  ringItemId?: string;
+  handoverActorUserId: string;
+  completedAt: string;
+}
+
+/** AFTER-013. Every list is sorted by time, oldest first. */
+export interface ClaimTimeline {
+  claim: ClaimSummary;
+  processingStatus?: string;
+  events?: ClaimTimelineEvent[];
+  custody?: ClaimCustodyTimelineEntry[];
+  workOrders?: ClaimWorkOrderTimelineEntry[];
+  qcResults?: ClaimQcTimelineEntry[];
+  handovers?: ClaimHandoverTimelineEntry[];
+}
+
+/** AFTER-023. */
+export interface AuthorizeClaimRefundRequest extends ClaimActorRequest {
+  requestId: string;
+  inspectionNote: string;
+}
+
+export interface AuthorizeClaimRefundResponse {
+  claimId: string;
+  processingStatus: string;
+  authorizedAt: string;
+}
+
+export interface ClaimQcChecklist {
+  design: boolean;
+  gemstone: boolean;
+  size: boolean;
+  finishing: boolean;
+  safety: boolean;
+}
+
+export const CLAIM_QC_RESULTS = ['PASS', 'FAIL'] as const;
+export type ClaimQcResult = (typeof CLAIM_QC_RESULTS)[number];
+
+/** AFTER-011. Only REWORK is supported in phase 3. */
+export const CLAIM_QC_DISPOSITIONS = ['REWORK'] as const;
+export type ClaimQcDisposition = (typeof CLAIM_QC_DISPOSITIONS)[number];
+
+export interface RecordClaimQcRequest extends ClaimActorRequest {
+  requestId: string;
+  result: ClaimQcResult;
+  checklist: ClaimQcChecklist;
+  notes?: string;
+  disposition?: ClaimQcDisposition;
+  uploadIds: string[];
+}
+
+export interface RecordClaimQcResponse {
+  qcResultId: string;
+  result: string;
+  claimStatus: string;
+}
+
+/** AFTER-024. */
+export interface CreateClaimHandbackSessionRequest extends ClaimActorRequest {
+  requestId: string;
+  recipientName: string;
+}
+
+export interface ClaimHandbackSessionResponse {
+  sessionId: string;
+  claimId: string;
+  status: string;
+  expiresAt: string;
+}
+
+/** AFTER-012. */
+export interface CloseClaimRequest extends ClaimActorRequest {
+  requestId: string;
+  closingNote?: string;
+  refundTransactionRef?: string;
+}
+
+export interface CloseClaimResponse {
+  claimId: string;
+  status: string;
+  closedAt: string;
+}
+
+/** AFTER-025. Same data as the FULFI-002 claim branch. */
+export interface OwnClaimHandbackSession {
+  sessionId: string;
+  claimId: string;
+  status: string;
+  expiresAt: string;
+  qrToken?: string;
+  verifiedAt?: string;
+}
+
 export interface AfterSalesClaimsServiceClient {
   authorizeClaimQuoteAccess(
     request: AuthorizeClaimQuoteAccessRequest,
@@ -340,4 +545,44 @@ export interface AfterSalesClaimsServiceClient {
     request: InitiateClaimEvidenceUploadRequest,
     metadata?: Metadata,
   ): Observable<InitiateClaimEvidenceUploadResponse>;
+  initiateStaffClaimEvidenceUpload(
+    request: InitiateClaimEvidenceUploadRequest,
+    metadata?: Metadata,
+  ): Observable<InitiateClaimEvidenceUploadResponse>;
+  recordClaimIntake(
+    request: RecordClaimIntakeRequest,
+    metadata?: Metadata,
+  ): Observable<RecordClaimIntakeResponse>;
+  recordClaimCustodyEvent(
+    request: RecordClaimCustodyEventRequest,
+    metadata?: Metadata,
+  ): Observable<RecordClaimCustodyEventResponse>;
+  startClaimRepair(
+    request: StartClaimRepairRequest,
+    metadata?: Metadata,
+  ): Observable<StartClaimRepairResponse>;
+  getClaimTimeline(
+    request: ClaimActorRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimTimeline>;
+  authorizeClaimRefund(
+    request: AuthorizeClaimRefundRequest,
+    metadata?: Metadata,
+  ): Observable<AuthorizeClaimRefundResponse>;
+  recordClaimQc(
+    request: RecordClaimQcRequest,
+    metadata?: Metadata,
+  ): Observable<RecordClaimQcResponse>;
+  createClaimHandbackSession(
+    request: CreateClaimHandbackSessionRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimHandbackSessionResponse>;
+  closeClaim(
+    request: CloseClaimRequest,
+    metadata?: Metadata,
+  ): Observable<CloseClaimResponse>;
+  getOwnClaimHandbackSession(
+    request: ClaimActorRequest,
+    metadata?: Metadata,
+  ): Observable<OwnClaimHandbackSession>;
 }
