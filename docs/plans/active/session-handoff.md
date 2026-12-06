@@ -103,15 +103,24 @@ Kiểm 06/12 trên worktree tạm (đã gỡ), bản `3067294`:
 
 ## 4. Việc tiếp theo (thứ tự đề xuất)
 
-0. ~~Route trùng `POST /admin/claims/:claimId/qc`~~: đã xử lý 06/12, giữ bản Duy (`production/final-qc`, có REMAKE), xoá AFTER-011 bản after-sales. User đã duyệt quyền báo giá cho STORE_STAFF (migration IAM của Duy).
-1. **Push `dev`** (đã merge `DuyPQ` ở máy, đã cập nhật checklist và backlog, chưa commit docs).
-2. **Review phần Duy** theo mục 3.4. Đánh dấu plan đợt 2 "Duy đã làm", cập nhật [main-flow-api-checklist.md](../../api/main-flow-api-checklist.md) và backlog.
-3. **Chạy migration** (mục 3.1) và **bổ sung env server** (mục 3.2), đều cần user cho phép.
-4. **Release `dev` → `main`**: CI build và deploy Mini PC. Sau đó thử end-to-end MF04 (đơn All-NONE đã bàn giao: OTP guest → gửi claim → gửi trùng → Manager quyết định → nhận nhẫn → lệnh sửa → QC → QR trả → đóng) để tick 9 ô nghiệm thu đợt 1 và các ô đợt 3.
-5. **Gửi FE** danh sách thay đổi phá vỡ và API mới (MF04, các thay đổi của Duy).
-6. **Việc tồn của Kiệt:**
-   - Nối producer email 3.11: QC đạt, hoá đơn, nhắc 3/7/14. Một phần có thể Duy đã làm ("queue pickup and invoice notifications"); cần kiểm sau khi merge.
-   - Bảng "API theo role" (đề xuất A: sinh tự động `docs/api/api-by-role.md` từ controller; **chưa làm**, user chưa chốt).
+Đã xong 06/12:
+- Merge `DuyPQ`, gỡ route QC trùng, gộp contract claim, review phần Duy (REMAKE, các dòng bị xoá).
+- Chạy 5 migration lên DB server; push `dev`.
+
+1. **Bổ sung env trên server** (mục "Env cần thêm" ở trên), cần user cho phép. Bản sao env: `D:/1_CAPSTON/MEMORA/server-secrets/`. Quyết định OSRM: thêm container hay tạm chấp nhận thiếu phần kiểm tuyến giao nhà.
+2. **Release `dev` → `main`**: CI build và deploy Mini PC (`--enable-domain-services`).
+3. **Thử end-to-end trên server**:
+   - Đơn All-NONE đã bàn giao: OTP guest → gửi claim → gửi trùng (409) → Manager quyết định → nhận nhẫn (uploadIds) → lệnh sửa → QC (`POST /admin/claims/:claimId/qc`, bản Duy) → QR trả → đóng.
+   - Đổi trả: duyệt (hai Manager) → nhận nhẫn RETURN → AFTER-023 → ORDER-023.
+   - Tick các ô nghiệm thu còn lại trong plan đợt 1/3.
+4. **Gửi FE** danh sách thay đổi phá vỡ và API mới:
+   - MF04 (contract duy nhất của Duy cho AFTER-006/008/009, `uploadIds`).
+   - Các thay đổi của Duy (lịch hẹn, `expectedQuoteId` ở ORDER-016/026, `expectedCartId`, `expectedAssignment`, Memory `X-Memory-Unlock` + OTP, `SEND_DELIVERY_WINDOW` trước `PUBLISH`, `POLISHING_3Y`).
+5. **Việc tồn (Kiệt):**
+   - 4 cặp DTO trùng tên trong Gateway (trùng schema Swagger).
+   - Cảnh báo boundaries đặt tên `handover-follow-up.worker.ts` (code Duy, báo Duy).
+   - Backlog 🟡: 3.4, 4.14, 4.15, 4.16 (Duy); 0.13, 0.15, 1.12 (dữ liệu/máy thật); 3.9 tiền mặt tại Store chưa làm.
+   - Bảng "API theo role" (đề xuất A, chưa chốt).
    - Thu hẹp CORS `memora-knowledge` khi chạy chính thức (0.17).
    - Kiểm wavecode trùng (1.3, để sau).
 
