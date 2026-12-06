@@ -14,7 +14,6 @@ import { ClaimEligibilityUseCase } from './application/claim-eligibility.use-cas
 import { ClaimIntakeUseCases } from './application/claim-intake.use-cases';
 import { CLAIM_CUSTODY_REPOSITORY } from './application/claim-custody.repository';
 import { ClaimCustodyUseCases } from './application/claim-custody.use-cases';
-import { ClaimQcUseCase } from './application/claim-qc.use-case';
 import { ClaimResolutionUseCases } from './application/claim-resolution.use-cases';
 import { ClaimRepairUseCase } from './application/claim-repair.use-case';
 import { PrismaClaimCustodyRepository } from './infrastructure/prisma-claim-custody.repository';
@@ -51,7 +50,6 @@ import { MaintenanceModule } from '../maintenance/maintenance.module';
     ClaimResolutionUseCases,
     ClaimCustodyUseCases,
     ClaimRepairUseCase,
-    ClaimQcUseCase,
     {
       provide: CLAIM_CUSTODY_REPOSITORY,
       useClass: PrismaClaimCustodyRepository,

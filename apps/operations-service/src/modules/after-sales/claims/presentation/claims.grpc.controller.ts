@@ -15,7 +15,6 @@ import {
   type CloseClaimRequest,
   type CreateClaimHandbackSessionRequest,
   type RecordClaimCustodyEventRequest,
-  type RecordClaimQcRequest,
   type RecordClaimIntakeRequest,
   type StartClaimRepairRequest,
   type DecideClaimRequest,
@@ -30,7 +29,6 @@ import {
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import type { ClaimRequester } from '../application/claim-intake.repository';
 import { ClaimCustodyUseCases } from '../application/claim-custody.use-cases';
-import { ClaimQcUseCase } from '../application/claim-qc.use-case';
 import { ClaimResolutionUseCases } from '../application/claim-resolution.use-cases';
 import { ClaimHandbackUseCases } from '../../../fulfillment/handover/application/claim-handback.use-cases';
 import { ClaimRepairUseCase } from '../application/claim-repair.use-case';
@@ -59,7 +57,6 @@ export class ClaimsGrpcController {
     private readonly eligibility: ClaimEligibilityUseCase,
     private readonly custody: ClaimCustodyUseCases,
     private readonly repairs: ClaimRepairUseCase,
-    private readonly qc: ClaimQcUseCase,
     private readonly resolution: ClaimResolutionUseCases,
     private readonly handback: ClaimHandbackUseCases,
   ) {}
@@ -198,12 +195,6 @@ export class ClaimsGrpcController {
   authorizeRefund(request: AuthorizeClaimRefundRequest) {
     const manager = requireUserActor(parseVerifiedActor(request.actor));
     return this.resolution.authorizeRefund(request, manager.userId);
-  }
-
-  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'RecordClaimQc')
-  recordQc(request: RecordClaimQcRequest) {
-    const reviewer = requireUserActor(parseVerifiedActor(request.actor));
-    return this.qc.execute(request, reviewer.userId);
   }
 
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'CreateClaimHandbackSession')

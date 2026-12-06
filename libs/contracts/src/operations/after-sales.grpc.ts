@@ -436,36 +436,6 @@ export interface AuthorizeClaimRefundResponse {
   authorizedAt: string;
 }
 
-export interface ClaimQcChecklist {
-  design: boolean;
-  gemstone: boolean;
-  size: boolean;
-  finishing: boolean;
-  safety: boolean;
-}
-
-export const CLAIM_QC_RESULTS = ['PASS', 'FAIL'] as const;
-export type ClaimQcResult = (typeof CLAIM_QC_RESULTS)[number];
-
-/** AFTER-011. Only REWORK is supported in phase 3. */
-export const CLAIM_QC_DISPOSITIONS = ['REWORK'] as const;
-export type ClaimQcDisposition = (typeof CLAIM_QC_DISPOSITIONS)[number];
-
-export interface RecordClaimQcRequest extends ClaimActorRequest {
-  requestId: string;
-  result: ClaimQcResult;
-  checklist: ClaimQcChecklist;
-  notes?: string;
-  disposition?: ClaimQcDisposition;
-  uploadIds: string[];
-}
-
-export interface RecordClaimQcResponse {
-  qcResultId: string;
-  result: string;
-  claimStatus: string;
-}
-
 /** AFTER-024. */
 export interface CreateClaimHandbackSessionRequest extends ClaimActorRequest {
   requestId: string;
@@ -772,10 +742,6 @@ export interface AfterSalesClaimsServiceClient {
     request: AuthorizeClaimRefundRequest,
     metadata?: Metadata,
   ): Observable<AuthorizeClaimRefundResponse>;
-  recordClaimQc(
-    request: RecordClaimQcRequest,
-    metadata?: Metadata,
-  ): Observable<RecordClaimQcResponse>;
   createClaimHandbackSession(
     request: CreateClaimHandbackSessionRequest,
     metadata?: Metadata,

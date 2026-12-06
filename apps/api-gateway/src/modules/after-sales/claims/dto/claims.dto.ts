@@ -17,14 +17,10 @@ import {
   MaxLength,
   Min,
   ValidateIf,
-  ValidateNested,
-  IsBoolean,
 } from 'class-validator';
 import {
   CLAIM_CUSTODY_TARGETS,
   CLAIM_DECISIONS,
-  CLAIM_QC_DISPOSITIONS,
-  CLAIM_QC_RESULTS,
   CLAIM_EVIDENCE_CONTENT_TYPES,
   CLAIM_EVIDENCE_MAX_BYTES,
   CLAIM_EVIDENCE_MAX_UPLOADS,
@@ -33,8 +29,6 @@ import {
   PHYSICAL_CLAIM_TYPES,
   type ClaimCustodyTarget,
   type ClaimDecision,
-  type ClaimQcDisposition,
-  type ClaimQcResult,
   type ClaimEvidenceContentType,
   type ClaimStatus,
   type ClaimTriageStatus,
@@ -969,89 +963,6 @@ export class AuthorizedClaimRefundDto {
 
   @ApiProperty({ format: 'date-time' })
   authorizedAt!: string;
-}
-
-export class ClaimQcChecklistDto {
-  @ApiProperty()
-  @IsBoolean()
-  design!: boolean;
-
-  @ApiProperty()
-  @IsBoolean()
-  gemstone!: boolean;
-
-  @ApiProperty()
-  @IsBoolean()
-  size!: boolean;
-
-  @ApiProperty()
-  @IsBoolean()
-  finishing!: boolean;
-
-  @ApiProperty()
-  @IsBoolean()
-  safety!: boolean;
-}
-
-export class RecordClaimQcDto {
-  @ApiProperty({
-    format: 'uuid',
-    description: 'Idempotency key and QC result id',
-  })
-  @IsUUID('4')
-  requestId!: string;
-
-  @ApiProperty({ enum: CLAIM_QC_RESULTS })
-  @IsIn(CLAIM_QC_RESULTS)
-  result!: ClaimQcResult;
-
-  @ApiProperty({
-    type: ClaimQcChecklistDto,
-    description: 'PASS needs every mark true; FAIL needs at least one false',
-  })
-  @ValidateNested()
-  @Type(() => ClaimQcChecklistDto)
-  checklist!: ClaimQcChecklistDto;
-
-  @ApiPropertyOptional({ maxLength: 1000, description: 'Required when FAIL' })
-  @ValidateIf((_dto, value: unknown) => value !== undefined)
-  @Transform(trimText)
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(1000)
-  notes?: string;
-
-  @ApiPropertyOptional({
-    enum: CLAIM_QC_DISPOSITIONS,
-    description: 'Required when FAIL. Only REWORK is supported in this phase',
-  })
-  @ValidateIf((_dto, value: unknown) => value !== undefined)
-  @IsIn(CLAIM_QC_DISPOSITIONS)
-  disposition?: ClaimQcDisposition;
-
-  @ApiPropertyOptional({
-    type: [String],
-    maxItems: CLAIM_EVIDENCE_MAX_UPLOADS,
-    description:
-      'Required (at least one) when FAIL. Upload ids from the staff evidence upload route',
-  })
-  @ValidateIf((_dto, value: unknown) => value !== undefined)
-  @IsArray()
-  @ArrayMaxSize(CLAIM_EVIDENCE_MAX_UPLOADS)
-  @ArrayUnique()
-  @IsUUID('4', { each: true })
-  uploadIds?: string[];
-}
-
-export class RecordedClaimQcDto {
-  @ApiProperty({ format: 'uuid' })
-  qcResultId!: string;
-
-  @ApiProperty({ enum: CLAIM_QC_RESULTS })
-  result!: string;
-
-  @ApiProperty({ enum: CLAIM_STATUSES })
-  claimStatus!: string;
 }
 
 export class CreateClaimHandbackSessionDto {

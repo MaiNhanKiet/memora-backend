@@ -33,7 +33,6 @@ import {
   ApiAuthorizeClaimRefund,
   ApiCloseClaim,
   ApiCreateClaimHandbackSession,
-  ApiRecordClaimQc,
   ApiDecideClaim,
   ApiGetAdminClaimEligibility,
   ApiGetClaimEligibility,
@@ -56,7 +55,6 @@ import {
   AuthorizeClaimRefundDto,
   CloseClaimDto,
   CreateClaimHandbackSessionDto,
-  RecordClaimQcDto,
   AdminSubmitClaimDto,
   CancelOwnClaimDto,
   DecideClaimDto,
@@ -474,22 +472,6 @@ export class ClaimsController {
     return this.claims.authorizeRefund({
       ...body,
       claimId,
-      actor: toVerifiedActor(principal),
-    });
-  }
-
-  @Post('admin/claims/:claimId/qc')
-  @RequirePermissions(PERMISSIONS.FINAL_QC)
-  @ApiRecordClaimQc()
-  recordQc(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: RecordClaimQcDto,
-  ) {
-    return this.claims.recordQc({
-      ...body,
-      claimId,
-      uploadIds: body.uploadIds ?? [],
       actor: toVerifiedActor(principal),
     });
   }

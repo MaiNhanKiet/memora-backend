@@ -21,7 +21,6 @@ import {
   type ListOwnClaimsRequest,
   type AuthorizeClaimRefundRequest,
   type CreateClaimHandbackSessionRequest,
-  type RecordClaimQcRequest,
   type RecordClaimIntakeRequest,
   type StartClaimRepairRequest,
   type SubmitClaimOnBehalfRequest,
@@ -179,12 +178,6 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
   authorizeRefund(request: AuthorizeClaimRefundRequest) {
     return this.unary((metadata) =>
       this.service.authorizeClaimRefund(request, metadata),
-    );
-  }
-
-  recordQc(request: RecordClaimQcRequest) {
-    return this.unary((metadata) =>
-      this.service.recordClaimQc(request, metadata),
     );
   }
 

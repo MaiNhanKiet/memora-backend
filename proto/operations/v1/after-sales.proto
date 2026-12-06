@@ -24,7 +24,6 @@ service AfterSalesClaimsService {
   rpc StartClaimRepair (StartClaimRepairRequest) returns (StartClaimRepairResponse);
   rpc GetClaimTimeline (ClaimActorRequest) returns (ClaimTimeline);
   rpc AuthorizeClaimRefund (AuthorizeClaimRefundRequest) returns (AuthorizeClaimRefundResponse);
-  rpc RecordClaimQc (RecordClaimQcRequest) returns (RecordClaimQcResponse);
   rpc CreateClaimHandbackSession (CreateClaimHandbackSessionRequest) returns (ClaimHandbackSessionResponse);
   rpc CloseClaim (CloseClaimRequest) returns (CloseClaimResponse);
   rpc GetOwnClaimHandbackSession (ClaimActorRequest) returns (OwnClaimHandbackSession);
@@ -466,31 +465,6 @@ message AuthorizeClaimRefundResponse {
   string claim_id = 1;
   string processing_status = 2;
   string authorized_at = 3;
-}
-
-message ClaimQcChecklist {
-  bool design = 1;
-  bool gemstone = 2;
-  bool size = 3;
-  bool finishing = 4;
-  bool safety = 5;
-}
-
-message RecordClaimQcRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string claim_id = 2;
-  string request_id = 3;
-  string result = 4;
-  ClaimQcChecklist checklist = 5;
-  optional string notes = 6;
-  optional string disposition = 7;
-  repeated string upload_ids = 8;
-}
-
-message RecordClaimQcResponse {
-  string qc_result_id = 1;
-  string result = 2;
-  string claim_status = 3;
 }
 
 message CreateClaimHandbackSessionRequest {

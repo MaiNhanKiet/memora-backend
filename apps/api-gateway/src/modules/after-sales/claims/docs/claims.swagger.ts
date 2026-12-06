@@ -20,7 +20,6 @@ import {
   ClaimHandbackSessionDto,
   OwnClaimHandbackSessionDto,
   ClosedClaimDto,
-  RecordedClaimQcDto,
   ClaimEligibilityDto,
   ClaimEvidenceReceiptDto,
   DecidedClaimDto,
@@ -372,25 +371,6 @@ export const ApiAuthorizeClaimRefund = () =>
       description:
         'Needs CLAIM_DECIDE. Sets processingStatus REFUND_AUTHORIZED, which lets Commerce ORDER-023 create the refund request. ' +
         'Uses the same approval and receipt rule as the refund receipt contract. Repeating a requestId returns the first result.',
-    },
-  );
-export const ApiRecordClaimQc = () =>
-  claimDocs(
-    '[AFTER-011] Manager QC of a repaired ring',
-    RecordedClaimQcDto,
-    201,
-    {
-      resource: true,
-      conflict:
-        'REPAIR_NOT_COMPLETED: the repair Work Order is not completed and awaiting QC. ' +
-        'QC_NOT_INDEPENDENT: the reviewer was assigned to, or worked on, the repair. ' +
-        'INVALID_CLAIM_TRANSITION: not a RESOLUTION_IN_PROGRESS WARRANTY claim. ' +
-        'UPLOAD_MISSING: an upload id has no file in storage yet. ' +
-        'REQUEST_ID_IN_USE: the requestId was used for another action',
-      description:
-        'Needs FINAL_QC. PASS (every checklist mark true) completes the attempt and moves the claim to READY_FOR_RETURN. ' +
-        'FAIL needs notes, at least one photo and disposition REWORK (REMAKE and SCRAP answer 400): the repair Work Order returns to IN_PROGRESS with its last step pending, ' +
-        'so the jeweler redoes it and completes again, then QC runs again. No Commerce call.',
     },
   );
 export const ApiCreateClaimHandbackSession = () =>

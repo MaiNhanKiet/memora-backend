@@ -2,8 +2,6 @@ import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import {
   CLAIM_WORK_ORDER_REPOSITORY,
-  type ClaimQcFacts,
-  type ClaimQcInput,
   type ClaimRepairFacts,
   type ClaimRepairInput,
   type ClaimWorkOrderRepository,
@@ -32,9 +30,5 @@ export class ClaimWorkOrderUseCases {
       throw new BadRequestException('Invalid claim repair');
     }
     return this.claimWork.planClaimRepair({ ...input, reason }, rules);
-  }
-
-  recordQc(input: ClaimQcInput, rules: (facts: ClaimQcFacts) => void) {
-    return this.claimWork.recordClaimQc(input, rules);
   }
 }
