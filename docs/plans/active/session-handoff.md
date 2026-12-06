@@ -1,6 +1,6 @@
 # Bàn giao session · MEMORA backend
 
-> Cập nhật: **2026-12-06** (chiều).
+> Cập nhật: **2026-12-06** (tối).
 > - Người phụ trách: **Kiệt** (personalization, IAM, Experience platform/knowledge, hạ tầng, MF04 đợt 1 và 3).
 > - Cộng sự: **Duy** (Commerce, production, fulfillment, after-sales đợt 2, Memory).
 >
@@ -11,7 +11,7 @@
 | Nhánh | Commit | Nội dung |
 | --- | --- | --- |
 | `origin/main` | `fa607e7` | Release gần nhất (05/12): FE review K1–K7, 1.6, 3.11 hạ tầng email, policies, guest. **Chưa có MF04.** |
-| `origin/dev` | `010615b` | `main` + MF04 đợt 1, 3 + toàn bộ `DuyPQ` (merge `7a3be1d`) + gỡ route QC trùng (`97c618f`) + **gộp contract claim** (`88a4d98`). `npm run verify`: PASS (trừ cảnh báo đặt tên `handover-follow-up.worker.ts`). |
+| `origin/dev` | `7223662` | `main` + MF04 đợt 1, 3 + toàn bộ `DuyPQ` + gỡ route QC trùng + gộp contract claim + checklist đồng bộ đủ route và mục ràng buộc. `npm run verify`: PASS (trừ cảnh báo đặt tên `handover-follow-up.worker.ts`). **Chưa release `main`.** |
 | `origin/DuyPQ` | `3067294` | **Đã merge vào `dev`.** |
 
 Không có worktree hay nhánh tạm nào đang mở. Repo chính sạch.
@@ -103,26 +103,34 @@ Kiểm 06/12 trên worktree tạm (đã gỡ), bản `3067294`:
 
 ## 4. Việc tiếp theo (thứ tự đề xuất)
 
-Đã xong 06/12:
-- Merge `DuyPQ`, gỡ route QC trùng, gộp contract claim, review phần Duy (REMAKE, các dòng bị xoá).
-- Chạy 5 migration lên DB server; push `dev`.
+**Đang dừng ở bước release (06/12 tối):**
+- DB server khớp `dev` (đã chạy 5 migration của Duy).
+- Env server đã đủ, user đã chép lên server:
+  - bản sao `D:/1_CAPSTON/MEMORA/server-secrets/operations.env` thêm `EXPERIENCE_GRPC_URL=experience-service:50054` + `EXPERIENCE_INTERNAL_GRPC_SECRET`;
+  - `experience.env` thêm `IAM_GRPC_URL=iam-service:50051` + `IAM_INTERNAL_GRPC_SECRET`;
+  - đã kiểm bằng `validateOperationsEnv`/`validateExperienceEnv`: OK.
+- **User đã chọn hướng (2): cài OSRM trước rồi mới release** (06/12 tối). Bối cảnh OSRM (phần mềm tính đường đi/thời gian chạy xe từ bản đồ OpenStreetMap, dùng để kiểm khung giờ và ETA giao tận nhà). Server **chưa có OSRM**, nên `PUT /orders/:orderId/delivery-appointment` và lên chuyến giao trả **503**; các luồng khác bình thường. Ba hướng:
+  - (1) **release ngay, tạm tắt giao tận nhà** (đề xuất);
+  - (2) cài container OSRM với bản đồ Việt Nam trước;
+  - (3) OSRM công cộng: không nên.
+- File này có thể chưa commit (lần commit cuối bị chặn vì chưa được phép); commit `docs(architecture): record release readiness and osrm decision in handoff` khi user cho phép.
 
-1. **Bổ sung env trên server** (mục "Env cần thêm" ở trên), cần user cho phép. Bản sao env: `D:/1_CAPSTON/MEMORA/server-secrets/`. Quyết định OSRM: thêm container hay tạm chấp nhận thiếu phần kiểm tuyến giao nhà.
-2. **Release `dev` → `main`**: CI build và deploy Mini PC (`--enable-domain-services`).
-3. **Thử end-to-end trên server**:
-   - Đơn All-NONE đã bàn giao: OTP guest → gửi claim → gửi trùng (409) → Manager quyết định → nhận nhẫn (uploadIds) → lệnh sửa → QC (`POST /admin/claims/:claimId/qc`, bản Duy) → QR trả → đóng.
-   - Đổi trả: duyệt (hai Manager) → nhận nhẫn RETURN → AFTER-023 → ORDER-023.
-   - Tick các ô nghiệm thu còn lại trong plan đợt 1/3.
-4. **Gửi FE** danh sách thay đổi phá vỡ và API mới:
-   - MF04 (contract duy nhất của Duy cho AFTER-006/008/009, `uploadIds`).
-   - Các thay đổi của Duy (lịch hẹn, `expectedQuoteId` ở ORDER-016/026, `expectedCartId`, `expectedAssignment`, Memory `X-Memory-Unlock` + OTP, `SEND_DELIVERY_WINDOW` trước `PUBLISH`, `POLISHING_3Y`).
+1. **Cài OSRM trước (đã chốt hướng 2):** thêm service OSRM (image `osrm/osrm-backend`, dữ liệu OpenStreetMap Việt Nam từ Geofabrik, các bước extract/partition/customize) vào `deploy/infra/compose.yaml` trong `memora-network`; đặt `OPERATIONS_DELIVERY_OSRM_BASE_URL=http://osrm:5000` cùng `OPERATIONS_DELIVERY_STORE_LATITUDE`/`LONGITUDE` (hỏi user toạ độ Store) trong `operations.env`. Cần thao tác trên Mini PC (RAM, dung lượng đĩa) và được user cho phép từng bước.
+2. **Release `dev` → `main`** sau khi OSRM chạy: `git switch main && git merge --no-ff origin/dev`, `npm run verify -- --build`, push `main` (CI build và deploy Mini PC). Quay lại nhánh `dev`.
+2. **Soạn tin gửi FE:**
+   - thay đổi phá vỡ và API mới, lấy từ checklist mục "Ràng buộc cần chú ý khi gọi API" và bảng "Route bổ sung chưa có mã API";
+   - nếu chọn (1) thì báo tạm ẩn giao tận nhà.
+3. **Thử end-to-end trên server** sau deploy:
+   - bảo hành: guest OTP → claim → gửi trùng 409 → quyết định → nhận nhẫn (`uploadIds`) → lệnh sửa → QC → QR trả → đóng;
+   - đổi trả: `APPROVE_RETURN` (hai Manager) → nhận nhẫn RETURN → AFTER-023 → ORDER-023 → đóng kèm `refundTransactionRef`.
+   - Tick ô nghiệm thu trong plan đợt 1/3.
+4. **OSRM** (nếu chọn 1): thêm service OSRM vào `deploy/infra/compose.yaml` với dữ liệu Việt Nam, đặt `OPERATIONS_DELIVERY_OSRM_BASE_URL` và toạ độ Store trong `operations.env`.
 5. **Việc tồn (Kiệt):**
-   - 4 cặp DTO trùng tên trong Gateway (trùng schema Swagger).
-   - Cảnh báo boundaries đặt tên `handover-follow-up.worker.ts` (code Duy, báo Duy).
-   - Backlog 🟡: 3.4, 4.14, 4.15, 4.16 (Duy); 0.13, 0.15, 1.12 (dữ liệu/máy thật); 3.9 tiền mặt tại Store chưa làm.
-   - Bảng "API theo role" (đề xuất A, chưa chốt).
-   - Thu hẹp CORS `memora-knowledge` khi chạy chính thức (0.17).
-   - Kiểm wavecode trùng (1.3, để sau).
+   - 4 cặp DTO trùng tên (`PaginationMetaDto`, `GemstoneSelectionDto`, `DeliveryAddressDto`, `MemoryCardSummaryDto`).
+   - Cảnh báo đặt tên `handover-follow-up.worker.ts` (báo Duy).
+   - Backlog 🟡 3.4, 4.14, 4.15, 4.16, 0.13, 0.15, 1.12; 3.9 tiền mặt tại Store chưa làm.
+   - Bảng "API theo role" (chưa chốt).
+   - CORS `memora-knowledge` (0.17); kiểm wavecode trùng (1.3).
 
 ## 5. Quyết định đã chốt (chưa nằm hết trong code)
 
