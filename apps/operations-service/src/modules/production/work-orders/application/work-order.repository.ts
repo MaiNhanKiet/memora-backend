@@ -114,6 +114,8 @@ export interface StepWork {
   ringItemId: string;
   attemptId: string;
   materials: ProductionMaterialAllocation[];
+  /** Set when the Work Order belongs to a claim; there is then no Commerce order to check. */
+  claim?: { id: string; status: string };
   completed?: WorkOrderStepResponse;
   readonly claimId?: string;
 }

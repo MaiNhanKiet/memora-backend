@@ -181,9 +181,15 @@ export class WorkOrderExecutionUseCases {
     }
   }
 
-  complete(workOrderId: string, jewelerId: string) {
+  async complete(workOrderId: string, jewelerId: string) {
     if (!isUUID(workOrderId))
       throw new BadRequestException('Invalid Work Order id');
+    const claim = await this.workOrders.findClaimWorkOrder(
+      workOrderId,
+      jewelerId,
+    );
+    if (claim) await this.requireClaimWork(claim, jewelerId);
+    // The repository moves the attempt to AWAITING_QC for sales and claim Work Orders alike.
     return this.workOrders.complete(workOrderId, jewelerId);
   }
 }

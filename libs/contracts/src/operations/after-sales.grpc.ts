@@ -1,7 +1,7 @@
+import type { CertifiedStoneDecision } from '../commerce/inventory.grpc';
 import type { Metadata } from '@grpc/grpc-js';
 import type { Observable } from 'rxjs';
 import type { VerifiedActor } from '../common/actor';
-import type { CertifiedStoneDecision } from '../commerce/inventory.grpc';
 
 export const AFTER_SALES_PACKAGE = 'memora.after_sales.v1';
 export const AFTER_SALES_CLAIMS_SERVICE_NAME = 'AfterSalesClaimsService';
@@ -185,6 +185,7 @@ export interface ClaimEligibilityPreview {
 }
 
 export interface OwnClaimDetails {
+  handbackSessionId?: string;
   summary: ClaimSummary;
   issueCategory: string;
   description: string;
@@ -196,7 +197,6 @@ export interface OwnClaimDetails {
   eligibility?: ClaimEligibilityPreview;
   evidenceRevision: number;
   requiredInfo?: string;
-  handbackSessionId?: string;
 }
 
 export interface AddOwnClaimEvidenceRequest extends ClaimActorRequest {
@@ -290,6 +290,221 @@ export interface TriageClaimResponse {
   triagedAt: string;
 }
 
+/** AFTER-006. The receiver is the acting staff member; the Gateway never sends one. */
+export interface RecordClaimIntakeRequest extends ClaimActorRequest {
+  requestId: string;
+  conditionNote: string;
+  uploadIds: string[];
+  stoneCertificateRef?: string;
+  identityCheckNote: string;
+}
+
+export interface RecordClaimIntakeResponse {
+  custodyEventId: string;
+  eventType: string;
+  holder: string;
+  receivedAt: string;
+}
+
+export const CLAIM_CUSTODY_TARGETS = ['STORE', 'JEWELER'] as const;
+export type ClaimCustodyTarget = (typeof CLAIM_CUSTODY_TARGETS)[number];
+
+/** AFTER-009. */
+export interface RecordClaimCustodyEventRequest extends ClaimActorRequest {
+  requestId: string;
+  toHolderType?: ClaimCustodyTarget;
+  expectedCustodyEventId?: string;
+  action?: 'TO_JEWELER' | 'TO_STORE' | 'RETAIN_RETURN';
+  holderId?: string;
+  toHolderUserId?: string;
+  workOrderId?: string;
+  conditionNote?: string;
+  location?: string;
+}
+
+export interface RecordClaimCustodyEventResponse {
+  holder?: string;
+  occurredAt?: string;
+  custodyEventId: string;
+  from: string;
+  to: string;
+  handoffAt: string;
+}
+
+/** AFTER-010. */
+export interface StartClaimRepairRequest extends ClaimActorRequest {
+  requestId: string;
+  routeId: string;
+  reason: string;
+}
+
+export interface StartClaimRepairResponse {
+  workOrderId: string;
+  workOrderNo: string;
+  productionAttemptId: string;
+  status: string;
+}
+
+export interface ClaimTimelineEvent {
+  consentEvidenceUrl?: string;
+  replacementCertificateNumber?: string;
+  eventId: string;
+  eventType: string;
+  fromStatus?: string;
+  toStatus?: string;
+  decisionCode?: string;
+  actorUserId?: string;
+  reason?: string;
+  note?: string;
+  identityCheckNote?: string;
+  stoneCertificateRef?: string;
+  photos?: ClaimEvidencePhoto[];
+  occurredAt: string;
+}
+
+export interface ClaimCustodyTimelineEntry {
+  custodyEventId: string;
+  eventType: string;
+  fromHolderType?: string;
+  toHolderType: string;
+  toHolderUserId?: string;
+  workOrderId?: string;
+  conditionNote?: string;
+  location?: string;
+  evidenceAssetId?: string;
+  performedByUserId: string;
+  receivedByUserId?: string;
+  handoffAt: string;
+}
+
+export interface ClaimWorkOrderTimelineEntry {
+  workOrderId: string;
+  workOrderNo: string;
+  status: string;
+  productionAttemptId: string;
+  attemptNo: number;
+  attemptType: string;
+  attemptStatus: string;
+  attemptReason?: string;
+  jewelerUserId?: string;
+  createdAt: string;
+  startedAt?: string;
+  completedAt?: string;
+}
+
+export interface ClaimQcTimelineEntry {
+  qcResultId: string;
+  productionAttemptId: string;
+  workOrderId?: string;
+  result: string;
+  disposition?: string;
+  notes?: string;
+  reviewerUserId: string;
+  inspectedAt: string;
+}
+
+export interface ClaimHandoverTimelineEntry {
+  handoverRecordId: string;
+  handoverSessionId: string;
+  handoverType: string;
+  handoverScope: string;
+  ringItemId?: string;
+  handoverActorUserId: string;
+  completedAt: string;
+}
+
+/** AFTER-013. Every list is sorted by time, oldest first. */
+export interface ClaimTimeline {
+  claim: ClaimSummary;
+  processingStatus?: string;
+  events?: ClaimTimelineEvent[];
+  custody?: ClaimCustodyTimelineEntry[];
+  workOrders?: ClaimWorkOrderTimelineEntry[];
+  qcResults?: ClaimQcTimelineEntry[];
+  handovers?: ClaimHandoverTimelineEntry[];
+}
+
+/** AFTER-023. */
+export interface AuthorizeClaimRefundRequest extends ClaimActorRequest {
+  requestId: string;
+  inspectionNote: string;
+}
+
+export interface AuthorizeClaimRefundResponse {
+  claimId: string;
+  processingStatus: string;
+  authorizedAt: string;
+}
+
+export interface ClaimQcChecklist {
+  design: boolean;
+  gemstone: boolean;
+  size: boolean;
+  finishing: boolean;
+  safety: boolean;
+}
+
+export const CLAIM_QC_RESULTS = ['PASS', 'FAIL'] as const;
+export type ClaimQcResult = (typeof CLAIM_QC_RESULTS)[number];
+
+/** AFTER-011. Only REWORK is supported in phase 3. */
+export const CLAIM_QC_DISPOSITIONS = ['REWORK'] as const;
+export type ClaimQcDisposition = (typeof CLAIM_QC_DISPOSITIONS)[number];
+
+export interface RecordClaimQcRequest extends ClaimActorRequest {
+  requestId: string;
+  result: ClaimQcResult;
+  checklist: ClaimQcChecklist;
+  notes?: string;
+  disposition?: ClaimQcDisposition;
+  uploadIds: string[];
+}
+
+export interface RecordClaimQcResponse {
+  qcResultId: string;
+  result: string;
+  claimStatus: string;
+}
+
+/** AFTER-024. */
+export interface CreateClaimHandbackSessionRequest extends ClaimActorRequest {
+  requestId: string;
+  recipientName: string;
+}
+
+export interface ClaimHandbackSessionResponse {
+  sessionId: string;
+  claimId: string;
+  status: string;
+  expiresAt: string;
+}
+
+/** AFTER-012. */
+export interface CloseClaimRequest extends ClaimActorRequest {
+  expectedDecisionVersion?: number;
+  resolutionNote?: string;
+  requestId: string;
+  closingNote?: string;
+  refundTransactionRef?: string;
+}
+
+export interface CloseClaimResponse {
+  resolutionOutcome?: string;
+  claimId: string;
+  status: string;
+  closedAt: string;
+}
+
+/** AFTER-025. Same data as the FULFI-002 claim branch. */
+export interface OwnClaimHandbackSession {
+  sessionId: string;
+  claimId: string;
+  status: string;
+  expiresAt: string;
+  qrToken?: string;
+  verifiedAt?: string;
+}
+
 export const PURCHASED_MAINTENANCE_PLAN_STATUSES = [
   'PENDING',
   'ACTIVE',
@@ -297,6 +512,7 @@ export const PURCHASED_MAINTENANCE_PLAN_STATUSES = [
   'CANCELLED',
   'EXPIRED',
 ] as const;
+
 export type PurchasedMaintenancePlanStatus =
   (typeof PURCHASED_MAINTENANCE_PLAN_STATUSES)[number];
 
@@ -320,12 +536,14 @@ export const CLAIM_MAINTENANCE_ELIGIBILITY_REASONS = [
   'SERVICE_NOT_COVERED',
   'QUOTA_EXHAUSTED',
 ] as const;
+
 export type ClaimMaintenanceEligibilityReason =
   (typeof CLAIM_MAINTENANCE_ELIGIBILITY_REASONS)[number];
 
 export interface GetClaimMaintenanceEligibilityRequest extends ClaimActorRequest {
   readonly serviceCode?: string;
 }
+
 export interface ClaimMaintenanceEligibilityResponse {
   readonly claimId: string;
   readonly ringItemId: string;
@@ -341,16 +559,19 @@ export interface ClaimMaintenanceEligibilityResponse {
   readonly reserved: number;
   readonly remaining: number;
 }
+
 export interface ListPurchasedMaintenancePlansRequest extends ClaimPage {
   readonly actor: VerifiedActor;
   readonly ringItemId?: string;
   readonly planCode?: string;
   readonly status?: PurchasedMaintenancePlanStatus;
 }
+
 export interface EnsurePurchasedMaintenancePlanRequest {
   readonly actor: VerifiedActor;
   readonly ringItemId: string;
 }
+
 export interface EnsurePurchasedMaintenancePlanResponse {
   readonly plan: PurchasedMaintenancePlan;
   readonly created: boolean;
@@ -370,6 +591,7 @@ export const CLAIM_RESOLUTION_DECISIONS = [
   'REJECT',
   'CONFIRM_PROPOSAL',
 ] as const;
+
 export type ClaimResolutionDecision =
   (typeof CLAIM_RESOLUTION_DECISIONS)[number];
 
@@ -388,6 +610,7 @@ export interface RecordClaimDecisionRequest extends ClaimActorRequest {
   readonly requestedSize?: number;
   readonly certifiedStoneDecisions?: ClaimCertifiedStoneDecision[];
 }
+
 export interface ClaimDecisionResponse {
   readonly claimEventId: string;
   readonly decisionVersion: number;
@@ -399,23 +622,27 @@ export interface ClaimPrivateFile {
   readonly bytes: Uint8Array;
   readonly contentType: string;
 }
+
 export interface GetRefundEvidenceDownloadRequest {
   readonly refundTransactionId: string;
   readonly requestId: string;
   readonly key: string;
   readonly contentType: string;
 }
+
 export interface StoreRefundEvidenceRequest {
   readonly refundTransactionId: string;
   readonly requestId: string;
   readonly evidence: ClaimPrivateFile;
 }
+
 export interface StoredRefundEvidence {
   readonly key: string;
   readonly checksum: string;
   readonly contentType: string;
   readonly sizeBytes: number;
 }
+
 export interface ReceiveClaimRingRequest extends ClaimActorRequest {
   readonly requestId: string;
   readonly ringItemId: string;
@@ -428,23 +655,18 @@ export interface ReceiveClaimRingRequest extends ClaimActorRequest {
   readonly certificateNo?: string;
   readonly evidence?: ClaimPrivateFile;
 }
-export interface RecordClaimCustodyEventRequest extends ClaimActorRequest {
-  readonly requestId: string;
-  readonly expectedCustodyEventId: string;
-  readonly action: 'TO_JEWELER' | 'TO_STORE' | 'RETAIN_RETURN';
-  readonly location: string;
-  readonly conditionNote: string;
-  readonly holderId?: string;
-}
+
 export interface ClaimCustodyResponse {
   readonly evidenceId?: string;
   readonly custodyEventId: string;
   readonly holder: string;
   readonly occurredAt: string;
 }
+
 export interface GetClaimExecutionContextRequest {
   readonly claimId: string;
 }
+
 export interface ClaimExecutionContext {
   readonly certifiedStoneDecisions?: ClaimCertifiedStoneDecision[];
   readonly certifiedInspectionEventId?: string;
@@ -469,31 +691,9 @@ export interface ClaimExecutionContext {
   readonly scrapQcResultId?: string;
   readonly requestedSize?: number;
 }
-export interface CloseClaimRequest extends ClaimActorRequest {
-  readonly requestId: string;
-  readonly expectedDecisionVersion: number;
-  readonly resolutionNote: string;
-}
-export interface CloseClaimResponse {
-  readonly claimId: string;
-  readonly status: string;
-  readonly closedAt: string;
-  readonly resolutionOutcome: string;
-}
+
 export interface ListClaimTimelineRequest
   extends ClaimActorRequest, ClaimPage {}
-export interface ClaimTimelineEvent {
-  readonly consentEvidenceUrl?: string;
-  readonly replacementCertificateNumber?: string;
-  readonly eventId: string;
-  readonly eventType: string;
-  readonly occurredAt: string;
-  readonly decisionCode?: string;
-  readonly fromStatus?: string;
-  readonly toStatus?: string;
-  readonly reason?: string;
-  readonly actorUserId?: string;
-}
 
 export interface AfterSalesClaimsServiceClient {
   authorizeClaimQuoteAccess(
@@ -544,6 +744,51 @@ export interface AfterSalesClaimsServiceClient {
     request: CancelOwnClaimRequest,
     metadata?: Metadata,
   ): Observable<CancelOwnClaimResponse>;
+  initiateClaimEvidenceUpload(
+    request: InitiateClaimEvidenceUploadRequest,
+    metadata?: Metadata,
+  ): Observable<InitiateClaimEvidenceUploadResponse>;
+  initiateStaffClaimEvidenceUpload(
+    request: InitiateClaimEvidenceUploadRequest,
+    metadata?: Metadata,
+  ): Observable<InitiateClaimEvidenceUploadResponse>;
+  recordClaimIntake(
+    request: RecordClaimIntakeRequest,
+    metadata?: Metadata,
+  ): Observable<RecordClaimIntakeResponse>;
+  recordClaimCustodyEvent(
+    request: RecordClaimCustodyEventRequest,
+    metadata?: Metadata,
+  ): Observable<RecordClaimCustodyEventResponse>;
+  startClaimRepair(
+    request: StartClaimRepairRequest,
+    metadata?: Metadata,
+  ): Observable<StartClaimRepairResponse>;
+  getClaimTimeline(
+    request: ClaimActorRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimTimeline>;
+  authorizeClaimRefund(
+    request: AuthorizeClaimRefundRequest,
+    metadata?: Metadata,
+  ): Observable<AuthorizeClaimRefundResponse>;
+  recordClaimQc(
+    request: RecordClaimQcRequest,
+    metadata?: Metadata,
+  ): Observable<RecordClaimQcResponse>;
+  createClaimHandbackSession(
+    request: CreateClaimHandbackSessionRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimHandbackSessionResponse>;
+  closeClaim(
+    request: CloseClaimRequest,
+    metadata?: Metadata,
+  ): Observable<CloseClaimResponse>;
+  getOwnClaimHandbackSession(
+    request: ClaimActorRequest,
+    metadata?: Metadata,
+  ): Observable<OwnClaimHandbackSession>;
+
   getClaimMaintenanceEligibility(
     request: GetClaimMaintenanceEligibilityRequest,
     metadata?: Metadata,
@@ -569,11 +814,6 @@ export interface AfterSalesClaimsServiceClient {
     metadata?: Metadata,
   ): Observable<ClaimCustodyResponse>;
 
-  recordClaimCustodyEvent(
-    request: RecordClaimCustodyEventRequest,
-    metadata?: Metadata,
-  ): Observable<ClaimCustodyResponse>;
-
   getRefundEvidenceDownload(
     request: GetRefundEvidenceDownloadRequest,
     metadata?: Metadata,
@@ -589,18 +829,8 @@ export interface AfterSalesClaimsServiceClient {
     metadata?: Metadata,
   ): Observable<ClaimExecutionContext>;
 
-  closeClaim(
-    request: CloseClaimRequest,
-    metadata?: Metadata,
-  ): Observable<CloseClaimResponse>;
-
   listClaimTimeline(
     request: ListClaimTimelineRequest,
     metadata?: Metadata,
   ): Observable<ClaimPageResult<ClaimTimelineEvent>>;
-
-  initiateClaimEvidenceUpload(
-    request: InitiateClaimEvidenceUploadRequest,
-    metadata?: Metadata,
-  ): Observable<InitiateClaimEvidenceUploadResponse>;
 }

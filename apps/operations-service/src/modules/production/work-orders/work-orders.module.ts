@@ -10,6 +10,9 @@ import {
   PRODUCTION_MATERIALS,
 } from './application/work-order.repository';
 import { WorkOrderLaserUseCases } from './application/work-order-laser.use-cases';
+import { CLAIM_WORK_ORDER_REPOSITORY } from './application/claim-work-order.repository';
+import { ClaimWorkOrderUseCases } from './application/claim-work-order.use-cases';
+import { PrismaClaimWorkOrderRepository } from './infrastructure/prisma-claim-work-order.repository';
 import { WorkOrderPlanningUseCases } from './application/work-order-planning.use-cases';
 import { WorkOrderExecutionUseCases } from './application/work-order-execution.use-cases';
 import { WorkOrderManagementUseCases } from './application/work-order-management.use-cases';
@@ -35,6 +38,11 @@ import { ClaimExecutionContextModule } from '../../after-sales/claims/claim-exec
     WorkOrderLaserUseCases,
     WorkOrderExecutionUseCases,
     WorkOrderManagementUseCases,
+    ClaimWorkOrderUseCases,
+    {
+      provide: CLAIM_WORK_ORDER_REPOSITORY,
+      useClass: PrismaClaimWorkOrderRepository,
+    },
     GrpcCommerceProductionMaterials,
     GrpcIamJewelerAuthorization,
     {
@@ -50,6 +58,7 @@ import { ClaimExecutionContextModule } from '../../after-sales/claims/claim-exec
   exports: [
     WorkOrderPlanningUseCases,
     WorkOrderManagementUseCases,
+    ClaimWorkOrderUseCases,
     PRODUCTION_MATERIALS,
   ],
 })

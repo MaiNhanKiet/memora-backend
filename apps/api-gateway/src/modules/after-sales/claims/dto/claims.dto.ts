@@ -7,6 +7,7 @@ import {
   IsArray,
   IsIn,
   IsInt,
+  IsOptional,
   IsISO8601,
   IsNotEmpty,
   IsString,
@@ -16,16 +17,24 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
+  IsBoolean,
 } from 'class-validator';
 import {
+  CLAIM_CUSTODY_TARGETS,
   CLAIM_DECISIONS,
+  CLAIM_QC_DISPOSITIONS,
+  CLAIM_QC_RESULTS,
   CLAIM_EVIDENCE_CONTENT_TYPES,
   CLAIM_EVIDENCE_MAX_BYTES,
   CLAIM_EVIDENCE_MAX_UPLOADS,
   CLAIM_STATUSES,
   CLAIM_TRIAGE_STATUSES,
   PHYSICAL_CLAIM_TYPES,
+  type ClaimCustodyTarget,
   type ClaimDecision,
+  type ClaimQcDisposition,
+  type ClaimQcResult,
   type ClaimEvidenceContentType,
   type ClaimStatus,
   type ClaimTriageStatus,
@@ -585,4 +594,567 @@ export class ClaimEligibilityDto {
     description: 'null when the ring has no maintenance plan',
   })
   plan!: ClaimPlanEligibilityDto | null;
+}
+
+export class RecordClaimIntakeDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Idempotency key and custody event id',
+  })
+  @IsUUID('4')
+  requestId!: string;
+
+  @ApiProperty({
+    maxLength: 1000,
+    description: 'Condition of the ring when received',
+  })
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  conditionNote!: string;
+
+  @ApiProperty({
+    type: [String],
+    minItems: 1,
+    maxItems: CLAIM_EVIDENCE_MAX_UPLOADS,
+    description:
+      'Upload ids from the staff evidence upload route. Each file must already be uploaded. The first one is the custody evidence asset',
+  })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(CLAIM_EVIDENCE_MAX_UPLOADS)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  uploadIds!: string[];
+
+  @ApiPropertyOptional({ maxLength: 100 })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  stoneCertificateRef?: string;
+
+  @ApiProperty({
+    maxLength: 500,
+    description: 'How the person who brought the ring was verified',
+  })
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  identityCheckNote!: string;
+}
+
+export class RecordClaimCustodyEventDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Idempotency key and custody event id',
+  })
+  @IsUUID('4')
+  requestId!: string;
+
+  @ApiProperty({ enum: CLAIM_CUSTODY_TARGETS })
+  @IsIn(CLAIM_CUSTODY_TARGETS)
+  toHolderType!: ClaimCustodyTarget;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Required for JEWELER: the jeweler assigned to the claim Work Order. Not allowed for STORE',
+  })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @IsUUID()
+  toHolderUserId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Required for JEWELER: a Work Order of this claim',
+  })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @IsUUID()
+  workOrderId?: string;
+
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  conditionNote?: string;
+
+  @ApiPropertyOptional({ maxLength: 150 })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(150)
+  location?: string;
+}
+
+export class StartClaimRepairDto {
+  @ApiProperty({ format: 'uuid', description: 'Idempotency key' })
+  @IsUUID('4')
+  requestId!: string;
+
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'Production route of the ring template, validated like PRODU-012',
+  })
+  @IsUUID()
+  routeId!: string;
+
+  @ApiProperty({ maxLength: 1000 })
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  reason!: string;
+}
+
+export class RecordedClaimIntakeDto {
+  @ApiProperty({ format: 'uuid' })
+  custodyEventId!: string;
+
+  @ApiProperty({ enum: ['INTAKE_RECEIVED', 'RETURN_RECEIVED'] })
+  eventType!: string;
+
+  @ApiProperty({ enum: ['STORE'] })
+  holder!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  receivedAt!: string;
+}
+
+export class RecordedClaimCustodyEventDto {
+  @ApiProperty({ format: 'uuid' })
+  custodyEventId!: string;
+
+  @ApiProperty({ enum: CLAIM_CUSTODY_TARGETS })
+  from!: string;
+
+  @ApiProperty({ enum: CLAIM_CUSTODY_TARGETS })
+  to!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  handoffAt!: string;
+}
+
+export class StartedClaimRepairDto {
+  @ApiProperty({ format: 'uuid' })
+  workOrderId!: string;
+
+  @ApiProperty()
+  workOrderNo!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  productionAttemptId!: string;
+
+  @ApiProperty({ enum: ['PLANNED'] })
+  status!: string;
+}
+
+class ClaimTimelineEventDto {
+  @ApiProperty({ format: 'uuid' })
+  eventId!: string;
+
+  @ApiProperty()
+  eventType!: string;
+
+  @ApiPropertyOptional()
+  fromStatus?: string;
+
+  @ApiPropertyOptional()
+  toStatus?: string;
+
+  @ApiPropertyOptional()
+  decisionCode?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  actorUserId?: string;
+
+  @ApiPropertyOptional()
+  reason?: string;
+
+  @ApiPropertyOptional({
+    description: 'Customer evidence note or staff condition note',
+  })
+  note?: string;
+
+  @ApiPropertyOptional()
+  identityCheckNote?: string;
+
+  @ApiPropertyOptional()
+  stoneCertificateRef?: string;
+
+  @ApiProperty({ type: [ClaimEvidencePhotoDto] })
+  photos!: ClaimEvidencePhotoDto[];
+
+  @ApiProperty({ format: 'date-time' })
+  occurredAt!: string;
+}
+
+class ClaimCustodyTimelineEntryDto {
+  @ApiProperty({ format: 'uuid' })
+  custodyEventId!: string;
+
+  @ApiProperty()
+  eventType!: string;
+
+  @ApiPropertyOptional()
+  fromHolderType?: string;
+
+  @ApiProperty()
+  toHolderType!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  toHolderUserId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  workOrderId?: string;
+
+  @ApiPropertyOptional()
+  conditionNote?: string;
+
+  @ApiPropertyOptional()
+  location?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  evidenceAssetId?: string;
+
+  @ApiProperty({ format: 'uuid' })
+  performedByUserId!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  receivedByUserId?: string;
+
+  @ApiProperty({ format: 'date-time' })
+  handoffAt!: string;
+}
+
+class ClaimWorkOrderTimelineEntryDto {
+  @ApiProperty({ format: 'uuid' })
+  workOrderId!: string;
+
+  @ApiProperty()
+  workOrderNo!: string;
+
+  @ApiProperty()
+  status!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  productionAttemptId!: string;
+
+  @ApiProperty()
+  attemptNo!: number;
+
+  @ApiProperty({ example: 'AFTER_SALES' })
+  attemptType!: string;
+
+  @ApiProperty()
+  attemptStatus!: string;
+
+  @ApiPropertyOptional()
+  attemptReason?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  jewelerUserId?: string;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  startedAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  completedAt?: string;
+}
+
+class ClaimQcTimelineEntryDto {
+  @ApiProperty({ format: 'uuid' })
+  qcResultId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  productionAttemptId!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  workOrderId?: string;
+
+  @ApiProperty({ enum: ['PASS', 'FAIL'] })
+  result!: string;
+
+  @ApiPropertyOptional()
+  disposition?: string;
+
+  @ApiPropertyOptional()
+  notes?: string;
+
+  @ApiProperty({ format: 'uuid' })
+  reviewerUserId!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  inspectedAt!: string;
+}
+
+class ClaimHandoverTimelineEntryDto {
+  @ApiProperty({ format: 'uuid' })
+  handoverRecordId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  handoverSessionId!: string;
+
+  @ApiProperty()
+  handoverType!: string;
+
+  @ApiProperty()
+  handoverScope!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  ringItemId?: string;
+
+  @ApiProperty({ format: 'uuid' })
+  handoverActorUserId!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  completedAt!: string;
+}
+
+export class ClaimTimelineDto {
+  @ApiProperty({ type: ClaimSummaryDto })
+  claim!: ClaimSummaryDto;
+
+  @ApiPropertyOptional()
+  processingStatus?: string;
+
+  @ApiProperty({ type: [ClaimTimelineEventDto] })
+  events!: ClaimTimelineEventDto[];
+
+  @ApiProperty({ type: [ClaimCustodyTimelineEntryDto] })
+  custody!: ClaimCustodyTimelineEntryDto[];
+
+  @ApiProperty({ type: [ClaimWorkOrderTimelineEntryDto] })
+  workOrders!: ClaimWorkOrderTimelineEntryDto[];
+
+  @ApiProperty({ type: [ClaimQcTimelineEntryDto] })
+  qcResults!: ClaimQcTimelineEntryDto[];
+
+  @ApiProperty({ type: [ClaimHandoverTimelineEntryDto] })
+  handovers!: ClaimHandoverTimelineEntryDto[];
+}
+
+export class AuthorizeClaimRefundDto {
+  @ApiProperty({ format: 'uuid', description: 'Idempotency key' })
+  @IsUUID('4')
+  requestId!: string;
+
+  @ApiProperty({
+    maxLength: 2000,
+    description: 'What the Manager found when inspecting the returned ring',
+  })
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000)
+  inspectionNote!: string;
+}
+
+export class AuthorizedClaimRefundDto {
+  @ApiProperty({ format: 'uuid' })
+  claimId!: string;
+
+  @ApiProperty({ enum: ['REFUND_AUTHORIZED'] })
+  processingStatus!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  authorizedAt!: string;
+}
+
+export class ClaimQcChecklistDto {
+  @ApiProperty()
+  @IsBoolean()
+  design!: boolean;
+
+  @ApiProperty()
+  @IsBoolean()
+  gemstone!: boolean;
+
+  @ApiProperty()
+  @IsBoolean()
+  size!: boolean;
+
+  @ApiProperty()
+  @IsBoolean()
+  finishing!: boolean;
+
+  @ApiProperty()
+  @IsBoolean()
+  safety!: boolean;
+}
+
+export class RecordClaimQcDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Idempotency key and QC result id',
+  })
+  @IsUUID('4')
+  requestId!: string;
+
+  @ApiProperty({ enum: CLAIM_QC_RESULTS })
+  @IsIn(CLAIM_QC_RESULTS)
+  result!: ClaimQcResult;
+
+  @ApiProperty({
+    type: ClaimQcChecklistDto,
+    description: 'PASS needs every mark true; FAIL needs at least one false',
+  })
+  @ValidateNested()
+  @Type(() => ClaimQcChecklistDto)
+  checklist!: ClaimQcChecklistDto;
+
+  @ApiPropertyOptional({ maxLength: 1000, description: 'Required when FAIL' })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  notes?: string;
+
+  @ApiPropertyOptional({
+    enum: CLAIM_QC_DISPOSITIONS,
+    description: 'Required when FAIL. Only REWORK is supported in this phase',
+  })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @IsIn(CLAIM_QC_DISPOSITIONS)
+  disposition?: ClaimQcDisposition;
+
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: CLAIM_EVIDENCE_MAX_UPLOADS,
+    description:
+      'Required (at least one) when FAIL. Upload ids from the staff evidence upload route',
+  })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(CLAIM_EVIDENCE_MAX_UPLOADS)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  uploadIds?: string[];
+}
+
+export class RecordedClaimQcDto {
+  @ApiProperty({ format: 'uuid' })
+  qcResultId!: string;
+
+  @ApiProperty({ enum: CLAIM_QC_RESULTS })
+  result!: string;
+
+  @ApiProperty({ enum: CLAIM_STATUSES })
+  claimStatus!: string;
+}
+
+export class CreateClaimHandbackSessionDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Idempotency key and session id',
+  })
+  @IsUUID('4')
+  requestId!: string;
+
+  @ApiProperty({ maxLength: 150 })
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(150)
+  recipientName!: string;
+}
+
+export class ClaimHandbackSessionDto {
+  @ApiProperty({ format: 'uuid' })
+  sessionId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  claimId!: string;
+
+  @ApiProperty()
+  status!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+}
+
+export class CloseClaimDto {
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedDecisionVersion?: number;
+
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  resolutionNote?: string;
+
+  @ApiProperty({ format: 'uuid', description: 'Idempotency key' })
+  @IsUUID('4')
+  requestId!: string;
+
+  @ApiPropertyOptional({
+    maxLength: 2000,
+    description:
+      'For a RETURN claim: what happens to the ring (keep in stock or scrap)',
+  })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000)
+  closingNote?: string;
+
+  @ApiPropertyOptional({
+    maxLength: 120,
+    description:
+      'Required for a RETURN claim: the bank transfer reference of the refund',
+  })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  refundTransactionRef?: string;
+}
+
+export class ClosedClaimDto {
+  @ApiProperty({ format: 'uuid' })
+  claimId!: string;
+
+  @ApiProperty({ enum: ['CLOSED'] })
+  status!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  closedAt!: string;
+}
+
+export class OwnClaimHandbackSessionDto {
+  @ApiProperty({ format: 'uuid' })
+  sessionId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  claimId!: string;
+
+  @ApiProperty({ enum: ['CREATED', 'VERIFIED'] })
+  status!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+
+  @ApiPropertyOptional({
+    description: 'Live QR token, only while the session is CREATED',
+  })
+  qrToken?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  verifiedAt?: string;
 }

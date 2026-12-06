@@ -439,7 +439,9 @@ message PickupHandoverSessionResponse {
   string expires_at = 3;
   optional string qr_token = 4;
   optional string verified_at = 5;
-  optional string verification_expires_at = 6;
+  // Set for an AFTER_SALES_RETURN session of a claim.
+  optional string claim_id = 6;
+  optional string verification_expires_at = 7;
 }
 message HandoverRingVersion {
   string ring_item_id = 1;
@@ -449,6 +451,7 @@ message CompletePickupHandoverResponse {
   string handover_id = 1;
   string completed_at = 2;
   string order_status = 3;
+  optional string claim_id = 4;
 }
 message GetPickupHandoverStatusResponse {
   string status = 1;

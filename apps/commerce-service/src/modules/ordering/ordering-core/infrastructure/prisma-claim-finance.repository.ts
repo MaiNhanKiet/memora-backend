@@ -41,6 +41,12 @@ function text(value: Prisma.JsonValue | undefined) {
   return typeof value === 'string' ? value : undefined;
 }
 
+function claimServicePriceCode(service: string | null | undefined): string {
+  if (service === 'STANDARD_POLISHING') return 'SERVICE_POLISH';
+  if (service === 'STONE_SETTING_REPAIR') return 'SERVICE_STONE_TIGHTEN';
+  return 'SERVICE_' + service;
+}
+
 @Injectable()
 export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -123,7 +129,7 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
               status: 'ACTIVE',
               currency: 'VND',
               price_items: {
-                code: 'SERVICE_' + context.serviceCode,
+                code: claimServicePriceCode(context.serviceCode),
                 status: 'ACTIVE',
                 price_type: 'SERVICE',
               },

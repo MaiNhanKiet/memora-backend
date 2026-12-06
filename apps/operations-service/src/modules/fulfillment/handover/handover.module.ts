@@ -10,6 +10,9 @@ import { OrderMilestonesModule } from '../../shared/order-milestones/order-miles
 import { ExperienceGrpcModule } from '../../shared/experience-grpc/experience-grpc.module';
 import { FinalQcModule } from '../../production/final-qc/final-qc.module';
 import { PICKUP_HANDOVER_REPOSITORY } from './application/pickup-handover.repository';
+import { CLAIM_HANDBACK_REPOSITORY } from './application/claim-handback.repository';
+import { ClaimHandbackUseCases } from './application/claim-handback.use-cases';
+import { PrismaClaimHandbackRepository } from './infrastructure/prisma-claim-handback.repository';
 import { PickupHandoverUseCases } from './application/pickup-handover.use-cases';
 import { PrismaPickupHandoverRepository } from './infrastructure/prisma-pickup-handover.repository';
 import { HandoverFollowUpWorker } from './infrastructure/handover-follow-up.worker';
@@ -18,11 +21,6 @@ import { PickupProofModule } from './pickup-proof.module';
 import { MaintenanceModule } from '../../after-sales/maintenance/maintenance.module';
 import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.controller';
 
-import { ClaimExecutionContextModule } from '../../after-sales/claims/claim-execution-context.module';
-import { CLAIM_HANDBACK_REPOSITORY } from './application/claim-handback.repository';
-import { ClaimHandbackUseCases } from './application/claim-handback.use-cases';
-import { PrismaClaimHandbackRepository } from './infrastructure/prisma-claim-handback.repository';
-
 @Module({
   imports: [
     OrderMilestonesModule,
@@ -30,7 +28,6 @@ import { PrismaClaimHandbackRepository } from './infrastructure/prisma-claim-han
     FinalQcModule,
     AppointmentsModule,
     DeliveryModule,
-    ClaimExecutionContextModule,
     PickupProofModule,
     MaintenanceModule,
   ],
@@ -53,6 +50,6 @@ import { PrismaClaimHandbackRepository } from './infrastructure/prisma-claim-han
       useClass: PrismaPickupHandoverRepository,
     },
   ],
-  exports: [PickupProofModule],
+  exports: [PickupProofModule, ClaimHandbackUseCases],
 })
 export class HandoverModule {}

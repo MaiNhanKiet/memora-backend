@@ -3,11 +3,9 @@ import { GrpcMethod } from '@nestjs/microservices';
 import { parseVerifiedActor, requireUserActor } from '@app/common';
 import {
   AFTER_SALES_CLAIMS_SERVICE_NAME,
-  type CloseClaimRequest,
   type GetClaimExecutionContextRequest,
   type ListClaimTimelineRequest,
   type ReceiveClaimRingRequest,
-  type RecordClaimCustodyEventRequest,
   type GetRefundEvidenceDownloadRequest,
   type StoreRefundEvidenceRequest,
   type RecordClaimDecisionRequest,
@@ -41,14 +39,6 @@ export class ClaimResolutionGrpcController {
     );
   }
 
-  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'RecordClaimCustodyEvent')
-  move(request: RecordClaimCustodyEventRequest) {
-    return this.claims.move(
-      request,
-      requireUserActor(parseVerifiedActor(request.actor)).userId,
-    );
-  }
-
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'GetClaimExecutionContext')
   getContext(request: GetClaimExecutionContextRequest) {
     return this.claims.getContext(request.claimId);
@@ -71,14 +61,6 @@ export class ClaimResolutionGrpcController {
       request.refundTransactionId,
       request.requestId,
       request.evidence,
-    );
-  }
-
-  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'CloseClaim')
-  close(request: CloseClaimRequest) {
-    return this.claims.close(
-      request,
-      requireUserActor(parseVerifiedActor(request.actor)).userId,
     );
   }
 

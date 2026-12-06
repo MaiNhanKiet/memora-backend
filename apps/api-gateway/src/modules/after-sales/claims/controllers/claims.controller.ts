@@ -13,13 +13,9 @@ import {
   UseInterceptors,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
-import {
-  RequirePermissions,
-  Roles,
-  type AuthenticatedPrincipal,
-} from '@app/auth';
+import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
 import {
   PERMISSIONS,
   type ClaimEligibility,
@@ -34,23 +30,40 @@ import { ClaimsGrpcClient } from '../../clients/claims-grpc.client';
 import {
   ApiAddOwnClaimEvidence,
   ApiCancelOwnClaim,
+  ApiAuthorizeClaimRefund,
+  ApiCloseClaim,
+  ApiCreateClaimHandbackSession,
+  ApiRecordClaimQc,
   ApiDecideClaim,
   ApiGetAdminClaimEligibility,
   ApiGetClaimEligibility,
+  ApiGetClaimTimeline,
   ApiGetOwnClaim,
+  ApiGetOwnClaimHandbackSession,
+  ApiInitiateStaffClaimEvidenceUpload,
   ApiInitiateClaimEvidenceUpload,
   ApiListClaimQueue,
   ApiListOwnClaims,
+  ApiRecordClaimCustodyEvent,
+  ApiRecordClaimIntake,
+  ApiStartClaimRepair,
   ApiSubmitClaimOnBehalf,
   ApiSubmitOwnClaim,
   ApiTriageClaim,
 } from '../docs/claims.swagger';
 import {
   AddOwnClaimEvidenceDto,
+  AuthorizeClaimRefundDto,
+  CloseClaimDto,
+  CreateClaimHandbackSessionDto,
+  RecordClaimQcDto,
   AdminSubmitClaimDto,
   CancelOwnClaimDto,
   DecideClaimDto,
   InitiateClaimEvidenceUploadDto,
+  RecordClaimCustodyEventDto,
+  RecordClaimIntakeDto,
+  StartClaimRepairDto,
   ListClaimQueueQueryDto,
   ListOwnClaimsQueryDto,
   SubmitOwnClaimDto,
@@ -59,8 +72,6 @@ import {
 import {
   ClaimCustodyDto,
   ClaimIntakeDto,
-  ClaimTimelineQueryDto,
-  CloseClaimDto,
   RecordClaimDecisionDto,
 } from '../dto/claim-resolution.dto';
 import { MaintenanceEligibilityQueryDto } from '../../maintenance/dto/maintenance.dto';
@@ -213,6 +224,20 @@ export class ClaimsController {
     return this.claims.decide({ ...input, claimId, actor });
   }
 
+  @Get('claims/:claimId/handback-session')
+  @Header('Cache-Control', 'no-store')
+  @ApiGetOwnClaimHandbackSession()
+  async getOwnHandbackSession(
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+  ) {
+    return this.claims.getOwnHandbackSession({
+      claimId,
+      actor: await this.ownerAccess.actorFor(principal, guest),
+    });
+  }
+
   @Get('claims/:claimId')
   @Header('Cache-Control', 'no-store')
   @ApiGetOwnClaim()
@@ -302,84 +327,6 @@ export class ClaimsController {
     );
   }
 
-  @Post('admin/claims/:claimId/intake')
-  @Roles('STORE_STAFF')
-  @RequirePermissions(PERMISSIONS.CLAIM_INTAKE)
-  @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: 3_000_000, files: 1 } }),
-  )
-  @ApiConsumes('application/json', 'multipart/form-data')
-  @ApiOperation({
-    summary: 'AFTER-006 Record physical receipt of a claim ring',
-  })
-  receive(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: ClaimIntakeDto,
-    @UploadedFile()
-    file?: { readonly mimetype: string; readonly buffer: Buffer },
-  ) {
-    return this.claims.receiveClaimRing({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-      evidence: file
-        ? { contentType: file.mimetype, bytes: file.buffer }
-        : undefined,
-    });
-  }
-
-  @Post('admin/claims/:claimId/custody-events')
-  @Roles('STORE_STAFF')
-  @RequirePermissions(PERMISSIONS.CLAIM_INTAKE)
-  @ApiOperation({ summary: 'AFTER-009 Record transfer of custody' })
-  move(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: ClaimCustodyDto,
-  ) {
-    return this.claims.recordClaimCustodyEvent({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
-  }
-
-  @Post('admin/claims/:claimId/close')
-  @Roles('MANAGER')
-  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'AFTER-012 Close a resolved claim' })
-  close(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: CloseClaimDto,
-  ) {
-    return this.claims.closeClaim({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
-  }
-
-  @Get('admin/claims/:claimId/timeline')
-  @Roles('MANAGER')
-  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
-  @ApiOperation({ summary: 'AFTER-013 List the claim timeline' })
-  async timeline(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Query() query: ClaimTimelineQueryDto,
-  ) {
-    return paginatedClaims(
-      await this.claims.listClaimTimeline({
-        ...query,
-        claimId,
-        actor: toVerifiedActor(principal),
-      }),
-    );
-  }
-
   @Post('admin/claims/:claimId/triage')
   @HttpCode(HttpStatus.OK)
   @ApiTriageClaim()
@@ -391,6 +338,187 @@ export class ClaimsController {
     // CLAIM_INTAKE or CLAIM_DECIDE (one of the two), same rule as the queue.
     await this.queueAccess.assertAllowed(principal);
     return this.claims.triage({
+      ...body,
+      claimId,
+      actor: toVerifiedActor(principal),
+    });
+  }
+
+  /** Staff variant of AFTER-021 for ring intake photos. */
+  @Post('admin/claims/:claimId/evidence/uploads')
+  @Header('Cache-Control', 'no-store')
+  @RequirePermissions(PERMISSIONS.CLAIM_INTAKE)
+  @ApiInitiateStaffClaimEvidenceUpload()
+  async initiateStaffEvidenceUpload(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: InitiateClaimEvidenceUploadDto,
+  ) {
+    const upload = await this.claims.initiateStaffEvidenceUpload({
+      ...body,
+      claimId,
+      actor: toVerifiedActor(principal),
+    });
+    return { ...upload, uploadHeaders: upload.uploadHeaders ?? {} };
+  }
+
+  @Post('admin/claims/:claimId/intake')
+  @RequirePermissions(PERMISSIONS.CLAIM_INTAKE)
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 3_000_000, files: 1 } }),
+  )
+  @ApiConsumes('application/json', 'multipart/form-data')
+  @ApiRecordClaimIntake()
+  async recordIntake(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: RecordClaimIntakeDto | ClaimIntakeDto,
+    @UploadedFile()
+    file?: { readonly mimetype: string; readonly buffer: Buffer },
+  ) {
+    const actor = toVerifiedActor(principal);
+    if (body && typeof body === 'object' && 'purpose' in body) {
+      const command = (await decisionValidation.transform(body, {
+        type: 'body',
+        metatype: ClaimIntakeDto,
+      })) as ClaimIntakeDto;
+      return this.claims.receiveClaimRing({
+        ...command,
+        claimId,
+        actor,
+        evidence: file
+          ? { contentType: file.mimetype, bytes: file.buffer }
+          : undefined,
+      });
+    }
+    const command = (await decisionValidation.transform(body, {
+      type: 'body',
+      metatype: RecordClaimIntakeDto,
+    })) as RecordClaimIntakeDto;
+    return this.claims.recordIntake({ ...command, claimId, actor });
+  }
+
+  @Post('admin/claims/:claimId/custody-events')
+  @RequirePermissions(PERMISSIONS.CLAIM_INTAKE)
+  @ApiRecordClaimCustodyEvent()
+  async recordCustodyEvent(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: RecordClaimCustodyEventDto | ClaimCustodyDto,
+  ) {
+    const actor = toVerifiedActor(principal);
+    if (body && typeof body === 'object' && 'action' in body) {
+      const command = (await decisionValidation.transform(body, {
+        type: 'body',
+        metatype: ClaimCustodyDto,
+      })) as ClaimCustodyDto;
+      return this.claims.recordCustodyEvent({ ...command, claimId, actor });
+    }
+    const command = (await decisionValidation.transform(body, {
+      type: 'body',
+      metatype: RecordClaimCustodyEventDto,
+    })) as RecordClaimCustodyEventDto;
+    return this.claims.recordCustodyEvent({ ...command, claimId, actor });
+  }
+
+  @Post('admin/claims/:claimId/work-orders')
+  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
+  @ApiStartClaimRepair()
+  startRepair(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: StartClaimRepairDto,
+  ) {
+    return this.claims.startRepair({
+      ...body,
+      claimId,
+      actor: toVerifiedActor(principal),
+    });
+  }
+
+  @Get('admin/claims/:claimId/timeline')
+  @Header('Cache-Control', 'no-store')
+  @ApiGetClaimTimeline()
+  async getTimeline(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+  ) {
+    // CLAIM_INTAKE or CLAIM_DECIDE (one of the two), same rule as the queue.
+    await this.queueAccess.assertAllowed(principal);
+    const timeline = await this.claims.getTimeline({
+      claimId,
+      actor: toVerifiedActor(principal),
+    });
+    return {
+      ...timeline,
+      events: (timeline.events ?? []).map((event) => ({
+        ...event,
+        photos: event.photos ?? [],
+      })),
+      custody: timeline.custody ?? [],
+      workOrders: timeline.workOrders ?? [],
+      qcResults: timeline.qcResults ?? [],
+      handovers: timeline.handovers ?? [],
+    };
+  }
+
+  @Post('admin/claims/:claimId/refund-authorization')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
+  @ApiAuthorizeClaimRefund()
+  authorizeRefund(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: AuthorizeClaimRefundDto,
+  ) {
+    return this.claims.authorizeRefund({
+      ...body,
+      claimId,
+      actor: toVerifiedActor(principal),
+    });
+  }
+
+  @Post('admin/claims/:claimId/qc')
+  @RequirePermissions(PERMISSIONS.FINAL_QC)
+  @ApiRecordClaimQc()
+  recordQc(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: RecordClaimQcDto,
+  ) {
+    return this.claims.recordQc({
+      ...body,
+      claimId,
+      uploadIds: body.uploadIds ?? [],
+      actor: toVerifiedActor(principal),
+    });
+  }
+
+  @Post('admin/claims/:claimId/handback-sessions')
+  @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
+  @ApiCreateClaimHandbackSession()
+  createHandbackSession(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: CreateClaimHandbackSessionDto,
+  ) {
+    return this.claims.createHandbackSession({
+      ...body,
+      claimId,
+      actor: toVerifiedActor(principal),
+    });
+  }
+
+  @Post('admin/claims/:claimId/close')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
+  @ApiCloseClaim()
+  close(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: CloseClaimDto,
+  ) {
+    return this.claims.close({
       ...body,
       claimId,
       actor: toVerifiedActor(principal),

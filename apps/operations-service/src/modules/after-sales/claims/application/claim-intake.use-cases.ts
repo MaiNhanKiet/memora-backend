@@ -18,6 +18,7 @@ import {
   PHYSICAL_CLAIM_TYPES,
   type AddOwnClaimEvidenceRequest,
   type CancelOwnClaimRequest,
+  type ClaimEvidenceContentType,
   type ClaimPage,
   type InitiateClaimEvidenceUploadRequest,
   type InitiateClaimEvidenceUploadResponse,
@@ -58,7 +59,7 @@ import {
 const EVIDENCE_URL_TTL_SECONDS = 300;
 const OFFSET_SUFFIX = /T.*(?:Z|[+-]\d{2}:\d{2})$/;
 
-function requiredText(value: string | undefined, limit: number): string {
+export function requiredText(value: string | undefined, limit: number): string {
   const text = typeof value === 'string' ? value.trim() : '';
   if (!text || text.length > limit)
     throw new BadRequestException('Invalid claim text');
@@ -76,7 +77,7 @@ function optionalText(value: string | undefined, limit: number) {
   return value === undefined ? undefined : requiredText(value, limit);
 }
 
-function normalizedId(value: string, version?: '4'): string {
+export function normalizedId(value: string, version?: '4'): string {
   if (!isUUID(value, version))
     throw new BadRequestException('Invalid claim identifier');
   return value.toLowerCase();
@@ -273,29 +274,7 @@ export class ClaimIntakeUseCases {
       if (isTerminalClaimStatus(status)) {
         throw new ConflictException(ClaimReason.CLAIM_NOT_OPEN);
       }
-      for (const uploadId of uploadIds) {
-        const key = evidenceObjectKey(claimId, uploadId);
-        const head = await this.head(key);
-        if (!head) throw new ConflictException(ClaimReason.UPLOAD_MISSING);
-        const contentType = CLAIM_EVIDENCE_CONTENT_TYPES.find(
-          (type) => type === head.contentType,
-        );
-        if (
-          !contentType ||
-          (head.contentLength !== undefined &&
-            head.contentLength > CLAIM_EVIDENCE_MAX_BYTES)
-        ) {
-          throw new BadRequestException(ClaimReason.UPLOAD_INVALID);
-        }
-        photos.push(
-          await this.evidence.sealUploadedPhoto(
-            claimId,
-            uploadId,
-            key,
-            contentType,
-          ),
-        );
-      }
+      photos.push(...(await this.verifyUploads(claimId, uploadIds)));
     }
     return this.claims.appendEvidence(
       claimId,
@@ -306,9 +285,19 @@ export class ClaimIntakeUseCases {
   }
 
   /** AFTER-021. Pending uploads are not stored: the key is derived from the claim and upload id, then HEAD-checked on attach. */
-  async initiateEvidenceUpload(
+  initiateEvidenceUpload(
     request: InitiateClaimEvidenceUploadRequest,
     requester: ClaimRequester,
+  ): Promise<InitiateClaimEvidenceUploadResponse> {
+    return this.initiateUpload(request, (claimId) =>
+      this.claims.getOwnStatus(claimId, requester.customerIdentityId),
+    );
+  }
+
+  /** Same validation and key scheme for any caller; `statusOf` proves access and throws 404. */
+  async initiateUpload(
+    request: InitiateClaimEvidenceUploadRequest,
+    statusOf: (claimId: string) => Promise<string>,
   ): Promise<InitiateClaimEvidenceUploadResponse> {
     const claimId = normalizedId(request.claimId);
     const uploadId = normalizedId(request.requestId, '4');
@@ -323,20 +312,31 @@ export class ClaimIntakeUseCases {
     ) {
       throw new BadRequestException('Invalid evidence upload');
     }
-    const status = await this.claims.getOwnStatus(
-      claimId,
-      requester.customerIdentityId,
-    );
+    const status = await statusOf(claimId);
     if (isTerminalClaimStatus(status)) {
       throw new ConflictException(ClaimReason.CLAIM_NOT_OPEN);
     }
+    return this.presignEvidenceUpload(
+      claimId,
+      uploadId,
+      contentType,
+      request.byteSize,
+    );
+  }
+
+  private async presignEvidenceUpload(
+    claimId: string,
+    uploadId: string,
+    contentType: ClaimEvidenceContentType,
+    byteSize: number,
+  ): Promise<InitiateClaimEvidenceUploadResponse> {
     try {
       const presigned = await this.storage.presignPut(
         evidenceObjectKey(claimId, uploadId),
         {
           expiresInSeconds: EVIDENCE_URL_TTL_SECONDS,
           contentType,
-          contentLength: request.byteSize,
+          contentLength: byteSize,
         },
       );
       return {
@@ -360,6 +360,38 @@ export class ClaimIntakeUseCases {
     );
   }
 
+  /** HEAD-checks every upload of a claim. 409 UPLOAD_MISSING, 400 UPLOAD_INVALID. */
+  async verifyUploads(
+    claimId: string,
+    uploadIds: readonly string[],
+  ): Promise<StoredEvidencePhoto[]> {
+    const photos: StoredEvidencePhoto[] = [];
+    for (const uploadId of uploadIds) {
+      const key = evidenceObjectKey(claimId, uploadId);
+      const head = await this.head(key);
+      if (!head) throw new ConflictException(ClaimReason.UPLOAD_MISSING);
+      const contentType = CLAIM_EVIDENCE_CONTENT_TYPES.find(
+        (type) => type === head.contentType,
+      );
+      if (
+        !contentType ||
+        (head.contentLength !== undefined &&
+          head.contentLength > CLAIM_EVIDENCE_MAX_BYTES)
+      ) {
+        throw new BadRequestException(ClaimReason.UPLOAD_INVALID);
+      }
+      photos.push(
+        await this.evidence.sealUploadedPhoto(
+          claimId,
+          uploadId,
+          key,
+          contentType,
+        ),
+      );
+    }
+    return photos;
+  }
+
   private async head(key: string) {
     try {
       return await this.storage.headObject(key);
@@ -369,7 +401,7 @@ export class ClaimIntakeUseCases {
     }
   }
 
-  private async signedPhoto(photo: StoredEvidencePhoto) {
+  async signedPhoto(photo: StoredEvidencePhoto) {
     try {
       const { url, expiresAt } = await this.storage.presignGet(photo.key, {
         expiresInSeconds: EVIDENCE_URL_TTL_SECONDS,

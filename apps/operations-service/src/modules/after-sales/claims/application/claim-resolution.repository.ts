@@ -1,4 +1,5 @@
 import type {
+  AuthorizeClaimRefundResponse,
   ClaimCustodyResponse,
   ClaimDecisionResponse,
   ClaimExecutionContext,
@@ -7,7 +8,6 @@ import type {
   ClaimTimelineEvent,
   CloseClaimResponse,
   ReceiveClaimRingRequest,
-  RecordClaimCustodyEventRequest,
   RecordClaimDecisionRequest,
 } from '@app/contracts';
 
@@ -34,11 +34,15 @@ export interface IntakeCommand extends Omit<
     readonly sizeBytes: number;
   };
 }
-export interface CustodyCommand extends Omit<
-  RecordClaimCustodyEventRequest,
-  'actor'
-> {
+export interface CustodyCommand {
+  readonly claimId: string;
+  readonly requestId: string;
   readonly userId: string;
+  readonly expectedCustodyEventId: string;
+  readonly action: 'TO_JEWELER' | 'TO_STORE' | 'RETAIN_RETURN';
+  readonly location: string;
+  readonly conditionNote: string;
+  readonly holderId?: string;
 }
 export interface CloseCommand {
   readonly claimId: string;
@@ -74,7 +78,26 @@ export interface StoneConsentCommand {
   readonly evidence: NonNullable<IntakeCommand['evidence']>;
 }
 
+export interface RefundAuthorizationCommand {
+  readonly claimId: string;
+  readonly requestId: string;
+  readonly managerId: string;
+  readonly inspectionNote: string;
+}
+
+export interface CloseClaimCommand {
+  readonly claimId: string;
+  readonly requestId: string;
+  readonly managerId: string;
+  readonly closingNote?: string;
+  readonly refundTransactionRef?: string;
+}
+
 export interface ClaimResolutionRepository {
+  authorizeRefund(
+    command: RefundAuthorizationCommand,
+  ): Promise<AuthorizeClaimRefundResponse>;
+  closeStandardClaim(command: CloseClaimCommand): Promise<CloseClaimResponse>;
   recordStoneConsent(
     command: StoneConsentCommand,
   ): Promise<ClaimCustodyResponse>;

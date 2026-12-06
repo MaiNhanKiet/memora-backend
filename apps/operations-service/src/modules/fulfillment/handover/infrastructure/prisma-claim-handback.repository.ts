@@ -4,268 +4,341 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import type { Prisma } from '../../../../../generated/prisma/client';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
+  handover_sessions,
+  Prisma,
+} from '../../../../../generated/prisma/client';
+import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { claimLockKey } from '../../../after-sales/claims/domain/claim-policy';
+import type {
+  ClaimHandbackContext,
+  ClaimHandbackReceipt,
   ClaimHandbackRepository,
   ClaimHandbackSession,
 } from '../application/claim-handback.repository';
+
 import { PICKUP_VERIFICATION_MS } from '../application/pickup-handover.repository';
 
 const TYPE = 'AFTER_SALES_RETURN';
-const selection = {
-  id: true,
-  order_id: true,
-  claim_id: true,
-  qr_nonce: true,
-  token_hash: true,
-  expires_at: true,
-  status: true,
-  verified_at: true,
-  verified_by_user_id: true,
-} satisfies Prisma.handover_sessionsSelect;
-
-function sessionRecord(
-  row: Prisma.handover_sessionsGetPayload<{ select: typeof selection }>,
-): ClaimHandbackSession {
-  if (!row.claim_id) throw new NotFoundException('Claim handback not found');
-  return {
-    id: row.id,
-    claimId: row.claim_id,
-    orderId: row.order_id,
-    nonce: row.qr_nonce,
-    expiresAt: row.expires_at,
-    status: row.status,
-    tokenHash: row.token_hash,
-    verifiedAt: row.verified_at ?? undefined,
-  };
-}
+const LATEST_CUSTODY = [
+  { handoff_at: 'desc' },
+  { created_at: 'desc' },
+  { id: 'desc' },
+] satisfies Prisma.chain_of_custody_eventsOrderByWithRelationInput[];
 
 @Injectable()
 export class PrismaClaimHandbackRepository implements ClaimHandbackRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async find(id: string) {
+  async getContext(claimId: string): Promise<ClaimHandbackContext> {
+    return this.readContext(this.prisma, claimId);
+  }
+
+  async findSession(sessionId: string): Promise<ClaimHandbackSession | null> {
     const row = await this.prisma.handover_sessions.findFirst({
-      where: { id, handover_type: TYPE },
-      select: selection,
+      where: { id: sessionId, handover_type: TYPE, claim_id: { not: null } },
     });
-    if (!row) throw new NotFoundException('Claim handback not found');
-    return sessionRecord(row);
+    return row ? this.toSession(row) : null;
+  }
+
+  async findActiveSession(
+    claimId: string,
+  ): Promise<ClaimHandbackSession | null> {
+    const row = await this.prisma.handover_sessions.findFirst({
+      where: {
+        claim_id: claimId,
+        handover_type: TYPE,
+        OR: [
+          {
+            status: 'VERIFIED',
+            verified_at: { gt: new Date(Date.now() - PICKUP_VERIFICATION_MS) },
+          },
+          { status: 'CREATED', expires_at: { gt: new Date() } },
+        ],
+      },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    });
+    return row ? this.toSession(row) : null;
   }
 
   create(
     session: ClaimHandbackSession,
     recipientName: string,
-    previousId?: string,
-    reason?: string,
-  ) {
+    staffUserId: string,
+    assertReady: (context: ClaimHandbackContext) => void,
+  ): Promise<ClaimHandbackSession> {
     return this.prisma.$transaction(async (tx) => {
-      await this.ready(tx, session.claimId);
-      const prior = await tx.handover_sessions.findFirst({
+      await this.lock(tx, session.claimId);
+      const same = await tx.handover_sessions.findUnique({
+        where: { id: session.id },
+      });
+      if (same) {
+        if (
+          same.claim_id !== session.claimId ||
+          same.handover_type !== TYPE ||
+          same.recipient_name !== recipientName
+        ) {
+          throw new ConflictException('REQUEST_ID_IN_USE');
+        }
+        return this.toSession(same);
+      }
+      const context = await this.readContext(tx, session.claimId);
+      assertReady(context);
+      const active = await tx.handover_sessions.findFirst({
         where: {
           claim_id: session.claimId,
           handover_type: TYPE,
-          status: { in: ['CREATED', 'VERIFIED', 'COMPLETED'] },
+          OR: [
+            {
+              status: 'VERIFIED',
+              verified_at: {
+                gt: new Date(Date.now() - PICKUP_VERIFICATION_MS),
+              },
+            },
+            { status: 'CREATED', expires_at: { gt: new Date() } },
+          ],
         },
-        orderBy: { created_at: 'desc' },
-        select: selection,
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
       });
-      if (
-        prior?.status === 'COMPLETED' ||
-        (prior?.id !== previousId && previousId)
-      )
-        throw new ConflictException('Claim session changed');
-      if (prior && !previousId && prior.expires_at > new Date())
-        return sessionRecord(prior);
-      if (prior)
-        await tx.handover_sessions.update({
-          where: { id: prior.id },
-          data: {
-            status: previousId ? 'CANCELLED' : 'EXPIRED',
-            override_reason: reason,
-          },
-        });
-      return sessionRecord(
-        await tx.handover_sessions.create({
-          data: {
-            id: session.id,
-            order_id: session.orderId,
-            claim_id: session.claimId,
-            handover_type: TYPE,
-            recipient_name: recipientName,
-            token_hash: session.tokenHash,
-            qr_nonce: session.nonce,
-            expires_at: session.expiresAt,
-          },
-          select: selection,
-        }),
-      );
+      if (active) return this.toSession(active);
+      await tx.handover_sessions.updateMany({
+        where: {
+          claim_id: session.claimId,
+          handover_type: TYPE,
+          OR: [
+            { status: 'CREATED' },
+            {
+              status: 'VERIFIED',
+              verified_at: {
+                lte: new Date(Date.now() - PICKUP_VERIFICATION_MS),
+              },
+            },
+          ],
+        },
+        data: { status: 'EXPIRED' },
+      });
+      const row = await tx.handover_sessions.create({
+        data: {
+          id: session.id,
+          order_id: session.orderId,
+          claim_id: session.claimId,
+          handover_type: TYPE,
+          recipient_name: recipientName,
+          token_hash: session.tokenHash,
+          qr_nonce: session.nonce,
+          expires_at: session.expiresAt,
+        },
+      });
+      await tx.claim_events.create({
+        data: {
+          claim_id: session.claimId,
+          event_type: 'RESOLUTION',
+          decision_code: 'HANDBACK_SESSION_CREATED',
+          actor_user_id: staffUserId,
+          metadata_json: { sessionId: row.id },
+        },
+      });
+      return this.toSession(row);
     });
   }
 
-  verify(session: ClaimHandbackSession, userId: string) {
+  verify(
+    session: ClaimHandbackSession,
+    verifierId: string,
+  ): Promise<ClaimHandbackSession> {
     return this.prisma.$transaction(async (tx) => {
-      await this.ready(tx, session.claimId);
+      await this.lock(tx, session.claimId);
       const now = new Date();
-      const result = await tx.handover_sessions.updateMany({
+      const changed = await tx.handover_sessions.updateMany({
         where: {
           id: session.id,
           claim_id: session.claimId,
           handover_type: TYPE,
+          token_hash: session.tokenHash,
           status: 'CREATED',
           expires_at: { gt: now },
-          token_hash: session.tokenHash,
         },
         data: {
           status: 'VERIFIED',
           verified_via: 'QR',
+          verified_by_user_id: verifierId,
           verified_at: now,
-          verified_by_user_id: userId,
         },
       });
-      if (result.count !== 1)
-        throw new ConflictException(
-          'Claim QR is expired or has already been used',
-        );
-      return sessionRecord(
-        await tx.handover_sessions.findUniqueOrThrow({
-          where: { id: session.id },
-          select: selection,
-        }),
-      );
+      if (changed.count !== 1) {
+        throw new ConflictException('Pickup QR is expired or already used');
+      }
+      return { ...session, status: 'VERIFIED', verifiedAt: now };
     });
   }
 
   complete(
     session: ClaimHandbackSession,
-    ringItemId: string,
-    userId: string,
-    notes?: string,
-  ) {
+    actorId: string,
+    notes: string | undefined,
+    assertReady: (context: ClaimHandbackContext) => void,
+  ): Promise<ClaimHandbackReceipt> {
     return this.prisma.$transaction(async (tx) => {
-      const claim = await this.lockClaim(tx, session.claimId);
-      const existing = await tx.handover_records.findUnique({
-        where: { handover_session_id: session.id },
+      await this.lock(tx, session.claimId);
+      const current = await tx.handover_sessions.findFirst({
+        where: {
+          id: session.id,
+          claim_id: session.claimId,
+          handover_type: TYPE,
+        },
+      });
+      if (!current) throw new NotFoundException('Pickup session not found');
+      const existing = await tx.handover_records.findFirst({
+        where: { claim_id: session.claimId, handover_type: TYPE },
+        select: { id: true, handover_session_id: true, completed_at: true },
       });
       if (existing) {
         if (
-          existing.claim_id !== claim.id ||
-          existing.ring_item_id !== ringItemId
-        )
-          throw new ConflictException('Handback proof changed');
-        return {
-          handoverId: existing.id,
-          completedAt: existing.completed_at.toISOString(),
-          orderStatus: 'COMPLETED',
-        };
+          current.status !== 'COMPLETED' ||
+          existing.handover_session_id !== current.id
+        ) {
+          throw new ConflictException(
+            'Claim already has a different handback receipt',
+          );
+        }
+        return { id: existing.id, completedAt: existing.completed_at };
       }
-      const custody = await this.requireStore(tx, claim);
-      const verified = await tx.handover_sessions.findFirst({
-        where: {
-          id: session.id,
-          claim_id: claim.id,
-          handover_type: TYPE,
-          status: 'VERIFIED',
-          verified_via: 'QR',
-        },
-      });
-      const now = new Date();
       if (
-        claim.ring_item_id !== ringItemId ||
-        !verified?.verified_at ||
-        verified.expires_at <= now ||
-        verified.verified_by_user_id !== userId ||
-        now.getTime() - verified.verified_at.getTime() > PICKUP_VERIFICATION_MS
+        current.status !== 'VERIFIED' ||
+        current.verified_via !== 'QR' ||
+        !current.verified_at ||
+        !current.verified_by_user_id ||
+        current.token_hash !== session.tokenHash
       ) {
         throw new ConflictException(
-          'A current verified QR is required for this ring and staff member',
+          'Verify the pickup recipient before completing handover',
         );
       }
-      const proof = await tx.handover_records.create({
+      const completedAt = new Date();
+      if (
+        completedAt.getTime() - current.verified_at.getTime() >=
+        PICKUP_VERIFICATION_MS
+      ) {
+        throw new ConflictException('Pickup verification expired');
+      }
+      const context = await this.readContext(tx, session.claimId);
+      assertReady(context);
+      const snapshot = {
+        claimId: context.claimId,
+        ringItemId: context.ringItemId,
+        ...(notes ? { notes } : {}),
+      };
+      const recordHash = createHash('sha256')
+        .update(
+          JSON.stringify({
+            sessionId: current.id,
+            claimId: context.claimId,
+            handoverType: TYPE,
+            snapshot,
+            verifierId: current.verified_by_user_id,
+            verifiedAt: current.verified_at.toISOString(),
+            actorId,
+            completedAt: completedAt.toISOString(),
+          }),
+        )
+        .digest('hex');
+      const record = await tx.handover_records.create({
         data: {
-          handover_session_id: session.id,
-          order_id: claim.order_id,
-          claim_id: claim.id,
-          ring_item_id: ringItemId,
+          handover_session_id: current.id,
+          order_id: context.orderId,
+          claim_id: context.claimId,
+          ring_item_id: context.ringItemId,
           handover_type: TYPE,
           handover_scope: 'RING_ITEM',
           verification_method: 'QR',
-          verification_reference: session.id,
-          recipient_reference: claim.requester_customer_identity_id,
-          handover_actor_user_id: userId,
-          completed_at: now,
-          record_hash: createHash('sha256')
-            .update(
-              JSON.stringify([session.id, claim.id, ringItemId, userId, now]),
-            )
-            .digest('hex'),
+          verification_reference: current.id,
+          handover_actor_user_id: actorId,
+          record_hash: recordHash,
+          completed_at: completedAt,
+          handed_over_items_snapshot_json: snapshot,
         },
+        select: { id: true, completed_at: true },
       });
       await tx.handover_sessions.update({
-        where: { id: session.id },
+        where: { id: current.id },
         data: { status: 'COMPLETED' },
       });
       await tx.chain_of_custody_events.create({
         data: {
-          claim_id: claim.id,
-          ring_item_id: ringItemId,
-          event_type: 'AFTER_SALES_HANDED_BACK',
-          performed_by_user_id: userId,
+          claim_id: context.claimId,
+          ring_item_id: context.ringItemId,
+          event_type: 'RETURNED_TO_CUSTOMER',
           from_holder_type: 'STORE',
-          from_holder_id: custody.to_holder_id,
-          from_location: custody.to_location,
           to_holder_type: 'CUSTOMER',
-          to_holder_id: claim.requester_customer_identity_id,
-          condition_note: notes,
-          handoff_at: now,
+          condition_note: notes ?? null,
+          performed_by_user_id: actorId,
+          handoff_at: completedAt,
         },
       });
       await tx.claim_events.create({
         data: {
-          claim_id: claim.id,
+          claim_id: context.claimId,
           event_type: 'RESOLUTION',
-          decision_code: 'AFTER_SALES_HANDED_BACK',
-          actor_user_id: userId,
-          occurred_at: now,
-          reason: notes,
-          metadata_json: { handoverId: proof.id },
+          decision_code: 'RING_RETURNED',
+          actor_user_id: actorId,
+          occurred_at: completedAt,
+          metadata_json: {
+            handoverRecordId: record.id,
+            sessionId: current.id,
+          },
         },
       });
-      return {
-        handoverId: proof.id,
-        completedAt: now.toISOString(),
-        orderStatus: 'COMPLETED',
-      };
+      return { id: record.id, completedAt: record.completed_at };
     });
   }
 
-  private async lockClaim(tx: Prisma.TransactionClient, id: string) {
-    await tx.$queryRaw`SELECT id FROM after_sales.claims WHERE id = ${id}::uuid FOR UPDATE`;
-    const claim = await tx.claims.findUnique({ where: { id } });
+  private async readContext(
+    client: Prisma.TransactionClient | PrismaService,
+    claimId: string,
+  ): Promise<ClaimHandbackContext> {
+    const claim = await client.claims.findUnique({
+      where: { id: claimId },
+      select: {
+        id: true,
+        order_id: true,
+        ring_item_id: true,
+        requester_customer_identity_id: true,
+        status: true,
+        chain_of_custody_events: {
+          orderBy: LATEST_CUSTODY,
+          take: 1,
+          select: { to_holder_type: true },
+        },
+      },
+    });
     if (!claim) throw new NotFoundException('Claim not found');
-    return claim;
+    return {
+      claimId: claim.id,
+      orderId: claim.order_id,
+      ringItemId: claim.ring_item_id,
+      requesterIdentityId: claim.requester_customer_identity_id,
+      status: claim.status,
+      latestHolderType: claim.chain_of_custody_events[0]?.to_holder_type,
+    };
   }
 
-  private async ready(tx: Prisma.TransactionClient, id: string) {
-    const claim = await this.lockClaim(tx, id);
-    await this.requireStore(tx, claim);
+  private lock(tx: Prisma.TransactionClient, claimId: string) {
+    return tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${claimLockKey(claimId)}::text, 0))`;
   }
 
-  private async requireStore(
-    tx: Prisma.TransactionClient,
-    claim: { id: string; status: string; processing_status: string | null },
-  ) {
-    const custody = await tx.chain_of_custody_events.findFirst({
-      where: { claim_id: claim.id },
-      orderBy: [{ handoff_at: 'desc' }, { id: 'desc' }],
-    });
-    const ready =
-      claim.status === 'READY_FOR_RETURN' ||
-      (claim.status === 'REJECTED' &&
-        claim.processing_status === 'HAND_BACK_WITHOUT_SERVICE');
-    if (!ready || custody?.to_holder_type !== 'STORE')
-      throw new ConflictException('Claim is not ready for handback');
-    return custody;
+  private toSession(row: handover_sessions): ClaimHandbackSession {
+    return {
+      id: row.id,
+      claimId: row.claim_id ?? '',
+      orderId: row.order_id,
+      status:
+        row.status === 'CREATED' && row.expires_at <= new Date()
+          ? 'EXPIRED'
+          : row.status,
+      expiresAt: row.expires_at,
+      nonce: row.qr_nonce,
+      tokenHash: row.token_hash,
+      verifiedAt: row.verified_at ?? undefined,
+    };
   }
 }

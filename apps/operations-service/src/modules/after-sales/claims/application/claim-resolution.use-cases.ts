@@ -9,10 +9,10 @@ import { isValidPagination } from '@app/common';
 import {
   CLAIM_RESOLUTION_DECISIONS,
   CERTIFIED_STONE_RECOVERY_ACTIONS,
+  type AuthorizeClaimRefundRequest,
   type CloseClaimRequest,
   type ListClaimTimelineRequest,
   type ReceiveClaimRingRequest,
-  type RecordClaimCustodyEventRequest,
   type RecordClaimDecisionRequest,
 } from '@app/contracts';
 import {
@@ -28,6 +28,7 @@ import { ClaimEvidenceUseCase } from './claim-evidence.use-case';
 import {
   CLAIM_RESOLUTION_REPOSITORY,
   type ClaimResolutionRepository,
+  type CustodyCommand,
 } from './claim-resolution.repository';
 import { isFixedService } from '../domain/claim-resolution.policy';
 import { addHoChiMinhCalendarMonths } from '@app/common';
@@ -407,7 +408,7 @@ export class ClaimResolutionUseCases {
     return this.repository.receive({ ...command, evidence });
   }
 
-  move(request: RecordClaimCustodyEventRequest, userId: string) {
+  move(request: Omit<CustodyCommand, 'userId'>, userId: string) {
     if (!['TO_JEWELER', 'TO_STORE', 'RETAIN_RETURN'].includes(request.action)) {
       throw new BadRequestException('Invalid custody action');
     }
@@ -426,20 +427,48 @@ export class ClaimResolutionUseCases {
     });
   }
 
+  authorizeRefund(request: AuthorizeClaimRefundRequest, managerId: string) {
+    return this.repository.authorizeRefund({
+      claimId: uuid(request.claimId),
+      requestId: uuid(request.requestId),
+      managerId,
+      inspectionNote: requiredText(request.inspectionNote, 1000),
+    });
+  }
+
   async close(request: CloseClaimRequest, userId: string) {
     const claimId = uuid(request.claimId);
+    const requestId = uuid(request.requestId);
     const context = await this.repository.getContext(claimId);
+    const note = request.closingNote ?? request.resolutionNote;
+    const closingNote =
+      note === undefined ? undefined : requiredText(note, 1000);
+    const refundTransactionRef =
+      request.refundTransactionRef === undefined
+        ? undefined
+        : requiredText(request.refundTransactionRef, 120);
+    if (context.decisionVersion === undefined) {
+      return this.repository.closeStandardClaim({
+        claimId,
+        requestId,
+        managerId: userId,
+        closingNote,
+        refundTransactionRef,
+      });
+    }
     const finance = await this.orders.getClaimFinanceStatus(claimId);
-    if (context.status !== 'CLOSED' && finance.hasPendingRefund)
+    if (context.status !== 'CLOSED' && finance.hasPendingRefund) {
       throw new ConflictException(
         'Complete refund settlement before closing the claim',
       );
+    }
     return this.repository.close({
       claimId,
-      requestId: uuid(request.requestId),
+      requestId,
       userId,
-      expectedDecisionVersion: version(request.expectedDecisionVersion),
-      resolutionNote: requiredText(request.resolutionNote),
+      expectedDecisionVersion:
+        request.expectedDecisionVersion ?? context.decisionVersion,
+      resolutionNote: closingNote ?? 'Claim closed',
       refundSettled: finance.ringRefundSettled,
     });
   }

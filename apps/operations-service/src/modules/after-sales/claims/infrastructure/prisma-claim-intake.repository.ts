@@ -7,6 +7,7 @@ import { CLAIM_TRIAGE_STATUSES } from '@app/contracts';
 import type {
   AddOwnClaimEvidenceResponse,
   CancelOwnClaimResponse,
+  ClaimDecision,
   ClaimEligibilityPreview,
   DecideClaimResponse,
   ClaimSummary,
@@ -93,12 +94,20 @@ const EVENTS_DESC = [
   { id: 'desc' },
 ] satisfies Prisma.claim_eventsOrderByWithRelationInput[];
 
-function objectData(
+export function objectData(
   value: Prisma.JsonValue | undefined,
 ): Prisma.JsonObject | undefined {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? value
     : undefined;
+}
+
+/**
+ * RETURN is stored as RETURN_APPROVED: the ring-return receipt contract (findReturnReceipt)
+ * needs that approval to come before the RETURN_RECEIVED custody event (MF04 5.1).
+ */
+function decisionCode(decision: ClaimDecision): string {
+  return decision === 'RETURN' ? 'RETURN_APPROVED' : decision;
 }
 
 function summary(row: SummaryRow): ClaimSummary {
@@ -140,7 +149,7 @@ function originFromEvent(value: Prisma.JsonValue | undefined): ClaimOrigin {
   };
 }
 
-function readPhotos(
+export function readPhotos(
   value: Prisma.JsonValue | undefined,
 ): StoredEvidencePhoto[] {
   const photos = objectData(value)?.photos;
@@ -914,7 +923,7 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
           existing.claim_id !== claimId ||
           existing.event_type !== 'MANAGER_DECISION' ||
           existing.actor_user_id !== managerId ||
-          existing.decision_code !== decision ||
+          existing.decision_code !== decisionCode(decision) ||
           existing.reason !== input.reason ||
           typeof stored?.statusAfter !== 'string' ||
           typeof stored.claimTypeAfter !== 'string'
@@ -992,7 +1001,7 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
           event_type: 'MANAGER_DECISION',
           from_status: row.status,
           to_status: outcome.status,
-          decision_code: decision,
+          decision_code: decisionCode(decision),
           actor_user_id: managerId,
           reason: input.reason,
           policy_basis: input.policyBasis ?? null,

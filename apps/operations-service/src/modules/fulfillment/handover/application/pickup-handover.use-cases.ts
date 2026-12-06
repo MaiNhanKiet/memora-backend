@@ -34,6 +34,7 @@ import { DeliveryHandoverUseCases } from '../../delivery/application/delivery-ha
 import { MaintenanceUseCases } from '../../../after-sales/maintenance/application/maintenance.use-cases';
 import { FinalQcUseCases } from '../../../production/final-qc/application/final-qc.use-cases';
 import { GetFullOrderHandoverUseCase } from './get-full-order-handover.use-case';
+import { ClaimHandbackUseCases } from './claim-handback.use-cases';
 import {
   PICKUP_HANDOVER_REPOSITORY,
   PICKUP_VERIFICATION_MS,
@@ -57,6 +58,7 @@ export class PickupHandoverUseCases {
     private readonly deliveryAppointments: DeliveryAppointmentUseCases,
     private readonly handoverProof: GetFullOrderHandoverUseCase,
     private readonly deliveryHandover: DeliveryHandoverUseCases,
+    private readonly claimHandback: ClaimHandbackUseCases,
   ) {}
 
   async create(
@@ -112,6 +114,11 @@ export class PickupHandoverUseCases {
     sessionId: string,
     customerIdentityId: string,
   ): Promise<PickupHandoverSessionResponse> {
+    // An AFTER_SALES_RETURN session belongs to a claim: its requester reads it, not the order owner.
+    const claimSession = await this.claimHandback.find(this.uuid(sessionId));
+    if (claimSession) {
+      return this.claimHandback.get(claimSession, customerIdentityId);
+    }
     const session = await this.repository.getSession(this.uuid(sessionId));
     const order = await this.requireOwner(session.orderId, customerIdentityId);
     const response = this.toResponse(session);
@@ -132,6 +139,10 @@ export class PickupHandoverUseCases {
   ): Promise<PickupHandoverSessionResponse> {
     if (!/^[A-Za-z0-9_-]{43}$/.test(token))
       throw new BadRequestException('Invalid pickup QR token format');
+    const claimSession = await this.claimHandback.find(this.uuid(sessionId));
+    if (claimSession) {
+      return this.claimHandback.verify(claimSession, token, actorId);
+    }
     const session = await this.repository.getSession(this.uuid(sessionId));
     if (session.status !== 'CREATED')
       throw new ConflictException('Pickup QR is expired or already used');
@@ -165,6 +176,15 @@ export class PickupHandoverUseCases {
     const ids = new Set(ringItemIds.map((id) => this.uuid(id)));
     if (ids.size !== ringItemIds.length)
       throw new BadRequestException('Pickup ring ids must be unique');
+    const claimSession = await this.claimHandback.find(this.uuid(sessionId));
+    if (claimSession) {
+      return this.claimHandback.complete(
+        claimSession,
+        ringItemIds,
+        actorId,
+        notes,
+      );
+    }
     const session = await this.repository.getSession(this.uuid(sessionId));
     const order = await this.eligibleOrder(
       await this.orders.getContext(session.orderId),

@@ -1,33 +1,57 @@
-import type { CompletePickupHandoverResponse } from '@app/contracts';
-
 export const CLAIM_HANDBACK_REPOSITORY = Symbol('CLAIM_HANDBACK_REPOSITORY');
+
+/** Facts about the claim a handback session belongs to. */
+export interface ClaimHandbackContext {
+  readonly claimId: string;
+  readonly orderId: string;
+  readonly ringItemId: string;
+  readonly requesterIdentityId: string;
+  readonly status: string;
+  /** `to_holder_type` of the latest custody event. */
+  readonly latestHolderType?: string;
+}
+
 export interface ClaimHandbackSession {
   readonly id: string;
-  readonly orderId: string;
   readonly claimId: string;
-  readonly tokenHash: string;
-  readonly nonce: string;
-  readonly expiresAt: Date;
+  readonly orderId: string;
   readonly status: string;
+  readonly expiresAt: Date;
+  readonly nonce: string;
+  readonly tokenHash: string;
   readonly verifiedAt?: Date;
 }
 
+export interface ClaimHandbackReceipt {
+  readonly id: string;
+  readonly completedAt: Date;
+}
+
 export interface ClaimHandbackRepository {
-  find(id: string): Promise<ClaimHandbackSession>;
+  getContext(claimId: string): Promise<ClaimHandbackContext>;
+  /** Session of an AFTER_SALES_RETURN handover, or null when the id is not one. */
+  findSession(sessionId: string): Promise<ClaimHandbackSession | null>;
+  /**
+   * Under the claim lock: replays by session id, returns the active session of the claim, or
+   * creates a new one after `assertReady` accepts the claim.
+   */
   create(
     session: ClaimHandbackSession,
     recipientName: string,
-    previousId?: string,
-    reason?: string,
+    staffUserId: string,
+    assertReady: (context: ClaimHandbackContext) => void,
   ): Promise<ClaimHandbackSession>;
+  /** The active (CREATED and unexpired, or VERIFIED) session of the claim, or null. */
+  findActiveSession(claimId: string): Promise<ClaimHandbackSession | null>;
   verify(
     session: ClaimHandbackSession,
-    userId: string,
+    verifierId: string,
   ): Promise<ClaimHandbackSession>;
+  /** Writes the handover record, the RETURNED_TO_CUSTOMER custody event and the claim event. */
   complete(
     session: ClaimHandbackSession,
-    ringItemId: string,
-    userId: string,
-    notes?: string,
-  ): Promise<CompletePickupHandoverResponse>;
+    actorId: string,
+    notes: string | undefined,
+    assertReady: (context: ClaimHandbackContext) => void,
+  ): Promise<ClaimHandbackReceipt>;
 }

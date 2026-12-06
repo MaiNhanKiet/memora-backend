@@ -42,6 +42,7 @@ import {
   type WorkOrderRepository,
 } from '../application/work-order.repository';
 import {
+  assertActiveRoute,
   readRequiredSkills,
   readStepMaterials,
   resolveProductionSteps,
@@ -51,6 +52,8 @@ const WORK_INCLUDE = {
   production_packages: { include: { design_locks: true } },
   production_attempts: true,
   work_order_steps: { orderBy: { sequence_no: 'asc' as const } },
+  /** Set for a claim Work Order (AFTER-010): the claim replaces the Commerce order as the gate. */
+  claims: { select: { id: true, status: true } },
 } as const;
 type WorkRow = Prisma.work_ordersGetPayload<{ include: typeof WORK_INCLUDE }>;
 const INCIDENTS = {
@@ -211,13 +214,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         };
       }
       const now = new Date();
-      if (
-        route.status !== 'ACTIVE' ||
-        (route.effective_from && route.effective_from > now) ||
-        (route.effective_to && route.effective_to <= now)
-      ) {
-        throw new ConflictException('An active Production Route is required');
-      }
+      assertActiveRoute(route, now);
       const steps = resolveProductionSteps(route.steps_json, ring, !!engraving);
       const binding = steps.find(({ laser }) => laser)?.laser;
       const laser =
@@ -1345,10 +1342,17 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       work_order_assignments: {
         some: { jeweler_user_id: jewelerId, status: 'ACTIVE' },
       },
-      production_packages: {
-        is: { status: 'CURRENT', design_locks: { status: 'ACTIVE' } },
-      },
-    };
+      OR: [
+        {
+          claim_id: null,
+          production_packages: {
+            is: { status: 'CURRENT', design_locks: { status: 'ACTIVE' } },
+          },
+        },
+        // A claim Work Order keeps the original package, which is no longer the current lock.
+        { claim_id: { not: null } },
+      ],
+    } satisfies Prisma.work_ordersWhereInput;
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.work_orders.findMany({
         where,
@@ -1957,6 +1961,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       attemptId: work.production_attempt_id,
       claimId: work.claim_id ?? undefined,
       materials: readStepMaterials(step.step_snapshot_json),
+      ...(work.claims && { claim: work.claims }),
     };
     if (step.status === 'COMPLETED' && step.completed_at) {
       if (
@@ -2127,6 +2132,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     }
     if (
       requireCurrentPackage &&
+      row.claim_id === null &&
       (row.production_packages?.status !== 'CURRENT' ||
         row.production_packages.design_locks.status !== 'ACTIVE')
     ) {

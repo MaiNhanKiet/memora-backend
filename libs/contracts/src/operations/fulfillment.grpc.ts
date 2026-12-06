@@ -213,6 +213,8 @@ export interface PickupHandoverSessionResponse {
   qrToken?: string;
   verifiedAt?: string;
   verificationExpiresAt?: string;
+  /** Set for an AFTER_SALES_RETURN session of a claim. */
+  claimId?: string;
 }
 export interface HandoverRingVersion {
   ringItemId: string;
@@ -222,6 +224,7 @@ export interface CompletePickupHandoverResponse {
   handoverId: string;
   completedAt: string;
   orderStatus: string;
+  claimId?: string;
 }
 export interface GetPickupHandoverStatusResponse {
   status: string;
