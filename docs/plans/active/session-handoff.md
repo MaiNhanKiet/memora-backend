@@ -1,0 +1,178 @@
+# Bàn giao session · MEMORA backend
+
+> Cập nhật: **2026-12-06**.
+> - Người phụ trách: **Kiệt** (personalization, IAM, Experience platform/knowledge, hạ tầng, MF04 đợt 1 và 3).
+> - Cộng sự: **Duy** (Commerce, production, fulfillment, after-sales đợt 2, Memory).
+>
+> Session mới: đọc hết file này trước, rồi đọc `CLAUDE.md` và `.claude/rules/00-memora-core.md`. File này chỉ ghi **trạng thái và quyết định**. Chi tiết API nằm trong các plan, checklist và backlog được link bên dưới.
+
+## 1. Trạng thái nhánh (2026-12-06)
+
+| Nhánh | Commit | Nội dung |
+| --- | --- | --- |
+| `origin/main` | `fa607e7` | Release gần nhất (05/12): FE review K1–K7, 1.6, 3.11 hạ tầng email, policies, guest. **Chưa có MF04.** |
+| `origin/dev` | `513cd59` | `main` + 10 commit: **MF04 đợt 1** (`cd0093a`), **MF04 đợt 3** (`d8e033f`), seed giá dịch vụ, plan đợt 2, skill graphify, script `verify`/`wt:*`. Đã chạy `verify` + build: sạch. |
+| `origin/DuyPQ` | `3067294` | **Đã merge vào `dev` ở máy** (`7a3be1d`, 06/12), **chưa push**. `npm run verify -- --build`: PASS, trừ 1 cảnh báo boundaries (đặt tên `handover-follow-up.worker.ts`). |
+
+Không có worktree hay nhánh tạm nào đang mở. Repo chính sạch.
+
+## 2. Đã xong (không làm lại)
+
+**FE review backlog**, tình trạng chi tiết ở [fe-review-be-backlog.md](../../api/fe-review-be-backlog.md):
+- **Của Kiệt:** 0.6, 0.7, 0.12, 0.16, 0.17, 0.18, 1.1, 1.2, 1.3, 1.4, 1.6, 2.3, 2.9 (phần Operations), 0.14 (seed giá `SERVICE`), 4.3–4.6 (MF04 đợt 1). 3.11 mới xong phần 1 (hạ tầng email).
+- **FE review K1–K7** (phản hồi file FE notes 05/12): đã merge và release.
+  - K1: advisory lock guest OTP.
+  - K2: `preview` ở PERSO-021.
+  - K3: consent trước khi ghi.
+  - K4: `SOURCE_LOCKED_BY_RING`.
+  - K5, K6: Swagger.
+  - K7: bằng chứng Knowledge.
+
+**MF04 (hậu mãi):**
+- **Đợt 1 (S01–S03)**, merge `dev`, plan [after-sales-claims-phase1.md](after-sales-claims-phase1.md):
+  - AFTER-001..005, 007, 008, 014, 019 (huỷ), 020 (nhân viên tạo hộ), 021 (upload ảnh), 022.
+  - Phân loại tự động: claim vào thẳng `DECISION_PENDING`. Mỗi nhẫn một claim mở (advisory lock).
+- **Đợt 3 (S05–S09)**, merge `dev`, plan [after-sales-claims-phase3.md](after-sales-claims-phase3.md):
+  - AFTER-006 (nhận nhẫn), 009 (custody), 010 (lệnh sửa claim, bỏ gọi Commerce), 011 (QC hậu mãi), 012 (đóng), 013 (timeline), 023 (cho phép hoàn tiền), 024 (QR trả nhẫn), 025 (khách/guest xem QR), route upload ảnh cho nhân viên.
+  - AFTER-008 `RETURN` ghi `RETURN_APPROVED`, khớp `findReturnReceipt` của ORDER-023.
+- **Đợt 2 (S04)**: plan [after-sales-claims-phase2.md](after-sales-claims-phase2.md) đã duyệt, nhưng **Duy đã tự làm trên `DuyPQ`** (mục 3). Kiệt **không code đợt 2 nữa**, chỉ review.
+
+**Hạ tầng và công cụ:**
+- RPC nội bộ `EnqueueNotification` (Experience → Resend + BullMQ). Chưa service nào gọi. Plan: [platform-notifications.md](platform-notifications.md).
+- Script `prisma:commerce:seed:service-prices`: đã chạy lên DB server. Không chạy `seed.ts` đầy đủ lên server, vì nó tạo mẫu test và giá test.
+- `npm run verify`, `npm run wt:new` / `wt:remove`: xem `CLAUDE.md`.
+- Graphify (mục 7).
+
+## 3. Nhánh `DuyPQ`: đang chờ merge (việc lớn nhất trước mắt)
+
+Kiểm 06/12 trên worktree tạm (đã gỡ), bản `3067294`:
+- typecheck, lint, jest (237), proto, guardrails: **PASS**.
+- boundaries: **1 cảnh báo** đặt tên `fulfillment/handover/infrastructure/handover-follow-up.worker.ts`.
+- **Không có route trùng** (287 route).
+
+**Duy đã làm:**
+
+| Commit | Nội dung |
+| --- | --- |
+| `349e460`, `75d11ab`, `bc3e05b` | PayOS P1/P2/P3, P2 → Lock FP/SW (1.5), worker P1 quá hạn (1.15), `expectedQuoteId` (0.11), `noticeVersion` qua `PolicyService` (2.9), huỷ quote cũ khi đổi thiết kế (1.4 phía Commerce), provision Memory kiểm nhẫn (0.5) |
+| `b75365c`, `ab9eb99` | Giỏ ACTIVE, giá báo giá cuối theo bảng giá, `POLISHING_3Y` (0.13), slot/đá, gộp giỏ guest (2.1), Design Code dùng một lần |
+| `8a4db7f` | Đọc Lock, route đủ điều kiện, `expectedAssignment`, laser theo gói, ảnh bằng chứng Final QC |
+| `528b9e1` | Hẹn lịch nhận tại cửa hàng, QR gắn lịch, 15 phút, tách huỷ sau Lock |
+| `174dbba` | **Kích hoạt gói sau bàn giao (4.1), AFTER-014..016** |
+| `ea2993a`, `90f2544` | **MF04 đợt 2**: báo giá dịch vụ có version (`POST /claims/:claimId/service-quotes`), từ chối (`.../decline`), PayOS cho claim gắn đúng quote, hoàn tiền có bằng chứng, **REMAKE cho claim**, seed giá dịch vụ (cùng mã với script của Kiệt) |
+| `92cb899` | Giao hàng tận nhà (OSRM, chuyến, QR), phí giao lại, kích hoạt Memory, bảo mật PIN/lời mời Memory |
+| `3067294` (06/12 12:51) | Khung giờ giao trước khi phát hành chuyến (Portal phải gọi `SEND_DELIVERY_WINDOW` trước `PUBLISH`), ETA, xử lý chuyến gián đoạn, ngoại lệ trước bàn giao. MF04: `findReturnReceipt` chấp nhận claim RETURN đã `CLOSED` khi có event `REFUND_AUTHORIZED` và `refundTransactionRef`, nên hoàn tiền được sau khi đóng claim. Không migration mới |
+
+**Code MF04 đợt 1 và 3 của Kiệt được giữ làm nền.** Duy chủ yếu thêm; số dòng xoá ít (`claims.controller` −23, `claim-resolution.use-cases` −22).
+
+**Khi merge `DuyPQ`, phải làm:**
+1. **Chạy 5 migration lên DB server**, mỗi lần cần user cho phép (`npm run prisma:<svc>:migrate:status` rồi `:deploy`; IAM dùng `npx prisma migrate status --config apps/iam-service/prisma.config.ts`):
+   - Commerce: `20261205090000_schedule_order_payment_actions`, `20261205140000_phase4_order_cancellation_requests`
+   - Operations: `20261205140000_phase4_pickup_appointments`, `20261206090000_phase6_delivery_trips`
+   - IAM: `20261205150000_iam_rbac_claim_service_quote_staff` (cấp `CLAIM_SERVICE_QUOTE_MANAGE` cho **STORE_STAFF**, **cần user duyệt**)
+2. **Biến môi trường mới trên server** (theo commit message của Duy; kiểm `deploy/secrets/*.env.example` khi merge): cấu hình OSRM cho Operations, kết nối Operations → Experience (gửi thông báo), Experience → IAM gRPC, lịch Store.
+3. **Thay đổi phá vỡ cho FE** (báo FE khi release):
+   - `expectedQuoteId` ở ORDER-016 và ORDER-026.
+   - `expectedCartId` ở cart abandon.
+   - `expectedAssignment`.
+   - QC FAIL cần `evidenceIds`, REWORK cần `evidenceNote`.
+   - Nhận tại cửa hàng cần lịch hẹn.
+   - `/cancel-requests` thành yêu cầu duyệt.
+   - Memory: `X-Memory-Unlock`, OTP cho reset PIN và lời mời, `expectedRevision`.
+   - Mã gói `POLISHING_3Y`.
+4. **Review trước khi chấp nhận:**
+   - (a) Khoảng 30 dòng Duy xoá trong code đợt 1/3: có đổi hành vi AFTER-008/012 không.
+   - (b) REMAKE cho claim (Kiệt từng chốt để sau, D2).
+   - (c) Quyền báo giá cho STORE_STAFF (plan đợt 2 chốt chỉ Manager; MF04 §4.6 ghi "staff lập Service Quote").
+   - (d) Route báo giá nằm dưới `/claims/...`, khác plan `/admin/claims/...`.
+
+## 4. Việc tiếp theo (thứ tự đề xuất)
+
+0. ~~Route trùng `POST /admin/claims/:claimId/qc`~~: đã xử lý 06/12, giữ bản Duy (`production/final-qc`, có REMAKE), xoá AFTER-011 bản after-sales. User đã duyệt quyền báo giá cho STORE_STAFF (migration IAM của Duy).
+1. **Push `dev`** (đã merge `DuyPQ` ở máy, đã cập nhật checklist và backlog, chưa commit docs).
+2. **Review phần Duy** theo mục 3.4. Đánh dấu plan đợt 2 "Duy đã làm", cập nhật [main-flow-api-checklist.md](../../api/main-flow-api-checklist.md) và backlog.
+3. **Chạy migration** (mục 3.1) và **bổ sung env server** (mục 3.2), đều cần user cho phép.
+4. **Release `dev` → `main`**: CI build và deploy Mini PC. Sau đó thử end-to-end MF04 (đơn All-NONE đã bàn giao: OTP guest → gửi claim → gửi trùng → Manager quyết định → nhận nhẫn → lệnh sửa → QC → QR trả → đóng) để tick 9 ô nghiệm thu đợt 1 và các ô đợt 3.
+5. **Gửi FE** danh sách thay đổi phá vỡ và API mới (MF04, các thay đổi của Duy).
+6. **Việc tồn của Kiệt:**
+   - Nối producer email 3.11: QC đạt, hoá đơn, nhắc 3/7/14. Một phần có thể Duy đã làm ("queue pickup and invoice notifications"); cần kiểm sau khi merge.
+   - Bảng "API theo role" (đề xuất A: sinh tự động `docs/api/api-by-role.md` từ controller; **chưa làm**, user chưa chốt).
+   - Thu hẹp CORS `memora-knowledge` khi chạy chính thức (0.17).
+   - Kiểm wavecode trùng (1.3, để sau).
+
+## 5. Quyết định đã chốt (chưa nằm hết trong code)
+
+- **Một Store duy nhất**: không phạm vi, quyền hay bộ lọc theo Store.
+- **MF04** (ghi ở [MF04.md](../../requirements/MF04.md) §7.3):
+  - 8 điều kiện gửi claim.
+  - Phân loại tự động.
+  - `NEED_MORE_INFO` là status.
+  - `REJECTED`/`CANCELLED` là trạng thái kết thúc.
+  - Khách huỷ được trước khi Manager quyết.
+  - Nhận và trả nhẫn hậu mãi chỉ tại Store.
+- **Đợt 2 (E1–E7)**:
+  - Báo giá dịch vụ có dòng `MANUAL` (bắt buộc mô tả), không có hạn mặc định.
+  - Từ chối thì trả nhẫn không cần QC.
+  - Không phát hành version mới khi quote đã thanh toán.
+- **Đợt 3 (D1–D9)**:
+  - Chỉ claim bảo hành, sửa/làm lại.
+  - Manager bấm đóng.
+  - Đóng RETURN kèm `refundTransactionRef`.
+  - Nhận nhẫn bắt buộc ≥ 1 ảnh.
+  - QC hậu mãi quyền `FINAL_QC`.
+  - Trả nhẫn quyền `PICKUP_HANDOVER`.
+  - Nhắc khách và SLA để sau.
+- **QC sản xuất (trả lời Duy)**: FAIL bắt buộc ghi chú và 1–5 ảnh; REWORK cần `evidenceNote`.
+- **Upload file**: luôn dùng URL ký sẵn. Key do BE tạo, không trả key cho FE. Xác nhận bằng HEAD (loại file, ≤ 10 MB).
+- **Policy version**: `OPERATIONS_PRIVACY_NOTICE_VERSION = v1` trên server. Văn bản do FE giữ.
+- **Đường dẫn `/admin`**: không đổi tiền tố theo role, vì quyền theo permission và nhiều route dùng chung. Đề xuất tài liệu "API theo role" (chưa chốt).
+
+**Chờ Product hoặc cả nhóm chốt:**
+- Cách tính E+2 ngày giao.
+- Ảnh vân tay là bắt buộc hay chỉ gợi ý.
+- F-13 dữ liệu cá nhân.
+- Ai làm bộ seed staging T01–T09.
+
+## 6. Server và dữ liệu
+
+- **DB Postgres** truy cập qua Tailscale. URL nằm trong `.env` ở gốc repo; đọc hoặc sửa phải có hook duyệt, không in URL hay mật khẩu.
+- **Migration đã áp trên server:**
+  - IAM: đủ.
+  - Commerce: tới `20261204170000`.
+  - Operations: tới `20261205120000_after_sales_claim_need_more_info`.
+  - Experience: tới `20261205120000_platform_notification_delivery`.
+- **Dữ liệu đã seed:** 3 giá `SERVICE` (`SERVICE_POLISH` 150.000, `SERVICE_RESIZE` 300.000, `SERVICE_STONE_TIGHTEN` 200.000/viên).
+- **Bản sao env server** (không commit): `D:/1_CAPSTON/MEMORA/server-secrets/operations.env` và `experience.env`.
+  - `OPERATIONS_PRIVACY_NOTICE_VERSION=v1`.
+  - 3 biến email Experience (Resend lấy theo IAM; `EXPERIENCE_NOTIFICATION_WEB_BASE_URL=http://localhost:5173`, đổi khi FE có domain).
+  - User xác nhận đã chép lên server trước release 05/12.
+- **Deploy:** push `main` → CI publish image → deploy Mini PC có `--enable-domain-services` (Commerce, Operations, Experience).
+
+## 7. Cách làm việc (bắt buộc)
+
+- **Không commit, push, merge, chạy migration, seed hay deploy** khi user chưa cho phép rõ ràng trong lượt đó. Commit không thêm `Co-Authored-By`. Conventional Commits, scope theo domain.
+- **Nhánh mới luôn tạo từ `origin/dev` mới nhất.**
+- **Quy trình một đợt việc:**
+  1. Lập plan (skill `plan-api`), user duyệt trong chat.
+  2. `npm run wt:new -- <tên> <nhánh>`.
+  3. Giao **agent Sonnet** (prompt nêu rõ: không commit, không đọc `.env`, không prettier cả thư mục, liệt kê spec tạo ra).
+  4. Review.
+  5. Chạy spec mới **rồi xoá spec** (rule core; sao lưu ở scratchpad).
+  6. `npm run verify`.
+  7. Commit, merge, verify lại trên `dev`.
+  8. Cập nhật checklist, backlog, plan.
+  9. `npm run wt:remove -- <tên> -DeleteBranch`.
+- **Graphify:** tra `graphify def` / `callers` / `importers` / `query` trước khi grep. Git hook tự cập nhật graph sau commit hoặc merge (bỏ qua trong worktree). Hook nhắc nằm ở `.claude/settings.local.json` (riêng máy Kiệt). `graphify-out/` không commit.
+- **Đọc `.env`:** hook hỏi duyệt từng lần. Không bao giờ in bí mật. Private key và credential JSON bị chặn hẳn.
+- **Trả lời user bằng tiếng Việt, ngắn gọn.** Ghi rõ đã chạy gì, kết quả, cái gì chưa kiểm chứng.
+
+## 8. Tài liệu chính
+
+| Tài liệu | Dùng để |
+| --- | --- |
+| [main-flow-api-checklist.md](../../api/main-flow-api-checklist.md) | Mọi API theo MF01–MF04: route, role, bảng, trạng thái `dev` |
+| [fe-review-be-backlog.md](../../api/fe-review-be-backlog.md) | Việc BE theo FE review, cột Hoàn thành (Kiệt/Duy) |
+| `after-sales-claims-phase1/2/3.md` | Plan MF04 từng đợt, quyết định, progress log |
+| [operations-personalization.md](operations-personalization.md), [mf01-mf03-completion.md](mf01-mf03-completion.md) | Plan personalization (Kiệt), plan MF01–MF03 (Duy) |
+| [requirements/MF01–MF04](../../requirements/) | Requirement, các dòng "Chốt 2026-12-04/05" |
+| `C:\Users\kietmn\Downloads\BE_CHECKLIST_REVIEW_FE-NOTES-FOR-BE.md` | Bản FE rà lại 05/12 (G01–G12, K1–K7 đã xử lý), không nằm trong repo |
