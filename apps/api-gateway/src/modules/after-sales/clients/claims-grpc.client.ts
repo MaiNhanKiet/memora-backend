@@ -7,7 +7,6 @@ import {
   type AfterSalesClaimsServiceClient,
   type CancelOwnClaimRequest,
   type ClaimActorRequest,
-  type DecideClaimRequest,
   type GetClaimMaintenanceEligibilityRequest,
   type ListPurchasedMaintenancePlansRequest,
   type EnsurePurchasedMaintenancePlanRequest,
@@ -21,8 +20,6 @@ import {
   type ListOwnClaimsRequest,
   type AuthorizeClaimRefundRequest,
   type CreateClaimHandbackSessionRequest,
-  type RecordClaimQcRequest,
-  type RecordClaimIntakeRequest,
   type StartClaimRepairRequest,
   type SubmitClaimOnBehalfRequest,
   type SubmitOwnClaimRequest,
@@ -72,12 +69,6 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
   initiateEvidenceUpload(request: InitiateClaimEvidenceUploadRequest) {
     return this.unary((metadata) =>
       this.service.initiateClaimEvidenceUpload(request, metadata),
-    );
-  }
-
-  decide(request: DecideClaimRequest) {
-    return this.unary((metadata) =>
-      this.service.decideClaim(request, metadata),
     );
   }
 
@@ -152,11 +143,6 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
       this.service.receiveClaimRing(request, metadata),
     );
   }
-  recordIntake(request: RecordClaimIntakeRequest) {
-    return this.unary((metadata) =>
-      this.service.recordClaimIntake(request, metadata),
-    );
-  }
 
   recordCustodyEvent(request: RecordClaimCustodyEventRequest) {
     return this.unary((metadata) =>
@@ -179,12 +165,6 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
   authorizeRefund(request: AuthorizeClaimRefundRequest) {
     return this.unary((metadata) =>
       this.service.authorizeClaimRefund(request, metadata),
-    );
-  }
-
-  recordQc(request: RecordClaimQcRequest) {
-    return this.unary((metadata) =>
-      this.service.recordClaimQc(request, metadata),
     );
   }
 

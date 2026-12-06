@@ -110,12 +110,19 @@ export const CLAIM_EVIDENCE_CONTENT_TYPES = [
 ] as const;
 export type ClaimEvidenceContentType =
   (typeof CLAIM_EVIDENCE_CONTENT_TYPES)[number];
+/** Staff intake also accepts a scanned PDF (replacement consent), as the former private-file upload did. */
+export const CLAIM_STAFF_EVIDENCE_CONTENT_TYPES = [
+  ...CLAIM_EVIDENCE_CONTENT_TYPES,
+  'application/pdf',
+] as const;
+export type ClaimStaffEvidenceContentType =
+  (typeof CLAIM_STAFF_EVIDENCE_CONTENT_TYPES)[number];
 export const CLAIM_EVIDENCE_MAX_BYTES = 10 * 1024 * 1024;
 export const CLAIM_EVIDENCE_MAX_UPLOADS = 5;
 
 export interface InitiateClaimEvidenceUploadRequest extends ClaimActorRequest {
   requestId: string;
-  contentType: ClaimEvidenceContentType;
+  contentType: ClaimStaffEvidenceContentType;
   byteSize: number;
 }
 
@@ -231,33 +238,6 @@ export interface TriageClaimRequest extends ClaimActorRequest {
   expectedEvidenceRevision: number;
 }
 
-export const CLAIM_DECISIONS = [
-  'REQUEST_INFO',
-  'REQUIRE_INSPECTION',
-  'WARRANTY',
-  'MAINTENANCE',
-  'RETURN',
-  'REJECT',
-] as const;
-export type ClaimDecision = (typeof CLAIM_DECISIONS)[number];
-
-export interface DecideClaimRequest extends ClaimActorRequest {
-  requestId: string;
-  expectedEvidenceRevision: number;
-  decision: ClaimDecision;
-  reason: string;
-  policyBasis?: string;
-  requiredInfo?: string;
-}
-
-export interface DecideClaimResponse {
-  claimId: string;
-  status: ClaimStatus;
-  claimType: string;
-  decisionId: string;
-  decidedAt: string;
-}
-
 export interface GetClaimEligibilityRequest extends ClaimActorRequest {
   /** Set by the Gateway only on the Manager route (CLAIM_DECIDE). */
   adminScope: boolean;
@@ -290,36 +270,14 @@ export interface TriageClaimResponse {
   triagedAt: string;
 }
 
-/** AFTER-006. The receiver is the acting staff member; the Gateway never sends one. */
-export interface RecordClaimIntakeRequest extends ClaimActorRequest {
-  requestId: string;
-  conditionNote: string;
-  uploadIds: string[];
-  stoneCertificateRef?: string;
-  identityCheckNote: string;
-}
-
-export interface RecordClaimIntakeResponse {
-  custodyEventId: string;
-  eventType: string;
-  holder: string;
-  receivedAt: string;
-}
-
-export const CLAIM_CUSTODY_TARGETS = ['STORE', 'JEWELER'] as const;
-export type ClaimCustodyTarget = (typeof CLAIM_CUSTODY_TARGETS)[number];
-
 /** AFTER-009. */
 export interface RecordClaimCustodyEventRequest extends ClaimActorRequest {
   requestId: string;
-  toHolderType?: ClaimCustodyTarget;
-  expectedCustodyEventId?: string;
-  action?: 'TO_JEWELER' | 'TO_STORE' | 'RETAIN_RETURN';
+  expectedCustodyEventId: string;
+  action: 'TO_JEWELER' | 'TO_STORE' | 'RETAIN_RETURN';
   holderId?: string;
-  toHolderUserId?: string;
-  workOrderId?: string;
-  conditionNote?: string;
-  location?: string;
+  conditionNote: string;
+  location: string;
 }
 
 export interface RecordClaimCustodyEventResponse {
@@ -434,36 +392,6 @@ export interface AuthorizeClaimRefundResponse {
   claimId: string;
   processingStatus: string;
   authorizedAt: string;
-}
-
-export interface ClaimQcChecklist {
-  design: boolean;
-  gemstone: boolean;
-  size: boolean;
-  finishing: boolean;
-  safety: boolean;
-}
-
-export const CLAIM_QC_RESULTS = ['PASS', 'FAIL'] as const;
-export type ClaimQcResult = (typeof CLAIM_QC_RESULTS)[number];
-
-/** AFTER-011. Only REWORK is supported in phase 3. */
-export const CLAIM_QC_DISPOSITIONS = ['REWORK'] as const;
-export type ClaimQcDisposition = (typeof CLAIM_QC_DISPOSITIONS)[number];
-
-export interface RecordClaimQcRequest extends ClaimActorRequest {
-  requestId: string;
-  result: ClaimQcResult;
-  checklist: ClaimQcChecklist;
-  notes?: string;
-  disposition?: ClaimQcDisposition;
-  uploadIds: string[];
-}
-
-export interface RecordClaimQcResponse {
-  qcResultId: string;
-  result: string;
-  claimStatus: string;
 }
 
 /** AFTER-024. */
@@ -653,7 +581,8 @@ export interface ReceiveClaimRingRequest extends ClaimActorRequest {
   readonly conditionNote: string;
   readonly location: string;
   readonly certificateNo?: string;
-  readonly evidence?: ClaimPrivateFile;
+  /** Upload ids from the staff evidence upload route (AFTER-006); at least one. */
+  readonly uploadIds: readonly string[];
 }
 
 export interface ClaimCustodyResponse {
@@ -728,10 +657,6 @@ export interface AfterSalesClaimsServiceClient {
     request: TriageClaimRequest,
     metadata?: Metadata,
   ): Observable<TriageClaimResponse>;
-  decideClaim(
-    request: DecideClaimRequest,
-    metadata?: Metadata,
-  ): Observable<DecideClaimResponse>;
   getClaimEligibility(
     request: GetClaimEligibilityRequest,
     metadata?: Metadata,
@@ -752,10 +677,6 @@ export interface AfterSalesClaimsServiceClient {
     request: InitiateClaimEvidenceUploadRequest,
     metadata?: Metadata,
   ): Observable<InitiateClaimEvidenceUploadResponse>;
-  recordClaimIntake(
-    request: RecordClaimIntakeRequest,
-    metadata?: Metadata,
-  ): Observable<RecordClaimIntakeResponse>;
   recordClaimCustodyEvent(
     request: RecordClaimCustodyEventRequest,
     metadata?: Metadata,
@@ -772,10 +693,6 @@ export interface AfterSalesClaimsServiceClient {
     request: AuthorizeClaimRefundRequest,
     metadata?: Metadata,
   ): Observable<AuthorizeClaimRefundResponse>;
-  recordClaimQc(
-    request: RecordClaimQcRequest,
-    metadata?: Metadata,
-  ): Observable<RecordClaimQcResponse>;
   createClaimHandbackSession(
     request: CreateClaimHandbackSessionRequest,
     metadata?: Metadata,

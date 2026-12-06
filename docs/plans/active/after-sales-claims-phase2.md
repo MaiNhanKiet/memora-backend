@@ -6,7 +6,7 @@
 - Domain: `after-sales` (Operations) + `ordering`, `pricing` (Commerce)
 - Service: `operations-service`, `commerce-service`; Gateway nhận HTTP
 - Feature: claim hậu mãi MF04-S04 (bảo dưỡng theo gói hoặc trả phí), kích hoạt gói sau bàn giao MF03-S09
-- Plan status: APPROVED (user, chat 2026-12-05; quyết định ở mục 7). Code bắt đầu sau khi `DuyPQ` và đợt 3 đã merge `dev`.
+- Plan status: SUPERSEDED · Duy đã làm toàn bộ đợt 2 trên `DuyPQ` (`174dbba`, `ea2993a`, `90f2544`, `3067294`), merge `dev` 06/12 (`7a3be1d`). Contract claim gộp về bản Duy (`88a4d98`). Plan giữ lại để tra quyết định E1–E7.
 - Updated: 2026-12-05
 
 ## 2. Scope and references

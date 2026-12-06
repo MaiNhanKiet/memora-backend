@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import type {
   AuthorizeClaimRefundResponse,
   ClaimCustodyResponse,
@@ -32,7 +32,7 @@ import type {
 } from '../application/claim-resolution.repository';
 import {
   claimDecisionOutcome,
-  DIRECT_RETURN_WINDOW_MS,
+  isReturnAllowed,
   NEEDS_SECOND_MANAGER,
 } from '../domain/claim-resolution.policy';
 import {
@@ -519,23 +519,18 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
           select: { metadata_json: true },
         });
         const origin = data(submission?.metadata_json);
-        const handedOver = Date.parse(string(origin?.handedOverAt) ?? '');
-        const elapsed =
-          (row.submitted_at?.getTime() ?? Number.NaN) - handedOver;
-        const directReturn =
-          Number.isFinite(elapsed) &&
-          elapsed >= 0 &&
-          elapsed <= DIRECT_RETURN_WINDOW_MS;
-        const warrantyResolution =
-          Number.isFinite(elapsed) &&
-          elapsed >= 0 &&
-          holder === 'STORE' &&
-          row.claim_events.some(
-            (event) =>
-              event.decision_code === 'WARRANTY_APPROVED' ||
-              event.decision_code === 'WARRANTY',
-          );
-        if (!directReturn && !warrantyResolution) {
+        if (
+          !isReturnAllowed({
+            handedOverAtMs: Date.parse(string(origin?.handedOverAt) ?? ''),
+            submittedAtMs: row.submitted_at?.getTime() ?? Number.NaN,
+            holder,
+            warrantyApproved: row.claim_events.some(
+              (event) =>
+                event.decision_code === 'WARRANTY_APPROVED' ||
+                event.decision_code === 'WARRANTY',
+            ),
+          })
+        ) {
           throw new ConflictException(
             'Returns outside the seven-day window require an approved warranty resolution with Store custody',
           );
@@ -702,7 +697,10 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
             inspectionEventId: custody.id,
             replacementGemstoneId: command.replacementGemstoneId,
             certificateNumber: command.replacementCertificateNumber,
-            document: { ...command.evidence },
+            document: {
+              ...command.evidence,
+              checksum: command.evidence.key.split('/').at(-1),
+            },
           },
         },
       });
@@ -784,7 +782,7 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
         );
       if (
         purpose === 'RETURN' &&
-        (row.processing_status !== 'WAITING_RETURN_INTAKE' || !command.evidence)
+        row.processing_status !== 'WAITING_RETURN_INTAKE'
       ) {
         throw new ConflictException(
           'Approved return and intake proof are required',
@@ -800,7 +798,8 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
         throw new ConflictException('Store already holds this ring');
       }
       const occurredAt = new Date();
-      const evidenceAssetId = command.evidence ? randomUUID() : undefined;
+      // The first photo is the custody evidence; findReturnReceipt needs it for RETURN_RECEIVED.
+      const evidenceAssetId = command.photos[0]?.uploadId;
       const record = await tx.chain_of_custody_events.create({
         data: {
           id: command.requestId,
@@ -836,9 +835,11 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
           metadata_json: {
             custodyEventId: record.id,
             inputFingerprint: hash(command),
-            ...(command.evidence && {
-              document: { ...command.evidence, assetId: evidenceAssetId },
-            }),
+            photos: command.photos.map(({ uploadId, key, contentType }) => ({
+              uploadId,
+              key,
+              contentType,
+            })),
             ...(command.certificateNo && {
               certificateNo: command.certificateNo,
             }),
@@ -852,7 +853,7 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
           updated_at: occurredAt,
           processing_status:
             purpose === 'RETURN'
-              ? 'REFUND_AUTHORIZED'
+              ? 'RETURN_RECEIVED'
               : purpose === 'INSPECTION'
                 ? 'INSPECTION_RECEIVED'
                 : undefined,

@@ -15,10 +15,7 @@ import {
   type CloseClaimRequest,
   type CreateClaimHandbackSessionRequest,
   type RecordClaimCustodyEventRequest,
-  type RecordClaimQcRequest,
-  type RecordClaimIntakeRequest,
   type StartClaimRepairRequest,
-  type DecideClaimRequest,
   type GetClaimEligibilityRequest,
   type InitiateClaimEvidenceUploadRequest,
   type ListClaimTriageQueueRequest,
@@ -30,11 +27,9 @@ import {
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import type { ClaimRequester } from '../application/claim-intake.repository';
 import { ClaimCustodyUseCases } from '../application/claim-custody.use-cases';
-import { ClaimQcUseCase } from '../application/claim-qc.use-case';
 import { ClaimResolutionUseCases } from '../application/claim-resolution.use-cases';
 import { ClaimHandbackUseCases } from '../../../fulfillment/handover/application/claim-handback.use-cases';
 import { ClaimRepairUseCase } from '../application/claim-repair.use-case';
-import { ClaimDecisionUseCase } from '../application/claim-decision.use-case';
 import { ClaimEligibilityUseCase } from '../application/claim-eligibility.use-case';
 import { ClaimIntakeUseCases } from '../application/claim-intake.use-cases';
 
@@ -55,11 +50,9 @@ function requesterOf(actor: VerifiedActorWire): ClaimRequester {
 export class ClaimsGrpcController {
   constructor(
     private readonly claims: ClaimIntakeUseCases,
-    private readonly decisions: ClaimDecisionUseCase,
     private readonly eligibility: ClaimEligibilityUseCase,
     private readonly custody: ClaimCustodyUseCases,
     private readonly repairs: ClaimRepairUseCase,
-    private readonly qc: ClaimQcUseCase,
     private readonly resolution: ClaimResolutionUseCases,
     private readonly handback: ClaimHandbackUseCases,
   ) {}
@@ -115,12 +108,6 @@ export class ClaimsGrpcController {
     return this.claims.listQueue(request);
   }
 
-  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'DecideClaim')
-  decide(request: DecideClaimRequest) {
-    const actor = requireUserActor(parseVerifiedActor(request.actor));
-    return this.decisions.execute(request, actor.userId);
-  }
-
   /** `adminScope` is set by the Gateway only on the CLAIM_DECIDE route; otherwise the caller must own the claim. */
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'GetClaimEligibility')
   getEligibility(request: GetClaimEligibilityRequest) {
@@ -151,25 +138,17 @@ export class ClaimsGrpcController {
     return this.custody.initiateEvidenceUpload(request);
   }
 
-  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'RecordClaimIntake')
-  recordIntake(request: RecordClaimIntakeRequest) {
-    const staff = requireUserActor(parseVerifiedActor(request.actor));
-    return this.custody.recordIntake(request, staff.userId);
-  }
-
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'RecordClaimCustodyEvent')
   async recordCustodyEvent(request: RecordClaimCustodyEventRequest) {
     const staff = requireUserActor(parseVerifiedActor(request.actor));
-    if (!request.action)
-      return this.custody.recordCustodyEvent(request, staff.userId);
     const movement = await this.resolution.move(
       {
         claimId: request.claimId,
         requestId: request.requestId,
-        expectedCustodyEventId: request.expectedCustodyEventId ?? '',
+        expectedCustodyEventId: request.expectedCustodyEventId,
         action: request.action,
-        location: request.location ?? '',
-        conditionNote: request.conditionNote ?? '',
+        location: request.location,
+        conditionNote: request.conditionNote,
         holderId: request.holderId,
       },
       staff.userId,
@@ -198,12 +177,6 @@ export class ClaimsGrpcController {
   authorizeRefund(request: AuthorizeClaimRefundRequest) {
     const manager = requireUserActor(parseVerifiedActor(request.actor));
     return this.resolution.authorizeRefund(request, manager.userId);
-  }
-
-  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'RecordClaimQc')
-  recordQc(request: RecordClaimQcRequest) {
-    const reviewer = requireUserActor(parseVerifiedActor(request.actor));
-    return this.qc.execute(request, reviewer.userId);
   }
 
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'CreateClaimHandbackSession')
