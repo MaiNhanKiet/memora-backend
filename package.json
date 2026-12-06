@@ -24,6 +24,7 @@
     "prisma:commerce:generate": "node apps/commerce-service/prisma/generate-if-ready.cjs",
     "prisma:commerce:migrate:status": "prisma migrate status --config apps/commerce-service/prisma.config.ts",
     "prisma:commerce:migrate:deploy": "prisma migrate deploy --config apps/commerce-service/prisma.config.ts",
+    "prisma:commerce:seed:service-prices": "tsx apps/commerce-service/prisma/seed-service-prices.ts",
     "start:operations": "nest start operations-service",
     "start:operations:dev": "nest start operations-service --watch",
     "build:operations": "nest build operations-service",
