@@ -6,7 +6,7 @@
 - Domain: `after-sales` (có chạm `production`, `fulfillment` của Operations)
 - Service: `operations-service`. Gateway nhận HTTP; Commerce chỉ qua contract có sẵn.
 - Feature: claim hậu mãi MF04-S05..S09
-- Plan status: APPROVED (user, chat 2026-12-05; quyết định ở mục 7)
+- Plan status: APPROVED (user, chat 2026-12-05; quyết định ở mục 7) · IMPLEMENTED, merge dev 2026-12-06
 - Updated: 2026-12-05
 
 ## 2. Scope and references
@@ -346,3 +346,4 @@ Tất cả đã chốt trong chat ngày 2026-12-05:
 | 2026-12-05 | AFTER-012 | PART B: `CloseClaim` (`CLAIM_DECIDE`). WARRANTY: latest AFTER_SALES QC PASS, `AFTER_SALES_RETURN` record, holder CUSTOMER; RETURN: `REFUND_AUTHORIZED` (or `REFUND_PENDING`) and `refundTransactionRef` (400 when missing, stored in the event; `processing_status` becomes `REFUND_COMPLETED`, no CHECK on that column). 409 `CLAIM_OBLIGATIONS_PENDING:<ITEM>,...`; idempotent; no plan usage deduction | same checks; `claim-return-flow.spec.ts` |
 | 2026-12-05 | AFTER-013 | PART B: timeline already reads `qc_results` and `handover_records` by `claim_id`; QC fail notes and photos now appear in events (presigned) | same checks |
 | 2026-12-05 | AFTER-025 | `GET /claims/:claimId/handback-session` (`GetOwnClaimHandbackSession`): claim requester (account with `CLAIM_SUBMIT_OWN` or verified guest) reads the active `AFTER_SALES_RETURN` session with the live QR; Operations checks `requester_customer_identity_id`, 404 otherwise or without a session; `no-store`; reuses `ClaimHandbackUseCases.get`. FULFI-002 and the sales path unchanged | tsc, eslint, jest, proto:check, boundaries, guardrails PASS; spec `claim-handback-own.spec.ts` |
+| 2026-12-06 | Tất cả | Merge dev `d8e033f`; tsc, eslint, jest 199, proto, boundaries, guardrails, build PASS. Không migration. Chưa deploy; chưa chạy end-to-end | merge dev |

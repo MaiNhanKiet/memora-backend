@@ -534,37 +534,37 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 18 | **AFTER-006**<br>POST `/admin/claims/:claimId/intake` | Tiếp nhận nhẫn của khách tại cửa hàng (ảnh, tình trạng, xác minh người mang nhẫn) | STORE_STAFF<br>`CLAIM_INTAKE` | **Ghi:** after_sales.chain_of_custody_events, after_sales.claim_events<br>**Đọc:** after_sales.claims | Operations | — | ❌ Chưa có (nhánh feat/after-sales-claims-phase3) |
-| 18b | **AFTER-006**<br>POST `/admin/claims/:claimId/evidence/uploads` | Nhân viên xin URL tải ảnh tiếp nhận (cùng cách làm AFTER-021) | STORE_STAFF<br>`CLAIM_INTAKE` | **Đọc:** after_sales.claims (ảnh lưu ở bucket Operations) | Operations | — | ❌ Chưa có (nhánh feat/after-sales-claims-phase3) |
-| 19 | **AFTER-009**<br>POST `/admin/claims/:claimId`<br>`/custody-events` | Ghi nhẫn chuyển giữa Store và thợ | STORE_STAFF<br>`CLAIM_INTAKE` | **Ghi:** after_sales.chain_of_custody_events, after_sales.claim_events<br>**Đọc:** after_sales.claims, production.work_orders, production.work_order_assignments | Operations | — | ❌ Chưa có (nhánh feat/after-sales-claims-phase3) |
+| 18 | **AFTER-006**<br>POST `/admin/claims/:claimId/intake` | Tiếp nhận nhẫn của khách tại cửa hàng (ảnh, tình trạng, xác minh người mang nhẫn) | STORE_STAFF<br>`CLAIM_INTAKE` | **Ghi:** after_sales.chain_of_custody_events, after_sales.claim_events<br>**Đọc:** after_sales.claims | Operations | — | ✅ dev |
+| 18b | **AFTER-006**<br>POST `/admin/claims/:claimId/evidence/uploads` | Nhân viên xin URL tải ảnh tiếp nhận (cùng cách làm AFTER-021) | STORE_STAFF<br>`CLAIM_INTAKE` | **Đọc:** after_sales.claims (ảnh lưu ở bucket Operations) | Operations | — | ✅ dev |
+| 19 | **AFTER-009**<br>POST `/admin/claims/:claimId`<br>`/custody-events` | Ghi nhẫn chuyển giữa Store và thợ | STORE_STAFF<br>`CLAIM_INTAKE` | **Ghi:** after_sales.chain_of_custody_events, after_sales.claim_events<br>**Đọc:** after_sales.claims, production.work_orders, production.work_order_assignments | Operations | — | ✅ dev |
 
 ### MF04-S06 · Sửa hoặc làm lại
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 20 | **AFTER-010**<br>POST `/admin/claims/:claimId/work-orders` | Tạo lệnh sửa gắn với yêu cầu bảo hành (không cấp vật tư, không đổi đơn gốc); thợ dùng route PRODU hiện có | MANAGER<br>`CLAIM_DECIDE` | **Ghi:** production.production_attempts, production.work_orders, production.work_order_steps, after_sales.claim_events<br>**Đọc:** after_sales.claims, after_sales.chain_of_custody_events, production.production_routes, production.production_packages | Operations | Nội bộ Operations (after-sales → production) | ❌ Chưa có (nhánh feat/after-sales-claims-phase3) |
+| 20 | **AFTER-010**<br>POST `/admin/claims/:claimId/work-orders` | Tạo lệnh sửa gắn với yêu cầu bảo hành (không cấp vật tư, không đổi đơn gốc); thợ dùng route PRODU hiện có | MANAGER<br>`CLAIM_DECIDE` | **Ghi:** production.production_attempts, production.work_orders, production.work_order_steps, after_sales.claim_events<br>**Đọc:** after_sales.claims, after_sales.chain_of_custody_events, production.production_routes, production.production_packages | Operations | Nội bộ Operations (after-sales → production) | ✅ dev |
 
 ### MF04-S07 · QC hậu mãi, hoàn tiền
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 21 | **AFTER-011**<br>POST `/admin/claims/:claimId/qc` | QC sau khi sửa (PASS sang `READY_FOR_RETURN`; FAIL + REWORK mở lại lệnh sửa) | MANAGER<br>`FINAL_QC` | **Ghi:** production.qc_results, production.production_attempts, production.work_orders, production.work_order_steps, after_sales.claims, after_sales.claim_events<br>**Đọc:** production.work_order_assignments | Operations | — | ❌ Chưa có (nhánh feat/after-sales-claims-phase3) |
-| 21b | **AFTER-023**<br>POST `/admin/claims/:claimId/refund-authorization` | Manager cho phép hoàn tiền sau khi nhận nhẫn trả về | MANAGER<br>`CLAIM_DECIDE` | **Ghi:** after_sales.claims, after_sales.claim_events<br>**Đọc:** after_sales.chain_of_custody_events | Operations | — | ❌ Chưa có (nhánh feat/after-sales-claims-phase3) |
+| 21 | **AFTER-011**<br>POST `/admin/claims/:claimId/qc` | QC sau khi sửa (PASS sang `READY_FOR_RETURN`; FAIL + REWORK mở lại lệnh sửa) | MANAGER<br>`FINAL_QC` | **Ghi:** production.qc_results, production.production_attempts, production.work_orders, production.work_order_steps, after_sales.claims, after_sales.claim_events<br>**Đọc:** production.work_order_assignments | Operations | — | ✅ dev |
+| 21b | **AFTER-023**<br>POST `/admin/claims/:claimId/refund-authorization` | Manager cho phép hoàn tiền sau khi nhận nhẫn trả về | MANAGER<br>`CLAIM_DECIDE` | **Ghi:** after_sales.claims, after_sales.claim_events<br>**Đọc:** after_sales.chain_of_custody_events | Operations | — | ✅ dev |
 | 22 | **ORDER-023**<br>POST `/admin/payments/:transactionId`<br>`/refund-requests` | Tạo yêu cầu hoàn tiền | STORE_STAFF, MANAGER<br>`ORDER_MANAGE_OPERATIONS` | **Ghi:** ordering.payment_transactions, ordering.payment_item_allocations<br>**Đọc:** ordering.orders, ordering.final_confirmations, ordering.ring_items, ordering.quote_items | Commerce | → Operations `GetReturnReceiptForRefund` | ✅ dev |
 
 ### MF04-S08 · Trả nhẫn sau hậu mãi
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 23 | **AFTER-024**<br>POST `/admin/claims/:claimId/handback-sessions` | Tạo phiên trả nhẫn có QR; khách đọc, nhân viên verify và hoàn tất bằng FULFI-002/003/004 (nhận phiên `AFTER_SALES_RETURN`, không gọi Commerce) | STORE_STAFF<br>`PICKUP_HANDOVER`; khách chủ yêu cầu `ORDER_READ_OWN` | **Ghi:** fulfillment.handover_sessions, fulfillment.handover_records, after_sales.chain_of_custody_events, after_sales.claim_events<br>**Đọc:** after_sales.claims | Operations | — | ❌ Chưa có (nhánh feat/after-sales-claims-phase3) |
+| 23 | **AFTER-024**<br>POST `/admin/claims/:claimId/handback-sessions` | Tạo phiên trả nhẫn có QR; khách đọc, nhân viên verify và hoàn tất bằng FULFI-002/003/004 (nhận phiên `AFTER_SALES_RETURN`, không gọi Commerce) | STORE_STAFF<br>`PICKUP_HANDOVER`; khách chủ yêu cầu `ORDER_READ_OWN` | **Ghi:** fulfillment.handover_sessions, fulfillment.handover_records, after_sales.chain_of_custody_events, after_sales.claim_events<br>**Đọc:** after_sales.claims | Operations | — | ✅ dev |
 
 ### MF04-S09 · Đóng yêu cầu, lịch sử
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 23b | **AFTER-025**<br>GET `/claims/:claimId/handback-session` | Khách (hoặc guest đã xác minh) chủ yêu cầu đọc phiên trả nhẫn đang hoạt động để lấy QR | CUSTOMER, guest đã xác minh<br>`CLAIM_SUBMIT_OWN` | **Đọc:** after_sales.claims, after_sales.chain_of_custody_events, fulfillment.handover_sessions | Operations | — | ❌ Chưa có (nhánh feat/after-sales-claims-phase3) |
-| 24 | **AFTER-012**<br>POST `/admin/claims/:claimId/close` | Đóng yêu cầu (bảo hành: QC PASS, biên bản trả nhẫn; đổi trả: đã cho phép hoàn tiền và có mã chuyển khoản). Chưa trừ lượt gói bảo dưỡng | MANAGER<br>`CLAIM_DECIDE` | **Ghi:** after_sales.claims, after_sales.claim_events<br>**Đọc:** production.qc_results, fulfillment.handover_records, after_sales.chain_of_custody_events | Operations | — | ❌ Chưa có (nhánh feat/after-sales-claims-phase3) |
-| 25 | **AFTER-013**<br>GET `/admin/claims/:claimId/timeline` | Xem lịch sử xử lý yêu cầu (sự kiện, người giữ nhẫn, lệnh sửa, QC, biên bản trả nhẫn) | STORE_STAFF, MANAGER<br>`CLAIM_INTAKE` hoặc `CLAIM_DECIDE` | **Đọc:** after_sales.claims, after_sales.claim_events, after_sales.chain_of_custody_events, production.work_orders, production.production_attempts, production.qc_results, fulfillment.handover_records | Operations | — | ❌ Chưa có (nhánh feat/after-sales-claims-phase3) |
+| 23b | **AFTER-025**<br>GET `/claims/:claimId/handback-session` | Khách (hoặc guest đã xác minh) chủ yêu cầu đọc phiên trả nhẫn đang hoạt động để lấy QR | CUSTOMER, guest đã xác minh<br>`CLAIM_SUBMIT_OWN` | **Đọc:** after_sales.claims, after_sales.chain_of_custody_events, fulfillment.handover_sessions | Operations | — | ✅ dev |
+| 24 | **AFTER-012**<br>POST `/admin/claims/:claimId/close` | Đóng yêu cầu (bảo hành: QC PASS, biên bản trả nhẫn; đổi trả: đã cho phép hoàn tiền và có mã chuyển khoản). Chưa trừ lượt gói bảo dưỡng | MANAGER<br>`CLAIM_DECIDE` | **Ghi:** after_sales.claims, after_sales.claim_events<br>**Đọc:** production.qc_results, fulfillment.handover_records, after_sales.chain_of_custody_events | Operations | — | ✅ dev |
+| 25 | **AFTER-013**<br>GET `/admin/claims/:claimId/timeline` | Xem lịch sử xử lý yêu cầu (sự kiện, người giữ nhẫn, lệnh sửa, QC, biên bản trả nhẫn) | STORE_STAFF, MANAGER<br>`CLAIM_INTAKE` hoặc `CLAIM_DECIDE` | **Đọc:** after_sales.claims, after_sales.claim_events, after_sales.chain_of_custody_events, production.work_orders, production.production_attempts, production.qc_results, fulfillment.handover_records | Operations | — | ✅ dev |
 | 26 | Gắn cờ quá hạn SLA, nhắc và chuyển cấp (`SLA_OVERDUE`, MF04-BR29, BR30) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** after_sales.claims, after_sales.claim_events, platform.notifications | Operations | Job nội bộ | ❌ Chưa có (nội bộ) |
 
 ## Hỗ trợ chung (không thuộc một bước MF)
@@ -638,7 +638,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | Commerce → Operations | `GetReturnReceiptForRefund` | ORDER-023 (hoàn tiền trả hàng) | ✅ dev |
 | Operations → Commerce | ngữ cảnh đơn cho yêu cầu hậu mãi | AFTER-001 | ✅ dev |
 | Operations ← Commerce | dòng gói bảo dưỡng trong báo giá cuối | Kích hoạt gói sau bàn giao (MF03-S09) | ❌ Chưa có |
-| Operations (after-sales → production) | lệnh sản xuất gắn yêu cầu | AFTER-010 | ❌ Chưa có (nhánh feat/after-sales-claims-phase3) |
+| Operations (after-sales → production) | lệnh sản xuất gắn yêu cầu | AFTER-010 | ✅ dev |
 | Experience → Commerce | kiểm tra nhẫn FP/SW bật Memory và P1 trước khi sửa nội dung | MEMOR-008, 009 (chốt 2026-12-04) | ❌ Chưa có |
 | Operations → Experience | tự kích hoạt thẻ Memory sau bàn giao | MF03-S09 | ❌ Chưa có |
 | Commerce → Operations | dừng lệnh sản xuất khi Manager duyệt huỷ sau khoá | MF02-AF15 | ❌ Chưa có |
