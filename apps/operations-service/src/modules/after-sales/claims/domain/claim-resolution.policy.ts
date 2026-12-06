@@ -1,0 +1,111 @@
+import type { ClaimResolutionDecision } from '@app/contracts';
+
+export const DIRECT_RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * MF04 5.1: a return is direct within 7 days of handover (measured at submission), otherwise it
+ * needs an approved warranty resolution while the Store holds the ring.
+ */
+export function isReturnAllowed(input: {
+  readonly handedOverAtMs: number;
+  readonly submittedAtMs: number;
+  readonly holder: string | undefined;
+  readonly warrantyApproved: boolean;
+}) {
+  const elapsed = input.submittedAtMs - input.handedOverAtMs;
+  if (!Number.isFinite(elapsed) || elapsed < 0) return false;
+  return (
+    elapsed <= DIRECT_RETURN_WINDOW_MS ||
+    (input.holder === 'STORE' && input.warrantyApproved)
+  );
+}
+
+export const NEEDS_SECOND_MANAGER = new Set<ClaimResolutionDecision>([
+  'APPROVE_RETURN',
+  'APPROVE_SERVICE_REFUND',
+  'APPROVE_REMAKE',
+  'APPROVE_SCRAP',
+]);
+
+export const FIXED_SERVICE_CODES = [
+  'STANDARD_POLISHING',
+  'RESIZE',
+  'STONE_SETTING_REPAIR',
+] as const;
+
+export function isFixedService(code: string) {
+  return FIXED_SERVICE_CODES.some((value) => value === code);
+}
+
+export function claimDecisionOutcome(decision: ClaimResolutionDecision) {
+  switch (decision) {
+    case 'REQUEST_MORE_INFO':
+      return {
+        status: 'NEED_MORE_INFO',
+        processing: 'NEED_MORE_INFO',
+        code: decision,
+      };
+    case 'REQUEST_INSPECTION':
+      return {
+        status: 'INSPECTION_REQUIRED',
+        processing: 'WAITING_RING_INSPECTION',
+        code: decision,
+      };
+    case 'APPROVE_WARRANTY':
+      return {
+        status: 'RESOLUTION_IN_PROGRESS',
+        processing: 'WARRANTY_AUTHORIZED',
+        code: 'WARRANTY_APPROVED',
+        claimType: 'WARRANTY',
+      };
+    case 'APPROVE_PLAN_MAINTENANCE':
+      return {
+        status: 'RESOLUTION_IN_PROGRESS',
+        processing: 'PLAN_AUTHORIZED',
+        code: 'PLAN_MAINTENANCE_APPROVED',
+        claimType: 'MAINTENANCE',
+      };
+    case 'APPROVE_PAID_MAINTENANCE':
+      return {
+        status: 'RESOLUTION_IN_PROGRESS',
+        processing: 'WAITING_SERVICE_QUOTE',
+        code: 'PAID_MAINTENANCE_APPROVED',
+        claimType: 'MAINTENANCE',
+      };
+    case 'APPROVE_RETURN':
+      return {
+        status: 'RESOLUTION_IN_PROGRESS',
+        processing: 'WAITING_RETURN_INTAKE',
+        code: 'RETURN_APPROVED',
+        claimType: 'RETURN',
+      };
+    case 'APPROVE_SERVICE_REFUND':
+      return {
+        status: 'RESOLUTION_IN_PROGRESS',
+        processing: 'WAITING_SERVICE_QUOTE',
+        code: 'SERVICE_REFUND_APPROVED',
+      };
+    case 'APPROVE_REWORK':
+      return {
+        status: 'RESOLUTION_IN_PROGRESS',
+        processing: 'REWORK_AUTHORIZED',
+        code: 'REWORK_APPROVED',
+      };
+    case 'APPROVE_REMAKE':
+      return {
+        status: 'RESOLUTION_IN_PROGRESS',
+        processing: 'REMAKE_AUTHORIZED',
+        code: 'REMAKE_APPROVED',
+      };
+    case 'APPROVE_SCRAP':
+      return {
+        status: 'RESOLUTION_IN_PROGRESS',
+        processing: 'SCRAP_AUTHORIZED',
+        code: 'SCRAP_APPROVED',
+      };
+    case 'REJECT':
+      return { status: 'REJECTED', processing: 'REJECTED', code: decision };
+    case 'CONFIRM_PROPOSAL':
+      return undefined;
+  }
+}

@@ -1,6 +1,17 @@
+import type { OrderPaymentAttentionReason } from '@app/contracts';
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
+import { PickupFollowUpDto } from '../../order-management/dto/pickup-follow-up.dto';
+import { OrderCancellationSummaryDto } from '../../order-management/dto/order-cancellation.dto';
+import { DeliveryFollowUpDto } from '../../order-management/dto/delivery-follow-up.dto';
+
 export class AdminOrderSummaryDto {
+  @ApiPropertyOptional({ type: DeliveryFollowUpDto })
+  deliveryFollowUp?: DeliveryFollowUpDto;
+  @ApiPropertyOptional({ type: PickupFollowUpDto })
+  pickupFollowUp?: PickupFollowUpDto;
+  @ApiPropertyOptional({ type: OrderCancellationSummaryDto })
+  cancellationRequest?: OrderCancellationSummaryDto;
   @ApiProperty({ example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
   id!: string;
 
@@ -56,12 +67,18 @@ export class AdminCustomerInfoDto {
 }
 
 export class AdminOrderDetailsResponseDto {
+  @ApiPropertyOptional({ type: DeliveryFollowUpDto })
+  deliveryFollowUp?: DeliveryFollowUpDto;
+  @ApiPropertyOptional({ type: PickupFollowUpDto })
+  pickupFollowUp?: PickupFollowUpDto;
+  @ApiPropertyOptional({ type: OrderCancellationSummaryDto })
+  cancellationRequest?: OrderCancellationSummaryDto;
   @ApiPropertyOptional({
     enum: ['CERTIFIED_GEMSTONE_RESERVATION_REQUIRED'],
     description:
       'P1 is fully paid and staff must resolve the certified gemstone reservation.',
   })
-  attentionReason?: 'CERTIFIED_GEMSTONE_RESERVATION_REQUIRED';
+  attentionReason?: OrderPaymentAttentionReason;
 
   @ApiProperty({ example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
   id!: string;
@@ -157,6 +174,7 @@ export class OrderDetailsResponseDto extends PickType(
     'recipientPhone',
     'recipientEmail',
     'deliveryAddressJson',
+    'cancellationRequest',
     'createdAt',
     'updatedAt',
   ] as const,

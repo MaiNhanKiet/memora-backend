@@ -1,3 +1,11 @@
+import type { ClaimExecutionContext } from '@app/contracts';
+import type {
+  MaterialAllocationProof,
+  WorkOrderPlanningRoute,
+  AuthorizeLaserExecutionResponse,
+  RecordLaserExecutionRequest,
+  RecordLaserExecutionResponse,
+} from '@app/contracts';
 import type {
   CertifiedStoneDecision,
   ProductionMaterialAllocation,
@@ -40,7 +48,7 @@ export interface ProductionMaterials {
 export type PackageEngraving = Extract<
   LockedEngravingAsset,
   { kind: 'ENGRAVED' }
->;
+> & { readonly svgChecksum: string };
 
 /** Engraving as stored; the use case adds the presigned `svgUrl` before it leaves the service. */
 export type StoredEngraving = Omit<ProductionEngraving, 'svgUrl'> & {
@@ -52,7 +60,7 @@ export type WorkOrderDetailRecord = Omit<ProductionWorkOrder, 'engraving'> & {
 };
 
 export interface JewelerAuthorization {
-  requireEligible(userId: string): Promise<void>;
+  requireEligible(userId: string, laser?: boolean): Promise<void>;
 }
 
 export interface WorkSkill {
@@ -66,6 +74,15 @@ export interface PlannedStep {
   sequenceNo: number;
   instructions?: string;
   requiredSkills: WorkSkill[];
+  laser?: {
+    templateVariantId: string;
+    materialId: string;
+    personalizationType: 'FINGERPRINT' | 'SOUNDWAVE';
+    machineCode: string;
+    profileId: string;
+    depthMeasurementRequired: boolean;
+    maximumSafeDepthMm: number;
+  };
 }
 
 export interface ProductionPreparation {
@@ -77,6 +94,12 @@ export interface ProductionPreparation {
   routeVersion: number;
   ring: ProductionOrderRing;
   steps: PlannedStep[];
+  readonly claimWork?: {
+    readonly claimId: string;
+    readonly requiresMaterials: boolean;
+    readonly workOrderNo?: string;
+    readonly requestedSize?: number;
+  };
 }
 
 export interface RemakePreparation extends Omit<
@@ -91,7 +114,10 @@ export interface StepWork {
   ringItemId: string;
   attemptId: string;
   materials: ProductionMaterialAllocation[];
+  /** Set when the Work Order belongs to a claim; there is then no Commerce order to check. */
+  claim?: { id: string; status: string };
   completed?: WorkOrderStepResponse;
+  readonly claimId?: string;
 }
 
 export interface ProductionIncidentTarget {
@@ -155,6 +181,26 @@ export function matchesIncidentResolution(
 }
 
 export interface WorkOrderRepository {
+  findLaserAssetKey(workOrderId: string, jewelerId: string): Promise<string>;
+  authorizeLaserExecution(
+    workOrderId: string,
+    stepId: string,
+    jewelerId: string,
+    svgChecksum: string,
+  ): Promise<Omit<AuthorizeLaserExecutionResponse, 'svgUrl'>>;
+  recordLaserExecution(
+    request: RecordLaserExecutionRequest,
+    jewelerId: string,
+    svgChecksum: string,
+  ): Promise<RecordLaserExecutionResponse>;
+  getMaterialAllocationProof(
+    attemptId: string,
+  ): Promise<MaterialAllocationProof>;
+  listPlanningRoutes(
+    orderId: string,
+    confirmationId: string,
+    ring: ProductionOrderRing,
+  ): Promise<WorkOrderPlanningRoute[]>;
   prepare(
     orderId: string,
     confirmationId: string,
@@ -180,7 +226,8 @@ export interface WorkOrderRepository {
     workOrderId: string,
     jewelerId: string,
     managerId: string,
-    reason?: string,
+    reason: string | undefined,
+    expectedAssignment: string | null,
   ): Promise<WorkOrderAssignmentResponse>;
   list(
     jewelerId: string,
@@ -206,6 +253,16 @@ export interface WorkOrderRepository {
     input: ResolveIncident,
     target: ProductionIncidentTarget,
   ): Promise<ProductionIncidentRecord>;
+  prepareClaim(
+    context: ClaimExecutionContext,
+    ring: ProductionOrderRing,
+    routeId: string,
+    managerId: string,
+  ): Promise<ProductionPreparation>;
+  findClaimWorkOrder(
+    workOrderId: string,
+    jewelerId: string,
+  ): Promise<string | undefined>;
   findCorrectionStartTarget(
     workOrderId: string,
     jewelerId: string,
@@ -215,6 +272,7 @@ export interface WorkOrderRepository {
     ringItemId: string;
     ringItemVersionId: string;
     started: boolean;
+    handoverRecovery: boolean;
   } | null>;
   start(
     workOrderId: string,

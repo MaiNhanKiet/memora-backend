@@ -7,6 +7,8 @@ import {
   type ApplyFinalQcDispositionRequest,
   type ListFinalQcQueueRequest,
   type RecordFinalQcRequest,
+  type CreateFinalQcEvidenceUploadsRequest,
+  type ListAttemptFinalQcResultsRequest,
   type ResolveProductionExceptionRequest,
 } from '@app/contracts';
 import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
@@ -44,6 +46,18 @@ export class FinalQcGrpcClient
   applyFinalQcDisposition(request: ApplyFinalQcDispositionRequest) {
     return this.unary((metadata) =>
       this.service.applyFinalQcDisposition(request, metadata),
+    );
+  }
+
+  createFinalQcEvidenceUploads(request: CreateFinalQcEvidenceUploadsRequest) {
+    return this.unary((metadata) =>
+      this.service.createFinalQcEvidenceUploads(request, metadata),
+    );
+  }
+
+  listAttemptFinalQcResults(request: ListAttemptFinalQcResultsRequest) {
+    return this.unary((metadata) =>
+      this.service.listAttemptFinalQcResults(request, metadata),
     );
   }
 

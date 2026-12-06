@@ -53,6 +53,7 @@ export interface CreateShareLinkResponse {
 // ---------------------------------------------------------------------------
 
 export interface RevokeShareLinkRequest {
+  expectedRingDesignDraftId?: string;
   actor: VerifiedActor;
   shareLinkId: string;
 }

@@ -1,9 +1,17 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  DeliveryAppointmentDto,
+  DeliveryChangeAddressDto,
+  DeliveryChangeStatusDto,
+  PickupAppointmentDto,
+} from '../../appointments/dto/pickup-appointment.dto';
+import { DeliveryRecipientDto } from '../../delivery/dto/delivery.dto';
+import {
   ArrayMaxSize,
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
@@ -12,9 +20,32 @@ import {
 } from 'class-validator';
 
 export class CreatePickupSessionDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
   @IsUUID()
-  orderId!: string;
+  orderId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  claimId?: string;
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  expectedSessionId?: string;
+
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
+}
+
+export class PickupSessionScopeQueryDto {
+  @ApiPropertyOptional({ enum: ['AFTER_SALES'] })
+  @IsOptional()
+  @IsIn(['AFTER_SALES'])
+  scope?: 'AFTER_SALES';
 }
 
 export class VerifyPickupRecipientDto {
@@ -62,6 +93,14 @@ export class PickupSessionDto {
 
   @ApiPropertyOptional({ format: 'date-time' })
   verifiedAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  verificationExpiresAt?: string;
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Set for an AFTER_SALES_RETURN session of a claim (AFTER-024)',
+  })
+  claimId?: string;
 }
 
 export class PickupReceiptDto {
@@ -73,9 +112,40 @@ export class PickupReceiptDto {
 
   @ApiProperty({ enum: ['COMPLETED'] })
   orderStatus!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Set when a claim ring was handed back: the sales order is not changed',
+  })
+  claimId?: string;
 }
 
 export class PickupProgressDto {
+  @ApiProperty()
+  orderStatus!: string;
+  @ApiProperty()
+  handoverStatus!: string;
+  @ApiPropertyOptional()
+  benefitActivationStatus?: string;
+  @ApiPropertyOptional({ type: PickupAppointmentDto })
+  appointment?: PickupAppointmentDto;
+  @ApiProperty({ type: [String] })
+  availablePickupDates!: string[];
+  @ApiPropertyOptional({ type: DeliveryAppointmentDto })
+  deliveryAppointment?: DeliveryAppointmentDto;
+  @ApiPropertyOptional({ type: [String] })
+  availableDeliveryDates?: string[];
+  @ApiPropertyOptional({ format: 'uuid' })
+  redeliveryId?: string;
+  @ApiPropertyOptional()
+  redeliveryAmountDue?: number;
+  @ApiPropertyOptional({ type: DeliveryChangeAddressDto })
+  deliveryAddress?: DeliveryChangeAddressDto;
+  @ApiPropertyOptional({ type: DeliveryRecipientDto })
+  deliveryRecipient?: DeliveryRecipientDto;
+  @ApiPropertyOptional({ type: DeliveryChangeStatusDto })
+  deliveryChange?: DeliveryChangeStatusDto;
   @ApiProperty()
   status!: string;
 
@@ -87,4 +157,42 @@ export class PickupProgressDto {
 
   @ApiPropertyOptional({ format: 'date-time' })
   completedAt?: string;
+}
+
+export class IssueDeliveryQrReissueDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  expectedSessionId!: string;
+}
+
+export class ReissueDeliveryQrDto extends IssueDeliveryQrReissueDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  challengeId!: string;
+
+  @ApiProperty()
+  @Matches(/^\d{6}$/)
+  otp!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  requestId!: string;
+}
+
+export class DeliveryQrReissueChallengeDto {
+  @ApiProperty({ format: 'uuid' })
+  challengeId!: string;
+  @ApiProperty()
+  expiresInSeconds!: number;
+  @ApiProperty()
+  retryAfterSeconds!: number;
+  @ApiProperty()
+  maskedEmail!: string;
+}
+
+export class ReissueDeliveryQrResultDto {
+  @ApiProperty({ format: 'uuid' })
+  sessionId!: string;
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
 }

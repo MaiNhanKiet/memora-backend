@@ -1,13 +1,14 @@
 import {
+  BadRequestException,
   Inject,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { POLISHING_3Y_PLAN_CODE } from '@app/contracts';
 import type {
   EstimatePriceRequest,
   EstimatePriceResponse,
-  GemstonePriceLineItem,
 } from '@app/contracts';
 import {
   PRICING_REPOSITORY,
@@ -28,6 +29,10 @@ export class EstimatePriceUseCase {
   }
 
   async snapshot(request: EstimatePriceRequest, at: Date) {
+    const plan = request.maintenancePlan ?? 'NONE';
+    if (plan !== 'NONE' && plan !== POLISHING_3Y_PLAN_CODE) {
+      throw new BadRequestException('Unsupported maintenance plan');
+    }
     const variant = await this.repository.findVariantById(
       request.templateVariantId,
     );
@@ -61,7 +66,24 @@ export class EstimatePriceUseCase {
     }
     const baseBlankPrice = blankPriceVersion.amount;
 
-    const gemstoneOptionIds = request.gemstoneOptionIds || [];
+    const configuration = request.gemstoneConfiguration;
+    if (configuration && request.gemstoneOptionIds?.length) {
+      throw new BadRequestException(
+        'Send gemstoneSelections or gemstoneOptionIds, not both',
+      );
+    }
+    const selections = configuration
+      ? await this.repository.validateGemstoneSelections(
+          variant.id,
+          configuration.items ?? [],
+          at,
+        )
+      : undefined;
+    const gemstoneOptionIds = selections
+      ? selections
+          .filter(({ certifiedGemstoneId }) => !certifiedGemstoneId)
+          .map(({ optionId }) => optionId)
+      : (request.gemstoneOptionIds ?? []);
     const gemstonePriceVersions =
       await this.repository.findActivePriceVersionsByGemstoneOptionIds(
         gemstoneOptionIds,
@@ -75,7 +97,7 @@ export class EstimatePriceUseCase {
       }
     }
 
-    const gemstones = gemstoneOptionIds.map((optId) => {
+    const priceStandardGemstone = (optId: string) => {
       const price = priceMap.get(optId);
       if (!price) {
         throw new NotFoundException(
@@ -87,15 +109,25 @@ export class EstimatePriceUseCase {
         price: price.amount,
         priceVersionId: price.id,
       };
-    });
+    };
+    const gemstones =
+      selections && configuration
+        ? selections.map((item, index) => ({
+            ...(item.certifiedGemstoneId
+              ? {
+                  gemstoneOptionId: item.optionId,
+                  certifiedGemstoneId: item.certifiedGemstoneId,
+                  price: item.certifiedPrice,
+                  priceVersionId: item.priceVersionId,
+                }
+              : priceStandardGemstone(item.optionId)),
+            slotNumber: configuration.items[index]?.slotNumber,
+          }))
+        : gemstoneOptionIds.map(priceStandardGemstone);
     const gemstonesPrice = gemstones.reduce(
       (total, gem) => total + gem.price,
       0,
     );
-    const gemstoneLineItems: GemstonePriceLineItem[] = gemstones.map(
-      ({ gemstoneOptionId, price }) => ({ gemstoneOptionId, price }),
-    );
-
     let personalizationFee = 0;
     let personalizationPriceVersionId: string | undefined;
     const pkg = request.personalizationPackage || 'NONE';
@@ -136,7 +168,6 @@ export class EstimatePriceUseCase {
 
     let maintenancePlanFee = 0;
     let maintenancePlanPriceVersionId: string | undefined;
-    const plan = request.maintenancePlan || 'NONE';
     if (plan !== 'NONE') {
       const planPriceVersion =
         await this.repository.findActivePriceVersionByMaintenancePlan(plan, at);
@@ -167,7 +198,13 @@ export class EstimatePriceUseCase {
         resizeFee,
         maintenancePlanFee,
       },
-      gemstoneLineItems,
+      gemstoneLineItems: gemstones,
+      priceSources: {
+        blankPriceVersionId: blankPriceVersion.id,
+        personalizationPriceVersionId,
+        resizeRuleId,
+        maintenancePlanPriceVersionId,
+      },
     } satisfies EstimatePriceResponse;
     return {
       estimate,

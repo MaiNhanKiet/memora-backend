@@ -5,6 +5,7 @@ import { RedisRefreshSessionStore } from './refresh-session.store';
 import { RedisGuestAccessStore } from './guest-access.store';
 import { RedisGuestIdentityStore } from './guest-identity.store';
 import { RedisRegistrationOtpStore } from './registration-otp.store';
+import { RedisMemoryPinResetOtpStore } from './memory-pin-reset-otp.store';
 import { RedisService } from './redis.service';
 
 @Module({
@@ -13,11 +14,13 @@ import { RedisService } from './redis.service';
     RedisRefreshSessionStore,
     RedisPurposeTokenStore,
     RedisRegistrationOtpStore,
+    RedisMemoryPinResetOtpStore,
     RedisGuestIdentityStore,
     RedisGuestAccessStore,
     RedisGoogleLinkIntentStore,
   ],
   exports: [
+    RedisMemoryPinResetOtpStore,
     RedisService,
     RedisRefreshSessionStore,
     RedisPurposeTokenStore,

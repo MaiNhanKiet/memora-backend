@@ -11,16 +11,19 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
   ValidateNested,
 } from 'class-validator';
 
 export class PreP1AcknowledgementDto {
   @ApiProperty({
-    description: 'Version of privacy policy / terms acknowledged',
-    example: 'v1.0',
+    description:
+      'privacyNoticeVersion from GET /api/v1/personalization/policies/current',
+    example: 'v1',
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(50)
   noticeVersion!: string;
 
   @ApiProperty({

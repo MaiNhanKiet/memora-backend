@@ -1,3 +1,4 @@
+import { readP1PaymentTiming } from '../domain/p1-payment-time';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { OrderNextPayment, StageGateItem } from '@app/contracts';
 import type {
@@ -118,6 +119,7 @@ export function resolveOrderStageGates(
       status: 'COMPLETED',
       isCurrent: false,
       completedAt: createdAtIso,
+      source: 'RECORDED',
     },
     {
       stageCode: 'DEPOSIT_P1',
@@ -128,6 +130,7 @@ export function resolveOrderStageGates(
           ? 'ACTIVE'
           : 'COMPLETED',
       isCurrent: orderStatus === 'AWAITING_P1',
+      source: 'DERIVED',
     },
     {
       stageCode: 'PERSONALIZATION_SOURCE',
@@ -138,6 +141,7 @@ export function resolveOrderStageGates(
           ? 'ACTIVE'
           : 'PENDING',
       isCurrent: orderStatus === 'DESIGN_IN_PROGRESS',
+      source: 'DERIVED',
     },
     {
       stageCode: 'FINAL_QUOTE_APPROVAL',
@@ -158,18 +162,21 @@ export function resolveOrderStageGates(
       isCurrent:
         orderStatus === 'PENDING_FINAL_QUOTE' ||
         orderStatus === 'AWAITING_FINAL_CONFIRMATION',
+      source: 'DERIVED',
     },
     {
       stageCode: 'PRODUCTION',
       stageName: 'Chế tác & Kiểm định chất lượng',
       status: orderStatus === 'IN_PRODUCTION' ? 'ACTIVE' : 'PENDING',
       isCurrent: orderStatus === 'IN_PRODUCTION',
+      source: 'DERIVED',
     },
     {
       stageCode: 'FULFILLMENT',
       stageName: 'Bàn giao / Giao hàng',
       status: orderStatus === 'COMPLETED' ? 'COMPLETED' : 'PENDING',
       isCurrent: orderStatus === 'READY_FOR_HANDOVER',
+      source: 'DERIVED',
     },
   ];
 }
@@ -187,6 +194,10 @@ export function resolvePaymentCredit(
     (item) =>
       item.transactionType === 'PAYMENT' &&
       creditedStages.has(item.paymentStage) &&
+      (item.paymentStage !== 'DEPOSIT_P1' ||
+        !['LATE', 'UNVERIFIED'].includes(
+          readP1PaymentTiming(item.metadataJson) ?? '',
+        )) &&
       (!restrictToQuote || item.quoteId === quote.id),
   );
   const paymentIds = new Set(eligiblePayments.map(({ id }) => id));
@@ -317,7 +328,20 @@ export function resolveOrderNextPayment(
           ),
         )
       : undefined;
-  const canPay = amountDue > 0 && (!expiresAt || expiresAt > now);
+  const depositNeedsReconciliation =
+    stage === 'DEPOSIT_P1' &&
+    payments.some(
+      (payment) =>
+        payment.status === 'SUCCEEDED' &&
+        payment.transactionType === 'PAYMENT' &&
+        payment.paymentStage === stage &&
+        payment.quoteId === quote.id &&
+        readP1PaymentTiming(payment.metadataJson) === 'UNVERIFIED',
+    );
+  const canPay =
+    amountDue > 0 &&
+    !depositNeedsReconciliation &&
+    (!expiresAt || expiresAt > now);
   const pending = payments.find(
     (item) =>
       canPay &&

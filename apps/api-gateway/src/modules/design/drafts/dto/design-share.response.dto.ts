@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateDesignShareLinkResponseDto {
   @ApiProperty({ example: 'sl-1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d' })
@@ -7,10 +7,10 @@ export class CreateDesignShareLinkResponseDto {
   @ApiProperty({ example: 'ABC123XYZ' })
   code!: string;
 
-  @ApiProperty({
-    example: 'https://memora.style/share/d/ABC123XYZ',
+  @ApiPropertyOptional({
+    example: 'https://memora.vn/design/shared?code=memora-3d-abc',
   })
-  shareUrl!: string;
+  shareUrl?: string;
 
   @ApiProperty({ example: 'ACTIVE' })
   status!: string;

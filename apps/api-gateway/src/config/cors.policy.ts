@@ -7,6 +7,7 @@ export const CORS_ALLOWED_HEADERS = [
   'x-request-id',
   'X-Guest-Session',
   'X-Guest-Access',
+  'X-Memory-Unlock',
 ] as const;
 
 export const CORS_EXPOSED_HEADERS = ['x-request-id'] as const;

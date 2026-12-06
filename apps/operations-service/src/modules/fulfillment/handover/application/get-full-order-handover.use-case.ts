@@ -16,11 +16,11 @@ export class GetFullOrderHandoverUseCase {
     private readonly repository: HandoverProofRepository,
   ) {}
 
-  executePickupProofForOrder(orderId: string) {
+  executeFullOrderProofForOrder(orderId: string) {
     if (!isUUID(orderId)) {
       throw new BadRequestException('orderId must be a UUID');
     }
-    return this.repository.findPickupProofByOrder(orderId.toLowerCase());
+    return this.repository.findFullOrderProofByOrder(orderId.toLowerCase());
   }
 
   async execute(
@@ -34,7 +34,7 @@ export class GetFullOrderHandoverUseCase {
     if (request.handoverId !== undefined) {
       if (!isUUID(request.handoverId))
         throw new BadRequestException('handoverId must be a UUID');
-      return this.repository.findPickupProof(
+      return this.repository.findProofForRing(
         ringItemId.toLowerCase(),
         request.handoverId.toLowerCase(),
       );

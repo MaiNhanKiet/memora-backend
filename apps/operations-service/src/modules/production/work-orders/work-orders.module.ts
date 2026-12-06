@@ -1,3 +1,4 @@
+import { ObjectStorageModule } from '../../personalization/shared/object-storage/object-storage.module';
 import { Module } from '@nestjs/common';
 import { CommerceGrpcModule } from '../../shared/commerce-grpc/commerce-grpc.module';
 import { IamGrpcModule } from '../../shared/iam-grpc/iam-grpc.module';
@@ -8,6 +9,10 @@ import {
   JEWELER_AUTHORIZATION,
   PRODUCTION_MATERIALS,
 } from './application/work-order.repository';
+import { WorkOrderLaserUseCases } from './application/work-order-laser.use-cases';
+import { CLAIM_WORK_ORDER_REPOSITORY } from './application/claim-work-order.repository';
+import { ClaimWorkOrderUseCases } from './application/claim-work-order.use-cases';
+import { PrismaClaimWorkOrderRepository } from './infrastructure/prisma-claim-work-order.repository';
 import { WorkOrderPlanningUseCases } from './application/work-order-planning.use-cases';
 import { WorkOrderExecutionUseCases } from './application/work-order-execution.use-cases';
 import { WorkOrderManagementUseCases } from './application/work-order-management.use-cases';
@@ -16,18 +21,28 @@ import { GrpcCommerceProductionMaterials } from './infrastructure/commerce-produ
 import { GrpcIamJewelerAuthorization } from './infrastructure/iam-jeweler-authorization.adapter';
 import { WorkOrdersGrpcController } from './presentation/work-orders.grpc.controller';
 
+import { ClaimExecutionContextModule } from '../../after-sales/claims/claim-execution-context.module';
+
 @Module({
   imports: [
+    ClaimExecutionContextModule,
     OrderMilestonesModule,
     CommerceGrpcModule,
     IamGrpcModule,
     PersonalizationModule,
+    ObjectStorageModule,
   ],
   controllers: [WorkOrdersGrpcController],
   providers: [
     WorkOrderPlanningUseCases,
+    WorkOrderLaserUseCases,
     WorkOrderExecutionUseCases,
     WorkOrderManagementUseCases,
+    ClaimWorkOrderUseCases,
+    {
+      provide: CLAIM_WORK_ORDER_REPOSITORY,
+      useClass: PrismaClaimWorkOrderRepository,
+    },
     GrpcCommerceProductionMaterials,
     GrpcIamJewelerAuthorization,
     {
@@ -43,6 +58,7 @@ import { WorkOrdersGrpcController } from './presentation/work-orders.grpc.contro
   exports: [
     WorkOrderPlanningUseCases,
     WorkOrderManagementUseCases,
+    ClaimWorkOrderUseCases,
     PRODUCTION_MATERIALS,
   ],
 })

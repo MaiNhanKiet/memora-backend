@@ -1,5 +1,9 @@
 import { applyDecorators } from '@nestjs/common';
 import {
+  PreviewDesignCodeResponseDto,
+  RedeemDesignCodeResponseDto,
+} from '../dto/design-code.dto';
+import {
   ApiBearerAuth,
   ApiOperation,
   ApiParam,
@@ -29,9 +33,9 @@ const notFound = (res: string) =>
 export function ApiCreateDesignShareLink() {
   return applyDecorators(
     ApiOperation({
-      summary: '[DESIG-009] Create public share link for design draft',
+      summary: '[DESIG-009] Create a read-only link or a one-time design code',
       description:
-        'Generates an opaque public share token for a ring design draft. Available to both authenticated customers and guest sessions. Default expiration is 7 days (customizable 1-30 days). Idempotent within validity window.',
+        'Preview links expire in 1–30 days. Design codes expire after 7 days and copy the draft configuration once.',
     }),
     bearer,
     ApiParam({
@@ -81,5 +85,45 @@ export function ApiRevokeDesignShareLink() {
     unauthorized,
     forbidden,
     notFound('Share link'),
+  );
+}
+
+export function ApiPreviewDesignCode() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Preview a design code and calculate current pricing',
+    }),
+    ApiSuccessResponse({ type: PreviewDesignCodeResponseDto, status: 200 }),
+    bearer,
+    unauthorized,
+    ApiResponse({
+      status: 400,
+      description: 'Invalid input or gemstone selection',
+    }),
+    notFound('Design code'),
+    ApiResponse({
+      status: 409,
+      description: 'The design configuration is unavailable',
+    }),
+    ApiResponse({ status: 429, description: 'Too many code attempts' }),
+  );
+}
+
+export function ApiRedeemDesignCode() {
+  return applyDecorators(
+    ApiOperation({ summary: 'Copy a design into the receiving cart' }),
+    ApiSuccessResponse({ type: RedeemDesignCodeResponseDto, status: 201 }),
+    bearer,
+    unauthorized,
+    ApiResponse({
+      status: 400,
+      description: 'Invalid input or gemstone selection',
+    }),
+    notFound('Design code'),
+    ApiResponse({
+      status: 409,
+      description: 'The design configuration is unavailable',
+    }),
+    ApiResponse({ status: 429, description: 'Too many code attempts' }),
   );
 }

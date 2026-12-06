@@ -1,3 +1,4 @@
+import { ExtendCertifiedGemstoneReservationResponseDto } from '../dto/allocation.response.dto';
 import { applyDecorators } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -137,5 +138,23 @@ export function ApiReleaseInventoryDocs() {
     }),
     unauthorized,
     forbidden,
+  );
+}
+
+export function ApiExtendCertifiedGemstoneReservation() {
+  return applyDecorators(
+    ApiOperation({
+      summary:
+        'Extend an active certified gemstone reservation before authorization',
+    }),
+    ApiSuccessResponse({
+      type: ExtendCertifiedGemstoneReservationResponseDto,
+      status: 200,
+    }),
+    ApiResponse({
+      status: 409,
+      description:
+        'The reservation expired, changed, or exceeds the allowed period',
+    }),
   );
 }

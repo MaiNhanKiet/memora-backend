@@ -1,5 +1,8 @@
 import type {
   AddOwnClaimEvidenceResponse,
+  CancelOwnClaimResponse,
+  ClaimEligibilityPreview,
+  ClaimEvidenceNote,
   ClaimPageResult,
   ClaimSummary,
   ClaimTriageQueueItem,
@@ -25,13 +28,27 @@ export interface ClaimSubmission {
   readonly evidenceNote?: string;
 }
 
+/** The customer identity acting on a claim: a signed-in customer or a verified guest. */
 export interface ClaimRequester {
   readonly customerIdentityId: string;
-  readonly userId: string;
+  /** Absent for a verified guest. */
+  readonly userId?: string;
 }
 
+/**
+ * Who submits. SELF: the requester is the actor's own customer identity. ON_BEHALF: store
+ * staff create the claim for the order owner, who is resolved from Commerce, never sent.
+ */
+export type ClaimSubmitter =
+  | { readonly mode: 'SELF'; readonly requester: ClaimRequester }
+  | {
+      readonly mode: 'ON_BEHALF';
+      readonly staffUserId: string;
+      readonly customerVerificationNote: string;
+    };
+
 export interface ClaimOrigin {
-  readonly source: 'SALE_PICKUP';
+  readonly source: 'SALE_PICKUP' | 'SALE_DELIVERY';
   readonly handoverId: string;
   readonly handedOverAt: string;
   readonly finalConfirmationId: string;
@@ -50,32 +67,97 @@ export interface ClaimTriageDecision {
   readonly managerId: string;
   readonly proposedClaimType: PhysicalClaimType;
   readonly reason: string;
+  readonly expectedEvidenceRevision: number;
+}
+
+/** Facts that never change after submission; the use case checks decision rules on them. */
+export interface ClaimDecisionContext {
+  readonly submittedAt: string;
+  readonly handedOverAt: string;
+}
+
+export interface ClaimEligibilityInput extends ClaimDecisionContext {
+  readonly plan?: {
+    readonly id: string;
+    readonly planCode: string;
+    readonly status: string;
+    readonly startsAt?: string;
+    readonly endsAt?: string;
+  };
+}
+
+/** A photo attached to a claim. The key stays inside the service. */
+export interface StoredEvidencePhoto {
+  readonly uploadId: string;
+  readonly key: string;
+  readonly contentType: string;
+}
+
+export interface StoredClaimEvidence extends Omit<ClaimEvidenceNote, 'photos'> {
+  readonly photos: readonly StoredEvidencePhoto[];
+}
+
+export interface StoredOwnClaimDetails extends Omit<
+  OwnClaimDetails,
+  'evidence'
+> {
+  readonly evidence: readonly StoredClaimEvidence[];
+}
+
+export interface ClaimEvidenceInput {
+  readonly evidenceNote?: string;
+  readonly photos: readonly StoredEvidencePhoto[];
+}
+
+/** Automatic triage computed at submission (P4). */
+export interface ClaimAutoTriage {
+  readonly eligibility: ClaimEligibilityPreview;
+  readonly suggestion: PhysicalClaimType;
 }
 
 export interface ClaimIntakeRepository {
+  /** 404 unless the claim belongs to the identity; an undefined identity means admin scope. */
+  getEligibilityInput(
+    claimId: string,
+    customerIdentityId: string | undefined,
+  ): Promise<ClaimEligibilityInput>;
+  countClosedPlanClaims(planId: string, from: Date, to: Date): Promise<number>;
   findSubmissionReplay(
     requestId: string,
-    customerIdentityId: string,
+    submitter: ClaimSubmitter,
     fingerprint: string,
   ): Promise<SubmitOwnClaimResponse | undefined>;
   submit(
     claim: ClaimSubmission,
-    requester: ClaimRequester,
+    submitter: ClaimSubmitter,
+    requesterCustomerIdentityId: string,
     fingerprint: string,
     origin: ClaimOrigin,
+    autoTriage: ClaimAutoTriage,
     submittedAt: Date,
   ): Promise<SubmitOwnClaimResponse>;
   listOwn(
     customerIdentityId: string,
     filters: Omit<ListOwnClaimsRequest, 'actor'>,
   ): Promise<ClaimPageResult<ClaimSummary>>;
-  getOwn(claimId: string, customerIdentityId: string): Promise<OwnClaimDetails>;
+  getOwn(
+    claimId: string,
+    customerIdentityId: string,
+  ): Promise<StoredOwnClaimDetails>;
+  /** 404 unless the claim belongs to the customer identity. */
+  getOwnStatus(claimId: string, customerIdentityId: string): Promise<string>;
   appendEvidence(
     claimId: string,
     requestId: string,
-    evidenceNote: string,
+    evidence: ClaimEvidenceInput,
     requester: ClaimRequester,
   ): Promise<AddOwnClaimEvidenceResponse>;
+  cancelOwn(
+    claimId: string,
+    requestId: string,
+    reason: string | undefined,
+    requester: ClaimRequester,
+  ): Promise<CancelOwnClaimResponse>;
   listQueue(
     filters: Omit<ListClaimTriageQueueRequest, 'actor'>,
   ): Promise<ClaimPageResult<ClaimTriageQueueItem>>;
@@ -86,6 +168,6 @@ export interface ClaimIntakeRepository {
   triage(
     decision: ClaimTriageDecision,
     context: ClaimTriageContext,
-    eligibility: NonNullable<OwnClaimDetails['eligibility']>,
+    eligibility: ClaimEligibilityPreview,
   ): Promise<TriageClaimResponse>;
 }

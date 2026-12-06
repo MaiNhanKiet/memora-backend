@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type {
@@ -17,8 +18,11 @@ import type {
   ReconcilePaymentTransactionRequest,
 } from '@app/contracts';
 import { ClaimQuoteAction } from '@app/contracts';
+import { isUUID } from 'class-validator';
+import { CloseSupersededOrderPaymentsUseCase } from './close-superseded-order-payments.use-case';
 import {
   OPERATIONS_CLAIM_ACCESS,
+  requirePaidClaimDecision,
   requireClaimQuoteAccess,
   type OperationsClaimAccess,
 } from './operations-claim-access.port';
@@ -38,17 +42,22 @@ import {
   type PayosPaymentLinkData,
 } from './payos.gateway';
 
-function readPaymentLinkId(metadata: unknown): string | undefined {
-  if (
-    typeof metadata === 'object' &&
-    metadata !== null &&
-    'paymentLinkId' in metadata &&
-    typeof metadata.paymentLinkId === 'string'
-  ) {
-    return metadata.paymentLinkId;
-  }
-  return undefined;
+export const REDELIVERY_PAYMENT_ACCESS = Symbol('REDELIVERY_PAYMENT_ACCESS');
+export interface RedeliveryPaymentAccess {
+  getRedeliveryFee(
+    orderId: string,
+    deliveryId: string,
+  ): Promise<{ amountDue: number }>;
 }
+
+import {
+  payosLookupEvidence,
+  readPaymentLinkId,
+} from './payos-payment-evidence';
+import {
+  readP1PaymentTiming,
+  readPayosTransactionTime,
+} from '../domain/p1-payment-time';
 
 function readStoredLink(
   metadata: unknown,
@@ -78,6 +87,9 @@ function toPaymentLinkResponse(
     checkoutUrl: paymentLink.checkoutUrl,
     qrCode: paymentLink.qrCode,
     amount: tx.amount,
+    ...(['SERVICE_FEE', 'REDELIVERY_FEE'].includes(paymentStage) && {
+      amountDue: tx.amount,
+    }),
     currency: tx.currency,
     paymentStage,
     status: tx.status,
@@ -92,6 +104,10 @@ export class CreateOrderPaymentLinkUseCase {
     private readonly repository: OrderingRepository,
     @Inject(PAYOS_GATEWAY)
     private readonly payosGateway: PayosGateway,
+    private readonly closeSupersededPayments: CloseSupersededOrderPaymentsUseCase,
+    @Optional()
+    @Inject(REDELIVERY_PAYMENT_ACCESS)
+    private readonly redeliveryAccess?: RedeliveryPaymentAccess,
   ) {}
 
   async execute(
@@ -108,12 +124,21 @@ export class CreateOrderPaymentLinkUseCase {
     if (!order) {
       throw new NotFoundException(`Order ${request.orderId} not found`);
     }
+    const redelivery = await this.redeliveryInput(order.id, request);
 
+    if (
+      order.status === 'AWAITING_P2' ||
+      order.status === 'READY_FOR_HANDOVER'
+    ) {
+      await this.closeSupersededPayments.execute(order.id);
+    }
     const { transaction, created } =
       await this.repository.beginOrderPaymentAttempt({
         orderId: order.id,
         paymentStage: request.paymentStage,
+        expectedQuoteId: request.expectedQuoteId,
         providerOrderCode: BigInt(this.payosGateway.generateOrderCode()),
+        ...(redelivery && { redelivery }),
       });
     const orderCode = Number(transaction.providerOrderCode);
     const stage = transaction.paymentStage;
@@ -151,7 +176,81 @@ export class CreateOrderPaymentLinkUseCase {
       checkoutUrl: paymentLink.checkoutUrl,
       qrCode: paymentLink.qrCode,
     });
-    return toPaymentLinkResponse(saved, orderCode, paymentLink, stage);
+    if (saved.supersededQuote) {
+      this.closeSupersededPayments.afterQuoteChange(order.id);
+      throw new ConflictException(
+        'The current quote changed; reload the order',
+      );
+    }
+    return toPaymentLinkResponse(
+      saved.transaction,
+      orderCode,
+      paymentLink,
+      stage,
+    );
+  }
+
+  private async redeliveryInput(
+    orderId: string,
+    request: CreateOrderPaymentLinkRequest,
+  ) {
+    if (request.paymentStage !== 'REDELIVERY_FEE') {
+      if (request.deliveryId)
+        throw new BadRequestException(
+          'Delivery ID applies to the redelivery fee',
+        );
+      return undefined;
+    }
+    if (!request.deliveryId || !isUUID(request.deliveryId))
+      throw new BadRequestException('A redelivery ID is required');
+    if (!this.redeliveryAccess)
+      throw new ServiceUnavailableException(
+        'Redelivery confirmation is unavailable',
+      );
+    const id = request.deliveryId.toLowerCase();
+    const { amountDue } = await this.redeliveryAccess.getRedeliveryFee(
+      orderId,
+      id,
+    );
+    if (amountDue !== 30_000)
+      throw new ConflictException(
+        'This delivery does not require a redelivery fee',
+      );
+    const previous = (await this.repository.findOrderPayments(orderId)).find(
+      (payment) =>
+        payment.paymentStage === 'REDELIVERY_FEE' &&
+        typeof payment.metadataJson === 'object' &&
+        payment.metadataJson !== null &&
+        'redeliveryId' in payment.metadataJson &&
+        payment.metadataJson.redeliveryId === id &&
+        payment.status === 'PENDING' &&
+        payment.expiresAt &&
+        payment.expiresAt <= new Date(),
+    );
+    if (previous?.providerOrderCode) {
+      const evidence = payosLookupEvidence(
+        previous,
+        await this.payosGateway.getPaymentInformation(
+          Number(previous.providerOrderCode),
+        ),
+      );
+      if (evidence.kind === 'UNRESOLVED')
+        throw new ConflictException(
+          'The previous redelivery fee requires PayOS confirmation',
+        );
+      if (evidence.kind === 'UNPAID')
+        await this.repository.closeExpiredRedeliveryFee(previous.id);
+      if (evidence.kind === 'PAID')
+        await this.repository.markPaymentTransactionSucceeded({
+          transactionId: previous.id,
+          completedAt: new Date(),
+          paidAt: evidence.paidAt,
+          providerTransactionId: evidence.reference,
+          providerReference: evidence.reference,
+          paymentTimeSource: 'PAYOS_LOOKUP',
+        });
+    }
+    return { id, amountDue };
   }
 }
 
@@ -206,6 +305,7 @@ export class ProcessPayosWebhookUseCase {
       currency,
       paymentLinkId,
       reference,
+      transactionDateTime,
     } = payloadData;
     if (
       typeof providerCode !== 'number' ||
@@ -251,6 +351,10 @@ export class ProcessPayosWebhookUseCase {
         providerTransactionId: reference,
         providerReference: reference,
         completedAt: new Date(),
+        ...(tx.orderId && {
+          paidAt: readPayosTransactionTime(transactionDateTime),
+          paymentTimeSource: 'PAYOS_WEBHOOK' as const,
+        }),
       });
 
     return {
@@ -291,11 +395,18 @@ export class ReconcilePaymentTransactionUseCase {
       throw new BadRequestException('Only PayOS payments can be reconciled');
     }
 
-    if (tx.status === 'SUCCEEDED') {
+    if (
+      tx.status === 'SUCCEEDED' &&
+      (tx.paymentStage !== 'DEPOSIT_P1' ||
+        ['ON_TIME', 'LATE'].includes(
+          readP1PaymentTiming(tx.metadataJson) ?? '',
+        ))
+    ) {
       const { transaction } =
         await this.repository.markPaymentTransactionSucceeded({
           transactionId: tx.id,
           completedAt: tx.completedAt ?? new Date(),
+          ...(tx.orderId && { retryPaymentAction: true }),
         });
       return mapPaymentTransactionDetail(transaction);
     }
@@ -310,19 +421,19 @@ export class ReconcilePaymentTransactionUseCase {
       Number(tx.providerOrderCode),
     );
 
-    const storedLinkId = readPaymentLinkId(tx.metadataJson);
-    if (
-      info?.status === 'PAID' &&
-      info.orderCode === Number(tx.providerOrderCode) &&
-      info.amount === tx.amount &&
-      info.amountPaid === tx.amount &&
-      info.amountRemaining === 0 &&
-      (!storedLinkId || info.id === storedLinkId)
-    ) {
+    const evidence = payosLookupEvidence(tx, info);
+    if (evidence.kind === 'PAID') {
       const { transaction } =
         await this.repository.markPaymentTransactionSucceeded({
           transactionId: tx.id,
           completedAt: new Date(),
+          ...(tx.orderId && { retryPaymentAction: true }),
+          ...(tx.orderId && {
+            paidAt: evidence.paidAt,
+            providerTransactionId: evidence.reference,
+            providerReference: evidence.reference,
+            paymentTimeSource: 'PAYOS_LOOKUP' as const,
+          }),
         });
       return mapPaymentTransactionDetail(transaction);
     }
@@ -345,14 +456,22 @@ export class CreateClaimPaymentLinkUseCase {
   async execute(
     request: CreateClaimPaymentLinkRequest,
   ): Promise<PaymentLinkResponse> {
+    if (!isUUID(request.expectedQuoteId))
+      throw new BadRequestException('Expected service quote ID must be a UUID');
     await requireClaimQuoteAccess(
       this.claimAccess,
       request.claimId,
       request.actor,
       ClaimQuoteAction.PAY_QUOTE,
     );
+    const decisionEventId = await requirePaidClaimDecision(
+      this.claimAccess,
+      request.claimId,
+    );
     const attempt = await this.repository.beginClaimPaymentAttempt({
+      decisionEventId,
       claimId: request.claimId,
+      expectedQuoteId: request.expectedQuoteId.toLowerCase(),
       providerOrderCode: BigInt(this.payosGateway.generateOrderCode()),
     });
     const { transaction } = attempt;
@@ -375,7 +494,11 @@ export class CreateClaimPaymentLinkUseCase {
           link,
           transaction.paymentStage,
         );
-      return this.reconcileClaimPayment(transaction, orderCode);
+      return this.reconcileClaimPayment(
+        transaction,
+        orderCode,
+        attempt.superseded ?? false,
+      );
     }
 
     const paymentLink = await this.payosGateway.createPaymentLink({
@@ -401,11 +524,23 @@ export class CreateClaimPaymentLinkUseCase {
         'PayOS returned a mismatched payment link',
       );
     }
-    const saved = await this.repository.saveOrderPaymentLink(transaction.id, {
-      paymentLinkId: paymentLink.paymentLinkId,
-      checkoutUrl: paymentLink.checkoutUrl,
-      qrCode: paymentLink.qrCode,
-    });
+    const { transaction: saved, supersededQuote } =
+      await this.repository.saveOrderPaymentLink(
+        transaction.id,
+        {
+          paymentLinkId: paymentLink.paymentLinkId,
+          checkoutUrl: paymentLink.checkoutUrl,
+          qrCode: paymentLink.qrCode,
+        },
+        {
+          claimId: request.claimId,
+          quoteId: request.expectedQuoteId.toLowerCase(),
+          decisionEventId,
+        },
+      );
+    if (supersededQuote && saved.status === 'PENDING') {
+      return this.reconcileClaimPayment(saved, orderCode, true);
+    }
     if (saved.status !== 'PENDING') {
       throw new ConflictException('The service payment is no longer pending');
     }
@@ -420,8 +555,9 @@ export class CreateClaimPaymentLinkUseCase {
   private async reconcileClaimPayment(
     transaction: OrderingPaymentTransactionRecord,
     orderCode: number,
+    superseded: boolean,
   ): Promise<never> {
-    const info = await this.payosGateway.getPaymentInformation(orderCode);
+    let info = await this.payosGateway.getPaymentInformation(orderCode);
     const knownLinkId = readPaymentLinkId(transaction.metadataJson);
     if (
       !info ||
@@ -433,6 +569,25 @@ export class CreateClaimPaymentLinkUseCase {
       throw new ServiceUnavailableException(
         'The previous PayOS link could not be verified',
       );
+    }
+    if (
+      superseded &&
+      info.status === 'PENDING' &&
+      info.amountPaid === 0 &&
+      info.amountRemaining === transaction.amount
+    ) {
+      const closed = await this.payosGateway.cancelPaymentLink(orderCode);
+      if (
+        !closed ||
+        closed.orderCode !== orderCode ||
+        closed.id !== info.id ||
+        closed.amount !== transaction.amount
+      ) {
+        throw new ServiceUnavailableException(
+          'Unable to verify cancellation of the previous link',
+        );
+      }
+      info = closed;
     }
     if (
       info.status === 'PAID' &&

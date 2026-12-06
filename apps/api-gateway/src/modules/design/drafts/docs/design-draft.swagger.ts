@@ -12,9 +12,9 @@ import {
 } from '../dto';
 
 const GUEST_HEADER_DOC = ApiHeader({
-  name: 'x-guest-session-id',
+  name: 'X-Guest-Session',
   required: false,
-  description: 'Guest session UUID when not authenticated with Bearer JWT',
+  description: 'IAM guest session token when not authenticated with Bearer JWT',
 });
 
 export function ApiGetDesignDraftDocs() {
@@ -52,6 +52,12 @@ export function ApiDuplicateDesignDraftDocs() {
         'Duplicates an existing design draft into the actor active cart and recalculates real-time price.',
     }),
     GUEST_HEADER_DOC,
+    ApiHeader({
+      name: 'Idempotency-Key',
+      required: false,
+      description:
+        'UUID generated once per duplicate action and reused on retry',
+    }),
     ApiParam({
       name: 'draftId',
       description: 'UUID of the design draft to duplicate',

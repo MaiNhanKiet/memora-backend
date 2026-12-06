@@ -1,10 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class QuoteMaintenancePlanDto {
-  @ApiProperty({ example: 'LIFETIME_POLISHING' })
+  @ApiProperty({ example: 'POLISHING_3Y' })
   planCode!: string;
 
-  @ApiProperty({ example: 'LIFETIME_POLISHING_V1' })
+  @ApiProperty({ example: 'POLISHING_3Y_V1' })
   policyVersion!: string;
 
   @ApiProperty({ type: [String], example: ['STANDARD_CLEANING'] })
@@ -18,6 +18,9 @@ export class QuoteMaintenancePlanDto {
 
   @ApiProperty({ example: 12 })
   periodMonths!: number;
+
+  @ApiPropertyOptional({ example: 36 })
+  durationMonths?: number;
 }
 
 export class QuoteLineItemDto {

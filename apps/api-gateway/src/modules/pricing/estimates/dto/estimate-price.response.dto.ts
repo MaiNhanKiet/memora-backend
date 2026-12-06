@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class PriceBreakdownDto {
   @ApiProperty({ example: 8000000 })
@@ -12,6 +12,9 @@ export class PriceBreakdownDto {
 
   @ApiProperty({ example: 200000 })
   resizeFee!: number;
+
+  @ApiProperty({ example: 500000 })
+  maintenancePlanFee!: number;
 }
 
 export class GemstonePriceLineItemDto {
@@ -20,6 +23,29 @@ export class GemstonePriceLineItemDto {
 
   @ApiProperty({ example: 6500000 })
   price!: number;
+
+  @ApiPropertyOptional({ example: 1 })
+  slotNumber?: number;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  certifiedGemstoneId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  priceVersionId?: string;
+}
+
+export class EstimatePriceSourcesDto {
+  @ApiProperty({ format: 'uuid' })
+  blankPriceVersionId!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  personalizationPriceVersionId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  resizeRuleId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  maintenancePlanPriceVersionId?: string;
 }
 
 export class EstimatePriceResponseDto {
@@ -37,4 +63,7 @@ export class EstimatePriceResponseDto {
 
   @ApiProperty({ type: [GemstonePriceLineItemDto] })
   gemstoneLineItems!: GemstonePriceLineItemDto[];
+
+  @ApiProperty({ type: EstimatePriceSourcesDto })
+  priceSources!: EstimatePriceSourcesDto;
 }

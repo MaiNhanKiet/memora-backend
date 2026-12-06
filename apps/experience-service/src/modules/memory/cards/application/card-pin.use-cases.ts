@@ -1,16 +1,24 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { parseVerifiedActor, requireCustomerIdentity } from '@app/common';
+import {
+  parseVerifiedActor,
+  requireCustomerActor,
+  requireCustomerIdentity,
+} from '@app/common';
+import { createHash } from 'node:crypto';
+import { isUUID } from 'class-validator';
 import type {
   ChangePinRequest,
   ChangePinResponse,
   ResetPinRequest,
   ResetPinResponse,
+  RequestPinResetChallengeRequest,
   SetupPinRequest,
   SetupPinResponse,
 } from '@app/contracts';
@@ -20,6 +28,10 @@ import {
   type MemoryCardWithGrantsRecord,
 } from './memory-card.repository';
 import { PinHasher } from './pin-hasher';
+import {
+  MEMORY_PIN_RESET_OTP,
+  type MemoryPinResetOtp,
+} from './memory-pin-reset-otp.port';
 import { assertValidPinFormat, verifyCardPinWithLockout } from './pin-policy';
 
 async function loadOwnedCard(
@@ -61,10 +73,16 @@ export class SetupPinUseCase {
         'PIN has already been configured. Use PUT to change PIN.',
       );
     }
+    if (card.status !== 'ACTIVE') {
+      throw new ConflictException('Memory card must be ACTIVE to set its PIN');
+    }
     assertValidPinFormat(request.pin, 'PIN must be 4 to 6 numeric digits');
 
     const hash = await this.pinHasher.hash(request.pin);
-    const updated = await this.cardRepository.updatePin(card.id, hash);
+    const updated = await this.cardRepository.setupPin(card.id, hash);
+    if (!updated) {
+      throw new ConflictException('Memory card or PIN changed during setup');
+    }
 
     return {
       success: true,
@@ -93,6 +111,11 @@ export class ChangePinUseCase {
       customerIdentityId,
       'Only the card owner can change PIN',
     );
+    if (card.status !== 'ACTIVE') {
+      throw new ConflictException(
+        'Memory card must be ACTIVE to change its PIN',
+      );
+    }
     if (!card.pinHash) {
       throw new BadRequestException(
         'Card does not have a PIN yet. Use POST to setup PIN.',
@@ -147,23 +170,43 @@ export class ResetPinUseCase {
     @Inject(MEMORY_CARD_REPOSITORY)
     private readonly cardRepository: MemoryCardRepository,
     private readonly pinHasher: PinHasher,
+    @Inject(MEMORY_PIN_RESET_OTP)
+    private readonly otp: MemoryPinResetOtp,
   ) {}
 
+  async requestChallenge(request: RequestPinResetChallengeRequest) {
+    const card = await this.loadResetCard(request);
+    return this.otp.issue({
+      actor: request.actor,
+      cardId: card.id,
+      pinBinding: createHash('sha256').update(card.pinHash).digest('hex'),
+    });
+  }
+
   async execute(request: ResetPinRequest): Promise<ResetPinResponse> {
-    const actor = parseVerifiedActor(request.actor);
-    const customerIdentityId = requireCustomerIdentity(actor);
-
-    const card = await loadOwnedCard(
-      this.cardRepository,
-      request.cardId,
-      customerIdentityId,
-      'Only the card owner can reset PIN',
-    );
-
+    const card = await this.loadResetCard(request);
     assertValidPinFormat(request.newPin, 'Mã PIN mới phải gồm 4 đến 6 chữ số');
+    if (!isUUID(request.challengeId) || !/^\d{6}$/.test(request.otp)) {
+      throw new BadRequestException('Mã xác minh OTP không hợp lệ');
+    }
+    await this.otp.consume({
+      reset: {
+        actor: request.actor,
+        cardId: card.id,
+        pinBinding: createHash('sha256').update(card.pinHash).digest('hex'),
+      },
+      challengeId: request.challengeId,
+      otp: request.otp,
+    });
 
     const newHash = await this.pinHasher.hash(request.newPin);
-    const updated = await this.cardRepository.updatePin(card.id, newHash);
+    const updated = await this.cardRepository.resetVerifiedPin(
+      card.id,
+      card.pinHash,
+      newHash,
+    );
+    if (!updated)
+      throw new ConflictException('Memory card or PIN changed during reset');
 
     return {
       success: true,
@@ -171,5 +214,21 @@ export class ResetPinUseCase {
       updatedAt:
         updated.pinUpdatedAt?.toISOString() ?? new Date().toISOString(),
     };
+  }
+
+  private async loadResetCard(request: RequestPinResetChallengeRequest) {
+    const actor = requireCustomerActor(parseVerifiedActor(request.actor));
+    const card = await loadOwnedCard(
+      this.cardRepository,
+      request.cardId,
+      actor.customerIdentityId,
+      'Only the card owner can reset PIN',
+    );
+    if (card.status !== 'ACTIVE' || !card.pinHash) {
+      throw new ConflictException(
+        'An active Memory card with an existing PIN is required',
+      );
+    }
+    return { id: card.id, pinHash: card.pinHash };
   }
 }

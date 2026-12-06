@@ -9,6 +9,14 @@ import {
   type VerifyPickupRecipientRequest,
   type CompletePickupHandoverRequest,
   type GetPickupHandoverStatusRequest,
+  type SetPickupAppointmentRequest,
+  type SetDeliveryAppointmentRequest,
+  type ListDeliveryFollowUpsRequest,
+  type RecordDeliveryFollowUpRequest,
+  type IssueDeliveryQrReissueChallengeRequest,
+  type ReissueDeliveryQrRequest,
+  type RequestDeliveryChangeRequest,
+  type DecideDeliveryChangeRequest,
 } from '@app/contracts';
 import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
 
@@ -33,6 +41,69 @@ export class PickupHandoverGrpcClient
   onModuleInit(): void {
     this.service = this.client.getService<PickupHandoverServiceClient>(
       PICKUP_HANDOVER_SERVICE_NAME,
+    );
+  }
+
+  listFollowUps(orderIds: string[]) {
+    return this.unary((metadata) =>
+      this.service.listPickupFollowUps({ orderIds }, metadata),
+    );
+  }
+
+  async listDeliveryFollowUps(request: ListDeliveryFollowUpsRequest) {
+    const result = await this.unary((metadata) =>
+      this.service.listDeliveryFollowUps(request, metadata),
+    );
+    return result.items ?? [];
+  }
+
+  recordDeliveryFollowUp(request: RecordDeliveryFollowUpRequest) {
+    return this.unary((metadata) =>
+      this.service.recordDeliveryFollowUp(request, metadata),
+    );
+  }
+
+  issueDeliveryQrReissueChallenge(
+    request: IssueDeliveryQrReissueChallengeRequest,
+  ) {
+    return this.unary((metadata) =>
+      this.service.issueDeliveryQrReissueChallenge(request, metadata),
+    );
+  }
+
+  reissueDeliveryQr(request: ReissueDeliveryQrRequest) {
+    return this.unary((metadata) =>
+      this.service.reissueDeliveryQr(request, metadata),
+    );
+  }
+
+  requestDeliveryChange(request: RequestDeliveryChangeRequest) {
+    return this.unary((metadata) =>
+      this.service.requestDeliveryChange(request, metadata),
+    );
+  }
+
+  decideDeliveryChange(request: DecideDeliveryChangeRequest) {
+    return this.unary((metadata) =>
+      this.service.decideDeliveryChange(request, metadata),
+    );
+  }
+
+  setOwnPickupAppointment(request: SetPickupAppointmentRequest) {
+    return this.unary((metadata) =>
+      this.service.setOwnPickupAppointment(request, metadata),
+    );
+  }
+
+  setOwnDeliveryAppointment(request: SetDeliveryAppointmentRequest) {
+    return this.unary((metadata) =>
+      this.service.setOwnDeliveryAppointment(request, metadata),
+    );
+  }
+
+  setManagedPickupAppointment(request: SetPickupAppointmentRequest) {
+    return this.unary((metadata) =>
+      this.service.setManagedPickupAppointment(request, metadata),
     );
   }
 

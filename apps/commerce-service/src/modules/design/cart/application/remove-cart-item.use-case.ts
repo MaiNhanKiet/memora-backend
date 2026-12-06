@@ -26,7 +26,7 @@ export class RemoveCartItemUseCase {
 
     assertDraftOwnership(draft, actor);
 
-    await this.repository.deleteDraft(draft.id);
+    await this.repository.deleteDraft(draft, actor);
 
     const updatedCart = await this.repository.findActiveCartByActor(actor);
     if (!updatedCart) {

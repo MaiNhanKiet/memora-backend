@@ -1,14 +1,15 @@
 import { applyDecorators } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiHeader,
   ApiOperation,
   ApiParam,
-  ApiQuery,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
   InitiateMediaUploadResponseDto,
   ListCardContentsResponseDto,
+  MemoryUnlockResponseDto,
   UpdateCardContentsResponseDto,
 } from '../dto/memory-content.dto';
 
@@ -18,7 +19,7 @@ export function ApiListCardContentsDocs() {
     ApiOperation({
       summary: '[MEMOR-007] Danh sách nội dung Ký Ức Số',
       description:
-        'Xem tất cả các hình ảnh, video, audio và văn bản kỷ niệm gắn với Thẻ Ký Ức. Nếu thẻ có PIN thì cần gửi kèm PIN để xác thực.',
+        'Chủ thẻ xem nội dung. Thẻ có PIN yêu cầu token từ POST contents/unlock.',
     }),
     ApiParam({
       name: 'cardId',
@@ -26,17 +27,26 @@ export function ApiListCardContentsDocs() {
       type: String,
       description: 'ID của Memory Card (UUID v4)',
     }),
-    ApiQuery({
-      name: 'pin',
+    ApiHeader({
+      name: 'X-Memory-Unlock',
       required: false,
-      type: String,
-      description: 'Mã PIN bảo mật của thẻ',
+      description: 'Token mở khóa còn hạn nếu thẻ có PIN',
     }),
     ApiSuccessResponse({
       type: ListCardContentsResponseDto,
       status: 200,
       description: 'Danh sách nội dung kỷ niệm của thẻ',
     }),
+  );
+}
+
+export function ApiUnlockCardContentsDocs() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary: 'Chủ thẻ mở khóa nội dung bằng PIN',
+    }),
+    ApiSuccessResponse({ type: MemoryUnlockResponseDto }),
   );
 }
 

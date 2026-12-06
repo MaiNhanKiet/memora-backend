@@ -76,11 +76,16 @@ export class RevokeDesignShareLinkUseCase {
     const designCode = await this.repository.findDesignCodeById(
       request.linkId,
       request.draftId,
+      request.designCode,
     );
     if (!designCode) {
       throw new NotFoundException(
         `Share link ${request.linkId} not found for this draft`,
       );
+    }
+
+    if (designCode.status === 'USED' || designCode.status === 'EXPIRED') {
+      return { success: true, message: 'The code is no longer active' };
     }
 
     if (designCode.status === 'REVOKED') {

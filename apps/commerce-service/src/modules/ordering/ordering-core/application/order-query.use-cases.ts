@@ -1,3 +1,4 @@
+import { readP1PaymentTiming } from '../domain/p1-payment-time';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type {
   GetAdminOrderDetailsRequest,
@@ -89,7 +90,13 @@ export class GetOrderByIdUseCase {
     const payments = await this.repository.findOrderPayments(order.id);
     return {
       ...mapOrderDetail(order),
-      nextPayment: resolveOrderNextPayment(order, payments),
+      nextPayment:
+        order.cancellationRequest &&
+        ['PROCESSING', 'REFUND_PENDING'].includes(
+          order.cancellationRequest.status,
+        )
+          ? undefined
+          : resolveOrderNextPayment(order, payments),
       finalPaymentSatisfied: isFinalPaymentSatisfied(order, payments),
     };
   }
@@ -124,6 +131,7 @@ export class GetOrderTimelineUseCase {
         description: `Đơn hàng ${order.orderNo} được khởi tạo thành công`,
         occurredAt: order.createdAt.toISOString(),
         status: 'COMPLETED',
+        source: 'RECORDED',
       },
     ];
 
@@ -135,6 +143,7 @@ export class GetOrderTimelineUseCase {
           'Khách hàng đã xác nhận điều khoản cá nhân hóa và hiểu rõ chính sách cọc P1',
         occurredAt: order.privacyNoticeAcknowledgedAt.toISOString(),
         status: 'COMPLETED',
+        source: 'RECORDED',
       });
     }
 
@@ -146,6 +155,7 @@ export class GetOrderTimelineUseCase {
           order.cancellationReason || 'Đơn hàng đã được hủy theo yêu cầu',
         occurredAt: order.cancelledAt.toISOString(),
         status: 'CANCELLED',
+        source: 'RECORDED',
       });
     }
 
@@ -185,6 +195,7 @@ export class ListAdminOrdersUseCase {
         search: request.search,
         dateFrom: request.dateFrom,
         dateTo: request.dateTo,
+        orderIds: request.orderIds,
       },
     );
 
@@ -212,12 +223,54 @@ export class GetAdminOrderDetailsUseCase {
       throw new NotFoundException(`Order ${request.orderId} not found`);
     }
     const detail = mapAdminOrderDetail(order);
+    const payments = await this.repository.findOrderPayments(order.id);
+    const hasLateDeposit = payments.some(
+      ({ metadataJson, status, paymentStage }) =>
+        status === 'SUCCEEDED' &&
+        paymentStage === 'DEPOSIT_P1' &&
+        readP1PaymentTiming(metadataJson) === 'LATE',
+    );
+    const reason =
+      order.paymentAttentionReason ??
+      (hasLateDeposit ? 'P1_PAID_LATE' : undefined);
+    if (
+      reason === 'CERTIFIED_GEMSTONE_RESERVATION_REQUIRED' ||
+      reason === 'P1_PAID_LATE' ||
+      reason === 'P1_RECONCILIATION_REQUIRED' ||
+      reason === 'PRODUCTION_LOCK_RETRY_EXHAUSTED'
+    ) {
+      detail.attentionReason = reason;
+      detail.paymentAttentionTransactionIds = payments
+        .filter((payment) => {
+          if (
+            payment.provider !== 'PAYOS' ||
+            payment.transactionType !== 'PAYMENT'
+          )
+            return false;
+          const timing = readP1PaymentTiming(payment.metadataJson);
+          if (reason === 'P1_PAID_LATE') return timing === 'LATE';
+          if (reason === 'P1_RECONCILIATION_REQUIRED') {
+            return (
+              payment.paymentStage === 'DEPOSIT_P1' &&
+              ((payment.status === 'SUCCEEDED' &&
+                (order.status === 'EXPIRED_UNPAID' ||
+                  !timing ||
+                  timing === 'UNVERIFIED')) ||
+                payment.status === 'PENDING')
+            );
+          }
+          return (
+            payment.status === 'SUCCEEDED' &&
+            timing !== 'LATE' &&
+            timing !== 'UNVERIFIED'
+          );
+        })
+        .map(({ id }) => id);
+      return detail;
+    }
     if (order.status !== 'AWAITING_P1') return detail;
 
-    const nextPayment = resolveOrderNextPayment(
-      order,
-      await this.repository.findOrderPayments(order.id),
-    );
+    const nextPayment = resolveOrderNextPayment(order, payments);
     if (
       nextPayment?.stage === 'DEPOSIT_P1' &&
       nextPayment.amountDue === 0 &&

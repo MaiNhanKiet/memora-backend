@@ -1,6 +1,7 @@
 import { Expose, Transform } from 'class-transformer';
 import {
   IsArray,
+  IsEmail,
   IsInt,
   IsNumber,
   IsObject,
@@ -170,6 +171,14 @@ export class OperationsEnvironment extends NodeEnvironment {
   @Max(900)
   OPERATIONS_PICKUP_QR_TTL_SECONDS!: number;
 
+  @Expose()
+  @Matches(/^[0-6](,[0-6])*$/)
+  OPERATIONS_PICKUP_STORE_DAYS!: string;
+
+  @Expose()
+  @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
+  OPERATIONS_PICKUP_STORE_CLOSE_TIME!: string;
+
   // Operations -> Commerce target (host:port) and the secret Commerce's guard checks.
   // Consent reads order facts from Commerce, so both are required.
   @Expose()
@@ -193,6 +202,63 @@ export class OperationsEnvironment extends NodeEnvironment {
   @IsString()
   @MinLength(32)
   IAM_INTERNAL_GRPC_SECRET?: string;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @Validate(GrpcUrlConstraint)
+  EXPERIENCE_GRPC_URL?: string;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @IsString()
+  @MinLength(32)
+  EXPERIENCE_INTERNAL_GRPC_SECRET?: string;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @IsEmail()
+  OPERATIONS_PICKUP_MANAGER_EMAIL?: string;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @Matches(HTTP_URL_PATTERN)
+  OPERATIONS_DELIVERY_OSRM_BASE_URL?: string;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => {
+    const input = optionalText(value);
+    return typeof input === 'string' ? Number(input) : input;
+  })
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  OPERATIONS_DELIVERY_STORE_LATITUDE?: number;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => {
+    const input = optionalText(value);
+    return typeof input === 'string' ? Number(input) : input;
+  })
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  OPERATIONS_DELIVERY_STORE_LONGITUDE?: number;
+
+  @Expose()
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
+  OPERATIONS_DELIVERY_PAYMENT_CUTOFF?: string;
+
+  @Expose()
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
+  OPERATIONS_DELIVERY_CONTACT_TIME?: string;
 
   // Consent policy version the FE must echo (PERSO-001). Default `dev-1` in development only.
   @Expose()
@@ -337,6 +403,16 @@ export interface OperationsEnv {
   OPERATIONS_INTERNAL_GRPC_SECRET: string;
   OPERATIONS_PICKUP_QR_SECRET: string | undefined;
   OPERATIONS_PICKUP_QR_TTL_SECONDS: number;
+  OPERATIONS_PICKUP_STORE_DAYS: string;
+  OPERATIONS_PICKUP_STORE_CLOSE_TIME: string;
+  EXPERIENCE_GRPC_URL?: string;
+  EXPERIENCE_INTERNAL_GRPC_SECRET?: string;
+  OPERATIONS_PICKUP_MANAGER_EMAIL?: string;
+  OPERATIONS_DELIVERY_OSRM_BASE_URL?: string;
+  OPERATIONS_DELIVERY_STORE_LATITUDE?: number;
+  OPERATIONS_DELIVERY_STORE_LONGITUDE?: number;
+  OPERATIONS_DELIVERY_PAYMENT_CUTOFF?: string;
+  OPERATIONS_DELIVERY_CONTACT_TIME?: string;
   COMMERCE_GRPC_URL: string;
   COMMERCE_INTERNAL_GRPC_SECRET: string;
   IAM_GRPC_URL: string | undefined;
@@ -368,6 +444,14 @@ export function validateOperationsEnv(
     ...source,
     OPERATIONS_GRPC_HOST: defaultText(source.OPERATIONS_GRPC_HOST, '0.0.0.0'),
     OPERATIONS_GRPC_PORT: defaultText(source.OPERATIONS_GRPC_PORT, '50053'),
+    OPERATIONS_PICKUP_STORE_DAYS: defaultText(
+      source.OPERATIONS_PICKUP_STORE_DAYS,
+      '1,2,3,4,5,6',
+    ),
+    OPERATIONS_PICKUP_STORE_CLOSE_TIME: defaultText(
+      source.OPERATIONS_PICKUP_STORE_CLOSE_TIME,
+      '18:00',
+    ),
     OPERATIONS_PICKUP_QR_TTL_SECONDS: defaultText(
       source.OPERATIONS_PICKUP_QR_TTL_SECONDS,
       '300',
@@ -405,6 +489,14 @@ export function validateOperationsEnv(
       'IAM_GRPC_URL requires IAM_INTERNAL_GRPC_SECRET for Operations',
     );
   }
+  if (
+    validated.EXPERIENCE_GRPC_URL &&
+    !validated.EXPERIENCE_INTERNAL_GRPC_SECRET
+  ) {
+    throw new Error(
+      'EXPERIENCE_GRPC_URL requires EXPERIENCE_INTERNAL_GRPC_SECRET for Operations',
+    );
+  }
   assertOperationsDatabaseUrl(
     validated.OPERATIONS_DATABASE_URL,
     validated.NODE_ENV,
@@ -418,6 +510,22 @@ export function validateOperationsEnv(
     OPERATIONS_DATABASE_URL: validated.OPERATIONS_DATABASE_URL,
     OPERATIONS_INTERNAL_GRPC_SECRET: validated.OPERATIONS_INTERNAL_GRPC_SECRET,
     OPERATIONS_PICKUP_QR_SECRET: validated.OPERATIONS_PICKUP_QR_SECRET,
+    OPERATIONS_PICKUP_STORE_DAYS: validated.OPERATIONS_PICKUP_STORE_DAYS,
+    EXPERIENCE_GRPC_URL: validated.EXPERIENCE_GRPC_URL,
+    EXPERIENCE_INTERNAL_GRPC_SECRET: validated.EXPERIENCE_INTERNAL_GRPC_SECRET,
+    OPERATIONS_PICKUP_MANAGER_EMAIL: validated.OPERATIONS_PICKUP_MANAGER_EMAIL,
+    OPERATIONS_DELIVERY_OSRM_BASE_URL:
+      validated.OPERATIONS_DELIVERY_OSRM_BASE_URL,
+    OPERATIONS_DELIVERY_STORE_LATITUDE:
+      validated.OPERATIONS_DELIVERY_STORE_LATITUDE,
+    OPERATIONS_DELIVERY_STORE_LONGITUDE:
+      validated.OPERATIONS_DELIVERY_STORE_LONGITUDE,
+    OPERATIONS_DELIVERY_PAYMENT_CUTOFF:
+      validated.OPERATIONS_DELIVERY_PAYMENT_CUTOFF,
+    OPERATIONS_DELIVERY_CONTACT_TIME:
+      validated.OPERATIONS_DELIVERY_CONTACT_TIME,
+    OPERATIONS_PICKUP_STORE_CLOSE_TIME:
+      validated.OPERATIONS_PICKUP_STORE_CLOSE_TIME,
     OPERATIONS_PICKUP_QR_TTL_SECONDS:
       validated.OPERATIONS_PICKUP_QR_TTL_SECONDS,
     COMMERCE_GRPC_URL: validated.COMMERCE_GRPC_URL,
@@ -500,6 +608,23 @@ export const operationsConfig = registerAs('operations', () => {
     databaseUrl: env.OPERATIONS_DATABASE_URL,
     internalGrpcSecret: env.OPERATIONS_INTERNAL_GRPC_SECRET,
     pickupQrSecret: env.OPERATIONS_PICKUP_QR_SECRET,
+    pickupStoreDays: env.OPERATIONS_PICKUP_STORE_DAYS,
+    pickupManagerEmail: env.OPERATIONS_PICKUP_MANAGER_EMAIL,
+    deliveryRouting: {
+      osrmBaseUrl: env.OPERATIONS_DELIVERY_OSRM_BASE_URL,
+      storeLatitude: env.OPERATIONS_DELIVERY_STORE_LATITUDE,
+      storeLongitude: env.OPERATIONS_DELIVERY_STORE_LONGITUDE,
+      paymentCutoff: env.OPERATIONS_DELIVERY_PAYMENT_CUTOFF,
+      contactTime: env.OPERATIONS_DELIVERY_CONTACT_TIME,
+    },
+    experienceNotifications:
+      env.EXPERIENCE_GRPC_URL && env.EXPERIENCE_INTERNAL_GRPC_SECRET
+        ? {
+            url: env.EXPERIENCE_GRPC_URL,
+            secret: env.EXPERIENCE_INTERNAL_GRPC_SECRET,
+          }
+        : undefined,
+    pickupStoreCloseTime: env.OPERATIONS_PICKUP_STORE_CLOSE_TIME,
     pickupQrTtlSeconds: env.OPERATIONS_PICKUP_QR_TTL_SECONDS,
     commerceGrpcUrl: env.COMMERCE_GRPC_URL,
     commerceInternalGrpcSecret: env.COMMERCE_INTERNAL_GRPC_SECRET,

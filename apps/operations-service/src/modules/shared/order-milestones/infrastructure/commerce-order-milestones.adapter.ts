@@ -12,7 +12,11 @@ import {
   COMMERCE_ORDERING_SERVICE_NAME,
   type CommerceOrderingServiceClient,
   type CompleteOrderAfterHandoverRequest,
+  type CheckDeliveryPaymentCutoffRequest,
+  type DeliveryPickupFallbackRequest,
+  type GetSoldRingEntitlementContextRequest,
   type GetOrderDeliveryContextRequest,
+  type BeginHandoverRecoveryRequest,
   type MarkOrderReadyForHandoverRequest,
   type MarkOrderProductionStartedRequest,
 } from '@app/contracts';
@@ -36,9 +40,33 @@ export class CommerceOrderMilestonesClient implements OrderMilestones {
     );
   }
 
+  checkDeliveryPaymentCutoff(request: CheckDeliveryPaymentCutoffRequest) {
+    return this.call(15000, (service, metadata) =>
+      service.checkDeliveryPaymentCutoff(request, metadata),
+    );
+  }
+
+  switchReturnedDeliveryToPickup(request: DeliveryPickupFallbackRequest) {
+    return this.call(ORDER_TRANSITION_TIMEOUT_MS, (service, metadata) =>
+      service.switchReturnedDeliveryToPickup(request, metadata),
+    );
+  }
+
   getDeliveryContext(request: GetOrderDeliveryContextRequest) {
     return this.call(ORDER_CONTEXT_TIMEOUT_MS, (service, metadata) =>
       service.getOrderDeliveryContext(request, metadata),
+    );
+  }
+
+  getClaimFinanceStatus(claimId: string) {
+    return this.call(ORDER_CONTEXT_TIMEOUT_MS, (service, metadata) =>
+      service.getClaimFinanceStatus({ claimId }, metadata),
+    );
+  }
+
+  getSoldRingEntitlements(request: GetSoldRingEntitlementContextRequest) {
+    return this.call(ORDER_CONTEXT_TIMEOUT_MS, (service, metadata) =>
+      service.getSoldRingEntitlementContext(request, metadata),
     );
   }
 
@@ -51,6 +79,12 @@ export class CommerceOrderMilestonesClient implements OrderMilestones {
   markProductionStarted(request: MarkOrderProductionStartedRequest) {
     return this.call(ORDER_TRANSITION_TIMEOUT_MS, (service, metadata) =>
       service.markOrderProductionStarted(request, metadata),
+    );
+  }
+
+  beginRecovery(request: BeginHandoverRecoveryRequest) {
+    return this.call(ORDER_TRANSITION_TIMEOUT_MS, (service, metadata) =>
+      service.beginHandoverRecovery(request, metadata),
     );
   }
 

@@ -1,8 +1,8 @@
-import { Controller, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import {
   parseVerifiedActor,
-  requireCustomerActor,
+  requireCustomerIdentity,
   requireUserActor,
 } from '@app/common';
 import {
@@ -13,25 +13,121 @@ import {
   type GetPickupHandoverStatusRequest,
   type PickupHandoverServiceHandler,
   type VerifyPickupRecipientRequest,
+  type SetPickupAppointmentRequest,
+  type SetDeliveryAppointmentRequest,
+  type IssueDeliveryQrReissueChallengeRequest,
+  type ReissueDeliveryQrRequest,
+  type RequestDeliveryChangeRequest,
+  type DecideDeliveryChangeRequest,
+  type ListPickupFollowUpsRequest,
+  type ListDeliveryFollowUpsRequest,
+  type RecordDeliveryFollowUpRequest,
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
+import { PickupAppointmentUseCases } from '../../appointments/application/pickup-appointment.use-cases';
+import { DeliveryAppointmentUseCases } from '../../appointments/application/delivery-appointment.use-cases';
+import { DeliveryHandoverUseCases } from '../../delivery/application/delivery-handover.use-cases';
+import { DeliveryChangeUseCases } from '../../appointments/application/delivery-change.use-cases';
 import { PickupHandoverUseCases } from '../application/pickup-handover.use-cases';
 
 @Controller()
 @UseGuards(OperationsInternalGrpcAuthGuard)
 export class PickupHandoverGrpcController implements PickupHandoverServiceHandler {
-  constructor(private readonly useCases: PickupHandoverUseCases) {}
+  constructor(
+    private readonly useCases: PickupHandoverUseCases,
+    private readonly appointments: PickupAppointmentUseCases,
+    private readonly deliveryAppointments: DeliveryAppointmentUseCases,
+    private readonly deliveryHandover: DeliveryHandoverUseCases,
+    private readonly deliveryChanges: DeliveryChangeUseCases,
+  ) {}
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'RequestDeliveryChange')
+  requestDeliveryChange(request: RequestDeliveryChangeRequest) {
+    const owner = requireCustomerIdentity(parseVerifiedActor(request.actor));
+    return this.deliveryChanges.request(request, owner);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'DecideDeliveryChange')
+  decideDeliveryChange(request: DecideDeliveryChangeRequest) {
+    const staff = requireUserActor(parseVerifiedActor(request.actor));
+    return this.deliveryChanges.decide(request, staff.userId);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'IssueDeliveryQrReissueChallenge')
+  issueDeliveryQrReissueChallenge(
+    request: IssueDeliveryQrReissueChallengeRequest,
+  ) {
+    const owner = requireCustomerIdentity(parseVerifiedActor(request.actor));
+    return this.deliveryHandover.issueReissueChallenge(request, owner);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'ReissueDeliveryQr')
+  reissueDeliveryQr(request: ReissueDeliveryQrRequest) {
+    const owner = requireCustomerIdentity(parseVerifiedActor(request.actor));
+    return this.deliveryHandover.reissue(request, owner);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'ListDeliveryFollowUps')
+  listDeliveryFollowUps(request: ListDeliveryFollowUpsRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.deliveryAppointments.listFollowUps(request);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'RecordDeliveryFollowUp')
+  recordDeliveryFollowUp(request: RecordDeliveryFollowUpRequest) {
+    const staff = requireUserActor(parseVerifiedActor(request.actor));
+    return this.deliveryAppointments.recordFollowUp(request, staff.userId);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'SetOwnDeliveryAppointment')
+  setOwnDeliveryAppointment(request: SetDeliveryAppointmentRequest) {
+    const identity = requireCustomerIdentity(parseVerifiedActor(request.actor));
+    return this.deliveryAppointments.set(request, identity);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'ListPickupFollowUps')
+  listPickupFollowUps(request: ListPickupFollowUpsRequest) {
+    return this.appointments.listFollowUps(request.orderIds);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'SetOwnPickupAppointment')
+  setOwnPickupAppointment(request: SetPickupAppointmentRequest) {
+    const customerIdentityId = requireCustomerIdentity(
+      parseVerifiedActor(request.actor),
+    );
+    return this.appointments.set(request, { customerIdentityId });
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'SetManagedPickupAppointment')
+  setManagedPickupAppointment(request: SetPickupAppointmentRequest) {
+    const { userId } = requireUserActor(parseVerifiedActor(request.actor));
+    return this.appointments.set(request, { staffUserId: userId });
+  }
 
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'CreatePickupHandoverSession')
   createPickupHandoverSession(request: CreatePickupHandoverSessionRequest) {
     requireUserActor(parseVerifiedActor(request.actor));
-    return this.useCases.create(request.orderId);
+    if (request.claimId) {
+      throw new BadRequestException('Use the claim handback endpoint');
+    }
+    return this.useCases.create(
+      request.orderId,
+      request.expectedSessionId,
+      request.reason,
+    );
   }
 
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'GetPickupHandoverSession')
-  getPickupHandoverSession(request: GetPickupHandoverSessionRequest) {
-    const owner = requireCustomerActor(parseVerifiedActor(request.actor));
-    return this.useCases.get(request.sessionId, owner.customerIdentityId);
+  async getPickupHandoverSession(request: GetPickupHandoverSessionRequest) {
+    const customerIdentityId = requireCustomerIdentity(
+      parseVerifiedActor(request.actor),
+    );
+    return (
+      (await this.deliveryHandover.getBySession(
+        request.sessionId,
+        customerIdentityId,
+      )) ?? this.useCases.get(request.sessionId, customerIdentityId)
+    );
   }
 
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'VerifyPickupRecipient')
@@ -57,7 +153,9 @@ export class PickupHandoverGrpcController implements PickupHandoverServiceHandle
 
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'GetPickupHandoverStatus')
   getPickupHandoverStatus(request: GetPickupHandoverStatusRequest) {
-    const owner = requireCustomerActor(parseVerifiedActor(request.actor));
-    return this.useCases.getStatus(request.orderId, owner.customerIdentityId);
+    const customerIdentityId = requireCustomerIdentity(
+      parseVerifiedActor(request.actor),
+    );
+    return this.useCases.getStatus(request.orderId, customerIdentityId);
   }
 }

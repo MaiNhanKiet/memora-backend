@@ -6,6 +6,7 @@ import type {
 } from '../common/pagination';
 import type { Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
+import type { VerifiedActor } from '../common/actor';
 
 // -----------------------------------------------------------------------------
 // Templates
@@ -40,6 +41,16 @@ export interface ListTemplatesResponse {
 
 export interface GetTemplateByIdRequest {
   templateId: string;
+}
+
+export interface ListAdminTemplatesRequest {
+  actor: VerifiedActor;
+  filters?: ListTemplatesRequest;
+  status?: string;
+}
+
+export interface GetAdminTemplateByIdRequest extends GetTemplateByIdRequest {
+  actor: VerifiedActor;
 }
 
 // -----------------------------------------------------------------------------
@@ -181,6 +192,15 @@ export interface TemplateConfigurationOptionsResponse {
   availableVariants: TemplateVariantResponse[];
   gemstoneSlots: GemstoneSlotResponse[];
   allowedPersonalizationPackages: string[];
+  variantSlotOptions: VariantSlotOptions[];
+  gemstoneOptions: GemstoneOptionResponse[];
+}
+
+export interface VariantSlotOptions {
+  templateVariantId: string;
+  slotId: string;
+  slotNumber: number;
+  gemstoneOptionIds: string[];
 }
 
 // -----------------------------------------------------------------------------
@@ -458,6 +478,14 @@ export interface UpdateResizePoliciesRequest {
 // -----------------------------------------------------------------------------
 
 export interface CatalogServiceClient {
+  listAdminTemplates(
+    request: ListAdminTemplatesRequest,
+    metadata?: Metadata,
+  ): Observable<ListTemplatesResponse>;
+  getAdminTemplateById(
+    request: GetAdminTemplateByIdRequest,
+    metadata?: Metadata,
+  ): Observable<TemplateResponse>;
   listTemplates(
     request: ListTemplatesRequest,
     metadata?: Metadata,
@@ -555,6 +583,12 @@ export interface CatalogServiceClient {
 }
 
 export interface CatalogServiceHandler {
+  listAdminTemplates(
+    request: ListAdminTemplatesRequest,
+  ): Promise<ListTemplatesResponse>;
+  getAdminTemplateById(
+    request: GetAdminTemplateByIdRequest,
+  ): Promise<TemplateResponse>;
   listTemplates(request: ListTemplatesRequest): Promise<ListTemplatesResponse>;
   getTemplateById(request: GetTemplateByIdRequest): Promise<TemplateResponse>;
   getTemplateConfigurationOptions(

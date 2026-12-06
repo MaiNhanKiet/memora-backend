@@ -1,7 +1,15 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { isUUID } from 'class-validator';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import type {
   EnqueueNotificationRequest,
   EnqueueNotificationResponse,
+  GetNotificationDeliveryStatusRequest,
 } from '@app/contracts';
 import {
   NotificationDomainError,
@@ -67,6 +75,21 @@ export class EnqueueNotificationUseCase {
 
     await this.tryQueue(record.id, input.scheduledAt, now);
     return { notificationId: record.id, status: record.status, created: true };
+  }
+
+  async readDeliveryStatus(request: GetNotificationDeliveryStatusRequest) {
+    if (!isUUID(request.notificationId) || !isUUID(request.orderId))
+      throw new BadRequestException('Invalid notification or order ID');
+    const row = await this.repository.findById(
+      request.notificationId.toLowerCase(),
+    );
+    if (
+      !row ||
+      row.referenceType !== 'ORDER' ||
+      row.referenceId !== request.orderId.toLowerCase()
+    )
+      throw new NotFoundException('Order email not found');
+    return { status: row.status, sentAt: row.sentAt?.toISOString() };
   }
 
   private prepare(request: EnqueueNotificationRequest, now: Date) {

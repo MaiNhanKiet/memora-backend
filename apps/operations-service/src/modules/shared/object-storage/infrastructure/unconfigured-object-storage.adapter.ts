@@ -1,4 +1,8 @@
-import type { ObjectStoragePort, PresignedUrl } from '../object-storage.port';
+import type {
+  ObjectHead,
+  ObjectStoragePort,
+  PresignedUrl,
+} from '../object-storage.port';
 
 /**
  * Used in development when OPERATIONS_OBJECT_STORAGE_* is not set. Every call fails, so
@@ -22,6 +26,10 @@ export class UnconfiguredObjectStorageAdapter implements ObjectStoragePort {
   }
 
   objectExists(): Promise<boolean> {
+    return Promise.reject(new Error('Object storage is not configured'));
+  }
+
+  headObject(): Promise<ObjectHead | undefined> {
     return Promise.reject(new Error('Object storage is not configured'));
   }
 

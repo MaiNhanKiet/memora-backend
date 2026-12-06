@@ -204,6 +204,10 @@ const REDACTED_QUERY_KEYS = new Set([
   'refresh_token',
   'token',
   'otp',
+  'qrcode',
+  'qrtoken',
+  'pin',
+  'unlocktoken',
   'password',
   'confirmationid',
   'code_verifier',
@@ -213,12 +217,13 @@ const REDACTED_QUERY_KEYS = new Set([
 ]);
 
 export function sanitizeHttpUrl(url: string): string {
-  const queryIndex = url.indexOf('?');
+  const safeUrl = url.replace(/(\/memory\/access\/)[^/?#]+/gi, '$1[REDACTED]');
+  const queryIndex = safeUrl.indexOf('?');
   if (queryIndex < 0) {
-    return url;
+    return safeUrl;
   }
-  const path = url.slice(0, queryIndex);
-  const search = url.slice(queryIndex + 1);
+  const path = safeUrl.slice(0, queryIndex);
+  const search = safeUrl.slice(queryIndex + 1);
   const params = new URLSearchParams(search);
   for (const key of [...params.keys()]) {
     if (REDACTED_QUERY_KEYS.has(key.toLowerCase())) {

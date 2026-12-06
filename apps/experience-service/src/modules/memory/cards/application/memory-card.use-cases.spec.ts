@@ -25,6 +25,8 @@ import {
   type MemoryCardWithGrantsRecord,
 } from './memory-card.repository';
 import { MEMORY_ACTIVATION_ELIGIBILITY } from './memory-activation-eligibility.port';
+import { MEMORY_PROVISIONING_RING } from './memory-provisioning-ring.port';
+import { MEMORY_PIN_RESET_OTP } from './memory-pin-reset-otp.port';
 import { PinHasher } from './pin-hasher';
 
 describe('MemoryCard UseCases', () => {
@@ -43,12 +45,18 @@ describe('MemoryCard UseCases', () => {
     findByRingItemId: jest.fn(),
     provisionCard: jest.fn(),
     activateCard: jest.fn(),
-    updatePin: jest.fn(),
+    setupPin: jest.fn(),
+    resetVerifiedPin: jest.fn(),
     changeVerifiedPin: jest.fn(),
     applyPinVerification: jest.fn(),
   };
 
-  const mockEligibility = { isEligible: jest.fn() };
+  const mockEligibility = {
+    isEligible: jest.fn(),
+    getHandoverOwner: jest.fn(),
+  };
+  const mockResetOtp = { issue: jest.fn(), consume: jest.fn() };
+  const mockProvisioningRings = { find: jest.fn() };
 
   const mockPinHasher = {
     hash: jest
@@ -81,6 +89,7 @@ describe('MemoryCard UseCases', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     mockEligibility.isEligible.mockReset().mockResolvedValue(true);
+    mockProvisioningRings.find.mockReset();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -95,6 +104,8 @@ describe('MemoryCard UseCases', () => {
         { provide: MEMORY_CARD_REPOSITORY, useValue: mockCardRepository },
         { provide: PinHasher, useValue: mockPinHasher },
         { provide: MEMORY_ACTIVATION_ELIGIBILITY, useValue: mockEligibility },
+        { provide: MEMORY_PROVISIONING_RING, useValue: mockProvisioningRings },
+        { provide: MEMORY_PIN_RESET_OTP, useValue: mockResetOtp },
       ],
     }).compile();
 
@@ -114,22 +125,47 @@ describe('MemoryCard UseCases', () => {
   });
 
   describe('ResetPinUseCase', () => {
-    it('resets PIN for the verified owner with only the new PIN', async () => {
-      mockCardRepository.findById.mockResolvedValue(sampleCard);
-      mockCardRepository.updatePin.mockResolvedValue(sampleCard);
+    const challengeId = '66666666-6666-4666-8666-666666666666';
+    const otp = '654321';
+    const resetCard = {
+      ...sampleCard,
+      status: 'ACTIVE',
+      pinHash: 'old_pin_hash',
+    };
+    const resetRequest = {
+      actor: sampleActor,
+      cardId: sampleCard.id,
+      newPin: '987654',
+      challengeId,
+      otp,
+    };
+
+    it('resets exactly the PIN bound to the owner and OTP challenge', async () => {
+      mockCardRepository.findById.mockResolvedValue(resetCard);
+      mockResetOtp.consume.mockResolvedValue(undefined);
+      mockCardRepository.resetVerifiedPin.mockResolvedValue(resetCard);
 
       await expect(
-        resetPinUseCase.execute({
-          actor: sampleActor,
-          cardId: sampleCard.id,
-          newPin: '987654',
-        }),
+        resetPinUseCase.execute(resetRequest),
       ).resolves.toMatchObject({ success: true });
 
-      expect(mockCardRepository.updatePin).toHaveBeenCalledWith(
+      expect(mockResetOtp.consume).toHaveBeenCalledWith(
+        expect.objectContaining({ challengeId, otp }),
+      );
+      expect(mockCardRepository.resetVerifiedPin).toHaveBeenCalledWith(
         sampleCard.id,
+        'old_pin_hash',
         'hash_987654',
       );
+    });
+
+    it('leaves the PIN untouched when the verified challenge cannot be consumed', async () => {
+      mockCardRepository.findById.mockResolvedValue(resetCard);
+      mockResetOtp.consume.mockRejectedValueOnce(new ForbiddenException());
+      await expect(resetPinUseCase.execute(resetRequest)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(mockCardRepository.resetVerifiedPin).not.toHaveBeenCalled();
     });
 
     it('does not let a different customer reset the PIN', async () => {
@@ -143,10 +179,13 @@ describe('MemoryCard UseCases', () => {
           },
           cardId: sampleCard.id,
           newPin: '987654',
+          challengeId,
+          otp,
         }),
       ).rejects.toThrow(ForbiddenException);
 
-      expect(mockCardRepository.updatePin).not.toHaveBeenCalled();
+      expect(mockResetOtp.consume).not.toHaveBeenCalled();
+      expect(mockCardRepository.resetVerifiedPin).not.toHaveBeenCalled();
     });
   });
 
@@ -200,6 +239,30 @@ describe('MemoryCard UseCases', () => {
   });
 
   describe('ActivateCardUseCase', () => {
+    it('activates an eligible pending card exactly once after the matching proof', async () => {
+      const request = {
+        orderId: '55555555-5555-4555-8555-555555555555',
+        ringItemId: sampleCard.ringItemId,
+        handoverId: '66666666-6666-4666-8666-666666666666',
+      };
+      const active = { ...sampleCard, status: 'ACTIVE' };
+      mockEligibility.getHandoverOwner.mockResolvedValue(
+        sampleCard.ownerCustomerIdentityId,
+      );
+      mockCardRepository.findByRingItemId
+        .mockResolvedValueOnce(sampleCard)
+        .mockResolvedValueOnce(active);
+      mockCardRepository.activateCard.mockResolvedValue(active);
+
+      await expect(activateCardUseCase.afterHandover(request)).resolves.toEqual(
+        { activated: true },
+      );
+      await expect(activateCardUseCase.afterHandover(request)).resolves.toEqual(
+        { activated: true },
+      );
+      expect(mockCardRepository.activateCard).toHaveBeenCalledTimes(1);
+    });
+
     it('should activate card and hash initial pin when provided', async () => {
       mockCardRepository.findById.mockResolvedValue(sampleCard);
       mockCardRepository.activateCard.mockResolvedValue({
@@ -285,12 +348,25 @@ describe('MemoryCard UseCases', () => {
   });
 
   describe('SetupPinUseCase', () => {
+    it('requires the owner card to be active before setting a PIN', async () => {
+      mockCardRepository.findById.mockResolvedValue(sampleCard);
+
+      await expect(
+        setupPinUseCase.execute({
+          actor: sampleActor,
+          cardId: sampleCard.id,
+          pin: '9999',
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(mockCardRepository.setupPin).not.toHaveBeenCalled();
+    });
+
     it('should set pin when card has no pin yet', async () => {
       mockCardRepository.findById.mockResolvedValue({
         ...sampleCard,
         status: 'ACTIVE',
       });
-      mockCardRepository.updatePin.mockResolvedValue({
+      mockCardRepository.setupPin.mockResolvedValue({
         ...sampleCard,
         pinHash: 'hash_9999',
         pinUpdatedAt: new Date(),
@@ -303,7 +379,7 @@ describe('MemoryCard UseCases', () => {
       });
 
       expect(res.success).toBe(true);
-      expect(mockCardRepository.updatePin).toHaveBeenCalledWith(
+      expect(mockCardRepository.setupPin).toHaveBeenCalledWith(
         sampleCard.id,
         'hash_9999',
       );
@@ -329,6 +405,7 @@ describe('MemoryCard UseCases', () => {
     it('should update pin if current pin matches', async () => {
       mockCardRepository.findById.mockResolvedValue({
         ...sampleCard,
+        status: 'ACTIVE',
         pinHash: 'hash_1234',
       });
       mockCardRepository.applyPinVerification.mockResolvedValue({
@@ -358,6 +435,7 @@ describe('MemoryCard UseCases', () => {
     it('should increment failed attempts when current pin is wrong', async () => {
       mockCardRepository.findById.mockResolvedValue({
         ...sampleCard,
+        status: 'ACTIVE',
         pinHash: 'hash_1234',
         pinFailedAttempts: 0,
       });
@@ -388,6 +466,7 @@ describe('MemoryCard UseCases', () => {
     it('should reject changing the PIN after another request has changed it', async () => {
       mockCardRepository.findById.mockResolvedValue({
         ...sampleCard,
+        status: 'ACTIVE',
         pinHash: 'hash_1234',
       });
       mockCardRepository.applyPinVerification.mockResolvedValue({
@@ -407,23 +486,79 @@ describe('MemoryCard UseCases', () => {
   });
 
   describe('ProvisionMemoryCardUseCase', () => {
-    it('should provision memory card idempotently', async () => {
-      mockCardRepository.provisionCard.mockResolvedValue(sampleCard);
+    const request = {
+      actor: sampleActor,
+      orderId: '55555555-5555-4555-8555-555555555555',
+      ringItemId: sampleCard.ringItemId,
+      ownerCustomerIdentityId: sampleCard.ownerCustomerIdentityId,
+      ownerEmail: sampleCard.ownerEmail,
+    };
 
-      const res = await provisionMemoryCardUseCase.execute({
-        actor: sampleActor,
-        ringItemId: sampleCard.ringItemId,
-        ownerCustomerIdentityId: sampleCard.ownerCustomerIdentityId,
-        ownerEmail: sampleCard.ownerEmail,
-      });
+    it.each(['FINGERPRINT', 'SOUNDWAVE'])(
+      'provisions an eligible %s ring',
+      async (personalizationPackage) => {
+        mockProvisioningRings.find.mockResolvedValue({
+          personalizationPackage,
+          memoryEnabled: true,
+        });
+        mockCardRepository.provisionCard.mockResolvedValue(sampleCard);
 
-      expect(res.id).toBe(sampleCard.id);
-      expect(res.ringItemId).toBe(sampleCard.ringItemId);
-      expect(mockCardRepository.provisionCard).toHaveBeenCalledWith({
-        ringItemId: sampleCard.ringItemId,
-        ownerCustomerIdentityId: sampleCard.ownerCustomerIdentityId,
-        ownerEmail: sampleCard.ownerEmail,
-      });
+        const res = await provisionMemoryCardUseCase.execute(request);
+
+        expect(mockProvisioningRings.find).toHaveBeenCalledWith({
+          actor: request.actor,
+          orderId: request.orderId,
+          ringItemId: request.ringItemId,
+        });
+
+        expect(res.id).toBe(sampleCard.id);
+        expect(res.ringItemId).toBe(sampleCard.ringItemId);
+        expect(mockCardRepository.provisionCard).toHaveBeenCalledWith({
+          ringItemId: sampleCard.ringItemId,
+          ownerCustomerIdentityId: sampleCard.ownerCustomerIdentityId,
+          ownerEmail: sampleCard.ownerEmail,
+        });
+      },
+    );
+
+    it.each([
+      { personalizationPackage: 'NONE', memoryEnabled: true },
+      { personalizationPackage: 'FINGERPRINT', memoryEnabled: false },
+    ])('rejects ineligible rings before saving a card (%o)', async (item) => {
+      mockProvisioningRings.find.mockResolvedValue(item);
+      await expect(provisionMemoryCardUseCase.execute(request)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mockCardRepository.provisionCard).not.toHaveBeenCalled();
+    });
+
+    it('rejects a caller supplying another customer identity', async () => {
+      await expect(
+        provisionMemoryCardUseCase.execute({
+          ...request,
+          ownerCustomerIdentityId: '66666666-6666-4666-8666-666666666666',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockProvisioningRings.find).not.toHaveBeenCalled();
+      expect(mockCardRepository.provisionCard).not.toHaveBeenCalled();
+    });
+
+    it('rejects a ring outside the verified owner order', async () => {
+      mockProvisioningRings.find.mockResolvedValue(undefined);
+      await expect(provisionMemoryCardUseCase.execute(request)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(mockCardRepository.provisionCard).not.toHaveBeenCalled();
+    });
+
+    it('does not create a card when Commerce verification is unavailable', async () => {
+      mockProvisioningRings.find.mockRejectedValue(
+        new ServiceUnavailableException(),
+      );
+      await expect(provisionMemoryCardUseCase.execute(request)).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+      expect(mockCardRepository.provisionCard).not.toHaveBeenCalled();
     });
   });
 

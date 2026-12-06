@@ -1,3 +1,4 @@
+import { readLaserRouteBinding } from './laser-route-configuration';
 import { ConflictException } from '@nestjs/common';
 import type {
   ProductionOrderRing,
@@ -31,9 +32,28 @@ export function readRequiredSkills(value: unknown): WorkSkill[] {
   });
 }
 
+/** PRODU-012 route rule: an ACTIVE route inside its effective window. */
+export function assertActiveRoute(
+  route: {
+    status: string;
+    effective_from: Date | null;
+    effective_to: Date | null;
+  },
+  now = new Date(),
+): void {
+  if (
+    route.status !== 'ACTIVE' ||
+    (route.effective_from && route.effective_from > now) ||
+    (route.effective_to && route.effective_to <= now)
+  ) {
+    throw new ConflictException('An active Production Route is required');
+  }
+}
+
 export function resolveProductionSteps(
   value: unknown,
   ring: ProductionOrderRing,
+  engravingRequired = false,
 ): PlannedStep[] {
   if (!Array.isArray(value) || !value.length || value.length > 100)
     throw new ConflictException('Production route has no valid steps');
@@ -46,8 +66,8 @@ export function resolveProductionSteps(
         !('code' in item) ||
         typeof item.code !== 'string' ||
         !/^[A-Z][A-Z0-9_]{0,59}$/.test(item.code) ||
-        item.code.includes('LASER') ||
-        item.code.includes('ENGRAV') ||
+        ((item.code.includes('LASER') || item.code.includes('ENGRAV')) &&
+          !(engravingRequired && item.code === 'LASER_ENGRAVE')) ||
         !('name' in item) ||
         typeof item.name !== 'string' ||
         !item.name.trim() ||
@@ -58,11 +78,14 @@ export function resolveProductionSteps(
         item.sequenceNo < 1 ||
         item.sequenceNo > 32767
       ) {
-        throw new ConflictException('Invalid All-NONE production route step');
+        throw new ConflictException('Invalid production route step');
       }
       if (
         'requiredPermission' in item &&
-        item.requiredPermission !== 'PRODUCTION_STEP_EXECUTE'
+        item.requiredPermission !==
+          (item.code === 'LASER_ENGRAVE'
+            ? 'LASER_OPERATE'
+            : 'PRODUCTION_STEP_EXECUTE')
       ) {
         throw new ConflictException(
           'Route requires an unsupported execution permission',
@@ -75,6 +98,24 @@ export function resolveProductionSteps(
       ) {
         throw new ConflictException('Invalid production step instructions');
       }
+      const requiredSkills = readRequiredSkills(
+        'requiredSkills' in item ? item.requiredSkills : [],
+      );
+      const laser =
+        item.code === 'LASER_ENGRAVE'
+          ? readLaserRouteBinding(
+              'laserProfiles' in item ? item.laserProfiles : undefined,
+              ring,
+            )
+          : undefined;
+      if (
+        laser &&
+        !requiredSkills.some(({ skillCode }) => skillCode === 'LASER_ENGRAVING')
+      ) {
+        throw new ConflictException(
+          'Laser steps require an approved engraving skill',
+        );
+      }
       return {
         code: item.code,
         name: item.name,
@@ -83,9 +124,8 @@ export function resolveProductionSteps(
           'instructions' in item && typeof item.instructions === 'string'
             ? item.instructions
             : undefined,
-        requiredSkills: readRequiredSkills(
-          'requiredSkills' in item ? item.requiredSkills : [],
-        ),
+        requiredSkills,
+        ...(laser && { laser }),
       };
     })
     .sort((a, b) => a.sequenceNo - b.sequenceNo);
@@ -103,6 +143,7 @@ export function resolveProductionSteps(
   if (
     codes[0] !== 'PREPARE' ||
     codes.at(-1) !== 'FINISHING' ||
+    (engravingRequired && !codes.includes('LASER_ENGRAVE')) ||
     (ring.standardSize !== ring.targetSize && !codes.includes('RESIZE')) ||
     (ring.gemstones?.length && !codes.includes('GEMSTONE_SETTING'))
   ) {

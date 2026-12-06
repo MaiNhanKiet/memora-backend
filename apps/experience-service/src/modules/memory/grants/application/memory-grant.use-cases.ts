@@ -1,10 +1,14 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { isUUID } from 'class-validator';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { parseVerifiedActor, requireCustomerIdentity } from '@app/common';
 import type {
@@ -16,16 +20,22 @@ import type {
   ListAccessGrantsResponse,
   RedeemInvitationRequest,
   RedeemInvitationResponse,
+  RequestInvitationChallengeRequest,
   RevokeAccessGrantRequest,
   RevokeAccessGrantResponse,
+  UnlockMemoryBySessionRequest,
 } from '@app/contracts';
+import { EnqueueNotificationUseCase } from '../../../platform/notifications/application/enqueue-notification.use-case';
 import {
   MEMORY_CARD_REPOSITORY,
   type MemoryCardRepository,
   type MemoryCardWithGrantsRecord,
 } from '../../cards/application/memory-card.repository';
-import { PinHasher } from '../../cards/application/pin-hasher';
-import { verifyCardPinWithLockout } from '../../cards/application/pin-policy';
+import { MemoryPinUnlock } from '../../shared/pin-unlock/application/memory-pin-unlock.service';
+import {
+  MEMORY_PIN_RESET_OTP,
+  type MemoryPinResetOtp,
+} from '../../cards/application/memory-pin-reset-otp.port';
 import { mapContentsWithPresignedUrls } from '../../contents/application/memory-content.mapper';
 import {
   MEMORY_CONTENT_REPOSITORY,
@@ -66,6 +76,8 @@ export class CreateAccessGrantUseCase {
     private readonly grantRepository: MemoryGrantRepository,
     @Inject(MEMORY_CARD_REPOSITORY)
     private readonly cardRepository: MemoryCardRepository,
+    private readonly notifications: EnqueueNotificationUseCase,
+    private readonly config: ConfigService,
   ) {}
 
   async execute(
@@ -80,10 +92,22 @@ export class CreateAccessGrantUseCase {
       customerIdentityId,
       'Only the card owner can invite viewers to this card',
     );
+    if (card.status !== 'ACTIVE') {
+      throw new ConflictException(
+        'Memory card must be ACTIVE to invite viewers',
+      );
+    }
 
     if (!EMAIL_REGEX.test(request.granteeEmail)) {
       throw new BadRequestException('Email người nhận không hợp lệ');
     }
+    const webBase = this.config.get<string>(
+      'experience.notificationWebBaseUrl',
+    );
+    if (!webBase)
+      throw new ServiceUnavailableException(
+        'Memory invitation links are unavailable',
+      );
 
     const ttlDays = request.ttlDays ?? 7;
     if (!Number.isInteger(ttlDays) || ttlDays < 1 || ttlDays > 30) {
@@ -95,12 +119,31 @@ export class CreateAccessGrantUseCase {
 
     const grant = await this.grantRepository.createGrant({
       memoryCardId: card.id,
+      ownerCustomerIdentityId: customerIdentityId,
       granteeEmail: request.granteeEmail,
       invitationTokenHash: tokenHash,
       inviteExpiresAt: expiresAt,
     });
+    if (!grant) {
+      throw new ConflictException(
+        'Memory card changed before the invitation was created',
+      );
+    }
 
-    const inviteUrl = `https://memora.vn/memory/redeem?token=${rawToken}`;
+    const actionPath = `/memory/redeem?token=${rawToken}`;
+    const inviteUrl = new URL(actionPath, webBase).toString();
+    await this.notifications.execute({
+      notificationType: 'MEMORY_INVITATION',
+      dedupeKey: `memory-invitation:${grant.id}`,
+      recipientEmail: grant.granteeEmail,
+      referenceType: 'MEMORY_ACCESS_GRANT',
+      referenceId: grant.id,
+      variables: {
+        inviterName: 'Chủ thẻ',
+        ringLabel: 'đã chia sẻ',
+        actionPath,
+      },
+    });
 
     return {
       grantId: grant.id,
@@ -184,20 +227,67 @@ export class RedeemInvitationUseCase {
   constructor(
     @Inject(MEMORY_GRANT_REPOSITORY)
     private readonly grantRepository: MemoryGrantRepository,
+    @Inject(MEMORY_PIN_RESET_OTP)
+    private readonly otp: MemoryPinResetOtp,
   ) {}
+
+  async requestChallenge(request: RequestInvitationChallengeRequest) {
+    const { grant, tokenHash } = await this.loadInvitation(
+      request.invitationToken,
+    );
+    return this.otp.issueInvitation({
+      grantId: grant.id,
+      granteeEmail: grant.granteeEmail,
+      invitationHash: tokenHash,
+    });
+  }
 
   async execute(
     request: RedeemInvitationRequest,
   ): Promise<RedeemInvitationResponse> {
-    if (
-      !request.invitationToken ||
-      request.invitationToken.trim().length === 0
-    ) {
+    const { grant, tokenHash } = await this.loadInvitation(
+      request.invitationToken,
+    );
+    if (!isUUID(request.challengeId) || !/^\d{6}$/.test(request.otp)) {
+      throw new BadRequestException(
+        'Invalid Memory invitation verification code',
+      );
+    }
+    await this.otp.consumeInvitation({
+      invitation: {
+        grantId: grant.id,
+        granteeEmail: grant.granteeEmail,
+        invitationHash: tokenHash,
+      },
+      challengeId: request.challengeId,
+      otp: request.otp,
+    });
+    const accessSessionId = randomUUID();
+    const sessionHash = createHash('sha256')
+      .update(accessSessionId)
+      .digest('hex');
+    const updatedGrant = await this.grantRepository.markAccepted(
+      grant.id,
+      tokenHash,
+      sessionHash,
+    );
+    if (!updatedGrant)
+      throw new ForbiddenException('Lời mời không còn có thể sử dụng');
+
+    return {
+      accessSessionId,
+      memoryCardId: updatedGrant.memoryCardId,
+      requiresPin: Boolean(grant.card?.pinHash),
+    };
+  }
+
+  private async loadInvitation(invitationToken: string) {
+    if (!invitationToken || invitationToken.trim().length === 0) {
       throw new BadRequestException('Mã mời không được để trống');
     }
 
     const tokenHash = createHash('sha256')
-      .update(request.invitationToken.trim())
+      .update(invitationToken.trim())
       .digest('hex');
     const grant = await this.grantRepository.findByTokenHash(tokenHash);
     if (!grant) {
@@ -211,6 +301,13 @@ export class RedeemInvitationUseCase {
     if (grant.status !== 'PENDING') {
       throw new ForbiddenException('Lời mời này đã được sử dụng');
     }
+    if (
+      !grant.card ||
+      grant.card.status !== 'ACTIVE' ||
+      grant.card.deletedAt !== undefined
+    ) {
+      throw new ForbiddenException('Thẻ ký ức không còn hoạt động');
+    }
 
     if (
       !grant.inviteExpiresAt ||
@@ -219,24 +316,7 @@ export class RedeemInvitationUseCase {
       throw new BadRequestException('Lời mời này đã hết hạn sử dụng');
     }
 
-    const accessSessionId = randomUUID();
-    const sessionHash = createHash('sha256')
-      .update(accessSessionId)
-      .digest('hex');
-    const updatedGrant = await this.grantRepository.markAccepted(
-      grant.id,
-      tokenHash,
-      sessionHash,
-    );
-    if (!updatedGrant) {
-      throw new ForbiddenException('Lời mời không còn có thể sử dụng');
-    }
-
-    return {
-      accessSessionId,
-      memoryCardId: updatedGrant.memoryCardId,
-      requiresPin: Boolean(grant.card?.pinHash),
-    };
+    return { grant, tokenHash };
   }
 }
 
@@ -245,62 +325,20 @@ export class GetMemoryBySessionUseCase {
   constructor(
     @Inject(MEMORY_GRANT_REPOSITORY)
     private readonly grantRepository: MemoryGrantRepository,
-    @Inject(MEMORY_CARD_REPOSITORY)
-    private readonly cardRepository: MemoryCardRepository,
     @Inject(MEMORY_CONTENT_REPOSITORY)
     private readonly contentRepository: MemoryContentRepository,
     @Inject(MEMORY_STORAGE_PORT)
     private readonly storagePort: MemoryStoragePort,
-    private readonly pinHasher: PinHasher,
+    private readonly unlock: MemoryPinUnlock,
   ) {}
 
   async execute(
     request: GetMemoryBySessionRequest,
   ): Promise<GetMemoryBySessionResponse> {
-    if (!request.accessSessionId) {
-      throw new BadRequestException('Mã phiên truy cập không hợp lệ');
-    }
+    const { card, scope } = await this.loadSession(request.accessSessionId);
+    await this.unlock.require(card, scope, request.unlockToken);
 
-    const sessionHash = createHash('sha256')
-      .update(request.accessSessionId)
-      .digest('hex');
-    const grant = await this.grantRepository.findSessionByHash(sessionHash);
-    if (!grant) {
-      throw new NotFoundException('Phiên truy cập không tồn tại');
-    }
-
-    if (grant.status !== 'ACTIVE') {
-      throw new ForbiddenException(
-        `Quyền truy cập không hợp lệ (trạng thái: ${grant.status})`,
-      );
-    }
-
-    const card = grant.card;
-    if (!card || card.deletedAt !== undefined) {
-      throw new NotFoundException('Thẻ ký ức không còn tồn tại');
-    }
-
-    if (card.pinHash) {
-      await verifyCardPinWithLockout({
-        cardId: card.id,
-        pinHash: card.pinHash,
-        pinLockedUntil: card.pinLockedUntil,
-        inputPin: request.pin,
-        missingPinMessage: 'Mã PIN là bắt buộc để xem nội dung kỷ niệm',
-        lockedMessage: (waitMinutes) =>
-          `Thẻ đang bị tạm khóa. Vui lòng thử lại sau ${waitMinutes} phút.`,
-        wrongPinMessages: {
-          locked:
-            'Mã PIN không chính xác. Thẻ đã bị khóa 15 phút do nhập sai 5 lần.',
-          remaining: (left) =>
-            `Mã PIN không chính xác. Bạn còn ${left} lần thử.`,
-        },
-        pinHasher: this.pinHasher,
-        cardRepository: this.cardRepository,
-      });
-    }
-
-    if (!(await this.grantRepository.updateLastAccessed(grant.id))) {
+    if (!(await this.grantRepository.updateLastAccessed(scope.grantId))) {
       throw new ForbiddenException('Quyền truy cập đã bị chủ sở hữu thu hồi');
     }
 
@@ -316,6 +354,38 @@ export class GetMemoryBySessionUseCase {
       cardId: card.id,
       status: card.status,
       items,
+    };
+  }
+
+  async unlockContents(request: UnlockMemoryBySessionRequest) {
+    const { card, scope } = await this.loadSession(request.accessSessionId);
+    return this.unlock.issue(card, scope, request.pin);
+  }
+
+  private async loadSession(accessSessionId: string) {
+    if (!accessSessionId) {
+      throw new BadRequestException('Mã phiên truy cập không hợp lệ');
+    }
+    const sessionHash = createHash('sha256')
+      .update(accessSessionId)
+      .digest('hex');
+    const grant = await this.grantRepository.findSessionByHash(sessionHash);
+    if (!grant) throw new NotFoundException('Phiên truy cập không tồn tại');
+    if (grant.status !== 'ACTIVE') {
+      throw new ForbiddenException(
+        `Quyền truy cập không hợp lệ (trạng thái: ${grant.status})`,
+      );
+    }
+    if (
+      !grant.card ||
+      grant.card.status !== 'ACTIVE' ||
+      grant.card.deletedAt !== undefined
+    ) {
+      throw new NotFoundException('Thẻ ký ức không còn hoạt động');
+    }
+    return {
+      card: grant.card,
+      scope: { kind: 'GRANT' as const, grantId: grant.id, sessionHash },
     };
   }
 }

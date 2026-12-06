@@ -1,8 +1,15 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 
 export class ListAdminOrdersQueryDto {
+  @ApiPropertyOptional({
+    enum: ['true', 'false'],
+    description: 'Filter orders awaiting a delivery date follow-up call',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  deliveryContactRequired?: 'true' | 'false';
   @ApiPropertyOptional({
     description: 'Page index (1-based)',
     example: 1,

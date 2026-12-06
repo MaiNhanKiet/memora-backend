@@ -8,19 +8,24 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Min,
   ValidateNested,
 } from 'class-validator';
 import { MEMORY_CONTENT_TYPES, type MemoryContentType } from '@app/contracts';
 
-export class ListCardContentsQueryDto {
-  @ApiPropertyOptional({
-    description: 'Mã PIN bảo mật của thẻ (nếu thẻ có mã PIN)',
-    example: '1234',
-  })
-  @IsOptional()
-  @IsString()
-  pin?: string;
+export class MemoryUnlockDto {
+  @ApiProperty({ description: 'Mã PIN của thẻ', example: '1234' })
+  @Matches(/^\d{4,6}$/)
+  pin!: string;
+}
+
+export class MemoryUnlockResponseDto {
+  @ApiProperty()
+  unlockToken!: string;
+
+  @ApiProperty({ example: 900 })
+  expiresInSeconds!: number;
 }
 
 export class ContentItemInputDto {
@@ -83,6 +88,10 @@ export class ContentItemInputDto {
 }
 
 export class UpdateCardContentsDto {
+  @ApiProperty({ description: 'Revision từ lần đọc nội dung gần nhất' })
+  @Matches(/^\d{1,20}$/)
+  expectedRevision!: string;
+
   @ApiProperty({
     description: 'Danh sách các mục nội dung kỷ niệm của thẻ',
     type: [ContentItemInputDto],
@@ -160,6 +169,9 @@ export class MemoryContentItemDto {
 }
 
 export class ListCardContentsResponseDto {
+  @ApiProperty()
+  revision!: string;
+
   @ApiProperty({ description: 'ID Thẻ Ký Ức' })
   cardId!: string;
 
@@ -168,6 +180,9 @@ export class ListCardContentsResponseDto {
 }
 
 export class UpdateCardContentsResponseDto {
+  @ApiProperty()
+  revision!: string;
+
   @ApiProperty({ description: 'Trạng thái thành công', example: true })
   success!: boolean;
 

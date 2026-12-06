@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Header,
   Param,
   ParseUUIDPipe,
   Post,
@@ -29,6 +30,7 @@ import {
   ApiGetCardDetailDocs,
   ApiListMyCardsDocs,
   ApiResetPinDocs,
+  ApiRequestPinResetChallengeDocs,
   ApiSetupPinDocs,
 } from '../docs/memory-cards.swagger';
 
@@ -148,6 +150,7 @@ export class MemoryCardsController {
   // ---------------------------------------------------------------------------
   @Post(':cardId/pin/reset')
   @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
   @ApiResetPinDocs()
   async resetPin(
     @CurrentUser() principal: AuthenticatedPrincipal,
@@ -159,6 +162,22 @@ export class MemoryCardsController {
       actor,
       cardId,
       newPin: body.newPin,
+      challengeId: body.challengeId,
+      otp: body.otp,
+    });
+  }
+
+  @Post(':cardId/pin/reset/challenge')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiRequestPinResetChallengeDocs()
+  requestPinResetChallenge(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('cardId', ParseUUIDPipe) cardId: string,
+  ) {
+    return this.memoryClient.requestPinResetChallenge({
+      actor: toVerifiedActor(principal),
+      cardId,
     });
   }
 }

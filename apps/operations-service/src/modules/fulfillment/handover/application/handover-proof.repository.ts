@@ -5,7 +5,8 @@ import type {
 
 export const HANDOVER_PROOF_REPOSITORY = Symbol('HANDOVER_PROOF_REPOSITORY');
 
-export interface VerifiedPickupProof {
+export interface VerifiedHandoverProof {
+  readonly handoverType: 'SALE_PICKUP' | 'SALE_DELIVERY';
   readonly orderId: string;
   readonly handoverId: string;
   readonly completedAt: Date;
@@ -14,14 +15,14 @@ export interface VerifiedPickupProof {
 }
 
 export interface HandoverProofRepository {
-  findPickupProof(
+  findProofForRing(
     ringItemId: string,
     handoverId: string,
   ): Promise<GetFullOrderHandoverForRingItemResponse>;
   findCompletedOrderIdByRingItemId(
     ringItemId: string,
   ): Promise<string | undefined>;
-  findPickupProofByOrder(
+  findFullOrderProofByOrder(
     orderId: string,
-  ): Promise<VerifiedPickupProof | undefined>;
+  ): Promise<VerifiedHandoverProof | undefined>;
 }

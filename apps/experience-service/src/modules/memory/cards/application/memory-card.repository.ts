@@ -63,7 +63,15 @@ export interface MemoryCardRepository {
     cardId: string,
     initialPinHash?: string,
   ): Promise<MemoryCardRecord | undefined>;
-  updatePin(cardId: string, pinHash: string): Promise<MemoryCardRecord>;
+  setupPin(
+    cardId: string,
+    pinHash: string,
+  ): Promise<MemoryCardRecord | undefined>;
+  resetVerifiedPin(
+    cardId: string,
+    expectedPinHash: string,
+    newPinHash: string,
+  ): Promise<MemoryCardRecord | undefined>;
   changeVerifiedPin(
     cardId: string,
     expectedPinHash: string,

@@ -6,6 +6,12 @@ import type {
   AddCartItemRequest,
   AddCartItemResponse,
   CartServiceHandler,
+  ClaimGuestCartRequest,
+  ClaimGuestCartResponse,
+  IssueDesignCodeRequest,
+  DesignCodeRequest,
+  PreviewDesignCodeResponse,
+  RedeemDesignCodeResponse,
   CreateDesignShareLinkRequest,
   CreateDesignShareLinkResponse,
   DuplicateDesignDraftRequest,
@@ -34,6 +40,12 @@ import {
   CreateDesignShareLinkUseCase,
   RevokeDesignShareLinkUseCase,
 } from '../application/design-share-code.use-cases';
+import { ClaimGuestCartUseCase } from '../application/claim-guest-cart.use-case';
+import {
+  IssueDesignCodeUseCase,
+  PreviewDesignCodeUseCase,
+  RedeemDesignCodeUseCase,
+} from '../application/design-code.use-cases';
 import { GetCartUseCase } from '../application/get-cart.use-case';
 import { RemoveCartItemUseCase } from '../application/remove-cart-item.use-case';
 import { UpdateCartItemUseCase } from '../application/update-cart-item.use-case';
@@ -45,6 +57,10 @@ import { ValidateCheckoutUseCase } from '../application/validate-checkout.use-ca
 export class CartGrpcController implements CartServiceHandler {
   constructor(
     private readonly getCartUseCase: GetCartUseCase,
+    private readonly claimGuestCartUseCase: ClaimGuestCartUseCase,
+    private readonly issueDesignCodeUseCase: IssueDesignCodeUseCase,
+    private readonly previewDesignCodeUseCase: PreviewDesignCodeUseCase,
+    private readonly redeemDesignCodeUseCase: RedeemDesignCodeUseCase,
     private readonly addCartItemUseCase: AddCartItemUseCase,
     private readonly updateCartItemUseCase: UpdateCartItemUseCase,
     private readonly removeCartItemUseCase: RemoveCartItemUseCase,
@@ -55,6 +71,34 @@ export class CartGrpcController implements CartServiceHandler {
     private readonly createDesignShareLinkUseCase: CreateDesignShareLinkUseCase,
     private readonly revokeDesignShareLinkUseCase: RevokeDesignShareLinkUseCase,
   ) {}
+
+  @GrpcMethod('CartService', 'ClaimGuestCart')
+  claimGuestCart(
+    request: ClaimGuestCartRequest,
+  ): Promise<ClaimGuestCartResponse> {
+    return this.claimGuestCartUseCase.execute(request);
+  }
+
+  @GrpcMethod('CartService', 'IssueDesignCode')
+  issueDesignCode(
+    request: IssueDesignCodeRequest,
+  ): Promise<CreateDesignShareLinkResponse> {
+    return this.issueDesignCodeUseCase.execute(request);
+  }
+
+  @GrpcMethod('CartService', 'PreviewDesignCode')
+  previewDesignCode(
+    request: DesignCodeRequest,
+  ): Promise<PreviewDesignCodeResponse> {
+    return this.previewDesignCodeUseCase.execute(request);
+  }
+
+  @GrpcMethod('CartService', 'RedeemDesignCode')
+  redeemDesignCode(
+    request: DesignCodeRequest,
+  ): Promise<RedeemDesignCodeResponse> {
+    return this.redeemDesignCodeUseCase.execute(request);
+  }
 
   @GrpcMethod('CartService', 'GetCart')
   getCart(request: GetCartRequest): Promise<GetCartResponse> {

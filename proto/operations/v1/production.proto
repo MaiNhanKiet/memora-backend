@@ -5,6 +5,8 @@ package memora.production.v1;
 import "common/v1/actor.proto";
 
 service ProductionService {
+  rpc CreateFinalQcEvidenceUploads (CreateFinalQcEvidenceUploadsRequest) returns (CreateFinalQcEvidenceUploadsResponse);
+  rpc ListAttemptFinalQcResults (ListAttemptFinalQcResultsRequest) returns (ListAttemptFinalQcResultsResponse);
   rpc ListFinalQcQueue (ListFinalQcQueueRequest) returns (ListFinalQcQueueResponse);
   rpc RecordFinalQc (RecordFinalQcRequest) returns (RecordFinalQcResponse);
   rpc ApplyFinalQcDisposition (ApplyFinalQcDispositionRequest) returns (ApplyFinalQcDispositionResponse);
@@ -55,6 +57,8 @@ message ResolveProductionExceptionRequest {
   string decision = 3;
   string reason = 4;
   repeated RecoveryStoneDecision certified_stone_decisions = 5;
+  optional string request_id = 6;
+  optional string step_id = 7;
 }
 message ResolveProductionExceptionResponse {
   string exception_id = 1;
@@ -66,6 +70,8 @@ message ResolveProductionExceptionResponse {
   optional string step_id = 7;
   optional string status = 8;
   optional string resolved_at = 9;
+  optional string recovery_id = 10;
+  optional string ring_item_id = 11;
 }
 message FinalQcScrapMaterial {
   string allocation_id = 1;
@@ -115,6 +121,11 @@ message RecordFinalQcRequest {
   FinalQcChecklist checklist = 4;
   optional string notes = 5;
   optional string work_order_id = 6;
+  repeated string evidence_ids = 7;
+  optional string claim_id = 8;
+  optional string request_id = 9;
+  optional double measured_size_before = 10;
+  optional double measured_size_after = 11;
 }
 message RecordFinalQcResponse {
   string qc_result_id = 1;
@@ -143,6 +154,8 @@ message ApplyFinalQcDispositionResponse {
 message GetOrderFinalQcProofRequest {
   string order_id = 1;
   string final_confirmation_id = 2;
+  optional string recovery_id = 3;
+  optional string purpose = 4;
 }
 message FinalQcProofItem {
   string ring_item_id = 1;
@@ -161,14 +174,21 @@ message GetOrderFinalQcProofResponse {
   bool ready = 1;
   optional string lock_id = 2;
   repeated FinalQcProofItem items = 3;
+  optional string recovery_id = 4;
+  optional bool recovery_approved = 5;
 }
 
 service ProductionLockService {
+  rpc GetProductionLock (GetProductionLockRequest) returns (ProductionLockDetail);
   rpc CreateProductionLock (CreateProductionLockRequest) returns (ProductionLockProof);
   rpc GetWorkOrderStartProof (GetWorkOrderStartProofRequest) returns (WorkOrderStartProof);
 }
 
 service WorkOrdersService {
+  rpc ListWorkOrderPlanningOptions (ListWorkOrderPlanningOptionsRequest) returns (ListWorkOrderPlanningOptionsResponse);
+  rpc AuthorizeLaserExecution (AuthorizeLaserExecutionRequest) returns (AuthorizeLaserExecutionResponse);
+  rpc RecordLaserExecution (RecordLaserExecutionRequest) returns (RecordLaserExecutionResponse);
+  rpc GetMaterialAllocationProof (GetMaterialAllocationProofRequest) returns (MaterialAllocationProof);
   rpc CreateWorkOrder (CreateWorkOrderRequest) returns (ProductionWorkOrder);
   rpc AssignWorkOrder (AssignWorkOrderRequest) returns (WorkOrderAssignmentResponse);
   rpc ListAssignedWorkOrders (ListAssignedWorkOrdersRequest) returns (ListAssignedWorkOrdersResponse);
@@ -222,6 +242,7 @@ message CreateWorkOrderRequest {
   string order_id = 2;
   string ring_item_id = 3;
   string route_id = 4;
+  optional string claim_id = 5;
 }
 
 message AssignWorkOrderRequest {
@@ -229,6 +250,10 @@ message AssignWorkOrderRequest {
   string work_order_id = 2;
   string jeweler_user_id = 3;
   optional string reason = 4;
+  oneof expected_assignment {
+    string expected_assignment_id = 5;
+    bool expect_unassigned = 6;
+  }
 }
 
 message WorkOrderAssignmentResponse {
@@ -268,6 +293,8 @@ message ManagedWorkOrderSummary {
   optional string jeweler_id = 7;
   int32 open_incident_count = 8;
   string created_at = 9;
+  optional string active_assignment_id = 10;
+  optional string claim_id = 11;
 }
 
 message ListManagedWorkOrdersResponse {
@@ -349,6 +376,8 @@ message ProductionWorkOrder {
   optional string jeweler_id = 20;
   // Locked engraving of a FINGERPRINT / SOUNDWAVE ring; absent for NONE rings (backlog 1.6).
   optional ProductionEngraving engraving = 21;
+  optional string active_assignment_id = 22;
+  optional string claim_id = 23;
 }
 
 message ProductionEngraving {
@@ -391,4 +420,135 @@ message WorkOrderStepResponse {
   string step_id = 1;
   string status = 2;
   string completed_at = 3;
+}
+
+message GetProductionLockRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+
+message ProductionLockDetail {
+  string order_id = 1;
+  string lock_id = 2;
+  int32 lock_version = 3;
+  string status = 4;
+  string locked_at = 5;
+  string final_confirmation_id = 6;
+  string quote_id = 7;
+  repeated ProductionVersionRef items = 8;
+}
+
+message GetMaterialAllocationProofRequest {
+  string attempt_id = 1;
+}
+
+message MaterialAllocationProof {
+  string order_id = 1;
+  string ring_item_id = 2;
+  string ring_item_version_id = 3;
+  string lock_id = 4;
+  string final_confirmation_id = 5;
+  string attempt_id = 6;
+  bool open_for_allocation = 7;
+}
+
+message FinalQcEvidenceFile {
+  string content_type = 1;
+  int32 size_bytes = 2;
+}
+message CreateFinalQcEvidenceUploadsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string attempt_id = 2;
+  repeated FinalQcEvidenceFile files = 3;
+}
+message FinalQcEvidenceUpload {
+  string evidence_id = 1;
+  string upload_url = 2;
+  map<string, string> upload_headers = 3;
+  string expires_at = 4;
+}
+message CreateFinalQcEvidenceUploadsResponse {
+  repeated FinalQcEvidenceUpload uploads = 1;
+}
+message ListAttemptFinalQcResultsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string attempt_id = 2;
+}
+message FinalQcEvidenceView {
+  string evidence_id = 1;
+  string content_type = 2;
+  int32 size_bytes = 3;
+  string url = 4;
+}
+message AttemptFinalQcResult {
+  string qc_result_id = 1;
+  string work_order_id = 2;
+  string result = 3;
+  FinalQcChecklist checklist = 4;
+  optional string notes = 5;
+  string inspected_at = 6;
+  optional string disposition = 7;
+  repeated FinalQcEvidenceView evidence = 8;
+  optional string rework_evidence_note = 9;
+}
+message ListAttemptFinalQcResultsResponse {
+  repeated AttemptFinalQcResult results = 1;
+}
+
+message ListWorkOrderPlanningOptionsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+}
+message PlanningRouteSkill {
+  string skill_code = 1;
+  int32 min_level = 2;
+}
+message PlanningRouteStep {
+  string code = 1;
+  string name = 2;
+  int32 sequence_no = 3;
+  repeated PlanningRouteSkill required_skills = 4;
+  optional bool depth_measurement_required = 5;
+}
+message WorkOrderPlanningRoute {
+  string route_id = 1;
+  string route_code = 2;
+  string name = 3;
+  int32 version = 4;
+  repeated PlanningRouteStep steps = 5;
+  repeated string eligible_jeweler_ids = 6;
+}
+message ListWorkOrderPlanningOptionsResponse {
+  repeated WorkOrderPlanningRoute routes = 1;
+}
+message AuthorizeLaserExecutionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string work_order_id = 2;
+  string step_id = 3;
+}
+message AuthorizeLaserExecutionResponse {
+  string authorization_id = 1;
+  string expires_at = 2;
+  string package_id = 3;
+  string profile_id = 4;
+  string machine_code = 5;
+  string svg_url = 6;
+  bool depth_measurement_required = 7;
+}
+message RecordLaserExecutionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string work_order_id = 2;
+  string authorization_id = 3;
+  string result = 4;
+  optional string machine_code = 5;
+  optional string evidence = 6;
+  optional double measured_depth_mm = 7;
+  optional string depth_measurement_method = 8;
+}
+message RecordLaserExecutionResponse {
+  string execution_id = 1;
+  string step_id = 2;
+  string result = 3;
+  optional string exception_id = 4;
 }

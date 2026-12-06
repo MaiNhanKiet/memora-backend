@@ -8,7 +8,12 @@ import {
   PRODUCTION_GRPC_CLIENT,
   FinalQcGrpcClient,
 } from './clients/final-qc-grpc.client';
-import { FinalQcController } from './final-qc/controllers/final-qc.controller';
+import { ProductionLockController } from './locks/controllers/production-lock.controller';
+import { ProductionLockGrpcClient } from './clients/production-lock-grpc.client';
+import {
+  ClaimQcController,
+  FinalQcController,
+} from './final-qc/controllers/final-qc.controller';
 import { WorkOrdersGrpcClient } from './clients/work-orders-grpc.client';
 import { WorkOrdersController } from './work-orders/controllers/work-orders.controller';
 import { WorkOrderAccessService } from './work-orders/services/work-order-access.service';
@@ -26,8 +31,14 @@ import { WorkOrderAccessService } from './work-orders/services/work-order-access
       }),
     ]),
   ],
-  controllers: [FinalQcController, WorkOrdersController],
+  controllers: [
+    ClaimQcController,
+    FinalQcController,
+    WorkOrdersController,
+    ProductionLockController,
+  ],
   providers: [
+    ProductionLockGrpcClient,
     FinalQcGrpcClient,
     WorkOrdersGrpcClient,
     IamGrpcPermissionResolver,

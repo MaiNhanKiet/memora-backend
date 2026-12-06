@@ -1,10 +1,17 @@
 import type {
+  CheckDeliveryPaymentCutoffRequest,
+  CheckDeliveryPaymentCutoffResponse,
+  DeliveryPickupFallbackRequest,
   CompleteOrderAfterHandoverRequest,
   GetOrderDeliveryContextRequest,
   GetOrderDeliveryContextResponse,
   GetOrderProductionContextResponse,
   GetPickupOrderContextResponse,
+  GetClaimFinanceStatusResponse,
+  GetSoldRingEntitlementContextRequest,
+  GetSoldRingEntitlementContextResponse,
   MarkOrderProductionStartedRequest,
+  BeginHandoverRecoveryRequest,
   MarkOrderReadyForHandoverRequest,
   OrderHandoverTransitionResponse,
 } from '@app/contracts';
@@ -16,17 +23,32 @@ import type {
  * ServiceUnavailableException (Commerce unreachable).
  */
 export interface OrderMilestones {
+  switchReturnedDeliveryToPickup(
+    request: DeliveryPickupFallbackRequest,
+  ): Promise<OrderHandoverTransitionResponse>;
   /** Order, items and fulfillment facts for store pickup, rework and claims. */
   getContext(orderId: string): Promise<GetPickupOrderContextResponse>;
+  checkDeliveryPaymentCutoff(
+    request: CheckDeliveryPaymentCutoffRequest,
+  ): Promise<CheckDeliveryPaymentCutoffResponse>;
   getDeliveryContext(
     request: GetOrderDeliveryContextRequest,
   ): Promise<GetOrderDeliveryContextResponse>;
+  getClaimFinanceStatus(
+    claimId: string,
+  ): Promise<GetClaimFinanceStatusResponse>;
+  getSoldRingEntitlements(
+    request: GetSoldRingEntitlementContextRequest,
+  ): Promise<GetSoldRingEntitlementContextResponse>;
   getProductionContext(
     orderId: string,
   ): Promise<GetOrderProductionContextResponse>;
   /** Commerce re-checks the Work Order with Operations before moving the order. */
   markProductionStarted(
     request: MarkOrderProductionStartedRequest,
+  ): Promise<OrderHandoverTransitionResponse>;
+  beginRecovery(
+    request: BeginHandoverRecoveryRequest,
   ): Promise<OrderHandoverTransitionResponse>;
   markReady(
     request: MarkOrderReadyForHandoverRequest,

@@ -26,6 +26,20 @@ function toMemoryContentRecord(row: memory_contents): MemoryContentRecord {
   };
 }
 
+function selectVisibleContents(
+  client: Prisma.TransactionClient,
+  cardId: string,
+) {
+  return client.memory_contents.findMany({
+    where: {
+      memory_card_id: cardId,
+      status: { in: ['ACTIVE', 'HIDDEN'] },
+      deleted_at: null,
+    },
+    orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
+  });
+}
+
 @Injectable()
 export class PrismaMemoryContentRepository implements MemoryContentRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -33,23 +47,53 @@ export class PrismaMemoryContentRepository implements MemoryContentRepository {
   async listContentsByCardId(
     cardId: string,
   ): Promise<readonly MemoryContentRecord[]> {
-    const rows = await this.prisma.memory_contents.findMany({
-      where: {
-        memory_card_id: cardId,
-        status: { in: ['ACTIVE', 'HIDDEN'] },
-        deleted_at: null,
-      },
-      orderBy: { sort_order: 'asc' },
-    });
+    const rows = await selectVisibleContents(this.prisma, cardId);
     return rows.map(toMemoryContentRecord);
+  }
+
+  async readOwnerContents(
+    cardId: string,
+    customerIdentityId: string,
+    pinHash?: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const [card] = await tx.$queryRaw<{ revision: string }[]>`
+        SELECT (extract(epoch FROM updated_at) * 1000000)::bigint::text AS revision
+        FROM memory.memory_cards
+        WHERE id = ${cardId}::uuid
+          AND owner_customer_identity_id = ${customerIdentityId}::uuid
+          AND deleted_at IS NULL
+          AND status IN ('PENDING', 'ACTIVE')
+          AND pin_hash IS NOT DISTINCT FROM ${pinHash ?? null}::text
+        FOR SHARE
+      `;
+      if (!card) return undefined;
+      const rows = await selectVisibleContents(tx, cardId);
+      return {
+        revision: card.revision,
+        items: rows.map(toMemoryContentRecord),
+      };
+    });
   }
 
   async replaceContents(
     cardId: string,
     customerIdentityId: string,
+    expectedRevision: string,
     items: readonly ReplaceMemoryContentItemInput[],
-  ): Promise<readonly MemoryContentRecord[]> {
-    const createdRows = await this.prisma.$transaction(async (tx) => {
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const [card] = await tx.$queryRaw<{ revision: string }[]>`
+        UPDATE memory.memory_cards
+        SET updated_at = greatest(clock_timestamp(), updated_at + interval '1 microsecond')
+        WHERE id = ${cardId}::uuid
+          AND owner_customer_identity_id = ${customerIdentityId}::uuid
+          AND deleted_at IS NULL
+          AND status IN ('PENDING', 'ACTIVE')
+          AND (extract(epoch FROM updated_at) * 1000000)::bigint::text = ${expectedRevision}
+        RETURNING (extract(epoch FROM updated_at) * 1000000)::bigint::text AS revision
+      `;
+      if (!card) return undefined;
       await tx.memory_contents.updateMany({
         where: {
           memory_card_id: cardId,
@@ -81,9 +125,10 @@ export class PrismaMemoryContentRepository implements MemoryContentRepository {
         createdItems.push(created);
       }
 
-      return createdItems;
+      return {
+        revision: card.revision,
+        items: createdItems.map(toMemoryContentRecord),
+      };
     });
-
-    return createdRows.map(toMemoryContentRecord);
   }
 }
