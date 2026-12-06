@@ -19,16 +19,12 @@ import {
   ValidateIf,
 } from 'class-validator';
 import {
-  CLAIM_CUSTODY_TARGETS,
-  CLAIM_DECISIONS,
   CLAIM_EVIDENCE_CONTENT_TYPES,
   CLAIM_EVIDENCE_MAX_BYTES,
   CLAIM_EVIDENCE_MAX_UPLOADS,
   CLAIM_STATUSES,
   CLAIM_TRIAGE_STATUSES,
   PHYSICAL_CLAIM_TYPES,
-  type ClaimCustodyTarget,
-  type ClaimDecision,
   type ClaimEvidenceContentType,
   type ClaimStatus,
   type ClaimTriageStatus,
@@ -232,59 +228,6 @@ export class TriageClaimDto {
   @Min(0)
   @Max(2147483647)
   expectedEvidenceRevision!: number;
-}
-
-export class DecideClaimDto {
-  @ApiProperty({
-    format: 'uuid',
-    description: 'Idempotency key and decision id',
-  })
-  @IsUUID('4')
-  requestId!: string;
-
-  @ApiProperty({ minimum: 0 })
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  @Max(2147483647)
-  expectedEvidenceRevision!: number;
-
-  @ApiProperty({ enum: CLAIM_DECISIONS })
-  @IsIn(CLAIM_DECISIONS)
-  decision!: ClaimDecision;
-
-  @ApiProperty({ maxLength: 2000 })
-  @Transform(trimText)
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(2000)
-  reason!: string;
-
-  @ApiPropertyOptional({
-    maxLength: 500,
-    description:
-      'Required for RETURN after the 7 day window: why warranty repair cannot fix the issue',
-  })
-  @ValidateIf((_dto, value: unknown) => value !== undefined)
-  @Transform(trimText)
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(500)
-  policyBasis?: string;
-
-  @ApiPropertyOptional({
-    maxLength: 2000,
-    description: 'Required for REQUEST_INFO: what the customer must add',
-  })
-  @ValidateIf(
-    (dto: DecideClaimDto) =>
-      dto.decision === 'REQUEST_INFO' || dto.requiredInfo !== undefined,
-  )
-  @Transform(trimText)
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(2000)
-  requiredInfo?: string;
 }
 
 export class ClaimSummaryDto {
@@ -508,23 +451,6 @@ export class TriagedClaimDto {
   triagedAt!: string;
 }
 
-export class DecidedClaimDto {
-  @ApiProperty({ format: 'uuid' })
-  claimId!: string;
-
-  @ApiProperty({ enum: CLAIM_STATUSES })
-  status!: string;
-
-  @ApiProperty({ enum: PHYSICAL_CLAIM_TYPES })
-  claimType!: string;
-
-  @ApiProperty({ format: 'uuid' })
-  decisionId!: string;
-
-  @ApiProperty({ format: 'date-time' })
-  decidedAt!: string;
-}
-
 class ClaimWarrantyEligibilityDto {
   @ApiProperty({ format: 'date-time' })
   until!: string;
@@ -590,103 +516,6 @@ export class ClaimEligibilityDto {
   plan!: ClaimPlanEligibilityDto | null;
 }
 
-export class RecordClaimIntakeDto {
-  @ApiProperty({
-    format: 'uuid',
-    description: 'Idempotency key and custody event id',
-  })
-  @IsUUID('4')
-  requestId!: string;
-
-  @ApiProperty({
-    maxLength: 1000,
-    description: 'Condition of the ring when received',
-  })
-  @Transform(trimText)
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(1000)
-  conditionNote!: string;
-
-  @ApiProperty({
-    type: [String],
-    minItems: 1,
-    maxItems: CLAIM_EVIDENCE_MAX_UPLOADS,
-    description:
-      'Upload ids from the staff evidence upload route. Each file must already be uploaded. The first one is the custody evidence asset',
-  })
-  @IsArray()
-  @ArrayNotEmpty()
-  @ArrayMaxSize(CLAIM_EVIDENCE_MAX_UPLOADS)
-  @ArrayUnique()
-  @IsUUID('4', { each: true })
-  uploadIds!: string[];
-
-  @ApiPropertyOptional({ maxLength: 100 })
-  @ValidateIf((_dto, value: unknown) => value !== undefined)
-  @Transform(trimText)
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  stoneCertificateRef?: string;
-
-  @ApiProperty({
-    maxLength: 500,
-    description: 'How the person who brought the ring was verified',
-  })
-  @Transform(trimText)
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(500)
-  identityCheckNote!: string;
-}
-
-export class RecordClaimCustodyEventDto {
-  @ApiProperty({
-    format: 'uuid',
-    description: 'Idempotency key and custody event id',
-  })
-  @IsUUID('4')
-  requestId!: string;
-
-  @ApiProperty({ enum: CLAIM_CUSTODY_TARGETS })
-  @IsIn(CLAIM_CUSTODY_TARGETS)
-  toHolderType!: ClaimCustodyTarget;
-
-  @ApiPropertyOptional({
-    format: 'uuid',
-    description:
-      'Required for JEWELER: the jeweler assigned to the claim Work Order. Not allowed for STORE',
-  })
-  @ValidateIf((_dto, value: unknown) => value !== undefined)
-  @IsUUID()
-  toHolderUserId?: string;
-
-  @ApiPropertyOptional({
-    format: 'uuid',
-    description: 'Required for JEWELER: a Work Order of this claim',
-  })
-  @ValidateIf((_dto, value: unknown) => value !== undefined)
-  @IsUUID()
-  workOrderId?: string;
-
-  @ApiPropertyOptional({ maxLength: 1000 })
-  @ValidateIf((_dto, value: unknown) => value !== undefined)
-  @Transform(trimText)
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(1000)
-  conditionNote?: string;
-
-  @ApiPropertyOptional({ maxLength: 150 })
-  @ValidateIf((_dto, value: unknown) => value !== undefined)
-  @Transform(trimText)
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(150)
-  location?: string;
-}
-
 export class StartClaimRepairDto {
   @ApiProperty({ format: 'uuid', description: 'Idempotency key' })
   @IsUUID('4')
@@ -706,34 +535,6 @@ export class StartClaimRepairDto {
   @IsNotEmpty()
   @MaxLength(1000)
   reason!: string;
-}
-
-export class RecordedClaimIntakeDto {
-  @ApiProperty({ format: 'uuid' })
-  custodyEventId!: string;
-
-  @ApiProperty({ enum: ['INTAKE_RECEIVED', 'RETURN_RECEIVED'] })
-  eventType!: string;
-
-  @ApiProperty({ enum: ['STORE'] })
-  holder!: string;
-
-  @ApiProperty({ format: 'date-time' })
-  receivedAt!: string;
-}
-
-export class RecordedClaimCustodyEventDto {
-  @ApiProperty({ format: 'uuid' })
-  custodyEventId!: string;
-
-  @ApiProperty({ enum: CLAIM_CUSTODY_TARGETS })
-  from!: string;
-
-  @ApiProperty({ enum: CLAIM_CUSTODY_TARGETS })
-  to!: string;
-
-  @ApiProperty({ format: 'date-time' })
-  handoffAt!: string;
 }
 
 export class StartedClaimRepairDto {

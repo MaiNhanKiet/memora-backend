@@ -515,7 +515,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 8 | Yêu cầu bổ sung thông tin, kiểm tra trực tiếp (`NEED_MORE_INFO`, `INSPECTION_REQUIRED`, MF04-AF02) | Manager yêu cầu bổ sung (`NEED_MORE_INFO`) hoặc kiểm tra trực tiếp (`INSPECTION_REQUIRED`) qua AFTER-008 | MANAGER<br>`CLAIM_DECIDE` | **Ghi:** after_sales.claims, after_sales.claim_events | Operations | — | ✅ dev (trong AFTER-008) |
-| 9 | **AFTER-008**<br>POST `/admin/claims/:claimId/decisions` | Manager quyết định: yêu cầu bổ sung, kiểm tra trực tiếp, bảo hành, bảo dưỡng, đổi trả, từ chối | MANAGER<br>`CLAIM_DECIDE` | **Ghi:** after_sales.claims, after_sales.claim_events<br>**Đọc:** fulfillment.handover_records | Operations | — | ✅ dev |
+| 9 | **AFTER-008**<br>POST `/admin/claims/:claimId/decisions` | Manager quyết định (một hợp đồng duy nhất, gửi `expectedDecisionVersion`): `REQUEST_MORE_INFO`, `REQUEST_INSPECTION`, `APPROVE_WARRANTY`, `APPROVE_PLAN_MAINTENANCE`, `APPROVE_PAID_MAINTENANCE`, `APPROVE_RETURN`, `APPROVE_SERVICE_REFUND`, `APPROVE_REWORK`, `APPROVE_REMAKE`, `APPROVE_SCRAP`, `REJECT`, `CONFIRM_PROPOSAL` | MANAGER<br>`CLAIM_DECIDE` | **Ghi:** after_sales.claims, after_sales.claim_events<br>**Đọc:** fulfillment.handover_records | Operations | — | ✅ dev |
 
 ### MF04-S04 · Quyền lợi, gói bảo dưỡng, báo giá dịch vụ
 
@@ -535,9 +535,9 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 18 | **AFTER-006**<br>POST `/admin/claims/:claimId/intake` | Tiếp nhận nhẫn của khách tại cửa hàng (ảnh, tình trạng, xác minh người mang nhẫn) | STORE_STAFF<br>`CLAIM_INTAKE` | **Ghi:** after_sales.chain_of_custody_events, after_sales.claim_events<br>**Đọc:** after_sales.claims | Operations | — | ✅ dev |
-| 18b | **AFTER-006**<br>POST `/admin/claims/:claimId/evidence/uploads` | Nhân viên xin URL tải ảnh tiếp nhận (cùng cách làm AFTER-021) | STORE_STAFF<br>`CLAIM_INTAKE` | **Đọc:** after_sales.claims (ảnh lưu ở bucket Operations) | Operations | — | ✅ dev |
-| 19 | **AFTER-009**<br>POST `/admin/claims/:claimId`<br>`/custody-events` | Ghi nhẫn chuyển giữa Store và thợ | STORE_STAFF<br>`CLAIM_INTAKE` | **Ghi:** after_sales.chain_of_custody_events, after_sales.claim_events<br>**Đọc:** after_sales.claims, production.work_orders, production.work_order_assignments | Operations | — | ✅ dev |
+| 18 | **AFTER-006**<br>POST `/admin/claims/:claimId/intake` | Tiếp nhận nhẫn của khách tại cửa hàng (một hợp đồng duy nhất, JSON): `purpose` `INSPECTION`, `SERVICE`, `RETURN`, `STONE_CONSENT`, `ringItemId`, `conditionNote`, `location`, 1 đến 5 `uploadIds` (ảnh xin URL ở dòng 18b, PUT lên storage rồi gửi id; `RETURN` bắt buộc sau `APPROVE_RETURN`, rồi chờ AFTER-023) | STORE_STAFF<br>`CLAIM_INTAKE` | **Ghi:** after_sales.chain_of_custody_events, after_sales.claim_events<br>**Đọc:** after_sales.claims | Operations | — | ✅ dev |
+| 18b | **AFTER-006**<br>POST `/admin/claims/:claimId/evidence/uploads` | Nhân viên xin URL tải ảnh tiếp nhận (cùng cách làm AFTER-021; jpeg, png, webp tối đa 10 MB, thêm pdf cho chứng từ đồng ý thay đá) | STORE_STAFF<br>`CLAIM_INTAKE` | **Đọc:** after_sales.claims (ảnh lưu ở bucket Operations) | Operations | — | ✅ dev |
+| 19 | **AFTER-009**<br>POST `/admin/claims/:claimId`<br>`/custody-events` | Ghi nhẫn chuyển giữa Store và thợ (một hợp đồng duy nhất): `action` `TO_JEWELER` (cần `holderId`), `TO_STORE`, `RETAIN_RETURN`, kèm `expectedCustodyEventId`, `conditionNote`, `location` | STORE_STAFF<br>`CLAIM_INTAKE` | **Ghi:** after_sales.chain_of_custody_events, after_sales.claim_events<br>**Đọc:** after_sales.claims, production.work_orders, production.work_order_assignments | Operations | — | ✅ dev |
 
 ### MF04-S06 · Sửa hoặc làm lại
 
