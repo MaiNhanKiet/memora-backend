@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -15,6 +16,7 @@ import type {
   FinalQcQueueItem,
   FinalQcQueueStatus,
   GetOrderFinalQcProofResponse,
+  ResolveHandoverExceptionResponse,
   ListFinalQcQueueResponse,
   FinalQcScrapEligibleMaterial,
   ProductionWriteOffItem,
@@ -30,8 +32,15 @@ import type {
   ScrapDecision,
   ScrapFinalQcInput,
   ResolveScrapInput,
+  ResolveHandoverInput,
   ScrapRecovery,
 } from '../application/final-qc.repository';
+
+import {
+  activeHandoverRecovery,
+  HANDOVER_DAMAGE_EXCEPTION,
+  readHandoverRecoveryPayload,
+} from '../../../fulfillment/handover/infrastructure/handover-recovery-events';
 
 interface Candidate {
   order_id: string;
@@ -246,10 +255,22 @@ const CANDIDATES = Prisma.sql`
       JOIN production.qc_results AS source
         ON source.work_order_id = prior.id AND source.production_attempt_id = attempt.id
         AND source.ring_item_id = item.ring_item_id AND source.claim_id IS NULL
-        AND source.qc_type = 'FINAL' AND source.result = 'FAIL'
-        AND source.disposition = 'REWORK'
+        AND source.qc_type = 'FINAL'
+        AND (
+          (source.result = 'FAIL' AND source.disposition = 'REWORK') OR
+          (source.result = 'PASS' AND source.disposition IS NULL)
+        )
       JOIN production.work_orders AS repair
-        ON repair.work_order_no = ${REWORK_NUMBER_PREFIX} || source.id::text
+        ON (
+          (source.result = 'FAIL' AND repair.work_order_no = ${REWORK_NUMBER_PREFIX} || source.id::text) OR
+          (source.result = 'PASS' AND EXISTS (
+            SELECT 1 FROM production.production_exceptions handover
+            WHERE handover.exception_type = ${HANDOVER_DAMAGE_EXCEPTION}
+              AND handover.status = 'RESOLVED' AND handover.work_order_step_id IS NOT NULL
+              AND handover.work_order_id = prior.id AND handover.production_attempt_id = attempt.id
+              AND repair.work_order_no = ${REWORK_NUMBER_PREFIX} || handover.id::text
+          ))
+        )
         AND repair.production_attempt_id = attempt.id AND repair.claim_id IS NULL
         AND repair.order_id = lock.order_id AND repair.ring_item_id = item.ring_item_id
         AND repair.production_package_id = prior.production_package_id
@@ -659,6 +680,280 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
       ringItemId: source.ring_item_id,
       ringItemVersionId: pkg.ring_item_version_id,
     };
+  }
+
+  async resolveHandoverException(
+    input: ResolveHandoverInput,
+  ): Promise<ResolveHandoverExceptionResponse> {
+    const scoped = await this.prisma.production_exceptions.findUnique({
+      where: { id: input.exceptionId },
+      include: { work_orders: { select: { order_id: true } } },
+    });
+    if (scoped?.exception_type !== HANDOVER_DAMAGE_EXCEPTION)
+      throw new NotFoundException('Handover recovery exception not found');
+    return this.prisma.$transaction(async (tx) => {
+      const orderId = scoped.work_orders.order_id;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${orderId}::uuid::text, 0))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('production-lock:' || ${orderId}::uuid::text, 0))`;
+      await this.lockAttempt(tx, scoped.production_attempt_id);
+      const entry = await tx.production_exceptions.findUniqueOrThrow({
+        where: { id: input.exceptionId },
+      });
+      const event = await tx.fulfillment_events.findFirst({
+        where: {
+          order_id: orderId,
+          event_type: HANDOVER_DAMAGE_EXCEPTION,
+          payload_json: {
+            path: ['targets'],
+            array_contains: [{ exceptionId: input.exceptionId }],
+          },
+        },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      });
+      const recovery = event && readHandoverRecoveryPayload(event.payload_json);
+      const item = recovery?.targets.find(
+        (target) => target.exceptionId === input.exceptionId,
+      );
+      if (!event || !recovery || !item)
+        throw new ConflictException(
+          'Production exception is missing its handover report',
+        );
+      if (entry.requested_by_user_id === input.managerId)
+        throw new ForbiddenException(
+          'The reporter cannot approve the recovery',
+        );
+      const key = 'handover-recovery-decision:' + input.requestId;
+      const prior = await tx.fulfillment_events.findUnique({
+        where: { dedupe_key: key },
+      });
+      const command = {
+        recoveryId: event.id,
+        exceptionId: entry.id,
+        decision: input.decision,
+        reason: input.reason,
+        managerId: input.managerId,
+        stepId: input.stepId ?? null,
+      };
+      if (prior) {
+        const details = prior.payload_json;
+        if (
+          !details ||
+          typeof details !== 'object' ||
+          Array.isArray(details) ||
+          Object.entries(command).some(
+            ([field, value]) => details[field] !== value,
+          )
+        )
+          throw new ConflictException(
+            'The recovery request has different data',
+          );
+        const work =
+          typeof details.workOrderId === 'string'
+            ? await tx.work_orders.findUnique({
+                where: { id: details.workOrderId },
+                select: { id: true, status: true },
+              })
+            : undefined;
+        return {
+          exceptionId: entry.id,
+          decision: input.decision,
+          recoveryId: event.id,
+          ringItemId: item.ringItemId,
+          sourceAttemptId: entry.production_attempt_id,
+          workOrderId: work?.id,
+          workOrderStatus: work?.status,
+        };
+      }
+      if (event.processed_at || entry.status !== 'PENDING')
+        throw new ConflictException(
+          'The handover exception has already been decided',
+        );
+      const [receipt, delivery] = await Promise.all([
+        tx.fulfillment_events.findFirst({
+          where: {
+            delivery_id: recovery.deliveryId,
+            event_type: 'STORE_RETURN_RECEIVE',
+            payload_json: { path: ['tripId'], equals: recovery.tripId },
+          },
+          select: { id: true },
+        }),
+        tx.deliveries.findUnique({
+          where: { id: recovery.deliveryId },
+          select: { status: true, handover_record_id: true },
+        }),
+      ]);
+      if (
+        !receipt ||
+        delivery?.status !== 'RETURNED_TO_STORE' ||
+        delivery.handover_record_id
+      )
+        throw new ConflictException(
+          'Store must receive and inspect the package before a recovery decision',
+        );
+      const target: FinalQcTarget = {
+        orderId,
+        finalConfirmationId: recovery.finalConfirmationId,
+        attemptId: entry.production_attempt_id,
+        ringItemId: item.ringItemId,
+        ringItemVersionId: item.ringItemVersionId,
+      };
+      const candidate = await this.getCandidate(tx, target.attemptId, target);
+      if (
+        candidate.qc_id !== item.priorQcId ||
+        candidate.qc_result !== 'PASS' ||
+        candidate.qc_count !== 1 ||
+        !candidate.qc_matches_ring ||
+        candidate.qc_disposition !== null ||
+        candidate.work_order_id !== entry.work_order_id ||
+        candidate.attempt_status !== 'COMPLETED'
+      )
+        throw new ConflictException(
+          'The current Final QC or ring version changed',
+        );
+      const source = await tx.work_orders.findUniqueOrThrow({
+        where: { id: entry.work_order_id },
+      });
+      let work: { id: string; status: string } | undefined;
+      if (input.decision === 'REWORK') {
+        const [selected] = await this.eligibleSteps(
+          tx,
+          candidate.work_order_path,
+          input.stepId,
+        );
+        if (!selected)
+          throw new ConflictException(
+            'The completed step cannot be reworked without materials',
+          );
+        const { step, snapshot } = selected;
+        work = await tx.work_orders.create({
+          data: {
+            work_order_no: REWORK_NUMBER_PREFIX + entry.id,
+            order_id: orderId,
+            ring_item_id: item.ringItemId,
+            production_attempt_id: target.attemptId,
+            production_package_id: source.production_package_id,
+            production_route_id: source.production_route_id,
+            route_version_no: source.route_version_no,
+            created_by_user_id: input.managerId,
+            work_order_steps: {
+              create: {
+                sequence_no: 1,
+                step_code: step.step_code,
+                step_name: step.step_name,
+                required_permission_code: step.required_permission_code,
+                required_skills_snapshot_json:
+                  step.required_skills_snapshot_json ?? [],
+                step_snapshot_json: {
+                  ...snapshot,
+                  materials: [],
+                  rework: {
+                    sourceStepId: step.id,
+                    reason: input.reason,
+                    handoverRecoveryId: event.id,
+                  },
+                },
+              },
+            },
+          },
+          select: { id: true, status: true },
+        });
+        await tx.production_attempts.update({
+          where: { id: target.attemptId },
+          data: { status: 'AWAITING_QC', completed_at: null },
+        });
+      }
+      const now = new Date();
+      await tx.production_exceptions.update({
+        where: { id: entry.id },
+        data: {
+          status: 'RESOLVED',
+          work_order_step_id: input.stepId,
+          reviewed_by_user_id: input.managerId,
+          reviewed_at: now,
+          resolved_at: now,
+          resolution_note: input.reason,
+        },
+      });
+      await tx.fulfillment_events.create({
+        data: {
+          order_id: orderId,
+          delivery_id: recovery.deliveryId,
+          event_type: 'HANDOVER_RECOVERY_DECIDED',
+          dedupe_key: key,
+          processed_at: now,
+          payload_json: { ...command, workOrderId: work?.id ?? null },
+        },
+      });
+      await tx.fulfillment_events.createMany({
+        data: [
+          'HANDOVER_RECOVERY_FINISH',
+          ...(work ? ['HANDOVER_RECOVERY_BEGIN'] : []),
+        ].map((eventType) => ({
+          order_id: orderId,
+          event_type: eventType,
+          dedupe_key: eventType + ':' + event.id,
+          due_at: now,
+          payload_json: {
+            recoveryId: event.id,
+            finalConfirmationId: recovery.finalConfirmationId,
+          },
+        })),
+        skipDuplicates: true,
+      });
+      return {
+        exceptionId: entry.id,
+        decision: input.decision,
+        recoveryId: event.id,
+        ringItemId: item.ringItemId,
+        sourceAttemptId: entry.production_attempt_id,
+        workOrderId: work?.id,
+        workOrderStatus: work?.status,
+      };
+    });
+  }
+
+  async isHandoverRecoveryRing(target: FinalQcTarget) {
+    const active = await activeHandoverRecovery(this.prisma, target.orderId);
+    const scope = active && readHandoverRecoveryPayload(active.payload_json);
+    const item = scope?.targets.find(
+      (ring) =>
+        ring.ringItemId === target.ringItemId &&
+        ring.ringItemVersionId === target.ringItemVersionId,
+    );
+    if (scope?.finalConfirmationId !== target.finalConfirmationId || !item)
+      return false;
+    return Boolean(
+      await this.prisma.production_exceptions.findFirst({
+        where: {
+          id: item.exceptionId,
+          production_attempt_id: target.attemptId,
+          status: 'RESOLVED',
+          work_order_step_id: { not: null },
+        },
+        select: { id: true },
+      }),
+    );
+  }
+
+  async acknowledgeHandoverRecovery(orderId: string, recoveryId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${orderId}::uuid::text, 0))`;
+      const current = await activeHandoverRecovery(tx, orderId);
+      if (current?.id !== recoveryId) return;
+      const now = new Date();
+      await tx.fulfillment_events.update({
+        where: { id: recoveryId },
+        data: { processed_at: now },
+      });
+      await tx.fulfillment_events.updateMany({
+        where: {
+          order_id: orderId,
+          dedupe_key: 'HANDOVER_RECOVERY_FINISH:' + recoveryId,
+          processed_at: null,
+        },
+        data: { processed_at: now },
+      });
+    });
   }
 
   async findScrapTarget(exceptionId: string): Promise<FinalQcTarget> {
@@ -1315,6 +1610,15 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
         select: { id: true },
       });
       if (input.result === 'PASS') {
+        const recovery = await activeHandoverRecovery(tx, target.orderId);
+        if (recovery)
+          await tx.fulfillment_events.updateMany({
+            where: {
+              dedupe_key: 'HANDOVER_RECOVERY_FINISH:' + recovery.id,
+              processed_at: null,
+            },
+            data: { due_at: new Date() },
+          });
         await tx.production_attempts.update({
           where: { id: target.attemptId },
           data: { status: 'COMPLETED', completed_at: new Date() },
@@ -1435,12 +1739,16 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     });
   }
 
-  beginRemake(
+  async beginRemake(
     input: FinalQcDispositionInput,
     target: FinalQcTarget,
     sourceWorkOrderId: string,
     canCreate: boolean,
   ): Promise<RemakeDecision> {
+    if (await this.isHandoverRecoveryRing(target))
+      throw new ConflictException(
+        'Remake is unavailable for handover recovery',
+      );
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('production-lock:' || ${target.orderId}::uuid::text, 0))`;
       await this.lockAttempt(tx, target.attemptId);
@@ -1580,11 +1888,13 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     return result;
   }
 
-  beginScrap(
+  async beginScrap(
     input: ScrapFinalQcInput,
     target: FinalQcTarget,
     canCreate: boolean,
   ): Promise<ScrapDecision> {
+    if (await this.isHandoverRecoveryRing(target))
+      throw new ConflictException('Scrap is unavailable for handover recovery');
     return this.prisma.$transaction(async (tx) => {
       await this.lockAttempt(tx, target.attemptId);
       const candidate = await this.getCandidate(tx, target.attemptId, target);
@@ -1852,7 +2162,38 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
   async getProof(
     orderId: string,
     finalConfirmationId: string,
+    recoveryId?: string,
+    purpose?: 'BEGIN_HANDOVER_RECOVERY',
   ): Promise<GetOrderFinalQcProofResponse> {
+    const recovery = await activeHandoverRecovery(this.prisma, orderId);
+    const stored =
+      recovery && readHandoverRecoveryPayload(recovery.payload_json);
+    const scope =
+      stored?.finalConfirmationId === finalConfirmationId ? stored : undefined;
+    if (purpose === 'BEGIN_HANDOVER_RECOVERY') {
+      if (!recovery || !scope || recoveryId !== recovery.id)
+        return { ready: false };
+      const approvals = await this.prisma.production_exceptions.count({
+        where: {
+          id: {
+            in: scope?.targets.map(({ exceptionId }) => exceptionId) ?? [],
+          },
+          exception_type: HANDOVER_DAMAGE_EXCEPTION,
+          status: 'RESOLVED',
+          work_order_step_id: { not: null },
+        },
+      });
+      return {
+        ready: false,
+        recoveryId: recovery.id,
+        recoveryApproved: approvals > 0,
+      };
+    }
+    if (
+      recovery ? !scope || recoveryId !== recovery.id : recoveryId !== undefined
+    )
+      return { ready: false, ...(recovery && { recoveryId: recovery.id }) };
+
     const candidates = await this.prisma.$queryRaw<Candidate[]>`
       ${CANDIDATES} AND lock.order_id = ${orderId}::uuid
         AND lock.final_confirmation_id = ${finalConfirmationId}::uuid
@@ -1878,6 +2219,45 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     const lockId = candidates[0]?.lock_id;
     if (!lockId || candidates.length > 2 || items.length !== candidates.length)
       return { ready: false };
+
+    if (recovery && scope) {
+      const outcomes = await this.prisma.production_exceptions.findMany({
+        where: {
+          id: { in: scope.targets.map(({ exceptionId }) => exceptionId) },
+          exception_type: HANDOVER_DAMAGE_EXCEPTION,
+          status: 'RESOLVED',
+        },
+      });
+      for (const target of scope.targets) {
+        const item = items.find(
+          ({ ringItemId, ringItemVersionId }) =>
+            ringItemId === target.ringItemId &&
+            ringItemVersionId === target.ringItemVersionId,
+        );
+        const resolution = outcomes.find(({ id }) => id === target.exceptionId);
+        if (!item || !resolution)
+          return { ready: false, recoveryId: recovery.id };
+        if (resolution.work_order_step_id) {
+          const source = await this.prisma.work_orders.findUnique({
+            where: { work_order_no: REWORK_NUMBER_PREFIX + resolution.id },
+            select: { id: true, production_attempt_id: true },
+          });
+          const candidate = candidates.find(
+            ({ ring_item_id }) => ring_item_id === item.ringItemId,
+          );
+          if (
+            !source ||
+            item.qcResultId === target.priorQcId ||
+            !candidate?.work_order_path?.includes(source.id) ||
+            candidate.attempt_id !== source.production_attempt_id
+          )
+            return { ready: false, recoveryId: recovery.id };
+        } else if (item.qcResultId !== target.priorQcId)
+          return { ready: false, recoveryId: recovery.id };
+      }
+      const stillActive = await activeHandoverRecovery(this.prisma, orderId);
+      if (stillActive?.id !== recovery.id) return { ready: false };
+    }
     const roots = candidates.flatMap(
       (candidate) => candidate.work_order_path?.[0] ?? [],
     );
@@ -1895,6 +2275,7 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     });
     return {
       ready: true,
+      recoveryId: recovery?.id,
       lockId,
       items: items.map((item, index) => {
         const step = gemstoneSteps.find(

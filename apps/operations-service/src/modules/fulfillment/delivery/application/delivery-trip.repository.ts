@@ -1,5 +1,6 @@
 import type {
   ActOnOwnDeliveryTripRequest,
+  ActOnManagedDeliveryTripRequest,
   DeliveryCustodyResponse,
   DeliveryManifestStop,
   DeliveryTripSummary,
@@ -39,6 +40,7 @@ export interface DeliveryTripRepository {
     input: PublishDeliveryTrip & { reason?: string },
   ): Promise<DeliveryTripSummary>;
   recordCustody(input: RecordDeliveryCustody): Promise<DeliveryCustodyResponse>;
+  actAsManager(input: ManagedDeliveryTrip): Promise<DeliveryTripSummary>;
   actAsShipper(input: ActAsShipper): Promise<DeliveryTripSummary>;
 }
 
@@ -91,4 +93,11 @@ export interface SetDraftTripManifest {
   readonly actorId: string;
   readonly stops: readonly DeliveryManifestStop[];
   readonly automatic?: boolean;
+}
+
+export interface ManagedDeliveryTrip extends Omit<
+  ActOnManagedDeliveryTripRequest,
+  'actor'
+> {
+  readonly actorId: string;
 }

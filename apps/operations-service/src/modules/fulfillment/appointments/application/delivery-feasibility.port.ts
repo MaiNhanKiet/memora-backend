@@ -34,6 +34,10 @@ export interface DeliveryFeasibility {
     tripCapacities: readonly number[],
   ): Promise<boolean>;
   canFollow(stops: readonly DeliveryRoutingStop[]): Promise<boolean>;
+  estimate(
+    stops: readonly DeliveryPoint[],
+    origin?: DeliveryPoint,
+  ): Promise<number[]>;
   plan(
     points: readonly DeliveryPoint[],
     tripCapacities: readonly number[],

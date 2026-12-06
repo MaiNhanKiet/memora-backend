@@ -1,3 +1,7 @@
+import {
+  activeHandoverRecovery,
+  readHandoverRecoveryPayload,
+} from '../../../fulfillment/handover/infrastructure/handover-recovery-events';
 import type { ClaimExecutionContext } from '@app/contracts';
 import {
   verifyLaserProfile,
@@ -1701,6 +1705,8 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       select: {
         order_id: true,
         ring_item_id: true,
+        production_attempt_id: true,
+        work_order_no: true,
         started_at: true,
         production_packages: {
           select: {
@@ -1711,7 +1717,32 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       },
     });
     if (!work?.production_packages) return null;
+    const active = work.work_order_no.startsWith(REWORK_NUMBER_PREFIX)
+      ? await activeHandoverRecovery(this.prisma, work.order_id)
+      : undefined;
+    const scope = active && readHandoverRecoveryPayload(active.payload_json);
+    const item = scope?.targets.find(
+      (target) =>
+        target.ringItemId === work.ring_item_id &&
+        target.ringItemVersionId ===
+          work.production_packages?.ring_item_version_id,
+    );
+    const handoverRecovery = Boolean(
+      item &&
+      scope?.finalConfirmationId ===
+        work.production_packages.design_locks.final_confirmation_id &&
+      (await this.prisma.production_exceptions.findFirst({
+        where: {
+          id: item.exceptionId,
+          production_attempt_id: work.production_attempt_id,
+          status: 'RESOLVED',
+          work_order_step_id: { not: null },
+        },
+        select: { id: true },
+      })),
+    );
     return {
+      handoverRecovery,
       orderId: work.order_id,
       finalConfirmationId:
         work.production_packages.design_locks.final_confirmation_id,

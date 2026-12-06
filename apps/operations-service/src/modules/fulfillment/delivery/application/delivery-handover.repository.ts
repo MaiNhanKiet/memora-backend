@@ -19,6 +19,7 @@ export interface DeliverySession {
   status: string;
   deliveryStatus: string;
   tripStatus: string;
+  tripId: string;
   scheduledDate: string;
   attemptNo: number;
   expiresAt: Date;

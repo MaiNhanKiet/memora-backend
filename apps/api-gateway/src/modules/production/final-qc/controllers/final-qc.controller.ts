@@ -135,6 +135,28 @@ export class FinalQcController {
     @Param('exceptionId', ParseUUIDPipe) exceptionId: string,
     @Body() body: ResolveProductionExceptionDto,
   ) {
+    if (body.decision === 'PROCEED' || body.decision === 'REWORK') {
+      if (
+        !body.requestId ||
+        body.certifiedStoneDecisions !== undefined ||
+        (body.decision === 'REWORK' ? !body.stepId : body.stepId !== undefined)
+      )
+        throw new BadRequestException(
+          'Supply a request ID and a step only for REWORK',
+        );
+      return this.client.resolveProductionException({
+        actor: toVerifiedActor(user),
+        exceptionId,
+        decision: body.decision,
+        reason: body.reason,
+        requestId: body.requestId,
+        stepId: body.stepId,
+      });
+    }
+    if (body.requestId !== undefined || body.stepId !== undefined)
+      throw new BadRequestException(
+        'These fields apply to handover recovery decisions',
+      );
     if (body.decision === 'RESUME') {
       if (body.certifiedStoneDecisions !== undefined) {
         throw new BadRequestException(

@@ -1,5 +1,6 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { FinalQcUseCases } from '../../../production/final-qc/application/final-qc.use-cases';
 import { PickupCalendar } from './pickup-calendar';
 import type {
   EnqueueNotificationRequest,
@@ -19,6 +20,11 @@ import {
   type PickupNotificationDelivery,
 } from './pickup-notification-delivery.port';
 
+import {
+  DELIVERY_FEASIBILITY,
+  type DeliveryFeasibility,
+} from './delivery-feasibility.port';
+
 @Injectable()
 export class ProcessPickupNotificationUseCase {
   constructor(
@@ -29,6 +35,8 @@ export class ProcessPickupNotificationUseCase {
     @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     private readonly config: ConfigService,
     private readonly calendar: PickupCalendar,
+    @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
+    private readonly finalQc: FinalQcUseCases,
   ) {}
 
   get configured() {
@@ -36,6 +44,30 @@ export class ProcessPickupNotificationUseCase {
   }
 
   async process(event: PickupEmailEvent, now = new Date()) {
+    if (
+      event.eventType === 'HANDOVER_RECOVERY_BEGIN' ||
+      event.eventType === 'HANDOVER_RECOVERY_FINISH'
+    ) {
+      const { recoveryId, finalConfirmationId, orderId } = event;
+      if (!recoveryId || !finalConfirmationId)
+        return this.repository.finish(event, now);
+      const phase =
+        event.eventType === 'HANDOVER_RECOVERY_BEGIN' ? 'BEGIN' : 'FINISH';
+      if (
+        phase === 'FINISH' &&
+        (await this.repository.isHandoverRecoveryStartPending(recoveryId))
+      )
+        return this.repository.defer(event, new Date(now.getTime() + 60_000));
+      if (
+        await this.finalQc.synchronizeHandoverRecovery(
+          { orderId, finalConfirmationId, recoveryId },
+          phase,
+        )
+      )
+        return this.repository.finish(event, now);
+      return this.repository.defer(event, new Date(now.getTime() + 5 * 60_000));
+    }
+
     if (event.eventType === 'SHIPPER_TRIP_PUBLISHED') {
       const { tripId, shipperUserId, tripDate } = event;
       if (
@@ -49,6 +81,36 @@ export class ProcessPickupNotificationUseCase {
           shipperUserId,
           date: tripDate,
         });
+      return this.repository.finish(event, now);
+    }
+
+    if (event.eventType === 'DELIVERY_ETA_RECALCULATE') {
+      const route = await this.repository.getEtaRoute(event);
+      if (route?.stops.length) {
+        const travel = await this.routes.estimate(
+          route.stops.map((stop) => stop.point),
+          route.origin,
+        );
+        const departed = Math.max(
+          now.getTime(),
+          (event.createdAt ?? now).getTime() +
+            (event.delayMinutes ?? 0) * 60_000,
+        );
+        let waitTime = 0;
+        await this.repository.saveEta(
+          event,
+          route.stops.slice(0, travel.length).map((stop, index) => {
+            const arrival = departed + travel[index] * 1000 + waitTime;
+            const wait = Math.max(
+              0,
+              (stop.windowStart?.getTime() ?? arrival) - arrival,
+            );
+            waitTime += wait;
+            return { ...stop, estimatedArrivalAt: new Date(arrival + wait) };
+          }),
+          now,
+        );
+      }
       return this.repository.finish(event, now);
     }
     const order = await this.orders.getContext(event.orderId);
@@ -78,6 +140,8 @@ export class ProcessPickupNotificationUseCase {
             'DELIVERY_FAILED_EMAIL',
             'DELIVERY_REBOOK_EMAIL',
             'DELIVERY_DEPARTED_EMAIL',
+            'DELIVERY_ETA_NEAR',
+            'DELIVERY_ETA_CHANGED',
           ].includes(event.eventType)
         )) ||
       ['CANCELLED', 'EXPIRED_UNPAID'].includes(order.status)
@@ -151,6 +215,41 @@ export class ProcessPickupNotificationUseCase {
     }
     const message = this.base(event, order);
     if (!message) return wait(30);
+
+    if (
+      event.eventType === 'DELIVERY_ETA_NEAR' ||
+      event.eventType === 'DELIVERY_ETA_CHANGED'
+    ) {
+      const arrival = await this.repository.getCurrentEta(event);
+      const minutes = arrival && (arrival.getTime() - now.getTime()) / 60_000;
+      if (
+        !event.stopId ||
+        !arrival ||
+        minutes === undefined ||
+        minutes <= 0 ||
+        (event.eventType === 'DELIVERY_ETA_NEAR' &&
+          (minutes < 30 || minutes > 60))
+      )
+        return stop();
+      await this.delivery.enqueue({
+        ...message,
+        dedupeKey:
+          event.eventType === 'DELIVERY_ETA_NEAR'
+            ? 'DELIVERY_ETA_NEAR:' + event.stopId
+            : (event.dedupeKey ?? event.id),
+        notificationType: event.eventType,
+        variables: {
+          orderCode,
+          actionPath: variables.actionPath,
+          estimatedArrival: new Intl.DateTimeFormat('vi-VN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'Asia/Ho_Chi_Minh',
+          }).format(arrival),
+        },
+      });
+      return stop();
+    }
     if (event.eventType === 'DELIVERY_DEPARTED_EMAIL') {
       if (
         !event.deliveryId ||
@@ -170,7 +269,7 @@ export class ProcessPickupNotificationUseCase {
       if (!event.deliveryId) return stop();
       const notice = await this.delivery.enqueue({
         ...message,
-        dedupeKey: event.eventType + ':' + event.deliveryId,
+        dedupeKey: event.dedupeKey ?? event.eventType + ':' + event.deliveryId,
         notificationType: 'DELIVERY_REBOOK',
         variables: { orderCode, actionPath: variables.actionPath },
       });
@@ -207,11 +306,7 @@ export class ProcessPickupNotificationUseCase {
       if (
         event.eventType === 'DELIVERY_REMINDER_D1' &&
         (!event.timeWindow ||
-          !event.tripId ||
-          !(await this.repository.isTripPublished(event.tripId)) ||
-          new Date(Date.parse(this.calendar.localDay(now)) + 86_400_000)
-            .toISOString()
-            .slice(0, 10) !== date)
+          !(await this.repository.isDeliveryWindowCurrent(event)))
       )
         return stop();
       if (
@@ -221,7 +316,7 @@ export class ProcessPickupNotificationUseCase {
           .slice(0, 10) !== date
       )
         return stop();
-      await this.delivery.enqueue({
+      const notice = await this.delivery.enqueue({
         ...message,
         dedupeKey:
           event.dedupeKey ?? event.eventType + ':' + event.appointmentId,
@@ -233,6 +328,17 @@ export class ProcessPickupNotificationUseCase {
           ...(event.timeWindow && { timeWindow: event.timeWindow }),
         },
       });
+      if (event.eventType === 'DELIVERY_REMINDER_D1') {
+        const status = await this.delivery.status(
+          notice.notificationId,
+          order.orderId,
+        );
+        if (status.status === 'FAILED')
+          return this.repository.markDeliveryWindowFailed(event, now);
+        const sentAt = status.sentAt && new Date(status.sentAt);
+        if (!sentAt || !Number.isFinite(sentAt.getTime())) return wait(2);
+        return this.repository.markDeliveryWindowSent(event, sentAt);
+      }
       return stop();
     }
     if (

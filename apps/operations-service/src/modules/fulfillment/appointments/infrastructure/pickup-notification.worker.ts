@@ -26,7 +26,7 @@ export class PickupNotificationWorker
   ) {}
 
   onApplicationBootstrap() {
-    if (this.processor.configured) this.schedule(0);
+    this.schedule(0);
   }
 
   onModuleDestroy() {
@@ -45,13 +45,14 @@ export class PickupNotificationWorker
       const jobs = await this.repository.claimDue(
         now,
         new Date(now.getTime() + 5 * 60_000),
+        this.processor.configured,
       );
       for (const job of jobs) {
         if (this.stopped) break;
         try {
           await this.processor.process(job);
         } catch (error: unknown) {
-          this.logger.warn('Pickup email will be retried', {
+          this.logger.warn('Fulfillment task will be retried', {
             orderId: job.orderId,
             eventType: job.eventType,
             errorType: error instanceof Error ? error.name : 'unknown',

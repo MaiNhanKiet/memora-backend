@@ -16,6 +16,7 @@ import {
   type DeliveryPickupFallbackRequest,
   type GetSoldRingEntitlementContextRequest,
   type GetOrderDeliveryContextRequest,
+  type BeginHandoverRecoveryRequest,
   type MarkOrderReadyForHandoverRequest,
   type MarkOrderProductionStartedRequest,
 } from '@app/contracts';
@@ -78,6 +79,12 @@ export class CommerceOrderMilestonesClient implements OrderMilestones {
   markProductionStarted(request: MarkOrderProductionStartedRequest) {
     return this.call(ORDER_TRANSITION_TIMEOUT_MS, (service, metadata) =>
       service.markOrderProductionStarted(request, metadata),
+    );
+  }
+
+  beginRecovery(request: BeginHandoverRecoveryRequest) {
+    return this.call(ORDER_TRANSITION_TIMEOUT_MS, (service, metadata) =>
+      service.beginHandoverRecovery(request, metadata),
     );
   }
 

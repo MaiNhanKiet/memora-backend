@@ -73,6 +73,7 @@ describe('MaintenanceUseCases', () => {
     getSoldRingEntitlements: jest.fn(),
     getProductionContext: jest.fn(),
     markProductionStarted: jest.fn(),
+    beginRecovery: jest.fn(),
     markReady: jest.fn(),
     complete: jest.fn(),
   };

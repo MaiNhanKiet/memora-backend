@@ -17,16 +17,26 @@ import {
   MinLength,
   Min,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   DELIVERY_CUSTODY_ACTIONS,
   DELIVERY_FAILURE_REASONS,
+  DELIVERY_DISPATCH_ISSUES,
+  MANAGED_DELIVERY_TRIP_ACTIONS,
   DELIVERY_PACKAGE_CONDITIONS,
   SHIPPER_TRIP_ACTIONS,
   type ActOnOwnDeliveryTripRequest,
   type RecordDeliveryCustodyRequest,
   type ReportDeliveryFailedRequest,
 } from '@app/contracts';
+
+const MANIFEST_ACTIONS = [
+  'SET_MANIFEST',
+  'PUBLISH',
+  'CLOSE',
+  'CANCEL',
+  ...MANAGED_DELIVERY_TRIP_ACTIONS,
+] as const;
 
 const DATE_PATTERN = /^(?!0000)\d{4}-\d{2}-\d{2}$/;
 
@@ -90,6 +100,15 @@ export class DeliveryTripStopDto {
 
   @ApiPropertyOptional({ format: 'date-time' })
   windowEnd?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  estimatedArrivalAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  etaUpdatedAt?: string;
+
+  @ApiPropertyOptional({ enum: ['PENDING', 'SENT', 'FAILED'] })
+  windowEmailStatus?: string;
 }
 
 export class DeliveryPreviewStopDto {
@@ -108,6 +127,38 @@ export class DeliveryTripPreviewDto {
   stops!: DeliveryPreviewStopDto[];
   @ApiProperty({ type: [String] })
   unplannedOrderIds!: string[];
+}
+
+export class DeliveryTripIncidentDto {
+  @ApiProperty({ format: 'uuid' })
+  incidentId!: string;
+
+  @ApiProperty()
+  type!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  deliveryId?: string;
+
+  @ApiPropertyOptional()
+  reason?: string;
+
+  @ApiProperty({ format: 'date-time' })
+  reportedAt!: string;
+
+  @ApiPropertyOptional()
+  evidenceUrl?: string;
+
+  @ApiPropertyOptional({ enum: DELIVERY_DISPATCH_ISSUES })
+  issueCode?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  recoveryId?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  productionExceptionIds?: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  ringItemIds?: string[];
 }
 
 export class DeliveryTripDto {
@@ -135,6 +186,9 @@ export class DeliveryTripDto {
   stops!: DeliveryTripStopDto[];
   @ApiPropertyOptional({ type: DeliveryTripPreviewDto })
   preview?: DeliveryTripPreviewDto;
+
+  @ApiPropertyOptional({ type: [DeliveryTripIncidentDto] })
+  incidents?: DeliveryTripIncidentDto[];
 }
 
 export class DeliveryTripsDto {
@@ -159,9 +213,24 @@ export class DeliveryManifestStopDto {
 }
 
 export class DeliveryManifestActionDto {
-  @ApiProperty({ enum: ['SET_MANIFEST', 'PUBLISH', 'CLOSE', 'CANCEL'] })
-  @IsIn(['SET_MANIFEST', 'PUBLISH', 'CLOSE', 'CANCEL'])
-  action!: 'SET_MANIFEST' | 'PUBLISH' | 'CLOSE' | 'CANCEL';
+  @ApiProperty({ enum: MANIFEST_ACTIONS })
+  @IsIn(MANIFEST_ACTIONS)
+  action!: (typeof MANIFEST_ACTIONS)[number];
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  deliveryId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  incidentId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  chooseNewDate?: boolean;
 
   @ApiPropertyOptional({ maxLength: 1000 })
   @IsOptional()
@@ -206,6 +275,13 @@ export class OwnDeliveryTripActionDto {
   @IsIn(SHIPPER_TRIP_ACTIONS)
   action!: ActOnOwnDeliveryTripRequest['action'];
 
+  @ApiPropertyOptional({ minimum: 1, maximum: 360 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(360)
+  delayMinutes?: number;
+
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   requestId!: string;
@@ -234,6 +310,7 @@ export class DeliveryCustodyDto {
   @ApiProperty({ minimum: 1 })
   @IsInt()
   @Min(1)
+  @Type(() => Number)
   expectedRevision!: number;
 
   @ApiProperty()
@@ -247,17 +324,54 @@ export class DeliveryCustodyDto {
   @ApiProperty({ enum: DELIVERY_PACKAGE_CONDITIONS })
   @IsIn(DELIVERY_PACKAGE_CONDITIONS)
   condition!: RecordDeliveryCustodyRequest['condition'];
+
+  @ApiPropertyOptional({ enum: DELIVERY_DISPATCH_ISSUES })
+  @IsOptional()
+  @IsIn(DELIVERY_DISPATCH_ISSUES)
+  issueCode?: RecordDeliveryCustodyRequest['issueCode'];
+
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
+
+  @ApiPropertyOptional({ type: [String], maxItems: 2 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(2)
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? [value] : value,
+  )
+  @IsUUID(undefined, { each: true })
+  ringItemIds?: string[];
 }
 
 export class DeliveryCustodyResultDto {
   @ApiProperty({ format: 'uuid' })
   deliveryId!: string;
 
-  @ApiProperty({ enum: ['READY_FOR_PICKUP', 'PICKED_UP', 'RETURNED_TO_STORE'] })
+  @ApiProperty({
+    enum: [
+      'READY_FOR_PICKUP',
+      'PICKED_UP',
+      'RETURNED_TO_STORE',
+      'DISPATCH_EXCEPTION_RECORDED',
+    ],
+  })
   status!: string;
 
   @ApiProperty({ format: 'date-time' })
   recordedAt!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  exceptionId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  recoveryId?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  productionExceptionIds?: string[];
 }
 
 export class VerifyDeliveryRecipientDto {

@@ -18,7 +18,7 @@ import {
   type GetWorkOrderStartProofRequest,
   type CompleteOrderAfterHandoverRequest,
   type FulfillmentServiceClient,
-  type MarkOrderReadyForHandoverRequest,
+  type GetOrderFinalQcProofRequest,
   type ProductionServiceClient,
 } from '@app/contracts';
 import { OPERATIONS_GRPC } from '../../../shared/operations-grpc/operations-grpc.module';
@@ -34,7 +34,7 @@ export class GrpcOperationsOrderProofs
     private readonly operations: OutboundGrpcConnection,
   ) {}
 
-  getFinalQc(request: MarkOrderReadyForHandoverRequest) {
+  getFinalQc(request: GetOrderFinalQcProofRequest) {
     return this.call((operations, metadata) =>
       operations
         .service<ProductionServiceClient>(PRODUCTION_SERVICE_NAME)

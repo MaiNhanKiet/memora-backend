@@ -272,6 +272,7 @@ export interface WorkOrderRepository {
     ringItemId: string;
     ringItemVersionId: string;
     started: boolean;
+    handoverRecovery: boolean;
   } | null>;
   start(
     workOrderId: string,

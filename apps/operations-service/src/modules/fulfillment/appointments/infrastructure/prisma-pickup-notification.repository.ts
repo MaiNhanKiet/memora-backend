@@ -4,29 +4,47 @@ import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import {
   PICKUP_EMAIL_TYPES,
   type PickupEmailEvent,
+  type DeliveryEtaStop,
   type PickupNotificationRepository,
 } from '../application/pickup-notification.repository';
+
+import { readDeliveryPoint } from '../application/delivery-feasibility.port';
 
 @Injectable()
 export class PrismaPickupNotificationRepository implements PickupNotificationRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  claimDue(now: Date, retryAt: Date) {
+  claimDue(now: Date, retryAt: Date, emailConfigured = true) {
+    const types = emailConfigured
+      ? PICKUP_EMAIL_TYPES
+      : PICKUP_EMAIL_TYPES.filter(
+          (type) =>
+            type.startsWith('HANDOVER_RECOVERY_') ||
+            type === 'DELIVERY_ETA_RECALCULATE',
+        );
     return this.prisma.$queryRaw<PickupEmailEvent[]>`
       WITH due AS (
         SELECT id FROM fulfillment.fulfillment_events
         WHERE processed_at IS NULL AND due_at <= ${now}
-          AND event_type IN (${Prisma.join(PICKUP_EMAIL_TYPES)})
+          AND event_type IN (${Prisma.join(types)})
         ORDER BY due_at, id LIMIT 20 FOR UPDATE SKIP LOCKED
       )
       UPDATE fulfillment.fulfillment_events e SET due_at = ${retryAt}
       FROM due WHERE e.id = due.id
       RETURNING e.id, e.order_id AS "orderId", e.event_type AS "eventType",
         e.payload_json->>'claimId' AS "claimId", e.appointment_id AS "appointmentId",
-        e.payload_json->>'timeWindow' AS "timeWindow", e.delivery_id AS "deliveryId",
+        e.payload_json->>'timeWindow' AS "timeWindow", COALESCE(e.delivery_id::text, e.payload_json->>'deliveryId') AS "deliveryId",
         e.dedupe_key AS "dedupeKey", e.payload_json->>'tripId' AS "tripId",
-        e.payload_json->>'shipperUserId' AS "shipperUserId", e.payload_json->>'tripDate' AS "tripDate"
+        e.payload_json->>'stopId' AS "stopId", e.created_at AS "createdAt", e.payload_json->>'recoveryId' AS "recoveryId", e.payload_json->>'finalConfirmationId' AS "finalConfirmationId", (e.payload_json->>'delayMinutes')::int AS "delayMinutes", e.payload_json->>'shipperUserId' AS "shipperUserId", e.payload_json->>'tripDate' AS "tripDate"
     `;
+  }
+
+  async isHandoverRecoveryStartPending(recoveryId: string) {
+    const start = await this.prisma.fulfillment_events.findUnique({
+      where: { dedupe_key: 'HANDOVER_RECOVERY_BEGIN:' + recoveryId },
+      select: { processed_at: true },
+    });
+    return Boolean(start && !start.processed_at);
   }
 
   async defer(event: PickupEmailEvent, dueAt: Date): Promise<void> {
@@ -91,6 +109,327 @@ export class PrismaPickupNotificationRepository implements PickupNotificationRep
         select: { id: true },
       }),
     );
+  }
+
+  async isDeliveryWindowCurrent(event: PickupEmailEvent) {
+    if (!event.tripId) return false;
+    return Boolean(
+      await this.prisma.delivery_trip_stops.findFirst({
+        where: {
+          ...(event.stopId && { id: event.stopId }),
+          trip_id: event.tripId,
+          removed_at: null,
+          trip: { status: { in: ['DRAFT', 'PUBLISHED', 'IN_PROGRESS'] } },
+          delivery: {
+            order_id: event.orderId,
+            status: {
+              in: [
+                'ASSIGNED',
+                'READY_FOR_PICKUP',
+                'PICKED_UP',
+                'OUT_FOR_DELIVERY',
+              ],
+            },
+          },
+        },
+        select: { id: true },
+      }),
+    );
+  }
+
+  async markDeliveryWindowSent(event: PickupEmailEvent, sentAt: Date) {
+    const processed = new Date();
+    await this.prisma.$executeRaw`
+      UPDATE fulfillment.fulfillment_events
+      SET processed_at = ${processed}, payload_json = payload_json || jsonb_build_object('sentAt', ${sentAt.toISOString()}::text)
+      WHERE id = ${event.id}::uuid AND processed_at IS NULL
+    `;
+  }
+
+  async markDeliveryWindowFailed(event: PickupEmailEvent, now: Date) {
+    await this.prisma
+      .$executeRaw`UPDATE fulfillment.fulfillment_events SET processed_at = ${now},
+      payload_json = payload_json || jsonb_build_object('emailFailed', true)
+      WHERE id = ${event.id}::uuid AND processed_at IS NULL`;
+  }
+
+  async getEtaRoute(event: PickupEmailEvent) {
+    if (
+      !event.tripId ||
+      !(await this.isCurrentEtaSource(this.prisma, event.tripId, event.id))
+    )
+      return undefined;
+    const trip = await this.prisma.delivery_trips.findFirst({
+      where: { id: event.tripId, status: 'IN_PROGRESS' },
+      include: {
+        stops: {
+          where: { removed_at: null },
+          orderBy: { stop_sequence: 'asc' },
+          include: { delivery: true },
+        },
+      },
+    });
+    if (!trip) return undefined;
+    const served = trip.stops
+      .filter(
+        ({ delivery }) =>
+          delivery.delivered_at ||
+          (delivery.failed_at &&
+            [
+              'RECIPIENT_ABSENT',
+              'RECIPIENT_REFUSED',
+              'RECIPIENT_UNREACHABLE',
+              'QR_NOT_VERIFIED',
+            ].includes(delivery.failure_reason ?? '')),
+      )
+      .sort(
+        (a, b) =>
+          ((b.delivery.delivered_at ?? b.delivery.failed_at)?.getTime() ?? 0) -
+          ((a.delivery.delivered_at ?? a.delivery.failed_at)?.getTime() ?? 0),
+      )[0];
+    const appointments = await this.prisma.appointments.findMany({
+      where: {
+        order_id: { in: trip.stops.map(({ delivery }) => delivery.order_id) },
+        mode: 'DELIVERY',
+        status: { in: ['SCHEDULED', 'COMPLETED'] },
+        scheduled_date: trip.trip_date,
+      },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    });
+    const origin =
+      served &&
+      readDeliveryPoint(
+        appointments.find(
+          ({ order_id }) => order_id === served.delivery.order_id,
+        )?.delivery_snapshot_json,
+      );
+    if (served && !origin) return undefined;
+    const stops: DeliveryEtaStop[] = [];
+    const clockAt = (time: Date | null) =>
+      time
+        ? new Date(
+            trip.trip_date.toISOString().slice(0, 10) +
+              'T' +
+              time.toISOString().slice(11, 19) +
+              '+07:00',
+          )
+        : undefined;
+    for (const stop of trip.stops) {
+      if (stop.delivery.status !== 'OUT_FOR_DELIVERY') continue;
+      const appointment = appointments.find(
+        (slot) =>
+          slot.order_id === stop.delivery.order_id &&
+          slot.status === 'SCHEDULED',
+      );
+      const point = readDeliveryPoint(appointment?.delivery_snapshot_json);
+      if (!appointment || !point) break;
+      stops.push({
+        stopId: stop.id,
+        deliveryId: stop.delivery_id,
+        orderId: stop.delivery.order_id,
+        appointmentId: appointment.id,
+        point,
+        windowStart:
+          stop.window_start ??
+          clockAt(stop.delivery.delivery_window_start) ??
+          new Date(
+            trip.trip_date.toISOString().slice(0, 10) + 'T09:00:00+07:00',
+          ),
+        windowEnd:
+          stop.window_end ??
+          clockAt(stop.delivery.delivery_window_end) ??
+          new Date(
+            trip.trip_date.toISOString().slice(0, 10) + 'T18:00:00+07:00',
+          ),
+      });
+    }
+    return { origin, stops };
+  }
+
+  async saveEta(
+    event: PickupEmailEvent,
+    stops: readonly DeliveryEtaStop[],
+    now: Date,
+  ) {
+    const tripId = event.tripId;
+    if (!tripId) return;
+    await this.prisma.$transaction(async (tx) => {
+      const [trip] = await tx.$queryRaw<
+        { status: string }[]
+      >`SELECT status FROM fulfillment.delivery_trips WHERE id = ${tripId}::uuid FOR UPDATE`;
+      if (
+        trip?.status !== 'IN_PROGRESS' ||
+        !(await this.isCurrentEtaSource(tx, tripId, event.id))
+      )
+        return;
+      for (const stop of stops) {
+        if (
+          !stop.estimatedArrivalAt ||
+          !(await this.isActiveEtaStop(
+            tx,
+            tripId,
+            stop.stopId,
+            stop.deliveryId,
+            stop.appointmentId,
+          ))
+        )
+          continue;
+        const arrival = stop.estimatedArrivalAt;
+        const payload = {
+          tripId,
+          stopId: stop.stopId,
+          deliveryId: stop.deliveryId,
+          sourceId: event.id,
+          estimatedArrivalAt: arrival.toISOString(),
+        };
+        const key = [stop.stopId, event.id].join(':');
+        const previous = await tx.fulfillment_events.findFirst({
+          where: {
+            appointment_id: stop.appointmentId,
+            event_type: 'DELIVERY_ETA',
+            payload_json: { path: ['stopId'], equals: stop.stopId },
+          },
+          orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+          select: { payload_json: true },
+        });
+        const saved = previous?.payload_json;
+        const oldArrival =
+          saved &&
+          typeof saved === 'object' &&
+          !Array.isArray(saved) &&
+          typeof saved.estimatedArrivalAt === 'string'
+            ? Date.parse(saved.estimatedArrivalAt)
+            : NaN;
+        const changed =
+          Number.isFinite(oldArrival) &&
+          Math.abs(arrival.getTime() - oldArrival) >= 5 * 60_000;
+
+        const owner = {
+          order_id: stop.orderId,
+          appointment_id: stop.appointmentId,
+        };
+        const near =
+          stop.windowEnd &&
+          arrival <= stop.windowEnd &&
+          arrival.getTime() - now.getTime() >= 30 * 60_000;
+        await tx.fulfillment_events.createMany({
+          data: [
+            {
+              ...owner,
+              event_type: 'DELIVERY_ETA',
+              dedupe_key: 'DELIVERY_ETA:' + key,
+              created_at: now,
+              processed_at: now,
+              payload_json: payload,
+            },
+
+            ...(changed
+              ? [
+                  {
+                    ...owner,
+                    event_type: 'DELIVERY_ETA_CHANGED',
+                    dedupe_key: 'DELIVERY_ETA_CHANGED:' + key,
+                    created_at: now,
+                    due_at: now,
+                    payload_json: payload,
+                  },
+                ]
+              : []),
+            ...(near
+              ? [
+                  {
+                    ...owner,
+                    event_type: 'DELIVERY_ETA_NEAR',
+                    dedupe_key: 'DELIVERY_ETA_NEAR:' + key,
+                    created_at: now,
+                    due_at: new Date(
+                      Math.max(now.getTime(), arrival.getTime() - 45 * 60_000),
+                    ),
+                    payload_json: payload,
+                  },
+                ]
+              : []),
+          ],
+          skipDuplicates: true,
+        });
+      }
+    });
+  }
+
+  async getCurrentEta(event: PickupEmailEvent) {
+    const { tripId, stopId, deliveryId, appointmentId } = event;
+    if (!tripId || !stopId || !deliveryId || !appointmentId) return undefined;
+    const [job] = await this.prisma.$queryRaw<
+      { sourceId: string; estimatedArrivalAt: string }[]
+    >`
+      SELECT payload_json->>'sourceId' AS "sourceId", payload_json->>'estimatedArrivalAt' AS "estimatedArrivalAt"
+      FROM fulfillment.fulfillment_events WHERE id = ${event.id}::uuid
+    `;
+    if (
+      !job ||
+      !(await this.isCurrentEtaSource(this.prisma, tripId, job.sourceId)) ||
+      !(await this.isActiveEtaStop(
+        this.prisma,
+        tripId,
+        stopId,
+        deliveryId,
+        appointmentId,
+      ))
+    )
+      return undefined;
+    return new Date(job.estimatedArrivalAt);
+  }
+
+  private async isCurrentEtaSource(
+    db: Prisma.TransactionClient,
+    tripId: string,
+    eventId: string,
+  ) {
+    const latest = await db.fulfillment_events.findFirst({
+      where: {
+        event_type: 'DELIVERY_ETA_RECALCULATE',
+        payload_json: { path: ['tripId'], equals: tripId },
+      },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      select: { id: true },
+    });
+    return latest?.id === eventId;
+  }
+
+  private async isActiveEtaStop(
+    db: Prisma.TransactionClient,
+    tripId: string,
+    stopId: string,
+    deliveryId: string,
+    appointmentId: string,
+  ) {
+    const [stop, appointment, incident] = await Promise.all([
+      db.delivery_trip_stops.findFirst({
+        where: {
+          id: stopId,
+          trip_id: tripId,
+          delivery_id: deliveryId,
+          removed_at: null,
+          trip: { status: 'IN_PROGRESS' },
+          delivery: { status: 'OUT_FOR_DELIVERY' },
+        },
+        select: { id: true },
+      }),
+      db.appointments.findFirst({
+        where: { id: appointmentId, status: 'SCHEDULED' },
+        select: { id: true },
+      }),
+      db.fulfillment_events.findFirst({
+        where: {
+          delivery_id: deliveryId,
+          event_type: 'DISPATCH_EXCEPTION',
+          processed_at: null,
+          payload_json: { path: ['tripId'], equals: tripId },
+        },
+        select: { id: true },
+      }),
+    ]);
+    return Boolean(stop && appointment && !incident);
   }
 
   async getDeliveryCutoff(orderId: string, appointmentId: string) {

@@ -106,6 +106,8 @@ message DeliveryAppointment {
   string payment_deadline_at = 4;
   double latitude = 5;
   double longitude = 6;
+  optional string estimated_arrival_at = 7;
+  optional string eta_updated_at = 8;
 }
 
 message ListDeliveryFollowUpsRequest {
@@ -147,6 +149,7 @@ service DeliveryService {
 }
 
 service DeliveryTripService {
+  rpc ActOnManagedDeliveryTrip (ActOnManagedDeliveryTripRequest) returns (DeliveryTripSummary);
   rpc CancelDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
   rpc CloseDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
   rpc ActOnOwnDeliveryTrip (ActOnOwnDeliveryTripRequest) returns (DeliveryTripSummary);
@@ -155,6 +158,18 @@ service DeliveryTripService {
   rpc ListOwnDeliveryTrips (ListDeliveryTripsRequest) returns (ListDeliveryTripsResponse);
   rpc SetDraftDeliveryTrip (SetDraftDeliveryTripRequest) returns (DeliveryTripSummary);
   rpc SetDeliveryTripManifest (SetDeliveryTripManifestRequest) returns (DeliveryTripSummary);
+}
+
+message ActOnManagedDeliveryTripRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string trip_id = 2;
+  string request_id = 3;
+  int32 expected_revision = 4;
+  string action = 5;
+  optional string reason = 6;
+  optional string delivery_id = 7;
+  optional string incident_id = 8;
+  optional bool choose_new_date = 9;
 }
 
 message DeliveryTripRevisionRequest {
@@ -174,6 +189,12 @@ message RecordDeliveryCustodyRequest {
   string package_code = 6;
   string seal_code = 7;
   string condition = 8;
+  optional string issue_code = 9;
+  optional string note = 10;
+  repeated string ring_item_ids = 11;
+  optional bytes evidence_bytes = 12;
+  optional string evidence_content_type = 13;
+  optional string reporter_scope = 14;
 }
 
 message VerifyDeliveryRecipientRequest {
@@ -237,6 +258,9 @@ message DeliveryCustodyResponse {
   string delivery_id = 1;
   string status = 2;
   string recorded_at = 3;
+  optional string exception_id = 4;
+  optional string recovery_id = 5;
+  repeated string production_exception_ids = 6;
 }
 
 message ActOnOwnDeliveryTripRequest {
@@ -246,6 +270,7 @@ message ActOnOwnDeliveryTripRequest {
   int32 expected_revision = 4;
   string action = 5;
   optional string reason = 6;
+  optional uint32 delay_minutes = 7;
 }
 
 message ListDeliveryTripsRequest {
@@ -276,6 +301,20 @@ message DeliveryTripSummary {
   uint32 revision = 6;
   repeated DeliveryTripStopSummary stops = 7;
   DeliveryTripPreview preview = 8;
+  repeated DeliveryTripIncident incidents = 9;
+}
+
+message DeliveryTripIncident {
+  string incident_id = 1;
+  string type = 2;
+  optional string delivery_id = 3;
+  optional string reason = 4;
+  string reported_at = 5;
+  optional string evidence_url = 6;
+  optional string issue_code = 7;
+  optional string recovery_id = 8;
+  repeated string production_exception_ids = 9;
+  repeated string ring_item_ids = 10;
 }
 
 message DeliveryTripPreview {
@@ -311,6 +350,9 @@ message DeliveryTripStopSummary {
   string seal_code = 4;
   optional string window_start = 5;
   optional string window_end = 6;
+  optional string estimated_arrival_at = 7;
+  optional string eta_updated_at = 8;
+  optional string window_email_status = 9;
 }
 
 message DeliveryRecipient {

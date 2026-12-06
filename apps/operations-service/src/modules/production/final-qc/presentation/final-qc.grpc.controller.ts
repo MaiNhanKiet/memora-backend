@@ -60,6 +60,8 @@ export class FinalQcGrpcController implements ProductionServiceHandler {
     if (request.decision === 'RESUME') {
       return this.workOrders.resume(request, manager.userId);
     }
+    if (request.decision !== 'REMAKE')
+      return this.useCases.resolveHandoverException(request, manager.userId);
     return this.useCases.resolveProductionException(request, manager.userId);
   }
 

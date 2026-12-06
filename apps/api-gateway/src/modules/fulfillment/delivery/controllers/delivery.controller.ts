@@ -10,8 +10,11 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiConsumes, ApiTags } from '@nestjs/swagger';
 import {
   RequireAnyPermissions,
   RequirePermissions,
@@ -138,22 +141,50 @@ export class DeliveryController {
   )
   @Post('fulfillment/deliveries/:deliveryId/dispatch')
   @HttpCode(HttpStatus.OK)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 3 * 1024 * 1024, files: 1 },
+    }),
+  )
+  @ApiConsumes('application/json', 'multipart/form-data')
   @ApiRecordDeliveryCustody()
   async recordCustody(
     @CurrentUser() user: AuthenticatedPrincipal,
     @Param('deliveryId', ParseUUIDPipe) deliveryId: string,
     @Body() body: DeliveryCustodyDto,
+    @UploadedFile() file?: { buffer: Buffer; mimetype: string },
   ) {
+    let reporterScope: 'STORE' | 'SHIPPER' | undefined;
+    if (body.action === 'REPORT_DISPATCH_EXCEPTION') {
+      if (
+        await this.permissions.hasAllPermissions(user, [
+          PERMISSIONS.DELIVERY_DISPATCH,
+        ])
+      )
+        reporterScope = 'STORE';
+      else if (
+        await this.permissions.hasAllPermissions(user, [
+          PERMISSIONS.DELIVERY_UPDATE,
+        ])
+      )
+        reporterScope = 'SHIPPER';
+    }
     const permission =
       body.action === 'STAFF_RECEIVE'
         ? PERMISSIONS.DELIVERY_UPDATE
         : PERMISSIONS.DELIVERY_DISPATCH;
-    if (!(await this.permissions.hasAllPermissions(user, [permission])))
+    if (
+      !reporterScope &&
+      !(await this.permissions.hasAllPermissions(user, [permission]))
+    )
       throw new ForbiddenException(
         'Permission does not match the custody action',
       );
     return this.client.recordCustody({
       ...body,
+      reporterScope,
+      evidenceBytes: file?.buffer,
+      evidenceContentType: file?.mimetype,
       deliveryId,
       actor: toVerifiedActor(user),
     });

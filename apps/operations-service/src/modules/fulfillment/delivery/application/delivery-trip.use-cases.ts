@@ -9,8 +9,11 @@ import { isISO8601, isUUID } from 'class-validator';
 import { createHash } from 'node:crypto';
 import {
   DELIVERY_CUSTODY_ACTIONS,
+  DELIVERY_DISPATCH_ISSUES,
   DELIVERY_PACKAGE_CONDITIONS,
   SHIPPER_TRIP_ACTIONS,
+  MANAGED_DELIVERY_TRIP_ACTIONS,
+  type ActOnManagedDeliveryTripRequest,
   type ActOnOwnDeliveryTripRequest,
   type RecordDeliveryCustodyRequest,
   type ListDeliveryTripsRequest,
@@ -91,6 +94,38 @@ export class DeliveryTripUseCases {
       !PACKAGE_LABEL.test(request.sealCode)
     )
       throw new BadRequestException('Invalid delivery package custody action');
+    const note = request.note?.trim();
+    const report = request.action === 'REPORT_DISPATCH_EXCEPTION';
+    const ringIssue =
+      request.issueCode === 'RING_MISSING' ||
+      request.issueCode === 'RING_DAMAGED';
+    const ringItemIds = (request.ringItemIds ?? [])
+      .map((id) => id.toLowerCase())
+      .sort();
+    if (
+      ringIssue
+        ? !ringItemIds.length ||
+          ringItemIds.length > 2 ||
+          new Set(ringItemIds).size !== ringItemIds.length ||
+          ringItemIds.some((id) => !isUUID(id)) ||
+          !report
+        : ringItemIds.length > 0
+    )
+      throw new BadRequestException(
+        'Specify the confirmed ring items for a ring exception',
+      );
+    if (
+      report
+        ? !request.issueCode ||
+          !DELIVERY_DISPATCH_ISSUES.includes(request.issueCode) ||
+          !note ||
+          note.length > 1000 ||
+          !['SHIPPER', 'STORE'].includes(request.reporterScope ?? '')
+        : request.issueCode !== undefined ||
+          request.note !== undefined ||
+          Boolean(request.evidenceBytes?.length)
+    )
+      throw new BadRequestException('Invalid dispatch exception');
     return this.trips.recordCustody({
       deliveryId: request.deliveryId.toLowerCase(),
       requestId: request.requestId.toLowerCase(),
@@ -99,6 +134,12 @@ export class DeliveryTripUseCases {
       packageCode: request.packageCode,
       sealCode: request.sealCode,
       condition: request.condition,
+      issueCode: request.issueCode,
+      ringItemIds,
+      note,
+      evidenceBytes: request.evidenceBytes,
+      evidenceContentType: request.evidenceContentType,
+      reporterScope: request.reporterScope,
       actorId,
     });
   }
@@ -112,7 +153,12 @@ export class DeliveryTripUseCases {
       request.expectedRevision < 1 ||
       !SHIPPER_TRIP_ACTIONS.includes(request.action) ||
       (reason?.length ?? 0) > 1000 ||
-      (request.action === 'REPORT_INCIDENT' ? !reason : Boolean(reason))
+      (request.action === 'START_TRIP' ? Boolean(reason) : !reason) ||
+      (request.delayMinutes !== undefined &&
+        (request.action !== 'REPORT_DELAY' ||
+          !Number.isInteger(request.delayMinutes) ||
+          request.delayMinutes < 1 ||
+          request.delayMinutes > 360))
     )
       throw new BadRequestException('Invalid trip action');
     return this.trips.actAsShipper({
@@ -120,6 +166,47 @@ export class DeliveryTripUseCases {
       requestId: request.requestId.toLowerCase(),
       action: request.action,
       expectedRevision: request.expectedRevision,
+      reason,
+      delayMinutes: request.delayMinutes,
+      actorId,
+    });
+  }
+
+  actAsManager(request: ActOnManagedDeliveryTripRequest, actorId: string) {
+    const {
+      tripId,
+      requestId,
+      expectedRevision,
+      action,
+      deliveryId,
+      incidentId,
+      chooseNewDate,
+    } = request;
+    const reason = request.reason?.trim();
+    if (
+      !isUUID(tripId) ||
+      !isUUID(requestId) ||
+      !Number.isInteger(expectedRevision) ||
+      expectedRevision < 1 ||
+      !MANAGED_DELIVERY_TRIP_ACTIONS.includes(action) ||
+      (reason?.length ?? 0) > 1000 ||
+      (action === 'RESOLVE_INCIDENT'
+        ? !incidentId || !isUUID(incidentId) || !reason
+        : incidentId !== undefined) ||
+      (action === 'REQUEUE_DELIVERY'
+        ? !deliveryId || !isUUID(deliveryId) || !reason
+        : deliveryId !== undefined || chooseNewDate !== undefined)
+    ) {
+      throw new BadRequestException('Invalid delivery trip action');
+    }
+    return this.trips.actAsManager({
+      tripId: tripId.toLowerCase(),
+      requestId: requestId.toLowerCase(),
+      expectedRevision,
+      action,
+      deliveryId: deliveryId?.toLowerCase(),
+      incidentId: incidentId?.toLowerCase(),
+      chooseNewDate,
       reason,
       actorId,
     });

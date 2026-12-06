@@ -28,6 +28,7 @@ export interface PickupHandoverRepository {
     reason?: string,
   ): Promise<PickupSession>;
   getSession(sessionId: string): Promise<PickupSession>;
+  isRecoveryPending(orderId: string): Promise<boolean>;
   getOrderProgress(
     orderId: string,
   ): Promise<{ session?: PickupSession; receipt?: PickupReceipt }>;

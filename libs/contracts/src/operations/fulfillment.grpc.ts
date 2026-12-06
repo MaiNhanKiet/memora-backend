@@ -262,6 +262,8 @@ export interface DeliveryAppointment {
   paymentDeadlineAt: string;
   latitude: number;
   longitude: number;
+  estimatedArrivalAt?: string;
+  etaUpdatedAt?: string;
 }
 export const DELIVERY_FOLLOW_UP_OUTCOMES = [
   'CONTACTED',
@@ -549,6 +551,9 @@ export interface DeliveryTripStopSummary {
   sealCode: string;
   windowStart?: string;
   windowEnd?: string;
+  estimatedArrivalAt?: string;
+  etaUpdatedAt?: string;
+  windowEmailStatus?: 'PENDING' | 'SENT' | 'FAILED';
 }
 
 export interface DeliveryTripSummary {
@@ -560,6 +565,20 @@ export interface DeliveryTripSummary {
   revision: number;
   stops?: readonly DeliveryTripStopSummary[];
   preview?: DeliveryTripPreview;
+  incidents?: readonly DeliveryTripIncident[];
+}
+
+export interface DeliveryTripIncident {
+  incidentId: string;
+  type: string;
+  deliveryId?: string;
+  reason?: string;
+  reportedAt: string;
+  evidenceUrl?: string;
+  issueCode?: string;
+  recoveryId?: string;
+  productionExceptionIds?: readonly string[];
+  ringItemIds?: readonly string[];
 }
 
 export interface DeliveryTripPreview {
@@ -573,6 +592,10 @@ export interface ListDeliveryTripsResponse {
 }
 
 export interface DeliveryTripServiceClient {
+  actOnManagedDeliveryTrip(
+    request: ActOnManagedDeliveryTripRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryTripSummary>;
   cancelDeliveryTrip(
     request: DeliveryTripRevisionRequest,
     metadata?: Metadata,
@@ -615,10 +638,34 @@ export interface DeliveryTripRevisionRequest {
   reason?: string;
 }
 
+export const MANAGED_DELIVERY_TRIP_ACTIONS = [
+  'SEND_DELIVERY_WINDOW',
+  'RESOLVE_INCIDENT',
+  'REQUEUE_DELIVERY',
+  'REFRESH_ETA',
+] as const;
+
+export interface ActOnManagedDeliveryTripRequest extends DeliveryTripRevisionRequest {
+  action: (typeof MANAGED_DELIVERY_TRIP_ACTIONS)[number];
+  deliveryId?: string;
+  incidentId?: string;
+  chooseNewDate?: boolean;
+}
+
+export const DELIVERY_DISPATCH_ISSUES = [
+  'MISSING_PACKAGE',
+  'WRONG_PACKAGE',
+  'SEAL_MISMATCH',
+  'PACKAGE_DAMAGE',
+  'RING_MISSING',
+  'RING_DAMAGED',
+] as const;
+
 export const DELIVERY_CUSTODY_ACTIONS = [
   'STORE_RELEASE',
   'STAFF_RECEIVE',
   'STORE_RETURN_RECEIVE',
+  'REPORT_DISPATCH_EXCEPTION',
 ] as const;
 export const DELIVERY_PACKAGE_CONDITIONS = ['INTACT', 'DAMAGED'] as const;
 export interface RecordDeliveryCustodyRequest {
@@ -630,6 +677,12 @@ export interface RecordDeliveryCustodyRequest {
   packageCode: string;
   sealCode: string;
   condition: (typeof DELIVERY_PACKAGE_CONDITIONS)[number];
+  issueCode?: (typeof DELIVERY_DISPATCH_ISSUES)[number];
+  ringItemIds?: readonly string[];
+  note?: string;
+  evidenceBytes?: Uint8Array;
+  evidenceContentType?: string;
+  reporterScope?: 'STORE' | 'SHIPPER';
 }
 
 export interface VerifyDeliveryRecipientRequest {
@@ -707,8 +760,15 @@ export interface DeliveryCustodyResponse {
   deliveryId: string;
   status: string;
   recordedAt: string;
+  exceptionId?: string;
+  recoveryId?: string;
+  productionExceptionIds?: readonly string[];
 }
-export const SHIPPER_TRIP_ACTIONS = ['START_TRIP', 'REPORT_INCIDENT'] as const;
+export const SHIPPER_TRIP_ACTIONS = [
+  'START_TRIP',
+  'REPORT_INCIDENT',
+  'REPORT_DELAY',
+] as const;
 export interface ActOnOwnDeliveryTripRequest {
   actor: VerifiedActor;
   tripId: string;
@@ -716,6 +776,7 @@ export interface ActOnOwnDeliveryTripRequest {
   expectedRevision: number;
   action: (typeof SHIPPER_TRIP_ACTIONS)[number];
   reason?: string;
+  delayMinutes?: number;
 }
 
 export interface SetDeliveryTripManifestRequest {

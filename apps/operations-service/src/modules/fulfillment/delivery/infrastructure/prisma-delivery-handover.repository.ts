@@ -18,13 +18,23 @@ import {
   type ReissueDeliveryHandover,
 } from '../application/delivery-handover.repository';
 
+import {
+  requireDispatchUnblocked,
+  requireHandoverUnblocked,
+} from '../../handover/infrastructure/handover-recovery-events';
+
 const SESSION = {
   handover_sessions: true,
   delivery_trip_stops: {
     where: { removed_at: null },
     include: {
       trip: {
-        select: { status: true, shipper_user_id: true, trip_date: true },
+        select: {
+          id: true,
+          status: true,
+          shipper_user_id: true,
+          trip_date: true,
+        },
       },
     },
     take: 1,
@@ -54,6 +64,7 @@ function mapSession(
     status: session.status,
     deliveryStatus: delivery.status,
     tripStatus: trip.status,
+    tripId: trip.id,
     scheduledDate: trip.trip_date.toISOString().slice(0, 10),
     attemptNo: delivery.attempt_no,
     expiresAt: session.expires_at,
@@ -143,6 +154,7 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
   }: ReissueDeliveryHandover) {
     return this.prisma.$transaction(async (tx) => {
       const current = await this.lockCurrent(tx, previous, previous.shipperId);
+      await this.requireNoException(tx, current);
       const now = new Date();
       const cancelled = await tx.fulfillment_events.findFirst({
         where: {
@@ -210,6 +222,7 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
   async verify(session: DeliverySession, actorId: string, requestId: string) {
     return this.prisma.$transaction(async (tx) => {
       const current = await this.lockCurrent(tx, session, actorId);
+      await this.requireNoException(tx, current);
       const key = `delivery-qr-verified:${current.deliveryId}:${requestId}`;
       const prior = await tx.fulfillment_events.findUnique({
         where: { dedupe_key: key },
@@ -378,6 +391,7 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
             })),
         ],
       });
+      await this.queueEta(tx, current, key, now);
       return { handoverId: receipt.id, completedAt: receipt.completed_at };
     });
   }
@@ -453,7 +467,26 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
           },
         ],
       });
+      await this.queueEta(tx, current, key, now);
       return response;
+    });
+  }
+
+  private async queueEta(
+    tx: Prisma.TransactionClient,
+    current: DeliverySession,
+    source: string,
+    now: Date,
+  ) {
+    await tx.fulfillment_events.create({
+      data: {
+        order_id: current.orderId,
+        event_type: 'DELIVERY_ETA_RECALCULATE',
+        dedupe_key: `DELIVERY_ETA_RECALCULATE:${current.tripId}:${source}`,
+        created_at: now,
+        due_at: now,
+        payload_json: { tripId: current.tripId },
+      },
     });
   }
 
@@ -659,10 +692,19 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
     return current;
   }
 
+  private async requireNoException(
+    tx: Prisma.TransactionClient,
+    session: DeliverySession,
+  ) {
+    await requireHandoverUnblocked(tx, session.orderId);
+    await requireDispatchUnblocked(tx, session.deliveryId, session.tripId);
+  }
+
   private async requireInTransit(
     tx: Prisma.TransactionClient,
     session: DeliverySession,
   ) {
+    await this.requireNoException(tx, session);
     const appointment = await tx.appointments.findFirst({
       where: {
         id: session.appointmentId,

@@ -4,6 +4,7 @@ import { parseVerifiedActor, requireUserActor } from '@app/common';
 import {
   DELIVERY_TRIP_SERVICE_NAME,
   type ActOnOwnDeliveryTripRequest,
+  type ActOnManagedDeliveryTripRequest,
   type ListDeliveryTripsRequest,
   type DeliveryTripRevisionRequest,
   type SetDraftDeliveryTripRequest,
@@ -16,6 +17,12 @@ import { DeliveryTripUseCases } from '../application/delivery-trip.use-cases';
 @UseGuards(OperationsInternalGrpcAuthGuard)
 export class DeliveryTripGrpcController {
   constructor(private readonly trips: DeliveryTripUseCases) {}
+
+  @GrpcMethod(DELIVERY_TRIP_SERVICE_NAME, 'ActOnManagedDeliveryTrip')
+  actOnManagedDeliveryTrip(request: ActOnManagedDeliveryTripRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    return this.trips.actAsManager(request, actor.userId);
+  }
 
   @GrpcMethod(DELIVERY_TRIP_SERVICE_NAME, 'ActOnOwnDeliveryTrip')
   actOnOwnDeliveryTrip(request: ActOnOwnDeliveryTripRequest) {

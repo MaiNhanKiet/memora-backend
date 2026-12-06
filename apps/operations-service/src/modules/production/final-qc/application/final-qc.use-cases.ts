@@ -18,7 +18,9 @@ import {
   type ListAttemptFinalQcResultsRequest,
   type ApplyFinalQcDispositionResponse,
   type ProductionWriteOffItem,
-  type ResolveProductionExceptionRequest,
+  type ResolveScrapExceptionRequest,
+  type ResolveHandoverExceptionRequest,
+  type BeginHandoverRecoveryRequest,
   type ResolveProductionExceptionResponse,
   type VerifiedActor,
 } from '@app/contracts';
@@ -43,6 +45,10 @@ import {
   type ResolveScrapInput,
   type ScrapFinalQcInput,
 } from './final-qc.repository';
+
+function hasEntries(value: unknown) {
+  return Array.isArray(value) && value.length > 0;
+}
 
 @Injectable()
 export class FinalQcUseCases {
@@ -398,6 +404,63 @@ export class FinalQcUseCases {
     };
   }
 
+  resolveHandoverException(
+    request: ResolveHandoverExceptionRequest,
+    managerId: string,
+  ) {
+    const { exceptionId, requestId, decision, stepId } = request;
+    const reason = request.reason?.trim();
+    if (
+      !isUUID(exceptionId) ||
+      !isUUID(requestId) ||
+      !reason ||
+      reason.length > 1000 ||
+      hasEntries(request.certifiedStoneDecisions) ||
+      (decision === 'REWORK'
+        ? !stepId || !isUUID(stepId)
+        : stepId !== undefined)
+    )
+      throw new BadRequestException('Invalid handover recovery decision');
+    return this.repository.resolveHandoverException({
+      exceptionId: exceptionId.toLowerCase(),
+      requestId: requestId.toLowerCase(),
+      decision,
+      managerId,
+      reason,
+      stepId: stepId?.toLowerCase(),
+    });
+  }
+
+  async synchronizeHandoverRecovery(
+    request: BeginHandoverRecoveryRequest,
+    action: 'BEGIN' | 'FINISH',
+  ): Promise<boolean> {
+    if (action === 'BEGIN') {
+      const state = await this.orders.beginRecovery(request);
+      return (
+        state.status === 'IN_PRODUCTION' &&
+        state.recoveryId === request.recoveryId
+      );
+    }
+    const proof = await this.repository.getProof(
+      request.orderId,
+      request.finalConfirmationId,
+      request.recoveryId,
+    );
+    if (!proof.ready || proof.recoveryId !== request.recoveryId) return false;
+    const state = await this.orders.markReady(request);
+    if (
+      state.status !== 'READY_FOR_HANDOVER' ||
+      state.recoveryId !== request.recoveryId
+    )
+      return false;
+    await this.repository.acknowledgeHandoverRecovery(
+      request.orderId,
+      request.recoveryId,
+    );
+    return true;
+  }
+
   async resolveProductionException(
     {
       actor,
@@ -405,7 +468,7 @@ export class FinalQcUseCases {
       exceptionId,
       decision,
       certifiedStoneDecisions,
-    }: ResolveProductionExceptionRequest,
+    }: ResolveScrapExceptionRequest,
     managerId: string,
   ): Promise<ResolveProductionExceptionResponse> {
     const normalizedReason = reason?.trim();
@@ -628,9 +691,10 @@ export class FinalQcUseCases {
   private async getLockedOrder(target: FinalQcTarget, includeDelivery = false) {
     const order = await this.orders.getContext(target.orderId);
     if (
-      !order.allNone ||
-      (order.fulfillmentMode !== 'PICKUP' &&
-        !(includeDelivery && order.fulfillmentMode === 'DELIVERY')) ||
+      ((!order.allNone ||
+        (order.fulfillmentMode !== 'PICKUP' &&
+          !(includeDelivery && order.fulfillmentMode === 'DELIVERY'))) &&
+        !(await this.repository.isHandoverRecoveryRing(target))) ||
       order.finalConfirmationId !== target.finalConfirmationId ||
       !order.items?.some(
         (item) =>
@@ -645,10 +709,25 @@ export class FinalQcUseCases {
     return order;
   }
 
-  getProof({ orderId, finalConfirmationId }: GetOrderFinalQcProofRequest) {
+  getProof({
+    orderId,
+    finalConfirmationId,
+    recoveryId,
+    purpose,
+  }: GetOrderFinalQcProofRequest) {
     if (!isUUID(orderId) || !isUUID(finalConfirmationId)) {
       throw new BadRequestException('Invalid Final QC proof query');
     }
-    return this.repository.getProof(orderId, finalConfirmationId);
+    if (
+      (recoveryId !== undefined && !isUUID(recoveryId)) ||
+      (purpose !== undefined && purpose !== 'BEGIN_HANDOVER_RECOVERY')
+    )
+      throw new BadRequestException('Invalid handover proof scope');
+    return this.repository.getProof(
+      orderId,
+      finalConfirmationId,
+      recoveryId,
+      purpose,
+    );
   }
 }

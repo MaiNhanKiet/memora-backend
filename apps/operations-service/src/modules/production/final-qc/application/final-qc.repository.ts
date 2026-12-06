@@ -6,6 +6,7 @@ import type {
   FinalQcChecklist,
   FinalQcQueueStatus,
   GetOrderFinalQcProofResponse,
+  ResolveHandoverExceptionResponse,
   ListFinalQcQueueResponse,
   FinalQcScrapDecision,
   ProductionWriteOffItem,
@@ -74,7 +75,24 @@ export interface FinalQcTarget {
   ringItemVersionId: string;
 }
 
+export interface ResolveHandoverInput {
+  exceptionId: string;
+  requestId: string;
+  managerId: string;
+  decision: 'PROCEED' | 'REWORK';
+  reason: string;
+  stepId?: string;
+}
+
 export interface FinalQcRepository {
+  resolveHandoverException(
+    input: ResolveHandoverInput,
+  ): Promise<ResolveHandoverExceptionResponse>;
+  acknowledgeHandoverRecovery(
+    orderId: string,
+    recoveryId: string,
+  ): Promise<void>;
+  isHandoverRecoveryRing(target: FinalQcTarget): Promise<boolean>;
   listQcResults(attemptId: string): Promise<
     (Omit<AttemptFinalQcResult, 'evidence'> & {
       evidence: StoredQcEvidence[];
@@ -150,5 +168,7 @@ export interface FinalQcRepository {
   getProof(
     orderId: string,
     finalConfirmationId: string,
+    recoveryId?: string,
+    purpose?: 'BEGIN_HANDOVER_RECOVERY',
   ): Promise<GetOrderFinalQcProofResponse>;
 }

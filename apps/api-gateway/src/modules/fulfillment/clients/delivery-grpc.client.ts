@@ -12,6 +12,7 @@ import {
   type ListDeliveriesRequest,
   type ListDeliveryTripsRequest,
   type ActOnOwnDeliveryTripRequest,
+  type ActOnManagedDeliveryTripRequest,
   type RecordDeliveryCustodyRequest,
   type CompleteDeliveryRequest,
   type VerifyDeliveryRecipientRequest,
@@ -95,6 +96,12 @@ export class DeliveryGrpcClient
   setTripManifest(request: SetDeliveryTripManifestRequest) {
     return this.unary((metadata) =>
       this.trips.setDeliveryTripManifest(request, metadata),
+    );
+  }
+
+  actOnManagedTrip(request: ActOnManagedDeliveryTripRequest) {
+    return this.unary((metadata) =>
+      this.trips.actOnManagedDeliveryTrip(request, metadata),
     );
   }
 

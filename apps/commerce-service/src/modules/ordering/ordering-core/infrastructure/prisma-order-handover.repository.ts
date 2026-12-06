@@ -14,7 +14,10 @@ import type {
 import { addHoChiMinhCalendarMonths } from '@app/common';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import type { OrderHandoverRepository } from '../application/order-handover.repository';
+import type {
+  HandoverStatusVersion,
+  OrderHandoverRepository,
+} from '../application/order-handover.repository';
 import {
   MAINTENANCE_PLAN_COMPONENT,
   readFinalQuoteMaintenancePlan,
@@ -232,13 +235,61 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
     });
   }
 
+  async readStatusVersion(orderId: string) {
+    const [order] = await this.prisma.$queryRaw<HandoverStatusVersion[]>`
+      SELECT updated_at::text AS "updatedAt", status FROM ordering.orders WHERE id = ${orderId}::uuid
+    `;
+    if (!order) throw new NotFoundException('Order not found');
+    return order;
+  }
+
+  beginRecovery(
+    orderId: string,
+    finalConfirmationId: string,
+    version: HandoverStatusVersion,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.requireStatusVersion(tx, orderId, version);
+      const order = await this.readContext(tx, orderId);
+      if (
+        order.finalConfirmationId !== finalConfirmationId ||
+        order.pickupBlocked ||
+        !['READY_FOR_HANDOVER', 'IN_PRODUCTION'].includes(order.status)
+      )
+        throw new ConflictException(
+          'Order is not eligible to return to production',
+        );
+      return order.status === 'IN_PRODUCTION'
+        ? order.status
+        : this.setStatus(tx, orderId, 'IN_PRODUCTION');
+    });
+  }
+
+  private async requireStatusVersion(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    version: HandoverStatusVersion,
+  ) {
+    const [locked] = await tx.$queryRaw<HandoverStatusVersion[]>`
+      SELECT updated_at::text AS "updatedAt", status FROM ordering.orders WHERE id = ${orderId}::uuid FOR UPDATE
+    `;
+    if (
+      locked?.updatedAt !== version.updatedAt ||
+      locked.status !== version.status
+    )
+      throw new ConflictException(
+        'The order changed while checking handover proof',
+      );
+  }
+
   markReady(
     orderId: string,
     finalConfirmationId: string,
     items: readonly PickupOrderRingVersion[],
+    version: HandoverStatusVersion,
   ): Promise<string> {
     return this.prisma.$transaction(async (tx) => {
-      await this.lockOrder(tx, orderId);
+      await this.requireStatusVersion(tx, orderId, version);
       const context = await this.readContext(tx, orderId);
       this.requireConfirmedItems(context, items);
       if (context.finalConfirmationId !== finalConfirmationId) {

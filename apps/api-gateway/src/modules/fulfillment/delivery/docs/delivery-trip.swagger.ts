@@ -44,7 +44,7 @@ export function ApiSetDeliveryTripManifest() {
   return applyDecorators(
     ApiBearerAuth(),
     ApiOperation({
-      summary: 'Set a draft manifest or publish the delivery trip',
+      summary: 'Manage a draft, publication, delivery window, or incident',
     }),
     ApiSuccessResponse({ type: DeliveryTripDto }),
     ApiForbiddenResponse(),
@@ -59,7 +59,8 @@ export function ApiRecordDeliveryCustody() {
   return applyDecorators(
     ApiBearerAuth(),
     ApiOperation({
-      summary: '[FULFI-010] Record Store or Shipper package custody',
+      summary:
+        '[FULFI-010] Record package custody or report a package exception',
     }),
     ApiSuccessResponse({ type: DeliveryCustodyResultDto, status: 200 }),
     ApiForbiddenResponse(),
@@ -73,7 +74,8 @@ export function ApiActOnOwnDeliveryTrip() {
   return applyDecorators(
     ApiBearerAuth(),
     ApiOperation({
-      summary: 'Start an assigned delivery trip or report an incident',
+      summary:
+        'Start an assigned delivery trip, report delay or report an incident',
     }),
     ApiSuccessResponse({ type: DeliveryTripDto, status: 200 }),
     ApiForbiddenResponse(),

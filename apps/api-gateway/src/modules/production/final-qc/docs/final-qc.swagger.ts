@@ -23,6 +23,7 @@ import {
   FinalQcQueueDto,
   FinalQcResultDto,
   ResolveProductionExceptionResultDto,
+  HandoverProductionExceptionResultDto,
   ResumeProductionExceptionResultDto,
 } from '../dto/final-qc.dto';
 
@@ -95,12 +96,12 @@ export function ApiResolveProductionException() {
   return applyDecorators(
     ApiBearerAuth(),
     ApiOperation({
-      summary:
-        '[PRODU-026] Resume a production step or approve a post-scrap remake',
+      summary: '[PRODU-026] Resolve a production or pre-handover exception',
     }),
     ApiExtraModels(
       ResolveProductionExceptionResultDto,
       ResumeProductionExceptionResultDto,
+      HandoverProductionExceptionResultDto,
     ),
     ApiOkResponse({
       schema: {
@@ -113,6 +114,7 @@ export function ApiResolveProductionException() {
             oneOf: [
               { $ref: getSchemaPath(ResolveProductionExceptionResultDto) },
               { $ref: getSchemaPath(ResumeProductionExceptionResultDto) },
+              { $ref: getSchemaPath(HandoverProductionExceptionResultDto) },
             ],
           },
         },

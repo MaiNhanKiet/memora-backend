@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ObjectStorageModule } from '../../shared/object-storage/object-storage.module';
 import { IamGrpcModule } from '../../shared/iam-grpc/iam-grpc.module';
 import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
 import { AppointmentsModule } from '../appointments/appointments.module';
@@ -25,6 +26,7 @@ import { DeliveryTripGrpcController } from './presentation/delivery-trip.grpc.co
 @Module({
   imports: [
     AppointmentsModule,
+    ObjectStorageModule,
     OrderMilestonesModule,
     IamGrpcModule,
     FinalQcModule,

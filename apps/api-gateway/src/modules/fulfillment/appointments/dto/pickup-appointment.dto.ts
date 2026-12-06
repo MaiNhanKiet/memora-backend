@@ -78,6 +78,12 @@ export class SetDeliveryAppointmentDto {
 }
 
 export class DeliveryAppointmentDto extends PickupAppointmentDto {
+  @ApiPropertyOptional({ format: 'date-time' })
+  estimatedArrivalAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  etaUpdatedAt?: string;
+
   @ApiProperty({ format: 'date-time' })
   paymentDeadlineAt!: string;
 

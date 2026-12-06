@@ -17,6 +17,11 @@ import type {
   PickupSession,
 } from '../application/pickup-handover.repository';
 
+import {
+  activeHandoverRecovery,
+  requireHandoverUnblocked,
+} from './handover-recovery-events';
+
 const TYPE = 'SALE_PICKUP';
 const pickupSession = { handover_type: TYPE, claim_id: null } as const;
 const pickupRecord = {
@@ -45,6 +50,7 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
       ) {
         throw new ConflictException('Order has already been handed over');
       }
+      await requireHandoverUnblocked(tx, session.orderId);
       await this.assertCurrentAppointment(tx, session);
       const existing = await this.findActive(tx, session.orderId);
       if (expectedSessionId && existing?.id !== expectedSessionId)
@@ -103,6 +109,10 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
     });
     if (!row) throw new NotFoundException('Pickup session not found');
     return this.toSession(row);
+  }
+
+  async isRecoveryPending(orderId: string) {
+    return Boolean(await activeHandoverRecovery(this.prisma, orderId));
   }
 
   getOrderProgress(orderId: string) {

@@ -11,6 +11,7 @@ import type {
   GetSoldRingEntitlementContextRequest,
   GetSoldRingEntitlementContextResponse,
   MarkOrderProductionStartedRequest,
+  BeginHandoverRecoveryRequest,
   MarkOrderReadyForHandoverRequest,
   OrderHandoverTransitionResponse,
 } from '@app/contracts';
@@ -45,6 +46,9 @@ export interface OrderMilestones {
   /** Commerce re-checks the Work Order with Operations before moving the order. */
   markProductionStarted(
     request: MarkOrderProductionStartedRequest,
+  ): Promise<OrderHandoverTransitionResponse>;
+  beginRecovery(
+    request: BeginHandoverRecoveryRequest,
   ): Promise<OrderHandoverTransitionResponse>;
   markReady(
     request: MarkOrderReadyForHandoverRequest,

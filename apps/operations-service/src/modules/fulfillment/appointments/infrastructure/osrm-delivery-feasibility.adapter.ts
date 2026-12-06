@@ -77,12 +77,29 @@ export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
     );
   }
 
+  async estimate(stops: readonly DeliveryPoint[], origin?: DeliveryPoint) {
+    const matrix = await this.durationMatrix(stops, origin);
+    const arrivals: number[] = [];
+    let seconds = 0;
+    for (let index = 1; index < matrix.length; index++) {
+      const travel = matrix[index - 1][index];
+      if (travel === null) break;
+      seconds += travel;
+      arrivals.push(seconds);
+      seconds += SERVICE_SECONDS;
+    }
+    return arrivals;
+  }
+
   private fromDeparture(clockTime: string) {
     const [hours, minutes] = clockTime.split(':').map(Number);
     return (hours - 8) * 3600 + minutes * 60;
   }
 
-  private async durationMatrix(points: readonly DeliveryPoint[]) {
+  private async durationMatrix(
+    points: readonly DeliveryPoint[],
+    origin?: DeliveryPoint,
+  ) {
     const base = this.config.get<string>(
       'operations.deliveryRouting.osrmBaseUrl',
     );
@@ -97,7 +114,7 @@ export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
         'Delivery route planning is unavailable',
       );
     }
-    const coordinates = [{ latitude, longitude }, ...points];
+    const coordinates = [origin ?? { latitude, longitude }, ...points];
     const path = coordinates
       .map((point) => `${point.longitude},${point.latitude}`)
       .join(';');

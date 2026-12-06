@@ -414,7 +414,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | 9 | **FULFI-008**<br>POST `/admin/fulfillment/deliveries`<br>`/:deliveryId/assign` | Giao nhiệm vụ cho nhân viên giao nhận | MANAGER<br>`DELIVERY_ASSIGN` | **Ghi:** fulfillment.deliveries | Operations | → IAM `GetUserAuthorization` | ✅ dev |
 | 10 | **FULFI-009**<br>GET `/fulfillment/deliveries/assigned` | Nhân viên giao xem nhiệm vụ của mình | DELIVERY_STAFF<br>`DELIVERY_ACCEPT` | **Đọc:** fulfillment.deliveries | Operations | — | ✅ dev |
 | 11 | Manager phát hành chuyến; shipper nhận assignment do hệ thống phân, báo sự cố khi không thực hiện được (MF03-BR16, AF11) | _(xem cột API)_ | — | _chưa xác định_ | Operations | — | ❌ Chưa có |
-| 12 | **FULFI-010**<br>POST `/fulfillment/deliveries`<br>`/:deliveryId/dispatch` | Xuất hàng đi giao | — | _Dự kiến._ **Ghi:** fulfillment.deliveries, after_sales.chain_of_custody_events | Operations | — | ❌ Chưa có |
+| 12 | **FULFI-010**<br>POST `/fulfillment/deliveries`<br>`/:deliveryId/dispatch` | Ghi xuất/nhận kiện, nhận lại và báo ngoại lệ | `DELIVERY_DISPATCH`, `DELIVERY_UPDATE` | **Ghi:** fulfillment.deliveries, fulfillment.fulfillment_events | Operations | — | 🟡 Thử local |
 | 13 | Ngoại lệ khi xuất hàng: thiếu nhẫn, sai niêm phong, hư hỏng (MF03-AF12) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** fulfillment.deliveries, after_sales.chain_of_custody_events | Operations | — | ❌ Chưa có |
 
 ### MF03-S06 · Xác minh người nhận
@@ -436,7 +436,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 | 21 | **FULFI-013**<br>POST `/fulfillment/deliveries`<br>`/:deliveryId/failed` | Ghi giao thất bại | — | _Dự kiến._ **Ghi:** fulfillment.deliveries | Operations | — | ❌ Chưa có |
 | 22 | **FULFI-014**<br>POST `/admin/fulfillment/deliveries`<br>`/:deliveryId/redeliver` | Lên lịch giao lại | — | _Dự kiến._ **Ghi:** fulfillment.deliveries | Operations | — | ❌ Chưa có |
 | 23 | Mỗi lần giao hụt trả kiện về Store trong ngày; sau lượt giao hụt thực tế thứ 2 chuyển sang hẹn nhận tại Store (MF03-AF13, AF14) | _(xem cột API)_ | — | _chưa xác định_ | Operations | — | ❌ Chưa có |
-| 24 | Ngoại lệ hư hỏng hoặc thiếu nhẫn trước bàn giao (MF03-AF15, BR20) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** production.production_exceptions | Operations | Quay lại QC của MF02 | ❌ Chưa có |
+| 24 | Ngoại lệ hư hỏng hoặc thiếu nhẫn trước bàn giao (MF03-AF15, BR20) | `FULFI-010`, `PRODU-026` | — | _Dự kiến._ **Ghi:** production.production_exceptions | Operations | Quay lại QC của MF02 | 🟡 PROCEED/REWORK đã thử local |
 | 25 | Đổi địa chỉ hoặc người nhận sau khoá, chỉ trong TP.HCM (MF03-AF20) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** fulfillment.deliveries | Operations | — | ❌ Chưa có |
 
 ### MF03-§5.1 · Đơn chưa thanh toán hoặc chưa đến nhận
@@ -699,3 +699,12 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - **6.3 · Hoàn tất giao nhà.** Phát hành kiểm OSRM, cấp QR đầu tiên và báo app (PLATF-012/013). Chủ đơn đọc mã hoặc cấp lại qua OTP. FULFI-011/012 ghi proof một lần và Commerce cập nhật `COMPLETED`. FULFI-013 ghi giao hụt, FULFI-014 duyệt giao lại, ORDER-016 thu phí qua PayOS theo đúng `deliveryId`. Hai lượt hụt thực tế sau khi Store nhận đủ kiện chuyển sang Pickup.
 - **7 · Memory.** Pickup ghi việc kích hoạt Memory theo nhẫn sau khi có proof, Experience chờ Order `COMPLETED`. Reset PIN và nhận lời mời có thao tác xin OTP. MEMOR-007/014 đọc bằng `X-Memory-Unlock` sau POST mở khóa, giữ luồng đọc thẻ không PIN theo quyền. MEMOR-008 trả `revision` khi đọc và so `expectedRevision` khi cập nhật; MEMOR-008/009 kiểm đúng nhẫn FP/SW bật Memory và P1 tại Commerce. Media tải xuống ký 15 phút, revoke quản lý quyền ở lần đọc tiếp theo.
 - Phase 7 đã nối sự kiện kích hoạt vào biên bản giao nhà. Còn xác minh trên staging với email OTP, Redis, kho media và FE/Mobile.
+
+### Giao nhận và đối soát theo đợt 9.11 trên DuyPQ
+
+| Luồng | API / RPC | Tiến độ |
+| --- | --- | --- |
+| MF03-S05–S08, AF12/AF13 | API hành động chuyến, FULFI-010, FULFI-009 | Có gửi khung D−1, báo sự cố, hoàn kiện, xếp lại cùng lượt và ETA. Đã thử local, chờ staging. |
+| MF03-AF15, BR20 | FULFI-010 → PRODU-026 → PRODU-022/023, FULFI-005 | Có hồ sơ theo nhẫn đúng phiên bản, `PROCEED` và `REWORK`. `BeginHandoverRecovery` và `MarkOrderReadyForHandover` xác minh đúng lượt. Đã thử local ca hai nhẫn. |
+| MF04 đổi trả | AFTER-023, AFTER-012, ORDER-023 và `GetReturnReceiptForRefund` | Cho Commerce đọc proof hậu mãi đủ điều kiện sau khi Claim đóng. Đã thử local, chờ đối soát xuyên luồng. |
+| MF04 bảo dưỡng, MF01 catalog QA | ORDER-024–028, CATAL-001/008 | Chờ nghiệm thu bảo dưỡng cùng Operations và chạy archive đúng ID QA trên staging. |

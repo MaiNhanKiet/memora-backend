@@ -245,6 +245,14 @@ export class PickupHandoverUseCases {
       this.uuid(orderId),
       customerIdentityId,
     );
+    if (await this.repository.isRecoveryPending(order.orderId))
+      return {
+        status: 'RECOVERY_IN_PROGRESS',
+        orderStatus: order.status,
+        handoverStatus: 'RECOVERY_IN_PROGRESS',
+        availablePickupDates: [],
+        availableDeliveryDates: [],
+      };
     if (order.fulfillmentMode === 'DELIVERY') {
       const [schedule, proof, session] = await Promise.all([
         this.deliveryAppointments.status(order),

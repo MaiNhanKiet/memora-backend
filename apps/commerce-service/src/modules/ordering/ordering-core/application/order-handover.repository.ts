@@ -8,7 +8,18 @@ import type {
 
 export const ORDER_HANDOVER_REPOSITORY = Symbol('ORDER_HANDOVER_REPOSITORY');
 
+export interface HandoverStatusVersion {
+  status: string;
+  updatedAt: string;
+}
+
 export interface OrderHandoverRepository {
+  readStatusVersion(orderId: string): Promise<HandoverStatusVersion>;
+  beginRecovery(
+    orderId: string,
+    confirmationId: string,
+    version: HandoverStatusVersion,
+  ): Promise<string>;
   switchDeliveryToPickup(orderId: string): Promise<string>;
   getContext(orderId: string): Promise<GetPickupOrderContextResponse>;
   getDeliveryContext(orderId: string): Promise<GetOrderDeliveryContextResponse>;
@@ -19,6 +30,7 @@ export interface OrderHandoverRepository {
     orderId: string,
     finalConfirmationId: string,
     items: readonly PickupOrderRingVersion[],
+    version: HandoverStatusVersion,
   ): Promise<string>;
   complete(
     orderId: string,

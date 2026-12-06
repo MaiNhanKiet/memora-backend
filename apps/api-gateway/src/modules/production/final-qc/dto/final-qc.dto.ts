@@ -295,9 +295,18 @@ export class FinalQcQueueItemDto {
 }
 
 export class ResolveProductionExceptionDto {
-  @ApiProperty({ enum: ['REMAKE', 'RESUME'] })
-  @IsIn(['REMAKE', 'RESUME'])
-  decision!: 'REMAKE' | 'RESUME';
+  @ApiProperty({ enum: ['REMAKE', 'RESUME', 'PROCEED', 'REWORK'] })
+  @IsIn(['REMAKE', 'RESUME', 'PROCEED', 'REWORK'])
+  decision!: 'REMAKE' | 'RESUME' | 'PROCEED' | 'REWORK';
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  requestId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  stepId?: string;
 
   @ApiProperty({ maxLength: 1000 })
   @IsString()
@@ -337,6 +346,23 @@ export class ResolveProductionExceptionResultDto {
 
   @ApiProperty()
   workOrderStatus!: string;
+}
+
+export class HandoverProductionExceptionResultDto {
+  @ApiProperty({ format: 'uuid' })
+  exceptionId!: string;
+  @ApiProperty({ enum: ['PROCEED', 'REWORK'] })
+  decision!: 'PROCEED' | 'REWORK';
+  @ApiProperty({ format: 'uuid' })
+  recoveryId!: string;
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+  @ApiProperty({ format: 'uuid' })
+  sourceAttemptId!: string;
+  @ApiPropertyOptional({ format: 'uuid' })
+  workOrderId?: string;
+  @ApiPropertyOptional()
+  workOrderStatus?: string;
 }
 
 export class ResumeProductionExceptionResultDto {

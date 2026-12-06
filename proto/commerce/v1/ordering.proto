@@ -81,6 +81,7 @@ service OrderingService {
   rpc SwitchReturnedDeliveryToPickup (DeliveryPickupFallbackRequest) returns (OrderHandoverTransitionResponse);
   rpc GetOrderDeliveryContext (GetOrderDeliveryContextRequest) returns (GetOrderDeliveryContextResponse);
   rpc GetSoldRingEntitlementContext (GetSoldRingEntitlementContextRequest) returns (GetSoldRingEntitlementContextResponse);
+  rpc BeginHandoverRecovery (BeginHandoverRecoveryRequest) returns (OrderHandoverTransitionResponse);
   rpc MarkOrderReadyForHandover (MarkOrderReadyForHandoverRequest) returns (OrderHandoverTransitionResponse);
   rpc CompleteOrderAfterHandover (CompleteOrderAfterHandoverRequest) returns (OrderHandoverTransitionResponse);
 }
@@ -204,9 +205,15 @@ message GetSoldRingEntitlementContextResponse {
   repeated SoldMaintenancePlan plans = 5;
 }
 
+message BeginHandoverRecoveryRequest {
+  string order_id = 1;
+  string final_confirmation_id = 2;
+  string recovery_id = 3;
+}
 message MarkOrderReadyForHandoverRequest {
   string order_id = 1;
   string final_confirmation_id = 2;
+  optional string recovery_id = 3;
 }
 message CompleteOrderAfterHandoverRequest {
   string order_id = 1;
@@ -216,6 +223,7 @@ message CompleteOrderAfterHandoverRequest {
 message OrderHandoverTransitionResponse {
   string order_id = 1;
   string status = 2;
+  optional string recovery_id = 3;
 }
 
 message OrderPreP1Acknowledgement {

@@ -85,6 +85,10 @@ export class DeliveryTripController {
       CANCEL: PERMISSIONS.DELIVERY_REASSIGN,
       PUBLISH: PERMISSIONS.DELIVERY_ASSIGN,
       SET_MANIFEST: PERMISSIONS.DELIVERY_ASSIGN,
+      SEND_DELIVERY_WINDOW: PERMISSIONS.DELIVERY_ASSIGN,
+      RESOLVE_INCIDENT: PERMISSIONS.DELIVERY_REASSIGN,
+      REQUEUE_DELIVERY: PERMISSIONS.DELIVERY_REASSIGN,
+      REFRESH_ETA: PERMISSIONS.DELIVERY_REASSIGN,
     };
     const permission = actionPermissions[body.action];
     if (!(await this.permissions.hasAllPermissions(user, [permission])))
@@ -109,6 +113,18 @@ export class DeliveryTripController {
       if (body.stops !== undefined)
         throw new BadRequestException('Cancel uses the current manifest');
       return this.client.cancelTrip({ ...command, reason: body.reason });
+    }
+    if (body.action !== 'SET_MANIFEST') {
+      if (body.stops || body.automatic !== undefined)
+        throw new BadRequestException('Use the current trip manifest');
+      return this.client.actOnManagedTrip({
+        ...command,
+        action: body.action,
+        reason: body.reason,
+        incidentId: body.incidentId,
+        deliveryId: body.deliveryId,
+        chooseNewDate: body.chooseNewDate,
+      });
     }
     return this.client.setTripManifest({
       ...command,

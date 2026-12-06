@@ -67,28 +67,41 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
         },
       }),
     ]);
-    const redelivery =
-      latest?.attempt_no === 2 &&
+    const bookable =
+      latest &&
       [
         'CREATED',
         'ASSIGNED',
         'READY_FOR_PICKUP',
         'PICKED_UP',
         'OUT_FOR_DELIVERY',
-      ].includes(latest.status)
+      ].includes(latest.status);
+    const invitation = bookable
+      ? await this.prisma.fulfillment_events.findFirst({
+          where: {
+            delivery_id: latest.id,
+            event_type: 'DELIVERY_REBOOK_EMAIL',
+          },
+          orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+          select: { payload_json: true, processed_at: true },
+        })
+      : undefined;
+    const redelivery =
+      bookable && (latest.attempt_no === 2 || invitation)
         ? { id: latest.id, amountDue: latest.adjustment_amount.toNumber() }
         : undefined;
     const message =
-      latest && ['RETURNED_TO_STORE', 'DELIVERY_FAILED'].includes(latest.status)
+      latest &&
+      ['RETURNED_TO_STORE', 'DELIVERY_FAILED', 'RETURN_TO_STORE'].includes(
+        latest.status,
+      )
         ? undefined
-        : await this.prisma.fulfillment_events.findUnique({
-            where: {
-              dedupe_key: redelivery
-                ? 'DELIVERY_REBOOK_EMAIL:' + redelivery.id
-                : 'PICKUP_READY_EMAIL:' + orderId,
-            },
-            select: { payload_json: true, processed_at: true },
-          });
+        : redelivery
+          ? invitation
+          : await this.prisma.fulfillment_events.findUnique({
+              where: { dedupe_key: 'PICKUP_READY_EMAIL:' + orderId },
+              select: { payload_json: true, processed_at: true },
+            });
     const payload = message?.payload_json;
     const sentAt =
       message?.processed_at &&
@@ -99,11 +112,50 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
         ? new Date(payload.sentAt)
         : undefined;
     return {
-      appointment: appointment ? toAppointment(appointment) : undefined,
+      appointment: appointment
+        ? {
+            ...toAppointment(appointment),
+            ...(await this.describeCurrentEta(appointment.id, latest?.id)),
+          }
+        : undefined,
       redelivery,
       readyEmailSentAt:
         sentAt && Number.isFinite(sentAt.getTime()) ? sentAt : undefined,
     };
+  }
+
+  private async describeCurrentEta(appointmentId: string, deliveryId?: string) {
+    if (!deliveryId) return undefined;
+    const [eta] = await this.prisma.$queryRaw<
+      { estimatedArrivalAt: string; updatedAt: Date }[]
+    >`
+      SELECT estimate.payload_json->>'estimatedArrivalAt' AS "estimatedArrivalAt", estimate.created_at AS "updatedAt"
+      FROM fulfillment.delivery_trip_stops stop
+      JOIN fulfillment.delivery_trips trip ON trip.id = stop.trip_id AND trip.status = 'IN_PROGRESS'
+      JOIN fulfillment.deliveries delivery ON delivery.id = stop.delivery_id AND delivery.status = 'OUT_FOR_DELIVERY'
+      JOIN LATERAL (
+        SELECT id FROM fulfillment.fulfillment_events
+        WHERE event_type = 'DELIVERY_ETA_RECALCULATE' AND payload_json->>'tripId' = trip.id::text
+        ORDER BY created_at DESC, id DESC LIMIT 1
+      ) source ON TRUE
+      JOIN fulfillment.fulfillment_events estimate ON estimate.event_type = 'DELIVERY_ETA'
+        AND estimate.appointment_id = ${appointmentId}::uuid AND estimate.payload_json->>'deliveryId' = delivery.id::text
+        AND estimate.payload_json->>'stopId' = stop.id::text
+        AND estimate.payload_json->>'sourceId' = source.id::text
+      WHERE delivery.id = ${deliveryId}::uuid AND stop.removed_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM fulfillment.fulfillment_events incident
+          WHERE incident.delivery_id = delivery.id AND incident.event_type = 'DISPATCH_EXCEPTION'
+            AND incident.processed_at IS NULL AND incident.payload_json->>'tripId' = trip.id::text
+        )
+      LIMIT 1
+    `;
+    return eta
+      ? {
+          estimatedArrivalAt: eta.estimatedArrivalAt,
+          etaUpdatedAt: eta.updatedAt.toISOString(),
+        }
+      : undefined;
   }
 
   async candidateDays(from: string) {
@@ -309,8 +361,18 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
           where: {
             order_id: input.orderId,
             claim_id: null,
-            attempt_no: 2,
             status: 'CREATED',
+            OR: [
+              { attempt_no: 2 },
+              {
+                fulfillment_events: {
+                  some: {
+                    event_type: 'DELIVERY_REBOOK_EMAIL',
+                    dedupe_key: { startsWith: 'DELIVERY_INCIDENT_REBOOK:' },
+                  },
+                },
+              },
+            ],
           },
           select: { id: true, adjustment_amount: true },
         });

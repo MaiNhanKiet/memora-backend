@@ -126,9 +126,16 @@ export interface GetSoldRingEntitlementContextResponse {
   readonly plans?: readonly SoldMaintenancePlan[];
 }
 
+export interface BeginHandoverRecoveryRequest {
+  orderId: string;
+  finalConfirmationId: string;
+  recoveryId: string;
+}
+
 export interface MarkOrderReadyForHandoverRequest {
   orderId: string;
   finalConfirmationId: string;
+  recoveryId?: string;
 }
 export interface CompleteOrderAfterHandoverRequest {
   orderId: string;
@@ -138,6 +145,7 @@ export interface CompleteOrderAfterHandoverRequest {
 export interface OrderHandoverTransitionResponse {
   orderId: string;
   status: string;
+  recoveryId?: string;
 }
 export const COMMERCE_RING_ITEM_REVIEW_SERVICE_NAME = 'RingItemReviewService';
 
@@ -982,6 +990,9 @@ export interface OrderingServiceHandler {
   getOrderDeliveryContext(
     request: GetOrderDeliveryContextRequest,
   ): Promise<GetOrderDeliveryContextResponse>;
+  beginHandoverRecovery(
+    request: BeginHandoverRecoveryRequest,
+  ): Promise<OrderHandoverTransitionResponse>;
   markOrderReadyForHandover(
     request: MarkOrderReadyForHandoverRequest,
   ): Promise<OrderHandoverTransitionResponse>;
@@ -1198,6 +1209,10 @@ export interface CommerceOrderingServiceClient {
     request: GetOrderDeliveryContextRequest,
     metadata?: Metadata,
   ): Observable<GetOrderDeliveryContextResponse>;
+  beginHandoverRecovery(
+    request: BeginHandoverRecoveryRequest,
+    metadata?: Metadata,
+  ): Observable<OrderHandoverTransitionResponse>;
   markOrderReadyForHandover(
     request: MarkOrderReadyForHandoverRequest,
     metadata?: Metadata,

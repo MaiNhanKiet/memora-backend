@@ -95,6 +95,22 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
       'Vui lòng chuẩn bị mã QR và theo dõi lịch giao trong đơn hàng.',
     ],
   },
+  DELIVERY_ETA_CHANGED: {
+    required: ['orderCode', 'estimatedArrival', 'actionPath'],
+    subject: (v) => `MEMORA - Cập nhật giờ giao đơn ${v.orderCode}`,
+    lines: (v) => [
+      `Shipper dự kiến đến khoảng ${v.estimatedArrival}.`,
+      'Bạn có thể theo dõi giờ giao mới nhất trong chi tiết đơn hàng.',
+    ],
+  },
+  DELIVERY_ETA_NEAR: {
+    required: ['orderCode', 'estimatedArrival', 'actionPath'],
+    subject: (v) => `MEMORA - Nhẫn của đơn ${v.orderCode} sắp đến`,
+    lines: (v) => [
+      `Shipper dự kiến đến khoảng ${v.estimatedArrival}.`,
+      'Vui lòng chuẩn bị mã QR để nhận nhẫn.',
+    ],
+  },
   DELIVERY_PICKUP_READY: {
     required: ['orderCode', 'actionPath'],
     subject: (v) => `MEMORA - Mời nhận nhẫn đơn ${v.orderCode} tại cửa hàng`,
@@ -114,11 +130,9 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
   },
   DELIVERY_REMINDER_D1: {
     required: ['orderCode', 'deliveryDate', 'timeWindow'],
-    subject: (v) =>
-      `MEMORA - Nhắc lịch nhận nhẫn đơn ${v.orderCode} (ngày mai)`,
+    subject: (v) => `MEMORA - Nhắc lịch nhận nhẫn đơn ${v.orderCode}`,
     lines: (v) => [
       `Lịch nhận nhẫn của đơn ${v.orderCode} là ${v.deliveryDate}, khung giờ ${v.timeWindow}.`,
-      'Lịch hẹn diễn ra vào ngày mai.',
     ],
   },
   DELIVERY_FAILED: {

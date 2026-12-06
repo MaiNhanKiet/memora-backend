@@ -57,6 +57,8 @@ message ResolveProductionExceptionRequest {
   string decision = 3;
   string reason = 4;
   repeated RecoveryStoneDecision certified_stone_decisions = 5;
+  optional string request_id = 6;
+  optional string step_id = 7;
 }
 message ResolveProductionExceptionResponse {
   string exception_id = 1;
@@ -68,6 +70,8 @@ message ResolveProductionExceptionResponse {
   optional string step_id = 7;
   optional string status = 8;
   optional string resolved_at = 9;
+  optional string recovery_id = 10;
+  optional string ring_item_id = 11;
 }
 message FinalQcScrapMaterial {
   string allocation_id = 1;
@@ -150,6 +154,8 @@ message ApplyFinalQcDispositionResponse {
 message GetOrderFinalQcProofRequest {
   string order_id = 1;
   string final_confirmation_id = 2;
+  optional string recovery_id = 3;
+  optional string purpose = 4;
 }
 message FinalQcProofItem {
   string ring_item_id = 1;
@@ -168,6 +174,8 @@ message GetOrderFinalQcProofResponse {
   bool ready = 1;
   optional string lock_id = 2;
   repeated FinalQcProofItem items = 3;
+  optional string recovery_id = 4;
+  optional bool recovery_approved = 5;
 }
 
 service ProductionLockService {

@@ -531,11 +531,34 @@ export interface ResumeProductionExceptionResponse {
   resolvedAt: string;
 }
 
+export interface ResolveHandoverExceptionRequest {
+  actor: VerifiedActor;
+  exceptionId: string;
+  decision: 'PROCEED' | 'REWORK';
+  reason: string;
+  requestId: string;
+  stepId?: string;
+  certifiedStoneDecisions?: never;
+}
+export interface ResolveHandoverExceptionResponse {
+  exceptionId: string;
+  decision: 'PROCEED' | 'REWORK';
+  recoveryId: string;
+  ringItemId: string;
+  sourceAttemptId: string;
+  workOrderId?: string;
+  workOrderStatus?: string;
+}
+
 export type ResolveProductionExceptionRequest =
-  ResolveScrapExceptionRequest | ResumeProductionExceptionRequest;
+  | ResolveScrapExceptionRequest
+  | ResumeProductionExceptionRequest
+  | ResolveHandoverExceptionRequest;
 
 export type ResolveProductionExceptionResponse =
-  ResolveScrapExceptionResponse | ResumeProductionExceptionResponse;
+  | ResolveScrapExceptionResponse
+  | ResumeProductionExceptionResponse
+  | ResolveHandoverExceptionResponse;
 export interface FinalQcScrapEligibleMaterial extends ProductionWriteOffItem {
   kind: string;
   stepCode: string;
@@ -608,6 +631,8 @@ export interface ApplyFinalQcDispositionResponse {
 export interface GetOrderFinalQcProofRequest {
   orderId: string;
   finalConfirmationId: string;
+  recoveryId?: string;
+  purpose?: 'BEGIN_HANDOVER_RECOVERY';
 }
 export interface FinalQcProofItem {
   ringItemId: string;
@@ -619,6 +644,8 @@ export interface GetOrderFinalQcProofResponse {
   ready: boolean;
   lockId?: string;
   items?: FinalQcProofItem[];
+  recoveryId?: string;
+  recoveryApproved?: boolean;
 }
 export interface CreateFinalQcEvidenceUploadsRequest {
   actor: VerifiedActor;

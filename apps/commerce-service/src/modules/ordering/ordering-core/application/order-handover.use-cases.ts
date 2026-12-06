@@ -6,7 +6,9 @@ import {
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import type {
+  BeginHandoverRecoveryRequest,
   CompleteOrderAfterHandoverRequest,
+  GetOrderFinalQcProofRequest,
   GetFullOrderHandoverForRingItemResponse,
   GetOrderFinalQcProofResponse,
   GetPickupOrderContextRequest,
@@ -26,7 +28,7 @@ export interface OperationsOrderProofs {
     request: DeliveryPickupFallbackRequest,
   ): Promise<{ ready: boolean }>;
   getFinalQc(
-    request: MarkOrderReadyForHandoverRequest,
+    request: GetOrderFinalQcProofRequest,
   ): Promise<GetOrderFinalQcProofResponse>;
   getHandover(
     request: CompleteOrderAfterHandoverRequest,
@@ -79,11 +81,34 @@ export class OrderHandoverUseCases {
     );
   }
 
+  async beginRecovery(request: BeginHandoverRecoveryRequest) {
+    const { orderId, finalConfirmationId, recoveryId } = request;
+    this.validateIds(orderId, finalConfirmationId, recoveryId);
+    const version = await this.repository.readStatusVersion(orderId);
+    const proof = await this.proofs.getFinalQc({
+      ...request,
+      purpose: 'BEGIN_HANDOVER_RECOVERY',
+    });
+    if (proof.recoveryId !== recoveryId || !proof.recoveryApproved)
+      throw new ConflictException(
+        'The current handover recovery has not been approved',
+      );
+    const status = await this.repository.beginRecovery(
+      orderId,
+      finalConfirmationId,
+      version,
+    );
+    return { orderId, status, recoveryId };
+  }
+
   async markReady(request: MarkOrderReadyForHandoverRequest) {
     this.validateIds(request.orderId, request.finalConfirmationId);
-    const { ready, items } = await this.proofs.getFinalQc(request);
+    if (request.recoveryId !== undefined) this.validateIds(request.recoveryId);
+    const version = await this.repository.readStatusVersion(request.orderId);
+    const { ready, items, recoveryId } = await this.proofs.getFinalQc(request);
     if (
       !ready ||
+      recoveryId !== request.recoveryId ||
       !items?.length ||
       items.some(({ qcResultId }) => !isUUID(qcResultId))
     ) {
@@ -93,8 +118,9 @@ export class OrderHandoverUseCases {
       request.orderId,
       request.finalConfirmationId,
       items,
+      version,
     );
-    return { orderId: request.orderId, status };
+    return { orderId: request.orderId, status, recoveryId };
   }
 
   async complete(request: CompleteOrderAfterHandoverRequest) {

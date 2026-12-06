@@ -54,8 +54,8 @@ export class WorkOrderExecutionUseCases {
       const order = await this.orders.getContext(correction.orderId);
       if (
         (!correction.started && order.status !== 'IN_PRODUCTION') ||
-        !order.allNone ||
-        order.fulfillmentMode !== 'PICKUP' ||
+        (!correction.handoverRecovery &&
+          (!order.allNone || order.fulfillmentMode !== 'PICKUP')) ||
         order.finalConfirmationId !== correction.finalConfirmationId ||
         !order.items?.some(
           (item) =>

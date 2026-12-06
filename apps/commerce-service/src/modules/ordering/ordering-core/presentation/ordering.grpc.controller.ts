@@ -33,6 +33,7 @@ import type {
   GetPickupOrderContextResponse,
   GetSoldRingEntitlementContextRequest,
   GetSoldRingEntitlementContextResponse,
+  BeginHandoverRecoveryRequest,
   MarkOrderReadyForHandoverRequest,
   OrderHandoverTransitionResponse,
   ConfirmFinalQuoteRequest,
@@ -223,6 +224,11 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     request: GetSoldRingEntitlementContextRequest,
   ): Promise<GetSoldRingEntitlementContextResponse> {
     return this.orderHandover.getSoldRingEntitlements(request);
+  }
+
+  @GrpcMethod('OrderingService', 'BeginHandoverRecovery')
+  beginHandoverRecovery(request: BeginHandoverRecoveryRequest) {
+    return this.orderHandover.beginRecovery(request);
   }
 
   @GrpcMethod('OrderingService', 'MarkOrderReadyForHandover')
