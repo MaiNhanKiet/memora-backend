@@ -11,6 +11,8 @@ import type {
   RecordClaimDecisionRequest,
 } from '@app/contracts';
 
+import type { StoredEvidencePhoto } from './claim-intake.repository';
+
 export const CLAIM_RESOLUTION_REPOSITORY = Symbol(
   'CLAIM_RESOLUTION_REPOSITORY',
 );
@@ -24,15 +26,11 @@ export interface DecisionCommand extends Omit<
 }
 export interface IntakeCommand extends Omit<
   ReceiveClaimRingRequest,
-  'actor' | 'evidence'
+  'actor' | 'uploadIds'
 > {
   readonly userId: string;
-  readonly evidence?: {
-    readonly key: string;
-    readonly checksum: string;
-    readonly contentType: string;
-    readonly sizeBytes: number;
-  };
+  /** HEAD-verified uploads in request order. The first one is the custody evidence asset. */
+  readonly photos: readonly StoredEvidencePhoto[];
 }
 export interface CustodyCommand {
   readonly claimId: string;
@@ -75,7 +73,8 @@ export interface StoneConsentCommand {
   readonly replacementGemstoneId: string;
   readonly replacementCertificateNumber: string;
   readonly note: string;
-  readonly evidence: NonNullable<IntakeCommand['evidence']>;
+  /** The signed consent: the first verified upload. */
+  readonly evidence: StoredEvidencePhoto;
 }
 
 export interface RefundAuthorizationCommand {

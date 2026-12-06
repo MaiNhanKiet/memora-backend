@@ -9,7 +9,6 @@ import { ReturnReceiptUseCase } from './application/return-receipt.use-case';
 import { PrismaClaimAccessRepository } from './infrastructure/prisma-claim-access.repository';
 import { ClaimAccessGrpcController } from './presentation/claim-access.grpc.controller';
 import { CLAIM_INTAKE_REPOSITORY } from './application/claim-intake.repository';
-import { ClaimDecisionUseCase } from './application/claim-decision.use-case';
 import { ClaimEligibilityUseCase } from './application/claim-eligibility.use-case';
 import { ClaimIntakeUseCases } from './application/claim-intake.use-cases';
 import { CLAIM_CUSTODY_REPOSITORY } from './application/claim-custody.repository';
@@ -44,7 +43,6 @@ import { MaintenanceModule } from '../maintenance/maintenance.module';
     ClaimAccessUseCase,
     ReturnReceiptUseCase,
     ClaimIntakeUseCases,
-    ClaimDecisionUseCase,
     ClaimEligibilityUseCase,
     ClaimEvidenceUseCase,
     ClaimResolutionUseCases,

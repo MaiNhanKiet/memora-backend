@@ -7,9 +7,7 @@ import { CLAIM_TRIAGE_STATUSES } from '@app/contracts';
 import type {
   AddOwnClaimEvidenceResponse,
   CancelOwnClaimResponse,
-  ClaimDecision,
   ClaimEligibilityPreview,
-  DecideClaimResponse,
   ClaimSummary,
   ListClaimTriageQueueRequest,
   ListOwnClaimsRequest,
@@ -25,8 +23,6 @@ import {
 import type {
   ClaimAutoTriage,
   ClaimEvidenceInput,
-  ClaimDecisionContext,
-  ClaimDecisionInput,
   ClaimEligibilityInput,
   ClaimIntakeRepository,
   ClaimOrigin,
@@ -40,7 +36,6 @@ import type {
   StoredOwnClaimDetails,
 } from '../application/claim-intake.repository';
 import {
-  decisionOutcome,
   TERMINAL_CLAIM_STATUSES,
   claimOpenKey,
   isCancellableClaimStatus,
@@ -100,14 +95,6 @@ export function objectData(
   return value && typeof value === 'object' && !Array.isArray(value)
     ? value
     : undefined;
-}
-
-/**
- * RETURN is stored as RETURN_APPROVED: the ring-return receipt contract (findReturnReceipt)
- * needs that approval to come before the RETURN_RECEIVED custody event (MF04 5.1).
- */
-function decisionCode(decision: ClaimDecision): string {
-  return decision === 'RETURN' ? 'RETURN_APPROVED' : decision;
 }
 
 function summary(row: SummaryRow): ClaimSummary {
@@ -900,142 +887,6 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
     if (current !== expected) {
       throw new ConflictException(ClaimReason.EVIDENCE_CHANGED);
     }
-  }
-
-  async decide(
-    input: ClaimDecisionInput,
-    rules: (context: ClaimDecisionContext) => void,
-  ): Promise<DecideClaimResponse> {
-    const { claimId, requestId, managerId, decision } = input;
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM after_sales.claims WHERE id = ${claimId}::uuid FOR UPDATE`;
-      const row = await tx.claims.findFirst({
-        where: { id: claimId, ...HANDOVER_CLAIMS },
-        select: { ...CLAIM_SUMMARY, processing_status: true },
-      });
-      if (!row) throw new NotFoundException('Claim not found');
-      const existing = await tx.claim_events.findUnique({
-        where: { id: requestId },
-      });
-      if (existing) {
-        const stored = objectData(existing.metadata_json);
-        if (
-          existing.claim_id !== claimId ||
-          existing.event_type !== 'MANAGER_DECISION' ||
-          existing.actor_user_id !== managerId ||
-          existing.decision_code !== decisionCode(decision) ||
-          existing.reason !== input.reason ||
-          typeof stored?.statusAfter !== 'string' ||
-          typeof stored.claimTypeAfter !== 'string'
-        ) {
-          throw new ConflictException(ClaimReason.REQUEST_ID_IN_USE);
-        }
-        return {
-          claimId,
-          status: stored.statusAfter as DecideClaimResponse['status'],
-          claimType: stored.claimTypeAfter,
-          decisionId: existing.id,
-          decidedAt: existing.occurred_at.toISOString(),
-        };
-      }
-      if (
-        row.processing_status === 'DECISION_PROPOSED' ||
-        row.processing_status === 'SCRAP_AUTHORIZED'
-      ) {
-        throw new ConflictException(ClaimReason.INVALID_CLAIM_TRANSITION);
-      }
-      const outcome = decisionOutcome(row.status, decision);
-      if (!outcome) {
-        throw new ConflictException(ClaimReason.INVALID_CLAIM_TRANSITION);
-      }
-      const submission = await tx.claim_events.findFirst({
-        where: { claim_id: claimId, ...HANDOVER_SUBMISSION },
-        orderBy: EVENTS_ASC,
-      });
-      rules({
-        submittedAt: row.submitted_at?.toISOString() ?? '',
-        handedOverAt: originFromEvent(submission?.metadata_json).handedOverAt,
-      });
-      await this.assertEvidenceRevision(
-        tx,
-        claimId,
-        input.expectedEvidenceRevision,
-      );
-      const custody =
-        decision === 'REJECT'
-          ? await tx.chain_of_custody_events.findFirst({
-              where: { claim_id: claimId },
-              orderBy: [{ handoff_at: 'desc' }, { id: 'desc' }],
-              select: { to_holder_type: true },
-            })
-          : undefined;
-      if (custody?.to_holder_type === 'JEWELER') {
-        throw new ConflictException(ClaimReason.INVALID_CLAIM_TRANSITION);
-      }
-      const decidedAt = new Date();
-      const claimTypeAfter = outcome.claimType ?? row.claim_type;
-      await tx.claims.update({
-        where: { id: claimId },
-        data: {
-          status: outcome.status,
-          claim_type: claimTypeAfter,
-          assigned_manager_id: managerId,
-          updated_at: decidedAt,
-          ...(decision === 'WARRANTY' && {
-            processing_status: 'WARRANTY_AUTHORIZED',
-          }),
-          ...(outcome.status === 'REJECTED' && {
-            processing_status:
-              custody?.to_holder_type === 'STORE'
-                ? 'HAND_BACK_WITHOUT_SERVICE'
-                : 'REJECTED',
-            resolved_at: decidedAt,
-            closed_at: decidedAt,
-          }),
-        },
-      });
-      await tx.claim_events.create({
-        data: {
-          id: requestId,
-          claim_id: claimId,
-          event_type: 'MANAGER_DECISION',
-          from_status: row.status,
-          to_status: outcome.status,
-          decision_code: decisionCode(decision),
-          actor_user_id: managerId,
-          reason: input.reason,
-          policy_basis: input.policyBasis ?? null,
-          occurred_at: decidedAt,
-          metadata_json: {
-            statusAfter: outcome.status,
-            claimTypeBefore: row.claim_type,
-            claimTypeAfter,
-            expectedEvidenceRevision: input.expectedEvidenceRevision,
-            ...(decision === 'WARRANTY' && { decisionVersion: 0 }),
-            ...(input.requiredInfo && { requiredInfo: input.requiredInfo }),
-          },
-        },
-      });
-      await tx.claim_events.create({
-        data: {
-          claim_id: claimId,
-          event_type: 'STATUS_CHANGED',
-          from_status: row.status,
-          to_status: outcome.status,
-          actor_user_id: managerId,
-          reason: input.reason,
-          occurred_at: new Date(decidedAt.getTime() + 1),
-          metadata_json: { decisionId: requestId, decision },
-        },
-      });
-      return {
-        claimId,
-        status: outcome.status,
-        claimType: claimTypeAfter,
-        decisionId: requestId,
-        decidedAt: decidedAt.toISOString(),
-      };
-    });
   }
 
   async getEligibilityInput(

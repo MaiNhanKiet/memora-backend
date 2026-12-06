@@ -2,6 +2,24 @@ import type { ClaimResolutionDecision } from '@app/contracts';
 
 export const DIRECT_RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
+/**
+ * MF04 5.1: a return is direct within 7 days of handover (measured at submission), otherwise it
+ * needs an approved warranty resolution while the Store holds the ring.
+ */
+export function isReturnAllowed(input: {
+  readonly handedOverAtMs: number;
+  readonly submittedAtMs: number;
+  readonly holder: string | undefined;
+  readonly warrantyApproved: boolean;
+}) {
+  const elapsed = input.submittedAtMs - input.handedOverAtMs;
+  if (!Number.isFinite(elapsed) || elapsed < 0) return false;
+  return (
+    elapsed <= DIRECT_RETURN_WINDOW_MS ||
+    (input.holder === 'STORE' && input.warrantyApproved)
+  );
+}
+
 export const NEEDS_SECOND_MANAGER = new Set<ClaimResolutionDecision>([
   'APPROVE_RETURN',
   'APPROVE_SERVICE_REFUND',

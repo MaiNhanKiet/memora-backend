@@ -7,7 +7,9 @@ import {
 import { isUUID } from 'class-validator';
 import { isValidPagination } from '@app/common';
 import {
+  CLAIM_EVIDENCE_MAX_UPLOADS,
   CLAIM_RESOLUTION_DECISIONS,
+  CLAIM_STAFF_EVIDENCE_CONTENT_TYPES,
   CERTIFIED_STONE_RECOVERY_ACTIONS,
   type AuthorizeClaimRefundRequest,
   type CloseClaimRequest,
@@ -24,6 +26,7 @@ import {
   CLAIM_INTAKE_REPOSITORY,
   type ClaimIntakeRepository,
 } from './claim-intake.repository';
+import { ClaimIntakeUseCases, normalizedId } from './claim-intake.use-cases';
 import { ClaimEvidenceUseCase } from './claim-evidence.use-case';
 import {
   CLAIM_RESOLUTION_REPOSITORY,
@@ -68,6 +71,7 @@ export class ClaimResolutionUseCases {
     @Inject(PRODUCTION_MATERIALS)
     private readonly materials: ProductionMaterials,
     private readonly evidence: ClaimEvidenceUseCase,
+    private readonly uploads: ClaimIntakeUseCases,
   ) {}
 
   getContext(claimId: string) {
@@ -304,6 +308,17 @@ export class ClaimResolutionUseCases {
     ) {
       throw new BadRequestException('Invalid intake purpose');
     }
+    // Every purpose needs at least one photo or document: RETURN_RECEIVED uses it as the custody evidence asset.
+    const uploadIds = (request.uploadIds ?? []).map((id) =>
+      normalizedId(id, '4'),
+    );
+    if (
+      uploadIds.length < 1 ||
+      uploadIds.length > CLAIM_EVIDENCE_MAX_UPLOADS ||
+      new Set(uploadIds).size !== uploadIds.length
+    ) {
+      throw new BadRequestException('Invalid intake photos');
+    }
     const command = {
       claimId: uuid(request.claimId),
       requestId: uuid(request.requestId),
@@ -327,19 +342,14 @@ export class ClaimResolutionUseCases {
         request.replacementCertificateNumber,
         150,
       );
-      if (!request.evidence)
-        throw new BadRequestException(
-          'Evidence of customer consent is required',
-        );
       if (context.holder !== 'STORE' || context.custodyId !== inspectionEventId)
         throw new ConflictException(
           'The current Store inspection is required for replacement consent',
         );
-      const evidence = await this.evidence.storePrivateDocument(
-        'consent',
+      const [evidence] = await this.uploads.verifyUploads(
         command.claimId,
-        command.requestId,
-        request.evidence,
+        uploadIds,
+        CLAIM_STAFF_EVIDENCE_CONTENT_TYPES,
       );
       return this.repository.recordStoneConsent({
         claimId: command.claimId,
@@ -361,8 +371,6 @@ export class ClaimResolutionUseCases {
       throw new BadRequestException(
         'Replacement consent fields require the consent action',
       );
-    if (request.purpose === 'RETURN' && !request.evidence)
-      throw new BadRequestException('Return evidence file is required');
     const order = await this.orders.getContext(context.orderId);
     const item = order.items?.find(
       (ring) =>
@@ -397,15 +405,12 @@ export class ClaimResolutionUseCases {
         'Certificate number does not match the original sold ring',
       );
     }
-    const evidence =
-      request.evidence &&
-      (await this.evidence.storePrivateDocument(
-        'return',
-        command.claimId,
-        command.requestId,
-        request.evidence,
-      ));
-    return this.repository.receive({ ...command, evidence });
+    const photos = await this.uploads.verifyUploads(
+      command.claimId,
+      uploadIds,
+      CLAIM_STAFF_EVIDENCE_CONTENT_TYPES,
+    );
+    return this.repository.receive({ ...command, photos });
   }
 
   move(request: Omit<CustodyCommand, 'userId'>, userId: string) {
@@ -488,7 +493,6 @@ export class ClaimResolutionUseCases {
           if (!consentDocument) return item;
           const consentEvidenceUrl = await this.evidence.downloadStoneConsent(
             claimId,
-            item.eventId,
             consentDocument.key,
             consentDocument.contentType,
           );

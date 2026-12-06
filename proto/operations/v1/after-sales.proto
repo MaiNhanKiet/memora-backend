@@ -13,13 +13,11 @@ service AfterSalesClaimsService {
   rpc AddOwnClaimEvidence (AddOwnClaimEvidenceRequest) returns (AddOwnClaimEvidenceResponse);
   rpc ListClaimTriageQueue (ListClaimTriageQueueRequest) returns (ListClaimTriageQueueResponse);
   rpc TriageClaim (TriageClaimRequest) returns (TriageClaimResponse);
-  rpc DecideClaim (DecideClaimRequest) returns (DecideClaimResponse);
   rpc GetClaimEligibility (GetClaimEligibilityRequest) returns (ClaimEligibility);
   rpc SubmitClaimOnBehalf (SubmitClaimOnBehalfRequest) returns (SubmitOwnClaimResponse);
   rpc CancelOwnClaim (CancelOwnClaimRequest) returns (CancelOwnClaimResponse);
   rpc InitiateClaimEvidenceUpload (InitiateClaimEvidenceUploadRequest) returns (InitiateClaimEvidenceUploadResponse);
   rpc InitiateStaffClaimEvidenceUpload (InitiateClaimEvidenceUploadRequest) returns (InitiateClaimEvidenceUploadResponse);
-  rpc RecordClaimIntake (RecordClaimIntakeRequest) returns (RecordClaimIntakeResponse);
   rpc RecordClaimCustodyEvent (RecordClaimCustodyEventRequest) returns (RecordClaimCustodyEventResponse);
   rpc StartClaimRepair (StartClaimRepairRequest) returns (StartClaimRepairResponse);
   rpc GetClaimTimeline (ClaimActorRequest) returns (ClaimTimeline);
@@ -225,25 +223,6 @@ message TriageClaimRequest {
   int32 expected_evidence_revision = 5;
 }
 
-message DecideClaimRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string claim_id = 2;
-  string request_id = 3;
-  int32 expected_evidence_revision = 4;
-  string decision = 5;
-  string reason = 6;
-  optional string policy_basis = 7;
-  optional string required_info = 8;
-}
-
-message DecideClaimResponse {
-  string claim_id = 1;
-  string status = 2;
-  string claim_type = 3;
-  string decision_id = 4;
-  string decided_at = 5;
-}
-
 message GetClaimEligibilityRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string claim_id = 2;
@@ -319,35 +298,15 @@ message GetReturnReceiptForRefundResponse {
   optional bool maintenance_plan_used = 5;
 }
 
-message RecordClaimIntakeRequest {
-  // Store staff (USER actor). The receiver is always the actor.
-  memora.common.v1.VerifiedActor actor = 1;
-  string claim_id = 2;
-  string request_id = 3;
-  string condition_note = 4;
-  repeated string upload_ids = 5;
-  optional string stone_certificate_ref = 6;
-  string identity_check_note = 7;
-}
-
-message RecordClaimIntakeResponse {
-  string custody_event_id = 1;
-  string event_type = 2;
-  string holder = 3;
-  string received_at = 4;
-}
-
 message RecordClaimCustodyEventRequest {
+  reserved 4, 5, 6;
   memora.common.v1.VerifiedActor actor = 1;
   string claim_id = 2;
   string request_id = 3;
-  optional string to_holder_type = 4;
-  optional string to_holder_user_id = 5;
-  optional string work_order_id = 6;
-  optional string condition_note = 7;
-  optional string location = 8;
-  optional string expected_custody_event_id = 9;
-  optional string action = 10;
+  string condition_note = 7;
+  string location = 8;
+  string expected_custody_event_id = 9;
+  string action = 10;
   optional string holder_id = 11;
 }
 
@@ -612,7 +571,8 @@ message ReceiveClaimRingRequest {
   string condition_note = 6;
   string location = 7;
   optional string certificate_no = 8;
-  optional ClaimPrivateFile evidence = 9;
+  reserved 9;
+  repeated string upload_ids = 13;
   optional string inspection_event_id = 10;
   optional string replacement_gemstone_id = 11;
   optional string replacement_certificate_number = 12;

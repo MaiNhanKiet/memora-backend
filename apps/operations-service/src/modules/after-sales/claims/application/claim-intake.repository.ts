@@ -1,13 +1,11 @@
 import type {
   AddOwnClaimEvidenceResponse,
   CancelOwnClaimResponse,
-  ClaimDecision,
   ClaimEligibilityPreview,
   ClaimEvidenceNote,
   ClaimPageResult,
   ClaimSummary,
   ClaimTriageQueueItem,
-  DecideClaimResponse,
   ListClaimTriageQueueRequest,
   ListOwnClaimsRequest,
   OwnClaimDetails,
@@ -72,17 +70,6 @@ export interface ClaimTriageDecision {
   readonly expectedEvidenceRevision: number;
 }
 
-export interface ClaimDecisionInput {
-  readonly claimId: string;
-  readonly requestId: string;
-  readonly managerId: string;
-  readonly expectedEvidenceRevision: number;
-  readonly decision: ClaimDecision;
-  readonly reason: string;
-  readonly policyBasis?: string;
-  readonly requiredInfo?: string;
-}
-
 /** Facts that never change after submission; the use case checks decision rules on them. */
 export interface ClaimDecisionContext {
   readonly submittedAt: string;
@@ -129,14 +116,6 @@ export interface ClaimAutoTriage {
 }
 
 export interface ClaimIntakeRepository {
-  /**
-   * One transaction: locks the claim, replays by requestId, checks the state and the
-   * evidence revision, calls `rules` (it throws when a decision rule fails), then writes.
-   */
-  decide(
-    input: ClaimDecisionInput,
-    rules: (context: ClaimDecisionContext) => void,
-  ): Promise<DecideClaimResponse>;
   /** 404 unless the claim belongs to the identity; an undefined identity means admin scope. */
   getEligibilityInput(
     claimId: string,

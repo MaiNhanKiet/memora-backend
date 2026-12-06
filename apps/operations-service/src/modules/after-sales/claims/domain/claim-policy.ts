@@ -1,5 +1,4 @@
 import type {
-  ClaimDecision,
   ClaimEligibilityPreview,
   ClaimStatus,
   PhysicalClaimType,
@@ -88,46 +87,6 @@ export function evidenceObjectKey(claimId: string, uploadId: string): string {
   return `after-sales/claims/${claimId}/evidence/${uploadId}`;
 }
 
-/** Statuses the Manager may decide from. NEED_MORE_INFO only accepts REJECT. */
-const DECIDABLE_CLAIM_STATUSES = [
-  'TRIAGE_PENDING',
-  'DECISION_PENDING',
-  'INSPECTION_REQUIRED',
-] as const;
-
-export interface DecisionOutcome {
-  readonly status: ClaimStatus;
-  /** Set for WARRANTY, MAINTENANCE and RETURN: the type the Manager chose. */
-  readonly claimType?: PhysicalClaimType;
-}
-
-/** The status a decision leads to (MF04 plan AFTER-008), or undefined when it is not allowed. */
-export function decisionOutcome(
-  status: string,
-  decision: ClaimDecision,
-): DecisionOutcome | undefined {
-  if (status === 'NEED_MORE_INFO') {
-    return decision === 'REJECT' ? { status: 'REJECTED' } : undefined;
-  }
-  if (!(DECIDABLE_CLAIM_STATUSES as readonly string[]).includes(status)) {
-    return undefined;
-  }
-  switch (decision) {
-    case 'REQUEST_INFO':
-      return { status: 'NEED_MORE_INFO' };
-    case 'REQUIRE_INSPECTION':
-      return status === 'INSPECTION_REQUIRED'
-        ? undefined
-        : { status: 'INSPECTION_REQUIRED' };
-    case 'REJECT':
-      return { status: 'REJECTED' };
-    case 'WARRANTY':
-    case 'MAINTENANCE':
-    case 'RETURN':
-      return { status: 'RESOLUTION_IN_PROGRESS', claimType: decision };
-  }
-}
-
 export const PLAN_PERIOD_LIMIT = 2;
 
 export interface PlanPeriod {
@@ -165,35 +124,6 @@ export function currentHolder(
   return latestToHolderType !== undefined && isCustodyHolder(latestToHolderType)
     ? latestToHolderType
     : 'CUSTOMER';
-}
-
-/**
- * The Store may receive the ring while the claim waits for inspection, or after the
- * Manager chose warranty or return (MF04 S05). Maintenance has no intake in phase 3.
- */
-export function canReceiveRing(status: string, claimType: string): boolean {
-  // A RETURN ring is received only after the Manager approved the return (RETURN_APPROVED
-  // comes first, MF04 5.1), so RETURN_RECEIVED always follows the approval.
-  return (
-    (status === 'INSPECTION_REQUIRED' && claimType !== 'RETURN') ||
-    (status === 'RESOLUTION_IN_PROGRESS' &&
-      (claimType === 'WARRANTY' || claimType === 'RETURN'))
-  );
-}
-
-export function intakeEventType(claimType: string): string {
-  return claimType === 'RETURN' ? 'RETURN_RECEIVED' : 'INTAKE_RECEIVED';
-}
-
-/** Only STORE to JEWELER and JEWELER to STORE are custody transfers (MF04 5.2). */
-export function isValidCustodyTransfer(
-  from: CustodyHolder,
-  to: 'STORE' | 'JEWELER',
-): boolean {
-  return (
-    (from === 'STORE' && to === 'JEWELER') ||
-    (from === 'JEWELER' && to === 'STORE')
-  );
 }
 
 /** A claim work order still holds the ring: it is not cancelled and its attempt is unfinished. */

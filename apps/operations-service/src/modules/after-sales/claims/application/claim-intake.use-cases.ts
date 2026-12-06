@@ -18,7 +18,7 @@ import {
   PHYSICAL_CLAIM_TYPES,
   type AddOwnClaimEvidenceRequest,
   type CancelOwnClaimRequest,
-  type ClaimEvidenceContentType,
+  type ClaimStaffEvidenceContentType,
   type ClaimPage,
   type InitiateClaimEvidenceUploadRequest,
   type InitiateClaimEvidenceUploadResponse,
@@ -298,10 +298,11 @@ export class ClaimIntakeUseCases {
   async initiateUpload(
     request: InitiateClaimEvidenceUploadRequest,
     statusOf: (claimId: string) => Promise<string>,
+    allowedTypes: readonly ClaimStaffEvidenceContentType[] = CLAIM_EVIDENCE_CONTENT_TYPES,
   ): Promise<InitiateClaimEvidenceUploadResponse> {
     const claimId = normalizedId(request.claimId);
     const uploadId = normalizedId(request.requestId, '4');
-    const contentType = CLAIM_EVIDENCE_CONTENT_TYPES.find(
+    const contentType = allowedTypes.find(
       (type) => type === request.contentType,
     );
     if (
@@ -327,7 +328,7 @@ export class ClaimIntakeUseCases {
   private async presignEvidenceUpload(
     claimId: string,
     uploadId: string,
-    contentType: ClaimEvidenceContentType,
+    contentType: ClaimStaffEvidenceContentType,
     byteSize: number,
   ): Promise<InitiateClaimEvidenceUploadResponse> {
     try {
@@ -364,13 +365,14 @@ export class ClaimIntakeUseCases {
   async verifyUploads(
     claimId: string,
     uploadIds: readonly string[],
+    allowedTypes: readonly ClaimStaffEvidenceContentType[] = CLAIM_EVIDENCE_CONTENT_TYPES,
   ): Promise<StoredEvidencePhoto[]> {
     const photos: StoredEvidencePhoto[] = [];
     for (const uploadId of uploadIds) {
       const key = evidenceObjectKey(claimId, uploadId);
       const head = await this.head(key);
       if (!head) throw new ConflictException(ClaimReason.UPLOAD_MISSING);
-      const contentType = CLAIM_EVIDENCE_CONTENT_TYPES.find(
+      const contentType = allowedTypes.find(
         (type) => type === head.contentType,
       );
       if (
