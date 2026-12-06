@@ -1,0 +1,507 @@
+import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import type {
+  DeliveryAppointment,
+  DeliveryFollowUp,
+  DeliveryFollowUpOutcome,
+} from '@app/contracts';
+import {
+  type appointments,
+  Prisma,
+} from '../../../../../generated/prisma/client';
+import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type {
+  DeliveryAppointmentRepository,
+  DeliveryFollowUpAction,
+  ScheduleDeliveryAppointment,
+} from '../application/delivery-appointment.repository';
+import {
+  DELIVERY_FEASIBILITY,
+  readDeliveryPoint,
+  type DeliveryFeasibility,
+} from '../application/delivery-feasibility.port';
+
+function toAppointment(row: appointments): DeliveryAppointment {
+  const point = readDeliveryPoint(row.delivery_snapshot_json);
+  if (!row.payment_deadline_at || !point) {
+    throw new ConflictException(
+      'Delivery appointment is missing its confirmed location',
+    );
+  }
+  return {
+    appointmentId: row.id,
+    date: row.scheduled_date.toISOString().slice(0, 10),
+    status: row.status,
+    paymentDeadlineAt: row.payment_deadline_at.toISOString(),
+    ...point,
+  };
+}
+
+interface FollowUpRow {
+  order_id: string;
+  due_at: Date;
+  last_contact_at: Date | null;
+  last_outcome: DeliveryFollowUpOutcome | null;
+}
+
+@Injectable()
+export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentRepository {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(DELIVERY_FEASIBILITY)
+    private readonly routes: DeliveryFeasibility,
+  ) {}
+
+  async orderSchedule(orderId: string) {
+    const [appointment, latest] = await Promise.all([
+      this.prisma.appointments.findFirst({
+        where: { order_id: orderId, mode: 'DELIVERY', status: 'SCHEDULED' },
+      }),
+      this.prisma.deliveries.findFirst({
+        where: { order_id: orderId, claim_id: null },
+        orderBy: { attempt_no: 'desc' },
+        select: {
+          id: true,
+          attempt_no: true,
+          adjustment_amount: true,
+          status: true,
+        },
+      }),
+    ]);
+    const bookable =
+      latest &&
+      [
+        'CREATED',
+        'ASSIGNED',
+        'READY_FOR_PICKUP',
+        'PICKED_UP',
+        'OUT_FOR_DELIVERY',
+      ].includes(latest.status);
+    const invitation = bookable
+      ? await this.prisma.fulfillment_events.findFirst({
+          where: {
+            delivery_id: latest.id,
+            event_type: 'DELIVERY_REBOOK_EMAIL',
+          },
+          orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+          select: { payload_json: true, processed_at: true },
+        })
+      : undefined;
+    const redelivery =
+      bookable && (latest.attempt_no === 2 || invitation)
+        ? { id: latest.id, amountDue: latest.adjustment_amount.toNumber() }
+        : undefined;
+    const message =
+      latest &&
+      ['RETURNED_TO_STORE', 'DELIVERY_FAILED', 'RETURN_TO_STORE'].includes(
+        latest.status,
+      )
+        ? undefined
+        : redelivery
+          ? invitation
+          : await this.prisma.fulfillment_events.findUnique({
+              where: { dedupe_key: 'PICKUP_READY_EMAIL:' + orderId },
+              select: { payload_json: true, processed_at: true },
+            });
+    const payload = message?.payload_json;
+    const sentAt =
+      message?.processed_at &&
+      payload &&
+      typeof payload === 'object' &&
+      !Array.isArray(payload) &&
+      typeof payload.sentAt === 'string'
+        ? new Date(payload.sentAt)
+        : undefined;
+    return {
+      appointment: appointment
+        ? {
+            ...toAppointment(appointment),
+            ...(await this.describeCurrentEta(appointment.id, latest?.id)),
+          }
+        : undefined,
+      redelivery,
+      readyEmailSentAt:
+        sentAt && Number.isFinite(sentAt.getTime()) ? sentAt : undefined,
+    };
+  }
+
+  private async describeCurrentEta(appointmentId: string, deliveryId?: string) {
+    if (!deliveryId) return undefined;
+    const [eta] = await this.prisma.$queryRaw<
+      { estimatedArrivalAt: string; updatedAt: Date }[]
+    >`
+      SELECT estimate.payload_json->>'estimatedArrivalAt' AS "estimatedArrivalAt", estimate.created_at AS "updatedAt"
+      FROM fulfillment.delivery_trip_stops stop
+      JOIN fulfillment.delivery_trips trip ON trip.id = stop.trip_id AND trip.status = 'IN_PROGRESS'
+      JOIN fulfillment.deliveries delivery ON delivery.id = stop.delivery_id AND delivery.status = 'OUT_FOR_DELIVERY'
+      JOIN LATERAL (
+        SELECT id FROM fulfillment.fulfillment_events
+        WHERE event_type = 'DELIVERY_ETA_RECALCULATE' AND payload_json->>'tripId' = trip.id::text
+        ORDER BY created_at DESC, id DESC LIMIT 1
+      ) source ON TRUE
+      JOIN fulfillment.fulfillment_events estimate ON estimate.event_type = 'DELIVERY_ETA'
+        AND estimate.appointment_id = ${appointmentId}::uuid AND estimate.payload_json->>'deliveryId' = delivery.id::text
+        AND estimate.payload_json->>'stopId' = stop.id::text
+        AND estimate.payload_json->>'sourceId' = source.id::text
+      WHERE delivery.id = ${deliveryId}::uuid AND stop.removed_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM fulfillment.fulfillment_events incident
+          WHERE incident.delivery_id = delivery.id AND incident.event_type = 'DISPATCH_EXCEPTION'
+            AND incident.processed_at IS NULL AND incident.payload_json->>'tripId' = trip.id::text
+        )
+      LIMIT 1
+    `;
+    return eta
+      ? {
+          estimatedArrivalAt: eta.estimatedArrivalAt,
+          etaUpdatedAt: eta.updatedAt.toISOString(),
+        }
+      : undefined;
+  }
+
+  async candidateDays(from: string) {
+    const days = await this.prisma.$queryRaw<{ date: string }[]>`
+      SELECT trip_date::text AS date
+      FROM fulfillment.delivery_trips
+      WHERE trip_date >= ${from}::date AND status = 'DRAFT' AND EXTRACT(ISODOW FROM trip_date) <> 7
+      GROUP BY trip_date
+      HAVING FLOOR(SUM(capacity) * 0.85) > (
+        SELECT COUNT(*) FROM fulfillment.appointments
+        WHERE scheduled_date = trip_date AND mode = 'DELIVERY' AND status = 'SCHEDULED'
+      )
+      ORDER BY trip_date
+      LIMIT 31
+    `;
+    return days.map(({ date }) => date);
+  }
+
+  listFollowUps(now: Date, orderIds?: string[]) {
+    return this.readFollowUps(this.prisma, now, orderIds);
+  }
+
+  private async readFollowUps(
+    tx: Prisma.TransactionClient,
+    now: Date,
+    orderIds?: string[],
+  ): Promise<DeliveryFollowUp[]> {
+    const filter = orderIds
+      ? Prisma.sql`AND marker.order_id IN (${Prisma.join(orderIds.map((id) => Prisma.sql`${id}::uuid`))})`
+      : Prisma.sql`AND marker.due_at <= ${now}`;
+    const rows = await tx.$queryRaw<FollowUpRow[]>`
+      SELECT marker.order_id, marker.due_at,
+        last_contact.created_at AS last_contact_at, last_contact.outcome AS last_outcome
+      FROM fulfillment.fulfillment_events marker
+      LEFT JOIN LATERAL (
+        SELECT entry.created_at, entry.payload_json->>'outcome' AS outcome
+        FROM fulfillment.fulfillment_events entry
+        WHERE entry.order_id = marker.order_id AND entry.event_type = 'DELIVERY_DATE_CALL_RECORDED'
+        ORDER BY entry.created_at DESC, entry.id DESC LIMIT 1
+      ) last_contact ON true
+      WHERE marker.event_type = 'DELIVERY_DATE_CONTACT_DUE'
+        AND marker.due_at IS NOT NULL ${filter}
+        AND NOT EXISTS (
+          SELECT 1 FROM fulfillment.appointments slot
+          WHERE slot.order_id = marker.order_id AND slot.mode = 'DELIVERY'
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM fulfillment.fulfillment_events cancellation
+          WHERE cancellation.order_id = marker.order_id AND cancellation.event_type = 'ORDER_CANCELLATION_STARTED'
+        )
+      ORDER BY marker.due_at, marker.order_id
+    `;
+    return rows.map((row) => ({
+      orderId: row.order_id,
+      status: now >= row.due_at ? 'NEEDS_DATE_CONTACT' : 'AWAITING_DATE',
+      dueAt: row.due_at.toISOString(),
+      lastContactAt: row.last_contact_at?.toISOString(),
+      lastOutcome: row.last_outcome ?? undefined,
+    }));
+  }
+
+  recordFollowUp(input: DeliveryFollowUpAction) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${input.orderId}::uuid::text, 0))
+      `;
+      const dedupeKey = `delivery-follow-up:${input.orderId}:${input.requestId}`;
+      const [followUp] = await this.readFollowUps(tx, input.now, [
+        input.orderId,
+      ]);
+      if (!followUp || followUp.status !== 'NEEDS_DATE_CONTACT')
+        throw new ConflictException(
+          'This order no longer needs a delivery date call',
+        );
+      const existing = await tx.fulfillment_events.findUnique({
+        where: { dedupe_key: dedupeKey },
+      });
+      if (existing) {
+        const saved = existing.payload_json;
+        if (
+          saved === null ||
+          typeof saved !== 'object' ||
+          Array.isArray(saved) ||
+          saved.outcome !== input.outcome ||
+          saved.staffUserId !== input.staffUserId ||
+          saved.note !== (input.note ?? null)
+        )
+          throw new ConflictException(
+            'The same delivery follow-up request has different data',
+          );
+        return {
+          ...followUp,
+          lastContactAt: existing.created_at.toISOString(),
+          lastOutcome: input.outcome,
+        };
+      }
+      await tx.fulfillment_events.create({
+        data: {
+          order_id: input.orderId,
+          dedupe_key: dedupeKey,
+          event_type: 'DELIVERY_DATE_CALL_RECORDED',
+          created_at: input.now,
+          processed_at: input.now,
+          payload_json: {
+            staffUserId: input.staffUserId,
+            outcome: input.outcome,
+            note: input.note ?? null,
+          },
+        },
+      });
+      return {
+        ...followUp,
+        lastContactAt: input.now.toISOString(),
+        lastOutcome: input.outcome,
+      };
+    });
+  }
+
+  async schedule(input: ScheduleDeliveryAppointment) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${input.orderId}::uuid::text, 0))
+      `;
+        await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(hashtextextended(${'fulfillment:delivery-date:' + input.date}, 0))
+      `;
+        const previous = await tx.appointments.findFirst({
+          where: { order_id: input.orderId, status: 'SCHEDULED' },
+        });
+        const blocked = await tx.fulfillment_events.findFirst({
+          where: {
+            order_id: input.orderId,
+            event_type: 'ORDER_CANCELLATION_STARTED',
+          },
+          select: { id: true },
+        });
+        if (blocked)
+          throw new ConflictException(
+            'The order is no longer open for delivery scheduling',
+          );
+        const latestChange = await tx.fulfillment_events.findFirst({
+          where: {
+            order_id: input.orderId,
+            event_type: 'DELIVERY_CHANGE_REQUESTED',
+            payload_json: { path: ['status'], equals: 'APPROVED' },
+          },
+          orderBy: [{ processed_at: 'desc' }, { id: 'desc' }],
+          select: { id: true },
+        });
+        if (latestChange?.id !== input.deliveryApprovalId)
+          throw new ConflictException('The approved delivery details changed');
+        const dedupeKey = `delivery-appointment:${input.orderId}:${input.requestId}`;
+        const sent = await tx.fulfillment_events.findUnique({
+          where: { dedupe_key: dedupeKey },
+        });
+        if (sent) {
+          if (
+            !previous ||
+            previous.mode !== 'DELIVERY' ||
+            sent.appointment_id !== previous.id
+          ) {
+            throw new ConflictException('The delivery schedule has changed');
+          }
+          const appointment = toAppointment(previous);
+          if (
+            appointment.date !== input.date ||
+            appointment.latitude !== input.point.latitude ||
+            appointment.longitude !== input.point.longitude
+          ) {
+            throw new ConflictException(
+              'The same delivery request has different data',
+            );
+          }
+          return appointment;
+        }
+        if (
+          previous?.id !== input.expectedAppointmentId ||
+          (previous && previous.mode !== 'DELIVERY')
+        ) {
+          throw new ConflictException('The delivery schedule has changed');
+        }
+        if (
+          input.deadline <= new Date() ||
+          (previous?.payment_deadline_at &&
+            previous.payment_deadline_at <= new Date())
+        ) {
+          throw new ConflictException(
+            'The delivery schedule is past the change deadline',
+          );
+        }
+        if (previous) {
+          const point = readDeliveryPoint(previous.delivery_snapshot_json);
+          if (
+            point?.latitude !== input.point.latitude ||
+            point.longitude !== input.point.longitude
+          )
+            throw new ConflictException(
+              'Ask the Store to change the pinned delivery location',
+            );
+        }
+        const redelivery = await tx.deliveries.findFirst({
+          where: {
+            order_id: input.orderId,
+            claim_id: null,
+            status: 'CREATED',
+            OR: [
+              { attempt_no: 2 },
+              {
+                fulfillment_events: {
+                  some: {
+                    event_type: 'DELIVERY_REBOOK_EMAIL',
+                    dedupe_key: { startsWith: 'DELIVERY_INCIDENT_REBOOK:' },
+                  },
+                },
+              },
+            ],
+          },
+          select: { id: true, adjustment_amount: true },
+        });
+        if (input.redeliveryId !== redelivery?.id)
+          throw new ConflictException('The current delivery attempt changed');
+        const assignedDelivery = await tx.deliveries.findFirst({
+          where: {
+            order_id: input.orderId,
+            claim_id: null,
+            ...(redelivery && { id: { not: redelivery.id } }),
+            status: {
+              notIn: ['CANCELLED', 'DELIVERY_FAILED', 'RETURNED_TO_STORE'],
+            },
+          },
+          select: { id: true },
+        });
+        if (assignedDelivery)
+          throw new ConflictException(
+            'Ask the Store to reschedule this delivery',
+          );
+
+        const date = new Date(input.date);
+        const trips = await tx.delivery_trips.findMany({
+          where: { trip_date: date, status: 'DRAFT' },
+          select: { capacity: true },
+        });
+        const booked = await tx.appointments.findMany({
+          where: {
+            mode: 'DELIVERY',
+            status: 'SCHEDULED',
+            scheduled_date: date,
+            NOT: { order_id: input.orderId },
+          },
+          select: { delivery_snapshot_json: true },
+        });
+        const capacities = trips.map((trip) => trip.capacity);
+        const available = Math.floor(
+          capacities.reduce((sum, capacity) => sum + capacity, 0) * 0.85,
+        );
+        if (booked.length + 1 > available)
+          throw new ConflictException(
+            'The chosen delivery date has no remaining places',
+          );
+        const points = booked.map(({ delivery_snapshot_json }) => {
+          const point = readDeliveryPoint(delivery_snapshot_json);
+          if (!point)
+            throw new ConflictException(
+              'A scheduled delivery is missing its location',
+            );
+          return point;
+        });
+        if (!(await this.routes.canFit([...points, input.point], capacities))) {
+          throw new ConflictException(
+            'The chosen date does not have a feasible delivery route',
+          );
+        }
+        if (input.deadline <= new Date())
+          throw new ConflictException('The delivery booking deadline elapsed');
+
+        if (previous) {
+          await tx.appointments.update({
+            where: { id: previous.id },
+            data: { status: 'SUPERSEDED' },
+          });
+          await tx.handover_sessions.updateMany({
+            where: {
+              appointment_id: previous.id,
+              status: { in: ['CREATED', 'VERIFIED'] },
+            },
+            data: { status: 'CANCELLED' },
+          });
+        }
+        const appointment = await tx.appointments.create({
+          data: {
+            order_id: input.orderId,
+            mode: 'DELIVERY',
+            scheduled_date: date,
+            payment_deadline_at: input.deadline,
+            delivery_snapshot_json: {
+              ...input.point,
+              address: { ...input.address },
+              recipientName: input.recipientName,
+              recipientPhone: input.recipientPhone,
+              ...(redelivery && {
+                redeliveryId: redelivery.id,
+                redeliveryAmountDue: redelivery.adjustment_amount.toNumber(),
+              }),
+            },
+            created_by_customer_identity_id: input.customerIdentityId,
+          },
+        });
+        if (redelivery)
+          await tx.deliveries.update({
+            where: { id: redelivery.id },
+            data: { scheduled_date: date },
+          });
+        await tx.fulfillment_events.create({
+          data: {
+            order_id: input.orderId,
+            appointment_id: appointment.id,
+            event_type: 'DELIVERY_APPOINTMENT_SCHEDULED',
+            dedupe_key: dedupeKey,
+            payload_json: { previousAppointmentId: previous?.id ?? null },
+          },
+        });
+        const now = new Date();
+        const reminderDate = new Date(date.getTime() - 3 * 86_400_000);
+        reminderDate.setUTCHours(2);
+        const notificationDates = [
+          { type: 'DELIVERY_DATE_CONFIRMED', due: now },
+          { type: 'DELIVERY_PAYMENT_CUTOFF', due: input.deadline },
+        ];
+        if (reminderDate > now)
+          notificationDates.push({
+            type: 'DELIVERY_REMINDER_D3',
+            due: reminderDate,
+          });
+        await tx.fulfillment_events.createMany({
+          data: notificationDates.map(({ type, due }) => ({
+            order_id: input.orderId,
+            appointment_id: appointment.id,
+            event_type: type,
+            dedupe_key: type + ':' + appointment.id,
+            due_at: due,
+          })),
+        });
+        return toAppointment(appointment);
+      },
+      { timeout: 8000 },
+    );
+  }
+}

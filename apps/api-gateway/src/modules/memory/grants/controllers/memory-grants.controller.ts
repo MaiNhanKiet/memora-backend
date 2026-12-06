@@ -3,12 +3,13 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
-  Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedPrincipal } from '@app/auth';
@@ -16,17 +17,20 @@ import { Public } from '@app/common';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { MemoryGrpcClient } from '../../clients/memory-grpc.client';
+import { MemoryUnlockDto } from '../../contents/dto/memory-content.dto';
 import {
   CreateAccessGrantDto,
-  GetMemoryBySessionQueryDto,
   RedeemInvitationDto,
+  RequestInvitationChallengeDto,
 } from '../dto/memory-grant.dto';
 import {
   ApiCreateAccessGrantDocs,
   ApiGetMemoryBySessionDocs,
   ApiListAccessGrantsDocs,
   ApiRedeemInvitationDocs,
+  ApiRequestInvitationChallengeDocs,
   ApiRevokeAccessGrantDocs,
+  ApiUnlockMemoryBySessionDocs,
 } from '../docs/memory-grants.swagger';
 
 @ApiTags('Memory Sharing & Access')
@@ -96,6 +100,7 @@ export class MemoryGrantsController {
   @Post('invitations/redeem')
   @HttpCode(HttpStatus.OK)
   @ApiRedeemInvitationDocs()
+  @Header('Cache-Control', 'private, no-store')
   async redeemInvitation(
     @Body() body: RedeemInvitationDto,
     @CurrentUser() principal?: AuthenticatedPrincipal,
@@ -103,7 +108,20 @@ export class MemoryGrantsController {
     const actor = principal ? toVerifiedActor(principal) : undefined;
     return this.memoryClient.redeemInvitation({
       invitationToken: body.invitationToken,
+      challengeId: body.challengeId,
+      otp: body.otp,
       actor,
+    });
+  }
+
+  @Public()
+  @Post('invitations/challenge')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiRequestInvitationChallengeDocs()
+  requestInvitationChallenge(@Body() body: RequestInvitationChallengeDto) {
+    return this.memoryClient.requestInvitationChallenge({
+      invitationToken: body.invitationToken,
     });
   }
 
@@ -112,14 +130,30 @@ export class MemoryGrantsController {
   // ---------------------------------------------------------------------------
   @Public()
   @Get('access/:accessSessionId')
+  @Header('Cache-Control', 'private, no-store')
   @ApiGetMemoryBySessionDocs()
   async getMemoryBySession(
     @Param('accessSessionId', ParseUUIDPipe) accessSessionId: string,
-    @Query() query: GetMemoryBySessionQueryDto,
+    @Headers('x-memory-unlock') unlockToken?: string,
   ) {
     return this.memoryClient.getMemoryBySession({
       accessSessionId,
-      pin: query.pin,
+      unlockToken,
+    });
+  }
+
+  @Public()
+  @Post('access/:accessSessionId/unlock')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiUnlockMemoryBySessionDocs()
+  unlockContents(
+    @Param('accessSessionId', ParseUUIDPipe) accessSessionId: string,
+    @Body() body: MemoryUnlockDto,
+  ) {
+    return this.memoryClient.unlockMemoryBySession({
+      accessSessionId,
+      pin: body.pin,
     });
   }
 }

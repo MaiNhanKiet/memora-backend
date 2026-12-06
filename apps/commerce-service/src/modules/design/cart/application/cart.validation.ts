@@ -1,4 +1,8 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { parseVerifiedActor, type ParsedVerifiedActor } from '@app/common';
 import type {
   EstimatePriceRequest,
@@ -71,24 +75,21 @@ export function assertDraftOwnership(
   draft: CartDraftRecord,
   actor: CartActor,
 ): void {
-  if (
-    actor.userId &&
-    draft.cartOwnerUserId &&
-    actor.userId === draft.cartOwnerUserId
-  ) {
-    return;
+  const ownsCart =
+    (actor.userId && actor.userId === draft.cartOwnerUserId) ||
+    (actor.guestSessionId && actor.guestSessionId === draft.cartGuestSessionId);
+  if (!ownsCart) {
+    throw new ForbiddenException(
+      'You do not have permission to manage this cart item',
+    );
   }
   if (
-    actor.guestSessionId &&
-    draft.cartGuestSessionId &&
-    actor.guestSessionId === draft.cartGuestSessionId
+    draft.status !== 'IN_CART' ||
+    draft.cartStatus !== 'ACTIVE' ||
+    (draft.cartExpiresAt && draft.cartExpiresAt.getTime() <= Date.now())
   ) {
-    return;
+    throw new ConflictException('The cart item is no longer in an active cart');
   }
-
-  throw new ForbiddenException(
-    'You do not have permission to manage this cart item',
-  );
 }
 
 export function assertShareLinkDraftOwnership(

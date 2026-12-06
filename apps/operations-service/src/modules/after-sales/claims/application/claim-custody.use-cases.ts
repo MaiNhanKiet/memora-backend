@@ -82,7 +82,10 @@ export class ClaimCustodyUseCases {
     request: RecordClaimCustodyEventRequest,
     staffUserId: string,
   ) {
-    if (!CLAIM_CUSTODY_TARGETS.includes(request.toHolderType)) {
+    if (
+      !request.toHolderType ||
+      !CLAIM_CUSTODY_TARGETS.includes(request.toHolderType)
+    ) {
       throw new BadRequestException('Invalid custody target');
     }
     const toJeweler = request.toHolderType === 'JEWELER';

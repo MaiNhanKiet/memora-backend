@@ -579,9 +579,9 @@ async function main(): Promise<void> {
       await upsertPriceVersion(prisma, item.id, amount);
     }
 
-    // D. Maintenance Plan Price (LIFETIME_POLISHING: 500k)
+    // D. Maintenance Plan Price (POLISHING_3Y: 500k)
     const maintenancePrices: Record<string, number> = {
-      LIFETIME_POLISHING: 500000,
+      POLISHING_3Y: 500000,
     };
 
     for (const [planCode, amount] of Object.entries(maintenancePrices)) {
@@ -597,6 +597,20 @@ async function main(): Promise<void> {
         },
       });
 
+      await upsertPriceVersion(prisma, item.id, amount);
+    }
+    const servicePrices = {
+      POLISH: 150000,
+      RESIZE: 300000,
+      STONE_TIGHTEN: 200000,
+    };
+    for (const [service, amount] of Object.entries(servicePrices)) {
+      const code = 'SERVICE_' + service;
+      const item = await prisma.price_items.upsert({
+        where: { code },
+        update: {},
+        create: { id: randomUUID(), code, price_type: 'SERVICE' },
+      });
       await upsertPriceVersion(prisma, item.id, amount);
     }
     console.log(

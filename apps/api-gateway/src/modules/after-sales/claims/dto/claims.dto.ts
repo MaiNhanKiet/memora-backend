@@ -7,6 +7,7 @@ import {
   IsArray,
   IsIn,
   IsInt,
+  IsOptional,
   IsISO8601,
   IsNotEmpty,
   IsString,
@@ -439,6 +440,9 @@ export class InitiatedClaimEvidenceUploadDto {
 export class OwnClaimDetailsDto {
   @ApiProperty({ type: ClaimSummaryDto })
   summary!: ClaimSummaryDto;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  handbackSessionId?: string;
 
   @ApiProperty()
   issueCategory!: string;
@@ -1081,6 +1085,18 @@ export class ClaimHandbackSessionDto {
 }
 
 export class CloseClaimDto {
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedDecisionVersion?: number;
+
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  resolutionNote?: string;
+
   @ApiProperty({ format: 'uuid', description: 'Idempotency key' })
   @IsUUID('4')
   requestId!: string;

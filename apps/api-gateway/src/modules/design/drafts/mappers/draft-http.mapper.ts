@@ -26,10 +26,12 @@ export function toGetDesignDraftGrpcRequest(
 export function toDuplicateDesignDraftGrpcRequest(
   actor: VerifiedActor,
   draftId: string,
+  idempotencyKey?: string,
 ): DuplicateDesignDraftRequest {
   return {
     draftId,
     actor,
+    idempotencyKey,
   };
 }
 
@@ -51,7 +53,7 @@ export function toCreateDesignShareLinkResponseDto(
   return {
     linkId: res.linkId,
     code: res.code,
-    shareUrl: res.shareUrl,
+    shareUrl: res.shareUrl || undefined,
     status: res.status,
     expiresAt: res.expiresAt,
   };
@@ -61,11 +63,13 @@ export function toRevokeDesignShareLinkGrpcRequest(
   actor: VerifiedActor,
   draftId: string,
   linkId: string,
+  designCode = false,
 ): RevokeDesignShareLinkRequest {
   return {
     draftId,
     linkId,
     actor,
+    designCode,
   };
 }
 

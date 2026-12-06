@@ -22,6 +22,7 @@ import {
   type ClaimHandbackSession,
 } from './claim-handback.repository';
 import { hashQrToken, issueQrToken, matchesQrToken } from './handover-qr-token';
+import { PICKUP_VERIFICATION_MS } from './pickup-handover.repository';
 
 /**
  * Handing a repaired ring back at the Store (AFTER-024) and the claim branch of FULFI-002/003/004.
@@ -214,6 +215,11 @@ export class ClaimHandbackUseCases {
       status: session.status,
       expiresAt: session.expiresAt.toISOString(),
       verifiedAt: session.verifiedAt?.toISOString(),
+      verificationExpiresAt: session.verifiedAt
+        ? new Date(
+            session.verifiedAt.getTime() + PICKUP_VERIFICATION_MS,
+          ).toISOString()
+        : undefined,
       claimId: session.claimId,
     };
   }

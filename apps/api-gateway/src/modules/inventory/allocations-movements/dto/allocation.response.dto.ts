@@ -34,3 +34,11 @@ export class AllocationResponseDto {
   @ApiProperty({ example: '2026-11-14T08:00:00.000Z' })
   updatedAt!: string;
 }
+
+export class ExtendCertifiedGemstoneReservationResponseDto {
+  @ApiProperty({ type: AllocationResponseDto })
+  allocation!: AllocationResponseDto;
+
+  @ApiProperty({ format: 'date-time' })
+  maximumExpiresAt!: string;
+}

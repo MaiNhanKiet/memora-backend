@@ -1,5 +1,17 @@
+import type {
+  ManageClaimServiceQuoteRequest,
+  DeclineClaimServiceQuoteRequest,
+  ListAdminPaymentsRequest,
+  GetClaimFinanceStatusRequest,
+  RecordRefundSettlementEvidenceRequest,
+  ConfirmRefundSettlementRequest,
+} from '@app/contracts';
+import { OrderCancellationUseCases } from '../application/order-cancellation.use-cases';
 import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
+import type { CheckDeliveryPaymentCutoffRequest } from '@app/contracts';
+import type { DeliveryPickupFallbackRequest } from '@app/contracts';
+import { CheckDeliveryPaymentCutoffUseCase } from '../application/check-delivery-payment-cutoff.use-case';
 import { parseVerifiedActor, requireUserActor } from '@app/common';
 import { COMMERCE_RING_ITEM_REVIEW_SERVICE_NAME } from '@app/contracts';
 import type {
@@ -13,10 +25,15 @@ import type {
   ApplyRingItemReviewTransitionResponse,
   CancelOrderRequest,
   CancelOrderResponse,
+  RequestOrderCancellationRequest,
+  DecideOrderCancellationRequest,
   CompleteOrderAfterHandoverRequest,
   GetOrderDeliveryContextRequest,
   GetPickupOrderContextRequest,
   GetPickupOrderContextResponse,
+  GetSoldRingEntitlementContextRequest,
+  GetSoldRingEntitlementContextResponse,
+  BeginHandoverRecoveryRequest,
   MarkOrderReadyForHandoverRequest,
   OrderHandoverTransitionResponse,
   ConfirmFinalQuoteRequest,
@@ -38,6 +55,7 @@ import type {
   GetOrderInvoiceRequest,
   GetOrderPaymentByIdRequest,
   GetOrderPersonalizationContextRequest,
+  GetMemoryContentEligibilityRequest,
   GetOrderPersonalizationContextResponse,
   GetOrderQuoteByIdRequest,
   GetOrderTimelineRequest,
@@ -78,6 +96,7 @@ import { ProductionAuthorizationUseCases } from '../application/production-autho
 import { CreateRingItemVersionFromCurrentUseCase } from '../application/create-ring-item-version-from-current.use-case';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
 import { ApplyRingItemReviewTransitionUseCase } from '../application/apply-ring-item-review-transition.use-case';
+import { ClaimFinanceUseCases } from '../application/claim-finance.use-cases';
 import { OrderHandoverUseCases } from '../application/order-handover.use-cases';
 import {
   AcceptServiceQuoteUseCase,
@@ -131,9 +150,15 @@ import {
 @Controller()
 @UseGuards(CommerceInternalGrpcAuthGuard)
 export class OrderingGrpcController implements OrderingServiceHandler {
+  @GrpcMethod('OrderingService', 'GetMemoryContentEligibility')
+  getMemoryContentEligibility(request: GetMemoryContentEligibilityRequest) {
+    return this.getRingItemDetailsUseCase.getMemoryContentEligibility(request);
+  }
+
   constructor(
     private readonly createRingItemVersionFromCurrentUseCase: CreateRingItemVersionFromCurrentUseCase,
     private readonly productionAuthorization: ProductionAuthorizationUseCases,
+    private readonly claimFinance: ClaimFinanceUseCases,
     private readonly orderHandover: OrderHandoverUseCases,
     private readonly createOrderUseCase: CreateOrderUseCase,
     private readonly listOrdersUseCase: ListOrdersUseCase,
@@ -149,6 +174,7 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly listOrderQuotesUseCase: ListOrderQuotesUseCase,
     private readonly getOrderPersonalizationContextUseCase: GetOrderPersonalizationContextUseCase,
     private readonly cancelOrderUseCase: CancelOrderUseCase,
+    private readonly cancellation: OrderCancellationUseCases,
     private readonly createFinalQuoteUseCase: CreateFinalQuoteUseCase,
     private readonly updateFinalQuoteUseCase: UpdateFinalQuoteUseCase,
     private readonly publishFinalQuoteUseCase: PublishFinalQuoteUseCase,
@@ -167,7 +193,18 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly processPayosWebhookUseCase: ProcessPayosWebhookUseCase,
     private readonly reconcilePaymentTransactionUseCase: ReconcilePaymentTransactionUseCase,
     private readonly createClaimPaymentLinkUseCase: CreateClaimPaymentLinkUseCase,
+    private readonly deliveryPaymentCutoff: CheckDeliveryPaymentCutoffUseCase,
   ) {}
+
+  @GrpcMethod('OrderingService', 'CheckDeliveryPaymentCutoff')
+  checkDeliveryPaymentCutoff(request: CheckDeliveryPaymentCutoffRequest) {
+    return this.deliveryPaymentCutoff.execute(request);
+  }
+
+  @GrpcMethod('OrderingService', 'SwitchReturnedDeliveryToPickup')
+  switchReturnedDeliveryToPickup(request: DeliveryPickupFallbackRequest) {
+    return this.orderHandover.switchReturnedDeliveryToPickup(request);
+  }
 
   @GrpcMethod('OrderingService', 'GetPickupOrderContext')
   getPickupOrderContext(
@@ -180,6 +217,18 @@ export class OrderingGrpcController implements OrderingServiceHandler {
   getOrderDeliveryContext(request: GetOrderDeliveryContextRequest) {
     requireUserActor(parseVerifiedActor(request.actor));
     return this.orderHandover.getDeliveryContext(request.orderId);
+  }
+
+  @GrpcMethod('OrderingService', 'GetSoldRingEntitlementContext')
+  getSoldRingEntitlementContext(
+    request: GetSoldRingEntitlementContextRequest,
+  ): Promise<GetSoldRingEntitlementContextResponse> {
+    return this.orderHandover.getSoldRingEntitlements(request);
+  }
+
+  @GrpcMethod('OrderingService', 'BeginHandoverRecovery')
+  beginHandoverRecovery(request: BeginHandoverRecoveryRequest) {
+    return this.orderHandover.beginRecovery(request);
   }
 
   @GrpcMethod('OrderingService', 'MarkOrderReadyForHandover')
@@ -301,6 +350,16 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     return this.getOrderPersonalizationContextUseCase.execute(request);
   }
 
+  @GrpcMethod('OrderingService', 'RequestOrderCancellation')
+  requestOrderCancellation(request: RequestOrderCancellationRequest) {
+    return this.cancellation.request(request);
+  }
+
+  @GrpcMethod('OrderingService', 'DecideOrderCancellation')
+  decideOrderCancellation(request: DecideOrderCancellationRequest) {
+    return this.cancellation.decide(request);
+  }
+
   @GrpcMethod('OrderingService', 'CancelOrder')
   cancelOrder(request: CancelOrderRequest): Promise<CancelOrderResponse> {
     return this.cancelOrderUseCase.execute(request);
@@ -384,6 +443,38 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     request: CreateRefundRequestMessage,
   ): Promise<CreateRefundResponse> {
     return this.createRefundRequestUseCase.execute(request);
+  }
+
+  @GrpcMethod('OrderingService', 'ManageClaimServiceQuote')
+  manageClaimServiceQuote(request: ManageClaimServiceQuoteRequest) {
+    return this.claimFinance.manage(request);
+  }
+
+  @GrpcMethod('OrderingService', 'DeclineClaimServiceQuote')
+  declineClaimServiceQuote(request: DeclineClaimServiceQuoteRequest) {
+    return this.claimFinance.decline(request);
+  }
+
+  @GrpcMethod('OrderingService', 'ListAdminPayments')
+  listAdminPayments(request: ListAdminPaymentsRequest) {
+    return this.claimFinance.list(request);
+  }
+
+  @GrpcMethod('OrderingService', 'GetClaimFinanceStatus')
+  getClaimFinanceStatus(request: GetClaimFinanceStatusRequest) {
+    return this.claimFinance.status(request.claimId);
+  }
+
+  @GrpcMethod('OrderingService', 'RecordRefundSettlementEvidence')
+  recordRefundSettlementEvidence(
+    request: RecordRefundSettlementEvidenceRequest,
+  ) {
+    return this.claimFinance.record(request);
+  }
+
+  @GrpcMethod('OrderingService', 'ConfirmRefundSettlement')
+  confirmRefundSettlement(request: ConfirmRefundSettlementRequest) {
+    return this.claimFinance.confirm(request);
   }
 
   @GrpcMethod('OrderingService', 'ListClaimQuotes')

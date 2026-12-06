@@ -14,37 +14,44 @@ import { ClaimEligibilityUseCase } from './application/claim-eligibility.use-cas
 import { ClaimIntakeUseCases } from './application/claim-intake.use-cases';
 import { CLAIM_CUSTODY_REPOSITORY } from './application/claim-custody.repository';
 import { ClaimCustodyUseCases } from './application/claim-custody.use-cases';
-import { CLAIM_RESOLUTION_REPOSITORY } from './application/claim-resolution.repository';
 import { ClaimQcUseCase } from './application/claim-qc.use-case';
 import { ClaimResolutionUseCases } from './application/claim-resolution.use-cases';
-import { PrismaClaimResolutionRepository } from './infrastructure/prisma-claim-resolution.repository';
 import { ClaimRepairUseCase } from './application/claim-repair.use-case';
 import { PrismaClaimCustodyRepository } from './infrastructure/prisma-claim-custody.repository';
 import { PrismaClaimIntakeRepository } from './infrastructure/prisma-claim-intake.repository';
 import { ClaimsGrpcController } from './presentation/claims.grpc.controller';
+
+import { ClaimEvidenceUseCase } from './application/claim-evidence.use-case';
+
+import { ClaimExecutionContextModule } from './claim-execution-context.module';
+import { ClaimResolutionGrpcController } from './presentation/claim-resolution.grpc.controller';
+import { MaintenanceModule } from '../maintenance/maintenance.module';
 
 @Module({
   imports: [
     OrderMilestonesModule,
     FulfillmentModule,
     ObjectStorageModule,
+    MaintenanceModule,
     WorkOrdersModule,
+    ClaimExecutionContextModule,
   ],
-  controllers: [ClaimAccessGrpcController, ClaimsGrpcController],
+  controllers: [
+    ClaimAccessGrpcController,
+    ClaimsGrpcController,
+    ClaimResolutionGrpcController,
+  ],
   providers: [
     ClaimAccessUseCase,
     ReturnReceiptUseCase,
     ClaimIntakeUseCases,
     ClaimDecisionUseCase,
     ClaimEligibilityUseCase,
+    ClaimEvidenceUseCase,
+    ClaimResolutionUseCases,
     ClaimCustodyUseCases,
     ClaimRepairUseCase,
     ClaimQcUseCase,
-    ClaimResolutionUseCases,
-    {
-      provide: CLAIM_RESOLUTION_REPOSITORY,
-      useClass: PrismaClaimResolutionRepository,
-    },
     {
       provide: CLAIM_CUSTODY_REPOSITORY,
       useClass: PrismaClaimCustodyRepository,

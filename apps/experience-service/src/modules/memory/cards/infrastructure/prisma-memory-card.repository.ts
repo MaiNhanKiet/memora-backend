@@ -166,13 +166,32 @@ export class PrismaMemoryCardRepository implements MemoryCardRepository {
     return updated ? toMemoryCardRecord(updated) : undefined;
   }
 
-  async updatePin(cardId: string, pinHash: string): Promise<MemoryCardRecord> {
-    const now = new Date();
-    const updated = await this.prisma.memory_cards.update({
-      where: { id: cardId },
-      data: pinUpdateData(pinHash, now),
+  async setupPin(
+    cardId: string,
+    pinHash: string,
+  ): Promise<MemoryCardRecord | undefined> {
+    const [updated] = await this.prisma.memory_cards.updateManyAndReturn({
+      where: { id: cardId, status: 'ACTIVE', deleted_at: null, pin_hash: null },
+      data: pinUpdateData(pinHash, new Date()),
     });
-    return toMemoryCardRecord(updated);
+    return updated ? toMemoryCardRecord(updated) : undefined;
+  }
+
+  async resetVerifiedPin(
+    cardId: string,
+    expectedPinHash: string,
+    newPinHash: string,
+  ): Promise<MemoryCardRecord | undefined> {
+    const [updated] = await this.prisma.memory_cards.updateManyAndReturn({
+      where: {
+        id: cardId,
+        status: 'ACTIVE',
+        deleted_at: null,
+        pin_hash: expectedPinHash,
+      },
+      data: pinUpdateData(newPinHash, new Date()),
+    });
+    return updated ? toMemoryCardRecord(updated) : undefined;
   }
 
   async changeVerifiedPin(
@@ -184,6 +203,7 @@ export class PrismaMemoryCardRepository implements MemoryCardRepository {
     const [updated] = await this.prisma.memory_cards.updateManyAndReturn({
       where: {
         id: cardId,
+        status: 'ACTIVE',
         deleted_at: null,
         pin_hash: expectedPinHash,
         OR: [{ pin_locked_until: null }, { pin_locked_until: { lte: now } }],

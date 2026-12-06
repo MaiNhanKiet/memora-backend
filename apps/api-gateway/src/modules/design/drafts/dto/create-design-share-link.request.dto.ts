@@ -1,7 +1,17 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
 
-export class CreateDesignShareLinkBodyDto {
+export const DESIGN_SHARE_PURPOSES = ['PREVIEW_LINK', 'DESIGN_CODE'] as const;
+export type DesignSharePurpose = (typeof DESIGN_SHARE_PURPOSES)[number];
+
+export class DesignSharePurposeQueryDto {
+  @ApiPropertyOptional({ enum: DESIGN_SHARE_PURPOSES, default: 'PREVIEW_LINK' })
+  @IsOptional()
+  @IsIn(DESIGN_SHARE_PURPOSES)
+  purpose?: DesignSharePurpose;
+}
+
+export class CreateDesignShareLinkBodyDto extends DesignSharePurposeQueryDto {
   @ApiPropertyOptional({
     description: 'Lifetime of the link in days (1-30, default: 7)',
     example: 7,

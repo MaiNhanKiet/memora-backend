@@ -3,6 +3,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -17,34 +18,72 @@ import {
 import type {
   GetPickupOrderContextResponse,
   PickupHandoverSessionResponse,
+  GetPickupHandoverStatusResponse,
 } from '@app/contracts';
 import {
   ORDER_MILESTONES,
   type OrderMilestones,
 } from '../../../shared/order-milestones/order-milestones.port';
+import {
+  PICKUP_APPOINTMENTS,
+  type PickupAppointmentRepository,
+} from '../../appointments/application/pickup-appointment.repository';
+import { PickupCalendar } from '../../appointments/application/pickup-calendar';
+import { DeliveryAppointmentUseCases } from '../../appointments/application/delivery-appointment.use-cases';
+import { DeliveryHandoverUseCases } from '../../delivery/application/delivery-handover.use-cases';
+import { MaintenanceUseCases } from '../../../after-sales/maintenance/application/maintenance.use-cases';
 import { FinalQcUseCases } from '../../../production/final-qc/application/final-qc.use-cases';
+import { GetFullOrderHandoverUseCase } from './get-full-order-handover.use-case';
 import { ClaimHandbackUseCases } from './claim-handback.use-cases';
 import {
   PICKUP_HANDOVER_REPOSITORY,
+  PICKUP_VERIFICATION_MS,
   type PickupHandoverRepository,
   type PickupSession,
 } from './pickup-handover.repository';
 
 @Injectable()
 export class PickupHandoverUseCases {
+  private readonly logger = new Logger(PickupHandoverUseCases.name);
   constructor(
     @Inject(PICKUP_HANDOVER_REPOSITORY)
     private readonly repository: PickupHandoverRepository,
     @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     private readonly finalQc: FinalQcUseCases,
     private readonly config: ConfigService,
+    @Inject(PICKUP_APPOINTMENTS)
+    private readonly appointments: PickupAppointmentRepository,
+    private readonly calendar: PickupCalendar,
+    private readonly maintenance: MaintenanceUseCases,
+    private readonly deliveryAppointments: DeliveryAppointmentUseCases,
+    private readonly handoverProof: GetFullOrderHandoverUseCase,
+    private readonly deliveryHandover: DeliveryHandoverUseCases,
     private readonly claimHandback: ClaimHandbackUseCases,
   ) {}
 
-  async create(orderId: string): Promise<PickupHandoverSessionResponse> {
+  async create(
+    orderId: string,
+    expectedSessionId?: string,
+    reason?: string,
+  ): Promise<PickupHandoverSessionResponse> {
+    const reissue =
+      expectedSessionId === undefined
+        ? undefined
+        : this.uuid(expectedSessionId);
+    if (
+      (reissue && !reason?.trim()) ||
+      (reason?.length ?? 0) > 1000 ||
+      (reason && !reissue)
+    )
+      throw new BadRequestException(
+        'Provide the current session and a reason when reissuing QR',
+      );
     const order = await this.eligibleOrder(
       await this.orders.getContext(this.uuid(orderId)),
     );
+    const appointment = await this.appointments.getActive(order.orderId);
+    if (!appointment || appointment.date !== this.calendar.localDay())
+      throw new ConflictException('Pickup requires an appointment for today');
     const recipientName = order.recipientName?.trim();
     if (!recipientName)
       throw new ConflictException('Order is missing its pickup recipient name');
@@ -54,6 +93,7 @@ export class PickupHandoverUseCases {
     const session = {
       id: randomUUID(),
       orderId: order.orderId,
+      appointmentId: appointment.appointmentId,
       status: 'CREATED',
       expiresAt: new Date(Date.now() + ttlSeconds * 1000),
       nonce: randomUUID(),
@@ -61,7 +101,12 @@ export class PickupHandoverUseCases {
     };
     session.tokenHash = this.hashToken(this.issueToken(session, order));
     return this.toResponse(
-      await this.repository.create(session, recipientName),
+      await this.repository.create(
+        session,
+        recipientName,
+        reissue,
+        reason?.trim(),
+      ),
     );
   }
 
@@ -78,6 +123,7 @@ export class PickupHandoverUseCases {
     const order = await this.requireOwner(session.orderId, customerIdentityId);
     const response = this.toResponse(session);
     if (session.status !== 'CREATED') return response;
+    await this.requireCurrentAppointment(session);
     await this.eligibleOrder(order);
     const token = this.issueToken(session, order);
     if (!this.matchesToken(token, session.tokenHash)) {
@@ -100,6 +146,7 @@ export class PickupHandoverUseCases {
     const session = await this.repository.getSession(this.uuid(sessionId));
     if (session.status !== 'CREATED')
       throw new ConflictException('Pickup QR is expired or already used');
+    await this.requireCurrentAppointment(session);
     const order = await this.eligibleOrder(
       await this.orders.getContext(session.orderId),
     );
@@ -173,6 +220,16 @@ export class PickupHandoverUseCases {
       ringItemId: ringItemIds[0].toLowerCase(),
       handoverId: receipt.id,
     });
+    if (status === 'COMPLETED') {
+      try {
+        await this.maintenance.activateAfterHandover(order.orderId, receipt.id);
+      } catch (error: unknown) {
+        this.logger.warn(
+          `Purchased maintenance activation deferred for order ${order.orderId}`,
+          error,
+        );
+      }
+    }
     return {
       handoverId: receipt.id,
       completedAt: receipt.completedAt.toISOString(),
@@ -180,26 +237,109 @@ export class PickupHandoverUseCases {
     };
   }
 
-  async getStatus(orderId: string, customerIdentityId: string) {
+  async getStatus(
+    orderId: string,
+    customerIdentityId: string,
+  ): Promise<GetPickupHandoverStatusResponse> {
     const order = await this.requireOwner(
       this.uuid(orderId),
       customerIdentityId,
     );
-    if (order.fulfillmentMode !== 'PICKUP' || !order.allNone)
+    if (await this.repository.isRecoveryPending(order.orderId))
+      return {
+        status: 'RECOVERY_IN_PROGRESS',
+        orderStatus: order.status,
+        handoverStatus: 'RECOVERY_IN_PROGRESS',
+        availablePickupDates: [],
+        availableDeliveryDates: [],
+      };
+    if (order.fulfillmentMode === 'DELIVERY') {
+      const [schedule, proof, session] = await Promise.all([
+        this.deliveryAppointments.status(order),
+        this.handoverProof.executeFullOrderProofForOrder(order.orderId),
+        this.deliveryHandover.currentForOrder(order.orderId),
+      ]);
+      const deliveryProof =
+        proof?.handoverType === 'SALE_DELIVERY' ? proof : undefined;
+      const status = deliveryProof
+        ? 'COMPLETED'
+        : (session?.status ?? 'NOT_STARTED');
+      return {
+        ...schedule,
+        status,
+        orderStatus: order.status,
+        handoverStatus: status,
+        handoverId: deliveryProof?.handoverId,
+        sessionId: session?.sessionId,
+        completedAt: deliveryProof?.completedAt.toISOString(),
+        benefitActivationStatus:
+          deliveryProof &&
+          (await this.readActivationStatus(
+            order.orderId,
+            order.status,
+            deliveryProof.handoverId,
+          )),
+        availablePickupDates: [],
+      };
+    }
+    if (order.fulfillmentMode !== 'PICKUP')
       throw new NotFoundException('Pickup not found');
     const { session, receipt } = await this.repository.getOrderProgress(
       order.orderId,
     );
-    if (receipt) {
-      return {
-        status: 'COMPLETED',
-        handoverId: receipt.id,
-        completedAt: receipt.completedAt.toISOString(),
-      };
+    const appointment = await this.appointments.getActive(order.orderId);
+    const status = receipt ? 'COMPLETED' : (session?.status ?? 'NOT_STARTED');
+    return {
+      status,
+      handoverStatus: status,
+      orderStatus: order.status,
+      handoverId: receipt?.id,
+      completedAt: receipt?.completedAt.toISOString(),
+      sessionId: session?.id,
+      appointment,
+      availablePickupDates:
+        !receipt &&
+        order.status === 'READY_FOR_HANDOVER' &&
+        !order.pickupBlocked
+          ? this.calendar.pickupDates()
+          : [],
+      benefitActivationStatus: receipt
+        ? await this.readActivationStatus(
+            order.orderId,
+            order.status,
+            receipt.id,
+          )
+        : undefined,
+    };
+  }
+
+  private async readActivationStatus(
+    orderId: string,
+    orderStatus: string,
+    handoverId: string,
+  ) {
+    if (orderStatus !== 'COMPLETED') return 'PENDING';
+    try {
+      return await this.maintenance.getActivationStatus(orderId, handoverId);
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Could not read maintenance activation for order ${orderId}`,
+        error,
+      );
+      return 'PENDING';
     }
-    return session
-      ? { status: session.status, sessionId: session.id }
-      : { status: 'NOT_STARTED' };
+  }
+
+  private async requireCurrentAppointment(session: PickupSession) {
+    const appointment = await this.appointments.getActive(session.orderId);
+    if (
+      !appointment ||
+      appointment.appointmentId !== session.appointmentId ||
+      appointment.date !== this.calendar.localDay()
+    )
+      throw new ConflictException(
+        'Pickup QR does not match the current appointment',
+      );
   }
 
   private async requireOwner(
@@ -218,7 +358,7 @@ export class PickupHandoverUseCases {
   ) {
     if (
       order.fulfillmentMode !== 'PICKUP' ||
-      !order.allNone ||
+      order.pickupBlocked ||
       !order.finalConfirmationId ||
       !order.items?.length ||
       !(
@@ -229,7 +369,7 @@ export class PickupHandoverUseCases {
       )
     ) {
       throw new ConflictException(
-        'Pickup requires a confirmed All-NONE order, final payment and an issued invoice',
+        'Pickup requires a confirmed order, final payment and an issued invoice',
       );
     }
     const { orderId, finalConfirmationId, items } = order;
@@ -278,6 +418,7 @@ export class PickupHandoverUseCases {
         JSON.stringify([
           session.orderId,
           session.id,
+          session.appointmentId,
           order.ownerIdentityId,
           order.finalConfirmationId,
           session.nonce,
@@ -303,6 +444,11 @@ export class PickupHandoverUseCases {
       status: session.status,
       expiresAt: session.expiresAt.toISOString(),
       verifiedAt: session.verifiedAt?.toISOString(),
+      verificationExpiresAt: session.verifiedAt
+        ? new Date(
+            session.verifiedAt.getTime() + PICKUP_VERIFICATION_MS,
+          ).toISOString()
+        : undefined,
     };
   }
 }

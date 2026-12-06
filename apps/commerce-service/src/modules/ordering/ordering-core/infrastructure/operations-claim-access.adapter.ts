@@ -10,6 +10,9 @@ import {
   AFTER_SALES_CLAIMS_SERVICE_NAME,
   type AfterSalesClaimsServiceClient,
   type AuthorizeClaimQuoteAccessRequest,
+  type GetRefundEvidenceDownloadRequest,
+  type StoreRefundEvidenceRequest,
+  type ClaimExecutionContext,
   type GetReturnReceiptForRefundResponse,
 } from '@app/contracts';
 import { OPERATIONS_GRPC } from '../../../shared/operations-grpc/operations-grpc.module';
@@ -64,6 +67,48 @@ export class GrpcOperationsClaimAccess implements OperationsClaimAccess {
         { cause },
       );
     }
+  }
+
+  async getExecutionContext(claimId: string): Promise<ClaimExecutionContext> {
+    const { service, metadata } = this.requestContext();
+    try {
+      return await firstValueFrom(
+        service
+          .getClaimExecutionContext({ claimId }, metadata)
+          .pipe(timeout(2000)),
+      );
+    } catch (cause: unknown) {
+      throw new ServiceUnavailableException(
+        'Claim decision verification is unavailable',
+        { cause },
+      );
+    }
+  }
+
+  async storeRefundEvidence(request: StoreRefundEvidenceRequest) {
+    const { service, metadata } = this.requestContext();
+    try {
+      return await firstValueFrom(
+        service.storeRefundEvidence(request, metadata).pipe(timeout(3500)),
+      );
+    } catch (cause: unknown) {
+      throw new ServiceUnavailableException(
+        'Refund evidence storage is unavailable',
+        { cause },
+      );
+    }
+  }
+
+  async getRefundEvidenceDownload(request: GetRefundEvidenceDownloadRequest) {
+    const { service, metadata } = this.requestContext();
+    return firstValueFrom(
+      service.getRefundEvidenceDownload(request, metadata).pipe(timeout(2000)),
+    ).catch((cause: unknown) => {
+      throw new ServiceUnavailableException(
+        'Refund evidence could not be opened',
+        { cause },
+      );
+    });
   }
 
   private requestContext() {

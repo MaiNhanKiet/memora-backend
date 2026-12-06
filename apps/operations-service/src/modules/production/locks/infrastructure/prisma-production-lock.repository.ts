@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import type {
   CreateProductionLockRequest,
   GetWorkOrderStartProofRequest,
+  ProductionLockDetail,
   WorkOrderStartProof,
 } from '@app/contracts';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
@@ -94,6 +95,28 @@ export class PrismaProductionLockRepository implements ProductionLockRepository 
       });
       return { lockId: row.id, orderId, finalConfirmationId, digest, items };
     });
+  }
+
+  async readActive(
+    orderId: string,
+  ): Promise<Omit<ProductionLockDetail, 'quoteId'>> {
+    const lock = await this.prisma.design_locks.findFirst({
+      where: { order_id: orderId, status: 'ACTIVE' },
+      include: { design_lock_items: { orderBy: { ring_item_id: 'asc' } } },
+    });
+    if (!lock) throw new NotFoundException('Production Lock not found');
+    return {
+      orderId: lock.order_id,
+      lockId: lock.id,
+      lockVersion: lock.lock_version,
+      status: lock.status,
+      lockedAt: lock.locked_at.toISOString(),
+      finalConfirmationId: lock.final_confirmation_id,
+      items: lock.design_lock_items.map((item) => ({
+        ringItemId: item.ring_item_id,
+        ringItemVersionId: item.ring_item_version_id,
+      })),
+    };
   }
 
   async getWorkOrderStartProof({

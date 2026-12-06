@@ -20,13 +20,16 @@ export interface MemoryAccessGrantWithCardRecord extends MemoryAccessGrantRecord
 
 export interface CreateMemoryGrantInput {
   readonly memoryCardId: string;
+  readonly ownerCustomerIdentityId: string;
   readonly granteeEmail: string;
   readonly invitationTokenHash: string;
   readonly inviteExpiresAt: Date;
 }
 
 export interface MemoryGrantRepository {
-  createGrant(data: CreateMemoryGrantInput): Promise<MemoryAccessGrantRecord>;
+  createGrant(
+    data: CreateMemoryGrantInput,
+  ): Promise<MemoryAccessGrantRecord | undefined>;
   listGrantsByCardId(
     cardId: string,
   ): Promise<readonly MemoryAccessGrantRecord[]>;

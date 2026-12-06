@@ -11,6 +11,12 @@ import {
   CreateDesignShareLinkUseCase,
   RevokeDesignShareLinkUseCase,
 } from './application/design-share-code.use-cases';
+import { ClaimGuestCartUseCase } from './application/claim-guest-cart.use-case';
+import {
+  IssueDesignCodeUseCase,
+  PreviewDesignCodeUseCase,
+  RedeemDesignCodeUseCase,
+} from './application/design-code.use-cases';
 import { GetCartUseCase } from './application/get-cart.use-case';
 import { RemoveCartItemUseCase } from './application/remove-cart-item.use-case';
 import { UpdateCartItemUseCase } from './application/update-cart-item.use-case';
@@ -23,6 +29,10 @@ import { CartGrpcController } from './presentation/cart.grpc.controller';
   controllers: [CartGrpcController],
   providers: [
     GetCartUseCase,
+    ClaimGuestCartUseCase,
+    IssueDesignCodeUseCase,
+    PreviewDesignCodeUseCase,
+    RedeemDesignCodeUseCase,
     AddCartItemUseCase,
     UpdateCartItemUseCase,
     RemoveCartItemUseCase,

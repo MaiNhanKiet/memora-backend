@@ -67,17 +67,29 @@ export class PrismaMemoryGrantRepository implements MemoryGrantRepository {
 
   async createGrant(
     data: CreateMemoryGrantInput,
-  ): Promise<MemoryAccessGrantRecord> {
-    const created = await this.prisma.access_grants.create({
-      data: {
-        memory_card_id: data.memoryCardId,
-        grantee_email: data.granteeEmail.toLowerCase(),
-        invitation_token_hash: data.invitationTokenHash,
-        invite_expires_at: data.inviteExpiresAt,
-        status: 'PENDING',
-      },
+  ): Promise<MemoryAccessGrantRecord | undefined> {
+    return this.prisma.$transaction(async (tx) => {
+      const [card] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM memory.memory_cards
+        WHERE id = ${data.memoryCardId}::uuid
+          AND owner_customer_identity_id = ${data.ownerCustomerIdentityId}::uuid
+          AND status = 'ACTIVE'
+          AND deleted_at IS NULL
+        FOR UPDATE
+      `;
+      if (!card) return undefined;
+
+      const created = await tx.access_grants.create({
+        data: {
+          memory_card_id: card.id,
+          grantee_email: data.granteeEmail.toLowerCase(),
+          invitation_token_hash: data.invitationTokenHash,
+          invite_expires_at: data.inviteExpiresAt,
+          status: 'PENDING',
+        },
+      });
+      return toMemoryAccessGrantRecord(created);
     });
-    return toMemoryAccessGrantRecord(created);
   }
 
   async listGrantsByCardId(
@@ -160,7 +172,7 @@ export class PrismaMemoryGrantRepository implements MemoryGrantRepository {
         status: 'PENDING',
         invitation_token_hash: tokenHash,
         invite_expires_at: { gt: now },
-        memory_cards: { deleted_at: null },
+        memory_cards: { deleted_at: null, status: 'ACTIVE' },
       },
       data: {
         status: 'ACTIVE',

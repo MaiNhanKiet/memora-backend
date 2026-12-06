@@ -44,6 +44,7 @@ export interface FindTemplatesFilter {
   readonly gender?: string;
   readonly search?: string;
   readonly status?: string;
+  readonly includeInactive?: boolean;
 }
 
 export interface FindGemstonesFilter {
@@ -271,6 +272,11 @@ export interface CatalogRepository {
     variantId: string,
     gemstoneOptionIds: string[],
   ): Promise<TemplateCompatibilityRecord[]>;
+  findConfigurationCompatibilities(
+    variantIds: readonly string[],
+  ): Promise<
+    (TemplateCompatibilityRecord & { option: GemstoneOptionRecord })[]
+  >;
   updateCompatibilities(
     templateVariantId: string,
     gemstoneGroupId: string,

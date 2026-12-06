@@ -14,12 +14,24 @@ import type {
   OrderingRepository,
 } from '../application/ordering.repository';
 import { resolveOrderNextPayment } from '../application/ordering-state';
+import { readP1PaymentTiming } from '../domain/p1-payment-time';
+import {
+  P1_PAYMENT_WINDOW_MS,
+  scheduleOrderPaymentAction,
+} from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
   toOrderDetailRecord,
   toPaymentTransactionRecord,
 } from './prisma-ordering.mappers';
-import { lockCurrentServiceQuote } from './prisma-ordering-quotes.delegate';
+import {
+  readClaimFeeLedger,
+  reserveServiceFeeRefund,
+} from './claim-fee-ledger';
+import {
+  claimQuoteDecisionId,
+  lockCurrentServiceQuote,
+} from './prisma-ordering-quotes.delegate';
 import { enqueueSalesPaymentDocuments } from './prisma-sales-documents.repository';
 
 export class PrismaOrderingPaymentsDelegate {
@@ -135,7 +147,7 @@ export class PrismaOrderingPaymentsDelegate {
         );
       }
 
-      const allocations = receipt
+      const returnCalculation = receipt
         ? await this.prepareRingRefund(
             tx,
             receipt,
@@ -152,7 +164,8 @@ export class PrismaOrderingPaymentsDelegate {
               return total.plus(Prisma.Decimal.max(0, unattributed));
             }, new Prisma.Decimal(0)),
           )
-        : [];
+        : undefined;
+      const allocations = returnCalculation?.allocations ?? [];
       const refund = await tx.payment_transactions.create({
         data: {
           order_id: original.order_id,
@@ -168,6 +181,11 @@ export class PrismaOrderingPaymentsDelegate {
           recorded_by_user_id: params.staffUserId ?? null,
           metadata_json: {
             reason: params.reason,
+            ...(returnCalculation && {
+              expectedRingRefundTotal:
+                returnCalculation.expectedTotal.toString(),
+              returnReceiptId: receipt?.receiptId,
+            }),
             notes: params.notes ?? null,
             originalProviderTransactionId:
               original.provider_transaction_id ?? null,
@@ -226,13 +244,92 @@ export class PrismaOrderingPaymentsDelegate {
         'The returned ring is not in the locked Final Quote',
       );
     }
-    const lines = await tx.quote_items.findMany({
-      where: { quote_id: finalQuoteId, ring_item_id: ringItemId },
-      select: { id: true, line_amount: true },
+    const quote = await tx.quotes.findUniqueOrThrow({
+      where: { id: finalQuoteId },
+      select: { total_amount: true, delivery_amount: true },
     });
-    const quoteAmount = lines.reduce(
-      (sum, line) => sum.plus(line.line_amount),
+    const lines = await tx.quote_items.findMany({
+      where: {
+        quote_id: finalQuoteId,
+        ring_item_id: { not: null },
+        component_type: { not: 'DELIVERY' },
+      },
+      select: {
+        id: true,
+        ring_item_id: true,
+        line_amount: true,
+        component_type: true,
+      },
+    });
+    const rings = await tx.ring_items.findMany({
+      where: { order_id: orderId },
+      orderBy: [{ item_no: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    const totals = rings.map(({ id }) => ({
+      id,
+      total: lines
+        .filter((line) => line.ring_item_id === id)
+        .reduce(
+          (sum, line) => sum.plus(line.line_amount),
+          new Prisma.Decimal(0),
+        ),
+    }));
+    const gross = totals.reduce(
+      (sum, item) => sum.plus(item.total),
       new Prisma.Decimal(0),
+    );
+    if (!gross.gt(0))
+      throw new ConflictException(
+        'The locked quote does not have a refundable ring price',
+      );
+    const adjustment = quote.total_amount
+      .minus(quote.delivery_amount)
+      .minus(gross);
+    let adjustmentLeft = adjustment;
+    let share = new Prisma.Decimal(0);
+    for (const [index, item] of totals.entries()) {
+      const part =
+        index === totals.length - 1
+          ? adjustmentLeft
+          : adjustment.mul(item.total).div(gross).toDecimalPlaces(0);
+      if (item.id === ringItemId) share = part;
+      adjustmentLeft = adjustmentLeft.minus(part);
+    }
+    const ringLines = lines.filter((line) => line.ring_item_id === ringItemId);
+    const retainedPlan = receipt.maintenancePlanUsed
+      ? ringLines
+          .filter((line) => line.component_type === 'MAINTENANCE_PLAN')
+          .reduce(
+            (sum, line) => sum.plus(line.line_amount),
+            new Prisma.Decimal(0),
+          )
+      : new Prisma.Decimal(0);
+    const quoteAmount = Prisma.Decimal.max(
+      0,
+      (
+        totals.find((item) => item.id === ringItemId)?.total ??
+        new Prisma.Decimal(0)
+      )
+        .plus(share)
+        .minus(retainedPlan),
+    );
+    const credited = await tx.payment_item_allocations.aggregate({
+      where: {
+        ring_item_id: ringItemId,
+        allocation_kind: 'RING_ITEM',
+        original_allocation_id: null,
+        payment_transactions: {
+          order_id: orderId,
+          status: 'SUCCEEDED',
+          transaction_type: 'PAYMENT',
+        },
+      },
+      _sum: { allocated_amount: true },
+    });
+    const expectedTotal = Prisma.Decimal.min(
+      quoteAmount,
+      credited._sum.allocated_amount ?? 0,
     );
     const previousRingRefunds = await tx.payment_item_allocations.aggregate({
       where: {
@@ -248,7 +345,7 @@ export class PrismaOrderingPaymentsDelegate {
     });
     if (
       amount.gt(
-        quoteAmount.minus(previousRingRefunds._sum.allocated_amount ?? 0),
+        expectedTotal.minus(previousRingRefunds._sum.allocated_amount ?? 0),
       )
     ) {
       throw new ConflictException(
@@ -307,14 +404,14 @@ export class PrismaOrderingPaymentsDelegate {
             receiptId,
             finalQuoteId,
             confirmationId: confirmation.id,
-            quoteLineIds: lines.map(({ id }) => id),
+            quoteLineIds: ringLines.map(({ id }) => id),
             quoteRingAmount: quoteAmount.toString(),
             originalPaymentBasis: source.basis_snapshot_json,
           },
         });
       }
       remaining = remaining.minus(allocated);
-      if (remaining.isZero()) return allocations;
+      if (remaining.isZero()) return { allocations, expectedTotal };
     }
     throw new ConflictException(
       'Refund exceeds the remaining paid allocation for this ring',
@@ -333,12 +430,109 @@ export class PrismaOrderingPaymentsDelegate {
         include: ORDER_WITH_RELATIONS_INCLUDE,
       });
       if (!order) throw new NotFoundException('Order not found');
+      if (
+        await tx.order_cancellation_requests.findFirst({
+          where: {
+            order_id: order.id,
+            status: { in: ['PROCESSING', 'REFUND_PENDING'] },
+          },
+          select: { id: true },
+        })
+      )
+        throw new ConflictException('Order cancellation is in progress');
+
+      const requiresQuote =
+        order.status === 'AWAITING_P1' ||
+        order.status === 'AWAITING_P2' ||
+        order.status === 'READY_FOR_HANDOVER';
+      if (requiresQuote && !params.expectedQuoteId) {
+        throw new BadRequestException(
+          'expectedQuoteId is required for an order payment',
+        );
+      }
+      if (
+        params.expectedQuoteId &&
+        params.expectedQuoteId.toLowerCase() !== order.current_quote_id
+      ) {
+        throw new ConflictException(
+          'The current quote changed; reload the order',
+        );
+      }
 
       const payments = await tx.payment_transactions.findMany({
         where: { order_id: order.id },
         orderBy: { requested_at: 'desc' },
+        include: { quotes: { select: { status: true, quote_type: true } } },
       });
+      if (
+        payments.some(
+          (row) =>
+            row.provider === 'PAYOS' &&
+            row.transaction_type === 'PAYMENT' &&
+            row.status === 'PENDING' &&
+            row.quotes?.quote_type === 'FINAL' &&
+            row.quotes.status === 'SUPERSEDED',
+        )
+      ) {
+        throw new ConflictException(
+          'Previous payment link requires reconciliation',
+        );
+      }
       const now = new Date();
+      if (params.redelivery) {
+        if (
+          order.status !== 'READY_FOR_HANDOVER' ||
+          order.fulfillment_mode !== 'DELIVERY' ||
+          order.quotes_orders_current_quote_idToquotes?.quote_type !==
+            'FINAL' ||
+          order.quotes_orders_current_quote_idToquotes.status !== 'ACCEPTED' ||
+          params.paymentStage !== 'REDELIVERY_FEE' ||
+          params.redelivery.amountDue !== 30_000
+        )
+          throw new ConflictException(
+            'Order is not eligible to pay for redelivery',
+          );
+        const priorFees = payments.filter(
+          ({ payment_stage, metadata_json }) =>
+            payment_stage === 'REDELIVERY_FEE' &&
+            metadata_json !== null &&
+            typeof metadata_json === 'object' &&
+            !Array.isArray(metadata_json) &&
+            metadata_json.redeliveryId === params.redelivery?.id,
+        );
+        if (priorFees.some(({ status }) => status === 'SUCCEEDED'))
+          throw new ConflictException('This redelivery fee is already paid');
+        const existing = priorFees.find(({ status }) => status === 'PENDING');
+        if (existing) {
+          if (existing.expires_at && existing.expires_at <= now)
+            throw new ConflictException(
+              'The previous redelivery fee requires PayOS confirmation',
+            );
+          return {
+            transaction: toPaymentTransactionRecord(existing),
+            created: false,
+          };
+        }
+        const created = await tx.payment_transactions.create({
+          data: {
+            order_id: order.id,
+            quote_id: order.current_quote_id,
+            payment_stage: 'REDELIVERY_FEE',
+            transaction_type: 'PAYMENT',
+            payment_method: 'PAYOS',
+            provider: 'PAYOS',
+            provider_order_code: params.providerOrderCode,
+            amount: params.redelivery.amountDue,
+            currency: 'VND',
+            expires_at: new Date(now.getTime() + 15 * 60 * 1000),
+            metadata_json: { redeliveryId: params.redelivery.id },
+          },
+        });
+        return {
+          transaction: toPaymentTransactionRecord(created),
+          created: true,
+        };
+      }
       const payment = resolveOrderNextPayment(
         toOrderDetailRecord(order),
         payments.map((row) => toPaymentTransactionRecord(row)),
@@ -425,12 +619,104 @@ export class PrismaOrderingPaymentsDelegate {
   async saveOrderPaymentLink(
     transactionId: string,
     metadata: Record<string, string>,
-  ): Promise<OrderingPaymentTransactionRecord> {
-    const updated = await this.prisma.payment_transactions.update({
-      where: { id: transactionId },
-      data: { metadata_json: metadata },
+    claimQuote?: { claimId: string; quoteId: string; decisionEventId: string },
+  ): ReturnType<OrderingRepository['saveOrderPaymentLink']> {
+    if (!claimQuote)
+      return this.persistPaymentLink(this.prisma, transactionId, metadata);
+    return this.prisma.$transaction(async (tx) => {
+      const quote = await lockCurrentServiceQuote(tx, claimQuote.claimId);
+      const source = await tx.payment_transactions.findFirst({
+        where: {
+          id: transactionId,
+          claim_id: claimQuote.claimId,
+          quote_id: claimQuote.quoteId,
+        },
+        select: { id: true },
+      });
+      if (!source)
+        throw new NotFoundException('Claim payment transaction not found');
+      const saved = await this.persistPaymentLink(tx, transactionId, metadata);
+      return {
+        ...saved,
+        supersededQuote:
+          quote?.id !== claimQuote.quoteId ||
+          quote.status !== 'ACCEPTED' ||
+          claimQuoteDecisionId(quote) !== claimQuote.decisionEventId,
+      };
     });
-    return toPaymentTransactionRecord(updated);
+  }
+
+  private async persistPaymentLink(
+    tx: Prisma.TransactionClient,
+    transactionId: string,
+    metadata: Record<string, string>,
+  ) {
+    const [updated] = await tx.$queryRaw<
+      (Awaited<
+        ReturnType<typeof this.prisma.payment_transactions.findUniqueOrThrow>
+      > & {
+        superseded_quote: boolean;
+      })[]
+    >`
+      UPDATE ordering.payment_transactions
+      SET metadata_json = (CASE WHEN jsonb_typeof(metadata_json) = 'object'
+        THEN metadata_json ELSE '{}'::jsonb END) || ${JSON.stringify(metadata)}::jsonb
+      WHERE id = ${transactionId}::uuid
+      RETURNING *, EXISTS (
+        SELECT 1 FROM ordering.quotes q
+        WHERE q.id = payment_transactions.quote_id
+          AND q.quote_type = 'FINAL' AND q.status = 'SUPERSEDED'
+      ) AS superseded_quote
+    `;
+    if (!updated) throw new NotFoundException('Payment transaction not found');
+    return {
+      transaction: toPaymentTransactionRecord(updated),
+      supersededQuote: updated.superseded_quote,
+    };
+  }
+
+  async findSupersededOrderPaymentAttempts(orderId: string) {
+    const rows = await this.prisma.payment_transactions.findMany({
+      where: {
+        order_id: orderId,
+        provider: 'PAYOS',
+        transaction_type: 'PAYMENT',
+        status: 'PENDING',
+        quotes: { quote_type: 'FINAL', status: 'SUPERSEDED' },
+      },
+      orderBy: { requested_at: 'asc' },
+    });
+    return rows.map((row) => toPaymentTransactionRecord(row));
+  }
+
+  async closeSupersededOrderPaymentAttempt(
+    transactionId: string,
+  ): Promise<void> {
+    await this.prisma.payment_transactions.updateMany({
+      where: {
+        id: transactionId,
+        order_id: { not: null },
+        provider: 'PAYOS',
+        transaction_type: 'PAYMENT',
+        status: 'PENDING',
+        quotes: { quote_type: 'FINAL', status: 'SUPERSEDED' },
+      },
+      data: { status: 'CANCELLED' },
+    });
+  }
+
+  async closeExpiredRedeliveryFee(transactionId: string) {
+    await this.prisma.payment_transactions.updateMany({
+      where: {
+        id: transactionId,
+        provider: 'PAYOS',
+        transaction_type: 'PAYMENT',
+        payment_stage: 'REDELIVERY_FEE',
+        status: 'PENDING',
+        expires_at: { lte: new Date() },
+      },
+      data: { status: 'EXPIRED' },
+    });
   }
 
   beginClaimPaymentAttempt(
@@ -438,47 +724,24 @@ export class PrismaOrderingPaymentsDelegate {
   ): ReturnType<OrderingRepository['beginClaimPaymentAttempt']> {
     return this.prisma.$transaction(async (tx) => {
       const quote = await lockCurrentServiceQuote(tx, params.claimId);
-      if (quote?.status !== 'ACCEPTED') {
+      if (
+        quote?.status !== 'ACCEPTED' ||
+        quote.id !== params.expectedQuoteId ||
+        claimQuoteDecisionId(quote) !== params.decisionEventId
+      ) {
         throw new ConflictException(
           'An accepted current service quote is required',
         );
       }
-      const payments = await tx.payment_transactions.findMany({
-        where: {
-          claim_id: params.claimId,
-          transaction_type: 'PAYMENT',
-          status: { in: ['PENDING', 'SUCCEEDED'] },
-        },
-        orderBy: [{ requested_at: 'asc' }, { id: 'asc' }],
-      });
-      const paid = payments.filter(({ status }) => status === 'SUCCEEDED');
-      if (
-        paid.some(
-          (row) => row.quote_id !== quote.id || row.currency !== quote.currency,
-        )
-      ) {
-        throw new ConflictException(
-          'Previous service payments require reconciliation',
-        );
-      }
-      const due = paid.reduce(
-        (remaining, row) => remaining.minus(row.amount),
-        quote.total_amount,
-      );
-      if (due.lte(0))
-        throw new ConflictException('The service quote is already paid');
-      if (quote.currency !== 'VND' || !Number.isSafeInteger(due.toNumber())) {
-        throw new ConflictException(
-          'The remaining service amount cannot be paid by PayOS',
-        );
-      }
-
-      const open = payments.filter(({ status }) => status === 'PENDING');
+      const ledger = await readClaimFeeLedger(tx, params.claimId);
+      const due = quote.total_amount.minus(ledger.netCredit);
+      const open = ledger.pending;
       const pending = open[0];
       if (pending) {
         return {
           transaction: toPaymentTransactionRecord(pending),
           created: false,
+          superseded: pending.quote_id !== quote.id,
           reusable:
             open.length === 1 &&
             pending.provider === 'PAYOS' &&
@@ -489,6 +752,14 @@ export class PrismaOrderingPaymentsDelegate {
             pending.expires_at > new Date(),
           quoteNo: quote.quote_no,
         };
+      }
+
+      if (due.lte(0))
+        throw new ConflictException('The service quote is already paid');
+      if (quote.currency !== 'VND' || !Number.isSafeInteger(due.toNumber())) {
+        throw new ConflictException(
+          'The remaining service amount cannot be paid by PayOS',
+        );
       }
 
       const row = await tx.payment_transactions.create({
@@ -552,37 +823,202 @@ export class PrismaOrderingPaymentsDelegate {
       if (!existing)
         throw new NotFoundException('Payment transaction not found');
 
-      if (existing.order_id) {
-        await tx.$queryRaw`
-          SELECT id FROM ordering.orders WHERE id = ${existing.order_id}::uuid FOR UPDATE
-        `;
-      }
+      const [order] = existing.order_id
+        ? await tx.$queryRaw<
+            {
+              id: string;
+              status: string;
+              created_at: Date;
+              fulfillment_mode: string | null;
+            }[]
+          >`
+            SELECT id, status, created_at, fulfillment_mode FROM ordering.orders
+            WHERE id = ${existing.order_id}::uuid FOR UPDATE
+          `
+        : [];
+      const claimQuote =
+        existing.claim_id && existing.payment_stage === 'SERVICE_FEE'
+          ? await lockCurrentServiceQuote(tx, existing.claim_id)
+          : undefined;
+      const isDeposit = order && existing.payment_stage === 'DEPOSIT_P1';
+      const lockedPayment = await tx.payment_transactions.findUniqueOrThrow({
+        where: { id: params.transactionId },
+        include: { quotes: { select: { quote_type: true, status: true } } },
+      });
+      const previousTiming = readP1PaymentTiming(lockedPayment.metadata_json);
+      const canImproveTiming =
+        isDeposit &&
+        (previousTiming === undefined || previousTiming === 'UNVERIFIED') &&
+        (!lockedPayment.provider_transaction_id ||
+          lockedPayment.provider_transaction_id ===
+            params.providerTransactionId);
+      const isDeliveryFinalPayment =
+        order?.fulfillment_mode === 'DELIVERY' &&
+        ['FINAL_P3', 'FULL_PAYMENT', 'REDELIVERY_FEE'].includes(
+          lockedPayment.payment_stage,
+        );
+      const verifiedPaidAt =
+        (isDeposit || isDeliveryFinalPayment) &&
+        params.paidAt &&
+        params.paidAt >=
+          (isDeposit ? order.created_at : lockedPayment.requested_at) &&
+        params.paidAt <= params.completedAt
+          ? params.paidAt
+          : undefined;
+      const depositDeadline = isDeposit
+        ? order.created_at.getTime() + P1_PAYMENT_WINDOW_MS
+        : undefined;
+      const observedInTime =
+        depositDeadline !== undefined &&
+        !params.paidAt &&
+        params.paymentTimeSource !== undefined &&
+        params.completedAt >= lockedPayment.requested_at &&
+        params.completedAt.getTime() <= depositDeadline;
+      const verifiedTiming =
+        verifiedPaidAt && depositDeadline !== undefined
+          ? verifiedPaidAt.getTime() <= depositDeadline
+            ? 'ON_TIME'
+            : 'LATE'
+          : observedInTime
+            ? 'ON_TIME'
+            : undefined;
 
       const updated = await tx.payment_transactions.updateMany({
         where: {
           id: params.transactionId,
           provider: 'PAYOS',
           transaction_type: 'PAYMENT',
-          status: 'PENDING',
+          status:
+            (existing.claim_id && existing.payment_stage === 'SERVICE_FEE') ||
+            (isDeliveryFinalPayment &&
+              order.status === 'READY_FOR_HANDOVER' &&
+              lockedPayment.quotes?.quote_type === 'FINAL' &&
+              lockedPayment.quotes.status === 'ACCEPTED' &&
+              verifiedPaidAt !== undefined) ||
+            (order &&
+              lockedPayment.quotes?.quote_type === 'FINAL' &&
+              lockedPayment.quotes.status === 'SUPERSEDED')
+              ? { in: ['PENDING', 'CANCELLED', 'EXPIRED'] }
+              : 'PENDING',
         },
         data: {
           status: 'SUCCEEDED',
-          completed_at: params.completedAt,
+          completed_at: verifiedPaidAt ?? params.completedAt,
           provider_transaction_id: params.providerTransactionId,
           provider_reference: params.providerReference,
         },
       });
+      if (updated.count === 1) {
+        const audit = JSON.stringify({
+          statusBeforeReconcile: lockedPayment.status,
+          statusAfterReconcile: 'SUCCEEDED',
+        });
+        await tx.$executeRaw`UPDATE ordering.payment_transactions SET metadata_json = COALESCE(metadata_json, '{}'::jsonb) || ${audit}::jsonb WHERE id = ${params.transactionId}::uuid`;
+      }
+      if (
+        isDeliveryFinalPayment &&
+        verifiedPaidAt &&
+        lockedPayment.status === 'SUCCEEDED' &&
+        (!lockedPayment.provider_transaction_id ||
+          lockedPayment.provider_transaction_id ===
+            params.providerTransactionId)
+      ) {
+        await tx.payment_transactions.updateMany({
+          where: {
+            id: lockedPayment.id,
+            provider: 'PAYOS',
+            transaction_type: 'PAYMENT',
+            completed_at: { gt: verifiedPaidAt },
+          },
+          data: {
+            completed_at: verifiedPaidAt,
+            provider_transaction_id: params.providerTransactionId,
+            provider_reference: params.providerReference,
+          },
+        });
+      }
+      if (
+        updated.count === 1 &&
+        existing.claim_id &&
+        claimQuote &&
+        ['ACCEPTED', 'CANCELLED', 'DECLINED'].includes(claimQuote.status)
+      ) {
+        await reserveServiceFeeRefund(
+          tx,
+          existing.claim_id,
+          claimQuote.id,
+          claimQuote.status === 'ACCEPTED'
+            ? claimQuote.total_amount
+            : new Prisma.Decimal(0),
+        );
+      }
+      const timing = verifiedTiming ?? 'UNVERIFIED';
+      const timingChanged =
+        isDeposit &&
+        (updated.count === 1 ||
+          (canImproveTiming && verifiedTiming !== undefined));
+      if (timingChanged) {
+        const evidence = JSON.stringify({
+          p1Timing: timing,
+          ...(verifiedPaidAt && {
+            p1PaidAt: verifiedPaidAt.toISOString(),
+            p1TimeSource: params.paymentTimeSource,
+          }),
+          ...(observedInTime && {
+            p1PaidObservedAt: params.completedAt.toISOString(),
+            p1TimeSource: params.paymentTimeSource,
+          }),
+        });
+        await tx.$executeRaw`
+          UPDATE ordering.payment_transactions
+          SET metadata_json = (CASE WHEN jsonb_typeof(metadata_json) = 'object'
+            THEN metadata_json ELSE '{}'::jsonb END) || ${evidence}::jsonb,
+              completed_at = COALESCE(${verifiedPaidAt ?? null}::timestamptz, completed_at),
+              provider_transaction_id = COALESCE(provider_transaction_id, ${params.providerTransactionId ?? null}),
+              provider_reference = COALESCE(provider_reference, ${params.providerReference ?? null})
+          WHERE id = ${params.transactionId}::uuid AND status = 'SUCCEEDED'
+        `;
+      }
       const payment = await tx.payment_transactions.findUniqueOrThrow({
         where: { id: params.transactionId },
         include: { orders: true, quotes: true },
       });
 
-      if (
-        payment.status === 'SUCCEEDED' &&
-        payment.order_id &&
-        payment.payment_stage === 'DEPOSIT_P1'
-      ) {
-        await this.advancePaidDeposit(tx, payment.order_id);
+      if (order && payment.status === 'SUCCEEDED') {
+        if (
+          order.status === 'AWAITING_P1' &&
+          isDeposit &&
+          (timingChanged || params.retryPaymentAction)
+        ) {
+          await scheduleOrderPaymentAction(
+            tx,
+            order.id,
+            'AWAITING_P1',
+            new Date(),
+            true,
+          );
+        } else if (order.status === 'EXPIRED_UNPAID' && timingChanged) {
+          await tx.orders.update({
+            where: { id: order.id },
+            data: {
+              payment_attention_reason:
+                timing === 'LATE'
+                  ? 'P1_PAID_LATE'
+                  : 'P1_RECONCILIATION_REQUIRED',
+            },
+          });
+        } else if (
+          order.status === 'AWAITING_P2' &&
+          (updated.count === 1 || timingChanged || params.retryPaymentAction)
+        ) {
+          await scheduleOrderPaymentAction(
+            tx,
+            order.id,
+            'AWAITING_P2',
+            new Date(),
+            true,
+          );
+        }
       }
 
       await enqueueSalesPaymentDocuments(tx, payment);
@@ -590,44 +1026,6 @@ export class PrismaOrderingPaymentsDelegate {
         transaction: toPaymentTransactionRecord(payment),
         applied: updated.count === 1,
       };
-    });
-  }
-
-  private async advancePaidDeposit(
-    tx: Prisma.TransactionClient,
-    orderId: string,
-  ): Promise<void> {
-    const order = await tx.orders.findUnique({
-      where: { id: orderId },
-      include: ORDER_WITH_RELATIONS_INCLUDE,
-    });
-    if (!order || order.status !== 'AWAITING_P1') return;
-
-    const payments = await tx.payment_transactions.findMany({
-      where: { order_id: orderId },
-    });
-    const nextPayment = resolveOrderNextPayment(
-      toOrderDetailRecord(order),
-      payments.map((row) => toPaymentTransactionRecord(row)),
-    );
-    if (nextPayment?.stage !== 'DEPOSIT_P1' || nextPayment.amountDue !== 0)
-      return;
-
-    const assignments = await findCertifiedGemstoneAssignments(
-      tx,
-      order.ring_items.flatMap(({ current_version_id }) =>
-        current_version_id ? [current_version_id] : [],
-      ),
-    );
-    if (
-      !assignments ||
-      !(await setCertifiedGemstoneAssignments(tx, assignments, 'RESERVED'))
-    )
-      return;
-
-    await tx.orders.updateMany({
-      where: { id: orderId, status: 'AWAITING_P1' },
-      data: { status: 'DESIGN_IN_PROGRESS' },
     });
   }
 }

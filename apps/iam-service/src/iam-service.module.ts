@@ -17,6 +17,8 @@ import { IamAdminGrpcController } from './presentation/grpc/iam-admin.grpc.contr
 import { AuthenticationGrpcController } from './presentation/grpc/authentication.grpc.controller';
 import { AuthorizationGrpcController } from './presentation/grpc/authorization.grpc.controller';
 import { InternalGrpcAuthGuard } from './presentation/grpc/internal-grpc-auth.guard';
+import { MemoryPinResetOtpGrpcController } from './presentation/grpc/memory-pin-reset-otp.grpc.controller';
+import { DeliveryQrOtpGrpcController } from './presentation/grpc/delivery-qr-otp.grpc.controller';
 
 @Module({
   imports: [
@@ -31,6 +33,8 @@ import { InternalGrpcAuthGuard } from './presentation/grpc/internal-grpc-auth.gu
     HealthModule,
   ],
   controllers: [
+    MemoryPinResetOtpGrpcController,
+    DeliveryQrOtpGrpcController,
     AuthenticationGrpcController,
     AccountGrpcController,
     GuestIdentityGrpcController,

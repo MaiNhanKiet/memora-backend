@@ -117,40 +117,42 @@ model maintenance_plans {
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model deliveries {
-  id                         String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  order_id                   String             @db.Uuid
-  claim_id                   String?            @db.Uuid
-  attempt_no                 Int                @default(1) @db.SmallInt
-  parent_delivery_id         String?            @db.Uuid
-  assigned_delivery_staff_id String?            @db.Uuid
-  assigned_by_user_id        String?            @db.Uuid
-  assigned_at                DateTime?          @db.Timestamptz(6)
-  accepted_at                DateTime?          @db.Timestamptz(6)
-  handover_session_id        String?            @db.Uuid
-  recipient_name             String             @db.VarChar(150)
-  recipient_email            String?            @db.Citext
-  recipient_phone            String?            @db.VarChar(30)
+  fulfillment_events         fulfillment_events[]
+  delivery_trip_stops        delivery_trip_stops[]
+  id                         String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  order_id                   String               @db.Uuid
+  claim_id                   String?              @db.Uuid
+  attempt_no                 Int                  @default(1) @db.SmallInt
+  parent_delivery_id         String?              @db.Uuid
+  assigned_delivery_staff_id String?              @db.Uuid
+  assigned_by_user_id        String?              @db.Uuid
+  assigned_at                DateTime?            @db.Timestamptz(6)
+  accepted_at                DateTime?            @db.Timestamptz(6)
+  handover_session_id        String?              @db.Uuid
+  recipient_name             String               @db.VarChar(150)
+  recipient_email            String?              @db.Citext
+  recipient_phone            String?              @db.VarChar(30)
   address_snapshot_json      Json
-  delivery_zone              String?            @db.VarChar(80)
-  scheduled_date             DateTime?          @db.Date
-  delivery_window_start      DateTime?          @db.Time(6)
-  delivery_window_end        DateTime?          @db.Time(6)
-  status                     String             @default("CREATED") @db.VarChar(30)
-  failure_reason             String?            @db.VarChar(50)
-  adjustment_amount          Decimal            @default(0) @db.Decimal(18, 2)
-  adjustment_reason          String?            @db.VarChar(80)
-  picked_up_at               DateTime?          @db.Timestamptz(6)
-  out_for_delivery_at        DateTime?          @db.Timestamptz(6)
-  failed_at                  DateTime?          @db.Timestamptz(6)
-  delivered_at               DateTime?          @db.Timestamptz(6)
-  handover_record_id         String?            @db.Uuid
-  created_at                 DateTime           @default(now()) @db.Timestamptz(6)
-  updated_at                 DateTime           @default(now()) @db.Timestamptz(6)
-  claims                     claims?            @relation(fields: [claim_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fulfillment_deliveries_claim_id_fk")
-  handover_records           handover_records?  @relation(fields: [handover_record_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fulfillment_deliveries_handover_record_id_fk")
-  handover_sessions          handover_sessions? @relation(fields: [handover_session_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fulfillment_deliveries_handover_session_id_fk")
-  deliveries                 deliveries?        @relation("deliveriesTodeliveries", fields: [parent_delivery_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fulfillment_deliveries_parent_delivery_id_fk")
-  other_deliveries           deliveries[]       @relation("deliveriesTodeliveries")
+  delivery_zone              String?              @db.VarChar(80)
+  scheduled_date             DateTime?            @db.Date
+  delivery_window_start      DateTime?            @db.Time(6)
+  delivery_window_end        DateTime?            @db.Time(6)
+  status                     String               @default("CREATED") @db.VarChar(30)
+  failure_reason             String?              @db.VarChar(50)
+  adjustment_amount          Decimal              @default(0) @db.Decimal(18, 2)
+  adjustment_reason          String?              @db.VarChar(80)
+  picked_up_at               DateTime?            @db.Timestamptz(6)
+  out_for_delivery_at        DateTime?            @db.Timestamptz(6)
+  failed_at                  DateTime?            @db.Timestamptz(6)
+  delivered_at               DateTime?            @db.Timestamptz(6)
+  handover_record_id         String?              @db.Uuid
+  created_at                 DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime             @default(now()) @db.Timestamptz(6)
+  claims                     claims?              @relation(fields: [claim_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fulfillment_deliveries_claim_id_fk")
+  handover_records           handover_records?    @relation(fields: [handover_record_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fulfillment_deliveries_handover_record_id_fk")
+  handover_sessions          handover_sessions?   @relation(fields: [handover_session_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fulfillment_deliveries_handover_session_id_fk")
+  deliveries                 deliveries?          @relation("deliveriesTodeliveries", fields: [parent_delivery_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fulfillment_deliveries_parent_delivery_id_fk")
+  other_deliveries           deliveries[]         @relation("deliveriesTodeliveries")
 
   @@unique([claim_id, attempt_no], map: "fulfillment_deliveries_claim_id_attempt_no_f199aa5_uq", where: raw("(claim_id IS NOT NULL)"))
   @@unique([order_id, attempt_no], map: "fulfillment_deliveries_order_id_attempt_no_8ada59f_uq", where: raw("(claim_id IS NULL)"))
@@ -158,6 +160,85 @@ model deliveries {
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model appointments {
+  id                              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  order_id                        String               @db.Uuid
+  mode                            String               @db.VarChar(20)
+  scheduled_date                  DateTime             @db.Date
+  status                          String               @default("SCHEDULED") @db.VarChar(20)
+  payment_deadline_at             DateTime?            @db.Timestamptz(6)
+  delivery_snapshot_json          Json?
+  created_at                      DateTime             @default(now()) @db.Timestamptz(6)
+  created_by_user_id              String?              @db.Uuid
+  created_by_customer_identity_id String?              @db.Uuid
+  fulfillment_events              fulfillment_events[]
+  handover_sessions               handover_sessions[]
+
+  @@unique([order_id], map: "fulfillment_appointments_one_scheduled", where: raw("((status)::text = 'SCHEDULED'::text)"))
+  @@index([order_id, created_at], map: "fulfillment_appointments_order_idx")
+  @@schema("fulfillment")
+}
+
+model delivery_trips {
+  id                 String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  trip_date          DateTime              @db.Date
+  shipper_user_id    String                @db.Uuid
+  capacity           Int                   @db.SmallInt
+  status             String                @default("DRAFT") @db.VarChar(20)
+  revision           Int                   @default(1)
+  created_by_user_id String                @db.Uuid
+  published_at       DateTime?             @db.Timestamptz(6)
+  started_at         DateTime?             @db.Timestamptz(6)
+  closed_at          DateTime?             @db.Timestamptz(6)
+  cancelled_at       DateTime?             @db.Timestamptz(6)
+  created_at         DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime              @default(now()) @db.Timestamptz(6)
+  stops              delivery_trip_stops[]
+
+  @@unique([shipper_user_id, trip_date], map: "fulfillment_delivery_trips_shipper_day_uq", where: raw("((status)::text <> 'CANCELLED'::text)"))
+  @@index([trip_date], map: "fulfillment_delivery_trips_date_idx")
+  @@schema("fulfillment")
+}
+
+model delivery_trip_stops {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  trip_id       String         @db.Uuid
+  delivery_id   String         @db.Uuid
+  stop_sequence Int            @db.SmallInt
+  window_start  DateTime?      @db.Timestamptz(6)
+  window_end    DateTime?      @db.Timestamptz(6)
+  package_code  String         @db.VarChar(80)
+  seal_code     String         @db.VarChar(80)
+  removed_at    DateTime?      @db.Timestamptz(6)
+  created_at    DateTime       @default(now()) @db.Timestamptz(6)
+  trip          delivery_trips @relation(fields: [trip_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  delivery      deliveries     @relation(fields: [delivery_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([delivery_id], map: "fulfillment_delivery_trip_stops_active_delivery_uq", where: raw("(removed_at IS NULL)"))
+  @@unique([trip_id, stop_sequence], map: "fulfillment_delivery_trip_stops_active_sequence_uq", where: raw("(removed_at IS NULL)"))
+  @@unique([trip_id, package_code], map: "fulfillment_delivery_trip_stops_active_package_uq", where: raw("(removed_at IS NULL)"))
+  @@schema("fulfillment")
+}
+
+model fulfillment_events {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  order_id       String        @db.Uuid
+  appointment_id String?       @db.Uuid
+  delivery_id    String?       @db.Uuid
+  event_type     String        @db.VarChar(60)
+  dedupe_key     String        @unique @db.VarChar(160)
+  payload_json   Json          @default("{}")
+  due_at         DateTime?     @db.Timestamptz(6)
+  processed_at   DateTime?     @db.Timestamptz(6)
+  created_at     DateTime      @default(now()) @db.Timestamptz(6)
+  appointment    appointments? @relation(fields: [appointment_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  delivery       deliveries?   @relation(fields: [delivery_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([due_at], map: "fulfillment_events_due_idx", where: raw("((processed_at IS NULL) AND (due_at IS NOT NULL))"))
+  @@index([order_id, event_type], map: "fulfillment_events_order_idx")
+  @@schema("fulfillment")
+}
+
 model handover_records {
   id                              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   handover_session_id             String            @unique(map: "fulfillment_handover_records_handover_session_id_8c4593c_uq") @db.Uuid
@@ -185,6 +266,8 @@ model handover_records {
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model handover_sessions {
+  appointment_id               String?           @db.Uuid
+  appointment                  appointments?     @relation(fields: [appointment_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   id                           String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   order_id                     String            @db.Uuid
   claim_id                     String?           @db.Uuid
@@ -206,6 +289,7 @@ model handover_sessions {
   handover_records             handover_records?
   claims                       claims?           @relation(fields: [claim_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fulfillment_handover_sessions_claim_id_fk")
 
+  @@index([appointment_id], map: "fulfillment_handover_sessions_appointment_idx")
   @@schema("fulfillment")
 }
 

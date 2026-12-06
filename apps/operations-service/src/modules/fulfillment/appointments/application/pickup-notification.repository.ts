@@ -1,0 +1,116 @@
+import type { DeliveryPoint } from './delivery-feasibility.port';
+
+export const PICKUP_NOTIFICATIONS = Symbol('PICKUP_NOTIFICATIONS');
+
+export const PICKUP_EMAIL_TYPES = [
+  'PICKUP_READY_EMAIL',
+  'HANDOVER_RECOVERY_BEGIN',
+  'HANDOVER_RECOVERY_FINISH',
+  'PICKUP_INVOICE_EMAIL',
+  'DELIVERY_DATE_CONFIRMED',
+  'DELIVERY_REMINDER_D3',
+  'DELIVERY_REMINDER_D1',
+  'DELIVERY_PAYMENT_CUTOFF',
+  'DELIVERY_FAILED_EMAIL',
+  'DELIVERY_REBOOK_EMAIL',
+  'DELIVERY_DEPARTED_EMAIL',
+  'DELIVERY_ETA_RECALCULATE',
+  'DELIVERY_ETA_NEAR',
+  'DELIVERY_ETA_CHANGED',
+  'DELIVERY_PICKUP_READY',
+  'SHIPPER_TRIP_PUBLISHED',
+  'PICKUP_REMINDER_3',
+  'PICKUP_REMINDER_7',
+  'PICKUP_REMINDER_14',
+  'CLAIM_READY_EMAIL',
+  'CLAIM_PICKUP_REMINDER_3',
+  'CLAIM_PICKUP_REMINDER_7',
+  'CLAIM_PICKUP_REMINDER_14',
+  'CLAIM_PICKUP_REVIEW_30',
+  'PICKUP_REVIEW_30',
+] as const;
+export type PickupEmailEventType = (typeof PICKUP_EMAIL_TYPES)[number];
+
+export interface PickupEmailEvent {
+  readonly id: string;
+  readonly orderId: string;
+  readonly eventType: PickupEmailEventType;
+  readonly claimId?: string;
+  readonly appointmentId?: string;
+  readonly timeWindow?: string;
+  readonly deliveryId?: string;
+  readonly dedupeKey?: string;
+  readonly tripId?: string;
+  readonly stopId?: string;
+  readonly recoveryId?: string;
+  readonly finalConfirmationId?: string;
+  readonly createdAt?: Date;
+  readonly delayMinutes?: number;
+  readonly shipperUserId?: string;
+  readonly tripDate?: string;
+}
+
+export interface PickupNotificationRepository {
+  claimDue(
+    now: Date,
+    retryAt: Date,
+    emailConfigured?: boolean,
+  ): Promise<PickupEmailEvent[]>;
+  isHandoverRecoveryStartPending(recoveryId: string): Promise<boolean>;
+  defer(event: PickupEmailEvent, dueAt: Date): Promise<void>;
+  finish(event: PickupEmailEvent, now: Date): Promise<void>;
+  hasUnclaimedRing(claimId: string, orderId: string): Promise<boolean>;
+  hasHandover(orderId: string): Promise<boolean>;
+  getCurrentDeliveryDate(
+    orderId: string,
+    appointmentId: string,
+  ): Promise<string | undefined>;
+  isTripPublished(tripId: string): Promise<boolean>;
+  getEtaRoute(event: PickupEmailEvent): Promise<DeliveryEtaRoute | undefined>;
+  saveEta(
+    event: PickupEmailEvent,
+    stops: readonly DeliveryEtaStop[],
+    now: Date,
+  ): Promise<void>;
+  getCurrentEta(event: PickupEmailEvent): Promise<Date | undefined>;
+  isDeliveryWindowCurrent(event: PickupEmailEvent): Promise<boolean>;
+  markDeliveryWindowSent(event: PickupEmailEvent, sentAt: Date): Promise<void>;
+  markDeliveryWindowFailed(event: PickupEmailEvent, now: Date): Promise<void>;
+  getDeliveryCutoff(
+    orderId: string,
+    appointmentId: string,
+  ): Promise<{ date: string; cutoffAt: Date; deliveryId?: string } | undefined>;
+  settleDeliveryCutoff(
+    event: PickupEmailEvent,
+    now: Date,
+    paidInTime: boolean,
+  ): Promise<void>;
+  markRedeliveryInvitationSent(
+    event: PickupEmailEvent,
+    sentAt: Date,
+  ): Promise<void>;
+  markInvitationSent(
+    event: PickupEmailEvent,
+    notificationId: string,
+    sentAt: Date,
+    schedulePickupReminders?: boolean,
+    deliveryContactAt?: Date,
+  ): Promise<void>;
+  openReview(event: PickupEmailEvent, now: Date): Promise<void>;
+}
+
+export interface DeliveryEtaStop {
+  readonly stopId: string;
+  readonly deliveryId: string;
+  readonly orderId: string;
+  readonly appointmentId: string;
+  readonly point: DeliveryPoint;
+  readonly windowStart?: Date;
+  readonly windowEnd?: Date;
+  readonly estimatedArrivalAt?: Date;
+}
+
+export interface DeliveryEtaRoute {
+  readonly origin?: DeliveryPoint;
+  readonly stops: readonly DeliveryEtaStop[];
+}

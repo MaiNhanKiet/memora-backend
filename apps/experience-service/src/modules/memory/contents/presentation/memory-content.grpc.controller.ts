@@ -7,6 +7,7 @@ import {
   type ListCardContentsRequest,
   type ListCardContentsResponse,
   type MemoryServiceHandler,
+  type UnlockCardContentsRequest,
   type UpdateCardContentsRequest,
   type UpdateCardContentsResponse,
 } from '@app/contracts';
@@ -22,7 +23,10 @@ import {
 @UseGuards(ExperienceInternalGrpcAuthGuard)
 export class MemoryContentGrpcController implements Pick<
   MemoryServiceHandler,
-  'listCardContents' | 'updateCardContents' | 'initiateMediaUpload'
+  | 'listCardContents'
+  | 'unlockCardContents'
+  | 'updateCardContents'
+  | 'initiateMediaUpload'
 > {
   constructor(
     private readonly listCardContentsUseCase: ListCardContentsUseCase,
@@ -35,6 +39,11 @@ export class MemoryContentGrpcController implements Pick<
     request: ListCardContentsRequest,
   ): Promise<ListCardContentsResponse> {
     return this.listCardContentsUseCase.execute(request);
+  }
+
+  @GrpcMethod(MEMORY_SERVICE_NAME, 'UnlockCardContents')
+  unlockCardContents(request: UnlockCardContentsRequest) {
+    return this.listCardContentsUseCase.unlockContents(request);
   }
 
   @GrpcMethod(MEMORY_SERVICE_NAME, 'UpdateCardContents')

@@ -5,6 +5,7 @@ import type { MemoryContentRecord } from './memory-content.repository';
 import type { MemoryStoragePort } from './memory-storage.port';
 
 const logger = new Logger('MemoryContentMapper');
+const SIGNED_MEDIA_LINK_SECONDS = 15 * 60;
 
 export function toMemoryContentItem(
   content: MemoryContentRecord,
@@ -40,7 +41,10 @@ export async function mapContentsWithPresignedUrls(
         isMemoryAssetKey(content.assetKey, content.memoryCardId)
       ) {
         try {
-          assetUrl = await storagePort.presignGetUrl(content.assetKey, 3600);
+          assetUrl = await storagePort.presignGetUrl(
+            content.assetKey,
+            SIGNED_MEDIA_LINK_SECONDS,
+          );
         } catch (err: unknown) {
           logger.warn(
             `Failed to presign memory content assetKey=${content.assetKey}`,

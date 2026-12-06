@@ -49,6 +49,7 @@ export function ApiCreateOrderDocs() {
       description:
         'Converts 1-2 selected drafts into an Order with Ring Items, Version V1 snapshot, and Provisional Quote. ' +
         'Sets initial status to AWAITING_P1 (for FP/SW rings) or PENDING_FINAL_QUOTE (for All-NONE rings). ' +
+        'For FP/SW, use the current privacyNoticeVersion from GET /api/v1/personalization/policies/current. ' +
         'Certified gemstones selected in the cart are held for 15 minutes. If any cannot be held, all selected drafts remain in the cart. ' +
         'Selected drafts are converted and detached from active cart upon success.',
     }),
@@ -68,7 +69,12 @@ export function ApiCreateOrderDocs() {
     ApiResponse({
       status: 409,
       description:
-        'A selected draft changed, a selected price changed or is no longer available, or a certified gemstone became unavailable. Review the cart before placing the order again.',
+        'The privacy notice changed, a selected draft or price changed, or a certified gemstone became unavailable. Reload the affected data before placing the order again.',
+    }),
+    ApiResponse({
+      status: 503,
+      description:
+        'The current privacy notice could not be verified for FP/SW checkout. Retry later.',
     }),
   );
 }
@@ -123,7 +129,7 @@ export function ApiGetOrderTimelineDocs() {
     ApiOperation({
       summary: '[ORDER-004] Get Order Timeline & Production Stage-Gates',
       description:
-        'Returns sequential production milestones (Deposit P1, Sourcing, Design Approval, Milestone P2, Manufacturing, Delivery P3) and historical events.',
+        'Returns historical events and current stage gates. The source is RECORDED for a stored timestamp and DERIVED for a stage inferred from the current order status.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiSuccessResponse({

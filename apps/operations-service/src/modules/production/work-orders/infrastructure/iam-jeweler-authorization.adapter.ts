@@ -25,7 +25,7 @@ interface IamAuthorizationReader {
 export class GrpcIamJewelerAuthorization {
   constructor(@Inject(IAM_GRPC) private readonly iam: OutboundGrpcConnection) {}
 
-  async requireEligible(userId: string): Promise<void> {
+  async requireEligible(userId: string, laser = false): Promise<void> {
     if (!this.iam.isConfigured)
       throw new ServiceUnavailableException(
         'IAM jeweler verification is unavailable',
@@ -51,7 +51,8 @@ export class GrpcIamJewelerAuthorization {
       auth.userId !== userId ||
       auth.status !== 'ACTIVE' ||
       !auth.roleCodes?.includes('JEWELER') ||
-      !auth.permissionCodes?.includes(PERMISSIONS.PRODUCTION_STEP_EXECUTE)
+      !auth.permissionCodes?.includes(PERMISSIONS.PRODUCTION_STEP_EXECUTE) ||
+      (laser && !auth.permissionCodes?.includes(PERMISSIONS.LASER_OPERATE))
     ) {
       throw new ConflictException('The assignee is not an eligible Jeweler');
     }

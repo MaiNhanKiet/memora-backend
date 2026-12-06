@@ -92,6 +92,7 @@ export interface ActivateCardRequest {
 
 export interface ProvisionMemoryCardRequest {
   actor: VerifiedActor;
+  orderId: string;
   ringItemId: string;
   ownerCustomerIdentityId: string;
   ownerEmail: string;
@@ -135,6 +136,20 @@ export interface ResetPinRequest {
   actor: VerifiedActor;
   cardId: string;
   newPin: string;
+  challengeId: string;
+  otp: string;
+}
+
+export interface RequestPinResetChallengeRequest {
+  actor: VerifiedActor;
+  cardId: string;
+}
+
+export interface PinResetChallenge {
+  challengeId: string;
+  expiresInSeconds: number;
+  retryAfterSeconds: number;
+  maskedEmail: string;
 }
 
 export interface ResetPinResponse {
@@ -165,12 +180,24 @@ export interface MemoryContentItem {
 export interface ListCardContentsRequest {
   actor: VerifiedActor;
   cardId: string;
-  pin?: string;
+  unlockToken?: string;
+}
+
+export interface UnlockCardContentsRequest {
+  actor: VerifiedActor;
+  cardId: string;
+  pin: string;
+}
+
+export interface MemoryUnlockResponse {
+  unlockToken: string;
+  expiresInSeconds: number;
 }
 
 export interface ListCardContentsResponse {
   cardId: string;
   items: MemoryContentItem[];
+  revision: string;
 }
 
 export interface ContentItemInput {
@@ -187,11 +214,13 @@ export interface UpdateCardContentsRequest {
   actor: VerifiedActor;
   cardId: string;
   items: ContentItemInput[];
+  expectedRevision: string;
 }
 
 export interface UpdateCardContentsResponse {
   success: boolean;
   items: MemoryContentItem[];
+  revision: string;
 }
 
 export interface InitiateMediaUploadRequest {
@@ -262,6 +291,12 @@ export interface RevokeAccessGrantResponse {
 export interface RedeemInvitationRequest {
   invitationToken: string;
   actor?: VerifiedActor;
+  challengeId: string;
+  otp: string;
+}
+
+export interface RequestInvitationChallengeRequest {
+  invitationToken: string;
 }
 
 export interface RedeemInvitationResponse {
@@ -272,7 +307,12 @@ export interface RedeemInvitationResponse {
 
 export interface GetMemoryBySessionRequest {
   accessSessionId: string;
-  pin?: string;
+  unlockToken?: string;
+}
+
+export interface UnlockMemoryBySessionRequest {
+  accessSessionId: string;
+  pin: string;
 }
 
 export interface GetMemoryBySessionResponse {
@@ -286,6 +326,21 @@ export interface GetMemoryBySessionResponse {
 // ---------------------------------------------------------------------------
 
 export interface MemoryServiceHandler {
+  requestInvitationChallenge(
+    request: RequestInvitationChallengeRequest,
+  ): Promise<PinResetChallenge>;
+  activateMemoryAfterHandover(
+    request: ActivateMemoryAfterHandoverRequest,
+  ): Promise<ActivateMemoryAfterHandoverResponse>;
+  requestPinResetChallenge(
+    request: RequestPinResetChallengeRequest,
+  ): Promise<PinResetChallenge>;
+  unlockCardContents(
+    request: UnlockCardContentsRequest,
+  ): Promise<MemoryUnlockResponse>;
+  unlockMemoryBySession(
+    request: UnlockMemoryBySessionRequest,
+  ): Promise<MemoryUnlockResponse>;
   listMyCards(request: ListMyCardsRequest): Promise<ListMyCardsResponse>;
   getCardDetail(
     request: GetCardDetailRequest,
@@ -327,6 +382,26 @@ export interface MemoryServiceHandler {
 }
 
 export interface MemoryServiceClient {
+  requestInvitationChallenge(
+    request: RequestInvitationChallengeRequest,
+    metadata?: Metadata,
+  ): Observable<PinResetChallenge>;
+  activateMemoryAfterHandover(
+    request: ActivateMemoryAfterHandoverRequest,
+    metadata?: Metadata,
+  ): Observable<ActivateMemoryAfterHandoverResponse>;
+  requestPinResetChallenge(
+    request: RequestPinResetChallengeRequest,
+    metadata?: Metadata,
+  ): Observable<PinResetChallenge>;
+  unlockCardContents(
+    request: UnlockCardContentsRequest,
+    metadata?: Metadata,
+  ): Observable<MemoryUnlockResponse>;
+  unlockMemoryBySession(
+    request: UnlockMemoryBySessionRequest,
+    metadata?: Metadata,
+  ): Observable<MemoryUnlockResponse>;
   listMyCards(
     request: ListMyCardsRequest,
     metadata?: Metadata,
@@ -391,4 +466,14 @@ export interface MemoryServiceClient {
     request: GetMemoryBySessionRequest,
     metadata?: Metadata,
   ): Observable<GetMemoryBySessionResponse>;
+}
+
+export interface ActivateMemoryAfterHandoverRequest {
+  orderId: string;
+  ringItemId: string;
+  handoverId: string;
+}
+
+export interface ActivateMemoryAfterHandoverResponse {
+  activated: boolean;
 }

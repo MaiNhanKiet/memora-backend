@@ -1,8 +1,13 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { parseVerifiedActor, requireCustomerIdentity } from '@app/common';
 import type {
   AuthorizeClaimQuoteAccessRequest,
+  ClaimExecutionContext,
   ClaimQuoteAction,
   GetReturnReceiptForRefundResponse,
   VerifiedActor,
@@ -11,6 +16,7 @@ import type {
 export const OPERATIONS_CLAIM_ACCESS = Symbol('OPERATIONS_CLAIM_ACCESS');
 
 export interface OperationsClaimAccess {
+  getExecutionContext(claimId: string): Promise<ClaimExecutionContext>;
   authorize(request: AuthorizeClaimQuoteAccessRequest): Promise<boolean>;
   getReturnReceipt(claimId: string): Promise<GetReturnReceiptForRefundResponse>;
 }
@@ -28,4 +34,23 @@ export async function requireClaimQuoteAccess(
     throw new NotFoundException('Claim not found');
   }
   return identity;
+}
+
+export async function requirePaidClaimDecision(
+  access: OperationsClaimAccess,
+  claimId: string,
+): Promise<string> {
+  const claim = await access.getExecutionContext(claimId);
+  if (
+    claim.claimId !== claimId ||
+    claim.status !== 'RESOLUTION_IN_PROGRESS' ||
+    claim.processingStatus !== 'WAITING_SERVICE_QUOTE' ||
+    claim.decisionCode !== 'PAID_MAINTENANCE_APPROVED' ||
+    !claim.decisionEventId
+  ) {
+    throw new ConflictException(
+      'The claim no longer authorizes the service quote',
+    );
+  }
+  return claim.decisionEventId;
 }

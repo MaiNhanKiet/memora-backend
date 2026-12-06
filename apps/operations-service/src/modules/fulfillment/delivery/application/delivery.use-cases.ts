@@ -41,6 +41,8 @@ function validateWindow(window: DeliveryWindow | undefined): void {
     !isISO8601(window.date, { strict: true }) ||
     !CLOCK_TIME.test(window.startTime) ||
     !CLOCK_TIME.test(window.endTime) ||
+    window.startTime < '09:00' ||
+    window.endTime > '18:00' ||
     window.startTime >= window.endTime
   ) {
     throw new BadRequestException('Invalid delivery window');
@@ -148,11 +150,15 @@ export class DeliveryUseCases {
         'Commerce did not return a confirmed delivery snapshot',
       );
     }
+    const booking = await this.repository.getScheduledDeliverySnapshot(orderId);
+    if (!booking)
+      throw new ConflictException(
+        'The order has no current delivery appointment',
+      );
     const draft = {
       orderId,
       window: request.window,
-      recipient: { name: order.recipientName, phone: order.recipientPhone },
-      address: order.address,
+      ...booking,
     };
     assertSnapshotMatches(request, draft);
 
@@ -217,6 +223,11 @@ export class DeliveryUseCases {
     if (status !== undefined && status !== 'ASSIGNED') {
       throw new BadRequestException('Invalid assigned delivery status');
     }
-    return { deliveries: await this.repository.listAssigned(actorId) };
+    return {
+      deliveries: await this.repository.listAssigned(
+        actorId,
+        status === 'ASSIGNED',
+      ),
+    };
   }
 }

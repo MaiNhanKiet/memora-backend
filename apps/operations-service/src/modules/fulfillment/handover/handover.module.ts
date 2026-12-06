@@ -1,5 +1,13 @@
 import { Module } from '@nestjs/common';
+import {
+  PICKUP_CANCELLATION_CONTROL,
+  StopOrderForCancellationUseCase,
+} from './application/stop-order-for-cancellation.use-case';
+import { PrismaPickupCancellationRepository } from './infrastructure/prisma-pickup-cancellation.repository';
+import { AppointmentsModule } from '../appointments/appointments.module';
+import { DeliveryModule } from '../delivery/delivery.module';
 import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
+import { ExperienceGrpcModule } from '../../shared/experience-grpc/experience-grpc.module';
 import { FinalQcModule } from '../../production/final-qc/final-qc.module';
 import { PICKUP_HANDOVER_REPOSITORY } from './application/pickup-handover.repository';
 import { CLAIM_HANDBACK_REPOSITORY } from './application/claim-handback.repository';
@@ -7,32 +15,41 @@ import { ClaimHandbackUseCases } from './application/claim-handback.use-cases';
 import { PrismaClaimHandbackRepository } from './infrastructure/prisma-claim-handback.repository';
 import { PickupHandoverUseCases } from './application/pickup-handover.use-cases';
 import { PrismaPickupHandoverRepository } from './infrastructure/prisma-pickup-handover.repository';
+import { HandoverFollowUpWorker } from './infrastructure/handover-follow-up.worker';
 import { PickupHandoverGrpcController } from './presentation/pickup-handover.grpc.controller';
-import { GetFullOrderHandoverUseCase } from './application/get-full-order-handover.use-case';
-import { HANDOVER_PROOF_REPOSITORY } from './application/handover-proof.repository';
-import { PrismaHandoverProofRepository } from './infrastructure/prisma-handover-proof.repository';
+import { PickupProofModule } from './pickup-proof.module';
+import { MaintenanceModule } from '../../after-sales/maintenance/maintenance.module';
 import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.controller';
 
 @Module({
-  imports: [OrderMilestonesModule, FinalQcModule],
+  imports: [
+    OrderMilestonesModule,
+    ExperienceGrpcModule,
+    FinalQcModule,
+    AppointmentsModule,
+    DeliveryModule,
+    PickupProofModule,
+    MaintenanceModule,
+  ],
   controllers: [HandoverProofGrpcController, PickupHandoverGrpcController],
   providers: [
-    PickupHandoverUseCases,
+    StopOrderForCancellationUseCase,
+    {
+      provide: PICKUP_CANCELLATION_CONTROL,
+      useClass: PrismaPickupCancellationRepository,
+    },
     ClaimHandbackUseCases,
     {
       provide: CLAIM_HANDBACK_REPOSITORY,
       useClass: PrismaClaimHandbackRepository,
     },
+    PickupHandoverUseCases,
+    HandoverFollowUpWorker,
     {
       provide: PICKUP_HANDOVER_REPOSITORY,
       useClass: PrismaPickupHandoverRepository,
     },
-    GetFullOrderHandoverUseCase,
-    {
-      provide: HANDOVER_PROOF_REPOSITORY,
-      useClass: PrismaHandoverProofRepository,
-    },
   ],
-  exports: [GetFullOrderHandoverUseCase, ClaimHandbackUseCases],
+  exports: [PickupProofModule, ClaimHandbackUseCases],
 })
 export class HandoverModule {}

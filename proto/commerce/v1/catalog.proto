@@ -3,6 +3,7 @@ syntax = "proto3";
 package memora.commerce.v1;
 
 import "common/v1/pagination.proto";
+import "common/v1/actor.proto";
 
 service CatalogService {
   rpc ListTemplates (ListTemplatesRequest) returns (ListTemplatesResponse);
@@ -22,6 +23,8 @@ service CatalogService {
   rpc GetTemplateEngravingSpec (GetTemplateEngravingSpecRequest) returns (TemplateEngravingSpecResponse);
 
   // Admin APIs
+  rpc ListAdminTemplates (ListAdminTemplatesRequest) returns (ListTemplatesResponse);
+  rpc GetAdminTemplateById (GetAdminTemplateByIdRequest) returns (TemplateResponse);
   rpc CreateTemplate (CreateTemplateRequest) returns (TemplateResponse);
   rpc UpdateTemplate (UpdateTemplateRequest) returns (TemplateResponse);
   rpc PublishTemplate (PublishTemplateRequest) returns (TemplateResponse);
@@ -69,6 +72,17 @@ message ListTemplatesResponse {
 
 message GetTemplateByIdRequest {
   string template_id = 1;
+}
+
+message ListAdminTemplatesRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  ListTemplatesRequest filters = 2;
+  optional string status = 3;
+}
+
+message GetAdminTemplateByIdRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string template_id = 2;
 }
 
 // -----------------------------------------------------------------------------
@@ -210,6 +224,15 @@ message TemplateConfigurationOptionsResponse {
   repeated TemplateVariantResponse available_variants = 3;
   repeated GemstoneSlotResponse gemstone_slots = 4;
   repeated string allowed_personalization_packages = 5;
+  repeated VariantSlotOptions variant_slot_options = 6;
+  repeated GemstoneOptionResponse gemstone_options = 7;
+}
+
+message VariantSlotOptions {
+  string template_variant_id = 1;
+  string slot_id = 2;
+  int32 slot_number = 3;
+  repeated string gemstone_option_ids = 4;
 }
 
 // -----------------------------------------------------------------------------

@@ -9,6 +9,7 @@ import type {
   CreateRingItemVersionFromCurrentRequest,
   RingItemVersionStatusResponse,
 } from '@app/contracts';
+import { CloseSupersededOrderPaymentsUseCase } from './close-superseded-order-payments.use-case';
 import {
   RING_ITEM_VERSION_REPOSITORY,
   type RingItemVersionRepository,
@@ -31,6 +32,7 @@ export class CreateRingItemVersionFromCurrentUseCase {
   constructor(
     @Inject(RING_ITEM_VERSION_REPOSITORY)
     private readonly repository: RingItemVersionRepository,
+    private readonly closeSupersededPayments: CloseSupersededOrderPaymentsUseCase,
   ) {}
 
   async execute(
@@ -62,6 +64,7 @@ export class CreateRingItemVersionFromCurrentUseCase {
       case 'INVALID_BASE':
         throw new PreconditionFailedException('INVALID_TRANSITION');
       default:
+        this.closeSupersededPayments.afterQuoteChange(outcome.orderId);
         return {
           ringItemId: outcome.ringItemId,
           ringItemVersionId: outcome.versionId,

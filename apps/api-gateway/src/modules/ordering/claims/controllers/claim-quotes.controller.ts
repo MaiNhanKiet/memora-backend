@@ -8,10 +8,16 @@ import {
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AllowGuest } from '@app/common';
+import { RequirePermissions } from '@app/auth';
+import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
-import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import {
+  toActorFromUserOrGuest,
+  toVerifiedActor,
+} from '../../../../common/grpc/verified-actor';
 import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
 import {
   AcceptServiceQuoteResponseDto,
@@ -30,6 +36,13 @@ import {
   toListClaimQuotesGrpcRequest,
 } from '../mappers/claims-http.mapper';
 
+import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
+import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
+import {
+  DeclineClaimServiceQuoteDto,
+  ManageClaimServiceQuoteDto,
+} from '../dto/manage-claim-service-quote.dto';
+
 @ApiTags('commerce-claims')
 @Controller('claims')
 export class ClaimQuotesController {
@@ -39,12 +52,14 @@ export class ClaimQuotesController {
   // [ORDER-024] View service quotes for a claim
   // ---------------------------------------------------------------------------
   @Get(':claimId/quotes')
+  @AllowGuest({ verified: true })
   @ApiListClaimQuotes()
   async listClaimQuotes(
     @Param('claimId', ParseUUIDPipe) claimId: string,
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
   ): Promise<ListClaimQuotesResponseDto> {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingGrpcClient.listClaimQuotes(
       toListClaimQuotesGrpcRequest(claimId, actor),
     );
@@ -54,13 +69,15 @@ export class ClaimQuotesController {
   // [ORDER-025] Customer accepts a service quote
   // ---------------------------------------------------------------------------
   @Post(':claimId/quotes/:quoteId/accept')
+  @AllowGuest({ verified: true })
   @ApiAcceptServiceQuote()
   async acceptServiceQuote(
     @Param('claimId', ParseUUIDPipe) claimId: string,
     @Param('quoteId', ParseUUIDPipe) quoteId: string,
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
   ): Promise<AcceptServiceQuoteResponseDto> {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingGrpcClient.acceptServiceQuote(
       toAcceptServiceQuoteGrpcRequest(claimId, quoteId, actor),
     );
@@ -70,16 +87,61 @@ export class ClaimQuotesController {
   // [ORDER-026] Customer creates payment link for service quote
   // ---------------------------------------------------------------------------
   @Post(':claimId/payments')
+  @AllowGuest({ verified: true })
   @HttpCode(HttpStatus.CREATED)
   @ApiCreateClaimPaymentLink()
   async createClaimPaymentLink(
     @Param('claimId', ParseUUIDPipe) claimId: string,
     @Body() body: CreateClaimPaymentLinkBodyDto,
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
   ): Promise<PaymentLinkResponseDto> {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingGrpcClient.createClaimPaymentLink(
       toCreateClaimPaymentLinkGrpcRequest(claimId, body, actor),
     );
+  }
+
+  @Post(':claimId/quotes/:quoteId/decline')
+  @AllowGuest({ verified: true })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Decline the current service quote' })
+  decline(
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Param('quoteId', ParseUUIDPipe) quoteId: string,
+    @Body() body: DeclineClaimServiceQuoteDto,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+  ) {
+    return this.orderingGrpcClient.declineClaimServiceQuote({
+      claimId,
+      quoteId,
+      reason: body.reason,
+      actor: toActorFromUserOrGuest(principal, guest),
+    });
+  }
+}
+
+@ApiTags('commerce-claims')
+@Controller('admin/claims')
+export class AdminClaimQuotesController {
+  constructor(private readonly orderingClient: OrderingGrpcClient) {}
+
+  @Post(':claimId/service-quotes')
+  @RequirePermissions(PERMISSIONS.CLAIM_SERVICE_QUOTE_MANAGE)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Issue, revise or cancel the approved service quote',
+  })
+  manage(
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: ManageClaimServiceQuoteDto,
+    @CurrentUser() principal: AuthenticatedPrincipal,
+  ) {
+    return this.orderingClient.manageClaimServiceQuote({
+      ...body,
+      claimId,
+      actor: toVerifiedActor(principal),
+    });
   }
 }

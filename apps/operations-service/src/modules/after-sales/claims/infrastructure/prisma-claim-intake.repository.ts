@@ -411,6 +411,16 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
         ...HANDOVER_CLAIMS,
       },
       include: {
+        handover_sessions: {
+          where: {
+            handover_type: 'AFTER_SALES_RETURN',
+            status: { in: ['CREATED', 'VERIFIED'] },
+            expires_at: { gt: new Date() },
+          },
+          orderBy: { created_at: 'desc' },
+          take: 1,
+          select: { id: true },
+        },
         claim_events: {
           where: {
             event_type: {
@@ -423,7 +433,11 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
     });
     if (!row) throw new NotFoundException('Claim not found');
     const requestedInfo = row.claim_events
-      .filter((event) => event.decision_code === 'REQUEST_INFO')
+      .filter(
+        (event) =>
+          event.decision_code === 'REQUEST_INFO' ||
+          event.decision_code === 'REQUEST_MORE_INFO',
+      )
       .at(-1);
     const requiredInfo = objectData(requestedInfo?.metadata_json)?.requiredInfo;
     const submission = row.claim_events.find(
@@ -453,6 +467,7 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
     );
     return {
       summary: summary(row),
+      handbackSessionId: row.handover_sessions[0]?.id,
       issueCategory: row.issue_category ?? '',
       description: row.description,
       discoveredAt: row.discovered_at?.toISOString(),
@@ -896,7 +911,7 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
       await tx.$queryRaw`SELECT id FROM after_sales.claims WHERE id = ${claimId}::uuid FOR UPDATE`;
       const row = await tx.claims.findFirst({
         where: { id: claimId, ...HANDOVER_CLAIMS },
-        select: { ...CLAIM_SUMMARY },
+        select: { ...CLAIM_SUMMARY, processing_status: true },
       });
       if (!row) throw new NotFoundException('Claim not found');
       const existing = await tx.claim_events.findUnique({
@@ -923,6 +938,12 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
           decidedAt: existing.occurred_at.toISOString(),
         };
       }
+      if (
+        row.processing_status === 'DECISION_PROPOSED' ||
+        row.processing_status === 'SCRAP_AUTHORIZED'
+      ) {
+        throw new ConflictException(ClaimReason.INVALID_CLAIM_TRANSITION);
+      }
       const outcome = decisionOutcome(row.status, decision);
       if (!outcome) {
         throw new ConflictException(ClaimReason.INVALID_CLAIM_TRANSITION);
@@ -940,6 +961,17 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
         claimId,
         input.expectedEvidenceRevision,
       );
+      const custody =
+        decision === 'REJECT'
+          ? await tx.chain_of_custody_events.findFirst({
+              where: { claim_id: claimId },
+              orderBy: [{ handoff_at: 'desc' }, { id: 'desc' }],
+              select: { to_holder_type: true },
+            })
+          : undefined;
+      if (custody?.to_holder_type === 'JEWELER') {
+        throw new ConflictException(ClaimReason.INVALID_CLAIM_TRANSITION);
+      }
       const decidedAt = new Date();
       const claimTypeAfter = outcome.claimType ?? row.claim_type;
       await tx.claims.update({
@@ -949,7 +981,14 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
           claim_type: claimTypeAfter,
           assigned_manager_id: managerId,
           updated_at: decidedAt,
+          ...(decision === 'WARRANTY' && {
+            processing_status: 'WARRANTY_AUTHORIZED',
+          }),
           ...(outcome.status === 'REJECTED' && {
+            processing_status:
+              custody?.to_holder_type === 'STORE'
+                ? 'HAND_BACK_WITHOUT_SERVICE'
+                : 'REJECTED',
             resolved_at: decidedAt,
             closed_at: decidedAt,
           }),
@@ -972,6 +1011,7 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
             claimTypeBefore: row.claim_type,
             claimTypeAfter,
             expectedEvidenceRevision: input.expectedEvidenceRevision,
+            ...(decision === 'WARRANTY' && { decisionVersion: 0 }),
             ...(input.requiredInfo && { requiredInfo: input.requiredInfo }),
           },
         },

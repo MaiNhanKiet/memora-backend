@@ -1,28 +1,36 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import { parseVerifiedActor, requireCustomerIdentity } from '@app/common';
+import {
+  parseVerifiedActor,
+  requireCustomerActor,
+  requireCustomerIdentity,
+} from '@app/common';
 import type {
   InitiateMediaUploadRequest,
   InitiateMediaUploadResponse,
   ListCardContentsRequest,
   ListCardContentsResponse,
+  UnlockCardContentsRequest,
   UpdateCardContentsRequest,
   UpdateCardContentsResponse,
 } from '@app/contracts';
-import { hasCardOwnerOrGrantAccess } from '../../cards/application/memory-card.mapper';
 import {
   MEMORY_CARD_REPOSITORY,
   type MemoryCardRepository,
 } from '../../cards/application/memory-card.repository';
-import { PinHasher } from '../../cards/application/pin-hasher';
-import { verifyCardPinWithLockout } from '../../cards/application/pin-policy';
+import { MemoryPinUnlock } from '../../shared/pin-unlock/application/memory-pin-unlock.service';
 import { isMemoryAssetKey } from './memory-asset-key.policy';
+import {
+  MEMORY_CONTENT_ELIGIBILITY,
+  type MemoryContentEligibility,
+} from './memory-content-eligibility.port';
 import {
   mapContentsWithPresignedUrls,
   toMemoryContentItem,
@@ -48,56 +56,60 @@ export class ListCardContentsUseCase {
     private readonly cardRepository: MemoryCardRepository,
     @Inject(MEMORY_STORAGE_PORT)
     private readonly storagePort: MemoryStoragePort,
-    private readonly pinHasher: PinHasher,
+    private readonly unlock: MemoryPinUnlock,
   ) {}
 
   async execute(
     request: ListCardContentsRequest,
   ): Promise<ListCardContentsResponse> {
-    const actor = parseVerifiedActor(request.actor);
-    const customerIdentityId = requireCustomerIdentity(actor);
-
-    const card = await this.cardRepository.findById(request.cardId);
-    if (!card) {
-      throw new NotFoundException('Memory card not found');
-    }
-
-    if (!hasCardOwnerOrGrantAccess(card, actor, customerIdentityId)) {
-      throw new ForbiddenException('Access denied to this memory card');
-    }
-
-    if (card.pinHash) {
-      await verifyCardPinWithLockout({
-        cardId: card.id,
-        pinHash: card.pinHash,
-        pinLockedUntil: card.pinLockedUntil,
-        inputPin: request.pin,
-        missingPinMessage: 'Mã PIN là bắt buộc để mở khóa nội dung thẻ',
-        lockedMessage: (waitMinutes) =>
-          `Thẻ đang bị tạm khóa. Vui lòng thử lại sau ${waitMinutes} phút.`,
-        wrongPinMessages: {
-          locked:
-            'Mã PIN không chính xác. Thẻ đã bị khóa 15 phút do nhập sai 5 lần.',
-          remaining: (left) =>
-            `Mã PIN không chính xác. Bạn còn ${left} lần thử.`,
-        },
-        pinHasher: this.pinHasher,
-        cardRepository: this.cardRepository,
-      });
-    }
-
-    const rawContents = await this.contentRepository.listContentsByCardId(
-      card.id,
+    const actor = requireCustomerActor(parseVerifiedActor(request.actor));
+    const card = await this.loadOwnedCard(
+      request.cardId,
+      actor.customerIdentityId,
     );
+    await this.unlock.require(
+      card,
+      { ...actor, kind: 'OWNER' },
+      request.unlockToken,
+    );
+
+    const snapshot = await this.contentRepository.readOwnerContents(
+      card.id,
+      actor.customerIdentityId,
+      card.pinHash,
+    );
+    if (!snapshot)
+      throw new ConflictException(
+        'Memory card changed while reading its contents',
+      );
     const items = await mapContentsWithPresignedUrls(
-      rawContents,
+      snapshot.items,
       this.storagePort,
     );
 
     return {
       cardId: card.id,
       items,
+      revision: snapshot.revision,
     };
+  }
+
+  async unlockContents(request: UnlockCardContentsRequest) {
+    const actor = requireCustomerActor(parseVerifiedActor(request.actor));
+    const card = await this.loadOwnedCard(
+      request.cardId,
+      actor.customerIdentityId,
+    );
+    return this.unlock.issue(card, { ...actor, kind: 'OWNER' }, request.pin);
+  }
+
+  private async loadOwnedCard(cardId: string, customerIdentityId: string) {
+    const card = await this.cardRepository.findById(cardId);
+    if (!card) throw new NotFoundException('Memory card not found');
+    if (card.ownerCustomerIdentityId !== customerIdentityId) {
+      throw new ForbiddenException('Access denied to this memory card');
+    }
+    return card;
   }
 }
 
@@ -110,6 +122,8 @@ export class UpdateCardContentsUseCase {
     private readonly cardRepository: MemoryCardRepository,
     @Inject(MEMORY_STORAGE_PORT)
     private readonly storagePort: MemoryStoragePort,
+    @Inject(MEMORY_CONTENT_ELIGIBILITY)
+    private readonly eligibility: MemoryContentEligibility,
   ) {}
 
   async execute(
@@ -125,6 +139,16 @@ export class UpdateCardContentsUseCase {
     if (card.ownerCustomerIdentityId !== customerIdentityId) {
       throw new ForbiddenException(
         'Only the card owner can edit memory contents',
+      );
+    }
+    if (!/^\d{1,20}$/.test(request.expectedRevision)) {
+      throw new BadRequestException(
+        'Memory content expected revision is required',
+      );
+    }
+    if (!(await this.eligibility.check(card.ringItemId, request.actor))) {
+      throw new ConflictException(
+        'Memory content requires an eligible ring and confirmed P1',
       );
     }
 
@@ -163,6 +187,7 @@ export class UpdateCardContentsUseCase {
     const saved = await this.contentRepository.replaceContents(
       card.id,
       customerIdentityId,
+      request.expectedRevision,
       request.items.map((i) => ({
         id: i.id,
         contentType: i.contentType,
@@ -173,10 +198,15 @@ export class UpdateCardContentsUseCase {
         layoutJson: i.layoutJson,
       })),
     );
+    if (!saved)
+      throw new ConflictException(
+        'Memory contents changed. Reload and try again',
+      );
 
     return {
       success: true,
-      items: saved.map((content) => toMemoryContentItem(content)),
+      items: saved.items.map((content) => toMemoryContentItem(content)),
+      revision: saved.revision,
     };
   }
 }
@@ -188,6 +218,8 @@ export class InitiateMediaUploadUseCase {
     private readonly cardRepository: MemoryCardRepository,
     @Inject(MEMORY_STORAGE_PORT)
     private readonly storagePort: MemoryStoragePort,
+    @Inject(MEMORY_CONTENT_ELIGIBILITY)
+    private readonly eligibility: MemoryContentEligibility,
   ) {}
 
   async execute(
@@ -203,6 +235,11 @@ export class InitiateMediaUploadUseCase {
     if (card.ownerCustomerIdentityId !== customerIdentityId) {
       throw new ForbiddenException(
         'Only the card owner can upload media assets',
+      );
+    }
+    if (!(await this.eligibility.check(card.ringItemId, request.actor))) {
+      throw new ConflictException(
+        'Memory content requires an eligible ring and confirmed P1',
       );
     }
 

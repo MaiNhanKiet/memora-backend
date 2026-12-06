@@ -6,10 +6,18 @@ import {
 import type { WorkOrderStartProof, ProductionOrderRing } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import type {
-  AuthorizationCandidate,
-  ProductionAuthorizationRepository,
+import {
+  CertifiedStoneReservationRequired,
+  MilestoneEligibilityChanged,
+  type AuthorizationCandidate,
+  type ProductionAuthorizationRepository,
 } from '../application/production-authorization.repository';
+import { resolveOrderNextPayment } from '../application/ordering-state';
+import {
+  ORDER_WITH_RELATIONS_INCLUDE,
+  toOrderDetailRecord,
+  toPaymentTransactionRecord,
+} from './prisma-ordering.mappers';
 
 const AUTHORIZED_STATUSES = [
   'PRODUCTION_AUTHORIZED',
@@ -51,6 +59,16 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
     });
   }
 
+  getPaidMilestoneCandidate(orderId: string, claimId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrder(tx, orderId);
+      if (!(await this.isPaidMilestone(tx, orderId, claimId))) return undefined;
+      const candidate = await this.readContext(tx, orderId);
+      await this.requireReservation(tx, candidate);
+      return { ...candidate, paymentActionClaimId: claimId };
+    });
+  }
+
   authorize(orderId: string, candidate: AuthorizationCandidate) {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrder(tx, orderId);
@@ -65,12 +83,33 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
         );
       }
       if (AUTHORIZED_STATUSES.includes(current.status)) return current.status;
+      if (
+        current.status === 'AWAITING_P2' &&
+        (!candidate.paymentActionClaimId ||
+          !(await this.isPaidMilestone(
+            tx,
+            orderId,
+            candidate.paymentActionClaimId,
+          )))
+      ) {
+        throw new MilestoneEligibilityChanged();
+      }
       const ids = await this.requireReservation(tx, current);
       await tx.allocations.updateMany({
         where: { id: { in: ids } },
         data: { expires_at: null },
       });
-      await tx.$executeRaw`UPDATE ordering.orders SET status = 'PRODUCTION_AUTHORIZED', updated_at = now() WHERE id = ${orderId}::uuid`;
+      await tx.orders.update({
+        where: { id: orderId },
+        data: {
+          status: 'PRODUCTION_AUTHORIZED',
+          updated_at: new Date(),
+          payment_action_run_at: null,
+          payment_action_claim_id: null,
+          payment_action_retry_count: 0,
+          payment_attention_reason: null,
+        },
+      });
       return 'PRODUCTION_AUTHORIZED';
     });
   }
@@ -101,6 +140,30 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
   private async lockOrder(tx: Prisma.TransactionClient, orderId: string) {
     await tx.$queryRaw`SELECT id FROM ordering.orders WHERE id = ${orderId}::uuid FOR UPDATE`;
     await tx.$queryRaw`SELECT id FROM ordering.ring_items WHERE order_id = ${orderId}::uuid ORDER BY id FOR NO KEY UPDATE`;
+  }
+
+  private async isPaidMilestone(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    claimId: string,
+  ): Promise<boolean> {
+    const order = await tx.orders.findFirst({
+      where: {
+        id: orderId,
+        status: 'AWAITING_P2',
+        payment_action_claim_id: claimId,
+      },
+      include: ORDER_WITH_RELATIONS_INCLUDE,
+    });
+    if (!order) return false;
+    const payments = await tx.payment_transactions.findMany({
+      where: { order_id: orderId },
+    });
+    const next = resolveOrderNextPayment(
+      toOrderDetailRecord(order),
+      payments.map(toPaymentTransactionRecord),
+    );
+    return next?.stage === 'MILESTONE_P2' && next.amountDue === 0;
   }
 
   private async readContext(
@@ -143,8 +206,12 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
       const version =
         item.ring_item_versions_ring_items_current_version_idToring_item_versions;
       if (
-        version?.personalization_package !== 'NONE' ||
-        version.status !== 'REVIEW_NOT_REQUIRED' ||
+        !version ||
+        (version.personalization_package === 'NONE'
+          ? version.status !== 'REVIEW_NOT_REQUIRED'
+          : !['FINGERPRINT', 'SOUNDWAVE'].includes(
+              version.personalization_package,
+            ) || version.status !== 'MANAGER_APPROVED') ||
         !active.final_confirmation_items.some(
           (row) =>
             row.ring_item_id === item.id &&
@@ -157,7 +224,7 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
         )
       ) {
         throw new ConflictException(
-          'Every ring must match its confirmed All-NONE version',
+          'Every ring must match its approved or review-exempt confirmed version',
         );
       }
       const { template_variants: variant } = version;
@@ -166,6 +233,12 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
         ringItemVersionId: version.id,
         ringTemplateId: variant.ring_template_id,
         templateVariantId: variant.id,
+        ...(version.personalization_package !== 'NONE' && {
+          materialId: variant.material_id,
+          personalizationPackage: version.personalization_package,
+        }),
+        maxResizeUp: variant.max_up_delta?.toNumber(),
+        maxResizeDown: variant.max_down_delta?.toNumber(),
         standardSize: Number(variant.standard_size),
         targetSize: Number(version.target_size),
         gemstones: version.ring_item_version_gemstones
@@ -186,12 +259,14 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
       finalQuoteId: quote.id,
       finalConfirmationId: active.id,
       items,
-      invalidatedConfirmationIds:
-        order.status === 'AWAITING_FINAL_CONFIRMATION'
-          ? confirmations
-              .filter((row) => row.status === 'INVALIDATED')
-              .map((row) => row.id)
-          : [],
+      invalidatedConfirmationIds: [
+        'AWAITING_FINAL_CONFIRMATION',
+        'AWAITING_P2',
+      ].includes(order.status)
+        ? confirmations
+            .filter((row) => row.status === 'INVALIDATED')
+            .map((row) => row.id)
+        : [],
     };
   }
 
@@ -201,7 +276,9 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
   ) {
     if (
       candidate.finalConfirmationId !== confirmationId ||
-      (candidate.status !== 'AWAITING_FINAL_CONFIRMATION' &&
+      (!['AWAITING_FINAL_CONFIRMATION', 'AWAITING_P2'].includes(
+        candidate.status,
+      ) &&
         !AUTHORIZED_STATUSES.includes(candidate.status))
     ) {
       throw new ConflictException(
@@ -232,10 +309,7 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
           AND g.status = 'RESERVED' AND a.status = 'RESERVED' AND a.expires_at > clock_timestamp()
         FOR NO KEY UPDATE OF g, a
       `;
-      if (!row)
-        throw new ConflictException(
-          'The confirmed certified stone reservation is not active',
-        );
+      if (!row) throw new CertifiedStoneReservationRequired();
       ids.push(row.id);
     }
     return ids;

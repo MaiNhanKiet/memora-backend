@@ -1,7 +1,7 @@
 # MEMORA IAM — RBAC v1 permission matrix
 
 - **Approval:** `APPROVED` by MEMORA user on **2026-10-15**. v1.1 `APPROVED` on **2026-11-13** (D-P-01, `docs/plans/active/operations-personalization.md`). v1.2 `APPROVED` on **2026-11-25** (D-AI-04, `docs/plans/active/experience-lightrag-consultation.md`). v1.3 `APPROVED` on **2026-12-03** (permissions that replace role-name checks on Gateway routes).
-- **Current totals (v1.3):** 6 roles, 53 permissions, 57 mappings. The older `rbac-v1.approved.json` spec (45/48) is not in the repository; `permissions.ts` is the source.
+- **Current totals (v1.4):** 6 roles, 53 permissions, 58 mappings. The older `rbac-v1.approved.json` spec (45/48) is not in the repository; `permissions.ts` is the source.
 - **Runtime registry:** `libs/contracts/src/iam/permissions.ts`.
 - **Marker key:** `MEMORA_RBAC_V1_2026_10_15`.
 
@@ -10,7 +10,7 @@ Codes besides `DESIGN_REVIEW`, `FINAL_QC`, and `LASER_OPERATE` are **user-approv
 Sensitive mappings approved in v1:
 
 - `JEWELER` → `LASER_OPERATE`
-- `MANAGER` → `CLAIM_SERVICE_QUOTE_MANAGE`
+- `MANAGER` and `STORE_STAFF` → `CLAIM_SERVICE_QUOTE_MANAGE`
 
 There is **no ADMIN wildcard**. ADMIN has seven explicit grants. `IAM_SECURITY_AUDIT_READ` was added on 2026-10-20.
 
@@ -37,7 +37,7 @@ v1.1 adds `CUSTOMER` → `CONSENT_MANAGE_OWN` and `CUSTOMER` → `DESIGN_CHANGE_
 
 ### STORE_STAFF (9)
 
-`ORDER_READ_OPERATIONS`, `SOURCE_CAPTURE`, `DELIVERY_DISPATCH`, `RECIPIENT_VERIFY`, `HANDOVER_RECORD`, `CLAIM_CREATE_ON_BEHALF`, `CLAIM_INTAKE`, `PICKUP_HANDOVER`, `ORDER_MANAGE_OPERATIONS`
+`ORDER_READ_OPERATIONS`, `SOURCE_CAPTURE`, `DELIVERY_DISPATCH`, `RECIPIENT_VERIFY`, `HANDOVER_RECORD`, `CLAIM_CREATE_ON_BEHALF`, `CLAIM_INTAKE`, `CLAIM_SERVICE_QUOTE_MANAGE`, `PICKUP_HANDOVER`, `ORDER_MANAGE_OPERATIONS`
 
 ### MANAGER (20)
 
@@ -55,7 +55,7 @@ v1.1 adds `CUSTOMER` → `CONSENT_MANAGE_OWN` and `CUSTOMER` → `DESIGN_CHANGE_
 
 `IAM_USER_READ`, `IAM_USER_PROVISION`, `IAM_USER_STATUS_MANAGE`, `IAM_USER_ROLE_ASSIGN`, `IAM_RBAC_MANAGE`, `IAM_SECURITY_AUDIT_READ`, `DATA_RIGHTS_PROCESS`
 
-`ORDER_READ_OPERATIONS`, `ORDER_MANAGE_OPERATIONS`, `RECIPIENT_VERIFY`, and `HANDOVER_RECORD` are granted to more than one role (57 mappings of 53 distinct codes).
+`ORDER_READ_OPERATIONS`, `ORDER_MANAGE_OPERATIONS`, `CLAIM_SERVICE_QUOTE_MANAGE`, `RECIPIENT_VERIFY`, and `HANDOVER_RECORD` are granted to more than one role (58 mappings of 53 distinct codes).
 
 ## Permission catalog (53)
 
@@ -109,7 +109,7 @@ The **Business source** column cites the legacy six-flow numbering (for example 
 | AFTER_SALES_PRIVACY | `CLAIM_CREATE_ON_BEHALF` | Create claim on behalf of customer | MF06-02; user-approved RBAC v1 |
 | AFTER_SALES_PRIVACY | `CLAIM_INTAKE` | Intake after-sales item | MF06-07; user-approved RBAC v1 |
 | AFTER_SALES_PRIVACY | `CLAIM_DECIDE` | Decide after-sales claim | MF06-08; user-approved RBAC v1 |
-| AFTER_SALES_PRIVACY | `CLAIM_SERVICE_QUOTE_MANAGE` | Manage service quote | MF06-09; manager mapping user-approved RBAC v1 |
+| AFTER_SALES_PRIVACY | `CLAIM_SERVICE_QUOTE_MANAGE` | Manage service quote | MF04-S04 and backlog 4.7; Manager and Store Staff |
 | AFTER_SALES_PRIVACY | `DATA_RIGHTS_REQUEST_OWN` | Request personal data rights | MF06-06; user-approved RBAC v1 |
 | AFTER_SALES_PRIVACY | `DATA_RIGHTS_PROCESS` | Process data rights request | MF06-06; user-approved RBAC v1 |
 | MEMORY | `MEMORY_MANAGE_OWN` | Manage own memory | MF05-09 to MF05-12; user-approved RBAC v1 |

@@ -1,0 +1,763 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import type {
+  PrepareRedeliveryRequest,
+  ReportDeliveryFailedRequest,
+} from '@app/contracts';
+import type { Prisma } from '../../../../../generated/prisma/client';
+import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import {
+  DELIVERY_VERIFICATION_MS,
+  type CompleteDeliveryHandover,
+  type DeliveryHandoverRepository,
+  type DeliverySession,
+  type ReissueDeliveryHandover,
+} from '../application/delivery-handover.repository';
+
+import {
+  requireDispatchUnblocked,
+  requireHandoverUnblocked,
+} from '../../handover/infrastructure/handover-recovery-events';
+
+const SESSION = {
+  handover_sessions: true,
+  delivery_trip_stops: {
+    where: { removed_at: null },
+    include: {
+      trip: {
+        select: {
+          id: true,
+          status: true,
+          shipper_user_id: true,
+          trip_date: true,
+        },
+      },
+    },
+    take: 1,
+  },
+} satisfies Prisma.deliveriesInclude;
+
+function mapSession(
+  delivery: Prisma.deliveriesGetPayload<{ include: typeof SESSION }> | null,
+): DeliverySession | undefined {
+  const session = delivery?.handover_sessions;
+  const trip = delivery?.delivery_trip_stops[0]?.trip;
+  if (
+    !delivery ||
+    !session?.appointment_id ||
+    session.handover_type !== 'SALE_DELIVERY' ||
+    !trip ||
+    trip.shipper_user_id !== delivery.assigned_delivery_staff_id
+  )
+    return undefined;
+  return {
+    sessionId: session.id,
+    deliveryId: delivery.id,
+    appointmentId: session.appointment_id,
+    orderId: delivery.order_id,
+    recipientName: session.recipient_name,
+    shipperId: trip.shipper_user_id,
+    status: session.status,
+    deliveryStatus: delivery.status,
+    tripStatus: trip.status,
+    tripId: trip.id,
+    scheduledDate: trip.trip_date.toISOString().slice(0, 10),
+    attemptNo: delivery.attempt_no,
+    expiresAt: session.expires_at,
+    nonce: session.qr_nonce,
+    tokenHash: session.token_hash,
+    verifiedAt: session.verified_at ?? undefined,
+    receiptId: delivery.handover_record_id ?? undefined,
+  };
+}
+
+@Injectable()
+export class PrismaDeliveryHandoverRepository implements DeliveryHandoverRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async findBySession(sessionId: string) {
+    return mapSession(
+      await this.prisma.deliveries.findFirst({
+        where: { handover_session_id: sessionId, claim_id: null },
+        include: SESSION,
+      }),
+    );
+  }
+
+  async findByDelivery(deliveryId: string) {
+    return mapSession(
+      await this.prisma.deliveries.findFirst({
+        where: { id: deliveryId, claim_id: null },
+        include: SESSION,
+      }),
+    );
+  }
+
+  async findForOrder(orderId: string) {
+    return mapSession(
+      await this.prisma.deliveries.findFirst({
+        where: {
+          order_id: orderId,
+          claim_id: null,
+          handover_session_id: { not: null },
+          delivery_trip_stops: {
+            some: {
+              removed_at: null,
+              trip: { status: { in: ['PUBLISHED', 'IN_PROGRESS', 'CLOSED'] } },
+            },
+          },
+        },
+        orderBy: { attempt_no: 'desc' },
+        include: SESSION,
+      }),
+    );
+  }
+
+  async findReissued(
+    orderId: string,
+    requestId: string,
+    oldSessionId: string,
+    challengeId: string,
+  ) {
+    const key = `delivery-qr-reissued:${orderId}:${requestId}`;
+    const prior = await this.prisma.fulfillment_events.findUnique({
+      where: { dedupe_key: key },
+    });
+    if (!prior) return undefined;
+    const payload = prior.payload_json;
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      Array.isArray(payload) ||
+      payload.previousSessionId !== oldSessionId ||
+      payload.challengeId !== challengeId ||
+      typeof payload.sessionId !== 'string'
+    )
+      throw new ConflictException(
+        'The same QR reissue request has different data',
+      );
+    const current = await this.findBySession(payload.sessionId);
+    if (!current || current.orderId !== orderId)
+      throw new ConflictException('The delivery QR has changed again');
+    return current;
+  }
+
+  async reissue({
+    previous,
+    replacement,
+    requestId,
+    challengeId,
+  }: ReissueDeliveryHandover) {
+    return this.prisma.$transaction(async (tx) => {
+      const current = await this.lockCurrent(tx, previous, previous.shipperId);
+      await this.requireNoException(tx, current);
+      const now = new Date();
+      const cancelled = await tx.fulfillment_events.findFirst({
+        where: {
+          order_id: current.orderId,
+          event_type: 'ORDER_CANCELLATION_STARTED',
+        },
+        select: { id: true },
+      });
+      if (
+        cancelled ||
+        current.receiptId ||
+        !['PUBLISHED', 'IN_PROGRESS'].includes(current.tripStatus) ||
+        ![
+          'ASSIGNED',
+          'READY_FOR_PICKUP',
+          'PICKED_UP',
+          'OUT_FOR_DELIVERY',
+        ].includes(current.deliveryStatus) ||
+        !['CREATED', 'VERIFIED', 'EXPIRED'].includes(current.status) ||
+        (current.verifiedAt &&
+          current.verifiedAt.getTime() + DELIVERY_VERIFICATION_MS >
+            now.getTime()) ||
+        replacement.expiresAt <= now
+      )
+        throw new ConflictException('Delivery QR can no longer be reissued');
+      const retired = await tx.handover_sessions.update({
+        where: { id: current.sessionId },
+        data: { status: 'CANCELLED' },
+      });
+      await tx.handover_sessions.create({
+        data: {
+          id: replacement.sessionId,
+          order_id: current.orderId,
+          appointment_id: current.appointmentId,
+          handover_type: 'SALE_DELIVERY',
+          recipient_name: retired.recipient_name,
+          recipient_phone: retired.recipient_phone,
+          expires_at: replacement.expiresAt,
+          qr_nonce: replacement.nonce,
+          token_hash: replacement.tokenHash,
+        },
+      });
+      await tx.deliveries.update({
+        where: { id: current.deliveryId },
+        data: { handover_session_id: replacement.sessionId },
+      });
+      await tx.fulfillment_events.create({
+        data: {
+          order_id: current.orderId,
+          delivery_id: current.deliveryId,
+          event_type: 'DELIVERY_QR_REISSUED',
+          dedupe_key: `delivery-qr-reissued:${current.orderId}:${requestId}`,
+          processed_at: now,
+          payload_json: {
+            previousSessionId: current.sessionId,
+            sessionId: replacement.sessionId,
+            challengeId,
+          },
+        },
+      });
+      return replacement;
+    });
+  }
+
+  async verify(session: DeliverySession, actorId: string, requestId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const current = await this.lockCurrent(tx, session, actorId);
+      await this.requireNoException(tx, current);
+      const key = `delivery-qr-verified:${current.deliveryId}:${requestId}`;
+      const prior = await tx.fulfillment_events.findUnique({
+        where: { dedupe_key: key },
+      });
+      if (prior) {
+        this.assertAction(prior.payload_json, current.sessionId, actorId);
+        return current;
+      }
+      await this.requireInTransit(tx, current);
+      const now = new Date();
+      const result = await tx.handover_sessions.updateMany({
+        where: {
+          id: current.sessionId,
+          status: 'CREATED',
+          expires_at: { gt: now },
+          token_hash: session.tokenHash,
+        },
+        data: {
+          status: 'VERIFIED',
+          verified_via: 'QR',
+          verified_by_user_id: actorId,
+          verified_at: now,
+        },
+      });
+      if (result.count !== 1)
+        throw new ConflictException('Delivery QR is expired or already used');
+      await tx.fulfillment_events.create({
+        data: {
+          order_id: current.orderId,
+          delivery_id: current.deliveryId,
+          event_type: 'DELIVERY_QR_VERIFIED',
+          dedupe_key: key,
+          processed_at: now,
+          payload_json: { sessionId: current.sessionId, actorId },
+        },
+      });
+      return { ...current, status: 'VERIFIED', verifiedAt: now };
+    });
+  }
+
+  async complete({
+    session,
+    actorId,
+    requestId,
+    finalConfirmationId,
+    items,
+  }: CompleteDeliveryHandover) {
+    return this.prisma.$transaction(async (tx) => {
+      const current = await this.lockCurrent(tx, session, actorId);
+      const key = `delivery-completed:${current.deliveryId}:${requestId}`;
+      const prior = await tx.fulfillment_events.findUnique({
+        where: { dedupe_key: key },
+      });
+      if (prior)
+        this.assertAction(prior.payload_json, current.sessionId, actorId);
+      if (current.receiptId) {
+        const receipt = await tx.handover_records.findUniqueOrThrow({
+          where: { id: current.receiptId },
+          select: { id: true, completed_at: true },
+        });
+        return { handoverId: receipt.id, completedAt: receipt.completed_at };
+      }
+      await this.requireInTransit(tx, current);
+      const now = new Date();
+      const verified = await tx.handover_sessions.findFirst({
+        where: {
+          id: current.sessionId,
+          status: 'VERIFIED',
+          verified_by_user_id: actorId,
+          verified_via: 'QR',
+          verified_at: {
+            gt: new Date(now.getTime() - DELIVERY_VERIFICATION_MS),
+          },
+        },
+        select: { verified_at: true },
+      });
+      if (!verified?.verified_at)
+        throw new ConflictException(
+          'A verified delivery QR is required within the last 15 minutes',
+        );
+      const snapshot = {
+        finalConfirmationId,
+        appointmentId: current.appointmentId,
+        items: items.map(({ ringItemId, ringItemVersionId }) => ({
+          ringItemId,
+          ringItemVersionId,
+        })),
+      };
+      const recordHash = createHash('sha256')
+        .update(
+          JSON.stringify([
+            current.orderId,
+            current.deliveryId,
+            current.sessionId,
+            'SALE_DELIVERY',
+            snapshot,
+            actorId,
+            verified.verified_at.toISOString(),
+            now.toISOString(),
+          ]),
+        )
+        .digest('hex');
+      const receipt = await tx.handover_records.create({
+        data: {
+          order_id: current.orderId,
+          handover_session_id: current.sessionId,
+          handover_type: 'SALE_DELIVERY',
+          verification_method: 'QR',
+          verification_reference: current.sessionId,
+          handover_actor_user_id: actorId,
+          record_hash: recordHash,
+          completed_at: now,
+          handed_over_items_snapshot_json: snapshot,
+        },
+      });
+      await tx.handover_sessions.update({
+        where: { id: current.sessionId },
+        data: { status: 'COMPLETED' },
+      });
+      await tx.appointments.update({
+        where: { id: current.appointmentId },
+        data: { status: 'COMPLETED' },
+      });
+      await tx.deliveries.update({
+        where: { id: current.deliveryId },
+        data: {
+          status: 'DELIVERED',
+          handover_record_id: receipt.id,
+          delivered_at: now,
+          updated_at: now,
+        },
+      });
+      await tx.fulfillment_events.createMany({
+        data: [
+          {
+            order_id: current.orderId,
+            delivery_id: current.deliveryId,
+            event_type: 'DELIVERY_COMPLETED',
+            dedupe_key: key,
+            processed_at: now,
+            payload_json: { sessionId: current.sessionId, actorId },
+          },
+          {
+            order_id: current.orderId,
+            delivery_id: current.deliveryId,
+            event_type: 'DELIVERY_COMPLETION_PENDING',
+            dedupe_key: 'delivery-completion:' + receipt.id,
+            due_at: now,
+            payload_json: {
+              handoverId: receipt.id,
+              ringItemId: items[0].ringItemId,
+            },
+          },
+          ...items
+            .filter((item) => item.memoryEligible)
+            .map((item) => ({
+              order_id: current.orderId,
+              delivery_id: current.deliveryId,
+              event_type: 'MEMORY_ACTIVATION_PENDING',
+              dedupe_key: `memory-activation:${receipt.id}:${item.ringItemId}`,
+              due_at: now,
+              payload_json: {
+                handoverId: receipt.id,
+                ringItemId: item.ringItemId,
+              },
+            })),
+        ],
+      });
+      await this.queueEta(tx, current, key, now);
+      return { handoverId: receipt.id, completedAt: receipt.completed_at };
+    });
+  }
+
+  async fail(
+    session: DeliverySession,
+    actorId: string,
+    request: Omit<ReportDeliveryFailedRequest, 'actor' | 'deliveryId'>,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const current = await this.lockCurrent(tx, session, actorId);
+      const key = `delivery-failed:${current.deliveryId}:${request.requestId}`;
+      const existing = await tx.fulfillment_events.findUnique({
+        where: { dedupe_key: key },
+      });
+      const data = {
+        sessionId: current.sessionId,
+        actorId,
+        reasonCode: request.reasonCode,
+        note: request.note ?? null,
+      };
+      const response = {
+        deliveryId: current.deliveryId,
+        status: 'DELIVERY_FAILED',
+        attemptNo: current.attemptNo,
+      };
+      if (existing) {
+        const previous = existing.payload_json;
+        if (
+          !previous ||
+          typeof previous !== 'object' ||
+          Array.isArray(previous) ||
+          Object.entries(data).some(
+            ([field, value]) => previous[field] !== value,
+          )
+        )
+          throw new ConflictException(
+            'The same delivery failure request has different data',
+          );
+        return response;
+      }
+      await this.requireInTransit(tx, current);
+      const now = new Date();
+      await tx.deliveries.update({
+        where: { id: current.deliveryId },
+        data: {
+          status: 'DELIVERY_FAILED',
+          failure_reason: request.reasonCode,
+          failed_at: now,
+          updated_at: now,
+        },
+      });
+      await tx.handover_sessions.update({
+        where: { id: current.sessionId },
+        data: { status: 'CANCELLED' },
+      });
+      await tx.fulfillment_events.createMany({
+        data: [
+          {
+            order_id: current.orderId,
+            delivery_id: current.deliveryId,
+            event_type: 'DELIVERY_FAILED_ATTEMPT',
+            dedupe_key: key,
+            processed_at: now,
+            payload_json: data,
+          },
+          {
+            order_id: current.orderId,
+            delivery_id: current.deliveryId,
+            event_type: 'DELIVERY_FAILED_EMAIL',
+            dedupe_key: 'DELIVERY_FAILED_EMAIL:' + current.deliveryId,
+            due_at: now,
+          },
+        ],
+      });
+      await this.queueEta(tx, current, key, now);
+      return response;
+    });
+  }
+
+  private async queueEta(
+    tx: Prisma.TransactionClient,
+    current: DeliverySession,
+    source: string,
+    now: Date,
+  ) {
+    await tx.fulfillment_events.create({
+      data: {
+        order_id: current.orderId,
+        event_type: 'DELIVERY_ETA_RECALCULATE',
+        dedupe_key: `DELIVERY_ETA_RECALCULATE:${current.tripId}:${source}`,
+        created_at: now,
+        due_at: now,
+        payload_json: { tripId: current.tripId },
+      },
+    });
+  }
+
+  async prepareRedelivery(
+    request: Omit<PrepareRedeliveryRequest, 'actor'>,
+    actorId: string,
+  ) {
+    const parent = await this.prisma.deliveries.findUnique({
+      where: { id: request.deliveryId },
+      select: { order_id: true },
+    });
+    if (!parent) throw new NotFoundException('Delivery not found');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${parent.order_id}::uuid::text, 0))`;
+      const key = `redelivery-prepared:${request.deliveryId}:${request.requestId}`;
+      const prior = await tx.fulfillment_events.findUnique({
+        where: { dedupe_key: key },
+      });
+      if (prior) {
+        const data = prior.payload_json;
+        if (
+          !data ||
+          typeof data !== 'object' ||
+          Array.isArray(data) ||
+          !prior.delivery_id ||
+          data.actorId !== actorId ||
+          data.reason !== request.reason ||
+          data.customerAtFault !== request.customerAtFault
+        )
+          throw new ConflictException(
+            'The same redelivery decision has different data',
+          );
+        const delivery = await tx.deliveries.findUniqueOrThrow({
+          where: { id: prior.delivery_id },
+        });
+        return {
+          deliveryId: delivery.id,
+          status: delivery.status,
+          attemptNo: delivery.attempt_no,
+          amountDue: delivery.adjustment_amount.toNumber(),
+        };
+      }
+      const source = await tx.deliveries.findFirst({
+        where: {
+          id: request.deliveryId,
+          claim_id: null,
+          attempt_no: 1,
+          status: 'RETURNED_TO_STORE',
+        },
+      });
+      const [proof, blocked, second] = await Promise.all([
+        tx.fulfillment_events.count({
+          where: {
+            delivery_id: request.deliveryId,
+            event_type: {
+              in: ['DELIVERY_FAILED_ATTEMPT', 'STORE_RETURN_RECEIVE'],
+            },
+          },
+        }),
+        tx.fulfillment_events.findFirst({
+          where: {
+            order_id: parent.order_id,
+            event_type: 'ORDER_CANCELLATION_STARTED',
+          },
+          select: { id: true },
+        }),
+        tx.deliveries.findFirst({
+          where: { order_id: parent.order_id, claim_id: null, attempt_no: 2 },
+          select: { id: true },
+        }),
+      ]);
+      const address = source?.address_snapshot_json;
+      if (
+        !source ||
+        proof < 2 ||
+        blocked ||
+        second ||
+        !address ||
+        typeof address !== 'object' ||
+        Array.isArray(address)
+      )
+        throw new ConflictException(
+          'Redelivery requires the returned parcel from the first failed physical attempt',
+        );
+      const amountDue = request.customerAtFault ? 30_000 : 0;
+      const delivery = await tx.deliveries.create({
+        data: {
+          order_id: source.order_id,
+          parent_delivery_id: source.id,
+          attempt_no: 2,
+          recipient_name: source.recipient_name,
+          recipient_email: source.recipient_email,
+          recipient_phone: source.recipient_phone,
+          address_snapshot_json: address,
+          adjustment_amount: amountDue,
+          adjustment_reason: request.customerAtFault
+            ? 'CUSTOMER_AT_FAULT'
+            : 'NO_CUSTOMER_FAULT',
+        },
+      });
+      const now = new Date();
+      await tx.appointments.updateMany({
+        where: {
+          order_id: source.order_id,
+          mode: 'DELIVERY',
+          status: 'SCHEDULED',
+        },
+        data: { status: 'CANCELLED' },
+      });
+      await tx.fulfillment_events.createMany({
+        data: [
+          {
+            order_id: source.order_id,
+            delivery_id: delivery.id,
+            event_type: 'REDELIVERY_PREPARED',
+            dedupe_key: key,
+            processed_at: now,
+            payload_json: {
+              previousDeliveryId: source.id,
+              actorId,
+              reason: request.reason,
+              customerAtFault: request.customerAtFault,
+            },
+          },
+          {
+            order_id: source.order_id,
+            delivery_id: delivery.id,
+            event_type: 'DELIVERY_REBOOK_EMAIL',
+            dedupe_key: 'DELIVERY_REBOOK_EMAIL:' + delivery.id,
+            due_at: now,
+          },
+        ],
+      });
+      return {
+        deliveryId: delivery.id,
+        status: delivery.status,
+        attemptNo: delivery.attempt_no,
+        amountDue,
+      };
+    });
+  }
+
+  async getRedeliveryPaymentContext(orderId: string, deliveryId: string) {
+    const delivery = await this.prisma.deliveries.findFirst({
+      where: {
+        id: deliveryId,
+        order_id: orderId,
+        claim_id: null,
+        attempt_no: 2,
+        status: 'CREATED',
+      },
+      select: { adjustment_amount: true },
+    });
+    if (!delivery) throw new NotFoundException('Payable redelivery not found');
+    return { amountDue: delivery.adjustment_amount.toNumber() };
+  }
+
+  async checkPickupFallback(orderId: string, deliveryId: string) {
+    const attempt = await this.prisma.deliveries.findFirst({
+      where: {
+        id: deliveryId,
+        order_id: orderId,
+        claim_id: null,
+        attempt_no: 2,
+        status: 'RETURNED_TO_STORE',
+        handover_record_id: null,
+        fulfillment_events: { some: { event_type: 'DELIVERY_PICKUP_PENDING' } },
+      },
+      select: { id: true, parent_delivery_id: true },
+    });
+    if (!attempt?.parent_delivery_id) return { ready: false };
+    const proofs = await this.prisma.fulfillment_events.findMany({
+      where: {
+        delivery_id: { in: [attempt.id, attempt.parent_delivery_id] },
+        event_type: { in: ['DELIVERY_FAILED_ATTEMPT', 'STORE_RETURN_RECEIVE'] },
+      },
+      distinct: ['delivery_id', 'event_type'],
+      select: { id: true },
+    });
+    return { ready: proofs.length === 4 };
+  }
+
+  private async lockCurrent(
+    tx: Prisma.TransactionClient,
+    session: DeliverySession,
+    actorId: string,
+  ) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${session.orderId}::uuid::text, 0))`;
+    const current = mapSession(
+      await tx.deliveries.findFirst({
+        where: { id: session.deliveryId, claim_id: null },
+        include: SESSION,
+      }),
+    );
+    if (
+      !current ||
+      current.sessionId !== session.sessionId ||
+      current.shipperId !== actorId
+    )
+      throw new ConflictException(
+        'Current delivery session or assignee changed',
+      );
+    return current;
+  }
+
+  private async requireNoException(
+    tx: Prisma.TransactionClient,
+    session: DeliverySession,
+  ) {
+    await requireHandoverUnblocked(tx, session.orderId);
+    await requireDispatchUnblocked(tx, session.deliveryId, session.tripId);
+  }
+
+  private async requireInTransit(
+    tx: Prisma.TransactionClient,
+    session: DeliverySession,
+  ) {
+    await this.requireNoException(tx, session);
+    const appointment = await tx.appointments.findFirst({
+      where: {
+        id: session.appointmentId,
+        order_id: session.orderId,
+        mode: 'DELIVERY',
+        status: 'SCHEDULED',
+        scheduled_date: new Date(session.scheduledDate),
+      },
+      select: { id: true },
+    });
+    const payable = await tx.deliveries.findFirst({
+      where: { id: session.deliveryId, adjustment_amount: { gt: 0 } },
+      select: { id: true },
+    });
+    if (
+      !appointment ||
+      session.deliveryStatus !== 'OUT_FOR_DELIVERY' ||
+      session.tripStatus !== 'IN_PROGRESS'
+    )
+      throw new ConflictException(
+        'Delivery is outside its approved trip or requires a redelivery fee',
+      );
+    if (payable) {
+      const cutoff = await tx.fulfillment_events.findUnique({
+        where: { dedupe_key: 'DELIVERY_PAYMENT_CUTOFF:' + appointment.id },
+        select: { processed_at: true, payload_json: true },
+      });
+      const result = cutoff?.payload_json;
+      if (
+        !cutoff?.processed_at ||
+        !result ||
+        typeof result !== 'object' ||
+        Array.isArray(result) ||
+        result.outcome !== 'PAID_IN_TIME'
+      )
+        throw new ConflictException('Redelivery fee has not been confirmed');
+    }
+  }
+
+  private assertAction(
+    saved: Prisma.JsonValue,
+    sessionId: string,
+    actorId: string,
+  ) {
+    if (
+      !saved ||
+      typeof saved !== 'object' ||
+      Array.isArray(saved) ||
+      saved.sessionId !== sessionId ||
+      saved.actorId !== actorId
+    )
+      throw new ConflictException(
+        'The same delivery request has different data',
+      );
+  }
+}

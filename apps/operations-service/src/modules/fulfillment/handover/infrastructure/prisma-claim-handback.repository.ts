@@ -17,6 +17,8 @@ import type {
   ClaimHandbackSession,
 } from '../application/claim-handback.repository';
 
+import { PICKUP_VERIFICATION_MS } from '../application/pickup-handover.repository';
+
 const TYPE = 'AFTER_SALES_RETURN';
 const LATEST_CUSTODY = [
   { handoff_at: 'desc' },
@@ -47,7 +49,10 @@ export class PrismaClaimHandbackRepository implements ClaimHandbackRepository {
         claim_id: claimId,
         handover_type: TYPE,
         OR: [
-          { status: 'VERIFIED' },
+          {
+            status: 'VERIFIED',
+            verified_at: { gt: new Date(Date.now() - PICKUP_VERIFICATION_MS) },
+          },
           { status: 'CREATED', expires_at: { gt: new Date() } },
         ],
       },
@@ -84,7 +89,12 @@ export class PrismaClaimHandbackRepository implements ClaimHandbackRepository {
           claim_id: session.claimId,
           handover_type: TYPE,
           OR: [
-            { status: 'VERIFIED' },
+            {
+              status: 'VERIFIED',
+              verified_at: {
+                gt: new Date(Date.now() - PICKUP_VERIFICATION_MS),
+              },
+            },
             { status: 'CREATED', expires_at: { gt: new Date() } },
           ],
         },
@@ -95,7 +105,15 @@ export class PrismaClaimHandbackRepository implements ClaimHandbackRepository {
         where: {
           claim_id: session.claimId,
           handover_type: TYPE,
-          status: 'CREATED',
+          OR: [
+            { status: 'CREATED' },
+            {
+              status: 'VERIFIED',
+              verified_at: {
+                lte: new Date(Date.now() - PICKUP_VERIFICATION_MS),
+              },
+            },
+          ],
         },
         data: { status: 'EXPIRED' },
       });
@@ -196,9 +214,15 @@ export class PrismaClaimHandbackRepository implements ClaimHandbackRepository {
           'Verify the pickup recipient before completing handover',
         );
       }
+      const completedAt = new Date();
+      if (
+        completedAt.getTime() - current.verified_at.getTime() >=
+        PICKUP_VERIFICATION_MS
+      ) {
+        throw new ConflictException('Pickup verification expired');
+      }
       const context = await this.readContext(tx, session.claimId);
       assertReady(context);
-      const completedAt = new Date();
       const snapshot = {
         claimId: context.claimId,
         ringItemId: context.ringItemId,

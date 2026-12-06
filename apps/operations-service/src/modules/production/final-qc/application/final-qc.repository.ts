@@ -1,9 +1,12 @@
+import type { AttemptFinalQcResult } from '@app/contracts';
+import type { StoredQcEvidence } from './final-qc-evidence.use-case';
 import type {
   ApplyFinalQcDispositionResponse,
   CertifiedStoneDecision,
   FinalQcChecklist,
   FinalQcQueueStatus,
   GetOrderFinalQcProofResponse,
+  ResolveHandoverExceptionResponse,
   ListFinalQcQueueResponse,
   FinalQcScrapDecision,
   ProductionWriteOffItem,
@@ -13,12 +16,15 @@ import type {
 export const FINAL_QC_REPOSITORY = Symbol('FINAL_QC_REPOSITORY');
 
 export interface RecordFinalQcInput {
+  evidence?: StoredQcEvidence[];
   attemptId: string;
   reviewerId: string;
   workOrderId?: string;
   result: 'PASS' | 'FAIL';
   checklist: FinalQcChecklist;
   notes?: string;
+  measuredSizeBefore?: number;
+  measuredSizeAfter?: number;
 }
 
 export interface FinalQcDispositionInput {
@@ -28,6 +34,7 @@ export interface FinalQcDispositionInput {
 }
 
 export interface ReworkFinalQcInput extends FinalQcDispositionInput {
+  evidenceNote: string;
   stepId: string;
 }
 
@@ -68,7 +75,34 @@ export interface FinalQcTarget {
   ringItemVersionId: string;
 }
 
+export interface ResolveHandoverInput {
+  exceptionId: string;
+  requestId: string;
+  managerId: string;
+  decision: 'PROCEED' | 'REWORK';
+  reason: string;
+  stepId?: string;
+}
+
 export interface FinalQcRepository {
+  resolveHandoverException(
+    input: ResolveHandoverInput,
+  ): Promise<ResolveHandoverExceptionResponse>;
+  acknowledgeHandoverRecovery(
+    orderId: string,
+    recoveryId: string,
+  ): Promise<void>;
+  isHandoverRecoveryRing(target: FinalQcTarget): Promise<boolean>;
+  listQcResults(attemptId: string): Promise<
+    (Omit<AttemptFinalQcResult, 'evidence'> & {
+      evidence: StoredQcEvidence[];
+      reviewerId: string;
+    })[]
+  >;
+  assertCanUploadEvidence(
+    target: FinalQcTarget,
+    reviewerId: string,
+  ): Promise<void>;
   queue(
     orderId: string | undefined,
     page: number,
@@ -88,6 +122,23 @@ export interface FinalQcRepository {
     recoveryId: string,
     selection: CertifiedStoneDecision[],
   ): Promise<void>;
+  claimTarget(
+    attemptId: string,
+    reviewerId: string,
+  ): Promise<
+    | {
+        claimId: string;
+        workOrderId: string;
+        paidService: boolean;
+        requestedSize?: number;
+      }
+    | undefined
+  >;
+  recordClaimQc(
+    claimId: string,
+    requestId: string,
+    input: RecordFinalQcInput,
+  ): Promise<string>;
   record(
     input: RecordFinalQcInput,
     target: FinalQcTarget,
@@ -117,5 +168,7 @@ export interface FinalQcRepository {
   getProof(
     orderId: string,
     finalConfirmationId: string,
+    recoveryId?: string,
+    purpose?: 'BEGIN_HANDOVER_RECOVERY',
   ): Promise<GetOrderFinalQcProofResponse>;
 }

@@ -404,6 +404,18 @@ export class PrismaClaimWorkOrderRepository implements ClaimWorkOrderRepository 
             metadata_json: { qcResultId: requestId },
           },
         });
+        await tx.fulfillment_events.createMany({
+          data: [
+            {
+              order_id: work.order_id,
+              event_type: 'CLAIM_READY_EMAIL',
+              dedupe_key: 'CLAIM_READY_EMAIL:' + claimId,
+              payload_json: { claimId },
+              due_at: now,
+            },
+          ],
+          skipDuplicates: true,
+        });
       }
       await tx.claim_events.create({
         data: {

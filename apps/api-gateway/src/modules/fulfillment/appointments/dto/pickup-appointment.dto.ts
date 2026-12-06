@@ -1,0 +1,160 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsISO8601,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateIf,
+  ValidateNested,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  DeliveryAddressDto,
+  DeliveryRecipientDto,
+} from '../../delivery/dto/delivery.dto';
+
+export class SetPickupAppointmentDto {
+  @ApiProperty({ type: String, nullable: true, format: 'uuid' })
+  @ValidateIf((_dto: SetPickupAppointmentDto, value: unknown) => value !== null)
+  @IsUUID()
+  expectedAppointmentId!: string | null;
+
+  @ApiProperty({ example: '2026-12-06' })
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  date!: string;
+}
+export class SetManagedPickupAppointmentDto extends SetPickupAppointmentDto {
+  @ApiProperty({ minLength: 1, maxLength: 1000 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1000)
+  reason!: string;
+}
+export class PickupAppointmentDto {
+  @ApiProperty({ format: 'uuid' })
+  appointmentId!: string;
+  @ApiProperty({ example: '2026-12-06' })
+  date!: string;
+  @ApiProperty()
+  status!: string;
+}
+
+export class SetDeliveryAppointmentDto {
+  @ApiProperty({ example: '2026-12-09' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  date!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @ValidateIf(
+    (_dto: SetDeliveryAppointmentDto, value: unknown) => value !== undefined,
+  )
+  @IsUUID()
+  expectedAppointmentId?: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  requestId!: string;
+
+  @ApiProperty({ minimum: -90, maximum: 90, example: 10.78 })
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  latitude!: number;
+
+  @ApiProperty({ minimum: -180, maximum: 180, example: 106.7 })
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  longitude!: number;
+}
+
+export class DeliveryAppointmentDto extends PickupAppointmentDto {
+  @ApiPropertyOptional({ format: 'date-time' })
+  estimatedArrivalAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  etaUpdatedAt?: string;
+
+  @ApiProperty({ format: 'date-time' })
+  paymentDeadlineAt!: string;
+
+  @ApiProperty()
+  latitude!: number;
+
+  @ApiProperty()
+  longitude!: number;
+}
+
+export class DeliveryChangeAddressDto extends DeliveryAddressDto {
+  @ApiProperty({ minimum: -90, maximum: 90 })
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  latitude!: number;
+
+  @ApiProperty({ minimum: -180, maximum: 180 })
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  longitude!: number;
+}
+
+export class RequestDeliveryChangeDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  requestId!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  expectedAppointmentId?: string;
+
+  @ApiPropertyOptional({ type: DeliveryChangeAddressDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeliveryChangeAddressDto)
+  address?: DeliveryChangeAddressDto;
+
+  @ApiPropertyOptional({ type: DeliveryRecipientDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeliveryRecipientDto)
+  recipient?: DeliveryRecipientDto;
+}
+
+export class DecideDeliveryChangeDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  expectedAppointmentId?: string;
+
+  @ApiProperty({ enum: ['APPROVE', 'REJECT'] })
+  @IsIn(['APPROVE', 'REJECT'])
+  decision!: 'APPROVE' | 'REJECT';
+
+  @ApiProperty({ minLength: 1, maxLength: 1000 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1000)
+  reason!: string;
+}
+
+export class DeliveryChangeStatusDto {
+  @ApiProperty({ format: 'uuid' })
+  requestId!: string;
+
+  @ApiProperty({ enum: ['PENDING', 'APPROVED', 'REJECTED'] })
+  status!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  appointmentId?: string;
+}

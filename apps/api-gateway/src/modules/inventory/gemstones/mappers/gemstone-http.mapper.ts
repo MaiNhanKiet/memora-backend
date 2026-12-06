@@ -64,6 +64,8 @@ export function toListCertifiedGemstoneAvailabilityGrpcRequest(
 ): ListCertifiedGemstoneAvailabilityRequest {
   return {
     gemstoneOptionId: query.gemstoneOptionId,
+    templateVariantId: query.templateVariantId,
+    slotNumber: query.slotNumber,
     status: query.status,
     limit: query.limit,
     offset: query.offset,
@@ -75,11 +77,24 @@ export function toCertifiedGemstoneAvailabilityHttpResponse(
 ): CertifiedGemstoneListResponseDto {
   return {
     items: response.items.map(
-      ({ id, gemstoneOptionId, certificateProvider, status }) => ({
+      ({
         id,
         gemstoneOptionId,
         certificateProvider,
+        certificateNumber,
         status,
+        saleAmount,
+        currency,
+        priceVersionId,
+      }) => ({
+        id,
+        gemstoneOptionId,
+        certificateProvider,
+        certificateNumber,
+        status,
+        saleAmount,
+        currency,
+        priceVersionId,
       }),
     ),
     total: response.total,

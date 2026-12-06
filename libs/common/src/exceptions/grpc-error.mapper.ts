@@ -39,6 +39,11 @@ const GRPC_TO_HTTP: Readonly<Partial<Record<GrpcStatus, MappedHttpError>>> = {
     code: ERROR_CODES.CONFLICT,
     message: 'Resource already exists',
   },
+  [GrpcStatus.OUT_OF_RANGE]: {
+    statusCode: HttpStatus.PAYLOAD_TOO_LARGE,
+    code: ERROR_CODES.BAD_REQUEST,
+    message: 'Payload too large',
+  },
   [GrpcStatus.RESOURCE_EXHAUSTED]: {
     statusCode: HttpStatus.TOO_MANY_REQUESTS,
     code: ERROR_CODES.TOO_MANY_REQUESTS,
@@ -79,6 +84,7 @@ const HTTP_TO_GRPC: Readonly<Partial<Record<number, GrpcStatus>>> = {
   [HttpStatus.CONFLICT]: GrpcStatus.ALREADY_EXISTS,
   [HttpStatus.PRECONDITION_FAILED]: GrpcStatus.FAILED_PRECONDITION,
   [HttpStatus.TOO_MANY_REQUESTS]: GrpcStatus.RESOURCE_EXHAUSTED,
+  [HttpStatus.PAYLOAD_TOO_LARGE]: GrpcStatus.OUT_OF_RANGE,
   [HttpStatus.GATEWAY_TIMEOUT]: GrpcStatus.DEADLINE_EXCEEDED,
   [HttpStatus.SERVICE_UNAVAILABLE]: GrpcStatus.UNAVAILABLE,
   [HttpStatus.INTERNAL_SERVER_ERROR]: GrpcStatus.INTERNAL,

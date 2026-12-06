@@ -63,22 +63,76 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
       'Vui lòng xem xét xử lý tại liên kết bên dưới.',
     ],
   },
+  DELIVERY_DATE_CONFIRMED: {
+    required: ['orderCode', 'deliveryDate', 'actionPath'],
+    subject: (v) => `MEMORA - Đã giữ lịch giao nhẫn đơn ${v.orderCode}`,
+    lines: (v) => [
+      `Đơn ${v.orderCode} đã được giữ lịch giao vào ngày ${v.deliveryDate}.`,
+      'Bạn có thể xem thông tin người nhận, địa chỉ và hạn thanh toán tại liên kết bên dưới.',
+    ],
+  },
+  DELIVERY_DATE_RELEASED: {
+    required: ['orderCode', 'deliveryDate', 'actionPath'],
+    subject: (v) => `MEMORA - Đơn ${v.orderCode} cần chọn lại ngày giao`,
+    lines: (v) => [
+      `Lịch giao dự kiến ngày ${v.deliveryDate} hết hạn giữ chỗ vì chưa đủ thanh toán vào giờ chốt.`,
+      'Mời bạn mở đơn hàng để chọn ngày mới. Khoản thanh toán hợp lệ vẫn được ghi nhận cho đơn.',
+    ],
+  },
+  DELIVERY_REBOOK: {
+    required: ['orderCode', 'actionPath'],
+    subject: (v) => `MEMORA - Mời chọn ngày giao lại đơn ${v.orderCode}`,
+    lines: () => [
+      'Cửa hàng đã chuẩn bị giao lại kiện. Bạn có thể mở chi tiết đơn để chọn ngày mới.',
+      'Nếu lần giao lại có phí, ứng dụng sẽ hiển thị khoản cần thanh toán.',
+    ],
+  },
+  DELIVERY_DEPARTED: {
+    required: ['orderCode', 'actionPath'],
+    subject: (v) => `MEMORA - Shipper đã xuất phát giao đơn ${v.orderCode}`,
+    lines: (v) => [
+      `Nhẫn của đơn ${v.orderCode} đã rời cửa hàng để giao.`,
+      'Vui lòng chuẩn bị mã QR và theo dõi lịch giao trong đơn hàng.',
+    ],
+  },
+  DELIVERY_ETA_CHANGED: {
+    required: ['orderCode', 'estimatedArrival', 'actionPath'],
+    subject: (v) => `MEMORA - Cập nhật giờ giao đơn ${v.orderCode}`,
+    lines: (v) => [
+      `Shipper dự kiến đến khoảng ${v.estimatedArrival}.`,
+      'Bạn có thể theo dõi giờ giao mới nhất trong chi tiết đơn hàng.',
+    ],
+  },
+  DELIVERY_ETA_NEAR: {
+    required: ['orderCode', 'estimatedArrival', 'actionPath'],
+    subject: (v) => `MEMORA - Nhẫn của đơn ${v.orderCode} sắp đến`,
+    lines: (v) => [
+      `Shipper dự kiến đến khoảng ${v.estimatedArrival}.`,
+      'Vui lòng chuẩn bị mã QR để nhận nhẫn.',
+    ],
+  },
+  DELIVERY_PICKUP_READY: {
+    required: ['orderCode', 'actionPath'],
+    subject: (v) => `MEMORA - Mời nhận nhẫn đơn ${v.orderCode} tại cửa hàng`,
+    lines: () => [
+      'Hai lần giao chưa thành công và kiện hàng đã được kiểm nhận lại tại cửa hàng.',
+      'Bạn có thể mở chi tiết đơn để chọn ngày nhận tại cửa hàng.',
+    ],
+  },
   DELIVERY_REMINDER_D3: {
-    required: ['orderCode', 'deliveryDate', 'timeWindow'],
+    required: ['orderCode', 'deliveryDate'],
     subject: (v) =>
       `MEMORA - Nhắc lịch nhận nhẫn đơn ${v.orderCode} (còn 3 ngày)`,
     lines: (v) => [
-      `Lịch nhận nhẫn của đơn ${v.orderCode} là ${v.deliveryDate}, khung giờ ${v.timeWindow}.`,
-      'Còn 3 ngày nữa đến lịch hẹn.',
+      `Lịch nhận nhẫn của đơn ${v.orderCode} là ngày ${v.deliveryDate}.`,
+      'Vui lòng kiểm tra bạn hoặc người nhận thay có thể nhận hàng trong ngày đã chọn.',
     ],
   },
   DELIVERY_REMINDER_D1: {
     required: ['orderCode', 'deliveryDate', 'timeWindow'],
-    subject: (v) =>
-      `MEMORA - Nhắc lịch nhận nhẫn đơn ${v.orderCode} (ngày mai)`,
+    subject: (v) => `MEMORA - Nhắc lịch nhận nhẫn đơn ${v.orderCode}`,
     lines: (v) => [
       `Lịch nhận nhẫn của đơn ${v.orderCode} là ${v.deliveryDate}, khung giờ ${v.timeWindow}.`,
-      'Lịch hẹn diễn ra vào ngày mai.',
     ],
   },
   DELIVERY_FAILED: {
@@ -86,7 +140,31 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
     subject: (v) => `MEMORA - Giao nhẫn đơn ${v.orderCode} chưa thành công`,
     lines: (v) => [
       `Lần giao nhẫn của đơn ${v.orderCode} chưa thành công.`,
-      'Vui lòng chọn lại lịch tại liên kết bên dưới.',
+      'Vui lòng theo dõi hướng dẫn nhận lại nhẫn tại liên kết bên dưới.',
+    ],
+  },
+  CLAIM_SERVICE_READY: {
+    required: ['orderCode', 'actionPath'],
+    subject: () => 'MEMORA - Nhẫn hậu mãi đã sẵn sàng nhận',
+    lines: (v) => [
+      'Nhẫn hậu mãi của đơn ' +
+        v.orderCode +
+        ' đã qua kiểm tra và có thể nhận tại cửa hàng.',
+    ],
+  },
+  CLAIM_PICKUP_REMINDER: {
+    required: ['orderCode', 'reminderDay', 'actionPath'],
+    subject: (v) =>
+      'MEMORA - Nhắc nhận nhẫn sau hậu mãi (ngày ' + v.reminderDay + ')',
+    lines: (v) => [
+      'Nhẫn hậu mãi của đơn ' + v.orderCode + ' vẫn đang chờ bạn tại cửa hàng.',
+    ],
+  },
+  CLAIM_PICKUP_MANAGER_REVIEW: {
+    required: ['orderCode', 'actionPath'],
+    subject: () => 'MEMORA - Cần xem xét nhẫn hậu mãi chưa nhận',
+    lines: (v) => [
+      'Nhẫn hậu mãi của đơn ' + v.orderCode + ' chưa được nhận sau 30 ngày.',
     ],
   },
   MEMORY_INVITATION: {

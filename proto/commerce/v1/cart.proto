@@ -15,6 +15,10 @@ service CartService {
   rpc DuplicateDesignDraft (DuplicateDesignDraftRequest) returns (DuplicateDesignDraftResponse);
   rpc CreateDesignShareLink (CreateDesignShareLinkRequest) returns (CreateDesignShareLinkResponse);
   rpc RevokeDesignShareLink (RevokeDesignShareLinkRequest) returns (RevokeDesignShareLinkResponse);
+  rpc ClaimGuestCart (ClaimGuestCartRequest) returns (ClaimGuestCartResponse);
+  rpc IssueDesignCode (IssueDesignCodeRequest) returns (CreateDesignShareLinkResponse);
+  rpc PreviewDesignCode (DesignCodeRequest) returns (PreviewDesignCodeResponse);
+  rpc RedeemDesignCode (DesignCodeRequest) returns (RedeemDesignCodeResponse);
 }
 
 message GemstoneSelectionItem {
@@ -125,6 +129,7 @@ message ValidateCheckoutResponse {
 
 message AbandonCartRequest {
   memora.common.v1.VerifiedActor actor = 1;
+  string expected_cart_id = 2;
 }
 
 message AbandonCartResponse {
@@ -136,16 +141,19 @@ message AbandonCartResponse {
 message GetDesignDraftRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string draft_id = 2;
+  bool include_share_preview = 3;
 }
 
 message GetDesignDraftResponse {
   CartItemDraft draft = 1;
+  optional string sanitized_snapshot_json = 2;
 }
 
 // DESIG-008: Duplicate Design Draft
 message DuplicateDesignDraftRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string draft_id = 2;
+  optional string idempotency_key = 3;
 }
 
 message DuplicateDesignDraftResponse {
@@ -175,6 +183,7 @@ message RevokeDesignShareLinkRequest {
   string draft_id = 1;
   string link_id = 2;
   memora.common.v1.VerifiedActor actor = 3;
+  bool design_code = 4;
 }
 
 message RevokeDesignShareLinkResponse {
@@ -182,4 +191,53 @@ message RevokeDesignShareLinkResponse {
   string message = 2;
 }
 
+message ClaimGuestCartRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string guest_session_id = 2;
+}
 
+message ClaimedCartDraft {
+  string source_draft_id = 1;
+  string draft_id = 2;
+  double previous_estimated_price = 3;
+  double estimated_price = 4;
+  bool price_changed = 5;
+}
+
+message ClaimGuestCartResponse {
+  string cart_id = 1;
+  repeated ClaimedCartDraft drafts = 2;
+  repeated CheckoutValidationIssue issues = 3;
+}
+
+message IssueDesignCodeRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string draft_id = 2;
+}
+
+message DesignCodeRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string code = 2;
+  repeated GemstoneSelectionItem gemstone_selections = 3;
+  optional double preview_estimated_price = 4;
+}
+
+message PreviewDesignCodeResponse {
+  string template_variant_id = 1;
+  double target_size = 2;
+  string personalization_package = 3;
+  optional string maintenance_plan = 4;
+  repeated GemstoneSelectionItem gemstone_selections = 5;
+  repeated int32 required_certified_slots = 6;
+  optional double estimated_price = 7;
+  string currency = 8;
+  string expires_at = 9;
+}
+
+message RedeemDesignCodeResponse {
+  CartItemDraft draft = 1;
+  double estimated_price = 2;
+  string currency = 3;
+  bool price_changed = 4;
+  optional double previous_estimated_price = 5;
+}

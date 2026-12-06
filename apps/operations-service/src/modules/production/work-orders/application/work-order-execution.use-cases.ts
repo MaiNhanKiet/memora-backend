@@ -6,6 +6,10 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
+import {
+  CLAIM_RESOLUTION_REPOSITORY,
+  type ClaimResolutionRepository,
+} from '../../../after-sales/claims/application/claim-resolution.repository';
 import type { CompleteWorkOrderStepRequest } from '@app/contracts';
 import {
   ORDER_MILESTONES,
@@ -23,6 +27,8 @@ export class WorkOrderExecutionUseCases {
   constructor(
     @Inject(WORK_ORDER_REPOSITORY)
     private readonly workOrders: WorkOrderRepository,
+    @Inject(CLAIM_RESOLUTION_REPOSITORY)
+    private readonly claims: ClaimResolutionRepository,
     @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     @Inject(PRODUCTION_MATERIALS)
     private readonly materials: ProductionMaterials,
@@ -31,14 +37,14 @@ export class WorkOrderExecutionUseCases {
   async start(workOrderId: string, jewelerId: string) {
     if (!isUUID(workOrderId))
       throw new BadRequestException('Invalid Work Order id');
-    // A claim Work Order is gated by its claim; the completed sales order is never touched.
-    const claim = await this.workOrders.findClaimWorkOrder(
+    const claimId = await this.workOrders.findClaimWorkOrder(
       workOrderId,
       jewelerId,
     );
-    if (claim) {
-      this.assertClaimInProgress(claim.status);
-      return this.workOrders.start(workOrderId, jewelerId);
+    if (claimId) {
+      await this.requireClaimWork(claimId, jewelerId);
+      const work = await this.workOrders.start(workOrderId, jewelerId);
+      return { ...work, orderStatus: 'COMPLETED' };
     }
     const correction = await this.workOrders.findCorrectionStartTarget(
       workOrderId,
@@ -48,8 +54,8 @@ export class WorkOrderExecutionUseCases {
       const order = await this.orders.getContext(correction.orderId);
       if (
         (!correction.started && order.status !== 'IN_PRODUCTION') ||
-        !order.allNone ||
-        order.fulfillmentMode !== 'PICKUP' ||
+        (!correction.handoverRecovery &&
+          (!order.allNone || order.fulfillmentMode !== 'PICKUP')) ||
         order.finalConfirmationId !== correction.finalConfirmationId ||
         !order.items?.some(
           (item) =>
@@ -92,14 +98,15 @@ export class WorkOrderExecutionUseCases {
       notes,
     );
     if (step.completed) return step.completed;
-    if (step.claim) {
-      this.assertClaimInProgress(step.claim.status);
+    if (step.claimId) {
+      await this.requireClaimWork(step.claimId, jewelerId);
     } else {
       const context = await this.orders.getProductionContext(step.orderId);
-      if (context.status !== 'IN_PRODUCTION')
+      if (context.status !== 'IN_PRODUCTION') {
         throw new ConflictException(
           'Synchronize Work Order start before completing steps',
         );
+      }
     }
     if (step.materials.length) {
       const pending = await this.workOrders.beginMaterialStepCompletion(
@@ -118,6 +125,7 @@ export class WorkOrderExecutionUseCases {
           orderId: pending.orderId,
           ringItemId: pending.ringItemId,
           attemptId: pending.attemptId,
+          claimId: pending.claimId,
           allocationIds,
         })
         .catch(async (error: unknown) => {
@@ -153,11 +161,23 @@ export class WorkOrderExecutionUseCases {
     return this.workOrders.completeStep(workOrderId, stepId, jewelerId, notes);
   }
 
-  private assertClaimInProgress(claimStatus: string) {
-    if (claimStatus !== 'RESOLUTION_IN_PROGRESS') {
+  private async requireClaimWork(claimId: string, jewelerId: string) {
+    const claim = await this.claims.getContext(claimId);
+    if (
+      claim.status !== 'RESOLUTION_IN_PROGRESS' ||
+      claim.holder !== 'JEWELER' ||
+      claim.holderUserId !== jewelerId
+    ) {
       throw new ConflictException(
-        'The claim no longer permits this Work Order',
+        'Claim work requires verified jeweler custody',
       );
+    }
+    if (claim.processingStatus === 'WAITING_SERVICE_QUOTE') {
+      const finance = await this.orders.getClaimFinanceStatus(claimId);
+      if (!finance.paid || finance.decisionEventId !== claim.decisionEventId)
+        throw new ConflictException(
+          'The current approved service quote must remain paid',
+        );
     }
   }
 
@@ -168,7 +188,7 @@ export class WorkOrderExecutionUseCases {
       workOrderId,
       jewelerId,
     );
-    if (claim) this.assertClaimInProgress(claim.status);
+    if (claim) await this.requireClaimWork(claim, jewelerId);
     // The repository moves the attempt to AWAITING_QC for sales and claim Work Orders alike.
     return this.workOrders.complete(workOrderId, jewelerId);
   }

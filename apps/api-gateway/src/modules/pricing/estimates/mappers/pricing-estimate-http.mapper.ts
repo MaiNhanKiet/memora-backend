@@ -9,5 +9,9 @@ export function toEstimatePriceGrpcRequest(
     targetSize: body.targetSize,
     gemstoneOptionIds: body.gemstoneOptionIds ?? [],
     personalizationPackage: body.personalizationPackage ?? 'NONE',
+    maintenancePlan: body.maintenancePlan,
+    gemstoneConfiguration: body.gemstoneSelections
+      ? { items: body.gemstoneSelections }
+      : undefined,
   };
 }

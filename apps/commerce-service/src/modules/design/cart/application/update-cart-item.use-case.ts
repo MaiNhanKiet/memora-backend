@@ -62,18 +62,23 @@ export class UpdateCartItemUseCase {
       selections,
     );
 
-    const updated = await this.repository.updateDraft(draft.id, {
-      targetSize,
-      personalizationPackage: pkg,
-      memoryEnabled,
-      gemstoneConfigJson: buildGemstoneConfigJson(
-        selections,
-        maintenancePlan,
-        pricing.certifiedPriceVersionIds,
-      ),
-      estimatedPrice: pricing.total,
-      estimatedPriceAt: new Date(),
-    });
+    const updated = await this.repository.updateDraft(
+      draft.id,
+      {
+        targetSize,
+        personalizationPackage: pkg,
+        memoryEnabled,
+        gemstoneConfigJson: buildGemstoneConfigJson(
+          selections,
+          maintenancePlan,
+          pricing.certifiedPriceVersionIds,
+        ),
+        estimatedPrice: pricing.total,
+        estimatedPriceAt: new Date(),
+      },
+      actor,
+      draft.cartId,
+    );
 
     const updatedCart = await this.repository.findActiveCartByActor(actor);
     if (!updatedCart) {

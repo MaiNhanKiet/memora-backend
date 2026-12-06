@@ -1,4 +1,5 @@
 import { applyDecorators } from '@nestjs/common';
+import { MemoryPinResetChallengeDto } from '../dto/memory-card.dto';
 import {
   ApiBearerAuth,
   ApiConflictResponse,
@@ -134,7 +135,7 @@ export function ApiResetPinDocs() {
     ApiBearerAuth(),
     ApiOperation({
       summary: '[MEMOR-006] Đặt lại mã PIN khi quên',
-      description: 'Chủ thẻ đã đăng nhập đặt lại mã PIN của mình.',
+      description: 'Chủ thẻ ACTIVE gửi mã OTP email và PIN mới để đặt lại PIN.',
     }),
     ApiParam({
       name: 'cardId',
@@ -147,5 +148,14 @@ export function ApiResetPinDocs() {
       status: 200,
       description: 'Đặt lại mã PIN thành công',
     }),
+  );
+}
+export function ApiRequestPinResetChallengeDocs() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary: 'Xin OTP đặt lại PIN qua email đã xác minh của chủ thẻ',
+    }),
+    ApiSuccessResponse({ type: MemoryPinResetChallengeDto, status: 202 }),
   );
 }

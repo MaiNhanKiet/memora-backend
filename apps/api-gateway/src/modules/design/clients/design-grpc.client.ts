@@ -7,6 +7,12 @@ import type {
   AddCartItemRequest,
   AddCartItemResponse,
   CartServiceClient,
+  ClaimGuestCartRequest,
+  ClaimGuestCartResponse,
+  IssueDesignCodeRequest,
+  DesignCodeRequest,
+  PreviewDesignCodeResponse,
+  RedeemDesignCodeResponse,
   CreateDesignShareLinkRequest,
   CreateDesignShareLinkResponse,
   DuplicateDesignDraftRequest,
@@ -45,6 +51,38 @@ export class DesignGrpcClient extends DomainGrpcClient implements OnModuleInit {
   onModuleInit(): void {
     this.cartService =
       this.grpcClient.getService<CartServiceClient>('CartService');
+  }
+
+  claimGuestCart(
+    request: ClaimGuestCartRequest,
+  ): Promise<ClaimGuestCartResponse> {
+    return this.unary((metadata) =>
+      this.cartService.claimGuestCart(request, metadata),
+    );
+  }
+
+  issueDesignCode(
+    request: IssueDesignCodeRequest,
+  ): Promise<CreateDesignShareLinkResponse> {
+    return this.unary((metadata) =>
+      this.cartService.issueDesignCode(request, metadata),
+    );
+  }
+
+  previewDesignCode(
+    request: DesignCodeRequest,
+  ): Promise<PreviewDesignCodeResponse> {
+    return this.unary((metadata) =>
+      this.cartService.previewDesignCode(request, metadata),
+    );
+  }
+
+  redeemDesignCode(
+    request: DesignCodeRequest,
+  ): Promise<RedeemDesignCodeResponse> {
+    return this.unary((metadata) =>
+      this.cartService.redeemDesignCode(request, metadata),
+    );
   }
 
   getCart(request: GetCartRequest): Promise<GetCartResponse> {

@@ -6,6 +6,8 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
+  Matches,
   Max,
   Min,
 } from 'class-validator';
@@ -37,7 +39,7 @@ export class CreateAccessGrantDto {
   ttlDays?: number = 7;
 }
 
-export class RedeemInvitationDto {
+export class RequestInvitationChallengeDto {
   @ApiProperty({
     description: 'Mã token lời mời nhận được qua email hoặc liên kết chia sẻ',
     example: 'a1b2c3d4e5f60718293a4b5c6d7e8f90...',
@@ -47,14 +49,14 @@ export class RedeemInvitationDto {
   invitationToken!: string;
 }
 
-export class GetMemoryBySessionQueryDto {
-  @ApiPropertyOptional({
-    description: 'Mã PIN bảo mật của thẻ (nếu thẻ yêu cầu mã PIN)',
-    example: '1234',
-  })
-  @IsOptional()
-  @IsString()
-  pin?: string;
+export class RedeemInvitationDto extends RequestInvitationChallengeDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  challengeId!: string;
+
+  @ApiProperty({ description: 'OTP gửi tới đúng email được mời' })
+  @Matches(/^\d{6}$/)
+  otp!: string;
 }
 
 export class AccessGrantItemDto {

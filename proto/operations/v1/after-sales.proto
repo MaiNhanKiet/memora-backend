@@ -28,6 +28,15 @@ service AfterSalesClaimsService {
   rpc CreateClaimHandbackSession (CreateClaimHandbackSessionRequest) returns (ClaimHandbackSessionResponse);
   rpc CloseClaim (CloseClaimRequest) returns (CloseClaimResponse);
   rpc GetOwnClaimHandbackSession (ClaimActorRequest) returns (OwnClaimHandbackSession);
+  rpc GetClaimMaintenanceEligibility (GetClaimMaintenanceEligibilityRequest) returns (ClaimMaintenanceEligibilityResponse);
+  rpc ListPurchasedMaintenancePlans (ListPurchasedMaintenancePlansRequest) returns (PurchasedMaintenancePlansResponse);
+  rpc EnsurePurchasedMaintenancePlan (EnsurePurchasedMaintenancePlanRequest) returns (EnsurePurchasedMaintenancePlanResponse);
+  rpc GetRefundEvidenceDownload (GetRefundEvidenceDownloadRequest) returns (GetRefundEvidenceDownloadResponse);
+  rpc StoreRefundEvidence (StoreRefundEvidenceRequest) returns (StoredRefundEvidence);
+  rpc RecordClaimDecision (RecordClaimDecisionRequest) returns (ClaimDecisionResponse);
+  rpc ReceiveClaimRing (ReceiveClaimRingRequest) returns (ClaimCustodyResponse);
+  rpc GetClaimExecutionContext (GetClaimExecutionContextRequest) returns (ClaimExecutionContext);
+  rpc ListClaimTimeline (ListClaimTimelineRequest) returns (ClaimTimelineResponse);
 }
 
 message SubmitOwnClaimRequest {
@@ -168,6 +177,7 @@ message OwnClaimDetails {
   int32 evidence_revision = 10;
   // What the Manager asked for, while the claim is NEED_MORE_INFO.
   optional string required_info = 11;
+  optional string handback_session_id = 12;
 }
 
 message AddOwnClaimEvidenceRequest {
@@ -307,6 +317,7 @@ message GetReturnReceiptForRefundResponse {
   optional string order_id = 2;
   optional string ring_item_id = 3;
   optional string receipt_id = 4;
+  optional bool maintenance_plan_used = 5;
 }
 
 message RecordClaimIntakeRequest {
@@ -331,11 +342,14 @@ message RecordClaimCustodyEventRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string claim_id = 2;
   string request_id = 3;
-  string to_holder_type = 4;
+  optional string to_holder_type = 4;
   optional string to_holder_user_id = 5;
   optional string work_order_id = 6;
   optional string condition_note = 7;
   optional string location = 8;
+  optional string expected_custody_event_id = 9;
+  optional string action = 10;
+  optional string holder_id = 11;
 }
 
 message RecordClaimCustodyEventResponse {
@@ -343,6 +357,8 @@ message RecordClaimCustodyEventResponse {
   string from = 2;
   string to = 3;
   string handoff_at = 4;
+  optional string holder = 5;
+  optional string occurred_at = 6;
 }
 
 message StartClaimRepairRequest {
@@ -374,6 +390,8 @@ message ClaimTimelineEvent {
   optional string stone_certificate_ref = 10;
   repeated ClaimEvidencePhoto photos = 11;
   string occurred_at = 12;
+  optional string consent_evidence_url = 13;
+  optional string replacement_certificate_number = 14;
 }
 
 message ClaimCustodyTimelineEntry {
@@ -495,12 +513,15 @@ message CloseClaimRequest {
   string request_id = 3;
   optional string closing_note = 4;
   optional string refund_transaction_ref = 5;
+  optional int32 expected_decision_version = 6;
+  optional string resolution_note = 7;
 }
 
 message CloseClaimResponse {
   string claim_id = 1;
   string status = 2;
   string closed_at = 3;
+  optional string resolution_outcome = 4;
 }
 
 message OwnClaimHandbackSession {
@@ -512,3 +533,185 @@ message OwnClaimHandbackSession {
   optional string qr_token = 5;
   optional string verified_at = 6;
 }
+
+message GetClaimMaintenanceEligibilityRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  optional string service_code = 3;
+}
+
+message PurchasedMaintenancePlan {
+  string maintenance_plan_id = 1;
+  string ring_item_id = 2;
+  string plan_code = 3;
+  string plan_name = 4;
+  string policy_version = 5;
+  string status = 6;
+  optional string starts_at = 7;
+  optional string ends_at = 8;
+  optional string activated_at = 9;
+}
+
+message ClaimMaintenanceEligibilityResponse {
+  string claim_id = 1;
+  string ring_item_id = 2;
+  bool eligible = 3;
+  string reason = 4;
+  optional PurchasedMaintenancePlan plan = 5;
+  repeated string covered_services = 6;
+  repeated string excluded_services = 7;
+  optional string period_starts_at = 8;
+  optional string period_ends_at = 9;
+  int32 max_benefits = 10;
+  int32 used = 11;
+  int32 reserved = 12;
+  int32 remaining = 13;
+}
+
+message ListPurchasedMaintenancePlansRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string ring_item_id = 2;
+  optional string plan_code = 3;
+  optional string status = 4;
+  int32 page = 5;
+  int32 limit = 6;
+}
+
+message PurchasedMaintenancePlansResponse {
+  repeated PurchasedMaintenancePlan items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
+
+message EnsurePurchasedMaintenancePlanRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string ring_item_id = 2;
+}
+
+message EnsurePurchasedMaintenancePlanResponse {
+  PurchasedMaintenancePlan plan = 1;
+  bool created = 2;
+}
+
+message ClaimCertifiedStoneDecision {
+  string source_allocation_id = 1;
+  string action = 2;
+  string inspection_note = 3;
+  string certificate_number = 4;
+  optional string replacement_gemstone_id = 5;
+  optional string consent_evidence_id = 6;
+}
+
+message RecordClaimDecisionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  int32 expected_decision_version = 4;
+  string decision = 5;
+  string reason = 6;
+  optional string service_code = 7;
+  optional int32 amount = 8;
+  optional string refund_transaction_id = 9;
+  optional double requested_size = 10;
+  repeated ClaimCertifiedStoneDecision certified_stone_decisions = 11;
+}
+
+message ClaimDecisionResponse {
+  string claim_event_id = 1;
+  int32 decision_version = 2;
+  string status = 3;
+  string processing_status = 4;
+}
+
+message ClaimPrivateFile {
+  bytes bytes = 1;
+  string content_type = 2;
+}
+
+message ReceiveClaimRingRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  string ring_item_id = 4;
+  string purpose = 5;
+  string condition_note = 6;
+  string location = 7;
+  optional string certificate_no = 8;
+  optional ClaimPrivateFile evidence = 9;
+  optional string inspection_event_id = 10;
+  optional string replacement_gemstone_id = 11;
+  optional string replacement_certificate_number = 12;
+}
+
+message ClaimCustodyResponse {
+  optional string evidence_id = 4;
+  string custody_event_id = 1;
+  string holder = 2;
+  string occurred_at = 3;
+}
+
+message GetClaimExecutionContextRequest {
+  string claim_id = 1;
+}
+
+message ClaimExecutionContext {
+  repeated ClaimCertifiedStoneDecision certified_stone_decisions = 21;
+  optional string certified_inspection_event_id = 22;
+  string claim_id = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string ring_item_version_id = 4;
+  string status = 5;
+  optional string processing_status = 6;
+  optional string decision_event_id = 7;
+  optional string service_code = 8;
+  optional int32 approved_amount = 9;
+  string owner_identity_id = 10;
+  optional string custody_id = 11;
+  optional string holder = 12;
+  optional string decision_code = 13;
+  optional string decision_reason = 14;
+  optional int32 decision_version = 15;
+  optional string approved_service_refund_id = 16;
+  optional string holder_user_id = 17;
+  optional string scrap_attempt_id = 18;
+  optional string scrap_qc_result_id = 19;
+  optional double requested_size = 20;
+}
+
+message ListClaimTimelineRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  int32 page = 3;
+  int32 limit = 4;
+}
+
+message ClaimTimelineResponse {
+  repeated ClaimTimelineEvent items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
+
+message StoreRefundEvidenceRequest {
+  string refund_transaction_id = 1;
+  string request_id = 2;
+  ClaimPrivateFile evidence = 3;
+}
+
+message StoredRefundEvidence {
+  string key = 1;
+  string checksum = 2;
+  string content_type = 3;
+  int32 size_bytes = 4;
+}
+
+message GetRefundEvidenceDownloadRequest {
+  string refund_transaction_id = 1;
+  string request_id = 2;
+  string key = 3;
+  string content_type = 4;
+}
+
+message GetRefundEvidenceDownloadResponse { string url = 1; }

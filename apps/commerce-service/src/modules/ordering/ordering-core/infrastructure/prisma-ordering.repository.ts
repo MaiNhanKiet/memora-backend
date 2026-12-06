@@ -77,6 +77,7 @@ export class PrismaOrderingRepository implements OrderingRepository {
   }
 
   listAdminOrders(params: {
+    orderIds?: string[];
     page?: number;
     limit?: number;
     status?: string;
@@ -173,6 +174,16 @@ export class PrismaOrderingRepository implements OrderingRepository {
     orderId: string,
   ): Promise<OrderingPersonalizationContextRecord | undefined> {
     return this.orders.findOrderPersonalizationContext(orderId);
+  }
+
+  qualifiesForMemoryContents(
+    ringItemId: string,
+    customerIdentityId: string,
+  ): Promise<boolean> {
+    return this.orders.qualifiesForMemoryContents(
+      ringItemId,
+      customerIdentityId,
+    );
   }
 
   cancelOrder(
@@ -321,11 +332,28 @@ export class PrismaOrderingRepository implements OrderingRepository {
     return this.payments.beginOrderPaymentAttempt(params);
   }
 
+  closeExpiredRedeliveryFee(transactionId: string) {
+    return this.payments.closeExpiredRedeliveryFee(transactionId);
+  }
+
+  findSupersededOrderPaymentAttempts(orderId: string) {
+    return this.payments.findSupersededOrderPaymentAttempts(orderId);
+  }
+
+  closeSupersededOrderPaymentAttempt(transactionId: string) {
+    return this.payments.closeSupersededOrderPaymentAttempt(transactionId);
+  }
+
   saveOrderPaymentLink(
     transactionId: string,
     metadata: Record<string, string>,
-  ): Promise<OrderingPaymentTransactionRecord> {
-    return this.payments.saveOrderPaymentLink(transactionId, metadata);
+    claimQuote?: Parameters<OrderingRepository['saveOrderPaymentLink']>[2],
+  ): ReturnType<OrderingRepository['saveOrderPaymentLink']> {
+    return this.payments.saveOrderPaymentLink(
+      transactionId,
+      metadata,
+      claimQuote,
+    );
   }
 
   findTransactionByOrderCode(
@@ -334,12 +362,11 @@ export class PrismaOrderingRepository implements OrderingRepository {
     return this.payments.findTransactionByOrderCode(orderCode);
   }
 
-  markPaymentTransactionSucceeded(params: {
-    transactionId: string;
-    providerTransactionId?: string;
-    providerReference?: string;
-    completedAt: Date;
-  }): ReturnType<OrderingRepository['markPaymentTransactionSucceeded']> {
+  markPaymentTransactionSucceeded(
+    params: Parameters<
+      OrderingRepository['markPaymentTransactionSucceeded']
+    >[0],
+  ): ReturnType<OrderingRepository['markPaymentTransactionSucceeded']> {
     return this.payments.markPaymentTransactionSucceeded(params);
   }
 }

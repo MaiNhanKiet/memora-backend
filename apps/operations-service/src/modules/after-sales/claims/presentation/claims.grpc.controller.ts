@@ -158,9 +158,28 @@ export class ClaimsGrpcController {
   }
 
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'RecordClaimCustodyEvent')
-  recordCustodyEvent(request: RecordClaimCustodyEventRequest) {
+  async recordCustodyEvent(request: RecordClaimCustodyEventRequest) {
     const staff = requireUserActor(parseVerifiedActor(request.actor));
-    return this.custody.recordCustodyEvent(request, staff.userId);
+    if (!request.action)
+      return this.custody.recordCustodyEvent(request, staff.userId);
+    const movement = await this.resolution.move(
+      {
+        claimId: request.claimId,
+        requestId: request.requestId,
+        expectedCustodyEventId: request.expectedCustodyEventId ?? '',
+        action: request.action,
+        location: request.location ?? '',
+        conditionNote: request.conditionNote ?? '',
+        holderId: request.holderId,
+      },
+      staff.userId,
+    );
+    return {
+      ...movement,
+      from: request.action === 'TO_STORE' ? 'JEWELER' : 'STORE',
+      to: movement.holder,
+      handoffAt: movement.occurredAt,
+    };
   }
 
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'StartClaimRepair')

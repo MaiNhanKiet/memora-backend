@@ -92,13 +92,19 @@ export interface ListCertifiedGemstoneAvailabilityRequest {
   status?: string;
   limit?: number;
   offset?: number;
+  templateVariantId?: string;
+  slotNumber?: number;
 }
 
 export interface ListCertifiedGemstoneAvailabilityResponse {
-  items: Pick<
+  items: (Pick<
     CertifiedGemstoneResponse,
-    'id' | 'gemstoneOptionId' | 'certificateProvider' | 'status'
-  >[];
+    | 'id'
+    | 'gemstoneOptionId'
+    | 'certificateProvider'
+    | 'certificateNumber'
+    | 'status'
+  > & { saleAmount?: number; currency?: string; priceVersionId?: string })[];
   total: number;
 }
 
@@ -203,7 +209,24 @@ export interface ReleaseInventoryRequest {
   reason?: string;
 }
 
+export interface ExtendCertifiedGemstoneReservationRequest {
+  actor: VerifiedActor;
+  allocationId: string;
+  requestedExpiresAt: string;
+  expectedExpiresAt: string;
+  reason: string;
+}
+
+export interface ExtendCertifiedGemstoneReservationResponse {
+  allocation: AllocationResponse;
+  maximumExpiresAt: string;
+}
+
 export interface InventoryServiceClient {
+  extendCertifiedGemstoneReservation(
+    request: ExtendCertifiedGemstoneReservationRequest,
+    metadata?: Metadata,
+  ): Observable<ExtendCertifiedGemstoneReservationResponse>;
   allocateProductionMaterials(
     request: AllocateProductionMaterialsRequest,
     metadata?: Metadata,
@@ -290,6 +313,7 @@ export interface AllocateProductionMaterialsRequest {
   attemptId: string;
   lockId: string;
   postScrap?: PostScrapAllocation;
+  readonly claimId?: string;
 }
 
 export const CERTIFIED_STONE_RECOVERY_ACTIONS = [
@@ -319,6 +343,7 @@ export interface ConsumeProductionMaterialsRequest {
   ringItemId: string;
   attemptId: string;
   allocationIds: string[];
+  readonly claimId?: string;
 }
 
 export interface ProductionWriteOffItem {
@@ -341,6 +366,7 @@ export interface WriteOffProductionMaterialsRequest {
   reason: string;
   evidenceNote: string;
   materials: ProductionWriteOffItem[];
+  readonly claimId?: string;
 }
 
 export interface WriteOffProductionMaterialsResponse {
@@ -376,6 +402,9 @@ export interface ProductionMaterialAllocations {
 }
 
 export interface InventoryServiceHandler {
+  extendCertifiedGemstoneReservation(
+    request: ExtendCertifiedGemstoneReservationRequest,
+  ): Promise<ExtendCertifiedGemstoneReservationResponse>;
   allocateProductionMaterials(
     request: AllocateProductionMaterialsRequest,
   ): Promise<ProductionMaterialAllocations>;

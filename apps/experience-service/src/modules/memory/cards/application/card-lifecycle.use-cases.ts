@@ -7,7 +7,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { parseVerifiedActor, requireCustomerIdentity } from '@app/common';
+import { isUUID } from 'class-validator';
 import type {
+  ActivateMemoryAfterHandoverRequest,
   ActivateCardRequest,
   MemoryCardDetailResponse,
   ProvisionMemoryCardRequest,
@@ -21,6 +23,10 @@ import {
   MEMORY_CARD_REPOSITORY,
   type MemoryCardRepository,
 } from './memory-card.repository';
+import {
+  MEMORY_PROVISIONING_RING,
+  type MemoryProvisioningRingReader,
+} from './memory-provisioning-ring.port';
 import { PinHasher } from './pin-hasher';
 import { assertValidPinFormat } from './pin-policy';
 
@@ -29,25 +35,57 @@ export class ProvisionMemoryCardUseCase {
   constructor(
     @Inject(MEMORY_CARD_REPOSITORY)
     private readonly cardRepository: MemoryCardRepository,
+    @Inject(MEMORY_PROVISIONING_RING)
+    private readonly rings: MemoryProvisioningRingReader,
   ) {}
 
   async execute(
     request: ProvisionMemoryCardRequest,
   ): Promise<MemoryCardDetailResponse> {
-    parseVerifiedActor(request.actor);
-    if (!request.ringItemId) {
-      throw new BadRequestException('ringItemId is required');
+    const ownerCustomerIdentityId = requireCustomerIdentity(
+      parseVerifiedActor(request.actor),
+    );
+    if (!isUUID(request.orderId) || !isUUID(request.ringItemId)) {
+      throw new BadRequestException('orderId and ringItemId must be UUIDs');
     }
     if (!request.ownerCustomerIdentityId) {
       throw new BadRequestException('ownerCustomerIdentityId is required');
+    }
+    if (
+      request.ownerCustomerIdentityId.toLowerCase() !==
+      ownerCustomerIdentityId.toLowerCase()
+    ) {
+      throw new ForbiddenException(
+        'Only the ring item owner can provision a Memory card',
+      );
     }
     if (!request.ownerEmail) {
       throw new BadRequestException('ownerEmail is required');
     }
 
+    const ringItemId = request.ringItemId.toLowerCase();
+    const item = await this.rings.find({
+      orderId: request.orderId.toLowerCase(),
+      ringItemId,
+      actor: request.actor,
+    });
+    if (!item) {
+      throw new NotFoundException(
+        'Ring item not found in this order or access denied',
+      );
+    }
+    if (
+      !item.memoryEnabled ||
+      !['FINGERPRINT', 'SOUNDWAVE'].includes(item.personalizationPackage)
+    ) {
+      throw new BadRequestException(
+        'Memory card requires a personalized ring with Memory enabled',
+      );
+    }
+
     const card = await this.cardRepository.provisionCard({
-      ringItemId: request.ringItemId,
-      ownerCustomerIdentityId: request.ownerCustomerIdentityId,
+      ringItemId,
+      ownerCustomerIdentityId,
       ownerEmail: request.ownerEmail,
     });
 
@@ -64,6 +102,37 @@ export class ActivateCardUseCase {
     @Inject(MEMORY_ACTIVATION_ELIGIBILITY)
     private readonly eligibility: MemoryActivationEligibility,
   ) {}
+
+  async afterHandover(request: ActivateMemoryAfterHandoverRequest) {
+    if (
+      ![request.orderId, request.ringItemId, request.handoverId].every((id) =>
+        isUUID(id),
+      )
+    ) {
+      throw new BadRequestException(
+        'Invalid Memory activation handover identifiers',
+      );
+    }
+    const ownerIdentity = await this.eligibility.getHandoverOwner(request);
+    if (!ownerIdentity) return { activated: false };
+    const card = await this.cardRepository.findByRingItemId(request.ringItemId);
+    if (!card || card.ownerCustomerIdentityId !== ownerIdentity) {
+      throw new ConflictException(
+        'Memory card is not provisioned for the confirmed owner',
+      );
+    }
+    if (card.status === 'ACTIVE') return { activated: true };
+    if (card.status !== 'PENDING') return { activated: false };
+    const activated = await this.cardRepository.activateCard(card.id);
+    if (
+      activated ||
+      (await this.cardRepository.findByRingItemId(request.ringItemId))
+        ?.status === 'ACTIVE'
+    ) {
+      return { activated: true };
+    }
+    throw new ConflictException('Memory card changed during activation');
+  }
 
   async execute(
     request: ActivateCardRequest,

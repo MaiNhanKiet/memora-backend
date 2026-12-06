@@ -1,3 +1,4 @@
+import type { OrderCancellationSummary } from '@app/contracts';
 import type { RingItemSummary } from '@app/contracts';
 import type { FinalQuoteMaintenancePlan } from '../domain/final-quote-maintenance-plan';
 
@@ -80,6 +81,8 @@ export interface OrderingQuoteSummaryRecord {
 }
 
 export interface OrderingListItemRecord {
+  cancellationRequest?: OrderCancellationSummary;
+  fulfillmentMode?: string;
   readonly id: string;
   readonly orderNo: string;
   readonly status: string;
@@ -110,6 +113,7 @@ export interface OrderingRingItemRecord {
 }
 
 export interface OrderingDetailRecord {
+  cancellationRequest?: OrderCancellationSummary;
   readonly id: string;
   readonly orderNo: string;
   readonly status: string;
@@ -127,6 +131,7 @@ export interface OrderingDetailRecord {
   readonly privacyNoticeAcknowledgedAt?: Date;
   readonly cancelledAt?: Date;
   readonly cancellationReason?: string;
+  readonly paymentAttentionReason?: string;
   readonly currentQuoteId?: string;
   readonly currentQuote?: OrderingQuoteSummaryRecord;
   readonly ringItems: readonly OrderingRingItemRecord[];
@@ -285,7 +290,12 @@ export interface OrderingRepository {
     actorId: string,
     guestSessionId?: string,
   ): Promise<OrderingRingItemDetailRecord | undefined>;
+  qualifiesForMemoryContents(
+    ringItemId: string,
+    customerIdentityId: string,
+  ): Promise<boolean>;
   listAdminOrders(params: {
+    orderIds?: string[];
     page?: number;
     limit?: number;
     status?: string;
@@ -435,6 +445,7 @@ export interface OrderingRepository {
       claimId: string;
       orderId: string;
       ringItemId: string;
+      maintenancePlanUsed?: boolean;
       receiptId: string;
     };
   }): Promise<OrderingPaymentTransactionRecord | undefined>;
@@ -444,16 +455,20 @@ export interface OrderingRepository {
     quoteId: string,
   ): Promise<OrderingQuoteRecord | undefined>;
   acceptClaimQuote(params: {
+    decisionEventId: string;
     claimId: string;
     quoteId: string;
     customerIdentityId: string;
   }): Promise<OrderingQuoteRecord>;
   beginClaimPaymentAttempt(params: {
+    decisionEventId: string;
     claimId: string;
+    expectedQuoteId: string;
     providerOrderCode: bigint;
   }): Promise<{
     transaction: OrderingPaymentTransactionRecord;
     created: boolean;
+    superseded?: boolean;
     reusable: boolean;
     quoteNo: string;
   }>;
@@ -464,15 +479,26 @@ export interface OrderingRepository {
   beginOrderPaymentAttempt(params: {
     orderId: string;
     paymentStage?: string;
+    expectedQuoteId?: string;
     providerOrderCode: bigint;
+    redelivery?: { id: string; amountDue: number };
   }): Promise<{
     transaction: OrderingPaymentTransactionRecord;
     created: boolean;
   }>;
+  findSupersededOrderPaymentAttempts(
+    orderId: string,
+  ): Promise<OrderingPaymentTransactionRecord[]>;
+  closeSupersededOrderPaymentAttempt(transactionId: string): Promise<void>;
+  closeExpiredRedeliveryFee(transactionId: string): Promise<void>;
   saveOrderPaymentLink(
     transactionId: string,
     metadata: Record<string, string>,
-  ): Promise<OrderingPaymentTransactionRecord>;
+    claimQuote?: { claimId: string; quoteId: string; decisionEventId: string },
+  ): Promise<{
+    transaction: OrderingPaymentTransactionRecord;
+    supersededQuote: boolean;
+  }>;
   findTransactionByOrderCode(
     orderCode: bigint,
   ): Promise<OrderingPaymentTransactionRecord | undefined>;
@@ -481,6 +507,9 @@ export interface OrderingRepository {
     providerTransactionId?: string;
     providerReference?: string;
     completedAt: Date;
+    paidAt?: Date;
+    paymentTimeSource?: 'PAYOS_WEBHOOK' | 'PAYOS_LOOKUP';
+    retryPaymentAction?: boolean;
   }): Promise<{
     transaction: OrderingPaymentTransactionRecord;
     applied: boolean;

@@ -1,15 +1,31 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsUrl } from 'class-validator';
+import { IsOptional, IsString, IsUrl, IsUUID } from 'class-validator';
 
 export class CreateOrderPaymentLinkBodyDto {
   @ApiPropertyOptional({
     description:
-      'Payment stage: DEPOSIT_P1, MILESTONE_P2, FINAL_P3, FULL_PAYMENT',
+      'Payment stage: DEPOSIT_P1, MILESTONE_P2, FINAL_P3, FULL_PAYMENT, REDELIVERY_FEE',
     example: 'DEPOSIT_P1',
   })
   @IsOptional()
   @IsString()
   paymentStage?: string;
+
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'ID of the quote shown to the customer for P1, P2, P3, or All-NONE full payment.',
+  })
+  @IsUUID()
+  expectedQuoteId!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Delivery attempt ID for REDELIVERY_FEE',
+  })
+  @IsOptional()
+  @IsUUID()
+  deliveryId?: string;
 
   @ApiPropertyOptional({
     description: 'Client return URL on successful redirect',
@@ -49,6 +65,12 @@ export class PaymentLinkResponseDto {
 
   @ApiProperty({ description: 'Payment amount in VND', example: 4500000 })
   amount!: number;
+
+  @ApiPropertyOptional({
+    description: 'Remaining service amount for a Claim in VND',
+    example: 100000,
+  })
+  amountDue?: number;
 
   @ApiProperty({ description: 'Currency', example: 'VND' })
   currency!: string;

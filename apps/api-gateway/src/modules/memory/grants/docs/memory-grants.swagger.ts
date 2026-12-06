@@ -1,11 +1,13 @@
 import { applyDecorators } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiHeader,
   ApiOperation,
   ApiParam,
-  ApiQuery,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import { MemoryPinResetChallengeDto } from '../../cards/dto/memory-card.dto';
+import { MemoryUnlockResponseDto } from '../../contents/dto/memory-content.dto';
 import {
   CreateAccessGrantResponseDto,
   GetMemoryBySessionResponseDto,
@@ -106,7 +108,7 @@ export function ApiGetMemoryBySessionDocs() {
     ApiOperation({
       summary: '[MEMOR-014] Xem nội dung Kỷ Ức Số qua Web Session',
       description:
-        'Khách truy cập (Public Guest) xem nội dung kỷ niệm thông qua mã phiên Web Session. Cần cung cấp mã PIN nếu thẻ được bảo vệ.',
+        'Người được mời xem nội dung bằng phiên chia sẻ. Thẻ có PIN yêu cầu token mở khóa của phiên.',
     }),
     ApiParam({
       name: 'accessSessionId',
@@ -114,16 +116,29 @@ export function ApiGetMemoryBySessionDocs() {
       type: String,
       description: 'Mã phiên truy cập (UUID v4)',
     }),
-    ApiQuery({
-      name: 'pin',
+    ApiHeader({
+      name: 'X-Memory-Unlock',
       required: false,
-      type: String,
-      description: 'Mã PIN bảo mật của thẻ',
+      description: 'Token mở khóa còn hạn nếu thẻ có PIN',
     }),
     ApiSuccessResponse({
       type: GetMemoryBySessionResponseDto,
       status: 200,
       description: 'Nội dung Kỷ Ức Số của thẻ',
     }),
+  );
+}
+
+export function ApiRequestInvitationChallengeDocs() {
+  return applyDecorators(
+    ApiOperation({ summary: 'Gửi OTP đến đúng email trong lời mời Memory' }),
+    ApiSuccessResponse({ type: MemoryPinResetChallengeDto, status: 202 }),
+  );
+}
+
+export function ApiUnlockMemoryBySessionDocs() {
+  return applyDecorators(
+    ApiOperation({ summary: 'Người được mời mở khóa phiên chia sẻ bằng PIN' }),
+    ApiSuccessResponse({ type: MemoryUnlockResponseDto }),
   );
 }

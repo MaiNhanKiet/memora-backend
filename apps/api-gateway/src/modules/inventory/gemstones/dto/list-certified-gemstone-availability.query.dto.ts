@@ -12,6 +12,23 @@ export class ListCertifiedGemstoneAvailabilityQueryDto {
   gemstoneOptionId?: string;
 
   @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Selected variant, supplied together with slotNumber',
+  })
+  @IsOptional()
+  @IsUUID()
+  templateVariantId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Slot number from CATAL-003; supply templateVariantId too',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  slotNumber?: number;
+
+  @ApiPropertyOptional({
     description: 'Only AVAILABLE is supported on this public endpoint',
     enum: ['AVAILABLE'],
     default: 'AVAILABLE',

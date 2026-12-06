@@ -29,7 +29,7 @@ export class CartItemDraftDto {
   @ApiProperty({ example: true })
   memoryEnabled!: boolean;
 
-  @ApiPropertyOptional({ example: 'LIFETIME_POLISHING' })
+  @ApiPropertyOptional({ example: 'POLISHING_3Y' })
   maintenancePlan?: string;
 
   @ApiProperty({ type: [GemstoneSelectionDto] })

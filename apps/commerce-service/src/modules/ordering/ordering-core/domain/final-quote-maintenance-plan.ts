@@ -1,3 +1,5 @@
+import { POLISHING_3Y_PLAN_CODE } from '@app/contracts';
+
 export const MAINTENANCE_PLAN_COMPONENT = 'MAINTENANCE_PLAN';
 
 export interface FinalQuoteMaintenancePlan {
@@ -7,9 +9,10 @@ export interface FinalQuoteMaintenancePlan {
   readonly excludedServices: readonly string[];
   readonly maxCompletedBenefits: number;
   readonly periodMonths: number;
+  readonly durationMonths?: number;
 }
 
-export const LIFETIME_POLISHING_POLICY = {
+const LIFETIME_POLISHING_POLICY = {
   planCode: 'LIFETIME_POLISHING',
   policyVersion: 'LIFETIME_POLISHING_V1',
   coveredServices: [
@@ -26,6 +29,31 @@ export const LIFETIME_POLISHING_POLICY = {
   maxCompletedBenefits: 2,
   periodMonths: 12,
 } satisfies FinalQuoteMaintenancePlan;
+
+export const POLISHING_3Y_POLICY = {
+  ...LIFETIME_POLISHING_POLICY,
+  planCode: POLISHING_3Y_PLAN_CODE,
+  policyVersion: 'POLISHING_3Y_V1',
+  excludedServices: [
+    'RESIZE',
+    'ENGRAVING',
+    'GEMSTONE_REPLACEMENT',
+    'STONE_SETTING_REPAIR',
+    'STRUCTURAL_REBUILD',
+  ],
+  durationMonths: 36,
+} satisfies FinalQuoteMaintenancePlan;
+
+export function findFinalQuoteMaintenancePolicy(
+  planCode: string,
+): FinalQuoteMaintenancePlan | undefined {
+  switch (planCode) {
+    case POLISHING_3Y_PLAN_CODE:
+      return POLISHING_3Y_POLICY;
+    case LIFETIME_POLISHING_POLICY.planCode:
+      return LIFETIME_POLISHING_POLICY;
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -50,6 +78,7 @@ export function readFinalQuoteMaintenancePlan(
     excludedServices,
     maxCompletedBenefits,
     periodMonths,
+    durationMonths,
   } = metadata.maintenancePlan;
   if (
     typeof planCode !== 'string' ||
@@ -61,7 +90,11 @@ export function readFinalQuoteMaintenancePlan(
     maxCompletedBenefits <= 0 ||
     typeof periodMonths !== 'number' ||
     !Number.isInteger(periodMonths) ||
-    periodMonths <= 0
+    periodMonths <= 0 ||
+    (durationMonths !== undefined &&
+      (typeof durationMonths !== 'number' ||
+        !Number.isInteger(durationMonths) ||
+        durationMonths <= 0))
   ) {
     return undefined;
   }
@@ -72,5 +105,6 @@ export function readFinalQuoteMaintenancePlan(
     excludedServices,
     maxCompletedBenefits,
     periodMonths,
+    ...(durationMonths !== undefined && { durationMonths }),
   };
 }
