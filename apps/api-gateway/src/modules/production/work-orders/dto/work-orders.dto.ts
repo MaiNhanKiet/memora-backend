@@ -92,9 +92,6 @@ export class ManagedWorkOrdersQueryDto {
   @IsUUID()
   jewelerId?: string;
 
-  @ApiPropertyOptional({ format: 'uuid', description: 'Visible to managers' })
-  activeAssignmentId?: string;
-
   @ApiPropertyOptional({ enum: ['true', 'false'] })
   @ValidateIf((_object, value: unknown) => value !== undefined)
   @IsIn(['true', 'false'])

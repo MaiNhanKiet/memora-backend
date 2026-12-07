@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { FingerprintCaptureModule } from '../fingerprint-capture/fingerprint-capture.module';
 import { OrderContextModule } from '../shared/order-context/order-context.module';
 import { AcceptConsentUseCase } from './application/accept-consent.use-case';
 import {
@@ -12,7 +13,7 @@ import { PrismaConsentRepository } from './infrastructure/prisma-consent.reposit
 import { ConsentGrpcController } from './presentation/consent.grpc.controller';
 
 @Module({
-  imports: [OrderContextModule],
+  imports: [OrderContextModule, FingerprintCaptureModule],
   controllers: [ConsentGrpcController],
   providers: [
     AcceptConsentUseCase,

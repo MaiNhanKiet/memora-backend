@@ -10,6 +10,7 @@ import { parseVerifiedActor, requireCustomerIdentity } from '@app/common';
 import { isUUID } from 'class-validator';
 import type {
   ActivateMemoryAfterHandoverRequest,
+  ActivateMemoryAfterHandoverResponse,
   ActivateCardRequest,
   MemoryCardDetailResponse,
   ProvisionMemoryCardRequest,
@@ -103,7 +104,9 @@ export class ActivateCardUseCase {
     private readonly eligibility: MemoryActivationEligibility,
   ) {}
 
-  async afterHandover(request: ActivateMemoryAfterHandoverRequest) {
+  async afterHandover(
+    request: ActivateMemoryAfterHandoverRequest,
+  ): Promise<ActivateMemoryAfterHandoverResponse> {
     if (
       ![request.orderId, request.ringItemId, request.handoverId].every((id) =>
         isUUID(id),
@@ -114,7 +117,9 @@ export class ActivateCardUseCase {
       );
     }
     const ownerIdentity = await this.eligibility.getHandoverOwner(request);
-    if (!ownerIdentity) return { activated: false };
+    if (!ownerIdentity) {
+      return { activated: false, reason: 'MEMORY_NOT_ENABLED' };
+    }
     const card = await this.cardRepository.findByRingItemId(request.ringItemId);
     if (!card || card.ownerCustomerIdentityId !== ownerIdentity) {
       throw new ConflictException(
@@ -122,7 +127,9 @@ export class ActivateCardUseCase {
       );
     }
     if (card.status === 'ACTIVE') return { activated: true };
-    if (card.status !== 'PENDING') return { activated: false };
+    if (card.status !== 'PENDING') {
+      return { activated: false, reason: 'CARD_NOT_PENDING' };
+    }
     const activated = await this.cardRepository.activateCard(card.id);
     if (
       activated ||

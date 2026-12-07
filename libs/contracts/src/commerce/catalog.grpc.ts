@@ -69,6 +69,8 @@ export interface MaterialResponse {
   purityKarat: number;
   densityGCm3: number;
   status: string;
+  color?: string;
+  purityPercent?: number;
 }
 
 export interface ListMaterialsResponse {

@@ -169,14 +169,13 @@ export class RedeemDesignCodeUseCase {
       cart,
       actor,
       selections,
+      request.previewEstimatedPrice,
     );
     return {
       draft: mapDraftItem(created),
       estimatedPrice: created.estimatedPrice,
       currency: created.currency,
-      priceChanged:
-        request.previewEstimatedPrice !== undefined &&
-        request.previewEstimatedPrice !== created.estimatedPrice,
+      priceChanged: false,
       previousEstimatedPrice: request.previewEstimatedPrice,
     };
   }

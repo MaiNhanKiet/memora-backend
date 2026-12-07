@@ -42,7 +42,11 @@ export class DeliveryTripController {
   ) {}
 
   @Get()
-  @RequirePermissions(PERMISSIONS.DELIVERY_ASSIGN)
+  // Read-only: DELIVERY_DISPATCH sees the same trip list as DELIVERY_ASSIGN.
+  @RequireAnyPermissions(
+    PERMISSIONS.DELIVERY_ASSIGN,
+    PERMISSIONS.DELIVERY_DISPATCH,
+  )
   @ApiListDeliveryTrips()
   async list(
     @CurrentUser() user: AuthenticatedPrincipal,

@@ -62,9 +62,11 @@ export function toMaterialResponse(entity: MaterialRecord): MaterialResponse {
     materialCode: entity.code,
     name: entity.name,
     metalType: entity.materialFamily ?? 'GOLD',
-    purityKarat: entity.purityPercent ?? 18,
+    purityKarat: Math.round(entity.purityPercent ?? 18),
     densityGCm3: 15.58,
     status: entity.status,
+    color: entity.color,
+    purityPercent: entity.purityPercent,
   };
 }
 

@@ -54,6 +54,12 @@ function version(input: number) {
   return input;
 }
 
+function evidenceRevision(input: number) {
+  if (!Number.isSafeInteger(input) || input < 0)
+    throw new BadRequestException('Invalid expectedEvidenceRevision');
+  return input;
+}
+
 import {
   PRODUCTION_MATERIALS,
   type ProductionMaterials,
@@ -184,6 +190,9 @@ export class ClaimResolutionUseCases {
       requestId: uuid(request.requestId),
       userId,
       expectedDecisionVersion: version(request.expectedDecisionVersion),
+      expectedEvidenceRevision: evidenceRevision(
+        request.expectedEvidenceRevision,
+      ),
       decision: request.decision,
       refundTransactionId:
         request.refundTransactionId === undefined

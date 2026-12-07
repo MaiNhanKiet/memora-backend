@@ -101,6 +101,9 @@ message MaterialResponse {
   int32 purity_karat = 5;
   double density_g_cm3 = 6;
   string status = 7;
+  optional string color = 8;
+  // Purity as stored (percent, decimal). purity_karat is the legacy rounded value.
+  optional double purity_percent = 9;
 }
 
 message ListMaterialsResponse {

@@ -121,6 +121,7 @@ export interface CartRepository {
     cart: CartRecord,
     actor: CartActor,
     selections: GemstoneSelectionItem[],
+    expectedPrice?: number,
   ): Promise<CartDraftRecord>;
   updateDraft(
     draftId: string,

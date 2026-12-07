@@ -31,7 +31,10 @@ import {
   ApiListOrderCaptureSessionsDocs,
 } from '../docs/fingerprint-capture.swagger';
 import type { CaptureAttemptImageResponseDto } from '../dto/capture-attempt-image.response.dto';
-import type { CaptureSessionResponseDto } from '../dto/capture-session.response.dto';
+import type {
+  CaptureSessionResponseDto,
+  NextCaptureAttemptResponseDto,
+} from '../dto/capture-session.response.dto';
 import { CompleteCaptureSessionRequestDto } from '../dto/complete-capture-session.request.dto';
 import { CreateCaptureSessionRequestDto } from '../dto/create-capture-session.request.dto';
 import { toCaptureAttemptImageResponse } from '../mappers/capture-attempt-image-http.mapper';
@@ -161,12 +164,15 @@ export class FingerprintCaptureController {
   async nextCaptureAttempt(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
-  ): Promise<CaptureSessionResponseDto> {
+  ): Promise<NextCaptureAttemptResponseDto> {
     const session = await this.personalizationClient.nextCaptureAttempt({
       actor: toVerifiedActor(principal),
       sessionId,
     });
-    return toCaptureSessionResponse(session);
+    return {
+      ...toCaptureSessionResponse(session),
+      commandDelivered: session.commandDelivered === true,
+    };
   }
 
   // [PERSO-029] POST /api/v1/fingerprint/capture-sessions/:sessionId/close

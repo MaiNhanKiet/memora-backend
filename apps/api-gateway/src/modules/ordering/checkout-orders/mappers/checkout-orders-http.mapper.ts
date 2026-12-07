@@ -98,7 +98,6 @@ export function toUpdateCurrentRingItemVersionGrpcRequest(
     targetSize: body.targetSize,
     changeReason: body.changeReason,
     memoryEnabled: body.memoryEnabled,
-    gemstoneSelections: body.gemstoneSelections,
   };
 }
 

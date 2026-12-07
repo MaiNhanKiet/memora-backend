@@ -22,6 +22,7 @@ import { toCaptureSession } from './capture.mapper';
 import {
   CAPTURE_REPOSITORY,
   type CaptureRepository,
+  type CloseCaptureSessionOutcome,
 } from './capture.repository';
 import { requireUuid } from './capture.validation';
 
@@ -54,7 +55,35 @@ export class CloseCaptureSessionUseCase {
       sessionId,
       staffUserId: actor.userId,
     });
+    await this.afterClose(outcome, sessionId, `staffUserId=${actor.userId}`);
+    return toCaptureSession(outcome.session, this.config);
+  }
 
+  /**
+   * Consent revocation (PERSO-003): the same cancellation as PERSO-029, started by the system
+   * on behalf of the customer who revoked, so there is no staff user id. Idempotent.
+   */
+  async cancelOnConsentRevoked(
+    sessionId: string,
+    revokedByCustomerIdentityId: string,
+  ): Promise<void> {
+    const outcome = await this.sessions.closeSession({
+      ...expiryWindow(this.config, new Date()),
+      sessionId,
+      revokedByCustomerIdentityId,
+    });
+    await this.afterClose(
+      outcome,
+      sessionId,
+      `consentRevokedBy=${revokedByCustomerIdentityId}`,
+    );
+  }
+
+  private async afterClose(
+    outcome: CloseCaptureSessionOutcome,
+    sessionId: string,
+    actorLabel: string,
+  ): Promise<void> {
     for (const rejected of outcome.rejected) {
       if (rejected.imageKey === undefined) {
         continue;
@@ -68,9 +97,7 @@ export class CloseCaptureSessionUseCase {
       }
     }
     if (outcome.closed) {
-      this.logger.log(
-        `Session closed: session=${sessionId} staffUserId=${actor.userId}`,
-      );
+      this.logger.log(`Session closed: session=${sessionId} ${actorLabel}`);
       try {
         await this.device.publishEnd(outcome.session.deviceCode, {
           type: 'end',
@@ -83,7 +110,6 @@ export class CloseCaptureSessionUseCase {
         );
       }
     }
-    return toCaptureSession(outcome.session, this.config);
   }
 }
 

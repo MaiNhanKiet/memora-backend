@@ -430,6 +430,14 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
           : 0;
       if (currentVersion !== command.expectedDecisionVersion)
         throw new ConflictException('Claim decision version changed');
+      // Same transaction and claim row lock as the version check above.
+      const currentEvidenceRevision = await tx.claim_events.count({
+        where: { claim_id: command.claimId, event_type: 'EVIDENCE_ADDED' },
+      });
+      if (currentEvidenceRevision !== command.expectedEvidenceRevision)
+        throw new ConflictException(
+          `${ClaimReason.CLAIM_EVIDENCE_CHANGED}:${currentEvidenceRevision}`,
+        );
       const pending = latestData?.proposal === true;
       if (pending && command.decision !== 'CONFIRM_PROPOSAL') {
         throw new ConflictException('Confirm the pending decision first');

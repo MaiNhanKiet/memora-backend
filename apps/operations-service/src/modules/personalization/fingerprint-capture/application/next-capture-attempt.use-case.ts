@@ -25,7 +25,8 @@ import { requireUuid } from './capture.validation';
 
 /**
  * PERSO-028. The staff asks the device for another scan. Nothing is stored; after the
- * checks a `next` command is published. A publish failure is logged, not an error.
+ * checks a `next` command is published. A publish failure is logged and reported as
+ * `commandDelivered: false`, not thrown: the session state is still valid.
  */
 @Injectable()
 export class NextCaptureAttemptUseCase {
@@ -65,6 +66,7 @@ export class NextCaptureAttemptUseCase {
       throw captureErrors.precondition(CaptureReason.MAX_ATTEMPTS_REACHED);
     }
 
+    let commandDelivered = true;
     try {
       await this.device.publishNext(session.deviceCode, {
         type: 'next',
@@ -72,12 +74,13 @@ export class NextCaptureAttemptUseCase {
         attemptNo: session.attempts.length + 1,
       });
     } catch (error) {
+      commandDelivered = false;
       this.logger.error(
         `Next for session ${sessionId} was not published: ${
           error instanceof Error ? error.message : 'unknown error'
         }`,
       );
     }
-    return toCaptureSession(session, this.config);
+    return { ...toCaptureSession(session, this.config), commandDelivered };
   }
 }

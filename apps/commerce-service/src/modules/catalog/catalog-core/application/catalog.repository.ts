@@ -224,7 +224,14 @@ export interface CatalogRepository {
     id: string,
     data: UpdateTemplateInput,
   ): Promise<RingTemplateRecord>;
-  countVariantsForTemplate(templateId: string): Promise<number>;
+  /**
+   * Variants a customer can buy: variant ACTIVE, material ACTIVE and an ACTIVE
+   * ring-blank price version effective at `at` (same rule the estimate uses).
+   */
+  countSellableVariantsForTemplate(
+    templateId: string,
+    at: Date,
+  ): Promise<number>;
 
   findManyMaterials(status?: string): Promise<MaterialRecord[]>;
   findMaterialById(id: string): Promise<MaterialRecord | undefined>;

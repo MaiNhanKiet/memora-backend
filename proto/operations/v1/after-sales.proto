@@ -548,6 +548,8 @@ message RecordClaimDecisionRequest {
   optional string refund_transaction_id = 9;
   optional double requested_size = 10;
   repeated ClaimCertifiedStoneDecision certified_stone_decisions = 11;
+  // evidenceRevision (count of EVIDENCE_ADDED events) the manager saw. Required.
+  int32 expected_evidence_revision = 12;
 }
 
 message ClaimDecisionResponse {

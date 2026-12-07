@@ -58,7 +58,8 @@ export class AdminPaymentsController {
   ) {
     const includeSettlementEvidence =
       Boolean(query.orderId || query.claimId) &&
-      (await this.permissions.hasAllPermissions(user, [
+      // The decider reads it, and so does the Store staff who uploads it (ORDER_MANAGE_OPERATIONS).
+      (await this.permissions.hasAnyPermission(user, [
         PERMISSIONS.CLAIM_DECIDE,
         PERMISSIONS.ORDER_MANAGE_OPERATIONS,
       ]));

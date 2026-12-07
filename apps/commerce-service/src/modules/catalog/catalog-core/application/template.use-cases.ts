@@ -16,6 +16,7 @@ import type {
 import {
   CATALOG_CDN_BASE_URL,
   DEFAULT_CATALOG_CDN_BASE_URL,
+  resolveGlbUrl,
   toTemplateResponse,
 } from './catalog.mapper';
 import {
@@ -24,6 +25,10 @@ import {
   type RingTemplateRecord,
   type UpdateTemplateInput,
 } from './catalog.repository';
+import {
+  TEMPLATE_ASSET_PROBE,
+  type TemplateAssetProbe,
+} from './template-asset-probe';
 
 async function requireExistingTemplate(
   repository: CatalogRepository,
@@ -121,6 +126,8 @@ export class PublishTemplateUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(TEMPLATE_ASSET_PROBE)
+    private readonly assetProbe: TemplateAssetProbe,
     @Optional()
     @Inject(CATALOG_CDN_BASE_URL)
     private readonly cdnBaseUrl: string = DEFAULT_CATALOG_CDN_BASE_URL,
@@ -134,14 +141,27 @@ export class PublishTemplateUseCase {
     if (existing.status === 'ACTIVE') {
       return toTemplateResponse(existing, this.cdnBaseUrl);
     }
+    if (existing.status === 'ARCHIVED') {
+      // There is no unarchive path: publish must not bring a retired template back.
+      throw new ConflictException('An ARCHIVED template cannot be published');
+    }
 
-    const variantCount = await this.repository.countVariantsForTemplate(
-      request.templateId,
-    );
-    if (variantCount === 0) {
-      throw new BadRequestException(
-        'Cannot publish a template without at least one physical variant',
+    const sellableCount =
+      await this.repository.countSellableVariantsForTemplate(
+        request.templateId,
+        new Date(),
       );
+    if (sellableCount === 0) {
+      throw new BadRequestException(
+        'Cannot publish a template without at least one ACTIVE variant that has an active price',
+      );
+    }
+
+    if (existing.glbAssetKey) {
+      const glbUrl = resolveGlbUrl(existing.glbAssetKey, this.cdnBaseUrl);
+      if (!(await this.assetProbe.isReachable(glbUrl))) {
+        throw new ConflictException(`TEMPLATE_ASSET_UNAVAILABLE:${glbUrl}`);
+      }
     }
 
     const updated = await this.repository.updateTemplate(request.templateId, {

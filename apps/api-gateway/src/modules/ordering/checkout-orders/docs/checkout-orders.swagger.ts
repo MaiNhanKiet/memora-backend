@@ -187,7 +187,7 @@ export function ApiUpdateCurrentRingItemVersionDocs() {
     ApiOperation({
       summary: '[ORDER-009] Customer updates current version draft specs',
       description:
-        'Allows customer to adjust target size, engraving notes, or slot configurations while current version is in DRAFT.',
+        'Allows customer to adjust target size, change reason or memory flag while current version is in DRAFT. Gemstones cannot change here: after ordering, a gemstone change goes through a design change request, and sending gemstoneSelections returns 400.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiParam({

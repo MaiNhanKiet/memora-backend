@@ -96,7 +96,7 @@ export class HandoverFollowUpWorker
           } else {
             const memory =
               this.experience.service<MemoryServiceClient>(MEMORY_SERVICE_NAME);
-            await firstValueFrom(
+            const activation = await firstValueFrom(
               memory
                 .activateMemoryAfterHandover(
                   request,
@@ -104,6 +104,14 @@ export class HandoverFollowUpWorker
                 )
                 .pipe(timeout(5000)),
             );
+            if (!activation.activated) {
+              // Final answer (the order-not-completed case is a 409 that lands in the
+              // catch below and is retried). Done, but leave a trace of why.
+              this.logger.warn('Memory activation skipped', {
+                orderId: request.orderId,
+                reason: activation.reason ?? 'UNSPECIFIED',
+              });
+            }
           }
           await this.prisma.fulfillment_events.update({
             where: { id },

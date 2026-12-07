@@ -14,7 +14,7 @@ import {
   CLAIM_EVIDENCE_MAX_BYTES,
   CLAIM_EVIDENCE_MAX_UPLOADS,
   CLAIM_STATUSES,
-  CLAIM_TRIAGE_STATUSES,
+  CLAIM_QUEUE_FILTER_STATUSES,
   PHYSICAL_CLAIM_TYPES,
   type AddOwnClaimEvidenceRequest,
   type CancelOwnClaimRequest,
@@ -424,7 +424,7 @@ export class ClaimIntakeUseCases {
   listQueue(request: ListClaimTriageQueueRequest) {
     if (
       (request.status !== undefined &&
-        !CLAIM_TRIAGE_STATUSES.includes(request.status)) ||
+        !CLAIM_QUEUE_FILTER_STATUSES.includes(request.status)) ||
       (request.claimType !== undefined &&
         !PHYSICAL_CLAIM_TYPES.includes(request.claimType))
     ) {

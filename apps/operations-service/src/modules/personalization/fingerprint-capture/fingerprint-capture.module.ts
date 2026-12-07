@@ -12,6 +12,8 @@ import {
   type CaptureConfig,
 } from './application/capture.config';
 import { CAPTURE_REPOSITORY } from './application/capture.repository';
+import { CancelCaptureSessionsOnConsentRevokedUseCase } from './application/cancel-capture-sessions-on-consent-revoked.use-case';
+import { CAPTURE_SESSIONS_ON_CONSENT_REVOKED } from '../consent/application/capture-sessions-on-consent-revoked.port';
 import { CloseCaptureSessionUseCase } from './application/close-capture-session.use-case';
 import { CompleteCaptureSessionUseCase } from './application/complete-capture-session.use-case';
 import { CreateCaptureSessionUseCase } from './application/create-capture-session.use-case';
@@ -53,6 +55,11 @@ import { CaptureMqttListener } from './presentation/mqtt/capture-mqtt.listener';
     RejectCaptureAttemptUseCase,
     NextCaptureAttemptUseCase,
     CloseCaptureSessionUseCase,
+    CancelCaptureSessionsOnConsentRevokedUseCase,
+    {
+      provide: CAPTURE_SESSIONS_ON_CONSENT_REVOKED,
+      useExisting: CancelCaptureSessionsOnConsentRevokedUseCase,
+    },
     RecordCaptureAttemptUseCase,
     HandleDeviceHelloUseCase,
     CaptureMqttListener,
@@ -121,5 +128,6 @@ import { CaptureMqttListener } from './presentation/mqtt/capture-mqtt.listener';
       }),
     },
   ],
+  exports: [CAPTURE_SESSIONS_ON_CONSENT_REVOKED],
 })
 export class FingerprintCaptureModule {}
