@@ -110,7 +110,7 @@ export class UpdateCurrentRingItemVersionResponseDto {
   targetSize!: number;
 }
 
-export class MemoryCardSummaryDto {
+export class RingItemMemoryCardDto {
   @ApiProperty({ example: 'm1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
   id!: string;
 
@@ -178,8 +178,8 @@ export class RingItemDetailResponseDto {
   @ApiPropertyOptional({ type: [RingItemReplacementCertificateDto] })
   replacementCertificates?: RingItemReplacementCertificateDto[];
 
-  @ApiPropertyOptional({ type: MemoryCardSummaryDto })
-  memoryCard?: MemoryCardSummaryDto;
+  @ApiPropertyOptional({ type: RingItemMemoryCardDto })
+  memoryCard?: RingItemMemoryCardDto;
 
   @ApiProperty({ example: '2026-11-14T10:00:00.000Z' })
   createdAt!: string;

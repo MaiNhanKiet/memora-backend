@@ -1,18 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PRICING_RULE_TYPES } from './create-pricing-rule.request.dto';
 
 export class PricingRuleResponseDto {
   @ApiProperty({ example: '55555555-5555-5555-5555-555555555555' })
   id!: string;
 
   @ApiProperty({
-    enum: [
-      'RESIZE_MATRIX',
-      'RUSH_ORDER_TIER',
-      'DELIVERY_ZONE',
-      'CANCELLATION_FEE_TIER',
-      'REDELIVERY_FEE',
-    ],
-    example: 'RESIZE_MATRIX',
+    enum: [...PRICING_RULE_TYPES],
+    example: 'RESIZE_FEE',
   })
   ruleType!: string;
 
@@ -25,7 +20,7 @@ export class PricingRuleResponseDto {
   @ApiPropertyOptional({ example: '11111111-1111-1111-1111-111111111111' })
   templateVariantId?: string;
 
-  @ApiPropertyOptional({ enum: ['UP', 'DOWN', 'NONE'], example: 'UP' })
+  @ApiPropertyOptional({ enum: ['UP', 'DOWN'], example: 'UP' })
   resizeDirection?: string;
 
   @ApiPropertyOptional({ example: 'VN-SG-Q1' })
@@ -38,7 +33,7 @@ export class PricingRuleResponseDto {
   redeliveryReason?: string;
 
   @ApiPropertyOptional({
-    example: '{"baseFee": 200000, "perSizeDeltaFee": 50000}',
+    example: '{"base_fee": 200000, "fee_per_unit_delta": 50000}',
   })
   configJson?: string;
 

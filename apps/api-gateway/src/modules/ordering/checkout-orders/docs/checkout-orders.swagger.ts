@@ -1,7 +1,6 @@
 import { applyDecorators } from '@nestjs/common';
 import {
   ApiBearerAuth,
-  ApiHeader,
   ApiOperation,
   ApiParam,
   ApiResponse,
@@ -20,11 +19,6 @@ import {
 import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
 
 const bearer = ApiBearerAuth('bearer');
-const guestSessionHeader = ApiHeader({
-  name: 'x-guest-session-id',
-  description: 'Anonymous guest session UUID',
-  required: false,
-});
 const unauthorized = ApiResponse({
   status: 401,
   description: 'Missing or invalid access token',
@@ -43,7 +37,6 @@ const notFound = (resource: string) =>
 export function ApiCreateOrderDocs() {
   return applyDecorators(
     ApiAllowGuest({ verified: true }),
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-001] Create Order from selected ring design drafts',
       description:
@@ -82,7 +75,6 @@ export function ApiCreateOrderDocs() {
 export function ApiListOrdersDocs() {
   return applyDecorators(
     ApiAllowGuest({ verified: true }),
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-002] List customer orders',
       description:
@@ -105,7 +97,6 @@ export function ApiListOrdersDocs() {
 export function ApiGetOrderByIdDocs() {
   return applyDecorators(
     ApiAllowGuest({ verified: true }),
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-003] Get Order Details by ID',
       description:
@@ -125,7 +116,6 @@ export function ApiGetOrderByIdDocs() {
 export function ApiGetOrderTimelineDocs() {
   return applyDecorators(
     bearer,
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-004] Get Order Timeline & Production Stage-Gates',
       description:
@@ -145,7 +135,6 @@ export function ApiGetOrderTimelineDocs() {
 export function ApiGetRingItemDetailsDocs() {
   return applyDecorators(
     bearer,
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-007] Get Ring Item Details in Order',
       description:
@@ -170,7 +159,6 @@ export function ApiGetRingItemDetailsDocs() {
 export function ApiListRingItemVersionsDocs() {
   return applyDecorators(
     bearer,
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-008] List Design Iteration Versions for a Ring Item',
       description:
@@ -196,7 +184,6 @@ export function ApiListRingItemVersionsDocs() {
 export function ApiUpdateCurrentRingItemVersionDocs() {
   return applyDecorators(
     bearer,
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-009] Customer updates current version draft specs',
       description:
@@ -225,7 +212,6 @@ export function ApiUpdateCurrentRingItemVersionDocs() {
 export function ApiCancelOrderDocs() {
   return applyDecorators(
     bearer,
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-005] Customer cancels order',
       description:

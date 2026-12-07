@@ -1,7 +1,6 @@
 import { applyDecorators } from '@nestjs/common';
 import {
   ApiBearerAuth,
-  ApiHeader,
   ApiOperation,
   ApiParam,
   ApiResponse,
@@ -17,11 +16,6 @@ import {
 import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
 
 const bearer = ApiBearerAuth('bearer');
-const guestSessionHeader = ApiHeader({
-  name: 'x-guest-session-id',
-  description: 'Anonymous guest session UUID',
-  required: false,
-});
 const unauthorized = ApiResponse({
   status: 401,
   description: 'Missing or invalid access token',
@@ -40,7 +34,6 @@ const notFound = (resource: string) =>
 export function ApiListOrderQuotesDocs() {
   return applyDecorators(
     ApiAllowGuest({ verified: true }),
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-010] List Quotes associated with Order',
       description:
@@ -61,7 +54,6 @@ export function ApiListOrderQuotesDocs() {
 export function ApiGetOrderQuoteByIdDocs() {
   return applyDecorators(
     ApiAllowGuest({ verified: true }),
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-013 Part B] Get specific quote details',
       description:
@@ -82,7 +74,6 @@ export function ApiGetOrderQuoteByIdDocs() {
 export function ApiConfirmFinalQuoteDocs() {
   return applyDecorators(
     ApiAllowGuest({ verified: true }),
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-014] Customer confirms Final Quote',
       description:
@@ -112,7 +103,6 @@ export function ApiConfirmFinalQuoteDocs() {
 export function ApiRejectFinalQuoteDocs() {
   return applyDecorators(
     bearer,
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-015 Part B] Customer rejects Final Quote',
       description:
@@ -133,7 +123,6 @@ export function ApiRejectFinalQuoteDocs() {
 export function ApiGetOrderFinalConfirmationsDocs() {
   return applyDecorators(
     ApiAllowGuest({ verified: true }),
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-015 Part A] List Final Confirmations for Order',
       description:

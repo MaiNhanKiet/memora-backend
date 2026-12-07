@@ -5,7 +5,7 @@
 - Nguồn: báo cáo FE `BE_HANDOFF.md` ngày 07/12/2026 (78 mục, đối chiếu Swagger deploy, BE `main` `f3fed18`, main flow Portal `eb38ad4`).
 - Bản BE đã đối chiếu: `BE_HANDOFF_reviewed.md` (máy Kiệt, thư mục Downloads), có các cột *FE mô tả đúng?*, *Loại*, *Giải thích*, *Phương án BE*. Code đối chiếu: `main` `77a8381`.
 - Service: Gateway, Commerce, Operations, Experience, IAM.
-- Plan status: AWAITING_APPROVAL. Mỗi đợt cần được duyệt riêng; trong đợt, mục nào đổi hợp đồng API, quyền hoặc cần migration phải được duyệt rõ trước khi làm.
+- Plan status: APPROVED (đợt 0–4, 07/12/2026). Mỗi đợt cần được duyệt riêng; trong đợt, mục nào đổi hợp đồng API, quyền hoặc cần migration phải được duyệt rõ trước khi làm.
 - Updated: 2026-12-07
 
 ## 2. Kết quả đối chiếu
@@ -37,6 +37,16 @@
 | G08.1a | Hệ thống chọn lô vật tư, Manager xem trước | Thêm bước xem trước và `expectedRouteVersion` khi tạo Work Order |
 | G02c | Chỉ ADMIN gán/thu hồi ADMIN; không gán hoặc gỡ CUSTOMER thủ công; không tự gỡ vai trò của mình; luôn còn ít nhất một ADMIN hoạt động | Thêm các chặn ở IAM; công bố ma trận quyền hiệu lực |
 
+### Duyệt ngày 07/12/2026 (Kiệt, qua câu hỏi)
+
+- Dữ liệu server (G03.4, G08.2b, G01b, G11.5): BE soạn script, Kiệt tự chạy trên server và gửi kết quả.
+- G05.3b: bỏ `gemstoneSelections` khỏi DTO ORDER-009; đổi đá sau khi đặt đơn đi theo yêu cầu đổi thiết kế (MF02-AF02).
+- Đổi quyền: duyệt G09.3d (Store đọc chuyến giao) và G11.4b (người nộp đọc lại chứng từ hoàn).
+- Đợt 4: duyệt route mới G09.2, G10.1a, G11.2b, G04.2a, G09.3b, G10.2, G07; migration G06.3b; chính sách G02c.
+- G03.3 và G11.1a: **bắt buộc ngay**; UI cập nhật trong cùng đợt deploy (thiếu trường trả 400).
+- G04.2b1 phần còn lại: thu hồi consent đóng phiên quét đang mở (`CANCELLED`), xóa ảnh chưa chốt và gửi lệnh kết thúc tới máy, qua một port để module consent không phụ thuộc trực tiếp module quét.
+- Duyệt chạy đợt 2, 3, 4.
+
 ## 4. Nguyên tắc
 
 1. Nguồn sự thật là code trên `main`, Swagger và `docs/api/main-flow-api-checklist.md`. Khi tài liệu Portal lệch, Portal cập nhật theo BE.
@@ -58,8 +68,8 @@ Trạng thái mỗi dòng: `PROPOSED` (làm được khi đợt được duyệt
 | G09.1a, G09.1c | Docs | `MF03.md`: E+2 theo ngày lịch từ email (quyết định 4A); ghi thông số chuyến | PROPOSED |
 | G06.3c, G09.3b, G09.3c, G09.3e, G10.1b | Docs | Ghi các quyết định mục 3 vào `MF02.md`, `MF03.md` | PROPOSED |
 | G11.6a, G11.6b | Portal | Báo Portal: `POLISHING_3Y`; chỉ trả nhẫn tại Store bằng QR | PROPOSED |
-| G03.4 | Dữ liệu | ARCHIVE hoặc bổ sung GLB cho 16 mẫu test (`T-AUTO-*`, `T_TEST_BAND`) | NEEDS_REVIEW (ghi server) |
-| G08.2b | Dữ liệu | Nhập price version cho đá chứng nhận để test xuyên luồng | NEEDS_REVIEW (ghi server) |
+| G03.4 | Dữ liệu | ARCHIVE hoặc bổ sung GLB cho 16 mẫu test (`T-AUTO-*`, `T_TEST_BAND`) | PROPOSED (BE soạn script, Kiệt chạy) |
+| G08.2b | Dữ liệu | Nhập price version cho đá chứng nhận để test xuyên luồng | PROPOSED (BE soạn script, Kiệt chạy) |
 | G01b, G11.5 | Dữ liệu | Truy vấn chỉ đọc: khách trùng email; hồ sơ claim thiếu `decisionVersion` | PROPOSED |
 
 ### Đợt 1 · Lỗi nghiêm trọng (1–2 ngày)
@@ -70,7 +80,7 @@ Trạng thái mỗi dòng: `PROPOSED` (làm được khi đợt được duyệt
 | G12.3 | Experience | `GET` nội dung Memory luôn trả `assetKey`; chỉ bỏ `assetUrl` khi ký lỗi | PROPOSED |
 | G04.2b1 | Operations | Kiểm consent hiệu lực trước khi ký URL ảnh vân tay; thu hồi consent đóng phiên quét đang mở | PROPOSED |
 | G09.4a | Operations | Giao lại yêu cầu ≥ 1 `DELIVERY_FAILED_ATTEMPT` và `STORE_RETURN_RECEIVE` sau đó | PROPOSED |
-| G08.5b | Gateway + Commerce | Thống nhất `rule_type` và khóa tham số giữa API tạo quy tắc phí và calculator | NEEDS_REVIEW (đổi giá trị hợp lệ của API) |
+| G08.5b | Gateway + Commerce | Thống nhất `rule_type` và khóa tham số giữa API tạo quy tắc phí và calculator | PROPOSED (đã duyệt 07/12, đã làm) |
 | G08.2a | Commerce | `offset` vượt tổng trả danh sách rỗng kèm meta | PROPOSED |
 
 ### Đợt 2 · Lỗi còn lại (3–4 ngày)
@@ -79,8 +89,8 @@ Trạng thái mỗi dòng: `PROPOSED` (làm được khi đợt được duyệt
 | --- | --- | --- | --- |
 | G03.2a | Commerce | So `previewEstimatedPrice` trước khi lưu; khác trả 409 `PRICE_CHANGED`, chưa đánh dấu mã `USED` | PROPOSED |
 | G03.2c | Gateway | Host link chia sẻ lấy từ env theo môi trường | PROPOSED |
-| G03.3 | Commerce | `sourcePlanMode` bắt buộc khi hai nhẫn cùng gói FP/SW | NEEDS_REVIEW (trường thành bắt buộc) |
-| G05.3b | Gateway + Commerce | Làm đủ luồng đổi đá cho bản nháp, hoặc bỏ `gemstoneSelections` khỏi DTO | NEEDS_REVIEW (chọn một hướng) |
+| G03.3 | Commerce | `sourcePlanMode` bắt buộc khi hai nhẫn cùng gói FP/SW | PROPOSED (bắt buộc ngay, UI cập nhật cùng đợt) |
+| G05.3b | Gateway + Commerce | Làm đủ luồng đổi đá cho bản nháp, hoặc bỏ `gemstoneSelections` khỏi DTO | PROPOSED (bỏ `gemstoneSelections` khỏi DTO) |
 | G08.4a | Commerce | Publish: chỉ đếm variant đang bán, kiểm GLB 200, chặn ARCHIVED → ACTIVE | PROPOSED |
 | G08.4b | Commerce | Final Quote dùng snapshot biến thể/giá, không yêu cầu mẫu `ACTIVE` | PROPOSED |
 | G08.4d | Commerce | Đọc chất liệu trả màu và độ tinh khiết thập phân | PROPOSED |
@@ -88,12 +98,12 @@ Trạng thái mỗi dòng: `PROPOSED` (làm được khi đợt được duyệt
 | G04.2c | Operations | Gửi lệnh quét thất bại trả `commandDelivered: false` hoặc 503 | PROPOSED |
 | G05.1b | Operations | Checksum SoundWave theo nội dung SVG, đường dẫn file theo hash | PROPOSED |
 | G05.2a | Operations | Ghi quyết định review trước khi đổi trạng thái Commerce (hoặc outbox) | PROPOSED |
-| G11.1a | Gateway + Operations | `expectedEvidenceRevision` cho AFTER-008, lệch trả 409 | NEEDS_REVIEW (trường mới, bắt buộc sau chuyển tiếp) |
+| G11.1a | Gateway + Operations | `expectedEvidenceRevision` cho AFTER-008, lệch trả 409 | PROPOSED (bắt buộc ngay, UI cập nhật cùng đợt) |
 | G11.2a | Operations | Bộ lọc claim thêm `RESOLUTION_IN_PROGRESS`, `READY_FOR_RETURN` và trạng thái mở khác | PROPOSED |
 | G12.1a | Operations | Worker thử lại kích hoạt Memory khi `activated: false` do đơn chưa `COMPLETED` | PROPOSED |
 | G12.2a | Experience | Ký URL lỗi vẫn trả chi tiết tài liệu với `sourceUrl: null` | PROPOSED |
-| G09.3d | Gateway | `GET` chuyến giao chấp nhận thêm `DELIVERY_DISPATCH` | NEEDS_REVIEW (đổi quyền) |
-| G11.4b | Gateway | Người có `ORDER_MANAGE_OPERATIONS` đọc được chứng từ hoàn mình nộp | NEEDS_REVIEW (đổi quyền) |
+| G09.3d | Gateway | `GET` chuyến giao chấp nhận thêm `DELIVERY_DISPATCH` | PROPOSED (đã duyệt quyền) |
+| G11.4b | Gateway | Người có `ORDER_MANAGE_OPERATIONS` đọc được chứng từ hoàn mình nộp | PROPOSED (đã duyệt quyền) |
 
 ### Đợt 3 · Chống trùng và đồng thời (2–3 ngày)
 
@@ -121,13 +131,13 @@ Quy ước có sẵn: tạo dùng `requestId` (gửi lại trả kết quả cũ
 
 | Ưu tiên | Mục | Service | Việc | Trạng thái |
 | --- | --- | --- | --- | --- |
-| 1 | G09.2 | Gateway + Operations | API Manager xem yêu cầu đổi địa chỉ/người nhận đang chờ | NEEDS_REVIEW (route mới) |
-| 1 | G10.1a | Gateway + Operations | API Store đọc phiên nhận tại quầy | NEEDS_REVIEW (route mới) |
-| 1 | G11.2b | Gateway + Operations | API staff đọc phiên trả nhẫn | NEEDS_REVIEW (route mới) |
-| 1 | G04.2a | Gateway + Operations | API staff đọc consent của đơn | NEEDS_REVIEW (route mới) |
+| 1 | G09.2 | Gateway + Operations | API Manager xem yêu cầu đổi địa chỉ/người nhận đang chờ | PROPOSED (đã duyệt route) |
+| 1 | G10.1a | Gateway + Operations | API Store đọc phiên nhận tại quầy | PROPOSED (đã duyệt route) |
+| 1 | G11.2b | Gateway + Operations | API staff đọc phiên trả nhẫn | PROPOSED (đã duyệt route) |
+| 1 | G04.2a | Gateway + Operations | API staff đọc consent của đơn | PROPOSED (đã duyệt route) |
 | 1 | G09.4b | Operations | FULFI-007 lọc thêm trạng thái hoàn, trả giờ hoàn và biên bản | PROPOSED |
 | 1 | G11.1b | Operations | Timeline trả `currentProposal` | PROPOSED |
-| 1 | G09.3b | Gateway + Operations | API khách phản hồi khung giờ D-1 (hạn 20:00) | NEEDS_REVIEW (route mới) |
+| 1 | G09.3b | Gateway + Operations | API khách phản hồi khung giờ D-1 (hạn 20:00) | PROPOSED (đã duyệt route) |
 | 1 | G09.3c | Operations | `PUBLISH` chỉ khi mọi email khung giờ `SENT` | PROPOSED |
 | 1 | G09.3e | Operations | Nhận đủ lô mới chuyển `PICKED_UP` | PROPOSED |
 | 1 | G10.1b | Operations | Cấp lại QR bằng OTP cho pickup | PROPOSED |
@@ -135,14 +145,14 @@ Quy ước có sẵn: tạo dùng `requestId` (gửi lại trả kết quả cũ
 | 2 | G09.4c | Operations | Handover trả địa chỉ + pin của lượt giao lại | PROPOSED |
 | 2 | G11.4a | Commerce | Báo giá dịch vụ trả `paidAmount`, `carriedOverAmount`, `amountDue`, `pendingRefundAmount` | PROPOSED |
 | 2 | G06.3a | Commerce | Production lock trả `blockedReason` | PROPOSED |
-| 2 | G06.3b | Commerce | Lưu lý do từ chối báo giá | NEEDS_REVIEW (migration) |
+| 2 | G06.3b | Commerce | Lưu lý do từ chối báo giá | PROPOSED (đã duyệt; chạy migration trên server cần cho phép riêng khi release) |
 | 2 | G12.1b | Experience | Thẻ Memory trả `activationState` | PROPOSED |
 | 2 | G08.1a | Operations | Xem trước Work Order + `expectedRouteVersion` | PROPOSED |
-| 2 | G02c | IAM | Chặn gán/gỡ ADMIN, CUSTOMER, tự gỡ, ADMIN cuối cùng | NEEDS_REVIEW (chính sách quyền) |
+| 2 | G02c | IAM | Chặn gán/gỡ ADMIN, CUSTOMER, tự gỡ, ADMIN cuối cùng | PROPOSED (đã duyệt chính sách) |
 | 3 | G09.3a | Operations | Preview D-2 trả lý do chưa xếp và `computedAt`, gồm đơn thiếu pin | PROPOSED |
 | 3 | G10.1c | Operations | Biên bản giao nhà ghi người nhận thực tế và snapshot địa chỉ | PROPOSED |
-| 3 | G10.2 | Gateway + Commerce | Thu tiền mặt All-NONE nhận tại Store kèm biên lai | NEEDS_REVIEW (route mới) |
-| 3 | G07 | Commerce | Tiếp quản yêu cầu hủy và API đọc tiến độ | NEEDS_REVIEW (route mới) |
+| 3 | G10.2 | Gateway + Commerce | Thu tiền mặt All-NONE nhận tại Store kèm biên lai | PROPOSED (đã duyệt route) |
+| 3 | G07 | Commerce | Tiếp quản yêu cầu hủy và API đọc tiến độ | PROPOSED (đã duyệt route) |
 | 3 | G08.1b1 | Gateway + Operations | Lọc Work Order theo đơn, nhẫn, lượt | PROPOSED |
 | 3 | G08.4c1 | Commerce | Chi tiết mẫu quản trị trả variants mọi trạng thái | PROPOSED |
 | — | G04.1 | FE | FE giữ nội dung văn bản theo version | Không việc BE |
@@ -168,3 +178,14 @@ Quy ước có sẵn: tạo dùng `requestId` (gửi lại trả kết quả cũ
 | --- | --- | --- | --- |
 | 2026-12-07 | G09.1b | PASS | API địa chỉ + kiểm vùng giao release `main` `77a8381`; chạy thật VietMap v4, OSRM, PostgreSQL tạm (xem `delivery-address.md`) |
 | 2026-12-07 | Mục 3 | Chốt | 9 quyết định nghiệp vụ do Kiệt chốt qua câu hỏi |
+| 2026-12-07 | G01a | PASS | Bỏ header `x-guest-session-id` khỏi 3 file Swagger ordering; route khách dùng `ApiAllowGuest({ verified: true })` (X-Guest-Access); sửa chú thích `verified-actor.ts` |
+| 2026-12-07 | G12.2b1, G12.2b2 | PASS | Đổi tên 4 DTO trùng: `ValidateConfigurationGemstoneSelectionDto`, `OrderDeliveryAddressDto`, `RingItemMemoryCardDto`, `AuditPaginationMetaDto`; quét `export class` trùng tên trong `apps/api-gateway/src` = rỗng |
+| 2026-12-07 | G09.1a, G09.1c, G06.3c, G09.3b, G09.3c, G09.3e, G10.1b (docs) | PASS | Ghi `MF03.md` và `MF02.md` mục Reference / Change Record (đánh dấu E+2 cũ là superseded; mục đợt 4 ghi decided, not yet implemented) |
+| 2026-12-07 | G11.6a, G11.6b | BLOCKED | Cần gửi Portal (ngoài repo); ghi chú tiếng Việt trong báo cáo |
+| 2026-12-07 | G03.4, G08.2b, G01b, G11.5 | BLOCKED | Cần truy cập server/DB; chưa làm |
+| 2026-12-07 | G11.3 | PASS | REJECT khi Store giữ nhẫn: `READY_FOR_RETURN` + `HAND_BACK_WITHOUT_SERVICE`, không đóng; hoàn tất trả nhẫn đóng `CLOSED`/`REJECTED_AFTER_HANDBACK` (đường sẵn có); spec tạm đã chạy rồi xóa |
+| 2026-12-07 | G12.3 | PASS | `mapContentsWithPresignedUrls` luôn trả `assetKey`, chỉ bỏ `assetUrl` khi ký lỗi; spec tạm đã chạy rồi xóa |
+| 2026-12-07 | G04.2b1 | PARTIAL | Ảnh vân tay kiểm consent `ACCEPTED` (409 `CONSENT_NOT_ACCEPTED`); chưa đóng phiên quét khi thu hồi consent (cần nối feature consent với capture, hủy cần staff và xóa ảnh) |
+| 2026-12-07 | G09.4a | PASS | Giao lại cần `DELIVERY_FAILED_ATTEMPT` và `STORE_RETURN_RECEIVE` ghi sau đó; spec tạm đã chạy rồi xóa |
+| 2026-12-07 | G08.5b | PASS | DB CHECK chỉ cho `RESIZE_FEE/DELIVERY_FEE/CANCELLATION_FEE/REDELIVERY_FEE`; DTO đổi theo, config RESIZE_FEE dùng `base_fee`/`fee_per_unit_delta`; không cần migration; FE đổi giá trị enum |
+| 2026-12-07 | G08.2a | PASS | Gốc lỗi: gRPC bỏ `items` rỗng, mapper gọi `.map` trên undefined; mapper dùng `?? []`; thêm `@Max` cho `limit`/`offset` |

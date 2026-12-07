@@ -562,7 +562,13 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
         NEEDS_SECOND_MANAGER.has(chosen) &&
         command.decision !== 'CONFIRM_PROPOSAL';
       const returnWithoutService = chosen === 'REJECT' && hasCustody;
-      const status = isProposal ? row.status : result.status;
+      // Rejection while the Store holds the ring waits for the QR hand-back (READY_FOR_RETURN);
+      // the hand-back completion closes the claim as REJECTED_AFTER_HANDBACK.
+      const status = isProposal
+        ? row.status
+        : returnWithoutService
+          ? 'READY_FOR_RETURN'
+          : result.status;
       const processingStatus = isProposal
         ? 'DECISION_PROPOSED'
         : returnWithoutService
