@@ -124,6 +124,34 @@ export class CheckoutValidationIssueDto {
   message!: string;
 }
 
+export class CheckoutPriceLineDto {
+  @ApiProperty({
+    description:
+      'Cart item (draft) the line belongs to; empty for the delivery line',
+    example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
+  })
+  draftId!: string;
+
+  @ApiProperty({
+    example: 'RING_BLANK',
+    description:
+      'RING_BLANK, GEMSTONE, RESIZE, PERSONALIZATION, MAINTENANCE_PLAN or DELIVERY_FEE',
+  })
+  componentType!: string;
+
+  @ApiPropertyOptional({ example: 'POLISHING_3Y' })
+  description?: string;
+
+  @ApiProperty({ example: 1 })
+  quantity!: number;
+
+  @ApiProperty({ example: 8500000 })
+  unitAmount!: number;
+
+  @ApiProperty({ example: 8500000 })
+  lineAmount!: number;
+}
+
 export class ValidateCheckoutResponseDto {
   @ApiProperty({ example: true })
   isValid!: boolean;
@@ -136,6 +164,30 @@ export class ValidateCheckoutResponseDto {
 
   @ApiProperty({ type: [CheckoutValidationIssueDto] })
   issues!: CheckoutValidationIssueDto[];
+
+  @ApiProperty({
+    type: [CheckoutPriceLineDto],
+    description:
+      'Full price lines of the selected items plus the DELIVERY_FEE line (0, delivery is free in the delivery area).',
+  })
+  priceLines!: CheckoutPriceLineDto[];
+
+  @ApiProperty({ example: 0 })
+  deliveryAmount!: number;
+
+  @ApiProperty({
+    example: 15500000,
+    description:
+      'Final total the customer confirms (price lines + delivery). Send it as expectedTotal with confirmFinalQuote on POST /orders.',
+  })
+  finalTotal!: number;
+
+  @ApiProperty({
+    example: true,
+    description:
+      'true when every selected ring is All-NONE and valid, so POST /orders with confirmFinalQuote=true issues and confirms the Final Quote at checkout.',
+  })
+  autoFinalQuoteEligible!: boolean;
 }
 
 export class AbandonCartResponseDto {

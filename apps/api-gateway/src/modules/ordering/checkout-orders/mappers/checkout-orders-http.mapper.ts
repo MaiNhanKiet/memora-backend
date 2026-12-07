@@ -33,6 +33,12 @@ export function toCreateOrderGrpcRequest(
           })),
         }
       : {}),
+    ...(body.confirmFinalQuote
+      ? {
+          confirmFinalQuote: true,
+          expectedTotal: body.expectedTotal,
+        }
+      : {}),
     fulfillmentMode: body.fulfillmentMode || 'DELIVERY',
     recipientName: body.recipientName,
     recipientPhone: body.recipientPhone,

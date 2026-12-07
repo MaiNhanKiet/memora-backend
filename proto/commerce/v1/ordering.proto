@@ -251,6 +251,10 @@ message CreateOrderRequest {
   optional string request_id = 11;
   // Optional optimistic check: each listed draft must still have this updated_at.
   repeated ExpectedOrderDraft expected_drafts = 12;
+  // All-NONE only: issue and confirm the Final Quote at checkout.
+  optional bool confirm_final_quote = 13;
+  // Required with confirm_final_quote: the total the customer saw.
+  optional double expected_total = 14;
 }
 
 message ExpectedOrderDraft {
@@ -269,6 +273,11 @@ message CreateOrderResponse {
   string currency = 8;
   string created_at = 9;
   repeated RingItemSummary items = 10;
+  optional string final_quote_id = 11;
+  optional string final_confirmation_id = 12;
+  // CONFIRMED or PENDING_MANAGER; absent unless confirm_final_quote applied.
+  optional string final_quote_status = 13;
+  optional string final_quote_reason = 14;
 }
 
 message ListOrdersRequest {

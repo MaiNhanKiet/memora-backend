@@ -8,11 +8,15 @@ import {
   IsDateString,
   IsEmail,
   IsNotEmpty,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -189,4 +193,27 @@ export class CreateOrderBodyDto {
   @ValidateNested()
   @Type(() => PreP1AcknowledgementDto)
   preP1Acknowledgement?: PreP1AcknowledgementDto;
+
+  @ApiPropertyOptional({
+    description:
+      'All-NONE orders only (every ring has personalization NONE). true: the system issues the Final Quote from the current prices (delivery fee 0), records your confirmation and the certified-stone reservation, and creates the Production Lock in the same checkout, so no Manager Final Quote step is needed. Requires expectedTotal. If a price, blank stock or a certified stone is unavailable, the order is still created and waits for a Manager Final Quote (response finalQuoteStatus PENDING_MANAGER with finalQuoteReason). Ignored for orders with FINGERPRINT or SOUNDWAVE rings. Omitted or false: Provisional Quote and Manager Final Quote later, as before.',
+    example: true,
+  })
+  @IsOptional()
+  @IsBoolean()
+  confirmFinalQuote?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Required when confirmFinalQuote is true: the final total (VND) the customer saw, from POST /cart/validate-checkout finalTotal. If the freshly computed Final Quote total differs, the request fails with 409 PRICE_CHANGED:<newTotal> and nothing is created.',
+    example: 12500000,
+  })
+  @ValidateIf(
+    (dto: CreateOrderBodyDto) =>
+      dto.confirmFinalQuote === true || dto.expectedTotal !== undefined,
+  )
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(0)
+  @Max(100_000_000_000)
+  expectedTotal?: number;
 }

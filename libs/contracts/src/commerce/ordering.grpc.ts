@@ -197,6 +197,10 @@ export interface CreateOrderRequest {
   checkoutGuestSessionId?: string;
   requestId?: string;
   expectedDrafts?: ExpectedOrderDraft[];
+  /** All-NONE only: issue and confirm the Final Quote at checkout. */
+  confirmFinalQuote?: boolean;
+  /** Required with confirmFinalQuote: the total the customer saw. */
+  expectedTotal?: number;
 }
 
 export interface ExpectedOrderDraft {
@@ -215,6 +219,11 @@ export interface CreateOrderResponse {
   currency: string;
   createdAt: string;
   items?: RingItemSummary[];
+  finalQuoteId?: string;
+  finalConfirmationId?: string;
+  /** CONFIRMED or PENDING_MANAGER; absent unless confirmFinalQuote applied. */
+  finalQuoteStatus?: string;
+  finalQuoteReason?: string;
 }
 
 export interface ListOrdersRequest {
