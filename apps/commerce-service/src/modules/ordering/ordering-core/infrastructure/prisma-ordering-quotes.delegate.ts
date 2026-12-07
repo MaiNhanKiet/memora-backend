@@ -149,6 +149,15 @@ function selectedMaintenancePlans(
   return plans;
 }
 
+/** Home delivery is free inside the delivery area (decided 2026-12-07); redelivery fees use REDELIVERY_FEE payments. */
+function assertFreeDelivery(deliveryAmount: number | undefined) {
+  if (deliveryAmount !== undefined && deliveryAmount !== 0) {
+    throw new BadRequestException(
+      'DELIVERY_IS_FREE: deliveryAmount must be 0 or omitted',
+    );
+  }
+}
+
 function calculateFinalQuoteAmounts(
   lines: readonly { line_amount: Prisma.Decimal }[],
   delivery: number | Prisma.Decimal,
@@ -376,6 +385,7 @@ export async function createFinalQuoteDraftInTransaction(
     selectedMaintenancePlans(lockedItems),
     currency,
   );
+  assertFreeDelivery(params.deliveryAmount);
   const amounts = calculateFinalQuoteAmounts(
     lines,
     params.deliveryAmount ?? 0,
@@ -838,6 +848,7 @@ export class PrismaOrderingQuotesDelegate {
           'Update the final quote with verified catalog price lines',
         );
       }
+      assertFreeDelivery(params.deliveryAmount);
       const amounts = calculateFinalQuoteAmounts(
         replacementLines ?? existing.quote_items,
         params.deliveryAmount ?? existing.delivery_amount,
