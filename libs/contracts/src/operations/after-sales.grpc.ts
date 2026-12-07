@@ -392,6 +392,16 @@ export interface ClaimTimeline {
   workOrders?: ClaimWorkOrderTimelineEntry[];
   qcResults?: ClaimQcTimelineEntry[];
   handovers?: ClaimHandoverTimelineEntry[];
+  /** Present only while a proposal awaits a second manager. */
+  currentProposal?: ClaimCurrentProposal;
+}
+
+export interface ClaimCurrentProposal {
+  decision: string;
+  decisionVersion: number;
+  evidenceRevision: number;
+  proposedBy: string;
+  proposedAt: string;
 }
 
 /** AFTER-023. */
@@ -443,6 +453,16 @@ export interface OwnClaimHandbackSession {
   expiresAt: string;
   qrToken?: string;
   verifiedAt?: string;
+}
+
+/** AFTER-024 staff read. No QR token. */
+export interface StaffClaimHandbackSession {
+  sessionId: string;
+  claimId: string;
+  status: string;
+  expiresAt: string;
+  verifiedAt?: string;
+  completedAt?: string;
 }
 
 export const PURCHASED_MAINTENANCE_PLAN_STATUSES = [
@@ -718,6 +738,10 @@ export interface AfterSalesClaimsServiceClient {
     request: ClaimActorRequest,
     metadata?: Metadata,
   ): Observable<OwnClaimHandbackSession>;
+  getClaimHandbackSession(
+    request: ClaimActorRequest,
+    metadata?: Metadata,
+  ): Observable<StaffClaimHandbackSession>;
 
   getClaimMaintenanceEligibility(
     request: GetClaimMaintenanceEligibilityRequest,

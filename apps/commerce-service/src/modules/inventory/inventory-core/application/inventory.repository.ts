@@ -1,6 +1,8 @@
 import type { MaterialAllocationProof } from '@app/contracts';
 import type {
   AllocateProductionMaterialsRequest,
+  PreviewProductionMaterialsRequest,
+  ProductionMaterialPreview,
   ClaimCertifiedStoneDecision,
   ConsumeProductionMaterialsRequest,
   ProductionMaterialAllocations,
@@ -88,6 +90,10 @@ export interface InventoryRepository {
     gemstoneOptionIds: string[];
   }): Promise<AvailableStock>;
 
+  /** Read-only twin of `allocateProductionMaterials` for a new original Work Order. */
+  previewProductionMaterials(
+    request: PreviewProductionMaterialsRequest,
+  ): Promise<ProductionMaterialPreview>;
   allocateProductionMaterials(
     request: AllocateProductionMaterialsRequest,
     actorId: string,

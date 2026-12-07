@@ -6,7 +6,10 @@ import {
   ApiResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
-import { TemplateResponseDto } from '../../browse/dto/catalog-response.dto';
+import {
+  AdminTemplateDetailResponseDto,
+  TemplateResponseDto,
+} from '../../browse/dto/catalog-response.dto';
 
 export function ApiListAdminTemplatesDocs() {
   return applyDecorators(
@@ -34,12 +37,13 @@ export function ApiGetAdminTemplateDocs() {
     ApiBearerAuth(),
     ApiOperation({
       summary: 'Get a ring template in any status',
-      description: 'Requires CATALOG_TEMPLATE_MANAGE.',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. Includes `variants` in every status (ACTIVE and inactive).',
     }),
     ApiParam({ name: 'templateId', description: 'Template UUID' }),
     ApiSuccessResponse({
-      type: TemplateResponseDto,
-      description: 'Ring template details',
+      type: AdminTemplateDetailResponseDto,
+      description: 'Ring template details with its variants in every status',
     }),
     ApiResponse({
       status: 403,

@@ -8,6 +8,7 @@ import {
   CONSENT_REPOSITORY,
 } from './application/consent.repository';
 import { ListConsentsUseCase } from './application/list-consents.use-case';
+import { ListActiveOrderConsentsUseCase } from './application/list-active-order-consents.use-case';
 import { RevokeConsentUseCase } from './application/revoke-consent.use-case';
 import { PrismaConsentRepository } from './infrastructure/prisma-consent.repository';
 import { ConsentGrpcController } from './presentation/consent.grpc.controller';
@@ -18,6 +19,7 @@ import { ConsentGrpcController } from './presentation/consent.grpc.controller';
   providers: [
     AcceptConsentUseCase,
     ListConsentsUseCase,
+    ListActiveOrderConsentsUseCase,
     RevokeConsentUseCase,
     { provide: CONSENT_REPOSITORY, useClass: PrismaConsentRepository },
     {

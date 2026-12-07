@@ -95,8 +95,9 @@ function isEligibleReceipt<T extends ReceiptEligibility>(
   return (
     Boolean(payment.order_id) &&
     payment.claim_id === null &&
-    payment.provider === 'PAYOS' &&
-    payment.payment_method === 'PAYOS' &&
+    ((payment.provider === 'PAYOS' && payment.payment_method === 'PAYOS') ||
+      // G10.2: Store cash has no provider and gets the same receipt and invoice.
+      (payment.provider === null && payment.payment_method === 'STORE_CASH')) &&
     payment.transaction_type === 'PAYMENT' &&
     payment.status === 'SUCCEEDED' &&
     payment.amount.gt(0) &&

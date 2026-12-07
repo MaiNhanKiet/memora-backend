@@ -20,6 +20,8 @@ export interface ClaimHandbackSession {
   readonly nonce: string;
   readonly tokenHash: string;
   readonly verifiedAt?: Date;
+  /** Set only by `findLatestSession`, from the handback handover record. */
+  readonly completedAt?: Date;
 }
 
 export interface ClaimHandbackReceipt {
@@ -43,6 +45,8 @@ export interface ClaimHandbackRepository {
   ): Promise<ClaimHandbackSession>;
   /** The active (CREATED and unexpired, or VERIFIED) session of the claim, or null. */
   findActiveSession(claimId: string): Promise<ClaimHandbackSession | null>;
+  /** The most recent session of the claim in any status, or null. */
+  findLatestSession(claimId: string): Promise<ClaimHandbackSession | null>;
   verify(
     session: ClaimHandbackSession,
     verifierId: string,

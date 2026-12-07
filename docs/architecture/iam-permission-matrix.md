@@ -57,6 +57,15 @@ v1.1 adds `CUSTOMER` → `CONSENT_MANAGE_OWN` and `CUSTOMER` → `DESIGN_CHANGE_
 
 `ORDER_READ_OPERATIONS`, `ORDER_MANAGE_OPERATIONS`, `CLAIM_SERVICE_QUOTE_MANAGE`, `RECIPIENT_VERIFY`, and `HANDOVER_RECORD` are granted to more than one role (58 mappings of 53 distinct codes).
 
+## Role assignment policy
+
+Decided 2026-12-07 (G02c). Enforced in `apps/iam-service/src/application/admin/user-role-admin.service.ts` and `iam-admin-policy.service.ts`, whoever holds `IAM_USER_ROLE_ASSIGN` (or the revoke permission):
+
+- Only a caller with an active `ADMIN` role may assign or revoke `ADMIN` (403 `ADMIN_ROLE_REQUIRED`).
+- `CUSTOMER` is never assigned or revoked by hand. It comes from registration (403 `CUSTOMER_ROLE_NOT_MANUAL`).
+- A caller cannot revoke a role of their own account (403 `CANNOT_REVOKE_OWN_ROLE`).
+- The system always keeps at least one active `ADMIN`. Revoking the `ADMIN` role of, or deactivating, the last active ADMIN is refused (409 `LAST_ACTIVE_ADMIN`). The check runs under the same advisory lock as before, so two concurrent requests cannot both pass.
+
 ## Permission catalog (53)
 
 The **Business source** column cites the legacy six-flow numbering (for example `MF05-15`, `MF06-02`) used when RBAC v1 was approved. Map it to the current MF01–MF04 with [memora-backend-4-service.md](memora-backend-4-service.md) section 4.0. The citations are kept as recorded.

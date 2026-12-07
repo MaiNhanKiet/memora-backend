@@ -45,6 +45,7 @@ const MAX_NOTE = 1000;
 const MAX_CHANGES_JSON = 20_000;
 
 const SUBMITTED = 'SUBMITTED';
+const APPROVING = 'APPROVING';
 /** D-P-20: a customer edits DRAFT / READY_FOR_REVIEW / CHANGES_REQUESTED directly; only these need a request. */
 const REQUESTABLE_STATUSES: readonly string[] = [
   'SUBMITTED',
@@ -180,12 +181,15 @@ export class ListChangeRequestsUseCase {
 }
 
 /**
- * PERSO-025. Only SUBMITTED can be decided. APPROVE creates version N+1 in Commerce
- * (`CreateRingItemVersionFromCurrent`, itself idempotent) and then marks the request APPLIED
- * with that version id; REJECT (note required) marks it REJECTED. The status change is a
- * compare-and-set on SUBMITTED. Repeating the same decision returns the stored state; the other
- * decision on a decided request is CHANGE_REQUEST_ALREADY_DECIDED. A base version that is no
- * longer current in Commerce is CHANGE_REQUEST_STALE (the Manager can still reject).
+ * PERSO-025. Only SUBMITTED can be decided. REJECT (note required) is a compare-and-set to
+ * REJECTED. APPROVE (G05.2b) is two steps so no lock is held across the Commerce call: under the
+ * short per-request advisory lock the decision is stored as APPROVING (approver and note, no
+ * version yet); then Commerce `CreateRingItemVersionFromCurrent` (itself idempotent) creates
+ * version N+1 and the request moves to APPLIED with that version id. A retry that finds
+ * APPROVING resumes with the stored approver; any Manager can continue it. Repeating the same
+ * decision returns the stored state; the other decision on a decided or APPROVING request is
+ * CHANGE_REQUEST_ALREADY_DECIDED. A base version that is no longer current in Commerce is
+ * CHANGE_REQUEST_STALE: the request goes back to SUBMITTED so the Manager can still reject.
  */
 @Injectable()
 export class DecideChangeRequestUseCase {
@@ -205,11 +209,12 @@ export class DecideChangeRequestUseCase {
     const decision = parseDecision(request.decision);
     const note = parseNote(decision, request.note);
 
-    // Serialize decisions on this request: the status is re-read after the lock, so a decision
-    // that lost the race sees the winner's result instead of calling Commerce for nothing.
-    return this.repository.runExclusive(id, () =>
+    // Short critical section: the status is re-read after the lock, so a decision that lost the
+    // race sees the winner's result.
+    const step = await this.repository.runExclusive(id, () =>
       this.decideLocked(id, userId, decision, note),
     );
+    return 'done' in step ? step.done : this.finishApproval(step.approving);
   }
 
   private async decideLocked(
@@ -217,7 +222,7 @@ export class DecideChangeRequestUseCase {
     userId: string,
     decision: ChangeRequestDecision,
     note: string | undefined,
-  ): Promise<ChangeRequest> {
+  ): Promise<{ done: ChangeRequest } | { approving: ChangeRequestRecord }> {
     const current = await this.repository.findById(id);
     if (current === undefined) {
       throw changeRequestErrors.notFound(
@@ -225,41 +230,69 @@ export class DecideChangeRequestUseCase {
       );
     }
     const target = TARGET_STATUS[decision];
+    if (decision === 'APPROVE' && current.status === APPROVING) {
+      return { approving: current };
+    }
     if (current.status !== SUBMITTED) {
-      return sameDecisionOrConflict(current, target);
+      return { done: sameDecisionOrConflict(current, target) };
     }
 
-    let createdVersionId: string | undefined;
-    if (decision === 'APPROVE') {
-      // The order may have been locked after the customer submitted.
-      if (await this.repository.hasActiveDesignLock(current.orderId)) {
-        throw changeRequestErrors.conflict(ChangeRequestReason.ORDER_LOCKED);
-      }
-      const outcome = await this.versions.createVersionFromCurrent({
-        ringItemId: current.ringItemId,
-        baseVersionId: current.fromVersionId,
-        changeReason: current.reason,
-        createdByUserId: userId,
+    if (decision === 'REJECT') {
+      const rejected = await this.repository.decide({
+        changeRequestId: id,
+        reviewerUserId: userId,
+        note,
       });
-      if (outcome.kind === 'STALE') {
-        throw changeRequestErrors.conflict(
-          ChangeRequestReason.CHANGE_REQUEST_STALE,
-        );
-      }
-      createdVersionId = outcome.versionId.toLowerCase();
+      return { done: await this.settled(id, rejected, target) };
     }
 
-    const updated = await this.repository.decide({
+    // The order may have been locked after the customer submitted.
+    if (await this.repository.hasActiveDesignLock(current.orderId)) {
+      throw changeRequestErrors.conflict(ChangeRequestReason.ORDER_LOCKED);
+    }
+    const approving = await this.repository.beginApproval({
       changeRequestId: id,
-      status: target,
       reviewerUserId: userId,
       note,
-      createdVersionId,
     });
+    if (approving === undefined) {
+      return { done: await this.settled(id, undefined, target) };
+    }
+    return { approving };
+  }
+
+  /** Runs outside the lock: Commerce is idempotent per request, so concurrent resumes agree. */
+  private async finishApproval(
+    record: ChangeRequestRecord,
+  ): Promise<ChangeRequest> {
+    const outcome = await this.versions.createVersionFromCurrent({
+      ringItemId: record.ringItemId,
+      baseVersionId: record.fromVersionId,
+      changeReason: record.reason,
+      createdByUserId: record.reviewedByUserId ?? '',
+    });
+    if (outcome.kind === 'STALE') {
+      await this.repository.revertApproval(record.changeRequestId);
+      throw changeRequestErrors.conflict(
+        ChangeRequestReason.CHANGE_REQUEST_STALE,
+      );
+    }
+    const applied = await this.repository.completeApproval(
+      record.changeRequestId,
+      outcome.versionId.toLowerCase(),
+    );
+    return this.settled(record.changeRequestId, applied, 'APPLIED');
+  }
+
+  /** The updated row, or after a lost compare-and-set the stored one when it is the same decision. */
+  private async settled(
+    id: string,
+    updated: ChangeRequestRecord | undefined,
+    target: 'APPLIED' | 'REJECTED',
+  ): Promise<ChangeRequest> {
     if (updated !== undefined) {
       return toChangeRequest(updated);
     }
-    // Lost the compare-and-set: somebody decided it between the read and the write.
     const decided = await this.repository.findById(id);
     if (decided === undefined) {
       throw changeRequestErrors.notFound(

@@ -27,6 +27,8 @@ import type {
   CancelOrderResponse,
   RequestOrderCancellationRequest,
   DecideOrderCancellationRequest,
+  GetOrderCancellationRequest,
+  RecordStoreCashPaymentRequest,
   CompleteOrderAfterHandoverRequest,
   GetOrderDeliveryContextRequest,
   GetPickupOrderContextRequest,
@@ -92,6 +94,7 @@ import type {
   UpdateOrderStatusRequest,
   UpdateOrderStatusResponse,
 } from '@app/contracts';
+import { RecordStoreCashPaymentUseCase } from '../application/store-cash-payment.use-cases';
 import { ProductionAuthorizationUseCases } from '../application/production-authorization.use-cases';
 import { CreateRingItemVersionFromCurrentUseCase } from '../application/create-ring-item-version-from-current.use-case';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
@@ -175,6 +178,7 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly getOrderPersonalizationContextUseCase: GetOrderPersonalizationContextUseCase,
     private readonly cancelOrderUseCase: CancelOrderUseCase,
     private readonly cancellation: OrderCancellationUseCases,
+    private readonly storeCash: RecordStoreCashPaymentUseCase,
     private readonly createFinalQuoteUseCase: CreateFinalQuoteUseCase,
     private readonly updateFinalQuoteUseCase: UpdateFinalQuoteUseCase,
     private readonly publishFinalQuoteUseCase: PublishFinalQuoteUseCase,
@@ -358,6 +362,16 @@ export class OrderingGrpcController implements OrderingServiceHandler {
   @GrpcMethod('OrderingService', 'DecideOrderCancellation')
   decideOrderCancellation(request: DecideOrderCancellationRequest) {
     return this.cancellation.decide(request);
+  }
+
+  @GrpcMethod('OrderingService', 'GetOrderCancellation')
+  getOrderCancellation(request: GetOrderCancellationRequest) {
+    return this.cancellation.read(request);
+  }
+
+  @GrpcMethod('OrderingService', 'RecordStoreCashPayment')
+  recordStoreCashPayment(request: RecordStoreCashPaymentRequest) {
+    return this.storeCash.execute(request);
   }
 
   @GrpcMethod('OrderingService', 'CancelOrder')

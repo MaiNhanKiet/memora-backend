@@ -16,6 +16,7 @@ import {
   CancelledClaimDto,
   ClaimHandbackSessionDto,
   OwnClaimHandbackSessionDto,
+  StaffClaimHandbackSessionDto,
   ClosedClaimDto,
   ClaimEligibilityDto,
   ClaimEvidenceReceiptDto,
@@ -352,6 +353,18 @@ export const ApiCreateClaimHandbackSession = () =>
         'the verify and complete routes (FULFI-003 and FULFI-004, ringItemIds = the claim ring) handle this session type. ' +
         'Completing creates a RING_ITEM handover record, a RETURNED_TO_CUSTOMER custody event, and never touches the sales order. ' +
         'An active session of the claim is returned again.',
+    },
+  );
+export const ApiGetClaimHandbackSession = () =>
+  claimDocs(
+    '[AFTER-024] Staff read of the latest handback session of a claim',
+    StaffClaimHandbackSessionDto,
+    200,
+    {
+      resource: true,
+      description:
+        'Needs PICKUP_HANDOVER. Returns the latest session in any status (CREATED, VERIFIED, COMPLETED or EXPIRED) with expiresAt, verifiedAt and completedAt. ' +
+        'Never returns the QR token. 404 when the claim has no handback session.',
     },
   );
 export const ApiCloseClaim = () =>

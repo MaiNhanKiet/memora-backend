@@ -102,6 +102,15 @@ export class PrismaConsentRepository implements ConsentRepository {
     return rows.map(toRecord);
   }
 
+  async listActiveByOrder(orderId: string): Promise<ConsentRecord[]> {
+    const rows = await this.prisma.consents.findMany({
+      where: { order_id: orderId, status: 'ACCEPTED' },
+      orderBy: [{ accepted_at: 'desc' }, { created_at: 'desc' }],
+      include: WITH_ITEMS,
+    });
+    return rows.map(toRecord);
+  }
+
   async findByIdForCustomer(
     consentId: string,
     orderId: string,

@@ -8,6 +8,7 @@ import {
   type AssignWorkOrderRequest,
   type AuthorizeLaserExecutionRequest,
   type ListWorkOrderPlanningOptionsRequest,
+  type PreviewWorkOrderRequest,
   type RecordLaserExecutionRequest,
   type GetMaterialAllocationProofRequest,
   type ListAssignedWorkOrdersRequest,
@@ -57,6 +58,12 @@ export class WorkOrdersGrpcController implements WorkOrdersServiceHandler {
       requireUserActor(parseVerifiedActor(request.actor)).userId,
     );
   }
+  @GrpcMethod(WORK_ORDERS_SERVICE_NAME, 'PreviewWorkOrder')
+  previewWorkOrder(request: PreviewWorkOrderRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.planning.preview(request);
+  }
+
   @GrpcMethod(WORK_ORDERS_SERVICE_NAME, 'GetMaterialAllocationProof')
   getMaterialAllocationProof(request: GetMaterialAllocationProofRequest) {
     return this.planning.getMaterialAllocationProof(request.attemptId);

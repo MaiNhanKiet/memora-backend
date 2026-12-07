@@ -271,8 +271,18 @@ export class PrismaOrderingRepository implements OrderingRepository {
     return this.quotes.confirmFinalQuote(orderId, quoteId, customerIdentityId);
   }
 
-  rejectFinalQuote(orderId: string, quoteId: string): Promise<string> {
-    return this.quotes.rejectFinalQuote(orderId, quoteId);
+  rejectFinalQuote(
+    orderId: string,
+    quoteId: string,
+    reason: string,
+    customerIdentityId: string,
+  ): Promise<string> {
+    return this.quotes.rejectFinalQuote(
+      orderId,
+      quoteId,
+      reason,
+      customerIdentityId,
+    );
   }
 
   findFinalConfirmations(

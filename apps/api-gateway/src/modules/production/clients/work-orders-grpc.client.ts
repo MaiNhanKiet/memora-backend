@@ -6,6 +6,7 @@ import {
   type WorkOrdersServiceClient,
   type CreateWorkOrderRequest,
   type ListWorkOrderPlanningOptionsRequest,
+  type PreviewWorkOrderRequest,
   type AuthorizeLaserExecutionRequest,
   type RecordLaserExecutionRequest,
   type AssignWorkOrderRequest,
@@ -55,6 +56,12 @@ export class WorkOrdersGrpcClient
   recordLaserExecution(request: RecordLaserExecutionRequest) {
     return this.unary((metadata) =>
       this.service.recordLaserExecution(request, metadata),
+    );
+  }
+
+  previewWorkOrder(request: PreviewWorkOrderRequest) {
+    return this.unary((metadata) =>
+      this.service.previewWorkOrder(request, metadata),
     );
   }
 

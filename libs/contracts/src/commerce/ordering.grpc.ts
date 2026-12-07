@@ -569,6 +569,14 @@ export interface FullQuoteDetail {
   issuedAt?: string;
   acceptedAt?: string;
   revision?: string;
+  rejectionReason?: string;
+  rejectedAt?: string;
+  rejectedByCustomerIdentityId?: string;
+  /** Current claim service quote only (G11.4a). */
+  paidAmount?: number;
+  carriedOverAmount?: number;
+  amountDue?: number;
+  pendingRefundAmount?: number;
 }
 
 export interface ListOrderQuotesResponse {
@@ -710,6 +718,12 @@ export interface FinalConfirmationDetail {
 export interface GetOrderFinalConfirmationsResponse {
   orderId: string;
   confirmations: FinalConfirmationDetail[];
+  productionBlock?: ProductionBlock;
+}
+
+export interface ProductionBlock {
+  reason: 'CONFLICT' | 'RETRYING';
+  code: string;
 }
 
 export interface ListOrderPaymentsRequest {
@@ -1057,6 +1071,12 @@ export interface OrderingServiceHandler {
   decideOrderCancellation(
     request: DecideOrderCancellationRequest,
   ): Promise<OrderCancellationSummary>;
+  getOrderCancellation(
+    request: GetOrderCancellationRequest,
+  ): Promise<OrderCancellationDetail>;
+  recordStoreCashPayment(
+    request: RecordStoreCashPaymentRequest,
+  ): Promise<StoreCashPaymentResponse>;
   createFinalQuote(request: CreateFinalQuoteRequest): Promise<FullQuoteDetail>;
   updateFinalQuote(request: UpdateFinalQuoteRequest): Promise<FullQuoteDetail>;
   publishFinalQuote(
@@ -1300,6 +1320,14 @@ export interface CommerceOrderingServiceClient {
     request: DecideOrderCancellationRequest,
     metadata?: Metadata,
   ): Observable<OrderCancellationSummary>;
+  getOrderCancellation(
+    request: GetOrderCancellationRequest,
+    metadata?: Metadata,
+  ): Observable<OrderCancellationDetail>;
+  recordStoreCashPayment(
+    request: RecordStoreCashPaymentRequest,
+    metadata?: Metadata,
+  ): Observable<StoreCashPaymentResponse>;
   cancelOrder(
     request: CancelOrderRequest,
     metadata?: Metadata,
@@ -1391,6 +1419,37 @@ export interface DecideOrderCancellationRequest {
   reason: string;
   approvedCost?: number;
   costEvidence?: string;
+}
+export interface GetOrderCancellationRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
+}
+/** Staff read of a cancellation request (G07). */
+export interface OrderCancellationDetail {
+  summary: OrderCancellationSummary;
+  step: string;
+  approvedCost?: number;
+  lastError?: string;
+  lastErrorAt?: string;
+}
+/** G10.2: Store cash for an All-NONE PICKUP order. */
+export interface RecordStoreCashPaymentRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
+  amount: number;
+  note?: string;
+}
+export interface StoreCashPaymentResponse {
+  transactionId: string;
+  orderId: string;
+  paymentStage: string;
+  amount: number;
+  currency: string;
+  status: string;
+  completedAt: string;
+  amountDueAfter: number;
 }
 export interface OrderCancellationSummary {
   requestId: string;

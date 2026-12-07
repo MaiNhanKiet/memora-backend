@@ -32,6 +32,8 @@ export interface TemplateResponse {
   status: string;
   createdAt: string;
   updatedAt: string;
+  /** Admin detail only: variants of every status. */
+  variants?: TemplateVariantResponse[];
 }
 
 export interface ListTemplatesResponse {

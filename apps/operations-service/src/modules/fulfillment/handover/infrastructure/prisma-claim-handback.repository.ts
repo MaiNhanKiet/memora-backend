@@ -61,6 +61,24 @@ export class PrismaClaimHandbackRepository implements ClaimHandbackRepository {
     return row ? this.toSession(row) : null;
   }
 
+  async findLatestSession(
+    claimId: string,
+  ): Promise<ClaimHandbackSession | null> {
+    const row = await this.prisma.handover_sessions.findFirst({
+      where: { claim_id: claimId, handover_type: TYPE },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    });
+    if (!row) return null;
+    const record =
+      row.status === 'COMPLETED'
+        ? await this.prisma.handover_records.findFirst({
+            where: { handover_session_id: row.id },
+            select: { completed_at: true },
+          })
+        : null;
+    return { ...this.toSession(row), completedAt: record?.completed_at };
+  }
+
   create(
     session: ClaimHandbackSession,
     recipientName: string,

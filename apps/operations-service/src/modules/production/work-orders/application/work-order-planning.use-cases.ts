@@ -12,6 +12,8 @@ import type {
   AssignWorkOrderRequest,
   ListAssignedWorkOrdersRequest,
   ListWorkOrderPlanningOptionsRequest,
+  PreviewWorkOrderRequest,
+  WorkOrderPreview,
   ProductionOrderRing,
   PostScrapAllocation,
   ProductionMaterialAllocation,
@@ -66,7 +68,21 @@ export class WorkOrderPlanningUseCases {
     const { orderId, ringItemId, routeId, actor } = request;
     if (![orderId, ringItemId, routeId].every((id) => isUUID(id)))
       throw new BadRequestException('Invalid Work Order inputs');
+    if (
+      (request.requestId !== undefined && !isUUID(request.requestId, '4')) ||
+      (request.expectedRouteVersion !== undefined &&
+        (!Number.isInteger(request.expectedRouteVersion) ||
+          request.expectedRouteVersion < 1))
+    )
+      throw new BadRequestException('Invalid Work Order request controls');
     if (request.claimId !== undefined) {
+      if (
+        request.requestId !== undefined ||
+        request.expectedRouteVersion !== undefined
+      )
+        throw new BadRequestException(
+          'requestId and expectedRouteVersion apply to the original Work Order only',
+        );
       if (!isUUID(request.claimId))
         throw new BadRequestException('Invalid claim identifier');
       const claim = await this.claims.getContext(request.claimId);
@@ -164,8 +180,74 @@ export class WorkOrderPlanningUseCases {
             ),
           }
         : undefined,
+      request.expectedRouteVersion,
     );
-    return this.allocateAndPlan(input, actor, managerId);
+    return this.allocateAndPlan(
+      { ...input, workOrderId: request.requestId?.toLowerCase() },
+      actor,
+      managerId,
+    );
+  }
+
+  /**
+   * G08.1a. Read-only: what `create` would use now. The route version goes back as
+   * `expectedRouteVersion`; the system still picks the lots, this only shows them.
+   */
+  async preview(request: PreviewWorkOrderRequest): Promise<WorkOrderPreview> {
+    const { orderId, ringItemId, routeId } = request;
+    if (![orderId, ringItemId, routeId].every((id) => isUUID(id)))
+      throw new BadRequestException('Invalid Work Order preview inputs');
+    const context = await this.orders.getProductionContext(orderId);
+    const ring = context.items?.find((item) => item.ringItemId === ringItemId);
+    if (
+      !ring ||
+      !['PRODUCTION_AUTHORIZED', 'IN_PRODUCTION'].includes(context.status)
+    ) {
+      throw new ConflictException(
+        'Order must be authorized before creating a Work Order',
+      );
+    }
+    const locked = await this.engraving.getLockedEngravingAsset({
+      orderId,
+      ringItemId,
+      ringItemVersionId: ring.ringItemVersionId,
+    });
+    const plan = await this.workOrders.previewPrepare(
+      orderId,
+      context.finalConfirmationId,
+      ring,
+      routeId,
+      locked.kind === 'ENGRAVED',
+    );
+    const materials = plan.existingWorkOrderId
+      ? undefined
+      : await this.materials.preview({
+          actor: request.actor,
+          orderId,
+          ringItemId,
+          ringItemVersionId: ring.ringItemVersionId,
+        });
+    return {
+      orderId,
+      ringItemId,
+      ringItemVersionId: ring.ringItemVersionId,
+      routeId,
+      routeVersion: plan.routeVersion,
+      lockId: plan.lockId,
+      finalConfirmationId: context.finalConfirmationId,
+      steps: plan.steps.map((step) => ({
+        code: step.code,
+        name: step.name,
+        sequenceNo: step.sequenceNo,
+        requiredSkills: step.requiredSkills,
+        depthMeasurementRequired: step.laser?.depthMeasurementRequired,
+      })),
+      lots: materials?.lots ?? [],
+      certifiedGemstoneIds: materials?.certifiedGemstoneIds ?? [],
+      shortages: materials?.shortages ?? [],
+      certifiedReady: materials?.certifiedReady ?? true,
+      existingWorkOrderId: plan.existingWorkOrderId,
+    };
   }
 
   prepareRemake(

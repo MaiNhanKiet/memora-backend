@@ -90,8 +90,30 @@ export class ReadProductionLockUseCase {
     requireCustomerIdentity(parseVerifiedActor(request.actor));
     if (!isUUID(request.orderId))
       throw new BadRequestException('Invalid order id');
-    const confirmations = await this.confirmations.list(request);
-    const lock = await this.repository.readActive(request.orderId);
+    const { confirmations, productionBlock } =
+      await this.confirmations.list(request);
+    let lock: Awaited<ReturnType<ProductionLockRepository['readActive']>>;
+    try {
+      lock = await this.repository.readActive(request.orderId);
+    } catch (error: unknown) {
+      const active = confirmations.find(({ status }) => status === 'ACTIVE');
+      if (error instanceof NotFoundException && active && productionBlock) {
+        // Confirmed but not locked yet (G06.3a): say why instead of a bare 404.
+        return {
+          orderId: request.orderId,
+          lockId: '',
+          lockVersion: 0,
+          status: 'NOT_LOCKED',
+          lockedAt: '',
+          finalConfirmationId: active.id,
+          quoteId: active.quoteId,
+          items: [],
+          blockedReason: productionBlock.reason,
+          blockedCode: productionBlock.code,
+        };
+      }
+      throw error;
+    }
     const confirmation = confirmations.find(
       ({ id, status }) =>
         id === lock.finalConfirmationId && status === 'ACTIVE',

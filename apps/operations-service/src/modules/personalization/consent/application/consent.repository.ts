@@ -44,6 +44,9 @@ export interface ConsentRepository {
     customerIdentityId: string,
   ): Promise<ConsentRecord[]>;
 
+  /** Staff read: ACCEPTED consents of the order, newest first. */
+  listActiveByOrder(orderId: string): Promise<ConsentRecord[]>;
+
   findByIdForCustomer(
     consentId: string,
     orderId: string,

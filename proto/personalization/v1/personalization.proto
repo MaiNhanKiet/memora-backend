@@ -11,6 +11,8 @@ service ConsentService {
   rpc AcceptConsent (AcceptConsentRequest) returns (Consent);
   rpc ListConsents (ListConsentsRequest) returns (ListConsentsResponse);
   rpc RevokeConsent (RevokeConsentRequest) returns (Consent);
+  // Staff read (G04.2a): ACCEPTED consents of an order. Gateway checks SOURCE_CAPTURE.
+  rpc ListActiveOrderConsents (ListConsentsRequest) returns (ListConsentsResponse);
 }
 
 // Public read (no actor). The versions come from the Operations env; the policy text is kept by the FE per version.

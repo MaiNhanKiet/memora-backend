@@ -7,6 +7,8 @@ import {
 import { randomUUID } from 'node:crypto';
 import type {
   AllocateProductionMaterialsRequest,
+  PreviewProductionMaterialsRequest,
+  ProductionMaterialPreview,
   MaterialAllocationProof,
   CertifiedStoneAllocationProof,
   PostScrapAllocation,
@@ -181,6 +183,129 @@ function toAllocationRecord(a: allocations): AllocationRecord {
 @Injectable()
 export class PrismaInventoryRepository implements InventoryRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  async previewProductionMaterials(
+    request: PreviewProductionMaterialsRequest,
+  ): Promise<ProductionMaterialPreview> {
+    const item = await this.prisma.ring_items.findFirst({
+      where: {
+        id: request.ringItemId,
+        order_id: request.orderId,
+        current_version_id: request.ringItemVersionId,
+        orders: { status: { in: ['PRODUCTION_AUTHORIZED', 'IN_PRODUCTION'] } },
+        final_confirmation_items: {
+          some: {
+            ring_item_version_id: request.ringItemVersionId,
+            final_confirmations: {
+              order_id: request.orderId,
+              status: 'ACTIVE',
+            },
+          },
+        },
+      },
+      include: {
+        ring_item_versions_ring_items_current_version_idToring_item_versions: {
+          include: { ring_item_version_gemstones: true },
+        },
+      },
+    });
+    const version =
+      item?.ring_item_versions_ring_items_current_version_idToring_item_versions;
+    if (!version)
+      throw new ConflictException(
+        'Ring is not authorized for material allocation',
+      );
+    const gems = version.ring_item_version_gemstones;
+    const certifiedIds = gems.flatMap((gem) =>
+      gem.certified_gemstone_id ? [gem.certified_gemstone_id] : [],
+    );
+    const ordinary = new Map<string, number>();
+    for (const gem of gems) {
+      if (!gem.certified_gemstone_id)
+        ordinary.set(
+          gem.gemstone_option_id,
+          (ordinary.get(gem.gemstone_option_id) ?? 0) + 1,
+        );
+    }
+    const reserved = certifiedIds.length
+      ? await this.prisma.allocations.findMany({
+          where: {
+            ring_item_id: request.ringItemId,
+            certified_gemstone_id: { in: certifiedIds },
+            status: 'RESERVED',
+            production_attempt_id: null,
+            expires_at: null,
+            certified_gemstones: { status: 'RESERVED' },
+          },
+          select: { certified_gemstone_id: true },
+        })
+      : [];
+    const lots = await this.prisma.stock_lots.findMany({
+      where: {
+        status: 'ACTIVE',
+        OR: [
+          { template_variant_id: version.template_variant_id },
+          { gemstone_option_id: { in: [...ordinary.keys()] } },
+        ],
+      },
+      orderBy: [{ received_at: 'asc' }, { id: 'asc' }],
+    });
+    // Same requirements and same first-received-first order as the allocation.
+    const picked: ProductionMaterialPreview['lots'] = [];
+    const shortages: ProductionMaterialPreview['shortages'] = [];
+    const requirements = [
+      {
+        variant: version.template_variant_id,
+        option: null,
+        quantity: 1,
+        kind: 'RING_BLANK',
+        reference: version.template_variant_id,
+      },
+      ...[...ordinary].map(([option, quantity]) => ({
+        variant: null,
+        option,
+        quantity,
+        kind: 'GEMSTONE',
+        reference: option,
+      })),
+    ];
+    for (const requirement of requirements) {
+      let remaining = requirement.quantity;
+      for (const lot of lots.filter(
+        (row) =>
+          row.template_variant_id === requirement.variant &&
+          row.gemstone_option_id === requirement.option,
+      )) {
+        const quantity = Math.min(
+          remaining,
+          lot.quantity_on_hand - lot.quantity_reserved,
+        );
+        if (quantity <= 0) continue;
+        picked.push({
+          stockLotId: lot.id,
+          stockCode: lot.stock_code,
+          kind: lot.stock_type,
+          quantity,
+        });
+        remaining -= quantity;
+        if (!remaining) break;
+      }
+      if (remaining)
+        shortages.push({
+          kind: requirement.kind,
+          referenceId: requirement.reference,
+          missing: remaining,
+        });
+    }
+    return {
+      lots: picked,
+      certifiedGemstoneIds: reserved.flatMap((row) =>
+        row.certified_gemstone_id ? [row.certified_gemstone_id] : [],
+      ),
+      shortages,
+      certifiedReady: reserved.length === certifiedIds.length,
+    };
+  }
 
   allocateProductionMaterials(
     request: AllocateProductionMaterialsRequest,

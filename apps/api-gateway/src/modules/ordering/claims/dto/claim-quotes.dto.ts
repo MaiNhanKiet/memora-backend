@@ -71,6 +71,30 @@ export class ClaimQuoteSummaryDto {
   @ApiProperty({ description: 'Created timestamp ISO' })
   createdAt!: string;
 
+  @ApiPropertyOptional({
+    description:
+      'Current service quote only. Successful PayOS payments of the claim (gross).',
+  })
+  paidAmount?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Current service quote only. Credit paid against earlier quote versions (net of refunds on them) that counts toward this quote.',
+  })
+  carriedOverAmount?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Current service quote only. What a new payment link would charge: total minus (paid minus pending and succeeded refunds), never below 0.',
+  })
+  amountDue?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Current service quote only. Refunds of the service fee that are still PENDING.',
+  })
+  pendingRefundAmount?: number;
+
   @ApiProperty({
     type: [QuoteLineItemDto],
     description: 'Line items of this service quote',

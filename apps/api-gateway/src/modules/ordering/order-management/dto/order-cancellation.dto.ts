@@ -76,3 +76,28 @@ export class OrderCancellationSummaryDto {
   @ApiPropertyOptional()
   refundAmount?: number;
 }
+
+export class OrderCancellationDetailDto extends OrderCancellationSummaryDto {
+  @ApiProperty({
+    enum: [
+      'AWAITING_DECISION',
+      'STOPPING_PRODUCTION',
+      'AWAITING_REFUND',
+      'DONE',
+    ],
+    description:
+      'STOPPING_PRODUCTION: approved and waiting for Operations to stop production; repeat the decision (any Manager) to continue.',
+  })
+  step!: string;
+
+  @ApiPropertyOptional({ description: 'Approved actual cost deducted' })
+  approvedCost?: number;
+
+  @ApiPropertyOptional({
+    description: 'Last Operations or finish error while the request is stuck',
+  })
+  lastError?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  lastErrorAt?: string;
+}
