@@ -148,11 +148,15 @@ export class CreateOrderUseCase {
         (p1 === 'FINGERPRINT' && p2 === 'FINGERPRINT') ||
         (p1 === 'SOUNDWAVE' && p2 === 'SOUNDWAVE')
       ) {
-        resolvedSourcePlanMode =
-          request.sourcePlanMode === 'SHARED' ||
-          request.sourcePlanMode === 'SEPARATE'
-            ? request.sourcePlanMode
-            : 'SHARED';
+        if (
+          request.sourcePlanMode !== 'SHARED' &&
+          request.sourcePlanMode !== 'SEPARATE'
+        ) {
+          throw new BadRequestException(
+            'sourcePlanMode (SHARED or SEPARATE) is required when both rings use the same personalization package',
+          );
+        }
+        resolvedSourcePlanMode = request.sourcePlanMode;
       }
     }
 

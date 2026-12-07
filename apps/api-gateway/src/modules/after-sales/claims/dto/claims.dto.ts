@@ -23,11 +23,11 @@ import {
   CLAIM_EVIDENCE_MAX_BYTES,
   CLAIM_EVIDENCE_MAX_UPLOADS,
   CLAIM_STATUSES,
-  CLAIM_TRIAGE_STATUSES,
+  CLAIM_QUEUE_FILTER_STATUSES,
   PHYSICAL_CLAIM_TYPES,
   type ClaimEvidenceContentType,
   type ClaimStatus,
-  type ClaimTriageStatus,
+  type ClaimQueueFilterStatus,
   type PhysicalClaimType,
 } from '@app/contracts';
 
@@ -161,10 +161,14 @@ export class ListOwnClaimsQueryDto extends ClaimPageQueryDto {
 }
 
 export class ListClaimQueueQueryDto extends ClaimPageQueryDto {
-  @ApiPropertyOptional({ enum: CLAIM_TRIAGE_STATUSES })
+  @ApiPropertyOptional({
+    enum: CLAIM_QUEUE_FILTER_STATUSES,
+    description:
+      'Without it the list shows the triage queue statuses only; pass RESOLUTION_IN_PROGRESS or READY_FOR_RETURN to see claims already past triage',
+  })
   @ValidateIf((_dto, value: unknown) => value !== undefined)
-  @IsIn(CLAIM_TRIAGE_STATUSES)
-  status?: ClaimTriageStatus;
+  @IsIn(CLAIM_QUEUE_FILTER_STATUSES)
+  status?: ClaimQueueFilterStatus;
 
   @ApiPropertyOptional({ enum: PHYSICAL_CLAIM_TYPES })
   @ValidateIf((_dto, value: unknown) => value !== undefined)

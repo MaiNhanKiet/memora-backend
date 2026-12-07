@@ -59,6 +59,8 @@ export interface CaptureSession {
   sourceStatus?: string;
   /** Set only when the processing failed. */
   sourceFailureCode?: string;
+  /** Set only by NextCaptureAttempt: false when the device command was not published. */
+  commandDelivered?: boolean;
   attempts: CaptureAttemptSummary[];
 }
 

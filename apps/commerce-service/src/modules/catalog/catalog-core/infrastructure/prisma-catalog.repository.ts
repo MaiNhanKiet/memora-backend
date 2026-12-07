@@ -8,6 +8,7 @@ import type {
   template_compatibilities,
   template_variants,
 } from '../../../../../generated/prisma/client';
+import { activeAt } from '../../../shared/pricing/infrastructure/active-prices';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
   CatalogRepository,
@@ -209,9 +210,21 @@ export class PrismaCatalogRepository implements CatalogRepository {
     return toTemplateRecord(row);
   }
 
-  countVariantsForTemplate(templateId: string): Promise<number> {
+  countSellableVariantsForTemplate(
+    templateId: string,
+    at: Date,
+  ): Promise<number> {
     return this.prisma.template_variants.count({
-      where: { ring_template_id: templateId },
+      where: {
+        ring_template_id: templateId,
+        status: 'ACTIVE',
+        materials: { status: 'ACTIVE' },
+        price_items: {
+          status: 'ACTIVE',
+          price_type: 'RING_BLANK',
+          price_versions: { ...activeAt(at), currency: 'VND' },
+        },
+      },
     });
   }
 

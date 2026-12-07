@@ -1,30 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import {
-  IsArray,
-  IsBoolean,
-  IsInt,
-  IsNumber,
-  IsOptional,
-  IsString,
-  IsUUID,
-  ValidateNested,
-} from 'class-validator';
+import { IsBoolean, IsNumber, IsOptional, IsString } from 'class-validator';
 
-export class RingItemGemstoneInputDto {
-  @ApiProperty({ description: 'Gemstone Group UUID' })
-  @IsUUID('4')
-  gemstoneGroupId!: string;
-
-  @ApiProperty({ description: 'Selected Gemstone Option UUID' })
-  @IsUUID('4')
-  gemstoneOptionId!: string;
-
-  @ApiProperty({ description: 'Slot index in ring' })
-  @IsInt()
-  slotNumber!: number;
-}
-
+/**
+ * ORDER-009 body. Gemstones cannot change here: after ordering, a gemstone
+ * change goes through a design change request (MF02-AF02), so this body
+ * carries no gemstoneSelections and a request that sends it is rejected (400).
+ */
 export class UpdateCurrentRingItemVersionBodyDto {
   @ApiPropertyOptional({
     description: 'Updated target size in scale',
@@ -50,16 +32,6 @@ export class UpdateCurrentRingItemVersionBodyDto {
   @IsOptional()
   @IsBoolean()
   memoryEnabled?: boolean;
-
-  @ApiPropertyOptional({
-    description: 'Updated gemstone selections',
-    type: [RingItemGemstoneInputDto],
-  })
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => RingItemGemstoneInputDto)
-  gemstoneSelections?: RingItemGemstoneInputDto[];
 }
 
 export class RingItemVersionSummaryDto {

@@ -83,6 +83,7 @@ export async function verifyFinalQuoteCatalogLines(
         gemstoneOptionIds,
       },
       at,
+      { allowInactiveTemplate: true },
     );
     expected.push({
       ringItemId: ring.id,

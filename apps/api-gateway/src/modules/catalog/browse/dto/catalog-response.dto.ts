@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class TemplateResponseDto {
   @ApiProperty({ example: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
@@ -56,8 +56,24 @@ export class MaterialResponseDto {
   @ApiProperty({ example: 'GOLD' })
   metalType!: string;
 
-  @ApiProperty({ example: 18 })
+  @ApiProperty({
+    example: 75,
+    description:
+      'Legacy rounded purity (integer). Prefer purityPercent, which is the stored decimal value.',
+  })
   purityKarat!: number;
+
+  @ApiPropertyOptional({
+    example: 58.5,
+    description: 'Purity as stored, in percent (decimal, not rounded)',
+  })
+  purityPercent?: number;
+
+  @ApiPropertyOptional({
+    example: 'YELLOW',
+    description: 'Material color as stored',
+  })
+  color?: string;
 
   @ApiProperty({ example: 15.58 })
   densityGCm3!: number;

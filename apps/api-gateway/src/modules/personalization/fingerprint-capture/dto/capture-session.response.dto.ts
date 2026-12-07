@@ -100,3 +100,11 @@ export class CaptureSessionResponseDto {
   @ApiProperty({ type: [CaptureAttemptResponseDto] })
   attempts!: CaptureAttemptResponseDto[];
 }
+
+export class NextCaptureAttemptResponseDto extends CaptureSessionResponseDto {
+  @ApiProperty({
+    description:
+      'false when the next-attempt command could not be published to the device (the session state is valid; call again or check the device). true when it was published',
+  })
+  commandDelivered!: boolean;
+}

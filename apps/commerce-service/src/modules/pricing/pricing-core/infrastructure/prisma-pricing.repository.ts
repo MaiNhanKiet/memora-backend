@@ -124,7 +124,12 @@ export function findActiveMaintenancePlanPriceVersion(
 }
 
 class PrismaPricingEstimateReader implements PricingEstimateReader {
-  constructor(private readonly db: Prisma.TransactionClient) {}
+  constructor(
+    private readonly db: Prisma.TransactionClient,
+    // Final Quote prices an order that already exists, so its template may
+    // have been archived since. New estimates keep requiring an ACTIVE one.
+    private readonly allowInactiveTemplate = false,
+  ) {}
 
   validateGemstoneSelections(
     variantId: string,
@@ -138,7 +143,9 @@ class PrismaPricingEstimateReader implements PricingEstimateReader {
     const row = await this.db.template_variants.findFirst({
       where: {
         id,
-        ring_templates: { status: 'ACTIVE' },
+        ...(this.allowInactiveTemplate
+          ? {}
+          : { ring_templates: { status: 'ACTIVE' } }),
         materials: { status: 'ACTIVE' },
       },
     });
@@ -238,9 +245,10 @@ export function estimatePriceInTransaction(
   tx: Prisma.TransactionClient,
   request: EstimatePriceRequest,
   at: Date,
+  options: { allowInactiveTemplate?: boolean } = {},
 ) {
   const estimatePrice = new EstimatePriceUseCase(
-    new PrismaPricingEstimateReader(tx),
+    new PrismaPricingEstimateReader(tx, options.allowInactiveTemplate === true),
   );
   return estimatePrice.snapshot(request, at);
 }

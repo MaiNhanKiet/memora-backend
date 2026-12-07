@@ -110,6 +110,10 @@ message ActivateMemoryAfterHandoverRequest {
 
 message ActivateMemoryAfterHandoverResponse {
   bool activated = 1;
+  // Set when activated is false: MEMORY_NOT_ENABLED (ring has no Memory) or
+  // CARD_NOT_PENDING (card was already disabled or revoked). Both are final.
+  // A not-yet-COMPLETED order is not a reply: it is a 409 the worker retries.
+  optional string reason = 2;
 }
 
 message GetCardByRingItemIdRequest {

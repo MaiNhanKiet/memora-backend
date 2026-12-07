@@ -54,6 +54,18 @@ export const CLAIM_TRIAGE_STATUSES = [
 ] as const;
 export type ClaimTriageStatus = (typeof CLAIM_TRIAGE_STATUSES)[number];
 
+/**
+ * Statuses the admin claim list accepts as a filter: the queue statuses plus the open
+ * post-triage ones. Without a filter the list still shows only CLAIM_TRIAGE_STATUSES.
+ */
+export const CLAIM_QUEUE_FILTER_STATUSES = [
+  ...CLAIM_TRIAGE_STATUSES,
+  'RESOLUTION_IN_PROGRESS',
+  'READY_FOR_RETURN',
+] as const;
+export type ClaimQueueFilterStatus =
+  (typeof CLAIM_QUEUE_FILTER_STATUSES)[number];
+
 export const CLAIM_STATUSES = [
   'DRAFT',
   ...CLAIM_TRIAGE_STATUSES,
@@ -220,7 +232,7 @@ export interface AddOwnClaimEvidenceResponse {
 
 export interface ListClaimTriageQueueRequest extends ClaimPage {
   actor: VerifiedActor;
-  status?: ClaimTriageStatus;
+  status?: ClaimQueueFilterStatus;
   claimType?: PhysicalClaimType;
 }
 
@@ -530,6 +542,7 @@ export interface ClaimCertifiedStoneDecision extends CertifiedStoneDecision {
 export interface RecordClaimDecisionRequest extends ClaimActorRequest {
   readonly requestId: string;
   readonly expectedDecisionVersion: number;
+  readonly expectedEvidenceRevision: number;
   readonly decision: ClaimResolutionDecision;
   readonly reason: string;
   readonly serviceCode?: string;

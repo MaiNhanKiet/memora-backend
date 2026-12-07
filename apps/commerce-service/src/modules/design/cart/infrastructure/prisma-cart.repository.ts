@@ -484,6 +484,7 @@ export class PrismaCartRepository implements CartRepository {
     cart: CartRecord,
     actor: CartActor,
     selections: GemstoneSelectionItem[],
+    expectedPrice?: number,
   ): Promise<CartDraftRecord> {
     if (!source.cartId)
       throw new NotFoundException('Design code is unavailable');
@@ -508,6 +509,11 @@ export class PrismaCartRepository implements CartRepository {
       if (!code) throw new NotFoundException('Design code is unavailable');
 
       const price = await priceDraftAt(tx, source, selections, new Date());
+      if (expectedPrice !== undefined && expectedPrice !== price.total) {
+        // Thrown before the copy is inserted and before the code is marked
+        // USED, so the transaction leaves the code ACTIVE.
+        throw new ConflictException(`PRICE_CHANGED:${price.total}`);
+      }
       const draft = await insertDraft(tx, {
         cartId: cart.id,
         ownerUserId: actor.userId,

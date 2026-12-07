@@ -118,7 +118,10 @@ export interface RejectCaptureAttemptOutcome {
 
 export interface CloseCaptureSessionInput extends ExpiryWindow {
   readonly sessionId: string;
-  readonly staffUserId: string;
+  /** The staff member closing the session. Absent when a consent revocation closes it. */
+  readonly staffUserId?: string;
+  /** The customer whose consent revocation closes the session. */
+  readonly revokedByCustomerIdentityId?: string;
 }
 
 export interface CloseCaptureSessionOutcome {
@@ -130,6 +133,9 @@ export interface CloseCaptureSessionOutcome {
 }
 
 export interface CaptureRepository {
+  /** Ids of the sessions of a consent that are still CREATED or IN_PROGRESS. */
+  findOpenSessionIdsForConsent(consentId: string): Promise<string[]>;
+
   findConsent(consentId: string): Promise<ConsentCaptureRecord | undefined>;
 
   /**

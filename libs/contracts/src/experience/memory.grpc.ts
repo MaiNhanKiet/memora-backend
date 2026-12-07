@@ -476,4 +476,5 @@ export interface ActivateMemoryAfterHandoverRequest {
 
 export interface ActivateMemoryAfterHandoverResponse {
   activated: boolean;
+  reason?: 'MEMORY_NOT_ENABLED' | 'CARD_NOT_PENDING';
 }

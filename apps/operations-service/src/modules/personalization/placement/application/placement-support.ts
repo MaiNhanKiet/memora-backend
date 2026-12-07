@@ -294,13 +294,15 @@ export class PlacementSupport {
     source: SourceContext,
     context: SpecContext,
     placement: ComputedPlacement,
+    // sha256 of the ring's own rendered SVG; unknown in a dry run (nothing rendered yet).
+    ringArtworkChecksum: string = RING_ARTWORK_CHECKSUM,
   ): string {
     return computePlacementHash(
       hashFields(
         item.versionId,
         source.sourceId,
         placement,
-        placement.ownArtwork ? RING_ARTWORK_CHECKSUM : source.vector.checksum,
+        placement.ownArtwork ? ringArtworkChecksum : source.vector.checksum,
         context.spec.mappingVersion,
         context.spec.constraintsHash,
       ),

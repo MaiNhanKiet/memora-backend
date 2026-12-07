@@ -291,8 +291,8 @@ export class GetDesignReviewUseCase {
 
 /**
  * PERSO-022. The version must still be the current one and SUBMITTED. APPROVE moves it to
- * MANAGER_APPROVED, REQUEST_CHANGES (notes required) to CHANGES_REQUESTED, then a MANAGER_REVIEW
- * row is written with the verified caller. A repeat of the same decision on a version that is
+ * MANAGER_APPROVED, REQUEST_CHANGES (notes required) to CHANGES_REQUESTED; a MANAGER_REVIEW
+ * row is written first with the verified caller, then Commerce moves the version. A repeat of the same decision on a version that is
  * already in the target status returns that state and writes at most the missing row.
  * Consent is not re-checked: the Manager reviews what the customer already approved.
  */
@@ -347,13 +347,22 @@ export class DecideDesignReviewUseCase {
       throw placementErrors.conflict(PlacementReason.VERSION_STATUS_CONFLICT);
     }
 
+    // The review row is written BEFORE Commerce moves the version, so Commerce never changes
+    // status without a record. If the transition then fails, the row stays and the version is
+    // still SUBMITTED: the same decision retried skips the row (latest decision matches) and
+    // runs the transition again; a different decision writes its own newer row.
+    if (
+      (await repository.findLatestManagerDecision(review.ringItemVersionId)) !==
+      decision
+    ) {
+      await repository.recordManagerReview(record);
+    }
     const moved = await this.versions.transition({
       orderId: located.order.orderId,
       ringItemId: located.item.ringItemId,
       ringItemVersionId: review.ringItemVersionId,
       transition: decision === 'APPROVE' ? 'APPROVE_REVIEW' : 'REQUEST_CHANGES',
     });
-    await repository.recordManagerReview(record);
     return result(located, moved.status);
   }
 }

@@ -9,6 +9,7 @@ import {
   GetTemplateByIdUseCase,
   ListTemplatesUseCase,
 } from './template-query.use-cases';
+import { TEMPLATE_ASSET_PROBE } from './template-asset-probe';
 import {
   CreateTemplateUseCase,
   PublishTemplateUseCase,
@@ -26,7 +27,7 @@ describe('Template UseCases', () => {
     findTemplateByCode: jest.fn(),
     createTemplate: jest.fn(),
     updateTemplate: jest.fn(),
-    countVariantsForTemplate: jest.fn(),
+    countSellableVariantsForTemplate: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -37,6 +38,10 @@ describe('Template UseCases', () => {
         CreateTemplateUseCase,
         PublishTemplateUseCase,
         { provide: CATALOG_REPOSITORY, useValue: mockRepository },
+        {
+          provide: TEMPLATE_ASSET_PROBE,
+          useValue: { isReachable: jest.fn().mockResolvedValue(true) },
+        },
       ],
     }).compile();
 
@@ -160,7 +165,7 @@ describe('Template UseCases', () => {
         id: 't-1',
         status: 'DRAFT',
       });
-      mockRepository.countVariantsForTemplate.mockResolvedValue(0);
+      mockRepository.countSellableVariantsForTemplate.mockResolvedValue(0);
 
       await expect(
         publishTemplateUseCase.execute({ templateId: 't-1' }),
@@ -172,7 +177,7 @@ describe('Template UseCases', () => {
         id: 't-1',
         status: 'DRAFT',
       });
-      mockRepository.countVariantsForTemplate.mockResolvedValue(2);
+      mockRepository.countSellableVariantsForTemplate.mockResolvedValue(2);
       mockRepository.updateTemplate.mockResolvedValue({
         id: 't-1',
         code: 'T-01',
