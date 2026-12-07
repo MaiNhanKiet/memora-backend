@@ -43,7 +43,7 @@ export class PreP1AcknowledgementDto {
   p1NonrefundAcknowledged!: boolean;
 }
 
-export class DeliveryAddressDto {
+export class OrderDeliveryAddressDto {
   @ApiProperty({ description: 'Street address', example: '123 Le Loi' })
   @IsString()
   @IsNotEmpty()
@@ -127,13 +127,13 @@ export class CreateOrderBodyDto {
 
   @ApiPropertyOptional({
     description: 'Delivery address if fulfillment mode is DELIVERY',
-    type: DeliveryAddressDto,
+    type: OrderDeliveryAddressDto,
   })
   @IsOptional()
   @IsObject()
   @ValidateNested()
-  @Type(() => DeliveryAddressDto)
-  deliveryAddress?: DeliveryAddressDto;
+  @Type(() => OrderDeliveryAddressDto)
+  deliveryAddress?: OrderDeliveryAddressDto;
 
   @ApiPropertyOptional({
     description:

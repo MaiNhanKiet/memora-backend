@@ -66,7 +66,7 @@ export class AuditLogItemDto {
   createdAt!: string;
 }
 
-export class PaginationMetaDto {
+export class AuditPaginationMetaDto {
   @ApiProperty({ example: 1 })
   page!: number;
 
@@ -88,8 +88,8 @@ export class ListAuditLogsResponseDto {
   items!: AuditLogItemDto[];
 
   @ApiProperty({
-    type: PaginationMetaDto,
+    type: AuditPaginationMetaDto,
     description: 'Thông tin phân trang',
   })
-  meta!: PaginationMetaDto;
+  meta!: AuditPaginationMetaDto;
 }

@@ -537,15 +537,26 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
           status: 'RETURNED_TO_STORE',
         },
       });
+      // Proof of a real failed attempt: a DELIVERY_FAILED_ATTEMPT, then a Store return
+      // receipt recorded after it. Two operational returns alone do not qualify.
+      const failedAttempt = await tx.fulfillment_events.findFirst({
+        where: {
+          delivery_id: request.deliveryId,
+          event_type: 'DELIVERY_FAILED_ATTEMPT',
+        },
+        orderBy: { created_at: 'asc' },
+        select: { created_at: true },
+      });
       const [proof, blocked, second] = await Promise.all([
-        tx.fulfillment_events.count({
-          where: {
-            delivery_id: request.deliveryId,
-            event_type: {
-              in: ['DELIVERY_FAILED_ATTEMPT', 'STORE_RETURN_RECEIVE'],
-            },
-          },
-        }),
+        failedAttempt
+          ? tx.fulfillment_events.count({
+              where: {
+                delivery_id: request.deliveryId,
+                event_type: 'STORE_RETURN_RECEIVE',
+                created_at: { gt: failedAttempt.created_at },
+              },
+            })
+          : Promise.resolve(0),
         tx.fulfillment_events.findFirst({
           where: {
             order_id: parent.order_id,
@@ -561,7 +572,7 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
       const address = source?.address_snapshot_json;
       if (
         !source ||
-        proof < 2 ||
+        proof < 1 ||
         blocked ||
         second ||
         !address ||

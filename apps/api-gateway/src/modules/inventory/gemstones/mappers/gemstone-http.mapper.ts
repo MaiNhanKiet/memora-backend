@@ -72,11 +72,12 @@ export function toListCertifiedGemstoneAvailabilityGrpcRequest(
   };
 }
 
+/** proto3 without loader defaults: an empty list arrives without `items`, zero without `total`. */
 export function toCertifiedGemstoneAvailabilityHttpResponse(
-  response: ListCertifiedGemstoneAvailabilityResponse,
+  response: Partial<ListCertifiedGemstoneAvailabilityResponse>,
 ): CertifiedGemstoneListResponseDto {
   return {
-    items: response.items.map(
+    items: (response.items ?? []).map(
       ({
         id,
         gemstoneOptionId,
@@ -97,6 +98,6 @@ export function toCertifiedGemstoneAvailabilityHttpResponse(
         priceVersionId,
       }),
     ),
-    total: response.total,
+    total: response.total ?? 0,
   };
 }
