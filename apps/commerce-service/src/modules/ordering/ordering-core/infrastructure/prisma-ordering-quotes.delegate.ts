@@ -3,7 +3,11 @@ import {
   reserveServiceFeeRefund,
 } from './claim-fee-ledger';
 import { scheduleOrderPaymentAction } from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+} from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
 import { Prisma } from '../../../../../generated/prisma/client';
 import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
@@ -12,8 +16,11 @@ import {
   findCertifiedGemstoneAssignments,
   setCertifiedGemstoneAssignments,
 } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
+import { hasRingBlankStock } from '../../../inventory/inventory-core/infrastructure/prisma-stock-lot-allocations';
 import { findActiveMaintenancePlanPriceVersion } from '../../../pricing/pricing-core/infrastructure/prisma-pricing.repository';
 import type {
+  AllNoneFinalQuoteOutcome,
+  AllNoneFinalQuoteReason,
   OrderingFinalConfirmationRecord,
   OrderingQuoteRecord,
 } from '../application/ordering.repository';
@@ -30,6 +37,7 @@ import {
 import { computeQuoteRevision } from '../application/quote-revision';
 import { toQuoteRecord } from './prisma-ordering.mappers';
 import {
+  generateFinalQuoteCatalogInput,
   quoteAmount,
   verifyFinalQuoteCatalogLines,
   type FinalQuoteLine,
@@ -336,6 +344,357 @@ async function assertFinalQuoteSnapshotMatches(
   }
 }
 
+interface FinalQuoteDraftParams {
+  requestId?: string;
+  orderId: string;
+  deliveryAmount?: number;
+  adjustmentAmount?: number;
+  currency?: string;
+  validUntil?: string;
+  staffUserId?: string;
+  items: readonly FinalQuoteLineInput[];
+}
+
+/** Creates the DRAFT Final Quote. The caller holds the order row lock. */
+export async function createFinalQuoteDraftInTransaction(
+  tx: Prisma.TransactionClient,
+  order: { order_no: string; status: string },
+  params: FinalQuoteDraftParams,
+) {
+  const lockedItems = await lockQuoteRingItems(tx, params.orderId);
+  const versions = resolveFinalQuoteVersions(
+    order.status,
+    'prepare',
+    lockedItems,
+  );
+  const currency = params.currency?.trim().toUpperCase() || 'VND';
+  const lines = await buildFinalQuoteLines(
+    tx,
+    params.items,
+    lockedItems,
+    versions,
+    selectedMaintenancePlans(lockedItems),
+    currency,
+  );
+  const amounts = calculateFinalQuoteAmounts(
+    lines,
+    params.deliveryAmount ?? 0,
+    params.adjustmentAmount ?? 0,
+  );
+
+  const lastQuote = await tx.quotes.findFirst({
+    where: { order_id: params.orderId, quote_type: 'FINAL' },
+    orderBy: { version_no: 'desc' },
+  });
+  const versionNo = (lastQuote?.version_no ?? 0) + 1;
+  const quoteNo = `QUO-${order.order_no}-F${versionNo}`;
+
+  return tx.quotes.create({
+    data: {
+      ...(params.requestId ? { id: params.requestId } : {}),
+      quote_no: quoteNo,
+      order_id: params.orderId,
+      quote_type: 'FINAL',
+      version_no: versionNo,
+      status: 'DRAFT',
+      ...amounts,
+      currency,
+      valid_until: params.validUntil ? new Date(params.validUntil) : null,
+      created_by_user_id: params.staffUserId ?? null,
+      quote_items: { create: lines },
+    },
+    include: { quote_items: { orderBy: { created_at: 'asc' } } },
+  });
+}
+
+/** Publishes a DRAFT Final Quote (ISSUED, order AWAITING_FINAL_CONFIRMATION). */
+export async function publishFinalQuoteInTransaction(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  quoteId: string,
+  expectedRevision?: string,
+) {
+  const order = await lockQuoteOrder(tx, orderId);
+  const existing = await tx.quotes.findFirst({
+    where: {
+      id: quoteId,
+      order_id: orderId,
+      quote_type: 'FINAL',
+      status: 'DRAFT',
+    },
+    include: {
+      quote_items: {
+        include: { price_versions: { include: { price_items: true } } },
+      },
+    },
+  });
+  if (!order || !existing) {
+    throw new ConflictException('The final quote can no longer be published');
+  }
+  assertExpectedQuoteRevision(existing, expectedRevision);
+  const lockedItems = await lockQuoteRingItems(tx, orderId);
+  const versions = resolveFinalQuoteVersions(
+    order.status,
+    'prepare',
+    lockedItems,
+  );
+  await assertFinalQuoteSnapshotMatches(tx, quoteId, versions);
+  assertFinalQuoteReadyToPublish(
+    existing,
+    selectedMaintenancePlans(lockedItems),
+  );
+  const quote = await tx.quotes.update({
+    where: { id: quoteId },
+    data: {
+      status: 'ISSUED',
+      issued_at: new Date(),
+    },
+    include: { quote_items: { orderBy: { created_at: 'asc' } } },
+  });
+
+  await tx.orders.update({
+    where: { id: orderId },
+    data: {
+      current_quote_id: quoteId,
+      status: 'AWAITING_FINAL_CONFIRMATION',
+    },
+  });
+
+  return quote;
+}
+
+/** Thrown when the confirmed certified stones cannot move to RESERVED. */
+export class CertifiedStoneUnavailableConflict extends ConflictException {}
+
+/** Accepts the ISSUED Final Quote and records the confirmation. The caller owns the transaction. */
+export async function confirmFinalQuoteInTransaction(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  quoteId: string,
+  customerIdentityId: string,
+) {
+  const order = await lockQuoteOrder(tx, orderId);
+  if (
+    !order ||
+    order.current_quote_id !== quoteId ||
+    order.owner_customer_identity_id !== customerIdentityId
+  ) {
+    throw new ConflictException(
+      'This quote is no longer the active final quote',
+    );
+  }
+  const items = await lockQuoteRingItems(tx, orderId);
+  const existing = await tx.final_confirmations.findFirst({
+    where: {
+      order_id: orderId,
+      quote_id: quoteId,
+      status: 'ACTIVE',
+      confirmed_by_customer_identity_id: customerIdentityId,
+      quotes: { quote_type: 'FINAL', status: 'ACCEPTED' },
+    },
+    include: { final_confirmation_items: true },
+  });
+  const allNone = items.every(
+    (item) => item.version?.personalizationPackage === 'NONE',
+  );
+  if (
+    existing &&
+    (order.status ===
+      (allNone ? 'AWAITING_FINAL_CONFIRMATION' : 'AWAITING_P2') ||
+      [
+        'PRODUCTION_AUTHORIZED',
+        'IN_PRODUCTION',
+        'READY_FOR_HANDOVER',
+        'COMPLETED',
+      ].includes(order.status)) &&
+    items.length > 0 &&
+    existing.final_confirmation_items.length === items.length &&
+    items.every(
+      (item) =>
+        item.version &&
+        existing.final_confirmation_items.some(
+          (row) =>
+            row.ring_item_id === item.id &&
+            row.ring_item_version_id === item.currentVersionId,
+        ),
+    )
+  ) {
+    return {
+      confirmation: existing,
+      ringItems: items,
+      nextOrderStatus: order.status,
+    };
+  }
+  const versions = resolveFinalQuoteVersions(order.status, 'confirm', items);
+  await assertFinalQuoteSnapshotMatches(tx, quoteId, versions);
+
+  const accepted = await tx.quotes.updateMany({
+    where: {
+      id: quoteId,
+      order_id: orderId,
+      quote_type: 'FINAL',
+      status: 'ISSUED',
+    },
+    data: {
+      status: 'ACCEPTED',
+      accepted_by_customer_identity_id: customerIdentityId,
+      accepted_at: new Date(),
+    },
+  });
+  if (accepted.count !== 1)
+    throw new ConflictException('The final quote can no longer be accepted');
+
+  await tx.final_confirmations.updateMany({
+    where: { order_id: orderId, status: 'ACTIVE' },
+    data: {
+      status: 'INVALIDATED',
+      invalidated_at: new Date(),
+      invalidation_reason: 'Superseded by new confirmation',
+    },
+  });
+
+  const confirmationItems = items.flatMap((r) =>
+    r.currentVersionId
+      ? [
+          {
+            ring_item_id: r.id,
+            ring_item_version_id: r.currentVersionId,
+          },
+        ]
+      : [],
+  );
+
+  if (!items.length || confirmationItems.length !== items.length) {
+    throw new ConflictException('An order item is missing its current version');
+  }
+
+  const created = await tx.final_confirmations.create({
+    data: {
+      order_id: orderId,
+      quote_id: quoteId,
+      confirmed_by_customer_identity_id: customerIdentityId,
+      status: 'ACTIVE',
+      confirmed_at: new Date(),
+      final_confirmation_items: {
+        create: confirmationItems,
+      },
+    },
+    include: { final_confirmation_items: true },
+  });
+
+  if (allNone) {
+    const assignments = await findCertifiedGemstoneAssignments(
+      tx,
+      confirmationItems.map(({ ring_item_version_id }) => ring_item_version_id),
+    );
+    if (
+      !assignments ||
+      !(await setCertifiedGemstoneAssignments(tx, assignments, 'RESERVED'))
+    ) {
+      throw new CertifiedStoneUnavailableConflict(
+        'One or more certified gemstones are no longer available for this quote',
+      );
+    }
+  }
+
+  const nextOrderStatus = allNone
+    ? 'AWAITING_FINAL_CONFIRMATION'
+    : 'AWAITING_P2';
+  await tx.orders.update({
+    where: { id: orderId },
+    data: { status: nextOrderStatus },
+  });
+  if (nextOrderStatus === 'AWAITING_P2') {
+    await scheduleOrderPaymentAction(
+      tx,
+      orderId,
+      'AWAITING_P2',
+      new Date(),
+      true,
+    );
+  }
+
+  return { confirmation: created, ringItems: items, nextOrderStatus };
+}
+
+class AllNoneFinalQuoteFallback extends Error {
+  constructor(readonly reason: AllNoneFinalQuoteReason) {
+    super(reason);
+  }
+}
+
+/**
+ * All-NONE checkout: inside the order-creating transaction, issue the Final Quote from the
+ * current prices (free delivery), accept it and record the customer confirmation by reusing the
+ * normal create, publish and confirm steps. If the order cannot be confirmed because a price or
+ * blank stock is unavailable or a certified stone cannot be reserved, everything this call wrote
+ * is rolled back to a savepoint and the order stays PENDING_FINAL_QUOTE for the Manager.
+ * A total different from expectedTotal throws 409 PRICE_CHANGED:<total> and rolls back the order.
+ */
+export async function issueAllNoneFinalQuoteInTransaction(
+  tx: Prisma.TransactionClient,
+  params: {
+    orderId: string;
+    customerIdentityId: string;
+    expectedTotal: number;
+  },
+): Promise<AllNoneFinalQuoteOutcome> {
+  const order = await lockQuoteOrder(tx, params.orderId);
+  if (!order) throw new ConflictException('The order was not created');
+  const rings = await lockQuoteRingItems(tx, params.orderId);
+  const variantIds = rings.flatMap(({ version }) =>
+    version ? [version.templateVariantId] : [],
+  );
+  if (!(await hasRingBlankStock(tx, variantIds))) {
+    return { status: 'PENDING_MANAGER', reason: 'STOCK_UNAVAILABLE' };
+  }
+  await tx.$executeRaw`SAVEPOINT all_none_final_quote`;
+  try {
+    let draft: Awaited<ReturnType<typeof createFinalQuoteDraftInTransaction>>;
+    try {
+      draft = await createFinalQuoteDraftInTransaction(tx, order, {
+        orderId: params.orderId,
+        deliveryAmount: 0,
+        items: await generateFinalQuoteCatalogInput(tx, rings, new Date()),
+      });
+    } catch (error: unknown) {
+      if (error instanceof HttpException) {
+        throw new AllNoneFinalQuoteFallback('PRICE_UNAVAILABLE');
+      }
+      throw error;
+    }
+    if (!draft.total_amount.equals(params.expectedTotal)) {
+      throw new ConflictException(
+        `PRICE_CHANGED:${draft.total_amount.toFixed()}`,
+      );
+    }
+    await publishFinalQuoteInTransaction(tx, params.orderId, draft.id);
+    const confirmed = await confirmFinalQuoteInTransaction(
+      tx,
+      params.orderId,
+      draft.id,
+      params.customerIdentityId,
+    );
+    return {
+      status: 'CONFIRMED',
+      quoteId: draft.id,
+      confirmationId: confirmed.confirmation.id,
+      nextOrderStatus: confirmed.nextOrderStatus,
+      totalAmount: Number(draft.total_amount),
+    };
+  } catch (error: unknown) {
+    const reason =
+      error instanceof AllNoneFinalQuoteFallback
+        ? error.reason
+        : error instanceof CertifiedStoneUnavailableConflict
+          ? 'CERTIFIED_STONE_UNAVAILABLE'
+          : undefined;
+    if (!reason) throw error;
+    await tx.$executeRaw`ROLLBACK TO SAVEPOINT all_none_final_quote`;
+    return { status: 'PENDING_MANAGER', reason };
+  }
+}
+
 export class PrismaOrderingQuotesDelegate {
   constructor(private readonly prisma: PrismaService) {}
 
@@ -409,50 +768,7 @@ export class PrismaOrderingQuotesDelegate {
         }
       }
 
-      const lockedItems = await lockQuoteRingItems(tx, params.orderId);
-      const versions = resolveFinalQuoteVersions(
-        order.status,
-        'prepare',
-        lockedItems,
-      );
-      const currency = params.currency?.trim().toUpperCase() || 'VND';
-      const lines = await buildFinalQuoteLines(
-        tx,
-        params.items,
-        lockedItems,
-        versions,
-        selectedMaintenancePlans(lockedItems),
-        currency,
-      );
-      const amounts = calculateFinalQuoteAmounts(
-        lines,
-        params.deliveryAmount ?? 0,
-        params.adjustmentAmount ?? 0,
-      );
-
-      const lastQuote = await tx.quotes.findFirst({
-        where: { order_id: params.orderId, quote_type: 'FINAL' },
-        orderBy: { version_no: 'desc' },
-      });
-      const versionNo = (lastQuote?.version_no ?? 0) + 1;
-      const quoteNo = `QUO-${order.order_no}-F${versionNo}`;
-
-      return tx.quotes.create({
-        data: {
-          ...(params.requestId ? { id: params.requestId } : {}),
-          quote_no: quoteNo,
-          order_id: params.orderId,
-          quote_type: 'FINAL',
-          version_no: versionNo,
-          status: 'DRAFT',
-          ...amounts,
-          currency,
-          valid_until: params.validUntil ? new Date(params.validUntil) : null,
-          created_by_user_id: params.staffUserId ?? null,
-          quote_items: { create: lines },
-        },
-        include: { quote_items: { orderBy: { created_at: 'asc' } } },
-      });
+      return createFinalQuoteDraftInTransaction(tx, order, params);
     });
 
     return created ? toQuoteRecord(created) : undefined;
@@ -560,57 +876,9 @@ export class PrismaOrderingQuotesDelegate {
     quoteId: string,
     expectedRevision?: string,
   ): Promise<OrderingQuoteRecord> {
-    const published = await this.prisma.$transaction(async (tx) => {
-      const order = await lockQuoteOrder(tx, orderId);
-      const existing = await tx.quotes.findFirst({
-        where: {
-          id: quoteId,
-          order_id: orderId,
-          quote_type: 'FINAL',
-          status: 'DRAFT',
-        },
-        include: {
-          quote_items: {
-            include: { price_versions: { include: { price_items: true } } },
-          },
-        },
-      });
-      if (!order || !existing) {
-        throw new ConflictException(
-          'The final quote can no longer be published',
-        );
-      }
-      assertExpectedQuoteRevision(existing, expectedRevision);
-      const lockedItems = await lockQuoteRingItems(tx, orderId);
-      const versions = resolveFinalQuoteVersions(
-        order.status,
-        'prepare',
-        lockedItems,
-      );
-      await assertFinalQuoteSnapshotMatches(tx, quoteId, versions);
-      assertFinalQuoteReadyToPublish(
-        existing,
-        selectedMaintenancePlans(lockedItems),
-      );
-      const quote = await tx.quotes.update({
-        where: { id: quoteId },
-        data: {
-          status: 'ISSUED',
-          issued_at: new Date(),
-        },
-        include: { quote_items: { orderBy: { created_at: 'asc' } } },
-      });
-
-      await tx.orders.update({
-        where: { id: orderId },
-        data: {
-          current_quote_id: quoteId,
-          status: 'AWAITING_FINAL_CONFIRMATION',
-        },
-      });
-
-      return quote;
-    });
+    const published = await this.prisma.$transaction((tx) =>
+      publishFinalQuoteInTransaction(tx, orderId, quoteId, expectedRevision),
+    );
 
     return toQuoteRecord(published);
   }
@@ -621,164 +889,14 @@ export class PrismaOrderingQuotesDelegate {
     customerIdentityId: string,
   ): Promise<OrderingFinalConfirmationRecord & { nextOrderStatus: string }> {
     const { confirmation, ringItems, nextOrderStatus } =
-      await this.prisma.$transaction(async (tx) => {
-        const order = await lockQuoteOrder(tx, orderId);
-        if (
-          !order ||
-          order.current_quote_id !== quoteId ||
-          order.owner_customer_identity_id !== customerIdentityId
-        ) {
-          throw new ConflictException(
-            'This quote is no longer the active final quote',
-          );
-        }
-        const items = await lockQuoteRingItems(tx, orderId);
-        const existing = await tx.final_confirmations.findFirst({
-          where: {
-            order_id: orderId,
-            quote_id: quoteId,
-            status: 'ACTIVE',
-            confirmed_by_customer_identity_id: customerIdentityId,
-            quotes: { quote_type: 'FINAL', status: 'ACCEPTED' },
-          },
-          include: { final_confirmation_items: true },
-        });
-        const allNone = items.every(
-          (item) => item.version?.personalizationPackage === 'NONE',
-        );
-        if (
-          existing &&
-          (order.status ===
-            (allNone ? 'AWAITING_FINAL_CONFIRMATION' : 'AWAITING_P2') ||
-            [
-              'PRODUCTION_AUTHORIZED',
-              'IN_PRODUCTION',
-              'READY_FOR_HANDOVER',
-              'COMPLETED',
-            ].includes(order.status)) &&
-          items.length > 0 &&
-          existing.final_confirmation_items.length === items.length &&
-          items.every(
-            (item) =>
-              item.version &&
-              existing.final_confirmation_items.some(
-                (row) =>
-                  row.ring_item_id === item.id &&
-                  row.ring_item_version_id === item.currentVersionId,
-              ),
-          )
-        ) {
-          return {
-            confirmation: existing,
-            ringItems: items,
-            nextOrderStatus: order.status,
-          };
-        }
-        const versions = resolveFinalQuoteVersions(
-          order.status,
-          'confirm',
-          items,
-        );
-        await assertFinalQuoteSnapshotMatches(tx, quoteId, versions);
-
-        const accepted = await tx.quotes.updateMany({
-          where: {
-            id: quoteId,
-            order_id: orderId,
-            quote_type: 'FINAL',
-            status: 'ISSUED',
-          },
-          data: {
-            status: 'ACCEPTED',
-            accepted_by_customer_identity_id: customerIdentityId,
-            accepted_at: new Date(),
-          },
-        });
-        if (accepted.count !== 1)
-          throw new ConflictException(
-            'The final quote can no longer be accepted',
-          );
-
-        await tx.final_confirmations.updateMany({
-          where: { order_id: orderId, status: 'ACTIVE' },
-          data: {
-            status: 'INVALIDATED',
-            invalidated_at: new Date(),
-            invalidation_reason: 'Superseded by new confirmation',
-          },
-        });
-
-        const confirmationItems = items.flatMap((r) =>
-          r.currentVersionId
-            ? [
-                {
-                  ring_item_id: r.id,
-                  ring_item_version_id: r.currentVersionId,
-                },
-              ]
-            : [],
-        );
-
-        if (!items.length || confirmationItems.length !== items.length) {
-          throw new ConflictException(
-            'An order item is missing its current version',
-          );
-        }
-
-        const created = await tx.final_confirmations.create({
-          data: {
-            order_id: orderId,
-            quote_id: quoteId,
-            confirmed_by_customer_identity_id: customerIdentityId,
-            status: 'ACTIVE',
-            confirmed_at: new Date(),
-            final_confirmation_items: {
-              create: confirmationItems,
-            },
-          },
-          include: { final_confirmation_items: true },
-        });
-
-        if (allNone) {
-          const assignments = await findCertifiedGemstoneAssignments(
-            tx,
-            confirmationItems.map(
-              ({ ring_item_version_id }) => ring_item_version_id,
-            ),
-          );
-          if (
-            !assignments ||
-            !(await setCertifiedGemstoneAssignments(
-              tx,
-              assignments,
-              'RESERVED',
-            ))
-          ) {
-            throw new ConflictException(
-              'One or more certified gemstones are no longer available for this quote',
-            );
-          }
-        }
-
-        const nextOrderStatus = allNone
-          ? 'AWAITING_FINAL_CONFIRMATION'
-          : 'AWAITING_P2';
-        await tx.orders.update({
-          where: { id: orderId },
-          data: { status: nextOrderStatus },
-        });
-        if (nextOrderStatus === 'AWAITING_P2') {
-          await scheduleOrderPaymentAction(
-            tx,
-            orderId,
-            'AWAITING_P2',
-            new Date(),
-            true,
-          );
-        }
-
-        return { confirmation: created, ringItems: items, nextOrderStatus };
-      });
+      await this.prisma.$transaction((tx) =>
+        confirmFinalQuoteInTransaction(
+          tx,
+          orderId,
+          quoteId,
+          customerIdentityId,
+        ),
+      );
 
     return {
       id: confirmation.id,

@@ -291,3 +291,8 @@ Trạng thái: APPROVED, làm sau đợt 4b.
 | 2026-12-07 | G08.1a | PARTIAL | `POST /admin/production/work-orders/preview`; `expectedRouteVersion` → 409 `ROUTE_CHANGED`; chưa chạy với DB |
 | 2026-12-07 | G08.1b1 | PASS (build) | Lọc `orderId`, `ringItemId`, `productionAttemptId`; `requestId` khi tạo WO |
 | 2026-12-07 | G02c | PASS | Chặn gán/gỡ ADMIN trừ ADMIN, không gán/gỡ CUSTOMER, không tự gỡ, ADMIN cuối cùng → 409 `LAST_ACTIVE_ADMIN`; cập nhật `iam-permission-matrix.md`; spec tạm PASS |
+| 2026-12-07 | 5b.1 | PASS | `POST /orders` All-NONE + `confirmFinalQuote`: Final Quote, xác nhận, giữ đá RESERVED trong cùng transaction tạo đơn; khóa sản xuất gọi Operations ngay sau commit (`afterConfirmation`), lỗi thì đơn ở `AWAITING_FINAL_CONFIRMATION`, gọi lại `POST /orders/{id}/final-confirmations` để khóa |
+| 2026-12-07 | 5b.2 | PASS | `confirmFinalQuote`, `expectedTotal` (lệch → 409 `PRICE_CHANGED:<total>`, không tạo gì), trả `finalQuoteId`, `finalConfirmationId`, `finalQuoteStatus`, `finalQuoteReason`; `validate-checkout` trả `priceLines[]`, `deliveryAmount`, `finalTotal`, `autoFinalQuoteEligible` |
+| 2026-12-07 | 5b.3 | PASS | Final Quote tự sinh có phí giao 0đ, không hạn `validUntil` |
+| 2026-12-07 | 5b.5 | PASS | Cập nhật MF01, MF02, `main-flow-api-checklist.md`, Swagger |
+| 2026-12-07 | 5b.6 | PASS | 9/9 ca tích hợp trên PostgreSQL tạm (khóa sản xuất giả lập): ca thuận, giá lệch, hết phôi, đá không giữ được, lỗi giữa chừng hoàn tác, gửi lại cùng `requestId`; spec đã xóa |

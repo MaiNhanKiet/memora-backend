@@ -27,6 +27,12 @@ export function assertCartMemoryAllowed(
   }
 }
 
+export interface CheckoutLineAmount {
+  componentType: string;
+  description?: string;
+  amount: number;
+}
+
 export async function priceCartSelections(
   repository: CartRepository,
   estimatePrice: EstimatePriceUseCase,
@@ -36,6 +42,7 @@ export async function priceCartSelections(
   total: number;
   currency: string;
   certifiedPriceVersionIds: string[];
+  lines: CheckoutLineAmount[];
 }> {
   const validated = await repository.validateGemstoneSelections(
     request.templateVariantId,
@@ -47,7 +54,41 @@ export async function priceCartSelections(
       .filter(({ certifiedGemstoneId }) => !certifiedGemstoneId)
       .map(({ optionId }) => optionId),
   });
+  const { breakdown } = base;
+  const lines: CheckoutLineAmount[] = [
+    { componentType: 'RING_BLANK', amount: breakdown.baseBlankPrice },
+    ...base.gemstoneLineItems.map(({ price }) => ({
+      componentType: 'GEMSTONE',
+      amount: price,
+    })),
+    ...validated.flatMap((selection) =>
+      selection.certifiedGemstoneId
+        ? [{ componentType: 'GEMSTONE', amount: selection.certifiedPrice }]
+        : [],
+    ),
+    ...(breakdown.resizeFee > 0
+      ? [{ componentType: 'RESIZE', amount: breakdown.resizeFee }]
+      : []),
+    ...(breakdown.personalizationFee > 0
+      ? [
+          {
+            componentType: 'PERSONALIZATION',
+            amount: breakdown.personalizationFee,
+          },
+        ]
+      : []),
+    ...((breakdown.maintenancePlanFee ?? 0) > 0
+      ? [
+          {
+            componentType: 'MAINTENANCE_PLAN',
+            description: request.maintenancePlan,
+            amount: breakdown.maintenancePlanFee ?? 0,
+          },
+        ]
+      : []),
+  ];
   return {
+    lines,
     total: validated.reduce(
       (total, selection) =>
         total + (selection.certifiedGemstoneId ? selection.certifiedPrice : 0),

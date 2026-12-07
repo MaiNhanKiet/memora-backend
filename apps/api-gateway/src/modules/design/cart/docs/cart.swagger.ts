@@ -127,7 +127,7 @@ export function ApiValidateCheckoutDocs() {
     ApiOperation({
       summary: '[DESIG-005] Validate cart items for checkout readiness',
       description:
-        'Re-validates material, gemstone availability, and price validity for 1-2 selected drafts prior to order placement.',
+        'Re-validates material, gemstone availability, and price validity for 1-2 selected drafts prior to order placement. Also returns the full price lines (with a DELIVERY_FEE line of 0) and finalTotal: for All-NONE orders (autoFinalQuoteEligible) send finalTotal as expectedTotal with confirmFinalQuote=true on POST /orders.',
     }),
     GUEST_HEADER_DOC,
     ApiSuccessResponse({

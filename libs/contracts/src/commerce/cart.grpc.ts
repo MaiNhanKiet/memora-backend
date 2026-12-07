@@ -103,11 +103,27 @@ export interface CheckoutValidationIssue {
   message: string;
 }
 
+/** One price line of the final total. The delivery line has an empty draftId. */
+export interface CheckoutPriceLine {
+  draftId: string;
+  componentType: string;
+  description?: string;
+  quantity: number;
+  unitAmount: number;
+  lineAmount: number;
+}
+
 export interface ValidateCheckoutResponse {
   isValid: boolean;
   totalEstimatedPrice: number;
   currency: string;
   issues: CheckoutValidationIssue[];
+  priceLines: CheckoutPriceLine[];
+  deliveryAmount: number;
+  /** Total the customer confirms (lines + delivery); send it as expectedTotal. */
+  finalTotal: number;
+  /** True when every selected ring is All-NONE and valid: checkout can confirm the Final Quote. */
+  autoFinalQuoteEligible: boolean;
 }
 
 export interface AbandonCartRequest {

@@ -37,6 +37,22 @@ export interface OrderingDraftRecord {
   readonly updatedAt: Date;
 }
 
+export type AllNoneFinalQuoteReason =
+  'CERTIFIED_STONE_UNAVAILABLE' | 'PRICE_UNAVAILABLE' | 'STOCK_UNAVAILABLE';
+
+export type AllNoneFinalQuoteOutcome =
+  | {
+      readonly status: 'CONFIRMED';
+      readonly quoteId: string;
+      readonly confirmationId: string;
+      readonly nextOrderStatus: string;
+      readonly totalAmount: number;
+    }
+  | {
+      readonly status: 'PENDING_MANAGER';
+      readonly reason: AllNoneFinalQuoteReason;
+    };
+
 export interface CreateOrderTransactionInput {
   /** Idempotency key; stored as the order id. */
   readonly requestId?: string;
@@ -56,6 +72,8 @@ export interface CreateOrderTransactionInput {
   readonly recipientEmail: string;
   readonly deliveryAddressJson: Record<string, unknown>;
   readonly selectedDrafts: readonly OrderingDraftRecord[];
+  /** All-NONE checkout: issue and confirm the Final Quote in the same transaction. */
+  readonly autoFinalQuote?: { readonly expectedTotal: number };
 }
 
 export interface CreateOrderTransactionResult {
@@ -67,6 +85,8 @@ export interface CreateOrderTransactionResult {
   readonly itemsCount: number;
   readonly totalAmount: number;
   readonly items: RingItemSummary[];
+  /** Set when the request asked for the All-NONE Final Quote at checkout. */
+  readonly finalQuote?: AllNoneFinalQuoteOutcome;
 }
 
 /** An order already created for a request id, with the fields used to compare payloads. */

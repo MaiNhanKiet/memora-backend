@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { CreateOrderRequest, CreateOrderResponse } from '@app/contracts';
@@ -14,6 +15,7 @@ import {
 } from '../../../shared/idempotency/request-id';
 import {
   ORDERING_REPOSITORY,
+  type AllNoneFinalQuoteOutcome,
   type CreatedOrderReplayRecord,
   type OrderingRepository,
 } from './ordering.repository';
@@ -21,6 +23,7 @@ import {
   OPERATIONS_PRIVACY_NOTICE,
   type OperationsPrivacyNotice,
 } from './operations-privacy-notice.port';
+import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 import {
   assertOrderingDraftsOwnedByActor,
   parseDeliveryAddressJson,
@@ -30,11 +33,14 @@ import {
 
 @Injectable()
 export class CreateOrderUseCase {
+  private readonly logger = new Logger(CreateOrderUseCase.name);
+
   constructor(
     @Inject(ORDERING_REPOSITORY)
     private readonly repository: OrderingRepository,
     @Inject(OPERATIONS_PRIVACY_NOTICE)
     private readonly privacyNotice: OperationsPrivacyNotice,
+    private readonly productionAuthorization: ProductionAuthorizationUseCases,
   ) {}
 
   async execute(request: CreateOrderRequest): Promise<CreateOrderResponse> {
@@ -50,6 +56,18 @@ export class CreateOrderUseCase {
       );
     }
     const { actorId } = resolveOrderingActorId(actor);
+    if (
+      request.confirmFinalQuote &&
+      !(
+        typeof request.expectedTotal === 'number' &&
+        Number.isFinite(request.expectedTotal) &&
+        request.expectedTotal >= 0
+      )
+    ) {
+      throw new BadRequestException(
+        'expectedTotal is required when confirmFinalQuote is true',
+      );
+    }
 
     if (
       !request.selectedDraftIds ||
@@ -67,13 +85,32 @@ export class CreateOrderUseCase {
         await this.repository.findCreatedOrderByRequestId(requestId);
       if (existing) {
         this.assertSameCreatePayload(existing, actorId, request);
+        const replayHasPersonalization = existing.result.items.some(
+          (item) =>
+            item.personalizationPackage === 'FINGERPRINT' ||
+            item.personalizationPackage === 'SOUNDWAVE',
+        );
+        const replayFinalQuote = existing.result.finalQuote;
+        if (replayFinalQuote?.status === 'CONFIRMED') {
+          // A lock that was still pending when the first call returned is retried here.
+          return this.toResponse(
+            {
+              ...existing.result,
+              status: await this.authorizeProduction(
+                existing.result.orderId,
+                replayFinalQuote,
+                existing.result.status,
+              ),
+            },
+            replayHasPersonalization,
+          );
+        }
         return this.toResponse(
           existing.result,
-          existing.result.items.some(
-            (item) =>
-              item.personalizationPackage === 'FINGERPRINT' ||
-              item.personalizationPackage === 'SOUNDWAVE',
-          ),
+          replayHasPersonalization,
+          request.confirmFinalQuote && !replayHasPersonalization
+            ? { status: 'PENDING_MANAGER', reason: 'FINAL_QUOTE_PENDING' }
+            : undefined,
         );
       }
     }
@@ -224,15 +261,58 @@ export class CreateOrderUseCase {
         request.deliveryAddressJson,
       ),
       selectedDrafts: drafts,
+      // FP/SW and mixed orders keep the Manager Final Quote flow; the flag does not apply.
+      ...(request.confirmFinalQuote && !hasPersonalization
+        ? { autoFinalQuote: { expectedTotal: request.expectedTotal as number } }
+        : {}),
     });
 
+    if (result.finalQuote?.status === 'CONFIRMED') {
+      return this.toResponse(
+        {
+          ...result,
+          status: await this.authorizeProduction(
+            result.orderId,
+            result.finalQuote,
+            result.status,
+          ),
+        },
+        hasPersonalization,
+      );
+    }
     return this.toResponse(result, hasPersonalization);
+  }
+
+  /**
+   * Production Lock for a confirmed All-NONE order. The Lock lives in Operations, so it cannot be
+   * part of the Commerce transaction: the order is already confirmed, and if Operations cannot
+   * answer now the order stays AWAITING_FINAL_CONFIRMATION and the owner's confirm call retries it.
+   */
+  private async authorizeProduction(
+    orderId: string,
+    finalQuote: Extract<AllNoneFinalQuoteOutcome, { status: 'CONFIRMED' }>,
+    status: string,
+  ): Promise<string> {
+    try {
+      return await this.productionAuthorization.afterConfirmation(
+        orderId,
+        finalQuote.confirmationId,
+        status,
+      );
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Production Lock pending for All-NONE order ${orderId}: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+      return status;
+    }
   }
 
   private toResponse(
     result: CreatedOrderReplayRecord['result'],
     hasPersonalization: boolean,
+    pending?: { status: 'PENDING_MANAGER'; reason: string },
   ): CreateOrderResponse {
+    const finalQuote = result.finalQuote ?? pending;
     return {
       orderId: result.orderId,
       orderNo: result.orderNo,
@@ -246,6 +326,18 @@ export class CreateOrderUseCase {
       currency: 'VND',
       createdAt: result.createdAt.toISOString(),
       items: result.items,
+      ...(finalQuote?.status === 'CONFIRMED'
+        ? {
+            finalQuoteId: finalQuote.quoteId,
+            finalConfirmationId: finalQuote.confirmationId,
+            finalQuoteStatus: 'CONFIRMED',
+          }
+        : finalQuote
+          ? {
+              finalQuoteStatus: 'PENDING_MANAGER',
+              finalQuoteReason: finalQuote.reason,
+            }
+          : {}),
     };
   }
 
@@ -274,9 +366,14 @@ export class CreateOrderUseCase {
     const planModeDiffers =
       existing.sourcePlanMode !== 'N/A' &&
       request.sourcePlanMode !== existing.sourcePlanMode;
+    // An order confirmed at checkout is not a replay of a request that did not ask for it.
+    const confirmedMismatch =
+      existing.result.finalQuote?.status === 'CONFIRMED' &&
+      !request.confirmFinalQuote;
     if (
       existing.ownerCustomerIdentityId !== actorId ||
       planModeDiffers ||
+      confirmedMismatch ||
       stableJson(requested) !== stableJson(stored)
     ) {
       throw requestIdInUse();

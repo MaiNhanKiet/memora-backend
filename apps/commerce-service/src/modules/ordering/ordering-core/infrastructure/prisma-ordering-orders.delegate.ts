@@ -27,6 +27,7 @@ import type {
   OrderingListItemRecord,
   OrderingPersonalizationContextRecord,
 } from '../application/ordering.repository';
+import { issueAllNoneFinalQuoteInTransaction } from './prisma-ordering-quotes.delegate';
 import {
   assertOrderCancellable,
   assertValidOrderStatusTransition,
@@ -226,6 +227,15 @@ export class PrismaOrderingOrdersDelegate {
       },
     });
     if (!order) return undefined;
+    const confirmation = await this.prisma.final_confirmations.findFirst({
+      where: {
+        order_id: order.id,
+        status: 'ACTIVE',
+        quotes: { quote_type: 'FINAL', status: 'ACCEPTED' },
+      },
+      orderBy: { confirmed_at: 'desc' },
+      select: { id: true, quote_id: true },
+    });
     const items: RingItemSummary[] = [];
     for (const ringItem of order.ring_items) {
       const version =
@@ -267,6 +277,19 @@ export class PrismaOrderingOrdersDelegate {
           order.quotes_quotes_order_idToorders[0]?.total_amount ?? 0,
         ),
         items,
+        ...(confirmation
+          ? {
+              finalQuote: {
+                status: 'CONFIRMED' as const,
+                quoteId: confirmation.quote_id,
+                confirmationId: confirmation.id,
+                nextOrderStatus: order.status,
+                totalAmount: Number(
+                  order.quotes_quotes_order_idToorders[0]?.total_amount ?? 0,
+                ),
+              },
+            }
+          : {}),
       },
     };
   }
@@ -495,15 +518,27 @@ export class PrismaOrderingOrdersDelegate {
         );
       }
 
+      const finalQuote = params.autoFinalQuote
+        ? await issueAllNoneFinalQuoteInTransaction(tx, {
+            orderId: order.id,
+            customerIdentityId: params.ownerCustomerIdentityId,
+            expectedTotal: params.autoFinalQuote.expectedTotal,
+          })
+        : undefined;
+
       return {
         orderId: updatedOrder.id,
         orderNo: updatedOrder.order_no,
-        status: updatedOrder.status,
+        status:
+          finalQuote?.status === 'CONFIRMED'
+            ? finalQuote.nextOrderStatus
+            : updatedOrder.status,
         sourcePlanMode: updatedOrder.source_plan_mode,
         createdAt: updatedOrder.created_at,
         itemsCount: params.selectedDrafts.length,
         totalAmount: Number(totalAmount),
         items: createdItems,
+        ...(finalQuote ? { finalQuote } : {}),
       };
     };
 
