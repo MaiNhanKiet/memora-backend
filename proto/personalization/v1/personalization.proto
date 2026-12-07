@@ -11,6 +11,8 @@ service ConsentService {
   rpc AcceptConsent (AcceptConsentRequest) returns (Consent);
   rpc ListConsents (ListConsentsRequest) returns (ListConsentsResponse);
   rpc RevokeConsent (RevokeConsentRequest) returns (Consent);
+  // Staff read (G04.2a): ACCEPTED consents of an order. Gateway checks SOURCE_CAPTURE.
+  rpc ListActiveOrderConsents (ListConsentsRequest) returns (ListConsentsResponse);
 }
 
 // Public read (no actor). The versions come from the Operations env; the policy text is kept by the FE per version.
@@ -288,6 +290,9 @@ message CaptureSession {
   // PROCESSING_FAILED | DELETED. The failure code is set only when it failed.
   optional string source_status = 12;
   optional string source_failure_code = 13;
+  // Set only by NextCaptureAttempt: false when the `next` command could not be
+  // published to the device (the session itself is still valid).
+  optional bool command_delivered = 14;
 }
 
 message ListOrderCaptureSessionsRequest {
@@ -682,6 +687,8 @@ message SubmitDesignForReviewRequest {
   string order_id = 2;
   string ring_item_id = 3;
   string ring_item_version_id = 4;
+  // Optional guard: the placement hash the customer approved.
+  optional string expected_placement_hash = 5;
 }
 
 message DesignTransitionResponse {

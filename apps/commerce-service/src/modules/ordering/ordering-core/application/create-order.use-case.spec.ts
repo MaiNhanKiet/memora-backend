@@ -9,6 +9,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { CreateOrderUseCase } from './create-order.use-case';
 import { OPERATIONS_PRIVACY_NOTICE } from './operations-privacy-notice.port';
 import { ORDERING_REPOSITORY } from './ordering.repository';
+import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 
 describe('CreateOrderUseCase', () => {
   let useCase: CreateOrderUseCase;
@@ -46,12 +47,20 @@ describe('CreateOrderUseCase', () => {
         CreateOrderUseCase,
         { provide: ORDERING_REPOSITORY, useValue: mockRepository },
         { provide: OPERATIONS_PRIVACY_NOTICE, useValue: mockPrivacyNotice },
+        { provide: ProductionAuthorizationUseCases, useValue: {} },
       ],
     }).compile();
 
     useCase = module.get<CreateOrderUseCase>(CreateOrderUseCase);
     jest.clearAllMocks();
     mockPrivacyNotice.getCurrentVersion.mockResolvedValue('v1');
+  });
+
+  it('requires expectedTotal when confirmFinalQuote is true', async () => {
+    await expect(
+      useCase.execute({ ...basePayload, confirmFinalQuote: true }),
+    ).rejects.toThrow('expectedTotal is required');
+    expect(mockRepository.createOrderTransaction).not.toHaveBeenCalled();
   });
 
   it('should throw BadRequestException if actor is missing', async () => {

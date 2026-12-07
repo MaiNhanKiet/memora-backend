@@ -10,6 +10,7 @@ import type {
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { readDeliveryPoint } from '../../appointments/application/delivery-feasibility.port';
 import {
   DELIVERY_VERIFICATION_MS,
   type CompleteDeliveryHandover,
@@ -269,6 +270,8 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
     requestId,
     finalConfirmationId,
     items,
+    actualRecipientName,
+    actualRecipientRelation,
   }: CompleteDeliveryHandover) {
     return this.prisma.$transaction(async (tx) => {
       const current = await this.lockCurrent(tx, session, actorId);
@@ -303,6 +306,27 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
         throw new ConflictException(
           'A verified delivery QR is required within the last 15 minutes',
         );
+      // Effective address and pin at completion: the attempt's saved address (updated by an
+      // approved change) with the pin from it, or from the booked appointment.
+      const [attempt, booking] = await Promise.all([
+        tx.deliveries.findUniqueOrThrow({
+          where: { id: current.deliveryId },
+          select: { address_snapshot_json: true },
+        }),
+        tx.appointments.findUnique({
+          where: { id: current.appointmentId },
+          select: { delivery_snapshot_json: true },
+        }),
+      ]);
+      const saved = attempt.address_snapshot_json;
+      const deliveredAddress =
+        saved && typeof saved === 'object' && !Array.isArray(saved)
+          ? {
+              ...saved,
+              ...(readDeliveryPoint(saved) ??
+                readDeliveryPoint(booking?.delivery_snapshot_json)),
+            }
+          : undefined;
       const snapshot = {
         finalConfirmationId,
         appointmentId: current.appointmentId,
@@ -310,6 +334,9 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
           ringItemId,
           ringItemVersionId,
         })),
+        ...(actualRecipientName && { actualRecipientName }),
+        ...(actualRecipientRelation && { actualRecipientRelation }),
+        ...(deliveredAddress && { deliveredAddress }),
       };
       const recordHash = createHash('sha256')
         .update(
@@ -537,15 +564,26 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
           status: 'RETURNED_TO_STORE',
         },
       });
+      // Proof of a real failed attempt: a DELIVERY_FAILED_ATTEMPT, then a Store return
+      // receipt recorded after it. Two operational returns alone do not qualify.
+      const failedAttempt = await tx.fulfillment_events.findFirst({
+        where: {
+          delivery_id: request.deliveryId,
+          event_type: 'DELIVERY_FAILED_ATTEMPT',
+        },
+        orderBy: { created_at: 'asc' },
+        select: { created_at: true },
+      });
       const [proof, blocked, second] = await Promise.all([
-        tx.fulfillment_events.count({
-          where: {
-            delivery_id: request.deliveryId,
-            event_type: {
-              in: ['DELIVERY_FAILED_ATTEMPT', 'STORE_RETURN_RECEIVE'],
-            },
-          },
-        }),
+        failedAttempt
+          ? tx.fulfillment_events.count({
+              where: {
+                delivery_id: request.deliveryId,
+                event_type: 'STORE_RETURN_RECEIVE',
+                created_at: { gt: failedAttempt.created_at },
+              },
+            })
+          : Promise.resolve(0),
         tx.fulfillment_events.findFirst({
           where: {
             order_id: parent.order_id,
@@ -561,7 +599,7 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
       const address = source?.address_snapshot_json;
       if (
         !source ||
-        proof < 2 ||
+        proof < 1 ||
         blocked ||
         second ||
         !address ||
@@ -572,6 +610,16 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
           'Redelivery requires the returned parcel from the first failed physical attempt',
         );
       const amountDue = request.customerAtFault ? 30_000 : 0;
+      // Keep the pin the customer confirmed on the failed attempt's appointment, so the redelivery snapshot is complete.
+      const failedBooking = await tx.appointments.findFirst({
+        where: {
+          order_id: source.order_id,
+          mode: 'DELIVERY',
+          status: 'SCHEDULED',
+        },
+        select: { delivery_snapshot_json: true },
+      });
+      const pin = readDeliveryPoint(failedBooking?.delivery_snapshot_json);
       const delivery = await tx.deliveries.create({
         data: {
           order_id: source.order_id,
@@ -580,7 +628,9 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
           recipient_name: source.recipient_name,
           recipient_email: source.recipient_email,
           recipient_phone: source.recipient_phone,
-          address_snapshot_json: address,
+          address_snapshot_json: readDeliveryPoint(address)
+            ? address
+            : { ...address, ...pin },
           adjustment_amount: amountDue,
           adjustment_reason: request.customerAtFault
             ? 'CUSTOMER_AT_FAULT'

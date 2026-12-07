@@ -86,6 +86,8 @@ message MemoryCardDetailResponse {
   string created_at = 12;
   string updated_at = 13;
   bool is_owner = 14;
+  // WAITING_HANDOVER, ACTIVE or FAILED; absent when the handover cannot be verified now.
+  optional string activation_state = 15;
 }
 
 message ActivateCardRequest {
@@ -110,6 +112,10 @@ message ActivateMemoryAfterHandoverRequest {
 
 message ActivateMemoryAfterHandoverResponse {
   bool activated = 1;
+  // Set when activated is false: MEMORY_NOT_ENABLED (ring has no Memory) or
+  // CARD_NOT_PENDING (card was already disabled or revoked). Both are final.
+  // A not-yet-COMPLETED order is not a reply: it is a 409 the worker retries.
+  optional string reason = 2;
 }
 
 message GetCardByRingItemIdRequest {

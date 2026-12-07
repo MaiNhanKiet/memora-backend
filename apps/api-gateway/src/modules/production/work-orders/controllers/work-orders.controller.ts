@@ -19,6 +19,7 @@ import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated
 import { WorkOrdersGrpcClient } from '../../clients/work-orders-grpc.client';
 import {
   ApiCreateWorkOrder,
+  ApiPreviewWorkOrder,
   ApiWorkOrderPlanningOptions,
   ApiAuthorizeLaserExecution,
   ApiRecordLaserExecution,
@@ -37,6 +38,7 @@ import {
   AuthorizeLaserExecutionDto,
   RecordLaserExecutionDto,
   CreateWorkOrderDto,
+  PreviewWorkOrderDto,
   AssignedWorkOrdersQueryDto,
   CompleteProductionStepDto,
   ManagedWorkOrdersQueryDto,
@@ -109,6 +111,9 @@ export class WorkOrdersController {
       actor: toVerifiedActor(user),
       status: query.status,
       jewelerId: query.jewelerId?.toLowerCase(),
+      orderId: query.orderId?.toLowerCase(),
+      ringItemId: query.ringItemId?.toLowerCase(),
+      productionAttemptId: query.productionAttemptId?.toLowerCase(),
       hasOpenIncident:
         query.hasOpenIncident === undefined
           ? undefined
@@ -124,6 +129,25 @@ export class WorkOrdersController {
         total: result.total,
         totalPages: Math.ceil(result.total / result.limit),
       },
+    });
+  }
+
+  @Post('admin/production/work-orders/preview')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(
+    PERMISSIONS.PRODUCTION_PLAN,
+    PERMISSIONS.INVENTORY_ALLOCATE,
+  )
+  @ApiPreviewWorkOrder()
+  preview(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Body() body: PreviewWorkOrderDto,
+  ) {
+    return this.workOrders.previewWorkOrder({
+      actor: toVerifiedActor(user),
+      orderId: body.orderId.toLowerCase(),
+      ringItemId: body.ringItemId.toLowerCase(),
+      routeId: body.routeId.toLowerCase(),
     });
   }
 
@@ -143,6 +167,8 @@ export class WorkOrdersController {
       ringItemId: body.ringItemId.toLowerCase(),
       claimId: body.claimId?.toLowerCase(),
       routeId: body.routeId.toLowerCase(),
+      requestId: body.requestId?.toLowerCase(),
+      expectedRouteVersion: body.expectedRouteVersion,
     });
   }
 

@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '../../../../../generated/prisma/client';
 import type {
   gemstone_options,
@@ -8,6 +12,7 @@ import type {
   template_compatibilities,
   template_variants,
 } from '../../../../../generated/prisma/client';
+import { activeAt } from '../../../shared/pricing/infrastructure/active-prices';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
   CatalogRepository,
@@ -75,6 +80,7 @@ function toVariantRecord(row: template_variants): TemplateVariantRecord {
     minRemainingWallThicknessMm: Number(row.min_remaining_wall_thickness_mm),
     maxSafeEngravingDepthMm: Number(row.max_safe_engraving_depth_mm),
     status: row.status,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -209,9 +215,21 @@ export class PrismaCatalogRepository implements CatalogRepository {
     return toTemplateRecord(row);
   }
 
-  countVariantsForTemplate(templateId: string): Promise<number> {
+  countSellableVariantsForTemplate(
+    templateId: string,
+    at: Date,
+  ): Promise<number> {
     return this.prisma.template_variants.count({
-      where: { ring_template_id: templateId },
+      where: {
+        ring_template_id: templateId,
+        status: 'ACTIVE',
+        materials: { status: 'ACTIVE' },
+        price_items: {
+          status: 'ACTIVE',
+          price_type: 'RING_BLANK',
+          price_versions: { ...activeAt(at), currency: 'VND' },
+        },
+      },
     });
   }
 
@@ -287,6 +305,16 @@ export class PrismaCatalogRepository implements CatalogRepository {
         status,
       },
       orderBy: { standard_size: 'asc' },
+    });
+    return rows.map((r) => toVariantRecord(r));
+  }
+
+  async findAllVariantsByTemplateId(
+    templateId: string,
+  ): Promise<TemplateVariantRecord[]> {
+    const rows = await this.prisma.template_variants.findMany({
+      where: { ring_template_id: templateId },
+      orderBy: [{ standard_size: 'asc' }, { id: 'asc' }],
     });
     return rows.map((r) => toVariantRecord(r));
   }
@@ -394,9 +422,25 @@ export class PrismaCatalogRepository implements CatalogRepository {
       ...(data.status !== undefined ? { status: data.status } : {}),
     };
 
-    const row = await this.prisma.template_variants.update({
-      where: { id },
-      data: updateData,
+    const row = await this.prisma.$transaction(async (tx) => {
+      if (data.expectedUpdatedAt) {
+        // Lock the variant so the check and the write cannot interleave with another editor.
+        await tx.$queryRaw`SELECT id FROM catalog.template_variants WHERE id = ${id}::uuid FOR UPDATE`;
+        const current = await tx.template_variants.findUnique({
+          where: { id },
+          select: { updated_at: true },
+        });
+        if (!current) throw new NotFoundException(`Variant '${id}' not found`);
+        if (current.updated_at.getTime() !== data.expectedUpdatedAt.getTime()) {
+          throw new ConflictException(
+            `VARIANT_CHANGED:${current.updated_at.toISOString()}`,
+          );
+        }
+      }
+      return tx.template_variants.update({
+        where: { id },
+        data: { ...updateData, updated_at: new Date() },
+      });
     });
     return toVariantRecord(row);
   }

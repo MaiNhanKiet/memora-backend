@@ -1,6 +1,8 @@
 import type { MaterialAllocationProof } from '@app/contracts';
 import type {
   AllocateProductionMaterialsRequest,
+  PreviewProductionMaterialsRequest,
+  ProductionMaterialPreview,
   ClaimCertifiedStoneDecision,
   ConsumeProductionMaterialsRequest,
   ProductionMaterialAllocations,
@@ -88,6 +90,10 @@ export interface InventoryRepository {
     gemstoneOptionIds: string[];
   }): Promise<AvailableStock>;
 
+  /** Read-only twin of `allocateProductionMaterials` for a new original Work Order. */
+  previewProductionMaterials(
+    request: PreviewProductionMaterialsRequest,
+  ): Promise<ProductionMaterialPreview>;
   allocateProductionMaterials(
     request: AllocateProductionMaterialsRequest,
     actorId: string,
@@ -109,6 +115,7 @@ export interface InventoryRepository {
   }): Promise<{ items: StockLotRecord[]; total: number }>;
 
   receiveRingBlankStock(params: {
+    requestId?: string;
     templateVariantId: string;
     lotCode?: string;
     supplierRef?: string;
@@ -127,6 +134,7 @@ export interface InventoryRepository {
   }): Promise<{ items: StockLotRecord[]; total: number }>;
 
   receiveGemstoneBatch(params: {
+    requestId?: string;
     gemstoneOptionId: string;
     lotCode?: string;
     supplierRef?: string;
@@ -156,7 +164,21 @@ export interface InventoryRepository {
     internalCode: string,
   ): Promise<CertifiedGemstoneRecord | undefined>;
 
+  findCertifiedGemstoneForRequest(
+    requestId: string,
+    expected: {
+      internalCode: string;
+      gemstoneOptionId: string;
+      certificateProvider?: string;
+      certificateNumber?: string;
+      certificateUrl?: string;
+      purchaseCost?: number;
+      locationCode?: string;
+    },
+  ): Promise<CertifiedGemstoneRecord | undefined>;
+
   createCertifiedGemstone(params: {
+    requestId?: string;
     internalCode: string;
     gemstoneOptionId: string;
     certificateProvider?: string;
@@ -178,6 +200,8 @@ export interface InventoryRepository {
   }): Promise<{ items: InventoryMovementRecord[]; total: number }>;
 
   adjustInventory(params: {
+    requestId?: string;
+    expectedQuantity?: number;
     stockLotId: string;
     adjustedQuantity: number;
     reason: string;

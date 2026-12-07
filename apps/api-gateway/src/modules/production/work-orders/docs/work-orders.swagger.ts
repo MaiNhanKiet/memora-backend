@@ -20,6 +20,7 @@ import {
   ProductionStepResultDto,
   ManagedWorkOrderSummaryDto,
   ReportedProductionIncidentDto,
+  WorkOrderPreviewDto,
 } from '../dto/work-orders.dto';
 
 function workOrderDocs(
@@ -44,6 +45,14 @@ function workOrderDocs(
     ApiServiceUnavailableResponse({
       description: 'A service required for production is unavailable',
     }),
+  );
+}
+
+export function ApiPreviewWorkOrder() {
+  return workOrderDocs(
+    '[PRODU-012] Preview a Work Order: route version, lock and the materials the system would take. Writes nothing',
+    WorkOrderPreviewDto,
+    200,
   );
 }
 

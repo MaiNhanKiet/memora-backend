@@ -2,6 +2,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsDateString,
   IsNumber,
   IsOptional,
   IsString,
@@ -9,6 +10,15 @@ import {
 } from 'class-validator';
 
 export class UpdateResizePoliciesBodyDto {
+  @ApiPropertyOptional({
+    description:
+      'Optional guard: the `updatedAt` of the variant as the client last read it (from the variant list, this response or GET /admin/catalog/resize-policies). If another editor changed it since, nothing is updated and the response is 409 with message VARIANT_CHANGED:<currentUpdatedAt>. Omitted: current behaviour.',
+    example: '2026-12-07T08:00:00.000Z',
+  })
+  @IsOptional()
+  @IsDateString()
+  expectedUpdatedAt?: string;
+
   @ApiPropertyOptional({
     description: 'Max size expansion allowed in scale',
     example: 2.0,

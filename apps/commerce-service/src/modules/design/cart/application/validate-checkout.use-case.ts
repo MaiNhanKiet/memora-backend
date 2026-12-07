@@ -1,5 +1,6 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import type {
+  CheckoutPriceLine,
   ValidateCheckoutRequest,
   ValidateCheckoutResponse,
 } from '@app/contracts';
@@ -48,6 +49,8 @@ export class ValidateCheckoutUseCase {
     const selectedCertifiedIds = new Set<string>();
     const issues: { draftId: string; code: string; message: string }[] = [];
     let totalEstimatedPrice = 0;
+    const priceLines: CheckoutPriceLine[] = [];
+    let allNone = true;
 
     for (const draftId of selectedDraftIds) {
       const draft = cart.drafts.find((d) => d.id === draftId);
@@ -97,6 +100,17 @@ export class ValidateCheckoutUseCase {
           );
         }
         totalEstimatedPrice += pricing.total;
+        if (draft.personalizationPackage !== 'NONE') allNone = false;
+        for (const line of pricing.lines) {
+          priceLines.push({
+            draftId,
+            componentType: line.componentType,
+            ...(line.description ? { description: line.description } : {}),
+            quantity: 1,
+            unitAmount: line.amount,
+            lineAmount: line.amount,
+          });
+        }
         if (Number(pricing.total.toFixed(2)) !== draft.estimatedPrice) {
           issues.push({
             draftId,
@@ -115,11 +129,27 @@ export class ValidateCheckoutUseCase {
       }
     }
 
+    // Delivery within the delivery area is free (decided 2026-12-07), so the Final Quote
+    // delivery amount is 0 and finalTotal equals the sum of the price lines.
+    const deliveryAmount = 0;
     return {
       isValid: issues.length === 0,
       totalEstimatedPrice,
       currency: 'VND',
       issues,
+      priceLines: [
+        ...priceLines,
+        {
+          draftId: '',
+          componentType: 'DELIVERY_FEE',
+          quantity: 1,
+          unitAmount: deliveryAmount,
+          lineAmount: deliveryAmount,
+        },
+      ],
+      deliveryAmount,
+      finalTotal: Number((totalEstimatedPrice + deliveryAmount).toFixed(2)),
+      autoFinalQuoteEligible: allNone && issues.length === 0,
     };
   }
 }

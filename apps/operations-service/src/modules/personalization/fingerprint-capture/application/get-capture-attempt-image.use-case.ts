@@ -25,7 +25,8 @@ import { isOpenStatus } from './evaluate-session-for-attempt';
 
 /**
  * PERSO-026. The staff views a PENDING_REVIEW image to decide: a 60 s presigned URL
- * for an open session. The URL is returned only; it is never logged or stored.
+ * for an open session whose consent is still ACCEPTED. The URL is returned only;
+ * it is never logged or stored.
  */
 @Injectable()
 export class GetCaptureAttemptImageUseCase {
@@ -58,6 +59,11 @@ export class GetCaptureAttemptImageUseCase {
     }
     if (!isOpenStatus(session.status)) {
       throw captureErrors.precondition(CaptureReason.SESSION_NOT_OPEN);
+    }
+    // Revoking the consent withdraws the right to view the fingerprint image.
+    const consent = await this.sessions.findConsent(session.consentId);
+    if (consent?.status !== 'ACCEPTED') {
+      throw captureErrors.precondition(CaptureReason.CONSENT_NOT_ACCEPTED);
     }
     const attempt = session.attempts.find(
       (candidate) => candidate.attemptNo === attemptNo,

@@ -117,7 +117,7 @@ export function ApiGetKnowledgeDocumentDocs() {
     ApiOperation({
       summary: '[KNOW-004] Get a knowledge document (Manager)',
       description:
-        'Requires Bearer auth and permission KNOWLEDGE_MANAGE. Includes a presigned GET sourceUrl (300 s); the response is sent with Cache-Control: no-store.',
+        'Requires Bearer auth and permission KNOWLEDGE_MANAGE. Includes a presigned GET sourceUrl (300 s); sourceUrl is omitted when signing fails (retry for a fresh link); the response is sent with Cache-Control: no-store.',
     }),
     ApiParam(DOCUMENT_ID),
     ...adminErrors({

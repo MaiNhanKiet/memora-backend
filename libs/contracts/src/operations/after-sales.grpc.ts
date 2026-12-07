@@ -54,6 +54,18 @@ export const CLAIM_TRIAGE_STATUSES = [
 ] as const;
 export type ClaimTriageStatus = (typeof CLAIM_TRIAGE_STATUSES)[number];
 
+/**
+ * Statuses the admin claim list accepts as a filter: the queue statuses plus the open
+ * post-triage ones. Without a filter the list still shows only CLAIM_TRIAGE_STATUSES.
+ */
+export const CLAIM_QUEUE_FILTER_STATUSES = [
+  ...CLAIM_TRIAGE_STATUSES,
+  'RESOLUTION_IN_PROGRESS',
+  'READY_FOR_RETURN',
+] as const;
+export type ClaimQueueFilterStatus =
+  (typeof CLAIM_QUEUE_FILTER_STATUSES)[number];
+
 export const CLAIM_STATUSES = [
   'DRAFT',
   ...CLAIM_TRIAGE_STATUSES,
@@ -220,7 +232,7 @@ export interface AddOwnClaimEvidenceResponse {
 
 export interface ListClaimTriageQueueRequest extends ClaimPage {
   actor: VerifiedActor;
-  status?: ClaimTriageStatus;
+  status?: ClaimQueueFilterStatus;
   claimType?: PhysicalClaimType;
 }
 
@@ -380,6 +392,16 @@ export interface ClaimTimeline {
   workOrders?: ClaimWorkOrderTimelineEntry[];
   qcResults?: ClaimQcTimelineEntry[];
   handovers?: ClaimHandoverTimelineEntry[];
+  /** Present only while a proposal awaits a second manager. */
+  currentProposal?: ClaimCurrentProposal;
+}
+
+export interface ClaimCurrentProposal {
+  decision: string;
+  decisionVersion: number;
+  evidenceRevision: number;
+  proposedBy: string;
+  proposedAt: string;
 }
 
 /** AFTER-023. */
@@ -431,6 +453,16 @@ export interface OwnClaimHandbackSession {
   expiresAt: string;
   qrToken?: string;
   verifiedAt?: string;
+}
+
+/** AFTER-024 staff read. No QR token. */
+export interface StaffClaimHandbackSession {
+  sessionId: string;
+  claimId: string;
+  status: string;
+  expiresAt: string;
+  verifiedAt?: string;
+  completedAt?: string;
 }
 
 export const PURCHASED_MAINTENANCE_PLAN_STATUSES = [
@@ -530,6 +562,7 @@ export interface ClaimCertifiedStoneDecision extends CertifiedStoneDecision {
 export interface RecordClaimDecisionRequest extends ClaimActorRequest {
   readonly requestId: string;
   readonly expectedDecisionVersion: number;
+  readonly expectedEvidenceRevision: number;
   readonly decision: ClaimResolutionDecision;
   readonly reason: string;
   readonly serviceCode?: string;
@@ -705,6 +738,10 @@ export interface AfterSalesClaimsServiceClient {
     request: ClaimActorRequest,
     metadata?: Metadata,
   ): Observable<OwnClaimHandbackSession>;
+  getClaimHandbackSession(
+    request: ClaimActorRequest,
+    metadata?: Metadata,
+  ): Observable<StaffClaimHandbackSession>;
 
   getClaimMaintenanceEligibility(
     request: GetClaimMaintenanceEligibilityRequest,

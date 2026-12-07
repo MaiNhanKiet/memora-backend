@@ -195,6 +195,17 @@ export interface CreateOrderRequest {
   sourcePlanMode?: string;
   preP1Acknowledgement?: OrderPreP1Acknowledgement;
   checkoutGuestSessionId?: string;
+  requestId?: string;
+  expectedDrafts?: ExpectedOrderDraft[];
+  /** All-NONE only: issue and confirm the Final Quote at checkout. */
+  confirmFinalQuote?: boolean;
+  /** Required with confirmFinalQuote: the total the customer saw. */
+  expectedTotal?: number;
+}
+
+export interface ExpectedOrderDraft {
+  draftId: string;
+  updatedAt: string;
 }
 
 export interface CreateOrderResponse {
@@ -208,6 +219,11 @@ export interface CreateOrderResponse {
   currency: string;
   createdAt: string;
   items?: RingItemSummary[];
+  finalQuoteId?: string;
+  finalConfirmationId?: string;
+  /** CONFIRMED or PENDING_MANAGER; absent unless confirmFinalQuote applied. */
+  finalQuoteStatus?: string;
+  finalQuoteReason?: string;
 }
 
 export interface ListOrdersRequest {
@@ -505,6 +521,7 @@ export interface UpdateCurrentRingItemVersionRequest {
   changeReason?: string;
   memoryEnabled?: boolean;
   gemstoneSelections?: RingItemGemstoneInput[];
+  expectedVersionId?: string;
 }
 
 export interface UpdateCurrentRingItemVersionResponse {
@@ -560,6 +577,15 @@ export interface FullQuoteDetail {
   validUntil?: string;
   issuedAt?: string;
   acceptedAt?: string;
+  revision?: string;
+  rejectionReason?: string;
+  rejectedAt?: string;
+  rejectedByCustomerIdentityId?: string;
+  /** Current claim service quote only (G11.4a). */
+  paidAmount?: number;
+  carriedOverAmount?: number;
+  amountDue?: number;
+  pendingRefundAmount?: number;
 }
 
 export interface ListOrderQuotesResponse {
@@ -600,6 +626,7 @@ export interface CreateFinalQuoteRequest {
   validUntil?: string;
   staffUserId?: string;
   items: QuoteLineItemInput[];
+  requestId?: string;
 }
 
 export interface UpdateQuoteLineItemInput {
@@ -623,12 +650,14 @@ export interface UpdateFinalQuoteRequest {
   validUntil?: string;
   staffUserId?: string;
   items?: UpdateQuoteLineItemInput[];
+  expectedRevision?: string;
 }
 
 export interface PublishFinalQuoteRequest {
   orderId: string;
   quoteId: string;
   staffUserId?: string;
+  expectedRevision?: string;
 }
 
 export interface GetOrderQuoteByIdRequest {
@@ -698,6 +727,12 @@ export interface FinalConfirmationDetail {
 export interface GetOrderFinalConfirmationsResponse {
   orderId: string;
   confirmations: FinalConfirmationDetail[];
+  productionBlock?: ProductionBlock;
+}
+
+export interface ProductionBlock {
+  reason: 'CONFLICT' | 'RETRYING';
+  code: string;
 }
 
 export interface ListOrderPaymentsRequest {
@@ -865,6 +900,7 @@ export interface CreateOrderPaymentLinkRequest {
   paymentStage?: string;
   expectedQuoteId?: string;
   deliveryId?: string;
+  expectedAmountDue?: number;
   returnUrl?: string;
   cancelUrl?: string;
   actor: VerifiedActor;
@@ -914,6 +950,7 @@ export interface ReconcilePaymentTransactionRequest {
 export interface CreateClaimPaymentLinkRequest {
   claimId: string;
   expectedQuoteId: string;
+  expectedAmountDue?: number;
   returnUrl?: string;
   cancelUrl?: string;
   actor: VerifiedActor;
@@ -1043,6 +1080,12 @@ export interface OrderingServiceHandler {
   decideOrderCancellation(
     request: DecideOrderCancellationRequest,
   ): Promise<OrderCancellationSummary>;
+  getOrderCancellation(
+    request: GetOrderCancellationRequest,
+  ): Promise<OrderCancellationDetail>;
+  recordStoreCashPayment(
+    request: RecordStoreCashPaymentRequest,
+  ): Promise<StoreCashPaymentResponse>;
   createFinalQuote(request: CreateFinalQuoteRequest): Promise<FullQuoteDetail>;
   updateFinalQuote(request: UpdateFinalQuoteRequest): Promise<FullQuoteDetail>;
   publishFinalQuote(
@@ -1286,6 +1329,14 @@ export interface CommerceOrderingServiceClient {
     request: DecideOrderCancellationRequest,
     metadata?: Metadata,
   ): Observable<OrderCancellationSummary>;
+  getOrderCancellation(
+    request: GetOrderCancellationRequest,
+    metadata?: Metadata,
+  ): Observable<OrderCancellationDetail>;
+  recordStoreCashPayment(
+    request: RecordStoreCashPaymentRequest,
+    metadata?: Metadata,
+  ): Observable<StoreCashPaymentResponse>;
   cancelOrder(
     request: CancelOrderRequest,
     metadata?: Metadata,
@@ -1377,6 +1428,37 @@ export interface DecideOrderCancellationRequest {
   reason: string;
   approvedCost?: number;
   costEvidence?: string;
+}
+export interface GetOrderCancellationRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
+}
+/** Staff read of a cancellation request (G07). */
+export interface OrderCancellationDetail {
+  summary: OrderCancellationSummary;
+  step: string;
+  approvedCost?: number;
+  lastError?: string;
+  lastErrorAt?: string;
+}
+/** G10.2: Store cash for an All-NONE PICKUP order. */
+export interface RecordStoreCashPaymentRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
+  amount: number;
+  note?: string;
+}
+export interface StoreCashPaymentResponse {
+  transactionId: string;
+  orderId: string;
+  paymentStage: string;
+  amount: number;
+  currency: string;
+  status: string;
+  completedAt: string;
+  amountDueAfter: number;
 }
 export interface OrderCancellationSummary {
   requestId: string;

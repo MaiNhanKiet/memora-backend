@@ -111,3 +111,37 @@ export async function releaseOrderStockLotAllocations(
     }
   }
 }
+
+/**
+ * Read-only check that every ring variant still has unreserved blank stock. Used to decide
+ * whether the All-NONE checkout may confirm its Final Quote; nothing is reserved here
+ * (blanks are allocated when production starts).
+ */
+export async function hasRingBlankStock(
+  tx: Prisma.TransactionClient,
+  templateVariantIds: readonly string[],
+): Promise<boolean> {
+  const needed = new Map<string, number>();
+  for (const id of templateVariantIds)
+    needed.set(id, (needed.get(id) ?? 0) + 1);
+  const lots = await tx.stock_lots.findMany({
+    where: {
+      status: 'ACTIVE',
+      template_variant_id: { in: [...needed.keys()] },
+    },
+    select: {
+      template_variant_id: true,
+      quantity_on_hand: true,
+      quantity_reserved: true,
+    },
+  });
+  return [...needed].every(
+    ([variantId, quantity]) =>
+      lots
+        .filter((lot) => lot.template_variant_id === variantId)
+        .reduce(
+          (sum, lot) => sum + lot.quantity_on_hand - lot.quantity_reserved,
+          0,
+        ) >= quantity,
+  );
+}

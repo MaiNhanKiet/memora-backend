@@ -39,6 +39,8 @@ import {
   UpdateVariantUseCase,
 } from './application/variant.use-cases';
 import { PrismaCatalogRepository } from './infrastructure/prisma-catalog.repository';
+import { HttpTemplateAssetProbe } from './infrastructure/http-template-asset-probe.adapter';
+import { TEMPLATE_ASSET_PROBE } from './application/template-asset-probe';
 import { CatalogGrpcController } from './presentation/catalog.grpc.controller';
 import {
   GetTemplateEngravingSpecUseCase,
@@ -83,6 +85,7 @@ import { InventoryCoreModule } from '../../inventory/inventory-core/inventory-co
         DEFAULT_CATALOG_CDN_BASE_URL,
     },
     { provide: CATALOG_REPOSITORY, useClass: PrismaCatalogRepository },
+    { provide: TEMPLATE_ASSET_PROBE, useClass: HttpTemplateAssetProbe },
   ],
   exports: [CATALOG_REPOSITORY],
 })

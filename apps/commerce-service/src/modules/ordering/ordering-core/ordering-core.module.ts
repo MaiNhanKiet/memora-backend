@@ -98,6 +98,9 @@ import { OrderPaymentActionsUseCases } from './application/order-payment-actions
 import { OrderPaymentActionsWorker } from './infrastructure/order-payment-actions-worker';
 import { PrismaOrderPaymentActionsRepository } from './infrastructure/prisma-order-payment-actions.repository';
 
+import { STORE_CASH_PAYMENT_REPOSITORY } from './application/store-cash-payment.repository';
+import { RecordStoreCashPaymentUseCase } from './application/store-cash-payment.use-cases';
+import { PrismaStoreCashPaymentRepository } from './infrastructure/prisma-store-cash-payment.repository';
 import { CLAIM_FINANCE_REPOSITORY } from './application/claim-finance.repository';
 import { ClaimFinanceUseCases } from './application/claim-finance.use-cases';
 import { PrismaClaimFinanceRepository } from './infrastructure/prisma-claim-finance.repository';
@@ -107,6 +110,11 @@ import { PrismaClaimFinanceRepository } from './infrastructure/prisma-claim-fina
   controllers: [OrderingGrpcController],
   providers: [
     ProductionAuthorizationUseCases,
+    RecordStoreCashPaymentUseCase,
+    {
+      provide: STORE_CASH_PAYMENT_REPOSITORY,
+      useClass: PrismaStoreCashPaymentRepository,
+    },
     GrpcOperationsOrderProofs,
     {
       provide: REDELIVERY_PAYMENT_ACCESS,

@@ -43,6 +43,24 @@ export function orderCancellationSummary(
   };
 }
 
+export function cancellationStep(status: string): string {
+  switch (status) {
+    case 'REQUESTED':
+      return 'AWAITING_DECISION';
+    case 'PROCESSING':
+      return 'STOPPING_PRODUCTION';
+    case 'REFUND_PENDING':
+      return 'AWAITING_REFUND';
+    default:
+      return 'DONE';
+  }
+}
+
+function readObject(value: Prisma.JsonValue, field: string): Prisma.JsonValue {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  return value[field] ?? null;
+}
+
 function readText(value: Prisma.JsonValue, field: string): string | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     return undefined;
@@ -120,10 +138,14 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
       const order = await this.lockOrder(tx, input.orderId);
       const row = await this.findRequest(tx, input);
       if (row.status !== 'REQUESTED') {
-        if (!this.sameDecision(row, input))
+        // G07: the continuation is keyed on the request id, not on the approver. A repeat of the
+        // stored decision, by any Manager, resumes with the stored decision (its approver, reason
+        // and cost), so a request stuck after approval can be taken over.
+        if ((row.status === 'REJECTED') !== (input.decision === 'REJECT'))
           throw new ConflictException(
             'Cancellation request already has a different decision',
           );
+        const stored = this.storedDecision(row, input);
         if (row.status !== 'PROCESSING') {
           if (row.status === 'REFUND_PENDING' && row.refund_amount?.gt(0)) {
             await this.reserveRefund(
@@ -131,7 +153,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
               row.id,
               row.order_id,
               row.refund_amount,
-              input.managerId,
+              stored.managerId,
             );
           }
           return { done: orderCancellationSummary(row, order.status) };
@@ -144,7 +166,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
           throw new ConflictException(
             'Cancellation proof reference is missing',
           );
-        return { finalConfirmationId };
+        return { finalConfirmationId, input: stored };
       }
       const finalConfirmationId = await this.confirmationId(
         tx,
@@ -166,8 +188,50 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
         },
       });
       return input.decision === 'APPROVE'
-        ? { finalConfirmationId }
+        ? { finalConfirmationId, input }
         : { done: orderCancellationSummary(updated, order.status) };
+    });
+  }
+
+  async read(orderId: string, requestId: string) {
+    const row = await this.prisma.order_cancellation_requests.findFirst({
+      where: { id: requestId, order_id: orderId },
+      include: { order: { select: { status: true } } },
+    });
+    if (!row) throw new NotFoundException('Cancellation request not found');
+    const error = readObject(row.decision_snapshot, 'lastError');
+    return {
+      summary: orderCancellationSummary(row, row.order.status),
+      step: cancellationStep(row.status),
+      approvedCost: row.approved_cost?.toNumber(),
+      lastError: readText(error, 'message'),
+      lastErrorAt: readText(error, 'at'),
+    };
+  }
+
+  async recordFailure(input: CancellationDecision, message: string) {
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockOrder(tx, input.orderId);
+      const row = await this.findRequest(tx, input);
+      if (row.status !== 'PROCESSING') return;
+      const snapshot =
+        row.decision_snapshot &&
+        typeof row.decision_snapshot === 'object' &&
+        !Array.isArray(row.decision_snapshot)
+          ? row.decision_snapshot
+          : {};
+      await tx.order_cancellation_requests.update({
+        where: { id: row.id },
+        data: {
+          decision_snapshot: {
+            ...snapshot,
+            lastError: {
+              message: message.slice(0, 500),
+              at: new Date().toISOString(),
+            },
+          },
+        },
+      });
     });
   }
 
@@ -444,6 +508,22 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
     });
     if (!row) throw new NotFoundException('Cancellation request not found');
     return row;
+  }
+
+  /** The decision as stored on the row: its approver, reason and cost, whoever repeats it. */
+  private storedDecision(
+    row: order_cancellation_requests,
+    input: CancellationDecision,
+  ): CancellationDecision {
+    return {
+      orderId: row.order_id,
+      requestId: row.id,
+      managerId: row.decided_by_user_id ?? input.managerId,
+      decision: input.decision,
+      reason: row.decision_reason ?? input.reason,
+      approvedCost: row.approved_cost?.toNumber(),
+      costEvidence: row.cost_evidence ?? undefined,
+    };
   }
 
   private sameDecision(

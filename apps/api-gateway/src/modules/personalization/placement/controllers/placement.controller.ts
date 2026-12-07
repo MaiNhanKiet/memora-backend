@@ -142,6 +142,9 @@ export class PlacementController {
         orderId,
         ringItemId,
         ringItemVersionId: body.ringItemVersionId,
+        ...(body.expectedPlacementHash
+          ? { expectedPlacementHash: body.expectedPlacementHash }
+          : {}),
       }),
     );
   }

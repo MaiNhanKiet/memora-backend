@@ -74,6 +74,16 @@ class ClaimCertifiedStoneDecisionDto {
 }
 
 export class RecordClaimDecisionDto extends ClaimDecisionCommandDto {
+  @ApiProperty({
+    minimum: 0,
+    description:
+      'evidenceRevision of the claim detail the manager saw (required for every decision, including CONFIRM_PROPOSAL). A different current value answers 409 CLAIM_EVIDENCE_CHANGED:<currentRevision>',
+  })
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  expectedEvidenceRevision!: number;
+
   @ApiProperty({ enum: CLAIM_RESOLUTION_DECISIONS })
   @IsIn(CLAIM_RESOLUTION_DECISIONS)
   decision!: ClaimResolutionDecision;

@@ -46,9 +46,13 @@ export class WorkOrderManagementUseCases {
 
   list(request: ListManagedWorkOrdersRequest) {
     const { status, jewelerId, hasOpenIncident, page, limit } = request;
+    const { orderId, ringItemId, productionAttemptId } = request;
     if (
       (status !== undefined && !WORK_ORDER_STATUSES.includes(status)) ||
       (jewelerId !== undefined && !isUUID(jewelerId)) ||
+      [orderId, ringItemId, productionAttemptId].some(
+        (id) => id !== undefined && !isUUID(id),
+      ) ||
       (hasOpenIncident !== undefined && typeof hasOpenIncident !== 'boolean') ||
       !Number.isSafeInteger(page) ||
       page < 1 ||
@@ -62,6 +66,9 @@ export class WorkOrderManagementUseCases {
     return this.workOrders.listManaged({
       status,
       jewelerId: jewelerId?.toLowerCase(),
+      orderId: orderId?.toLowerCase(),
+      ringItemId: ringItemId?.toLowerCase(),
+      productionAttemptId: productionAttemptId?.toLowerCase(),
       hasOpenIncident,
       page,
       limit,

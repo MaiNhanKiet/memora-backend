@@ -82,7 +82,11 @@ export interface MemoryCardDetailResponse {
   createdAt: string;
   updatedAt: string;
   isOwner: boolean;
+  /** G12.1b. Derived from the card status and the sale handover. */
+  activationState?: MemoryActivationState;
 }
+
+export type MemoryActivationState = 'WAITING_HANDOVER' | 'ACTIVE' | 'FAILED';
 
 export interface ActivateCardRequest {
   actor: VerifiedActor;
@@ -476,4 +480,5 @@ export interface ActivateMemoryAfterHandoverRequest {
 
 export interface ActivateMemoryAfterHandoverResponse {
   activated: boolean;
+  reason?: 'MEMORY_NOT_ENABLED' | 'CARD_NOT_PENDING';
 }

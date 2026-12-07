@@ -1,7 +1,6 @@
 import { applyDecorators } from '@nestjs/common';
 import {
   ApiBearerAuth,
-  ApiHeader,
   ApiOperation,
   ApiParam,
   ApiResponse,
@@ -11,6 +10,7 @@ import {
   AdminOrderDetailsResponseDto,
   AdminOrderSummaryDto,
   CancelOrderResponseDto,
+  CreateOrderResponseDto,
   OrderDetailsResponseDto,
   RingItemDetailResponseDto,
   RingItemVersionSummaryDto,
@@ -20,11 +20,6 @@ import {
 import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
 
 const bearer = ApiBearerAuth('bearer');
-const guestSessionHeader = ApiHeader({
-  name: 'x-guest-session-id',
-  description: 'Anonymous guest session UUID',
-  required: false,
-});
 const unauthorized = ApiResponse({
   status: 401,
   description: 'Missing or invalid access token',
@@ -43,7 +38,6 @@ const notFound = (resource: string) =>
 export function ApiCreateOrderDocs() {
   return applyDecorators(
     ApiAllowGuest({ verified: true }),
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-001] Create Order from selected ring design drafts',
       description:
@@ -51,12 +45,15 @@ export function ApiCreateOrderDocs() {
         'Sets initial status to AWAITING_P1 (for FP/SW rings) or PENDING_FINAL_QUOTE (for All-NONE rings). ' +
         'For FP/SW, use the current privacyNoticeVersion from GET /api/v1/personalization/policies/current. ' +
         'Certified gemstones selected in the cart are held for 15 minutes. If any cannot be held, all selected drafts remain in the cart. ' +
-        'Selected drafts are converted and detached from active cart upon success.',
+        'Selected drafts are converted and detached from active cart upon success. ' +
+        'All-NONE with confirmFinalQuote=true and expectedTotal: in the same transaction the system issues the Final Quote (delivery fee 0, no expiry), records the customer confirmation, reserves certified stones and then asks Operations for the Production Lock; no payment is needed before the lock (100% is paid before handover). ' +
+        'If a price, blank stock or a certified stone is unavailable the order is still created and waits for a Manager Final Quote (finalQuoteStatus PENDING_MANAGER + finalQuoteReason). Replaying the same requestId returns the same order, quote and confirmation.',
     }),
     ApiSuccessResponse({
-      type: AdminOrderDetailsResponseDto,
+      type: CreateOrderResponseDto,
       status: 201,
-      description: 'Order created successfully with provisional quote',
+      description:
+        'Order created. Provisional Quote by default; with confirmFinalQuote on an All-NONE order the Final Quote, confirmation and Production Lock are created too (finalQuoteStatus CONFIRMED) or the order waits for the Manager (PENDING_MANAGER).',
     }),
     ApiResponse({
       status: 400,
@@ -69,7 +66,8 @@ export function ApiCreateOrderDocs() {
     ApiResponse({
       status: 409,
       description:
-        'The privacy notice changed, a selected draft or price changed, or a certified gemstone became unavailable. Reload the affected data before placing the order again.',
+        'The privacy notice changed, a selected draft or price changed, or a certified gemstone became unavailable. Reload the affected data before placing the order again. ' +
+        'Optional guards: message DRAFT_CHANGED:<draftId> when an expectedDrafts entry no longer matches; REQUEST_ID_IN_USE when requestId was already used with another payload or owner; PRICE_CHANGED:<newTotal> when confirmFinalQuote is true and the fresh Final Quote total differs from expectedTotal (nothing is created, confirm again with the new total).',
     }),
     ApiResponse({
       status: 503,
@@ -82,7 +80,6 @@ export function ApiCreateOrderDocs() {
 export function ApiListOrdersDocs() {
   return applyDecorators(
     ApiAllowGuest({ verified: true }),
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-002] List customer orders',
       description:
@@ -105,7 +102,6 @@ export function ApiListOrdersDocs() {
 export function ApiGetOrderByIdDocs() {
   return applyDecorators(
     ApiAllowGuest({ verified: true }),
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-003] Get Order Details by ID',
       description:
@@ -125,7 +121,6 @@ export function ApiGetOrderByIdDocs() {
 export function ApiGetOrderTimelineDocs() {
   return applyDecorators(
     bearer,
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-004] Get Order Timeline & Production Stage-Gates',
       description:
@@ -145,7 +140,6 @@ export function ApiGetOrderTimelineDocs() {
 export function ApiGetRingItemDetailsDocs() {
   return applyDecorators(
     bearer,
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-007] Get Ring Item Details in Order',
       description:
@@ -170,7 +164,6 @@ export function ApiGetRingItemDetailsDocs() {
 export function ApiListRingItemVersionsDocs() {
   return applyDecorators(
     bearer,
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-008] List Design Iteration Versions for a Ring Item',
       description:
@@ -196,11 +189,10 @@ export function ApiListRingItemVersionsDocs() {
 export function ApiUpdateCurrentRingItemVersionDocs() {
   return applyDecorators(
     bearer,
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-009] Customer updates current version draft specs',
       description:
-        'Allows customer to adjust target size, engraving notes, or slot configurations while current version is in DRAFT.',
+        'Allows customer to adjust target size, change reason or memory flag while current version is in DRAFT. Gemstones cannot change here: after ordering, a gemstone change goes through a design change request, and sending gemstoneSelections returns 400.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiParam({
@@ -216,6 +208,11 @@ export function ApiUpdateCurrentRingItemVersionDocs() {
       status: 400,
       description: 'Version is locked or already approved',
     }),
+    ApiResponse({
+      status: 409,
+      description:
+        'VERSION_CHANGED:<currentVersionId> when expectedVersionId is not the current version, or the version is no longer editable.',
+    }),
     unauthorized,
     forbidden('Caller does not own this order item'),
     notFound('Current version draft not found'),
@@ -225,7 +222,6 @@ export function ApiUpdateCurrentRingItemVersionDocs() {
 export function ApiCancelOrderDocs() {
   return applyDecorators(
     bearer,
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-005] Customer cancels order',
       description:

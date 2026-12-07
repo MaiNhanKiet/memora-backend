@@ -15,6 +15,7 @@ import {
   DeliveryQrReissueChallengeDto,
   ReissueDeliveryQrResultDto,
   PickupSessionDto,
+  PickupSessionDetailDto,
   PickupReceiptDto,
   PickupProgressDto,
 } from '../dto/pickup-handover.dto';
@@ -23,8 +24,8 @@ export function ApiDeliveryQrReissue(challenge = false) {
   return applyDecorators(
     ApiOperation({
       summary: challenge
-        ? 'Request an email OTP to replace a delivery QR'
-        : 'Replace a delivery QR with a verified email OTP',
+        ? 'Request an email OTP to replace a delivery or store pickup QR'
+        : 'Replace a delivery or store pickup QR with a verified email OTP',
     }),
     challenge
       ? ApiSuccessResponse({ type: DeliveryQrReissueChallengeDto, status: 202 })
@@ -32,9 +33,23 @@ export function ApiDeliveryQrReissue(challenge = false) {
     ApiNotFoundResponse(),
     ApiUnauthorizedResponse({ description: 'The OTP is invalid or expired' }),
     ApiConflictResponse({
-      description: 'The delivery session or appointment changed',
+      description:
+        'The session or appointment changed, the pickup is not for today, or the QR is still being verified',
     }),
     ApiTooManyRequestsResponse(),
+  );
+}
+
+export function ApiReadPickupSessionForStaff() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary: 'Read the state of a store pickup session (no QR token)',
+    }),
+    ApiSuccessResponse({ type: PickupSessionDetailDto, status: 200 }),
+    ApiUnauthorizedResponse({ description: 'Authentication is required' }),
+    ApiForbiddenResponse({ description: 'Permission is required' }),
+    ApiNotFoundResponse({ description: 'Pickup session not found' }),
   );
 }
 

@@ -32,6 +32,8 @@ export interface TemplateResponse {
   status: string;
   createdAt: string;
   updatedAt: string;
+  /** Admin detail only: variants of every status. */
+  variants?: TemplateVariantResponse[];
 }
 
 export interface ListTemplatesResponse {
@@ -69,6 +71,8 @@ export interface MaterialResponse {
   purityKarat: number;
   densityGCm3: number;
   status: string;
+  color?: string;
+  purityPercent?: number;
 }
 
 export interface ListMaterialsResponse {
@@ -97,6 +101,7 @@ export interface TemplateVariantResponse {
   minRemainingWallThicknessMm: number;
   maxSafeEngravingDepthMm: number;
   status: string;
+  updatedAt: string;
 }
 
 export interface ListTemplateVariantsResponse {
@@ -410,6 +415,7 @@ export interface UpdateVariantRequest {
   minRemainingWallThicknessMm?: number;
   maxSafeEngravingDepthMm?: number;
   status?: string;
+  expectedUpdatedAt?: string;
 }
 
 export interface CreateGemstoneOptionRequest {
@@ -457,6 +463,7 @@ export interface ResizePolicyItem {
   localWallThicknessMm: number;
   minRemainingWallThicknessMm: number;
   maxSafeEngravingDepthMm: number;
+  updatedAt: string;
 }
 
 export interface ResizePoliciesResponse {
@@ -471,6 +478,7 @@ export interface UpdateResizePoliciesRequest {
   addedMetalAllowed?: boolean;
   minRemainingWallThicknessMm?: number;
   maxSafeEngravingDepthMm?: number;
+  expectedUpdatedAt?: string;
 }
 
 // -----------------------------------------------------------------------------

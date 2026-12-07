@@ -1,5 +1,6 @@
 import type {
   CancellationProductionSnapshot,
+  OrderCancellationDetail,
   OrderCancellationSummary,
 } from '@app/contracts';
 
@@ -36,11 +37,19 @@ export interface OrderCancellationRepository {
     reason: string,
     snapshot: CancellationProductionSnapshot,
   ): Promise<OrderCancellationSummary>;
+  /**
+   * Stores or resumes the decision. `input` in the result is the decision to continue with: the
+   * stored one when the request was already approved (any Manager may resume it, G07).
+   */
   begin(
     input: CancellationDecision,
   ): Promise<
-    { done: OrderCancellationSummary } | { finalConfirmationId: string }
+    | { done: OrderCancellationSummary }
+    | { finalConfirmationId: string; input: CancellationDecision }
   >;
+  read(orderId: string, requestId: string): Promise<OrderCancellationDetail>;
+  /** Keeps the last Operations or finish error on the PROCESSING request. */
+  recordFailure(input: CancellationDecision, message: string): Promise<void>;
   finish(
     input: CancellationDecision,
     proof: CancellationProductionSnapshot,

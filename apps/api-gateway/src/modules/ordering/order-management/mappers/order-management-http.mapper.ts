@@ -9,6 +9,7 @@ import type {
 import type {
   CreateFinalQuoteBodyDto,
   ListAdminOrdersQueryDto,
+  PublishFinalQuoteBodyDto,
   UpdateFinalQuoteBodyDto,
   UpdateOrderStatusBodyDto,
 } from '../dto';
@@ -60,6 +61,7 @@ export function toCreateFinalQuoteGrpcRequest(
     validUntil: body.validUntil,
     staffUserId,
     items: body.items,
+    ...(body.requestId ? { requestId: body.requestId } : {}),
   };
 }
 
@@ -79,6 +81,9 @@ export function toUpdateFinalQuoteGrpcRequest(
     validUntil: body.validUntil,
     staffUserId,
     items: body.items,
+    ...(body.expectedRevision
+      ? { expectedRevision: body.expectedRevision }
+      : {}),
   };
 }
 
@@ -86,10 +91,14 @@ export function toPublishFinalQuoteGrpcRequest(
   orderId: string,
   quoteId: string,
   staffUserId?: string,
+  body?: PublishFinalQuoteBodyDto,
 ): PublishFinalQuoteRequest {
   return {
     orderId,
     quoteId,
     staffUserId,
+    ...(body?.expectedRevision
+      ? { expectedRevision: body.expectedRevision }
+      : {}),
   };
 }

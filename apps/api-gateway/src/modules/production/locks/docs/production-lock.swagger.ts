@@ -7,6 +7,8 @@ export function ApiGetProductionLock() {
   return applyDecorators(
     ApiOperation({
       summary: '[PRODU-001] Read the active Production Lock of an owned order',
+      description:
+        'When the order is confirmed (All-NONE) but the lock is not created yet, returns 200 with status NOT_LOCKED and blockedReason CONFLICT or RETRYING (with blockedCode). Otherwise 404 when there is no lock.',
     }),
     ApiSuccessResponse({ type: ProductionLockDto, status: 200 }),
     ApiResponse({ status: 404, description: 'Order or active lock not found' }),

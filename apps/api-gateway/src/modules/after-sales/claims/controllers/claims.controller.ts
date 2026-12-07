@@ -34,6 +34,7 @@ import {
   ApiGetClaimEligibility,
   ApiGetClaimTimeline,
   ApiGetOwnClaim,
+  ApiGetClaimHandbackSession,
   ApiGetOwnClaimHandbackSession,
   ApiInitiateStaffClaimEvidenceUpload,
   ApiInitiateClaimEvidenceUpload,
@@ -403,6 +404,7 @@ export class ClaimsController {
       workOrders: timeline.workOrders ?? [],
       qcResults: timeline.qcResults ?? [],
       handovers: timeline.handovers ?? [],
+      currentProposal: timeline.currentProposal ?? undefined,
     };
   }
 
@@ -432,6 +434,19 @@ export class ClaimsController {
   ) {
     return this.claims.createHandbackSession({
       ...body,
+      claimId,
+      actor: toVerifiedActor(principal),
+    });
+  }
+
+  @Get('admin/claims/:claimId/handback-session')
+  @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
+  @ApiGetClaimHandbackSession()
+  getHandbackSession(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+  ) {
+    return this.claims.getHandbackSession({
       claimId,
       actor: toVerifiedActor(principal),
     });

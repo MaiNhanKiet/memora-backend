@@ -10,8 +10,12 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import { ConsentListResponseDto } from '../../consent/dto/consent.response.dto';
 import { CaptureAttemptImageResponseDto } from '../dto/capture-attempt-image.response.dto';
-import { CaptureSessionResponseDto } from '../dto/capture-session.response.dto';
+import {
+  CaptureSessionResponseDto,
+  NextCaptureAttemptResponseDto,
+} from '../dto/capture-session.response.dto';
 
 function commonErrors(badRequest: string, notFound: string, conflict: string) {
   return [
@@ -131,7 +135,7 @@ export function ApiNextCaptureAttemptDocs() {
       summary:
         '[PERSO-028] Ask the device for the next capture attempt (Store Staff)',
       description:
-        'Requires Bearer auth and permission SOURCE_CAPTURE. No body. Asks the device over MQTT to capture another attempt while earlier attempts stay PENDING_REVIEW for the staff to compare. Returns the session.',
+        'Requires Bearer auth and permission SOURCE_CAPTURE. No body. Asks the device over MQTT to capture another attempt while earlier attempts stay PENDING_REVIEW for the staff to compare. Returns the session plus commandDelivered: false when the command could not be published to the device (the session is still valid).',
     }),
     ...commonErrors(
       'Validation failed (sessionId must be a UUID)',
@@ -139,7 +143,7 @@ export function ApiNextCaptureAttemptDocs() {
       'Message carries the reason: SESSION_NOT_OPEN, SESSION_EXPIRED, ATTEMPT_ALREADY_ACCEPTED, MAX_ATTEMPTS_REACHED',
     ),
     ApiSuccessResponse({
-      type: CaptureSessionResponseDto,
+      type: NextCaptureAttemptResponseDto,
       description: 'Capture session after the next attempt was requested',
     }),
   );
@@ -200,5 +204,24 @@ export function ApiListOrderCaptureSessionsDocs() {
     ApiServiceUnavailableResponse({
       description: 'Operations or Commerce is unavailable',
     }),
+  );
+}
+
+export function ApiListActiveOrderConsentsDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PERSO-044] Staff read of the active consents of an order',
+      description:
+        'Requires Bearer auth and permission SOURCE_CAPTURE (the one that opens a capture session). Returns only ACCEPTED consents, newest first: consentId, consentType, policyVersion, acceptedAt and ringItemIds (the ring items allowed for capture). No evidence or biometric data. An order without active consent returns an empty list.',
+    }),
+    ApiBearerAuth(),
+    ApiBadRequestResponse({ description: 'Validation failed' }),
+    ApiUnauthorizedResponse({ description: 'Missing or invalid credentials' }),
+    ApiForbiddenResponse({ description: 'Missing SOURCE_CAPTURE' }),
+    ApiSuccessResponse({
+      type: ConsentListResponseDto,
+      description: 'Active consents of the order',
+    }),
+    ApiServiceUnavailableResponse({ description: 'Operations is unavailable' }),
   );
 }

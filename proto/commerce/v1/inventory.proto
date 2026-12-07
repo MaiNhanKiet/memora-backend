@@ -7,6 +7,7 @@ import "common/v1/actor.proto";
 service InventoryService {
   rpc ExtendCertifiedGemstoneReservation (ExtendCertifiedGemstoneReservationRequest) returns (ExtendCertifiedGemstoneReservationResponse);
   rpc AllocateProductionMaterials (AllocateProductionMaterialsRequest) returns (ProductionMaterialAllocations);
+  rpc PreviewProductionMaterials (PreviewProductionMaterialsRequest) returns (ProductionMaterialPreview);
   rpc ConsumeProductionMaterials (ConsumeProductionMaterialsRequest) returns (ProductionMaterialAllocations);
   rpc WriteOffProductionMaterials (WriteOffProductionMaterialsRequest) returns (WriteOffProductionMaterialsResponse);
   rpc ListRingBlankStocks (ListRingBlankStocksRequest) returns (ListRingBlankStocksResponse);
@@ -34,6 +35,36 @@ message AllocateProductionMaterialsRequest {
   string lock_id = 6;
   PostScrapAllocation post_scrap = 7;
   optional string claim_id = 8;
+}
+
+// Read-only: the lots AllocateProductionMaterials would pick now (G08.1a). Writes nothing.
+message PreviewProductionMaterialsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string ring_item_version_id = 4;
+}
+
+message ProductionMaterialPreviewLot {
+  string stock_lot_id = 1;
+  string stock_code = 2;
+  string kind = 3;
+  int32 quantity = 4;
+}
+
+message ProductionMaterialShortage {
+  // RING_BLANK or GEMSTONE
+  string kind = 1;
+  string reference_id = 2;
+  int32 missing = 3;
+}
+
+message ProductionMaterialPreview {
+  repeated ProductionMaterialPreviewLot lots = 1;
+  repeated string certified_gemstone_ids = 2;
+  repeated ProductionMaterialShortage shortages = 3;
+  // False while a certified stone of the ring has no authorized reservation.
+  bool certified_ready = 4;
 }
 
 message CertifiedStoneDecision {
@@ -152,6 +183,8 @@ message ReceiveRingBlankStockRequest {
   string location_code = 6;
   string received_at = 7;
   string performed_by_user_id = 8;
+  // Optional idempotency key (UUID); it also becomes the stock lot id.
+  optional string request_id = 9;
 }
 
 // INVEN-003: List Gemstone Batches
@@ -177,6 +210,8 @@ message ReceiveGemstoneBatchRequest {
   string location_code = 6;
   string received_at = 7;
   string performed_by_user_id = 8;
+  // Optional idempotency key (UUID); it also becomes the stock lot id.
+  optional string request_id = 9;
 }
 
 // INVEN-005 & INVEN-006: Certified Gemstone Messages
@@ -222,6 +257,8 @@ message CreateCertifiedGemstoneRequest {
   double purchase_cost = 7;
   string location_code = 8;
   string performed_by_user_id = 9;
+  // Optional idempotency key (UUID); it also becomes the certified gemstone id.
+  optional string request_id = 10;
 }
 
 // INVEN-012: Inventory Movements (Audit Ledger)
@@ -262,6 +299,10 @@ message AdjustInventoryRequest {
   string reason = 3;
   string metadata_json = 4;
   string performed_by_user_id = 5;
+  // Optional idempotency key (UUID); it also becomes the movement id.
+  optional string request_id = 6;
+  // Optional guard: quantity on hand before the adjustment.
+  optional int32 expected_quantity = 7;
 }
 
 // -----------------------------------------------------------------------------

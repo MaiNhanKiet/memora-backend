@@ -37,7 +37,25 @@ export interface OrderingDraftRecord {
   readonly updatedAt: Date;
 }
 
+export type AllNoneFinalQuoteReason =
+  'CERTIFIED_STONE_UNAVAILABLE' | 'PRICE_UNAVAILABLE' | 'STOCK_UNAVAILABLE';
+
+export type AllNoneFinalQuoteOutcome =
+  | {
+      readonly status: 'CONFIRMED';
+      readonly quoteId: string;
+      readonly confirmationId: string;
+      readonly nextOrderStatus: string;
+      readonly totalAmount: number;
+    }
+  | {
+      readonly status: 'PENDING_MANAGER';
+      readonly reason: AllNoneFinalQuoteReason;
+    };
+
 export interface CreateOrderTransactionInput {
+  /** Idempotency key; stored as the order id. */
+  readonly requestId?: string;
   readonly ownerCustomerIdentityId: string;
   readonly guestEmail?: string;
   readonly guestPhone?: string;
@@ -54,6 +72,8 @@ export interface CreateOrderTransactionInput {
   readonly recipientEmail: string;
   readonly deliveryAddressJson: Record<string, unknown>;
   readonly selectedDrafts: readonly OrderingDraftRecord[];
+  /** All-NONE checkout: issue and confirm the Final Quote in the same transaction. */
+  readonly autoFinalQuote?: { readonly expectedTotal: number };
 }
 
 export interface CreateOrderTransactionResult {
@@ -65,6 +85,21 @@ export interface CreateOrderTransactionResult {
   readonly itemsCount: number;
   readonly totalAmount: number;
   readonly items: RingItemSummary[];
+  /** Set when the request asked for the All-NONE Final Quote at checkout. */
+  readonly finalQuote?: AllNoneFinalQuoteOutcome;
+}
+
+/** An order already created for a request id, with the fields used to compare payloads. */
+export interface CreatedOrderReplayRecord {
+  readonly ownerCustomerIdentityId: string;
+  readonly fulfillmentMode?: string;
+  readonly recipientName?: string;
+  readonly recipientPhone?: string;
+  readonly recipientEmail?: string;
+  readonly deliveryAddressJson?: unknown;
+  readonly sourcePlanMode: string;
+  readonly sourceDraftIds: readonly string[];
+  readonly result: CreateOrderTransactionResult;
 }
 
 export interface OrderingQuoteSummaryRecord {
@@ -202,6 +237,16 @@ export interface OrderingQuoteRecord {
   readonly validUntil?: Date;
   readonly issuedAt?: Date;
   readonly acceptedAt?: Date;
+  readonly rejectionReason?: string;
+  readonly rejectedAt?: Date;
+  readonly rejectedByCustomerIdentityId?: string;
+  /** Only on the current claim service quote. */
+  readonly claimPayment?: {
+    readonly paidAmount: number;
+    readonly carriedOverAmount: number;
+    readonly amountDue: number;
+    readonly pendingRefundAmount: number;
+  };
   readonly items: readonly OrderingQuoteItemRecord[];
 }
 
@@ -272,6 +317,9 @@ export interface OrderingRepository {
   createOrderTransaction(
     params: CreateOrderTransactionInput,
   ): Promise<CreateOrderTransactionResult>;
+  findCreatedOrderByRequestId(
+    requestId: string,
+  ): Promise<CreatedOrderReplayRecord | undefined>;
   listOrders(
     actorId: string,
     guestSessionId?: string,
@@ -370,6 +418,7 @@ export interface OrderingRepository {
     cancellationReason?: string;
   }>;
   createFinalQuote(params: {
+    requestId?: string;
     orderId: string;
     deliveryAmount?: number;
     adjustmentAmount?: number;
@@ -391,6 +440,7 @@ export interface OrderingRepository {
     quoteId: string,
   ): Promise<OrderingQuoteRecord | undefined>;
   updateFinalQuote(params: {
+    expectedRevision?: string;
     orderId: string;
     quoteId: string;
     deliveryAmount?: number;
@@ -411,6 +461,7 @@ export interface OrderingRepository {
   publishFinalQuote(
     orderId: string,
     quoteId: string,
+    expectedRevision?: string,
   ): Promise<OrderingQuoteRecord>;
   confirmFinalQuote(
     orderId: string,
@@ -420,7 +471,8 @@ export interface OrderingRepository {
   rejectFinalQuote(
     orderId: string,
     quoteId: string,
-    reason?: string,
+    reason: string,
+    customerIdentityId: string,
   ): Promise<string>;
   findFinalConfirmations(
     orderId: string,
@@ -464,6 +516,7 @@ export interface OrderingRepository {
     decisionEventId: string;
     claimId: string;
     expectedQuoteId: string;
+    expectedAmountDue?: number;
     providerOrderCode: bigint;
   }): Promise<{
     transaction: OrderingPaymentTransactionRecord;
@@ -480,6 +533,7 @@ export interface OrderingRepository {
     orderId: string;
     paymentStage?: string;
     expectedQuoteId?: string;
+    expectedAmountDue?: number;
     providerOrderCode: bigint;
     redelivery?: { id: string; amountDue: number };
   }): Promise<{

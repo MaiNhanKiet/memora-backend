@@ -7,28 +7,69 @@ import {
   IsString,
   IsUUID,
   MaxLength,
+  Validate,
+  ValidateIf,
+  ValidatorConstraint,
+  type ValidationArguments,
+  type ValidatorConstraintInterface,
 } from 'class-validator';
+
+/**
+ * Same values as the `pricing.pricing_rules.rule_type` CHECK constraint, which is also what
+ * the Commerce calculator reads (RESIZE_FEE drives the price estimate).
+ */
+export const PRICING_RULE_TYPES = [
+  'RESIZE_FEE',
+  'DELIVERY_FEE',
+  'CANCELLATION_FEE',
+  'REDELIVERY_FEE',
+] as const;
+
+/** Keys the Commerce calculator reads from a RESIZE_FEE `config`. */
+const RESIZE_FEE_CONFIG_KEYS = [
+  'base_fee',
+  'fixedFee',
+  'fee_per_unit_delta',
+  'feePerStep',
+] as const;
+
+function isResizeFeeConfig(config: unknown): boolean {
+  if (typeof config !== 'object' || config === null || Array.isArray(config)) {
+    return false;
+  }
+  const entries = Object.entries(config);
+  return (
+    entries.length > 0 &&
+    entries.every(
+      ([key, value]) =>
+        (RESIZE_FEE_CONFIG_KEYS as readonly string[]).includes(key) &&
+        typeof value === 'number' &&
+        Number.isFinite(value) &&
+        value >= 0,
+    )
+  );
+}
+
+@ValidatorConstraint({ name: 'resizeFeeConfig', async: false })
+class ResizeFeeConfigConstraint implements ValidatorConstraintInterface {
+  validate(config: unknown, args: ValidationArguments): boolean {
+    const body = args.object as { ruleType?: string };
+    return body.ruleType !== 'RESIZE_FEE' || isResizeFeeConfig(config);
+  }
+
+  defaultMessage(): string {
+    return 'config for RESIZE_FEE must only use non-negative numbers under base_fee, fixedFee, fee_per_unit_delta or feePerStep';
+  }
+}
 
 export class CreatePricingRuleBodyDto {
   @ApiProperty({
     description: 'Rule category',
-    enum: [
-      'RESIZE_MATRIX',
-      'RUSH_ORDER_TIER',
-      'DELIVERY_ZONE',
-      'CANCELLATION_FEE_TIER',
-      'REDELIVERY_FEE',
-    ],
-    example: 'RESIZE_MATRIX',
+    enum: [...PRICING_RULE_TYPES],
+    example: 'RESIZE_FEE',
   })
   @IsString()
-  @IsIn([
-    'RESIZE_MATRIX',
-    'RUSH_ORDER_TIER',
-    'DELIVERY_ZONE',
-    'CANCELLATION_FEE_TIER',
-    'REDELIVERY_FEE',
-  ])
+  @IsIn(PRICING_RULE_TYPES)
   ruleType!: string;
 
   @ApiProperty({
@@ -52,52 +93,78 @@ export class CreatePricingRuleBodyDto {
   name!: string;
 
   @ApiPropertyOptional({
-    description: 'Template variant ID if rule applies to a specific variant',
+    description: 'Template variant ID. Required when ruleType is RESIZE_FEE',
     example: '11111111-1111-1111-1111-111111111111',
   })
-  @IsOptional()
+  @ValidateIf(
+    (body: CreatePricingRuleBodyDto) =>
+      body.ruleType === 'RESIZE_FEE' || body.templateVariantId !== undefined,
+  )
   @IsUUID()
   templateVariantId?: string;
 
   @ApiPropertyOptional({
-    description: 'Resize direction',
-    enum: ['UP', 'DOWN', 'NONE'],
+    description: 'Resize direction. Required when ruleType is RESIZE_FEE',
+    enum: ['UP', 'DOWN'],
     example: 'UP',
   })
-  @IsOptional()
-  @IsIn(['UP', 'DOWN', 'NONE'])
+  @ValidateIf(
+    (body: CreatePricingRuleBodyDto) =>
+      body.ruleType === 'RESIZE_FEE' || body.resizeDirection !== undefined,
+  )
+  @IsIn(['UP', 'DOWN'])
   resizeDirection?: string;
 
   @ApiPropertyOptional({
-    description: 'Delivery zone code if ruleType is DELIVERY_ZONE',
+    description: 'Delivery zone code. Required when ruleType is DELIVERY_FEE',
     example: 'VN-SG-Q1',
   })
-  @IsOptional()
+  @ValidateIf(
+    (body: CreatePricingRuleBodyDto) =>
+      body.ruleType === 'DELIVERY_FEE' || body.deliveryZoneCode !== undefined,
+  )
   @IsString()
+  @IsNotEmpty()
   deliveryZoneCode?: string;
 
   @ApiPropertyOptional({
-    description: 'Cancellation stage if ruleType is CANCELLATION_FEE_TIER',
+    description:
+      'Cancellation stage. Required when ruleType is CANCELLATION_FEE',
     example: 'BEFORE_PRODUCTION',
   })
-  @IsOptional()
+  @ValidateIf(
+    (body: CreatePricingRuleBodyDto) =>
+      body.ruleType === 'CANCELLATION_FEE' ||
+      body.cancellationStage !== undefined,
+  )
   @IsString()
+  @IsNotEmpty()
   cancellationStage?: string;
 
   @ApiPropertyOptional({
-    description: 'Redelivery reason code if ruleType is REDELIVERY_FEE',
+    description:
+      'Redelivery reason code. Required when ruleType is REDELIVERY_FEE',
     example: 'RECIPIENT_UNAVAILABLE',
   })
-  @IsOptional()
+  @ValidateIf(
+    (body: CreatePricingRuleBodyDto) =>
+      body.ruleType === 'REDELIVERY_FEE' || body.redeliveryReason !== undefined,
+  )
   @IsString()
+  @IsNotEmpty()
   redeliveryReason?: string;
 
   @ApiPropertyOptional({
-    description: 'Rule calculation payload',
-    example: { baseFee: 200000, perSizeDeltaFee: 50000 },
+    description:
+      'Rule calculation payload. For RESIZE_FEE (required) use non-negative numbers under base_fee (fixed part) and fee_per_unit_delta (per size step); fixedFee and feePerStep are accepted aliases. Other keys are rejected because the calculator would ignore them.',
+    example: { base_fee: 200000, fee_per_unit_delta: 50000 },
   })
-  @IsOptional()
+  @ValidateIf(
+    (body: CreatePricingRuleBodyDto) =>
+      body.ruleType === 'RESIZE_FEE' || body.config !== undefined,
+  )
   @IsObject()
+  @Validate(ResizeFeeConfigConstraint)
   config?: Record<string, unknown>;
 
   @ApiPropertyOptional({

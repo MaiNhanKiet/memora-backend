@@ -77,6 +77,7 @@ export function toUpdateVariantGrpcRequest(
     minRemainingWallThicknessMm: body.minRemainingWallThicknessMm,
     maxSafeEngravingDepthMm: body.maxSafeEngravingDepthMm,
     status: body.status,
+    expectedUpdatedAt: body.expectedUpdatedAt,
   };
 }
 
@@ -118,5 +119,6 @@ export function toUpdateResizePoliciesGrpcRequest(
     addedMetalAllowed: body.addedMetalAllowed,
     minRemainingWallThicknessMm: body.minRemainingWallThicknessMm,
     maxSafeEngravingDepthMm: body.maxSafeEngravingDepthMm,
+    expectedUpdatedAt: body.expectedUpdatedAt,
   };
 }

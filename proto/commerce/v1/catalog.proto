@@ -63,6 +63,8 @@ message TemplateResponse {
   string status = 11;
   string created_at = 12;
   string updated_at = 13;
+  // Admin detail only: variants of every status (G08.4c1). Empty elsewhere.
+  repeated TemplateVariantResponse variants = 14;
 }
 
 message ListTemplatesResponse {
@@ -101,6 +103,9 @@ message MaterialResponse {
   int32 purity_karat = 5;
   double density_g_cm3 = 6;
   string status = 7;
+  optional string color = 8;
+  // Purity as stored (percent, decimal). purity_karat is the legacy rounded value.
+  optional double purity_percent = 9;
 }
 
 message ListMaterialsResponse {
@@ -129,6 +134,8 @@ message TemplateVariantResponse {
   double min_remaining_wall_thickness_mm = 10;
   double max_safe_engraving_depth_mm = 11;
   string status = 12;
+  // Optimistic-lock token for expected_updated_at.
+  string updated_at = 13;
 }
 
 message ListTemplateVariantsResponse {
@@ -343,6 +350,7 @@ message UpdateVariantRequest {
   optional double min_remaining_wall_thickness_mm = 8;
   optional double max_safe_engraving_depth_mm = 9;
   optional string status = 10;
+  optional string expected_updated_at = 11;
 }
 
 message CreateGemstoneOptionRequest {
@@ -390,6 +398,8 @@ message ResizePolicyItem {
   double local_wall_thickness_mm = 12;
   double min_remaining_wall_thickness_mm = 13;
   double max_safe_engraving_depth_mm = 14;
+  // Optimistic-lock token for expected_updated_at.
+  string updated_at = 15;
 }
 
 message ResizePoliciesResponse {
@@ -404,6 +414,7 @@ message UpdateResizePoliciesRequest {
   optional bool added_metal_allowed = 5;
   optional double min_remaining_wall_thickness_mm = 6;
   optional double max_safe_engraving_depth_mm = 7;
+  optional string expected_updated_at = 8;
 }
 
 

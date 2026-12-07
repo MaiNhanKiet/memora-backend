@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import type {
   EstimatePriceRequest,
   GemstoneSelectionItem,
@@ -124,7 +124,12 @@ export function findActiveMaintenancePlanPriceVersion(
 }
 
 class PrismaPricingEstimateReader implements PricingEstimateReader {
-  constructor(private readonly db: Prisma.TransactionClient) {}
+  constructor(
+    private readonly db: Prisma.TransactionClient,
+    // Final Quote prices an order that already exists, so its template may
+    // have been archived since. New estimates keep requiring an ACTIVE one.
+    private readonly allowInactiveTemplate = false,
+  ) {}
 
   validateGemstoneSelections(
     variantId: string,
@@ -138,7 +143,9 @@ class PrismaPricingEstimateReader implements PricingEstimateReader {
     const row = await this.db.template_variants.findFirst({
       where: {
         id,
-        ring_templates: { status: 'ACTIVE' },
+        ...(this.allowInactiveTemplate
+          ? {}
+          : { ring_templates: { status: 'ACTIVE' } }),
         materials: { status: 'ACTIVE' },
       },
     });
@@ -238,9 +245,10 @@ export function estimatePriceInTransaction(
   tx: Prisma.TransactionClient,
   request: EstimatePriceRequest,
   at: Date,
+  options: { allowInactiveTemplate?: boolean } = {},
 ) {
   const estimatePrice = new EstimatePriceUseCase(
-    new PrismaPricingEstimateReader(tx),
+    new PrismaPricingEstimateReader(tx, options.allowInactiveTemplate === true),
   );
   return estimatePrice.snapshot(request, at);
 }
@@ -387,8 +395,10 @@ export class PrismaPricingRepository
         data: { status: 'SUPERSEDED' },
       });
 
-      return tx.price_versions.update({
-        where: { id: versionId },
+      // Conditional transition: a concurrent approve or reject that committed first
+      // leaves status != DRAFT, so only one decision wins and this one rolls back.
+      const claimed = await tx.price_versions.updateMany({
+        where: { id: versionId, status: 'DRAFT' },
         data: {
           status: 'ACTIVE',
           reviewed_by_user_id: actorId,
@@ -396,6 +406,10 @@ export class PrismaPricingRepository
           review_note: reviewNote ?? target.review_note,
         },
       });
+      if (claimed.count !== 1) {
+        throw new ConflictException('PRICE_VERSION_ALREADY_REVIEWED');
+      }
+      return tx.price_versions.findUniqueOrThrow({ where: { id: versionId } });
     });
 
     return toPriceVersionRecord(row);
@@ -416,14 +430,20 @@ export class PrismaPricingRepository
       throw new Error('PRICE_VERSION_NOT_DRAFT');
     }
 
-    const row = await this.prisma.price_versions.update({
-      where: { id: versionId },
+    const claimed = await this.prisma.price_versions.updateMany({
+      where: { id: versionId, status: 'DRAFT' },
       data: {
         status: 'REJECTED',
         reviewed_by_user_id: actorId,
         reviewed_at: new Date(),
         review_note: reviewNote ?? target.review_note,
       },
+    });
+    if (claimed.count !== 1) {
+      throw new ConflictException('PRICE_VERSION_ALREADY_REVIEWED');
+    }
+    const row = await this.prisma.price_versions.findUniqueOrThrow({
+      where: { id: versionId },
     });
 
     return toPriceVersionRecord(row);

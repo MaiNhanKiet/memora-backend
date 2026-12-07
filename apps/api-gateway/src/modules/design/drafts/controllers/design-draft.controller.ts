@@ -13,6 +13,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AllowGuest } from '@app/common';
@@ -59,6 +60,7 @@ export class DesignDraftController {
   constructor(
     private readonly designClient: DesignGrpcClient,
     private readonly sharingClient: PlatformSharingGrpcClient,
+    private readonly configService: ConfigService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -136,7 +138,8 @@ export class DesignDraftController {
       linkId: link.id,
       code: link.shareToken,
       shareUrl:
-        'https://memora.vn/design/shared?code=' +
+        this.configService.getOrThrow<string>('apiGateway.webPublicBaseUrl') +
+        '/design/shared?code=' +
         encodeURIComponent(link.shareToken),
       status: link.status,
       expiresAt: link.expiresAt,

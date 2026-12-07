@@ -13,6 +13,7 @@ import type {
   ClaimHandbackSessionResponse,
   CreateClaimHandbackSessionRequest,
   PickupHandoverSessionResponse,
+  StaffClaimHandbackSession,
 } from '@app/contracts';
 import { currentHolder } from '../../../after-sales/claims/domain/claim-policy';
 import {
@@ -90,6 +91,22 @@ export class ClaimHandbackUseCases {
     const session = await this.repository.findActiveSession(id);
     if (!session) throw new NotFoundException('Handback session not found');
     return this.get(session, customerIdentityId);
+  }
+
+  /** AFTER-024 staff read: the latest session of the claim without the QR token. 404 when none. */
+  async getLatest(claimId: string): Promise<StaffClaimHandbackSession> {
+    const id = this.uuid(claimId);
+    await this.repository.getContext(id);
+    const session = await this.repository.findLatestSession(id);
+    if (!session) throw new NotFoundException('Handback session not found');
+    return {
+      sessionId: session.id,
+      claimId: id,
+      status: session.status,
+      expiresAt: session.expiresAt.toISOString(),
+      verifiedAt: session.verifiedAt?.toISOString(),
+      completedAt: session.completedAt?.toISOString(),
+    };
   }
 
   find(sessionId: string): Promise<ClaimHandbackSession | null> {

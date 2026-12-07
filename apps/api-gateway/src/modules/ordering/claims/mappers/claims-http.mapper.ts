@@ -29,6 +29,9 @@ export function toCreateClaimPaymentLinkGrpcRequest(
   return {
     claimId,
     expectedQuoteId: body.expectedQuoteId,
+    ...(body.expectedAmountDue !== undefined
+      ? { expectedAmountDue: body.expectedAmountDue }
+      : {}),
     returnUrl: body.returnUrl,
     cancelUrl: body.cancelUrl,
     actor,

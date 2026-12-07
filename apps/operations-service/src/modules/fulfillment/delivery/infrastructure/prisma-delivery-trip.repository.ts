@@ -54,9 +54,11 @@ const CUSTODY_TRANSITIONS = {
     to: 'READY_FOR_PICKUP',
     trip: 'PUBLISHED',
   },
+  // The scan is only recorded (event); the parcel stays READY_FOR_PICKUP until START_TRIP
+  // confirms every parcel was scanned and moves them together (picked up and out for delivery).
   STAFF_RECEIVE: {
     from: ['READY_FOR_PICKUP'],
-    to: 'PICKED_UP',
+    to: 'READY_FOR_PICKUP',
     trip: 'PUBLISHED',
   },
   STORE_RETURN_RECEIVE: {
@@ -154,6 +156,24 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
       },
       orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     });
+    const windowAppointmentIds = [
+      ...new Set(
+        events.flatMap((event) =>
+          event.event_type === 'DELIVERY_REMINDER_D1' && event.appointment_id
+            ? [event.appointment_id]
+            : [],
+        ),
+      ),
+    ];
+    const windowResponses = windowAppointmentIds.length
+      ? await this.prisma.fulfillment_events.findMany({
+          where: {
+            event_type: 'DELIVERY_WINDOW_RESPONSE',
+            appointment_id: { in: windowAppointmentIds },
+          },
+          orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+        })
+      : [];
     return Promise.all(
       trips.map(async (trip) => {
         const summary = toSummary(trip);
@@ -172,6 +192,13 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
                 jsonObject(row.payload_json)?.stopId === stopId,
             );
             const windowDetails = jsonObject(window?.payload_json);
+            // Newest answer per appointment wins; no answer means the customer agreed.
+            const answer = window?.appointment_id
+              ? windowResponses.find(
+                  (row) => row.appointment_id === window.appointment_id,
+                )
+              : undefined;
+            const answerDetails = jsonObject(answer?.payload_json);
             const eta =
               trip.status === 'IN_PROGRESS' &&
               history.find(
@@ -192,6 +219,22 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
                     ? 'FAILED'
                     : 'PENDING',
               }),
+              ...(answer &&
+                answerDetails &&
+                typeof answerDetails.requestId === 'string' &&
+                (answerDetails.response === 'OK' ||
+                  answerDetails.response === 'NOT_AVAILABLE') && {
+                  windowResponse: {
+                    requestId: answerDetails.requestId,
+                    appointmentId: answer.appointment_id ?? '',
+                    response: answerDetails.response,
+                    note:
+                      typeof answerDetails.note === 'string'
+                        ? answerDetails.note
+                        : undefined,
+                    respondedAt: answer.created_at.toISOString(),
+                  },
+                }),
               ...(eta &&
                 typeof arrival === 'string' && {
                   estimatedArrivalAt: arrival,
@@ -329,10 +372,18 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
       select: { order_id: true, delivery_snapshot_json: true },
       orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
     });
-    return appointments.flatMap((appointment) => {
-      const point = readDeliveryPoint(appointment.delivery_snapshot_json);
-      return point ? [{ orderId: appointment.order_id, point }] : [];
-    });
+    const withPoint = appointments.map((appointment) => ({
+      orderId: appointment.order_id,
+      point: readDeliveryPoint(appointment.delivery_snapshot_json),
+    }));
+    return {
+      candidates: withPoint.flatMap(({ orderId, point }) =>
+        point ? [{ orderId, point }] : [],
+      ),
+      missingPinOrderIds: withPoint
+        .filter(({ point }) => !point)
+        .map(({ orderId }) => orderId),
+    };
   }
 
   async recordCustody(input: RecordDeliveryCustody) {
@@ -439,15 +490,24 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
         await requireHandoverUnblocked(tx, reference.order_id);
         await requireDispatchUnblocked(tx, stop.delivery_id, stop.trip_id);
       }
+      if (
+        input.action === 'STAFF_RECEIVE' &&
+        (await tx.fulfillment_events.findFirst({
+          where: {
+            delivery_id: stop.delivery_id,
+            event_type: 'STAFF_RECEIVE',
+            payload_json: { path: ['tripId'], equals: stop.trip_id },
+          },
+          select: { id: true },
+        }))
+      )
+        throw new ConflictException('The package was already scanned');
       const now = new Date();
-      await tx.deliveries.update({
-        where: { id: stop.delivery_id },
-        data: {
-          status: transition.to,
-          updated_at: now,
-          ...(input.action === 'STAFF_RECEIVE' && { picked_up_at: now }),
-        },
-      });
+      if (input.action !== 'STAFF_RECEIVE')
+        await tx.deliveries.update({
+          where: { id: stop.delivery_id },
+          data: { status: transition.to, updated_at: now },
+        });
       await tx.fulfillment_events.create({
         data: {
           order_id: reference.order_id,
@@ -867,14 +927,30 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
           await requireDispatchUnblocked(tx, stop.delivery_id, trip.id);
         for (const orderId of snapshot.orderIds)
           await requireHandoverUnblocked(tx, orderId);
+        const deliveryIds = trip.stops.map(({ delivery_id }) => delivery_id);
+        const scans = await tx.fulfillment_events.findMany({
+          where: {
+            delivery_id: { in: deliveryIds },
+            event_type: 'STAFF_RECEIVE',
+            payload_json: { path: ['tripId'], equals: trip.id },
+          },
+          select: { delivery_id: true },
+        });
+        const scanned = new Set(scans.map(({ delivery_id }) => delivery_id));
+        if (!deliveryIds.every((id) => scanned.has(id)))
+          throw new ConflictException(
+            'The shipper has not received every package in the manifest',
+          );
+        // Every parcel is scanned: they are picked up together as the trip departs.
         const updatedDeliveries = await tx.deliveries.updateMany({
           where: {
-            id: { in: trip.stops.map(({ delivery_id }) => delivery_id) },
-            status: 'PICKED_UP',
+            id: { in: deliveryIds },
+            status: 'READY_FOR_PICKUP',
             assigned_delivery_staff_id: input.actorId,
           },
           data: {
             status: 'OUT_FOR_DELIVERY',
+            picked_up_at: now,
             out_for_delivery_at: now,
             updated_at: now,
           },
@@ -1343,21 +1419,33 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
         if (date < today)
           throw new ConflictException('The delivery trip date has passed');
         const stops = await this.readPublicationStops(tx, trip);
-        for (const stop of stops) {
-          const notice = await tx.fulfillment_events.findUnique({
-            where: {
-              dedupe_key: windowNoticeKey(
-                trip.id,
-                stop.appointmentId,
-                stop.stopId,
+        const notices = await tx.fulfillment_events.findMany({
+          where: {
+            dedupe_key: {
+              in: stops.map((stop) =>
+                windowNoticeKey(trip.id, stop.appointmentId, stop.stopId),
               ),
             },
-            select: { id: true },
-          });
-          if (!notice)
-            throw new ConflictException(
-              'Send the current delivery window before publishing',
-            );
+          },
+          select: { dedupe_key: true, payload_json: true },
+        });
+        const sent = new Set(
+          notices
+            .filter((notice) => jsonObject(notice.payload_json)?.sentAt)
+            .map((notice) => notice.dedupe_key),
+        );
+        const unsent = stops.filter(
+          (stop) =>
+            !sent.has(
+              windowNoticeKey(trip.id, stop.appointmentId, stop.stopId),
+            ),
+        );
+        if (unsent.length)
+          throw new ConflictException(
+            'DELIVERY_WINDOW_NOT_SENT:' +
+              [...new Set(unsent.map((stop) => stop.orderId))].join(','),
+          );
+        for (const stop of stops) {
           const verified = input.verifiedOrders?.get(stop.orderId);
           const expiresAt = new Date(date + 'T' + stop.windowEnd + ':00+07:00');
           if (!verified || expiresAt <= now || stop.existingSessionId)

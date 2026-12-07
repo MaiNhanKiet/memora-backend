@@ -134,7 +134,11 @@ export function ApiRevokeUserRoleDocs() {
     unauthorized,
     forbidden('IAM_USER_ROLE_ASSIGN'),
     ApiResponse({ status: 404, description: 'User or role not found' }),
-    ApiResponse({ status: 409, description: 'No active assignment' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'No active assignment, or ASSIGNMENT_CHANGED:<currentAssignmentId> when expectedAssignmentId is not the active assignment',
+    }),
   );
 }
 
@@ -147,6 +151,11 @@ export function ApiUpdateUserStatusDocs() {
     }),
     ApiBody({ type: UpdateUserStatusRequestDto }),
     ApiSuccessResponse({ type: UserStatusResponseDto }),
+    ApiResponse({
+      status: 409,
+      description:
+        'STATUS_CHANGED:<currentStatus> when expectedStatus differs from the current account status',
+    }),
     ApiResponse({ status: 400, description: 'Invalid userId or status' }),
     unauthorized,
     forbidden('IAM_USER_STATUS_MANAGE'),

@@ -26,6 +26,9 @@ service PickupHandoverService {
   rpc RecordDeliveryFollowUp (RecordDeliveryFollowUpRequest) returns (DeliveryFollowUp);
   rpc SetManagedPickupAppointment (SetPickupAppointmentRequest) returns (PickupAppointment);
   rpc ListPickupFollowUps (ListPickupFollowUpsRequest) returns (ListPickupFollowUpsResponse);
+  rpc RespondDeliveryWindow (RespondDeliveryWindowRequest) returns (DeliveryWindowResponse);
+  rpc ListDeliveryChanges (ListDeliveryChangesRequest) returns (ListDeliveryChangesResponse);
+  rpc GetPickupHandoverSessionForStaff (GetPickupHandoverSessionRequest) returns (PickupHandoverSessionDetail);
 }
 
 message DeliveryChangeAddress {
@@ -63,6 +66,37 @@ message DeliveryChangeStatus {
   optional string appointment_id = 3;
 }
 
+message RespondDeliveryWindowRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  string response = 4;
+  optional string note = 5;
+}
+message DeliveryWindowResponse {
+  string request_id = 1;
+  string appointment_id = 2;
+  string response = 3;
+  optional string note = 4;
+  string responded_at = 5;
+}
+message ListDeliveryChangesRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+message DeliveryChangeDetail {
+  string request_id = 1;
+  string status = 2;
+  optional string appointment_id = 3;
+  DeliveryChangeAddress address = 4;
+  DeliveryChangeRecipient recipient = 5;
+  string created_at = 6;
+  optional string decided_at = 7;
+  optional string decided_by = 8;
+  optional string decision_reason = 9;
+}
+message ListDeliveryChangesResponse { repeated DeliveryChangeDetail items = 1; }
+
 message IssueDeliveryQrReissueChallengeRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string order_id = 2;
@@ -98,6 +132,8 @@ message SetDeliveryAppointmentRequest {
   string request_id = 5;
   optional double latitude = 6;
   optional double longitude = 7;
+  // Optional guard: the open redelivery id the customer saw, or "none".
+  optional string expected_redelivery_id = 8;
 }
 
 message DeliveryAppointment {
@@ -217,6 +253,14 @@ message CompleteDeliveryRequest {
   string delivery_id = 2;
   string session_id = 3;
   string request_id = 4;
+  optional string actual_recipient_name = 5;
+  optional string actual_recipient_relation = 6;
+}
+
+message DeliveryProofDetail {
+  optional string actual_recipient_name = 1;
+  optional string actual_recipient_relation = 2;
+  optional DeliveryChangeAddress delivered_address = 3;
 }
 
 message CompleteDeliveryResponse {
@@ -329,6 +373,12 @@ message DeliveryTripPreview {
   string status = 1;
   repeated DeliveryPreviewStop stops = 2;
   repeated string unplanned_order_ids = 3;
+  repeated UnplannedDeliveryOrder unplanned = 4;
+  string computed_at = 5;
+}
+message UnplannedDeliveryOrder {
+  string order_id = 1;
+  string reason = 2;
 }
 message DeliveryPreviewStop {
   string order_id = 1;
@@ -361,6 +411,7 @@ message DeliveryTripStopSummary {
   optional string estimated_arrival_at = 7;
   optional string eta_updated_at = 8;
   optional string window_email_status = 9;
+  optional DeliveryWindowResponse window_response = 10;
 }
 
 message DeliveryRecipient {
@@ -397,6 +448,9 @@ message DeliverySummary {
   string status = 4;
   DeliveryWindow window = 5;
   optional string staff_id = 6;
+  optional string failed_at = 7;
+  optional string returned_at = 8;
+  optional string return_receipt_id = 9;
 }
 
 message ListDeliveriesRequest {
@@ -453,6 +507,7 @@ message GetFullOrderHandoverForRingItemResponse {
   repeated HandoverRingVersion items = 5;
   optional string final_confirmation_id = 6;
   optional string completed_at = 7;
+  optional DeliveryProofDetail delivery_proof = 8;
 }
 
 message CreatePickupHandoverSessionRequest {
@@ -494,6 +549,18 @@ message PickupHandoverSessionResponse {
   optional string claim_id = 6;
   optional string verification_expires_at = 7;
 }
+message PickupHandoverSessionDetail {
+  string session_id = 1;
+  string order_id = 2;
+  string status = 3;
+  string expires_at = 4;
+  optional string verified_at = 5;
+  optional string verification_expires_at = 6;
+  optional string completed_at = 7;
+  bool handover_recorded = 8;
+  optional string handover_id = 9;
+  repeated HandoverRingVersion ring_items = 10;
+}
 message HandoverRingVersion {
   string ring_item_id = 1;
   string ring_item_version_id = 2;
@@ -521,6 +588,7 @@ message GetPickupHandoverStatusResponse {
   optional DeliveryChangeRecipient delivery_recipient = 15;
   optional DeliveryChangeStatus delivery_change = 16;
   optional string benefit_activation_status = 9;
+  optional DeliveryProofDetail delivery_proof = 17;
 }
 
 message SetPickupAppointmentRequest {

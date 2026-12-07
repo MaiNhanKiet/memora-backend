@@ -15,6 +15,7 @@ import {
 import type {
   CancellationProductionSnapshot,
   DecideOrderCancellationRequest,
+  GetOrderCancellationRequest,
   RequestOrderCancellationRequest,
 } from '@app/contracts';
 import {
@@ -101,25 +102,50 @@ export class OrderCancellationUseCases {
     };
     const pending = await this.repository.begin(input);
     if ('done' in pending) return pending.done;
+    // Continue with the stored decision: a takeover by another Manager keeps the approver.
+    const stored = pending.input;
 
     let proof: CancellationProductionSnapshot;
     try {
       proof = await this.operations.stop(
-        input.orderId,
-        input.requestId,
+        stored.orderId,
+        stored.requestId,
         pending.finalConfirmationId,
       );
     } catch (cause: unknown) {
       this.logger.warn(
         'Order cancellation is awaiting Operations confirmation',
-        { orderId: input.orderId, requestId: input.requestId },
+        { orderId: stored.orderId, requestId: stored.requestId },
+      );
+      await this.repository.recordFailure(
+        stored,
+        cause instanceof Error ? cause.message : 'Operations stop failed',
       );
       throw cause;
     }
     if (proof.handoverAlreadyRecorded) {
-      await this.repository.releaseDecision(input);
+      await this.repository.releaseDecision(stored);
       throw new ConflictException('Order has already been handed over');
     }
-    return this.repository.finish(input, proof);
+    try {
+      return await this.repository.finish(stored, proof);
+    } catch (cause: unknown) {
+      await this.repository.recordFailure(
+        stored,
+        cause instanceof Error ? cause.message : 'Cancellation finish failed',
+      );
+      throw cause;
+    }
+  }
+
+  /** G07: staff read of one cancellation request. */
+  async read(request: GetOrderCancellationRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    if (!isUUID(request.orderId) || !isUUID(request.requestId))
+      throw new BadRequestException('Invalid order or request id');
+    return this.repository.read(
+      request.orderId.toLowerCase(),
+      request.requestId.toLowerCase(),
+    );
   }
 }

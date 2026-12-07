@@ -138,6 +138,9 @@ export class UserManagementController {
       roleCode: params.roleCode,
       actorUserId: requireActorUserId(principal),
       ...(body.reason === undefined ? {} : { reason: body.reason }),
+      ...(body.expectedAssignmentId === undefined
+        ? {}
+        : { expectedAssignmentId: body.expectedAssignmentId }),
     });
   }
 
@@ -153,6 +156,9 @@ export class UserManagementController {
       userId: params.userId,
       status: body.status,
       actorUserId: requireActorUserId(principal),
+      ...(body.expectedStatus === undefined
+        ? {}
+        : { expectedStatus: body.expectedStatus }),
     });
   }
 

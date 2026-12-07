@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { MAX_PAGINATION_LIMIT } from '@app/common';
 import { Type } from 'class-transformer';
-import { Equals, IsInt, IsOptional, IsUUID, Min } from 'class-validator';
+import { Equals, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 
 export class ListCertifiedGemstoneAvailabilityQueryDto {
   @ApiPropertyOptional({
@@ -41,21 +42,25 @@ export class ListCertifiedGemstoneAvailabilityQueryDto {
     description: 'Maximum records to return',
     default: 20,
     minimum: 1,
+    maximum: MAX_PAGINATION_LIMIT,
   })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(MAX_PAGINATION_LIMIT)
   limit?: number = 20;
 
   @ApiPropertyOptional({
     description: 'Records offset',
     default: 0,
     minimum: 0,
+    maximum: 2147483647,
   })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(0)
+  @Max(2147483647)
   offset?: number = 0;
 }

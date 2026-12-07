@@ -5,6 +5,70 @@ import { PickupFollowUpDto } from '../../order-management/dto/pickup-follow-up.d
 import { OrderCancellationSummaryDto } from '../../order-management/dto/order-cancellation.dto';
 import { DeliveryFollowUpDto } from '../../order-management/dto/delivery-follow-up.dto';
 
+export class CreateOrderResponseDto {
+  @ApiProperty({ example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
+  orderId!: string;
+
+  @ApiProperty({ example: 'ORD-1731580000000-ABCD' })
+  orderNo!: string;
+
+  @ApiProperty({
+    example: 'PRODUCTION_AUTHORIZED',
+    description:
+      'AWAITING_P1 (FP/SW), PENDING_FINAL_QUOTE (All-NONE), or for an All-NONE order confirmed at checkout PRODUCTION_AUTHORIZED, or AWAITING_FINAL_CONFIRMATION while the Production Lock is still pending (retry POST /orders/{orderId}/final-confirmations).',
+  })
+  status!: string;
+
+  @ApiProperty({ example: 'N/A' })
+  sourcePlanMode!: string;
+
+  @ApiProperty({ example: 1 })
+  itemsCount!: number;
+
+  @ApiProperty({
+    example: 12500000,
+    description:
+      'Order total (VND); for a confirmed All-NONE order it is the Final Quote total.',
+  })
+  totalAmount!: number;
+
+  @ApiProperty({ example: 0 })
+  depositAmount!: number;
+
+  @ApiProperty({ example: 'VND' })
+  currency!: string;
+
+  @ApiProperty({ example: '2026-11-14T10:00:00.000Z' })
+  createdAt!: string;
+
+  @ApiPropertyOptional({ description: 'Ring items of the new order.' })
+  items?: Record<string, unknown>[];
+
+  @ApiPropertyOptional({
+    description:
+      'Final Quote issued at checkout (All-NONE with confirmFinalQuote).',
+  })
+  finalQuoteId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Final confirmation recorded at checkout.',
+  })
+  finalConfirmationId?: string;
+
+  @ApiPropertyOptional({
+    enum: ['CONFIRMED', 'PENDING_MANAGER'],
+    description:
+      'Present only when confirmFinalQuote applied. PENDING_MANAGER: the order waits for a Manager Final Quote.',
+  })
+  finalQuoteStatus?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Why the order is PENDING_MANAGER: CERTIFIED_STONE_UNAVAILABLE, PRICE_UNAVAILABLE, STOCK_UNAVAILABLE, or FINAL_QUOTE_PENDING (replay of a request that already fell back).',
+  })
+  finalQuoteReason?: string;
+}
+
 export class AdminOrderSummaryDto {
   @ApiPropertyOptional({ type: DeliveryFollowUpDto })
   deliveryFollowUp?: DeliveryFollowUpDto;

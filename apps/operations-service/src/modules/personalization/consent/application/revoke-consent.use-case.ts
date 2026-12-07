@@ -1,10 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { parseVerifiedActor, requireCustomerActor } from '@app/common';
 import type { Consent, RevokeConsentRequest } from '@app/contracts';
 import {
   ORDER_PERSONALIZATION_CONTEXT_PORT,
   type OrderPersonalizationContextPort,
 } from '../../shared/order-context/order-personalization-context.port';
+import {
+  CAPTURE_SESSIONS_ON_CONSENT_REVOKED,
+  type CaptureSessionsOnConsentRevoked,
+} from './capture-sessions-on-consent-revoked.port';
 import { consentErrors, ConsentReason } from './consent.errors';
 import { toConsent } from './consent.mapper';
 import {
@@ -19,13 +23,20 @@ const LOCKING_VERSION_STATUSES: ReadonlySet<string> = new Set([
   'MANAGER_APPROVED',
 ]);
 
-/** PERSO-003. Only changes the consent row. */
+/**
+ * PERSO-003. Marks the consent REVOKED, then asks the capture feature to cancel the sessions
+ * still open for it. That second step never fails the revocation (it is logged).
+ */
 @Injectable()
 export class RevokeConsentUseCase {
+  private readonly logger = new Logger(RevokeConsentUseCase.name);
+
   constructor(
     @Inject(CONSENT_REPOSITORY) private readonly consents: ConsentRepository,
     @Inject(ORDER_PERSONALIZATION_CONTEXT_PORT)
     private readonly orders: OrderPersonalizationContextPort,
+    @Inject(CAPTURE_SESSIONS_ON_CONSENT_REVOKED)
+    private readonly captureSessions: CaptureSessionsOnConsentRevoked,
   ) {}
 
   async execute(request: RevokeConsentRequest): Promise<Consent> {
@@ -67,6 +78,18 @@ export class RevokeConsentUseCase {
     }
 
     await this.consents.markRevoked(consent.id, new Date());
+    try {
+      await this.captureSessions.cancelOpenSessions({
+        consentId: consent.id,
+        revokedByCustomerIdentityId: actor.customerIdentityId,
+      });
+    } catch (error: unknown) {
+      this.logger.error(
+        `Open capture sessions of revoked consent ${consent.id} were not cancelled: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }`,
+      );
+    }
     const updated = await this.consents.findByIdForCustomer(
       consentId,
       orderId,

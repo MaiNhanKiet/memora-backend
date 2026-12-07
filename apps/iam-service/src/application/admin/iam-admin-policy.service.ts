@@ -1,18 +1,42 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client';
 
 const ACTIVE_USER_STATUS = 'ACTIVE';
 const ADMIN_ROLE_CODE = 'ADMIN';
 
+const CUSTOMER_ROLE_CODE = 'CUSTOMER';
+
+/** Role assignment policy (G02c). Messages are stable codes for the Gateway and the UI. */
 @Injectable()
 export class IamAdminPolicyService {
-  assertNotSelfAdminRevoke(
-    actorUserId: string,
-    targetUserId: string,
+  /** CUSTOMER comes from registration; nobody assigns or revokes it by hand. */
+  assertRoleIsManual(roleCode: string): void {
+    if (roleCode === CUSTOMER_ROLE_CODE) {
+      throw new ForbiddenException('CUSTOMER_ROLE_NOT_MANUAL');
+    }
+  }
+
+  /** Only a caller who holds an active ADMIN role may assign or revoke ADMIN. */
+  assertCanManageRole(
     roleCode: string,
+    actorRoleCodes: readonly string[],
   ): void {
-    if (roleCode === 'ADMIN' && actorUserId === targetUserId) {
-      throw new ForbiddenException();
+    if (
+      roleCode === ADMIN_ROLE_CODE &&
+      !actorRoleCodes.includes(ADMIN_ROLE_CODE)
+    ) {
+      throw new ForbiddenException('ADMIN_ROLE_REQUIRED');
+    }
+  }
+
+  /** A caller never revokes a role of their own account. */
+  assertNotSelfRevoke(actorUserId: string, targetUserId: string): void {
+    if (actorUserId === targetUserId) {
+      throw new ForbiddenException('CANNOT_REVOKE_OWN_ROLE');
     }
   }
 
@@ -48,7 +72,7 @@ export class IamAdminPolicyService {
       },
     });
     if (activeAdmins <= 1) {
-      throw new ForbiddenException();
+      throw new ConflictException('LAST_ACTIVE_ADMIN');
     }
   }
 }

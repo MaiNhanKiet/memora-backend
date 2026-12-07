@@ -321,23 +321,39 @@ export class DeliveryTripUseCases {
       (trip) => trip.date === planningDate && trip.status === 'DRAFT',
     );
     if (!draft.length) return { trips };
-    const candidates = await this.trips.getPreviewCandidates(
-      new Date(planningDate),
-    );
-    if (!candidates.length) return { trips };
+    const { candidates, missingPinOrderIds } =
+      await this.trips.getPreviewCandidates(new Date(planningDate));
+    if (!candidates.length && !missingPinOrderIds.length) return { trips };
     try {
-      const plan = await this.routes.plan(
-        candidates.map(({ point }) => point),
-        draft.map(({ capacity }) => capacity),
-      );
+      const plan = candidates.length
+        ? await this.routes.plan(
+            candidates.map(({ point }) => point),
+            draft.map(({ capacity }) => capacity),
+          )
+        : {
+            routes: draft.map(() => [] as number[]),
+            unplanned: [] as number[],
+            unplannedReasons: [] as ('CAPACITY' | 'TIME_WINDOW' | 'NO_ROUTE')[],
+            arrivalSeconds: [] as number[],
+          };
       const departure = Date.parse(planningDate + 'T08:00:00+07:00');
-      const unplannedOrderIds = plan.unplanned.map(
-        (index) => candidates[index].orderId,
-      );
+      const unplanned = [
+        ...plan.unplanned.map((index, position) => ({
+          orderId: candidates[index].orderId,
+          reason: plan.unplannedReasons[position],
+        })),
+        ...missingPinOrderIds.map((orderId) => ({
+          orderId,
+          reason: 'MISSING_PIN' as const,
+        })),
+      ];
+      const computedAt = new Date().toISOString();
       draft.forEach((trip, index) => {
         trip.preview = {
           status: 'AVAILABLE',
-          unplannedOrderIds,
+          unplannedOrderIds: unplanned.map(({ orderId }) => orderId),
+          unplanned,
+          computedAt,
           stops: plan.routes[index].map((candidate, sequence) => ({
             orderId: candidates[candidate].orderId,
             sequence: sequence + 1,
@@ -354,6 +370,8 @@ export class DeliveryTripUseCases {
           status: 'UNAVAILABLE',
           stops: [],
           unplannedOrderIds: [],
+          unplanned: [],
+          computedAt: new Date().toISOString(),
         };
     }
     return { trips };

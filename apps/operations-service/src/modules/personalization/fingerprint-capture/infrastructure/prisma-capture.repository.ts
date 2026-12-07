@@ -102,6 +102,14 @@ export class PrismaCaptureRepository implements CaptureRepository {
     }
   }
 
+  async findOpenSessionIdsForConsent(consentId: string): Promise<string[]> {
+    const rows = await this.prisma.capture_sessions.findMany({
+      where: { consent_id: consentId, status: { in: OPEN } },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
+
   async findConsent(
     consentId: string,
   ): Promise<ConsentCaptureRecord | undefined> {
@@ -407,6 +415,9 @@ export class PrismaCaptureRepository implements CaptureRepository {
         throw captureErrors.precondition(CaptureReason.SESSION_EXPIRED);
       }
 
+      // Share-lock the consent row until this transaction ends: a concurrent revoke (a row
+      // UPDATE) waits for the completion, and a revoke that already committed is read below.
+      await tx.$executeRaw`SELECT id FROM personalization.consents WHERE id = ${session.consentId}::uuid FOR SHARE`;
       const consent = await tx.consents.findUnique({
         where: { id: session.consentId },
         select: { status: true, customer_identity_id: true },
@@ -532,7 +543,7 @@ export class PrismaCaptureRepository implements CaptureRepository {
             failure_reason: 'NOT_SELECTED',
             metadata_json: rejectedMetadata(
               rawOf(attempt.id),
-              input.staffUserId,
+              { staffUserId: input.staffUserId },
               input.now,
             ),
           },
@@ -589,7 +600,7 @@ export class PrismaCaptureRepository implements CaptureRepository {
           failure_reason: 'STAFF_REJECTED',
           metadata_json: rejectedMetadata(
             rawRow.metadata_json,
-            input.staffUserId,
+            { staffUserId: input.staffUserId },
             input.now,
           ),
         },
@@ -655,7 +666,7 @@ export class PrismaCaptureRepository implements CaptureRepository {
             failure_reason: 'NOT_SELECTED',
             metadata_json: rejectedMetadata(
               raw?.metadata_json,
-              input.staffUserId,
+              input,
               input.now,
             ),
           },
@@ -682,7 +693,10 @@ export class PrismaCaptureRepository implements CaptureRepository {
 /** Staff rejection: drops the image reference, records who and when. */
 function rejectedMetadata(
   raw: unknown,
-  staffUserId: string,
+  actor: {
+    readonly staffUserId?: string;
+    readonly revokedByCustomerIdentityId?: string;
+  },
   now: Date,
 ): Record<string, string> {
   const {
@@ -693,7 +707,12 @@ function rejectedMetadata(
   } = metadataRecord(raw);
   return {
     ...(kept as Record<string, string>),
-    rejectedByUserId: staffUserId,
+    ...(actor.staffUserId === undefined
+      ? {}
+      : { rejectedByUserId: actor.staffUserId }),
+    ...(actor.revokedByCustomerIdentityId === undefined
+      ? {}
+      : { revokedByCustomerIdentityId: actor.revokedByCustomerIdentityId }),
     rejectedAt: now.toISOString(),
   };
 }

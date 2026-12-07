@@ -15,7 +15,11 @@ import { AdminPickupFollowUpService } from '../services/admin-pickup-follow-up.s
 import { RequirePermissions, Roles } from '@app/auth';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { DecideCancellationDto } from '../dto/order-cancellation.dto';
-import { ApiOrderCancellation } from '../docs/order-cancellation.swagger';
+import {
+  ApiOrderCancellation,
+  ApiOrderCancellationDetail,
+  ApiRecordStoreCashPayment,
+} from '../docs/order-cancellation.swagger';
 import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
@@ -30,6 +34,8 @@ import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
 import {
   CreateFinalQuoteBodyDto,
   ListAdminOrdersQueryDto,
+  PublishFinalQuoteBodyDto,
+  RecordStoreCashPaymentDto,
   UpdateFinalQuoteBodyDto,
   UpdateOrderStatusBodyDto,
 } from '../dto';
@@ -187,6 +193,42 @@ export class AdminOrdersController {
     });
   }
 
+  @Roles('MANAGER')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @Get(':orderId/cancel-requests/:requestId')
+  @ApiOrderCancellationDetail()
+  async getCancellation(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    const { summary, ...progress } =
+      await this.orderingClient.getOrderCancellation({
+        actor: toVerifiedActor(user),
+        orderId,
+        requestId,
+      });
+    return { ...summary, ...progress };
+  }
+
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @Post(':orderId/payments/cash')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiRecordStoreCashPayment()
+  recordStoreCashPayment(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() body: RecordStoreCashPaymentDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return this.orderingClient.recordStoreCashPayment({
+      actor: toVerifiedActor(user),
+      orderId,
+      requestId: body.requestId,
+      amount: body.amount,
+      note: body.note,
+    });
+  }
+
   @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
   @Patch(':orderId/status')
   @HttpCode(HttpStatus.OK)
@@ -246,10 +288,11 @@ export class AdminOrdersController {
   async publishFinalQuote(
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Param('quoteId', ParseUUIDPipe) quoteId: string,
+    @Body() body: PublishFinalQuoteBodyDto,
     @CurrentUser() user: AuthenticatedPrincipal,
   ) {
     return this.orderingClient.publishFinalQuote(
-      toPublishFinalQuoteGrpcRequest(orderId, quoteId, user?.userId),
+      toPublishFinalQuoteGrpcRequest(orderId, quoteId, user?.userId, body),
     );
   }
 }

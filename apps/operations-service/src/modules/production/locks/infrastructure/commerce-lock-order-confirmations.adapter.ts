@@ -30,7 +30,10 @@ export class CommerceLockOrderConfirmations implements LockOrderConfirmations {
           .getOrderFinalConfirmations(request, this.commerce.metadata())
           .pipe(timeout(2000)),
       );
-      return response.confirmations ?? [];
+      return {
+        confirmations: response.confirmations ?? [],
+        productionBlock: response.productionBlock ?? undefined,
+      };
     } catch (cause: unknown) {
       const code =
         cause && typeof cause === 'object' && 'code' in cause

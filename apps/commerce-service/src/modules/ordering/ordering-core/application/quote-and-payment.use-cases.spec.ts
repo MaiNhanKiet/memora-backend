@@ -261,7 +261,7 @@ describe('Quote & Payment UseCases', () => {
       );
     });
 
-    it('preserves the expiry of a previously issued final quote', async () => {
+    it('confirms a final quote after its validUntil (MF02-BR06: no date expiry)', async () => {
       mockRepository.findOrderById.mockResolvedValue({
         id: 'order-1',
         currentQuoteId: 'q-1',
@@ -272,6 +272,15 @@ describe('Quote & Payment UseCases', () => {
         status: 'ISSUED',
         validUntil: new Date('2000-01-01T00:00:00Z'),
       });
+      mockRepository.confirmFinalQuote.mockResolvedValue({
+        id: 'conf-1',
+        orderId: 'order-1',
+        quoteId: 'q-1',
+        nextOrderStatus: 'PRODUCTION_AUTHORIZED',
+        status: 'ACTIVE',
+        confirmedAt: new Date('2026-11-25T10:00:00Z'),
+        items: [],
+      });
 
       await expect(
         confirmFinalQuoteUseCase.execute({
@@ -279,8 +288,8 @@ describe('Quote & Payment UseCases', () => {
           orderId: 'order-1',
           quoteId: 'q-1',
         }),
-      ).rejects.toThrow(BadRequestException);
-      expect(mockRepository.confirmFinalQuote).not.toHaveBeenCalled();
+      ).resolves.toMatchObject({ quoteId: 'q-1' });
+      expect(mockRepository.confirmFinalQuote).toHaveBeenCalled();
     });
 
     it('should accept SERVICE quote idempotently or when ISSUED', async () => {

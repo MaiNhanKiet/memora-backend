@@ -22,6 +22,7 @@ import {
 import {
   CART_REPOSITORY,
   ensureActiveCart,
+  type CartActor,
   type CartDraftRecord,
   type CartRepository,
 } from './cart.repository';
@@ -152,7 +153,20 @@ export class RedeemDesignCodeUseCase {
 
   async execute(request: DesignCodeRequest): Promise<RedeemDesignCodeResponse> {
     const actor = validateCartActor(request.actor);
-    const { draft, hash } = await getCodeSource(this.repository, request.code);
+    const replay = await this.findReplay(actor, request.code);
+    if (replay) return replay;
+    let source: Awaited<ReturnType<typeof getCodeSource>>;
+    try {
+      source = await getCodeSource(this.repository, request.code);
+    } catch (error) {
+      // A concurrent redeem by the same owner may have just used the code.
+      const raced =
+        error instanceof NotFoundException &&
+        (await this.findReplay(actor, request.code));
+      if (raced) return raced;
+      throw error;
+    }
+    const { draft, hash } = source;
     const { selections, requiredCertifiedSlots } = chooseGemstones(
       draft,
       request.gemstoneSelections ?? [],
@@ -163,21 +177,49 @@ export class RedeemDesignCodeUseCase {
       );
     }
     const cart = await ensureActiveCart(this.repository, actor);
-    const created = await this.repository.redeemDesignCode(
-      hash,
-      draft,
-      cart,
+    let created: CartDraftRecord;
+    try {
+      created = await this.repository.redeemDesignCode(
+        hash,
+        draft,
+        cart,
+        actor,
+        selections,
+        request.previewEstimatedPrice,
+      );
+    } catch (error) {
+      const raced =
+        error instanceof NotFoundException &&
+        (await this.findReplay(actor, request.code));
+      if (raced) return raced;
+      throw error;
+    }
+    return this.toResponse(created, request.previewEstimatedPrice);
+  }
+
+  /** A code already USED by this owner returns the draft it created instead of an error. */
+  private async findReplay(
+    actor: CartActor,
+    code: string,
+  ): Promise<RedeemDesignCodeResponse | undefined> {
+    if (!/^DC-[a-f0-9]{32}$/.test(code)) return undefined;
+    const existing = await this.repository.findRedeemedDesignCodeDraft(
+      hashDesignCode(code),
       actor,
-      selections,
     );
+    return existing ? this.toResponse(existing, undefined) : undefined;
+  }
+
+  private toResponse(
+    created: CartDraftRecord,
+    previewEstimatedPrice: number | undefined,
+  ): RedeemDesignCodeResponse {
     return {
       draft: mapDraftItem(created),
       estimatedPrice: created.estimatedPrice,
       currency: created.currency,
-      priceChanged:
-        request.previewEstimatedPrice !== undefined &&
-        request.previewEstimatedPrice !== created.estimatedPrice,
-      previousEstimatedPrice: request.previewEstimatedPrice,
+      priceChanged: false,
+      previousEstimatedPrice: previewEstimatedPrice,
     };
   }
 }

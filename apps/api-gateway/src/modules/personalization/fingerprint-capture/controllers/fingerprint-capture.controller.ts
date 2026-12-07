@@ -29,11 +29,17 @@ import {
   ApiRejectCaptureAttemptDocs,
   ApiRetrySourceProcessingDocs,
   ApiListOrderCaptureSessionsDocs,
+  ApiListActiveOrderConsentsDocs,
 } from '../docs/fingerprint-capture.swagger';
 import type { CaptureAttemptImageResponseDto } from '../dto/capture-attempt-image.response.dto';
-import type { CaptureSessionResponseDto } from '../dto/capture-session.response.dto';
+import type {
+  CaptureSessionResponseDto,
+  NextCaptureAttemptResponseDto,
+} from '../dto/capture-session.response.dto';
 import { CompleteCaptureSessionRequestDto } from '../dto/complete-capture-session.request.dto';
 import { CreateCaptureSessionRequestDto } from '../dto/create-capture-session.request.dto';
+import type { ConsentListResponseDto } from '../../consent/dto/consent.response.dto';
+import { toConsentListResponse } from '../../consent/mappers/consent-http.mapper';
 import { toCaptureAttemptImageResponse } from '../mappers/capture-attempt-image-http.mapper';
 import { toCaptureSessionResponse } from '../mappers/capture-session-http.mapper';
 import type { SourceProcessingResponseDto } from '../../sources/dto/source-processing.response.dto';
@@ -161,12 +167,15 @@ export class FingerprintCaptureController {
   async nextCaptureAttempt(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
-  ): Promise<CaptureSessionResponseDto> {
+  ): Promise<NextCaptureAttemptResponseDto> {
     const session = await this.personalizationClient.nextCaptureAttempt({
       actor: toVerifiedActor(principal),
       sessionId,
     });
-    return toCaptureSessionResponse(session);
+    return {
+      ...toCaptureSessionResponse(session),
+      commandDelivered: session.commandDelivered === true,
+    };
   }
 
   // [PERSO-029] POST /api/v1/fingerprint/capture-sessions/:sessionId/close
@@ -196,6 +205,20 @@ export class FingerprintCaptureController {
       orderId,
     });
     return (response.items ?? []).map(toCaptureSessionResponse);
+  }
+
+  // [PERSO-044] GET /api/v1/admin/orders/:orderId/consents
+  @Get('admin/orders/:orderId/consents')
+  @ApiListActiveOrderConsentsDocs()
+  async listActiveOrderConsents(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ): Promise<ConsentListResponseDto> {
+    const response = await this.personalizationClient.listActiveOrderConsents({
+      actor: toVerifiedActor(principal),
+      orderId,
+    });
+    return toConsentListResponse(response);
   }
 
   // [PERSO-040] POST /api/v1/personalization-sources/:sourceId/processing/retry

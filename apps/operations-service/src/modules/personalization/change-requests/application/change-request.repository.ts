@@ -31,11 +31,8 @@ export interface ChangeRequestFilter {
 
 export interface ChangeRequestDecisionWrite {
   readonly changeRequestId: string;
-  readonly status: 'APPLIED' | 'REJECTED';
   readonly reviewerUserId: string;
   readonly note: string | undefined;
-  /** Required for APPLIED, absent for REJECTED (table CHECK). */
-  readonly createdVersionId: string | undefined;
 }
 
 export interface ChangeRequestRepository {
@@ -57,17 +54,39 @@ export interface ChangeRequestRepository {
 
   findById(changeRequestId: string): Promise<ChangeRequestRecord | undefined>;
 
+  /**
+   * Runs `work` while holding a transaction-scoped advisory lock on the change request, so two
+   * decisions on the same request are serialized. Keep `work` short: no remote calls inside.
+   */
+  runExclusive<T>(changeRequestId: string, work: () => Promise<T>): Promise<T>;
+
   /** SUBMITTED: oldest first. Other statuses: most recently decided first. */
   list(
     filter: ChangeRequestFilter,
   ): Promise<{ items: readonly ChangeRequestRecord[]; total: number }>;
 
   /**
-   * Compare-and-set: updates only while the row is still SUBMITTED. Returns the updated row,
-   * or undefined when somebody else decided it first.
+   * Compare-and-set REJECTED: updates only while the row is still SUBMITTED. Returns the updated
+   * row, or undefined when somebody else decided it first.
    */
   decide(
     write: ChangeRequestDecisionWrite,
+  ): Promise<ChangeRequestRecord | undefined>;
+
+  /** Compare-and-set SUBMITTED to APPROVING, storing the approver and note (G05.2b). */
+  beginApproval(
+    write: ChangeRequestDecisionWrite,
+  ): Promise<ChangeRequestRecord | undefined>;
+
+  /** Compare-and-set APPROVING to APPLIED with the Commerce version id. */
+  completeApproval(
+    changeRequestId: string,
+    createdVersionId: string,
+  ): Promise<ChangeRequestRecord | undefined>;
+
+  /** Compare-and-set APPROVING back to SUBMITTED (the base version went stale); clears the decision. */
+  revertApproval(
+    changeRequestId: string,
   ): Promise<ChangeRequestRecord | undefined>;
 }
 

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { SOUNDWAVE_SEGMENT_MS } from '@app/contracts';
 import {
@@ -5,6 +6,10 @@ import {
   ProcessingWorkerError,
   type ProcessingWorkerPort,
 } from '../../shared/source-processing/application/processing-worker.port';
+import {
+  OBJECT_STORAGE_PORT,
+  type ObjectStoragePort,
+} from '../../../shared/object-storage/object-storage.port';
 import { placementErrors, PlacementReason } from './placement.errors';
 
 /**
@@ -20,8 +25,29 @@ export function ringWavecodePrefix(
   return `personalization/soundwave/${orderId}/rings/${ringItemVersionId}/`;
 }
 
-/** `vectorChecksum` used in the placement hash while the ring owns its artwork. */
+/**
+ * `vectorChecksum` of a ring artwork stored before artwork was content-addressed. Such a key
+ * has no hash segment, so `ringArtworkChecksumOf` falls back to this value and the hashes
+ * already stored keep verifying.
+ */
 export const RING_ARTWORK_CHECKSUM = 'RING_WAVECODE_ARTWORK';
+
+const ARTWORK_HASH_SEGMENT = /\/by-hash\/([0-9a-f]{64})\//;
+const MAX_ARTWORK_BYTES = 5 * 1024 * 1024;
+
+/** The `vectorChecksum` that belongs to a stored ring artwork key (sha256 of its SVG). */
+export function ringArtworkChecksumOf(vectorAssetKey: string): string {
+  return (
+    ARTWORK_HASH_SEGMENT.exec(vectorAssetKey)?.[1] ?? RING_ARTWORK_CHECKSUM
+  );
+}
+
+export interface RenderedRingWavecode {
+  /** Content-addressed key inside the ring prefix: `<prefix>by-hash/<sha256>/<file>`. */
+  readonly key: string;
+  /** sha256 (hex) of the rendered SVG, the `vectorChecksum` of the placement hash. */
+  readonly checksum: string;
+}
 
 export interface RingWavecodeRequest {
   readonly sourceId: string;
@@ -48,10 +74,14 @@ export class RingWavecodeService {
   constructor(
     @Inject(PROCESSING_WORKER_PORT)
     private readonly worker: ProcessingWorkerPort,
+    @Inject(OBJECT_STORAGE_PORT) private readonly storage: ObjectStoragePort,
   ) {}
 
-  /** The vector SVG key (inside the ring prefix) of the rendered wavecode. */
-  async render(request: RingWavecodeRequest): Promise<string> {
+  /**
+   * Renders the wavecode and copies the SVG to a content-addressed key, so a later render
+   * (which overwrites the worker's own key) never changes a file a reviewer is viewing.
+   */
+  async render(request: RingWavecodeRequest): Promise<RenderedRingWavecode> {
     const outputPrefix = ringWavecodePrefix(
       request.orderId,
       request.ringItemVersionId,
@@ -80,7 +110,18 @@ export class RingWavecodeService {
         );
         throw placementErrors.conflict(PlacementReason.RING_WAVECODE_FAILED);
       }
-      return files.key;
+      const bytes = await this.storage.getObject(files.key, MAX_ARTWORK_BYTES);
+      if (bytes === undefined) {
+        this.logger.warn(
+          `Rendered artwork of version ${request.ringItemVersionId} is missing in storage`,
+        );
+        throw placementErrors.conflict(PlacementReason.RING_WAVECODE_FAILED);
+      }
+      const checksum = createHash('sha256').update(bytes).digest('hex');
+      const fileName = files.key.slice(files.key.lastIndexOf('/') + 1);
+      const key = `${outputPrefix}by-hash/${checksum}/${fileName}`;
+      await this.storage.putObject(key, bytes, checksum, 'image/svg+xml');
+      return { key, checksum };
     } catch (error: unknown) {
       if (error instanceof ProcessingWorkerError && error.kind === 'DATA') {
         this.logger.warn(

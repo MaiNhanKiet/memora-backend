@@ -15,6 +15,11 @@ export interface PickupSession {
   verifiedAt?: Date;
 }
 
+export interface PickupQrOtpReissue {
+  requestId: string;
+  challengeId: string;
+}
+
 export interface PickupReceipt {
   id: string;
   completedAt: Date;
@@ -26,8 +31,16 @@ export interface PickupHandoverRepository {
     recipientName: string,
     expectedSessionId?: string,
     reason?: string,
+    otpReissue?: PickupQrOtpReissue,
   ): Promise<PickupSession>;
+  findReissued(
+    orderId: string,
+    requestId: string,
+    expectedSessionId: string,
+    challengeId: string,
+  ): Promise<PickupSession | undefined>;
   getSession(sessionId: string): Promise<PickupSession>;
+  getSessionReceipt(sessionId: string): Promise<PickupReceipt | undefined>;
   isRecoveryPending(orderId: string): Promise<boolean>;
   getOrderProgress(
     orderId: string,

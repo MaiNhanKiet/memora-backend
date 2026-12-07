@@ -17,6 +17,8 @@ import {
   type ReissueDeliveryQrRequest,
   type RequestDeliveryChangeRequest,
   type DecideDeliveryChangeRequest,
+  type ListDeliveryChangesRequest,
+  type RespondDeliveryWindowRequest,
 } from '@app/contracts';
 import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
 
@@ -80,6 +82,25 @@ export class PickupHandoverGrpcClient
   requestDeliveryChange(request: RequestDeliveryChangeRequest) {
     return this.unary((metadata) =>
       this.service.requestDeliveryChange(request, metadata),
+    );
+  }
+
+  respondDeliveryWindow(request: RespondDeliveryWindowRequest) {
+    return this.unary((metadata) =>
+      this.service.respondDeliveryWindow(request, metadata),
+    );
+  }
+
+  async listDeliveryChanges(request: ListDeliveryChangesRequest) {
+    const result = await this.unary((metadata) =>
+      this.service.listDeliveryChanges(request, metadata),
+    );
+    return { items: result.items ?? [] };
+  }
+
+  getPickupHandoverSessionForStaff(request: GetPickupHandoverSessionRequest) {
+    return this.unary((metadata) =>
+      this.service.getPickupHandoverSessionForStaff(request, metadata),
     );
   }
 

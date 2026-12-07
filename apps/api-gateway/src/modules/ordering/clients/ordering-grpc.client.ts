@@ -14,6 +14,8 @@ import type {
   CancelOrderRequest,
   RequestOrderCancellationRequest,
   DecideOrderCancellationRequest,
+  GetOrderCancellationRequest,
+  RecordStoreCashPaymentRequest,
   CancelOrderResponse,
   CommerceOrderingServiceClient,
   ConfirmFinalQuoteRequest,
@@ -187,6 +189,18 @@ export class OrderingGrpcClient
   decideOrderCancellation(request: DecideOrderCancellationRequest) {
     return this.unary((metadata) =>
       this.orderingService.decideOrderCancellation(request, metadata),
+    );
+  }
+
+  getOrderCancellation(request: GetOrderCancellationRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.getOrderCancellation(request, metadata),
+    );
+  }
+
+  recordStoreCashPayment(request: RecordStoreCashPaymentRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.recordStoreCashPayment(request, metadata),
     );
   }
 

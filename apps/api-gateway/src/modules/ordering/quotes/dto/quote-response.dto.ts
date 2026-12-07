@@ -92,6 +92,32 @@ export class FullQuoteDetailDto {
 
   @ApiProperty({ example: '2026-11-14T10:00:00.000Z' })
   createdAt!: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'Informational for a Final Quote: it does not expire by date (MF02-BR06), confirmation is not blocked after this time.',
+  })
+  validUntil?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Why the customer rejected this Final Quote. Only when status is REJECTED.',
+  })
+  rejectionReason?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  rejectedAt?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  rejectedByCustomerIdentityId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Content fingerprint of the quote (amounts, validity, price lines). Send it back as expectedRevision when updating or publishing a DRAFT final quote.',
+    example: '3f9a1c7e5b2d4a60',
+  })
+  revision?: string;
 }
 
 export class ListOrderQuotesResponseDto {

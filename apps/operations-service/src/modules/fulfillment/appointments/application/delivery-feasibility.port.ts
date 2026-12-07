@@ -57,6 +57,8 @@ export interface DeliveryFeasibility {
   ): Promise<{
     routes: number[][];
     unplanned: number[];
+    /** Why each entry of `unplanned` (same order) could not be placed. */
+    unplannedReasons: ('CAPACITY' | 'TIME_WINDOW' | 'NO_ROUTE')[];
     arrivalSeconds: number[];
   }>;
 }

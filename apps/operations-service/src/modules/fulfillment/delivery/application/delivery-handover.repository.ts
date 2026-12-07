@@ -83,4 +83,6 @@ export interface CompleteDeliveryHandover {
   readonly requestId: string;
   readonly finalConfirmationId: string;
   readonly items: readonly PickupOrderRingVersion[];
+  readonly actualRecipientName?: string;
+  readonly actualRecipientRelation?: string;
 }

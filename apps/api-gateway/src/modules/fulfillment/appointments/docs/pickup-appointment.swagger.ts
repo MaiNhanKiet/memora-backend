@@ -9,7 +9,9 @@ import {
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
   DeliveryAppointmentDto,
+  DeliveryChangeListDto,
   DeliveryChangeStatusDto,
+  DeliveryWindowResponseDto,
   PickupAppointmentDto,
 } from '../dto/pickup-appointment.dto';
 
@@ -44,7 +46,7 @@ export function ApiSetDeliveryAppointment() {
     }),
     ApiConflictResponse({
       description:
-        'Order, date, appointment, capacity or route is no longer available',
+        'Order, date, appointment, capacity or route is no longer available. With expectedRedeliveryId: message REDELIVERY_CHANGED:<currentId|none> when the open redelivery differs.',
     }),
     ApiServiceUnavailableResponse({
       description: 'Delivery route planning is unavailable',
@@ -66,6 +68,37 @@ export function ApiDeliveryChange(manager = false) {
     ApiConflictResponse({
       description:
         'Delivery appointment, trip or request is no longer eligible',
+    }),
+  );
+}
+
+export function ApiListDeliveryChanges() {
+  return applyDecorators(
+    ApiOperation({
+      summary:
+        'List delivery address or recipient change requests of an order, newest first',
+    }),
+    ApiSuccessResponse({ type: DeliveryChangeListDto, status: 200 }),
+    ApiNotFoundResponse({ description: 'Order not found' }),
+  );
+}
+
+export function ApiRespondDeliveryWindow() {
+  return applyDecorators(
+    ApiOperation({
+      summary:
+        'Answer the D-1 delivery window (OK or NOT_AVAILABLE) until 20:00 Ho Chi Minh City on D-1',
+    }),
+    ApiSuccessResponse({ type: DeliveryWindowResponseDto, status: 200 }),
+    ApiBadRequestResponse({
+      description: 'Invalid request ID, answer or note',
+    }),
+    ApiNotFoundResponse({
+      description: 'Order not found or outside the current identity',
+    }),
+    ApiConflictResponse({
+      description:
+        'WINDOW_RESPONSE_CLOSED after 20:00 on D-1; or the order has no scheduled delivery; or the same request ID carries different data',
     }),
   );
 }

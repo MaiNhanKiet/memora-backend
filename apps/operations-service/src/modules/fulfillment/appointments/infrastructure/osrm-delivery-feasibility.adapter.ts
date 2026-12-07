@@ -257,9 +257,17 @@ export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
       best.trip.stops.push(best.point - 1);
       arrivalSeconds[best.point - 1] = best.elapsed - SERVICE_SECONDS;
     }
+    // No route from or to the Store beats a full roster, which beats the time limit.
+    const reasonOf = (point: number) =>
+      matrix[0][point] === null || matrix[point][0] === null
+        ? ('NO_ROUTE' as const)
+        : trips.every((trip) => trip.capacity <= 0)
+          ? ('CAPACITY' as const)
+          : ('TIME_WINDOW' as const);
     return {
       routes: trips.map(({ stops }) => stops),
       unplanned: [...unplanned].map((point) => point - 1),
+      unplannedReasons: [...unplanned].map(reasonOf),
       arrivalSeconds,
     };
   }
