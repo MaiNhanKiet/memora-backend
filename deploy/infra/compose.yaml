@@ -19,14 +19,16 @@ name: memora-infra
 # 7474 (Neo4j Browser) and 7687 (Bolt) are published only on the Tailscale IP. Add them with
 # `up -d qdrant neo4j` so the other services are left untouched.
 # OSRM (road travel times for home delivery, operations-service only) reads prebuilt Ho Chi Minh City data
-# from the osrmdata volume. Containers use http://osrm:5000; port 5000 is published only on the Tailscale IP
+# from the osrmdata volume. The data covers the whole post-2025 city (old HCMC, Binh Duong, Ba Ria-Vung Tau;
+# Con Dao excluded: no road link), so the delivery radius (OPERATIONS_DELIVERY_MAX_ROAD_KM) can change
+# without rebuilding the map. Containers use http://osrm:5000; port 5000 is published only on the Tailscale IP
 # (dev backend on a laptop, manual checks), never on 0.0.0.0 or Cloudflare. Build or refresh the data once
-# (about 1.5 GB RAM while building), then `up -d osrm`:
+# (about 2 GB RAM while building), then `up -d osrm`:
 #   docker volume create memora-infra_osrmdata
 #   docker run --rm -v memora-infra_osrmdata:/data debian:bookworm-slim sh -c 'apt-get update -qq &&
 #     apt-get install -y -qq osmium-tool wget >/dev/null &&
 #     wget -qO /data/vietnam.osm.pbf https://download.geofabrik.de/asia/vietnam-latest.osm.pbf &&
-#     osmium extract --overwrite -b 106.35,10.35,107.05,11.20 /data/vietnam.osm.pbf -o /data/hcmc.osm.pbf &&
+#     osmium extract --overwrite -b 106.30,10.30,107.65,11.55 /data/vietnam.osm.pbf -o /data/hcmc.osm.pbf &&
 #     rm /data/vietnam.osm.pbf'
 #   docker run --rm -v memora-infra_osrmdata:/data ghcr.io/project-osrm/osrm-backend:v6.0.0 osrm-extract -p /opt/car.lua /data/hcmc.osm.pbf
 #   docker run --rm -v memora-infra_osrmdata:/data ghcr.io/project-osrm/osrm-backend:v6.0.0 osrm-partition /data/hcmc.osrm
@@ -420,7 +422,7 @@ services:
       resources:
         limits:
           cpus: '0.5'
-          memory: 512M
+          memory: 1G
     logging:
       driver: json-file
       options:
