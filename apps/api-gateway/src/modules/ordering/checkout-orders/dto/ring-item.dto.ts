@@ -1,6 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsNumber, IsOptional, IsString } from 'class-validator';
+import {
+  IsBoolean,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+} from 'class-validator';
 
 /**
  * ORDER-009 body. Gemstones cannot change here: after ordering, a gemstone
@@ -8,6 +14,15 @@ import { IsBoolean, IsNumber, IsOptional, IsString } from 'class-validator';
  * carries no gemstoneSelections and a request that sends it is rejected (400).
  */
 export class UpdateCurrentRingItemVersionBodyDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Optional guard: the current version id as the client last saw it. If the current version is another one, nothing is changed and the response is 409 with message VERSION_CHANGED:<currentVersionId>. Omitted: current behaviour.',
+  })
+  @IsOptional()
+  @IsUUID()
+  expectedVersionId?: string;
+
   @ApiPropertyOptional({
     description: 'Updated target size in scale',
     example: 14.5,

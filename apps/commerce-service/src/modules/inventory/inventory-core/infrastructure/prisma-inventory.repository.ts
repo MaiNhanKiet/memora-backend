@@ -1126,7 +1126,79 @@ export class PrismaInventoryRepository implements InventoryRepository {
     return { items: items.map((l) => toStockLotRecord(l)), total };
   }
 
+  /**
+   * Runs `create` in a transaction. With a request id the row is stored under that id:
+   * `replay` runs first inside the transaction, and a concurrent duplicate that loses on
+   * the primary key is resolved by reading the winner.
+   */
+  private async createOnce<T>(
+    requestId: string | undefined,
+    replay: (
+      db: Prisma.TransactionClient | PrismaService,
+      requestId: string,
+    ) => Promise<T | undefined>,
+    create: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    if (!requestId) return this.prisma.$transaction(create);
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => (await replay(tx, requestId)) ?? (await create(tx)),
+      );
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const raced = await replay(this.prisma, requestId);
+        if (raced) return raced;
+      }
+      throw error;
+    }
+  }
+
+  /** Same request id and same fields return the lot already received; anything else is a conflict. */
+  private async replayStockReceipt(
+    db: Prisma.TransactionClient | PrismaService,
+    requestId: string,
+    expected: {
+      stockType: 'RING_BLANK' | 'GEMSTONE';
+      templateVariantId?: string;
+      gemstoneOptionId?: string;
+      lotCode?: string;
+      supplierRef?: string;
+      quantity: number;
+      unitCost?: number;
+      locationCode?: string;
+    },
+  ): Promise<stock_lots | undefined> {
+    const lot = await db.stock_lots.findUnique({ where: { id: requestId } });
+    if (!lot) return undefined;
+    const receipt = await db.inventory_movements.findFirst({
+      where: { stock_lot_id: lot.id, movement_type: 'RECEIVE' },
+      orderBy: { occurred_at: 'asc' },
+      select: { quantity: true },
+    });
+    const sameCost =
+      expected.unitCost === undefined
+        ? lot.unit_cost === null
+        : lot.unit_cost !== null && Number(lot.unit_cost) === expected.unitCost;
+    if (
+      lot.stock_type !== expected.stockType ||
+      (lot.template_variant_id ?? undefined) !== expected.templateVariantId ||
+      (lot.gemstone_option_id ?? undefined) !== expected.gemstoneOptionId ||
+      (lot.lot_code ?? undefined) !== expected.lotCode ||
+      (lot.supplier_ref ?? undefined) !== expected.supplierRef ||
+      (lot.location_code ?? undefined) !== expected.locationCode ||
+      receipt?.quantity !== expected.quantity ||
+      !sameCost
+    ) {
+      throw new ConflictException('REQUEST_ID_IN_USE');
+    }
+    return lot;
+  }
+
   async receiveRingBlankStock(params: {
+    requestId?: string;
     templateVariantId: string;
     lotCode?: string;
     supplierRef?: string;
@@ -1137,42 +1209,54 @@ export class PrismaInventoryRepository implements InventoryRepository {
     performedByUserId?: string;
   }): Promise<StockLotRecord> {
     const stockCode = `RB-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 1000)}`;
-
-    const row = await this.prisma.$transaction(async (tx) => {
-      const now = new Date();
-      const stockLot = await tx.stock_lots.create({
-        data: {
-          id: randomUUID(),
-          stock_code: stockCode,
-          stock_type: 'RING_BLANK',
-          template_variant_id: params.templateVariantId,
-          lot_code: params.lotCode,
-          supplier_ref: params.supplierRef,
-          quantity_on_hand: params.quantity,
-          quantity_reserved: 0,
-          unit_cost: params.unitCost !== undefined ? params.unitCost : null,
-          location_code: params.locationCode,
-          status: 'ACTIVE',
-          received_at: params.receivedAt ?? now,
-          updated_at: now,
-        },
-      });
-
-      await tx.inventory_movements.create({
-        data: {
-          movement_type: 'RECEIVE',
-          stock_lot_id: stockLot.id,
+    const row = await this.createOnce(
+      params.requestId,
+      (db, requestId) =>
+        this.replayStockReceipt(db, requestId, {
+          stockType: 'RING_BLANK',
+          templateVariantId: params.templateVariantId,
+          lotCode: params.lotCode,
+          supplierRef: params.supplierRef,
           quantity: params.quantity,
-          unit_cost_snapshot:
-            params.unitCost !== undefined ? params.unitCost : null,
-          reason: 'Initial ring blank receipt',
-          performed_by_user_id: params.performedByUserId ?? null,
-          occurred_at: now,
-        },
-      });
+          unitCost: params.unitCost,
+          locationCode: params.locationCode,
+        }),
+      async (tx) => {
+        const now = new Date();
+        const stockLot = await tx.stock_lots.create({
+          data: {
+            id: params.requestId ?? randomUUID(),
+            stock_code: stockCode,
+            stock_type: 'RING_BLANK',
+            template_variant_id: params.templateVariantId,
+            lot_code: params.lotCode,
+            supplier_ref: params.supplierRef,
+            quantity_on_hand: params.quantity,
+            quantity_reserved: 0,
+            unit_cost: params.unitCost !== undefined ? params.unitCost : null,
+            location_code: params.locationCode,
+            status: 'ACTIVE',
+            received_at: params.receivedAt ?? now,
+            updated_at: now,
+          },
+        });
 
-      return stockLot;
-    });
+        await tx.inventory_movements.create({
+          data: {
+            movement_type: 'RECEIVE',
+            stock_lot_id: stockLot.id,
+            quantity: params.quantity,
+            unit_cost_snapshot:
+              params.unitCost !== undefined ? params.unitCost : null,
+            reason: 'Initial ring blank receipt',
+            performed_by_user_id: params.performedByUserId ?? null,
+            occurred_at: now,
+          },
+        });
+
+        return stockLot;
+      },
+    );
 
     return toStockLotRecord(row);
   }
@@ -1205,6 +1289,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
   }
 
   async receiveGemstoneBatch(params: {
+    requestId?: string;
     gemstoneOptionId: string;
     lotCode?: string;
     supplierRef?: string;
@@ -1216,41 +1301,54 @@ export class PrismaInventoryRepository implements InventoryRepository {
   }): Promise<StockLotRecord> {
     const stockCode = `GEM-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 1000)}`;
 
-    const row = await this.prisma.$transaction(async (tx) => {
-      const now = new Date();
-      const stockLot = await tx.stock_lots.create({
-        data: {
-          id: randomUUID(),
-          stock_code: stockCode,
-          stock_type: 'GEMSTONE',
-          gemstone_option_id: params.gemstoneOptionId,
-          lot_code: params.lotCode,
-          supplier_ref: params.supplierRef,
-          quantity_on_hand: params.quantity,
-          quantity_reserved: 0,
-          unit_cost: params.unitCost !== undefined ? params.unitCost : null,
-          location_code: params.locationCode,
-          status: 'ACTIVE',
-          received_at: params.receivedAt ?? now,
-          updated_at: now,
-        },
-      });
-
-      await tx.inventory_movements.create({
-        data: {
-          movement_type: 'RECEIVE',
-          stock_lot_id: stockLot.id,
+    const row = await this.createOnce(
+      params.requestId,
+      (db, requestId) =>
+        this.replayStockReceipt(db, requestId, {
+          stockType: 'GEMSTONE',
+          gemstoneOptionId: params.gemstoneOptionId,
+          lotCode: params.lotCode,
+          supplierRef: params.supplierRef,
           quantity: params.quantity,
-          unit_cost_snapshot:
-            params.unitCost !== undefined ? params.unitCost : null,
-          reason: 'Initial gemstone batch receipt',
-          performed_by_user_id: params.performedByUserId ?? null,
-          occurred_at: now,
-        },
-      });
+          unitCost: params.unitCost,
+          locationCode: params.locationCode,
+        }),
+      async (tx) => {
+        const now = new Date();
+        const stockLot = await tx.stock_lots.create({
+          data: {
+            id: params.requestId ?? randomUUID(),
+            stock_code: stockCode,
+            stock_type: 'GEMSTONE',
+            gemstone_option_id: params.gemstoneOptionId,
+            lot_code: params.lotCode,
+            supplier_ref: params.supplierRef,
+            quantity_on_hand: params.quantity,
+            quantity_reserved: 0,
+            unit_cost: params.unitCost !== undefined ? params.unitCost : null,
+            location_code: params.locationCode,
+            status: 'ACTIVE',
+            received_at: params.receivedAt ?? now,
+            updated_at: now,
+          },
+        });
 
-      return stockLot;
-    });
+        await tx.inventory_movements.create({
+          data: {
+            movement_type: 'RECEIVE',
+            stock_lot_id: stockLot.id,
+            quantity: params.quantity,
+            unit_cost_snapshot:
+              params.unitCost !== undefined ? params.unitCost : null,
+            reason: 'Initial gemstone batch receipt',
+            performed_by_user_id: params.performedByUserId ?? null,
+            occurred_at: now,
+          },
+        });
+
+        return stockLot;
+      },
+    );
 
     return toStockLotRecord(row);
   }
@@ -1350,7 +1448,41 @@ export class PrismaInventoryRepository implements InventoryRepository {
     return row ? toCertifiedGemstoneRecord(row) : undefined;
   }
 
+  async findCertifiedGemstoneForRequest(
+    requestId: string,
+    expected: {
+      internalCode: string;
+      gemstoneOptionId: string;
+      certificateProvider?: string;
+      certificateNumber?: string;
+      certificateUrl?: string;
+      purchaseCost?: number;
+      locationCode?: string;
+    },
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<CertifiedGemstoneRecord | undefined> {
+    const row = await db.certified_gemstones.findUnique({
+      where: { id: requestId },
+    });
+    if (!row) return undefined;
+    if (
+      row.internal_code !== expected.internalCode ||
+      row.gemstone_option_id !== expected.gemstoneOptionId ||
+      (row.certificate_provider ?? undefined) !==
+        expected.certificateProvider ||
+      (row.certificate_number ?? undefined) !== expected.certificateNumber ||
+      (row.certificate_url ?? undefined) !== expected.certificateUrl ||
+      (row.purchase_cost === null ? undefined : Number(row.purchase_cost)) !==
+        expected.purchaseCost ||
+      (row.location_code ?? undefined) !== expected.locationCode
+    ) {
+      throw new ConflictException('REQUEST_ID_IN_USE');
+    }
+    return toCertifiedGemstoneRecord(row);
+  }
+
   async createCertifiedGemstone(params: {
+    requestId?: string;
     internalCode: string;
     gemstoneOptionId: string;
     certificateProvider?: string;
@@ -1361,44 +1493,73 @@ export class PrismaInventoryRepository implements InventoryRepository {
     locationCode?: string;
     performedByUserId?: string;
   }): Promise<CertifiedGemstoneRecord> {
-    const row = await this.prisma.$transaction(async (tx) => {
-      const now = new Date();
-      const gemstone = await tx.certified_gemstones.create({
-        data: {
-          internal_code: params.internalCode,
-          gemstone_option_id: params.gemstoneOptionId,
-          certificate_provider: params.certificateProvider,
-          certificate_number: params.certificateNumber,
-          certificate_url: params.certificateUrl,
-          certificate_metadata_json:
-            (params.certificateMetadataJson as
-              Prisma.InputJsonValue | undefined) ?? {},
-          purchase_cost:
-            params.purchaseCost !== undefined ? params.purchaseCost : null,
-          location_code: params.locationCode,
-          status: 'AVAILABLE',
-          received_at: now,
-          updated_at: now,
-        },
-      });
+    const expected = {
+      internalCode: params.internalCode,
+      gemstoneOptionId: params.gemstoneOptionId,
+      certificateProvider: params.certificateProvider,
+      certificateNumber: params.certificateNumber,
+      certificateUrl: params.certificateUrl,
+      purchaseCost: params.purchaseCost,
+      locationCode: params.locationCode,
+    };
+    return this.createOnce(
+      params.requestId,
+      (db, requestId) =>
+        this.findCertifiedGemstoneForRequest(requestId, expected, db),
+      async (tx) => this.insertCertifiedGemstone(tx, params),
+    );
+  }
 
-      await tx.inventory_movements.create({
-        data: {
-          movement_type: 'RECEIVE',
-          certified_gemstone_id: gemstone.id,
-          quantity: 1,
-          unit_cost_snapshot:
-            params.purchaseCost !== undefined ? params.purchaseCost : null,
-          reason: 'Initial certified gemstone receipt',
-          performed_by_user_id: params.performedByUserId ?? null,
-          occurred_at: now,
-        },
-      });
-
-      return gemstone;
+  private async insertCertifiedGemstone(
+    tx: Prisma.TransactionClient,
+    params: {
+      requestId?: string;
+      internalCode: string;
+      gemstoneOptionId: string;
+      certificateProvider?: string;
+      certificateNumber?: string;
+      certificateUrl?: string;
+      certificateMetadataJson?: Record<string, unknown>;
+      purchaseCost?: number;
+      locationCode?: string;
+      performedByUserId?: string;
+    },
+  ): Promise<CertifiedGemstoneRecord> {
+    const now = new Date();
+    const gemstone = await tx.certified_gemstones.create({
+      data: {
+        ...(params.requestId ? { id: params.requestId } : {}),
+        internal_code: params.internalCode,
+        gemstone_option_id: params.gemstoneOptionId,
+        certificate_provider: params.certificateProvider,
+        certificate_number: params.certificateNumber,
+        certificate_url: params.certificateUrl,
+        certificate_metadata_json:
+          (params.certificateMetadataJson as
+            Prisma.InputJsonValue | undefined) ?? {},
+        purchase_cost:
+          params.purchaseCost !== undefined ? params.purchaseCost : null,
+        location_code: params.locationCode,
+        status: 'AVAILABLE',
+        received_at: now,
+        updated_at: now,
+      },
     });
 
-    return toCertifiedGemstoneRecord(row);
+    await tx.inventory_movements.create({
+      data: {
+        movement_type: 'RECEIVE',
+        certified_gemstone_id: gemstone.id,
+        quantity: 1,
+        unit_cost_snapshot:
+          params.purchaseCost !== undefined ? params.purchaseCost : null,
+        reason: 'Initial certified gemstone receipt',
+        performed_by_user_id: params.performedByUserId ?? null,
+        occurred_at: now,
+      },
+    });
+
+    return toCertifiedGemstoneRecord(gemstone);
   }
 
   async findInventoryMovements(filter: {
@@ -1434,6 +1595,8 @@ export class PrismaInventoryRepository implements InventoryRepository {
   }
 
   async adjustInventory(params: {
+    requestId?: string;
+    expectedQuantity?: number;
     stockLotId: string;
     adjustedQuantity: number;
     reason: string;
@@ -1447,6 +1610,30 @@ export class PrismaInventoryRepository implements InventoryRepository {
       });
       if (!lot) {
         throw new Error('STOCK_LOT_NOT_FOUND');
+      }
+
+      if (params.requestId) {
+        // The lot lock serializes same-request adjustments, so this read is final.
+        const done = await tx.inventory_movements.findUnique({
+          where: { id: params.requestId },
+        });
+        if (done) {
+          if (
+            done.movement_type !== 'ADJUST' ||
+            done.stock_lot_id !== params.stockLotId ||
+            done.quantity !== params.adjustedQuantity ||
+            done.reason !== params.reason
+          ) {
+            throw new ConflictException('REQUEST_ID_IN_USE');
+          }
+          return lot;
+        }
+      }
+      if (
+        params.expectedQuantity !== undefined &&
+        params.expectedQuantity !== lot.quantity_on_hand
+      ) {
+        throw new ConflictException(`QUANTITY_CHANGED:${lot.quantity_on_hand}`);
       }
 
       const nextOnHand = lot.quantity_on_hand + params.adjustedQuantity;
@@ -1466,6 +1653,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
 
       await tx.inventory_movements.create({
         data: {
+          ...(params.requestId ? { id: params.requestId } : {}),
           movement_type: 'ADJUST',
           stock_lot_id: params.stockLotId,
           quantity: params.adjustedQuantity,

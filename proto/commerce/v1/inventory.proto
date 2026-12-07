@@ -152,6 +152,8 @@ message ReceiveRingBlankStockRequest {
   string location_code = 6;
   string received_at = 7;
   string performed_by_user_id = 8;
+  // Optional idempotency key (UUID); it also becomes the stock lot id.
+  optional string request_id = 9;
 }
 
 // INVEN-003: List Gemstone Batches
@@ -177,6 +179,8 @@ message ReceiveGemstoneBatchRequest {
   string location_code = 6;
   string received_at = 7;
   string performed_by_user_id = 8;
+  // Optional idempotency key (UUID); it also becomes the stock lot id.
+  optional string request_id = 9;
 }
 
 // INVEN-005 & INVEN-006: Certified Gemstone Messages
@@ -222,6 +226,8 @@ message CreateCertifiedGemstoneRequest {
   double purchase_cost = 7;
   string location_code = 8;
   string performed_by_user_id = 9;
+  // Optional idempotency key (UUID); it also becomes the certified gemstone id.
+  optional string request_id = 10;
 }
 
 // INVEN-012: Inventory Movements (Audit Ledger)
@@ -262,6 +268,10 @@ message AdjustInventoryRequest {
   string reason = 3;
   string metadata_json = 4;
   string performed_by_user_id = 5;
+  // Optional idempotency key (UUID); it also becomes the movement id.
+  optional string request_id = 6;
+  // Optional guard: quantity on hand before the adjustment.
+  optional int32 expected_quantity = 7;
 }
 
 // -----------------------------------------------------------------------------

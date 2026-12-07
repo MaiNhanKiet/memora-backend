@@ -6,7 +6,7 @@ import type {
   TemplateVariantResponse,
   UpdateVariantRequest,
 } from '@app/contracts';
-import { toVariantResponse } from './catalog.mapper';
+import { parseExpectedUpdatedAt, toVariantResponse } from './catalog.mapper';
 import {
   CATALOG_REPOSITORY,
   type CatalogRepository,
@@ -122,6 +122,13 @@ export class UpdateVariantUseCase {
         ? { maxSafeEngravingDepthMm: request.maxSafeEngravingDepthMm }
         : {}),
       ...(request.status !== undefined ? { status: request.status } : {}),
+      ...(request.expectedUpdatedAt
+        ? {
+            expectedUpdatedAt: parseExpectedUpdatedAt(
+              request.expectedUpdatedAt,
+            ),
+          }
+        : {}),
     });
 
     return toVariantResponse(updated);

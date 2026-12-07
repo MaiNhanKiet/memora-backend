@@ -685,6 +685,8 @@ message SubmitDesignForReviewRequest {
   string order_id = 2;
   string ring_item_id = 3;
   string ring_item_version_id = 4;
+  // Optional guard: the placement hash the customer approved.
+  optional string expected_placement_hash = 5;
 }
 
 message DesignTransitionResponse {

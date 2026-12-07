@@ -132,6 +132,8 @@ message TemplateVariantResponse {
   double min_remaining_wall_thickness_mm = 10;
   double max_safe_engraving_depth_mm = 11;
   string status = 12;
+  // Optimistic-lock token for expected_updated_at.
+  string updated_at = 13;
 }
 
 message ListTemplateVariantsResponse {
@@ -346,6 +348,7 @@ message UpdateVariantRequest {
   optional double min_remaining_wall_thickness_mm = 8;
   optional double max_safe_engraving_depth_mm = 9;
   optional string status = 10;
+  optional string expected_updated_at = 11;
 }
 
 message CreateGemstoneOptionRequest {
@@ -393,6 +396,8 @@ message ResizePolicyItem {
   double local_wall_thickness_mm = 12;
   double min_remaining_wall_thickness_mm = 13;
   double max_safe_engraving_depth_mm = 14;
+  // Optimistic-lock token for expected_updated_at.
+  string updated_at = 15;
 }
 
 message ResizePoliciesResponse {
@@ -407,6 +412,7 @@ message UpdateResizePoliciesRequest {
   optional bool added_metal_allowed = 5;
   optional double min_remaining_wall_thickness_mm = 6;
   optional double max_safe_engraving_depth_mm = 7;
+  optional string expected_updated_at = 8;
 }
 
 

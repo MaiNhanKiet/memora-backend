@@ -34,6 +34,16 @@ import {
 } from './prisma-ordering-quotes.delegate';
 import { enqueueSalesPaymentDocuments } from './prisma-sales-documents.repository';
 
+/** The amount due is read under the order or claim lock, so the check cannot race the write. */
+function assertExpectedAmountDue(
+  expected: number | undefined,
+  current: number,
+): void {
+  if (expected !== undefined && expected !== current) {
+    throw new ConflictException(`AMOUNT_DUE_CHANGED:${current}`);
+  }
+}
+
 export class PrismaOrderingPaymentsDelegate {
   constructor(private readonly prisma: PrismaService) {}
 
@@ -480,6 +490,10 @@ export class PrismaOrderingPaymentsDelegate {
       }
       const now = new Date();
       if (params.redelivery) {
+        assertExpectedAmountDue(
+          params.expectedAmountDue,
+          params.redelivery.amountDue,
+        );
         if (
           order.status !== 'READY_FOR_HANDOVER' ||
           order.fulfillment_mode !== 'DELIVERY' ||
@@ -537,6 +551,10 @@ export class PrismaOrderingPaymentsDelegate {
         toOrderDetailRecord(order),
         payments.map((row) => toPaymentTransactionRecord(row)),
         now,
+      );
+      assertExpectedAmountDue(
+        params.expectedAmountDue,
+        payment?.canPay ? payment.amountDue : 0,
       );
       if (
         !payment?.canPay ||
@@ -735,6 +753,10 @@ export class PrismaOrderingPaymentsDelegate {
       }
       const ledger = await readClaimFeeLedger(tx, params.claimId);
       const due = quote.total_amount.minus(ledger.netCredit);
+      assertExpectedAmountDue(
+        params.expectedAmountDue,
+        Math.max(0, due.toNumber()),
+      );
       const open = ledger.pending;
       const pending = open[0];
       if (pending) {

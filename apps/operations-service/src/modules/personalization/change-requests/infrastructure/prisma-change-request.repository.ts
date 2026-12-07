@@ -102,6 +102,18 @@ export class PrismaChangeRequestRepository implements ChangeRequestRepository {
     return { items: rows.map(toRecord), total };
   }
 
+  runExclusive<T>(changeRequestId: string, work: () => Promise<T>): Promise<T> {
+    // The transaction only holds the lock; `work` uses the normal pool. The timeout must cover
+    // the Commerce version call made inside `work`.
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`change-request:${changeRequestId}`}::text, 0))`;
+        return work();
+      },
+      { maxWait: 10_000, timeout: 60_000 },
+    );
+  }
+
   async decide(
     write: ChangeRequestDecisionWrite,
   ): Promise<ChangeRequestRecord | undefined> {

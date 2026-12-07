@@ -92,6 +92,10 @@ export function toAdjustInventoryGrpcRequest(
   userId?: string,
 ): AdjustInventoryRequest {
   return {
+    ...(body.requestId ? { requestId: body.requestId } : {}),
+    ...(body.expectedQuantity !== undefined
+      ? { expectedQuantity: body.expectedQuantity }
+      : {}),
     stockLotId: body.stockLotId,
     adjustedQuantity: body.adjustedQuantity,
     reason: body.reason,

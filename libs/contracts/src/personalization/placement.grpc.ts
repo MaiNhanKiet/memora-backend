@@ -131,6 +131,7 @@ export interface SubmitDesignForReviewRequest {
   orderId: string;
   ringItemId: string;
   ringItemVersionId: string;
+  expectedPlacementHash?: string;
 }
 
 export interface DesignTransitionResponse {

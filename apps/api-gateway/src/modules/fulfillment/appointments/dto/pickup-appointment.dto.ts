@@ -64,6 +64,17 @@ export class SetDeliveryAppointmentDto {
   @IsUUID()
   requestId!: string;
 
+  @ApiPropertyOptional({
+    description:
+      'Optional guard: the id of the open redelivery the customer saw, or "none" when there was none. If the currently open redelivery is different, nothing is booked and the response is 409 with message REDELIVERY_CHANGED:<currentId|none>. Omitted: current behaviour.',
+    example: 'none',
+  })
+  @IsOptional()
+  @Matches(
+    /^(none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i,
+  )
+  expectedRedeliveryId?: string;
+
   @ApiProperty({ minimum: -90, maximum: 90, example: 10.78 })
   @IsNumber()
   @Min(-90)

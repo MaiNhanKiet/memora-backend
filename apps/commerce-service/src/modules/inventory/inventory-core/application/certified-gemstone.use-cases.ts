@@ -11,6 +11,7 @@ import type {
   ListCertifiedGemstoneAvailabilityResponse,
 } from '@app/contracts';
 import { isUUID } from 'class-validator';
+import { parseRequestId } from '../../../shared/idempotency/request-id';
 import {
   parseJsonRecord,
   toCertifiedGemstoneResponse,
@@ -96,6 +97,22 @@ export class CreateCertifiedGemstoneUseCase {
   async execute(
     request: CreateCertifiedGemstoneRequest,
   ): Promise<CertifiedGemstoneResponse> {
+    const requestId = parseRequestId(request.requestId);
+    if (requestId) {
+      const replay = await this.repository.findCertifiedGemstoneForRequest(
+        requestId,
+        {
+          internalCode: request.internalCode,
+          gemstoneOptionId: request.gemstoneOptionId,
+          certificateProvider: request.certificateProvider,
+          certificateNumber: request.certificateNumber,
+          certificateUrl: request.certificateUrl,
+          purchaseCost: request.purchaseCost,
+          locationCode: request.locationCode,
+        },
+      );
+      if (replay) return toCertifiedGemstoneResponse(replay);
+    }
     const existing = await this.repository.findCertifiedGemstoneByCode(
       request.internalCode,
     );
@@ -108,6 +125,7 @@ export class CreateCertifiedGemstoneUseCase {
     const parsedMetadata = parseJsonRecord(request.certificateMetadataJson);
 
     const created = await this.repository.createCertifiedGemstone({
+      requestId,
       internalCode: request.internalCode,
       gemstoneOptionId: request.gemstoneOptionId,
       certificateProvider: request.certificateProvider,

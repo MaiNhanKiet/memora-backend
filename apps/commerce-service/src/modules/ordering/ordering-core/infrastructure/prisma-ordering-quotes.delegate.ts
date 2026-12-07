@@ -24,6 +24,7 @@ import {
   readFinalQuoteMaintenancePlan,
   type FinalQuoteMaintenancePlan,
 } from '../domain/final-quote-maintenance-plan';
+import { computeQuoteRevision } from '../application/quote-revision';
 import { toQuoteRecord } from './prisma-ordering.mappers';
 import {
   quoteAmount,
@@ -31,6 +32,17 @@ import {
   type FinalQuoteLine,
   type FinalQuoteLineInput,
 } from './prisma-final-quote-price-lines';
+
+function assertExpectedQuoteRevision(
+  quote: Parameters<typeof toQuoteRecord>[0],
+  expectedRevision: string | undefined,
+): void {
+  if (!expectedRevision) return;
+  const current = computeQuoteRevision(toQuoteRecord(quote));
+  if (current !== expectedRevision) {
+    throw new ConflictException(`QUOTE_REVISION_CHANGED:${current}`);
+  }
+}
 
 async function lockQuoteOrder(tx: Prisma.TransactionClient, orderId: string) {
   await tx.$queryRaw`SELECT id FROM ordering.orders WHERE id = ${orderId}::uuid FOR UPDATE`;
@@ -352,6 +364,7 @@ export class PrismaOrderingQuotesDelegate {
   }
 
   async createFinalQuote(params: {
+    requestId?: string;
     orderId: string;
     deliveryAmount?: number;
     adjustmentAmount?: number;
@@ -364,6 +377,33 @@ export class PrismaOrderingQuotesDelegate {
       const order = await lockQuoteOrder(tx, params.orderId);
       if (!order) {
         return undefined;
+      }
+
+      if (params.requestId) {
+        // The order row lock serializes same-request creates, so this read is final.
+        const replay = await tx.quotes.findUnique({
+          where: { id: params.requestId },
+          include: { quote_items: { orderBy: { created_at: 'asc' } } },
+        });
+        if (replay) {
+          const sameValidUntil = params.validUntil
+            ? replay.valid_until?.getTime() ===
+              new Date(params.validUntil).getTime()
+            : replay.valid_until === null;
+          if (
+            replay.order_id !== params.orderId ||
+            replay.quote_type !== 'FINAL' ||
+            Number(replay.delivery_amount) !== (params.deliveryAmount ?? 0) ||
+            Number(replay.adjustment_amount) !==
+              (params.adjustmentAmount ?? 0) ||
+            !sameValidUntil ||
+            (params.currency?.trim().toUpperCase() || 'VND') !==
+              replay.currency.trim()
+          ) {
+            throw new ConflictException('REQUEST_ID_IN_USE');
+          }
+          return replay;
+        }
       }
 
       const lockedItems = await lockQuoteRingItems(tx, params.orderId);
@@ -396,6 +436,7 @@ export class PrismaOrderingQuotesDelegate {
 
       return tx.quotes.create({
         data: {
+          ...(params.requestId ? { id: params.requestId } : {}),
           quote_no: quoteNo,
           order_id: params.orderId,
           quote_type: 'FINAL',
@@ -426,6 +467,7 @@ export class PrismaOrderingQuotesDelegate {
   }
 
   async updateFinalQuote(params: {
+    expectedRevision?: string;
     orderId: string;
     quoteId: string;
     deliveryAmount?: number;
@@ -448,6 +490,7 @@ export class PrismaOrderingQuotesDelegate {
       if (!order || !existing) {
         throw new ConflictException('The final quote can no longer be edited');
       }
+      assertExpectedQuoteRevision(existing, params.expectedRevision);
 
       const lockedItems = await lockQuoteRingItems(tx, params.orderId);
       const versions = resolveFinalQuoteVersions(
@@ -512,6 +555,7 @@ export class PrismaOrderingQuotesDelegate {
   async publishFinalQuote(
     orderId: string,
     quoteId: string,
+    expectedRevision?: string,
   ): Promise<OrderingQuoteRecord> {
     const published = await this.prisma.$transaction(async (tx) => {
       const order = await lockQuoteOrder(tx, orderId);
@@ -533,6 +577,7 @@ export class PrismaOrderingQuotesDelegate {
           'The final quote can no longer be published',
         );
       }
+      assertExpectedQuoteRevision(existing, expectedRevision);
       const lockedItems = await lockQuoteRingItems(tx, orderId);
       const versions = resolveFinalQuoteVersions(
         order.status,

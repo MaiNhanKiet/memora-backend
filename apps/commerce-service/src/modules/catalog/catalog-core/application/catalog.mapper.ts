@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import type {
   AnchorNode,
   GemstoneOptionResponse,
@@ -86,6 +87,7 @@ export function toVariantResponse(
     minRemainingWallThicknessMm: entity.minRemainingWallThicknessMm,
     maxSafeEngravingDepthMm: entity.maxSafeEngravingDepthMm,
     status: entity.status,
+    updatedAt: entity.updatedAt.toISOString(),
   };
 }
 
@@ -159,5 +161,14 @@ export function toResizePolicyItem(
     localWallThicknessMm: v.localWallThicknessMm,
     minRemainingWallThicknessMm: v.minRemainingWallThicknessMm,
     maxSafeEngravingDepthMm: v.maxSafeEngravingDepthMm,
+    updatedAt: v.updatedAt.toISOString(),
   };
+}
+
+export function parseExpectedUpdatedAt(value: string): Date {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new BadRequestException('expectedUpdatedAt must be an ISO date');
+  }
+  return parsed;
 }

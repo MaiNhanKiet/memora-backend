@@ -88,6 +88,7 @@ export class UserRoleAdminService {
     roleCode: string;
     reason?: string;
     actorUserId: string;
+    expectedAssignmentId?: string;
   }): Promise<RevokeUserRoleResponse> {
     this.policy.assertNotSelfAdminRevoke(
       input.actorUserId,
@@ -108,6 +109,12 @@ export class UserRoleAdminService {
     );
     if (assignment === null) {
       throw new ConflictException('No active role assignment');
+    }
+    if (
+      input.expectedAssignmentId !== undefined &&
+      input.expectedAssignmentId.toLowerCase() !== assignment.id
+    ) {
+      throw new ConflictException(`ASSIGNMENT_CHANGED:${assignment.id}`);
     }
 
     const revoked = await this.prisma.$transaction(async (tx) => {

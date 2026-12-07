@@ -29,6 +29,7 @@ export function toReceiveGemstoneBatchGrpcRequest(
   userId?: string,
 ): ReceiveGemstoneBatchRequest {
   return {
+    ...(body.requestId ? { requestId: body.requestId } : {}),
     gemstoneOptionId: body.gemstoneOptionId,
     lotCode: body.lotCode,
     supplierRef: body.supplierRef,
@@ -45,6 +46,7 @@ export function toCreateCertifiedGemstoneGrpcRequest(
   userId?: string,
 ): CreateCertifiedGemstoneRequest {
   return {
+    ...(body.requestId ? { requestId: body.requestId } : {}),
     internalCode: body.internalCode,
     gemstoneOptionId: body.gemstoneOptionId,
     certificateProvider: body.certificateProvider,

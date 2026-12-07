@@ -256,6 +256,7 @@ export interface SetDeliveryAppointmentRequest {
   requestId: string;
   latitude: number;
   longitude: number;
+  expectedRedeliveryId?: string;
 }
 
 export interface DeliveryAppointment {

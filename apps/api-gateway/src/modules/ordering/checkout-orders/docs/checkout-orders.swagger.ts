@@ -62,7 +62,8 @@ export function ApiCreateOrderDocs() {
     ApiResponse({
       status: 409,
       description:
-        'The privacy notice changed, a selected draft or price changed, or a certified gemstone became unavailable. Reload the affected data before placing the order again.',
+        'The privacy notice changed, a selected draft or price changed, or a certified gemstone became unavailable. Reload the affected data before placing the order again. ' +
+        'Optional guards: message DRAFT_CHANGED:<draftId> when an expectedDrafts entry no longer matches; REQUEST_ID_IN_USE when requestId was already used with another payload or owner.',
     }),
     ApiResponse({
       status: 503,
@@ -202,6 +203,11 @@ export function ApiUpdateCurrentRingItemVersionDocs() {
     ApiResponse({
       status: 400,
       description: 'Version is locked or already approved',
+    }),
+    ApiResponse({
+      status: 409,
+      description:
+        'VERSION_CHANGED:<currentVersionId> when expectedVersionId is not the current version, or the version is no longer editable.',
     }),
     unauthorized,
     forbidden('Caller does not own this order item'),

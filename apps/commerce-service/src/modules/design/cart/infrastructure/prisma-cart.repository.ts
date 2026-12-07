@@ -478,6 +478,31 @@ export class PrismaCartRepository implements CartRepository {
     return { draft, expiresAt: row.expires_at };
   }
 
+  async findRedeemedDesignCodeDraft(
+    codeHash: string,
+    actor: CartActor,
+  ): Promise<CartDraftRecord | undefined> {
+    const code = await this.prisma.design_codes.findUnique({
+      where: { code_hash: codeHash },
+      select: { status: true, redeemed_into_draft_id: true },
+    });
+    if (code?.status !== 'USED' || !code.redeemed_into_draft_id) {
+      return undefined;
+    }
+    const row = await this.prisma.ring_design_drafts.findFirst({
+      where: {
+        id: code.redeemed_into_draft_id,
+        status: 'IN_CART',
+        ...(actor.userId
+          ? { owner_user_id: actor.userId }
+          : { guest_session_id: actor.guestSessionId ?? null }),
+        carts: { status: 'ACTIVE' },
+      },
+      include: { carts: true, template_variants: VARIANT_INCLUDE },
+    });
+    return row ? toDraftRecord(row) : undefined;
+  }
+
   async redeemDesignCode(
     codeHash: string,
     source: CartDraftRecord,

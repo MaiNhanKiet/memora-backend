@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import type {
   EstimatePriceRequest,
   GemstoneSelectionItem,
@@ -395,8 +395,10 @@ export class PrismaPricingRepository
         data: { status: 'SUPERSEDED' },
       });
 
-      return tx.price_versions.update({
-        where: { id: versionId },
+      // Conditional transition: a concurrent approve or reject that committed first
+      // leaves status != DRAFT, so only one decision wins and this one rolls back.
+      const claimed = await tx.price_versions.updateMany({
+        where: { id: versionId, status: 'DRAFT' },
         data: {
           status: 'ACTIVE',
           reviewed_by_user_id: actorId,
@@ -404,6 +406,10 @@ export class PrismaPricingRepository
           review_note: reviewNote ?? target.review_note,
         },
       });
+      if (claimed.count !== 1) {
+        throw new ConflictException('PRICE_VERSION_ALREADY_REVIEWED');
+      }
+      return tx.price_versions.findUniqueOrThrow({ where: { id: versionId } });
     });
 
     return toPriceVersionRecord(row);
@@ -424,14 +430,20 @@ export class PrismaPricingRepository
       throw new Error('PRICE_VERSION_NOT_DRAFT');
     }
 
-    const row = await this.prisma.price_versions.update({
-      where: { id: versionId },
+    const claimed = await this.prisma.price_versions.updateMany({
+      where: { id: versionId, status: 'DRAFT' },
       data: {
         status: 'REJECTED',
         reviewed_by_user_id: actorId,
         reviewed_at: new Date(),
         review_note: reviewNote ?? target.review_note,
       },
+    });
+    if (claimed.count !== 1) {
+      throw new ConflictException('PRICE_VERSION_ALREADY_REVIEWED');
+    }
+    const row = await this.prisma.price_versions.findUniqueOrThrow({
+      where: { id: versionId },
     });
 
     return toPriceVersionRecord(row);

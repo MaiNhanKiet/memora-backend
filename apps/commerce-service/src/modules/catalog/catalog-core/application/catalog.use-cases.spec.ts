@@ -191,6 +191,7 @@ describe('Catalog validation, variants & resize policies', () => {
         maxSafeEngravingDepthMm: 0.3,
         status: 'ACTIVE',
         addedMetalAllowed: false,
+        updatedAt: new Date('2026-12-07T00:00:00.000Z'),
       });
 
       const res = await createVariantUseCase.execute({
@@ -223,6 +224,7 @@ describe('Catalog validation, variants & resize policies', () => {
           minRemainingWallThicknessMm: 1.2,
           maxSafeEngravingDepthMm: 0.3,
           status: 'ACTIVE',
+          updatedAt: new Date('2026-12-07T00:00:00.000Z'),
           templateName: 'Ring 1',
           materialName: 'Gold 18K',
         },

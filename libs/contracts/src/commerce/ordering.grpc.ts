@@ -195,6 +195,13 @@ export interface CreateOrderRequest {
   sourcePlanMode?: string;
   preP1Acknowledgement?: OrderPreP1Acknowledgement;
   checkoutGuestSessionId?: string;
+  requestId?: string;
+  expectedDrafts?: ExpectedOrderDraft[];
+}
+
+export interface ExpectedOrderDraft {
+  draftId: string;
+  updatedAt: string;
 }
 
 export interface CreateOrderResponse {
@@ -505,6 +512,7 @@ export interface UpdateCurrentRingItemVersionRequest {
   changeReason?: string;
   memoryEnabled?: boolean;
   gemstoneSelections?: RingItemGemstoneInput[];
+  expectedVersionId?: string;
 }
 
 export interface UpdateCurrentRingItemVersionResponse {
@@ -560,6 +568,7 @@ export interface FullQuoteDetail {
   validUntil?: string;
   issuedAt?: string;
   acceptedAt?: string;
+  revision?: string;
 }
 
 export interface ListOrderQuotesResponse {
@@ -600,6 +609,7 @@ export interface CreateFinalQuoteRequest {
   validUntil?: string;
   staffUserId?: string;
   items: QuoteLineItemInput[];
+  requestId?: string;
 }
 
 export interface UpdateQuoteLineItemInput {
@@ -623,12 +633,14 @@ export interface UpdateFinalQuoteRequest {
   validUntil?: string;
   staffUserId?: string;
   items?: UpdateQuoteLineItemInput[];
+  expectedRevision?: string;
 }
 
 export interface PublishFinalQuoteRequest {
   orderId: string;
   quoteId: string;
   staffUserId?: string;
+  expectedRevision?: string;
 }
 
 export interface GetOrderQuoteByIdRequest {
@@ -865,6 +877,7 @@ export interface CreateOrderPaymentLinkRequest {
   paymentStage?: string;
   expectedQuoteId?: string;
   deliveryId?: string;
+  expectedAmountDue?: number;
   returnUrl?: string;
   cancelUrl?: string;
   actor: VerifiedActor;
@@ -914,6 +927,7 @@ export interface ReconcilePaymentTransactionRequest {
 export interface CreateClaimPaymentLinkRequest {
   claimId: string;
   expectedQuoteId: string;
+  expectedAmountDue?: number;
   returnUrl?: string;
   cancelUrl?: string;
   actor: VerifiedActor;

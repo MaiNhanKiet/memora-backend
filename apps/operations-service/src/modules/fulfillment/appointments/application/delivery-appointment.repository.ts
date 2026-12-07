@@ -14,6 +14,8 @@ export interface ScheduleDeliveryAppointment {
   readonly date: string;
   readonly deadline: Date;
   readonly expectedAppointmentId?: string;
+  /** An open redelivery id or "none"; checked under the order lock. */
+  readonly expectedRedeliveryId?: string;
   readonly requestId: string;
   readonly address: OrderDeliveryAddress;
   readonly recipientName: string;

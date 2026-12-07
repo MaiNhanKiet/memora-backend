@@ -44,7 +44,7 @@ export function ApiSetDeliveryAppointment() {
     }),
     ApiConflictResponse({
       description:
-        'Order, date, appointment, capacity or route is no longer available',
+        'Order, date, appointment, capacity or route is no longer available. With expectedRedeliveryId: message REDELIVERY_CHANGED:<currentId|none> when the open redelivery differs.',
     }),
     ApiServiceUnavailableResponse({
       description: 'Delivery route planning is unavailable',

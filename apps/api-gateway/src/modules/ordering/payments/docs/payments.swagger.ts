@@ -59,7 +59,7 @@ export function ApiCreateOrderPaymentLink() {
     ApiResponse({
       status: 409,
       description:
-        'The quote has changed, or a previous payment attempt is still active',
+        'The quote has changed, or a previous payment attempt is still active. With expectedAmountDue: message AMOUNT_DUE_CHANGED:<currentAmountDue> when the amount due differs.',
     }),
     unauthorized,
     forbidden('Caller lacks the required permission or ownership'),

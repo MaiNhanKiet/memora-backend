@@ -92,6 +92,13 @@ export class FullQuoteDetailDto {
 
   @ApiProperty({ example: '2026-11-14T10:00:00.000Z' })
   createdAt!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Content fingerprint of the quote (amounts, validity, price lines). Send it back as expectedRevision when updating or publishing a DRAFT final quote.',
+    example: '3f9a1c7e5b2d4a60',
+  })
+  revision?: string;
 }
 
 export class ListOrderQuotesResponseDto {

@@ -18,6 +18,7 @@ import type {
   ReceiveRingBlankStockRequest,
   StockLotResponse,
 } from '@app/contracts';
+import { parseRequestId } from '../../../shared/idempotency/request-id';
 import {
   parseJsonRecord,
   toInventoryMovementResponse,
@@ -70,6 +71,7 @@ export class ReceiveRingBlankStockUseCase {
     }
 
     const created = await this.repository.receiveRingBlankStock({
+      requestId: parseRequestId(request.requestId),
       templateVariantId: request.templateVariantId,
       lotCode: request.lotCode,
       supplierRef: request.supplierRef,
@@ -126,6 +128,7 @@ export class ReceiveGemstoneBatchUseCase {
     }
 
     const created = await this.repository.receiveGemstoneBatch({
+      requestId: parseRequestId(request.requestId),
       gemstoneOptionId: request.gemstoneOptionId,
       lotCode: request.lotCode,
       supplierRef: request.supplierRef,
@@ -190,6 +193,8 @@ export class AdjustInventoryUseCase {
 
     try {
       const updated = await this.repository.adjustInventory({
+        requestId: parseRequestId(request.requestId),
+        expectedQuantity: request.expectedQuantity,
         stockLotId: request.stockLotId,
         adjustedQuantity: request.adjustedQuantity,
         reason: request.reason,

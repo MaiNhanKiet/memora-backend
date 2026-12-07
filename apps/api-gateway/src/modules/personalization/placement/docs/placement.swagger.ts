@@ -116,7 +116,7 @@ export function ApiSubmitDesignDocs() {
       description: `${AUTH} Moves the version READY_FOR_REVIEW to SUBMITTED. Needs a customer approval of the stored placement (APPROVAL_REQUIRED otherwise). Idempotent when already SUBMITTED.`,
     }),
     ...common(
-      'APPROVAL_REQUIRED, VERSION_NOT_CURRENT, VERSION_NOT_EDITABLE, VERSION_STATUS_CONFLICT or CONSENT_NOT_ACCEPTED (consent revoked or not accepted)',
+      'APPROVAL_REQUIRED, VERSION_NOT_CURRENT, VERSION_NOT_EDITABLE, VERSION_STATUS_CONFLICT, CONSENT_NOT_ACCEPTED (consent revoked or not accepted) or PLACEMENT_CHANGED:<currentHash> (expectedPlacementHash differs from the stored placement)',
     ),
     ApiSuccessResponse({
       type: DesignTransitionResponseDto,
