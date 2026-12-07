@@ -9,9 +9,11 @@ import { ConfigService } from '@nestjs/config';
 import { isISO8601, isUUID } from 'class-validator';
 import {
   DELIVERY_FOLLOW_UP_OUTCOMES,
+  DELIVERY_WINDOW_RESPONSES,
   type GetPickupOrderContextResponse,
   type ListDeliveryFollowUpsRequest,
   type RecordDeliveryFollowUpRequest,
+  type RespondDeliveryWindowRequest,
   type SetDeliveryAppointmentRequest,
 } from '@app/contracts';
 import {
@@ -105,6 +107,40 @@ export class DeliveryAppointmentUseCases {
     });
   }
 
+  /** Customer answer to the D-1 delivery window. Silence counts as agreement, so only an explicit answer is stored. */
+  async respondToWindow(
+    request: RespondDeliveryWindowRequest,
+    ownerIdentityId: string,
+  ) {
+    const note = request.note?.trim();
+    if (
+      !isUUID(request.orderId) ||
+      !isUUID(request.requestId) ||
+      !DELIVERY_WINDOW_RESPONSES.includes(request.response) ||
+      (note?.length ?? 0) > 500
+    )
+      throw new BadRequestException('Invalid delivery window response');
+    const order = await this.orders.getContext(request.orderId.toLowerCase());
+    if (order.ownerIdentityId !== ownerIdentityId.toLowerCase())
+      throw new NotFoundException('Delivery order not found');
+    if (
+      order.fulfillmentMode !== 'DELIVERY' ||
+      order.status !== 'READY_FOR_HANDOVER' ||
+      order.pickupBlocked
+    )
+      throw new ConflictException(
+        'The order is not awaiting a delivery window response',
+      );
+    return this.appointments.recordWindowResponse({
+      orderId: order.orderId,
+      requestId: request.requestId.toLowerCase(),
+      customerIdentityId: order.ownerIdentityId,
+      response: request.response,
+      note: note || undefined,
+      now: new Date(),
+    });
+  }
+
   async status(order: GetPickupOrderContextResponse, now = new Date()) {
     const [{ appointment, readyEmailSentAt, redelivery }, change] =
       await Promise.all([
@@ -135,7 +171,8 @@ export class DeliveryAppointmentUseCases {
       availableDeliveryDates,
       redeliveryId: redelivery?.id,
       redeliveryAmountDue: redelivery?.amountDue,
-      deliveryAddress: change.approved?.address,
+      // An open redelivery carries its own address and pin; otherwise the approved change.
+      deliveryAddress: redelivery?.address ?? change.approved?.address,
       deliveryRecipient: change.approved?.recipient,
       deliveryChange: change.latest,
     };

@@ -103,6 +103,63 @@ export class PickupSessionDto {
   claimId?: string;
 }
 
+export class HandoverRingVersionDto {
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  ringItemVersionId!: string;
+}
+
+export class PickupSessionDetailDto {
+  @ApiProperty({ format: 'uuid' })
+  sessionId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  @ApiProperty({
+    description: 'CREATED, VERIFIED, COMPLETED, EXPIRED or CANCELLED',
+  })
+  status!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  verifiedAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  verificationExpiresAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  completedAt?: string;
+
+  @ApiProperty({ description: 'Whether the handover record was saved' })
+  handoverRecorded!: boolean;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  handoverId?: string;
+
+  @ApiProperty({ type: [HandoverRingVersionDto] })
+  ringItems!: HandoverRingVersionDto[];
+}
+
+export class DeliveryProofDetailDto {
+  @ApiPropertyOptional()
+  actualRecipientName?: string;
+
+  @ApiPropertyOptional()
+  actualRecipientRelation?: string;
+
+  @ApiPropertyOptional({
+    type: DeliveryChangeAddressDto,
+    description:
+      'Effective delivery address and pin when the delivery was completed',
+  })
+  deliveredAddress?: DeliveryChangeAddressDto;
+}
+
 export class PickupReceiptDto {
   @ApiProperty({ format: 'uuid' })
   handoverId!: string;
@@ -146,6 +203,8 @@ export class PickupProgressDto {
   deliveryRecipient?: DeliveryRecipientDto;
   @ApiPropertyOptional({ type: DeliveryChangeStatusDto })
   deliveryChange?: DeliveryChangeStatusDto;
+  @ApiPropertyOptional({ type: DeliveryProofDetailDto })
+  deliveryProof?: DeliveryProofDetailDto;
   @ApiProperty()
   status!: string;
 

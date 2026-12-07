@@ -9,6 +9,7 @@ import { isUUID } from 'class-validator';
 import type {
   DecideDeliveryChangeRequest,
   DeliveryChangeAddress,
+  DeliveryChangeDetail,
   DeliveryChangeRecipient,
   DeliveryChangeStatus,
   RequestDeliveryChangeRequest,
@@ -35,6 +36,7 @@ export interface DeliveryChangeRepository {
     };
     latest?: DeliveryChangeStatus;
   }>;
+  list(orderId: string): Promise<DeliveryChangeDetail[]>;
   request(
     request: Omit<RequestDeliveryChangeRequest, 'actor'>,
     ownerId: string,
@@ -62,6 +64,16 @@ export class DeliveryChangeUseCases {
     @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
   ) {}
+
+  /** Manager view of every change request of an order, newest first. */
+  async list(orderId: string) {
+    if (!isUUID(orderId))
+      throw new BadRequestException('Invalid delivery change identifiers');
+    const order = await this.orders.getContext(orderId.toLowerCase());
+    return {
+      items: await this.changes.list(order.orderId),
+    };
+  }
 
   async request(request: RequestDeliveryChangeRequest, ownerId: string) {
     this.validateIds(

@@ -1,8 +1,10 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import type {
   DeliveryAppointment,
+  DeliveryChangeAddress,
   DeliveryFollowUp,
   DeliveryFollowUpOutcome,
+  DeliveryWindowResponse,
 } from '@app/contracts';
 import {
   type appointments,
@@ -12,6 +14,7 @@ import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
   DeliveryAppointmentRepository,
   DeliveryFollowUpAction,
+  DeliveryWindowResponseAction,
   ScheduleDeliveryAppointment,
 } from '../application/delivery-appointment.repository';
 import {
@@ -33,6 +36,24 @@ function toAppointment(row: appointments): DeliveryAppointment {
     status: row.status,
     paymentDeadlineAt: row.payment_deadline_at.toISOString(),
     ...point,
+  };
+}
+
+function readRedeliveryAddress(
+  value: Prisma.JsonValue,
+): DeliveryChangeAddress | undefined {
+  const point = readDeliveryPoint(value);
+  if (!point || typeof value !== 'object' || Array.isArray(value) || !value)
+    return undefined;
+  const { street, city, ward, district, wardCode } = value;
+  if (typeof street !== 'string' || typeof city !== 'string') return undefined;
+  return {
+    ...point,
+    street,
+    city,
+    ward: typeof ward === 'string' ? ward : undefined,
+    district: typeof district === 'string' ? district : undefined,
+    wardCode: typeof wardCode === 'string' ? wardCode : undefined,
   };
 }
 
@@ -63,6 +84,7 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
           id: true,
           attempt_no: true,
           adjustment_amount: true,
+          address_snapshot_json: true,
           status: true,
         },
       }),
@@ -88,7 +110,11 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
       : undefined;
     const redelivery =
       bookable && (latest.attempt_no === 2 || invitation)
-        ? { id: latest.id, amountDue: latest.adjustment_amount.toNumber() }
+        ? {
+            id: latest.id,
+            amountDue: latest.adjustment_amount.toNumber(),
+            address: readRedeliveryAddress(latest.address_snapshot_json),
+          }
         : undefined;
     const message =
       latest &&
@@ -270,6 +296,82 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
         ...followUp,
         lastContactAt: input.now.toISOString(),
         lastOutcome: input.outcome,
+      };
+    });
+  }
+
+  recordWindowResponse(
+    input: DeliveryWindowResponseAction,
+  ): Promise<DeliveryWindowResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${input.orderId}::uuid::text, 0))
+      `;
+      const dedupeKey = `delivery-window-response:${input.orderId}:${input.requestId}`;
+      const existing = await tx.fulfillment_events.findUnique({
+        where: { dedupe_key: dedupeKey },
+      });
+      if (existing) {
+        const saved = existing.payload_json;
+        if (
+          saved === null ||
+          typeof saved !== 'object' ||
+          Array.isArray(saved) ||
+          typeof saved.appointmentId !== 'string' ||
+          saved.response !== input.response ||
+          saved.note !== (input.note ?? null) ||
+          saved.customerIdentityId !== input.customerIdentityId
+        )
+          throw new ConflictException(
+            'The same delivery window response has different data',
+          );
+        return {
+          requestId: input.requestId,
+          appointmentId: saved.appointmentId,
+          response: input.response,
+          note: input.note,
+          respondedAt: existing.created_at.toISOString(),
+        };
+      }
+      const appointment = await tx.appointments.findFirst({
+        where: {
+          order_id: input.orderId,
+          mode: 'DELIVERY',
+          status: 'SCHEDULED',
+        },
+        select: { id: true, scheduled_date: true },
+      });
+      if (!appointment)
+        throw new ConflictException('The order has no scheduled delivery');
+      const day = appointment.scheduled_date.toISOString().slice(0, 10);
+      const closesAt = new Date(
+        Date.parse(day + 'T20:00:00+07:00') - 86_400_000,
+      );
+      if (input.now >= closesAt)
+        throw new ConflictException('WINDOW_RESPONSE_CLOSED');
+      await tx.fulfillment_events.create({
+        data: {
+          order_id: input.orderId,
+          appointment_id: appointment.id,
+          event_type: 'DELIVERY_WINDOW_RESPONSE',
+          dedupe_key: dedupeKey,
+          created_at: input.now,
+          processed_at: input.now,
+          payload_json: {
+            requestId: input.requestId,
+            appointmentId: appointment.id,
+            customerIdentityId: input.customerIdentityId,
+            response: input.response,
+            note: input.note ?? null,
+          },
+        },
+      });
+      return {
+        requestId: input.requestId,
+        appointmentId: appointment.id,
+        response: input.response,
+        note: input.note,
+        respondedAt: input.now.toISOString(),
       };
     });
   }

@@ -157,7 +157,48 @@ Quy ước có sẵn: tạo dùng `requestId` (gửi lại trả kết quả cũ
 | 3 | G08.4c1 | Commerce | Chi tiết mẫu quản trị trả variants mọi trạng thái | PROPOSED |
 | — | G04.1 | FE | FE giữ nội dung văn bản theo version | Không việc BE |
 
+**Cách chạy đợt 4 (07/12):** chia hai phần, chạy lần lượt để không ghi đè file chung (proto, Gateway, file kế hoạch).
+
+- **4a · Giao hàng và bàn giao** (nhánh `feat/monorepo-fe-handoff-wave-4a`, không migration): G09.2, G10.1a, G09.3b, G09.3c, G09.3e, G10.1b, G09.4b, G09.4c, G09.3a, G10.1c.
+- **4b · Còn lại** (chạy sau khi review 4a): G11.2b, G04.2a, G11.1b, G06.3c, G11.4a, G06.3a, G10.2, G07, G08.4c1, G12.1b, G08.1a, G08.1b1, G02c; migration G06.3b (lý do từ chối báo giá) và G05.2b (thêm trạng thái `APPROVING`, nới CHECK). Chỉ tạo file migration trong repo; chạy migration trên server cần Kiệt cho phép khi release.
+
 **Để sau:** G06.2b (sự kiện thanh toán giữ trong một tiến trình; chỉ cần Redis pub/sub khi chạy nhiều Gateway).
+
+## 5b. Luồng All-NONE tự chốt giá (phương án b) · đã chốt 07/12
+
+Nguồn: thảo luận với FE ngày 07/12. Hiện BE đúng BM04 WF-02 AC5: đơn All-NONE vẫn chờ Manager tạo Final Quote rồi khách xác nhận. Phương án (b) giữ đủ các cổng BM04 (Final Quote, xác nhận, giữ đá, Production Lock) nhưng để hệ thống tự thực hiện ngay khi checkout.
+
+| Hạng mục | All-NONE | FP/SW (và đơn hỗn hợp) |
+| --- | --- | --- |
+| Ai được đặt | Guest đã xác minh email hoặc tài khoản | Bắt buộc tài khoản |
+| Công thức giá | Phôi theo biến thể + phí chỉnh size + đá + gói chăm sóc (nếu chọn) + phí giao hàng (nếu giao) | Như All-NONE + phí cá nhân hóa FP/SW |
+| Giá tại checkout | Chốt ngay thành Final Quote nếu đủ điều kiện | Provisional Quote, căn cứ P1 |
+| Manager duyệt thiết kế | Không (`REVIEW_NOT_REQUIRED`) | Có, từng nhẫn FP/SW |
+| Final Quote | Hệ thống tự sinh khi tạo đơn | Manager tạo sau khi mọi nhẫn FP/SW được duyệt |
+| Tính lại giá | Chỉ khi ngoại lệ, chuyển Manager | Luôn tính lại theo giá hiện hành khi Manager làm Final Quote |
+| Khách xác nhận cuối | Ngay tại checkout, lưu bằng chứng xác nhận | Sau khi Manager phát hành Final Quote |
+| Đá chứng nhận | Giữ chính thức khi xác nhận ở checkout | Giữ chính thức sau P1 |
+| Thanh toán | Không P1/P2; 100% trước bàn giao (Store nhận CASH) | P1 30% → P2 bù đủ 70% → P3 trước bàn giao |
+| Production Lock | Ngay sau xác nhận ở checkout | Sau xác nhận Final Quote và đạt 70% |
+| Ngoại lệ | Không giữ được đá, thiếu giá hiệu lực, hết phôi, giá lệch số khách thấy: vẫn tạo đơn, chuyển chờ Manager làm Final Quote kèm lý do | — |
+
+BE cần thay đổi (chưa làm):
+
+1. Commerce `POST /orders` với All-NONE, trong cùng transaction: kiểm giá/tồn/giữ đá chính thức → tạo Final Quote (`FINAL`, đã chấp nhận) → ghi bằng chứng xác nhận (quote, phiên bản nhẫn, gói, cách nhận, thời điểm, người xác nhận) → tạo Production Lock và chuyển `PRODUCTION_AUTHORIZED`, dùng lại logic xác nhận/khóa sẵn có. Ngoại lệ: tạo đơn ở trạng thái chờ Final Quote và trả lý do (ví dụ `FINAL_QUOTE_PENDING:CERTIFIED_STONE_UNAVAILABLE`).
+2. Hợp đồng API: `validate-checkout` trả đủ dòng giá và tổng cuối (gồm phí giao); `POST /orders` nhận `confirmFinalQuote: true`, `expectedTotal` (lệch → 409 `PRICE_CHANGED:<tổng mới>`), dùng lại `requestId`; trả `finalQuoteId`, `finalConfirmationId`, `finalQuoteStatus` (`CONFIRMED` | `PENDING_MANAGER` + lý do).
+3. Phí giao hàng lúc checkout: **miễn phí** trong vùng giao (đã chốt), nên Final Quote tự sinh có phí giao 0đ; không cần calculator `DELIVERY_FEE`.
+4. Không đổi: thanh toán cuối All-NONE, sản xuất, QC, bàn giao, luồng FP/SW, nhánh ngoại lệ.
+5. Tài liệu: MF01-S05, MF02-S03/S04, ghi chú cách hiểu BM04 WF-02 AC5 (Final Quote và xác nhận vẫn bắt buộc, do hệ thống thực hiện), `main-flow-api-checklist.md`, Swagger, gửi FE.
+6. Kiểm thử: tạo đơn All-NONE trên DB thật (quote, xác nhận, lock cùng lúc; lỗi giữa chừng hoàn tác hết); đá đã bị giữ → `PENDING_MANAGER`; `expectedTotal` lệch → 409; gửi lại cùng `requestId` không tạo hai quote.
+
+**Đã chốt (Kiệt, 07/12/2026, qua câu hỏi):**
+
+- Luồng: phương án (b), tự chốt Final Quote và xác nhận ngay khi checkout; ngoại lệ chuyển Manager.
+- Phí giao hàng: **miễn phí** giao tận nhà trong vùng giao (30 km đường bộ). Phí giao lại 30.000đ do lỗi khách vẫn giữ. Dòng phí giao trong Final Quote là 0đ.
+- Giá lệch so với tổng khách vừa xem: trả 409 `PRICE_CHANGED:<tổng mới>`, chưa tạo đơn, khách xác nhận lại.
+- Sản xuất: khóa sản xuất ngay sau xác nhận ở checkout, không thu tiền trước; thanh toán 100% trước bàn giao (đúng BM04).
+
+Trạng thái: APPROVED, làm sau đợt 4b.
 
 ## 6. Việc phía FE
 
@@ -169,7 +210,8 @@ Quy ước có sẵn: tạo dùng `requestId` (gửi lại trả kết quả cũ
 
 ## 7. Cần duyệt
 
-- [ ] Duyệt từng đợt (0, 1, 2, 3, 4).
+- [x] Duyệt từng đợt (0, 1, 2, 3, 4).
+- [x] Luồng All-NONE tự chốt giá (mục 5b): đã chốt 07/12, làm sau đợt 4b.
 - [ ] Các dòng `NEEDS_REVIEW`: đổi quyền (G09.3d, G11.4b, G02c), trường bắt buộc (G03.3, G11.1a), giá trị hợp lệ API (G08.5b), hướng xử lý G05.3b, route mới (G09.2, G10.1a, G11.2b, G04.2a, G09.3b, G10.2, G07), migration (G06.3b), ghi dữ liệu server (G03.4, G08.2b).
 
 ## 8. Nhật ký tiến độ
@@ -224,3 +266,13 @@ Quy ước có sẵn: tạo dùng `requestId` (gửi lại trả kết quả cũ
 | 2026-12-07 | G09.4d | PASS | `expectedRedeliveryId` (UUID hoặc `none`) ở PUT delivery-appointment; kiểm trong transaction sau khóa đơn; 409 `REDELIVERY_CHANGED:<id|none>`; chưa có spec |
 | 2026-12-07 | G02a | PASS | `expectedAssignmentId` ở body revoke; chỉ thu hồi assignment đó, lệch 409 `ASSIGNMENT_CHANGED:<id hiện tại>`; spec tạm đã xóa |
 | 2026-12-07 | G02b | PASS | `expectedStatus` ở PATCH status; compare-and-set trong transaction cùng audit; 409 `STATUS_CHANGED:<hiện tại>`; đã ở trạng thái đích thì thành công như cũ; spec tạm đã xóa |
+| 2026-12-07 | G09.2 | PASS | `GET /admin/orders/:orderId/delivery-change-requests` (`DELIVERY_REASSIGN`), RPC `ListDeliveryChanges`; typecheck, lint, build |
+| 2026-12-07 | G10.1a | PASS | `GET /admin/fulfillment/handover-sessions/:sessionId` (`PICKUP_HANDOVER`), RPC `GetPickupHandoverSessionForStaff`; spec tạm PASS, đã xóa |
+| 2026-12-07 | G09.3b | PASS | `POST /orders/:orderId/delivery-appointment/window-response` (`FULFILLMENT_PREFERENCE_UPDATE_OWN`, sửa khi review), hạn 20:00 D-1 → 409 `WINDOW_RESPONSE_CLOSED`; danh sách chuyến trả `stops[].windowResponse`; spec tạm PASS |
+| 2026-12-07 | G09.3c | PASS | `PUBLISH` cần mọi thông báo khung giờ `SENT`, nếu không 409 `DELIVERY_WINDOW_NOT_SENT:<orderIds>`; chưa có spec |
+| 2026-12-07 | G09.3e | PASS | `STAFF_RECEIVE` chỉ ghi sự kiện quét (kiện giữ `READY_FOR_PICKUP`, quét lặp 409); `START_TRIP` cần đủ kiện đã quét, chuyển cả lô sang `OUT_FOR_DELIVERY`; chưa có spec |
+| 2026-12-07 | G10.1b | PASS | Hai API cấp lại QR bằng OTP dùng được cho nhận tại Store; QR cũ `CANCELLED`; spec tạm PASS |
+| 2026-12-07 | G09.4b | PASS | FULFI-007 lọc thêm `DELIVERY_FAILED`, `RETURN_TO_STORE`, `RETURNED_TO_STORE`; trả `failedAt`, `returnedAt`, `returnReceiptId`; chưa có spec |
+| 2026-12-07 | G09.4c | PASS | Handover trả địa chỉ + pin của lượt giao lại; `prepareRedelivery` chép pin vào snapshot; chưa có spec |
+| 2026-12-07 | G09.3a | PASS | Preview trả `unplanned[{orderId, reason}]` (`CAPACITY`, `TIME_WINDOW`, `NO_ROUTE`, `MISSING_PIN`) và `computedAt`; spec `planRoster` PASS |
+| 2026-12-07 | G10.1c | PASS | Biên bản giao nhà lưu `actualRecipientName`, `actualRecipientRelation`, `deliveredAddress`; trả trong `deliveryProof`; chưa có spec |

@@ -1,4 +1,5 @@
 import type {
+  DeliveryProofDetail,
   GetFullOrderHandoverForRingItemResponse,
   HandoverRingVersion,
 } from '@app/contracts';
@@ -12,6 +13,7 @@ export interface VerifiedHandoverProof {
   readonly completedAt: Date;
   readonly finalConfirmationId: string;
   readonly items: readonly HandoverRingVersion[];
+  readonly deliveryProof?: DeliveryProofDetail;
 }
 
 export interface HandoverProofRepository {

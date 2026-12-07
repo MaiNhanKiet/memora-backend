@@ -28,6 +28,10 @@ const SUMMARY = {
   delivery_window_start: true,
   delivery_window_end: true,
 } as const satisfies Prisma.deliveriesSelect;
+const LISTED = {
+  ...SUMMARY,
+  failed_at: true,
+} as const satisfies Prisma.deliveriesSelect;
 const ASSIGNMENT = {
   ...SUMMARY,
   assigned_at: true,
@@ -292,7 +296,7 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
       [
         this.prisma.deliveries.findMany({
           where,
-          select: SUMMARY,
+          select: LISTED,
           orderBy: SORT,
           skip: (page - 1) * limit,
           take: limit,
@@ -301,7 +305,28 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
       ],
       { isolationLevel: 'RepeatableRead' },
     );
-    return { deliveries: rows.map(toSummary), total };
+    const returns = await this.prisma.fulfillment_events.findMany({
+      where: {
+        delivery_id: { in: rows.map(({ id }) => id) },
+        event_type: 'STORE_RETURN_RECEIVE',
+      },
+      select: { id: true, delivery_id: true, created_at: true },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    });
+    return {
+      deliveries: rows.map((row) => {
+        const receipt = returns.find(
+          ({ delivery_id }) => delivery_id === row.id,
+        );
+        return {
+          ...toSummary(row),
+          failedAt: row.failed_at?.toISOString(),
+          returnedAt: receipt?.created_at.toISOString(),
+          returnReceiptId: receipt?.id,
+        };
+      }),
+      total,
+    };
   }
 
   async listAssigned(staffId: string, assignedOnly: boolean) {

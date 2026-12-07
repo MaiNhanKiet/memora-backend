@@ -267,6 +267,15 @@ export class DeliveryHandoverUseCases {
   async complete(request: CompleteDeliveryRequest, actorId: string) {
     const requestId = this.uuid(request.requestId);
     const sessionId = this.uuid(request.sessionId);
+    const actualRecipientName =
+      request.actualRecipientName?.trim() || undefined;
+    const actualRecipientRelation =
+      request.actualRecipientRelation?.trim() || undefined;
+    if (
+      (actualRecipientName?.length ?? 0) > 100 ||
+      (actualRecipientRelation?.length ?? 0) > 100
+    )
+      throw new BadRequestException('Invalid actual recipient details');
     const session = await this.requireAssigned(request.deliveryId, actorId);
     if (session.sessionId !== sessionId)
       throw new ConflictException('Delivery session changed');
@@ -305,6 +314,8 @@ export class DeliveryHandoverUseCases {
       requestId,
       finalConfirmationId,
       items,
+      actualRecipientName,
+      actualRecipientRelation,
     });
     try {
       const transition = await this.orders.complete({

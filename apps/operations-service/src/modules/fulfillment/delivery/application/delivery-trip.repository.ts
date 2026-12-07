@@ -20,9 +20,11 @@ export interface DraftDeliveryTrip {
 }
 
 export interface DeliveryTripRepository {
-  getPreviewCandidates(
-    date: Date,
-  ): Promise<readonly { orderId: string; point: DeliveryPoint }[]>;
+  getPreviewCandidates(date: Date): Promise<{
+    candidates: readonly { orderId: string; point: DeliveryPoint }[];
+    /** Scheduled orders whose appointment has no valid pin. */
+    missingPinOrderIds: readonly string[];
+  }>;
   getAutomaticTripPlanInput(tripId: string): Promise<AutomaticTripPlanInput>;
   list(
     from: Date,
