@@ -296,3 +296,8 @@ Trạng thái: APPROVED, làm sau đợt 4b.
 | 2026-12-07 | 5b.3 | PASS | Final Quote tự sinh có phí giao 0đ, không hạn `validUntil` |
 | 2026-12-07 | 5b.5 | PASS | Cập nhật MF01, MF02, `main-flow-api-checklist.md`, Swagger |
 | 2026-12-07 | 5b.6 | PASS | 9/9 ca tích hợp trên PostgreSQL tạm (khóa sản xuất giả lập): ca thuận, giá lệch, hết phôi, đá không giữ được, lỗi giữa chừng hoàn tác, gửi lại cùng `requestId`; spec đã xóa |
+| 2026-12-07 | G01b | PASS | Truy vấn chỉ đọc trên DB IAM server: 0 email trùng hồ sơ guest |
+| 2026-12-07 | G11.5 | PASS | Truy vấn chỉ đọc trên DB Operations server: 0 hồ sơ claim mở thiếu `decisionVersion` |
+| 2026-12-07 | G03.4 | PASS | ARCHIVE 16 mẫu file 3D 404 bằng SQL trực tiếp (Kiệt chọn, không qua API nên không có audit); catalog công khai còn 5 mẫu, 5/5 GLB truy cập được |
+| 2026-12-07 | G08.2b | PASS | Giá thử 5.000.000đ cho 14 viên đá chứng nhận (price item + version ACTIVE) bằng SQL trực tiếp; API công khai 14/14 có `saleAmount` |
+| 2026-12-07 | Miễn phí giao | PASS | Mọi Final Quote: `deliveryAmount` khác 0 → 400 `DELIVERY_IS_FREE` (`fix/ordering-free-delivery`) |
