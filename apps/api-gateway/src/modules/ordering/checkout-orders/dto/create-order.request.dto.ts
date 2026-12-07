@@ -54,7 +54,23 @@ export class DeliveryAddressDto {
   @IsString()
   ward?: string;
 
-  @ApiPropertyOptional({ description: 'District', example: 'District 1' })
+  @ApiPropertyOptional({
+    description:
+      'Ward code from GET /delivery-areas/wards. Optional during the transition; Commerce only stores it and the delivery booking validates it.',
+    example: '18700',
+    maxLength: 20,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  wardCode?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Deprecated: Ho Chi Minh City no longer has districts. Still accepted for older clients.',
+    example: 'District 1',
+    deprecated: true,
+  })
   @IsOptional()
   @IsString()
   district?: string;

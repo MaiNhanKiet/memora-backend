@@ -17,6 +17,12 @@ import {
   ORDER_MILESTONES,
   type OrderMilestones,
 } from '../../../shared/order-milestones/order-milestones.port';
+import { assertDeliveryWardServed } from '../../delivery-areas/application/delivery-ward-catalog';
+import {
+  DELIVERY_FEASIBILITY,
+  type DeliveryFeasibility,
+} from './delivery-feasibility.port';
+import { assertDeliveryServiceArea } from './delivery-service-area';
 
 export const DELIVERY_CHANGES = Symbol('DELIVERY_CHANGES');
 
@@ -54,6 +60,7 @@ export class DeliveryChangeUseCases {
     @Inject(DELIVERY_CHANGES)
     private readonly changes: DeliveryChangeRepository,
     @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
+    @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
   ) {}
 
   async request(request: RequestDeliveryChangeRequest, ownerId: string) {
@@ -71,6 +78,8 @@ export class DeliveryChangeUseCases {
         'A delivery address or recipient change is required',
       );
     const address = request.address && this.validateAddress(request.address);
+    // Checked when the customer asks, outside the DB transaction; approval reuses this vetted point.
+    if (address) await assertDeliveryServiceArea(this.routes, address);
     const recipient =
       request.recipient && this.validateRecipient(request.recipient);
     return this.changes.request(
@@ -147,6 +156,7 @@ export class DeliveryChangeUseCases {
     city,
     ward,
     district,
+    wardCode,
     latitude,
     longitude,
   }: DeliveryChangeAddress) {
@@ -161,6 +171,7 @@ export class DeliveryChangeUseCases {
       !HCM_NAMES.has(normalizedCity) ||
       (ward?.length ?? 0) > 100 ||
       (district?.length ?? 0) > 100 ||
+      (wardCode?.length ?? 0) > 20 ||
       !Number.isFinite(latitude) ||
       latitude < -90 ||
       latitude > 90 ||
@@ -172,11 +183,14 @@ export class DeliveryChangeUseCases {
       throw new BadRequestException(
         'Valid Ho Chi Minh City address and pinned location are required',
       );
+    const normalizedWardCode = wardCode?.trim() || undefined;
+    assertDeliveryWardServed(normalizedWardCode);
     return {
       street: street.trim(),
       city: city.trim(),
       ward: ward?.trim(),
       district: district?.trim(),
+      wardCode: normalizedWardCode,
       latitude,
       longitude,
     };

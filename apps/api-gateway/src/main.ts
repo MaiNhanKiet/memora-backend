@@ -4,7 +4,10 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { createHttpValidationPipe, HttpExceptionFilter } from '@app/common';
 import type { NodeEnvName } from '@app/config';
-import { CONSULTATION_ERROR_CODES } from '@app/contracts';
+import {
+  ADDRESS_LOOKUP_UNAVAILABLE,
+  CONSULTATION_ERROR_CODES,
+} from '@app/contracts';
 import { createMemoraLogger, requestIdMiddleware } from '@app/logger';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
@@ -72,8 +75,11 @@ async function bootstrap() {
   app.useGlobalPipes(createHttpValidationPipe());
   app.useGlobalFilters(
     new HttpExceptionFilter({
-      // 503/504 of the consultation chat keep their stable code so clients can retry.
-      publicServerErrorMessages: CONSULTATION_ERROR_CODES,
+      // 503/504 of the consultation chat and 503 of address lookups keep their stable code so clients can retry or fall back.
+      publicServerErrorMessages: [
+        ...CONSULTATION_ERROR_CODES,
+        ADDRESS_LOOKUP_UNAVAILABLE,
+      ],
     }),
   );
   setupSwagger(app, configService);

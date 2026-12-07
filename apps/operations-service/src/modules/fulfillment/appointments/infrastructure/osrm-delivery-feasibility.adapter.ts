@@ -4,6 +4,7 @@ import type {
   DeliveryFeasibility,
   DeliveryPoint,
   DeliveryRoutingStop,
+  ServiceAreaCheck,
 } from '../application/delivery-feasibility.port';
 
 const START_TO_FIRST_CUSTOMER_SECONDS = 3600;
@@ -36,9 +37,75 @@ function parseMatrix(value: unknown, size: number): (number | null)[][] {
   });
 }
 
+function parseServiceAreaTable(value: unknown) {
+  const body = (value ?? {}) as {
+    destinations?: { distance?: unknown }[];
+    distances?: unknown[];
+  };
+  const snap = body.destinations?.[1]?.distance;
+  const row: unknown = Array.isArray(body.distances)
+    ? body.distances[0]
+    : undefined;
+  const road: unknown = Array.isArray(row) ? (row[1] as unknown) : undefined;
+  if (
+    typeof snap !== 'number' ||
+    !Number.isFinite(snap) ||
+    snap < 0 ||
+    !(road === null || (typeof road === 'number' && Number.isFinite(road)))
+  ) {
+    throw new Error('Invalid OSRM service area response');
+  }
+  return { snapMeters: snap, roadMeters: road };
+}
+
 @Injectable()
 export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
   constructor(private readonly config: ConfigService) {}
+
+  async checkServiceArea(point: DeliveryPoint): Promise<ServiceAreaCheck> {
+    const { base, store } = this.routing();
+    const maxSnapMeters =
+      this.config.get<number>('operations.deliveryRouting.maxSnapMeters') ??
+      500;
+    const maxRoadKm =
+      this.config.get<number>('operations.deliveryRouting.maxRoadKm') ?? 30;
+    let table: ReturnType<typeof parseServiceAreaTable>;
+    try {
+      const url = new URL(
+        `table/v1/driving/${store.longitude},${store.latitude};${point.longitude},${point.latitude}`,
+        base.replace(/\/+$/, '') + '/',
+      );
+      url.searchParams.set('annotations', 'duration,distance');
+      const response = await fetch(url, {
+        signal: AbortSignal.timeout(2000),
+        redirect: 'error',
+      });
+      if (!response.ok) throw new Error('OSRM Table is unavailable');
+      table = parseServiceAreaTable(await response.json());
+    } catch (cause: unknown) {
+      throw new ServiceUnavailableException(
+        'Delivery route planning is unavailable',
+        { cause },
+      );
+    }
+    const snapDistanceMeters = Math.round(table.snapMeters);
+    const roadDistanceKm =
+      table.roadMeters === null
+        ? null
+        : Math.round(table.roadMeters / 100) / 10;
+    const reason =
+      table.snapMeters > maxSnapMeters
+        ? ('OFF_ROAD' as const)
+        : roadDistanceKm === null || table.roadMeters! > maxRoadKm * 1000
+          ? ('TOO_FAR' as const)
+          : undefined;
+    return {
+      inServiceArea: reason === undefined,
+      ...(reason && { reason }),
+      roadDistanceKm,
+      snapDistanceMeters,
+    };
+  }
 
   async canFit(
     points: readonly DeliveryPoint[],
@@ -96,10 +163,7 @@ export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
     return (hours - 8) * 3600 + minutes * 60;
   }
 
-  private async durationMatrix(
-    points: readonly DeliveryPoint[],
-    origin?: DeliveryPoint,
-  ) {
+  private routing() {
     const base = this.config.get<string>(
       'operations.deliveryRouting.osrmBaseUrl',
     );
@@ -114,7 +178,15 @@ export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
         'Delivery route planning is unavailable',
       );
     }
-    const coordinates = [origin ?? { latitude, longitude }, ...points];
+    return { base, store: { latitude, longitude } };
+  }
+
+  private async durationMatrix(
+    points: readonly DeliveryPoint[],
+    origin?: DeliveryPoint,
+  ) {
+    const { base, store } = this.routing();
+    const coordinates = [origin ?? store, ...points];
     const path = coordinates
       .map((point) => `${point.longitude},${point.latitude}`)
       .join(';');

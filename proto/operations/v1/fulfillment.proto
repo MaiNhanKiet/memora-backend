@@ -35,6 +35,7 @@ message DeliveryChangeAddress {
   optional string district = 4;
   optional double latitude = 5;
   optional double longitude = 6;
+  optional string ward_code = 7;
 }
 message DeliveryChangeRecipient {
   string name = 1;
@@ -132,6 +133,13 @@ message DeliveryFollowUp {
   string due_at = 3;
   optional string last_contact_at = 4;
   optional string last_outcome = 5;
+}
+
+service DeliveryAreaService {
+  rpc ListDeliveryWards (ListDeliveryWardsRequest) returns (ListDeliveryWardsResponse);
+  rpc SuggestDeliveryAddresses (SuggestDeliveryAddressesRequest) returns (SuggestDeliveryAddressesResponse);
+  rpc GetDeliveryPlace (GetDeliveryPlaceRequest) returns (DeliveryPlaceResponse);
+  rpc ReverseDeliveryAddress (ReverseDeliveryAddressRequest) returns (ReverseDeliveryAddressResponse);
 }
 
 service DeliveryService {
@@ -365,6 +373,7 @@ message DeliveryAddress {
   string city = 2;
   optional string ward = 3;
   optional string district = 4;
+  optional string ward_code = 5;
 }
 
 message DeliveryWindow {
@@ -555,4 +564,70 @@ message PickupFollowUp {
   string status = 2;
   optional PickupAppointment appointment = 3;
   optional string ready_email_sent_at = 4;
+}
+
+message ListDeliveryWardsRequest {}
+message DeliveryWard {
+  string code = 1;
+  string name = 2;
+  string name_with_type = 3;
+  string type = 4;
+}
+message ListDeliveryWardsResponse {
+  string province_code = 1;
+  string province = 2;
+  string version = 3;
+  string attribution = 4;
+  repeated DeliveryWard wards = 5;
+}
+
+message SuggestDeliveryAddressesRequest {
+  string text = 1;
+  optional string ward_code = 2;
+}
+message DeliveryAddressSuggestion {
+  string ref_id = 1;
+  string display = 2;
+  string name = 3;
+  optional string ward_code = 4;
+  optional string ward = 5;
+  string province_code = 6;
+  string province = 7;
+  optional string old_display = 8;
+}
+message SuggestDeliveryAddressesResponse { repeated DeliveryAddressSuggestion items = 1; }
+
+message GetDeliveryPlaceRequest { string ref_id = 1; }
+message DeliveryPlaceResponse {
+  string display = 1;
+  optional string house_number = 2;
+  optional string street = 3;
+  optional string ward_code = 4;
+  optional string ward = 5;
+  string province_code = 6;
+  string province = 7;
+  double latitude = 8;
+  double longitude = 9;
+  bool in_service_area = 10;
+  optional string out_of_area_reason = 11;
+  optional double road_distance_km = 12;
+  optional int32 snap_distance_meters = 13;
+}
+
+message ReverseDeliveryAddressRequest {
+  double latitude = 1;
+  double longitude = 2;
+}
+message ReverseDeliveryAddressResponse {
+  string display = 1;
+  string name = 2;
+  optional string ward_code = 3;
+  optional string ward = 4;
+  string province_code = 5;
+  string province = 6;
+  optional string old_display = 7;
+  bool in_service_area = 8;
+  optional string out_of_area_reason = 9;
+  optional double road_distance_km = 10;
+  optional int32 snap_distance_meters = 11;
 }
