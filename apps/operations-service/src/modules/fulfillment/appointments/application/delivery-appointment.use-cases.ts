@@ -27,6 +27,12 @@ import {
   DELIVERY_APPOINTMENTS,
   type DeliveryAppointmentRepository,
 } from './delivery-appointment.repository';
+import { assertDeliveryWardServed } from '../../delivery-areas/application/delivery-ward-catalog';
+import {
+  DELIVERY_FEASIBILITY,
+  type DeliveryFeasibility,
+} from './delivery-feasibility.port';
+import { assertDeliveryServiceArea } from './delivery-service-area';
 
 const DAY_MS = 86_400_000;
 
@@ -44,6 +50,7 @@ export class DeliveryAppointmentUseCases {
     private readonly config: ConfigService,
     @Inject(DELIVERY_CHANGES)
     private readonly changes: DeliveryChangeRepository,
+    @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
   ) {}
 
   async listFollowUps({
@@ -199,6 +206,11 @@ export class DeliveryAppointmentUseCases {
         'The requested delivery date is outside the booking window',
       );
     }
+    const address = approved?.address ?? order.deliveryAddress;
+    assertDeliveryWardServed(address.wardCode);
+    const point = { latitude: request.latitude, longitude: request.longitude };
+    // Outside the DB transaction: the OSRM call must not hold the date locks.
+    await assertDeliveryServiceArea(this.routes, point);
     return this.appointments.schedule({
       orderId: order.orderId,
       customerIdentityId,
@@ -206,10 +218,10 @@ export class DeliveryAppointmentUseCases {
       deadline,
       expectedAppointmentId: request.expectedAppointmentId?.toLowerCase(),
       requestId: request.requestId.toLowerCase(),
-      address: approved?.address ?? order.deliveryAddress,
+      address,
       recipientName: approved?.recipient?.name ?? order.recipientName,
       recipientPhone: approved?.recipient?.phone ?? order.recipientPhone,
-      point: { latitude: request.latitude, longitude: request.longitude },
+      point,
       redeliveryId: redelivery?.id,
       deliveryApprovalId: approved?.approvalId,
     });

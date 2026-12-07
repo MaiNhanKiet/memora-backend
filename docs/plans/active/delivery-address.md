@@ -46,12 +46,12 @@
 | EXIST-1 | PUT | `/api/v1/orders/:orderId/delivery-appointment` | MF03-S05 | `@AllowGuest({ verified: true })` (chủ đơn) | Operations hiện có | EXISTING |
 | EXIST-2 | POST | `/api/v1/orders/:orderId/delivery-appointment/change-requests` | MF03-S05 | `@AllowGuest({ verified: true })` (chủ đơn) | Operations hiện có | EXISTING |
 | EXIST-3 | POST | `/api/v1/orders` (`deliveryAddress`) | MF01-S05 | hiện có | Commerce hiện có | EXISTING |
-| DA-01 | GET | `/api/v1/delivery-areas/wards` | MF01-S04, MF03-S05 | `@Public` (D-6) | `ListDeliveryWards` (mới) | PROPOSED |
-| DA-02 | GET | `/api/v1/delivery-addresses/suggestions` | MF01-S04, MF03-S05 | `@AllowGuest()` (D-6) | `SuggestDeliveryAddresses` (mới) | PROPOSED |
-| DA-03 | GET | `/api/v1/delivery-addresses/places/:refId` | MF01-S04, MF03-S05 | `@AllowGuest()` (D-6) | `GetDeliveryPlace` (mới) | PROPOSED |
-| DA-04 | GET | `/api/v1/delivery-addresses/reverse` | MF01-S04, MF03-S05 | `@AllowGuest()` (D-6) | `ReverseDeliveryAddress` (mới) | PROPOSED |
-| DA-05 | PUT/POST | Sửa EXIST-1, EXIST-2: kiểm tra vùng giao và `wardCode` | MF03-S05 | giữ nguyên | sửa RPC hiện có (thêm field) | PROPOSED |
-| DA-06 | POST | Sửa EXIST-3: `deliveryAddress.wardCode`, bỏ dần `district` | MF01-S05 | giữ nguyên | sửa `CreateOrder` (thêm field) | PROPOSED |
+| DA-01 | GET | `/api/v1/delivery-areas/wards` | MF01-S04, MF03-S05 | `@Public` (D-6) | `ListDeliveryWards` (mới) | IMPLEMENTED |
+| DA-02 | GET | `/api/v1/delivery-addresses/suggestions` | MF01-S04, MF03-S05 | `@AllowGuest()` (D-6) | `SuggestDeliveryAddresses` (mới) | PARTIAL |
+| DA-03 | GET | `/api/v1/delivery-addresses/places/:refId` | MF01-S04, MF03-S05 | `@AllowGuest()` (D-6) | `GetDeliveryPlace` (mới) | PARTIAL |
+| DA-04 | GET | `/api/v1/delivery-addresses/reverse` | MF01-S04, MF03-S05 | `@AllowGuest()` (D-6) | `ReverseDeliveryAddress` (mới) | PARTIAL |
+| DA-05 | PUT/POST | Sửa EXIST-1, EXIST-2: kiểm tra vùng giao và `wardCode` | MF03-S05 | giữ nguyên | sửa RPC hiện có (thêm field) | PARTIAL |
+| DA-06 | POST | Sửa EXIST-3: `deliveryAddress.wardCode`, bỏ dần `district` | MF01-S05 | giữ nguyên | sửa `CreateOrder` (thêm field) | IMPLEMENTED |
 
 ## 4. Dependencies and order
 
@@ -64,7 +64,7 @@
 
 ### DA-01 — GET `/api/v1/delivery-areas/wards`
 
-- Status: PROPOSED (D-1 phần dữ liệu đã chốt)
+- Status: IMPLEMENTED (D-1 phần dữ liệu đã chốt)
 - Domain / Feature / Service: fulfillment / delivery-address / operations-service
 - Main Flow: MF01-S04 (nhập địa chỉ khi checkout), MF03-S05 (đặt lịch, đổi địa chỉ giao)
 - Purpose: trả danh sách phường mà Store đang giao, cho dropdown Tỉnh → Phường trên Web và Mobile.
@@ -88,15 +88,15 @@
 
 #### implement-api checklist
 
-- [ ] Approved method, path, request, response, and permission confirmed
-- [ ] No duplicate route, RPC, DTO, or migration
-- [ ] Owning service enforces rules and data ownership
-- [ ] Gateway DTO, auth, error mapping, and Swagger match the contract
+- [x] Approved method, path, request, response, and permission confirmed
+- [x] No duplicate route, RPC, DTO, or migration
+- [x] Owning service enforces rules and data ownership
+- [x] Gateway DTO, auth, error mapping, and Swagger match the contract
 - [ ] Checks recorded with PASS/FAIL/NOT RUN
 
 ### DA-02 — GET `/api/v1/delivery-addresses/suggestions`
 
-- Status: PROPOSED (D-1b, D-4, D-7 đã chốt)
+- Status: IMPLEMENTED (D-1b, D-4, D-7 đã chốt)
 - Domain / Feature / Service: fulfillment / delivery-address / operations-service (adapter gọi VietMap)
 - Main Flow: MF01-S04, MF03-S05
 - Purpose: gợi ý địa chỉ khi khách gõ, giới hạn trong phường đã chọn.
@@ -122,15 +122,15 @@
 
 #### implement-api checklist
 
-- [ ] Approved method, path, request, response, and permission confirmed
-- [ ] No duplicate route, RPC, DTO, or migration
-- [ ] Owning service enforces rules and data ownership
-- [ ] Gateway DTO, auth, error mapping, and Swagger match the contract
+- [x] Approved method, path, request, response, and permission confirmed
+- [x] No duplicate route, RPC, DTO, or migration
+- [x] Owning service enforces rules and data ownership
+- [x] Gateway DTO, auth, error mapping, and Swagger match the contract
 - [ ] Checks recorded with PASS/FAIL/NOT RUN
 
 ### DA-03 — GET `/api/v1/delivery-addresses/places/:refId`
 
-- Status: PROPOSED (như DA-02)
+- Status: IMPLEMENTED (như DA-02)
 - Domain / Feature / Service: fulfillment / delivery-address / operations-service
 - Main Flow: MF01-S04, MF03-S05
 - Purpose: lấy tọa độ và địa chỉ chuẩn của gợi ý khách đã chọn.
@@ -151,15 +151,15 @@
 
 #### implement-api checklist
 
-- [ ] Approved method, path, request, response, and permission confirmed
-- [ ] No duplicate route, RPC, DTO, or migration
-- [ ] Owning service enforces rules and data ownership
-- [ ] Gateway DTO, auth, error mapping, and Swagger match the contract
+- [x] Approved method, path, request, response, and permission confirmed
+- [x] No duplicate route, RPC, DTO, or migration
+- [x] Owning service enforces rules and data ownership
+- [x] Gateway DTO, auth, error mapping, and Swagger match the contract
 - [ ] Checks recorded with PASS/FAIL/NOT RUN
 
 ### DA-04 — GET `/api/v1/delivery-addresses/reverse`
 
-- Status: PROPOSED (như DA-02)
+- Status: IMPLEMENTED (như DA-02)
 - Domain / Feature / Service: fulfillment / delivery-address / operations-service
 - Main Flow: MF01-S04, MF03-S05
 - Purpose: khách thả ghim, BE trả địa chỉ và phường của điểm ghim để FE điền sẵn hoặc cảnh báo khác phường.
@@ -181,15 +181,15 @@
 
 #### implement-api checklist
 
-- [ ] Approved method, path, request, response, and permission confirmed
-- [ ] No duplicate route, RPC, DTO, or migration
-- [ ] Owning service enforces rules and data ownership
-- [ ] Gateway DTO, auth, error mapping, and Swagger match the contract
+- [x] Approved method, path, request, response, and permission confirmed
+- [x] No duplicate route, RPC, DTO, or migration
+- [x] Owning service enforces rules and data ownership
+- [x] Gateway DTO, auth, error mapping, and Swagger match the contract
 - [ ] Checks recorded with PASS/FAIL/NOT RUN
 
 ### DA-05 — Kiểm tra vùng giao trong EXIST-1 và EXIST-2
 
-- Status: PROPOSED (D-2, D-3 đã chốt)
+- Status: IMPLEMENTED (D-2, D-3 đã chốt)
 - Domain / Feature / Service: fulfillment / delivery-address / operations-service
 - Main Flow: MF03-S05
 - Purpose: từ chối điểm ghim nằm ngoài vùng giao. Hiện OSRM nối mọi điểm vào con đường gần nhất trong vùng dữ liệu, dù cách xa hàng chục km, nên thời gian sai mà lịch vẫn được nhận.
@@ -218,15 +218,15 @@
 
 #### implement-api checklist
 
-- [ ] Approved method, path, request, response, and permission confirmed
-- [ ] No duplicate route, RPC, DTO, or migration
-- [ ] Owning service enforces rules and data ownership
-- [ ] Gateway DTO, auth, error mapping, and Swagger match the contract
+- [x] Approved method, path, request, response, and permission confirmed
+- [x] No duplicate route, RPC, DTO, or migration
+- [x] Owning service enforces rules and data ownership
+- [x] Gateway DTO, auth, error mapping, and Swagger match the contract
 - [ ] Checks recorded with PASS/FAIL/NOT RUN
 
 ### DA-06 — `wardCode` trong `deliveryAddress` lúc tạo đơn (EXIST-3)
 
-- Status: PROPOSED (D-5 đã chốt; cần xác nhận cách Commerce lưu `deliveryAddress` trước khi làm, nếu phải thêm cột thì xin duyệt migration riêng)
+- Status: IMPLEMENTED (D-5 đã chốt; `delivery_address_json` là JSON nên không cần migration)
 - Domain / Feature / Service: ordering / checkout-orders / commerce-service (Gateway DTO dùng chung với fulfillment)
 - Main Flow: MF01-S05
 - Purpose: lưu phường theo mã ngay từ lúc tạo đơn để in phiếu giao và đối chiếu với điểm ghim.
@@ -243,10 +243,10 @@
 
 #### implement-api checklist
 
-- [ ] Approved method, path, request, response, and permission confirmed
-- [ ] No duplicate route, RPC, DTO, or migration
-- [ ] Owning service enforces rules and data ownership
-- [ ] Gateway DTO, auth, error mapping, and Swagger match the contract
+- [x] Approved method, path, request, response, and permission confirmed
+- [x] No duplicate route, RPC, DTO, or migration
+- [x] Owning service enforces rules and data ownership
+- [x] Gateway DTO, auth, error mapping, and Swagger match the contract
 - [ ] Checks recorded with PASS/FAIL/NOT RUN
 
 ## 6. Acceptance criteria and test cases
@@ -309,3 +309,11 @@
 
 | Date | API ID | Result | Evidence |
 | --- | --- | --- | --- |
+| 2026-12-06 | DA-01 | PASS | `GET /delivery-areas/wards` (`@Public`, `Cache-Control: public, max-age=86400`) → `ListDeliveryWards` (proto `DeliveryAreaService`); 168 wards from `delivery-areas/domain/data/hcm-wards.data.ts` + `VIETMAP-LICENSE.txt`, `vi` collation; unit test (168 wards, sorted, ward guard) PASS; typecheck/lint/jest/proto/build PASS. Chưa gọi live. |
+| 2026-12-06 | DA-02 | PARTIAL | `GET /delivery-addresses/suggestions` (`@AllowGuest()`, `@Throttle` 30/phút) → `SuggestDeliveryAddresses`; adapter VietMap (timeout 2s, `redirect: error`, 401/423/lỗi mạng/thiếu key → 503 `ADDRESS_LOOKUP_UNAVAILABLE`); unit test PASS với `fetch` giả. NOT RUN: gọi VietMap thật (cần key), 429 thực tế. |
+| 2026-12-06 | DA-03 | PARTIAL | `GET /delivery-addresses/places/:refId` → `GetDeliveryPlace`; verdict dùng `checkServiceArea` (OSRM mất → `inServiceArea:false`, `outOfAreaReason: ROUTING_UNAVAILABLE`, không lỗi); unit test PASS với `fetch` giả. NOT RUN: VietMap/OSRM thật. |
+| 2026-12-06 | DA-04 | PARTIAL | `GET /delivery-addresses/reverse` → `ReverseDeliveryAddress`; mảng rỗng → 404; ngoài tỉnh 12 → `OUTSIDE_PROVINCE`; unit test PASS với `fetch` giả. NOT RUN: VietMap/OSRM thật. |
+| 2026-12-06 | DA-05 | PARTIAL | `DeliveryFeasibility.checkServiceArea` (OSRM `table`, `annotations=duration,distance`) chạy trước `canFit` ở đặt lịch và duyệt đổi địa chỉ; 409 `DELIVERY_POINT_OFF_ROAD:<m>`, `DELIVERY_POINT_TOO_FAR:<km>`, `DELIVERY_WARD_NOT_SERVED`; `wardCode` thêm vào proto/contract/DTO và snapshot; unit test PASS (adapter, assert, catalog); OSRM chưa cấu hình vẫn 503. NOT RUN: OSRM thật, test DB cho repository đặt lịch/đổi địa chỉ. |
+| 2026-12-06 | DA-06 | PASS | `deliveryAddress.wardCode?` (Gateway DTO, `district` đánh dấu deprecated); cột `delivery_address_json` là JSON nên không cần migration; `wardCode` được giữ trong context đơn giao Commerce → Operations (proto `OrderDeliveryAddress.ward_code = 5`). typecheck/lint/jest/build PASS. |
+| 2026-12-07 | DA-01..04 | PASS | Review: `@AllowGuest()` → `@AllowGuest({ session: true, verified: true })` cho DA-02..04 (khách checkout và khách đã xác minh). HTTP test (supertest, Nest app thật, client gRPC giả): `Cache-Control: public, max-age=86400`; 30 lượt/phút/IP, lượt 31 → 429; 503 trả `ADDRESS_LOOKUP_UNAVAILABLE`. VietMap v4 thật (key Trial): gợi ý trả phường mới 2 cấp + `wardCode` thuộc danh mục; lọc `wardId=4620` chỉ trả kết quả Phường Tăng Nhơn Phú; place có tọa độ, `inServiceArea`; reverse FPTU → Phường Tăng Nhơn Phú (`oldDisplay` Phường Long Thạnh Mỹ, TP Thủ Đức); reverse Củ Chi → Xã Nhuận Đức, `TOO_FAR` 47,7 km; key sai → `ADDRESS_LOOKUP_UNAVAILABLE`. Test tạm đã xóa. |
+| 2026-12-07 | DA-05 | PASS | Bước kiểm tra vùng giao chuyển ra ngoài transaction: đặt lịch kiểm ở `DeliveryAppointmentUseCases` trước `schedule`; đổi địa chỉ kiểm lúc khách gửi yêu cầu (`DeliveryChangeUseCases.request`), duyệt dùng lại điểm đã kiểm. OSRM thật (server qua Tailscale): Bến Thành 19,3 km/55 m trong vùng; Củ Chi 47,7 km `TOO_FAR`; Vũng Tàu cách đường 14.087 m `OFF_ROAD`. Test DB (PostgreSQL 17 tạm, 11 migration Operations, repository thật + OSRM thật, Commerce giả): 6/6 PASS (đặt lịch lưu `wardCode`; xa/ngoài đường/mã phường sai bị từ chối, không ghi DB; đổi địa chỉ xa bị chặn trước khi ghi, gần được duyệt và cập nhật snapshot). `npm run verify -- --build`: tất cả PASS trừ boundaries (cảnh báo cũ `handover-follow-up.worker.ts`). Test tạm đã xóa, container đã gỡ. |

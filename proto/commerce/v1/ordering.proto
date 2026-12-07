@@ -112,6 +112,7 @@ message OrderDeliveryAddress {
   string city = 2;
   optional string ward = 3;
   optional string district = 4;
+  optional string ward_code = 5;
 }
 
 message GetOrderDeliveryContextResponse {

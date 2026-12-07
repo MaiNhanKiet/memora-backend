@@ -75,13 +75,14 @@ function toAssignment(
 
 function readAddress(raw: Prisma.JsonValue): OrderDeliveryAddress {
   if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
-    const { street, city, ward, district } = raw;
+    const { street, city, ward, district, wardCode } = raw;
     if (typeof street === 'string' && typeof city === 'string') {
       return {
         street,
         city,
         ward: typeof ward === 'string' ? ward : undefined,
         district: typeof district === 'string' ? district : undefined,
+        wardCode: typeof wardCode === 'string' ? wardCode : undefined,
       };
     }
   }

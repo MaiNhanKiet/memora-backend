@@ -106,6 +106,17 @@ export class DeliveryChangeAddressDto extends DeliveryAddressDto {
   @Min(-180)
   @Max(180)
   longitude!: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Ward code from GET /delivery-areas/wards. Optional during the transition; unknown codes are rejected with DELIVERY_WARD_NOT_SERVED.',
+    example: '18700',
+    maxLength: 20,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  wardCode?: string;
 }
 
 export class RequestDeliveryChangeDto {
