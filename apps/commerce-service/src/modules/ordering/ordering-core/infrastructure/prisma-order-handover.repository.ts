@@ -47,7 +47,7 @@ function snapshotDeliveryAddress(
 ): OrderDeliveryAddress | undefined {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw))
     return undefined;
-  const { street, city, ward, district } = raw;
+  const { street, city, ward, district, wardCode } = raw;
   if (typeof street !== 'string' || !street.trim() || typeof city !== 'string')
     return undefined;
   const cityKey = city
@@ -62,6 +62,8 @@ function snapshotDeliveryAddress(
     ward: typeof ward === 'string' ? ward.trim() || undefined : undefined,
     district:
       typeof district === 'string' ? district.trim() || undefined : undefined,
+    wardCode:
+      typeof wardCode === 'string' ? wardCode.trim() || undefined : undefined,
   };
 }
 

@@ -5,9 +5,11 @@ import {
   IsInt,
   IsNumber,
   IsObject,
+  IsPositive,
   IsString,
   Matches,
   Max,
+  MaxLength,
   Min,
   MinLength,
   Validate,
@@ -250,6 +252,34 @@ export class OperationsEnvironment extends NodeEnvironment {
   @Max(180)
   OPERATIONS_DELIVERY_STORE_LONGITUDE?: number;
 
+  // Max road distance (km) from the Store to a delivery point, measured by OSRM.
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => {
+    const input = optionalText(value);
+    return typeof input === 'string' ? Number(input) : input;
+  })
+  @IsNumber()
+  @IsPositive()
+  OPERATIONS_DELIVERY_MAX_ROAD_KM!: number;
+
+  // Max distance (m) between a delivery point and the nearest OSRM road.
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => {
+    const input = optionalText(value);
+    return typeof input === 'string' ? Number(input) : input;
+  })
+  @IsNumber()
+  @IsPositive()
+  OPERATIONS_DELIVERY_MAX_SNAP_METERS!: number;
+
+  // VietMap Services key. Server-side only; never returned or logged.
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @IsString()
+  @MaxLength(256)
+  OPERATIONS_VIETMAP_API_KEY?: string;
+
   @Expose()
   @ValidateIf((_: unknown, value: unknown) => value !== undefined)
   @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
@@ -411,6 +441,9 @@ export interface OperationsEnv {
   OPERATIONS_DELIVERY_OSRM_BASE_URL?: string;
   OPERATIONS_DELIVERY_STORE_LATITUDE?: number;
   OPERATIONS_DELIVERY_STORE_LONGITUDE?: number;
+  OPERATIONS_DELIVERY_MAX_ROAD_KM: number;
+  OPERATIONS_DELIVERY_MAX_SNAP_METERS: number;
+  OPERATIONS_VIETMAP_API_KEY?: string;
   OPERATIONS_DELIVERY_PAYMENT_CUTOFF?: string;
   OPERATIONS_DELIVERY_CONTACT_TIME?: string;
   COMMERCE_GRPC_URL: string;
@@ -455,6 +488,14 @@ export function validateOperationsEnv(
     OPERATIONS_PICKUP_QR_TTL_SECONDS: defaultText(
       source.OPERATIONS_PICKUP_QR_TTL_SECONDS,
       '300',
+    ),
+    OPERATIONS_DELIVERY_MAX_ROAD_KM: defaultText(
+      source.OPERATIONS_DELIVERY_MAX_ROAD_KM,
+      '30',
+    ),
+    OPERATIONS_DELIVERY_MAX_SNAP_METERS: defaultText(
+      source.OPERATIONS_DELIVERY_MAX_SNAP_METERS,
+      '500',
     ),
     OPERATIONS_HEALTH_HOST: defaultText(
       source.OPERATIONS_HEALTH_HOST,
@@ -520,6 +561,10 @@ export function validateOperationsEnv(
       validated.OPERATIONS_DELIVERY_STORE_LATITUDE,
     OPERATIONS_DELIVERY_STORE_LONGITUDE:
       validated.OPERATIONS_DELIVERY_STORE_LONGITUDE,
+    OPERATIONS_DELIVERY_MAX_ROAD_KM: validated.OPERATIONS_DELIVERY_MAX_ROAD_KM,
+    OPERATIONS_DELIVERY_MAX_SNAP_METERS:
+      validated.OPERATIONS_DELIVERY_MAX_SNAP_METERS,
+    OPERATIONS_VIETMAP_API_KEY: validated.OPERATIONS_VIETMAP_API_KEY,
     OPERATIONS_DELIVERY_PAYMENT_CUTOFF:
       validated.OPERATIONS_DELIVERY_PAYMENT_CUTOFF,
     OPERATIONS_DELIVERY_CONTACT_TIME:
@@ -614,9 +659,12 @@ export const operationsConfig = registerAs('operations', () => {
       osrmBaseUrl: env.OPERATIONS_DELIVERY_OSRM_BASE_URL,
       storeLatitude: env.OPERATIONS_DELIVERY_STORE_LATITUDE,
       storeLongitude: env.OPERATIONS_DELIVERY_STORE_LONGITUDE,
+      maxRoadKm: env.OPERATIONS_DELIVERY_MAX_ROAD_KM,
+      maxSnapMeters: env.OPERATIONS_DELIVERY_MAX_SNAP_METERS,
       paymentCutoff: env.OPERATIONS_DELIVERY_PAYMENT_CUTOFF,
       contactTime: env.OPERATIONS_DELIVERY_CONTACT_TIME,
     },
+    vietmapApiKey: env.OPERATIONS_VIETMAP_API_KEY,
     experienceNotifications:
       env.EXPERIENCE_GRPC_URL && env.EXPERIENCE_INTERNAL_GRPC_SECRET
         ? {

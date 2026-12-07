@@ -45,6 +45,8 @@ function readAddress(value: Prisma.JsonValue | undefined) {
     ward: typeof address.ward === 'string' ? address.ward : undefined,
     district:
       typeof address.district === 'string' ? address.district : undefined,
+    wardCode:
+      typeof address.wardCode === 'string' ? address.wardCode : undefined,
   };
 }
 

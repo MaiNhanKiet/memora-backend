@@ -26,9 +26,22 @@ export function readDeliveryPoint(value: unknown): DeliveryPoint | undefined {
     : undefined;
 }
 
+export type ServiceAreaReason = 'OFF_ROAD' | 'TOO_FAR';
+
+export interface ServiceAreaCheck {
+  readonly inServiceArea: boolean;
+  readonly reason?: ServiceAreaReason;
+  /** Road distance from the Store in km; null when OSRM finds no route. */
+  readonly roadDistanceKm: number | null;
+  /** Distance in metres from the point to the nearest routable road. */
+  readonly snapDistanceMeters: number;
+}
+
 export const DELIVERY_FEASIBILITY = Symbol('DELIVERY_FEASIBILITY');
 
 export interface DeliveryFeasibility {
+  /** Throws ServiceUnavailableException when routing is unconfigured or down. */
+  checkServiceArea(point: DeliveryPoint): Promise<ServiceAreaCheck>;
   canFit(
     points: readonly DeliveryPoint[],
     tripCapacities: readonly number[],

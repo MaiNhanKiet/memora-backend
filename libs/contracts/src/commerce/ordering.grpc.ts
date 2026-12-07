@@ -64,6 +64,7 @@ export interface OrderDeliveryAddress {
   readonly city: string;
   readonly ward?: string;
   readonly district?: string;
+  readonly wardCode?: string;
 }
 
 export interface GetOrderDeliveryContextRequest {
