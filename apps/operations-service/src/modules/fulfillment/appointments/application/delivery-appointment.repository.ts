@@ -1,7 +1,10 @@
 import type {
   DeliveryAppointment,
+  DeliveryChangeAddress,
   DeliveryFollowUp,
   DeliveryFollowUpOutcome,
+  DeliveryWindowAnswer,
+  DeliveryWindowResponse,
   OrderDeliveryAddress,
 } from '@app/contracts';
 import type { DeliveryPoint } from './delivery-feasibility.port';
@@ -29,12 +32,29 @@ export interface DeliveryAppointmentRepository {
   orderSchedule(orderId: string): Promise<{
     readonly readyEmailSentAt?: Date;
     readonly appointment?: DeliveryAppointment;
-    readonly redelivery?: { id: string; amountDue: number };
+    readonly redelivery?: {
+      id: string;
+      amountDue: number;
+      /** Address and pin saved on the redelivery attempt, when it carries a valid pin. */
+      address?: DeliveryChangeAddress;
+    };
   }>;
   candidateDays(from: string): Promise<string[]>;
   schedule(input: ScheduleDeliveryAppointment): Promise<DeliveryAppointment>;
   listFollowUps(now: Date, orderIds?: string[]): Promise<DeliveryFollowUp[]>;
   recordFollowUp(input: DeliveryFollowUpAction): Promise<DeliveryFollowUp>;
+  recordWindowResponse(
+    input: DeliveryWindowResponseAction,
+  ): Promise<DeliveryWindowResponse>;
+}
+
+export interface DeliveryWindowResponseAction {
+  readonly orderId: string;
+  readonly requestId: string;
+  readonly customerIdentityId: string;
+  readonly response: DeliveryWindowAnswer;
+  readonly note?: string;
+  readonly now: Date;
 }
 
 export interface DeliveryFollowUpAction {

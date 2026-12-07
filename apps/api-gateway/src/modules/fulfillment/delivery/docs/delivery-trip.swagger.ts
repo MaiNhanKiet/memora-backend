@@ -50,7 +50,7 @@ export function ApiSetDeliveryTripManifest() {
     ApiForbiddenResponse(),
     ApiConflictResponse({
       description:
-        'Trip revision, assigned deliveries, payment or route is no longer valid',
+        'Trip revision, assigned deliveries, payment or route is no longer valid. PUBLISH also needs the current window email of every stop to be SENT: message DELIVERY_WINDOW_NOT_SENT:<orderId,...> lists the orders still pending or failed.',
     }),
   );
 }
@@ -65,7 +65,8 @@ export function ApiRecordDeliveryCustody() {
     ApiSuccessResponse({ type: DeliveryCustodyResultDto, status: 200 }),
     ApiForbiddenResponse(),
     ApiConflictResponse({
-      description: 'The trip, package, seal or custody step changed',
+      description:
+        'The trip, package, seal or custody step changed, or the package was already scanned. STAFF_RECEIVE only records the scan: the package stays READY_FOR_PICKUP until the shipper starts the trip.',
     }),
   );
 }
@@ -80,7 +81,8 @@ export function ApiActOnOwnDeliveryTrip() {
     ApiSuccessResponse({ type: DeliveryTripDto, status: 200 }),
     ApiForbiddenResponse(),
     ApiConflictResponse({
-      description: 'The trip changed, or not all packages have been received',
+      description:
+        'The trip changed, or not every package has been scanned (START_TRIP then moves them to picked up together)',
     }),
   );
 }

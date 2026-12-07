@@ -1,6 +1,6 @@
 import type {
   AssignedDelivery,
-  DeliveryAssignmentStatus,
+  DeliveryListStatus,
   DeliveryRecipient,
   DeliverySummary,
   DeliveryWindow,
@@ -25,7 +25,7 @@ export interface DeliveryAssignmentRecord extends DeliverySummary {
 }
 
 export interface DeliveryListFilters {
-  readonly status?: DeliveryAssignmentStatus;
+  readonly status?: DeliveryListStatus;
   readonly assignee?: string;
   readonly page: number;
   readonly limit: number;

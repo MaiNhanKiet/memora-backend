@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import type {
   DecideDeliveryChangeRequest,
   DeliveryChangeAddress,
+  DeliveryChangeDetail,
   DeliveryChangeRecipient,
   DeliveryChangeStatus,
   RequestDeliveryChangeRequest,
@@ -91,6 +92,35 @@ export class PrismaDeliveryChangeRepository implements DeliveryChangeRepository 
       this.readApproved(this.prisma, orderId),
     ]);
     return { latest: latest ? statusFrom(latest) : undefined, approved };
+  }
+
+  async list(orderId: string): Promise<DeliveryChangeDetail[]> {
+    const rows = await this.prisma.fulfillment_events.findMany({
+      where: { order_id: orderId, event_type: EVENT },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    });
+    return rows.map((row) => {
+      const payload = jsonObject(row.payload_json);
+      const decided = payload.status !== 'PENDING';
+      return {
+        ...statusFrom(row),
+        address: readAddress(payload.address),
+        recipient: readRecipient(payload.recipient),
+        createdAt: row.created_at.toISOString(),
+        decidedAt:
+          decided && row.processed_at
+            ? row.processed_at.toISOString()
+            : undefined,
+        decidedBy:
+          decided && typeof payload.decisionBy === 'string'
+            ? payload.decisionBy
+            : undefined,
+        decisionReason:
+          decided && typeof payload.reason === 'string'
+            ? payload.reason
+            : undefined,
+      };
+    });
   }
 
   async request(

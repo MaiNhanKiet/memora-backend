@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { isUUID } from 'class-validator';
@@ -17,8 +18,11 @@ import {
 } from 'node:crypto';
 import type {
   GetPickupOrderContextResponse,
+  IssueDeliveryQrReissueChallengeRequest,
+  PickupHandoverSessionDetail,
   PickupHandoverSessionResponse,
   GetPickupHandoverStatusResponse,
+  ReissueDeliveryQrRequest,
 } from '@app/contracts';
 import {
   ORDER_MILESTONES,
@@ -31,6 +35,10 @@ import {
 import { PickupCalendar } from '../../appointments/application/pickup-calendar';
 import { DeliveryAppointmentUseCases } from '../../appointments/application/delivery-appointment.use-cases';
 import { DeliveryHandoverUseCases } from '../../delivery/application/delivery-handover.use-cases';
+import {
+  DELIVERY_QR_OTP,
+  type DeliveryQrOtp,
+} from '../../delivery/application/delivery-qr-otp.port';
 import { MaintenanceUseCases } from '../../../after-sales/maintenance/application/maintenance.use-cases';
 import { FinalQcUseCases } from '../../../production/final-qc/application/final-qc.use-cases';
 import { GetFullOrderHandoverUseCase } from './get-full-order-handover.use-case';
@@ -59,6 +67,7 @@ export class PickupHandoverUseCases {
     private readonly handoverProof: GetFullOrderHandoverUseCase,
     private readonly deliveryHandover: DeliveryHandoverUseCases,
     private readonly claimHandback: ClaimHandbackUseCases,
+    @Inject(DELIVERY_QR_OTP) private readonly otp: DeliveryQrOtp,
   ) {}
 
   async create(
@@ -87,19 +96,7 @@ export class PickupHandoverUseCases {
     const recipientName = order.recipientName?.trim();
     if (!recipientName)
       throw new ConflictException('Order is missing its pickup recipient name');
-    const ttlSeconds = this.config.getOrThrow<number>(
-      'operations.pickupQrTtlSeconds',
-    );
-    const session = {
-      id: randomUUID(),
-      orderId: order.orderId,
-      appointmentId: appointment.appointmentId,
-      status: 'CREATED',
-      expiresAt: new Date(Date.now() + ttlSeconds * 1000),
-      nonce: randomUUID(),
-      tokenHash: '',
-    };
-    session.tokenHash = this.hashToken(this.issueToken(session, order));
+    const session = this.newSession(order, appointment.appointmentId);
     return this.toResponse(
       await this.repository.create(
         session,
@@ -108,6 +105,144 @@ export class PickupHandoverUseCases {
         reason?.trim(),
       ),
     );
+  }
+
+  /** Store staff view of a pickup session: state only, never the QR token. */
+  async getForStaff(sessionId: string): Promise<PickupHandoverSessionDetail> {
+    const session = await this.repository.getSession(this.uuid(sessionId));
+    const [receipt, order] = await Promise.all([
+      this.repository.getSessionReceipt(session.id),
+      this.orders.getContext(session.orderId),
+    ]);
+    return {
+      ...this.toResponse(session),
+      orderId: session.orderId,
+      completedAt: receipt?.completedAt.toISOString(),
+      handoverRecorded: Boolean(receipt),
+      handoverId: receipt?.id,
+      ringItems: (order.items ?? []).map(
+        ({ ringItemId, ringItemVersionId }) => ({
+          ringItemId,
+          ringItemVersionId,
+        }),
+      ),
+    };
+  }
+
+  async issueQrReissueChallenge(
+    request: IssueDeliveryQrReissueChallengeRequest,
+    ownerIdentityId: string,
+  ) {
+    const order = await this.orders.getContext(this.uuid(request.orderId));
+    if (order.ownerIdentityId !== ownerIdentityId.toLowerCase())
+      throw new NotFoundException('Handover order not found');
+    if (order.fulfillmentMode !== 'PICKUP')
+      return this.deliveryHandover.issueReissueChallenge(
+        request,
+        ownerIdentityId,
+      );
+    const session = await this.requireReissuable(
+      order,
+      this.uuid(request.expectedSessionId),
+    );
+    return this.otp.issue({
+      actor: request.actor,
+      orderId: order.orderId,
+      sessionId: session.id,
+      qrBinding: session.tokenHash,
+    });
+  }
+
+  async reissueQr(request: ReissueDeliveryQrRequest, ownerIdentityId: string) {
+    const order = await this.orders.getContext(this.uuid(request.orderId));
+    if (order.ownerIdentityId !== ownerIdentityId.toLowerCase())
+      throw new NotFoundException('Handover order not found');
+    if (order.fulfillmentMode !== 'PICKUP')
+      return this.deliveryHandover.reissue(request, ownerIdentityId);
+    const requestId = this.uuid(request.requestId);
+    const challengeId = this.uuid(request.challengeId);
+    const expected = this.uuid(request.expectedSessionId);
+    if (!/^\d{6}$/.test(request.otp))
+      throw new BadRequestException('Invalid pickup QR verification code');
+    const replay = await this.repository.findReissued(
+      order.orderId,
+      requestId,
+      expected,
+      challengeId,
+    );
+    if (replay)
+      return {
+        sessionId: replay.id,
+        expiresAt: replay.expiresAt.toISOString(),
+      };
+    const session = await this.requireReissuable(order, expected);
+    const result = await this.otp.consume({
+      scope: {
+        actor: request.actor,
+        orderId: order.orderId,
+        sessionId: session.id,
+        qrBinding: session.tokenHash,
+      },
+      challengeId,
+      otp: request.otp,
+    });
+    if (!result.verified)
+      throw new UnauthorizedException(
+        'Pickup QR verification was not confirmed',
+      );
+    const recipientName = order.recipientName?.trim();
+    if (!recipientName)
+      throw new ConflictException('Order is missing its pickup recipient name');
+    const saved = await this.repository.create(
+      this.newSession(order, session.appointmentId),
+      recipientName,
+      expected,
+      'CUSTOMER_OTP_REISSUE',
+      { requestId, challengeId },
+    );
+    return { sessionId: saved.id, expiresAt: saved.expiresAt.toISOString() };
+  }
+
+  /** The current unfinished session of today's appointment, not inside its 15-minute verification window. */
+  private async requireReissuable(
+    order: GetPickupOrderContextResponse,
+    expected: string,
+  ) {
+    await this.eligibleOrder(order);
+    const { session, receipt } = await this.repository.getOrderProgress(
+      order.orderId,
+    );
+    if (
+      receipt ||
+      !session ||
+      session.id !== expected ||
+      !['CREATED', 'EXPIRED'].includes(session.status)
+    )
+      throw new ConflictException(
+        'Pickup QR is no longer available for reissue',
+      );
+    await this.requireCurrentAppointment(session);
+    return session;
+  }
+
+  private newSession(
+    order: GetPickupOrderContextResponse,
+    appointmentId: string | undefined,
+  ): PickupSession {
+    const ttlSeconds = this.config.getOrThrow<number>(
+      'operations.pickupQrTtlSeconds',
+    );
+    const session: PickupSession = {
+      id: randomUUID(),
+      orderId: order.orderId,
+      appointmentId,
+      status: 'CREATED',
+      expiresAt: new Date(Date.now() + ttlSeconds * 1000),
+      nonce: randomUUID(),
+      tokenHash: '',
+    };
+    session.tokenHash = this.hashToken(this.issueToken(session, order));
+    return session;
   }
 
   async get(
@@ -272,6 +407,7 @@ export class PickupHandoverUseCases {
         handoverId: deliveryProof?.handoverId,
         sessionId: session?.sessionId,
         completedAt: deliveryProof?.completedAt.toISOString(),
+        deliveryProof: deliveryProof?.deliveryProof,
         benefitActivationStatus:
           deliveryProof &&
           (await this.readActivationStatus(

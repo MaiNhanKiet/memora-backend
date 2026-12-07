@@ -29,6 +29,7 @@ import {
   ApiDeliveryQrReissue,
   ApiCreatePickupSession,
   ApiReadPickupSession,
+  ApiReadPickupSessionForStaff,
   ApiReadPickupStatus,
   ApiVerifyPickup,
 } from '../docs/pickup-handover.swagger';
@@ -125,6 +126,20 @@ export class PickupHandoverController {
       actor: toActorFromUserOrGuest(user, guest),
       sessionId,
       scope: query.scope,
+    });
+  }
+
+  @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
+  @Get('admin/fulfillment/handover-sessions/:sessionId')
+  @Header('Cache-Control', 'no-store')
+  @ApiReadPickupSessionForStaff()
+  getForStaff(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('sessionId', ParseUUIDPipe) sessionId: string,
+  ) {
+    return this.client.getPickupHandoverSessionForStaff({
+      actor: toVerifiedActor(user),
+      sessionId,
     });
   }
 

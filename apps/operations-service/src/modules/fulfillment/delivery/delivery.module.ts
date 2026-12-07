@@ -49,6 +49,6 @@ import { DeliveryTripGrpcController } from './presentation/delivery-trip.grpc.co
       useClass: GrpcIamDeliveryStaffAuthorization,
     },
   ],
-  exports: [DeliveryHandoverUseCases],
+  exports: [DeliveryHandoverUseCases, DELIVERY_QR_OTP],
 })
 export class DeliveryModule {}

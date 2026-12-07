@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import type {
+  DeliveryProofDetail,
   GetFullOrderHandoverForRingItemResponse,
   HandoverRingVersion,
 } from '@app/contracts';
+import { readDeliveryPoint } from '../../appointments/application/delivery-feasibility.port';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
   HandoverProofRepository,
@@ -71,6 +73,7 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
       completedAt: proof.completedAt.toISOString(),
       finalConfirmationId: proof.finalConfirmationId,
       items: [...proof.items],
+      deliveryProof: proof.deliveryProof,
     };
   }
 
@@ -141,7 +144,56 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
       completedAt: row.completed_at,
       finalConfirmationId: row.snapshot.finalConfirmationId,
       items,
+      deliveryProof:
+        row.handover_type === 'SALE_DELIVERY'
+          ? this.readDeliveryProof(row.snapshot)
+          : undefined,
     };
+  }
+
+  private readDeliveryProof(snapshot: object): DeliveryProofDetail | undefined {
+    const text = (key: string) => {
+      const value: unknown = (snapshot as Record<string, unknown>)[key];
+      return typeof value === 'string' ? value : undefined;
+    };
+    const saved: unknown = (snapshot as Record<string, unknown>)
+      .deliveredAddress;
+    const point = readDeliveryPoint(saved);
+    const address =
+      point &&
+      saved &&
+      typeof saved === 'object' &&
+      'street' in saved &&
+      typeof saved.street === 'string' &&
+      'city' in saved &&
+      typeof saved.city === 'string'
+        ? {
+            ...point,
+            street: saved.street,
+            city: saved.city,
+            ward:
+              'ward' in saved && typeof saved.ward === 'string'
+                ? saved.ward
+                : undefined,
+            district:
+              'district' in saved && typeof saved.district === 'string'
+                ? saved.district
+                : undefined,
+            wardCode:
+              'wardCode' in saved && typeof saved.wardCode === 'string'
+                ? saved.wardCode
+                : undefined,
+          }
+        : undefined;
+    const actualRecipientName = text('actualRecipientName');
+    const actualRecipientRelation = text('actualRecipientRelation');
+    return actualRecipientName || actualRecipientRelation || address
+      ? {
+          actualRecipientName,
+          actualRecipientRelation,
+          deliveredAddress: address,
+        }
+      : undefined;
   }
 
   private readVersionedItems(

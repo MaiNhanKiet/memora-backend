@@ -180,3 +180,65 @@ export class DeliveryChangeStatusDto {
   @ApiPropertyOptional({ format: 'uuid' })
   appointmentId?: string;
 }
+
+export class DeliveryChangeDetailDto extends DeliveryChangeStatusDto {
+  @ApiPropertyOptional({ type: DeliveryChangeAddressDto })
+  address?: DeliveryChangeAddressDto;
+
+  @ApiPropertyOptional({ type: DeliveryRecipientDto })
+  recipient?: DeliveryRecipientDto;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  decidedAt?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Deciding staff user' })
+  decidedBy?: string;
+
+  @ApiPropertyOptional()
+  decisionReason?: string;
+}
+
+export class DeliveryChangeListDto {
+  @ApiProperty({ type: [DeliveryChangeDetailDto] })
+  items!: DeliveryChangeDetailDto[];
+}
+
+export class RespondDeliveryWindowDto {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'Idempotency key: a retry with the same data returns the saved answer',
+  })
+  @IsUUID()
+  requestId!: string;
+
+  @ApiProperty({ enum: ['OK', 'NOT_AVAILABLE'] })
+  @IsIn(['OK', 'NOT_AVAILABLE'])
+  response!: 'OK' | 'NOT_AVAILABLE';
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}
+
+export class DeliveryWindowResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  requestId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  appointmentId!: string;
+
+  @ApiProperty({ enum: ['OK', 'NOT_AVAILABLE'] })
+  response!: string;
+
+  @ApiPropertyOptional()
+  note?: string;
+
+  @ApiProperty({ format: 'date-time' })
+  respondedAt!: string;
+}

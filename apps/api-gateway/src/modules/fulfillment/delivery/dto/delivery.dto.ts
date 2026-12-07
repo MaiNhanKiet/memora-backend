@@ -16,8 +16,8 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  DELIVERY_ASSIGNMENT_STATUSES,
-  type DeliveryAssignmentStatus,
+  DELIVERY_LIST_STATUSES,
+  type DeliveryListStatus,
 } from '@app/contracts';
 import { DeliveryTripDto } from './delivery-trip.dto';
 
@@ -106,10 +106,14 @@ export class CreateDeliveryDto {
 }
 
 export class ListDeliveriesQueryDto {
-  @ApiPropertyOptional({ enum: DELIVERY_ASSIGNMENT_STATUSES })
+  @ApiPropertyOptional({
+    enum: DELIVERY_LIST_STATUSES,
+    description:
+      'Default (omitted): CREATED and ASSIGNED only. DELIVERY_FAILED, RETURN_TO_STORE and RETURNED_TO_STORE list failed and returned deliveries.',
+  })
   @IsOptional()
-  @IsIn([...DELIVERY_ASSIGNMENT_STATUSES])
-  status?: DeliveryAssignmentStatus;
+  @IsIn([...DELIVERY_LIST_STATUSES])
+  status?: DeliveryListStatus;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
@@ -156,14 +160,26 @@ export class DeliverySummaryDto {
   @ApiProperty({ example: 1 })
   attemptNo!: number;
 
-  @ApiProperty({ enum: DELIVERY_ASSIGNMENT_STATUSES })
-  status!: DeliveryAssignmentStatus;
+  @ApiProperty({ enum: DELIVERY_LIST_STATUSES })
+  status!: DeliveryListStatus;
 
   @ApiPropertyOptional({ format: 'uuid' })
   staffId?: string;
 
   @ApiPropertyOptional({ type: DeliveryWindowDto })
   window?: DeliveryWindowDto;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  failedAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  returnedAt?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Reference of the Store return receipt, when present',
+  })
+  returnReceiptId?: string;
 }
 
 export class DeliveryAssignmentDto {

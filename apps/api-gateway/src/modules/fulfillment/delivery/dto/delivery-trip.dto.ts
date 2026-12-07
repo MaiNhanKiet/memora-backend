@@ -18,6 +18,7 @@ import {
   Min,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { DeliveryWindowResponseDto } from '../../appointments/dto/pickup-appointment.dto';
 import {
   DELIVERY_CUSTODY_ACTIONS,
   DELIVERY_FAILURE_REASONS,
@@ -25,6 +26,7 @@ import {
   MANAGED_DELIVERY_TRIP_ACTIONS,
   DELIVERY_PACKAGE_CONDITIONS,
   SHIPPER_TRIP_ACTIONS,
+  UNPLANNED_DELIVERY_REASONS,
   type ActOnOwnDeliveryTripRequest,
   type RecordDeliveryCustodyRequest,
   type ReportDeliveryFailedRequest,
@@ -109,6 +111,13 @@ export class DeliveryTripStopDto {
 
   @ApiPropertyOptional({ enum: ['PENDING', 'SENT', 'FAILED'] })
   windowEmailStatus?: string;
+
+  @ApiPropertyOptional({
+    type: DeliveryWindowResponseDto,
+    description:
+      'Latest customer answer to the D-1 window. Absent means no answer, which counts as agreement.',
+  })
+  windowResponse?: DeliveryWindowResponseDto;
 }
 
 export class DeliveryPreviewStopDto {
@@ -120,13 +129,31 @@ export class DeliveryPreviewStopDto {
   estimatedArrivalAt!: string;
 }
 
+export class UnplannedDeliveryOrderDto {
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+  @ApiProperty({ enum: UNPLANNED_DELIVERY_REASONS })
+  reason!: string;
+}
+
 export class DeliveryTripPreviewDto {
   @ApiProperty({ enum: ['AVAILABLE', 'UNAVAILABLE'] })
   status!: string;
   @ApiProperty({ type: [DeliveryPreviewStopDto] })
   stops!: DeliveryPreviewStopDto[];
-  @ApiProperty({ type: [String] })
+  @ApiProperty({
+    type: [String],
+    description: 'Same orders as `unplanned`; kept for compatibility',
+  })
   unplannedOrderIds!: string[];
+  @ApiProperty({
+    type: [UnplannedDeliveryOrderDto],
+    description:
+      'Orders left out of the preview with the reason: CAPACITY, TIME_WINDOW, NO_ROUTE or MISSING_PIN',
+  })
+  unplanned!: UnplannedDeliveryOrderDto[];
+  @ApiProperty({ format: 'date-time' })
+  computedAt!: string;
 }
 
 export class DeliveryTripIncidentDto {
@@ -392,6 +419,24 @@ export class CompleteDeliveryDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   sessionId!: string;
+
+  @ApiPropertyOptional({
+    maxLength: 100,
+    description: 'Who actually received the ring, when not the named recipient',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  actualRecipientName?: string;
+
+  @ApiPropertyOptional({
+    maxLength: 100,
+    description: 'Relation of the actual recipient to the customer',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  actualRecipientRelation?: string;
 }
 
 export class CompleteDeliveryResultDto {

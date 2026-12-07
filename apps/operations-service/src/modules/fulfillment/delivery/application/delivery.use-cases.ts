@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { isISO8601, isUUID } from 'class-validator';
 import {
-  DELIVERY_ASSIGNMENT_STATUSES,
+  DELIVERY_LIST_STATUSES,
   type AssignedDelivery,
   type AssignDeliveryRequest,
   type AssignDeliveryResponse,
@@ -176,8 +176,7 @@ export class DeliveryUseCases {
 
   list({ status, assignee, page, limit }: ListDeliveriesRequest) {
     if (
-      (status !== undefined &&
-        !DELIVERY_ASSIGNMENT_STATUSES.includes(status)) ||
+      (status !== undefined && !DELIVERY_LIST_STATUSES.includes(status)) ||
       (assignee !== undefined && !isUUID(assignee)) ||
       !Number.isInteger(page) ||
       page < 1 ||

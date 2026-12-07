@@ -20,6 +20,8 @@ import {
   type RequestDeliveryChangeRequest,
   type DecideDeliveryChangeRequest,
   type ListPickupFollowUpsRequest,
+  type ListDeliveryChangesRequest,
+  type RespondDeliveryWindowRequest,
   type ListDeliveryFollowUpsRequest,
   type RecordDeliveryFollowUpRequest,
 } from '@app/contracts';
@@ -53,18 +55,31 @@ export class PickupHandoverGrpcController implements PickupHandoverServiceHandle
     return this.deliveryChanges.decide(request, staff.userId);
   }
 
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'ListDeliveryChanges')
+  listDeliveryChanges(request: ListDeliveryChangesRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.deliveryChanges.list(request.orderId);
+  }
+
+  // Delivery and Store pickup share the reissue routes; the use case picks by fulfillment mode.
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'IssueDeliveryQrReissueChallenge')
   issueDeliveryQrReissueChallenge(
     request: IssueDeliveryQrReissueChallengeRequest,
   ) {
     const owner = requireCustomerIdentity(parseVerifiedActor(request.actor));
-    return this.deliveryHandover.issueReissueChallenge(request, owner);
+    return this.useCases.issueQrReissueChallenge(request, owner);
   }
 
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'ReissueDeliveryQr')
   reissueDeliveryQr(request: ReissueDeliveryQrRequest) {
     const owner = requireCustomerIdentity(parseVerifiedActor(request.actor));
-    return this.deliveryHandover.reissue(request, owner);
+    return this.useCases.reissueQr(request, owner);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'GetPickupHandoverSessionForStaff')
+  getPickupHandoverSessionForStaff(request: GetPickupHandoverSessionRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.useCases.getForStaff(request.sessionId);
   }
 
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'ListDeliveryFollowUps')
@@ -77,6 +92,12 @@ export class PickupHandoverGrpcController implements PickupHandoverServiceHandle
   recordDeliveryFollowUp(request: RecordDeliveryFollowUpRequest) {
     const staff = requireUserActor(parseVerifiedActor(request.actor));
     return this.deliveryAppointments.recordFollowUp(request, staff.userId);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'RespondDeliveryWindow')
+  respondDeliveryWindow(request: RespondDeliveryWindowRequest) {
+    const identity = requireCustomerIdentity(parseVerifiedActor(request.actor));
+    return this.deliveryAppointments.respondToWindow(request, identity);
   }
 
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'SetOwnDeliveryAppointment')
