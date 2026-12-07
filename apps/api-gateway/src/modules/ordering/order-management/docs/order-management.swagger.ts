@@ -110,7 +110,7 @@ export function ApiCreateFinalQuoteDocs() {
     ApiResponse({
       status: 409,
       description:
-        'A catalog line is missing or has changed in price, or the order is not ready for a final quote',
+        'A catalog line is missing or has changed in price, or the order is not ready for a final quote. Also REQUEST_ID_IN_USE when requestId was already used with another payload or order.',
     }),
     unauthorized,
     forbidden('Caller lacks the required permission'),
@@ -140,7 +140,7 @@ export function ApiUpdateFinalQuoteDocs() {
     ApiResponse({
       status: 409,
       description:
-        'The quote or catalog prices have changed, or the order is not ready',
+        'The quote or catalog prices have changed, or the order is not ready. With expectedRevision: message QUOTE_REVISION_CHANGED:<currentRevision> when the draft changed.',
     }),
     unauthorized,
     forbidden('Caller lacks the required permission'),
@@ -166,7 +166,7 @@ export function ApiPublishFinalQuoteDocs() {
     ApiResponse({
       status: 409,
       description:
-        'The quote is stale or the order or its ring versions are not ready',
+        'The quote is stale or the order or its ring versions are not ready. With expectedRevision: message QUOTE_REVISION_CHANGED:<currentRevision> when the draft changed after the client read it.',
     }),
     unauthorized,
     forbidden('Caller lacks the required permission'),

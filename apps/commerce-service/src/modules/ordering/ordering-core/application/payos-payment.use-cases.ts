@@ -137,6 +137,7 @@ export class CreateOrderPaymentLinkUseCase {
         orderId: order.id,
         paymentStage: request.paymentStage,
         expectedQuoteId: request.expectedQuoteId,
+        expectedAmountDue: request.expectedAmountDue,
         providerOrderCode: BigInt(this.payosGateway.generateOrderCode()),
         ...(redelivery && { redelivery }),
       });
@@ -472,6 +473,7 @@ export class CreateClaimPaymentLinkUseCase {
       decisionEventId,
       claimId: request.claimId,
       expectedQuoteId: request.expectedQuoteId.toLowerCase(),
+      expectedAmountDue: request.expectedAmountDue,
       providerOrderCode: BigInt(this.payosGateway.generateOrderCode()),
     });
     const { transaction } = attempt;

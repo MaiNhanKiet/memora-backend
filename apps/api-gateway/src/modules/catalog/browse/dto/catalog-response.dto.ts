@@ -118,6 +118,13 @@ export class TemplateVariantResponseDto {
 
   @ApiProperty({ example: 'ACTIVE' })
   status!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Last update time of the variant. Admin endpoints return it so it can be sent back as expectedUpdatedAt.',
+    example: '2026-12-07T08:00:00.000Z',
+  })
+  updatedAt?: string;
 }
 
 export class GemstoneOptionResponseDto {

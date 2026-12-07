@@ -24,6 +24,15 @@ export function toCreateOrderGrpcRequest(
   return {
     actor,
     selectedDraftIds: body.selectedDraftIds,
+    ...(body.requestId ? { requestId: body.requestId } : {}),
+    ...(body.expectedDrafts?.length
+      ? {
+          expectedDrafts: body.expectedDrafts.map(({ draftId, updatedAt }) => ({
+            draftId,
+            updatedAt,
+          })),
+        }
+      : {}),
     fulfillmentMode: body.fulfillmentMode || 'DELIVERY',
     recipientName: body.recipientName,
     recipientPhone: body.recipientPhone,
@@ -98,6 +107,9 @@ export function toUpdateCurrentRingItemVersionGrpcRequest(
     targetSize: body.targetSize,
     changeReason: body.changeReason,
     memoryEnabled: body.memoryEnabled,
+    ...(body.expectedVersionId
+      ? { expectedVersionId: body.expectedVersionId }
+      : {}),
   };
 }
 

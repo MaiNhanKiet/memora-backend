@@ -57,6 +57,11 @@ export function ApiUpdateVariantDocs() {
     ApiParam({ name: 'variantId', description: 'Variant UUID' }),
     ApiResponse({ status: 200, description: 'Variant updated successfully' }),
     ApiResponse({ status: 404, description: 'Variant not found' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'VARIANT_CHANGED:<currentUpdatedAt> when expectedUpdatedAt no longer matches the variant.',
+    }),
   );
 }
 
@@ -102,6 +107,11 @@ export function ApiUpdateResizePoliciesDocs() {
     ApiResponse({
       status: 200,
       description: 'Resize policy updated successfully',
+    }),
+    ApiResponse({
+      status: 409,
+      description:
+        'VARIANT_CHANGED:<currentUpdatedAt> when expectedUpdatedAt no longer matches the variant.',
     }),
   );
 }

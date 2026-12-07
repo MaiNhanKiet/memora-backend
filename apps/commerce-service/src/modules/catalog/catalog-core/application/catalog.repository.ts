@@ -92,6 +92,7 @@ export interface TemplateVariantRecord {
   readonly minRemainingWallThicknessMm: number;
   readonly maxSafeEngravingDepthMm: number;
   readonly status: string;
+  readonly updatedAt: Date;
 }
 
 export interface GemstoneOptionRecord {
@@ -189,6 +190,8 @@ export interface UpdateVariantInput {
   readonly minRemainingWallThicknessMm?: number;
   readonly maxSafeEngravingDepthMm?: number;
   readonly status?: string;
+  /** When set, the update only applies if the variant still has this updated_at. */
+  readonly expectedUpdatedAt?: Date;
 }
 
 export interface CreateGemstoneOptionInput {

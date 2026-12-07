@@ -98,6 +98,8 @@ message SetDeliveryAppointmentRequest {
   string request_id = 5;
   optional double latitude = 6;
   optional double longitude = 7;
+  // Optional guard: the open redelivery id the customer saw, or "none".
+  optional string expected_redelivery_id = 8;
 }
 
 message DeliveryAppointment {

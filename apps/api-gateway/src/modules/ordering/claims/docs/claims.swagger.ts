@@ -131,7 +131,7 @@ export function ApiCreateClaimPaymentLink() {
     ApiResponse({
       status: 409,
       description:
-        'The quote has changed, no payment is due, or an existing payment must be reconciled',
+        'The quote has changed, no payment is due, or an existing payment must be reconciled. With expectedAmountDue: message AMOUNT_DUE_CHANGED:<currentAmountDue> (0 when nothing remains) when the amount due differs.',
     }),
     unavailable,
   );

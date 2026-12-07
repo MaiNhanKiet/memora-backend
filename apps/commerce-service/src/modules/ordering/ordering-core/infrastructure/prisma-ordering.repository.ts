@@ -6,6 +6,7 @@ import type {
   OrderingDetailRecord,
   OrderingDraftRecord,
   OrderingFinalConfirmationRecord,
+  CreatedOrderReplayRecord,
   OrderingListItemRecord,
   OrderingPaymentTransactionRecord,
   OrderingPersonalizationContextRecord,
@@ -42,6 +43,12 @@ export class PrismaOrderingRepository implements OrderingRepository {
     params: CreateOrderTransactionInput,
   ): Promise<CreateOrderTransactionResult> {
     return this.orders.createOrderTransaction(params);
+  }
+
+  findCreatedOrderByRequestId(
+    requestId: string,
+  ): Promise<CreatedOrderReplayRecord | undefined> {
+    return this.orders.findCreatedOrderByRequestId(requestId);
   }
 
   listOrders(
@@ -199,6 +206,7 @@ export class PrismaOrderingRepository implements OrderingRepository {
   }
 
   createFinalQuote(params: {
+    requestId?: string;
     orderId: string;
     deliveryAmount?: number;
     adjustmentAmount?: number;
@@ -226,6 +234,7 @@ export class PrismaOrderingRepository implements OrderingRepository {
   }
 
   updateFinalQuote(params: {
+    expectedRevision?: string;
     orderId: string;
     quoteId: string;
     deliveryAmount?: number;
@@ -249,8 +258,9 @@ export class PrismaOrderingRepository implements OrderingRepository {
   publishFinalQuote(
     orderId: string,
     quoteId: string,
+    expectedRevision?: string,
   ): Promise<OrderingQuoteRecord> {
-    return this.quotes.publishFinalQuote(orderId, quoteId);
+    return this.quotes.publishFinalQuote(orderId, quoteId, expectedRevision);
   }
 
   confirmFinalQuote(

@@ -9,6 +9,7 @@ import type {
   RingItemSummary,
   RingItemVersionSummary,
 } from '@app/contracts';
+import { computeQuoteRevision } from './quote-revision';
 import type {
   OrderingDetailRecord,
   OrderingListItemRecord,
@@ -213,6 +214,7 @@ export function mapQuoteToDetail(quote: OrderingQuoteRecord): FullQuoteDetail {
     validUntil: quote.validUntil?.toISOString(),
     issuedAt: quote.issuedAt?.toISOString(),
     acceptedAt: quote.acceptedAt?.toISOString(),
+    revision: computeQuoteRevision(quote),
     items: quote.items.map((i) => ({
       id: i.id,
       ringItemId: i.ringItemId,

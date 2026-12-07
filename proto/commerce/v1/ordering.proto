@@ -245,6 +245,15 @@ message CreateOrderRequest {
   OrderPreP1Acknowledgement pre_p1_acknowledgement = 9;
   // Session bound to the verified guest credential by IAM, forwarded by Gateway.
   optional string checkout_guest_session_id = 10;
+  // Optional idempotency key (UUID); it also becomes the order id.
+  optional string request_id = 11;
+  // Optional optimistic check: each listed draft must still have this updated_at.
+  repeated ExpectedOrderDraft expected_drafts = 12;
+}
+
+message ExpectedOrderDraft {
+  string draft_id = 1;
+  string updated_at = 2;
 }
 
 message CreateOrderResponse {
@@ -572,6 +581,7 @@ message UpdateCurrentRingItemVersionRequest {
   string change_reason = 5;
   bool memory_enabled = 6;
   repeated RingItemGemstoneInput gemstone_selections = 7;
+  optional string expected_version_id = 8;
 }
 
 message UpdateCurrentRingItemVersionResponse {
@@ -627,6 +637,8 @@ message FullQuoteDetail {
   string valid_until = 13;
   string issued_at = 14;
   string accepted_at = 15;
+  // Content fingerprint of the quote; send it back as expected_revision.
+  string revision = 16;
 }
 
 message ListOrderQuotesResponse {
@@ -675,6 +687,8 @@ message CreateFinalQuoteRequest {
   string valid_until = 7;
   string staff_user_id = 8;
   repeated QuoteLineItemInput items = 9;
+  // Optional idempotency key (UUID); it also becomes the quote id.
+  optional string request_id = 10;
 }
 
 message UpdateQuoteLineItemInput {
@@ -698,12 +712,14 @@ message UpdateFinalQuoteRequest {
   string valid_until = 7;
   string staff_user_id = 8;
   repeated UpdateQuoteLineItemInput items = 9;
+  optional string expected_revision = 10;
 }
 
 message PublishFinalQuoteRequest {
   string order_id = 1;
   string quote_id = 2;
   string staff_user_id = 3;
+  optional string expected_revision = 4;
 }
 
 message GetOrderQuoteByIdRequest {
@@ -1001,6 +1017,8 @@ message CreateOrderPaymentLinkRequest {
   memora.common.v1.VerifiedActor actor = 5;
   optional string expected_quote_id = 6;
   optional string delivery_id = 7;
+  // Optional guard: the amount due the client displayed (VND).
+  optional double expected_amount_due = 8;
 }
 
 message PaymentLinkResponse {
@@ -1044,6 +1062,8 @@ message CreateClaimPaymentLinkRequest {
   string cancel_url = 3;
   memora.common.v1.VerifiedActor actor = 4;
   string expected_quote_id = 5;
+  // Optional guard: the amount due the client displayed (VND).
+  optional double expected_amount_due = 6;
 }
 
 

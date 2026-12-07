@@ -38,6 +38,8 @@ export interface OrderingDraftRecord {
 }
 
 export interface CreateOrderTransactionInput {
+  /** Idempotency key; stored as the order id. */
+  readonly requestId?: string;
   readonly ownerCustomerIdentityId: string;
   readonly guestEmail?: string;
   readonly guestPhone?: string;
@@ -65,6 +67,19 @@ export interface CreateOrderTransactionResult {
   readonly itemsCount: number;
   readonly totalAmount: number;
   readonly items: RingItemSummary[];
+}
+
+/** An order already created for a request id, with the fields used to compare payloads. */
+export interface CreatedOrderReplayRecord {
+  readonly ownerCustomerIdentityId: string;
+  readonly fulfillmentMode?: string;
+  readonly recipientName?: string;
+  readonly recipientPhone?: string;
+  readonly recipientEmail?: string;
+  readonly deliveryAddressJson?: unknown;
+  readonly sourcePlanMode: string;
+  readonly sourceDraftIds: readonly string[];
+  readonly result: CreateOrderTransactionResult;
 }
 
 export interface OrderingQuoteSummaryRecord {
@@ -272,6 +287,9 @@ export interface OrderingRepository {
   createOrderTransaction(
     params: CreateOrderTransactionInput,
   ): Promise<CreateOrderTransactionResult>;
+  findCreatedOrderByRequestId(
+    requestId: string,
+  ): Promise<CreatedOrderReplayRecord | undefined>;
   listOrders(
     actorId: string,
     guestSessionId?: string,
@@ -370,6 +388,7 @@ export interface OrderingRepository {
     cancellationReason?: string;
   }>;
   createFinalQuote(params: {
+    requestId?: string;
     orderId: string;
     deliveryAmount?: number;
     adjustmentAmount?: number;
@@ -391,6 +410,7 @@ export interface OrderingRepository {
     quoteId: string,
   ): Promise<OrderingQuoteRecord | undefined>;
   updateFinalQuote(params: {
+    expectedRevision?: string;
     orderId: string;
     quoteId: string;
     deliveryAmount?: number;
@@ -411,6 +431,7 @@ export interface OrderingRepository {
   publishFinalQuote(
     orderId: string,
     quoteId: string,
+    expectedRevision?: string,
   ): Promise<OrderingQuoteRecord>;
   confirmFinalQuote(
     orderId: string,
@@ -464,6 +485,7 @@ export interface OrderingRepository {
     decisionEventId: string;
     claimId: string;
     expectedQuoteId: string;
+    expectedAmountDue?: number;
     providerOrderCode: bigint;
   }): Promise<{
     transaction: OrderingPaymentTransactionRecord;
@@ -480,6 +502,7 @@ export interface OrderingRepository {
     orderId: string;
     paymentStage?: string;
     expectedQuoteId?: string;
+    expectedAmountDue?: number;
     providerOrderCode: bigint;
     redelivery?: { id: string; amountDue: number };
   }): Promise<{

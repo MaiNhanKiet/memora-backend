@@ -141,6 +141,12 @@ export class SubmitDesignForReviewUseCase {
     }
     await this.support.requireConsentAccepted(item);
     const stored = await this.repository.findPlacement(item.versionId);
+    const expected = request.expectedPlacementHash;
+    if (expected !== undefined && expected !== stored?.placementHash) {
+      throw placementErrors.conflict(
+        `${PlacementReason.PLACEMENT_CHANGED}:${stored?.placementHash ?? 'none'}`,
+      );
+    }
     const approved = await this.repository.findLatestApprovalHash(
       item.versionId,
     );

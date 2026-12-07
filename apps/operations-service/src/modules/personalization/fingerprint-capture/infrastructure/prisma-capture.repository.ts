@@ -415,6 +415,9 @@ export class PrismaCaptureRepository implements CaptureRepository {
         throw captureErrors.precondition(CaptureReason.SESSION_EXPIRED);
       }
 
+      // Share-lock the consent row until this transaction ends: a concurrent revoke (a row
+      // UPDATE) waits for the completion, and a revoke that already committed is read below.
+      await tx.$executeRaw`SELECT id FROM personalization.consents WHERE id = ${session.consentId}::uuid FOR SHARE`;
       const consent = await tx.consents.findUnique({
         where: { id: session.consentId },
         select: { status: true, customer_identity_id: true },

@@ -30,6 +30,7 @@ import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
 import {
   CreateFinalQuoteBodyDto,
   ListAdminOrdersQueryDto,
+  PublishFinalQuoteBodyDto,
   UpdateFinalQuoteBodyDto,
   UpdateOrderStatusBodyDto,
 } from '../dto';
@@ -246,10 +247,11 @@ export class AdminOrdersController {
   async publishFinalQuote(
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Param('quoteId', ParseUUIDPipe) quoteId: string,
+    @Body() body: PublishFinalQuoteBodyDto,
     @CurrentUser() user: AuthenticatedPrincipal,
   ) {
     return this.orderingClient.publishFinalQuote(
-      toPublishFinalQuoteGrpcRequest(orderId, quoteId, user?.userId),
+      toPublishFinalQuoteGrpcRequest(orderId, quoteId, user?.userId, body),
     );
   }
 }

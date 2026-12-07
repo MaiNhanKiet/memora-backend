@@ -376,6 +376,13 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
           },
           select: { id: true, adjustment_amount: true },
         });
+        if (
+          input.expectedRedeliveryId !== undefined &&
+          input.expectedRedeliveryId !== (redelivery?.id ?? 'none')
+        )
+          throw new ConflictException(
+            `REDELIVERY_CHANGED:${redelivery?.id ?? 'none'}`,
+          );
         if (input.redeliveryId !== redelivery?.id)
           throw new ConflictException('The current delivery attempt changed');
         const assignedDelivery = await tx.deliveries.findFirst({

@@ -99,6 +99,7 @@ export interface TemplateVariantResponse {
   minRemainingWallThicknessMm: number;
   maxSafeEngravingDepthMm: number;
   status: string;
+  updatedAt: string;
 }
 
 export interface ListTemplateVariantsResponse {
@@ -412,6 +413,7 @@ export interface UpdateVariantRequest {
   minRemainingWallThicknessMm?: number;
   maxSafeEngravingDepthMm?: number;
   status?: string;
+  expectedUpdatedAt?: string;
 }
 
 export interface CreateGemstoneOptionRequest {
@@ -459,6 +461,7 @@ export interface ResizePolicyItem {
   localWallThicknessMm: number;
   minRemainingWallThicknessMm: number;
   maxSafeEngravingDepthMm: number;
+  updatedAt: string;
 }
 
 export interface ResizePoliciesResponse {
@@ -473,6 +476,7 @@ export interface UpdateResizePoliciesRequest {
   addedMetalAllowed?: boolean;
   minRemainingWallThicknessMm?: number;
   maxSafeEngravingDepthMm?: number;
+  expectedUpdatedAt?: string;
 }
 
 // -----------------------------------------------------------------------------

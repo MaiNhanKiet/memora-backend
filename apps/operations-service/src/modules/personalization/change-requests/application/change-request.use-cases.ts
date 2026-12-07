@@ -205,6 +205,19 @@ export class DecideChangeRequestUseCase {
     const decision = parseDecision(request.decision);
     const note = parseNote(decision, request.note);
 
+    // Serialize decisions on this request: the status is re-read after the lock, so a decision
+    // that lost the race sees the winner's result instead of calling Commerce for nothing.
+    return this.repository.runExclusive(id, () =>
+      this.decideLocked(id, userId, decision, note),
+    );
+  }
+
+  private async decideLocked(
+    id: string,
+    userId: string,
+    decision: ChangeRequestDecision,
+    note: string | undefined,
+  ): Promise<ChangeRequest> {
     const current = await this.repository.findById(id);
     if (current === undefined) {
       throw changeRequestErrors.notFound(

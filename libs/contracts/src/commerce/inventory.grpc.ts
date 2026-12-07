@@ -44,6 +44,7 @@ export interface ReceiveRingBlankStockRequest {
   locationCode?: string;
   receivedAt?: string;
   performedByUserId?: string;
+  requestId?: string;
 }
 
 // INVEN-003: List Gemstone Batches
@@ -69,6 +70,7 @@ export interface ReceiveGemstoneBatchRequest {
   locationCode?: string;
   receivedAt?: string;
   performedByUserId?: string;
+  requestId?: string;
 }
 
 // INVEN-005 & INVEN-006: Certified Gemstones
@@ -118,6 +120,7 @@ export interface CreateCertifiedGemstoneRequest {
   purchaseCost?: number;
   locationCode?: string;
   performedByUserId?: string;
+  requestId?: string;
 }
 
 // INVEN-012: Inventory Movements (Audit Ledger)
@@ -158,6 +161,8 @@ export interface AdjustInventoryRequest {
   reason: string;
   metadataJson?: string;
   performedByUserId?: string;
+  requestId?: string;
+  expectedQuantity?: number;
 }
 
 // -----------------------------------------------------------------------------

@@ -115,6 +115,11 @@ export interface CartRepository {
     selections: GemstoneSelectionItem[],
   ): Promise<CartDraftPrice>;
   findDesignCodeSource(codeHash: string): Promise<DesignCodeSource | undefined>;
+  /** The draft a USED code was redeemed into, only when it belongs to this actor and is still in a cart. */
+  findRedeemedDesignCodeDraft(
+    codeHash: string,
+    actor: CartActor,
+  ): Promise<CartDraftRecord | undefined>;
   redeemDesignCode(
     codeHash: string,
     source: CartDraftRecord,

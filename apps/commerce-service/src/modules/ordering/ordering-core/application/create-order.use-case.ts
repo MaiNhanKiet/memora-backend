@@ -8,7 +8,13 @@ import {
 } from '@nestjs/common';
 import type { CreateOrderRequest, CreateOrderResponse } from '@app/contracts';
 import {
+  parseRequestId,
+  requestIdInUse,
+  stableJson,
+} from '../../../shared/idempotency/request-id';
+import {
   ORDERING_REPOSITORY,
+  type CreatedOrderReplayRecord,
   type OrderingRepository,
 } from './ordering.repository';
 import {
@@ -55,6 +61,23 @@ export class CreateOrderUseCase {
       );
     }
 
+    const requestId = parseRequestId(request.requestId);
+    if (requestId) {
+      const existing =
+        await this.repository.findCreatedOrderByRequestId(requestId);
+      if (existing) {
+        this.assertSameCreatePayload(existing, actorId, request);
+        return this.toResponse(
+          existing.result,
+          existing.result.items.some(
+            (item) =>
+              item.personalizationPackage === 'FINGERPRINT' ||
+              item.personalizationPackage === 'SOUNDWAVE',
+          ),
+        );
+      }
+    }
+
     const drafts = await this.repository.findDraftsByIds(
       request.selectedDraftIds,
     );
@@ -69,6 +92,23 @@ export class CreateOrderUseCase {
       actor,
       request.checkoutGuestSessionId,
     );
+    for (const expected of request.expectedDrafts ?? []) {
+      const draft = drafts.find((d) => d.id === expected.draftId);
+      if (!draft) {
+        throw new BadRequestException(
+          'expectedDrafts must only list selected drafts',
+        );
+      }
+      const expectedAt = Date.parse(expected.updatedAt);
+      if (Number.isNaN(expectedAt)) {
+        throw new BadRequestException(
+          'expectedDrafts.updatedAt must be an ISO date',
+        );
+      }
+      if (draft.updatedAt.getTime() !== expectedAt) {
+        throw new ConflictException(`DRAFT_CHANGED:${draft.id}`);
+      }
+    }
     const cartId = drafts[0]?.cartId;
     if (!cartId || drafts.some((draft) => draft.cartId !== cartId)) {
       throw new BadRequestException(
@@ -165,6 +205,7 @@ export class CreateOrderUseCase {
       : 'PENDING_FINAL_QUOTE';
 
     const result = await this.repository.createOrderTransaction({
+      ...(requestId ? { requestId } : {}),
       ownerCustomerIdentityId: actorId,
       guestEmail: actor.kind === 'USER' ? undefined : request.recipientEmail,
       guestPhone: actor.kind === 'USER' ? undefined : request.recipientPhone,
@@ -185,10 +226,13 @@ export class CreateOrderUseCase {
       selectedDrafts: drafts,
     });
 
-    const depositNum = hasPersonalization
-      ? Math.round(result.totalAmount * 0.3)
-      : 0;
+    return this.toResponse(result, hasPersonalization);
+  }
 
+  private toResponse(
+    result: CreatedOrderReplayRecord['result'],
+    hasPersonalization: boolean,
+  ): CreateOrderResponse {
     return {
       orderId: result.orderId,
       orderNo: result.orderNo,
@@ -196,10 +240,46 @@ export class CreateOrderUseCase {
       sourcePlanMode: result.sourcePlanMode,
       itemsCount: result.itemsCount,
       totalAmount: result.totalAmount,
-      depositAmount: depositNum,
+      depositAmount: hasPersonalization
+        ? Math.round(result.totalAmount * 0.3)
+        : 0,
       currency: 'VND',
       createdAt: result.createdAt.toISOString(),
       items: result.items,
     };
+  }
+
+  /** Same request id with another owner or payload is a conflict, not a replay. */
+  private assertSameCreatePayload(
+    existing: CreatedOrderReplayRecord,
+    actorId: string,
+    request: CreateOrderRequest,
+  ): void {
+    const requested = {
+      drafts: [...(request.selectedDraftIds ?? [])].sort(),
+      fulfillmentMode: request.fulfillmentMode || 'DELIVERY',
+      recipientName: request.recipientName,
+      recipientPhone: request.recipientPhone,
+      recipientEmail: request.recipientEmail,
+      address: parseDeliveryAddressJson(request.deliveryAddressJson),
+    };
+    const stored = {
+      drafts: [...existing.sourceDraftIds].sort(),
+      fulfillmentMode: existing.fulfillmentMode,
+      recipientName: existing.recipientName,
+      recipientPhone: existing.recipientPhone,
+      recipientEmail: existing.recipientEmail,
+      address: existing.deliveryAddressJson,
+    };
+    const planModeDiffers =
+      existing.sourcePlanMode !== 'N/A' &&
+      request.sourcePlanMode !== existing.sourcePlanMode;
+    if (
+      existing.ownerCustomerIdentityId !== actorId ||
+      planModeDiffers ||
+      stableJson(requested) !== stableJson(stored)
+    ) {
+      throw requestIdInUse();
+    }
   }
 }

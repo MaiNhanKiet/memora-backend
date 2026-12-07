@@ -57,6 +57,12 @@ export interface ChangeRequestRepository {
 
   findById(changeRequestId: string): Promise<ChangeRequestRecord | undefined>;
 
+  /**
+   * Runs `work` while holding a transaction-scoped advisory lock on the change request, so two
+   * decisions on the same request are serialized (including the Commerce call made inside).
+   */
+  runExclusive<T>(changeRequestId: string, work: () => Promise<T>): Promise<T>;
+
   /** SUBMITTED: oldest first. Other statuses: most recently decided first. */
   list(
     filter: ChangeRequestFilter,

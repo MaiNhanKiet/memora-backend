@@ -16,6 +16,7 @@ import type {
   RejectFinalQuoteResponse,
   UpdateFinalQuoteRequest,
 } from '@app/contracts';
+import { parseRequestId } from '../../../shared/idempotency/request-id';
 import { mapQuoteToDetail } from './ordering.mapper';
 import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 import {
@@ -102,7 +103,10 @@ export class CreateFinalQuoteUseCase {
       );
     }
 
-    const quote = await this.repository.createFinalQuote(request);
+    const quote = await this.repository.createFinalQuote({
+      ...request,
+      requestId: parseRequestId(request.requestId),
+    });
     if (!quote) {
       throw new NotFoundException('Failed to create quote: order not found');
     }
@@ -173,6 +177,7 @@ export class PublishFinalQuoteUseCase {
     const published = await this.repository.publishFinalQuote(
       request.orderId,
       request.quoteId,
+      request.expectedRevision || undefined,
     );
     return mapQuoteToDetail(published);
   }
