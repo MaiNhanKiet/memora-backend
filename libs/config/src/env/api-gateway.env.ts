@@ -104,6 +104,7 @@ export interface ApiGatewayEnv {
   CORS_ALLOWED_ORIGINS: string[];
   TRUST_PROXY_HOPS: false | number;
   AUTH_THROTTLE_DISABLED: boolean;
+  API_GATEWAY_WEB_PUBLIC_BASE_URL: string;
 }
 
 // ConfigModule.forRoot() gọi hàm này lúc import AppModule, trước app.listen().
@@ -162,6 +163,9 @@ export function validateApiGatewayEnv(
       source.AUTH_THROTTLE_DISABLED,
       false,
     ),
+    API_GATEWAY_WEB_PUBLIC_BASE_URL: parseWebPublicBaseUrl(
+      source.API_GATEWAY_WEB_PUBLIC_BASE_URL,
+    ),
   };
 }
 
@@ -200,6 +204,7 @@ export const apiGatewayConfig = registerAs('apiGateway', () => {
     corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
     trustProxyHops: env.TRUST_PROXY_HOPS,
     throttleDisabled: env.AUTH_THROTTLE_DISABLED,
+    webPublicBaseUrl: env.API_GATEWAY_WEB_PUBLIC_BASE_URL,
   };
 });
 
@@ -411,6 +416,28 @@ function parseTrustProxyHops(value: unknown): false | number {
   throw new Error(
     'Environment validation failed: TRUST_PROXY must be false, true, or hop count 1-5',
   );
+}
+
+const DEFAULT_WEB_PUBLIC_BASE_URL = 'https://memora.vn';
+
+// Public web origin used to build links the customer shares (for example the
+// design share URL). Optional; unset keeps the production default.
+function parseWebPublicBaseUrl(value: unknown): string {
+  if (value === undefined || value === null || value === '') {
+    return DEFAULT_WEB_PUBLIC_BASE_URL;
+  }
+  if (typeof value !== 'string') {
+    throw new Error(
+      'Environment validation failed: API_GATEWAY_WEB_PUBLIC_BASE_URL must be an absolute http(s) origin',
+    );
+  }
+  try {
+    return requireAbsoluteOrigin(value.trim());
+  } catch {
+    throw new Error(
+      'Environment validation failed: API_GATEWAY_WEB_PUBLIC_BASE_URL must be an absolute http(s) origin without path or credentials',
+    );
+  }
 }
 
 function parseOptionalBoolean(value: unknown, fallback: boolean): boolean {

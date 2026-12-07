@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   HttpCode,
+  Get,
   HttpStatus,
   Param,
   ParseUUIDPipe,
@@ -25,6 +26,8 @@ import {
   ApiSetDeliveryAppointment,
   ApiSetPickupAppointment,
   ApiDeliveryChange,
+  ApiListDeliveryChanges,
+  ApiRespondDeliveryWindow,
 } from '../docs/pickup-appointment.swagger';
 import {
   SetDeliveryAppointmentDto,
@@ -32,6 +35,7 @@ import {
   SetPickupAppointmentDto,
   RequestDeliveryChangeDto,
   DecideDeliveryChangeDto,
+  RespondDeliveryWindowDto,
 } from '../dto/pickup-appointment.dto';
 
 @ApiTags('fulfillment-pickup')
@@ -59,6 +63,19 @@ export class PickupAppointmentsController {
       ...body,
       orderId,
       actor: toActorFromUserOrGuest(principal, guest),
+    });
+  }
+
+  @RequirePermissions(PERMISSIONS.DELIVERY_REASSIGN)
+  @Get('admin/orders/:orderId/delivery-change-requests')
+  @ApiListDeliveryChanges()
+  listDeliveryChanges(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ) {
+    return this.client.listDeliveryChanges({
+      orderId,
+      actor: toVerifiedActor(principal),
     });
   }
 
@@ -97,6 +114,28 @@ export class PickupAppointmentsController {
       ...body,
       actor: toActorFromUserOrGuest(principal, guest),
       orderId,
+    });
+  }
+
+  @AllowGuest({ verified: true })
+  @Post('orders/:orderId/delivery-appointment/window-response')
+  @HttpCode(HttpStatus.OK)
+  @ApiRespondDeliveryWindow()
+  async respondDeliveryWindow(
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() body: RespondDeliveryWindowDto,
+  ) {
+    // A write by the order owner, same permission as choosing the delivery date.
+    await this.access.requirePermission(
+      principal,
+      PERMISSIONS.FULFILLMENT_PREFERENCE_UPDATE_OWN,
+    );
+    return this.client.respondDeliveryWindow({
+      ...body,
+      orderId,
+      actor: toActorFromUserOrGuest(principal, guest),
     });
   }
 

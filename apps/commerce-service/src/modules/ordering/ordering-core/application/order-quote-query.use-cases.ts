@@ -7,6 +7,7 @@ import type {
   ListOrderQuotesRequest,
   ListOrderQuotesResponse,
 } from '@app/contracts';
+import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 import { mapQuoteToDetail } from './ordering.mapper';
 import {
   ORDERING_REPOSITORY,
@@ -86,6 +87,7 @@ export class GetOrderFinalConfirmationsUseCase {
   constructor(
     @Inject(ORDERING_REPOSITORY)
     private readonly repository: OrderingRepository,
+    private readonly productionAuthorization: ProductionAuthorizationUseCases,
   ) {}
 
   async execute(
@@ -107,8 +109,13 @@ export class GetOrderFinalConfirmationsUseCase {
       request.orderId,
     );
 
+    const productionBlock = confirmations.some((c) => c.status === 'ACTIVE')
+      ? await this.productionAuthorization.blockedReason(request.orderId)
+      : undefined;
+
     return {
       orderId: request.orderId,
+      productionBlock,
       confirmations: confirmations.map((c) => ({
         id: c.id,
         orderId: c.orderId,

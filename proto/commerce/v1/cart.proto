@@ -125,6 +125,19 @@ message ValidateCheckoutResponse {
   double total_estimated_price = 2;
   string currency = 3;
   repeated CheckoutValidationIssue issues = 4;
+  repeated CheckoutPriceLine price_lines = 5;
+  double delivery_amount = 6;
+  double final_total = 7;
+  bool auto_final_quote_eligible = 8;
+}
+
+message CheckoutPriceLine {
+  string draft_id = 1;
+  string component_type = 2;
+  optional string description = 3;
+  int32 quantity = 4;
+  double unit_amount = 5;
+  double line_amount = 6;
 }
 
 message AbandonCartRequest {

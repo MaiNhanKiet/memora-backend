@@ -16,6 +16,7 @@ import type {
   RejectFinalQuoteResponse,
   UpdateFinalQuoteRequest,
 } from '@app/contracts';
+import { parseRequestId } from '../../../shared/idempotency/request-id';
 import { mapQuoteToDetail } from './ordering.mapper';
 import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 import {
@@ -102,7 +103,10 @@ export class CreateFinalQuoteUseCase {
       );
     }
 
-    const quote = await this.repository.createFinalQuote(request);
+    const quote = await this.repository.createFinalQuote({
+      ...request,
+      requestId: parseRequestId(request.requestId),
+    });
     if (!quote) {
       throw new NotFoundException('Failed to create quote: order not found');
     }
@@ -173,6 +177,7 @@ export class PublishFinalQuoteUseCase {
     const published = await this.repository.publishFinalQuote(
       request.orderId,
       request.quoteId,
+      request.expectedRevision || undefined,
     );
     return mapQuoteToDetail(published);
   }
@@ -215,15 +220,7 @@ export class ConfirmFinalQuoteUseCase {
       );
     }
 
-    if (
-      quote.status === 'ISSUED' &&
-      quote.validUntil &&
-      quote.validUntil < new Date()
-    ) {
-      throw new BadRequestException(
-        'This quote has expired. Please contact our support team for an updated quote.',
-      );
-    }
+    // MF02-BR06: a Final Quote has no date expiry; validUntil is informational only.
 
     const confirmation = await this.repository.confirmFinalQuote(
       request.orderId,
@@ -278,6 +275,7 @@ export class RejectFinalQuoteUseCase {
       request.orderId,
       quote.id,
       request.reason,
+      actorId,
     );
 
     return {

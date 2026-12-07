@@ -9,9 +9,11 @@ import { ConfigService } from '@nestjs/config';
 import { isISO8601, isUUID } from 'class-validator';
 import {
   DELIVERY_FOLLOW_UP_OUTCOMES,
+  DELIVERY_WINDOW_RESPONSES,
   type GetPickupOrderContextResponse,
   type ListDeliveryFollowUpsRequest,
   type RecordDeliveryFollowUpRequest,
+  type RespondDeliveryWindowRequest,
   type SetDeliveryAppointmentRequest,
 } from '@app/contracts';
 import {
@@ -27,6 +29,12 @@ import {
   DELIVERY_APPOINTMENTS,
   type DeliveryAppointmentRepository,
 } from './delivery-appointment.repository';
+import { assertDeliveryWardServed } from '../../delivery-areas/application/delivery-ward-catalog';
+import {
+  DELIVERY_FEASIBILITY,
+  type DeliveryFeasibility,
+} from './delivery-feasibility.port';
+import { assertDeliveryServiceArea } from './delivery-service-area';
 
 const DAY_MS = 86_400_000;
 
@@ -44,6 +52,7 @@ export class DeliveryAppointmentUseCases {
     private readonly config: ConfigService,
     @Inject(DELIVERY_CHANGES)
     private readonly changes: DeliveryChangeRepository,
+    @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
   ) {}
 
   async listFollowUps({
@@ -98,6 +107,40 @@ export class DeliveryAppointmentUseCases {
     });
   }
 
+  /** Customer answer to the D-1 delivery window. Silence counts as agreement, so only an explicit answer is stored. */
+  async respondToWindow(
+    request: RespondDeliveryWindowRequest,
+    ownerIdentityId: string,
+  ) {
+    const note = request.note?.trim();
+    if (
+      !isUUID(request.orderId) ||
+      !isUUID(request.requestId) ||
+      !DELIVERY_WINDOW_RESPONSES.includes(request.response) ||
+      (note?.length ?? 0) > 500
+    )
+      throw new BadRequestException('Invalid delivery window response');
+    const order = await this.orders.getContext(request.orderId.toLowerCase());
+    if (order.ownerIdentityId !== ownerIdentityId.toLowerCase())
+      throw new NotFoundException('Delivery order not found');
+    if (
+      order.fulfillmentMode !== 'DELIVERY' ||
+      order.status !== 'READY_FOR_HANDOVER' ||
+      order.pickupBlocked
+    )
+      throw new ConflictException(
+        'The order is not awaiting a delivery window response',
+      );
+    return this.appointments.recordWindowResponse({
+      orderId: order.orderId,
+      requestId: request.requestId.toLowerCase(),
+      customerIdentityId: order.ownerIdentityId,
+      response: request.response,
+      note: note || undefined,
+      now: new Date(),
+    });
+  }
+
   async status(order: GetPickupOrderContextResponse, now = new Date()) {
     const [{ appointment, readyEmailSentAt, redelivery }, change] =
       await Promise.all([
@@ -128,7 +171,8 @@ export class DeliveryAppointmentUseCases {
       availableDeliveryDates,
       redeliveryId: redelivery?.id,
       redeliveryAmountDue: redelivery?.amountDue,
-      deliveryAddress: change.approved?.address,
+      // An open redelivery carries its own address and pin; otherwise the approved change.
+      deliveryAddress: redelivery?.address ?? change.approved?.address,
       deliveryRecipient: change.approved?.recipient,
       deliveryChange: change.latest,
     };
@@ -144,6 +188,9 @@ export class DeliveryAppointmentUseCases {
       !isUUID(request.requestId) ||
       (request.expectedAppointmentId !== undefined &&
         !isUUID(request.expectedAppointmentId)) ||
+      (request.expectedRedeliveryId !== undefined &&
+        request.expectedRedeliveryId.toLowerCase() !== 'none' &&
+        !isUUID(request.expectedRedeliveryId)) ||
       !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(request.date) ||
       !isISO8601(request.date, { strict: true }) ||
       !Number.isFinite(request.latitude) ||
@@ -199,17 +246,23 @@ export class DeliveryAppointmentUseCases {
         'The requested delivery date is outside the booking window',
       );
     }
+    const address = approved?.address ?? order.deliveryAddress;
+    assertDeliveryWardServed(address.wardCode);
+    const point = { latitude: request.latitude, longitude: request.longitude };
+    // Outside the DB transaction: the OSRM call must not hold the date locks.
+    await assertDeliveryServiceArea(this.routes, point);
     return this.appointments.schedule({
       orderId: order.orderId,
       customerIdentityId,
       date: request.date,
       deadline,
       expectedAppointmentId: request.expectedAppointmentId?.toLowerCase(),
+      expectedRedeliveryId: request.expectedRedeliveryId?.toLowerCase(),
       requestId: request.requestId.toLowerCase(),
-      address: approved?.address ?? order.deliveryAddress,
+      address,
       recipientName: approved?.recipient?.name ?? order.recipientName,
       recipientPhone: approved?.recipient?.phone ?? order.recipientPhone,
-      point: { latitude: request.latitude, longitude: request.longitude },
+      point,
       redeliveryId: redelivery?.id,
       deliveryApprovalId: approved?.approvalId,
     });

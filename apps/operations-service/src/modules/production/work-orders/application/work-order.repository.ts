@@ -22,6 +22,8 @@ import type {
 import type { LockedEngravingAsset } from '../../../personalization/placement/application/engraving-asset.port';
 import type {
   AllocateProductionMaterialsRequest,
+  PreviewProductionMaterialsRequest,
+  ProductionMaterialPreview,
   ConsumeProductionMaterialsRequest,
   ProductionMaterialAllocations,
   WriteOffProductionMaterialsRequest,
@@ -39,6 +41,9 @@ export interface ProductionMaterials {
   allocate(
     request: AllocateProductionMaterialsRequest,
   ): Promise<ProductionMaterialAllocations>;
+  preview(
+    request: PreviewProductionMaterialsRequest,
+  ): Promise<ProductionMaterialPreview>;
   consume(
     request: ConsumeProductionMaterialsRequest,
   ): Promise<ProductionMaterialAllocations>;
@@ -92,6 +97,8 @@ export interface ProductionPreparation {
   attemptId: string;
   routeId: string;
   routeVersion: number;
+  /** Requested Work Order id (the client requestId); set for the primary path only. */
+  workOrderId?: string;
   ring: ProductionOrderRing;
   steps: PlannedStep[];
   readonly claimWork?: {
@@ -208,7 +215,21 @@ export interface WorkOrderRepository {
     routeId: string,
     managerId: string,
     engraving?: PackageEngraving,
+    expectedRouteVersion?: number,
   ): Promise<ProductionPreparation>;
+  /** Read-only twin of `prepare` for an original Work Order: nothing is created. */
+  previewPrepare(
+    orderId: string,
+    confirmationId: string,
+    ring: ProductionOrderRing,
+    routeId: string,
+    engraved: boolean,
+  ): Promise<{
+    lockId: string;
+    routeVersion: number;
+    steps: PlannedStep[];
+    existingWorkOrderId?: string;
+  }>;
   prepareRemake(
     orderId: string,
     confirmationId: string,

@@ -67,6 +67,9 @@ export class IamAdminGrpcController {
       userId: requireUserId(request.userId),
       status: requireStatus(request.status),
       actorUserId: requireUserId(request.actorUserId),
+      ...(request.expectedStatus === undefined
+        ? {}
+        : { expectedStatus: requireStatus(request.expectedStatus) }),
     });
   }
 
@@ -119,6 +122,11 @@ export class IamAdminGrpcController {
         ? {}
         : { reason: optionalText(request.reason, 'Reason', 500) }),
       actorUserId: requireUserId(request.actorUserId),
+      ...(request.expectedAssignmentId === undefined
+        ? {}
+        : {
+            expectedAssignmentId: requireUserId(request.expectedAssignmentId),
+          }),
     });
   }
 

@@ -128,7 +128,13 @@ export class GetTemplateByIdUseCase {
     const template = await this.repository.findTemplateById(templateId);
     if (!template)
       throw new NotFoundException(`Template ${templateId} not found`);
-    return toTemplateResponse(template, this.cdnBaseUrl);
+    const variants = await this.repository.findAllVariantsByTemplateId(
+      template.id,
+    );
+    return {
+      ...toTemplateResponse(template, this.cdnBaseUrl),
+      variants: variants.map((variant) => toVariantResponse(variant)),
+    };
   }
 }
 

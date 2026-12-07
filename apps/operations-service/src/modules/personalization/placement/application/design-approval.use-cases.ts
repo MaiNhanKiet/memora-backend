@@ -10,7 +10,7 @@ import {
   type PlacementRepository,
 } from './placement.repository';
 import {
-  RING_ARTWORK_CHECKSUM,
+  ringArtworkChecksumOf,
   ringWavecodePrefix,
 } from './ring-wavecode.service';
 import {
@@ -89,8 +89,10 @@ export class ApproveDesignUseCase {
     );
     const accepted = source.acceptedVector;
     const matches = ringOwned
-      ? this.support.hashOfRecord(stored, RING_ARTWORK_CHECKSUM) ===
-        placementHash
+      ? this.support.hashOfRecord(
+          stored,
+          ringArtworkChecksumOf(stored.vectorAssetKey),
+        ) === placementHash
       : accepted !== undefined &&
         stored.vectorAssetKey === accepted.key &&
         this.support.hashOfRecord(stored, accepted.checksum) === placementHash;
@@ -139,6 +141,12 @@ export class SubmitDesignForReviewUseCase {
     }
     await this.support.requireConsentAccepted(item);
     const stored = await this.repository.findPlacement(item.versionId);
+    const expected = request.expectedPlacementHash;
+    if (expected !== undefined && expected !== stored?.placementHash) {
+      throw placementErrors.conflict(
+        `${PlacementReason.PLACEMENT_CHANGED}:${stored?.placementHash ?? 'none'}`,
+      );
+    }
     const approved = await this.repository.findLatestApprovalHash(
       item.versionId,
     );

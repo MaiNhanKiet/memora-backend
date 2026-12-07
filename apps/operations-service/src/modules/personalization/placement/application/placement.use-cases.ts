@@ -7,7 +7,10 @@ import type {
   ValidatePlacementResponse,
 } from '@app/contracts';
 import { PlacementReason, placementErrors } from './placement.errors';
-import { RingWavecodeService } from './ring-wavecode.service';
+import {
+  RingWavecodeService,
+  type RenderedRingWavecode,
+} from './ring-wavecode.service';
 import {
   PlacementSupport,
   requireId,
@@ -151,9 +154,10 @@ export class SavePlacementUseCase {
     // The ring's own wavecode is rendered under the (possibly new) version id, before the
     // READY_FOR_REVIEW -> DRAFT transition so a worker failure changes nothing in Commerce.
     const { ownArtwork, ...stored } = placement;
-    const vectorAssetKey = ownArtwork
+    const rendered = ownArtwork
       ? await this.renderRingWavecode(target, source, stored)
-      : source.vector.key;
+      : undefined;
+    const vectorAssetKey = rendered?.key ?? source.vector.key;
 
     if (status !== 'DRAFT') {
       const moved = await this.support.versions.transition({
@@ -172,7 +176,13 @@ export class SavePlacementUseCase {
       vectorAssetKey,
       mappingVersion: context.spec.mappingVersion,
       constraintsHash: context.spec.constraintsHash,
-      placementHash: this.support.hashOf(target, source, context, placement),
+      placementHash: this.support.hashOf(
+        target,
+        source,
+        context,
+        placement,
+        rendered?.checksum,
+      ),
       customerIdentityId: item.customerIdentityId,
     });
     return this.support.toView(target, source, context, saved, status);
@@ -182,7 +192,7 @@ export class SavePlacementUseCase {
     target: ItemContext,
     source: SourceContext,
     placement: { segmentStartMs?: number; waveStyle?: string },
-  ): Promise<string> {
+  ): Promise<RenderedRingWavecode> {
     const facts = source.soundwave;
     if (
       facts?.rawAssetKey === undefined ||

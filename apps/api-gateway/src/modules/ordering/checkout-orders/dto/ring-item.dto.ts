@@ -1,31 +1,28 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  IsArray,
   IsBoolean,
-  IsInt,
   IsNumber,
   IsOptional,
   IsString,
   IsUUID,
-  ValidateNested,
 } from 'class-validator';
 
-export class RingItemGemstoneInputDto {
-  @ApiProperty({ description: 'Gemstone Group UUID' })
-  @IsUUID('4')
-  gemstoneGroupId!: string;
-
-  @ApiProperty({ description: 'Selected Gemstone Option UUID' })
-  @IsUUID('4')
-  gemstoneOptionId!: string;
-
-  @ApiProperty({ description: 'Slot index in ring' })
-  @IsInt()
-  slotNumber!: number;
-}
-
+/**
+ * ORDER-009 body. Gemstones cannot change here: after ordering, a gemstone
+ * change goes through a design change request (MF02-AF02), so this body
+ * carries no gemstoneSelections and a request that sends it is rejected (400).
+ */
 export class UpdateCurrentRingItemVersionBodyDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Optional guard: the current version id as the client last saw it. If the current version is another one, nothing is changed and the response is 409 with message VERSION_CHANGED:<currentVersionId>. Omitted: current behaviour.',
+  })
+  @IsOptional()
+  @IsUUID()
+  expectedVersionId?: string;
+
   @ApiPropertyOptional({
     description: 'Updated target size in scale',
     example: 14.5,
@@ -50,16 +47,6 @@ export class UpdateCurrentRingItemVersionBodyDto {
   @IsOptional()
   @IsBoolean()
   memoryEnabled?: boolean;
-
-  @ApiPropertyOptional({
-    description: 'Updated gemstone selections',
-    type: [RingItemGemstoneInputDto],
-  })
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => RingItemGemstoneInputDto)
-  gemstoneSelections?: RingItemGemstoneInputDto[];
 }
 
 export class RingItemVersionSummaryDto {
@@ -110,7 +97,7 @@ export class UpdateCurrentRingItemVersionResponseDto {
   targetSize!: number;
 }
 
-export class MemoryCardSummaryDto {
+export class RingItemMemoryCardDto {
   @ApiProperty({ example: 'm1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
   id!: string;
 
@@ -178,8 +165,8 @@ export class RingItemDetailResponseDto {
   @ApiPropertyOptional({ type: [RingItemReplacementCertificateDto] })
   replacementCertificates?: RingItemReplacementCertificateDto[];
 
-  @ApiPropertyOptional({ type: MemoryCardSummaryDto })
-  memoryCard?: MemoryCardSummaryDto;
+  @ApiPropertyOptional({ type: RingItemMemoryCardDto })
+  memoryCard?: RingItemMemoryCardDto;
 
   @ApiProperty({ example: '2026-11-14T10:00:00.000Z' })
   createdAt!: string;

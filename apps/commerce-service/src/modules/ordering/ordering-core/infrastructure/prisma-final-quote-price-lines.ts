@@ -49,13 +49,11 @@ export function quoteAmount(value: number | Prisma.Decimal): Prisma.Decimal {
   return amount.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 }
 
-export async function verifyFinalQuoteCatalogLines(
+async function collectExpectedCatalogLines(
   tx: Prisma.TransactionClient,
-  input: readonly FinalQuoteLineInput[],
   rings: readonly RingForQuote[],
-  versions: Record<string, string>,
   at: Date,
-): Promise<FinalQuoteLine[]> {
+): Promise<ExpectedLine[]> {
   const expected: ExpectedLine[] = [];
   for (const ring of rings) {
     const version = ring.version;
@@ -83,6 +81,7 @@ export async function verifyFinalQuoteCatalogLines(
         gemstoneOptionIds,
       },
       at,
+      { allowInactiveTemplate: true },
     );
     expected.push({
       ringItemId: ring.id,
@@ -137,7 +136,37 @@ export async function verifyFinalQuoteCatalogLines(
       });
     }
   }
+  return expected;
+}
 
+/**
+ * The catalog lines the current prices dictate for these ring versions, in the shape a Manager
+ * would submit. The All-NONE checkout uses them so the system issues exactly the lines that
+ * {@link verifyFinalQuoteCatalogLines} accepts.
+ */
+export async function generateFinalQuoteCatalogInput(
+  tx: Prisma.TransactionClient,
+  rings: readonly RingForQuote[],
+  at: Date,
+): Promise<FinalQuoteLineInput[]> {
+  const expected = await collectExpectedCatalogLines(tx, rings, at);
+  return expected.map((line) => ({
+    ringItemId: line.ringItemId,
+    componentType: line.componentType,
+    quantity: 1,
+    unitAmount: line.unitAmount.toNumber(),
+    lineAmount: line.unitAmount.toNumber(),
+  }));
+}
+
+export async function verifyFinalQuoteCatalogLines(
+  tx: Prisma.TransactionClient,
+  input: readonly FinalQuoteLineInput[],
+  rings: readonly RingForQuote[],
+  versions: Record<string, string>,
+  at: Date,
+): Promise<FinalQuoteLine[]> {
+  const expected = await collectExpectedCatalogLines(tx, rings, at);
   const remaining = new Set(expected);
   const verified = input.map((line): FinalQuoteLine => {
     const ringItemId =

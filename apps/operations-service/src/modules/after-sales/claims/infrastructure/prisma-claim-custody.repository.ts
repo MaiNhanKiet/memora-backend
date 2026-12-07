@@ -57,7 +57,31 @@ export class PrismaClaimCustodyRepository implements ClaimCustodyRepository {
       },
     });
     if (!claim) throw new NotFoundException('Claim not found');
+    const decided = claim.claim_events.filter(
+      (event) =>
+        event.event_type === 'MANAGER_DECISION' &&
+        typeof objectData(event.metadata_json)?.decisionVersion === 'number',
+    );
+    const latestDecision = decided[decided.length - 1];
+    const latestData = objectData(latestDecision?.metadata_json);
+    const proposedDecision = text(latestData?.proposedDecision);
+    const currentProposal =
+      latestDecision &&
+      latestData?.proposal === true &&
+      proposedDecision &&
+      latestDecision.actor_user_id
+        ? {
+            decision: proposedDecision,
+            decisionVersion: latestData.decisionVersion as number,
+            evidenceRevision: claim.claim_events.filter(
+              (event) => event.event_type === 'EVIDENCE_ADDED',
+            ).length,
+            proposedBy: latestDecision.actor_user_id,
+            proposedAt: latestDecision.occurred_at.toISOString(),
+          }
+        : undefined;
     return {
+      currentProposal,
       claim: {
         claimId: claim.id,
         claimNo: claim.claim_no,

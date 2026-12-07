@@ -186,4 +186,11 @@ export class MemoryCardDetailDto extends MemoryCardSummaryDto {
 
   @ApiProperty({ description: 'Người gọi có phải chủ sở hữu thẻ không' })
   isOwner!: boolean;
+
+  @ApiPropertyOptional({
+    enum: ['WAITING_HANDOVER', 'ACTIVE', 'FAILED'],
+    description:
+      'Derived from the card and the sale handover. WAITING_HANDOVER: PENDING and the order is not handed over yet. ACTIVE: card active. FAILED: handover done but the card is still PENDING (activation ended with a reason such as MEMORY_NOT_ENABLED). Absent when the handover cannot be verified at the moment.',
+  })
+  activationState?: string;
 }

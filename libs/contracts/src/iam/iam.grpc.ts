@@ -282,6 +282,7 @@ export interface UpdateUserStatusRequest {
   userId: string;
   status: string;
   actorUserId: string;
+  expectedStatus?: string;
 }
 
 export interface UpdateUserStatusResponse {
@@ -362,6 +363,7 @@ export interface RevokeUserRoleRequest {
   roleCode: string;
   reason?: string;
   actorUserId: string;
+  expectedAssignmentId?: string;
 }
 
 export interface RevokeUserRoleResponse {

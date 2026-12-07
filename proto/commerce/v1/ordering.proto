@@ -52,6 +52,8 @@ service OrderingService {
   rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
   rpc RequestOrderCancellation (RequestOrderCancellationRequest) returns (OrderCancellationSummary);
   rpc DecideOrderCancellation (DecideOrderCancellationRequest) returns (OrderCancellationSummary);
+  rpc GetOrderCancellation (GetOrderCancellationRequest) returns (OrderCancellationDetail);
+  rpc RecordStoreCashPayment (RecordStoreCashPaymentRequest) returns (StoreCashPaymentResponse);
   rpc CreateFinalQuote (CreateFinalQuoteRequest) returns (FullQuoteDetail);
   rpc UpdateFinalQuote (UpdateFinalQuoteRequest) returns (FullQuoteDetail);
   rpc PublishFinalQuote (PublishFinalQuoteRequest) returns (FullQuoteDetail);
@@ -112,6 +114,7 @@ message OrderDeliveryAddress {
   string city = 2;
   optional string ward = 3;
   optional string district = 4;
+  optional string ward_code = 5;
 }
 
 message GetOrderDeliveryContextResponse {
@@ -244,6 +247,19 @@ message CreateOrderRequest {
   OrderPreP1Acknowledgement pre_p1_acknowledgement = 9;
   // Session bound to the verified guest credential by IAM, forwarded by Gateway.
   optional string checkout_guest_session_id = 10;
+  // Optional idempotency key (UUID); it also becomes the order id.
+  optional string request_id = 11;
+  // Optional optimistic check: each listed draft must still have this updated_at.
+  repeated ExpectedOrderDraft expected_drafts = 12;
+  // All-NONE only: issue and confirm the Final Quote at checkout.
+  optional bool confirm_final_quote = 13;
+  // Required with confirm_final_quote: the total the customer saw.
+  optional double expected_total = 14;
+}
+
+message ExpectedOrderDraft {
+  string draft_id = 1;
+  string updated_at = 2;
 }
 
 message CreateOrderResponse {
@@ -257,6 +273,11 @@ message CreateOrderResponse {
   string currency = 8;
   string created_at = 9;
   repeated RingItemSummary items = 10;
+  optional string final_quote_id = 11;
+  optional string final_confirmation_id = 12;
+  // CONFIRMED or PENDING_MANAGER; absent unless confirm_final_quote applied.
+  optional string final_quote_status = 13;
+  optional string final_quote_reason = 14;
 }
 
 message ListOrdersRequest {
@@ -571,6 +592,7 @@ message UpdateCurrentRingItemVersionRequest {
   string change_reason = 5;
   bool memory_enabled = 6;
   repeated RingItemGemstoneInput gemstone_selections = 7;
+  optional string expected_version_id = 8;
 }
 
 message UpdateCurrentRingItemVersionResponse {
@@ -626,6 +648,17 @@ message FullQuoteDetail {
   string valid_until = 13;
   string issued_at = 14;
   string accepted_at = 15;
+  // Content fingerprint of the quote; send it back as expected_revision.
+  string revision = 16;
+  // Final Quote rejected by the customer (G06.3b); empty otherwise.
+  string rejection_reason = 17;
+  string rejected_at = 18;
+  string rejected_by_customer_identity_id = 19;
+  // Service quote money position, only on the current claim service quote (G11.4a).
+  optional double paid_amount = 20;
+  optional double carried_over_amount = 21;
+  optional double amount_due = 22;
+  optional double pending_refund_amount = 23;
 }
 
 message ListOrderQuotesResponse {
@@ -674,6 +707,8 @@ message CreateFinalQuoteRequest {
   string valid_until = 7;
   string staff_user_id = 8;
   repeated QuoteLineItemInput items = 9;
+  // Optional idempotency key (UUID); it also becomes the quote id.
+  optional string request_id = 10;
 }
 
 message UpdateQuoteLineItemInput {
@@ -697,12 +732,14 @@ message UpdateFinalQuoteRequest {
   string valid_until = 7;
   string staff_user_id = 8;
   repeated UpdateQuoteLineItemInput items = 9;
+  optional string expected_revision = 10;
 }
 
 message PublishFinalQuoteRequest {
   string order_id = 1;
   string quote_id = 2;
   string staff_user_id = 3;
+  optional string expected_revision = 4;
 }
 
 message GetOrderQuoteByIdRequest {
@@ -772,6 +809,14 @@ message FinalConfirmationDetail {
 message GetOrderFinalConfirmationsResponse {
   string order_id = 1;
   repeated FinalConfirmationDetail confirmations = 2;
+  // Set while an All-NONE order is confirmed but its Production Lock is not created yet (G06.3a).
+  optional ProductionBlock production_block = 3;
+}
+
+message ProductionBlock {
+  // CONFLICT: a business precondition failed. RETRYING: preconditions hold, the lock is still pending.
+  string reason = 1;
+  string code = 2;
 }
 
 // -----------------------------------------------------------------------------
@@ -1000,6 +1045,8 @@ message CreateOrderPaymentLinkRequest {
   memora.common.v1.VerifiedActor actor = 5;
   optional string expected_quote_id = 6;
   optional string delivery_id = 7;
+  // Optional guard: the amount due the client displayed (VND).
+  optional double expected_amount_due = 8;
 }
 
 message PaymentLinkResponse {
@@ -1043,6 +1090,8 @@ message CreateClaimPaymentLinkRequest {
   string cancel_url = 3;
   memora.common.v1.VerifiedActor actor = 4;
   string expected_quote_id = 5;
+  // Optional guard: the amount due the client displayed (VND).
+  optional double expected_amount_due = 6;
 }
 
 
@@ -1077,6 +1126,42 @@ message OrderCancellationSummary {
   optional double payment_credit = 10;
   optional double deduction_amount = 11;
   optional double refund_amount = 12;
+}
+
+message GetOrderCancellationRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+}
+
+// Staff read of a cancellation request (G07).
+message OrderCancellationDetail {
+  OrderCancellationSummary summary = 1;
+  // AWAITING_DECISION, STOPPING_PRODUCTION, AWAITING_REFUND or DONE.
+  string step = 2;
+  optional double approved_cost = 3;
+  optional string last_error = 4;
+  optional string last_error_at = 5;
+}
+
+// G10.2: Store cash for an All-NONE PICKUP order.
+message RecordStoreCashPaymentRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  double amount = 4;
+  optional string note = 5;
+}
+
+message StoreCashPaymentResponse {
+  string transaction_id = 1;
+  string order_id = 2;
+  string payment_stage = 3;
+  double amount = 4;
+  string currency = 5;
+  string status = 6;
+  string completed_at = 7;
+  double amount_due_after = 8;
 }
 
 message ManageClaimServiceQuoteRequest {

@@ -1,7 +1,6 @@
 import { applyDecorators } from '@nestjs/common';
 import {
   ApiBearerAuth,
-  ApiHeader,
   ApiOperation,
   ApiParam,
   ApiProduces,
@@ -18,11 +17,6 @@ import {
 import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
 
 const bearer = ApiBearerAuth('bearer');
-const guestSessionHeader = ApiHeader({
-  name: 'x-guest-session-id',
-  description: 'Anonymous guest session UUID',
-  required: false,
-});
 const unauthorized = ApiResponse({
   status: 401,
   description: 'Missing or invalid access token',
@@ -65,7 +59,7 @@ export function ApiCreateOrderPaymentLink() {
     ApiResponse({
       status: 409,
       description:
-        'The quote has changed, or a previous payment attempt is still active',
+        'The quote has changed, or a previous payment attempt is still active. With expectedAmountDue: message AMOUNT_DUE_CHANGED:<currentAmountDue> when the amount due differs.',
     }),
     unauthorized,
     forbidden('Caller lacks the required permission or ownership'),
@@ -76,7 +70,6 @@ export function ApiCreateOrderPaymentLink() {
 export function ApiListOrderPaymentsDocs() {
   return applyDecorators(
     ApiAllowGuest({ verified: true }),
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-017] List Order Payment Transactions',
       description:
@@ -97,7 +90,6 @@ export function ApiListOrderPaymentsDocs() {
 export function ApiGetOrderPaymentByIdDocs() {
   return applyDecorators(
     ApiAllowGuest({ verified: true }),
-    guestSessionHeader,
     ApiOperation({
       summary: '[ORDER-018] Get Payment Transaction Attempt Details',
       description:
@@ -210,7 +202,6 @@ export function ApiProcessPayosWebhook() {
 export function ApiPaymentSseStreamDocs() {
   return applyDecorators(
     bearer,
-    guestSessionHeader,
     ApiProduces('text/event-stream'),
     ApiOperation({
       summary:

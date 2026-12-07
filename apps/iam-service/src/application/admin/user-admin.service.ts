@@ -70,8 +70,13 @@ export class UserAdminService {
     userId: string;
     status: string;
     actorUserId: string;
+    expectedStatus?: string;
   }): Promise<UpdateUserStatusResponse> {
     const nextStatus = parseRequiredUserStatus(input.status);
+    const expectedStatus =
+      input.expectedStatus === undefined
+        ? undefined
+        : parseRequiredUserStatus(input.expectedStatus);
     const user = await this.users.findById(input.userId);
     if (user === null) {
       throw new NotFoundException('User not found');
@@ -93,10 +98,27 @@ export class UserAdminService {
         if (current.status === nextStatus) {
           return;
         }
-        await tx.user.update({
-          where: { id: current.id },
-          data: { status: nextStatus },
-        });
+        if (expectedStatus !== undefined) {
+          // Compare-and-set in the same transaction as the audit event.
+          const changed = await tx.user.updateMany({
+            where: { id: current.id, status: expectedStatus },
+            data: { status: nextStatus },
+          });
+          if (changed.count !== 1) {
+            const latest = await tx.user.findUnique({
+              where: { id: current.id },
+              select: { status: true },
+            });
+            throw new ConflictException(
+              `STATUS_CHANGED:${latest?.status ?? current.status}`,
+            );
+          }
+        } else {
+          await tx.user.update({
+            where: { id: current.id },
+            data: { status: nextStatus },
+          });
+        }
         await tx.securityAuditEvent.create({
           data: securityAuditData({
             userId: current.id,

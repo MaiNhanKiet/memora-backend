@@ -109,6 +109,15 @@ export class SubmitDesignRequestDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   ringItemVersionId!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Optional guard: the placementHash the customer approved. If the stored placement is different, nothing is submitted and the response is 409 with message PLACEMENT_CHANGED:<currentHash> (PLACEMENT_CHANGED:none when no placement is stored). Omitted: current behaviour.',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[0-9a-f]{64}$/)
+  expectedPlacementHash?: string;
 }
 
 export class PlacementSurfaceResponseDto {

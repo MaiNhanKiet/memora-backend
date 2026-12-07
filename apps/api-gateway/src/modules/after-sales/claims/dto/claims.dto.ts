@@ -23,11 +23,11 @@ import {
   CLAIM_EVIDENCE_MAX_BYTES,
   CLAIM_EVIDENCE_MAX_UPLOADS,
   CLAIM_STATUSES,
-  CLAIM_TRIAGE_STATUSES,
+  CLAIM_QUEUE_FILTER_STATUSES,
   PHYSICAL_CLAIM_TYPES,
   type ClaimEvidenceContentType,
   type ClaimStatus,
-  type ClaimTriageStatus,
+  type ClaimQueueFilterStatus,
   type PhysicalClaimType,
 } from '@app/contracts';
 
@@ -161,10 +161,14 @@ export class ListOwnClaimsQueryDto extends ClaimPageQueryDto {
 }
 
 export class ListClaimQueueQueryDto extends ClaimPageQueryDto {
-  @ApiPropertyOptional({ enum: CLAIM_TRIAGE_STATUSES })
+  @ApiPropertyOptional({
+    enum: CLAIM_QUEUE_FILTER_STATUSES,
+    description:
+      'Without it the list shows the triage queue statuses only; pass RESOLUTION_IN_PROGRESS or READY_FOR_RETURN to see claims already past triage',
+  })
   @ValidateIf((_dto, value: unknown) => value !== undefined)
-  @IsIn(CLAIM_TRIAGE_STATUSES)
-  status?: ClaimTriageStatus;
+  @IsIn(CLAIM_QUEUE_FILTER_STATUSES)
+  status?: ClaimQueueFilterStatus;
 
   @ApiPropertyOptional({ enum: PHYSICAL_CLAIM_TYPES })
   @ValidateIf((_dto, value: unknown) => value !== undefined)
@@ -716,6 +720,27 @@ class ClaimHandoverTimelineEntryDto {
   completedAt!: string;
 }
 
+class ClaimCurrentProposalDto {
+  @ApiProperty({ description: 'The decision the second manager would confirm' })
+  decision!: string;
+
+  @ApiProperty({
+    description: 'Send as expectedDecisionVersion when confirming',
+  })
+  decisionVersion!: number;
+
+  @ApiProperty({
+    description: 'Send as expectedEvidenceRevision when confirming',
+  })
+  evidenceRevision!: number;
+
+  @ApiProperty({ format: 'uuid' })
+  proposedBy!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  proposedAt!: string;
+}
+
 export class ClaimTimelineDto {
   @ApiProperty({ type: ClaimSummaryDto })
   claim!: ClaimSummaryDto;
@@ -737,6 +762,12 @@ export class ClaimTimelineDto {
 
   @ApiProperty({ type: [ClaimHandoverTimelineEntryDto] })
   handovers!: ClaimHandoverTimelineEntryDto[];
+
+  @ApiPropertyOptional({
+    type: ClaimCurrentProposalDto,
+    description: 'Present only while a proposal awaits a second manager',
+  })
+  currentProposal?: ClaimCurrentProposalDto;
 }
 
 export class AuthorizeClaimRefundDto {
@@ -794,6 +825,26 @@ export class ClaimHandbackSessionDto {
 
   @ApiProperty({ format: 'date-time' })
   expiresAt!: string;
+}
+
+export class StaffClaimHandbackSessionDto {
+  @ApiProperty({ format: 'uuid' })
+  sessionId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  claimId!: string;
+
+  @ApiProperty({ enum: ['CREATED', 'VERIFIED', 'COMPLETED', 'EXPIRED'] })
+  status!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  verifiedAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  completedAt?: string;
 }
 
 export class CloseClaimDto {

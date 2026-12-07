@@ -16,6 +16,7 @@ import {
   CancelledClaimDto,
   ClaimHandbackSessionDto,
   OwnClaimHandbackSessionDto,
+  StaffClaimHandbackSessionDto,
   ClosedClaimDto,
   ClaimEligibilityDto,
   ClaimEvidenceReceiptDto,
@@ -208,7 +209,7 @@ export const ApiDecideClaim = () =>
     {
       resource: true,
       conflict:
-        'The claim is outside manager decision, or expectedDecisionVersion is stale, or the decision rule failed: ' +
+        'The claim is outside manager decision, or expectedDecisionVersion is stale, or CLAIM_EVIDENCE_CHANGED:<currentRevision> (the customer added evidence after expectedEvidenceRevision was read), or the decision rule failed: ' +
         'warranty not valid when the claim was submitted (APPROVE_WARRANTY); a return after the 7 day window needs an approved warranty resolution with Store custody (APPROVE_RETURN); ' +
         'NEED_MORE_INFO accepts only REJECT until the customer adds evidence; a proposal needs a different manager to CONFIRM_PROPOSAL; ' +
         'REJECT needs the service quote, any pending refund and jeweler custody resolved first; ' +
@@ -218,7 +219,7 @@ export const ApiDecideClaim = () =>
         'APPROVE_WARRANTY, APPROVE_PLAN_MAINTENANCE, APPROVE_PAID_MAINTENANCE (serviceCode STANDARD_POLISHING, RESIZE with requestedSize, STONE_SETTING_REPAIR, or a custom code with amount), ' +
         'APPROVE_RETURN (recorded as RETURN_APPROVED before the ring is received), APPROVE_SERVICE_REFUND (needs refundTransactionId), APPROVE_REWORK, APPROVE_REMAKE (needs certifiedStoneDecisions), APPROVE_SCRAP, ' +
         'REJECT (terminal) and CONFIRM_PROPOSAL. APPROVE_RETURN, APPROVE_SERVICE_REFUND, APPROVE_REMAKE and APPROVE_SCRAP are first recorded as a proposal and a second manager confirms it. ' +
-        'reason is always required. Send the decisionVersion of the last response as expectedDecisionVersion (0 for the first). Repeating a requestId returns the first result.',
+        'reason is always required. Send the decisionVersion of the last response as expectedDecisionVersion (0 for the first) and the evidenceRevision of the claim detail as expectedEvidenceRevision (required for every decision). Repeating a requestId returns the first result.',
     },
   );
 
@@ -352,6 +353,18 @@ export const ApiCreateClaimHandbackSession = () =>
         'the verify and complete routes (FULFI-003 and FULFI-004, ringItemIds = the claim ring) handle this session type. ' +
         'Completing creates a RING_ITEM handover record, a RETURNED_TO_CUSTOMER custody event, and never touches the sales order. ' +
         'An active session of the claim is returned again.',
+    },
+  );
+export const ApiGetClaimHandbackSession = () =>
+  claimDocs(
+    '[AFTER-024] Staff read of the latest handback session of a claim',
+    StaffClaimHandbackSessionDto,
+    200,
+    {
+      resource: true,
+      description:
+        'Needs PICKUP_HANDOVER. Returns the latest session in any status (CREATED, VERIFIED, COMPLETED or EXPIRED) with expiresAt, verifiedAt and completedAt. ' +
+        'Never returns the QR token. 404 when the claim has no handback session.',
     },
   );
 export const ApiCloseClaim = () =>

@@ -44,6 +44,7 @@ export interface ReceiveRingBlankStockRequest {
   locationCode?: string;
   receivedAt?: string;
   performedByUserId?: string;
+  requestId?: string;
 }
 
 // INVEN-003: List Gemstone Batches
@@ -69,6 +70,7 @@ export interface ReceiveGemstoneBatchRequest {
   locationCode?: string;
   receivedAt?: string;
   performedByUserId?: string;
+  requestId?: string;
 }
 
 // INVEN-005 & INVEN-006: Certified Gemstones
@@ -118,6 +120,7 @@ export interface CreateCertifiedGemstoneRequest {
   purchaseCost?: number;
   locationCode?: string;
   performedByUserId?: string;
+  requestId?: string;
 }
 
 // INVEN-012: Inventory Movements (Audit Ledger)
@@ -158,6 +161,8 @@ export interface AdjustInventoryRequest {
   reason: string;
   metadataJson?: string;
   performedByUserId?: string;
+  requestId?: string;
+  expectedQuantity?: number;
 }
 
 // -----------------------------------------------------------------------------
@@ -222,11 +227,43 @@ export interface ExtendCertifiedGemstoneReservationResponse {
   maximumExpiresAt: string;
 }
 
+export interface PreviewProductionMaterialsRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+}
+
+export interface ProductionMaterialPreviewLot {
+  stockLotId: string;
+  stockCode: string;
+  kind: string;
+  quantity: number;
+}
+
+export interface ProductionMaterialShortage {
+  kind: string;
+  referenceId: string;
+  missing: number;
+}
+
+/** G08.1a. Read-only preview of the lots that allocation would pick now. */
+export interface ProductionMaterialPreview {
+  lots: ProductionMaterialPreviewLot[];
+  certifiedGemstoneIds: string[];
+  shortages: ProductionMaterialShortage[];
+  certifiedReady: boolean;
+}
+
 export interface InventoryServiceClient {
   extendCertifiedGemstoneReservation(
     request: ExtendCertifiedGemstoneReservationRequest,
     metadata?: Metadata,
   ): Observable<ExtendCertifiedGemstoneReservationResponse>;
+  previewProductionMaterials(
+    request: PreviewProductionMaterialsRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionMaterialPreview>;
   allocateProductionMaterials(
     request: AllocateProductionMaterialsRequest,
     metadata?: Metadata,
@@ -405,6 +442,9 @@ export interface InventoryServiceHandler {
   extendCertifiedGemstoneReservation(
     request: ExtendCertifiedGemstoneReservationRequest,
   ): Promise<ExtendCertifiedGemstoneReservationResponse>;
+  previewProductionMaterials(
+    request: PreviewProductionMaterialsRequest,
+  ): Promise<ProductionMaterialPreview>;
   allocateProductionMaterials(
     request: AllocateProductionMaterialsRequest,
   ): Promise<ProductionMaterialAllocations>;

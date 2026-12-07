@@ -26,6 +26,16 @@ export class UserRoleAdminService {
     private readonly prisma: PrismaService,
   ) {}
 
+  private async assertActorCanManage(actorUserId: string, roleCode: string) {
+    if (roleCode !== 'ADMIN') return;
+    const open =
+      await this.userRoles.findOpenAssignmentsWithRoleByUserId(actorUserId);
+    this.policy.assertCanManageRole(
+      roleCode,
+      open.filter(({ role }) => role.isActive).map(({ role }) => role.code),
+    );
+  }
+
   async listUserRoles(userId: string): Promise<ListUserRolesResponse> {
     const user = await this.users.findById(userId);
     if (user === null) {
@@ -48,6 +58,8 @@ export class UserRoleAdminService {
     roleCode: string;
     assignedByUserId: string;
   }): Promise<AssignUserRoleResponse> {
+    this.policy.assertRoleIsManual(input.roleCode);
+    await this.assertActorCanManage(input.assignedByUserId, input.roleCode);
     const user = await this.users.findById(input.userId);
     if (user === null) {
       throw new NotFoundException('User not found');
@@ -88,12 +100,11 @@ export class UserRoleAdminService {
     roleCode: string;
     reason?: string;
     actorUserId: string;
+    expectedAssignmentId?: string;
   }): Promise<RevokeUserRoleResponse> {
-    this.policy.assertNotSelfAdminRevoke(
-      input.actorUserId,
-      input.userId,
-      input.roleCode,
-    );
+    this.policy.assertRoleIsManual(input.roleCode);
+    this.policy.assertNotSelfRevoke(input.actorUserId, input.userId);
+    await this.assertActorCanManage(input.actorUserId, input.roleCode);
     const user = await this.users.findById(input.userId);
     if (user === null) {
       throw new NotFoundException('User not found');
@@ -108,6 +119,12 @@ export class UserRoleAdminService {
     );
     if (assignment === null) {
       throw new ConflictException('No active role assignment');
+    }
+    if (
+      input.expectedAssignmentId !== undefined &&
+      input.expectedAssignmentId.toLowerCase() !== assignment.id
+    ) {
+      throw new ConflictException(`ASSIGNMENT_CHANGED:${assignment.id}`);
     }
 
     const revoked = await this.prisma.$transaction(async (tx) => {

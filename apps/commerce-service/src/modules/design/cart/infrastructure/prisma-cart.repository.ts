@@ -478,12 +478,38 @@ export class PrismaCartRepository implements CartRepository {
     return { draft, expiresAt: row.expires_at };
   }
 
+  async findRedeemedDesignCodeDraft(
+    codeHash: string,
+    actor: CartActor,
+  ): Promise<CartDraftRecord | undefined> {
+    const code = await this.prisma.design_codes.findUnique({
+      where: { code_hash: codeHash },
+      select: { status: true, redeemed_into_draft_id: true },
+    });
+    if (code?.status !== 'USED' || !code.redeemed_into_draft_id) {
+      return undefined;
+    }
+    const row = await this.prisma.ring_design_drafts.findFirst({
+      where: {
+        id: code.redeemed_into_draft_id,
+        status: 'IN_CART',
+        ...(actor.userId
+          ? { owner_user_id: actor.userId }
+          : { guest_session_id: actor.guestSessionId ?? null }),
+        carts: { status: 'ACTIVE' },
+      },
+      include: { carts: true, template_variants: VARIANT_INCLUDE },
+    });
+    return row ? toDraftRecord(row) : undefined;
+  }
+
   async redeemDesignCode(
     codeHash: string,
     source: CartDraftRecord,
     cart: CartRecord,
     actor: CartActor,
     selections: GemstoneSelectionItem[],
+    expectedPrice?: number,
   ): Promise<CartDraftRecord> {
     if (!source.cartId)
       throw new NotFoundException('Design code is unavailable');
@@ -508,6 +534,11 @@ export class PrismaCartRepository implements CartRepository {
       if (!code) throw new NotFoundException('Design code is unavailable');
 
       const price = await priceDraftAt(tx, source, selections, new Date());
+      if (expectedPrice !== undefined && expectedPrice !== price.total) {
+        // Thrown before the copy is inserted and before the code is marked
+        // USED, so the transaction leaves the code ACTIVE.
+        throw new ConflictException(`PRICE_CHANGED:${price.total}`);
+      }
       const draft = await insertDraft(tx, {
         cartId: cart.id,
         ownerUserId: actor.userId,

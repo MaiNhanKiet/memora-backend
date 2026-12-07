@@ -297,6 +297,8 @@ message UpdateUserStatusRequest {
   string user_id = 1;
   string status = 2;
   string actor_user_id = 3;
+  // Optional guard: the status the client saw before this change.
+  optional string expected_status = 4;
 }
 
 message UpdateUserStatusResponse {
@@ -377,6 +379,8 @@ message RevokeUserRoleRequest {
   string role_code = 2;
   optional string reason = 3;
   string actor_user_id = 4;
+  // Optional guard: revoke only this assignment (from the user's role list).
+  optional string expected_assignment_id = 5;
 }
 
 message RevokeUserRoleResponse {

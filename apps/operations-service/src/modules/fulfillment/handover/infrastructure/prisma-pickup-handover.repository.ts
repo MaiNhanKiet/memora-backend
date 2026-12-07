@@ -13,6 +13,7 @@ import type {
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
   PickupHandoverRepository,
+  PickupQrOtpReissue,
   PickupReceipt,
   PickupSession,
 } from '../application/pickup-handover.repository';
@@ -39,6 +40,7 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
     recipientName: string,
     expectedSessionId?: string,
     reason?: string,
+    otpReissue?: PickupQrOtpReissue,
   ): Promise<PickupSession> {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrder(tx, session.orderId);
@@ -96,11 +98,50 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
             payload_json: {
               previousSessionId: expectedSessionId,
               reason: reason ?? null,
+              ...(otpReissue && {
+                requestId: otpReissue.requestId,
+                challengeId: otpReissue.challengeId,
+                sessionId: row.id,
+              }),
             },
           },
         });
       return this.toSession(row);
     });
+  }
+
+  async findReissued(
+    orderId: string,
+    requestId: string,
+    expectedSessionId: string,
+    challengeId: string,
+  ): Promise<PickupSession | undefined> {
+    const prior = await this.prisma.fulfillment_events.findFirst({
+      where: {
+        order_id: orderId,
+        event_type: 'PICKUP_QR_REISSUED',
+        payload_json: { path: ['requestId'], equals: requestId },
+      },
+    });
+    if (!prior) return undefined;
+    const payload = prior.payload_json;
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      Array.isArray(payload) ||
+      payload.previousSessionId !== expectedSessionId ||
+      payload.challengeId !== challengeId ||
+      typeof payload.sessionId !== 'string'
+    )
+      throw new ConflictException(
+        'The same QR reissue request has different data',
+      );
+    const current = await this.prisma.handover_sessions.findFirst({
+      where: { ...pickupSession, id: payload.sessionId, order_id: orderId },
+    });
+    if (!current)
+      throw new ConflictException('The pickup QR has changed again');
+    return this.toSession(current);
   }
 
   async getSession(sessionId: string): Promise<PickupSession> {
@@ -109,6 +150,16 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
     });
     if (!row) throw new NotFoundException('Pickup session not found');
     return this.toSession(row);
+  }
+
+  async getSessionReceipt(sessionId: string) {
+    const record = await this.prisma.handover_records.findFirst({
+      where: { ...pickupRecord, handover_session_id: sessionId },
+      select: { id: true, completed_at: true },
+    });
+    return record
+      ? { id: record.id, completedAt: record.completed_at }
+      : undefined;
   }
 
   async isRecoveryPending(orderId: string) {

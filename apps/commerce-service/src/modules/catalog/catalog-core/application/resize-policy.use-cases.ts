@@ -4,7 +4,7 @@ import type {
   ResizePoliciesResponse,
   UpdateResizePoliciesRequest,
 } from '@app/contracts';
-import { toResizePolicyItem } from './catalog.mapper';
+import { parseExpectedUpdatedAt, toResizePolicyItem } from './catalog.mapper';
 import {
   CATALOG_REPOSITORY,
   type CatalogRepository,
@@ -76,6 +76,13 @@ export class UpdateResizePoliciesUseCase {
         : {}),
       ...(request.maxSafeEngravingDepthMm !== undefined
         ? { maxSafeEngravingDepthMm: request.maxSafeEngravingDepthMm }
+        : {}),
+      ...(request.expectedUpdatedAt
+        ? {
+            expectedUpdatedAt: parseExpectedUpdatedAt(
+              request.expectedUpdatedAt,
+            ),
+          }
         : {}),
     });
 

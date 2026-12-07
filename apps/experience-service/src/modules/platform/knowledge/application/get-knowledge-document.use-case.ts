@@ -18,7 +18,10 @@ import {
 } from './knowledge-object-storage.port';
 import { presignKnowledgeSource } from './knowledge-source-url';
 
-/** KNOW-004. `sourceUrl` is a presigned GET (300 s) and a credential: never logged. */
+/**
+ * KNOW-004. `sourceUrl` is a presigned GET (300 s) and a credential: never logged. When
+ * signing fails the document is still returned and `sourceUrl` is omitted.
+ */
 @Injectable()
 export class GetKnowledgeDocumentUseCase {
   private readonly logger = new Logger(GetKnowledgeDocumentUseCase.name);
@@ -40,7 +43,9 @@ export class GetKnowledgeDocumentUseCase {
     if (document === undefined) {
       throw knowledgeErrors.notFound(KnowledgeReason.DOCUMENT_NOT_FOUND);
     }
-    let sourceUrl: string;
+    // A storage failure must not hide the document itself: the detail is returned without
+    // sourceUrl (the client can retry the read for a fresh link).
+    let sourceUrl: string | undefined;
     try {
       sourceUrl = await presignKnowledgeSource(
         this.storage,
@@ -51,7 +56,6 @@ export class GetKnowledgeDocumentUseCase {
       this.logger.error(
         `Presign failed: ${error instanceof Error ? error.name : 'unknown error'}`,
       );
-      throw knowledgeErrors.unavailable(KnowledgeReason.STORAGE_UNAVAILABLE);
     }
     return toKnowledgeDocument(document, sourceUrl);
   }

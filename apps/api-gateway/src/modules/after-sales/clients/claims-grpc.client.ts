@@ -178,6 +178,12 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
     return this.unary((metadata) => this.service.closeClaim(request, metadata));
   }
 
+  getHandbackSession(request: ClaimActorRequest) {
+    return this.unary((metadata) =>
+      this.service.getClaimHandbackSession(request, metadata),
+    );
+  }
+
   getOwnHandbackSession(request: ClaimActorRequest) {
     return this.unary((metadata) =>
       this.service.getOwnClaimHandbackSession(request, metadata),

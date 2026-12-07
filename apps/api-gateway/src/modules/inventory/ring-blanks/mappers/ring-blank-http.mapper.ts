@@ -23,6 +23,7 @@ export function toReceiveRingBlankStockGrpcRequest(
   userId?: string,
 ): ReceiveRingBlankStockRequest {
   return {
+    ...(body.requestId ? { requestId: body.requestId } : {}),
     templateVariantId: body.templateVariantId,
     lotCode: body.lotCode,
     supplierRef: body.supplierRef,

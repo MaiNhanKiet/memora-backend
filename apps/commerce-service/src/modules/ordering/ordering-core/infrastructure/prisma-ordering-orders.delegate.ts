@@ -19,6 +19,7 @@ import {
 import { releaseOrderStockLotAllocations } from '../../../inventory/inventory-core/infrastructure/prisma-stock-lot-allocations';
 import { estimatePriceInTransaction } from '../../../pricing/pricing-core/infrastructure/prisma-pricing.repository';
 import type {
+  CreatedOrderReplayRecord,
   CreateOrderTransactionInput,
   CreateOrderTransactionResult,
   OrderingDetailRecord,
@@ -26,6 +27,7 @@ import type {
   OrderingListItemRecord,
   OrderingPersonalizationContextRecord,
 } from '../application/ordering.repository';
+import { issueAllNoneFinalQuoteInTransaction } from './prisma-ordering-quotes.delegate';
 import {
   assertOrderCancellable,
   assertValidOrderStatusTransition,
@@ -196,6 +198,102 @@ export class PrismaOrderingOrdersDelegate {
     }));
   }
 
+  async findCreatedOrderByRequestId(
+    requestId: string,
+  ): Promise<CreatedOrderReplayRecord | undefined> {
+    const order = await this.prisma.orders.findUnique({
+      where: { id: requestId },
+      include: {
+        ring_items: {
+          orderBy: { item_no: 'asc' },
+          include: {
+            ring_item_versions_ring_item_versions_ring_item_idToring_items: {
+              where: { version_no: 1 },
+              include: {
+                template_variants: {
+                  include: {
+                    materials: { select: { name: true } },
+                    ring_templates: { select: { code: true, name: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+        quotes_quotes_order_idToorders: {
+          where: { quote_type: 'PROVISIONAL', version_no: 1 },
+          select: { total_amount: true },
+        },
+      },
+    });
+    if (!order) return undefined;
+    const confirmation = await this.prisma.final_confirmations.findFirst({
+      where: {
+        order_id: order.id,
+        status: 'ACTIVE',
+        quotes: { quote_type: 'FINAL', status: 'ACCEPTED' },
+      },
+      orderBy: { confirmed_at: 'desc' },
+      select: { id: true, quote_id: true },
+    });
+    const items: RingItemSummary[] = [];
+    for (const ringItem of order.ring_items) {
+      const version =
+        ringItem
+          .ring_item_versions_ring_item_versions_ring_item_idToring_items[0];
+      if (!version) continue;
+      items.push({
+        id: ringItem.id,
+        itemNo: ringItem.item_no,
+        sourceRingDesignDraftId: ringItem.source_ring_design_draft_id ?? '',
+        currentVersionId: version.id,
+        versionNo: 1,
+        templateVariantId: version.template_variant_id,
+        templateCode: version.template_variants.ring_templates.code,
+        templateName: version.template_variants.ring_templates.name,
+        materialName: version.template_variants.materials.name,
+        targetSize: Number(version.target_size),
+        personalizationPackage: version.personalization_package,
+        memoryEnabled: version.memory_enabled,
+      });
+    }
+    return {
+      ownerCustomerIdentityId: order.owner_customer_identity_id,
+      fulfillmentMode: order.fulfillment_mode ?? undefined,
+      recipientName: order.recipient_name ?? undefined,
+      recipientPhone: order.recipient_phone ?? undefined,
+      recipientEmail: order.recipient_email ?? undefined,
+      deliveryAddressJson: order.delivery_address_json,
+      sourcePlanMode: order.source_plan_mode,
+      sourceDraftIds: items.map((item) => item.sourceRingDesignDraftId),
+      result: {
+        orderId: order.id,
+        orderNo: order.order_no,
+        status: order.status,
+        sourcePlanMode: order.source_plan_mode,
+        createdAt: order.created_at,
+        itemsCount: items.length,
+        totalAmount: Number(
+          order.quotes_quotes_order_idToorders[0]?.total_amount ?? 0,
+        ),
+        items,
+        ...(confirmation
+          ? {
+              finalQuote: {
+                status: 'CONFIRMED' as const,
+                quoteId: confirmation.quote_id,
+                confirmationId: confirmation.id,
+                nextOrderStatus: order.status,
+                totalAmount: Number(
+                  order.quotes_quotes_order_idToorders[0]?.total_amount ?? 0,
+                ),
+              },
+            }
+          : {}),
+      },
+    };
+  }
+
   async createOrderTransaction(
     params: CreateOrderTransactionInput,
   ): Promise<CreateOrderTransactionResult> {
@@ -260,6 +358,7 @@ export class PrismaOrderingOrdersDelegate {
 
       const order = await tx.orders.create({
         data: {
+          ...(params.requestId ? { id: params.requestId } : {}),
           order_no: orderNo,
           owner_customer_identity_id: params.ownerCustomerIdentityId,
           guest_email: params.guestEmail,
@@ -419,15 +518,27 @@ export class PrismaOrderingOrdersDelegate {
         );
       }
 
+      const finalQuote = params.autoFinalQuote
+        ? await issueAllNoneFinalQuoteInTransaction(tx, {
+            orderId: order.id,
+            customerIdentityId: params.ownerCustomerIdentityId,
+            expectedTotal: params.autoFinalQuote.expectedTotal,
+          })
+        : undefined;
+
       return {
         orderId: updatedOrder.id,
         orderNo: updatedOrder.order_no,
-        status: updatedOrder.status,
+        status:
+          finalQuote?.status === 'CONFIRMED'
+            ? finalQuote.nextOrderStatus
+            : updatedOrder.status,
         sourcePlanMode: updatedOrder.source_plan_mode,
         createdAt: updatedOrder.created_at,
         itemsCount: params.selectedDrafts.length,
         totalAmount: Number(totalAmount),
         items: createdItems,
+        ...(finalQuote ? { finalQuote } : {}),
       };
     };
 
@@ -436,6 +547,15 @@ export class PrismaOrderingOrdersDelegate {
         isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
       });
     } catch (error) {
+      if (params.requestId) {
+        // A concurrent request with the same id may have won the cart lock and committed.
+        const replay = await this.findCreatedOrderByRequestId(params.requestId);
+        if (replay) {
+          if (replay.ownerCustomerIdentityId !== params.ownerCustomerIdentityId)
+            throw new ConflictException('REQUEST_ID_IN_USE');
+          return replay.result;
+        }
+      }
       if (error instanceof NotFoundException) {
         throw new ConflictException(
           'A selected draft no longer has valid pricing. Review your cart before placing the order',

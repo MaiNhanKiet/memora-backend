@@ -190,6 +190,7 @@ service WorkOrdersService {
   rpc RecordLaserExecution (RecordLaserExecutionRequest) returns (RecordLaserExecutionResponse);
   rpc GetMaterialAllocationProof (GetMaterialAllocationProofRequest) returns (MaterialAllocationProof);
   rpc CreateWorkOrder (CreateWorkOrderRequest) returns (ProductionWorkOrder);
+  rpc PreviewWorkOrder (PreviewWorkOrderRequest) returns (WorkOrderPreview);
   rpc AssignWorkOrder (AssignWorkOrderRequest) returns (WorkOrderAssignmentResponse);
   rpc ListAssignedWorkOrders (ListAssignedWorkOrdersRequest) returns (ListAssignedWorkOrdersResponse);
   rpc GetAssignedWorkOrder (WorkOrderActorRequest) returns (ProductionWorkOrder);
@@ -243,6 +244,49 @@ message CreateWorkOrderRequest {
   string ring_item_id = 3;
   string route_id = 4;
   optional string claim_id = 5;
+  // Becomes the Work Order id; repeating it returns the same Work Order (G08.1b1).
+  optional string request_id = 6;
+  // 409 ROUTE_CHANGED:<current> when the route version moved on (G08.1a).
+  optional int32 expected_route_version = 7;
+}
+
+// Read-only preview of what CreateWorkOrder would do now (G08.1a). Writes nothing.
+message PreviewWorkOrderRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string route_id = 4;
+}
+
+message PreviewMaterialLot {
+  string stock_lot_id = 1;
+  string stock_code = 2;
+  string kind = 3;
+  int32 quantity = 4;
+}
+
+message PreviewMaterialShortage {
+  string kind = 1;
+  string reference_id = 2;
+  int32 missing = 3;
+}
+
+message WorkOrderPreview {
+  string order_id = 1;
+  string ring_item_id = 2;
+  string ring_item_version_id = 3;
+  string route_id = 4;
+  // Send as expected_route_version when creating.
+  int32 route_version = 5;
+  string lock_id = 6;
+  string final_confirmation_id = 7;
+  repeated PlanningRouteStep steps = 8;
+  repeated PreviewMaterialLot lots = 9;
+  repeated string certified_gemstone_ids = 10;
+  repeated PreviewMaterialShortage shortages = 11;
+  bool certified_ready = 12;
+  // Set when the ring already has its Work Order (creating again replays it).
+  optional string existing_work_order_id = 13;
 }
 
 message AssignWorkOrderRequest {
@@ -281,6 +325,9 @@ message ListManagedWorkOrdersRequest {
   optional bool has_open_incident = 4;
   int32 page = 5;
   int32 limit = 6;
+  optional string order_id = 7;
+  optional string ring_item_id = 8;
+  optional string production_attempt_id = 9;
 }
 
 message ManagedWorkOrderSummary {
@@ -436,6 +483,9 @@ message ProductionLockDetail {
   string final_confirmation_id = 6;
   string quote_id = 7;
   repeated ProductionVersionRef items = 8;
+  // Only when status is NOT_LOCKED: CONFLICT or RETRYING, with a short code.
+  optional string blocked_reason = 9;
+  optional string blocked_code = 10;
 }
 
 message GetMaterialAllocationProofRequest {

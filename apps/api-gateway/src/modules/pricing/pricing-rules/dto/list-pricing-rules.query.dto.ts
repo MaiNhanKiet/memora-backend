@@ -1,26 +1,15 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { PRICING_RULE_TYPES } from './create-pricing-rule.request.dto';
 
 export class ListPricingRulesQueryDto {
   @ApiPropertyOptional({
     description: 'Filter by rule type',
-    enum: [
-      'RESIZE_MATRIX',
-      'RUSH_ORDER_TIER',
-      'DELIVERY_ZONE',
-      'CANCELLATION_FEE_TIER',
-      'REDELIVERY_FEE',
-    ],
+    enum: [...PRICING_RULE_TYPES],
   })
   @IsOptional()
-  @IsIn([
-    'RESIZE_MATRIX',
-    'RUSH_ORDER_TIER',
-    'DELIVERY_ZONE',
-    'CANCELLATION_FEE_TIER',
-    'REDELIVERY_FEE',
-  ])
+  @IsIn(PRICING_RULE_TYPES)
   ruleType?: string;
 
   @ApiPropertyOptional({

@@ -64,6 +64,17 @@ export class SetDeliveryAppointmentDto {
   @IsUUID()
   requestId!: string;
 
+  @ApiPropertyOptional({
+    description:
+      'Optional guard: the id of the open redelivery the customer saw, or "none" when there was none. If the currently open redelivery is different, nothing is booked and the response is 409 with message REDELIVERY_CHANGED:<currentId|none>. Omitted: current behaviour.',
+    example: 'none',
+  })
+  @IsOptional()
+  @Matches(
+    /^(none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i,
+  )
+  expectedRedeliveryId?: string;
+
   @ApiProperty({ minimum: -90, maximum: 90, example: 10.78 })
   @IsNumber()
   @Min(-90)
@@ -106,6 +117,17 @@ export class DeliveryChangeAddressDto extends DeliveryAddressDto {
   @Min(-180)
   @Max(180)
   longitude!: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Ward code from GET /delivery-areas/wards. Optional during the transition; unknown codes are rejected with DELIVERY_WARD_NOT_SERVED.',
+    example: '18700',
+    maxLength: 20,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  wardCode?: string;
 }
 
 export class RequestDeliveryChangeDto {
@@ -157,4 +179,66 @@ export class DeliveryChangeStatusDto {
 
   @ApiPropertyOptional({ format: 'uuid' })
   appointmentId?: string;
+}
+
+export class DeliveryChangeDetailDto extends DeliveryChangeStatusDto {
+  @ApiPropertyOptional({ type: DeliveryChangeAddressDto })
+  address?: DeliveryChangeAddressDto;
+
+  @ApiPropertyOptional({ type: DeliveryRecipientDto })
+  recipient?: DeliveryRecipientDto;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  decidedAt?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Deciding staff user' })
+  decidedBy?: string;
+
+  @ApiPropertyOptional()
+  decisionReason?: string;
+}
+
+export class DeliveryChangeListDto {
+  @ApiProperty({ type: [DeliveryChangeDetailDto] })
+  items!: DeliveryChangeDetailDto[];
+}
+
+export class RespondDeliveryWindowDto {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'Idempotency key: a retry with the same data returns the saved answer',
+  })
+  @IsUUID()
+  requestId!: string;
+
+  @ApiProperty({ enum: ['OK', 'NOT_AVAILABLE'] })
+  @IsIn(['OK', 'NOT_AVAILABLE'])
+  response!: 'OK' | 'NOT_AVAILABLE';
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}
+
+export class DeliveryWindowResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  requestId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  appointmentId!: string;
+
+  @ApiProperty({ enum: ['OK', 'NOT_AVAILABLE'] })
+  response!: string;
+
+  @ApiPropertyOptional()
+  note?: string;
+
+  @ApiProperty({ format: 'date-time' })
+  respondedAt!: string;
 }

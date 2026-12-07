@@ -10,7 +10,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-export class GemstoneSelectionDto {
+export class ValidateConfigurationGemstoneSelectionDto {
   @ApiProperty({ description: 'Slot index/number on the template', example: 1 })
   @IsInt()
   slotNumber!: number;
@@ -54,12 +54,12 @@ export class ValidateConfigurationBodyDto {
 
   @ApiProperty({
     description: 'Array of gemstone selections per slot',
-    type: [GemstoneSelectionDto],
+    type: [ValidateConfigurationGemstoneSelectionDto],
   })
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => GemstoneSelectionDto)
-  gemstoneSelections!: GemstoneSelectionDto[];
+  @Type(() => ValidateConfigurationGemstoneSelectionDto)
+  gemstoneSelections!: ValidateConfigurationGemstoneSelectionDto[];
 
   @ApiPropertyOptional({
     description: 'Personalization package (NONE, FINGERPRINT, SOUNDWAVE)',

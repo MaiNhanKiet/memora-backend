@@ -23,6 +23,9 @@ export function toCreateOrderPaymentLinkGrpcRequest(
     paymentStage: body.paymentStage,
     expectedQuoteId: body.expectedQuoteId,
     deliveryId: body.deliveryId,
+    ...(body.expectedAmountDue !== undefined
+      ? { expectedAmountDue: body.expectedAmountDue }
+      : {}),
     returnUrl: body.returnUrl,
     cancelUrl: body.cancelUrl,
     actor,

@@ -92,6 +92,7 @@ export interface TemplateVariantRecord {
   readonly minRemainingWallThicknessMm: number;
   readonly maxSafeEngravingDepthMm: number;
   readonly status: string;
+  readonly updatedAt: Date;
 }
 
 export interface GemstoneOptionRecord {
@@ -189,6 +190,8 @@ export interface UpdateVariantInput {
   readonly minRemainingWallThicknessMm?: number;
   readonly maxSafeEngravingDepthMm?: number;
   readonly status?: string;
+  /** When set, the update only applies if the variant still has this updated_at. */
+  readonly expectedUpdatedAt?: Date;
 }
 
 export interface CreateGemstoneOptionInput {
@@ -224,7 +227,14 @@ export interface CatalogRepository {
     id: string,
     data: UpdateTemplateInput,
   ): Promise<RingTemplateRecord>;
-  countVariantsForTemplate(templateId: string): Promise<number>;
+  /**
+   * Variants a customer can buy: variant ACTIVE, material ACTIVE and an ACTIVE
+   * ring-blank price version effective at `at` (same rule the estimate uses).
+   */
+  countSellableVariantsForTemplate(
+    templateId: string,
+    at: Date,
+  ): Promise<number>;
 
   findManyMaterials(status?: string): Promise<MaterialRecord[]>;
   findMaterialById(id: string): Promise<MaterialRecord | undefined>;
@@ -239,6 +249,10 @@ export interface CatalogRepository {
     templateId: string,
     materialId?: string,
     status?: string,
+  ): Promise<TemplateVariantRecord[]>;
+  /** Every variant of the template in any status, for the admin template detail. */
+  findAllVariantsByTemplateId(
+    templateId: string,
   ): Promise<TemplateVariantRecord[]>;
   findVariantByTemplateMaterialAndSize(
     templateId: string,

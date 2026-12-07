@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -151,12 +152,20 @@ export class UpdateCurrentRingItemVersionUseCase {
       );
     }
 
+    if (
+      request.expectedVersionId &&
+      request.expectedVersionId.toLowerCase() !== currentVersion.id
+    ) {
+      throw new ConflictException(`VERSION_CHANGED:${currentVersion.id}`);
+    }
+
     if (currentVersion.status !== 'DRAFT') {
       throw new BadRequestException(
         `Cannot modify ring item version in status '${currentVersion.status}'. Only DRAFT versions can be updated.`,
       );
     }
 
+    // The write below only matches while this version is still the current DRAFT one.
     const updated = await this.repository.updateCurrentRingItemVersion(
       currentVersion.id,
       {

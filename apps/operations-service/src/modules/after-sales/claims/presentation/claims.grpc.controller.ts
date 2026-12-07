@@ -185,6 +185,12 @@ export class ClaimsGrpcController {
     return this.handback.create(request, staff.userId);
   }
 
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'GetClaimHandbackSession')
+  getHandbackSession(request: ClaimActorRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.handback.getLatest(request.claimId);
+  }
+
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'GetOwnClaimHandbackSession')
   getOwnHandbackSession(request: ClaimActorRequest) {
     return this.handback.getOwnActive(

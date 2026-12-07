@@ -53,10 +53,9 @@ export async function mapContentsWithPresignedUrls(
           assetUrl = undefined;
         }
       }
-      return toMemoryContentItem(
-        assetUrl ? content : { ...content, assetKey: undefined },
-        assetUrl,
-      );
+      // Always keep assetKey: PUT replaces the whole list and requires it. Only assetUrl is
+      // omitted when signing fails.
+      return toMemoryContentItem(content, assetUrl);
     }),
   );
 }

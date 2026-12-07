@@ -7,10 +7,22 @@ export const FULFILLMENT_PACKAGE = 'memora.fulfillment.v1';
 export const FULFILLMENT_SERVICE_NAME = 'FulfillmentService';
 export const PICKUP_HANDOVER_SERVICE_NAME = 'PickupHandoverService';
 export const DELIVERY_SERVICE_NAME = 'DeliveryService';
+export const DELIVERY_AREA_SERVICE_NAME = 'DeliveryAreaService';
+/** Stable 503 message for the VietMap-backed address lookups; the Gateway lets it through. */
+export const ADDRESS_LOOKUP_UNAVAILABLE = 'ADDRESS_LOOKUP_UNAVAILABLE';
 
 export const DELIVERY_ASSIGNMENT_STATUSES = ['CREATED', 'ASSIGNED'] as const;
 export type DeliveryAssignmentStatus =
   (typeof DELIVERY_ASSIGNMENT_STATUSES)[number];
+
+/** Statuses FULFI-007 can filter by: the open ones plus failed and returned deliveries. */
+export const DELIVERY_LIST_STATUSES = [
+  ...DELIVERY_ASSIGNMENT_STATUSES,
+  'DELIVERY_FAILED',
+  'RETURN_TO_STORE',
+  'RETURNED_TO_STORE',
+] as const;
+export type DeliveryListStatus = (typeof DELIVERY_LIST_STATUSES)[number];
 
 export interface DeliveryRecipient {
   readonly name: string;
@@ -38,11 +50,17 @@ export interface DeliverySummary {
   readonly status: string;
   readonly staffId?: string;
   readonly window?: DeliveryWindow;
+  /** Set once the attempt failed (from the delivery row). */
+  readonly failedAt?: string;
+  /** Set once the Store received the returned parcel (STORE_RETURN_RECEIVE event). */
+  readonly returnedAt?: string;
+  /** Id of the Store return-receipt event, when present. */
+  readonly returnReceiptId?: string;
 }
 
 export interface ListDeliveriesRequest {
   readonly actor: VerifiedActor;
-  readonly status?: DeliveryAssignmentStatus;
+  readonly status?: DeliveryListStatus;
   readonly assignee?: string;
   readonly page: number;
   readonly limit: number;
@@ -175,6 +193,14 @@ export interface GetFullOrderHandoverForRingItemResponse {
   readonly items?: HandoverRingVersion[];
   readonly finalConfirmationId?: string;
   readonly completedAt?: string;
+  readonly deliveryProof?: DeliveryProofDetail;
+}
+
+/** Recipient and address recorded when a home delivery was completed. */
+export interface DeliveryProofDetail {
+  readonly actualRecipientName?: string;
+  readonly actualRecipientRelation?: string;
+  readonly deliveredAddress?: DeliveryChangeAddress;
 }
 
 export interface CreatePickupHandoverSessionRequest {
@@ -216,6 +242,49 @@ export interface PickupHandoverSessionResponse {
   /** Set for an AFTER_SALES_RETURN session of a claim. */
   claimId?: string;
 }
+export interface PickupHandoverSessionDetail {
+  sessionId: string;
+  orderId: string;
+  status: string;
+  expiresAt: string;
+  verifiedAt?: string;
+  verificationExpiresAt?: string;
+  completedAt?: string;
+  handoverRecorded: boolean;
+  handoverId?: string;
+  ringItems: HandoverRingVersion[];
+}
+export const DELIVERY_WINDOW_RESPONSES = ['OK', 'NOT_AVAILABLE'] as const;
+export type DeliveryWindowAnswer = (typeof DELIVERY_WINDOW_RESPONSES)[number];
+export interface RespondDeliveryWindowRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
+  response: DeliveryWindowAnswer;
+  note?: string;
+}
+export interface DeliveryWindowResponse {
+  requestId: string;
+  appointmentId: string;
+  response: DeliveryWindowAnswer;
+  note?: string;
+  respondedAt: string;
+}
+export interface ListDeliveryChangesRequest {
+  actor: VerifiedActor;
+  orderId: string;
+}
+export interface DeliveryChangeDetail extends DeliveryChangeStatus {
+  address?: DeliveryChangeAddress;
+  recipient?: DeliveryChangeRecipient;
+  createdAt: string;
+  decidedAt?: string;
+  decidedBy?: string;
+  decisionReason?: string;
+}
+export interface ListDeliveryChangesResponse {
+  items: DeliveryChangeDetail[];
+}
 export interface HandoverRingVersion {
   ringItemId: string;
   ringItemVersionId: string;
@@ -243,6 +312,7 @@ export interface GetPickupHandoverStatusResponse {
   deliveryRecipient?: DeliveryChangeRecipient;
   deliveryChange?: DeliveryChangeStatus;
   benefitActivationStatus?: string;
+  deliveryProof?: DeliveryProofDetail;
 }
 
 export interface SetDeliveryAppointmentRequest {
@@ -253,6 +323,7 @@ export interface SetDeliveryAppointmentRequest {
   requestId: string;
   latitude: number;
   longitude: number;
+  expectedRedeliveryId?: string;
 }
 
 export interface DeliveryAppointment {
@@ -319,6 +390,15 @@ export interface ListPickupFollowUpsResponse {
   items: PickupFollowUp[];
 }
 export interface PickupHandoverServiceHandler {
+  respondDeliveryWindow(
+    request: RespondDeliveryWindowRequest,
+  ): Promise<DeliveryWindowResponse>;
+  listDeliveryChanges(
+    request: ListDeliveryChangesRequest,
+  ): Promise<ListDeliveryChangesResponse>;
+  getPickupHandoverSessionForStaff(
+    request: GetPickupHandoverSessionRequest,
+  ): Promise<PickupHandoverSessionDetail>;
   requestDeliveryChange(
     request: RequestDeliveryChangeRequest,
   ): Promise<DeliveryChangeStatus>;
@@ -367,6 +447,18 @@ export interface PickupHandoverServiceHandler {
 }
 
 export interface PickupHandoverServiceClient {
+  respondDeliveryWindow(
+    request: RespondDeliveryWindowRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryWindowResponse>;
+  listDeliveryChanges(
+    request: ListDeliveryChangesRequest,
+    metadata?: Metadata,
+  ): Observable<ListDeliveryChangesResponse>;
+  getPickupHandoverSessionForStaff(
+    request: GetPickupHandoverSessionRequest,
+    metadata?: Metadata,
+  ): Observable<PickupHandoverSessionDetail>;
   requestDeliveryChange(
     request: RequestDeliveryChangeRequest,
     metadata?: Metadata,
@@ -554,6 +646,8 @@ export interface DeliveryTripStopSummary {
   estimatedArrivalAt?: string;
   etaUpdatedAt?: string;
   windowEmailStatus?: 'PENDING' | 'SENT' | 'FAILED';
+  /** Latest customer answer to the D-1 delivery window, when one exists. */
+  windowResponse?: DeliveryWindowResponse;
 }
 
 export interface DeliveryTripSummary {
@@ -581,10 +675,22 @@ export interface DeliveryTripIncident {
   ringItemIds?: readonly string[];
 }
 
+export const UNPLANNED_DELIVERY_REASONS = [
+  'CAPACITY',
+  'TIME_WINDOW',
+  'NO_ROUTE',
+  'MISSING_PIN',
+] as const;
+export type UnplannedDeliveryReason =
+  (typeof UNPLANNED_DELIVERY_REASONS)[number];
+
 export interface DeliveryTripPreview {
   status: 'AVAILABLE' | 'UNAVAILABLE';
   stops: { orderId: string; sequence: number; estimatedArrivalAt: string }[];
+  /** Kept for compatibility; same orders as `unplanned`. */
   unplannedOrderIds: string[];
+  unplanned?: { orderId: string; reason: UnplannedDeliveryReason }[];
+  computedAt?: string;
 }
 
 export interface ListDeliveryTripsResponse {
@@ -697,6 +803,8 @@ export interface CompleteDeliveryRequest {
   deliveryId: string;
   sessionId: string;
   requestId: string;
+  actualRecipientName?: string;
+  actualRecipientRelation?: string;
 }
 
 export interface CompleteDeliveryResponse {
@@ -798,4 +906,121 @@ export interface DeliveryManifestStop {
   deliveryId: string;
   packageCode: string;
   sealCode: string;
+}
+
+export interface DeliveryWard {
+  readonly code: string;
+  readonly name: string;
+  readonly nameWithType: string;
+  readonly type: string;
+}
+
+export type ListDeliveryWardsRequest = Record<string, never>;
+
+export interface ListDeliveryWardsResponse {
+  readonly provinceCode: string;
+  readonly province: string;
+  readonly version: string;
+  readonly attribution: string;
+  readonly wards: readonly DeliveryWard[];
+}
+
+export interface SuggestDeliveryAddressesRequest {
+  readonly text: string;
+  readonly wardCode?: string;
+}
+
+export interface DeliveryAddressSuggestion {
+  readonly refId: string;
+  readonly display: string;
+  readonly name: string;
+  readonly wardCode?: string;
+  readonly ward?: string;
+  readonly provinceCode: string;
+  readonly province: string;
+  readonly oldDisplay?: string;
+}
+
+export interface SuggestDeliveryAddressesResponse {
+  readonly items: readonly DeliveryAddressSuggestion[];
+}
+
+export interface GetDeliveryPlaceRequest {
+  readonly refId: string;
+}
+
+/**
+ * OUTSIDE_PROVINCE: the address is not in Ho Chi Minh City.
+ * ROUTING_UNAVAILABLE: the address was found but the service area could not be checked.
+ */
+export type DeliveryOutOfAreaReason =
+  'OFF_ROAD' | 'TOO_FAR' | 'OUTSIDE_PROVINCE' | 'ROUTING_UNAVAILABLE';
+
+export interface DeliveryPlaceResponse {
+  readonly display: string;
+  readonly houseNumber?: string;
+  readonly street?: string;
+  readonly wardCode?: string;
+  readonly ward?: string;
+  readonly provinceCode: string;
+  readonly province: string;
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly inServiceArea: boolean;
+  readonly outOfAreaReason?: DeliveryOutOfAreaReason;
+  readonly roadDistanceKm?: number;
+  readonly snapDistanceMeters?: number;
+}
+
+export interface ReverseDeliveryAddressRequest {
+  readonly latitude: number;
+  readonly longitude: number;
+}
+
+export interface ReverseDeliveryAddressResponse {
+  readonly display: string;
+  readonly name: string;
+  readonly wardCode?: string;
+  readonly ward?: string;
+  readonly provinceCode: string;
+  readonly province: string;
+  readonly oldDisplay?: string;
+  readonly inServiceArea: boolean;
+  readonly outOfAreaReason?: DeliveryOutOfAreaReason;
+  readonly roadDistanceKm?: number;
+  readonly snapDistanceMeters?: number;
+}
+
+export interface DeliveryAreaServiceHandler {
+  listDeliveryWards(
+    request: ListDeliveryWardsRequest,
+  ): Promise<ListDeliveryWardsResponse>;
+  suggestDeliveryAddresses(
+    request: SuggestDeliveryAddressesRequest,
+  ): Promise<SuggestDeliveryAddressesResponse>;
+  getDeliveryPlace(
+    request: GetDeliveryPlaceRequest,
+  ): Promise<DeliveryPlaceResponse>;
+  reverseDeliveryAddress(
+    request: ReverseDeliveryAddressRequest,
+  ): Promise<ReverseDeliveryAddressResponse>;
+}
+
+export interface DeliveryAreaServiceClient {
+  listDeliveryWards(
+    request: ListDeliveryWardsRequest,
+    metadata?: Metadata,
+  ): Observable<ListDeliveryWardsResponse>;
+  suggestDeliveryAddresses(
+    request: SuggestDeliveryAddressesRequest,
+    metadata?: Metadata,
+  ): Observable<SuggestDeliveryAddressesResponse>;
+  getDeliveryPlace(
+    request: GetDeliveryPlaceRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryPlaceResponse>;
+  reverseDeliveryAddress(
+    request: ReverseDeliveryAddressRequest,
+    metadata?: Metadata,
+  ): Observable<ReverseDeliveryAddressResponse>;
 }

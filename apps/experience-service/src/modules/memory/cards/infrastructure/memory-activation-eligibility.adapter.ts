@@ -94,6 +94,24 @@ export class GrpcMemoryActivationEligibility implements MemoryActivationEligibil
     return ring.memoryEligible === true ? order.ownerIdentityId : undefined;
   }
 
+  async isHandoverCompleted(ringItemId: string): Promise<boolean> {
+    if (!this.operations.isConfigured) {
+      throw new ServiceUnavailableException(
+        'Memory activation checks are unavailable',
+      );
+    }
+    const proof = await firstValueFrom(
+      this.operations
+        .service<FulfillmentServiceClient>(FULFILLMENT_SERVICE_NAME)
+        .getFullOrderHandoverForRingItem(
+          { ringItemId },
+          this.operations.metadata(),
+        )
+        .pipe(timeout(ACTIVATION_RPC_TIMEOUT_MS)),
+    );
+    return proof.completed === true;
+  }
+
   async isEligible(ringItemId: string, actor: VerifiedActor): Promise<boolean> {
     if (!this.operations.isConfigured || !this.commerce.isConfigured) {
       throw new ServiceUnavailableException(
