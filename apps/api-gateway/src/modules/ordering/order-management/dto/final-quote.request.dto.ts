@@ -76,7 +76,12 @@ export class CreateFinalQuoteBodyDto {
   @Type(() => Number)
   subtotalAmount?: number;
 
-  @ApiPropertyOptional({ example: 50000, default: 0 })
+  @ApiPropertyOptional({
+    description:
+      'Home delivery is free inside the delivery area: omit or send 0. Any other value returns 400 DELIVERY_IS_FREE.',
+    example: 0,
+    default: 0,
+  })
   @IsOptional()
   @IsNumber()
   @Type(() => Number)
@@ -200,7 +205,12 @@ export class UpdateFinalQuoteBodyDto {
   @Type(() => Number)
   subtotalAmount?: number;
 
-  @ApiPropertyOptional({ example: 50000 })
+  @ApiPropertyOptional({
+    description:
+      'Home delivery is free inside the delivery area: omit or send 0. Any other value returns 400 DELIVERY_IS_FREE.',
+    example: 0,
+    default: 0,
+  })
   @IsOptional()
   @IsNumber()
   @Type(() => Number)
