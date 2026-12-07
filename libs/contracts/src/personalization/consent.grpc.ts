@@ -55,6 +55,9 @@ export interface ConsentServiceHandler {
   acceptConsent(request: AcceptConsentRequest): Promise<Consent>;
   listConsents(request: ListConsentsRequest): Promise<ListConsentsResponse>;
   revokeConsent(request: RevokeConsentRequest): Promise<Consent>;
+  listActiveOrderConsents(
+    request: ListConsentsRequest,
+  ): Promise<ListConsentsResponse>;
 }
 
 export interface PersonalizationConsentServiceClient {
@@ -63,6 +66,10 @@ export interface PersonalizationConsentServiceClient {
     metadata?: Metadata,
   ): Observable<Consent>;
   listConsents(
+    request: ListConsentsRequest,
+    metadata?: Metadata,
+  ): Observable<ListConsentsResponse>;
+  listActiveOrderConsents(
     request: ListConsentsRequest,
     metadata?: Metadata,
   ): Observable<ListConsentsResponse>;

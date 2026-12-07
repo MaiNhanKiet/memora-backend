@@ -209,6 +209,14 @@ export class PersonalizationGrpcClient
     );
   }
 
+  listActiveOrderConsents(
+    request: ListConsentsRequest,
+  ): Promise<ListConsentsResponse> {
+    return this.unary((metadata) =>
+      this.consentService.listActiveOrderConsents(request, metadata),
+    );
+  }
+
   revokeConsent(request: RevokeConsentRequest): Promise<Consent> {
     return this.unary((metadata) =>
       this.consentService.revokeConsent(request, metadata),

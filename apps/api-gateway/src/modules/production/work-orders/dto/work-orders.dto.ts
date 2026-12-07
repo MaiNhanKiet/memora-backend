@@ -37,6 +37,95 @@ export class CreateWorkOrderDto {
   @IsOptional()
   @IsUUID()
   claimId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Idempotency key and Work Order id. Repeating it returns the same Work Order; REQUEST_ID_IN_USE (409) when it belongs to another Work Order.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  requestId?: string;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    description:
+      'routeVersion from the preview. 409 ROUTE_CHANGED:<current> when the route has a newer version.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  expectedRouteVersion?: number;
+}
+
+export class PreviewWorkOrderDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  orderId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  ringItemId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  routeId!: string;
+}
+
+class PreviewMaterialLotDto {
+  @ApiProperty({ format: 'uuid' }) stockLotId!: string;
+  @ApiProperty() stockCode!: string;
+  @ApiProperty({ example: 'RING_BLANK' }) kind!: string;
+  @ApiProperty() quantity!: number;
+}
+
+class PreviewMaterialShortageDto {
+  @ApiProperty({ enum: ['RING_BLANK', 'GEMSTONE'] }) kind!: string;
+  @ApiProperty({ format: 'uuid' }) referenceId!: string;
+  @ApiProperty() missing!: number;
+}
+
+class PreviewStepDto {
+  @ApiProperty() code!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() sequenceNo!: number;
+  @ApiPropertyOptional() depthMeasurementRequired?: boolean;
+}
+
+export class WorkOrderPreviewDto {
+  @ApiProperty({ format: 'uuid' }) orderId!: string;
+  @ApiProperty({ format: 'uuid' }) ringItemId!: string;
+  @ApiProperty({ format: 'uuid' }) ringItemVersionId!: string;
+  @ApiProperty({ format: 'uuid' }) routeId!: string;
+  @ApiProperty({
+    description: 'Send as expectedRouteVersion when creating the Work Order',
+  })
+  routeVersion!: number;
+  @ApiProperty({ format: 'uuid' }) lockId!: string;
+  @ApiProperty({ format: 'uuid' }) finalConfirmationId!: string;
+  @ApiProperty({ type: [PreviewStepDto] }) steps!: PreviewStepDto[];
+  @ApiProperty({
+    type: [PreviewMaterialLotDto],
+    description:
+      'Lots the system would take now, first received first. The system still chooses the lots when creating.',
+  })
+  lots!: PreviewMaterialLotDto[];
+  @ApiProperty({ type: [String], format: 'uuid' })
+  certifiedGemstoneIds!: string[];
+  @ApiProperty({
+    type: [PreviewMaterialShortageDto],
+    description: 'Not empty: creating would fail for insufficient material',
+  })
+  shortages!: PreviewMaterialShortageDto[];
+  @ApiProperty({
+    description: 'False while a certified stone has no authorized reservation',
+  })
+  certifiedReady!: boolean;
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'The ring already has its Work Order; creating replays it',
+  })
+  existingWorkOrderId?: string;
 }
 
 export class AssignWorkOrderDto {
@@ -96,6 +185,21 @@ export class ManagedWorkOrdersQueryDto {
   @ValidateIf((_object, value: unknown) => value !== undefined)
   @IsIn(['true', 'false'])
   hasOpenIncident?: 'true' | 'false';
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @IsUUID()
+  orderId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @IsUUID()
+  ringItemId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @IsUUID()
+  productionAttemptId?: string;
 
   @ApiPropertyOptional({ minimum: 1, maximum: 2147483647, default: 1 })
   @Type(() => Number)

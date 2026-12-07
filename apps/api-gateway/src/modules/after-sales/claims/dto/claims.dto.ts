@@ -720,6 +720,27 @@ class ClaimHandoverTimelineEntryDto {
   completedAt!: string;
 }
 
+class ClaimCurrentProposalDto {
+  @ApiProperty({ description: 'The decision the second manager would confirm' })
+  decision!: string;
+
+  @ApiProperty({
+    description: 'Send as expectedDecisionVersion when confirming',
+  })
+  decisionVersion!: number;
+
+  @ApiProperty({
+    description: 'Send as expectedEvidenceRevision when confirming',
+  })
+  evidenceRevision!: number;
+
+  @ApiProperty({ format: 'uuid' })
+  proposedBy!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  proposedAt!: string;
+}
+
 export class ClaimTimelineDto {
   @ApiProperty({ type: ClaimSummaryDto })
   claim!: ClaimSummaryDto;
@@ -741,6 +762,12 @@ export class ClaimTimelineDto {
 
   @ApiProperty({ type: [ClaimHandoverTimelineEntryDto] })
   handovers!: ClaimHandoverTimelineEntryDto[];
+
+  @ApiPropertyOptional({
+    type: ClaimCurrentProposalDto,
+    description: 'Present only while a proposal awaits a second manager',
+  })
+  currentProposal?: ClaimCurrentProposalDto;
 }
 
 export class AuthorizeClaimRefundDto {
@@ -798,6 +825,26 @@ export class ClaimHandbackSessionDto {
 
   @ApiProperty({ format: 'date-time' })
   expiresAt!: string;
+}
+
+export class StaffClaimHandbackSessionDto {
+  @ApiProperty({ format: 'uuid' })
+  sessionId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  claimId!: string;
+
+  @ApiProperty({ enum: ['CREATED', 'VERIFIED', 'COMPLETED', 'EXPIRED'] })
+  status!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  verifiedAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  completedAt?: string;
 }
 
 export class CloseClaimDto {

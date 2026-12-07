@@ -450,6 +450,9 @@ model quotes {
   accepted_by_customer_identity_id       String?                @db.Uuid
   accepted_at                            DateTime?              @db.Timestamptz(6)
   created_at                             DateTime               @default(now()) @db.Timestamptz(6)
+  rejection_reason                       String?
+  rejected_at                            DateTime?              @db.Timestamptz(6)
+  rejected_by_customer_identity_id       String?                @db.Uuid
   final_confirmations                    final_confirmations[]
   orders_orders_current_quote_idToquotes orders[]               @relation("orders_current_quote_idToquotes")
   payment_transactions                   payment_transactions[]

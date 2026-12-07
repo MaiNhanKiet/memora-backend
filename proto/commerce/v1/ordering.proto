@@ -52,6 +52,8 @@ service OrderingService {
   rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
   rpc RequestOrderCancellation (RequestOrderCancellationRequest) returns (OrderCancellationSummary);
   rpc DecideOrderCancellation (DecideOrderCancellationRequest) returns (OrderCancellationSummary);
+  rpc GetOrderCancellation (GetOrderCancellationRequest) returns (OrderCancellationDetail);
+  rpc RecordStoreCashPayment (RecordStoreCashPaymentRequest) returns (StoreCashPaymentResponse);
   rpc CreateFinalQuote (CreateFinalQuoteRequest) returns (FullQuoteDetail);
   rpc UpdateFinalQuote (UpdateFinalQuoteRequest) returns (FullQuoteDetail);
   rpc PublishFinalQuote (PublishFinalQuoteRequest) returns (FullQuoteDetail);
@@ -639,6 +641,15 @@ message FullQuoteDetail {
   string accepted_at = 15;
   // Content fingerprint of the quote; send it back as expected_revision.
   string revision = 16;
+  // Final Quote rejected by the customer (G06.3b); empty otherwise.
+  string rejection_reason = 17;
+  string rejected_at = 18;
+  string rejected_by_customer_identity_id = 19;
+  // Service quote money position, only on the current claim service quote (G11.4a).
+  optional double paid_amount = 20;
+  optional double carried_over_amount = 21;
+  optional double amount_due = 22;
+  optional double pending_refund_amount = 23;
 }
 
 message ListOrderQuotesResponse {
@@ -789,6 +800,14 @@ message FinalConfirmationDetail {
 message GetOrderFinalConfirmationsResponse {
   string order_id = 1;
   repeated FinalConfirmationDetail confirmations = 2;
+  // Set while an All-NONE order is confirmed but its Production Lock is not created yet (G06.3a).
+  optional ProductionBlock production_block = 3;
+}
+
+message ProductionBlock {
+  // CONFLICT: a business precondition failed. RETRYING: preconditions hold, the lock is still pending.
+  string reason = 1;
+  string code = 2;
 }
 
 // -----------------------------------------------------------------------------
@@ -1098,6 +1117,42 @@ message OrderCancellationSummary {
   optional double payment_credit = 10;
   optional double deduction_amount = 11;
   optional double refund_amount = 12;
+}
+
+message GetOrderCancellationRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+}
+
+// Staff read of a cancellation request (G07).
+message OrderCancellationDetail {
+  OrderCancellationSummary summary = 1;
+  // AWAITING_DECISION, STOPPING_PRODUCTION, AWAITING_REFUND or DONE.
+  string step = 2;
+  optional double approved_cost = 3;
+  optional string last_error = 4;
+  optional string last_error_at = 5;
+}
+
+// G10.2: Store cash for an All-NONE PICKUP order.
+message RecordStoreCashPaymentRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  double amount = 4;
+  optional string note = 5;
+}
+
+message StoreCashPaymentResponse {
+  string transaction_id = 1;
+  string order_id = 2;
+  string payment_stage = 3;
+  double amount = 4;
+  string currency = 5;
+  string status = 6;
+  string completed_at = 7;
+  double amount_due_after = 8;
 }
 
 message ManageClaimServiceQuoteRequest {

@@ -14,6 +14,7 @@ import {
 import { CERTIFIED_STONE_RECOVERY_ACTIONS } from '@app/contracts';
 import type {
   AllocateProductionMaterialsRequest,
+  PreviewProductionMaterialsRequest,
   ConsumeProductionMaterialsRequest,
   WriteOffProductionMaterialsRequest,
   AllocateInventoryRequest,
@@ -110,6 +111,19 @@ export class ProductionMaterialsUseCases {
       );
     }
     return this.inventory.allocateProductionMaterials(request, actor.userId);
+  }
+
+  /** G08.1a. Read-only: nothing is reserved or written. */
+  preview(request: PreviewProductionMaterialsRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    if (
+      ![request.orderId, request.ringItemId, request.ringItemVersionId].every(
+        (id) => isUUID(id),
+      )
+    ) {
+      throw new BadRequestException('Invalid production material preview');
+    }
+    return this.inventory.previewProductionMaterials(request);
   }
 
   async consume(request: ConsumeProductionMaterialsRequest) {

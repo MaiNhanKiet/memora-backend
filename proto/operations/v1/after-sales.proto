@@ -25,6 +25,7 @@ service AfterSalesClaimsService {
   rpc CreateClaimHandbackSession (CreateClaimHandbackSessionRequest) returns (ClaimHandbackSessionResponse);
   rpc CloseClaim (CloseClaimRequest) returns (CloseClaimResponse);
   rpc GetOwnClaimHandbackSession (ClaimActorRequest) returns (OwnClaimHandbackSession);
+  rpc GetClaimHandbackSession (ClaimActorRequest) returns (StaffClaimHandbackSession);
   rpc GetClaimMaintenanceEligibility (GetClaimMaintenanceEligibilityRequest) returns (ClaimMaintenanceEligibilityResponse);
   rpc ListPurchasedMaintenancePlans (ListPurchasedMaintenancePlansRequest) returns (PurchasedMaintenancePlansResponse);
   rpc EnsurePurchasedMaintenancePlan (EnsurePurchasedMaintenancePlanRequest) returns (EnsurePurchasedMaintenancePlanResponse);
@@ -411,6 +412,17 @@ message ClaimTimeline {
   repeated ClaimWorkOrderTimelineEntry work_orders = 5;
   repeated ClaimQcTimelineEntry qc_results = 6;
   repeated ClaimHandoverTimelineEntry handovers = 7;
+  optional ClaimCurrentProposal current_proposal = 8;
+}
+
+// A manager decision that awaits a second manager.
+message ClaimCurrentProposal {
+  string decision = 1;
+  int32 decision_version = 2;
+  // Current EVIDENCE_ADDED count; the confirming manager sends it as expected_evidence_revision.
+  int32 evidence_revision = 3;
+  string proposed_by = 4;
+  string proposed_at = 5;
 }
 
 message AuthorizeClaimRefundRequest {
@@ -465,6 +477,16 @@ message OwnClaimHandbackSession {
   // Live QR token, only while the session is CREATED.
   optional string qr_token = 5;
   optional string verified_at = 6;
+}
+
+// Staff read of the latest handback session. Never carries the QR token.
+message StaffClaimHandbackSession {
+  string session_id = 1;
+  string claim_id = 2;
+  string status = 3;
+  string expires_at = 4;
+  optional string verified_at = 5;
+  optional string completed_at = 6;
 }
 
 message GetClaimMaintenanceEligibilityRequest {

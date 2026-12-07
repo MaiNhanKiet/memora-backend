@@ -363,7 +363,7 @@ model capture_sessions {
 model change_requests {
   id                                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   order_id                          String    @db.Uuid
-  ring_item_id                      String    @unique(map: "personalization_change_requests_ring_item_id_78559ac_uq", where: raw("((status)::text = 'SUBMITTED'::text)")) @db.Uuid
+  ring_item_id                      String    @unique(map: "personalization_change_requests_ring_item_id_78559ac_uq", where: raw("((status)::text = ANY ((ARRAY['SUBMITTED'::character varying, 'APPROVING'::character varying])::text[]))")) @db.Uuid
   from_version_id                   String    @db.Uuid
   requested_by_customer_identity_id String    @db.Uuid
   requested_changes_json            Json      @default("{}")

@@ -309,6 +309,16 @@ export class PrismaCatalogRepository implements CatalogRepository {
     return rows.map((r) => toVariantRecord(r));
   }
 
+  async findAllVariantsByTemplateId(
+    templateId: string,
+  ): Promise<TemplateVariantRecord[]> {
+    const rows = await this.prisma.template_variants.findMany({
+      where: { ring_template_id: templateId },
+      orderBy: [{ standard_size: 'asc' }, { id: 'asc' }],
+    });
+    return rows.map((r) => toVariantRecord(r));
+  }
+
   async findVariantByTemplateMaterialAndSize(
     templateId: string,
     materialId: string,

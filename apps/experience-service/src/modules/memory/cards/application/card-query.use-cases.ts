@@ -10,6 +10,7 @@ import type {
   GetCardDetailRequest,
   ListMyCardsRequest,
   ListMyCardsResponse,
+  MemoryActivationState,
   MemoryCardDetailResponse,
 } from '@app/contracts';
 import {
@@ -18,9 +19,34 @@ import {
   toMemoryCardSummary,
 } from './memory-card.mapper';
 import {
+  MEMORY_ACTIVATION_ELIGIBILITY,
+  type MemoryActivationEligibility,
+} from './memory-activation-eligibility.port';
+import {
   MEMORY_CARD_REPOSITORY,
   type MemoryCardRepository,
 } from './memory-card.repository';
+
+/**
+ * G12.1b, derived from existing data (no new column). ACTIVE card: ACTIVE. PENDING card: while the
+ * sale handover is not completed it waits (WAITING_HANDOVER); once it is completed the activation
+ * after handover has run (for example it ended with MEMORY_NOT_ENABLED) and the card is still not
+ * active: FAILED. When Operations cannot be reached the state is left out instead of failing the read.
+ */
+async function activationStateOf(
+  card: { readonly status: string; readonly ringItemId: string },
+  eligibility: MemoryActivationEligibility,
+): Promise<MemoryActivationState | undefined> {
+  if (card.status === 'ACTIVE') return 'ACTIVE';
+  if (card.status !== 'PENDING') return undefined;
+  try {
+    return (await eligibility.isHandoverCompleted(card.ringItemId))
+      ? 'FAILED'
+      : 'WAITING_HANDOVER';
+  } catch {
+    return undefined;
+  }
+}
 
 @Injectable()
 export class ListMyCardsUseCase {
@@ -58,6 +84,8 @@ export class GetCardDetailUseCase {
   constructor(
     @Inject(MEMORY_CARD_REPOSITORY)
     private readonly cardRepository: MemoryCardRepository,
+    @Inject(MEMORY_ACTIVATION_ELIGIBILITY)
+    private readonly eligibility: MemoryActivationEligibility,
   ) {}
 
   async execute(
@@ -76,7 +104,10 @@ export class GetCardDetailUseCase {
     }
 
     const isOwner = card.ownerCustomerIdentityId === customerIdentityId;
-    return toMemoryCardDetail(card, isOwner);
+    return {
+      ...toMemoryCardDetail(card, isOwner),
+      activationState: await activationStateOf(card, this.eligibility),
+    };
   }
 }
 
@@ -85,6 +116,8 @@ export class GetCardByRingItemIdUseCase {
   constructor(
     @Inject(MEMORY_CARD_REPOSITORY)
     private readonly cardRepository: MemoryCardRepository,
+    @Inject(MEMORY_ACTIVATION_ELIGIBILITY)
+    private readonly eligibility: MemoryActivationEligibility,
   ) {}
 
   async execute(
@@ -104,6 +137,9 @@ export class GetCardByRingItemIdUseCase {
       customerIdentityId && card.ownerCustomerIdentityId === customerIdentityId,
     );
 
-    return toMemoryCardDetail(card, isOwner);
+    return {
+      ...toMemoryCardDetail(card, isOwner),
+      activationState: await activationStateOf(card, this.eligibility),
+    };
   }
 }

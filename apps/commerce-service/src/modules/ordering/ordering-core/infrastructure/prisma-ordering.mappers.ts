@@ -201,6 +201,10 @@ export function toQuoteRecord(q: QuoteWithItemsRow): OrderingQuoteRecord {
     validUntil: q.valid_until ?? undefined,
     issuedAt: q.issued_at ?? undefined,
     acceptedAt: q.accepted_at ?? undefined,
+    rejectionReason: q.rejection_reason ?? undefined,
+    rejectedAt: q.rejected_at ?? undefined,
+    rejectedByCustomerIdentityId:
+      q.rejected_by_customer_identity_id ?? undefined,
     items: q.quote_items.map((i) => ({
       id: i.id,
       ringItemId: i.ring_item_id ?? undefined,

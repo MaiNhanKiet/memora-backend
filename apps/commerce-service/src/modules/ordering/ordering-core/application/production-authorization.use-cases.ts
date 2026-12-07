@@ -12,6 +12,7 @@ import type {
   CreateProductionLockRequest,
   GetWorkOrderStartProofRequest,
   MarkOrderProductionStartedRequest,
+  ProductionBlock,
   ProductionLockProof,
   WorkOrderStartProof,
 } from '@app/contracts';
@@ -127,6 +128,29 @@ export class ProductionAuthorizationUseCases {
       );
     }
     return await this.repository.authorize(orderId, context);
+  }
+
+  /**
+   * G06.3a. Why an All-NONE order that is confirmed has no Production Lock yet. Nothing is
+   * recorded: the authorization preconditions are re-read. A failing precondition is CONFLICT
+   * (its message is the code); when they hold, the lock call is simply pending or failed
+   * transiently: RETRYING.
+   */
+  async blockedReason(orderId: string): Promise<ProductionBlock | undefined> {
+    const { status, finalConfirmationId } =
+      await this.repository.getContext(orderId);
+    if (status !== 'AWAITING_FINAL_CONFIRMATION' || !finalConfirmationId) {
+      return undefined;
+    }
+    try {
+      await this.repository.getCandidate(orderId, finalConfirmationId);
+      return { reason: 'RETRYING', code: 'PRODUCTION_LOCK_PENDING' };
+    } catch (error: unknown) {
+      if (error instanceof ConflictException) {
+        return { reason: 'CONFLICT', code: error.message };
+      }
+      return undefined;
+    }
   }
 
   async getContext(orderId: string) {

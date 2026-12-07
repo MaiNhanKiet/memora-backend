@@ -155,6 +155,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     routeId: string,
     managerId: string,
     engraving?: PackageEngraving,
+    expectedRouteVersion?: number,
   ) {
     return this.prisma.$transaction(async (tx) => {
       await this.lockProduction(tx, orderId);
@@ -216,6 +217,12 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
             ),
           })),
         };
+      }
+      if (
+        expectedRouteVersion !== undefined &&
+        route.version_no !== expectedRouteVersion
+      ) {
+        throw new ConflictException(`ROUTE_CHANGED:${route.version_no}`);
       }
       const now = new Date();
       assertActiveRoute(route, now);
@@ -319,6 +326,63 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         steps,
       };
     });
+  }
+
+  async previewPrepare(
+    orderId: string,
+    confirmationId: string,
+    ring: ProductionOrderRing,
+    routeId: string,
+    engraved: boolean,
+  ) {
+    const lock = await this.prisma.design_locks.findFirst({
+      where: {
+        order_id: orderId,
+        status: 'ACTIVE',
+        final_confirmation_id: confirmationId,
+        design_lock_items: {
+          some: {
+            ring_item_id: ring.ringItemId,
+            ring_item_version_id: ring.ringItemVersionId,
+          },
+        },
+      },
+    });
+    if (!lock)
+      throw new ConflictException('The authorized Production Lock is missing');
+    const route = await this.prisma.production_routes.findUnique({
+      where: { id: routeId },
+    });
+    if (!route || route.ring_template_id !== ring.ringTemplateId)
+      throw new ConflictException('Route does not match the locked template');
+    const previous = await this.prisma.work_orders.findFirst({
+      where: {
+        order_id: orderId,
+        ring_item_id: ring.ringItemId,
+        claim_id: null,
+        production_attempts: { attempt_type: 'ORIGINAL' },
+        work_order_no: PRIMARY_WORK_ORDER,
+      },
+      select: { id: true, production_route_id: true, route_version_no: true },
+    });
+    if (previous) {
+      if (previous.production_route_id !== routeId)
+        throw new ConflictException(
+          'This locked ring already has another Work Order',
+        );
+      return {
+        lockId: lock.id,
+        routeVersion: previous.route_version_no,
+        steps: [],
+        existingWorkOrderId: previous.id,
+      };
+    }
+    assertActiveRoute(route, new Date());
+    return {
+      lockId: lock.id,
+      routeVersion: route.version_no,
+      steps: resolveProductionSteps(route.steps_json, ring, engraved),
+    };
   }
 
   prepareClaim(
@@ -601,6 +665,8 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         include: WORK_INCLUDE,
       });
       if (previous) {
+        if (input.workOrderId && previous.id !== input.workOrderId)
+          throw new ConflictException('REQUEST_ID_IN_USE');
         if (
           previous.production_route_id !== input.routeId ||
           previous.production_package_id !== input.packageId ||
@@ -611,6 +677,14 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           );
         return this.response(previous);
       }
+      if (
+        input.workOrderId &&
+        (await tx.work_orders.findUnique({
+          where: { id: input.workOrderId },
+          select: { id: true },
+        }))
+      )
+        throw new ConflictException('REQUEST_ID_IN_USE');
       const pkg = await tx.production_packages.findFirst({
         where: {
           id: input.packageId,
@@ -706,6 +780,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       }
       const row = await tx.work_orders.create({
         data: {
+          id: input.workOrderId,
           work_order_no: workOrderNo ?? `WO-${randomUUID()}`,
           order_id: input.orderId,
           ring_item_id: input.ring.ringItemId,
@@ -1394,6 +1469,9 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     const { status, jewelerId, hasOpenIncident, page, limit } = filters;
     const where: Prisma.work_ordersWhereInput = {
       status,
+      order_id: filters.orderId,
+      ring_item_id: filters.ringItemId,
+      production_attempt_id: filters.productionAttemptId,
       work_order_assignments: jewelerId
         ? { some: { status: 'ACTIVE', jeweler_user_id: jewelerId } }
         : undefined,

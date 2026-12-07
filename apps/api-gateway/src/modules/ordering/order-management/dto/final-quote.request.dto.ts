@@ -102,7 +102,11 @@ export class CreateFinalQuoteBodyDto {
   @IsString()
   currency?: string;
 
-  @ApiPropertyOptional({ example: '2026-11-22T23:59:59.000Z' })
+  @ApiPropertyOptional({
+    example: '2026-11-22T23:59:59.000Z',
+    description:
+      'Informational only for a Final Quote (MF02-BR06): the customer can still confirm after this date.',
+  })
   @IsOptional()
   @IsString()
   validUntil?: string;
@@ -217,7 +221,11 @@ export class UpdateFinalQuoteBodyDto {
   @Type(() => Number)
   totalAmount?: number;
 
-  @ApiPropertyOptional({ example: '2026-11-22T23:59:59.000Z' })
+  @ApiPropertyOptional({
+    example: '2026-11-22T23:59:59.000Z',
+    description:
+      'Informational only for a Final Quote (MF02-BR06): the customer can still confirm after this date.',
+  })
   @IsOptional()
   @IsString()
   validUntil?: string;

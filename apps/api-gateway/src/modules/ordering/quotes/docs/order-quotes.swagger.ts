@@ -87,7 +87,7 @@ export function ApiConfirmFinalQuoteDocs() {
     ApiResponse({
       status: 400,
       description:
-        'The quote cannot be confirmed or retried, or the initial quote has expired',
+        'The quote cannot be confirmed or retried. A Final Quote never expires by date (validUntil is informational)',
     }),
     ApiResponse({
       status: 409,

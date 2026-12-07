@@ -250,6 +250,10 @@ export interface CatalogRepository {
     materialId?: string,
     status?: string,
   ): Promise<TemplateVariantRecord[]>;
+  /** Every variant of the template in any status, for the admin template detail. */
+  findAllVariantsByTemplateId(
+    templateId: string,
+  ): Promise<TemplateVariantRecord[]>;
   findVariantByTemplateMaterialAndSize(
     templateId: string,
     materialId: string,

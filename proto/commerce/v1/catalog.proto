@@ -63,6 +63,8 @@ message TemplateResponse {
   string status = 11;
   string created_at = 12;
   string updated_at = 13;
+  // Admin detail only: variants of every status (G08.4c1). Empty elsewhere.
+  repeated TemplateVariantResponse variants = 14;
 }
 
 message ListTemplatesResponse {

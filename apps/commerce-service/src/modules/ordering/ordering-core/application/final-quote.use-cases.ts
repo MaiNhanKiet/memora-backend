@@ -220,15 +220,7 @@ export class ConfirmFinalQuoteUseCase {
       );
     }
 
-    if (
-      quote.status === 'ISSUED' &&
-      quote.validUntil &&
-      quote.validUntil < new Date()
-    ) {
-      throw new BadRequestException(
-        'This quote has expired. Please contact our support team for an updated quote.',
-      );
-    }
+    // MF02-BR06: a Final Quote has no date expiry; validUntil is informational only.
 
     const confirmation = await this.repository.confirmFinalQuote(
       request.orderId,
@@ -283,6 +275,7 @@ export class RejectFinalQuoteUseCase {
       request.orderId,
       quote.id,
       request.reason,
+      actorId,
     );
 
     return {

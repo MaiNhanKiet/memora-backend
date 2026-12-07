@@ -26,6 +26,7 @@ interface ChangeRequestRow {
 }
 
 const SUBMITTED = 'SUBMITTED';
+const APPROVING = 'APPROVING';
 
 @Injectable()
 export class PrismaChangeRequestRepository implements ChangeRequestRepository {
@@ -43,7 +44,10 @@ export class PrismaChangeRequestRepository implements ChangeRequestRepository {
     ringItemId: string,
   ): Promise<ChangeRequestRecord | undefined> {
     const row = await this.prisma.change_requests.findFirst({
-      where: { ring_item_id: ringItemId, status: SUBMITTED },
+      where: {
+        ring_item_id: ringItemId,
+        status: { in: [SUBMITTED, APPROVING] },
+      },
     });
     return row === null ? undefined : toRecord(row);
   }
@@ -103,14 +107,14 @@ export class PrismaChangeRequestRepository implements ChangeRequestRepository {
   }
 
   runExclusive<T>(changeRequestId: string, work: () => Promise<T>): Promise<T> {
-    // The transaction only holds the lock; `work` uses the normal pool. The timeout must cover
-    // the Commerce version call made inside `work`.
+    // The transaction only holds the lock; `work` uses the normal pool and only does local reads
+    // and compare-and-set writes (the Commerce call runs outside, after APPROVING is stored).
     return this.prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`change-request:${changeRequestId}`}::text, 0))`;
         return work();
       },
-      { maxWait: 10_000, timeout: 60_000 },
+      { maxWait: 10_000, timeout: 15_000 },
     );
   }
 
@@ -120,16 +124,58 @@ export class PrismaChangeRequestRepository implements ChangeRequestRepository {
     const result = await this.prisma.change_requests.updateMany({
       where: { id: write.changeRequestId, status: SUBMITTED },
       data: {
-        status: write.status,
+        status: 'REJECTED',
         reviewed_by_user_id: write.reviewerUserId,
         reviewed_at: new Date(),
         decision_note: write.note ?? null,
-        created_version_id: write.createdVersionId ?? null,
       },
     });
     return result.count === 0
       ? undefined
       : this.findById(write.changeRequestId);
+  }
+
+  async beginApproval(
+    write: ChangeRequestDecisionWrite,
+  ): Promise<ChangeRequestRecord | undefined> {
+    const result = await this.prisma.change_requests.updateMany({
+      where: { id: write.changeRequestId, status: SUBMITTED },
+      data: {
+        status: APPROVING,
+        reviewed_by_user_id: write.reviewerUserId,
+        reviewed_at: new Date(),
+        decision_note: write.note ?? null,
+      },
+    });
+    return result.count === 0
+      ? undefined
+      : this.findById(write.changeRequestId);
+  }
+
+  async completeApproval(
+    changeRequestId: string,
+    createdVersionId: string,
+  ): Promise<ChangeRequestRecord | undefined> {
+    const result = await this.prisma.change_requests.updateMany({
+      where: { id: changeRequestId, status: APPROVING },
+      data: { status: 'APPLIED', created_version_id: createdVersionId },
+    });
+    return result.count === 0 ? undefined : this.findById(changeRequestId);
+  }
+
+  async revertApproval(
+    changeRequestId: string,
+  ): Promise<ChangeRequestRecord | undefined> {
+    const result = await this.prisma.change_requests.updateMany({
+      where: { id: changeRequestId, status: APPROVING },
+      data: {
+        status: SUBMITTED,
+        reviewed_by_user_id: null,
+        reviewed_at: null,
+        decision_note: null,
+      },
+    });
+    return result.count === 0 ? undefined : this.findById(changeRequestId);
   }
 }
 

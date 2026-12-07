@@ -22,9 +22,20 @@ export class ProductionLockController {
     @CurrentUser() user?: AuthenticatedPrincipal,
     @CurrentGuest() guest?: GatewayGuest,
   ) {
-    return this.locks.get({
-      orderId,
-      actor: toActorFromUserOrGuest(user, guest),
-    });
+    return this.locks
+      .get({ orderId, actor: toActorFromUserOrGuest(user, guest) })
+      .then((lock) =>
+        lock.status === 'NOT_LOCKED'
+          ? {
+              orderId: lock.orderId,
+              status: lock.status,
+              finalConfirmationId: lock.finalConfirmationId,
+              quoteId: lock.quoteId,
+              items: [],
+              blockedReason: lock.blockedReason,
+              blockedCode: lock.blockedCode,
+            }
+          : lock,
+      );
   }
 }

@@ -10,6 +10,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import { ConsentListResponseDto } from '../../consent/dto/consent.response.dto';
 import { CaptureAttemptImageResponseDto } from '../dto/capture-attempt-image.response.dto';
 import {
   CaptureSessionResponseDto,
@@ -203,5 +204,24 @@ export function ApiListOrderCaptureSessionsDocs() {
     ApiServiceUnavailableResponse({
       description: 'Operations or Commerce is unavailable',
     }),
+  );
+}
+
+export function ApiListActiveOrderConsentsDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PERSO-044] Staff read of the active consents of an order',
+      description:
+        'Requires Bearer auth and permission SOURCE_CAPTURE (the one that opens a capture session). Returns only ACCEPTED consents, newest first: consentId, consentType, policyVersion, acceptedAt and ringItemIds (the ring items allowed for capture). No evidence or biometric data. An order without active consent returns an empty list.',
+    }),
+    ApiBearerAuth(),
+    ApiBadRequestResponse({ description: 'Validation failed' }),
+    ApiUnauthorizedResponse({ description: 'Missing or invalid credentials' }),
+    ApiForbiddenResponse({ description: 'Missing SOURCE_CAPTURE' }),
+    ApiSuccessResponse({
+      type: ConsentListResponseDto,
+      description: 'Active consents of the order',
+    }),
+    ApiServiceUnavailableResponse({ description: 'Operations is unavailable' }),
   );
 }

@@ -11,6 +11,7 @@ import type {
   AllocateProductionMaterialsRequest,
   ConsumeProductionMaterialsRequest,
   InventoryServiceClient,
+  PreviewProductionMaterialsRequest,
   WriteOffProductionMaterialsRequest,
 } from '@app/contracts';
 import { COMMERCE_GRPC } from '../../../shared/commerce-grpc/commerce-grpc.module';
@@ -24,6 +25,12 @@ export class GrpcCommerceProductionMaterials {
   allocate(request: AllocateProductionMaterialsRequest) {
     return this.call((service, metadata) =>
       service.allocateProductionMaterials(request, metadata),
+    );
+  }
+
+  preview(request: PreviewProductionMaterialsRequest) {
+    return this.call((service, metadata) =>
+      service.previewProductionMaterials(request, metadata),
     );
   }
 

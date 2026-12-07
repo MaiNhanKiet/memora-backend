@@ -1,4 +1,7 @@
-import { reserveServiceFeeRefund } from './claim-fee-ledger';
+import {
+  readClaimFeeLedger,
+  reserveServiceFeeRefund,
+} from './claim-fee-ledger';
 import { scheduleOrderPaymentAction } from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
@@ -684,7 +687,6 @@ export class PrismaOrderingQuotesDelegate {
             order_id: orderId,
             quote_type: 'FINAL',
             status: 'ISSUED',
-            OR: [{ valid_until: null }, { valid_until: { gt: new Date() } }],
           },
           data: {
             status: 'ACCEPTED',
@@ -802,7 +804,12 @@ export class PrismaOrderingQuotesDelegate {
     };
   }
 
-  async rejectFinalQuote(orderId: string, quoteId: string): Promise<string> {
+  async rejectFinalQuote(
+    orderId: string,
+    quoteId: string,
+    reason: string,
+    customerIdentityId: string,
+  ): Promise<string> {
     return this.prisma.$transaction(async (tx) => {
       const order = await lockQuoteOrder(tx, orderId);
       if (
@@ -821,7 +828,12 @@ export class PrismaOrderingQuotesDelegate {
           quote_type: 'FINAL',
           status: 'ISSUED',
         },
-        data: { status: 'REJECTED' },
+        data: {
+          status: 'REJECTED',
+          rejection_reason: reason.trim(),
+          rejected_at: new Date(),
+          rejected_by_customer_identity_id: customerIdentityId,
+        },
       });
       if (rejected.count !== 1)
         throw new ConflictException(
@@ -879,7 +891,38 @@ export class PrismaOrderingQuotesDelegate {
       include: { quote_items: { orderBy: { created_at: 'asc' } } },
       orderBy: { created_at: 'desc' },
     });
-    return rows.map((q) => toQuoteRecord(q));
+    const records = rows.map((q) => toQuoteRecord(q));
+    const current = [...rows]
+      .filter((q) => q.status !== 'DRAFT')
+      .sort((a, b) => b.version_no - a.version_no)[0];
+    if (!current) return records;
+    // Same ledger and formula as the payment link (beginClaimPaymentAttempt):
+    // amountDue = total - (successful PayOS payments - pending/succeeded refunds).
+    const ledger = await readClaimFeeLedger(this.prisma, claimId);
+    const sum = (rows: readonly { amount: Prisma.Decimal }[]) =>
+      rows.reduce(
+        (total, row) => total.plus(row.amount),
+        new Prisma.Decimal(0),
+      );
+    const otherVersions = (row: { quote_id: string | null }) =>
+      row.quote_id !== current.id;
+    const carriedOver = sum(ledger.paid.filter(otherVersions)).minus(
+      sum(ledger.refunds.filter(otherVersions)),
+    );
+    const claimPayment = {
+      paidAmount: sum(ledger.paid).toNumber(),
+      carriedOverAmount: Prisma.Decimal.max(carriedOver, 0).toNumber(),
+      amountDue: Prisma.Decimal.max(
+        current.total_amount.minus(ledger.netCredit),
+        0,
+      ).toNumber(),
+      pendingRefundAmount: sum(
+        ledger.refunds.filter((row) => row.status === 'PENDING'),
+      ).toNumber(),
+    };
+    return records.map((record) =>
+      record.id === current.id ? { ...record, claimPayment } : record,
+    );
   }
 
   async findClaimQuoteById(

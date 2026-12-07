@@ -53,6 +53,45 @@ export interface CreateWorkOrderRequest {
   ringItemId: string;
   routeId: string;
   claimId?: string;
+  requestId?: string;
+  expectedRouteVersion?: number;
+}
+
+/** G08.1a. Read-only preview of CreateWorkOrder. */
+export interface PreviewWorkOrderRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  routeId: string;
+}
+
+export interface PreviewMaterialLot {
+  stockLotId: string;
+  stockCode: string;
+  kind: string;
+  quantity: number;
+}
+
+export interface PreviewMaterialShortage {
+  kind: string;
+  referenceId: string;
+  missing: number;
+}
+
+export interface WorkOrderPreview {
+  orderId: string;
+  ringItemId: string;
+  ringItemVersionId: string;
+  routeId: string;
+  routeVersion: number;
+  lockId: string;
+  finalConfirmationId: string;
+  steps: WorkOrderPlanningRoute['steps'];
+  lots: PreviewMaterialLot[];
+  certifiedGemstoneIds: string[];
+  shortages: PreviewMaterialShortage[];
+  certifiedReady: boolean;
+  existingWorkOrderId?: string;
 }
 
 export interface AssignWorkOrderRequest {
@@ -98,6 +137,9 @@ export interface ListManagedWorkOrdersRequest {
   hasOpenIncident?: boolean;
   page: number;
   limit: number;
+  orderId?: string;
+  ringItemId?: string;
+  productionAttemptId?: string;
 }
 
 export interface ManagedWorkOrderSummary {
@@ -258,6 +300,9 @@ export interface ProductionLockDetail {
   finalConfirmationId: string;
   quoteId: string;
   items: ProductionVersionRef[];
+  /** Only when status is NOT_LOCKED. */
+  blockedReason?: 'CONFLICT' | 'RETRYING';
+  blockedCode?: string;
 }
 
 export interface ProductionLockServiceClient {
@@ -377,6 +422,10 @@ export interface WorkOrdersServiceClient {
     request: CreateWorkOrderRequest,
     metadata?: Metadata,
   ): Observable<ProductionWorkOrder>;
+  previewWorkOrder(
+    request: PreviewWorkOrderRequest,
+    metadata?: Metadata,
+  ): Observable<WorkOrderPreview>;
   assignWorkOrder(
     request: AssignWorkOrderRequest,
     metadata?: Metadata,
@@ -431,6 +480,7 @@ export interface WorkOrdersServiceHandler {
   createWorkOrder(
     request: CreateWorkOrderRequest,
   ): Promise<ProductionWorkOrder>;
+  previewWorkOrder(request: PreviewWorkOrderRequest): Promise<WorkOrderPreview>;
   assignWorkOrder(
     request: AssignWorkOrderRequest,
   ): Promise<WorkOrderAssignmentResponse>;

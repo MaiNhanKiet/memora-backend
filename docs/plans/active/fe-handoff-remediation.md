@@ -276,3 +276,18 @@ Trạng thái: APPROVED, làm sau đợt 4b.
 | 2026-12-07 | G09.4c | PASS | Handover trả địa chỉ + pin của lượt giao lại; `prepareRedelivery` chép pin vào snapshot; chưa có spec |
 | 2026-12-07 | G09.3a | PASS | Preview trả `unplanned[{orderId, reason}]` (`CAPACITY`, `TIME_WINDOW`, `NO_ROUTE`, `MISSING_PIN`) và `computedAt`; spec `planRoster` PASS |
 | 2026-12-07 | G10.1c | PASS | Biên bản giao nhà lưu `actualRecipientName`, `actualRecipientRelation`, `deliveredAddress`; trả trong `deliveryProof`; chưa có spec |
+| 2026-12-07 | G11.2b | PASS (build) | `GET /admin/claims/:claimId/handback-session` (`PICKUP_HANDOVER`), RPC `GetClaimHandbackSession`, không trả QR |
+| 2026-12-07 | G04.2a | PASS (build) | `GET /admin/orders/:orderId/consents` (`SOURCE_CAPTURE`), chỉ consent ACCEPTED và nhẫn được phép |
+| 2026-12-07 | G11.1b | PASS (build) | Timeline trả `currentProposal` khi đề xuất chờ Manager thứ hai |
+| 2026-12-07 | G05.2b | PASS | Trạng thái `APPROVING` (migration `20261207090000_change_request_approving_status`, áp được trên PostgreSQL tạm); gọi Commerce ngoài khóa; spec tạm PASS |
+| 2026-12-07 | G06.3c | PASS | Bỏ kiểm `validUntil` ở xác nhận Final Quote; spec có sẵn đổi theo MF02-BR06 |
+| 2026-12-07 | G06.3b | PASS | Migration `20261207090000_quote_rejection_reason` (3 cột nullable), áp được trên PostgreSQL tạm; trả `rejectionReason`, `rejectedAt`, `rejectedByCustomerIdentityId` |
+| 2026-12-07 | G06.3a | PASS | `blockedReason` (`CONFLICT`/`RETRYING`) + `blockedCode`; route trả 200 `NOT_LOCKED` thay vì 404 khi đã xác nhận mà chưa khóa (đổi hợp đồng); spec tạm PASS |
+| 2026-12-07 | G11.4a | PASS (build) | Báo giá dịch vụ trả `paidAmount`, `carriedOverAmount`, `amountDue`, `pendingRefundAmount`; cách tính chờ Kiệt xác nhận |
+| 2026-12-07 | G10.2 | PARTIAL | `POST /admin/orders/:orderId/payments/cash` (`ORDER_MANAGE_OPERATIONS`), method `STORE_CASH`, idempotent theo `requestId`, chặn khi còn link PayOS mở; chưa chạy với DB, chưa render biên lai |
+| 2026-12-07 | G07 | PARTIAL | Tiếp quản theo `requestId`; `GET /admin/orders/:orderId/cancel-requests/:requestId` (step, lastError); chưa chạy với DB |
+| 2026-12-07 | G08.4c1 | PASS (build) | Chi tiết mẫu quản trị trả `variants[]` mọi trạng thái |
+| 2026-12-07 | G12.1b | PASS (build) | `activationState` suy ra (`WAITING_HANDOVER`/`ACTIVE`/`FAILED`); hạn chế: thẻ PENDING ngay sau bàn giao có thể hiện `FAILED` vài phút trước khi kích hoạt chạy |
+| 2026-12-07 | G08.1a | PARTIAL | `POST /admin/production/work-orders/preview`; `expectedRouteVersion` → 409 `ROUTE_CHANGED`; chưa chạy với DB |
+| 2026-12-07 | G08.1b1 | PASS (build) | Lọc `orderId`, `ringItemId`, `productionAttemptId`; `requestId` khi tạo WO |
+| 2026-12-07 | G02c | PASS | Chặn gán/gỡ ADMIN trừ ADMIN, không gán/gỡ CUSTOMER, không tự gỡ, ADMIN cuối cùng → 409 `LAST_ACTIVE_ADMIN`; cập nhật `iam-permission-matrix.md`; spec tạm PASS |

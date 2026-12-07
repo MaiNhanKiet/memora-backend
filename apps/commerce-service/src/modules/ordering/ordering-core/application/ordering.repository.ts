@@ -217,6 +217,16 @@ export interface OrderingQuoteRecord {
   readonly validUntil?: Date;
   readonly issuedAt?: Date;
   readonly acceptedAt?: Date;
+  readonly rejectionReason?: string;
+  readonly rejectedAt?: Date;
+  readonly rejectedByCustomerIdentityId?: string;
+  /** Only on the current claim service quote. */
+  readonly claimPayment?: {
+    readonly paidAmount: number;
+    readonly carriedOverAmount: number;
+    readonly amountDue: number;
+    readonly pendingRefundAmount: number;
+  };
   readonly items: readonly OrderingQuoteItemRecord[];
 }
 
@@ -441,7 +451,8 @@ export interface OrderingRepository {
   rejectFinalQuote(
     orderId: string,
     quoteId: string,
-    reason?: string,
+    reason: string,
+    customerIdentityId: string,
   ): Promise<string>;
   findFinalConfirmations(
     orderId: string,

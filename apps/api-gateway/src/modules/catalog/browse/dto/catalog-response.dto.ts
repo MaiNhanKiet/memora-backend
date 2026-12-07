@@ -43,6 +43,14 @@ export class TemplateResponseDto {
   updatedAt!: string;
 }
 
+export class AdminTemplateDetailResponseDto extends TemplateResponseDto {
+  @ApiProperty({
+    type: () => [TemplateVariantResponseDto],
+    description: 'Variants of the template in every status',
+  })
+  variants!: TemplateVariantResponseDto[];
+}
+
 export class MaterialResponseDto {
   @ApiProperty({ example: 'm1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
   id!: string;
