@@ -114,10 +114,61 @@ export interface TemplateVariantResponse {
   maxSafeEngravingDepthMm: number;
   status: string;
   updatedAt: string;
+  /** Retail collections the variant is sold in; empty when none. */
+  collectionCodes: string[];
 }
 
 export interface ListTemplateVariantsResponse {
   data: TemplateVariantResponse[];
+}
+
+// -----------------------------------------------------------------------------
+// Retail collections (fixed in code; renaming or reordering needs a deploy)
+// -----------------------------------------------------------------------------
+
+export const CATALOG_COLLECTIONS = [
+  { code: 'AURELIA', name: 'Aurelia', sortOrder: 1 },
+  { code: 'ROSERAIE', name: 'Roseraie', sortOrder: 2 },
+  { code: 'NOCTURNE', name: 'Nocturne', sortOrder: 3 },
+  { code: 'LUMIERE', name: 'Lumière', sortOrder: 4 },
+] as const;
+
+export type CatalogCollectionCode =
+  (typeof CATALOG_COLLECTIONS)[number]['code'];
+
+export const CATALOG_COLLECTION_CODES: readonly string[] =
+  CATALOG_COLLECTIONS.map((c) => c.code);
+
+export type ListCollectionsRequest = Record<string, never>;
+
+export interface CollectionSummaryResponse {
+  code: string;
+  name: string;
+  sortOrder: number;
+  templateCount: number;
+  variantCount: number;
+}
+
+export interface ListCollectionsResponse {
+  data: CollectionSummaryResponse[];
+}
+
+export interface GetCollectionByCodeRequest {
+  code: string;
+}
+
+export interface CollectionTemplateResponse {
+  templateId: string;
+  templateCode: string;
+  name: string;
+  variantIds: string[];
+}
+
+export interface CollectionDetailResponse {
+  code: string;
+  name: string;
+  sortOrder: number;
+  templates: CollectionTemplateResponse[];
 }
 
 // -----------------------------------------------------------------------------
@@ -468,6 +519,12 @@ export interface UpdateVariantRequest {
   status?: string;
   expectedUpdatedAt?: string;
   expectedTemplateUpdatedAt?: string;
+  /** Unset: unchanged. Set: replaces the list (empty clears it). */
+  collectionCodes?: CollectionCodeList;
+}
+
+export interface CollectionCodeList {
+  codes: string[];
 }
 
 export interface CreateGemstoneOptionRequest {
@@ -572,6 +629,14 @@ export interface CatalogServiceClient {
     request: ListTemplateVariantsRequest,
     metadata?: Metadata,
   ): Observable<ListTemplateVariantsResponse>;
+  listCollections(
+    request: ListCollectionsRequest,
+    metadata?: Metadata,
+  ): Observable<ListCollectionsResponse>;
+  getCollectionByCode(
+    request: GetCollectionByCodeRequest,
+    metadata?: Metadata,
+  ): Observable<CollectionDetailResponse>;
   listGemstoneOptions(
     request: ListGemstoneOptionsRequest,
     metadata?: Metadata,

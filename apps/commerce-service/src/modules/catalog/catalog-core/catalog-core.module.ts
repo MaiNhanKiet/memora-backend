@@ -34,6 +34,10 @@ import {
 } from './application/template.use-cases';
 import { ValidateConfigurationUseCase } from './application/validate-configuration.use-case';
 import {
+  GetCollectionByCodeUseCase,
+  ListCollectionsUseCase,
+} from './application/collection.use-cases';
+import {
   CreateVariantUseCase,
   ListTemplateVariantsUseCase,
   UpdateVariantUseCase,
@@ -74,6 +78,8 @@ import { InventoryCoreModule } from '../../inventory/inventory-core/inventory-co
     CreateMaterialUseCase,
     UpdateMaterialUseCase,
     ListTemplateVariantsUseCase,
+    ListCollectionsUseCase,
+    GetCollectionByCodeUseCase,
     CreateVariantUseCase,
     UpdateVariantUseCase,
     ListGemstoneOptionsUseCase,

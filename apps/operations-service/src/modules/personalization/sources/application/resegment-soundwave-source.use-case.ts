@@ -23,7 +23,11 @@ import {
   QUEUE_UNAVAILABLE_FAILURE_CODE,
   sourceOutputPrefix,
 } from '../../shared/source-processing/source-processing.constants';
-import { sourceErrors, SourceReason } from './sources.errors';
+import {
+  requireActiveConsent,
+  sourceErrors,
+  SourceReason,
+} from './sources.errors';
 import {
   requireSourceId,
   requireStyle,
@@ -110,6 +114,7 @@ export class ResegmentSoundwaveSourceUseCase {
     if (!(await this.processingSources.isConsentAccepted(sourceId))) {
       throw sourceErrors.conflict(SourceReason.CONSENT_NOT_ACCEPTED);
     }
+    requireActiveConsent(current);
     await this.ringLock.assertUnlocked(current.orderId, current.ringItemIds);
 
     const outcome = await this.sources.resegment(

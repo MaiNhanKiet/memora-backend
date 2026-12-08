@@ -19,10 +19,8 @@ const SELECT = {
   status: true,
   metadata_json: true,
   consents: {
-    where: { order_id: { not: null } },
-    select: { order_id: true },
+    select: { order_id: true, status: true },
     orderBy: { created_at: 'asc' },
-    take: 1,
   },
   source_bindings: {
     where: { released_at: null },
@@ -47,7 +45,10 @@ interface Row {
   readonly source_type: string;
   readonly status: string;
   readonly metadata_json: unknown;
-  readonly consents: readonly { order_id: string | null }[];
+  readonly consents: readonly {
+    order_id: string | null;
+    status: string;
+  }[];
   readonly source_bindings: readonly {
     order_id: string;
     ring_item_id: string;
@@ -140,13 +141,16 @@ function toRecord(row: Row): ArtworkSourceRecord {
     sourceType: row.source_type,
     status: row.status,
     orderId:
-      row.consents[0]?.order_id ??
+      row.consents.find((consent) => consent.order_id !== null)?.order_id ??
       row.source_bindings[0]?.order_id ??
       session?.order_id ??
       undefined,
     sessionId: session?.id,
     attemptNo: session?.capture_attempts[0]?.attempt_no,
     ringItemIds: row.source_bindings.map((binding) => binding.ring_item_id),
+    consentAccepted: row.consents.some(
+      (consent) => consent.status === 'ACCEPTED',
+    ),
     failureCode:
       typeof failureCode === 'string' && failureCode !== ''
         ? failureCode

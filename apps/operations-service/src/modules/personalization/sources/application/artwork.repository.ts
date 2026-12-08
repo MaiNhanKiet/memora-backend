@@ -10,6 +10,8 @@ export interface ArtworkSourceRecord {
   readonly sessionId: string | undefined;
   readonly attemptNo: number | undefined;
   readonly ringItemIds: readonly string[];
+  /** True while a consent linked to the source is ACCEPTED (PERSO-01). */
+  readonly consentAccepted: boolean;
   readonly failureCode: string | undefined;
   /** Undefined when the metadata has no artwork object. */
   readonly artwork: ArtworkState | undefined;

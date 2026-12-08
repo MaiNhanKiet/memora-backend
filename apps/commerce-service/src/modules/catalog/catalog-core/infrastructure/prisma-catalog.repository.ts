@@ -23,6 +23,7 @@ import type {
   CreateGemstoneOptionInput,
   CreateMaterialInput,
   CreateTemplateInput,
+  CollectionVariantRow,
   CreateVariantInput,
   FindGemstonesFilter,
   GalleryImageRecord,
@@ -110,6 +111,7 @@ function toVariantRecord(row: template_variants): TemplateVariantRecord {
     minRemainingWallThicknessMm: Number(row.min_remaining_wall_thickness_mm),
     maxSafeEngravingDepthMm: Number(row.max_safe_engraving_depth_mm),
     status: row.status,
+    collectionCodes: row.collection_codes,
     updatedAt: row.updated_at,
   };
 }
@@ -309,6 +311,36 @@ export class PrismaCatalogRepository implements CatalogRepository {
         },
       },
     });
+  }
+
+  async findSellableCollectionVariants(
+    code?: string,
+  ): Promise<CollectionVariantRow[]> {
+    const rows = await this.prisma.template_variants.findMany({
+      where: {
+        status: 'ACTIVE',
+        ring_templates: { status: 'ACTIVE' },
+        materials: { status: 'ACTIVE' },
+        collection_codes: code ? { has: code } : { isEmpty: false },
+      },
+      select: {
+        id: true,
+        collection_codes: true,
+        ring_templates: { select: { id: true, code: true, name: true } },
+      },
+      orderBy: [
+        { ring_templates: { name: 'asc' } },
+        { standard_size: 'asc' },
+        { id: 'asc' },
+      ],
+    });
+    return rows.map((r) => ({
+      variantId: r.id,
+      collectionCodes: r.collection_codes,
+      templateId: r.ring_templates.id,
+      templateCode: r.ring_templates.code,
+      templateName: r.ring_templates.name,
+    }));
   }
 
   async findManyMaterials(status = 'ACTIVE'): Promise<MaterialRecord[]> {
@@ -525,6 +557,9 @@ export class PrismaCatalogRepository implements CatalogRepository {
           }
         : {}),
       ...(data.status !== undefined ? { status: data.status } : {}),
+      ...(data.collectionCodes !== undefined
+        ? { collection_codes: { set: data.collectionCodes } }
+        : {}),
     };
 
     const row = await this.prisma.$transaction(async (tx) => {

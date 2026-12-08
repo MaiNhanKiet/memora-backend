@@ -152,6 +152,7 @@ model template_variants {
   created_by_user_id              String?                    @db.Uuid
   created_at                      DateTime                   @default(now()) @db.Timestamptz(6)
   updated_at                      DateTime                   @default(now()) @db.Timestamptz(6)
+  collection_codes                String[]                   @default([])
   template_compatibilities        template_compatibilities[]
   materials                       materials                  @relation(fields: [material_id], references: [id], onUpdate: Restrict, map: "catalog_template_variants_material_id_fk")
   ring_templates                  ring_templates             @relation(fields: [ring_template_id], references: [id], onUpdate: Restrict, map: "catalog_template_variants_ring_template_id_fk")
@@ -162,6 +163,7 @@ model template_variants {
   pricing_rules                   pricing_rules[]
 
   @@unique([ring_template_id, material_id, standard_size], map: "catalog_template_variants_ring_template_id_material__18ec7ba4")
+  @@index([collection_codes], map: "catalog_template_variants_collection_codes_gin_idx", type: Gin)
   @@schema("catalog")
 }
 

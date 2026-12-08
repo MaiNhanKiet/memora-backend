@@ -1,4 +1,5 @@
 import type {
+  GetCollectionByCodeRequest,
   GetResizePoliciesRequest,
   GetTemplate3DAssetsRequest,
   GetTemplateByIdRequest,
@@ -52,6 +53,12 @@ export function toListMaterialsGrpcRequest(
   status = 'ACTIVE',
 ): ListMaterialsRequest {
   return { status };
+}
+
+export function toGetCollectionByCodeGrpcRequest(
+  code: string,
+): GetCollectionByCodeRequest {
+  return { code };
 }
 
 export function toListTemplateVariantsGrpcRequest(

@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { CATALOG_COLLECTION_CODES } from '@app/contracts';
 import type {
   CreateVariantRequest,
   ListTemplateVariantsRequest,
@@ -111,6 +113,21 @@ export class UpdateVariantUseCase {
       );
     }
 
+    const collectionCodes = request.collectionCodes?.codes;
+    if (collectionCodes !== undefined) {
+      const invalid = collectionCodes.filter(
+        (code) => !CATALOG_COLLECTION_CODES.includes(code),
+      );
+      if (invalid.length > 0) {
+        throw new BadRequestException(
+          `Unknown collection code(s): ${invalid.join(', ')}`,
+        );
+      }
+      if (new Set(collectionCodes).size !== collectionCodes.length) {
+        throw new BadRequestException('collectionCodes must be unique');
+      }
+    }
+
     const updated = await this.repository.updateVariant(request.variantId, {
       ...(request.standardSize !== undefined
         ? { standardSize: request.standardSize }
@@ -137,6 +154,7 @@ export class UpdateVariantUseCase {
         ? { maxSafeEngravingDepthMm: request.maxSafeEngravingDepthMm }
         : {}),
       ...(request.status !== undefined ? { status: request.status } : {}),
+      ...(collectionCodes !== undefined ? { collectionCodes } : {}),
       ...(request.expectedUpdatedAt
         ? {
             expectedUpdatedAt: parseExpectedUpdatedAt(

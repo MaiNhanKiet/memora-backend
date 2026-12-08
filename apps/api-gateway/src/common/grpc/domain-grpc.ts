@@ -56,6 +56,7 @@ export function domainGrpcClientOptions(
         loader: {
           includeDirs: [join(process.cwd(), 'proto')],
           longs: String,
+          arrays: true,
           keepCase: false,
         },
       },

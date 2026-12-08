@@ -14,7 +14,11 @@ import {
   type ProcessingWorkerPort,
 } from '../../shared/source-processing/application/processing-worker.port';
 import { sourceOutputPrefix } from '../../shared/source-processing/source-processing.constants';
-import { sourceErrors, SourceReason } from './sources.errors';
+import {
+  requireActiveConsent,
+  sourceErrors,
+  SourceReason,
+} from './sources.errors';
 import {
   knownStyle,
   WAVECODE_STYLE_NAMES,
@@ -58,6 +62,7 @@ export class WavecodeSupport {
 
   /** The source must be a READY SOUNDWAVE with a wavecode, else 409 SOURCE_NOT_READY. */
   requireReady(record: WavecodeSourceRecord): WavecodeState {
+    requireActiveConsent(record);
     if (
       record.sourceType !== 'SOUNDWAVE' ||
       record.status !== 'READY' ||
@@ -120,6 +125,7 @@ export class WavecodeSupport {
    * and only exists when the object key is known. Styles are `generated` only while READY.
    */
   async toResponse(record: WavecodeSourceRecord): Promise<SoundwaveWavecode> {
+    requireActiveConsent(record);
     if (record.sourceType !== 'SOUNDWAVE') {
       throw sourceErrors.conflict(SourceReason.SOURCE_NOT_READY);
     }

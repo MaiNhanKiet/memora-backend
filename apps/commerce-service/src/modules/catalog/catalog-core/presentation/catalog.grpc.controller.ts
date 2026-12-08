@@ -9,7 +9,11 @@ import type {
   CreateTemplateGalleryUploadUrlsRequest,
   CreateTemplateGalleryUploadUrlsResponse,
   CreateTemplateRequest,
+  CollectionDetailResponse,
   CreateVariantRequest,
+  GetCollectionByCodeRequest,
+  ListCollectionsRequest,
+  ListCollectionsResponse,
   GemstoneOptionResponse,
   GetAdminTemplateByIdRequest,
   GetResizePoliciesRequest,
@@ -82,6 +86,10 @@ import {
 } from '../application/template-gallery.use-cases';
 import { ValidateConfigurationUseCase } from '../application/validate-configuration.use-case';
 import {
+  GetCollectionByCodeUseCase,
+  ListCollectionsUseCase,
+} from '../application/collection.use-cases';
+import {
   CreateVariantUseCase,
   ListTemplateVariantsUseCase,
   UpdateVariantUseCase,
@@ -110,6 +118,8 @@ export class CatalogGrpcController implements CatalogServiceHandler {
     private readonly createMaterialUseCase: CreateMaterialUseCase,
     private readonly updateMaterialUseCase: UpdateMaterialUseCase,
     private readonly listTemplateVariantsUseCase: ListTemplateVariantsUseCase,
+    private readonly listCollectionsUseCase: ListCollectionsUseCase,
+    private readonly getCollectionByCodeUseCase: GetCollectionByCodeUseCase,
     private readonly createVariantUseCase: CreateVariantUseCase,
     private readonly updateVariantUseCase: UpdateVariantUseCase,
     private readonly listGemstoneOptionsUseCase: ListGemstoneOptionsUseCase,
@@ -176,6 +186,20 @@ export class CatalogGrpcController implements CatalogServiceHandler {
     request: ListTemplateVariantsRequest,
   ): Promise<ListTemplateVariantsResponse> {
     return this.listTemplateVariantsUseCase.execute(request);
+  }
+
+  @GrpcMethod('CatalogService', 'ListCollections')
+  listCollections(
+    request: ListCollectionsRequest,
+  ): Promise<ListCollectionsResponse> {
+    return this.listCollectionsUseCase.execute(request);
+  }
+
+  @GrpcMethod('CatalogService', 'GetCollectionByCode')
+  getCollectionByCode(
+    request: GetCollectionByCodeRequest,
+  ): Promise<CollectionDetailResponse> {
+    return this.getCollectionByCodeUseCase.execute(request);
   }
 
   @GrpcMethod('CatalogService', 'ListGemstoneOptions')
