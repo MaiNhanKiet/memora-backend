@@ -606,3 +606,233 @@ message RecordLaserExecutionResponse {
   string result = 3;
   optional string exception_id = 4;
 }
+
+// PRODU-004/005/006/007/009/010/027/028: Manager production setup and reads.
+service ProductionSetupService {
+  rpc GetProductionPackage (GetProductionPackageRequest) returns (ProductionPackageDetail);
+  rpc ListLaserProfiles (ListLaserProfilesRequest) returns (ListLaserProfilesResponse);
+  rpc CreateLaserProfile (CreateLaserProfileRequest) returns (LaserProfile);
+  rpc ApproveLaserProfile (ApproveLaserProfileRequest) returns (LaserProfile);
+  rpc CreateProductionRouteVersion (CreateProductionRouteVersionRequest) returns (ProductionRouteVersion);
+  rpc GetProductionDashboard (GetProductionDashboardRequest) returns (ProductionDashboard);
+  rpc ListJewelerSkills (ListJewelerSkillsRequest) returns (ListJewelerSkillsResponse);
+  rpc UpsertJewelerSkill (UpsertJewelerSkillRequest) returns (JewelerSkill);
+}
+
+message GetProductionPackageRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string package_id = 2;
+}
+
+message ProductionPackageWorkOrderRef {
+  string work_order_id = 1;
+  string work_order_no = 2;
+  string status = 3;
+}
+
+message ProductionPackageDetail {
+  string package_id = 1;
+  string package_no = 2;
+  string ring_item_id = 3;
+  string design_lock_id = 4;
+  string ring_item_version_id = 5;
+  string template_variant_id = 6;
+  optional string laser_process_profile_id = 7;
+  optional double effective_wall_thickness_mm = 8;
+  optional double max_safe_engraving_depth_mm = 9;
+  optional double expected_engraving_depth_mm = 10;
+  optional double depth_tolerance_mm = 11;
+  // JSON object text; the Gateway parses it.
+  optional string laser_process_snapshot_json = 12;
+  optional string placement_snapshot_json = 13;
+  int32 package_version = 14;
+  string status = 15;
+  bool has_laser_svg = 16;
+  bool has_laser_dxf = 17;
+  optional string mapping_version = 18;
+  string file_checksum = 19;
+  optional string generated_by_user_id = 20;
+  string generated_at = 21;
+  optional string supersedes_package_id = 22;
+  string created_at = 23;
+  repeated ProductionPackageWorkOrderRef work_orders = 24;
+}
+
+message LaserProfile {
+  string profile_id = 1;
+  string code = 2;
+  string material_id = 3;
+  string machine_code = 4;
+  string personalization_type = 5;
+  optional double power_pct = 6;
+  optional double speed_mm_s = 7;
+  optional double frequency_khz = 8;
+  int32 passes = 9;
+  optional double focus_offset_mm = 10;
+  double expected_depth_mm = 11;
+  optional double depth_tolerance_mm = 12;
+  int32 version_no = 13;
+  string status = 14;
+  optional string effective_from = 15;
+  optional string effective_to = 16;
+  optional string created_by_user_id = 17;
+  optional string approved_by_user_id = 18;
+  optional string approved_at = 19;
+  string created_at = 20;
+  string updated_at = 21;
+}
+
+message ListLaserProfilesRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string code = 2;
+  optional string material_id = 3;
+  optional string machine_code = 4;
+  optional string personalization_type = 5;
+  optional string status = 6;
+  int32 page = 7;
+  int32 limit = 8;
+}
+
+message ListLaserProfilesResponse {
+  repeated LaserProfile items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
+
+message CreateLaserProfileRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string code = 2;
+  string material_id = 3;
+  string machine_code = 4;
+  string personalization_type = 5;
+  optional double power_pct = 6;
+  optional double speed_mm_s = 7;
+  optional double frequency_khz = 8;
+  optional int32 passes = 9;
+  optional double focus_offset_mm = 10;
+  double expected_depth_mm = 11;
+  optional double depth_tolerance_mm = 12;
+}
+
+message ApproveLaserProfileRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string profile_id = 2;
+  optional string expected_updated_at = 3;
+}
+
+message RouteStepLaserBinding {
+  string template_variant_id = 1;
+  string material_id = 2;
+  string personalization_type = 3;
+  string machine_code = 4;
+  string laser_process_profile_id = 5;
+  bool depth_measurement_required = 6;
+  double maximum_safe_depth_mm = 7;
+}
+
+message ProductionRouteStepInput {
+  string code = 1;
+  string name = 2;
+  int32 sequence_no = 3;
+  optional string instructions = 4;
+  repeated PlanningRouteSkill required_skills = 5;
+  repeated RouteStepLaserBinding laser_profiles = 6;
+}
+
+message CreateProductionRouteVersionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string ring_template_id = 2;
+  string route_code = 3;
+  string name = 4;
+  repeated ProductionRouteStepInput steps = 5;
+}
+
+message ProductionRouteVersion {
+  string route_id = 1;
+  string ring_template_id = 2;
+  string route_code = 3;
+  string name = 4;
+  int32 version_no = 5;
+  string status = 6;
+  optional string effective_from = 7;
+  optional string effective_to = 8;
+  optional string created_by_user_id = 9;
+  optional string approved_by_user_id = 10;
+  string created_at = 11;
+  repeated ProductionRouteStepInput steps = 12;
+  repeated string deactivated_route_ids = 13;
+}
+
+message GetProductionDashboardRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+}
+
+message DashboardStatusCount {
+  string status = 1;
+  int32 count = 2;
+}
+
+message DashboardJewelerLoad {
+  string jeweler_id = 1;
+  int32 assigned = 2;
+  int32 in_progress = 3;
+}
+
+message ProductionDashboard {
+  repeated DashboardStatusCount work_orders_by_status = 1;
+  int32 completed_today = 2;
+  int32 completed_last_7_days = 3;
+  int32 awaiting_qc = 4;
+  // Attempts awaiting QC whose latest earlier QC result failed.
+  int32 awaiting_qc_recheck = 5;
+  int32 open_exceptions_pending = 6;
+  int32 open_exceptions_approved = 7;
+  repeated DashboardJewelerLoad jeweler_load = 8;
+  string generated_at = 9;
+}
+
+message JewelerSkill {
+  string skill_id = 1;
+  string jeweler_id = 2;
+  string skill_code = 3;
+  int32 level = 4;
+  bool active = 5;
+  optional string verified_by_user_id = 6;
+  optional string verified_at = 7;
+  optional string expires_at = 8;
+  optional string notes = 9;
+  string created_at = 10;
+  string updated_at = 11;
+  // True when active, verified and not expired (what assignment checks use).
+  bool effective = 12;
+}
+
+message ListJewelerSkillsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string jeweler_id = 2;
+  optional string skill_code = 3;
+  optional bool active = 4;
+  optional bool effective_only = 5;
+  int32 page = 6;
+  int32 limit = 7;
+}
+
+message ListJewelerSkillsResponse {
+  repeated JewelerSkill items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
+
+message UpsertJewelerSkillRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string jeweler_id = 2;
+  string skill_code = 3;
+  int32 level = 4;
+  optional bool active = 5;
+  optional string expires_at = 6;
+  optional string notes = 7;
+  // PUT replaces the row: absent expires_at / notes are stored as null.
+  optional string expected_updated_at = 8;
+}

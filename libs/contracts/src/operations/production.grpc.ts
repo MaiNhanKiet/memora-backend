@@ -789,3 +789,296 @@ export interface ProductionServiceClient {
     metadata?: Metadata,
   ): Observable<GetOrderFinalQcProofResponse>;
 }
+
+// PRODU-004/005/006/007/009/010/027/028: Manager production setup and reads.
+export const PRODUCTION_SETUP_SERVICE_NAME = 'ProductionSetupService';
+
+export const LASER_PROFILE_STATUSES = ['DRAFT', 'ACTIVE', 'INACTIVE'] as const;
+export type LaserProfileStatus = (typeof LASER_PROFILE_STATUSES)[number];
+export const LASER_PERSONALIZATION_TYPES = [
+  'FINGERPRINT',
+  'SOUNDWAVE',
+] as const;
+export type LaserPersonalizationType =
+  (typeof LASER_PERSONALIZATION_TYPES)[number];
+
+export interface GetProductionPackageRequest {
+  actor: VerifiedActor;
+  packageId: string;
+}
+
+export interface ProductionPackageWorkOrderRef {
+  workOrderId: string;
+  workOrderNo: string;
+  status: string;
+}
+
+export interface ProductionPackageDetail {
+  packageId: string;
+  packageNo: string;
+  ringItemId: string;
+  designLockId: string;
+  ringItemVersionId: string;
+  templateVariantId: string;
+  laserProcessProfileId?: string;
+  effectiveWallThicknessMm?: number;
+  maxSafeEngravingDepthMm?: number;
+  expectedEngravingDepthMm?: number;
+  depthToleranceMm?: number;
+  /** JSON object text; the Gateway parses it. */
+  laserProcessSnapshotJson?: string;
+  placementSnapshotJson?: string;
+  packageVersion: number;
+  status: string;
+  hasLaserSvg: boolean;
+  hasLaserDxf: boolean;
+  mappingVersion?: string;
+  fileChecksum: string;
+  generatedByUserId?: string;
+  generatedAt: string;
+  supersedesPackageId?: string;
+  createdAt: string;
+  workOrders: ProductionPackageWorkOrderRef[];
+}
+
+export interface LaserProfile {
+  profileId: string;
+  code: string;
+  materialId: string;
+  machineCode: string;
+  personalizationType: string;
+  powerPct?: number;
+  speedMmS?: number;
+  frequencyKhz?: number;
+  passes: number;
+  focusOffsetMm?: number;
+  expectedDepthMm: number;
+  depthToleranceMm?: number;
+  versionNo: number;
+  status: string;
+  effectiveFrom?: string;
+  effectiveTo?: string;
+  createdByUserId?: string;
+  approvedByUserId?: string;
+  approvedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ListLaserProfilesRequest {
+  actor: VerifiedActor;
+  code?: string;
+  materialId?: string;
+  machineCode?: string;
+  personalizationType?: string;
+  status?: string;
+  page: number;
+  limit: number;
+}
+
+export interface ListLaserProfilesResponse {
+  items: LaserProfile[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export interface CreateLaserProfileRequest {
+  actor: VerifiedActor;
+  code: string;
+  materialId: string;
+  machineCode: string;
+  personalizationType: string;
+  powerPct?: number;
+  speedMmS?: number;
+  frequencyKhz?: number;
+  passes?: number;
+  focusOffsetMm?: number;
+  expectedDepthMm: number;
+  depthToleranceMm?: number;
+}
+
+export interface ApproveLaserProfileRequest {
+  actor: VerifiedActor;
+  profileId: string;
+  expectedUpdatedAt?: string;
+}
+
+export interface RouteStepLaserBinding {
+  templateVariantId: string;
+  materialId: string;
+  personalizationType: string;
+  machineCode: string;
+  laserProcessProfileId: string;
+  depthMeasurementRequired: boolean;
+  maximumSafeDepthMm: number;
+}
+
+export interface ProductionRouteSkill {
+  skillCode: string;
+  minLevel: number;
+}
+
+export interface ProductionRouteStepInput {
+  code: string;
+  name: string;
+  sequenceNo: number;
+  instructions?: string;
+  requiredSkills: ProductionRouteSkill[];
+  laserProfiles: RouteStepLaserBinding[];
+}
+
+export interface CreateProductionRouteVersionRequest {
+  actor: VerifiedActor;
+  ringTemplateId: string;
+  routeCode: string;
+  name: string;
+  steps: ProductionRouteStepInput[];
+}
+
+export interface ProductionRouteVersion {
+  routeId: string;
+  ringTemplateId: string;
+  routeCode: string;
+  name: string;
+  versionNo: number;
+  status: string;
+  effectiveFrom?: string;
+  effectiveTo?: string;
+  createdByUserId?: string;
+  approvedByUserId?: string;
+  createdAt: string;
+  steps: ProductionRouteStepInput[];
+  deactivatedRouteIds: string[];
+}
+
+export interface GetProductionDashboardRequest {
+  actor: VerifiedActor;
+}
+
+export interface DashboardStatusCount {
+  status: string;
+  count: number;
+}
+
+export interface DashboardJewelerLoad {
+  jewelerId: string;
+  assigned: number;
+  inProgress: number;
+}
+
+export interface ProductionDashboard {
+  workOrdersByStatus: DashboardStatusCount[];
+  completedToday: number;
+  completedLast7Days: number;
+  awaitingQc: number;
+  /** Attempts awaiting QC whose latest earlier QC result failed. */
+  awaitingQcRecheck: number;
+  openExceptionsPending: number;
+  openExceptionsApproved: number;
+  jewelerLoad: DashboardJewelerLoad[];
+  generatedAt: string;
+}
+
+export interface JewelerSkill {
+  skillId: string;
+  jewelerId: string;
+  skillCode: string;
+  level: number;
+  active: boolean;
+  verifiedByUserId?: string;
+  verifiedAt?: string;
+  expiresAt?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+  /** True when active, verified and not expired (what assignment checks use). */
+  effective: boolean;
+}
+
+export interface ListJewelerSkillsRequest {
+  actor: VerifiedActor;
+  jewelerId?: string;
+  skillCode?: string;
+  active?: boolean;
+  effectiveOnly?: boolean;
+  page: number;
+  limit: number;
+}
+
+export interface ListJewelerSkillsResponse {
+  items: JewelerSkill[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export interface UpsertJewelerSkillRequest {
+  actor: VerifiedActor;
+  jewelerId: string;
+  skillCode: string;
+  level: number;
+  active?: boolean;
+  /** PUT replaces the row: absent expiresAt / notes are stored as null. */
+  expiresAt?: string;
+  notes?: string;
+  expectedUpdatedAt?: string;
+}
+
+export interface ProductionSetupServiceClient {
+  getProductionPackage(
+    request: GetProductionPackageRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionPackageDetail>;
+  listLaserProfiles(
+    request: ListLaserProfilesRequest,
+    metadata?: Metadata,
+  ): Observable<ListLaserProfilesResponse>;
+  createLaserProfile(
+    request: CreateLaserProfileRequest,
+    metadata?: Metadata,
+  ): Observable<LaserProfile>;
+  approveLaserProfile(
+    request: ApproveLaserProfileRequest,
+    metadata?: Metadata,
+  ): Observable<LaserProfile>;
+  createProductionRouteVersion(
+    request: CreateProductionRouteVersionRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionRouteVersion>;
+  getProductionDashboard(
+    request: GetProductionDashboardRequest,
+    metadata?: Metadata,
+  ): Observable<ProductionDashboard>;
+  listJewelerSkills(
+    request: ListJewelerSkillsRequest,
+    metadata?: Metadata,
+  ): Observable<ListJewelerSkillsResponse>;
+  upsertJewelerSkill(
+    request: UpsertJewelerSkillRequest,
+    metadata?: Metadata,
+  ): Observable<JewelerSkill>;
+}
+
+export interface ProductionSetupServiceHandler {
+  getProductionPackage(
+    request: GetProductionPackageRequest,
+  ): Promise<ProductionPackageDetail>;
+  listLaserProfiles(
+    request: ListLaserProfilesRequest,
+  ): Promise<ListLaserProfilesResponse>;
+  createLaserProfile(request: CreateLaserProfileRequest): Promise<LaserProfile>;
+  approveLaserProfile(
+    request: ApproveLaserProfileRequest,
+  ): Promise<LaserProfile>;
+  createProductionRouteVersion(
+    request: CreateProductionRouteVersionRequest,
+  ): Promise<ProductionRouteVersion>;
+  getProductionDashboard(
+    request: GetProductionDashboardRequest,
+  ): Promise<ProductionDashboard>;
+  listJewelerSkills(
+    request: ListJewelerSkillsRequest,
+  ): Promise<ListJewelerSkillsResponse>;
+  upsertJewelerSkill(request: UpsertJewelerSkillRequest): Promise<JewelerSkill>;
+}
