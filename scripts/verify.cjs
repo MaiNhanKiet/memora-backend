@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
  * Runs the full pre-merge check suite and prints one short line per check.
+ * `boot` builds the API Gateway and starts it, to catch runtime-only load errors.
  * Usage: npm run verify            (all checks)
  *        npm run verify -- --build (also run `npm run build`)
  * Exit code is non-zero when any check fails; the tail of a failing check's output is shown.
@@ -18,6 +19,7 @@ const checks = [
   { name: 'proto', cmd: 'npm run -s proto:check', summary: () => '' },
   { name: 'boundaries', cmd: 'node .claude/scripts/check-boundaries.cjs --all', summary: (out) => lastMatch(out, /MEMORA boundary check:.*/) },
   { name: 'guardrails', cmd: 'node --test .claude/tests/guardrails.test.cjs', summary: (out) => [lastMatch(out, /^# pass \d+/m), lastMatch(out, /^# fail \d+/m)].filter(Boolean).join(' ') },
+  { name: 'boot', cmd: 'npx nest build api-gateway && node scripts/ci/check-gateway-boot.cjs', summary: (out) => lastMatch(out, /gateway boot (ok|failed):.*/) },
 ];
 if (withBuild) {
   checks.push({ name: 'build', cmd: 'npm run -s build', summary: () => '' });
