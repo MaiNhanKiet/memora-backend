@@ -20,12 +20,15 @@ import {
   type RequestDeliveryChangeRequest,
   type DecideDeliveryChangeRequest,
   type ListPickupFollowUpsRequest,
+  type ListUnclaimedCasesRequest,
+  type DecideUnclaimedCaseRequest,
   type ListDeliveryChangesRequest,
   type RespondDeliveryWindowRequest,
   type ListDeliveryFollowUpsRequest,
   type RecordDeliveryFollowUpRequest,
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
+import { UnclaimedCaseUseCases } from '../../appointments/application/unclaimed-case.use-cases';
 import { PickupAppointmentUseCases } from '../../appointments/application/pickup-appointment.use-cases';
 import { DeliveryAppointmentUseCases } from '../../appointments/application/delivery-appointment.use-cases';
 import { DeliveryHandoverUseCases } from '../../delivery/application/delivery-handover.use-cases';
@@ -38,6 +41,7 @@ export class PickupHandoverGrpcController implements PickupHandoverServiceHandle
   constructor(
     private readonly useCases: PickupHandoverUseCases,
     private readonly appointments: PickupAppointmentUseCases,
+    private readonly unclaimedCases: UnclaimedCaseUseCases,
     private readonly deliveryAppointments: DeliveryAppointmentUseCases,
     private readonly deliveryHandover: DeliveryHandoverUseCases,
     private readonly deliveryChanges: DeliveryChangeUseCases,
@@ -104,6 +108,16 @@ export class PickupHandoverGrpcController implements PickupHandoverServiceHandle
   setOwnDeliveryAppointment(request: SetDeliveryAppointmentRequest) {
     const identity = requireCustomerIdentity(parseVerifiedActor(request.actor));
     return this.deliveryAppointments.set(request, identity);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'ListUnclaimedCases')
+  listUnclaimedCases(request: ListUnclaimedCasesRequest) {
+    return this.unclaimedCases.list(request);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'DecideUnclaimedCase')
+  decideUnclaimedCase(request: DecideUnclaimedCaseRequest) {
+    return this.unclaimedCases.decide(request);
   }
 
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'ListPickupFollowUps')

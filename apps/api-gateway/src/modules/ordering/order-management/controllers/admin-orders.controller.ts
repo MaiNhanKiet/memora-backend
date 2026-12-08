@@ -30,6 +30,14 @@ import {
   DeliveryFollowUpDto,
   RecordDeliveryFollowUpDto,
 } from '../dto/delivery-follow-up.dto';
+import {
+  DecideUnclaimedCaseDto,
+  ListUnclaimedCasesQueryDto,
+} from '../dto/unclaimed-case.dto';
+import {
+  ApiDecideUnclaimedCase,
+  ApiListUnclaimedCases,
+} from '../docs/unclaimed-case.swagger';
 import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
 import {
   CreateFinalQuoteBodyDto,
@@ -64,6 +72,52 @@ export class AdminOrdersController {
     private readonly pickup: AdminPickupFollowUpService,
     private readonly handover: PickupHandoverGrpcClient,
   ) {}
+
+  @Roles('MANAGER')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @Get('unclaimed-cases')
+  @HttpCode(HttpStatus.OK)
+  @ApiListUnclaimedCases()
+  async listUnclaimedCases(
+    @Query() query: ListUnclaimedCasesQueryDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const result = await this.handover.listUnclaimedCases({
+      actor: toVerifiedActor(user),
+      state: query.state,
+      page,
+      limit,
+    });
+    const total = result.total ?? 0;
+    return toPaginatedSuccessResponse({
+      data: result.items ?? [],
+      pagination: {
+        page: result.page ?? page,
+        limit: result.limit ?? limit,
+        total,
+        totalPages: total <= 0 ? 0 : Math.ceil(total / (result.limit ?? limit)),
+      },
+    });
+  }
+
+  @Roles('MANAGER')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @Post(':orderId/unclaimed-case/decision')
+  @HttpCode(HttpStatus.OK)
+  @ApiDecideUnclaimedCase()
+  decideUnclaimedCase(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() body: DecideUnclaimedCaseDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return this.handover.decideUnclaimedCase({
+      ...body,
+      orderId,
+      actor: toVerifiedActor(user),
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // [ORDER-006] GET /api/v1/admin/orders

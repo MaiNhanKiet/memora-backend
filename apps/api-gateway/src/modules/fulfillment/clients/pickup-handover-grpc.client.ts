@@ -13,6 +13,8 @@ import {
   type SetDeliveryAppointmentRequest,
   type ListDeliveryFollowUpsRequest,
   type RecordDeliveryFollowUpRequest,
+  type ListUnclaimedCasesRequest,
+  type DecideUnclaimedCaseRequest,
   type IssueDeliveryQrReissueChallengeRequest,
   type ReissueDeliveryQrRequest,
   type RequestDeliveryChangeRequest,
@@ -57,6 +59,18 @@ export class PickupHandoverGrpcClient
       this.service.listDeliveryFollowUps(request, metadata),
     );
     return result.items ?? [];
+  }
+
+  listUnclaimedCases(request: ListUnclaimedCasesRequest) {
+    return this.unary((metadata) =>
+      this.service.listUnclaimedCases(request, metadata),
+    );
+  }
+
+  decideUnclaimedCase(request: DecideUnclaimedCaseRequest) {
+    return this.unary((metadata) =>
+      this.service.decideUnclaimedCase(request, metadata),
+    );
   }
 
   recordDeliveryFollowUp(request: RecordDeliveryFollowUpRequest) {

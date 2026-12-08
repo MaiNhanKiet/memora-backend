@@ -42,7 +42,13 @@ export class PickupAppointmentUseCases {
     );
     return {
       items: rows.map(
-        ({ orderId, appointment, readyEmailSentAt, managerReviewAt }) => {
+        ({
+          orderId,
+          appointment,
+          readyEmailSentAt,
+          managerReviewAt,
+          extendedUntil,
+        }) => {
           let status = appointment ? 'SCHEDULED' : 'AWAITING_DATE';
           if (appointment && now >= this.calendar.closeOf(appointment.date))
             status = 'MISSED_APPOINTMENT';
@@ -57,6 +63,7 @@ export class PickupAppointmentUseCases {
             status = 'NEEDS_DATE_CONTACT';
           if (
             managerReviewAt &&
+            !(extendedUntil && extendedUntil > now) &&
             (!appointment ||
               managerReviewAt > appointment.createdAt ||
               appointment.date < today)
