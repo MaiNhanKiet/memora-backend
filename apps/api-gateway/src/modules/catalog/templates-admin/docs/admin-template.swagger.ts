@@ -86,12 +86,64 @@ export function ApiPublishTemplateDocs() {
     ApiOperation({
       summary: '[CATAL-007] Publish ring template (DRAFT -> ACTIVE)',
       description:
-        'Requires CATALOG_TEMPLATE_MANAGE. Template must have at least one physical variant before publishing.',
+        'Requires CATALOG_TEMPLATE_MANAGE. Needs at least one sellable variant, a non-empty reachable glbAssetKey and exactly one primary gallery image. Optional body `expectedUpdatedAt` guards against concurrent edits.',
     }),
     ApiBearerAuth(),
     ApiParam({ name: 'templateId', description: 'Template UUID' }),
     ApiResponse({ status: 200, description: 'Template published to catalog' }),
     ApiResponse({ status: 400, description: 'Template has no variants' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'TEMPLATE_ASSET_REQUIRED, TEMPLATE_ASSET_UNAVAILABLE:<url>, TEMPLATE_PRIMARY_IMAGE_REQUIRED or TEMPLATE_CHANGED:<updatedAt>',
+    }),
+  );
+}
+
+export function ApiCreateGalleryUploadUrlsDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[G08.4a] Presigned PUT URLs for template gallery images',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. 1 to 5 files of image/jpeg, image/png or image/webp, up to 5 MB each. Upload each file with PUT to `uploadUrl` using the same Content-Type and exact byte length, then save the list with PUT .../gallery.',
+    }),
+    ApiBearerAuth(),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiResponse({
+      status: 200,
+      description:
+        'Array of { assetKey, uploadUrl, expiresInSeconds, contentType } in request order',
+    }),
+    ApiResponse({ status: 404, description: 'Template not found' }),
+    ApiResponse({
+      status: 503,
+      description:
+        'CATALOG_STORAGE_UNAVAILABLE: catalog storage not configured',
+    }),
+  );
+}
+
+export function ApiReplaceTemplateGalleryDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[G08.4a] Replace the whole template gallery',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. Covers add, delete, replace, reorder and choose primary in one call. Max 5 images, exactly one primary when not empty. New objects must already be uploaded with the right type and size. Removed objects are dropped from the list only (not deleted from storage).',
+    }),
+    ApiBearerAuth(),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiSuccessResponse({
+      type: TemplateResponseDto,
+      description: 'Template with the new galleryImages and galleryRevision',
+    }),
+    ApiResponse({ status: 400, description: 'Invalid gallery or object' }),
+    ApiResponse({ status: 404, description: 'Template not found' }),
+    ApiResponse({ status: 409, description: 'GALLERY_CHANGED:<revision>' }),
+    ApiResponse({
+      status: 503,
+      description:
+        'CATALOG_STORAGE_UNAVAILABLE: catalog storage not configured',
+    }),
   );
 }
 

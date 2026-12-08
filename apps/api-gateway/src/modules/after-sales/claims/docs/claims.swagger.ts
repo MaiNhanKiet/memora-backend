@@ -24,6 +24,7 @@ import {
   ClaimQueueItemDto,
   ClaimSummaryDto,
   ClaimTimelineDto,
+  ClaimWorkOrderOptionsDto,
   OwnClaimDetailsDto,
   StartedClaimRepairDto,
   SubmittedClaimDto,
@@ -303,10 +304,25 @@ export const ApiStartClaimRepair = () =>
         'OPEN_CLAIM_WORK_ORDER_EXISTS: the claim already has an unfinished repair. ' +
         'ORIGINAL_PACKAGE_MISSING: the ring has no successful original production or package. ' +
         'REQUEST_ID_IN_USE: the requestId was used for another action. ' +
-        'A route that does not belong to the ring template or is not ACTIVE answers 409 like PRODU-012',
+        'A route that does not belong to the ring template or is not ACTIVE answers 409 like PRODU-012. ' +
+        'ROUTE_CHANGED:<version>: expectedRouteVersion no longer matches the route',
       description:
         'Needs CLAIM_DECIDE. Creates an AFTER_SALES production attempt (parent: the latest successful attempt of the ring) and a Work Order on the original Production Package. ' +
         'No Commerce material allocation and no order status change. Assign a jeweler with PRODU-016; the jeweler then uses the normal start, step and complete routes.',
+    },
+  );
+export const ApiListClaimWorkOrderOptions = () =>
+  claimDocs(
+    '[AFTER-010] Routes and jewelers for a claim repair Work Order',
+    ClaimWorkOrderOptionsDto,
+    200,
+    {
+      resource: true,
+      conflict:
+        'CLAIM_NOT_READY_FOR_REPAIR, OPEN_CLAIM_WORK_ORDER_EXISTS or ORIGINAL_PACKAGE_MISSING: the same reasons POST /admin/claims/{claimId}/work-orders would give now',
+      description:
+        'Needs CLAIM_DECIDE. Read only. Active routes of the original ring template with their steps, routeVersion and jewelers IAM still accepts. ' +
+        'Send the chosen version as expectedRouteVersion when creating the Work Order.',
     },
   );
 export const ApiGetClaimTimeline = () =>

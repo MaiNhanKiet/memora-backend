@@ -43,6 +43,7 @@ import {
   ApiRecordClaimCustodyEvent,
   ApiRecordClaimIntake,
   ApiStartClaimRepair,
+  ApiListClaimWorkOrderOptions,
   ApiSubmitClaimOnBehalf,
   ApiSubmitOwnClaim,
   ApiTriageClaim,
@@ -361,6 +362,20 @@ export class ClaimsController {
   ) {
     return this.claims.recordCustodyEvent({
       ...body,
+      claimId,
+      actor: toVerifiedActor(principal),
+    });
+  }
+
+  @Get('admin/claims/:claimId/work-order-options')
+  @Header('Cache-Control', 'no-store')
+  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
+  @ApiListClaimWorkOrderOptions()
+  listWorkOrderOptions(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+  ) {
+    return this.claims.listWorkOrderOptions({
       claimId,
       actor: toVerifiedActor(principal),
     });

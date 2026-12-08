@@ -1148,6 +1148,20 @@ message OrderCancellationDetail {
   optional double approved_cost = 3;
   optional string last_error = 4;
   optional string last_error_at = 5;
+  // Cost of materials already issued to production (read only); labour is not included.
+  optional double suggested_cost = 6;
+  optional string suggested_cost_currency = 7;
+  repeated CancellationSuggestedCostItem suggested_cost_items = 8;
+  optional string suggested_cost_note = 9;
+}
+
+message CancellationSuggestedCostItem {
+  // STOCK_LOT or CERTIFIED_GEMSTONE.
+  string kind = 1;
+  string id = 2;
+  int32 quantity = 3;
+  optional double unit_cost = 4;
+  double amount = 5;
 }
 
 // G10.2: Store cash for an All-NONE PICKUP order.

@@ -40,6 +40,12 @@ import {
 } from './application/variant.use-cases';
 import { PrismaCatalogRepository } from './infrastructure/prisma-catalog.repository';
 import { HttpTemplateAssetProbe } from './infrastructure/http-template-asset-probe.adapter';
+import {
+  CreateTemplateGalleryUploadUrlsUseCase,
+  ReplaceTemplateGalleryUseCase,
+} from './application/template-gallery.use-cases';
+import { TEMPLATE_GALLERY_STORAGE } from './application/template-gallery-storage';
+import { S3TemplateGalleryStorageAdapter } from './infrastructure/s3-template-gallery-storage.adapter';
 import { TEMPLATE_ASSET_PROBE } from './application/template-asset-probe';
 import { CatalogGrpcController } from './presentation/catalog.grpc.controller';
 import {
@@ -62,6 +68,8 @@ import { InventoryCoreModule } from '../../inventory/inventory-core/inventory-co
     UpdateTemplateUseCase,
     PublishTemplateUseCase,
     ArchiveTemplateUseCase,
+    CreateTemplateGalleryUploadUrlsUseCase,
+    ReplaceTemplateGalleryUseCase,
     ListMaterialsUseCase,
     CreateMaterialUseCase,
     UpdateMaterialUseCase,
@@ -86,6 +94,10 @@ import { InventoryCoreModule } from '../../inventory/inventory-core/inventory-co
     },
     { provide: CATALOG_REPOSITORY, useClass: PrismaCatalogRepository },
     { provide: TEMPLATE_ASSET_PROBE, useClass: HttpTemplateAssetProbe },
+    {
+      provide: TEMPLATE_GALLERY_STORAGE,
+      useClass: S3TemplateGalleryStorageAdapter,
+    },
   ],
   exports: [CATALOG_REPOSITORY],
 })

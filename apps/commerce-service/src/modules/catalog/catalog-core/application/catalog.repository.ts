@@ -56,6 +56,14 @@ export interface FindGemstonesFilter {
   readonly status?: string;
 }
 
+/** One gallery image as stored in ring_templates.gallery_images (asset key only, never a URL). */
+export interface GalleryImageRecord {
+  readonly id: string;
+  readonly assetKey: string;
+  readonly sortOrder: number;
+  readonly isPrimary: boolean;
+}
+
 export interface RingTemplateRecord {
   readonly id: string;
   readonly code: string;
@@ -64,6 +72,7 @@ export interface RingTemplateRecord {
   readonly glbAssetKey: string;
   readonly stoneLayout: string;
   readonly designSupportedPersonalizationPackages: readonly string[];
+  readonly galleryImages: readonly GalleryImageRecord[];
   readonly status: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -147,6 +156,8 @@ export interface UpdateTemplateInput {
   readonly stoneLayout?: string;
   readonly designSupportedPersonalizationPackages?: string[];
   readonly status?: string;
+  /** When set, the update only applies if the template still has this updated_at (checked under a row lock). */
+  readonly expectedUpdatedAt?: Date;
 }
 
 export interface CreateMaterialInput {
@@ -233,6 +244,15 @@ export interface CatalogRepository {
   updateTemplate(
     id: string,
     data: UpdateTemplateInput,
+  ): Promise<RingTemplateRecord>;
+  /**
+   * Replaces the whole gallery under a row lock. With expectedRevision it conflicts
+   * (GALLERY_CHANGED:<revision>) when the stored gallery changed.
+   */
+  replaceTemplateGallery(
+    id: string,
+    images: readonly GalleryImageRecord[],
+    expectedRevision?: string,
   ): Promise<RingTemplateRecord>;
   /**
    * Variants a customer can buy: variant ACTIVE, material ACTIVE and an ACTIVE

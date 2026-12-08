@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type {
   CancellationProductionSnapshot,
+  CancellationSuggestedCost,
   OrderCancellationSummary,
 } from '@app/contracts';
 import {
@@ -14,6 +15,7 @@ import {
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { releaseCertifiedGemstoneAssignments } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
 import { releaseOrderStockLotAllocations } from '../../../inventory/inventory-core/infrastructure/prisma-stock-lot-allocations';
+import { readSuggestedCost } from './cancellation-suggested-cost';
 import type {
   CancellationDecision,
   OrderCancellationRepository,
@@ -54,6 +56,44 @@ export function cancellationStep(status: string): string {
     default:
       return 'DONE';
   }
+}
+
+function notStartedAttempts(snapshot: Prisma.JsonValue): string[] {
+  const works = readObject(snapshot, 'workOrders');
+  if (!Array.isArray(works)) return [];
+  return works.flatMap((work) =>
+    work &&
+    typeof work === 'object' &&
+    !Array.isArray(work) &&
+    work.started === false &&
+    typeof work.attemptId === 'string'
+      ? [work.attemptId]
+      : [],
+  );
+}
+
+function suggestedJson(
+  value: CancellationSuggestedCost,
+): Prisma.InputJsonObject {
+  return {
+    amount: value.amount,
+    currency: value.currency,
+    items: value.items.map((item) => ({ ...item })),
+    ...(value.note && { note: value.note }),
+  };
+}
+
+function isSuggestedCost(
+  value: Prisma.JsonValue,
+): value is Prisma.JsonObject & CancellationSuggestedCost {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    typeof value.amount === 'number' &&
+    typeof value.currency === 'string' &&
+    Array.isArray(value.items)
+  );
 }
 
 function readObject(value: Prisma.JsonValue, field: string): Prisma.JsonValue {
@@ -175,6 +215,15 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
       );
       if (input.decision === 'APPROVE')
         await this.assertNoOpenPayment(tx, order.id);
+      // Audit: the suggestion at decision time is stored next to the approved cost.
+      const suggested =
+        input.decision === 'APPROVE'
+          ? await readSuggestedCost(
+              tx,
+              order.id,
+              notStartedAttempts(row.requested_snapshot),
+            )
+          : undefined;
       const updated = await tx.order_cancellation_requests.update({
         where: { id: row.id },
         data: {
@@ -184,7 +233,11 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
           decision_reason: input.reason,
           approved_cost: input.approvedCost,
           cost_evidence: input.costEvidence,
-          decision_snapshot: { orderStatus: order.status, finalConfirmationId },
+          decision_snapshot: {
+            orderStatus: order.status,
+            finalConfirmationId,
+            ...(suggested && { suggestedCost: suggestedJson(suggested) }),
+          },
         },
       });
       return input.decision === 'APPROVE'
@@ -200,7 +253,23 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
     });
     if (!row) throw new NotFoundException('Cancellation request not found');
     const error = readObject(row.decision_snapshot, 'lastError');
+    const stored = readObject(row.decision_snapshot, 'suggestedCost');
+    const suggested =
+      (isSuggestedCost(stored) ? stored : undefined) ??
+      (row.status === 'REQUESTED'
+        ? await readSuggestedCost(
+            this.prisma,
+            orderId,
+            notStartedAttempts(row.requested_snapshot),
+          )
+        : undefined);
     return {
+      ...(suggested && {
+        suggestedCost: suggested.amount,
+        suggestedCostCurrency: suggested.currency,
+        suggestedCostItems: suggested.items,
+        ...(suggested.note && { suggestedCostNote: suggested.note }),
+      }),
       summary: orderCancellationSummary(row, row.order.status),
       step: cancellationStep(row.status),
       approvedCost: row.approved_cost?.toNumber(),
@@ -299,6 +368,14 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
         where,
         select: { id: true, status: true },
       });
+      // Final suggestion from the Operations proof (which attempts really did not start).
+      const suggested = await readSuggestedCost(
+        tx,
+        order.id,
+        proof.workOrders
+          ?.filter((work) => !work.started)
+          .map((w) => w.attemptId) ?? [],
+      );
       const status = refund.isZero() ? 'CANCELLED' : 'REFUND_PENDING';
       if (refund.gt(0)) {
         await this.reserveRefund(
@@ -330,6 +407,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
             stage: proof.stage,
             finalConfirmationId: proof.finalConfirmationId,
             workOrders: proof.workOrders?.map((w) => ({ ...w })),
+            suggestedCost: suggestedJson(suggested),
             inventoryBefore: before,
             inventoryAfter: after,
           },

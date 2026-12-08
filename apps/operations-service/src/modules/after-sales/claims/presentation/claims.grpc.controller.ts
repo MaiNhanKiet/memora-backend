@@ -168,6 +168,12 @@ export class ClaimsGrpcController {
     return this.repairs.execute(request, manager.userId);
   }
 
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'ListClaimWorkOrderOptions')
+  listWorkOrderOptions(request: ClaimActorRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.repairs.options(request);
+  }
+
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'GetClaimTimeline')
   getTimeline(request: ClaimActorRequest) {
     requireUserActor(parseVerifiedActor(request.actor));
