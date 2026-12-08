@@ -71,6 +71,7 @@ export function toQuoteSummaryRecord(q: quotes): OrderingQuoteSummaryRecord {
     currency: q.currency.trim(),
     status: q.status,
     validUntil: q.valid_until ?? undefined,
+    acceptedAt: q.accepted_at ?? undefined,
   };
 }
 

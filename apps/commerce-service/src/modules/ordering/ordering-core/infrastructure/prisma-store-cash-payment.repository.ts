@@ -52,6 +52,14 @@ export class PrismaStoreCashPaymentRepository implements StoreCashPaymentReposit
       }
 
       const detail = toOrderDetailRecord(order);
+      // All-NONE pays P1 and the final balance (P3) through PayOS only; there is no cash route.
+      if (
+        detail.ringItems.every(
+          ({ personalizationPackage }) => personalizationPackage === 'NONE',
+        )
+      ) {
+        throw new ConflictException(CASH_NOT_ALLOWED);
+      }
       if (
         order.fulfillment_mode !== 'PICKUP' ||
         order.status !== 'READY_FOR_HANDOVER' ||

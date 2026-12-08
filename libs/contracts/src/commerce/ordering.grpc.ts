@@ -224,6 +224,8 @@ export interface CreateOrderResponse {
   /** CONFIRMED or PENDING_MANAGER; absent unless confirmFinalQuote applied. */
   finalQuoteStatus?: string;
   finalQuoteReason?: string;
+  /** All-NONE confirmed at checkout: the P1 (30%) step the customer pays next. */
+  nextPayment?: OrderNextPayment;
 }
 
 export interface ListOrdersRequest {

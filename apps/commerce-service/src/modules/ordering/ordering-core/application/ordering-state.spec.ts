@@ -6,6 +6,7 @@ import {
   resolveFinalQuoteVersions,
   resolveOrderNextPayment,
   resolveOrderStageGates,
+  resolveP1Deadline,
 } from './ordering-state';
 
 describe('ordering-state', () => {
@@ -127,14 +128,14 @@ describe('ordering-state', () => {
   });
 
   describe('resolveOrderStageGates', () => {
-    it('should mark P1 and personalization skipped for PENDING_FINAL_QUOTE', () => {
+    it('should keep P1 pending and personalization skipped for All-NONE PENDING_FINAL_QUOTE', () => {
       const gates = resolveOrderStageGates(
         'PENDING_FINAL_QUOTE',
         '2026-11-25T00:00:00Z',
         false,
       );
       expect(gates.find((g) => g.stageCode === 'DEPOSIT_P1')?.status).toBe(
-        'SKIPPED',
+        'PENDING',
       );
       expect(
         gates.find((g) => g.stageCode === 'FINAL_QUOTE_APPROVAL')?.isCurrent,
@@ -295,7 +296,7 @@ describe('ordering-state', () => {
         id: 'paid-payos',
         provider: 'PAYOS',
         paymentMethod: 'PAYOS',
-        paymentStage: 'FULL_PAYMENT',
+        paymentStage: 'FINAL_P3',
         amount: quote.totalAmount,
       };
       const cash = {
@@ -319,7 +320,7 @@ describe('ordering-state', () => {
       expect(
         resolveOrderNextPayment(delivery, [payos, cash, refund]),
       ).toMatchObject({
-        stage: 'FULL_PAYMENT',
+        stage: 'FINAL_P3',
         paidAmount: 9500000,
         amountDue: 500000,
         canPay: true,
@@ -356,6 +357,100 @@ describe('ordering-state', () => {
         paidAmount: deposit.amount,
         amountDue: 0,
         canPay: false,
+      });
+    });
+
+    describe('All-NONE P1 deposit', () => {
+      const allNone = {
+        ...order,
+        status: 'AWAITING_P1',
+        createdAt: new Date('2026-12-08T00:00:00Z'),
+        currentQuote: {
+          ...quote,
+          acceptedAt: new Date('2026-12-08T10:00:00Z'),
+        },
+        ringItems: order.ringItems.map((ring) => ({
+          ...ring,
+          personalizationPackage: 'NONE',
+        })),
+      };
+
+      it('asks 30% of the accepted Final Quote, due 24h after the confirmation', () => {
+        const next = resolveOrderNextPayment(
+          allNone,
+          [],
+          new Date('2026-12-08T11:00:00Z'),
+        );
+        expect(next).toMatchObject({
+          stage: 'DEPOSIT_P1',
+          amountDue: 3000000,
+          paidAmount: 0,
+          canPay: true,
+          expiresAt: '2026-12-09T10:00:00.000Z',
+        });
+      });
+
+      it('counts the manager branch deadline from the confirmation, not the order creation', () => {
+        const managerBranch = {
+          ...allNone,
+          createdAt: new Date('2026-12-01T00:00:00Z'),
+        };
+        const next = resolveOrderNextPayment(
+          managerBranch,
+          [],
+          new Date('2026-12-08T11:00:00Z'),
+        );
+        expect(next).toMatchObject({
+          canPay: true,
+          expiresAt: '2026-12-09T10:00:00.000Z',
+        });
+        expect(resolveP1Deadline(managerBranch).toISOString()).toBe(
+          '2026-12-09T10:00:00.000Z',
+        );
+      });
+
+      it('stops offering P1 after the deadline and once P1 is fully paid', () => {
+        expect(
+          resolveOrderNextPayment(
+            allNone,
+            [],
+            new Date('2026-12-09T10:00:01Z'),
+          ),
+        ).toMatchObject({ canPay: false });
+        expect(
+          resolveOrderNextPayment(
+            allNone,
+            [{ ...deposit, quoteId: quote.id, amount: 3000000 }],
+            new Date('2026-12-08T11:00:00Z'),
+          ),
+        ).toMatchObject({ stage: 'DEPOSIT_P1', amountDue: 0, canPay: false });
+      });
+
+      it('charges the remainder as FINAL_P3 at READY_FOR_HANDOVER, never FULL_PAYMENT', () => {
+        expect(
+          resolveOrderNextPayment(
+            { ...allNone, status: 'READY_FOR_HANDOVER' },
+            [{ ...deposit, quoteId: quote.id, amount: 3000000 }],
+          ),
+        ).toMatchObject({
+          stage: 'FINAL_P3',
+          paidAmount: 3000000,
+          amountDue: 7000000,
+          canPay: true,
+        });
+      });
+
+      it('keeps the FP/SW P1 deadline from the order creation', () => {
+        expect(
+          resolveP1Deadline({
+            ...order,
+            createdAt: new Date('2026-12-01T00:00:00Z'),
+            currentQuote: {
+              ...quote,
+              acceptedAt: new Date('2026-12-08T10:00:00Z'),
+            },
+          }).toISOString(),
+        ).toBe('2026-12-02T00:00:00.000Z');
       });
     });
 

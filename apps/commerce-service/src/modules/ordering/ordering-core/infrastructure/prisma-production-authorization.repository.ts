@@ -13,6 +13,7 @@ import {
   type ProductionAuthorizationRepository,
 } from '../application/production-authorization.repository';
 import { resolveOrderNextPayment } from '../application/ordering-state';
+import { readP1PaymentTiming } from '../domain/p1-payment-time';
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
   toOrderDetailRecord,
@@ -84,7 +85,7 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
       }
       if (AUTHORIZED_STATUSES.includes(current.status)) return current.status;
       if (
-        current.status === 'AWAITING_P2' &&
+        ['AWAITING_P1', 'AWAITING_P2'].includes(current.status) &&
         (!candidate.paymentActionClaimId ||
           !(await this.isPaidMilestone(
             tx,
@@ -150,7 +151,7 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
     const order = await tx.orders.findFirst({
       where: {
         id: orderId,
-        status: 'AWAITING_P2',
+        status: { in: ['AWAITING_P1', 'AWAITING_P2'] },
         payment_action_claim_id: claimId,
       },
       include: ORDER_WITH_RELATIONS_INCLUDE,
@@ -159,10 +160,26 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
     const payments = await tx.payment_transactions.findMany({
       where: { order_id: orderId },
     });
+    const detail = toOrderDetailRecord(order);
     const next = resolveOrderNextPayment(
-      toOrderDetailRecord(order),
+      detail,
       payments.map(toPaymentTransactionRecord),
     );
+    if (order.status === 'AWAITING_P1') {
+      // Only an All-NONE order (accepted Final Quote) locks after P1 alone.
+      return (
+        next?.stage === 'DEPOSIT_P1' &&
+        next.amountDue === 0 &&
+        detail.currentQuote?.quoteType === 'FINAL' &&
+        payments.some(
+          ({ payment_stage, transaction_type, status, metadata_json }) =>
+            payment_stage === 'DEPOSIT_P1' &&
+            transaction_type === 'PAYMENT' &&
+            status === 'SUCCEEDED' &&
+            readP1PaymentTiming(metadata_json) === 'ON_TIME',
+        )
+      );
+    }
     return next?.stage === 'MILESTONE_P2' && next.amountDue === 0;
   }
 
@@ -261,6 +278,7 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
       items,
       invalidatedConfirmationIds: [
         'AWAITING_FINAL_CONFIRMATION',
+        'AWAITING_P1',
         'AWAITING_P2',
       ].includes(order.status)
         ? confirmations
@@ -276,7 +294,7 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
   ) {
     if (
       candidate.finalConfirmationId !== confirmationId ||
-      (!['AWAITING_FINAL_CONFIRMATION', 'AWAITING_P2'].includes(
+      (!['AWAITING_FINAL_CONFIRMATION', 'AWAITING_P1', 'AWAITING_P2'].includes(
         candidate.status,
       ) &&
         !AUTHORIZED_STATUSES.includes(candidate.status))

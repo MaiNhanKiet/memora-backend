@@ -46,14 +46,14 @@ export function ApiCreateOrderDocs() {
         'For FP/SW, use the current privacyNoticeVersion from GET /api/v1/personalization/policies/current. ' +
         'Certified gemstones selected in the cart are held for 15 minutes. If any cannot be held, all selected drafts remain in the cart. ' +
         'Selected drafts are converted and detached from active cart upon success. ' +
-        'All-NONE with confirmFinalQuote=true and expectedTotal: in the same transaction the system issues the Final Quote (delivery fee 0, no expiry), records the customer confirmation, reserves certified stones and then asks Operations for the Production Lock; no payment is needed before the lock (100% is paid before handover). ' +
+        'All-NONE with confirmFinalQuote=true and expectedTotal: in the same transaction the system issues the Final Quote (delivery fee 0, no expiry), records the customer confirmation and reserves certified stones, then the order waits in AWAITING_P1: pay P1 = 30% of the Final Quote through PayOS within 24 hours of this confirmation (see nextPayment, stage DEPOSIT_P1). The Production Lock is created only after P1 succeeds; an unpaid order is cancelled automatically and the stones and blanks are released. The remaining 70% (P3) is paid through PayOS when the order is READY_FOR_HANDOVER. ' +
         'If a price, blank stock or a certified stone is unavailable the order is still created and waits for a Manager Final Quote (finalQuoteStatus PENDING_MANAGER + finalQuoteReason). Replaying the same requestId returns the same order, quote and confirmation.',
     }),
     ApiSuccessResponse({
       type: CreateOrderResponseDto,
       status: 201,
       description:
-        'Order created. Provisional Quote by default; with confirmFinalQuote on an All-NONE order the Final Quote, confirmation and Production Lock are created too (finalQuoteStatus CONFIRMED) or the order waits for the Manager (PENDING_MANAGER).',
+        'Order created. Provisional Quote by default; with confirmFinalQuote on an All-NONE order the Final Quote and confirmation are created too (finalQuoteStatus CONFIRMED, status AWAITING_P1, nextPayment DEPOSIT_P1) or the order waits for the Manager (PENDING_MANAGER; nothing is collected until the customer confirms the Manager Final Quote).',
     }),
     ApiResponse({
       status: 400,

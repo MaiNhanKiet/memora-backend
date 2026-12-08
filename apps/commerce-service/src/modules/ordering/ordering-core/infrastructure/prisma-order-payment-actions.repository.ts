@@ -7,15 +7,15 @@ import {
   setCertifiedGemstoneAssignments,
 } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
 import { releaseOrderStockLotAllocations } from '../../../inventory/inventory-core/infrastructure/prisma-stock-lot-allocations';
-import {
-  notifyOrderPaymentAction,
-  P1_PAYMENT_WINDOW_MS,
-} from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
+import { notifyOrderPaymentAction } from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import type {
   OrderPaymentAction,
   OrderPaymentActionsRepository,
 } from '../application/order-payment-actions.repository';
-import { resolveOrderNextPayment } from '../application/ordering-state';
+import {
+  resolveOrderNextPayment,
+  resolveP1Deadline,
+} from '../application/ordering-state';
 import { readP1PaymentTiming } from '../domain/p1-payment-time';
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
@@ -125,6 +125,13 @@ export class PrismaOrderPaymentActionsRepository implements OrderPaymentActionsR
           assignments &&
           (await setCertifiedGemstoneAssignments(tx, assignments, 'RESERVED'))
         ) {
+          const allNone =
+            order.ring_items.length > 0 &&
+            toOrderDetailRecord(order).ringItems.every(
+              ({ personalizationPackage }) => personalizationPackage === 'NONE',
+            );
+          // All-NONE stays AWAITING_P1 (claim kept) until the Production Lock is created.
+          if (allNone) return 'AUTHORIZE';
           await this.finishAction(tx, action, { status: 'DESIGN_IN_PROGRESS' });
         } else {
           await this.finishAction(tx, action, {
@@ -133,9 +140,7 @@ export class PrismaOrderPaymentActionsRepository implements OrderPaymentActionsR
         }
         return 'DONE';
       }
-      const deadline = new Date(
-        order.created_at.getTime() + P1_PAYMENT_WINDOW_MS,
-      );
+      const deadline = resolveP1Deadline(toOrderDetailRecord(order));
       if (deadline > new Date()) {
         const hasUnverified = payments.some(
           (payment) =>

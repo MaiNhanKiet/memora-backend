@@ -41,7 +41,10 @@ export class OrderPaymentActionsUseCases {
   }
 
   private async processDeposit(action: OrderPaymentAction): Promise<void> {
-    if ((await this.actions.settleDeposit(action)) !== 'CHECK_PAYOS') return;
+    const settled = await this.actions.settleDeposit(action);
+    // All-NONE: P1 paid, so create the Production Lock with the same retry as the P2 milestone.
+    if (settled === 'AUTHORIZE') return this.authorizeAfterPayment(action);
+    if (settled !== 'CHECK_PAYOS') return;
     const unpaidAttemptIds: string[] = [];
     for (const attempt of await this.actions.readDepositAttempts(action)) {
       const code = Number(attempt.providerOrderCode);
@@ -72,7 +75,14 @@ export class OrderPaymentActionsUseCases {
     });
   }
 
-  private async processMilestone(action: OrderPaymentAction): Promise<void> {
+  private processMilestone(action: OrderPaymentAction): Promise<void> {
+    return this.authorizeAfterPayment(action);
+  }
+
+  /** Creates the Production Lock after a paid milestone (FP/SW P2) or paid All-NONE P1. */
+  private async authorizeAfterPayment(
+    action: OrderPaymentAction,
+  ): Promise<void> {
     try {
       await this.production.afterPaidMilestone(action.orderId, action.claimId);
     } catch (error: unknown) {

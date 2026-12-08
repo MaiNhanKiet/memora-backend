@@ -40,7 +40,7 @@ export class StoreCashPaymentDto {
   @ApiProperty({ format: 'uuid' })
   orderId!: string;
 
-  @ApiProperty({ example: 'FULL_PAYMENT' })
+  @ApiProperty({ example: 'FINAL_P3' })
   paymentStage!: string;
 
   @ApiProperty()

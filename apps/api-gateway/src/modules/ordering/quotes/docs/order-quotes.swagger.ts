@@ -77,7 +77,7 @@ export function ApiConfirmFinalQuoteDocs() {
     ApiOperation({
       summary: '[ORDER-014] Customer confirms Final Quote',
       description:
-        'Accept the active ISSUED final quote. For All-NONE orders, Commerce attempts the Production Lock after saving the confirmation. If the order is still awaiting authorization, retry with the same quoteId. Orders with personalization advance to AWAITING_P2.',
+        'Accept the active ISSUED final quote. All-NONE orders (Final Quote issued by a Manager) advance to AWAITING_P1: pay P1 = 30% through PayOS within 24 hours of this confirmation; the Production Lock is created only after P1 succeeds. Orders with personalization advance to AWAITING_P2.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiSuccessResponse({

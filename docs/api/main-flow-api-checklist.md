@@ -794,6 +794,14 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `POST /admin/fulfillment/delivery-trips/:tripId/actions` với `SEND_DELIVERY_WINDOW`: điểm có email khung giờ đã `FAILED` được gửi lại; điểm đã `SENT` hoặc đang chờ không gửi trùng.
 - `PUT .../placement` và `POST .../submit-review` của cùng phiên bản nhẫn không còn chạy xen nhau (khóa theo phiên bản).
 
+**Đợt B · All-NONE cọc P1 30%**
+- `POST /orders` All-NONE tự chốt được: đơn sang `AWAITING_P1` (không còn khóa sản xuất ngay). Response có `nextPayment` (`DEPOSIT_P1`, 30% Final Quote, `expiresAt` = 24 giờ từ lúc khách xác nhận Final Quote), kể cả khi gửi lại cùng `requestId`.
+- Nhánh `PENDING_MANAGER`: sau khi khách xác nhận Final Quote do Manager phát hành, đơn sang `AWAITING_P1`, hạn 24 giờ tính từ lúc xác nhận.
+- P1 thành công → hệ thống tạo Production Lock (cơ chế thử lại như P2 của FP/SW) → `PRODUCTION_AUTHORIZED`. Quá hạn P1 → `EXPIRED_UNPAID`, nhả đá và phôi.
+- `READY_FOR_HANDOVER`: All-NONE trả `FINAL_P3` (phần còn lại sau P1) chỉ qua PayOS; không còn `FULL_PAYMENT`.
+- Route thu tiền mặt tại Store trả 409 `CASH_NOT_ALLOWED` cho đơn All-NONE (FP/SW vốn đã bị từ chối), nên route này hiện không còn trường hợp nào dùng được.
+- `GET /orders/:orderId` stage gates: `DEPOSIT_P1` của All-NONE là `PENDING` hoặc `ACTIVE`, không còn `SKIPPED`.
+
 ### Thay đổi hợp đồng từ 06/12 đến 07/12
 
 **Bắt buộc (thiếu thì lỗi)**
