@@ -29,7 +29,8 @@ export interface RecaptureRepository {
   /**
    * One transaction under the consent lock of capture sessions: the source becomes DELETED
    * (reason and approver kept) and its bindings are released. Returns the object keys to
-   * delete, or undefined when the source was already DELETED.
+   * delete, or undefined when the source was already DELETED. Re-reads the consent under the
+   * lock and throws the CONSENT_NOT_ACCEPTED conflict when it is no longer ACCEPTED.
    */
   discard(input: DiscardInput): Promise<readonly string[] | undefined>;
 }

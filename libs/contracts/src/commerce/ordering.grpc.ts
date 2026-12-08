@@ -502,6 +502,7 @@ export interface RingItemVersionSummary {
   materialName: string;
   gemstones: RingItemGemstoneDetail[];
   createdAt: string;
+  revision: string;
 }
 
 export interface ListRingItemVersionsResponse {
@@ -524,6 +525,7 @@ export interface UpdateCurrentRingItemVersionRequest {
   memoryEnabled?: boolean;
   gemstoneSelections?: RingItemGemstoneInput[];
   expectedVersionId?: string;
+  expectedRevision?: string;
 }
 
 export interface UpdateCurrentRingItemVersionResponse {
@@ -534,6 +536,7 @@ export interface UpdateCurrentRingItemVersionResponse {
   targetSize: number;
   changeReason?: string;
   updatedAt: string;
+  revision: string;
 }
 
 export interface ListOrderQuotesRequest {
@@ -1189,6 +1192,7 @@ export interface RecordRefundSettlementEvidenceRequest {
   readonly transferReference: string;
   readonly evidenceBytes: Uint8Array;
   readonly contentType: string;
+  readonly expectedEvidenceRequestId?: string;
 }
 export interface ConfirmRefundSettlementRequest {
   readonly actor: VerifiedActor;

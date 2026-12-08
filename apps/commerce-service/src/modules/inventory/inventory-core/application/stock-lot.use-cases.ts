@@ -195,6 +195,7 @@ export class AdjustInventoryUseCase {
       const updated = await this.repository.adjustInventory({
         requestId: parseRequestId(request.requestId),
         expectedQuantity: request.expectedQuantity,
+        expectedStatus: request.expectedStatus || undefined,
         stockLotId: request.stockLotId,
         adjustedQuantity: request.adjustedQuantity,
         reason: request.reason,

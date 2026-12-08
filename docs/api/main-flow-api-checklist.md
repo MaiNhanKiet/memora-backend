@@ -802,6 +802,22 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Route thu tiền mặt tại Store trả 409 `CASH_NOT_ALLOWED` cho đơn All-NONE (FP/SW vốn đã bị từ chối), nên route này hiện không còn trường hợp nào dùng được.
 - `GET /orders/:orderId` stage gates: `DEPOSIT_P1` của All-NONE là `PENDING` hoặc `ACTIVE`, không còn `SKIPPED`.
 
+**Đợt C · chống ghi đè (mọi trường gửi lên đều tùy chọn; không gửi thì như cũ)**
+- `PATCH /orders/:orderId/items/:ringItemId/versions/current`: `expectedRevision`; `GET .../versions` và response PATCH có `revision`. Lệch: 409 `VERSION_CONTENT_CHANGED:<revision>`.
+- Design Code: preview có `sourceRevision`; redeem nhận `expectedSourceRevision`. Lệch: 409 `DESIGN_CODE_CHANGED:<revision>`.
+- `POST /admin/payments/:refundTransactionId/settlement-evidence`: đã có chứng từ thì phải gửi `expectedEvidenceRequestId` bằng `evidenceRequestId` hiện tại, nếu không 409 `EVIDENCE_EXISTS:<requestId>`; bản cũ lưu vào lịch sử.
+- `PATCH /admin/catalog/materials/:materialId`: `expectedUpdatedAt`, 409 `MATERIAL_CHANGED:<iso>`; response chất liệu có `updatedAt`.
+- `PUT /admin/catalog/compatibilities`: `expectedRevision`, 409 `COMPATIBILITY_CHANGED:<revision>`; `variantSlotOptions[].revision` trong cấu hình mẫu và `revision` trong response PUT.
+- Biến thể: tạo trên mẫu `ARCHIVED` trả 409 `TEMPLATE_ARCHIVED`; tạo và sửa nhận `expectedTemplateUpdatedAt`, 409 `TEMPLATE_CHANGED:<iso>`. Sửa mẫu nay cập nhật `updatedAt`.
+- `POST /admin/pricing/versions/:versionId/approve`: `expectedActiveVersionId` (UUID hoặc `NONE`), 409 `ACTIVE_PRICE_CHANGED:<id hoặc NONE>`. `POST /admin/pricing/rules/:ruleId/activate`: body tùy chọn `expectedActiveRuleId`, 409 `ACTIVE_RULE_CHANGED:<id hoặc NONE>`.
+- `POST /admin/inventory/adjustments`: lô `BLOCKED` giữ nguyên trạng thái; `INACTIVE` chỉ mở lại khi còn hàng; `expectedStatus`, 409 `LOT_STATUS_CHANGED:<status>`.
+- `POST /orders/:orderId/delivery-appointment/window-response`: `expectedAppointmentId`, 409 `APPOINTMENT_CHANGED:<id>`; `GET /orders/:orderId/handover` có `deliveryAppointment.timeWindow`.
+- Work Order: preview có `planFingerprint`; `POST /admin/production/work-orders` nhận `expectedPlanFingerprint`, 409 `PLAN_CHANGED:<fingerprint>`.
+- `POST /admin/claims/:claimId/custody-events` (`TO_JEWELER`): `expectedWorkOrderId`, 409 `WORK_ORDER_CHANGED:<id>`.
+- `PUT /memory/cards/:cardId/contents`: mỗi mục nhận `status` (`ACTIVE` hoặc `HIDDEN`, mặc định `ACTIVE`).
+- Thẻ Memory: `activationState` thêm `ACTIVATING` (30 phút đầu sau bàn giao); `FAILED` chỉ sau 30 phút.
+- Duyệt thiết kế của Manager và thu lại vân tay: kiểm lại trạng thái trong khóa/giao dịch, không đổi hợp đồng.
+
 ### Thay đổi hợp đồng từ 06/12 đến 07/12
 
 **Bắt buộc (thiếu thì lỗi)**

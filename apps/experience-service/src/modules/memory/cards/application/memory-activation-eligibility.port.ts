@@ -9,8 +9,13 @@ export const MEMORY_ACTIVATION_ELIGIBILITY = Symbol(
 
 export interface MemoryActivationEligibility {
   isEligible(ringItemId: string, actor: VerifiedActor): Promise<boolean>;
-  /** True when the sale handover of the ring item is completed (Operations proof only). */
-  isHandoverCompleted(ringItemId: string): Promise<boolean>;
+  /**
+   * Sale handover of the ring item (Operations proof only): `completedAt` is set when it is
+   * completed and Operations returned the timestamp.
+   */
+  getHandoverCompletion(
+    ringItemId: string,
+  ): Promise<{ completed: boolean; completedAt?: Date }>;
   getHandoverOwner(
     request: ActivateMemoryAfterHandoverRequest,
   ): Promise<string | undefined>;

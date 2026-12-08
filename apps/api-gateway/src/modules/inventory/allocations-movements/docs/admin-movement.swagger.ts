@@ -59,7 +59,7 @@ export function ApiAdjustInventoryDocs() {
     ApiResponse({
       status: 409,
       description:
-        'QUANTITY_CHANGED:<currentQuantity> when expectedQuantity differs from the quantity on hand; REQUEST_ID_IN_USE when requestId was used with another adjustment.',
+        'QUANTITY_CHANGED:<currentQuantity> when expectedQuantity differs from the quantity on hand; LOT_STATUS_CHANGED:<currentStatus> when expectedStatus differs from the lot status; REQUEST_ID_IN_USE when requestId was used with another adjustment.',
     }),
     unauthorized,
     forbidden,

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 import type {
   AnchorNode,
@@ -68,7 +69,16 @@ export function toMaterialResponse(entity: MaterialRecord): MaterialResponse {
     status: entity.status,
     color: entity.color,
     purityPercent: entity.purityPercent,
+    updatedAt: entity.updatedAt.toISOString(),
   };
+}
+
+/** Deterministic short revision of a (variant, group) option set; independent of row order. */
+export function compatibilityRevision(optionIds: readonly string[]): string {
+  return createHash('sha256')
+    .update([...optionIds].sort().join(','))
+    .digest('hex')
+    .slice(0, 16);
 }
 
 export function toVariantResponse(

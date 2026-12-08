@@ -22,6 +22,8 @@ export interface ReplaceMemoryContentItemInput {
   readonly assetKey?: string;
   readonly sortOrder: number;
   readonly layoutJson?: string;
+  /** Defaults to ACTIVE. */
+  readonly status?: 'ACTIVE' | 'HIDDEN';
 }
 
 export interface MemoryContentRepository {

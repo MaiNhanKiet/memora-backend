@@ -7,6 +7,7 @@ import type {
   RecaptureCandidate,
   RecaptureRepository,
 } from '../application/recapture.repository';
+import { sourceErrors, SourceReason } from '../application/sources.errors';
 
 @Injectable()
 export class PrismaRecaptureRepository implements RecaptureRepository {
@@ -52,6 +53,15 @@ export class PrismaRecaptureRepository implements RecaptureRepository {
     return this.prisma.$transaction(async (tx) => {
       // Same key as createSession, so a discard and a new capture cannot interleave.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`capture-consent:${input.consentId}`}, 0))`;
+      // The use case checked consent before the transaction; withdrawing it can happen in
+      // between, so read it again under the lock.
+      const consent = await tx.consents.findUnique({
+        where: { id: input.consentId },
+        select: { status: true },
+      });
+      if (consent?.status !== 'ACCEPTED') {
+        throw sourceErrors.conflict(SourceReason.CONSENT_NOT_ACCEPTED);
+      }
       const source = await tx.personalization_sources.findFirst({
         where: { id: input.sourceId, status: { not: 'DELETED' } },
         select: {

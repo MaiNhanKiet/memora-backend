@@ -73,6 +73,7 @@ export interface MaterialResponse {
   status: string;
   color?: string;
   purityPercent?: number;
+  updatedAt: string;
 }
 
 export interface ListMaterialsResponse {
@@ -206,6 +207,7 @@ export interface VariantSlotOptions {
   slotId: string;
   slotNumber: number;
   gemstoneOptionIds: string[];
+  revision: string;
 }
 
 // -----------------------------------------------------------------------------
@@ -388,6 +390,7 @@ export interface UpdateMaterialRequest {
   purityPercent?: number;
   color?: string;
   status?: string;
+  expectedUpdatedAt?: string;
 }
 
 export interface CreateVariantRequest {
@@ -402,6 +405,7 @@ export interface CreateVariantRequest {
   minRemainingWallThicknessMm: number;
   maxSafeEngravingDepthMm: number;
   createdByUserId?: string;
+  expectedTemplateUpdatedAt?: string;
 }
 
 export interface UpdateVariantRequest {
@@ -416,6 +420,7 @@ export interface UpdateVariantRequest {
   maxSafeEngravingDepthMm?: number;
   status?: string;
   expectedUpdatedAt?: string;
+  expectedTemplateUpdatedAt?: string;
 }
 
 export interface CreateGemstoneOptionRequest {
@@ -434,6 +439,7 @@ export interface UpdateCompatibilitiesRequest {
   templateVariantId: string;
   gemstoneGroupId: string;
   gemstoneOptionIds: string[];
+  expectedRevision?: string;
 }
 
 export interface UpdateCompatibilitiesResponse {
@@ -441,6 +447,7 @@ export interface UpdateCompatibilitiesResponse {
   gemstoneGroupId: string;
   allowedOptionIds: string[];
   updatedCount: number;
+  revision: string;
 }
 
 export interface GetResizePoliciesRequest {

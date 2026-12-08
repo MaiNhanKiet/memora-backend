@@ -106,6 +106,8 @@ message MaterialResponse {
   optional string color = 8;
   // Purity as stored (percent, decimal). purity_karat is the legacy rounded value.
   optional double purity_percent = 9;
+  // Optimistic-lock token for UpdateMaterialRequest.expected_updated_at.
+  string updated_at = 10;
 }
 
 message ListMaterialsResponse {
@@ -240,6 +242,8 @@ message VariantSlotOptions {
   string slot_id = 2;
   int32 slot_number = 3;
   repeated string gemstone_option_ids = 4;
+  // Revision of the (variant, gemstone group) option set; send it back as expected_revision.
+  string revision = 5;
 }
 
 // -----------------------------------------------------------------------------
@@ -323,6 +327,8 @@ message UpdateMaterialRequest {
   optional double purity_percent = 4;
   optional string color = 5;
   optional string status = 6;
+  // When set, rejects with 409 MATERIAL_CHANGED:<updated_at> if the material changed.
+  optional string expected_updated_at = 7;
 }
 
 message CreateVariantRequest {
@@ -337,6 +343,8 @@ message CreateVariantRequest {
   double min_remaining_wall_thickness_mm = 9;
   double max_safe_engraving_depth_mm = 10;
   optional string created_by_user_id = 11;
+  // When set, rejects with 409 TEMPLATE_CHANGED:<updated_at> if the parent template changed.
+  optional string expected_template_updated_at = 12;
 }
 
 message UpdateVariantRequest {
@@ -351,6 +359,8 @@ message UpdateVariantRequest {
   optional double max_safe_engraving_depth_mm = 9;
   optional string status = 10;
   optional string expected_updated_at = 11;
+  // When set, rejects with 409 TEMPLATE_CHANGED:<updated_at> if the parent template changed.
+  optional string expected_template_updated_at = 12;
 }
 
 message CreateGemstoneOptionRequest {
@@ -369,6 +379,8 @@ message UpdateCompatibilitiesRequest {
   string template_variant_id = 1;
   string gemstone_group_id = 2;
   repeated string gemstone_option_ids = 3;
+  // When set, rejects with 409 COMPATIBILITY_CHANGED:<revision> if the option set changed.
+  optional string expected_revision = 4;
 }
 
 message UpdateCompatibilitiesResponse {
@@ -376,6 +388,8 @@ message UpdateCompatibilitiesResponse {
   string gemstone_group_id = 2;
   repeated string allowed_option_ids = 3;
   int32 updated_count = 4;
+  // Revision of the option set after the update.
+  string revision = 5;
 }
 
 message GetResizePoliciesRequest {

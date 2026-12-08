@@ -171,9 +171,23 @@ export class ClaimFinanceUseCases {
         'Bank reference and evidence of at most 3 MB are required',
       );
     }
+    const expectedEvidenceRequestId =
+      request.expectedEvidenceRequestId === undefined ||
+      request.expectedEvidenceRequestId === ''
+        ? undefined
+        : id(request.expectedEvidenceRequestId);
     const target = await this.repository.findRefund(transactionId);
     if (target.status !== 'SUCCEEDED')
       await this.requireAuthorization(target, transactionId);
+    // Fail before the file is stored when the client has not seen the current evidence.
+    const existing = await this.repository.findRefundEvidence(transactionId);
+    if (
+      existing &&
+      existing.requestId !== requestId &&
+      existing.requestId !== expectedEvidenceRequestId
+    ) {
+      throw new ConflictException(`EVIDENCE_EXISTS:${existing.requestId}`);
+    }
     const evidence = await this.operations.storeRefundEvidence({
       refundTransactionId: transactionId,
       requestId,
@@ -188,6 +202,7 @@ export class ClaimFinanceUseCases {
       userId,
       reference,
       evidence,
+      expectedEvidenceRequestId,
     );
   }
 

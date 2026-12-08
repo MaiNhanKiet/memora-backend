@@ -88,6 +88,13 @@ export class MaterialResponseDto {
 
   @ApiProperty({ example: 'ACTIVE' })
   status!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Last update time of the material. Send it back as expectedUpdatedAt on PATCH /admin/catalog/materials/{materialId}.',
+    example: '2026-12-07T08:00:00.000Z',
+  })
+  updatedAt?: string;
 }
 
 export class TemplateVariantResponseDto {
@@ -238,6 +245,13 @@ export class VariantSlotOptionsDto {
 
   @ApiProperty({ type: [String] })
   gemstoneOptionIds!: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Revision of the (variant, gemstone group) option set. Send it back as expectedRevision on PUT /admin/catalog/compatibilities.',
+    example: '3f2a9c1b7d4e8a60',
+  })
+  revision?: string;
 }
 
 export class TemplateConfigurationOptionsResponseDto {

@@ -1,5 +1,6 @@
 import type { OrderCancellationSummary } from '@app/contracts';
 import type { RingItemSummary } from '@app/contracts';
+import type { RingItemVersionContent } from './ring-item-version-revision';
 import type { FinalQuoteMaintenancePlan } from '../domain/final-quote-maintenance-plan';
 
 export const ORDERING_REPOSITORY = Symbol('ORDERING_REPOSITORY');
@@ -381,6 +382,9 @@ export interface OrderingRepository {
     | {
         id: string;
         status: string;
+        targetSize: number;
+        memoryEnabled: boolean;
+        changeReason?: string;
       }
     | undefined
   >;
@@ -394,11 +398,13 @@ export interface OrderingRepository {
       changeReason?: string;
       memoryEnabled?: boolean;
     },
+    expectedContent?: RingItemVersionContent,
   ): Promise<{
     id: string;
     versionNo: number;
     status: string;
     targetSize: number;
+    memoryEnabled: boolean;
     changeReason?: string;
     createdAt: Date;
   }>;

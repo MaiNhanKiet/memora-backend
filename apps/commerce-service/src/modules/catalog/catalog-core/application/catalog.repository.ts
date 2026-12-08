@@ -77,6 +77,7 @@ export interface MaterialRecord {
   readonly purityPercent?: number;
   readonly color?: string;
   readonly status: string;
+  readonly updatedAt: Date;
 }
 
 export interface TemplateVariantRecord {
@@ -163,6 +164,8 @@ export interface UpdateMaterialInput {
   readonly purityPercent?: number;
   readonly color?: string;
   readonly status?: string;
+  /** When set, the update only applies if the material still has this updated_at. */
+  readonly expectedUpdatedAt?: Date;
 }
 
 export interface CreateVariantInput {
@@ -178,6 +181,8 @@ export interface CreateVariantInput {
   readonly maxSafeEngravingDepthMm: number;
   readonly status: string;
   readonly createdByUserId?: string;
+  /** When set, the create only applies if the parent template still has this updated_at. */
+  readonly expectedTemplateUpdatedAt?: Date;
 }
 
 export interface UpdateVariantInput {
@@ -192,6 +197,8 @@ export interface UpdateVariantInput {
   readonly status?: string;
   /** When set, the update only applies if the variant still has this updated_at. */
   readonly expectedUpdatedAt?: Date;
+  /** When set, the update only applies if the parent template still has this updated_at. */
+  readonly expectedTemplateUpdatedAt?: Date;
 }
 
 export interface CreateGemstoneOptionInput {
@@ -291,11 +298,17 @@ export interface CatalogRepository {
   ): Promise<
     (TemplateCompatibilityRecord & { option: GemstoneOptionRecord })[]
   >;
+  /** Revision of every (variant, group) option set, keyed `${variantId}:${groupId}`; counts options of any status. */
+  findCompatibilityRevisions(
+    variantIds: readonly string[],
+  ): Promise<Map<string, string>>;
+  /** Replaces the option set; with expectedRevision it conflicts (COMPATIBILITY_CHANGED) when the stored set changed. */
   updateCompatibilities(
     templateVariantId: string,
     gemstoneGroupId: string,
     gemstoneOptionIds: string[],
-  ): Promise<string[]>;
+    expectedRevision?: string,
+  ): Promise<{ gemstoneOptionIds: string[]; revision: string }>;
 
   findResizePolicies(filter: {
     templateVariantId?: string;

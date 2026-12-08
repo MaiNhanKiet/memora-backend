@@ -72,6 +72,7 @@ message RespondDeliveryWindowRequest {
   string request_id = 3;
   string response = 4;
   optional string note = 5;
+  optional string expected_appointment_id = 6;
 }
 message DeliveryWindowResponse {
   string request_id = 1;
@@ -145,6 +146,7 @@ message DeliveryAppointment {
   double longitude = 6;
   optional string estimated_arrival_at = 7;
   optional string eta_updated_at = 8;
+  optional string time_window = 9;
 }
 
 message ListDeliveryFollowUpsRequest {

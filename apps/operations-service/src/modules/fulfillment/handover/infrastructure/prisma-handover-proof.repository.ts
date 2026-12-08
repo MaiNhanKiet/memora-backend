@@ -230,9 +230,11 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
 
   async findCompletedOrderIdByRingItemId(
     ringItemId: string,
-  ): Promise<string | undefined> {
-    const candidates = await this.prisma.$queryRaw<HandoverProofRow[]>`
-      SELECT proof.order_id, proof.handed_over_items_snapshot_json AS snapshot
+  ): Promise<{ orderId: string; completedAt: Date } | undefined> {
+    const candidates = await this.prisma.$queryRaw<
+      (HandoverProofRow & { completed_at: Date })[]
+    >`
+      SELECT proof.order_id, proof.completed_at, proof.handed_over_items_snapshot_json AS snapshot
       FROM fulfillment.handover_records AS proof
       JOIN fulfillment.handover_sessions AS session
         ON session.id = proof.handover_session_id
@@ -256,7 +258,11 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
         )
       ORDER BY proof.completed_at DESC, proof.id DESC
     `;
-    return candidates.find(({ snapshot }) => hasValidRingItems(snapshot))
-      ?.order_id;
+    const found = candidates.find(({ snapshot }) =>
+      hasValidRingItems(snapshot),
+    );
+    return (
+      found && { orderId: found.order_id, completedAt: found.completed_at }
+    );
   }
 }

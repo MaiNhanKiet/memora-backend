@@ -51,6 +51,7 @@ export interface ClaimFinanceRepository {
     staffId: string,
     reference: string,
     evidence: StoredRefundEvidence,
+    expectedEvidenceRequestId?: string,
   ): Promise<RefundSettlementResponse>;
   confirm(
     transactionId: string,

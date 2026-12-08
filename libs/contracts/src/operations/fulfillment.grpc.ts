@@ -262,6 +262,7 @@ export interface RespondDeliveryWindowRequest {
   requestId: string;
   response: DeliveryWindowAnswer;
   note?: string;
+  expectedAppointmentId?: string;
 }
 export interface DeliveryWindowResponse {
   requestId: string;
@@ -336,6 +337,8 @@ export interface DeliveryAppointment {
   longitude: number;
   estimatedArrivalAt?: string;
   etaUpdatedAt?: string;
+  /** Window of the latest sent D-1 reminder, for example "09:00–12:00". */
+  timeWindow?: string;
 }
 export const DELIVERY_FOLLOW_UP_OUTCOMES = [
   'CONTACTED',

@@ -150,6 +150,7 @@ export class ClaimsGrpcController {
         location: request.location,
         conditionNote: request.conditionNote,
         holderId: request.holderId,
+        expectedWorkOrderId: request.expectedWorkOrderId,
       },
       staff.userId,
     );

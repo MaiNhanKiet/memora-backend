@@ -211,7 +211,7 @@ export function ApiUpdateCurrentRingItemVersionDocs() {
     ApiResponse({
       status: 409,
       description:
-        'VERSION_CHANGED:<currentVersionId> when expectedVersionId is not the current version, or the version is no longer editable.',
+        'VERSION_CHANGED:<currentVersionId> when expectedVersionId is not the current version; VERSION_CONTENT_CHANGED:<currentRevision> when expectedRevision no longer matches the version content; or the version is no longer editable.',
     }),
     unauthorized,
     forbidden('Caller does not own this order item'),

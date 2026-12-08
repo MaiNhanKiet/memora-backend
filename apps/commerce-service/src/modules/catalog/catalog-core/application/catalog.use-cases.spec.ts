@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { CATALOG_REPOSITORY } from './catalog.repository';
 import { GetResizePoliciesUseCase } from './resize-policy.use-cases';
@@ -205,6 +205,61 @@ describe('Catalog validation, variants & resize policies', () => {
 
       expect(res.id).toBe('v-new');
       expect(res.standardSize).toBe(14.0);
+    });
+
+    it('rejects creating a variant on an ARCHIVED template (TEMPLATE_ARCHIVED)', async () => {
+      mockRepository.findTemplateById.mockResolvedValue({
+        id: 't-1',
+        status: 'ARCHIVED',
+      });
+
+      await expect(
+        createVariantUseCase.execute({
+          ringTemplateId: 't-1',
+          materialId: 'm-1',
+          standardSize: 14.0,
+          localWallThicknessMm: 1.8,
+          minRemainingWallThicknessMm: 1.2,
+          maxSafeEngravingDepthMm: 0.3,
+        }),
+      ).rejects.toThrow(new ConflictException('TEMPLATE_ARCHIVED'));
+      expect(mockRepository.createVariant).not.toHaveBeenCalled();
+    });
+
+    it('forwards expectedTemplateUpdatedAt as a Date to the repository', async () => {
+      mockRepository.findTemplateById.mockResolvedValue({
+        id: 't-1',
+        status: 'ACTIVE',
+      });
+      mockRepository.findMaterialById.mockResolvedValue({ id: 'm-1' });
+      mockRepository.createVariant.mockResolvedValue({
+        id: 'v-new',
+        ringTemplateId: 't-1',
+        materialId: 'm-1',
+        standardSize: 14.0,
+        localWallThicknessMm: 1.8,
+        minRemainingWallThicknessMm: 1.2,
+        maxSafeEngravingDepthMm: 0.3,
+        status: 'ACTIVE',
+        addedMetalAllowed: false,
+        updatedAt: new Date('2026-12-07T00:00:00.000Z'),
+      });
+
+      await createVariantUseCase.execute({
+        ringTemplateId: 't-1',
+        materialId: 'm-1',
+        standardSize: 14.0,
+        localWallThicknessMm: 1.8,
+        minRemainingWallThicknessMm: 1.2,
+        maxSafeEngravingDepthMm: 0.3,
+        expectedTemplateUpdatedAt: '2026-12-07T08:00:00.000Z',
+      });
+
+      expect(mockRepository.createVariant).toHaveBeenCalledWith(
+        expect.objectContaining({
+          expectedTemplateUpdatedAt: new Date('2026-12-07T08:00:00.000Z'),
+        }),
+      );
     });
   });
 

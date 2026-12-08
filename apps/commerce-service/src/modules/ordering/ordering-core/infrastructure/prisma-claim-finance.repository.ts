@@ -428,6 +428,7 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
     staffId: string,
     reference: string,
     evidence: StoredRefundEvidence,
+    expectedEvidenceRequestId?: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const { row } = await this.lockRefund(tx, transactionId);
@@ -447,6 +448,15 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
       }
       if (row.status !== 'PENDING')
         throw new ConflictException('The refund no longer accepts evidence');
+      const previousRequestId =
+        typeof previous?.requestId === 'string'
+          ? previous.requestId
+          : undefined;
+      if (previous && previousRequestId !== expectedEvidenceRequestId) {
+        throw new ConflictException(
+          `EVIDENCE_EXISTS:${previousRequestId ?? ''}`,
+        );
+      }
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('claim-refund-reference:' || ${reference}, 0))`;
       const matches = await tx.payment_transactions.findFirst({
         where: {
@@ -466,6 +476,16 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
         data: {
           metadata_json: {
             ...metadata,
+            ...(previous
+              ? {
+                  settlementHistory: [
+                    ...(Array.isArray(metadata.settlementHistory)
+                      ? (metadata.settlementHistory as Prisma.InputJsonValue[])
+                      : []),
+                    previous as Prisma.InputJsonValue,
+                  ],
+                }
+              : {}),
             settlement: {
               ...evidence,
               method: 'BANK_TRANSFER',

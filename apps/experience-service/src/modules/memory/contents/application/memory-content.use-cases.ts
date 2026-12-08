@@ -12,6 +12,7 @@ import {
   requireCustomerActor,
   requireCustomerIdentity,
 } from '@app/common';
+import { MEMORY_CONTENT_INPUT_STATUSES } from '@app/contracts';
 import type {
   InitiateMediaUploadRequest,
   InitiateMediaUploadResponse,
@@ -179,6 +180,16 @@ export class UpdateCardContentsUseCase {
           throw new BadRequestException('Media asset has not been uploaded');
         }
       }
+      if (
+        item.status !== undefined &&
+        !(MEMORY_CONTENT_INPUT_STATUSES as readonly string[]).includes(
+          item.status,
+        )
+      ) {
+        throw new BadRequestException(
+          'Content status must be ACTIVE or HIDDEN',
+        );
+      }
       if (item.sortOrder < 0) {
         throw new BadRequestException('Sort order must be non-negative');
       }
@@ -196,6 +207,7 @@ export class UpdateCardContentsUseCase {
         assetKey: i.assetKey,
         sortOrder: i.sortOrder,
         layoutJson: i.layoutJson,
+        status: i.status,
       })),
     );
     if (!saved)

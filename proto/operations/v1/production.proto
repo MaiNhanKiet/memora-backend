@@ -248,6 +248,8 @@ message CreateWorkOrderRequest {
   optional string request_id = 6;
   // 409 ROUTE_CHANGED:<current> when the route version moved on (G08.1a).
   optional int32 expected_route_version = 7;
+  // 409 PLAN_CHANGED:<fingerprint> when the material plan differs from the preview.
+  optional string expected_plan_fingerprint = 8;
 }
 
 // Read-only preview of what CreateWorkOrder would do now (G08.1a). Writes nothing.
@@ -287,6 +289,8 @@ message WorkOrderPreview {
   bool certified_ready = 12;
   // Set when the ring already has its Work Order (creating again replays it).
   optional string existing_work_order_id = 13;
+  // Short hash of the lots and certified stones shown; send as expected_plan_fingerprint.
+  string plan_fingerprint = 14;
 }
 
 message AssignWorkOrderRequest {

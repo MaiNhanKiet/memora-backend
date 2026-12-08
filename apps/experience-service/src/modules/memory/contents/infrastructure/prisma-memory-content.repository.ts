@@ -115,7 +115,7 @@ export class PrismaMemoryContentRepository implements MemoryContentRepository {
             text_content: item.textContent ?? null,
             asset_key: item.assetKey ?? null,
             sort_order: item.sortOrder,
-            status: 'ACTIVE',
+            status: item.status ?? 'ACTIVE',
             created_by_customer_identity_id: customerIdentityId,
             layout_json: item.layoutJson
               ? (JSON.parse(item.layoutJson) as Prisma.InputJsonValue)

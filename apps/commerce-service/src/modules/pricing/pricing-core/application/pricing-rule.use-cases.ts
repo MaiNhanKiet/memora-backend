@@ -99,6 +99,7 @@ export class ActivatePricingRuleUseCase {
       const activated = await this.repository.activatePricingRule(
         request.ruleId,
         request.approvedByUserId,
+        request.expectedActiveRuleId || undefined,
       );
       return toPricingRuleResponse(activated);
     } catch (error) {

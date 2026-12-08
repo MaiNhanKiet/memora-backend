@@ -219,6 +219,7 @@ export interface DesignCodeRequest {
   code: string;
   gemstoneSelections?: GemstoneSelectionItem[];
   previewEstimatedPrice?: number;
+  expectedSourceRevision?: string;
 }
 
 export interface PreviewDesignCodeResponse {
@@ -231,6 +232,7 @@ export interface PreviewDesignCodeResponse {
   estimatedPrice?: number;
   currency: string;
   expiresAt: string;
+  sourceRevision: string;
 }
 
 export interface RedeemDesignCodeResponse {

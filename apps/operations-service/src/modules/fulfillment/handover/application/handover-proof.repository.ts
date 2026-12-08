@@ -23,7 +23,7 @@ export interface HandoverProofRepository {
   ): Promise<GetFullOrderHandoverForRingItemResponse>;
   findCompletedOrderIdByRingItemId(
     ringItemId: string,
-  ): Promise<string | undefined>;
+  ): Promise<{ orderId: string; completedAt: Date } | undefined>;
   findFullOrderProofByOrder(
     orderId: string,
   ): Promise<VerifiedHandoverProof | undefined>;

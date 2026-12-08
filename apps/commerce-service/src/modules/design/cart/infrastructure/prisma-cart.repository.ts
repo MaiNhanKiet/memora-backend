@@ -19,6 +19,7 @@ import {
   extractMaintenancePlan,
   parseGemstoneSelections,
 } from '../application/cart.mapper';
+import { computeDesignCodeSourceRevision } from '../application/design-code-revision';
 import { assertCartMemoryAllowed } from '../application/cart.validation';
 import type {
   CartActor,
@@ -510,6 +511,7 @@ export class PrismaCartRepository implements CartRepository {
     actor: CartActor,
     selections: GemstoneSelectionItem[],
     expectedPrice?: number,
+    expectedSourceRevision?: string,
   ): Promise<CartDraftRecord> {
     if (!source.cartId)
       throw new NotFoundException('Design code is unavailable');
@@ -520,8 +522,17 @@ export class PrismaCartRepository implements CartRepository {
     };
     return this.prisma.$transaction(async (tx) => {
       await lockCartRows(tx, sourceCartId, cart.id);
-      await requireUnchangedDraft(tx, source, sourceActor);
+      const lockedSource = await requireUnchangedDraft(tx, source, sourceActor);
       await requireOpenCart(tx, cart.id, actor);
+      if (expectedSourceRevision) {
+        // Recomputed from the row locked in this transaction, before anything is written.
+        const current = computeDesignCodeSourceRevision(
+          toDraftRecord(lockedSource),
+        );
+        if (expectedSourceRevision.toLowerCase() !== current) {
+          throw new ConflictException(`DESIGN_CODE_CHANGED:${current}`);
+        }
+      }
       const code = await tx.design_codes.findUnique({
         where: {
           code_hash: codeHash,

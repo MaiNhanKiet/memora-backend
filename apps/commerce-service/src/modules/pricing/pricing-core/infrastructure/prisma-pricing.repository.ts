@@ -378,6 +378,7 @@ export class PrismaPricingRepository
     versionId: string,
     actorId?: string,
     reviewNote?: string,
+    expectedActiveVersionId?: string,
   ): Promise<PriceVersionRecord> {
     const row = await this.prisma.$transaction(async (tx) => {
       const target = await tx.price_versions.findUnique({
@@ -388,6 +389,27 @@ export class PrismaPricingRepository
       }
       if (target.status !== 'DRAFT') {
         throw new Error('PRICE_VERSION_NOT_DRAFT');
+      }
+
+      if (expectedActiveVersionId) {
+        // Serialise approvals of the same price item, then compare the active version.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`price_item:${target.price_item_id}`}, 0))`;
+        const active = await tx.price_versions.findMany({
+          where: { price_item_id: target.price_item_id, status: 'ACTIVE' },
+          select: { id: true },
+          orderBy: { id: 'asc' },
+        });
+        const activeIds = active.map((v) => v.id);
+        const matches =
+          expectedActiveVersionId === 'NONE'
+            ? activeIds.length === 0
+            : activeIds.length === 1 &&
+              activeIds[0] === expectedActiveVersionId;
+        if (!matches) {
+          throw new ConflictException(
+            `ACTIVE_PRICE_CHANGED:${activeIds.length > 0 ? activeIds.join(',') : 'NONE'}`,
+          );
+        }
       }
 
       await tx.price_versions.updateMany({
@@ -512,6 +534,7 @@ export class PrismaPricingRepository
   async activatePricingRule(
     ruleId: string,
     actorId?: string,
+    expectedActiveRuleId?: string,
   ): Promise<PricingRuleRecord> {
     const row = await this.prisma.$transaction(async (tx) => {
       const target = await tx.pricing_rules.findUnique({
@@ -524,51 +547,68 @@ export class PrismaPricingRepository
         throw new Error('PRICING_RULE_NOT_DRAFT');
       }
 
+      // The scope this activation supersedes; undefined when the rule type has no scope key.
+      let scope: Prisma.pricing_rulesWhereInput | undefined;
       if (target.rule_type === 'DELIVERY_FEE' && target.delivery_zone_code) {
-        await tx.pricing_rules.updateMany({
-          where: {
-            rule_type: 'DELIVERY_FEE',
-            delivery_zone_code: target.delivery_zone_code,
-            status: 'ACTIVE',
-          },
-          data: { status: 'ARCHIVED' },
-        });
+        scope = {
+          rule_type: 'DELIVERY_FEE',
+          delivery_zone_code: target.delivery_zone_code,
+        };
       } else if (
         target.rule_type === 'CANCELLATION_FEE' &&
         target.cancellation_stage
       ) {
-        await tx.pricing_rules.updateMany({
-          where: {
-            rule_type: 'CANCELLATION_FEE',
-            cancellation_stage: target.cancellation_stage,
-            status: 'ACTIVE',
-          },
-          data: { status: 'ARCHIVED' },
-        });
+        scope = {
+          rule_type: 'CANCELLATION_FEE',
+          cancellation_stage: target.cancellation_stage,
+        };
       } else if (
         target.rule_type === 'REDELIVERY_FEE' &&
         target.redelivery_reason
       ) {
-        await tx.pricing_rules.updateMany({
-          where: {
-            rule_type: 'REDELIVERY_FEE',
-            redelivery_reason: target.redelivery_reason,
-            status: 'ACTIVE',
-          },
-          data: { status: 'ARCHIVED' },
-        });
+        scope = {
+          rule_type: 'REDELIVERY_FEE',
+          redelivery_reason: target.redelivery_reason,
+        };
       } else if (
         target.rule_type === 'RESIZE_FEE' &&
         target.template_variant_id &&
         target.resize_direction
       ) {
+        scope = {
+          rule_type: 'RESIZE_FEE',
+          template_variant_id: target.template_variant_id,
+          resize_direction: target.resize_direction,
+        };
+      }
+
+      if (scope && expectedActiveRuleId) {
+        // Serialise activations of the same scope, then compare the active rule.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`pricing_rule:${JSON.stringify(scope)}`}, 0))`;
+      }
+      if (expectedActiveRuleId) {
+        const active = scope
+          ? await tx.pricing_rules.findMany({
+              where: { ...scope, status: 'ACTIVE' },
+              select: { id: true },
+              orderBy: { id: 'asc' },
+            })
+          : [];
+        const activeIds = active.map((r) => r.id);
+        const matches =
+          expectedActiveRuleId === 'NONE'
+            ? activeIds.length === 0
+            : activeIds.length === 1 && activeIds[0] === expectedActiveRuleId;
+        if (!matches) {
+          throw new ConflictException(
+            `ACTIVE_RULE_CHANGED:${activeIds.length > 0 ? activeIds.join(',') : 'NONE'}`,
+          );
+        }
+      }
+
+      if (scope) {
         await tx.pricing_rules.updateMany({
-          where: {
-            rule_type: 'RESIZE_FEE',
-            template_variant_id: target.template_variant_id,
-            resize_direction: target.resize_direction,
-            status: 'ACTIVE',
-          },
+          where: { ...scope, status: 'ACTIVE' },
           data: { status: 'ARCHIVED' },
         });
       }

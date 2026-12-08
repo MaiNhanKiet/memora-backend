@@ -10,6 +10,7 @@ import type {
   RingItemVersionSummary,
 } from '@app/contracts';
 import { computeQuoteRevision } from './quote-revision';
+import { computeRingItemVersionRevision } from './ring-item-version-revision';
 import type {
   OrderingDetailRecord,
   OrderingListItemRecord,
@@ -195,6 +196,7 @@ export function mapRingItemVersion(
     materialName: ver.materialName,
     gemstones: [...ver.gemstones],
     createdAt: ver.createdAt.toISOString(),
+    revision: computeRingItemVersionRevision(ver),
   };
 }
 

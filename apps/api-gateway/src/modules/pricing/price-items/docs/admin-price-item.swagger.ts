@@ -130,7 +130,8 @@ export function ApiApprovePriceVersionDocs() {
     }),
     ApiResponse({
       status: 409,
-      description: 'Price version is not in DRAFT status.',
+      description:
+        'Price version is not in DRAFT status (PRICE_VERSION_ALREADY_REVIEWED), or ACTIVE_PRICE_CHANGED:<currentActiveVersionId or NONE> when expectedActiveVersionId no longer matches the active version.',
     }),
     notFound('Price version'),
     unauthorized,

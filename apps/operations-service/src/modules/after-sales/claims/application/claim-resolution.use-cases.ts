@@ -438,6 +438,10 @@ export class ClaimResolutionUseCases {
       conditionNote: requiredText(request.conditionNote),
       holderId:
         request.holderId === undefined ? undefined : uuid(request.holderId),
+      expectedWorkOrderId:
+        request.expectedWorkOrderId === undefined
+          ? undefined
+          : uuid(request.expectedWorkOrderId),
     });
   }
 

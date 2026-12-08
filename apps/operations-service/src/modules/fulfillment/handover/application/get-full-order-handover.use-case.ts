@@ -40,9 +40,15 @@ export class GetFullOrderHandoverUseCase {
       );
     }
 
-    const orderId = await this.repository.findCompletedOrderIdByRingItemId(
+    const found = await this.repository.findCompletedOrderIdByRingItemId(
       ringItemId.toLowerCase(),
     );
-    return orderId ? { completed: true, orderId } : { completed: false };
+    return found
+      ? {
+          completed: true,
+          orderId: found.orderId,
+          completedAt: found.completedAt.toISOString(),
+        }
+      : { completed: false };
   }
 }

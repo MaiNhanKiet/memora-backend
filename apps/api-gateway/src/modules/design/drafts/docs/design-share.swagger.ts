@@ -103,7 +103,8 @@ export function ApiPreviewDesignCode() {
     notFound('Design code'),
     ApiResponse({
       status: 409,
-      description: 'The design configuration is unavailable',
+      description:
+        'The design configuration is unavailable, or DESIGN_CODE_CHANGED:<currentRevision> when expectedSourceRevision no longer matches the source design.',
     }),
     ApiResponse({ status: 429, description: 'Too many code attempts' }),
   );

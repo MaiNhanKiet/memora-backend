@@ -18,6 +18,7 @@ import type {
   UpdateCurrentRingItemVersionResponse,
 } from '@app/contracts';
 import { mapRingItemDetail, mapRingItemVersion } from './ordering.mapper';
+import { computeRingItemVersionRevision } from './ring-item-version-revision';
 import {
   OPERATIONS_ORDER_PROOFS,
   type OperationsOrderProofs,
@@ -165,6 +166,15 @@ export class UpdateCurrentRingItemVersionUseCase {
       );
     }
 
+    if (request.expectedRevision) {
+      const currentRevision = computeRingItemVersionRevision(currentVersion);
+      if (request.expectedRevision.toLowerCase() !== currentRevision) {
+        throw new ConflictException(
+          `VERSION_CONTENT_CHANGED:${currentRevision}`,
+        );
+      }
+    }
+
     // The write below only matches while this version is still the current DRAFT one.
     const updated = await this.repository.updateCurrentRingItemVersion(
       currentVersion.id,
@@ -173,6 +183,7 @@ export class UpdateCurrentRingItemVersionUseCase {
         changeReason: request.changeReason,
         memoryEnabled: request.memoryEnabled,
       },
+      request.expectedRevision ? currentVersion : undefined,
     );
 
     return {
@@ -183,6 +194,7 @@ export class UpdateCurrentRingItemVersionUseCase {
       targetSize: updated.targetSize,
       changeReason: updated.changeReason,
       updatedAt: updated.createdAt.toISOString(),
+      revision: computeRingItemVersionRevision(updated),
     };
   }
 }

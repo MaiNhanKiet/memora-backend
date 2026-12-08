@@ -54,6 +54,8 @@ export interface DeliveryWindowResponseAction {
   readonly orderId: string;
   readonly requestId: string;
   readonly customerIdentityId: string;
+  /** Optional guard: the delivery appointment the customer saw. */
+  readonly expectedAppointmentId?: string;
   readonly response: DeliveryWindowAnswer;
   readonly note?: string;
   readonly now: Date;

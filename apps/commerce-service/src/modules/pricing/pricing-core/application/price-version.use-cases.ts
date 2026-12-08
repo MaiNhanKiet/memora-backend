@@ -129,6 +129,7 @@ export class ApprovePriceVersionUseCase {
         request.versionId,
         request.reviewedByUserId,
         request.reviewNote,
+        request.expectedActiveVersionId || undefined,
       );
       return toPriceVersionResponse(approved);
     } catch (error) {

@@ -15,7 +15,11 @@ import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { PricingGrpcClient } from '../../clients/pricing-grpc.client';
-import { CreatePricingRuleBodyDto, ListPricingRulesQueryDto } from '../dto';
+import {
+  ActivatePricingRuleBodyDto,
+  CreatePricingRuleBodyDto,
+  ListPricingRulesQueryDto,
+} from '../dto';
 import {
   ApiActivatePricingRuleDocs,
   ApiCreatePricingRuleDocs,
@@ -70,10 +74,11 @@ export class AdminPricingRuleController {
   @ApiActivatePricingRuleDocs()
   async activatePricingRule(
     @Param('ruleId', ParseUUIDPipe) ruleId: string,
+    @Body() body: ActivatePricingRuleBodyDto,
     @CurrentUser() actor?: AuthenticatedPrincipal,
   ) {
     return this.pricingClient.activatePricingRule(
-      toActivatePricingRuleGrpcRequest(ruleId, actor?.userId),
+      toActivatePricingRuleGrpcRequest(ruleId, actor?.userId, body),
     );
   }
 }

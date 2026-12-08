@@ -38,6 +38,16 @@ export class RedeemDesignCodeBodyDto extends DesignCodeBodyDto {
   @IsNumber()
   @Min(0)
   previewEstimatedPrice?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Optional guard: sourceRevision returned by preview. If the source design changed since, nothing is copied and the response is 409 with message DESIGN_CODE_CHANGED:<currentRevision>. Omitted: current behaviour.',
+    example: '3f2a9c1d8b7e6a50',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  expectedSourceRevision?: string;
 }
 
 export class PreviewDesignCodeResponseDto {
@@ -54,6 +64,11 @@ export class PreviewDesignCodeResponseDto {
   estimatedPrice?: number;
   @ApiProperty({ example: 'VND' }) currency!: string;
   @ApiProperty() expiresAt!: string;
+  @ApiProperty({
+    description:
+      'Fingerprint of the source design configuration; send it as expectedSourceRevision when redeeming',
+  })
+  sourceRevision!: string;
 }
 
 export class RedeemDesignCodeResponseDto {

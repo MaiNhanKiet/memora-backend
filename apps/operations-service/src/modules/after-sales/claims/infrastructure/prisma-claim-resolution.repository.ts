@@ -927,6 +927,12 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
         throw new ConflictException(
           'Recipient must hold an active claim work order',
         );
+      if (
+        to === 'JEWELER' &&
+        command.expectedWorkOrderId !== undefined &&
+        work?.id !== command.expectedWorkOrderId
+      )
+        throw new ConflictException(`WORK_ORDER_CHANGED:${work?.id}`);
       const now = new Date();
       const result = await tx.chain_of_custody_events.create({
         data: {

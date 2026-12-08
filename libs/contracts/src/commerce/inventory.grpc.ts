@@ -163,6 +163,7 @@ export interface AdjustInventoryRequest {
   performedByUserId?: string;
   requestId?: string;
   expectedQuantity?: number;
+  expectedStatus?: string;
 }
 
 // -----------------------------------------------------------------------------

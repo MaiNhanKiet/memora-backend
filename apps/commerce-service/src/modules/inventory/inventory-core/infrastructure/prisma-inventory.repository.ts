@@ -180,6 +180,16 @@ function toAllocationRecord(a: allocations): AllocationRecord {
   };
 }
 
+/**
+ * Lot status after an adjustment. Only the ACTIVE <-> INACTIVE zero-stock flip is
+ * automatic; any other status (BLOCKED, for example a QC hold) is kept as it is.
+ */
+export function nextLotStatus(current: string, nextOnHand: number): string {
+  if (nextOnHand === 0 && current === 'ACTIVE') return 'INACTIVE';
+  if (nextOnHand > 0 && current === 'INACTIVE') return 'ACTIVE';
+  return current;
+}
+
 @Injectable()
 export class PrismaInventoryRepository implements InventoryRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -1722,6 +1732,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
   async adjustInventory(params: {
     requestId?: string;
     expectedQuantity?: number;
+    expectedStatus?: string;
     stockLotId: string;
     adjustedQuantity: number;
     reason: string;
@@ -1760,6 +1771,12 @@ export class PrismaInventoryRepository implements InventoryRepository {
       ) {
         throw new ConflictException(`QUANTITY_CHANGED:${lot.quantity_on_hand}`);
       }
+      if (
+        params.expectedStatus !== undefined &&
+        params.expectedStatus !== lot.status
+      ) {
+        throw new ConflictException(`LOT_STATUS_CHANGED:${lot.status}`);
+      }
 
       const nextOnHand = lot.quantity_on_hand + params.adjustedQuantity;
       if (nextOnHand < 0 || nextOnHand < lot.quantity_reserved) {
@@ -1771,7 +1788,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
         where: { id: params.stockLotId },
         data: {
           quantity_on_hand: nextOnHand,
-          status: nextOnHand === 0 ? 'INACTIVE' : 'ACTIVE',
+          status: nextLotStatus(lot.status, nextOnHand),
           updated_at: now,
         },
       });

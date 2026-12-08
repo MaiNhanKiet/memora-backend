@@ -288,6 +288,7 @@ export interface RecordClaimCustodyEventRequest extends ClaimActorRequest {
   expectedCustodyEventId: string;
   action: 'TO_JEWELER' | 'TO_STORE' | 'RETAIN_RETURN';
   holderId?: string;
+  expectedWorkOrderId?: string;
   conditionNote: string;
   location: string;
 }
