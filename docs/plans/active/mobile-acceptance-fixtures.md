@@ -2,7 +2,7 @@
 
 - Nguồn: mục "Gói bàn giao nên trả về cho Mobile" (mục 2) trong handoff Mobile và mục 4 của `customer-mobile-handoff.md`.
 - Môi trường: chỉ có production `https://api.memora.style` (không có staging, không có PayOS sandbox).
-- Trạng thái: APPROVED (Kiệt, 08/12/2026, qua câu hỏi). Chưa tạo bản ghi nào ngoài ảnh gallery của BAR_001_SW (đã làm 08/12).
+- Trạng thái: APPROVED (Kiệt, 08/12/2026, qua câu hỏi); **tạm hoãn tạo** tài khoản và đơn (Kiệt, 08/12), làm ngay trước buổi nghiệm thu của Mobile vì đơn chưa trả P1 tự hết hạn sau 24 giờ. Cần hộp thư nhận mã đăng ký cho 2 Customer. Chưa tạo bản ghi nào ngoài ảnh gallery của BAR_001_SW (đã làm 08/12).
 - Updated: 2026-12-08
 
 ## 1. Hiện trạng production (08/12)
