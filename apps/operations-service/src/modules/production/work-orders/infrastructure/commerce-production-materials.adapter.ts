@@ -61,13 +61,17 @@ export class GrpcCommerceProductionMaterials {
         ).pipe(timeout(2000)),
       );
     } catch (cause: unknown) {
-      const code = (cause as Partial<ServiceError> | undefined)?.code;
+      const error = cause as Partial<ServiceError> | undefined;
+      const code = error?.code;
       if (
         code === status.ALREADY_EXISTS ||
         code === status.FAILED_PRECONDITION
       ) {
+        const reason = error?.details;
         throw new ConflictException(
-          'Production materials are unavailable or no longer eligible',
+          reason && /^PLAN_CHANGED:[0-9a-f]{16}$/.test(reason)
+            ? reason
+            : 'Production materials are unavailable or no longer eligible',
           { cause },
         );
       }

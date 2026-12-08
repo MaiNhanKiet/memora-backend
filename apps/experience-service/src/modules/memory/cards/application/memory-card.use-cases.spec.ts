@@ -54,6 +54,7 @@ describe('MemoryCard UseCases', () => {
   const mockEligibility = {
     isEligible: jest.fn(),
     getHandoverOwner: jest.fn(),
+    getHandoverCompletion: jest.fn(),
   };
   const mockResetOtp = { issue: jest.fn(), consume: jest.fn() };
   const mockProvisioningRings = { find: jest.fn() };
@@ -89,6 +90,9 @@ describe('MemoryCard UseCases', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     mockEligibility.isEligible.mockReset().mockResolvedValue(true);
+    mockEligibility.getHandoverCompletion
+      .mockReset()
+      .mockResolvedValue({ completed: false });
     mockProvisioningRings.find.mockReset();
 
     const module: TestingModule = await Test.createTestingModule({
@@ -214,6 +218,25 @@ describe('MemoryCard UseCases', () => {
   });
 
   describe('GetCardDetailUseCase', () => {
+    it.each([
+      ['RETRYING', 'ACTIVATING'],
+      ['FAILED', 'FAILED'],
+      [undefined, undefined],
+    ])(
+      'uses the worker outcome %s for a pending card',
+      async (memoryActivationOutcome, expectedState) => {
+        mockCardRepository.findById.mockResolvedValue(sampleCard);
+        mockEligibility.getHandoverCompletion.mockResolvedValue({
+          completed: true,
+          memoryActivationOutcome,
+        });
+        const result = await getCardDetailUseCase.execute({
+          actor: sampleActor,
+          cardId: sampleCard.id,
+        });
+        expect(result.activationState).toBe(expectedState);
+      },
+    );
     it('should return card detail when owner requests', async () => {
       mockCardRepository.findById.mockResolvedValue(sampleCard);
 

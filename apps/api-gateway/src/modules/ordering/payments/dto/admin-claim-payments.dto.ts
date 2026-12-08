@@ -1,12 +1,21 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
   MaxLength,
 } from 'class-validator';
+import {
+  ADMIN_PAYMENT_STAGES,
+  ADMIN_PAYMENT_STATUSES,
+  ADMIN_PAYMENT_TYPES,
+  type ListAdminPaymentsRequest,
+} from '@app/contracts';
 import { PaginationQueryDto } from '../../../../common/dto/pagination-query.dto';
 
 export class ListAdminPaymentsQueryDto extends PaginationQueryDto {
@@ -19,6 +28,34 @@ export class ListAdminPaymentsQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsUUID()
   claimId?: string;
+
+  @ApiPropertyOptional({ enum: ADMIN_PAYMENT_STATUSES })
+  @IsOptional()
+  @IsIn(ADMIN_PAYMENT_STATUSES)
+  status?: ListAdminPaymentsRequest['status'];
+
+  @ApiPropertyOptional({
+    enum: ADMIN_PAYMENT_STAGES,
+    isArray: true,
+    description:
+      'Repeat the stages parameter to include multiple payment stages.',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === undefined || Array.isArray(value) ? value : [value],
+  )
+  @IsArray()
+  @ArrayMaxSize(ADMIN_PAYMENT_STAGES.length)
+  @IsIn(ADMIN_PAYMENT_STAGES, { each: true })
+  stages?: ListAdminPaymentsRequest['stages'];
+
+  @ApiPropertyOptional({
+    enum: ADMIN_PAYMENT_TYPES,
+    description: 'Use PAYMENT for the Deposits and Final Payments tabs.',
+  })
+  @IsOptional()
+  @IsIn(ADMIN_PAYMENT_TYPES)
+  transactionType?: ListAdminPaymentsRequest['transactionType'];
 }
 
 export class RefundSettlementEvidenceDto {

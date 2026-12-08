@@ -36,6 +36,8 @@ message AllocateProductionMaterialsRequest {
   string lock_id = 6;
   PostScrapAllocation post_scrap = 7;
   optional string claim_id = 8;
+  // Original Work Order only. Compared against the locked plan or a committed allocation replay.
+  optional string expected_plan_fingerprint = 9;
 }
 
 // Read-only: the lots AllocateProductionMaterials would pick now (G08.1a). Writes nothing.

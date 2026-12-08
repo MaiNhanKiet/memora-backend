@@ -66,6 +66,17 @@ export class ProductionMaterialsUseCases {
       throw new BadRequestException('Invalid production material allocation');
     }
     const recovery = request.postScrap;
+    const expected = request.expectedPlanFingerprint;
+    if (
+      expected !== undefined &&
+      (!/^[0-9a-f]{16}$/.test(expected) ||
+        recovery ||
+        request.claimId !== undefined)
+    ) {
+      throw new BadRequestException(
+        'Invalid expected production material plan',
+      );
+    }
     if (recovery) {
       const stones = recovery.certifiedStoneDecisions ?? [];
       if (

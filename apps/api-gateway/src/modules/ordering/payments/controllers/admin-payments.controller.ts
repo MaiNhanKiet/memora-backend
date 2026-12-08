@@ -26,7 +26,11 @@ import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
-import { CreateRefundRequestBodyDto } from '../dto';
+import {
+  CreateRefundRequestBodyDto,
+  GetReturnRefundLimitQueryDto,
+  ReturnRefundLimitDto,
+} from '../dto/refund.request.dto';
 import {
   ApiCreateRefundRequestDocs,
   ApiReconcilePaymentTransaction,
@@ -42,6 +46,7 @@ import {
   RefundSettlementEvidenceDto,
 } from '../dto/admin-claim-payments.dto';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
+import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 
 import { IamGrpcPermissionResolver } from '../../../iam/authorization/iam-grpc-permission.resolver';
 
@@ -59,7 +64,7 @@ export class AdminPaymentsController {
   @ApiOperation({
     summary: 'List sales and claim payment transactions',
     description:
-      'Succeeded order payments also carry refundable (amount not yet covered by pending or succeeded refunds) and refundableByRingItem[] (remaining paid allocation per ring item, the same arithmetic the refund request validates).',
+      'Succeeded order payments include refundable, the transaction balance after pending and succeeded refunds, and refundableByRingItem, the remaining payment allocation for each ring. Creating a refund for a returned ring also applies a separate limit based on the return receipt and locked Final Quote.',
   })
   async listPayments(
     @Query() query: ListAdminPaymentsQueryDto,
@@ -82,8 +87,7 @@ export class AdminPaymentsController {
       pagination: {
         page: result.page,
         limit: result.limit,
-        total: result.total,
-        totalPages: Math.ceil(result.total / result.limit),
+        total: result.total ?? 0,
       },
     });
   }
@@ -142,9 +146,30 @@ export class AdminPaymentsController {
     });
   }
 
-  // ---------------------------------------------------------------------------
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @Get(':transactionId/refund-limit')
+  @ApiOperation({
+    summary: 'Read the current refund limit for a verified ring return',
+  })
+  @ApiSuccessResponse({ type: ReturnRefundLimitDto })
+  @ApiResponse({
+    status: 409,
+    description: 'The claim has no matching verified return receipt.',
+  })
+  getReturnRefundLimit(
+    @Param('transactionId', ParseUUIDPipe) transactionId: string,
+    @Query() query: GetReturnRefundLimitQueryDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return this.orderingClient.getReturnRefundLimit({
+      transactionId,
+      claimId: query.claimId,
+      actor: toVerifiedActor(user),
+    });
+  }
+
   // [ORDER-023] POST /api/v1/admin/payments/:transactionId/refund-requests
-  // ---------------------------------------------------------------------------
   @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
   @Post(':transactionId/refund-requests')
   @HttpCode(HttpStatus.CREATED)

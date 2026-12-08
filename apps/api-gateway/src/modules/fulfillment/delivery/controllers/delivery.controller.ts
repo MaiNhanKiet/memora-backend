@@ -243,8 +243,7 @@ export class DeliveryController {
       pagination: {
         page,
         limit,
-        total: result.total,
-        totalPages: Math.ceil(result.total / limit),
+        total: result.total ?? 0,
       },
     });
   }

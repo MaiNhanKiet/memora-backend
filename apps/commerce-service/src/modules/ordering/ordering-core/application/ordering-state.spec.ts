@@ -394,6 +394,10 @@ describe('ordering-state', () => {
         const managerBranch = {
           ...allNone,
           createdAt: new Date('2026-12-01T00:00:00Z'),
+          currentQuote: {
+            ...allNone.currentQuote,
+            validUntil: new Date('2026-12-08T10:30:00Z'),
+          },
         };
         const next = resolveOrderNextPayment(
           managerBranch,
@@ -414,7 +418,7 @@ describe('ordering-state', () => {
           resolveOrderNextPayment(
             allNone,
             [],
-            new Date('2026-12-09T10:00:01Z'),
+            new Date('2026-12-09T10:00:00Z'),
           ),
         ).toMatchObject({ canPay: false });
         expect(
@@ -451,6 +455,26 @@ describe('ordering-state', () => {
             },
           }).toISOString(),
         ).toBe('2026-12-02T00:00:00.000Z');
+        expect(
+          resolveOrderNextPayment(
+            {
+              ...order,
+              status: 'AWAITING_P1',
+              createdAt: new Date('2026-12-01T00:00:00Z'),
+              currentQuote: {
+                ...quote,
+                quoteType: 'PROVISIONAL',
+                status: 'ISSUED',
+                validUntil: new Date('2026-12-01T09:00:00Z'),
+              },
+            },
+            [],
+            new Date('2026-12-01T10:00:00Z'),
+          ),
+        ).toMatchObject({
+          expiresAt: '2026-12-02T00:00:00.000Z',
+          canPay: true,
+        });
       });
     });
 

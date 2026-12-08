@@ -518,6 +518,12 @@ export interface OrderingRepository {
       receiptId: string;
     };
   }): Promise<OrderingPaymentTransactionRecord | undefined>;
+  getReturnRefundLimit(
+    transactionId: string,
+    receipt: NonNullable<
+      Parameters<OrderingRepository['createRefundRequest']>[0]['returnReceipt']
+    >,
+  ): Promise<import('@app/contracts').ReturnRefundLimit | undefined>;
   findClaimQuotes(claimId: string): Promise<OrderingQuoteRecord[]>;
   /** Payment status per service quote of a claim (staff read). */
   findClaimQuotePayments(

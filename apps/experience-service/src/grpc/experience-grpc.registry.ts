@@ -9,6 +9,7 @@ export const EXPERIENCE_GRPC_PROTOS = [
   { package: 'memora.experience.v1', file: 'experience/v1/knowledge.proto' },
   { package: 'memora.experience.v1', file: 'experience/v1/consultation.proto' },
   { package: 'memora.experience.v1', file: 'experience/v1/platform.proto' },
+  { package: 'memora.experience.v1', file: 'experience/v1/data-rights.proto' },
   {
     package: 'memora.experience.v1',
     file: 'experience/v1/notification.proto',

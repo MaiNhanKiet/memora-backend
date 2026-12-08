@@ -1,8 +1,11 @@
-import { SuccessResponse, toPaginationMeta } from '@app/common';
-import type { PaginatedGrpcResult, PaginationMeta } from '@app/contracts';
+import {
+  SuccessResponse,
+  toPaginationMeta,
+  type GrpcPaginationWire,
+} from '@app/common';
 
 export function toPaginatedSuccessResponse<T>(
-  result: PaginatedGrpcResult<T> | { data?: T[]; pagination: PaginationMeta },
+  result: { data?: T[]; pagination: GrpcPaginationWire },
   message?: string,
 ): SuccessResponse<T[]> {
   return new SuccessResponse(result.data ?? [], {

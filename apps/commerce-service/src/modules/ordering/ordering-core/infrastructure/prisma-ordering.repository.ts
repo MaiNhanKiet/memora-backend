@@ -315,6 +315,12 @@ export class PrismaOrderingRepository implements OrderingRepository {
     return this.payments.createRefundRequest(params);
   }
 
+  getReturnRefundLimit(
+    ...params: Parameters<OrderingRepository['getReturnRefundLimit']>
+  ) {
+    return this.payments.getReturnRefundLimit(...params);
+  }
+
   findClaimQuotes(claimId: string): Promise<OrderingQuoteRecord[]> {
     return this.quotes.findClaimQuotes(claimId);
   }

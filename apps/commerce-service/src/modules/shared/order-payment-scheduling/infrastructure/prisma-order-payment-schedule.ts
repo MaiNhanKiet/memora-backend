@@ -1,7 +1,6 @@
 import type { Prisma } from '../../../../../generated/prisma/client';
 
 export const ORDER_PAYMENT_ACTION_CHANNEL = 'order_payment_actions';
-export const P1_PAYMENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export async function notifyOrderPaymentAction(tx: Prisma.TransactionClient) {
   await tx.$executeRaw`SELECT pg_notify(${ORDER_PAYMENT_ACTION_CHANNEL}, '')`;

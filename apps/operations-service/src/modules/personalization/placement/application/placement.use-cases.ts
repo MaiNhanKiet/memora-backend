@@ -132,8 +132,7 @@ export class SavePlacementUseCase {
     }
 
     let target: ItemContext = item;
-    let status = item.versionStatus;
-    if (status === 'CHANGES_REQUESTED') {
+    if (item.versionStatus === 'CHANGES_REQUESTED') {
       const created = await this.support.versions.createVersionFromCurrent({
         ringItemId: item.ringItemId,
         baseVersionId: item.versionId,
@@ -148,7 +147,6 @@ export class SavePlacementUseCase {
         versionId: created.versionId.toLowerCase(),
         versionStatus: 'DRAFT',
       };
-      status = 'DRAFT';
     }
 
     // The ring's own wavecode is rendered under the (possibly new) version id, before the
@@ -159,19 +157,24 @@ export class SavePlacementUseCase {
       : undefined;
     const vectorAssetKey = rendered?.key ?? source.vector.key;
 
-    // Same lock as submit-for-review: a submit already past its hash check finishes first
-    // (this transition then fails against the SUBMITTED version), or runs after this write
-    // and sees the new stored hash.
-    const initialStatus = status;
+    // Re-read the version after waiting for the same lock as submit-for-review.
     const { saved, finalStatus } = await this.repository.withVersionLock(
       target.versionId,
       async () => {
-        let current = initialStatus;
+        const latest = await this.support.resolveItem(request);
+        if (latest.versionId !== target.versionId) {
+          throw placementErrors.conflict(PlacementReason.VERSION_NOT_CURRENT);
+        }
+        this.support.requireEditable(latest);
+        if (latest.versionStatus !== target.versionStatus) {
+          throw placementErrors.conflict(PlacementReason.VERSION_NOT_EDITABLE);
+        }
+        let current = latest.versionStatus;
         if (current !== 'DRAFT') {
           const moved = await this.support.versions.transition({
             orderId: item.orderId,
             ringItemId: item.ringItemId,
-            ringItemVersionId: item.versionId,
+            ringItemVersionId: target.versionId,
             transition: 'RETURN_TO_DRAFT',
           });
           current = moved.status;

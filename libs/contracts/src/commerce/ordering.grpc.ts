@@ -867,6 +867,21 @@ export interface CreateRefundRequestMessage {
   actor?: VerifiedActor;
 }
 
+export interface GetReturnRefundLimitRequest {
+  readonly actor: VerifiedActor;
+  readonly transactionId: string;
+  readonly claimId: string;
+}
+
+export interface ReturnRefundLimit {
+  readonly transactionId: string;
+  readonly claimId: string;
+  readonly ringItemId: string;
+  readonly returnReceiptId: string;
+  readonly currency: string;
+  readonly maximumRefundAmount: number;
+}
+
 export interface CreateRefundResponse {
   refundTransactionId: string;
   originalTransactionId: string;
@@ -1139,6 +1154,9 @@ export interface OrderingServiceHandler {
   createRefundRequest(
     request: CreateRefundRequestMessage,
   ): Promise<CreateRefundResponse>;
+  getReturnRefundLimit(
+    request: GetReturnRefundLimitRequest,
+  ): Promise<ReturnRefundLimit>;
 }
 
 export interface ManageClaimServiceQuoteRequest {
@@ -1157,6 +1175,23 @@ export interface DeclineClaimServiceQuoteRequest {
   readonly quoteId: string;
   readonly reason?: string;
 }
+export const ADMIN_PAYMENT_STATUSES = [
+  'PENDING',
+  'SUCCEEDED',
+  'FAILED',
+  'EXPIRED',
+  'CANCELLED',
+] as const;
+export const ADMIN_PAYMENT_STAGES = [
+  'DEPOSIT_P1',
+  'MILESTONE_P2',
+  'FINAL_P3',
+  'FULL_PAYMENT',
+  'SERVICE_FEE',
+  'REDELIVERY_FEE',
+] as const;
+export const ADMIN_PAYMENT_TYPES = ['PAYMENT', 'REFUND'] as const;
+
 export interface ListAdminPaymentsRequest {
   readonly actor: VerifiedActor;
   readonly orderId?: string;
@@ -1164,6 +1199,9 @@ export interface ListAdminPaymentsRequest {
   readonly page: number;
   readonly limit: number;
   readonly includeSettlementEvidence?: boolean;
+  readonly status?: (typeof ADMIN_PAYMENT_STATUSES)[number];
+  readonly stages?: readonly (typeof ADMIN_PAYMENT_STAGES)[number][];
+  readonly transactionType?: (typeof ADMIN_PAYMENT_TYPES)[number];
 }
 export interface AdminPaymentItem {
   readonly transactionId: string;
@@ -1420,6 +1458,10 @@ export interface CommerceOrderingServiceClient {
     request: CreateRefundRequestMessage,
     metadata?: Metadata,
   ): Observable<CreateRefundResponse>;
+  getReturnRefundLimit(
+    request: GetReturnRefundLimitRequest,
+    metadata?: Metadata,
+  ): Observable<ReturnRefundLimit>;
   listClaimQuotes(
     request: ListClaimQuotesRequest,
     metadata?: Metadata,

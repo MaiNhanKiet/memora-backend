@@ -47,6 +47,7 @@ import type {
   CreateOrderResponse,
   CreateRefundRequestMessage,
   CreateRefundResponse,
+  GetReturnRefundLimitRequest,
   FullQuoteDetail,
   GetAdminOrderDetailsRequest,
   GetAdminOrderDetailsResponse,
@@ -461,6 +462,11 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     request: CreateRefundRequestMessage,
   ): Promise<CreateRefundResponse> {
     return this.createRefundRequestUseCase.execute(request);
+  }
+
+  @GrpcMethod('OrderingService', 'GetReturnRefundLimit')
+  getReturnRefundLimit(request: GetReturnRefundLimitRequest) {
+    return this.createRefundRequestUseCase.getLimit(request);
   }
 
   @GrpcMethod('OrderingService', 'ManageClaimServiceQuote')

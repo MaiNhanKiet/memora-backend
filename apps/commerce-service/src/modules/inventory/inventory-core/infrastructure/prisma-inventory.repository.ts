@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { computePlanFingerprint } from '@app/common';
 import type {
   AllocateProductionMaterialsRequest,
   PreviewProductionMaterialsRequest,
@@ -56,6 +57,63 @@ import {
 
 const STONE_RECOVERY_SOURCE = 'POST_SCRAP_REMAKE';
 const CLAIM_STONE_RECOVERY_SOURCE = 'AFTER_SALES_CERTIFIED_REMAKE';
+
+function selectProductionStock(
+  templateVariantId: string,
+  ordinary: ReadonlyMap<string, number>,
+  lots: readonly stock_lots[],
+) {
+  const selected: { lot: stock_lots; quantity: number }[] = [];
+  const shortages: ProductionMaterialPreview['shortages'] = [];
+  const requirements = [
+    { variant: templateVariantId, option: null, quantity: 1 },
+    ...[...ordinary].map(([option, quantity]) => ({
+      variant: null,
+      option,
+      quantity,
+    })),
+  ];
+  for (const requirement of requirements) {
+    let remaining = requirement.quantity;
+    for (const lot of lots.filter(
+      (row) =>
+        row.template_variant_id === requirement.variant &&
+        row.gemstone_option_id === requirement.option,
+    )) {
+      const quantity = Math.min(
+        remaining,
+        lot.quantity_on_hand - lot.quantity_reserved,
+      );
+      if (quantity <= 0) continue;
+      selected.push({ lot, quantity });
+      remaining -= quantity;
+      if (!remaining) break;
+    }
+    if (remaining)
+      shortages.push({
+        kind: requirement.option === null ? 'RING_BLANK' : 'GEMSTONE',
+        referenceId: requirement.option ?? templateVariantId,
+        missing: remaining,
+      });
+  }
+  return { selected, shortages };
+}
+
+function requireProductionMaterialPlan(
+  expected: string | undefined,
+  lots: readonly { stockLotId: string; quantity: number }[],
+  certified: readonly { certified_gemstone_id: string | null }[],
+) {
+  if (expected === undefined) return;
+  const actual = computePlanFingerprint(
+    lots,
+    certified.flatMap((row) =>
+      row.certified_gemstone_id === null ? [] : [row.certified_gemstone_id],
+    ),
+  );
+  if (actual !== expected)
+    throw new ConflictException(`PLAN_CHANGED:${actual}`);
+}
 
 type CertifiedRecoveryScope = Pick<
   PostScrapAllocation,
@@ -262,55 +320,18 @@ export class PrismaInventoryRepository implements InventoryRepository {
       },
       orderBy: [{ received_at: 'asc' }, { id: 'asc' }],
     });
-    // Same requirements and same first-received-first order as the allocation.
-    const picked: ProductionMaterialPreview['lots'] = [];
-    const shortages: ProductionMaterialPreview['shortages'] = [];
-    const requirements = [
-      {
-        variant: version.template_variant_id,
-        option: null,
-        quantity: 1,
-        kind: 'RING_BLANK',
-        reference: version.template_variant_id,
-      },
-      ...[...ordinary].map(([option, quantity]) => ({
-        variant: null,
-        option,
-        quantity,
-        kind: 'GEMSTONE',
-        reference: option,
-      })),
-    ];
-    for (const requirement of requirements) {
-      let remaining = requirement.quantity;
-      for (const lot of lots.filter(
-        (row) =>
-          row.template_variant_id === requirement.variant &&
-          row.gemstone_option_id === requirement.option,
-      )) {
-        const quantity = Math.min(
-          remaining,
-          lot.quantity_on_hand - lot.quantity_reserved,
-        );
-        if (quantity <= 0) continue;
-        picked.push({
-          stockLotId: lot.id,
-          stockCode: lot.stock_code,
-          kind: lot.stock_type,
-          quantity,
-        });
-        remaining -= quantity;
-        if (!remaining) break;
-      }
-      if (remaining)
-        shortages.push({
-          kind: requirement.kind,
-          referenceId: requirement.reference,
-          missing: remaining,
-        });
-    }
+    const { selected, shortages } = selectProductionStock(
+      version.template_variant_id,
+      ordinary,
+      lots,
+    );
     return {
-      lots: picked,
+      lots: selected.map(({ lot, quantity }) => ({
+        stockLotId: lot.id,
+        stockCode: lot.stock_code,
+        kind: lot.stock_type,
+        quantity,
+      })),
       certifiedGemstoneIds: reserved.flatMap((row) =>
         row.certified_gemstone_id ? [row.certified_gemstone_id] : [],
       ),
@@ -381,6 +402,15 @@ export class PrismaInventoryRepository implements InventoryRepository {
             'Production attempt has conflicting allocations',
           );
         }
+        requireProductionMaterialPlan(
+          request.expectedPlanFingerprint,
+          previous.flatMap((row) =>
+            row.stock_lot_id === null
+              ? []
+              : [{ stockLotId: row.stock_lot_id, quantity: row.quantity }],
+          ),
+          previous,
+        );
         if (!recovery && !claimStones.length)
           return {
             allocations: previous.map((row) => this.productionAllocation(row)),
@@ -489,11 +519,6 @@ export class PrismaInventoryRepository implements InventoryRepository {
               certified_gemstones: { status: 'RESERVED' },
             },
           });
-      if (!recoveryScope && reserved.length !== certifiedIds.length)
-        throw new ConflictException(
-          'The authorized certified reservation is missing',
-        );
-
       const options = [...ordinary.keys()];
       const candidates = await tx.stock_lots.findMany({
         where: {
@@ -516,56 +541,49 @@ export class PrismaInventoryRepository implements InventoryRepository {
         },
         orderBy: [{ received_at: 'asc' }, { id: 'asc' }],
       });
+      const { selected, shortages } = selectProductionStock(
+        version.template_variant_id,
+        ordinary,
+        lots,
+      );
+      requireProductionMaterialPlan(
+        request.expectedPlanFingerprint,
+        selected.map(({ lot, quantity }) => ({ stockLotId: lot.id, quantity })),
+        reserved,
+      );
+      if (!recoveryScope && reserved.length !== certifiedIds.length)
+        throw new ConflictException(
+          'The authorized certified reservation is missing',
+        );
+      if (shortages.length)
+        throw new ConflictException(
+          'Insufficient material for the locked ring',
+        );
+
       const result: ProductionMaterialAllocation[] = [];
-      const requirements = [
-        { variant: version.template_variant_id, option: null, quantity: 1 },
-        ...[...ordinary].map(([option, quantity]) => ({
-          variant: null,
-          option,
-          quantity,
-        })),
-      ];
-      for (const requirement of requirements) {
-        let remaining = requirement.quantity;
-        for (const lot of lots.filter(
-          (row) =>
-            row.template_variant_id === requirement.variant &&
-            row.gemstone_option_id === requirement.option,
-        )) {
-          const quantity = Math.min(
-            remaining,
-            lot.quantity_on_hand - lot.quantity_reserved,
-          );
-          if (quantity <= 0) continue;
-          await tx.stock_lots.update({
-            where: { id: lot.id },
-            data: { quantity_reserved: { increment: quantity } },
-          });
-          const row = await tx.allocations.create({
-            data: {
-              ring_item_id: request.ringItemId,
-              production_attempt_id: request.attemptId,
-              stock_lot_id: lot.id,
-              quantity,
-              status: 'ALLOCATED',
-              allocated_by_user_id: actorId,
-            },
-          });
-          await this.recordProductionMovement(
-            tx,
-            row,
-            'ALLOCATE',
-            actorId,
-            lot.unit_cost,
-          );
-          result.push(this.productionAllocation({ ...row, stock_lots: lot }));
-          remaining -= quantity;
-          if (!remaining) break;
-        }
-        if (remaining)
-          throw new ConflictException(
-            'Insufficient material for the locked ring',
-          );
+      for (const { lot, quantity } of selected) {
+        await tx.stock_lots.update({
+          where: { id: lot.id },
+          data: { quantity_reserved: { increment: quantity } },
+        });
+        const row = await tx.allocations.create({
+          data: {
+            ring_item_id: request.ringItemId,
+            production_attempt_id: request.attemptId,
+            stock_lot_id: lot.id,
+            quantity,
+            status: 'ALLOCATED',
+            allocated_by_user_id: actorId,
+          },
+        });
+        await this.recordProductionMovement(
+          tx,
+          row,
+          'ALLOCATE',
+          actorId,
+          lot.unit_cost,
+        );
+        result.push(this.productionAllocation({ ...row, stock_lots: lot }));
       }
       for (const reservation of reserved) {
         const gem = await tx.certified_gemstones.update({

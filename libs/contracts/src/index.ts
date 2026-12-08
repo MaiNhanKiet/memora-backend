@@ -22,3 +22,4 @@ export * from './experience/knowledge.grpc';
 export * from './experience/consultation.grpc';
 export * from './experience/platform.grpc';
 export * from './experience/notification.grpc';
+export * from './experience/data-rights.grpc';

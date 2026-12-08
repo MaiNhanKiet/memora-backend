@@ -17,6 +17,7 @@ import type {
   GetOrderInvoiceRequest,
   GetOrderPaymentByIdRequest,
   GetPaymentReceiptRequest,
+  GetReturnRefundLimitRequest,
   ListOrderPaymentsRequest,
   ListOrderPaymentsResponse,
   OrderInvoiceDetail,
@@ -264,19 +265,10 @@ export class CreateRefundRequestUseCase {
       request.actor || request.claimId
         ? requireUserActor(parseVerifiedActor(request.actor)).userId
         : request.staffUserId;
-    const claimId = request.claimId;
-    let returnReceipt: Parameters<
-      OrderingRepository['createRefundRequest']
-    >[0]['returnReceipt'];
-    if (claimId !== undefined) {
-      if (!isUUID(claimId))
-        throw new BadRequestException('Claim ID must be a UUID');
-      const receipt = await this.claimAccess.getReturnReceipt(claimId);
-      if (!receipt.eligible) {
-        throw new ConflictException('A verified ring return is required');
-      }
-      returnReceipt = { ...receipt, claimId };
-    }
+    const returnReceipt =
+      request.claimId === undefined
+        ? undefined
+        : await this.requireReturnReceipt(request.claimId);
     const refund = await this.repository.createRefundRequest({
       transactionId: request.transactionId,
       refundAmount: request.refundAmount,
@@ -302,5 +294,28 @@ export class CreateRefundRequestUseCase {
       requestedAt: refund.requestedAt.toISOString(),
       reason: request.reason,
     };
+  }
+
+  async getLimit(request: GetReturnRefundLimitRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    if (!isUUID(request.transactionId))
+      throw new BadRequestException('Transaction ID must be a UUID');
+    const receipt = await this.requireReturnReceipt(request.claimId);
+    const limit = await this.repository.getReturnRefundLimit(
+      request.transactionId,
+      receipt,
+    );
+    if (!limit)
+      throw new NotFoundException('Original payment transaction not found');
+    return limit;
+  }
+
+  private async requireReturnReceipt(claimId: string) {
+    if (!isUUID(claimId))
+      throw new BadRequestException('Claim ID must be a UUID');
+    const receipt = await this.claimAccess.getReturnReceipt(claimId);
+    if (!receipt.eligible)
+      throw new ConflictException('A verified ring return is required');
+    return { ...receipt, claimId };
   }
 }

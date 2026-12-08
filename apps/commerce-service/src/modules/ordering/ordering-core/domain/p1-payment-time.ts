@@ -1,5 +1,9 @@
 export type P1PaymentTiming = 'ON_TIME' | 'LATE' | 'UNVERIFIED';
 
+export function p1DeadlineFrom(start: Date): Date {
+  return new Date(start.getTime() + 24 * 60 * 60 * 1000);
+}
+
 export function readP1PaymentTiming(
   metadata: unknown,
 ): P1PaymentTiming | undefined {

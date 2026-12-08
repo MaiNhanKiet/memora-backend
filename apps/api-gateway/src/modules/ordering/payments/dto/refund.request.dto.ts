@@ -54,3 +54,35 @@ export class CreateRefundResponseDto {
   @ApiProperty({ example: 'SUCCEEDED' })
   status!: string;
 }
+
+export class GetReturnRefundLimitQueryDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Claim with a verified ring return receipt.',
+  })
+  @IsUUID()
+  claimId!: string;
+}
+
+export class ReturnRefundLimitDto {
+  @ApiProperty({ format: 'uuid' })
+  transactionId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  claimId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  returnReceiptId!: string;
+
+  @ApiProperty({ example: 'VND' })
+  currency!: string;
+
+  @ApiProperty({
+    minimum: 0,
+    description: 'Current refund ceiling for this payment and ring return.',
+  })
+  maximumRefundAmount!: number;
+}

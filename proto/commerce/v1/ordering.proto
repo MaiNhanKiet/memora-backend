@@ -66,6 +66,7 @@ service OrderingService {
   rpc GetPaymentReceipt (GetPaymentReceiptRequest) returns (PaymentReceiptDetail);
   rpc GetOrderInvoice (GetOrderInvoiceRequest) returns (OrderInvoiceDetail);
   rpc CreateRefundRequest (CreateRefundRequestMessage) returns (CreateRefundResponse);
+  rpc GetReturnRefundLimit (GetReturnRefundLimitRequest) returns (ReturnRefundLimit);
   rpc ManageClaimServiceQuote (ManageClaimServiceQuoteRequest) returns (FullQuoteDetail);
   rpc DeclineClaimServiceQuote (DeclineClaimServiceQuoteRequest) returns (FullQuoteDetail);
   rpc ListAdminPayments (ListAdminPaymentsRequest) returns (ListAdminPaymentsResponse);
@@ -1219,6 +1220,21 @@ message DeclineClaimServiceQuoteRequest {
   string quote_id = 3;
   optional string reason = 4;
 }
+message GetReturnRefundLimitRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string transaction_id = 2;
+  string claim_id = 3;
+}
+
+message ReturnRefundLimit {
+  string transaction_id = 1;
+  string claim_id = 2;
+  string ring_item_id = 3;
+  string return_receipt_id = 4;
+  string currency = 5;
+  double maximum_refund_amount = 6;
+}
+
 message ListAdminPaymentsRequest {
   memora.common.v1.VerifiedActor actor = 1;
   optional string order_id = 2;
@@ -1226,6 +1242,9 @@ message ListAdminPaymentsRequest {
   int32 page = 4;
   int32 limit = 5;
   bool include_settlement_evidence = 6;
+  optional string status = 7;
+  repeated string stages = 8;
+  optional string transaction_type = 9;
 }
 message AdminPaymentItem {
   string transaction_id = 1;

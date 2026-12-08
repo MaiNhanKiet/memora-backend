@@ -230,16 +230,27 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
 
   async findCompletedOrderIdByRingItemId(
     ringItemId: string,
-  ): Promise<{ orderId: string; completedAt: Date } | undefined> {
+  ): ReturnType<HandoverProofRepository['findCompletedOrderIdByRingItemId']> {
     const candidates = await this.prisma.$queryRaw<
-      (HandoverProofRow & { completed_at: Date })[]
+      (HandoverProofRow & {
+        completed_at: Date;
+        memory_activation_outcome: 'RETRYING' | 'FAILED' | null;
+      })[]
     >`
-      SELECT proof.order_id, proof.completed_at, proof.handed_over_items_snapshot_json AS snapshot
+      SELECT proof.order_id, proof.completed_at, proof.handed_over_items_snapshot_json AS snapshot,
+        CASE
+          WHEN activation.id IS NOT NULL AND activation.processed_at IS NULL THEN 'RETRYING'
+          WHEN activation.payload_json ->> 'memoryActivationResult' = 'FAILED' THEN 'FAILED'
+        END AS memory_activation_outcome
       FROM fulfillment.handover_records AS proof
       JOIN fulfillment.handover_sessions AS session
         ON session.id = proof.handover_session_id
         AND session.order_id = proof.order_id
         AND session.handover_type = proof.handover_type
+      LEFT JOIN fulfillment.fulfillment_events AS activation
+        ON activation.dedupe_key = 'memory-activation:' || proof.id::text || ':' || ${ringItemId}
+        AND activation.order_id = proof.order_id
+        AND activation.event_type = 'MEMORY_ACTIVATION_PENDING'
       WHERE proof.handover_scope = 'ORDER'
         AND proof.claim_id IS NULL
         AND session.claim_id IS NULL
@@ -262,7 +273,11 @@ export class PrismaHandoverProofRepository implements HandoverProofRepository {
       hasValidRingItems(snapshot),
     );
     return (
-      found && { orderId: found.order_id, completedAt: found.completed_at }
+      found && {
+        orderId: found.order_id,
+        completedAt: found.completed_at,
+        memoryActivationOutcome: found.memory_activation_outcome ?? undefined,
+      }
     );
   }
 }

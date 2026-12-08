@@ -10,6 +10,9 @@ import {
   requireUserActor,
 } from '@app/common';
 import {
+  ADMIN_PAYMENT_STAGES,
+  ADMIN_PAYMENT_STATUSES,
+  ADMIN_PAYMENT_TYPES,
   ClaimQuoteAction,
   type ConfirmRefundSettlementRequest,
   type DeclineClaimServiceQuoteRequest,
@@ -118,15 +121,31 @@ export class ClaimFinanceUseCases {
     page,
     limit,
     includeSettlementEvidence,
+    status,
+    stages,
+    transactionType,
   }: ListAdminPaymentsRequest) {
     requireUserActor(parseVerifiedActor(actor));
     if (!isValidPagination(page, limit) || page > 2147483647)
       throw new BadRequestException('Invalid payment pagination');
+    if (
+      (status !== undefined && !ADMIN_PAYMENT_STATUSES.includes(status)) ||
+      (transactionType !== undefined &&
+        !ADMIN_PAYMENT_TYPES.includes(transactionType)) ||
+      (stages !== undefined &&
+        (stages.length > ADMIN_PAYMENT_STAGES.length ||
+          stages.some((stage) => !ADMIN_PAYMENT_STAGES.includes(stage))))
+    ) {
+      throw new BadRequestException('Invalid payment filters');
+    }
     const result = await this.repository.listPayments({
       page,
       limit,
       orderId: orderId === undefined ? undefined : id(orderId),
       claimId: claimId === undefined ? undefined : id(claimId),
+      status,
+      stages,
+      transactionType,
     });
     if (!includeSettlementEvidence || (!orderId && !claimId)) return result;
     const items = await Promise.all(
