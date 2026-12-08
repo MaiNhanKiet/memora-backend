@@ -303,6 +303,8 @@ message AdjustInventoryRequest {
   optional string request_id = 6;
   // Optional guard: quantity on hand before the adjustment.
   optional int32 expected_quantity = 7;
+  // Optional guard: lot status before the adjustment; mismatch -> 409 LOT_STATUS_CHANGED:<status>.
+  optional string expected_status = 8;
 }
 
 // -----------------------------------------------------------------------------

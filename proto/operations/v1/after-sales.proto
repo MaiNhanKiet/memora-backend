@@ -309,6 +309,8 @@ message RecordClaimCustodyEventRequest {
   string expected_custody_event_id = 9;
   string action = 10;
   optional string holder_id = 11;
+  // 409 WORK_ORDER_CHANGED:<id> when TO_JEWELER would pick another work order.
+  optional string expected_work_order_id = 12;
 }
 
 message RecordClaimCustodyEventResponse {

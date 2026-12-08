@@ -19,6 +19,15 @@ export class UpdateVariantBodyDto {
   expectedUpdatedAt?: string;
 
   @ApiPropertyOptional({
+    description:
+      'Optional guard: the `updatedAt` of the parent template as the client last read it (GET /admin/catalog/templates/{id}). If the template changed since, nothing is written and the response is 409 with message TEMPLATE_CHANGED:<currentUpdatedAt>. Omitted: current behaviour.',
+    example: '2026-12-07T08:00:00.000Z',
+  })
+  @IsOptional()
+  @IsDateString()
+  expectedTemplateUpdatedAt?: string;
+
+  @ApiPropertyOptional({
     description: 'Standard base size in scale',
     example: 14.0,
   })

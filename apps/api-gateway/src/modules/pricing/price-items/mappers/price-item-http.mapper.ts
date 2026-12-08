@@ -78,6 +78,7 @@ export function toApprovePriceVersionGrpcRequest(
     versionId,
     reviewNote: body.reviewNote,
     reviewedByUserId: userId,
+    expectedActiveVersionId: body.expectedActiveVersionId,
   };
 }
 

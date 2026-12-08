@@ -169,6 +169,7 @@ export class WorkOrdersController {
       routeId: body.routeId.toLowerCase(),
       requestId: body.requestId?.toLowerCase(),
       expectedRouteVersion: body.expectedRouteVersion,
+      expectedPlanFingerprint: body.expectedPlanFingerprint,
     });
   }
 

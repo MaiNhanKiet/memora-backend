@@ -18,6 +18,7 @@ export function toUpdateCardContentsGrpcRequest(
       assetKey: item.assetKey,
       sortOrder: item.sortOrder,
       layoutJson: item.layoutJson,
+      status: item.status,
     })),
   };
 }

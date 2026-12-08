@@ -23,6 +23,30 @@ import {
   type DeliveryFeasibility,
 } from '../application/delivery-feasibility.port';
 
+/** Time window of the latest sent D-1 reminder of this appointment, as the notice stored it. */
+async function findSentTimeWindow(
+  client: Pick<Prisma.TransactionClient, 'fulfillment_events'>,
+  appointmentId: string,
+): Promise<string | undefined> {
+  const event = await client.fulfillment_events.findFirst({
+    where: {
+      appointment_id: appointmentId,
+      event_type: 'DELIVERY_REMINDER_D1',
+      processed_at: { not: null },
+    },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    select: { payload_json: true },
+  });
+  const payload = event?.payload_json;
+  return payload &&
+    typeof payload === 'object' &&
+    !Array.isArray(payload) &&
+    typeof payload.timeWindow === 'string' &&
+    payload.timeWindow.length > 0
+    ? payload.timeWindow
+    : undefined;
+}
+
 function toAppointment(row: appointments): DeliveryAppointment {
   const point = readDeliveryPoint(row.delivery_snapshot_json);
   if (!row.payment_deadline_at || !point) {
@@ -148,6 +172,7 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
       appointment: appointment
         ? {
             ...toAppointment(appointment),
+            timeWindow: await findSentTimeWindow(this.prisma, appointment.id),
             ...(await this.describeCurrentEta(appointment.id, latest?.id)),
           }
         : undefined,
@@ -350,6 +375,12 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
       });
       if (!appointment)
         throw new ConflictException('The order has no scheduled delivery');
+      if (
+        input.expectedAppointmentId !== undefined &&
+        input.expectedAppointmentId !== appointment.id
+      )
+        throw new ConflictException(`APPOINTMENT_CHANGED:${appointment.id}`);
+      const timeWindow = await findSentTimeWindow(tx, appointment.id);
       const day = appointment.scheduled_date.toISOString().slice(0, 10);
       const closesAt = new Date(
         Date.parse(day + 'T20:00:00+07:00') - 86_400_000,
@@ -370,6 +401,7 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
             customerIdentityId: input.customerIdentityId,
             response: input.response,
             note: input.note ?? null,
+            timeWindow: timeWindow ?? null,
           },
         },
       });

@@ -13,7 +13,12 @@ import {
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
-import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiConsumes,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { RequirePermissions, Roles } from '@app/auth';
 import { PERMISSIONS } from '@app/contracts';
@@ -90,6 +95,11 @@ export class AdminPaymentsController {
   @ApiOperation({
     summary:
       'Attach private bank transfer evidence to a claim or order cancellation refund',
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'EVIDENCE_EXISTS:<currentRequestId> when evidence already exists and expectedEvidenceRequestId is missing or stale. The response evidenceRequestId (and settlementEvidenceRequestId in the payment list) is the current evidence request id.',
   })
   recordEvidence(
     @Param('refundTransactionId', ParseUUIDPipe) refundTransactionId: string,

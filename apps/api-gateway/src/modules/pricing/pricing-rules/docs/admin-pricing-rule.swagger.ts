@@ -82,6 +82,11 @@ export function ApiActivatePricingRuleDocs() {
       status: 200,
       description: 'Pricing rule activated successfully.',
     }),
+    ApiResponse({
+      status: 409,
+      description:
+        'ACTIVE_RULE_CHANGED:<currentActiveRuleId or NONE> when expectedActiveRuleId no longer matches the active rule of the same scope.',
+    }),
     notFound('Pricing rule'),
     unauthorized,
     forbidden,

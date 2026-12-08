@@ -26,6 +26,7 @@ import {
   type CartDraftRecord,
   type CartRepository,
 } from './cart.repository';
+import { computeDesignCodeSourceRevision } from './design-code-revision';
 import { assertDraftOwnership, validateCartActor } from './cart.validation';
 
 const DESIGN_CODE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -141,6 +142,7 @@ export class PreviewDesignCodeUseCase {
       estimatedPrice: price?.total,
       currency: price?.currency ?? 'VND',
       expiresAt: expiresAt.toISOString(),
+      sourceRevision: computeDesignCodeSourceRevision(draft),
     };
   }
 }
@@ -176,6 +178,12 @@ export class RedeemDesignCodeUseCase {
         'Select a certified gemstone before copying this design',
       );
     }
+    if (request.expectedSourceRevision) {
+      const current = computeDesignCodeSourceRevision(draft);
+      if (request.expectedSourceRevision.toLowerCase() !== current) {
+        throw new ConflictException(`DESIGN_CODE_CHANGED:${current}`);
+      }
+    }
     const cart = await ensureActiveCart(this.repository, actor);
     let created: CartDraftRecord;
     try {
@@ -186,6 +194,7 @@ export class RedeemDesignCodeUseCase {
         actor,
         selections,
         request.previewEstimatedPrice,
+        request.expectedSourceRevision,
       );
     } catch (error) {
       const raced =

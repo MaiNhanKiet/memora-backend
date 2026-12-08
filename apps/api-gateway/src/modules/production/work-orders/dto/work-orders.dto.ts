@@ -56,6 +56,16 @@ export class CreateWorkOrderDto {
   @IsInt()
   @Min(1)
   expectedRouteVersion?: number;
+
+  @ApiPropertyOptional({
+    example: '3f9a1c0b7d2e4a68',
+    description:
+      'planFingerprint from the preview. 409 PLAN_CHANGED:<fingerprint> when the lots or certified stones differ; nothing is allocated.',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[0-9a-f]{16}$/)
+  expectedPlanFingerprint?: string;
 }
 
 export class PreviewWorkOrderDto {
@@ -112,6 +122,12 @@ export class WorkOrderPreviewDto {
   lots!: PreviewMaterialLotDto[];
   @ApiProperty({ type: [String], format: 'uuid' })
   certifiedGemstoneIds!: string[];
+  @ApiProperty({
+    example: '3f9a1c0b7d2e4a68',
+    description:
+      'Hash of the lots and certified stones shown. Send as expectedPlanFingerprint when creating.',
+  })
+  planFingerprint!: string;
   @ApiProperty({
     type: [PreviewMaterialShortageDto],
     description: 'Not empty: creating would fail for insufficient material',

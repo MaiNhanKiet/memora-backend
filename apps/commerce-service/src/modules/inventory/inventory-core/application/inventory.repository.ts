@@ -202,6 +202,7 @@ export interface InventoryRepository {
   adjustInventory(params: {
     requestId?: string;
     expectedQuantity?: number;
+    expectedStatus?: string;
     stockLotId: string;
     adjustedQuantity: number;
     reason: string;

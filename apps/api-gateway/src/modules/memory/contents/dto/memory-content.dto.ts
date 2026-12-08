@@ -12,7 +12,12 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { MEMORY_CONTENT_TYPES, type MemoryContentType } from '@app/contracts';
+import {
+  MEMORY_CONTENT_INPUT_STATUSES,
+  MEMORY_CONTENT_TYPES,
+  type MemoryContentInputStatus,
+  type MemoryContentType,
+} from '@app/contracts';
 
 export class MemoryUnlockDto {
   @ApiProperty({ description: 'Mã PIN của thẻ', example: '1234' })
@@ -85,6 +90,15 @@ export class ContentItemInputDto {
   @IsOptional()
   @IsString()
   layoutJson?: string;
+
+  @ApiPropertyOptional({
+    enum: MEMORY_CONTENT_INPUT_STATUSES,
+    default: 'ACTIVE',
+    description: 'ACTIVE (default when omitted) or HIDDEN',
+  })
+  @IsOptional()
+  @IsIn(MEMORY_CONTENT_INPUT_STATUSES)
+  status?: MemoryContentInputStatus;
 }
 
 export class UpdateCardContentsDto {

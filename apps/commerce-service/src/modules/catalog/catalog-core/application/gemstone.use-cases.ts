@@ -134,17 +134,19 @@ export class UpdateCompatibilitiesUseCase {
       );
     }
 
-    const allowedOptionIds = await this.repository.updateCompatibilities(
+    const result = await this.repository.updateCompatibilities(
       request.templateVariantId,
       request.gemstoneGroupId,
       request.gemstoneOptionIds,
+      request.expectedRevision || undefined,
     );
 
     return {
       templateVariantId: request.templateVariantId,
       gemstoneGroupId: request.gemstoneGroupId,
-      allowedOptionIds,
-      updatedCount: allowedOptionIds.length,
+      allowedOptionIds: result.gemstoneOptionIds,
+      updatedCount: result.gemstoneOptionIds.length,
+      revision: result.revision,
     };
   }
 }

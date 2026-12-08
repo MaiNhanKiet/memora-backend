@@ -128,6 +128,7 @@ export interface ApprovePriceVersionRequest {
   versionId: string;
   reviewNote?: string;
   reviewedByUserId?: string;
+  expectedActiveVersionId?: string;
 }
 
 export interface RejectPriceVersionRequest {
@@ -188,6 +189,7 @@ export interface CreatePricingRuleRequest {
 export interface ActivatePricingRuleRequest {
   ruleId: string;
   approvedByUserId?: string;
+  expectedActiveRuleId?: string;
 }
 
 export interface PricingServiceClient {

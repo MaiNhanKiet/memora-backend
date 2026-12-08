@@ -573,6 +573,8 @@ message RingItemVersionSummary {
   string material_name = 11;
   repeated RingItemGemstoneDetail gemstones = 12;
   string created_at = 13;
+  // Content revision (hash of target size, memory flag, change reason).
+  string revision = 14;
 }
 
 message ListRingItemVersionsResponse {
@@ -595,6 +597,7 @@ message UpdateCurrentRingItemVersionRequest {
   bool memory_enabled = 6;
   repeated RingItemGemstoneInput gemstone_selections = 7;
   optional string expected_version_id = 8;
+  optional string expected_revision = 9;
 }
 
 message UpdateCurrentRingItemVersionResponse {
@@ -605,6 +608,7 @@ message UpdateCurrentRingItemVersionResponse {
   double target_size = 5;
   string change_reason = 6;
   string updated_at = 7;
+  string revision = 8;
 }
 
 message ListOrderQuotesRequest {
@@ -1235,6 +1239,7 @@ message RecordRefundSettlementEvidenceRequest {
   string transfer_reference = 4;
   bytes evidence_bytes = 5;
   string content_type = 6;
+  optional string expected_evidence_request_id = 7;
 }
 message ConfirmRefundSettlementRequest {
   memora.common.v1.VerifiedActor actor = 1;

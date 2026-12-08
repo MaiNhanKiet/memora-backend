@@ -116,6 +116,8 @@ export class DeliveryAppointmentUseCases {
     if (
       !isUUID(request.orderId) ||
       !isUUID(request.requestId) ||
+      (request.expectedAppointmentId !== undefined &&
+        !isUUID(request.expectedAppointmentId)) ||
       !DELIVERY_WINDOW_RESPONSES.includes(request.response) ||
       (note?.length ?? 0) > 500
     )
@@ -135,6 +137,7 @@ export class DeliveryAppointmentUseCases {
       orderId: order.orderId,
       requestId: request.requestId.toLowerCase(),
       customerIdentityId: order.ownerIdentityId,
+      expectedAppointmentId: request.expectedAppointmentId?.toLowerCase(),
       response: request.response,
       note: note || undefined,
       now: new Date(),

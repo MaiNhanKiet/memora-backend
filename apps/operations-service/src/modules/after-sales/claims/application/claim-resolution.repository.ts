@@ -41,6 +41,8 @@ export interface CustodyCommand {
   readonly location: string;
   readonly conditionNote: string;
   readonly holderId?: string;
+  /** Optional guard: the claim work order the caller saw; a different pick is 409 WORK_ORDER_CHANGED. */
+  readonly expectedWorkOrderId?: string;
 }
 export interface CloseCommand {
   readonly claimId: string;

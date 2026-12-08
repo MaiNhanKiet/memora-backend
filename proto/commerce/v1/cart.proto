@@ -234,6 +234,7 @@ message DesignCodeRequest {
   string code = 2;
   repeated GemstoneSelectionItem gemstone_selections = 3;
   optional double preview_estimated_price = 4;
+  optional string expected_source_revision = 5;
 }
 
 message PreviewDesignCodeResponse {
@@ -246,6 +247,7 @@ message PreviewDesignCodeResponse {
   optional double estimated_price = 7;
   string currency = 8;
   string expires_at = 9;
+  string source_revision = 10;
 }
 
 message RedeemDesignCodeResponse {

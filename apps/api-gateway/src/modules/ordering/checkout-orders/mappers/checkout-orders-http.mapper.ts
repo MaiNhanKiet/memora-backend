@@ -116,6 +116,9 @@ export function toUpdateCurrentRingItemVersionGrpcRequest(
     ...(body.expectedVersionId
       ? { expectedVersionId: body.expectedVersionId }
       : {}),
+    ...(body.expectedRevision
+      ? { expectedRevision: body.expectedRevision }
+      : {}),
   };
 }
 

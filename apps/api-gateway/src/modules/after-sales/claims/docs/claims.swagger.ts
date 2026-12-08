@@ -285,7 +285,7 @@ export const ApiRecordClaimCustodyEvent = () =>
       resource: true,
       conflict:
         'Claim custody changed (expectedCustodyEventId is not the latest custody event), the transition is not allowed, ' +
-        'the recipient has no active work order of this claim, or a requestId already used for another action',
+        'the recipient has no active work order of this claim, WORK_ORDER_CHANGED:<id> when expectedWorkOrderId differs from the work order TO_JEWELER would pick, or a requestId already used for another action',
       description:
         'Needs CLAIM_INTAKE. TO_JEWELER (needs holderId, the jeweler holding an active claim work order), TO_STORE, or RETAIN_RETURN (after refund authorization). ' +
         'expectedCustodyEventId must be the latest custody event. Events are append-only. Repeating a requestId returns the first result.',

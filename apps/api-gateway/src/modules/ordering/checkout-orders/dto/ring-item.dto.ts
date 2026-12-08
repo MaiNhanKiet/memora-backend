@@ -5,6 +5,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   IsUUID,
 } from 'class-validator';
 
@@ -22,6 +23,16 @@ export class UpdateCurrentRingItemVersionBodyDto {
   @IsOptional()
   @IsUUID()
   expectedVersionId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Optional guard: the content `revision` of the current version as the client last read it (GET .../versions or the previous PATCH). If the content changed since, nothing is written and the response is 409 with message VERSION_CONTENT_CHANGED:<currentRevision>. Omitted: current behaviour.',
+    example: '3f2a9c1d8b7e6a50',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  expectedRevision?: string;
 
   @ApiPropertyOptional({
     description: 'Updated target size in scale',
@@ -70,6 +81,12 @@ export class RingItemVersionSummaryDto {
 
   @ApiProperty({ description: 'Creation ISO timestamp' })
   createdAt!: string;
+
+  @ApiProperty({
+    description:
+      'Content revision (hash of target size, memory flag, change reason). Send it back as expectedRevision on PATCH versions/current.',
+  })
+  revision!: string;
 }
 
 export class ListRingItemVersionsResponseDto {
@@ -95,6 +112,11 @@ export class UpdateCurrentRingItemVersionResponseDto {
 
   @ApiProperty({ description: 'Updated target size' })
   targetSize!: number;
+
+  @ApiProperty({
+    description: 'Content revision after this update',
+  })
+  revision!: string;
 }
 
 export class RingItemMemoryCardDto {

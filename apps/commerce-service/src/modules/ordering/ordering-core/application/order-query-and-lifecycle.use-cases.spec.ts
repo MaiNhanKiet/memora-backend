@@ -12,6 +12,7 @@ import {
 } from './order-query.use-cases';
 import { ORDERING_REPOSITORY } from './ordering.repository';
 import { UpdateCurrentRingItemVersionUseCase } from './ring-item.use-cases';
+import { computeRingItemVersionRevision } from './ring-item-version-revision';
 
 describe('Order Query, Ring Item & Lifecycle UseCases', () => {
   let getOrderTimelineUseCase: GetOrderTimelineUseCase;
@@ -214,6 +215,8 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
         mockRepository.findCurrentRingItemVersion.mockResolvedValue({
           id: 'ver-1',
           status,
+          targetSize: 12,
+          memoryEnabled: false,
         });
 
         await expect(
@@ -234,12 +237,15 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
       mockRepository.findCurrentRingItemVersion.mockResolvedValue({
         id: 'ver-1',
         status: 'DRAFT',
+        targetSize: 12,
+        memoryEnabled: false,
       });
       mockRepository.updateCurrentRingItemVersion.mockResolvedValue({
         id: 'ver-1',
         versionNo: 1,
         status: 'DRAFT',
         targetSize: 13,
+        memoryEnabled: false,
         changeReason: 'Resize',
         createdAt: new Date('2026-11-25T10:00:00Z'),
       });
@@ -256,6 +262,91 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
       });
 
       expect(res.targetSize).toBe(13);
+      expect(res.revision).toBe(
+        computeRingItemVersionRevision({
+          targetSize: 13,
+          memoryEnabled: false,
+          changeReason: 'Resize',
+        }),
+      );
+    });
+
+    describe('expectedRevision', () => {
+      const current = {
+        id: 'ver-1',
+        status: 'DRAFT',
+        targetSize: 12,
+        memoryEnabled: false,
+        changeReason: undefined,
+      };
+      const base = {
+        actor: {
+          userId: validUserId,
+          customerIdentityId: validCustomerIdentityId,
+        },
+        orderId: 'order-1',
+        ringItemId: 'item-1',
+        targetSize: 13,
+      };
+
+      it('rejects a stale revision with VERSION_CONTENT_CHANGED', async () => {
+        mockRepository.findCurrentRingItemVersion.mockResolvedValue(current);
+
+        await expect(
+          updateCurrentRingItemVersionUseCase.execute({
+            ...base,
+            expectedRevision: 'deadbeefdeadbeef',
+          }),
+        ).rejects.toThrow(
+          `VERSION_CONTENT_CHANGED:${computeRingItemVersionRevision(current)}`,
+        );
+        expect(
+          mockRepository.updateCurrentRingItemVersion,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('passes the seen content to the atomic write when the revision matches', async () => {
+        mockRepository.findCurrentRingItemVersion.mockResolvedValue(current);
+        mockRepository.updateCurrentRingItemVersion.mockResolvedValue({
+          id: 'ver-1',
+          versionNo: 1,
+          status: 'DRAFT',
+          targetSize: 13,
+          memoryEnabled: false,
+          createdAt: new Date('2026-11-25T10:00:00Z'),
+        });
+
+        await updateCurrentRingItemVersionUseCase.execute({
+          ...base,
+          expectedRevision: computeRingItemVersionRevision(current),
+        });
+
+        expect(
+          mockRepository.updateCurrentRingItemVersion,
+        ).toHaveBeenCalledWith(
+          'ver-1',
+          expect.objectContaining({ targetSize: 13 }),
+          current,
+        );
+      });
+
+      it('writes without a content guard when expectedRevision is omitted', async () => {
+        mockRepository.findCurrentRingItemVersion.mockResolvedValue(current);
+        mockRepository.updateCurrentRingItemVersion.mockResolvedValue({
+          id: 'ver-1',
+          versionNo: 1,
+          status: 'DRAFT',
+          targetSize: 13,
+          memoryEnabled: false,
+          createdAt: new Date('2026-11-25T10:00:00Z'),
+        });
+
+        await updateCurrentRingItemVersionUseCase.execute(base);
+
+        expect(
+          mockRepository.updateCurrentRingItemVersion,
+        ).toHaveBeenCalledWith('ver-1', expect.anything(), undefined);
+      });
     });
   });
 
