@@ -101,11 +101,7 @@ export class GoogleMobileAuthController {
       'apiGateway.mobileAppLinkBaseUrl',
     );
     if (!this.googleOAuth.enabled || base === undefined || base.length === 0) {
-      throw new ServiceUnavailableException({
-        statusCode: 503,
-        code: MOBILE_LOGIN_UNAVAILABLE,
-        message: 'Mobile login is unavailable',
-      });
+      throw new ServiceUnavailableException(MOBILE_LOGIN_UNAVAILABLE);
     }
   }
 }
@@ -115,11 +111,7 @@ function toUniformFailure(error: unknown): Error {
   if (error instanceof HttpException) {
     const status = error.getStatus();
     if (status === 401 || status === 403 || status === 404 || status === 409) {
-      return new UnauthorizedException({
-        statusCode: 401,
-        code: MOBILE_LOGIN_INVALID,
-        message: 'Mobile login is invalid',
-      });
+      return new UnauthorizedException(MOBILE_LOGIN_INVALID);
     }
   }
   return error instanceof Error ? error : new Error('Mobile exchange failed');

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleOAuthMobileAttemptInvalidException } from '@app/auth/google-oauth';
+import { ERROR_CODES } from '@app/common';
 import type { Response } from 'express';
 import {
   MOBILE_LOGIN_UNAVAILABLE,
@@ -31,10 +32,10 @@ export class GoogleOAuthMobileStartFilter implements ExceptionFilter {
       response.redirect(302, mobileAppLinkAttemptInvalidUrl(base));
       return;
     }
-    response.status(exception.getStatus()).json({
+    response.status(400).json({
       statusCode: 400,
-      code: MOBILE_LOGIN_UNAVAILABLE,
-      message: 'Mobile login is unavailable',
+      code: ERROR_CODES.BAD_REQUEST,
+      message: MOBILE_LOGIN_UNAVAILABLE,
     });
   }
 }
