@@ -5,6 +5,40 @@ import { PickupFollowUpDto } from '../../order-management/dto/pickup-follow-up.d
 import { OrderCancellationSummaryDto } from '../../order-management/dto/order-cancellation.dto';
 import { DeliveryFollowUpDto } from '../../order-management/dto/delivery-follow-up.dto';
 
+export class PendingOrderPaymentDto {
+  @ApiProperty()
+  transactionId!: string;
+
+  @ApiPropertyOptional()
+  expiresAt?: string;
+}
+
+export class OrderNextPaymentDto {
+  @ApiProperty({ example: 'MILESTONE_P2' })
+  stage!: string;
+
+  @ApiProperty()
+  amountDue!: number;
+
+  @ApiProperty()
+  paidAmount!: number;
+
+  @ApiProperty()
+  orderTotal!: number;
+
+  @ApiProperty({ example: 'VND' })
+  currency!: string;
+
+  @ApiProperty()
+  canPay!: boolean;
+
+  @ApiPropertyOptional()
+  expiresAt?: string;
+
+  @ApiPropertyOptional({ type: PendingOrderPaymentDto })
+  pendingAttempt?: PendingOrderPaymentDto;
+}
+
 export class CreateOrderResponseDto {
   @ApiProperty({ example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
   orderId!: string;
@@ -197,40 +231,6 @@ export class AdminOrderDetailsResponseDto {
 
   @ApiProperty({ example: '2026-11-14T10:00:00.000Z' })
   updatedAt!: string;
-}
-
-export class PendingOrderPaymentDto {
-  @ApiProperty()
-  transactionId!: string;
-
-  @ApiPropertyOptional()
-  expiresAt?: string;
-}
-
-export class OrderNextPaymentDto {
-  @ApiProperty({ example: 'MILESTONE_P2' })
-  stage!: string;
-
-  @ApiProperty()
-  amountDue!: number;
-
-  @ApiProperty()
-  paidAmount!: number;
-
-  @ApiProperty()
-  orderTotal!: number;
-
-  @ApiProperty({ example: 'VND' })
-  currency!: string;
-
-  @ApiProperty()
-  canPay!: boolean;
-
-  @ApiPropertyOptional()
-  expiresAt?: string;
-
-  @ApiPropertyOptional({ type: PendingOrderPaymentDto })
-  pendingAttempt?: PendingOrderPaymentDto;
 }
 
 export class OrderDetailsResponseDto extends PickType(
