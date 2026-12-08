@@ -1,12 +1,27 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsArray, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+  IsArray,
+  IsDateString,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 
 function trimText({ value }: { value: unknown }): unknown {
   return typeof value === 'string' ? value.trim() : value;
 }
 
 export class UpdateTemplateBodyDto {
+  @ApiPropertyOptional({
+    description:
+      'Optional guard: the `updatedAt` of the template as the client last read it (GET /admin/catalog/templates/{templateId} or the previous PATCH response). If another editor changed it since, nothing is updated and the response is 409 with message TEMPLATE_CHANGED:<currentUpdatedAt>. Omitted: current behaviour.',
+    example: '2026-12-08T08:00:00.000Z',
+  })
+  @IsOptional()
+  @IsDateString()
+  expectedUpdatedAt?: string;
+
   @ApiPropertyOptional({
     description: 'Ring template display name',
     example: 'Solitaire Classic Ring 2026',

@@ -1168,6 +1168,47 @@ export interface ManageClaimServiceQuoteRequest {
   readonly decisionEventId?: string;
   readonly reason?: string;
   readonly quantity?: number;
+  /** Token from the preview; a mismatch fails with 409 QUOTE_PREVIEW_CHANGED:<current token>. */
+  readonly expectedPreviewToken?: string;
+}
+export interface PreviewClaimServiceQuoteRequest {
+  readonly actor: VerifiedActor;
+  readonly claimId: string;
+  readonly action: 'ISSUE' | 'REVISE';
+  readonly expectedQuoteId?: string;
+  readonly decisionEventId?: string;
+  readonly quantity?: number;
+}
+export interface ClaimServiceQuotePreviewLine {
+  readonly code: string;
+  readonly description: string;
+  readonly quantity: number;
+  readonly unitAmount: number;
+  readonly amount: number;
+}
+export interface ClaimServiceQuotePreview {
+  readonly claimId: string;
+  readonly ringItemId: string;
+  readonly ringItemVersionId: string;
+  readonly decisionEventId: string;
+  readonly decisionVersion: number;
+  readonly decisionCode: string;
+  readonly serviceCode: string;
+  readonly requestedSize?: number;
+  readonly lines: ClaimServiceQuotePreviewLine[];
+  readonly totalAmount: number;
+  readonly currency: string;
+  /** Paid service-fee credit on the claim that would be applied to this quote. */
+  readonly creditApplied: number;
+  readonly amountDue: number;
+  /** Credit above the new total; refunded when the customer accepts. */
+  readonly surplusAmount: number;
+  /** NEW | INCREASE | DECREASE | SAME relative to the current open quote. */
+  readonly impact: string;
+  readonly currentQuoteId?: string;
+  readonly currentQuoteVersion?: number;
+  readonly currentQuoteTotal?: number;
+  readonly previewToken: string;
 }
 export interface DeclineClaimServiceQuoteRequest {
   readonly actor: VerifiedActor;
@@ -1274,6 +1315,10 @@ export interface CommerceOrderingServiceClient {
     request: ManageClaimServiceQuoteRequest,
     metadata?: Metadata,
   ): Observable<FullQuoteDetail>;
+  previewClaimServiceQuote(
+    request: PreviewClaimServiceQuoteRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimServiceQuotePreview>;
   declineClaimServiceQuote(
     request: DeclineClaimServiceQuoteRequest,
     metadata?: Metadata,

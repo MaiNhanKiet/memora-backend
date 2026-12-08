@@ -72,12 +72,17 @@ export function ApiUpdateTemplateDocs() {
     ApiOperation({
       summary: '[CATAL-006] Update ring template details',
       description:
-        'Requires CATALOG_TEMPLATE_MANAGE. Updates name, description, glb asset key or personalization packages.',
+        'Requires CATALOG_TEMPLATE_MANAGE. Updates name, description, glb asset key or personalization packages. Send expectedUpdatedAt (the updatedAt you read) to avoid overwriting another editor; a mismatch returns 409 TEMPLATE_CHANGED:<currentUpdatedAt> and nothing is changed.',
     }),
     ApiBearerAuth(),
     ApiParam({ name: 'templateId', description: 'Template UUID' }),
     ApiResponse({ status: 200, description: 'Template updated successfully' }),
     ApiResponse({ status: 404, description: 'Template not found' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'TEMPLATE_CHANGED:<currentUpdatedAt>: the template changed since expectedUpdatedAt',
+    }),
   );
 }
 

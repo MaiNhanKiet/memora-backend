@@ -1172,6 +1172,14 @@ export async function lockCurrentServiceQuote(
       hashtextextended('claim-payment:' || ${claimId}::uuid::text, 0)
     )
   `;
+  return readCurrentServiceQuote(tx, claimId);
+}
+
+/** Same read as the locked variant, without taking the claim payment lock. */
+export function readCurrentServiceQuote(
+  tx: Prisma.TransactionClient,
+  claimId: string,
+) {
   return tx.quotes.findFirst({
     where: {
       claim_id: claimId,

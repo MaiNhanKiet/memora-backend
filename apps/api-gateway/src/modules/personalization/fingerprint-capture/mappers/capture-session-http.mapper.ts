@@ -25,6 +25,15 @@ export function toCaptureSessionResponse(
     acceptedSourceId: orNull(session.acceptedSourceId),
     sourceStatus: orNull(session.sourceStatus),
     sourceFailureCode: orNull(session.sourceFailureCode),
+    pendingCommand:
+      session.pendingCommand === undefined
+        ? null
+        : {
+            attemptNo: session.pendingCommand.attemptNo,
+            status: session.pendingCommand.status,
+            issuedAt: session.pendingCommand.issuedAt,
+            deliveredAt: orNull(session.pendingCommand.deliveredAt),
+          },
     attempts: (session.attempts ?? []).map((attempt) => ({
       attemptNo: attempt.attemptNo,
       result: attempt.result,

@@ -1,5 +1,6 @@
 import type {
   ClaimExecutionContext,
+  ClaimServiceQuotePreview,
   GetClaimFinanceStatusResponse,
   ListAdminPaymentsRequest,
   ListAdminPaymentsResponse,
@@ -19,6 +20,14 @@ export interface ClaimQuoteCommand extends Omit<
   readonly context: ClaimExecutionContext;
 }
 
+export interface ClaimQuotePreviewCommand {
+  readonly claimId: string;
+  readonly action: 'ISSUE' | 'REVISE';
+  readonly expectedQuoteId?: string;
+  readonly quantity?: number;
+  readonly context: ClaimExecutionContext;
+}
+
 export type RefundTarget = {
   readonly status: string;
 } & (
@@ -28,6 +37,9 @@ export type RefundTarget = {
 
 export interface ClaimFinanceRepository {
   manageQuote(command: ClaimQuoteCommand): Promise<OrderingQuoteRecord>;
+  previewQuote(
+    command: ClaimQuotePreviewCommand,
+  ): Promise<ClaimServiceQuotePreview>;
   declineQuote(
     claimId: string,
     quoteId: string,

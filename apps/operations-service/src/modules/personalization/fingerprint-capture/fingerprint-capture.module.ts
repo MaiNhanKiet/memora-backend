@@ -31,6 +31,7 @@ import {
 import { PrismaCaptureRepository } from './infrastructure/prisma-capture.repository';
 import { CaptureDeviceBridgeUseCase } from './application/capture-device-bridge.use-case';
 import { CaptureDeviceInbound } from './application/capture-device-inbound';
+import { CaptureCommandLog } from './application/capture-command-log';
 import { CAPTURE_DEVICE_OUTBOX } from './application/capture-device-outbox';
 import { PullDeviceMessagesUseCase } from './application/pull-device-messages.use-case';
 import { CAPTURE_DEVICE_PRESENCE_STORE } from './application/capture-device-presence';
@@ -60,6 +61,7 @@ import { CaptureMqttListener } from './presentation/mqtt/capture-mqtt.listener';
       provide: CAPTURE_SESSIONS_ON_CONSENT_REVOKED,
       useExisting: CancelCaptureSessionsOnConsentRevokedUseCase,
     },
+    CaptureCommandLog,
     RecordCaptureAttemptUseCase,
     HandleDeviceHelloUseCase,
     CaptureMqttListener,

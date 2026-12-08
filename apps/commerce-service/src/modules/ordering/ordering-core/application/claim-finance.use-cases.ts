@@ -18,6 +18,7 @@ import {
   type DeclineClaimServiceQuoteRequest,
   type ListAdminPaymentsRequest,
   type ManageClaimServiceQuoteRequest,
+  type PreviewClaimServiceQuoteRequest,
   type RecordRefundSettlementEvidenceRequest,
 } from '@app/contracts';
 import { Inject } from '@nestjs/common';
@@ -67,19 +68,12 @@ export class ClaimFinanceUseCases {
     const reason = note(request.reason);
     if (request.action === 'VOID' && !reason)
       throw new BadRequestException('A cancellation reason is required');
-    const context = await this.operations.getExecutionContext(claimId);
-    if (
-      context.claimId !== claimId ||
-      context.status !== 'RESOLUTION_IN_PROGRESS' ||
-      context.processingStatus !== 'WAITING_SERVICE_QUOTE' ||
-      context.decisionCode !== 'PAID_MAINTENANCE_APPROVED' ||
-      !context.decisionEventId ||
-      context.decisionEventId !== request.decisionEventId
-    ) {
-      throw new ConflictException(
-        'The current approved service decision is required',
-      );
-    }
+    const context = await this.approvedContext(
+      claimId,
+      request.decisionEventId,
+    );
+    if (request.action !== 'ISSUE' && context.workOrderInProgress)
+      throw new ConflictException('WORK_ORDER_IN_PROGRESS');
     const quote = await this.repository.manageQuote({
       claimId,
       requestId,
@@ -93,8 +87,59 @@ export class ClaimFinanceUseCases {
           ? undefined
           : id(request.expectedQuoteId),
       decisionEventId: context.decisionEventId,
+      expectedPreviewToken: request.expectedPreviewToken,
     });
     return mapQuoteToDetail(quote);
+  }
+
+  /** Read-only price preview; same validation and pricing as ISSUE/REVISE. */
+  async preview(request: PreviewClaimServiceQuoteRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    const claimId = id(request.claimId);
+    if (request.action !== 'ISSUE' && request.action !== 'REVISE')
+      throw new BadRequestException('Only ISSUE or REVISE can be previewed');
+    if (
+      request.quantity !== undefined &&
+      (!Number.isInteger(request.quantity) ||
+        request.quantity < 1 ||
+        request.quantity > 99)
+    ) {
+      throw new BadRequestException('Invalid service quantity');
+    }
+    const context = await this.approvedContext(
+      claimId,
+      request.decisionEventId,
+    );
+    return this.repository.previewQuote({
+      claimId,
+      action: request.action,
+      context,
+      quantity: request.quantity,
+      expectedQuoteId:
+        request.expectedQuoteId === undefined
+          ? undefined
+          : id(request.expectedQuoteId),
+    });
+  }
+
+  private async approvedContext(
+    claimId: string,
+    decisionEventId: string | undefined,
+  ) {
+    const context = await this.operations.getExecutionContext(claimId);
+    if (
+      context.claimId !== claimId ||
+      context.status !== 'RESOLUTION_IN_PROGRESS' ||
+      context.processingStatus !== 'WAITING_SERVICE_QUOTE' ||
+      context.decisionCode !== 'PAID_MAINTENANCE_APPROVED' ||
+      !context.decisionEventId ||
+      context.decisionEventId !== decisionEventId
+    ) {
+      throw new ConflictException(
+        'The current approved service decision is required',
+      );
+    }
+    return context;
   }
 
   async decline(request: DeclineClaimServiceQuoteRequest) {

@@ -24,7 +24,12 @@ import {
   CAPTURE_REPOSITORY,
   type CaptureRepository,
 } from './capture.repository';
-import { requireKnownDevice, requireUuid } from './capture.validation';
+import {
+  optionalRequestId,
+  requireKnownDevice,
+  requireUuid,
+} from './capture.validation';
+import { CaptureCommandLog } from './capture-command-log';
 
 /** PERSO-005. Order and payment facts come only from Commerce. */
 @Injectable()
@@ -38,6 +43,7 @@ export class CreateCaptureSessionUseCase {
     @Inject(CAPTURE_DEVICE_GATEWAY)
     private readonly device: CaptureDeviceGateway,
     @Inject(CAPTURE_CONFIG) private readonly config: CaptureConfig,
+    private readonly log: CaptureCommandLog,
   ) {}
 
   async execute(request: CreateCaptureSessionRequest): Promise<CaptureSession> {
@@ -51,6 +57,32 @@ export class CreateCaptureSessionUseCase {
       CaptureReason.INVALID_CONSENT_ID,
     );
     const deviceCode = requireKnownDevice(request.deviceCode, this.config);
+    const requestId = optionalRequestId(request.requestId);
+
+    if (requestId !== undefined) {
+      // FP-03: the same key and data answers with the same session, publishing nothing.
+      const earlier = await this.log.findByRequestId(requestId);
+      if (earlier !== undefined) {
+        const existing = await this.sessions.findSession(
+          earlier.sessionId,
+          expiryWindow(this.config, new Date()),
+        );
+        if (
+          existing === undefined ||
+          earlier.type !== 'start' ||
+          existing.orderId.toLowerCase() !== orderId ||
+          existing.consentId.toLowerCase() !== consentId ||
+          existing.deviceCode !== deviceCode ||
+          existing.staffUserId.toLowerCase() !== actor.userId.toLowerCase()
+        ) {
+          throw captureErrors.alreadyExists(CaptureReason.REQUEST_ID_IN_USE);
+        }
+        const pending = (await this.log.pendingFor([existing])).get(
+          existing.id,
+        );
+        return toCaptureSession(existing, this.config, pending);
+      }
+    }
 
     // Throws (503) when Commerce is down: fail closed, never "not found".
     const order = await this.orders.getOrderPersonalizationContext(orderId);
@@ -101,13 +133,15 @@ export class CreateCaptureSessionUseCase {
         sessionId: session.id,
         expiresAt: sessionExpiresAt(session, this.config).toISOString(),
         maxAttempts: CAPTURE_MAX_ATTEMPTS,
+        ...(requestId === undefined ? {} : { requestId }),
       });
     } catch (error) {
       this.logger.warn(
         `Start command for session ${session.id} was not published: ${describe(error)}`,
       );
     }
-    return toCaptureSession(session, this.config);
+    const pending = (await this.log.pendingFor([session])).get(session.id);
+    return toCaptureSession(session, this.config, pending);
   }
 }
 

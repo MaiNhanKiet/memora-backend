@@ -8,6 +8,7 @@ import {
   ORDER_PERSONALIZATION_CONTEXT_PORT,
   type OrderPersonalizationContextPort,
 } from '../../shared/order-context/order-personalization-context.port';
+import { CaptureCommandLog } from './capture-command-log';
 import {
   CAPTURE_CONFIG,
   expiryWindow,
@@ -32,6 +33,7 @@ export class ListOrderCaptureSessionsUseCase {
     @Inject(CAPTURE_CONFIG) private readonly config: CaptureConfig,
     @Inject(ORDER_PERSONALIZATION_CONTEXT_PORT)
     private readonly orders: OrderPersonalizationContextPort,
+    private readonly log: CaptureCommandLog,
   ) {}
 
   async execute(
@@ -51,8 +53,11 @@ export class ListOrderCaptureSessionsUseCase {
       orderId,
       expiryWindow(this.config, new Date()),
     );
+    const pending = await this.log.pendingFor(records);
     return {
-      items: records.map((record) => toCaptureSession(record, this.config)),
+      items: records.map((record) =>
+        toCaptureSession(record, this.config, pending.get(record.id)),
+      ),
     };
   }
 }

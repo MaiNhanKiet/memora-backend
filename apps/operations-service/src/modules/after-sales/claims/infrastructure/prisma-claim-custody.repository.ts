@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { ClaimActiveDecision } from '@app/contracts';
 import type {
   ClaimCustodyRepository,
   StoredClaimTimeline,
@@ -10,6 +11,64 @@ import { objectData, readPhotos } from './prisma-claim-intake.repository';
 
 function text(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
+}
+
+interface DecisionEventRow {
+  id: string;
+  event_type: string;
+  decision_code: string | null;
+  actor_user_id: string | null;
+  occurred_at: Date;
+  metadata_json: Prisma.JsonValue;
+}
+
+/**
+ * The decision in effect uses the same rule as the claim execution context:
+ * the newest non-proposal manager decision other than SERVICE_REFUND_APPROVED.
+ * `decisionVersion` is the latest version number on the claim, as the context reports it.
+ * Events are in ascending order.
+ */
+export function readActiveDecision(
+  events: readonly DecisionEventRow[],
+): ClaimActiveDecision | undefined {
+  const decided = events.filter(
+    (event) =>
+      event.event_type === 'MANAGER_DECISION' &&
+      typeof objectData(event.metadata_json)?.decisionVersion === 'number',
+  );
+  const active = [...decided]
+    .reverse()
+    .find(
+      (event) =>
+        objectData(event.metadata_json)?.proposal !== true &&
+        event.decision_code !== 'SERVICE_REFUND_APPROVED',
+    );
+  if (!active?.decision_code) return undefined;
+  const data = objectData(active.metadata_json);
+  const latest = objectData(decided[decided.length - 1]?.metadata_json);
+  const requestedSize =
+    typeof data?.requestedSize === 'number'
+      ? data.requestedSize
+      : active.decision_code === 'REWORK_APPROVED'
+        ? [...decided]
+            .reverse()
+            .map((event) => objectData(event.metadata_json)?.requestedSize)
+            .find((size): size is number => typeof size === 'number')
+        : undefined;
+  return {
+    decisionEventId: active.id,
+    decisionVersion:
+      typeof latest?.decisionVersion === 'number' ? latest.decisionVersion : 0,
+    decisionCode:
+      active.decision_code === 'WARRANTY'
+        ? 'WARRANTY_APPROVED'
+        : active.decision_code,
+    serviceCode: text(data?.serviceCode),
+    requestedSize,
+    approvedAmount: typeof data?.amount === 'number' ? data.amount : undefined,
+    decidedByUserId: active.actor_user_id ?? undefined,
+    decidedAt: active.occurred_at.toISOString(),
+  };
 }
 
 @Injectable()
@@ -82,6 +141,7 @@ export class PrismaClaimCustodyRepository implements ClaimCustodyRepository {
         : undefined;
     return {
       currentProposal,
+      activeDecision: readActiveDecision(claim.claim_events),
       claim: {
         claimId: claim.id,
         claimNo: claim.claim_no,

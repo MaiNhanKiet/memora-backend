@@ -36,12 +36,12 @@ export function ApiCreateCaptureSessionDocs() {
     ApiOperation({
       summary: '[PERSO-005] Create a fingerprint capture session (Store Staff)',
       description:
-        'Requires Bearer auth and permission SOURCE_CAPTURE. Status starts as CREATED; the device is told to start over MQTT.',
+        'Requires Bearer auth and permission SOURCE_CAPTURE. Status starts as CREATED; the device is told to start over MQTT. Optional requestId (UUID) makes a retry safe: the same requestId with the same data returns the same session without a new start command; with other data it is 409 REQUEST_ID_IN_USE. The response carries pendingCommand (PUBLISHED after the start command).',
     }),
     ...commonErrors(
       'Validation failed, or reason UNKNOWN_DEVICE in the message',
       'Message carries the reason: ORDER_NOT_FOUND, CONSENT_NOT_FOUND',
-      'Message carries the reason: P1_NOT_PAID, CONSENT_NOT_ACCEPTED, CONSENT_TYPE_MISMATCH, PACKAGE_MISMATCH, SESSION_ALREADY_OPEN, SOURCE_ALREADY_CAPTURED',
+      'Message carries the reason: P1_NOT_PAID, CONSENT_NOT_ACCEPTED, CONSENT_TYPE_MISMATCH, PACKAGE_MISMATCH, SESSION_ALREADY_OPEN, SOURCE_ALREADY_CAPTURED, REQUEST_ID_IN_USE',
     ),
     ApiSuccessResponse({
       type: CaptureSessionResponseDto,
@@ -56,7 +56,7 @@ export function ApiGetCaptureSessionDocs() {
     ApiOperation({
       summary: '[PERSO-006] Get a fingerprint capture session (Store Staff)',
       description:
-        'Requires Bearer auth and permission SOURCE_CAPTURE. Polled by the store tablet; several attempts can be PENDING_REVIEW at once (up to 3); applies lazy expiry. Attempts show result (PENDING_REVIEW while waiting for the staff), qualityScore and a threshold suggestion. Never returns images or biometric data.',
+        'Requires Bearer auth and permission SOURCE_CAPTURE. Polled by the store tablet; several attempts can be PENDING_REVIEW at once (up to 3); applies lazy expiry. Attempts show result (PENDING_REVIEW while waiting for the staff), qualityScore and a threshold suggestion. Never returns images or biometric data. pendingCommand { attemptNo, status, issuedAt, deliveredAt } shows the command the device was last asked for while the session is open: PUBLISHED (no sample yet) then SAMPLE_RECEIVED; DELIVERED is not produced (the device sends no acknowledgement).',
     }),
     ...commonErrors(
       'Validation failed',
@@ -135,12 +135,12 @@ export function ApiNextCaptureAttemptDocs() {
       summary:
         '[PERSO-028] Ask the device for the next capture attempt (Store Staff)',
       description:
-        'Requires Bearer auth and permission SOURCE_CAPTURE. No body. Asks the device over MQTT to capture another attempt while earlier attempts stay PENDING_REVIEW for the staff to compare. Returns the session plus commandDelivered: false when the command could not be published to the device (the session is still valid).',
+        'Requires Bearer auth and permission SOURCE_CAPTURE. Optional body { requestId (UUID) }: the same requestId on the same session returns the session without publishing a new command, on another session it is 409 REQUEST_ID_IN_USE. While the previous command still waits for its sample (pendingCommand.status PUBLISHED) the answer is 409 ATTEMPT_PENDING. A revoked consent is 409 CONSENT_REVOKED: no command is published and the session is cancelled. Asks the device over MQTT to capture another attempt while earlier attempts stay PENDING_REVIEW for the staff to compare. Returns the session plus commandDelivered: false when the command could not be published to the device (the session is still valid).',
     }),
     ...commonErrors(
       'Validation failed (sessionId must be a UUID)',
       'Message carries the reason: SESSION_NOT_FOUND',
-      'Message carries the reason: SESSION_NOT_OPEN, SESSION_EXPIRED, ATTEMPT_ALREADY_ACCEPTED, MAX_ATTEMPTS_REACHED',
+      'Message carries the reason: SESSION_NOT_OPEN, SESSION_EXPIRED, ATTEMPT_ALREADY_ACCEPTED, MAX_ATTEMPTS_REACHED, CONSENT_REVOKED, ATTEMPT_PENDING, REQUEST_ID_IN_USE',
     ),
     ApiSuccessResponse({
       type: NextCaptureAttemptResponseDto,

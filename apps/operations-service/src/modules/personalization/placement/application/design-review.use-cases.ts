@@ -44,7 +44,7 @@ const MAX_NOTES = 1000;
 /** Orders fetched from Commerce at the same time while building the queue. */
 const ORDER_FETCH_BATCH = 10;
 
-const PREVIEW_SECONDS = 300;
+export const PREVIEW_SECONDS = 300;
 const SUBMITTED = 'SUBMITTED';
 const TARGET_STATUS: Record<DesignReviewDecision, string> = {
   APPROVE: 'MANAGER_APPROVED',

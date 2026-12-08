@@ -43,6 +43,9 @@ export function toUpdateTemplateGrpcRequest(
     designSupportedPersonalizationPackages:
       body.designSupportedPersonalizationPackages,
     gender: body.gender,
+    ...(body.expectedUpdatedAt
+      ? { expectedUpdatedAt: body.expectedUpdatedAt }
+      : {}),
   };
 }
 

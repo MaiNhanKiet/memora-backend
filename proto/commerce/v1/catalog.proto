@@ -319,6 +319,8 @@ message UpdateTemplateRequest {
   optional string stone_layout = 5;
   repeated string design_supported_personalization_packages = 6;
   optional string gender = 7;
+  // Optional guard: template updated_at (ISO) as the editor last read it; mismatch -> TEMPLATE_CHANGED.
+  optional string expected_updated_at = 8;
 }
 
 message PublishTemplateRequest {

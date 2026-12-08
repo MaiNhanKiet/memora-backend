@@ -427,6 +427,8 @@ export interface UpdateTemplateRequest {
   stoneLayout?: string;
   designSupportedPersonalizationPackages?: string[];
   gender?: string;
+  /** Optional guard: template updatedAt (ISO) the editor read; mismatch -> 409 TEMPLATE_CHANGED. */
+  expectedUpdatedAt?: string;
 }
 
 export interface PublishTemplateRequest {

@@ -443,6 +443,19 @@ message ClaimTimeline {
   repeated ClaimQcTimelineEntry qc_results = 6;
   repeated ClaimHandoverTimelineEntry handovers = 7;
   optional ClaimCurrentProposal current_proposal = 8;
+  optional ClaimActiveDecision active_decision = 9;
+}
+
+// The decision currently in effect (approved, not a proposal).
+message ClaimActiveDecision {
+  string decision_event_id = 1;
+  int32 decision_version = 2;
+  string decision_code = 3;
+  optional string service_code = 4;
+  optional double requested_size = 5;
+  optional double approved_amount = 6;
+  optional string decided_by_user_id = 7;
+  string decided_at = 8;
 }
 
 // A manager decision that awaits a second manager.
@@ -666,6 +679,7 @@ message ClaimExecutionContext {
   optional string scrap_attempt_id = 18;
   optional string scrap_qc_result_id = 19;
   optional double requested_size = 20;
+  optional bool work_order_in_progress = 23;
 }
 
 message ListClaimTimelineRequest {
