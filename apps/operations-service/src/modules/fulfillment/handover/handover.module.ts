@@ -16,6 +16,7 @@ import { PrismaClaimHandbackRepository } from './infrastructure/prisma-claim-han
 import { PickupHandoverUseCases } from './application/pickup-handover.use-cases';
 import { PrismaPickupHandoverRepository } from './infrastructure/prisma-pickup-handover.repository';
 import { HandoverFollowUpWorker } from './infrastructure/handover-follow-up.worker';
+import { ExperienceMemoryActivationAdapter } from './infrastructure/experience-memory-activation.adapter';
 import { PickupHandoverGrpcController } from './presentation/pickup-handover.grpc.controller';
 import { PickupProofModule } from './pickup-proof.module';
 import { MaintenanceModule } from '../../after-sales/maintenance/maintenance.module';
@@ -45,6 +46,7 @@ import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.
     },
     PickupHandoverUseCases,
     HandoverFollowUpWorker,
+    ExperienceMemoryActivationAdapter,
     {
       provide: PICKUP_HANDOVER_REPOSITORY,
       useClass: PrismaPickupHandoverRepository,

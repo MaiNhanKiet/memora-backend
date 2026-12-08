@@ -5,7 +5,7 @@ import {
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { computePlanFingerprint } from '@app/common';
 import { isUUID } from 'class-validator';
 import type {
   CertifiedStoneDecision,
@@ -48,24 +48,6 @@ import {
   CLAIM_RESOLUTION_REPOSITORY,
   type ClaimResolutionRepository,
 } from '../../../after-sales/claims/application/claim-resolution.repository';
-
-/**
- * G08.1a. Short hash of what the preview shows: sorted lot id + quantity and sorted certified
- * gemstone ids. Create recomputes it from a fresh preview and compares.
- */
-export function computePlanFingerprint(
-  lots: readonly { stockLotId: string; quantity: number }[],
-  certifiedGemstoneIds: readonly string[],
-): string {
-  const parts = [
-    ...lots.map((lot) => `lot:${lot.stockLotId}:${lot.quantity}`).sort(),
-    ...certifiedGemstoneIds.map((id) => `gem:${id}`).sort(),
-  ];
-  return createHash('sha256')
-    .update(parts.join('|'))
-    .digest('hex')
-    .slice(0, 16);
-}
 
 @Injectable()
 export class WorkOrderPlanningUseCases {
@@ -187,16 +169,6 @@ export class WorkOrderPlanningUseCases {
       ringItemId,
       ringItemVersionId: ring.ringItemVersionId,
     });
-    if (request.expectedPlanFingerprint !== undefined)
-      await this.assertPlanFingerprint(
-        request.expectedPlanFingerprint,
-        request.actor,
-        orderId,
-        context.finalConfirmationId,
-        ring,
-        routeId,
-        locked.kind === 'ENGRAVED',
-      );
     const input = await this.workOrders.prepare(
       orderId,
       context.finalConfirmationId,
@@ -214,8 +186,17 @@ export class WorkOrderPlanningUseCases {
         : undefined,
       request.expectedRouteVersion,
     );
+    const preparation = {
+      ...input,
+      workOrderId: request.requestId?.toLowerCase(),
+    };
+    if (input.existingWorkOrderId !== undefined)
+      return this.workOrders.plan(preparation, [], managerId);
     return this.allocateAndPlan(
-      { ...input, workOrderId: request.requestId?.toLowerCase() },
+      {
+        ...preparation,
+        expectedPlanFingerprint: request.expectedPlanFingerprint,
+      },
       actor,
       managerId,
     );
@@ -286,43 +267,6 @@ export class WorkOrderPlanningUseCases {
     };
   }
 
-  /**
-   * Compares the caller's fingerprint with a fresh preview taken right before allocation.
-   * An existing Work Order (idempotent replay) is not compared: it allocates nothing new.
-   * Residual race: Commerce picks the lots again inside `allocate`, so stock moving between
-   * this preview and the allocation is not detected.
-   */
-  private async assertPlanFingerprint(
-    expected: string,
-    actor: VerifiedActor,
-    orderId: string,
-    confirmationId: string,
-    ring: ProductionOrderRing,
-    routeId: string,
-    engraved: boolean,
-  ) {
-    const plan = await this.workOrders.previewPrepare(
-      orderId,
-      confirmationId,
-      ring,
-      routeId,
-      engraved,
-    );
-    if (plan.existingWorkOrderId) return;
-    const fresh = await this.materials.preview({
-      actor,
-      orderId: orderId,
-      ringItemId: ring.ringItemId,
-      ringItemVersionId: ring.ringItemVersionId,
-    });
-    const current = computePlanFingerprint(
-      fresh.lots,
-      fresh.certifiedGemstoneIds,
-    );
-    if (current !== expected)
-      throw new ConflictException(`PLAN_CHANGED:${current}`);
-  }
-
   prepareRemake(
     orderId: string,
     confirmationId: string,
@@ -357,7 +301,7 @@ export class WorkOrderPlanningUseCases {
   }
 
   private async allocateAndPlan(
-    input: ProductionPreparation,
+    input: ProductionPreparation & { expectedPlanFingerprint?: string },
     actor: VerifiedActor,
     managerId: string,
     remakeQcResultId?: string,
@@ -373,6 +317,7 @@ export class WorkOrderPlanningUseCases {
       lockId: input.lockId,
       claimId: input.claimWork?.claimId,
       postScrap,
+      expectedPlanFingerprint: input.expectedPlanFingerprint,
     });
     const acceptedStones =
       postScrap || approvedSelections?.length

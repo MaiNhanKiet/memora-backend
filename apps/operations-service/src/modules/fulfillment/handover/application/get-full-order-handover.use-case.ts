@@ -48,6 +48,7 @@ export class GetFullOrderHandoverUseCase {
           completed: true,
           orderId: found.orderId,
           completedAt: found.completedAt.toISOString(),
+          memoryActivationOutcome: found.memoryActivationOutcome,
         }
       : { completed: false };
   }

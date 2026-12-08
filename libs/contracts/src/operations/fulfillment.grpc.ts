@@ -204,6 +204,7 @@ export interface GetFullOrderHandoverForRingItemResponse {
   readonly items?: HandoverRingVersion[];
   readonly finalConfirmationId?: string;
   readonly completedAt?: string;
+  readonly memoryActivationOutcome?: 'RETRYING' | 'FAILED';
   readonly deliveryProof?: DeliveryProofDetail;
 }
 

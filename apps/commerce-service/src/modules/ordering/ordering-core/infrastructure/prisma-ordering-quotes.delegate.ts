@@ -2,10 +2,8 @@ import {
   readClaimFeeLedger,
   reserveServiceFeeRefund,
 } from './claim-fee-ledger';
-import {
-  P1_PAYMENT_WINDOW_MS,
-  scheduleOrderPaymentAction,
-} from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
+import { scheduleOrderPaymentAction } from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
+import { p1DeadlineFrom } from '../domain/p1-payment-time';
 import {
   BadRequestException,
   ConflictException,
@@ -625,7 +623,7 @@ export async function confirmFinalQuoteInTransaction(
       tx,
       orderId,
       'AWAITING_P1',
-      new Date(confirmedAt.getTime() + P1_PAYMENT_WINDOW_MS),
+      p1DeadlineFrom(confirmedAt),
       true,
     );
   }

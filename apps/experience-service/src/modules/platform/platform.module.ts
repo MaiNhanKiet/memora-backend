@@ -4,6 +4,7 @@ import { KnowledgeModule } from './knowledge/knowledge.module';
 import { SharingModule } from './sharing/sharing.module';
 import { AuditModule } from './audit/audit.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { DataRightsModule } from './data-rights/data-rights.module';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     SharingModule,
     AuditModule,
     NotificationsModule,
+    DataRightsModule,
   ],
   exports: [ConsultationModule, SharingModule, AuditModule],
 })

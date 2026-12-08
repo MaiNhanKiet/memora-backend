@@ -13,19 +13,37 @@ import {
   NotificationGrpcClient,
 } from './clients/notification-grpc.client';
 import { NotificationsController } from './notifications/controllers/notifications.controller';
+import {
+  experienceDataRightsClientOptions,
+  ExperienceDataRightsGrpcClient,
+} from './clients/data-rights-grpc.client';
+import { DataRightsController } from './data-rights/controllers/data-rights.controller';
+import { IamClientsModule } from '../iam/clients/iam-clients.module';
+import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permission.resolver';
 
 @Module({
   imports: [
+    IamClientsModule,
     ClientsModule.registerAsync([
       experienceKnowledgeGrpcClientOptions(),
       experienceNotificationClientOptions(),
+      experienceDataRightsClientOptions(),
     ]),
     ConsultationModule,
     SharingModule,
     AuditModule,
   ],
-  controllers: [KnowledgeAdminController, NotificationsController],
-  providers: [KnowledgeGrpcClient, NotificationGrpcClient],
+  controllers: [
+    KnowledgeAdminController,
+    NotificationsController,
+    DataRightsController,
+  ],
+  providers: [
+    KnowledgeGrpcClient,
+    NotificationGrpcClient,
+    ExperienceDataRightsGrpcClient,
+    IamGrpcPermissionResolver,
+  ],
   exports: [
     KnowledgeGrpcClient,
     ConsultationModule,

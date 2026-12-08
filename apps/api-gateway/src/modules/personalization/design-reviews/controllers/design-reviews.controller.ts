@@ -57,12 +57,11 @@ export class DesignReviewsController {
       orderId: query.orderId,
     });
     return toPaginatedSuccessResponse({
-      data: result.items.map(toDesignReviewSummary),
+      data: (result.items ?? []).map(toDesignReviewSummary),
       pagination: {
         page: result.page,
         limit: result.limit,
-        total: result.total,
-        totalPages: Math.ceil(result.total / result.limit),
+        total: result.total ?? 0,
       },
     });
   }

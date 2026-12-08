@@ -5,16 +5,13 @@ import {
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
-import type { OutboundGrpcConnection } from '@app/common';
-import { MEMORY_SERVICE_NAME, type MemoryServiceClient } from '@app/contracts';
-import { firstValueFrom, timeout } from 'rxjs';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import { EXPERIENCE_GRPC } from '../../../shared/experience-grpc/experience-grpc.module';
 import {
   ORDER_MILESTONES,
   type OrderMilestones,
 } from '../../../shared/order-milestones/order-milestones.port';
 import { MaintenanceUseCases } from '../../../after-sales/maintenance/application/maintenance.use-cases';
+import { ExperienceMemoryActivationAdapter } from './experience-memory-activation.adapter';
 
 interface HandoverJob {
   id: string;
@@ -38,8 +35,7 @@ export class HandoverFollowUpWorker
 
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(EXPERIENCE_GRPC)
-    private readonly experience: OutboundGrpcConnection,
+    private readonly memory: ExperienceMemoryActivationAdapter,
     @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     private readonly maintenance: MaintenanceUseCases,
   ) {}
@@ -64,7 +60,7 @@ export class HandoverFollowUpWorker
         WITH due AS (
           SELECT id FROM fulfillment.fulfillment_events
           WHERE (event_type IN ('DELIVERY_COMPLETION_PENDING', 'DELIVERY_PICKUP_PENDING') OR
-            (${this.experience.isConfigured} AND event_type = 'MEMORY_ACTIVATION_PENDING'))
+            (${this.memory.isConfigured} AND event_type = 'MEMORY_ACTIVATION_PENDING'))
             AND processed_at IS NULL AND due_at <= now()
           ORDER BY due_at
           LIMIT 10
@@ -94,16 +90,7 @@ export class HandoverFollowUpWorker
               request.handoverId,
             );
           } else {
-            const memory =
-              this.experience.service<MemoryServiceClient>(MEMORY_SERVICE_NAME);
-            const activation = await firstValueFrom(
-              memory
-                .activateMemoryAfterHandover(
-                  request,
-                  this.experience.metadata(),
-                )
-                .pipe(timeout(5000)),
-            );
+            const activation = await this.memory.activate(request);
             if (!activation.activated) {
               // Final answer (the order-not-completed case is a 409 that lands in the
               // catch below and is retried). Done, but leave a trace of why.
@@ -112,6 +99,16 @@ export class HandoverFollowUpWorker
                 reason: activation.reason ?? 'UNSPECIFIED',
               });
             }
+            await this.prisma.$executeRaw`
+              UPDATE fulfillment.fulfillment_events
+              SET processed_at = now(),
+                payload_json = payload_json || jsonb_build_object(
+                  'memoryActivationResult', ${activation.activated ? 'SUCCEEDED' : 'FAILED'}::text,
+                  'memoryActivationReason', ${activation.reason ?? null}::text
+                )
+              WHERE id = ${id}::uuid AND processed_at IS NULL
+            `;
+            continue;
           }
           await this.prisma.fulfillment_events.update({
             where: { id },

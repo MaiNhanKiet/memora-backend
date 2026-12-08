@@ -69,8 +69,7 @@ export class AdminAllocationController {
       pagination: {
         page: result.page,
         limit: result.limit,
-        total: result.total,
-        totalPages: Math.ceil(result.total / result.limit),
+        total: result.total ?? 0,
       },
     });
   }

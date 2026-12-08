@@ -280,9 +280,15 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
     claimId,
     page,
     limit,
+    status,
+    stages,
+    transactionType,
   }: Omit<ListAdminPaymentsRequest, 'actor'>) {
     const where: Prisma.payment_transactionsWhereInput = {
       claim_id: claimId,
+      status,
+      transaction_type: transactionType,
+      payment_stage: stages?.length ? { in: [...stages] } : undefined,
       ...(orderId && {
         OR: [{ order_id: orderId }, { quotes: { order_id: orderId } }],
       }),
@@ -338,10 +344,9 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
   }
 
   /**
-   * Remaining refundable amount per succeeded order payment, and per ring item from its
-   * payment_item_allocations, using the same arithmetic as createRefundRequest: refunds that are
-   * PENDING or SUCCEEDED count; refunds without allocations are spread over the allocations in id
-   * order.
+   * Remaining transaction balance and paid allocations per ring for succeeded order payments.
+   * Pending and succeeded refunds count; refunds without allocations are applied in allocation
+   * ID order. Creating a return refund additionally checks the receipt and the locked quote cap.
    */
   private async readRefundable(
     payments: readonly { id: string; amount: Prisma.Decimal }[],

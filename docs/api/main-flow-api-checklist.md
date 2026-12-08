@@ -613,8 +613,8 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 8 | **PLATF-017**<br>GET `/admin/audit-logs` | Tra cứu nhật ký kiểm toán | ADMIN<br>`IAM_SECURITY_AUDIT_READ` | **Đọc:** platform.audit_logs | Experience | — | ✅ dev |
 | 9 | **PLATF-018**<br>gRPC `RecordAuditEvent` | Các service ghi sự kiện kiểm toán | Hệ thống | **Ghi:** platform.audit_logs | Experience | Các service → Experience | ✅ dev (nội bộ) |
-| 10 | **AFTER-017**<br>POST /claims/data-rights (phải chuyển sang use case DATA_RIGHTS) | Khách yêu cầu xem, sửa, xoá dữ liệu cá nhân | — | _Dự kiến._ **Ghi:** platform.privacy_requests | Operations hoặc Experience | — | ❌ Chưa có |
-| 11 | **AFTER-018**<br>POST /admin/claims/:claimId/data-rights/resolve (như trên) | Xử lý yêu cầu dữ liệu cá nhân | — | _Dự kiến._ **Ghi:** platform.privacy_requests | Operations hoặc Experience | — | ❌ Chưa có |
+| 10 | **AFTER-017**<br>POST `/data-rights/requests` | Tiếp nhận hồ sơ quyền dữ liệu của chính khách, dùng lại `requestId` khi gửi lại | CUSTOMER có `DATA_RIGHTS_REQUEST_OWN`, hoặc guest đã xác minh | **Ghi:** platform.privacy_requests, platform.audit_logs | Experience | `DataRightsService.Submit` | Có trong bản sửa NR11 |
+| 11 | **AFTER-018**<br>GET `/admin/data-rights/requests`<br>GET `/admin/data-rights/requests/:caseId`<br>POST `/admin/data-rights/requests/:caseId/decisions` | Hàng đợi, chi tiết và ghi quyết định/xác minh/tạm giữ/kết quả xử lý thủ công | ADMIN có `DATA_RIGHTS_PROCESS` | **Đọc/ghi:** platform.privacy_requests, platform.audit_logs | Experience | `DataRightsService.List`, `Get`, `Decide` | Có trong bản sửa NR11 |
 
 ### Thông báo · Email hoặc thông báo trong app cho khách
 
@@ -657,6 +657,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 | R15 | GET `/admin/payments` | Bảng giao dịch cho staff, lọc theo đơn hoặc Claim | `ORDER_READ_OPERATIONS`, `ORDER_MANAGE_OPERATIONS`, `CLAIM_DECIDE` | 4.13 | ✅ dev |
 | R16 | POST `/admin/payments/:refundTransactionId/settlement-evidence` | Staff ghi chứng từ hoàn tiền | `ORDER_MANAGE_OPERATIONS` | 3.10, 4.12 | ✅ dev |
 | R17 | POST `/admin/payments/:refundTransactionId/confirm-settlement` | Người khác người ghi xác nhận hoàn tiền | `ORDER_MANAGE_OPERATIONS` | 3.10, 4.12 | ✅ dev |
+| NR06b | GET `/admin/payments/:transactionId/refund-limit?claimId=…` | Đọc trần hoàn hiện tại theo biên nhận trả nhẫn của Claim | `ORDER_MANAGE_OPERATIONS` | MF04-BR19 | Có trong bản sửa NR06b |
 | R18 | GET `/admin/production/attempts/:attemptId/qc` | Lịch sử Final QC và bằng chứng theo attempt | `FINAL_QC` | 1.13 | ✅ dev |
 | R19 | POST `/admin/production/attempts/:attemptId/qc/evidence/uploads` | Ký URL tải 1–5 ảnh bằng chứng Final QC | `FINAL_QC` | 1.13 | ✅ dev |
 | R20 | POST `/admin/claims/:claimId/service-quotes` | Phát hành hoặc sửa báo giá dịch vụ cho Claim | `CLAIM_SERVICE_QUOTE_MANAGE` (STORE_STAFF, MANAGER) | 4.7 | ✅ dev |
@@ -812,10 +813,10 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `POST /admin/pricing/versions/:versionId/approve`: `expectedActiveVersionId` (UUID hoặc `NONE`), 409 `ACTIVE_PRICE_CHANGED:<id hoặc NONE>`. `POST /admin/pricing/rules/:ruleId/activate`: body tùy chọn `expectedActiveRuleId`, 409 `ACTIVE_RULE_CHANGED:<id hoặc NONE>`.
 - `POST /admin/inventory/adjustments`: lô `BLOCKED` giữ nguyên trạng thái; `INACTIVE` chỉ mở lại khi còn hàng; `expectedStatus`, 409 `LOT_STATUS_CHANGED:<status>`.
 - `POST /orders/:orderId/delivery-appointment/window-response`: `expectedAppointmentId`, 409 `APPOINTMENT_CHANGED:<id>`; `GET /orders/:orderId/handover` có `deliveryAppointment.timeWindow`.
-- Work Order: preview có `planFingerprint`; `POST /admin/production/work-orders` nhận `expectedPlanFingerprint`, 409 `PLAN_CHANGED:<fingerprint>`.
+- Work Order: preview có `planFingerprint`. Khi tạo lệnh gốc có `expectedPlanFingerprint`, Commerce đối chiếu fingerprint từ tập lô, số lượng và đá thực tế dưới khóa kho trước khi cấp phát. Nếu khác, trả 409 `PLAN_CHANGED:<fingerprint>` để Portal tải preview lại.
 - `POST /admin/claims/:claimId/custody-events` (`TO_JEWELER`): `expectedWorkOrderId`, 409 `WORK_ORDER_CHANGED:<id>`.
 - `PUT /memory/cards/:cardId/contents`: mỗi mục nhận `status` (`ACTIVE` hoặc `HIDDEN`, mặc định `ACTIVE`).
-- Thẻ Memory: `activationState` thêm `ACTIVATING` (30 phút đầu sau bàn giao); `FAILED` chỉ sau 30 phút.
+- Thẻ Memory trả `ACTIVATING` khi tác vụ sau bàn giao còn trong hàng đợi hoặc sẽ thử lại. `FAILED` là kết quả lỗi cuối đã được worker ghi. Sự kiện cũ thiếu kết quả có thể không có `activationState` suy ra.
 - Duyệt thiết kế của Manager và thu lại vân tay: kiểm lại trạng thái trong khóa/giao dịch, không đổi hợp đồng.
 
 **Đợt D · tính năng mới**
@@ -836,7 +837,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Route mới `GET /admin/claims/:claimId/quotes` (quyền `CLAIM_SERVICE_QUOTE_MANAGE`): các lần báo giá dịch vụ như khách thấy, kèm `payment { status: UNPAID|PENDING|PAID|REFUNDED, paidAmount, refundedAmount, pendingAmount }`.
 - Route mới `GET /admin/inventory/allocations?orderId=&ringItemId=&status=&page=&limit=` (quyền `INVENTORY_ALLOCATE`, bắt buộc `orderId` hoặc `ringItemId`): allocation, loại (`STOCK_LOT` hoặc `CERTIFIED_GEMSTONE`), trạng thái, `expiresAt`.
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
-- `GET /admin/payments`: giao dịch thanh toán thành công có thêm `refundable` và `refundableByRingItem[]` (chưa trừ trần theo Final Quote mà bước tạo hoàn tiền còn kiểm thêm).
+- `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
 ### Thay đổi hợp đồng từ 06/12 đến 07/12
 
@@ -1066,7 +1067,6 @@ Các dòng chưa ✅ trong bảng theo bước, ở `main@35acbb9`:
 - **MF02 · quản trị sản xuất** (MF02-S07): PRODU-004 (xem gói sản xuất), PRODU-005, 006, 007 (hồ sơ laser: xem, tạo, duyệt), PRODU-009 (tạo quy trình sản xuất), PRODU-010 (dashboard), PRODU-027, 028 (kỹ năng thợ). Bảng `laser_process_profiles`, `jeweler_skills`, `production_routes` đã có và code đọc chúng, nhưng migration không seed và chưa có API ghi, nên dữ liệu phải nạp bằng SQL.
 - **MF03**: Manager gia hạn hoặc duyệt huỷ đơn chưa nhận (MF03-AF06, AF19, BR23; hiện chỉ có follow-up cho giao nhà); lưu ảnh nhận diện AR cho soundwave (MF03-BR36); ngoại lệ hư hỏng hoặc thiếu nhẫn trước bàn giao (MF03-AF15, BR20) đã có API, 🟡 chờ nghiệm thu.
 - **MF04**: gắn cờ quá hạn SLA, nhắc và chuyển cấp (MF04-BR29, BR30; job nội bộ).
-- **Hỗ trợ chung**: AFTER-017, AFTER-018 (quyền dữ liệu cá nhân).
 
 ## Ghi chú
 

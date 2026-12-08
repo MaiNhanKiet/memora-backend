@@ -27,6 +27,7 @@ import type {
   CreateOrderResponse,
   CreateRefundRequestMessage,
   CreateRefundResponse,
+  GetReturnRefundLimitRequest,
   FullQuoteDetail,
   GetAdminOrderDetailsRequest,
   GetAdminOrderDetailsResponse,
@@ -301,6 +302,12 @@ export class OrderingGrpcClient
   ): Promise<CreateRefundResponse> {
     return this.unary((metadata) =>
       this.orderingService.createRefundRequest(request, metadata),
+    );
+  }
+
+  getReturnRefundLimit(request: GetReturnRefundLimitRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.getReturnRefundLimit(request, metadata),
     );
   }
 

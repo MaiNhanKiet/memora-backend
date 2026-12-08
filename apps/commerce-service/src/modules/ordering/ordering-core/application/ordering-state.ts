@@ -1,4 +1,4 @@
-import { readP1PaymentTiming } from '../domain/p1-payment-time';
+import { p1DeadlineFrom, readP1PaymentTiming } from '../domain/p1-payment-time';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { OrderNextPayment, StageGateItem } from '@app/contracts';
 import type {
@@ -272,8 +272,6 @@ export function isFinalPaymentSatisfied(
   );
 }
 
-const P1_WINDOW_MS = 24 * 60 * 60 * 1000;
-
 /**
  * P1 deadline. FP/SW: 24h from order creation. All-NONE: 24h from the moment the customer
  * confirmed the Final Quote (the accepted quote time), so the wait for a Manager-issued Final
@@ -291,7 +289,7 @@ export function resolveP1Deadline(
     allNone && order.currentQuote?.acceptedAt
       ? order.currentQuote.acceptedAt
       : order.createdAt;
-  return new Date(start.getTime() + P1_WINDOW_MS);
+  return p1DeadlineFrom(start);
 }
 
 export function resolveOrderNextPayment(
@@ -353,14 +351,7 @@ export function resolveOrderNextPayment(
   );
   const amountDue = Math.max(0, target - paidAmount);
   const expiresAt =
-    stage === 'DEPOSIT_P1'
-      ? new Date(
-          Math.min(
-            resolveP1Deadline(order).getTime(),
-            quote.validUntil?.getTime() ?? Infinity,
-          ),
-        )
-      : undefined;
+    stage === 'DEPOSIT_P1' ? resolveP1Deadline(order) : undefined;
   const depositNeedsReconciliation =
     stage === 'DEPOSIT_P1' &&
     payments.some(

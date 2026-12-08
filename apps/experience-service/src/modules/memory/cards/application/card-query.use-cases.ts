@@ -27,31 +27,22 @@ import {
   type MemoryCardRepository,
 } from './memory-card.repository';
 
-/** After a completed handover the activation still has this long before it counts as FAILED. */
-export const ACTIVATION_GRACE_MS = 30 * 60 * 1000;
-
 /**
- * G12.1b, derived from existing data (no new column). ACTIVE card: ACTIVE. PENDING card: while the
- * sale handover is not completed it waits (WAITING_HANDOVER); within ACTIVATION_GRACE_MS of the
- * completion the activation is still running (ACTIVATING); after that the card is still not active
- * (for example it ended with MEMORY_NOT_ENABLED): FAILED. When the completion time is unknown the
- * handover counts as long past. When Operations cannot be reached the state is left out instead of
- * failing the read.
+ * Operations supplies the activation outcome after handover. A legacy event without a known
+ * outcome, or an unavailable Operations connection, leaves the derived state unset.
  */
 export async function activationStateOf(
   card: { readonly status: string; readonly ringItemId: string },
   eligibility: MemoryActivationEligibility,
-  now: Date = new Date(),
 ): Promise<MemoryActivationState | undefined> {
   if (card.status === 'ACTIVE') return 'ACTIVE';
   if (card.status !== 'PENDING') return undefined;
   try {
     const handover = await eligibility.getHandoverCompletion(card.ringItemId);
     if (!handover.completed) return 'WAITING_HANDOVER';
-    return handover.completedAt !== undefined &&
-      now.getTime() - handover.completedAt.getTime() < ACTIVATION_GRACE_MS
-      ? 'ACTIVATING'
-      : 'FAILED';
+    if (handover.memoryActivationOutcome === 'RETRYING') return 'ACTIVATING';
+    if (handover.memoryActivationOutcome === 'FAILED') return 'FAILED';
+    return undefined;
   } catch {
     return undefined;
   }

@@ -52,12 +52,11 @@ export class AdminChangeRequestsController {
       limit: query.limit,
     });
     return toPaginatedSuccessResponse({
-      data: result.items.map(toChangeRequestResponse),
+      data: (result.items ?? []).map(toChangeRequestResponse),
       pagination: {
         page: result.page,
         limit: result.limit,
-        total: result.total,
-        totalPages: Math.ceil(result.total / result.limit),
+        total: result.total ?? 0,
       },
     });
   }

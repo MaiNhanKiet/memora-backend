@@ -190,7 +190,7 @@ export class MemoryCardDetailDto extends MemoryCardSummaryDto {
   @ApiPropertyOptional({
     enum: ['WAITING_HANDOVER', 'ACTIVATING', 'ACTIVE', 'FAILED'],
     description:
-      'Derived from the card and the sale handover. WAITING_HANDOVER: PENDING and the order is not handed over yet. ACTIVATING: handover completed less than 30 minutes ago and the card is still PENDING. ACTIVE: card active. FAILED: handover done more than 30 minutes ago and the card is still PENDING (activation ended with a reason such as MEMORY_NOT_ENABLED). Absent when the handover cannot be verified at the moment.',
+      'WAITING_HANDOVER: sale handover is pending. ACTIVATING: automatic activation is queued or will retry. ACTIVE: the card is active. FAILED: automatic activation ended with a terminal failure. Omitted when the activation outcome is unknown.',
   })
   activationState?: string;
 }

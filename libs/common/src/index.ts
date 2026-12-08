@@ -13,5 +13,6 @@ export * from './filters/grpc-exception.filter';
 export * from './guards/internal-grpc-auth.guard';
 export * from './grpc/outbound-grpc-connection';
 export * from './utils/pagination';
+export * from './utils/production-material-fingerprint';
 export * from './utils/verified-actor';
 export * from './utils/ho-chi-minh-calendar';

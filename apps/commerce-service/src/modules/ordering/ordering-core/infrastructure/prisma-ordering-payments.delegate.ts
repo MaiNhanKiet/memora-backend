@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '../../../../../generated/prisma/client';
+import type { ReturnRefundLimit } from '@app/contracts';
 import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import {
   findCertifiedGemstoneAssignments,
@@ -33,6 +34,10 @@ import {
   lockCurrentServiceQuote,
 } from './prisma-ordering-quotes.delegate';
 import { enqueueSalesPaymentDocuments } from './prisma-sales-documents.repository';
+
+type ReturnReceipt = NonNullable<
+  Parameters<OrderingRepository['createRefundRequest']>[0]['returnReceipt']
+>;
 
 /** The amount due is read under the order or claim lock, so the check cannot race the write. */
 function assertExpectedAmountDue(
@@ -88,9 +93,7 @@ export class PrismaOrderingPaymentsDelegate {
     }
     const refund = await this.prisma.$transaction(async (tx) => {
       // Use the same order-before-payment lock order as payment settlement.
-      const [order] = await tx.$queryRaw<
-        { id: string; status: string; current_quote_id: string | null }[]
-      >`
+      await tx.$queryRaw`
         SELECT id, status, current_quote_id FROM ordering.orders WHERE id = (
           SELECT order_id FROM ordering.payment_transactions WHERE id = ${params.transactionId}::uuid
         ) FOR NO KEY UPDATE
@@ -100,57 +103,14 @@ export class PrismaOrderingPaymentsDelegate {
         WHERE id = ${params.transactionId}::uuid FOR NO KEY UPDATE
       `;
 
-      const original = await tx.payment_transactions.findUnique({
-        where: { id: params.transactionId },
-      });
-      if (!original) {
-        return undefined;
-      }
-      if (
-        original.transaction_type !== 'PAYMENT' ||
-        original.status !== 'SUCCEEDED'
-      ) {
-        throw new BadRequestException(
-          'Only successful payments can be refunded',
-        );
-      }
-      if (!original.order_id || !order) {
-        throw new BadRequestException(
-          'This refund route requires an order payment',
-        );
-      }
-      const handedOver =
-        order.status === 'COMPLETED' || order.status === 'DELIVERED';
       const receipt = params.returnReceipt;
-      if (handedOver && !receipt) {
-        throw new ConflictException(
-          'Refunding a handed-over order requires a verified ring return',
-        );
-      }
-      if (
-        receipt &&
-        (!handedOver || receipt.orderId !== order.id || original.claim_id)
-      ) {
-        throw new ConflictException(
-          'The return receipt does not match the handed-over order payment',
-        );
-      }
-
-      const previousRefunds = await tx.payment_transactions.findMany({
-        where: {
-          related_transaction_id: original.id,
-          transaction_type: 'REFUND',
-          status: { in: ['PENDING', 'SUCCEEDED'] },
-        },
-        select: {
-          amount: true,
-          payment_item_allocations: { select: { allocated_amount: true } },
-        },
-      });
-      const refundable = previousRefunds.reduce(
-        (remaining, refund) => remaining.minus(refund.amount),
-        original.amount,
+      const context = await this.loadRefundPayment(
+        tx,
+        params.transactionId,
+        receipt,
       );
+      if (!context) return undefined;
+      const { original, order, refundable, unattributedRefunds } = context;
       if (amount.gt(refundable)) {
         throw new ConflictException(
           'Refund amount exceeds the remaining refundable payment amount',
@@ -164,15 +124,8 @@ export class PrismaOrderingPaymentsDelegate {
             order.current_quote_id,
             original.id,
             original.currency,
+            unattributedRefunds,
             amount,
-            previousRefunds.reduce((total, refund) => {
-              const unattributed = refund.payment_item_allocations.reduce(
-                (remaining, allocation) =>
-                  remaining.minus(allocation.allocated_amount),
-                refund.amount,
-              );
-              return total.plus(Prisma.Decimal.max(0, unattributed));
-            }, new Prisma.Decimal(0)),
           )
         : undefined;
       const allocations = returnCalculation?.allocations ?? [];
@@ -216,16 +169,116 @@ export class PrismaOrderingPaymentsDelegate {
     return refund ? toPaymentTransactionRecord(refund) : undefined;
   }
 
+  getReturnRefundLimit(
+    transactionId: string,
+    receipt: ReturnReceipt,
+  ): Promise<ReturnRefundLimit | undefined> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const context = await this.loadRefundPayment(
+          tx,
+          transactionId,
+          receipt,
+        );
+        if (!context) return undefined;
+        const { original, order, refundable, unattributedRefunds } = context;
+        const ring = await this.prepareRingRefund(
+          tx,
+          receipt,
+          order.current_quote_id,
+          original.id,
+          original.currency,
+          unattributedRefunds,
+        );
+        return {
+          transactionId: original.id,
+          claimId: receipt.claimId,
+          ringItemId: receipt.ringItemId,
+          returnReceiptId: receipt.receiptId,
+          currency: original.currency,
+          maximumRefundAmount: Prisma.Decimal.max(
+            0,
+            Prisma.Decimal.min(refundable, ring.available),
+          ).toNumber(),
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  private async loadRefundPayment(
+    tx: Prisma.TransactionClient,
+    transactionId: string,
+    receipt?: ReturnReceipt,
+  ) {
+    const original = await tx.payment_transactions.findUnique({
+      where: { id: transactionId },
+      include: {
+        orders: { select: { id: true, status: true, current_quote_id: true } },
+      },
+    });
+    if (!original) return undefined;
+    if (
+      original.transaction_type !== 'PAYMENT' ||
+      original.status !== 'SUCCEEDED'
+    ) {
+      throw new BadRequestException('Only successful payments can be refunded');
+    }
+    const order = original.orders;
+    if (!original.order_id || !order) {
+      throw new BadRequestException(
+        'This refund route requires an order payment',
+      );
+    }
+    const handedOver =
+      order.status === 'COMPLETED' || order.status === 'DELIVERED';
+    if (handedOver && !receipt) {
+      throw new ConflictException(
+        'Refunding a handed-over order requires a verified ring return',
+      );
+    }
+    if (
+      receipt &&
+      (!handedOver || receipt.orderId !== order.id || original.claim_id)
+    ) {
+      throw new ConflictException(
+        'The return receipt does not match the handed-over order payment',
+      );
+    }
+    const previousRefunds = await tx.payment_transactions.findMany({
+      where: {
+        related_transaction_id: original.id,
+        transaction_type: 'REFUND',
+        status: { in: ['PENDING', 'SUCCEEDED'] },
+      },
+      select: {
+        amount: true,
+        payment_item_allocations: { select: { allocated_amount: true } },
+      },
+    });
+    let refundable = original.amount;
+    let unattributedRefunds = new Prisma.Decimal(0);
+    for (const refund of previousRefunds) {
+      refundable = refundable.minus(refund.amount);
+      const unattributed = refund.payment_item_allocations.reduce(
+        (remaining, allocation) => remaining.minus(allocation.allocated_amount),
+        refund.amount,
+      );
+      unattributedRefunds = unattributedRefunds.plus(
+        Prisma.Decimal.max(0, unattributed),
+      );
+    }
+    return { original, order, refundable, unattributedRefunds };
+  }
+
   private async prepareRingRefund(
     tx: Prisma.TransactionClient,
-    receipt: NonNullable<
-      Parameters<OrderingRepository['createRefundRequest']>[0]['returnReceipt']
-    >,
+    receipt: ReturnReceipt,
     finalQuoteId: string | null,
     originalTransactionId: string,
     currency: string,
-    amount: Prisma.Decimal,
     unattributedOriginalRefunds: Prisma.Decimal,
+    amount?: Prisma.Decimal,
   ) {
     if (!finalQuoteId)
       throw new ConflictException('A locked Final Quote is required');
@@ -353,11 +406,10 @@ export class PrismaOrderingPaymentsDelegate {
       },
       _sum: { allocated_amount: true },
     });
-    if (
-      amount.gt(
-        expectedTotal.minus(previousRingRefunds._sum.allocated_amount ?? 0),
-      )
-    ) {
+    const quoteRemaining = expectedTotal.minus(
+      previousRingRefunds._sum.allocated_amount ?? 0,
+    );
+    if (amount?.gt(quoteRemaining)) {
       throw new ConflictException(
         'Refund exceeds the remaining locked quote amount for this ring',
       );
@@ -383,13 +435,8 @@ export class PrismaOrderingPaymentsDelegate {
       },
     });
 
-    let remaining = amount;
     let unattributed = unattributedOriginalRefunds;
-    const allocations: Omit<
-      Prisma.payment_item_allocationsCreateManyInput,
-      'payment_transaction_id'
-    >[] = [];
-    for (const source of originalAllocations) {
+    const sources = originalAllocations.map((source) => {
       const available = Prisma.Decimal.max(
         0,
         source.other_payment_item_allocations.reduce(
@@ -399,10 +446,23 @@ export class PrismaOrderingPaymentsDelegate {
       );
       const unknownRefund = Prisma.Decimal.min(available, unattributed);
       unattributed = unattributed.minus(unknownRefund);
-      const allocated = Prisma.Decimal.min(
-        remaining,
-        available.minus(unknownRefund),
-      );
+      return { source, available: available.minus(unknownRefund) };
+    });
+    const available = Prisma.Decimal.min(
+      quoteRemaining,
+      sources.reduce(
+        (total, source) => total.plus(source.available),
+        new Prisma.Decimal(0),
+      ),
+    );
+    const allocations: Omit<
+      Prisma.payment_item_allocationsCreateManyInput,
+      'payment_transaction_id'
+    >[] = [];
+    if (!amount) return { allocations, expectedTotal, available };
+    let remaining = amount;
+    for (const { source, available: paidAllocation } of sources) {
+      const allocated = Prisma.Decimal.min(remaining, paidAllocation);
       if (allocated.gt(0)) {
         allocations.push({
           ring_item_id: ringItemId,
@@ -421,7 +481,7 @@ export class PrismaOrderingPaymentsDelegate {
         });
       }
       remaining = remaining.minus(allocated);
-      if (remaining.isZero()) return { allocations, expectedTotal };
+      if (remaining.isZero()) return { allocations, expectedTotal, available };
     }
     throw new ConflictException(
       'Refund exceeds the remaining paid allocation for this ring',

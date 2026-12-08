@@ -389,6 +389,7 @@ export interface AllocateProductionMaterialsRequest {
   lockId: string;
   postScrap?: PostScrapAllocation;
   readonly claimId?: string;
+  readonly expectedPlanFingerprint?: string;
 }
 
 export const CERTIFIED_STONE_RECOVERY_ACTIONS = [

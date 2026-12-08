@@ -21,9 +21,14 @@ export interface HandoverProofRepository {
     ringItemId: string,
     handoverId: string,
   ): Promise<GetFullOrderHandoverForRingItemResponse>;
-  findCompletedOrderIdByRingItemId(
-    ringItemId: string,
-  ): Promise<{ orderId: string; completedAt: Date } | undefined>;
+  findCompletedOrderIdByRingItemId(ringItemId: string): Promise<
+    | {
+        orderId: string;
+        completedAt: Date;
+        memoryActivationOutcome?: GetFullOrderHandoverForRingItemResponse['memoryActivationOutcome'];
+      }
+    | undefined
+  >;
   findFullOrderProofByOrder(
     orderId: string,
   ): Promise<VerifiedHandoverProof | undefined>;

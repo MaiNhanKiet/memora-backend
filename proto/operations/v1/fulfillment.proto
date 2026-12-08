@@ -520,6 +520,8 @@ message GetFullOrderHandoverForRingItemResponse {
   optional string final_confirmation_id = 6;
   optional string completed_at = 7;
   optional DeliveryProofDetail delivery_proof = 8;
+  // RETRYING while the activation event is pending, FAILED after a terminal result.
+  optional string memory_activation_outcome = 9;
 }
 
 message CreatePickupHandoverSessionRequest {

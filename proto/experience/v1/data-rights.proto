@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package memora.experience.v1;
+
+import "common/v1/actor.proto";
+
+service DataRightsService {
+  rpc Submit (SubmitDataRightsRequest) returns (DataRightsCase);
+  rpc List (ListDataRightsRequestsRequest) returns (ListDataRightsRequestsResponse);
+  rpc Get (GetDataRightsRequest) returns (DataRightsCase);
+  rpc Decide (DecideDataRightsRequest) returns (DataRightsCase);
+}
+
+message SubmitDataRightsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string request_id = 2;
+  string request_type = 3;
+}
+
+message ListDataRightsRequestsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  optional string status = 4;
+}
+
+message GetDataRightsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string case_id = 2;
+}
+
+message DecideDataRightsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string case_id = 2;
+  string decision = 3;
+  optional int32 expected_revision = 4;
+  string reason = 5;
+}
+
+message DataRightsAuditEntry {
+  string action = 1;
+  string status = 2;
+  string occurred_at = 3;
+  optional string actor_user_id = 4;
+  optional string reason = 5;
+}
+
+message DataRightsCase {
+  string case_id = 1;
+  string request_no = 2;
+  string request_type = 3;
+  string status = 4;
+  int32 revision = 5;
+  string submitted_at = 6;
+  string updated_at = 7;
+  optional string requester_customer_identity_id = 8;
+  optional string assigned_admin_user_id = 9;
+  optional string hold_reason = 10;
+  optional string decision_reason = 11;
+  optional string decided_at = 12;
+  optional string completed_at = 13;
+  repeated DataRightsAuditEntry history = 14;
+}
+
+message ListDataRightsRequestsResponse {
+  repeated DataRightsCase items = 1;
+  int32 total = 2;
+}

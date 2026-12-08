@@ -205,6 +205,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           lockId: lock.id,
           packageId: previous.production_package_id,
           attemptId: previous.production_attempt_id,
+          existingWorkOrderId: previous.id,
           routeId,
           routeVersion: previous.route_version_no,
           ring,

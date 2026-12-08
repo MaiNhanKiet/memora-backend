@@ -99,6 +99,7 @@ export interface ProductionPreparation {
   routeVersion: number;
   /** Requested Work Order id (the client requestId); set for the primary path only. */
   workOrderId?: string;
+  existingWorkOrderId?: string;
   ring: ProductionOrderRing;
   steps: PlannedStep[];
   readonly claimWork?: {
