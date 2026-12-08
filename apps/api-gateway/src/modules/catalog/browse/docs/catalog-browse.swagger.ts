@@ -2,6 +2,8 @@ import { applyDecorators } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
+  CollectionDetailResponseDto,
+  CollectionSummaryResponseDto,
   GemstoneOptionResponseDto,
   GemstoneSlotResponseDto,
   MaterialResponseDto,
@@ -207,16 +209,55 @@ export function ApiValidateConfigurationDocs() {
     ApiOperation({
       summary: '[CATAL-021] Validate ring configuration before add to cart',
       description:
-        'Verify resize boundaries, slot stone requirements, and compatibility',
+        'Verify resize boundaries, slot stone requirements, and compatibility. Returns 201 for both a valid and an invalid configuration: read `data.isValid`; when false, `data.validationErrors` lists the business errors, and it is an empty array when valid.',
     }),
     ApiSuccessResponse({
       type: ValidateConfigurationResponseDto,
-      status: 200,
-      description: 'Configuration validation result',
+      status: 201,
+      description:
+        'Validation result. `isValid` is true or false; `validationErrors` is [] when valid.',
     }),
     ApiResponse({
-      status: 422,
-      description: 'Unprocessable Entity - invalid configuration',
+      status: 400,
+      description: 'Request body does not match the schema',
     }),
+  );
+}
+
+export function ApiListCollectionsDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[MOB-CAT-02] List retail collections',
+      description:
+        'Collections that currently have at least one sellable variant (variant, template and material ACTIVE), sorted by sortOrder. Collection names and order are fixed in code.',
+    }),
+    ApiSuccessResponse({
+      type: CollectionSummaryResponseDto,
+      status: 200,
+      description: 'Collections with template and variant counts',
+      isArray: true,
+    }),
+  );
+}
+
+export function ApiGetCollectionByCodeDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[MOB-CAT-02] Get a retail collection',
+      description:
+        'Templates and sellable variant ids of one collection (AURELIA, ROSERAIE, NOCTURNE, LUMIERE). A known collection with nothing sellable returns 200 with templates [].',
+    }),
+    ApiParam({
+      name: 'code',
+      type: String,
+      description: 'Collection code',
+      example: 'AURELIA',
+    }),
+    ApiSuccessResponse({
+      type: CollectionDetailResponseDto,
+      status: 200,
+      description: 'Collection detail',
+    }),
+    ApiResponse({ status: 404, description: 'Unknown collection code' }),
   );
 }

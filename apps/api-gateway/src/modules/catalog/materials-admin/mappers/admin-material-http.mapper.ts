@@ -81,6 +81,9 @@ export function toUpdateVariantGrpcRequest(
     status: body.status,
     expectedUpdatedAt: body.expectedUpdatedAt,
     expectedTemplateUpdatedAt: body.expectedTemplateUpdatedAt,
+    ...(body.collectionCodes !== undefined
+      ? { collectionCodes: { codes: body.collectionCodes } }
+      : {}),
   };
 }
 

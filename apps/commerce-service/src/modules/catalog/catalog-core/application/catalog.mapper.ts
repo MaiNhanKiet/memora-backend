@@ -134,6 +134,7 @@ export function toVariantResponse(
     maxSafeEngravingDepthMm: entity.maxSafeEngravingDepthMm,
     status: entity.status,
     updatedAt: entity.updatedAt.toISOString(),
+    collectionCodes: [...entity.collectionCodes],
   };
 }
 

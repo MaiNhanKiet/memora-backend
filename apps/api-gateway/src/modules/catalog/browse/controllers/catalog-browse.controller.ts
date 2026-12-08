@@ -18,9 +18,11 @@ import {
   ValidateConfigurationBodyDto,
 } from '../dto';
 import {
+  ApiGetCollectionByCodeDocs,
   ApiGetTemplate3DAssetsDocs,
   ApiGetTemplateByIdDocs,
   ApiGetTemplateConfigurationOptionsDocs,
+  ApiListCollectionsDocs,
   ApiListGemstoneOptionsDocs,
   ApiListGemstoneSlotsDocs,
   ApiListMaterialsDocs,
@@ -29,6 +31,7 @@ import {
   ApiValidateConfigurationDocs,
 } from '../docs/catalog-browse.swagger';
 import {
+  toGetCollectionByCodeGrpcRequest,
   toGetGemstoneSlotsGrpcRequest,
   toGetResizePoliciesGrpcRequest,
   toGetTemplate3DAssetsGrpcRequest,
@@ -73,6 +76,29 @@ export class CatalogBrowseController {
       toListMaterialsGrpcRequest('ACTIVE'),
     );
     return res.data ?? [];
+  }
+
+  // ---------------------------------------------------------------------------
+  // [MOB-CAT-02] GET /api/v1/catalog/collections
+  // ---------------------------------------------------------------------------
+  @Public()
+  @Get('collections')
+  @ApiListCollectionsDocs()
+  async listCollections() {
+    const res = await this.catalogClient.listCollections({});
+    return res.data ?? [];
+  }
+
+  // ---------------------------------------------------------------------------
+  // [MOB-CAT-02] GET /api/v1/catalog/collections/:code
+  // ---------------------------------------------------------------------------
+  @Public()
+  @Get('collections/:code')
+  @ApiGetCollectionByCodeDocs()
+  async getCollectionByCode(@Param('code') code: string) {
+    return this.catalogClient.getCollectionByCode(
+      toGetCollectionByCodeGrpcRequest(code),
+    );
   }
 
   // ---------------------------------------------------------------------------

@@ -8,6 +8,8 @@ export interface WavecodeSourceRecord {
   /** From the linked consent, else the active bindings. */
   readonly orderId: string | undefined;
   readonly ringItemIds: readonly string[];
+  /** True while a consent linked to the source is ACCEPTED (PERSO-01). */
+  readonly consentAccepted: boolean;
   readonly rawAssetKey: string | undefined;
   /** Content type declared at upload (metadata). */
   readonly contentType: string | undefined;

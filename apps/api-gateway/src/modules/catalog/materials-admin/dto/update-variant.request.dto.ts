@@ -1,8 +1,12 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+import { CATALOG_COLLECTION_CODES } from '@app/contracts';
 import {
+  ArrayUnique,
+  IsArray,
   IsBoolean,
   IsDateString,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -104,4 +108,17 @@ export class UpdateVariantBodyDto {
   @IsOptional()
   @IsString()
   status?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Retail collections this variant is sold in. Replaces the whole list; [] removes the variant from every collection; omitted leaves it unchanged. Each code must be unique.',
+    enum: CATALOG_COLLECTION_CODES,
+    isArray: true,
+    example: ['AURELIA'],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(CATALOG_COLLECTION_CODES, { each: true })
+  collectionCodes?: string[];
 }

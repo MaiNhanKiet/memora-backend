@@ -19,6 +19,7 @@ export const SourceReason = {
   SOURCE_NOT_READY: 'SOURCE_NOT_READY',
   SOURCE_BUSY: 'SOURCE_BUSY',
   CONSENT_NOT_ACCEPTED: 'CONSENT_NOT_ACCEPTED',
+  CONSENT_REVOKED: 'CONSENT_REVOKED',
   SESSION_ALREADY_OPEN: 'SESSION_ALREADY_OPEN',
   RETRY_LIMIT_REACHED: 'RETRY_LIMIT_REACHED',
   DESIGN_LOCKED: 'DESIGN_LOCKED',
@@ -54,3 +55,21 @@ export const sourceErrors = {
   storageUnavailable: () =>
     new ServiceUnavailableException(SourceReason.STORAGE_UNAVAILABLE),
 };
+
+/** What a source record must carry for the PERSO-01 check (artwork and wavecode records). */
+export interface ConsentBackedSource {
+  /** Some consent linked to the source is ACCEPTED. */
+  readonly consentAccepted: boolean;
+  /** Ring items of the active (not released) bindings. */
+  readonly ringItemIds: readonly string[];
+}
+
+/**
+ * PERSO-01. A new signed URL is only issued while the source still has an ACCEPTED consent and
+ * at least one active binding; otherwise 409 CONSENT_REVOKED.
+ */
+export function requireActiveConsent(record: ConsentBackedSource): void {
+  if (!record.consentAccepted || record.ringItemIds.length === 0) {
+    throw sourceErrors.conflict(SourceReason.CONSENT_REVOKED);
+  }
+}

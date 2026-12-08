@@ -12,6 +12,8 @@ service CatalogService {
   rpc GetTemplate3DAssets (GetTemplate3DAssetsRequest) returns (Template3DAssetsResponse);
   rpc ListMaterials (ListMaterialsRequest) returns (ListMaterialsResponse);
   rpc ListTemplateVariants (ListTemplateVariantsRequest) returns (ListTemplateVariantsResponse);
+  rpc ListCollections (ListCollectionsRequest) returns (ListCollectionsResponse);
+  rpc GetCollectionByCode (GetCollectionByCodeRequest) returns (CollectionDetailResponse);
   rpc ListGemstoneOptions (ListGemstoneOptionsRequest) returns (ListGemstoneOptionsResponse);
   rpc ListGemstoneSlots (ListGemstoneSlotsRequest) returns (ListGemstoneSlotsResponse);
   rpc ValidateConfiguration (ValidateConfigurationRequest) returns (ValidateConfigurationResponse);
@@ -151,6 +153,8 @@ message TemplateVariantResponse {
   string status = 12;
   // Optimistic-lock token for expected_updated_at.
   string updated_at = 13;
+  // Retail collections the variant is sold in (AURELIA, ROSERAIE, NOCTURNE, LUMIERE); empty when none.
+  repeated string collection_codes = 14;
 }
 
 message ListTemplateVariantsResponse {
@@ -410,6 +414,12 @@ message UpdateVariantRequest {
   optional string expected_updated_at = 11;
   // When set, rejects with 409 TEMPLATE_CHANGED:<updated_at> if the parent template changed.
   optional string expected_template_updated_at = 12;
+  // Unset: collections unchanged. Set: replaces the list (an empty list clears it).
+  optional CollectionCodeList collection_codes = 13;
+}
+
+message CollectionCodeList {
+  repeated string codes = 1;
 }
 
 message CreateGemstoneOptionRequest {
@@ -584,4 +594,36 @@ message TemplateEngravingSpecResponse {
   // sha256 (hex) of the canonical JSON of surfaces + packages. Stored with a placement to prove
   // which limits validated it.
   string constraints_hash = 8;
+}
+
+message ListCollectionsRequest {}
+
+message CollectionSummary {
+  string code = 1;
+  string name = 2;
+  int32 sort_order = 3;
+  int32 template_count = 4;
+  int32 variant_count = 5;
+}
+
+message ListCollectionsResponse {
+  repeated CollectionSummary data = 1;
+}
+
+message GetCollectionByCodeRequest {
+  string code = 1;
+}
+
+message CollectionTemplate {
+  string template_id = 1;
+  string template_code = 2;
+  string name = 3;
+  repeated string variant_ids = 4;
+}
+
+message CollectionDetailResponse {
+  string code = 1;
+  string name = 2;
+  int32 sort_order = 3;
+  repeated CollectionTemplate templates = 4;
 }
