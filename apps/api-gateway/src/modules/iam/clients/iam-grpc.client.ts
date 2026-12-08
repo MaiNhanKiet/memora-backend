@@ -14,6 +14,13 @@ import type {
   CheckPermissionsRequest,
   CompleteGoogleLinkRequest,
   CompleteGoogleLinkResponse,
+  CheckGoogleMobileAttemptRequest,
+  CheckGoogleMobileAttemptResponse,
+  CompleteGoogleMobileLoginRequest,
+  CompleteGoogleMobileLoginResponse,
+  ExchangeGoogleMobileLoginRequest,
+  StartGoogleMobileLoginRequest,
+  StartGoogleMobileLoginResponse,
   ConfirmGoogleLinkRequest,
   ConsumeGoogleLinkOAuthStateRequest,
   ConsumeGoogleLinkOAuthStateResponse,
@@ -145,6 +152,22 @@ interface IamServiceClient {
     request: ConsumeGoogleLinkOAuthStateRequest,
     metadata?: Metadata,
   ): Observable<ConsumeGoogleLinkOAuthStateResponse>;
+  startGoogleMobileLogin(
+    request: StartGoogleMobileLoginRequest,
+    metadata?: Metadata,
+  ): Observable<StartGoogleMobileLoginResponse>;
+  checkGoogleMobileAttempt(
+    request: CheckGoogleMobileAttemptRequest,
+    metadata?: Metadata,
+  ): Observable<CheckGoogleMobileAttemptResponse>;
+  completeGoogleMobileLogin(
+    request: CompleteGoogleMobileLoginRequest,
+    metadata?: Metadata,
+  ): Observable<CompleteGoogleMobileLoginResponse>;
+  exchangeGoogleMobileLogin(
+    request: ExchangeGoogleMobileLoginRequest,
+    metadata?: Metadata,
+  ): Observable<AuthSessionResponse>;
   unlinkGoogleAccount(
     request: UnlinkGoogleAccountRequest,
     metadata?: Metadata,
@@ -396,6 +419,41 @@ export class IamGrpcClient implements OnModuleInit {
         { accessCredential, confirmationId },
         metadata,
       ),
+    );
+  }
+
+  startGoogleMobileLogin(
+    codeChallenge: string,
+  ): Promise<StartGoogleMobileLoginResponse> {
+    return this.unary((metadata) =>
+      this.iamService.startGoogleMobileLogin({ codeChallenge }, metadata),
+    );
+  }
+
+  async isGoogleMobileAttemptLive(attemptId: string): Promise<boolean> {
+    const result = await this.unary((metadata) =>
+      this.iamService.checkGoogleMobileAttempt({ attemptId }, metadata),
+    );
+    return result.live === true;
+  }
+
+  completeGoogleMobileLogin(
+    attemptId: string,
+    idToken: string,
+  ): Promise<CompleteGoogleMobileLoginResponse> {
+    return this.unary((metadata) =>
+      this.iamService.completeGoogleMobileLogin(
+        { attemptId, idToken },
+        metadata,
+      ),
+    );
+  }
+
+  exchangeGoogleMobileLogin(
+    request: ExchangeGoogleMobileLoginRequest,
+  ): Promise<AuthSessionResponse> {
+    return this.unary((metadata) =>
+      this.iamService.exchangeGoogleMobileLogin(request, metadata),
     );
   }
 

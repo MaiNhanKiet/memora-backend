@@ -20,6 +20,13 @@ import type {
   CompleteGoogleLinkRequest,
   CompleteGoogleLinkResponse,
   ConfirmGoogleLinkRequest,
+  CheckGoogleMobileAttemptRequest,
+  CheckGoogleMobileAttemptResponse,
+  CompleteGoogleMobileLoginRequest,
+  CompleteGoogleMobileLoginResponse,
+  ExchangeGoogleMobileLoginRequest,
+  StartGoogleMobileLoginRequest,
+  StartGoogleMobileLoginResponse,
   ConsumeGoogleLinkOAuthStateRequest,
   ConsumeGoogleLinkOAuthStateResponse,
   SaveGoogleLinkOAuthStateRequest,
@@ -33,6 +40,7 @@ import type {
 } from '@app/contracts';
 import { AuthenticationService } from '../../application/auth/authentication.service';
 import { GoogleAuthService } from '../../application/auth/google-auth.service';
+import { GoogleMobileLoginService } from '../../application/auth/google-mobile-login.service';
 import { EmailVerificationService } from '../../application/auth/email-verification.service';
 import { PasswordRecoveryService } from '../../application/auth/password-recovery.service';
 import {
@@ -55,6 +63,7 @@ export class AuthenticationGrpcController {
   constructor(
     private readonly authentication: AuthenticationService,
     private readonly googleAuth: GoogleAuthService,
+    private readonly googleMobile: GoogleMobileLoginService,
     private readonly emailVerification: EmailVerificationService,
     private readonly passwordRecovery: PasswordRecoveryService,
   ) {}
@@ -243,6 +252,49 @@ export class AuthenticationGrpcController {
       requireText(request.confirmationId, 'Confirmation', 128),
     );
     return { user: toPublicUserMessage(toPublicUser(user)) };
+  }
+
+  @GrpcMethod('IamService', 'StartGoogleMobileLogin')
+  async startGoogleMobileLogin(
+    request: StartGoogleMobileLoginRequest,
+  ): Promise<StartGoogleMobileLoginResponse> {
+    return this.googleMobile.startAttempt(
+      requireText(request.codeChallenge, 'Code challenge', 128),
+    );
+  }
+
+  @GrpcMethod('IamService', 'CheckGoogleMobileAttempt')
+  async checkGoogleMobileAttempt(
+    request: CheckGoogleMobileAttemptRequest,
+  ): Promise<CheckGoogleMobileAttemptResponse> {
+    return {
+      live: await this.googleMobile.isAttemptLive(
+        requireText(request.attemptId, 'Attempt', 128),
+      ),
+    };
+  }
+
+  @GrpcMethod('IamService', 'CompleteGoogleMobileLogin')
+  async completeGoogleMobileLogin(
+    request: CompleteGoogleMobileLoginRequest,
+  ): Promise<CompleteGoogleMobileLoginResponse> {
+    const code = await this.googleMobile.completeLogin(
+      requireText(request.attemptId, 'Attempt', 128),
+      requireGoogleIdToken(request.idToken),
+    );
+    return { code };
+  }
+
+  @GrpcMethod('IamService', 'ExchangeGoogleMobileLogin')
+  async exchangeGoogleMobileLogin(
+    request: ExchangeGoogleMobileLoginRequest,
+  ): Promise<AuthSessionResponse> {
+    const session = await this.googleMobile.exchange(
+      requireText(request.attemptId, 'Attempt', 128),
+      requireText(request.code, 'Code', 128),
+      requireText(request.codeVerifier, 'Verifier', 128),
+    );
+    return toAuthSessionResponse(session);
   }
 
   @GrpcMethod('IamService', 'UnlinkGoogleAccount')

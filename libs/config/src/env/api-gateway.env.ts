@@ -105,6 +105,7 @@ export interface ApiGatewayEnv {
   TRUST_PROXY_HOPS: false | number;
   AUTH_THROTTLE_DISABLED: boolean;
   API_GATEWAY_WEB_PUBLIC_BASE_URL: string;
+  MOBILE_APP_LINK_BASE_URL: string | undefined;
 }
 
 // ConfigModule.forRoot() gọi hàm này lúc import AppModule, trước app.listen().
@@ -166,6 +167,9 @@ export function validateApiGatewayEnv(
     API_GATEWAY_WEB_PUBLIC_BASE_URL: parseWebPublicBaseUrl(
       source.API_GATEWAY_WEB_PUBLIC_BASE_URL,
     ),
+    MOBILE_APP_LINK_BASE_URL: parseMobileAppLinkBaseUrl(
+      source.MOBILE_APP_LINK_BASE_URL,
+    ),
   };
 }
 
@@ -205,6 +209,7 @@ export const apiGatewayConfig = registerAs('apiGateway', () => {
     trustProxyHops: env.TRUST_PROXY_HOPS,
     throttleDisabled: env.AUTH_THROTTLE_DISABLED,
     webPublicBaseUrl: env.API_GATEWAY_WEB_PUBLIC_BASE_URL,
+    mobileAppLinkBaseUrl: env.MOBILE_APP_LINK_BASE_URL,
   };
 });
 
@@ -416,6 +421,36 @@ function parseTrustProxyHops(value: unknown): false | number {
   throw new Error(
     'Environment validation failed: TRUST_PROXY must be false, true, or hop count 1-5',
   );
+}
+
+// Optional HTTPS App Link origin (plus optional path prefix) that the Gateway
+// redirects to after a native Google login. Unset disables the mobile routes.
+function parseMobileAppLinkBaseUrl(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+  const invalid = new Error(
+    'Environment validation failed: MOBILE_APP_LINK_BASE_URL must be an absolute https URL without credentials, query or fragment',
+  );
+  if (typeof value !== 'string') {
+    throw invalid;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(value.trim());
+  } catch {
+    throw invalid;
+  }
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.username !== '' ||
+    parsed.password !== '' ||
+    parsed.search !== '' ||
+    parsed.hash !== ''
+  ) {
+    throw invalid;
+  }
+  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
 }
 
 const DEFAULT_WEB_PUBLIC_BASE_URL = 'https://memora.vn';
