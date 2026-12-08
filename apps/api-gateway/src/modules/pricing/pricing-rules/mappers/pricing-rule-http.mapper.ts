@@ -4,6 +4,7 @@ import type {
   ListPricingRulesRequest,
 } from '@app/contracts';
 import type {
+  ActivatePricingRuleBodyDto,
   CreatePricingRuleBodyDto,
   ListPricingRulesQueryDto,
 } from '../dto';
@@ -42,9 +43,11 @@ export function toCreatePricingRuleGrpcRequest(
 export function toActivatePricingRuleGrpcRequest(
   ruleId: string,
   userId?: string,
+  body?: ActivatePricingRuleBodyDto,
 ): ActivatePricingRuleRequest {
   return {
     ruleId,
     approvedByUserId: userId,
+    expectedActiveRuleId: body?.expectedActiveRuleId,
   };
 }

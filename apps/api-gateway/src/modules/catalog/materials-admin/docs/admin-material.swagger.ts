@@ -30,6 +30,11 @@ export function ApiUpdateMaterialDocs() {
     ApiParam({ name: 'materialId', description: 'Material UUID' }),
     ApiResponse({ status: 200, description: 'Material updated successfully' }),
     ApiResponse({ status: 404, description: 'Material not found' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'MATERIAL_CHANGED:<currentUpdatedAt> when expectedUpdatedAt no longer matches the material.',
+    }),
   );
 }
 
@@ -43,6 +48,11 @@ export function ApiCreateVariantDocs() {
     ApiBearerAuth(),
     ApiResponse({ status: 201, description: 'Variant created successfully' }),
     ApiResponse({ status: 404, description: 'Template or material not found' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'TEMPLATE_ARCHIVED when the template is ARCHIVED; TEMPLATE_CHANGED:<currentUpdatedAt> when expectedTemplateUpdatedAt no longer matches the template.',
+    }),
   );
 }
 
@@ -60,7 +70,7 @@ export function ApiUpdateVariantDocs() {
     ApiResponse({
       status: 409,
       description:
-        'VARIANT_CHANGED:<currentUpdatedAt> when expectedUpdatedAt no longer matches the variant.',
+        'VARIANT_CHANGED:<currentUpdatedAt> when expectedUpdatedAt no longer matches the variant; TEMPLATE_CHANGED:<currentUpdatedAt> when expectedTemplateUpdatedAt no longer matches the parent template.',
     }),
   );
 }
@@ -91,7 +101,13 @@ export function ApiUpdateCompatibilitiesDocs() {
     ApiBearerAuth(),
     ApiResponse({
       status: 200,
-      description: 'Compatibilities updated successfully',
+      description:
+        'Compatibilities updated successfully; the response carries the new `revision`.',
+    }),
+    ApiResponse({
+      status: 409,
+      description:
+        'COMPATIBILITY_CHANGED:<currentRevision> when expectedRevision no longer matches the stored option set.',
     }),
   );
 }

@@ -30,7 +30,10 @@ describe('Template UseCases', () => {
     countSellableVariantsForTemplate: jest.fn(),
   };
 
+  const probe = { isReachable: jest.fn() };
+
   beforeEach(async () => {
+    probe.isReachable.mockReset().mockResolvedValue(true);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ListTemplatesUseCase,
@@ -40,7 +43,7 @@ describe('Template UseCases', () => {
         { provide: CATALOG_REPOSITORY, useValue: mockRepository },
         {
           provide: TEMPLATE_ASSET_PROBE,
-          useValue: { isReachable: jest.fn().mockResolvedValue(true) },
+          useValue: probe,
         },
       ],
     }).compile();
@@ -71,6 +74,7 @@ describe('Template UseCases', () => {
             glbAssetKey: 'models/t-01.glb',
             stoneLayout: 'NONE',
             designSupportedPersonalizationPackages: ['NONE'],
+            galleryImages: [],
             status: 'ACTIVE',
             createdAt: new Date('2026-01-01'),
             updatedAt: new Date('2026-01-01'),
@@ -107,6 +111,7 @@ describe('Template UseCases', () => {
         glbAssetKey: 'models/t-01.glb',
         stoneLayout: 'NONE',
         designSupportedPersonalizationPackages: ['NONE'],
+        galleryImages: [],
         status: 'ACTIVE',
         createdAt: new Date('2026-01-01'),
         updatedAt: new Date('2026-01-01'),
@@ -143,6 +148,7 @@ describe('Template UseCases', () => {
         glbAssetKey: 'models/new.glb',
         stoneLayout: 'NONE',
         designSupportedPersonalizationPackages: ['NONE'],
+        galleryImages: [],
         status: 'DRAFT',
         createdAt: new Date('2026-01-01'),
         updatedAt: new Date('2026-01-01'),
@@ -172,27 +178,110 @@ describe('Template UseCases', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
+    const primaryImage = {
+      id: 'img-1',
+      assetKey: 'templates/t-1/gallery/a.jpg',
+      sortOrder: 0,
+      isPrimary: true,
+    };
+    const draft = (over: Record<string, unknown> = {}) => ({
+      id: 't-1',
+      status: 'DRAFT',
+      glbAssetKey: 'models/t-01.glb',
+      galleryImages: [primaryImage],
+      updatedAt: new Date('2026-01-01'),
+      ...over,
+    });
+    const published = {
+      id: 't-1',
+      code: 'T-01',
+      name: 'Ring',
+      description: '',
+      glbAssetKey: 'models/t-01.glb',
+      stoneLayout: 'NONE',
+      designSupportedPersonalizationPackages: ['NONE'],
+      galleryImages: [primaryImage],
+      status: 'ACTIVE',
+      createdAt: new Date('2026-01-01'),
+      updatedAt: new Date('2026-01-01'),
+    };
+
     it('should publish template when it has at least one variant', async () => {
-      mockRepository.findTemplateById.mockResolvedValue({
-        id: 't-1',
-        status: 'DRAFT',
-      });
+      mockRepository.findTemplateById.mockResolvedValue(draft());
       mockRepository.countSellableVariantsForTemplate.mockResolvedValue(2);
-      mockRepository.updateTemplate.mockResolvedValue({
-        id: 't-1',
-        code: 'T-01',
-        name: 'Ring',
-        description: '',
-        glbAssetKey: 'models/t-01.glb',
-        stoneLayout: 'NONE',
-        designSupportedPersonalizationPackages: ['NONE'],
-        status: 'ACTIVE',
-        createdAt: new Date('2026-01-01'),
-        updatedAt: new Date('2026-01-01'),
-      });
+      mockRepository.updateTemplate.mockResolvedValue(published);
 
       const res = await publishTemplateUseCase.execute({ templateId: 't-1' });
       expect(res.status).toBe('ACTIVE');
+      expect(mockRepository.updateTemplate).toHaveBeenCalledWith('t-1', {
+        status: 'ACTIVE',
+      });
+    });
+
+    it.each(['', '   '])(
+      'rejects an empty glbAssetKey (%j) with TEMPLATE_ASSET_REQUIRED',
+      async (glbAssetKey) => {
+        mockRepository.findTemplateById.mockResolvedValue(
+          draft({ glbAssetKey }),
+        );
+        mockRepository.countSellableVariantsForTemplate.mockResolvedValue(1);
+        await expect(
+          publishTemplateUseCase.execute({ templateId: 't-1' }),
+        ).rejects.toThrow('TEMPLATE_ASSET_REQUIRED');
+        expect(mockRepository.updateTemplate).not.toHaveBeenCalled();
+      },
+    );
+
+    it('rejects an unreachable GLB with TEMPLATE_ASSET_UNAVAILABLE', async () => {
+      probe.isReachable.mockResolvedValueOnce(false);
+      mockRepository.findTemplateById.mockResolvedValue(draft());
+      mockRepository.countSellableVariantsForTemplate.mockResolvedValue(1);
+      await expect(
+        publishTemplateUseCase.execute({ templateId: 't-1' }),
+      ).rejects.toThrow('TEMPLATE_ASSET_UNAVAILABLE:');
+    });
+
+    it.each([
+      ['no image', []],
+      ['no primary', [{ ...primaryImage, isPrimary: false }]],
+      [
+        'two primaries',
+        [primaryImage, { ...primaryImage, id: 'img-2', sortOrder: 1 }],
+      ],
+    ])(
+      'rejects %s with TEMPLATE_PRIMARY_IMAGE_REQUIRED',
+      async (_n, gallery) => {
+        mockRepository.findTemplateById.mockResolvedValue(
+          draft({ galleryImages: gallery }),
+        );
+        mockRepository.countSellableVariantsForTemplate.mockResolvedValue(1);
+        await expect(
+          publishTemplateUseCase.execute({ templateId: 't-1' }),
+        ).rejects.toThrow('TEMPLATE_PRIMARY_IMAGE_REQUIRED');
+      },
+    );
+
+    it('passes expectedUpdatedAt to the repository guard', async () => {
+      mockRepository.findTemplateById.mockResolvedValue(draft());
+      mockRepository.countSellableVariantsForTemplate.mockResolvedValue(1);
+      mockRepository.updateTemplate.mockResolvedValue(published);
+      await publishTemplateUseCase.execute({
+        templateId: 't-1',
+        expectedUpdatedAt: '2026-01-01T00:00:00.000Z',
+      });
+      expect(mockRepository.updateTemplate).toHaveBeenCalledWith('t-1', {
+        status: 'ACTIVE',
+        expectedUpdatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      });
+    });
+
+    it('rejects a malformed expectedUpdatedAt', async () => {
+      await expect(
+        publishTemplateUseCase.execute({
+          templateId: 't-1',
+          expectedUpdatedAt: 'nope',
+        }),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

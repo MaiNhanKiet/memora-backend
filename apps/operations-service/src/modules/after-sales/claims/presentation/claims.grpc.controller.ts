@@ -150,6 +150,7 @@ export class ClaimsGrpcController {
         location: request.location,
         conditionNote: request.conditionNote,
         holderId: request.holderId,
+        expectedWorkOrderId: request.expectedWorkOrderId,
       },
       staff.userId,
     );
@@ -165,6 +166,12 @@ export class ClaimsGrpcController {
   startRepair(request: StartClaimRepairRequest) {
     const manager = requireUserActor(parseVerifiedActor(request.actor));
     return this.repairs.execute(request, manager.userId);
+  }
+
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'ListClaimWorkOrderOptions')
+  listWorkOrderOptions(request: ClaimActorRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.repairs.options(request);
   }
 
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'GetClaimTimeline')

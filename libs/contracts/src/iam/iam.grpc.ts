@@ -103,6 +103,25 @@ export interface ConfirmGoogleLinkRequest {
   confirmationId: string;
 }
 
+export interface SaveGoogleLinkOAuthStateRequest {
+  accessCredential: string;
+  intentId: string;
+  state: string;
+  codeVerifier: string;
+  ttlSeconds: number;
+}
+
+export type SaveGoogleLinkOAuthStateResponse = Record<string, never>;
+
+export interface ConsumeGoogleLinkOAuthStateRequest {
+  state: string;
+}
+
+export interface ConsumeGoogleLinkOAuthStateResponse {
+  intentId: string;
+  codeVerifier: string;
+}
+
 export interface UnlinkGoogleAccountRequest {
   accessCredential: string;
   password: string;
@@ -401,6 +420,7 @@ export interface GrantRolePermissionRequest {
 export interface RevokeRolePermissionRequest {
   roleCode: string;
   permissionCode: string;
+  revokedByUserId: string;
 }
 
 export interface RolePermissionGrantResponse {
@@ -457,6 +477,12 @@ export interface IamServiceHandler {
     request: CompleteGoogleLinkRequest,
   ): Promise<CompleteGoogleLinkResponse>;
   confirmGoogleLink(request: ConfirmGoogleLinkRequest): Promise<UserResponse>;
+  saveGoogleLinkOAuthState(
+    request: SaveGoogleLinkOAuthStateRequest,
+  ): Promise<SaveGoogleLinkOAuthStateResponse>;
+  consumeGoogleLinkOAuthState(
+    request: ConsumeGoogleLinkOAuthStateRequest,
+  ): Promise<ConsumeGoogleLinkOAuthStateResponse>;
   unlinkGoogleAccount(
     request: UnlinkGoogleAccountRequest,
   ): Promise<UserResponse>;

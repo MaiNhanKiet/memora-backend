@@ -227,6 +227,41 @@ describe('MemoryContent UseCases', () => {
       expect(res.revision).toBe('1710000000000001');
     });
 
+    it('rejects an unknown item status and passes HIDDEN through', async () => {
+      mockCardRepository.findById.mockResolvedValue(sampleCard);
+      const item = {
+        contentType: 'TEXT' as const,
+        textContent: 'hi',
+        sortOrder: 0,
+      };
+      await expect(
+        updateCardContentsUseCase.execute({
+          actor: sampleActor,
+          cardId: sampleCard.id,
+          expectedRevision,
+          items: [{ ...item, status: 'DELETED' as never }],
+        }),
+      ).rejects.toThrow('ACTIVE or HIDDEN');
+      expect(mockContentRepository.replaceContents).not.toHaveBeenCalled();
+
+      mockContentRepository.replaceContents.mockResolvedValue({
+        revision: '1',
+        items: [sampleContent],
+      });
+      await updateCardContentsUseCase.execute({
+        actor: sampleActor,
+        cardId: sampleCard.id,
+        expectedRevision,
+        items: [{ ...item, status: 'HIDDEN' }],
+      });
+      expect(mockContentRepository.replaceContents).toHaveBeenCalledWith(
+        sampleCard.id,
+        expect.anything(),
+        expectedRevision,
+        [expect.objectContaining({ status: 'HIDDEN' })],
+      );
+    });
+
     it('should throw ForbiddenException if caller is not card owner', async () => {
       mockCardRepository.findById.mockResolvedValue({
         ...sampleCard,

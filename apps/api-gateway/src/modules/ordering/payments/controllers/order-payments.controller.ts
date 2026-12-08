@@ -9,6 +9,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { AllowGuest } from '@app/common';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
@@ -35,6 +36,7 @@ export class OrderPaymentsController {
   // ---------------------------------------------------------------------------
   // [ORDER-016] POST /api/v1/orders/:orderId/payments
   // ---------------------------------------------------------------------------
+  @AllowGuest({ verified: true })
   @Post(':orderId/payments')
   @HttpCode(HttpStatus.CREATED)
   @ApiCreateOrderPaymentLink()
@@ -53,6 +55,7 @@ export class OrderPaymentsController {
   // ---------------------------------------------------------------------------
   // [ORDER-017] GET /api/v1/orders/:orderId/payments
   // ---------------------------------------------------------------------------
+  @AllowGuest({ verified: true })
   @Get(':orderId/payments')
   @ApiListOrderPaymentsDocs()
   async listOrderPayments(
@@ -69,6 +72,7 @@ export class OrderPaymentsController {
   // ---------------------------------------------------------------------------
   // [ORDER-018] GET /api/v1/orders/:orderId/payments/:transactionId
   // ---------------------------------------------------------------------------
+  @AllowGuest({ verified: true })
   @Get(':orderId/payments/:transactionId')
   @ApiGetOrderPaymentByIdDocs()
   async getOrderPaymentById(

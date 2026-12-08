@@ -17,6 +17,8 @@ import type {
   ListCertifiedGemstoneAvailabilityResponse,
   ListGemstoneBatchesRequest,
   ListGemstoneBatchesResponse,
+  ListInventoryAllocationsRequest,
+  ListInventoryAllocationsResponse,
   ListInventoryMovementsRequest,
   ListInventoryMovementsResponse,
   ListRingBlankStocksRequest,
@@ -37,6 +39,7 @@ import {
   ReleaseInventoryUseCase,
   ReserveInventoryUseCase,
   ExtendCertifiedGemstoneReservationUseCase,
+  ListInventoryAllocationsUseCase,
 } from '../application/allocation.use-cases';
 import {
   CreateCertifiedGemstoneUseCase,
@@ -65,6 +68,7 @@ export class InventoryGrpcController implements InventoryServiceHandler {
     private readonly listCertifiedGemstoneAvailabilityUseCase: ListCertifiedGemstoneAvailabilityUseCase,
     private readonly createCertifiedGemstoneUseCase: CreateCertifiedGemstoneUseCase,
     private readonly listInventoryMovementsUseCase: ListInventoryMovementsUseCase,
+    private readonly listInventoryAllocationsUseCase: ListInventoryAllocationsUseCase,
     private readonly adjustInventoryUseCase: AdjustInventoryUseCase,
     private readonly holdInventoryUseCase: HoldInventoryUseCase,
     private readonly reserveInventoryUseCase: ReserveInventoryUseCase,
@@ -140,6 +144,13 @@ export class InventoryGrpcController implements InventoryServiceHandler {
     request: ListInventoryMovementsRequest,
   ): Promise<ListInventoryMovementsResponse> {
     return this.listInventoryMovementsUseCase.execute(request);
+  }
+
+  @GrpcMethod('InventoryService', 'ListInventoryAllocations')
+  listInventoryAllocations(
+    request: ListInventoryAllocationsRequest,
+  ): Promise<ListInventoryAllocationsResponse> {
+    return this.listInventoryAllocationsUseCase.execute(request);
   }
 
   @GrpcMethod('InventoryService', 'AdjustInventory')

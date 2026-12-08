@@ -20,6 +20,10 @@ import type {
   CompleteGoogleLinkRequest,
   CompleteGoogleLinkResponse,
   ConfirmGoogleLinkRequest,
+  ConsumeGoogleLinkOAuthStateRequest,
+  ConsumeGoogleLinkOAuthStateResponse,
+  SaveGoogleLinkOAuthStateRequest,
+  SaveGoogleLinkOAuthStateResponse,
   StartGoogleLinkRequest,
   StartGoogleLinkResponse,
   UnlinkGoogleAccountRequest,
@@ -178,6 +182,32 @@ export class AuthenticationGrpcController {
       requireText(request.password, 'Password', 128),
     );
     return { intentId };
+  }
+
+  @GrpcMethod('IamService', 'SaveGoogleLinkOAuthState')
+  async saveGoogleLinkOAuthState(
+    request: SaveGoogleLinkOAuthStateRequest,
+  ): Promise<SaveGoogleLinkOAuthStateResponse> {
+    const principal = await this.authentication.verifyAccessToken(
+      requireCredential(request.accessCredential),
+    );
+    await this.googleAuth.saveGoogleLinkOAuthState(
+      principal.user.id,
+      requireText(request.intentId, 'Intent', 128),
+      requireText(request.state, 'State', 256),
+      requireText(request.codeVerifier, 'Verifier', 256),
+      Number(request.ttlSeconds),
+    );
+    return {};
+  }
+
+  @GrpcMethod('IamService', 'ConsumeGoogleLinkOAuthState')
+  async consumeGoogleLinkOAuthState(
+    request: ConsumeGoogleLinkOAuthStateRequest,
+  ): Promise<ConsumeGoogleLinkOAuthStateResponse> {
+    return this.googleAuth.consumeGoogleLinkOAuthState(
+      requireText(request.state, 'State', 256),
+    );
   }
 
   @GrpcMethod('IamService', 'CompleteGoogleLink')

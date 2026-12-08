@@ -31,6 +31,8 @@ export interface CartItemDraft {
   estimatedPriceAt: string;
   status: string;
   createdAt: string;
+  /** Draft row updated_at; send back as expectedDrafts[].updatedAt at checkout. */
+  updatedAt: string;
 }
 
 export interface GetCartRequest {
@@ -217,6 +219,7 @@ export interface DesignCodeRequest {
   code: string;
   gemstoneSelections?: GemstoneSelectionItem[];
   previewEstimatedPrice?: number;
+  expectedSourceRevision?: string;
 }
 
 export interface PreviewDesignCodeResponse {
@@ -229,6 +232,7 @@ export interface PreviewDesignCodeResponse {
   estimatedPrice?: number;
   currency: string;
   expiresAt: string;
+  sourceRevision: string;
 }
 
 export interface RedeemDesignCodeResponse {

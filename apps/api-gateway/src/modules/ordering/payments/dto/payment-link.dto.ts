@@ -11,7 +11,7 @@ import {
 export class CreateOrderPaymentLinkBodyDto {
   @ApiPropertyOptional({
     description:
-      'Payment stage: DEPOSIT_P1, MILESTONE_P2, FINAL_P3, FULL_PAYMENT, REDELIVERY_FEE',
+      'Payment stage: DEPOSIT_P1, MILESTONE_P2, FINAL_P3, REDELIVERY_FEE (FULL_PAYMENT is no longer issued)',
     example: 'DEPOSIT_P1',
   })
   @IsOptional()
@@ -20,8 +20,7 @@ export class CreateOrderPaymentLinkBodyDto {
 
   @ApiProperty({
     format: 'uuid',
-    description:
-      'ID of the quote shown to the customer for P1, P2, P3, or All-NONE full payment.',
+    description: 'ID of the quote shown to the customer for P1, P2 or P3.',
   })
   @IsUUID()
   expectedQuoteId!: string;

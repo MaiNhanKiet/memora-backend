@@ -35,7 +35,7 @@ export class PrismaPickupNotificationRepository implements PickupNotificationRep
         e.payload_json->>'claimId' AS "claimId", e.appointment_id AS "appointmentId",
         e.payload_json->>'timeWindow' AS "timeWindow", COALESCE(e.delivery_id::text, e.payload_json->>'deliveryId') AS "deliveryId",
         e.dedupe_key AS "dedupeKey", e.payload_json->>'tripId' AS "tripId",
-        e.payload_json->>'stopId' AS "stopId", e.created_at AS "createdAt", e.payload_json->>'recoveryId' AS "recoveryId", e.payload_json->>'finalConfirmationId' AS "finalConfirmationId", (e.payload_json->>'delayMinutes')::int AS "delayMinutes", e.payload_json->>'shipperUserId' AS "shipperUserId", e.payload_json->>'tripDate' AS "tripDate"
+        e.payload_json->>'stopId' AS "stopId", e.created_at AS "createdAt", e.payload_json->>'recoveryId' AS "recoveryId", e.payload_json->>'finalConfirmationId' AS "finalConfirmationId", (e.payload_json->>'delayMinutes')::int AS "delayMinutes", e.payload_json->>'shipperUserId' AS "shipperUserId", e.payload_json->>'tripDate' AS "tripDate", (e.payload_json->>'noticeAttempt')::int AS "noticeAttempt"
     `;
   }
 

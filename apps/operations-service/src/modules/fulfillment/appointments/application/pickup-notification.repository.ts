@@ -48,6 +48,7 @@ export interface PickupEmailEvent {
   readonly delayMinutes?: number;
   readonly shipperUserId?: string;
   readonly tripDate?: string;
+  readonly noticeAttempt?: number;
 }
 
 export interface PickupNotificationRepository {

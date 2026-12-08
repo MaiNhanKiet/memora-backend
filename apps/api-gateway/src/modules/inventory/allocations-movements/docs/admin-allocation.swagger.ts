@@ -1,4 +1,7 @@
-import { ExtendCertifiedGemstoneReservationResponseDto } from '../dto/allocation.response.dto';
+import {
+  ExtendCertifiedGemstoneReservationResponseDto,
+  InventoryAllocationListItemDto,
+} from '../dto/allocation.response.dto';
 import { applyDecorators } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -135,6 +138,28 @@ export function ApiReleaseInventoryDocs() {
       type: AllocationResponseDto,
       status: 200,
       description: 'Allocation released successfully.',
+    }),
+    unauthorized,
+    forbidden,
+  );
+}
+
+export function ApiListInventoryAllocations() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'List inventory allocations of an order or ring item',
+      description:
+        'Needs INVENTORY_ALLOCATE (same as extend-reservation). Send orderId or ringItemId (400 otherwise). Shows each allocation with its stock lot or certified gemstone, status and expiresAt so a reservation can be extended.',
+    }),
+    ApiSuccessResponse({
+      type: InventoryAllocationListItemDto,
+      isArray: true,
+      paginated: true,
+    }),
+    ApiResponse({
+      status: 400,
+      description: 'Neither orderId nor ringItemId, or an invalid filter',
     }),
     unauthorized,
     forbidden,

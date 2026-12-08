@@ -98,7 +98,7 @@ export function ApiRespondDeliveryWindow() {
     }),
     ApiConflictResponse({
       description:
-        'WINDOW_RESPONSE_CLOSED after 20:00 on D-1; or the order has no scheduled delivery; or the same request ID carries different data',
+        'WINDOW_RESPONSE_CLOSED after 20:00 on D-1; APPOINTMENT_CHANGED:<currentId> when expectedAppointmentId differs from the current scheduled delivery; or the order has no scheduled delivery; or the same request ID carries different data',
     }),
   );
 }

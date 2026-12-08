@@ -2,6 +2,7 @@ import type { CertifiedStoneDecision } from '../commerce/inventory.grpc';
 import type { Metadata } from '@grpc/grpc-js';
 import type { Observable } from 'rxjs';
 import type { VerifiedActor } from '../common/actor';
+import type { WorkOrderPlanningRoute } from './production.grpc';
 
 export const AFTER_SALES_PACKAGE = 'memora.after_sales.v1';
 export const AFTER_SALES_CLAIMS_SERVICE_NAME = 'AfterSalesClaimsService';
@@ -288,6 +289,7 @@ export interface RecordClaimCustodyEventRequest extends ClaimActorRequest {
   expectedCustodyEventId: string;
   action: 'TO_JEWELER' | 'TO_STORE' | 'RETAIN_RETURN';
   holderId?: string;
+  expectedWorkOrderId?: string;
   conditionNote: string;
   location: string;
 }
@@ -306,6 +308,12 @@ export interface StartClaimRepairRequest extends ClaimActorRequest {
   requestId: string;
   routeId: string;
   reason: string;
+  expectedRouteVersion?: number;
+}
+
+/** Same shape as the production planning routes; built from the claim context. */
+export interface ClaimWorkOrderOptionsResponse {
+  routes: WorkOrderPlanningRoute[];
 }
 
 export interface StartClaimRepairResponse {
@@ -392,7 +400,7 @@ export interface ClaimTimeline {
   workOrders?: ClaimWorkOrderTimelineEntry[];
   qcResults?: ClaimQcTimelineEntry[];
   handovers?: ClaimHandoverTimelineEntry[];
-  /** Present only while a proposal awaits a second manager. */
+  /** Present only for a legacy proposal still awaiting confirmation (decisions now take effect at once). */
   currentProposal?: ClaimCurrentProposal;
 }
 
@@ -718,6 +726,10 @@ export interface AfterSalesClaimsServiceClient {
     request: StartClaimRepairRequest,
     metadata?: Metadata,
   ): Observable<StartClaimRepairResponse>;
+  listClaimWorkOrderOptions(
+    request: ClaimActorRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimWorkOrderOptionsResponse>;
   getClaimTimeline(
     request: ClaimActorRequest,
     metadata?: Metadata,

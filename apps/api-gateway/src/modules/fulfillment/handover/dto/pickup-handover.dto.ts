@@ -197,6 +197,12 @@ export class PickupProgressDto {
   redeliveryId?: string;
   @ApiPropertyOptional()
   redeliveryAmountDue?: number;
+  @ApiPropertyOptional({
+    enum: ['OPERATIONAL', 'CUSTOMER_REDELIVERY'],
+    description:
+      'Why the open delivery attempt needs a new date. CUSTOMER_REDELIVERY is a paid second attempt (redeliveryAmountDue applies); OPERATIONAL is a Store-side rebook of the first attempt with no redelivery fee.',
+  })
+  rebookReason?: 'OPERATIONAL' | 'CUSTOMER_REDELIVERY';
   @ApiPropertyOptional({ type: DeliveryChangeAddressDto })
   deliveryAddress?: DeliveryChangeAddressDto;
   @ApiPropertyOptional({ type: DeliveryRecipientDto })

@@ -80,6 +80,18 @@ export interface AllocationRecord {
   readonly updatedAt: Date;
 }
 
+export interface AllocationListFilter {
+  readonly orderId?: string;
+  readonly ringItemId?: string;
+  readonly status?: string;
+  readonly limit: number;
+  readonly offset: number;
+}
+
+export interface AllocationListRecord extends AllocationRecord {
+  readonly orderId: string;
+}
+
 export interface InventoryRepository {
   /**
    * Stock snapshot for the consultation chat (D-AI-02 phase 2); never holds anything. Available
@@ -190,6 +202,10 @@ export interface InventoryRepository {
     performedByUserId?: string;
   }): Promise<CertifiedGemstoneRecord>;
 
+  findAllocations(
+    filter: AllocationListFilter,
+  ): Promise<{ items: AllocationListRecord[]; total: number }>;
+
   findInventoryMovements(filter: {
     productionAttemptId?: string;
     stockLotId?: string;
@@ -202,6 +218,7 @@ export interface InventoryRepository {
   adjustInventory(params: {
     requestId?: string;
     expectedQuantity?: number;
+    expectedStatus?: string;
     stockLotId: string;
     adjustedQuantity: number;
     reason: string;

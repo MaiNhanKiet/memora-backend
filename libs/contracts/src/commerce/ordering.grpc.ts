@@ -224,6 +224,8 @@ export interface CreateOrderResponse {
   /** CONFIRMED or PENDING_MANAGER; absent unless confirmFinalQuote applied. */
   finalQuoteStatus?: string;
   finalQuoteReason?: string;
+  /** All-NONE confirmed at checkout: the P1 (30%) step the customer pays next. */
+  nextPayment?: OrderNextPayment;
 }
 
 export interface ListOrdersRequest {
@@ -500,6 +502,7 @@ export interface RingItemVersionSummary {
   materialName: string;
   gemstones: RingItemGemstoneDetail[];
   createdAt: string;
+  revision: string;
 }
 
 export interface ListRingItemVersionsResponse {
@@ -522,6 +525,7 @@ export interface UpdateCurrentRingItemVersionRequest {
   memoryEnabled?: boolean;
   gemstoneSelections?: RingItemGemstoneInput[];
   expectedVersionId?: string;
+  expectedRevision?: string;
 }
 
 export interface UpdateCurrentRingItemVersionResponse {
@@ -532,6 +536,7 @@ export interface UpdateCurrentRingItemVersionResponse {
   targetSize: number;
   changeReason?: string;
   updatedAt: string;
+  revision: string;
 }
 
 export interface ListOrderQuotesRequest {
@@ -882,6 +887,24 @@ export interface ListClaimQuotesResponse {
   quotes: FullQuoteDetail[];
 }
 
+export interface ListAdminClaimQuotesRequest {
+  claimId: string;
+  actor: VerifiedActor;
+}
+
+export interface AdminClaimQuoteDetail {
+  quote: FullQuoteDetail;
+  /** UNPAID | PENDING | PAID | REFUNDED */
+  paymentStatus: string;
+  paidAmount: number;
+  refundedAmount: number;
+  pendingAmount: number;
+}
+
+export interface ListAdminClaimQuotesResponse {
+  quotes: AdminClaimQuoteDetail[];
+}
+
 export interface AcceptServiceQuoteRequest {
   claimId: string;
   quoteId: string;
@@ -1161,6 +1184,13 @@ export interface AdminPaymentItem {
   readonly settlementEvidenceRequestId?: string;
   readonly settlementEvidenceUrl?: string;
   readonly transferReference?: string;
+  /** Succeeded order payments only: remaining refundable amount of the payment. */
+  readonly refundable?: number;
+  readonly refundableByRingItem?: readonly RefundableRingItem[];
+}
+export interface RefundableRingItem {
+  readonly ringItemId: string;
+  readonly amount: number;
 }
 export interface ListAdminPaymentsResponse {
   readonly items?: AdminPaymentItem[];
@@ -1187,6 +1217,7 @@ export interface RecordRefundSettlementEvidenceRequest {
   readonly transferReference: string;
   readonly evidenceBytes: Uint8Array;
   readonly contentType: string;
+  readonly expectedEvidenceRequestId?: string;
 }
 export interface ConfirmRefundSettlementRequest {
   readonly actor: VerifiedActor;
@@ -1393,6 +1424,10 @@ export interface CommerceOrderingServiceClient {
     request: ListClaimQuotesRequest,
     metadata?: Metadata,
   ): Observable<ListClaimQuotesResponse>;
+  listAdminClaimQuotes(
+    request: ListAdminClaimQuotesRequest,
+    metadata?: Metadata,
+  ): Observable<ListAdminClaimQuotesResponse>;
   acceptServiceQuote(
     request: AcceptServiceQuoteRequest,
     metadata?: Metadata,
@@ -1441,6 +1476,25 @@ export interface OrderCancellationDetail {
   approvedCost?: number;
   lastError?: string;
   lastErrorAt?: string;
+  /** Cost of materials already issued to production, read only. Labour is not included. */
+  suggestedCost?: number;
+  suggestedCostCurrency?: string;
+  suggestedCostItems?: CancellationSuggestedCostItem[];
+  suggestedCostNote?: string;
+}
+export interface CancellationSuggestedCostItem {
+  kind: 'STOCK_LOT' | 'CERTIFIED_GEMSTONE';
+  id: string;
+  quantity: number;
+  /** Absent when no cost is recorded for the item. */
+  unitCost?: number;
+  amount: number;
+}
+export interface CancellationSuggestedCost {
+  amount: number;
+  currency: string;
+  items: CancellationSuggestedCostItem[];
+  note?: string;
 }
 /** G10.2: Store cash for an All-NONE PICKUP order. */
 export interface RecordStoreCashPaymentRequest {

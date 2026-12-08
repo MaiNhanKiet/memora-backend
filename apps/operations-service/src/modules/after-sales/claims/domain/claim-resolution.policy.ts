@@ -20,13 +20,6 @@ export function isReturnAllowed(input: {
   );
 }
 
-export const NEEDS_SECOND_MANAGER = new Set<ClaimResolutionDecision>([
-  'APPROVE_RETURN',
-  'APPROVE_SERVICE_REFUND',
-  'APPROVE_REMAKE',
-  'APPROVE_SCRAP',
-]);
-
 export const FIXED_SERVICE_CODES = [
   'STANDARD_POLISHING',
   'RESIZE',

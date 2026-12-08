@@ -55,6 +55,7 @@ describe('cart.validation', () => {
       currency: 'VND',
       status: 'IN_CART',
       createdAt: new Date(),
+      updatedAt: new Date(),
     };
 
     it('requires the share actor to match the explicit draft owner and actor type', () => {

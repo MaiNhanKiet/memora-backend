@@ -30,6 +30,8 @@ import type {
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { findActiveCertifiedGemstonePriceVersions } from '../../../shared/pricing/infrastructure/active-prices';
 import type {
+  AllocationListFilter,
+  AllocationListRecord,
   AllocationRecord,
   CertifiedGemstoneRecord,
   InventoryMovementRecord,
@@ -178,6 +180,16 @@ function toAllocationRecord(a: allocations): AllocationRecord {
     createdAt: a.created_at,
     updatedAt: a.updated_at,
   };
+}
+
+/**
+ * Lot status after an adjustment. Only the ACTIVE <-> INACTIVE zero-stock flip is
+ * automatic; any other status (BLOCKED, for example a QC hold) is kept as it is.
+ */
+export function nextLotStatus(current: string, nextOnHand: number): string {
+  if (nextOnHand === 0 && current === 'ACTIVE') return 'INACTIVE';
+  if (nextOnHand > 0 && current === 'INACTIVE') return 'ACTIVE';
+  return current;
 }
 
 @Injectable()
@@ -1687,6 +1699,34 @@ export class PrismaInventoryRepository implements InventoryRepository {
     return toCertifiedGemstoneRecord(gemstone);
   }
 
+  async findAllocations(filter: AllocationListFilter): Promise<{
+    items: AllocationListRecord[];
+    total: number;
+  }> {
+    const where: Prisma.allocationsWhereInput = {
+      ...(filter.ringItemId ? { ring_item_id: filter.ringItemId } : {}),
+      ...(filter.orderId ? { ring_items: { order_id: filter.orderId } } : {}),
+      ...(filter.status ? { status: filter.status } : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.allocations.findMany({
+        where,
+        include: { ring_items: { select: { order_id: true } } },
+        orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+        take: filter.limit,
+        skip: filter.offset,
+      }),
+      this.prisma.allocations.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ ring_items, ...row }) => ({
+        ...toAllocationRecord(row),
+        orderId: ring_items.order_id,
+      })),
+      total,
+    };
+  }
+
   async findInventoryMovements(filter: {
     productionAttemptId?: string;
     stockLotId?: string;
@@ -1722,6 +1762,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
   async adjustInventory(params: {
     requestId?: string;
     expectedQuantity?: number;
+    expectedStatus?: string;
     stockLotId: string;
     adjustedQuantity: number;
     reason: string;
@@ -1760,6 +1801,12 @@ export class PrismaInventoryRepository implements InventoryRepository {
       ) {
         throw new ConflictException(`QUANTITY_CHANGED:${lot.quantity_on_hand}`);
       }
+      if (
+        params.expectedStatus !== undefined &&
+        params.expectedStatus !== lot.status
+      ) {
+        throw new ConflictException(`LOT_STATUS_CHANGED:${lot.status}`);
+      }
 
       const nextOnHand = lot.quantity_on_hand + params.adjustedQuantity;
       if (nextOnHand < 0 || nextOnHand < lot.quantity_reserved) {
@@ -1771,7 +1818,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
         where: { id: params.stockLotId },
         data: {
           quantity_on_hand: nextOnHand,
-          status: nextOnHand === 0 ? 'INACTIVE' : 'ACTIVE',
+          status: nextLotStatus(lot.status, nextOnHand),
           updated_at: now,
         },
       });

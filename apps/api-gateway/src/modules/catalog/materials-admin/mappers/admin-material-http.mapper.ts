@@ -40,6 +40,7 @@ export function toUpdateMaterialGrpcRequest(
     purityPercent: body.purityPercent,
     color: body.color,
     status: body.status,
+    expectedUpdatedAt: body.expectedUpdatedAt,
   };
 }
 
@@ -59,6 +60,7 @@ export function toCreateVariantGrpcRequest(
     minRemainingWallThicknessMm: body.minRemainingWallThicknessMm,
     maxSafeEngravingDepthMm: body.maxSafeEngravingDepthMm,
     createdByUserId,
+    expectedTemplateUpdatedAt: body.expectedTemplateUpdatedAt,
   };
 }
 
@@ -78,6 +80,7 @@ export function toUpdateVariantGrpcRequest(
     maxSafeEngravingDepthMm: body.maxSafeEngravingDepthMm,
     status: body.status,
     expectedUpdatedAt: body.expectedUpdatedAt,
+    expectedTemplateUpdatedAt: body.expectedTemplateUpdatedAt,
   };
 }
 
@@ -104,6 +107,7 @@ export function toUpdateCompatibilitiesGrpcRequest(
     templateVariantId: body.templateVariantId,
     gemstoneGroupId: body.gemstoneGroupId,
     gemstoneOptionIds: body.gemstoneOptionIds,
+    expectedRevision: body.expectedRevision,
   };
 }
 

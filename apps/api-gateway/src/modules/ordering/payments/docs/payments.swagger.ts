@@ -38,7 +38,7 @@ export function ApiCreateOrderPaymentLink() {
     ApiOperation({
       summary: '[ORDER-016] Create PayOS payment link for an order',
       description:
-        'Send expectedQuoteId from currentQuote.quoteId for P1, P2, P3, and All-NONE full payment. Commerce determines the payment stage and amount due. P2 collects the balance needed to reach 70% of the accepted Final Quote.',
+        'Send expectedQuoteId from currentQuote.quoteId for P1, P2 and P3. Commerce determines the payment stage and amount due. All-NONE: P1 = 30% of the accepted Final Quote (AWAITING_P1, 24 hours from the customer confirmation), then P3 = the remaining balance when the order is READY_FOR_HANDOVER (FINAL_P3); both are PayOS only and FULL_PAYMENT is no longer used. P2 (FP/SW) collects the balance needed to reach 70% of the accepted Final Quote.',
     }),
     ApiParam({
       name: 'orderId',

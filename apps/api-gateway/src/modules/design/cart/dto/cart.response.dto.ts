@@ -49,6 +49,13 @@ export class CartItemDraftDto {
 
   @ApiProperty({ example: '2026-11-14T03:30:00.000Z' })
   createdAt!: string;
+
+  @ApiProperty({
+    example: '2026-11-14T03:35:00.000Z',
+    description:
+      'Last update time of the draft. Send back as expectedDrafts[].updatedAt when creating the order',
+  })
+  updatedAt!: string;
 }
 
 export class CartResponseDto {

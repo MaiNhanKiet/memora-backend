@@ -13,9 +13,9 @@ export class CreateOrderResponseDto {
   orderNo!: string;
 
   @ApiProperty({
-    example: 'PRODUCTION_AUTHORIZED',
+    example: 'AWAITING_P1',
     description:
-      'AWAITING_P1 (FP/SW), PENDING_FINAL_QUOTE (All-NONE), or for an All-NONE order confirmed at checkout PRODUCTION_AUTHORIZED, or AWAITING_FINAL_CONFIRMATION while the Production Lock is still pending (retry POST /orders/{orderId}/final-confirmations).',
+      'AWAITING_P1 (FP/SW, or an All-NONE order confirmed at checkout: pay nextPayment DEPOSIT_P1), or PENDING_FINAL_QUOTE (All-NONE waiting for a Manager Final Quote).',
   })
   status!: string;
 
@@ -67,6 +67,13 @@ export class CreateOrderResponseDto {
       'Why the order is PENDING_MANAGER: CERTIFIED_STONE_UNAVAILABLE, PRICE_UNAVAILABLE, STOCK_UNAVAILABLE, or FINAL_QUOTE_PENDING (replay of a request that already fell back).',
   })
   finalQuoteReason?: string;
+
+  @ApiPropertyOptional({
+    type: () => OrderNextPaymentDto,
+    description:
+      'All-NONE confirmed at checkout: the P1 step (stage DEPOSIT_P1, 30% of the Final Quote, expiresAt = confirmation + 24 hours). Absent for other orders; GET /orders/{orderId} returns the same structure.',
+  })
+  nextPayment?: OrderNextPaymentDto;
 }
 
 export class AdminOrderSummaryDto {

@@ -5,6 +5,7 @@ import {
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { isUUID } from 'class-validator';
 import type {
   CertifiedStoneDecision,
@@ -48,6 +49,24 @@ import {
   type ClaimResolutionRepository,
 } from '../../../after-sales/claims/application/claim-resolution.repository';
 
+/**
+ * G08.1a. Short hash of what the preview shows: sorted lot id + quantity and sorted certified
+ * gemstone ids. Create recomputes it from a fresh preview and compares.
+ */
+export function computePlanFingerprint(
+  lots: readonly { stockLotId: string; quantity: number }[],
+  certifiedGemstoneIds: readonly string[],
+): string {
+  const parts = [
+    ...lots.map((lot) => `lot:${lot.stockLotId}:${lot.quantity}`).sort(),
+    ...certifiedGemstoneIds.map((id) => `gem:${id}`).sort(),
+  ];
+  return createHash('sha256')
+    .update(parts.join('|'))
+    .digest('hex')
+    .slice(0, 16);
+}
+
 @Injectable()
 export class WorkOrderPlanningUseCases {
   constructor(
@@ -72,16 +91,19 @@ export class WorkOrderPlanningUseCases {
       (request.requestId !== undefined && !isUUID(request.requestId, '4')) ||
       (request.expectedRouteVersion !== undefined &&
         (!Number.isInteger(request.expectedRouteVersion) ||
-          request.expectedRouteVersion < 1))
+          request.expectedRouteVersion < 1)) ||
+      (request.expectedPlanFingerprint !== undefined &&
+        !/^[0-9a-f]{16}$/.test(request.expectedPlanFingerprint))
     )
       throw new BadRequestException('Invalid Work Order request controls');
     if (request.claimId !== undefined) {
       if (
         request.requestId !== undefined ||
-        request.expectedRouteVersion !== undefined
+        request.expectedRouteVersion !== undefined ||
+        request.expectedPlanFingerprint !== undefined
       )
         throw new BadRequestException(
-          'requestId and expectedRouteVersion apply to the original Work Order only',
+          'requestId, expectedRouteVersion and expectedPlanFingerprint apply to the original Work Order only',
         );
       if (!isUUID(request.claimId))
         throw new BadRequestException('Invalid claim identifier');
@@ -165,6 +187,16 @@ export class WorkOrderPlanningUseCases {
       ringItemId,
       ringItemVersionId: ring.ringItemVersionId,
     });
+    if (request.expectedPlanFingerprint !== undefined)
+      await this.assertPlanFingerprint(
+        request.expectedPlanFingerprint,
+        request.actor,
+        orderId,
+        context.finalConfirmationId,
+        ring,
+        routeId,
+        locked.kind === 'ENGRAVED',
+      );
     const input = await this.workOrders.prepare(
       orderId,
       context.finalConfirmationId,
@@ -244,10 +276,51 @@ export class WorkOrderPlanningUseCases {
       })),
       lots: materials?.lots ?? [],
       certifiedGemstoneIds: materials?.certifiedGemstoneIds ?? [],
+      planFingerprint: computePlanFingerprint(
+        materials?.lots ?? [],
+        materials?.certifiedGemstoneIds ?? [],
+      ),
       shortages: materials?.shortages ?? [],
       certifiedReady: materials?.certifiedReady ?? true,
       existingWorkOrderId: plan.existingWorkOrderId,
     };
+  }
+
+  /**
+   * Compares the caller's fingerprint with a fresh preview taken right before allocation.
+   * An existing Work Order (idempotent replay) is not compared: it allocates nothing new.
+   * Residual race: Commerce picks the lots again inside `allocate`, so stock moving between
+   * this preview and the allocation is not detected.
+   */
+  private async assertPlanFingerprint(
+    expected: string,
+    actor: VerifiedActor,
+    orderId: string,
+    confirmationId: string,
+    ring: ProductionOrderRing,
+    routeId: string,
+    engraved: boolean,
+  ) {
+    const plan = await this.workOrders.previewPrepare(
+      orderId,
+      confirmationId,
+      ring,
+      routeId,
+      engraved,
+    );
+    if (plan.existingWorkOrderId) return;
+    const fresh = await this.materials.preview({
+      actor,
+      orderId: orderId,
+      ringItemId: ring.ringItemId,
+      ringItemVersionId: ring.ringItemVersionId,
+    });
+    const current = computePlanFingerprint(
+      fresh.lots,
+      fresh.certifiedGemstoneIds,
+    );
+    if (current !== expected)
+      throw new ConflictException(`PLAN_CHANGED:${current}`);
   }
 
   prepareRemake(

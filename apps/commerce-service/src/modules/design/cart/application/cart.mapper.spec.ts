@@ -77,6 +77,7 @@ describe('cart.mapper', () => {
   describe('mapCartResponse', () => {
     it('should map cart and total estimated price', () => {
       const now = new Date('2026-11-25T10:00:00Z');
+      const updatedAt = new Date('2026-11-25T10:05:06.789Z');
       const result = mapCartResponse({
         id: 'cart-1',
         status: 'ACTIVE',
@@ -92,10 +93,13 @@ describe('cart.mapper', () => {
             currency: 'VND',
             status: 'IN_CART',
             createdAt: now,
+            updatedAt,
           },
         ],
       });
 
+      expect(result.items[0].updatedAt).toBe(updatedAt.toISOString());
+      expect(Date.parse(result.items[0].updatedAt)).toBe(updatedAt.getTime());
       expect(result.itemsCount).toBe(1);
       expect(result.totalEstimatedPrice).toBe(1500000);
       expect(result.items[0].gemstoneSelections).toEqual([

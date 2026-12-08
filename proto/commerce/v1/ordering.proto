@@ -73,6 +73,7 @@ service OrderingService {
   rpc RecordRefundSettlementEvidence (RecordRefundSettlementEvidenceRequest) returns (RefundSettlementResponse);
   rpc ConfirmRefundSettlement (ConfirmRefundSettlementRequest) returns (RefundSettlementResponse);
   rpc ListClaimQuotes (ListClaimQuotesRequest) returns (ListClaimQuotesResponse);
+  rpc ListAdminClaimQuotes (ListAdminClaimQuotesRequest) returns (ListAdminClaimQuotesResponse);
   rpc AcceptServiceQuote (AcceptServiceQuoteRequest) returns (AcceptServiceQuoteResponse);
   rpc CreateOrderPaymentLink (CreateOrderPaymentLinkRequest) returns (PaymentLinkResponse);
   rpc ProcessPayosWebhook (PayosWebhookRequest) returns (PayosWebhookResponse);
@@ -278,6 +279,8 @@ message CreateOrderResponse {
   // CONFIRMED or PENDING_MANAGER; absent unless confirm_final_quote applied.
   optional string final_quote_status = 13;
   optional string final_quote_reason = 14;
+  // All-NONE confirmed at checkout: the P1 (30%) payment step. Absent otherwise.
+  optional OrderNextPayment next_payment = 15;
 }
 
 message ListOrdersRequest {
@@ -571,6 +574,8 @@ message RingItemVersionSummary {
   string material_name = 11;
   repeated RingItemGemstoneDetail gemstones = 12;
   string created_at = 13;
+  // Content revision (hash of target size, memory flag, change reason).
+  string revision = 14;
 }
 
 message ListRingItemVersionsResponse {
@@ -593,6 +598,7 @@ message UpdateCurrentRingItemVersionRequest {
   bool memory_enabled = 6;
   repeated RingItemGemstoneInput gemstone_selections = 7;
   optional string expected_version_id = 8;
+  optional string expected_revision = 9;
 }
 
 message UpdateCurrentRingItemVersionResponse {
@@ -603,6 +609,7 @@ message UpdateCurrentRingItemVersionResponse {
   double target_size = 5;
   string change_reason = 6;
   string updated_at = 7;
+  string revision = 8;
 }
 
 message ListOrderQuotesRequest {
@@ -1024,6 +1031,24 @@ message ListClaimQuotesResponse {
   repeated FullQuoteDetail quotes = 1;
 }
 
+message ListAdminClaimQuotesRequest {
+  string claim_id = 1;
+  memora.common.v1.VerifiedActor actor = 2;
+}
+
+message AdminClaimQuoteDetail {
+  FullQuoteDetail quote = 1;
+  // UNPAID | PENDING | PAID | REFUNDED
+  string payment_status = 2;
+  double paid_amount = 3;
+  double refunded_amount = 4;
+  double pending_amount = 5;
+}
+
+message ListAdminClaimQuotesResponse {
+  repeated AdminClaimQuoteDetail quotes = 1;
+}
+
 message AcceptServiceQuoteRequest {
   string claim_id = 1;
   string quote_id = 2;
@@ -1142,6 +1167,20 @@ message OrderCancellationDetail {
   optional double approved_cost = 3;
   optional string last_error = 4;
   optional string last_error_at = 5;
+  // Cost of materials already issued to production (read only); labour is not included.
+  optional double suggested_cost = 6;
+  optional string suggested_cost_currency = 7;
+  repeated CancellationSuggestedCostItem suggested_cost_items = 8;
+  optional string suggested_cost_note = 9;
+}
+
+message CancellationSuggestedCostItem {
+  // STOCK_LOT or CERTIFIED_GEMSTONE.
+  string kind = 1;
+  string id = 2;
+  int32 quantity = 3;
+  optional double unit_cost = 4;
+  double amount = 5;
 }
 
 // G10.2: Store cash for an All-NONE PICKUP order.
@@ -1207,6 +1246,13 @@ message AdminPaymentItem {
   optional string settlement_evidence_request_id = 16;
   optional string settlement_evidence_url = 17;
   optional string transfer_reference = 18;
+  // Succeeded order payments only: amount not yet covered by pending or succeeded refunds.
+  optional double refundable = 19;
+  repeated RefundableRingItem refundable_by_ring_item = 20;
+}
+message RefundableRingItem {
+  string ring_item_id = 1;
+  double amount = 2;
 }
 message ListAdminPaymentsResponse {
   repeated AdminPaymentItem items = 1;
@@ -1233,6 +1279,7 @@ message RecordRefundSettlementEvidenceRequest {
   string transfer_reference = 4;
   bytes evidence_bytes = 5;
   string content_type = 6;
+  optional string expected_evidence_request_id = 7;
 }
 message ConfirmRefundSettlementRequest {
   memora.common.v1.VerifiedActor actor = 1;

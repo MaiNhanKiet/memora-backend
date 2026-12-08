@@ -7,6 +7,7 @@ import {
   ReleaseInventoryUseCase,
   ReserveInventoryUseCase,
   ExtendCertifiedGemstoneReservationUseCase,
+  ListInventoryAllocationsUseCase,
 } from './application/allocation.use-cases';
 import {
   CreateCertifiedGemstoneUseCase,
@@ -47,6 +48,7 @@ import { GrpcClaimMaterialContext } from './infrastructure/claim-material-contex
     HoldInventoryUseCase,
     ReserveInventoryUseCase,
     ExtendCertifiedGemstoneReservationUseCase,
+    ListInventoryAllocationsUseCase,
     {
       provide: MATERIAL_ALLOCATION_PROOF,
       useClass: OperationsMaterialAllocationProofReader,

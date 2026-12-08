@@ -145,6 +145,8 @@ message ApprovePriceVersionRequest {
   string version_id = 1;
   string review_note = 2;
   string reviewed_by_user_id = 3;
+  // Active version the reviewer compared against: a version UUID or "NONE". Mismatch -> 409 ACTIVE_PRICE_CHANGED:<id|NONE>.
+  optional string expected_active_version_id = 4;
 }
 
 message RejectPriceVersionRequest {
@@ -205,4 +207,6 @@ message CreatePricingRuleRequest {
 message ActivatePricingRuleRequest {
   string rule_id = 1;
   string approved_by_user_id = 2;
+  // Active rule of the same scope the reviewer compared against: a rule UUID or "NONE". Mismatch -> 409 ACTIVE_RULE_CHANGED:<id|NONE>.
+  optional string expected_active_rule_id = 3;
 }

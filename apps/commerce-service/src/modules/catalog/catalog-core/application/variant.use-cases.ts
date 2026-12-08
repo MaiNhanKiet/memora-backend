@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type {
   CreateVariantRequest,
   ListTemplateVariantsRequest,
@@ -51,6 +56,9 @@ export class CreateVariantUseCase {
         `Template with ID '${request.ringTemplateId}' not found`,
       );
     }
+    if (template.status === 'ARCHIVED') {
+      throw new ConflictException('TEMPLATE_ARCHIVED');
+    }
     const material = await this.repository.findMaterialById(request.materialId);
     if (!material) {
       throw new NotFoundException(
@@ -71,6 +79,13 @@ export class CreateVariantUseCase {
       maxSafeEngravingDepthMm: request.maxSafeEngravingDepthMm,
       status: 'ACTIVE',
       createdByUserId: request.createdByUserId,
+      ...(request.expectedTemplateUpdatedAt
+        ? {
+            expectedTemplateUpdatedAt: parseExpectedUpdatedAt(
+              request.expectedTemplateUpdatedAt,
+            ),
+          }
+        : {}),
     });
 
     return toVariantResponse(created);
@@ -126,6 +141,13 @@ export class UpdateVariantUseCase {
         ? {
             expectedUpdatedAt: parseExpectedUpdatedAt(
               request.expectedUpdatedAt,
+            ),
+          }
+        : {}),
+      ...(request.expectedTemplateUpdatedAt
+        ? {
+            expectedTemplateUpdatedAt: parseExpectedUpdatedAt(
+              request.expectedTemplateUpdatedAt,
             ),
           }
         : {}),

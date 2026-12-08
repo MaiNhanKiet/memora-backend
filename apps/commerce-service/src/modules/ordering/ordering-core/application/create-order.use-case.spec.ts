@@ -9,7 +9,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { CreateOrderUseCase } from './create-order.use-case';
 import { OPERATIONS_PRIVACY_NOTICE } from './operations-privacy-notice.port';
 import { ORDERING_REPOSITORY } from './ordering.repository';
-import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 
 describe('CreateOrderUseCase', () => {
   let useCase: CreateOrderUseCase;
@@ -17,6 +16,8 @@ describe('CreateOrderUseCase', () => {
   const mockRepository = {
     findDraftsByIds: jest.fn(),
     createOrderTransaction: jest.fn(),
+    findOrderById: jest.fn(),
+    findOrderPayments: jest.fn(),
   };
   const mockPrivacyNotice = { getCurrentVersion: jest.fn() };
 
@@ -47,7 +48,6 @@ describe('CreateOrderUseCase', () => {
         CreateOrderUseCase,
         { provide: ORDERING_REPOSITORY, useValue: mockRepository },
         { provide: OPERATIONS_PRIVACY_NOTICE, useValue: mockPrivacyNotice },
-        { provide: ProductionAuthorizationUseCases, useValue: {} },
       ],
     }).compile();
 
@@ -365,6 +365,83 @@ describe('CreateOrderUseCase', () => {
       expect(res.orderId).toBe('order-2');
       expect(res.status).toBe('PENDING_FINAL_QUOTE');
       expect(res.depositAmount).toBe(0);
+    },
+  );
+
+  it.each(['account', 'verified guest'] as const)(
+    'confirms an all-NONE checkout into AWAITING_P1 with a 30% P1 and no Production Lock for a %s',
+    async (owner) => {
+      const ownership =
+        owner === 'account'
+          ? { cartOwnerUserId: validUserId }
+          : { cartGuestSessionId: validGuestId, guestSessionId: validGuestId };
+      mockRepository.findDraftsByIds.mockResolvedValue([
+        {
+          id: 'draft-1',
+          cartId: 'cart-1',
+          ...ownership,
+          templateVariantId: 'var-1',
+          templateCode: 'T1',
+          templateName: 'Ring 1',
+          materialName: 'Gold',
+          targetSize: 12,
+          personalizationPackage: 'NONE',
+          memoryEnabled: false,
+          gemstoneConfigJson: [],
+          estimatedPrice: 5000000,
+          updatedAt: new Date(),
+        },
+      ]);
+      mockRepository.createOrderTransaction.mockResolvedValue({
+        orderId: 'order-3',
+        orderNo: 'ORD-003',
+        status: 'AWAITING_P1',
+        sourcePlanMode: 'N/A',
+        createdAt: new Date('2026-12-08T10:00:00Z'),
+        itemsCount: 1,
+        totalAmount: 5000000,
+        items: [],
+        finalQuote: {
+          status: 'CONFIRMED',
+          quoteId: 'quote-1',
+          confirmationId: 'confirmation-1',
+          nextOrderStatus: 'AWAITING_P1',
+          totalAmount: 5000000,
+        },
+      });
+      const acceptedAt = new Date('2026-12-08T10:00:00Z');
+      mockRepository.findOrderById.mockResolvedValue({
+        id: 'order-3',
+        status: 'AWAITING_P1',
+        createdAt: acceptedAt,
+        currentQuote: {
+          id: 'quote-1',
+          quoteType: 'FINAL',
+          status: 'ACCEPTED',
+          currency: 'VND',
+          totalAmount: 5000000,
+          acceptedAt,
+        },
+        ringItems: [{ personalizationPackage: 'NONE' }],
+      });
+      mockRepository.findOrderPayments.mockResolvedValue([]);
+
+      const res = await useCase.execute({
+        ...basePayload,
+        ...(owner === 'verified guest' ? verifiedGuest : {}),
+        confirmFinalQuote: true,
+        expectedTotal: 5000000,
+      });
+
+      expect(res.status).toBe('AWAITING_P1');
+      expect(res.depositAmount).toBe(1500000);
+      expect(res.finalQuoteStatus).toBe('CONFIRMED');
+      expect(res.nextPayment).toMatchObject({
+        stage: 'DEPOSIT_P1',
+        amountDue: 1500000,
+        canPay: true,
+        expiresAt: '2026-12-09T10:00:00.000Z',
+      });
     },
   );
 });

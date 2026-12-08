@@ -172,10 +172,12 @@ export interface PricingRepository extends PricingEstimateReader {
   createPriceVersion(
     data: CreatePriceVersionInput,
   ): Promise<PriceVersionRecord>;
+  /** expectedActiveVersionId: a version id or 'NONE'; a mismatch throws 409 ACTIVE_PRICE_CHANGED:<id|NONE>. */
   approvePriceVersion(
     versionId: string,
     actorId?: string,
     reviewNote?: string,
+    expectedActiveVersionId?: string,
   ): Promise<PriceVersionRecord>;
   rejectPriceVersion(
     versionId: string,
@@ -194,9 +196,11 @@ export interface PricingRepository extends PricingEstimateReader {
     code: string,
   ): Promise<number>;
   createPricingRule(data: CreatePricingRuleInput): Promise<PricingRuleRecord>;
+  /** expectedActiveRuleId: a rule id or 'NONE'; a mismatch throws 409 ACTIVE_RULE_CHANGED:<id|NONE>. */
   activatePricingRule(
     ruleId: string,
     actorId?: string,
+    expectedActiveRuleId?: string,
   ): Promise<PricingRuleRecord>;
 }
 import type { GemstoneSelectionItem } from '@app/contracts';

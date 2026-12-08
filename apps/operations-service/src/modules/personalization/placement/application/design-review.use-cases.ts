@@ -318,22 +318,42 @@ export class DecideDesignReviewUseCase {
     if (review.ringItemVersionId !== expectedVersionId) {
       throw placementErrors.conflict(PlacementReason.VERSION_NOT_CURRENT);
     }
-    const located = await this.support.locate(review, new Map());
-    if (located === undefined) {
-      throw placementErrors.conflict(PlacementReason.VERSION_NOT_CURRENT);
-    }
-
-    const target = TARGET_STATUS[decision];
-    const record = {
-      ringItemVersionId: review.ringItemVersionId,
-      actorUserId: userId,
-      decision,
-      notes,
-      placementHash: review.placementHash,
-    } as const;
     const repository = this.support.repository;
+    // Two Managers deciding opposite at once: the version lock serialises read status ->
+    // review row -> Commerce transition, and the status is re-read inside the lock so the
+    // loser sees the winner's status and writes no row.
+    return repository.withVersionLock(review.ringItemVersionId, async () => {
+      const located = await this.support.locate(review, new Map());
+      if (located === undefined) {
+        throw placementErrors.conflict(PlacementReason.VERSION_NOT_CURRENT);
+      }
+      const target = TARGET_STATUS[decision];
+      const record = {
+        ringItemVersionId: review.ringItemVersionId,
+        actorUserId: userId,
+        decision,
+        notes,
+        placementHash: review.placementHash,
+      } as const;
 
-    if (located.item.versionStatus === target) {
+      if (located.item.versionStatus === target) {
+        if (
+          (await repository.findLatestManagerDecision(
+            review.ringItemVersionId,
+          )) !== decision
+        ) {
+          await repository.recordManagerReview(record);
+        }
+        return result(located, target);
+      }
+      if (located.item.versionStatus !== SUBMITTED) {
+        throw placementErrors.conflict(PlacementReason.VERSION_STATUS_CONFLICT);
+      }
+
+      // The review row is written BEFORE Commerce moves the version, so Commerce never changes
+      // status without a record. If the transition then fails, the row stays and the version is
+      // still SUBMITTED: the same decision retried skips the row (latest decision matches) and
+      // runs the transition again; a different decision writes its own newer row.
       if (
         (await repository.findLatestManagerDecision(
           review.ringItemVersionId,
@@ -341,29 +361,15 @@ export class DecideDesignReviewUseCase {
       ) {
         await repository.recordManagerReview(record);
       }
-      return result(located, target);
-    }
-    if (located.item.versionStatus !== SUBMITTED) {
-      throw placementErrors.conflict(PlacementReason.VERSION_STATUS_CONFLICT);
-    }
-
-    // The review row is written BEFORE Commerce moves the version, so Commerce never changes
-    // status without a record. If the transition then fails, the row stays and the version is
-    // still SUBMITTED: the same decision retried skips the row (latest decision matches) and
-    // runs the transition again; a different decision writes its own newer row.
-    if (
-      (await repository.findLatestManagerDecision(review.ringItemVersionId)) !==
-      decision
-    ) {
-      await repository.recordManagerReview(record);
-    }
-    const moved = await this.versions.transition({
-      orderId: located.order.orderId,
-      ringItemId: located.item.ringItemId,
-      ringItemVersionId: review.ringItemVersionId,
-      transition: decision === 'APPROVE' ? 'APPROVE_REVIEW' : 'REQUEST_CHANGES',
+      const moved = await this.versions.transition({
+        orderId: located.order.orderId,
+        ringItemId: located.item.ringItemId,
+        ringItemVersionId: review.ringItemVersionId,
+        transition:
+          decision === 'APPROVE' ? 'APPROVE_REVIEW' : 'REQUEST_CHANGES',
+      });
+      return result(located, moved.status);
     });
-    return result(located, moved.status);
   }
 }
 

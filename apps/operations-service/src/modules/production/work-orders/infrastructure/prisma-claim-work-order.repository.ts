@@ -8,10 +8,13 @@ import type {
   ProductionOrderGemstone,
   ProductionOrderRing,
   StartClaimRepairResponse,
+  WorkOrderPlanningRoute,
 } from '@app/contracts';
+import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
   ClaimRepairInput,
+  ClaimRepairRouteOptions,
   ClaimWorkOrderRepository,
 } from '../application/claim-work-order.repository';
 import type { ClaimRepairFacts } from '../application/claim-work-order.repository';
@@ -95,63 +98,8 @@ export class PrismaClaimWorkOrderRepository implements ClaimWorkOrderRepository 
           status: 'PLANNED',
         };
       }
-      const latest = await tx.chain_of_custody_events.findFirst({
-        where: { claim_id: claimId },
-        orderBy: [
-          { handoff_at: 'desc' },
-          { created_at: 'desc' },
-          { id: 'desc' },
-        ],
-        select: { to_holder_type: true },
-      });
-      const claimWork = await tx.work_orders.findMany({
-        where: { claim_id: claimId },
-        select: {
-          status: true,
-          production_attempts: { select: { status: true } },
-        },
-      });
-      rules({
-        status: claim.status,
-        claimType: claim.claim_type,
-        latestHolderType: latest?.to_holder_type,
-        claimWorkOrders: claimWork.map((work) => ({
-          status: work.status,
-          attemptStatus: work.production_attempts.status,
-        })),
-      });
-      // The original production: the latest successful attempt of the ring and its package.
-      const parent = await tx.production_attempts.findFirst({
-        where: { ring_item_id: claim.ring_item_id, status: 'COMPLETED' },
-        orderBy: { attempt_no: 'desc' },
-      });
-      const original = parent
-        ? await tx.work_orders.findFirst({
-            where: {
-              production_attempt_id: parent.id,
-              production_package_id: { not: null },
-            },
-            orderBy: { created_at: 'asc' },
-            include: {
-              production_packages: true,
-              production_routes: true,
-              work_order_steps: { orderBy: { sequence_no: 'asc' } },
-            },
-          })
-        : null;
-      const snapshot = record(
-        original?.work_order_steps[0]?.step_snapshot_json,
-      );
-      const ringSnapshot = record(snapshot?.ring);
-      const pkg = original?.production_packages;
-      if (
-        !parent ||
-        !original ||
-        !pkg ||
-        typeof ringSnapshot?.targetSize !== 'number'
-      ) {
-        throw new ConflictException(ORIGINAL_PACKAGE_MISSING);
-      }
+      const { parent, original, pkg, targetSize, ringGemstones, ring } =
+        await this.context(tx, claimId, claim, rules);
       // PRODU-012 route rules: same template as the original, ACTIVE, valid steps for the ring.
       const route = await tx.production_routes.findUnique({
         where: { id: routeId },
@@ -163,21 +111,12 @@ export class PrismaClaimWorkOrderRepository implements ClaimWorkOrderRepository 
         throw new ConflictException('Route does not match the locked template');
       }
       assertActiveRoute(route);
-      const targetSize = ringSnapshot.targetSize;
-      const ringGemstones = gemstones(ringSnapshot.gemstones);
-      const resized = original.work_order_steps.some(
-        ({ step_code }) => step_code === 'RESIZE',
-      );
-      // Only "standard size equals target size" matters to the route rules.
-      const ring: ProductionOrderRing = {
-        ringItemId: claim.ring_item_id,
-        ringItemVersionId: pkg.ring_item_version_id,
-        ringTemplateId: original.production_routes.ring_template_id,
-        templateVariantId: pkg.template_variant_id,
-        standardSize: resized ? targetSize - 1 : targetSize,
-        targetSize,
-        gemstones: ringGemstones,
-      };
+      if (
+        input.expectedRouteVersion !== undefined &&
+        route.version_no !== input.expectedRouteVersion
+      ) {
+        throw new ConflictException(`ROUTE_CHANGED:${route.version_no}`);
+      }
       const steps = resolveProductionSteps(route.steps_json, ring);
       const last = await tx.production_attempts.aggregate({
         where: { ring_item_id: claim.ring_item_id },
@@ -253,5 +192,164 @@ export class PrismaClaimWorkOrderRepository implements ClaimWorkOrderRepository 
         status: 'PLANNED',
       };
     });
+  }
+
+  async listClaimRepairRoutes(
+    claimId: string,
+    rules: (facts: ClaimRepairFacts) => void,
+  ): Promise<ClaimRepairRouteOptions> {
+    const claim = await this.prisma.claims.findUnique({
+      where: { id: claimId },
+      select: { status: true, claim_type: true, ring_item_id: true },
+    });
+    if (!claim) throw new NotFoundException('Claim not found');
+    const { original, ring } = await this.context(
+      this.prisma,
+      claimId,
+      claim,
+      rules,
+    );
+    const now = new Date();
+    const [routes, skills] = await Promise.all([
+      this.prisma.production_routes.findMany({
+        where: {
+          ring_template_id: original.production_routes.ring_template_id,
+          status: 'ACTIVE',
+          AND: [
+            {
+              OR: [{ effective_from: null }, { effective_from: { lte: now } }],
+            },
+            { OR: [{ effective_to: null }, { effective_to: { gt: now } }] },
+          ],
+        },
+        orderBy: [{ route_code: 'asc' }, { version_no: 'desc' }],
+      }),
+      this.prisma.jeweler_skills.findMany({
+        where: {
+          active: true,
+          verified_at: { not: null },
+          OR: [{ expires_at: null }, { expires_at: { gt: now } }],
+        },
+        select: { jeweler_user_id: true, skill_code: true, level: true },
+      }),
+    ]);
+    const byJeweler = new Map<string, Map<string, number>>();
+    for (const skill of skills) {
+      const known =
+        byJeweler.get(skill.jeweler_user_id) ?? new Map<string, number>();
+      known.set(
+        skill.skill_code,
+        Math.max(skill.level, known.get(skill.skill_code) ?? 0),
+      );
+      byJeweler.set(skill.jeweler_user_id, known);
+    }
+    const result: WorkOrderPlanningRoute[] = [];
+    for (const row of routes) {
+      try {
+        // A repair never engraves again, so no laser step is forced.
+        const steps = resolveProductionSteps(row.steps_json, ring);
+        const required = steps.flatMap((step) => step.requiredSkills);
+        result.push({
+          routeId: row.id,
+          routeCode: row.route_code,
+          name: row.name,
+          version: row.version_no,
+          steps: steps.map(({ code, name, sequenceNo, requiredSkills }) => ({
+            code,
+            name,
+            sequenceNo,
+            requiredSkills,
+          })),
+          eligibleJewelerIds: [...byJeweler]
+            .filter(([, known]) =>
+              required.every(
+                ({ skillCode, minLevel }) =>
+                  (known.get(skillCode) ?? 0) >= minLevel,
+              ),
+            )
+            .map(([id]) => id)
+            .sort(),
+        });
+      } catch (error) {
+        if (!(error instanceof ConflictException)) throw error;
+      }
+    }
+    return { routes: result };
+  }
+
+  /** Claim facts, rules and the original production the repair is built on. */
+  private async context(
+    tx: Prisma.TransactionClient,
+    claimId: string,
+    claim: { status: string; claim_type: string; ring_item_id: string },
+    rules: (facts: ClaimRepairFacts) => void,
+  ) {
+    const latest = await tx.chain_of_custody_events.findFirst({
+      where: { claim_id: claimId },
+      orderBy: [{ handoff_at: 'desc' }, { created_at: 'desc' }, { id: 'desc' }],
+      select: { to_holder_type: true },
+    });
+    const claimWork = await tx.work_orders.findMany({
+      where: { claim_id: claimId },
+      select: {
+        status: true,
+        production_attempts: { select: { status: true } },
+      },
+    });
+    rules({
+      status: claim.status,
+      claimType: claim.claim_type,
+      latestHolderType: latest?.to_holder_type,
+      claimWorkOrders: claimWork.map((work) => ({
+        status: work.status,
+        attemptStatus: work.production_attempts.status,
+      })),
+    });
+    // The original production: the latest successful attempt of the ring and its package.
+    const parent = await tx.production_attempts.findFirst({
+      where: { ring_item_id: claim.ring_item_id, status: 'COMPLETED' },
+      orderBy: { attempt_no: 'desc' },
+    });
+    const original = parent
+      ? await tx.work_orders.findFirst({
+          where: {
+            production_attempt_id: parent.id,
+            production_package_id: { not: null },
+          },
+          orderBy: { created_at: 'asc' },
+          include: {
+            production_packages: true,
+            production_routes: true,
+            work_order_steps: { orderBy: { sequence_no: 'asc' } },
+          },
+        })
+      : null;
+    const snapshot = record(original?.work_order_steps[0]?.step_snapshot_json);
+    const ringSnapshot = record(snapshot?.ring);
+    const pkg = original?.production_packages;
+    if (
+      !parent ||
+      !original ||
+      !pkg ||
+      typeof ringSnapshot?.targetSize !== 'number'
+    ) {
+      throw new ConflictException(ORIGINAL_PACKAGE_MISSING);
+    }
+    const targetSize = ringSnapshot.targetSize;
+    const ringGemstones = gemstones(ringSnapshot.gemstones);
+    const resized = original.work_order_steps.some(
+      ({ step_code }) => step_code === 'RESIZE',
+    );
+    // Only "standard size equals target size" matters to the route rules.
+    const ring: ProductionOrderRing = {
+      ringItemId: claim.ring_item_id,
+      ringItemVersionId: pkg.ring_item_version_id,
+      ringTemplateId: original.production_routes.ring_template_id,
+      templateVariantId: pkg.template_variant_id,
+      standardSize: resized ? targetSize - 1 : targetSize,
+      targetSize,
+      gemstones: ringGemstones,
+    };
+    return { parent, original, pkg, targetSize, ringGemstones, ring };
   }
 }

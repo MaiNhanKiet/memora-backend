@@ -11,7 +11,7 @@ import type {
   MaterialResponse,
   UpdateMaterialRequest,
 } from '@app/contracts';
-import { toMaterialResponse } from './catalog.mapper';
+import { parseExpectedUpdatedAt, toMaterialResponse } from './catalog.mapper';
 import {
   CATALOG_REPOSITORY,
   type CatalogRepository,
@@ -86,6 +86,13 @@ export class UpdateMaterialUseCase {
         : {}),
       ...(request.color !== undefined ? { color: request.color } : {}),
       ...(request.status !== undefined ? { status: request.status } : {}),
+      ...(request.expectedUpdatedAt
+        ? {
+            expectedUpdatedAt: parseExpectedUpdatedAt(
+              request.expectedUpdatedAt,
+            ),
+          }
+        : {}),
     });
 
     return toMaterialResponse(updated);

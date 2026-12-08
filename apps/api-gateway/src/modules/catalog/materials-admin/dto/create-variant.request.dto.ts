@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsDateString,
   IsNumber,
   IsOptional,
   IsString,
@@ -83,4 +84,13 @@ export class CreateVariantBodyDto {
   @Type(() => Number)
   @IsNumber()
   maxSafeEngravingDepthMm!: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Optional guard: the `updatedAt` of the parent template as the client last read it (GET /admin/catalog/templates/{id}). If the template changed since, nothing is created and the response is 409 with message TEMPLATE_CHANGED:<currentUpdatedAt>. Creating a variant on an ARCHIVED template is always 409 TEMPLATE_ARCHIVED. Omitted: current behaviour.',
+    example: '2026-12-07T08:00:00.000Z',
+  })
+  @IsOptional()
+  @IsDateString()
+  expectedTemplateUpdatedAt?: string;
 }

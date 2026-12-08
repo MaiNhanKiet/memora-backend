@@ -24,6 +24,7 @@ import {
   ClaimQueueItemDto,
   ClaimSummaryDto,
   ClaimTimelineDto,
+  ClaimWorkOrderOptionsDto,
   OwnClaimDetailsDto,
   StartedClaimRepairDto,
   SubmittedClaimDto,
@@ -211,14 +212,14 @@ export const ApiDecideClaim = () =>
       conflict:
         'The claim is outside manager decision, or expectedDecisionVersion is stale, or CLAIM_EVIDENCE_CHANGED:<currentRevision> (the customer added evidence after expectedEvidenceRevision was read), or the decision rule failed: ' +
         'warranty not valid when the claim was submitted (APPROVE_WARRANTY); a return after the 7 day window needs an approved warranty resolution with Store custody (APPROVE_RETURN); ' +
-        'NEED_MORE_INFO accepts only REJECT until the customer adds evidence; a proposal needs a different manager to CONFIRM_PROPOSAL; ' +
+        'NEED_MORE_INFO accepts only REJECT until the customer adds evidence; CONFIRM_PROPOSAL needs a legacy pending proposal; ' +
         'REJECT needs the service quote, any pending refund and jeweler custody resolved first; ' +
         'a requestId already used for another decision',
       description:
         'Needs CLAIM_DECIDE. Decisions: REQUEST_MORE_INFO (claim becomes NEED_MORE_INFO until the customer adds evidence), REQUEST_INSPECTION, ' +
         'APPROVE_WARRANTY, APPROVE_PLAN_MAINTENANCE, APPROVE_PAID_MAINTENANCE (serviceCode STANDARD_POLISHING, RESIZE with requestedSize, STONE_SETTING_REPAIR, or a custom code with amount), ' +
         'APPROVE_RETURN (recorded as RETURN_APPROVED before the ring is received), APPROVE_SERVICE_REFUND (needs refundTransactionId), APPROVE_REWORK, APPROVE_REMAKE (needs certifiedStoneDecisions), APPROVE_SCRAP, ' +
-        'REJECT (terminal) and CONFIRM_PROPOSAL. APPROVE_RETURN, APPROVE_SERVICE_REFUND, APPROVE_REMAKE and APPROVE_SCRAP are first recorded as a proposal and a second manager confirms it. ' +
+        'REJECT (terminal) and CONFIRM_PROPOSAL. One manager decides: every decision takes effect immediately (no second manager). CONFIRM_PROPOSAL only closes a proposal recorded before this rule; any manager, the proposer included, may confirm it, and a new decision supersedes it. ' +
         'reason is always required. Send the decisionVersion of the last response as expectedDecisionVersion (0 for the first) and the evidenceRevision of the claim detail as expectedEvidenceRevision (required for every decision). Repeating a requestId returns the first result.',
     },
   );
@@ -285,7 +286,7 @@ export const ApiRecordClaimCustodyEvent = () =>
       resource: true,
       conflict:
         'Claim custody changed (expectedCustodyEventId is not the latest custody event), the transition is not allowed, ' +
-        'the recipient has no active work order of this claim, or a requestId already used for another action',
+        'the recipient has no active work order of this claim, WORK_ORDER_CHANGED:<id> when expectedWorkOrderId differs from the work order TO_JEWELER would pick, or a requestId already used for another action',
       description:
         'Needs CLAIM_INTAKE. TO_JEWELER (needs holderId, the jeweler holding an active claim work order), TO_STORE, or RETAIN_RETURN (after refund authorization). ' +
         'expectedCustodyEventId must be the latest custody event. Events are append-only. Repeating a requestId returns the first result.',
@@ -303,10 +304,25 @@ export const ApiStartClaimRepair = () =>
         'OPEN_CLAIM_WORK_ORDER_EXISTS: the claim already has an unfinished repair. ' +
         'ORIGINAL_PACKAGE_MISSING: the ring has no successful original production or package. ' +
         'REQUEST_ID_IN_USE: the requestId was used for another action. ' +
-        'A route that does not belong to the ring template or is not ACTIVE answers 409 like PRODU-012',
+        'A route that does not belong to the ring template or is not ACTIVE answers 409 like PRODU-012. ' +
+        'ROUTE_CHANGED:<version>: expectedRouteVersion no longer matches the route',
       description:
         'Needs CLAIM_DECIDE. Creates an AFTER_SALES production attempt (parent: the latest successful attempt of the ring) and a Work Order on the original Production Package. ' +
         'No Commerce material allocation and no order status change. Assign a jeweler with PRODU-016; the jeweler then uses the normal start, step and complete routes.',
+    },
+  );
+export const ApiListClaimWorkOrderOptions = () =>
+  claimDocs(
+    '[AFTER-010] Routes and jewelers for a claim repair Work Order',
+    ClaimWorkOrderOptionsDto,
+    200,
+    {
+      resource: true,
+      conflict:
+        'CLAIM_NOT_READY_FOR_REPAIR, OPEN_CLAIM_WORK_ORDER_EXISTS or ORIGINAL_PACKAGE_MISSING: the same reasons POST /admin/claims/{claimId}/work-orders would give now',
+      description:
+        'Needs CLAIM_DECIDE. Read only. Active routes of the original ring template with their steps, routeVersion and jewelers IAM still accepts. ' +
+        'Send the chosen version as expectedRouteVersion when creating the Work Order.',
     },
   );
 export const ApiGetClaimTimeline = () =>

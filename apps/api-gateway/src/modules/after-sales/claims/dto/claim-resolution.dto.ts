@@ -200,6 +200,15 @@ export class ClaimCustodyDto extends ClaimCustodyCommandDto {
   @IsOptional()
   @IsUUID()
   holderId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'TO_JEWELER only: the claim work order the caller saw. A different pick returns 409 WORK_ORDER_CHANGED:<id>',
+  })
+  @IsOptional()
+  @IsUUID()
+  expectedWorkOrderId?: string;
 }
 
 export class InitiateStaffClaimEvidenceUploadDto {

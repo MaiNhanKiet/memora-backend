@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsObject,
@@ -27,6 +28,15 @@ export class AdjustInventoryBodyDto {
   @Type(() => Number)
   @IsInt()
   expectedQuantity?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Optional guard: the stock lot status (ACTIVE, BLOCKED, INACTIVE) as the client last saw it. If the current status differs, nothing is changed and the response is 409 with message LOT_STATUS_CHANGED:<currentStatus>. Omitted: current behaviour. Note: an adjustment only flips ACTIVE to INACTIVE at zero stock and INACTIVE back to ACTIVE when stock returns; a BLOCKED lot keeps its status.',
+    example: 'ACTIVE',
+  })
+  @IsOptional()
+  @IsIn(['ACTIVE', 'BLOCKED', 'INACTIVE'])
+  expectedStatus?: string;
 
   @ApiProperty({
     description: 'Target stock lot ID to adjust',

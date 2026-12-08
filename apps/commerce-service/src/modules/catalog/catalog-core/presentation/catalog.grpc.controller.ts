@@ -6,6 +6,8 @@ import type {
   CatalogServiceHandler,
   CreateGemstoneOptionRequest,
   CreateMaterialRequest,
+  CreateTemplateGalleryUploadUrlsRequest,
+  CreateTemplateGalleryUploadUrlsResponse,
   CreateTemplateRequest,
   CreateVariantRequest,
   GemstoneOptionResponse,
@@ -27,6 +29,7 @@ import type {
   ListTemplateVariantsResponse,
   MaterialResponse,
   PublishTemplateRequest,
+  ReplaceTemplateGalleryRequest,
   ResizePoliciesResponse,
   Template3DAssetsResponse,
   TemplateConfigurationOptionsResponse,
@@ -73,6 +76,10 @@ import {
   PublishTemplateUseCase,
   UpdateTemplateUseCase,
 } from '../application/template.use-cases';
+import {
+  CreateTemplateGalleryUploadUrlsUseCase,
+  ReplaceTemplateGalleryUseCase,
+} from '../application/template-gallery.use-cases';
 import { ValidateConfigurationUseCase } from '../application/validate-configuration.use-case';
 import {
   CreateVariantUseCase,
@@ -97,6 +104,8 @@ export class CatalogGrpcController implements CatalogServiceHandler {
     private readonly updateTemplateUseCase: UpdateTemplateUseCase,
     private readonly publishTemplateUseCase: PublishTemplateUseCase,
     private readonly archiveTemplateUseCase: ArchiveTemplateUseCase,
+    private readonly createTemplateGalleryUploadUrlsUseCase: CreateTemplateGalleryUploadUrlsUseCase,
+    private readonly replaceTemplateGalleryUseCase: ReplaceTemplateGalleryUseCase,
     private readonly listMaterialsUseCase: ListMaterialsUseCase,
     private readonly createMaterialUseCase: CreateMaterialUseCase,
     private readonly updateMaterialUseCase: UpdateMaterialUseCase,
@@ -221,6 +230,20 @@ export class CatalogGrpcController implements CatalogServiceHandler {
   @GrpcMethod('CatalogService', 'PublishTemplate')
   publishTemplate(request: PublishTemplateRequest): Promise<TemplateResponse> {
     return this.publishTemplateUseCase.execute(request);
+  }
+
+  @GrpcMethod('CatalogService', 'CreateTemplateGalleryUploadUrls')
+  createTemplateGalleryUploadUrls(
+    request: CreateTemplateGalleryUploadUrlsRequest,
+  ): Promise<CreateTemplateGalleryUploadUrlsResponse> {
+    return this.createTemplateGalleryUploadUrlsUseCase.execute(request);
+  }
+
+  @GrpcMethod('CatalogService', 'ReplaceTemplateGallery')
+  replaceTemplateGallery(
+    request: ReplaceTemplateGalleryRequest,
+  ): Promise<TemplateResponse> {
+    return this.replaceTemplateGalleryUseCase.execute(request);
   }
 
   @GrpcMethod('CatalogService', 'ArchiveTemplate')

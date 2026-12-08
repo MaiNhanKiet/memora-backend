@@ -690,8 +690,27 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
       },
       select: { adjustment_amount: true },
     });
-    if (!delivery) throw new NotFoundException('Payable redelivery not found');
-    return { amountDue: delivery.adjustment_amount.toNumber() };
+    if (delivery) return { amountDue: delivery.adjustment_amount.toNumber() };
+    // An operational rebook keeps the first attempt: no redelivery fee applies.
+    const operational = await this.prisma.deliveries.findFirst({
+      where: {
+        id: deliveryId,
+        order_id: orderId,
+        claim_id: null,
+        attempt_no: 1,
+        status: 'CREATED',
+        fulfillment_events: {
+          some: {
+            event_type: 'DELIVERY_REBOOK_EMAIL',
+            dedupe_key: { startsWith: 'DELIVERY_INCIDENT_REBOOK:' },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    if (!operational)
+      throw new NotFoundException('Payable redelivery not found');
+    return { amountDue: 0 };
   }
 
   async checkPickupFallback(orderId: string, deliveryId: string) {

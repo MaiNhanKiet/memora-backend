@@ -6,6 +6,8 @@ import type {
   CatalogServiceClient,
   CreateGemstoneOptionRequest,
   CreateMaterialRequest,
+  CreateTemplateGalleryUploadUrlsRequest,
+  CreateTemplateGalleryUploadUrlsResponse,
   CreateTemplateRequest,
   CreateVariantRequest,
   GemstoneOptionResponse,
@@ -27,6 +29,7 @@ import type {
   ListTemplateVariantsResponse,
   MaterialResponse,
   PublishTemplateRequest,
+  ReplaceTemplateGalleryRequest,
   ResizePoliciesResponse,
   Template3DAssetsResponse,
   TemplateConfigurationOptionsResponse,
@@ -171,6 +174,22 @@ export class CatalogGrpcClient
   archiveTemplate(request: ArchiveTemplateRequest): Promise<TemplateResponse> {
     return this.unary((metadata) =>
       this.catalogService.archiveTemplate(request, metadata),
+    );
+  }
+
+  createTemplateGalleryUploadUrls(
+    request: CreateTemplateGalleryUploadUrlsRequest,
+  ): Promise<CreateTemplateGalleryUploadUrlsResponse> {
+    return this.unary((metadata) =>
+      this.catalogService.createTemplateGalleryUploadUrls(request, metadata),
+    );
+  }
+
+  replaceTemplateGallery(
+    request: ReplaceTemplateGalleryRequest,
+  ): Promise<TemplateResponse> {
+    return this.unary((metadata) =>
+      this.catalogService.replaceTemplateGallery(request, metadata),
     );
   }
 

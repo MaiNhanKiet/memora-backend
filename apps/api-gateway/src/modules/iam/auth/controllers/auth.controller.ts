@@ -259,8 +259,16 @@ export class AuthController {
         ...createGoogleOAuthStart(this.googleOAuth.stateTtlSeconds),
         linkIntentId: started.intentId,
       };
+      await this.iam.saveGoogleLinkOAuthState(
+        principal.accessCredential,
+        started.intentId,
+        start.state,
+        start.codeVerifier,
+        this.googleOAuth.stateTtlSeconds,
+      );
       this.oauthStates.save(request, response, start);
       return {
+        state: start.state,
         authorizationUrl: this.googleStrategy.authorizationUrl(
           start.state,
           start.codeChallenge,

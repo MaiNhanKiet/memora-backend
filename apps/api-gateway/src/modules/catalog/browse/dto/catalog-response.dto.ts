@@ -1,5 +1,21 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+export class TemplateGalleryImageResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({
+    example: 'https://cdn.memora.style/templates/<id>/gallery/<uuid>.jpg',
+  })
+  url!: string;
+
+  @ApiProperty({ example: 0 })
+  sortOrder!: number;
+
+  @ApiProperty({ example: true })
+  isPrimary!: boolean;
+}
+
 export class TemplateResponseDto {
   @ApiProperty({ example: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
   id!: string;
@@ -41,6 +57,18 @@ export class TemplateResponseDto {
 
   @ApiProperty({ example: '2026-11-14T00:00:00.000Z' })
   updatedAt!: string;
+
+  @ApiProperty({
+    type: [TemplateGalleryImageResponseDto],
+    description: 'Gallery sorted by sortOrder; url is the CDN URL of the asset',
+  })
+  galleryImages!: TemplateGalleryImageResponseDto[];
+
+  @ApiProperty({
+    example: 'a1b2c3d4e5f60718',
+    description: 'Send back as expectedRevision when saving the gallery',
+  })
+  galleryRevision!: string;
 }
 
 export class AdminTemplateDetailResponseDto extends TemplateResponseDto {
@@ -88,6 +116,13 @@ export class MaterialResponseDto {
 
   @ApiProperty({ example: 'ACTIVE' })
   status!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Last update time of the material. Send it back as expectedUpdatedAt on PATCH /admin/catalog/materials/{materialId}.',
+    example: '2026-12-07T08:00:00.000Z',
+  })
+  updatedAt?: string;
 }
 
 export class TemplateVariantResponseDto {
@@ -238,6 +273,13 @@ export class VariantSlotOptionsDto {
 
   @ApiProperty({ type: [String] })
   gemstoneOptionIds!: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Revision of the (variant, gemstone group) option set. Send it back as expectedRevision on PUT /admin/catalog/compatibilities.',
+    example: '3f2a9c1b7d4e8a60',
+  })
+  revision?: string;
 }
 
 export class TemplateConfigurationOptionsResponseDto {

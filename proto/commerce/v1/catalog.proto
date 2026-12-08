@@ -29,6 +29,9 @@ service CatalogService {
   rpc UpdateTemplate (UpdateTemplateRequest) returns (TemplateResponse);
   rpc PublishTemplate (PublishTemplateRequest) returns (TemplateResponse);
   rpc ArchiveTemplate (ArchiveTemplateRequest) returns (TemplateResponse);
+  // G08.4a template gallery: presigned PUT URLs, and replace the whole list.
+  rpc CreateTemplateGalleryUploadUrls (CreateTemplateGalleryUploadUrlsRequest) returns (CreateTemplateGalleryUploadUrlsResponse);
+  rpc ReplaceTemplateGallery (ReplaceTemplateGalleryRequest) returns (TemplateResponse);
   rpc CreateMaterial (CreateMaterialRequest) returns (MaterialResponse);
   rpc UpdateMaterial (UpdateMaterialRequest) returns (MaterialResponse);
   rpc CreateVariant (CreateVariantRequest) returns (TemplateVariantResponse);
@@ -65,6 +68,16 @@ message TemplateResponse {
   string updated_at = 13;
   // Admin detail only: variants of every status (G08.4c1). Empty elsewhere.
   repeated TemplateVariantResponse variants = 14;
+  // G08.4a: gallery sorted by sort_order; url = CDN base + asset key. gallery_revision guards PUT.
+  repeated TemplateGalleryImage gallery_images = 15;
+  string gallery_revision = 16;
+}
+
+message TemplateGalleryImage {
+  string id = 1;
+  string url = 2;
+  int32 sort_order = 3;
+  bool is_primary = 4;
 }
 
 message ListTemplatesResponse {
@@ -106,6 +119,8 @@ message MaterialResponse {
   optional string color = 8;
   // Purity as stored (percent, decimal). purity_karat is the legacy rounded value.
   optional double purity_percent = 9;
+  // Optimistic-lock token for UpdateMaterialRequest.expected_updated_at.
+  string updated_at = 10;
 }
 
 message ListMaterialsResponse {
@@ -240,6 +255,8 @@ message VariantSlotOptions {
   string slot_id = 2;
   int32 slot_number = 3;
   repeated string gemstone_option_ids = 4;
+  // Revision of the (variant, gemstone group) option set; send it back as expected_revision.
+  string revision = 5;
 }
 
 // -----------------------------------------------------------------------------
@@ -302,6 +319,42 @@ message UpdateTemplateRequest {
 
 message PublishTemplateRequest {
   string template_id = 1;
+  // Optional guard: template updated_at (ISO) as the editor last read it; mismatch -> TEMPLATE_CHANGED.
+  optional string expected_updated_at = 2;
+}
+
+message TemplateGalleryUploadFile {
+  string content_type = 1;
+  int32 size_bytes = 2;
+}
+
+message CreateTemplateGalleryUploadUrlsRequest {
+  string template_id = 1;
+  repeated TemplateGalleryUploadFile files = 2;
+}
+
+message TemplateGalleryUploadUrl {
+  string asset_key = 1;
+  string upload_url = 2;
+  int32 expires_in_seconds = 3;
+  string content_type = 4;
+}
+
+message CreateTemplateGalleryUploadUrlsResponse {
+  repeated TemplateGalleryUploadUrl data = 1;
+}
+
+message TemplateGalleryImageInput {
+  optional string id = 1;
+  string asset_key = 2;
+  int32 sort_order = 3;
+  bool is_primary = 4;
+}
+
+message ReplaceTemplateGalleryRequest {
+  string template_id = 1;
+  optional string expected_revision = 2;
+  repeated TemplateGalleryImageInput images = 3;
 }
 
 message ArchiveTemplateRequest {
@@ -323,6 +376,8 @@ message UpdateMaterialRequest {
   optional double purity_percent = 4;
   optional string color = 5;
   optional string status = 6;
+  // When set, rejects with 409 MATERIAL_CHANGED:<updated_at> if the material changed.
+  optional string expected_updated_at = 7;
 }
 
 message CreateVariantRequest {
@@ -337,6 +392,8 @@ message CreateVariantRequest {
   double min_remaining_wall_thickness_mm = 9;
   double max_safe_engraving_depth_mm = 10;
   optional string created_by_user_id = 11;
+  // When set, rejects with 409 TEMPLATE_CHANGED:<updated_at> if the parent template changed.
+  optional string expected_template_updated_at = 12;
 }
 
 message UpdateVariantRequest {
@@ -351,6 +408,8 @@ message UpdateVariantRequest {
   optional double max_safe_engraving_depth_mm = 9;
   optional string status = 10;
   optional string expected_updated_at = 11;
+  // When set, rejects with 409 TEMPLATE_CHANGED:<updated_at> if the parent template changed.
+  optional string expected_template_updated_at = 12;
 }
 
 message CreateGemstoneOptionRequest {
@@ -369,6 +428,8 @@ message UpdateCompatibilitiesRequest {
   string template_variant_id = 1;
   string gemstone_group_id = 2;
   repeated string gemstone_option_ids = 3;
+  // When set, rejects with 409 COMPATIBILITY_CHANGED:<revision> if the option set changed.
+  optional string expected_revision = 4;
 }
 
 message UpdateCompatibilitiesResponse {
@@ -376,6 +437,8 @@ message UpdateCompatibilitiesResponse {
   string gemstone_group_id = 2;
   repeated string allowed_option_ids = 3;
   int32 updated_count = 4;
+  // Revision of the option set after the update.
+  string revision = 5;
 }
 
 message GetResizePoliciesRequest {

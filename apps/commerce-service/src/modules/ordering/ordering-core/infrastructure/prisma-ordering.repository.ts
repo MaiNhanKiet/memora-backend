@@ -1,3 +1,4 @@
+import type { RingItemVersionContent } from '../application/ring-item-version-revision';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
@@ -138,7 +139,7 @@ export class PrismaOrderingRepository implements OrderingRepository {
     ringItemId: string,
     actorId: string,
     guestEmail?: string,
-  ): Promise<{ id: string; status: string } | undefined> {
+  ) {
     return this.ringItems.findCurrentRingItemVersion(
       orderId,
       ringItemId,
@@ -158,15 +159,13 @@ export class PrismaOrderingRepository implements OrderingRepository {
       changeReason?: string;
       memoryEnabled?: boolean;
     },
-  ): Promise<{
-    id: string;
-    versionNo: number;
-    status: string;
-    targetSize: number;
-    changeReason?: string;
-    createdAt: Date;
-  }> {
-    return this.ringItems.updateCurrentRingItemVersion(versionId, data);
+    expectedContent?: RingItemVersionContent,
+  ) {
+    return this.ringItems.updateCurrentRingItemVersion(
+      versionId,
+      data,
+      expectedContent,
+    );
   }
 
   listOrderQuotes(
@@ -318,6 +317,10 @@ export class PrismaOrderingRepository implements OrderingRepository {
 
   findClaimQuotes(claimId: string): Promise<OrderingQuoteRecord[]> {
     return this.quotes.findClaimQuotes(claimId);
+  }
+
+  findClaimQuotePayments(claimId: string) {
+    return this.quotes.findClaimQuotePayments(claimId);
   }
 
   findClaimQuoteById(

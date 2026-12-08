@@ -20,6 +20,7 @@ service AfterSalesClaimsService {
   rpc InitiateStaffClaimEvidenceUpload (InitiateClaimEvidenceUploadRequest) returns (InitiateClaimEvidenceUploadResponse);
   rpc RecordClaimCustodyEvent (RecordClaimCustodyEventRequest) returns (RecordClaimCustodyEventResponse);
   rpc StartClaimRepair (StartClaimRepairRequest) returns (StartClaimRepairResponse);
+  rpc ListClaimWorkOrderOptions (ClaimActorRequest) returns (ClaimWorkOrderOptionsResponse);
   rpc GetClaimTimeline (ClaimActorRequest) returns (ClaimTimeline);
   rpc AuthorizeClaimRefund (AuthorizeClaimRefundRequest) returns (AuthorizeClaimRefundResponse);
   rpc CreateClaimHandbackSession (CreateClaimHandbackSessionRequest) returns (ClaimHandbackSessionResponse);
@@ -309,6 +310,8 @@ message RecordClaimCustodyEventRequest {
   string expected_custody_event_id = 9;
   string action = 10;
   optional string holder_id = 11;
+  // 409 WORK_ORDER_CHANGED:<id> when TO_JEWELER would pick another work order.
+  optional string expected_work_order_id = 12;
 }
 
 message RecordClaimCustodyEventResponse {
@@ -326,6 +329,33 @@ message StartClaimRepairRequest {
   string request_id = 3;
   string route_id = 4;
   string reason = 5;
+  optional int32 expected_route_version = 6;
+}
+
+message ClaimWorkOrderRouteSkill {
+  string skill_code = 1;
+  int32 min_level = 2;
+}
+
+message ClaimWorkOrderRouteStep {
+  string code = 1;
+  string name = 2;
+  int32 sequence_no = 3;
+  repeated ClaimWorkOrderRouteSkill required_skills = 4;
+  optional bool depth_measurement_required = 5;
+}
+
+message ClaimWorkOrderRoute {
+  string route_id = 1;
+  string route_code = 2;
+  string name = 3;
+  int32 version = 4;
+  repeated ClaimWorkOrderRouteStep steps = 5;
+  repeated string eligible_jeweler_ids = 6;
+}
+
+message ClaimWorkOrderOptionsResponse {
+  repeated ClaimWorkOrderRoute routes = 1;
 }
 
 message StartClaimRepairResponse {

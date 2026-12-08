@@ -300,11 +300,20 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
       ],
       { isolationLevel: 'RepeatableRead' },
     );
+    const refundable = await this.readRefundable(
+      rows.filter(
+        (row) =>
+          row.transaction_type === 'PAYMENT' &&
+          row.status === 'SUCCEEDED' &&
+          row.order_id,
+      ),
+    );
     return {
       page,
       limit,
       total,
       items: rows.map((row) => ({
+        ...refundable.get(row.id),
         transactionId: row.id,
         orderId: row.order_id ?? row.quotes?.order_id ?? undefined,
         claimId: row.claim_id ?? undefined,
@@ -326,6 +335,105 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
         completedAt: row.completed_at?.toISOString(),
       })),
     };
+  }
+
+  /**
+   * Remaining refundable amount per succeeded order payment, and per ring item from its
+   * payment_item_allocations, using the same arithmetic as createRefundRequest: refunds that are
+   * PENDING or SUCCEEDED count; refunds without allocations are spread over the allocations in id
+   * order.
+   */
+  private async readRefundable(
+    payments: readonly { id: string; amount: Prisma.Decimal }[],
+  ) {
+    const result = new Map<
+      string,
+      {
+        refundable: number;
+        refundableByRingItem: { ringItemId: string; amount: number }[];
+      }
+    >();
+    if (!payments.length) return result;
+    const ids = payments.map(({ id }) => id);
+    const [refunds, allocations] = await Promise.all([
+      this.prisma.payment_transactions.findMany({
+        where: {
+          related_transaction_id: { in: ids },
+          transaction_type: 'REFUND',
+          status: { in: ['PENDING', 'SUCCEEDED'] },
+        },
+        select: {
+          related_transaction_id: true,
+          amount: true,
+          payment_item_allocations: { select: { allocated_amount: true } },
+        },
+      }),
+      this.prisma.payment_item_allocations.findMany({
+        where: {
+          payment_transaction_id: { in: ids },
+          allocation_kind: 'RING_ITEM',
+          original_allocation_id: null,
+          ring_item_id: { not: null },
+        },
+        orderBy: { id: 'asc' },
+        include: {
+          other_payment_item_allocations: {
+            where: {
+              payment_transactions: {
+                transaction_type: 'REFUND',
+                status: { in: ['PENDING', 'SUCCEEDED'] },
+              },
+            },
+            select: { allocated_amount: true },
+          },
+        },
+      }),
+    ]);
+    for (const payment of payments) {
+      const own = refunds.filter(
+        (refund) => refund.related_transaction_id === payment.id,
+      );
+      const remaining = own.reduce(
+        (left, refund) => left.minus(refund.amount),
+        payment.amount,
+      );
+      let unattributed = own.reduce((total, refund) => {
+        const rest = refund.payment_item_allocations.reduce(
+          (left, allocation) => left.minus(allocation.allocated_amount),
+          refund.amount,
+        );
+        return total.plus(Prisma.Decimal.max(0, rest));
+      }, new Prisma.Decimal(0));
+      const byRing = new Map<string, Prisma.Decimal>();
+      for (const source of allocations.filter(
+        (allocation) => allocation.payment_transaction_id === payment.id,
+      )) {
+        const available = Prisma.Decimal.max(
+          0,
+          source.other_payment_item_allocations.reduce(
+            (net, refund) => net.minus(refund.allocated_amount),
+            source.allocated_amount,
+          ),
+        );
+        const unknownRefund = Prisma.Decimal.min(available, unattributed);
+        unattributed = unattributed.minus(unknownRefund);
+        const ringItemId = source.ring_item_id as string;
+        byRing.set(
+          ringItemId,
+          (byRing.get(ringItemId) ?? new Prisma.Decimal(0)).plus(
+            available.minus(unknownRefund),
+          ),
+        );
+      }
+      result.set(payment.id, {
+        refundable: Prisma.Decimal.max(0, remaining).toNumber(),
+        refundableByRingItem: [...byRing].map(([ringItemId, amount]) => ({
+          ringItemId,
+          amount: amount.toNumber(),
+        })),
+      });
+    }
+    return result;
   }
 
   status(claimId: string) {
@@ -428,6 +536,7 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
     staffId: string,
     reference: string,
     evidence: StoredRefundEvidence,
+    expectedEvidenceRequestId?: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const { row } = await this.lockRefund(tx, transactionId);
@@ -447,6 +556,15 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
       }
       if (row.status !== 'PENDING')
         throw new ConflictException('The refund no longer accepts evidence');
+      const previousRequestId =
+        typeof previous?.requestId === 'string'
+          ? previous.requestId
+          : undefined;
+      if (previous && previousRequestId !== expectedEvidenceRequestId) {
+        throw new ConflictException(
+          `EVIDENCE_EXISTS:${previousRequestId ?? ''}`,
+        );
+      }
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('claim-refund-reference:' || ${reference}, 0))`;
       const matches = await tx.payment_transactions.findFirst({
         where: {
@@ -466,6 +584,16 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
         data: {
           metadata_json: {
             ...metadata,
+            ...(previous
+              ? {
+                  settlementHistory: [
+                    ...(Array.isArray(metadata.settlementHistory)
+                      ? (metadata.settlementHistory as Prisma.InputJsonValue[])
+                      : []),
+                    previous as Prisma.InputJsonValue,
+                  ],
+                }
+              : {}),
             settlement: {
               ...evidence,
               method: 'BANK_TRANSFER',

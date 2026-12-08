@@ -39,11 +39,12 @@ export class GoogleOAuthGuard extends AuthGuard(GOOGLE_OAUTH_STRATEGY) {
 
     const request = context.switchToHttp().getRequest<GoogleOAuthRequest>();
     const response = context.switchToHttp().getResponse<Response>();
-    resolveGoogleOAuthActivation(
+    await resolveGoogleOAuthActivation(
       request,
       response,
       this.states,
       this.options.stateTtlSeconds,
+      this.options.linkStateResolver,
     );
     return (await super.canActivate(context)) as boolean;
   }

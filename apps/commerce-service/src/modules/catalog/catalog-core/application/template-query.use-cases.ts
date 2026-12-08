@@ -18,6 +18,7 @@ import type {
 } from '@app/contracts';
 import {
   CATALOG_CDN_BASE_URL,
+  compatibilityRevision,
   DEFAULT_CATALOG_CDN_BASE_URL,
   resolveGlbUrl,
   toAnchorNodes,
@@ -170,6 +171,9 @@ export class GetTemplateConfigurationOptionsUseCase {
       await this.repository.findConfigurationCompatibilities(
         variants.map(({ id }) => id),
       );
+    const revisions = await this.repository.findCompatibilityRevisions(
+      variants.map(({ id }) => id),
+    );
     const byVariantAndGroup = new Map<string, string[]>();
     const options = new Map<string, GemstoneOptionRecord>();
     const groups = new Set(
@@ -202,6 +206,9 @@ export class GetTemplateConfigurationOptionsUseCase {
           slotNumber: slot.slotNumber,
           gemstoneOptionIds:
             byVariantAndGroup.get(`${id}:${slot.gemstoneGroupId}`) ?? [],
+          revision:
+            revisions.get(`${id}:${slot.gemstoneGroupId}`) ??
+            compatibilityRevision([]),
         })),
       ),
       allowedPersonalizationPackages:

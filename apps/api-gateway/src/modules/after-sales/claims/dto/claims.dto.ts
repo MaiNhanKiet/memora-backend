@@ -539,6 +539,46 @@ export class StartClaimRepairDto {
   @IsNotEmpty()
   @MaxLength(1000)
   reason!: string;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    description:
+      'routeVersion shown by GET /admin/claims/{claimId}/work-order-options. 409 ROUTE_CHANGED:<current> when the route has changed since.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  expectedRouteVersion?: number;
+}
+
+class ClaimWorkOrderRouteSkillDto {
+  @ApiProperty() skillCode!: string;
+  @ApiProperty() minLevel!: number;
+}
+
+class ClaimWorkOrderRouteStepDto {
+  @ApiProperty() code!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() sequenceNo!: number;
+  @ApiProperty({ type: [ClaimWorkOrderRouteSkillDto] })
+  requiredSkills!: ClaimWorkOrderRouteSkillDto[];
+  @ApiPropertyOptional() depthMeasurementRequired?: boolean;
+}
+
+class ClaimWorkOrderRouteDto {
+  @ApiProperty({ format: 'uuid' }) routeId!: string;
+  @ApiProperty() routeCode!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ description: 'Send as expectedRouteVersion when creating' })
+  version!: number;
+  @ApiProperty({ type: [ClaimWorkOrderRouteStepDto] })
+  steps!: ClaimWorkOrderRouteStepDto[];
+  @ApiProperty({ type: [String] }) eligibleJewelerIds!: string[];
+}
+
+export class ClaimWorkOrderOptionsDto {
+  @ApiProperty({ type: [ClaimWorkOrderRouteDto] })
+  routes!: ClaimWorkOrderRouteDto[];
 }
 
 export class StartedClaimRepairDto {
@@ -721,7 +761,9 @@ class ClaimHandoverTimelineEntryDto {
 }
 
 class ClaimCurrentProposalDto {
-  @ApiProperty({ description: 'The decision the second manager would confirm' })
+  @ApiProperty({
+    description: 'The decision still awaiting confirmation (legacy proposal)',
+  })
   decision!: string;
 
   @ApiProperty({
@@ -765,7 +807,8 @@ export class ClaimTimelineDto {
 
   @ApiPropertyOptional({
     type: ClaimCurrentProposalDto,
-    description: 'Present only while a proposal awaits a second manager',
+    description:
+      'Present only for a legacy proposal recorded before one-manager decisions (08/12/2026); any manager may confirm it with CONFIRM_PROPOSAL',
   })
   currentProposal?: ClaimCurrentProposalDto;
 }

@@ -56,6 +56,17 @@ export interface DeliverySummary {
   readonly returnedAt?: string;
   /** Id of the Store return-receipt event, when present. */
   readonly returnReceiptId?: string;
+  /** ListDeliveries only: D-1 window notice of the current appointment. */
+  readonly windowNotice?: DeliveryWindowNotice;
+  /** ListDeliveries only: latest customer answer for the current appointment. */
+  readonly windowResponse?: DeliveryWindowResponse;
+  /** ListDeliveries only: the appointment changed after a window notice was sent. */
+  readonly rescheduledAfterNotice?: boolean;
+}
+
+export interface DeliveryWindowNotice {
+  readonly status: 'PENDING' | 'SENT' | 'FAILED';
+  readonly sentAt?: string;
 }
 
 export interface ListDeliveriesRequest {
@@ -262,6 +273,7 @@ export interface RespondDeliveryWindowRequest {
   requestId: string;
   response: DeliveryWindowAnswer;
   note?: string;
+  expectedAppointmentId?: string;
 }
 export interface DeliveryWindowResponse {
   requestId: string;
@@ -308,6 +320,7 @@ export interface GetPickupHandoverStatusResponse {
   availableDeliveryDates?: string[];
   redeliveryId?: string;
   redeliveryAmountDue?: number;
+  rebookReason?: 'OPERATIONAL' | 'CUSTOMER_REDELIVERY';
   deliveryAddress?: DeliveryChangeAddress;
   deliveryRecipient?: DeliveryChangeRecipient;
   deliveryChange?: DeliveryChangeStatus;
@@ -335,6 +348,8 @@ export interface DeliveryAppointment {
   longitude: number;
   estimatedArrivalAt?: string;
   etaUpdatedAt?: string;
+  /** Window of the latest sent D-1 reminder, for example "09:00–12:00". */
+  timeWindow?: string;
 }
 export const DELIVERY_FOLLOW_UP_OUTCOMES = [
   'CONTACTED',

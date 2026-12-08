@@ -23,6 +23,30 @@ import {
   type DeliveryFeasibility,
 } from '../application/delivery-feasibility.port';
 
+/** Time window of the latest sent D-1 reminder of this appointment, as the notice stored it. */
+async function findSentTimeWindow(
+  client: Pick<Prisma.TransactionClient, 'fulfillment_events'>,
+  appointmentId: string,
+): Promise<string | undefined> {
+  const event = await client.fulfillment_events.findFirst({
+    where: {
+      appointment_id: appointmentId,
+      event_type: 'DELIVERY_REMINDER_D1',
+      processed_at: { not: null },
+    },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    select: { payload_json: true },
+  });
+  const payload = event?.payload_json;
+  return payload &&
+    typeof payload === 'object' &&
+    !Array.isArray(payload) &&
+    typeof payload.timeWindow === 'string' &&
+    payload.timeWindow.length > 0
+    ? payload.timeWindow
+    : undefined;
+}
+
 function toAppointment(row: appointments): DeliveryAppointment {
   const point = readDeliveryPoint(row.delivery_snapshot_json);
   if (!row.payment_deadline_at || !point) {
@@ -112,7 +136,14 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
       bookable && (latest.attempt_no === 2 || invitation)
         ? {
             id: latest.id,
-            amountDue: latest.adjustment_amount.toNumber(),
+            rebookReason:
+              latest.attempt_no === 2
+                ? ('CUSTOMER_REDELIVERY' as const)
+                : ('OPERATIONAL' as const),
+            amountDue:
+              latest.attempt_no === 2
+                ? latest.adjustment_amount.toNumber()
+                : undefined,
             address: readRedeliveryAddress(latest.address_snapshot_json),
           }
         : undefined;
@@ -141,6 +172,7 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
       appointment: appointment
         ? {
             ...toAppointment(appointment),
+            timeWindow: await findSentTimeWindow(this.prisma, appointment.id),
             ...(await this.describeCurrentEta(appointment.id, latest?.id)),
           }
         : undefined,
@@ -343,6 +375,12 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
       });
       if (!appointment)
         throw new ConflictException('The order has no scheduled delivery');
+      if (
+        input.expectedAppointmentId !== undefined &&
+        input.expectedAppointmentId !== appointment.id
+      )
+        throw new ConflictException(`APPOINTMENT_CHANGED:${appointment.id}`);
+      const timeWindow = await findSentTimeWindow(tx, appointment.id);
       const day = appointment.scheduled_date.toISOString().slice(0, 10);
       const closesAt = new Date(
         Date.parse(day + 'T20:00:00+07:00') - 86_400_000,
@@ -363,6 +401,7 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
             customerIdentityId: input.customerIdentityId,
             response: input.response,
             note: input.note ?? null,
+            timeWindow: timeWindow ?? null,
           },
         },
       });
@@ -476,7 +515,7 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
               },
             ],
           },
-          select: { id: true, adjustment_amount: true },
+          select: { id: true, adjustment_amount: true, attempt_no: true },
         });
         if (
           input.expectedRedeliveryId !== undefined &&
@@ -565,10 +604,17 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
               address: { ...input.address },
               recipientName: input.recipientName,
               recipientPhone: input.recipientPhone,
-              ...(redelivery && {
-                redeliveryId: redelivery.id,
-                redeliveryAmountDue: redelivery.adjustment_amount.toNumber(),
-              }),
+              // Only a customer-fault redelivery (attempt 2) is a paid redelivery.
+              // An operational rebook keeps the first attempt and the order's
+              // normal payment rule, so it carries no redelivery payment gate.
+              ...(redelivery &&
+                (redelivery.attempt_no === 2
+                  ? {
+                      redeliveryId: redelivery.id,
+                      redeliveryAmountDue:
+                        redelivery.adjustment_amount.toNumber(),
+                    }
+                  : { operationalRebookId: redelivery.id })),
             },
             created_by_customer_identity_id: input.customerIdentityId,
           },

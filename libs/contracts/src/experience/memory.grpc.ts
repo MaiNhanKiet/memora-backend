@@ -23,6 +23,10 @@ export const MEMORY_CONTENT_TYPES = [
 ] as const;
 export type MemoryContentType = (typeof MEMORY_CONTENT_TYPES)[number];
 
+export const MEMORY_CONTENT_INPUT_STATUSES = ['ACTIVE', 'HIDDEN'] as const;
+export type MemoryContentInputStatus =
+  (typeof MEMORY_CONTENT_INPUT_STATUSES)[number];
+
 export const ACCESS_GRANT_STATUSES = [
   'PENDING',
   'ACTIVE',
@@ -86,7 +90,8 @@ export interface MemoryCardDetailResponse {
   activationState?: MemoryActivationState;
 }
 
-export type MemoryActivationState = 'WAITING_HANDOVER' | 'ACTIVE' | 'FAILED';
+export type MemoryActivationState =
+  'WAITING_HANDOVER' | 'ACTIVATING' | 'ACTIVE' | 'FAILED';
 
 export interface ActivateCardRequest {
   actor: VerifiedActor;
@@ -212,6 +217,7 @@ export interface ContentItemInput {
   assetKey?: string;
   sortOrder: number;
   layoutJson?: string;
+  status?: MemoryContentInputStatus;
 }
 
 export interface UpdateCardContentsRequest {

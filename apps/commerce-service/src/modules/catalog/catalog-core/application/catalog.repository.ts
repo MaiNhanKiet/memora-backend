@@ -56,6 +56,14 @@ export interface FindGemstonesFilter {
   readonly status?: string;
 }
 
+/** One gallery image as stored in ring_templates.gallery_images (asset key only, never a URL). */
+export interface GalleryImageRecord {
+  readonly id: string;
+  readonly assetKey: string;
+  readonly sortOrder: number;
+  readonly isPrimary: boolean;
+}
+
 export interface RingTemplateRecord {
   readonly id: string;
   readonly code: string;
@@ -64,6 +72,7 @@ export interface RingTemplateRecord {
   readonly glbAssetKey: string;
   readonly stoneLayout: string;
   readonly designSupportedPersonalizationPackages: readonly string[];
+  readonly galleryImages: readonly GalleryImageRecord[];
   readonly status: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -77,6 +86,7 @@ export interface MaterialRecord {
   readonly purityPercent?: number;
   readonly color?: string;
   readonly status: string;
+  readonly updatedAt: Date;
 }
 
 export interface TemplateVariantRecord {
@@ -146,6 +156,8 @@ export interface UpdateTemplateInput {
   readonly stoneLayout?: string;
   readonly designSupportedPersonalizationPackages?: string[];
   readonly status?: string;
+  /** When set, the update only applies if the template still has this updated_at (checked under a row lock). */
+  readonly expectedUpdatedAt?: Date;
 }
 
 export interface CreateMaterialInput {
@@ -163,6 +175,8 @@ export interface UpdateMaterialInput {
   readonly purityPercent?: number;
   readonly color?: string;
   readonly status?: string;
+  /** When set, the update only applies if the material still has this updated_at. */
+  readonly expectedUpdatedAt?: Date;
 }
 
 export interface CreateVariantInput {
@@ -178,6 +192,8 @@ export interface CreateVariantInput {
   readonly maxSafeEngravingDepthMm: number;
   readonly status: string;
   readonly createdByUserId?: string;
+  /** When set, the create only applies if the parent template still has this updated_at. */
+  readonly expectedTemplateUpdatedAt?: Date;
 }
 
 export interface UpdateVariantInput {
@@ -192,6 +208,8 @@ export interface UpdateVariantInput {
   readonly status?: string;
   /** When set, the update only applies if the variant still has this updated_at. */
   readonly expectedUpdatedAt?: Date;
+  /** When set, the update only applies if the parent template still has this updated_at. */
+  readonly expectedTemplateUpdatedAt?: Date;
 }
 
 export interface CreateGemstoneOptionInput {
@@ -226,6 +244,15 @@ export interface CatalogRepository {
   updateTemplate(
     id: string,
     data: UpdateTemplateInput,
+  ): Promise<RingTemplateRecord>;
+  /**
+   * Replaces the whole gallery under a row lock. With expectedRevision it conflicts
+   * (GALLERY_CHANGED:<revision>) when the stored gallery changed.
+   */
+  replaceTemplateGallery(
+    id: string,
+    images: readonly GalleryImageRecord[],
+    expectedRevision?: string,
   ): Promise<RingTemplateRecord>;
   /**
    * Variants a customer can buy: variant ACTIVE, material ACTIVE and an ACTIVE
@@ -291,11 +318,17 @@ export interface CatalogRepository {
   ): Promise<
     (TemplateCompatibilityRecord & { option: GemstoneOptionRecord })[]
   >;
+  /** Revision of every (variant, group) option set, keyed `${variantId}:${groupId}`; counts options of any status. */
+  findCompatibilityRevisions(
+    variantIds: readonly string[],
+  ): Promise<Map<string, string>>;
+  /** Replaces the option set; with expectedRevision it conflicts (COMPATIBILITY_CHANGED) when the stored set changed. */
   updateCompatibilities(
     templateVariantId: string,
     gemstoneGroupId: string,
     gemstoneOptionIds: string[],
-  ): Promise<string[]>;
+    expectedRevision?: string,
+  ): Promise<{ gemstoneOptionIds: string[]; revision: string }>;
 
   findResizePolicies(filter: {
     templateVariantId?: string;

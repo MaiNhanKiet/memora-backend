@@ -38,7 +38,7 @@ export interface CartDraftRecord {
   readonly estimatedPriceAt?: Date;
   readonly status: string;
   readonly createdAt: Date;
-  readonly updatedAt?: Date;
+  readonly updatedAt: Date;
   readonly variant?: CartDraftVariantInfo;
 }
 
@@ -127,6 +127,7 @@ export interface CartRepository {
     actor: CartActor,
     selections: GemstoneSelectionItem[],
     expectedPrice?: number,
+    expectedSourceRevision?: string,
   ): Promise<CartDraftRecord>;
   updateDraft(
     draftId: string,

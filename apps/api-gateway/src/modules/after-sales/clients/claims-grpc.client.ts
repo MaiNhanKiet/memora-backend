@@ -156,6 +156,12 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
     );
   }
 
+  listWorkOrderOptions(request: ClaimActorRequest) {
+    return this.unary((metadata) =>
+      this.service.listClaimWorkOrderOptions(request, metadata),
+    );
+  }
+
   getTimeline(request: ClaimActorRequest) {
     return this.unary((metadata) =>
       this.service.getClaimTimeline(request, metadata),

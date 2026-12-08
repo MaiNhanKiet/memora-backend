@@ -44,6 +44,8 @@ import type {
   GetRingItemDetailsResponse,
   ListAdminOrdersRequest,
   ListAdminOrdersResponse,
+  ListAdminClaimQuotesRequest,
+  ListAdminClaimQuotesResponse,
   ListClaimQuotesRequest,
   ListClaimQuotesResponse,
   ListOrderPaymentsRequest,
@@ -339,6 +341,14 @@ export class OrderingGrpcClient
   ): Promise<ListClaimQuotesResponse> {
     return this.unary((metadata) =>
       this.orderingService.listClaimQuotes(request, metadata),
+    );
+  }
+
+  listAdminClaimQuotes(
+    request: ListAdminClaimQuotesRequest,
+  ): Promise<ListAdminClaimQuotesResponse> {
+    return this.unary((metadata) =>
+      this.orderingService.listAdminClaimQuotes(request, metadata),
     );
   }
 

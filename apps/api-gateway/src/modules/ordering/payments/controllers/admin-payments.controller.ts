@@ -13,7 +13,12 @@ import {
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
-import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiConsumes,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { RequirePermissions, Roles } from '@app/auth';
 import { PERMISSIONS } from '@app/contracts';
@@ -51,7 +56,11 @@ export class AdminPaymentsController {
   @Header('Cache-Control', 'private, no-store')
   @Get()
   @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
-  @ApiOperation({ summary: 'List sales and claim payment transactions' })
+  @ApiOperation({
+    summary: 'List sales and claim payment transactions',
+    description:
+      'Succeeded order payments also carry refundable (amount not yet covered by pending or succeeded refunds) and refundableByRingItem[] (remaining paid allocation per ring item, the same arithmetic the refund request validates).',
+  })
   async listPayments(
     @Query() query: ListAdminPaymentsQueryDto,
     @CurrentUser() user: AuthenticatedPrincipal,
@@ -90,6 +99,11 @@ export class AdminPaymentsController {
   @ApiOperation({
     summary:
       'Attach private bank transfer evidence to a claim or order cancellation refund',
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'EVIDENCE_EXISTS:<currentRequestId> when evidence already exists and expectedEvidenceRequestId is missing or stale. The response evidenceRequestId (and settlementEvidenceRequestId in the payment list) is the current evidence request id.',
   })
   recordEvidence(
     @Param('refundTransactionId', ParseUUIDPipe) refundTransactionId: string,

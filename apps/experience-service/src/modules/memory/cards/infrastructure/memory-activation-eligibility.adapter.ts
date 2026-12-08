@@ -94,7 +94,9 @@ export class GrpcMemoryActivationEligibility implements MemoryActivationEligibil
     return ring.memoryEligible === true ? order.ownerIdentityId : undefined;
   }
 
-  async isHandoverCompleted(ringItemId: string): Promise<boolean> {
+  async getHandoverCompletion(
+    ringItemId: string,
+  ): Promise<{ completed: boolean; completedAt?: Date }> {
     if (!this.operations.isConfigured) {
       throw new ServiceUnavailableException(
         'Memory activation checks are unavailable',
@@ -109,7 +111,15 @@ export class GrpcMemoryActivationEligibility implements MemoryActivationEligibil
         )
         .pipe(timeout(ACTIVATION_RPC_TIMEOUT_MS)),
     );
-    return proof.completed === true;
+    const completedAt =
+      proof.completedAt === undefined ? undefined : new Date(proof.completedAt);
+    return {
+      completed: proof.completed === true,
+      completedAt:
+        completedAt && Number.isFinite(completedAt.getTime())
+          ? completedAt
+          : undefined,
+    };
   }
 
   async isEligible(ringItemId: string, actor: VerifiedActor): Promise<boolean> {

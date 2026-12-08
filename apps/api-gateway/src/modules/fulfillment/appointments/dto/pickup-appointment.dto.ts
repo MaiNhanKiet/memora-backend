@@ -95,6 +95,12 @@ export class DeliveryAppointmentDto extends PickupAppointmentDto {
   @ApiPropertyOptional({ format: 'date-time' })
   etaUpdatedAt?: string;
 
+  @ApiPropertyOptional({
+    example: '09:00–12:00',
+    description: 'Window of the latest sent D-1 reminder',
+  })
+  timeWindow?: string;
+
   @ApiProperty({ format: 'date-time' })
   paymentDeadlineAt!: string;
 
@@ -218,6 +224,15 @@ export class RespondDeliveryWindowDto {
   @ApiProperty({ enum: ['OK', 'NOT_AVAILABLE'] })
   @IsIn(['OK', 'NOT_AVAILABLE'])
   response!: 'OK' | 'NOT_AVAILABLE';
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'The delivery appointment the customer saw. A different current appointment returns 409 APPOINTMENT_CHANGED:<currentId>',
+  })
+  @IsOptional()
+  @IsUUID()
+  expectedAppointmentId?: string;
 
   @ApiPropertyOptional({ maxLength: 500 })
   @IsOptional()

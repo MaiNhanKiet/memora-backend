@@ -788,6 +788,96 @@ describe('Quote & Payment UseCases', () => {
       );
     });
 
+    it('recovers an orphan PayOS link after a crash before the link was saved', async () => {
+      const orphan = { ...transaction, id: 'orphan-attempt' };
+      const fresh = {
+        ...transaction,
+        id: 'fresh-attempt',
+        providerOrderCode: 123457n,
+      };
+      mockRepository.beginClaimPaymentAttempt
+        .mockResolvedValueOnce({
+          created: false,
+          reusable: true,
+          transaction: orphan,
+        })
+        .mockResolvedValueOnce({
+          created: true,
+          reusable: true,
+          quoteNo: 'SERVICE-1',
+          transaction: fresh,
+        });
+      const providerPayment = {
+        id: 'orphan-provider-link',
+        orderCode: 123456,
+        amount: 100000,
+        amountPaid: 0,
+        amountRemaining: 100000,
+      };
+      mockPayosGateway.getPaymentInformation.mockResolvedValue({
+        ...providerPayment,
+        status: 'PENDING',
+      });
+      mockPayosGateway.cancelPaymentLink.mockResolvedValue({
+        ...providerPayment,
+        status: 'CANCELLED',
+      });
+      mockPayosGateway.createPaymentLink.mockResolvedValue({
+        orderCode: 123457,
+        amount: 100000,
+        currency: 'VND',
+        paymentLinkId: 'fresh-provider-link',
+        checkoutUrl: 'https://pay.example/fresh',
+        qrCode: 'qr',
+      });
+      mockRepository.saveOrderPaymentLink.mockResolvedValue({
+        transaction: { ...fresh, metadataJson: {} },
+        supersededQuote: false,
+      });
+      await expect(
+        createClaimPaymentLinkUseCase.execute({
+          actor,
+          claimId,
+          expectedQuoteId: claimQuoteId,
+        }),
+      ).resolves.toMatchObject({
+        transactionId: 'fresh-attempt',
+        orderCode: 123457,
+      });
+      expect(mockPayosGateway.cancelPaymentLink).toHaveBeenCalledWith(123456);
+      expect(mockRepository.closeClaimPaymentAttempt).toHaveBeenCalledWith(
+        'orphan-attempt',
+        'CANCELLED',
+      );
+      expect(mockRepository.beginClaimPaymentAttempt).toHaveBeenCalledTimes(2);
+      expect(mockPayosGateway.createPaymentLink).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not recover a partially paid or mismatched pending link', async () => {
+      mockRepository.beginClaimPaymentAttempt.mockResolvedValue({
+        created: false,
+        reusable: true,
+        transaction,
+      });
+      mockPayosGateway.getPaymentInformation.mockResolvedValue({
+        id: 'orphan-provider-link',
+        orderCode: 123456,
+        amount: 100000,
+        amountPaid: 50000,
+        amountRemaining: 50000,
+        status: 'PENDING',
+      });
+      await expect(
+        createClaimPaymentLinkUseCase.execute({
+          actor,
+          claimId,
+          expectedQuoteId: claimQuoteId,
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(mockPayosGateway.cancelPaymentLink).not.toHaveBeenCalled();
+      expect(mockRepository.closeClaimPaymentAttempt).not.toHaveBeenCalled();
+    });
+
     it('holds the reserved code after an indeterminate provider response', async () => {
       mockRepository.beginClaimPaymentAttempt.mockResolvedValue({
         created: false,

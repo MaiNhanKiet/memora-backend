@@ -1,5 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsOptional, IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsArray, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+
+function trimText({ value }: { value: unknown }): unknown {
+  return typeof value === 'string' ? value.trim() : value;
+}
 
 export class UpdateTemplateBodyDto {
   @ApiPropertyOptional({
@@ -23,7 +28,9 @@ export class UpdateTemplateBodyDto {
     example: 'models/rings/solitaire-classic-v2.glb',
   })
   @IsOptional()
+  @Transform(trimText)
   @IsString()
+  @IsNotEmpty()
   glbAssetKey?: string;
 
   @ApiPropertyOptional({

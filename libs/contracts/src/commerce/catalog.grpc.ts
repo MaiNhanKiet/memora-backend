@@ -34,6 +34,17 @@ export interface TemplateResponse {
   updatedAt: string;
   /** Admin detail only: variants of every status. */
   variants?: TemplateVariantResponse[];
+  /** Gallery sorted by sortOrder; url = CDN base + asset key. */
+  galleryImages: TemplateGalleryImage[];
+  /** Short sha256 of the stored gallery; send it back as expectedRevision. */
+  galleryRevision: string;
+}
+
+export interface TemplateGalleryImage {
+  id: string;
+  url: string;
+  sortOrder: number;
+  isPrimary: boolean;
 }
 
 export interface ListTemplatesResponse {
@@ -73,6 +84,7 @@ export interface MaterialResponse {
   status: string;
   color?: string;
   purityPercent?: number;
+  updatedAt: string;
 }
 
 export interface ListMaterialsResponse {
@@ -206,6 +218,7 @@ export interface VariantSlotOptions {
   slotId: string;
   slotNumber: number;
   gemstoneOptionIds: string[];
+  revision: string;
 }
 
 // -----------------------------------------------------------------------------
@@ -367,6 +380,42 @@ export interface UpdateTemplateRequest {
 
 export interface PublishTemplateRequest {
   templateId: string;
+  /** Template updatedAt (ISO) as last read; mismatch -> 409 TEMPLATE_CHANGED. */
+  expectedUpdatedAt?: string;
+}
+
+export interface TemplateGalleryUploadFile {
+  contentType: string;
+  sizeBytes: number;
+}
+
+export interface CreateTemplateGalleryUploadUrlsRequest {
+  templateId: string;
+  files: TemplateGalleryUploadFile[];
+}
+
+export interface TemplateGalleryUploadUrl {
+  assetKey: string;
+  uploadUrl: string;
+  expiresInSeconds: number;
+  contentType: string;
+}
+
+export interface CreateTemplateGalleryUploadUrlsResponse {
+  data: TemplateGalleryUploadUrl[];
+}
+
+export interface TemplateGalleryImageInput {
+  id?: string;
+  assetKey: string;
+  sortOrder: number;
+  isPrimary: boolean;
+}
+
+export interface ReplaceTemplateGalleryRequest {
+  templateId: string;
+  expectedRevision?: string;
+  images: TemplateGalleryImageInput[];
 }
 
 export interface ArchiveTemplateRequest {
@@ -388,6 +437,7 @@ export interface UpdateMaterialRequest {
   purityPercent?: number;
   color?: string;
   status?: string;
+  expectedUpdatedAt?: string;
 }
 
 export interface CreateVariantRequest {
@@ -402,6 +452,7 @@ export interface CreateVariantRequest {
   minRemainingWallThicknessMm: number;
   maxSafeEngravingDepthMm: number;
   createdByUserId?: string;
+  expectedTemplateUpdatedAt?: string;
 }
 
 export interface UpdateVariantRequest {
@@ -416,6 +467,7 @@ export interface UpdateVariantRequest {
   maxSafeEngravingDepthMm?: number;
   status?: string;
   expectedUpdatedAt?: string;
+  expectedTemplateUpdatedAt?: string;
 }
 
 export interface CreateGemstoneOptionRequest {
@@ -434,6 +486,7 @@ export interface UpdateCompatibilitiesRequest {
   templateVariantId: string;
   gemstoneGroupId: string;
   gemstoneOptionIds: string[];
+  expectedRevision?: string;
 }
 
 export interface UpdateCompatibilitiesResponse {
@@ -441,6 +494,7 @@ export interface UpdateCompatibilitiesResponse {
   gemstoneGroupId: string;
   allowedOptionIds: string[];
   updatedCount: number;
+  revision: string;
 }
 
 export interface GetResizePoliciesRequest {
@@ -556,6 +610,14 @@ export interface CatalogServiceClient {
     request: ArchiveTemplateRequest,
     metadata?: Metadata,
   ): Observable<TemplateResponse>;
+  createTemplateGalleryUploadUrls(
+    request: CreateTemplateGalleryUploadUrlsRequest,
+    metadata?: Metadata,
+  ): Observable<CreateTemplateGalleryUploadUrlsResponse>;
+  replaceTemplateGallery(
+    request: ReplaceTemplateGalleryRequest,
+    metadata?: Metadata,
+  ): Observable<TemplateResponse>;
   createMaterial(
     request: CreateMaterialRequest,
     metadata?: Metadata,
@@ -630,6 +692,12 @@ export interface CatalogServiceHandler {
   updateTemplate(request: UpdateTemplateRequest): Promise<TemplateResponse>;
   publishTemplate(request: PublishTemplateRequest): Promise<TemplateResponse>;
   archiveTemplate(request: ArchiveTemplateRequest): Promise<TemplateResponse>;
+  createTemplateGalleryUploadUrls(
+    request: CreateTemplateGalleryUploadUrlsRequest,
+  ): Promise<CreateTemplateGalleryUploadUrlsResponse>;
+  replaceTemplateGallery(
+    request: ReplaceTemplateGalleryRequest,
+  ): Promise<TemplateResponse>;
   createMaterial(request: CreateMaterialRequest): Promise<MaterialResponse>;
   updateMaterial(request: UpdateMaterialRequest): Promise<MaterialResponse>;
   createVariant(

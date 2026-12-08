@@ -55,6 +55,7 @@ export interface CreateWorkOrderRequest {
   claimId?: string;
   requestId?: string;
   expectedRouteVersion?: number;
+  expectedPlanFingerprint?: string;
 }
 
 /** G08.1a. Read-only preview of CreateWorkOrder. */
@@ -92,6 +93,7 @@ export interface WorkOrderPreview {
   shortages: PreviewMaterialShortage[];
   certifiedReady: boolean;
   existingWorkOrderId?: string;
+  planFingerprint: string;
 }
 
 export interface AssignWorkOrderRequest {

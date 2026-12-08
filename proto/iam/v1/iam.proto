@@ -27,6 +27,8 @@ service IamService {
   rpc StartGoogleLink (StartGoogleLinkRequest) returns (StartGoogleLinkResponse);
   rpc CompleteGoogleLink (CompleteGoogleLinkRequest) returns (CompleteGoogleLinkResponse);
   rpc ConfirmGoogleLink (ConfirmGoogleLinkRequest) returns (UserResponse);
+  rpc SaveGoogleLinkOAuthState (SaveGoogleLinkOAuthStateRequest) returns (SaveGoogleLinkOAuthStateResponse);
+  rpc ConsumeGoogleLinkOAuthState (ConsumeGoogleLinkOAuthStateRequest) returns (ConsumeGoogleLinkOAuthStateResponse);
   rpc UnlinkGoogleAccount (UnlinkGoogleAccountRequest) returns (UserResponse);
 
   rpc GetCurrentUser (GetCurrentUserRequest) returns (UserResponse);
@@ -205,6 +207,25 @@ message CompleteGoogleLinkResponse {
 message ConfirmGoogleLinkRequest {
   string access_credential = 1;
   string confirmation_id = 2;
+}
+
+message SaveGoogleLinkOAuthStateRequest {
+  string access_credential = 1;
+  string intent_id = 2;
+  string state = 3;
+  string code_verifier = 4;
+  int32 ttl_seconds = 5;
+}
+
+message SaveGoogleLinkOAuthStateResponse {}
+
+message ConsumeGoogleLinkOAuthStateRequest {
+  string state = 1;
+}
+
+message ConsumeGoogleLinkOAuthStateResponse {
+  string intent_id = 1;
+  string code_verifier = 2;
 }
 
 message UnlinkGoogleAccountRequest {
@@ -418,6 +439,7 @@ message GrantRolePermissionRequest {
 message RevokeRolePermissionRequest {
   string role_code = 1;
   string permission_code = 2;
+  string revoked_by_user_id = 3;
 }
 
 message RolePermissionGrantResponse {

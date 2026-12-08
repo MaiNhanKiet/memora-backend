@@ -1,5 +1,6 @@
 import type { OrderCancellationSummary } from '@app/contracts';
 import type { RingItemSummary } from '@app/contracts';
+import type { RingItemVersionContent } from './ring-item-version-revision';
 import type { FinalQuoteMaintenancePlan } from '../domain/final-quote-maintenance-plan';
 
 export const ORDERING_REPOSITORY = Symbol('ORDERING_REPOSITORY');
@@ -113,6 +114,8 @@ export interface OrderingQuoteSummaryRecord {
   readonly currency: string;
   readonly status: string;
   readonly validUntil?: Date;
+  /** When the customer accepted (confirmed) this quote; absent until then. */
+  readonly acceptedAt?: Date;
 }
 
 export interface OrderingListItemRecord {
@@ -250,6 +253,15 @@ export interface OrderingQuoteRecord {
   readonly items: readonly OrderingQuoteItemRecord[];
 }
 
+export interface OrderingClaimQuotePaymentRecord {
+  readonly quoteId: string;
+  /** UNPAID | PENDING | PAID | REFUNDED */
+  readonly paymentStatus: string;
+  readonly paidAmount: number;
+  readonly refundedAmount: number;
+  readonly pendingAmount: number;
+}
+
 export interface OrderingPersonalizationContextRecord {
   readonly id: string;
   readonly ownerCustomerIdentityId: string;
@@ -379,6 +391,9 @@ export interface OrderingRepository {
     | {
         id: string;
         status: string;
+        targetSize: number;
+        memoryEnabled: boolean;
+        changeReason?: string;
       }
     | undefined
   >;
@@ -392,11 +407,13 @@ export interface OrderingRepository {
       changeReason?: string;
       memoryEnabled?: boolean;
     },
+    expectedContent?: RingItemVersionContent,
   ): Promise<{
     id: string;
     versionNo: number;
     status: string;
     targetSize: number;
+    memoryEnabled: boolean;
     changeReason?: string;
     createdAt: Date;
   }>;
@@ -502,6 +519,10 @@ export interface OrderingRepository {
     };
   }): Promise<OrderingPaymentTransactionRecord | undefined>;
   findClaimQuotes(claimId: string): Promise<OrderingQuoteRecord[]>;
+  /** Payment status per service quote of a claim (staff read). */
+  findClaimQuotePayments(
+    claimId: string,
+  ): Promise<readonly OrderingClaimQuotePaymentRecord[]>;
   findClaimQuoteById(
     claimId: string,
     quoteId: string,

@@ -6,6 +6,10 @@ import type {
   OrderingRingItemVersionRecord,
   RingItemReviewTransitionInput,
 } from '../application/ordering.repository';
+import {
+  computeRingItemVersionRevision,
+  type RingItemVersionContent,
+} from '../application/ring-item-version-revision';
 import { toGemstoneDetailRecords } from './prisma-ordering.mappers';
 
 export class PrismaOrderingRingItemsDelegate {
@@ -182,7 +186,16 @@ export class PrismaOrderingRingItemsDelegate {
     ringItemId: string,
     actorId: string,
     guestEmail?: string,
-  ): Promise<{ id: string; status: string } | undefined> {
+  ): Promise<
+    | {
+        id: string;
+        status: string;
+        targetSize: number;
+        memoryEnabled: boolean;
+        changeReason?: string;
+      }
+    | undefined
+  > {
     const order = await this.prisma.orders.findFirst({
       where: {
         id: orderId,
@@ -200,19 +213,30 @@ export class PrismaOrderingRingItemsDelegate {
       where: { id: ringItemId, order_id: orderId },
       include: {
         ring_item_versions_ring_items_current_version_idToring_item_versions: {
-          select: { id: true, status: true },
+          select: {
+            id: true,
+            status: true,
+            target_size: true,
+            memory_enabled: true,
+            change_reason: true,
+          },
         },
       },
     });
 
-    if (!ringItem || !ringItem.current_version_id) {
+    const current =
+      ringItem?.ring_item_versions_ring_items_current_version_idToring_item_versions;
+    if (!ringItem || !ringItem.current_version_id || !current) {
       return undefined;
     }
 
-    return (
-      ringItem.ring_item_versions_ring_items_current_version_idToring_item_versions ??
-      undefined
-    );
+    return {
+      id: current.id,
+      status: current.status,
+      targetSize: Number(current.target_size),
+      memoryEnabled: current.memory_enabled,
+      changeReason: current.change_reason ?? undefined,
+    };
   }
 
   async applyRingItemReviewTransition(input: RingItemReviewTransitionInput) {
@@ -284,11 +308,13 @@ export class PrismaOrderingRingItemsDelegate {
       changeReason?: string;
       memoryEnabled?: boolean;
     },
+    expectedContent?: RingItemVersionContent,
   ): Promise<{
     id: string;
     versionNo: number;
     status: string;
     targetSize: number;
+    memoryEnabled: boolean;
     changeReason?: string;
     createdAt: Date;
   }> {
@@ -311,10 +337,32 @@ export class PrismaOrderingRingItemsDelegate {
         ring_items_ring_items_current_version_idToring_item_versions: {
           some: {},
         },
+        // Atomic content guard: the row must still hold the content the caller saw.
+        ...(expectedContent
+          ? {
+              target_size: new Prisma.Decimal(expectedContent.targetSize),
+              memory_enabled: expectedContent.memoryEnabled,
+              change_reason: expectedContent.changeReason ?? null,
+            }
+          : {}),
       },
       data: updateData,
     });
     if (!updated) {
+      if (expectedContent) {
+        const row = await this.prisma.ring_item_versions.findUnique({
+          where: { id: versionId },
+        });
+        if (row && row.status === 'DRAFT') {
+          throw new ConflictException(
+            `VERSION_CONTENT_CHANGED:${computeRingItemVersionRevision({
+              targetSize: Number(row.target_size),
+              memoryEnabled: row.memory_enabled,
+              changeReason: row.change_reason,
+            })}`,
+          );
+        }
+      }
       throw new ConflictException(
         'The current ring item version is no longer editable',
       );
@@ -325,6 +373,7 @@ export class PrismaOrderingRingItemsDelegate {
       versionNo: updated.version_no,
       status: updated.status,
       targetSize: Number(updated.target_size),
+      memoryEnabled: updated.memory_enabled,
       changeReason: updated.change_reason ?? undefined,
       createdAt: updated.created_at,
     };

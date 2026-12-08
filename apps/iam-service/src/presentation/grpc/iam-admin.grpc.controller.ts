@@ -162,6 +162,7 @@ export class IamAdminGrpcController {
     return this.catalog.revokeRolePermission({
       roleCode: requireRoleCode(request.roleCode),
       permissionCode: requirePermissionCode(request.permissionCode),
+      revokedByUserId: requireUserId(request.revokedByUserId),
     });
   }
 

@@ -3,6 +3,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import {
+  compatibilityRevision,
+  galleryRevision,
+} from '../application/catalog.mapper';
 import { Prisma } from '../../../../../generated/prisma/client';
 import type {
   gemstone_options,
@@ -21,6 +25,7 @@ import type {
   CreateTemplateInput,
   CreateVariantInput,
   FindGemstonesFilter,
+  GalleryImageRecord,
   FindTemplatesFilter,
   GemstoneOptionRecord,
   GemstoneSlotRecord,
@@ -38,6 +43,29 @@ import type {
 } from '../application/catalog.repository';
 import type { EngravingTemplateRow } from '../application/engraving-spec';
 
+function parseGallery(value: unknown): GalleryImageRecord[] {
+  if (!Array.isArray(value)) return [];
+  const images: GalleryImageRecord[] = [];
+  for (const item of value as unknown[]) {
+    if (typeof item !== 'object' || item === null) continue;
+    const e = item as Record<string, unknown>;
+    if (
+      typeof e.id === 'string' &&
+      typeof e.asset_key === 'string' &&
+      typeof e.sort_order === 'number' &&
+      typeof e.is_primary === 'boolean'
+    ) {
+      images.push({
+        id: e.id,
+        assetKey: e.asset_key,
+        sortOrder: e.sort_order,
+        isPrimary: e.is_primary,
+      });
+    }
+  }
+  return images;
+}
+
 function toTemplateRecord(row: ring_templates): RingTemplateRecord {
   return {
     id: row.id,
@@ -48,6 +76,7 @@ function toTemplateRecord(row: ring_templates): RingTemplateRecord {
     stoneLayout: row.stone_layout,
     designSupportedPersonalizationPackages:
       row.design_supported_personalization_packages ?? [],
+    galleryImages: parseGallery(row.gallery_images),
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -63,6 +92,7 @@ function toMaterialRecord(row: materials): MaterialRecord {
     purityPercent: row.purity_percent ? Number(row.purity_percent) : undefined,
     color: row.color ?? undefined,
     status: row.status,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -206,11 +236,59 @@ export class PrismaCatalogRepository implements CatalogRepository {
           }
         : {}),
       ...(data.status !== undefined ? { status: data.status } : {}),
+      // No DB trigger maintains updated_at; expectedTemplateUpdatedAt relies on it.
+      updated_at: new Date(),
     };
+
+    if (data.expectedUpdatedAt) {
+      const expected = data.expectedUpdatedAt;
+      const row = await this.prisma.$transaction(async (tx) => {
+        await this.assertTemplateWritable(tx, id, expected, false);
+        return tx.ring_templates.update({ where: { id }, data: updateData });
+      });
+      return toTemplateRecord(row);
+    }
 
     const row = await this.prisma.ring_templates.update({
       where: { id },
       data: updateData,
+    });
+    return toTemplateRecord(row);
+  }
+
+  async replaceTemplateGallery(
+    id: string,
+    images: readonly GalleryImageRecord[],
+    expectedRevision?: string,
+  ): Promise<RingTemplateRecord> {
+    const row = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM catalog.ring_templates WHERE id = ${id}::uuid FOR UPDATE`;
+      const current = await tx.ring_templates.findUnique({
+        where: { id },
+        select: { status: true, gallery_images: true },
+      });
+      if (!current) throw new NotFoundException(`Template '${id}' not found`);
+      if (current.status === 'ARCHIVED') {
+        throw new ConflictException('TEMPLATE_ARCHIVED');
+      }
+      const storedRevision = galleryRevision(
+        parseGallery(current.gallery_images),
+      );
+      if (expectedRevision && expectedRevision !== storedRevision) {
+        throw new ConflictException(`GALLERY_CHANGED:${storedRevision}`);
+      }
+      return tx.ring_templates.update({
+        where: { id },
+        data: {
+          gallery_images: images.map((image) => ({
+            id: image.id,
+            asset_key: image.assetKey,
+            sort_order: image.sortOrder,
+            is_primary: image.isPrimary,
+          })),
+          updated_at: new Date(),
+        },
+      });
     });
     return toTemplateRecord(row);
   }
@@ -284,9 +362,25 @@ export class PrismaCatalogRepository implements CatalogRepository {
       ...(data.status !== undefined ? { status: data.status } : {}),
     };
 
-    const row = await this.prisma.materials.update({
-      where: { id },
-      data: updateData,
+    const row = await this.prisma.$transaction(async (tx) => {
+      if (data.expectedUpdatedAt) {
+        // Lock the material so the check and the write cannot interleave with another editor.
+        await tx.$queryRaw`SELECT id FROM catalog.materials WHERE id = ${id}::uuid FOR UPDATE`;
+        const current = await tx.materials.findUnique({
+          where: { id },
+          select: { updated_at: true },
+        });
+        if (!current) throw new NotFoundException(`Material '${id}' not found`);
+        if (current.updated_at.getTime() !== data.expectedUpdatedAt.getTime()) {
+          throw new ConflictException(
+            `MATERIAL_CHANGED:${current.updated_at.toISOString()}`,
+          );
+        }
+      }
+      return tx.materials.update({
+        where: { id },
+        data: { ...updateData, updated_at: new Date() },
+      });
     });
     return toMaterialRecord(row);
   }
@@ -349,31 +443,42 @@ export class PrismaCatalogRepository implements CatalogRepository {
   async createVariant(
     data: CreateVariantInput,
   ): Promise<TemplateVariantRecord> {
-    const row = await this.prisma.template_variants.create({
-      data: {
-        ring_templates: { connect: { id: data.ringTemplateId } },
-        materials: { connect: { id: data.materialId } },
-        standard_size: new Prisma.Decimal(data.standardSize),
-        max_up_delta:
-          data.maxUpDelta !== undefined
-            ? new Prisma.Decimal(data.maxUpDelta)
-            : undefined,
-        max_down_delta:
-          data.maxDownDelta !== undefined
-            ? new Prisma.Decimal(data.maxDownDelta)
-            : undefined,
-        resize_method: data.resizeMethod,
-        added_metal_allowed: data.addedMetalAllowed,
-        local_wall_thickness_mm: new Prisma.Decimal(data.localWallThicknessMm),
-        min_remaining_wall_thickness_mm: new Prisma.Decimal(
-          data.minRemainingWallThicknessMm,
-        ),
-        max_safe_engraving_depth_mm: new Prisma.Decimal(
-          data.maxSafeEngravingDepthMm,
-        ),
-        status: data.status,
-        created_by_user_id: data.createdByUserId,
-      },
+    const row = await this.prisma.$transaction(async (tx) => {
+      // Lock the parent template so a concurrent archive/edit cannot slip between check and insert.
+      await this.assertTemplateWritable(
+        tx,
+        data.ringTemplateId,
+        data.expectedTemplateUpdatedAt,
+        true,
+      );
+      return tx.template_variants.create({
+        data: {
+          ring_templates: { connect: { id: data.ringTemplateId } },
+          materials: { connect: { id: data.materialId } },
+          standard_size: new Prisma.Decimal(data.standardSize),
+          max_up_delta:
+            data.maxUpDelta !== undefined
+              ? new Prisma.Decimal(data.maxUpDelta)
+              : undefined,
+          max_down_delta:
+            data.maxDownDelta !== undefined
+              ? new Prisma.Decimal(data.maxDownDelta)
+              : undefined,
+          resize_method: data.resizeMethod,
+          added_metal_allowed: data.addedMetalAllowed,
+          local_wall_thickness_mm: new Prisma.Decimal(
+            data.localWallThicknessMm,
+          ),
+          min_remaining_wall_thickness_mm: new Prisma.Decimal(
+            data.minRemainingWallThicknessMm,
+          ),
+          max_safe_engraving_depth_mm: new Prisma.Decimal(
+            data.maxSafeEngravingDepthMm,
+          ),
+          status: data.status,
+          created_by_user_id: data.createdByUserId,
+        },
+      });
     });
     return toVariantRecord(row);
   }
@@ -423,6 +528,19 @@ export class PrismaCatalogRepository implements CatalogRepository {
     };
 
     const row = await this.prisma.$transaction(async (tx) => {
+      if (data.expectedTemplateUpdatedAt) {
+        const owner = await tx.template_variants.findUnique({
+          where: { id },
+          select: { ring_template_id: true },
+        });
+        if (!owner) throw new NotFoundException(`Variant '${id}' not found`);
+        await this.assertTemplateWritable(
+          tx,
+          owner.ring_template_id,
+          data.expectedTemplateUpdatedAt,
+          false,
+        );
+      }
       if (data.expectedUpdatedAt) {
         // Lock the variant so the check and the write cannot interleave with another editor.
         await tx.$queryRaw`SELECT id FROM catalog.template_variants WHERE id = ${id}::uuid FOR UPDATE`;
@@ -553,12 +671,86 @@ export class PrismaCatalogRepository implements CatalogRepository {
     }));
   }
 
+  /**
+   * Locks the parent template row and verifies it is writable: not ARCHIVED when
+   * rejectArchived, and (when given) still at the updated_at the editor saw.
+   */
+  private async assertTemplateWritable(
+    tx: Prisma.TransactionClient,
+    templateId: string,
+    expectedUpdatedAt: Date | undefined,
+    rejectArchived: boolean,
+  ): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM catalog.ring_templates WHERE id = ${templateId}::uuid FOR UPDATE`;
+    const template = await tx.ring_templates.findUnique({
+      where: { id: templateId },
+      select: { status: true, updated_at: true },
+    });
+    if (!template) {
+      throw new NotFoundException(`Template '${templateId}' not found`);
+    }
+    if (rejectArchived && template.status === 'ARCHIVED') {
+      throw new ConflictException('TEMPLATE_ARCHIVED');
+    }
+    if (
+      expectedUpdatedAt &&
+      template.updated_at.getTime() !== expectedUpdatedAt.getTime()
+    ) {
+      throw new ConflictException(
+        `TEMPLATE_CHANGED:${template.updated_at.toISOString()}`,
+      );
+    }
+  }
+
+  async findCompatibilityRevisions(
+    variantIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    const rows = await this.prisma.template_compatibilities.findMany({
+      where: { template_variant_id: { in: [...variantIds] } },
+      select: {
+        template_variant_id: true,
+        gemstone_group_id: true,
+        gemstone_option_id: true,
+      },
+    });
+    const sets = new Map<string, string[]>();
+    for (const r of rows) {
+      const key = `${r.template_variant_id}:${r.gemstone_group_id}`;
+      const ids = sets.get(key) ?? [];
+      ids.push(r.gemstone_option_id);
+      sets.set(key, ids);
+    }
+    return new Map(
+      [...sets].map(([key, ids]) => [key, compatibilityRevision(ids)]),
+    );
+  }
+
   async updateCompatibilities(
     templateVariantId: string,
     gemstoneGroupId: string,
     gemstoneOptionIds: string[],
-  ): Promise<string[]> {
+    expectedRevision?: string,
+  ): Promise<{ gemstoneOptionIds: string[]; revision: string }> {
     return this.prisma.$transaction(async (tx) => {
+      if (expectedRevision) {
+        // Serialise editors of the same (variant, group) before comparing.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${templateVariantId}:${gemstoneGroupId}`}, 0))`;
+        const current = await tx.template_compatibilities.findMany({
+          where: {
+            template_variant_id: templateVariantId,
+            gemstone_group_id: gemstoneGroupId,
+          },
+          select: { gemstone_option_id: true },
+        });
+        const currentRevision = compatibilityRevision(
+          current.map((r) => r.gemstone_option_id),
+        );
+        if (currentRevision !== expectedRevision) {
+          throw new ConflictException(
+            `COMPATIBILITY_CHANGED:${currentRevision}`,
+          );
+        }
+      }
       await tx.template_compatibilities.deleteMany({
         where: {
           template_variant_id: templateVariantId,
@@ -576,7 +768,10 @@ export class PrismaCatalogRepository implements CatalogRepository {
         });
       }
 
-      return gemstoneOptionIds;
+      return {
+        gemstoneOptionIds,
+        revision: compatibilityRevision(gemstoneOptionIds),
+      };
     });
   }
 

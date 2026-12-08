@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsNotEmpty,
   IsOptional,
@@ -30,6 +31,18 @@ export class RefundSettlementEvidenceDto {
   @IsNotEmpty()
   @MaxLength(150)
   transferReference!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Required to replace evidence that already exists: the evidenceRequestId currently on the refund. Otherwise the response is 409 with message EVIDENCE_EXISTS:<currentRequestId>. The replaced evidence is kept in the refund settlement history. Omitted on a first submission.',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    value === '' ? undefined : value,
+  )
+  @IsOptional()
+  @IsUUID()
+  expectedEvidenceRequestId?: string;
 }
 export class ConfirmRefundSettlementDto {
   @ApiProperty({ format: 'uuid' })
