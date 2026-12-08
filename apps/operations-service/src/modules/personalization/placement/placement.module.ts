@@ -14,6 +14,7 @@ import {
 } from './application/design-review.use-cases';
 import { ENGRAVING_ASSET_PORT } from './application/engraving-asset.port';
 import { EngravingAssetService } from './application/engraving-asset.service';
+import { PlacementPreviewService } from './application/placement-preview.service';
 import { PlacementSupport } from './application/placement-support';
 import { RingWavecodeService } from './application/ring-wavecode.service';
 import { PLACEMENT_REPOSITORY } from './application/placement.repository';
@@ -31,6 +32,7 @@ import { PlacementGrpcController } from './presentation/placement.grpc.controlle
   controllers: [PlacementGrpcController, DesignReviewGrpcController],
   providers: [
     PlacementSupport,
+    PlacementPreviewService,
     RingWavecodeService,
     GetPlacementUseCase,
     ValidatePlacementUseCase,

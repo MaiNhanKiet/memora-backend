@@ -17,6 +17,14 @@ export interface DeviceOutboxMessage {
   readonly createdAt: Date;
 }
 
+/** A `commands` row of a session: the command log used for idempotency and `pendingCommand`. */
+export interface SessionCommandRecord {
+  readonly sessionId: string;
+  readonly seq: bigint;
+  readonly payload: unknown;
+  readonly createdAt: Date;
+}
+
 /**
  * Durable device-bound queue for the USB bridge (PERSO-046), the equivalent of MQTT QoS 1
  * with clean=false. For one device, `seq` order is the commit order.
@@ -31,6 +39,14 @@ export interface CaptureDeviceOutbox {
   ): Promise<DeviceOutboxMessage[]>;
   /** Highest seq of the device, or 0 when it has none. */
   latestSeq(deviceCode: string): Promise<bigint>;
+  /** `commands` rows (start / next / end) of the sessions, ascending by seq. */
+  listCommandsForSessions(
+    sessionIds: readonly string[],
+  ): Promise<SessionCommandRecord[]>;
+  /** The oldest `commands` row whose payload carries this requestId. */
+  findCommandByRequestId(
+    requestId: string,
+  ): Promise<SessionCommandRecord | undefined>;
   /** Deletes messages created before `cutoff`; returns how many. */
   deleteCreatedBefore(cutoff: Date): Promise<number>;
 }

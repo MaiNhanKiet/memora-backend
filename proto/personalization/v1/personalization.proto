@@ -293,6 +293,20 @@ message CaptureSession {
   // Set only by NextCaptureAttempt: false when the `next` command could not be
   // published to the device (the session itself is still valid).
   optional bool command_delivered = 14;
+  // The command the device was last asked for, while the session is open. Derived from the
+  // command log; unset when no command is recorded.
+  optional CapturePendingCommand pending_command = 15;
+}
+
+// PERSO-006 / PERSO-043 / PERSO-028. DELIVERED is reserved: no device acknowledgement exists
+// yet, so it is never produced.
+message CapturePendingCommand {
+  int32 attempt_no = 1;
+  // PUBLISHED | DELIVERED | SAMPLE_RECEIVED
+  string status = 2;
+  // ISO-8601 UTC.
+  string issued_at = 3;
+  optional string delivered_at = 4;
 }
 
 message ListOrderCaptureSessionsRequest {
@@ -309,6 +323,8 @@ message CreateCaptureSessionRequest {
   string order_id = 2;
   string consent_id = 3;
   string device_code = 4;
+  // Optional idempotency key (UUID) of the request.
+  optional string request_id = 5;
 }
 
 message GetCaptureSessionRequest {
@@ -347,6 +363,8 @@ message RejectCaptureAttemptRequest {
 message NextCaptureAttemptRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string session_id = 2;
+  // Optional idempotency key (UUID) of the request.
+  optional string request_id = 3;
 }
 
 message CloseCaptureSessionRequest {
@@ -672,6 +690,18 @@ message PlacementView {
   bool editable = 6;
   PlacementConstraints constraints = 7;
   optional StoredPlacement placement = 8;
+  // Short-lived SVG preview of the stored placement of this exact version (customer reads only).
+  optional PlacementPreview preview = 9;
+  // Set instead of `preview` when it cannot be signed: CONSENT_REVOKED | PREVIEW_NOT_READY.
+  optional string preview_unavailable_reason = 10;
+}
+
+message PlacementPreview {
+  // Presigned GET URL. Never log it.
+  string svg_url = 1;
+  int32 expires_in_seconds = 2;
+  string ring_item_version_id = 3;
+  string placement_hash = 4;
 }
 
 message ApproveDesignRequest {

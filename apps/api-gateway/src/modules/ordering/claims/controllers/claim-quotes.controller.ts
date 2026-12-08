@@ -31,6 +31,8 @@ import {
   ApiCreateClaimPaymentLink,
   ApiListAdminClaimQuotes,
   ApiListClaimQuotes,
+  ApiManageClaimServiceQuote,
+  ApiPreviewClaimServiceQuote,
 } from '../docs/claims.swagger';
 import {
   toAcceptServiceQuoteGrpcRequest,
@@ -43,6 +45,7 @@ import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
 import {
   DeclineClaimServiceQuoteDto,
   ManageClaimServiceQuoteDto,
+  PreviewClaimServiceQuoteDto,
 } from '../dto/manage-claim-service-quote.dto';
 
 @ApiTags('commerce-claims')
@@ -153,12 +156,29 @@ export class AdminClaimQuotesController {
     };
   }
 
+  @Post(':claimId/service-quotes/preview')
+  @RequirePermissions(PERMISSIONS.CLAIM_SERVICE_QUOTE_MANAGE)
+  @HttpCode(HttpStatus.OK)
+  @ApiPreviewClaimServiceQuote()
+  preview(
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: PreviewClaimServiceQuoteDto,
+    @CurrentUser() principal: AuthenticatedPrincipal,
+  ) {
+    return this.orderingClient.previewClaimServiceQuote({
+      action: body.action,
+      decisionEventId: body.decisionEventId,
+      expectedQuoteId: body.expectedQuoteId,
+      quantity: body.quantity,
+      claimId,
+      actor: toVerifiedActor(principal),
+    });
+  }
+
   @Post(':claimId/service-quotes')
   @RequirePermissions(PERMISSIONS.CLAIM_SERVICE_QUOTE_MANAGE)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: 'Issue, revise or cancel the approved service quote',
-  })
+  @ApiManageClaimServiceQuote()
   manage(
     @Param('claimId', ParseUUIDPipe) claimId: string,
     @Body() body: ManageClaimServiceQuoteDto,

@@ -1,4 +1,8 @@
-import { CAPTURE_MAX_ATTEMPTS, type CaptureSession } from '@app/contracts';
+import {
+  CAPTURE_MAX_ATTEMPTS,
+  type CapturePendingCommand,
+  type CaptureSession,
+} from '@app/contracts';
 import type { CaptureConfig } from './capture.config';
 import type {
   CaptureAttemptRecord,
@@ -12,6 +16,7 @@ import type {
 export function toCaptureSession(
   record: CaptureSessionRecord,
   config: CaptureConfig,
+  pendingCommand?: CapturePendingCommand,
 ): CaptureSession {
   return {
     sessionId: record.id,
@@ -32,6 +37,7 @@ export function toCaptureSession(
     ...(record.sourceFailureCode === undefined
       ? {}
       : { sourceFailureCode: record.sourceFailureCode }),
+    ...(pendingCommand === undefined ? {} : { pendingCommand }),
     attempts: record.attempts.map((attempt) => ({
       attemptNo: attempt.attemptNo,
       result: attempt.result,

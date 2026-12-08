@@ -116,6 +116,25 @@ export interface PlacementView {
   editable: boolean;
   constraints: PlacementConstraints;
   placement?: StoredPlacement;
+  /** Customer reads only: signed SVG of the stored placement of this exact version. */
+  preview?: PlacementPreview;
+  /** Set instead of `preview` when it cannot be signed: CONSENT_REVOKED | PREVIEW_NOT_READY. */
+  previewUnavailableReason?: string;
+}
+
+export const PLACEMENT_PREVIEW_UNAVAILABLE_REASONS = [
+  'CONSENT_REVOKED',
+  'PREVIEW_NOT_READY',
+] as const;
+export type PlacementPreviewUnavailableReason =
+  (typeof PLACEMENT_PREVIEW_UNAVAILABLE_REASONS)[number];
+
+export interface PlacementPreview {
+  /** Presigned GET URL. Never log it. */
+  svgUrl: string;
+  expiresInSeconds: number;
+  ringItemVersionId: string;
+  placementHash: string;
 }
 
 export interface ApproveDesignRequest {

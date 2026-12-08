@@ -11,6 +11,7 @@ import {
   RingWavecodeService,
   type RenderedRingWavecode,
 } from './ring-wavecode.service';
+import { PlacementPreviewService } from './placement-preview.service';
 import {
   PlacementSupport,
   requireId,
@@ -31,6 +32,7 @@ export class GetPlacementUseCase {
     private readonly support: PlacementSupport,
     @Inject(PLACEMENT_REPOSITORY)
     private readonly repository: PlacementRepository,
+    private readonly previews: PlacementPreviewService,
   ) {}
 
   async execute(request: GetPlacementRequest): Promise<PlacementView> {
@@ -38,12 +40,10 @@ export class GetPlacementUseCase {
     const source = await this.support.resolveSource(item);
     const context = await this.support.resolveSpec(item, source);
     const stored = await this.repository.findPlacement(item.versionId);
-    return this.support.toView(
+    return this.previews.attach(
+      this.support.toView(item, source, context, stored, item.versionStatus),
       item,
-      source,
-      context,
       stored,
-      item.versionStatus,
     );
   }
 }
@@ -100,6 +100,7 @@ export class SavePlacementUseCase {
     @Inject(PLACEMENT_REPOSITORY)
     private readonly repository: PlacementRepository,
     private readonly ringWavecode: RingWavecodeService,
+    private readonly previews: PlacementPreviewService,
   ) {}
 
   async execute(request: SavePlacementRequest): Promise<PlacementView> {
@@ -198,7 +199,11 @@ export class SavePlacementUseCase {
         return { saved: row, finalStatus: current };
       },
     );
-    return this.support.toView(target, source, context, saved, finalStatus);
+    return this.previews.attach(
+      this.support.toView(target, source, context, saved, finalStatus),
+      target,
+      saved,
+    );
   }
 
   private renderRingWavecode(

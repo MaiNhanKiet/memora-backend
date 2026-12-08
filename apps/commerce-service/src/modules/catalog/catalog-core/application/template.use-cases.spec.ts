@@ -13,6 +13,7 @@ import { TEMPLATE_ASSET_PROBE } from './template-asset-probe';
 import {
   CreateTemplateUseCase,
   PublishTemplateUseCase,
+  UpdateTemplateUseCase,
 } from './template.use-cases';
 
 describe('Template UseCases', () => {
@@ -20,6 +21,7 @@ describe('Template UseCases', () => {
   let getTemplateByIdUseCase: GetTemplateByIdUseCase;
   let createTemplateUseCase: CreateTemplateUseCase;
   let publishTemplateUseCase: PublishTemplateUseCase;
+  let updateTemplateUseCase: UpdateTemplateUseCase;
 
   const mockRepository = {
     findManyTemplates: jest.fn(),
@@ -40,6 +42,7 @@ describe('Template UseCases', () => {
         GetTemplateByIdUseCase,
         CreateTemplateUseCase,
         PublishTemplateUseCase,
+        UpdateTemplateUseCase,
         { provide: CATALOG_REPOSITORY, useValue: mockRepository },
         {
           provide: TEMPLATE_ASSET_PROBE,
@@ -58,6 +61,9 @@ describe('Template UseCases', () => {
     );
     publishTemplateUseCase = module.get<PublishTemplateUseCase>(
       PublishTemplateUseCase,
+    );
+    updateTemplateUseCase = module.get<UpdateTemplateUseCase>(
+      UpdateTemplateUseCase,
     );
     jest.clearAllMocks();
   });
@@ -162,6 +168,77 @@ describe('Template UseCases', () => {
 
       expect(res.id).toBe('uuid-created');
       expect(res.status).toBe('DRAFT');
+    });
+  });
+
+  describe('UpdateTemplateUseCase', () => {
+    const existing = {
+      id: 't-1',
+      code: 'T1',
+      name: 'Old',
+      glbAssetKey: 'models/a.glb',
+      status: 'ACTIVE',
+      galleryImages: [],
+      createdAt: new Date('2026-12-01T00:00:00Z'),
+      updatedAt: new Date('2026-12-08T08:00:00.000Z'),
+    };
+
+    it('passes expectedUpdatedAt to the repository guard', async () => {
+      mockRepository.findTemplateById.mockResolvedValue(existing);
+      mockRepository.updateTemplate.mockResolvedValue({
+        ...existing,
+        description: 'New',
+      });
+
+      await updateTemplateUseCase.execute({
+        templateId: 't-1',
+        description: 'New',
+        expectedUpdatedAt: '2026-12-08T08:00:00.000Z',
+      });
+
+      expect(mockRepository.updateTemplate).toHaveBeenCalledWith('t-1', {
+        description: 'New',
+        expectedUpdatedAt: new Date('2026-12-08T08:00:00.000Z'),
+      });
+    });
+
+    it('surfaces TEMPLATE_CHANGED from the repository', async () => {
+      mockRepository.findTemplateById.mockResolvedValue(existing);
+      mockRepository.updateTemplate.mockRejectedValue(
+        new ConflictException('TEMPLATE_CHANGED:2026-12-08T09:00:00.000Z'),
+      );
+
+      await expect(
+        updateTemplateUseCase.execute({
+          templateId: 't-1',
+          description: 'Stale',
+          expectedUpdatedAt: '2026-12-08T08:00:00.000Z',
+        }),
+      ).rejects.toThrow('TEMPLATE_CHANGED:2026-12-08T09:00:00.000Z');
+    });
+
+    it('rejects a malformed expectedUpdatedAt without writing', async () => {
+      mockRepository.findTemplateById.mockResolvedValue(existing);
+
+      await expect(
+        updateTemplateUseCase.execute({
+          templateId: 't-1',
+          description: 'New',
+          expectedUpdatedAt: 'not-a-date',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockRepository.updateTemplate).not.toHaveBeenCalled();
+    });
+
+    it('keeps the old behaviour when expectedUpdatedAt is omitted', async () => {
+      mockRepository.findTemplateById.mockResolvedValue(existing);
+      mockRepository.updateTemplate.mockResolvedValue(existing);
+
+      await updateTemplateUseCase.execute({ templateId: 't-1', name: 'N' });
+
+      expect(mockRepository.updateTemplate).toHaveBeenCalledWith('t-1', {
+        name: 'N',
+      });
     });
   });
 

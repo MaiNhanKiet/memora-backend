@@ -100,6 +100,12 @@ export class RecordCaptureAttemptUseCase {
       };
     }
 
+    // FP-02: a sample for a session whose consent is no longer ACCEPTED is never processed.
+    const consent = await this.sessions.findConsent(session.consentId);
+    if (consent?.status !== 'ACCEPTED') {
+      return { result: refused(message, 'SESSION_NOT_OPEN') };
+    }
+
     if (
       message.imageBase64 !== undefined &&
       message.imageBase64.length > MAX_BASE64_LENGTH

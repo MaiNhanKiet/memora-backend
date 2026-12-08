@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  PLACEMENT_PREVIEW_UNAVAILABLE_REASONS,
   SOUNDWAVE_SEGMENT_MS,
   SOUNDWAVE_WAVECODE_STYLES,
 } from '@app/contracts';
@@ -211,6 +212,27 @@ export class StoredPlacementResponseDto {
   updatedAt!: string;
 }
 
+export class PlacementPreviewResponseDto {
+  @ApiProperty({
+    description:
+      'Short-lived signed URL of the SVG of the stored placement. Never log or cache it.',
+  })
+  svgUrl!: string;
+
+  @ApiProperty({ example: 300 })
+  expiresInSeconds!: number;
+
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'The ring item version the SVG belongs to (same as the response).',
+  })
+  ringItemVersionId!: string;
+
+  @ApiProperty({ description: 'Hash of the stored placement the SVG shows.' })
+  placementHash!: string;
+}
+
 export class PlacementResponseDto {
   @ApiProperty({ format: 'uuid' })
   ringItemId!: string;
@@ -237,6 +259,20 @@ export class PlacementResponseDto {
 
   @ApiPropertyOptional({ type: StoredPlacementResponseDto })
   placement?: StoredPlacementResponseDto;
+
+  @ApiPropertyOptional({
+    type: PlacementPreviewResponseDto,
+    description:
+      'Signed SVG preview of the stored placement of this exact version. Absent without a stored placement or when previewUnavailableReason is set.',
+  })
+  preview?: PlacementPreviewResponseDto;
+
+  @ApiPropertyOptional({
+    enum: PLACEMENT_PREVIEW_UNAVAILABLE_REASONS,
+    description:
+      'Why preview is absent although a placement is stored: CONSENT_REVOKED (consent no longer accepted or no active binding) or PREVIEW_NOT_READY (the file is missing or could not be signed). The placement itself is still returned.',
+  })
+  previewUnavailableReason?: string;
 }
 
 export class PlacementViolationResponseDto {

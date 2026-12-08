@@ -16,6 +16,7 @@ import type {
 import {
   CATALOG_CDN_BASE_URL,
   DEFAULT_CATALOG_CDN_BASE_URL,
+  parseExpectedUpdatedAt,
   resolveGlbUrl,
   toTemplateResponse,
 } from './catalog.mapper';
@@ -113,6 +114,13 @@ export class UpdateTemplateUseCase {
         ? {
             designSupportedPersonalizationPackages:
               request.designSupportedPersonalizationPackages,
+          }
+        : {}),
+      ...(request.expectedUpdatedAt
+        ? {
+            expectedUpdatedAt: parseExpectedUpdatedAt(
+              request.expectedUpdatedAt,
+            ),
           }
         : {}),
     };

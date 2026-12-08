@@ -37,7 +37,10 @@ import type {
   NextCaptureAttemptResponseDto,
 } from '../dto/capture-session.response.dto';
 import { CompleteCaptureSessionRequestDto } from '../dto/complete-capture-session.request.dto';
-import { CreateCaptureSessionRequestDto } from '../dto/create-capture-session.request.dto';
+import {
+  CreateCaptureSessionRequestDto,
+  NextCaptureAttemptRequestDto,
+} from '../dto/create-capture-session.request.dto';
 import type { ConsentListResponseDto } from '../../consent/dto/consent.response.dto';
 import { toConsentListResponse } from '../../consent/mappers/consent-http.mapper';
 import { toCaptureAttemptImageResponse } from '../mappers/capture-attempt-image-http.mapper';
@@ -89,6 +92,7 @@ export class FingerprintCaptureController {
       orderId,
       consentId: body.consentId,
       deviceCode: body.deviceCode,
+      requestId: body.requestId,
     });
     return toCaptureSessionResponse(session);
   }
@@ -167,10 +171,12 @@ export class FingerprintCaptureController {
   async nextCaptureAttempt(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
+    @Body() body: NextCaptureAttemptRequestDto,
   ): Promise<NextCaptureAttemptResponseDto> {
     const session = await this.personalizationClient.nextCaptureAttempt({
       actor: toVerifiedActor(principal),
       sessionId,
+      requestId: body.requestId,
     });
     return {
       ...toCaptureSessionResponse(session),

@@ -79,6 +79,19 @@ export class CloseCaptureSessionUseCase {
     );
   }
 
+  /**
+   * A device command found the session's consent no longer ACCEPTED (PERSO-028, hello): the same
+   * cancellation as a consent revocation, without a customer id because the revocation itself
+   * was not seen here. Idempotent; the device gets the `end` command.
+   */
+  async cancelOnConsentNotAccepted(sessionId: string): Promise<void> {
+    const outcome = await this.sessions.closeSession({
+      ...expiryWindow(this.config, new Date()),
+      sessionId,
+    });
+    await this.afterClose(outcome, sessionId, 'consentNotAccepted');
+  }
+
   private async afterClose(
     outcome: CloseCaptureSessionOutcome,
     sessionId: string,

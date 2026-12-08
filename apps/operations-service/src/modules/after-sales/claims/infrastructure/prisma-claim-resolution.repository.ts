@@ -143,6 +143,11 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
           orderBy: decisionOrder,
         },
         chain_of_custody_events: { orderBy: custodyOrder, take: 1 },
+        work_orders: {
+          where: { status: 'IN_PROGRESS' },
+          select: { id: true },
+          take: 1,
+        },
       },
     });
     if (!row) throw new NotFoundException('Claim not found');
@@ -208,6 +213,7 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
       custodyId: custody?.id,
       holder: custody?.to_holder_type,
       holderUserId: custody?.to_holder_id ?? undefined,
+      workOrderInProgress: row.work_orders.length > 0,
     };
   }
 

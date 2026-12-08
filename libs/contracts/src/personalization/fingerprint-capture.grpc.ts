@@ -43,6 +43,24 @@ export interface CaptureAttemptSummary {
   failureReason?: string;
 }
 
+export const CAPTURE_PENDING_COMMAND_STATUSES = [
+  'PUBLISHED',
+  'DELIVERED',
+  'SAMPLE_RECEIVED',
+] as const;
+export type CapturePendingCommandStatus =
+  (typeof CAPTURE_PENDING_COMMAND_STATUSES)[number];
+
+/** The command the device was last asked for, while the session is open. */
+export interface CapturePendingCommand {
+  attemptNo: number;
+  /** DELIVERED is reserved: no device acknowledgement exists yet, so it is never produced. */
+  status: string;
+  /** ISO-8601 UTC. */
+  issuedAt: string;
+  deliveredAt?: string;
+}
+
 export interface CaptureSession {
   sessionId: string;
   orderId: string;
@@ -61,6 +79,7 @@ export interface CaptureSession {
   sourceFailureCode?: string;
   /** Set only by NextCaptureAttempt: false when the device command was not published. */
   commandDelivered?: boolean;
+  pendingCommand?: CapturePendingCommand;
   attempts: CaptureAttemptSummary[];
 }
 
@@ -69,6 +88,8 @@ export interface CreateCaptureSessionRequest {
   orderId: string;
   consentId: string;
   deviceCode: string;
+  /** Optional idempotency key (UUID). */
+  requestId?: string;
 }
 
 export interface ListOrderCaptureSessionsRequest {
@@ -117,6 +138,8 @@ export interface RejectCaptureAttemptRequest {
 export interface NextCaptureAttemptRequest {
   actor: VerifiedActor;
   sessionId: string;
+  /** Optional idempotency key (UUID). */
+  requestId?: string;
 }
 
 /** PERSO-029: ends an open session without picking (CANCELLED). */

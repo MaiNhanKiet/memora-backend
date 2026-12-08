@@ -320,6 +320,17 @@ export class PrismaCaptureRepository implements CaptureRepository {
         } as const;
       }
 
+      // FP-02: share-lock the consent row, so a concurrent revoke waits for this insert and a
+      // revoke that already committed refuses the sample (same answer as a closed session).
+      await tx.$executeRaw`SELECT id FROM personalization.consents WHERE id = ${session.consentId}::uuid FOR SHARE`;
+      const consent = await tx.consents.findUnique({
+        where: { id: session.consentId },
+        select: { status: true },
+      });
+      if (consent === null || consent.status !== 'ACCEPTED') {
+        return { kind: 'REFUSED', reason: 'SESSION_NOT_OPEN' } as const;
+      }
+
       const attemptNo = session.attempts.length + 1;
       await tx.capture_attempts.create({
         data: {

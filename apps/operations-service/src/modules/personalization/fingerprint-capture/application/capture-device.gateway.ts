@@ -5,6 +5,8 @@ export interface StartCommand {
   readonly sessionId: string;
   readonly expiresAt: string;
   readonly maxAttempts: number;
+  /** Idempotency key of the request that opened the session; kept in the command log. */
+  readonly requestId?: string;
 }
 
 export interface EndCommand {
@@ -20,6 +22,8 @@ export interface NextCommand {
   readonly type: 'next';
   readonly sessionId: string;
   readonly attemptNo: number;
+  /** Idempotency key of the PERSO-028 request; kept in the command log. */
+  readonly requestId?: string;
 }
 
 export interface DeviceOkResult {

@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   CAPTURE_ATTEMPT_RESULTS,
+  CAPTURE_PENDING_COMMAND_STATUSES,
   CAPTURE_SUGGESTIONS,
   CAPTURE_MAX_ATTEMPTS,
   CAPTURE_SESSION_STATUSES,
@@ -41,6 +42,29 @@ export class CaptureAttemptResponseDto {
       'NOT_SELECTED (another attempt was picked or the session was closed), EXPIRED. Null otherwise',
   })
   failureReason!: string | null;
+}
+
+export class CapturePendingCommandResponseDto {
+  @ApiProperty({ example: 2, description: 'The attempt the command asks for' })
+  attemptNo!: number;
+
+  @ApiProperty({
+    enum: CAPTURE_PENDING_COMMAND_STATUSES,
+    description:
+      'PUBLISHED: the command was published and no sample for that attempt is stored yet. SAMPLE_RECEIVED: the sample for that attempt is stored. DELIVERED is reserved for a device acknowledgement and is not produced yet (the device sends none).',
+  })
+  status!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  issuedAt!: string;
+
+  @ApiProperty({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description: 'Always null until a device acknowledgement exists',
+  })
+  deliveredAt!: string | null;
 }
 
 export class CaptureSessionResponseDto {
@@ -96,6 +120,14 @@ export class CaptureSessionResponseDto {
       'Set when sourceStatus is PROCESSING_FAILED. WORKER_UNAVAILABLE / WORKER_UNAUTHORIZED / QUEUE_UNAVAILABLE: retry (PERSO-040); other codes: capture again',
   })
   sourceFailureCode!: string | null;
+
+  @ApiProperty({
+    type: CapturePendingCommandResponseDto,
+    nullable: true,
+    description:
+      'The command the device was last asked for, while the session is open (CREATED / IN_PROGRESS). Null when the session is closed or no command is recorded. While it is PUBLISHED, next-attempt answers 409 ATTEMPT_PENDING.',
+  })
+  pendingCommand!: CapturePendingCommandResponseDto | null;
 
   @ApiProperty({ type: [CaptureAttemptResponseDto] })
   attempts!: CaptureAttemptResponseDto[];

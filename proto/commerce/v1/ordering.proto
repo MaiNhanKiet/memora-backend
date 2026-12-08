@@ -68,6 +68,7 @@ service OrderingService {
   rpc CreateRefundRequest (CreateRefundRequestMessage) returns (CreateRefundResponse);
   rpc GetReturnRefundLimit (GetReturnRefundLimitRequest) returns (ReturnRefundLimit);
   rpc ManageClaimServiceQuote (ManageClaimServiceQuoteRequest) returns (FullQuoteDetail);
+  rpc PreviewClaimServiceQuote (PreviewClaimServiceQuoteRequest) returns (ClaimServiceQuotePreview);
   rpc DeclineClaimServiceQuote (DeclineClaimServiceQuoteRequest) returns (FullQuoteDetail);
   rpc ListAdminPayments (ListAdminPaymentsRequest) returns (ListAdminPaymentsResponse);
   rpc GetClaimFinanceStatus (GetClaimFinanceStatusRequest) returns (GetClaimFinanceStatusResponse);
@@ -1213,6 +1214,43 @@ message ManageClaimServiceQuoteRequest {
   optional string decision_event_id = 6;
   optional string reason = 7;
   optional int32 quantity = 8;
+  optional string expected_preview_token = 9;
+}
+message PreviewClaimServiceQuoteRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string action = 3;
+  optional string expected_quote_id = 4;
+  optional string decision_event_id = 5;
+  optional int32 quantity = 6;
+}
+message ClaimServiceQuotePreviewLine {
+  string code = 1;
+  string description = 2;
+  int32 quantity = 3;
+  double unit_amount = 4;
+  double amount = 5;
+}
+message ClaimServiceQuotePreview {
+  string claim_id = 1;
+  string ring_item_id = 2;
+  string ring_item_version_id = 3;
+  string decision_event_id = 4;
+  int32 decision_version = 5;
+  string decision_code = 6;
+  string service_code = 7;
+  optional double requested_size = 8;
+  repeated ClaimServiceQuotePreviewLine lines = 9;
+  double total_amount = 10;
+  string currency = 11;
+  double credit_applied = 12;
+  double amount_due = 13;
+  double surplus_amount = 14;
+  string impact = 15;
+  optional string current_quote_id = 16;
+  optional int32 current_quote_version = 17;
+  optional double current_quote_total = 18;
+  string preview_token = 19;
 }
 message DeclineClaimServiceQuoteRequest {
   memora.common.v1.VerifiedActor actor = 1;
