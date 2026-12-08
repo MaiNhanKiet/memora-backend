@@ -13,6 +13,7 @@ import type {
   TemplateVariantResponse,
   UpdateVariantRequest,
 } from '@app/contracts';
+import { CATALOG_STOCK, type CatalogStock } from './catalog-stock.port';
 import { parseExpectedUpdatedAt, toVariantResponse } from './catalog.mapper';
 import {
   CATALOG_REPOSITORY,
@@ -24,6 +25,7 @@ export class ListTemplateVariantsUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_STOCK) private readonly stock: CatalogStock,
   ) {}
 
   async execute(
@@ -34,8 +36,14 @@ export class ListTemplateVariantsUseCase {
       request.materialId,
       'ACTIVE',
     );
+    const { variants } = await this.stock.find({
+      variantIds: rows.map(({ id }) => id),
+      gemstoneOptionIds: [],
+    });
     return {
-      data: rows.map((v) => toVariantResponse(v)),
+      data: rows.map((v) =>
+        toVariantResponse(v, (variants.get(v.id.toLowerCase()) ?? 0) > 0),
+      ),
     };
   }
 }

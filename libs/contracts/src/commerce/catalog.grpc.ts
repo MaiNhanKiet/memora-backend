@@ -116,6 +116,8 @@ export interface TemplateVariantResponse {
   updatedAt: string;
   /** Retail collections the variant is sold in; empty when none. */
   collectionCodes: string[];
+  /** Sellable ring blanks > 0; omitted when not evaluated. */
+  inStock?: boolean;
 }
 
 export interface ListTemplateVariantsResponse {
@@ -194,6 +196,8 @@ export interface GemstoneOptionResponse {
   dimensionWidthMm: number;
   isCertified: boolean;
   status: string;
+  /** Sellable units > 0 for ordinary stones in configuration options; omitted for certified options. */
+  inStock?: boolean;
 }
 
 export interface ListGemstoneOptionsResponse {

@@ -119,6 +119,7 @@ export function compatibilityRevision(optionIds: readonly string[]): string {
 
 export function toVariantResponse(
   entity: TemplateVariantRecord,
+  inStock?: boolean,
 ): TemplateVariantResponse {
   return {
     id: entity.id,
@@ -135,11 +136,13 @@ export function toVariantResponse(
     status: entity.status,
     updatedAt: entity.updatedAt.toISOString(),
     collectionCodes: [...entity.collectionCodes],
+    ...(inStock === undefined ? {} : { inStock }),
   };
 }
 
 export function toGemstoneOptionResponse(
   entity: GemstoneOptionRecord,
+  inStock?: boolean,
 ): GemstoneOptionResponse {
   return {
     id: entity.id,
@@ -153,6 +156,7 @@ export function toGemstoneOptionResponse(
     dimensionWidthMm: entity.widthMm,
     isCertified: entity.certifiedRequired,
     status: entity.status,
+    ...(inStock === undefined ? {} : { inStock }),
   };
 }
 

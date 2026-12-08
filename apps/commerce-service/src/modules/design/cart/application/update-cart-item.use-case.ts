@@ -26,7 +26,9 @@ import {
 } from './cart.repository';
 import {
   assertCartMemoryAllowed,
+  assertCartRingInStock,
   assertDraftOwnership,
+  cartRingStockNeed,
   priceCartSelections,
   validateCartActor,
 } from './cart.validation';
@@ -79,6 +81,15 @@ export class UpdateCartItemUseCase {
       },
       selections,
     );
+    if (
+      templateVariantId !== draft.templateVariantId ||
+      request.gemstoneSelectionUpdate
+    ) {
+      await assertCartRingInStock(
+        this.repository,
+        cartRingStockNeed(templateVariantId, selections),
+      );
+    }
 
     const updated = await this.repository.updateDraft(
       draft.id,

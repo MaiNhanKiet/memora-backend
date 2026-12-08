@@ -3,6 +3,7 @@ import type {
   GemstoneSelectionItem,
 } from '@app/contracts';
 import type { ValidatedGemstoneSelection } from '../../../shared/gemstone-configuration/domain/validated-gemstone-selection';
+import type { SellableStock } from '../../../shared/sellable-stock/domain/sellable-stock';
 
 export const CART_REPOSITORY = Symbol('CART_REPOSITORY');
 
@@ -148,6 +149,11 @@ export interface CartRepository {
     expectedPrice?: number,
     expectedSourceRevision?: string,
   ): Promise<CartDraftRecord>;
+  /** Sellable ring blanks / ordinary gemstone units for the customer stock check. */
+  findSellableStock(input: {
+    variantIds: readonly string[];
+    gemstoneOptionIds: readonly string[];
+  }): Promise<SellableStock>;
   /** Checks a same-template variant switch against the kept or sent gemstone selections. */
   inspectVariantChange(input: {
     currentVariantId: string;

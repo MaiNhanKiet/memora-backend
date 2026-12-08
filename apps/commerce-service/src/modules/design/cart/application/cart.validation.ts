@@ -10,6 +10,12 @@ import type {
   VerifiedActor,
 } from '@app/contracts';
 import type { EstimatePriceUseCase } from '../../../pricing/pricing-core/application/estimate-price.use-case';
+import {
+  outOfStockMessage,
+  ringShortage,
+  stockQueryIds,
+  type RingStockNeed,
+} from '../../../shared/sellable-stock/domain/sellable-stock';
 import type {
   CartActor,
   CartDraftRecord,
@@ -99,6 +105,29 @@ export async function priceCartSelections(
       selection.certifiedGemstoneId ? [selection.priceVersionId] : [],
     ),
   };
+}
+
+/** One cart ring's stock need: its blank plus one unit per ordinary (non-certified) stone. */
+export function cartRingStockNeed(
+  templateVariantId: string,
+  selections: readonly GemstoneSelectionItem[],
+): RingStockNeed {
+  return {
+    templateVariantId,
+    ordinaryGemstoneOptionIds: selections.flatMap((selection) =>
+      selection.certifiedGemstoneId ? [] : [selection.gemstoneOptionId],
+    ),
+  };
+}
+
+/** Customer cart stock check (cart-stock-check S2b): 409 OUT_OF_STOCK:<json> when short. */
+export async function assertCartRingInStock(
+  repository: CartRepository,
+  need: RingStockNeed,
+): Promise<void> {
+  const stock = await repository.findSellableStock(stockQueryIds([need]));
+  const shortage = ringShortage(stock, need);
+  if (shortage) throw new ConflictException(outOfStockMessage(shortage));
 }
 
 export function validateCartActor(actor?: VerifiedActor): CartActor {
