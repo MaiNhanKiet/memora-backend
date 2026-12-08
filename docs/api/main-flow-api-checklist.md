@@ -831,6 +831,13 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `POST /auth/google/link` (bước mật khẩu): response thêm `state`. Ngoài cookie như cũ, IAM lưu `state` (băm) cùng PKCE trong Redis của IAM, hạn bằng hạn `state` hiện tại, dùng một lần.
 - `GET /auth/google/callback`: không có cookie hoặc cookie không khớp thì dùng bản lưu ở IAM theo `state` trên query (chỉ cho luồng liên kết). Đăng nhập Google thông thường vẫn chỉ dùng cookie.
 
+**Đợt F**
+- `POST /admin/claims/:claimId/decisions`: **một Manager quyết định**, có hiệu lực ngay, không còn bước đề xuất chờ Manager thứ hai. `CONFIRM_PROPOSAL` chỉ còn để đóng đề xuất cũ đang chờ (Manager nào cũng xác nhận được, kể cả người đề xuất); quyết định khác khi đang có đề xuất cũ sẽ thay thế đề xuất đó. `currentProposal` trong timeline chỉ còn xuất hiện với đề xuất cũ.
+- Route mới `GET /admin/claims/:claimId/quotes` (quyền `CLAIM_SERVICE_QUOTE_MANAGE`): các lần báo giá dịch vụ như khách thấy, kèm `payment { status: UNPAID|PENDING|PAID|REFUNDED, paidAmount, refundedAmount, pendingAmount }`.
+- Route mới `GET /admin/inventory/allocations?orderId=&ringItemId=&status=&page=&limit=` (quyền `INVENTORY_ALLOCATE`, bắt buộc `orderId` hoặc `ringItemId`): allocation, loại (`STOCK_LOT` hoặc `CERTIFIED_GEMSTONE`), trạng thái, `expiresAt`.
+- `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
+- `GET /admin/payments`: giao dịch thanh toán thành công có thêm `refundable` và `refundableByRingItem[]` (chưa trừ trần theo Final Quote mà bước tạo hoàn tiền còn kiểm thêm).
+
 ### Thay đổi hợp đồng từ 06/12 đến 07/12
 
 **Bắt buộc (thiếu thì lỗi)**
