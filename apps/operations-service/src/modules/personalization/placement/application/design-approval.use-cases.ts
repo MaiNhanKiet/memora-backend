@@ -140,30 +140,34 @@ export class SubmitDesignForReviewUseCase {
       throw placementErrors.conflict(PlacementReason.VERSION_NOT_EDITABLE);
     }
     await this.support.requireConsentAccepted(item);
-    const stored = await this.repository.findPlacement(item.versionId);
-    const expected = request.expectedPlacementHash;
-    if (expected !== undefined && expected !== stored?.placementHash) {
-      throw placementErrors.conflict(
-        `${PlacementReason.PLACEMENT_CHANGED}:${stored?.placementHash ?? 'none'}`,
+    // Hash check and transition run under the version lock that the placement save also
+    // takes, so a placement write cannot slip in between them.
+    return this.repository.withVersionLock(item.versionId, async () => {
+      const stored = await this.repository.findPlacement(item.versionId);
+      const expected = request.expectedPlacementHash;
+      if (expected !== undefined && expected !== stored?.placementHash) {
+        throw placementErrors.conflict(
+          `${PlacementReason.PLACEMENT_CHANGED}:${stored?.placementHash ?? 'none'}`,
+        );
+      }
+      const approved = await this.repository.findLatestApprovalHash(
+        item.versionId,
       );
-    }
-    const approved = await this.repository.findLatestApprovalHash(
-      item.versionId,
-    );
-    if (
-      stored === undefined ||
-      approved === undefined ||
-      approved !== stored.placementHash
-    ) {
-      throw placementErrors.conflict(PlacementReason.APPROVAL_REQUIRED);
-    }
-    const moved = await this.support.versions.transition({
-      orderId: item.orderId,
-      ringItemId: item.ringItemId,
-      ringItemVersionId: item.versionId,
-      transition: 'SUBMIT_FOR_REVIEW',
+      if (
+        stored === undefined ||
+        approved === undefined ||
+        approved !== stored.placementHash
+      ) {
+        throw placementErrors.conflict(PlacementReason.APPROVAL_REQUIRED);
+      }
+      const moved = await this.support.versions.transition({
+        orderId: item.orderId,
+        ringItemId: item.ringItemId,
+        ringItemVersionId: item.versionId,
+        transition: 'SUBMIT_FOR_REVIEW',
+      });
+      return transition(item, moved.status);
     });
-    return transition(item, moved.status);
   }
 }
 

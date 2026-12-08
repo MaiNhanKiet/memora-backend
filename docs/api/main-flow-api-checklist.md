@@ -783,6 +783,17 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - QC sau sửa: `POST /admin/claims/:claimId/qc` (`FINAL_QC`, người QC không được là người đã làm). FAIL thì Manager chọn REWORK hoặc REMAKE.
 - Nhận và trả nhẫn hậu mãi **chỉ tại Store**, trả bằng QR (khách hoặc guest lấy QR qua `GET /claims/:claimId/handback-session`). Đóng Claim cần QC PASS, đã trả nhẫn và đã thanh toán đủ (nếu trả phí).
 
+### Thay đổi hợp đồng từ 08/12 (xử lý FE_RES, kế hoạch `docs/plans/active/fe-res-remediation.md`)
+
+**Đợt A**
+- Guest đã xác minh email (`X-Guest-Access`) gọi được: `POST/GET /orders`, `GET /orders/:orderId`, `GET /orders/:orderId/quotes`, `GET /orders/:orderId/quotes/:quoteId`, `POST /orders/:orderId/final-confirmations`, `POST /orders/:orderId/quotes/confirm`, `GET /orders/:orderId/final-confirmations`, `POST/GET /orders/:orderId/payments`, `GET /orders/:orderId/payments/:transactionId`, và hai route từ chối Final Quote (`POST /orders/:orderId/quotes/reject`, `POST /orders/:orderId/quotes/:quoteId/reject`). Chỉ đọc và thao tác trên đơn của chính guest; đơn người khác 404. Phiên guest chưa xác minh gọi route từ chối nhận 403.
+- Bản nháp trong giỏ (`GET /cart`, `GET /design/drafts/:draftId` và các response mục giỏ) có thêm `updatedAt`; gửi lại giá trị này vào `expectedDrafts[].updatedAt` khi tạo đơn.
+- `POST /claims/:claimId/payments`: nếu lần trước PayOS đã tạo link mà BE chưa lưu, gửi lại sẽ hủy link cũ và cấp link mới thay vì 409.
+- `GET /orders/:orderId/handover`: thêm `rebookReason` (`OPERATIONAL` hoặc `CUSTOMER_REDELIVERY`); `redeliveryAmountDue` chỉ có khi `CUSTOMER_REDELIVERY`. Hẹn lại do sự cố vận hành không còn bị chặn ở bước đối soát tiền giao lại.
+- `POST /orders/:orderId/handover/qr-reissue`: phiên đã được Store quét (`VERIFIED`, còn hạn) trả 409 `SESSION_ALREADY_VERIFIED` thay vì bị hủy.
+- `POST /admin/fulfillment/delivery-trips/:tripId/actions` với `SEND_DELIVERY_WINDOW`: điểm có email khung giờ đã `FAILED` được gửi lại; điểm đã `SENT` hoặc đang chờ không gửi trùng.
+- `PUT .../placement` và `POST .../submit-review` của cùng phiên bản nhẫn không còn chạy xen nhau (khóa theo phiên bản).
+
 ### Thay đổi hợp đồng từ 06/12 đến 07/12
 
 **Bắt buộc (thiếu thì lỗi)**

@@ -112,7 +112,14 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
       bookable && (latest.attempt_no === 2 || invitation)
         ? {
             id: latest.id,
-            amountDue: latest.adjustment_amount.toNumber(),
+            rebookReason:
+              latest.attempt_no === 2
+                ? ('CUSTOMER_REDELIVERY' as const)
+                : ('OPERATIONAL' as const),
+            amountDue:
+              latest.attempt_no === 2
+                ? latest.adjustment_amount.toNumber()
+                : undefined,
             address: readRedeliveryAddress(latest.address_snapshot_json),
           }
         : undefined;
@@ -476,7 +483,7 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
               },
             ],
           },
-          select: { id: true, adjustment_amount: true },
+          select: { id: true, adjustment_amount: true, attempt_no: true },
         });
         if (
           input.expectedRedeliveryId !== undefined &&
@@ -565,10 +572,17 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
               address: { ...input.address },
               recipientName: input.recipientName,
               recipientPhone: input.recipientPhone,
-              ...(redelivery && {
-                redeliveryId: redelivery.id,
-                redeliveryAmountDue: redelivery.adjustment_amount.toNumber(),
-              }),
+              // Only a customer-fault redelivery (attempt 2) is a paid redelivery.
+              // An operational rebook keeps the first attempt and the order's
+              // normal payment rule, so it carries no redelivery payment gate.
+              ...(redelivery &&
+                (redelivery.attempt_no === 2
+                  ? {
+                      redeliveryId: redelivery.id,
+                      redeliveryAmountDue:
+                        redelivery.adjustment_amount.toNumber(),
+                    }
+                  : { operationalRebookId: redelivery.id })),
             },
             created_by_customer_identity_id: input.customerIdentityId,
           },

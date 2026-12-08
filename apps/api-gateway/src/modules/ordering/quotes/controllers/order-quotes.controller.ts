@@ -9,14 +9,12 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { AllowGuest } from '@app/common';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
-import {
-  toActorFromUserOrGuest,
-  toVerifiedActor,
-} from '../../../../common/grpc/verified-actor';
+import { toActorFromUserOrGuest } from '../../../../common/grpc/verified-actor';
 import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
 import { ConfirmFinalQuoteBodyDto, RejectFinalQuoteBodyDto } from '../dto';
 import {
@@ -42,6 +40,7 @@ export class OrderQuotesController {
   // ---------------------------------------------------------------------------
   // [ORDER-010] GET /api/v1/orders/:orderId/quotes
   // ---------------------------------------------------------------------------
+  @AllowGuest({ verified: true })
   @Get(':orderId/quotes')
   @ApiListOrderQuotesDocs()
   async listOrderQuotes(
@@ -58,6 +57,7 @@ export class OrderQuotesController {
   // ---------------------------------------------------------------------------
   // [ORDER-013 Part B] GET /api/v1/orders/:orderId/quotes/:quoteId
   // ---------------------------------------------------------------------------
+  @AllowGuest({ verified: true })
   @Get(':orderId/quotes/:quoteId')
   @ApiGetOrderQuoteByIdDocs()
   async getOrderQuoteById(
@@ -75,6 +75,7 @@ export class OrderQuotesController {
   // ---------------------------------------------------------------------------
   // [ORDER-014] POST /api/v1/orders/:orderId/final-confirmations (and /quotes/confirm)
   // ---------------------------------------------------------------------------
+  @AllowGuest({ verified: true })
   @Post(':orderId/final-confirmations')
   @HttpCode(HttpStatus.OK)
   @ApiConfirmFinalQuoteDocs()
@@ -90,6 +91,7 @@ export class OrderQuotesController {
     );
   }
 
+  @AllowGuest({ verified: true })
   @Post(':orderId/quotes/confirm')
   @HttpCode(HttpStatus.OK)
   @ApiConfirmFinalQuoteDocs()
@@ -108,30 +110,34 @@ export class OrderQuotesController {
   // ---------------------------------------------------------------------------
   // [ORDER-015 Part B] POST /api/v1/orders/:orderId/quotes/reject
   // ---------------------------------------------------------------------------
+  @AllowGuest({ verified: true })
   @Post(':orderId/quotes/reject')
   @HttpCode(HttpStatus.OK)
   @ApiRejectFinalQuoteDocs()
   async rejectFinalQuote(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() body: RejectFinalQuoteBodyDto,
   ) {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingClient.rejectFinalQuote(
       toRejectFinalQuoteGrpcRequest(actor, orderId, body),
     );
   }
 
+  @AllowGuest({ verified: true })
   @Post(':orderId/quotes/:quoteId/reject')
   @HttpCode(HttpStatus.OK)
   @ApiRejectFinalQuoteDocs()
   async rejectFinalQuoteWithParam(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Param('quoteId', ParseUUIDPipe) quoteId: string,
     @Body() body: RejectFinalQuoteBodyDto,
   ) {
-    const actor = toVerifiedActor(principal);
+    const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingClient.rejectFinalQuote(
       toRejectFinalQuoteGrpcRequest(actor, orderId, body, quoteId),
     );
@@ -140,6 +146,7 @@ export class OrderQuotesController {
   // ---------------------------------------------------------------------------
   // [ORDER-015 Part A] GET /api/v1/orders/:orderId/final-confirmations
   // ---------------------------------------------------------------------------
+  @AllowGuest({ verified: true })
   @Get(':orderId/final-confirmations')
   @ApiGetOrderFinalConfirmationsDocs()
   async getOrderFinalConfirmations(

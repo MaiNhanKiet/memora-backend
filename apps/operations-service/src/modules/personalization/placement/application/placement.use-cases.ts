@@ -159,33 +159,43 @@ export class SavePlacementUseCase {
       : undefined;
     const vectorAssetKey = rendered?.key ?? source.vector.key;
 
-    if (status !== 'DRAFT') {
-      const moved = await this.support.versions.transition({
-        orderId: item.orderId,
-        ringItemId: item.ringItemId,
-        ringItemVersionId: item.versionId,
-        transition: 'RETURN_TO_DRAFT',
-      });
-      status = moved.status;
-    }
-
-    const saved = await this.repository.savePlacement({
-      ringItemVersionId: target.versionId,
-      sourceId: source.sourceId,
-      ...stored,
-      vectorAssetKey,
-      mappingVersion: context.spec.mappingVersion,
-      constraintsHash: context.spec.constraintsHash,
-      placementHash: this.support.hashOf(
-        target,
-        source,
-        context,
-        placement,
-        rendered?.checksum,
-      ),
-      customerIdentityId: item.customerIdentityId,
-    });
-    return this.support.toView(target, source, context, saved, status);
+    // Same lock as submit-for-review: a submit already past its hash check finishes first
+    // (this transition then fails against the SUBMITTED version), or runs after this write
+    // and sees the new stored hash.
+    const initialStatus = status;
+    const { saved, finalStatus } = await this.repository.withVersionLock(
+      target.versionId,
+      async () => {
+        let current = initialStatus;
+        if (current !== 'DRAFT') {
+          const moved = await this.support.versions.transition({
+            orderId: item.orderId,
+            ringItemId: item.ringItemId,
+            ringItemVersionId: item.versionId,
+            transition: 'RETURN_TO_DRAFT',
+          });
+          current = moved.status;
+        }
+        const row = await this.repository.savePlacement({
+          ringItemVersionId: target.versionId,
+          sourceId: source.sourceId,
+          ...stored,
+          vectorAssetKey,
+          mappingVersion: context.spec.mappingVersion,
+          constraintsHash: context.spec.constraintsHash,
+          placementHash: this.support.hashOf(
+            target,
+            source,
+            context,
+            placement,
+            rendered?.checksum,
+          ),
+          customerIdentityId: item.customerIdentityId,
+        });
+        return { saved: row, finalStatus: current };
+      },
+    );
+    return this.support.toView(target, source, context, saved, finalStatus);
   }
 
   private renderRingWavecode(

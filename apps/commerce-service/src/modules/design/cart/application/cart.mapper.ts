@@ -113,6 +113,7 @@ export function mapDraftItem(draft: CartDraftRecord): CartItemDraft {
       : '',
     status: draft.status,
     createdAt: draft.createdAt.toISOString(),
+    updatedAt: draft.updatedAt.toISOString(),
   };
 }
 

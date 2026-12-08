@@ -171,6 +171,7 @@ export class DeliveryAppointmentUseCases {
       availableDeliveryDates,
       redeliveryId: redelivery?.id,
       redeliveryAmountDue: redelivery?.amountDue,
+      rebookReason: redelivery?.rebookReason,
       // An open redelivery carries its own address and pin; otherwise the approved change.
       deliveryAddress: redelivery?.address ?? change.approved?.address,
       deliveryRecipient: change.approved?.recipient,

@@ -257,6 +257,11 @@ export class RejectFinalQuoteUseCase {
     request: RejectFinalQuoteRequest,
   ): Promise<RejectFinalQuoteResponse> {
     const actor = validateOrderingActor(request.actor);
+    if (actor.kind === 'GUEST_SESSION') {
+      throw new ForbiddenException(
+        'Verify your email before rejecting a final quote',
+      );
+    }
     const { actorId } = resolveOrderingActorId(actor);
 
     const { quote } = await loadActiveIssuedQuote(

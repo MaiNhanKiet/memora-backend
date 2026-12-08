@@ -219,7 +219,9 @@ export class PickupHandoverUseCases {
       !['CREATED', 'EXPIRED'].includes(session.status)
     )
       throw new ConflictException(
-        'Pickup QR is no longer available for reissue',
+        receipt || session?.id !== expected || session.status !== 'VERIFIED'
+          ? 'Pickup QR is no longer available for reissue'
+          : 'SESSION_ALREADY_VERIFIED',
       );
     await this.requireCurrentAppointment(session);
     return session;

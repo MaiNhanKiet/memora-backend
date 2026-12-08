@@ -57,6 +57,14 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
       const existing = await this.findActive(tx, session.orderId);
       if (expectedSessionId && existing?.id !== expectedSessionId)
         throw new ConflictException('Pickup session changed');
+      // A session the Store just scanned must not be cancelled by a customer
+      // QR reissue; only CREATED or expired sessions are reissuable.
+      if (
+        expectedSessionId &&
+        existing?.status === 'VERIFIED' &&
+        this.toSession(existing).status === 'VERIFIED'
+      )
+        throw new ConflictException('SESSION_ALREADY_VERIFIED');
       if (
         !expectedSessionId &&
         existing &&

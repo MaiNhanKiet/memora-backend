@@ -149,3 +149,12 @@ Trạng thái ban đầu: `PROPOSED` (làm khi đợt được duyệt) hoặc `
 
 | Ngày | Mục | Kết quả | Bằng chứng |
 | --- | --- | --- | --- |
+| 2026-12-08 | G01a | PASS | `AllowGuest({ verified: true })` cho 13 handler đơn/báo giá/thanh toán; use case Commerce đã lọc theo `customerIdentityId` của guest (không đổi). Spec tạm guest đã chạy rồi xóa. Chưa kiểm bộ lọc Prisma `findOrderById` trên DB thật. |
+| 2026-12-08 | ORDER-015 | PASS | Hai route reject nhận guest đã xác minh; `RejectFinalQuoteUseCase` trả 403 cho `GUEST_SESSION`. |
+| 2026-12-08 | G03.1a | PASS | `CartItemDraft.updated_at = 17` (proto), contract, mapper, DTO; `cart.mapper.spec.ts` kiểm round-trip. |
+| 2026-12-08 | ORDER-026 | PASS | Retry hủy link PayOS mồ côi (PENDING, chưa trả), đóng attempt, cấp link mới một lần; 2 ca thêm vào `quote-and-payment.use-cases.spec.ts`. |
+| 2026-12-08 | G09.3c | PASS | Notice `DELIVERY_REMINDER_D1` FAILED được đặt lại (`processed_at = null`, `noticeAttempt + 1`); worker gửi với khóa `:retry:<n>`. Spec tạm đã chạy rồi xóa. |
+| 2026-12-08 | G09.4d | PASS | Đặt lịch sau hẹn lại vận hành ghi `operationalRebookId` thay vì `redeliveryId`; `getRedeliveryPaymentContext` trả 0 cho lượt đầu có `DELIVERY_INCIDENT_REBOOK`; `rebook_reason = 18` trong `GetPickupHandoverStatusResponse`. Chuỗi đối soát → `PAID_IN_TIME` → xếp chuyến đọc từ code, chưa chạy E2E. |
+| 2026-12-08 | G10.1b | PASS | Cấp lại QR khi phiên `VERIFIED` còn hạn: 409 `SESSION_ALREADY_VERIFIED`. |
+| 2026-12-08 | G05.1a | PASS | Xác nhận khe hở (PUT placement đưa version về DRAFT). Thêm `withVersionLock` (advisory lock theo `ring-item-version:<id>`) cho lưu placement và submit-review. Chưa chạy trên DB thật. |
+| 2026-12-08 | Đợt A | PASS | `npm run verify -- --build`: typecheck, lint, jest (25 suite, 240 test), proto, guardrails, build PASS; boundaries 1 cảnh báo cũ (`handover-follow-up.worker.ts`). |

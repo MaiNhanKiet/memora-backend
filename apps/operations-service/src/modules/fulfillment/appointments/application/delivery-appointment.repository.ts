@@ -34,7 +34,9 @@ export interface DeliveryAppointmentRepository {
     readonly appointment?: DeliveryAppointment;
     readonly redelivery?: {
       id: string;
-      amountDue: number;
+      /** CUSTOMER_REDELIVERY is a paid attempt 2; OPERATIONAL keeps the first attempt and has no fee. */
+      rebookReason: 'OPERATIONAL' | 'CUSTOMER_REDELIVERY';
+      amountDue?: number;
       /** Address and pin saved on the redelivery attempt, when it carries a valid pin. */
       address?: DeliveryChangeAddress;
     };

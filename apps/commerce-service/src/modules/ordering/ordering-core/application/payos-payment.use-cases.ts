@@ -457,6 +457,15 @@ export class CreateClaimPaymentLinkUseCase {
   async execute(
     request: CreateClaimPaymentLinkRequest,
   ): Promise<PaymentLinkResponse> {
+    return this.issueLink(request, true);
+  }
+
+  // allowRecovery: a retry may close an orphan PayOS link (created, but never
+  // saved because of a crash) and issue one fresh link once, never looping.
+  private async issueLink(
+    request: CreateClaimPaymentLinkRequest,
+    allowRecovery: boolean,
+  ): Promise<PaymentLinkResponse> {
     if (!isUUID(request.expectedQuoteId))
       throw new BadRequestException('Expected service quote ID must be a UUID');
     await requireClaimQuoteAccess(
@@ -496,11 +505,16 @@ export class CreateClaimPaymentLinkUseCase {
           link,
           transaction.paymentStage,
         );
-      return this.reconcileClaimPayment(
+      const superseded = attempt.superseded ?? false;
+      const recoverable = allowRecovery && !superseded && !link;
+      await this.reconcileClaimPayment(
         transaction,
         orderCode,
-        attempt.superseded ?? false,
+        superseded,
+        recoverable,
       );
+      // Only reached when an orphan link was cancelled and the attempt closed.
+      return this.issueLink(request, false);
     }
 
     const paymentLink = await this.payosGateway.createPaymentLink({
@@ -541,7 +555,10 @@ export class CreateClaimPaymentLinkUseCase {
         },
       );
     if (supersededQuote && saved.status === 'PENDING') {
-      return this.reconcileClaimPayment(saved, orderCode, true);
+      await this.reconcileClaimPayment(saved, orderCode, true, false);
+      throw new ConflictException(
+        'A previous service payment is still open or requires reconciliation',
+      );
     }
     if (saved.status !== 'PENDING') {
       throw new ConflictException('The service payment is no longer pending');
@@ -558,7 +575,8 @@ export class CreateClaimPaymentLinkUseCase {
     transaction: OrderingPaymentTransactionRecord,
     orderCode: number,
     superseded: boolean,
-  ): Promise<never> {
+    recoverable: boolean,
+  ): Promise<void> {
     let info = await this.payosGateway.getPaymentInformation(orderCode);
     const knownLinkId = readPaymentLinkId(transaction.metadataJson);
     if (
@@ -572,8 +590,9 @@ export class CreateClaimPaymentLinkUseCase {
         'The previous PayOS link could not be verified',
       );
     }
+    let recovered = false;
     if (
-      superseded &&
+      (superseded || recoverable) &&
       info.status === 'PENDING' &&
       info.amountPaid === 0 &&
       info.amountRemaining === transaction.amount
@@ -590,6 +609,7 @@ export class CreateClaimPaymentLinkUseCase {
         );
       }
       info = closed;
+      recovered = !superseded;
     }
     if (
       info.status === 'PAID' &&
@@ -613,6 +633,7 @@ export class CreateClaimPaymentLinkUseCase {
         transaction.id,
         info.status,
       );
+      if (recovered) return;
       throw new ConflictException(
         'The previous payment link was closed. Retry to request a new link',
       );
