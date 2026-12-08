@@ -40,7 +40,10 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | MF02 | 52 | 44 | 0 | 8 |
 | MF03 | 48 | 45 | 1 | 2 |
 | MF04 | 26 | 25 | 0 | 1 |
-| Hỗ trợ chung | 19 | 17 | 0 | 2 |
+| Hỗ trợ chung | 19 | 19 | 0 | 0 |
+| Route bổ sung chưa có mã API | 52 | 52 | 0 | 0 |
+
+Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@efb684c`; chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu").
 
 ## Quyết định đã chốt với FE (04/12/2026)
 
@@ -613,8 +616,8 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 8 | **PLATF-017**<br>GET `/admin/audit-logs` | Tra cứu nhật ký kiểm toán | ADMIN<br>`IAM_SECURITY_AUDIT_READ` | **Đọc:** platform.audit_logs | Experience | — | ✅ dev |
 | 9 | **PLATF-018**<br>gRPC `RecordAuditEvent` | Các service ghi sự kiện kiểm toán | Hệ thống | **Ghi:** platform.audit_logs | Experience | Các service → Experience | ✅ dev (nội bộ) |
-| 10 | **AFTER-017**<br>POST `/data-rights/requests` | Tiếp nhận hồ sơ quyền dữ liệu của chính khách, dùng lại `requestId` khi gửi lại | CUSTOMER có `DATA_RIGHTS_REQUEST_OWN`, hoặc guest đã xác minh | **Ghi:** platform.privacy_requests, platform.audit_logs | Experience | `DataRightsService.Submit` | Có trong bản sửa NR11 |
-| 11 | **AFTER-018**<br>GET `/admin/data-rights/requests`<br>GET `/admin/data-rights/requests/:caseId`<br>POST `/admin/data-rights/requests/:caseId/decisions` | Hàng đợi, chi tiết và ghi quyết định/xác minh/tạm giữ/kết quả xử lý thủ công | ADMIN có `DATA_RIGHTS_PROCESS` | **Đọc/ghi:** platform.privacy_requests, platform.audit_logs | Experience | `DataRightsService.List`, `Get`, `Decide` | Có trong bản sửa NR11 |
+| 10 | **AFTER-017**<br>POST `/data-rights/requests` | Tiếp nhận hồ sơ quyền dữ liệu của chính khách, dùng lại `requestId` khi gửi lại | CUSTOMER có `DATA_RIGHTS_REQUEST_OWN`, hoặc guest đã xác minh | **Ghi:** platform.privacy_requests, platform.audit_logs | Experience | `DataRightsService.Submit` | ✅ dev (release 08/12) |
+| 11 | **AFTER-018**<br>GET `/admin/data-rights/requests`<br>GET `/admin/data-rights/requests/:caseId`<br>POST `/admin/data-rights/requests/:caseId/decisions` | Hàng đợi, chi tiết và ghi quyết định/xác minh/tạm giữ/kết quả xử lý thủ công | ADMIN có `DATA_RIGHTS_PROCESS` | **Đọc/ghi:** platform.privacy_requests, platform.audit_logs | Experience | `DataRightsService.List`, `Get`, `Decide` | ✅ dev (release 08/12) |
 
 ### Thông báo · Email hoặc thông báo trong app cho khách
 
@@ -657,7 +660,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 | R15 | GET `/admin/payments` | Bảng giao dịch cho staff, lọc theo đơn hoặc Claim | `ORDER_READ_OPERATIONS`, `ORDER_MANAGE_OPERATIONS`, `CLAIM_DECIDE` | 4.13 | ✅ dev |
 | R16 | POST `/admin/payments/:refundTransactionId/settlement-evidence` | Staff ghi chứng từ hoàn tiền | `ORDER_MANAGE_OPERATIONS` | 3.10, 4.12 | ✅ dev |
 | R17 | POST `/admin/payments/:refundTransactionId/confirm-settlement` | Người khác người ghi xác nhận hoàn tiền | `ORDER_MANAGE_OPERATIONS` | 3.10, 4.12 | ✅ dev |
-| NR06b | GET `/admin/payments/:transactionId/refund-limit?claimId=…` | Đọc trần hoàn hiện tại theo biên nhận trả nhẫn của Claim | `ORDER_MANAGE_OPERATIONS` | MF04-BR19 | Có trong bản sửa NR06b |
+| NR06b | GET `/admin/payments/:transactionId/refund-limit?claimId=…` | Đọc trần hoàn hiện tại theo biên nhận trả nhẫn của Claim | `ORDER_MANAGE_OPERATIONS` | MF04-BR19 | ✅ dev (release 08/12) |
 | R18 | GET `/admin/production/attempts/:attemptId/qc` | Lịch sử Final QC và bằng chứng theo attempt | `FINAL_QC` | 1.13 | ✅ dev |
 | R19 | POST `/admin/production/attempts/:attemptId/qc/evidence/uploads` | Ký URL tải 1–5 ảnh bằng chứng Final QC | `FINAL_QC` | 1.13 | ✅ dev |
 | R20 | POST `/admin/claims/:claimId/service-quotes` | Phát hành hoặc sửa báo giá dịch vụ cho Claim | `CLAIM_SERVICE_QUOTE_MANAGE` (STORE_STAFF, MANAGER) | 4.7 | ✅ dev |
@@ -688,15 +691,10 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 | R45 | GET `/admin/claims/:claimId/quotes` | Staff xem các lần báo giá dịch vụ kèm trạng thái thanh toán | `CLAIM_SERVICE_QUOTE_MANAGE` | FE_RES F | ✅ dev |
 | R46 | POST `/admin/claims/:claimId/service-quotes/preview` | Xem trước báo giá dịch vụ ISSUE/REVISE (dòng giá, tổng, cấn trừ, chênh lệch, `previewToken`), không ghi | `CLAIM_SERVICE_QUOTE_MANAGE` | SQ-01 | ✅ dev |
 | R47 | GET `/admin/inventory/allocations` | Đọc allocation theo `orderId`/`ringItemId`/`status`, kèm `expiresAt` | `INVENTORY_ALLOCATE` | FE_RES F | ✅ dev |
-| R48 | GET `/admin/payments/:transactionId/refund-limit` | Trần hoàn tiền hiện tại cho nhẫn trả lại (`claimId`) | `ORDER_MANAGE_OPERATIONS` | BE next review | ✅ dev |
-| R49 | POST `/data-rights/requests` | Khách gửi yêu cầu về dữ liệu cá nhân, gửi lại cùng `requestId` trả đúng hồ sơ | service (tài khoản hoặc khách đã xác minh email) | PLAT-04 | ✅ dev |
-| R50 | GET `/admin/data-rights/requests` | Hàng chờ hồ sơ quyền dữ liệu | `DATA_RIGHTS_PROCESS` | BE next review | ✅ dev |
-| R51 | GET `/admin/data-rights/requests/:caseId` | Chi tiết hồ sơ và lịch sử quyết định | `DATA_RIGHTS_PROCESS` | BE next review | ✅ dev |
-| R52 | POST `/admin/data-rights/requests/:caseId/decisions` | Ghi xác minh danh tính, quyết định, tạm giữ hoặc kết quả xử lý tay | `DATA_RIGHTS_PROCESS` | BE next review | ✅ dev |
-| R53 | GET `/catalog/collections` | Danh sách bộ sưu tập đang có biến thể bán (Aurelia, Roseraie…) | Public | MOB-CAT-02 | ✅ dev |
-| R54 | GET `/catalog/collections/:code` | Mẫu và `variantIds` đang bán của một bộ sưu tập; mã không tồn tại 404 | Public | MOB-CAT-02 | ✅ dev |
-| R55 | POST `/auth/google/mobile/start` | Bắt đầu đăng nhập Google trên Android (PKCE S256), trả `attemptId`, `authorizationUrl` | Public | AUTH-01 | ✅ dev |
-| R56 | POST `/auth/google/mobile/exchange` | Đổi mã một lần từ App Link + `codeVerifier` lấy phiên | Public | AUTH-01 | ✅ dev |
+| R48 | GET `/catalog/collections` | Danh sách bộ sưu tập đang có biến thể bán (Aurelia, Roseraie…) | Public | MOB-CAT-02 | ✅ dev |
+| R49 | GET `/catalog/collections/:code` | Mẫu và `variantIds` đang bán của một bộ sưu tập; mã không tồn tại 404 | Public | MOB-CAT-02 | ✅ dev |
+| R50 | POST `/auth/google/mobile/start` | Bắt đầu đăng nhập Google trên Android (PKCE S256), trả `attemptId`, `authorizationUrl` | Public | AUTH-01 | ✅ dev |
+| R51 | POST `/auth/google/mobile/exchange` | Đổi mã một lần từ App Link + `codeVerifier` lấy phiên | Public | AUTH-01 | ✅ dev |
 
 ## Ràng buộc cần chú ý khi gọi API (07/12)
 
@@ -858,9 +856,9 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 
 - **Mảng rỗng:** Gateway nạp proto với `arrays: true`; mọi trường mảng rỗng trả `[]` thay vì thiếu trường (ví dụ `galleryImages`, `validationErrors`, `quotes`).
 - `POST /catalog/configurations/validate` (CATAL-021): trả `201` cho cả hợp lệ và không hợp lệ, quyết định bằng `data.isValid`; Swagger đã sửa (trước ghi `200`/`422`).
-- Bộ sưu tập (R53, R54): mã cố định `AURELIA`, `ROSERAIE`, `NOCTURNE`, `LUMIERE`; "đang bán" = biến thể, mẫu, chất liệu đều `ACTIVE`. Manager gán qua `PATCH /admin/catalog/variants/:variantId` với `collectionCodes` (mảng rỗng để xóa); biến thể trả `collectionCodes`.
+- Bộ sưu tập (R48, R49): mã cố định `AURELIA`, `ROSERAIE`, `NOCTURNE`, `LUMIERE`; "đang bán" = biến thể, mẫu, chất liệu đều `ACTIVE`. Manager gán qua `PATCH /admin/catalog/variants/:variantId` với `collectionCodes` (mảng rỗng để xóa); biến thể trả `collectionCodes`.
 - Ảnh và wavecode (PERSO-032/037, crop, accept, style, segment): đồng ý không còn `ACCEPTED` hoặc nguồn không còn gắn nhẫn thì `409` với `message: "CONSENT_REVOKED"`, không ký URL.
-- Đăng nhập Google trên Android (R55, R56): `GET /auth/google?attemptId=` gắn lượt Mobile vào OAuth state; callback Mobile trả `302` về `${MOBILE_APP_LINK_BASE_URL}/auth/{attemptId}?code=` (mã dùng một lần, 60 giây) hoặc `?error=` (`ACCESS_DENIED`, `ACCOUNT_LOCKED`, `EMAIL_LINK_REQUIRED`…). Exchange trả DTO phiên như đăng nhập Web và cookie `memora_refresh`, `memora_csrf`. Lỗi: `503` `message: "MOBILE_LOGIN_UNAVAILABLE"` khi chưa cấu hình App Link, `401` `message: "MOBILE_LOGIN_INVALID"` cho mã/verifier sai, hết hạn, đã dùng. Hiện chưa cấu hình `MOBILE_APP_LINK_BASE_URL` trên server nên các route này trả `503`.
+- Đăng nhập Google trên Android (R50, R51): `GET /auth/google?attemptId=` gắn lượt Mobile vào OAuth state; callback Mobile trả `302` về `${MOBILE_APP_LINK_BASE_URL}/auth/{attemptId}?code=` (mã dùng một lần, 60 giây) hoặc `?error=` (`ACCESS_DENIED`, `ACCOUNT_LOCKED`, `EMAIL_LINK_REQUIRED`…). Exchange trả DTO phiên như đăng nhập Web và cookie `memora_refresh`, `memora_csrf`. Lỗi: `503` `message: "MOBILE_LOGIN_UNAVAILABLE"` khi chưa cấu hình App Link, `401` `message: "MOBILE_LOGIN_INVALID"` cho mã/verifier sai, hết hạn, đã dùng. Hiện chưa cấu hình `MOBILE_APP_LINK_BASE_URL` trên server nên các route này trả `503`.
 - `GET /auth/google`: luôn gửi `prompt=select_account` (Web và Android), Google luôn hiện màn chọn tài khoản.
 
 ### Thay đổi hợp đồng ngày 08/12 · Review báo giá hậu mãi, vân tay, preview, sửa mẫu (kế hoạch `docs/plans/active/fe-review-quotes-fingerprint.md`)
@@ -1093,13 +1091,28 @@ Mốc đối chiếu `DuyPQ@ea2993a` và `dev@bba9608`. Các dòng **🟡 DuyPQ*
 
 Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng đơn sau khi xác nhận hoàn tiền, và cả hai nhánh dùng lại/thay đá qua Work Order, QC, bàn giao QR. Triển khai dùng route, RPC và schema hiện có. Hợp đồng mới cần đồng bộ với Web/Mobile khi nghiệm thu staging.
 
-## Còn thiếu hoặc chờ nghiệm thu (07/12)
+## Còn thiếu hoặc chờ nghiệm thu (09/12)
 
-Các dòng chưa ✅ trong bảng theo bước, ở `main@35acbb9`:
+**Chưa có API** (các dòng ❌ trong bảng theo bước, ở `main@efb684c`):
 
 - **MF02 · quản trị sản xuất** (MF02-S07): PRODU-004 (xem gói sản xuất), PRODU-005, 006, 007 (hồ sơ laser: xem, tạo, duyệt), PRODU-009 (tạo quy trình sản xuất), PRODU-010 (dashboard), PRODU-027, 028 (kỹ năng thợ). Bảng `laser_process_profiles`, `jeweler_skills`, `production_routes` đã có và code đọc chúng, nhưng migration không seed và chưa có API ghi, nên dữ liệu phải nạp bằng SQL.
-- **MF03**: Manager gia hạn hoặc duyệt huỷ đơn chưa nhận (MF03-AF06, AF19, BR23; hiện chỉ có follow-up cho giao nhà); lưu ảnh nhận diện AR cho soundwave (MF03-BR36); ngoại lệ hư hỏng hoặc thiếu nhẫn trước bàn giao (MF03-AF15, BR20) đã có API, 🟡 chờ nghiệm thu.
+- **MF03**: Manager gia hạn hoặc duyệt huỷ đơn chưa nhận (MF03-AF06, AF19, BR23; hiện chỉ có follow-up cho giao nhà); lưu ảnh nhận diện AR cho soundwave (MF03-BR36).
 - **MF04**: gắn cờ quá hạn SLA, nhắc và chuyển cấp (MF04-BR29, BR30; job nội bộ).
+
+**Đã có API, chờ nghiệm thu bằng thao tác thật:**
+
+- **MF03**: ngoại lệ hư hỏng hoặc thiếu nhẫn trước bàn giao (MF03-AF15, BR20), 🟡 trong bảng.
+- **MF04**: ORDER-026, phần kiểm phiên bản và số tiền còn thiếu (ghi chú 🟡 DuyPQ trong ô Nhánh); khôi phục link PayOS bị mất đã sửa ở FE_RES đợt A.
+- **Thanh toán All-NONE P1/P3 qua PayOS** (FE_RES đợt B): chưa chạy với giao dịch PayOS thật, webhook thật và job hết hạn P1 trên dữ liệu thật.
+- **Báo giá hậu mãi** (SQ-01..04): xem trước, phát hành, sửa, chặn khi Work Order đang làm trên một claim thật.
+- **Thu vân tay** (FP-02, FP-03): rút consent giữa phiên, gửi lại `requestId`, `ATTEMPT_PENDING` với máy quét thật. `pendingCommand.status = DELIVERED` chưa dùng vì máy chưa gửi xác nhận nhận lệnh.
+- **Preview hình khắc** (PV-01) trên đơn có placement thật.
+
+**Đã có API, chờ cấu hình hoặc dữ liệu:**
+
+- **Đăng nhập Google trên Android** (R50, R51): cần host App Link và package ID từ Mobile, `assetlinks.json`, rồi điền `MOBILE_APP_LINK_BASE_URL` trong `gateway.env`. Hiện các route trả `503 MOBILE_LOGIN_UNAVAILABLE`.
+- **Bộ sưu tập Nocturne, Lumière** (R48, R49): chờ Product gán biến thể qua `PATCH /admin/catalog/variants/:variantId`.
+- **Dữ liệu nghiệm thu Customer Mobile**: kế hoạch ở `docs/plans/active/mobile-acceptance-fixtures.md`, tạo ngay trước buổi nghiệm thu.
 
 ## Ghi chú
 
