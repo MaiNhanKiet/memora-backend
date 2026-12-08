@@ -56,6 +56,13 @@ export class CartItemDraftDto {
       'Last update time of the draft. Send back as expectedDrafts[].updatedAt when creating the order',
   })
   updatedAt!: string;
+
+  @ApiPropertyOptional({
+    description:
+      "Present on GET cart only. True when the draft's ring blank and ordinary stones are all currently sellable; false means grey it out.",
+    example: true,
+  })
+  inStock?: boolean;
 }
 
 export class CartResponseDto {

@@ -13,6 +13,8 @@ import {
 } from './cart.repository';
 import {
   assertCartMemoryAllowed,
+  assertCartRingInStock,
+  cartRingStockNeed,
   priceCartSelections,
   validateCartActor,
 } from './cart.validation';
@@ -45,6 +47,10 @@ export class AddCartItemUseCase {
         maintenancePlan,
       },
       selections,
+    );
+    await assertCartRingInStock(
+      this.repository,
+      cartRingStockNeed(request.templateVariantId, selections),
     );
 
     const draft = await this.repository.createDraft({

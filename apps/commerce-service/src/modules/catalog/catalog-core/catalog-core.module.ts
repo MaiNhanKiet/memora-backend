@@ -42,6 +42,8 @@ import {
   ListTemplateVariantsUseCase,
   UpdateVariantUseCase,
 } from './application/variant.use-cases';
+import { CATALOG_STOCK } from './application/catalog-stock.port';
+import { PrismaCatalogStock } from './infrastructure/prisma-catalog-stock.adapter';
 import { PrismaCatalogRepository } from './infrastructure/prisma-catalog.repository';
 import { HttpTemplateAssetProbe } from './infrastructure/http-template-asset-probe.adapter';
 import {
@@ -99,6 +101,7 @@ import { InventoryCoreModule } from '../../inventory/inventory-core/inventory-co
         DEFAULT_CATALOG_CDN_BASE_URL,
     },
     { provide: CATALOG_REPOSITORY, useClass: PrismaCatalogRepository },
+    { provide: CATALOG_STOCK, useClass: PrismaCatalogStock },
     { provide: TEMPLATE_ASSET_PROBE, useClass: HttpTemplateAssetProbe },
     {
       provide: TEMPLATE_GALLERY_STORAGE,

@@ -13,6 +13,8 @@ import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { resolveGemstoneSelections } from '../../../shared/gemstone-configuration/infrastructure/resolve-gemstone-selections';
 import { inspectVariantChange } from './inspect-variant-change';
+import { findSellableStock } from '../../../shared/sellable-stock/infrastructure/find-sellable-stock';
+import type { SellableStock } from '../../../shared/sellable-stock/domain/sellable-stock';
 import type { ValidatedGemstoneSelection } from '../../../shared/gemstone-configuration/domain/validated-gemstone-selection';
 import { estimatePriceInTransaction } from '../../../pricing/pricing-core/infrastructure/prisma-pricing.repository';
 import {
@@ -292,6 +294,13 @@ export class PrismaCartRepository implements CartRepository {
     selections: readonly GemstoneSelectionItem[],
   ): Promise<ValidatedGemstoneSelection[]> {
     return resolveGemstoneSelections(this.prisma, variantId, selections);
+  }
+
+  findSellableStock(input: {
+    variantIds: readonly string[];
+    gemstoneOptionIds: readonly string[];
+  }): Promise<SellableStock> {
+    return findSellableStock(this.prisma, input);
   }
 
   inspectVariantChange(input: {

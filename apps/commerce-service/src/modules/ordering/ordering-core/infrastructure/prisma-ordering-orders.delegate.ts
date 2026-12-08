@@ -15,6 +15,12 @@ import {
   setCertifiedGemstoneAssignments,
 } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
 import { releaseOrderStockLotAllocations } from '../../../inventory/inventory-core/infrastructure/prisma-stock-lot-allocations';
+import { findSellableStock } from '../../../shared/sellable-stock/infrastructure/find-sellable-stock';
+import {
+  outOfStockMessage,
+  ringShortages,
+  stockQueryIds,
+} from '../../../shared/sellable-stock/domain/sellable-stock';
 import { estimatePriceInTransaction } from '../../../pricing/pricing-core/infrastructure/prisma-pricing.repository';
 import type {
   CreatedOrderReplayRecord,
@@ -332,6 +338,18 @@ export class PrismaOrderingOrdersDelegate {
           priceDraftForCheckout(tx, draft, pricedAt),
         ),
       );
+      // Customer stock check (cart-stock-check S2a): no reservation, re-read in this transaction.
+      const stockNeeds = pricedDrafts.map(({ draft, selections }) => ({
+        templateVariantId: draft.templateVariantId,
+        ordinaryGemstoneOptionIds: selections.flatMap((selection) =>
+          selection.certifiedGemstoneId ? [] : [selection.optionId],
+        ),
+      }));
+      const shortage = ringShortages(
+        await findSellableStock(tx, stockQueryIds(stockNeeds)),
+        stockNeeds,
+      ).find((item) => item !== undefined);
+      if (shortage) throw new ConflictException(outOfStockMessage(shortage));
       const converted = await tx.ring_design_drafts.updateMany({
         where: {
           status: 'IN_CART',

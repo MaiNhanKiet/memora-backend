@@ -177,6 +177,13 @@ export class TemplateVariantResponseDto {
     example: ['AURELIA'],
   })
   collectionCodes!: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Whether the ring blank is currently sellable. Present on customer variant reads; omitted when not evaluated. Use it to grey out sold-out choices.',
+    example: true,
+  })
+  inStock?: boolean;
 }
 
 export class CollectionSummaryResponseDto {
@@ -267,6 +274,13 @@ export class GemstoneOptionResponseDto {
 
   @ApiProperty({ example: 'ACTIVE' })
   status!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Whether an ordinary stone is currently sellable. Present only on template configuration options; omitted for certified stones (they have their own availability list).',
+    example: true,
+  })
+  inStock?: boolean;
 }
 
 export class GemstoneSlotResponseDto {
