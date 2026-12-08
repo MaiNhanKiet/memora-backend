@@ -6,6 +6,24 @@ import type { ValidatedGemstoneSelection } from '../../../shared/gemstone-config
 
 export const CART_REPOSITORY = Symbol('CART_REPOSITORY');
 
+/** A gemstone selection that no longer fits the variant the draft switches to. */
+export interface VariantChangeGemstoneConflict {
+  readonly slotNumber: number;
+  readonly gemstoneOptionId?: string;
+  readonly reason: 'NOT_COMPATIBLE' | 'REQUIRED';
+}
+
+export type VariantChangeInspection =
+  | { readonly kind: 'UNAVAILABLE' }
+  | { readonly kind: 'OTHER_TEMPLATE' }
+  | {
+      readonly kind: 'OK';
+      readonly standardSize: number;
+      readonly maxUpDelta: number;
+      readonly maxDownDelta: number;
+      readonly gemstoneConflicts: readonly VariantChangeGemstoneConflict[];
+    };
+
 export interface CartActor {
   readonly userId?: string;
   readonly guestSessionId?: string;
@@ -72,6 +90,7 @@ export interface CreateCartDraftInput {
 }
 
 export interface UpdateCartDraftInput {
+  readonly templateVariantId?: string;
   readonly targetSize?: number;
   readonly personalizationPackage?: string;
   readonly memoryEnabled?: boolean;
@@ -129,6 +148,12 @@ export interface CartRepository {
     expectedPrice?: number,
     expectedSourceRevision?: string,
   ): Promise<CartDraftRecord>;
+  /** Checks a same-template variant switch against the kept or sent gemstone selections. */
+  inspectVariantChange(input: {
+    currentVariantId: string;
+    newVariantId: string;
+    selections: readonly GemstoneSelectionItem[];
+  }): Promise<VariantChangeInspection>;
   updateDraft(
     draftId: string,
     data: UpdateCartDraftInput,

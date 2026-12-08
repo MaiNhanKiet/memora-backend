@@ -8,11 +8,24 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   ValidateNested,
 } from 'class-validator';
 import { GemstoneSelectionDto } from './add-cart-item.request.dto';
 
 export class UpdateCartItemBodyDto {
+  @ApiPropertyOptional({
+    description:
+      'Switch the item to another ACTIVE variant of the same ring template (for example another material). ' +
+      'Current gemstone selections and target size are re-checked against the new variant unless replacements are sent in the same request. ' +
+      'Nothing is saved when they no longer fit: the API returns 409 VARIANT_CHANGE_CONFLICT:<json>.',
+    format: 'uuid',
+    example: '5b7f2c9e-8a41-4d36-9f0e-2c1a7b3d4e5f',
+  })
+  @IsOptional()
+  @IsUUID()
+  templateVariantId?: string;
+
   @ApiPropertyOptional({
     description:
       'Replacement gemstone selections. An empty array clears the selection.',

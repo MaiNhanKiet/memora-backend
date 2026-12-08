@@ -72,7 +72,11 @@ export function ApiUpdateCartItemDocs() {
     ApiOperation({
       summary: '[DESIG-003] Update cart draft options',
       description:
-        'Updates a ring draft and replaces gemstone selections when gemstoneSelections is provided. An empty array clears selections.',
+        'Updates a ring draft and replaces gemstone selections when gemstoneSelections is provided. An empty array clears selections. ' +
+        'templateVariantId switches the item to another ACTIVE variant of the same template (material change); ' +
+        'if the kept or sent gemstones/size do not fit the new variant nothing is saved and the API returns ' +
+        '409 VARIANT_CHANGE_CONFLICT:{"templateVariantId","size":{"current","min","max"}?,"gemstoneSlots":[{"slotNumber","gemstoneOptionId"?,"reason"}]?} ' +
+        'so the customer can pick again and resend templateVariantId with new gemstoneSelections/targetSize.',
     }),
     GUEST_HEADER_DOC,
     ApiParam({
@@ -88,12 +92,18 @@ export function ApiUpdateCartItemDocs() {
     ApiResponse({ status: 401, description: 'Missing actor identity' }),
     ApiResponse({
       status: 400,
-      description: 'Invalid or incompatible gemstone selection',
+      description:
+        'Invalid or incompatible gemstone selection; TEMPLATE_VARIANT_NOT_IN_TEMPLATE when the variant belongs to another ring template',
     }),
-    ApiResponse({ status: 404, description: 'Draft not found in active cart' }),
+    ApiResponse({
+      status: 404,
+      description:
+        'Draft not found in active cart, or TEMPLATE_VARIANT_NOT_AVAILABLE (variant unknown or not ACTIVE)',
+    }),
     ApiResponse({
       status: 409,
-      description: 'Certified gemstone unavailable or missing an active price',
+      description:
+        'Certified gemstone unavailable or missing an active price; VARIANT_CHANGE_CONFLICT:<json> when gemstones or size do not fit the new variant',
     }),
     ApiResponse({ status: 422, description: 'Size out of resize bounds' }),
   );

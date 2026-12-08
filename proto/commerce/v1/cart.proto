@@ -90,6 +90,8 @@ message UpdateCartItemRequest {
   optional bool memory_enabled = 5;
   optional string maintenance_plan = 6;
   GemstoneSelectionUpdate gemstone_selection_update = 7;
+  // Switch to another ACTIVE variant of the same ring template (material change).
+  optional string template_variant_id = 8;
 }
 
 message UpdateCartItemResponse {
