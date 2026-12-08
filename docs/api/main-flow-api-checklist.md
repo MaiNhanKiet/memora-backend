@@ -1,6 +1,6 @@
 # Checklist API theo main flow (MF01–MF04)
 
-Cập nhật 07/12/2026. Đối chiếu route thật trong Gateway và Swagger của server (297 route) ở `main@35acbb9`, bản release ngày 07/12/2026: gồm toàn bộ phần của nhánh `DuyPQ` và các đợt xử lý báo cáo đối chiếu của FE ([kế hoạch](../plans/active/fe-handoff-remediation.md)).
+Cập nhật 09/12/2026. Đối chiếu route thật trong Gateway và Swagger của server (312 thao tác trên production) ở `main@efb684c`, bản release ngày 08/12/2026: gồm toàn bộ phần của nhánh `DuyPQ`, các đợt xử lý báo cáo đối chiếu của FE ([kế hoạch FE handoff](../plans/active/fe-handoff-remediation.md), [FE_RES](../plans/active/fe-res-remediation.md)), Customer Mobile ([kế hoạch](../plans/active/customer-mobile-handoff.md)) và review báo giá, vân tay ([kế hoạch](../plans/active/fe-review-quotes-fingerprint.md)). Mốc trước: 07/12/2026, 297 route ở `main@35acbb9`.
 
 Nguồn: [MF01](../requirements/MF01.md) · [MF02](../requirements/MF02.md) · [MF03](../requirements/MF03.md) · [MF04](../requirements/MF04.md) (mục 4.2 và 8.4), [BM04 Review 2](../requirements/MEMORA_BM04_Review2_Commitment.md) (F-01..F-13), [BM04 74 bảng](../../db/MEMORA_BM04_PostgreSQL_74_tables.sql), các plan trong [docs/plans](../plans/).
 
@@ -634,7 +634,7 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | 18 | GET `/admin/orders/:orderId` | Nhân viên xem chi tiết đơn | STORE_STAFF, MANAGER<br>`ORDER_READ_OPERATIONS` | **Đọc:** ordering.orders, ordering.payment_transactions | Commerce | — | ✅ dev |
 | 19 | PATCH `/admin/orders/:orderId/status` | Nhân viên đổi trạng thái sản xuất của đơn | STORE_STAFF, MANAGER<br>`ORDER_MANAGE_OPERATIONS` | **Ghi:** ordering.orders, inventory.allocations, inventory.certified_gemstones, inventory.inventory_movements, inventory.stock_lots<br>**Đọc:** ordering.ring_items | Commerce | — | ✅ dev |
 
-## Route bổ sung chưa có mã API (07/12)
+## Route bổ sung chưa có mã API (cập nhật 09/12)
 
 Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng theo bước. Quyền lấy từ `@RequirePermissions`; "service" là quyền hoặc chủ sở hữu được kiểm trong service. Cột Nhánh để script đối chiếu đọc được.
 
@@ -682,6 +682,21 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 | R39 | POST `/admin/production/work-orders/preview` | Xem trước Work Order: `routeVersion`, khoá sản xuất, vật tư hệ thống sẽ lấy; không ghi gì | `PRODUCTION_PLAN`, `INVENTORY_ALLOCATE` | G08.1a | ✅ dev |
 | R40 | GET `/admin/catalog/templates` | Danh sách mẫu nhẫn ở mọi trạng thái | `CATALOG_TEMPLATE_MANAGE` | — | ✅ dev |
 | R41 | GET `/admin/catalog/templates/:templateId` | Chi tiết mẫu ở mọi trạng thái, kèm toàn bộ biến thể | `CATALOG_TEMPLATE_MANAGE` | G08.4c1 | ✅ dev |
+| R42 | POST `/admin/catalog/templates/:templateId/gallery/upload-urls` | Cấp URL ký để Portal upload 1–5 ảnh gallery (JPEG/PNG/WebP, tối đa 5 MB) | `CATALOG_TEMPLATE_MANAGE` | G08.4a | ✅ dev |
+| R43 | PUT `/admin/catalog/templates/:templateId/gallery` | Thay cả danh sách ảnh gallery (thêm, xóa, sắp xếp, ảnh đại diện) kèm `expectedRevision` | `CATALOG_TEMPLATE_MANAGE` | G08.4a | ✅ dev |
+| R44 | GET `/admin/claims/:claimId/work-order-options` | Tuyến sửa đủ điều kiện cho nhẫn của claim, kèm `version` và thợ phù hợp | `CLAIM_DECIDE` | AFTER-010 | ✅ dev |
+| R45 | GET `/admin/claims/:claimId/quotes` | Staff xem các lần báo giá dịch vụ kèm trạng thái thanh toán | `CLAIM_SERVICE_QUOTE_MANAGE` | FE_RES F | ✅ dev |
+| R46 | POST `/admin/claims/:claimId/service-quotes/preview` | Xem trước báo giá dịch vụ ISSUE/REVISE (dòng giá, tổng, cấn trừ, chênh lệch, `previewToken`), không ghi | `CLAIM_SERVICE_QUOTE_MANAGE` | SQ-01 | ✅ dev |
+| R47 | GET `/admin/inventory/allocations` | Đọc allocation theo `orderId`/`ringItemId`/`status`, kèm `expiresAt` | `INVENTORY_ALLOCATE` | FE_RES F | ✅ dev |
+| R48 | GET `/admin/payments/:transactionId/refund-limit` | Trần hoàn tiền hiện tại cho nhẫn trả lại (`claimId`) | `ORDER_MANAGE_OPERATIONS` | BE next review | ✅ dev |
+| R49 | POST `/data-rights/requests` | Khách gửi yêu cầu về dữ liệu cá nhân, gửi lại cùng `requestId` trả đúng hồ sơ | service (tài khoản hoặc khách đã xác minh email) | PLAT-04 | ✅ dev |
+| R50 | GET `/admin/data-rights/requests` | Hàng chờ hồ sơ quyền dữ liệu | `DATA_RIGHTS_PROCESS` | BE next review | ✅ dev |
+| R51 | GET `/admin/data-rights/requests/:caseId` | Chi tiết hồ sơ và lịch sử quyết định | `DATA_RIGHTS_PROCESS` | BE next review | ✅ dev |
+| R52 | POST `/admin/data-rights/requests/:caseId/decisions` | Ghi xác minh danh tính, quyết định, tạm giữ hoặc kết quả xử lý tay | `DATA_RIGHTS_PROCESS` | BE next review | ✅ dev |
+| R53 | GET `/catalog/collections` | Danh sách bộ sưu tập đang có biến thể bán (Aurelia, Roseraie…) | Public | MOB-CAT-02 | ✅ dev |
+| R54 | GET `/catalog/collections/:code` | Mẫu và `variantIds` đang bán của một bộ sưu tập; mã không tồn tại 404 | Public | MOB-CAT-02 | ✅ dev |
+| R55 | POST `/auth/google/mobile/start` | Bắt đầu đăng nhập Google trên Android (PKCE S256), trả `attemptId`, `authorizationUrl` | Public | AUTH-01 | ✅ dev |
+| R56 | POST `/auth/google/mobile/exchange` | Đổi mã một lần từ App Link + `codeVerifier` lấy phiên | Public | AUTH-01 | ✅ dev |
 
 ## Ràng buộc cần chú ý khi gọi API (07/12)
 
@@ -838,6 +853,24 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Route mới `GET /admin/inventory/allocations?orderId=&ringItemId=&status=&page=&limit=` (quyền `INVENTORY_ALLOCATE`, bắt buộc `orderId` hoặc `ringItemId`): allocation, loại (`STOCK_LOT` hoặc `CERTIFIED_GEMSTONE`), trạng thái, `expiresAt`.
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
+
+### Thay đổi hợp đồng ngày 08/12 · Customer Mobile (kế hoạch `docs/plans/active/customer-mobile-handoff.md`)
+
+- **Mảng rỗng:** Gateway nạp proto với `arrays: true`; mọi trường mảng rỗng trả `[]` thay vì thiếu trường (ví dụ `galleryImages`, `validationErrors`, `quotes`).
+- `POST /catalog/configurations/validate` (CATAL-021): trả `201` cho cả hợp lệ và không hợp lệ, quyết định bằng `data.isValid`; Swagger đã sửa (trước ghi `200`/`422`).
+- Bộ sưu tập (R53, R54): mã cố định `AURELIA`, `ROSERAIE`, `NOCTURNE`, `LUMIERE`; "đang bán" = biến thể, mẫu, chất liệu đều `ACTIVE`. Manager gán qua `PATCH /admin/catalog/variants/:variantId` với `collectionCodes` (mảng rỗng để xóa); biến thể trả `collectionCodes`.
+- Ảnh và wavecode (PERSO-032/037, crop, accept, style, segment): đồng ý không còn `ACCEPTED` hoặc nguồn không còn gắn nhẫn thì `409` với `message: "CONSENT_REVOKED"`, không ký URL.
+- Đăng nhập Google trên Android (R55, R56): `GET /auth/google?attemptId=` gắn lượt Mobile vào OAuth state; callback Mobile trả `302` về `${MOBILE_APP_LINK_BASE_URL}/auth/{attemptId}?code=` (mã dùng một lần, 60 giây) hoặc `?error=` (`ACCESS_DENIED`, `ACCOUNT_LOCKED`, `EMAIL_LINK_REQUIRED`…). Exchange trả DTO phiên như đăng nhập Web và cookie `memora_refresh`, `memora_csrf`. Lỗi: `503` `message: "MOBILE_LOGIN_UNAVAILABLE"` khi chưa cấu hình App Link, `401` `message: "MOBILE_LOGIN_INVALID"` cho mã/verifier sai, hết hạn, đã dùng. Hiện chưa cấu hình `MOBILE_APP_LINK_BASE_URL` trên server nên các route này trả `503`.
+- `GET /auth/google`: luôn gửi `prompt=select_account` (Web và Android), Google luôn hiện màn chọn tài khoản.
+
+### Thay đổi hợp đồng ngày 08/12 · Review báo giá hậu mãi, vân tay, preview, sửa mẫu (kế hoạch `docs/plans/active/fe-review-quotes-fingerprint.md`)
+
+- Báo giá dịch vụ: xem trước qua R46 (dùng chung cách tính với lệnh ghi). `POST /admin/claims/:claimId/service-quotes` nhận `expectedPreviewToken`; bản tính đổi thì `409 QUOTE_PREVIEW_CHANGED:<token>`. Work Order của claim đang `IN_PROGRESS` thì REVISE và VOID trả `409 WORK_ORDER_IN_PROGRESS`. Swagger: R45 trả `data: { quotes: [...] }`; POST có schema `200` và các `409`.
+- `GET /admin/claims/:claimId/timeline`: thêm `activeDecision` (`decisionEventId`, `decisionVersion`, `decisionCode`, `serviceCode`, `requestedSize`, `approvedAmount`, `decidedByUserId`, `decidedAt`).
+- Thu vân tay: `next-attempt` và máy kết nối lại kiểm consent, đã rút thì hủy phiên và `409 CONSENT_REVOKED`; mẫu về sau khi rút bị từ chối. `POST /orders/:orderId/fingerprint/capture-sessions` và `POST /fingerprint/capture-sessions/:sessionId/next-attempt` nhận `requestId` (gửi lại không phát lệnh mới; khác dữ liệu `409 REQUEST_ID_IN_USE`). Phiên (PERSO-006, PERSO-043) có `pendingCommand { attemptNo, status: PUBLISHED hoặc SAMPLE_RECEIVED, issuedAt }`; quét thêm khi lượt trước chưa có mẫu `409 ATTEMPT_PENDING`.
+- `GET/PUT /orders/:orderId/items/:ringItemId/placement`: thêm `preview { svgUrl (ký 300 giây), expiresInSeconds, ringItemVersionId, placementHash }` của hình đã lưu cho đúng phiên bản nhẫn; không có thì `previewUnavailableReason` (`CONSENT_REVOKED` hoặc `PREVIEW_NOT_READY`).
+- `PATCH /admin/catalog/templates/:templateId`: nhận `expectedUpdatedAt`; mẫu đã đổi thì `409 TEMPLATE_CHANGED:<updatedAt>`.
+- Thu vân tay theo cửa hàng: không áp dụng, hệ thống chỉ có một Store.
 
 ### Thay đổi hợp đồng từ 06/12 đến 07/12
 
