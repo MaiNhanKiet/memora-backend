@@ -37,13 +37,13 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | Main flow | Dòng API | ✅ dev | 🟡 Chờ nghiệm thu | ❌ Chưa có |
 | --- | --- | --- | --- | --- |
 | MF01 | 96 | 96 | 0 | 0 |
-| MF02 | 52 | 44 | 0 | 8 |
+| MF02 | 52 | 52 | 0 | 0 |
 | MF03 | 48 | 45 | 1 | 2 |
 | MF04 | 26 | 25 | 0 | 1 |
 | Hỗ trợ chung | 19 | 19 | 0 | 0 |
 | Route bổ sung chưa có mã API | 52 | 52 | 0 | 0 |
 
-Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@efb684c`; chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu").
+Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@efb684c`, trừ 8 API PRODU quản trị sản xuất mới có trên `dev` (09/12); chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu").
 
 ## Quyết định đã chốt với FE (04/12/2026)
 
@@ -359,19 +359,19 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 25 | **PRODU-003**<br>Tạo gói sản xuất | Gói thông tin sản xuất của nhẫn, tạo cùng lệnh sản xuất | Hệ thống | **Ghi:** production.production_packages | Operations | Tạo kèm khi tạo lệnh (PRODU-012) | ✅ dev (nội bộ) |
-| 26 | **PRODU-004**<br>GET `/admin/production/packages`<br>`/:packageId` | Xem gói sản xuất | — | _Dự kiến._ **Đọc:** production.production_packages | Operations | — | ❌ Chưa có |
-| 27 | **PRODU-005**<br>GET `/admin/production/laser-profiles` | Liệt kê thông số laser | — | _Dự kiến._ **Đọc:** production.laser_process_profiles | Operations | — | ❌ Chưa có |
-| 28 | **PRODU-006**<br>POST `/admin/production/laser-profiles` | Tạo thông số laser | — | _Dự kiến._ **Ghi:** production.laser_process_profiles | Operations | — | ❌ Chưa có |
-| 29 | **PRODU-007**<br>POST `/admin/production/laser-profiles`<br>`/:profileId/approve` | Duyệt thông số laser | — | _Dự kiến._ **Ghi:** production.laser_process_profiles | Operations | — | ❌ Chưa có |
+| 26 | **PRODU-004**<br>GET `/admin/production/packages`<br>`/:packageId` | Xem gói sản xuất | MANAGER<br>`PRODUCTION_PLAN` | **Đọc:** production.production_packages, production.work_orders | Operations | — | ✅ dev |
+| 27 | **PRODU-005**<br>GET `/admin/production/laser-profiles` | Liệt kê thông số laser | MANAGER<br>`PRODUCTION_PLAN` | **Đọc:** production.laser_process_profiles | Operations | — | ✅ dev |
+| 28 | **PRODU-006**<br>POST `/admin/production/laser-profiles` | Tạo thông số laser | MANAGER<br>`PRODUCTION_PLAN` | **Ghi:** production.laser_process_profiles | Operations | → Commerce `ListMaterials` | ✅ dev |
+| 29 | **PRODU-007**<br>POST `/admin/production/laser-profiles`<br>`/:profileId/approve` | Duyệt thông số laser | MANAGER<br>`PRODUCTION_PLAN` | **Ghi:** production.laser_process_profiles | Operations | — | ✅ dev |
 | 30 | **PRODU-008**<br>GET `/admin/production/routes` | Liệt kê quy trình sản xuất | — | _Dự kiến._ **Đọc:** production.production_routes | Operations | — | ✅ dev |
-| 31 | **PRODU-009**<br>POST `/admin/production/routes` | Tạo quy trình sản xuất | — | _Dự kiến._ **Ghi:** production.production_routes | Operations | — | ❌ Chưa có |
+| 31 | **PRODU-009**<br>POST `/admin/production/routes` | Tạo quy trình sản xuất | MANAGER<br>`PRODUCTION_PLAN` | **Ghi:** production.production_routes<br>**Đọc:** production.laser_process_profiles | Operations | → Commerce `GetAdminTemplateById`, `ListTemplateVariants` | ✅ dev |
 | 32 | **PRODU-011**<br>Tạo lần sản xuất (attempt) | Lần sản xuất của nhẫn, tạo cùng lệnh sản xuất | Hệ thống | **Ghi:** production.production_attempts | Operations | Tạo kèm khi tạo lệnh (PRODU-012) | ✅ dev (nội bộ) |
 | 33 | **PRODU-012**<br>POST `/admin/production/work-orders` | Tạo lệnh sản xuất, gói và lần sản xuất, phân bổ vật tư | MANAGER<br>`PRODUCTION_PLAN`, `INVENTORY_ALLOCATE` | **Ghi:** production.work_orders, production.production_packages, production.production_attempts, production.production_exceptions<br>**Đọc:** production.design_locks, production.production_routes, production.qc_results | Operations | → Commerce `GetOrderProductionContext`, `AllocateProductionMaterials`; → IAM `GetUserAuthorization` | ✅ dev |
 | 34 | **PRODU-013**<br>GET `/admin/production/work-orders` | Manager liệt kê lệnh sản xuất | MANAGER<br>`PRODUCTION_PLAN` | **Đọc:** production.work_orders | Operations | — | ✅ dev |
 | 35 | **PRODU-016**<br>POST `/admin/production/work-orders`<br>`/:workOrderId/assignments` | Giao lệnh cho thợ đủ kỹ năng | MANAGER<br>`PRODUCTION_ASSIGN` | **Ghi:** production.work_orders, production.work_order_assignments<br>**Đọc:** production.jeweler_skills | Operations | → IAM `GetUserAuthorization` | ✅ dev |
-| 36 | **PRODU-027**<br>GET `/admin/production/jeweler-skills` | Xem kỹ năng của thợ | — | _Dự kiến._ **Đọc:** production.jeweler_skills | Operations | — | ❌ Chưa có |
-| 37 | **PRODU-028**<br>PUT `/admin/production/jeweler-skills`<br>`/:jewelerId` | Cập nhật kỹ năng của thợ | — | _Dự kiến._ **Ghi:** production.jeweler_skills | Operations | — | ❌ Chưa có |
-| 38 | **PRODU-010**<br>GET `/admin/production/dashboard` | Bảng tổng quan sản xuất | — | _Dự kiến._ **Đọc:** production.work_orders, production.production_attempts, production.qc_results | Operations | — | ❌ Chưa có |
+| 36 | **PRODU-027**<br>GET `/admin/production/jeweler-skills` | Xem kỹ năng của thợ | MANAGER<br>`PRODUCTION_ASSIGN` | **Đọc:** production.jeweler_skills | Operations | — | ✅ dev |
+| 37 | **PRODU-028**<br>PUT `/admin/production/jeweler-skills`<br>`/:jewelerId` | Cập nhật kỹ năng của thợ | MANAGER<br>`PRODUCTION_ASSIGN` | **Ghi:** production.jeweler_skills | Operations | → IAM `GetUserAuthorization` | ✅ dev |
+| 38 | **PRODU-010**<br>GET `/admin/production/dashboard` | Bảng tổng quan sản xuất | MANAGER<br>`PRODUCTION_PLAN` | **Đọc:** production.work_orders, production.work_order_assignments, production.production_attempts, production.qc_results, production.production_exceptions | Operations | — | ✅ dev |
 | 39 | **INVEN-009**<br>POST `/admin/inventory/allocations`<br>`/:allocationId/allocate` | Gán vật tư cho lần sản xuất | MANAGER<br>`INVENTORY_ALLOCATE` | **Ghi:** inventory.allocations, inventory.certified_gemstones<br>**Đọc:** inventory.stock_lots | Commerce | — | ✅ dev |
 
 ### MF02-S08 · Thợ thực hiện, laser, sự cố
@@ -1095,7 +1095,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 
 **Chưa có API** (các dòng ❌ trong bảng theo bước, ở `main@efb684c`):
 
-- **MF02 · quản trị sản xuất** (MF02-S07): PRODU-004 (xem gói sản xuất), PRODU-005, 006, 007 (hồ sơ laser: xem, tạo, duyệt), PRODU-009 (tạo quy trình sản xuất), PRODU-010 (dashboard), PRODU-027, 028 (kỹ năng thợ). Bảng `laser_process_profiles`, `jeweler_skills`, `production_routes` đã có và code đọc chúng, nhưng migration không seed và chưa có API ghi, nên dữ liệu phải nạp bằng SQL.
+- **MF02 · quản trị sản xuất**: đã có trên `dev` (09/12) — PRODU-004, 005, 006, 007, 009, 010, 027, 028. Chưa seed dữ liệu laser profile, route, kỹ năng thợ; Manager nhập qua API trước khi lập lệnh.
 - **MF03**: Manager gia hạn hoặc duyệt huỷ đơn chưa nhận (MF03-AF06, AF19, BR23; hiện chỉ có follow-up cho giao nhà); lưu ảnh nhận diện AR cho soundwave (MF03-BR36).
 - **MF04**: gắn cờ quá hạn SLA, nhắc và chuyển cấp (MF04-BR29, BR30; job nội bộ).
 

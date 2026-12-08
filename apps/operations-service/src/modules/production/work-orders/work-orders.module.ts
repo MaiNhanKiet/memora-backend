@@ -60,6 +60,7 @@ import { ClaimExecutionContextModule } from '../../after-sales/claims/claim-exec
     WorkOrderManagementUseCases,
     ClaimWorkOrderUseCases,
     PRODUCTION_MATERIALS,
+    GrpcIamJewelerAuthorization,
   ],
 })
 export class WorkOrdersModule {}
