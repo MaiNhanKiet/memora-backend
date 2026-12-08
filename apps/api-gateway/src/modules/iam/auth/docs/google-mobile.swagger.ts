@@ -1,0 +1,45 @@
+import { applyDecorators } from '@nestjs/common';
+import { ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import { AuthSessionResponseDto } from '../dto/response/auth-session.response.dto';
+import { GoogleMobileStartResponseDto } from '../dto/response/google-mobile-start.response.dto';
+
+const UNAVAILABLE =
+  'MOBILE_LOGIN_UNAVAILABLE: MOBILE_APP_LINK_BASE_URL or Google OAuth is not configured';
+
+export function ApiGoogleMobileStartDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Start a native (Android) Google login attempt',
+      description:
+        'Stores a PKCE S256 challenge for 600 s and returns the Gateway URL to open in the system browser. Never reuses Web cookies.',
+    }),
+    ApiSuccessResponse({
+      type: GoogleMobileStartResponseDto,
+      status: 201,
+      description: 'Attempt created',
+    }),
+    ApiResponse({ status: 400, description: 'Invalid challenge or method' }),
+    ApiResponse({ status: 429, description: 'Rate limit exceeded' }),
+    ApiResponse({ status: 503, description: UNAVAILABLE }),
+  );
+}
+
+export function ApiGoogleMobileExchangeDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Exchange the App Link code and PKCE verifier for a session',
+      description:
+        'Consumes the single-use code atomically and issues the same session as login: access token in the body, refresh/CSRF cookies in Set-Cookie. Response is Cache-Control: no-store.',
+    }),
+    ApiSuccessResponse({ type: AuthSessionResponseDto }),
+    ApiResponse({ status: 400, description: 'Invalid request body' }),
+    ApiResponse({
+      status: 401,
+      description:
+        'MOBILE_LOGIN_INVALID: wrong verifier, wrong/expired/used code or wrong attempt (uniform)',
+    }),
+    ApiResponse({ status: 429, description: 'Rate limit exceeded' }),
+    ApiResponse({ status: 503, description: UNAVAILABLE }),
+  );
+}

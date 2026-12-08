@@ -10,4 +10,5 @@ export const GOOGLE_OAUTH_REQUEST = {
   START: 'memoraGoogleOAuthStart',
   CODE_VERIFIER: 'memoraGoogleOAuthCodeVerifier',
   LINK_INTENT_ID: 'memoraGoogleOAuthLinkIntentId',
+  MOBILE_ATTEMPT_ID: 'memoraGoogleOAuthMobileAttemptId',
 } as const;

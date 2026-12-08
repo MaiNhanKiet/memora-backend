@@ -30,6 +30,10 @@ service IamService {
   rpc SaveGoogleLinkOAuthState (SaveGoogleLinkOAuthStateRequest) returns (SaveGoogleLinkOAuthStateResponse);
   rpc ConsumeGoogleLinkOAuthState (ConsumeGoogleLinkOAuthStateRequest) returns (ConsumeGoogleLinkOAuthStateResponse);
   rpc UnlinkGoogleAccount (UnlinkGoogleAccountRequest) returns (UserResponse);
+  rpc StartGoogleMobileLogin (StartGoogleMobileLoginRequest) returns (StartGoogleMobileLoginResponse);
+  rpc CheckGoogleMobileAttempt (CheckGoogleMobileAttemptRequest) returns (CheckGoogleMobileAttemptResponse);
+  rpc CompleteGoogleMobileLogin (CompleteGoogleMobileLoginRequest) returns (CompleteGoogleMobileLoginResponse);
+  rpc ExchangeGoogleMobileLogin (ExchangeGoogleMobileLoginRequest) returns (AuthSessionResponse);
 
   rpc GetCurrentUser (GetCurrentUserRequest) returns (UserResponse);
   rpc UpdateMyProfile (UpdateMyProfileRequest) returns (UserResponse);
@@ -226,6 +230,38 @@ message ConsumeGoogleLinkOAuthStateRequest {
 message ConsumeGoogleLinkOAuthStateResponse {
   string intent_id = 1;
   string code_verifier = 2;
+}
+
+message StartGoogleMobileLoginRequest {
+  string code_challenge = 1;
+}
+
+message StartGoogleMobileLoginResponse {
+  string attempt_id = 1;
+  int32 expires_in_seconds = 2;
+}
+
+message CheckGoogleMobileAttemptRequest {
+  string attempt_id = 1;
+}
+
+message CheckGoogleMobileAttemptResponse {
+  bool live = 1;
+}
+
+message CompleteGoogleMobileLoginRequest {
+  string attempt_id = 1;
+  string id_token = 2;
+}
+
+message CompleteGoogleMobileLoginResponse {
+  string code = 1;
+}
+
+message ExchangeGoogleMobileLoginRequest {
+  string attempt_id = 1;
+  string code = 2;
+  string code_verifier = 3;
 }
 
 message UnlinkGoogleAccountRequest {

@@ -6,6 +6,9 @@ export type GoogleOAuthStart = {
   codeChallenge: string;
   expiresAtMs: number;
   linkIntentId?: string;
+  /** Native (Android) login attempt bound by GET /auth/google?attemptId. */
+  mode?: 'mobile';
+  attemptId?: string;
 };
 
 export type VerifiedGoogleOAuthIdentity = {
@@ -25,6 +28,12 @@ export interface GoogleLinkOAuthStateResolver {
   ): Promise<{ codeVerifier: string; linkIntentId: string } | null>;
 }
 
+/**
+ * Validates a mobile login attempt at the start of the OAuth redirect.
+ * Resolves when the attempt is live; throws otherwise.
+ */
+export type GoogleMobileAttemptVerifier = (attemptId: string) => Promise<void>;
+
 export type GoogleOAuthModuleOptions = {
   enabled: boolean;
   clientId: string;
@@ -33,6 +42,7 @@ export type GoogleOAuthModuleOptions = {
   stateTtlSeconds: number;
   stateStore?: GoogleOAuthStateStore;
   linkStateResolver?: GoogleLinkOAuthStateResolver;
+  mobileAttemptVerifier?: GoogleMobileAttemptVerifier;
 };
 
 export type GoogleOAuthRequest = Request & {

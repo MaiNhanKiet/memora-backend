@@ -8,16 +8,21 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { GoogleOAuthGuard } from '@app/auth/google-oauth';
 import type { VerifiedGoogleOAuthIdentity } from '@app/auth/google-oauth';
-import { readGoogleLinkIntentId } from '@app/auth/google-oauth';
+import {
+  readGoogleLinkIntentId,
+  readGoogleMobileAttemptId,
+} from '@app/auth/google-oauth';
 import { Public, SkipResponseTransform } from '@app/common';
 import type { Request, Response } from 'express';
 import { AuthCookieService } from '../cookies/auth-cookie.service';
 import { IamGrpcClient } from '../../clients/iam-grpc.client';
 import { AuthRateLimit } from '../decorators/auth-rate-limit.decorator';
+import { GoogleOAuthMobileStartFilter } from '../filters/google-oauth-mobile-start.filter';
 import { GoogleOAuthRedirectFilter } from '../filters/google-oauth-redirect.filter';
+import { mobileAppLinkUrl } from '../mobile/google-mobile-links';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -32,8 +37,17 @@ export class GoogleOAuthController {
   @Public()
   @AuthRateLimit(20, 15)
   @SkipResponseTransform()
+  @UseFilters(GoogleOAuthMobileStartFilter)
   @UseGuards(GoogleOAuthGuard)
-  @ApiOperation({ summary: 'Start Google OAuth Authorization Code flow' })
+  @ApiOperation({
+    summary: 'Start Google OAuth Authorization Code flow',
+    description:
+      'Redirects to Google. With the optional attemptId (from POST /auth/google/mobile/start) the signed OAuth state is bound to that native login attempt; the system browser must keep cookies until the callback. An unknown or expired attempt redirects (302) to {MOBILE_APP_LINK_BASE_URL}/auth/error?reason=ATTEMPT_INVALID, or answers 400 when the base URL is unset. 503 MOBILE_LOGIN_UNAVAILABLE when mobile login is not configured. Without attemptId the Web flow is unchanged.',
+  })
+  @ApiQuery({ name: 'attemptId', required: false })
+  @ApiResponse({ status: 302, description: 'Redirect to Google' })
+  @ApiResponse({ status: 429, description: 'Rate limit exceeded' })
+  @ApiResponse({ status: 503, description: 'MOBILE_LOGIN_UNAVAILABLE' })
   start(): void {
     return;
   }
@@ -46,7 +60,7 @@ export class GoogleOAuthController {
   @UseGuards(GoogleOAuthGuard)
   @ApiOperation({
     summary:
-      'Google OAuth callback; sets cookies and redirects to the frontend. Failures redirect to FRONTEND_AUTH_FAILURE_URL with an error query code.',
+      'Google OAuth callback; sets cookies and redirects to the frontend. Failures redirect to FRONTEND_AUTH_FAILURE_URL with an error query code. For a verified native-login state it sets no cookies and redirects (302, no-store) to {MOBILE_APP_LINK_BASE_URL}/auth/{attemptId}?code=... or ?error=ACCESS_DENIED|ACCOUNT_LOCKED|EMAIL_LINK_REQUIRED|...',
   })
   async callback(
     @Req() request: Request & { user?: VerifiedGoogleOAuthIdentity },
@@ -55,6 +69,12 @@ export class GoogleOAuthController {
     const identity = request.user;
     if (identity === undefined || identity.idToken.length === 0) {
       throw new UnauthorizedException();
+    }
+
+    const mobileAttemptId = readGoogleMobileAttemptId(request);
+    if (mobileAttemptId !== undefined) {
+      await this.redirectMobile(response, mobileAttemptId, identity.idToken);
+      return;
     }
 
     const linkIntentId = readGoogleLinkIntentId(request);
@@ -81,6 +101,26 @@ export class GoogleOAuthController {
       session.refreshExpiresInSeconds,
     );
     response.redirect(302, this.successUrl());
+  }
+
+  /** Native login: IAM mints a one-time code; no Web cookies are set. */
+  private async redirectMobile(
+    response: Response,
+    attemptId: string,
+    idToken: string,
+  ): Promise<void> {
+    const base = this.config.get<string | undefined>(
+      'apiGateway.mobileAppLinkBaseUrl',
+    );
+    if (typeof base !== 'string' || base.length === 0) {
+      throw new UnauthorizedException();
+    }
+    const { code } = await this.iam.completeGoogleMobileLogin(
+      attemptId,
+      idToken,
+    );
+    response.setHeader('Cache-Control', 'no-store');
+    response.redirect(302, mobileAppLinkUrl(base, attemptId, { code }));
   }
 
   private successUrl(): string {

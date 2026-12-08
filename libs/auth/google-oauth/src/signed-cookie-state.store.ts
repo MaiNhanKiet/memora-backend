@@ -120,6 +120,10 @@ function isStart(value: unknown): value is SignedPayload {
     typeof record.expiresAtMs === 'number' &&
     (record.linkIntentId === undefined ||
       (typeof record.linkIntentId === 'string' &&
-        record.linkIntentId.length > 0))
+        record.linkIntentId.length > 0)) &&
+    (record.mode === undefined ||
+      (record.mode === 'mobile' &&
+        typeof record.attemptId === 'string' &&
+        record.attemptId.length > 0))
   );
 }
