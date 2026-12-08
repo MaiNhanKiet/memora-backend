@@ -124,11 +124,15 @@ export function resolveOrderStageGates(
     {
       stageCode: 'DEPOSIT_P1',
       stageName: 'Đặt cọc P1 (30%)',
-      status: isAllNone
-        ? 'SKIPPED'
-        : orderStatus === 'AWAITING_P1'
+      status:
+        orderStatus === 'AWAITING_P1'
           ? 'ACTIVE'
-          : 'COMPLETED',
+          : isAllNone &&
+              ['PENDING_FINAL_QUOTE', 'AWAITING_FINAL_CONFIRMATION'].includes(
+                orderStatus,
+              )
+            ? 'PENDING'
+            : 'COMPLETED',
       isCurrent: orderStatus === 'AWAITING_P1',
       source: 'DERIVED',
     },
@@ -151,6 +155,7 @@ export function resolveOrderStageGates(
         orderStatus === 'AWAITING_FINAL_CONFIRMATION'
           ? 'ACTIVE'
           : [
+                ...(isAllNone ? ['AWAITING_P1'] : []),
                 'AWAITING_P2',
                 'PRODUCTION_AUTHORIZED',
                 'IN_PRODUCTION',
@@ -267,6 +272,28 @@ export function isFinalPaymentSatisfied(
   );
 }
 
+const P1_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * P1 deadline. FP/SW: 24h from order creation. All-NONE: 24h from the moment the customer
+ * confirmed the Final Quote (the accepted quote time), so the wait for a Manager-issued Final
+ * Quote is not counted.
+ */
+export function resolveP1Deadline(
+  order: Pick<OrderingDetailRecord, 'createdAt' | 'ringItems' | 'currentQuote'>,
+): Date {
+  const allNone =
+    order.ringItems.length > 0 &&
+    order.ringItems.every(
+      ({ personalizationPackage }) => personalizationPackage === 'NONE',
+    );
+  const start =
+    allNone && order.currentQuote?.acceptedAt
+      ? order.currentQuote.acceptedAt
+      : order.createdAt;
+  return new Date(start.getTime() + P1_WINDOW_MS);
+}
+
 export function resolveOrderNextPayment(
   order: OrderingDetailRecord,
   payments: readonly OrderingPaymentTransactionRecord[],
@@ -286,9 +313,14 @@ export function resolveOrderNextPayment(
   let target: number;
   if (
     order.status === 'AWAITING_P1' &&
-    hasPersonalization &&
-    quote.quoteType === 'PROVISIONAL' &&
-    quote.status === 'ISSUED'
+    ((hasPersonalization &&
+      quote.quoteType === 'PROVISIONAL' &&
+      quote.status === 'ISSUED') ||
+      // All-NONE: P1 is 30% of the Final Quote the customer already confirmed.
+      (!hasPersonalization &&
+        order.ringItems.length > 0 &&
+        quote.quoteType === 'FINAL' &&
+        quote.status === 'ACCEPTED'))
   ) {
     stage = 'DEPOSIT_P1';
     target = Math.round(quote.totalAmount * 0.3);
@@ -297,7 +329,8 @@ export function resolveOrderNextPayment(
       stage = 'MILESTONE_P2';
       target = Math.ceil(quote.totalAmount * 0.7);
     } else if (order.status === 'READY_FOR_HANDOVER') {
-      stage = hasPersonalization ? 'FINAL_P3' : 'FULL_PAYMENT';
+      // All-NONE pays the remainder (total minus P1) as P3, PayOS only.
+      stage = 'FINAL_P3';
       target = Math.round(quote.totalAmount);
     } else {
       return undefined;
@@ -311,7 +344,7 @@ export function resolveOrderNextPayment(
       ? new Set(['DEPOSIT_P1'])
       : FINAL_PAYMENT_CREDIT_STAGES;
   const paidAmount = resolvePaymentCredit(
-    stage === 'FULL_PAYMENT'
+    stage === 'FINAL_P3' && !hasPersonalization
       ? finalPaymentTransactions(order, payments)
       : payments,
     quote,
@@ -323,7 +356,7 @@ export function resolveOrderNextPayment(
     stage === 'DEPOSIT_P1'
       ? new Date(
           Math.min(
-            order.createdAt.getTime() + 24 * 60 * 60 * 1000,
+            resolveP1Deadline(order).getTime(),
             quote.validUntil?.getTime() ?? Infinity,
           ),
         )

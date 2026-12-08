@@ -278,6 +278,8 @@ message CreateOrderResponse {
   // CONFIRMED or PENDING_MANAGER; absent unless confirm_final_quote applied.
   optional string final_quote_status = 13;
   optional string final_quote_reason = 14;
+  // All-NONE confirmed at checkout: the P1 (30%) payment step. Absent otherwise.
+  optional OrderNextPayment next_payment = 15;
 }
 
 message ListOrdersRequest {

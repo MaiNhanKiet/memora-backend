@@ -2,7 +2,10 @@ import {
   readClaimFeeLedger,
   reserveServiceFeeRefund,
 } from './claim-fee-ledger';
-import { scheduleOrderPaymentAction } from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
+import {
+  P1_PAYMENT_WINDOW_MS,
+  scheduleOrderPaymentAction,
+} from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import {
   BadRequestException,
   ConflictException,
@@ -509,8 +512,9 @@ export async function confirmFinalQuoteInTransaction(
   );
   if (
     existing &&
-    (order.status ===
-      (allNone ? 'AWAITING_FINAL_CONFIRMATION' : 'AWAITING_P2') ||
+    (order.status === (allNone ? 'AWAITING_P1' : 'AWAITING_P2') ||
+      // Orders confirmed before the All-NONE P1 rule can still be waiting for their lock.
+      (allNone && order.status === 'AWAITING_FINAL_CONFIRMATION') ||
       [
         'PRODUCTION_AUTHORIZED',
         'IN_PRODUCTION',
@@ -538,6 +542,7 @@ export async function confirmFinalQuoteInTransaction(
   const versions = resolveFinalQuoteVersions(order.status, 'confirm', items);
   await assertFinalQuoteSnapshotMatches(tx, quoteId, versions);
 
+  const confirmedAt = new Date();
   const accepted = await tx.quotes.updateMany({
     where: {
       id: quoteId,
@@ -548,7 +553,7 @@ export async function confirmFinalQuoteInTransaction(
     data: {
       status: 'ACCEPTED',
       accepted_by_customer_identity_id: customerIdentityId,
-      accepted_at: new Date(),
+      accepted_at: confirmedAt,
     },
   });
   if (accepted.count !== 1)
@@ -584,7 +589,7 @@ export async function confirmFinalQuoteInTransaction(
       quote_id: quoteId,
       confirmed_by_customer_identity_id: customerIdentityId,
       status: 'ACTIVE',
-      confirmed_at: new Date(),
+      confirmed_at: confirmedAt,
       final_confirmation_items: {
         create: confirmationItems,
       },
@@ -607,13 +612,22 @@ export async function confirmFinalQuoteInTransaction(
     }
   }
 
-  const nextOrderStatus = allNone
-    ? 'AWAITING_FINAL_CONFIRMATION'
-    : 'AWAITING_P2';
+  // All-NONE pays P1 (30%) before the Production Lock; FP/SW pay P2 (to 70%).
+  const nextOrderStatus = allNone ? 'AWAITING_P1' : 'AWAITING_P2';
   await tx.orders.update({
     where: { id: orderId },
     data: { status: nextOrderStatus },
   });
+  if (nextOrderStatus === 'AWAITING_P1') {
+    // The 24h P1 window starts when the customer confirms this Final Quote.
+    await scheduleOrderPaymentAction(
+      tx,
+      orderId,
+      'AWAITING_P1',
+      new Date(confirmedAt.getTime() + P1_PAYMENT_WINDOW_MS),
+      true,
+    );
+  }
   if (nextOrderStatus === 'AWAITING_P2') {
     await scheduleOrderPaymentAction(
       tx,

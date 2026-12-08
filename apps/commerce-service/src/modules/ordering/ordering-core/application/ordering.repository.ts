@@ -113,6 +113,8 @@ export interface OrderingQuoteSummaryRecord {
   readonly currency: string;
   readonly status: string;
   readonly validUntil?: Date;
+  /** When the customer accepted (confirmed) this quote; absent until then. */
+  readonly acceptedAt?: Date;
 }
 
 export interface OrderingListItemRecord {

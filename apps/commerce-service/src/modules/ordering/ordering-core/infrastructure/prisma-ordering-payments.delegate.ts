@@ -13,12 +13,12 @@ import type {
   OrderingPaymentTransactionRecord,
   OrderingRepository,
 } from '../application/ordering.repository';
-import { resolveOrderNextPayment } from '../application/ordering-state';
-import { readP1PaymentTiming } from '../domain/p1-payment-time';
 import {
-  P1_PAYMENT_WINDOW_MS,
-  scheduleOrderPaymentAction,
-} from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
+  resolveOrderNextPayment,
+  resolveP1Deadline,
+} from '../application/ordering-state';
+import { readP1PaymentTiming } from '../domain/p1-payment-time';
+import { scheduleOrderPaymentAction } from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
   toOrderDetailRecord,
@@ -594,9 +594,18 @@ export class PrismaOrderingPaymentsDelegate {
             current_version_id ? [current_version_id] : [],
           ),
         );
+        // All-NONE stones were reserved when the customer confirmed the Final Quote; FP/SW hold.
         const holds =
           assignments &&
-          (await setCertifiedGemstoneAssignments(tx, assignments, 'HOLD'));
+          (await setCertifiedGemstoneAssignments(
+            tx,
+            assignments,
+            toOrderDetailRecord(order).ringItems.every(
+              ({ personalizationPackage }) => personalizationPackage === 'NONE',
+            )
+              ? 'RESERVED'
+              : 'HOLD',
+          ));
         if (!holds)
           throw new ConflictException(
             'One or more certified gemstones are no longer available',
@@ -888,7 +897,14 @@ export class PrismaOrderingPaymentsDelegate {
           ? params.paidAt
           : undefined;
       const depositDeadline = isDeposit
-        ? order.created_at.getTime() + P1_PAYMENT_WINDOW_MS
+        ? resolveP1Deadline(
+            toOrderDetailRecord(
+              await tx.orders.findUniqueOrThrow({
+                where: { id: order.id },
+                include: ORDER_WITH_RELATIONS_INCLUDE,
+              }),
+            ),
+          ).getTime()
         : undefined;
       const observedInTime =
         depositDeadline !== undefined &&

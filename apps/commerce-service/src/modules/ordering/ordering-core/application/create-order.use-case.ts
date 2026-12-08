@@ -4,7 +4,6 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
-  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { CreateOrderRequest, CreateOrderResponse } from '@app/contracts';
@@ -15,7 +14,6 @@ import {
 } from '../../../shared/idempotency/request-id';
 import {
   ORDERING_REPOSITORY,
-  type AllNoneFinalQuoteOutcome,
   type CreatedOrderReplayRecord,
   type OrderingRepository,
 } from './ordering.repository';
@@ -23,7 +21,7 @@ import {
   OPERATIONS_PRIVACY_NOTICE,
   type OperationsPrivacyNotice,
 } from './operations-privacy-notice.port';
-import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
+import { resolveOrderNextPayment } from './ordering-state';
 import {
   assertOrderingDraftsOwnedByActor,
   parseDeliveryAddressJson,
@@ -33,14 +31,11 @@ import {
 
 @Injectable()
 export class CreateOrderUseCase {
-  private readonly logger = new Logger(CreateOrderUseCase.name);
-
   constructor(
     @Inject(ORDERING_REPOSITORY)
     private readonly repository: OrderingRepository,
     @Inject(OPERATIONS_PRIVACY_NOTICE)
     private readonly privacyNotice: OperationsPrivacyNotice,
-    private readonly productionAuthorization: ProductionAuthorizationUseCases,
   ) {}
 
   async execute(request: CreateOrderRequest): Promise<CreateOrderResponse> {
@@ -55,7 +50,7 @@ export class CreateOrderUseCase {
         'Verify your email with an active guest cart session before checkout',
       );
     }
-    const { actorId } = resolveOrderingActorId(actor);
+    const { actorId, guestSessionId } = resolveOrderingActorId(actor);
     if (
       request.confirmFinalQuote &&
       !(
@@ -90,19 +85,11 @@ export class CreateOrderUseCase {
             item.personalizationPackage === 'FINGERPRINT' ||
             item.personalizationPackage === 'SOUNDWAVE',
         );
-        const replayFinalQuote = existing.result.finalQuote;
-        if (replayFinalQuote?.status === 'CONFIRMED') {
-          // A lock that was still pending when the first call returned is retried here.
-          return this.toResponse(
-            {
-              ...existing.result,
-              status: await this.authorizeProduction(
-                existing.result.orderId,
-                replayFinalQuote,
-                existing.result.status,
-              ),
-            },
-            replayHasPersonalization,
+        if (existing.result.finalQuote?.status === 'CONFIRMED') {
+          return this.withNextPayment(
+            this.toResponse(existing.result, replayHasPersonalization),
+            actorId,
+            guestSessionId,
           );
         }
         return this.toResponse(
@@ -267,44 +254,35 @@ export class CreateOrderUseCase {
         : {}),
     });
 
+    // All-NONE confirmed at checkout waits for P1 (30%); the Production Lock is created only
+    // after P1 succeeds, so nothing is authorized here.
     if (result.finalQuote?.status === 'CONFIRMED') {
-      return this.toResponse(
-        {
-          ...result,
-          status: await this.authorizeProduction(
-            result.orderId,
-            result.finalQuote,
-            result.status,
-          ),
-        },
-        hasPersonalization,
+      return this.withNextPayment(
+        this.toResponse(result, hasPersonalization),
+        actorId,
+        guestSessionId,
       );
     }
     return this.toResponse(result, hasPersonalization);
   }
 
-  /**
-   * Production Lock for a confirmed All-NONE order. The Lock lives in Operations, so it cannot be
-   * part of the Commerce transaction: the order is already confirmed, and if Operations cannot
-   * answer now the order stays AWAITING_FINAL_CONFIRMATION and the owner's confirm call retries it.
-   */
-  private async authorizeProduction(
-    orderId: string,
-    finalQuote: Extract<AllNoneFinalQuoteOutcome, { status: 'CONFIRMED' }>,
-    status: string,
-  ): Promise<string> {
-    try {
-      return await this.productionAuthorization.afterConfirmation(
-        orderId,
-        finalQuote.confirmationId,
-        status,
-      );
-    } catch (error: unknown) {
-      this.logger.warn(
-        `Production Lock pending for All-NONE order ${orderId}: ${error instanceof Error ? error.message : 'unknown error'}`,
-      );
-      return status;
-    }
+  /** Adds the P1 payment step using the same resolver as GET /orders/:orderId. */
+  private async withNextPayment(
+    response: CreateOrderResponse,
+    actorId: string,
+    guestSessionId?: string,
+  ): Promise<CreateOrderResponse> {
+    const order = await this.repository.findOrderById(
+      response.orderId,
+      actorId,
+      guestSessionId,
+    );
+    if (!order) return response;
+    const nextPayment = resolveOrderNextPayment(
+      order,
+      await this.repository.findOrderPayments(order.id),
+    );
+    return nextPayment ? { ...response, nextPayment } : response;
   }
 
   private toResponse(
@@ -320,9 +298,10 @@ export class CreateOrderUseCase {
       sourcePlanMode: result.sourcePlanMode,
       itemsCount: result.itemsCount,
       totalAmount: result.totalAmount,
-      depositAmount: hasPersonalization
-        ? Math.round(result.totalAmount * 0.3)
-        : 0,
+      depositAmount:
+        hasPersonalization || result.status === 'AWAITING_P1'
+          ? Math.round(result.totalAmount * 0.3)
+          : 0,
       currency: 'VND',
       createdAt: result.createdAt.toISOString(),
       items: result.items,

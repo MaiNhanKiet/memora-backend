@@ -196,7 +196,7 @@ export class CreateOrderBodyDto {
 
   @ApiPropertyOptional({
     description:
-      'All-NONE orders only (every ring has personalization NONE). true: the system issues the Final Quote from the current prices (delivery fee 0), records your confirmation and the certified-stone reservation, and creates the Production Lock in the same checkout, so no Manager Final Quote step is needed. Requires expectedTotal. If a price, blank stock or a certified stone is unavailable, the order is still created and waits for a Manager Final Quote (response finalQuoteStatus PENDING_MANAGER with finalQuoteReason). Ignored for orders with FINGERPRINT or SOUNDWAVE rings. Omitted or false: Provisional Quote and Manager Final Quote later, as before.',
+      'All-NONE orders only (every ring has personalization NONE). true: the system issues the Final Quote from the current prices (delivery fee 0), records your confirmation and the certified-stone reservation in the same checkout, so no Manager Final Quote step is needed. The order then waits for P1 (30%, PayOS, 24 hours from this confirmation); the Production Lock is created only after P1 succeeds. Requires expectedTotal. If a price, blank stock or a certified stone is unavailable, the order is still created and waits for a Manager Final Quote (response finalQuoteStatus PENDING_MANAGER with finalQuoteReason). Ignored for orders with FINGERPRINT or SOUNDWAVE rings. Omitted or false: Provisional Quote and Manager Final Quote later, as before.',
     example: true,
   })
   @IsOptional()
