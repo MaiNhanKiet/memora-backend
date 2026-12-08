@@ -10,8 +10,8 @@
 |---|---|---|---|---|---|
 | 1 | Kiểm tra tồn kho phôi/đá thường ở giỏ, checkout, tạo đơn | Code | Không | Xong code 09/12, chờ merge | Đã seed lô mẫu `[SEED-SAMPLE]` trên server |
 | 2 | Release `dev` → `main`, báo FE/Mobile, cập nhật handoff | Vận hành | Không | Thời điểm | Đợt 1 (hoặc release trước rồi bật sau) |
-| 3 | MF03: Manager xử lý đơn không đến nhận (gia hạn / duyệt hủy) | Code | Có thể | Đã chốt 09/12 | — |
-| 4 | MF04: SLA claim, lịch ngày làm việc, cờ `SLA_OVERDUE`, nhắc/chuyển cấp | Code + job | Có (2 bảng) | Đã chốt 09/12 | — |
+| 3 | MF03: Manager xử lý đơn không đến nhận (gia hạn / duyệt hủy) | Code | Không (dùng `fulfillment_events`) | Xong code 09/12 | — |
+| 4 | MF04: SLA claim, lịch ngày làm việc, cờ `SLA_OVERDUE`, nhắc/chuyển cấp | Code + job | `20261209090000_claim_sla` (chưa chạy server) | Xong code 09/12 | — |
 | 5 | MF03-BR36: ảnh nhận diện AR cho Soundwave | Code | Có thể | Có | Quyết định công nghệ WebAR của FE |
 | 6 | Dữ liệu và cấu hình còn chờ | Dữ liệu | Không | Một phần | Product, Mobile, Manager |
 | 7 | Nghiệm thu bằng thao tác thật | Kiểm thử | Không | Lịch | Server, thiết bị, PayOS |
@@ -195,3 +195,6 @@ Mỗi mục ghi kết quả vào plan gốc:
 | 09/12 | — | Lập kế hoạch |
 | 09/12 | 3, 4 | Chốt U1–U6 và L1–L6 |
 | 09/12 | 1 | Seed lô mẫu trên server; code chặn ghi + cờ `inStock`; verify PASS |
+| 09/12 | 3 | `ListUnclaimedCases`/`DecideUnclaimedCase` (Operations), `CancelUnclaimedOrder` (Commerce, dùng chung `applyDecision` với duyệt hủy). Trạng thái case suy từ `fulfillment_events`. Giới hạn: hủy vẫn theo luật hủy sau Lock hiện có (chỉ All-NONE, không có link PayOS đang chờ). |
+| 09/12 | 4 | Feature `after-sales/claim-sla`: 2 bảng, job BullMQ 15 phút, 5 route. Giới hạn: QUOTE "met" lấy thời điểm job thấy quote (trễ ≤15 phút); COMPLETION chỉ xuất hiện khi có `target_completion_at` (hiện chưa nơi nào ghi); "mọi Manager" dùng email cấu hình `OPERATIONS_PICKUP_MANAGER_EMAIL` vì IAM chưa có RPC lọc theo role. |
+| 09/12 | 3, 4 | `npm run verify -- --build` PASS (276 test, boot 327 ops) |

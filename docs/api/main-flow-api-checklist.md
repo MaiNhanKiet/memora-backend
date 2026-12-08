@@ -1096,8 +1096,8 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 **Chưa có API** (các dòng ❌ trong bảng theo bước, ở `main@efb684c`):
 
 - **MF02 · quản trị sản xuất**: đã có trên `dev` (09/12) — PRODU-004, 005, 006, 007, 009, 010, 027, 028. Chưa seed dữ liệu laser profile, route, kỹ năng thợ; Manager nhập qua API trước khi lập lệnh.
-- **MF03**: Manager gia hạn hoặc duyệt huỷ đơn chưa nhận (MF03-AF06, AF19, BR23; hiện chỉ có follow-up cho giao nhà); lưu ảnh nhận diện AR cho soundwave (MF03-BR36).
-- **MF04**: gắn cờ quá hạn SLA, nhắc và chuyển cấp (MF04-BR29, BR30; job nội bộ).
+- **MF03**: lưu ảnh nhận diện AR cho soundwave (MF03-BR36). Đơn không đến nhận (AF06, BR23) đã có trên `dev` (09/12): `GET /admin/orders/unclaimed-cases`, `POST /admin/orders/{orderId}/unclaimed-case/decision`; AF19 dùng luồng `cancel-requests` hiện có.
+- **MF04**: SLA claim đã có trên `dev` (09/12, cần chạy migration `20261209090000_claim_sla` khi release): job 15 phút gắn cờ quá hạn và email chuyển cấp, `sla` trong `GET /admin/claims/{claimId}/timeline`, lọc `slaOverdue` ở `GET /admin/claims`, tạm dừng/tiếp tục `POST /admin/claims/{claimId}/sla/{milestone}/pause|resume`, ngày lễ `GET/POST/DELETE /admin/after-sales/holidays`.
 
 **Đã có API, chờ nghiệm thu bằng thao tác thật:**
 
