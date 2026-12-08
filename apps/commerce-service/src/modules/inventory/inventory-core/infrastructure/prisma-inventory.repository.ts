@@ -30,6 +30,8 @@ import type {
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { findActiveCertifiedGemstonePriceVersions } from '../../../shared/pricing/infrastructure/active-prices';
 import type {
+  AllocationListFilter,
+  AllocationListRecord,
   AllocationRecord,
   CertifiedGemstoneRecord,
   InventoryMovementRecord,
@@ -1695,6 +1697,34 @@ export class PrismaInventoryRepository implements InventoryRepository {
     });
 
     return toCertifiedGemstoneRecord(gemstone);
+  }
+
+  async findAllocations(filter: AllocationListFilter): Promise<{
+    items: AllocationListRecord[];
+    total: number;
+  }> {
+    const where: Prisma.allocationsWhereInput = {
+      ...(filter.ringItemId ? { ring_item_id: filter.ringItemId } : {}),
+      ...(filter.orderId ? { ring_items: { order_id: filter.orderId } } : {}),
+      ...(filter.status ? { status: filter.status } : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.allocations.findMany({
+        where,
+        include: { ring_items: { select: { order_id: true } } },
+        orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+        take: filter.limit,
+        skip: filter.offset,
+      }),
+      this.prisma.allocations.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ ring_items, ...row }) => ({
+        ...toAllocationRecord(row),
+        orderId: ring_items.order_id,
+      })),
+      total,
+    };
   }
 
   async findInventoryMovements(filter: {

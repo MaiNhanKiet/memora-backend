@@ -56,7 +56,11 @@ export class AdminPaymentsController {
   @Header('Cache-Control', 'private, no-store')
   @Get()
   @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
-  @ApiOperation({ summary: 'List sales and claim payment transactions' })
+  @ApiOperation({
+    summary: 'List sales and claim payment transactions',
+    description:
+      'Succeeded order payments also carry refundable (amount not yet covered by pending or succeeded refunds) and refundableByRingItem[] (remaining paid allocation per ring item, the same arithmetic the refund request validates).',
+  })
   async listPayments(
     @Query() query: ListAdminPaymentsQueryDto,
     @CurrentUser() user: AuthenticatedPrincipal,

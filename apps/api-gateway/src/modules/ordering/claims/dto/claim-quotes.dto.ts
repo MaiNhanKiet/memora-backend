@@ -102,6 +102,44 @@ export class ClaimQuoteSummaryDto {
   items!: QuoteLineItemDto[];
 }
 
+export class AdminClaimQuotePaymentDto {
+  @ApiProperty({
+    enum: ['UNPAID', 'PENDING', 'PAID', 'REFUNDED'],
+    description:
+      'Payment state of this quote version: PAID while net paid (paid minus refunds on those payments) is above 0, REFUNDED when fully refunded, PENDING for an open payment link, UNPAID otherwise',
+  })
+  status!: string;
+
+  @ApiProperty({
+    description: 'Successful payments against this quote version',
+  })
+  paidAmount!: number;
+
+  @ApiProperty({
+    description: 'Refunds (pending or succeeded) of those payments',
+  })
+  refundedAmount!: number;
+
+  @ApiProperty({
+    description: 'Payment links still PENDING for this quote version',
+  })
+  pendingAmount!: number;
+}
+
+export class AdminClaimQuoteDto extends ClaimQuoteSummaryDto {
+  @ApiProperty({ type: AdminClaimQuotePaymentDto })
+  payment!: AdminClaimQuotePaymentDto;
+}
+
+export class ListAdminClaimQuotesResponseDto {
+  @ApiProperty({
+    type: [AdminClaimQuoteDto],
+    description:
+      'Service quotes of the claim, newest first. The current quote carries paidAmount, carriedOverAmount, amountDue and pendingRefundAmount like the customer view.',
+  })
+  quotes!: AdminClaimQuoteDto[];
+}
+
 export class ListClaimQuotesResponseDto {
   @ApiProperty({
     type: [ClaimQuoteSummaryDto],

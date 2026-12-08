@@ -22,12 +22,14 @@ import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
 import {
   AcceptServiceQuoteResponseDto,
   CreateClaimPaymentLinkBodyDto,
+  ListAdminClaimQuotesResponseDto,
   ListClaimQuotesResponseDto,
   PaymentLinkResponseDto,
 } from '../dto';
 import {
   ApiAcceptServiceQuote,
   ApiCreateClaimPaymentLink,
+  ApiListAdminClaimQuotes,
   ApiListClaimQuotes,
 } from '../docs/claims.swagger';
 import {
@@ -126,6 +128,30 @@ export class ClaimQuotesController {
 @Controller('admin/claims')
 export class AdminClaimQuotesController {
   constructor(private readonly orderingClient: OrderingGrpcClient) {}
+
+  @Get(':claimId/quotes')
+  @RequirePermissions(PERMISSIONS.CLAIM_SERVICE_QUOTE_MANAGE)
+  @ApiListAdminClaimQuotes()
+  async list(
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @CurrentUser() principal: AuthenticatedPrincipal,
+  ): Promise<ListAdminClaimQuotesResponseDto> {
+    const response = await this.orderingClient.listAdminClaimQuotes({
+      claimId,
+      actor: toVerifiedActor(principal),
+    });
+    return {
+      quotes: response.quotes.map(({ quote, ...payment }) => ({
+        ...quote,
+        payment: {
+          status: payment.paymentStatus,
+          paidAmount: payment.paidAmount,
+          refundedAmount: payment.refundedAmount,
+          pendingAmount: payment.pendingAmount,
+        },
+      })),
+    };
+  }
 
   @Post(':claimId/service-quotes')
   @RequirePermissions(PERMISSIONS.CLAIM_SERVICE_QUOTE_MANAGE)

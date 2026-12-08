@@ -140,6 +140,38 @@ export interface InventoryMovementResponse {
   metadataJson?: string;
 }
 
+export interface ListInventoryAllocationsRequest {
+  actor: VerifiedActor;
+  orderId?: string;
+  ringItemId?: string;
+  status?: string;
+  page: number;
+  limit: number;
+}
+
+export interface InventoryAllocationListItem {
+  id: string;
+  ringItemId: string;
+  orderId: string;
+  /** STOCK_LOT | CERTIFIED_GEMSTONE */
+  kind: string;
+  stockLotId?: string;
+  certifiedGemstoneId?: string;
+  quantity: number;
+  status: string;
+  expiresAt?: string;
+  productionAttemptId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ListInventoryAllocationsResponse {
+  items: InventoryAllocationListItem[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
 export interface ListInventoryMovementsRequest {
   productionAttemptId?: string;
   stockLotId?: string;
@@ -312,6 +344,11 @@ export interface InventoryServiceClient {
     metadata?: Metadata,
   ): Observable<ListInventoryMovementsResponse>;
 
+  listInventoryAllocations(
+    request: ListInventoryAllocationsRequest,
+    metadata?: Metadata,
+  ): Observable<ListInventoryAllocationsResponse>;
+
   adjustInventory(
     request: AdjustInventoryRequest,
     metadata?: Metadata,
@@ -482,6 +519,10 @@ export interface InventoryServiceHandler {
   listInventoryMovements(
     request: ListInventoryMovementsRequest,
   ): Promise<ListInventoryMovementsResponse>;
+
+  listInventoryAllocations(
+    request: ListInventoryAllocationsRequest,
+  ): Promise<ListInventoryAllocationsResponse>;
 
   adjustInventory(request: AdjustInventoryRequest): Promise<StockLotResponse>;
 

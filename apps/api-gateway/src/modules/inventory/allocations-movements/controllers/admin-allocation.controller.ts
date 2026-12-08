@@ -1,11 +1,14 @@
 import {
+  BadRequestException,
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '@app/auth';
@@ -13,17 +16,20 @@ import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
 import { ExtendCertifiedGemstoneReservationDto } from '../dto/allocate-inventory.request.dto';
 import { InventoryGrpcClient } from '../../clients/inventory-grpc.client';
 import {
   AllocateInventoryBodyDto,
   HoldInventoryBodyDto,
+  ListInventoryAllocationsQueryDto,
   ReleaseInventoryBodyDto,
 } from '../dto';
 import {
   ApiAllocateInventoryDocs,
   ApiConsumeInventoryDocs,
   ApiHoldInventoryDocs,
+  ApiListInventoryAllocations,
   ApiReleaseInventoryDocs,
   ApiReserveInventoryDocs,
   ApiExtendCertifiedGemstoneReservation,
@@ -40,6 +46,34 @@ import {
 @Controller('admin/inventory/allocations')
 export class AdminAllocationController {
   constructor(private readonly inventoryClient: InventoryGrpcClient) {}
+
+  @RequirePermissions(PERMISSIONS.INVENTORY_ALLOCATE)
+  @Get()
+  @ApiListInventoryAllocations()
+  async listAllocations(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Query() query: ListInventoryAllocationsQueryDto,
+  ) {
+    if (!query.orderId && !query.ringItemId)
+      throw new BadRequestException('orderId or ringItemId is required');
+    const result = await this.inventoryClient.listInventoryAllocations({
+      actor: toVerifiedActor(principal),
+      orderId: query.orderId,
+      ringItemId: query.ringItemId,
+      status: query.status,
+      page: query.page,
+      limit: query.limit,
+    });
+    return toPaginatedSuccessResponse({
+      data: result.items ?? [],
+      pagination: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: Math.ceil(result.total / result.limit),
+      },
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // [INVEN-007] POST /api/v1/admin/inventory/allocations/hold

@@ -33,7 +33,6 @@ import type {
 import {
   claimDecisionOutcome,
   isReturnAllowed,
-  NEEDS_SECOND_MANAGER,
 } from '../domain/claim-resolution.policy';
 import {
   ClaimReason,
@@ -438,16 +437,17 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
         throw new ConflictException(
           `${ClaimReason.CLAIM_EVIDENCE_CHANGED}:${currentEvidenceRevision}`,
         );
-      const pending = latestData?.proposal === true;
-      if (pending && command.decision !== 'CONFIRM_PROPOSAL') {
-        throw new ConflictException('Confirm the pending decision first');
-      }
+      // One manager decides: every decision takes effect immediately. A proposal can only be
+      // left over from before that rule; any manager (the proposer included) may confirm it,
+      // and a new decision supersedes it.
+      const legacyProposal = latestData?.proposal === true;
+      const confirming = command.decision === 'CONFIRM_PROPOSAL';
       let chosen = command.decision;
-      if (chosen === 'CONFIRM_PROPOSAL') {
+      if (confirming) {
         const proposed = decision(latestData?.proposedDecision);
-        if (!pending || !proposed || latest?.actor_user_id === command.userId) {
+        if (!legacyProposal || !proposed) {
           throw new ConflictException(
-            'A different manager must confirm this proposal',
+            'There is no pending proposal to confirm',
           );
         }
         chosen = proposed;
@@ -496,7 +496,7 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
       if (
         chosen === 'APPROVE_SCRAP' &&
         (holder !== 'STORE' ||
-          (!pending && row.processing_status !== 'QC_FAILED'))
+          (!confirming && row.processing_status !== 'QC_FAILED'))
       ) {
         throw new ConflictException(
           'Store custody is required before authorizing scrap',
@@ -546,7 +546,7 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
       }
       const certifiedStoneDecisions =
         chosen === 'APPROVE_REMAKE'
-          ? pending
+          ? confirming
             ? readCertifiedStoneDecisions(latestData?.certifiedStoneDecisions)
             : (command.certifiedStoneDecisions ?? [])
           : [];
@@ -554,7 +554,8 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
       if (certifiedStoneDecisions.length) {
         if (
           inspection?.to_holder_type !== 'STORE' ||
-          (pending && latestData?.certifiedInspectionEventId !== inspection.id)
+          (confirming &&
+            latestData?.certifiedInspectionEventId !== inspection.id)
         )
           throw new ConflictException(
             'The certified stone inspection has changed',
@@ -566,22 +567,13 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
           certifiedStoneDecisions,
         );
       }
-      const isProposal =
-        NEEDS_SECOND_MANAGER.has(chosen) &&
-        command.decision !== 'CONFIRM_PROPOSAL';
       const returnWithoutService = chosen === 'REJECT' && hasCustody;
       // Rejection while the Store holds the ring waits for the QR hand-back (READY_FOR_RETURN);
       // the hand-back completion closes the claim as REJECTED_AFTER_HANDBACK.
-      const status = isProposal
-        ? row.status
-        : returnWithoutService
-          ? 'READY_FOR_RETURN'
-          : result.status;
-      const processingStatus = isProposal
-        ? 'DECISION_PROPOSED'
-        : returnWithoutService
-          ? 'HAND_BACK_WITHOUT_SERVICE'
-          : result.processing;
+      const status = returnWithoutService ? 'READY_FOR_RETURN' : result.status;
+      const processingStatus = returnWithoutService
+        ? 'HAND_BACK_WITHOUT_SERVICE'
+        : result.processing;
       const decisionVersion = currentVersion + 1;
       const now = new Date();
       await tx.claim_events.create({
@@ -589,7 +581,7 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
           id: command.requestId,
           claim_id: row.id,
           event_type: 'MANAGER_DECISION',
-          decision_code: isProposal ? 'PROPOSAL' : result.code,
+          decision_code: result.code,
           actor_user_id: command.userId,
           from_status: row.status,
           to_status: status,
@@ -598,7 +590,7 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
           metadata_json: {
             inputFingerprint: this.decisionFingerprint(command),
             decisionVersion,
-            proposal: isProposal,
+            proposal: false,
             proposedDecision: chosen,
             ...(certifiedStoneDecisions.length &&
               inspection && {
@@ -612,19 +604,18 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
               requiredInfo: command.reason,
             }),
             ...(chosen === 'APPROVE_SERVICE_REFUND' && {
-              refundTransactionId:
-                command.decision === 'CONFIRM_PROPOSAL'
-                  ? string(latestData?.refundTransactionId)
-                  : command.refundTransactionId,
+              refundTransactionId: confirming
+                ? string(latestData?.refundTransactionId)
+                : command.refundTransactionId,
             }),
             ...(command.requestedSize !== undefined && {
               requestedSize: command.requestedSize,
             }),
             ...(command.serviceCode && { serviceCode: command.serviceCode }),
             ...(command.amount !== undefined && { amount: command.amount }),
-            ...(command.decision === 'CONFIRM_PROPOSAL' && {
-              proposalId: latest?.id,
-            }),
+            ...(confirming && { proposalId: latest?.id }),
+            ...(!confirming &&
+              legacyProposal && { supersededProposalId: latest?.id }),
           },
         },
       });
@@ -635,10 +626,9 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
           status,
           processing_status: processingStatus,
           updated_at: now,
-          claim_type: isProposal ? undefined : result.claimType,
-          maintenance_plan_id: isProposal
-            ? undefined
-            : chosen === 'REJECT'
+          claim_type: result.claimType,
+          maintenance_plan_id:
+            chosen === 'REJECT'
               ? null
               : (command.maintenancePlanId ??
                 (result.claimType && chosen !== 'APPROVE_PLAN_MAINTENANCE'

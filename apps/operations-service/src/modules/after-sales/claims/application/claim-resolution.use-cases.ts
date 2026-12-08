@@ -181,7 +181,7 @@ export class ClaimResolutionUseCases {
           .size !== choices.length)
     ) {
       throw new BadRequestException(
-        'Certified stone decisions must be distinct and belong to a remake proposal',
+        'Certified stone decisions must be distinct and belong to a remake decision',
       );
     }
     const command = {
@@ -287,7 +287,8 @@ export class ClaimResolutionUseCases {
     userId: string,
   ) {
     if (
-      request.decision !== 'CONFIRM_PROPOSAL' ||
+      (request.decision !== 'CONFIRM_PROPOSAL' &&
+        request.decision !== 'APPROVE_SCRAP') ||
       processingStatus !== 'SCRAP_AUTHORIZED'
     )
       return;

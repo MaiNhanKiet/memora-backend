@@ -67,6 +67,8 @@ import type {
   GetRingItemDetailsResponse,
   ListAdminOrdersRequest,
   ListAdminOrdersResponse,
+  ListAdminClaimQuotesRequest,
+  ListAdminClaimQuotesResponse,
   ListClaimQuotesRequest,
   ListClaimQuotesResponse,
   ListOrderPaymentsRequest,
@@ -103,6 +105,7 @@ import { ClaimFinanceUseCases } from '../application/claim-finance.use-cases';
 import { OrderHandoverUseCases } from '../application/order-handover.use-cases';
 import {
   AcceptServiceQuoteUseCase,
+  ListAdminClaimQuotesUseCase,
   ListClaimQuotesUseCase,
 } from '../application/claim-quote.use-cases';
 import { CreateOrderUseCase } from '../application/create-order.use-case';
@@ -192,6 +195,7 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly getOrderInvoiceUseCase: GetOrderInvoiceUseCase,
     private readonly createRefundRequestUseCase: CreateRefundRequestUseCase,
     private readonly listClaimQuotesUseCase: ListClaimQuotesUseCase,
+    private readonly listAdminClaimQuotesUseCase: ListAdminClaimQuotesUseCase,
     private readonly acceptServiceQuoteUseCase: AcceptServiceQuoteUseCase,
     private readonly createOrderPaymentLinkUseCase: CreateOrderPaymentLinkUseCase,
     private readonly processPayosWebhookUseCase: ProcessPayosWebhookUseCase,
@@ -489,6 +493,13 @@ export class OrderingGrpcController implements OrderingServiceHandler {
   @GrpcMethod('OrderingService', 'ConfirmRefundSettlement')
   confirmRefundSettlement(request: ConfirmRefundSettlementRequest) {
     return this.claimFinance.confirm(request);
+  }
+
+  @GrpcMethod('OrderingService', 'ListAdminClaimQuotes')
+  listAdminClaimQuotes(
+    request: ListAdminClaimQuotesRequest,
+  ): Promise<ListAdminClaimQuotesResponse> {
+    return this.listAdminClaimQuotesUseCase.execute(request);
   }
 
   @GrpcMethod('OrderingService', 'ListClaimQuotes')

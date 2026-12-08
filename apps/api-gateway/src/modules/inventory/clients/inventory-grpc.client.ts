@@ -14,6 +14,8 @@ import type {
   ListCertifiedGemstoneAvailabilityResponse,
   ListGemstoneBatchesRequest,
   ListGemstoneBatchesResponse,
+  ListInventoryAllocationsRequest,
+  ListInventoryAllocationsResponse,
   ListInventoryMovementsRequest,
   ListInventoryMovementsResponse,
   ListRingBlankStocksRequest,
@@ -107,6 +109,14 @@ export class InventoryGrpcClient
   ): Promise<ListInventoryMovementsResponse> {
     return this.unary((metadata) =>
       this.inventoryService.listInventoryMovements(request, metadata),
+    );
+  }
+
+  listInventoryAllocations(
+    request: ListInventoryAllocationsRequest,
+  ): Promise<ListInventoryAllocationsResponse> {
+    return this.unary((metadata) =>
+      this.inventoryService.listInventoryAllocations(request, metadata),
     );
   }
 

@@ -8,6 +8,7 @@ import {
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
   AcceptServiceQuoteResponseDto,
+  AdminClaimQuoteDto,
   ClaimQuoteSummaryDto,
 } from '../dto/claim-quotes.dto';
 import { PaymentLinkResponseDto } from '../../payments/dto';
@@ -31,6 +32,26 @@ const unavailable = ApiResponse({
   description:
     'After-sales verification or payment reconciliation is unavailable',
 });
+
+export function ApiListAdminClaimQuotes() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'Staff view of the service quotes of a claim',
+      description:
+        'Needs CLAIM_SERVICE_QUOTE_MANAGE. Same data as the customer quote view (lines, carriedOverAmount, amountDue on the current quote) without the ownership check, plus the payment status of each quote version.',
+    }),
+    ApiParam({ name: 'claimId', description: 'Claim UUID', type: String }),
+    ApiSuccessResponse({
+      type: AdminClaimQuoteDto,
+      isArray: true,
+      description: 'Service quotes retrieved successfully',
+    }),
+    ApiResponse({ status: 400, description: 'Invalid claim ID' }),
+    unauthorized,
+    forbidden,
+  );
+}
 
 export function ApiListClaimQuotes() {
   return applyDecorators(

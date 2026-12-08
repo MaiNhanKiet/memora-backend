@@ -887,6 +887,24 @@ export interface ListClaimQuotesResponse {
   quotes: FullQuoteDetail[];
 }
 
+export interface ListAdminClaimQuotesRequest {
+  claimId: string;
+  actor: VerifiedActor;
+}
+
+export interface AdminClaimQuoteDetail {
+  quote: FullQuoteDetail;
+  /** UNPAID | PENDING | PAID | REFUNDED */
+  paymentStatus: string;
+  paidAmount: number;
+  refundedAmount: number;
+  pendingAmount: number;
+}
+
+export interface ListAdminClaimQuotesResponse {
+  quotes: AdminClaimQuoteDetail[];
+}
+
 export interface AcceptServiceQuoteRequest {
   claimId: string;
   quoteId: string;
@@ -1166,6 +1184,13 @@ export interface AdminPaymentItem {
   readonly settlementEvidenceRequestId?: string;
   readonly settlementEvidenceUrl?: string;
   readonly transferReference?: string;
+  /** Succeeded order payments only: remaining refundable amount of the payment. */
+  readonly refundable?: number;
+  readonly refundableByRingItem?: readonly RefundableRingItem[];
+}
+export interface RefundableRingItem {
+  readonly ringItemId: string;
+  readonly amount: number;
 }
 export interface ListAdminPaymentsResponse {
   readonly items?: AdminPaymentItem[];
@@ -1399,6 +1424,10 @@ export interface CommerceOrderingServiceClient {
     request: ListClaimQuotesRequest,
     metadata?: Metadata,
   ): Observable<ListClaimQuotesResponse>;
+  listAdminClaimQuotes(
+    request: ListAdminClaimQuotesRequest,
+    metadata?: Metadata,
+  ): Observable<ListAdminClaimQuotesResponse>;
   acceptServiceQuote(
     request: AcceptServiceQuoteRequest,
     metadata?: Metadata,
