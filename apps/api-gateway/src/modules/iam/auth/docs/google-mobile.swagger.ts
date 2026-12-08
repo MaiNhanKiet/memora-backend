@@ -5,7 +5,7 @@ import { AuthSessionResponseDto } from '../dto/response/auth-session.response.dt
 import { GoogleMobileStartResponseDto } from '../dto/response/google-mobile-start.response.dto';
 
 const UNAVAILABLE =
-  'MOBILE_LOGIN_UNAVAILABLE: MOBILE_APP_LINK_BASE_URL or Google OAuth is not configured';
+  'message MOBILE_LOGIN_UNAVAILABLE (code SERVICE_UNAVAILABLE): MOBILE_APP_LINK_BASE_URL or Google OAuth is not configured';
 
 export function ApiGoogleMobileStartDocs() {
   return applyDecorators(
@@ -37,7 +37,7 @@ export function ApiGoogleMobileExchangeDocs() {
     ApiResponse({
       status: 401,
       description:
-        'MOBILE_LOGIN_INVALID: wrong verifier, wrong/expired/used code or wrong attempt (uniform)',
+        'message MOBILE_LOGIN_INVALID (code UNAUTHORIZED): wrong verifier, wrong/expired/used code or wrong attempt (uniform)',
     }),
     ApiResponse({ status: 429, description: 'Rate limit exceeded' }),
     ApiResponse({ status: 503, description: UNAVAILABLE }),

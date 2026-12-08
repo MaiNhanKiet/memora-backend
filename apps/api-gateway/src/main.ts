@@ -18,6 +18,7 @@ import {
   resolveCorsOrigin,
 } from './config/cors.policy';
 import { setupSwagger } from './config/swagger.config';
+import { MOBILE_LOGIN_UNAVAILABLE } from './modules/iam/auth/mobile/google-mobile-links';
 import { applyTrustProxy } from './config/trust-proxy';
 import { captureAttemptBodyMiddleware } from './modules/personalization/fingerprint-capture/middleware/capture-attempt-body.middleware';
 
@@ -75,10 +76,11 @@ async function bootstrap() {
   app.useGlobalPipes(createHttpValidationPipe());
   app.useGlobalFilters(
     new HttpExceptionFilter({
-      // 503/504 of the consultation chat and 503 of address lookups keep their stable code so clients can retry or fall back.
+      // 503/504 of the consultation chat and 503 of address lookups and mobile login keep their stable code so clients can retry or fall back.
       publicServerErrorMessages: [
         ...CONSULTATION_ERROR_CODES,
         ADDRESS_LOOKUP_UNAVAILABLE,
+        MOBILE_LOGIN_UNAVAILABLE,
       ],
     }),
   );

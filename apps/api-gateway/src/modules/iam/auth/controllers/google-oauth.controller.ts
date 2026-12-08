@@ -42,12 +42,15 @@ export class GoogleOAuthController {
   @ApiOperation({
     summary: 'Start Google OAuth Authorization Code flow',
     description:
-      'Redirects to Google. With the optional attemptId (from POST /auth/google/mobile/start) the signed OAuth state is bound to that native login attempt; the system browser must keep cookies until the callback. An unknown or expired attempt redirects (302) to {MOBILE_APP_LINK_BASE_URL}/auth/error?reason=ATTEMPT_INVALID, or answers 400 when the base URL is unset. 503 MOBILE_LOGIN_UNAVAILABLE when mobile login is not configured. Without attemptId the Web flow is unchanged.',
+      'Redirects to Google. With the optional attemptId (from POST /auth/google/mobile/start) the signed OAuth state is bound to that native login attempt; the system browser must keep cookies until the callback. An unknown or expired attempt redirects (302) to {MOBILE_APP_LINK_BASE_URL}/auth/error?reason=ATTEMPT_INVALID, or answers 400 with message MOBILE_LOGIN_UNAVAILABLE when the base URL is unset. 503 with message MOBILE_LOGIN_UNAVAILABLE when mobile login is not configured. Without attemptId the Web flow is unchanged.',
   })
   @ApiQuery({ name: 'attemptId', required: false })
   @ApiResponse({ status: 302, description: 'Redirect to Google' })
   @ApiResponse({ status: 429, description: 'Rate limit exceeded' })
-  @ApiResponse({ status: 503, description: 'MOBILE_LOGIN_UNAVAILABLE' })
+  @ApiResponse({
+    status: 503,
+    description: 'message MOBILE_LOGIN_UNAVAILABLE',
+  })
   start(): void {
     return;
   }
