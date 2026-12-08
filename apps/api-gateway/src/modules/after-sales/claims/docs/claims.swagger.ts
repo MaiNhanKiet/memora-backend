@@ -212,14 +212,14 @@ export const ApiDecideClaim = () =>
       conflict:
         'The claim is outside manager decision, or expectedDecisionVersion is stale, or CLAIM_EVIDENCE_CHANGED:<currentRevision> (the customer added evidence after expectedEvidenceRevision was read), or the decision rule failed: ' +
         'warranty not valid when the claim was submitted (APPROVE_WARRANTY); a return after the 7 day window needs an approved warranty resolution with Store custody (APPROVE_RETURN); ' +
-        'NEED_MORE_INFO accepts only REJECT until the customer adds evidence; a proposal needs a different manager to CONFIRM_PROPOSAL; ' +
+        'NEED_MORE_INFO accepts only REJECT until the customer adds evidence; CONFIRM_PROPOSAL needs a legacy pending proposal; ' +
         'REJECT needs the service quote, any pending refund and jeweler custody resolved first; ' +
         'a requestId already used for another decision',
       description:
         'Needs CLAIM_DECIDE. Decisions: REQUEST_MORE_INFO (claim becomes NEED_MORE_INFO until the customer adds evidence), REQUEST_INSPECTION, ' +
         'APPROVE_WARRANTY, APPROVE_PLAN_MAINTENANCE, APPROVE_PAID_MAINTENANCE (serviceCode STANDARD_POLISHING, RESIZE with requestedSize, STONE_SETTING_REPAIR, or a custom code with amount), ' +
         'APPROVE_RETURN (recorded as RETURN_APPROVED before the ring is received), APPROVE_SERVICE_REFUND (needs refundTransactionId), APPROVE_REWORK, APPROVE_REMAKE (needs certifiedStoneDecisions), APPROVE_SCRAP, ' +
-        'REJECT (terminal) and CONFIRM_PROPOSAL. APPROVE_RETURN, APPROVE_SERVICE_REFUND, APPROVE_REMAKE and APPROVE_SCRAP are first recorded as a proposal and a second manager confirms it. ' +
+        'REJECT (terminal) and CONFIRM_PROPOSAL. One manager decides: every decision takes effect immediately (no second manager). CONFIRM_PROPOSAL only closes a proposal recorded before this rule; any manager, the proposer included, may confirm it, and a new decision supersedes it. ' +
         'reason is always required. Send the decisionVersion of the last response as expectedDecisionVersion (0 for the first) and the evidenceRevision of the claim detail as expectedEvidenceRevision (required for every decision). Repeating a requestId returns the first result.',
     },
   );

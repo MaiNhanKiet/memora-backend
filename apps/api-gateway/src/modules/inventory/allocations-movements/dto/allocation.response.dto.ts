@@ -42,3 +42,46 @@ export class ExtendCertifiedGemstoneReservationResponseDto {
   @ApiProperty({ format: 'date-time' })
   maximumExpiresAt!: string;
 }
+
+export class InventoryAllocationListItemDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({ format: 'uuid', description: 'Order of the ring item' })
+  orderId!: string;
+
+  @ApiProperty({ enum: ['STOCK_LOT', 'CERTIFIED_GEMSTONE'] })
+  kind!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  stockLotId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  certifiedGemstoneId?: string;
+
+  @ApiProperty({ example: 1 })
+  quantity!: number;
+
+  @ApiProperty({
+    enum: ['HOLD', 'RESERVED', 'ALLOCATED', 'CONSUMED', 'RELEASED'],
+  })
+  status!: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description: 'Reservation expiry, when the allocation has one',
+  })
+  expiresAt?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  productionAttemptId?: string;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  updatedAt!: string;
+}

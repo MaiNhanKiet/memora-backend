@@ -253,6 +253,15 @@ export interface OrderingQuoteRecord {
   readonly items: readonly OrderingQuoteItemRecord[];
 }
 
+export interface OrderingClaimQuotePaymentRecord {
+  readonly quoteId: string;
+  /** UNPAID | PENDING | PAID | REFUNDED */
+  readonly paymentStatus: string;
+  readonly paidAmount: number;
+  readonly refundedAmount: number;
+  readonly pendingAmount: number;
+}
+
 export interface OrderingPersonalizationContextRecord {
   readonly id: string;
   readonly ownerCustomerIdentityId: string;
@@ -510,6 +519,10 @@ export interface OrderingRepository {
     };
   }): Promise<OrderingPaymentTransactionRecord | undefined>;
   findClaimQuotes(claimId: string): Promise<OrderingQuoteRecord[]>;
+  /** Payment status per service quote of a claim (staff read). */
+  findClaimQuotePayments(
+    claimId: string,
+  ): Promise<readonly OrderingClaimQuotePaymentRecord[]>;
   findClaimQuoteById(
     claimId: string,
     quoteId: string,

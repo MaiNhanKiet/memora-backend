@@ -761,7 +761,9 @@ class ClaimHandoverTimelineEntryDto {
 }
 
 class ClaimCurrentProposalDto {
-  @ApiProperty({ description: 'The decision the second manager would confirm' })
+  @ApiProperty({
+    description: 'The decision still awaiting confirmation (legacy proposal)',
+  })
   decision!: string;
 
   @ApiProperty({
@@ -805,7 +807,8 @@ export class ClaimTimelineDto {
 
   @ApiPropertyOptional({
     type: ClaimCurrentProposalDto,
-    description: 'Present only while a proposal awaits a second manager',
+    description:
+      'Present only for a legacy proposal recorded before one-manager decisions (08/12/2026); any manager may confirm it with CONFIRM_PROPOSAL',
   })
   currentProposal?: ClaimCurrentProposalDto;
 }

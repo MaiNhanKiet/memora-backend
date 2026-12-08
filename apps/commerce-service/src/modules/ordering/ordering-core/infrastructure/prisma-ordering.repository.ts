@@ -319,6 +319,10 @@ export class PrismaOrderingRepository implements OrderingRepository {
     return this.quotes.findClaimQuotes(claimId);
   }
 
+  findClaimQuotePayments(claimId: string) {
+    return this.quotes.findClaimQuotePayments(claimId);
+  }
+
   findClaimQuoteById(
     claimId: string,
     quoteId: string,

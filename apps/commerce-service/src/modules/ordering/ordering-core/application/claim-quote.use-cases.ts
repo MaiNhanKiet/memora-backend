@@ -5,10 +5,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
+import { parseVerifiedActor, requireUserActor } from '@app/common';
 import {
   ClaimQuoteAction,
   type AcceptServiceQuoteRequest,
   type AcceptServiceQuoteResponse,
+  type ListAdminClaimQuotesRequest,
+  type ListAdminClaimQuotesResponse,
   type ListClaimQuotesRequest,
   type ListClaimQuotesResponse,
 } from '@app/contracts';
@@ -46,6 +49,41 @@ export class ListClaimQuotesUseCase {
     const quotes = await this.repository.findClaimQuotes(request.claimId);
     return {
       quotes: quotes.map((q) => mapQuoteToDetail(q)),
+    };
+  }
+}
+
+/** Staff scope: same quote data as the customer read, without the ownership check. */
+@Injectable()
+export class ListAdminClaimQuotesUseCase {
+  constructor(
+    @Inject(ORDERING_REPOSITORY)
+    private readonly repository: OrderingRepository,
+  ) {}
+
+  async execute(
+    request: ListAdminClaimQuotesRequest,
+  ): Promise<ListAdminClaimQuotesResponse> {
+    requireUserActor(parseVerifiedActor(request.actor));
+    if (!isUUID(request.claimId))
+      throw new BadRequestException('Claim ID must be a UUID');
+    const claimId = request.claimId.toLowerCase();
+    const [quotes, payments] = await Promise.all([
+      this.repository.findClaimQuotes(claimId),
+      this.repository.findClaimQuotePayments(claimId),
+    ]);
+    const byQuote = new Map(payments.map((p) => [p.quoteId, p]));
+    return {
+      quotes: quotes.map((quote) => {
+        const payment = byQuote.get(quote.id);
+        return {
+          quote: mapQuoteToDetail(quote),
+          paymentStatus: payment?.paymentStatus ?? 'UNPAID',
+          paidAmount: payment?.paidAmount ?? 0,
+          refundedAmount: payment?.refundedAmount ?? 0,
+          pendingAmount: payment?.pendingAmount ?? 0,
+        };
+      }),
     };
   }
 }

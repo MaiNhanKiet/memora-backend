@@ -5,7 +5,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { parseVerifiedActor, requireUserActor } from '@app/common';
+import {
+  isValidPagination,
+  parseVerifiedActor,
+  requireUserActor,
+} from '@app/common';
 import { isISO8601, isUUID } from 'class-validator';
 import {
   MATERIAL_ALLOCATION_PROOF,
@@ -24,6 +28,8 @@ import type {
   ReleaseInventoryRequest,
   ReserveInventoryRequest,
   ExtendCertifiedGemstoneReservationRequest,
+  ListInventoryAllocationsRequest,
+  ListInventoryAllocationsResponse,
   ExtendCertifiedGemstoneReservationResponse,
 } from '@app/contracts';
 import { toAllocationResponse } from './inventory.mapper';
@@ -397,6 +403,61 @@ export class ReleaseInventoryUseCase {
         'Cannot release already consumed or released allocation',
       );
     }
+  }
+}
+
+@Injectable()
+export class ListInventoryAllocationsUseCase {
+  constructor(
+    @Inject(INVENTORY_REPOSITORY)
+    private readonly repository: InventoryRepository,
+  ) {}
+
+  async execute(
+    request: ListInventoryAllocationsRequest,
+  ): Promise<ListInventoryAllocationsResponse> {
+    requireUserActor(parseVerifiedActor(request.actor));
+    const { orderId, ringItemId, status } = request;
+    if (!orderId && !ringItemId)
+      throw new BadRequestException('orderId or ringItemId is required');
+    if (
+      (orderId !== undefined && !isUUID(orderId)) ||
+      (ringItemId !== undefined && !isUUID(ringItemId)) ||
+      (status !== undefined &&
+        !['HOLD', 'RESERVED', 'ALLOCATED', 'CONSUMED', 'RELEASED'].includes(
+          status,
+        )) ||
+      !isValidPagination(request.page, request.limit)
+    )
+      throw new BadRequestException('Invalid allocation filter');
+    const { items, total } = await this.repository.findAllocations({
+      orderId: orderId?.toLowerCase(),
+      ringItemId: ringItemId?.toLowerCase(),
+      status,
+      limit: request.limit,
+      offset: (request.page - 1) * request.limit,
+    });
+    return {
+      items: items.map((allocation) => ({
+        id: allocation.id,
+        ringItemId: allocation.ringItemId,
+        orderId: allocation.orderId,
+        kind: allocation.certifiedGemstoneId
+          ? 'CERTIFIED_GEMSTONE'
+          : 'STOCK_LOT',
+        stockLotId: allocation.stockLotId,
+        certifiedGemstoneId: allocation.certifiedGemstoneId,
+        quantity: allocation.quantity,
+        status: allocation.status,
+        expiresAt: allocation.expiresAt?.toISOString(),
+        productionAttemptId: allocation.productionAttemptId,
+        createdAt: allocation.createdAt.toISOString(),
+        updatedAt: allocation.updatedAt.toISOString(),
+      })),
+      page: request.page,
+      limit: request.limit,
+      total,
+    };
   }
 }
 

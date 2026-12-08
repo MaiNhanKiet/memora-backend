@@ -6,6 +6,7 @@ import {
 import {
   DELIVERY_ASSIGNMENT_STATUSES,
   type AssignedDelivery,
+  type DeliverySummary,
   type OrderDeliveryAddress,
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
@@ -46,6 +47,14 @@ const SORT: Prisma.deliveriesOrderByWithRelationInput[] = [
   { created_at: 'desc' },
   { id: 'desc' },
 ];
+
+function jsonObject(
+  value: Prisma.JsonValue | undefined,
+): Prisma.JsonObject | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value
+    : undefined;
+}
 
 function toSummary(
   row: Prisma.deliveriesGetPayload<{ select: typeof SUMMARY }>,
@@ -313,6 +322,7 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
       select: { id: true, delivery_id: true, created_at: true },
       orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     });
+    const windows = await this.readWindowState(rows);
     return {
       deliveries: rows.map((row) => {
         const receipt = returns.find(
@@ -323,10 +333,114 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
           failedAt: row.failed_at?.toISOString(),
           returnedAt: receipt?.created_at.toISOString(),
           returnReceiptId: receipt?.id,
+          ...windows.get(row.id),
         };
       }),
       total,
     };
+  }
+
+  /**
+   * D-1 window notice and customer answer of each listed delivery, read against the order's
+   * current scheduled delivery appointment (same notice rule as the trip read).
+   */
+  private async readWindowState(
+    rows: readonly { id: string; order_id: string }[],
+  ) {
+    const state = new Map<
+      string,
+      Pick<
+        DeliverySummary,
+        'windowNotice' | 'windowResponse' | 'rescheduledAfterNotice'
+      >
+    >();
+    if (!rows.length) return state;
+    const orderIds = [...new Set(rows.map(({ order_id }) => order_id))];
+    const [appointments, events] = await Promise.all([
+      this.prisma.appointments.findMany({
+        where: {
+          order_id: { in: orderIds },
+          mode: 'DELIVERY',
+          status: 'SCHEDULED',
+        },
+        select: { id: true, order_id: true },
+      }),
+      this.prisma.fulfillment_events.findMany({
+        where: {
+          order_id: { in: orderIds },
+          event_type: {
+            in: ['DELIVERY_REMINDER_D1', 'DELIVERY_WINDOW_RESPONSE'],
+          },
+        },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      }),
+    ]);
+    const noticeStatus = (payload: Prisma.JsonValue) => {
+      const body = jsonObject(payload);
+      return body?.sentAt
+        ? ('SENT' as const)
+        : body?.emailFailed
+          ? ('FAILED' as const)
+          : ('PENDING' as const);
+    };
+    for (const row of rows) {
+      const current = appointments.find(
+        ({ order_id }) => order_id === row.order_id,
+      )?.id;
+      const notices = events.filter(
+        (event) =>
+          event.event_type === 'DELIVERY_REMINDER_D1' &&
+          event.order_id === row.order_id &&
+          jsonObject(event.payload_json)?.deliveryId === row.id,
+      );
+      const notice = current
+        ? notices.find((event) => event.appointment_id === current)
+        : undefined;
+      const answer = current
+        ? events.find(
+            (event) =>
+              event.event_type === 'DELIVERY_WINDOW_RESPONSE' &&
+              event.appointment_id === current,
+          )
+        : undefined;
+      const answerBody = jsonObject(answer?.payload_json);
+      const sentBefore = notices.some(
+        (event) =>
+          event.appointment_id !== current &&
+          noticeStatus(event.payload_json) === 'SENT',
+      );
+      state.set(row.id, {
+        windowNotice: notice
+          ? {
+              status: noticeStatus(notice.payload_json),
+              sentAt:
+                typeof jsonObject(notice.payload_json)?.sentAt === 'string'
+                  ? (jsonObject(notice.payload_json)?.sentAt as string)
+                  : undefined,
+            }
+          : undefined,
+        windowResponse:
+          answer &&
+          typeof answerBody?.requestId === 'string' &&
+          (answerBody.response === 'OK' ||
+            answerBody.response === 'NOT_AVAILABLE')
+            ? {
+                requestId: answerBody.requestId,
+                appointmentId: answer.appointment_id ?? '',
+                response: answerBody.response,
+                note:
+                  typeof answerBody.note === 'string'
+                    ? answerBody.note
+                    : undefined,
+                respondedAt: answer.created_at.toISOString(),
+              }
+            : undefined,
+        rescheduledAfterNotice:
+          sentBefore &&
+          (!notice || noticeStatus(notice.payload_json) !== 'SENT'),
+      });
+    }
+    return state;
   }
 
   async listAssigned(staffId: string, assignedOnly: boolean) {

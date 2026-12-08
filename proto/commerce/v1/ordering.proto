@@ -73,6 +73,7 @@ service OrderingService {
   rpc RecordRefundSettlementEvidence (RecordRefundSettlementEvidenceRequest) returns (RefundSettlementResponse);
   rpc ConfirmRefundSettlement (ConfirmRefundSettlementRequest) returns (RefundSettlementResponse);
   rpc ListClaimQuotes (ListClaimQuotesRequest) returns (ListClaimQuotesResponse);
+  rpc ListAdminClaimQuotes (ListAdminClaimQuotesRequest) returns (ListAdminClaimQuotesResponse);
   rpc AcceptServiceQuote (AcceptServiceQuoteRequest) returns (AcceptServiceQuoteResponse);
   rpc CreateOrderPaymentLink (CreateOrderPaymentLinkRequest) returns (PaymentLinkResponse);
   rpc ProcessPayosWebhook (PayosWebhookRequest) returns (PayosWebhookResponse);
@@ -1030,6 +1031,24 @@ message ListClaimQuotesResponse {
   repeated FullQuoteDetail quotes = 1;
 }
 
+message ListAdminClaimQuotesRequest {
+  string claim_id = 1;
+  memora.common.v1.VerifiedActor actor = 2;
+}
+
+message AdminClaimQuoteDetail {
+  FullQuoteDetail quote = 1;
+  // UNPAID | PENDING | PAID | REFUNDED
+  string payment_status = 2;
+  double paid_amount = 3;
+  double refunded_amount = 4;
+  double pending_amount = 5;
+}
+
+message ListAdminClaimQuotesResponse {
+  repeated AdminClaimQuoteDetail quotes = 1;
+}
+
 message AcceptServiceQuoteRequest {
   string claim_id = 1;
   string quote_id = 2;
@@ -1227,6 +1246,13 @@ message AdminPaymentItem {
   optional string settlement_evidence_request_id = 16;
   optional string settlement_evidence_url = 17;
   optional string transfer_reference = 18;
+  // Succeeded order payments only: amount not yet covered by pending or succeeded refunds.
+  optional double refundable = 19;
+  repeated RefundableRingItem refundable_by_ring_item = 20;
+}
+message RefundableRingItem {
+  string ring_item_id = 1;
+  double amount = 2;
 }
 message ListAdminPaymentsResponse {
   repeated AdminPaymentItem items = 1;

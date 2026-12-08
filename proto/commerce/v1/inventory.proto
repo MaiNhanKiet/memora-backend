@@ -17,6 +17,7 @@ service InventoryService {
   rpc ListCertifiedGemstoneAvailability (ListCertifiedGemstoneAvailabilityRequest) returns (ListCertifiedGemstoneAvailabilityResponse);
   rpc CreateCertifiedGemstone (CreateCertifiedGemstoneRequest) returns (CertifiedGemstoneResponse);
   rpc ListInventoryMovements (ListInventoryMovementsRequest) returns (ListInventoryMovementsResponse);
+  rpc ListInventoryAllocations (ListInventoryAllocationsRequest) returns (ListInventoryAllocationsResponse);
   rpc AdjustInventory (AdjustInventoryRequest) returns (StockLotResponse);
   rpc HoldInventory (HoldInventoryRequest) returns (AllocationResponse);
   rpc ReserveInventory (ReserveInventoryRequest) returns (AllocationResponse);
@@ -276,6 +277,38 @@ message InventoryMovementResponse {
   string performed_by_user_id = 11;
   string occurred_at = 12;
   string metadata_json = 13;
+}
+
+message ListInventoryAllocationsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string order_id = 2;
+  optional string ring_item_id = 3;
+  optional string status = 4;
+  int32 page = 5;
+  int32 limit = 6;
+}
+
+message InventoryAllocationListItem {
+  string id = 1;
+  string ring_item_id = 2;
+  string order_id = 3;
+  // STOCK_LOT | CERTIFIED_GEMSTONE
+  string kind = 4;
+  optional string stock_lot_id = 5;
+  optional string certified_gemstone_id = 6;
+  int32 quantity = 7;
+  string status = 8;
+  optional string expires_at = 9;
+  optional string production_attempt_id = 10;
+  string created_at = 11;
+  string updated_at = 12;
+}
+
+message ListInventoryAllocationsResponse {
+  repeated InventoryAllocationListItem items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
 }
 
 message ListInventoryMovementsRequest {

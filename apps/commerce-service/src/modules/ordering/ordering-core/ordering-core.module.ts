@@ -24,6 +24,7 @@ import { OPERATIONS_CLAIM_ACCESS } from './application/operations-claim-access.p
 import { GrpcOperationsClaimAccess } from './infrastructure/operations-claim-access.adapter';
 import {
   AcceptServiceQuoteUseCase,
+  ListAdminClaimQuotesUseCase,
   ListClaimQuotesUseCase,
 } from './application/claim-quote.use-cases';
 import { ApplyRingItemReviewTransitionUseCase } from './application/apply-ring-item-review-transition.use-case';
@@ -188,6 +189,7 @@ import { PrismaClaimFinanceRepository } from './infrastructure/prisma-claim-fina
       useClass: PrismaClaimFinanceRepository,
     },
     ListClaimQuotesUseCase,
+    ListAdminClaimQuotesUseCase,
     AcceptServiceQuoteUseCase,
     ListOrderPaymentsUseCase,
     GetOrderPaymentByIdUseCase,

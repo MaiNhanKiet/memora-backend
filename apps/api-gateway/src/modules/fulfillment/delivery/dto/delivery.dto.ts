@@ -20,6 +20,7 @@ import {
   type DeliveryListStatus,
 } from '@app/contracts';
 import { DeliveryTripDto } from './delivery-trip.dto';
+import { DeliveryWindowResponseDto } from '../../appointments/dto/pickup-appointment.dto';
 
 export class DeliveryWindowDto {
   @ApiProperty({ example: '2026-12-01' })
@@ -150,6 +151,14 @@ export class ListAssignedDeliveriesQueryDto {
   status?: 'ASSIGNED';
 }
 
+export class DeliveryWindowNoticeDto {
+  @ApiProperty({ enum: ['PENDING', 'SENT', 'FAILED'] })
+  status!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  sentAt?: string;
+}
+
 export class DeliverySummaryDto {
   @ApiProperty({ format: 'uuid' })
   deliveryId!: string;
@@ -180,6 +189,26 @@ export class DeliverySummaryDto {
     description: 'Reference of the Store return receipt, when present',
   })
   returnReceiptId?: string;
+
+  @ApiPropertyOptional({
+    type: DeliveryWindowNoticeDto,
+    description:
+      'D-1 window notice of the current delivery appointment. Absent when no notice was queued yet.',
+  })
+  windowNotice?: DeliveryWindowNoticeDto;
+
+  @ApiPropertyOptional({
+    type: DeliveryWindowResponseDto,
+    description:
+      'Latest customer answer to the window of the current appointment. Absent means no answer.',
+  })
+  windowResponse?: DeliveryWindowResponseDto;
+
+  @ApiPropertyOptional({
+    description:
+      'True when a window notice was sent for an earlier appointment and the current appointment has no sent notice yet (the schedule changed after the notice).',
+  })
+  rescheduledAfterNotice?: boolean;
 }
 
 export class DeliveryAssignmentDto {

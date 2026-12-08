@@ -453,6 +453,16 @@ message DeliverySummary {
   optional string failed_at = 7;
   optional string returned_at = 8;
   optional string return_receipt_id = 9;
+  // Filled by ListDeliveries only.
+  optional DeliveryWindowNotice window_notice = 10;
+  optional DeliveryWindowResponse window_response = 11;
+  optional bool rescheduled_after_notice = 12;
+}
+
+message DeliveryWindowNotice {
+  // PENDING | SENT | FAILED
+  string status = 1;
+  optional string sent_at = 2;
 }
 
 message ListDeliveriesRequest {

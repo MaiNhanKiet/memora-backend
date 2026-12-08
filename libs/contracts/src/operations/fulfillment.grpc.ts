@@ -56,6 +56,17 @@ export interface DeliverySummary {
   readonly returnedAt?: string;
   /** Id of the Store return-receipt event, when present. */
   readonly returnReceiptId?: string;
+  /** ListDeliveries only: D-1 window notice of the current appointment. */
+  readonly windowNotice?: DeliveryWindowNotice;
+  /** ListDeliveries only: latest customer answer for the current appointment. */
+  readonly windowResponse?: DeliveryWindowResponse;
+  /** ListDeliveries only: the appointment changed after a window notice was sent. */
+  readonly rescheduledAfterNotice?: boolean;
+}
+
+export interface DeliveryWindowNotice {
+  readonly status: 'PENDING' | 'SENT' | 'FAILED';
+  readonly sentAt?: string;
 }
 
 export interface ListDeliveriesRequest {

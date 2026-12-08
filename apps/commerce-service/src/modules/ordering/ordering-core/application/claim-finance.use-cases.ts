@@ -230,7 +230,7 @@ export class ClaimFinanceUseCases {
       const claim = await this.operations.getExecutionContext(target.claimId);
       if (claim.approvedServiceRefundId !== transactionId)
         throw new ConflictException(
-          'A second manager must approve this service refund',
+          'A manager must approve this service refund on the claim first',
         );
       return;
     }

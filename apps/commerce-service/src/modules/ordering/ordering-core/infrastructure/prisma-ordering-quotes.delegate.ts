@@ -25,6 +25,7 @@ import type {
   AllNoneFinalQuoteOutcome,
   AllNoneFinalQuoteReason,
   OrderingFinalConfirmationRecord,
+  OrderingClaimQuotePaymentRecord,
   OrderingQuoteRecord,
 } from '../application/ordering.repository';
 import {
@@ -1066,6 +1067,48 @@ export class PrismaOrderingQuotesDelegate {
     return records.map((record) =>
       record.id === current.id ? { ...record, claimPayment } : record,
     );
+  }
+
+  async findClaimQuotePayments(
+    claimId: string,
+  ): Promise<readonly OrderingClaimQuotePaymentRecord[]> {
+    const quotes = await this.prisma.quotes.findMany({
+      where: { claim_id: claimId, quote_type: 'SERVICE' },
+      select: { id: true },
+    });
+    const ledger = await readClaimFeeLedger(this.prisma, claimId);
+    const sum = (rows: readonly { amount: Prisma.Decimal }[]) =>
+      rows
+        .reduce((total, row) => total.plus(row.amount), new Prisma.Decimal(0))
+        .toNumber();
+    return quotes.map(({ id }) => {
+      const paid = ledger.paid.filter((row) => row.quote_id === id);
+      const paidIds = new Set(paid.map((row) => row.id));
+      const refunds = ledger.refunds.filter(
+        (row) =>
+          row.related_transaction_id !== null &&
+          paidIds.has(row.related_transaction_id),
+      );
+      const pending = ledger.pending.filter((row) => row.quote_id === id);
+      const paidAmount = sum(paid);
+      const refundedAmount = sum(refunds);
+      const pendingAmount = sum(pending);
+      const paymentStatus =
+        paidAmount > 0
+          ? paidAmount - refundedAmount <= 0
+            ? 'REFUNDED'
+            : 'PAID'
+          : pendingAmount > 0
+            ? 'PENDING'
+            : 'UNPAID';
+      return {
+        quoteId: id,
+        paymentStatus,
+        paidAmount,
+        refundedAmount,
+        pendingAmount,
+      };
+    });
   }
 
   async findClaimQuoteById(

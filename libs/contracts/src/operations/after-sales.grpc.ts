@@ -400,7 +400,7 @@ export interface ClaimTimeline {
   workOrders?: ClaimWorkOrderTimelineEntry[];
   qcResults?: ClaimQcTimelineEntry[];
   handovers?: ClaimHandoverTimelineEntry[];
-  /** Present only while a proposal awaits a second manager. */
+  /** Present only for a legacy proposal still awaiting confirmation (decisions now take effect at once). */
   currentProposal?: ClaimCurrentProposal;
 }
 
