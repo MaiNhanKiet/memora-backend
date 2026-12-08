@@ -18,6 +18,13 @@ export interface GoogleOAuthStateStore {
   clear(response: Response): void;
 }
 
+/** Server-side, single-use state for the Google LINK flow only. */
+export interface GoogleLinkOAuthStateResolver {
+  consume(
+    state: string,
+  ): Promise<{ codeVerifier: string; linkIntentId: string } | null>;
+}
+
 export type GoogleOAuthModuleOptions = {
   enabled: boolean;
   clientId: string;
@@ -25,6 +32,7 @@ export type GoogleOAuthModuleOptions = {
   callbackUrl: string;
   stateTtlSeconds: number;
   stateStore?: GoogleOAuthStateStore;
+  linkStateResolver?: GoogleLinkOAuthStateResolver;
 };
 
 export type GoogleOAuthRequest = Request & {

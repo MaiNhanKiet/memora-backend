@@ -9,7 +9,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma, type User } from '../../../generated/prisma/client';
-import { RedisGoogleLinkIntentStore } from '../../persistence/redis/google-link-intent.store';
+import {
+  GOOGLE_LINK_OAUTH_STATE_TTL_MAX_SECONDS,
+  RedisGoogleLinkIntentStore,
+  type GoogleLinkOAuthState,
+} from '../../persistence/redis/google-link-intent.store';
 import { RoleRepository } from '../../repositories/role.repository';
 import { UserRepository } from '../../repositories/user.repository';
 import { AUTH_PROVIDER, ROLE_CODE } from '../constants/iam-auth';
@@ -69,6 +73,39 @@ export class GoogleAuthService {
     const intentId = randomBytes(32).toString('base64url');
     await this.linkIntents.saveIntent(intentId, user.id);
     return intentId;
+  }
+
+  /** Binds the OAuth state/PKCE verifier to an intent that this user started. */
+  async saveGoogleLinkOAuthState(
+    userId: string,
+    intentId: string,
+    state: string,
+    codeVerifier: string,
+    ttlSeconds: number,
+  ): Promise<void> {
+    const owner = await this.linkIntents.readIntent(intentId);
+    if (owner === null || owner !== userId) {
+      throw new UnauthorizedException('Google sign-in state is invalid');
+    }
+    const ttl = Math.min(
+      Math.max(Math.trunc(ttlSeconds), 1),
+      GOOGLE_LINK_OAUTH_STATE_TTL_MAX_SECONDS,
+    );
+    await this.linkIntents.saveOAuthState(
+      state,
+      { intentId, codeVerifier },
+      ttl,
+    );
+  }
+
+  async consumeGoogleLinkOAuthState(
+    state: string,
+  ): Promise<GoogleLinkOAuthState> {
+    const saved = await this.linkIntents.consumeOAuthState(state);
+    if (saved === null) {
+      throw new UnauthorizedException('Google sign-in state is invalid');
+    }
+    return saved;
   }
 
   async completeGoogleLink(

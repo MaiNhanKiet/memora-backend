@@ -15,6 +15,10 @@ import type {
   CompleteGoogleLinkRequest,
   CompleteGoogleLinkResponse,
   ConfirmGoogleLinkRequest,
+  ConsumeGoogleLinkOAuthStateRequest,
+  ConsumeGoogleLinkOAuthStateResponse,
+  SaveGoogleLinkOAuthStateRequest,
+  SaveGoogleLinkOAuthStateResponse,
   StartGoogleLinkRequest,
   StartGoogleLinkResponse,
   UnlinkGoogleAccountRequest,
@@ -133,6 +137,14 @@ interface IamServiceClient {
     request: ConfirmGoogleLinkRequest,
     metadata?: Metadata,
   ): Observable<UserResponse>;
+  saveGoogleLinkOAuthState(
+    request: SaveGoogleLinkOAuthStateRequest,
+    metadata?: Metadata,
+  ): Observable<SaveGoogleLinkOAuthStateResponse>;
+  consumeGoogleLinkOAuthState(
+    request: ConsumeGoogleLinkOAuthStateRequest,
+    metadata?: Metadata,
+  ): Observable<ConsumeGoogleLinkOAuthStateResponse>;
   unlinkGoogleAccount(
     request: UnlinkGoogleAccountRequest,
     metadata?: Metadata,
@@ -349,6 +361,29 @@ export class IamGrpcClient implements OnModuleInit {
   ): Promise<CompleteGoogleLinkResponse> {
     return this.unary((metadata) =>
       this.iamService.completeGoogleLink({ intentId, idToken }, metadata),
+    );
+  }
+
+  saveGoogleLinkOAuthState(
+    accessCredential: string,
+    intentId: string,
+    state: string,
+    codeVerifier: string,
+    ttlSeconds: number,
+  ): Promise<void> {
+    return this.unary((metadata) =>
+      this.iamService.saveGoogleLinkOAuthState(
+        { accessCredential, intentId, state, codeVerifier, ttlSeconds },
+        metadata,
+      ),
+    ).then(() => undefined);
+  }
+
+  consumeGoogleLinkOAuthState(
+    state: string,
+  ): Promise<ConsumeGoogleLinkOAuthStateResponse> {
+    return this.unary((metadata) =>
+      this.iamService.consumeGoogleLinkOAuthState({ state }, metadata),
     );
   }
 

@@ -78,6 +78,7 @@ export function ApiLinkGoogleDocs() {
         '',
         '**1. Start linking.** Body is `{ "password": "..." }`.',
         'The API checks the current MEMORA password and returns `data.authorizationUrl`.',
+        '`data.state` is also returned (single use, never the PKCE verifier) so a server-side client can correlate the callback; IAM keeps the matching record in Redis for the same TTL as the sign-in window.',
         'Open that URL in the browser. The Google callback links the account when the emails match.',
         'When the Google email differs, the browser is redirected to `FRONTEND_AUTH_FAILURE_URL` with `error=google_email_confirmation_required` and `confirmationId`.',
         '',
@@ -126,6 +127,7 @@ export function ApiLinkGoogleDocs() {
                 statusCode: 200,
                 message: 'Google link accepted',
                 data: {
+                  state: 'example',
                   authorizationUrl:
                     'https://accounts.google.com/o/oauth2/v2/auth?state=example',
                 },
