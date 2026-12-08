@@ -1118,6 +1118,9 @@ export interface OrderingServiceHandler {
   decideOrderCancellation(
     request: DecideOrderCancellationRequest,
   ): Promise<OrderCancellationSummary>;
+  cancelUnclaimedOrder(
+    request: CancelUnclaimedOrderRequest,
+  ): Promise<OrderCancellationSummary>;
   getOrderCancellation(
     request: GetOrderCancellationRequest,
   ): Promise<OrderCancellationDetail>;
@@ -1443,6 +1446,10 @@ export interface CommerceOrderingServiceClient {
     request: DecideOrderCancellationRequest,
     metadata?: Metadata,
   ): Observable<OrderCancellationSummary>;
+  cancelUnclaimedOrder(
+    request: CancelUnclaimedOrderRequest,
+    metadata?: Metadata,
+  ): Observable<OrderCancellationSummary>;
   getOrderCancellation(
     request: GetOrderCancellationRequest,
     metadata?: Metadata,
@@ -1541,6 +1548,14 @@ export interface RequestOrderCancellationRequest {
   actor: VerifiedActor;
   orderId: string;
   reason: string;
+}
+export interface CancelUnclaimedOrderRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
+  reason: string;
+  approvedCost?: number;
+  costEvidence?: string;
 }
 export interface DecideOrderCancellationRequest {
   actor: VerifiedActor;

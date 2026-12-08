@@ -36,7 +36,16 @@ export interface OrderCancellationRepository {
     customerIdentityId: string,
     reason: string,
     snapshot: CancellationProductionSnapshot,
+    unclaimedRequestId?: string,
   ): Promise<OrderCancellationSummary>;
+  /**
+   * Owner of the order and whether the Unclaimed Case request `requestId` already exists.
+   * A request id that belongs to another kind of request is a conflict.
+   */
+  findUnclaimedContext(
+    orderId: string,
+    requestId: string,
+  ): Promise<{ ownerCustomerIdentityId: string; requestExists: boolean }>;
   /**
    * Stores or resumes the decision. `input` in the result is the decision to continue with: the
    * stored one when the request was already approved (any Manager may resume it, G07).

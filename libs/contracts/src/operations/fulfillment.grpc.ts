@@ -405,7 +405,77 @@ export interface ListPickupFollowUpsRequest {
 export interface ListPickupFollowUpsResponse {
   items: PickupFollowUp[];
 }
+export const UNCLAIMED_CASE_DECISIONS = [
+  'EXTEND',
+  'FOLLOW_UP',
+  'CANCEL',
+] as const;
+export type UnclaimedCaseDecisionCode =
+  (typeof UNCLAIMED_CASE_DECISIONS)[number];
+export const UNCLAIMED_CASE_DISPOSITIONS = [
+  'HOLD',
+  'SCRAP',
+  'RECYCLE_MATERIAL',
+] as const;
+export type UnclaimedCaseDisposition =
+  (typeof UNCLAIMED_CASE_DISPOSITIONS)[number];
+export type UnclaimedCaseState = 'OPEN' | 'EXTENDED' | 'CANCELLED' | 'CLOSED';
+export interface UnclaimedCaseDecision {
+  requestId: string;
+  decision: UnclaimedCaseDecisionCode;
+  reason: string;
+  decidedAt: string;
+  decidedByUserId: string;
+  extendedUntil?: string;
+  disposition?: UnclaimedCaseDisposition;
+}
+export interface UnclaimedCase {
+  orderId: string;
+  orderNumber?: string;
+  openedAt: string;
+  state: UnclaimedCaseState;
+  latestDecision?: UnclaimedCaseDecision;
+  readyEmailSentAt?: string;
+  orderStatus?: string;
+  fullyPaid?: boolean;
+}
+export interface ListUnclaimedCasesRequest {
+  actor: VerifiedActor;
+  state?: string;
+  page: number;
+  limit: number;
+}
+export interface ListUnclaimedCasesResponse {
+  items: UnclaimedCase[];
+  total: number;
+  page: number;
+  limit: number;
+}
+export interface DecideUnclaimedCaseRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  decision: string;
+  reason: string;
+  extendedUntil?: string;
+  approvedCost?: number;
+  costEvidence?: string;
+  disposition?: string;
+  requestId?: string;
+}
+export interface UnclaimedCaseDecisionResponse {
+  orderId: string;
+  state: UnclaimedCaseState;
+  decision: UnclaimedCaseDecision;
+  cancellationRequestId?: string;
+  cancellationStatus?: string;
+}
 export interface PickupHandoverServiceHandler {
+  listUnclaimedCases(
+    request: ListUnclaimedCasesRequest,
+  ): Promise<ListUnclaimedCasesResponse>;
+  decideUnclaimedCase(
+    request: DecideUnclaimedCaseRequest,
+  ): Promise<UnclaimedCaseDecisionResponse>;
   respondDeliveryWindow(
     request: RespondDeliveryWindowRequest,
   ): Promise<DeliveryWindowResponse>;
@@ -463,6 +533,14 @@ export interface PickupHandoverServiceHandler {
 }
 
 export interface PickupHandoverServiceClient {
+  listUnclaimedCases(
+    request: ListUnclaimedCasesRequest,
+    metadata?: Metadata,
+  ): Observable<ListUnclaimedCasesResponse>;
+  decideUnclaimedCase(
+    request: DecideUnclaimedCaseRequest,
+    metadata?: Metadata,
+  ): Observable<UnclaimedCaseDecisionResponse>;
   respondDeliveryWindow(
     request: RespondDeliveryWindowRequest,
     metadata?: Metadata,

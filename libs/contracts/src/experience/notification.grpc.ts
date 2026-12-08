@@ -24,6 +24,7 @@ export const NOTIFICATION_TYPES = [
   'CLAIM_SERVICE_READY',
   'CLAIM_PICKUP_REMINDER',
   'CLAIM_PICKUP_MANAGER_REVIEW',
+  'CLAIM_SLA_OVERDUE',
   'MEMORY_INVITATION',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

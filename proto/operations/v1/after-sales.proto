@@ -36,6 +36,11 @@ service AfterSalesClaimsService {
   rpc ReceiveClaimRing (ReceiveClaimRingRequest) returns (ClaimCustodyResponse);
   rpc GetClaimExecutionContext (GetClaimExecutionContextRequest) returns (ClaimExecutionContext);
   rpc ListClaimTimeline (ListClaimTimelineRequest) returns (ClaimTimelineResponse);
+  rpc PauseClaimSla (PauseClaimSlaRequest) returns (ClaimSlaMilestone);
+  rpc ResumeClaimSla (ResumeClaimSlaRequest) returns (ClaimSlaMilestone);
+  rpc ListBusinessHolidays (ListBusinessHolidaysRequest) returns (ListBusinessHolidaysResponse);
+  rpc CreateBusinessHoliday (CreateBusinessHolidayRequest) returns (BusinessHoliday);
+  rpc DeleteBusinessHoliday (DeleteBusinessHolidayRequest) returns (DeleteBusinessHolidayResponse);
 }
 
 message SubmitOwnClaimRequest {
@@ -200,6 +205,8 @@ message ListClaimTriageQueueRequest {
   optional string claim_type = 3;
   int32 page = 4;
   int32 limit = 5;
+  // True keeps only claims with an unmet, unpaused SLA milestone past its due time.
+  optional bool sla_overdue = 6;
 }
 
 message ClaimTriageQueueItem {
@@ -208,6 +215,7 @@ message ClaimTriageQueueItem {
   string description = 3;
   optional string latest_evidence_note = 4;
   int32 evidence_revision = 5;
+  bool sla_overdue = 6;
 }
 
 message ListClaimTriageQueueResponse {
@@ -444,6 +452,7 @@ message ClaimTimeline {
   repeated ClaimHandoverTimelineEntry handovers = 7;
   optional ClaimCurrentProposal current_proposal = 8;
   optional ClaimActiveDecision active_decision = 9;
+  optional ClaimSla sla = 10;
 }
 
 // The decision currently in effect (approved, not a proposal).
@@ -717,3 +726,69 @@ message GetRefundEvidenceDownloadRequest {
 }
 
 message GetRefundEvidenceDownloadResponse { string url = 1; }
+
+// MF04 5.3 claim SLA (BR29, BR30). Times are ISO-8601 UTC.
+message ClaimSlaMilestone {
+  string milestone = 1;
+  string started_at = 2;
+  string due_at = 3;
+  optional string met_at = 4;
+  optional string overdue_at = 5;
+  optional string paused_at = 6;
+  optional string pause_reason = 7;
+}
+
+message ClaimSla {
+  repeated ClaimSlaMilestone milestones = 1;
+  bool overdue = 2;
+  bool paused = 3;
+}
+
+message PauseClaimSlaRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string milestone = 3;
+  string reason = 4;
+}
+
+message ResumeClaimSlaRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string milestone = 3;
+}
+
+message BusinessHoliday {
+  string id = 1;
+  // YYYY-MM-DD, Asia/Ho_Chi_Minh calendar date.
+  string date = 2;
+  string name = 3;
+  string created_by_user_id = 4;
+  string created_at = 5;
+}
+
+message ListBusinessHolidaysRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional int32 year = 2;
+}
+
+message ListBusinessHolidaysResponse {
+  repeated BusinessHoliday items = 1;
+}
+
+message CreateBusinessHolidayRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string date = 2;
+  string name = 3;
+}
+
+// Exactly one of id and date.
+message DeleteBusinessHolidayRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string id = 2;
+  optional string date = 3;
+}
+
+message DeleteBusinessHolidayResponse {
+  string id = 1;
+  string date = 2;
+}

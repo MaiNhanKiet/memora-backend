@@ -5,6 +5,7 @@ import {
   ArrayNotEmpty,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -25,6 +26,8 @@ import {
   CLAIM_STATUSES,
   CLAIM_QUEUE_FILTER_STATUSES,
   PHYSICAL_CLAIM_TYPES,
+  CLAIM_SLA_MILESTONE_CODES,
+  type ClaimSlaMilestoneCode,
   type ClaimEvidenceContentType,
   type ClaimStatus,
   type ClaimQueueFilterStatus,
@@ -174,6 +177,17 @@ export class ListClaimQueueQueryDto extends ClaimPageQueryDto {
   @ValidateIf((_dto, value: unknown) => value !== undefined)
   @IsIn(PHYSICAL_CLAIM_TYPES)
   type?: PhysicalClaimType;
+
+  @ApiPropertyOptional({
+    description:
+      'true keeps only claims with an unmet, unpaused SLA milestone past its due time (set by the 15-minute SLA scan)',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @IsBoolean()
+  slaOverdue?: boolean;
 }
 
 export class AddOwnClaimEvidenceDto {
@@ -439,6 +453,12 @@ export class ClaimQueueItemDto {
     description: 'Echo it as expectedEvidenceRevision on AFTER-007/008',
   })
   evidenceRevision!: number;
+
+  @ApiProperty({
+    description:
+      'An SLA milestone of the claim is overdue and not paused (flag from the 15-minute scan)',
+  })
+  slaOverdue!: boolean;
 }
 
 export class TriagedClaimDto {
@@ -809,6 +829,48 @@ class ClaimActiveDecisionDto {
   decidedAt!: string;
 }
 
+export class ClaimSlaMilestoneDto {
+  @ApiProperty({ enum: CLAIM_SLA_MILESTONE_CODES })
+  milestone!: ClaimSlaMilestoneCode;
+
+  @ApiProperty({ format: 'date-time' })
+  startedAt!: string;
+
+  @ApiProperty({
+    format: 'date-time',
+    description:
+      'End of the N-th business day (Mon-Sat, Asia/Ho_Chi_Minh, minus configured holidays) plus any paused time. COMPLETION: target_completion_at plus paused time',
+  })
+  dueAt!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  metAt?: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'When the scan first flagged the milestone overdue (a flag only; the claim is never closed)',
+  })
+  overdueAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  pausedAt?: string;
+
+  @ApiPropertyOptional()
+  pauseReason?: string;
+}
+
+export class ClaimSlaDto {
+  @ApiProperty({ type: [ClaimSlaMilestoneDto] })
+  milestones!: ClaimSlaMilestoneDto[];
+
+  @ApiProperty({ description: 'An unmet, unpaused milestone is overdue' })
+  overdue!: boolean;
+
+  @ApiProperty({ description: 'An unmet milestone is paused' })
+  paused!: boolean;
+}
+
 export class ClaimTimelineDto {
   @ApiProperty({ type: ClaimSummaryDto })
   claim!: ClaimSummaryDto;
@@ -844,6 +906,13 @@ export class ClaimTimelineDto {
       'The decision currently in effect (newest approved manager decision, not a proposal). Absent when the claim has none.',
   })
   activeDecision?: ClaimActiveDecisionDto;
+
+  @ApiPropertyOptional({
+    type: ClaimSlaDto,
+    description:
+      'SLA milestones (MF04 5.3). Rows appear once the 15-minute scan has seen the step; times are UTC ISO-8601',
+  })
+  sla?: ClaimSlaDto;
 }
 
 export class AuthorizeClaimRefundDto {

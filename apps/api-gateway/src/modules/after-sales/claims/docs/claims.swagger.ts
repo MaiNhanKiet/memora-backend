@@ -36,7 +36,7 @@ import {
   RecordedClaimDecisionDto,
 } from '../dto/claim-resolution.dto';
 
-function claimDocs(
+export function claimDocs(
   summary: string,
   type: Type<unknown>,
   status = 200,

@@ -89,6 +89,7 @@ service OrderingService {
   rpc BeginHandoverRecovery (BeginHandoverRecoveryRequest) returns (OrderHandoverTransitionResponse);
   rpc MarkOrderReadyForHandover (MarkOrderReadyForHandoverRequest) returns (OrderHandoverTransitionResponse);
   rpc CompleteOrderAfterHandover (CompleteOrderAfterHandoverRequest) returns (OrderHandoverTransitionResponse);
+  rpc CancelUnclaimedOrder (CancelUnclaimedOrderRequest) returns (OrderCancellationSummary);
 }
 
 message GetPickupOrderContextRequest {
@@ -1139,6 +1140,14 @@ message DecideOrderCancellationRequest {
   string reason = 5;
   optional double approved_cost = 6;
   optional string cost_evidence = 7;
+}
+message CancelUnclaimedOrderRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  string reason = 4;
+  optional double approved_cost = 5;
+  optional string cost_evidence = 6;
 }
 message OrderCancellationSummary {
   string request_id = 1;

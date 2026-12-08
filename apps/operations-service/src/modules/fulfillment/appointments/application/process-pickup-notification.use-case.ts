@@ -213,6 +213,43 @@ export class ProcessPickupNotificationUseCase {
         });
       return stop();
     }
+    if (
+      event.eventType === 'UNCLAIMED_EXTENSION_REVIEW' ||
+      event.eventType === 'UNCLAIMED_EXTENSION_REMINDER'
+    ) {
+      // A later Manager decision or a re-scheduled extension supersedes this event.
+      if (!(await this.repository.isCurrentUnclaimedExtension(event)))
+        return stop();
+      const dedupeKey =
+        event.dedupeKey ?? event.eventType + ':' + order.orderId;
+      if (event.eventType === 'UNCLAIMED_EXTENSION_REVIEW') {
+        const managerEmail = this.config.get<string>(
+          'operations.pickupManagerEmail',
+        );
+        if (managerEmail)
+          await this.delivery.enqueue({
+            dedupeKey,
+            notificationType: 'UNCLAIMED_MANAGER_REVIEW',
+            recipientEmail: managerEmail,
+            referenceType: 'ORDER',
+            referenceId: order.orderId,
+            variables: {
+              ...variables,
+              actionPath: '/admin/orders/' + order.orderId,
+            },
+          });
+        return stop();
+      }
+      const notice = this.base(event, order);
+      if (!notice) return wait(30);
+      await this.delivery.enqueue({
+        ...notice,
+        dedupeKey,
+        notificationType: 'UNCLAIMED_REMINDER',
+        variables: { ...variables, reminderDay: '3' },
+      });
+      return stop();
+    }
     const message = this.base(event, order);
     if (!message) return wait(30);
 
