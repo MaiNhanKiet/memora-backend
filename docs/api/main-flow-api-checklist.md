@@ -827,6 +827,10 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/orders/:orderId/cancel-requests/:requestId`: thêm `suggestedCost`, `suggestedCostCurrency`, `suggestedCostItems[]`, `suggestedCostNote` (giá vốn phôi và đá đã xuất cho sản xuất, chưa gồm tiền công). Manager vẫn nhập `approvedCost`.
 - `DELETE /admin/roles/:roleCode/permissions/:permissionCode`: không gỡ được `IAM_RBAC_MANAGE`, `IAM_USER_ROLE_ASSIGN` khỏi `ADMIN` (409 `ADMIN_PERMISSION_PROTECTED:<code>`). `POST /admin/roles/:roleCode/permissions`: không cấp `IAM_*`, `DATA_RIGHTS_PROCESS` cho `CUSTOMER` (409 `CUSTOMER_PERMISSION_FORBIDDEN:<code>`). Mọi lần cấp/gỡ ghi audit.
 
+**Đợt E · liên kết Google qua BFF**
+- `POST /auth/google/link` (bước mật khẩu): response thêm `state`. Ngoài cookie như cũ, IAM lưu `state` (băm) cùng PKCE trong Redis của IAM, hạn bằng hạn `state` hiện tại, dùng một lần.
+- `GET /auth/google/callback`: không có cookie hoặc cookie không khớp thì dùng bản lưu ở IAM theo `state` trên query (chỉ cho luồng liên kết). Đăng nhập Google thông thường vẫn chỉ dùng cookie.
+
 ### Thay đổi hợp đồng từ 06/12 đến 07/12
 
 **Bắt buộc (thiếu thì lỗi)**

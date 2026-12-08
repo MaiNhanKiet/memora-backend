@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { RedisService } from './redis.service';
 
@@ -5,6 +6,14 @@ export const GOOGLE_LINK_TTL_SECONDS = 300;
 
 const INTENT_PREFIX = 'iam:google-link:intent:';
 const CONFIRM_PREFIX = 'iam:google-link:confirm:';
+const OAUTH_STATE_PREFIX = 'iam:google-link:oauth-state:';
+
+export const GOOGLE_LINK_OAUTH_STATE_TTL_MAX_SECONDS = 900;
+
+export type GoogleLinkOAuthState = {
+  intentId: string;
+  codeVerifier: string;
+};
 
 export type GoogleLinkConfirmation = {
   userId: string;
@@ -18,6 +27,35 @@ export class RedisGoogleLinkIntentStore {
 
   async saveIntent(intentId: string, userId: string): Promise<void> {
     await this.set(INTENT_PREFIX + intentId, JSON.stringify({ userId }));
+  }
+
+  async readIntent(intentId: string): Promise<string | null> {
+    return this.read(INTENT_PREFIX + intentId, readUserId);
+  }
+
+  /** Keyed by sha256(state); the raw state and verifier are never logged. */
+  async saveOAuthState(
+    state: string,
+    value: GoogleLinkOAuthState,
+    ttlSeconds: number,
+  ): Promise<void> {
+    try {
+      await this.redis
+        .getClient()
+        .set(
+          OAUTH_STATE_PREFIX + hashState(state),
+          JSON.stringify(value),
+          'EX',
+          ttlSeconds,
+        );
+    } catch (error) {
+      throwUnavailable(error);
+    }
+  }
+
+  /** Atomic single use (GETDEL): a replayed state returns null. */
+  consumeOAuthState(state: string): Promise<GoogleLinkOAuthState | null> {
+    return this.consume(OAUTH_STATE_PREFIX + hashState(state), readOAuthState);
   }
 
   consumeIntent(intentId: string): Promise<string | null> {
@@ -85,6 +123,23 @@ export class RedisGoogleLinkIntentStore {
       throwUnavailable(error);
     }
   }
+}
+
+function hashState(state: string): string {
+  return createHash('sha256').update(state).digest('hex');
+}
+
+function readOAuthState(value: unknown): GoogleLinkOAuthState | null {
+  if (
+    !isRecord(value) ||
+    typeof value.intentId !== 'string' ||
+    value.intentId.length === 0 ||
+    typeof value.codeVerifier !== 'string' ||
+    value.codeVerifier.length === 0
+  ) {
+    return null;
+  }
+  return { intentId: value.intentId, codeVerifier: value.codeVerifier };
 }
 
 function readUserId(value: unknown): string | null {

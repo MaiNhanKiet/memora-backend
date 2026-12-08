@@ -8,6 +8,7 @@ export { GoogleOAuthGuard } from './google-oauth.guard';
 export { GoogleOAuthModule } from './google-oauth.module';
 export { GoogleStrategy } from './google.strategy';
 export type {
+  GoogleLinkOAuthStateResolver,
   GoogleOAuthModuleOptions,
   GoogleOAuthStart,
   GoogleOAuthStateStore,

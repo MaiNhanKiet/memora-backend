@@ -23,6 +23,7 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { HttpPrincipalResolver } from './authorization/http-principal.resolver';
 import { IamGrpcPermissionResolver } from './authorization/iam-grpc-permission.resolver';
 import { IamClientsModule } from './clients/iam-clients.module';
+import { IamGrpcClient } from './clients/iam-grpc.client';
 import { PermissionManagementController } from './permission-management/controllers/permission-management.controller';
 import { RoleManagementController } from './role-management/controllers/role-management.controller';
 import { UserManagementController } from './user-management/controllers/user-management.controller';
@@ -37,9 +38,9 @@ import { UserManagementController } from './user-management/controllers/user-man
       imports: [IamClientsModule],
     }),
     GoogleOAuthModule.forRootAsync({
-      imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => {
+      imports: [ConfigModule, IamClientsModule],
+      inject: [ConfigService, IamGrpcClient],
+      useFactory: (configService: ConfigService, iam: IamGrpcClient) => {
         const enabled =
           configService.get<boolean>('apiGateway.googleOAuthEnabled') === true;
         const sameSite = configService.getOrThrow<CookieSameSite>(
@@ -70,6 +71,16 @@ import { UserManagementController } from './user-management/controllers/user-man
           stateTtlSeconds: configService.getOrThrow<number>(
             'apiGateway.googleOAuthStateTtlSeconds',
           ),
+          // Server-side single-use state for the LINK flow only (BFF clients).
+          linkStateResolver: {
+            consume: async (state: string) => {
+              const saved = await iam.consumeGoogleLinkOAuthState(state);
+              return {
+                codeVerifier: saved.codeVerifier,
+                linkIntentId: saved.intentId,
+              };
+            },
+          },
           stateStore: new SignedCookieOAuthStateStore({
             cookieName: configService.getOrThrow<string>(
               'apiGateway.googleOAuthStateCookieName',
