@@ -94,11 +94,7 @@ import { UserManagementController } from './user-management/controllers/user-man
               'apiGateway.mobileAppLinkBaseUrl',
             );
             if (base === undefined || base.length === 0) {
-              throw new ServiceUnavailableException({
-                statusCode: 503,
-                code: MOBILE_LOGIN_UNAVAILABLE,
-                message: 'Mobile login is unavailable',
-              });
+              throw new ServiceUnavailableException(MOBILE_LOGIN_UNAVAILABLE);
             }
             if (
               !MOBILE_ATTEMPT_ID_PATTERN.test(attemptId) ||
