@@ -41,6 +41,19 @@ const MANAGER_REVIEW = 'MANAGER_REVIEW';
 export class PrismaPlacementRepository implements PlacementRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  withVersionLock<T>(
+    ringItemVersionId: string,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ring-item-version:${ringItemVersionId}`}, 0))`;
+        return work();
+      },
+      { maxWait: 5_000, timeout: 20_000 },
+    );
+  }
+
   async findBoundSource(
     ringItemId: string,
     ownerCustomerIdentityId: string,

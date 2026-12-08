@@ -48,6 +48,7 @@ message CartItemDraft {
   string status = 14;
   string created_at = 15;
   optional string maintenance_plan = 16;
+  string updated_at = 17;
 }
 
 message GetCartRequest {

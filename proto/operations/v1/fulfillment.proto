@@ -589,6 +589,7 @@ message GetPickupHandoverStatusResponse {
   optional DeliveryChangeStatus delivery_change = 16;
   optional string benefit_activation_status = 9;
   optional DeliveryProofDetail delivery_proof = 17;
+  optional string rebook_reason = 18;
 }
 
 message SetPickupAppointmentRequest {

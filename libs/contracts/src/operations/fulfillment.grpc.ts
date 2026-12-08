@@ -308,6 +308,7 @@ export interface GetPickupHandoverStatusResponse {
   availableDeliveryDates?: string[];
   redeliveryId?: string;
   redeliveryAmountDue?: number;
+  rebookReason?: 'OPERATIONAL' | 'CUSTOMER_REDELIVERY';
   deliveryAddress?: DeliveryChangeAddress;
   deliveryRecipient?: DeliveryChangeRecipient;
   deliveryChange?: DeliveryChangeStatus;

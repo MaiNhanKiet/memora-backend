@@ -67,6 +67,7 @@ export class CheckoutOrdersController {
   // ---------------------------------------------------------------------------
   // [ORDER-001] POST /api/v1/orders
   // ---------------------------------------------------------------------------
+  @AllowGuest({ verified: true })
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @ApiCreateOrderDocs()
@@ -97,6 +98,7 @@ export class CheckoutOrdersController {
   // ---------------------------------------------------------------------------
   // [ORDER-002] GET /api/v1/orders
   // ---------------------------------------------------------------------------
+  @AllowGuest({ verified: true })
   @Get()
   @ApiListOrdersDocs()
   async listOrders(
@@ -127,6 +129,7 @@ export class CheckoutOrdersController {
   // ---------------------------------------------------------------------------
   // [ORDER-003] GET /api/v1/orders/:orderId
   // ---------------------------------------------------------------------------
+  @AllowGuest({ verified: true })
   @Get(':orderId')
   @ApiGetOrderByIdDocs()
   async getOrderById(

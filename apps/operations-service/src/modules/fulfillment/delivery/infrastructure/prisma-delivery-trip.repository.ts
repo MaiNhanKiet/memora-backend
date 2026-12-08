@@ -1137,6 +1137,36 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
         'The window is sent on D-1 or when replanning today',
       );
     const stops = await this.readPublicationStops(tx, trip);
+    // A notice that ended FAILED is re-queued (new send attempt); SENT or
+    // still-pending notices are left alone so no duplicate email is sent.
+    const existing = await tx.fulfillment_events.findMany({
+      where: {
+        dedupe_key: {
+          in: stops.map((stop) =>
+            windowNoticeKey(trip.id, stop.appointmentId, stop.stopId),
+          ),
+        },
+      },
+      select: { id: true, payload_json: true, processed_at: true },
+    });
+    for (const notice of existing) {
+      const payload = jsonObject(notice.payload_json);
+      if (!notice.processed_at || !payload?.emailFailed || payload.sentAt)
+        continue;
+      const rest = Object.fromEntries(
+        Object.entries(payload).filter(([key]) => key !== 'emailFailed'),
+      );
+      const attempt =
+        typeof payload.noticeAttempt === 'number' ? payload.noticeAttempt : 0;
+      await tx.fulfillment_events.updateMany({
+        where: { id: notice.id, processed_at: { not: null } },
+        data: {
+          processed_at: null,
+          due_at: now,
+          payload_json: { ...rest, noticeAttempt: attempt + 1 },
+        },
+      });
+    }
     await tx.fulfillment_events.createMany({
       data: stops.map((stop) => ({
         order_id: stop.orderId,

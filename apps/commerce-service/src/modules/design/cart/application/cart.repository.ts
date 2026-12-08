@@ -38,7 +38,7 @@ export interface CartDraftRecord {
   readonly estimatedPriceAt?: Date;
   readonly status: string;
   readonly createdAt: Date;
-  readonly updatedAt?: Date;
+  readonly updatedAt: Date;
   readonly variant?: CartDraftVariantInfo;
 }
 

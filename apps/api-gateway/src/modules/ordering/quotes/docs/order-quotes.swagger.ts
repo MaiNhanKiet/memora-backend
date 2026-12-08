@@ -102,11 +102,12 @@ export function ApiConfirmFinalQuoteDocs() {
 
 export function ApiRejectFinalQuoteDocs() {
   return applyDecorators(
+    ApiAllowGuest({ verified: true }),
     bearer,
     ApiOperation({
       summary: '[ORDER-015 Part B] Customer rejects Final Quote',
       description:
-        'The customer rejects the final quote with a reason. All-NONE orders return to PENDING_FINAL_QUOTE. Personalized orders return to DESIGN_IN_PROGRESS.',
+        'The customer (or a verified guest who owns the order) rejects the final quote with a reason. All-NONE orders return to PENDING_FINAL_QUOTE. Personalized orders return to DESIGN_IN_PROGRESS.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiSuccessResponse({

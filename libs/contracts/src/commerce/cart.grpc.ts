@@ -31,6 +31,8 @@ export interface CartItemDraft {
   estimatedPriceAt: string;
   status: string;
   createdAt: string;
+  /** Draft row updated_at; send back as expectedDrafts[].updatedAt at checkout. */
+  updatedAt: string;
 }
 
 export interface GetCartRequest {

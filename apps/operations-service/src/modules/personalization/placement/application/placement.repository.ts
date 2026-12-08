@@ -56,6 +56,16 @@ export interface ManagerReviewWrite {
 
 export interface PlacementRepository {
   /**
+   * Runs `work` while holding a Postgres advisory transaction lock keyed by the ring item
+   * version, so a placement write and a submit-for-review (check hash -> transition) of the
+   * same version never interleave.
+   */
+  withVersionLock<T>(
+    ringItemVersionId: string,
+    work: () => Promise<T>,
+  ): Promise<T>;
+
+  /**
    * The active binding of `ringItemId` whose source belongs to `ownerCustomerIdentityId` and
    * is not DELETED. Undefined when there is none.
    */

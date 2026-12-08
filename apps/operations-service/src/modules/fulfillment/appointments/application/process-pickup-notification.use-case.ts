@@ -319,7 +319,8 @@ export class ProcessPickupNotificationUseCase {
       const notice = await this.delivery.enqueue({
         ...message,
         dedupeKey:
-          event.dedupeKey ?? event.eventType + ':' + event.appointmentId,
+          (event.dedupeKey ?? event.eventType + ':' + event.appointmentId) +
+          (event.noticeAttempt ? ':retry:' + event.noticeAttempt : ''),
         notificationType: event.eventType,
         variables: {
           orderCode,
