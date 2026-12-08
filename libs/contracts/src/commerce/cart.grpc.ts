@@ -74,6 +74,8 @@ export interface UpdateCartItemRequest {
   personalizationPackage?: string;
   memoryEnabled?: boolean;
   maintenancePlan?: string;
+  /** Switch to another ACTIVE variant of the same ring template (material change). */
+  templateVariantId?: string;
 }
 
 export interface UpdateCartItemResponse {
