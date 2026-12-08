@@ -167,6 +167,22 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
       'Nhẫn hậu mãi của đơn ' + v.orderCode + ' chưa được nhận sau 30 ngày.',
     ],
   },
+  CLAIM_SLA_OVERDUE: {
+    required: [
+      'claimNo',
+      'milestoneLabel',
+      'dueAt',
+      'escalationNote',
+      'actionPath',
+    ],
+    subject: (v) =>
+      `MEMORA - Claim ${v.claimNo} quá hạn bước ${v.milestoneLabel}`,
+    lines: (v) => [
+      `Claim ${v.claimNo} đã quá hạn xử lý bước "${v.milestoneLabel}" (hạn ${v.dueAt}).`,
+      v.escalationNote ?? '',
+      'Vui lòng xem và xử lý tại liên kết bên dưới.',
+    ],
+  },
   MEMORY_INVITATION: {
     required: ['inviterName', 'ringLabel', 'actionPath'],
     subject: (v) =>

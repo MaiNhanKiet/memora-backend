@@ -6,6 +6,11 @@ import {
   type AddOwnClaimEvidenceRequest,
   type AfterSalesClaimsServiceClient,
   type CancelOwnClaimRequest,
+  type CreateBusinessHolidayRequest,
+  type DeleteBusinessHolidayRequest,
+  type ListBusinessHolidaysRequest,
+  type PauseClaimSlaRequest,
+  type ResumeClaimSlaRequest,
   type ClaimActorRequest,
   type GetClaimMaintenanceEligibilityRequest,
   type ListPurchasedMaintenancePlansRequest,
@@ -193,6 +198,36 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
   getOwnHandbackSession(request: ClaimActorRequest) {
     return this.unary((metadata) =>
       this.service.getOwnClaimHandbackSession(request, metadata),
+    );
+  }
+
+  pauseSla(request: PauseClaimSlaRequest) {
+    return this.unary((metadata) =>
+      this.service.pauseClaimSla(request, metadata),
+    );
+  }
+
+  resumeSla(request: ResumeClaimSlaRequest) {
+    return this.unary((metadata) =>
+      this.service.resumeClaimSla(request, metadata),
+    );
+  }
+
+  listHolidays(request: ListBusinessHolidaysRequest) {
+    return this.unary((metadata) =>
+      this.service.listBusinessHolidays(request, metadata),
+    );
+  }
+
+  createHoliday(request: CreateBusinessHolidayRequest) {
+    return this.unary((metadata) =>
+      this.service.createBusinessHoliday(request, metadata),
+    );
+  }
+
+  deleteHoliday(request: DeleteBusinessHolidayRequest) {
+    return this.unary((metadata) =>
+      this.service.deleteBusinessHoliday(request, metadata),
     );
   }
 }
