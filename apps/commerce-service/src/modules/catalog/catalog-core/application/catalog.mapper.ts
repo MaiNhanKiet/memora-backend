@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 import type {
   AnchorNode,
+  TemplateGalleryImage,
   GemstoneOptionResponse,
   GemstoneSlotResponse,
   MaterialResponse,
@@ -10,6 +11,7 @@ import type {
   TemplateVariantResponse,
 } from '@app/contracts';
 import type {
+  GalleryImageRecord,
   GemstoneOptionRecord,
   GemstoneSlotRecord,
   MaterialRecord,
@@ -37,6 +39,38 @@ export function resolveGlbUrl(
   return `${normalizedBase}/${cleanKey}`;
 }
 
+export function sortGallery(
+  images: readonly GalleryImageRecord[],
+): GalleryImageRecord[] {
+  return [...images].sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/** Short sha256 of the stored gallery (sorted by sortOrder, fixed key order); empty gallery has a stable value too. */
+export function galleryRevision(images: readonly GalleryImageRecord[]): string {
+  const canonical = sortGallery(images).map((image) => [
+    image.id,
+    image.assetKey,
+    image.sortOrder,
+    image.isPrimary,
+  ]);
+  return createHash('sha256')
+    .update(JSON.stringify(canonical))
+    .digest('hex')
+    .slice(0, 16);
+}
+
+export function toGalleryResponse(
+  images: readonly GalleryImageRecord[],
+  cdnBaseUrl: string,
+): TemplateGalleryImage[] {
+  return sortGallery(images).map((image) => ({
+    id: image.id,
+    url: resolveGlbUrl(image.assetKey, cdnBaseUrl),
+    sortOrder: image.sortOrder,
+    isPrimary: image.isPrimary,
+  }));
+}
+
 export function toTemplateResponse(
   entity: RingTemplateRecord,
   cdnBaseUrl: string = DEFAULT_CATALOG_CDN_BASE_URL,
@@ -55,6 +89,8 @@ export function toTemplateResponse(
     status: entity.status,
     createdAt: entity.createdAt.toISOString(),
     updatedAt: entity.updatedAt.toISOString(),
+    galleryImages: toGalleryResponse(entity.galleryImages, cdnBaseUrl),
+    galleryRevision: galleryRevision(entity.galleryImages),
   };
 }
 

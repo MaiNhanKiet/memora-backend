@@ -418,6 +418,7 @@ message GrantRolePermissionRequest {
 message RevokeRolePermissionRequest {
   string role_code = 1;
   string permission_code = 2;
+  string revoked_by_user_id = 3;
 }
 
 message RolePermissionGrantResponse {

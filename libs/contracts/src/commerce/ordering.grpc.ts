@@ -1447,6 +1447,25 @@ export interface OrderCancellationDetail {
   approvedCost?: number;
   lastError?: string;
   lastErrorAt?: string;
+  /** Cost of materials already issued to production, read only. Labour is not included. */
+  suggestedCost?: number;
+  suggestedCostCurrency?: string;
+  suggestedCostItems?: CancellationSuggestedCostItem[];
+  suggestedCostNote?: string;
+}
+export interface CancellationSuggestedCostItem {
+  kind: 'STOCK_LOT' | 'CERTIFIED_GEMSTONE';
+  id: string;
+  quantity: number;
+  /** Absent when no cost is recorded for the item. */
+  unitCost?: number;
+  amount: number;
+}
+export interface CancellationSuggestedCost {
+  amount: number;
+  currency: string;
+  items: CancellationSuggestedCostItem[];
+  note?: string;
 }
 /** G10.2: Store cash for an All-NONE PICKUP order. */
 export interface RecordStoreCashPaymentRequest {

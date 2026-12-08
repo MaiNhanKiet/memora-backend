@@ -111,6 +111,26 @@ export class CommerceEnvironment extends NodeEnvironment {
   @IsOptional()
   @EnvSecret(1)
   COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvHttpUrl()
+  COMMERCE_CATALOG_STORAGE_ENDPOINT?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  COMMERCE_CATALOG_STORAGE_BUCKET?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY?: string;
 }
 
 export interface CommerceEnv {
@@ -131,6 +151,10 @@ export interface CommerceEnv {
   COMMERCE_SALES_STORAGE_BUCKET?: string;
   COMMERCE_SALES_STORAGE_ACCESS_KEY_ID?: string;
   COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY?: string;
+  COMMERCE_CATALOG_STORAGE_ENDPOINT?: string;
+  COMMERCE_CATALOG_STORAGE_BUCKET?: string;
+  COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID?: string;
+  COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY?: string;
 }
 
 export function validateCommerceEnv(
@@ -165,6 +189,18 @@ export function validateCommerceEnv(
     COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY: optionalText(
       source.COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY,
     ),
+    COMMERCE_CATALOG_STORAGE_ENDPOINT: optionalText(
+      source.COMMERCE_CATALOG_STORAGE_ENDPOINT,
+    ),
+    COMMERCE_CATALOG_STORAGE_BUCKET: optionalText(
+      source.COMMERCE_CATALOG_STORAGE_BUCKET,
+    ),
+    COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID: optionalText(
+      source.COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID,
+    ),
+    COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY: optionalText(
+      source.COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY,
+    ),
   });
   const storage = [
     validated.COMMERCE_SALES_STORAGE_ENDPOINT,
@@ -175,6 +211,17 @@ export function validateCommerceEnv(
   if (storage.some(Boolean) && !storage.every(Boolean)) {
     throw new Error(
       'Commerce sales document storage requires all COMMERCE_SALES_STORAGE_* settings',
+    );
+  }
+  const catalogStorage = [
+    validated.COMMERCE_CATALOG_STORAGE_ENDPOINT,
+    validated.COMMERCE_CATALOG_STORAGE_BUCKET,
+    validated.COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID,
+    validated.COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY,
+  ];
+  if (catalogStorage.some(Boolean) && !catalogStorage.every(Boolean)) {
+    throw new Error(
+      'Commerce catalog gallery storage requires all COMMERCE_CATALOG_STORAGE_* settings',
     );
   }
   if (
@@ -209,6 +256,13 @@ export function validateCommerceEnv(
       validated.COMMERCE_SALES_STORAGE_ACCESS_KEY_ID,
     COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY:
       validated.COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY,
+    COMMERCE_CATALOG_STORAGE_ENDPOINT:
+      validated.COMMERCE_CATALOG_STORAGE_ENDPOINT,
+    COMMERCE_CATALOG_STORAGE_BUCKET: validated.COMMERCE_CATALOG_STORAGE_BUCKET,
+    COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID:
+      validated.COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID,
+    COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY:
+      validated.COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY,
   };
 }
 
@@ -225,6 +279,10 @@ export const commerceConfig = registerAs('commerce', () => {
     COMMERCE_SALES_STORAGE_BUCKET: bucket,
     COMMERCE_SALES_STORAGE_ACCESS_KEY_ID: accessKeyId,
     COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY: secretAccessKey,
+    COMMERCE_CATALOG_STORAGE_ENDPOINT: catalogEndpoint,
+    COMMERCE_CATALOG_STORAGE_BUCKET: catalogBucket,
+    COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID: catalogAccessKeyId,
+    COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY: catalogSecretAccessKey,
   } = env;
   return {
     nodeEnv: env.NODE_ENV,
@@ -245,6 +303,18 @@ export const commerceConfig = registerAs('commerce', () => {
     salesStorage:
       endpoint && bucket && accessKeyId && secretAccessKey
         ? { endpoint, bucket, accessKeyId, secretAccessKey }
+        : undefined,
+    catalogStorage:
+      catalogEndpoint &&
+      catalogBucket &&
+      catalogAccessKeyId &&
+      catalogSecretAccessKey
+        ? {
+            endpoint: catalogEndpoint,
+            bucket: catalogBucket,
+            accessKeyId: catalogAccessKeyId,
+            secretAccessKey: catalogSecretAccessKey,
+          }
         : undefined,
     payos:
       PAYOS_CLIENT_ID && PAYOS_API_KEY && PAYOS_CHECKSUM_KEY

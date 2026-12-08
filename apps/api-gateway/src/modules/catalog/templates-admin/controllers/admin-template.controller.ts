@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -20,18 +21,28 @@ import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated
 import { toListTemplatesGrpcRequest } from '../../browse/mappers/catalog-browse-http.mapper';
 import { CatalogGrpcClient } from '../../clients/catalog-grpc.client';
 import { ListAdminTemplatesQueryDto } from '../dto/list-admin-templates.query.dto';
-import { CreateTemplateBodyDto, UpdateTemplateBodyDto } from '../dto';
+import {
+  CreateGalleryUploadUrlsBodyDto,
+  CreateTemplateBodyDto,
+  PublishTemplateBodyDto,
+  ReplaceTemplateGalleryBodyDto,
+  UpdateTemplateBodyDto,
+} from '../dto';
 import {
   ApiArchiveTemplateDocs,
   ApiGetAdminTemplateDocs,
   ApiListAdminTemplatesDocs,
   ApiPublishTemplateDocs,
   ApiCreateTemplateDocs,
+  ApiCreateGalleryUploadUrlsDocs,
+  ApiReplaceTemplateGalleryDocs,
   ApiUpdateTemplateDocs,
 } from '../docs/admin-template.swagger';
 import {
   toArchiveTemplateGrpcRequest,
   toCreateTemplateGrpcRequest,
+  toGalleryUploadUrlsGrpcRequest,
+  toReplaceGalleryGrpcRequest,
   toPublishTemplateGrpcRequest,
   toUpdateTemplateGrpcRequest,
 } from '../mappers/admin-template-http.mapper';
@@ -112,9 +123,42 @@ export class AdminTemplateController {
   @ApiPublishTemplateDocs()
   async publishTemplate(
     @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Body() body?: PublishTemplateBodyDto,
   ) {
     return this.catalogClient.publishTemplate(
-      toPublishTemplateGrpcRequest(templateId),
+      toPublishTemplateGrpcRequest(templateId, body?.expectedUpdatedAt),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // [G08.4a] POST /api/v1/admin/catalog/templates/:templateId/gallery/upload-urls
+  // ---------------------------------------------------------------------------
+  @Post(':templateId/gallery/upload-urls')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.CATALOG_TEMPLATE_MANAGE)
+  @ApiCreateGalleryUploadUrlsDocs()
+  async createGalleryUploadUrls(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Body() body: CreateGalleryUploadUrlsBodyDto,
+  ) {
+    const res = await this.catalogClient.createTemplateGalleryUploadUrls(
+      toGalleryUploadUrlsGrpcRequest(templateId, body),
+    );
+    return res.data ?? [];
+  }
+
+  // ---------------------------------------------------------------------------
+  // [G08.4a] PUT /api/v1/admin/catalog/templates/:templateId/gallery
+  // ---------------------------------------------------------------------------
+  @Put(':templateId/gallery')
+  @RequirePermissions(PERMISSIONS.CATALOG_TEMPLATE_MANAGE)
+  @ApiReplaceTemplateGalleryDocs()
+  async replaceGallery(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Body() body: ReplaceTemplateGalleryBodyDto,
+  ) {
+    return this.catalogClient.replaceTemplateGallery(
+      toReplaceGalleryGrpcRequest(templateId, body),
     );
   }
 

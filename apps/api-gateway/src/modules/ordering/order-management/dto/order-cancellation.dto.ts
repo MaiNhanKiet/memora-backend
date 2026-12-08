@@ -77,6 +77,19 @@ export class OrderCancellationSummaryDto {
   refundAmount?: number;
 }
 
+export class CancellationSuggestedCostItemDto {
+  @ApiProperty({ enum: ['STOCK_LOT', 'CERTIFIED_GEMSTONE'] })
+  kind!: string;
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+  @ApiProperty()
+  quantity!: number;
+  @ApiPropertyOptional({ description: 'Absent when no cost is recorded' })
+  unitCost?: number;
+  @ApiProperty()
+  amount!: number;
+}
+
 export class OrderCancellationDetailDto extends OrderCancellationSummaryDto {
   @ApiProperty({
     enum: [
@@ -100,4 +113,21 @@ export class OrderCancellationDetailDto extends OrderCancellationSummaryDto {
 
   @ApiPropertyOptional({ format: 'date-time' })
   lastErrorAt?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Read only. Cost of materials already issued to production for the order rings (consumed or allocated to started production). Labour is not included; the Manager adds it with evidence in approvedCost.',
+  })
+  suggestedCost?: number;
+
+  @ApiPropertyOptional({ example: 'VND' })
+  suggestedCostCurrency?: string;
+
+  @ApiPropertyOptional({ type: () => [CancellationSuggestedCostItemDto] })
+  suggestedCostItems?: CancellationSuggestedCostItemDto[];
+
+  @ApiPropertyOptional({
+    description: 'Present when an item has no recorded unit cost',
+  })
+  suggestedCostNote?: string;
 }

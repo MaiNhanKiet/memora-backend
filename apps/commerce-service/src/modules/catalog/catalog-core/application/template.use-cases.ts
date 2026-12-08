@@ -94,13 +94,17 @@ export class UpdateTemplateUseCase {
       throw new BadRequestException('Cannot update an ARCHIVED template');
     }
 
+    if (request.glbAssetKey !== undefined && !request.glbAssetKey.trim()) {
+      throw new BadRequestException('glbAssetKey must not be empty');
+    }
+
     const data: UpdateTemplateInput = {
       ...(request.name !== undefined ? { name: request.name } : {}),
       ...(request.description !== undefined
         ? { description: request.description }
         : {}),
       ...(request.glbAssetKey !== undefined
-        ? { glbAssetKey: request.glbAssetKey }
+        ? { glbAssetKey: request.glbAssetKey.trim() }
         : {}),
       ...(request.stoneLayout !== undefined
         ? { stoneLayout: request.stoneLayout }
@@ -134,6 +138,13 @@ export class PublishTemplateUseCase {
   ) {}
 
   async execute(request: PublishTemplateRequest): Promise<TemplateResponse> {
+    let expectedUpdatedAt: Date | undefined;
+    if (request.expectedUpdatedAt) {
+      expectedUpdatedAt = new Date(request.expectedUpdatedAt);
+      if (Number.isNaN(expectedUpdatedAt.getTime())) {
+        throw new BadRequestException('expectedUpdatedAt must be an ISO date');
+      }
+    }
     const existing = await requireExistingTemplate(
       this.repository,
       request.templateId,
@@ -157,15 +168,23 @@ export class PublishTemplateUseCase {
       );
     }
 
-    if (existing.glbAssetKey) {
-      const glbUrl = resolveGlbUrl(existing.glbAssetKey, this.cdnBaseUrl);
-      if (!(await this.assetProbe.isReachable(glbUrl))) {
-        throw new ConflictException(`TEMPLATE_ASSET_UNAVAILABLE:${glbUrl}`);
-      }
+    if (!existing.glbAssetKey?.trim()) {
+      throw new ConflictException('TEMPLATE_ASSET_REQUIRED');
+    }
+    const glbUrl = resolveGlbUrl(existing.glbAssetKey.trim(), this.cdnBaseUrl);
+    if (!(await this.assetProbe.isReachable(glbUrl))) {
+      throw new ConflictException(`TEMPLATE_ASSET_UNAVAILABLE:${glbUrl}`);
+    }
+
+    if (
+      existing.galleryImages.filter((image) => image.isPrimary).length !== 1
+    ) {
+      throw new ConflictException('TEMPLATE_PRIMARY_IMAGE_REQUIRED');
     }
 
     const updated = await this.repository.updateTemplate(request.templateId, {
       status: 'ACTIVE',
+      ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
     });
     return toTemplateResponse(updated, this.cdnBaseUrl);
   }

@@ -1,10 +1,17 @@
 import type {
   ArchiveTemplateRequest,
+  CreateTemplateGalleryUploadUrlsRequest,
   CreateTemplateRequest,
   PublishTemplateRequest,
+  ReplaceTemplateGalleryRequest,
   UpdateTemplateRequest,
 } from '@app/contracts';
-import type { CreateTemplateBodyDto, UpdateTemplateBodyDto } from '../dto';
+import type {
+  CreateGalleryUploadUrlsBodyDto,
+  CreateTemplateBodyDto,
+  ReplaceTemplateGalleryBodyDto,
+  UpdateTemplateBodyDto,
+} from '../dto';
 
 export function toCreateTemplateGrpcRequest(
   body: CreateTemplateBodyDto,
@@ -41,8 +48,38 @@ export function toUpdateTemplateGrpcRequest(
 
 export function toPublishTemplateGrpcRequest(
   templateId: string,
+  expectedUpdatedAt?: string,
 ): PublishTemplateRequest {
-  return { templateId };
+  return { templateId, ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}) };
+}
+
+export function toGalleryUploadUrlsGrpcRequest(
+  templateId: string,
+  body: CreateGalleryUploadUrlsBodyDto,
+): CreateTemplateGalleryUploadUrlsRequest {
+  return {
+    templateId,
+    files: body.files.map((file) => ({
+      contentType: file.contentType,
+      sizeBytes: file.sizeBytes,
+    })),
+  };
+}
+
+export function toReplaceGalleryGrpcRequest(
+  templateId: string,
+  body: ReplaceTemplateGalleryBodyDto,
+): ReplaceTemplateGalleryRequest {
+  return {
+    templateId,
+    expectedRevision: body.expectedRevision,
+    images: body.images.map((image) => ({
+      id: image.id,
+      assetKey: image.assetKey,
+      sortOrder: image.sortOrder,
+      isPrimary: image.isPrimary,
+    })),
+  };
 }
 
 export function toArchiveTemplateGrpcRequest(

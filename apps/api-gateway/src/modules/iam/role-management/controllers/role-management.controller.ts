@@ -74,11 +74,13 @@ export class RoleManagementController {
   @RequirePermissions(PERMISSIONS.IAM_RBAC_MANAGE)
   @ApiRevokeRolePermissionDocs()
   revokeRolePermission(
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
     @Param() params: RolePermissionParamsDto,
   ): Promise<RolePermissionGrantResponseDto> {
     return this.iam.revokeRolePermission({
       roleCode: params.roleCode,
       permissionCode: params.permissionCode,
+      revokedByUserId: requireActorUserId(principal),
     });
   }
 }

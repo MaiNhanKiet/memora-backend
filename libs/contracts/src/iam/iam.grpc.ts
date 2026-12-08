@@ -401,6 +401,7 @@ export interface GrantRolePermissionRequest {
 export interface RevokeRolePermissionRequest {
   roleCode: string;
   permissionCode: string;
+  revokedByUserId: string;
 }
 
 export interface RolePermissionGrantResponse {

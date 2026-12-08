@@ -1,5 +1,21 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+export class TemplateGalleryImageResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({
+    example: 'https://cdn.memora.style/templates/<id>/gallery/<uuid>.jpg',
+  })
+  url!: string;
+
+  @ApiProperty({ example: 0 })
+  sortOrder!: number;
+
+  @ApiProperty({ example: true })
+  isPrimary!: boolean;
+}
+
 export class TemplateResponseDto {
   @ApiProperty({ example: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
   id!: string;
@@ -41,6 +57,18 @@ export class TemplateResponseDto {
 
   @ApiProperty({ example: '2026-11-14T00:00:00.000Z' })
   updatedAt!: string;
+
+  @ApiProperty({
+    type: [TemplateGalleryImageResponseDto],
+    description: 'Gallery sorted by sortOrder; url is the CDN URL of the asset',
+  })
+  galleryImages!: TemplateGalleryImageResponseDto[];
+
+  @ApiProperty({
+    example: 'a1b2c3d4e5f60718',
+    description: 'Send back as expectedRevision when saving the gallery',
+  })
+  galleryRevision!: string;
 }
 
 export class AdminTemplateDetailResponseDto extends TemplateResponseDto {

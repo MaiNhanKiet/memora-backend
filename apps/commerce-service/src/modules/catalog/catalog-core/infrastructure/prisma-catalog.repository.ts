@@ -3,7 +3,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { compatibilityRevision } from '../application/catalog.mapper';
+import {
+  compatibilityRevision,
+  galleryRevision,
+} from '../application/catalog.mapper';
 import { Prisma } from '../../../../../generated/prisma/client';
 import type {
   gemstone_options,
@@ -22,6 +25,7 @@ import type {
   CreateTemplateInput,
   CreateVariantInput,
   FindGemstonesFilter,
+  GalleryImageRecord,
   FindTemplatesFilter,
   GemstoneOptionRecord,
   GemstoneSlotRecord,
@@ -39,6 +43,29 @@ import type {
 } from '../application/catalog.repository';
 import type { EngravingTemplateRow } from '../application/engraving-spec';
 
+function parseGallery(value: unknown): GalleryImageRecord[] {
+  if (!Array.isArray(value)) return [];
+  const images: GalleryImageRecord[] = [];
+  for (const item of value as unknown[]) {
+    if (typeof item !== 'object' || item === null) continue;
+    const e = item as Record<string, unknown>;
+    if (
+      typeof e.id === 'string' &&
+      typeof e.asset_key === 'string' &&
+      typeof e.sort_order === 'number' &&
+      typeof e.is_primary === 'boolean'
+    ) {
+      images.push({
+        id: e.id,
+        assetKey: e.asset_key,
+        sortOrder: e.sort_order,
+        isPrimary: e.is_primary,
+      });
+    }
+  }
+  return images;
+}
+
 function toTemplateRecord(row: ring_templates): RingTemplateRecord {
   return {
     id: row.id,
@@ -49,6 +76,7 @@ function toTemplateRecord(row: ring_templates): RingTemplateRecord {
     stoneLayout: row.stone_layout,
     designSupportedPersonalizationPackages:
       row.design_supported_personalization_packages ?? [],
+    galleryImages: parseGallery(row.gallery_images),
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -212,9 +240,55 @@ export class PrismaCatalogRepository implements CatalogRepository {
       updated_at: new Date(),
     };
 
+    if (data.expectedUpdatedAt) {
+      const expected = data.expectedUpdatedAt;
+      const row = await this.prisma.$transaction(async (tx) => {
+        await this.assertTemplateWritable(tx, id, expected, false);
+        return tx.ring_templates.update({ where: { id }, data: updateData });
+      });
+      return toTemplateRecord(row);
+    }
+
     const row = await this.prisma.ring_templates.update({
       where: { id },
       data: updateData,
+    });
+    return toTemplateRecord(row);
+  }
+
+  async replaceTemplateGallery(
+    id: string,
+    images: readonly GalleryImageRecord[],
+    expectedRevision?: string,
+  ): Promise<RingTemplateRecord> {
+    const row = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM catalog.ring_templates WHERE id = ${id}::uuid FOR UPDATE`;
+      const current = await tx.ring_templates.findUnique({
+        where: { id },
+        select: { status: true, gallery_images: true },
+      });
+      if (!current) throw new NotFoundException(`Template '${id}' not found`);
+      if (current.status === 'ARCHIVED') {
+        throw new ConflictException('TEMPLATE_ARCHIVED');
+      }
+      const storedRevision = galleryRevision(
+        parseGallery(current.gallery_images),
+      );
+      if (expectedRevision && expectedRevision !== storedRevision) {
+        throw new ConflictException(`GALLERY_CHANGED:${storedRevision}`);
+      }
+      return tx.ring_templates.update({
+        where: { id },
+        data: {
+          gallery_images: images.map((image) => ({
+            id: image.id,
+            asset_key: image.assetKey,
+            sort_order: image.sortOrder,
+            is_primary: image.isPrimary,
+          })),
+          updated_at: new Date(),
+        },
+      });
     });
     return toTemplateRecord(row);
   }

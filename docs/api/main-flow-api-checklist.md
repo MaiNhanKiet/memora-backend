@@ -818,6 +818,15 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Thẻ Memory: `activationState` thêm `ACTIVATING` (30 phút đầu sau bàn giao); `FAILED` chỉ sau 30 phút.
 - Duyệt thiết kế của Manager và thu lại vân tay: kiểm lại trạng thái trong khóa/giao dịch, không đổi hợp đồng.
 
+**Đợt D · tính năng mới**
+- Route mới `POST /admin/catalog/templates/:templateId/gallery/upload-urls` (quyền `CATALOG_TEMPLATE_MANAGE`): body `files[]` (1–5, `contentType` JPEG/PNG/WebP, `sizeBytes` ≤ 5 MB) → `assetKey`, `uploadUrl` (PUT, ký cả Content-Type và Content-Length), `expiresInSeconds`. Chưa cấu hình storage: 503 `CATALOG_STORAGE_UNAVAILABLE`.
+- Route mới `PUT /admin/catalog/templates/:templateId/gallery`: gửi cả danh sách `images[]` (`id?`, `assetKey`, `sortOrder`, `isPrimary`) kèm `expectedRevision`; tối đa 5 ảnh, đúng một ảnh đại diện khi có ảnh; mẫu đang `ACTIVE` không được bỏ ảnh đại diện (409 `TEMPLATE_PRIMARY_IMAGE_REQUIRED`). Lệch: 409 `GALLERY_CHANGED:<revision>`.
+- Mọi response mẫu có `galleryImages[]` (`id`, `url` CDN, `sortOrder`, `isPrimary`) và `galleryRevision`.
+- `POST /admin/catalog/templates/:templateId/publish`: bắt buộc GLB không rỗng (409 `TEMPLATE_ASSET_REQUIRED`) và tải được, đúng một ảnh đại diện (409 `TEMPLATE_PRIMARY_IMAGE_REQUIRED`); body tùy chọn `expectedUpdatedAt` (409 `TEMPLATE_CHANGED:<iso>`). `PATCH` mẫu từ chối `glbAssetKey` rỗng.
+- Route mới `GET /admin/claims/:claimId/work-order-options` (quyền `CLAIM_DECIDE`): tuyến sửa đủ điều kiện kèm `version` và thợ phù hợp; chưa tạo được lệnh sửa thì 409 cùng lý do với route tạo. `POST /admin/claims/:claimId/work-orders` nhận `expectedRouteVersion`, 409 `ROUTE_CHANGED:<version>`.
+- `GET /admin/orders/:orderId/cancel-requests/:requestId`: thêm `suggestedCost`, `suggestedCostCurrency`, `suggestedCostItems[]`, `suggestedCostNote` (giá vốn phôi và đá đã xuất cho sản xuất, chưa gồm tiền công). Manager vẫn nhập `approvedCost`.
+- `DELETE /admin/roles/:roleCode/permissions/:permissionCode`: không gỡ được `IAM_RBAC_MANAGE`, `IAM_USER_ROLE_ASSIGN` khỏi `ADMIN` (409 `ADMIN_PERMISSION_PROTECTED:<code>`). `POST /admin/roles/:roleCode/permissions`: không cấp `IAM_*`, `DATA_RIGHTS_PROCESS` cho `CUSTOMER` (409 `CUSTOMER_PERMISSION_FORBIDDEN:<code>`). Mọi lần cấp/gỡ ghi audit.
+
 ### Thay đổi hợp đồng từ 06/12 đến 07/12
 
 **Bắt buộc (thiếu thì lỗi)**
