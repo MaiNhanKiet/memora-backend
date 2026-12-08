@@ -20,6 +20,7 @@ import { IAM_GRPC_CLIENT, IamGrpcClient } from './iam-grpc.client';
             loader: {
               includeDirs: [join(process.cwd(), 'proto')],
               longs: String,
+              arrays: true,
               keepCase: false,
             },
           },

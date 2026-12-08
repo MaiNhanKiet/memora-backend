@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { RedisGoogleLinkIntentStore } from './google-link-intent.store';
+import { RedisGoogleMobileLoginStore } from './google-mobile-login.store';
 import { RedisPurposeTokenStore } from './purpose-token.store';
 import { RedisRefreshSessionStore } from './refresh-session.store';
 import { RedisGuestAccessStore } from './guest-access.store';
@@ -18,6 +19,7 @@ import { RedisService } from './redis.service';
     RedisGuestIdentityStore,
     RedisGuestAccessStore,
     RedisGoogleLinkIntentStore,
+    RedisGoogleMobileLoginStore,
   ],
   exports: [
     RedisMemoryPinResetOtpStore,
@@ -28,6 +30,7 @@ import { RedisService } from './redis.service';
     RedisGuestIdentityStore,
     RedisGuestAccessStore,
     RedisGoogleLinkIntentStore,
+    RedisGoogleMobileLoginStore,
   ],
 })
 export class RedisModule {}

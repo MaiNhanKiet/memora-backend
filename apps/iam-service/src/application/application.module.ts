@@ -4,6 +4,7 @@ import { RepositoriesModule } from '../repositories/repositories.module';
 import { AccessTokenService } from './auth/access-token.service';
 import { AuthenticationService } from './auth/authentication.service';
 import { GoogleAuthService } from './auth/google-auth.service';
+import { GoogleMobileLoginService } from './auth/google-mobile-login.service';
 import { GoogleIdTokenVerifier } from './auth/google-id-token.verifier';
 import { EMAIL_SENDER } from './auth/email-sender';
 import { EmailVerificationService } from './auth/email-verification.service';
@@ -39,6 +40,7 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
     AuthenticationService,
     GoogleIdTokenVerifier,
     GoogleAuthService,
+    GoogleMobileLoginService,
     {
       provide: EMAIL_SENDER,
       useClass: ResendEmailSender,
@@ -64,6 +66,7 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
     AuthorizationService,
     AuthenticationService,
     GoogleAuthService,
+    GoogleMobileLoginService,
     PasswordHasher,
     EmailVerificationService,
     PasswordRecoveryService,

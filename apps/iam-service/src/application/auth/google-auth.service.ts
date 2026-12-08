@@ -57,6 +57,15 @@ export class GoogleAuthService {
   ) {}
 
   async authenticate(idToken: string): Promise<AuthSession> {
+    return this.issueSession(await this.resolveGoogleUser(idToken));
+  }
+
+  /**
+   * Verifies the Google ID token and applies the same account rules as the
+   * Web login (locked user, email clash, CUSTOMER-only registration) without
+   * issuing a session.
+   */
+  async resolveGoogleUser(idToken: string): Promise<User> {
     const identity = await this.tokens.verify(idToken);
     const existing = await this.userRepository.findByGoogleSub(
       identity.googleSub,
@@ -65,6 +74,11 @@ export class GoogleAuthService {
       return this.signInExisting(existing);
     }
     return this.registerGoogleCustomer(identity);
+  }
+
+  /** Issues a normal login session (refresh session in Redis + access JWT). */
+  async startSession(user: User): Promise<AuthSession> {
+    return this.issueSession(user);
   }
 
   async startGoogleLink(userId: string, password: string): Promise<string> {
@@ -290,7 +304,7 @@ export class GoogleAuthService {
     }
   }
 
-  private async signInExisting(user: User): Promise<AuthSession> {
+  private async signInExisting(user: User): Promise<User> {
     if (!isActiveUserStatus(user.status)) {
       throw new UnauthorizedException(UNABLE_TO_SIGN_IN);
     }
@@ -302,12 +316,12 @@ export class GoogleAuthService {
       action: SECURITY_AUDIT_ACTION.LOGIN,
       metadata: { method: 'google' },
     });
-    return this.issueSession(updated);
+    return updated;
   }
 
   private async registerGoogleCustomer(
     identity: VerifiedGoogleIdentity,
-  ): Promise<AuthSession> {
+  ): Promise<User> {
     const email = identity.email.trim().toLowerCase();
     const colliding = await this.users.findAuthByEmail(email);
     if (colliding !== null) {
@@ -343,7 +357,7 @@ export class GoogleAuthService {
         action: SECURITY_AUDIT_ACTION.LOGIN,
         metadata: { method: 'google' },
       });
-      return this.issueSession(created);
+      return created;
     } catch (error) {
       if (!isUniqueViolation(error)) {
         throw error;

@@ -17,7 +17,11 @@ import {
   ProcessingWorkerError,
   type ProcessingWorkerPort,
 } from '../../shared/source-processing/application/processing-worker.port';
-import { sourceErrors, SourceReason } from './sources.errors';
+import {
+  requireActiveConsent,
+  sourceErrors,
+  SourceReason,
+} from './sources.errors';
 import type { ArtworkSourceRecord } from './artwork.repository';
 
 /** Lifetime of the preview URLs (PERSO-037..039). They are credentials: never log them. */
@@ -42,6 +46,7 @@ export class ArtworkSupport {
 
   /** A READY FINGERPRINT source, else 409 SOURCE_NOT_READY. The artwork may still be missing. */
   requireReady(record: ArtworkSourceRecord): ArtworkState | undefined {
+    requireActiveConsent(record);
     if (record.sourceType !== 'FINGERPRINT' || record.status !== 'READY') {
       throw sourceErrors.conflict(SourceReason.SOURCE_NOT_READY);
     }
@@ -86,6 +91,7 @@ export class ArtworkSupport {
    * accepted version is listed and the base image is gone, even while cleanup is pending.
    */
   async toResponse(record: ArtworkSourceRecord): Promise<FingerprintArtwork> {
+    requireActiveConsent(record);
     if (record.sourceType !== 'FINGERPRINT') {
       throw sourceErrors.conflict(SourceReason.SOURCE_NOT_READY);
     }

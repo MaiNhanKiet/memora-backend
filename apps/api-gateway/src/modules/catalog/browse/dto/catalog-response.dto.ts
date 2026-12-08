@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { CATALOG_COLLECTION_CODES } from '@app/contracts';
 
 export class TemplateGalleryImageResponseDto {
   @ApiProperty({ format: 'uuid' })
@@ -168,6 +169,69 @@ export class TemplateVariantResponseDto {
     example: '2026-12-07T08:00:00.000Z',
   })
   updatedAt?: string;
+
+  @ApiProperty({
+    type: [String],
+    enum: CATALOG_COLLECTION_CODES,
+    description: 'Retail collections the variant is sold in; empty when none.',
+    example: ['AURELIA'],
+  })
+  collectionCodes!: string[];
+}
+
+export class CollectionSummaryResponseDto {
+  @ApiProperty({ example: 'AURELIA', enum: CATALOG_COLLECTION_CODES })
+  code!: string;
+
+  @ApiProperty({ example: 'Aurelia' })
+  name!: string;
+
+  @ApiProperty({ example: 1 })
+  sortOrder!: number;
+
+  @ApiProperty({
+    example: 4,
+    description: 'Active templates with a sellable variant in the collection.',
+  })
+  templateCount!: number;
+
+  @ApiProperty({
+    example: 12,
+    description: 'Sellable variants in the collection.',
+  })
+  variantCount!: number;
+}
+
+export class CollectionTemplateResponseDto {
+  @ApiProperty({ example: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
+  templateId!: string;
+
+  @ApiProperty({ example: 'BAR' })
+  templateCode!: string;
+
+  @ApiProperty({ example: 'Bar Ring' })
+  name!: string;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      'Sellable variants of the template in this collection (variant and template ACTIVE).',
+  })
+  variantIds!: string[];
+}
+
+export class CollectionDetailResponseDto {
+  @ApiProperty({ example: 'AURELIA', enum: CATALOG_COLLECTION_CODES })
+  code!: string;
+
+  @ApiProperty({ example: 'Aurelia' })
+  name!: string;
+
+  @ApiProperty({ example: 1 })
+  sortOrder!: number;
+
+  @ApiProperty({ type: [CollectionTemplateResponseDto] })
+  templates!: CollectionTemplateResponseDto[];
 }
 
 export class GemstoneOptionResponseDto {

@@ -45,6 +45,7 @@ export class GoogleOAuthGuard extends AuthGuard(GOOGLE_OAUTH_STRATEGY) {
       this.states,
       this.options.stateTtlSeconds,
       this.options.linkStateResolver,
+      this.options.mobileAttemptVerifier,
     );
     return (await super.canActivate(context)) as boolean;
   }

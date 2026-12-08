@@ -29,7 +29,9 @@ function common(conflict: string, unavailable: string) {
       description:
         'SOURCE_NOT_FOUND (missing, deleted or not yours), or VERSION_NOT_FOUND',
     }),
-    ApiConflictResponse({ description: conflict }),
+    ApiConflictResponse({
+      description: `CONSENT_REVOKED (the consent is no longer ACCEPTED or the source has no active binding; no URL is signed), or ${conflict}`,
+    }),
     ApiServiceUnavailableResponse({ description: unavailable }),
     ApiSuccessResponse({
       type: FingerprintArtworkResponseDto,

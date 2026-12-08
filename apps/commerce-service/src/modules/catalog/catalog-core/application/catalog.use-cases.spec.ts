@@ -1,10 +1,18 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { CATALOG_REPOSITORY } from './catalog.repository';
 import { GetResizePoliciesUseCase } from './resize-policy.use-cases';
 import { validateGemstoneSlotSelections } from './gemstone-selection.validation';
 import { ValidateConfigurationUseCase } from './validate-configuration.use-case';
-import { CreateVariantUseCase } from './variant.use-cases';
+import type { CatalogRepository } from './catalog.repository';
+import {
+  CreateVariantUseCase,
+  UpdateVariantUseCase,
+} from './variant.use-cases';
 
 describe('Catalog validation, variants & resize policies', () => {
   let validateUseCase: ValidateConfigurationUseCase;
@@ -183,6 +191,7 @@ describe('Catalog validation, variants & resize policies', () => {
       mockRepository.findMaterialById.mockResolvedValue({ id: 'm-1' });
       mockRepository.createVariant.mockResolvedValue({
         id: 'v-new',
+        collectionCodes: [],
         ringTemplateId: 't-1',
         materialId: 'm-1',
         standardSize: 14.0,
@@ -234,6 +243,7 @@ describe('Catalog validation, variants & resize policies', () => {
       mockRepository.findMaterialById.mockResolvedValue({ id: 'm-1' });
       mockRepository.createVariant.mockResolvedValue({
         id: 'v-new',
+        collectionCodes: [],
         ringTemplateId: 't-1',
         materialId: 'm-1',
         standardSize: 14.0,
@@ -292,6 +302,83 @@ describe('Catalog validation, variants & resize policies', () => {
       expect(res.data[0].standardSize).toBe(14.0);
       expect(res.data[0].minSize).toBe(12.5);
       expect(res.data[0].maxSize).toBe(16.0);
+    });
+  });
+
+  describe('UpdateVariantUseCase collectionCodes', () => {
+    const findTemplateVariantById = jest.fn();
+    const updateVariant = jest.fn();
+    const useCase = new UpdateVariantUseCase({
+      findTemplateVariantById,
+      updateVariant,
+    } as unknown as CatalogRepository);
+    const stored = {
+      id: 'v-1',
+      ringTemplateId: 't-1',
+      materialId: 'm-1',
+      standardSize: 12,
+      addedMetalAllowed: false,
+      localWallThicknessMm: 1.8,
+      minRemainingWallThicknessMm: 1.2,
+      maxSafeEngravingDepthMm: 0.3,
+      status: 'ACTIVE',
+      collectionCodes: ['AURELIA'],
+      updatedAt: new Date('2026-12-08T00:00:00.000Z'),
+    };
+
+    beforeEach(() => {
+      findTemplateVariantById.mockReset().mockResolvedValue(stored);
+      updateVariant.mockReset().mockResolvedValue(stored);
+    });
+
+    it('passes valid codes through and returns them on the response', async () => {
+      const res = await useCase.execute({
+        variantId: 'v-1',
+        collectionCodes: { codes: ['AURELIA'] },
+        expectedUpdatedAt: '2026-12-08T00:00:00.000Z',
+      });
+      expect(updateVariant).toHaveBeenCalledWith(
+        'v-1',
+        expect.objectContaining({
+          collectionCodes: ['AURELIA'],
+          expectedUpdatedAt: new Date('2026-12-08T00:00:00.000Z'),
+        }),
+      );
+      expect(res.collectionCodes).toEqual(['AURELIA']);
+    });
+
+    it('an empty list clears the collections; an absent one leaves them alone', async () => {
+      await useCase.execute({
+        variantId: 'v-1',
+        collectionCodes: { codes: [] },
+      });
+      expect(updateVariant).toHaveBeenNthCalledWith(
+        1,
+        'v-1',
+        expect.objectContaining({ collectionCodes: [] }),
+      );
+      await useCase.execute({ variantId: 'v-1', status: 'ACTIVE' });
+      const [, secondInput] = updateVariant.mock.calls[1] as [
+        string,
+        Record<string, unknown>,
+      ];
+      expect(secondInput).not.toHaveProperty('collectionCodes');
+    });
+
+    it('rejects an unknown code and duplicates without writing', async () => {
+      await expect(
+        useCase.execute({
+          variantId: 'v-1',
+          collectionCodes: { codes: ['AURELIA', 'WINTER'] },
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        useCase.execute({
+          variantId: 'v-1',
+          collectionCodes: { codes: ['AURELIA', 'AURELIA'] },
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(updateVariant).not.toHaveBeenCalled();
     });
   });
 });

@@ -9,7 +9,11 @@ import type {
   CreateTemplateGalleryUploadUrlsRequest,
   CreateTemplateGalleryUploadUrlsResponse,
   CreateTemplateRequest,
+  CollectionDetailResponse,
   CreateVariantRequest,
+  GetCollectionByCodeRequest,
+  ListCollectionsRequest,
+  ListCollectionsResponse,
   GemstoneOptionResponse,
   GetAdminTemplateByIdRequest,
   GetResizePoliciesRequest,
@@ -125,6 +129,22 @@ export class CatalogGrpcClient
   ): Promise<ListTemplateVariantsResponse> {
     return this.unary((metadata) =>
       this.catalogService.listTemplateVariants(request, metadata),
+    );
+  }
+
+  listCollections(
+    request: ListCollectionsRequest,
+  ): Promise<ListCollectionsResponse> {
+    return this.unary((metadata) =>
+      this.catalogService.listCollections(request, metadata),
+    );
+  }
+
+  getCollectionByCode(
+    request: GetCollectionByCodeRequest,
+  ): Promise<CollectionDetailResponse> {
+    return this.unary((metadata) =>
+      this.catalogService.getCollectionByCode(request, metadata),
     );
   }
 

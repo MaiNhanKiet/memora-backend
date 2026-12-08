@@ -61,7 +61,7 @@ export function ApiUpdateVariantDocs() {
     ApiOperation({
       summary: '[CATAL-014] Update template variant',
       description:
-        'Requires CATALOG_VARIANT_MANAGE. Updates sizing deltas, wall thickness and engraving depths.',
+        'Requires CATALOG_VARIANT_MANAGE. Updates sizing deltas, wall thickness and engraving depths, and the retail collections (`collectionCodes`) the variant is sold in.',
     }),
     ApiBearerAuth(),
     ApiParam({ name: 'variantId', description: 'Variant UUID' }),

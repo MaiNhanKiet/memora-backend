@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, ServiceUnavailableException } from '@nestjs/common';
 import { APP_GUARD, DiscoveryModule } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import {
@@ -8,6 +8,7 @@ import {
   RolesGuard,
 } from '@app/auth';
 import {
+  GoogleOAuthMobileAttemptInvalidException,
   GoogleOAuthModule,
   SignedCookieOAuthStateStore,
 } from '@app/auth/google-oauth';
@@ -17,7 +18,13 @@ import { AuthController } from './auth/controllers/auth.controller';
 import { GuestIdentityController } from './guest-identity/controllers/guest-identity.controller';
 import { MeController } from './me/controllers/me.controller';
 import { GoogleOAuthController } from './auth/controllers/google-oauth.controller';
+import { GoogleOAuthMobileStartFilter } from './auth/filters/google-oauth-mobile-start.filter';
 import { GoogleOAuthRedirectFilter } from './auth/filters/google-oauth-redirect.filter';
+import { GoogleMobileAuthController } from './auth/controllers/google-mobile-auth.controller';
+import {
+  MOBILE_ATTEMPT_ID_PATTERN,
+  MOBILE_LOGIN_UNAVAILABLE,
+} from './auth/mobile/google-mobile-links';
 import { GuestRoutePolicyCheck } from './auth/guards/guest-route-policy.check';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { HttpPrincipalResolver } from './authorization/http-principal.resolver';
@@ -81,6 +88,25 @@ import { UserManagementController } from './user-management/controllers/user-man
               };
             },
           },
+          // Native login: the attempt must be live before the browser hop.
+          mobileAttemptVerifier: async (attemptId: string) => {
+            const base = configService.get<string | undefined>(
+              'apiGateway.mobileAppLinkBaseUrl',
+            );
+            if (base === undefined || base.length === 0) {
+              throw new ServiceUnavailableException({
+                statusCode: 503,
+                code: MOBILE_LOGIN_UNAVAILABLE,
+                message: 'Mobile login is unavailable',
+              });
+            }
+            if (
+              !MOBILE_ATTEMPT_ID_PATTERN.test(attemptId) ||
+              !(await iam.isGoogleMobileAttemptLive(attemptId))
+            ) {
+              throw new GoogleOAuthMobileAttemptInvalidException();
+            }
+          },
           stateStore: new SignedCookieOAuthStateStore({
             cookieName: configService.getOrThrow<string>(
               'apiGateway.googleOAuthStateCookieName',
@@ -104,6 +130,7 @@ import { UserManagementController } from './user-management/controllers/user-man
     MeController,
     GuestIdentityController,
     GoogleOAuthController,
+    GoogleMobileAuthController,
     UserManagementController,
     RoleManagementController,
     PermissionManagementController,
@@ -111,6 +138,7 @@ import { UserManagementController } from './user-management/controllers/user-man
   providers: [
     AuthCookieService,
     GoogleOAuthRedirectFilter,
+    GoogleOAuthMobileStartFilter,
     JwtAuthGuard,
     GuestRoutePolicyCheck,
     {

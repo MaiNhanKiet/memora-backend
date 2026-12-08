@@ -122,6 +122,38 @@ export interface ConsumeGoogleLinkOAuthStateResponse {
   codeVerifier: string;
 }
 
+export interface StartGoogleMobileLoginRequest {
+  codeChallenge: string;
+}
+
+export interface StartGoogleMobileLoginResponse {
+  attemptId: string;
+  expiresInSeconds: number;
+}
+
+export interface CheckGoogleMobileAttemptRequest {
+  attemptId: string;
+}
+
+export interface CheckGoogleMobileAttemptResponse {
+  live: boolean;
+}
+
+export interface CompleteGoogleMobileLoginRequest {
+  attemptId: string;
+  idToken: string;
+}
+
+export interface CompleteGoogleMobileLoginResponse {
+  code: string;
+}
+
+export interface ExchangeGoogleMobileLoginRequest {
+  attemptId: string;
+  code: string;
+  codeVerifier: string;
+}
+
 export interface UnlinkGoogleAccountRequest {
   accessCredential: string;
   password: string;
@@ -483,6 +515,18 @@ export interface IamServiceHandler {
   consumeGoogleLinkOAuthState(
     request: ConsumeGoogleLinkOAuthStateRequest,
   ): Promise<ConsumeGoogleLinkOAuthStateResponse>;
+  startGoogleMobileLogin(
+    request: StartGoogleMobileLoginRequest,
+  ): Promise<StartGoogleMobileLoginResponse>;
+  checkGoogleMobileAttempt(
+    request: CheckGoogleMobileAttemptRequest,
+  ): Promise<CheckGoogleMobileAttemptResponse>;
+  completeGoogleMobileLogin(
+    request: CompleteGoogleMobileLoginRequest,
+  ): Promise<CompleteGoogleMobileLoginResponse>;
+  exchangeGoogleMobileLogin(
+    request: ExchangeGoogleMobileLoginRequest,
+  ): Promise<AuthSessionResponse>;
   unlinkGoogleAccount(
     request: UnlinkGoogleAccountRequest,
   ): Promise<UserResponse>;

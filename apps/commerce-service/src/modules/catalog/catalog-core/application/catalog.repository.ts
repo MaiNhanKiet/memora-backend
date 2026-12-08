@@ -102,7 +102,17 @@ export interface TemplateVariantRecord {
   readonly minRemainingWallThicknessMm: number;
   readonly maxSafeEngravingDepthMm: number;
   readonly status: string;
+  readonly collectionCodes: readonly string[];
   readonly updatedAt: Date;
+}
+
+/** One sellable variant with its template, for the retail collection read model. */
+export interface CollectionVariantRow {
+  readonly variantId: string;
+  readonly collectionCodes: readonly string[];
+  readonly templateId: string;
+  readonly templateCode: string;
+  readonly templateName: string;
 }
 
 export interface GemstoneOptionRecord {
@@ -206,6 +216,8 @@ export interface UpdateVariantInput {
   readonly minRemainingWallThicknessMm?: number;
   readonly maxSafeEngravingDepthMm?: number;
   readonly status?: string;
+  /** When set, replaces the whole list (already validated, unique). */
+  readonly collectionCodes?: string[];
   /** When set, the update only applies if the variant still has this updated_at. */
   readonly expectedUpdatedAt?: Date;
   /** When set, the update only applies if the parent template still has this updated_at. */
@@ -262,6 +274,14 @@ export interface CatalogRepository {
     templateId: string,
     at: Date,
   ): Promise<number>;
+
+  /**
+   * Variants in a collection (or in any collection when `code` is omitted) that are on sale:
+   * variant ACTIVE, template ACTIVE and material ACTIVE. Ordered by template name, then size.
+   */
+  findSellableCollectionVariants(
+    code?: string,
+  ): Promise<CollectionVariantRow[]>;
 
   findManyMaterials(status?: string): Promise<MaterialRecord[]>;
   findMaterialById(id: string): Promise<MaterialRecord | undefined>;
