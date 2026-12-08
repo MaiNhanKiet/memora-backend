@@ -81,6 +81,20 @@ export function toPlacementResponse(view: PlacementView): PlacementResponseDto {
       placement === undefined
         ? undefined
         : toStoredPlacementResponse(placement),
+    ...(view.preview === undefined
+      ? {}
+      : {
+          preview: {
+            svgUrl: view.preview.svgUrl,
+            expiresInSeconds: view.preview.expiresInSeconds,
+            ringItemVersionId: view.preview.ringItemVersionId,
+            placementHash: view.preview.placementHash,
+          },
+        }),
+    ...(view.previewUnavailableReason === undefined ||
+    view.previewUnavailableReason === ''
+      ? {}
+      : { previewUnavailableReason: view.previewUnavailableReason }),
   };
 }
 

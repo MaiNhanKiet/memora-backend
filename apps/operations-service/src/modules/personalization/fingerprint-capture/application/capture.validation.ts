@@ -15,6 +15,16 @@ export function requireUuid(value: string | undefined, reason: string): string {
   return value.toLowerCase();
 }
 
+/** Optional idempotency key: absent or empty is no key; anything else must be a UUID. */
+export function optionalRequestId(
+  value: string | null | undefined,
+): string | undefined {
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+  return requireUuid(value, CaptureReason.INVALID_REQUEST_ID);
+}
+
 export function isUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID.test(value);
 }

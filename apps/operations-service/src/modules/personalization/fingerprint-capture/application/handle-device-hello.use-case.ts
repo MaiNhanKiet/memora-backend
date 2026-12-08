@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { CAPTURE_MAX_ATTEMPTS } from '@app/contracts';
+import { CloseCaptureSessionUseCase } from './close-capture-session.use-case';
 import {
   CAPTURE_DEVICE_GATEWAY,
   type CaptureDeviceGateway,
@@ -25,6 +26,7 @@ export class HandleDeviceHelloUseCase {
     @Inject(CAPTURE_DEVICE_GATEWAY)
     private readonly device: CaptureDeviceGateway,
     @Inject(CAPTURE_CONFIG) private readonly config: CaptureConfig,
+    private readonly closeSession: CloseCaptureSessionUseCase,
   ) {}
 
   /** `deviceCode` comes from the MQTT topic, never from the payload. */
@@ -34,6 +36,15 @@ export class HandleDeviceHelloUseCase {
       expiryWindow(this.config, new Date()),
     );
     if (session === undefined) {
+      return;
+    }
+    // FP-02: a revoked consent never gets a start command; the session is cancelled instead.
+    const consent = await this.sessions.findConsent(session.consentId);
+    if (consent?.status !== 'ACCEPTED') {
+      await this.closeSession.cancelOnConsentNotAccepted(session.id);
+      this.logger.log(
+        `Start for session ${session.id} not re-sent: consent is not ACCEPTED`,
+      );
       return;
     }
     // A fully used session (3 attempts, none accepted) is already FAILED, so it is not open.

@@ -402,6 +402,19 @@ export interface ClaimTimeline {
   handovers?: ClaimHandoverTimelineEntry[];
   /** Present only for a legacy proposal still awaiting confirmation (decisions now take effect at once). */
   currentProposal?: ClaimCurrentProposal;
+  /** The decision currently in effect; absent when there is none. */
+  activeDecision?: ClaimActiveDecision;
+}
+
+export interface ClaimActiveDecision {
+  decisionEventId: string;
+  decisionVersion: number;
+  decisionCode: string;
+  serviceCode?: string;
+  requestedSize?: number;
+  approvedAmount?: number;
+  decidedByUserId?: string;
+  decidedAt: string;
 }
 
 export interface ClaimCurrentProposal {
@@ -660,6 +673,8 @@ export interface ClaimExecutionContext {
   readonly scrapAttemptId?: string;
   readonly scrapQcResultId?: string;
   readonly requestedSize?: number;
+  /** True while a Work Order of the claim is IN_PROGRESS (started by the jeweler). */
+  readonly workOrderInProgress?: boolean;
 }
 
 export interface ListClaimTimelineRequest

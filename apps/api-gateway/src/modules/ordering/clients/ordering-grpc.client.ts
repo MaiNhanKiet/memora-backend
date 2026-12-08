@@ -1,6 +1,7 @@
 import type {
   ManageClaimServiceQuoteRequest,
   DeclineClaimServiceQuoteRequest,
+  PreviewClaimServiceQuoteRequest,
   ListAdminPaymentsRequest,
   RecordRefundSettlementEvidenceRequest,
   ConfirmRefundSettlementRequest,
@@ -314,6 +315,12 @@ export class OrderingGrpcClient
   manageClaimServiceQuote(request: ManageClaimServiceQuoteRequest) {
     return this.unary((metadata) =>
       this.orderingService.manageClaimServiceQuote(request, metadata),
+    );
+  }
+
+  previewClaimServiceQuote(request: PreviewClaimServiceQuoteRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.previewClaimServiceQuote(request, metadata),
     );
   }
 

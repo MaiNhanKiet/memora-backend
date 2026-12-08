@@ -56,6 +56,7 @@ export class GoogleOAuthGuard extends AuthGuard(GOOGLE_OAUTH_STRATEGY) {
     scope: string[];
     codeChallenge?: string;
     codeVerifier?: string;
+    prompt?: 'select_account';
   } {
     const request = context.switchToHttp().getRequest<GoogleOAuthRequest>();
     const start = request[GOOGLE_OAUTH_REQUEST.START];
@@ -63,8 +64,13 @@ export class GoogleOAuthGuard extends AuthGuard(GOOGLE_OAUTH_STRATEGY) {
     return {
       session: false,
       scope: [...GOOGLE_OAUTH_SCOPES],
+      // Always show Google's account chooser on sign-in (Web and Android), as the link flow does.
       ...(isStart(start)
-        ? { state: start.state, codeChallenge: start.codeChallenge }
+        ? {
+            state: start.state,
+            codeChallenge: start.codeChallenge,
+            prompt: 'select_account' as const,
+          }
         : {}),
       ...(typeof verifier === 'string' && verifier.length > 0
         ? { codeVerifier: verifier }

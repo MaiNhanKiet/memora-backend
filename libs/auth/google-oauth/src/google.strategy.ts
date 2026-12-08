@@ -19,6 +19,7 @@ type GoogleCallbackParams = {
 type GoogleAuthenticateOptions = {
   codeChallenge?: string;
   codeVerifier?: string;
+  prompt?: string;
 };
 
 @Injectable()
@@ -71,6 +72,7 @@ export class GoogleStrategy extends PassportStrategy(
     return {
       code_challenge: options.codeChallenge,
       code_challenge_method: 'S256',
+      ...(options.prompt ? { prompt: options.prompt } : {}),
     };
   }
 

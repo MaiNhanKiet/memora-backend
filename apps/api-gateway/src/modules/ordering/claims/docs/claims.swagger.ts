@@ -8,9 +8,10 @@ import {
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
   AcceptServiceQuoteResponseDto,
-  AdminClaimQuoteDto,
+  ListAdminClaimQuotesResponseDto,
   ClaimQuoteSummaryDto,
 } from '../dto/claim-quotes.dto';
+import { ClaimServiceQuotePreviewDto } from '../dto/manage-claim-service-quote.dto';
 import { PaymentLinkResponseDto } from '../../payments/dto';
 
 const bearer = ApiBearerAuth('bearer');
@@ -43,13 +44,81 @@ export function ApiListAdminClaimQuotes() {
     }),
     ApiParam({ name: 'claimId', description: 'Claim UUID', type: String }),
     ApiSuccessResponse({
-      type: AdminClaimQuoteDto,
-      isArray: true,
-      description: 'Service quotes retrieved successfully',
+      type: ListAdminClaimQuotesResponseDto,
+      description:
+        'Service quotes retrieved successfully; `data` is `{ quotes: [...] }`, an empty list is `{ quotes: [] }`',
     }),
     ApiResponse({ status: 400, description: 'Invalid claim ID' }),
     unauthorized,
     forbidden,
+  );
+}
+
+export function ApiManageClaimServiceQuote() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'Issue, revise or cancel the approved service quote',
+      description: [
+        'Needs CLAIM_SERVICE_QUOTE_MANAGE. `decisionEventId` must be the current approved decision (see `activeDecision` on the claim timeline). Call `POST /admin/claims/{claimId}/service-quotes/preview` first and send its `previewToken` as `expectedPreviewToken`.',
+        'Money rules:',
+        '- REVISE to a higher total: the customer accepts the new version and pays the difference (credit already paid carries over).',
+        '- REVISE to a lower total: the surplus refund is recorded when the customer accepts the new version.',
+        '- VOID: the refund of the paid amount is recorded immediately.',
+        '- A Work Order starts and completes only when the current quote is fully paid.',
+        '- REVISE and VOID are blocked while a Work Order of the claim is IN_PROGRESS (409 WORK_ORDER_IN_PROGRESS).',
+        'Response `data` is the resulting quote version (for VOID, the cancelled quote).',
+      ].join('\n'),
+    }),
+    ApiParam({ name: 'claimId', description: 'Claim UUID', type: String }),
+    ApiSuccessResponse({
+      type: ClaimQuoteSummaryDto,
+      description: 'Quote issued, revised or cancelled',
+    }),
+    ApiResponse({
+      status: 400,
+      description:
+        'Invalid body: unknown action, bad UUID, quantity outside 1-99, or VOID without a reason',
+    }),
+    unauthorized,
+    forbidden,
+    ApiResponse({
+      status: 409,
+      description: [
+        'Conflict, nothing written. Message is one of:',
+        '- stale `expectedQuoteId` (The current service quote has changed), or ISSUE while a quote is still open',
+        '- no valid price (The approved service price is unavailable)',
+        '- decision changed (The current approved service decision is required)',
+        '- `QUOTE_PREVIEW_CHANGED:<currentToken>`: price or decision changed since the preview; re-preview or retry with the token',
+        '- `WORK_ORDER_IN_PROGRESS`: REVISE or VOID while the Work Order is IN_PROGRESS',
+      ].join('\n'),
+    }),
+    unavailable,
+  );
+}
+
+export function ApiPreviewClaimServiceQuote() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'Preview the service quote ISSUE or REVISE would create',
+      description:
+        'Needs CLAIM_SERVICE_QUOTE_MANAGE. Read-only: runs the same pricing as POST service-quotes (approved decision, active SERVICE price versions, resize material surcharge, per-stone quantity) and writes nothing. VOID cannot be previewed. `previewToken` goes back as `expectedPreviewToken` on the write call.',
+    }),
+    ApiParam({ name: 'claimId', description: 'Claim UUID', type: String }),
+    ApiSuccessResponse({
+      type: ClaimServiceQuotePreviewDto,
+      description: 'Preview computed',
+    }),
+    ApiResponse({ status: 400, description: 'Invalid body or claim ID' }),
+    unauthorized,
+    forbidden,
+    ApiResponse({
+      status: 409,
+      description:
+        'Same conflicts as POST service-quotes: stale expectedQuoteId or open quote, no valid price, decision changed',
+    }),
+    unavailable,
   );
 }
 

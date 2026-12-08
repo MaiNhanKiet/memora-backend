@@ -5,6 +5,9 @@ import {
   type CaptureSession,
   type NextCaptureAttemptRequest,
 } from '@app/contracts';
+import { CaptureCommandLog } from './capture-command-log';
+import { CloseCaptureSessionUseCase } from './close-capture-session.use-case';
+import { isAwaitingSample } from './pending-command';
 import {
   CAPTURE_DEVICE_GATEWAY,
   type CaptureDeviceGateway,
@@ -21,7 +24,7 @@ import {
   type CaptureRepository,
 } from './capture.repository';
 import { isOpenStatus } from './evaluate-session-for-attempt';
-import { requireUuid } from './capture.validation';
+import { optionalRequestId, requireUuid } from './capture.validation';
 
 /**
  * PERSO-028. The staff asks the device for another scan. Nothing is stored; after the
@@ -37,6 +40,8 @@ export class NextCaptureAttemptUseCase {
     @Inject(CAPTURE_DEVICE_GATEWAY)
     private readonly device: CaptureDeviceGateway,
     @Inject(CAPTURE_CONFIG) private readonly config: CaptureConfig,
+    private readonly log: CaptureCommandLog,
+    private readonly closeSession: CloseCaptureSessionUseCase,
   ) {}
 
   async execute(request: NextCaptureAttemptRequest): Promise<CaptureSession> {
@@ -46,12 +51,28 @@ export class NextCaptureAttemptUseCase {
       CaptureReason.INVALID_SESSION_ID,
     );
 
+    const requestId = optionalRequestId(request.requestId);
+
     const session = await this.sessions.findSession(
       sessionId,
       expiryWindow(this.config, new Date()),
     );
     if (session === undefined) {
       throw captureErrors.notFound(CaptureReason.SESSION_NOT_FOUND);
+    }
+    if (requestId !== undefined) {
+      // FP-03: the same key and session answers with the session, publishing nothing.
+      const earlier = await this.log.findByRequestId(requestId);
+      if (earlier !== undefined) {
+        if (earlier.sessionId !== sessionId || earlier.type !== 'next') {
+          throw captureErrors.alreadyExists(CaptureReason.REQUEST_ID_IN_USE);
+        }
+        const pending = (await this.log.pendingFor([session])).get(session.id);
+        return {
+          ...toCaptureSession(session, this.config, pending),
+          commandDelivered: true,
+        };
+      }
     }
     if (session.status === 'EXPIRED') {
       throw captureErrors.precondition(CaptureReason.SESSION_EXPIRED);
@@ -65,13 +86,33 @@ export class NextCaptureAttemptUseCase {
     if (session.attempts.length >= CAPTURE_MAX_ATTEMPTS) {
       throw captureErrors.precondition(CaptureReason.MAX_ATTEMPTS_REACHED);
     }
+    // FP-02: no new scan command once the consent is no longer ACCEPTED; the session is cancelled.
+    const consent = await this.sessions.findConsent(session.consentId);
+    if (consent?.status !== 'ACCEPTED') {
+      try {
+        await this.closeSession.cancelOnConsentNotAccepted(sessionId);
+      } catch (error) {
+        this.logger.error(
+          `Session ${sessionId} of a non-accepted consent was not cancelled: ${
+            error instanceof Error ? error.message : 'unknown error'
+          }`,
+        );
+      }
+      throw captureErrors.precondition(CaptureReason.CONSENT_REVOKED);
+    }
+    // FP-03: the device still owes a sample for the previous command.
+    if (isAwaitingSample(await this.log.pendingOf(session))) {
+      throw captureErrors.precondition(CaptureReason.ATTEMPT_PENDING);
+    }
 
+    const attemptNo = session.attempts.length + 1;
     let commandDelivered = true;
     try {
       await this.device.publishNext(session.deviceCode, {
         type: 'next',
         sessionId,
-        attemptNo: session.attempts.length + 1,
+        attemptNo,
+        ...(requestId === undefined ? {} : { requestId }),
       });
     } catch (error) {
       commandDelivered = false;
@@ -81,6 +122,10 @@ export class NextCaptureAttemptUseCase {
         }`,
       );
     }
-    return { ...toCaptureSession(session, this.config), commandDelivered };
+    const pending = (await this.log.pendingFor([session])).get(session.id);
+    return {
+      ...toCaptureSession(session, this.config, pending),
+      commandDelivered,
+    };
   }
 }

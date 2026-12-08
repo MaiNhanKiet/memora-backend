@@ -8,7 +8,9 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '@app/auth';
 import type { AuthenticatedPrincipal } from '@app/auth';
@@ -54,7 +56,10 @@ export class PlacementController {
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Param('ringItemId', ParseUUIDPipe) ringItemId: string,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<PlacementResponseDto> {
+    // The preview URL is a short-lived credential: never cache it.
+    response.setHeader('Cache-Control', 'no-store');
     return toPlacementResponse(
       await this.personalizationClient.getPlacement({
         actor: toVerifiedActor(principal),
@@ -93,7 +98,9 @@ export class PlacementController {
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Param('ringItemId', ParseUUIDPipe) ringItemId: string,
     @Body() body: SavePlacementRequestDto,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<PlacementResponseDto> {
+    response.setHeader('Cache-Control', 'no-store');
     return toPlacementResponse(
       await this.personalizationClient.savePlacement({
         actor: toVerifiedActor(principal),

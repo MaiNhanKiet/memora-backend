@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { parseVerifiedActor, requireUserActor } from '@app/common';
 import type { CaptureSession, GetCaptureSessionRequest } from '@app/contracts';
+import { CaptureCommandLog } from './capture-command-log';
 import {
   CAPTURE_CONFIG,
   expiryWindow,
@@ -23,6 +24,7 @@ export class GetCaptureSessionUseCase {
   constructor(
     @Inject(CAPTURE_REPOSITORY) private readonly sessions: CaptureRepository,
     @Inject(CAPTURE_CONFIG) private readonly config: CaptureConfig,
+    private readonly log: CaptureCommandLog,
   ) {}
 
   async execute(request: GetCaptureSessionRequest): Promise<CaptureSession> {
@@ -38,6 +40,7 @@ export class GetCaptureSessionUseCase {
     if (session === undefined) {
       throw captureErrors.notFound(CaptureReason.SESSION_NOT_FOUND);
     }
-    return toCaptureSession(session, this.config);
+    const pending = (await this.log.pendingFor([session])).get(session.id);
+    return toCaptureSession(session, this.config, pending);
   }
 }

@@ -783,6 +783,32 @@ class ClaimCurrentProposalDto {
   proposedAt!: string;
 }
 
+class ClaimActiveDecisionDto {
+  @ApiProperty({ format: 'uuid', description: 'Send as decisionEventId' })
+  decisionEventId!: string;
+
+  @ApiProperty({ description: 'Latest decision version on the claim' })
+  decisionVersion!: number;
+
+  @ApiProperty({ example: 'PAID_MAINTENANCE_APPROVED' })
+  decisionCode!: string;
+
+  @ApiPropertyOptional({ example: 'RESIZE' })
+  serviceCode?: string;
+
+  @ApiPropertyOptional({ description: 'Requested ring size, resize only' })
+  requestedSize?: number;
+
+  @ApiPropertyOptional({ description: 'Approved amount (VND) when set' })
+  approvedAmount?: number;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  decidedByUserId?: string;
+
+  @ApiProperty({ format: 'date-time' })
+  decidedAt!: string;
+}
+
 export class ClaimTimelineDto {
   @ApiProperty({ type: ClaimSummaryDto })
   claim!: ClaimSummaryDto;
@@ -811,6 +837,13 @@ export class ClaimTimelineDto {
       'Present only for a legacy proposal recorded before one-manager decisions (08/12/2026); any manager may confirm it with CONFIRM_PROPOSAL',
   })
   currentProposal?: ClaimCurrentProposalDto;
+
+  @ApiPropertyOptional({
+    type: ClaimActiveDecisionDto,
+    description:
+      'The decision currently in effect (newest approved manager decision, not a proposal). Absent when the claim has none.',
+  })
+  activeDecision?: ClaimActiveDecisionDto;
 }
 
 export class AuthorizeClaimRefundDto {

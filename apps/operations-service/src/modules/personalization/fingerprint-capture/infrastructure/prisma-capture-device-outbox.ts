@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
   AppendDeviceMessageInput,
+  SessionCommandRecord,
   CaptureDeviceOutbox,
   DeviceMessageKind,
   DeviceOutboxMessage,
@@ -54,6 +55,47 @@ export class PrismaCaptureDeviceOutbox implements CaptureDeviceOutbox {
       _max: { seq: true },
     });
     return result._max.seq ?? 0n;
+  }
+
+  async listCommandsForSessions(
+    sessionIds: readonly string[],
+  ): Promise<SessionCommandRecord[]> {
+    if (sessionIds.length === 0) {
+      return [];
+    }
+    const rows = await this.prisma.capture_device_messages.findMany({
+      where: { kind: 'commands', session_id: { in: [...sessionIds] } },
+      orderBy: { seq: 'asc' },
+      select: { session_id: true, seq: true, payload: true, created_at: true },
+    });
+    return rows.map((row) => ({
+      sessionId: row.session_id ?? '',
+      seq: row.seq,
+      payload: row.payload,
+      createdAt: row.created_at,
+    }));
+  }
+
+  async findCommandByRequestId(
+    requestId: string,
+  ): Promise<SessionCommandRecord | undefined> {
+    const row = await this.prisma.capture_device_messages.findFirst({
+      where: {
+        kind: 'commands',
+        session_id: { not: null },
+        payload: { path: ['requestId'], equals: requestId },
+      },
+      orderBy: { seq: 'asc' },
+      select: { session_id: true, seq: true, payload: true, created_at: true },
+    });
+    return row === null
+      ? undefined
+      : {
+          sessionId: row.session_id ?? '',
+          seq: row.seq,
+          payload: row.payload,
+          createdAt: row.created_at,
+        };
   }
 
   async deleteCreatedBefore(cutoff: Date): Promise<number> {

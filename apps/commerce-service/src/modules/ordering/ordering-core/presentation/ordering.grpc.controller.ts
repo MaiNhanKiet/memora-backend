@@ -1,5 +1,6 @@
 import type {
   ManageClaimServiceQuoteRequest,
+  PreviewClaimServiceQuoteRequest,
   DeclineClaimServiceQuoteRequest,
   ListAdminPaymentsRequest,
   GetClaimFinanceStatusRequest,
@@ -472,6 +473,11 @@ export class OrderingGrpcController implements OrderingServiceHandler {
   @GrpcMethod('OrderingService', 'ManageClaimServiceQuote')
   manageClaimServiceQuote(request: ManageClaimServiceQuoteRequest) {
     return this.claimFinance.manage(request);
+  }
+
+  @GrpcMethod('OrderingService', 'PreviewClaimServiceQuote')
+  previewClaimServiceQuote(request: PreviewClaimServiceQuoteRequest) {
+    return this.claimFinance.preview(request);
   }
 
   @GrpcMethod('OrderingService', 'DeclineClaimServiceQuote')

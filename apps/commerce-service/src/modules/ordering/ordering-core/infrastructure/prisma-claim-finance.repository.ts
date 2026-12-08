@@ -9,14 +9,25 @@ import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
   ClaimFinanceRepository,
   ClaimQuoteCommand,
+  ClaimQuotePreviewCommand,
   RefundTarget,
 } from '../application/claim-finance.repository';
 import type {
+  ClaimServiceQuotePreview,
   ListAdminPaymentsRequest,
   RefundSettlementResponse,
   StoredRefundEvidence,
 } from '@app/contracts';
-import { lockCurrentServiceQuote } from './prisma-ordering-quotes.delegate';
+import {
+  lockCurrentServiceQuote,
+  readCurrentServiceQuote,
+} from './prisma-ordering-quotes.delegate';
+import {
+  assertQuoteActionAllowed,
+  isOpenQuote,
+  planServiceQuote,
+  serviceQuotePreviewToken,
+} from './claim-service-pricing';
 import {
   readClaimFeeLedger,
   reserveServiceFeeRefund,
@@ -24,14 +35,6 @@ import {
 import { toQuoteRecord } from './prisma-ordering.mappers';
 
 const quoteItems = { quote_items: { orderBy: { created_at: 'asc' as const } } };
-const FIXED_PRICES = new Set([
-  'STANDARD_POLISHING',
-  'RESIZE',
-  'STONE_SETTING_REPAIR',
-]);
-const isOpenQuote = (status: string) =>
-  status === 'ISSUED' || status === 'ACCEPTED';
-
 function object(value: Prisma.JsonValue | undefined | null) {
   return value && !Array.isArray(value) && typeof value === 'object'
     ? value
@@ -39,12 +42,6 @@ function object(value: Prisma.JsonValue | undefined | null) {
 }
 function text(value: Prisma.JsonValue | undefined) {
   return typeof value === 'string' ? value : undefined;
-}
-
-function claimServicePriceCode(service: string | null | undefined): string {
-  if (service === 'STANDARD_POLISHING') return 'SERVICE_POLISH';
-  if (service === 'STONE_SETTING_REPAIR') return 'SERVICE_STONE_TIGHTEN';
-  return 'SERVICE_' + service;
 }
 
 @Injectable()
@@ -85,20 +82,15 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
           return toQuoteRecord(existing);
         }
       }
-      if (
-        command.action === 'ISSUE' &&
-        current &&
-        isOpenQuote(current.status)
-      ) {
-        throw new ConflictException(
-          'The service claim already has an open quote',
+      if (command.action === 'VOID') {
+        if (!current || current.id !== command.expectedQuoteId)
+          throw new ConflictException('The current service quote has changed');
+      } else {
+        assertQuoteActionAllowed(
+          command.action,
+          current,
+          command.expectedQuoteId,
         );
-      }
-      if (
-        command.action !== 'ISSUE' &&
-        (!current || current.id !== command.expectedQuoteId)
-      ) {
-        throw new ConflictException('The current service quote has changed');
       }
       if (command.action === 'VOID' && current) {
         if (current.status === 'CANCELLED') return toQuoteRecord(current);
@@ -119,60 +111,14 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
       }
 
       const context = command.context;
-      if (!context.serviceCode)
-        throw new ConflictException('An approved service is required');
       const now = new Date();
-      const fixed = FIXED_PRICES.has(context.serviceCode);
-      const price = fixed
-        ? await tx.price_versions.findFirst({
-            where: {
-              status: 'ACTIVE',
-              currency: 'VND',
-              price_items: {
-                code: claimServicePriceCode(context.serviceCode),
-                status: 'ACTIVE',
-                price_type: 'SERVICE',
-              },
-              AND: [
-                {
-                  OR: [
-                    { effective_from: null },
-                    { effective_from: { lte: now } },
-                  ],
-                },
-                { OR: [{ effective_to: null }, { effective_to: { gt: now } }] },
-              ],
-            },
-          })
-        : undefined;
-      const unit = fixed
-        ? price?.amount
-        : context.approvedAmount === undefined
-          ? undefined
-          : new Prisma.Decimal(context.approvedAmount);
-      if (!unit?.gt(0))
-        throw new ConflictException(
-          'The approved service price is unavailable',
-        );
-      const quantity =
-        context.serviceCode === 'STONE_SETTING_REPAIR'
-          ? (command.quantity ?? 1)
-          : 1;
-      if (
-        context.serviceCode !== 'STONE_SETTING_REPAIR' &&
-        command.quantity !== undefined &&
-        command.quantity !== 1
-      ) {
-        throw new ConflictException(
-          'This service does not allow a variable quantity',
-        );
+      const plan = await planServiceQuote(tx, context, command.quantity, now);
+      if (command.expectedPreviewToken !== undefined) {
+        const token = serviceQuotePreviewToken(context, plan, current);
+        if (token !== command.expectedPreviewToken)
+          throw new ConflictException(`QUOTE_PREVIEW_CHANGED:${token}`);
       }
-      const supplement =
-        context.serviceCode === 'RESIZE' && context.approvedAmount
-          ? new Prisma.Decimal(context.approvedAmount)
-          : undefined;
-      const baseAmount = unit.mul(quantity);
-      const total = baseAmount.plus(supplement ?? 0);
+      const total = plan.total;
       const metadata = {
         requestFingerprint: fingerprint,
         decisionEventId: context.decisionEventId,
@@ -201,39 +147,85 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
           total_amount: total,
           subtotal_amount: total,
           quote_items: {
-            create: [
-              {
-                ring_item_id: context.ringItemId,
-                component_type: 'SERVICE',
-                description: context.serviceCode,
-                quantity,
-                unit_amount: unit,
-                line_amount: baseAmount,
-                price_source_type: price ? 'PRICE_VERSION' : 'MANUAL',
-                price_version_id: price?.id,
-                metadata_json: metadata,
-              },
-              ...(supplement
-                ? [
-                    {
-                      ring_item_id: context.ringItemId,
-                      component_type: 'SERVICE',
-                      description: 'RESIZE_MATERIAL',
-                      quantity: 1,
-                      unit_amount: supplement,
-                      line_amount: supplement,
-                      price_source_type: 'MANUAL',
-                      metadata_json: metadata,
-                    },
-                  ]
-                : []),
-            ],
+            create: plan.lines.map((line) => ({
+              ring_item_id: context.ringItemId,
+              component_type: 'SERVICE',
+              description: line.description,
+              quantity: line.quantity,
+              unit_amount: line.unitAmount,
+              line_amount: line.amount,
+              price_source_type: line.priceSource,
+              price_version_id: line.priceVersionId,
+              metadata_json: metadata,
+            })),
           },
         },
         include: quoteItems,
       });
       return toQuoteRecord(created);
     });
+  }
+
+  /** Read-only: same plan as the write path, no claim lock and no writes. */
+  previewQuote(
+    command: ClaimQuotePreviewCommand,
+  ): Promise<ClaimServiceQuotePreview> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const current = await readCurrentServiceQuote(tx, command.claimId);
+        assertQuoteActionAllowed(
+          command.action,
+          current,
+          command.expectedQuoteId,
+        );
+        const context = command.context;
+        const plan = await planServiceQuote(
+          tx,
+          context,
+          command.quantity,
+          new Date(),
+        );
+        const credit = (await readClaimFeeLedger(tx, command.claimId))
+          .netCredit;
+        const total = plan.total;
+        const open = current && isOpenQuote(current.status) ? current : null;
+        const impact = !open
+          ? 'NEW'
+          : total.gt(open.total_amount)
+            ? 'INCREASE'
+            : total.lt(open.total_amount)
+              ? 'DECREASE'
+              : 'SAME';
+        return {
+          claimId: command.claimId,
+          ringItemId: context.ringItemId,
+          ringItemVersionId: context.ringItemVersionId,
+          decisionEventId: context.decisionEventId ?? '',
+          decisionVersion: context.decisionVersion ?? 0,
+          decisionCode: context.decisionCode ?? '',
+          serviceCode: context.serviceCode ?? '',
+          requestedSize: context.requestedSize,
+          lines: plan.lines.map((line) => ({
+            code: line.code,
+            description: line.description,
+            quantity: line.quantity,
+            unitAmount: line.unitAmount.toNumber(),
+            amount: line.amount.toNumber(),
+          })),
+          totalAmount: total.toNumber(),
+          currency: 'VND',
+          creditApplied: Prisma.Decimal.min(credit, total).toNumber(),
+          amountDue: Prisma.Decimal.max(0, total.minus(credit)).toNumber(),
+          surplusAmount: Prisma.Decimal.max(0, credit.minus(total)).toNumber(),
+          impact,
+          currentQuoteId: current?.id,
+          currentQuoteVersion: current?.version_no,
+          currentQuoteTotal: current?.total_amount.toNumber(),
+          previewToken: serviceQuotePreviewToken(context, plan, current),
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
   }
 
   declineQuote(
