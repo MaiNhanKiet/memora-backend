@@ -124,6 +124,8 @@ export interface ConsumeGoogleLinkOAuthStateResponse {
 
 export interface StartGoogleMobileLoginRequest {
   codeChallenge: string;
+  /** Allowlisted app redirect target; absent uses the App Link base. */
+  redirectUri?: string;
 }
 
 export interface StartGoogleMobileLoginResponse {
@@ -137,6 +139,7 @@ export interface CheckGoogleMobileAttemptRequest {
 
 export interface CheckGoogleMobileAttemptResponse {
   live: boolean;
+  redirectUri?: string;
 }
 
 export interface CompleteGoogleMobileLoginRequest {
@@ -146,6 +149,7 @@ export interface CompleteGoogleMobileLoginRequest {
 
 export interface CompleteGoogleMobileLoginResponse {
   code: string;
+  redirectUri?: string;
 }
 
 export interface ExchangeGoogleMobileLoginRequest {

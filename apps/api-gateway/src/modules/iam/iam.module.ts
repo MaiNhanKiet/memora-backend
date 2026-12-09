@@ -24,6 +24,7 @@ import { GoogleMobileAuthController } from './auth/controllers/google-mobile-aut
 import {
   MOBILE_ATTEMPT_ID_PATTERN,
   MOBILE_LOGIN_UNAVAILABLE,
+  isMobileLoginConfigured,
 } from './auth/mobile/google-mobile-links';
 import { GuestRoutePolicyCheck } from './auth/guards/guest-route-policy.check';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
@@ -90,10 +91,14 @@ import { UserManagementController } from './user-management/controllers/user-man
           },
           // Native login: the attempt must be live before the browser hop.
           mobileAttemptVerifier: async (attemptId: string) => {
-            const base = configService.get<string | undefined>(
-              'apiGateway.mobileAppLinkBaseUrl',
-            );
-            if (base === undefined || base.length === 0) {
+            if (
+              !isMobileLoginConfigured(
+                configService.get<string | undefined>(
+                  'apiGateway.mobileAppLinkBaseUrl',
+                ),
+                configService.get<string[]>('apiGateway.mobileRedirectUris'),
+              )
+            ) {
               throw new ServiceUnavailableException(MOBILE_LOGIN_UNAVAILABLE);
             }
             if (

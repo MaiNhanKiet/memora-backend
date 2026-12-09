@@ -260,6 +260,7 @@ export class AuthenticationGrpcController {
   ): Promise<StartGoogleMobileLoginResponse> {
     return this.googleMobile.startAttempt(
       requireText(request.codeChallenge, 'Code challenge', 128),
+      optionalText(request.redirectUri, 'Redirect URI', 512),
     );
   }
 
@@ -267,22 +268,19 @@ export class AuthenticationGrpcController {
   async checkGoogleMobileAttempt(
     request: CheckGoogleMobileAttemptRequest,
   ): Promise<CheckGoogleMobileAttemptResponse> {
-    return {
-      live: await this.googleMobile.isAttemptLive(
-        requireText(request.attemptId, 'Attempt', 128),
-      ),
-    };
+    return this.googleMobile.inspectAttempt(
+      requireText(request.attemptId, 'Attempt', 128),
+    );
   }
 
   @GrpcMethod('IamService', 'CompleteGoogleMobileLogin')
   async completeGoogleMobileLogin(
     request: CompleteGoogleMobileLoginRequest,
   ): Promise<CompleteGoogleMobileLoginResponse> {
-    const code = await this.googleMobile.completeLogin(
+    return this.googleMobile.completeLogin(
       requireText(request.attemptId, 'Attempt', 128),
       requireGoogleIdToken(request.idToken),
     );
-    return { code };
   }
 
   @GrpcMethod('IamService', 'ExchangeGoogleMobileLogin')
