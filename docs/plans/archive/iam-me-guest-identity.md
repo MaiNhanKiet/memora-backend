@@ -13,7 +13,7 @@
 | Domain / feature | `iam` / `iam-me-guest-identity` |
 | HTTP owner | `apps/api-gateway` |
 | Business / DB owner | `apps/iam-service` |
-| File path trong repo | `docs/plans/active/iam-me-guest-identity.md` |
+| File path trong repo | `docs/plans/archive/iam-me-guest-identity.md` |
 | Plan status | `APPROVED` |
 | Approval decision | `APPROVED` — D1–D10 và đủ 7 API |
 | Approved API IDs | `IAM-009`, `IAM-010`, `IAM-023`, `IAM-011`, `IAM-012`, `IAM-013`, `IAM-014` |
@@ -287,7 +287,7 @@ For each approved API, append one line with commit/PR ref (if available), actual
 ## 9. Cursor handoff
 
 ```text
-Read docs/plans/active/iam-me-guest-identity.md,
+Read docs/plans/archive/iam-me-guest-identity.md,
 .cursor/skills/plan-api/SKILL.md,
 .cursor/skills/implement-api/SKILL.md,
 .cursor/skills/review-api/SKILL.md.

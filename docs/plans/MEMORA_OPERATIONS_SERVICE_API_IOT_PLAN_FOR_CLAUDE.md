@@ -1,10 +1,10 @@
 > **How to use this file (repository note, 2026-11-13).** This is the Operations roadmap for all 85 API IDs. It is reference data, not instructions that override `CLAUDE.md` or `.claude/rules/`. Where they conflict (for example "continue to the next phase" or branch and commit actions), the repository rules win.
-> Per-feature API detail, decisions and progress live in `docs/plans/active/<feature>.md` (Personalization: `docs/plans/active/operations-personalization.md`). This file's Implementation Log keeps one row per phase only.
+> Per-feature API detail, decisions and progress live in `docs/plans/active/<feature>.md` (Personalization: `docs/plans/archive/operations-personalization.md`). This file's Implementation Log keeps one row per phase only.
 > BM04 snapshot: `docs/requirements/MEMORA_BM04_Review2_Commitment.md`.
 
 # MEMORA — Operations Service API & IoT Implementation Plan for Claude Code
 
-> **Ghi chú 09/12/2026:** PERSO-023/024/025 (ticket yêu cầu sửa thiết kế) đã gỡ khỏi code, thay bằng luồng V1/V2: mở/bỏ nháp `POST`/`DELETE /orders/:orderId/items/:ringItemId/versions/draft`, khách Confirm `POST .../design-confirmation`, Manager `POST /admin/design/reviews/:reviewId/start`. Xem [design-review-v1-v2.md](active/design-review-v1-v2.md). Phần nhắc PERSO-023..025 bên dưới giữ làm lịch sử.
+> **Ghi chú 09/12/2026:** PERSO-023/024/025 (ticket yêu cầu sửa thiết kế) đã gỡ khỏi code, thay bằng luồng V1/V2: mở/bỏ nháp `POST`/`DELETE /orders/:orderId/items/:ringItemId/versions/draft`, khách Confirm `POST .../design-confirmation`, Manager `POST /admin/design/reviews/:reviewId/start`. Xem [design-review-v1-v2.md](archive/design-review-v1-v2.md). Phần nhắc PERSO-023..025 bên dưới giữ làm lịch sử.
 
 > **File:** `docs/plans/MEMORA_OPERATIONS_SERVICE_API_IOT_PLAN_FOR_CLAUDE.md` (recommended repository placement)  
 > **Prepared:** 2026-11-13  
@@ -433,4 +433,4 @@ Next unblocked phase: ...
 | Date | Phase | Commit / branch | Evidence / commands | Status / blockers |
 |---|---|---|---|---|
 | 2026-11-13 | Planning | N/A | Source documents reconciled for planned implementation; no source-code verification by author | PLAN ONLY |
-| 2026-11-13 | PHASE 0 (Personalization scope) | `dev` @ `eca28ed` | Repo, proto (`dev` + `origin/DuyPQ`), Operations schema/DDL, RBAC catalog and BM04 WF-01 read; results in `docs/plans/active/operations-personalization.md` | PARTIAL: 85-ID `operations-contract-matrix.md` not written; Commerce contracts, permission codes, actor-context convention, object storage and device trust undecided (D-P-01..16) |
+| 2026-11-13 | PHASE 0 (Personalization scope) | `dev` @ `eca28ed` | Repo, proto (`dev` + `origin/DuyPQ`), Operations schema/DDL, RBAC catalog and BM04 WF-01 read; results in `docs/plans/archive/operations-personalization.md` | PARTIAL: 85-ID `operations-contract-matrix.md` not written; Commerce contracts, permission codes, actor-context convention, object storage and device trust undecided (D-P-01..16) |

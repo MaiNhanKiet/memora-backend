@@ -15,7 +15,7 @@
 | Domain / Feature | `inventory` / `commerce-inventory-allocations` |
 | HTTP Owner | `apps/api-gateway` (`src/modules/inventory/`) |
 | Business / DB Owner | `apps/commerce-service` (PostgreSQL schema `inventory`, `ordering`) |
-| File path trong repo | `docs/plans/active/commerce-inventory-allocations.md` |
+| File path trong repo | `docs/plans/archive/commerce-inventory-allocations.md` |
 | Plan status | `APPROVED` |
 | Approved API IDs | `INVEN-007`, `INVEN-008`, `INVEN-009`, `INVEN-010`, `INVEN-011` |
 | Author | Antigravity AI |

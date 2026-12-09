@@ -15,7 +15,7 @@
 | Domain / feature | `ordering` / `commerce-order-creation` |
 | HTTP owner | `apps/api-gateway` (`src/modules/ordering/`) |
 | Business / DB owner | `apps/commerce-service` (PostgreSQL schema `ordering`, `design`, `pricing`, `catalog`) |
-| File path trong repo | `docs/plans/active/commerce-ordering-checkout.md` |
+| File path trong repo | `docs/plans/archive/commerce-ordering-checkout.md` |
 | Plan status | `APPROVED` |
 | Approval decision | Đã duyệt triển khai theo phương án A (5 core APIs, pre-P1 acknowledgement, dual initial status) |
 | Approved API IDs | `ORDER-001`, `ORDER-002`, `ORDER-003`, `ORDER-004`, `ORDER-007` |
@@ -167,7 +167,7 @@
 
 | Date | Step / Item | Status | Evidence | Checked by |
 | --- | --- | --- | --- | --- |
-| 2026-11-14 | Plan Created | `APPROVED` | `docs/plans/active/commerce-ordering-checkout.md` | Antigravity AI |
+| 2026-11-14 | Plan Created | `APPROVED` | `docs/plans/archive/commerce-ordering-checkout.md` | Antigravity AI |
 | 2026-11-14 | Plan Approved | `COMPLETED` | Phê duyệt bởi User theo Phương án A | User DuyPQ |
 | 2026-11-14 | Phase 1 (Proto & Contracts) | `COMPLETED` | `proto/commerce/v1/ordering.proto`, `libs/contracts/src/commerce/ordering.grpc.ts` | Antigravity AI |
 | 2026-11-14 | Phase 2 (Commerce Core) | `COMPLETED` | `OrderingRepository`, `OrderingService`, `OrderingGrpcController`, `OrderingModule` | Antigravity AI |

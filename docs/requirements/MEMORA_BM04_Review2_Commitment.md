@@ -1,7 +1,7 @@
 > **Repository snapshot, 2026-11-13.** The source of truth is the Google Doc:
 > https://docs.google.com/document/d/1YOhWSWpjXaP-XGR-DxVmhNug6MzMc8WW/edit
 > If this copy and the Google Doc differ, the Google Doc wins. Update the Google Doc first, then refresh this snapshot.
-> Known pending update: section 6, WF-01 "Supporting members" row (line about Phạm Quốc Duy, "source processing, consent-scope and Operations handoff"). The team decided on 2026-11-13 that Mai Nhân Kiệt implements Operations Personalization and Duy implements Commerce (see `docs/plans/active/operations-personalization.md`, section 8).
+> Known pending update: section 6, WF-01 "Supporting members" row (line about Phạm Quốc Duy, "source processing, consent-scope and Operations handoff"). The team decided on 2026-11-13 that Mai Nhân Kiệt implements Operations Personalization and Duy implements Commerce (see `docs/plans/archive/operations-personalization.md`, section 8).
 
 **SWP490 · CAPSTONE PROJECT · REVIEW 2 · BM04**
 

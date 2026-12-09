@@ -13,7 +13,7 @@
 
 - In scope: 8 API `PRODU-004/005/006/007/009/010/027/028`, gRPC service mới `ProductionSetupService` trong `proto/operations/v1/production.proto`.
 - Out of scope: route kích hoạt/ngưng riêng, link tải file SVG/DXF, danh mục skill cố định, seed dữ liệu thật, migration.
-- Read: `docs/plans/active/mf01-mf03-completion.md` (Phase 2), `docs/plans/MEMORA_OPERATIONS_SERVICE_API_IOT_PLAN_FOR_CLAUDE.md`, schema Operations (`jeweler_skills`, `laser_process_profiles`, `production_packages`, `production_routes`), `work-order-snapshots.ts`, `laser-route-configuration.ts`.
+- Read: `docs/plans/archive/mf01-mf03-completion.md` (Phase 2), `docs/plans/MEMORA_OPERATIONS_SERVICE_API_IOT_PLAN_FOR_CLAUDE.md`, schema Operations (`jeweler_skills`, `laser_process_profiles`, `production_packages`, `production_routes`), `work-order-snapshots.ts`, `laser-route-configuration.ts`.
 
 ## 3. Quyết định đã chốt (09/12)
 

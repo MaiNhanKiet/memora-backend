@@ -8,7 +8,7 @@
 - Feature: `iam-guest-access`
 - Plan status: APPROVED (2026-11-15, user: all 6 items; D-G-01..08 as below)
 - Updated: 2026-11-15
-- Decision source: D-P-17 (2026-11-15) in `docs/plans/active/operations-personalization.md`; contract in `docs/architecture/business-service-api-recipe.md` section 5
+- Decision source: D-P-17 (2026-11-15) in `docs/plans/archive/operations-personalization.md`; contract in `docs/architecture/business-service-api-recipe.md` section 5
 
 ## 2. Scope and references
 
@@ -22,7 +22,7 @@
   - Any route that uses `@AllowGuest` (first consumers are Commerce cart/order routes).
   - Database schema: none. All state lives in Redis.
 - Read:
-  - `docs/plans/active/iam-me-guest-identity.md` (APPROVED D4–D10; D6: `guestProof` is link-account only; D10: guest order access needs its own plan; this is that plan)
+  - `docs/plans/archive/iam-me-guest-identity.md` (APPROVED D4–D10; D6: `guestProof` is link-account only; D10: guest order access needs its own plan; this is that plan)
   - `docs/requirements/MF01.md` (AF01, AF02, BR07, BR31, §8.4 identity)
   - `docs/architecture/business-service-api-recipe.md` §5, `.claude/rules/10`, `13`, `21`, `22`
   - Code: `apps/iam-service/src/persistence/redis/guest-identity.store.ts`, `application/users/guest-identity.service.ts`, `presentation/grpc/guest-identity.grpc.controller.ts`; Gateway `modules/iam/guest-identity/*`, `modules/iam/auth/guards/jwt-auth.guard.ts`, `common/grpc/verified-actor.ts`; `libs/common/src/utils/verified-actor.ts`; `libs/observability` (`ACTOR_TYPE.GUEST` exists)

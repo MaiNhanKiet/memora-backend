@@ -15,7 +15,7 @@
 | Domain / feature | `catalog` / `admin-catalog-management` |
 | HTTP owner | `apps/api-gateway` (`src/modules/catalog/`) |
 | Business / DB owner | `apps/commerce-service` (PostgreSQL schema `catalog`) |
-| File path trong repo | `docs/plans/active/commerce-catalog-admin.md` |
+| File path trong repo | `docs/plans/archive/commerce-catalog-admin.md` |
 | Plan status | `APPROVED` |
 | Approval decision | Đã phê duyệt phương án trọn gói 12 API Admin Catalog |
 | Approved API IDs | `CATAL-005`, `CATAL-006`, `CATAL-007`, `CATAL-008`, `CATAL-010`, `CATAL-011`, `CATAL-013`, `CATAL-014`, `CATAL-017`, `CATAL-018`, `CATAL-019`, `CATAL-020` |
@@ -81,7 +81,7 @@
 
 | Date | Step / Item | Status | Evidence | Checked by |
 | --- | --- | --- | --- | --- |
-| 2026-11-14 | Plan Created | `APPROVED` | `docs/plans/active/commerce-catalog-admin.md` | Antigravity AI |
+| 2026-11-14 | Plan Created | `APPROVED` | `docs/plans/archive/commerce-catalog-admin.md` | Antigravity AI |
 | 2026-11-14 | Plan Approved | `COMPLETED` | Phê duyệt bởi User theo Phương án A | User DuyPQ |
 | 2026-11-14 | Phase 1 (Proto & Contracts) | `COMPLETED` | `proto/commerce/v1/catalog.proto`, `libs/contracts/src/commerce/catalog.grpc.ts` | Antigravity AI |
 | 2026-11-14 | Phase 2 (Commerce Core) | `COMPLETED` | `CatalogRepository`, `CatalogService`, `CatalogMapper`, `CatalogGrpcController` | Antigravity AI |
