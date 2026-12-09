@@ -1,5 +1,6 @@
 import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 import { readP1PaymentTiming } from '../domain/p1-payment-time';
+import { resolveProductionWait } from '../domain/production-wait';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type {
   GetAdminOrderDetailsRequest,
@@ -18,6 +19,7 @@ import type {
 } from '@app/contracts';
 import {
   isFinalPaymentSatisfied,
+  isPaidForProductionLock,
   resolveOrderNextPayment,
   resolveOrderStageGates,
 } from './ordering-state';
@@ -89,6 +91,13 @@ export class GetOrderByIdUseCase {
     }
 
     const payments = await this.repository.findOrderPayments(order.id);
+    const nextPayment = resolveOrderNextPayment(order, payments);
+    const productionWait = resolveProductionWait({
+      paidForLock: isPaidForProductionLock(order, nextPayment),
+      attentionReason: order.paymentAttentionReason,
+      actionScheduled: order.paymentActionScheduled === true,
+      retryCount: order.paymentActionRetryCount ?? 0,
+    });
     return {
       ...mapOrderDetail(order),
       nextPayment:
@@ -97,8 +106,9 @@ export class GetOrderByIdUseCase {
           order.cancellationRequest.status,
         )
           ? undefined
-          : resolveOrderNextPayment(order, payments),
+          : nextPayment,
       finalPaymentSatisfied: isFinalPaymentSatisfied(order, payments),
+      ...(productionWait ? { productionWait } : {}),
     };
   }
 }

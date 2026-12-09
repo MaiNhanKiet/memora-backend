@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNumber, IsOptional, IsUrl, IsUUID, Min } from 'class-validator';
+import { IsNumber, IsOptional, IsUUID, Min } from 'class-validator';
+import { IsPaymentRedirectUrl } from '../../payments/payment-redirect-url';
 
 export class CreateClaimPaymentLinkBodyDto {
   @ApiProperty({
@@ -20,18 +21,19 @@ export class CreateClaimPaymentLinkBodyDto {
   expectedAmountDue?: number;
 
   @ApiPropertyOptional({
-    description: 'Client return URL on successful redirect',
+    description:
+      'Client return URL on successful redirect: an http(s) URL, or an app URI (for example memora://payment/result, no query or fragment) listed in MOBILE_REDIRECT_URIS. Any other scheme returns 400 PAYMENT_REDIRECT_URL_NOT_ALLOWED.',
     example: 'https://memora.vn/claims/claim-123/success',
   })
   @IsOptional()
-  @IsUrl({ require_tld: false })
+  @IsPaymentRedirectUrl()
   returnUrl?: string;
 
   @ApiPropertyOptional({
-    description: 'Client cancel URL on cancellation',
+    description: 'Client cancel URL on cancellation; same rule as returnUrl.',
     example: 'https://memora.vn/claims/claim-123/cancel',
   })
   @IsOptional()
-  @IsUrl({ require_tld: false })
+  @IsPaymentRedirectUrl()
   cancelUrl?: string;
 }

@@ -426,3 +426,35 @@ export function resolveOrderNextPayment(
       : undefined,
   };
 }
+
+/**
+ * The payment that triggers the Production Lock is fully credited and the lock is not created yet
+ * (the lock moves the order out of AWAITING_P1 / AWAITING_P2): All-NONE P1 or FP/SW P2. An order
+ * whose cancellation is being processed is not waiting for production.
+ */
+export function isPaidForProductionLock(
+  order: Pick<
+    OrderingDetailRecord,
+    'status' | 'ringItems' | 'cancellationRequest'
+  >,
+  nextPayment: OrderNextPayment | undefined,
+): boolean {
+  if (
+    order.cancellationRequest &&
+    ['PROCESSING', 'REFUND_PENDING'].includes(order.cancellationRequest.status)
+  )
+    return false;
+  if (!nextPayment || nextPayment.amountDue > 0 || nextPayment.paidAmount <= 0)
+    return false;
+  const hasPersonalization = order.ringItems.some(
+    ({ personalizationPackage }) => personalizationPackage !== 'NONE',
+  );
+  return (
+    (order.status === 'AWAITING_P1' &&
+      !hasPersonalization &&
+      nextPayment.stage === 'DEPOSIT_P1') ||
+    (order.status === 'AWAITING_P2' &&
+      hasPersonalization &&
+      nextPayment.stage === 'MILESTONE_P2')
+  );
+}

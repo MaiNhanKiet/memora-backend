@@ -183,6 +183,10 @@ export interface OrderingDetailRecord {
   readonly cancelledAt?: Date;
   readonly cancellationReason?: string;
   readonly paymentAttentionReason?: string;
+  /** True while the payment action worker has a run scheduled (orders.payment_action_run_at). */
+  readonly paymentActionScheduled?: boolean;
+  /** orders.payment_action_retry_count. */
+  readonly paymentActionRetryCount?: number;
   readonly currentQuoteId?: string;
   readonly currentQuote?: OrderingQuoteSummaryRecord;
   readonly ringItems: readonly OrderingRingItemRecord[];
@@ -460,6 +464,27 @@ export interface OrderingRepository {
     changeReason?: string;
     createdAt: Date;
     /** Revision of the content after the write (size, memory, reason and stones). */
+    revision: string;
+  }>;
+  /**
+   * Sets only memory_enabled of the current version `versionId` of `orderId`, whatever its status.
+   * Under the order and version row locks the order must still be in `allowedOrderStatuses` with
+   * no ACTIVE Final Confirmation (409 MEMORY_CHANGE_LOCKED) and the version still current (409).
+   */
+  updateCurrentRingItemVersionMemory(input: {
+    orderId: string;
+    versionId: string;
+    memoryEnabled: boolean;
+    allowedOrderStatuses: readonly string[];
+    expectedRevision?: string;
+  }): Promise<{
+    id: string;
+    versionNo: number;
+    status: string;
+    targetSize: number;
+    memoryEnabled: boolean;
+    changeReason?: string;
+    createdAt: Date;
     revision: string;
   }>;
   listOrderQuotes(

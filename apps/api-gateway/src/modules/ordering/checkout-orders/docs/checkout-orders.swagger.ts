@@ -169,7 +169,7 @@ export function ApiListRingItemVersionsDocs() {
     ApiOperation({
       summary: '[ORDER-008] List Design Iteration Versions for a Ring Item',
       description:
-        'Returns version history (V1, V2, V3...) with status, revisionKind (INITIAL | CUSTOMER_EDIT | MANAGER_REQUESTED), submittedAt, customerConfirmedAt and parentVersionId, plus designEdit (quota 1, which buttons are allowed) for FINGERPRINT/SOUNDWAVE items. designEdit is absent for NONE items.',
+        'Returns version history (V1, V2, V3...) oldest first. Each version carries id, versionNo, status, isCurrent (true only for the current version), memoryEnabled (always true or false), revision, revisionKind (INITIAL | CUSTOMER_EDIT | MANAGER_REQUESTED), submittedAt, customerConfirmedAt and parentVersionId, plus designEdit (quota 1, which buttons are allowed) for FINGERPRINT/SOUNDWAVE items. designEdit is absent for NONE items.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiParam({
@@ -193,7 +193,7 @@ export function ApiUpdateCurrentRingItemVersionDocs() {
     ApiOperation({
       summary: '[ORDER-009] Customer updates current version draft specs',
       description:
-        'Allows customer to adjust target size, change reason or memory flag while current version is in DRAFT. gemstoneSelections may swap the option of existing ordinary stone slots (same slot and group, no stock check, certified stones untouched, 400 otherwise).',
+        'Allows customer to adjust target size, change reason or memory flag while current version is in DRAFT. gemstoneSelections may swap the option of existing ordinary stone slots (same slot and group, no stock check, certified stones untouched, 400 otherwise). memoryEnabled false is applied, and targetSize 0 returns 400 (neither is ignored). memoryEnabled sent alone changes only the Digital Memory flag of the current FINGERPRINT/SOUNDWAVE version in any version status until the Final Confirmation: no new version, the customer edit quota is not used and the price does not change. The response keeps the wire names (versionId, versionNo, updatedAt).',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiParam({
@@ -207,12 +207,13 @@ export function ApiUpdateCurrentRingItemVersionDocs() {
     }),
     ApiResponse({
       status: 400,
-      description: 'Version is locked or already approved',
+      description:
+        'Version is not DRAFT for a size, reason or stone change; targetSize is not greater than 0; or memoryEnabled true on a NONE ring item',
     }),
     ApiResponse({
       status: 409,
       description:
-        'VERSION_CHANGED:<currentVersionId> when expectedVersionId is not the current version; VERSION_CONTENT_CHANGED:<currentRevision> when expectedRevision no longer matches the version content; or the version is no longer editable.',
+        'VERSION_CHANGED:<currentVersionId> when expectedVersionId is not the current version; VERSION_CONTENT_CHANGED:<currentRevision> when expectedRevision no longer matches the version content; MEMORY_CHANGE_LOCKED when a memory-only change comes after the Final Confirmation; or the version is no longer editable.',
     }),
     unauthorized,
     forbidden('Caller does not own this order item'),

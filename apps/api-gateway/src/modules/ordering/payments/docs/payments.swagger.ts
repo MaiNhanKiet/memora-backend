@@ -54,7 +54,7 @@ export function ApiCreateOrderPaymentLink() {
     ApiResponse({
       status: 400,
       description:
-        'Missing or invalid expectedQuoteId, or no payment is due for the stage',
+        'Missing or invalid expectedQuoteId, or no payment is due for the stage; message PAYMENT_REDIRECT_URL_NOT_ALLOWED when returnUrl or cancelUrl uses an app scheme not listed in MOBILE_REDIRECT_URIS',
     }),
     ApiResponse({
       status: 409,

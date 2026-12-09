@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AllowGuest } from '@app/common';
 import { RequirePermissions } from '@app/auth';
@@ -19,6 +20,7 @@ import {
   toVerifiedActor,
 } from '../../../../common/grpc/verified-actor';
 import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
+import { assertPaymentRedirectUrlsAllowed } from '../../payments/payment-redirect-url';
 import {
   AcceptServiceQuoteResponseDto,
   CreateClaimPaymentLinkBodyDto,
@@ -55,7 +57,10 @@ import {
 @ApiTags('commerce-claims')
 @Controller('claims')
 export class ClaimQuotesController {
-  constructor(private readonly orderingGrpcClient: OrderingGrpcClient) {}
+  constructor(
+    private readonly orderingGrpcClient: OrderingGrpcClient,
+    private readonly config: ConfigService,
+  ) {}
 
   // ---------------------------------------------------------------------------
   // [ORDER-024] View service quotes for a claim
@@ -105,6 +110,10 @@ export class ClaimQuotesController {
     @CurrentUser() principal: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
   ): Promise<PaymentLinkResponseDto> {
+    assertPaymentRedirectUrlsAllowed(
+      body,
+      this.config.get<string[]>('apiGateway.mobileRedirectUris') ?? [],
+    );
     const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingGrpcClient.createClaimPaymentLink(
       toCreateClaimPaymentLinkGrpcRequest(claimId, body, actor),
