@@ -7,8 +7,11 @@ import "common/v1/actor.proto";
 // All clients use the Experience internal gRPC secret.
 service PlatformNotificationService {
   rpc AnnounceDeliveryTrip (AnnounceDeliveryTripRequest) returns (AnnounceDeliveryTripResponse);
+  // In-app notice to the shipper after Operations changed a trip or delivery assigned to them.
+  rpc AnnounceShipperDeliveryChange (AnnounceShipperDeliveryChangeRequest) returns (AnnounceDeliveryTripResponse);
   rpc ListOwnNotifications (ListOwnNotificationsRequest) returns (ListOwnNotificationsResponse);
   rpc MarkOwnNotificationRead (MarkOwnNotificationReadRequest) returns (InAppNotification);
+  rpc MarkAllOwnNotificationsRead (MarkAllOwnNotificationsReadRequest) returns (MarkAllOwnNotificationsReadResponse);
   rpc EnqueueNotification (EnqueueNotificationRequest) returns (EnqueueNotificationResponse);
   rpc GetNotificationDeliveryStatus (GetNotificationDeliveryStatusRequest) returns (NotificationDeliveryStatus);
 }
@@ -21,15 +24,40 @@ message AnnounceDeliveryTripRequest {
 
 message AnnounceDeliveryTripResponse { string notification_id = 1; }
 
+message AnnounceShipperDeliveryChangeRequest {
+  // DELIVERY_RESCHEDULED (the published trip was cancelled; its stops will be replanned)
+  // or DELIVERY_ASSIGNMENT_REVOKED (a delivery was removed from the shipper's trip and unassigned).
+  string change_type = 1;
+  string shipper_user_id = 2;
+  string trip_id = 3;
+  // Trip date, YYYY-MM-DD.
+  string date = 4;
+  // Required for DELIVERY_ASSIGNMENT_REVOKED.
+  optional string delivery_id = 5;
+}
+
 message ListOwnNotificationsRequest {
   memora.common.v1.VerifiedActor actor = 1;
   uint32 page = 2;
   uint32 limit = 3;
+  // True: only notifications not read yet.
+  bool unread_only = 4;
 }
 
 message ListOwnNotificationsResponse {
   repeated InAppNotification items = 1;
   uint32 total = 2;
+  // All unread notifications of the actor, whatever the filter and page.
+  uint32 unread_count = 3;
+}
+
+message MarkAllOwnNotificationsReadRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+}
+
+message MarkAllOwnNotificationsReadResponse {
+  // Notifications that changed from unread to read by this call (0 on a repeat).
+  uint32 marked_count = 1;
 }
 
 message MarkOwnNotificationReadRequest {

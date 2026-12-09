@@ -1464,6 +1464,22 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
         updated_at: now,
       },
     });
+    // Q09: the shipper sees the stop leave their closed trip (sent after commit).
+    await tx.fulfillment_events.createMany({
+      data: {
+        order_id: delivery.order_id,
+        delivery_id: delivery.id,
+        event_type: 'SHIPPER_ASSIGNMENT_REVOKED',
+        dedupe_key: `SHIPPER_ASSIGNMENT_REVOKED:${trip.id}:${delivery.id}`,
+        due_at: now,
+        payload_json: {
+          tripId: trip.id,
+          shipperUserId: trip.shipper_user_id,
+          tripDate: trip.trip_date.toISOString().slice(0, 10),
+        },
+      },
+      skipDuplicates: true,
+    });
     if (chooseNewDate) {
       await tx.appointments.updateMany({
         where: {
@@ -1875,6 +1891,22 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
         },
         include: TRIP_INCLUDE,
       });
+      // Q09: a shipper only knows a published trip (Q05); its stops go back to planning.
+      if (trip.status === 'PUBLISHED' && deliveries[0])
+        await tx.fulfillment_events.createMany({
+          data: {
+            order_id: deliveries[0].order_id,
+            event_type: 'SHIPPER_DELIVERY_RESCHEDULED',
+            dedupe_key: 'SHIPPER_DELIVERY_RESCHEDULED:' + trip.id,
+            due_at: now,
+            payload_json: {
+              tripId: trip.id,
+              shipperUserId: trip.shipper_user_id,
+              tripDate: trip.trip_date.toISOString().slice(0, 10),
+            },
+          },
+          skipDuplicates: true,
+        });
       if (deliveries[0])
         await tx.fulfillment_events.create({
           data: {

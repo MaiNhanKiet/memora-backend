@@ -2,23 +2,27 @@ import {
   Controller,
   Get,
   Header,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
+import { SuccessResponse, toPaginationMeta } from '@app/common';
 import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
-import { PaginationQueryDto } from '../../../../common/dto/pagination-query.dto';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
-import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
 import { NotificationGrpcClient } from '../../clients/notification-grpc.client';
 import {
   ApiListOwnNotifications,
+  ApiMarkAllOwnNotificationsRead,
   ApiMarkOwnNotificationRead,
 } from '../docs/notifications.swagger';
+import { ListOwnNotificationsQueryDto } from '../dto/notification.dto';
 
 @ApiTags('notifications')
 @RequirePermissions(PERMISSIONS.DELIVERY_ACCEPT)
@@ -31,18 +35,31 @@ export class NotificationsController {
   @ApiListOwnNotifications()
   async list(
     @CurrentUser() user: AuthenticatedPrincipal,
-    @Query() query: PaginationQueryDto,
+    @Query() query: ListOwnNotificationsQueryDto,
   ) {
     const { page, limit } = query;
-    const { items, total } = await this.notifications.list({
+    // proto3 leaves zero counts off the wire.
+    const { items, total, unreadCount } = await this.notifications.list({
       actor: toVerifiedActor(user),
       page,
       limit,
+      unreadOnly: query.unread === true,
     });
-    return toPaginatedSuccessResponse({
-      data: items ?? [],
-      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    const meta = {
+      ...toPaginationMeta({ page, limit, total: total ?? 0 }),
+      unreadCount: unreadCount ?? 0,
+    };
+    return new SuccessResponse(items ?? [], { meta });
+  }
+
+  @Post('read-all')
+  @HttpCode(HttpStatus.OK)
+  @ApiMarkAllOwnNotificationsRead()
+  async markAllRead(@CurrentUser() user: AuthenticatedPrincipal) {
+    const { markedCount } = await this.notifications.markAllRead({
+      actor: toVerifiedActor(user),
     });
+    return { markedCount: markedCount ?? 0 };
   }
 
   @Patch(':notificationId/read')
