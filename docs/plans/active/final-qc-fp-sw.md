@@ -11,21 +11,23 @@
 
 ## 1. Những chỗ còn chặn (rà ở `dev@fa2fb9e`)
 
-| # | Vị trí | Chặn gì | Gỡ đi là đủ? |
-|---|---|---|---|
-| A | `operations/.../final-qc/application/final-qc.use-cases.ts` `getLockedOrder` | Ghi Final QC (cả PASS lẫn FAIL), tải ảnh bằng chứng, REWORK, REMAKE, SCRAP | Đủ cho đường PASS. Phía sau (proof → `markReady` → P3 → nhận hoặc giao → `complete`) không còn kiểm All-NONE. Riêng đơn giao hàng: đường FAIL hiện cũng bị chặn ngay cả với đơn All-NONE. |
-| B | `operations/.../work-order-execution.use-cases.ts:53-69` | Bắt đầu Work Order sửa (làm lại hoặc làm mới) | Cần gỡ, nhưng còn vướng E–G. |
-| C | `commerce/.../prisma-inventory.repository.ts:349-386` | Cấp vật tư để làm mới sau khi huỷ nhẫn | Chỉ nhận đơn PICKUP và nhẫn NONE. |
-| D | Cùng file, `:1046-1083` (`writeOffProductionMaterials`) | Ghi xuất huỷ vật tư khi Final QC chọn SCRAP | Chỉ nhận đơn PICKUP, và nhẫn NONE (trừ claim). |
-| E | `operations/.../prisma-work-order.repository.ts:624-634` (`prepareRemake`) | Mọi lần REMAKE | Chặn mọi tuyến có bước LASER hoặc ENGRAV. Gỡ thôi không đủ: cần dựng lại gói khắc đã khoá cùng checksum SVG, laser binding và bước `LASER_ENGRAVE`. Có thể theo mẫu remake của claim (`:519-533`). |
-| F | `prisma-final-qc.repository.ts` `eligibleSteps` | REWORK sau khi FAIL | Không cho làm lại bước khắc laser. |
-| G | `prisma-final-qc.repository.ts:1748, 1896` | Làm mới hoặc huỷ nhẫn trong lúc phục hồi sau sự cố bàn giao | Luôn từ chối; không riêng cho FP/SW. |
+| #   | Vị trí                                                                       | Chặn gì                                                                    | Gỡ đi là đủ?                                                                                                                                                                                       |
+| --- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A   | `operations/.../final-qc/application/final-qc.use-cases.ts` `getLockedOrder` | Ghi Final QC (cả PASS lẫn FAIL), tải ảnh bằng chứng, REWORK, REMAKE, SCRAP | Đủ cho đường PASS. Phía sau (proof → `markReady` → P3 → nhận hoặc giao → `complete`) không còn kiểm All-NONE. Riêng đơn giao hàng: đường FAIL hiện cũng bị chặn ngay cả với đơn All-NONE.          |
+| B   | `operations/.../work-order-execution.use-cases.ts:53-69`                     | Bắt đầu Work Order sửa (làm lại hoặc làm mới)                              | Cần gỡ, nhưng còn vướng E–G.                                                                                                                                                                       |
+| C   | `commerce/.../prisma-inventory.repository.ts:349-386`                        | Cấp vật tư để làm mới sau khi huỷ nhẫn                                     | Chỉ nhận đơn PICKUP và nhẫn NONE.                                                                                                                                                                  |
+| D   | Cùng file, `:1046-1083` (`writeOffProductionMaterials`)                      | Ghi xuất huỷ vật tư khi Final QC chọn SCRAP                                | Chỉ nhận đơn PICKUP, và nhẫn NONE (trừ claim).                                                                                                                                                     |
+| E   | `operations/.../prisma-work-order.repository.ts:624-634` (`prepareRemake`)   | Mọi lần REMAKE                                                             | Chặn mọi tuyến có bước LASER hoặc ENGRAV. Gỡ thôi không đủ: cần dựng lại gói khắc đã khoá cùng checksum SVG, laser binding và bước `LASER_ENGRAVE`. Có thể theo mẫu remake của claim (`:519-533`). |
+| F   | `prisma-final-qc.repository.ts` `eligibleSteps`                              | REWORK sau khi FAIL                                                        | Không cho làm lại bước khắc laser.                                                                                                                                                                 |
+| G   | `prisma-final-qc.repository.ts:1748, 1896`                                   | Làm mới hoặc huỷ nhẫn trong lúc phục hồi sau sự cố bàn giao                | Luôn từ chối; không riêng cho FP/SW.                                                                                                                                                               |
 
 **Còn thiếu ở Final QC cho nhẫn có khắc:**
+
 - Checklist chỉ có `design`, `gemstone`, `size`, `finishing`, `safety`; chưa có mục kiểm phần khắc.
 - Hàng đợi QC và bằng chứng (proof) không kèm artwork đã khoá, cũng không kèm kết quả chạy laser.
 
 **Phía sau đã sẵn sàng cho FP/SW:**
+
 - Hoá đơn, P3, nhận tại Store hoặc giao hàng, `complete`.
 - Kích hoạt Memory và gói bảo dưỡng sau bàn giao.
 - Bảo hành.
@@ -58,18 +60,19 @@
 
 ## 4. Quyết định đã chốt (09/12)
 
-| # | Chủ đề | Quyết định |
-|---|---|---|
-| F1 | Kiểm phần khắc | Thêm mục `engraving` vào checklist: bắt buộc với nhẫn FP/SW, không áp dụng với nhẫn NONE. Hàng đợi và chi tiết QC trả artwork đã khoá (URL ký) cùng kết quả chạy laser (độ sâu, trạng thái). PASS không bắt chụp ảnh. |
-| F2 | Lỗi khắc | Chỉ làm mới: dùng phôi mới, khắc lại từ đúng artwork đã khoá, cần uỷ quyền laser mới, AR target được tạo lại. REWORK chỉ áp dụng cho các bước không khắc (giữ cách `eligibleSteps` đang loại bước LASER và ENGRAV). |
-| F3 | Huỷ nhẫn FP/SW | Cho phép. Ghi xuất huỷ phôi và đá như nhẫn NONE. Dữ liệu vân tay, sóng âm và artwork đã khoá giữ nguyên để làm mới. |
-| F4 | Đơn giao hàng | Mở đường FAIL (REWORK, REMAKE, SCRAP) như đơn nhận tại Store. |
-| F5 | Đơn có cả NONE lẫn FP/SW | Xét từng nhẫn theo loại của nó. Đơn lên `READY_FOR_HANDOVER` khi mọi nhẫn đã PASS. |
-| F6 | Phục hồi sau sự cố bàn giao | Giữ nguyên. Lỗi khắc phát hiện lúc bàn giao đi qua claim hậu mãi, nơi đã có remake kèm khắc lại. |
-| F7 | Triển khai | Làm P1 và P2, rồi merge vào `dev`. Release khi Kiệt yêu cầu. |
+| #   | Chủ đề                      | Quyết định                                                                                                                                                                                                            |
+| --- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1  | Kiểm phần khắc              | Thêm mục `engraving` vào checklist: bắt buộc với nhẫn FP/SW, không áp dụng với nhẫn NONE. Hàng đợi và chi tiết QC trả artwork đã khoá (URL ký) cùng kết quả chạy laser (độ sâu, trạng thái). PASS không bắt chụp ảnh. |
+| F2  | Lỗi khắc                    | Chỉ làm mới: dùng phôi mới, khắc lại từ đúng artwork đã khoá, cần uỷ quyền laser mới, AR target được tạo lại. REWORK chỉ áp dụng cho các bước không khắc (giữ cách `eligibleSteps` đang loại bước LASER và ENGRAV).   |
+| F3  | Huỷ nhẫn FP/SW              | Cho phép. Ghi xuất huỷ phôi và đá như nhẫn NONE. Dữ liệu vân tay, sóng âm và artwork đã khoá giữ nguyên để làm mới.                                                                                                   |
+| F4  | Đơn giao hàng               | Mở đường FAIL (REWORK, REMAKE, SCRAP) như đơn nhận tại Store.                                                                                                                                                         |
+| F5  | Đơn có cả NONE lẫn FP/SW    | Xét từng nhẫn theo loại của nó. Đơn lên `READY_FOR_HANDOVER` khi mọi nhẫn đã PASS.                                                                                                                                    |
+| F6  | Phục hồi sau sự cố bàn giao | Giữ nguyên. Lỗi khắc phát hiện lúc bàn giao đi qua claim hậu mãi, nơi đã có remake kèm khắc lại.                                                                                                                      |
+| F7  | Triển khai                  | Làm P1 và P2, rồi merge vào `dev`. Release khi Kiệt yêu cầu.                                                                                                                                                          |
 
 ## Nhật ký
 
-| Ngày | Phần | Kết quả |
-|---|---|---|
-| 09/12 | Rà soát | Đã tìm ra các chỗ chặn A–G. Không có test nào đang khoá hành vi "chỉ All-NONE". |
+| Ngày  | Phần           | Kết quả                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 09/12 | Rà soát        | Đã tìm ra các chỗ chặn A–G. Không có test nào đang khoá hành vi "chỉ All-NONE".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 09/12 | P1 + P2 (code) | Gỡ A–F: Final QC và Work Order sửa nhận mọi đơn PICKUP/DELIVERY (G và phục hồi bàn giao giữ nguyên). Checklist thêm `engraving`: nhẫn FP/SW bắt buộc (`400 FINAL_QC_ENGRAVING_REQUIRED`), nhẫn NONE và QC claim không được gửi (`400 FINAL_QC_ENGRAVING_NOT_APPLICABLE`), PASS không cần ảnh. Hàng đợi QC và `GET attempts/:attemptId/qc` trả `engraving` (URL SVG ký 300 giây) và `laserExecution`. REWORK khi lỗi khắc trả `409 FINAL_QC_ENGRAVING_REMAKE_ONLY`. REMAKE nhẫn FP/SW giữ bước `LASER_ENGRAVE` trên đúng package đã khoá (kiểm lại checksum SVG và laser profile, cần uỷ quyền laser mới), xong thì dựng lại AR target. Commerce: ghi xuất huỷ và cấp vật tư làm mới sau huỷ nhận nhẫn FP/SW và đơn DELIVERY. Proto chỉ thêm trường. tsc 3 app, eslint, proto:check, jest (27 test tạm, đã xoá) đều qua; chưa chạy E2E với DB. |
