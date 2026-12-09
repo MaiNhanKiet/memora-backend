@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import type {
+  DeliveryCustodyResponse,
   DeliveryTripStopSummary,
   DeliveryTripSummary,
   IncidentResolutionPreview,
@@ -58,7 +59,12 @@ import type {
   SetDraftTripManifest,
   ShipperDashboardQuery,
 } from '../application/delivery-trip.repository';
+import { REQUEST_ID_IN_USE } from '../application/delivery-trip.repository';
 import { listAssignedDeliveries } from './prisma-delivery.repository';
+import {
+  readShipperDelivery,
+  readStopProgress,
+} from './shipper-delivery-queries';
 
 export const INCIDENT_SCOPE_CHANGED = 'INCIDENT_SCOPE_CHANGED';
 
@@ -129,6 +135,35 @@ function jsonObject(
     : undefined;
 }
 
+/** M7 R2: the response a custody request stored with its dedupe event, when it has one. */
+function storedCustodyResponse(
+  saved: Prisma.JsonObject,
+): DeliveryCustodyResponse | undefined {
+  const response = jsonObject(saved.response);
+  if (
+    typeof response?.deliveryId !== 'string' ||
+    typeof response.status !== 'string' ||
+    typeof response.recordedAt !== 'string'
+  )
+    return undefined;
+  return {
+    deliveryId: response.deliveryId,
+    status: response.status,
+    recordedAt: response.recordedAt,
+    ...(typeof response.exceptionId === 'string' && {
+      exceptionId: response.exceptionId,
+    }),
+    ...(typeof response.recoveryId === 'string' && {
+      recoveryId: response.recoveryId,
+    }),
+    ...(Array.isArray(response.productionExceptionIds) && {
+      productionExceptionIds: response.productionExceptionIds.filter(
+        (id): id is string => typeof id === 'string',
+      ),
+    }),
+  };
+}
+
 function vietnamDay(value: Date) {
   return new Date(value.getTime() + 7 * 60 * 60_000).toISOString().slice(0, 10);
 }
@@ -183,6 +218,12 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
             })
           : [];
         const byId = new Map(stopDeliveries.map((row) => [row.id, row]));
+        const progress = await readStopProgress(
+          tx,
+          trips.flatMap(({ tripId, stops }) =>
+            (stops ?? []).map(({ deliveryId }) => ({ deliveryId, tripId })),
+          ),
+        );
         const deliveries = await listAssignedDeliveries(
           tx,
           input.shipperId,
@@ -201,11 +242,25 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
                     orderId: delivery.order_id,
                     attemptNo: delivery.attempt_no,
                     status: delivery.status,
+                    ...progress.get(`${trip.tripId}:${stop.deliveryId}`),
                   }
                 : stop;
             }),
           })),
         };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  async getShipperDelivery(deliveryId: string, shipperId: string) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        // First statement: fixes the snapshot; now() is the transaction start time.
+        const [{ now }] = await tx.$queryRaw<
+          { now: Date }[]
+        >`SELECT now() AS now`;
+        return readShipperDelivery(tx, deliveryId, shipperId, now);
       },
       { isolationLevel: 'RepeatableRead' },
     );
@@ -693,14 +748,14 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
           Array.isArray(saved) ||
           Object.entries(proof).some(([key, value]) => saved[key] !== value)
         )
-          throw new ConflictException(
-            'The same custody request has different data',
-          );
-        return {
-          deliveryId: input.deliveryId,
-          status: transition.to,
-          recordedAt: existing.created_at.toISOString(),
-        };
+          throw new ConflictException(REQUEST_ID_IN_USE);
+        return (
+          storedCustodyResponse(saved) ?? {
+            deliveryId: input.deliveryId,
+            status: transition.to,
+            recordedAt: existing.created_at.toISOString(),
+          }
+        );
       }
       const sealMatches =
         input.sealCode === stop.seal_code ||
@@ -740,6 +795,11 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
       )
         throw new ConflictException('The package was already scanned');
       const now = new Date();
+      const response = {
+        deliveryId: input.deliveryId,
+        status: transition.to,
+        recordedAt: now.toISOString(),
+      };
       if (input.action !== 'STAFF_RECEIVE')
         await tx.deliveries.update({
           where: { id: stop.delivery_id },
@@ -751,7 +811,12 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
           delivery_id: stop.delivery_id,
           event_type: input.action,
           dedupe_key: dedupeKey,
-          payload_json: { ...proof, expectedSealCode: stop.seal_code },
+          // M7 R2: the response is kept so a retry with this requestId returns it unchanged.
+          payload_json: {
+            ...proof,
+            expectedSealCode: stop.seal_code,
+            response,
+          },
           created_at: now,
           processed_at: now,
         },
@@ -812,11 +877,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
           });
         }
       }
-      return {
-        deliveryId: input.deliveryId,
-        status: transition.to,
-        recordedAt: now.toISOString(),
-      };
+      return response;
     });
   }
 
@@ -935,20 +996,22 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
           ([key, value]) => key !== 'evidence' && saved[key] !== value,
         )
       )
-        throw new ConflictException(
-          'The same custody request has different data',
-        );
-      return {
-        deliveryId: input.deliveryId,
-        status: 'DISPATCH_EXCEPTION_RECORDED',
-        recordedAt: existing.created_at.toISOString(),
-        exceptionId: existing.id,
-        recoveryId:
-          typeof saved.recoveryId === 'string' ? saved.recoveryId : undefined,
-        productionExceptionIds: Array.isArray(saved.productionExceptionIds)
-          ? saved.productionExceptionIds.filter((id) => typeof id === 'string')
-          : undefined,
-      };
+        throw new ConflictException(REQUEST_ID_IN_USE);
+      return (
+        storedCustodyResponse(saved) ?? {
+          deliveryId: input.deliveryId,
+          status: 'DISPATCH_EXCEPTION_RECORDED',
+          recordedAt: existing.created_at.toISOString(),
+          exceptionId: existing.id,
+          recoveryId:
+            typeof saved.recoveryId === 'string' ? saved.recoveryId : undefined,
+          productionExceptionIds: Array.isArray(saved.productionExceptionIds)
+            ? saved.productionExceptionIds.filter(
+                (id) => typeof id === 'string',
+              )
+            : undefined,
+        }
+      );
     }
     const allowedStatuses =
       input.reporterScope === 'SHIPPER'
@@ -977,14 +1040,22 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
     const recovery = isRingIssue
       ? await this.openHandoverRecovery(tx, stop, input, reportId, now)
       : undefined;
-    const saved = await tx.fulfillment_events.create({
+    const response = {
+      deliveryId: input.deliveryId,
+      status: 'DISPATCH_EXCEPTION_RECORDED',
+      recordedAt: now.toISOString(),
+      exceptionId: reportId,
+      ...recovery,
+    };
+    await tx.fulfillment_events.create({
       data: {
         order_id: stop.delivery.order_id,
         delivery_id: stop.delivery_id,
         id: reportId,
         event_type: 'DISPATCH_EXCEPTION',
         dedupe_key: dedupeKey,
-        payload_json: { ...proof, ...recovery },
+        // M7 R2: the response is kept so a retry with this requestId returns it unchanged.
+        payload_json: { ...proof, ...recovery, response },
         created_at: now,
         ...(stop.delivery.status === 'RETURNED_TO_STORE' && {
           processed_at: now,
@@ -992,13 +1063,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
       },
     });
     await this.revokeDeliverySessions(tx, [stop.delivery.handover_session_id]);
-    return {
-      deliveryId: input.deliveryId,
-      status: 'DISPATCH_EXCEPTION_RECORDED',
-      recordedAt: now.toISOString(),
-      exceptionId: saved.id,
-      ...recovery,
-    };
+    return response;
   }
 
   private async openHandoverRecovery(
@@ -1056,10 +1121,14 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
           saved.expectedRevision !== input.expectedRevision ||
           saved.actorId !== input.actorId
         )
-          throw new ConflictException(
-            'The same trip action has different data',
-          );
-        return toSummary(trip);
+          throw new ConflictException(REQUEST_ID_IN_USE);
+        // M7 R2: the current trip, stamped with when this request was first applied.
+        return {
+          ...toSummary(trip),
+          appliedAt: (
+            existing.processed_at ?? existing.created_at
+          ).toISOString(),
+        };
       }
       if (
         !trip.stops.length ||
@@ -1170,7 +1239,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
           },
         },
       });
-      return summary;
+      return { ...summary, appliedAt: now.toISOString() };
     });
   }
 

@@ -352,6 +352,53 @@ export class CompleteProductionStepDto {
   note?: string;
 }
 
+export class ProductionLaserAuthorizationDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Send it as authorizationId when recording the laser result',
+  })
+  authorizationId!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+}
+
+export class ProductionStepLaserExecutionDto {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'Equals the authorizationId it was recorded with; for a run that is not SUCCESS it is also the incident exceptionId',
+  })
+  executionId!: string;
+
+  @ApiProperty({ enum: ['SUCCESS', 'FAILED', 'ABORTED'] })
+  result!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  executedAt!: string;
+
+  @ApiPropertyOptional({ example: 0.15 })
+  measuredDepthMm?: number;
+
+  @ApiPropertyOptional()
+  depthMeasurementMethod?: string;
+}
+
+export class ProductionStepLaserDto {
+  @ApiPropertyOptional({
+    type: ProductionLaserAuthorizationDto,
+    description:
+      "The signed-in jeweler's own unexpired laser authorization; absent when there is none, it expired, the step is completed, or it belongs to another jeweler",
+  })
+  activeAuthorization?: ProductionLaserAuthorizationDto;
+
+  @ApiProperty({
+    type: [ProductionStepLaserExecutionDto],
+    description: 'Every recorded run of this step, oldest first',
+  })
+  executions!: ProductionStepLaserExecutionDto[];
+}
+
 export class ProductionStepDto {
   @ApiPropertyOptional()
   instructions?: string;
@@ -376,6 +423,38 @@ export class ProductionStepDto {
 
   @ApiPropertyOptional({ format: 'uuid' })
   activeIncidentId?: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'When the step was completed. Assigned (jeweler) detail only; absent while the step is open',
+  })
+  completedAt?: string;
+
+  @ApiPropertyOptional({
+    example: 'SUCCESS',
+    description: 'Recorded step result. Assigned (jeweler) detail only',
+  })
+  result?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Note sent with the step completion (laser step: the evidence). Assigned (jeweler) detail only',
+  })
+  note?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Present only when the signed-in jeweler completed the step; omitted when someone else did. Assigned (jeweler) detail only',
+  })
+  completedByUserId?: string;
+
+  @ApiPropertyOptional({
+    type: ProductionStepLaserDto,
+    description: 'LASER_ENGRAVE step of the assigned (jeweler) detail only',
+  })
+  laser?: ProductionStepLaserDto;
 }
 
 export class ProductionGemstoneDto {

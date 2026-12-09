@@ -38,7 +38,7 @@ const ASSIGNMENT = {
   ...SUMMARY,
   assigned_at: true,
 } as const satisfies Prisma.deliveriesSelect;
-const DETAILS = {
+export const DELIVERY_DETAILS = {
   ...SUMMARY,
   recipient_name: true,
   recipient_phone: true,
@@ -123,8 +123,8 @@ function readBooking(raw: Prisma.JsonValue) {
   };
 }
 
-function toDelivery(
-  row: Prisma.deliveriesGetPayload<{ select: typeof DETAILS }>,
+export function toDelivery(
+  row: Prisma.deliveriesGetPayload<{ select: typeof DELIVERY_DETAILS }>,
 ): AssignedDelivery {
   return {
     summary: toSummary(row),
@@ -150,7 +150,7 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
   async findFirstForOrder(orderId: string) {
     const row = await this.prisma.deliveries.findFirst({
       where: { ...FIRST_SALE_DELIVERY, order_id: orderId },
-      select: DETAILS,
+      select: DELIVERY_DETAILS,
     });
     return row ? toDelivery(row) : undefined;
   }
@@ -215,7 +215,7 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
       `;
       const row = await tx.deliveries.findFirstOrThrow({
         where: { ...FIRST_SALE_DELIVERY, order_id: orderId },
-        select: DETAILS,
+        select: DELIVERY_DETAILS,
       });
       return { delivery: toDelivery(row), created: Boolean(inserted) };
     });
@@ -501,7 +501,7 @@ export async function listAssignedDeliveries(
       ],
       assigned_delivery_staff_id: staffId,
     },
-    select: DETAILS,
+    select: DELIVERY_DETAILS,
     orderBy: SORT,
   });
   return rows.map(toDelivery);

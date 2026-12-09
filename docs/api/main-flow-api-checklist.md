@@ -862,6 +862,13 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
+### Thay đổi hợp đồng ngày 09/12 (khuya) · M7 đọc lại sau thao tác ghi (kế hoạch `docs/plans/active/mobile-recovery-readback.md`)
+
+- **Mã lỗi thống nhất:** gửi lại cùng `requestId` (hoặc `authorizationId` của laser) mà dữ liệu khác trả `409 REQUEST_ID_IN_USE` cho: báo sự cố WO, ghi kết quả laser, quét kiện (`/dispatch`), trip action của shipper, xác minh QR, hoàn tất giao, giao hụt. Hoàn tất công đoạn trả `409 STEP_ALREADY_COMPLETED` hoặc `STEP_COMPLETION_PENDING`.
+- **Gửi lại trả kết quả gốc:** quét kiện giữ `exceptionId`, `recoveryId`, `productionExceptionIds`; hoàn tất giao so cả `actualRecipientName`, `actualRecipientRelation`; trip action thêm `appliedAt` của lần ghi đầu.
+- **`GET /fulfillment/deliveries/{deliveryId}`** (`DELIVERY_ACCEPT`, chỉ shipper đang được giao, ngoài phạm vi 404, `no-store`): `delivery`, `custody` (đã quét, lúc nào, tình trạng), `handoverSession` (`status` gồm `EXPIRED`, `verifiedAt`, `expiresAt`), `handover` (`handoverRecordId`, người nhận), `failure`, `appliedRequests[] { action, requestId, appliedAt }`. Dashboard stop thêm `scanned`, `sessionVerified`, `hasHandoverRecord`.
+- **Chi tiết WO của thợ:** `steps[]` thêm `completedAt`, `result`, `note`, `completedByUserId` (chỉ khi là người gọi); bước laser thêm `laser { activeAuthorization?, executions[] }`.
+
 ### Thay đổi hợp đồng ngày 09/12 (khuya) · Tech Lead Mobile (trên `dev`, chưa release, kế hoạch `docs/plans/active/mobile-techlead-open-issues.md`)
 
 - **D-R1, `GET /fulfillment/deliveries/assigned`:** đọc trong một snapshot, thêm `asOf`. Trip thêm `publishedAt`, `startedAt`, `closedAt`; stop thêm `orderId`, `attemptNo`, `status` (gồm điểm đã giao hoặc đã hoàn). Shipper không thấy chuyến DRAFT và delivery thuộc chuyến DRAFT. RPC mới `GetOwnDeliveryDashboard`.

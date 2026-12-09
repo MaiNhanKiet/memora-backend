@@ -44,6 +44,8 @@ export interface DeliveryHandoverRepository {
     requestId: string,
   ): Promise<DeliverySession>;
   complete(input: CompleteDeliveryHandover): Promise<DeliveryReceipt>;
+  /** M7 R1: whether this requestId already completed the delivery. */
+  hasCompletionRequest(deliveryId: string, requestId: string): Promise<boolean>;
   findReissued(
     orderId: string,
     requestId: string,

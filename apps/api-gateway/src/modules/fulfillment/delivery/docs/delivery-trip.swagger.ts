@@ -105,12 +105,14 @@ export function ApiRecordDeliveryCustody() {
     ApiOperation({
       summary:
         '[FULFI-010] Record package custody or report a package exception',
+      description:
+        'Idempotent per requestId: a retry with the same data returns the original response unchanged (including exceptionId, recoveryId and productionExceptionIds).',
     }),
     ApiSuccessResponse({ type: DeliveryCustodyResultDto, status: 200 }),
     ApiForbiddenResponse(),
     ApiConflictResponse({
       description:
-        'The trip, package, seal or custody step changed, or the package was already scanned. STAFF_RECEIVE only records the scan: the package stays READY_FOR_PICKUP until the shipper starts the trip.',
+        'REQUEST_ID_IN_USE: the requestId was already used with different data. Otherwise the trip, package, seal or custody step changed, or the package was already scanned. STAFF_RECEIVE only records the scan: the package stays READY_FOR_PICKUP until the shipper starts the trip.',
     }),
   );
 }
@@ -121,12 +123,14 @@ export function ApiActOnOwnDeliveryTrip() {
     ApiOperation({
       summary:
         'Start an assigned delivery trip, report delay or report an incident',
+      description:
+        'Idempotent per requestId: a retry with the same data returns the current trip with appliedAt of the original write.',
     }),
     ApiSuccessResponse({ type: DeliveryTripDto, status: 200 }),
     ApiForbiddenResponse(),
     ApiConflictResponse({
       description:
-        'The trip changed, or not every package has been scanned (START_TRIP then moves them to picked up together)',
+        'REQUEST_ID_IN_USE: the requestId was already used with different data. Otherwise the trip changed, or not every package has been scanned (START_TRIP then moves them to picked up together)',
     }),
   );
 }
@@ -136,10 +140,13 @@ export function ApiVerifyDeliveryRecipient() {
     ApiBearerAuth(),
     ApiOperation({
       summary: '[FULFI-011] Verify the recipient QR for an assigned delivery',
+      description:
+        'Idempotent per requestId: a retry with the same data returns the original VERIFIED result (same verifiedAt).',
     }),
     ApiSuccessResponse({ type: PickupSessionDto, status: 200 }),
     ApiConflictResponse({
-      description: 'The delivery session or QR is no longer valid',
+      description:
+        'REQUEST_ID_IN_USE: the requestId was already used with different data. Otherwise the delivery session or QR is no longer valid',
     }),
   );
 }
@@ -149,11 +156,13 @@ export function ApiCompleteDelivery() {
     ApiBearerAuth(),
     ApiOperation({
       summary: '[FULFI-012] Record full order handover for a verified delivery',
+      description:
+        'Idempotent per requestId: a retry with the same sessionId, actualRecipientName and actualRecipientRelation returns the same handoverRecordId. Once the delivery has a handover record, a request with a new requestId also returns that record instead of a second one.',
     }),
     ApiSuccessResponse({ type: CompleteDeliveryResultDto, status: 200 }),
     ApiConflictResponse({
       description:
-        'The QR verification expired or the order is no longer eligible',
+        'REQUEST_ID_IN_USE: the requestId was already used with different data. Otherwise the QR verification expired, the session changed or the order is no longer eligible',
     }),
   );
 }
@@ -163,11 +172,13 @@ export function ApiReportDeliveryFailed() {
     ApiBearerAuth(),
     ApiOperation({
       summary: '[FULFI-013] Record a failed physical delivery attempt',
+      description:
+        'Idempotent per requestId: a retry with the same reasonCode and note returns the original result.',
     }),
     ApiSuccessResponse({ type: ReportDeliveryFailedResultDto, status: 200 }),
     ApiConflictResponse({
       description:
-        'The delivery is outside the current trip or has already ended',
+        'REQUEST_ID_IN_USE: the requestId was already used with different data. Otherwise the delivery is outside the current trip or has already ended',
     }),
   );
 }
