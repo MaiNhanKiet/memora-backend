@@ -95,6 +95,18 @@ export interface PlatformNotificationServiceGrpcController {
   markAllOwnNotificationsRead(
     request: MarkAllOwnNotificationsReadRequest,
   ): Promise<MarkAllOwnNotificationsReadResponse>;
+  getOwnNotification(
+    request: OwnNotificationRequest,
+  ): Promise<InAppNotification>;
+  countOwnUnreadNotifications(
+    request: CountOwnUnreadNotificationsRequest,
+  ): Promise<CountOwnUnreadNotificationsResponse>;
+  markOwnNotificationUnread(
+    request: OwnNotificationRequest,
+  ): Promise<InAppNotification>;
+  deleteOwnNotification(
+    request: OwnNotificationRequest,
+  ): Promise<DeleteOwnNotificationResponse>;
   getNotificationDeliveryStatus(
     request: GetNotificationDeliveryStatusRequest,
   ): Promise<NotificationDeliveryStatus>;
@@ -113,6 +125,8 @@ export interface InAppNotification {
   referenceId?: string;
   createdAt: string;
   readAt?: string;
+  /** Relative in-app path from the template actionPath, when there is one. */
+  actionPath?: string;
 }
 
 export interface AnnounceDeliveryTripRequest {
@@ -145,12 +159,35 @@ export interface ListOwnNotificationsRequest {
   limit: number;
   /** Only notifications not read yet. */
   unreadOnly?: boolean;
+  /** Cursor paging (page 0): opaque cursor from the previous `nextCursor`. */
+  cursor?: string;
+  /** `unread` or `read`; absent lists both. */
+  status?: OwnNotificationStatusFilter;
 }
+export const OWN_NOTIFICATION_STATUS_FILTERS = ['unread', 'read'] as const;
+export type OwnNotificationStatusFilter =
+  (typeof OWN_NOTIFICATION_STATUS_FILTERS)[number];
 export interface ListOwnNotificationsResponse {
   items: InAppNotification[];
+  /** Offset paging only (deprecated `page`); 0 in cursor paging. */
   total: number;
   /** All unread notifications of the actor, whatever the filter and page. */
   unreadCount: number;
+  /** Cursor paging: set when another page exists. */
+  nextCursor?: string;
+}
+export interface OwnNotificationRequest {
+  actor: VerifiedActor;
+  notificationId: string;
+}
+export interface CountOwnUnreadNotificationsRequest {
+  actor: VerifiedActor;
+}
+export interface CountOwnUnreadNotificationsResponse {
+  unreadCount: number;
+}
+export interface DeleteOwnNotificationResponse {
+  notificationId: string;
 }
 export interface MarkAllOwnNotificationsReadRequest {
   actor: VerifiedActor;
@@ -184,4 +221,70 @@ export interface InAppNotificationClient {
     request: MarkAllOwnNotificationsReadRequest,
     metadata?: Metadata,
   ): Observable<MarkAllOwnNotificationsReadResponse>;
+  getOwnNotification(
+    request: OwnNotificationRequest,
+    metadata?: Metadata,
+  ): Observable<InAppNotification>;
+  countOwnUnreadNotifications(
+    request: CountOwnUnreadNotificationsRequest,
+    metadata?: Metadata,
+  ): Observable<CountOwnUnreadNotificationsResponse>;
+  markOwnNotificationUnread(
+    request: OwnNotificationRequest,
+    metadata?: Metadata,
+  ): Observable<InAppNotification>;
+  deleteOwnNotification(
+    request: OwnNotificationRequest,
+    metadata?: Metadata,
+  ): Observable<DeleteOwnNotificationResponse>;
 }
+
+// Realtime inbox signals (plan notification-realtime-push section 6). Experience publishes them on the
+// queue Redis Pub/Sub channel after the database write; the Gateway forwards each one only to the SSE
+// streams of the matching recipient. A signal is a hint: clients re-read through REST.
+export const NOTIFICATION_REALTIME_CHANNEL = 'memora:notifications:v1';
+
+/** Who the signal is for: the inbox owner as stored on the notification (one or both ids). */
+export interface NotificationRealtimeRecipient {
+  userId?: string;
+  customerIdentityId?: string;
+}
+
+export type NotificationRealtimeEvent =
+  | {
+      type: 'notification.created';
+      data: {
+        notificationId: string;
+        notificationType: string;
+        title: string;
+        createdAt: string;
+      };
+    }
+  | {
+      type: 'notification.read';
+      data: { notificationId: string; readAt: string };
+    }
+  | { type: 'notification.unread'; data: { notificationId: string } }
+  | {
+      type: 'notification.read_all';
+      data: { readAt: string; markedCount: number };
+    }
+  | { type: 'notification.deleted'; data: { notificationId: string } };
+
+export type NotificationRealtimeEventType = NotificationRealtimeEvent['type'];
+
+export const NOTIFICATION_REALTIME_EVENT_TYPES: readonly NotificationRealtimeEventType[] =
+  [
+    'notification.created',
+    'notification.read',
+    'notification.unread',
+    'notification.read_all',
+    'notification.deleted',
+  ];
+
+/** Wire message on NOTIFICATION_REALTIME_CHANNEL (JSON). */
+export type NotificationRealtimeMessage = NotificationRealtimeEvent & {
+  version: 1;
+  recipient: NotificationRealtimeRecipient;
+  occurredAt: string;
+};

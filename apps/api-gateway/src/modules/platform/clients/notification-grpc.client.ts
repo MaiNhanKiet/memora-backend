@@ -4,10 +4,12 @@ import type { ClientGrpc } from '@nestjs/microservices';
 import {
   EXPERIENCE_PACKAGE,
   PLATFORM_NOTIFICATION_SERVICE_NAME,
+  type CountOwnUnreadNotificationsRequest,
   type InAppNotificationClient,
   type ListOwnNotificationsRequest,
   type MarkAllOwnNotificationsReadRequest,
   type MarkOwnNotificationReadRequest,
+  type OwnNotificationRequest,
 } from '@app/contracts';
 import {
   DomainGrpcClient,
@@ -63,6 +65,30 @@ export class NotificationGrpcClient
   markAllRead(request: MarkAllOwnNotificationsReadRequest) {
     return this.unary((metadata) =>
       this.service.markAllOwnNotificationsRead(request, metadata),
+    );
+  }
+
+  get(request: OwnNotificationRequest) {
+    return this.unary((metadata) =>
+      this.service.getOwnNotification(request, metadata),
+    );
+  }
+
+  countUnread(request: CountOwnUnreadNotificationsRequest) {
+    return this.unary((metadata) =>
+      this.service.countOwnUnreadNotifications(request, metadata),
+    );
+  }
+
+  markUnread(request: OwnNotificationRequest) {
+    return this.unary((metadata) =>
+      this.service.markOwnNotificationUnread(request, metadata),
+    );
+  }
+
+  delete(request: OwnNotificationRequest) {
+    return this.unary((metadata) =>
+      this.service.deleteOwnNotification(request, metadata),
     );
   }
 }

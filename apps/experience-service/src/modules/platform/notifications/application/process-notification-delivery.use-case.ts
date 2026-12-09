@@ -13,16 +13,16 @@ import {
 } from './notification.repository';
 
 export type NotificationDeliveryOutcome =
-  /** Email accepted by the provider; row is SENT. */
+  /** Email accepted by the provider; delivery is SENT. */
   | { readonly kind: 'SENT' }
-  /** Row missing or no longer PENDING: nothing to do. */
+  /** Delivery missing or no longer PENDING: nothing to do. */
   | { readonly kind: 'SKIPPED' }
-  /** Permanent failure recorded on the row. The job must not retry. */
+  /** Permanent failure recorded on the delivery. The job must not retry. */
   | { readonly kind: 'FAILED'; readonly reason: string };
 
 /**
- * Delivery of one notification. A send error is rethrown (BullMQ retries with backoff) until
- * the final attempt, which records FAILED. Every transition is conditional on PENDING.
+ * One EMAIL delivery attempt. A send error is rethrown (BullMQ retries with backoff) until the
+ * final attempt, which records FAILED. Every transition is conditional on PENDING.
  */
 @Injectable()
 export class ProcessNotificationDeliveryUseCase {
@@ -35,62 +35,77 @@ export class ProcessNotificationDeliveryUseCase {
     private readonly sender: NotificationEmailSenderPort,
   ) {}
 
-  async execute(
+  /** Job queued before notification_deliveries existed: its data is the notification id. */
+  async executeForNotification(
     notificationId: string,
     isFinalJobAttempt: boolean,
     now: Date = new Date(),
   ): Promise<NotificationDeliveryOutcome> {
-    const record = await this.repository.claimAttempt(notificationId);
-    if (record === undefined) {
+    const deliveryId =
+      await this.repository.findEmailDeliveryId(notificationId);
+    if (deliveryId === undefined) {
+      return { kind: 'SKIPPED' };
+    }
+    return this.execute(deliveryId, isFinalJobAttempt, now);
+  }
+
+  async execute(
+    deliveryId: string,
+    isFinalJobAttempt: boolean,
+    now: Date = new Date(),
+  ): Promise<NotificationDeliveryOutcome> {
+    const claimed = await this.repository.claimEmailAttempt(deliveryId);
+    if (claimed === undefined) {
       return { kind: 'SKIPPED' };
     }
     if (!this.sender.configured) {
       return this.fail(
-        notificationId,
+        deliveryId,
         NotificationFailureReason.EMAIL_NOT_CONFIGURED,
       );
     }
-    if (record.recipientEmail === null) {
+    if (claimed.recipientEmail === null) {
       return this.fail(
-        notificationId,
+        deliveryId,
         NotificationFailureReason.RECIPIENT_EMAIL_MISSING,
       );
     }
 
     try {
       await this.sender.send({
-        to: record.recipientEmail,
-        subject: record.title,
-        text: record.body,
-        idempotencyKey: notificationId,
+        to: claimed.recipientEmail,
+        subject: claimed.title,
+        text: claimed.body,
+        // Unchanged: the notification id, so the provider de-duplicates a retried send.
+        idempotencyKey: claimed.notificationId,
       });
     } catch (error) {
       const isFinal =
-        isFinalJobAttempt || record.attemptCount >= NOTIFICATION_MAX_ATTEMPTS;
+        isFinalJobAttempt || claimed.attemptCount >= NOTIFICATION_MAX_ATTEMPTS;
       this.logger.warn(
-        `Notification ${notificationId} send failed (attempt ${record.attemptCount}): ${
+        `Email delivery ${deliveryId} send failed (attempt ${claimed.attemptCount}): ${
           error instanceof Error ? error.name : 'unknown error'
         }`,
       );
       if (isFinal) {
         return this.fail(
-          notificationId,
+          deliveryId,
           NotificationFailureReason.EMAIL_SEND_FAILED,
         );
       }
       throw error;
     }
 
-    await this.repository.markSent(notificationId, now);
+    await this.repository.markDeliverySent(deliveryId, now);
     return { kind: 'SENT' };
   }
 
   private async fail(
-    notificationId: string,
+    deliveryId: string,
     reason: string,
   ): Promise<NotificationDeliveryOutcome> {
-    await this.repository.markFailed(notificationId, reason);
-    this.logger.warn(`Notification ${notificationId} failed: ${reason}`);
+    await this.repository.markDeliveryFailed(deliveryId, reason);
+    this.logger.warn(`Email delivery ${deliveryId} failed: ${reason}`);
     return { kind: 'FAILED', reason };
   }
 }

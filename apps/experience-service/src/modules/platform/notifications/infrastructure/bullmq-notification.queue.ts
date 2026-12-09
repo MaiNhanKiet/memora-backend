@@ -14,7 +14,7 @@ import type {
 } from '../application/notification-queue.port';
 
 /**
- * Producer side of email delivery. jobId = notification id, so queueing the same row twice
+ * Producer side of email delivery. jobId = EMAIL delivery id, so queueing the same delivery twice
  * (RPC and sweeper) is a no-op. The connection is lazy: a Redis outage fails `enqueue`, not boot.
  */
 export class BullMqNotificationQueue
@@ -38,9 +38,9 @@ export class BullMqNotificationQueue
   async enqueue(job: NotificationDeliveryJob): Promise<void> {
     await this.queue.add(
       NOTIFICATION_SEND_JOB_NAME,
-      { notificationId: job.notificationId },
+      { deliveryId: job.deliveryId },
       {
-        jobId: job.notificationId,
+        jobId: job.deliveryId,
         delay: Math.max(0, job.delayMs),
         attempts: NOTIFICATION_MAX_ATTEMPTS,
         backoff: { type: 'exponential', delay: NOTIFICATION_BACKOFF_DELAY_MS },
