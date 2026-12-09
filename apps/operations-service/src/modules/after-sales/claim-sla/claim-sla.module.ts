@@ -3,6 +3,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { ExperienceGrpcModule } from '../../shared/experience-grpc/experience-grpc.module';
 import { IamGrpcModule } from '../../shared/iam-grpc/iam-grpc.module';
 import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
+import { ScheduledDeliveriesModule } from '../../fulfillment/appointments/scheduled-deliveries.module';
 import {
   CLAIM_SLA_NOTIFIER,
   CLAIM_SLA_QUOTES,
@@ -29,6 +30,8 @@ import { ClaimSlaGrpcController } from './presentation/claim-sla.grpc.controller
     OrderMilestonesModule,
     IamGrpcModule,
     ExperienceGrpcModule,
+    // B4/B5: a new holiday reports the home deliveries already booked on that date.
+    ScheduledDeliveriesModule,
   ],
   controllers: [ClaimSlaGrpcController],
   providers: [

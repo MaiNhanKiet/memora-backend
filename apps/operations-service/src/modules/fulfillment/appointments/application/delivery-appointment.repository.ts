@@ -41,7 +41,12 @@ export interface DeliveryAppointmentRepository {
       address?: DeliveryChangeAddress;
     };
   }>;
-  candidateDays(from: string): Promise<string[]>;
+  /** Days from `from` to `to` (both included) with free DRAFT trip capacity; never a Sunday or one of `holidays`. */
+  candidateDays(
+    from: string,
+    to: string,
+    holidays: readonly string[],
+  ): Promise<string[]>;
   schedule(input: ScheduleDeliveryAppointment): Promise<DeliveryAppointment>;
   listFollowUps(now: Date, orderIds?: string[]): Promise<DeliveryFollowUp[]>;
   recordFollowUp(input: DeliveryFollowUpAction): Promise<DeliveryFollowUp>;

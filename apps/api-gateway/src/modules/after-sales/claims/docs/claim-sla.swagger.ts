@@ -1,5 +1,6 @@
 import {
   BusinessHolidayDto,
+  CreatedBusinessHolidayDto,
   DeletedBusinessHolidayDto,
 } from '../dto/claim-sla.dto';
 import { ClaimSlaMilestoneDto } from '../dto/claims.dto';
@@ -47,11 +48,19 @@ export const ApiListBusinessHolidays = () =>
   });
 
 export const ApiCreateBusinessHoliday = () =>
-  claimDocs('[AFTER-SLA-4] Add a business holiday', BusinessHolidayDto, 201, {
-    conflict: 'HOLIDAY_EXISTS: that date is already a holiday',
-    description:
-      'Needs CLAIM_DECIDE. The change also moves the due time of milestones the scan has not met yet.',
-  });
+  claimDocs(
+    '[AFTER-SLA-4] Add a business holiday',
+    CreatedBusinessHolidayDto,
+    201,
+    {
+      conflict: 'HOLIDAY_EXISTS: that date is already a holiday',
+      description:
+        'Needs CLAIM_DECIDE. The change also moves the due time of milestones the scan has not met yet. ' +
+        'The same list closes home delivery on that date (B4): customers can no longer book it. ' +
+        'Home deliveries already SCHEDULED on that date are kept (never cancelled automatically); ' +
+        'affectedDeliveryCount and affectedOrderIds list them so the Manager can handle them.',
+    },
+  );
 
 export const ApiDeleteBusinessHoliday = () =>
   claimDocs(

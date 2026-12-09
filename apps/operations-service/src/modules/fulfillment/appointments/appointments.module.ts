@@ -28,6 +28,7 @@ import {
   DeliveryChangeUseCases,
 } from './application/delivery-change.use-cases';
 import { PrismaDeliveryChangeRepository } from './infrastructure/prisma-delivery-change.repository';
+import { BusinessHolidaysModule } from '../../after-sales/claim-sla/business-holidays.module';
 
 @Module({
   imports: [
@@ -35,6 +36,8 @@ import { PrismaDeliveryChangeRepository } from './infrastructure/prisma-delivery
     OrderMilestonesModule,
     ExperienceGrpcModule,
     CommerceGrpcModule,
+    // B4: delivery dates skip the business holidays of the claim SLA calendar.
+    BusinessHolidaysModule,
   ],
   providers: [
     PickupAppointmentUseCases,

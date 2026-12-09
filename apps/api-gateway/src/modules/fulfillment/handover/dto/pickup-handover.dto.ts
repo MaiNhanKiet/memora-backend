@@ -230,7 +230,11 @@ export class PickupProgressDto {
   availablePickupDates!: string[];
   @ApiPropertyOptional({ type: DeliveryAppointmentDto })
   deliveryAppointment?: DeliveryAppointmentDto;
-  @ApiPropertyOptional({ type: [String] })
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'Bookable home delivery dates: from E+2 (calendar days) and the D-1 cutoff, at most 30 days after today (Asia/Ho_Chi_Minh), never a Sunday or a business holiday, only days with free trip capacity.',
+  })
   availableDeliveryDates?: string[];
   @ApiPropertyOptional({ format: 'uuid' })
   redeliveryId?: string;

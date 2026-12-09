@@ -15,6 +15,10 @@ import type {
   PauseClaimSlaRequest,
   ResumeClaimSlaRequest,
 } from '@app/contracts';
+import {
+  SCHEDULED_DELIVERIES,
+  type ScheduledDeliveries,
+} from '../../../fulfillment/appointments/application/scheduled-deliveries.port';
 import { isValidDateKey } from '../domain/business-calendar';
 import {
   SLA_PAUSE_REASON_MAX,
@@ -57,6 +61,8 @@ export class ClaimSlaUseCases {
   constructor(
     @Inject(CLAIM_SLA_REPOSITORY)
     private readonly repository: ClaimSlaRepository,
+    @Inject(SCHEDULED_DELIVERIES)
+    private readonly deliveries: ScheduledDeliveries,
   ) {}
 
   async pause(
@@ -147,7 +153,16 @@ export class ClaimSlaUseCases {
     if (created === undefined) {
       throw new ConflictException(ClaimSlaReason.HOLIDAY_EXISTS);
     }
-    return toHoliday(created);
+    // B4/B5: the holiday is created even when home deliveries are booked on that date. They are
+    // not cancelled; the response lists them so the Manager can move them.
+    const affectedOrderIds = await this.deliveries.orderIdsOn(created.date);
+    return {
+      ...toHoliday(created),
+      deliveryImpact: {
+        affectedDeliveryCount: affectedOrderIds.length,
+        affectedOrderIds,
+      },
+    };
   }
 
   async deleteHoliday(request: DeleteBusinessHolidayRequest) {

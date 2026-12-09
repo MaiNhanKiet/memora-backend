@@ -221,22 +221,24 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
       : undefined;
   }
 
-  async candidateDays(from: string) {
+  async candidateDays(from: string, to: string, holidays: readonly string[]) {
     const settings = await readOperationalSettings(this.prisma);
     const ratioPercent = capacityRatioPercent(
       settings.DELIVERY_BOOKABLE_CAPACITY_RATIO,
     );
+    // B4, B11: the caller bounds the window (at most 30 days) and passes the business holidays.
     const days = await this.prisma.$queryRaw<{ date: string }[]>`
       SELECT trip_date::text AS date
       FROM fulfillment.delivery_trips
-      WHERE trip_date >= ${from}::date AND status = 'DRAFT' AND EXTRACT(ISODOW FROM trip_date) <> 7
+      WHERE trip_date >= ${from}::date AND trip_date <= ${to}::date AND status = 'DRAFT'
+        AND EXTRACT(ISODOW FROM trip_date) <> 7
+        AND trip_date <> ALL(${[...holidays]}::date[])
       GROUP BY trip_date
       HAVING (SUM(capacity) * ${ratioPercent}::int) / 100 > (
         SELECT COUNT(*) FROM fulfillment.appointments
         WHERE scheduled_date = trip_date AND mode = 'DELIVERY' AND status = 'SCHEDULED'
       )
       ORDER BY trip_date
-      LIMIT 31
     `;
     return days.map(({ date }) => date);
   }
