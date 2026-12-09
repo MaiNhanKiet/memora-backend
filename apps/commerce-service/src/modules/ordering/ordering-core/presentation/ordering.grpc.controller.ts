@@ -166,6 +166,7 @@ import {
   ProcessPayosWebhookUseCase,
   ReconcilePaymentTransactionUseCase,
 } from '../application/payos-payment.use-cases';
+import { RefundDestinationsUseCases } from '../application/refund-destinations.use-cases';
 import {
   GetRingItemDetailsUseCase,
   ListRingItemVersionsUseCase,
@@ -228,6 +229,7 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly reconcilePaymentTransactionUseCase: ReconcilePaymentTransactionUseCase,
     private readonly createClaimPaymentLinkUseCase: CreateClaimPaymentLinkUseCase,
     private readonly deliveryPaymentCutoff: CheckDeliveryPaymentCutoffUseCase,
+    private readonly refundDestinations: RefundDestinationsUseCases,
   ) {}
 
   @GrpcMethod('OrderingService', 'CheckDeliveryPaymentCutoff')
@@ -525,7 +527,8 @@ export class OrderingGrpcController implements OrderingServiceHandler {
   createRefundRequest(
     request: CreateRefundRequestMessage,
   ): Promise<CreateRefundResponse> {
-    return this.createRefundRequestUseCase.execute(request);
+    // C3: validates the Store staff refund destination, then creates the refund.
+    return this.refundDestinations.createStaffRefund(request);
   }
 
   @GrpcMethod('OrderingService', 'GetReturnRefundLimit')

@@ -58,6 +58,8 @@ export function toCreateRefundRequestGrpcRequest(
     reason: body.reason,
     notes: body.notes,
     claimId: body.claimId,
+    refundDestinationTransactionId: body.refundDestinationTransactionId,
+    refundDestinationNote: body.refundDestinationNote,
     actor,
   };
 }

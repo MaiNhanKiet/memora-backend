@@ -112,10 +112,25 @@ import { PrismaStoreCashPaymentRepository } from './infrastructure/prisma-store-
 import { CLAIM_FINANCE_REPOSITORY } from './application/claim-finance.repository';
 import { ClaimFinanceUseCases } from './application/claim-finance.use-cases';
 import { PrismaClaimFinanceRepository } from './infrastructure/prisma-claim-finance.repository';
+import { AccountLookupVerifications } from './application/account-lookup-verifications';
+import { PAYOUT_GATEWAY } from './application/payout.gateway';
+import {
+  ACCOUNT_NAME_LOOKUP,
+  BANK_DIRECTORY,
+} from './application/refund-destination.ports';
+import { RefundDestinationsUseCases } from './application/refund-destinations.use-cases';
+import { REFUND_PAYOUT_REPOSITORY } from './application/refund-payout.repository';
+import { RefundPayoutUseCases } from './application/refund-payout.use-cases';
+import { AccountNameLookupAdapter } from './infrastructure/payment/account-name-lookup.adapter';
+import { PayosPayoutAdapter } from './infrastructure/payment/payos-payout.adapter';
+import { VietqrBankDirectoryAdapter } from './infrastructure/payment/vietqr-bank-directory.adapter';
+import { PrismaRefundPayoutRepository } from './infrastructure/prisma-refund-payout.repository';
+import { RefundPayoutReconcileWorker } from './infrastructure/refund-payout-reconcile-worker';
+import { RefundPayoutsGrpcController } from './presentation/refund-payouts.grpc.controller';
 
 @Module({
   imports: [OperationsGrpcModule],
-  controllers: [OrderingGrpcController],
+  controllers: [OrderingGrpcController, RefundPayoutsGrpcController],
   providers: [
     ProductionAuthorizationUseCases,
     RecordStoreCashPaymentUseCase,
@@ -229,6 +244,18 @@ import { PrismaClaimFinanceRepository } from './infrastructure/prisma-claim-fina
     CreateClaimPaymentLinkUseCase,
     PayosProvider,
     { provide: PAYOS_GATEWAY, useExisting: PayosProvider },
+    // C3 (WP10): refunds paid back through PayOS Payout.
+    RefundDestinationsUseCases,
+    RefundPayoutUseCases,
+    AccountLookupVerifications,
+    RefundPayoutReconcileWorker,
+    { provide: PAYOUT_GATEWAY, useClass: PayosPayoutAdapter },
+    { provide: BANK_DIRECTORY, useClass: VietqrBankDirectoryAdapter },
+    { provide: ACCOUNT_NAME_LOOKUP, useClass: AccountNameLookupAdapter },
+    {
+      provide: REFUND_PAYOUT_REPOSITORY,
+      useClass: PrismaRefundPayoutRepository,
+    },
     { provide: ORDERING_REPOSITORY, useClass: PrismaOrderingRepository },
   ],
   exports: [ORDERING_REPOSITORY, PAYOS_GATEWAY, PayosProvider],

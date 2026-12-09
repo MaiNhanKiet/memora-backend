@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   ForbiddenException,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -16,7 +17,8 @@ import { ApiTags } from '@nestjs/swagger';
 import { AllowGuest } from '@app/common';
 import { PERMISSIONS } from '@app/contracts';
 import { IamGrpcPermissionResolver } from '../../../iam/authorization/iam-grpc-permission.resolver';
-import { RequestCancellationDto } from '../../order-management/dto/order-cancellation.dto';
+import { CustomerCancellationRequestDto } from '../../order-management/dto/order-cancellation.dto';
+import { ApiListMyRefundDestinations } from '../../payments/docs/refund-payouts.swagger';
 import { ApiOrderCancellation } from '../../order-management/docs/order-cancellation.swagger';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
@@ -325,13 +327,31 @@ export class CheckoutOrdersController {
     @CurrentUser() principal: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
-    @Body() body: RequestCancellationDto,
+    @Body() body: CustomerCancellationRequestDto,
   ) {
     await this.requireCancelPermission(principal);
     return this.orderingClient.requestOrderCancellation({
       actor: toActorFromUserOrGuest(principal, guest),
       orderId,
       reason: body.reason,
+      refundDestinationTransactionId: body.refundDestinationTransactionId,
+    });
+  }
+
+  // C3 (WP10): accounts that paid my order, to choose where a cancellation refund goes.
+  @AllowGuest({ verified: true })
+  @Header('Cache-Control', 'private, no-store')
+  @Get(':orderId/refund-destinations')
+  @ApiListMyRefundDestinations()
+  async listRefundDestinations(
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ) {
+    await this.requireCancelPermission(principal);
+    return this.orderingClient.listMyRefundDestinations({
+      actor: toActorFromUserOrGuest(principal, guest),
+      orderId,
     });
   }
 

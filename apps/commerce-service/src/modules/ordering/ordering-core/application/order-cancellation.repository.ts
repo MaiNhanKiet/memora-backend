@@ -37,6 +37,8 @@ export interface OrderCancellationRepository {
     reason: string,
     snapshot: CancellationProductionSnapshot,
     unclaimedRequestId?: string,
+    /** C3: source payment whose payer receives the refund. */
+    refundDestinationPaymentId?: string,
   ): Promise<OrderCancellationSummary>;
   /**
    * Owner of the order and whether the Unclaimed Case request `requestId` already exists.

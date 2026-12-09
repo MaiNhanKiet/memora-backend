@@ -4,6 +4,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   Min,
   MinLength,
@@ -16,6 +17,18 @@ export class RequestCancellationDto {
   @MinLength(1)
   @MaxLength(1000)
   reason!: string;
+}
+
+/** Customer cancellation request (POST /orders/:orderId/cancel-requests). */
+export class CustomerCancellationRequestDto extends RequestCancellationDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'C3: succeeded PayOS payment whose payer receives the refund (GET /orders/{orderId}/refund-destinations). Required when the order was paid from 2+ accounts and automatic payouts are on.',
+  })
+  @IsOptional()
+  @IsUUID()
+  refundDestinationTransactionId?: string;
 }
 
 export class DecideCancellationDto extends RequestCancellationDto {

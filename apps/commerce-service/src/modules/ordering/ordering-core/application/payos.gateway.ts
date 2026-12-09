@@ -54,11 +54,21 @@ export interface PayosPaymentInfo {
   readonly amountRemaining: number;
   readonly orderCode: number;
   readonly id: string;
-  readonly transactions?: readonly {
-    readonly reference: string;
-    readonly amount: number;
-    readonly transactionDateTime: string;
-  }[];
+  readonly transactions?: readonly PayosPaymentTransfer[];
+}
+
+/**
+ * One bank transfer into a payment link. The counter account fields describe the payer; PayOS may
+ * leave any of them empty, and C3 refund payouts never guess a missing one.
+ */
+export interface PayosPaymentTransfer {
+  readonly reference: string;
+  readonly amount: number;
+  readonly transactionDateTime: string;
+  readonly counterAccountBankId?: string | null;
+  readonly counterAccountBankName?: string | null;
+  readonly counterAccountName?: string | null;
+  readonly counterAccountNumber?: string | null;
 }
 
 /**
