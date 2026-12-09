@@ -52,10 +52,12 @@ export class WorkOrderExecutionUseCases {
     );
     if (correction) {
       const order = await this.orders.getContext(correction.orderId);
+      // Any confirmed order (NONE, FP or SW; PICKUP or DELIVERY) may run its correction.
       if (
         (!correction.started && order.status !== 'IN_PRODUCTION') ||
         (!correction.handoverRecovery &&
-          (!order.allNone || order.fulfillmentMode !== 'PICKUP')) ||
+          order.fulfillmentMode !== 'PICKUP' &&
+          order.fulfillmentMode !== 'DELIVERY') ||
         order.finalConfirmationId !== correction.finalConfirmationId ||
         !order.items?.some(
           (item) =>

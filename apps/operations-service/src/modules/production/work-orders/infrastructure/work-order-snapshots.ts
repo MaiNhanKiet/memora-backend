@@ -4,10 +4,72 @@ import type {
   ProductionOrderRing,
   ProductionMaterialAllocation,
 } from '@app/contracts';
+import type { Prisma } from '../../../../../generated/prisma/client';
 import type {
   PlannedStep,
+  StoredEngraving,
   WorkSkill,
 } from '../application/work-order.repository';
+
+function numberOrUndefined(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined;
+}
+
+function stringOrUndefined(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+/** Production Package columns that carry the locked FP/SW engraving. */
+export interface EngravingPackageColumns {
+  laser_svg_asset_key: string | null;
+  placement_snapshot_json: Prisma.JsonValue;
+  mapping_version: string | null;
+}
+
+/** NONE packages (no svg key) have no engraving; a half-filled one is a data fault. */
+export function readStoredEngraving(
+  pkg: EngravingPackageColumns | null | undefined,
+): StoredEngraving | undefined {
+  if (!pkg || !pkg.laser_svg_asset_key) return undefined;
+  const raw = pkg.placement_snapshot_json;
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    Array.isArray(raw) ||
+    (raw.sourceType !== 'FINGERPRINT' && raw.sourceType !== 'SOUNDWAVE') ||
+    typeof raw.placementHash !== 'string' ||
+    typeof raw.surfaceId !== 'string' ||
+    typeof raw.surfaceType !== 'string' ||
+    typeof raw.centerVMm !== 'number' ||
+    typeof raw.widthMm !== 'number' ||
+    typeof raw.heightMm !== 'number' ||
+    typeof raw.rotationDeg !== 'number' ||
+    !pkg.mapping_version
+  ) {
+    throw new ConflictException(
+      'Production Package has an invalid engraving snapshot',
+    );
+  }
+  return {
+    sourceType: raw.sourceType,
+    vectorAssetKey: pkg.laser_svg_asset_key,
+    placementHash: raw.placementHash,
+    mappingVersion: pkg.mapping_version,
+    placement: {
+      surfaceId: raw.surfaceId,
+      surfaceType: raw.surfaceType,
+      centerUMm: numberOrUndefined(raw.centerUMm),
+      centerAngleDeg: numberOrUndefined(raw.centerAngleDeg),
+      centerVMm: raw.centerVMm,
+      widthMm: raw.widthMm,
+      heightMm: raw.heightMm,
+      rotationDeg: raw.rotationDeg,
+      segmentStartMs: numberOrUndefined(raw.segmentStartMs),
+      segmentEndMs: numberOrUndefined(raw.segmentEndMs),
+      waveStyle: stringOrUndefined(raw.waveStyle),
+    },
+  };
+}
 
 export function readRequiredSkills(value: unknown): WorkSkill[] {
   if (!Array.isArray(value))

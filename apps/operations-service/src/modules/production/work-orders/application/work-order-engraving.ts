@@ -4,9 +4,24 @@ import {
   ObjectTooLargeError,
   type ObjectStoragePort,
 } from '../../../personalization/shared/object-storage/object-storage.port';
-import type { ProductionWorkOrder } from '@app/contracts';
+import type { ProductionEngraving, ProductionWorkOrder } from '@app/contracts';
 import type { EngravingAssetPort } from '../../../personalization/placement/application/engraving-asset.port';
-import type { WorkOrderDetailRecord } from './work-order.repository';
+import type {
+  StoredEngraving,
+  WorkOrderDetailRecord,
+} from './work-order.repository';
+
+/** Swaps the stored asset key for a presigned URL (never logged). */
+export async function presignStoredEngraving(
+  engraving: StoredEngraving,
+  assets: EngravingAssetPort,
+): Promise<ProductionEngraving> {
+  const { vectorAssetKey, ...visible } = engraving;
+  return {
+    ...visible,
+    svgUrl: await assets.presignEngravingAsset(vectorAssetKey),
+  };
+}
 
 /** Replaces the stored asset key by a presigned URL (never logged); NONE rings stay without it. */
 export async function withEngravingUrl(
@@ -17,13 +32,9 @@ export async function withEngravingUrl(
   if (engraving === undefined) {
     return rest;
   }
-  const { vectorAssetKey, ...visible } = engraving;
   return {
     ...rest,
-    engraving: {
-      ...visible,
-      svgUrl: await assets.presignEngravingAsset(vectorAssetKey),
-    },
+    engraving: await presignStoredEngraving(engraving, assets),
   };
 }
 

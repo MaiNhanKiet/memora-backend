@@ -11,7 +11,7 @@
 | Mục | Giá trị |
 | --- | --- |
 | `origin/main` | `c83291d`, release đêm 09/12 (chấm AR + AR target sau công tắc, `accountType` cho `GET /admin/users`, sửa R56 tra đá). Swagger 334 thao tác. |
-| `origin/dev` | Bằng `main` cộng các commit tài liệu sau release. |
+| `origin/dev` | `main` cộng Final QC cho nhẫn FP/SW (chưa release) và các commit tài liệu. |
 | Release trước | `84235d6` (tối muộn 09/12, bản rà FE `7054628`, 334), `8891509` (tối muộn 09/12, R50 `redirectUri`, 331), `4500c7f` (cuối ngày 09/12, cache catalog, 331), `7054628` (khuya 09/12, kiểm tồn kho trước Lock, R54, 331 thao tác), `343bad6` (tối 09/12, V1/V2, 330 thao tác), `88581ee` (chiều 09/12, 329 thao tác), `efb684c` (08/12, 312), `35acbb9` (07/12, 297). |
 | Migration trên server | Cả 4 service khớp repo: IAM `20261205150000_iam_rbac_claim_service_quote_staff`, Commerce `20261209100000_ring_item_design_revisions`, Operations `20261209090000_claim_sla`, Experience `20261205120000_platform_notification_delivery`. |
 | Sao lưu DB gần nhất | `D:\1_CAPSTON\MEMORA\backups\memora-20261209-pre-design-v2.dump` (trước migration V1/V2), `memora-20261209-pre-release.dump` (trước migration SLA). |
@@ -56,7 +56,8 @@ Danh sách đầy đủ ở [remaining-work-roadmap.md](remaining-work-roadmap.m
 11. **Dữ liệu trên server (09/12):**
     - Đã seed dữ liệu mẫu cho FE (`server-scripts/fe-display-seed/`, có rollback; sao lưu trước tại `memora-20261209-pre-fe-seed.dump`).
     - Đã sửa chủ sở hữu của 28 đơn cũ từ user id sang customer identity id (`server-scripts/owner-identity-fix/`; sao lưu trước tại `memora-20261209-pre-owner-fix.dump`).
-12. **Final QC cho đơn FP/SW** (`docs/plans/active/final-qc-fp-sw.md`): lỗ hổng luồng chính. Đơn FP/SW không ghi được QC, nên không bàn giao được. Đã chốt F1–F7; đang sửa trên nhánh `feat/production-final-qc-fp-sw-tmp` (worktree `wt/fqc2`).
+12. **Final QC cho đơn FP/SW** (`docs/plans/active/final-qc-fp-sw.md`): lỗ hổng luồng chính, đơn FP/SW không ghi được QC nên không bàn giao được. Đã chốt F1–F7, đã merge `dev`, **chưa release**. Hợp đồng ở checklist, mục thay đổi 09/12 (khuya). Còn lại: QC claim chưa kiểm khắc; chưa chạy E2E với DB.
+13. **Test hẹn giờ:** từ 17:00 ngày 09/12 (giờ VN), 2 test All-NONE P1 trong `apps/commerce-service/src/modules/ordering/ordering-core/application/create-order.use-case.spec.ts` hỏng trên mọi nhánh. Fixture ghi nhận báo giá lúc `2026-12-08T10:00Z`, hạn P1 24 giờ đã qua nên `canPay` thành `false`. Cần cố định đồng hồ trong test. Không liên quan code chạy thật.
 10. **`BE_HANDOFF_LATEST`** (FE, 09/12): IAM-01 (`accountType` cho `GET /admin/users`) và sửa MF02-Q3 (R56 tra đá theo nhẫn và slot) đã release `main@c83291d`.
 
 ## 4. Quyết định đã chốt (chưa nằm hết trong code hoặc khác tài liệu cũ)

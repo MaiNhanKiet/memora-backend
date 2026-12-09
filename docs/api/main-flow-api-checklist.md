@@ -397,9 +397,9 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 50 | **PRODU-022**<br>GET `/admin/production/qc/queue` | Hàng đợi QC cuối | MANAGER<br>`FINAL_QC` | **Đọc:** production.production_attempts, production.qc_results, production.work_orders, production.production_packages, production.production_exceptions, production.design_locks, production.design_lock_items, production.work_order_steps | Operations | — | ✅ dev |
-| 51 | **PRODU-023**<br>POST `/admin/production/attempts`<br>`/:attemptId/qc` | Ghi kết quả QC cuối (không sửa được) | MANAGER<br>`FINAL_QC` | **Ghi:** production.production_attempts, production.qc_results<br>**Đọc:** production.work_order_assignments, production.work_order_steps | Operations | → Commerce `MarkOrderReadyForHandover` (Commerce kiểm tra lại qua Operations `GetOrderFinalQcProof`) | ✅ dev |
-| 52 | **PRODU-024**<br>POST `/admin/production/qc/:qcResultId`<br>`/disposition` | Quyết định sửa, làm lại hoặc huỷ sau QC trượt | MANAGER<br>`PRODUCTION_DISPOSITION` | **Ghi:** production.qc_results, production.production_attempts, production.production_exceptions, production.work_orders<br>**Đọc:** production.work_order_steps, production.production_packages | Operations | → Commerce `WriteOffProductionMaterials` | ✅ dev |
+| 50 | **PRODU-022**<br>GET `/admin/production/qc/queue` | Hàng đợi QC cuối. Nhẫn FP/SW kèm `engraving` (artwork đã khoá, URL ký) và `laserExecution` | MANAGER<br>`FINAL_QC` | **Đọc:** production.production_attempts, production.qc_results, production.work_orders, production.production_packages, production.production_exceptions, production.design_locks, production.design_lock_items, production.work_order_steps, production.laser_executions | Operations | — | ✅ dev |
+| 51 | **PRODU-023**<br>POST `/admin/production/attempts`<br>`/:attemptId/qc` | Ghi kết quả QC cuối (không sửa được). Checklist theo từng nhẫn: FP/SW bắt buộc `engraving`, NONE không gửi | MANAGER<br>`FINAL_QC` | **Ghi:** production.production_attempts, production.qc_results<br>**Đọc:** production.work_order_assignments, production.work_order_steps | Operations | → Commerce `MarkOrderReadyForHandover` (Commerce kiểm tra lại qua Operations `GetOrderFinalQcProof`) | ✅ dev |
+| 52 | **PRODU-024**<br>POST `/admin/production/qc/:qcResultId`<br>`/disposition` | Quyết định sửa, làm lại hoặc huỷ sau QC trượt. Lỗi khắc chỉ REMAKE (khắc lại từ artwork đã khoá) | MANAGER<br>`PRODUCTION_DISPOSITION` | **Ghi:** production.qc_results, production.production_attempts, production.production_exceptions, production.work_orders<br>**Đọc:** production.work_order_steps, production.production_packages | Operations | → Commerce `WriteOffProductionMaterials` | ✅ dev |
 
 ## MF03 · Thanh toán cuối và bàn giao (WF-03)
 
@@ -665,7 +665,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 | R16 | POST `/admin/payments/:refundTransactionId/settlement-evidence` | Staff ghi chứng từ hoàn tiền | `ORDER_MANAGE_OPERATIONS` | 3.10, 4.12 | ✅ dev |
 | R17 | POST `/admin/payments/:refundTransactionId/confirm-settlement` | Người khác người ghi xác nhận hoàn tiền | `ORDER_MANAGE_OPERATIONS` | 3.10, 4.12 | ✅ dev |
 | NR06b | GET `/admin/payments/:transactionId/refund-limit?claimId=…` | Đọc trần hoàn hiện tại theo biên nhận trả nhẫn của Claim | `ORDER_MANAGE_OPERATIONS` | MF04-BR19 | ✅ dev (release 08/12) |
-| R18 | GET `/admin/production/attempts/:attemptId/qc` | Lịch sử Final QC và bằng chứng theo attempt | `FINAL_QC` | 1.13 | ✅ dev |
+| R18 | GET `/admin/production/attempts/:attemptId/qc` | Lịch sử Final QC và bằng chứng theo attempt; nhẫn FP/SW kèm `engraving` và `laserExecution` | `FINAL_QC` | 1.13 | ✅ dev |
 | R19 | POST `/admin/production/attempts/:attemptId/qc/evidence/uploads` | Ký URL tải 1–5 ảnh bằng chứng Final QC | `FINAL_QC` | 1.13 | ✅ dev |
 | R20 | POST `/admin/claims/:claimId/service-quotes` | Phát hành hoặc sửa báo giá dịch vụ cho Claim | `CLAIM_SERVICE_QUOTE_MANAGE` (STORE_STAFF, MANAGER) | 4.7 | ✅ dev |
 | R21 | POST `/claims/:claimId/quotes/:quoteId/decline` | Khách từ chối báo giá dịch vụ (nhận guest) | chủ Claim | 4.7 | ✅ dev |
@@ -861,6 +861,24 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Route mới `GET /admin/inventory/allocations?orderId=&ringItemId=&status=&page=&limit=` (quyền `INVENTORY_ALLOCATE`, bắt buộc `orderId` hoặc `ringItemId`): allocation, loại (`STOCK_LOT` hoặc `CERTIFIED_GEMSTONE`), trạng thái, `expiresAt`.
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
+
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Final QC cho nhẫn FP/SW (trên `dev`, chưa release, kế hoạch `docs/plans/active/final-qc-fp-sw.md`)
+
+- **Phạm vi:** Final QC, REWORK, REMAKE và SCRAP nhận nhẫn NONE, FP và SW của đơn PICKUP lẫn DELIVERY. Mỗi nhẫn xét theo loại của nó. Đơn lên `READY_FOR_HANDOVER` khi mọi nhẫn hiện hành đã PASS. Phục hồi sau sự cố bàn giao giữ nguyên.
+- **PRODU-023 `POST /admin/production/attempts/:attemptId/qc`:** thêm `checklist.engraving` (boolean).
+  - Nhẫn FP/SW bắt buộc gửi; thiếu thì `400 FINAL_QC_ENGRAVING_REQUIRED`.
+  - Nhẫn NONE và QC claim không được gửi; gửi thì `400 FINAL_QC_ENGRAVING_NOT_APPLICABLE`.
+  - PASS khi mọi mục áp dụng là `true`, không cần ảnh. FAIL vẫn cần ghi chú và 1–5 ảnh.
+- **PRODU-022 `GET /admin/production/qc/queue` và R18 `GET /admin/production/attempts/:attemptId/qc`:** nhẫn FP/SW trả thêm:
+  - `engraving`: artwork đã khoá, cùng dạng `engraving` của chi tiết Work Order (`sourceType`, `placement`, `placementHash`, `mappingVersion`, `svgUrl` ký 300 giây). Không cache, không log URL.
+  - `laserExecution`: `executionId`, `result`, `executedAt`, `measuredDepthMm`, `depthMeasurementMethod`, `expectedDepthMm`, `depthToleranceMm`, `machineCode`. Chỉ có khi bước khắc của lần làm hiện tại đã thành công.
+  - Trong hàng đợi, hai trường này có ở `AWAITING_QC`, `AWAITING_DISPOSITION` và `REWORK_IN_PROGRESS`.
+- **PRODU-024 `POST /admin/production/qc/:qcResultId/disposition`:**
+  - Lần FAIL có `checklist.engraving = false` chỉ sửa được bằng REMAKE; chọn REWORK trả `409 FINAL_QC_ENGRAVING_REMAKE_ONLY`. REWORK vẫn không mở lại bước khắc.
+  - REMAKE nhẫn FP/SW tạo Work Order mới có `LASER_ENGRAVE` từ đúng package đã khoá. BE kiểm lại checksum SVG và cấu hình laser; trả `409` nếu file khác, hoặc laser profile đã bị sửa hay hết hiệu lực từ lúc Lock (giống bước khắc lần đầu). Bước khắc mới cần uỷ quyền laser mới. Sau REMAKE, AR target được tạo lại.
+  - SCRAP ghi xuất huỷ phôi và đá. Dữ liệu vân tay, sóng âm và artwork đã khoá giữ nguyên để làm mới.
+- Proto chỉ thêm trường, không có migration.
+- **Chưa làm:** QC claim chưa kiểm phần khắc. Chưa chạy E2E với DB.
 
 ### Thay đổi ngày 09/12 (đêm) · `BE_HANDOFF_LATEST` (release `main@c83291d`)
 
@@ -1205,9 +1223,10 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 
 **Lỗi luồng chính đang sửa (09/12):**
 
-- **Đơn có nhẫn FP/SW không ghi được Final QC.** Operations `getLockedOrder` chỉ nhận đơn All-NONE, nên đơn FP/SW không lên `READY_FOR_HANDOVER` và không bàn giao được. Bước nhận tại Store và hoàn tất đơn đã mở cho FP/SW từ ngày 05–06/12, nhưng bỏ sót Final QC.
-  - Hướng sửa đã chốt: thêm mục kiểm `engraving`; lỗi khắc thì chỉ làm mới, khắc lại từ artwork đã khoá; cho phép huỷ nhẫn FP/SW; mở đường FAIL cho cả đơn giao hàng; đơn có cả nhẫn NONE lẫn FP/SW thì xét từng nhẫn.
+- **Đơn có nhẫn FP/SW không ghi được Final QC: đã sửa trên `dev`, chưa release.** Operations `getLockedOrder` chỉ nhận đơn All-NONE, nên đơn FP/SW không lên `READY_FOR_HANDOVER` và không bàn giao được. Bước nhận tại Store và hoàn tất đơn đã mở cho FP/SW từ ngày 05–06/12, nhưng bỏ sót Final QC.
+  - Bản sửa: mục kiểm `engraving`; lỗi khắc chỉ làm mới, khắc lại từ artwork đã khoá; cho phép huỷ nhẫn FP/SW; mở đường FAIL cho cả đơn giao hàng; đơn có cả nhẫn NONE lẫn FP/SW thì xét từng nhẫn. Hợp đồng: mục "Final QC cho nhẫn FP/SW" ở phần thay đổi ngày 09/12 (khuya).
   - Kế hoạch: `docs/plans/active/final-qc-fp-sw.md`.
+  - Còn lại: QC claim chưa kiểm khắc; chưa chạy E2E với DB.
 
 **Chưa có API** (các dòng ❌ trong bảng theo bước):
 
