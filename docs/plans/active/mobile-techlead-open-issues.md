@@ -110,3 +110,4 @@
 | Ngày  | Việc                                    | Kết quả                                        |
 | ----- | --------------------------------------- | ---------------------------------------------- |
 | 09/12 | Rà file Tech Lead và code `dev@dc2a020` | Lập plan M1–M8; C-02 và Final QC Sales đã đóng |
+| 09/12 | Làm M1, M2, M3, M4, M6, M8 | Đã merge `dev`, verify kèm build PASS (352 thao tác). M5: Mobile dùng scheme `memora`, không cần sửa env. M7 chưa làm. |

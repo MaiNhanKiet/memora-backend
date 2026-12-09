@@ -862,6 +862,16 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Tech Lead Mobile (trên `dev`, chưa release, kế hoạch `docs/plans/active/mobile-techlead-open-issues.md`)
+
+- **D-R1, `GET /fulfillment/deliveries/assigned`:** đọc trong một snapshot, thêm `asOf`. Trip thêm `publishedAt`, `startedAt`, `closedAt`; stop thêm `orderId`, `attemptNo`, `status` (gồm điểm đã giao hoặc đã hoàn). Shipper không thấy chuyến DRAFT và delivery thuộc chuyến DRAFT. RPC mới `GetOwnDeliveryDashboard`.
+- **J-R01–03, Work Order của Jeweler (list và detail):** thêm `workOrderNo`, `orderNo`, `templateName`, `materialName`, `personalizationPackage`, `workType` + `claimServiceCode`, `currentStep`, `progress`, `assignmentId`, `assignedAt`; `targetSize` theo ni Việt Nam. List và detail cùng phạm vi; ngoài phạm vi 404. Commerce `GetOrderProductionContext` thêm `order_number`.
+- **C-12 / M8, QC Claim:** Claim có khắc lại (REMAKE hoặc RE_ENGRAVING trên nhẫn FP/SW) bắt buộc `checklist.engraving`; trượt vì khắc thì `APPROVE_REWORK` trả `409 FINAL_QC_ENGRAVING_REMAKE_ONLY`.
+- **C-04, ORDER-008/009:** `memoryEnabled` và `isCurrent` luôn có trong danh sách version; Swagger sửa theo wire (`id`, `versionNo`, …). PATCH nhận đúng `memoryEnabled: false`; `targetSize` phải > 0. Đổi riêng `memoryEnabled` (FP/SW) được tới trước Final Confirmation, không tốn lượt V2, không đổi giá; sau đó `409 MEMORY_CHANGE_LOCKED`.
+- **C-08:** `GET /orders/:orderId` thêm `productionWait { state, reasonCode }` khi đã trả đủ mà chưa có Lock. `returnUrl`/`cancelUrl` link PayOS nhận app scheme nằm trong `MOBILE_REDIRECT_URIS`, ngoài danh sách `400 PAYMENT_REDIRECT_URL_NOT_ALLOWED`. Khi release cần đổi `MOBILE_REDIRECT_URIS=exp://*,memora://*`.
+- **D-R4, inbox:** `GET /notifications?unread=true`, `meta.unreadCount`, `POST /notifications/read-all`. Shipper nhận `DELIVERY_TRIP_PUBLISHED`, `DELIVERY_RESCHEDULED` (chuyến đã phát hành bị huỷ), `DELIVERY_ASSIGNMENT_REVOKED`.
+- Không có migration.
+
 ### Thay đổi hợp đồng ngày 09/12 (khuya) · Bản rà FE `F1FFB81` (kế hoạch `docs/plans/active/fe-handoff-open-f1ffb81.md`)
 
 - **MF02-CANCEL01:** `POST /admin/orders/:orderId/cancel-requests/:requestId/resume` (Manager, `ORDER_MANAGE_OPERATIONS`, không body) chạy tiếp yêu cầu huỷ đang `PROCESSING` bằng quyết định đã lưu; trạng thái khác `409 CANCELLATION_NOT_RESUMABLE`. `GET .../cancel-requests/:requestId` trả thêm `costEvidence`.
