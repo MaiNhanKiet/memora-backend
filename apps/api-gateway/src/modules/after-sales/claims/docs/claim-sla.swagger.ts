@@ -1,5 +1,6 @@
 import {
   BusinessHolidayDto,
+  ClaimTargetCompletionDto,
   CreatedBusinessHolidayDto,
   DeletedBusinessHolidayDto,
 } from '../dto/claim-sla.dto';
@@ -23,6 +24,21 @@ export const ApiPauseClaimSla = () =>
       description:
         SLA_RULES +
         ' Pause only while the milestone waits for the customer; the reason is required (1-500) and audited as an SLA_PAUSED claim event. 404 SLA_MILESTONE_NOT_FOUND: the scan has not created that milestone yet.',
+    },
+  );
+
+export const ApiUpdateClaimTargetCompletion = () =>
+  claimDocs(
+    '[AFTER-SLA-6] Change the claim target completion',
+    ClaimTargetCompletionDto,
+    200,
+    {
+      resource: true,
+      conflict:
+        'CLAIM_TARGET_COMPLETION_NOT_SET: no work decision has set a target completion yet. CLAIM_NOT_OPEN: the claim is ready for return, closed, rejected or cancelled. SLA_MILESTONE_MET: the COMPLETION milestone is already met. REQUEST_ID_IN_USE: the requestId was used for a different change',
+      description:
+        SLA_RULES +
+        ' The Manager sets the target completion with the work decision (POST /admin/claims/{claimId}/decisions, targetCompletionAt) and changes it here with a reason, audited as a TARGET_COMPLETION_CHANGED claim event. An unpaused COMPLETION milestone moves to the new due time at once and its overdue flag is cleared when the new time is in the future. 400 CLAIM_TARGET_COMPLETION_INVALID: not ISO-8601 with offset, not in the future or more than 365 days ahead.',
     },
   );
 

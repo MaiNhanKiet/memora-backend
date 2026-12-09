@@ -34,7 +34,12 @@ import {
   type ClaimResolutionRepository,
   type CustodyCommand,
 } from './claim-resolution.repository';
-import { isFixedService } from '../domain/claim-resolution.policy';
+import {
+  isFixedService,
+  parseTargetCompletion,
+  requiresTargetCompletion,
+} from '../domain/claim-resolution.policy';
+import { ClaimReason } from './claim.errors';
 import { addHoChiMinhCalendarMonths } from '@app/common';
 
 function uuid(input: string) {
@@ -203,6 +208,7 @@ export class ClaimResolutionUseCases {
       serviceCode,
       requestedSize: request.requestedSize,
       amount: request.amount,
+      targetCompletionAt: this.targetCompletion(request),
     };
     const replay = await this.repository.getDecisionReplay(command);
     if (replay) {
@@ -282,6 +288,37 @@ export class ClaimResolutionUseCases {
     });
     await this.applyScrap(request, result.processingStatus, userId);
     return result;
+  }
+
+  /**
+   * Work decisions must carry the target completion (SLA COMPLETION); other decisions must not.
+   * CONFIRM_PROPOSAL (legacy proposals) may carry one. Returned as canonical ISO-8601.
+   */
+  private targetCompletion(
+    request: RecordClaimDecisionRequest,
+    now: Date = new Date(),
+  ): string | undefined {
+    const raw = request.targetCompletionAt?.trim() || undefined;
+    if (raw === undefined) {
+      if (requiresTargetCompletion(request.decision))
+        throw new BadRequestException(
+          ClaimReason.CLAIM_TARGET_COMPLETION_REQUIRED,
+        );
+      return undefined;
+    }
+    if (
+      request.decision !== 'CONFIRM_PROPOSAL' &&
+      !requiresTargetCompletion(request.decision)
+    )
+      throw new BadRequestException(
+        ClaimReason.CLAIM_TARGET_COMPLETION_INVALID,
+      );
+    const at = parseTargetCompletion(raw, now);
+    if (at === undefined)
+      throw new BadRequestException(
+        ClaimReason.CLAIM_TARGET_COMPLETION_INVALID,
+      );
+    return at.toISOString();
   }
 
   private async applyScrap(

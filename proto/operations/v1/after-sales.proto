@@ -38,6 +38,7 @@ service AfterSalesClaimsService {
   rpc ListClaimTimeline (ListClaimTimelineRequest) returns (ClaimTimelineResponse);
   rpc PauseClaimSla (PauseClaimSlaRequest) returns (ClaimSlaMilestone);
   rpc ResumeClaimSla (ResumeClaimSlaRequest) returns (ClaimSlaMilestone);
+  rpc UpdateClaimTargetCompletion (UpdateClaimTargetCompletionRequest) returns (ClaimTargetCompletion);
   rpc ListBusinessHolidays (ListBusinessHolidaysRequest) returns (ListBusinessHolidaysResponse);
   rpc CreateBusinessHoliday (CreateBusinessHolidayRequest) returns (BusinessHoliday);
   rpc DeleteBusinessHoliday (DeleteBusinessHolidayRequest) returns (DeleteBusinessHolidayResponse);
@@ -624,6 +625,9 @@ message RecordClaimDecisionRequest {
   repeated ClaimCertifiedStoneDecision certified_stone_decisions = 11;
   // evidenceRevision (count of EVIDENCE_ADDED events) the manager saw. Required.
   int32 expected_evidence_revision = 12;
+  // ISO-8601 target completion (SLA COMPLETION milestone). Required for APPROVE_WARRANTY,
+  // APPROVE_PLAN_MAINTENANCE, APPROVE_PAID_MAINTENANCE, APPROVE_REWORK, APPROVE_REMAKE.
+  optional string target_completion_at = 13;
 }
 
 message ClaimDecisionResponse {
@@ -742,6 +746,20 @@ message ClaimSla {
   repeated ClaimSlaMilestone milestones = 1;
   bool overdue = 2;
   bool paused = 3;
+}
+
+message UpdateClaimTargetCompletionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string request_id = 3;
+  string target_completion_at = 4;
+  string reason = 5;
+}
+
+message ClaimTargetCompletion {
+  string claim_id = 1;
+  string target_completion_at = 2;
+  optional ClaimSlaMilestone completion = 3;
 }
 
 message PauseClaimSlaRequest {

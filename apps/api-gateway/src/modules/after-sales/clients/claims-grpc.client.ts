@@ -11,6 +11,7 @@ import {
   type ListBusinessHolidaysRequest,
   type PauseClaimSlaRequest,
   type ResumeClaimSlaRequest,
+  type UpdateClaimTargetCompletionRequest,
   type ClaimActorRequest,
   type GetClaimMaintenanceEligibilityRequest,
   type ListPurchasedMaintenancePlansRequest,
@@ -204,6 +205,12 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
   pauseSla(request: PauseClaimSlaRequest) {
     return this.unary((metadata) =>
       this.service.pauseClaimSla(request, metadata),
+    );
+  }
+
+  updateTargetCompletion(request: UpdateClaimTargetCompletionRequest) {
+    return this.unary((metadata) =>
+      this.service.updateClaimTargetCompletion(request, metadata),
     );
   }
 

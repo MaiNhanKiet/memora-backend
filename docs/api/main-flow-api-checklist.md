@@ -873,6 +873,13 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Thông báo giữ 180 ngày (khoá `NOTIFICATION_RETENTION_DAYS`, 30–730).
 - **Cần làm trên server:** migration Experience `20261210160000_platform_notification_inbox` (sau `20261210140000`), `QUEUE_REDIS_*` trong `gateway.env`.
 
+### Thay đổi hợp đồng ngày 10/12 · Ngày hoàn tất dự kiến của claim (mốc SLA COMPLETION, trên `dev`, chưa release)
+
+- AFTER-008 `POST /admin/claims/{claimId}/decisions`: thêm `targetCompletionAt` (ISO-8601 có múi giờ, sau hiện tại, tối đa 365 ngày). **Bắt buộc** với `APPROVE_WARRANTY`, `APPROVE_PLAN_MAINTENANCE`, `APPROVE_PAID_MAINTENANCE`, `APPROVE_REWORK`, `APPROVE_REMAKE`; gửi kèm quyết định khác thì 400. Lỗi: 400 `CLAIM_TARGET_COMPLETION_REQUIRED`, `CLAIM_TARGET_COMPLETION_INVALID`.
+- Mới `PUT /admin/claims/{claimId}/target-completion` (`CLAIM_DECIDE`): `{ requestId, targetCompletionAt, reason }` → `{ claimId, targetCompletionAt, completion? }`. Lý do bắt buộc (1–500), ghi sự kiện `TARGET_COMPLETION_CHANGED`. Mốc COMPLETION chưa tạm dừng chuyển hạn ngay, bỏ cờ quá hạn nếu hạn mới ở tương lai. Lỗi: 409 `CLAIM_TARGET_COMPLETION_NOT_SET` (chưa có quyết định đặt ngày), `CLAIM_NOT_OPEN`, `SLA_MILESTONE_MET`, `REQUEST_ID_IN_USE`; 404 `CLAIM_NOT_FOUND`.
+- Mốc COMPLETION (trong `sla.milestones`) xuất hiện sau lần quét SLA kế tiếp (tối đa 15 phút) kể từ quyết định; xong khi claim `READY_FOR_RETURN` hoặc `CLOSED`.
+- **Cần làm trên server:** migration Operations `20261210170000_after_sales_claim_target_completion_events`.
+
 ### Thay đổi hợp đồng ngày 10/12 · Loại thông báo mới trong hộp thư (trên `dev`, chưa release, kế hoạch phase 5)
 
 - 12 mã `notificationType` mới, chỉ vào hộp thư (và push khi bật), **không gửi email**: `PAYMENT_SUCCEEDED`, `ORDER_PAYMENT_EXPIRED`, `ORDER_CANCELLED`, `ORDER_CANCELLATION_APPROVED`, `ORDER_CANCELLATION_REJECTED`, `REFUND_PAID`, `DESIGN_APPROVED`, `DESIGN_CHANGES_REQUESTED`, `FINAL_QUOTE_READY`, `ORDER_IN_PRODUCTION` (gửi khách, `referenceType` `ORDER`, riêng hoàn tiền/thanh toán của claim là `CLAIM`, có `actionPath` tương đối); `WORK_ORDER_ASSIGNED`, `QC_REWORK_REQUIRED` (gửi thợ được giao, `referenceType` `WORK_ORDER`, không có `actionPath`).
@@ -1404,7 +1411,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - **V1/V2**: khác tài liệu 07/12, V2 không đạt không thành ngoại lệ mà khách sửa tiếp (V3, V4…) không tốn lượt. Sửa đá trong nháp không kiểm tồn kho. Hạn mức sửa riêng cho nhẫn NONE chưa chốt.
 - **Thanh toán**: tạm tắt tiền mặt tại Store cho mọi đơn (chỉ PayOS); phí hủy sau Lock theo chi phí thực tế (G07) và hạn P1 All-NONE 24 giờ giữ theo BE 08/12, khác bản 07/12.
 - **Đơn không đến nhận**: chỉ hủy được đơn All-NONE chưa trả đủ, theo luật hủy sau Lock hiện có. Đơn FP/SW và đơn đã trả đủ chỉ gia hạn hoặc liên hệ.
-- **SLA hậu mãi**: mốc QUOTE ghi "đã xong" theo lúc job thấy quote (trễ tối đa 15 phút); mốc COMPLETION chỉ có khi claim có `target_completion_at` (hiện chưa nơi nào ghi); claim gửi Chủ nhật thì hạn triage là hết thứ Hai; email "mọi Manager" gửi một hộp thư cấu hình vì IAM chưa có RPC lọc user theo role; thời điểm đã gửi email chuyển cấp chưa trả trong response.
+- **SLA hậu mãi**: mốc QUOTE ghi "đã xong" theo lúc job thấy quote (trễ tối đa 15 phút); mốc COMPLETION theo `targetCompletionAt` Manager nhập khi duyệt (sửa 10/12); claim gửi Chủ nhật thì hạn triage là hết thứ Hai; email "mọi Manager" gửi một hộp thư cấu hình vì IAM chưa có RPC lọc user theo role; thời điểm đã gửi email chuyển cấp chưa trả trong response.
 - **Tồn kho**: chỉ kiểm tra, không giữ hàng; hai đơn đặt cùng lúc vẫn có thể lấy món cuối. Từ 09/12 khuya, trước khi Lock kiểm lại và ưu tiên đơn đã Lock; đơn FP/SW chờ Lock sau xác nhận không có job tự thử lại (Manager dùng R54).
 - **Báo giá hậu mãi**: kiểm Work Order `IN_PROGRESS` là gọi chéo service ngay trước khi ghi, còn khoảng hở rất ngắn.
 - **Giao nhận**: D-3 chỉ là email nhắc, không có API xác nhận người nhận (FE MF03-02).

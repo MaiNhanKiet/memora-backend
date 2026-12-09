@@ -642,6 +642,9 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
             }),
             ...(command.serviceCode && { serviceCode: command.serviceCode }),
             ...(command.amount !== undefined && { amount: command.amount }),
+            ...(command.targetCompletionAt !== undefined && {
+              targetCompletionAt: command.targetCompletionAt,
+            }),
             ...(confirming && { proposalId: latest?.id }),
             ...(!confirming &&
               legacyProposal && { supersededProposalId: latest?.id }),
@@ -665,6 +668,11 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
                 : undefined,
           resolved_at: status === 'REJECTED' ? now : undefined,
           closed_at: status === 'REJECTED' ? now : undefined,
+          // SLA COMPLETION milestone; the 15-minute scan picks the new due time up.
+          target_completion_at:
+            command.targetCompletionAt === undefined
+              ? undefined
+              : new Date(command.targetCompletionAt),
         },
       });
       return {
@@ -1432,6 +1440,8 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
       amount: command.amount,
       refundTransactionId: command.refundTransactionId,
       certifiedStoneDecisions: command.certifiedStoneDecisions,
+      // Absent for decisions without work, so older fingerprints stay identical.
+      targetCompletionAt: command.targetCompletionAt,
     });
   }
 
