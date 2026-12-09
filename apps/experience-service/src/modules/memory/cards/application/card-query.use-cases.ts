@@ -4,7 +4,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { parseVerifiedActor, requireCustomerIdentity } from '@app/common';
+import {
+  parseVerifiedActor,
+  requireCustomerActor,
+  requireCustomerIdentity,
+} from '@app/common';
 import type {
   GetCardByRingItemIdRequest,
   GetCardDetailRequest,
@@ -68,15 +72,31 @@ export class ListMyCardsUseCase {
     const limit = Math.max(1, Math.min(100, request.limit ?? 20));
     const skip = (page - 1) * limit;
 
-    const { items, total } = await this.cardRepository.listCardsByOwner(
-      customerIdentityId,
-      skip,
-      limit,
-    );
+    // Shared cards are linked to a signed-in account (grantee_user_id), so they need a user actor.
+    const { items, total } = request.includeShared
+      ? await this.cardRepository.listCardsForAccount(
+          customerIdentityId,
+          requireCustomerActor(actor).userId,
+          skip,
+          limit,
+        )
+      : await this.cardRepository.listCardsByOwner(
+          customerIdentityId,
+          skip,
+          limit,
+        );
 
     const now = new Date();
     return {
-      items: items.map((card) => toMemoryCardSummary(card, now)),
+      items: items.map((card) =>
+        toMemoryCardSummary(
+          card,
+          now,
+          card.ownerCustomerIdentityId === customerIdentityId
+            ? 'OWNER'
+            : 'SHARED',
+        ),
+      ),
       total,
       page,
       limit,

@@ -1,6 +1,7 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -37,6 +38,19 @@ export class ListMyCardsQueryDto {
   @Min(1)
   @Max(100)
   limit?: number = 20;
+
+  @ApiPropertyOptional({
+    description:
+      'true: kèm cả thẻ người khác chia sẻ đã gắn vào tài khoản (accessRole = SHARED). Mặc định false: chỉ thẻ mình sở hữu.',
+    default: false,
+    example: true,
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  includeShared?: boolean;
 }
 
 export class ActivateCardDto {
@@ -162,6 +176,13 @@ export class MemoryCardSummaryDto {
 
   @ApiProperty({ description: 'Thời điểm cập nhật thẻ' })
   updatedAt!: string;
+
+  @ApiPropertyOptional({
+    enum: ['OWNER', 'SHARED'],
+    description:
+      'OWNER: thẻ của mình. SHARED: thẻ được chia sẻ, đã gắn vào tài khoản (ownerEmail và ownerCustomerIdentityId để trống).',
+  })
+  accessRole?: 'OWNER' | 'SHARED';
 }
 
 export class ListMyCardsResponseDto {
@@ -194,7 +215,9 @@ export class ArTargetDto {
   expiresAt!: string;
 }
 
-export class MemoryCardDetailDto extends MemoryCardSummaryDto {
+export class MemoryCardDetailDto extends OmitType(MemoryCardSummaryDto, [
+  'accessRole',
+] as const) {
   @ApiProperty({ description: 'Số lần nhập sai mã PIN hiện tại' })
   pinFailedAttempts!: number;
 

@@ -1,5 +1,6 @@
 import type { ParsedVerifiedActor } from '@app/common';
 import type {
+  MemoryCardAccessRole,
   MemoryCardDetailResponse,
   MemoryCardStatus,
   MemoryCardSummary,
@@ -32,15 +33,21 @@ export function hasCardOwnerOrGrantAccess(
   );
 }
 
+/**
+ * A SHARED summary goes to a grantee, so the owner's internal identity id and email are left
+ * empty: the grantee needs neither to list or open the card.
+ */
 export function toMemoryCardSummary(
   card: MemoryCardRecord,
   now: Date = new Date(),
+  accessRole: MemoryCardAccessRole = 'OWNER',
 ): MemoryCardSummary {
+  const shared = accessRole === 'SHARED';
   return {
     id: card.id,
     ringItemId: card.ringItemId,
-    ownerCustomerIdentityId: card.ownerCustomerIdentityId,
-    ownerEmail: card.ownerEmail,
+    ownerCustomerIdentityId: shared ? '' : card.ownerCustomerIdentityId,
+    ownerEmail: shared ? '' : card.ownerEmail,
     status: card.status as MemoryCardStatus,
     hasPin: Boolean(card.pinHash),
     isLocked: isCardPinLocked(card, now),
@@ -48,6 +55,7 @@ export function toMemoryCardSummary(
     activatedAt: card.activatedAt?.toISOString(),
     createdAt: card.createdAt.toISOString(),
     updatedAt: card.updatedAt.toISOString(),
+    accessRole,
   };
 }
 
@@ -59,13 +67,14 @@ export function toMemoryCardDetail(
   return {
     id: card.id,
     ringItemId: card.ringItemId,
-    ownerCustomerIdentityId: card.ownerCustomerIdentityId,
-    ownerEmail: card.ownerEmail,
+    // A grantee (not the owner) never sees the owner's email, identity id or PIN attempt state.
+    ownerCustomerIdentityId: isOwner ? card.ownerCustomerIdentityId : '',
+    ownerEmail: isOwner ? card.ownerEmail : '',
     status: card.status as MemoryCardStatus,
     hasPin: Boolean(card.pinHash),
     isLocked: isCardPinLocked(card, now),
-    pinFailedAttempts: card.pinFailedAttempts,
-    pinLockedUntil: card.pinLockedUntil?.toISOString(),
+    pinFailedAttempts: isOwner ? card.pinFailedAttempts : 0,
+    pinLockedUntil: isOwner ? card.pinLockedUntil?.toISOString() : undefined,
     activatedAt: card.activatedAt?.toISOString(),
     arTargetAssetKey: card.arTargetAssetKey,
     createdAt: card.createdAt.toISOString(),

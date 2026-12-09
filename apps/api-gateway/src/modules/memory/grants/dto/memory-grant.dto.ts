@@ -9,9 +9,13 @@ import {
   IsUUID,
   Matches,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
-import { ArTargetDto } from '../../cards/dto/memory-card.dto';
+import {
+  ArTargetDto,
+  MemoryCardSummaryDto,
+} from '../../cards/dto/memory-card.dto';
 import { MemoryContentItemDto } from '../../contents/dto/memory-content.dto';
 
 export class CreateAccessGrantDto {
@@ -156,4 +160,26 @@ export class GetMemoryBySessionResponseDto {
       'URL ký (hết hạn sau khoảng 15 phút) để tải AR target của nhẫn. Vắng mặt khi nhẫn chưa có AR target hoặc khi không ký được URL.',
   })
   arTarget?: ArTargetDto;
+}
+
+export class ClaimInvitationDto {
+  @ApiProperty({
+    description: 'Mã lời mời (invitationToken) trong liên kết email',
+    example: 'a1b2c3d4e5f60718293a4b5c6d7e8f90...',
+  })
+  @IsNotEmpty({ message: 'Mã token lời mời không được để trống' })
+  @IsString()
+  @MaxLength(256)
+  invitationToken!: string;
+}
+
+export class ClaimInvitationResponseDto {
+  @ApiProperty({ description: 'ID lượt cấp quyền đã gắn vào tài khoản' })
+  grantId!: string;
+
+  @ApiProperty({
+    type: MemoryCardSummaryDto,
+    description: 'Thẻ được chia sẻ (accessRole = SHARED)',
+  })
+  card!: MemoryCardSummaryDto;
 }

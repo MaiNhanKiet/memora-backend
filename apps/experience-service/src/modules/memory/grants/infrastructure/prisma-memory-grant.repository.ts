@@ -8,6 +8,7 @@ import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type { MemoryCardRecord } from '../../cards/application/memory-card.repository';
 import type {
   CreateMemoryGrantInput,
+  LinkGrantToAccountInput,
   MemoryAccessGrantRecord,
   MemoryAccessGrantWithCardRecord,
   MemoryGrantRepository,
@@ -189,5 +190,46 @@ export class PrismaMemoryGrantRepository implements MemoryGrantRepository {
       data: { last_accessed_at: new Date() },
     });
     return result.count === 1;
+  }
+
+  async linkToAccount(
+    input: LinkGrantToAccountInput,
+  ): Promise<MemoryAccessGrantRecord | undefined> {
+    const now = new Date();
+    const [updated] = await this.prisma.access_grants.updateManyAndReturn({
+      where: {
+        id: input.grantId,
+        invitation_token_hash: input.tokenHash,
+        grantee_user_id: null,
+        status: input.expectedStatus,
+        ...(input.expectedStatus === 'PENDING'
+          ? { invite_expires_at: { gt: now } }
+          : {}),
+        memory_cards: { deleted_at: null, status: 'ACTIVE' },
+      },
+      data: {
+        grantee_user_id: input.granteeUserId,
+        linked_to_account_at: now,
+        accepted_at: input.acceptedAt,
+        status: 'ACTIVE',
+      },
+    });
+    return updated ? toMemoryAccessGrantRecord(updated) : undefined;
+  }
+
+  async findLinkedGrant(
+    cardId: string,
+    granteeUserId: string,
+  ): Promise<MemoryAccessGrantWithCardRecord | undefined> {
+    const row = await this.prisma.access_grants.findFirst({
+      where: {
+        memory_card_id: cardId,
+        grantee_user_id: granteeUserId,
+        status: 'ACTIVE',
+      },
+      include: { memory_cards: true },
+      orderBy: { created_at: 'desc' },
+    });
+    return row ? toMemoryAccessGrantWithCardRecord(row) : undefined;
   }
 }

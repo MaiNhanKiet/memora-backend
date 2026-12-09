@@ -53,6 +53,7 @@ export class MemoryCardsController {
       actor,
       page: query.page,
       limit: query.limit,
+      includeShared: query.includeShared === true,
     });
 
     const page = res.page ?? query.page ?? 1;

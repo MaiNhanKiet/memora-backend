@@ -26,6 +26,15 @@ export interface CreateMemoryGrantInput {
   readonly inviteExpiresAt: Date;
 }
 
+export interface LinkGrantToAccountInput {
+  readonly grantId: string;
+  readonly tokenHash: string;
+  readonly granteeUserId: string;
+  /** The status read before the write; the update only applies while it is unchanged. */
+  readonly expectedStatus: 'PENDING' | 'ACTIVE';
+  readonly acceptedAt: Date;
+}
+
 export interface MemoryGrantRepository {
   createGrant(
     data: CreateMemoryGrantInput,
@@ -52,4 +61,13 @@ export interface MemoryGrantRepository {
     sessionHash: string,
   ): Promise<MemoryAccessGrantRecord | undefined>;
   updateLastAccessed(grantId: string): Promise<boolean>;
+  /** Links an unlinked grant to an account and makes it ACTIVE. Undefined when it changed. */
+  linkToAccount(
+    input: LinkGrantToAccountInput,
+  ): Promise<MemoryAccessGrantRecord | undefined>;
+  /** The ACTIVE grant of `cardId` linked to `granteeUserId`, with its card. */
+  findLinkedGrant(
+    cardId: string,
+    granteeUserId: string,
+  ): Promise<MemoryAccessGrantWithCardRecord | undefined>;
 }

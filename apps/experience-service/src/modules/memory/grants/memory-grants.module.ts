@@ -1,9 +1,15 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../../persistence/prisma/prisma.module';
+import { IamGrpcModule } from '../../shared/iam-grpc/iam-grpc.module';
 import { NotificationsModule } from '../../platform/notifications/notifications.module';
 import { MemoryCardsModule } from '../cards/memory-cards.module';
 import { MemoryContentsModule } from '../contents/memory-contents.module';
 import { MemoryPinUnlockModule } from '../shared/pin-unlock/memory-pin-unlock.module';
+import { MEMORY_ACCOUNT_EMAIL } from './application/memory-account-email.port';
+import {
+  ClaimInvitationUseCase,
+  SharedCardAccessUseCase,
+} from './application/memory-grant-account.use-cases';
 import { MEMORY_GRANT_REPOSITORY } from './application/memory-grant.repository';
 import {
   CreateAccessGrantUseCase,
@@ -12,6 +18,7 @@ import {
   RedeemInvitationUseCase,
   RevokeAccessGrantUseCase,
 } from './application/memory-grant.use-cases';
+import { IamMemoryAccountEmail } from './infrastructure/iam-memory-account-email.adapter';
 import { PrismaMemoryGrantRepository } from './infrastructure/prisma-memory-grant.repository';
 import { MemoryGrantGrpcController } from './presentation/memory-grant.grpc.controller';
 
@@ -22,6 +29,7 @@ import { MemoryGrantGrpcController } from './presentation/memory-grant.grpc.cont
     MemoryContentsModule,
     MemoryPinUnlockModule,
     NotificationsModule,
+    IamGrpcModule,
   ],
   controllers: [MemoryGrantGrpcController],
   providers: [
@@ -34,6 +42,9 @@ import { MemoryGrantGrpcController } from './presentation/memory-grant.grpc.cont
     RevokeAccessGrantUseCase,
     RedeemInvitationUseCase,
     GetMemoryBySessionUseCase,
+    { provide: MEMORY_ACCOUNT_EMAIL, useClass: IamMemoryAccountEmail },
+    ClaimInvitationUseCase,
+    SharedCardAccessUseCase,
   ],
   exports: [MEMORY_GRANT_REPOSITORY],
 })

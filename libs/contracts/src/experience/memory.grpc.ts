@@ -53,12 +53,19 @@ export interface MemoryCardSummary {
   activatedAt?: string;
   createdAt: string;
   updatedAt: string;
+  /** OWNER: the caller's own card. SHARED: linked to the caller's account through an ACTIVE grant. */
+  accessRole?: MemoryCardAccessRole;
 }
+
+export const MEMORY_CARD_ACCESS_ROLES = ['OWNER', 'SHARED'] as const;
+export type MemoryCardAccessRole = (typeof MEMORY_CARD_ACCESS_ROLES)[number];
 
 export interface ListMyCardsRequest {
   actor: VerifiedActor;
   page?: number;
   limit?: number;
+  /** Default false: owned cards only. True also lists cards shared with the caller's account. */
+  includeShared?: boolean;
 }
 
 export interface ListMyCardsResponse {
@@ -356,6 +363,28 @@ export interface GetMemoryBySessionResponse {
   arTarget?: ArTargetUrls;
 }
 
+export interface ClaimInvitationRequest {
+  actor: VerifiedActor;
+  invitationToken: string;
+}
+
+export interface ClaimInvitationResponse {
+  grantId: string;
+  card: MemoryCardSummary;
+}
+
+export interface UnlockSharedCardContentsRequest {
+  actor: VerifiedActor;
+  cardId: string;
+  pin: string;
+}
+
+export interface ListSharedCardContentsRequest {
+  actor: VerifiedActor;
+  cardId: string;
+  unlockToken?: string;
+}
+
 // ---------------------------------------------------------------------------
 // Service Handlers (Server-side) & Clients (Client-side)
 // ---------------------------------------------------------------------------
@@ -416,6 +445,15 @@ export interface MemoryServiceHandler {
   ): Promise<RedeemInvitationResponse>;
   getMemoryBySession(
     request: GetMemoryBySessionRequest,
+  ): Promise<GetMemoryBySessionResponse>;
+  claimInvitation(
+    request: ClaimInvitationRequest,
+  ): Promise<ClaimInvitationResponse>;
+  unlockSharedCardContents(
+    request: UnlockSharedCardContentsRequest,
+  ): Promise<MemoryUnlockResponse>;
+  listSharedCardContents(
+    request: ListSharedCardContentsRequest,
   ): Promise<GetMemoryBySessionResponse>;
 }
 
@@ -506,6 +544,18 @@ export interface MemoryServiceClient {
   ): Observable<RedeemInvitationResponse>;
   getMemoryBySession(
     request: GetMemoryBySessionRequest,
+    metadata?: Metadata,
+  ): Observable<GetMemoryBySessionResponse>;
+  claimInvitation(
+    request: ClaimInvitationRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimInvitationResponse>;
+  unlockSharedCardContents(
+    request: UnlockSharedCardContentsRequest,
+    metadata?: Metadata,
+  ): Observable<MemoryUnlockResponse>;
+  listSharedCardContents(
+    request: ListSharedCardContentsRequest,
     metadata?: Metadata,
   ): Observable<GetMemoryBySessionResponse>;
 }

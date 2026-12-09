@@ -36,6 +36,12 @@ service MemoryService {
   rpc RequestInvitationChallenge (RequestInvitationChallengeRequest) returns (PinResetChallenge);
   rpc GetMemoryBySession (GetMemoryBySessionRequest) returns (GetMemoryBySessionResponse);
   rpc UnlockMemoryBySession (UnlockMemoryBySessionRequest) returns (MemoryUnlockResponse);
+
+  // Account claim (app): the signed-in grantee links an invitation to the account, then opens the
+  // shared card with its PIN. No email OTP; the grant must stay ACTIVE and linked to the caller.
+  rpc ClaimInvitation (ClaimInvitationRequest) returns (ClaimInvitationResponse);
+  rpc UnlockSharedCardContents (UnlockSharedCardContentsRequest) returns (MemoryUnlockResponse);
+  rpc ListSharedCardContents (ListSharedCardContentsRequest) returns (GetMemoryBySessionResponse);
 }
 
 // ---------------------------------------------------------------------------
@@ -54,12 +60,16 @@ message MemoryCardSummary {
   string activated_at = 9;
   string created_at = 10;
   string updated_at = 11;
+  // OWNER for the caller's own card, SHARED for a card linked to the caller through an ACTIVE grant.
+  string access_role = 12;
 }
 
 message ListMyCardsRequest {
   memora.common.v1.VerifiedActor actor = 1;
   int32 page = 2;
   int32 limit = 3;
+  // false (default): owned cards only, as before. true: also cards shared with the caller's account.
+  bool include_shared = 4;
 }
 
 message ListMyCardsResponse {
@@ -374,4 +384,26 @@ message GetMemoryBySessionResponse {
   string status = 2;
   repeated MemoryContentItem items = 3;
   optional ArTargetUrls ar_target = 4;
+}
+
+message ClaimInvitationRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string invitation_token = 2;
+}
+
+message ClaimInvitationResponse {
+  string grant_id = 1;
+  MemoryCardSummary card = 2;
+}
+
+message UnlockSharedCardContentsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string card_id = 2;
+  string pin = 3;
+}
+
+message ListSharedCardContentsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string card_id = 2;
+  optional string unlock_token = 3;
 }
