@@ -254,6 +254,22 @@ export interface PickupHandoverSessionResponse {
   /** Set for an AFTER_SALES_RETURN session of a claim. */
   claimId?: string;
 }
+export interface ListPickupHandoverSessionsRequest {
+  actor: VerifiedActor;
+  orderId: string;
+}
+export interface PickupHandoverSessionSummary {
+  sessionId: string;
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  verifiedAt?: string;
+  completedAt?: string;
+  replaceable: boolean;
+}
+export interface ListPickupHandoverSessionsResponse {
+  items: PickupHandoverSessionSummary[];
+}
 export interface PickupHandoverSessionDetail {
   sessionId: string;
   orderId: string;
@@ -405,7 +421,90 @@ export interface ListPickupFollowUpsRequest {
 export interface ListPickupFollowUpsResponse {
   items: PickupFollowUp[];
 }
+export const UNCLAIMED_CASE_DECISIONS = [
+  'EXTEND',
+  'FOLLOW_UP',
+  'CANCEL',
+] as const;
+export type UnclaimedCaseDecisionCode =
+  (typeof UNCLAIMED_CASE_DECISIONS)[number];
+export const UNCLAIMED_CASE_DISPOSITIONS = [
+  'HOLD',
+  'SCRAP',
+  'RECYCLE_MATERIAL',
+] as const;
+export type UnclaimedCaseDisposition =
+  (typeof UNCLAIMED_CASE_DISPOSITIONS)[number];
+export type UnclaimedCaseState = 'OPEN' | 'EXTENDED' | 'CANCELLED' | 'CLOSED';
+export interface UnclaimedCaseDecision {
+  requestId: string;
+  decision: UnclaimedCaseDecisionCode;
+  reason: string;
+  decidedAt: string;
+  decidedByUserId: string;
+  extendedUntil?: string;
+  disposition?: UnclaimedCaseDisposition;
+}
+export const UNCLAIMED_REMINDER_TYPES = [
+  'DAY_3',
+  'DAY_7',
+  'DAY_14',
+  'DAY_30',
+  'EXTENSION',
+] as const;
+export type UnclaimedReminderType = (typeof UNCLAIMED_REMINDER_TYPES)[number];
+export interface UnclaimedCaseReminder {
+  type: UnclaimedReminderType;
+  sentAt: string;
+}
+export interface UnclaimedCase {
+  orderId: string;
+  orderNumber?: string;
+  openedAt: string;
+  state: UnclaimedCaseState;
+  latestDecision?: UnclaimedCaseDecision;
+  readyEmailSentAt?: string;
+  orderStatus?: string;
+  fullyPaid?: boolean;
+  reminders: UnclaimedCaseReminder[];
+}
+export interface ListUnclaimedCasesRequest {
+  actor: VerifiedActor;
+  state?: string;
+  page: number;
+  limit: number;
+}
+export interface ListUnclaimedCasesResponse {
+  items: UnclaimedCase[];
+  total: number;
+  page: number;
+  limit: number;
+}
+export interface DecideUnclaimedCaseRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  decision: string;
+  reason: string;
+  extendedUntil?: string;
+  approvedCost?: number;
+  costEvidence?: string;
+  disposition?: string;
+  requestId?: string;
+}
+export interface UnclaimedCaseDecisionResponse {
+  orderId: string;
+  state: UnclaimedCaseState;
+  decision: UnclaimedCaseDecision;
+  cancellationRequestId?: string;
+  cancellationStatus?: string;
+}
 export interface PickupHandoverServiceHandler {
+  listUnclaimedCases(
+    request: ListUnclaimedCasesRequest,
+  ): Promise<ListUnclaimedCasesResponse>;
+  decideUnclaimedCase(
+    request: DecideUnclaimedCaseRequest,
+  ): Promise<UnclaimedCaseDecisionResponse>;
   respondDeliveryWindow(
     request: RespondDeliveryWindowRequest,
   ): Promise<DeliveryWindowResponse>;
@@ -415,6 +514,9 @@ export interface PickupHandoverServiceHandler {
   getPickupHandoverSessionForStaff(
     request: GetPickupHandoverSessionRequest,
   ): Promise<PickupHandoverSessionDetail>;
+  listPickupHandoverSessionsForStaff(
+    request: ListPickupHandoverSessionsRequest,
+  ): Promise<ListPickupHandoverSessionsResponse>;
   requestDeliveryChange(
     request: RequestDeliveryChangeRequest,
   ): Promise<DeliveryChangeStatus>;
@@ -463,6 +565,14 @@ export interface PickupHandoverServiceHandler {
 }
 
 export interface PickupHandoverServiceClient {
+  listUnclaimedCases(
+    request: ListUnclaimedCasesRequest,
+    metadata?: Metadata,
+  ): Observable<ListUnclaimedCasesResponse>;
+  decideUnclaimedCase(
+    request: DecideUnclaimedCaseRequest,
+    metadata?: Metadata,
+  ): Observable<UnclaimedCaseDecisionResponse>;
   respondDeliveryWindow(
     request: RespondDeliveryWindowRequest,
     metadata?: Metadata,
@@ -475,6 +585,10 @@ export interface PickupHandoverServiceClient {
     request: GetPickupHandoverSessionRequest,
     metadata?: Metadata,
   ): Observable<PickupHandoverSessionDetail>;
+  listPickupHandoverSessionsForStaff(
+    request: ListPickupHandoverSessionsRequest,
+    metadata?: Metadata,
+  ): Observable<ListPickupHandoverSessionsResponse>;
   requestDeliveryChange(
     request: RequestDeliveryChangeRequest,
     metadata?: Metadata,
@@ -713,7 +827,37 @@ export interface ListDeliveryTripsResponse {
   trips?: readonly DeliveryTripSummary[];
 }
 
+export interface GetDeliveryDispatchManifestRequest {
+  actor: VerifiedActor;
+  tripId: string;
+}
+export interface DispatchManifestRingItem {
+  ringItemId: string;
+  itemNo: number;
+  templateName?: string;
+  materialName?: string;
+  targetSize?: number;
+}
+export interface DispatchManifestStop {
+  deliveryId: string;
+  sequence: number;
+  packageCode: string;
+  sealCode: string;
+  status: string;
+  ringItems: DispatchManifestRingItem[];
+}
+export interface DeliveryDispatchManifest {
+  tripId: string;
+  status: string;
+  date: string;
+  stops: DispatchManifestStop[];
+}
+
 export interface DeliveryTripServiceClient {
+  getDeliveryDispatchManifest(
+    request: GetDeliveryDispatchManifestRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryDispatchManifest>;
   actOnManagedDeliveryTrip(
     request: ActOnManagedDeliveryTripRequest,
     metadata?: Metadata,

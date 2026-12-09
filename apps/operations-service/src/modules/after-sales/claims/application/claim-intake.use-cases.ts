@@ -434,6 +434,7 @@ export class ClaimIntakeUseCases {
       ...checkedPage(request),
       status: request.status,
       claimType: request.claimType,
+      slaOverdue: request.slaOverdue,
     });
   }
 

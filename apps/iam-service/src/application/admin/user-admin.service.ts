@@ -46,12 +46,14 @@ export class UserAdminService {
     page?: number;
     limit?: number;
     status?: string;
+    query?: string;
   }): Promise<ListUsersResponse> {
     const status = parseOptionalUserStatus(input.status);
     const { page, limit } = normalizePagination(input);
     const { skip, take } = getPaginationOffset(page, limit);
     const { rows, total } = await this.users.findManyPaginated({
       ...(status === undefined ? {} : { status }),
+      ...(input.query === undefined ? {} : { query: input.query }),
       skip,
       take,
     });

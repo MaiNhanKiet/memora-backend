@@ -5,6 +5,7 @@ import {
   DELIVERY_TRIP_SERVICE_NAME,
   type ActOnOwnDeliveryTripRequest,
   type ActOnManagedDeliveryTripRequest,
+  type GetDeliveryDispatchManifestRequest,
   type ListDeliveryTripsRequest,
   type DeliveryTripRevisionRequest,
   type SetDraftDeliveryTripRequest,
@@ -17,6 +18,12 @@ import { DeliveryTripUseCases } from '../application/delivery-trip.use-cases';
 @UseGuards(OperationsInternalGrpcAuthGuard)
 export class DeliveryTripGrpcController {
   constructor(private readonly trips: DeliveryTripUseCases) {}
+
+  @GrpcMethod(DELIVERY_TRIP_SERVICE_NAME, 'GetDeliveryDispatchManifest')
+  getDispatchManifest(request: GetDeliveryDispatchManifestRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.trips.getDispatchManifest(request);
+  }
 
   @GrpcMethod(DELIVERY_TRIP_SERVICE_NAME, 'ActOnManagedDeliveryTrip')
   actOnManagedDeliveryTrip(request: ActOnManagedDeliveryTripRequest) {

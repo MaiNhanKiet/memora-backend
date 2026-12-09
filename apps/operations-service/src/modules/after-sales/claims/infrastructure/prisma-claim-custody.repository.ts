@@ -7,6 +7,7 @@ import type {
   StoredClaimTimeline,
 } from '../application/claim-custody.repository';
 import { claimLockKey } from '../domain/claim-policy';
+import { toClaimSla } from '../../claim-sla/domain/claim-sla.view';
 import { objectData, readPhotos } from './prisma-claim-intake.repository';
 
 function text(value: unknown): string | undefined {
@@ -89,6 +90,7 @@ export class PrismaClaimCustodyRepository implements ClaimCustodyRepository {
       where: { id: claimId },
       include: {
         claim_events: { orderBy: [{ occurred_at: 'asc' }, { id: 'asc' }] },
+        claim_sla_milestones: true,
         chain_of_custody_events: {
           orderBy: [
             { handoff_at: 'asc' },
@@ -152,6 +154,18 @@ export class PrismaClaimCustodyRepository implements ClaimCustodyRepository {
         submittedAt: (claim.submitted_at ?? claim.created_at).toISOString(),
       },
       processingStatus: claim.processing_status ?? undefined,
+      sla: toClaimSla(
+        claim.claim_sla_milestones.map((row) => ({
+          milestone: row.milestone,
+          startedAt: row.started_at,
+          dueAt: row.due_at,
+          metAt: row.met_at,
+          overdueAt: row.overdue_at,
+          pausedAt: row.paused_at,
+          pauseReason: row.pause_reason,
+        })),
+        claim.status,
+      ),
       events: claim.claim_events.map((event) => {
         const data = objectData(event.metadata_json);
         return {

@@ -575,6 +575,37 @@ export class PrismaPickupNotificationRepository implements PickupNotificationRep
     });
   }
 
+  async findCurrentUnclaimedExtension(event: PickupEmailEvent) {
+    const requestId = event.dedupeKey?.slice(event.dedupeKey.indexOf(':') + 1);
+    const latest = await this.prisma.fulfillment_events.findFirst({
+      where: { order_id: event.orderId, event_type: 'UNCLAIMED_DECISION' },
+      orderBy: [
+        { processed_at: 'desc' },
+        { created_at: 'desc' },
+        { id: 'desc' },
+      ],
+      select: { dedupe_key: true, payload_json: true },
+    });
+    const payload = latest?.payload_json;
+    if (
+      !requestId ||
+      latest?.dedupe_key !== 'UNCLAIMED_DECISION:' + requestId ||
+      !payload ||
+      typeof payload !== 'object' ||
+      Array.isArray(payload) ||
+      payload.decision !== 'EXTEND'
+    )
+      return undefined;
+    const until =
+      typeof payload.extendedUntil === 'string'
+        ? new Date(payload.extendedUntil)
+        : undefined;
+    return {
+      extendedUntil:
+        until && Number.isFinite(until.getTime()) ? until : undefined,
+    };
+  }
+
   async openReview(event: PickupEmailEvent, now: Date) {
     if (event.claimId) {
       await this.prisma.claim_events.createMany({

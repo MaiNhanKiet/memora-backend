@@ -237,6 +237,9 @@ export function mapQuoteToDetail(quote: OrderingQuoteRecord): FullQuoteDetail {
             excludedServices: [...i.maintenancePlan.excludedServices],
           }
         : undefined,
+      gemstone: i.gemstone
+        ? { ...i.gemstone, slotNumbers: [...i.gemstone.slotNumbers] }
+        : undefined,
     })),
   };
 }

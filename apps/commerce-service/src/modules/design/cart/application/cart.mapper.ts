@@ -117,8 +117,16 @@ export function mapDraftItem(draft: CartDraftRecord): CartItemDraft {
   };
 }
 
-export function mapCartResponse(cart: CartRecord): GetCartResponse {
-  const items = cart.drafts.map((d) => mapDraftItem(d));
+/** `inStockByDraftId` is optional: only GetCart evaluates stock. */
+export function mapCartResponse(
+  cart: CartRecord,
+  inStockByDraftId?: ReadonlyMap<string, boolean>,
+): GetCartResponse {
+  const items = cart.drafts.map((d) => {
+    const item = mapDraftItem(d);
+    const inStock = inStockByDraftId?.get(d.id);
+    return inStock === undefined ? item : { ...item, inStock };
+  });
   const totalEstimatedPrice = items.reduce(
     (sum, item) => sum + (item.estimatedPrice || 0),
     0,

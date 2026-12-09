@@ -213,6 +213,54 @@ export class ProcessPickupNotificationUseCase {
         });
       return stop();
     }
+    if (
+      event.eventType === 'UNCLAIMED_EXTENSION_REVIEW' ||
+      event.eventType === 'UNCLAIMED_EXTENSION_REMINDER'
+    ) {
+      // A later Manager decision or a re-scheduled extension supersedes this event.
+      const extension =
+        await this.repository.findCurrentUnclaimedExtension(event);
+      if (!extension) return stop();
+      const dedupeKey =
+        event.dedupeKey ?? event.eventType + ':' + order.orderId;
+      if (event.eventType === 'UNCLAIMED_EXTENSION_REVIEW') {
+        const managerEmail = this.config.get<string>(
+          'operations.pickupManagerEmail',
+        );
+        if (managerEmail)
+          await this.delivery.enqueue({
+            dedupeKey,
+            notificationType: 'UNCLAIMED_MANAGER_REVIEW',
+            recipientEmail: managerEmail,
+            referenceType: 'ORDER',
+            referenceId: order.orderId,
+            variables: {
+              ...variables,
+              actionPath: '/admin/orders/' + order.orderId,
+            },
+          });
+        return stop();
+      }
+      const notice = this.base(event, order);
+      if (!notice) return wait(30);
+      // Without a stored deadline there is nothing to tell the customer.
+      if (!extension.extendedUntil) return stop();
+      await this.delivery.enqueue({
+        ...notice,
+        dedupeKey,
+        notificationType: 'UNCLAIMED_EXTENSION_REMINDER',
+        variables: {
+          ...variables,
+          extendedUntil: new Intl.DateTimeFormat('vi-VN', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            timeZone: 'Asia/Ho_Chi_Minh',
+          }).format(extension.extendedUntil),
+        },
+      });
+      return stop();
+    }
     const message = this.base(event, order);
     if (!message) return wait(30);
 

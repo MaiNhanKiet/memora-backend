@@ -15,6 +15,12 @@ import {
   FinalQcController,
 } from './final-qc/controllers/final-qc.controller';
 import { WorkOrdersGrpcClient } from './clients/work-orders-grpc.client';
+import { ProductionSetupGrpcClient } from './clients/production-setup-grpc.client';
+import { ProductionPackagesController } from './setup/controllers/production-packages.controller';
+import { LaserProfilesController } from './setup/controllers/laser-profiles.controller';
+import { ProductionRoutesController } from './setup/controllers/production-routes.controller';
+import { ProductionDashboardController } from './setup/controllers/production-dashboard.controller';
+import { JewelerSkillsController } from './setup/controllers/jeweler-skills.controller';
 import { WorkOrdersController } from './work-orders/controllers/work-orders.controller';
 import { WorkOrderAccessService } from './work-orders/services/work-order-access.service';
 
@@ -36,11 +42,17 @@ import { WorkOrderAccessService } from './work-orders/services/work-order-access
     FinalQcController,
     WorkOrdersController,
     ProductionLockController,
+    ProductionPackagesController,
+    LaserProfilesController,
+    ProductionRoutesController,
+    ProductionDashboardController,
+    JewelerSkillsController,
   ],
   providers: [
     ProductionLockGrpcClient,
     FinalQcGrpcClient,
     WorkOrdersGrpcClient,
+    ProductionSetupGrpcClient,
     IamGrpcPermissionResolver,
     WorkOrderAccessService,
   ],

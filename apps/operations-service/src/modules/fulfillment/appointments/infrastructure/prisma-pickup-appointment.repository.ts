@@ -34,6 +34,7 @@ export class PrismaPickupAppointmentRepository implements PickupAppointmentRepos
             in: [
               'PICKUP_READY_EMAIL',
               'PICKUP_MANAGER_CASE',
+              'UNCLAIMED_DECISION',
               'DELIVERY_PICKUP_READY',
             ],
           },
@@ -61,6 +62,28 @@ export class PrismaPickupAppointmentRepository implements PickupAppointmentRepos
         .filter((row) => row.event_type === 'PICKUP_MANAGER_CASE')
         .map((row) => [row.order_id, row.processed_at]),
     );
+    const extensions = new Map<string, Date | undefined>();
+    for (const row of events
+      .filter((event) => event.event_type === 'UNCLAIMED_DECISION')
+      .sort(
+        (left, right) =>
+          (left.processed_at?.getTime() ?? 0) -
+          (right.processed_at?.getTime() ?? 0),
+      )) {
+      const payload = row.payload_json;
+      const object =
+        payload && typeof payload === 'object' && !Array.isArray(payload)
+          ? payload
+          : {};
+      const until =
+        object.decision === 'EXTEND' && typeof object.extendedUntil === 'string'
+          ? new Date(object.extendedUntil)
+          : undefined;
+      extensions.set(
+        row.order_id,
+        until && Number.isFinite(until.getTime()) ? until : undefined,
+      );
+    }
     return orderIds.map((orderId) => {
       const appointment = byOrder.get(orderId);
       const email = emails.get(orderId);
@@ -80,6 +103,7 @@ export class PrismaPickupAppointmentRepository implements PickupAppointmentRepos
         },
         readyEmailSentAt: sentAt,
         managerReviewAt: reviews.get(orderId) ?? undefined,
+        extendedUntil: extensions.get(orderId),
       };
     });
   }

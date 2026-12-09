@@ -15,6 +15,12 @@ import {
   setCertifiedGemstoneAssignments,
 } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
 import { releaseOrderStockLotAllocations } from '../../../inventory/inventory-core/infrastructure/prisma-stock-lot-allocations';
+import { findSellableStock } from '../../../shared/sellable-stock/infrastructure/find-sellable-stock';
+import {
+  outOfStockMessage,
+  ringShortages,
+  stockQueryIds,
+} from '../../../shared/sellable-stock/domain/sellable-stock';
 import { estimatePriceInTransaction } from '../../../pricing/pricing-core/infrastructure/prisma-pricing.repository';
 import type {
   CreatedOrderReplayRecord,
@@ -39,6 +45,7 @@ import {
   toOrderListItemRecord,
   toPaymentTransactionRecord,
 } from './prisma-ordering.mappers';
+import { gemstoneLineMetadata } from './quote-line-gemstones';
 
 type ProvisionalQuoteLine = Pick<
   Prisma.quote_itemsCreateManyInput,
@@ -76,6 +83,17 @@ async function priceDraftForCheckout(
     );
   }
 
+  const slotRows = await tx.gemstone_slots.findMany({
+    where: { id: { in: selections.map(({ slotId }) => slotId) } },
+    select: { id: true, slot_index: true },
+  });
+  const slotOf = (slotId: string) => ({
+    gemstoneSlotId: slotId,
+    slotNumber: slotRows.find(({ id }) => id === slotId)?.slot_index ?? 0,
+  });
+  const ordinary = selections.filter(
+    ({ certifiedGemstoneId }) => !certifiedGemstoneId,
+  );
   const pricing = await estimatePriceInTransaction(
     tx,
     {
@@ -97,16 +115,24 @@ async function priceDraftForCheckout(
       amount: new Prisma.Decimal(breakdown.baseBlankPrice),
       price_version_id: pricing.blankPriceVersionId,
     },
-    ...pricing.gemstones.map(({ priceVersionId, price }) => ({
+    ...pricing.gemstones.map(({ priceVersionId, price }, index) => ({
       component_type: 'GEMSTONE',
       amount: new Prisma.Decimal(price),
       price_version_id: priceVersionId,
+      metadata_json: gemstoneLineMetadata({
+        gemstoneOptionId: ordinary[index].optionId,
+        slots: [slotOf(ordinary[index].slotId)],
+      }),
     })),
     ...certified.map((gemstone) => ({
       component_type: 'GEMSTONE',
       amount: new Prisma.Decimal(gemstone.certifiedPrice),
       price_version_id: gemstone.priceVersionId,
-      metadata_json: { certifiedGemstoneId: gemstone.certifiedGemstoneId },
+      metadata_json: gemstoneLineMetadata({
+        gemstoneOptionId: gemstone.optionId,
+        certifiedGemstoneId: gemstone.certifiedGemstoneId,
+        slots: [slotOf(gemstone.slotId)],
+      }),
     })),
   ];
   if (pricing.resizeRuleId) {
@@ -332,6 +358,18 @@ export class PrismaOrderingOrdersDelegate {
           priceDraftForCheckout(tx, draft, pricedAt),
         ),
       );
+      // Customer stock check (cart-stock-check S2a): no reservation, re-read in this transaction.
+      const stockNeeds = pricedDrafts.map(({ draft, selections }) => ({
+        templateVariantId: draft.templateVariantId,
+        ordinaryGemstoneOptionIds: selections.flatMap((selection) =>
+          selection.certifiedGemstoneId ? [] : [selection.optionId],
+        ),
+      }));
+      const shortage = ringShortages(
+        await findSellableStock(tx, stockQueryIds(stockNeeds)),
+        stockNeeds,
+      ).find((item) => item !== undefined);
+      if (shortage) throw new ConflictException(outOfStockMessage(shortage));
       const converted = await tx.ring_design_drafts.updateMany({
         where: {
           status: 'IN_CART',

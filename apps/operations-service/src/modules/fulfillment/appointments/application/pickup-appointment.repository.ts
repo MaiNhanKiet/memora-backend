@@ -17,6 +17,8 @@ export interface PickupFollowUpRecord {
   readonly appointment?: PickupAppointment & { createdAt: Date };
   readonly readyEmailSentAt?: string;
   readonly managerReviewAt?: Date;
+  /** Deadline of the latest EXTEND decision while it is the Manager's latest decision. */
+  readonly extendedUntil?: Date;
 }
 
 export interface PickupAppointmentRepository {

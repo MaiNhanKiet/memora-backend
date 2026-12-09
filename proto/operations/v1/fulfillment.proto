@@ -29,6 +29,9 @@ service PickupHandoverService {
   rpc RespondDeliveryWindow (RespondDeliveryWindowRequest) returns (DeliveryWindowResponse);
   rpc ListDeliveryChanges (ListDeliveryChangesRequest) returns (ListDeliveryChangesResponse);
   rpc GetPickupHandoverSessionForStaff (GetPickupHandoverSessionRequest) returns (PickupHandoverSessionDetail);
+  rpc ListPickupHandoverSessionsForStaff (ListPickupHandoverSessionsRequest) returns (ListPickupHandoverSessionsResponse);
+  rpc ListUnclaimedCases (ListUnclaimedCasesRequest) returns (ListUnclaimedCasesResponse);
+  rpc DecideUnclaimedCase (DecideUnclaimedCaseRequest) returns (UnclaimedCaseDecisionResponse);
 }
 
 message DeliveryChangeAddress {
@@ -195,6 +198,7 @@ service DeliveryService {
 }
 
 service DeliveryTripService {
+  rpc GetDeliveryDispatchManifest (GetDeliveryDispatchManifestRequest) returns (DeliveryDispatchManifest);
   rpc ActOnManagedDeliveryTrip (ActOnManagedDeliveryTripRequest) returns (DeliveryTripSummary);
   rpc CancelDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
   rpc CloseDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
@@ -206,6 +210,32 @@ service DeliveryTripService {
   rpc SetDeliveryTripManifest (SetDeliveryTripManifestRequest) returns (DeliveryTripSummary);
 }
 
+message GetDeliveryDispatchManifestRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string trip_id = 2;
+}
+// Store Staff view of a trip: packages and rings only, never customer address, phone or name.
+message DispatchManifestRingItem {
+  string ring_item_id = 1;
+  int32 item_no = 2;
+  optional string template_name = 3;
+  optional string material_name = 4;
+  optional double target_size = 5;
+}
+message DispatchManifestStop {
+  string delivery_id = 1;
+  int32 sequence = 2;
+  string package_code = 3;
+  string seal_code = 4;
+  string status = 5;
+  repeated DispatchManifestRingItem ring_items = 6;
+}
+message DeliveryDispatchManifest {
+  string trip_id = 1;
+  string status = 2;
+  string date = 3;
+  repeated DispatchManifestStop stops = 4;
+}
 message ActOnManagedDeliveryTripRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string trip_id = 2;
@@ -579,6 +609,23 @@ message HandoverRingVersion {
   string ring_item_id = 1;
   string ring_item_version_id = 2;
 }
+message ListPickupHandoverSessionsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+// Never carries QR token or code material.
+message PickupHandoverSessionSummary {
+  string session_id = 1;
+  string status = 2;
+  string created_at = 3;
+  string expires_at = 4;
+  optional string verified_at = 5;
+  optional string completed_at = 6;
+  bool replaceable = 7;
+}
+message ListPickupHandoverSessionsResponse {
+  repeated PickupHandoverSessionSummary items = 1;
+}
 message CompletePickupHandoverResponse {
   string handover_id = 1;
   string completed_at = 2;
@@ -638,6 +685,61 @@ message CancellationProductionSnapshot {
   repeated CancellationWorkOrder work_orders = 3;
   optional string stage = 4;
   bool handover_already_recorded = 5;
+}
+
+message UnclaimedCaseDecision {
+  string request_id = 1;
+  string decision = 2;
+  string reason = 3;
+  string decided_at = 4;
+  string decided_by_user_id = 5;
+  optional string extended_until = 6;
+  optional string disposition = 7;
+}
+message UnclaimedCaseReminder {
+  string type = 1;
+  string sent_at = 2;
+}
+message UnclaimedCase {
+  string order_id = 1;
+  optional string order_number = 2;
+  string opened_at = 3;
+  string state = 4;
+  optional UnclaimedCaseDecision latest_decision = 5;
+  optional string ready_email_sent_at = 6;
+  optional string order_status = 7;
+  optional bool fully_paid = 8;
+  repeated UnclaimedCaseReminder reminders = 9;
+}
+message ListUnclaimedCasesRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string state = 2;
+  int32 page = 3;
+  int32 limit = 4;
+}
+message ListUnclaimedCasesResponse {
+  repeated UnclaimedCase items = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 limit = 4;
+}
+message DecideUnclaimedCaseRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string decision = 3;
+  string reason = 4;
+  optional string extended_until = 5;
+  optional double approved_cost = 6;
+  optional string cost_evidence = 7;
+  optional string disposition = 8;
+  optional string request_id = 9;
+}
+message UnclaimedCaseDecisionResponse {
+  string order_id = 1;
+  string state = 2;
+  UnclaimedCaseDecision decision = 3;
+  optional string cancellation_request_id = 4;
+  optional string cancellation_status = 5;
 }
 
 message ListPickupFollowUpsRequest { repeated string order_ids = 1; }

@@ -27,6 +27,7 @@ import type {
   CancelOrderRequest,
   CancelOrderResponse,
   RequestOrderCancellationRequest,
+  CancelUnclaimedOrderRequest,
   DecideOrderCancellationRequest,
   GetOrderCancellationRequest,
   RecordStoreCashPaymentRequest,
@@ -368,6 +369,11 @@ export class OrderingGrpcController implements OrderingServiceHandler {
   @GrpcMethod('OrderingService', 'DecideOrderCancellation')
   decideOrderCancellation(request: DecideOrderCancellationRequest) {
     return this.cancellation.decide(request);
+  }
+
+  @GrpcMethod('OrderingService', 'CancelUnclaimedOrder')
+  cancelUnclaimedOrder(request: CancelUnclaimedOrderRequest) {
+    return this.cancellation.cancelUnclaimed(request);
   }
 
   @GrpcMethod('OrderingService', 'GetOrderCancellation')

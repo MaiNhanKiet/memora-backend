@@ -155,6 +155,8 @@ message TemplateVariantResponse {
   string updated_at = 13;
   // Retail collections the variant is sold in (AURELIA, ROSERAIE, NOCTURNE, LUMIERE); empty when none.
   repeated string collection_codes = 14;
+  // Sellable ring blanks > 0 (S2c); omitted when not evaluated.
+  optional bool in_stock = 15;
 }
 
 message ListTemplateVariantsResponse {
@@ -184,6 +186,8 @@ message GemstoneOptionResponse {
   double dimension_width_mm = 9;
   bool is_certified = 10;
   string status = 11;
+  // Sellable units > 0 for ordinary stones in configuration options; omitted for certified options.
+  optional bool in_stock = 12;
 }
 
 message ListGemstoneOptionsResponse {

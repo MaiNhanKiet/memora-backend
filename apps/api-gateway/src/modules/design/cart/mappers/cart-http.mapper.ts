@@ -50,6 +50,7 @@ export function toUpdateCartItemGrpcRequest(
     personalizationPackage: body.personalizationPackage,
     memoryEnabled: body.memoryEnabled,
     maintenancePlan: body.maintenancePlan,
+    templateVariantId: body.templateVariantId?.toLowerCase(),
   };
 }
 

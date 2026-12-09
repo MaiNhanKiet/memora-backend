@@ -24,6 +24,9 @@ export interface ProductionOrderRing {
   personalizationPackage?: string;
   maxResizeUp?: number;
   maxResizeDown?: number;
+  /** Display names for staff screens (dispatch manifest); not used for production rules. */
+  templateName?: string;
+  materialName?: string;
 }
 
 export interface ProductionOrderGemstone {
@@ -376,6 +379,10 @@ export interface RingItemGemstoneDetail {
   caratWeight: number;
   color: string;
   clarity: string;
+  certifiedGemstoneId?: string;
+  certificateNumber?: string;
+  /** Same value as gemstoneName. */
+  optionName: string;
 }
 
 export interface ListAdminOrdersRequest {
@@ -554,6 +561,18 @@ export interface QuoteMaintenancePlan {
   durationMonths?: number;
 }
 
+/** Structured gemstone behind a GEMSTONE quote line. */
+export interface QuoteLineGemstone {
+  /** Set when the line covers exactly one identifiable slot. */
+  slotNumber?: number;
+  gemstoneOptionId: string;
+  optionName: string;
+  certifiedGemstoneId?: string;
+  certificateNumber?: string;
+  /** Slots covered when one line carries quantity > 1; slotNumber is then unset. */
+  slotNumbers: number[];
+}
+
 export interface QuoteLineItem {
   id: string;
   componentType: string;
@@ -564,6 +583,7 @@ export interface QuoteLineItem {
   priceSourceType: string;
   ringItemId?: string;
   maintenancePlan?: QuoteMaintenancePlan;
+  gemstone?: QuoteLineGemstone;
 }
 
 export interface FullQuoteDetail {
@@ -1118,6 +1138,9 @@ export interface OrderingServiceHandler {
   decideOrderCancellation(
     request: DecideOrderCancellationRequest,
   ): Promise<OrderCancellationSummary>;
+  cancelUnclaimedOrder(
+    request: CancelUnclaimedOrderRequest,
+  ): Promise<OrderCancellationSummary>;
   getOrderCancellation(
     request: GetOrderCancellationRequest,
   ): Promise<OrderCancellationDetail>;
@@ -1168,7 +1191,7 @@ export interface ManageClaimServiceQuoteRequest {
   readonly decisionEventId?: string;
   readonly reason?: string;
   readonly quantity?: number;
-  /** Token from the preview; a mismatch fails with 409 QUOTE_PREVIEW_CHANGED:<current token>. */
+  /** Token from the preview (covers price, decision, quote status and service-fee payments); a mismatch fails with 409 QUOTE_PREVIEW_CHANGED:<current token>. */
   readonly expectedPreviewToken?: string;
 }
 export interface PreviewClaimServiceQuoteRequest {
@@ -1443,6 +1466,10 @@ export interface CommerceOrderingServiceClient {
     request: DecideOrderCancellationRequest,
     metadata?: Metadata,
   ): Observable<OrderCancellationSummary>;
+  cancelUnclaimedOrder(
+    request: CancelUnclaimedOrderRequest,
+    metadata?: Metadata,
+  ): Observable<OrderCancellationSummary>;
   getOrderCancellation(
     request: GetOrderCancellationRequest,
     metadata?: Metadata,
@@ -1541,6 +1568,14 @@ export interface RequestOrderCancellationRequest {
   actor: VerifiedActor;
   orderId: string;
   reason: string;
+}
+export interface CancelUnclaimedOrderRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
+  reason: string;
+  approvedCost?: number;
+  costEvidence?: string;
 }
 export interface DecideOrderCancellationRequest {
   actor: VerifiedActor;

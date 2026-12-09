@@ -5,6 +5,10 @@ import {
   type CaptureSession,
   type NextCaptureAttemptRequest,
 } from '@app/contracts';
+import {
+  CAPTURE_SESSION_LOCK,
+  type CaptureSessionLock,
+} from './capture-session-lock';
 import { CaptureCommandLog } from './capture-command-log';
 import { CloseCaptureSessionUseCase } from './close-capture-session.use-case';
 import { isAwaitingSample } from './pending-command';
@@ -42,6 +46,7 @@ export class NextCaptureAttemptUseCase {
     @Inject(CAPTURE_CONFIG) private readonly config: CaptureConfig,
     private readonly log: CaptureCommandLog,
     private readonly closeSession: CloseCaptureSessionUseCase,
+    @Inject(CAPTURE_SESSION_LOCK) private readonly lock: CaptureSessionLock,
   ) {}
 
   async execute(request: NextCaptureAttemptRequest): Promise<CaptureSession> {
@@ -53,6 +58,17 @@ export class NextCaptureAttemptUseCase {
 
     const requestId = optionalRequestId(request.requestId);
 
+    // FP-03b: replay lookup, pending check and publish (which writes the command log) run
+    // under one per-session lock, so a second request sees the first one's command.
+    return this.lock.runExclusive(sessionId, () =>
+      this.requestNext(sessionId, requestId),
+    );
+  }
+
+  private async requestNext(
+    sessionId: string,
+    requestId: string | undefined,
+  ): Promise<CaptureSession> {
     const session = await this.sessions.findSession(
       sessionId,
       expiryWindow(this.config, new Date()),

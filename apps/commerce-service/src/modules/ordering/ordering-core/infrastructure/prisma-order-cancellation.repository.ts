@@ -117,6 +117,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
     customerIdentityId: string,
     reason: string,
     snapshot: CancellationProductionSnapshot,
+    unclaimedRequestId?: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const order = await this.lockOrder(tx, orderId);
@@ -126,6 +127,10 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
         where: { order_id: orderId, status: { in: OPEN } },
         orderBy: { requested_at: 'desc' },
       });
+      if (existing && unclaimedRequestId && existing.id !== unclaimedRequestId)
+        throw new ConflictException(
+          'CANCELLATION_REQUEST_OPEN: decide the open cancellation request first',
+        );
       if (existing) return orderCancellationSummary(existing, order.status);
       const ringItems = await tx.ring_items.findMany({
         where: { order_id: order.id },
@@ -157,10 +162,12 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
         );
       const row = await tx.order_cancellation_requests.create({
         data: {
+          ...(unclaimedRequestId && { id: unclaimedRequestId }),
           order_id: order.id,
           requester_customer_identity_id: customerIdentityId,
           reason,
           requested_snapshot: {
+            ...(unclaimedRequestId && { source: 'UNCLAIMED_CASE' }),
             orderStatus: order.status,
             stage: snapshot.stage,
             lockId: snapshot.lockId,
@@ -171,6 +178,30 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
       });
       return orderCancellationSummary(row, order.status);
     });
+  }
+
+  async findUnclaimedContext(orderId: string, requestId: string) {
+    const order = await this.prisma.orders.findUnique({
+      where: { id: orderId },
+      select: { owner_customer_identity_id: true },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    const row = await this.prisma.order_cancellation_requests.findUnique({
+      where: { id: requestId },
+      select: { order_id: true, requested_snapshot: true },
+    });
+    if (
+      row &&
+      (row.order_id !== orderId ||
+        readText(row.requested_snapshot, 'source') !== 'UNCLAIMED_CASE')
+    )
+      throw new ConflictException(
+        'UNCLAIMED_REQUEST_ID_IN_USE: the request id belongs to another request',
+      );
+    return {
+      ownerCustomerIdentityId: order.owner_customer_identity_id,
+      requestExists: Boolean(row),
+    };
   }
 
   begin(input: CancellationDecision) {

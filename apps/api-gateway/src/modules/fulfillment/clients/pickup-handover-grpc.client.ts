@@ -13,6 +13,9 @@ import {
   type SetDeliveryAppointmentRequest,
   type ListDeliveryFollowUpsRequest,
   type RecordDeliveryFollowUpRequest,
+  type ListUnclaimedCasesRequest,
+  type ListPickupHandoverSessionsRequest,
+  type DecideUnclaimedCaseRequest,
   type IssueDeliveryQrReissueChallengeRequest,
   type ReissueDeliveryQrRequest,
   type RequestDeliveryChangeRequest,
@@ -59,6 +62,18 @@ export class PickupHandoverGrpcClient
     return result.items ?? [];
   }
 
+  listUnclaimedCases(request: ListUnclaimedCasesRequest) {
+    return this.unary((metadata) =>
+      this.service.listUnclaimedCases(request, metadata),
+    );
+  }
+
+  decideUnclaimedCase(request: DecideUnclaimedCaseRequest) {
+    return this.unary((metadata) =>
+      this.service.decideUnclaimedCase(request, metadata),
+    );
+  }
+
   recordDeliveryFollowUp(request: RecordDeliveryFollowUpRequest) {
     return this.unary((metadata) =>
       this.service.recordDeliveryFollowUp(request, metadata),
@@ -102,6 +117,15 @@ export class PickupHandoverGrpcClient
     return this.unary((metadata) =>
       this.service.getPickupHandoverSessionForStaff(request, metadata),
     );
+  }
+
+  async listPickupHandoverSessionsForStaff(
+    request: ListPickupHandoverSessionsRequest,
+  ) {
+    const result = await this.unary((metadata) =>
+      this.service.listPickupHandoverSessionsForStaff(request, metadata),
+    );
+    return { items: result.items ?? [] };
   }
 
   decideDeliveryChange(request: DecideDeliveryChangeRequest) {

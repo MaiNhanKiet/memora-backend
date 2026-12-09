@@ -49,6 +49,8 @@ message CartItemDraft {
   string created_at = 15;
   optional string maintenance_plan = 16;
   string updated_at = 17;
+  // Draft's own ring need (1 blank + ordinary stones) is covered; set by GetCart only.
+  optional bool in_stock = 18;
 }
 
 message GetCartRequest {
@@ -90,6 +92,8 @@ message UpdateCartItemRequest {
   optional bool memory_enabled = 5;
   optional string maintenance_plan = 6;
   GemstoneSelectionUpdate gemstone_selection_update = 7;
+  // Switch to another ACTIVE variant of the same ring template (material change).
+  optional string template_variant_id = 8;
 }
 
 message UpdateCartItemResponse {

@@ -1,4 +1,10 @@
 import { Module } from '@nestjs/common';
+import { CommerceGrpcModule } from '../../shared/commerce-grpc/commerce-grpc.module';
+import { UNCLAIMED_CASES } from './application/unclaimed-case.repository';
+import { UnclaimedCaseUseCases } from './application/unclaimed-case.use-cases';
+import { UNCLAIMED_ORDER_CANCELLATION } from './application/unclaimed-order-cancellation.port';
+import { CommerceUnclaimedOrderCancellationClient } from './infrastructure/commerce-unclaimed-order-cancellation.adapter';
+import { PrismaUnclaimedCaseRepository } from './infrastructure/prisma-unclaimed-case.repository';
 import { ExperienceGrpcModule } from '../../shared/experience-grpc/experience-grpc.module';
 import { PICKUP_NOTIFICATIONS } from './application/pickup-notification.repository';
 import { PICKUP_NOTIFICATION_DELIVERY } from './application/pickup-notification-delivery.port';
@@ -24,10 +30,21 @@ import {
 import { PrismaDeliveryChangeRepository } from './infrastructure/prisma-delivery-change.repository';
 
 @Module({
-  imports: [FinalQcModule, OrderMilestonesModule, ExperienceGrpcModule],
+  imports: [
+    FinalQcModule,
+    OrderMilestonesModule,
+    ExperienceGrpcModule,
+    CommerceGrpcModule,
+  ],
   providers: [
     PickupAppointmentUseCases,
     PickupCalendar,
+    UnclaimedCaseUseCases,
+    { provide: UNCLAIMED_CASES, useClass: PrismaUnclaimedCaseRepository },
+    {
+      provide: UNCLAIMED_ORDER_CANCELLATION,
+      useClass: CommerceUnclaimedOrderCancellationClient,
+    },
     DeliveryAppointmentUseCases,
     DeliveryChangeUseCases,
     { provide: DELIVERY_CHANGES, useClass: PrismaDeliveryChangeRepository },
@@ -56,6 +73,7 @@ import { PrismaDeliveryChangeRepository } from './infrastructure/prisma-delivery
   ],
   exports: [
     PickupAppointmentUseCases,
+    UnclaimedCaseUseCases,
     PickupCalendar,
     PICKUP_APPOINTMENTS,
     DeliveryAppointmentUseCases,

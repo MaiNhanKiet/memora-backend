@@ -218,6 +218,61 @@ export class DeliveryTripDto {
   incidents?: DeliveryTripIncidentDto[];
 }
 
+export class DispatchManifestRingItemDto {
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({ description: 'Position of the ring in the order, from 1' })
+  itemNo!: number;
+
+  @ApiPropertyOptional()
+  templateName?: string;
+
+  @ApiPropertyOptional()
+  materialName?: string;
+
+  @ApiPropertyOptional({ description: 'Target ring size' })
+  targetSize?: number;
+}
+
+export class DispatchManifestStopDto {
+  @ApiProperty({ format: 'uuid' })
+  deliveryId!: string;
+
+  @ApiProperty()
+  sequence!: number;
+
+  @ApiProperty()
+  packageCode!: string;
+
+  @ApiProperty()
+  sealCode!: string;
+
+  @ApiProperty({ description: 'Delivery status' })
+  status!: string;
+
+  @ApiProperty({
+    type: [DispatchManifestRingItemDto],
+    description:
+      'The ring items a RING_MISSING or RING_DAMAGED dispatch exception may name',
+  })
+  ringItems!: DispatchManifestRingItemDto[];
+}
+
+export class DispatchManifestDto {
+  @ApiProperty({ format: 'uuid' })
+  tripId!: string;
+
+  @ApiProperty({ enum: ['PUBLISHED', 'IN_PROGRESS'] })
+  status!: string;
+
+  @ApiProperty({ format: 'date' })
+  date!: string;
+
+  @ApiProperty({ type: [DispatchManifestStopDto], description: 'In sequence' })
+  stops!: DispatchManifestStopDto[];
+}
+
 export class DeliveryTripsDto {
   @ApiProperty({ type: [DeliveryTripDto] })
   trips!: DeliveryTripDto[];

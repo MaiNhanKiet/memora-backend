@@ -235,6 +235,7 @@ export interface ListClaimTriageQueueRequest extends ClaimPage {
   actor: VerifiedActor;
   status?: ClaimQueueFilterStatus;
   claimType?: PhysicalClaimType;
+  slaOverdue?: boolean;
 }
 
 export interface ClaimTriageQueueItem {
@@ -243,6 +244,7 @@ export interface ClaimTriageQueueItem {
   description: string;
   latestEvidenceNote?: string;
   evidenceRevision: number;
+  slaOverdue: boolean;
 }
 
 export interface TriageClaimRequest extends ClaimActorRequest {
@@ -404,6 +406,79 @@ export interface ClaimTimeline {
   currentProposal?: ClaimCurrentProposal;
   /** The decision currently in effect; absent when there is none. */
   activeDecision?: ClaimActiveDecision;
+  sla?: ClaimSla;
+}
+
+export const CLAIM_SLA_MILESTONE_CODES = [
+  'TRIAGE',
+  'DECISION',
+  'INSPECTION',
+  'QUOTE',
+  'COMPLETION',
+] as const;
+export type ClaimSlaMilestoneCode = (typeof CLAIM_SLA_MILESTONE_CODES)[number];
+
+export interface ClaimSlaMilestone {
+  milestone: ClaimSlaMilestoneCode;
+  startedAt: string;
+  dueAt: string;
+  metAt?: string;
+  overdueAt?: string;
+  pausedAt?: string;
+  pauseReason?: string;
+}
+
+export interface ClaimSla {
+  milestones: ClaimSlaMilestone[];
+  overdue: boolean;
+  paused: boolean;
+}
+
+export interface PauseClaimSlaRequest {
+  actor: VerifiedActor;
+  claimId: string;
+  milestone: string;
+  reason: string;
+}
+
+export interface ResumeClaimSlaRequest {
+  actor: VerifiedActor;
+  claimId: string;
+  milestone: string;
+}
+
+export interface BusinessHoliday {
+  id: string;
+  date: string;
+  name: string;
+  createdByUserId: string;
+  createdAt: string;
+}
+
+export interface ListBusinessHolidaysRequest {
+  actor: VerifiedActor;
+  year?: number;
+}
+
+export interface ListBusinessHolidaysResponse {
+  items: BusinessHoliday[];
+}
+
+export interface CreateBusinessHolidayRequest {
+  actor: VerifiedActor;
+  date: string;
+  name: string;
+}
+
+export interface DeleteBusinessHolidayRequest {
+  actor: VerifiedActor;
+  id?: string;
+  date?: string;
+}
+
+export interface DeleteBusinessHolidayResponse {
+  id: string;
+  date: string;
 }
 
 export interface ClaimActiveDecision {
@@ -814,4 +889,24 @@ export interface AfterSalesClaimsServiceClient {
     request: ListClaimTimelineRequest,
     metadata?: Metadata,
   ): Observable<ClaimPageResult<ClaimTimelineEvent>>;
+  pauseClaimSla(
+    request: PauseClaimSlaRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimSlaMilestone>;
+  resumeClaimSla(
+    request: ResumeClaimSlaRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimSlaMilestone>;
+  listBusinessHolidays(
+    request: ListBusinessHolidaysRequest,
+    metadata?: Metadata,
+  ): Observable<ListBusinessHolidaysResponse>;
+  createBusinessHoliday(
+    request: CreateBusinessHolidayRequest,
+    metadata?: Metadata,
+  ): Observable<BusinessHoliday>;
+  deleteBusinessHoliday(
+    request: DeleteBusinessHolidayRequest,
+    metadata?: Metadata,
+  ): Observable<DeleteBusinessHolidayResponse>;
 }

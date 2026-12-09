@@ -163,6 +163,8 @@ export function toGemstoneDetailRecords(
     gemstone_slot_id: string;
     gemstone_option_id: string;
     gemstone_slots: { slot_index: number };
+    certified_gemstone_id?: string | null;
+    certified_gemstone?: { certificate_number: string | null } | null;
     gemstone_options: {
       stone_type: string;
       name: string;
@@ -179,6 +181,9 @@ export function toGemstoneDetailRecords(
     gemstoneOptionId: gem.gemstone_option_id,
     gemstoneType: gem.gemstone_options.stone_type,
     gemstoneName: gem.gemstone_options.name,
+    optionName: gem.gemstone_options.name,
+    certifiedGemstoneId: gem.certified_gemstone_id ?? undefined,
+    certificateNumber: gem.certified_gemstone?.certificate_number ?? undefined,
     shape: gem.gemstone_options.shape,
     caratWeight: Number(gem.gemstone_options.length_mm),
     color: gem.gemstone_options.color_grade || '',

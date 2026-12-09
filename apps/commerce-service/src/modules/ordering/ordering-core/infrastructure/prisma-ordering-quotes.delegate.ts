@@ -37,7 +37,11 @@ import {
   type FinalQuoteMaintenancePlan,
 } from '../domain/final-quote-maintenance-plan';
 import { computeQuoteRevision } from '../application/quote-revision';
-import { toQuoteRecord } from './prisma-ordering.mappers';
+import {
+  toQuoteRecord,
+  type QuoteWithItemsRow,
+} from './prisma-ordering.mappers';
+import { attachQuoteLineGemstones } from './quote-line-gemstones';
 import {
   generateFinalQuoteCatalogInput,
   quoteAmount,
@@ -102,6 +106,8 @@ async function lockQuoteRingItems(
           preview_snapshot_json: true,
           ring_item_version_gemstones: {
             select: {
+              gemstone_slot_id: true,
+              gemstone_slots: { select: { slot_index: true } },
               gemstone_option_id: true,
               certified_gemstone_id: true,
               gemstone_options: { select: { certified_required: true } },
@@ -721,6 +727,15 @@ export async function issueAllNoneFinalQuoteInTransaction(
 export class PrismaOrderingQuotesDelegate {
   constructor(private readonly prisma: PrismaService) {}
 
+  private async withGemstones(row: QuoteWithItemsRow) {
+    const [record] = await attachQuoteLineGemstones(
+      this.prisma,
+      [row],
+      [toQuoteRecord(row)],
+    );
+    return record;
+  }
+
   async listOrderQuotes(
     orderId: string,
     actorId: string,
@@ -745,7 +760,11 @@ export class PrismaOrderingQuotesDelegate {
       include: { quote_items: { orderBy: { created_at: 'asc' } } },
     });
 
-    return quotes.map((q) => toQuoteRecord(q));
+    return attachQuoteLineGemstones(
+      this.prisma,
+      quotes,
+      quotes.map((q) => toQuoteRecord(q)),
+    );
   }
 
   async createFinalQuote(params: {
@@ -794,7 +813,7 @@ export class PrismaOrderingQuotesDelegate {
       return createFinalQuoteDraftInTransaction(tx, order, params);
     });
 
-    return created ? toQuoteRecord(created) : undefined;
+    return created ? this.withGemstones(created) : undefined;
   }
 
   async findQuoteById(
@@ -805,7 +824,7 @@ export class PrismaOrderingQuotesDelegate {
       where: { id: quoteId, order_id: orderId },
       include: { quote_items: { orderBy: { created_at: 'asc' } } },
     });
-    return row ? toQuoteRecord(row) : undefined;
+    return row ? this.withGemstones(row) : undefined;
   }
 
   async updateFinalQuote(params: {
@@ -892,7 +911,7 @@ export class PrismaOrderingQuotesDelegate {
       });
     });
 
-    return toQuoteRecord(updated);
+    return this.withGemstones(updated);
   }
 
   async publishFinalQuote(
@@ -904,7 +923,7 @@ export class PrismaOrderingQuotesDelegate {
       publishFinalQuoteInTransaction(tx, orderId, quoteId, expectedRevision),
     );
 
-    return toQuoteRecord(published);
+    return this.withGemstones(published);
   }
 
   async confirmFinalQuote(

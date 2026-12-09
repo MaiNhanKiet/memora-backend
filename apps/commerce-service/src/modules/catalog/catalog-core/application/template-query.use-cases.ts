@@ -28,6 +28,7 @@ import {
   toTemplateResponse,
   toVariantResponse,
 } from './catalog.mapper';
+import { CATALOG_STOCK, type CatalogStock } from './catalog-stock.port';
 import {
   CATALOG_REPOSITORY,
   type CatalogRepository,
@@ -144,6 +145,7 @@ export class GetTemplateConfigurationOptionsUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_STOCK) private readonly stock: CatalogStock,
   ) {}
 
   async execute(
@@ -193,12 +195,30 @@ export class GetTemplateConfigurationOptionsUseCase {
       options.set(gemstoneOptionId, option);
     }
 
+    // One batched lookup. Certified options keep their own availability list, so no flag.
+    const { variants: variantStock, gemstoneOptions: optionStock } =
+      await this.stock.find({
+        variantIds: variants.map(({ id }) => id),
+        gemstoneOptionIds: [...options.values()]
+          .filter(({ certifiedRequired }) => !certifiedRequired)
+          .map(({ id }) => id),
+      });
+
     return {
       templateId: template.id,
       availableMaterials: materials.map((m) => toMaterialResponse(m)),
-      availableVariants: variants.map((v) => toVariantResponse(v)),
+      availableVariants: variants.map((v) =>
+        toVariantResponse(v, (variantStock.get(v.id.toLowerCase()) ?? 0) > 0),
+      ),
       gemstoneSlots: slots,
-      gemstoneOptions: Array.from(options.values(), toGemstoneOptionResponse),
+      gemstoneOptions: Array.from(options.values(), (option) =>
+        toGemstoneOptionResponse(
+          option,
+          option.certifiedRequired
+            ? undefined
+            : (optionStock.get(option.id.toLowerCase()) ?? 0) > 0,
+        ),
+      ),
       variantSlotOptions: variants.flatMap(({ id }) =>
         slots.map((slot) => ({
           templateVariantId: id,

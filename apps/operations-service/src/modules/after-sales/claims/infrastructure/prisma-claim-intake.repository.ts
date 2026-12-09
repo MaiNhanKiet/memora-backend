@@ -97,6 +97,13 @@ export function objectData(
     : undefined;
 }
 
+/** An unmet, unpaused SLA milestone already flagged overdue by the scan. */
+const OVERDUE_MILESTONE = {
+  met_at: null,
+  paused_at: null,
+  overdue_at: { not: null },
+} satisfies Prisma.claim_sla_milestonesWhereInput;
+
 function summary(row: SummaryRow): ClaimSummary {
   if (!row.submitted_at)
     throw new ConflictException('Claim submission is incomplete');
@@ -682,11 +689,15 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
     limit,
     status,
     claimType,
+    slaOverdue,
   }: Omit<ListClaimTriageQueueRequest, 'actor'>) {
     const where: Prisma.claimsWhereInput = {
       ...HANDOVER_CLAIMS,
       status: status ?? { in: [...CLAIM_TRIAGE_STATUSES] },
       claim_type: claimType,
+      ...(slaOverdue === true && {
+        claim_sla_milestones: { some: OVERDUE_MILESTONE },
+      }),
     };
     const [rows, total] = await this.prisma.$transaction(
       [
@@ -709,6 +720,11 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
               take: 1,
               select: { metadata_json: true },
             },
+            claim_sla_milestones: {
+              where: OVERDUE_MILESTONE,
+              select: { id: true },
+              take: 1,
+            },
           },
           orderBy: [{ submitted_at: 'asc' }, { id: 'asc' }],
           skip: (page - 1) * limit,
@@ -729,6 +745,7 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
           description: row.description,
           latestEvidenceNote: typeof note === 'string' ? note : undefined,
           evidenceRevision: row._count.claim_events,
+          slaOverdue: row.claim_sla_milestones.length > 0,
         };
       }),
       page,

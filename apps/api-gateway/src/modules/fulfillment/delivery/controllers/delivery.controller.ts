@@ -29,6 +29,7 @@ import { IamGrpcPermissionResolver } from '../../../iam/authorization/iam-grpc-p
 import {
   ApiActOnOwnDeliveryTrip,
   ApiCompleteDelivery,
+  ApiGetDispatchManifest,
   ApiRecordDeliveryCustody,
   ApiReportDeliveryFailed,
   ApiPrepareRedelivery,
@@ -186,6 +187,20 @@ export class DeliveryController {
       evidenceBytes: file?.buffer,
       evidenceContentType: file?.mimetype,
       deliveryId,
+      actor: toVerifiedActor(user),
+    });
+  }
+
+  @RequirePermissions(PERMISSIONS.DELIVERY_DISPATCH)
+  @Get('fulfillment/delivery-trips/:tripId/dispatch-manifest')
+  @Header('Cache-Control', 'no-store')
+  @ApiGetDispatchManifest()
+  getDispatchManifest(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+  ) {
+    return this.client.getDispatchManifest({
+      tripId,
       actor: toVerifiedActor(user),
     });
   }

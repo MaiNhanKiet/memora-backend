@@ -16,6 +16,7 @@ import {
   ReissueDeliveryQrResultDto,
   PickupSessionDto,
   PickupSessionDetailDto,
+  PickupSessionSummaryListDto,
   PickupReceiptDto,
   PickupProgressDto,
 } from '../dto/pickup-handover.dto';
@@ -50,6 +51,20 @@ export function ApiReadPickupSessionForStaff() {
     ApiUnauthorizedResponse({ description: 'Authentication is required' }),
     ApiForbiddenResponse({ description: 'Permission is required' }),
     ApiNotFoundResponse({ description: 'Pickup session not found' }),
+  );
+}
+
+export function ApiListPickupSessionsForStaff() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary:
+        'List the store pickup sessions of an order, newest first (no QR token)',
+    }),
+    ApiSuccessResponse({ type: PickupSessionSummaryListDto, status: 200 }),
+    ApiBadRequestResponse({ description: 'orderId is required' }),
+    ApiUnauthorizedResponse({ description: 'Authentication is required' }),
+    ApiForbiddenResponse({ description: 'Permission is required' }),
   );
 }
 

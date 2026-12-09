@@ -28,6 +28,8 @@ export const PICKUP_EMAIL_TYPES = [
   'CLAIM_PICKUP_REMINDER_14',
   'CLAIM_PICKUP_REVIEW_30',
   'PICKUP_REVIEW_30',
+  'UNCLAIMED_EXTENSION_REMINDER',
+  'UNCLAIMED_EXTENSION_REVIEW',
 ] as const;
 export type PickupEmailEventType = (typeof PICKUP_EMAIL_TYPES)[number];
 
@@ -98,6 +100,11 @@ export interface PickupNotificationRepository {
     deliveryContactAt?: Date,
   ): Promise<void>;
   openReview(event: PickupEmailEvent, now: Date): Promise<void>;
+  /** True while the Manager's EXTEND decision that scheduled this event is still the latest. */
+  /** The EXTEND decision this event belongs to while it is still the latest one; otherwise undefined. */
+  findCurrentUnclaimedExtension(
+    event: PickupEmailEvent,
+  ): Promise<{ readonly extendedUntil?: Date } | undefined>;
 }
 
 export interface DeliveryEtaStop {

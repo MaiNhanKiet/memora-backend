@@ -15,6 +15,7 @@ import {
 import type {
   CancellationProductionSnapshot,
   DecideOrderCancellationRequest,
+  CancelUnclaimedOrderRequest,
   GetOrderCancellationRequest,
   RequestOrderCancellationRequest,
 } from '@app/contracts';
@@ -25,6 +26,7 @@ import {
   type OperationsCancellationControl,
   type OrderCancellationRepository,
 } from './order-cancellation.repository';
+import { isFinalPaymentSatisfied } from './ordering-state';
 import {
   ORDERING_REPOSITORY,
   type OrderingRepository,
@@ -70,6 +72,68 @@ export class OrderCancellationUseCases {
     );
   }
 
+  /**
+   * Manager cancels an unclaimed, not fully paid order on the customer's behalf (MF03 5.1). The
+   * request is created for the order owner with the Unclaimed Case request id, then approved
+   * through the same path as `decide`, so credit, deduction (not above the paid credit),
+   * refund, releases and Operations controls are identical. A repeat with the same request id
+   * resumes or returns the stored result.
+   */
+  async cancelUnclaimed(request: CancelUnclaimedOrderRequest) {
+    const { userId } = requireUserActor(parseVerifiedActor(request.actor));
+    const { orderId, requestId } = request;
+    const reason = request.reason?.trim();
+    const approvedCost = request.approvedCost ?? 0;
+    const costEvidence = request.costEvidence?.trim() || undefined;
+    if (
+      !isUUID(orderId) ||
+      !isUUID(requestId) ||
+      !reason ||
+      reason.length > 1000 ||
+      !Number.isSafeInteger(approvedCost) ||
+      approvedCost < 0 ||
+      (approvedCost > 0 && !costEvidence) ||
+      (costEvidence?.length ?? 0) > 1000
+    )
+      throw new BadRequestException(
+        'Invalid unclaimed order cancellation or cost evidence',
+      );
+    const normalizedOrderId = orderId.toLowerCase();
+    const normalizedRequestId = requestId.toLowerCase();
+    const { ownerCustomerIdentityId, requestExists } =
+      await this.repository.findUnclaimedContext(
+        normalizedOrderId,
+        normalizedRequestId,
+      );
+    if (!requestExists) {
+      const order = await this.orders.findOrderById(
+        normalizedOrderId,
+        ownerCustomerIdentityId,
+      );
+      if (!order) throw new NotFoundException('Order not found');
+      const payments = await this.orders.findOrderPayments(order.id);
+      if (isFinalPaymentSatisfied(order, payments))
+        throw new ConflictException('ORDER_FULLY_PAID');
+      const snapshot = await this.operations.snapshot(normalizedOrderId);
+      await this.repository.saveRequest(
+        normalizedOrderId,
+        ownerCustomerIdentityId,
+        reason,
+        snapshot,
+        normalizedRequestId,
+      );
+    }
+    return this.applyDecision({
+      orderId: normalizedOrderId,
+      requestId: normalizedRequestId,
+      managerId: userId,
+      decision: 'APPROVE',
+      reason,
+      approvedCost,
+      costEvidence,
+    });
+  }
+
   async decide(request: DecideOrderCancellationRequest) {
     const { userId } = requireUserActor(parseVerifiedActor(request.actor));
     const { orderId, requestId, decision, approvedCost } = request;
@@ -100,6 +164,10 @@ export class OrderCancellationUseCases {
       approvedCost: decision === 'APPROVE' ? approvedCost : undefined,
       costEvidence: decision === 'APPROVE' ? costEvidence : undefined,
     };
+    return this.applyDecision(input);
+  }
+
+  private async applyDecision(input: CancellationDecision) {
     const pending = await this.repository.begin(input);
     if ('done' in pending) return pending.done;
     // Continue with the stored decision: a takeover by another Manager keeps the approver.

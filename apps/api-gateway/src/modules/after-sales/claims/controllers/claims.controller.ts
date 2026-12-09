@@ -296,6 +296,7 @@ export class ClaimsController {
         actor: toVerifiedActor(principal),
         status: query.status,
         claimType: query.type,
+        slaOverdue: query.slaOverdue,
         page: query.page,
         limit: query.limit,
       }),
@@ -420,6 +421,7 @@ export class ClaimsController {
       qcResults: timeline.qcResults ?? [],
       handovers: timeline.handovers ?? [],
       currentProposal: timeline.currentProposal ?? undefined,
+      sla: timeline.sla ?? undefined,
     };
   }
 

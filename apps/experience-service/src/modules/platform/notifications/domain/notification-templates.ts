@@ -54,6 +54,15 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
       'Vui lòng chọn lịch nhận nhẫn tại liên kết bên dưới.',
     ],
   },
+  UNCLAIMED_EXTENSION_REMINDER: {
+    required: ['orderCode', 'ringLabel', 'extendedUntil', 'actionPath'],
+    subject: (v) =>
+      `MEMORA - Nhắc nhận nhẫn đơn ${v.orderCode} trước ngày ${v.extendedUntil}`,
+    lines: (v) => [
+      `Nhẫn ${v.ringLabel} của đơn ${v.orderCode} đã được gia hạn thời gian chờ nhận đến hết ngày ${v.extendedUntil}.`,
+      'Vui lòng chọn lịch và đến nhận nhẫn trước hạn mới tại liên kết bên dưới.',
+    ],
+  },
   UNCLAIMED_MANAGER_REVIEW: {
     required: ['orderCode', 'ringLabel', 'actionPath'],
     subject: (v) =>
@@ -165,6 +174,22 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
     subject: () => 'MEMORA - Cần xem xét nhẫn hậu mãi chưa nhận',
     lines: (v) => [
       'Nhẫn hậu mãi của đơn ' + v.orderCode + ' chưa được nhận sau 30 ngày.',
+    ],
+  },
+  CLAIM_SLA_OVERDUE: {
+    required: [
+      'claimNo',
+      'milestoneLabel',
+      'dueAt',
+      'escalationNote',
+      'actionPath',
+    ],
+    subject: (v) =>
+      `MEMORA - Claim ${v.claimNo} quá hạn bước ${v.milestoneLabel}`,
+    lines: (v) => [
+      `Claim ${v.claimNo} đã quá hạn xử lý bước "${v.milestoneLabel}" (hạn ${v.dueAt}).`,
+      v.escalationNote ?? '',
+      'Vui lòng xem và xử lý tại liên kết bên dưới.',
     ],
   },
   MEMORY_INVITATION: {

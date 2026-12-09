@@ -11,7 +11,18 @@ import {
   parseGemstoneSelections,
 } from './cart.mapper';
 import { CART_REPOSITORY, type CartRepository } from './cart.repository';
-import { priceCartSelections, validateCartActor } from './cart.validation';
+import {
+  cartRingStockNeed,
+  priceCartSelections,
+  validateCartActor,
+} from './cart.validation';
+import {
+  outOfStockMessage,
+  ringShortages,
+  stockQueryIds,
+  OUT_OF_STOCK,
+  type RingStockNeed,
+} from '../../../shared/sellable-stock/domain/sellable-stock';
 
 @Injectable()
 export class ValidateCheckoutUseCase {
@@ -51,6 +62,7 @@ export class ValidateCheckoutUseCase {
     let totalEstimatedPrice = 0;
     const priceLines: CheckoutPriceLine[] = [];
     let allNone = true;
+    const stockNeeds: { draftId: string; need: RingStockNeed }[] = [];
 
     for (const draftId of selectedDraftIds) {
       const draft = cart.drafts.find((d) => d.id === draftId);
@@ -99,6 +111,10 @@ export class ValidateCheckoutUseCase {
             'Certified gemstone price changed. Update your cart item before placing the order',
           );
         }
+        stockNeeds.push({
+          draftId,
+          need: cartRingStockNeed(draft.templateVariantId, gemstoneSelections),
+        });
         totalEstimatedPrice += pricing.total;
         if (draft.personalizationPackage !== 'NONE') allNone = false;
         for (const line of pricing.lines) {
@@ -127,6 +143,22 @@ export class ValidateCheckoutUseCase {
           message,
         });
       }
+    }
+
+    // Customer stock check (cart-stock-check S2a): rings in this checkout share the stock.
+    if (stockNeeds.length) {
+      const needs = stockNeeds.map(({ need }) => need);
+      const stock = await this.repository.findSellableStock(
+        stockQueryIds(needs),
+      );
+      ringShortages(stock, needs).forEach((shortage, index) => {
+        if (shortage)
+          issues.push({
+            draftId: stockNeeds[index].draftId,
+            code: OUT_OF_STOCK,
+            message: outOfStockMessage(shortage),
+          });
+      });
     }
 
     // Delivery within the delivery area is free (decided 2026-12-07), so the Final Quote

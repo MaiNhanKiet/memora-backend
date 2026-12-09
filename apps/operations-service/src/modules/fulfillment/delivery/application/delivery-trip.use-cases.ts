@@ -14,6 +14,9 @@ import {
   SHIPPER_TRIP_ACTIONS,
   MANAGED_DELIVERY_TRIP_ACTIONS,
   type ActOnManagedDeliveryTripRequest,
+  type DeliveryDispatchManifest,
+  type DispatchManifestRingItem,
+  type GetDeliveryDispatchManifestRequest,
   type ActOnOwnDeliveryTripRequest,
   type RecordDeliveryCustodyRequest,
   type ListDeliveryTripsRequest,
@@ -41,6 +44,8 @@ import {
 } from './delivery-trip.repository';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Trip states in which a dispatch exception is accepted. */
+const DISPATCHABLE_TRIP_STATUSES = ['PUBLISHED', 'IN_PROGRESS'];
 const PACKAGE_LABEL = /^[A-Za-z0-9._-]{1,80}$/;
 
 function manifestLabel(
@@ -81,6 +86,84 @@ export class DeliveryTripUseCases {
     @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
     private readonly deliveries: DeliveryUseCases,
   ) {}
+
+  /**
+   * Store Staff view of a dispatchable trip (PUBLISHED or IN_PROGRESS, the states in which
+   * REPORT_DISPATCH_EXCEPTION is accepted): each stop with the ring items such a report may
+   * name. Ring descriptions come from the Commerce production context when it answers; a
+   * Commerce failure only drops the optional fields. Customer contact data is never read.
+   */
+  async getDispatchManifest(
+    request: GetDeliveryDispatchManifestRequest,
+  ): Promise<DeliveryDispatchManifest> {
+    if (!isUUID(request.tripId))
+      throw new BadRequestException('Invalid delivery trip');
+    const manifest = await this.trips.getDispatchManifest(
+      request.tripId.toLowerCase(),
+    );
+    if (!DISPATCHABLE_TRIP_STATUSES.includes(manifest.status))
+      throw new ConflictException('TRIP_NOT_DISPATCHABLE');
+    const orderIds = [...new Set(manifest.stops.map((stop) => stop.orderId))];
+    const contexts = new Map(
+      (
+        await Promise.allSettled(
+          orderIds.map(async (orderId) => ({
+            orderId,
+            context: await this.orders.getProductionContext(orderId),
+          })),
+        )
+      ).flatMap((result) =>
+        result.status === 'fulfilled'
+          ? [[result.value.orderId, result.value.context] as const]
+          : [],
+      ),
+    );
+    return {
+      tripId: manifest.tripId,
+      status: manifest.status,
+      date: manifest.date,
+      stops: manifest.stops.map((stop) => {
+        // Production context items are ordered by item number, so the position is the number.
+        const described = new Map(
+          (contexts.get(stop.orderId)?.items ?? []).map((item, index) => [
+            item.ringItemId,
+            {
+              itemNo: index + 1,
+              targetSize: item.targetSize,
+              templateName: item.templateName,
+              materialName: item.materialName,
+            },
+          ]),
+        );
+        const ringItems = stop.ringItemIds
+          .map((ringItemId, index): DispatchManifestRingItem => {
+            const detail = described.get(ringItemId);
+            return {
+              ringItemId,
+              itemNo: detail?.itemNo ?? index + 1,
+              ...(detail?.targetSize !== undefined && {
+                targetSize: detail.targetSize,
+              }),
+              ...(detail?.templateName && {
+                templateName: detail.templateName,
+              }),
+              ...(detail?.materialName && {
+                materialName: detail.materialName,
+              }),
+            };
+          })
+          .sort((left, right) => left.itemNo - right.itemNo);
+        return {
+          deliveryId: stop.deliveryId,
+          sequence: stop.sequence,
+          packageCode: stop.packageCode,
+          sealCode: stop.sealCode,
+          status: stop.status,
+          ringItems,
+        };
+      }),
+    };
+  }
 
   recordCustody(request: RecordDeliveryCustodyRequest, actorId: string) {
     if (

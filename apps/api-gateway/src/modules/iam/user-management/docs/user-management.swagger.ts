@@ -39,14 +39,18 @@ export function ApiListUsersDocs() {
     bearer,
     ApiOperation({
       summary: 'List user accounts for administration',
-      description: 'Requires permission `IAM_USER_READ`.',
+      description:
+        'Requires permission `IAM_USER_READ`. Optional `q` does a case-insensitive partial match on email or full name, combined (AND) with `status`; pagination total reflects the filtered set.',
     }),
     ApiSuccessResponse({
       type: AdminUserResponseDto,
       isArray: true,
       paginated: true,
     }),
-    ApiResponse({ status: 400, description: 'Invalid page, limit, or status' }),
+    ApiResponse({
+      status: 400,
+      description: 'Invalid page, limit, status, or q (2-100 chars)',
+    }),
     unauthorized,
     forbidden('IAM_USER_READ'),
   );

@@ -33,6 +33,8 @@ export interface CartItemDraft {
   createdAt: string;
   /** Draft row updated_at; send back as expectedDrafts[].updatedAt at checkout. */
   updatedAt: string;
+  /** Draft's own ring need is covered by sellable stock; set by GetCart only. */
+  inStock?: boolean;
 }
 
 export interface GetCartRequest {
@@ -74,6 +76,8 @@ export interface UpdateCartItemRequest {
   personalizationPackage?: string;
   memoryEnabled?: boolean;
   maintenancePlan?: string;
+  /** Switch to another ACTIVE variant of the same ring template (material change). */
+  templateVariantId?: string;
 }
 
 export interface UpdateCartItemResponse {
