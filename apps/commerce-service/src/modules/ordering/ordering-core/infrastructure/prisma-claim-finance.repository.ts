@@ -114,7 +114,8 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
       const now = new Date();
       const plan = await planServiceQuote(tx, context, command.quantity, now);
       if (command.expectedPreviewToken !== undefined) {
-        const token = serviceQuotePreviewToken(context, plan, current);
+        const ledger = await readClaimFeeLedger(tx, command.claimId);
+        const token = serviceQuotePreviewToken(context, plan, current, ledger);
         if (token !== command.expectedPreviewToken)
           throw new ConflictException(`QUOTE_PREVIEW_CHANGED:${token}`);
       }
@@ -185,8 +186,8 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
           command.quantity,
           new Date(),
         );
-        const credit = (await readClaimFeeLedger(tx, command.claimId))
-          .netCredit;
+        const ledger = await readClaimFeeLedger(tx, command.claimId);
+        const credit = ledger.netCredit;
         const total = plan.total;
         const open = current && isOpenQuote(current.status) ? current : null;
         const impact = !open
@@ -221,7 +222,12 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
           currentQuoteId: current?.id,
           currentQuoteVersion: current?.version_no,
           currentQuoteTotal: current?.total_amount.toNumber(),
-          previewToken: serviceQuotePreviewToken(context, plan, current),
+          previewToken: serviceQuotePreviewToken(
+            context,
+            plan,
+            current,
+            ledger,
+          ),
         };
       },
       { isolationLevel: 'RepeatableRead' },

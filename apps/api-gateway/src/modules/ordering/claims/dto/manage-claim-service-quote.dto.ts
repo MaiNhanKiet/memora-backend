@@ -44,7 +44,7 @@ export class ManageClaimServiceQuoteDto {
   @ApiPropertyOptional({
     maxLength: 64,
     description:
-      'previewToken from POST service-quotes/preview (ISSUE or REVISE only). If the price or decision changed since the preview, nothing is written and the call fails with 409 QUOTE_PREVIEW_CHANGED:<current token>.',
+      'previewToken from POST service-quotes/preview (ISSUE or REVISE only). If the price, decision, quote status or the paid/pending service-fee payments changed since the preview, nothing is written and the call fails with 409 QUOTE_PREVIEW_CHANGED:<current token>.',
   })
   @IsOptional()
   @IsString()
