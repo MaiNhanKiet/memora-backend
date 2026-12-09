@@ -199,6 +199,56 @@ services:
       com.memora.stack: infra
       com.memora.managed: 'true'
 
+  # Cache for public catalog reads (Commerce CACHE_REDIS_*). Kept apart from `redis` so LRU
+  # eviction never touches IAM sessions or BullMQ. No persistence: entries are rebuilt from the
+  # database. Not published on any host port; Commerce reaches it on memora-network.
+  redis-cache:
+    image: ${REDIS_IMAGE:-redis:7-alpine}
+    container_name: memora-redis-cache
+    restart: unless-stopped
+    stop_grace_period: 10s
+    environment:
+      CACHE_REDIS_PASSWORD: ${CACHE_REDIS_PASSWORD:?set CACHE_REDIS_PASSWORD (min 16 chars) in infra.env}
+    command:
+      - redis-server
+      - --requirepass
+      - ${CACHE_REDIS_PASSWORD:?set CACHE_REDIS_PASSWORD (min 16 chars) in infra.env}
+      - --save
+      - ''
+      - --appendonly
+      - 'no'
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - allkeys-lru
+    networks:
+      memora-network:
+        aliases:
+          - redis-cache
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'redis-cli -a "$$CACHE_REDIS_PASSWORD" --no-auth-warning ping | grep -q PONG',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 192M
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+    labels:
+      com.memora.stack: infra
+      com.memora.managed: 'true'
+
   garage:
     image: ${GARAGE_IMAGE:-dxflrs/garage:v2.5.0}
     container_name: memora-garage

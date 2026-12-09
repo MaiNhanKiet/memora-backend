@@ -155,6 +155,7 @@ cmd_bootstrap_infra() {
   legacy_volume_collision
   assert_managed_or_absent memora-postgres infra
   assert_managed_or_absent memora-redis infra
+  assert_managed_or_absent memora-redis-cache infra
   assert_managed_or_absent memora-cloudflared infra
   assert_managed_or_absent memora-garage infra
   assert_managed_or_absent memora-mosquitto infra
@@ -163,6 +164,7 @@ cmd_bootstrap_infra() {
   compose_infra up -d --no-recreate
   wait_healthy memora-postgres
   wait_healthy memora-redis
+  wait_healthy memora-redis-cache
   if [[ -n "${GARAGE_RPC_SECRET:-}" ]]; then
     wait_healthy memora-garage
   fi
