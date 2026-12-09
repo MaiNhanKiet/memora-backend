@@ -1,5 +1,6 @@
 import { applyDecorators } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiNotFoundResponse,
   ApiConflictResponse,
@@ -177,11 +178,23 @@ export function ApiPrepareRedelivery() {
     ApiOperation({
       summary:
         '[FULFI-014] Approve another delivery after the parcel was returned',
+      description:
+        'Opens the next attempt (attemptNo + 1) for the latest failed attempt once its parcel is back in the Store. ' +
+        'B10: the order goes to Store pickup after 2 COUNTED failed attempts. A failure with reason SYSTEM_UNAVAILABLE or PACKAGE_DAMAGED waits for the Manager: ' +
+        'confirmMemoraFault true = MEMORA fault, the attempt does not count and the redelivery fee is 0; ' +
+        'false = reason rejected, the attempt counts and the fee follows customerAtFault (if that makes the second counted failure, the response has pickupFallback true). ' +
+        'QR_NOT_VERIFIED and every other reason always count. Idempotent per requestId (same data returns the same result).',
     }),
     ApiSuccessResponse({ type: PrepareRedeliveryResultDto, status: 200 }),
+    ApiBadRequestResponse({
+      description:
+        'Invalid body. MEMORA_FAULT_CONFIRMATION_REQUIRED: the reason is SYSTEM_UNAVAILABLE or PACKAGE_DAMAGED and confirmMemoraFault is missing. ' +
+        'MEMORA_FAULT_CUSTOMER_CONFLICT: confirmMemoraFault true with customerAtFault true. ' +
+        'MEMORA_FAULT_NOT_APPLICABLE: confirmMemoraFault sent for another failure reason.',
+    }),
     ApiConflictResponse({
       description:
-        'The first failed attempt was not returned or a redelivery already exists',
+        'The latest failed attempt was not returned to the Store, a newer attempt already exists, the order is already going to Store pickup, or the same requestId was used with different data',
     }),
   );
 }
