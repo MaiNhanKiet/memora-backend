@@ -5,6 +5,7 @@ import { PrismaModule } from '../../../persistence/prisma/prisma.module';
 import {
   ActivateCardUseCase,
   ProvisionMemoryCardUseCase,
+  SetCardArTargetUseCase,
 } from './application/card-lifecycle.use-cases';
 import {
   ChangePinUseCase,
@@ -16,6 +17,8 @@ import {
   GetCardDetailUseCase,
   ListMyCardsUseCase,
 } from './application/card-query.use-cases';
+import { AR_TARGET_SIGNER } from './application/ar-target-signer.port';
+import { GrpcArTargetSigner } from './infrastructure/grpc-ar-target-signer.adapter';
 import { MEMORY_ACTIVATION_ELIGIBILITY } from './application/memory-activation-eligibility.port';
 import { MEMORY_CARD_REPOSITORY } from './application/memory-card.repository';
 import { MEMORY_PROVISIONING_RING } from './application/memory-provisioning-ring.port';
@@ -43,10 +46,12 @@ import { MemoryCardGrpcController } from './presentation/memory-card.grpc.contro
     GetCardByRingItemIdUseCase,
     ProvisionMemoryCardUseCase,
     ActivateCardUseCase,
+    SetCardArTargetUseCase,
     SetupPinUseCase,
     ChangePinUseCase,
     ResetPinUseCase,
     { provide: MEMORY_PIN_RESET_OTP, useClass: IamMemoryPinResetOtp },
+    { provide: AR_TARGET_SIGNER, useClass: GrpcArTargetSigner },
     { provide: MEMORY_CARD_REPOSITORY, useClass: PrismaMemoryCardRepository },
     {
       provide: MEMORY_PROVISIONING_RING,
@@ -57,6 +62,11 @@ import { MemoryCardGrpcController } from './presentation/memory-card.grpc.contro
       useClass: GrpcMemoryActivationEligibility,
     },
   ],
-  exports: [MEMORY_CARD_REPOSITORY, MEMORY_PIN_RESET_OTP, PinHasher],
+  exports: [
+    MEMORY_CARD_REPOSITORY,
+    MEMORY_PIN_RESET_OTP,
+    AR_TARGET_SIGNER,
+    PinHasher,
+  ],
 })
 export class MemoryCardsModule {}

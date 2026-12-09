@@ -16,7 +16,11 @@ import {
   DESIGN_REVIEW_DECISIONS,
   type DesignReviewDecision,
 } from '@app/contracts';
-import { StoredPlacementResponseDto } from '../../placement/dto/placement.dto';
+import {
+  ArCheckResponseDto,
+  ArWarningResponseDto,
+  StoredPlacementResponseDto,
+} from '../../placement/dto/placement.dto';
 
 function trimText({ value }: { value: unknown }): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -126,6 +130,20 @@ export class DesignReviewSummaryResponseDto {
     description: 'Why this version exists.',
   })
   revisionKind?: string;
+
+  @ApiPropertyOptional({
+    type: ArCheckResponseDto,
+    description:
+      'AR scannability of the placement under review (verdict and when it ran). Absent when it was never checked.',
+  })
+  arCheck?: ArCheckResponseDto;
+
+  @ApiPropertyOptional({
+    type: ArWarningResponseDto,
+    description:
+      'Only for YEU / KHONG_QUET_DUOC. Information for the Manager, it does not block the decision.',
+  })
+  arWarning?: ArWarningResponseDto;
 }
 
 export class DesignReviewApprovalResponseDto {

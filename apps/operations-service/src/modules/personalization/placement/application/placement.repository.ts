@@ -30,9 +30,32 @@ export interface PlacementRecord {
   readonly constraintsHash: string;
   readonly placementHash: string;
   readonly updatedAt: Date;
+  /** AR scannability (A4): TOT | DAT | YEU | KHONG_QUET_DUOC | PENDING; unset = never checked. */
+  readonly arVerdict?: string;
+  readonly arArtworkSha256?: string;
+  readonly arCheckerVersion?: string;
+  readonly arCheckedAt?: Date;
 }
 
-export type PlacementWrite = Omit<PlacementRecord, 'updatedAt'> & {
+/** Result of one AR check, stored next to the placement it measured. */
+export interface ArCheckWrite {
+  readonly ringItemVersionId: string;
+  /** Only written while the stored placement still has this hash (a newer save wins). */
+  readonly placementHash: string;
+  readonly verdict: string;
+  readonly artworkSha256?: string;
+  readonly checkerVersion?: string;
+  readonly checkedAt?: Date;
+}
+
+export type PlacementWrite = Omit<
+  PlacementRecord,
+  | 'updatedAt'
+  | 'arVerdict'
+  | 'arArtworkSha256'
+  | 'arCheckerVersion'
+  | 'arCheckedAt'
+> & {
   readonly customerIdentityId: string;
 };
 
@@ -90,6 +113,9 @@ export interface PlacementRepository {
   /** One row per version (unique ring_item_version_id): insert or replace. */
   savePlacement(write: PlacementWrite): Promise<PlacementRecord>;
 
+  /** Stores the AR result of a placement; false when the placement changed or is gone. */
+  saveArCheck(write: ArCheckWrite): Promise<boolean>;
+
   /** Placement hash of the latest CUSTOMER_APPROVAL of the version. */
   findLatestApprovalHash(
     ringItemVersionId: string,
@@ -119,6 +145,9 @@ export interface PlacementRepository {
 
   /** Order ids this source is (or was) bound in; used to find the order of a version. */
   findOrderIdsOfSource(sourceId: string): Promise<readonly string[]>;
+
+  /** The source `sourceId` with its metadata, whoever owns it (AR target: the locked design). */
+  findSourceById(sourceId: string): Promise<BoundSourceRecord | undefined>;
 
   /** Source actively bound to `ringItemId`, whoever owns it (Manager read, no owner check). */
   findActiveBoundSource(

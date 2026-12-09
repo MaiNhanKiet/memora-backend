@@ -47,6 +47,16 @@ export interface RenderedRingWavecode {
   readonly key: string;
   /** sha256 (hex) of the rendered SVG, the `vectorChecksum` of the placement hash. */
   readonly checksum: string;
+  /**
+   * Transparent PNG of the same wavecode (what the AR check measures), copied next to the SVG
+   * as `<svg name>_alpha.png`. Unset when the worker did not report it or the copy failed.
+   */
+  readonly png?: { readonly key: string; readonly sha256: string };
+}
+
+/** Key of the alpha PNG copied next to a content-addressed ring SVG (see `RenderedRingWavecode.png`). */
+export function ringAlphaPngKey(vectorAssetKey: string): string {
+  return vectorAssetKey.replace(/\.svg$/, '_alpha.png');
 }
 
 export interface RingWavecodeRequest {
@@ -121,7 +131,13 @@ export class RingWavecodeService {
       const fileName = files.key.slice(files.key.lastIndexOf('/') + 1);
       const key = `${outputPrefix}by-hash/${checksum}/${fileName}`;
       await this.storage.putObject(key, bytes, checksum, 'image/svg+xml');
-      return { key, checksum };
+      const png = await this.copyAlphaPng(
+        processed.wavecode.styles?.[request.style]?.alphaPng ??
+          processed.outputs.alphaPng,
+        outputPrefix,
+        key,
+      );
+      return { key, checksum, ...(png === undefined ? {} : { png }) };
     } catch (error: unknown) {
       if (error instanceof ProcessingWorkerError && error.kind === 'DATA') {
         this.logger.warn(
@@ -136,6 +152,32 @@ export class RingWavecodeService {
         throw placementErrors.workerUnavailable();
       }
       throw error;
+    }
+  }
+
+  /** Best effort: a missing PNG only means the AR check of this ring stays PENDING. */
+  private async copyAlphaPng(
+    file: { readonly key: string } | undefined,
+    outputPrefix: string,
+    svgKey: string,
+  ): Promise<{ key: string; sha256: string } | undefined> {
+    if (file === undefined || !file.key.startsWith(outputPrefix)) {
+      return undefined;
+    }
+    try {
+      const bytes = await this.storage.getObject(file.key, MAX_ARTWORK_BYTES);
+      if (bytes === undefined) {
+        return undefined;
+      }
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      const key = ringAlphaPngKey(svgKey);
+      await this.storage.putObject(key, bytes, sha256, 'image/png');
+      return { key, sha256 };
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Ring alpha PNG was not copied: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+      return undefined;
     }
   }
 }

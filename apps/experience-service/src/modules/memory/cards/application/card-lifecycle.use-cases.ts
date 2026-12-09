@@ -14,7 +14,14 @@ import type {
   ActivateCardRequest,
   MemoryCardDetailResponse,
   ProvisionMemoryCardRequest,
+  SetCardArTargetRequest,
+  SetCardArTargetResponse,
 } from '@app/contracts';
+import {
+  AR_TARGET_SIGNER,
+  withArTarget,
+  type ArTargetSigner,
+} from './ar-target-signer.port';
 import {
   MEMORY_ACTIVATION_ELIGIBILITY,
   type MemoryActivationEligibility,
@@ -94,6 +101,40 @@ export class ProvisionMemoryCardUseCase {
   }
 }
 
+// personalization/ar/{designId}/{ringItemId}/target.png
+const AR_TARGET_KEY_PATTERN =
+  /^personalization\/ar\/([0-9a-f-]{36})\/([0-9a-f-]{36})\/target\.png$/i;
+
+/** Internal (Operations only, behind the internal gRPC guard): records the AR target key. */
+@Injectable()
+export class SetCardArTargetUseCase {
+  constructor(
+    @Inject(MEMORY_CARD_REPOSITORY)
+    private readonly cardRepository: MemoryCardRepository,
+  ) {}
+
+  async execute(
+    request: SetCardArTargetRequest,
+  ): Promise<SetCardArTargetResponse> {
+    const match = AR_TARGET_KEY_PATTERN.exec(request.arTargetAssetKey ?? '');
+    if (
+      !isUUID(request.ringItemId) ||
+      !match ||
+      !isUUID(match[1]) ||
+      match[2].toLowerCase() !== request.ringItemId.toLowerCase()
+    ) {
+      throw new BadRequestException(
+        'arTargetAssetKey must be personalization/ar/{uuid}/{ringItemId}/target.png',
+      );
+    }
+    const updated = await this.cardRepository.setArTargetAssetKey(
+      request.ringItemId.toLowerCase(),
+      request.arTargetAssetKey,
+    );
+    return { updated };
+  }
+}
+
 @Injectable()
 export class ActivateCardUseCase {
   constructor(
@@ -102,6 +143,8 @@ export class ActivateCardUseCase {
     private readonly pinHasher: PinHasher,
     @Inject(MEMORY_ACTIVATION_ELIGIBILITY)
     private readonly eligibility: MemoryActivationEligibility,
+    @Inject(AR_TARGET_SIGNER)
+    private readonly arTargetSigner: ArTargetSigner,
   ) {}
 
   async afterHandover(
@@ -187,6 +230,10 @@ export class ActivateCardUseCase {
       throw new ConflictException('The memory card is no longer pending');
     }
 
-    return toMemoryCardDetail(updated, true);
+    return withArTarget(
+      toMemoryCardDetail(updated, true),
+      updated,
+      this.arTargetSigner,
+    );
   }
 }

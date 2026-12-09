@@ -1,6 +1,7 @@
 import { Expose, Transform } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsEmail,
   IsInt,
   IsNumber,
@@ -23,6 +24,7 @@ import {
   EnvPostgresUrl,
   EnvSecret,
   GrpcUrlConstraint,
+  parseEnvBoolean,
   parseEnvText,
 } from '../validation/env-constraints';
 import { validateEnv } from '../validation/validate-env';
@@ -421,6 +423,18 @@ export class OperationsEnvironment extends NodeEnvironment {
   @IsString()
   @MinLength(16)
   OPERATIONS_PROCESSING_WORKER_SECRET?: string;
+
+  // AR scannability (docs/plans/active/personalization-ar-scannability.md A8). Both default to
+  // false; turn them on only after worker 1.1.0 is deployed.
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => parseEnvBoolean(value))
+  @IsBoolean()
+  OPERATIONS_AR_CHECK_ENABLED!: boolean;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => parseEnvBoolean(value))
+  @IsBoolean()
+  OPERATIONS_AR_TARGET_ENABLED!: boolean;
 }
 
 export interface OperationsEnv {
@@ -468,6 +482,8 @@ export interface OperationsEnv {
   OPERATIONS_OBJECT_STORAGE_SECRET_ACCESS_KEY: string | undefined;
   OPERATIONS_PROCESSING_WORKER_URL: string | undefined;
   OPERATIONS_PROCESSING_WORKER_SECRET: string | undefined;
+  OPERATIONS_AR_CHECK_ENABLED: boolean;
+  OPERATIONS_AR_TARGET_ENABLED: boolean;
 }
 
 export function validateOperationsEnv(
@@ -517,6 +533,14 @@ export function validateOperationsEnv(
     OPERATIONS_SOUNDWAVE_UPLOAD_TTL_SECONDS: defaultText(
       source.OPERATIONS_SOUNDWAVE_UPLOAD_TTL_SECONDS,
       '600',
+    ),
+    OPERATIONS_AR_CHECK_ENABLED: defaultText(
+      source.OPERATIONS_AR_CHECK_ENABLED,
+      'false',
+    ),
+    OPERATIONS_AR_TARGET_ENABLED: defaultText(
+      source.OPERATIONS_AR_TARGET_ENABLED,
+      'false',
     ),
     OPERATIONS_CAPTURE_QUALITY_THRESHOLD:
       source.NODE_ENV === 'development'
@@ -609,6 +633,8 @@ export function validateOperationsEnv(
       validated.OPERATIONS_PROCESSING_WORKER_URL,
     OPERATIONS_PROCESSING_WORKER_SECRET:
       validated.OPERATIONS_PROCESSING_WORKER_SECRET,
+    OPERATIONS_AR_CHECK_ENABLED: validated.OPERATIONS_AR_CHECK_ENABLED,
+    OPERATIONS_AR_TARGET_ENABLED: validated.OPERATIONS_AR_TARGET_ENABLED,
   };
 }
 
@@ -697,6 +723,8 @@ export const operationsConfig = registerAs('operations', () => {
       env.OPERATIONS_OBJECT_STORAGE_SECRET_ACCESS_KEY,
     processingWorkerUrl: env.OPERATIONS_PROCESSING_WORKER_URL,
     processingWorkerSecret: env.OPERATIONS_PROCESSING_WORKER_SECRET,
+    arCheckEnabled: env.OPERATIONS_AR_CHECK_ENABLED,
+    arTargetEnabled: env.OPERATIONS_AR_TARGET_ENABLED,
   };
 });
 

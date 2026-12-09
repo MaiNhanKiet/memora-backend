@@ -33,6 +33,11 @@ import {
 } from '../../cards/application/memory-card.repository';
 import { MemoryPinUnlock } from '../../shared/pin-unlock/application/memory-pin-unlock.service';
 import {
+  AR_TARGET_SIGNER,
+  withArTarget,
+  type ArTargetSigner,
+} from '../../cards/application/ar-target-signer.port';
+import {
   MEMORY_PIN_RESET_OTP,
   type MemoryPinResetOtp,
 } from '../../cards/application/memory-pin-reset-otp.port';
@@ -330,6 +335,8 @@ export class GetMemoryBySessionUseCase {
     @Inject(MEMORY_STORAGE_PORT)
     private readonly storagePort: MemoryStoragePort,
     private readonly unlock: MemoryPinUnlock,
+    @Inject(AR_TARGET_SIGNER)
+    private readonly arTargetSigner: ArTargetSigner,
   ) {}
 
   async execute(
@@ -350,11 +357,11 @@ export class GetMemoryBySessionUseCase {
       this.storagePort,
     );
 
-    return {
-      cardId: card.id,
-      status: card.status,
-      items,
-    };
+    return withArTarget<GetMemoryBySessionResponse>(
+      { cardId: card.id, status: card.status, items },
+      card,
+      this.arTargetSigner,
+    );
   }
 
   async unlockContents(request: UnlockMemoryBySessionRequest) {

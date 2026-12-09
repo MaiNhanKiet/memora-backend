@@ -485,6 +485,10 @@ model personalization_placements {
   constraints_hash                String?                 @db.VarChar(64)
   updated_at                      DateTime                @default(now()) @db.Timestamptz(6)
   wave_style                      String?                 @db.VarChar(20)
+  ar_verdict                      String?                 @db.VarChar(20)
+  ar_artwork_sha256               String?                 @db.VarChar(64)
+  ar_checker_version              String?                 @db.VarChar(40)
+  ar_checked_at                   DateTime?               @db.Timestamptz(6)
   personalization_sources         personalization_sources @relation(fields: [personalization_source_id], references: [id], onUpdate: Restrict, map: "personalization_personalization_placements_personali_ae9c9ed7")
 
   @@schema("personalization")

@@ -46,6 +46,7 @@ import {
   type FingerprintLimits,
   type FingerprintPlacementInput,
 } from '../domain/placement-geometry';
+import { arOf, type FreshArResult } from './ar-check.rules';
 import { placementErrors, PlacementReason } from './placement.errors';
 import { RING_ARTWORK_CHECKSUM } from './ring-wavecode.service';
 import {
@@ -96,6 +97,8 @@ export interface SourceContext {
   readonly vector: VectorFile;
   /** Only set when the customer accepted the artwork / wavecode style. */
   readonly acceptedVector: VectorFile | undefined;
+  /** Transparent PNG of the same design as `vector` (what the AR check measures). */
+  readonly png: VectorFile;
   /** FINGERPRINT only. */
   readonly hull: readonly (readonly number[])[];
   readonly minEngraveSizeMm: number;
@@ -330,6 +333,7 @@ export class PlacementSupport {
     context: SpecContext,
     stored: PlacementRecord | undefined,
     versionStatus: string,
+    freshAr?: FreshArResult,
   ): PlacementView {
     return {
       ringItemId: item.ringItemId,
@@ -339,7 +343,9 @@ export class PlacementSupport {
       sourceId: source.sourceId,
       editable: EDITABLE_STATUSES.includes(versionStatus),
       constraints: constraintsOf(item, context),
-      ...(stored === undefined ? {} : { placement: storedOf(stored) }),
+      ...(stored === undefined
+        ? {}
+        : { placement: storedOf(stored, item.package, freshAr) }),
     };
   }
 
@@ -619,8 +625,13 @@ function constraintsOf(
   };
 }
 
-export function storedOf(record: PlacementRecord): StoredPlacement {
+export function storedOf(
+  record: PlacementRecord,
+  personalizationPackage: string,
+  freshAr?: FreshArResult,
+): StoredPlacement {
   return {
+    ...arOf(record, personalizationPackage, freshAr),
     surfaceId: record.surfaceId,
     surfaceType: record.surfaceType,
     ...(record.centerUMm === undefined ? {} : { centerUMm: record.centerUMm }),
@@ -657,6 +668,7 @@ function fingerprintSource(source: BoundSourceRecord): SourceContext {
   return {
     sourceId: source.sourceId,
     vector: { key: used.svgKey, checksum: used.svgSha256 },
+    png: { key: used.pngKey, checksum: used.pngSha256 },
     acceptedVector:
       accepted === undefined
         ? undefined
@@ -682,6 +694,7 @@ function soundwaveSource(source: BoundSourceRecord): SourceContext {
   return {
     sourceId: source.sourceId,
     vector: { key: used.svgKey, checksum: used.svgSha256 },
+    png: { key: used.pngKey, checksum: used.pngSha256 },
     acceptedVector:
       accepted === undefined
         ? undefined

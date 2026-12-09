@@ -104,6 +104,43 @@ export interface StoredPlacement {
   placementHash: string;
   /** ISO-8601 UTC. */
   updatedAt: string;
+  /** AR scannability result (A5). Absent when the placement was never checked. */
+  arCheck?: ArCheck;
+  /** Only for YEU / KHONG_QUET_DUOC. Warning only, never blocks. */
+  arWarning?: ArWarning;
+}
+
+export const AR_CHECK_VERDICTS = [
+  'TOT',
+  'DAT',
+  'YEU',
+  'KHONG_QUET_DUOC',
+  'PENDING',
+] as const;
+export type ArCheckVerdict = (typeof AR_CHECK_VERDICTS)[number];
+
+export const AR_WARNING_SUGGESTIONS = [
+  'CHANGE_STYLE',
+  'CHOOSE_ANOTHER_SEGMENT',
+  'ENLARGE',
+  'CHOOSE_ANOTHER_VERSION',
+] as const;
+export type ArWarningSuggestion = (typeof AR_WARNING_SUGGESTIONS)[number];
+
+export interface ArCheck {
+  verdict: string;
+  /** Set only when the worker answered in this very call (a save). */
+  label?: string;
+  passed?: number;
+  total?: number;
+  /** ISO-8601 UTC. Absent for PENDING. */
+  checkedAt?: string;
+}
+
+export interface ArWarning {
+  /** YEU | KHONG_QUET_DUOC */
+  verdict: string;
+  suggestion: string;
 }
 
 export interface PlacementView {
@@ -223,6 +260,8 @@ export interface DesignReviewSummary {
   versionNo?: number;
   /** INITIAL | CUSTOMER_EDIT | MANAGER_REQUESTED */
   revisionKind?: string;
+  arCheck?: ArCheck;
+  arWarning?: ArWarning;
 }
 
 export interface ListDesignReviewsResponse {
@@ -263,6 +302,8 @@ export interface DesignReviewDetail {
   preview?: DesignReviewPreview;
   versionNo?: number;
   revisionKind?: string;
+  arCheck?: ArCheck;
+  arWarning?: ArWarning;
 }
 
 export interface DesignReviewPreview {

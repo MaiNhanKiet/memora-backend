@@ -678,6 +678,28 @@ message StoredPlacement {
   string updated_at = 11;
   // SOUNDWAVE only: wave style of this ring item version.
   optional string wave_style = 12;
+  // AR scannability result (A5). Absent when the placement was never checked (check switched off).
+  optional ArCheck ar_check = 13;
+  // Only when ar_check.verdict is YEU or KHONG_QUET_DUOC. Warning only, never blocks.
+  optional ArWarning ar_warning = 14;
+}
+
+// TOT | DAT | YEU | KHONG_QUET_DUOC | PENDING (the worker did not answer in time; checked again on submit).
+// label / passed / total are only set when the worker answered in this very call (a save).
+message ArCheck {
+  string verdict = 1;
+  optional string label = 2;
+  optional int32 passed = 3;
+  optional int32 total = 4;
+  // ISO-8601 UTC. Absent for PENDING.
+  optional string checked_at = 5;
+}
+
+message ArWarning {
+  // YEU | KHONG_QUET_DUOC
+  string verdict = 1;
+  // SOUNDWAVE: CHANGE_STYLE | CHOOSE_ANOTHER_SEGMENT. FINGERPRINT: ENLARGE | CHOOSE_ANOTHER_VERSION.
+  string suggestion = 2;
 }
 
 message PlacementView {
@@ -762,6 +784,9 @@ message DesignReviewSummary {
   optional int32 version_no = 8;
   // INITIAL | CUSTOMER_EDIT | MANAGER_REQUESTED
   optional string revision_kind = 9;
+  // AR scannability of the placement under review (A5), for the queue.
+  optional ArCheck ar_check = 10;
+  optional ArWarning ar_warning = 11;
 }
 
 message ListDesignReviewsResponse {
@@ -804,6 +829,8 @@ message DesignReviewDetail {
   optional DesignReviewPreview preview = 12;
   optional int32 version_no = 13;
   optional string revision_kind = 14;
+  optional ArCheck ar_check = 15;
+  optional ArWarning ar_warning = 16;
 }
 
 message StartDesignReviewRequest {
@@ -828,4 +855,21 @@ message DecideDesignReviewRequest {
   string decision = 3;
   optional string notes = 4;
   string expected_ring_item_version_id = 5;
+}
+
+// Internal (Experience, when it returns a memory card to an authorized viewer). Signs read URLs of a
+// ring's AR target written by Operations; the key must sit under personalization/ar/.
+service ArTargetService {
+  rpc GetArTargetUrls (GetArTargetUrlsRequest) returns (GetArTargetUrlsResponse);
+}
+
+message GetArTargetUrlsRequest {
+  // target.png key as recorded on the memory card.
+  string ar_target_asset_key = 1;
+}
+
+message GetArTargetUrlsResponse {
+  string image_url = 1;
+  string manifest_url = 2;
+  string expires_at = 3;
 }

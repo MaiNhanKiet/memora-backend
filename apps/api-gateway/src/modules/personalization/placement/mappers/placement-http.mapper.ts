@@ -1,4 +1,6 @@
 import type {
+  ArCheck,
+  ArWarning,
   DesignTransitionResponse,
   PlacementInput,
   PlacementView,
@@ -6,6 +8,8 @@ import type {
   ValidatePlacementResponse,
 } from '@app/contracts';
 import type {
+  ArCheckResponseDto,
+  ArWarningResponseDto,
   DesignTransitionResponseDto,
   PlacementRequestDto,
   PlacementResponseDto,
@@ -27,6 +31,35 @@ export function toPlacementInput(body: PlacementRequestDto): PlacementInput {
   };
 }
 
+/** AR result fields shared by the placement and the Manager review responses. */
+export function toArResponse(source: {
+  arCheck?: ArCheck;
+  arWarning?: ArWarning;
+}): { arCheck?: ArCheckResponseDto; arWarning?: ArWarningResponseDto } {
+  const { arCheck, arWarning } = source;
+  return {
+    ...(arCheck === undefined
+      ? {}
+      : {
+          arCheck: {
+            verdict: arCheck.verdict,
+            label: arCheck.label,
+            passed: arCheck.passed,
+            total: arCheck.total,
+            checkedAt: arCheck.checkedAt,
+          },
+        }),
+    ...(arWarning === undefined
+      ? {}
+      : {
+          arWarning: {
+            verdict: arWarning.verdict,
+            suggestion: arWarning.suggestion,
+          },
+        }),
+  };
+}
+
 export function toStoredPlacementResponse(
   placement: StoredPlacement,
 ): StoredPlacementResponseDto {
@@ -43,6 +76,7 @@ export function toStoredPlacementResponse(
     waveStyle: placement.waveStyle,
     placementHash: placement.placementHash,
     updatedAt: placement.updatedAt,
+    ...toArResponse(placement),
   };
 }
 
