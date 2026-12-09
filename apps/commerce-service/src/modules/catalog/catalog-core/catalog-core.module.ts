@@ -57,6 +57,12 @@ import {
   CreateTemplateGalleryUploadUrlsUseCase,
   ReplaceTemplateGalleryUseCase,
 } from './application/template-gallery.use-cases';
+import {
+  ApplyPendingTemplateGlbUseCase,
+  CreateTemplateGlbUploadUrlUseCase,
+  GetPendingTemplateGlbUseCase,
+  RegisterTemplateGlbUseCase,
+} from './application/template-glb.use-cases';
 import { TEMPLATE_GALLERY_STORAGE } from './application/template-gallery-storage';
 import { S3TemplateGalleryStorageAdapter } from './infrastructure/s3-template-gallery-storage.adapter';
 import { TEMPLATE_ASSET_PROBE } from './application/template-asset-probe';
@@ -83,6 +89,10 @@ import { InventoryCoreModule } from '../../inventory/inventory-core/inventory-co
     ArchiveTemplateUseCase,
     CreateTemplateGalleryUploadUrlsUseCase,
     ReplaceTemplateGalleryUseCase,
+    CreateTemplateGlbUploadUrlUseCase,
+    RegisterTemplateGlbUseCase,
+    GetPendingTemplateGlbUseCase,
+    ApplyPendingTemplateGlbUseCase,
     ListMaterialsUseCase,
     CreateMaterialUseCase,
     UpdateMaterialUseCase,

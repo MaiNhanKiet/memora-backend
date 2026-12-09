@@ -5,6 +5,13 @@ import type {
   ListAdminPaymentsRequest,
   RecordRefundSettlementEvidenceRequest,
   ConfirmRefundSettlementRequest,
+  CreateRefundPayoutRequest,
+  ListRefundDestinationsRequest,
+  ListRefundDestinationsResponse,
+  PreviewRefundPayoutRequest,
+  RefreshRefundPayoutRequest,
+  RefundPayoutPreview,
+  RefundPayoutView,
 } from '@app/contracts';
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -15,6 +22,7 @@ import type {
   CancelOrderRequest,
   RequestOrderCancellationRequest,
   DecideOrderCancellationRequest,
+  ResumeOrderCancellationRequest,
   RetryProductionLockRequest,
   GetOrderCancellationRequest,
   RecordStoreCashPaymentRequest,
@@ -87,6 +95,13 @@ import type {
 import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
 
 export const COMMERCE_ORDERING_GRPC_CLIENT = 'COMMERCE_ORDERING_GRPC_CLIENT';
+/**
+ * C3 refund destinations read PayOS payment information (and may load the VietQR bank
+ * directory); a payout also reads the balance, the fee and sends the payout. Longer than the
+ * default 5 s.
+ */
+const REFUND_DESTINATION_RPC_TIMEOUT_MS = 20_000;
+const REFUND_PAYOUT_RPC_TIMEOUT_MS = 45_000;
 
 @Injectable()
 export class OrderingGrpcClient
@@ -219,14 +234,22 @@ export class OrderingGrpcClient
   }
 
   requestOrderCancellation(request: RequestOrderCancellationRequest) {
-    return this.unary((metadata) =>
-      this.orderingService.requestOrderCancellation(request, metadata),
+    return this.unary(
+      (metadata) =>
+        this.orderingService.requestOrderCancellation(request, metadata),
+      REFUND_DESTINATION_RPC_TIMEOUT_MS,
     );
   }
 
   decideOrderCancellation(request: DecideOrderCancellationRequest) {
     return this.unary((metadata) =>
       this.orderingService.decideOrderCancellation(request, metadata),
+    );
+  }
+
+  resumeOrderCancellation(request: ResumeOrderCancellationRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.resumeOrderCancellation(request, metadata),
     );
   }
 
@@ -349,8 +372,56 @@ export class OrderingGrpcClient
   createRefundRequest(
     request: CreateRefundRequestMessage,
   ): Promise<CreateRefundResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.createRefundRequest(request, metadata),
+    return this.unary(
+      (metadata) => this.orderingService.createRefundRequest(request, metadata),
+      REFUND_DESTINATION_RPC_TIMEOUT_MS,
+    );
+  }
+
+  listMyRefundDestinations(
+    request: ListRefundDestinationsRequest,
+  ): Promise<ListRefundDestinationsResponse> {
+    return this.unary(
+      (metadata) =>
+        this.orderingService.listMyRefundDestinations(request, metadata),
+      REFUND_DESTINATION_RPC_TIMEOUT_MS,
+    );
+  }
+
+  listRefundDestinations(
+    request: ListRefundDestinationsRequest,
+  ): Promise<ListRefundDestinationsResponse> {
+    return this.unary(
+      (metadata) =>
+        this.orderingService.listRefundDestinations(request, metadata),
+      REFUND_DESTINATION_RPC_TIMEOUT_MS,
+    );
+  }
+
+  previewRefundPayout(
+    request: PreviewRefundPayoutRequest,
+  ): Promise<RefundPayoutPreview> {
+    return this.unary(
+      (metadata) => this.orderingService.previewRefundPayout(request, metadata),
+      REFUND_PAYOUT_RPC_TIMEOUT_MS,
+    );
+  }
+
+  createRefundPayout(
+    request: CreateRefundPayoutRequest,
+  ): Promise<RefundPayoutView> {
+    return this.unary(
+      (metadata) => this.orderingService.createRefundPayout(request, metadata),
+      REFUND_PAYOUT_RPC_TIMEOUT_MS,
+    );
+  }
+
+  refreshRefundPayout(
+    request: RefreshRefundPayoutRequest,
+  ): Promise<RefundPayoutView> {
+    return this.unary(
+      (metadata) => this.orderingService.refreshRefundPayout(request, metadata),
+      REFUND_DESTINATION_RPC_TIMEOUT_MS,
     );
   }
 

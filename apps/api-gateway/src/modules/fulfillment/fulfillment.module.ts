@@ -10,12 +10,14 @@ import { DeliveryAreaGrpcClient } from './clients/delivery-area-grpc.client';
 import { DeliveryAreasController } from './delivery-areas/controllers/delivery-areas.controller';
 import { DeliveryController } from './delivery/controllers/delivery.controller';
 import { DeliveryTripController } from './delivery/controllers/delivery-trip.controller';
+import { DeliverySchedulingController } from './delivery/controllers/delivery-scheduling.controller';
 import {
   PICKUP_HANDOVER_GRPC_CLIENT,
   PickupHandoverGrpcClient,
 } from './clients/pickup-handover-grpc.client';
 import { PickupAppointmentsController } from './appointments/controllers/pickup-appointments.controller';
 import { PickupHandoverController } from './handover/controllers/pickup-handover.controller';
+import { OperationalSettingsController } from './operational-settings/controllers/operational-settings.controller';
 
 @Module({
   imports: [
@@ -35,7 +37,9 @@ import { PickupHandoverController } from './handover/controllers/pickup-handover
     PickupAppointmentsController,
     DeliveryController,
     DeliveryTripController,
+    DeliverySchedulingController,
     DeliveryAreasController,
+    OperationalSettingsController,
   ],
   providers: [
     PickupHandoverGrpcClient,

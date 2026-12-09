@@ -25,6 +25,25 @@ import {
   type DeliveryFeasibility,
 } from './delivery-feasibility.port';
 
+const VIETNAM_DATE_TIME = new Intl.DateTimeFormat('vi-VN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: 'Asia/Ho_Chi_Minh',
+});
+
+/**
+ * B11: link of the Manager summary email to the 30-day unbooked case list. A front-end path
+ * assumption (the admin page that reads GET /admin/fulfillment/deliveries/unbooked-overdue).
+ */
+export const UNBOOKED_OVERDUE_ADMIN_PATH =
+  '/admin/fulfillment/deliveries/unbooked-overdue';
+
+/** B2: payments completed up to this long before now are counted by the reminder check. */
+const HOLD_REMINDER_PAYMENT_MARGIN_MS = 60_000;
+
 @Injectable()
 export class ProcessPickupNotificationUseCase {
   constructor(
@@ -113,9 +132,13 @@ export class ProcessPickupNotificationUseCase {
       }
       return this.repository.finish(event, now);
     }
+    if (event.eventType === 'DELIVERY_UNBOOKED_SUMMARY')
+      return this.processUnbookedSummary(event, now);
     const order = await this.orders.getContext(event.orderId);
     if (event.eventType.startsWith('CLAIM_'))
       return this.processClaim(event, order, now);
+    if (event.eventType === 'DELIVERY_UNBOOKED_ESCALATION')
+      return this.processUnbookedEscalation(event, order, now);
     const stop = () => this.repository.finish(event, now);
     const wait = (minutes: number) =>
       this.repository.defer(event, new Date(now.getTime() + minutes * 60_000));
@@ -137,6 +160,7 @@ export class ProcessPickupNotificationUseCase {
             'DELIVERY_REMINDER_D3',
             'DELIVERY_REMINDER_D1',
             'DELIVERY_PAYMENT_CUTOFF',
+            'DELIVERY_HOLD_REMINDER',
             'DELIVERY_FAILED_EMAIL',
             'DELIVERY_REBOOK_EMAIL',
             'DELIVERY_DEPARTED_EMAIL',
@@ -151,6 +175,8 @@ export class ProcessPickupNotificationUseCase {
       return wait(5);
     if (event.eventType === 'DELIVERY_PAYMENT_CUTOFF')
       return this.processDeliveryCutoff(event, order, now);
+    if (event.eventType === 'DELIVERY_HOLD_REMINDER')
+      return this.processHoldReminder(event, order, now);
     if (event.eventType === 'PICKUP_INVOICE_EMAIL') {
       if (!order.invoiceIssued || !order.invoiceNumber) return wait(5);
       const message = this.base(event, order);
@@ -314,12 +340,35 @@ export class ProcessPickupNotificationUseCase {
       return stop();
     }
     if (event.eventType === 'DELIVERY_REBOOK_EMAIL') {
-      if (!event.deliveryId) return stop();
+      // B5: a Store unschedule invites the customer to choose a new date for free.
+      const storeUnscheduled =
+        event.notice === 'STORE_UNSCHEDULED' && Boolean(event.deliveryDate);
+      if (!event.deliveryId) {
+        // A booking without a delivery attempt yet: only the invitation, no rebook bookkeeping.
+        if (storeUnscheduled)
+          await this.delivery.enqueue({
+            ...message,
+            dedupeKey: event.dedupeKey ?? event.eventType + ':' + event.id,
+            notificationType: 'DELIVERY_STORE_UNSCHEDULED',
+            variables: {
+              orderCode,
+              deliveryDate: event.deliveryDate ?? '',
+              actionPath: variables.actionPath,
+            },
+          });
+        return stop();
+      }
       const notice = await this.delivery.enqueue({
         ...message,
         dedupeKey: event.dedupeKey ?? event.eventType + ':' + event.deliveryId,
-        notificationType: 'DELIVERY_REBOOK',
-        variables: { orderCode, actionPath: variables.actionPath },
+        notificationType: storeUnscheduled
+          ? 'DELIVERY_STORE_UNSCHEDULED'
+          : 'DELIVERY_REBOOK',
+        variables: {
+          orderCode,
+          actionPath: variables.actionPath,
+          ...(storeUnscheduled && { deliveryDate: event.deliveryDate ?? '' }),
+        },
       });
       const status = await this.delivery.status(
         notice.notificationId,
@@ -351,6 +400,14 @@ export class ProcessPickupNotificationUseCase {
         event.appointmentId,
       );
       if (!date) return stop();
+      // B2: the confirmation states the hold deadline of the booking.
+      const hold =
+        event.eventType === 'DELIVERY_DATE_CONFIRMED'
+          ? await this.repository.getDeliveryCutoff(
+              order.orderId,
+              event.appointmentId,
+            )
+          : undefined;
       if (
         event.eventType === 'DELIVERY_REMINDER_D1' &&
         (!event.timeWindow ||
@@ -375,6 +432,10 @@ export class ProcessPickupNotificationUseCase {
           deliveryDate: date,
           actionPath: variables.actionPath,
           ...(event.timeWindow && { timeWindow: event.timeWindow }),
+          ...(hold &&
+            hold.cutoffAt > now && {
+              holdDeadline: VIETNAM_DATE_TIME.format(hold.cutoffAt),
+            }),
         },
       });
       if (event.eventType === 'DELIVERY_REMINDER_D1') {
@@ -549,6 +610,126 @@ export class ProcessPickupNotificationUseCase {
       },
     });
     return this.repository.settleDeliveryCutoff(event, now, false);
+  }
+
+  /**
+   * B2: 12 hours before the hold deadline, remind a customer whose booking is not fully paid yet.
+   * Once per unpaid cycle: a reschedule during the cycle keeps the same notification key.
+   */
+  private async processHoldReminder(
+    event: PickupEmailEvent,
+    order: GetPickupOrderContextResponse,
+    now: Date,
+  ) {
+    if (!event.appointmentId) return this.repository.finish(event, now);
+    const hold = await this.repository.getDeliveryCutoff(
+      order.orderId,
+      event.appointmentId,
+    );
+    // Rescheduled, released or already past its deadline: nothing to remind.
+    if (!hold || hold.cutoffAt <= now)
+      return this.repository.finish(event, now);
+    const payment = await this.orders.checkDeliveryPaymentCutoff({
+      orderId: order.orderId,
+      cutoffAt: new Date(
+        now.getTime() - HOLD_REMINDER_PAYMENT_MARGIN_MS,
+      ).toISOString(),
+      deliveryId: hold.deliveryId,
+    });
+    if (
+      payment.outcome === 'PAID_IN_TIME' ||
+      payment.outcome === 'ORDER_UNAVAILABLE'
+    )
+      return this.repository.finish(event, now);
+    if (payment.outcome !== 'UNPAID_AT_CUTOFF')
+      return this.repository.defer(
+        event,
+        new Date(Math.min(now.getTime() + 5 * 60_000, hold.cutoffAt.getTime())),
+      );
+    const message = this.base(event, order);
+    if (!message)
+      return this.repository.defer(
+        event,
+        new Date(now.getTime() + 30 * 60_000),
+      );
+    await this.delivery.enqueue({
+      ...message,
+      dedupeKey:
+        'DELIVERY_HOLD_REMINDER:' +
+        order.orderId +
+        ':' +
+        (hold.holdStartedAt ?? hold.cutoffAt).getTime(),
+      notificationType: 'DELIVERY_HOLD_REMINDER',
+      variables: {
+        orderCode: order.orderNumber,
+        deliveryDate: hold.date,
+        holdDeadline: VIETNAM_DATE_TIME.format(hold.cutoffAt),
+        actionPath: '/orders/' + order.orderId,
+      },
+    });
+    return this.repository.finish(event, now);
+  }
+
+  private unbookedClockEnabled() {
+    return this.config.get<boolean>('operations.unbookedClockEnabled') === true;
+  }
+
+  /** B11: one Manager email for an order flagged after 30 days without a valid booking. */
+  private async processUnbookedEscalation(
+    event: PickupEmailEvent,
+    order: GetPickupOrderContextResponse,
+    now: Date,
+  ) {
+    if (!this.unbookedClockEnabled())
+      return this.repository.defer(
+        event,
+        new Date(now.getTime() + 60 * 60_000),
+      );
+    const managerEmail = this.config.get<string>(
+      'operations.pickupManagerEmail',
+    );
+    if (
+      managerEmail &&
+      order.orderNumber &&
+      order.fulfillmentMode === 'DELIVERY' &&
+      order.status === 'READY_FOR_HANDOVER'
+    )
+      await this.delivery.enqueue({
+        dedupeKey: 'DELIVERY_UNBOOKED_ESCALATION:' + order.orderId,
+        notificationType: 'DELIVERY_UNBOOKED_MANAGER_REVIEW',
+        recipientEmail: managerEmail,
+        referenceType: 'ORDER',
+        referenceId: order.orderId,
+        variables: {
+          orderCode: order.orderNumber,
+          waitingDays: String(event.waitingDays ?? 30),
+          actionPath: '/admin/orders/' + order.orderId,
+        },
+      });
+    return this.repository.finish(event, now);
+  }
+
+  /** B11: the first-run backfill sends one summary instead of one email per order. */
+  private async processUnbookedSummary(event: PickupEmailEvent, now: Date) {
+    if (!this.unbookedClockEnabled())
+      return this.repository.defer(
+        event,
+        new Date(now.getTime() + 60 * 60_000),
+      );
+    const managerEmail = this.config.get<string>(
+      'operations.pickupManagerEmail',
+    );
+    if (managerEmail && event.orderCount)
+      await this.delivery.enqueue({
+        dedupeKey: event.dedupeKey ?? 'DELIVERY_UNBOOKED_SUMMARY:' + event.id,
+        notificationType: 'DELIVERY_UNBOOKED_MANAGER_SUMMARY',
+        recipientEmail: managerEmail,
+        variables: {
+          orderCount: String(event.orderCount),
+          actionPath: UNBOOKED_OVERDUE_ADMIN_PATH,
+        },
+      });
+    return this.repository.finish(event, now);
   }
 
   private base(

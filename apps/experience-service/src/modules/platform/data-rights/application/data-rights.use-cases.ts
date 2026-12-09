@@ -1,4 +1,10 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import {
   isValidPagination,
@@ -16,6 +22,10 @@ import {
   type SubmitDataRightsRequest,
 } from '@app/contracts';
 import {
+  DATA_RIGHTS_QUEUE_PORT,
+  type DataRightsQueuePort,
+} from './data-rights-queue.port';
+import {
   DATA_RIGHTS_REPOSITORY,
   type DataRightsRepository,
 } from './data-rights.repository';
@@ -28,9 +38,13 @@ function caseIdentifier(value: string): string {
 
 @Injectable()
 export class DataRightsUseCases {
+  private readonly logger = new Logger(DataRightsUseCases.name);
+
   constructor(
     @Inject(DATA_RIGHTS_REPOSITORY)
     private readonly repository: DataRightsRepository,
+    @Inject(DATA_RIGHTS_QUEUE_PORT)
+    private readonly queue: DataRightsQueuePort,
   ) {}
 
   submit(request: SubmitDataRightsRequest) {
@@ -63,7 +77,7 @@ export class DataRightsUseCases {
     return this.repository.get(caseIdentifier(request.caseId));
   }
 
-  decide(request: DecideDataRightsRequest) {
+  async decide(request: DecideDataRightsRequest) {
     const { userId } = requireUserActor(parseVerifiedActor(request.actor));
     const { expectedRevision, decision } = request;
     const reason = request.reason?.trim();
@@ -79,12 +93,39 @@ export class DataRightsUseCases {
       throw new BadRequestException(
         'A valid decision, reason and case revision are required',
       );
-    return this.repository.decide({
+    // DATA-01 (WP-C3): START (and RESUME of a running execution) queue the background job.
+    if (decision === 'START' && !this.queue.available)
+      throw new ServiceUnavailableException(
+        'DATA_RIGHTS_EXECUTION_UNAVAILABLE',
+      );
+    const decided = await this.repository.decide({
       caseId: caseIdentifier(request.caseId),
       decision,
       reason,
       expectedRevision,
       adminId: userId,
     });
+    const execution = decided.execution;
+    if (
+      (decision === 'START' || decision === 'RESUME') &&
+      decided.status === 'PROCESSING' &&
+      execution?.state === 'RUNNING'
+    ) {
+      try {
+        await this.queue.enqueue({
+          caseId: decided.caseId,
+          attempt: execution.attempt,
+          revision: decided.revision,
+        });
+      } catch (error: unknown) {
+        // The decision is committed; HOLD then RESUME (or FAIL then START) queues it again.
+        this.logger.warn(
+          `Could not queue data-rights execution ${decided.caseId}: ${
+            error instanceof Error ? error.name : 'unknown error'
+          }`,
+        );
+      }
+    }
+    return decided;
   }
 }

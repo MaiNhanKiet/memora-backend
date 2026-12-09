@@ -22,11 +22,20 @@ export const NOTIFICATION_TYPES = [
   'DELIVERY_REMINDER_D3',
   'DELIVERY_REMINDER_D1',
   'DELIVERY_FAILED',
+  // B2: hold reminder 12 hours before the unpaid booking is released.
+  'DELIVERY_HOLD_REMINDER',
+  // B5: the Store removed the booking; the customer chooses a new date for free.
+  'DELIVERY_STORE_UNSCHEDULED',
+  // B11: a home delivery without a valid booking for 30 days (one order, or the first-run summary).
+  'DELIVERY_UNBOOKED_MANAGER_REVIEW',
+  'DELIVERY_UNBOOKED_MANAGER_SUMMARY',
   'CLAIM_SERVICE_READY',
   'CLAIM_PICKUP_REMINDER',
   'CLAIM_PICKUP_MANAGER_REVIEW',
   'CLAIM_SLA_OVERDUE',
   'MEMORY_INVITATION',
+  // DATA-01 (WP-C3): the data export archive is ready; carries an absolute signed `downloadUrl`.
+  'DATA_EXPORT_READY',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -34,6 +43,8 @@ export const NOTIFICATION_DEDUPE_KEY_PATTERN = /^[A-Za-z0-9:._-]{1,160}$/;
 export const NOTIFICATION_VARIABLE_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/;
 export const NOTIFICATION_MAX_VARIABLES = 20;
 export const NOTIFICATION_MAX_VARIABLE_LENGTH = 500;
+/** `downloadUrl` (DATA_EXPORT_READY) is an absolute signed URL and may be longer. */
+export const NOTIFICATION_MAX_URL_VARIABLE_LENGTH = 2048;
 export const NOTIFICATION_MAX_SCHEDULE_DAYS = 400;
 
 export const NOTIFICATION_REASONS = {

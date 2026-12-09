@@ -17,8 +17,10 @@ import { SecurityAuditService } from './auth/security-audit.service';
 import { RefreshTokenService } from './auth/refresh-token.service';
 import { AuthorizationService } from './authorization/authorization.service';
 import { CustomerIdentitiesService } from './users/customer-identities.service';
+import { DataSubjectExportService } from './users/data-subject-export.service';
 import { GuestAccessService } from './users/guest-access.service';
 import { GuestIdentityService } from './users/guest-identity.service';
+import { PrimaryIdentityService } from './users/primary-identity.service';
 import { UsersService } from './users/users.service';
 import { CatalogAdminService } from './admin/catalog-admin.service';
 import { SecurityAuditAdminService } from './admin/security-audit-admin.service';
@@ -31,8 +33,10 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
   providers: [
     UsersService,
     CustomerIdentitiesService,
+    DataSubjectExportService,
     GuestAccessService,
     GuestIdentityService,
+    PrimaryIdentityService,
     AuthorizationService,
     PasswordHasher,
     AccessTokenService,
@@ -57,6 +61,7 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
     SecurityAuditAdminService,
   ],
   exports: [
+    DataSubjectExportService,
     DeliveryQrOtpService,
     MemoryPinResetOtpService,
     UsersService,

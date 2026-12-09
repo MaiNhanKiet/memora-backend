@@ -20,6 +20,7 @@ import {
   CATALOG_CDN_BASE_URL,
   compatibilityRevision,
   DEFAULT_CATALOG_CDN_BASE_URL,
+  formatMappingVersion,
   resolveGlbUrl,
   toAnchorNodes,
   toGemstoneOptionResponse,
@@ -302,7 +303,7 @@ export class GetTemplate3DAssetsUseCase {
       templateId: template.id,
       model3dAssetKey: template.glbAssetKey,
       glbUrl: resolveGlbUrl(template.glbAssetKey, this.cdnBaseUrl),
-      mappingVersion: '1.0',
+      mappingVersion: formatMappingVersion(template.mappingVersion),
       anchors: toAnchorNodes(rawSlots),
     };
   }

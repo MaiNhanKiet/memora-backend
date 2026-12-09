@@ -22,6 +22,42 @@ import {
   readDeliveryPoint,
   type DeliveryFeasibility,
 } from '../application/delivery-feasibility.port';
+import {
+  bookableCapacity,
+  capacityRatioPercent,
+} from '../../shared/operational-settings/operational-settings';
+import { readOperationalSettings } from '../../shared/operational-settings/infrastructure/read-operational-settings';
+import {
+  FIRST_DELIVERY_ATTEMPT_NO,
+  isRedeliveryAttempt,
+} from '../../shared/delivery-attempts/delivery-attempts';
+import { BookingClockRecorder } from '../../shared/booking-clock/infrastructure/booking-clock.recorder';
+import {
+  canChangeDeliveryBooking,
+  deliveryBookingCutoff,
+  deliveryHoldDeadline,
+  deliveryHoldReminderAt,
+  deliveryHoldStart,
+} from '../domain/delivery-hold-policy';
+
+/** The booking's payment gate (DELIVERY_PAYMENT_CUTOFF) was settled as paid in time. */
+async function isPaymentGatePaid(
+  client: Pick<Prisma.TransactionClient, 'fulfillment_events'>,
+  appointmentId: string,
+): Promise<boolean> {
+  const gate = await client.fulfillment_events.findUnique({
+    where: { dedupe_key: 'DELIVERY_PAYMENT_CUTOFF:' + appointmentId },
+    select: { processed_at: true, payload_json: true },
+  });
+  const payload = gate?.payload_json;
+  return Boolean(
+    gate?.processed_at &&
+    payload &&
+    typeof payload === 'object' &&
+    !Array.isArray(payload) &&
+    payload.outcome === 'PAID_IN_TIME',
+  );
+}
 
 /** Time window of the latest sent D-1 reminder of this appointment, as the notice stored it. */
 async function findSentTimeWindow(
@@ -94,6 +130,7 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
     private readonly prisma: PrismaService,
     @Inject(DELIVERY_FEASIBILITY)
     private readonly routes: DeliveryFeasibility,
+    private readonly clock: BookingClockRecorder,
   ) {}
 
   async orderSchedule(orderId: string) {
@@ -132,18 +169,18 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
           select: { payload_json: true, processed_at: true },
         })
       : undefined;
+    // A redelivery the Manager opened is attempt 2 or later (B10: a MEMORA-fault failure that
+    // does not count still gets a new attempt, with no fee).
     const redelivery =
-      bookable && (latest.attempt_no === 2 || invitation)
+      bookable && (isRedeliveryAttempt(latest.attempt_no) || invitation)
         ? {
             id: latest.id,
-            rebookReason:
-              latest.attempt_no === 2
-                ? ('CUSTOMER_REDELIVERY' as const)
-                : ('OPERATIONAL' as const),
-            amountDue:
-              latest.attempt_no === 2
-                ? latest.adjustment_amount.toNumber()
-                : undefined,
+            rebookReason: isRedeliveryAttempt(latest.attempt_no)
+              ? ('CUSTOMER_REDELIVERY' as const)
+              : ('OPERATIONAL' as const),
+            amountDue: isRedeliveryAttempt(latest.attempt_no)
+              ? latest.adjustment_amount.toNumber()
+              : undefined,
             address: readRedeliveryAddress(latest.address_snapshot_json),
           }
         : undefined;
@@ -216,18 +253,24 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
       : undefined;
   }
 
-  async candidateDays(from: string) {
+  async candidateDays(from: string, to: string, holidays: readonly string[]) {
+    const settings = await readOperationalSettings(this.prisma);
+    const ratioPercent = capacityRatioPercent(
+      settings.DELIVERY_BOOKABLE_CAPACITY_RATIO,
+    );
+    // B4, B11: the caller bounds the window (at most 30 days) and passes the business holidays.
     const days = await this.prisma.$queryRaw<{ date: string }[]>`
       SELECT trip_date::text AS date
       FROM fulfillment.delivery_trips
-      WHERE trip_date >= ${from}::date AND status = 'DRAFT' AND EXTRACT(ISODOW FROM trip_date) <> 7
+      WHERE trip_date >= ${from}::date AND trip_date <= ${to}::date AND status = 'DRAFT'
+        AND EXTRACT(ISODOW FROM trip_date) <> 7
+        AND trip_date <> ALL(${[...holidays]}::date[])
       GROUP BY trip_date
-      HAVING FLOOR(SUM(capacity) * 0.85) > (
+      HAVING (SUM(capacity) * ${ratioPercent}::int) / 100 > (
         SELECT COUNT(*) FROM fulfillment.appointments
         WHERE scheduled_date = trip_date AND mode = 'DELIVERY' AND status = 'SCHEDULED'
       )
       ORDER BY trip_date
-      LIMIT 31
     `;
     return days.map(({ date }) => date);
   }
@@ -256,9 +299,17 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
       ) last_contact ON true
       WHERE marker.event_type = 'DELIVERY_DATE_CONTACT_DUE'
         AND marker.due_at IS NOT NULL ${filter}
+        -- B11: an order without a valid booking is called again (never booked, released for
+        -- non-payment, unscheduled by the Store or waiting for a new date after a failed attempt).
+        -- A current booking, a handover or the switch to Store pickup takes it off the list.
         AND NOT EXISTS (
           SELECT 1 FROM fulfillment.appointments slot
           WHERE slot.order_id = marker.order_id AND slot.mode = 'DELIVERY'
+            AND slot.status IN ('SCHEDULED', 'COMPLETED')
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM fulfillment.fulfillment_events pickup
+          WHERE pickup.order_id = marker.order_id AND pickup.event_type = 'DELIVERY_PICKUP_PENDING'
         )
         AND NOT EXISTS (
           SELECT 1 FROM fulfillment.fulfillment_events cancellation
@@ -479,10 +530,24 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
         ) {
           throw new ConflictException('The delivery schedule has changed');
         }
+        const now = new Date();
+        const previousPaid = previous
+          ? await isPaymentGatePaid(tx, previous.id)
+          : false;
+        // B2: the current booking can change before the cutoff of its date; an unpaid one only
+        // while its hold lasts.
         if (
-          input.deadline <= new Date() ||
-          (previous?.payment_deadline_at &&
-            previous.payment_deadline_at <= new Date())
+          input.bookingCutoff <= now ||
+          (previous &&
+            !canChangeDeliveryBooking({
+              now,
+              bookingCutoff: deliveryBookingCutoff(
+                previous.scheduled_date.toISOString().slice(0, 10),
+                input.cutoffTime,
+              ),
+              holdDeadline: previous.payment_deadline_at ?? undefined,
+              paidInTime: previousPaid,
+            }))
         ) {
           throw new ConflictException(
             'The delivery schedule is past the change deadline',
@@ -504,7 +569,7 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
             claim_id: null,
             status: 'CREATED',
             OR: [
-              { attempt_no: 2 },
+              { attempt_no: { gt: FIRST_DELIVERY_ATTEMPT_NO } },
               {
                 fulfillment_events: {
                   some: {
@@ -557,8 +622,10 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
           select: { delivery_snapshot_json: true },
         });
         const capacities = trips.map((trip) => trip.capacity);
-        const available = Math.floor(
-          capacities.reduce((sum, capacity) => sum + capacity, 0) * 0.85,
+        const settings = await readOperationalSettings(tx);
+        const available = bookableCapacity(
+          capacities.reduce((sum, capacity) => sum + capacity, 0),
+          settings.DELIVERY_BOOKABLE_CAPACITY_RATIO,
         );
         if (booked.length + 1 > available)
           throw new ConflictException(
@@ -577,7 +644,23 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
             'The chosen date does not have a feasible delivery route',
           );
         }
-        if (input.deadline <= new Date())
+        if (input.bookingCutoff <= new Date())
+          throw new ConflictException('The delivery booking deadline elapsed');
+        // B2: a reschedule during an unpaid cycle keeps the cycle start (no new 24 hours).
+        const holdStartedAt = deliveryHoldStart(
+          now,
+          previous
+            ? {
+                startedAt: previous.payment_hold_started_at ?? undefined,
+                paidInTime: previousPaid,
+              }
+            : undefined,
+        );
+        const paymentDeadline = deliveryHoldDeadline(
+          holdStartedAt,
+          input.bookingCutoff,
+        );
+        if (paymentDeadline <= new Date())
           throw new ConflictException('The delivery booking deadline elapsed');
 
         if (previous) {
@@ -598,17 +681,18 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
             order_id: input.orderId,
             mode: 'DELIVERY',
             scheduled_date: date,
-            payment_deadline_at: input.deadline,
+            payment_deadline_at: paymentDeadline,
+            payment_hold_started_at: holdStartedAt,
             delivery_snapshot_json: {
               ...input.point,
               address: { ...input.address },
               recipientName: input.recipientName,
               recipientPhone: input.recipientPhone,
-              // Only a customer-fault redelivery (attempt 2) is a paid redelivery.
-              // An operational rebook keeps the first attempt and the order's
-              // normal payment rule, so it carries no redelivery payment gate.
+              // Only a redelivery the Manager opened (attempt 2 or later) carries the
+              // redelivery payment gate (its fee may be 0). An operational rebook keeps
+              // the first attempt and the order's normal payment rule.
               ...(redelivery &&
-                (redelivery.attempt_no === 2
+                (isRedeliveryAttempt(redelivery.attempt_no)
                   ? {
                       redeliveryId: redelivery.id,
                       redeliveryAmountDue:
@@ -633,17 +717,24 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
             payload_json: { previousAppointmentId: previous?.id ?? null },
           },
         });
-        const now = new Date();
         const reminderDate = new Date(date.getTime() - 3 * 86_400_000);
         reminderDate.setUTCHours(2);
         const notificationDates = [
           { type: 'DELIVERY_DATE_CONFIRMED', due: now },
-          { type: 'DELIVERY_PAYMENT_CUTOFF', due: input.deadline },
+          // B2: the hold ends at the earlier of cycle start + 24h and the D-1 cutoff.
+          { type: 'DELIVERY_PAYMENT_CUTOFF', due: paymentDeadline },
         ];
         if (reminderDate > now)
           notificationDates.push({
             type: 'DELIVERY_REMINDER_D3',
             due: reminderDate,
+          });
+        // B2: hold reminder 12 hours before the deadline, only when 12 hours remain now.
+        const holdReminderAt = deliveryHoldReminderAt(paymentDeadline, now);
+        if (holdReminderAt)
+          notificationDates.push({
+            type: 'DELIVERY_HOLD_REMINDER',
+            due: holdReminderAt,
           });
         await tx.fulfillment_events.createMany({
           data: notificationDates.map(({ type, due }) => ({
@@ -654,6 +745,13 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
             due_at: due,
           })),
         });
+        // B11: a valid booking pauses the 30-day clock.
+        await this.clock.record(
+          tx,
+          input.orderId,
+          { type: 'PAUSE', reason: 'VALID_BOOKING' },
+          now,
+        );
         return toAppointment(appointment);
       },
       { timeout: 8000 },

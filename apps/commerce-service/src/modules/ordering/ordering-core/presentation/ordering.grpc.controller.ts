@@ -38,6 +38,7 @@ import type {
   RequestOrderCancellationRequest,
   CancelUnclaimedOrderRequest,
   DecideOrderCancellationRequest,
+  ResumeOrderCancellationRequest,
   RetryProductionLockRequest,
   GetOrderCancellationRequest,
   RecordStoreCashPaymentRequest,
@@ -166,6 +167,7 @@ import {
   ProcessPayosWebhookUseCase,
   ReconcilePaymentTransactionUseCase,
 } from '../application/payos-payment.use-cases';
+import { RefundDestinationsUseCases } from '../application/refund-destinations.use-cases';
 import {
   GetRingItemDetailsUseCase,
   ListRingItemVersionsUseCase,
@@ -228,6 +230,7 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly reconcilePaymentTransactionUseCase: ReconcilePaymentTransactionUseCase,
     private readonly createClaimPaymentLinkUseCase: CreateClaimPaymentLinkUseCase,
     private readonly deliveryPaymentCutoff: CheckDeliveryPaymentCutoffUseCase,
+    private readonly refundDestinations: RefundDestinationsUseCases,
   ) {}
 
   @GrpcMethod('OrderingService', 'CheckDeliveryPaymentCutoff')
@@ -415,6 +418,11 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     return this.cancellation.decide(request);
   }
 
+  @GrpcMethod('OrderingService', 'ResumeOrderCancellation')
+  resumeOrderCancellation(request: ResumeOrderCancellationRequest) {
+    return this.cancellation.resume(request);
+  }
+
   @GrpcMethod('OrderingService', 'RetryProductionLock')
   retryProductionLock(request: RetryProductionLockRequest) {
     requireUserActor(parseVerifiedActor(request.actor));
@@ -525,7 +533,8 @@ export class OrderingGrpcController implements OrderingServiceHandler {
   createRefundRequest(
     request: CreateRefundRequestMessage,
   ): Promise<CreateRefundResponse> {
-    return this.createRefundRequestUseCase.execute(request);
+    // C3: validates the Store staff refund destination, then creates the refund.
+    return this.refundDestinations.createStaffRefund(request);
   }
 
   @GrpcMethod('OrderingService', 'GetReturnRefundLimit')

@@ -15,16 +15,21 @@ import { createHash } from 'node:crypto';
  * PICKUP_HANDOVER for STORE_STAFF, INVENTORY_MANAGE and PRICING_MANAGE for MANAGER,
  * ORDER_MANAGE_OPERATIONS for STORE_STAFF and MANAGER. Existing databases receive them through
  * IAM migration 20261203090000_iam_rbac_v1_3_operations_admin.
- * The bootstrap marker key stays RBAC v1; its checksum now covers the v1.1 to v1.3 grants.
+ * v1.4: STORE_STAFF also holds CLAIM_SERVICE_QUOTE_MANAGE (IAM migration
+ * 20261205150000_iam_rbac_claim_service_quote_staff).
+ * v1.5 (Leader-approved 2026-12-09, B3/B8 in docs/plans/active/business-decisions-1209.md):
+ * SYSTEM_SETTINGS_MANAGE for ADMIN only. Existing databases receive it through IAM migration
+ * 20261209150000_iam_rbac_v1_5_system_settings.
+ * The bootstrap marker key stays RBAC v1; its checksum now covers the v1.1 to v1.5 grants.
  */
 export const RBAC_V1_MARKER_KEY = 'MEMORA_RBAC_V1_2026_10_15';
 export const RBAC_V1_APPROVAL_DATE = '2026-10-15';
 export const RBAC_V1_APPROVAL_STATUS = 'APPROVED';
-export const RBAC_V1_SCHEMA_VERSION = '1.3.0';
+export const RBAC_V1_SCHEMA_VERSION = '1.5.0';
 export const RBAC_V1_EXPECTED = {
   roles: 6,
-  permissions: 53,
-  rolePermissionMappings: 57,
+  permissions: 54,
+  rolePermissionMappings: 59,
 } as const;
 
 export const PERMISSION_DEFINITIONS = [
@@ -427,6 +432,15 @@ export const PERMISSION_DEFINITIONS = [
     domain: 'ORDERING_DESIGN',
     businessSource: 'MF02-S02 to MF02-S05; MF04-S07; user-approved RBAC v1.3',
   },
+  {
+    code: 'SYSTEM_SETTINGS_MANAGE',
+    name: 'Manage system settings',
+    description:
+      'Change operational settings such as the bookable delivery capacity ratio and the redelivery fee; every change is recorded in a history.',
+    domain: 'PLATFORM',
+    businessSource:
+      'B3, B8 Leader decisions 2026-12-09 (business-decisions-1209.md WP3); user-approved RBAC v1.5',
+  },
 ] as const;
 
 export type PermissionDefinition = (typeof PERMISSION_DEFINITIONS)[number];
@@ -518,6 +532,7 @@ export const RBAC_V1_ROLE_PERMISSIONS = {
     'IAM_RBAC_MANAGE',
     'IAM_SECURITY_AUDIT_READ',
     'DATA_RIGHTS_PROCESS',
+    'SYSTEM_SETTINGS_MANAGE',
   ],
 } as const satisfies Record<RbacV1RoleCode, readonly PermissionCode[]>;
 

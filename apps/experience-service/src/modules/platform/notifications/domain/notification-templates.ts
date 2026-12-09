@@ -77,7 +77,48 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
     subject: (v) => `MEMORA - Đã giữ lịch giao nhẫn đơn ${v.orderCode}`,
     lines: (v) => [
       `Đơn ${v.orderCode} đã được giữ lịch giao vào ngày ${v.deliveryDate}.`,
+      // B2: optional, the hold deadline of the booking.
+      ...(v.holdDeadline
+        ? [
+            `Nếu đơn chưa được thanh toán đủ, vui lòng thanh toán trước ${v.holdDeadline}. Quá hạn này, lịch giao sẽ được nhả và bạn cần chọn lại ngày.`,
+          ]
+        : []),
       'Bạn có thể xem thông tin người nhận, địa chỉ và hạn thanh toán tại liên kết bên dưới.',
+    ],
+  },
+  DELIVERY_HOLD_REMINDER: {
+    required: ['orderCode', 'deliveryDate', 'holdDeadline', 'actionPath'],
+    subject: (v) =>
+      `MEMORA - Nhắc thanh toán để giữ lịch giao đơn ${v.orderCode}`,
+    lines: (v) => [
+      `Lịch giao ngày ${v.deliveryDate} của đơn ${v.orderCode} chỉ được giữ đến ${v.holdDeadline}.`,
+      'Vui lòng thanh toán đủ trước thời điểm này. Quá hạn, lịch giao sẽ được nhả và bạn cần chọn lại ngày.',
+    ],
+  },
+  DELIVERY_STORE_UNSCHEDULED: {
+    required: ['orderCode', 'deliveryDate', 'actionPath'],
+    subject: (v) => `MEMORA - Mời chọn lại ngày giao đơn ${v.orderCode}`,
+    lines: (v) => [
+      `Cửa hàng không thể giao nhẫn của đơn ${v.orderCode} vào ngày ${v.deliveryDate} như đã hẹn.`,
+      'Mời bạn mở đơn hàng để chọn ngày giao mới, không mất phí. Khoản bạn đã thanh toán vẫn được giữ cho đơn.',
+    ],
+  },
+  DELIVERY_UNBOOKED_MANAGER_REVIEW: {
+    required: ['orderCode', 'waitingDays', 'actionPath'],
+    subject: (v) =>
+      `MEMORA - Đơn ${v.orderCode} chưa có lịch giao sau ${v.waitingDays} ngày`,
+    lines: (v) => [
+      `Đơn giao tận nơi ${v.orderCode} đã ${v.waitingDays} ngày không có lịch giao hợp lệ.`,
+      'Hệ thống không tự huỷ hay xử lý đơn. Vui lòng xem xét tại liên kết bên dưới.',
+    ],
+  },
+  DELIVERY_UNBOOKED_MANAGER_SUMMARY: {
+    required: ['orderCount', 'actionPath'],
+    subject: (v) =>
+      `MEMORA - ${v.orderCount} đơn giao tận nơi chưa có lịch quá 30 ngày`,
+    lines: (v) => [
+      `Có ${v.orderCount} đơn giao tận nơi đã quá 30 ngày không có lịch giao hợp lệ khi bắt đầu theo dõi.`,
+      'Hệ thống không tự huỷ hay xử lý đơn. Danh sách đơn ở liên kết bên dưới.',
     ],
   },
   DELIVERY_DATE_RELEASED: {
@@ -201,7 +242,20 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
       'Mở liên kết bên dưới để xem.',
     ],
   },
+  // DATA-01 (WP-C3): `downloadUrl` is the absolute signed link of the archive (not an actionPath).
+  DATA_EXPORT_READY: {
+    required: ['requestNo', 'expiresOn', 'downloadUrl'],
+    subject: (v) => `MEMORA - Dữ liệu của bạn đã sẵn sàng (${v.requestNo})`,
+    lines: (v) => [
+      `Yêu cầu xuất dữ liệu ${v.requestNo} đã hoàn tất.`,
+      `Tải tệp ZIP tại liên kết bên dưới. Liên kết và tệp sẽ bị xoá sau ngày ${v.expiresOn}.`,
+      'Không chia sẻ liên kết này cho người khác.',
+    ],
+  },
 };
+
+/** Absolute http(s) URL without whitespace or control characters. */
+const ABSOLUTE_URL_PATTERN = /^https?:\/\/[^\s<>"]+$/;
 
 export function templateRequiredVariables(
   type: NotificationType,
@@ -247,6 +301,16 @@ export function renderNotification(
   }
 
   const lines = [...template.lines(variables)];
+  if (template.required.includes('downloadUrl')) {
+    const url = variables.downloadUrl ?? '';
+    if (!ABSOLUTE_URL_PATTERN.test(url)) {
+      throw new NotificationDomainError(
+        'INVALID',
+        NotificationReason.INVALID_VARIABLE,
+      );
+    }
+    lines.push('', url);
+  }
   if (template.required.includes('actionPath')) {
     const path = variables.actionPath ?? '';
     if (!isRelativeActionPath(path)) {

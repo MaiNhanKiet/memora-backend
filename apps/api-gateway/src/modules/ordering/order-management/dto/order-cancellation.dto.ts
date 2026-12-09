@@ -4,6 +4,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   Min,
   MinLength,
@@ -18,12 +19,28 @@ export class RequestCancellationDto {
   reason!: string;
 }
 
+/** Customer cancellation request (POST /orders/:orderId/cancel-requests). */
+export class CustomerCancellationRequestDto extends RequestCancellationDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'C3: succeeded PayOS payment whose payer receives the refund (GET /orders/{orderId}/refund-destinations). Required when the order was paid from 2+ accounts and automatic payouts are on.',
+  })
+  @IsOptional()
+  @IsUUID()
+  refundDestinationTransactionId?: string;
+}
+
 export class DecideCancellationDto extends RequestCancellationDto {
   @ApiProperty({ enum: ['APPROVE', 'REJECT'] })
   @IsIn(['APPROVE', 'REJECT'])
   decision!: string;
 
-  @ApiPropertyOptional({ minimum: 0 })
+  @ApiPropertyOptional({
+    minimum: 0,
+    description:
+      'Required to APPROVE: the actual cost incurred, deducted from the refund. Send 0 (the default) when there is none; a non-zero cost needs costEvidence and, for a cancellation before the Production Lock, may not exceed what the order collected (409 CANCELLATION_COST_EXCEEDS_COLLECTED).',
+  })
   @ValidateIf(
     (body: DecideCancellationDto, value: unknown) =>
       body.decision === 'APPROVE' || value !== undefined,
@@ -99,12 +116,17 @@ export class OrderCancellationDetailDto extends OrderCancellationSummaryDto {
       'DONE',
     ],
     description:
-      'STOPPING_PRODUCTION: approved and waiting for Operations to stop production; repeat the decision (any Manager) to continue.',
+      'STOPPING_PRODUCTION: approved and waiting for Operations to stop production; any Manager continues it with POST /admin/orders/{orderId}/cancel-requests/{requestId}/resume.',
   })
   step!: string;
 
   @ApiPropertyOptional({ description: 'Approved actual cost deducted' })
   approvedCost?: number;
+
+  @ApiPropertyOptional({
+    description: 'Evidence stored with a non-zero approvedCost',
+  })
+  costEvidence?: string;
 
   @ApiPropertyOptional({
     description: 'Last Operations or finish error while the request is stuck',

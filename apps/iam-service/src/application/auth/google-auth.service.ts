@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -18,6 +19,7 @@ import { RoleRepository } from '../../repositories/role.repository';
 import { UserRepository } from '../../repositories/user.repository';
 import { AUTH_PROVIDER, ROLE_CODE } from '../constants/iam-auth';
 import { isActiveUserStatus, USER_STATUS } from '../constants/iam-status';
+import { PrimaryIdentityService } from '../users/primary-identity.service';
 import { toPublicUser, type PublicUser } from '../users/users.mapper';
 import { UsersService } from '../users/users.service';
 import { AccessTokenService } from './access-token.service';
@@ -38,6 +40,9 @@ import { SecurityAuditService } from './security-audit.service';
 const EMAIL_ALREADY_REGISTERED =
   'This email is already registered. Sign in with your existing account.';
 const UNABLE_TO_SIGN_IN = 'Unable to sign in';
+/** Decision C1: a user with any open non-CUSTOMER role signs in with password only. */
+export const STAFF_GOOGLE_LOGIN_FORBIDDEN = 'STAFF_GOOGLE_LOGIN_FORBIDDEN';
+export const STAFF_GOOGLE_LINK_FORBIDDEN = 'STAFF_GOOGLE_LINK_FORBIDDEN';
 
 @Injectable()
 export class GoogleAuthService {
@@ -54,6 +59,7 @@ export class GoogleAuthService {
     @Inject(EMAIL_SENDER) private readonly emailSender: EmailSender,
     private readonly linkIntents: RedisGoogleLinkIntentStore,
     private readonly securityAudit: SecurityAuditService,
+    private readonly primaryIdentity: PrimaryIdentityService,
   ) {}
 
   async authenticate(idToken: string): Promise<AuthSession> {
@@ -81,9 +87,15 @@ export class GoogleAuthService {
     return this.issueSession(user);
   }
 
+  /** Staff sign in with password only; call only after the Google identity was verified. */
+  async assertGoogleSignInAllowed(userId: string): Promise<void> {
+    await this.assertNotStaff(userId, STAFF_GOOGLE_LOGIN_FORBIDDEN);
+  }
+
   async startGoogleLink(userId: string, password: string): Promise<string> {
     const user = await this.requirePasswordAccount(userId);
     await this.assertCurrentPassword(user, password);
+    await this.assertNotStaff(user.id, STAFF_GOOGLE_LINK_FORBIDDEN);
     const intentId = randomBytes(32).toString('base64url');
     await this.linkIntents.saveIntent(intentId, user.id);
     return intentId;
@@ -135,6 +147,8 @@ export class GoogleAuthService {
     }
     const user = await this.requirePasswordAccount(userId);
     const identity = await this.tokens.verify(idToken);
+    // A staff role may have been granted after the link was started.
+    await this.assertNotStaff(user.id, STAFF_GOOGLE_LINK_FORBIDDEN);
     await this.assertGoogleAvailable(user, identity);
     const emailDiffers =
       normalizeEmail(identity.email) !== normalizeEmail(user.email);
@@ -166,6 +180,7 @@ export class GoogleAuthService {
       throw new UnauthorizedException('Google sign-in state is invalid');
     }
     const user = await this.requirePasswordAccount(userId);
+    await this.assertNotStaff(user.id, STAFF_GOOGLE_LINK_FORBIDDEN);
     const owner = await this.userRepository.findByGoogleSub(
       confirmation.googleSub,
     );
@@ -241,6 +256,14 @@ export class GoogleAuthService {
     }
   }
 
+  /** "Staff" = any open non-CUSTOMER role, the same rule as `accountType = STAFF`. */
+  private async assertNotStaff(userId: string, code: string): Promise<void> {
+    const accountType = await this.userRepository.findAccountTypeById(userId);
+    if (accountType === 'STAFF') {
+      throw new ForbiddenException(code);
+    }
+  }
+
   private async assertGoogleAvailable(
     user: User,
     identity: VerifiedGoogleIdentity,
@@ -308,6 +331,7 @@ export class GoogleAuthService {
     if (!isActiveUserStatus(user.status)) {
       throw new UnauthorizedException(UNABLE_TO_SIGN_IN);
     }
+    await this.assertGoogleSignInAllowed(user.id);
     const updated = await this.userRepository.updateById(user.id, {
       lastLoginAt: new Date(),
     });
@@ -373,6 +397,7 @@ export class GoogleAuthService {
   }
 
   private async issueSession(user: User): Promise<AuthSession> {
+    await this.primaryIdentity.ensureForSession(user);
     const refresh = await this.refreshTokens.createSession(user.id);
     return this.toAuthSession(toPublicUser(user), refresh);
   }

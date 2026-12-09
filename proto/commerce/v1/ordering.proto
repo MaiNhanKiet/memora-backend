@@ -60,6 +60,8 @@ service OrderingService {
   rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
   rpc RequestOrderCancellation (RequestOrderCancellationRequest) returns (OrderCancellationSummary);
   rpc DecideOrderCancellation (DecideOrderCancellationRequest) returns (OrderCancellationSummary);
+  // MF02-CANCEL01: continue an approved request stuck in PROCESSING with its stored decision.
+  rpc ResumeOrderCancellation (ResumeOrderCancellationRequest) returns (OrderCancellationSummary);
   rpc RetryProductionLock (RetryProductionLockRequest) returns (RetryProductionLockResponse);
   rpc GetOrderCancellation (GetOrderCancellationRequest) returns (OrderCancellationDetail);
   rpc RecordStoreCashPayment (RecordStoreCashPaymentRequest) returns (StoreCashPaymentResponse);
@@ -101,6 +103,12 @@ service OrderingService {
   rpc MarkOrderReadyForHandover (MarkOrderReadyForHandoverRequest) returns (OrderHandoverTransitionResponse);
   rpc CompleteOrderAfterHandover (CompleteOrderAfterHandoverRequest) returns (OrderHandoverTransitionResponse);
   rpc CancelUnclaimedOrder (CancelUnclaimedOrderRequest) returns (OrderCancellationSummary);
+  // C3 (WP10): refund destinations and PayOS Payout of a claim or cancellation refund.
+  rpc ListMyRefundDestinations (ListRefundDestinationsRequest) returns (ListRefundDestinationsResponse);
+  rpc ListRefundDestinations (ListRefundDestinationsRequest) returns (ListRefundDestinationsResponse);
+  rpc PreviewRefundPayout (PreviewRefundPayoutRequest) returns (RefundPayoutPreview);
+  rpc CreateRefundPayout (CreateRefundPayoutRequest) returns (RefundPayoutView);
+  rpc RefreshRefundPayout (RefreshRefundPayoutRequest) returns (RefundPayoutView);
 }
 
 message GetPickupOrderContextRequest {
@@ -1164,6 +1172,10 @@ message CreateRefundRequestMessage {
   string staff_user_id = 5;
   optional string claim_id = 6;
   memora.common.v1.VerifiedActor actor = 7;
+  // C3: source payment whose payer receives the refund, chosen with the customer.
+  optional string refund_destination_transaction_id = 8;
+  // C3: how the customer confirmed the destination; required with a destination.
+  optional string refund_destination_note = 9;
 }
 
 message CreateRefundResponse {
@@ -1304,6 +1316,8 @@ message RequestOrderCancellationRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string order_id = 2;
   string reason = 3;
+  // C3: source payment whose payer receives the refund; required with 2+ paying accounts.
+  optional string refund_destination_transaction_id = 4;
 }
 message DecideOrderCancellationRequest {
   memora.common.v1.VerifiedActor actor = 1;
@@ -1313,6 +1327,12 @@ message DecideOrderCancellationRequest {
   string reason = 5;
   optional double approved_cost = 6;
   optional string cost_evidence = 7;
+}
+// MF02-CANCEL01: no cost, evidence or reason; the stored decision and approver are kept.
+message ResumeOrderCancellationRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
 }
 message RetryProductionLockRequest {
   memora.common.v1.VerifiedActor actor = 1;
@@ -1366,6 +1386,8 @@ message OrderCancellationDetail {
   optional string suggested_cost_currency = 7;
   repeated CancellationSuggestedCostItem suggested_cost_items = 8;
   optional string suggested_cost_note = 9;
+  // Evidence stored with the approved cost.
+  optional string cost_evidence = 10;
 }
 
 message CancellationSuggestedCostItem {
@@ -1540,4 +1562,120 @@ message RefundSettlementResponse {
   string status = 2;
   string evidence_request_id = 3;
   optional string confirmed_at = 4;
+}
+
+// C3 (WP10): refunds paid back through PayOS Payout to an account that paid the order.
+message ListRefundDestinationsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+message RefundDestination {
+  string source_transaction_id = 1;
+  string payment_stage = 2;
+  double amount = 3;
+  string currency = 4;
+  bool eligible = 5;
+  optional string ineligible_reason = 6;
+  optional string bank_bin = 7;
+  optional string bank_name = 8;
+  optional string account_last4 = 9;
+  optional string payer_name = 10;
+  optional string paid_at = 11;
+}
+message ListRefundDestinationsResponse {
+  string order_id = 1;
+  repeated RefundDestination destinations = 2;
+  bool selection_required = 3;
+  optional string default_source_transaction_id = 4;
+  double collected_amount = 5;
+  double refunded_amount = 6;
+  double refundable_amount = 7;
+  string currency = 8;
+  bool automatic_payout_enabled = 9;
+}
+message PreviewRefundPayoutRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string refund_transaction_id = 2;
+}
+message CreateRefundPayoutRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string refund_transaction_id = 2;
+  string request_id = 3;
+  optional string lookup_verification_id = 4;
+}
+message RefreshRefundPayoutRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // ordering.refund_payouts.id (not the PayOS payout id).
+  string payout_id = 2;
+}
+message RefundPayoutDestination {
+  string source_transaction_id = 1;
+  // EXPLICIT (chosen when the refund was requested) or AUTO (the only paying account).
+  string selection = 2;
+  string bank_bin = 3;
+  string bank_name = 4;
+  string account_last4 = 5;
+  optional string payer_name = 6;
+  optional string confirmation_note = 7;
+}
+message RefundPayoutLookup {
+  // REQUIRED (configured), MANUAL (not configured: the Manager confirms) or MISCONFIGURED.
+  string mode = 1;
+  optional string provider = 2;
+  optional string verification_id = 3;
+  optional string account_name = 4;
+  optional bool name_matches = 5;
+  optional string expires_at = 6;
+  optional string error_code = 7;
+}
+message RefundPayoutBalance {
+  double balance = 1;
+  string currency = 2;
+  bool sufficient = 3;
+}
+message RefundPayoutFee {
+  optional double estimated_fee = 1;
+  optional string error_code = 2;
+}
+message RefundPayoutView {
+  // ordering.refund_payouts.id; the PayOS id is provider_payout_id.
+  string payout_id = 1;
+  string refund_transaction_id = 2;
+  string refund_status = 3;
+  string source_transaction_id = 4;
+  string reference_id = 5;
+  optional string provider_payout_id = 6;
+  double amount = 7;
+  string currency = 8;
+  optional double estimated_fee = 9;
+  string to_bin = 10;
+  string account_last4 = 11;
+  optional string recipient_name = 12;
+  bool lookup_verified = 13;
+  string status = 14;
+  optional string approval_state = 15;
+  optional string error_code = 16;
+  optional string bank_reference = 17;
+  string requested_by_user_id = 18;
+  optional string attention_reason = 19;
+  optional string next_check_at = 20;
+  optional string submitted_at = 21;
+  optional string completed_at = 22;
+  string created_at = 23;
+  string updated_at = 24;
+}
+message RefundPayoutPreview {
+  string refund_transaction_id = 1;
+  string refund_status = 2;
+  double amount = 3;
+  string currency = 4;
+  bool payout_enabled = 5;
+  bool can_submit = 6;
+  repeated string blockers = 7;
+  double refundable_amount = 8;
+  RefundPayoutDestination destination = 9;
+  RefundPayoutLookup lookup = 10;
+  RefundPayoutBalance balance = 11;
+  RefundPayoutFee fee = 12;
+  RefundPayoutView latest_payout = 13;
 }

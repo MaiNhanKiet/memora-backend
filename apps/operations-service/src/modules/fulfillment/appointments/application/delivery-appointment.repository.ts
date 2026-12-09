@@ -15,7 +15,10 @@ export interface ScheduleDeliveryAppointment {
   readonly orderId: string;
   readonly customerIdentityId: string;
   readonly date: string;
-  readonly deadline: Date;
+  /** Booking cutoff of `date` (15:00 D-1): the booking and a change must happen before it. */
+  readonly bookingCutoff: Date;
+  /** HH:mm of the booking cutoff, to compute the cutoff of the booking being replaced. */
+  readonly cutoffTime: string;
   readonly expectedAppointmentId?: string;
   /** An open redelivery id or "none"; checked under the order lock. */
   readonly expectedRedeliveryId?: string;
@@ -41,7 +44,12 @@ export interface DeliveryAppointmentRepository {
       address?: DeliveryChangeAddress;
     };
   }>;
-  candidateDays(from: string): Promise<string[]>;
+  /** Days from `from` to `to` (both included) with free DRAFT trip capacity; never a Sunday or one of `holidays`. */
+  candidateDays(
+    from: string,
+    to: string,
+    holidays: readonly string[],
+  ): Promise<string[]>;
   schedule(input: ScheduleDeliveryAppointment): Promise<DeliveryAppointment>;
   listFollowUps(now: Date, orderIds?: string[]): Promise<DeliveryFollowUp[]>;
   recordFollowUp(input: DeliveryFollowUpAction): Promise<DeliveryFollowUp>;

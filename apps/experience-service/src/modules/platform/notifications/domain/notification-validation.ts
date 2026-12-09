@@ -1,6 +1,7 @@
 import {
   NOTIFICATION_DEDUPE_KEY_PATTERN,
   NOTIFICATION_MAX_SCHEDULE_DAYS,
+  NOTIFICATION_MAX_URL_VARIABLE_LENGTH,
   NOTIFICATION_MAX_VARIABLE_LENGTH,
   NOTIFICATION_MAX_VARIABLES,
   NOTIFICATION_TYPES,
@@ -131,7 +132,10 @@ function validateVariables(
     if (
       !NOTIFICATION_VARIABLE_KEY_PATTERN.test(key) ||
       typeof value !== 'string' ||
-      value.length > NOTIFICATION_MAX_VARIABLE_LENGTH ||
+      value.length >
+        (key === 'downloadUrl'
+          ? NOTIFICATION_MAX_URL_VARIABLE_LENGTH
+          : NOTIFICATION_MAX_VARIABLE_LENGTH) ||
       CONTROL_CHARS.test(value)
     ) {
       throw invalid(NotificationReason.INVALID_VARIABLES);

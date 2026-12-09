@@ -12,10 +12,17 @@ import {
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { TERMINAL_CLAIM_STATUSES } from '../../claims/domain/claim-policy';
+import {
+  MAINTENANCE_PLAN_QUOTA_EXHAUSTED,
+  isMaintenanceQuotaExhausted,
+  maintenanceCycleAt,
+} from '../application/maintenance-quota';
 import type {
   MaintenanceCoverage,
   MaintenancePlanRecord,
   MaintenanceRepository,
+  MaintenanceUsage,
 } from '../application/maintenance.repository';
 
 const PLAN_SELECT = {
@@ -247,12 +254,14 @@ export class PrismaMaintenanceRepository implements MaintenanceRepository {
     return rows.length;
   }
 
-  getOwnClaimContext(claimId: string, customerIdentityId: string) {
+  getOwnClaimContext(claimId: string, customerIdentityId: string | undefined) {
     return this.prisma.$transaction(async (tx) => {
       const claim = await tx.claims.findFirst({
         where: {
           id: claimId,
-          requester_customer_identity_id: customerIdentityId,
+          ...(customerIdentityId !== undefined && {
+            requester_customer_identity_id: customerIdentityId,
+          }),
         },
         select: {
           ring_item_id: true,
@@ -282,34 +291,92 @@ export class PrismaMaintenanceRepository implements MaintenanceRepository {
     });
   }
 
-  async countUsage(
+  countUsage(
     maintenancePlanId: string,
     claimId: string,
     start: Date,
     end: Date,
   ) {
-    const ledger = { maintenance_plan_id: maintenancePlanId };
-    const range = { ...ledger, submitted_at: { gte: start, lt: end } };
-    const closed = { status: 'CLOSED' };
-    const reservedStatus = {
-      status: { in: ['RESOLUTION_IN_PROGRESS', 'READY_FOR_RETURN'] },
-    };
-    const [used, reserved, totalUsed, totalReserved, reservedForClaim] =
-      await this.prisma.$transaction([
-        this.prisma.claims.count({ where: { ...range, ...closed } }),
-        this.prisma.claims.count({ where: { ...range, ...reservedStatus } }),
-        this.prisma.claims.count({ where: { ...ledger, ...closed } }),
-        this.prisma.claims.count({ where: { ...ledger, ...reservedStatus } }),
-        this.prisma.claims.count({
-          where: { ...range, ...reservedStatus, id: claimId },
-        }),
-      ]);
-    return {
-      used,
-      reserved,
-      totalUsed,
-      totalReserved,
-      reservedForClaim: reservedForClaim > 0,
-    };
+    return this.prisma.$transaction((tx) =>
+      countMaintenanceUsage(tx, maintenancePlanId, claimId, start, end),
+    );
   }
+}
+
+/**
+ * Plan ledger (C5). `maintenance_plan_id` is set only by the plan approval and cleared when
+ * the use is released (rejection, non-plan resolution). A CLOSED claim used a benefit; any
+ * other non-terminal claim still holding the plan reserves one, whatever step it is at (QC
+ * failure, more info, inspection). REJECTED and CANCELLED claims hold nothing. `start`/`end`
+ * bound the cycle by claim submission date. Takes the caller's transaction so the decision
+ * can recount under the plan lock.
+ */
+export async function countMaintenanceUsage(
+  tx: Prisma.TransactionClient,
+  maintenancePlanId: string,
+  claimId: string,
+  start: Date,
+  end: Date,
+): Promise<MaintenanceUsage> {
+  const ledger = { maintenance_plan_id: maintenancePlanId };
+  const range = { ...ledger, submitted_at: { gte: start, lt: end } };
+  const closed = { status: 'CLOSED' };
+  const reservedStatus = { status: { notIn: [...TERMINAL_CLAIM_STATUSES] } };
+  const [used, reserved, totalUsed, totalReserved, reservedForClaim] =
+    await Promise.all([
+      tx.claims.count({ where: { ...range, ...closed } }),
+      tx.claims.count({ where: { ...range, ...reservedStatus } }),
+      tx.claims.count({ where: { ...ledger, ...closed } }),
+      tx.claims.count({ where: { ...ledger, ...reservedStatus } }),
+      tx.claims.count({
+        where: { ...range, ...reservedStatus, id: claimId },
+      }),
+    ]);
+  return {
+    used,
+    reserved,
+    totalUsed,
+    totalReserved,
+    reservedForClaim: reservedForClaim > 0,
+  };
+}
+
+/**
+ * C5: run inside the transaction that records APPROVE_PLAN_MAINTENANCE. The plan row lock
+ * serialises approvals on one plan, so the recount (the eligibility rule) sees every
+ * reservation committed before it and two approvals cannot take the same last use.
+ */
+export async function lockMaintenancePlanQuota(
+  tx: Prisma.TransactionClient,
+  maintenancePlanId: string,
+  claimId: string,
+  submittedAt: Date | null,
+): Promise<void> {
+  const notCovered = 'The maintenance plan does not cover this service';
+  if (!submittedAt) throw new ConflictException(notCovered);
+  await tx.$queryRaw`
+    SELECT id FROM after_sales.maintenance_plans
+    WHERE id = ${maintenancePlanId}::uuid
+    FOR UPDATE
+  `;
+  const row = await tx.maintenance_plans.findUnique({
+    where: { id: maintenancePlanId },
+    select: PLAN_SELECT,
+  });
+  // Same plan view and cycle as the eligibility pre-check, re-read under the lock.
+  const record = row ? mapPlan(row, submittedAt) : undefined;
+  const cycle = record
+    ? maintenanceCycleAt(record.plan, record.coverage.periodMonths, submittedAt)
+    : undefined;
+  if (!record || !cycle || 'reason' in cycle)
+    throw new ConflictException(notCovered);
+  const usage = await countMaintenanceUsage(
+    tx,
+    maintenancePlanId,
+    claimId,
+    cycle.start,
+    cycle.end,
+  );
+  if (isMaintenanceQuotaExhausted(record.coverage, usage))
+    throw new ConflictException(MAINTENANCE_PLAN_QUOTA_EXHAUSTED);
 }

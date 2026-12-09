@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -6,11 +7,20 @@ import {
 import { createHash } from 'node:crypto';
 import type {
   PrepareRedeliveryRequest,
+  PrepareRedeliveryResponse,
   ReportDeliveryFailedRequest,
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { readDeliveryPoint } from '../../appointments/application/delivery-feasibility.port';
+import { readOperationalSettings } from '../../shared/operational-settings/infrastructure/read-operational-settings';
+import {
+  FIRST_DELIVERY_ATTEMPT_NO,
+  countCountedFailures,
+  decideRedeliveryFault,
+  reachesFailedAttemptLimit,
+} from '../../shared/delivery-attempts/delivery-attempts';
+import { readFailedAttempts } from '../../shared/delivery-attempts/infrastructure/read-failed-attempts';
 import {
   DELIVERY_VERIFICATION_MS,
   type CompleteDeliveryHandover,
@@ -23,6 +33,10 @@ import {
   requireDispatchUnblocked,
   requireHandoverUnblocked,
 } from '../../handover/infrastructure/handover-recovery-events';
+import { BookingClockRecorder } from '../../shared/booking-clock/infrastructure/booking-clock.recorder';
+
+/** B10: the event of a redelivery decision that sent the order to Store pickup instead. */
+const REDELIVERY_PICKUP_FALLBACK = 'REDELIVERY_PICKUP_FALLBACK';
 
 const SESSION = {
   handover_sessions: true,
@@ -78,7 +92,10 @@ function mapSession(
 
 @Injectable()
 export class PrismaDeliveryHandoverRepository implements DeliveryHandoverRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly clock: BookingClockRecorder,
+  ) {}
 
   async findBySession(sessionId: string) {
     return mapSession(
@@ -373,6 +390,13 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
         where: { id: current.appointmentId },
         data: { status: 'COMPLETED' },
       });
+      // B11: the handover ends the 30-day clock.
+      await this.clock.record(
+        tx,
+        current.orderId,
+        { type: 'END', reason: 'HANDED_OVER' },
+        now,
+      );
       await tx.deliveries.update({
         where: { id: current.deliveryId },
         data: {
@@ -520,7 +544,7 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
   async prepareRedelivery(
     request: Omit<PrepareRedeliveryRequest, 'actor'>,
     actorId: string,
-  ) {
+  ): Promise<PrepareRedeliveryResponse> {
     const parent = await this.prisma.deliveries.findUnique({
       where: { id: request.deliveryId },
       select: { order_id: true },
@@ -541,7 +565,9 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
           !prior.delivery_id ||
           data.actorId !== actorId ||
           data.reason !== request.reason ||
-          data.customerAtFault !== request.customerAtFault
+          data.customerAtFault !== request.customerAtFault ||
+          (data.confirmMemoraFault ?? null) !==
+            (request.confirmMemoraFault ?? null)
         )
           throw new ConflictException(
             'The same redelivery decision has different data',
@@ -549,6 +575,15 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
         const delivery = await tx.deliveries.findUniqueOrThrow({
           where: { id: prior.delivery_id },
         });
+        // B10: the rejected MEMORA-fault reason reached the limit; no redelivery was opened.
+        if (prior.event_type === REDELIVERY_PICKUP_FALLBACK)
+          return {
+            deliveryId: delivery.id,
+            status: delivery.status,
+            attemptNo: delivery.attempt_no,
+            amountDue: 0,
+            pickupFallback: true,
+          };
         return {
           deliveryId: delivery.id,
           status: delivery.status,
@@ -560,7 +595,6 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
         where: {
           id: request.deliveryId,
           claim_id: null,
-          attempt_no: 1,
           status: 'RETURNED_TO_STORE',
         },
       });
@@ -574,7 +608,7 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
         orderBy: { created_at: 'asc' },
         select: { created_at: true },
       });
-      const [proof, blocked, second] = await Promise.all([
+      const [proof, blocked, newer, pickup] = await Promise.all([
         failedAttempt
           ? tx.fulfillment_events.count({
               where: {
@@ -591,8 +625,22 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
           },
           select: { id: true },
         }),
-        tx.deliveries.findFirst({
-          where: { order_id: parent.order_id, claim_id: null, attempt_no: 2 },
+        // Only the newest attempt can be redelivered (attempt_no is the sequence number).
+        source
+          ? tx.deliveries.findFirst({
+              where: {
+                order_id: parent.order_id,
+                claim_id: null,
+                attempt_no: { gt: source.attempt_no },
+              },
+              select: { id: true },
+            })
+          : Promise.resolve(null),
+        tx.fulfillment_events.findFirst({
+          where: {
+            order_id: parent.order_id,
+            event_type: 'DELIVERY_PICKUP_PENDING',
+          },
           select: { id: true },
         }),
       ]);
@@ -601,15 +649,80 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
         !source ||
         proof < 1 ||
         blocked ||
-        second ||
+        newer ||
+        pickup ||
         !address ||
         typeof address !== 'object' ||
         Array.isArray(address)
       )
         throw new ConflictException(
-          'Redelivery requires the returned parcel from the first failed physical attempt',
+          'Redelivery requires the returned parcel from the latest failed physical attempt',
         );
-      const amountDue = request.customerAtFault ? 30_000 : 0;
+      // B10: the Manager confirms or rejects a MEMORA-fault reason here.
+      const decision = decideRedeliveryFault({
+        failureReason: source.failure_reason ?? undefined,
+        confirmMemoraFault: request.confirmMemoraFault,
+        customerAtFault: request.customerAtFault,
+      });
+      if (!decision.ok) throw new BadRequestException(decision.error);
+      const { attempts } = await readFailedAttempts(tx, source.order_id);
+      const counted =
+        attempts.filter(
+          (attempt) =>
+            attempt.deliveryId !== source.id && attempt.attemptCounted,
+        ).length + (decision.attemptCounted ? 1 : 0);
+      const now = new Date();
+      const decisionData = {
+        actorId,
+        reason: request.reason,
+        customerAtFault: request.customerAtFault,
+        confirmMemoraFault: request.confirmMemoraFault ?? null,
+        failureReason: source.failure_reason,
+        attemptCounted: decision.attemptCounted,
+      };
+      const review = decision.faultReviewed && {
+        attempt_counted: decision.attemptCounted,
+        fault_confirmed_by_user_id: actorId,
+        fault_confirmed_at: now,
+        updated_at: now,
+      };
+      if (reachesFailedAttemptLimit(counted)) {
+        // Every other way to the limit already moved the order to pickup at the Store return.
+        if (!decision.faultReviewed)
+          throw new ConflictException(
+            'The order reached the failed delivery limit and goes to Store pickup',
+          );
+        // B10: the Manager rejected the MEMORA-fault reason, so this failure counts and is the
+        // last one allowed: the order goes to Store pickup as after any counted second failure.
+        if (review)
+          await tx.deliveries.update({
+            where: { id: source.id },
+            data: review,
+          });
+        await this.startPickupFallback(tx, source.order_id, source.id, now);
+        await tx.fulfillment_events.create({
+          data: {
+            order_id: source.order_id,
+            delivery_id: source.id,
+            event_type: REDELIVERY_PICKUP_FALLBACK,
+            dedupe_key: key,
+            processed_at: now,
+            payload_json: { previousDeliveryId: source.id, ...decisionData },
+          },
+        });
+        return {
+          deliveryId: source.id,
+          status: source.status,
+          attemptNo: source.attempt_no,
+          amountDue: 0,
+          pickupFallback: true,
+        };
+      }
+      // B8: the fee in force now is fixed into this redelivery (adjustment_amount); a later
+      // change of REDELIVERY_FEE_VND does not affect a redelivery that is already open.
+      const amountDue = decision.feeApplies
+        ? (await readOperationalSettings(tx)).REDELIVERY_FEE_VND
+        : 0;
       // Keep the pin the customer confirmed on the failed attempt's appointment, so the redelivery snapshot is complete.
       const failedBooking = await tx.appointments.findFirst({
         where: {
@@ -620,11 +733,13 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
         select: { delivery_snapshot_json: true },
       });
       const pin = readDeliveryPoint(failedBooking?.delivery_snapshot_json);
+      if (review)
+        await tx.deliveries.update({ where: { id: source.id }, data: review });
       const delivery = await tx.deliveries.create({
         data: {
           order_id: source.order_id,
           parent_delivery_id: source.id,
-          attempt_no: 2,
+          attempt_no: source.attempt_no + 1,
           recipient_name: source.recipient_name,
           recipient_email: source.recipient_email,
           recipient_phone: source.recipient_phone,
@@ -632,12 +747,14 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
             ? address
             : { ...address, ...pin },
           adjustment_amount: amountDue,
-          adjustment_reason: request.customerAtFault
-            ? 'CUSTOMER_AT_FAULT'
-            : 'NO_CUSTOMER_FAULT',
+          adjustment_reason:
+            decision.faultReviewed && !decision.attemptCounted
+              ? 'MEMORA_FAULT'
+              : request.customerAtFault
+                ? 'CUSTOMER_AT_FAULT'
+                : 'NO_CUSTOMER_FAULT',
         },
       });
-      const now = new Date();
       await tx.appointments.updateMany({
         where: {
           order_id: source.order_id,
@@ -654,12 +771,7 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
             event_type: 'REDELIVERY_PREPARED',
             dedupe_key: key,
             processed_at: now,
-            payload_json: {
-              previousDeliveryId: source.id,
-              actorId,
-              reason: request.reason,
-              customerAtFault: request.customerAtFault,
-            },
+            payload_json: { previousDeliveryId: source.id, ...decisionData },
           },
           {
             order_id: source.order_id,
@@ -679,13 +791,44 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
     });
   }
 
+  /** Cancel the delivery booking and queue the switch to Store pickup (same events as a Store return). */
+  private async startPickupFallback(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    deliveryId: string,
+    now: Date,
+  ) {
+    await tx.appointments.updateMany({
+      where: { order_id: orderId, mode: 'DELIVERY', status: 'SCHEDULED' },
+      data: { status: 'CANCELLED' },
+    });
+    // B11: the switch to Store pickup ends the 30-day clock.
+    await this.clock.record(
+      tx,
+      orderId,
+      { type: 'END', reason: 'SWITCHED_TO_PICKUP' },
+      now,
+    );
+    await tx.fulfillment_events.createMany({
+      data: ['DELIVERY_PICKUP_PENDING', 'DELIVERY_PICKUP_READY'].map(
+        (eventType) => ({
+          order_id: orderId,
+          delivery_id: deliveryId,
+          event_type: eventType,
+          dedupe_key: eventType + ':' + deliveryId,
+          due_at: now,
+        }),
+      ),
+    });
+  }
+
   async getRedeliveryPaymentContext(orderId: string, deliveryId: string) {
     const delivery = await this.prisma.deliveries.findFirst({
       where: {
         id: deliveryId,
         order_id: orderId,
         claim_id: null,
-        attempt_no: 2,
+        attempt_no: { gt: FIRST_DELIVERY_ATTEMPT_NO },
         status: 'CREATED',
       },
       select: { adjustment_amount: true },
@@ -697,7 +840,7 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
         id: deliveryId,
         order_id: orderId,
         claim_id: null,
-        attempt_no: 1,
+        attempt_no: FIRST_DELIVERY_ATTEMPT_NO,
         status: 'CREATED',
         fulfillment_events: {
           some: {
@@ -713,29 +856,37 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
     return { amountDue: 0 };
   }
 
+  /**
+   * B10: the returned delivery is the order's newest attempt and the order has reached the limit
+   * of counted failed attempts, each with its failure and Store return proof.
+   */
   async checkPickupFallback(orderId: string, deliveryId: string) {
     const attempt = await this.prisma.deliveries.findFirst({
       where: {
         id: deliveryId,
         order_id: orderId,
         claim_id: null,
-        attempt_no: 2,
         status: 'RETURNED_TO_STORE',
         handover_record_id: null,
         fulfillment_events: { some: { event_type: 'DELIVERY_PICKUP_PENDING' } },
       },
-      select: { id: true, parent_delivery_id: true },
-    });
-    if (!attempt?.parent_delivery_id) return { ready: false };
-    const proofs = await this.prisma.fulfillment_events.findMany({
-      where: {
-        delivery_id: { in: [attempt.id, attempt.parent_delivery_id] },
-        event_type: { in: ['DELIVERY_FAILED_ATTEMPT', 'STORE_RETURN_RECEIVE'] },
-      },
-      distinct: ['delivery_id', 'event_type'],
       select: { id: true },
     });
-    return { ready: proofs.length === 4 };
+    if (!attempt) return { ready: false };
+    const { latestDeliveryId, attempts } = await readFailedAttempts(
+      this.prisma,
+      orderId,
+    );
+    const returned = attempts.filter((row) => row.returnedToStore);
+    const counted = countCountedFailures(returned, latestDeliveryId);
+    const current = returned.find((row) => row.deliveryId === attempt.id);
+    return {
+      ready:
+        latestDeliveryId === attempt.id &&
+        current !== undefined &&
+        countCountedFailures([current], latestDeliveryId) === 1 &&
+        reachesFailedAttemptLimit(counted),
+    };
   }
 
   private async lockCurrent(

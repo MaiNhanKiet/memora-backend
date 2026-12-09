@@ -1,4 +1,5 @@
 import type { EngravingTemplateRow } from './engraving-spec';
+import type { GlbIssue, GlbSlot, SlotNodePair } from './template-glb';
 
 export const CATALOG_REPOSITORY = Symbol('CATALOG_REPOSITORY');
 
@@ -64,6 +65,39 @@ export interface GalleryImageRecord {
   readonly isPrimary: boolean;
 }
 
+/** One slot of a pending GLB mapping (snapshot of the slot at upload time). */
+export interface PendingGlbSlotRecord {
+  readonly slotId: string;
+  readonly slotCode: string;
+  readonly groupCode: string;
+  readonly slotIndex: number;
+  readonly nodeName: string;
+}
+
+/** CAT-GLB01: ring_templates.pending_glb, the uploaded GLB waiting to be applied. */
+export interface PendingGlbRecord {
+  readonly revision: string;
+  readonly assetKey: string;
+  readonly sizeBytes: number;
+  readonly isValid: boolean;
+  readonly errors: readonly GlbIssue[];
+  /** Node names of the GLB in document order (duplicates kept). */
+  readonly nodeNames: readonly string[];
+  readonly suggestedMapping: readonly PendingGlbSlotRecord[];
+  readonly engraveSpec?: Record<string, unknown>;
+  readonly uploadedByUserId: string;
+  readonly uploadedAt: string;
+}
+
+export interface ApplyTemplateGlbInput {
+  readonly assetKey: string;
+  readonly slotNodes: readonly SlotNodePair[];
+  /** Replaces engrave_spec_json (and the boundary / forbidden zones derived from it) when set. */
+  readonly engraveSpec?: Record<string, unknown>;
+  /** When set, the stored pending GLB must still have this revision (else GLB_PENDING_CHANGED). */
+  readonly pendingRevision?: string;
+}
+
 export interface RingTemplateRecord {
   readonly id: string;
   readonly code: string;
@@ -76,6 +110,9 @@ export interface RingTemplateRecord {
   readonly status: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
+  /** Bumped on each applied GLB; 1 when absent. */
+  readonly mappingVersion?: number;
+  readonly pendingGlb?: PendingGlbRecord;
 }
 
 export interface MaterialRecord {
@@ -152,6 +189,7 @@ export interface CreateTemplateInput {
   readonly code: string;
   readonly name: string;
   readonly description?: string;
+  /** Empty when the template is created without a GLB. */
   readonly glbAssetKey: string;
   readonly stoneLayout: string;
   readonly designSupportedPersonalizationPackages: string[];
@@ -162,7 +200,6 @@ export interface CreateTemplateInput {
 export interface UpdateTemplateInput {
   readonly name?: string;
   readonly description?: string;
-  readonly glbAssetKey?: string;
   readonly stoneLayout?: string;
   readonly designSupportedPersonalizationPackages?: string[];
   readonly status?: string;
@@ -265,6 +302,22 @@ export interface CatalogRepository {
     id: string,
     images: readonly GalleryImageRecord[],
     expectedRevision?: string,
+  ): Promise<RingTemplateRecord>;
+  /** Gemstone slots of the template in any status, ordered by group sequence then slot index. */
+  findTemplateGlbSlots(templateId: string): Promise<GlbSlot[]>;
+  /** Stores (or replaces) the pending GLB under a row lock; TEMPLATE_ARCHIVED when archived. */
+  savePendingGlb(
+    id: string,
+    pending: PendingGlbRecord,
+  ): Promise<RingTemplateRecord>;
+  /**
+   * In one transaction under a row lock: sets the GLB key, the slot node names and (when given)
+   * the engraving spec, bumps mapping_version and clears the pending GLB. Conflicts with
+   * TEMPLATE_ARCHIVED, GLB_PENDING_CHANGED:<revision> or GLB_SLOTS_CHANGED.
+   */
+  applyTemplateGlb(
+    id: string,
+    input: ApplyTemplateGlbInput,
   ): Promise<RingTemplateRecord>;
   /**
    * Variants a customer can buy: variant ACTIVE, material ACTIVE and an ACTIVE

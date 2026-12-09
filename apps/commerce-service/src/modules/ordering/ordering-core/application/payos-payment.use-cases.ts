@@ -213,7 +213,9 @@ export class CreateOrderPaymentLinkUseCase {
       orderId,
       id,
     );
-    if (amountDue !== 30_000)
+    // B8: the fee is an Operations setting fixed into the redelivery when it was opened;
+    // only a positive amount needs a payment.
+    if (!Number.isInteger(amountDue) || amountDue <= 0)
       throw new ConflictException(
         'This delivery does not require a redelivery fee',
       );

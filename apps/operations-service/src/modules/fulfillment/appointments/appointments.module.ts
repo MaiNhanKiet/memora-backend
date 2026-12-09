@@ -28,6 +28,8 @@ import {
   DeliveryChangeUseCases,
 } from './application/delivery-change.use-cases';
 import { PrismaDeliveryChangeRepository } from './infrastructure/prisma-delivery-change.repository';
+import { BusinessHolidaysModule } from '../../after-sales/claim-sla/business-holidays.module';
+import { BookingClockModule } from '../shared/booking-clock/booking-clock.module';
 
 @Module({
   imports: [
@@ -35,6 +37,10 @@ import { PrismaDeliveryChangeRepository } from './infrastructure/prisma-delivery
     OrderMilestonesModule,
     ExperienceGrpcModule,
     CommerceGrpcModule,
+    // B4: delivery dates skip the business holidays of the claim SLA calendar.
+    BusinessHolidaysModule,
+    // B11: bookings, releases and the QC email move the 30-day clock.
+    BookingClockModule,
   ],
   providers: [
     PickupAppointmentUseCases,

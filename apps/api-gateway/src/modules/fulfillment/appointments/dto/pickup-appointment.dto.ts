@@ -101,7 +101,11 @@ export class DeliveryAppointmentDto extends PickupAppointmentDto {
   })
   timeWindow?: string;
 
-  @ApiProperty({ format: 'date-time' })
+  @ApiProperty({
+    format: 'date-time',
+    description:
+      'B2 hold deadline: min(first booking of the current unpaid cycle + 24 hours, 15:00 the day before the delivery, Ho Chi Minh City). A booking not fully paid (balance and any redelivery fee) by then is released; a reschedule while unpaid keeps the cycle start, so it never adds hours.',
+  })
   paymentDeadlineAt!: string;
 
   @ApiProperty()

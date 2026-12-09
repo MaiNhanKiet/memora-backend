@@ -60,6 +60,40 @@ message DataRightsCase {
   optional string decided_at = 12;
   optional string completed_at = 13;
   repeated DataRightsAuditEntry history = 14;
+  // DATA-01 (WP-C3): progress of the background execution started by START. Admin view only.
+  optional DataRightsExecution execution = 15;
+  // EXPORT_DATA only: the archive sent to the requester (never its URL).
+  optional DataRightsExportInfo export_info = 16;
+}
+
+message DataRightsExecutionStep {
+  string code = 1;
+  // PENDING | RUNNING | DONE | FAILED
+  string status = 2;
+  optional string started_at = 3;
+  optional string finished_at = 4;
+  optional string detail = 5;
+  optional string error_code = 6;
+}
+
+message DataRightsExecution {
+  int32 attempt = 1;
+  string started_at = 2;
+  optional string finished_at = 3;
+  // RUNNING | COMPLETED | FAILED | REJECTED
+  string state = 4;
+  optional string failure_code = 5;
+  repeated DataRightsExecutionStep steps = 6;
+}
+
+message DataRightsExportInfo {
+  // READY (link sent, file kept) | EXPIRED (file deleted)
+  string status = 1;
+  int32 size_bytes = 2;
+  int32 file_count = 3;
+  string expires_at = 4;
+  optional string emailed_at = 5;
+  optional string deleted_at = 6;
 }
 
 message ListDataRightsRequestsResponse {

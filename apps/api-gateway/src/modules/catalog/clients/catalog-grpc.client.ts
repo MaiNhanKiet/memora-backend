@@ -34,6 +34,13 @@ import type {
   MaterialResponse,
   PublishTemplateRequest,
   ReplaceTemplateGalleryRequest,
+  ApplyPendingTemplateGlbRequest,
+  CreateTemplateGlbUploadUrlRequest,
+  GetPendingTemplateGlbRequest,
+  RegisterTemplateGlbRequest,
+  RegisterTemplateGlbResponse,
+  TemplateGlbUpload,
+  TemplateGlbUploadUrl,
   ResizePoliciesResponse,
   Template3DAssetsResponse,
   TemplateConfigurationOptionsResponse,
@@ -210,6 +217,38 @@ export class CatalogGrpcClient
   ): Promise<TemplateResponse> {
     return this.unary((metadata) =>
       this.catalogService.replaceTemplateGallery(request, metadata),
+    );
+  }
+
+  createTemplateGlbUploadUrl(
+    request: CreateTemplateGlbUploadUrlRequest,
+  ): Promise<TemplateGlbUploadUrl> {
+    return this.unary((metadata) =>
+      this.catalogService.createTemplateGlbUploadUrl(request, metadata),
+    );
+  }
+
+  registerTemplateGlb(
+    request: RegisterTemplateGlbRequest,
+  ): Promise<RegisterTemplateGlbResponse> {
+    return this.unary((metadata) =>
+      this.catalogService.registerTemplateGlb(request, metadata),
+    );
+  }
+
+  getPendingTemplateGlb(
+    request: GetPendingTemplateGlbRequest,
+  ): Promise<TemplateGlbUpload> {
+    return this.unary((metadata) =>
+      this.catalogService.getPendingTemplateGlb(request, metadata),
+    );
+  }
+
+  applyPendingTemplateGlb(
+    request: ApplyPendingTemplateGlbRequest,
+  ): Promise<TemplateResponse> {
+    return this.unary((metadata) =>
+      this.catalogService.applyPendingTemplateGlb(request, metadata),
     );
   }
 

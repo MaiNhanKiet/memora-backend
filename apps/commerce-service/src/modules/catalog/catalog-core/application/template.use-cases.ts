@@ -69,7 +69,7 @@ export class CreateTemplateUseCase {
       code: request.code,
       name: request.name,
       description: request.description,
-      glbAssetKey: request.glbAssetKey,
+      glbAssetKey: request.glbAssetKey?.trim() ?? '',
       stoneLayout: request.stoneLayout ?? 'NONE',
       designSupportedPersonalizationPackages:
         request.designSupportedPersonalizationPackages ?? ['NONE'],
@@ -102,17 +102,15 @@ export class UpdateTemplateUseCase {
       throw new BadRequestException('Cannot update an ARCHIVED template');
     }
 
-    if (request.glbAssetKey !== undefined && !request.glbAssetKey.trim()) {
-      throw new BadRequestException('glbAssetKey must not be empty');
+    // CAT-GLB01: the GLB changes only through upload + apply (validated, mapping_version bump).
+    if (request.glbAssetKey !== undefined) {
+      throw new BadRequestException('TEMPLATE_GLB_NOT_EDITABLE');
     }
 
     const data: UpdateTemplateInput = {
       ...(request.name !== undefined ? { name: request.name } : {}),
       ...(request.description !== undefined
         ? { description: request.description }
-        : {}),
-      ...(request.glbAssetKey !== undefined
-        ? { glbAssetKey: request.glbAssetKey.trim() }
         : {}),
       ...(request.stoneLayout !== undefined
         ? { stoneLayout: request.stoneLayout }

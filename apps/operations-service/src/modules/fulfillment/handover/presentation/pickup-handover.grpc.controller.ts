@@ -27,6 +27,8 @@ import {
   type RespondDeliveryWindowRequest,
   type ListDeliveryFollowUpsRequest,
   type RecordDeliveryFollowUpRequest,
+  type ReportPickupExceptionRequest,
+  type GetPickupExceptionRequest,
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import { UnclaimedCaseUseCases } from '../../appointments/application/unclaimed-case.use-cases';
@@ -35,6 +37,7 @@ import { DeliveryAppointmentUseCases } from '../../appointments/application/deli
 import { DeliveryHandoverUseCases } from '../../delivery/application/delivery-handover.use-cases';
 import { DeliveryChangeUseCases } from '../../appointments/application/delivery-change.use-cases';
 import { PickupHandoverUseCases } from '../application/pickup-handover.use-cases';
+import { PickupExceptionUseCases } from '../application/pickup-exception.use-cases';
 
 @Controller()
 @UseGuards(OperationsInternalGrpcAuthGuard)
@@ -46,7 +49,20 @@ export class PickupHandoverGrpcController implements PickupHandoverServiceHandle
     private readonly deliveryAppointments: DeliveryAppointmentUseCases,
     private readonly deliveryHandover: DeliveryHandoverUseCases,
     private readonly deliveryChanges: DeliveryChangeUseCases,
+    private readonly pickupExceptions: PickupExceptionUseCases,
   ) {}
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'ReportPickupException')
+  reportPickupException(request: ReportPickupExceptionRequest) {
+    const staff = requireUserActor(parseVerifiedActor(request.actor));
+    return this.pickupExceptions.report(request, staff.userId);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'GetPickupException')
+  getPickupException(request: GetPickupExceptionRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.pickupExceptions.get(request);
+  }
 
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'RequestDeliveryChange')
   requestDeliveryChange(request: RequestDeliveryChangeRequest) {

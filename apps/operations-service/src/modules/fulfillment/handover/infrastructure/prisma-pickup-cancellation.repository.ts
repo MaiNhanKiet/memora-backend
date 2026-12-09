@@ -5,20 +5,37 @@ import type {
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { stopOrderPersonalizationForCancellation } from '../../../personalization/source-retention/infrastructure/prisma-order-personalization-stop';
 import type { PickupCancellationControl } from '../application/stop-order-for-cancellation.use-case';
+
+/** C2: stage reported for an order cancelled before its Production Lock. */
+const BEFORE_PRODUCTION_LOCK = 'BEFORE_PRODUCTION_LOCK';
+
+function preLockSnapshot(): CancellationProductionSnapshot {
+  return {
+    lockId: '',
+    finalConfirmationId: '',
+    stage: BEFORE_PRODUCTION_LOCK,
+    workOrders: [],
+    preLock: true,
+  };
+}
 
 @Injectable()
 export class PrismaPickupCancellationRepository implements PickupCancellationControl {
   constructor(private readonly prisma: PrismaService) {}
 
-  snapshot(orderId: string) {
-    return this.prisma.$transaction((tx) => this.readSnapshot(tx, orderId));
+  snapshot(orderId: string, allowPreLock: boolean) {
+    return this.prisma.$transaction((tx) =>
+      this.readSnapshot(tx, orderId, allowPreLock),
+    );
   }
 
   stop({
     orderId,
     requestId,
     finalConfirmationId,
+    preLock,
   }: StopOrderForCancellationRequest) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('pickup:' || ${orderId}::uuid::text, 0))`;
@@ -31,10 +48,14 @@ export class PrismaPickupCancellationRepository implements PickupCancellationCon
         WHERE dedupe_key = ${dedupeKey} AND order_id = ${orderId}::uuid AND event_type = 'ORDER_CANCELLATION_STARTED'
       `;
       if (prior) {
-        if (prior.snapshot.finalConfirmationId !== finalConfirmationId)
+        if (
+          prior.snapshot.finalConfirmationId !== finalConfirmationId ||
+          (prior.snapshot.preLock === true) !== (preLock === true)
+        )
           throw new ConflictException('Cancellation proof changed');
         return prior.snapshot;
       }
+      if (preLock === true) return this.stopBeforeLock(tx, orderId, requestId);
       const proof = await tx.handover_records.findFirst({
         where: { order_id: orderId, claim_id: null, handover_scope: 'ORDER' },
         select: { id: true },
@@ -137,14 +158,58 @@ export class PrismaPickupCancellationRepository implements PickupCancellationCon
     });
   }
 
+  /**
+   * C2: an FP/SW order cancelled after P1 and before its Production Lock. Runs under the order's
+   * production-lock advisory lock, so a lock is either already there (answered with the lock
+   * snapshot and `preLock: false`, nothing changes; Commerce then refuses the cancellation) or can
+   * no longer be created: the ORDER_CANCELLATION_STARTED event written here blocks it. There is no
+   * work order, delivery or handover before the lock; the personalization work is stopped and the
+   * source-data purge scheduled.
+   */
+  private async stopBeforeLock(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    requestId: string,
+  ): Promise<CancellationProductionSnapshot> {
+    const lock = await tx.design_locks.findFirst({
+      where: { order_id: orderId, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if (lock)
+      return { ...(await this.readSnapshot(tx, orderId)), preLock: false };
+    await stopOrderPersonalizationForCancellation(tx, {
+      orderId,
+      cancellationRequestId: requestId,
+      now: new Date(),
+    });
+    const snapshot = preLockSnapshot();
+    await tx.fulfillment_events.create({
+      data: {
+        order_id: orderId,
+        event_type: 'ORDER_CANCELLATION_STARTED',
+        dedupe_key: 'order:cancellation:' + requestId,
+        payload_json: {
+          lockId: snapshot.lockId,
+          finalConfirmationId: snapshot.finalConfirmationId,
+          stage: snapshot.stage,
+          workOrders: [],
+          preLock: true,
+        },
+      },
+    });
+    return snapshot;
+  }
+
   private async readSnapshot(
     tx: Prisma.TransactionClient,
     orderId: string,
+    allowPreLock = false,
   ): Promise<CancellationProductionSnapshot> {
     const lock = await tx.design_locks.findFirst({
       where: { order_id: orderId, status: 'ACTIVE' },
       select: { id: true, final_confirmation_id: true },
     });
+    if (!lock && allowPreLock) return preLockSnapshot();
     if (!lock)
       throw new ConflictException('Active Production Lock is required');
     const rows = await tx.work_orders.findMany({

@@ -28,6 +28,7 @@ import { GoogleMobileExchangeRequestDto } from '../dto/request/google-mobile-exc
 import { GoogleMobileStartRequestDto } from '../dto/request/google-mobile-start.request.dto';
 import type { AuthSessionResponseDto } from '../dto/response/auth-session.response.dto';
 import type { GoogleMobileStartResponseDto } from '../dto/response/google-mobile-start.response.dto';
+import { STAFF_GOOGLE_LOGIN_FORBIDDEN } from '../filters/auth-failure-redirect';
 import { toAuthSessionHttp } from '../mappers/auth-http.mapper';
 import {
   MOBILE_LOGIN_INVALID,
@@ -141,10 +142,16 @@ export class GoogleMobileAuthController {
   }
 }
 
-/** Every business failure of the exchange looks the same to the caller. */
+/**
+ * Every business failure of the exchange looks the same to the caller, except the staff block,
+ * which IAM raises only after the code and PKCE verifier matched.
+ */
 function toUniformFailure(error: unknown): Error {
   if (error instanceof HttpException) {
     const status = error.getStatus();
+    if (status === 403 && error.message === STAFF_GOOGLE_LOGIN_FORBIDDEN) {
+      return error;
+    }
     if (status === 401 || status === 403 || status === 404 || status === 409) {
       return new UnauthorizedException(MOBILE_LOGIN_INVALID);
     }

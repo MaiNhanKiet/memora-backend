@@ -306,7 +306,7 @@ export function ApiCancelOrderDocs() {
     ApiOperation({
       summary: '[ORDER-005] Customer cancels order',
       description:
-        'Cancels order if in cancellable status (AWAITING_P1, PENDING_FINAL_QUOTE, AWAITING_FINAL_CONFIRMATION) and releases inventory allocations.',
+        'Cancels order if in cancellable status (AWAITING_P1, PENDING_FINAL_QUOTE, AWAITING_FINAL_CONFIRMATION) and releases inventory allocations. Only for an order without a pending or successful payment; once P1 has succeeded, an order with fingerprint or soundwave rings is cancelled through POST /orders/{orderId}/cancel-requests (Manager approval).',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiSuccessResponse({

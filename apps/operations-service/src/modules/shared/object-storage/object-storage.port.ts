@@ -57,6 +57,8 @@ export interface ObjectStoragePort {
   headObject(key: string): Promise<ObjectHead | undefined>;
   /** Idempotent: deleting a missing key is not an error. */
   deleteObject(key: string): Promise<void>;
+  /** Every key that starts with `prefix`, all pages. Used by the retention purge. */
+  listObjectKeys(prefix: string): Promise<string[]>;
 }
 
 export const OBJECT_STORAGE_PORT = Symbol('OBJECT_STORAGE_PORT');

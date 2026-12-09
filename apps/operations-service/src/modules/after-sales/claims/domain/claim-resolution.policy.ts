@@ -102,3 +102,30 @@ export function claimDecisionOutcome(decision: ClaimResolutionDecision) {
       return undefined;
   }
 }
+
+/**
+ * C5: what a decision does to the maintenance plan use of the claim. Plan approval reserves
+ * one; a decision that continues the same service keeps it (no new quota check); a rejection
+ * or a resolution that is not the plan releases it.
+ */
+export function planUseAfterDecision(
+  decision: ClaimResolutionDecision,
+): 'RESERVE' | 'KEEP' | 'RELEASE' {
+  switch (decision) {
+    case 'APPROVE_PLAN_MAINTENANCE':
+      return 'RESERVE';
+    case 'REQUEST_MORE_INFO':
+    case 'REQUEST_INSPECTION':
+    case 'APPROVE_REWORK':
+    case 'APPROVE_REMAKE':
+    case 'APPROVE_SCRAP':
+    case 'CONFIRM_PROPOSAL':
+      return 'KEEP';
+    case 'APPROVE_WARRANTY':
+    case 'APPROVE_PAID_MAINTENANCE':
+    case 'APPROVE_RETURN':
+    case 'APPROVE_SERVICE_REFUND':
+    case 'REJECT':
+      return 'RELEASE';
+  }
+}

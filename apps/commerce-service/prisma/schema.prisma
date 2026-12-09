@@ -110,6 +110,11 @@ model ring_templates {
   engrave_spec_json                         Json?
   /// [{id, asset_key, sort_order, is_primary}]; asset keys only (G08.4a). CHECK: jsonb array.
   gallery_images                            Json                @default("[]")
+  /// CAT-GLB01: uploaded GLB waiting to be applied (asset key, validation, suggested mapping,
+  /// engraving spec, uploader). NULL when nothing is pending. CHECK: jsonb object.
+  pending_glb                               Json?
+  /// CAT-GLB01: bumped each time a GLB is applied. CHECK: >= 1.
+  mapping_version                           Int                 @default(1)
   status                                    String              @default("DRAFT") @db.VarChar(20)
   created_by_user_id                        String?             @db.Uuid
   created_at                                DateTime            @default(now()) @db.Timestamptz(6)
@@ -386,9 +391,53 @@ model payment_transactions {
   payment_transactions       payment_transactions?      @relation("payment_transactionsTopayment_transactions", fields: [related_transaction_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "ordering_payment_transactions_related_transaction_id_fk")
   other_payment_transactions payment_transactions[]     @relation("payment_transactionsTopayment_transactions")
   sales_document_job         sales_document_jobs?
+  refund_payouts             refund_payouts[]           @relation("refund_payouts_refund")
+  refund_payout_sources      refund_payouts[]           @relation("refund_payouts_source")
 
   @@unique([provider, provider_order_code], map: "ordering_payment_transactions_provider_provider_orde_85beb578", where: raw("(provider_order_code IS NOT NULL)"))
   @@unique([provider, provider_transaction_id], map: "ordering_payment_transactions_provider_provider_tran_de04a9cd", where: raw("(provider_transaction_id IS NOT NULL)"))
+  @@schema("ordering")
+}
+
+/// C3 (WP10): refund paid back through PayOS Payout. The full destination account number is
+/// never stored; it is read again from PayOS payment information.
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model refund_payouts {
+  id                    String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  refund_transaction_id String               @db.Uuid
+  source_transaction_id String               @db.Uuid
+  reference_id          String               @unique(map: "refund_payouts_reference_id_uq") @db.VarChar(64)
+  idempotency_key       String               @unique(map: "refund_payouts_idempotency_key_uq") @db.Uuid
+  request_fingerprint   String               @db.Char(64)
+  payout_id             String?              @db.VarChar(100)
+  amount                Decimal              @db.Decimal(18, 2)
+  currency              String               @default("VND") @db.Char(3)
+  estimated_fee         Decimal?             @db.Decimal(18, 2)
+  to_bin                String               @db.VarChar(10)
+  account_last4         String               @db.VarChar(4)
+  recipient_name        String?              @db.VarChar(200)
+  lookup_verified       Boolean              @default(false)
+  status                String               @default("SUBMITTING") @db.VarChar(20)
+  approval_state        String?              @db.VarChar(30)
+  error_code            String?              @db.VarChar(60)
+  error_message         String?              @db.VarChar(500)
+  bank_reference        String?              @db.VarChar(150)
+  requested_by_user_id  String               @db.Uuid
+  check_attempts        Int                  @default(0)
+  next_check_at         DateTime?            @db.Timestamptz(6)
+  last_checked_at       DateTime?            @db.Timestamptz(6)
+  reconcile_stopped_at  DateTime?            @db.Timestamptz(6)
+  attention_reason      String?              @db.VarChar(60)
+  submitted_at          DateTime?            @db.Timestamptz(6)
+  completed_at          DateTime?            @db.Timestamptz(6)
+  created_at            DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime             @default(now()) @db.Timestamptz(6)
+  refund                payment_transactions @relation("refund_payouts_refund", fields: [refund_transaction_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "refund_payouts_refund_fk")
+  source                payment_transactions @relation("refund_payouts_source", fields: [source_transaction_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "refund_payouts_source_fk")
+
+  @@unique([refund_transaction_id], map: "refund_payouts_one_open_uq", where: raw("((status)::text = ANY ((ARRAY['SUBMITTING'::character varying, 'PROCESSING'::character varying, 'UNKNOWN'::character varying, 'SUCCEEDED'::character varying])::text[]))"))
+  @@index([refund_transaction_id, created_at], map: "refund_payouts_refund_idx")
+  @@index([next_check_at, id], map: "refund_payouts_due_idx", where: raw("(((status)::text = ANY ((ARRAY['SUBMITTING'::character varying, 'PROCESSING'::character varying, 'UNKNOWN'::character varying])::text[])) AND (reconcile_stopped_at IS NULL))"))
   @@schema("ordering")
 }
 
@@ -535,6 +584,8 @@ model order_cancellation_requests {
   payment_credit                 Decimal?  @db.Decimal(18, 2)
   deduction_amount               Decimal?  @db.Decimal(18, 2)
   refund_amount                  Decimal?  @db.Decimal(18, 2)
+  /// C3 (WP10): source payment whose payer receives the refund, chosen by the customer. NULL = not chosen.
+  refund_destination_payment_id  String?   @db.Uuid
   order                          orders    @relation(fields: [order_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@unique([order_id], map: "ordering_cancellations_one_open", where: raw("((status)::text = ANY (ARRAY[('REQUESTED'::character varying)::text, ('PROCESSING'::character varying)::text, ('REFUND_PENDING'::character varying)::text]))"))

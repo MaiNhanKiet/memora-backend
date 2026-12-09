@@ -11,6 +11,7 @@ import {
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { isRedeliveryAttempt } from '../../shared/delivery-attempts/delivery-attempts';
 import type {
   DeliveryAssignmentRecord,
   DeliveryDraft,
@@ -241,7 +242,11 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
         },
       });
       if (!delivery) return undefined;
-      if (delivery.attempt_no === 2 && delivery.status === 'CREATED') {
+      // A redelivery the Manager opened (attempt 2 or later, B10) needs its paid booking.
+      if (
+        isRedeliveryAttempt(delivery.attempt_no) &&
+        delivery.status === 'CREATED'
+      ) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${delivery.order_id}::uuid::text, 0))`;
         const appointment = await tx.appointments.findFirst({
           where: {

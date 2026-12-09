@@ -1,5 +1,5 @@
-import { Expose } from 'class-transformer';
-import { IsOptional, Validate } from 'class-validator';
+import { Expose, Transform } from 'class-transformer';
+import { IsBoolean, IsOptional, Validate } from 'class-validator';
 import { registerAs } from '@nestjs/config';
 import {
   EnvHostname,
@@ -8,6 +8,7 @@ import {
   EnvPostgresUrl,
   EnvSecret,
   GrpcUrlConstraint,
+  parseEnvBoolean,
   parseEnvText,
 } from '../validation/env-constraints';
 import { validateEnv } from '../validation/validate-env';
@@ -93,6 +94,49 @@ export class CommerceEnvironment extends NodeEnvironment {
   @EnvSecret(1)
   PAYOS_CHECKSUM_KEY?: string;
 
+  // C3 (WP10): PayOS Payout ("chi ho") channel, separate from the collection keys above.
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  PAYOS_PAYOUT_CLIENT_ID?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  PAYOS_PAYOUT_API_KEY?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  PAYOS_PAYOUT_CHECKSUM_KEY?: string;
+
+  // Defaults to false: with the flag off only the manual refund path exists.
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => parseEnvBoolean(value))
+  @IsBoolean()
+  COMMERCE_PAYOS_PAYOUT_ENABLED!: boolean;
+
+  // Optional account-name lookup before a payout: one pair only (Casso paykit or legacy VietQR).
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  CASSO_APP_ID?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  CASSO_APP_SECRET?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  VIETQR_CLIENT_ID?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  VIETQR_API_KEY?: string;
+
   @Expose()
   @IsOptional()
   @EnvHttpUrl()
@@ -148,6 +192,14 @@ export interface CommerceEnv {
   PAYOS_CLIENT_ID?: string;
   PAYOS_API_KEY?: string;
   PAYOS_CHECKSUM_KEY?: string;
+  PAYOS_PAYOUT_CLIENT_ID?: string;
+  PAYOS_PAYOUT_API_KEY?: string;
+  PAYOS_PAYOUT_CHECKSUM_KEY?: string;
+  COMMERCE_PAYOS_PAYOUT_ENABLED: boolean;
+  CASSO_APP_ID?: string;
+  CASSO_APP_SECRET?: string;
+  VIETQR_CLIENT_ID?: string;
+  VIETQR_API_KEY?: string;
   COMMERCE_SALES_STORAGE_ENDPOINT?: string;
   COMMERCE_SALES_STORAGE_BUCKET?: string;
   COMMERCE_SALES_STORAGE_ACCESS_KEY_ID?: string;
@@ -180,6 +232,17 @@ export function validateCommerceEnv(
     PAYOS_CLIENT_ID: optionalText(source.PAYOS_CLIENT_ID),
     PAYOS_API_KEY: optionalText(source.PAYOS_API_KEY),
     PAYOS_CHECKSUM_KEY: optionalText(source.PAYOS_CHECKSUM_KEY),
+    PAYOS_PAYOUT_CLIENT_ID: optionalText(source.PAYOS_PAYOUT_CLIENT_ID),
+    PAYOS_PAYOUT_API_KEY: optionalText(source.PAYOS_PAYOUT_API_KEY),
+    PAYOS_PAYOUT_CHECKSUM_KEY: optionalText(source.PAYOS_PAYOUT_CHECKSUM_KEY),
+    COMMERCE_PAYOS_PAYOUT_ENABLED: defaultText(
+      source.COMMERCE_PAYOS_PAYOUT_ENABLED,
+      'false',
+    ),
+    CASSO_APP_ID: optionalText(source.CASSO_APP_ID),
+    CASSO_APP_SECRET: optionalText(source.CASSO_APP_SECRET),
+    VIETQR_CLIENT_ID: optionalText(source.VIETQR_CLIENT_ID),
+    VIETQR_API_KEY: optionalText(source.VIETQR_API_KEY),
     COMMERCE_SALES_STORAGE_ENDPOINT: optionalText(
       source.COMMERCE_SALES_STORAGE_ENDPOINT,
     ),
@@ -253,6 +316,14 @@ export function validateCommerceEnv(
     PAYOS_CLIENT_ID: validated.PAYOS_CLIENT_ID,
     PAYOS_API_KEY: validated.PAYOS_API_KEY,
     PAYOS_CHECKSUM_KEY: validated.PAYOS_CHECKSUM_KEY,
+    PAYOS_PAYOUT_CLIENT_ID: validated.PAYOS_PAYOUT_CLIENT_ID,
+    PAYOS_PAYOUT_API_KEY: validated.PAYOS_PAYOUT_API_KEY,
+    PAYOS_PAYOUT_CHECKSUM_KEY: validated.PAYOS_PAYOUT_CHECKSUM_KEY,
+    COMMERCE_PAYOS_PAYOUT_ENABLED: validated.COMMERCE_PAYOS_PAYOUT_ENABLED,
+    CASSO_APP_ID: validated.CASSO_APP_ID,
+    CASSO_APP_SECRET: validated.CASSO_APP_SECRET,
+    VIETQR_CLIENT_ID: validated.VIETQR_CLIENT_ID,
+    VIETQR_API_KEY: validated.VIETQR_API_KEY,
     COMMERCE_SALES_STORAGE_ENDPOINT: validated.COMMERCE_SALES_STORAGE_ENDPOINT,
     COMMERCE_SALES_STORAGE_BUCKET: validated.COMMERCE_SALES_STORAGE_BUCKET,
     COMMERCE_SALES_STORAGE_ACCESS_KEY_ID:
@@ -340,8 +411,99 @@ export const commerceConfig = registerAs('commerce', () => {
             checksumKey: PAYOS_CHECKSUM_KEY,
           }
         : undefined,
+    payosPayout: readPayosPayoutConfig(env),
   };
 });
+
+export type AccountLookupConfig =
+  | { readonly state: 'NONE' }
+  | { readonly state: 'MISCONFIGURED'; readonly reason: string }
+  | {
+      readonly state: 'READY';
+      readonly provider: 'CASSO';
+      readonly appId: string;
+      readonly appSecret: string;
+    }
+  | {
+      readonly state: 'READY';
+      readonly provider: 'VIETQR_LEGACY';
+      readonly clientId: string;
+      readonly apiKey: string;
+    };
+
+export interface PayosPayoutConfig {
+  /** COMMERCE_PAYOS_PAYOUT_ENABLED. New payouts need this and complete credentials. */
+  readonly enabled: boolean;
+  /** All three PAYOS_PAYOUT_* keys, or undefined when any is missing. */
+  readonly credentials?: {
+    readonly clientId: string;
+    readonly apiKey: string;
+    readonly checksumKey: string;
+  };
+  /** Half-configured or both lookup pairs set: payouts are blocked, the service still boots. */
+  readonly lookup: AccountLookupConfig;
+}
+
+/** C3 (WP10). Read once; a partial group does not stop the service, it blocks payouts. */
+export function readPayosPayoutConfig(
+  env: Pick<
+    CommerceEnv,
+    | 'PAYOS_PAYOUT_CLIENT_ID'
+    | 'PAYOS_PAYOUT_API_KEY'
+    | 'PAYOS_PAYOUT_CHECKSUM_KEY'
+    | 'COMMERCE_PAYOS_PAYOUT_ENABLED'
+    | 'CASSO_APP_ID'
+    | 'CASSO_APP_SECRET'
+    | 'VIETQR_CLIENT_ID'
+    | 'VIETQR_API_KEY'
+  >,
+): PayosPayoutConfig {
+  const {
+    PAYOS_PAYOUT_CLIENT_ID: clientId,
+    PAYOS_PAYOUT_API_KEY: apiKey,
+    PAYOS_PAYOUT_CHECKSUM_KEY: checksumKey,
+  } = env;
+  return {
+    enabled: env.COMMERCE_PAYOS_PAYOUT_ENABLED,
+    credentials:
+      clientId && apiKey && checksumKey
+        ? { clientId, apiKey, checksumKey }
+        : undefined,
+    lookup: readAccountLookupConfig(env),
+  };
+}
+
+function readAccountLookupConfig(
+  env: Pick<
+    CommerceEnv,
+    'CASSO_APP_ID' | 'CASSO_APP_SECRET' | 'VIETQR_CLIENT_ID' | 'VIETQR_API_KEY'
+  >,
+): AccountLookupConfig {
+  const { CASSO_APP_ID: appId, CASSO_APP_SECRET: appSecret } = env;
+  const { VIETQR_CLIENT_ID: clientId, VIETQR_API_KEY: apiKey } = env;
+  const casso = Boolean(appId || appSecret);
+  const vietqr = Boolean(clientId || apiKey);
+  if (casso && vietqr)
+    return {
+      state: 'MISCONFIGURED',
+      reason: 'Set only one account lookup pair (CASSO_* or VIETQR_*)',
+    };
+  if (casso)
+    return appId && appSecret
+      ? { state: 'READY', provider: 'CASSO', appId, appSecret }
+      : {
+          state: 'MISCONFIGURED',
+          reason: 'CASSO_APP_ID and CASSO_APP_SECRET must be set together',
+        };
+  if (vietqr)
+    return clientId && apiKey
+      ? { state: 'READY', provider: 'VIETQR_LEGACY', clientId, apiKey }
+      : {
+          state: 'MISCONFIGURED',
+          reason: 'VIETQR_CLIENT_ID and VIETQR_API_KEY must be set together',
+        };
+  return { state: 'NONE' };
+}
 
 export function toCommercePoolConnectionString(url: string): string {
   const parsed = parseCommerceDatabaseUrl(url);

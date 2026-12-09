@@ -33,6 +33,13 @@ import {
   reserveServiceFeeRefund,
 } from './claim-fee-ledger';
 import { toQuoteRecord } from './prisma-ordering.mappers';
+import {
+  cancellationForRefund,
+  findAutomaticPayoutStatus,
+  lockRefund,
+  refundCancellationId,
+  settleRefund,
+} from './refund-settlement';
 
 const quoteItems = { quote_items: { orderBy: { created_at: 'asc' as const } } };
 function object(value: Prisma.JsonValue | undefined | null) {
@@ -495,7 +502,7 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
       },
       select: { claim_id: true, order_id: true, metadata_json: true },
     });
-    if (!row || (!row.claim_id && !this.cancellationId(row))) return undefined;
+    if (!row || (!row.claim_id && !refundCancellationId(row))) return undefined;
     const info = object(object(row?.metadata_json)?.settlement);
     if (
       typeof info?.requestId !== 'string' ||
@@ -524,13 +531,17 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
           stage: row.payment_stage,
           status: row.status,
         };
-      const cancellationId = this.cancellationId(row);
+      const cancellationId = refundCancellationId(row);
       if (cancellationId) {
-        await this.cancellationForRefund(this.prisma, row, cancellationId);
+        await cancellationForRefund(this.prisma, row, cancellationId);
         return { kind: 'ORDER_CANCELLATION', status: row.status };
       }
     }
     throw new NotFoundException('Refund not found');
+  }
+
+  findAutomaticPayout(transactionId: string) {
+    return findAutomaticPayoutStatus(this.prisma, transactionId);
   }
 
   recordEvidence(
@@ -542,9 +553,13 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
     expectedEvidenceRequestId?: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
-      const { row } = await this.lockRefund(tx, transactionId);
+      const { row } = await lockRefund(tx, transactionId);
       const metadata = object(row.metadata_json) ?? {};
       const previous = object(metadata.settlement);
+      // C3: a PayOS payout in flight or succeeded excludes a manual transfer.
+      const payout = await findAutomaticPayoutStatus(tx, row.id);
+      if (payout)
+        throw new ConflictException(`REFUND_PAYOUT_IN_PROGRESS:${payout}`);
       if (previous?.requestId === requestId) {
         if (
           previous.staffId !== staffId ||
@@ -614,7 +629,11 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
 
   confirm(transactionId: string, expectedId: string, managerId: string) {
     return this.prisma.$transaction(async (tx) => {
-      const { row, cancellation } = await this.lockRefund(tx, transactionId);
+      const locked = await lockRefund(tx, transactionId);
+      const { row } = locked;
+      const payout = await findAutomaticPayoutStatus(tx, row.id);
+      if (payout)
+        throw new ConflictException(`REFUND_PAYOUT_IN_PROGRESS:${payout}`);
       const metadata = object(row.metadata_json) ?? {};
       const evidence = object(metadata.settlement);
       if (
@@ -636,95 +655,14 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
           'The refund no longer accepts confirmation',
         );
       const now = new Date();
-      const updated = await tx.payment_transactions.update({
-        where: { id: row.id },
-        data: {
-          status: 'SUCCEEDED',
-          completed_at: now,
-          metadata_json: {
-            ...metadata,
-            settlement: {
-              ...evidence,
-              managerId,
-              confirmedAt: now.toISOString(),
-            },
-          },
-        },
-      });
-      if (cancellation) {
-        await tx.order_cancellation_requests.update({
-          where: { id: cancellation.id },
-          data: { status: 'CANCELLED' },
-        });
-        await tx.orders.update({
-          where: { id: cancellation.order_id },
-          data: {
-            status: 'CANCELLED',
-            cancelled_at: now,
-            cancellation_reason: cancellation.decision_reason,
-          },
-        });
-      }
+      const updated = await settleRefund(
+        tx,
+        locked,
+        { ...evidence, managerId, confirmedAt: now.toISOString() },
+        now,
+      );
       return this.settlementView(updated, expectedId);
     });
-  }
-
-  private cancellationId(row: {
-    claim_id: string | null;
-    order_id: string | null;
-    metadata_json: Prisma.JsonValue;
-  }) {
-    return row.order_id && !row.claim_id
-      ? text(object(row.metadata_json)?.orderCancellationRequestId)
-      : undefined;
-  }
-
-  private async cancellationForRefund(
-    tx: Prisma.TransactionClient,
-    row: { order_id: string | null; amount: Prisma.Decimal; status: string },
-    cancellationId: string,
-  ) {
-    if (!row.order_id)
-      throw new NotFoundException('Cancellation refund not found');
-    const cancellation = await tx.order_cancellation_requests.findFirst({
-      where: { id: cancellationId, order_id: row.order_id },
-    });
-    if (!cancellation)
-      throw new NotFoundException('Cancellation refund not found');
-    if (
-      !cancellation.refund_amount?.eq(row.amount) ||
-      cancellation.status !==
-        (row.status === 'SUCCEEDED' ? 'CANCELLED' : 'REFUND_PENDING')
-    )
-      throw new ConflictException(
-        'Cancellation no longer matches the approved refund',
-      );
-    return cancellation;
-  }
-
-  private async lockRefund(tx: Prisma.TransactionClient, id: string) {
-    const source = await tx.payment_transactions.findUnique({ where: { id } });
-    if (source?.transaction_type !== 'REFUND')
-      throw new NotFoundException('Refund not found');
-    const cancellationId = this.cancellationId(source);
-    if (cancellationId && source.order_id) {
-      await tx.$queryRaw`SELECT id FROM ordering.orders WHERE id = ${source.order_id}::uuid FOR UPDATE`;
-    }
-    await tx.$queryRaw`SELECT id FROM ordering.payment_transactions WHERE id = ${id}::uuid FOR UPDATE`;
-    const row = await tx.payment_transactions.findUniqueOrThrow({
-      where: { id },
-    });
-    if (
-      row.transaction_type !== 'REFUND' ||
-      (!row.claim_id && !cancellationId) ||
-      this.cancellationId(row) !== cancellationId ||
-      source.order_id !== row.order_id
-    )
-      throw new NotFoundException('Refund not found');
-    const cancellation = cancellationId
-      ? await this.cancellationForRefund(tx, row, cancellationId)
-      : undefined;
-    return { row, cancellation };
   }
 
   private settlementView(

@@ -24,6 +24,7 @@ export const COMMERCE_GRPC = Symbol('COMMERCE_GRPC');
           protoFiles: [
             'commerce/v1/catalog.proto',
             'commerce/v1/ordering.proto',
+            'commerce/v1/data-rights.proto',
           ],
         }),
     },

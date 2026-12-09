@@ -435,6 +435,14 @@ export class OperationsEnvironment extends NodeEnvironment {
   @Transform(({ value }: { value: unknown }) => parseEnvBoolean(value))
   @IsBoolean()
   OPERATIONS_AR_TARGET_ENABLED!: boolean;
+
+  // B11 (docs/plans/active/business-decisions-1209.md WP8): 30-day clock of home deliveries without a
+  // valid booking, its daily escalation and the first-run backfill. Defaults to false; with false
+  // nothing writes clocks or sends their emails.
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => parseEnvBoolean(value))
+  @IsBoolean()
+  OPERATIONS_UNBOOKED_CLOCK_ENABLED!: boolean;
 }
 
 export interface OperationsEnv {
@@ -484,6 +492,7 @@ export interface OperationsEnv {
   OPERATIONS_PROCESSING_WORKER_SECRET: string | undefined;
   OPERATIONS_AR_CHECK_ENABLED: boolean;
   OPERATIONS_AR_TARGET_ENABLED: boolean;
+  OPERATIONS_UNBOOKED_CLOCK_ENABLED: boolean;
 }
 
 export function validateOperationsEnv(
@@ -540,6 +549,10 @@ export function validateOperationsEnv(
     ),
     OPERATIONS_AR_TARGET_ENABLED: defaultText(
       source.OPERATIONS_AR_TARGET_ENABLED,
+      'false',
+    ),
+    OPERATIONS_UNBOOKED_CLOCK_ENABLED: defaultText(
+      source.OPERATIONS_UNBOOKED_CLOCK_ENABLED,
       'false',
     ),
     OPERATIONS_CAPTURE_QUALITY_THRESHOLD:
@@ -635,6 +648,8 @@ export function validateOperationsEnv(
       validated.OPERATIONS_PROCESSING_WORKER_SECRET,
     OPERATIONS_AR_CHECK_ENABLED: validated.OPERATIONS_AR_CHECK_ENABLED,
     OPERATIONS_AR_TARGET_ENABLED: validated.OPERATIONS_AR_TARGET_ENABLED,
+    OPERATIONS_UNBOOKED_CLOCK_ENABLED:
+      validated.OPERATIONS_UNBOOKED_CLOCK_ENABLED,
   };
 }
 
@@ -725,6 +740,7 @@ export const operationsConfig = registerAs('operations', () => {
     processingWorkerSecret: env.OPERATIONS_PROCESSING_WORKER_SECRET,
     arCheckEnabled: env.OPERATIONS_AR_CHECK_ENABLED,
     arTargetEnabled: env.OPERATIONS_AR_TARGET_ENABLED,
+    unbookedClockEnabled: env.OPERATIONS_UNBOOKED_CLOCK_ENABLED,
   };
 });
 

@@ -85,6 +85,8 @@ export function ApiLinkGoogleDocs() {
         '**2. Confirm a different Google email.** Body is `{ "confirmationId": "..." }`.',
         'Use the `confirmationId` from that redirect. The API returns `data.user` with `authProvider` `HYBRID`.',
         'The id is one-time and expires after 5 minutes.',
+        '',
+        'An account with an active staff role (any role other than `CUSTOMER`) cannot link Google: steps 1 and 2 return 403, and the Google callback redirects to `FRONTEND_AUTH_FAILURE_URL` with `error=STAFF_GOOGLE_LINK_FORBIDDEN`. An existing link is kept.',
       ].join('\n'),
     }),
     ApiBody({
@@ -154,6 +156,11 @@ export function ApiLinkGoogleDocs() {
           },
         },
       },
+    }),
+    ApiResponse({
+      status: 403,
+      description:
+        'message STAFF_GOOGLE_LINK_FORBIDDEN (code FORBIDDEN): the account holds an active staff role (any role other than CUSTOMER); staff sign in with password only. Returned by the password step after the password check and by the confirmationId step.',
     }),
   );
 }

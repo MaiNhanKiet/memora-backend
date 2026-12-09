@@ -15,11 +15,13 @@ import {
   type PrepareRedeliveryRequest,
   type GetRedeliveryPaymentContextRequest,
   type DeliveryPickupFallbackRequest,
+  type UnscheduleDeliveryRequest,
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import { DeliveryUseCases } from '../application/delivery.use-cases';
 import { DeliveryTripUseCases } from '../application/delivery-trip.use-cases';
 import { DeliveryHandoverUseCases } from '../application/delivery-handover.use-cases';
+import { UnscheduleDeliveryUseCase } from '../application/unschedule-delivery.use-case';
 
 @Controller()
 @UseGuards(OperationsInternalGrpcAuthGuard)
@@ -28,6 +30,7 @@ export class DeliveryGrpcController implements DeliveryServiceHandler {
     private readonly delivery: DeliveryUseCases,
     private readonly trips: DeliveryTripUseCases,
     private readonly handover: DeliveryHandoverUseCases,
+    private readonly unschedule: UnscheduleDeliveryUseCase,
   ) {}
 
   @GrpcMethod(DELIVERY_SERVICE_NAME, 'VerifyDeliveryRecipient')
@@ -92,5 +95,11 @@ export class DeliveryGrpcController implements DeliveryServiceHandler {
   listAssignedDeliveries(request: ListAssignedDeliveriesRequest) {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
     return this.delivery.listAssigned(request, actor.userId);
+  }
+
+  @GrpcMethod(DELIVERY_SERVICE_NAME, 'UnscheduleDelivery')
+  unscheduleDelivery(request: UnscheduleDeliveryRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    return this.unschedule.execute(request, actor.userId);
   }
 }

@@ -16,12 +16,28 @@ import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { releaseCertifiedGemstoneAssignments } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
 import { releaseOrderStockLotAllocations } from '../../../inventory/inventory-core/infrastructure/prisma-stock-lot-allocations';
 import { readSuggestedCost } from './cancellation-suggested-cost';
-import type {
-  CancellationDecision,
-  OrderCancellationRepository,
+import {
+  CANCELLATION_NOT_RESUMABLE,
+  type CancellationDecision,
+  type OrderCancellationRepository,
+  type PendingCancellation,
+  type ReleasedDecisionReason,
 } from '../application/order-cancellation.repository';
+import {
+  CANCELLATION_COST_EXCEEDS_COLLECTED,
+  CANCELLATION_P1_NOT_PAID,
+  PRE_LOCK_CANCELLATION,
+  hasPersonalizedRing,
+  preLockFinishConflict,
+  preLockStatusConflict,
+} from '../domain/pre-lock-cancellation';
 
 const OPEN = ['REQUESTED', 'PROCESSING', 'REFUND_PENDING'];
+
+/** C2: the request was made for an FP/SW order after P1 and before the Production Lock. */
+function isPreLock(row: order_cancellation_requests): boolean {
+  return readText(row.requested_snapshot, 'kind') === PRE_LOCK_CANCELLATION;
+}
 
 export function orderCancellationSummary(
   row: order_cancellation_requests,
@@ -101,6 +117,12 @@ function readObject(value: Prisma.JsonValue, field: string): Prisma.JsonValue {
   return value[field] ?? null;
 }
 
+/** MF02-CANCEL01: who resumed the request and when, kept across snapshot rewrites. */
+function resumeHistory(snapshot: Prisma.JsonValue): Prisma.JsonObject {
+  const resumes = readObject(snapshot, 'resumes');
+  return Array.isArray(resumes) ? { resumes } : {};
+}
+
 function readText(value: Prisma.JsonValue, field: string): string | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     return undefined;
@@ -118,6 +140,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
     reason: string,
     snapshot: CancellationProductionSnapshot,
     unclaimedRequestId?: string,
+    refundDestinationPaymentId?: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const order = await this.lockOrder(tx, orderId);
@@ -139,17 +162,34 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
             { select: { personalization_package: true } },
         },
       });
+      const packages = ringItems.map(
+        (ring) =>
+          ring
+            .ring_item_versions_ring_items_current_version_idToring_item_versions
+            ?.personalization_package,
+      );
       if (
-        !ringItems.length ||
-        ringItems.some(
-          (ring) =>
-            ring
-              .ring_item_versions_ring_items_current_version_idToring_item_versions
-              ?.personalization_package !== 'NONE',
-        )
+        !unclaimedRequestId &&
+        snapshot.preLock === true &&
+        hasPersonalizedRing(packages) &&
+        packages.every((pkg) => pkg !== undefined)
       )
+        return this.savePreLockRequest(
+          tx,
+          order,
+          customerIdentityId,
+          reason,
+          snapshot,
+          packages,
+        );
+      if (!packages.length || packages.some((pkg) => pkg !== 'NONE'))
         throw new ConflictException(
           'Post-lock cancellation is governed by the All-NONE policy',
+        );
+      // All-NONE without a lock: the same answer Operations gave before pre-lock snapshots.
+      if (snapshot.preLock === true)
+        throw new ConflictException(
+          'Operations could not confirm cancellation eligibility',
         );
       const confirmationId = await this.confirmationId(
         tx,
@@ -166,6 +206,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
           order_id: order.id,
           requester_customer_identity_id: customerIdentityId,
           reason,
+          refund_destination_payment_id: refundDestinationPaymentId,
           requested_snapshot: {
             ...(unclaimedRequestId && { source: 'UNCLAIMED_CASE' }),
             orderStatus: order.status,
@@ -178,6 +219,49 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
       });
       return orderCancellationSummary(row, order.status);
     });
+  }
+
+  /**
+   * C2: request for a whole FP/SW (or mixed) order with a successful P1 and no Production Lock.
+   * Before P1 the customer cancels directly; a locked status is the post-lock 409.
+   */
+  private async savePreLockRequest(
+    tx: Prisma.TransactionClient,
+    order: { id: string; status: string },
+    customerIdentityId: string,
+    reason: string,
+    snapshot: CancellationProductionSnapshot,
+    packages: readonly (string | undefined)[],
+  ) {
+    const conflict = preLockStatusConflict(order.status);
+    if (conflict) throw new ConflictException(conflict);
+    const p1 = await tx.payment_transactions.findFirst({
+      where: {
+        order_id: order.id,
+        claim_id: null,
+        payment_stage: 'DEPOSIT_P1',
+        transaction_type: 'PAYMENT',
+        status: 'SUCCEEDED',
+      },
+      select: { id: true },
+    });
+    if (!p1) throw new ConflictException(CANCELLATION_P1_NOT_PAID);
+    const row = await tx.order_cancellation_requests.create({
+      data: {
+        order_id: order.id,
+        requester_customer_identity_id: customerIdentityId,
+        reason,
+        requested_snapshot: {
+          kind: PRE_LOCK_CANCELLATION,
+          orderStatus: order.status,
+          stage: snapshot.stage,
+          personalizationPackages: packages.flatMap((pkg) =>
+            pkg ? [pkg] : [],
+          ),
+        },
+      },
+    });
+    return orderCancellationSummary(row, order.status);
   }
 
   async findUnclaimedContext(orderId: string, requestId: string) {
@@ -229,23 +313,29 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
           }
           return { done: orderCancellationSummary(row, order.status) };
         }
-        const finalConfirmationId = readText(
-          row.decision_snapshot,
-          'finalConfirmationId',
-        );
-        if (!finalConfirmationId)
-          throw new ConflictException(
-            'Cancellation proof reference is missing',
-          );
-        return { finalConfirmationId, input: stored };
+        return this.pending(row, stored);
       }
-      const finalConfirmationId = await this.confirmationId(
-        tx,
-        order.id,
-        order.status,
-      );
+      const preLock = isPreLock(row);
+      let finalConfirmationId = '';
+      let paymentCredit: Prisma.Decimal | undefined;
+      if (!preLock) {
+        finalConfirmationId = await this.confirmationId(
+          tx,
+          order.id,
+          order.status,
+        );
+      } else if (input.decision === 'APPROVE') {
+        // C2: still before the lock, and the deduction is at most what was collected.
+        const conflict = preLockStatusConflict(order.status);
+        if (conflict) throw new ConflictException(conflict);
+      }
       if (input.decision === 'APPROVE')
         await this.assertNoOpenPayment(tx, order.id);
+      if (preLock && input.decision === 'APPROVE') {
+        paymentCredit = await this.paymentCredit(tx, order.id);
+        if (paymentCredit.lt(input.approvedCost ?? 0))
+          throw new ConflictException(CANCELLATION_COST_EXCEEDS_COLLECTED);
+      }
       // Audit: the suggestion at decision time is stored next to the approved cost.
       const suggested =
         input.decision === 'APPROVE'
@@ -265,15 +355,57 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
           approved_cost: input.approvedCost,
           cost_evidence: input.costEvidence,
           decision_snapshot: {
+            ...(preLock && { kind: PRE_LOCK_CANCELLATION }),
             orderStatus: order.status,
-            finalConfirmationId,
+            ...(!preLock && { finalConfirmationId }),
+            ...(paymentCredit && { paymentCredit: paymentCredit.toString() }),
             ...(suggested && { suggestedCost: suggestedJson(suggested) }),
           },
         },
       });
       return input.decision === 'APPROVE'
-        ? { finalConfirmationId, input }
+        ? { finalConfirmationId, preLock, input }
         : { done: orderCancellationSummary(updated, order.status) };
+    });
+  }
+
+  beginResume(orderId: string, requestId: string, managerId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrder(tx, orderId);
+      const row = await this.findRequest(tx, { orderId, requestId });
+      if (row.status !== 'PROCESSING')
+        throw new ConflictException(CANCELLATION_NOT_RESUMABLE);
+      // The stored approver, reason and cost are kept; the resuming Manager is only recorded.
+      const pending = this.pending(
+        row,
+        this.storedDecision(row, {
+          orderId,
+          requestId,
+          managerId,
+          decision: 'APPROVE',
+          reason: '',
+        }),
+      );
+      const snapshot =
+        row.decision_snapshot &&
+        typeof row.decision_snapshot === 'object' &&
+        !Array.isArray(row.decision_snapshot)
+          ? row.decision_snapshot
+          : {};
+      const resumes = readObject(row.decision_snapshot, 'resumes');
+      await tx.order_cancellation_requests.update({
+        where: { id: row.id },
+        data: {
+          decision_snapshot: {
+            ...snapshot,
+            resumes: [
+              ...(Array.isArray(resumes) ? resumes : []),
+              { managerId, at: new Date().toISOString() },
+            ],
+          },
+        },
+      });
+      return pending;
     });
   }
 
@@ -304,6 +436,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
       summary: orderCancellationSummary(row, row.order.status),
       step: cancellationStep(row.status),
       approvedCost: row.approved_cost?.toNumber(),
+      costEvidence: row.cost_evidence ?? undefined,
       lastError: readText(error, 'message'),
       lastErrorAt: readText(error, 'at'),
     };
@@ -345,33 +478,31 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
         );
       if (row.status !== 'PROCESSING')
         return orderCancellationSummary(row, order.status);
-      const confirmationId = await this.confirmationId(
-        tx,
-        order.id,
-        order.status,
-      );
-      if (
-        proof.finalConfirmationId !== confirmationId ||
-        proof.lockId !== readText(row.requested_snapshot, 'lockId')
-      )
-        throw new ConflictException(
-          'The Operations proof does not match the Production Lock',
+      const preLock = isPreLock(row);
+      if (preLock) {
+        // C2: Operations stopped the order without a lock and now refuses any new lock.
+        if (proof.preLock !== true)
+          throw new ConflictException(
+            'The Operations proof does not match the pre-lock cancellation',
+          );
+        const conflict = preLockFinishConflict(order.status);
+        if (conflict) throw new ConflictException(conflict);
+      } else {
+        const confirmationId = await this.confirmationId(
+          tx,
+          order.id,
+          order.status,
         );
+        if (
+          proof.finalConfirmationId !== confirmationId ||
+          proof.lockId !== readText(row.requested_snapshot, 'lockId')
+        )
+          throw new ConflictException(
+            'The Operations proof does not match the Production Lock',
+          );
+      }
       await this.assertNoOpenPayment(tx, order.id);
-      const payments = await tx.payment_transactions.findMany({
-        where: { order_id: order.id, claim_id: null, status: 'SUCCEEDED' },
-        select: { amount: true, transaction_type: true },
-      });
-      const credit = Prisma.Decimal.max(
-        0,
-        payments.reduce(
-          (total, payment) =>
-            payment.transaction_type === 'REFUND'
-              ? total.minus(payment.amount)
-              : total.plus(payment.amount),
-          new Prisma.Decimal(0),
-        ),
-      );
+      const credit = await this.paymentCredit(tx, order.id);
       const deduction = Prisma.Decimal.min(credit, row.approved_cost ?? 0);
       const refund = credit.minus(deduction);
       const items = await tx.ring_items.findMany({
@@ -417,13 +548,21 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
           input.managerId,
         );
       }
-      if (status === 'CANCELLED')
+      if (status === 'CANCELLED' || preLock)
         await tx.orders.update({
           where: { id: order.id },
           data: {
-            status,
-            cancelled_at: new Date(),
-            cancellation_reason: input.reason,
+            ...(status === 'CANCELLED' && {
+              status,
+              cancelled_at: new Date(),
+              cancellation_reason: input.reason,
+            }),
+            // C2: an AWAITING_P1 / AWAITING_P2 order must not expire or lock while its refund is open.
+            ...(preLock && {
+              payment_action_run_at: null,
+              payment_action_claim_id: null,
+              payment_action_retry_count: 0,
+            }),
           },
         });
       const updated = await tx.order_cancellation_requests.update({
@@ -434,6 +573,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
           deduction_amount: deduction,
           refund_amount: refund,
           decision_snapshot: {
+            ...(preLock && { kind: PRE_LOCK_CANCELLATION }),
             orderStatus: order.status,
             stage: proof.stage,
             finalConfirmationId: proof.finalConfirmationId,
@@ -441,6 +581,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
             suggestedCost: suggestedJson(suggested),
             inventoryBefore: before,
             inventoryAfter: after,
+            ...resumeHistory(row.decision_snapshot),
           },
         },
       });
@@ -449,6 +590,24 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
         status === 'CANCELLED' ? status : order.status,
       );
     });
+  }
+
+  /** What the order has collected: settled order payments minus settled refunds, not below 0. */
+  private async paymentCredit(tx: Prisma.TransactionClient, orderId: string) {
+    const payments = await tx.payment_transactions.findMany({
+      where: { order_id: orderId, claim_id: null, status: 'SUCCEEDED' },
+      select: { amount: true, transaction_type: true },
+    });
+    return Prisma.Decimal.max(
+      0,
+      payments.reduce(
+        (total, payment) =>
+          payment.transaction_type === 'REFUND'
+            ? total.minus(payment.amount)
+            : total.plus(payment.amount),
+        new Prisma.Decimal(0),
+      ),
+    );
   }
 
   private async reserveRefund(
@@ -536,7 +695,10 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
     });
   }
 
-  async releaseDecision(input: CancellationDecision): Promise<void> {
+  async releaseDecision(
+    input: CancellationDecision,
+    reason: ReleasedDecisionReason,
+  ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       await this.lockOrder(tx, input.orderId);
       const row = await this.findRequest(tx, input);
@@ -551,8 +713,11 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
           approved_cost: null,
           cost_evidence: null,
           decision_snapshot: {
-            handoverAlreadyRecorded: true,
+            ...(reason === 'HANDOVER_ALREADY_RECORDED'
+              ? { handoverAlreadyRecorded: true }
+              : { productionLocked: true }),
             previousManagerId: input.managerId,
+            ...resumeHistory(row.decision_snapshot),
           },
         },
       });
@@ -610,13 +775,29 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
 
   private async findRequest(
     tx: Prisma.TransactionClient,
-    input: CancellationDecision,
+    input: Pick<CancellationDecision, 'orderId' | 'requestId'>,
   ) {
     const row = await tx.order_cancellation_requests.findFirst({
       where: { id: input.requestId, order_id: input.orderId },
     });
     if (!row) throw new NotFoundException('Cancellation request not found');
     return row;
+  }
+
+  /** What a PROCESSING request still needs to stop production with `stored`. */
+  private pending(
+    row: order_cancellation_requests,
+    stored: CancellationDecision,
+  ): PendingCancellation {
+    if (isPreLock(row))
+      return { finalConfirmationId: '', preLock: true, input: stored };
+    const finalConfirmationId = readText(
+      row.decision_snapshot,
+      'finalConfirmationId',
+    );
+    if (!finalConfirmationId)
+      throw new ConflictException('Cancellation proof reference is missing');
+    return { finalConfirmationId, preLock: false, input: stored };
   }
 
   /** The decision as stored on the row: its approver, reason and cost, whoever repeats it. */

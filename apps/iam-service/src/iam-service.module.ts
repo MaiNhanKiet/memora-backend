@@ -12,6 +12,7 @@ import { HealthModule } from './health/health.module';
 import { PrismaModule } from './persistence/prisma/prisma.module';
 import { RedisModule } from './persistence/redis/redis.module';
 import { AccountGrpcController } from './presentation/grpc/account.grpc.controller';
+import { DataSubjectExportGrpcController } from './presentation/grpc/data-subject-export.grpc.controller';
 import { GuestIdentityGrpcController } from './presentation/grpc/guest-identity.grpc.controller';
 import { IamAdminGrpcController } from './presentation/grpc/iam-admin.grpc.controller';
 import { AuthenticationGrpcController } from './presentation/grpc/authentication.grpc.controller';
@@ -38,6 +39,7 @@ import { DeliveryQrOtpGrpcController } from './presentation/grpc/delivery-qr-otp
     AuthenticationGrpcController,
     AccountGrpcController,
     GuestIdentityGrpcController,
+    DataSubjectExportGrpcController,
     IamAdminGrpcController,
     AuthorizationGrpcController,
   ],

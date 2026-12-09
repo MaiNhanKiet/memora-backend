@@ -32,6 +32,8 @@ service PickupHandoverService {
   rpc ListPickupHandoverSessionsForStaff (ListPickupHandoverSessionsRequest) returns (ListPickupHandoverSessionsResponse);
   rpc ListUnclaimedCases (ListUnclaimedCasesRequest) returns (ListUnclaimedCasesResponse);
   rpc DecideUnclaimedCase (DecideUnclaimedCaseRequest) returns (UnclaimedCaseDecisionResponse);
+  rpc ReportPickupException (ReportPickupExceptionRequest) returns (PickupException);
+  rpc GetPickupException (GetPickupExceptionRequest) returns (PickupException);
 }
 
 message DeliveryChangeAddress {
@@ -195,6 +197,9 @@ service DeliveryService {
   rpc ListDeliveries (ListDeliveriesRequest) returns (ListDeliveriesResponse);
   rpc AssignDelivery (AssignDeliveryRequest) returns (AssignDeliveryResponse);
   rpc ListAssignedDeliveries (ListAssignedDeliveriesRequest) returns (ListAssignedDeliveriesResponse);
+  // B5: a Manager removes the order's valid home-delivery booking (with or without a delivery yet)
+  // while its trip is not released (Gateway: DELIVERY_REASSIGN). Idempotent per request_id.
+  rpc UnscheduleDelivery (UnscheduleDeliveryRequest) returns (UnscheduleDeliveryResponse);
 }
 
 service DeliveryTripService {
@@ -209,6 +214,20 @@ service DeliveryTripService {
   rpc ListOwnDeliveryTrips (ListDeliveryTripsRequest) returns (ListDeliveryTripsResponse);
   rpc SetDraftDeliveryTrip (SetDraftDeliveryTripRequest) returns (DeliveryTripSummary);
   rpc SetDeliveryTripManifest (SetDeliveryTripManifestRequest) returns (DeliveryTripSummary);
+}
+
+// B3, B8: operational settings. List is for staff who read them (Gateway: DELIVERY_ASSIGN or
+// SYSTEM_SETTINGS_MANAGE); Update is ADMIN only (Gateway: SYSTEM_SETTINGS_MANAGE).
+service OperationalSettingService {
+  rpc ListOperationalSettings (ListOperationalSettingsRequest) returns (ListOperationalSettingsResponse);
+  rpc UpdateOperationalSetting (UpdateOperationalSettingRequest) returns (OperationalSetting);
+}
+
+// B11: Manager cases of home deliveries without a valid booking for 30 days (Gateway: DELIVERY_ASSIGN).
+// Read and note only; nothing is cancelled or changed automatically.
+service UnbookedDeliveryService {
+  rpc ListUnbookedOverdueDeliveries (ListUnbookedOverdueDeliveriesRequest) returns (ListUnbookedOverdueDeliveriesResponse);
+  rpc RecordUnbookedOverdueNote (RecordUnbookedOverdueNoteRequest) returns (UnbookedOverdueDelivery);
 }
 
 message GetDeliveryDispatchManifestRequest {
@@ -352,12 +371,19 @@ message PrepareRedeliveryRequest {
   string request_id = 3;
   bool customer_at_fault = 4;
   string reason = 5;
+  // B10: required when the failure reason is SYSTEM_UNAVAILABLE or PACKAGE_DAMAGED, absent otherwise.
+  // true: the Manager confirms the MEMORA fault (the attempt does not count, no fee);
+  // false: the Manager rejects the shipper's reason (the attempt counts, fee per customer_at_fault).
+  optional bool confirm_memora_fault = 6;
 }
 message PrepareRedeliveryResponse {
   string delivery_id = 1;
   string status = 2;
   int32 attempt_no = 3;
   int32 amount_due = 4;
+  // B10: true when the rejected MEMORA-fault reason made the last counted failed attempt: no
+  // redelivery was opened, the order goes to Store pickup and delivery_id is the returned attempt.
+  optional bool pickup_fallback = 5;
 }
 message GetRedeliveryPaymentContextRequest {
   string order_id = 1;
@@ -650,6 +676,37 @@ message HandoverRingVersion {
   string ring_item_id = 1;
   string ring_item_version_id = 2;
 }
+// MF03-PICKUP01: a ring found missing or damaged at the Store counter before handover.
+message ReportPickupExceptionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  string issue_code = 4;
+  repeated string ring_item_ids = 5;
+  string note = 6;
+  optional bytes evidence_bytes = 7;
+  optional string evidence_content_type = 8;
+}
+message GetPickupExceptionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string exception_id = 3;
+}
+message PickupException {
+  string exception_id = 1;
+  string order_id = 2;
+  string issue_code = 3;
+  repeated string ring_item_ids = 4;
+  string note = 5;
+  string status = 6;
+  string recovery_id = 7;
+  repeated string production_exception_ids = 8;
+  repeated string revoked_session_ids = 9;
+  string reported_by_user_id = 10;
+  string reported_at = 11;
+  bool has_evidence = 12;
+  optional string evidence_url = 13;
+}
 message ListPickupHandoverSessionsRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string order_id = 2;
@@ -711,8 +768,13 @@ message PickupAppointment {
   string status = 3;
 }
 
-message GetCancellationProductionSnapshotRequest { string order_id = 1; }
-message StopOrderForCancellationRequest { string order_id = 1; string request_id = 2; string final_confirmation_id = 3; }
+// allow_pre_lock (C2): without an ACTIVE Production Lock, answer a pre-lock snapshot (pre_lock = true,
+// empty lock_id and final_confirmation_id) instead of FAILED_PRECONDITION.
+message GetCancellationProductionSnapshotRequest { string order_id = 1; bool allow_pre_lock = 2; }
+// pre_lock (C2): stop an order cancelled before the Production Lock; final_confirmation_id stays empty.
+// Operations stops personalization work and schedules the purge of the order's source data. When a
+// lock exists by then, it answers the lock snapshot with pre_lock = false and changes nothing.
+message StopOrderForCancellationRequest { string order_id = 1; string request_id = 2; string final_confirmation_id = 3; bool pre_lock = 4; }
 message CancellationWorkOrder {
   string id = 1;
   string attempt_id = 2;
@@ -726,6 +788,8 @@ message CancellationProductionSnapshot {
   repeated CancellationWorkOrder work_orders = 3;
   optional string stage = 4;
   bool handover_already_recorded = 5;
+  // C2: true when the order has no Production Lock (lock_id and final_confirmation_id are empty).
+  bool pre_lock = 6;
 }
 
 message UnclaimedCaseDecision {
@@ -856,4 +920,82 @@ message ReverseDeliveryAddressResponse {
   optional string out_of_area_reason = 9;
   optional double road_distance_km = 10;
   optional int32 snap_distance_meters = 11;
+}
+
+message ListOperationalSettingsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+}
+// value: DELIVERY_BOOKABLE_CAPACITY_RATIO is a ratio (0.5 to 1.0, at most 2 decimals);
+// REDELIVERY_FEE_VND is an integer amount in VND (0 to 500000). updated_at is ISO-8601.
+message OperationalSetting {
+  string key = 1;
+  optional double value = 2;
+  string updated_at = 3;
+  optional string updated_by_user_id = 4;
+}
+message ListOperationalSettingsResponse { repeated OperationalSetting settings = 1; }
+message UpdateOperationalSettingRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string key = 2;
+  string request_id = 3;
+  optional double value = 4;
+  string expected_updated_at = 5;
+}
+
+// B5: reason is required (at most 1000 characters) and stored with the Manager in a fulfillment event.
+message UnscheduleDeliveryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  string reason = 4;
+}
+// appointment_status is CANCELLED_BY_STORE. delivery_id: the order's delivery attempt, when one exists.
+// trip_id: the DRAFT trip the delivery was removed from.
+message UnscheduleDeliveryResponse {
+  optional string delivery_id = 1;
+  string order_id = 2;
+  string appointment_id = 3;
+  string appointment_status = 4;
+  string scheduled_date = 5;
+  optional string trip_id = 6;
+  string unscheduled_at = 7;
+}
+
+message ListUnbookedOverdueDeliveriesRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  int32 page = 2;
+  int32 limit = 3;
+}
+// The order's latest home-delivery booking, whatever its status.
+message UnbookedDeliveryLastBooking {
+  string appointment_id = 1;
+  string date = 2;
+  string status = 3;
+  string booked_at = 4;
+}
+// accumulated_days: whole days without a valid booking up to now. paused_reason: VALID_BOOKING or
+// STORE_UNSCHEDULED while the clock is paused (absent while it runs). Times are ISO-8601.
+message UnbookedOverdueDelivery {
+  string order_id = 1;
+  string started_at = 2;
+  int32 accumulated_seconds = 3;
+  int32 accumulated_days = 4;
+  bool running = 5;
+  optional string paused_reason = 6;
+  string escalated_at = 7;
+  optional string manager_note = 8;
+  optional string manager_note_at = 9;
+  optional string manager_note_by_user_id = 10;
+  optional UnbookedDeliveryLastBooking last_booking = 11;
+}
+message ListUnbookedOverdueDeliveriesResponse {
+  repeated UnbookedOverdueDelivery items = 1;
+  int32 total = 2;
+}
+// note: 1 to 1000 characters. Idempotent per request_id.
+message RecordUnbookedOverdueNoteRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  string note = 4;
 }

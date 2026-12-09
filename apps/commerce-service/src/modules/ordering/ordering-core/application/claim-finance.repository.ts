@@ -57,6 +57,8 @@ export interface ClaimFinanceRepository {
     | undefined
   >;
   findRefund(transactionId: string): Promise<RefundTarget>;
+  /** C3: status of a PayOS payout of this refund that is in flight or succeeded, if any. */
+  findAutomaticPayout(transactionId: string): Promise<string | undefined>;
   recordEvidence(
     transactionId: string,
     requestId: string,

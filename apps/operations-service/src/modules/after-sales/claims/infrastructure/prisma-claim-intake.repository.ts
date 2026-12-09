@@ -23,7 +23,7 @@ import {
 import type {
   ClaimAutoTriage,
   ClaimEvidenceInput,
-  ClaimEligibilityInput,
+  ClaimDecisionContext,
   ClaimIntakeRepository,
   ClaimOrigin,
   ClaimRequester,
@@ -909,7 +909,7 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
   async getEligibilityInput(
     claimId: string,
     customerIdentityId: string | undefined,
-  ): Promise<ClaimEligibilityInput> {
+  ): Promise<ClaimDecisionContext> {
     const row = await this.prisma.claims.findFirst({
       where: {
         id: claimId,
@@ -928,33 +928,10 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
       },
     });
     if (!row) throw new NotFoundException('Claim not found');
-    const { ringItemId, submittedAt } = summary(row);
-    const plans = await this.prisma.maintenance_plans.findMany({
-      where: { ring_item_id: ringItemId },
-      orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
-    });
-    const plan = plans.find((item) => item.status === 'ACTIVE') ?? plans[0];
     return {
-      submittedAt,
+      submittedAt: summary(row).submittedAt,
       handedOverAt: originFromEvent(row.claim_events[0]?.metadata_json)
         .handedOverAt,
-      plan: plan && {
-        id: plan.id,
-        planCode: plan.plan_code,
-        status: plan.status,
-        startsAt: (plan.starts_at ?? plan.activated_at)?.toISOString(),
-        endsAt: plan.ends_at?.toISOString(),
-      },
     };
-  }
-
-  countClosedPlanClaims(planId: string, from: Date, to: Date) {
-    return this.prisma.claims.count({
-      where: {
-        maintenance_plan_id: planId,
-        status: 'CLOSED',
-        submitted_at: { gte: from, lt: to },
-      },
-    });
   }
 }

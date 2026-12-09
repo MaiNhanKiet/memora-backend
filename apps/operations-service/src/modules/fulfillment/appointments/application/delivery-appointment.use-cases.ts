@@ -35,6 +35,19 @@ import {
   type DeliveryFeasibility,
 } from './delivery-feasibility.port';
 import { assertDeliveryServiceArea } from './delivery-service-area';
+import {
+  BUSINESS_HOLIDAYS,
+  type BusinessHolidays,
+} from '../../../after-sales/claim-sla/application/business-holidays.port';
+import {
+  DELIVERY_DATE_NOT_AVAILABLE,
+  isDeliveryDateOpen,
+  lastBookableDeliveryDate,
+} from '../domain/delivery-date-policy';
+import {
+  DEFAULT_DELIVERY_BOOKING_CUTOFF_TIME,
+  deliveryBookingCutoff,
+} from '../domain/delivery-hold-policy';
 
 const DAY_MS = 86_400_000;
 
@@ -53,6 +66,7 @@ export class DeliveryAppointmentUseCases {
     @Inject(DELIVERY_CHANGES)
     private readonly changes: DeliveryChangeRepository,
     @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
+    @Inject(BUSINESS_HOLIDAYS) private readonly holidays: BusinessHolidays,
   ) {}
 
   async listFollowUps({
@@ -165,9 +179,14 @@ export class DeliveryAppointmentUseCases {
         this.deadline(tomorrow) > now ? tomorrow : addDays(tomorrow, 1);
       const first =
         firstAfterEmail > firstByCutoff ? firstAfterEmail : firstByCutoff;
-      availableDeliveryDates.push(
-        ...(await this.appointments.candidateDays(first)),
-      );
+      // B4, B11: no Sunday or business holiday, at most 30 days after today.
+      const last = lastBookableDeliveryDate(this.calendar.localDay(now));
+      if (first <= last) {
+        const holidays = await this.holidays.listBetween(first, last);
+        availableDeliveryDates.push(
+          ...(await this.appointments.candidateDays(first, last, holidays)),
+        );
+      }
     }
     return {
       deliveryAppointment: appointment,
@@ -237,15 +256,11 @@ export class DeliveryAppointmentUseCases {
       throw new ConflictException(
         'Use the pinned location approved by the Store',
       );
-    const deadline = this.deadline(request.date);
+    await this.assertDeliveryDateOpen(request.date, now);
+    const bookingCutoff = this.deadline(request.date);
     const earliest =
       readyEmailSentAt && addDays(this.calendar.localDay(readyEmailSentAt), 2);
-    if (
-      !earliest ||
-      request.date < earliest ||
-      new Date(request.date).getUTCDay() === 0 ||
-      deadline <= now
-    ) {
+    if (!earliest || request.date < earliest || bookingCutoff <= now) {
       throw new ConflictException(
         'The requested delivery date is outside the booking window',
       );
@@ -259,7 +274,9 @@ export class DeliveryAppointmentUseCases {
       orderId: order.orderId,
       customerIdentityId,
       date: request.date,
-      deadline,
+      // B2: the repository holds the booking until min(cycle start + 24h, this cutoff).
+      bookingCutoff,
+      cutoffTime: this.cutoffTime(),
       expectedAppointmentId: request.expectedAppointmentId?.toLowerCase(),
       expectedRedeliveryId: request.expectedRedeliveryId?.toLowerCase(),
       requestId: request.requestId.toLowerCase(),
@@ -272,10 +289,24 @@ export class DeliveryAppointmentUseCases {
     });
   }
 
+  /** B4, B11: a Sunday, a business holiday or a date after today + 30 days is a 400. */
+  private async assertDeliveryDateOpen(date: string, now: Date) {
+    const holidays = await this.holidays.listBetween(date, date);
+    if (
+      !isDeliveryDateOpen(date, this.calendar.localDay(now), new Set(holidays))
+    )
+      throw new BadRequestException(DELIVERY_DATE_NOT_AVAILABLE);
+  }
+
+  /** Booking cutoff of `date`: 15:00 (configurable) Vietnam time the day before. */
   private deadline(date: string) {
-    const cutoff =
+    return deliveryBookingCutoff(date, this.cutoffTime());
+  }
+
+  private cutoffTime() {
+    return (
       this.config.get<string>('operations.deliveryRouting.paymentCutoff') ??
-      '15:00';
-    return new Date(addDays(date, -1) + 'T' + cutoff + ':00+07:00');
+      DEFAULT_DELIVERY_BOOKING_CUTOFF_TIME
+    );
   }
 }

@@ -54,6 +54,49 @@ export interface DecideDataRightsRequest extends GetDataRightsRequest {
   readonly reason: string;
 }
 
+export const DATA_RIGHTS_STEP_STATUSES = [
+  'PENDING',
+  'RUNNING',
+  'DONE',
+  'FAILED',
+] as const;
+export const DATA_RIGHTS_EXECUTION_STATES = [
+  'RUNNING',
+  'COMPLETED',
+  'FAILED',
+  'REJECTED',
+] as const;
+export const DATA_RIGHTS_EXPORT_STATUSES = ['READY', 'EXPIRED'] as const;
+
+export interface DataRightsExecutionStep {
+  readonly code: string;
+  readonly status: (typeof DATA_RIGHTS_STEP_STATUSES)[number];
+  readonly startedAt?: string;
+  readonly finishedAt?: string;
+  readonly detail?: string;
+  readonly errorCode?: string;
+}
+
+/** DATA-01 (WP-C3): progress of the background execution started by START. */
+export interface DataRightsExecution {
+  readonly attempt: number;
+  readonly startedAt: string;
+  readonly finishedAt?: string;
+  readonly state: (typeof DATA_RIGHTS_EXECUTION_STATES)[number];
+  readonly failureCode?: string;
+  readonly steps?: readonly DataRightsExecutionStep[];
+}
+
+/** EXPORT_DATA only: the archive sent to the requester. Its URL is never returned. */
+export interface DataRightsExportInfo {
+  readonly status: (typeof DATA_RIGHTS_EXPORT_STATUSES)[number];
+  readonly sizeBytes: number;
+  readonly fileCount: number;
+  readonly expiresAt: string;
+  readonly emailedAt?: string;
+  readonly deletedAt?: string;
+}
+
 export interface DataRightsCase {
   readonly caseId: string;
   readonly requestNo: string;
@@ -75,6 +118,8 @@ export interface DataRightsCase {
     readonly actorUserId?: string;
     readonly reason?: string;
   }[];
+  readonly execution?: DataRightsExecution;
+  readonly exportInfo?: DataRightsExportInfo;
 }
 
 export interface ListDataRightsRequestsResponse {

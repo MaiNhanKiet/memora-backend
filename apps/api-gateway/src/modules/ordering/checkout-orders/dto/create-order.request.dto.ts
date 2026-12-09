@@ -41,7 +41,7 @@ export class PreP1AcknowledgementDto {
 
   @ApiProperty({
     description:
-      'Customer acknowledges understanding that refusing to sign consent form after deposit does not grant automatic refund of P1 deposit',
+      'Customer acknowledges that after paying P1 (deposit), cancelling before the production lock (including refusing to sign the fingerprint/soundwave consent) needs Manager approval, and the refund is P1 minus the actual cost incurred, if any. The field name is kept for compatibility.',
     example: true,
   })
   @IsBoolean()

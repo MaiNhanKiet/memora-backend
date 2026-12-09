@@ -862,7 +862,60 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
-### Thay đổi hợp đồng ngày 09/12 (khuya) · Final QC cho nhẫn FP/SW (trên `dev`, chưa release, kế hoạch `docs/plans/active/final-qc-fp-sw.md`)
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Bản rà FE `F1FFB81` (kế hoạch `docs/plans/active/fe-handoff-open-f1ffb81.md`)
+
+- **MF02-CANCEL01:** `POST /admin/orders/:orderId/cancel-requests/:requestId/resume` (Manager, `ORDER_MANAGE_OPERATIONS`, không body) chạy tiếp yêu cầu huỷ đang `PROCESSING` bằng quyết định đã lưu; trạng thái khác `409 CANCELLATION_NOT_RESUMABLE`. `GET .../cancel-requests/:requestId` trả thêm `costEvidence`.
+- **MF03-PICKUP01:** `POST /admin/orders/:orderId/pickup-exceptions` (quyền `PICKUP_HANDOVER`; JSON hoặc multipart `{ requestId, issueCode: RING_MISSING|RING_DAMAGED, ringItemIds[1-2], note }` kèm `file` ảnh tuỳ chọn, JPEG/PNG/WebP ≤ 3 MB) và `GET /admin/orders/:orderId/pickup-exceptions/:exceptionId` (`evidenceUrl` ký 5 phút). Thu hồi phiên/QR đang mở, chặn hoàn tất bàn giao, nhẫn đi Final QC phục hồi như sự cố xuất kho. Mã 409 chính: `PICKUP_ORDER_REQUIRED`, `ORDER_NOT_READY_FOR_HANDOVER`, `RING_EXCEPTION_ALREADY_OPEN`, `HANDOVER_ALREADY_COMPLETED`.
+- **CAT-GLB01 (quyền `CATALOG_TEMPLATE_MANAGE`):** `POST /admin/catalog/templates/:id/glb/uploads` (URL ký, ≤ 25 MB), `POST .../glb` `{ assetKey, mapping?[] }` (kiểm file, mapping đề xuất; mẫu DRAFT áp dụng ngay), `GET .../glb/pending`, `POST .../glb/pending/apply` `{ expectedRevision?, mapping[] }` (mẫu ACTIVE). `mappingVersion` tăng mỗi lần áp dụng. **Phá vỡ:** PATCH mẫu không nhận `glbAssetKey` nữa; tạo mẫu không bắt buộc GLB nhưng publish thì bắt buộc.
+- **DATA-01:** sau `APPROVE`, quyết định `START` chạy việc nền theo loại yêu cầu; phiếu tự sang `COMPLETED`, `FAILED` (START lại được) hoặc `REJECTED`. Response admin thêm `execution` (các bước) và `exportInfo` (không trả link). `COMPLETE` tay trả 409; `START` trả 503 khi chưa có queue. Xuất dữ liệu: ZIP gửi link ký 7 ngày qua email (`DATA_EXPORT_READY`), tối đa 200 MiB. Xoá ký ức: thẻ chuyển `ERASED`.
+
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Primary customer identity khi đăng nhập (trên `dev` sau merge, chưa release, plan `docs/plans/active/iam-primary-customer-identity.md`)
+
+Không đổi route, DTO hay mã lỗi. Mỗi lần IAM cấp phiên (xác nhận OTP đăng ký, đăng nhập mật khẩu, đăng nhập Google web và mobile), tài khoản có role `CUSTOMER` chưa có primary identity được tự gắn hoặc tạo một primary identity trước khi trả phiên. Refresh token không đi qua bước này: phiên cũ phải đăng nhập lại.
+- `GET /identities/me`: `primary` khác `null` ngay sau lần đăng nhập đầu tiên sau release. Staff thuần (không có `CUSTOMER`) vẫn `null`.
+- `POST /identities/link-account`: route giữ nguyên nhưng trả `409 User already has a primary identity` với mọi khách đã đăng nhập ít nhất một lần. FE bỏ bước OTP liên kết sau đăng ký.
+- Đơn vãng lai cũ: tài khoản tự đăng ký có identity vãng lai cùng email, đã xác minh, `ACTIVE`, chưa gắn thì identity tạo sớm nhất được gắn làm primary, nên các đơn của identity đó hiện trong `GET /orders`. Identity vãng lai khác cùng email không được gộp. Tài khoản do Admin tạo luôn có identity mới, không gắn đơn vãng lai.
+- Lỗi khi gắn hoặc tạo không chặn đăng nhập; lần đăng nhập sau tự thử lại.
+
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Quyết định Leader, Đợt A (trên `dev`, chưa release, kế hoạch `docs/plans/active/business-decisions-1209.md`)
+
+- **C1, staff chỉ đăng nhập bằng mật khẩu:** tài khoản có bất kỳ vai trò nhân viên nào đang hiệu lực (kể cả kiêm `CUSTOMER`) không đăng nhập hay liên kết được bằng Google. Liên kết cũ giữ nguyên nhưng không dùng được; `FORMER_STAFF` và khách dùng Google như trước.
+  - Web `GET /auth/google/callback`: redirect `FRONTEND_AUTH_FAILURE_URL?error=STAFF_GOOGLE_LOGIN_FORBIDDEN` (hoặc `STAFF_GOOGLE_LINK_FORBIDDEN` khi đang hoàn tất liên kết). Chưa cấu hình URL đó thì trả 403 JSON cùng mã.
+  - Mobile: callback redirect về app với `?error=STAFF_GOOGLE_LOGIN_FORBIDDEN`; `POST /auth/google/mobile/exchange` trả 403 cùng mã (chỉ sau khi code và PKCE đã khớp; các lỗi khác vẫn là 401 `MOBILE_LOGIN_INVALID`).
+  - `POST /auth/google/link` (bắt đầu và xác nhận khác email): 403 `STAFF_GOOGLE_LINK_FORBIDDEN`.
+- **C5, gói bảo dưỡng:** suất được giữ từ lúc Manager duyệt dùng gói tới khi claim `CLOSED` (đã dùng) hoặc được nhả (từ chối, huỷ, hoặc chuyển sang hướng không dùng gói: bảo hành, bảo dưỡng trả phí, đổi trả, hoàn tiền dịch vụ). QC trượt, cần thêm thông tin, kiểm định vẫn giữ suất.
+  - AFTER-008 `POST /admin/claims/:claimId/decision`: duyệt gói khi đã hết suất trả `409 MAINTENANCE_PLAN_QUOTA_EXHAUSTED`. Hai Manager duyệt cùng lúc thì chỉ một người thành công.
+  - AFTER-014/022 (xem trước điều kiện): không đổi tên trường, nhưng `currentPeriod.used` giờ gồm cả suất đang giữ; `limit` và độ dài kỳ lấy từ gói (không còn cố định 2 lượt / 12 tháng); không trả `currentPeriod` khi gói chưa hoạt động hoặc claim gửi ngoài thời hạn gói; `usableAtSubmission` bằng kết quả kiểm điều kiện khi duyệt.
+- **B3, B8, cài đặt vận hành:**
+  - `GET /admin/operational-settings` (quyền `DELIVERY_ASSIGN` hoặc `SYSTEM_SETTINGS_MANAGE`, `Cache-Control: private, no-store`): `[{ key, value, updatedAt, updatedByUserId? }]`, hai khoá `DELIVERY_BOOKABLE_CAPACITY_RATIO` (mặc định 0.85) và `REDELIVERY_FEE_VND` (mặc định 30000).
+  - `PATCH /admin/operational-settings/:key` (quyền mới `SYSTEM_SETTINGS_MANAGE`, chỉ ADMIN): `{ requestId, value, expectedUpdatedAt }`. Lỗi: 400 `OPERATIONAL_SETTING_INVALID_VALUE` (tỷ lệ ngoài 0.5–1.0 hoặc quá 2 chữ số thập phân; phí không nguyên hoặc ngoài 0–500000), 409 `OPERATIONAL_SETTING_CONFLICT` (sai `expectedUpdatedAt`), 409 khi dùng lại `requestId` với dữ liệu khác.
+  - Tỷ lệ mới áp cho lượt đặt sau khi đổi; lịch đã xác nhận không bị gỡ. Phí được chốt vào từng lần giao lại lúc mở. Commerce nhận mọi phí giao lại là số nguyên dương.
+- **Cần làm trên server trước khi release:** migration Operations `20261209150000_operational_settings` và migration IAM `20261209150000_iam_rbac_v1_5_system_settings` (cấp quyền cho ADMIN).
+- **C2, huỷ đơn FP/SW trước Production Lock (Đợt C, WP9):** đơn có nhẫn FP/SW (cả đơn có NONE lẫn FP/SW) đã trả P1 và chưa có Lock: khách gửi yêu cầu huỷ qua route hiện có (kể cả khi đã từ chối ký consent), Manager duyệt qua `POST /admin/orders/:orderId/cancel-requests/:requestId/decision`. Luôn huỷ cả đơn.
+  - Khấu trừ mặc định 0đ; nhập chi phí khác 0 thì bắt buộc minh chứng, tối đa bằng số đã thu (vượt thì `409 CANCELLATION_COST_EXCEEDS_COLLECTED`). Phần còn lại thành khoản hoàn chờ quyết toán như luồng sau Lock.
+  - Mã 409 mới khi gửi yêu cầu: `CANCELLATION_P1_NOT_PAID` (chưa trả P1, dùng đường tự huỷ), `CANCELLATION_PRODUCTION_LOCKED` (đã có Lock), `CANCELLATION_NOT_ALLOWED` (trạng thái khác). Nếu Lock được tạo trước lúc Manager duyệt, yêu cầu quay về `REQUESTED` và trả 409.
+  - Sau khi duyệt: nhả đá; Operations chặn tạo Lock, capture và upload mới; ảnh vân tay, âm thanh gốc và các file dẫn xuất bị xoá sau 30 ngày (job mỗi giờ, giữ audit). `CreateProductionLock` trả `ORDER_CANCELLATION_STARTED`.
+  - Mô tả Swagger của `preP1Acknowledgement.p1NonrefundAcknowledged` đổi thành: huỷ trước khi khoá sản xuất cần Manager duyệt, hoàn P1 sau khi trừ chi phí thực tế (nếu có). Muốn FE gửi `noticeVersion` mới thì phải publish phiên bản policy mới trong Operations.
+  - Cần migration Operations `20261209170000_order_source_purges` trước khi release.
+- **B4, B11, ngày giao (Đợt B, WP4):** không giao Chủ nhật và ngày lễ (danh sách ngày lễ của SLA bảo hành), chỉ đặt trong 30 ngày tới (giờ Việt Nam).
+  - Danh sách ngày đặt được bỏ ngày lễ và dừng ở ngày thứ 30. Đặt hoặc đổi lịch vào Chủ nhật, ngày lễ hay sau 30 ngày: `400 DELIVERY_DATE_NOT_AVAILABLE` (Chủ nhật trước đây là 409). E+2 và hạn D-1 vẫn trả 409 như cũ.
+  - Tạo ngày lễ (`POST /admin/after-sales/holidays`) trả thêm `affectedDeliveryCount` và `affectedOrderIds` của các lịch giao nhà đã đặt vào ngày đó. Không tự huỷ lịch.
+- **B10, lượt giao không tính (Đợt B, WP7):** mở giao lại sau lần hụt có lý do `SYSTEM_UNAVAILABLE` hoặc `PACKAGE_DAMAGED` phải gửi `confirmMemoraFault`.
+  - `true`: lần hụt không tính lượt, phí 0đ; gửi kèm `customerAtFault: true` thì `400 MEMORA_FAULT_CUSTOMER_CONFLICT`. `false`: tính lượt, phí theo `customerAtFault`.
+  - Thiếu trường với hai lý do trên: `400 MEMORA_FAULT_CONFIRMATION_REQUIRED`; gửi với lý do khác: `400 MEMORA_FAULT_NOT_APPLICABLE`.
+  - Giới hạn 2 lượt tính theo số lần hụt có tính lượt. Nếu Manager bác lý do ở lần hụt có tính lượt thứ 2 thì không mở giao lại mà chuyển nhận tại Store ngay: response có `pickupFallback: true`.
+  - Cần migration Operations `20261209160000_delivery_attempt_counted` trước khi release.
+- **B2, giữ chỗ khi chưa trả đủ (Đợt B, WP5):** hạn giữ = min(lúc bắt đầu lượt chưa trả + 24 giờ, 15:00 D-1). Đổi ngày khi chưa trả không làm mới mốc 24 giờ; lịch bị nhả rồi đặt lại thì có lượt mới. Email `DELIVERY_HOLD_REMINDER` gửi một lần, 12 giờ trước hạn (không gửi nếu lúc đặt còn dưới 12 giờ; email xác nhận có biến `holdDeadline`). Hết hạn mà chưa trả đủ thì nhả lịch như cũ, đơn vào lại danh sách gọi.
+- **B5, Manager gỡ lịch (WP6):** `POST /admin/fulfillment/orders/:orderId/delivery-unschedule` `{ requestId, reason }`, quyền `DELIVERY_REASSIGN`. Huỷ lịch giao nhà đang hợp lệ (cả khi đang giữ chỗ, chưa có lần giao) thành `CANCELLED_BY_STORE`, gỡ khỏi chuyến DRAFT, thu hồi QR, gửi email mời khách chọn lại miễn phí, giữ credit. Lỗi 409: `DELIVERY_NOT_SCHEDULED`, `DELIVERY_TRIP_RELEASED`, `DELIVERY_UNSCHEDULE_REQUEST_CONFLICT`.
+- **B11, đồng hồ 30 ngày (WP8):** `GET /admin/fulfillment/deliveries/unbooked-overdue` và `POST /admin/fulfillment/deliveries/unbooked-overdue/:orderId/note` `{ requestId, note }` (quyền `DELIVERY_ASSIGN`). Đồng hồ cộng dồn thời gian đơn giao nhà không có lịch hợp lệ kể từ email QC đạt; quá 30 ngày thì gắn cờ và gửi một email cho Manager, lần chạy đầu gửi một email tổng hợp. Cả tính năng nằm sau cờ `OPERATIONS_UNBOOKED_CLOCK_ENABLED` (mặc định tắt). Danh sách gọi 16:30 nay gồm cả đơn bị nhả lịch.
+  - Cần migration Operations `20261209200000_delivery_payment_hold`, `20261209210000_delivery_store_unschedule`, `20261209220000_delivery_booking_clocks`.
+- **C3, hoàn tiền qua PayOS chi hộ (Đợt C, WP10):** hoàn về tài khoản đã thanh toán đơn (đọc từ PayOS), không nhận số tài khoản từ client.
+  - Chọn tài khoản: `GET /orders/:orderId/refund-destinations` (khách, cả guest đã xác minh) và `GET /admin/payments/refund-destinations?orderId=` (`ORDER_MANAGE_OPERATIONS`). Yêu cầu huỷ của khách nhận `refundDestinationTransactionId`; staff tạo refund nhận `refundDestinationTransactionId` + `refundDestinationNote`. Bắt buộc khi đơn có từ 2 tài khoản trả (`400 REFUND_DESTINATION_REQUIRED`).
+  - Manager (`@Roles('MANAGER')` + `ORDER_MANAGE_OPERATIONS`): `GET /admin/payments/:refundTransactionId/payout-preview`, `POST /admin/payments/:refundTransactionId/payouts` `{ requestId, lookupVerificationId? }`, `POST /admin/payments/payouts/:payoutId/refresh`. Mã 409 chính: `PAYOUT_DISABLED`, `PAYOUT_UNRESOLVED`, `ACCOUNT_NAME_MISMATCH`, `PAYOUT_BALANCE_INSUFFICIENT`, `REFUND_EXCEEDS_COLLECTED`; route chuyển tay trả `409 REFUND_PAYOUT_IN_PROGRESS:<status>` khi có lệnh chi đang chạy hoặc đã xong.
+  - Lệnh chi lỗi thì refund quay về luồng chuyển tay. Worker đối soát 2 phút, dừng sau 7 ngày (gắn `attentionReason`).
+  - Cờ `COMMERCE_PAYOS_PAYOUT_ENABLED` mặc định tắt; cần `PAYOS_PAYOUT_CLIENT_ID`, `PAYOS_PAYOUT_API_KEY`, `PAYOS_PAYOUT_CHECKSUM_KEY` (tuỳ chọn Casso hoặc VietQR để tra cứu tên). Cần migration Commerce `20261209150000_ordering_refund_payouts`.
+
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Final QC cho nhẫn FP/SW (release `main@42c96a3`, kế hoạch `docs/plans/active/final-qc-fp-sw.md`)
 
 - **Phạm vi:** Final QC, REWORK, REMAKE và SCRAP nhận nhẫn NONE, FP và SW của đơn PICKUP lẫn DELIVERY. Mỗi nhẫn xét theo loại của nó. Đơn lên `READY_FOR_HANDOVER` khi mọi nhẫn hiện hành đã PASS. Phục hồi sau sự cố bàn giao giữ nguyên.
 - **PRODU-023 `POST /admin/production/attempts/:attemptId/qc`:** thêm `checklist.engraving` (boolean).
@@ -1223,7 +1276,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 
 **Lỗi luồng chính đang sửa (09/12):**
 
-- **Đơn có nhẫn FP/SW không ghi được Final QC: đã sửa trên `dev`, chưa release.** Operations `getLockedOrder` chỉ nhận đơn All-NONE, nên đơn FP/SW không lên `READY_FOR_HANDOVER` và không bàn giao được. Bước nhận tại Store và hoàn tất đơn đã mở cho FP/SW từ ngày 05–06/12, nhưng bỏ sót Final QC.
+- **Đơn có nhẫn FP/SW không ghi được Final QC: đã sửa, release `main@42c96a3`.** Operations `getLockedOrder` chỉ nhận đơn All-NONE, nên đơn FP/SW không lên `READY_FOR_HANDOVER` và không bàn giao được. Bước nhận tại Store và hoàn tất đơn đã mở cho FP/SW từ ngày 05–06/12, nhưng bỏ sót Final QC.
   - Bản sửa: mục kiểm `engraving`; lỗi khắc chỉ làm mới, khắc lại từ artwork đã khoá; cho phép huỷ nhẫn FP/SW; mở đường FAIL cho cả đơn giao hàng; đơn có cả nhẫn NONE lẫn FP/SW thì xét từng nhẫn. Hợp đồng: mục "Final QC cho nhẫn FP/SW" ở phần thay đổi ngày 09/12 (khuya).
   - Kế hoạch: `docs/plans/active/final-qc-fp-sw.md`.
   - Còn lại: QC claim chưa kiểm khắc; chưa chạy E2E với DB.

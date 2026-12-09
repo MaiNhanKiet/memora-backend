@@ -447,12 +447,19 @@ export interface ResumeClaimSlaRequest {
   milestone: string;
 }
 
+export interface HolidayDeliveryImpact {
+  affectedDeliveryCount: number;
+  affectedOrderIds: string[];
+}
+
 export interface BusinessHoliday {
   id: string;
   date: string;
   name: string;
   createdByUserId: string;
   createdAt: string;
+  /** Only in the CreateBusinessHoliday response (B4/B5): home deliveries already SCHEDULED on that date. */
+  deliveryImpact?: HolidayDeliveryImpact;
 }
 
 export interface ListBusinessHolidaysRequest {

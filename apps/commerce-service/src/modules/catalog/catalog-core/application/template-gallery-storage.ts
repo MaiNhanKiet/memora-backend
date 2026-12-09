@@ -21,4 +21,10 @@ export interface TemplateGalleryStorage {
   }): Promise<string>;
   /** HEAD of the object; undefined when it does not exist. */
   headObject(key: string): Promise<GalleryObjectInfo | undefined>;
+  /** Bytes `start`..`endInclusive` of the object (HTTP Range); used to read a GLB header and JSON chunk. */
+  readRange(
+    key: string,
+    start: number,
+    endInclusive: number,
+  ): Promise<Uint8Array>;
 }

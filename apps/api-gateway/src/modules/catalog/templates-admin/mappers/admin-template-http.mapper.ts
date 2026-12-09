@@ -1,5 +1,9 @@
 import type {
+  ApplyPendingTemplateGlbRequest,
   ArchiveTemplateRequest,
+  CreateTemplateGlbUploadUrlRequest,
+  RegisterTemplateGlbRequest,
+  VerifiedActor,
   CreateTemplateGalleryUploadUrlsRequest,
   CreateTemplateRequest,
   PublishTemplateRequest,
@@ -7,6 +11,10 @@ import type {
   UpdateTemplateRequest,
 } from '@app/contracts';
 import type {
+  ApplyPendingGlbBodyDto,
+  CreateGlbUploadBodyDto,
+  GlbSlotMappingInputDto,
+  RegisterTemplateGlbBodyDto,
   CreateGalleryUploadUrlsBodyDto,
   CreateTemplateBodyDto,
   ReplaceTemplateGalleryBodyDto,
@@ -38,7 +46,6 @@ export function toUpdateTemplateGrpcRequest(
     templateId,
     name: body.name,
     description: body.description,
-    glbAssetKey: body.glbAssetKey,
     stoneLayout: body.stoneLayout,
     designSupportedPersonalizationPackages:
       body.designSupportedPersonalizationPackages,
@@ -82,6 +89,49 @@ export function toReplaceGalleryGrpcRequest(
       sortOrder: image.sortOrder,
       isPrimary: image.isPrimary,
     })),
+  };
+}
+
+export function toGlbUploadUrlGrpcRequest(
+  actor: VerifiedActor,
+  templateId: string,
+  body: CreateGlbUploadBodyDto,
+): CreateTemplateGlbUploadUrlRequest {
+  return { actor, templateId, sizeBytes: body.sizeBytes };
+}
+
+function toGlbMapping(mapping: readonly GlbSlotMappingInputDto[] = []) {
+  return mapping.map((pair) => ({
+    slotId: pair.slotId,
+    nodeName: pair.nodeName,
+  }));
+}
+
+export function toRegisterGlbGrpcRequest(
+  actor: VerifiedActor,
+  templateId: string,
+  body: RegisterTemplateGlbBodyDto,
+): RegisterTemplateGlbRequest {
+  return {
+    actor,
+    templateId,
+    assetKey: body.assetKey,
+    mapping: toGlbMapping(body.mapping),
+  };
+}
+
+export function toApplyPendingGlbGrpcRequest(
+  actor: VerifiedActor,
+  templateId: string,
+  body: ApplyPendingGlbBodyDto,
+): ApplyPendingTemplateGlbRequest {
+  return {
+    actor,
+    templateId,
+    ...(body.expectedRevision
+      ? { expectedRevision: body.expectedRevision }
+      : {}),
+    mapping: toGlbMapping(body.mapping),
   };
 }
 

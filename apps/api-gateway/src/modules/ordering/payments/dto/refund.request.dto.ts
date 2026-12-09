@@ -6,6 +6,8 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
+  ValidateIf,
 } from 'class-validator';
 
 export class CreateRefundRequestBodyDto {
@@ -33,6 +35,29 @@ export class CreateRefundRequestBodyDto {
   @IsOptional()
   @IsUUID()
   claimId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'C3: succeeded PayOS payment of the order whose payer receives the refund (GET /admin/payments/refund-destinations). Required when the order was paid from 2+ accounts and automatic payouts are on; auto-selected with one account.',
+  })
+  @IsOptional()
+  @IsUUID()
+  refundDestinationTransactionId?: string;
+
+  @ApiPropertyOptional({
+    maxLength: 500,
+    description:
+      'C3: how the customer confirmed the destination (call, chat, at the counter). Required with refundDestinationTransactionId.',
+  })
+  @ValidateIf(
+    (body: CreateRefundRequestBodyDto) =>
+      body.refundDestinationTransactionId !== undefined,
+  )
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  refundDestinationNote?: string;
 }
 
 export class CreateRefundResponseDto {

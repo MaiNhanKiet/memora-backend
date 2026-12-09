@@ -65,6 +65,14 @@ export function requireUserId(value: string | undefined): string {
   return userId;
 }
 
+export function requireCustomerIdentityId(value: string | undefined): string {
+  const id = requireText(value, 'Customer identity id', 36);
+  if (!USER_ID_PATTERN.test(id)) {
+    throw new BadRequestException('Customer identity id is invalid');
+  }
+  return id.toLowerCase();
+}
+
 export function requireRoleCode(value: string | undefined): string {
   return requireText(value, 'Role code', MAX_CODE_LENGTH);
 }

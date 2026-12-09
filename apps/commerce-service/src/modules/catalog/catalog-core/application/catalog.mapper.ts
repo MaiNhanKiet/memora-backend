@@ -39,6 +39,11 @@ export function resolveGlbUrl(
   return `${normalizedBase}/${cleanKey}`;
 }
 
+/** Client-facing mapping version of a template: stored integer as "<n>.0" ("1.0" before any GLB upload). */
+export function formatMappingVersion(mappingVersion?: number): string {
+  return `${mappingVersion ?? 1}.0`;
+}
+
 export function sortGallery(
   images: readonly GalleryImageRecord[],
 ): GalleryImageRecord[] {
@@ -84,7 +89,7 @@ export function toTemplateResponse(
     engraveSurfaceType: 'INNER_FLAT',
     model3dAssetKey: entity.glbAssetKey,
     glbUrl: resolveGlbUrl(entity.glbAssetKey, cdnBaseUrl),
-    mappingVersion: '1.0',
+    mappingVersion: formatMappingVersion(entity.mappingVersion),
     defaultMaterialId: '',
     status: entity.status,
     createdAt: entity.createdAt.toISOString(),

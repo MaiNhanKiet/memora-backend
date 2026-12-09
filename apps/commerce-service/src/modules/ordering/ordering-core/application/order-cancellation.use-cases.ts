@@ -18,6 +18,7 @@ import type {
   CancelUnclaimedOrderRequest,
   GetOrderCancellationRequest,
   RequestOrderCancellationRequest,
+  ResumeOrderCancellationRequest,
 } from '@app/contracts';
 import {
   OPERATIONS_CANCELLATION_CONTROL,
@@ -25,12 +26,15 @@ import {
   type CancellationDecision,
   type OperationsCancellationControl,
   type OrderCancellationRepository,
+  type PendingCancellation,
 } from './order-cancellation.repository';
 import { isFinalPaymentSatisfied } from './ordering-state';
+import { CANCELLATION_PRODUCTION_LOCKED } from '../domain/pre-lock-cancellation';
 import {
   ORDERING_REPOSITORY,
   type OrderingRepository,
 } from './ordering.repository';
+import { RefundDestinationsUseCases } from './refund-destinations.use-cases';
 
 @Injectable()
 export class OrderCancellationUseCases {
@@ -42,12 +46,14 @@ export class OrderCancellationUseCases {
     @Inject(OPERATIONS_CANCELLATION_CONTROL)
     private readonly operations: OperationsCancellationControl,
     @Inject(ORDERING_REPOSITORY) private readonly orders: OrderingRepository,
+    private readonly refundDestinations: RefundDestinationsUseCases,
   ) {}
 
   async request({
     actor,
     orderId,
     reason: rawReason,
+    refundDestinationTransactionId,
   }: RequestOrderCancellationRequest) {
     const customerIdentityId = requireCustomerIdentity(
       parseVerifiedActor(actor),
@@ -63,12 +69,22 @@ export class OrderCancellationUseCases {
       customerIdentityId,
     );
     if (!order) throw new NotFoundException('Order not found');
-    const snapshot = await this.operations.snapshot(normalizedId);
+    // C3: where the refund goes, chosen by the customer (required with 2+ paying accounts).
+    const refundDestination =
+      await this.refundDestinations.forCancellationRequest(
+        normalizedId,
+        refundDestinationTransactionId,
+      );
+    // C2: an FP/SW order may also be cancelled after P1 and before its Production Lock, so a
+    // missing lock is answered with a pre-lock snapshot; the repository decides the branch.
+    const snapshot = await this.operations.snapshot(normalizedId, true);
     return this.repository.saveRequest(
       normalizedId,
       customerIdentityId,
       reason,
       snapshot,
+      undefined,
+      refundDestination,
     );
   }
 
@@ -167,9 +183,32 @@ export class OrderCancellationUseCases {
     return this.applyDecision(input);
   }
 
+  /**
+   * MF02-CANCEL01: a Manager continues an approved request stuck in PROCESSING (Operations stop
+   * or finish failed) with its stored decision; the original approver, reason and cost are kept
+   * and the resuming Manager is recorded in the request history. Other statuses: 409
+   * CANCELLATION_NOT_RESUMABLE.
+   */
+  async resume(request: ResumeOrderCancellationRequest) {
+    const { userId } = requireUserActor(parseVerifiedActor(request.actor));
+    const { orderId, requestId } = request;
+    if (!isUUID(orderId) || !isUUID(requestId))
+      throw new BadRequestException('Invalid order or request id');
+    const pending = await this.repository.beginResume(
+      orderId.toLowerCase(),
+      requestId.toLowerCase(),
+      userId,
+    );
+    return this.continueDecision(pending);
+  }
+
   private async applyDecision(input: CancellationDecision) {
     const pending = await this.repository.begin(input);
     if ('done' in pending) return pending.done;
+    return this.continueDecision(pending);
+  }
+
+  private async continueDecision(pending: PendingCancellation) {
     // Continue with the stored decision: a takeover by another Manager keeps the approver.
     const stored = pending.input;
 
@@ -179,6 +218,7 @@ export class OrderCancellationUseCases {
         stored.orderId,
         stored.requestId,
         pending.finalConfirmationId,
+        pending.preLock,
       );
     } catch (cause: unknown) {
       this.logger.warn(
@@ -192,8 +232,17 @@ export class OrderCancellationUseCases {
       throw cause;
     }
     if (proof.handoverAlreadyRecorded) {
-      await this.repository.releaseDecision(stored);
+      await this.repository.releaseDecision(
+        stored,
+        'HANDOVER_ALREADY_RECORDED',
+      );
       throw new ConflictException('Order has already been handed over');
+    }
+    if (pending.preLock && proof.preLock !== true) {
+      // C2: the Production Lock was created before Operations could stop the order. Nothing
+      // changed in Operations; the request goes back to REQUESTED so a Manager can reject it.
+      await this.repository.releaseDecision(stored, 'PRODUCTION_LOCKED');
+      throw new ConflictException(CANCELLATION_PRODUCTION_LOCKED);
     }
     try {
       return await this.repository.finish(stored, proof);

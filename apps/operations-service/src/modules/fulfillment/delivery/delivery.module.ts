@@ -22,6 +22,10 @@ import { PrismaDeliveryRepository } from './infrastructure/prisma-delivery.repos
 import { PrismaDeliveryTripRepository } from './infrastructure/prisma-delivery-trip.repository';
 import { DeliveryGrpcController } from './presentation/delivery.grpc.controller';
 import { DeliveryTripGrpcController } from './presentation/delivery-trip.grpc.controller';
+import { BookingClockModule } from '../shared/booking-clock/booking-clock.module';
+import { DELIVERY_UNSCHEDULE } from './application/delivery-unschedule.repository';
+import { UnscheduleDeliveryUseCase } from './application/unschedule-delivery.use-case';
+import { PrismaDeliveryUnscheduleRepository } from './infrastructure/prisma-delivery-unschedule.repository';
 
 @Module({
   imports: [
@@ -30,6 +34,8 @@ import { DeliveryTripGrpcController } from './presentation/delivery-trip.grpc.co
     OrderMilestonesModule,
     IamGrpcModule,
     FinalQcModule,
+    // B11: handover, the switch to Store pickup and a Store unschedule move the 30-day clock.
+    BookingClockModule,
   ],
   controllers: [DeliveryGrpcController, DeliveryTripGrpcController],
   providers: [
@@ -47,6 +53,12 @@ import { DeliveryTripGrpcController } from './presentation/delivery-trip.grpc.co
     {
       provide: DELIVERY_STAFF_AUTHORIZATION,
       useClass: GrpcIamDeliveryStaffAuthorization,
+    },
+    // B5: Manager unschedules a booking whose trip is not released.
+    UnscheduleDeliveryUseCase,
+    {
+      provide: DELIVERY_UNSCHEDULE,
+      useClass: PrismaDeliveryUnscheduleRepository,
     },
   ],
   exports: [DeliveryHandoverUseCases, DELIVERY_QR_OTP],

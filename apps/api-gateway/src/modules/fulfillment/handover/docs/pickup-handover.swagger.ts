@@ -3,6 +3,7 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
+  ApiConsumes,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOperation,
@@ -19,6 +20,7 @@ import {
   PickupSessionSummaryListDto,
   PickupReceiptDto,
   PickupProgressDto,
+  PickupExceptionDto,
 } from '../dto/pickup-handover.dto';
 
 export function ApiDeliveryQrReissue(challenge = false) {
@@ -166,6 +168,63 @@ export function ApiReadPickupStatus() {
     }),
     ApiServiceUnavailableResponse({
       description: 'Operations or Commerce is unavailable',
+    }),
+  );
+}
+
+export function ApiReportPickupException() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiConsumes('application/json', 'multipart/form-data'),
+    ApiOperation({
+      summary:
+        '[MF03-PICKUP01] Report a missing or damaged ring at the Store counter before handover',
+      description:
+        'Needs PICKUP_HANDOVER. Only a PICKUP order in READY_FOR_HANDOVER that has not been handed over. ' +
+        'Send JSON, or multipart/form-data with the same fields plus an optional `file` evidence photo (JPEG, PNG or WebP, up to 3 MB). ' +
+        'In one transaction it cancels the open pickup session and its QR (revokedSessionIds), opens the handover recovery ' +
+        '(one HANDOVER_DAMAGE_EXCEPTION per ring, decided by the Manager in Final QC with PROCEED or REWORK) and records the exception. ' +
+        'The order stays not handed over: Complete Handover and a new QR answer 409 until the recovery closes and the order is READY_FOR_HANDOVER again; ' +
+        'the customer status reads RECOVERY_IN_PROGRESS. A DELIVERY order uses the dispatch exception of its trip instead. ' +
+        'The same requestId with the same data returns the same exception again.',
+    }),
+    ApiSuccessResponse({ type: PickupExceptionDto, status: 201 }),
+    ApiBadRequestResponse({
+      description:
+        'INVALID_PICKUP_EXCEPTION (ids, issueCode, 1-2 unique ringItemIds, note 1-1000) or INVALID_EVIDENCE_PHOTO',
+    }),
+    ApiUnauthorizedResponse({ description: 'Authentication is required' }),
+    ApiForbiddenResponse({ description: 'PICKUP_HANDOVER is required' }),
+    ApiNotFoundResponse({ description: 'Order not found' }),
+    ApiConflictResponse({
+      description:
+        'PICKUP_ORDER_REQUIRED (DELIVERY order), ORDER_NOT_READY_FOR_HANDOVER, ORDER_PICKUP_BLOCKED, ' +
+        'ORDER_CANCELLATION_IN_PROGRESS, HANDOVER_ALREADY_COMPLETED, RING_EXCEPTION_ALREADY_OPEN, RING_NOT_IN_ORDER, ' +
+        'RING_FINAL_QC_NOT_CURRENT, CONFIRMED_RING_VERSIONS_MISSING, REQUEST_ID_IN_USE (same requestId, other data)',
+    }),
+    ApiServiceUnavailableResponse({
+      description: 'Operations, Commerce or object storage is unavailable',
+    }),
+  );
+}
+
+export function ApiReadPickupException() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary:
+        '[MF03-PICKUP01] Read a pickup ring exception and its recovery state',
+      description:
+        'Needs PICKUP_HANDOVER. status is RECOVERY_IN_PROGRESS until Final QC closes the recovery and the order is READY_FOR_HANDOVER again, then RECOVERED. ' +
+        'evidenceUrl is a signed URL valid 5 minutes when a photo was attached.',
+    }),
+    ApiSuccessResponse({ type: PickupExceptionDto, status: 200 }),
+    ApiBadRequestResponse({ description: 'Invalid ids' }),
+    ApiUnauthorizedResponse({ description: 'Authentication is required' }),
+    ApiForbiddenResponse({ description: 'PICKUP_HANDOVER is required' }),
+    ApiNotFoundResponse({
+      description:
+        'PICKUP_EXCEPTION_NOT_FOUND (also when it belongs to another order)',
     }),
   );
 }

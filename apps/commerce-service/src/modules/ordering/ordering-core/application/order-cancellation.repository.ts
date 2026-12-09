@@ -12,13 +12,40 @@ export const OPERATIONS_CANCELLATION_CONTROL = Symbol(
 );
 
 export interface OperationsCancellationControl {
-  snapshot(orderId: string): Promise<CancellationProductionSnapshot>;
+  /**
+   * `allowPreLock` (C2): without an active Production Lock, Operations answers a snapshot with
+   * `preLock: true` instead of a conflict.
+   */
+  snapshot(
+    orderId: string,
+    allowPreLock?: boolean,
+  ): Promise<CancellationProductionSnapshot>;
+  /**
+   * `preLock` (C2): stop an order cancelled before the Production Lock (`finalConfirmationId` is
+   * empty). The answer has `preLock: false` when a lock exists by then.
+   */
   stop(
     orderId: string,
     requestId: string,
     finalConfirmationId: string,
+    preLock?: boolean,
   ): Promise<CancellationProductionSnapshot>;
 }
+
+/** MF02-CANCEL01: only a request in PROCESSING can be resumed. */
+export const CANCELLATION_NOT_RESUMABLE = 'CANCELLATION_NOT_RESUMABLE';
+
+/** An approved decision that still has to stop production and finish. */
+export interface PendingCancellation {
+  finalConfirmationId: string;
+  /** C2: the request was made before the Production Lock (FP/SW after P1). */
+  preLock: boolean;
+  input: CancellationDecision;
+}
+
+/** Why an approved decision went back to REQUESTED. */
+export type ReleasedDecisionReason =
+  'HANDOVER_ALREADY_RECORDED' | 'PRODUCTION_LOCKED';
 
 export interface CancellationDecision {
   readonly orderId: string;
@@ -37,6 +64,8 @@ export interface OrderCancellationRepository {
     reason: string,
     snapshot: CancellationProductionSnapshot,
     unclaimedRequestId?: string,
+    /** C3: source payment whose payer receives the refund. */
+    refundDestinationPaymentId?: string,
   ): Promise<OrderCancellationSummary>;
   /**
    * Owner of the order and whether the Unclaimed Case request `requestId` already exists.
@@ -52,10 +81,16 @@ export interface OrderCancellationRepository {
    */
   begin(
     input: CancellationDecision,
-  ): Promise<
-    | { done: OrderCancellationSummary }
-    | { finalConfirmationId: string; input: CancellationDecision }
-  >;
+  ): Promise<{ done: OrderCancellationSummary } | PendingCancellation>;
+  /**
+   * MF02-CANCEL01: the stored decision of a PROCESSING request (its approver is kept); records
+   * `managerId` and the time in the request history. Other statuses: CANCELLATION_NOT_RESUMABLE.
+   */
+  beginResume(
+    orderId: string,
+    requestId: string,
+    managerId: string,
+  ): Promise<PendingCancellation>;
   read(orderId: string, requestId: string): Promise<OrderCancellationDetail>;
   /** Keeps the last Operations or finish error on the PROCESSING request. */
   recordFailure(input: CancellationDecision, message: string): Promise<void>;
@@ -63,5 +98,8 @@ export interface OrderCancellationRepository {
     input: CancellationDecision,
     proof: CancellationProductionSnapshot,
   ): Promise<OrderCancellationSummary>;
-  releaseDecision(input: CancellationDecision): Promise<void>;
+  releaseDecision(
+    input: CancellationDecision,
+    reason: ReleasedDecisionReason,
+  ): Promise<void>;
 }

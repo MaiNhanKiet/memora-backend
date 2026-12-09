@@ -1,4 +1,10 @@
+/** IAM 403 codes for a user with an active staff role (decision C1); redirected as-is. */
+export const STAFF_GOOGLE_LOGIN_FORBIDDEN = 'STAFF_GOOGLE_LOGIN_FORBIDDEN';
+export const STAFF_GOOGLE_LINK_FORBIDDEN = 'STAFF_GOOGLE_LINK_FORBIDDEN';
+
 const FAILURE_CODE_BY_MESSAGE: Readonly<Record<string, string>> = {
+  [STAFF_GOOGLE_LOGIN_FORBIDDEN]: STAFF_GOOGLE_LOGIN_FORBIDDEN,
+  [STAFF_GOOGLE_LINK_FORBIDDEN]: STAFF_GOOGLE_LINK_FORBIDDEN,
   'This email is already registered. Sign in with your existing account.':
     'email_already_registered',
   'Unable to sign in': 'account_unavailable',

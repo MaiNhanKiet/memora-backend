@@ -997,6 +997,10 @@ export interface CreateRefundRequestMessage {
   staffUserId?: string;
   claimId?: string;
   actor?: VerifiedActor;
+  /** C3: source payment whose payer receives the refund (chosen with the customer). */
+  refundDestinationTransactionId?: string;
+  /** C3: how the customer confirmed the destination; required with a destination. */
+  refundDestinationNote?: string;
 }
 
 export interface GetReturnRefundLimitRequest {
@@ -1294,6 +1298,9 @@ export interface OrderingServiceHandler {
   decideOrderCancellation(
     request: DecideOrderCancellationRequest,
   ): Promise<OrderCancellationSummary>;
+  resumeOrderCancellation(
+    request: ResumeOrderCancellationRequest,
+  ): Promise<OrderCancellationSummary>;
   retryProductionLock(
     request: RetryProductionLockRequest,
   ): Promise<RetryProductionLockResponse>;
@@ -1524,6 +1531,26 @@ export interface CommerceOrderingServiceClient {
     request: ConfirmRefundSettlementRequest,
     metadata?: Metadata,
   ): Observable<RefundSettlementResponse>;
+  listMyRefundDestinations(
+    request: ListRefundDestinationsRequest,
+    metadata?: Metadata,
+  ): Observable<ListRefundDestinationsResponse>;
+  listRefundDestinations(
+    request: ListRefundDestinationsRequest,
+    metadata?: Metadata,
+  ): Observable<ListRefundDestinationsResponse>;
+  previewRefundPayout(
+    request: PreviewRefundPayoutRequest,
+    metadata?: Metadata,
+  ): Observable<RefundPayoutPreview>;
+  createRefundPayout(
+    request: CreateRefundPayoutRequest,
+    metadata?: Metadata,
+  ): Observable<RefundPayoutView>;
+  refreshRefundPayout(
+    request: RefreshRefundPayoutRequest,
+    metadata?: Metadata,
+  ): Observable<RefundPayoutView>;
   getOrderProductionContext(
     request: GetOrderProductionContextRequest,
     metadata?: Metadata,
@@ -1640,6 +1667,10 @@ export interface CommerceOrderingServiceClient {
     request: DecideOrderCancellationRequest,
     metadata?: Metadata,
   ): Observable<OrderCancellationSummary>;
+  resumeOrderCancellation(
+    request: ResumeOrderCancellationRequest,
+    metadata?: Metadata,
+  ): Observable<OrderCancellationSummary>;
   retryProductionLock(
     request: RetryProductionLockRequest,
     metadata?: Metadata,
@@ -1754,6 +1785,8 @@ export interface RequestOrderCancellationRequest {
   actor: VerifiedActor;
   orderId: string;
   reason: string;
+  /** C3: source payment whose payer receives the refund; required with 2+ paying accounts. */
+  refundDestinationTransactionId?: string;
 }
 export interface CancelUnclaimedOrderRequest {
   actor: VerifiedActor;
@@ -1771,6 +1804,12 @@ export interface DecideOrderCancellationRequest {
   reason: string;
   approvedCost?: number;
   costEvidence?: string;
+}
+/** MF02-CANCEL01: continue a PROCESSING request with its stored decision (no new input). */
+export interface ResumeOrderCancellationRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
 }
 export interface RetryProductionLockRequest {
   actor: VerifiedActor;
@@ -1799,6 +1838,8 @@ export interface OrderCancellationDetail {
   suggestedCostCurrency?: string;
   suggestedCostItems?: CancellationSuggestedCostItem[];
   suggestedCostNote?: string;
+  /** Evidence stored with the approved cost. */
+  costEvidence?: string;
 }
 export interface CancellationSuggestedCostItem {
   kind: 'STOCK_LOT' | 'CERTIFIED_GEMSTONE';
@@ -1845,4 +1886,116 @@ export interface OrderCancellationSummary {
   paymentCredit?: number;
   deductionAmount?: number;
   refundAmount?: number;
+}
+
+// C3 (WP10): refunds paid back through PayOS Payout to an account that paid the order.
+export interface ListRefundDestinationsRequest {
+  readonly actor: VerifiedActor;
+  readonly orderId: string;
+}
+export interface RefundDestination {
+  readonly sourceTransactionId: string;
+  readonly paymentStage: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly eligible: boolean;
+  readonly ineligibleReason?: string;
+  readonly bankBin?: string;
+  readonly bankName?: string;
+  readonly accountLast4?: string;
+  readonly payerName?: string;
+  readonly paidAt?: string;
+}
+export interface ListRefundDestinationsResponse {
+  readonly orderId: string;
+  readonly destinations: readonly RefundDestination[];
+  readonly selectionRequired: boolean;
+  readonly defaultSourceTransactionId?: string;
+  readonly collectedAmount: number;
+  readonly refundedAmount: number;
+  readonly refundableAmount: number;
+  readonly currency: string;
+  readonly automaticPayoutEnabled: boolean;
+}
+export interface PreviewRefundPayoutRequest {
+  readonly actor: VerifiedActor;
+  readonly refundTransactionId: string;
+}
+export interface CreateRefundPayoutRequest {
+  readonly actor: VerifiedActor;
+  readonly refundTransactionId: string;
+  readonly requestId: string;
+  readonly lookupVerificationId?: string;
+}
+export interface RefreshRefundPayoutRequest {
+  readonly actor: VerifiedActor;
+  readonly payoutId: string;
+}
+export interface RefundPayoutDestination {
+  readonly sourceTransactionId: string;
+  readonly selection: string;
+  readonly bankBin: string;
+  readonly bankName: string;
+  readonly accountLast4: string;
+  readonly payerName?: string;
+  readonly confirmationNote?: string;
+}
+export interface RefundPayoutLookup {
+  readonly mode: string;
+  readonly provider?: string;
+  readonly verificationId?: string;
+  readonly accountName?: string;
+  readonly nameMatches?: boolean;
+  readonly expiresAt?: string;
+  readonly errorCode?: string;
+}
+export interface RefundPayoutBalance {
+  readonly balance: number;
+  readonly currency: string;
+  readonly sufficient: boolean;
+}
+export interface RefundPayoutFee {
+  readonly estimatedFee?: number;
+  readonly errorCode?: string;
+}
+export interface RefundPayoutView {
+  readonly payoutId: string;
+  readonly refundTransactionId: string;
+  readonly refundStatus: string;
+  readonly sourceTransactionId: string;
+  readonly referenceId: string;
+  readonly providerPayoutId?: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly estimatedFee?: number;
+  readonly toBin: string;
+  readonly accountLast4: string;
+  readonly recipientName?: string;
+  readonly lookupVerified: boolean;
+  readonly status: string;
+  readonly approvalState?: string;
+  readonly errorCode?: string;
+  readonly bankReference?: string;
+  readonly requestedByUserId: string;
+  readonly attentionReason?: string;
+  readonly nextCheckAt?: string;
+  readonly submittedAt?: string;
+  readonly completedAt?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+export interface RefundPayoutPreview {
+  readonly refundTransactionId: string;
+  readonly refundStatus: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly payoutEnabled: boolean;
+  readonly canSubmit: boolean;
+  readonly blockers: readonly string[];
+  readonly refundableAmount: number;
+  readonly destination?: RefundPayoutDestination;
+  readonly lookup: RefundPayoutLookup;
+  readonly balance?: RefundPayoutBalance;
+  readonly fee?: RefundPayoutFee;
+  readonly latestPayout?: RefundPayoutView;
 }
