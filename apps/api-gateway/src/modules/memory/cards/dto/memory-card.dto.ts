@@ -11,6 +11,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
+import { MemoryCardTemplateDto } from '../../templates/dto/memory-template.dto';
 
 export class ListMyCardsQueryDto {
   @ApiPropertyOptional({
@@ -183,6 +184,14 @@ export class MemoryCardSummaryDto {
       'OWNER: thẻ của mình. SHARED: thẻ được chia sẻ, đã gắn vào tài khoản (ownerEmail và ownerCustomerIdentityId để trống).',
   })
   accessRole?: 'OWNER' | 'SHARED';
+
+  @ApiProperty({
+    type: MemoryCardTemplateDto,
+    nullable: true,
+    description:
+      'Template the owner chose (live: Admin edits show at once; still returned when INACTIVE). null: default look.',
+  })
+  template!: MemoryCardTemplateDto | null;
 }
 
 export class ListMyCardsResponseDto {

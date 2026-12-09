@@ -35,6 +35,7 @@ import {
   MEMORY_CARD_REPOSITORY,
   type MemoryCardRepository,
 } from './memory-card.repository';
+import { MemoryCardTemplateReader } from '../../templates/application/memory-card-template.reader';
 
 /**
  * Operations supplies the activation outcome after handover. A legacy event without a known
@@ -62,6 +63,7 @@ export class ListMyCardsUseCase {
   constructor(
     @Inject(MEMORY_CARD_REPOSITORY)
     private readonly cardRepository: MemoryCardRepository,
+    private readonly templateReader: MemoryCardTemplateReader,
   ) {}
 
   async execute(request: ListMyCardsRequest): Promise<ListMyCardsResponse> {
@@ -87,16 +89,20 @@ export class ListMyCardsUseCase {
         );
 
     const now = new Date();
+    const templates = await this.templateReader.forCards(
+      items.map((card) => card.templateId),
+    );
     return {
-      items: items.map((card) =>
-        toMemoryCardSummary(
+      items: items.map((card) => ({
+        ...toMemoryCardSummary(
           card,
           now,
           card.ownerCustomerIdentityId === customerIdentityId
             ? 'OWNER'
             : 'SHARED',
         ),
-      ),
+        template: card.templateId ? templates.get(card.templateId) : undefined,
+      })),
       total,
       page,
       limit,
@@ -113,6 +119,7 @@ export class GetCardDetailUseCase {
     private readonly eligibility: MemoryActivationEligibility,
     @Inject(AR_TARGET_SIGNER)
     private readonly arTargetSigner: ArTargetSigner,
+    private readonly templateReader: MemoryCardTemplateReader,
   ) {}
 
   async execute(
@@ -131,15 +138,16 @@ export class GetCardDetailUseCase {
     }
 
     const isOwner = card.ownerCustomerIdentityId === customerIdentityId;
-    const [activationState, signed] = await Promise.all([
+    const [activationState, signed, template] = await Promise.all([
       activationStateOf(card, this.eligibility),
       withArTarget(
         toMemoryCardDetail(card, isOwner),
         card,
         this.arTargetSigner,
       ),
+      this.templateReader.forCard(card.templateId),
     ]);
-    return { ...signed, activationState };
+    return { ...signed, activationState, template };
   }
 }
 
@@ -152,6 +160,7 @@ export class GetCardByRingItemIdUseCase {
     private readonly eligibility: MemoryActivationEligibility,
     @Inject(AR_TARGET_SIGNER)
     private readonly arTargetSigner: ArTargetSigner,
+    private readonly templateReader: MemoryCardTemplateReader,
   ) {}
 
   async execute(
@@ -171,14 +180,15 @@ export class GetCardByRingItemIdUseCase {
       customerIdentityId && card.ownerCustomerIdentityId === customerIdentityId,
     );
 
-    const [activationState, signed] = await Promise.all([
+    const [activationState, signed, template] = await Promise.all([
       activationStateOf(card, this.eligibility),
       withArTarget(
         toMemoryCardDetail(card, isOwner),
         card,
         this.arTargetSigner,
       ),
+      this.templateReader.forCard(card.templateId),
     ]);
-    return { ...signed, activationState };
+    return { ...signed, activationState, template };
   }
 }

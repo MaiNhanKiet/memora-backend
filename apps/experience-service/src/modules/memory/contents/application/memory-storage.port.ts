@@ -5,6 +5,11 @@ export interface PresignedUploadResult {
   readonly expiresAt: Date;
 }
 
+export interface MemoryObjectHead {
+  /** Content-Type stored with the object; absent when the upload did not set one. */
+  readonly contentType?: string;
+}
+
 export interface MemoryStoragePort {
   presignUploadUrl(
     key: string,
@@ -13,6 +18,8 @@ export interface MemoryStoragePort {
   ): Promise<PresignedUploadResult>;
   presignGetUrl(key: string, expiresInSeconds?: number): Promise<string>;
   checkObjectExists(key: string): Promise<boolean>;
+  /** Metadata of an uploaded object, or undefined when it does not exist. */
+  headObject(key: string): Promise<MemoryObjectHead | undefined>;
   deleteObject(key: string): Promise<void>;
   getBucketName(): string;
 }

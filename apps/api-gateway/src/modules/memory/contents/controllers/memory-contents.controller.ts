@@ -28,6 +28,7 @@ import {
   ApiUpdateCardContentsDocs,
 } from '../docs/memory-contents.swagger';
 import { toUpdateCardContentsGrpcRequest } from '../mappers/memory-contents-http.mapper';
+import { withCardTemplate } from '../../templates/mappers/memory-template-http.mapper';
 
 @ApiTags('Memory Contents')
 @Controller('memory/cards/:cardId')
@@ -46,11 +47,13 @@ export class MemoryContentsController {
     @Headers('x-memory-unlock') unlockToken?: string,
   ) {
     const actor = toVerifiedActor(principal);
-    return this.memoryClient.listCardContents({
-      actor,
-      cardId,
-      unlockToken,
-    });
+    return withCardTemplate(
+      await this.memoryClient.listCardContents({
+        actor,
+        cardId,
+        unlockToken,
+      }),
+    );
   }
 
   @Post('contents/unlock')

@@ -18,6 +18,8 @@ import {
   type MemoryContentInputStatus,
   type MemoryContentType,
 } from '@app/contracts';
+import { IsMemoryLayoutJson } from './memory-layout-json.validator';
+import { MemoryCardTemplateDto } from '../../templates/dto/memory-template.dto';
 
 export class MemoryUnlockDto {
   @ApiProperty({ description: 'Mã PIN của thẻ', example: '1234' })
@@ -84,11 +86,13 @@ export class ContentItemInputDto {
   sortOrder!: number;
 
   @ApiPropertyOptional({
-    description: 'Cấu hình giao diện layout hiển thị dạng JSON',
+    description:
+      'Cấu hình giao diện của mục: chuỗi JSON object, tối đa 8 KB (UTF-8). Sai: 400 MEMORY_LAYOUT_INVALID. Chuỗi rỗng xem như không có.',
     example: '{"theme":"romantic"}',
   })
   @IsOptional()
   @IsString()
+  @IsMemoryLayoutJson({ allowEmpty: true })
   layoutJson?: string;
 
   @ApiPropertyOptional({
@@ -191,6 +195,14 @@ export class ListCardContentsResponseDto {
 
   @ApiProperty({ type: [MemoryContentItemDto] })
   items!: MemoryContentItemDto[];
+
+  @ApiProperty({
+    type: MemoryCardTemplateDto,
+    nullable: true,
+    description:
+      'Template the owner chose (live: Admin edits show at once; still returned when INACTIVE). null: default look.',
+  })
+  template!: MemoryCardTemplateDto | null;
 }
 
 export class UpdateCardContentsResponseDto {

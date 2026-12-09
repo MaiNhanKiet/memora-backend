@@ -18,6 +18,8 @@ export interface MemoryCardRecord {
   readonly pinLockedUntil?: Date;
   readonly pinUpdatedAt?: Date;
   readonly arTargetAssetKey?: string;
+  /** Template chosen by the owner; absent means the default look. */
+  readonly templateId?: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly deletedAt?: Date;
@@ -46,6 +48,19 @@ export type PinVerificationResult =
   | { readonly kind: 'invalid'; readonly failedAttempts: number }
   | { readonly kind: 'locked'; readonly lockedUntil: Date }
   | { readonly kind: 'stale' };
+
+/** Card statuses whose contents and look the owner may still edit. */
+export const EDITABLE_MEMORY_CARD_STATUSES: readonly string[] = [
+  'PENDING',
+  'ACTIVE',
+];
+
+export type SetCardTemplateOutcome =
+  | { readonly kind: 'updated' }
+  | { readonly kind: 'unchanged' }
+  | { readonly kind: 'card_not_found' }
+  | { readonly kind: 'card_not_editable' }
+  | { readonly kind: 'template_unavailable' };
 
 export interface MemoryCardRepository {
   listCardsByOwner(
@@ -98,4 +113,14 @@ export interface MemoryCardRepository {
   applyPinVerification(
     input: PinVerificationInput,
   ): Promise<PinVerificationResult>;
+  /**
+   * Sets (or clears, with null) the template of an owned, editable card. A new template must be
+   * ACTIVE; the card's current template is accepted unchanged whatever its status. Only
+   * template_id changes: updated_at, and so the content revision, stays as it is.
+   */
+  setCardTemplate(
+    cardId: string,
+    ownerCustomerIdentityId: string,
+    templateId: string | null,
+  ): Promise<SetCardTemplateOutcome>;
 }

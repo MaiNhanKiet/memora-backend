@@ -5,6 +5,7 @@ import { NotificationsModule } from '../../platform/notifications/notifications.
 import { MemoryCardsModule } from '../cards/memory-cards.module';
 import { MemoryContentsModule } from '../contents/memory-contents.module';
 import { MemoryPinUnlockModule } from '../shared/pin-unlock/memory-pin-unlock.module';
+import { MemoryTemplatesModule } from '../templates/memory-templates.module';
 import { MEMORY_ACCOUNT_EMAIL } from './application/memory-account-email.port';
 import {
   ClaimInvitationUseCase,
@@ -30,6 +31,7 @@ import { MemoryGrantGrpcController } from './presentation/memory-grant.grpc.cont
     MemoryPinUnlockModule,
     NotificationsModule,
     IamGrpcModule,
+    MemoryTemplatesModule,
   ],
   controllers: [MemoryGrantGrpcController],
   providers: [

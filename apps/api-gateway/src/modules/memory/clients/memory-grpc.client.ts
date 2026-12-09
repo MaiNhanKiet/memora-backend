@@ -11,6 +11,19 @@ import {
   type ClaimInvitationResponse,
   type CreateAccessGrantRequest,
   type CreateAccessGrantResponse,
+  type CreateMemoryTemplateRequest,
+  type DeleteMemoryTemplateRequest,
+  type DeleteMemoryTemplateResponse,
+  type GetMemoryTemplateRequest,
+  type InitiateTemplateMediaUploadRequest,
+  type ListActiveTemplatesRequest,
+  type ListActiveTemplatesResponse,
+  type ListMemoryTemplatesRequest,
+  type ListMemoryTemplatesResponse,
+  type MemoryTemplateItem,
+  type SetCardTemplateRequest,
+  type SetCardTemplateResponse,
+  type UpdateMemoryTemplateRequest,
   type GetCardByRingItemIdRequest,
   type GetCardDetailRequest,
   type GetMemoryBySessionRequest,
@@ -247,6 +260,72 @@ export class MemoryGrpcClient extends DomainGrpcClient implements OnModuleInit {
   ): Promise<GetMemoryBySessionResponse> {
     return this.unary((metadata) =>
       this.memoryService.listSharedCardContents(request, metadata),
+    );
+  }
+
+  // Memory templates (admin catalog)
+  listMemoryTemplates(
+    request: ListMemoryTemplatesRequest,
+  ): Promise<ListMemoryTemplatesResponse> {
+    return this.unary((metadata) =>
+      this.memoryService.listMemoryTemplates(request, metadata),
+    );
+  }
+
+  getMemoryTemplate(
+    request: GetMemoryTemplateRequest,
+  ): Promise<MemoryTemplateItem> {
+    return this.unary((metadata) =>
+      this.memoryService.getMemoryTemplate(request, metadata),
+    );
+  }
+
+  createMemoryTemplate(
+    request: CreateMemoryTemplateRequest,
+  ): Promise<MemoryTemplateItem> {
+    return this.unary((metadata) =>
+      this.memoryService.createMemoryTemplate(request, metadata),
+    );
+  }
+
+  updateMemoryTemplate(
+    request: UpdateMemoryTemplateRequest,
+  ): Promise<MemoryTemplateItem> {
+    return this.unary((metadata) =>
+      this.memoryService.updateMemoryTemplate(request, metadata),
+    );
+  }
+
+  deleteMemoryTemplate(
+    request: DeleteMemoryTemplateRequest,
+  ): Promise<DeleteMemoryTemplateResponse> {
+    return this.unary((metadata) =>
+      this.memoryService.deleteMemoryTemplate(request, metadata),
+    );
+  }
+
+  initiateTemplateMediaUpload(
+    request: InitiateTemplateMediaUploadRequest,
+  ): Promise<InitiateMediaUploadResponse> {
+    return this.unary((metadata) =>
+      this.memoryService.initiateTemplateMediaUpload(request, metadata),
+    );
+  }
+
+  // Memory templates (customer)
+  listActiveTemplates(
+    request: ListActiveTemplatesRequest,
+  ): Promise<ListActiveTemplatesResponse> {
+    return this.unary((metadata) =>
+      this.memoryService.listActiveTemplates(request, metadata),
+    );
+  }
+
+  setCardTemplate(
+    request: SetCardTemplateRequest,
+  ): Promise<SetCardTemplateResponse> {
+    return this.unary((metadata) =>
+      this.memoryService.setCardTemplate(request, metadata),
     );
   }
 }

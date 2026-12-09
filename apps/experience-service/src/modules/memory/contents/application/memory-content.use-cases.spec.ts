@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import {
   MEMORY_CARD_REPOSITORY,
@@ -20,6 +20,7 @@ import {
 } from './memory-content.use-cases';
 import { MEMORY_STORAGE_PORT } from './memory-storage.port';
 import { MEMORY_CONTENT_ELIGIBILITY } from './memory-content-eligibility.port';
+import { MemoryCardTemplateReader } from '../../templates/application/memory-card-template.reader';
 
 describe('MemoryContent UseCases', () => {
   let listCardContentsUseCase: ListCardContentsUseCase;
@@ -29,6 +30,11 @@ describe('MemoryContent UseCases', () => {
   const mockContentRepository = {
     readOwnerContents: jest.fn(),
     replaceContents: jest.fn(),
+    listContentsByCardId: jest.fn(),
+  };
+  const mockTemplateReader = {
+    forCard: jest.fn(),
+    forCards: jest.fn(),
   };
   const mockEligibility = { check: jest.fn() };
 
@@ -46,6 +52,7 @@ describe('MemoryContent UseCases', () => {
       .fn()
       .mockResolvedValue('https://storage.memora.vn/get/signed'),
     checkObjectExists: jest.fn(),
+    headObject: jest.fn(),
     deleteObject: jest.fn(),
     getBucketName: jest.fn().mockReturnValue('memora-memory'),
   };
@@ -87,6 +94,9 @@ describe('MemoryContent UseCases', () => {
     mockStoragePort.checkObjectExists.mockResolvedValue(true);
     jest.clearAllMocks();
     mockEligibility.check.mockResolvedValue(true);
+    mockContentRepository.listContentsByCardId.mockResolvedValue([]);
+    mockStoragePort.headObject.mockResolvedValue({ contentType: 'image/jpeg' });
+    mockTemplateReader.forCard.mockResolvedValue(undefined);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -102,6 +112,7 @@ describe('MemoryContent UseCases', () => {
         { provide: MEMORY_CONTENT_ELIGIBILITY, useValue: mockEligibility },
         { provide: PinHasher, useValue: mockPinHasher },
         MemoryPinUnlock,
+        { provide: MemoryCardTemplateReader, useValue: mockTemplateReader },
         {
           provide: MEMORY_UNLOCK_STORE,
           useValue: { save: jest.fn(), read: jest.fn() },
@@ -135,6 +146,7 @@ describe('MemoryContent UseCases', () => {
 
       expect(res.cardId).toBe(sampleCard.id);
       expect(res.revision).toBe('1710000000000000');
+      expect(res.template).toBeUndefined();
       expect(res.items).toHaveLength(1);
       expect(res.items[0].assetUrl).toBe(
         'https://storage.memora.vn/get/signed',
@@ -262,6 +274,130 @@ describe('MemoryContent UseCases', () => {
       );
     });
 
+    const updateWith = (
+      items: Parameters<UpdateCardContentsUseCase['execute']>[0]['items'],
+    ) =>
+      updateCardContentsUseCase.execute({
+        actor: sampleActor,
+        cardId: sampleCard.id,
+        expectedRevision,
+        items,
+      });
+    const textItem = (sortOrder: number) => ({
+      contentType: 'TEXT' as const,
+      textContent: 'hi',
+      sortOrder,
+    });
+
+    it('rejects more than 50 items with MEMORY_CONTENT_LIMIT_EXCEEDED', async () => {
+      mockCardRepository.findById.mockResolvedValue(sampleCard);
+      mockContentRepository.replaceContents.mockResolvedValue({
+        revision: '1',
+        items: [],
+      });
+
+      const fifty = Array.from({ length: 50 }, (_, i) => textItem(i));
+      await expect(updateWith(fifty)).resolves.toMatchObject({
+        success: true,
+      });
+      await expect(updateWith([...fifty, textItem(50)])).rejects.toThrow(
+        new BadRequestException('MEMORY_CONTENT_LIMIT_EXCEEDED'),
+      );
+      expect(mockContentRepository.replaceContents).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['not JSON', '{theme'],
+      ['an array', '["a"]'],
+      ['a scalar', '42'],
+      ['null', 'null'],
+      ['over 8 KB', JSON.stringify({ text: 'ắ'.repeat(3000) })],
+    ])(
+      'rejects a layoutJson that is %s with 400 MEMORY_LAYOUT_INVALID',
+      async (_label, layoutJson) => {
+        mockCardRepository.findById.mockResolvedValue(sampleCard);
+        await expect(
+          updateWith([{ ...textItem(0), layoutJson }]),
+        ).rejects.toThrow(new BadRequestException('MEMORY_LAYOUT_INVALID'));
+        expect(mockContentRepository.replaceContents).not.toHaveBeenCalled();
+      },
+    );
+
+    it('accepts a JSON object layout and an empty layout string', async () => {
+      mockCardRepository.findById.mockResolvedValue(sampleCard);
+      mockContentRepository.replaceContents.mockResolvedValue({
+        revision: '1',
+        items: [],
+      });
+      await updateWith([
+        { ...textItem(0), layoutJson: '{"theme":"romantic"}' },
+        { ...textItem(1), layoutJson: '' },
+      ]);
+      expect(mockContentRepository.replaceContents).toHaveBeenCalled();
+    });
+
+    it('rejects a new IMAGE item whose upload is a video (MEMORY_MEDIA_TYPE_MISMATCH)', async () => {
+      mockCardRepository.findById.mockResolvedValue(sampleCard);
+      mockStoragePort.headObject.mockResolvedValue({
+        contentType: 'video/mp4',
+      });
+
+      await expect(
+        updateWith([
+          {
+            contentType: 'IMAGE',
+            assetKey: `memories/${sampleCard.id}/clip.mp4`,
+            sortOrder: 0,
+          },
+        ]),
+      ).rejects.toThrow(new BadRequestException('MEMORY_MEDIA_TYPE_MISMATCH'));
+      expect(mockContentRepository.replaceContents).not.toHaveBeenCalled();
+    });
+
+    it('rejects a new media item whose object was not uploaded', async () => {
+      mockCardRepository.findById.mockResolvedValue(sampleCard);
+      mockStoragePort.headObject.mockResolvedValue(undefined);
+
+      await expect(
+        updateWith([
+          {
+            contentType: 'AUDIO',
+            assetKey: `memories/${sampleCard.id}/voice.m4a`,
+            sortOrder: 0,
+          },
+        ]),
+      ).rejects.toThrow('Media asset has not been uploaded');
+    });
+
+    it('does not recheck the MIME type of an item that keeps its stored asset', async () => {
+      mockCardRepository.findById.mockResolvedValue(sampleCard);
+      // Legacy upload stored before the check, with a generic Content-Type.
+      mockContentRepository.listContentsByCardId.mockResolvedValue([
+        sampleContent,
+      ]);
+      mockStoragePort.headObject.mockResolvedValue({
+        contentType: 'application/octet-stream',
+      });
+      mockContentRepository.replaceContents.mockResolvedValue({
+        revision: '1',
+        items: [sampleContent],
+      });
+
+      await updateWith([
+        {
+          contentType: 'IMAGE',
+          assetKey: sampleContent.assetKey,
+          sortOrder: 0,
+        },
+      ]);
+
+      expect(mockStoragePort.headObject).not.toHaveBeenCalled();
+      expect(mockStoragePort.checkObjectExists).toHaveBeenCalledWith(
+        sampleContent.assetKey,
+      );
+      expect(mockContentRepository.replaceContents).toHaveBeenCalled();
+    });
+
     it('should throw ForbiddenException if caller is not card owner', async () => {
       mockCardRepository.findById.mockResolvedValue({
         ...sampleCard,
@@ -294,6 +430,30 @@ describe('MemoryContent UseCases', () => {
       expect(res.uploadUrl).toBe('https://storage.memora.vn/upload/signed');
       expect(res.assetKey).toContain(`memories/${sampleCard.id}/`);
       expect(res.assetKey).toContain('my_photo_.jpg');
+      expect(mockStoragePort.presignUploadUrl).toHaveBeenCalledWith(
+        expect.any(String),
+        'image/jpeg',
+        900,
+      );
     });
+
+    it.each(['application/pdf', 'image/gif', 'text/html', ''])(
+      'rejects the MIME type %p with 400 MEMORY_MEDIA_TYPE_NOT_ALLOWED',
+      async (contentType) => {
+        mockCardRepository.findById.mockResolvedValue(sampleCard);
+        await expect(
+          initiateMediaUploadUseCase.execute({
+            actor: sampleActor,
+            cardId: sampleCard.id,
+            fileName: 'file.bin',
+            contentType,
+            fileSize: 1024,
+          }),
+        ).rejects.toThrow(
+          new BadRequestException('MEMORY_MEDIA_TYPE_NOT_ALLOWED'),
+        );
+        expect(mockStoragePort.presignUploadUrl).not.toHaveBeenCalled();
+      },
+    );
   });
 });

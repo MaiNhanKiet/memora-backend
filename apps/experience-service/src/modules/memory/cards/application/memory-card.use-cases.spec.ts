@@ -29,6 +29,7 @@ import { AR_TARGET_SIGNER } from './ar-target-signer.port';
 import { MEMORY_PROVISIONING_RING } from './memory-provisioning-ring.port';
 import { MEMORY_PIN_RESET_OTP } from './memory-pin-reset-otp.port';
 import { PinHasher } from './pin-hasher';
+import { MemoryCardTemplateReader } from '../../templates/application/memory-card-template.reader';
 
 describe('MemoryCard UseCases', () => {
   let listMyCardsUseCase: ListMyCardsUseCase;
@@ -56,6 +57,22 @@ describe('MemoryCard UseCases', () => {
     isEligible: jest.fn(),
     getHandoverOwner: jest.fn(),
     getHandoverCompletion: jest.fn(),
+  };
+  const cardTemplate = {
+    id: '99999999-9999-4999-8999-999999999999',
+    code: 'ROMANTIC_ROSE',
+    name: 'Romantic rose',
+    theme: {
+      primaryColor: '#B5546A',
+      backgroundColor: '#FFF6F7',
+      textColor: '#2B2B2B',
+      frameStyle: 'ROUNDED' as const,
+    },
+    backgroundUrl: 'https://storage.memora.vn/bg.webp',
+  };
+  const mockTemplateReader = {
+    forCard: jest.fn(),
+    forCards: jest.fn(),
   };
   const mockResetOtp = { issue: jest.fn(), consume: jest.fn() };
   const mockProvisioningRings = { find: jest.fn() };
@@ -90,6 +107,8 @@ describe('MemoryCard UseCases', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockTemplateReader.forCard.mockResolvedValue(undefined);
+    mockTemplateReader.forCards.mockResolvedValue(new Map());
     mockEligibility.isEligible.mockReset().mockResolvedValue(true);
     mockEligibility.getHandoverCompletion
       .mockReset()
@@ -111,6 +130,7 @@ describe('MemoryCard UseCases', () => {
         { provide: MEMORY_ACTIVATION_ELIGIBILITY, useValue: mockEligibility },
         { provide: MEMORY_PROVISIONING_RING, useValue: mockProvisioningRings },
         { provide: MEMORY_PIN_RESET_OTP, useValue: mockResetOtp },
+        { provide: MemoryCardTemplateReader, useValue: mockTemplateReader },
         {
           provide: AR_TARGET_SIGNER,
           useValue: { sign: jest.fn().mockResolvedValue(undefined) },
@@ -214,11 +234,31 @@ describe('MemoryCard UseCases', () => {
       expect(res.total).toBe(1);
       expect(res.items.length).toBe(1);
       expect(res.items[0].id).toBe(sampleCard.id);
+      expect(res.items[0].template).toBeUndefined();
       expect(mockCardRepository.listCardsByOwner).toHaveBeenCalledWith(
         sampleActor.customerIdentityId,
         0,
         10,
       );
+    });
+
+    it('returns the template of each card that has one', async () => {
+      mockCardRepository.listCardsByOwner.mockResolvedValue({
+        items: [{ ...sampleCard, templateId: cardTemplate.id }, sampleCard],
+        total: 2,
+      });
+      mockTemplateReader.forCards.mockResolvedValue(
+        new Map([[cardTemplate.id, cardTemplate]]),
+      );
+
+      const res = await listMyCardsUseCase.execute({ actor: sampleActor });
+
+      expect(mockTemplateReader.forCards).toHaveBeenCalledWith([
+        cardTemplate.id,
+        undefined,
+      ]);
+      expect(res.items[0].template).toEqual(cardTemplate);
+      expect(res.items[1].template).toBeUndefined();
     });
   });
 
@@ -252,6 +292,22 @@ describe('MemoryCard UseCases', () => {
 
       expect(res.id).toBe(sampleCard.id);
       expect(res.isOwner).toBe(true);
+    });
+
+    it('returns the card template, whatever its catalog status', async () => {
+      mockCardRepository.findById.mockResolvedValue({
+        ...sampleCard,
+        templateId: cardTemplate.id,
+      });
+      mockTemplateReader.forCard.mockResolvedValue(cardTemplate);
+
+      const res = await getCardDetailUseCase.execute({
+        actor: sampleActor,
+        cardId: sampleCard.id,
+      });
+
+      expect(mockTemplateReader.forCard).toHaveBeenCalledWith(cardTemplate.id);
+      expect(res.template).toEqual(cardTemplate);
     });
 
     it('should throw NotFoundException if card does not exist', async () => {

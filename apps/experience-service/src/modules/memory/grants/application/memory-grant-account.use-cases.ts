@@ -49,6 +49,7 @@ import {
   hashInvitationToken,
   INVITATION_ERRORS,
 } from './memory-grant.use-cases';
+import { MemoryCardTemplateReader } from '../../templates/application/memory-card-template.reader';
 
 export const INVITATION_EMAIL_MISMATCH = 'INVITATION_EMAIL_MISMATCH';
 export const INVITATION_ALREADY_CLAIMED = 'INVITATION_ALREADY_CLAIMED';
@@ -177,6 +178,7 @@ export class SharedCardAccessUseCase {
     private readonly unlock: MemoryPinUnlock,
     @Inject(AR_TARGET_SIGNER)
     private readonly arTargetSigner: ArTargetSigner,
+    private readonly templateReader: MemoryCardTemplateReader,
   ) {}
 
   async unlockContents(request: UnlockSharedCardContentsRequest) {
@@ -203,12 +205,12 @@ export class SharedCardAccessUseCase {
     const rawContents = await this.contentRepository.listContentsByCardId(
       card.id,
     );
-    const items = await mapContentsWithPresignedUrls(
-      rawContents,
-      this.storagePort,
-    );
+    const [items, template] = await Promise.all([
+      mapContentsWithPresignedUrls(rawContents, this.storagePort),
+      this.templateReader.forCard(card.templateId),
+    ]);
     return withArTarget<GetMemoryBySessionResponse>(
-      { cardId: card.id, status: card.status, items },
+      { cardId: card.id, status: card.status, items, template },
       card,
       this.arTargetSigner,
     );
