@@ -409,7 +409,8 @@ describe('CreateOrderUseCase', () => {
           totalAmount: 5000000,
         },
       });
-      const acceptedAt = new Date('2026-12-08T10:00:00Z');
+      // Relative to the real clock: the P1 window (24 hours) must still be open when the test runs.
+      const acceptedAt = new Date(Date.now() - 60 * 60 * 1000);
       mockRepository.findOrderById.mockResolvedValue({
         id: 'order-3',
         status: 'AWAITING_P1',
@@ -440,7 +441,9 @@ describe('CreateOrderUseCase', () => {
         stage: 'DEPOSIT_P1',
         amountDue: 1500000,
         canPay: true,
-        expiresAt: '2026-12-09T10:00:00.000Z',
+        expiresAt: new Date(
+          acceptedAt.getTime() + 24 * 60 * 60 * 1000,
+        ).toISOString(),
       });
     },
   );
