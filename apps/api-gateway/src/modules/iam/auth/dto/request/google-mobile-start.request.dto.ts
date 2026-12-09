@@ -1,5 +1,11 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsString, Matches } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsIn,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 
 export class GoogleMobileStartRequestDto {
   @ApiProperty({
@@ -15,4 +21,15 @@ export class GoogleMobileStartRequestDto {
   @ApiProperty({ enum: ['S256'] })
   @IsIn(['S256'])
   codeChallengeMethod!: 'S256';
+
+  @ApiPropertyOptional({
+    description:
+      'Where the app wants the result, e.g. Linking.createURL("auth"): exp://192.168.1.5:8081/--/auth in Expo Go, memora://auth in the APK. Must match MOBILE_REDIRECT_URIS. The app receives {redirectUri}/{attemptId}?code=... or ?error=.... Omit to use the https App Link (MOBILE_APP_LINK_BASE_URL).',
+    maxLength: 512,
+    example: 'memora://auth',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  redirectUri?: string;
 }

@@ -9,8 +9,9 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { readGoogleMobileAttemptId } from '@app/auth/google-oauth';
 import type { Request, Response } from 'express';
+import { IamGrpcClient } from '../../clients/iam-grpc.client';
 import {
-  mobileAppLinkUrl,
+  mobileResultUrl,
   toMobileFailureCode,
 } from '../mobile/google-mobile-links';
 import {
@@ -23,19 +24,26 @@ import {
 export class GoogleOAuthRedirectFilter implements ExceptionFilter {
   private readonly logger = new Logger(GoogleOAuthRedirectFilter.name);
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly iam: IamGrpcClient,
+  ) {}
 
-  catch(exception: HttpException, host: ArgumentsHost): void {
+  /** Nest does not await filters: every path below answers the request and never throws. */
+  async catch(exception: HttpException, host: ArgumentsHost): Promise<void> {
     const response = host.switchToHttp().getResponse<Response>();
     const status = exception.getStatus();
     this.logger.warn(
       `Google OAuth callback failed status=${status} reason=${oauthFailureReason(exception)}`,
     );
-    const mobileTarget = this.mobileFailureUrl(
+    const mobileTarget = await this.mobileFailureUrl(
       host.switchToHttp().getRequest<Request>(),
       status,
       oauthFailureReason(exception),
     );
+    if (response.headersSent) {
+      return;
+    }
     if (mobileTarget !== undefined) {
       response.setHeader('Cache-Control', 'no-store');
       response.redirect(302, mobileTarget);
@@ -62,22 +70,38 @@ export class GoogleOAuthRedirectFilter implements ExceptionFilter {
     response.redirect(302, location);
   }
 
-  /** Only a verified mobile state (set by the OAuth guard) reaches the app. */
-  private mobileFailureUrl(
+  /**
+   * Only a verified mobile state (set by the OAuth guard) reaches the app, at the target the
+   * attempt chose at start (read back from IAM) or the App Link base.
+   */
+  private async mobileFailureUrl(
     request: Request,
     status: number,
     reason: string,
-  ): string | undefined {
+  ): Promise<string | undefined> {
     const attemptId = readGoogleMobileAttemptId(request);
-    const base = this.config.get<string | undefined>(
-      'apiGateway.mobileAppLinkBaseUrl',
-    );
-    if (attemptId === undefined || typeof base !== 'string' || base === '') {
+    if (attemptId === undefined) {
       return undefined;
     }
+    let attemptRedirectUri: string | undefined;
     try {
-      return mobileAppLinkUrl(base, attemptId, {
-        error: toMobileFailureCode(resolveAuthFailureCode(status, reason)),
+      attemptRedirectUri = (await this.iam.googleMobileAttempt(attemptId))
+        .redirectUri;
+    } catch {
+      attemptRedirectUri = undefined;
+    }
+    try {
+      return mobileResultUrl({
+        attemptId,
+        attemptRedirectUri,
+        base: this.config.get<string | undefined>(
+          'apiGateway.mobileAppLinkBaseUrl',
+        ),
+        allowlist:
+          this.config.get<string[]>('apiGateway.mobileRedirectUris') ?? [],
+        params: {
+          error: toMobileFailureCode(resolveAuthFailureCode(status, reason)),
+        },
       });
     } catch {
       return undefined;

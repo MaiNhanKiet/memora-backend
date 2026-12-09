@@ -1,6 +1,6 @@
 # Checklist API theo main flow (MF01–MF04)
 
-Cập nhật 09/12/2026 (khuya). Đối chiếu route thật trong Gateway và Swagger (331 thao tác) ở `main@7054628`, bản release khuya 09/12/2026: kiểm tồn kho trước Production Lock và route thử lại Lock R54 ([kế hoạch](../plans/active/lock-stock-check.md)). Bản tối `main@343bad6` (330 thao tác): vòng sửa thiết kế V1/V2 và tạm tắt tiền mặt ([kế hoạch](../plans/archive/design-review-v1-v2.md)). Bản release chiều cùng ngày `main@88581ee` (329 thao tác) đã thêm 8 API quản trị sản xuất PRODU, kiểm tra tồn kho và đổi chất liệu trong giỏ ([kế hoạch](../plans/archive/cart-stock-check.md)), đơn không đến nhận và SLA hậu mãi ([lộ trình](../plans/active/remaining-work-roadmap.md)), phản hồi FE 09/12 ([kế hoạch](../plans/archive/fe-handoff-open-1209.md)). Mốc trước: 08/12/2026, 312 thao tác ở `main@efb684c`.
+Cập nhật 09/12/2026 (cuối ngày). Đối chiếu route thật trong Gateway và Swagger (331 thao tác) ở `main@4500c7f`, bản release cuối ngày 09/12/2026: cache API đọc catalog trên Redis riêng `memora-redis-cache`, không đổi hợp đồng API ([kế hoạch](../plans/active/catalog-read-cache.md)). Bản khuya `main@7054628` (331 thao tác): kiểm tồn kho trước Production Lock và route thử lại Lock R54 ([kế hoạch](../plans/active/lock-stock-check.md)). Bản tối `main@343bad6` (330 thao tác): vòng sửa thiết kế V1/V2 và tạm tắt tiền mặt ([kế hoạch](../plans/archive/design-review-v1-v2.md)). Bản release chiều cùng ngày `main@88581ee` (329 thao tác) đã thêm 8 API quản trị sản xuất PRODU, kiểm tra tồn kho và đổi chất liệu trong giỏ ([kế hoạch](../plans/archive/cart-stock-check.md)), đơn không đến nhận và SLA hậu mãi ([lộ trình](../plans/active/remaining-work-roadmap.md)), phản hồi FE 09/12 ([kế hoạch](../plans/archive/fe-handoff-open-1209.md)). Mốc trước: 08/12/2026, 312 thao tác ở `main@efb684c`.
 
 Nguồn: [MF01](../requirements/MF01.md) · [MF02](../requirements/MF02.md) · [MF03](../requirements/MF03.md) · [MF04](../requirements/MF04.md) (mục 4.2 và 8.4), [BM04 Review 2](../requirements/MEMORA_BM04_Review2_Commitment.md) (F-01..F-13), [BM04 74 bảng](../../db/MEMORA_BM04_PostgreSQL_74_tables.sql), các plan trong [docs/plans](../plans/).
 
@@ -43,7 +43,7 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | Hỗ trợ chung | 19 | 19 | 0 | 0 |
 | Route bổ sung chưa có mã API | 54 | 54 | 0 | 0 |
 
-Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@7054628`; chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Dòng ❌ duy nhất còn lại là lưu ảnh nhận diện AR cho soundwave (MF03-BR36); dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
+Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@4500c7f`; chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Dòng ❌ duy nhất còn lại là lưu ảnh nhận diện AR cho soundwave (MF03-BR36); dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
 
 ## Quyết định đã chốt với FE (04/12/2026)
 
@@ -694,7 +694,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 | R47 | GET `/admin/inventory/allocations` | Đọc allocation theo `orderId`/`ringItemId`/`status`, kèm `expiresAt` | `INVENTORY_ALLOCATE` | FE_RES F | ✅ dev |
 | R48 | GET `/catalog/collections` | Danh sách bộ sưu tập đang có biến thể bán (Aurelia, Roseraie…) | Public | MOB-CAT-02 | ✅ dev |
 | R49 | GET `/catalog/collections/:code` | Mẫu và `variantIds` đang bán của một bộ sưu tập; mã không tồn tại 404 | Public | MOB-CAT-02 | ✅ dev |
-| R50 | POST `/auth/google/mobile/start` | Bắt đầu đăng nhập Google trên Android (PKCE S256), trả `attemptId`, `authorizationUrl` | Public | AUTH-01 | ✅ dev |
+| R50 | POST `/auth/google/mobile/start` | Bắt đầu đăng nhập Google trên Android (PKCE S256), nhận `redirectUri` tùy chọn (`exp://…` cho Expo Go, `memora://auth` cho APK), trả `attemptId`, `authorizationUrl` | Public | AUTH-01 | ✅ dev |
 | R51 | POST `/auth/google/mobile/exchange` | Đổi mã một lần từ App Link + `codeVerifier` lấy phiên | Public | AUTH-01 | ✅ dev |
 | R52 | GET `/admin/fulfillment/handover-sessions?orderId=` | Staff tra các phiên QR bàn giao của đơn (trạng thái, hạn, `replaceable`), không trả mã QR | `PICKUP_HANDOVER` | MF03-03 | ✅ dev |
 | R53 | GET `/fulfillment/delivery-trips/:tripId/dispatch-manifest` | Store xem kiện của chuyến kèm nhẫn trong kiện (mẫu, chất liệu, cỡ) để báo thiếu/hỏng đúng nhẫn; không có dữ liệu khách | `DELIVERY_DISPATCH` | MF03-01 | ✅ dev |
@@ -856,6 +856,22 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
+### Thay đổi ngày 09/12 (cuối ngày) · Cache API đọc catalog (release `main@4500c7f`, kế hoạch `docs/plans/active/catalog-read-cache.md`)
+
+- Không đổi route, request hay response (vẫn 331 thao tác).
+- 11 GET catalog công khai đọc qua cache Redis riêng `memora-redis-cache`, TTL 10 phút:
+  - `/catalog/templates`, `/catalog/templates/:templateId`
+  - `.../3d-assets`, `.../configuration-options`, `.../variants`, `.../gemstone-slots`
+  - `/catalog/materials`, `/catalog/gemstone-options`, `/catalog/resize-policies`
+  - `/catalog/collections`, `/catalog/collections/:code`
+- `inStock` vẫn tính mới mỗi lần gọi.
+- Admin sửa catalog qua API thì lần đọc sau thấy ngay. Áp dụng cho mẫu, gallery, chất liệu, biến thể, đá, tương thích và chính sách nới cỡ.
+- Sửa thẳng bằng SQL trên DB thì phải chờ tối đa 10 phút mới thấy.
+- Cache lỗi thì Commerce đọc thẳng DB, API không trả lỗi.
+- Cấu hình server cùng ngày:
+  - `shareUrl` của link chia sẻ thiết kế dùng `https://memora.style/design/shared?code=…`. Trước đó mặc định là `https://memora.vn`.
+  - URL ký của file cá nhân hoá (Operations) dùng `https://storage.memora.style`. Trước đó là `assets.memora.style`, domain này không có DNS.
+
 ### Thay đổi hợp đồng ngày 09/12 (khuya) · Kiểm tồn kho trước Production Lock (release `main@7054628`, kế hoạch `docs/plans/active/lock-stock-check.md`)
 
 - Trước khi tạo Lock (All-NONE sau P1, FP/SW sau P2 hoặc sau xác nhận), Commerce kiểm phôi và đá thường: lô trong kho trừ nhu cầu các đơn đã Lock chưa phân bổ vật tư (không tính đơn chưa trả tiền). Thiếu thì chưa Lock, đơn giữ trạng thái.
@@ -890,7 +906,13 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `POST /catalog/configurations/validate` (CATAL-021): trả `201` cho cả hợp lệ và không hợp lệ, quyết định bằng `data.isValid`; Swagger đã sửa (trước ghi `200`/`422`).
 - Bộ sưu tập (R48, R49): mã cố định `AURELIA`, `ROSERAIE`, `NOCTURNE`, `LUMIERE`; "đang bán" = biến thể, mẫu, chất liệu đều `ACTIVE`. Manager gán qua `PATCH /admin/catalog/variants/:variantId` với `collectionCodes` (mảng rỗng để xóa); biến thể trả `collectionCodes`.
 - Ảnh và wavecode (PERSO-032/037, crop, accept, style, segment): đồng ý không còn `ACCEPTED` hoặc nguồn không còn gắn nhẫn thì `409` với `message: "CONSENT_REVOKED"`, không ký URL.
-- Đăng nhập Google trên Android (R50, R51): `GET /auth/google?attemptId=` gắn lượt Mobile vào OAuth state; callback Mobile trả `302` về `${MOBILE_APP_LINK_BASE_URL}/auth/{attemptId}?code=` (mã dùng một lần, 60 giây) hoặc `?error=` (`ACCESS_DENIED`, `ACCOUNT_LOCKED`, `EMAIL_LINK_REQUIRED`…). Exchange trả DTO phiên như đăng nhập Web và cookie `memora_refresh`, `memora_csrf`. Lỗi: `503` `message: "MOBILE_LOGIN_UNAVAILABLE"` khi chưa cấu hình App Link, `401` `message: "MOBILE_LOGIN_INVALID"` cho mã/verifier sai, hết hạn, đã dùng. Hiện chưa cấu hình `MOBILE_APP_LINK_BASE_URL` trên server nên các route này trả `503`.
+- Đăng nhập Google trên Android (R50, R51): `GET /auth/google?attemptId=` gắn lượt Mobile vào OAuth state; callback Mobile trả `302` về `${MOBILE_APP_LINK_BASE_URL}/auth/{attemptId}?code=` (mã dùng một lần, 60 giây) hoặc `?error=` (`ACCESS_DENIED`, `ACCOUNT_LOCKED`, `EMAIL_LINK_REQUIRED`…).
+- **Redirect về scheme riêng** (09/12, trên `dev`, kế hoạch `docs/plans/active/mobile-google-redirect-uri.md`):
+  - R50 nhận `redirectUri` tùy chọn. App gửi `Linking.createURL('auth')`: Expo Go cho ra `exp://<IP>:8081/--/auth`, APK cho ra `memora://auth`.
+  - Callback redirect về `{redirectUri}/{attemptId}?code=…` hoặc `?error=…`.
+  - App mở `authorizationUrl` bằng `WebBrowser.openAuthSessionAsync(authorizationUrl, redirectUri)`, rồi gọi R51 với `attemptId`, `code`, `codeVerifier`.
+  - `redirectUri` phải khớp env `MOBILE_REDIRECT_URIS`. Không khớp thì trả `400 MOBILE_REDIRECT_URI_NOT_ALLOWED`.
+  - Không gửi `redirectUri` thì Gateway dùng `MOBILE_APP_LINK_BASE_URL`. Env này cũng không có thì trả `400 MOBILE_REDIRECT_URI_REQUIRED`. Exchange trả DTO phiên như đăng nhập Web và cookie `memora_refresh`, `memora_csrf`. Lỗi: `503` `message: "MOBILE_LOGIN_UNAVAILABLE"` khi chưa cấu hình App Link, `401` `message: "MOBILE_LOGIN_INVALID"` cho mã/verifier sai, hết hạn, đã dùng. Hiện chưa cấu hình `MOBILE_APP_LINK_BASE_URL` trên server nên các route này trả `503`.
 - `GET /auth/google`: luôn gửi `prompt=select_account` (Web và Android), Google luôn hiện màn chọn tài khoản.
 
 ### Thay đổi hợp đồng ngày 08/12 · Review báo giá hậu mãi, vân tay, preview, sửa mẫu (kế hoạch `docs/plans/archive/fe-review-quotes-fingerprint.md`)
@@ -1135,7 +1157,7 @@ Mốc đối chiếu `DuyPQ@ea2993a` và `dev@bba9608`. Các dòng **🟡 DuyPQ*
 
 Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng đơn sau khi xác nhận hoàn tiền, và cả hai nhánh dùng lại/thay đá qua Work Order, QC, bàn giao QR. Triển khai dùng route, RPC và schema hiện có. Hợp đồng mới cần đồng bộ với Web/Mobile khi nghiệm thu staging.
 
-## Còn thiếu hoặc chờ nghiệm thu (09/12, sau release `main@7054628`)
+## Còn thiếu hoặc chờ nghiệm thu (09/12, sau release `main@4500c7f`)
 
 **Chưa có API** (các dòng ❌ trong bảng theo bước):
 
@@ -1147,6 +1169,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - Job tự thử lại Lock cho đơn FP/SW chờ Lock sau xác nhận khi thiếu hàng (hiện chỉ có R54).
 - Hạn mức sửa cho nhẫn NONE: Product chưa chốt.
 - Kế hoạch kiểm thử tự động 80 API Commerce (`docs/plans/active/commerce-80-api-automation-test.md`): chưa duyệt.
+- Link trong email gửi Manager sai đường dẫn. Áp dụng cho email `UNCLAIMED_MANAGER_REVIEW` và email chuyển cấp SLA. Link ghép `/admin/orders/…` vào domain web khách (`EXPERIENCE_NOTIFICATION_WEB_BASE_URL`), mà route này không có trên web lẫn Portal. Cần trỏ sang route Portal.
 
 **FE/Portal cần cập nhật theo release `main@343bad6` và `main@7054628`** (thay đổi phá vỡ, xem các khối "Thay đổi hợp đồng ngày 09/12"):
 
@@ -1167,6 +1190,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - **Preview hình khắc** (PV-01) trên đơn có placement thật.
 - **V1/V2** (release `main@343bad6`): mở/bỏ nháp, rút bản đang chờ, Start Review tranh chấp với khách rút bản, lặp vòng Request Changes, Confirm trước Final Quote, đổi đá thường trong nháp; migration `20261209100000_ring_item_design_revisions` đã chạy trên server.
 - **Kiểm tồn kho trước Lock** (release `main@7054628`): đơn thiếu phôi/đá lúc Lock (All-NONE sau P1, FP/SW sau P2), hai đơn đã trả tranh lô cuối, tự thử lại 30 phút, R54 sau khi nhập kho.
+- **Cache catalog** (release `main@4500c7f`): đã kiểm trên server. Commerce log `Cache Redis connected namespace=catalog db=0`; gọi catalog lặp lại thì `keyspace_hits` tăng. Còn hai việc phải kiểm bằng thao tác thật: admin sửa mẫu hoặc biến thể thì khách thấy ngay; tắt `memora-redis-cache` thì catalog vẫn trả bình thường.
 - **Release chiều 09/12** (`main@88581ee`): luồng PRODU (profile → duyệt → route → kỹ năng → tạo và giao lệnh), tồn kho và đổi chất liệu giỏ, đơn không đến nhận (gia hạn, hủy), job SLA với claim thật, tìm user, R52, R53, đá trên quote.
 
 **Giới hạn đã chấp nhận (09/12):**
@@ -1181,13 +1205,19 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 
 **Đã có API, chờ cấu hình hoặc dữ liệu** (các đợt còn lại ở [lộ trình](../plans/active/remaining-work-roadmap.md): AR soundwave, dữ liệu, nghiệm thu, dọn backlog):
 
-- **Đăng nhập Google trên Android** (R50, R51): cần host App Link và package ID từ Mobile, `assetlinks.json`, rồi điền `MOBILE_APP_LINK_BASE_URL` trong `gateway.env`. Hiện các route trả `503 MOBILE_LOGIN_UNAVAILABLE`.
+- **Đăng nhập Google trên Android** (R50, R51): khi release bản có `redirectUri`, thêm `MOBILE_REDIRECT_URIS=exp://*,memora://auth` vào `gateway.env` trên server. Xoá `exp://*` khi APK đã ổn. Cách App Link https (`MOBILE_APP_LINK_BASE_URL` cùng `assetlinks.json`) vẫn dùng được nhưng không bắt buộc. Hiện các route trả `503 MOBILE_LOGIN_UNAVAILABLE`.
 - **Bộ sưu tập Nocturne, Lumière** (R48, R49): chờ Product gán biến thể qua `PATCH /admin/catalog/variants/:variantId`.
 - **Dữ liệu nghiệm thu Customer Mobile**: kế hoạch ở `docs/plans/active/mobile-acceptance-fixtures.md`, tạo ngay trước buổi nghiệm thu.
 - **Dữ liệu sản xuất** (PRODU): chưa có laser profile, route, kỹ năng thợ trên server; Manager nhập qua các API PRODU trước khi lập lệnh.
 - **Tồn kho**: server đang dùng lô mẫu `[SEED-SAMPLE]` (20 phôi mỗi biến thể, 100 viên mỗi tùy chọn đá thiếu); cần thay bằng số thật. Từ `main@7054628` thiếu lô thì đơn không được Lock, nên số tồn phải đúng trước khi nhận đơn thật. Script rollback ở `server-scripts/stock-seed/`.
 - **Đá và gói trên catalog** (FE CAT-DATA-01): Aurelia chưa gán đá tương thích; `POLISHING_3Y` của Bar / Yellow Gold 18K chưa có giá.
-- **Email Manager**: `OPERATIONS_PICKUP_MANAGER_EMAIL` chưa có trong `operations.env` trên server, nên email case đơn không đến nhận ngày 30 và chuyển cấp SLA cho Manager chưa gửi được.
+- **Email Manager**: `operations.env` trên server đã có dòng `OPERATIONS_PICKUP_MANAGER_EMAIL=` (09/12) nhưng còn trống. Khi trống, email case đơn không đến nhận ngày 30 và email chuyển cấp SLA cho Manager không được gửi. Cần điền hộp thư Manager.
+- **URL localhost trong cấu hình server**: theo cấu hình hiện tại, các URL sau trỏ `http://localhost:5176`:
+  - link trong email thông báo (`EXPERIENCE_NOTIFICATION_WEB_BASE_URL`)
+  - URL sau đăng nhập Google (`FRONTEND_AUTH_SUCCESS_URL`, `FRONTEND_AUTH_FAILURE_URL`)
+  - CORS của Gateway
+
+  Gateway và IAM chạy `NODE_ENV=development`. Cần đổi sang domain thật khi FE chạy production.
 
 ## Ghi chú
 

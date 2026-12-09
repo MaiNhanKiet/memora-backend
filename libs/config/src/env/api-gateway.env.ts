@@ -106,6 +106,7 @@ export interface ApiGatewayEnv {
   AUTH_THROTTLE_DISABLED: boolean;
   API_GATEWAY_WEB_PUBLIC_BASE_URL: string;
   MOBILE_APP_LINK_BASE_URL: string | undefined;
+  MOBILE_REDIRECT_URIS: string[];
 }
 
 // ConfigModule.forRoot() gọi hàm này lúc import AppModule, trước app.listen().
@@ -170,6 +171,7 @@ export function validateApiGatewayEnv(
     MOBILE_APP_LINK_BASE_URL: parseMobileAppLinkBaseUrl(
       source.MOBILE_APP_LINK_BASE_URL,
     ),
+    MOBILE_REDIRECT_URIS: parseMobileRedirectUris(source.MOBILE_REDIRECT_URIS),
   };
 }
 
@@ -210,6 +212,7 @@ export const apiGatewayConfig = registerAs('apiGateway', () => {
     throttleDisabled: env.AUTH_THROTTLE_DISABLED,
     webPublicBaseUrl: env.API_GATEWAY_WEB_PUBLIC_BASE_URL,
     mobileAppLinkBaseUrl: env.MOBILE_APP_LINK_BASE_URL,
+    mobileRedirectUris: env.MOBILE_REDIRECT_URIS,
   };
 });
 
@@ -451,6 +454,45 @@ function parseMobileAppLinkBaseUrl(value: unknown): string | undefined {
     throw invalid;
   }
   return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+}
+
+// Optional allowlist of app redirect targets for the native Google login: custom schemes such as
+// exp:// (Expo Go) or memora://auth (APK). Comma-separated; an entry ending in * matches by prefix,
+// any other entry must match exactly. Unset keeps only the https App Link base.
+const MOBILE_REDIRECT_ENTRY = /^[a-z][a-z0-9+.-]*:\/\/[^\s?#*,]*\*?$/;
+const FORBIDDEN_MOBILE_REDIRECT_SCHEMES = new Set([
+  'http',
+  'javascript',
+  'data',
+  'file',
+  'vbscript',
+]);
+
+function parseMobileRedirectUris(value: unknown): string[] {
+  if (value === undefined || value === null || value === '') {
+    return [];
+  }
+  const invalid = new Error(
+    'Environment validation failed: MOBILE_REDIRECT_URIS must be comma-separated scheme:// URIs (optional trailing * for a prefix), without query, fragment, http or script schemes',
+  );
+  if (typeof value !== 'string') {
+    throw invalid;
+  }
+  const entries = value
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  for (const entry of entries) {
+    const scheme = entry.slice(0, entry.indexOf(':'));
+    if (
+      entry.length > 512 ||
+      !MOBILE_REDIRECT_ENTRY.test(entry) ||
+      FORBIDDEN_MOBILE_REDIRECT_SCHEMES.has(scheme)
+    ) {
+      throw invalid;
+    }
+  }
+  return entries;
 }
 
 const DEFAULT_WEB_PUBLIC_BASE_URL = 'https://memora.vn';

@@ -17,6 +17,9 @@ import { GoogleAuthService } from './google-auth.service';
 export const MOBILE_LOGIN_INVALID_MESSAGE = 'Mobile login is invalid';
 
 const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
+/** scheme://rest without spaces; the Gateway allowlist decides which targets are accepted. */
+const REDIRECT_URI_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^\s?#]*$/i;
+const REDIRECT_URI_MAX_LENGTH = 512;
 
 @Injectable()
 export class GoogleMobileLoginService {
@@ -28,26 +31,53 @@ export class GoogleMobileLoginService {
 
   async startAttempt(
     codeChallenge: string,
+    redirectUri?: string,
   ): Promise<{ attemptId: string; expiresInSeconds: number }> {
     if (!CHALLENGE_PATTERN.test(codeChallenge)) {
       throw new BadRequestException('Invalid code challenge');
     }
+    if (
+      redirectUri !== undefined &&
+      (redirectUri.length > REDIRECT_URI_MAX_LENGTH ||
+        !REDIRECT_URI_PATTERN.test(redirectUri))
+    ) {
+      throw new BadRequestException('Invalid redirect URI');
+    }
     const attemptId = randomBytes(24).toString('base64url');
-    await this.store.saveAttempt(attemptId, codeChallenge);
+    await this.store.saveAttempt(attemptId, {
+      challenge: codeChallenge,
+      ...(redirectUri === undefined ? {} : { redirectUri }),
+    });
     return { attemptId, expiresInSeconds: GOOGLE_MOBILE_ATTEMPT_TTL_SECONDS };
   }
 
-  /** True while the attempt exists, has not expired and has no code yet. */
-  async isAttemptLive(attemptId: string): Promise<boolean> {
+  /**
+   * `live` while the attempt exists, has not expired and has no code yet. The redirect target is
+   * returned whenever the attempt still exists, so a failed callback can reach the app.
+   */
+  async inspectAttempt(
+    attemptId: string,
+  ): Promise<{ live: boolean; redirectUri?: string }> {
     const attempt = await this.store.readAttempt(attemptId);
-    return attempt !== null && attempt.status === 'PENDING';
+    if (attempt === null) {
+      return { live: false };
+    }
+    return {
+      live: attempt.status === 'PENDING',
+      ...(attempt.redirectUri === undefined
+        ? {}
+        : { redirectUri: attempt.redirectUri }),
+    };
   }
 
   /**
    * Runs the Web account rules on the verified Google identity and, only if
    * they pass, stores a single-use code. No session is issued here.
    */
-  async completeLogin(attemptId: string, idToken: string): Promise<string> {
+  async completeLogin(
+    attemptId: string,
+    idToken: string,
+  ): Promise<{ code: string; redirectUri?: string }> {
     const attempt = await this.store.readAttempt(attemptId);
     if (attempt === null || attempt.status !== 'PENDING') {
       throw new UnauthorizedException('Google sign-in state is invalid');
@@ -60,7 +90,12 @@ export class GoogleMobileLoginService {
       createdAtMs: Date.now(),
     });
     await this.store.markCodeIssued(attemptId, attempt);
-    return code;
+    return {
+      code,
+      ...(attempt.redirectUri === undefined
+        ? {}
+        : { redirectUri: attempt.redirectUri }),
+    };
   }
 
   async exchange(
