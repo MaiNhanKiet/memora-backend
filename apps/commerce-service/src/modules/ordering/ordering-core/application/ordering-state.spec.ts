@@ -89,6 +89,7 @@ describe('ordering-state', () => {
         ringItemId: 'ring-2',
         status: 'MANAGER_APPROVED',
         personalizationPackage: 'FINGERPRINT',
+        customerConfirmedAt: new Date('2026-12-09T00:00:00Z'),
       },
     };
 
@@ -105,6 +106,15 @@ describe('ordering-state', () => {
           {
             ...fingerprint,
             version: { ...fingerprint.version, status: 'SUBMITTED' },
+          },
+        ]),
+      ).toThrow(ConflictException);
+      expect(() =>
+        resolveFinalQuoteVersions('DESIGN_IN_PROGRESS', 'prepare', [
+          ready,
+          {
+            ...fingerprint,
+            version: { ...fingerprint.version, customerConfirmedAt: null },
           },
         ]),
       ).toThrow(ConflictException);

@@ -18,15 +18,10 @@ import {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_REASON_LENGTH = 2000;
 
-/** Statuses a change request may start from (a DRAFT is simply edited). */
-const CHANGE_BASE: ReadonlySet<string> = new Set([
-  'READY_FOR_REVIEW',
-  'SUBMITTED',
-  'MANAGER_APPROVED',
-  'CHANGES_REQUESTED',
-]);
-
-/** PERSO-025 (internal): version N+1 for an approved change request (D-P-20). */
+/**
+ * Internal (Operations placement after REQUEST_CHANGES, V1/V2 2026-12-09): version N+1 as a DRAFT
+ * revision. The base is not superseded here; submitting the new version supersedes it.
+ */
 @Injectable()
 export class CreateRingItemVersionFromCurrentUseCase {
   constructor(
@@ -54,14 +49,18 @@ export class CreateRingItemVersionFromCurrentUseCase {
       baseVersionId,
       changeReason,
       ...(createdByUserId === undefined ? {} : { createdByUserId }),
-      isValidBase: (status) => CHANGE_BASE.has(status),
+      ...(request.revisionKind ? { revisionKind: request.revisionKind } : {}),
     });
     switch (outcome.kind) {
       case 'NOT_FOUND':
         throw new NotFoundException('RING_ITEM_VERSION_NOT_FOUND');
       case 'NOT_CURRENT':
         throw new PreconditionFailedException('VERSION_NOT_CURRENT');
-      case 'INVALID_BASE':
+      case 'QUOTA_USED':
+        throw new PreconditionFailedException('DESIGN_EDIT_QUOTA_USED');
+      case 'NOT_ALLOWED':
+      case 'IN_REVIEW':
+      case 'DRAFT_OPEN':
         throw new PreconditionFailedException('INVALID_TRANSITION');
       default:
         this.closeSupersededPayments.afterQuoteChange(outcome.orderId);

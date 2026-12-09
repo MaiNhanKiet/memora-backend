@@ -133,7 +133,10 @@ export class SubmitDesignForReviewUseCase {
   ): Promise<DesignTransitionResponse> {
     const item = await this.support.resolveItem(request);
     requireCurrentVersion(item, request.ringItemVersionId);
-    if (item.versionStatus === 'SUBMITTED') {
+    if (
+      item.versionStatus === 'SUBMITTED' ||
+      item.versionStatus === 'IN_REVIEW'
+    ) {
       return transition(item, item.versionStatus);
     }
     if (item.versionStatus !== 'READY_FOR_REVIEW') {

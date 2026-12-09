@@ -12,6 +12,7 @@ import {
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
   DecideDesignReviewResponseDto,
+  StartDesignReviewResponseDto,
   DesignReviewDetailResponseDto,
   DesignReviewSummaryResponseDto,
 } from '../dto/design-review.dto';
@@ -66,11 +67,33 @@ export function ApiGetDesignReviewDocs() {
   );
 }
 
+export function ApiStartDesignReviewDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PERSO-022A] Start reviewing a design',
+      description: `${AUTH} Moves the version SUBMITTED to IN_REVIEW. From then on the customer can no longer edit or withdraw it. Repeating the call on an IN_REVIEW version returns the current state.`,
+    }),
+    ...common(),
+    ApiBadRequestResponse({
+      description: 'Validation failed: INVALID_REVIEW_ID or INVALID_VERSION_ID',
+    }),
+    ApiNotFoundResponse({ description: 'REVIEW_NOT_FOUND' }),
+    ApiConflictResponse({
+      description:
+        'VERSION_NOT_CURRENT (expectedRingItemVersionId differs or the version is not current) or VERSION_STATUS_CONFLICT (not SUBMITTED or IN_REVIEW)',
+    }),
+    ApiSuccessResponse({
+      type: StartDesignReviewResponseDto,
+      description: 'New version status',
+    }),
+  );
+}
+
 export function ApiDecideDesignReviewDocs() {
   return applyDecorators(
     ApiOperation({
       summary: '[PERSO-022] Approve or request changes on a design',
-      description: `${AUTH} APPROVE moves the version SUBMITTED to MANAGER_APPROVED. REQUEST_CHANGES (notes required, 1..1000 characters) moves it to CHANGES_REQUESTED. The decider is the signed-in user. Repeating the same decision on a version already in that status returns the current state without a second review row. Consent is not re-checked here: a consent cannot be revoked (PERSO-003 CONSENT_LOCKED) while a linked ring item's current version is SUBMITTED or MANAGER_APPROVED, so it cannot change between submission and this decision.`,
+      description: `${AUTH} APPROVE moves the version SUBMITTED or IN_REVIEW to MANAGER_APPROVED (a SUBMITTED version is started automatically). REQUEST_CHANGES (notes required, 1..1000 characters) moves it to CHANGES_REQUESTED. The decider is the signed-in user. Repeating the same decision on a version already in that status returns the current state without a second review row. Consent is not re-checked here: a consent cannot be revoked (PERSO-003 CONSENT_LOCKED) while a linked ring item's current version is SUBMITTED or MANAGER_APPROVED, so it cannot change between submission and this decision.`,
     }),
     ...common(),
     ApiBadRequestResponse({
@@ -80,7 +103,7 @@ export function ApiDecideDesignReviewDocs() {
     ApiNotFoundResponse({ description: 'REVIEW_NOT_FOUND' }),
     ApiConflictResponse({
       description:
-        'VERSION_NOT_CURRENT (expectedRingItemVersionId differs or the version is not current) or VERSION_STATUS_CONFLICT (not SUBMITTED)',
+        'VERSION_NOT_CURRENT (expectedRingItemVersionId differs or the version is not current) or VERSION_STATUS_CONFLICT (not SUBMITTED or IN_REVIEW)',
     }),
     ApiSuccessResponse({
       type: DecideDesignReviewResponseDto,

@@ -43,7 +43,7 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | Hỗ trợ chung | 19 | 19 | 0 | 0 |
 | Route bổ sung chưa có mã API | 53 | 53 | 0 | 0 |
 
-Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@88581ee`; chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Dòng ❌ duy nhất còn lại là lưu ảnh nhận diện AR cho soundwave (MF03-BR36); dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
+Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@88581ee`, trừ V1/V2 và tắt tiền mặt mới có trên `dev` (09/12 tối, 330 thao tác); chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Dòng ❌ duy nhất còn lại là lưu ảnh nhận diện AR cho soundwave (MF03-BR36); dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
 
 ## Quyết định đã chốt với FE (04/12/2026)
 
@@ -281,8 +281,8 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 93 | **ORDER-008**<br>GET `/orders/:orderId/items/:ringItemId`<br>`/versions` | Liệt kê các phiên bản thiết kế của nhẫn | User đã đăng nhập, chỉ dữ liệu của mình | **Đọc:** ordering.orders, ordering.ring_items, ordering.ring_item_versions | Commerce | — | ✅ dev |
-| 94 | **ORDER-009**<br>PATCH `/orders/:orderId/items/:ringItemId`<br>`/versions/current` | Khách sửa thông số phiên bản hiện tại | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** ordering.ring_item_versions<br>**Đọc:** ordering.orders, ordering.ring_items | Commerce | Tắt `memoryEnabled` không huỷ thẻ đã tạo | ✅ dev |
+| 93 | **ORDER-008**<br>GET `/orders/:orderId/items/:ringItemId`<br>`/versions` | Liệt kê các phiên bản thiết kế của nhẫn, kèm `revisionKind`, `submittedAt`, `customerConfirmedAt`, `parentVersionId` và `designEdit` (lượt sửa còn lại, nút Sửa/Bỏ nháp/Confirm) cho nhẫn FP/SW | User đã đăng nhập, chỉ dữ liệu của mình | **Đọc:** ordering.orders, ordering.ring_items, ordering.ring_item_versions | Commerce | — | ✅ dev |
+| 94 | **ORDER-009**<br>PATCH `/orders/:orderId/items/:ringItemId`<br>`/versions/current` | Khách sửa bản nháp hiện tại: cỡ nhẫn, Memory, và (từ 09/12) đá thường cùng slot/nhóm qua `gemstoneSelections`; không đổi viên chứng nhận, số lượng hay vị trí đá | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** ordering.ring_item_versions, ordering.ring_item_version_gemstones<br>**Đọc:** ordering.orders, ordering.ring_items, catalog.template_compatibilities | Commerce | Tắt `memoryEnabled` không huỷ thẻ đã tạo | ✅ dev |
 | 95 | **PERSO-018**<br>POST `/orders/:orderId/items/:ringItemId`<br>`/customer-approvals` | Khách duyệt thiết kế (vị trí khắc và artwork) | CUSTOMER<br>`DESIGN_SUBMIT_OWN` | **Ghi:** personalization.design_reviews<br>**Đọc:** personalization.personalization_placements, personalization.source_bindings | Operations | → Commerce `GetOrderPersonalizationContext`, `ListRingItemVersions`, `ApplyRingItemReviewTransition` | ✅ dev |
 | 96 | **PERSO-019**<br>POST `/orders/:orderId/items/:ringItemId`<br>`/submit-review` | Gửi thiết kế đã duyệt cho Manager xem | CUSTOMER<br>`DESIGN_SUBMIT_OWN` | **Đọc:** personalization.personalization_placements, personalization.design_reviews | Operations | → Commerce `GetOrderPersonalizationContext`, `ListRingItemVersions`, `ApplyRingItemReviewTransition` | ✅ dev |
 
@@ -304,12 +304,13 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | **PERSO-020**<br>GET `/admin/design/reviews` | Manager xem hàng đợi duyệt thiết kế | MANAGER<br>`DESIGN_REVIEW` | **Đọc:** personalization.design_reviews, personalization.personalization_placements, personalization.source_bindings | Operations | → Commerce `GetOrderPersonalizationContext` | ✅ dev |
-| 2 | **PERSO-021**<br>GET `/admin/design/reviews/:reviewId` | Xem chi tiết một yêu cầu duyệt | MANAGER<br>`DESIGN_REVIEW` | **Đọc:** personalization.design_reviews, personalization.personalization_placements, personalization.source_bindings | Operations | → Commerce `GetOrderPersonalizationContext` | ✅ dev |
-| 3 | **PERSO-022**<br>POST `/admin/design/reviews/:reviewId`<br>`/decide` | Manager duyệt hoặc yêu cầu sửa thiết kế (kèm lý do, theo exact version) | MANAGER<br>`DESIGN_REVIEW` | **Ghi:** personalization.design_reviews<br>**Đọc:** personalization.personalization_placements, personalization.source_bindings | Operations | → Commerce `GetOrderPersonalizationContext`, `ApplyRingItemReviewTransition` | ✅ dev |
-| 4 | **PERSO-023**<br>POST `/orders/:orderId/items/:ringItemId`<br>`/change-requests` | Khách gửi yêu cầu sửa thiết kế trước Lock | CUSTOMER<br>`DESIGN_CHANGE_REQUEST_OWN` | **Ghi:** personalization.change_requests<br>**Đọc:** production.design_locks | Operations | → Commerce `GetOrderPersonalizationContext` | ✅ dev |
-| 5 | **PERSO-024**<br>GET `/admin/design/change-requests` | Manager xem yêu cầu sửa | MANAGER<br>`DESIGN_CHANGE_APPROVE` | **Đọc:** personalization.change_requests | Operations | — | ✅ dev |
-| 6 | **PERSO-025**<br>POST `/admin/design/change-requests`<br>`/:changeRequestId/decide` | Manager duyệt yêu cầu sửa (tạo phiên bản mới) hoặc từ chối | MANAGER<br>`DESIGN_CHANGE_APPROVE` | **Ghi:** personalization.change_requests<br>**Đọc:** production.design_locks | Operations | → Commerce `CreateRingItemVersionFromCurrent` | ✅ dev |
+| 1 | **PERSO-020**<br>GET `/admin/design/reviews` | Manager xem hàng đợi duyệt thiết kế: bản hiện hành `SUBMITTED` hoặc `IN_REVIEW`, kèm `versionStatus`, `versionNo`, `revisionKind`; bản khách đã rút không hiện | MANAGER<br>`DESIGN_REVIEW` | **Đọc:** personalization.design_reviews, personalization.personalization_placements, personalization.source_bindings | Operations | → Commerce `GetOrderPersonalizationContext` | ✅ dev |
+| 2 | **PERSO-021**<br>GET `/admin/design/reviews/:reviewId` | Xem chi tiết một yêu cầu duyệt, kèm `versionNo`, `revisionKind` | MANAGER<br>`DESIGN_REVIEW` | **Đọc:** personalization.design_reviews, personalization.personalization_placements, personalization.source_bindings | Operations | → Commerce `GetOrderPersonalizationContext` | ✅ dev |
+| 3 | **PERSO-022**<br>POST `/admin/design/reviews/:reviewId`<br>`/decide` | Manager duyệt hoặc yêu cầu sửa thiết kế (kèm lý do, theo exact version). Nhận bản `SUBMITTED` hoặc `IN_REVIEW`; còn `SUBMITTED` thì tự Start Review trong cùng thao tác | MANAGER<br>`DESIGN_REVIEW` | **Ghi:** personalization.design_reviews, ordering.ring_item_versions<br>**Đọc:** personalization.personalization_placements, personalization.source_bindings | Operations | → Commerce `GetOrderPersonalizationContext`, `ApplyRingItemReviewTransition` (`START_REVIEW`, `APPROVE_REVIEW`, `REQUEST_CHANGES`) | ✅ dev |
+| 4 | **PERSO-022A**<br>POST `/admin/design/reviews/:reviewId`<br>`/start` | Manager bắt đầu review (`SUBMITTED` → `IN_REVIEW`); từ đó khách không sửa hay rút bản được nữa. Lặp lại khi đã `IN_REVIEW` thì trả trạng thái hiện tại | MANAGER<br>`DESIGN_REVIEW` | **Ghi:** ordering.ring_item_versions<br>**Đọc:** personalization.design_reviews, personalization.personalization_placements | Operations | → Commerce `GetOrderPersonalizationContext`, `ApplyRingItemReviewTransition` (`START_REVIEW`) | ✅ dev |
+| 5 | POST `/orders/:orderId/items/:ringItemId`<br>`/versions/draft` (thay PERSO-023) | Khách mở bản sửa: từ bản `SUBMITTED` chưa review hoặc `MANAGER_APPROVED` chưa Confirm thì tốn 1 lượt (`CUSTOMER_EDIT`), bản cũ `SUBMITTED` chuyển `WITHDRAWN` rời hàng đợi; từ `CHANGES_REQUESTED` thì không tốn lượt (`MANAGER_REQUESTED`). Lỗi `409 DESIGN_EDIT_QUOTA_USED`, `DESIGN_IN_REVIEW`, `DESIGN_DRAFT_OPEN`, `DESIGN_EDIT_NOT_ALLOWED`, `VERSION_CHANGED:<id>` | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** ordering.ring_item_versions, ordering.ring_items<br>**Đọc:** ordering.orders | Commerce | — | ✅ dev |
+| 5b | DELETE `/orders/:orderId/items/:ringItemId`<br>`/versions/draft?expectedDraftVersionId=` | Khách bỏ nháp chưa Submit: nháp `DISCARDED`, quay về bản cũ (bản đã rút vào lại hàng đợi), không mất lượt. Lỗi `409 DESIGN_DRAFT_NOT_FOUND`, `VERSION_CHANGED:<id>` | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** ordering.ring_item_versions, ordering.ring_items | Commerce | — | ✅ dev |
+| 6 | POST `/orders/:orderId/items/:ringItemId`<br>`/design-confirmation` (thay PERSO-024/025) | Khách chốt bản `MANAGER_APPROVED` (`expectedVersionId`); bắt buộc trước Final Quote; chốt rồi không sửa nữa; lặp lại idempotent. Lỗi `409 DESIGN_NOT_APPROVED`, `VERSION_CHANGED:<id>` | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** ordering.ring_item_versions | Commerce | — | ✅ dev |
 
 ### MF02-S02/S03 · Đủ điều kiện thiết kế, tạo báo giá cuối
 
@@ -416,7 +417,7 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | **ORDER-016**<br>POST `/orders/:orderId/payments` | Tạo link thanh toán PayOS cho đợt P1, P2 hoặc P3 | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** ordering.payment_transactions, inventory.certified_gemstones, inventory.allocations, inventory.inventory_movements<br>**Đọc:** ordering.orders, ordering.ring_item_version_gemstones | Commerce | → PayOS (P3 hoặc 100% với All-NONE) | ✅ dev |
 | 2 | **ORDER-019**<br>POST `/payments/payos/webhook` | Nhận kết quả thanh toán từ PayOS, cập nhật giao dịch và đơn | PayOS (public, kiểm chữ ký) | **Ghi:** ordering.payment_transactions, ordering.orders, inventory.certified_gemstones, inventory.allocations, inventory.inventory_movements, ordering.sales_document_jobs†<br>**Đọc:** ordering.ring_item_version_gemstones, ordering.final_confirmations | Commerce | ← PayOS | ✅ dev |
-| 3 | POST `/admin/orders/:orderId/payments/cash` | Store ghi khoản thu tiền mặt (`STORE_CASH`) cho đơn All-NONE nhận tại Store ở trạng thái `READY_FOR_HANDOVER`. Số tiền phải đúng bằng số còn phải trả; idempotent theo `requestId`; chặn khi còn link PayOS còn hạn (`PAYOS_PAYMENT_PENDING`); biên lai và hoá đơn chạy như PayOS | STORE_STAFF, MANAGER<br>`ORDER_MANAGE_OPERATIONS` | **Ghi:** ordering.payment_transactions | Commerce | — | ✅ dev |
+| 3 | POST `/admin/orders/:orderId/payments/cash` | Tạm tắt từ 09/12: mọi đơn trả `409 CASH_NOT_ALLOWED`, chỉ thu qua PayOS. Giữ route để bật lại sau (trước đây ghi `STORE_CASH` cho đơn All-NONE nhận tại Store) | STORE_STAFF, MANAGER<br>`ORDER_MANAGE_OPERATIONS` | — | Commerce | — | ✅ dev |
 
 ### MF03-S04 · Hoá đơn, biên lai PDF
 
@@ -754,11 +755,11 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 **MF02 · Duyệt, báo giá cuối, sản xuất**
 - Manager duyệt **theo đúng version** (`expectedRingItemVersionId`).
   - PERSO-021 trả `preview.svgUrl` (300 giây) và cờ `matchesCustomerApproval`.
-  - Đủ nhẫn được duyệt mới tạo được Final Quote.
+  - Đủ nhẫn được duyệt **và khách đã Confirm** mới tạo được Final Quote; không còn nháp, bản `SUBMITTED`/`IN_REVIEW`/`CHANGES_REQUESTED`.
 - Final Quote **không tự hết hạn**; chỉ mất hiệu lực khi version thay đổi. Giá từng dòng được kiểm theo bảng giá.
 - ORDER-014 bắt buộc `quoteId` của báo giá đang hiển thị. ORDER-016 (P1/P2/P3) bắt buộc `expectedQuoteId`; response có `amountDue`.
 - P2 đã trả (hoặc `amountDue = 0`) với đơn FP/SW thì tự tạo Production Lock. Callback lặp chỉ tạo một Lock.
-- Yêu cầu đổi thiết kế (PERSO-023) chỉ cho nhẫn FP/SW trước Lock. Khi chấp thuận, báo giá và xác nhận cũ mất hiệu lực.
+- Sửa thiết kế V1/V2 (09/12): mỗi nhẫn FP/SW có 1 lượt khách tự sửa; Manager yêu cầu sửa thì khách sửa lại không tốn lượt, không giới hạn vòng. Khách bắt buộc Confirm bản đã duyệt trước Final Quote. Bỏ luồng ticket PERSO-023/024/025.
 - Giao thợ cần `expectedAssignment`.
 - QC FAIL bắt buộc ghi chú và 1–5 ảnh (`evidenceIds`); REWORK cần `evidenceNote`.
 - Huỷ sau Lock: khách gửi `POST /orders/:orderId/cancel-requests`; Manager quyết; khấu trừ chi phí có bằng chứng; hoàn tiền cần một người ghi chứng từ và **một người khác** xác nhận.
@@ -853,6 +854,15 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Route mới `GET /admin/inventory/allocations?orderId=&ringItemId=&status=&page=&limit=` (quyền `INVENTORY_ALLOCATE`, bắt buộc `orderId` hoặc `ringItemId`): allocation, loại (`STOCK_LOT` hoặc `CERTIFIED_GEMSTONE`), trạng thái, `expiresAt`.
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
+
+### Thay đổi hợp đồng ngày 09/12 (tối) · V1/V2 và tiền mặt (chỉ trên `dev`, kế hoạch `docs/plans/active/design-review-v1-v2.md`)
+
+- Trạng thái version thêm `IN_REVIEW`, `WITHDRAWN`, `DISCARDED`; version có `revisionKind` (`INITIAL`, `CUSTOMER_EDIT`, `MANAGER_REQUESTED`), `submittedAt`, `customerConfirmedAt`, `parentVersionId`.
+- Route mới: `POST /admin/design/reviews/:reviewId/start`, `POST` và `DELETE /orders/:orderId/items/:ringItemId/versions/draft`, `POST /orders/:orderId/items/:ringItemId/design-confirmation`. ORDER-008 trả `designEdit`.
+- Đã gỡ: `POST /orders/:orderId/items/:ringItemId/change-requests`, `GET /admin/design/change-requests`, `POST /admin/design/change-requests/:changeRequestId/decide`.
+- PERSO-022 nhận bản `IN_REVIEW`; Final Quote cần khách Confirm từng nhẫn FP/SW. Đơn đã qua giai đoạn thiết kế trước 09/12 được migration ghi sẵn Confirm.
+- ORDER-009 nhận `gemstoneSelections` (đá thường cùng slot/nhóm) cho bản nháp.
+- `POST /admin/orders/:orderId/payments/cash` trả `409 CASH_NOT_ALLOWED` cho mọi đơn.
 
 ### Thay đổi hợp đồng ngày 09/12 (release `main@88581ee`)
 
@@ -1052,7 +1062,7 @@ Sinh từ DTO trong code Gateway (06/12); phần đổi hợp đồng ngày 07/1
 | Operations → Commerce | `GetOrderPersonalizationContext` | PERSO-001..003, 005, 009..011, 020, 041..043 | ✅ dev |
 | Operations → Commerce | `GetTemplateEngravingSpec` | PERSO-015..017 | ✅ dev |
 | Operations → Commerce | `ListRingItemVersions`, `ApplyRingItemReviewTransition` | PERSO-015, 016, 018, 019 (lưu vị trí khắc, khách duyệt, gửi duyệt) | ✅ dev |
-| Operations → Commerce | `CreateRingItemVersionFromCurrent` | PERSO-025; PERSO-016 khi lưu bản `CHANGES_REQUESTED` | ✅ dev |
+| Operations → Commerce | `CreateRingItemVersionFromCurrent` | PERSO-016 khi lưu bản `CHANGES_REQUESTED` (`revisionKind = MANAGER_REQUESTED`) | ✅ dev |
 | Operations → Commerce | `ApplyRingItemReviewTransition` | PERSO-022 Manager quyết định | ✅ dev |
 | Experience → Commerce | `ListMaterials`, `ListGemstoneOptions`, `SearchTemplatesForAdvice` | AI-002 | ✅ dev |
 | Gateway → Experience | `ProvisionMemoryCard`, `GetCardByRingItemId` | ORDER-001, ORDER-007 | ✅ dev |
@@ -1112,10 +1122,6 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 
 - **MF03**: lưu ảnh nhận diện AR cho soundwave (MF03-BR36, đợt 5 của lộ trình). Chờ FE chốt công nghệ WebAR (định dạng target) và nguồn ảnh: BE tự sinh từ artwork đã khóa hay Staff chụp nhẫn thật. Cột `memory_cards.ar_target_asset_key` đã có nhưng chưa nơi nào ghi.
 
-**Chờ quyết định nghiệp vụ** (không phải dòng ❌ trong bảng):
-
-- **Sửa thiết kế V1/V2** (FE V2-01..05): chờ tài liệu quyết định 07/12 đã duyệt. Chưa có bước Manager bắt đầu review, mở/bỏ nháp V2 và quota một lần Submit V2 mỗi nhẫn, đổi đá thường trong V2 (`ORDER-009` vẫn từ chối `gemstoneSelections`), gate khách chốt thiết kế trước Final Quote, phạm vi Memory Card trong bản nộp.
-
 **Đã có API, chờ nghiệm thu bằng thao tác thật:**
 
 - **MF03**: ngoại lệ hư hỏng hoặc thiếu nhẫn trước bàn giao (MF03-AF15, BR20), 🟡 trong bảng.
@@ -1124,10 +1130,13 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - **Báo giá hậu mãi** (SQ-01..04): xem trước, phát hành, sửa, chặn khi Work Order đang làm trên một claim thật.
 - **Thu vân tay** (FP-02, FP-03): rút consent giữa phiên, gửi lại `requestId`, `ATTEMPT_PENDING` với máy quét thật. `pendingCommand.status = DELIVERED` chưa dùng vì máy chưa gửi xác nhận nhận lệnh.
 - **Preview hình khắc** (PV-01) trên đơn có placement thật.
+- **V1/V2 (chỉ trên `dev`)**: mở/bỏ nháp, rút bản đang chờ, Start Review tranh chấp với khách rút bản, lặp vòng Request Changes, Confirm trước Final Quote, đổi đá thường trong nháp; migration `20261209100000_ring_item_design_revisions` đã chạy trên server.
 - **Release 09/12**: luồng PRODU (profile → duyệt → route → kỹ năng → tạo và giao lệnh), tồn kho và đổi chất liệu giỏ, đơn không đến nhận (gia hạn, hủy), job SLA với claim thật, tìm user, R52, R53, đá trên quote.
 
 **Giới hạn đã chấp nhận (09/12):**
 
+- **V1/V2**: khác tài liệu 07/12, V2 không đạt không thành ngoại lệ mà khách sửa tiếp (V3, V4…) không tốn lượt. Sửa đá trong nháp không kiểm tồn kho. Hạn mức sửa riêng cho nhẫn NONE chưa chốt.
+- **Thanh toán**: tạm tắt tiền mặt tại Store cho mọi đơn (chỉ PayOS); phí hủy sau Lock theo chi phí thực tế (G07) và hạn P1 All-NONE 24 giờ giữ theo BE 08/12, khác bản 07/12.
 - **Đơn không đến nhận**: chỉ hủy được đơn All-NONE chưa trả đủ, theo luật hủy sau Lock hiện có. Đơn FP/SW và đơn đã trả đủ chỉ gia hạn hoặc liên hệ.
 - **SLA hậu mãi**: mốc QUOTE ghi "đã xong" theo lúc job thấy quote (trễ tối đa 15 phút); mốc COMPLETION chỉ có khi claim có `target_completion_at` (hiện chưa nơi nào ghi); claim gửi Chủ nhật thì hạn triage là hết thứ Hai; email "mọi Manager" gửi một hộp thư cấu hình vì IAM chưa có RPC lọc user theo role; thời điểm đã gửi email chuyển cấp chưa trả trong response.
 - **Tồn kho**: chỉ kiểm tra, không giữ hàng; hai đơn đặt cùng lúc vẫn có thể lấy món cuối, Manager phát hiện khi phân bổ vật tư.
@@ -1147,7 +1156,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 ## Ghi chú
 
 - **AFTER-011 (06/12):** `POST /admin/claims/:claimId/qc` chỉ còn một bản: `ClaimQcController` trong `production/final-qc` (Duy, RPC `RecordFinalQc` với `claimId`; FAIL đưa Claim về `DECISION_PENDING` để Manager chọn REWORK/REMAKE). Bản after-sales cũ (RPC `RecordClaimQc`) đã xoá vì trùng route.
-- PERSO-020..022 (Manager duyệt thiết kế) và PERSO-023..025 (yêu cầu thay đổi thiết kế trước Lock) đã làm, merge `dev` 05/12/2026.
+- PERSO-020..022 (Manager duyệt thiết kế) đã làm, merge `dev` 05/12/2026. PERSO-023..025 (ticket yêu cầu sửa) đã gỡ 09/12, thay bằng luồng V1/V2 (mở/bỏ nháp, Confirm, Start Review). Bảng `change_requests` vẫn giữ dữ liệu cũ.
 - Thẻ Memory được tạo `PENDING` lúc tạo đơn (Gateway gọi Experience). Khách thiết kế nội dung ở MF01-S07h; kích hoạt, PIN, lời mời chỉ sau bàn giao (MF01-BR17, MF03-BR33). Kích hoạt kiểm tra bàn giao; đặt PIN, đổi PIN và gửi lời mời yêu cầu thẻ `ACTIVE` (xem mục Ràng buộc).
 - Nội dung Memory (chốt 2026-12-04, MF01-BR19): không bắt buộc khi khách gửi duyệt thiết kế, nên không cần Operations kiểm nội dung Memory; chỉ sửa được sau P1 thành công.
 - Dòng có mã `—` là bước requirement yêu cầu nhưng chưa có mã API trong plan. Khi duyệt, cần cấp mã mới hoặc gộp vào API có sẵn.

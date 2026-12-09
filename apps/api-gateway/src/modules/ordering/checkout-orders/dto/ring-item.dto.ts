@@ -1,7 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
+  IsInt,
+  Min,
+  ValidateNested,
   IsNumber,
   IsOptional,
   IsString,
@@ -9,10 +14,26 @@ import {
   IsUUID,
 } from 'class-validator';
 
+export class RingItemGemstoneSelectionBodyDto {
+  @ApiProperty({ example: 1, description: 'Existing slot of this version' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  slotNumber!: number;
+
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'Ordinary (not certified-required) option compatible with the slot group of the version variant',
+  })
+  @IsUUID()
+  gemstoneOptionId!: string;
+}
+
 /**
- * ORDER-009 body. Gemstones cannot change here: after ordering, a gemstone
- * change goes through a design change request (MF02-AF02), so this body
- * carries no gemstoneSelections and a request that sends it is rejected (400).
+ * ORDER-009 body. gemstoneSelections may swap the option of existing slots of a DRAFT version
+ * (ordinary stones only, same slots and groups, no stock check); certified stones, slot count
+ * and positions cannot change here.
  */
 export class UpdateCurrentRingItemVersionBodyDto {
   @ApiPropertyOptional({
@@ -58,6 +79,119 @@ export class UpdateCurrentRingItemVersionBodyDto {
   @IsOptional()
   @IsBoolean()
   memoryEnabled?: boolean;
+
+  @ApiPropertyOptional({
+    type: [RingItemGemstoneSelectionBodyDto],
+    description:
+      'Swap the option of existing ordinary stone slots of the DRAFT version. 400 for a slot the version does not have, an incompatible or certified-required option, or a slot holding a certified stone. Slots not listed are unchanged.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => RingItemGemstoneSelectionBodyDto)
+  gemstoneSelections?: RingItemGemstoneSelectionBodyDto[];
+}
+
+export class OpenRingItemDesignDraftBodyDto {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'The current version the client is looking at. Another current version returns 409 VERSION_CHANGED:<currentVersionId>.',
+  })
+  @IsUUID()
+  expectedVersionId!: string;
+}
+
+export class ConfirmRingItemDesignBodyDto {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'The current MANAGER_APPROVED version being confirmed. Another current version returns 409 VERSION_CHANGED:<currentVersionId>.',
+  })
+  @IsUUID()
+  expectedVersionId!: string;
+}
+
+export class DiscardRingItemDesignDraftQueryDto {
+  @ApiProperty({ format: 'uuid', description: 'The open draft version id' })
+  @IsUUID()
+  expectedDraftVersionId!: string;
+}
+
+export class RingItemDesignEditStateDto {
+  @ApiProperty({ example: 1 })
+  customerEditQuota!: number;
+
+  @ApiProperty({ example: 0 })
+  customerEditUsed!: number;
+
+  @ApiProperty({ description: 'Edit & Resubmit button (uses the quota)' })
+  canOpenCustomerEdit!: boolean;
+
+  @ApiProperty({ description: 'Revise after REQUEST_CHANGES (free)' })
+  canOpenRequestedRevision!: boolean;
+
+  @ApiProperty()
+  canDiscardDraft!: boolean;
+
+  @ApiProperty({
+    description: 'Current version is MANAGER_APPROVED and not confirmed',
+  })
+  canConfirm!: boolean;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  openDraftVersionId?: string;
+
+  @ApiPropertyOptional()
+  confirmedAt?: string;
+
+  @ApiProperty({
+    description:
+      'The design lifecycle no longer applies (order past the design phase)',
+  })
+  locked!: boolean;
+}
+
+export class RingItemVersionStatusResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  ringItemVersionId!: string;
+
+  @ApiProperty()
+  versionNo!: number;
+
+  @ApiProperty()
+  status!: string;
+
+  @ApiProperty()
+  previousStatus!: string;
+
+  @ApiProperty()
+  changed!: boolean;
+
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'Open: the base version. Discard: the version that is current again.',
+  })
+  parentVersionId!: string;
+}
+
+export class ConfirmRingItemDesignResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  ringItemVersionId!: string;
+
+  @ApiProperty()
+  confirmedAt!: string;
+
+  @ApiProperty({ description: 'false on an idempotent repeat' })
+  changed!: boolean;
 }
 
 export class RingItemVersionGemstoneDto {
@@ -105,6 +239,22 @@ export class RingItemVersionSummaryDto {
   })
   revision!: string;
 
+  @ApiPropertyOptional({
+    enum: ['INITIAL', 'CUSTOMER_EDIT', 'MANAGER_REQUESTED'],
+  })
+  revisionKind?: string;
+
+  @ApiPropertyOptional({ description: 'When the version became SUBMITTED' })
+  submittedAt?: string;
+
+  @ApiPropertyOptional({
+    description: 'When the customer confirmed the approved design',
+  })
+  customerConfirmedAt?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  parentVersionId?: string;
+
   @ApiProperty({
     type: [RingItemVersionGemstoneDto],
     description:
@@ -119,6 +269,12 @@ export class ListRingItemVersionsResponseDto {
     type: [RingItemVersionSummaryDto],
   })
   versions!: RingItemVersionSummaryDto[];
+
+  @ApiPropertyOptional({
+    type: RingItemDesignEditStateDto,
+    description: 'Absent for NONE ring items',
+  })
+  designEdit?: RingItemDesignEditStateDto;
 }
 
 export class UpdateCurrentRingItemVersionResponseDto {

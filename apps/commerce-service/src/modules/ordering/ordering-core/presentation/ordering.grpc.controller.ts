@@ -15,7 +15,16 @@ import type { DeliveryPickupFallbackRequest } from '@app/contracts';
 import { CheckDeliveryPaymentCutoffUseCase } from '../application/check-delivery-payment-cutoff.use-case';
 import { parseVerifiedActor, requireUserActor } from '@app/common';
 import { COMMERCE_RING_ITEM_REVIEW_SERVICE_NAME } from '@app/contracts';
+import {
+  ConfirmRingItemDesignUseCase,
+  DiscardRingItemDesignDraftUseCase,
+  OpenRingItemDesignDraftUseCase,
+} from '../application/ring-item-design.use-cases';
 import type {
+  ConfirmRingItemDesignRequest,
+  ConfirmRingItemDesignResponse,
+  DiscardRingItemDesignDraftRequest,
+  OpenRingItemDesignDraftRequest,
   CreateRingItemVersionFromCurrentRequest,
   RingItemVersionStatusResponse,
   GetOrderProductionContextRequest,
@@ -166,6 +175,9 @@ export class OrderingGrpcController implements OrderingServiceHandler {
 
   constructor(
     private readonly createRingItemVersionFromCurrentUseCase: CreateRingItemVersionFromCurrentUseCase,
+    private readonly openDesignDraft: OpenRingItemDesignDraftUseCase,
+    private readonly discardDesignDraft: DiscardRingItemDesignDraftUseCase,
+    private readonly confirmDesign: ConfirmRingItemDesignUseCase,
     private readonly productionAuthorization: ProductionAuthorizationUseCases,
     private readonly claimFinance: ClaimFinanceUseCases,
     private readonly orderHandover: OrderHandoverUseCases,
@@ -328,6 +340,27 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     request: CreateRingItemVersionFromCurrentRequest,
   ): Promise<RingItemVersionStatusResponse> {
     return this.createRingItemVersionFromCurrentUseCase.execute(request);
+  }
+
+  @GrpcMethod('OrderingService', 'OpenRingItemDesignDraft')
+  openRingItemDesignDraft(
+    request: OpenRingItemDesignDraftRequest,
+  ): Promise<RingItemVersionStatusResponse> {
+    return this.openDesignDraft.execute(request);
+  }
+
+  @GrpcMethod('OrderingService', 'DiscardRingItemDesignDraft')
+  discardRingItemDesignDraft(
+    request: DiscardRingItemDesignDraftRequest,
+  ): Promise<RingItemVersionStatusResponse> {
+    return this.discardDesignDraft.execute(request);
+  }
+
+  @GrpcMethod('OrderingService', 'ConfirmRingItemDesign')
+  confirmRingItemDesign(
+    request: ConfirmRingItemDesignRequest,
+  ): Promise<ConfirmRingItemDesignResponse> {
+    return this.confirmDesign.execute(request);
   }
 
   @GrpcMethod('OrderingService', 'UpdateCurrentRingItemVersion')

@@ -69,6 +69,11 @@ import type {
   RejectFinalQuoteRequest,
   RejectFinalQuoteResponse,
   UpdateCurrentRingItemVersionRequest,
+  OpenRingItemDesignDraftRequest,
+  DiscardRingItemDesignDraftRequest,
+  ConfirmRingItemDesignRequest,
+  ConfirmRingItemDesignResponse,
+  RingItemVersionStatusResponse,
   UpdateCurrentRingItemVersionResponse,
   UpdateFinalQuoteRequest,
   UpdateOrderStatusRequest,
@@ -173,6 +178,30 @@ export class OrderingGrpcClient
   ): Promise<UpdateCurrentRingItemVersionResponse> {
     return this.unary((metadata) =>
       this.orderingService.updateCurrentRingItemVersion(request, metadata),
+    );
+  }
+
+  openRingItemDesignDraft(
+    request: OpenRingItemDesignDraftRequest,
+  ): Promise<RingItemVersionStatusResponse> {
+    return this.unary((metadata) =>
+      this.orderingService.openRingItemDesignDraft(request, metadata),
+    );
+  }
+
+  discardRingItemDesignDraft(
+    request: DiscardRingItemDesignDraftRequest,
+  ): Promise<RingItemVersionStatusResponse> {
+    return this.unary((metadata) =>
+      this.orderingService.discardRingItemDesignDraft(request, metadata),
+    );
+  }
+
+  confirmRingItemDesign(
+    request: ConfirmRingItemDesignRequest,
+  ): Promise<ConfirmRingItemDesignResponse> {
+    return this.unary((metadata) =>
+      this.orderingService.confirmRingItemDesign(request, metadata),
     );
   }
 

@@ -18,7 +18,8 @@ export type VersionTransition =
   | 'SUBMIT_FOR_REVIEW'
   | 'RETURN_TO_DRAFT'
   | 'APPROVE_REVIEW'
-  | 'REQUEST_CHANGES';
+  | 'REQUEST_CHANGES'
+  | 'START_REVIEW';
 
 export interface VersionTransitionInput {
   readonly orderId: string;
@@ -33,6 +34,8 @@ export interface CreateVersionFromCurrentInput {
   readonly baseVersionId: string;
   readonly changeReason: string;
   readonly createdByUserId: string;
+  /** V1/V2: why the new version exists. Placement after Manager feedback sends MANAGER_REQUESTED. */
+  readonly revisionKind?: 'CUSTOMER_EDIT' | 'MANAGER_REQUESTED';
 }
 
 /** STALE: the base is no longer the current version, or Commerce refuses it as a base. */

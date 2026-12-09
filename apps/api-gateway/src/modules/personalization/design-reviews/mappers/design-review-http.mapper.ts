@@ -8,6 +8,7 @@ import type {
   DecideDesignReviewResponseDto,
   DesignReviewDetailResponseDto,
   DesignReviewSummaryResponseDto,
+  StartDesignReviewResponseDto,
 } from '../dto/design-review.dto';
 
 export function toDesignReviewSummary(
@@ -20,6 +21,9 @@ export function toDesignReviewSummary(
     ringItemVersionId: summary.ringItemVersionId,
     personalizationPackage: summary.personalizationPackage,
     submittedAt: summary.submittedAt,
+    versionStatus: summary.versionStatus,
+    versionNo: summary.versionNo,
+    revisionKind: summary.revisionKind,
   };
 }
 
@@ -57,6 +61,15 @@ export function toDesignReviewDetail(
 export function toDecideDesignReviewResponse(
   response: DesignTransitionResponse,
 ): DecideDesignReviewResponseDto {
+  return {
+    ringItemVersionId: response.ringItemVersionId,
+    status: response.status,
+  };
+}
+
+export function toStartDesignReviewResponse(
+  response: DesignTransitionResponse,
+): StartDesignReviewResponseDto {
   return {
     ringItemVersionId: response.ringItemVersionId,
     status: response.status,
