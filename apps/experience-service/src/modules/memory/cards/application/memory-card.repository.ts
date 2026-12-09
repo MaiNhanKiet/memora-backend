@@ -59,6 +59,11 @@ export interface MemoryCardRepository {
   findById(cardId: string): Promise<MemoryCardWithGrantsRecord | undefined>;
   findByRingItemId(ringItemId: string): Promise<MemoryCardRecord | undefined>;
   provisionCard(data: ProvisionMemoryCardInput): Promise<MemoryCardRecord>;
+  /** Idempotent. Returns false when the ring item has no non-deleted card. */
+  setArTargetAssetKey(
+    ringItemId: string,
+    arTargetAssetKey: string,
+  ): Promise<boolean>;
   activateCard(
     cardId: string,
     initialPinHash?: string,

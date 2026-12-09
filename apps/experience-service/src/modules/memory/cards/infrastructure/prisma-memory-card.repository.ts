@@ -121,6 +121,17 @@ export class PrismaMemoryCardRepository implements MemoryCardRepository {
     return row ? toMemoryCardRecord(row) : undefined;
   }
 
+  async setArTargetAssetKey(
+    ringItemId: string,
+    arTargetAssetKey: string,
+  ): Promise<boolean> {
+    const result = await this.prisma.memory_cards.updateMany({
+      where: { ring_item_id: ringItemId, deleted_at: null },
+      data: { ar_target_asset_key: arTargetAssetKey, updated_at: new Date() },
+    });
+    return result.count > 0;
+  }
+
   async provisionCard(
     data: ProvisionMemoryCardInput,
   ): Promise<MemoryCardRecord> {

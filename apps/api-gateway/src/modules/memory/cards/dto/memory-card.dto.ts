@@ -177,12 +177,35 @@ export class ListMyCardsResponseDto {
   limit!: number;
 }
 
+export class ArTargetDto {
+  @ApiProperty({
+    description:
+      'URL ký sẵn của target.png (ảnh tham chiếu thang xám để quét AR)',
+  })
+  imageUrl!: string;
+
+  @ApiProperty({
+    description: 'URL ký sẵn của target.json (manifest MEMORA_AR_TARGET_v1)',
+  })
+  manifestUrl!: string;
+
+  @ApiProperty({ description: 'Thời điểm hết hạn của các URL ký (ISO 8601)' })
+  expiresAt!: string;
+}
+
 export class MemoryCardDetailDto extends MemoryCardSummaryDto {
   @ApiProperty({ description: 'Số lần nhập sai mã PIN hiện tại' })
   pinFailedAttempts!: number;
 
   @ApiPropertyOptional({ description: 'Key ảnh AR Target gắn với nhẫn' })
   arTargetAssetKey?: string;
+
+  @ApiPropertyOptional({
+    type: ArTargetDto,
+    description:
+      'URL ký (hết hạn sau khoảng 15 phút) để tải AR target của nhẫn. Vắng mặt khi nhẫn chưa có AR target hoặc khi không ký được URL.',
+  })
+  arTarget?: ArTargetDto;
 
   @ApiProperty({ description: 'Người gọi có phải chủ sở hữu thẻ không' })
   isOwner!: boolean;

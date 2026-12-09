@@ -16,6 +16,8 @@ import {
   type ResetPinRequest,
   type RequestPinResetChallengeRequest,
   type ResetPinResponse,
+  type SetCardArTargetRequest,
+  type SetCardArTargetResponse,
   type SetupPinRequest,
   type SetupPinResponse,
 } from '@app/contracts';
@@ -23,6 +25,7 @@ import { ExperienceInternalGrpcAuthGuard } from '../../../../grpc/experience-int
 import {
   ActivateCardUseCase,
   ProvisionMemoryCardUseCase,
+  SetCardArTargetUseCase,
 } from '../application/card-lifecycle.use-cases';
 import {
   ChangePinUseCase,
@@ -44,6 +47,7 @@ export class MemoryCardGrpcController implements Pick<
   | 'getCardDetail'
   | 'activateCard'
   | 'activateMemoryAfterHandover'
+  | 'setCardArTarget'
   | 'provisionMemoryCard'
   | 'getCardByRingItemId'
   | 'setupPin'
@@ -55,6 +59,7 @@ export class MemoryCardGrpcController implements Pick<
     private readonly listMyCardsUseCase: ListMyCardsUseCase,
     private readonly getCardDetailUseCase: GetCardDetailUseCase,
     private readonly activateCardUseCase: ActivateCardUseCase,
+    private readonly setCardArTargetUseCase: SetCardArTargetUseCase,
     private readonly provisionMemoryCardUseCase: ProvisionMemoryCardUseCase,
     private readonly getCardByRingItemIdUseCase: GetCardByRingItemIdUseCase,
     private readonly setupPinUseCase: SetupPinUseCase,
@@ -84,6 +89,14 @@ export class MemoryCardGrpcController implements Pick<
   @GrpcMethod(MEMORY_SERVICE_NAME, 'ActivateMemoryAfterHandover')
   activateMemoryAfterHandover(request: ActivateMemoryAfterHandoverRequest) {
     return this.activateCardUseCase.afterHandover(request);
+  }
+
+  /** Operations-only internal RPC: no actor, protected by the class-level internal guard. */
+  @GrpcMethod(MEMORY_SERVICE_NAME, 'SetCardArTarget')
+  setCardArTarget(
+    request: SetCardArTargetRequest,
+  ): Promise<SetCardArTargetResponse> {
+    return this.setCardArTargetUseCase.execute(request);
   }
 
   @GrpcMethod(MEMORY_SERVICE_NAME, 'ProvisionMemoryCard')

@@ -17,6 +17,7 @@ import {
   MEMORY_UNLOCK_STORE,
   MemoryPinUnlock,
 } from '../../shared/pin-unlock/application/memory-pin-unlock.service';
+import { AR_TARGET_SIGNER } from '../../cards/application/ar-target-signer.port';
 import {
   MEMORY_GRANT_REPOSITORY,
   type MemoryAccessGrantWithCardRecord,
@@ -117,6 +118,10 @@ describe('MemoryGrant UseCases', () => {
         { provide: MEMORY_STORAGE_PORT, useValue: mockStoragePort },
         { provide: PinHasher, useValue: mockPinHasher },
         { provide: MEMORY_PIN_RESET_OTP, useValue: mockOtp },
+        {
+          provide: AR_TARGET_SIGNER,
+          useValue: { sign: jest.fn().mockResolvedValue(undefined) },
+        },
         { provide: EnqueueNotificationUseCase, useValue: mockNotifications },
         {
           provide: ConfigService,
