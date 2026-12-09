@@ -56,9 +56,9 @@ Operations / Experience / Commerce ──gRPC EnqueueNotification──▶ Exper
 
 **`notification_deliveries`** (mới): `id`, `notification_id`, `channel` (`EMAIL` | `PUSH`), `push_device_id` (PUSH), `status` (`PENDING` | `SENT` | `FAILED` | `SKIPPED`), `attempt_count`, `last_error`, `provider_message_id`, `scheduled_at`, `sent_at`. Unique `(notification_id, channel, push_device_id)`.
 
-**`push_devices`** (mới): `id`, `user_id`, `installation_id`, `fcm_token`, `platform` (`IOS` | `ANDROID`), `app_version`, `active`, `last_seen_at`, `created_at`, `updated_at`. Unique `(installation_id)` (một máy một dòng, đổi tài khoản thì chuyển chủ), unique `(fcm_token)`.
+**`push_devices`** (mới): `id`, `user_id`, `installation_id`, `fcm_token`, `platform` (`IOS` | `ANDROID`), `app_version`, `active`, `last_seen_at`, `created_at`, `updated_at`. Unique `(installation_id)` (một máy một dòng, đổi tài khoản thì chuyển chủ), unique `(fcm_token)`. Phase 3 thêm `customer_identity_id` (customer identity đã xác thực của user lúc đăng ký máy) để thông báo gửi theo customer identity tìm được thiết bị mà không cần gọi IAM, giống cách hộp thư khớp actor.
 
-**`notification_outbox`** (mới): `id`, `notification_id`, `kind` (`PUBLISH_CREATED` | `PUBLISH_STATE` | `ENQUEUE_EMAIL` | `ENQUEUE_PUSH`), `payload_json`, `status` (`PENDING` | `DONE` | `FAILED`), `attempts`, `available_at`, `locked_by`, `locked_until`, `created_at`. Index `(status, available_at)`.
+**`notification_outbox`** (mới): `id`, `notification_id`, `kind` (`PUBLISH_CREATED` | `PUBLISH_STATE` | `ENQUEUE_EMAIL` | `ENQUEUE_PUSH`), `payload_json`, `status` (`PENDING` | `DONE` | `FAILED`), `attempts`, `available_at`, `locked_by`, `locked_until`, `created_at`. Index `(status, available_at)`. Phase 4 thêm `last_error`, `processed_at` (dọn bản `DONE` sau 7 ngày).
 
 ## 5. API (Gateway, prefix `/api/v1`)
 
@@ -132,14 +132,14 @@ Còn mở (xác định khi làm phase 5, không cần user chốt nếu map đ�
 - [ ] Test: nhiều tab, 2 user không thấy của nhau, đồng bộ read/delete giữa tab, Redis rớt rồi nối lại, token thu hồi đóng stream, qua Cloudflare Tunnel không bị buffer (kiểm thật trên server).
 
 ### Phase 3 — BullMQ + FCM
-- [ ] Firebase Admin SDK, secret, queue `platform-push`, worker, phân loại lỗi, vô hiệu token.
-- [ ] Devices API (mục 5), chuyển chủ khi đổi tài khoản.
-- [ ] Test: token hết hạn, logout, chuyển tài khoản, retry độc lập từng thiết bị, job trùng.
+- [x] Firebase Admin SDK, secret, queue `platform-push`, worker, phân loại lỗi, vô hiệu token. (Chưa thử với Firebase thật.)
+- [x] Devices API (mục 5), chuyển chủ khi đổi tài khoản.
+- [x] Test: token hết hạn, logout, chuyển tài khoản, retry độc lập từng thiết bị, job trùng. (Unit test với Prisma giả và FCM giả.)
 
 ### Phase 4 — Outbox và độ tin cậy (bắt buộc trước production)
-- [ ] Outbox cùng transaction, dispatcher claim/lease, backoff, FAILED + xử lý lại, dọn bản ghi cũ.
-- [ ] Test tích hợp: worker dừng rồi chạy lại không mất/không trùng; Redis lỗi; FCM lỗi; nhiều instance dispatcher.
-- [ ] Theo dõi: log có `notificationId`, số outbox tồn, số delivery FAILED.
+- [x] Outbox cùng transaction, dispatcher claim/lease, backoff, FAILED + xử lý lại, dọn bản ghi cũ.
+- [ ] Test tích hợp: worker dừng rồi chạy lại không mất/không trùng; Redis lỗi; FCM lỗi; nhiều instance dispatcher. (Đã có unit test cho từng tình huống với Prisma giả và claim giả lập SKIP LOCKED; còn thiếu chạy trên PostgreSQL + Redis thật.)
+- [x] Theo dõi: log có `notificationId`, số outbox tồn, số delivery FAILED.
 
 ### Phase 5 — Nguồn sự kiện mới (theo mục 9.4)
 - [ ] Thêm mã loại + template + chỗ phát ở service sở hữu (Commerce/Operations) qua `EnqueueNotification`, mỗi sự kiện một `event_id` ổn định.
@@ -147,7 +147,9 @@ Còn mở (xác định khi làm phase 5, không cần user chốt nếu map đ�
 ## 11. Config / env / hạ tầng
 
 - Gateway: `QUEUE_REDIS_*` (trùng với plan audit log — chỉ thêm một lần).
-- Experience: `FIREBASE_SERVICE_ACCOUNT_FILE` (đường dẫn secret), cờ `PUSH_ENABLED` (mặc định false).
+- Experience: `FIREBASE_SERVICE_ACCOUNT_FILE` (đường dẫn secret), cờ `PUSH_ENABLED` (mặc định false). Thiếu file đọc được hoặc thiếu `QUEUE_REDIS_*` thì push tắt kèm một cảnh báo, service vẫn khởi động.
+- Dependency `firebase-admin@^13.10.0` (bản 14 đòi Node 22, image đang Node 20).
+- Xử lý lại outbox `FAILED`: `npm run experience:notification-outbox:retry-failed` (chạy thử, chỉ đếm) rồi thêm `-- --apply` (tuỳ chọn `--kind=`, `--limit=`).
 - Queue Redis đã `appendonly` + `noeviction`: dùng cho BullMQ và Pub/Sub.
 - Không đổi Cloudflare; heartbeat 25 giây.
 
@@ -162,3 +164,4 @@ Còn mở (xác định khi làm phase 5, không cần user chốt nếu map đ�
 |---|---|---|---|
 | 10/12/2026 | Phase 1 + 2 (worktree `wt/ntf`, nhánh `feat/platform-notification-inbox`) | Migration `20261210160000_platform_notification_inbox` (sửa `notifications`: `event_id`, `data_json`, `deleted_at`, `inbox_visible`, index hộp thư/unread/retention; thêm `notification_deliveries`, `push_devices`, `notification_outbox`; backfill dòng cũ). `EnqueueNotification` ghi 1 thông báo + delivery EMAIL (template, queue, retry, sweeper giữ nguyên; job id = delivery id). RPC mới `GetOwnNotification`, `CountOwnUnreadNotifications`, `MarkOwnNotificationUnread`, `DeleteOwnNotification`; list thêm `cursor`/`status`/`next_cursor`. Gateway bỏ `DELIVERY_ACCEPT`, mở cho mọi user đã đăng nhập (chủ sở hữu, người khác 404); giữ `POST read-all` và `page` (deprecated) một bản. SSE `GET /notifications/stream` + Redis Pub/Sub `memora:notifications:v1` (publish trực tiếp sau khi ghi, sau port). Retention 180 ngày qua port, worker hằng ngày. | `npm run verify -- --build`: 8/8 PASS, boot 370 operations (dev 364). Jest 20 test mới (fake Prisma in-memory, fake Redis) PASS, user chốt giữ lại trong repo. Chưa chạy: migration trên DB thật, Redis thật (rớt/nối lại), qua Cloudflare Tunnel, FE fetch-SSE. |
 | 10/12/2026 | Merge sau audit/cấu hình | Thêm khoá `NOTIFICATION_RETENTION_DAYS` (30–730, mặc định 180, nhóm `NOTIFICATION`) vào registry và seed trong migration `20261210160000`; retention đọc qua `SystemConfigurationValueReader` của Experience (không có dòng hợp lệ → mặc định). | `npm run verify -- --build` 8/8 PASS, jest 532, boot 371 operations |
+| 11/12/2026 | Phase 3 + 4 (worktree `wt/ntfpush`, nhánh `feat/platform-notification-push-outbox`) | Migration `20261211100000_platform_notification_push_outbox` (chỉ thêm: `notification_outbox.last_error`, `processed_at` + index DONE; `push_devices.customer_identity_id` + index; index delivery FAILED). Mọi lần ghi (`EnqueueNotification`, thông báo shipper, read/unread/read-all/delete) ghi `notifications` + `notification_deliveries` + `notification_outbox` trong một transaction; bỏ publish/enqueue trực tiếp sau commit. Dispatcher chạy liên tục trên mọi instance: claim `FOR UPDATE SKIP LOCKED` + `locked_by`/`locked_until` 30 giây, mỗi dòng độc lập (timeout 10 giây), lỗi thì `attempts+1` và chờ 5 s, 10 s… tối đa 10 phút, quá 10 lần `FAILED` + cảnh báo có `notificationId`; dọn `DONE` > 7 ngày mỗi giờ; log tổng hợp 5 phút (outbox PENDING/FAILED, delivery FAILED 24 giờ). Sweeper quét `notification_deliveries` cho EMAIL và PUSH. FCM: `firebase-admin` 13, queue `platform-push` (jobId = delivery id, 5 lần, backoff), mỗi thiết bị một delivery; lỗi token → thiết bị `active=false`, delivery `SKIPPED`; lỗi tạm → retry; payload chỉ title/body + id. Thiết bị chuyển chủ hoặc thông báo bị xoá trước khi gửi → `SKIPPED`. RPC `RegisterOwnPushDevice`, `UnregisterOwnPushDevice`; Gateway `POST /notifications/devices`, `DELETE /notifications/devices/:installationId`. Chỗ quyết định kênh EMAIL/PUSH duy nhất: `EnqueueNotificationUseCase.deliveryChannels` (luật inbox-only của phase 5 gắn vào đây). | `npm run verify -- --build`: 8/8 PASS, jest 556 (thêm 24: 21 Experience, 3 Gateway), boot 373 operations. `npx nest build experience-service` PASS (`firebase-admin` là external). Experience khởi động thử với DB không kết nối được, `PUSH_ENABLED=true` không có credential: push tắt, outbox cảnh báo một lần, gRPC lên. Chưa chạy: Firebase thật, Redis thật, migration trên DB thật, dispatcher nhiều instance trên PostgreSQL thật, `npm install` ở repo chính (worktree dùng `node_modules` riêng). |

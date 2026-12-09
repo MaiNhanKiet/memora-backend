@@ -268,6 +268,7 @@ model notification_deliveries {
   @@unique([notification_id, channel, push_device_id], map: "platform_notification_deliveries_device_uq", where: raw("(push_device_id IS NOT NULL)"))
   @@index([channel, status, scheduled_at], map: "platform_notification_deliveries_pending_sweep_idx", where: raw("((status)::text = 'PENDING'::text)"))
   @@index([notification_id], map: "platform_notification_deliveries_pending_notification_idx", where: raw("((status)::text = 'PENDING'::text)"))
+  @@index([updated_at], map: "platform_notification_deliveries_failed_idx", where: raw("((status)::text = 'FAILED'::text)"))
   @@schema("platform")
 }
 
@@ -283,11 +284,13 @@ model push_devices {
   last_seen_at            DateTime                  @default(now()) @db.Timestamptz(6)
   created_at              DateTime                  @default(now()) @db.Timestamptz(6)
   updated_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  customer_identity_id    String?                   @db.Uuid
   notification_deliveries notification_deliveries[]
 
   @@unique([installation_id], map: "platform_push_devices_installation_id_uq")
   @@unique([fcm_token], map: "platform_push_devices_fcm_token_uq")
   @@index([user_id], map: "platform_push_devices_active_user_idx", where: raw("active"))
+  @@index([customer_identity_id], map: "platform_push_devices_active_customer_idx", where: raw("(active AND (customer_identity_id IS NOT NULL))"))
   @@schema("platform")
 }
 
@@ -303,9 +306,12 @@ model notification_outbox {
   locked_by       String?        @db.VarChar(100)
   locked_until    DateTime?      @db.Timestamptz(6)
   created_at      DateTime       @default(now()) @db.Timestamptz(6)
+  last_error      String?        @db.VarChar(200)
+  processed_at    DateTime?      @db.Timestamptz(6)
   notifications   notifications? @relation(fields: [notification_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "platform_notification_outbox_notification_id_fk")
 
   @@index([status, available_at], map: "platform_notification_outbox_status_available_idx")
+  @@index([processed_at], map: "platform_notification_outbox_done_idx", where: raw("((status)::text = 'DONE'::text)"))
   @@schema("platform")
 }
 

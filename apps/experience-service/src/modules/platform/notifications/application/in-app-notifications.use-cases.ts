@@ -22,9 +22,11 @@ import {
 } from '../domain/notification-cursor';
 import { INBOX_DEFAULT_LIMIT, INBOX_MAX_LIMIT } from './notification.constants';
 import {
-  NotificationRealtimeSignals,
-  type InboxOwner,
-} from './notification-realtime-signals';
+  NOTIFICATION_CONFIG,
+  type NotificationConfig,
+} from './notification.config';
+import { NotificationOutboxWakeup } from './notification-outbox';
+import type { InboxOwner } from './notification-realtime-signals';
 
 export const IN_APP_NOTIFICATIONS = Symbol('IN_APP_NOTIFICATIONS');
 
@@ -34,7 +36,7 @@ export interface InboxActor {
   readonly customerIdentityId: string | undefined;
 }
 
-/** An inbox item plus the stored recipient (for realtime signals). */
+/** An inbox item plus the stored recipient. */
 export interface InboxItem {
   readonly item: InAppNotification;
   readonly createdAt: Date;
@@ -48,16 +50,23 @@ export interface InboxChange {
 }
 
 export interface AnnouncedNotification extends AnnounceDeliveryTripResponse {
-  /** Set only when this call created the notification (not on a repeat). */
-  readonly created?: InboxItem;
+  /** True only when this call created the notification (not on a repeat). */
+  readonly created: boolean;
 }
 
+/**
+ * Every write below records its realtime signal (and, for a new notice, its PUSH deliveries) in
+ * the outbox in the same transaction, only when something changed.
+ */
 export interface InAppNotificationsRepository {
+  /** `push`: also create one PUSH delivery per active device of the shipper. */
   announceTrip(
     input: AnnounceDeliveryTripRequest,
+    push: boolean,
   ): Promise<AnnouncedNotification>;
   announceShipperChange(
     input: AnnounceShipperDeliveryChangeRequest,
+    push: boolean,
   ): Promise<AnnouncedNotification>;
   /** Deprecated offset paging (shipper app, one release). */
   listPage(
@@ -121,7 +130,8 @@ function optionalText(value: string | undefined | null): string | undefined {
   return trimmed === '' ? undefined : trimmed;
 }
 
-function ownerOf(actor: InboxActor): InboxOwner {
+/** Realtime signals of the actor's own changes go to the actor (user and linked identity). */
+export function ownerOf(actor: InboxActor): InboxOwner {
   return {
     userId: actor.userId,
     ...(actor.customerIdentityId !== undefined && {
@@ -139,7 +149,9 @@ export class InAppNotificationsUseCases {
   constructor(
     @Inject(IN_APP_NOTIFICATIONS)
     private readonly repository: InAppNotificationsRepository,
-    private readonly signals: NotificationRealtimeSignals,
+    @Inject(NOTIFICATION_CONFIG)
+    private readonly config: NotificationConfig,
+    private readonly wakeup: NotificationOutboxWakeup,
   ) {}
 
   async announce(input: AnnounceDeliveryTripRequest) {
@@ -149,11 +161,14 @@ export class InAppNotificationsUseCases {
       !isTripDate(input.date)
     )
       throw new BadRequestException('Invalid delivery trip announcement');
-    const result = await this.repository.announceTrip({
-      tripId: input.tripId.toLowerCase(),
-      shipperUserId: input.shipperUserId.toLowerCase(),
-      date: input.date,
-    });
+    const result = await this.repository.announceTrip(
+      {
+        tripId: input.tripId.toLowerCase(),
+        shipperUserId: input.shipperUserId.toLowerCase(),
+        date: input.date,
+      },
+      this.config.pushEnabled,
+    );
     return this.announced(result);
   }
 
@@ -169,13 +184,16 @@ export class InAppNotificationsUseCases {
         : input.deliveryId !== undefined && input.deliveryId !== '')
     )
       throw new BadRequestException('Invalid shipper delivery change');
-    const result = await this.repository.announceShipperChange({
-      changeType: input.changeType,
-      tripId: input.tripId.toLowerCase(),
-      shipperUserId: input.shipperUserId.toLowerCase(),
-      date: input.date,
-      ...(revoked && { deliveryId: input.deliveryId?.toLowerCase() }),
-    });
+    const result = await this.repository.announceShipperChange(
+      {
+        changeType: input.changeType,
+        tripId: input.tripId.toLowerCase(),
+        shipperUserId: input.shipperUserId.toLowerCase(),
+        date: input.date,
+        ...(revoked && { deliveryId: input.deliveryId?.toLowerCase() }),
+      },
+      this.config.pushEnabled,
+    );
     return this.announced(result);
   }
 
@@ -248,15 +266,13 @@ export class InAppNotificationsUseCases {
 
   /** Idempotent: a repeat changes nothing and publishes nothing. */
   async markRead(actor: InboxActor, notificationId: string) {
-    const now = new Date();
     const result = await this.repository.markRead(
       actor,
       this.notificationId(notificationId),
-      now,
+      new Date(),
     );
     if (!result) throw new NotFoundException('Notification not found');
-    if (result.changed)
-      this.signals.read(ownerOf(actor), result.item.notificationId, now);
+    if (result.changed) this.wakeup.notify();
     return result.item;
   }
 
@@ -267,16 +283,14 @@ export class InAppNotificationsUseCases {
       this.notificationId(notificationId),
     );
     if (!result) throw new NotFoundException('Notification not found');
-    if (result.changed)
-      this.signals.unread(ownerOf(actor), result.item.notificationId);
+    if (result.changed) this.wakeup.notify();
     return result.item;
   }
 
   /** Idempotent: a repeat marks nothing and returns 0. */
   async markAllRead(actor: InboxActor) {
-    const now = new Date();
-    const markedCount = await this.repository.markAllRead(actor, now);
-    if (markedCount > 0) this.signals.readAll(ownerOf(actor), now, markedCount);
+    const markedCount = await this.repository.markAllRead(actor, new Date());
+    if (markedCount > 0) this.wakeup.notify();
     return { markedCount };
   }
 
@@ -285,19 +299,12 @@ export class InAppNotificationsUseCases {
     const id = this.notificationId(notificationId);
     const result = await this.repository.softDelete(actor, id, new Date());
     if (!result) throw new NotFoundException('Notification not found');
-    if (result.changed) this.signals.deleted(ownerOf(actor), id);
+    if (result.changed) this.wakeup.notify();
     return { notificationId: id };
   }
 
   private announced(result: AnnouncedNotification) {
-    if (result.created !== undefined) {
-      this.signals.created(result.created.recipient, {
-        id: result.created.item.notificationId,
-        notificationType: result.created.item.notificationType,
-        title: result.created.item.title,
-        createdAt: result.created.createdAt,
-      });
-    }
+    if (result.created) this.wakeup.notify();
     return { notificationId: result.notificationId };
   }
 
