@@ -15,7 +15,7 @@
 | Domain / feature | `design` / `commerce-design-cart` |
 | HTTP owner | `apps/api-gateway` (`src/modules/design/`) |
 | Business / DB owner | `apps/commerce-service` (PostgreSQL schema `design`, `catalog`, `pricing`) |
-| File path trong repo | `docs/plans/active/commerce-cart-design.md` |
+| File path trong repo | `docs/plans/archive/commerce-cart-design.md` |
 | Plan status | `APPROVED` |
 | Approval decision | `APPROVED` — D1–D6 và DESIG-001..006 |
 | Approved API IDs | `DESIG-001`, `DESIG-002`, `DESIG-003`, `DESIG-004`, `DESIG-005`, `DESIG-006` |
@@ -214,7 +214,7 @@
 
 | Date | Step / Item | Status | Evidence | Checked by |
 | --- | --- | --- | --- | --- |
-| 2026-11-14 | Plan Created | `APPROVED` | `docs/plans/active/commerce-cart-design.md` | Antigravity AI |
+| 2026-11-14 | Plan Created | `APPROVED` | `docs/plans/archive/commerce-cart-design.md` | Antigravity AI |
 | 2026-11-14 | Plan Approved | `APPROVED` | Chủ dự án phê duyệt lựa chọn A | DuyPQ |
 | 2026-11-14 | Phase 1 (Proto & Contracts) | `COMPLETED` | `proto/commerce/v1/cart.proto`, `libs/contracts/src/commerce/cart.grpc.ts` | DuyPQ |
 | 2026-11-14 | Phase 2 (Commerce Core) | `COMPLETED` | `CartRepository`, `CartService`, `CartGrpcController`, `DesignModule` | DuyPQ |

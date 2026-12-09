@@ -13,7 +13,7 @@
 | Scope | Master Data Seed (`apps/commerce-service/prisma/`, `apps/iam-service/prisma/`) |
 | Target Domains | `catalog`, `pricing`, `inventory`, `iam` |
 | Quy tắc tuân thủ | `.agents/rules/23-database-rbac.md`, `prisma-migration-seed`, `AGENTS.md` |
-| File Plan | `docs/plans/active/seed-master-data.md` |
+| File Plan | `docs/plans/archive/seed-master-data.md` |
 | Plan Status | `COMPLETED & VERIFIED` — Đã nạp thành công 100% Master Data & Test Users |
 | Date Prepared | 2026-11-16 |
 

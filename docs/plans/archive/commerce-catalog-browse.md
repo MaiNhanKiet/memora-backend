@@ -15,7 +15,7 @@
 | Domain / feature | `catalog` / `commerce-catalog-browse` |
 | HTTP owner | `apps/api-gateway` (`src/modules/catalog/`) |
 | Business / DB owner | `apps/commerce-service` (PostgreSQL schema `catalog`) |
-| File path trong repo | `docs/plans/active/commerce-catalog-browse.md` |
+| File path trong repo | `docs/plans/archive/commerce-catalog-browse.md` |
 | Plan status | `APPROVED` |
 | Approval decision | `APPROVED` — D1–D8 và đủ 9 API |
 | Approved API IDs | `CATAL-001`, `CATAL-002`, `CATAL-003`, `CATAL-004`, `CATAL-009`, `CATAL-012`, `CATAL-015`, `CATAL-016`, `CATAL-021` |

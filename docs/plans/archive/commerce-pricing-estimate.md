@@ -15,7 +15,7 @@
 | Domain / feature | `pricing` / `commerce-pricing-estimate` |
 | HTTP owner | `apps/api-gateway` (`src/modules/pricing/`) |
 | Business / DB owner | `apps/commerce-service` (PostgreSQL schema `pricing`, `catalog`) |
-| File path trong repo | `docs/plans/active/commerce-pricing-estimate.md` |
+| File path trong repo | `docs/plans/archive/commerce-pricing-estimate.md` |
 | Plan status | `APPROVED` |
 | Approval decision | `APPROVED` — D1–D4 và PRICI-001 |
 | Approved API IDs | `PRICI-001` |
@@ -167,7 +167,7 @@ message EstimatePriceResponse {
 
 | Date | Step / Item | Status | Evidence | Checked by |
 | --- | --- | --- | --- | --- |
-| 2026-11-14 | Plan Created | `APPROVED` | `docs/plans/active/commerce-pricing-estimate.md` | Antigravity AI |
+| 2026-11-14 | Plan Created | `APPROVED` | `docs/plans/archive/commerce-pricing-estimate.md` | Antigravity AI |
 | 2026-11-14 | Plan Approved | `APPROVED` | Chủ dự án phê duyệt lựa chọn A | DuyPQ |
 | 2026-11-14 | Phase 1 (Proto & Contracts) | `COMPLETED` | `proto/commerce/v1/pricing.proto`, `libs/contracts/src/commerce/pricing.grpc.ts` | DuyPQ |
 | 2026-11-14 | Phase 2 (Commerce Core) | `COMPLETED` | `PricingRepository`, `PricingService`, `PricingGrpcController` | DuyPQ |

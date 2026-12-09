@@ -1,6 +1,6 @@
 # MEMORA IAM — RBAC v1 permission matrix
 
-- **Approval:** `APPROVED` by MEMORA user on **2026-10-15**. v1.1 `APPROVED` on **2026-11-13** (D-P-01, `docs/plans/active/operations-personalization.md`). v1.2 `APPROVED` on **2026-11-25** (D-AI-04, `docs/plans/active/experience-lightrag-consultation.md`). v1.3 `APPROVED` on **2026-12-03** (permissions that replace role-name checks on Gateway routes).
+- **Approval:** `APPROVED` by MEMORA user on **2026-10-15**. v1.1 `APPROVED` on **2026-11-13** (D-P-01, `docs/plans/archive/operations-personalization.md`). v1.2 `APPROVED` on **2026-11-25** (D-AI-04, `docs/plans/archive/experience-lightrag-consultation.md`). v1.3 `APPROVED` on **2026-12-03** (permissions that replace role-name checks on Gateway routes).
 - **Current totals (v1.4):** 6 roles, 53 permissions, 58 mappings. The older `rbac-v1.approved.json` spec (45/48) is not in the repository; `permissions.ts` is the source.
 - **Runtime registry:** `libs/contracts/src/iam/permissions.ts`.
 - **Marker key:** `MEMORA_RBAC_V1_2026_10_15`.

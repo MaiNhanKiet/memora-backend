@@ -15,7 +15,7 @@
 | Domain / feature | `pricing` / `admin-pricing-management` |
 | HTTP owner | `apps/api-gateway` (`src/modules/pricing/`) |
 | Business / DB owner | `apps/commerce-service` (PostgreSQL schema `pricing`) |
-| File path trong repo | `docs/plans/active/commerce-pricing-admin.md` |
+| File path trong repo | `docs/plans/archive/commerce-pricing-admin.md` |
 | Plan status | `COMPLETED` |
 | Approval decision | Đã duyệt và hoàn thành triển khai toàn bộ 9 API (PRICI-002..010) |
 | Approved API IDs | `PRICI-002`, `PRICI-003`, `PRICI-004`, `PRICI-005`, `PRICI-006`, `PRICI-007`, `PRICI-008`, `PRICI-009`, `PRICI-010` |
@@ -76,7 +76,7 @@
 
 | Date | Step / Item | Status | Evidence | Checked by |
 | --- | --- | --- | --- | --- |
-| 2026-11-14 | Plan Created | `PROPOSED` | `docs/plans/active/commerce-pricing-admin.md` | Antigravity AI |
+| 2026-11-14 | Plan Created | `PROPOSED` | `docs/plans/archive/commerce-pricing-admin.md` | Antigravity AI |
 | 2026-11-14 | Plan Approved | `APPROVED` | Phê duyệt bởi User / Tech Lead | User |
 | 2026-11-14 | Phase 1 (Proto & Contracts) | `DONE` | `proto/commerce/v1/pricing.proto`, `libs/contracts/src/commerce/pricing.grpc.ts`, proto:check OK | Antigravity AI |
 | 2026-11-14 | Phase 2 (Commerce Core) | `DONE` | `PricingRepository`, `PricingService`, `PricingMapper`, `PricingGrpcController`, `PricingModule` | Antigravity AI |

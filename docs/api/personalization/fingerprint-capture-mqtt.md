@@ -1,6 +1,6 @@
 # Fingerprint capture device contract (MQTT)
 
-Contract for the capture device firmware (ESP32 + AS608). It implements PERSO-007 of `docs/plans/active/operations-personalization.md` (decision D-P-07, revised; flow revised 2026-11-15: "the capture staff decides"). Production use stays blocked until the AS608 hardware proof (D-P-06).
+Contract for the capture device firmware (ESP32 + AS608). It implements PERSO-007 of `docs/plans/archive/operations-personalization.md` (decision D-P-07, revised; flow revised 2026-11-15: "the capture staff decides"). Production use stays blocked until the AS608 hardware proof (D-P-06).
 
 The device never calls an HTTP API. Staff start, review and finish a capture from the store tablet over HTTP (PERSO-005, 006, 026, 027, 008). The device only talks MQTT to the broker, and Operations talks to the same broker.
 

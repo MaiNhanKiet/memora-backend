@@ -20,7 +20,7 @@
 | Target Architecture | `Domain -> Feature -> Layer` (`controllers/`, `docs/`, `dto/`, `mappers/`) |
 | Reference Benchmark | `apps/api-gateway/src/modules/personalization/` & `iam/` |
 | Rule tuân thủ | `.agents/rules/10-gateway-conventions.md` & `AGENTS.md` |
-| File Plan | `docs/plans/active/refactor-commerce-gateway-features.md` |
+| File Plan | `docs/plans/archive/refactor-commerce-gateway-features.md` |
 | Plan status | `COMPLETED & VERIFIED` — Toàn bộ 5 Đợt (80 APIs) Đã Hoàn Thành & Kiểm Thử Pass 100% |
 | Date prepared | 2026-11-16 |
 

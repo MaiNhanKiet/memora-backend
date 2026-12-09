@@ -47,7 +47,7 @@
 
 - `docs/requirements/MF01.md`: MF01-BR27 ("All-NONE không tạo P1/P2"), bảng trạng thái sau Create Order (dòng "P1 30% trong MF01").
 - `docs/requirements/MF02.md`: MF02-BR24 và ví dụ "payment credit = 0đ", mục Certified Gemstone & cancellation ("All-NONE không có tiền thanh toán ban đầu").
-- `docs/plans/active/fe-handoff-remediation.md` mục 5b: ghi rõ quyết định thanh toán đã được thay bởi kế hoạch này.
+- `docs/plans/archive/fe-handoff-remediation.md` mục 5b: ghi rõ quyết định thanh toán đã được thay bởi kế hoạch này.
 - `docs/api/main-flow-api-checklist.md` và Swagger của `POST /orders`, payments.
 
 ## 4. Nguyên tắc

@@ -15,7 +15,7 @@
 | Domain / feature | `commerce` / `swagger-and-response-envelope-standardization` |
 | HTTP owner | `apps/api-gateway` |
 | Business owner | `apps/commerce-service` |
-| File path trong repo | `docs/plans/active/commerce-swagger-standardization.md` |
+| File path trong repo | `docs/plans/archive/commerce-swagger-standardization.md` |
 | Plan status | `APPROVED` |
 | Approver | Chủ dự án MEMORA |
 | Date approved | 2026-11-16 |

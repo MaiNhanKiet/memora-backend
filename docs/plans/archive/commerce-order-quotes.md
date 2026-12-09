@@ -15,7 +15,7 @@
 | **Domain / Feature** | `ordering` / `commerce-order-quotes` |
 | **HTTP Owner** | `apps/api-gateway` (`src/modules/ordering/`) |
 | **Business / DB Owner** | `apps/commerce-service` (PostgreSQL schemas `ordering`, `inventory`) |
-| **File Plan Path** | `docs/plans/active/commerce-order-quotes.md` |
+| **File Plan Path** | `docs/plans/archive/commerce-order-quotes.md` |
 | **Plan Status** | `APPROVED` |
 | **Commit Rule (Bắt buộc)** | **TUYỆT ĐỐI KHÔNG TỰ COMMIT**: Giữ nguyên working tree để người dùng tự kiểm tra và commit |
 | **Approved API IDs** | `ORDER-005`, `ORDER-011`, `ORDER-012`, `ORDER-013`, `ORDER-014`, `ORDER-015` |
@@ -219,7 +219,7 @@
 
 | STT | File Path | Trách nhiệm kiến trúc |
 | :--- | :--- | :--- |
-| 1 | `docs/plans/active/commerce-order-quotes.md` | Tài liệu Plan chi tiết |
+| 1 | `docs/plans/archive/commerce-order-quotes.md` | Tài liệu Plan chi tiết |
 | 2 | `proto/commerce/v1/ordering.proto` | Khai báo 8 RPCs và schema Protobuf cho Cancel, Quote & Confirmation |
 | 3 | `libs/contracts/src/commerce/ordering.grpc.ts` | Khai báo Handwritten TypeScript types, client & handler interfaces |
 | 4 | `apps/commerce-service/src/repositories/ordering.repository.ts` | Encapsulate toàn bộ Prisma transactions cho quotes, confirmations, allocations |

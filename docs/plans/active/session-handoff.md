@@ -22,15 +22,15 @@ Không có worktree hay nhánh tạm đang mở ngoài nhánh tài liệu hiện
 
 | Đợt | Nội dung | Plan |
 | --- | --- | --- |
-| FE_RES A–F | Guest trên route đơn/quote/thanh toán, All-NONE P1 30% + P3 PayOS, khóa lạc quan, gallery mẫu, OAuth link qua IAM, quyết định claim một Manager… | [fe-res-remediation.md](fe-res-remediation.md) |
-| Customer Mobile | `arrays: true`, bộ sưu tập (cột `collection_codes`), Google login Android (App Link), `CONSENT_REVOKED` | [customer-mobile-handoff.md](customer-mobile-handoff.md) |
-| Review báo giá, vân tay | Preview báo giá dịch vụ, `requestId` thu vân tay, preview hình khắc, `expectedUpdatedAt` sửa mẫu | [fe-review-quotes-fingerprint.md](fe-review-quotes-fingerprint.md) |
-| PRODU | 8 API quản trị sản xuất (gói, laser profile, route, dashboard, kỹ năng thợ) | [production-admin-setup.md](production-admin-setup.md) |
-| Giỏ hàng | Đổi chất liệu item (`templateVariantId`, `409 VARIANT_CHANGE_CONFLICT`), kiểm tồn kho phôi/đá thường (`OUT_OF_STOCK`, `inStock`) | [cart-stock-check.md](cart-stock-check.md) |
+| FE_RES A–F | Guest trên route đơn/quote/thanh toán, All-NONE P1 30% + P3 PayOS, khóa lạc quan, gallery mẫu, OAuth link qua IAM, quyết định claim một Manager… | [fe-res-remediation.md](../archive/fe-res-remediation.md) |
+| Customer Mobile | `arrays: true`, bộ sưu tập (cột `collection_codes`), Google login Android (App Link), `CONSENT_REVOKED` | [customer-mobile-handoff.md](../archive/customer-mobile-handoff.md) |
+| Review báo giá, vân tay | Preview báo giá dịch vụ, `requestId` thu vân tay, preview hình khắc, `expectedUpdatedAt` sửa mẫu | [fe-review-quotes-fingerprint.md](../archive/fe-review-quotes-fingerprint.md) |
+| PRODU | 8 API quản trị sản xuất (gói, laser profile, route, dashboard, kỹ năng thợ) | [production-admin-setup.md](../archive/production-admin-setup.md) |
+| Giỏ hàng | Đổi chất liệu item (`templateVariantId`, `409 VARIANT_CHANGE_CONFLICT`), kiểm tồn kho phôi/đá thường (`OUT_OF_STOCK`, `inStock`) | [cart-stock-check.md](../archive/cart-stock-check.md) |
 | MF03 §5.1 | Đơn không đến nhận: danh sách case, gia hạn, liên hệ, hủy (All-NONE chưa trả đủ) | [remaining-work-roadmap.md](remaining-work-roadmap.md) đợt 3 |
 | MF04 §5.3 | SLA claim: 2 bảng, job 15 phút, chuyển cấp email, tạm dừng, ngày lễ | [remaining-work-roadmap.md](remaining-work-roadmap.md) đợt 4 |
-| FE handoff 09/12 | SQ-01b, FP-03b, QUOTE-01, MF03-01/03/04, IAM-01 | [fe-handoff-open-1209.md](fe-handoff-open-1209.md) |
-| V1/V2 | Start Review, mở/bỏ nháp, 1 lượt khách tự sửa, vòng sửa theo Manager không giới hạn, Confirm trước Final Quote, gỡ PERSO-023/024/025, tắt tiền mặt | [design-review-v1-v2.md](design-review-v1-v2.md) |
+| FE handoff 09/12 | SQ-01b, FP-03b, QUOTE-01, MF03-01/03/04, IAM-01 | [fe-handoff-open-1209.md](../archive/fe-handoff-open-1209.md) |
+| V1/V2 | Start Review, mở/bỏ nháp, 1 lượt khách tự sửa, vòng sửa theo Manager không giới hạn, Confirm trước Final Quote, gỡ PERSO-023/024/025, tắt tiền mặt | [design-review-v1-v2.md](../archive/design-review-v1-v2.md) |
 
 ## 3. Việc còn lại
 
