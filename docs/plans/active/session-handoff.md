@@ -50,6 +50,7 @@ Danh sách đầy đủ ở [remaining-work-roadmap.md](remaining-work-roadmap.m
      - Đổi storage public của Operations sang `storage.memora.style`.
      - Thêm `OPERATIONS_PICKUP_MANAGER_EMAIL`, hiện còn trống.
    - Kiệt giữ `NODE_ENV=development` cho Gateway và IAM, và giữ các URL `localhost:5176`.
+7. **Đăng nhập Google trên Mobile bằng scheme riêng** (`docs/plans/active/mobile-google-redirect-uri.md`): đã merge `dev`, chưa release. R50 nhận `redirectUri` và kiểm theo allowlist `MOBILE_REDIRECT_URIS`. Sau khi release, Kiệt thêm `MOBILE_REDIRECT_URIS=exp://*,memora://auth` vào `gateway.env` trên server. Mobile chỉ làm Android: lúc dev chạy Expo Go, bản phát hành là APK cài thẳng.
 
 ## 4. Quyết định đã chốt (chưa nằm hết trong code hoặc khác tài liệu cũ)
 

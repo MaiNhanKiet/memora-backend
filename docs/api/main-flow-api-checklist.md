@@ -694,7 +694,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 | R47 | GET `/admin/inventory/allocations` | Đọc allocation theo `orderId`/`ringItemId`/`status`, kèm `expiresAt` | `INVENTORY_ALLOCATE` | FE_RES F | ✅ dev |
 | R48 | GET `/catalog/collections` | Danh sách bộ sưu tập đang có biến thể bán (Aurelia, Roseraie…) | Public | MOB-CAT-02 | ✅ dev |
 | R49 | GET `/catalog/collections/:code` | Mẫu và `variantIds` đang bán của một bộ sưu tập; mã không tồn tại 404 | Public | MOB-CAT-02 | ✅ dev |
-| R50 | POST `/auth/google/mobile/start` | Bắt đầu đăng nhập Google trên Android (PKCE S256), trả `attemptId`, `authorizationUrl` | Public | AUTH-01 | ✅ dev |
+| R50 | POST `/auth/google/mobile/start` | Bắt đầu đăng nhập Google trên Android (PKCE S256), nhận `redirectUri` tùy chọn (`exp://…` cho Expo Go, `memora://auth` cho APK), trả `attemptId`, `authorizationUrl` | Public | AUTH-01 | ✅ dev |
 | R51 | POST `/auth/google/mobile/exchange` | Đổi mã một lần từ App Link + `codeVerifier` lấy phiên | Public | AUTH-01 | ✅ dev |
 | R52 | GET `/admin/fulfillment/handover-sessions?orderId=` | Staff tra các phiên QR bàn giao của đơn (trạng thái, hạn, `replaceable`), không trả mã QR | `PICKUP_HANDOVER` | MF03-03 | ✅ dev |
 | R53 | GET `/fulfillment/delivery-trips/:tripId/dispatch-manifest` | Store xem kiện của chuyến kèm nhẫn trong kiện (mẫu, chất liệu, cỡ) để báo thiếu/hỏng đúng nhẫn; không có dữ liệu khách | `DELIVERY_DISPATCH` | MF03-01 | ✅ dev |
@@ -906,7 +906,13 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `POST /catalog/configurations/validate` (CATAL-021): trả `201` cho cả hợp lệ và không hợp lệ, quyết định bằng `data.isValid`; Swagger đã sửa (trước ghi `200`/`422`).
 - Bộ sưu tập (R48, R49): mã cố định `AURELIA`, `ROSERAIE`, `NOCTURNE`, `LUMIERE`; "đang bán" = biến thể, mẫu, chất liệu đều `ACTIVE`. Manager gán qua `PATCH /admin/catalog/variants/:variantId` với `collectionCodes` (mảng rỗng để xóa); biến thể trả `collectionCodes`.
 - Ảnh và wavecode (PERSO-032/037, crop, accept, style, segment): đồng ý không còn `ACCEPTED` hoặc nguồn không còn gắn nhẫn thì `409` với `message: "CONSENT_REVOKED"`, không ký URL.
-- Đăng nhập Google trên Android (R50, R51): `GET /auth/google?attemptId=` gắn lượt Mobile vào OAuth state; callback Mobile trả `302` về `${MOBILE_APP_LINK_BASE_URL}/auth/{attemptId}?code=` (mã dùng một lần, 60 giây) hoặc `?error=` (`ACCESS_DENIED`, `ACCOUNT_LOCKED`, `EMAIL_LINK_REQUIRED`…). Exchange trả DTO phiên như đăng nhập Web và cookie `memora_refresh`, `memora_csrf`. Lỗi: `503` `message: "MOBILE_LOGIN_UNAVAILABLE"` khi chưa cấu hình App Link, `401` `message: "MOBILE_LOGIN_INVALID"` cho mã/verifier sai, hết hạn, đã dùng. Hiện chưa cấu hình `MOBILE_APP_LINK_BASE_URL` trên server nên các route này trả `503`.
+- Đăng nhập Google trên Android (R50, R51): `GET /auth/google?attemptId=` gắn lượt Mobile vào OAuth state; callback Mobile trả `302` về `${MOBILE_APP_LINK_BASE_URL}/auth/{attemptId}?code=` (mã dùng một lần, 60 giây) hoặc `?error=` (`ACCESS_DENIED`, `ACCOUNT_LOCKED`, `EMAIL_LINK_REQUIRED`…).
+- **Redirect về scheme riêng** (09/12, trên `dev`, kế hoạch `docs/plans/active/mobile-google-redirect-uri.md`):
+  - R50 nhận `redirectUri` tùy chọn. App gửi `Linking.createURL('auth')`: Expo Go cho ra `exp://<IP>:8081/--/auth`, APK cho ra `memora://auth`.
+  - Callback redirect về `{redirectUri}/{attemptId}?code=…` hoặc `?error=…`.
+  - App mở `authorizationUrl` bằng `WebBrowser.openAuthSessionAsync(authorizationUrl, redirectUri)`, rồi gọi R51 với `attemptId`, `code`, `codeVerifier`.
+  - `redirectUri` phải khớp env `MOBILE_REDIRECT_URIS`. Không khớp thì trả `400 MOBILE_REDIRECT_URI_NOT_ALLOWED`.
+  - Không gửi `redirectUri` thì Gateway dùng `MOBILE_APP_LINK_BASE_URL`. Env này cũng không có thì trả `400 MOBILE_REDIRECT_URI_REQUIRED`. Exchange trả DTO phiên như đăng nhập Web và cookie `memora_refresh`, `memora_csrf`. Lỗi: `503` `message: "MOBILE_LOGIN_UNAVAILABLE"` khi chưa cấu hình App Link, `401` `message: "MOBILE_LOGIN_INVALID"` cho mã/verifier sai, hết hạn, đã dùng. Hiện chưa cấu hình `MOBILE_APP_LINK_BASE_URL` trên server nên các route này trả `503`.
 - `GET /auth/google`: luôn gửi `prompt=select_account` (Web và Android), Google luôn hiện màn chọn tài khoản.
 
 ### Thay đổi hợp đồng ngày 08/12 · Review báo giá hậu mãi, vân tay, preview, sửa mẫu (kế hoạch `docs/plans/archive/fe-review-quotes-fingerprint.md`)
@@ -1199,7 +1205,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 
 **Đã có API, chờ cấu hình hoặc dữ liệu** (các đợt còn lại ở [lộ trình](../plans/active/remaining-work-roadmap.md): AR soundwave, dữ liệu, nghiệm thu, dọn backlog):
 
-- **Đăng nhập Google trên Android** (R50, R51): cần host App Link và package ID từ Mobile, `assetlinks.json`, rồi điền `MOBILE_APP_LINK_BASE_URL` trong `gateway.env`. Hiện các route trả `503 MOBILE_LOGIN_UNAVAILABLE`.
+- **Đăng nhập Google trên Android** (R50, R51): khi release bản có `redirectUri`, thêm `MOBILE_REDIRECT_URIS=exp://*,memora://auth` vào `gateway.env` trên server. Xoá `exp://*` khi APK đã ổn. Cách App Link https (`MOBILE_APP_LINK_BASE_URL` cùng `assetlinks.json`) vẫn dùng được nhưng không bắt buộc. Hiện các route trả `503 MOBILE_LOGIN_UNAVAILABLE`.
 - **Bộ sưu tập Nocturne, Lumière** (R48, R49): chờ Product gán biến thể qua `PATCH /admin/catalog/variants/:variantId`.
 - **Dữ liệu nghiệm thu Customer Mobile**: kế hoạch ở `docs/plans/active/mobile-acceptance-fixtures.md`, tạo ngay trước buổi nghiệm thu.
 - **Dữ liệu sản xuất** (PRODU): chưa có laser profile, route, kỹ năng thợ trên server; Manager nhập qua các API PRODU trước khi lập lệnh.
