@@ -222,12 +222,10 @@ service DeliveryTripService {
   rpc SetDeliveryTripManifest (SetDeliveryTripManifestRequest) returns (DeliveryTripSummary);
 }
 
-// B3, B8: operational settings. List is for staff who read them (Gateway: DELIVERY_ASSIGN or
-// SYSTEM_SETTINGS_MANAGE); Update is ADMIN only (Gateway: SYSTEM_SETTINGS_MANAGE).
-service OperationalSettingService {
-  rpc ListOperationalSettings (ListOperationalSettingsRequest) returns (ListOperationalSettingsResponse);
-  rpc UpdateOperationalSetting (UpdateOperationalSettingRequest) returns (OperationalSetting);
-}
+// Removed 2026-12-10: service OperationalSettingService (ListOperationalSettings,
+// UpdateOperationalSetting) and its messages. B3/B8 settings now live in Experience
+// platform.system_configurations (experience/v1/platform.proto, PlatformConfigurationService).
+// Do not reuse these service, RPC or message names.
 
 // B11: Manager cases of home deliveries without a valid booking for 30 days (Gateway: DELIVERY_ASSIGN).
 // Read and note only; nothing is cancelled or changed automatically.
@@ -1018,26 +1016,6 @@ message ReverseDeliveryAddressResponse {
   optional string out_of_area_reason = 9;
   optional double road_distance_km = 10;
   optional int32 snap_distance_meters = 11;
-}
-
-message ListOperationalSettingsRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-}
-// value: DELIVERY_BOOKABLE_CAPACITY_RATIO is a ratio (0.5 to 1.0, at most 2 decimals);
-// REDELIVERY_FEE_VND is an integer amount in VND (0 to 500000). updated_at is ISO-8601.
-message OperationalSetting {
-  string key = 1;
-  optional double value = 2;
-  string updated_at = 3;
-  optional string updated_by_user_id = 4;
-}
-message ListOperationalSettingsResponse { repeated OperationalSetting settings = 1; }
-message UpdateOperationalSettingRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string key = 2;
-  string request_id = 3;
-  optional double value = 4;
-  string expected_updated_at = 5;
 }
 
 // B5: reason is required (at most 1000 characters) and stored with the Manager in a fulfillment event.

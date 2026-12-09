@@ -4,15 +4,11 @@ import type { ClientGrpc } from '@nestjs/microservices';
 import {
   DELIVERY_SERVICE_NAME,
   DELIVERY_TRIP_SERVICE_NAME,
-  OPERATIONAL_SETTING_SERVICE_NAME,
   UNBOOKED_DELIVERY_SERVICE_NAME,
   type ListUnbookedOverdueDeliveriesRequest,
   type RecordUnbookedOverdueNoteRequest,
   type UnbookedDeliveryServiceClient,
   type UnscheduleDeliveryRequest,
-  type ListOperationalSettingsRequest,
-  type OperationalSettingServiceClient,
-  type UpdateOperationalSettingRequest,
   type AssignDeliveryRequest,
   type CreateDeliveryRequest,
   type DeliveryServiceClient,
@@ -44,7 +40,6 @@ export class DeliveryGrpcClient
 {
   private service!: DeliveryServiceClient;
   private trips!: DeliveryTripServiceClient;
-  private settings!: OperationalSettingServiceClient;
   private unbooked!: UnbookedDeliveryServiceClient;
 
   constructor(
@@ -62,9 +57,6 @@ export class DeliveryGrpcClient
     );
     this.trips = this.client.getService<DeliveryTripServiceClient>(
       DELIVERY_TRIP_SERVICE_NAME,
-    );
-    this.settings = this.client.getService<OperationalSettingServiceClient>(
-      OPERATIONAL_SETTING_SERVICE_NAME,
     );
     this.unbooked = this.client.getService<UnbookedDeliveryServiceClient>(
       UNBOOKED_DELIVERY_SERVICE_NAME,
@@ -188,18 +180,6 @@ export class DeliveryGrpcClient
   actOnOwnTrip(request: ActOnOwnDeliveryTripRequest) {
     return this.unary((metadata) =>
       this.trips.actOnOwnDeliveryTrip(request, metadata),
-    );
-  }
-
-  listOperationalSettings(request: ListOperationalSettingsRequest) {
-    return this.unary((metadata) =>
-      this.settings.listOperationalSettings(request, metadata),
-    );
-  }
-
-  updateOperationalSetting(request: UpdateOperationalSettingRequest) {
-    return this.unary((metadata) =>
-      this.settings.updateOperationalSetting(request, metadata),
     );
   }
 

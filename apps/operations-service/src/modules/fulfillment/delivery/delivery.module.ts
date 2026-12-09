@@ -1,3 +1,4 @@
+import { SystemConfigurationsModule } from '../../shared/system-configurations/system-configurations.module';
 import { Module } from '@nestjs/common';
 import { ObjectStorageModule } from '../../shared/object-storage/object-storage.module';
 import { IamGrpcModule } from '../../shared/iam-grpc/iam-grpc.module';
@@ -33,6 +34,8 @@ import { PrismaDeliveryUnscheduleRepository } from './infrastructure/prisma-deli
     ObjectStorageModule,
     OrderMilestonesModule,
     IamGrpcModule,
+    // Plan A4: capacity ratio, redelivery fee, route departure.
+    SystemConfigurationsModule,
     FinalQcModule,
     // B11: handover, the switch to Store pickup and a Store unschedule move the 30-day clock.
     BookingClockModule,

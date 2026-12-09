@@ -130,3 +130,84 @@ message RecordAuditEventResponse {
   string id = 1;
   string created_at = 2;
 }
+
+// ---------------------------------------------------------------------------
+// Platform Configuration Service (central system configurations, plan A1-A4)
+// Keys, types, defaults and limits: libs/contracts/src/experience/system-configuration.registry.ts.
+// Values are never secrets. Each change adds a version; the previous one becomes INACTIVE.
+// Errors carry a stable code as the message: SYSTEM_CONFIGURATION_NOT_FOUND (unknown key or no
+// stored row), SYSTEM_CONFIGURATION_INVALID_VALUE, SYSTEM_CONFIGURATION_CONFLICT (expected_version
+// is not the current version), REQUEST_ID_IN_USE (request_id reused with other data).
+// ---------------------------------------------------------------------------
+
+service PlatformConfigurationService {
+  // Admin screens: actor required; the Gateway checks the route permission.
+  rpc ListSystemConfigurations (ListSystemConfigurationsRequest) returns (ListSystemConfigurationsResponse);
+  rpc UpdateSystemConfiguration (UpdateSystemConfigurationRequest) returns (SystemConfiguration);
+  rpc ListSystemConfigurationHistory (ListSystemConfigurationHistoryRequest) returns (ListSystemConfigurationHistoryResponse);
+  // Service-to-service read (Operations): internal caller secret only, no actor.
+  rpc GetSystemConfigurations (GetSystemConfigurationsRequest) returns (GetSystemConfigurationsResponse);
+}
+
+// The ACTIVE version of one key.
+message SystemConfiguration {
+  string key = 1;
+  // JSON of the value: a number for a NUMBER key, a string for a TIME or EMAIL key.
+  string value_json = 2;
+  // 0 (absent on the wire) when no row is stored: the registry default is in force.
+  int32 version = 3;
+  optional string updated_at = 4;
+  optional string updated_by_user_id = 5;
+}
+
+message ListSystemConfigurationsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // DELIVERY, ROUTE, NOTIFICATION or AUDIT; absent lists every key.
+  optional string group = 2;
+}
+
+message ListSystemConfigurationsResponse {
+  repeated SystemConfiguration items = 1;
+}
+
+message UpdateSystemConfigurationRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string key = 2;
+  string value_json = 3;
+  // The version last read; anything else is SYSTEM_CONFIGURATION_CONFLICT.
+  int32 expected_version = 4;
+  // UUID. The same request_id, key, value and actor returns the first result.
+  string request_id = 5;
+}
+
+message SystemConfigurationVersion {
+  string key = 1;
+  int32 version = 2;
+  string value_json = 3;
+  // ACTIVE or INACTIVE.
+  string status = 4;
+  optional string effective_from = 5;
+  optional string effective_to = 6;
+  optional string updated_by_user_id = 7;
+  string created_at = 8;
+}
+
+message ListSystemConfigurationHistoryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string key = 2;
+}
+
+// Newest first, at most 100 versions.
+message ListSystemConfigurationHistoryResponse {
+  repeated SystemConfigurationVersion items = 1;
+}
+
+message GetSystemConfigurationsRequest {
+  // 1 to 50 keys. Keys unknown to this service are skipped, so a newer caller still reads the rest.
+  repeated string keys = 1;
+}
+
+// Only keys with a stored ACTIVE version; the caller uses its default for the others.
+message GetSystemConfigurationsResponse {
+  repeated SystemConfiguration items = 1;
+}
