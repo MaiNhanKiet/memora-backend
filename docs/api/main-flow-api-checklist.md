@@ -41,9 +41,9 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | MF03 | 48 | 46 | 1 | 1 |
 | MF04 | 26 | 26 | 0 | 0 |
 | Hỗ trợ chung | 19 | 19 | 0 | 0 |
-| Route bổ sung chưa có mã API | 53 | 53 | 0 | 0 |
+| Route bổ sung chưa có mã API | 54 | 54 | 0 | 0 |
 
-Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@343bad6`; chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Dòng ❌ duy nhất còn lại là lưu ảnh nhận diện AR cho soundwave (MF03-BR36); dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
+Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@343bad6`, trừ kiểm tồn kho trước Lock và R54 mới có trên `dev` (09/12 khuya, 331 thao tác); chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Dòng ❌ duy nhất còn lại là lưu ảnh nhận diện AR cho soundwave (MF03-BR36); dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
 
 ## Quyết định đã chốt với FE (04/12/2026)
 
@@ -638,7 +638,7 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | 18 | GET `/admin/orders/:orderId` | Nhân viên xem chi tiết đơn | STORE_STAFF, MANAGER<br>`ORDER_READ_OPERATIONS` | **Đọc:** ordering.orders, ordering.payment_transactions | Commerce | — | ✅ dev |
 | 19 | PATCH `/admin/orders/:orderId/status` | Nhân viên đổi trạng thái sản xuất của đơn | STORE_STAFF, MANAGER<br>`ORDER_MANAGE_OPERATIONS` | **Ghi:** ordering.orders, inventory.allocations, inventory.certified_gemstones, inventory.inventory_movements, inventory.stock_lots<br>**Đọc:** ordering.ring_items | Commerce | — | ✅ dev |
 
-## Route bổ sung chưa có mã API (cập nhật 09/12, R52–R53 mới)
+## Route bổ sung chưa có mã API (cập nhật 09/12, R52–R54 mới)
 
 Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng theo bước. Quyền lấy từ `@RequirePermissions`; "service" là quyền hoặc chủ sở hữu được kiểm trong service. Cột Nhánh để script đối chiếu đọc được.
 
@@ -698,6 +698,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 | R51 | POST `/auth/google/mobile/exchange` | Đổi mã một lần từ App Link + `codeVerifier` lấy phiên | Public | AUTH-01 | ✅ dev |
 | R52 | GET `/admin/fulfillment/handover-sessions?orderId=` | Staff tra các phiên QR bàn giao của đơn (trạng thái, hạn, `replaceable`), không trả mã QR | `PICKUP_HANDOVER` | MF03-03 | ✅ dev |
 | R53 | GET `/fulfillment/delivery-trips/:tripId/dispatch-manifest` | Store xem kiện của chuyến kèm nhẫn trong kiện (mẫu, chất liệu, cỡ) để báo thiếu/hỏng đúng nhẫn; không có dữ liệu khách | `DELIVERY_DISPATCH` | MF03-01 | ✅ dev |
+| R54 | POST `/admin/orders/:orderId/production-lock/retry` | Manager thử tạo lại Production Lock ngay (sau khi nhập kho hoặc khi đã hết lượt tự thử lại); trả `status`, `attentionReason`, `stockShortages`. Lỗi `409 PRODUCTION_LOCK_NOT_APPLICABLE`, `PRODUCTION_LOCK_RETRY_IN_PROGRESS` | MANAGER, `ORDER_MANAGE_OPERATIONS` | allnone.png 09/12 | ✅ dev |
 
 ## Ràng buộc cần chú ý khi gọi API (07/12)
 
@@ -854,6 +855,12 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Route mới `GET /admin/inventory/allocations?orderId=&ringItemId=&status=&page=&limit=` (quyền `INVENTORY_ALLOCATE`, bắt buộc `orderId` hoặc `ringItemId`): allocation, loại (`STOCK_LOT` hoặc `CERTIFIED_GEMSTONE`), trạng thái, `expiresAt`.
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
+
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Kiểm tồn kho trước Production Lock (chỉ trên `dev`, kế hoạch `docs/plans/active/lock-stock-check.md`)
+
+- Trước khi tạo Lock (All-NONE sau P1, FP/SW sau P2 hoặc sau xác nhận), Commerce kiểm phôi và đá thường: lô trong kho trừ nhu cầu các đơn đã Lock chưa phân bổ vật tư (không tính đơn chưa trả tiền). Thiếu thì chưa Lock, đơn giữ trạng thái.
+- Chi tiết đơn phía admin trả `attentionReason = STOCK_UNAVAILABLE` và `stockShortages [{ templateVariantId?, gemstoneOptionIds[] }]`; đơn chờ Lock sau xác nhận báo `blockedReason` mã `STOCK_UNAVAILABLE`.
+- Đơn đã trả P1/P2 tự thử lại mỗi 30 phút trong 7 ngày; Manager thử ngay bằng R54. Không giữ hàng, phân bổ vẫn ở PRODU-012.
 
 ### Thay đổi hợp đồng ngày 09/12 (tối) · V1/V2 và tiền mặt (release `main@343bad6`, kế hoạch `docs/plans/archive/design-review-v1-v2.md`)
 
@@ -1159,7 +1166,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - **Thanh toán**: tạm tắt tiền mặt tại Store cho mọi đơn (chỉ PayOS); phí hủy sau Lock theo chi phí thực tế (G07) và hạn P1 All-NONE 24 giờ giữ theo BE 08/12, khác bản 07/12.
 - **Đơn không đến nhận**: chỉ hủy được đơn All-NONE chưa trả đủ, theo luật hủy sau Lock hiện có. Đơn FP/SW và đơn đã trả đủ chỉ gia hạn hoặc liên hệ.
 - **SLA hậu mãi**: mốc QUOTE ghi "đã xong" theo lúc job thấy quote (trễ tối đa 15 phút); mốc COMPLETION chỉ có khi claim có `target_completion_at` (hiện chưa nơi nào ghi); claim gửi Chủ nhật thì hạn triage là hết thứ Hai; email "mọi Manager" gửi một hộp thư cấu hình vì IAM chưa có RPC lọc user theo role; thời điểm đã gửi email chuyển cấp chưa trả trong response.
-- **Tồn kho**: chỉ kiểm tra, không giữ hàng; hai đơn đặt cùng lúc vẫn có thể lấy món cuối, Manager phát hiện khi phân bổ vật tư.
+- **Tồn kho**: chỉ kiểm tra, không giữ hàng; hai đơn đặt cùng lúc vẫn có thể lấy món cuối. Từ 09/12 khuya, trước khi Lock kiểm lại và ưu tiên đơn đã Lock; đơn FP/SW chờ Lock sau xác nhận không có job tự thử lại (Manager dùng R54).
 - **Báo giá hậu mãi**: kiểm Work Order `IN_PROGRESS` là gọi chéo service ngay trước khi ghi, còn khoảng hở rất ngắn.
 - **Giao nhận**: D-3 chỉ là email nhắc, không có API xác nhận người nhận (FE MF03-02).
 
