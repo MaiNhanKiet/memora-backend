@@ -1,6 +1,6 @@
 # Checklist API theo main flow (MF01–MF04)
 
-Cập nhật 10/12/2026: `dev` thêm cấu hình tập trung, audit log, hộp thư thông báo + SSE (371 thao tác, chưa release).
+Cập nhật 10/12/2026: `dev` thêm cấu hình tập trung, audit log, hộp thư thông báo + SSE, outbox + FCM, 12 loại thông báo mới (373 thao tác, chưa release).
 Mốc trước 09/12/2026 (tối muộn).
 - **Production `main@84235d6`** (334 thao tác): xử lý 10 mục trong bản rà FE `BE_REVIEW_OPEN_7054628` ([kế hoạch](../plans/active/fe-review-open-7054628.md)).
 - **Bản trước `main@8891509`** (331 thao tác): đăng nhập Google trên Mobile quay về app bằng scheme riêng ([kế hoạch](../plans/active/mobile-google-redirect-uri.md)).
@@ -872,6 +872,13 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - **SSE** `GET /notifications/stream` (Bearer qua fetch-based SSE như stream thanh toán). Sự kiện: `unread_count` ngay khi mở, `notification.created`, `notification.read`, `notification.unread`, `notification.read_all`, `notification.deleted`, `heartbeat` mỗi 25 giây, `resync` (gọi lại REST; gửi khi Redis nối lại), `close` với `reason` `TOKEN_INVALID` | `REVALIDATION_UNAVAILABLE` | `STREAM_LIMIT` | `SHUTDOWN`. Tối đa 5 stream mỗi user (mở thêm thì stream cũ nhất bị đóng). Token được IAM kiểm tra lại mỗi 5 phút. Gateway chưa có `QUEUE_REDIS_*` thì trả 503.
 - Thông báo giữ 180 ngày (khoá `NOTIFICATION_RETENTION_DAYS`, 30–730).
 - **Cần làm trên server:** migration Experience `20261210160000_platform_notification_inbox` (sau `20261210140000`), `QUEUE_REDIS_*` trong `gateway.env`.
+
+### Thay đổi hợp đồng ngày 10/12 · Loại thông báo mới trong hộp thư (trên `dev`, chưa release, kế hoạch phase 5)
+
+- 12 mã `notificationType` mới, chỉ vào hộp thư (và push khi bật), **không gửi email**: `PAYMENT_SUCCEEDED`, `ORDER_PAYMENT_EXPIRED`, `ORDER_CANCELLED`, `ORDER_CANCELLATION_APPROVED`, `ORDER_CANCELLATION_REJECTED`, `REFUND_PAID`, `DESIGN_APPROVED`, `DESIGN_CHANGES_REQUESTED`, `FINAL_QUOTE_READY`, `ORDER_IN_PRODUCTION` (gửi khách, `referenceType` `ORDER`, riêng hoàn tiền/thanh toán của claim là `CLAIM`, có `actionPath` tương đối); `WORK_ORDER_ASSIGNED`, `QC_REWORK_REQUIRED` (gửi thợ được giao, `referenceType` `WORK_ORDER`, không có `actionPath`).
+- FE hiển thị theo `title`/`body` server trả; mã lạ thì vẫn hiện như thông báo chung.
+- Chưa có: thông báo thanh toán thất bại và link thanh toán hết hạn (code chưa có chuyển trạng thái tương ứng). Không có thông báo hộp thư cho Manager (giữ email, N3).
+- **Cần làm trên server:** `EXPERIENCE_GRPC_URL`, `EXPERIENCE_INTERNAL_GRPC_SECRET` trong `commerce.env` (không đặt thì Commerce bỏ qua các sự kiện của mình). Sự kiện của Operations dùng env Experience đã có.
 
 ### Thay đổi hợp đồng ngày 10/12 · Thiết bị push (FCM) và outbox thông báo (trên `dev`, chưa release, kế hoạch phase 3–4)
 
