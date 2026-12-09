@@ -25,6 +25,7 @@ import {
   type MemoryCardWithGrantsRecord,
 } from './memory-card.repository';
 import { MEMORY_ACTIVATION_ELIGIBILITY } from './memory-activation-eligibility.port';
+import { AR_TARGET_SIGNER } from './ar-target-signer.port';
 import { MEMORY_PROVISIONING_RING } from './memory-provisioning-ring.port';
 import { MEMORY_PIN_RESET_OTP } from './memory-pin-reset-otp.port';
 import { PinHasher } from './pin-hasher';
@@ -110,6 +111,10 @@ describe('MemoryCard UseCases', () => {
         { provide: MEMORY_ACTIVATION_ELIGIBILITY, useValue: mockEligibility },
         { provide: MEMORY_PROVISIONING_RING, useValue: mockProvisioningRings },
         { provide: MEMORY_PIN_RESET_OTP, useValue: mockResetOtp },
+        {
+          provide: AR_TARGET_SIGNER,
+          useValue: { sign: jest.fn().mockResolvedValue(undefined) },
+        },
       ],
     }).compile();
 

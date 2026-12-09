@@ -31,9 +31,12 @@ Change it here first; a breaking change needs a new path version (`/v2`).
 | POST | `/v1/soundwave/render-wavecode` | Re-render a WAVECODE from an exact level sequence (uniqueness nudge), or add another style for the same levels. |
 | POST | `/v1/soundwave/select-wavecode-style` | Keep one generated style and delete the others (PERSO-034). |
 | GET | `/v1/soundwave/presets` | List the selectable WAVECODE styles (PERSO-031). |
+| POST | `/v1/ar/check` | AR scannability verdict of an artwork (worker 1.1.0, section 2.6). |
+| POST | `/v1/ar/target` | AR target image and manifest of one ring item (worker 1.1.0, section 2.7). |
+| POST | `/v1/fingerprint/render-placement` | G4 - BE does not call it yet (section 2.8). |
 
 All bodies are JSON (`Content-Type: application/json`). Operations timeouts: 60 s for fingerprint, 90 s for
-soundwave, 30 s for render, 10 s for presets.
+soundwave, 30 s for render, 10 s for presets, 5 s for `/v1/ar/check`, 30 s for `/v1/ar/target`.
 
 ### 2.0 Response envelope (same as the API Gateway)
 
@@ -321,11 +324,18 @@ validates `wavecodeStyle` against it and never calls the worker for that.
 | Code | Drawing | Decoder |
 |---|---|---|
 | `CLASSIC` | Bars 0.16 mm wide plus the thin centre line (0.08 mm). | `BAR_HEIGHT` |
-| `HAIRLINE` | Bars 0.10 mm wide, no centre line. | `BAR_HEIGHT` |
-| `OSCILLOSCOPE` | One alternating polyline, stroke 0.09 mm, through the bar peaks. | `PEAK_HEIGHT` |
+| `HAIRLINE` | Bars 0.14 mm wide (geometry v2; v1 was 0.10 mm), no centre line. | `BAR_HEIGHT` |
+| `OSCILLOSCOPE` | One alternating polyline, stroke 0.13 mm (geometry v2; v1 was 0.09 mm), through the bar peaks, kept inside the canvas. | `PEAK_HEIGHT` |
 
 The levels, check bars, reference bars, canvas (8.5 × 2.0 mm) and nudge candidates do not depend on the style, so WAVECODE
 uniqueness in Operations compares levels only. `manifest.json` records `wavecode.style`.
+
+**WAVECODE geometry v2 (worker 1.1.0).** The response and `manifest.json` carry `wavecode.geometryVersion` (the SVG root has
+`data-geometry="2"`; a manifest without it is version 1). Only the line widths and the canvas fit changed: levels, check
+bars, reference bars, pitch and level heights are unchanged, so Operations needs no migration. `render-wavecode` never
+reuses files of another geometry version: it renders them again. The adapter reads only the fields it needs, so the new
+field is ignored. Measured by the worker on 8 simulated photos: HAIRLINE 7.5/8 and OSCILLOSCOPE 7.1/8 (v1: 0.9/8 and 3.8/8),
+CLASSIC 8/8.
 
 ### 2.5 `POST /v1/soundwave/select-wavecode-style`
 
@@ -346,6 +356,71 @@ never generated answers `422 STYLE_NOT_GENERATED`. Response `200` (inside `data`
 Operations calls it after it has saved the accepted style (PERSO-034). If the call fails, the acceptance stays and the
 cleanup is retried the next time accept is called with the same style. Timeout 30 s.
 
+### 2.6 `POST /v1/ar/check` (worker 1.1.0)
+
+Whether the AR scanner can read an engraving. The worker runs the scanner's own matcher (SIFT, RANSAC, quad and
+correlation checks; `checkerVersion`, now `ar-sift-1`) on 8 simulated photos of the artwork: straight, rotated 15
+degrees, small (45 %), blur plus noise, tilted 25 % horizontally and vertically, light engraving on a dark plate, low
+contrast.
+
+Request: `{ "sourceId", "outputPrefix", "artworkKey", "artworkSizeMm"?, "includeSizeSweep"?, "context"? }`.
+`artworkKey` must sit under `outputPrefix` (the report is written there). `artworkSizeMm` is `[width_mm, height_mm]`
+(each 0 < v <= 50). Operations sends the transparent PNG of the design (`alphaPng`): the style chosen for SoundWave, the
+accepted version for fingerprint, the size of the placement. Operations never sends `includeSizeSweep` (a fingerprint
+sweep takes about 15 s).
+
+Response `200` (inside `data`): `status` READY, `processorVersion`, `checkerVersion`, `verdict`, `label`, `passed`,
+`total`, `features`, `inkRatio`, `cases[]` `{code, name, matched, inliers, correlation}`, `artwork {key, sha256}`,
+`outputs.report {key, sha256}` (`ar-check/{sha256[:16]}-{checkerVersion}.json` under `outputPrefix`), `reused`.
+The same artwork bytes and options answer the stored report again with `reused: true`.
+
+| `verdict` | Meaning |
+|---|---|
+| `TOT` | The straight photo matched and at least 7 of 8 matched. |
+| `DAT` | At least 5 of 8 matched. |
+| `YEU` | Fewer than 5 of 8. |
+| `KHONG_QUET_DUOC` | The straight photo did not match, or there is no ink. |
+
+Errors: `422 IMAGE_UNREADABLE` (the artwork is not a decodable image), `404 OBJECT_NOT_FOUND`.
+
+Operations (switch `OPERATIONS_AR_CHECK_ENABLED`, default false) calls it after a placement save has committed, waits
+5 s at most and stores the verdict next to the placement (`ar_verdict`, `ar_artwork_sha256`, `ar_checker_version`,
+`ar_checked_at`). A timeout or any error stores `PENDING`; the customer's save never fails because of it. On submit
+for review, rings that are `PENDING`, never checked, or whose artwork hash or checker version no longer matches are
+checked again, also without blocking. The result is a warning only (`arCheck` / `arWarning` in the placement and
+Manager review responses).
+
+### 2.7 `POST /v1/ar/target` (worker 1.1.0)
+
+The scanner reference of one ring item. Request: `{ "orderId", "ringItemId", "kind", "templateCode", "artworkKey",
+"artworkSizeMm", "sourceId"?, "context"? }`: ids are UUIDs, `kind` is `FINGERPRINT` or `SOUNDWAVE`, `templateCode`
+matches `^[A-Z0-9_]{1,40}$`, `artworkSizeMm` is `[width_mm, height_mm]`.
+
+Writes `personalization/ar/{orderId}/{ringItemId}/target.png` (grayscale, dark ink on white, cropped to the ink plus
+12 px, exactly what the scanner matches) and `target.json` (`scheme MEMORA_AR_TARGET_v1`, kind, template, ids, artwork key
+and sha256, size, reference `{key, sha256, widthPx, heightPx, sizeMm, ink}`, `checkerVersion`, check summary,
+`processorVersion`, `createdAt`). The same ids overwrite the same keys. Response `200` (inside `data`): `status` READY,
+`processorVersion`, `checkerVersion`, `targetPrefix`, `referenceSizeMm`, `arCheck {verdict, label, passed, total,
+features}`, `outputs {targetPng {key, sha256}, targetJson {key, sha256}}`. No ink: `422 ARTWORK_EMPTY`.
+
+Operations (switch `OPERATIONS_AR_TARGET_ENABLED`, default false) calls it after the Work Order of a ring with a
+placement has been created (and again after a remake or rework), using the PNG of the locked artwork, then records the
+`target.png` key on the memory card (Experience `MemoryService.SetCardArTarget`). A failure is logged and never blocks
+the Work Order. Timeout 30 s.
+
+### 2.8 `POST /v1/fingerprint/render-placement` (G4 - BE does not call it yet)
+
+Accepted fingerprint version placed on the plate (free size and rotation) and cut to the engraving area. Request
+`{ sourceId, outputPrefix, versionId, placementId (^[A-Za-z0-9_-]{1,64}$), placement {centerMm [x, y], sizeMm (0..30],
+rotationDeg (-360..360)}, engraveArea {boundary, forbiddenZones?}, minEngraveSizeMm?, scaleMinMm?, context? }`. Writes
+`placements/{placementId}/engraved.svg` and `engraved_alpha.png` and answers `{ placementId, versionId, visibleInkRatio,
+clipped, artwork {aspectRatio, hull}, outputs {vectorSvg, alphaPng, manifest} }`. Errors (422): `PLACEMENT_TOO_SMALL`,
+`PLACEMENT_MOSTLY_OUTSIDE` (less than 10 % of the ink left), `VERSION_NOT_FOUND`.
+
+Documented only. The cutting rule of the engraving area is awaiting team approval (plan
+`docs/plans/active/personalization-ar-scannability.md`, G4); `ProcessingWorkerPort` has no method for it and the laser
+keeps using the current SVG until then.
+
 ## 3. Errors
 
 Non-`200` responses use the error envelope of section 2.0; `code` carries the value below.
@@ -355,7 +430,7 @@ Non-`200` responses use the error envelope of section 2.0; `code` carries the va
 | 400 | `INVALID_REQUEST` | Fail at once (`PROCESSING_FAILED`), log as a bug. |
 | 401 | `UNAUTHORIZED` | Fail the job, alert: secret mismatch. |
 | 404 | `OBJECT_NOT_FOUND` | Fail at once. |
-| 422 | `IMAGE_UNREADABLE`, `FINGERPRINT_REGION_NOT_FOUND`, `AUDIO_UNREADABLE`, `AUDIO_DURATION_INVALID`, `SEGMENT_OUT_OF_RANGE`, `STYLE_NOT_GENERATED`, `ERASE_AREA_TOO_LARGE`, `FRAME_COVERAGE_TOO_LOW`, `VERSION_NOT_FOUND` | Fail at once; the code goes to `metadata_json.failureCode` (during processing). For PERSO-033/034 any worker failure is answered 503 `PROCESSING_WORKER_UNAVAILABLE`. |
+| 422 | `IMAGE_UNREADABLE` (also `/v1/ar/check`), `PLACEMENT_TOO_SMALL`, `PLACEMENT_MOSTLY_OUTSIDE` (`render-placement`, G4), `ARTWORK_EMPTY` (`/v1/ar/target`), `FINGERPRINT_REGION_NOT_FOUND`, `AUDIO_UNREADABLE`, `AUDIO_DURATION_INVALID`, `SEGMENT_OUT_OF_RANGE`, `STYLE_NOT_GENERATED`, `ERASE_AREA_TOO_LARGE`, `FRAME_COVERAGE_TOO_LOW`, `VERSION_NOT_FOUND` | Fail at once; the code goes to `metadata_json.failureCode` (during processing). For PERSO-033/034 any worker failure is answered 503 `PROCESSING_WORKER_UNAVAILABLE`. |
 | 404 | `NOT_FOUND` (unknown route) | Fail at once, log as a bug. |
 | 405 | `METHOD_NOT_ALLOWED` | Fail at once, log as a bug. |
 | 503 | `STORAGE_UNAVAILABLE`, `TOOL_UNAVAILABLE` | Transient: retry. |

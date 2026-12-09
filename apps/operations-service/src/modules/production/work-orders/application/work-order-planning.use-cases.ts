@@ -28,6 +28,10 @@ import {
   OBJECT_STORAGE_PORT,
   type ObjectStoragePort,
 } from '../../../personalization/shared/object-storage/object-storage.port';
+import {
+  RING_AR_TARGET_PORT,
+  type RingArTargetPort,
+} from '../../../personalization/ar-target/application/ring-ar-target.port';
 import { checksumLockedSvg, withEngravingUrl } from './work-order-engraving';
 import {
   ORDER_MILESTONES,
@@ -63,6 +67,7 @@ export class WorkOrderPlanningUseCases {
     @Inject(ENGRAVING_ASSET_PORT)
     private readonly engraving: EngravingAssetPort,
     @Inject(OBJECT_STORAGE_PORT) private readonly storage: ObjectStoragePort,
+    @Inject(RING_AR_TARGET_PORT) private readonly arTargets: RingArTargetPort,
   ) {}
 
   async create(request: CreateWorkOrderRequest, managerId: string) {
@@ -140,18 +145,24 @@ export class WorkOrderPlanningUseCases {
         routeId,
         managerId,
       );
-      if (input.claimWork?.requiresMaterials)
-        return this.allocateAndPlan(
-          input,
-          actor,
-          managerId,
-          undefined,
-          undefined,
-          claim.certifiedStoneDecisions?.length
-            ? [claim.certifiedStoneDecisions]
-            : undefined,
-        );
-      return this.workOrders.plan(input, [], managerId);
+      // A6: a remake or rework builds the AR target again (same key, overwritten).
+      const rebuildTarget = ['REMAKE_AUTHORIZED', 'REWORK_AUTHORIZED'].includes(
+        claim.processingStatus ?? '',
+      );
+      const planned = input.claimWork?.requiresMaterials
+        ? await this.allocateAndPlan(
+            input,
+            actor,
+            managerId,
+            undefined,
+            undefined,
+            claim.certifiedStoneDecisions?.length
+              ? [claim.certifiedStoneDecisions]
+              : undefined,
+          )
+        : await this.workOrders.plan(input, [], managerId);
+      if (rebuildTarget) this.queueArTarget(orderId, ring);
+      return planned;
     }
     const context = await this.orders.getProductionContext(orderId);
     const ring = context.items?.find((item) => item.ringItemId === ringItemId);
@@ -190,16 +201,33 @@ export class WorkOrderPlanningUseCases {
       ...input,
       workOrderId: request.requestId?.toLowerCase(),
     };
-    if (input.existingWorkOrderId !== undefined)
-      return this.workOrders.plan(preparation, [], managerId);
-    return this.allocateAndPlan(
-      {
-        ...preparation,
-        expectedPlanFingerprint: request.expectedPlanFingerprint,
-      },
-      actor,
-      managerId,
-    );
+    const planned =
+      input.existingWorkOrderId !== undefined
+        ? await this.workOrders.plan(preparation, [], managerId)
+        : await this.allocateAndPlan(
+            {
+              ...preparation,
+              expectedPlanFingerprint: request.expectedPlanFingerprint,
+            },
+            actor,
+            managerId,
+          );
+    this.queueArTarget(orderId, ring);
+    return planned;
+  }
+
+  /**
+   * A6. After the Work Order is committed: builds the ring's AR target and records its key on
+   * the memory card. Not awaited and never rejects, so it cannot delay, fail or roll back the
+   * Work Order; a repeat (or the next remake) overwrites the same key.
+   */
+  private queueArTarget(orderId: string, ring: ProductionOrderRing): void {
+    void this.arTargets.createForRingItem({
+      orderId,
+      ringItemId: ring.ringItemId,
+      ringItemVersionId: ring.ringItemVersionId,
+      templateVariantId: ring.templateVariantId,
+    });
   }
 
   /**

@@ -6,6 +6,7 @@ import type {
   ValidatePlacementRequest,
   ValidatePlacementResponse,
 } from '@app/contracts';
+import { ArCheckService } from './ar-check.service';
 import { PlacementReason, placementErrors } from './placement.errors';
 import {
   RingWavecodeService,
@@ -101,6 +102,7 @@ export class SavePlacementUseCase {
     private readonly repository: PlacementRepository,
     private readonly ringWavecode: RingWavecodeService,
     private readonly previews: PlacementPreviewService,
+    private readonly arChecks: ArCheckService,
   ) {}
 
   async execute(request: SavePlacementRequest): Promise<PlacementView> {
@@ -200,10 +202,24 @@ export class SavePlacementUseCase {
         return { saved: row, finalStatus: current };
       },
     );
+    // A2: measured after the save committed and outside the version lock. It never throws, so
+    // a slow or broken worker only leaves the result PENDING.
+    const fresh = await this.arChecks.check({
+      orderId: target.orderId,
+      ringItemId: target.ringItemId,
+      ringItemVersionId: target.versionId,
+      sourceId: source.sourceId,
+      placementHash: saved.placementHash,
+      sizeMm: [saved.widthMm, saved.heightMm],
+      artwork: this.arChecks.artworkAfterSave(target, source, rendered),
+    });
+    const row = this.arChecks.isEnabled()
+      ? await this.arChecks.reload(target.versionId, saved)
+      : saved;
     return this.previews.attach(
-      this.support.toView(target, source, context, saved, finalStatus),
+      this.support.toView(target, source, context, row, finalStatus, fresh),
       target,
-      saved,
+      row,
     );
   }
 

@@ -1,5 +1,12 @@
 import {
+  AR_VERDICTS,
   ProcessingWorkerError,
+  type ArCheckInput,
+  type ArCheckResult,
+  type ArTargetInput,
+  type ArTargetResult,
+  type ArTargetSummary,
+  type ArVerdict,
   type FingerprintArtwork,
   type FingerprintCropInput,
   type FingerprintCropRendered,
@@ -25,6 +32,8 @@ import {
   type WorkerOutputs,
 } from '../application/processing-worker.port';
 import {
+  AR_CHECK_TIMEOUT_MS,
+  AR_TARGET_TIMEOUT_MS,
   CROP_TIMEOUT_MS,
   FINGERPRINT_TIMEOUT_MS,
   RENDER_TIMEOUT_MS,
@@ -36,6 +45,12 @@ export interface HttpProcessingWorkerSettings {
   readonly baseUrl: string;
   /** Sent as X-Memora-Worker-Secret. Never logged. */
   readonly secret: string;
+}
+
+/** What a worker call is correlated by in the worker logs (X-Request-Id). */
+interface RequestIds {
+  readonly sourceId?: string;
+  readonly ringItemId?: string;
 }
 
 const FAILURE_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
@@ -204,9 +219,44 @@ export class HttpProcessingWorkerAdapter implements ProcessingWorkerPort {
     };
   }
 
+  async checkArScannability(input: ArCheckInput): Promise<ArCheckResult> {
+    const body = await this.post('/v1/ar/check', input, AR_CHECK_TIMEOUT_MS);
+    return {
+      verdict: verdict(body.verdict),
+      label: text(body.label),
+      passed: finite(body.passed),
+      total: finite(body.total),
+      features: finite(body.features),
+      inkRatio: finite(body.inkRatio),
+      checkerVersion: text(body.checkerVersion),
+      artwork: workerObject(body.artwork),
+      reused: body.reused === true,
+    };
+  }
+
+  async createArTarget(input: ArTargetInput): Promise<ArTargetResult> {
+    const body = await this.post('/v1/ar/target', input, AR_TARGET_TIMEOUT_MS);
+    const files = record(body.outputs);
+    if (
+      files === undefined ||
+      !Array.isArray(body.referenceSizeMm) ||
+      !body.referenceSizeMm.every((v) => typeof v === 'number')
+    ) {
+      throw malformed();
+    }
+    return {
+      checkerVersion: text(body.checkerVersion),
+      targetPrefix: text(body.targetPrefix),
+      referenceSizeMm: body.referenceSizeMm,
+      arCheck: arSummary(body.arCheck),
+      targetPng: workerObject(files.targetPng),
+      targetJson: workerObject(files.targetJson),
+    };
+  }
+
   private async post(
     path: string,
-    payload: { readonly sourceId: string },
+    payload: RequestIds,
     timeoutMs: number,
   ): Promise<Record<string, unknown>> {
     const data = await this.send('POST', path, payload, timeoutMs);
@@ -220,7 +270,7 @@ export class HttpProcessingWorkerAdapter implements ProcessingWorkerPort {
   private async send(
     method: 'GET' | 'POST',
     path: string,
-    payload: { readonly sourceId: string } | undefined,
+    payload: RequestIds | undefined,
     timeoutMs: number,
   ): Promise<Record<string, unknown>> {
     const controller = new AbortController();
@@ -235,7 +285,7 @@ export class HttpProcessingWorkerAdapter implements ProcessingWorkerPort {
             : { 'Content-Type': 'application/json' }),
           'X-Memora-Worker-Secret': this.settings.secret,
           // Correlates one call in the worker logs; unique per call (retries differ).
-          'X-Request-Id': `${payload?.sourceId ?? 'styles'}-${Date.now().toString(36)}`,
+          'X-Request-Id': `${payload?.sourceId ?? payload?.ringItemId ?? 'styles'}-${Date.now().toString(36)}`,
         },
         ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
         signal: controller.signal,
@@ -372,6 +422,28 @@ function styleFiles(
     };
   }
   return result;
+}
+
+function verdict(value: unknown): ArVerdict {
+  const found = AR_VERDICTS.find((candidate) => candidate === value);
+  if (found === undefined) {
+    throw malformed();
+  }
+  return found;
+}
+
+function arSummary(value: unknown): ArTargetSummary {
+  const item = record(value);
+  if (item === undefined) {
+    throw malformed();
+  }
+  return {
+    verdict: verdict(item.verdict),
+    label: text(item.label),
+    passed: finite(item.passed),
+    total: finite(item.total),
+    features: finite(item.features),
+  };
 }
 
 function finite(value: unknown): number {

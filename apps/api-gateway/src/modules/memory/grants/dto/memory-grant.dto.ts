@@ -11,6 +11,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
+import { ArTargetDto } from '../../cards/dto/memory-card.dto';
 import { MemoryContentItemDto } from '../../contents/dto/memory-content.dto';
 
 export class CreateAccessGrantDto {
@@ -148,4 +149,11 @@ export class GetMemoryBySessionResponseDto {
     description: 'Danh sách các mục kỷ niệm',
   })
   items!: MemoryContentItemDto[];
+
+  @ApiPropertyOptional({
+    type: ArTargetDto,
+    description:
+      'URL ký (hết hạn sau khoảng 15 phút) để tải AR target của nhẫn. Vắng mặt khi nhẫn chưa có AR target hoặc khi không ký được URL.',
+  })
+  arTarget?: ArTargetDto;
 }

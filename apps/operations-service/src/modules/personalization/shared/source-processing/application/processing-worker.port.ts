@@ -194,6 +194,64 @@ export interface SoundwaveStylesCatalog {
   readonly styles: readonly WorkerSoundwaveStyle[];
 }
 
+export const AR_VERDICTS = ['TOT', 'DAT', 'YEU', 'KHONG_QUET_DUOC'] as const;
+export type ArVerdict = (typeof AR_VERDICTS)[number];
+
+/** POST /v1/ar/check: `artworkKey` must sit under `outputPrefix` (the report is written there). */
+export interface ArCheckInput {
+  readonly sourceId: string;
+  readonly outputPrefix: string;
+  readonly artworkKey: string;
+  /** [width_mm, height_mm] of the placement. */
+  readonly artworkSizeMm: readonly [number, number];
+  readonly context?: WorkerContext;
+}
+
+export interface ArCheckResult {
+  readonly verdict: ArVerdict;
+  readonly label: string;
+  readonly passed: number;
+  readonly total: number;
+  readonly features: number;
+  readonly inkRatio: number;
+  readonly checkerVersion: string;
+  /** The artwork the worker measured (key and sha256 of its bytes). */
+  readonly artwork: WorkerObject;
+  /** True when the worker answered from a stored report of the same bytes. */
+  readonly reused: boolean;
+}
+
+export type ArTargetKind = 'FINGERPRINT' | 'SOUNDWAVE';
+
+/** POST /v1/ar/target: writes `personalization/ar/{orderId}/{ringItemId}/target.png` + `target.json`. */
+export interface ArTargetInput {
+  readonly orderId: string;
+  readonly ringItemId: string;
+  readonly kind: ArTargetKind;
+  readonly templateCode: string;
+  readonly artworkKey: string;
+  readonly artworkSizeMm: readonly [number, number];
+  readonly sourceId?: string;
+  readonly context?: WorkerContext;
+}
+
+export interface ArTargetSummary {
+  readonly verdict: ArVerdict;
+  readonly label: string;
+  readonly passed: number;
+  readonly total: number;
+  readonly features: number;
+}
+
+export interface ArTargetResult {
+  readonly checkerVersion: string;
+  readonly targetPrefix: string;
+  readonly referenceSizeMm: readonly number[];
+  readonly arCheck: ArTargetSummary;
+  readonly targetPng: WorkerObject;
+  readonly targetJson: WorkerObject;
+}
+
 /**
  * DATA: the input is bad, retrying cannot help (4xx except 401/408/429).
  * UNAUTHORIZED: secret mismatch (401).
@@ -235,6 +293,10 @@ export interface ProcessingWorkerPort {
   listFingerprintFrames(): Promise<FingerprintFramesCatalog>;
   /** GET /v1/soundwave/presets (PERSO-031). */
   listSoundwaveStyles(): Promise<SoundwaveStylesCatalog>;
+  /** POST /v1/ar/check (worker 1.1.0): whether the AR scanner can read the artwork. */
+  checkArScannability(input: ArCheckInput): Promise<ArCheckResult>;
+  /** POST /v1/ar/target (worker 1.1.0): the scanner reference image of one ring item. */
+  createArTarget(input: ArTargetInput): Promise<ArTargetResult>;
 }
 
 export const PROCESSING_WORKER_PORT = Symbol('PROCESSING_WORKER_PORT');

@@ -35,8 +35,10 @@ import { placementErrors, PlacementReason } from './placement.errors';
 import {
   PLACEMENT_REPOSITORY,
   type ApprovalReviewRecord,
+  type PlacementRecord,
   type PlacementRepository,
 } from './placement.repository';
+import { arOf } from './ar-check.rules';
 import { requireId, storedOf } from './placement-support';
 
 const DEFAULT_LIMIT = 20;
@@ -65,6 +67,7 @@ interface LocatedReview {
   readonly item: RingItemPersonalizationContext;
   readonly package: 'FINGERPRINT' | 'SOUNDWAVE';
   readonly sourceId: string;
+  readonly placement: PlacementRecord;
 }
 
 /** Shared steps of PERSO-020..022. The system has one Store, so nothing is filtered by Store. */
@@ -118,6 +121,7 @@ export class DesignReviewSupport {
           item,
           package: item.personalizationPackage,
           sourceId: placement.sourceId,
+          placement,
         };
       }
     }
@@ -165,6 +169,7 @@ function toSummary(located: LocatedReview): DesignReviewSummary {
     ...(located.item.revisionKind === undefined
       ? {}
       : { revisionKind: located.item.revisionKind }),
+    ...arOf(located.placement, located.package),
   };
 }
 
@@ -259,7 +264,9 @@ export class GetDesignReviewUseCase {
     return {
       ...summary,
       versionStatus: located.item.versionStatus,
-      ...(placement === undefined ? {} : { placement: storedOf(placement) }),
+      ...(placement === undefined
+        ? {}
+        : { placement: storedOf(placement, located.package) }),
       placementHash: placement?.placementHash ?? '',
       customerApproval: {
         approvedAt: review.approvedAt.toISOString(),

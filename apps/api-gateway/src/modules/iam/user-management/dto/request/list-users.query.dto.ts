@@ -7,6 +7,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { ADMIN_ACCOUNT_TYPES } from '@app/contracts';
 import { PaginationQueryDto } from '../../../../../common/dto/pagination-query.dto';
 
 const USER_STATUSES = ['ACTIVE', 'LOCKED', 'DISABLED'] as const;
@@ -34,4 +35,13 @@ export class ListUsersQueryDto extends PaginationQueryDto {
   @MinLength(2)
   @MaxLength(100)
   q?: string;
+
+  @ApiPropertyOptional({
+    enum: ADMIN_ACCOUNT_TYPES,
+    description:
+      'Applied before counting and paging. STAFF: has an active staff role (any role other than CUSTOMER), also when the account is locked or also a customer. FORMER_STAFF: every staff role was revoked. CUSTOMER: never had a staff role.',
+  })
+  @IsOptional()
+  @IsIn(ADMIN_ACCOUNT_TYPES)
+  accountType?: (typeof ADMIN_ACCOUNT_TYPES)[number];
 }

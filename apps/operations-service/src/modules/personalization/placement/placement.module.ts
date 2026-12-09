@@ -14,6 +14,7 @@ import {
   StartDesignReviewUseCase,
 } from './application/design-review.use-cases';
 import { ENGRAVING_ASSET_PORT } from './application/engraving-asset.port';
+import { ArCheckService } from './application/ar-check.service';
 import { EngravingAssetService } from './application/engraving-asset.service';
 import { PlacementPreviewService } from './application/placement-preview.service';
 import { PlacementSupport } from './application/placement-support';
@@ -35,6 +36,7 @@ import { PlacementGrpcController } from './presentation/placement.grpc.controlle
     PlacementSupport,
     PlacementPreviewService,
     RingWavecodeService,
+    ArCheckService,
     GetPlacementUseCase,
     ValidatePlacementUseCase,
     SavePlacementUseCase,
@@ -49,6 +51,6 @@ import { PlacementGrpcController } from './presentation/placement.grpc.controlle
     EngravingAssetService,
     { provide: ENGRAVING_ASSET_PORT, useExisting: EngravingAssetService },
   ],
-  exports: [ENGRAVING_ASSET_PORT],
+  exports: [ENGRAVING_ASSET_PORT, PLACEMENT_REPOSITORY],
 })
 export class PlacementModule {}

@@ -127,6 +127,7 @@ function mapSpec(response: TemplateEngravingSpecResponse): EngravingSpec {
     },
   );
   return {
+    ...(response.code ? { templateCode: response.code } : {}),
     mappingVersion: response.mappingVersion ?? '',
     constraintsHash: response.constraintsHash,
     surfaces,

@@ -22,6 +22,9 @@ export function toAdminUserResponse(
       : { lastLoginAt: user.lastLoginAt }),
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
+    ...(user.accountType === undefined
+      ? {}
+      : { accountType: user.accountType, roleCodes: user.roleCodes ?? [] }),
   };
 }
 

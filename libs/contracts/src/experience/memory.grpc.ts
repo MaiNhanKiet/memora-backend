@@ -88,6 +88,28 @@ export interface MemoryCardDetailResponse {
   isOwner: boolean;
   /** G12.1b. Derived from the card status and the sale handover. */
   activationState?: MemoryActivationState;
+  /** Signed URLs of the ring's AR target; absent when none is recorded or signing failed. */
+  arTarget?: ArTargetUrls;
+}
+
+/** AR scanner reference of one ring item, signed by Operations. */
+export interface ArTargetUrls {
+  /** target.png: grayscale reference, dark ink on white. */
+  imageUrl: string;
+  /** target.json: MEMORA_AR_TARGET_v1 manifest. */
+  manifestUrl: string;
+  expiresAt: string;
+}
+
+/** Internal (Operations): records the ring item's AR target key on its memory card. */
+export interface SetCardArTargetRequest {
+  ringItemId: string;
+  arTargetAssetKey: string;
+}
+
+export interface SetCardArTargetResponse {
+  /** false when the ring item has no memory card. */
+  updated: boolean;
 }
 
 export type MemoryActivationState =
@@ -329,6 +351,7 @@ export interface GetMemoryBySessionResponse {
   cardId: string;
   status: string;
   items: MemoryContentItem[];
+  arTarget?: ArTargetUrls;
 }
 
 // ---------------------------------------------------------------------------
@@ -342,6 +365,9 @@ export interface MemoryServiceHandler {
   activateMemoryAfterHandover(
     request: ActivateMemoryAfterHandoverRequest,
   ): Promise<ActivateMemoryAfterHandoverResponse>;
+  setCardArTarget(
+    request: SetCardArTargetRequest,
+  ): Promise<SetCardArTargetResponse>;
   requestPinResetChallenge(
     request: RequestPinResetChallengeRequest,
   ): Promise<PinResetChallenge>;
@@ -400,6 +426,10 @@ export interface MemoryServiceClient {
     request: ActivateMemoryAfterHandoverRequest,
     metadata?: Metadata,
   ): Observable<ActivateMemoryAfterHandoverResponse>;
+  setCardArTarget(
+    request: SetCardArTargetRequest,
+    metadata?: Metadata,
+  ): Observable<SetCardArTargetResponse>;
   requestPinResetChallenge(
     request: RequestPinResetChallengeRequest,
     metadata?: Metadata,

@@ -1,5 +1,7 @@
 import {
   ProcessingWorkerError,
+  type ArCheckResult,
+  type ArTargetResult,
   type FingerprintCropRendered,
   type FingerprintFramesCatalog,
   type FingerprintProcessed,
@@ -45,6 +47,14 @@ export class UnconfiguredProcessingWorkerAdapter implements ProcessingWorkerPort
   }
 
   listSoundwaveStyles(): Promise<SoundwaveStylesCatalog> {
+    return Promise.reject(unconfigured());
+  }
+
+  checkArScannability(): Promise<ArCheckResult> {
+    return Promise.reject(unconfigured());
+  }
+
+  createArTarget(): Promise<ArTargetResult> {
     return Promise.reject(unconfigured());
   }
 }

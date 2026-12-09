@@ -1,8 +1,8 @@
 # Checklist API theo main flow (MF01–MF04)
 
 Cập nhật 09/12/2026 (tối muộn).
-- **`dev@33a95b3`** (334 thao tác, chưa release): xử lý 10 mục trong bản rà FE `BE_REVIEW_OPEN_7054628` ([kế hoạch](../plans/active/fe-review-open-7054628.md)).
-- **Production `main@8891509`** (331 thao tác): đăng nhập Google trên Mobile quay về app bằng scheme riêng ([kế hoạch](../plans/active/mobile-google-redirect-uri.md)).
+- **Production `main@84235d6`** (334 thao tác): xử lý 10 mục trong bản rà FE `BE_REVIEW_OPEN_7054628` ([kế hoạch](../plans/active/fe-review-open-7054628.md)).
+- **Bản trước `main@8891509`** (331 thao tác): đăng nhập Google trên Mobile quay về app bằng scheme riêng ([kế hoạch](../plans/active/mobile-google-redirect-uri.md)).
 - **Bản trước `main@4500c7f`** (331 thao tác): cache API đọc catalog trên Redis riêng `memora-redis-cache`, không đổi hợp đồng API ([kế hoạch](../plans/active/catalog-read-cache.md)). Bản khuya `main@7054628` (331 thao tác): kiểm tồn kho trước Production Lock và route thử lại Lock R54 ([kế hoạch](../plans/active/lock-stock-check.md)). Bản tối `main@343bad6` (330 thao tác): vòng sửa thiết kế V1/V2 và tạm tắt tiền mặt ([kế hoạch](../plans/archive/design-review-v1-v2.md)). Bản release chiều cùng ngày `main@88581ee` (329 thao tác) đã thêm 8 API quản trị sản xuất PRODU, kiểm tra tồn kho và đổi chất liệu trong giỏ ([kế hoạch](../plans/archive/cart-stock-check.md)), đơn không đến nhận và SLA hậu mãi ([lộ trình](../plans/active/remaining-work-roadmap.md)), phản hồi FE 09/12 ([kế hoạch](../plans/archive/fe-handoff-open-1209.md)). Mốc trước: 08/12/2026, 312 thao tác ở `main@efb684c`.
 
 Nguồn: [MF01](../requirements/MF01.md) · [MF02](../requirements/MF02.md) · [MF03](../requirements/MF03.md) · [MF04](../requirements/MF04.md) (mục 4.2 và 8.4), [BM04 Review 2](../requirements/MEMORA_BM04_Review2_Commitment.md) (F-01..F-13), [BM04 74 bảng](../../db/MEMORA_BM04_PostgreSQL_74_tables.sql), các plan trong [docs/plans](../plans/).
@@ -41,12 +41,12 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | --- | --- | --- | --- | --- |
 | MF01 | 96 | 96 | 0 | 0 |
 | MF02 | 52 | 52 | 0 | 0 |
-| MF03 | 48 | 46 | 1 | 1 |
+| MF03 | 48 | 47 | 1 | 0 |
 | MF04 | 26 | 26 | 0 | 0 |
 | Hỗ trợ chung | 19 | 19 | 0 | 0 |
 | Route bổ sung chưa có mã API | 57 | 57 | 0 | 0 |
 
-Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@8891509`, trừ R55–R57 chỉ mới có trên `dev`; chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Dòng ❌ duy nhất còn lại là lưu ảnh nhận diện AR cho soundwave (MF03-BR36); dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
+Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@84235d6` (trừ MF03 dòng 45, AR target, mới có trên `dev`); chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Không còn dòng ❌; dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
 
 ## Quyết định đã chốt với FE (04/12/2026)
 
@@ -497,7 +497,7 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | 42 | **MEMOR-012**<br>DELETE `/memory/cards/:cardId/grants`<br>`/:grantId` | Thu hồi quyền truy cập | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** memory.access_grants<br>**Đọc:** memory.memory_cards | Experience | — | ✅ dev |
 | 43 | **MEMOR-013**<br>POST `/memory/invitations/redeem` | Người được mời đổi token lấy phiên xem | Public (không cần đăng nhập) | **Ghi:** memory.access_grants | Experience | — | ✅ dev |
 | 44 | **MEMOR-014**<br>GET `/memory/access/:accessSessionId` | Xem nội dung ký ức qua phiên xem | Public (không cần đăng nhập) | **Ghi:** memory.access_grants, memory.memory_cards<br>**Đọc:** memory.memory_contents | Experience | Trang ký ức (FP) hoặc WebAR (SW) | ✅ dev |
-| 45 | Lưu ảnh nhận diện AR cho soundwave (`ar_target_asset_key`, MF03-BR36) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** memory.memory_cards | Experience | — | ❌ Chưa có |
+| 45 | Ảnh nhận diện AR của nhẫn (`ar_target_asset_key`, MF03-BR36): Operations tạo `target.png` và `target.json` khi lập Work Order (worker 1.1.0 `ar/target`), ghi key vào thẻ qua `SetCardArTarget`. MEMOR-005 (chi tiết thẻ) và MEMOR-014 trả `arTarget { imageUrl, manifestUrl, expiresAt }` (URL ký 900 giây) | _(nội bộ; đọc qua MEMOR-005, MEMOR-014)_ | — | **Ghi:** memory.memory_cards | Experience, Operations | → Python worker `ar/target`; Experience → Operations `ArTargetService` | ✅ dev (chưa release; cần worker 1.1.0 và `OPERATIONS_AR_TARGET_ENABLED`) |
 | 46 | **PLATF-011**<br>POST `/shares` | Tạo link chia sẻ xem trước 3D | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** platform.share_links | Experience | — | ✅ dev |
 | 47 | **PLATF-010**<br>GET `/shares/:shareToken` | Xem bản 3D công khai qua link chia sẻ | Public (không cần đăng nhập) | **Ghi:** platform.share_links | Experience | — | ✅ dev |
 | 48 | DELETE `/shares/:shareLinkId` | Thu hồi link chia sẻ 3D | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** platform.share_links | Experience | — | ✅ dev |
@@ -862,7 +862,28 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
-### Thay đổi hợp đồng ngày 09/12 (tối muộn) · Bản rà FE `7054628` (`dev@33a95b3`, chưa release, kế hoạch `docs/plans/active/fe-review-open-7054628.md`)
+### Thay đổi ngày 09/12 (đêm) · `BE_HANDOFF_LATEST` (trên `dev`, chưa release)
+
+- **IAM-01, `GET /admin/users`:**
+  - Thêm query `accountType`, lọc trước khi đếm tổng và phân trang, kết hợp được với `status` và `q`. Ba giá trị:
+    - `STAFF`: tài khoản đang có vai trò nhân viên (bất kỳ vai trò nào khác `CUSTOMER`), kể cả khi bị khoá hoặc đồng thời là khách.
+    - `FORMER_STAFF`: đã bị thu hồi mọi vai trò nhân viên.
+    - `CUSTOMER`: chưa từng có vai trò nhân viên.
+  - Mỗi dòng trả thêm `accountType` và `roleCodes[]` (các vai trò đang có hiệu lực, đã sắp xếp).
+- **MF02-Q3, R56 (xem trước Final Quote):** sửa lỗi tên đá và số chứng thư bị lấy nhầm từ nhẫn khác khi hai nhẫn cùng mẫu dùng chung slot. Giờ BE tra theo cả nhẫn lẫn slot.
+
+### Thay đổi ngày 09/12 (đêm) · Chấm khả năng quét AR và AR target (trên `dev`, chưa release, kế hoạch `docs/plans/active/personalization-ar-scannability.md`)
+
+- **Bật tắt:** chỉ chạy khi bật `OPERATIONS_AR_CHECK_ENABLED` và `OPERATIONS_AR_TARGET_ENABLED` (mặc định tắt), sau khi đã deploy worker Python 1.1.0. Khi tắt, mọi response giữ nguyên như cũ.
+- **Placement của khách** (đọc và lưu thiết kế vân tay, sóng âm):
+  - Thêm `arCheck { verdict, label?, passed?, total?, checkedAt? }`. `verdict` là một trong `TOT`, `DAT`, `YEU`, `KHONG_QUET_DUOC`, `PENDING`.
+  - Thêm `arWarning { verdict, suggestion }` khi kết quả là `YEU` hoặc `KHONG_QUET_DUOC`. `suggestion` là `CHANGE_STYLE`, `CHOOSE_ANOTHER_SEGMENT`, `ENLARGE` hoặc `CHOOSE_ANOTHER_VERSION`.
+  - Cảnh báo không chặn gửi duyệt. Lưu thiết kế không bao giờ lỗi vì bước chấm AR: worker chậm quá 5 giây thì kết quả là `PENDING`, và BE chấm lại khi khách gửi duyệt.
+- **Hàng đợi và chi tiết duyệt thiết kế của Manager:** có cùng `arCheck` và `arWarning`.
+- **Thẻ Memory** (MEMOR-005, kích hoạt thẻ, thẻ theo ring item, MEMOR-014): thêm `arTarget { imageUrl, manifestUrl, expiresAt }` khi nhẫn đã có AR target. Ký URL lỗi thì response không có trường này.
+- **DB:** migration Operations `20261209130000_placement_ar_check` (4 cột cho phép null trong `personalization_placements`) đã chạy trên server ngày 09/12, sau khi sao lưu `memora-20261209-pre-ar-check.dump`.
+
+### Thay đổi hợp đồng ngày 09/12 (tối muộn) · Bản rà FE `7054628` (release `main@84235d6`, kế hoạch `docs/plans/active/fe-review-open-7054628.md`)
 
 - **Thay đổi phá vỡ:**
   - **`POST /admin/production/routes`:** muốn thay tuyến đang active phải gửi `expectedActiveRouteId`. Không gửi trường này nghĩa là kỳ vọng chưa có tuyến active nào. Lệch thì trả `409 PRODUCTION_ROUTE_CHANGED`.
@@ -1180,11 +1201,11 @@ Mốc đối chiếu `DuyPQ@ea2993a` và `dev@bba9608`. Các dòng **🟡 DuyPQ*
 
 Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng đơn sau khi xác nhận hoàn tiền, và cả hai nhánh dùng lại/thay đá qua Work Order, QC, bàn giao QR. Triển khai dùng route, RPC và schema hiện có. Hợp đồng mới cần đồng bộ với Web/Mobile khi nghiệm thu staging.
 
-## Còn thiếu hoặc chờ nghiệm thu (09/12, sau release `main@8891509` và `dev@33a95b3`)
+## Còn thiếu hoặc chờ nghiệm thu (09/12, sau release `main@84235d6`)
 
 **Chưa có API** (các dòng ❌ trong bảng theo bước):
 
-- **MF03**: lưu ảnh nhận diện AR cho soundwave (MF03-BR36, đợt 5 của lộ trình). Chờ FE chốt công nghệ WebAR (định dạng target) và nguồn ảnh: BE tự sinh từ artwork đã khóa hay Staff chụp nhẫn thật. Cột `memory_cards.ar_target_asset_key` đã có nhưng chưa nơi nào ghi.
+- Không còn. MF03-BR36 (ảnh nhận diện AR) đã có trên `dev` ngày 09/12: BE tự sinh ảnh từ artwork đã khoá của nhẫn bằng worker 1.1.0. Kế hoạch ở `docs/plans/active/personalization-ar-scannability.md`; chưa release và chưa bật.
 
 **BE còn có thể làm** (chưa có dòng ❌ riêng trong bảng):
 
@@ -1200,7 +1221,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - Portal Manager thêm nút Start Review (`POST /admin/design/reviews/:reviewId/start`) và hiển thị `versionStatus`/`versionNo`/`revisionKind` trong hàng đợi.
 - Store không còn thu tiền mặt (`409 CASH_NOT_ALLOWED`); mọi khoản qua PayOS.
 - Portal Manager hiển thị `attentionReason = STOCK_UNAVAILABLE` cùng `stockShortages` ở chi tiết đơn và nút thử lại Lock (R54 `POST /admin/orders/:orderId/production-lock/retry`).
-- **Theo bản rà FE `7054628`** (`dev@33a95b3`, sau khi release):
+- **Theo bản rà FE `7054628`** (release `main@84235d6`):
   - Gửi `expectedActiveRouteId` khi thay tuyến sản xuất.
   - Gửi `expectedUpdatedAt` khi sửa kỹ năng thợ.
   - Đọc lại `revision` trước khi sửa bản nháp.
@@ -1219,7 +1240,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - **V1/V2** (release `main@343bad6`): mở/bỏ nháp, rút bản đang chờ, Start Review tranh chấp với khách rút bản, lặp vòng Request Changes, Confirm trước Final Quote, đổi đá thường trong nháp; migration `20261209100000_ring_item_design_revisions` đã chạy trên server.
 - **Kiểm tồn kho trước Lock** (release `main@7054628`): đơn thiếu phôi/đá lúc Lock (All-NONE sau P1, FP/SW sau P2), hai đơn đã trả tranh lô cuối, tự thử lại 30 phút, R54 sau khi nhập kho.
 - **Cache catalog** (release `main@4500c7f`): đã kiểm trên server. Commerce log `Cache Redis connected namespace=catalog db=0`; gọi catalog lặp lại thì `keyspace_hits` tăng. Còn hai việc phải kiểm bằng thao tác thật: admin sửa mẫu hoặc biến thể thì khách thấy ngay; tắt `memora-redis-cache` thì catalog vẫn trả bình thường.
-- **Bản rà FE `7054628`** (`dev@33a95b3`):
+- **Bản rà FE `7054628`** (release `main@84235d6`):
   - Hai Manager cùng sửa một kỹ năng thợ, và cùng thay một tuyến.
   - Hai tab cùng đổi đá cho một slot.
   - R56 khớp với lệnh tạo quote, trên đơn có đá thường đổi ở V2 và viên kiểm định.

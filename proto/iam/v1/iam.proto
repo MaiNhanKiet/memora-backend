@@ -345,6 +345,9 @@ message PublicUser {
   optional string last_login_at = 8;
   string created_at = 9;
   string updated_at = 10;
+  // Admin user list only: STAFF, FORMER_STAFF or CUSTOMER, and the active role codes.
+  optional string account_type = 11;
+  repeated string role_codes = 12;
 }
 
 message ListUsersRequest {
@@ -352,6 +355,9 @@ message ListUsersRequest {
   optional string status = 2;
   // Case-insensitive partial match on email or full name (2-100 chars).
   optional string query = 3;
+  // STAFF (an active non-CUSTOMER role), FORMER_STAFF (no active non-CUSTOMER role but a revoked
+  // one) or CUSTOMER (never had a non-CUSTOMER role). Applied before counting and paging.
+  optional string account_type = 4;
 }
 
 message ListUsersResponse {

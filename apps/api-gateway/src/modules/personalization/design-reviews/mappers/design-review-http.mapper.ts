@@ -3,7 +3,10 @@ import type {
   DesignReviewSummary,
   DesignTransitionResponse,
 } from '@app/contracts';
-import { toStoredPlacementResponse } from '../../placement/mappers/placement-http.mapper';
+import {
+  toArResponse,
+  toStoredPlacementResponse,
+} from '../../placement/mappers/placement-http.mapper';
 import type {
   DecideDesignReviewResponseDto,
   DesignReviewDetailResponseDto,
@@ -24,6 +27,7 @@ export function toDesignReviewSummary(
     versionStatus: summary.versionStatus,
     versionNo: summary.versionNo,
     revisionKind: summary.revisionKind,
+    ...toArResponse(summary),
   };
 }
 
