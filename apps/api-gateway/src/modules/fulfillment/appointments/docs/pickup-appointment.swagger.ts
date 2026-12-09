@@ -36,6 +36,8 @@ export function ApiSetDeliveryAppointment() {
   return applyDecorators(
     ApiOperation({
       summary: 'Book or change a home delivery date with a pinned location',
+      description:
+        'B2: the booking is held until paymentDeadlineAt = min(first booking of the current unpaid cycle + 24 hours, 15:00 D-1). A reminder email goes 12 hours before when at least 12 hours remain at booking; the confirmation email states the deadline. A reschedule while unpaid does not renew the 24 hours; after a release for non-payment a new booking starts a new cycle.',
     }),
     ApiSuccessResponse({ type: DeliveryAppointmentDto, status: 200 }),
     ApiBadRequestResponse({
@@ -47,7 +49,7 @@ export function ApiSetDeliveryAppointment() {
     }),
     ApiConflictResponse({
       description:
-        'Order, date, appointment, capacity or route is no longer available (for example before E+2 or past the D-1 cutoff). With expectedRedeliveryId: message REDELIVERY_CHANGED:<currentId|none> when the open redelivery differs.',
+        'Order, date, appointment, capacity or route is no longer available (for example before E+2, past the D-1 cutoff, or the current unpaid booking is past its hold deadline). With expectedRedeliveryId: message REDELIVERY_CHANGED:<currentId|none> when the open redelivery differs.',
     }),
     ApiServiceUnavailableResponse({
       description: 'Delivery route planning is unavailable',

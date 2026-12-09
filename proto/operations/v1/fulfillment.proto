@@ -195,6 +195,9 @@ service DeliveryService {
   rpc ListDeliveries (ListDeliveriesRequest) returns (ListDeliveriesResponse);
   rpc AssignDelivery (AssignDeliveryRequest) returns (AssignDeliveryResponse);
   rpc ListAssignedDeliveries (ListAssignedDeliveriesRequest) returns (ListAssignedDeliveriesResponse);
+  // B5: a Manager removes the order's valid home-delivery booking (with or without a delivery yet)
+  // while its trip is not released (Gateway: DELIVERY_REASSIGN). Idempotent per request_id.
+  rpc UnscheduleDelivery (UnscheduleDeliveryRequest) returns (UnscheduleDeliveryResponse);
 }
 
 service DeliveryTripService {
@@ -216,6 +219,13 @@ service DeliveryTripService {
 service OperationalSettingService {
   rpc ListOperationalSettings (ListOperationalSettingsRequest) returns (ListOperationalSettingsResponse);
   rpc UpdateOperationalSetting (UpdateOperationalSettingRequest) returns (OperationalSetting);
+}
+
+// B11: Manager cases of home deliveries without a valid booking for 30 days (Gateway: DELIVERY_ASSIGN).
+// Read and note only; nothing is cancelled or changed automatically.
+service UnbookedDeliveryService {
+  rpc ListUnbookedOverdueDeliveries (ListUnbookedOverdueDeliveriesRequest) returns (ListUnbookedOverdueDeliveriesResponse);
+  rpc RecordUnbookedOverdueNote (RecordUnbookedOverdueNoteRequest) returns (UnbookedOverdueDelivery);
 }
 
 message GetDeliveryDispatchManifestRequest {
@@ -897,4 +907,62 @@ message UpdateOperationalSettingRequest {
   string request_id = 3;
   optional double value = 4;
   string expected_updated_at = 5;
+}
+
+// B5: reason is required (at most 1000 characters) and stored with the Manager in a fulfillment event.
+message UnscheduleDeliveryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  string reason = 4;
+}
+// appointment_status is CANCELLED_BY_STORE. delivery_id: the order's delivery attempt, when one exists.
+// trip_id: the DRAFT trip the delivery was removed from.
+message UnscheduleDeliveryResponse {
+  optional string delivery_id = 1;
+  string order_id = 2;
+  string appointment_id = 3;
+  string appointment_status = 4;
+  string scheduled_date = 5;
+  optional string trip_id = 6;
+  string unscheduled_at = 7;
+}
+
+message ListUnbookedOverdueDeliveriesRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  int32 page = 2;
+  int32 limit = 3;
+}
+// The order's latest home-delivery booking, whatever its status.
+message UnbookedDeliveryLastBooking {
+  string appointment_id = 1;
+  string date = 2;
+  string status = 3;
+  string booked_at = 4;
+}
+// accumulated_days: whole days without a valid booking up to now. paused_reason: VALID_BOOKING or
+// STORE_UNSCHEDULED while the clock is paused (absent while it runs). Times are ISO-8601.
+message UnbookedOverdueDelivery {
+  string order_id = 1;
+  string started_at = 2;
+  int32 accumulated_seconds = 3;
+  int32 accumulated_days = 4;
+  bool running = 5;
+  optional string paused_reason = 6;
+  string escalated_at = 7;
+  optional string manager_note = 8;
+  optional string manager_note_at = 9;
+  optional string manager_note_by_user_id = 10;
+  optional UnbookedDeliveryLastBooking last_booking = 11;
+}
+message ListUnbookedOverdueDeliveriesResponse {
+  repeated UnbookedOverdueDelivery items = 1;
+  int32 total = 2;
+}
+// note: 1 to 1000 characters. Idempotent per request_id.
+message RecordUnbookedOverdueNoteRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  string note = 4;
 }

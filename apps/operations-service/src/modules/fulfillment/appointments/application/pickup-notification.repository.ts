@@ -11,6 +11,9 @@ export const PICKUP_EMAIL_TYPES = [
   'DELIVERY_REMINDER_D3',
   'DELIVERY_REMINDER_D1',
   'DELIVERY_PAYMENT_CUTOFF',
+  'DELIVERY_HOLD_REMINDER',
+  'DELIVERY_UNBOOKED_ESCALATION',
+  'DELIVERY_UNBOOKED_SUMMARY',
   'DELIVERY_FAILED_EMAIL',
   'DELIVERY_REBOOK_EMAIL',
   'DELIVERY_DEPARTED_EMAIL',
@@ -51,6 +54,14 @@ export interface PickupEmailEvent {
   readonly shipperUserId?: string;
   readonly tripDate?: string;
   readonly noticeAttempt?: number;
+  /** DELIVERY_REBOOK_EMAIL: STORE_UNSCHEDULED when the Store removed the booking (B5). */
+  readonly notice?: string;
+  /** DELIVERY_REBOOK_EMAIL of a Store unschedule: the removed booking date. */
+  readonly deliveryDate?: string;
+  /** DELIVERY_UNBOOKED_ESCALATION: whole days without a valid booking when flagged (B11). */
+  readonly waitingDays?: number;
+  /** DELIVERY_UNBOOKED_SUMMARY: orders flagged by the first-run backfill (B11). */
+  readonly orderCount?: number;
 }
 
 export interface PickupNotificationRepository {
@@ -79,10 +90,20 @@ export interface PickupNotificationRepository {
   isDeliveryWindowCurrent(event: PickupEmailEvent): Promise<boolean>;
   markDeliveryWindowSent(event: PickupEmailEvent, sentAt: Date): Promise<void>;
   markDeliveryWindowFailed(event: PickupEmailEvent, now: Date): Promise<void>;
+  /** The current booking's hold: cutoffAt is payment_deadline_at (B2 hold deadline). */
   getDeliveryCutoff(
     orderId: string,
     appointmentId: string,
-  ): Promise<{ date: string; cutoffAt: Date; deliveryId?: string } | undefined>;
+  ): Promise<
+    | {
+        date: string;
+        cutoffAt: Date;
+        deliveryId?: string;
+        /** Start of the unpaid hold cycle (absent for a booking made before B2). */
+        holdStartedAt?: Date;
+      }
+    | undefined
+  >;
   settleDeliveryCutoff(
     event: PickupEmailEvent,
     now: Date,

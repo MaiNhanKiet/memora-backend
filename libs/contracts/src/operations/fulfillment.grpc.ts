@@ -9,6 +9,7 @@ export const PICKUP_HANDOVER_SERVICE_NAME = 'PickupHandoverService';
 export const DELIVERY_SERVICE_NAME = 'DeliveryService';
 export const DELIVERY_AREA_SERVICE_NAME = 'DeliveryAreaService';
 export const OPERATIONAL_SETTING_SERVICE_NAME = 'OperationalSettingService';
+export const UNBOOKED_DELIVERY_SERVICE_NAME = 'UnbookedDeliveryService';
 /** Stable 503 message for the VietMap-backed address lookups; the Gateway lets it through. */
 export const ADDRESS_LOOKUP_UNAVAILABLE = 'ADDRESS_LOOKUP_UNAVAILABLE';
 
@@ -143,6 +144,9 @@ export interface DeliveryServiceHandler {
   listAssignedDeliveries(
     request: ListAssignedDeliveriesRequest,
   ): Promise<ListAssignedDeliveriesResponse>;
+  unscheduleDelivery(
+    request: UnscheduleDeliveryRequest,
+  ): Promise<UnscheduleDeliveryResponse>;
 }
 
 export interface DeliveryServiceClient {
@@ -190,6 +194,10 @@ export interface DeliveryServiceClient {
     request: ListAssignedDeliveriesRequest,
     metadata?: Metadata,
   ): Observable<ListAssignedDeliveriesResponse>;
+  unscheduleDelivery(
+    request: UnscheduleDeliveryRequest,
+    metadata?: Metadata,
+  ): Observable<UnscheduleDeliveryResponse>;
 }
 
 export interface GetFullOrderHandoverForRingItemRequest {
@@ -1315,4 +1323,116 @@ export interface OperationalSettingServiceClient {
     request: UpdateOperationalSettingRequest,
     metadata?: Metadata,
   ): Observable<OperationalSetting>;
+}
+
+/**
+ * B5: 409 messages of UnscheduleDelivery.
+ * - DELIVERY_NOT_SCHEDULED: the order has no valid home-delivery booking to remove (never booked,
+ *   released, completed, already unscheduled, or the order is being cancelled).
+ * - DELIVERY_TRIP_RELEASED: the order's delivery is on a trip that was published or started, or its
+ *   parcel already left the Store release workflow (use the incident flow instead).
+ * - DELIVERY_UNSCHEDULE_REQUEST_CONFLICT: the requestId was used with other data.
+ */
+export const DELIVERY_UNSCHEDULE_ERRORS = {
+  NOT_SCHEDULED: 'DELIVERY_NOT_SCHEDULED',
+  TRIP_RELEASED: 'DELIVERY_TRIP_RELEASED',
+  REQUEST_CONFLICT: 'DELIVERY_UNSCHEDULE_REQUEST_CONFLICT',
+} as const;
+
+/** B5: appointment status of a booking the Store removed. */
+export const APPOINTMENT_CANCELLED_BY_STORE = 'CANCELLED_BY_STORE';
+
+export interface UnscheduleDeliveryRequest {
+  readonly actor: VerifiedActor;
+  /** The order whose current home-delivery booking is removed (a delivery row is not required). */
+  readonly orderId: string;
+  /** Idempotency key: a repeat with the same order, reason and Manager returns the first result. */
+  readonly requestId: string;
+  /** Required, at most 1000 characters. */
+  readonly reason: string;
+}
+
+export interface UnscheduleDeliveryResponse {
+  /** The order's open delivery attempt, when one existed (it waits for a new date). */
+  readonly deliveryId?: string;
+  readonly orderId: string;
+  readonly appointmentId: string;
+  /** CANCELLED_BY_STORE. */
+  readonly appointmentStatus: string;
+  /** YYYY-MM-DD of the removed booking. */
+  readonly scheduledDate: string;
+  /** The DRAFT trip the delivery was removed from, when it was on one. */
+  readonly tripId?: string;
+  readonly unscheduledAt: string;
+}
+
+/** B11: 404 when the order has no flagged 30-day case. */
+export const UNBOOKED_DELIVERY_CASE_NOT_FOUND =
+  'UNBOOKED_DELIVERY_CASE_NOT_FOUND';
+/** B11: 409 when the note requestId was used with other data. */
+export const UNBOOKED_DELIVERY_NOTE_CONFLICT =
+  'UNBOOKED_DELIVERY_NOTE_CONFLICT';
+
+export interface ListUnbookedOverdueDeliveriesRequest {
+  readonly actor: VerifiedActor;
+  readonly page: number;
+  readonly limit: number;
+}
+
+export interface UnbookedDeliveryLastBooking {
+  readonly appointmentId: string;
+  readonly date: string;
+  readonly status: string;
+  readonly bookedAt: string;
+}
+
+export interface UnbookedOverdueDelivery {
+  readonly orderId: string;
+  /** When the "QC passed, please book" email was sent. */
+  readonly startedAt: string;
+  readonly accumulatedSeconds: number;
+  /** Whole days without a valid booking up to now. */
+  readonly accumulatedDays: number;
+  readonly running: boolean;
+  /** VALID_BOOKING or STORE_UNSCHEDULED while paused. */
+  readonly pausedReason?: string;
+  readonly escalatedAt: string;
+  readonly managerNote?: string;
+  readonly managerNoteAt?: string;
+  readonly managerNoteByUserId?: string;
+  readonly lastBooking?: UnbookedDeliveryLastBooking;
+}
+
+export interface ListUnbookedOverdueDeliveriesResponse {
+  readonly items: readonly UnbookedOverdueDelivery[];
+  readonly total: number;
+}
+
+export interface RecordUnbookedOverdueNoteRequest {
+  readonly actor: VerifiedActor;
+  readonly orderId: string;
+  /** Idempotency key: a repeat with the same note and Manager returns the case. */
+  readonly requestId: string;
+  /** 1 to 1000 characters. */
+  readonly note: string;
+}
+
+export interface UnbookedDeliveryServiceHandler {
+  listUnbookedOverdueDeliveries(
+    request: ListUnbookedOverdueDeliveriesRequest,
+  ): Promise<ListUnbookedOverdueDeliveriesResponse>;
+  recordUnbookedOverdueNote(
+    request: RecordUnbookedOverdueNoteRequest,
+  ): Promise<UnbookedOverdueDelivery>;
+}
+
+export interface UnbookedDeliveryServiceClient {
+  listUnbookedOverdueDeliveries(
+    request: ListUnbookedOverdueDeliveriesRequest,
+    metadata?: Metadata,
+  ): Observable<ListUnbookedOverdueDeliveriesResponse>;
+  recordUnbookedOverdueNote(
+    request: RecordUnbookedOverdueNoteRequest,
+    metadata?: Metadata,
+  ): Observable<UnbookedOverdueDelivery>;
 }

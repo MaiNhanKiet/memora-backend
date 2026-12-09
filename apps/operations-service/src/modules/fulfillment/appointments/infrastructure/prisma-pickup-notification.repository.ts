@@ -9,10 +9,14 @@ import {
 } from '../application/pickup-notification.repository';
 
 import { readDeliveryPoint } from '../application/delivery-feasibility.port';
+import { BookingClockRecorder } from '../../shared/booking-clock/infrastructure/booking-clock.recorder';
 
 @Injectable()
 export class PrismaPickupNotificationRepository implements PickupNotificationRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly clock: BookingClockRecorder,
+  ) {}
 
   claimDue(now: Date, retryAt: Date, emailConfigured = true) {
     const types = emailConfigured
@@ -35,7 +39,9 @@ export class PrismaPickupNotificationRepository implements PickupNotificationRep
         e.payload_json->>'claimId' AS "claimId", e.appointment_id AS "appointmentId",
         e.payload_json->>'timeWindow' AS "timeWindow", COALESCE(e.delivery_id::text, e.payload_json->>'deliveryId') AS "deliveryId",
         e.dedupe_key AS "dedupeKey", e.payload_json->>'tripId' AS "tripId",
-        e.payload_json->>'stopId' AS "stopId", e.created_at AS "createdAt", e.payload_json->>'recoveryId' AS "recoveryId", e.payload_json->>'finalConfirmationId' AS "finalConfirmationId", (e.payload_json->>'delayMinutes')::int AS "delayMinutes", e.payload_json->>'shipperUserId' AS "shipperUserId", e.payload_json->>'tripDate' AS "tripDate", (e.payload_json->>'noticeAttempt')::int AS "noticeAttempt"
+        e.payload_json->>'stopId' AS "stopId", e.created_at AS "createdAt", e.payload_json->>'recoveryId' AS "recoveryId", e.payload_json->>'finalConfirmationId' AS "finalConfirmationId", (e.payload_json->>'delayMinutes')::int AS "delayMinutes", e.payload_json->>'shipperUserId' AS "shipperUserId", e.payload_json->>'tripDate' AS "tripDate", (e.payload_json->>'noticeAttempt')::int AS "noticeAttempt",
+        e.payload_json->>'notice' AS "notice", e.payload_json->>'deliveryDate' AS "deliveryDate",
+        (e.payload_json->>'waitingDays')::int AS "waitingDays", (e.payload_json->>'orderCount')::int AS "orderCount"
     `;
   }
 
@@ -443,6 +449,7 @@ export class PrismaPickupNotificationRepository implements PickupNotificationRep
       select: {
         scheduled_date: true,
         payment_deadline_at: true,
+        payment_hold_started_at: true,
         delivery_snapshot_json: true,
       },
     });
@@ -459,6 +466,7 @@ export class PrismaPickupNotificationRepository implements PickupNotificationRep
           date: appointment.scheduled_date.toISOString().slice(0, 10),
           cutoffAt: appointment.payment_deadline_at,
           deliveryId,
+          holdStartedAt: appointment.payment_hold_started_at ?? undefined,
         }
       : undefined;
   }
@@ -494,6 +502,8 @@ export class PrismaPickupNotificationRepository implements PickupNotificationRep
           },
           data: { status: 'CANCELLED' },
         });
+        // B2, B11: the order has no valid booking again, so the 30-day clock runs again.
+        await this.clock.record(tx, event.orderId, { type: 'RESUME' }, now);
       }
       await tx.fulfillment_events.updateMany({
         where: { id: event.id, processed_at: null },
@@ -551,6 +561,8 @@ export class PrismaPickupNotificationRepository implements PickupNotificationRep
             due_at: deliveryContactAt,
           },
         });
+        // B11: the "QC passed, please book" email of a home delivery starts the 30-day clock.
+        await this.clock.record(tx, event.orderId, { type: 'START' }, sentAt);
       }
       if (!schedulePickupReminders) return;
       await tx.fulfillment_events.createMany({

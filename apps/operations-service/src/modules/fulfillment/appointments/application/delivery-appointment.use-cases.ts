@@ -44,6 +44,10 @@ import {
   isDeliveryDateOpen,
   lastBookableDeliveryDate,
 } from '../domain/delivery-date-policy';
+import {
+  DEFAULT_DELIVERY_BOOKING_CUTOFF_TIME,
+  deliveryBookingCutoff,
+} from '../domain/delivery-hold-policy';
 
 const DAY_MS = 86_400_000;
 
@@ -253,10 +257,10 @@ export class DeliveryAppointmentUseCases {
         'Use the pinned location approved by the Store',
       );
     await this.assertDeliveryDateOpen(request.date, now);
-    const deadline = this.deadline(request.date);
+    const bookingCutoff = this.deadline(request.date);
     const earliest =
       readyEmailSentAt && addDays(this.calendar.localDay(readyEmailSentAt), 2);
-    if (!earliest || request.date < earliest || deadline <= now) {
+    if (!earliest || request.date < earliest || bookingCutoff <= now) {
       throw new ConflictException(
         'The requested delivery date is outside the booking window',
       );
@@ -270,7 +274,9 @@ export class DeliveryAppointmentUseCases {
       orderId: order.orderId,
       customerIdentityId,
       date: request.date,
-      deadline,
+      // B2: the repository holds the booking until min(cycle start + 24h, this cutoff).
+      bookingCutoff,
+      cutoffTime: this.cutoffTime(),
       expectedAppointmentId: request.expectedAppointmentId?.toLowerCase(),
       expectedRedeliveryId: request.expectedRedeliveryId?.toLowerCase(),
       requestId: request.requestId.toLowerCase(),
@@ -292,10 +298,15 @@ export class DeliveryAppointmentUseCases {
       throw new BadRequestException(DELIVERY_DATE_NOT_AVAILABLE);
   }
 
+  /** Booking cutoff of `date`: 15:00 (configurable) Vietnam time the day before. */
   private deadline(date: string) {
-    const cutoff =
+    return deliveryBookingCutoff(date, this.cutoffTime());
+  }
+
+  private cutoffTime() {
+    return (
       this.config.get<string>('operations.deliveryRouting.paymentCutoff') ??
-      '15:00';
-    return new Date(addDays(date, -1) + 'T' + cutoff + ':00+07:00');
+      DEFAULT_DELIVERY_BOOKING_CUTOFF_TIME
+    );
   }
 }
