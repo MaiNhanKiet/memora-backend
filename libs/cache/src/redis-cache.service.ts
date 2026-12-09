@@ -18,6 +18,8 @@ import {
 import type { RedisCacheModuleOptions } from './redis-cache.interfaces';
 
 const CACHE_UNAVAILABLE = 'Cache unavailable';
+/** One failure warning per window, so a cache outage does not flood the logs. */
+const FAILURE_LOG_INTERVAL_MS = 60_000;
 
 @Injectable()
 export class RedisCacheService implements OnModuleInit, OnModuleDestroy {
@@ -26,6 +28,7 @@ export class RedisCacheService implements OnModuleInit, OnModuleDestroy {
   private readonly namespace: string;
   private readonly keyPrefix: string;
   private readonly optional: boolean;
+  private lastFailureLogAt = 0;
 
   constructor(
     @Inject(REDIS_CACHE_OPTIONS)
@@ -48,9 +51,17 @@ export class RedisCacheService implements OnModuleInit, OnModuleDestroy {
             enableOfflineQueue: false,
             lazyConnect: true,
             connectTimeout: 1500,
-            retryStrategy: this.optional ? () => null : undefined,
+            // Optional caches keep reconnecting in the background; commands fail fast
+            // meanwhile (no offline queue) and callers fall back to the database.
+            retryStrategy: this.optional ? optionalRetryDelayMs : undefined,
           })
         : options.createClient();
+    if (options.createClient === undefined) {
+      // Without a listener ioredis prints every reconnect error to stderr.
+      this.client.on('error', () => {
+        this.logFailure('connection');
+      });
+    }
   }
 
   async onModuleInit(): Promise<void> {
@@ -127,9 +138,7 @@ export class RedisCacheService implements OnModuleInit, OnModuleDestroy {
   }
 
   private onFailure<T>(operation: string, error: unknown, fallback: T): T {
-    this.logger.warn(
-      `Cache Redis ${operation} failed namespace=${this.namespace}`,
-    );
+    this.logFailure(operation);
     if (this.optional) {
       return fallback;
     }
@@ -138,6 +147,21 @@ export class RedisCacheService implements OnModuleInit, OnModuleDestroy {
     }
     throw new ServiceUnavailableException(CACHE_UNAVAILABLE);
   }
+
+  private logFailure(operation: string): void {
+    const now = Date.now();
+    if (now - this.lastFailureLogAt < FAILURE_LOG_INTERVAL_MS) {
+      return;
+    }
+    this.lastFailureLogAt = now;
+    this.logger.warn(
+      `Cache Redis ${operation} failed namespace=${this.namespace}`,
+    );
+  }
+}
+
+function optionalRetryDelayMs(attempt: number): number {
+  return Math.min(attempt * 500, 10_000);
 }
 
 function assertTtlSeconds(ttlSeconds: number): void {

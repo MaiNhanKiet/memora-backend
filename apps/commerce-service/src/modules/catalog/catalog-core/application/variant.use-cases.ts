@@ -16,6 +16,10 @@ import type {
 import { CATALOG_STOCK, type CatalogStock } from './catalog-stock.port';
 import { parseExpectedUpdatedAt, toVariantResponse } from './catalog.mapper';
 import {
+  CATALOG_READ_CACHE,
+  type CatalogReadCache,
+} from './catalog-read-cache.port';
+import {
   CATALOG_REPOSITORY,
   type CatalogRepository,
 } from './catalog.repository';
@@ -25,25 +29,31 @@ export class ListTemplateVariantsUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
     @Inject(CATALOG_STOCK) private readonly stock: CatalogStock,
   ) {}
 
+  /** Variants come from the cache; `inStock` is computed on every call. */
   async execute(
     request: ListTemplateVariantsRequest,
   ): Promise<ListTemplateVariantsResponse> {
-    const rows = await this.repository.findVariantsByTemplateId(
-      request.templateId,
-      request.materialId,
-      'ACTIVE',
-    );
+    const { data } = await this.cache.read('variants', request, async () => {
+      const rows = await this.repository.findVariantsByTemplateId(
+        request.templateId,
+        request.materialId,
+        'ACTIVE',
+      );
+      return { data: rows.map((v) => toVariantResponse(v)) };
+    });
     const { variants } = await this.stock.find({
-      variantIds: rows.map(({ id }) => id),
+      variantIds: data.map(({ id }) => id),
       gemstoneOptionIds: [],
     });
     return {
-      data: rows.map((v) =>
-        toVariantResponse(v, (variants.get(v.id.toLowerCase()) ?? 0) > 0),
-      ),
+      data: data.map((variant) => ({
+        ...variant,
+        inStock: (variants.get(variant.id.toLowerCase()) ?? 0) > 0,
+      })),
     };
   }
 }
@@ -53,6 +63,7 @@ export class CreateVariantUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
   ) {}
 
   async execute(
@@ -98,6 +109,7 @@ export class CreateVariantUseCase {
         : {}),
     });
 
+    await this.cache.invalidate();
     return toVariantResponse(created);
   }
 }
@@ -107,6 +119,7 @@ export class UpdateVariantUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
   ) {}
 
   async execute(
@@ -179,6 +192,7 @@ export class UpdateVariantUseCase {
         : {}),
     });
 
+    await this.cache.invalidate();
     return toVariantResponse(updated);
   }
 }

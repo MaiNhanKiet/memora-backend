@@ -6,6 +6,10 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { CATALOG_REPOSITORY } from './catalog.repository';
 import {
+  CATALOG_READ_CACHE,
+  type CatalogReadCache,
+} from './catalog-read-cache.port';
+import {
   GetTemplateByIdUseCase,
   ListTemplatesUseCase,
 } from './template-query.use-cases';
@@ -15,6 +19,11 @@ import {
   PublishTemplateUseCase,
   UpdateTemplateUseCase,
 } from './template.use-cases';
+
+const passThroughCache: CatalogReadCache = {
+  read: (_name, _params, load) => load(),
+  invalidate: () => Promise.resolve(),
+};
 
 describe('Template UseCases', () => {
   let listTemplatesUseCase: ListTemplatesUseCase;
@@ -44,6 +53,7 @@ describe('Template UseCases', () => {
         PublishTemplateUseCase,
         UpdateTemplateUseCase,
         { provide: CATALOG_REPOSITORY, useValue: mockRepository },
+        { provide: CATALOG_READ_CACHE, useValue: passThroughCache },
         {
           provide: TEMPLATE_ASSET_PROBE,
           useValue: probe,

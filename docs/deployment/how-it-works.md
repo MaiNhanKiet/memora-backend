@@ -96,8 +96,9 @@ Dán `deploy/infra/compose.yaml`. **Không** dán `compose.local.yaml` (file đ�
 
 Tạo:
 
-- Network `memora-network` (DNS: `postgres`, `redis`, `garage`, `mosquitto`, `cloudflared`; `api-gateway` sau khi backend up)
-- Container `memora-postgres`, `memora-redis`, `memora-garage`, `memora-mosquitto`, `memora-cloudflared`
+- Network `memora-network` (DNS: `postgres`, `redis`, `redis-cache`, `garage`, `mosquitto`, `cloudflared`; `api-gateway` sau khi backend up)
+- Container `memora-postgres`, `memora-redis`, `memora-redis-cache`, `memora-garage`, `memora-mosquitto`, `memora-cloudflared`
+- `memora-redis-cache` là Redis riêng cho cache đọc catalog của Commerce: `allkeys-lru`, 128 MB, không lưu đĩa, không mở cổng ra host. Bắt buộc có `CACHE_REDIS_PASSWORD` (tối thiểu 16 ký tự) trong env của infra; thiếu thì compose dừng với thông báo lỗi.
 - Volume `memora-infra_*`
 
 IAM trên Mini PC vẫn kết nối `postgres` / `redis` (Docker DNS), **không** `127.0.0.1` hay `172.x`.

@@ -11,6 +11,7 @@ import {
   parseEnvText,
 } from '../validation/env-constraints';
 import { validateEnv } from '../validation/validate-env';
+import { type CacheRedisEnv, validateCacheRedisEnv } from './cache-redis.env';
 import { loadEnvFile } from './load-env-file';
 import { NodeEnvironment, type NodeEnvName } from './node-environment';
 
@@ -155,6 +156,8 @@ export interface CommerceEnv {
   COMMERCE_CATALOG_STORAGE_BUCKET?: string;
   COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID?: string;
   COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY?: string;
+  /** Cache Redis for public catalog reads (`CACHE_REDIS_*`). Undefined when CACHE_REDIS_HOST is not set. */
+  catalogCache: CacheRedisEnv | undefined;
 }
 
 export function validateCommerceEnv(
@@ -263,7 +266,19 @@ export function validateCommerceEnv(
       validated.COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID,
     COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY:
       validated.COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY,
+    catalogCache: readCatalogCache(source),
   };
+}
+
+/** Optional; once CACHE_REDIS_HOST is set the whole group is validated, so a half-set group fails at boot. */
+function readCatalogCache(
+  source: NodeJS.ProcessEnv | Record<string, unknown>,
+): CacheRedisEnv | undefined {
+  const host = source.CACHE_REDIS_HOST;
+  if (host === undefined || host === null || host === '') {
+    return undefined;
+  }
+  return validateCacheRedisEnv(source);
 }
 
 export function loadCommerceRuntimeConfig(): CommerceEnv {
@@ -300,6 +315,7 @@ export const commerceConfig = registerAs('commerce', () => {
           }
         : undefined,
     catalogCdnBaseUrl: env.CATALOG_CDN_BASE_URL,
+    catalogCache: env.catalogCache,
     salesStorage:
       endpoint && bucket && accessKeyId && secretAccessKey
         ? { endpoint, bucket, accessKeyId, secretAccessKey }
