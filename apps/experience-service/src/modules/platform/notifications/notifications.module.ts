@@ -19,16 +19,29 @@ import {
   NOTIFICATION_QUEUE_PORT,
   type NotificationQueuePort,
 } from './application/notification-queue.port';
+import {
+  NOTIFICATION_REALTIME_PUBLISHER,
+  type NotificationRealtimePublisherPort,
+} from './application/notification-realtime.port';
+import { NotificationRealtimeSignals } from './application/notification-realtime-signals';
+import { NOTIFICATION_RETENTION_POLICY } from './application/notification-retention.port';
 import { NOTIFICATION_REPOSITORY } from './application/notification.repository';
 import { ProcessNotificationDeliveryUseCase } from './application/process-notification-delivery.use-case';
+import { PurgeExpiredNotificationsUseCase } from './application/purge-expired-notifications.use-case';
 import { SweepPendingNotificationsUseCase } from './application/sweep-pending-notifications.use-case';
 import {
   BullMqNotificationQueue,
   UnconfiguredNotificationQueue,
 } from './infrastructure/bullmq-notification.queue';
+import { DefaultNotificationRetentionPolicy } from './infrastructure/default-notification-retention.policy';
 import { NotificationDeliveryWorker } from './infrastructure/notification-delivery.worker';
+import { NotificationRetentionScheduler } from './infrastructure/notification-retention.scheduler';
 import { NotificationSweeperScheduler } from './infrastructure/notification-sweeper.scheduler';
 import { PrismaNotificationRepository } from './infrastructure/prisma-notification.repository';
+import {
+  RedisNotificationRealtimePublisher,
+  UnconfiguredNotificationRealtimePublisher,
+} from './infrastructure/redis-notification-realtime.publisher';
 import {
   ResendNotificationEmailAdapter,
   UnconfiguredNotificationEmailAdapter,
@@ -36,9 +49,10 @@ import {
 import { NotificationGrpcController } from './presentation/notification.grpc.controller';
 
 /**
- * Internal email notifications (backlog 3.11, phase 1). Everything is optional configuration:
- * without EXPERIENCE_RESEND_API_KEY / EXPERIENCE_EMAIL_FROM rows are marked FAILED
- * (EMAIL_NOT_CONFIGURED); without QUEUE_REDIS_* rows stay PENDING and no worker runs.
+ * Notification inbox + deliveries (backlog 3.11; plan notification-realtime-push phases 1-2).
+ * Everything is optional configuration: without EXPERIENCE_RESEND_API_KEY / EXPERIENCE_EMAIL_FROM
+ * EMAIL deliveries are marked FAILED (EMAIL_NOT_CONFIGURED); without QUEUE_REDIS_* deliveries stay
+ * PENDING, no worker runs and realtime signals are dropped (the inbox still reads through REST).
  */
 @Module({
   imports: [PrismaModule],
@@ -49,11 +63,18 @@ import { NotificationGrpcController } from './presentation/notification.grpc.con
     { provide: IN_APP_NOTIFICATIONS, useExisting: NOTIFICATION_REPOSITORY },
     ProcessNotificationDeliveryUseCase,
     SweepPendingNotificationsUseCase,
+    PurgeExpiredNotificationsUseCase,
+    NotificationRealtimeSignals,
     NotificationDeliveryWorker,
     NotificationSweeperScheduler,
+    NotificationRetentionScheduler,
     {
       provide: NOTIFICATION_REPOSITORY,
       useClass: PrismaNotificationRepository,
+    },
+    {
+      provide: NOTIFICATION_RETENTION_POLICY,
+      useClass: DefaultNotificationRetentionPolicy,
     },
     {
       provide: NOTIFICATION_CONFIG,
@@ -76,6 +97,20 @@ import { NotificationGrpcController } from './presentation/notification.grpc.con
           return new UnconfiguredNotificationQueue();
         }
         return new BullMqNotificationQueue(queueRedis);
+      },
+    },
+    {
+      provide: NOTIFICATION_REALTIME_PUBLISHER,
+      inject: [ConfigService],
+      useFactory: (
+        config: ConfigService,
+      ): NotificationRealtimePublisherPort => {
+        const queueRedis = config.get<QueueRedisEnv>(
+          'experience.knowledgeQueue',
+        );
+        return queueRedis === undefined
+          ? new UnconfiguredNotificationRealtimePublisher()
+          : new RedisNotificationRealtimePublisher(queueRedis);
       },
     },
     {

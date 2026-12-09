@@ -14,8 +14,8 @@ import {
 } from './notification.repository';
 
 /**
- * Safety net for rows whose job was never queued or was lost (Redis outage, restart).
- * Re-adding with the same jobId is a no-op while the job still exists.
+ * Safety net for EMAIL deliveries whose job was never queued or was lost (Redis outage,
+ * restart). Re-adding with the same jobId is a no-op while the job still exists.
  */
 @Injectable()
 export class SweepPendingNotificationsUseCase {
@@ -30,7 +30,7 @@ export class SweepPendingNotificationsUseCase {
 
   /** Returns the number of jobs re-added. */
   async execute(now: Date = new Date()): Promise<number> {
-    const rows = await this.repository.findSweepable({
+    const rows = await this.repository.findSweepableEmailDeliveries({
       now,
       createdBefore: new Date(now.getTime() - NOTIFICATION_SWEEP_MIN_AGE_MS),
       maxAttempts: NOTIFICATION_MAX_ATTEMPTS,
@@ -39,11 +39,11 @@ export class SweepPendingNotificationsUseCase {
     let queued = 0;
     for (const row of rows) {
       try {
-        await this.queue.enqueue({ notificationId: row.id, delayMs: 0 });
+        await this.queue.enqueue({ deliveryId: row.deliveryId, delayMs: 0 });
         queued += 1;
       } catch (error) {
         this.logger.warn(
-          `Sweep could not queue notification ${row.id}: ${
+          `Sweep could not queue email delivery ${row.deliveryId}: ${
             error instanceof Error ? error.name : 'unknown error'
           }`,
         );
