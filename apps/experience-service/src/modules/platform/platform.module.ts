@@ -5,6 +5,7 @@ import { SharingModule } from './sharing/sharing.module';
 import { AuditModule } from './audit/audit.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { DataRightsModule } from './data-rights/data-rights.module';
+import { SystemConfigurationsModule } from './configurations/system-configurations.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { DataRightsModule } from './data-rights/data-rights.module';
     AuditModule,
     NotificationsModule,
     DataRightsModule,
+    SystemConfigurationsModule,
   ],
   exports: [ConsultationModule, SharingModule, AuditModule],
 })

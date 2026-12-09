@@ -24,6 +24,7 @@ import {
   DELIVERY_FEASIBILITY,
   type DeliveryFeasibility,
 } from './delivery-feasibility.port';
+import { SystemConfigurationReader } from '../../../shared/system-configurations/system-configuration.reader';
 
 const VIETNAM_DATE_TIME = new Intl.DateTimeFormat('vi-VN', {
   hour: '2-digit',
@@ -56,6 +57,8 @@ export class ProcessPickupNotificationUseCase {
     private readonly calendar: PickupCalendar,
     @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
     private readonly finalQc: FinalQcUseCases,
+    // MANAGER_ALERT_EMAIL (central configuration), else OPERATIONS_PICKUP_MANAGER_EMAIL.
+    private readonly settings: SystemConfigurationReader,
   ) {}
 
   get configured() {
@@ -241,9 +244,7 @@ export class ProcessPickupNotificationUseCase {
     };
     if (event.eventType === 'PICKUP_REVIEW_30') {
       await this.repository.openReview(event, now);
-      const managerEmail = this.config.get<string>(
-        'operations.pickupManagerEmail',
-      );
+      const managerEmail = await this.settings.managerAlertEmail();
       if (managerEmail)
         await this.delivery.enqueue({
           dedupeKey: event.eventType + ':' + order.orderId,
@@ -269,9 +270,7 @@ export class ProcessPickupNotificationUseCase {
       const dedupeKey =
         event.dedupeKey ?? event.eventType + ':' + order.orderId;
       if (event.eventType === 'UNCLAIMED_EXTENSION_REVIEW') {
-        const managerEmail = this.config.get<string>(
-          'operations.pickupManagerEmail',
-        );
+        const managerEmail = await this.settings.managerAlertEmail();
         if (managerEmail)
           await this.delivery.enqueue({
             dedupeKey,
@@ -539,9 +538,7 @@ export class ProcessPickupNotificationUseCase {
     };
     if (event.eventType === 'CLAIM_PICKUP_REVIEW_30') {
       await this.repository.openReview(event, now);
-      const managerEmail = this.config.get<string>(
-        'operations.pickupManagerEmail',
-      );
+      const managerEmail = await this.settings.managerAlertEmail();
       if (managerEmail)
         await this.delivery.enqueue({
           ...reference,
@@ -704,9 +701,7 @@ export class ProcessPickupNotificationUseCase {
         event,
         new Date(now.getTime() + 60 * 60_000),
       );
-    const managerEmail = this.config.get<string>(
-      'operations.pickupManagerEmail',
-    );
+    const managerEmail = await this.settings.managerAlertEmail();
     if (
       managerEmail &&
       order.orderNumber &&
@@ -735,9 +730,7 @@ export class ProcessPickupNotificationUseCase {
         event,
         new Date(now.getTime() + 60 * 60_000),
       );
-    const managerEmail = this.config.get<string>(
-      'operations.pickupManagerEmail',
-    );
+    const managerEmail = await this.settings.managerAlertEmail();
     if (managerEmail && event.orderCount)
       await this.delivery.enqueue({
         dedupeKey: event.dedupeKey ?? 'DELIVERY_UNBOOKED_SUMMARY:' + event.id,

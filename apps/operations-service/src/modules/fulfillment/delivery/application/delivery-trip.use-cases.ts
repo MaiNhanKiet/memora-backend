@@ -48,6 +48,7 @@ import {
   DELIVERY_TRIP_REPOSITORY,
   type DeliveryTripRepository,
 } from './delivery-trip.repository';
+import { SystemConfigurationReader } from '../../../shared/system-configurations/system-configuration.reader';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Trip states in which a dispatch exception is accepted. */
@@ -105,6 +106,7 @@ export class DeliveryTripUseCases {
     private readonly orders: OrderMilestones,
     @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
     private readonly deliveries: DeliveryUseCases,
+    private readonly settings: SystemConfigurationReader,
   ) {}
 
   /**
@@ -481,7 +483,11 @@ export class DeliveryTripUseCases {
             unplannedReasons: [] as ('CAPACITY' | 'TIME_WINDOW' | 'NO_ROUTE')[],
             arrivalSeconds: [] as number[],
           };
-      const departure = Date.parse(planningDate + 'T08:00:00+07:00');
+      // Plan A1: trips leave at ROUTE_DEPARTURE_TIME (Vietnam time).
+      const { ROUTE_DEPARTURE_TIME } = await this.settings.get();
+      const departure = Date.parse(
+        planningDate + 'T' + ROUTE_DEPARTURE_TIME + ':00+07:00',
+      );
       const unplanned = [
         ...plan.unplanned.map((index, position) => ({
           orderId: candidates[index].orderId,

@@ -35,11 +35,14 @@ import { IamGrpcClient } from './clients/iam-grpc.client';
 import { PermissionManagementController } from './permission-management/controllers/permission-management.controller';
 import { RoleManagementController } from './role-management/controllers/role-management.controller';
 import { UserManagementController } from './user-management/controllers/user-management.controller';
+import { AuditModule as PlatformAuditModule } from '../platform/audit/audit.module';
 
 @Module({
   imports: [
     DiscoveryModule,
     IamClientsModule,
+    // User security events are read from platform.audit_logs (plan platform-audit B4).
+    PlatformAuditModule,
     AuthorizationModule.forRoot({
       principalResolver: HttpPrincipalResolver,
       permissionResolver: IamGrpcPermissionResolver,

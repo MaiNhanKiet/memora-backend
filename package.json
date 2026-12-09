@@ -49,6 +49,7 @@
     "iam:rbac-v1:validate": "node scripts/ci/validate-rbac-v1.cjs",
     "iam:rbac-v1:dry-run": "npx tsx apps/iam-service/prisma/rbac-v1-bootstrap.ts",
     "iam:rbac-v1:apply": "npx tsx apps/iam-service/prisma/rbac-v1-bootstrap.ts --apply",
+    "iam:security-audit:backfill": "npx tsx apps/iam-service/prisma/security-audit-backfill.ts",
     "kit:validate": "node .cursor/scripts/validate-kit.cjs",
     "boundaries": "node .cursor/scripts/check-boundaries.cjs --all",
     "lint": "eslint \"{apps,libs}/**/*.ts\" --fix",

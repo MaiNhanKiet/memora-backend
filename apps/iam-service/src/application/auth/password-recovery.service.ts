@@ -145,7 +145,7 @@ export class PasswordRecoveryService {
 
     const passwordHash = await this.passwords.hash(newPassword);
     await this.userRepository.updateById(user.id, { passwordHash });
-    await this.securityAudit.record({
+    this.securityAudit.record({
       userId: user.id,
       action: SECURITY_AUDIT_ACTION.PASSWORD_CHANGED,
     });
@@ -187,7 +187,7 @@ export class PasswordRecoveryService {
 
     const passwordHash = await this.passwords.hash(newPassword);
     await this.userRepository.updateById(user.id, { passwordHash });
-    await this.securityAudit.record({
+    this.securityAudit.record({
       userId: user.id,
       action: SECURITY_AUDIT_ACTION.PASSWORD_CHANGED,
     });

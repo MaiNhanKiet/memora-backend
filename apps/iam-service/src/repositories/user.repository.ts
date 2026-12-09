@@ -153,14 +153,6 @@ export class UserRepository {
           assignedByUserId: input.createdByUserId,
         },
       });
-      await tx.securityAuditEvent.create({
-        data: {
-          userId: user.id,
-          action: 'role_assigned',
-          outcome: 'success',
-          metadata: { roleId: input.roleId },
-        },
-      });
       return user;
     });
   }
@@ -175,14 +167,6 @@ export class UserRepository {
         data: {
           userId: user.id,
           roleId,
-        },
-      });
-      await tx.securityAuditEvent.create({
-        data: {
-          userId: user.id,
-          action: 'role_assigned',
-          outcome: 'success',
-          metadata: { roleId },
         },
       });
       return user;
@@ -204,49 +188,25 @@ export class UserRepository {
     });
   }
 
-  attachGoogleAccount(
-    userId: string,
-    googleSub: string,
-    emailDiffers: boolean,
-  ): Promise<User> {
-    return this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.update({
-        where: { id: userId },
-        data: {
-          googleSub,
-          authProvider: 'HYBRID',
-        },
-      });
-      await tx.securityAuditEvent.create({
-        data: {
-          userId,
-          action: 'google_account_linked',
-          outcome: 'success',
-          metadata: { emailDiffers },
-        },
-      });
-      return user;
+  /** The security event is recorded by the caller after this update (plan platform-audit B4). */
+  attachGoogleAccount(userId: string, googleSub: string): Promise<User> {
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        googleSub,
+        authProvider: 'HYBRID',
+      },
     });
   }
 
+  /** The security event is recorded by the caller after this update (plan platform-audit B4). */
   detachGoogleAccount(userId: string): Promise<User> {
-    return this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.update({
-        where: { id: userId },
-        data: {
-          googleSub: null,
-          authProvider: 'LOCAL',
-        },
-      });
-      await tx.securityAuditEvent.create({
-        data: {
-          userId,
-          action: 'google_account_unlinked',
-          outcome: 'success',
-          metadata: {},
-        },
-      });
-      return user;
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        googleSub: null,
+        authProvider: 'LOCAL',
+      },
     });
   }
 }

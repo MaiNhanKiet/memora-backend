@@ -8,6 +8,7 @@ import { ConsultationModule } from './consultation/consultation.module';
 import { KnowledgeAdminController } from './knowledge-admin/controllers/knowledge-admin.controller';
 import { SharingModule } from './sharing/sharing.module';
 import { AuditModule } from './audit/audit.module';
+import { SystemConfigurationsModule } from './system-configurations/system-configurations.module';
 import {
   experienceNotificationClientOptions,
   NotificationGrpcClient,
@@ -35,6 +36,7 @@ import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permiss
     ConsultationModule,
     SharingModule,
     AuditModule,
+    SystemConfigurationsModule,
   ],
   controllers: [
     KnowledgeAdminController,

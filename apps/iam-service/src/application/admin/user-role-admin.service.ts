@@ -13,6 +13,8 @@ import { UserRepository } from '../../repositories/user.repository';
 import { RoleRepository } from '../../repositories/role.repository';
 import { UserRoleRepository } from '../../repositories/user-role.repository';
 import { PrismaService } from '../../persistence/prisma/prisma.service';
+import { SECURITY_AUDIT_ACTION } from '../auth/security-audit';
+import { SecurityAuditService } from '../auth/security-audit.service';
 import { IamAdminPolicyService } from './iam-admin-policy.service';
 import { lockLastActiveAdmin } from './last-active-admin.lock';
 
@@ -24,6 +26,7 @@ export class UserRoleAdminService {
     private readonly userRoles: UserRoleRepository,
     private readonly policy: IamAdminPolicyService,
     private readonly prisma: PrismaService,
+    private readonly securityAudit: SecurityAuditService,
   ) {}
 
   private async assertActorCanManage(actorUserId: string, roleCode: string) {
@@ -81,6 +84,12 @@ export class UserRoleAdminService {
         userId: input.userId,
         roleId: role.id,
         assignedByUserId: input.assignedByUserId,
+      });
+      this.securityAudit.record({
+        userId: created.userId,
+        action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,
+        actorUserId: input.assignedByUserId,
+        metadata: { roleId: created.roleId },
       });
       return {
         assignmentId: created.id,
@@ -149,15 +158,13 @@ export class UserRoleAdminService {
           revokeReason: input.reason ?? null,
         },
       });
-      await tx.securityAuditEvent.create({
-        data: {
-          userId: updated.userId,
-          action: 'role_revoked',
-          outcome: 'success',
-          metadata: { roleId: updated.roleId },
-        },
-      });
       return updated;
+    });
+    this.securityAudit.record({
+      userId: revoked.userId,
+      action: SECURITY_AUDIT_ACTION.ROLE_REVOKED,
+      actorUserId: input.actorUserId,
+      metadata: { roleId: revoked.roleId },
     });
     return {
       assignmentId: revoked.id,

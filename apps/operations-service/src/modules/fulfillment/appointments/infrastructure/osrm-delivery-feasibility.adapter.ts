@@ -6,10 +6,32 @@ import type {
   DeliveryRoutingStop,
   ServiceAreaCheck,
 } from '../application/delivery-feasibility.port';
+import {
+  SystemConfigurationReader,
+  type OperationsConfiguration,
+} from '../../../shared/system-configurations/system-configuration.reader';
 
-const START_TO_FIRST_CUSTOMER_SECONDS = 3600;
-const SERVICE_SECONDS = 600;
-const RETURN_TO_STORE_SECONDS = 8.5 * 3600;
+/**
+ * Route timing from the central configuration (plan A1, ROUTE_*), all in seconds after the
+ * departure: the first customer is not served before `firstStop`, each stop takes `service`, and
+ * the trip is back at the Store by `maxDuration`.
+ */
+interface RouteTiming {
+  readonly departureMinutes: number;
+  readonly firstStop: number;
+  readonly service: number;
+  readonly maxDuration: number;
+}
+
+export function routeTiming(settings: OperationsConfiguration): RouteTiming {
+  const [hours, minutes] = settings.ROUTE_DEPARTURE_TIME.split(':').map(Number);
+  return {
+    departureMinutes: hours * 60 + minutes,
+    firstStop: settings.ROUTE_FIRST_STOP_MAX_MINUTES * 60,
+    service: settings.ROUTE_SERVICE_MINUTES_PER_STOP * 60,
+    maxDuration: settings.ROUTE_MAX_DURATION_HOURS * 3600,
+  };
+}
 
 function isDuration(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -60,7 +82,10 @@ function parseServiceAreaTable(value: unknown) {
 
 @Injectable()
 export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly settings: SystemConfigurationReader,
+  ) {}
 
   async checkServiceArea(point: DeliveryPoint): Promise<ServiceAreaCheck> {
     const { base, store } = this.routing();
@@ -118,11 +143,13 @@ export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
     points: readonly DeliveryPoint[],
     tripCapacities: readonly number[],
   ) {
+    const timing = routeTiming(await this.settings.get());
     const matrix = await this.durationMatrix(points);
-    return this.planRoster(matrix, tripCapacities);
+    return this.planRoster(matrix, tripCapacities, timing);
   }
 
   async canFollow(stops: readonly DeliveryRoutingStop[]) {
+    const timing = routeTiming(await this.settings.get());
     const matrix = await this.durationMatrix(stops.map(({ point }) => point));
     let elapsed = 0;
     for (let index = 1; index < matrix.length; index++) {
@@ -131,20 +158,20 @@ export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
       const { windowStart, windowEnd } = stops[index - 1];
       elapsed =
         Math.max(
-          START_TO_FIRST_CUSTOMER_SECONDS,
-          this.fromDeparture(windowStart),
+          timing.firstStop,
+          this.fromDeparture(windowStart, timing),
           elapsed + travel,
-        ) + SERVICE_SECONDS;
-      if (elapsed > this.fromDeparture(windowEnd)) return false;
+        ) + timing.service;
+      if (elapsed > this.fromDeparture(windowEnd, timing)) return false;
     }
     const returnToStore = matrix[matrix.length - 1][0];
     return (
-      returnToStore !== null &&
-      elapsed + returnToStore <= RETURN_TO_STORE_SECONDS
+      returnToStore !== null && elapsed + returnToStore <= timing.maxDuration
     );
   }
 
   async estimate(stops: readonly DeliveryPoint[], origin?: DeliveryPoint) {
+    const { service } = routeTiming(await this.settings.get());
     const matrix = await this.durationMatrix(stops, origin);
     const arrivals: number[] = [];
     let seconds = 0;
@@ -153,14 +180,15 @@ export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
       if (travel === null) break;
       seconds += travel;
       arrivals.push(seconds);
-      seconds += SERVICE_SECONDS;
+      seconds += service;
     }
     return arrivals;
   }
 
-  private fromDeparture(clockTime: string) {
+  /** Seconds from the trip departure to `clockTime` (HH:mm) of the same day. */
+  private fromDeparture(clockTime: string, timing: RouteTiming) {
     const [hours, minutes] = clockTime.split(':').map(Number);
-    return (hours - 8) * 3600 + minutes * 60;
+    return (hours * 60 + minutes - timing.departureMinutes) * 60;
   }
 
   private routing() {
@@ -213,6 +241,7 @@ export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
   private planRoster(
     matrix: (number | null)[][],
     tripCapacities: readonly number[],
+    timing: RouteTiming,
   ) {
     const unplanned = new Set(matrix.slice(1).map((_, index) => index + 1));
     const arrivalSeconds = matrix.slice(1).map(() => 0);
@@ -238,13 +267,9 @@ export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
           const returnToStore = matrix[point][0];
           if (travel === null || returnToStore === null) continue;
           const elapsed =
-            Math.max(START_TO_FIRST_CUSTOMER_SECONDS, trip.elapsed + travel) +
-            SERVICE_SECONDS;
+            Math.max(timing.firstStop, trip.elapsed + travel) + timing.service;
           const finish = elapsed + returnToStore;
-          if (
-            finish <= RETURN_TO_STORE_SECONDS &&
-            (!best || finish < best.finish)
-          ) {
+          if (finish <= timing.maxDuration && (!best || finish < best.finish)) {
             best = { point, trip, elapsed, finish };
           }
         }
@@ -255,7 +280,7 @@ export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
       best.trip.last = best.point;
       best.trip.elapsed = best.elapsed;
       best.trip.stops.push(best.point - 1);
-      arrivalSeconds[best.point - 1] = best.elapsed - SERVICE_SECONDS;
+      arrivalSeconds[best.point - 1] = best.elapsed - timing.service;
     }
     // No route from or to the Store beats a full roster, which beats the time limit.
     const reasonOf = (point: number) =>

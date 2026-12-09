@@ -39,9 +39,17 @@ export class ListAuditLogsUseCase {
     const limit = Math.max(1, Math.min(100, request.limit ?? 20));
     const skip = (page - 1) * limit;
 
+    const entityId = optionalUuid(request.entityId, 'entityId');
+    const actorCustomerIdentityId = optionalUuid(
+      request.actorCustomerIdentityId,
+      'actorCustomerIdentityId',
+    );
+
     const { items, total } = await this.auditRepository.listAuditLogs({
       actorUserId: request.actorUserId || undefined,
+      actorCustomerIdentityId,
       entityType: request.entityType || undefined,
+      entityId,
       action: request.action || undefined,
       resultStatus: request.resultStatus || undefined,
       fromDate,
@@ -98,4 +106,20 @@ export class RecordAuditEventUseCase {
       createdAt: created.createdAt.toISOString(),
     };
   }
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function optionalUuid(
+  value: string | undefined,
+  field: string,
+): string | undefined {
+  if (value === undefined || value === '') {
+    return undefined;
+  }
+  if (!UUID_PATTERN.test(value)) {
+    throw new BadRequestException(`Invalid ${field} parameter`);
+  }
+  return value.toLowerCase();
 }

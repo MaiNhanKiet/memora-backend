@@ -13,6 +13,10 @@ import {
 import { validateEnv } from '../validation/validate-env';
 import { loadEnvFile } from './load-env-file';
 import { NodeEnvironment, NodeEnvName } from './node-environment';
+import {
+  readOptionalQueueRedisEnv,
+  type QueueRedisEnv,
+} from './queue-redis.env';
 
 export class IamEnvironment extends NodeEnvironment {
   @Expose()
@@ -175,6 +179,8 @@ export interface IamEnv {
   IAM_EMAIL_RATE_LIMIT_MAX: number;
   IAM_EMAIL_RATE_LIMIT_WINDOW_SECONDS: number;
   GOOGLE_CLIENT_ID: string | undefined;
+  /** Queue Redis (QUEUE_REDIS_*) for security events sent to platform audit; undefined turns it off. */
+  QUEUE_REDIS: QueueRedisEnv | undefined;
 }
 
 export function validateIamEnv(
@@ -248,6 +254,7 @@ export function validateIamEnv(
     IAM_EMAIL_RATE_LIMIT_WINDOW_SECONDS:
       validated.IAM_EMAIL_RATE_LIMIT_WINDOW_SECONDS,
     GOOGLE_CLIENT_ID: parseOptionalGoogleClientId(source.GOOGLE_CLIENT_ID),
+    QUEUE_REDIS: readOptionalQueueRedisEnv(source),
   };
 }
 
@@ -293,6 +300,7 @@ export const iamConfig = registerAs('iam', () => {
     emailRateLimitMax: env.IAM_EMAIL_RATE_LIMIT_MAX,
     emailRateLimitWindowSeconds: env.IAM_EMAIL_RATE_LIMIT_WINDOW_SECONDS,
     googleClientId: env.GOOGLE_CLIENT_ID,
+    queueRedis: env.QUEUE_REDIS,
   };
 });
 

@@ -151,6 +151,10 @@ model audit_logs {
   created_at                 DateTime @default(now()) @db.Timestamptz(6)
   actor_customer_identity_id String?  @db.Uuid
 
+  @@index([created_at], map: "platform_audit_logs_created_at_idx")
+  @@index([actor_user_id, created_at], map: "platform_audit_logs_actor_user_id_created_at_idx")
+  @@index([actor_customer_identity_id, created_at], map: "platform_audit_logs_actor_customer_identity_id_created_at_idx")
+  @@index([entity_type, entity_id, created_at], map: "platform_audit_logs_entity_type_entity_id_created_at_idx")
   @@schema("platform")
 }
 
@@ -337,8 +341,11 @@ model system_configurations {
   updated_by_user_id String?   @db.Uuid
   updated_at         DateTime  @default(now()) @db.Timestamptz(6)
   created_at         DateTime  @default(now()) @db.Timestamptz(6)
+  request_id         String?   @db.Uuid
 
   @@unique([config_key, version_no], map: "platform_system_configurations_config_key_version_no_de4f45d1")
+  @@unique([config_key], map: "platform_system_configurations_active_key_uq", where: raw("((status)::text = 'ACTIVE'::text)"))
+  @@unique([request_id], map: "platform_system_configurations_request_id_uq", where: raw("(request_id IS NOT NULL)"))
   @@schema("platform")
 }
 

@@ -120,6 +120,9 @@ export interface AuditLogItem {
   changeSummaryJson?: string;
   metadataJson?: string;
   createdAt: string;
+  actorCustomerIdentityId?: string;
+  ipAddress?: string;
+  userAgent?: string;
 }
 
 export interface ListAuditLogsRequest {
@@ -132,6 +135,8 @@ export interface ListAuditLogsRequest {
   toDate?: string;
   page?: number;
   limit?: number;
+  entityId?: string;
+  actorCustomerIdentityId?: string;
 }
 
 export interface ListAuditLogsResponse {
