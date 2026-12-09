@@ -20,6 +20,7 @@ export * from './operations/fulfillment.grpc';
 export * from './operations/production.grpc';
 export * from './operations/after-sales.grpc';
 export * from './experience/memory.grpc';
+export * from './experience/memory-content.rules';
 export * from './experience/knowledge.grpc';
 export * from './experience/consultation.grpc';
 export * from './experience/platform.grpc';

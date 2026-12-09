@@ -38,6 +38,174 @@ export const ACCESS_GRANT_STATUSES = [
 export type AccessGrantStatus = (typeof ACCESS_GRANT_STATUSES)[number];
 
 // ---------------------------------------------------------------------------
+// Memory Templates (docs/plans/active/memory-templates.md)
+// ---------------------------------------------------------------------------
+
+export const MEMORY_TEMPLATE_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
+export type MemoryTemplateStatus = (typeof MEMORY_TEMPLATE_STATUSES)[number];
+
+export const MEMORY_TEMPLATE_FRAME_STYLES = [
+  'NONE',
+  'ROUNDED',
+  'POLAROID',
+  'ORNATE',
+] as const;
+export type MemoryTemplateFrameStyle =
+  (typeof MEMORY_TEMPLATE_FRAME_STYLES)[number];
+
+export const MEMORY_TEMPLATE_DELETE_RESULTS = [
+  'DELETED',
+  'DEACTIVATED',
+] as const;
+export type MemoryTemplateDeleteResult =
+  (typeof MEMORY_TEMPLATE_DELETE_RESULTS)[number];
+
+/** Colors are #RRGGBB. frameStyle defaults to NONE. */
+export interface MemoryTemplateTheme {
+  primaryColor: string;
+  backgroundColor: string;
+  textColor: string;
+  fontFamily?: string;
+  frameStyle?: MemoryTemplateFrameStyle;
+}
+
+/** A section the app pre-fills into an empty card. Never carries an asset. */
+export interface MemoryTemplateSampleSection {
+  contentType: MemoryContentType;
+  title?: string;
+  placeholderText?: string;
+  layoutJson?: string;
+}
+
+/** Presence wrapper: an update without it keeps the stored sections. */
+export interface MemoryTemplateSampleSectionList {
+  items?: MemoryTemplateSampleSection[];
+}
+
+/** Admin view of one template. */
+export interface MemoryTemplateItem {
+  id: string;
+  code: string;
+  name: string;
+  description?: string;
+  status: MemoryTemplateStatus;
+  sortOrder: number;
+  theme: MemoryTemplateTheme;
+  sampleSections: MemoryTemplateSampleSection[];
+  previewAssetKey?: string;
+  backgroundAssetKey?: string;
+  previewUrl?: string;
+  backgroundUrl?: string;
+  /** Cards that reference the template. */
+  usageCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Customer view of an ACTIVE template (MT-07). */
+export interface MemoryTemplateOption {
+  id: string;
+  code: string;
+  name: string;
+  description?: string;
+  theme: MemoryTemplateTheme;
+  sampleSections: MemoryTemplateSampleSection[];
+  previewUrl?: string;
+  backgroundUrl?: string;
+}
+
+/** Template of a card on the read paths. Still returned when the template is INACTIVE. */
+export interface MemoryCardTemplate {
+  id: string;
+  code: string;
+  name: string;
+  theme: MemoryTemplateTheme;
+  backgroundUrl?: string;
+}
+
+export interface ListMemoryTemplatesRequest {
+  actor: VerifiedActor;
+  status?: MemoryTemplateStatus;
+}
+
+export interface ListMemoryTemplatesResponse {
+  items: MemoryTemplateItem[];
+}
+
+export interface GetMemoryTemplateRequest {
+  actor: VerifiedActor;
+  templateId: string;
+}
+
+export interface CreateMemoryTemplateRequest {
+  actor: VerifiedActor;
+  code: string;
+  name: string;
+  description?: string;
+  sortOrder: number;
+  theme: MemoryTemplateTheme;
+  sampleSections: MemoryTemplateSampleSection[];
+  previewAssetKey?: string;
+  backgroundAssetKey?: string;
+}
+
+/**
+ * Absent fields stay unchanged. An empty string clears description, previewAssetKey or
+ * backgroundAssetKey. expectedUpdatedAt is the updatedAt of the last read.
+ */
+export interface UpdateMemoryTemplateRequest {
+  actor: VerifiedActor;
+  templateId: string;
+  expectedUpdatedAt: string;
+  name?: string;
+  description?: string;
+  sortOrder?: number;
+  theme?: MemoryTemplateTheme;
+  sampleSections?: MemoryTemplateSampleSectionList;
+  previewAssetKey?: string;
+  backgroundAssetKey?: string;
+  status?: MemoryTemplateStatus;
+}
+
+export interface DeleteMemoryTemplateRequest {
+  actor: VerifiedActor;
+  templateId: string;
+}
+
+export interface DeleteMemoryTemplateResponse {
+  result: MemoryTemplateDeleteResult;
+  /** Set when result is DEACTIVATED. */
+  usageCount?: number;
+}
+
+export interface InitiateTemplateMediaUploadRequest {
+  actor: VerifiedActor;
+  fileName: string;
+  contentType: string;
+  fileSize: number;
+}
+
+export interface ListActiveTemplatesRequest {
+  actor: VerifiedActor;
+}
+
+export interface ListActiveTemplatesResponse {
+  items: MemoryTemplateOption[];
+}
+
+/** templateId absent: the card goes back to the default look. */
+export interface SetCardTemplateRequest {
+  actor: VerifiedActor;
+  cardId: string;
+  templateId?: string;
+}
+
+export interface SetCardTemplateResponse {
+  cardId: string;
+  template?: MemoryCardTemplate;
+}
+
+// ---------------------------------------------------------------------------
 // Memory Cards Models & Requests
 // ---------------------------------------------------------------------------
 
@@ -55,6 +223,8 @@ export interface MemoryCardSummary {
   updatedAt: string;
   /** OWNER: the caller's own card. SHARED: linked to the caller's account through an ACTIVE grant. */
   accessRole?: MemoryCardAccessRole;
+  /** Absent when the card uses the default look. */
+  template?: MemoryCardTemplate;
 }
 
 export const MEMORY_CARD_ACCESS_ROLES = ['OWNER', 'SHARED'] as const;
@@ -99,6 +269,8 @@ export interface MemoryCardDetailResponse {
   activationState?: MemoryActivationState;
   /** Signed URLs of the ring's AR target; absent when none is recorded or signing failed. */
   arTarget?: ArTargetUrls;
+  /** Absent when the card uses the default look. */
+  template?: MemoryCardTemplate;
 }
 
 /** AR scanner reference of one ring item, signed by Operations. */
@@ -238,6 +410,7 @@ export interface ListCardContentsResponse {
   cardId: string;
   items: MemoryContentItem[];
   revision: string;
+  template?: MemoryCardTemplate;
 }
 
 export interface ContentItemInput {
@@ -361,6 +534,7 @@ export interface GetMemoryBySessionResponse {
   status: string;
   items: MemoryContentItem[];
   arTarget?: ArTargetUrls;
+  template?: MemoryCardTemplate;
 }
 
 export interface ClaimInvitationRequest {
@@ -455,6 +629,30 @@ export interface MemoryServiceHandler {
   listSharedCardContents(
     request: ListSharedCardContentsRequest,
   ): Promise<GetMemoryBySessionResponse>;
+  listMemoryTemplates(
+    request: ListMemoryTemplatesRequest,
+  ): Promise<ListMemoryTemplatesResponse>;
+  getMemoryTemplate(
+    request: GetMemoryTemplateRequest,
+  ): Promise<MemoryTemplateItem>;
+  createMemoryTemplate(
+    request: CreateMemoryTemplateRequest,
+  ): Promise<MemoryTemplateItem>;
+  updateMemoryTemplate(
+    request: UpdateMemoryTemplateRequest,
+  ): Promise<MemoryTemplateItem>;
+  deleteMemoryTemplate(
+    request: DeleteMemoryTemplateRequest,
+  ): Promise<DeleteMemoryTemplateResponse>;
+  initiateTemplateMediaUpload(
+    request: InitiateTemplateMediaUploadRequest,
+  ): Promise<InitiateMediaUploadResponse>;
+  listActiveTemplates(
+    request: ListActiveTemplatesRequest,
+  ): Promise<ListActiveTemplatesResponse>;
+  setCardTemplate(
+    request: SetCardTemplateRequest,
+  ): Promise<SetCardTemplateResponse>;
 }
 
 export interface MemoryServiceClient {
@@ -558,6 +756,38 @@ export interface MemoryServiceClient {
     request: ListSharedCardContentsRequest,
     metadata?: Metadata,
   ): Observable<GetMemoryBySessionResponse>;
+  listMemoryTemplates(
+    request: ListMemoryTemplatesRequest,
+    metadata?: Metadata,
+  ): Observable<ListMemoryTemplatesResponse>;
+  getMemoryTemplate(
+    request: GetMemoryTemplateRequest,
+    metadata?: Metadata,
+  ): Observable<MemoryTemplateItem>;
+  createMemoryTemplate(
+    request: CreateMemoryTemplateRequest,
+    metadata?: Metadata,
+  ): Observable<MemoryTemplateItem>;
+  updateMemoryTemplate(
+    request: UpdateMemoryTemplateRequest,
+    metadata?: Metadata,
+  ): Observable<MemoryTemplateItem>;
+  deleteMemoryTemplate(
+    request: DeleteMemoryTemplateRequest,
+    metadata?: Metadata,
+  ): Observable<DeleteMemoryTemplateResponse>;
+  initiateTemplateMediaUpload(
+    request: InitiateTemplateMediaUploadRequest,
+    metadata?: Metadata,
+  ): Observable<InitiateMediaUploadResponse>;
+  listActiveTemplates(
+    request: ListActiveTemplatesRequest,
+    metadata?: Metadata,
+  ): Observable<ListActiveTemplatesResponse>;
+  setCardTemplate(
+    request: SetCardTemplateRequest,
+    metadata?: Metadata,
+  ): Observable<SetCardTemplateResponse>;
 }
 
 export interface ActivateMemoryAfterHandoverRequest {

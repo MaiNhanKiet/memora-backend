@@ -4,13 +4,15 @@ import type {
   memory_cards,
 } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import type {
-  MemoryCardRecord,
-  MemoryCardRepository,
-  MemoryCardWithGrantsRecord,
-  PinVerificationInput,
-  PinVerificationResult,
-  ProvisionMemoryCardInput,
+import {
+  EDITABLE_MEMORY_CARD_STATUSES,
+  type MemoryCardRecord,
+  type MemoryCardRepository,
+  type MemoryCardWithGrantsRecord,
+  type PinVerificationInput,
+  type PinVerificationResult,
+  type ProvisionMemoryCardInput,
+  type SetCardTemplateOutcome,
 } from '../application/memory-card.repository';
 
 type MemoryCardWithGrantsRow = Prisma.memory_cardsGetPayload<{
@@ -45,6 +47,7 @@ function toMemoryCardRecord(row: memory_cards): MemoryCardRecord {
     pinLockedUntil: row.pin_locked_until ?? undefined,
     pinUpdatedAt: row.pin_updated_at ?? undefined,
     arTargetAssetKey: row.ar_target_asset_key ?? undefined,
+    templateId: row.template_id ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at ?? undefined,
@@ -299,6 +302,49 @@ export class PrismaMemoryCardRepository implements MemoryCardRepository {
       return input.matches
         ? { kind: 'verified' }
         : { kind: 'invalid', failedAttempts };
+    });
+  }
+
+  setCardTemplate(
+    cardId: string,
+    ownerCustomerIdentityId: string,
+    templateId: string | null,
+  ): Promise<SetCardTemplateOutcome> {
+    return this.prisma.$transaction(async (tx) => {
+      const [card] = await tx.$queryRaw<
+        { status: string; template_id: string | null }[]
+      >`
+        SELECT status, template_id
+        FROM memory.memory_cards
+        WHERE id = ${cardId}::uuid
+          AND owner_customer_identity_id = ${ownerCustomerIdentityId}::uuid
+          AND deleted_at IS NULL
+        FOR UPDATE
+      `;
+      if (!card) return { kind: 'card_not_found' } as const;
+      if (!EDITABLE_MEMORY_CARD_STATUSES.includes(card.status)) {
+        return { kind: 'card_not_editable' } as const;
+      }
+      if (card.template_id === templateId)
+        return { kind: 'unchanged' } as const;
+
+      if (templateId !== null) {
+        // Shared lock: an Admin deactivating or deleting the template waits for this choice.
+        const [template] = await tx.$queryRaw<{ status: string }[]>`
+          SELECT status FROM memory.memory_templates
+          WHERE id = ${templateId}::uuid
+          FOR SHARE
+        `;
+        if (template?.status !== 'ACTIVE') {
+          return { kind: 'template_unavailable' } as const;
+        }
+      }
+      // updated_at is left alone on purpose: it is the content revision (T5).
+      await tx.memory_cards.update({
+        where: { id: cardId },
+        data: { template_id: templateId },
+      });
+      return { kind: 'updated' } as const;
     });
   }
 }

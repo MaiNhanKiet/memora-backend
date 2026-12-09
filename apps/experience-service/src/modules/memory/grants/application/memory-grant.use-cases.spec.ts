@@ -27,6 +27,7 @@ import {
   GetMemoryBySessionUseCase,
   RedeemInvitationUseCase,
 } from './memory-grant.use-cases';
+import { MemoryCardTemplateReader } from '../../templates/application/memory-card-template.reader';
 
 describe('MemoryGrant UseCases', () => {
   let createAccessGrantUseCase: CreateAccessGrantUseCase;
@@ -103,9 +104,12 @@ describe('MemoryGrant UseCases', () => {
     card: sampleCard,
   };
 
+  const mockTemplateReader = { forCard: jest.fn(), forCards: jest.fn() };
+
   beforeEach(async () => {
     unlockBindings.clear();
     jest.clearAllMocks();
+    mockTemplateReader.forCard.mockResolvedValue(undefined);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -129,6 +133,7 @@ describe('MemoryGrant UseCases', () => {
         },
         MemoryPinUnlock,
         { provide: MEMORY_UNLOCK_STORE, useValue: unlockStore },
+        { provide: MemoryCardTemplateReader, useValue: mockTemplateReader },
       ],
     }).compile();
 
@@ -383,6 +388,35 @@ describe('MemoryGrant UseCases', () => {
       expect(mockGrantRepository.updateLastAccessed).toHaveBeenCalledWith(
         sampleGrant.id,
       );
+    });
+
+    it('returns the card template to the web recipient', async () => {
+      const template = {
+        id: '99999999-9999-4999-8999-999999999999',
+        code: 'ROMANTIC_ROSE',
+        name: 'Romantic rose',
+        theme: {
+          primaryColor: '#B5546A',
+          backgroundColor: '#FFF6F7',
+          textColor: '#2B2B2B',
+          frameStyle: 'NONE' as const,
+        },
+      };
+      mockGrantRepository.findSessionByHash.mockResolvedValue({
+        ...sampleGrant,
+        status: 'ACTIVE',
+        card: { ...sampleCard, templateId: template.id },
+      });
+      mockGrantRepository.updateLastAccessed.mockResolvedValue(true);
+      mockContentRepository.listContentsByCardId.mockResolvedValue([]);
+      mockTemplateReader.forCard.mockResolvedValue(template);
+
+      const res = await getMemoryBySessionUseCase.execute({
+        accessSessionId: sampleGrant.id,
+      });
+
+      expect(mockTemplateReader.forCard).toHaveBeenCalledWith(template.id);
+      expect(res.template).toEqual(template);
     });
   });
 });

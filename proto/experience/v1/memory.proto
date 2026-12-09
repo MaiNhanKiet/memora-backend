@@ -42,6 +42,20 @@ service MemoryService {
   rpc ClaimInvitation (ClaimInvitationRequest) returns (ClaimInvitationResponse);
   rpc UnlockSharedCardContents (UnlockSharedCardContentsRequest) returns (MemoryUnlockResponse);
   rpc ListSharedCardContents (ListSharedCardContentsRequest) returns (GetMemoryBySessionResponse);
+
+  // Memory templates, Admin catalog (Gateway checks MEMORY_TEMPLATE_MANAGE).
+  rpc ListMemoryTemplates (ListMemoryTemplatesRequest) returns (ListMemoryTemplatesResponse);
+  rpc GetMemoryTemplate (GetMemoryTemplateRequest) returns (MemoryTemplateItem);
+  rpc CreateMemoryTemplate (CreateMemoryTemplateRequest) returns (MemoryTemplateItem);
+  rpc UpdateMemoryTemplate (UpdateMemoryTemplateRequest) returns (MemoryTemplateItem);
+  // A template used by a card becomes INACTIVE; an unused one is deleted.
+  rpc DeleteMemoryTemplate (DeleteMemoryTemplateRequest) returns (DeleteMemoryTemplateResponse);
+  rpc InitiateTemplateMediaUpload (InitiateTemplateMediaUploadRequest) returns (InitiateMediaUploadResponse);
+
+  // Memory templates, customer: ACTIVE catalog and the owner's choice for a card. Choosing a
+  // template never touches the card's contents nor their revision.
+  rpc ListActiveTemplates (ListActiveTemplatesRequest) returns (ListActiveTemplatesResponse);
+  rpc SetCardTemplate (SetCardTemplateRequest) returns (SetCardTemplateResponse);
 }
 
 // ---------------------------------------------------------------------------
@@ -62,6 +76,8 @@ message MemoryCardSummary {
   string updated_at = 11;
   // OWNER for the caller's own card, SHARED for a card linked to the caller through an ACTIVE grant.
   string access_role = 12;
+  // Absent when the card uses the default look.
+  optional MemoryCardTemplate template = 13;
 }
 
 message ListMyCardsRequest {
@@ -103,6 +119,8 @@ message MemoryCardDetailResponse {
   optional string activation_state = 15;
   // Signed URLs of the ring's AR target for the AR scanner; absent when no target is recorded or it cannot be signed now.
   optional ArTargetUrls ar_target = 16;
+  // Absent when the card uses the default look.
+  optional MemoryCardTemplate template = 17;
 }
 
 // AR scanner reference of one ring item (personalization/ar/{orderId}/{ringItemId}/), signed by Operations.
@@ -256,6 +274,7 @@ message ListCardContentsResponse {
   string card_id = 1;
   repeated MemoryContentItem items = 2;
   string revision = 3;
+  optional MemoryCardTemplate template = 4;
 }
 
 message ContentItemInput {
@@ -384,6 +403,7 @@ message GetMemoryBySessionResponse {
   string status = 2;
   repeated MemoryContentItem items = 3;
   optional ArTargetUrls ar_target = 4;
+  optional MemoryCardTemplate template = 5;
 }
 
 message ClaimInvitationRequest {
@@ -406,4 +426,152 @@ message ListSharedCardContentsRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string card_id = 2;
   optional string unlock_token = 3;
+}
+
+// ---------------------------------------------------------------------------
+// Memory Templates
+// ---------------------------------------------------------------------------
+
+message MemoryTemplateTheme {
+  // #RRGGBB.
+  string primary_color = 1;
+  string background_color = 2;
+  string text_color = 3;
+  optional string font_family = 4;
+  // NONE (default), ROUNDED, POLAROID or ORNATE.
+  optional string frame_style = 5;
+}
+
+// A section the app pre-fills into an empty card. Never carries an asset key.
+message MemoryTemplateSampleSection {
+  string content_type = 1;
+  optional string title = 2;
+  optional string placeholder_text = 3;
+  optional string layout_json = 4;
+}
+
+// Presence wrapper: an update without it keeps the stored sample sections.
+message MemoryTemplateSampleSectionList {
+  repeated MemoryTemplateSampleSection items = 1;
+}
+
+message MemoryTemplateItem {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  optional string description = 4;
+  string status = 5;
+  optional int32 sort_order = 6;
+  MemoryTemplateTheme theme = 7;
+  repeated MemoryTemplateSampleSection sample_sections = 8;
+  optional string preview_asset_key = 9;
+  optional string background_asset_key = 10;
+  optional string preview_url = 11;
+  optional string background_url = 12;
+  // Cards that reference the template.
+  optional int32 usage_count = 13;
+  string created_at = 14;
+  string updated_at = 15;
+}
+
+message MemoryTemplateOption {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  optional string description = 4;
+  MemoryTemplateTheme theme = 5;
+  repeated MemoryTemplateSampleSection sample_sections = 6;
+  optional string preview_url = 7;
+  optional string background_url = 8;
+}
+
+// Template of a card on the read paths; still returned when the template is INACTIVE.
+message MemoryCardTemplate {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  MemoryTemplateTheme theme = 4;
+  optional string background_url = 5;
+}
+
+message ListMemoryTemplatesRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // ACTIVE or INACTIVE; absent lists every template.
+  optional string status = 2;
+}
+
+message ListMemoryTemplatesResponse {
+  repeated MemoryTemplateItem items = 1;
+}
+
+message GetMemoryTemplateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string template_id = 2;
+}
+
+message CreateMemoryTemplateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string code = 2;
+  string name = 3;
+  optional string description = 4;
+  optional int32 sort_order = 5;
+  MemoryTemplateTheme theme = 6;
+  repeated MemoryTemplateSampleSection sample_sections = 7;
+  optional string preview_asset_key = 8;
+  optional string background_asset_key = 9;
+}
+
+// Absent fields stay unchanged; an empty string clears description, preview_asset_key or
+// background_asset_key. The code never changes.
+message UpdateMemoryTemplateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string template_id = 2;
+  string expected_updated_at = 3;
+  optional string name = 4;
+  optional string description = 5;
+  optional int32 sort_order = 6;
+  optional MemoryTemplateTheme theme = 7;
+  optional MemoryTemplateSampleSectionList sample_sections = 8;
+  optional string preview_asset_key = 9;
+  optional string background_asset_key = 10;
+  optional string status = 11;
+}
+
+message DeleteMemoryTemplateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string template_id = 2;
+}
+
+message DeleteMemoryTemplateResponse {
+  // DELETED or DEACTIVATED.
+  string result = 1;
+  // Set when result is DEACTIVATED.
+  optional int32 usage_count = 2;
+}
+
+message InitiateTemplateMediaUploadRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string file_name = 2;
+  string content_type = 3;
+  int64 file_size = 4;
+}
+
+message ListActiveTemplatesRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+}
+
+message ListActiveTemplatesResponse {
+  repeated MemoryTemplateOption items = 1;
+}
+
+message SetCardTemplateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string card_id = 2;
+  // Absent: the card goes back to the default look.
+  optional string template_id = 3;
+}
+
+message SetCardTemplateResponse {
+  string card_id = 1;
+  optional MemoryCardTemplate template = 2;
 }

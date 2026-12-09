@@ -7,6 +7,8 @@ import {
   type ListCardContentsRequest,
   type ListCardContentsResponse,
   type MemoryServiceHandler,
+  type SetCardTemplateRequest,
+  type SetCardTemplateResponse,
   type UnlockCardContentsRequest,
   type UpdateCardContentsRequest,
   type UpdateCardContentsResponse,
@@ -17,6 +19,7 @@ import {
   ListCardContentsUseCase,
   UpdateCardContentsUseCase,
 } from '../application/memory-content.use-cases';
+import { SetCardTemplateUseCase } from '../application/set-card-template.use-case';
 
 /** Thin gRPC adapter. Actor parsing and resource authorization live in the use cases. */
 @Controller()
@@ -27,11 +30,13 @@ export class MemoryContentGrpcController implements Pick<
   | 'unlockCardContents'
   | 'updateCardContents'
   | 'initiateMediaUpload'
+  | 'setCardTemplate'
 > {
   constructor(
     private readonly listCardContentsUseCase: ListCardContentsUseCase,
     private readonly updateCardContentsUseCase: UpdateCardContentsUseCase,
     private readonly initiateMediaUploadUseCase: InitiateMediaUploadUseCase,
+    private readonly setCardTemplateUseCase: SetCardTemplateUseCase,
   ) {}
 
   @GrpcMethod(MEMORY_SERVICE_NAME, 'ListCardContents')
@@ -58,5 +63,12 @@ export class MemoryContentGrpcController implements Pick<
     request: InitiateMediaUploadRequest,
   ): Promise<InitiateMediaUploadResponse> {
     return this.initiateMediaUploadUseCase.execute(request);
+  }
+
+  @GrpcMethod(MEMORY_SERVICE_NAME, 'SetCardTemplate')
+  setCardTemplate(
+    request: SetCardTemplateRequest,
+  ): Promise<SetCardTemplateResponse> {
+    return this.setCardTemplateUseCase.execute(request);
   }
 }

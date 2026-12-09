@@ -8,6 +8,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type {
+  MemoryObjectHead,
   MemoryStoragePort,
   PresignedUploadResult,
 } from '../application/memory-storage.port';
@@ -103,6 +104,20 @@ export class MemoryStorageAdapter implements MemoryStoragePort {
       return true;
     } catch {
       return false;
+    }
+  }
+
+  async headObject(key: string): Promise<MemoryObjectHead | undefined> {
+    try {
+      const head = await this.client.send(
+        new HeadObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+        }),
+      );
+      return head.ContentType ? { contentType: head.ContentType } : {};
+    } catch {
+      return undefined;
     }
   }
 

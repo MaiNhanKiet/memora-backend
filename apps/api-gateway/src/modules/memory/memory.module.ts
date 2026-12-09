@@ -2,9 +2,20 @@ import { Module } from '@nestjs/common';
 import { MemoryCardsModule } from './cards/memory-cards.module';
 import { MemoryContentsModule } from './contents/memory-contents.module';
 import { MemoryGrantsModule } from './grants/memory-grants.module';
+import { MemoryTemplatesModule } from './templates/memory-templates.module';
 
 @Module({
-  imports: [MemoryCardsModule, MemoryContentsModule, MemoryGrantsModule],
-  exports: [MemoryCardsModule, MemoryContentsModule, MemoryGrantsModule],
+  imports: [
+    MemoryCardsModule,
+    MemoryContentsModule,
+    MemoryGrantsModule,
+    MemoryTemplatesModule,
+  ],
+  exports: [
+    MemoryCardsModule,
+    MemoryContentsModule,
+    MemoryGrantsModule,
+    MemoryTemplatesModule,
+  ],
 })
 export class MemoryModule {}

@@ -31,6 +31,7 @@ function toMemoryCardRecord(row: memory_cards): MemoryCardRecord {
     pinLockedUntil: row.pin_locked_until ?? undefined,
     pinUpdatedAt: row.pin_updated_at ?? undefined,
     arTargetAssetKey: row.ar_target_asset_key ?? undefined,
+    templateId: row.template_id ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at ?? undefined,
