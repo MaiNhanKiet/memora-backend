@@ -72,11 +72,16 @@ export function ApiUpdateTemplateDocs() {
     ApiOperation({
       summary: '[CATAL-006] Update ring template details',
       description:
-        'Requires CATALOG_TEMPLATE_MANAGE. Updates name, description, glb asset key or personalization packages. Send expectedUpdatedAt (the updatedAt you read) to avoid overwriting another editor; a mismatch returns 409 TEMPLATE_CHANGED:<currentUpdatedAt> and nothing is changed.',
+        'Requires CATALOG_TEMPLATE_MANAGE. Updates name, description, stone layout or personalization packages. Send expectedUpdatedAt (the updatedAt you read) to avoid overwriting another editor; a mismatch returns 409 TEMPLATE_CHANGED:<currentUpdatedAt> and nothing is changed.\n\n**Breaking change (CAT-GLB01):** `glbAssetKey` is no longer accepted; a body with it is rejected with 400 (`property glbAssetKey should not exist`). Change the GLB with POST .../glb/uploads, POST .../glb and POST .../glb/pending/apply.',
     }),
     ApiBearerAuth(),
     ApiParam({ name: 'templateId', description: 'Template UUID' }),
     ApiResponse({ status: 200, description: 'Template updated successfully' }),
+    ApiResponse({
+      status: 400,
+      description:
+        'Invalid body, including the removed glbAssetKey (TEMPLATE_GLB_NOT_EDITABLE from the service)',
+    }),
     ApiResponse({ status: 404, description: 'Template not found' }),
     ApiResponse({
       status: 409,
@@ -91,7 +96,7 @@ export function ApiPublishTemplateDocs() {
     ApiOperation({
       summary: '[CATAL-007] Publish ring template (DRAFT -> ACTIVE)',
       description:
-        'Requires CATALOG_TEMPLATE_MANAGE. Needs at least one sellable variant, a non-empty reachable glbAssetKey and exactly one primary gallery image. Optional body `expectedUpdatedAt` guards against concurrent edits.',
+        'Requires CATALOG_TEMPLATE_MANAGE. Needs at least one sellable variant, a non-empty reachable GLB and exactly one primary gallery image. Optional body `expectedUpdatedAt` guards against concurrent edits.',
     }),
     ApiBearerAuth(),
     ApiParam({ name: 'templateId', description: 'Template UUID' }),
@@ -148,6 +153,107 @@ export function ApiReplaceTemplateGalleryDocs() {
       status: 503,
       description:
         'CATALOG_STORAGE_UNAVAILABLE: catalog storage not configured',
+    }),
+  );
+}
+
+const STORAGE_UNAVAILABLE = ApiResponse({
+  status: 503,
+  description: 'CATALOG_STORAGE_UNAVAILABLE: catalog storage not configured',
+});
+
+const GLB_UPLOAD_SHAPE =
+  '{ revision, assetKey, glbUrl, sizeBytes, isValid, errors: [{ code, message, field }], nodeNames[], suggestedMapping: [{ slotId, slotCode, gemstoneGroupCode, slotIndex, nodeName }], engraveSpecJson, uploadedByUserId, uploadedAt }';
+
+export function ApiCreateGlbUploadDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[CAT-GLB01] Presigned PUT URL for a template GLB',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. One model/gltf-binary file up to 25 MB. Upload with PUT to `uploadUrl` using Content-Type model/gltf-binary and the exact byte length, then register it with POST .../glb.',
+    }),
+    ApiBearerAuth(),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiResponse({
+      status: 200,
+      description: '{ assetKey, uploadUrl, expiresInSeconds, contentType }',
+    }),
+    ApiResponse({
+      status: 400,
+      description: 'Invalid size or ARCHIVED template',
+    }),
+    ApiResponse({ status: 404, description: 'Template not found' }),
+    STORAGE_UNAVAILABLE,
+  );
+}
+
+export function ApiRegisterGlbDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[CAT-GLB01] Register an uploaded GLB: validate, keep pending',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. Reads the GLB header and JSON chunk and checks: glTF binary v2, at most 25 MB, a node for every gemstone slot, and for a template with FINGERPRINT or SOUNDWAVE an ENGRAVE_SURFACE node with memora_engrave_json in extras (read back as the engraving spec). The result is stored as the pending GLB and replaces an earlier pending one. A DRAFT template applies a valid GLB at once (`applied: true`, mappingVersion bumped, nothing pending). An ACTIVE template keeps its current GLB until POST .../glb/pending/apply. Validation problems are returned in `glb.errors` (codes: GLB_CONTENT_TYPE_INVALID, GLB_TOO_LARGE, GLB_MAGIC_INVALID, GLB_VERSION_UNSUPPORTED, GLB_LENGTH_MISMATCH, GLB_JSON_CHUNK_INVALID, GLB_JSON_INVALID, GLB_ASSET_VERSION_UNSUPPORTED, GLB_SLOT_NODE_MISSING, GLB_NODE_NOT_FOUND, GLB_NODE_NAME_AMBIGUOUS, GLB_NODE_REUSED, GLB_NODE_NAME_TOO_LONG, GLB_MAPPING_SLOT_UNKNOWN, GLB_MAPPING_SLOT_DUPLICATE, GLB_ENGRAVE_SURFACE_MISSING, GLB_ENGRAVE_SPEC_MISSING, GLB_ENGRAVE_SPEC_INVALID); an invalid file cannot be applied.',
+    }),
+    ApiBearerAuth(),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiResponse({
+      status: 200,
+      description: `{ applied, template, glb } where glb is ${GLB_UPLOAD_SHAPE}`,
+    }),
+    ApiResponse({
+      status: 400,
+      description:
+        'GLB_ASSET_KEY_INVALID (key not under templates/<id>/models/), GLB_OBJECT_MISSING:<key>, ARCHIVED template',
+    }),
+    ApiResponse({ status: 404, description: 'Template not found' }),
+    ApiResponse({ status: 409, description: 'TEMPLATE_ARCHIVED' }),
+    STORAGE_UNAVAILABLE,
+  );
+}
+
+export function ApiGetPendingGlbDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[CAT-GLB01] Pending GLB of a template',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. The last registered GLB that is not applied yet, with its validation result and suggested slot/node mapping.',
+    }),
+    ApiBearerAuth(),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiResponse({ status: 200, description: GLB_UPLOAD_SHAPE }),
+    ApiResponse({
+      status: 404,
+      description: 'Template not found or GLB_PENDING_NOT_FOUND',
+    }),
+  );
+}
+
+export function ApiApplyPendingGlbDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[CAT-GLB01] Apply the pending GLB with a confirmed mapping',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. Swaps the GLB, the slot node names and the engraving spec in one transaction, increments mappingVersion, clears the pending GLB and refreshes the public catalog cache.',
+    }),
+    ApiBearerAuth(),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiSuccessResponse({
+      type: TemplateResponseDto,
+      description: 'Template with the new glbUrl and mappingVersion',
+    }),
+    ApiResponse({
+      status: 400,
+      description:
+        'GLB_MAPPING_INVALID: <code:field, ...> (slot missing, unknown, duplicated, node not in the GLB, ambiguous or reused) or ARCHIVED template',
+    }),
+    ApiResponse({
+      status: 404,
+      description: 'Template not found or GLB_PENDING_NOT_FOUND',
+    }),
+    ApiResponse({
+      status: 409,
+      description:
+        'GLB_PENDING_CHANGED:<revision>, GLB_PENDING_INVALID, GLB_ENGRAVE_SPEC_REQUIRED, GLB_SLOTS_CHANGED or TEMPLATE_ARCHIVED',
     }),
   );
 }

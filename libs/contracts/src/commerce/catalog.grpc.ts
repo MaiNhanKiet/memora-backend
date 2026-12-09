@@ -416,7 +416,8 @@ export interface CreateTemplateRequest {
   code: string;
   name: string;
   description?: string;
-  glbAssetKey: string;
+  /** Optional initial key (CAT-GLB01); empty creates the template without a GLB. */
+  glbAssetKey?: string;
   stoneLayout?: string;
   designSupportedPersonalizationPackages?: string[];
   gender?: string;
@@ -427,6 +428,7 @@ export interface UpdateTemplateRequest {
   templateId: string;
   name?: string;
   description?: string;
+  /** Removed from editing (CAT-GLB01): any value is rejected with TEMPLATE_GLB_NOT_EDITABLE. */
   glbAssetKey?: string;
   stoneLayout?: string;
   designSupportedPersonalizationPackages?: string[];
@@ -477,6 +479,82 @@ export interface ReplaceTemplateGalleryRequest {
 
 export interface ArchiveTemplateRequest {
   templateId: string;
+}
+
+// -----------------------------------------------------------------------------
+// Template GLB (CAT-GLB01)
+// -----------------------------------------------------------------------------
+
+export interface CreateTemplateGlbUploadUrlRequest {
+  actor: VerifiedActor;
+  templateId: string;
+  /** Exact byte length of the file (1..26214400). */
+  sizeBytes: number;
+}
+
+export interface TemplateGlbUploadUrl {
+  assetKey: string;
+  uploadUrl: string;
+  expiresInSeconds: number;
+  contentType: string;
+}
+
+/** One gemstone slot and the GLB node that carries it; nodeName empty when nothing matched. */
+export interface TemplateGlbSlotMapping {
+  slotId: string;
+  slotCode: string;
+  gemstoneGroupCode: string;
+  slotIndex: number;
+  nodeName: string;
+}
+
+export interface TemplateGlbMappingInput {
+  slotId: string;
+  nodeName: string;
+}
+
+export interface RegisterTemplateGlbRequest {
+  actor: VerifiedActor;
+  templateId: string;
+  assetKey: string;
+  /** Optional mapping instead of the suggestion; must cover every slot. */
+  mapping?: TemplateGlbMappingInput[];
+}
+
+/** Result of reading an uploaded GLB, stored as the pending GLB of the template. */
+export interface TemplateGlbUpload {
+  revision: string;
+  assetKey: string;
+  glbUrl: string;
+  sizeBytes: number;
+  isValid: boolean;
+  errors: ValidationError[];
+  nodeNames: string[];
+  suggestedMapping: TemplateGlbSlotMapping[];
+  /** memora_engrave_json of the ENGRAVE_SURFACE node; empty when none. */
+  engraveSpecJson: string;
+  uploadedByUserId: string;
+  uploadedAt: string;
+}
+
+export interface RegisterTemplateGlbResponse {
+  /** True when a DRAFT template applied the valid GLB at once. */
+  applied: boolean;
+  template: TemplateResponse;
+  glb: TemplateGlbUpload;
+}
+
+export interface GetPendingTemplateGlbRequest {
+  actor: VerifiedActor;
+  templateId: string;
+}
+
+export interface ApplyPendingTemplateGlbRequest {
+  actor: VerifiedActor;
+  templateId: string;
+  /** Pending revision as read; mismatch -> 409 GLB_PENDING_CHANGED. */
+  expectedRevision?: string;
+  mapping: TemplateGlbMappingInput[];
 }
 
 export interface CreateMaterialRequest {
@@ -689,6 +767,22 @@ export interface CatalogServiceClient {
     request: ReplaceTemplateGalleryRequest,
     metadata?: Metadata,
   ): Observable<TemplateResponse>;
+  createTemplateGlbUploadUrl(
+    request: CreateTemplateGlbUploadUrlRequest,
+    metadata?: Metadata,
+  ): Observable<TemplateGlbUploadUrl>;
+  registerTemplateGlb(
+    request: RegisterTemplateGlbRequest,
+    metadata?: Metadata,
+  ): Observable<RegisterTemplateGlbResponse>;
+  getPendingTemplateGlb(
+    request: GetPendingTemplateGlbRequest,
+    metadata?: Metadata,
+  ): Observable<TemplateGlbUpload>;
+  applyPendingTemplateGlb(
+    request: ApplyPendingTemplateGlbRequest,
+    metadata?: Metadata,
+  ): Observable<TemplateResponse>;
   createMaterial(
     request: CreateMaterialRequest,
     metadata?: Metadata,
@@ -768,6 +862,18 @@ export interface CatalogServiceHandler {
   ): Promise<CreateTemplateGalleryUploadUrlsResponse>;
   replaceTemplateGallery(
     request: ReplaceTemplateGalleryRequest,
+  ): Promise<TemplateResponse>;
+  createTemplateGlbUploadUrl(
+    request: CreateTemplateGlbUploadUrlRequest,
+  ): Promise<TemplateGlbUploadUrl>;
+  registerTemplateGlb(
+    request: RegisterTemplateGlbRequest,
+  ): Promise<RegisterTemplateGlbResponse>;
+  getPendingTemplateGlb(
+    request: GetPendingTemplateGlbRequest,
+  ): Promise<TemplateGlbUpload>;
+  applyPendingTemplateGlb(
+    request: ApplyPendingTemplateGlbRequest,
   ): Promise<TemplateResponse>;
   createMaterial(request: CreateMaterialRequest): Promise<MaterialResponse>;
   updateMaterial(request: UpdateMaterialRequest): Promise<MaterialResponse>;

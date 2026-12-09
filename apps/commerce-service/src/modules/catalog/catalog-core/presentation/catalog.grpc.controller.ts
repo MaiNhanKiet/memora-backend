@@ -51,6 +51,13 @@ import type {
   SearchTemplatesForAdviceResponse,
   GetTemplateEngravingSpecRequest,
   TemplateEngravingSpecResponse,
+  ApplyPendingTemplateGlbRequest,
+  CreateTemplateGlbUploadUrlRequest,
+  GetPendingTemplateGlbRequest,
+  RegisterTemplateGlbRequest,
+  RegisterTemplateGlbResponse,
+  TemplateGlbUpload,
+  TemplateGlbUploadUrl,
 } from '@app/contracts';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
 import {
@@ -84,6 +91,12 @@ import {
   CreateTemplateGalleryUploadUrlsUseCase,
   ReplaceTemplateGalleryUseCase,
 } from '../application/template-gallery.use-cases';
+import {
+  ApplyPendingTemplateGlbUseCase,
+  CreateTemplateGlbUploadUrlUseCase,
+  GetPendingTemplateGlbUseCase,
+  RegisterTemplateGlbUseCase,
+} from '../application/template-glb.use-cases';
 import { ValidateConfigurationUseCase } from '../application/validate-configuration.use-case';
 import {
   GetCollectionByCodeUseCase,
@@ -114,6 +127,10 @@ export class CatalogGrpcController implements CatalogServiceHandler {
     private readonly archiveTemplateUseCase: ArchiveTemplateUseCase,
     private readonly createTemplateGalleryUploadUrlsUseCase: CreateTemplateGalleryUploadUrlsUseCase,
     private readonly replaceTemplateGalleryUseCase: ReplaceTemplateGalleryUseCase,
+    private readonly createTemplateGlbUploadUrlUseCase: CreateTemplateGlbUploadUrlUseCase,
+    private readonly registerTemplateGlbUseCase: RegisterTemplateGlbUseCase,
+    private readonly getPendingTemplateGlbUseCase: GetPendingTemplateGlbUseCase,
+    private readonly applyPendingTemplateGlbUseCase: ApplyPendingTemplateGlbUseCase,
     private readonly listMaterialsUseCase: ListMaterialsUseCase,
     private readonly createMaterialUseCase: CreateMaterialUseCase,
     private readonly updateMaterialUseCase: UpdateMaterialUseCase,
@@ -268,6 +285,50 @@ export class CatalogGrpcController implements CatalogServiceHandler {
     request: ReplaceTemplateGalleryRequest,
   ): Promise<TemplateResponse> {
     return this.replaceTemplateGalleryUseCase.execute(request);
+  }
+
+  @GrpcMethod('CatalogService', 'CreateTemplateGlbUploadUrl')
+  createTemplateGlbUploadUrl(
+    request: CreateTemplateGlbUploadUrlRequest,
+  ): Promise<TemplateGlbUploadUrl> {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.createTemplateGlbUploadUrlUseCase.execute({
+      templateId: request.templateId,
+      sizeBytes: request.sizeBytes,
+    });
+  }
+
+  @GrpcMethod('CatalogService', 'RegisterTemplateGlb')
+  registerTemplateGlb(
+    request: RegisterTemplateGlbRequest,
+  ): Promise<RegisterTemplateGlbResponse> {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    return this.registerTemplateGlbUseCase.execute({
+      templateId: request.templateId,
+      assetKey: request.assetKey,
+      mapping: request.mapping ?? [],
+      uploadedByUserId: actor.userId,
+    });
+  }
+
+  @GrpcMethod('CatalogService', 'GetPendingTemplateGlb')
+  getPendingTemplateGlb(
+    request: GetPendingTemplateGlbRequest,
+  ): Promise<TemplateGlbUpload> {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.getPendingTemplateGlbUseCase.execute(request.templateId);
+  }
+
+  @GrpcMethod('CatalogService', 'ApplyPendingTemplateGlb')
+  applyPendingTemplateGlb(
+    request: ApplyPendingTemplateGlbRequest,
+  ): Promise<TemplateResponse> {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.applyPendingTemplateGlbUseCase.execute({
+      templateId: request.templateId,
+      expectedRevision: request.expectedRevision || undefined,
+      mapping: request.mapping ?? [],
+    });
   }
 
   @GrpcMethod('CatalogService', 'ArchiveTemplate')

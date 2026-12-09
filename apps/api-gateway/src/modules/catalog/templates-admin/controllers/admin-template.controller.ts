@@ -22,6 +22,9 @@ import { toListTemplatesGrpcRequest } from '../../browse/mappers/catalog-browse-
 import { CatalogGrpcClient } from '../../clients/catalog-grpc.client';
 import { ListAdminTemplatesQueryDto } from '../dto/list-admin-templates.query.dto';
 import {
+  ApplyPendingGlbBodyDto,
+  CreateGlbUploadBodyDto,
+  RegisterTemplateGlbBodyDto,
   CreateGalleryUploadUrlsBodyDto,
   CreateTemplateBodyDto,
   PublishTemplateBodyDto,
@@ -29,6 +32,10 @@ import {
   UpdateTemplateBodyDto,
 } from '../dto';
 import {
+  ApiApplyPendingGlbDocs,
+  ApiCreateGlbUploadDocs,
+  ApiGetPendingGlbDocs,
+  ApiRegisterGlbDocs,
   ApiArchiveTemplateDocs,
   ApiGetAdminTemplateDocs,
   ApiListAdminTemplatesDocs,
@@ -39,6 +46,9 @@ import {
   ApiUpdateTemplateDocs,
 } from '../docs/admin-template.swagger';
 import {
+  toApplyPendingGlbGrpcRequest,
+  toGlbUploadUrlGrpcRequest,
+  toRegisterGlbGrpcRequest,
   toArchiveTemplateGrpcRequest,
   toCreateTemplateGrpcRequest,
   toGalleryUploadUrlsGrpcRequest,
@@ -159,6 +169,77 @@ export class AdminTemplateController {
   ) {
     return this.catalogClient.replaceTemplateGallery(
       toReplaceGalleryGrpcRequest(templateId, body),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // [CAT-GLB01] POST /api/v1/admin/catalog/templates/:templateId/glb/uploads
+  // ---------------------------------------------------------------------------
+  @Post(':templateId/glb/uploads')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.CATALOG_TEMPLATE_MANAGE)
+  @ApiCreateGlbUploadDocs()
+  createGlbUpload(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Body() body: CreateGlbUploadBodyDto,
+    @CurrentUser() principal: AuthenticatedPrincipal,
+  ) {
+    return this.catalogClient.createTemplateGlbUploadUrl(
+      toGlbUploadUrlGrpcRequest(toVerifiedActor(principal), templateId, body),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // [CAT-GLB01] POST /api/v1/admin/catalog/templates/:templateId/glb
+  // ---------------------------------------------------------------------------
+  @Post(':templateId/glb')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.CATALOG_TEMPLATE_MANAGE)
+  @ApiRegisterGlbDocs()
+  registerGlb(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Body() body: RegisterTemplateGlbBodyDto,
+    @CurrentUser() principal: AuthenticatedPrincipal,
+  ) {
+    return this.catalogClient.registerTemplateGlb(
+      toRegisterGlbGrpcRequest(toVerifiedActor(principal), templateId, body),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // [CAT-GLB01] GET /api/v1/admin/catalog/templates/:templateId/glb/pending
+  // ---------------------------------------------------------------------------
+  @Get(':templateId/glb/pending')
+  @RequirePermissions(PERMISSIONS.CATALOG_TEMPLATE_MANAGE)
+  @ApiGetPendingGlbDocs()
+  getPendingGlb(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @CurrentUser() principal: AuthenticatedPrincipal,
+  ) {
+    return this.catalogClient.getPendingTemplateGlb({
+      actor: toVerifiedActor(principal),
+      templateId,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // [CAT-GLB01] POST /api/v1/admin/catalog/templates/:templateId/glb/pending/apply
+  // ---------------------------------------------------------------------------
+  @Post(':templateId/glb/pending/apply')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.CATALOG_TEMPLATE_MANAGE)
+  @ApiApplyPendingGlbDocs()
+  applyPendingGlb(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Body() body: ApplyPendingGlbBodyDto,
+    @CurrentUser() principal: AuthenticatedPrincipal,
+  ) {
+    return this.catalogClient.applyPendingTemplateGlb(
+      toApplyPendingGlbGrpcRequest(
+        toVerifiedActor(principal),
+        templateId,
+        body,
+      ),
     );
   }
 

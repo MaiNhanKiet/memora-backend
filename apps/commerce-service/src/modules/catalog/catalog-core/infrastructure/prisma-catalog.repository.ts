@@ -41,8 +41,12 @@ import type {
   UpdateVariantInput,
   AdviceTemplateRow,
   TemplateRefRecord,
+  ApplyTemplateGlbInput,
+  PendingGlbRecord,
+  PendingGlbSlotRecord,
 } from '../application/catalog.repository';
 import type { EngravingTemplateRow } from '../application/engraving-spec';
+import type { GlbIssue, GlbSlot } from '../application/template-glb';
 
 function parseGallery(value: unknown): GalleryImageRecord[] {
   if (!Array.isArray(value)) return [];
@@ -67,7 +71,81 @@ function parseGallery(value: unknown): GalleryImageRecord[] {
   return images;
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const stringOf = (value: unknown): string =>
+  typeof value === 'string' ? value : '';
+
+/** Reads ring_templates.pending_glb (snake_case JSON); undefined when absent or unreadable. */
+function parsePendingGlb(value: unknown): PendingGlbRecord | undefined {
+  if (!isRecord(value) || typeof value.revision !== 'string') return undefined;
+  const errors: GlbIssue[] = Array.isArray(value.errors)
+    ? (value.errors as unknown[]).filter(isRecord).map((e) => ({
+        code: stringOf(e.code),
+        message: stringOf(e.message),
+        field: stringOf(e.field),
+      }))
+    : [];
+  const nodeNames = Array.isArray(value.node_names)
+    ? (value.node_names as unknown[]).filter(
+        (n): n is string => typeof n === 'string',
+      )
+    : [];
+  const suggestedMapping: PendingGlbSlotRecord[] = Array.isArray(
+    value.suggested_mapping,
+  )
+    ? (value.suggested_mapping as unknown[]).filter(isRecord).map((m) => ({
+        slotId: stringOf(m.slot_id),
+        slotCode: stringOf(m.slot_code),
+        groupCode: stringOf(m.group_code),
+        slotIndex: typeof m.slot_index === 'number' ? m.slot_index : 0,
+        nodeName: stringOf(m.node_name),
+      }))
+    : [];
+  return {
+    revision: value.revision,
+    assetKey: stringOf(value.asset_key),
+    sizeBytes: typeof value.size_bytes === 'number' ? value.size_bytes : 0,
+    isValid: value.is_valid === true,
+    errors,
+    nodeNames,
+    suggestedMapping,
+    ...(isRecord(value.engrave_spec)
+      ? { engraveSpec: value.engrave_spec }
+      : {}),
+    uploadedByUserId: stringOf(value.uploaded_by_user_id),
+    uploadedAt: stringOf(value.uploaded_at),
+  };
+}
+
+function toPendingGlbJson(pending: PendingGlbRecord): Prisma.InputJsonObject {
+  return {
+    revision: pending.revision,
+    asset_key: pending.assetKey,
+    size_bytes: pending.sizeBytes,
+    is_valid: pending.isValid,
+    errors: pending.errors.map((e) => ({
+      code: e.code,
+      message: e.message,
+      field: e.field,
+    })),
+    node_names: [...pending.nodeNames],
+    suggested_mapping: pending.suggestedMapping.map((m) => ({
+      slot_id: m.slotId,
+      slot_code: m.slotCode,
+      group_code: m.groupCode,
+      slot_index: m.slotIndex,
+      node_name: m.nodeName,
+    })),
+    engrave_spec: (pending.engraveSpec ?? null) as Prisma.InputJsonValue | null,
+    uploaded_by_user_id: pending.uploadedByUserId,
+    uploaded_at: pending.uploadedAt,
+  };
+}
+
 function toTemplateRecord(row: ring_templates): RingTemplateRecord {
+  const pendingGlb = parsePendingGlb(row.pending_glb);
   return {
     id: row.id,
     code: row.code,
@@ -81,6 +159,8 @@ function toTemplateRecord(row: ring_templates): RingTemplateRecord {
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    mappingVersion: row.mapping_version,
+    ...(pendingGlb ? { pendingGlb } : {}),
   };
 }
 
@@ -225,9 +305,6 @@ export class PrismaCatalogRepository implements CatalogRepository {
       ...(data.description !== undefined
         ? { description: data.description }
         : {}),
-      ...(data.glbAssetKey !== undefined
-        ? { glb_asset_key: data.glbAssetKey }
-        : {}),
       ...(data.stoneLayout !== undefined
         ? { stone_layout: data.stoneLayout }
         : {}),
@@ -289,6 +366,104 @@ export class PrismaCatalogRepository implements CatalogRepository {
             is_primary: image.isPrimary,
           })),
           updated_at: new Date(),
+        },
+      });
+    });
+    return toTemplateRecord(row);
+  }
+
+  async findTemplateGlbSlots(templateId: string): Promise<GlbSlot[]> {
+    const rows = await this.prisma.gemstone_slots.findMany({
+      where: { gemstone_groups: { ring_template_id: templateId } },
+      include: {
+        gemstone_groups: { select: { code: true, sequence_no: true } },
+      },
+      orderBy: [
+        { gemstone_groups: { sequence_no: 'asc' } },
+        { gemstone_groups: { code: 'asc' } },
+        { slot_index: 'asc' },
+      ],
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      slotIndex: row.slot_index,
+      groupCode: row.gemstone_groups.code,
+      glbNodeName: row.glb_node_name,
+    }));
+  }
+
+  async savePendingGlb(
+    id: string,
+    pending: PendingGlbRecord,
+  ): Promise<RingTemplateRecord> {
+    const row = await this.prisma.$transaction(async (tx) => {
+      await this.assertTemplateWritable(tx, id, undefined, true);
+      return tx.ring_templates.update({
+        where: { id },
+        data: { pending_glb: toPendingGlbJson(pending) },
+      });
+    });
+    return toTemplateRecord(row);
+  }
+
+  async applyTemplateGlb(
+    id: string,
+    input: ApplyTemplateGlbInput,
+  ): Promise<RingTemplateRecord> {
+    const row = await this.prisma.$transaction(async (tx) => {
+      await this.assertTemplateWritable(tx, id, undefined, true);
+      if (input.pendingRevision !== undefined) {
+        const current = await tx.ring_templates.findUnique({
+          where: { id },
+          select: { pending_glb: true },
+        });
+        const stored = parsePendingGlb(current?.pending_glb);
+        if (stored?.revision !== input.pendingRevision) {
+          throw new ConflictException(
+            `GLB_PENDING_CHANGED:${stored?.revision ?? 'NONE'}`,
+          );
+        }
+      }
+      const slotCount = await tx.gemstone_slots.count({
+        where: { gemstone_groups: { ring_template_id: id } },
+      });
+      if (slotCount !== input.slotNodes.length) {
+        throw new ConflictException('GLB_SLOTS_CHANGED');
+      }
+      const now = new Date();
+      for (const pair of input.slotNodes) {
+        const updated = await tx.gemstone_slots.updateMany({
+          where: {
+            id: pair.slotId,
+            gemstone_groups: { ring_template_id: id },
+          },
+          data: { glb_node_name: pair.nodeName, updated_at: now },
+        });
+        if (updated.count !== 1) {
+          throw new ConflictException('GLB_SLOTS_CHANGED');
+        }
+      }
+      const spec = input.engraveSpec;
+      const surface =
+        spec && isRecord(spec.engrave_surface) ? spec.engrave_surface : {};
+      return tx.ring_templates.update({
+        where: { id },
+        data: {
+          glb_asset_key: input.assetKey,
+          mapping_version: { increment: 1 },
+          pending_glb: Prisma.DbNull,
+          ...(spec
+            ? {
+                engrave_spec_json: spec as Prisma.InputJsonObject,
+                // Same derivation as the seed.
+                boundary_json:
+                  ((surface.boundary ?? surface.boundary_uv) as
+                    Prisma.InputJsonValue | undefined) ?? Prisma.DbNull,
+                forbidden_zones_json: surface.forbidden_zones ?? [],
+              }
+            : {}),
+          updated_at: now,
         },
       });
     });

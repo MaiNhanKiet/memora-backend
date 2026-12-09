@@ -34,6 +34,12 @@ service CatalogService {
   // G08.4a template gallery: presigned PUT URLs, and replace the whole list.
   rpc CreateTemplateGalleryUploadUrls (CreateTemplateGalleryUploadUrlsRequest) returns (CreateTemplateGalleryUploadUrlsResponse);
   rpc ReplaceTemplateGallery (ReplaceTemplateGalleryRequest) returns (TemplateResponse);
+  // CAT-GLB01 template GLB: presigned PUT URL, register the uploaded key (validate, keep pending;
+  // a DRAFT template applies a valid GLB at once), read the pending GLB, apply it with a mapping.
+  rpc CreateTemplateGlbUploadUrl (CreateTemplateGlbUploadUrlRequest) returns (TemplateGlbUploadUrl);
+  rpc RegisterTemplateGlb (RegisterTemplateGlbRequest) returns (RegisterTemplateGlbResponse);
+  rpc GetPendingTemplateGlb (GetPendingTemplateGlbRequest) returns (TemplateGlbUpload);
+  rpc ApplyPendingTemplateGlb (ApplyPendingTemplateGlbRequest) returns (TemplateResponse);
   rpc CreateMaterial (CreateMaterialRequest) returns (MaterialResponse);
   rpc UpdateMaterial (UpdateMaterialRequest) returns (MaterialResponse);
   rpc CreateVariant (CreateVariantRequest) returns (TemplateVariantResponse);
@@ -308,7 +314,9 @@ message CreateTemplateRequest {
   string code = 1;
   string name = 2;
   optional string description = 3;
-  string glb_asset_key = 4;
+  // Optional initial key (CAT-GLB01): empty creates the template without a GLB; upload one through
+  // RegisterTemplateGlb. Publish still requires a GLB.
+  optional string glb_asset_key = 4;
   optional string stone_layout = 5;
   repeated string design_supported_personalization_packages = 6;
   optional string gender = 7;
@@ -319,6 +327,8 @@ message UpdateTemplateRequest {
   string template_id = 1;
   optional string name = 2;
   optional string description = 3;
+  // Removed from editing (CAT-GLB01): any value is rejected with INVALID_ARGUMENT
+  // TEMPLATE_GLB_NOT_EDITABLE. Change the GLB through RegisterTemplateGlb / ApplyPendingTemplateGlb.
   optional string glb_asset_key = 4;
   optional string stone_layout = 5;
   repeated string design_supported_personalization_packages = 6;
@@ -369,6 +379,85 @@ message ReplaceTemplateGalleryRequest {
 
 message ArchiveTemplateRequest {
   string template_id = 1;
+}
+
+// -----------------------------------------------------------------------------
+// Template GLB (CAT-GLB01)
+// -----------------------------------------------------------------------------
+
+message CreateTemplateGlbUploadUrlRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string template_id = 2;
+  // Exact byte length of the file (1..26214400); the URL only accepts this length.
+  int32 size_bytes = 3;
+}
+
+message TemplateGlbUploadUrl {
+  string asset_key = 1;
+  string upload_url = 2;
+  int32 expires_in_seconds = 3;
+  string content_type = 4;
+}
+
+// One gemstone slot and the GLB node that will carry it.
+message TemplateGlbSlotMapping {
+  string slot_id = 1;
+  string slot_code = 2;
+  string gemstone_group_code = 3;
+  int32 slot_index = 4;
+  // Empty when no node matched (the upload is then invalid).
+  string node_name = 5;
+}
+
+message TemplateGlbMappingInput {
+  string slot_id = 1;
+  string node_name = 2;
+}
+
+message RegisterTemplateGlbRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string template_id = 2;
+  string asset_key = 3;
+  // Optional mapping instead of the suggestion; must cover every slot of the template.
+  repeated TemplateGlbMappingInput mapping = 4;
+}
+
+// Result of reading an uploaded GLB. Stored as the pending GLB of the template.
+message TemplateGlbUpload {
+  // Send back as expected_revision when applying.
+  string revision = 1;
+  string asset_key = 2;
+  string glb_url = 3;
+  int32 size_bytes = 4;
+  bool is_valid = 5;
+  repeated ValidationError errors = 6;
+  repeated string node_names = 7;
+  repeated TemplateGlbSlotMapping suggested_mapping = 8;
+  // memora_engrave_json read from the ENGRAVE_SURFACE node; empty when none.
+  string engrave_spec_json = 9;
+  string uploaded_by_user_id = 10;
+  string uploaded_at = 11;
+}
+
+message RegisterTemplateGlbResponse {
+  // True when the GLB was applied at once (DRAFT template, valid file); nothing stays pending then.
+  bool applied = 1;
+  TemplateResponse template = 2;
+  TemplateGlbUpload glb = 3;
+}
+
+message GetPendingTemplateGlbRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string template_id = 2;
+}
+
+message ApplyPendingTemplateGlbRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string template_id = 2;
+  // Revision of the pending GLB as the Manager read it; mismatch -> GLB_PENDING_CHANGED.
+  optional string expected_revision = 3;
+  // Confirmed slot/node pairs; must cover every slot of the template.
+  repeated TemplateGlbMappingInput mapping = 4;
 }
 
 message CreateMaterialRequest {

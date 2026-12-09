@@ -110,6 +110,11 @@ model ring_templates {
   engrave_spec_json                         Json?
   /// [{id, asset_key, sort_order, is_primary}]; asset keys only (G08.4a). CHECK: jsonb array.
   gallery_images                            Json                @default("[]")
+  /// CAT-GLB01: uploaded GLB waiting to be applied (asset key, validation, suggested mapping,
+  /// engraving spec, uploader). NULL when nothing is pending. CHECK: jsonb object.
+  pending_glb                               Json?
+  /// CAT-GLB01: bumped each time a GLB is applied. CHECK: >= 1.
+  mapping_version                           Int                 @default(1)
   status                                    String              @default("DRAFT") @db.VarChar(20)
   created_by_user_id                        String?             @db.Uuid
   created_at                                DateTime            @default(now()) @db.Timestamptz(6)

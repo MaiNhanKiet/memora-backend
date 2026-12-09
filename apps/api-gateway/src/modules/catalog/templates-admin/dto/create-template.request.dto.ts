@@ -23,13 +23,15 @@ export class CreateTemplateBodyDto {
   @IsString()
   description?: string;
 
-  @ApiProperty({
-    description: '3D model glb asset key or storage path',
+  @ApiPropertyOptional({
+    description:
+      'Optional initial 3D model glb asset key (not validated). Omit it and upload the GLB with POST .../glb/uploads + POST .../glb (validated, applied at once on a DRAFT template). Publish needs a GLB.',
     example: 'models/rings/solitaire-classic.glb',
   })
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  glbAssetKey!: string;
+  glbAssetKey?: string;
 
   @ApiPropertyOptional({
     description:
