@@ -8,7 +8,6 @@ export const FULFILLMENT_SERVICE_NAME = 'FulfillmentService';
 export const PICKUP_HANDOVER_SERVICE_NAME = 'PickupHandoverService';
 export const DELIVERY_SERVICE_NAME = 'DeliveryService';
 export const DELIVERY_AREA_SERVICE_NAME = 'DeliveryAreaService';
-export const OPERATIONAL_SETTING_SERVICE_NAME = 'OperationalSettingService';
 export const UNBOOKED_DELIVERY_SERVICE_NAME = 'UnbookedDeliveryService';
 /** Stable 503 message for the VietMap-backed address lookups; the Gateway lets it through. */
 export const ADDRESS_LOOKUP_UNAVAILABLE = 'ADDRESS_LOOKUP_UNAVAILABLE';
@@ -1436,69 +1435,6 @@ export interface DeliveryAreaServiceClient {
     request: ReverseDeliveryAddressRequest,
     metadata?: Metadata,
   ): Observable<ReverseDeliveryAddressResponse>;
-}
-
-/**
- * B3, B8: settings an ADMIN may change (SYSTEM_SETTINGS_MANAGE). Operations validates the value:
- * DELIVERY_BOOKABLE_CAPACITY_RATIO is a ratio from 0.5 to 1.0 with at most 2 decimals;
- * REDELIVERY_FEE_VND is an integer from 0 to 500000.
- */
-export const OPERATIONAL_SETTING_KEYS = [
-  'DELIVERY_BOOKABLE_CAPACITY_RATIO',
-  'REDELIVERY_FEE_VND',
-] as const;
-export type OperationalSettingKey = (typeof OPERATIONAL_SETTING_KEYS)[number];
-
-/** 409 when expectedUpdatedAt is not the current updatedAt of the setting. */
-export const OPERATIONAL_SETTING_CONFLICT = 'OPERATIONAL_SETTING_CONFLICT';
-/** 400 when the value is outside the range of its key. */
-export const OPERATIONAL_SETTING_INVALID_VALUE =
-  'OPERATIONAL_SETTING_INVALID_VALUE';
-
-export interface ListOperationalSettingsRequest {
-  readonly actor: VerifiedActor;
-}
-
-export interface OperationalSetting {
-  readonly key: string;
-  readonly value: number;
-  /** ISO-8601. Send it back as expectedUpdatedAt to change the setting. */
-  readonly updatedAt: string;
-  /** Absent for the default inserted by the migration. */
-  readonly updatedByUserId?: string;
-}
-
-export interface ListOperationalSettingsResponse {
-  readonly settings: readonly OperationalSetting[];
-}
-
-export interface UpdateOperationalSettingRequest {
-  readonly actor: VerifiedActor;
-  readonly key: string;
-  /** Idempotency key: a repeat with the same key, value and actor returns the first result. */
-  readonly requestId: string;
-  readonly value?: number;
-  readonly expectedUpdatedAt: string;
-}
-
-export interface OperationalSettingServiceHandler {
-  listOperationalSettings(
-    request: ListOperationalSettingsRequest,
-  ): Promise<ListOperationalSettingsResponse>;
-  updateOperationalSetting(
-    request: UpdateOperationalSettingRequest,
-  ): Promise<OperationalSetting>;
-}
-
-export interface OperationalSettingServiceClient {
-  listOperationalSettings(
-    request: ListOperationalSettingsRequest,
-    metadata?: Metadata,
-  ): Observable<ListOperationalSettingsResponse>;
-  updateOperationalSetting(
-    request: UpdateOperationalSettingRequest,
-    metadata?: Metadata,
-  ): Observable<OperationalSetting>;
 }
 
 /**

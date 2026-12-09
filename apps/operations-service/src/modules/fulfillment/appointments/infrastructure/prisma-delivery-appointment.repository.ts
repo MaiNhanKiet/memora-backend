@@ -26,7 +26,6 @@ import {
   bookableCapacity,
   capacityRatioPercent,
 } from '../../shared/operational-settings/operational-settings';
-import { readOperationalSettings } from '../../shared/operational-settings/infrastructure/read-operational-settings';
 import {
   FIRST_DELIVERY_ATTEMPT_NO,
   isRedeliveryAttempt,
@@ -253,12 +252,14 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
       : undefined;
   }
 
-  async candidateDays(from: string, to: string, holidays: readonly string[]) {
-    const settings = await readOperationalSettings(this.prisma);
-    const ratioPercent = capacityRatioPercent(
-      settings.DELIVERY_BOOKABLE_CAPACITY_RATIO,
-    );
-    // B4, B11: the caller bounds the window (at most 30 days) and passes the business holidays.
+  async candidateDays(
+    from: string,
+    to: string,
+    holidays: readonly string[],
+    capacityRatio: number,
+  ) {
+    const ratioPercent = capacityRatioPercent(capacityRatio);
+    // B4, B11: the caller bounds the window (booking window days) and passes the business holidays.
     const days = await this.prisma.$queryRaw<{ date: string }[]>`
       SELECT trip_date::text AS date
       FROM fulfillment.delivery_trips
@@ -622,10 +623,9 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
           select: { delivery_snapshot_json: true },
         });
         const capacities = trips.map((trip) => trip.capacity);
-        const settings = await readOperationalSettings(tx);
         const available = bookableCapacity(
           capacities.reduce((sum, capacity) => sum + capacity, 0),
-          settings.DELIVERY_BOOKABLE_CAPACITY_RATIO,
+          input.capacityRatio,
         );
         if (booked.length + 1 > available)
           throw new ConflictException(
@@ -646,7 +646,7 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
         }
         if (input.bookingCutoff <= new Date())
           throw new ConflictException('The delivery booking deadline elapsed');
-        // B2: a reschedule during an unpaid cycle keeps the cycle start (no new 24 hours).
+        // B2: a reschedule during an unpaid cycle keeps the cycle start (no new hold).
         const holdStartedAt = deliveryHoldStart(
           now,
           previous
@@ -659,6 +659,7 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
         const paymentDeadline = deliveryHoldDeadline(
           holdStartedAt,
           input.bookingCutoff,
+          input.holdHours,
         );
         if (paymentDeadline <= new Date())
           throw new ConflictException('The delivery booking deadline elapsed');
@@ -721,7 +722,7 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
         reminderDate.setUTCHours(2);
         const notificationDates = [
           { type: 'DELIVERY_DATE_CONFIRMED', due: now },
-          // B2: the hold ends at the earlier of cycle start + 24h and the D-1 cutoff.
+          // B2: the hold ends at the earlier of cycle start + hold hours and the D-1 cutoff.
           { type: 'DELIVERY_PAYMENT_CUTOFF', due: paymentDeadline },
         ];
         if (reminderDate > now)
@@ -729,8 +730,13 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
             type: 'DELIVERY_REMINDER_D3',
             due: reminderDate,
           });
-        // B2: hold reminder 12 hours before the deadline, only when 12 hours remain now.
-        const holdReminderAt = deliveryHoldReminderAt(paymentDeadline, now);
+        // B2: hold reminder DELIVERY_HOLD_REMINDER_HOURS before the deadline, only when that long
+        // remains now. Its due_at is fixed here, so a later change of the setting never moves it.
+        const holdReminderAt = deliveryHoldReminderAt(
+          paymentDeadline,
+          now,
+          input.holdReminderHours,
+        );
         if (holdReminderAt)
           notificationDates.push({
             type: 'DELIVERY_HOLD_REMINDER',
