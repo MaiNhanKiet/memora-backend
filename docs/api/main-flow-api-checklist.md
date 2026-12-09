@@ -862,6 +862,14 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
+### Thay đổi hợp đồng ngày 10/12 · Template Digital Memory (trên `dev`, chưa release, kế hoạch `docs/plans/active/memory-templates.md`)
+
+- **Admin** (`MEMORY_TEMPLATE_MANAGE`, chỉ ADMIN; đăng nhập lại để có quyền): `GET/POST /admin/memory/templates`, `GET/PATCH/DELETE /admin/memory/templates/{templateId}`, `POST /admin/memory/templates/media/initiate` (jpeg/png/webp ≤ 10 MB). Template gồm `code`, `name`, `description`, `sortOrder`, `status`, `theme { primaryColor, backgroundColor, textColor, fontFamily, frameStyle }`, `sampleSections[]`, ảnh preview/nền. PATCH gửi `expectedUpdatedAt`. DELETE trả `DEACTIVATED` (có thẻ dùng) hoặc `DELETED`. Lỗi: `MEMORY_TEMPLATE_NOT_FOUND`, `MEMORY_TEMPLATE_CODE_EXISTS`, `MEMORY_TEMPLATE_STALE`, `MEMORY_TEMPLATE_INVALID`, `MEMORY_TEMPLATE_ASSET_NOT_UPLOADED`, `MEMORY_MEDIA_TYPE_NOT_ALLOWED`, `MEMORY_MEDIA_TYPE_MISMATCH`.
+- **Khách** (`MEMORY_MANAGE_OWN`): `GET /memory/templates` (template `ACTIVE`, có `previewUrl`, `backgroundUrl`, `sampleSections` để điền sẵn khi thẻ trống); `PUT /memory/cards/{cardId}/template { templateId | null }` chỉ đổi giao diện, không đổi nội dung hay revision. Lỗi: `409 MEMORY_CARD_NOT_EDITABLE`, `404 MEMORY_TEMPLATE_NOT_FOUND`.
+- Mọi đường đọc thẻ (danh sách, chi tiết, nội dung, người nhận web, thẻ được chia sẻ) trả thêm `template { id, code, name, theme, backgroundUrl } | null`.
+- `PUT /memory/cards/{cardId}/contents`: tối đa 50 mục (`MEMORY_CONTENT_LIMIT_EXCEEDED`), `layoutJson` phải là JSON object ≤ 8 KB (`MEMORY_LAYOUT_INVALID`), file mới phải đúng loại mục (`MEMORY_MEDIA_TYPE_MISMATCH`). `media/initiate` chỉ nhận MIME ảnh/âm thanh/video trong danh sách (`MEMORY_MEDIA_TYPE_NOT_ALLOWED`).
+- Migration: Experience `20261210120000_memory_templates`, IAM `20261210130000_iam_rbac_v1_6_memory_templates`.
+
 ### Thay đổi hợp đồng ngày 09/12 (khuya) · Người nhận ký ức gắn thẻ vào tài khoản (kế hoạch `docs/plans/active/memory-invitation-account-claim.md`)
 
 - **`POST /memory/invitations/claim { invitationToken }`** (`MEMORY_MANAGE_OWN`): người nhận đã đăng nhập gắn lời mời vào tài khoản; email tài khoản phải trùng email được mời. Quyền chia sẻ chuyển `ACTIVE`. Lỗi: `403 INVITATION_EMAIL_MISMATCH`, `403 INVITATION_OWNER_CANNOT_CLAIM`, `409 INVITATION_ALREADY_CLAIMED`.
