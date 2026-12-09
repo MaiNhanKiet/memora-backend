@@ -40,6 +40,12 @@ export type MemoryUnlockScope =
       readonly kind: 'GRANT';
       readonly grantId: string;
       readonly sessionHash: string;
+    }
+  | {
+      /** A grant linked to a signed-in account (app); no web access session. */
+      readonly kind: 'ACCOUNT_GRANT';
+      readonly grantId: string;
+      readonly userId: string;
     };
 
 function hash(value: string) {
@@ -50,7 +56,9 @@ function binding(card: MemoryCardRecord, scope: MemoryUnlockScope): string {
   const subject =
     scope.kind === 'OWNER'
       ? [scope.userId, scope.customerIdentityId]
-      : [scope.grantId, scope.sessionHash];
+      : scope.kind === 'GRANT'
+        ? [scope.grantId, scope.sessionHash]
+        : [scope.grantId, scope.userId];
   return hash(JSON.stringify([card.id, scope.kind, ...subject, card.pinHash]));
 }
 

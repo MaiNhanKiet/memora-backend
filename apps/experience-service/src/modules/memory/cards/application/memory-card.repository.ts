@@ -56,6 +56,19 @@ export interface MemoryCardRepository {
     readonly items: readonly MemoryCardRecord[];
     readonly total: number;
   }>;
+  /**
+   * Cards the account owns plus cards shared with it through an ACTIVE grant linked to `userId`.
+   * Revoked or unlinked grants are excluded, so a revoked shared card disappears at once.
+   */
+  listCardsForAccount(
+    ownerCustomerIdentityId: string,
+    granteeUserId: string,
+    skip: number,
+    take: number,
+  ): Promise<{
+    readonly items: readonly MemoryCardRecord[];
+    readonly total: number;
+  }>;
   findById(cardId: string): Promise<MemoryCardWithGrantsRecord | undefined>;
   findByRingItemId(ringItemId: string): Promise<MemoryCardRecord | undefined>;
   provisionCard(data: ProvisionMemoryCardInput): Promise<MemoryCardRecord>;

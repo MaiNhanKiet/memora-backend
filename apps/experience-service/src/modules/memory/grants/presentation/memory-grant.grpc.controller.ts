@@ -2,12 +2,15 @@ import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import {
   MEMORY_SERVICE_NAME,
+  type ClaimInvitationRequest,
+  type ClaimInvitationResponse,
   type CreateAccessGrantRequest,
   type CreateAccessGrantResponse,
   type GetMemoryBySessionRequest,
   type GetMemoryBySessionResponse,
   type ListAccessGrantsRequest,
   type ListAccessGrantsResponse,
+  type ListSharedCardContentsRequest,
   type MemoryServiceHandler,
   type RedeemInvitationRequest,
   type RequestInvitationChallengeRequest,
@@ -15,6 +18,7 @@ import {
   type RevokeAccessGrantRequest,
   type RevokeAccessGrantResponse,
   type UnlockMemoryBySessionRequest,
+  type UnlockSharedCardContentsRequest,
 } from '@app/contracts';
 import { ExperienceInternalGrpcAuthGuard } from '../../../../grpc/experience-internal-grpc-auth.guard';
 import {
@@ -24,6 +28,10 @@ import {
   RedeemInvitationUseCase,
   RevokeAccessGrantUseCase,
 } from '../application/memory-grant.use-cases';
+import {
+  ClaimInvitationUseCase,
+  SharedCardAccessUseCase,
+} from '../application/memory-grant-account.use-cases';
 
 /** Thin gRPC adapter. Actor parsing and resource authorization live in the use cases. */
 @Controller()
@@ -37,6 +45,9 @@ export class MemoryGrantGrpcController implements Pick<
   | 'requestInvitationChallenge'
   | 'getMemoryBySession'
   | 'unlockMemoryBySession'
+  | 'claimInvitation'
+  | 'unlockSharedCardContents'
+  | 'listSharedCardContents'
 > {
   constructor(
     private readonly createAccessGrantUseCase: CreateAccessGrantUseCase,
@@ -44,6 +55,8 @@ export class MemoryGrantGrpcController implements Pick<
     private readonly revokeAccessGrantUseCase: RevokeAccessGrantUseCase,
     private readonly redeemInvitationUseCase: RedeemInvitationUseCase,
     private readonly getMemoryBySessionUseCase: GetMemoryBySessionUseCase,
+    private readonly claimInvitationUseCase: ClaimInvitationUseCase,
+    private readonly sharedCardAccessUseCase: SharedCardAccessUseCase,
   ) {}
 
   @GrpcMethod(MEMORY_SERVICE_NAME, 'CreateAccessGrant')
@@ -89,5 +102,24 @@ export class MemoryGrantGrpcController implements Pick<
   @GrpcMethod(MEMORY_SERVICE_NAME, 'UnlockMemoryBySession')
   unlockMemoryBySession(request: UnlockMemoryBySessionRequest) {
     return this.getMemoryBySessionUseCase.unlockContents(request);
+  }
+
+  @GrpcMethod(MEMORY_SERVICE_NAME, 'ClaimInvitation')
+  claimInvitation(
+    request: ClaimInvitationRequest,
+  ): Promise<ClaimInvitationResponse> {
+    return this.claimInvitationUseCase.execute(request);
+  }
+
+  @GrpcMethod(MEMORY_SERVICE_NAME, 'UnlockSharedCardContents')
+  unlockSharedCardContents(request: UnlockSharedCardContentsRequest) {
+    return this.sharedCardAccessUseCase.unlockContents(request);
+  }
+
+  @GrpcMethod(MEMORY_SERVICE_NAME, 'ListSharedCardContents')
+  listSharedCardContents(
+    request: ListSharedCardContentsRequest,
+  ): Promise<GetMemoryBySessionResponse> {
+    return this.sharedCardAccessUseCase.listContents(request);
   }
 }

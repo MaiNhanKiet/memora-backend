@@ -58,6 +58,21 @@ import {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Invitation errors shared by the web redeem flow and the account claim flow. */
+export const INVITATION_ERRORS = {
+  tokenRequired: 'Mã mời không được để trống',
+  notFound: 'Lời mời không tồn tại hoặc đã bị thu hồi',
+  revoked: 'Lời mời này đã bị chủ sở hữu thu hồi',
+  used: 'Lời mời này đã được sử dụng',
+  cardInactive: 'Thẻ ký ức không còn hoạt động',
+  expired: 'Lời mời này đã hết hạn sử dụng',
+  noLongerUsable: 'Lời mời không còn có thể sử dụng',
+} as const;
+
+export function hashInvitationToken(invitationToken: string): string {
+  return createHash('sha256').update(invitationToken.trim()).digest('hex');
+}
+
 async function requireOwnedCard(
   cardRepository: MemoryCardRepository,
   cardId: string,
@@ -277,7 +292,7 @@ export class RedeemInvitationUseCase {
       sessionHash,
     );
     if (!updatedGrant)
-      throw new ForbiddenException('Lời mời không còn có thể sử dụng');
+      throw new ForbiddenException(INVITATION_ERRORS.noLongerUsable);
 
     return {
       accessSessionId,
@@ -288,37 +303,35 @@ export class RedeemInvitationUseCase {
 
   private async loadInvitation(invitationToken: string) {
     if (!invitationToken || invitationToken.trim().length === 0) {
-      throw new BadRequestException('Mã mời không được để trống');
+      throw new BadRequestException(INVITATION_ERRORS.tokenRequired);
     }
 
-    const tokenHash = createHash('sha256')
-      .update(invitationToken.trim())
-      .digest('hex');
+    const tokenHash = hashInvitationToken(invitationToken);
     const grant = await this.grantRepository.findByTokenHash(tokenHash);
     if (!grant) {
-      throw new NotFoundException('Lời mời không tồn tại hoặc đã bị thu hồi');
+      throw new NotFoundException(INVITATION_ERRORS.notFound);
     }
 
     if (grant.status === 'REVOKED') {
-      throw new ForbiddenException('Lời mời này đã bị chủ sở hữu thu hồi');
+      throw new ForbiddenException(INVITATION_ERRORS.revoked);
     }
 
     if (grant.status !== 'PENDING') {
-      throw new ForbiddenException('Lời mời này đã được sử dụng');
+      throw new ForbiddenException(INVITATION_ERRORS.used);
     }
     if (
       !grant.card ||
       grant.card.status !== 'ACTIVE' ||
       grant.card.deletedAt !== undefined
     ) {
-      throw new ForbiddenException('Thẻ ký ức không còn hoạt động');
+      throw new ForbiddenException(INVITATION_ERRORS.cardInactive);
     }
 
     if (
       !grant.inviteExpiresAt ||
       grant.inviteExpiresAt.getTime() <= Date.now()
     ) {
-      throw new BadRequestException('Lời mời này đã hết hạn sử dụng');
+      throw new BadRequestException(INVITATION_ERRORS.expired);
     }
 
     return { grant, tokenHash };

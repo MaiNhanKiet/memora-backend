@@ -12,25 +12,30 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import type { AuthenticatedPrincipal } from '@app/auth';
+import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
 import { Public } from '@app/common';
+import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { MemoryGrpcClient } from '../../clients/memory-grpc.client';
 import { MemoryUnlockDto } from '../../contents/dto/memory-content.dto';
 import {
+  ClaimInvitationDto,
   CreateAccessGrantDto,
   RedeemInvitationDto,
   RequestInvitationChallengeDto,
 } from '../dto/memory-grant.dto';
 import {
+  ApiClaimInvitationDocs,
   ApiCreateAccessGrantDocs,
   ApiGetMemoryBySessionDocs,
   ApiListAccessGrantsDocs,
+  ApiListSharedCardContentsDocs,
   ApiRedeemInvitationDocs,
   ApiRequestInvitationChallengeDocs,
   ApiRevokeAccessGrantDocs,
   ApiUnlockMemoryBySessionDocs,
+  ApiUnlockSharedCardDocs,
 } from '../docs/memory-grants.swagger';
 
 @ApiTags('Memory Sharing & Access')
@@ -154,6 +159,60 @@ export class MemoryGrantsController {
     return this.memoryClient.unlockMemoryBySession({
       accessSessionId,
       pin: body.pin,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // POST /api/v1/memory/invitations/claim (app: link the invitation to the account)
+  // ---------------------------------------------------------------------------
+  @Post('invitations/claim')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.MEMORY_MANAGE_OWN)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiClaimInvitationDocs()
+  claimInvitation(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Body() body: ClaimInvitationDto,
+  ) {
+    return this.memoryClient.claimInvitation({
+      actor: toVerifiedActor(principal),
+      invitationToken: body.invitationToken,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Shared card on the app (grant linked to the signed-in account)
+  // ---------------------------------------------------------------------------
+  @Post('shared-cards/:cardId/unlock')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.MEMORY_MANAGE_OWN)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiUnlockSharedCardDocs()
+  unlockSharedCard(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('cardId', ParseUUIDPipe) cardId: string,
+    @Body() body: MemoryUnlockDto,
+  ) {
+    return this.memoryClient.unlockSharedCardContents({
+      actor: toVerifiedActor(principal),
+      cardId,
+      pin: body.pin,
+    });
+  }
+
+  @Get('shared-cards/:cardId/contents')
+  @RequirePermissions(PERMISSIONS.MEMORY_MANAGE_OWN)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiListSharedCardContentsDocs()
+  listSharedCardContents(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('cardId', ParseUUIDPipe) cardId: string,
+    @Headers('x-memory-unlock') unlockToken?: string,
+  ) {
+    return this.memoryClient.listSharedCardContents({
+      actor: toVerifiedActor(principal),
+      cardId,
+      unlockToken,
     });
   }
 }
