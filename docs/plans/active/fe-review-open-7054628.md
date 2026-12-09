@@ -33,3 +33,4 @@
 |---|---|---|
 | 09/12 | Kế hoạch | Đã chốt 10 mục. |
 | 09/12 | Commerce + Operations | Hai agent làm trong hai worktree; mình review và sửa thêm hai chỗ: điều kiện ghi kỹ năng thợ khớp theo cả mili giây (cột lưu micro giây), bỏ `managerApprovedAt` vì Commerce không lưu mốc này. MF03-U1: sau lượt giao hụt thứ hai Commerce đã chuyển đơn sang `PICKUP`, nên luồng cũ vốn xử lý được; thay đổi lần này để phòng trường hợp chưa chuyển. Mã `101` của PayOS lấy từ báo cáo của người tích hợp, cần thử trên sandbox. `npm run verify -- --build` PASS (334 thao tác). Merge `dev@33a95b3`. |
+| 09/12 | Release | `main@84235d6`: CI và deploy xanh, health 200, Swagger 334 thao tác, R55–R57 có trên production (gọi không đăng nhập trả 401). |
