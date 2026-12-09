@@ -829,3 +829,20 @@ message DecideDesignReviewRequest {
   optional string notes = 4;
   string expected_ring_item_version_id = 5;
 }
+
+// Internal (Experience, when it returns a memory card to an authorized viewer). Signs read URLs of a
+// ring's AR target written by Operations; the key must sit under personalization/ar/.
+service ArTargetService {
+  rpc GetArTargetUrls (GetArTargetUrlsRequest) returns (GetArTargetUrlsResponse);
+}
+
+message GetArTargetUrlsRequest {
+  // target.png key as recorded on the memory card.
+  string ar_target_asset_key = 1;
+}
+
+message GetArTargetUrlsResponse {
+  string image_url = 1;
+  string manifest_url = 2;
+  string expires_at = 3;
+}

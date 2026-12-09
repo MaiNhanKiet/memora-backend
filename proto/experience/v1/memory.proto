@@ -12,6 +12,9 @@ service MemoryService {
   rpc ActivateMemoryAfterHandover (ActivateMemoryAfterHandoverRequest) returns (ActivateMemoryAfterHandoverResponse);
   rpc ProvisionMemoryCard (ProvisionMemoryCardRequest) returns (MemoryCardDetailResponse);
   rpc GetCardByRingItemId (GetCardByRingItemIdRequest) returns (MemoryCardDetailResponse);
+  // Internal (Operations, after it writes the ring's AR target). Records the target key on the
+  // ring item's memory card; no card for the ring item is not an error (updated = false).
+  rpc SetCardArTarget (SetCardArTargetRequest) returns (SetCardArTargetResponse);
 
   // PIN Protection
   rpc SetupPin (SetupPinRequest) returns (SetupPinResponse);
@@ -88,6 +91,27 @@ message MemoryCardDetailResponse {
   bool is_owner = 14;
   // WAITING_HANDOVER, ACTIVATING (within 30 minutes of handover), ACTIVE or FAILED; absent when the handover cannot be verified now.
   optional string activation_state = 15;
+  // Signed URLs of the ring's AR target for the AR scanner; absent when no target is recorded or it cannot be signed now.
+  optional ArTargetUrls ar_target = 16;
+}
+
+// AR scanner reference of one ring item (personalization/ar/{orderId}/{ringItemId}/), signed by Operations.
+message ArTargetUrls {
+  // target.png: grayscale reference, dark ink on white.
+  string image_url = 1;
+  // target.json: MEMORA_AR_TARGET_v1 manifest.
+  string manifest_url = 2;
+  string expires_at = 3;
+}
+
+message SetCardArTargetRequest {
+  string ring_item_id = 1;
+  // Object key of target.png under personalization/ar/{orderId}/{ringItemId}/.
+  string ar_target_asset_key = 2;
+}
+
+message SetCardArTargetResponse {
+  bool updated = 1;
 }
 
 message ActivateCardRequest {
@@ -349,4 +373,5 @@ message GetMemoryBySessionResponse {
   string card_id = 1;
   string status = 2;
   repeated MemoryContentItem items = 3;
+  optional ArTargetUrls ar_target = 4;
 }
