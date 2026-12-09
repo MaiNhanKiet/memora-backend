@@ -3,12 +3,12 @@
  * for. Pure rules: no Nest, Prisma or gRPC. Dates are `YYYY-MM-DD` Asia/Ho_Chi_Minh calendar days.
  *
  * - No home delivery on a Sunday or a business holiday (the claim SLA holiday list).
- * - At most DELIVERY_BOOKING_WINDOW_DAYS calendar days after today.
+ * - At most `windowDays` calendar days after today (central configuration
+ *   DELIVERY_BOOKING_WINDOW_DAYS, default 30), checked when a customer books or changes a date;
+ *   bookings already made further out are kept.
  * The E+2 earliest day (still calendar days) and the D-1 payment cutoff are checked separately.
  */
 export const DELIVERY_DATE_NOT_AVAILABLE = 'DELIVERY_DATE_NOT_AVAILABLE';
-
-export const DELIVERY_BOOKING_WINDOW_DAYS = 30;
 
 const DAY_MS = 86_400_000;
 
@@ -19,8 +19,11 @@ export function addCalendarDays(date: string, days: number): string {
 }
 
 /** The last date a customer may book on the local day `today`. */
-export function lastBookableDeliveryDate(today: string): string {
-  return addCalendarDays(today, DELIVERY_BOOKING_WINDOW_DAYS);
+export function lastBookableDeliveryDate(
+  today: string,
+  windowDays: number,
+): string {
+  return addCalendarDays(today, windowDays);
 }
 
 export function isSunday(date: string): boolean {
@@ -32,10 +35,11 @@ export function isDeliveryDateOpen(
   date: string,
   today: string,
   holidays: ReadonlySet<string>,
+  windowDays: number,
 ): boolean {
   return (
     !isSunday(date) &&
     !holidays.has(date) &&
-    date <= lastBookableDeliveryDate(today)
+    date <= lastBookableDeliveryDate(today, windowDays)
   );
 }

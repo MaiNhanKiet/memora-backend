@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { firstValueFrom, timeout, type Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
 import type { OutboundGrpcConnection } from '@app/common';
 import type { GetUserByIdRequest, UserResponse } from '@app/contracts';
 import { IAM_GRPC } from '../../../shared/iam-grpc/iam-grpc.module';
 import type { ClaimSlaRecipients } from '../application/claim-sla.ports';
+import { SystemConfigurationReader } from '../../../shared/system-configurations/system-configuration.reader';
 
 interface IamUserReader {
   getUserById(
@@ -16,14 +16,14 @@ interface IamUserReader {
 
 /**
  * The Claim Owner's email comes from IAM GetUserById. IAM has no "users by role" RPC, so the
- * "all Managers" level goes to the one configured manager address (OPERATIONS_PICKUP_MANAGER_EMAIL,
- * the same mailbox the pickup review notices use).
+ * "all Managers" level goes to the one Manager alert address (central configuration
+ * MANAGER_ALERT_EMAIL, else OPERATIONS_PICKUP_MANAGER_EMAIL; the mailbox of the pickup reviews).
  */
 @Injectable()
 export class IamClaimSlaRecipients implements ClaimSlaRecipients {
   constructor(
     @Inject(IAM_GRPC) private readonly iam: OutboundGrpcConnection,
-    private readonly config: ConfigService,
+    private readonly settings: SystemConfigurationReader,
   ) {}
 
   async ownerEmail(userId: string): Promise<string | undefined> {
@@ -38,8 +38,8 @@ export class IamClaimSlaRecipients implements ClaimSlaRecipients {
       : undefined;
   }
 
-  managerEmails(): Promise<string[]> {
-    const email = this.config.get<string>('operations.pickupManagerEmail');
-    return Promise.resolve(email === undefined || email === '' ? [] : [email]);
+  async managerEmails(): Promise<string[]> {
+    const email = await this.settings.managerAlertEmail();
+    return email === undefined ? [] : [email];
   }
 }

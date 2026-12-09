@@ -24,5 +24,7 @@ export * from './experience/memory-content.rules';
 export * from './experience/knowledge.grpc';
 export * from './experience/consultation.grpc';
 export * from './experience/platform.grpc';
+export * from './experience/platform-configuration.grpc';
+export * from './experience/system-configuration.registry';
 export * from './experience/notification.grpc';
 export * from './experience/data-rights.grpc';

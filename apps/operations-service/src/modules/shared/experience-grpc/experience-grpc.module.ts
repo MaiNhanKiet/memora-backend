@@ -18,6 +18,7 @@ export const EXPERIENCE_GRPC = Symbol('EXPERIENCE_GRPC');
           protoFiles: [
             'experience/v1/notification.proto',
             'experience/v1/memory.proto',
+            'experience/v1/platform.proto',
           ],
         }),
     },
