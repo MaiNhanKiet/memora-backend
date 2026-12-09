@@ -56,6 +56,7 @@ export class IamAdminGrpcController {
       page: request.pagination?.page,
       limit: request.pagination?.limit,
       status: optionalText(request.status, 'Status', 20),
+      query: optionalText(request.query, 'Query', 100),
     });
   }
 
