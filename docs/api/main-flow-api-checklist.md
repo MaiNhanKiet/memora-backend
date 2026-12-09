@@ -873,7 +873,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Thông báo giữ 180 ngày (khoá `NOTIFICATION_RETENTION_DAYS`, 30–730).
 - **Cần làm trên server:** migration Experience `20261210160000_platform_notification_inbox` (sau `20261210140000`), `QUEUE_REDIS_*` trong `gateway.env`.
 
-### Thay đổi hợp đồng ngày 11/12 · Thiết bị push (FCM) và outbox thông báo (nhánh `feat/platform-notification-push-outbox`, chưa merge, kế hoạch phase 3–4)
+### Thay đổi hợp đồng ngày 10/12 · Thiết bị push (FCM) và outbox thông báo (trên `dev`, chưa release, kế hoạch phase 3–4)
 
 - `POST /notifications/devices` `{ installationId, fcmToken, platform: IOS|ANDROID, appVersion? }` → `200 { installationId, platform, appVersion?, registeredAt }`. Mọi user đã đăng nhập; chủ thiết bị lấy từ access token. Upsert theo `installationId` (token mới thay token cũ; máy đang thuộc tài khoản khác chuyển sang người gọi). Token không bao giờ được trả về. App gọi sau mỗi lần đăng nhập và khi FCM cấp token mới.
 - `DELETE /notifications/devices/{installationId}` → `204`, gọi khi đăng xuất / đổi tài khoản. Máy không phải của người gọi hoặc không tồn tại: `404`. Lặp lại với chủ: `204`.

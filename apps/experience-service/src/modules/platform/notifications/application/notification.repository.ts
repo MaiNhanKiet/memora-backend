@@ -46,7 +46,7 @@ export interface NewNotification {
   /** Caller dedupe key; also written to the legacy dedupe_key column. */
   readonly eventId: string;
   readonly notificationType: string;
-  readonly recipientEmail: string;
+  readonly recipientEmail: string | undefined;
   readonly recipientUserId: string | undefined;
   readonly recipientCustomerIdentityId: string | undefined;
   readonly referenceType: string | undefined;

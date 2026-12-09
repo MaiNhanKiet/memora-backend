@@ -18,6 +18,7 @@ import {
 } from '../domain/notification-domain.error';
 import {
   buildNavigationData,
+  isEmailDelivered,
   isInboxVisible,
 } from '../domain/notification-inbox-policy';
 import { renderNotification } from '../domain/notification-templates';
@@ -110,14 +111,14 @@ export class EnqueueNotificationUseCase {
     this.wakeup.notify();
     return {
       notificationId: record.id,
-      status: record.emailDelivery?.status ?? 'PENDING',
+      status: emailStatus(record),
       created: true,
     };
   }
 
   /**
    * The one place that decides the delivery channels of a new notification.
-   * EMAIL: every notification has one today (the inbox-only rule of plan phase 5 plugs in here).
+   * EMAIL: every type except the inbox-only types of plan phase 5 (`isEmailDelivered`).
    * PUSH: inbox notifications only (decision N2), when push is enabled.
    */
   private deliveryChannels(
@@ -125,8 +126,7 @@ export class EnqueueNotificationUseCase {
     inboxVisible: boolean,
   ): NotificationChannels {
     return {
-      // Every type keeps its email today; an email rule on `notificationType` goes here.
-      email: true,
+      email: isEmailDelivered(notificationType),
       push: inboxVisible && this.config.pushEnabled,
     };
   }
@@ -171,20 +171,29 @@ export class EnqueueNotificationUseCase {
   private async existing(
     eventId: string,
     type: string,
-    recipientEmail: string,
+    recipientEmail: string | undefined,
   ): Promise<EnqueueNotificationResponse> {
     const found = await this.repository.findByEventId(eventId);
     if (
       found === undefined ||
       found.notificationType !== type ||
-      found.recipientEmail?.toLowerCase() !== recipientEmail.toLowerCase()
+      (found.recipientEmail ?? '').toLowerCase() !==
+        (recipientEmail ?? '').toLowerCase()
     ) {
       throw notificationErrors.conflict(NotificationReason.DEDUPE_CONFLICT);
     }
     return {
       notificationId: found.id,
-      status: found.emailDelivery?.status ?? 'PENDING',
+      status: emailStatus(found),
       created: false,
     };
   }
+}
+
+/** EMAIL delivery status; SKIPPED when the type is inbox-only and has no EMAIL delivery. */
+function emailStatus(record: NotificationRecord): string {
+  if (record.emailDelivery !== undefined) {
+    return record.emailDelivery.status;
+  }
+  return isEmailDelivered(record.notificationType) ? 'PENDING' : 'SKIPPED';
 }

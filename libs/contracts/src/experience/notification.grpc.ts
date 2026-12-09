@@ -36,6 +36,21 @@ export const NOTIFICATION_TYPES = [
   'MEMORY_INVITATION',
   // DATA-01 (WP-C3): the data export archive is ready; carries an absolute signed `downloadUrl`.
   'DATA_EXPORT_READY',
+  // Phase 5 (decision N4): inbox-only events (no EMAIL delivery), emitted by the owning service
+  // after an existing state transition. Commerce: payments, cancellations, refunds, design, quote.
+  'PAYMENT_SUCCEEDED',
+  'ORDER_PAYMENT_EXPIRED',
+  'ORDER_CANCELLED',
+  'ORDER_CANCELLATION_APPROVED',
+  'ORDER_CANCELLATION_REJECTED',
+  'REFUND_PAID',
+  'DESIGN_APPROVED',
+  'DESIGN_CHANGES_REQUESTED',
+  'FINAL_QUOTE_READY',
+  // Operations production: to the customer, to the assigned jeweler.
+  'ORDER_IN_PRODUCTION',
+  'WORK_ORDER_ASSIGNED',
+  'QC_REWORK_REQUIRED',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -55,7 +70,11 @@ export const NOTIFICATION_REASONS = {
 export interface EnqueueNotificationRequest {
   dedupeKey: string;
   notificationType: NotificationType;
-  recipientEmail: string;
+  /**
+   * Required for types with an EMAIL delivery. Inbox-only types (phase 5) ignore it and need a
+   * recipientUserId or recipientCustomerIdentityId instead.
+   */
+  recipientEmail?: string;
   recipientUserId?: string;
   recipientCustomerIdentityId?: string;
   referenceType?: string;

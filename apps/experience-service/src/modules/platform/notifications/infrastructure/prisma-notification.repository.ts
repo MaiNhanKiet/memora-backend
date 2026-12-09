@@ -387,7 +387,7 @@ export class PrismaNotificationRepository
         event_id: input.eventId,
         dedupe_key: input.eventId,
         notification_type: input.notificationType,
-        recipient_email: input.recipientEmail,
+        recipient_email: input.recipientEmail ?? null,
         recipient_user_id: input.recipientUserId ?? null,
         recipient_customer_identity_id:
           input.recipientCustomerIdentityId ?? null,

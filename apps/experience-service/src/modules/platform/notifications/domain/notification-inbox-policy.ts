@@ -14,6 +14,30 @@ export function isManagerAlertType(notificationType: string): boolean {
   );
 }
 
+/**
+ * Phase 5 event types (decision N4): inbox (+ push later) only, never an EMAIL delivery, unless
+ * the user decides otherwise later. A request of these types needs an account recipient.
+ */
+const INBOX_ONLY_TYPES: ReadonlySet<string> = new Set([
+  'PAYMENT_SUCCEEDED',
+  'ORDER_PAYMENT_EXPIRED',
+  'ORDER_CANCELLED',
+  'ORDER_CANCELLATION_APPROVED',
+  'ORDER_CANCELLATION_REJECTED',
+  'REFUND_PAID',
+  'DESIGN_APPROVED',
+  'DESIGN_CHANGES_REQUESTED',
+  'FINAL_QUOTE_READY',
+  'ORDER_IN_PRODUCTION',
+  'WORK_ORDER_ASSIGNED',
+  'QC_REWORK_REQUIRED',
+]);
+
+/** False for inbox-only types: EnqueueNotification creates no EMAIL delivery for them. */
+export function isEmailDelivered(notificationType: string): boolean {
+  return !INBOX_ONLY_TYPES.has(notificationType);
+}
+
 export interface InboxRecipient {
   readonly notificationType: string;
   readonly recipientUserId: string | undefined;

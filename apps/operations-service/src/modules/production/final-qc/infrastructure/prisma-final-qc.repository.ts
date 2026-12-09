@@ -9,6 +9,7 @@ import { isUUID } from 'class-validator';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { readStoredQcEvidence } from '../application/final-qc-evidence.use-case';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { queueProductionNotice } from '../../../fulfillment/shared/production-notices/production-notice-events';
 import type {
   ApplyFinalQcDispositionResponse,
   CertifiedStoneDecision,
@@ -1906,6 +1907,22 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
         where: { id: input.qcResultId },
         data: { disposition: 'REWORK' },
       });
+      // Inbox notice to the jeweler of the failed Work Order (its ACTIVE assignment), committed with
+      // the REWORK decision. No assignment: no notice (never broadcast to a role).
+      const jeweler = await tx.work_order_assignments.findFirst({
+        where: { work_order_id: source.id, status: 'ACTIVE' },
+        select: { jeweler_user_id: true },
+      });
+      if (jeweler) {
+        await queueProductionNotice(tx, {
+          type: 'QC_REWORK_REQUIRED',
+          orderId: target.orderId,
+          dedupeKey: `QC_REWORK_REQUIRED:${input.qcResultId}`,
+          jewelerUserId: jeweler.jeweler_user_id,
+          workOrderId: source.id,
+          workOrderNo: source.work_order_no,
+        });
+      }
       return this.dispositionResponse(input.qcResultId, work);
     });
   }

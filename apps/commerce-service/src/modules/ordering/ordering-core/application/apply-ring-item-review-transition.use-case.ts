@@ -6,6 +6,10 @@ import {
   type ApplyRingItemReviewTransitionResponse,
 } from '@app/contracts';
 import {
+  CUSTOMER_NOTIFIER,
+  type CustomerNotifier,
+} from './customer-notifier.port';
+import {
   ORDERING_REPOSITORY,
   type OrderingRepository,
   type RingItemReviewTransitionInput,
@@ -46,6 +50,8 @@ export class ApplyRingItemReviewTransitionUseCase {
   constructor(
     @Inject(ORDERING_REPOSITORY)
     private readonly repository: OrderingRepository,
+    @Inject(CUSTOMER_NOTIFIER)
+    private readonly notifier: CustomerNotifier,
   ) {}
 
   async execute(
@@ -64,11 +70,40 @@ export class ApplyRingItemReviewTransitionUseCase {
       throw new BadRequestException('Invalid ring item review transition');
     }
 
-    return this.repository.applyRingItemReviewTransition({
-      orderId: orderId.toLowerCase(),
+    const normalizedOrderId = orderId.toLowerCase();
+    const result = await this.repository.applyRingItemReviewTransition({
+      orderId: normalizedOrderId,
       ringItemId: ringItemId.toLowerCase(),
       ringItemVersionId: ringItemVersionId.toLowerCase(),
       ...REVIEW_TRANSITIONS[transition],
+    });
+    this.notifyDecision(normalizedOrderId, result);
+    return {
+      ringItemVersionId: result.ringItemVersionId,
+      status: result.status,
+    };
+  }
+
+  /**
+   * After the committed Manager decision (Operations design review): approved or changes
+   * requested. Event id per version and submission, so a re-submitted version is a new event.
+   */
+  private notifyDecision(
+    orderId: string,
+    result: { ringItemVersionId: string; status: string; submittedAt?: Date },
+  ): void {
+    const type =
+      result.status === 'MANAGER_APPROVED'
+        ? 'DESIGN_APPROVED'
+        : result.status === 'CHANGES_REQUESTED'
+          ? 'DESIGN_CHANGES_REQUESTED'
+          : undefined;
+    if (type === undefined) return;
+    const round = result.submittedAt?.getTime() ?? 0;
+    void this.notifier.notify({
+      type,
+      eventId: `${type}:${result.ringItemVersionId}:${round}`,
+      subject: { kind: 'ORDER', orderId },
     });
   }
 }

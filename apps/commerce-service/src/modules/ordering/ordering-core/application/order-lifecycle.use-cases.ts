@@ -6,6 +6,10 @@ import type {
   UpdateOrderStatusResponse,
 } from '@app/contracts';
 import {
+  CUSTOMER_NOTIFIER,
+  type CustomerNotifier,
+} from './customer-notifier.port';
+import {
   assertOrderCancellable,
   assertValidOrderStatusTransition,
 } from './ordering-state';
@@ -18,11 +22,22 @@ import {
   validateOrderingActor,
 } from './ordering.validation';
 
+/** After the committed move to CANCELLED (terminal, so one event per order). */
+function notifyOrderCancelled(notifier: CustomerNotifier, orderId: string) {
+  void notifier.notify({
+    type: 'ORDER_CANCELLED',
+    eventId: `ORDER_CANCELLED:${orderId}`,
+    subject: { kind: 'ORDER', orderId },
+  });
+}
+
 @Injectable()
 export class UpdateOrderStatusUseCase {
   constructor(
     @Inject(ORDERING_REPOSITORY)
     private readonly repository: OrderingRepository,
+    @Inject(CUSTOMER_NOTIFIER)
+    private readonly notifier: CustomerNotifier,
   ) {}
 
   async execute(
@@ -42,6 +57,9 @@ export class UpdateOrderStatusUseCase {
       targetStatus,
       reason: request.reason,
     });
+    if (updated.status === 'CANCELLED') {
+      notifyOrderCancelled(this.notifier, updated.id);
+    }
 
     return {
       orderId: updated.id,
@@ -58,6 +76,8 @@ export class CancelOrderUseCase {
   constructor(
     @Inject(ORDERING_REPOSITORY)
     private readonly repository: OrderingRepository,
+    @Inject(CUSTOMER_NOTIFIER)
+    private readonly notifier: CustomerNotifier,
   ) {}
 
   async execute(request: CancelOrderRequest): Promise<CancelOrderResponse> {
@@ -79,6 +99,9 @@ export class CancelOrderUseCase {
       request.orderId,
       request.reason,
     );
+    if (updated.status === 'CANCELLED') {
+      notifyOrderCancelled(this.notifier, updated.id);
+    }
 
     return {
       orderId: updated.id,
