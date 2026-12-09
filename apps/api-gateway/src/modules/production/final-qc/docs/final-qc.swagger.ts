@@ -32,6 +32,8 @@ export function ApiListFinalQcQueue() {
     ApiBearerAuth(),
     ApiOperation({
       summary: '[PRODU-022] List work orders in the Final QC flow',
+      description:
+        'NONE, FINGERPRINT and SOUNDWAVE rings of PICKUP and DELIVERY orders. For a FINGERPRINT or SOUNDWAVE ring the item carries engraving (locked artwork with a presigned svgUrl valid 300 seconds) and, once the laser step succeeded, laserExecution (result, measured and locked depth, executedAt). Sent with Cache-Control: private, no-store; never cache or log the URL.',
     }),
     ApiSuccessResponse({ type: FinalQcQueueDto, status: 200 }),
     ApiBadRequestResponse({ description: 'Invalid request' }),
@@ -53,6 +55,8 @@ export function ApiApplyFinalQcDisposition() {
     ApiOperation({
       summary:
         '[PRODU-024] Decide rework, remake or scrap after failed Final QC',
+      description:
+        'Works for NONE, FINGERPRINT and SOUNDWAVE rings of PICKUP and DELIVERY orders. REWORK never reopens the laser step; a failed engraving (checklist.engraving=false) needs REMAKE. REMAKE of a FINGERPRINT or SOUNDWAVE ring rebuilds the Work Order with LASER_ENGRAVE from the same locked artwork package; the new laser step needs a new laser authorization. SCRAP writes off the blank and stones only; personalization data and the locked artwork stay for the remake.',
     }),
     ApiSuccessResponse({ type: FinalQcDispositionResultDto, status: 200 }),
     ApiBadRequestResponse({
@@ -63,7 +67,7 @@ export function ApiApplyFinalQcDisposition() {
     ApiNotFoundResponse({ description: 'Final QC result not found' }),
     ApiConflictResponse({
       description:
-        'QC or production state is invalid, materials are unsupported, or stock is insufficient',
+        'QC or production state is invalid, materials are unsupported, or stock is insufficient. FINAL_QC_ENGRAVING_REMAKE_ONLY: REWORK was requested for a failed engraving; use REMAKE.',
     }),
     ApiServiceUnavailableResponse({
       description: 'Operations or Commerce is unavailable',
@@ -76,10 +80,15 @@ export function ApiRecordFinalQc() {
     ApiBearerAuth(),
     ApiOperation({
       summary: '[PRODU-023] Record the immutable Final QC decision',
+      description:
+        'Each ring is checked by its own type: a FINGERPRINT or SOUNDWAVE ring must answer checklist.engraving, a NONE ring must not. PASS needs every applicable item true and no photo; FAIL needs a note and one to five photos. The order moves to READY_FOR_HANDOVER only when every ring has passed.',
     }),
     ApiSuccessResponse({ type: FinalQcResultDto, status: 200 }),
     ApiPayloadTooLargeResponse({ description: 'A QC photo exceeds 10 MB' }),
-    ApiBadRequestResponse({ description: 'Invalid request' }),
+    ApiBadRequestResponse({
+      description:
+        'Invalid request. FINAL_QC_ENGRAVING_REQUIRED: a FINGERPRINT or SOUNDWAVE ring without checklist.engraving. FINAL_QC_ENGRAVING_NOT_APPLICABLE: checklist.engraving sent for a NONE ring or a claim QC.',
+    }),
     ApiUnauthorizedResponse({ description: 'Authentication is required' }),
     ApiForbiddenResponse({ description: 'Permission is required' }),
     ApiNotFoundResponse({ description: 'Resource not found' }),
@@ -160,6 +169,8 @@ export function ApiListAttemptFinalQcResults() {
   return applyDecorators(
     ApiOperation({
       summary: 'Read Final QC history and evidence for a production attempt',
+      description:
+        'For a FINGERPRINT or SOUNDWAVE ring also returns engraving (locked artwork, presigned svgUrl valid 300 seconds) and laserExecution of the attempt. Never cache or log the URL.',
     }),
     ApiSuccessResponse({ type: AttemptFinalQcHistoryDto, status: 200 }),
   );

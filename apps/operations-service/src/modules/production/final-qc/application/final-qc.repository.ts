@@ -4,6 +4,8 @@ import type {
   ApplyFinalQcDispositionResponse,
   CertifiedStoneDecision,
   FinalQcChecklist,
+  FinalQcLaserExecution,
+  FinalQcQueueItem,
   FinalQcQueueStatus,
   GetOrderFinalQcProofResponse,
   ResolveHandoverExceptionResponse,
@@ -12,8 +14,27 @@ import type {
   ProductionWriteOffItem,
   ProductionWriteOffMovement,
 } from '@app/contracts';
+import type { StoredEngraving } from '../../work-orders/application/work-order.repository';
 
 export const FINAL_QC_REPOSITORY = Symbol('FINAL_QC_REPOSITORY');
+
+/** What the Manager checks the engraving against; empty for a NONE ring. */
+export interface FinalQcEngravingEvidence {
+  engraving?: StoredEngraving;
+  laserExecution?: FinalQcLaserExecution;
+}
+
+/** Queue item as stored: the use case swaps the asset key for a signed URL. */
+export type FinalQcQueueRecord = Omit<FinalQcQueueItem, 'engraving'> & {
+  engraving?: StoredEngraving;
+};
+
+export interface FinalQcQueueRecords extends Omit<
+  ListFinalQcQueueResponse,
+  'items'
+> {
+  items: FinalQcQueueRecord[];
+}
 
 export interface RecordFinalQcInput {
   evidence?: StoredQcEvidence[];
@@ -108,7 +129,13 @@ export interface FinalQcRepository {
     page: number,
     limit: number,
     status: FinalQcQueueStatus,
-  ): Promise<ListFinalQcQueueResponse>;
+  ): Promise<FinalQcQueueRecords>;
+  /** FINGERPRINT / SOUNDWAVE of the ring's locked package; undefined for a NONE ring. */
+  findEngravingSource(
+    target: FinalQcTarget,
+  ): Promise<'FINGERPRINT' | 'SOUNDWAVE' | undefined>;
+  /** Locked artwork and laser result of the attempt's primary Work Order. */
+  findEngravingEvidence(attemptId: string): Promise<FinalQcEngravingEvidence>;
   findTarget(attemptId: string): Promise<FinalQcTarget>;
   findDispositionTarget(qcResultId: string): Promise<FinalQcTarget>;
   findScrapTarget(exceptionId: string): Promise<FinalQcTarget>;

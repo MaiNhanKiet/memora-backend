@@ -27,6 +27,7 @@ import {
   type FinalQcDisposition,
   type FinalQcQueueStatus,
 } from '@app/contracts';
+import { ProductionEngravingDto } from '../../work-orders/dto/work-orders.dto';
 
 export class FinalQcQueueQueryDto {
   @ApiPropertyOptional({ format: 'uuid' })
@@ -86,6 +87,14 @@ export class FinalQcChecklistDto {
   })
   @IsBoolean()
   safety!: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Engraving matches the locked artwork (FINGERPRINT: approved transform; SOUNDWAVE: chosen segment and fixed template geometry). Required for a FINGERPRINT or SOUNDWAVE ring (400 FINAL_QC_ENGRAVING_REQUIRED when missing); must be omitted for a NONE ring and for claim QC (400 FINAL_QC_ENGRAVING_NOT_APPLICABLE). A FAIL with engraving=false can only be fixed by REMAKE.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  engraving?: boolean;
 }
 
 export class RecordFinalQcDto {
@@ -229,6 +238,36 @@ class CertifiedStoneDecisionDto implements CertifiedStoneDecision {
   replacementGemstoneId?: string;
 }
 
+export class FinalQcLaserExecutionDto {
+  @ApiProperty({ format: 'uuid' })
+  executionId!: string;
+
+  @ApiProperty({ enum: ['SUCCESS'] })
+  result!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  executedAt!: string;
+
+  @ApiPropertyOptional({ description: 'Measured engraving depth (mm)' })
+  measuredDepthMm?: number;
+
+  @ApiPropertyOptional()
+  depthMeasurementMethod?: string;
+
+  @ApiPropertyOptional({
+    description: 'Expected depth (mm) locked in the Production Package',
+  })
+  expectedDepthMm?: number;
+
+  @ApiPropertyOptional({
+    description: 'Allowed deviation (mm) locked in the Production Package',
+  })
+  depthToleranceMm?: number;
+
+  @ApiPropertyOptional()
+  machineCode?: string;
+}
+
 export class FinalQcQueueItemDto {
   @ApiProperty({ format: 'uuid' })
   orderId!: string;
@@ -292,6 +331,20 @@ export class FinalQcQueueItemDto {
 
   @ApiPropertyOptional({ type: [CertifiedStoneDecisionDto] })
   certifiedStoneDecisions?: CertifiedStoneDecisionDto[];
+
+  @ApiPropertyOptional({
+    type: ProductionEngravingDto,
+    description:
+      'FINGERPRINT / SOUNDWAVE rings only (AWAITING_QC, AWAITING_DISPOSITION, REWORK_IN_PROGRESS): the locked artwork to check the engraving against. When present, checklist.engraving is required.',
+  })
+  engraving?: ProductionEngravingDto;
+
+  @ApiPropertyOptional({
+    type: FinalQcLaserExecutionDto,
+    description:
+      'FINGERPRINT / SOUNDWAVE rings only, once the laser step of the current attempt succeeded',
+  })
+  laserExecution?: FinalQcLaserExecutionDto;
 }
 
 export class ResolveProductionExceptionDto {
@@ -554,6 +607,16 @@ class AttemptFinalQcResultDto {
 export class AttemptFinalQcHistoryDto {
   @ApiProperty({ type: [AttemptFinalQcResultDto] })
   results!: AttemptFinalQcResultDto[];
+
+  @ApiPropertyOptional({
+    type: ProductionEngravingDto,
+    description:
+      'FINGERPRINT / SOUNDWAVE rings only: the locked artwork of this attempt',
+  })
+  engraving?: ProductionEngravingDto;
+
+  @ApiPropertyOptional({ type: FinalQcLaserExecutionDto })
+  laserExecution?: FinalQcLaserExecutionDto;
 }
 
 export class RecordClaimQcDto extends RecordFinalQcDto {

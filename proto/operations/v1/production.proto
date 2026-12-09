@@ -39,6 +39,20 @@ message FinalQcQueueItem {
   optional string remake_status = 16;
   repeated ScrappedCertifiedStone certified_stones = 17;
   repeated RecoveryStoneDecision certified_stone_decisions = 18;
+  // FINGERPRINT / SOUNDWAVE rings only. Carries a presigned SVG URL: never log it.
+  ProductionEngraving engraving = 19;
+  FinalQcLaserExecution laser_execution = 20;
+}
+// Laser run that completed the LASER_ENGRAVE step, with the limits locked in the package.
+message FinalQcLaserExecution {
+  string execution_id = 1;
+  string result = 2;
+  string executed_at = 3;
+  optional double measured_depth_mm = 4;
+  optional string depth_measurement_method = 5;
+  optional double expected_depth_mm = 6;
+  optional double depth_tolerance_mm = 7;
+  optional string machine_code = 8;
 }
 message ScrappedCertifiedStone {
   string source_allocation_id = 1;
@@ -113,6 +127,8 @@ message FinalQcChecklist {
   optional bool size = 3;
   optional bool finishing = 4;
   optional bool safety = 5;
+  // Required for FINGERPRINT / SOUNDWAVE rings; rejected for NONE rings and claim QC.
+  optional bool engraving = 6;
 }
 message RecordFinalQcRequest {
   memora.common.v1.VerifiedActor actor = 1;
@@ -547,6 +563,9 @@ message AttemptFinalQcResult {
 }
 message ListAttemptFinalQcResultsResponse {
   repeated AttemptFinalQcResult results = 1;
+  // FINGERPRINT / SOUNDWAVE rings only. Carries a presigned SVG URL: never log it.
+  ProductionEngraving engraving = 2;
+  FinalQcLaserExecution laser_execution = 3;
 }
 
 message ListWorkOrderPlanningOptionsRequest {

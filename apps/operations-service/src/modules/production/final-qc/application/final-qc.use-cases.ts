@@ -23,15 +23,24 @@ import {
   type BeginHandoverRecoveryRequest,
   type ResolveProductionExceptionResponse,
   type VerifiedActor,
+  type FinalQcChecklist,
+  type FinalQcErrorCode,
+  type ProductionEngraving,
 } from '@app/contracts';
 import {
   ORDER_MILESTONES,
   type OrderMilestones,
 } from '../../../shared/order-milestones/order-milestones.port';
 import {
+  ENGRAVING_ASSET_PORT,
+  type EngravingAssetPort,
+} from '../../../personalization/placement/application/engraving-asset.port';
+import {
   PRODUCTION_MATERIALS,
   type ProductionMaterials,
+  type StoredEngraving,
 } from '../../work-orders/application/work-order.repository';
+import { presignStoredEngraving } from '../../work-orders/application/work-order-engraving';
 import {
   FinalQcEvidenceUseCase,
   type StoredQcEvidence,
@@ -46,6 +55,12 @@ import {
   type ScrapFinalQcInput,
 } from './final-qc.repository';
 
+/** FP/SW rings must report the engraving (MF02-S09, BR21). */
+const ENGRAVING_REQUIRED: FinalQcErrorCode = 'FINAL_QC_ENGRAVING_REQUIRED';
+/** NONE rings and claim QC have no engraving to report. */
+const ENGRAVING_NOT_APPLICABLE: FinalQcErrorCode =
+  'FINAL_QC_ENGRAVING_NOT_APPLICABLE';
+
 function hasEntries(value: unknown) {
   return Array.isArray(value) && value.length > 0;
 }
@@ -59,9 +74,11 @@ export class FinalQcUseCases {
     @Inject(PRODUCTION_MATERIALS)
     private readonly materials: ProductionMaterials,
     private readonly photos: FinalQcEvidenceUseCase,
+    @Inject(ENGRAVING_ASSET_PORT)
+    private readonly engraving: EngravingAssetPort,
   ) {}
 
-  queue({
+  async queue({
     orderId,
     page,
     limit,
@@ -78,7 +95,24 @@ export class FinalQcUseCases {
     ) {
       throw new BadRequestException('Invalid Final QC queue filters');
     }
-    return this.repository.queue(orderId, page, limit, status);
+    const result = await this.repository.queue(orderId, page, limit, status);
+    return {
+      ...result,
+      items: await Promise.all(result.items.map((item) => this.signed(item))),
+    };
+  }
+
+  /** Swaps the stored SVG key for a short-lived URL (never logged); NONE rings have none. */
+  private async signed<T extends { engraving?: StoredEngraving }>(
+    record: T,
+  ): Promise<Omit<T, 'engraving'> & { engraving?: ProductionEngraving }> {
+    const { engraving, ...rest } = record;
+    return engraving
+      ? {
+          ...rest,
+          engraving: await presignStoredEngraving(engraving, this.engraving),
+        }
+      : rest;
   }
 
   async createEvidenceUploads(
@@ -105,6 +139,9 @@ export class FinalQcUseCases {
     if (!isUUID(request.attemptId))
       throw new BadRequestException('Invalid Final QC attempt');
     const rows = await this.repository.listQcResults(request.attemptId);
+    const engraving = await this.repository.findEngravingEvidence(
+      request.attemptId,
+    );
     return {
       results: await Promise.all(
         rows.map(async ({ evidence, reviewerId: _reviewerId, ...row }) => ({
@@ -112,6 +149,7 @@ export class FinalQcUseCases {
           evidence: await this.photos.view(evidence),
         })),
       ),
+      ...(await this.signed(engraving)),
     };
   }
 
@@ -138,12 +176,14 @@ export class FinalQcUseCases {
       throw new BadRequestException('Invalid Final QC attempt or result');
     }
     const note = notes?.trim();
+    // `engraving` counts when given; whether it must be given depends on the ring (below).
     const marks = [
       checklist?.design,
       checklist?.gemstone,
       checklist?.size,
       checklist?.finishing,
       checklist?.safety,
+      ...(checklist?.engraving === undefined ? [] : [checklist.engraving]),
     ];
     if (
       marks.some((value) => typeof value !== 'boolean') ||
@@ -154,6 +194,16 @@ export class FinalQcUseCases {
         'Final QC result must match the completed checklist',
       );
     }
+    const answers: FinalQcChecklist = {
+      design: checklist.design,
+      gemstone: checklist.gemstone,
+      size: checklist.size,
+      finishing: checklist.finishing,
+      safety: checklist.safety,
+      ...(checklist.engraving !== undefined && {
+        engraving: checklist.engraving,
+      }),
+    };
     if (
       result === 'FAIL' &&
       (!note ||
@@ -170,6 +220,8 @@ export class FinalQcUseCases {
         throw new BadRequestException(
           'Claim, request and Work Order identifiers are required',
         );
+      if (answers.engraving !== undefined)
+        throw new BadRequestException(ENGRAVING_NOT_APPLICABLE);
       const target = await this.repository.claimTarget(attemptId, reviewerId);
       if (
         !target ||
@@ -233,7 +285,13 @@ export class FinalQcUseCases {
       return { qcResultId, result, orderStatus: 'COMPLETED' };
     }
     const target = await this.repository.findTarget(attemptId);
-    const order = await this.getLockedOrder(target, true);
+    const order = await this.getLockedOrder(target);
+    // F1/F5: each ring by its own type. FP/SW must answer `engraving`; NONE must not.
+    const engraved = await this.repository.findEngravingSource(target);
+    if (engraved && answers.engraving === undefined)
+      throw new BadRequestException(ENGRAVING_REQUIRED);
+    if (!engraved && answers.engraving !== undefined)
+      throw new BadRequestException(ENGRAVING_NOT_APPLICABLE);
     const orderedIds = [...evidenceIds].sort();
     let evidence: StoredQcEvidence[] | undefined;
     if (result === 'FAIL') {
@@ -264,7 +322,7 @@ export class FinalQcUseCases {
         workOrderId: workOrderId?.toLowerCase(),
         reviewerId,
         result,
-        checklist,
+        checklist: answers,
         notes: note || undefined,
         evidence,
       },
@@ -688,12 +746,15 @@ export class FinalQcUseCases {
     };
   }
 
-  private async getLockedOrder(target: FinalQcTarget, includeDelivery = false) {
+  /**
+   * Every Final QC action (record, photos, rework, remake, scrap) accepts NONE, FP and SW rings
+   * of a PICKUP or DELIVERY order; handover recovery keeps its own scope (F6).
+   */
+  private async getLockedOrder(target: FinalQcTarget) {
     const order = await this.orders.getContext(target.orderId);
     if (
-      ((!order.allNone ||
-        (order.fulfillmentMode !== 'PICKUP' &&
-          !(includeDelivery && order.fulfillmentMode === 'DELIVERY'))) &&
+      (order.fulfillmentMode !== 'PICKUP' &&
+        order.fulfillmentMode !== 'DELIVERY' &&
         !(await this.repository.isHandoverRecoveryRing(target))) ||
       order.finalConfirmationId !== target.finalConfirmationId ||
       !order.items?.some(
@@ -703,7 +764,7 @@ export class FinalQcUseCases {
       )
     ) {
       throw new ConflictException(
-        'Final QC target does not match a confirmed All-NONE order for this action',
+        'Final QC target does not match the confirmed order for this action',
       );
     }
     return order;

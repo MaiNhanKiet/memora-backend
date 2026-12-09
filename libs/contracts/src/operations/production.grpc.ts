@@ -547,7 +547,31 @@ export interface FinalQcQueueItem {
     'AVAILABLE' | 'PENDING' | 'PLANNED' | 'REQUIRES_MATERIAL_DECISION';
   certifiedStones?: { sourceAllocationId: string; writtenOff: boolean }[];
   certifiedStoneDecisions?: CertifiedStoneDecision[];
+  /** FINGERPRINT / SOUNDWAVE rings only: the locked artwork with a short-lived signed SVG URL. */
+  engraving?: ProductionEngraving;
+  /** FINGERPRINT / SOUNDWAVE rings only, once the laser step of the current attempt succeeded. */
+  laserExecution?: FinalQcLaserExecution;
 }
+
+/** Laser run that completed the LASER_ENGRAVE step, with the limits locked in the package. */
+export interface FinalQcLaserExecution {
+  executionId: string;
+  result: string;
+  executedAt: string;
+  measuredDepthMm?: number;
+  depthMeasurementMethod?: string;
+  expectedDepthMm?: number;
+  depthToleranceMm?: number;
+  machineCode?: string;
+}
+
+/** Stable Final QC error codes carried in the gRPC status message. */
+export const FINAL_QC_ERROR_CODES = [
+  'FINAL_QC_ENGRAVING_REQUIRED',
+  'FINAL_QC_ENGRAVING_NOT_APPLICABLE',
+  'FINAL_QC_ENGRAVING_REMAKE_ONLY',
+] as const;
+export type FinalQcErrorCode = (typeof FINAL_QC_ERROR_CODES)[number];
 
 export interface ResolveScrapExceptionRequest {
   actor: VerifiedActor;
@@ -640,6 +664,8 @@ export interface FinalQcChecklist {
   size: boolean;
   finishing: boolean;
   safety: boolean;
+  /** Required for FINGERPRINT / SOUNDWAVE rings, rejected for NONE rings and claim QC. */
+  engraving?: boolean;
 }
 export interface RecordFinalQcRequest {
   actor: VerifiedActor;
@@ -735,6 +761,9 @@ export interface AttemptFinalQcResult {
 }
 export interface ListAttemptFinalQcResultsResponse {
   results: AttemptFinalQcResult[];
+  /** FINGERPRINT / SOUNDWAVE rings only: the locked artwork with a short-lived signed SVG URL. */
+  engraving?: ProductionEngraving;
+  laserExecution?: FinalQcLaserExecution;
 }
 
 export interface ProductionServiceHandler {
