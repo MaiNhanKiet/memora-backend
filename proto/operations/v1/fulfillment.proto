@@ -32,6 +32,8 @@ service PickupHandoverService {
   rpc ListPickupHandoverSessionsForStaff (ListPickupHandoverSessionsRequest) returns (ListPickupHandoverSessionsResponse);
   rpc ListUnclaimedCases (ListUnclaimedCasesRequest) returns (ListUnclaimedCasesResponse);
   rpc DecideUnclaimedCase (DecideUnclaimedCaseRequest) returns (UnclaimedCaseDecisionResponse);
+  rpc ReportPickupException (ReportPickupExceptionRequest) returns (PickupException);
+  rpc GetPickupException (GetPickupExceptionRequest) returns (PickupException);
 }
 
 message DeliveryChangeAddress {
@@ -673,6 +675,37 @@ message PickupHandoverSessionDetail {
 message HandoverRingVersion {
   string ring_item_id = 1;
   string ring_item_version_id = 2;
+}
+// MF03-PICKUP01: a ring found missing or damaged at the Store counter before handover.
+message ReportPickupExceptionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  string issue_code = 4;
+  repeated string ring_item_ids = 5;
+  string note = 6;
+  optional bytes evidence_bytes = 7;
+  optional string evidence_content_type = 8;
+}
+message GetPickupExceptionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string exception_id = 3;
+}
+message PickupException {
+  string exception_id = 1;
+  string order_id = 2;
+  string issue_code = 3;
+  repeated string ring_item_ids = 4;
+  string note = 5;
+  string status = 6;
+  string recovery_id = 7;
+  repeated string production_exception_ids = 8;
+  repeated string revoked_session_ids = 9;
+  string reported_by_user_id = 10;
+  string reported_at = 11;
+  bool has_evidence = 12;
+  optional string evidence_url = 13;
 }
 message ListPickupHandoverSessionsRequest {
   memora.common.v1.VerifiedActor actor = 1;

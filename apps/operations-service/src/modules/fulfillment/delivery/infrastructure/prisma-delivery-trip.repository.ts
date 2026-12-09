@@ -27,11 +27,11 @@ import {
 } from '../../../shared/object-storage/object-storage.port';
 import {
   activeHandoverRecovery,
-  HANDOVER_DAMAGE_EXCEPTION,
-  type HandoverRecoveryTarget,
+  openHandoverRecovery,
   requireDispatchUnblocked,
   requireHandoverUnblocked,
 } from '../../handover/infrastructure/handover-recovery-events';
+import { isEvidencePhoto } from '../../shared/evidence-photo/evidence-photo';
 import { evaluateRequeueEligibility } from '../application/delivery-trip-rules';
 import { bookableCapacity } from '../../shared/operational-settings/operational-settings';
 import { readOperationalSettings } from '../../shared/operational-settings/infrastructure/read-operational-settings';
@@ -783,17 +783,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
     if (!input.evidenceBytes?.length) return undefined;
     const file = Buffer.from(input.evidenceBytes);
     const contentType = input.evidenceContentType;
-    const valid =
-      (contentType === 'image/jpeg' &&
-        file.subarray(0, 3).equals(Buffer.from([255, 216, 255]))) ||
-      (contentType === 'image/png' &&
-        file
-          .subarray(0, 8)
-          .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) ||
-      (contentType === 'image/webp' &&
-        file.subarray(0, 4).toString() === 'RIFF' &&
-        file.subarray(8, 12).toString() === 'WEBP');
-    if (!valid || !contentType || file.length > 3 * 1024 * 1024)
+    if (!isEvidencePhoto(file, contentType))
       throw new BadRequestException(
         'Dispatch evidence must be a JPEG, PNG or WebP up to 3 MB',
       );
@@ -941,106 +931,23 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
     reportId: string,
     now: Date,
   ) {
-    const orderId = stop.delivery.order_id;
-    if (await activeHandoverRecovery(tx, orderId))
-      throw new ConflictException(
-        'There is already an open ring exception for this order',
-      );
-    const receipt = await tx.handover_records.findFirst({
-      where: { order_id: orderId, claim_id: null, handover_scope: 'ORDER' },
-      select: { id: true },
-    });
-    if (receipt)
-      throw new ConflictException('The sale handover is already complete');
-    const lock = await tx.design_locks.findFirst({
-      where: { order_id: orderId, status: 'ACTIVE' },
-      include: { design_lock_items: true },
-    });
-    if (!lock)
-      throw new ConflictException('The confirmed ring versions are missing');
-    const targets: HandoverRecoveryTarget[] = [];
-    for (const ringItemId of input.ringItemIds ?? []) {
-      const item = lock.design_lock_items.find(
-        (entry) => entry.ring_item_id === ringItemId,
-      );
-      if (!item)
-        throw new ConflictException(
-          'The ring does not belong to the confirmed order',
-        );
-      const qc = await tx.qc_results.findFirst({
-        where: {
-          ring_item_id: ringItemId,
-          claim_id: null,
-          qc_type: 'FINAL',
-          work_orders: {
-            order_id: orderId,
-            ring_item_id: ringItemId,
-            claim_id: null,
-            status: 'COMPLETED',
-            production_packages: {
-              design_lock_id: lock.id,
-              ring_item_version_id: item.ring_item_version_id,
-              status: 'CURRENT',
-            },
-          },
-        },
-        orderBy: [{ inspected_at: 'desc' }, { id: 'desc' }],
-        select: {
-          id: true,
-          result: true,
-          disposition: true,
-          work_order_id: true,
-          production_attempt_id: true,
-        },
-      });
-      if (!qc?.work_order_id || qc.result !== 'PASS' || qc.disposition !== null)
-        throw new ConflictException(
-          'The ring does not have a current passed Final QC',
-        );
-      const exception = await tx.production_exceptions.create({
-        data: {
-          exception_type: HANDOVER_DAMAGE_EXCEPTION,
-          work_order_id: qc.work_order_id,
-          production_attempt_id: qc.production_attempt_id,
-          requested_by_user_id: input.actorId,
-          reason: input.note ?? '',
-        },
-        select: { id: true },
-      });
-      targets.push({
-        exceptionId: exception.id,
-        ringItemId,
-        ringItemVersionId: item.ring_item_version_id,
-        priorQcId: qc.id,
-      });
-    }
-    const event = await tx.fulfillment_events.create({
-      data: {
-        order_id: orderId,
-        delivery_id: stop.delivery_id,
-        event_type: HANDOVER_DAMAGE_EXCEPTION,
-        dedupe_key: 'handover-damage:' + reportId,
-        created_at: now,
-        payload_json: {
-          targets: targets.map((target) => ({ ...target })),
-          tripId: stop.trip_id,
+    const { recoveryId, productionExceptionIds } = await openHandoverRecovery(
+      tx,
+      {
+        orderId: stop.delivery.order_id,
+        actorId: input.actorId,
+        note: input.note ?? '',
+        ringItemIds: input.ringItemIds ?? [],
+        reportId,
+        now,
+        scope: {
+          source: 'DISPATCH',
           deliveryId: stop.delivery_id,
-          finalConfirmationId: lock.final_confirmation_id,
+          tripId: stop.trip_id,
         },
       },
-    });
-    await tx.handover_sessions.updateMany({
-      where: {
-        order_id: orderId,
-        claim_id: null,
-        status: { in: ['CREATED', 'VERIFIED'] },
-      },
-      data: { status: 'CANCELLED' },
-    });
-    return {
-      recoveryId: event.id,
-      productionExceptionIds: targets.map((target) => target.exceptionId),
-    };
+    );
+    return { recoveryId, productionExceptionIds };
   }
 
   async actAsShipper(input: ActAsShipper) {

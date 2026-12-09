@@ -10,7 +10,10 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
 import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
 import { AllowGuest } from '@app/common';
@@ -33,6 +36,8 @@ import {
   ApiReadPickupSessionForStaff,
   ApiReadPickupStatus,
   ApiVerifyPickup,
+  ApiReportPickupException,
+  ApiReadPickupException,
 } from '../docs/pickup-handover.swagger';
 import {
   CompletePickupDto,
@@ -42,6 +47,7 @@ import {
   ReissueDeliveryQrDto,
   PickupSessionScopeQueryDto,
   VerifyPickupRecipientDto,
+  ReportPickupExceptionDto,
 } from '../dto/pickup-handover.dto';
 
 @ApiTags('fulfillment-pickup')
@@ -208,6 +214,48 @@ export class PickupHandoverController {
     return this.client.getPickupHandoverStatus({
       actor: toActorFromUserOrGuest(user, guest),
       orderId,
+    });
+  }
+
+  @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
+  @Post('admin/orders/:orderId/pickup-exceptions')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 3 * 1024 * 1024, files: 1 },
+    }),
+  )
+  @ApiReportPickupException()
+  reportPickupException(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() body: ReportPickupExceptionDto,
+    @UploadedFile() file?: { buffer: Buffer; mimetype: string },
+  ) {
+    return this.client.reportPickupException({
+      actor: toVerifiedActor(user),
+      orderId,
+      requestId: body.requestId,
+      issueCode: body.issueCode,
+      ringItemIds: body.ringItemIds,
+      note: body.note,
+      evidenceBytes: file?.buffer,
+      evidenceContentType: file?.mimetype,
+    });
+  }
+
+  @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
+  @Get('admin/orders/:orderId/pickup-exceptions/:exceptionId')
+  @Header('Cache-Control', 'no-store')
+  @ApiReadPickupException()
+  getPickupException(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('exceptionId', ParseUUIDPipe) exceptionId: string,
+  ) {
+    return this.client.getPickupException({
+      actor: toVerifiedActor(user),
+      orderId,
+      exceptionId,
     });
   }
 }

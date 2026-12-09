@@ -17,7 +17,10 @@ import {
   IsUUID,
   Matches,
   MaxLength,
+  MinLength,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { PICKUP_EXCEPTION_STATUSES, PICKUP_RING_ISSUES } from '@app/contracts';
 
 export class CreatePickupSessionDto {
   @ApiPropertyOptional({ format: 'uuid' })
@@ -303,4 +306,100 @@ export class ReissueDeliveryQrResultDto {
   sessionId!: string;
   @ApiProperty({ format: 'date-time' })
   expiresAt!: string;
+}
+
+/** JSON or multipart/form-data (with an optional `file` evidence photo). */
+export class ReportPickupExceptionDto {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'Retry key: the same requestId with the same data returns the same exception',
+  })
+  @IsUUID()
+  requestId!: string;
+
+  @ApiProperty({ enum: PICKUP_RING_ISSUES })
+  @IsIn(PICKUP_RING_ISSUES)
+  issueCode!: (typeof PICKUP_RING_ISSUES)[number];
+
+  @ApiProperty({
+    type: 'array',
+    minItems: 1,
+    maxItems: 2,
+    items: { type: 'string', format: 'uuid' },
+    description:
+      'The confirmed ring items of the order that are missing or damaged',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? [value] : value,
+  )
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(2)
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  ringItemIds!: string[];
+
+  @ApiProperty({ minLength: 1, maxLength: 1000 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1000)
+  note!: string;
+}
+
+export class PickupExceptionDto {
+  @ApiProperty({ format: 'uuid' })
+  exceptionId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  @ApiProperty({ enum: PICKUP_RING_ISSUES })
+  issueCode!: string;
+
+  @ApiProperty({ type: [String] })
+  ringItemIds!: string[];
+
+  @ApiProperty()
+  note!: string;
+
+  @ApiProperty({
+    enum: PICKUP_EXCEPTION_STATUSES,
+    description:
+      'RECOVERY_IN_PROGRESS while Final QC recovery is open; RECOVERED once the order is back to READY_FOR_HANDOVER',
+  })
+  status!: string;
+
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Handover recovery the Manager decides in Final QC',
+  })
+  recoveryId!: string;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      'HANDOVER_DAMAGE_EXCEPTION production exceptions, one per ring',
+  })
+  productionExceptionIds!: string[];
+
+  @ApiProperty({
+    type: [String],
+    description: 'Pickup sessions (and their QR) the report cancelled',
+  })
+  revokedSessionIds!: string[];
+
+  @ApiProperty({ format: 'uuid' })
+  reportedByUserId!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  reportedAt!: string;
+
+  @ApiProperty()
+  hasEvidence!: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Signed evidence photo URL, valid 5 minutes (read route only)',
+  })
+  evidenceUrl?: string;
 }
