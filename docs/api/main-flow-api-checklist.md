@@ -1203,6 +1203,12 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 
 ## Còn thiếu hoặc chờ nghiệm thu (09/12, sau release `main@84235d6`)
 
+**Lỗi luồng chính đang sửa (09/12):**
+
+- **Đơn có nhẫn FP/SW không ghi được Final QC.** Operations `getLockedOrder` chỉ nhận đơn All-NONE, nên đơn FP/SW không lên `READY_FOR_HANDOVER` và không bàn giao được. Bước nhận tại Store và hoàn tất đơn đã mở cho FP/SW từ ngày 05–06/12, nhưng bỏ sót Final QC.
+  - Hướng sửa đã chốt: thêm mục kiểm `engraving`; lỗi khắc thì chỉ làm mới, khắc lại từ artwork đã khoá; cho phép huỷ nhẫn FP/SW; mở đường FAIL cho cả đơn giao hàng; đơn có cả nhẫn NONE lẫn FP/SW thì xét từng nhẫn.
+  - Kế hoạch: `docs/plans/active/final-qc-fp-sw.md`.
+
 **Chưa có API** (các dòng ❌ trong bảng theo bước):
 
 - Không còn. MF03-BR36 (ảnh nhận diện AR) đã có trên `dev` ngày 09/12: BE tự sinh ảnh từ artwork đã khoá của nhẫn bằng worker 1.1.0. Kế hoạch ở `docs/plans/active/personalization-ar-scannability.md`; chưa release và chưa bật.
@@ -1268,6 +1274,15 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - **Bộ sưu tập Nocturne, Lumière** (R48, R49): chờ Product gán biến thể qua `PATCH /admin/catalog/variants/:variantId`.
 - **Dữ liệu nghiệm thu Customer Mobile**: kế hoạch ở `docs/plans/active/mobile-acceptance-fixtures.md`, tạo ngay trước buổi nghiệm thu.
 - **Dữ liệu sản xuất** (PRODU): chưa có laser profile, route, kỹ năng thợ trên server; Manager nhập qua các API PRODU trước khi lập lệnh.
+- **Dữ liệu mẫu cho FE** (09/12, `server-scripts/fe-display-seed/`, có `rollback.sql`):
+  - Sản xuất: 12 laser profile `SEED_*`, 10 tuyến `SEED_STD`/`SEED_ENGRAVE`, 6 kỹ năng thợ.
+  - Catalog: Aurelia có đá tương thích; thêm giá `PLAN_POLISHING_3Y`; gán bộ sưu tập Nocturne và Lumière.
+  - Đơn mẫu: 5 đơn của khách `c***@memora.vn`, gồm A (đang sản xuất), E (chờ QC), B (chờ nhận tại Store), C (chuyến giao hôm nay), D (đã bàn giao, thẻ Memory ACTIVE, có claim).
+  - Lưu ý:
+    - File ảnh và PDF của dữ liệu mẫu không có trên storage.
+    - Không chọn tuyến, profile hay kỹ năng `SEED_` khi lập lệnh cho đơn thật.
+    - Phải xoá dữ liệu mẫu trước khi nhận khách thật.
+- **Chủ đơn cũ đã sửa** (09/12, `server-scripts/owner-identity-fix/`): 79 dòng của 28 đơn cũ đang lưu user id được đổi sang customer identity id, nên khách thấy lại đơn của mình. Lỗi này có từ trước commit `41ea5d9`.
 - **Tồn kho**: server đang dùng lô mẫu `[SEED-SAMPLE]` (20 phôi mỗi biến thể, 100 viên mỗi tùy chọn đá thiếu); cần thay bằng số thật. Từ `main@7054628` thiếu lô thì đơn không được Lock, nên số tồn phải đúng trước khi nhận đơn thật. Script rollback ở `server-scripts/stock-seed/`.
 - **Đá và gói trên catalog** (FE CAT-DATA-01): Aurelia chưa gán đá tương thích; `POLISHING_3Y` của Bar / Yellow Gold 18K chưa có giá.
 - **Email Manager**: `operations.env` trên server đã có dòng `OPERATIONS_PICKUP_MANAGER_EMAIL=` (09/12) nhưng còn trống. Khi trống, email case đơn không đến nhận ngày 30 và email chuyển cấp SLA cho Manager không được gửi. Cần điền hộp thư Manager.
