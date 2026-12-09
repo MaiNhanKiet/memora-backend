@@ -11,6 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiConflictResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { RetryProductionLockResponseDto } from '../dto/admin-order-payment-attention.response.dto';
 import { AdminPickupFollowUpService } from '../services/admin-pickup-follow-up.service';
 import { RequirePermissions, Roles } from '@app/auth';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
@@ -244,6 +245,30 @@ export class AdminOrdersController {
       orderId,
       requestId,
       ...body,
+    });
+  }
+
+  @Roles('MANAGER')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @Post(':orderId/production-lock/retry')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Retry creating the Production Lock now',
+    description:
+      'Re-runs the Production Lock authorization for a paid or confirmed order (for example after STOCK_UNAVAILABLE or PRODUCTION_LOCK_RETRY_EXHAUSTED). Idempotent when the order is already locked.',
+  })
+  @ApiSuccessResponse({ type: RetryProductionLockResponseDto, status: 200 })
+  @ApiConflictResponse({
+    description:
+      'PRODUCTION_LOCK_NOT_APPLICABLE (order is not waiting for a lock) or PRODUCTION_LOCK_RETRY_IN_PROGRESS',
+  })
+  retryProductionLock(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return this.orderingClient.retryProductionLock({
+      actor: toVerifiedActor(user),
+      orderId,
     });
   }
 

@@ -38,6 +38,7 @@ import type {
   RequestOrderCancellationRequest,
   CancelUnclaimedOrderRequest,
   DecideOrderCancellationRequest,
+  RetryProductionLockRequest,
   GetOrderCancellationRequest,
   RecordStoreCashPaymentRequest,
   CompleteOrderAfterHandoverRequest,
@@ -109,6 +110,7 @@ import type {
   UpdateOrderStatusResponse,
 } from '@app/contracts';
 import { RecordStoreCashPaymentUseCase } from '../application/store-cash-payment.use-cases';
+import { OrderPaymentActionsUseCases } from '../application/order-payment-actions.use-cases';
 import { ProductionAuthorizationUseCases } from '../application/production-authorization.use-cases';
 import { CreateRingItemVersionFromCurrentUseCase } from '../application/create-ring-item-version-from-current.use-case';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
@@ -196,6 +198,7 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly getOrderPersonalizationContextUseCase: GetOrderPersonalizationContextUseCase,
     private readonly cancelOrderUseCase: CancelOrderUseCase,
     private readonly cancellation: OrderCancellationUseCases,
+    private readonly paymentActions: OrderPaymentActionsUseCases,
     private readonly storeCash: RecordStoreCashPaymentUseCase,
     private readonly createFinalQuoteUseCase: CreateFinalQuoteUseCase,
     private readonly updateFinalQuoteUseCase: UpdateFinalQuoteUseCase,
@@ -402,6 +405,12 @@ export class OrderingGrpcController implements OrderingServiceHandler {
   @GrpcMethod('OrderingService', 'DecideOrderCancellation')
   decideOrderCancellation(request: DecideOrderCancellationRequest) {
     return this.cancellation.decide(request);
+  }
+
+  @GrpcMethod('OrderingService', 'RetryProductionLock')
+  retryProductionLock(request: RetryProductionLockRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.paymentActions.retryProductionLock(request.orderId);
   }
 
   @GrpcMethod('OrderingService', 'CancelUnclaimedOrder')

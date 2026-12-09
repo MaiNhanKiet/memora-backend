@@ -3,15 +3,26 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import type { WorkOrderStartProof, ProductionOrderRing } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import {
   CertifiedStoneReservationRequired,
   MilestoneEligibilityChanged,
+  ProductionLockNotApplicable,
+  ProductionLockRetryInProgress,
   type AuthorizationCandidate,
+  type LockRetryClaim,
+  type LockStockShortage,
   type ProductionAuthorizationRepository,
 } from '../application/production-authorization.repository';
+import {
+  ringShortages,
+  stockQueryIds,
+  type RingStockNeed,
+} from '../../../shared/sellable-stock/domain/sellable-stock';
+import { findSellableStock } from '../../../shared/sellable-stock/infrastructure/find-sellable-stock';
 import { resolveOrderNextPayment } from '../application/ordering-state';
 import { readP1PaymentTiming } from '../domain/p1-payment-time';
 import {
@@ -26,6 +37,8 @@ const AUTHORIZED_STATUSES = [
   'READY_FOR_HANDOVER',
   'COMPLETED',
 ];
+/** Orders that already hold a Production Lock and so claim stock before allocation (L1). */
+const LOCKED_DEMAND_STATUSES = ['PRODUCTION_AUTHORIZED', 'IN_PRODUCTION'];
 const RING_INCLUDE = {
   orderBy: { item_no: 'asc' as const },
   include: {
@@ -72,6 +85,61 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
       const candidate = await this.readContext(tx, orderId);
       await this.requireReservation(tx, candidate);
       return { ...candidate, paymentActionClaimId: claimId };
+    });
+  }
+
+  async findLockStockShortages(
+    orderId: string,
+    candidate: AuthorizationCandidate,
+  ): Promise<LockStockShortage[]> {
+    if (AUTHORIZED_STATUSES.includes(candidate.status)) return [];
+    const needs: RingStockNeed[] = candidate.items.map((item) => ({
+      templateVariantId: item.templateVariantId,
+      ordinaryGemstoneOptionIds: (item.gemstones ?? []).flatMap((gem) =>
+        gem.certifiedGemstoneId ? [] : [gem.gemstoneOptionId],
+      ),
+    }));
+    const stock = await findSellableStock(this.prisma, stockQueryIds(needs), {
+      demandOrderStatuses: LOCKED_DEMAND_STATUSES,
+      excludeOrderId: orderId,
+    });
+    return ringShortages(stock, needs).flatMap((item) => (item ? [item] : []));
+  }
+
+  claimLockRetry(orderId: string): Promise<LockRetryClaim> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrder(tx, orderId);
+      const order = await tx.orders.findUnique({ where: { id: orderId } });
+      if (!order) throw new NotFoundException('Order not found');
+      if (AUTHORIZED_STATUSES.includes(order.status)) {
+        return { kind: 'LOCKED', status: order.status };
+      }
+      if (order.status === 'AWAITING_FINAL_CONFIRMATION') {
+        const context = await this.readContext(tx, orderId).catch(
+          (error: unknown) => {
+            if (error instanceof ConflictException)
+              throw new ProductionLockNotApplicable();
+            throw error;
+          },
+        );
+        return {
+          kind: 'CONFIRMATION',
+          status: order.status,
+          confirmationId: context.finalConfirmationId,
+        };
+      }
+      if (order.status !== 'AWAITING_P1' && order.status !== 'AWAITING_P2')
+        throw new ProductionLockNotApplicable();
+      if (order.payment_action_claim_id)
+        throw new ProductionLockRetryInProgress();
+      const claimId = randomUUID();
+      await tx.orders.update({
+        where: { id: orderId },
+        data: { payment_action_claim_id: claimId },
+      });
+      if (!(await this.isPaidMilestone(tx, orderId, claimId)))
+        throw new ProductionLockNotApplicable();
+      return { kind: 'MILESTONE', status: order.status, claimId };
     });
   }
 

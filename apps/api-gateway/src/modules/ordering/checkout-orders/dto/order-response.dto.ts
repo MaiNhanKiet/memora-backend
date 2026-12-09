@@ -179,7 +179,7 @@ export class AdminOrderDetailsResponseDto {
   @ApiPropertyOptional({ type: OrderCancellationSummaryDto })
   cancellationRequest?: OrderCancellationSummaryDto;
   @ApiPropertyOptional({
-    enum: ['CERTIFIED_GEMSTONE_RESERVATION_REQUIRED'],
+    enum: ['CERTIFIED_GEMSTONE_RESERVATION_REQUIRED', 'STOCK_UNAVAILABLE'],
     description:
       'P1 is fully paid and staff must resolve the certified gemstone reservation.',
   })

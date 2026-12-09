@@ -13,10 +13,20 @@ import { payosLookupEvidence } from './payos-payment-evidence';
 import {
   CertifiedStoneReservationRequired,
   MilestoneEligibilityChanged,
+  StockUnavailableForLock,
 } from './production-authorization.repository';
 import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 
 const RETRY_DELAYS_MS = [30_000, 120_000, 300_000];
+/**
+ * Stock-short orders retry every 30 minutes for 7 days (L4). No column holds the first
+ * failure time, so `retryCount` doubles as the counter: values from STOCK_RETRY_BASE up are
+ * stock attempts (BASE + n), far above the transient RETRY_DELAYS_MS indexes.
+ */
+const STOCK_RETRY_BASE = 1000;
+const STOCK_RETRY_INTERVAL_MS = 30 * 60_000;
+const STOCK_RETRY_MAX_ATTEMPTS =
+  (7 * 24 * 60 * 60_000) / STOCK_RETRY_INTERVAL_MS;
 
 @Injectable()
 export class OrderPaymentActionsUseCases {
@@ -96,6 +106,16 @@ export class OrderPaymentActionsUseCases {
         });
         return;
       }
+      // A transient failure inside the stock window keeps the 30-minute schedule.
+      if (
+        error instanceof StockUnavailableForLock ||
+        (action.retryCount >= STOCK_RETRY_BASE &&
+          !(error instanceof ConflictException))
+      ) {
+        this.logFailure(action, error);
+        await this.rescheduleStockRetry(action);
+        return;
+      }
       this.logFailure(action, error);
       const runAt =
         error instanceof ConflictException
@@ -109,6 +129,54 @@ export class OrderPaymentActionsUseCases {
       return;
     }
     await this.actions.finish(action);
+  }
+
+  private rescheduleStockRetry(action: OrderPaymentAction): Promise<void> {
+    const previous =
+      action.retryCount >= STOCK_RETRY_BASE
+        ? action.retryCount - STOCK_RETRY_BASE
+        : 0;
+    const attempts = previous + 1;
+    return this.actions.finish(action, {
+      runAt:
+        attempts <= STOCK_RETRY_MAX_ATTEMPTS
+          ? new Date(Date.now() + STOCK_RETRY_INTERVAL_MS)
+          : undefined,
+      reason: 'STOCK_UNAVAILABLE',
+      retryCount: STOCK_RETRY_BASE + attempts,
+    });
+  }
+
+  /**
+   * Manager retry (L4): runs the same authorization as the paid-milestone action right now.
+   * A still-short order starts a fresh 7-day window from this attempt.
+   */
+  async retryProductionLock(orderId: string) {
+    const claim = await this.production.claimLockRetry(orderId);
+    if (claim.kind === 'CONFIRMATION') {
+      await this.production.afterConfirmation(
+        orderId,
+        claim.confirmationId,
+        claim.status,
+      );
+    } else if (claim.kind === 'MILESTONE') {
+      await this.authorizeAfterPayment({
+        orderId,
+        claimId: claim.claimId,
+        status: claim.status,
+        retryCount: 0,
+      });
+    }
+    const { status } = await this.production.getContext(orderId);
+    const stockShortages = await this.production.currentStockShortages(orderId);
+    return {
+      orderId,
+      status,
+      ...(stockShortages.length && {
+        attentionReason: 'STOCK_UNAVAILABLE' as const,
+        stockShortages,
+      }),
+    };
   }
 
   private nextRetryAt(action: OrderPaymentAction): Date | undefined {
