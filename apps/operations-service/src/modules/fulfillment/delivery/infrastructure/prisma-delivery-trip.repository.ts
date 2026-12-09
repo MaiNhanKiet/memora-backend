@@ -40,6 +40,7 @@ import {
   reachesFailedAttemptLimit,
 } from '../../shared/delivery-attempts/delivery-attempts';
 import { readFailedAttempts } from '../../shared/delivery-attempts/infrastructure/read-failed-attempts';
+import { BookingClockRecorder } from '../../shared/booking-clock/infrastructure/booking-clock.recorder';
 import {
   loadIncidentScope,
   loadRequeueEvidence,
@@ -142,6 +143,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
     @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
     private readonly qr: DeliveryQrSigner,
     @Inject(OBJECT_STORAGE_PORT) private readonly storage: ObjectStoragePort,
+    private readonly clock: BookingClockRecorder,
   ) {}
 
   async list(from: Date, to: Date, shipperId?: string) {
@@ -713,6 +715,13 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
             },
             data: { status: 'CANCELLED' },
           });
+          // B11: the switch to Store pickup ends the 30-day clock.
+          await this.clock.record(
+            tx,
+            reference.order_id,
+            { type: 'END', reason: 'SWITCHED_TO_PICKUP' },
+            now,
+          );
           await tx.fulfillment_events.createMany({
             data: ['DELIVERY_PICKUP_PENDING', 'DELIVERY_PICKUP_READY'].map(
               (eventType) => ({

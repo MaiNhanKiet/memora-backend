@@ -22,6 +22,13 @@ export const NOTIFICATION_TYPES = [
   'DELIVERY_REMINDER_D3',
   'DELIVERY_REMINDER_D1',
   'DELIVERY_FAILED',
+  // B2: hold reminder 12 hours before the unpaid booking is released.
+  'DELIVERY_HOLD_REMINDER',
+  // B5: the Store removed the booking; the customer chooses a new date for free.
+  'DELIVERY_STORE_UNSCHEDULED',
+  // B11: a home delivery without a valid booking for 30 days (one order, or the first-run summary).
+  'DELIVERY_UNBOOKED_MANAGER_REVIEW',
+  'DELIVERY_UNBOOKED_MANAGER_SUMMARY',
   'CLAIM_SERVICE_READY',
   'CLAIM_PICKUP_REMINDER',
   'CLAIM_PICKUP_MANAGER_REVIEW',

@@ -33,6 +33,7 @@ import {
   requireDispatchUnblocked,
   requireHandoverUnblocked,
 } from '../../handover/infrastructure/handover-recovery-events';
+import { BookingClockRecorder } from '../../shared/booking-clock/infrastructure/booking-clock.recorder';
 
 /** B10: the event of a redelivery decision that sent the order to Store pickup instead. */
 const REDELIVERY_PICKUP_FALLBACK = 'REDELIVERY_PICKUP_FALLBACK';
@@ -91,7 +92,10 @@ function mapSession(
 
 @Injectable()
 export class PrismaDeliveryHandoverRepository implements DeliveryHandoverRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly clock: BookingClockRecorder,
+  ) {}
 
   async findBySession(sessionId: string) {
     return mapSession(
@@ -386,6 +390,13 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
         where: { id: current.appointmentId },
         data: { status: 'COMPLETED' },
       });
+      // B11: the handover ends the 30-day clock.
+      await this.clock.record(
+        tx,
+        current.orderId,
+        { type: 'END', reason: 'HANDED_OVER' },
+        now,
+      );
       await tx.deliveries.update({
         where: { id: current.deliveryId },
         data: {
@@ -791,6 +802,13 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
       where: { order_id: orderId, mode: 'DELIVERY', status: 'SCHEDULED' },
       data: { status: 'CANCELLED' },
     });
+    // B11: the switch to Store pickup ends the 30-day clock.
+    await this.clock.record(
+      tx,
+      orderId,
+      { type: 'END', reason: 'SWITCHED_TO_PICKUP' },
+      now,
+    );
     await tx.fulfillment_events.createMany({
       data: ['DELIVERY_PICKUP_PENDING', 'DELIVERY_PICKUP_READY'].map(
         (eventType) => ({

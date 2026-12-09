@@ -15,7 +15,10 @@ export interface ScheduleDeliveryAppointment {
   readonly orderId: string;
   readonly customerIdentityId: string;
   readonly date: string;
-  readonly deadline: Date;
+  /** Booking cutoff of `date` (15:00 D-1): the booking and a change must happen before it. */
+  readonly bookingCutoff: Date;
+  /** HH:mm of the booking cutoff, to compute the cutoff of the booking being replaced. */
+  readonly cutoffTime: string;
   readonly expectedAppointmentId?: string;
   /** An open redelivery id or "none"; checked under the order lock. */
   readonly expectedRedeliveryId?: string;
