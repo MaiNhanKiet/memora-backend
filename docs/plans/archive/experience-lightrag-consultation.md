@@ -30,7 +30,7 @@
   - `docs/architecture/memora-backend-4-service.md` (Experience `platform`, D16 Qdrant).
   - `db/MEMORA_BM04_PostgreSQL_74_tables.sql` and `apps/experience-service/prisma/schema.prisma`:
     `lightrag_knowledge_documents`, `ai_conversations`, `ai_messages` already exist.
-  - `docs/plans/active/iam-guest-access.md` (`@AllowGuest`, `GUEST_SESSION` / `VERIFIED_GUEST`).
+  - `docs/plans/archive/iam-guest-access.md` (`@AllowGuest`, `GUEST_SESSION` / `VERIFIED_GUEST`).
   - Old prototype `bioring-be/python-services/rag_engine` (rules-first intent, templates,
     backend-supplied product candidates): ideas reused, code not copied.
 - **Not found (NEEDS_REVIEW):**

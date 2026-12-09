@@ -10,6 +10,7 @@ import {
   GetOrderTimelineUseCase,
   ListAdminOrdersUseCase,
 } from './order-query.use-cases';
+import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 import { ORDERING_REPOSITORY } from './ordering.repository';
 import { UpdateCurrentRingItemVersionUseCase } from './ring-item.use-cases';
 import { computeRingItemVersionRevision } from './ring-item-version-revision';
@@ -49,6 +50,10 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
         CancelOrderUseCase,
         UpdateCurrentRingItemVersionUseCase,
         { provide: ORDERING_REPOSITORY, useValue: mockRepository },
+        {
+          provide: ProductionAuthorizationUseCases,
+          useValue: { currentStockShortages: jest.fn().mockResolvedValue([]) },
+        },
       ],
     }).compile();
 

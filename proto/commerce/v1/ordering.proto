@@ -60,6 +60,7 @@ service OrderingService {
   rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
   rpc RequestOrderCancellation (RequestOrderCancellationRequest) returns (OrderCancellationSummary);
   rpc DecideOrderCancellation (DecideOrderCancellationRequest) returns (OrderCancellationSummary);
+  rpc RetryProductionLock (RetryProductionLockRequest) returns (RetryProductionLockResponse);
   rpc GetOrderCancellation (GetOrderCancellationRequest) returns (OrderCancellationDetail);
   rpc RecordStoreCashPayment (RecordStoreCashPaymentRequest) returns (StoreCashPaymentResponse);
   rpc CreateFinalQuote (CreateFinalQuoteRequest) returns (FullQuoteDetail);
@@ -551,6 +552,13 @@ message GetAdminOrderDetailsResponse {
   optional string attention_reason = 18;
   repeated string payment_attention_transaction_ids = 19;
   optional OrderCancellationSummary cancellation_request = 20;
+  repeated StockShortage stock_shortages = 21;
+}
+
+// Ring blank or ordinary gemstone options too short to create the Production Lock.
+message StockShortage {
+  optional string template_variant_id = 1;
+  repeated string gemstone_option_ids = 2;
 }
 
 message UpdateOrderStatusRequest {
@@ -1230,6 +1238,16 @@ message DecideOrderCancellationRequest {
   string reason = 5;
   optional double approved_cost = 6;
   optional string cost_evidence = 7;
+}
+message RetryProductionLockRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+message RetryProductionLockResponse {
+  string order_id = 1;
+  string status = 2;
+  optional string attention_reason = 3;
+  repeated StockShortage stock_shortages = 4;
 }
 message CancelUnclaimedOrderRequest {
   memora.common.v1.VerifiedActor actor = 1;

@@ -15,6 +15,7 @@ import type {
   CancelOrderRequest,
   RequestOrderCancellationRequest,
   DecideOrderCancellationRequest,
+  RetryProductionLockRequest,
   GetOrderCancellationRequest,
   RecordStoreCashPaymentRequest,
   CancelOrderResponse,
@@ -222,6 +223,12 @@ export class OrderingGrpcClient
   decideOrderCancellation(request: DecideOrderCancellationRequest) {
     return this.unary((metadata) =>
       this.orderingService.decideOrderCancellation(request, metadata),
+    );
+  }
+
+  retryProductionLock(request: RetryProductionLockRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.retryProductionLock(request, metadata),
     );
   }
 

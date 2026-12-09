@@ -1,6 +1,6 @@
 # IAM Admin APIs
 
-Decisions locked on 2026-10-19. IAM-ADM-01 to IAM-ADM-14 are implemented and **COMPLETED** (tested and accepted according to project-owner confirmation on 2026-10-22). This update synchronizes documentation status only; no new test run or test artifacts are added here. Historical test evidence: `docs/plans/active/iam-admin-api.md`.
+Decisions locked on 2026-10-19. IAM-ADM-01 to IAM-ADM-14 are implemented and **COMPLETED** (tested and accepted according to project-owner confirmation on 2026-10-22). This update synchronizes documentation status only; no new test run or test artifacts are added here. Historical test evidence: `docs/plans/archive/iam-admin-api.md`.
 
 Owner: `iam-service` for rules and `iam` tables. HTTP owner: `api-gateway`. Main Flow: N/A (IAM admin extension, RBAC v1 approved 2026-10-15).
 

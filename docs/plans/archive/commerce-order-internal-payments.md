@@ -15,7 +15,7 @@
 | **Domain / Feature** | `ordering` / `commerce-order-internal-payments` |
 | **HTTP Owner** | `apps/api-gateway` (`src/modules/ordering/`) |
 | **Business / DB Owner** | `apps/commerce-service` (PostgreSQL schema `ordering`) |
-| **File Plan Path** | `docs/plans/active/commerce-order-internal-payments.md` |
+| **File Plan Path** | `docs/plans/archive/commerce-order-internal-payments.md` |
 | **Plan Status** | `APPROVED` |
 | **Commit Rule (Bắt buộc)** | **TUYỆT ĐỐI KHÔNG TỰ COMMIT**: Giữ nguyên working tree để người dùng tự kiểm tra và commit |
 | **APIs đề xuất** | `ORDER-017`, `ORDER-018`, `ORDER-021`, `ORDER-022`, `ORDER-023` (và tùy chọn `ORDER-024`, `ORDER-025`) |
@@ -171,7 +171,7 @@
 
 ## 6. Danh sách File dự kiến tạo / sửa đổi
 
-1. `docs/plans/active/commerce-order-internal-payments.md` (Tài liệu Plan này)
+1. `docs/plans/archive/commerce-order-internal-payments.md` (Tài liệu Plan này)
 2. `proto/commerce/v1/ordering.proto` (Thêm 5 RPCs: `ListOrderPayments`, `GetOrderPaymentById`, `GetPaymentReceipt`, `GetOrderInvoice`, `CreateRefundRequest`)
 3. `libs/contracts/src/commerce/ordering.grpc.ts` (Types & interfaces gRPC)
 4. `apps/commerce-service/src/repositories/ordering.repository.ts` (Queries bảng `payment_transactions`, `orders`, `quotes`)

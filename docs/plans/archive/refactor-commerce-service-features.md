@@ -22,7 +22,7 @@
 | Target Architecture | `src/modules/<domain>/<feature>/{presentation, application, infrastructure}` |
 | Reference Benchmark | `apps/operations-service/src/modules/personalization/` |
 | Quy tắc tuân thủ | `.agents/rules/13-business-service-structure.md`, `05-techlead-code-style.md`, `AGENTS.md` |
-| File Plan | `docs/plans/active/refactor-commerce-service-features.md` |
+| File Plan | `docs/plans/archive/refactor-commerce-service-features.md` |
 | Plan Status | `COMPLETED & VERIFIED` — Đã hoàn thành toàn bộ 5 đợt & vượt qua 100% tests |
 | Date Prepared | 2026-11-16 |
 

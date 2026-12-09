@@ -1,6 +1,6 @@
 # Checklist API theo main flow (MF01–MF04)
 
-Cập nhật 09/12/2026 (chiều). Đối chiếu route thật trong Gateway và Swagger (329 thao tác) ở `main@88581ee`, bản release ngày 09/12/2026: thêm 8 API quản trị sản xuất PRODU, kiểm tra tồn kho và đổi chất liệu trong giỏ ([kế hoạch](../plans/active/cart-stock-check.md)), đơn không đến nhận và SLA hậu mãi ([lộ trình](../plans/active/remaining-work-roadmap.md)), phản hồi FE 09/12 ([kế hoạch](../plans/active/fe-handoff-open-1209.md)). Mốc trước: 08/12/2026, 312 thao tác ở `main@efb684c`.
+Cập nhật 09/12/2026 (tối). Đối chiếu route thật trong Gateway và Swagger (330 thao tác) ở `main@343bad6`, bản release tối 09/12/2026: vòng sửa thiết kế V1/V2 và tạm tắt tiền mặt ([kế hoạch](../plans/archive/design-review-v1-v2.md)). Bản release chiều cùng ngày `main@88581ee` (329 thao tác) đã thêm 8 API quản trị sản xuất PRODU, kiểm tra tồn kho và đổi chất liệu trong giỏ ([kế hoạch](../plans/archive/cart-stock-check.md)), đơn không đến nhận và SLA hậu mãi ([lộ trình](../plans/active/remaining-work-roadmap.md)), phản hồi FE 09/12 ([kế hoạch](../plans/archive/fe-handoff-open-1209.md)). Mốc trước: 08/12/2026, 312 thao tác ở `main@efb684c`.
 
 Nguồn: [MF01](../requirements/MF01.md) · [MF02](../requirements/MF02.md) · [MF03](../requirements/MF03.md) · [MF04](../requirements/MF04.md) (mục 4.2 và 8.4), [BM04 Review 2](../requirements/MEMORA_BM04_Review2_Commitment.md) (F-01..F-13), [BM04 74 bảng](../../db/MEMORA_BM04_PostgreSQL_74_tables.sql), các plan trong [docs/plans](../plans/).
 
@@ -41,9 +41,9 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | MF03 | 48 | 46 | 1 | 1 |
 | MF04 | 26 | 26 | 0 | 0 |
 | Hỗ trợ chung | 19 | 19 | 0 | 0 |
-| Route bổ sung chưa có mã API | 53 | 53 | 0 | 0 |
+| Route bổ sung chưa có mã API | 54 | 54 | 0 | 0 |
 
-Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@88581ee`, trừ V1/V2 và tắt tiền mặt mới có trên `dev` (09/12 tối, 330 thao tác); chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Dòng ❌ duy nhất còn lại là lưu ảnh nhận diện AR cho soundwave (MF03-BR36); dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
+Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@343bad6`, trừ kiểm tồn kho trước Lock và R54 mới có trên `dev` (09/12 khuya, 331 thao tác); chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Dòng ❌ duy nhất còn lại là lưu ảnh nhận diện AR cho soundwave (MF03-BR36); dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
 
 ## Quyết định đã chốt với FE (04/12/2026)
 
@@ -78,7 +78,7 @@ Chốt sau khi rà `BE_CHECKLIST_REVIEW.md` của FE. Requirement đã sửa the
 
 ## Quyết định bổ sung (07/12/2026)
 
-Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. Chi tiết và mã mục ở [kế hoạch](../plans/active/fe-handoff-remediation.md).
+Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. Chi tiết và mã mục ở [kế hoạch](../plans/archive/fe-handoff-remediation.md).
 
 | Chủ đề | Quyết định |
 | --- | --- |
@@ -638,7 +638,7 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | 18 | GET `/admin/orders/:orderId` | Nhân viên xem chi tiết đơn | STORE_STAFF, MANAGER<br>`ORDER_READ_OPERATIONS` | **Đọc:** ordering.orders, ordering.payment_transactions | Commerce | — | ✅ dev |
 | 19 | PATCH `/admin/orders/:orderId/status` | Nhân viên đổi trạng thái sản xuất của đơn | STORE_STAFF, MANAGER<br>`ORDER_MANAGE_OPERATIONS` | **Ghi:** ordering.orders, inventory.allocations, inventory.certified_gemstones, inventory.inventory_movements, inventory.stock_lots<br>**Đọc:** ordering.ring_items | Commerce | — | ✅ dev |
 
-## Route bổ sung chưa có mã API (cập nhật 09/12, R52–R53 mới)
+## Route bổ sung chưa có mã API (cập nhật 09/12, R52–R54 mới)
 
 Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng theo bước. Quyền lấy từ `@RequirePermissions`; "service" là quyền hoặc chủ sở hữu được kiểm trong service. Cột Nhánh để script đối chiếu đọc được.
 
@@ -698,6 +698,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 | R51 | POST `/auth/google/mobile/exchange` | Đổi mã một lần từ App Link + `codeVerifier` lấy phiên | Public | AUTH-01 | ✅ dev |
 | R52 | GET `/admin/fulfillment/handover-sessions?orderId=` | Staff tra các phiên QR bàn giao của đơn (trạng thái, hạn, `replaceable`), không trả mã QR | `PICKUP_HANDOVER` | MF03-03 | ✅ dev |
 | R53 | GET `/fulfillment/delivery-trips/:tripId/dispatch-manifest` | Store xem kiện của chuyến kèm nhẫn trong kiện (mẫu, chất liệu, cỡ) để báo thiếu/hỏng đúng nhẫn; không có dữ liệu khách | `DELIVERY_DISPATCH` | MF03-01 | ✅ dev |
+| R54 | POST `/admin/orders/:orderId/production-lock/retry` | Manager thử tạo lại Production Lock ngay (sau khi nhập kho hoặc khi đã hết lượt tự thử lại); trả `status`, `attentionReason`, `stockShortages`. Lỗi `409 PRODUCTION_LOCK_NOT_APPLICABLE`, `PRODUCTION_LOCK_RETRY_IN_PROGRESS` | MANAGER, `ORDER_MANAGE_OPERATIONS` | allnone.png 09/12 | ✅ dev |
 
 ## Ràng buộc cần chú ý khi gọi API (07/12)
 
@@ -800,7 +801,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - QC sau sửa: `POST /admin/claims/:claimId/qc` (`FINAL_QC`, người QC không được là người đã làm). FAIL thì Manager chọn REWORK hoặc REMAKE.
 - Nhận và trả nhẫn hậu mãi **chỉ tại Store**, trả bằng QR (khách hoặc guest lấy QR qua `GET /claims/:claimId/handback-session`). Đóng Claim cần QC PASS, đã trả nhẫn và đã thanh toán đủ (nếu trả phí).
 
-### Thay đổi hợp đồng từ 08/12 (xử lý FE_RES, kế hoạch `docs/plans/active/fe-res-remediation.md`)
+### Thay đổi hợp đồng từ 08/12 (xử lý FE_RES, kế hoạch `docs/plans/archive/fe-res-remediation.md`)
 
 **Đợt A**
 - Guest đã xác minh email (`X-Guest-Access`) gọi được: `POST/GET /orders`, `GET /orders/:orderId`, `GET /orders/:orderId/quotes`, `GET /orders/:orderId/quotes/:quoteId`, `POST /orders/:orderId/final-confirmations`, `POST /orders/:orderId/quotes/confirm`, `GET /orders/:orderId/final-confirmations`, `POST/GET /orders/:orderId/payments`, `GET /orders/:orderId/payments/:transactionId`, và hai route từ chối Final Quote (`POST /orders/:orderId/quotes/reject`, `POST /orders/:orderId/quotes/:quoteId/reject`). Chỉ đọc và thao tác trên đơn của chính guest; đơn người khác 404. Phiên guest chưa xác minh gọi route từ chối nhận 403.
@@ -855,7 +856,13 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
-### Thay đổi hợp đồng ngày 09/12 (tối) · V1/V2 và tiền mặt (chỉ trên `dev`, kế hoạch `docs/plans/active/design-review-v1-v2.md`)
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Kiểm tồn kho trước Production Lock (chỉ trên `dev`, kế hoạch `docs/plans/active/lock-stock-check.md`)
+
+- Trước khi tạo Lock (All-NONE sau P1, FP/SW sau P2 hoặc sau xác nhận), Commerce kiểm phôi và đá thường: lô trong kho trừ nhu cầu các đơn đã Lock chưa phân bổ vật tư (không tính đơn chưa trả tiền). Thiếu thì chưa Lock, đơn giữ trạng thái.
+- Chi tiết đơn phía admin trả `attentionReason = STOCK_UNAVAILABLE` và `stockShortages [{ templateVariantId?, gemstoneOptionIds[] }]`; đơn chờ Lock sau xác nhận báo `blockedReason` mã `STOCK_UNAVAILABLE`.
+- Đơn đã trả P1/P2 tự thử lại mỗi 30 phút trong 7 ngày; Manager thử ngay bằng R54. Không giữ hàng, phân bổ vẫn ở PRODU-012.
+
+### Thay đổi hợp đồng ngày 09/12 (tối) · V1/V2 và tiền mặt (release `main@343bad6`, kế hoạch `docs/plans/archive/design-review-v1-v2.md`)
 
 - Trạng thái version thêm `IN_REVIEW`, `WITHDRAWN`, `DISCARDED`; version có `revisionKind` (`INITIAL`, `CUSTOMER_EDIT`, `MANAGER_REQUESTED`), `submittedAt`, `customerConfirmedAt`, `parentVersionId`.
 - Route mới: `POST /admin/design/reviews/:reviewId/start`, `POST` và `DELETE /orders/:orderId/items/:ringItemId/versions/draft`, `POST /orders/:orderId/items/:ringItemId/design-confirmation`. ORDER-008 trả `designEdit`.
@@ -866,7 +873,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 
 ### Thay đổi hợp đồng ngày 09/12 (release `main@88581ee`)
 
-- **Tồn kho phôi và đá thường (luồng khách)** ([kế hoạch](../plans/active/cart-stock-check.md)): số còn bán = lô `ACTIVE` (trong kho − đã giữ) − nhu cầu đơn đang mở chưa phân bổ vật tư; biến thể/đá chưa có lô coi là hết. DESIG-002 và DESIG-003 (khi đổi biến thể hoặc đá) trả `409 OUT_OF_STOCK:{"templateVariantId"?,"gemstoneOptionIds":[...]}`; `POST /cart/validate-checkout` thêm issue `OUT_OF_STOCK` (cặp nhẫn trừ dồn); ORDER-001 kiểm lại trong transaction, thiếu thì 409. Không giữ hàng. Thêm `inStock` (tùy chọn) ở biến thể (`GET /catalog/templates/:id/variants`, `configuration-options`), tùy chọn đá thường và từng item của `GET /cart`. Luồng nhân viên không đổi.
+- **Tồn kho phôi và đá thường (luồng khách)** ([kế hoạch](../plans/archive/cart-stock-check.md)): số còn bán = lô `ACTIVE` (trong kho − đã giữ) − nhu cầu đơn đang mở chưa phân bổ vật tư; biến thể/đá chưa có lô coi là hết. DESIG-002 và DESIG-003 (khi đổi biến thể hoặc đá) trả `409 OUT_OF_STOCK:{"templateVariantId"?,"gemstoneOptionIds":[...]}`; `POST /cart/validate-checkout` thêm issue `OUT_OF_STOCK` (cặp nhẫn trừ dồn); ORDER-001 kiểm lại trong transaction, thiếu thì 409. Không giữ hàng. Thêm `inStock` (tùy chọn) ở biến thể (`GET /catalog/templates/:id/variants`, `configuration-options`), tùy chọn đá thường và từng item của `GET /cart`. Luồng nhân viên không đổi.
 - **Đổi chất liệu item giỏ** (DESIG-003): body nhận `templateVariantId` (biến thể `ACTIVE` cùng mẫu). Đá/cỡ giữ lại hoặc gửi kèm không hợp với biến thể mới thì không lưu, trả `409 VARIANT_CHANGE_CONFLICT:{"templateVariantId","size":{"current","min","max"}?,"gemstoneSlots":[{"slotNumber","gemstoneOptionId"?,"reason":"NOT_COMPATIBLE"|"REQUIRED"}]?}`; biến thể không bán `404 TEMPLATE_VARIANT_NOT_AVAILABLE`, khác mẫu `400 TEMPLATE_VARIANT_NOT_IN_TEMPLATE`.
 - **Quản trị sản xuất** (PRODU-004..010, 027, 028): `GET /admin/production/packages/:packageId`, `GET/POST /admin/production/laser-profiles`, `POST /admin/production/laser-profiles/:profileId/approve`, `POST /admin/production/routes` (tạo version `ACTIVE`, ngưng version cũ cùng mã), `GET /admin/production/dashboard`, `GET /admin/production/jeweler-skills`, `PUT /admin/production/jeweler-skills/:jewelerId` (upsert từng kỹ năng, `expectedUpdatedAt`). Lỗi: `LASER_PROFILE_NOT_DRAFT`, `LASER_PROFILE_CHANGED`, `LASER_PROFILE_CODE_CONFLICT`, `LASER_PROFILE_NOT_ACTIVE`, `PRODUCTION_ROUTE_INVALID`, `JEWELER_NOT_FOUND`, `JEWELER_SKILL_CHANGED`, `PRODUCTION_PACKAGE_NOT_FOUND`.
 - **Đơn không đến nhận** (MF03 §5.1): xem dòng 27 của MF03-§5.1. Lỗi: `404 UNCLAIMED_CASE_NOT_FOUND`, `409 UNCLAIMED_CASE_NOT_OPEN`, `409 ORDER_FULLY_PAID`, `409 UNCLAIMED_REQUEST_ID_IN_USE`, `409 CANCELLATION_REQUEST_OPEN`. Gửi `requestId` để gửi lại an toàn.
@@ -877,7 +884,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - **Tìm user** (IAM-01): `GET /admin/users?q=` (2–100 ký tự) khớp một phần email hoặc họ tên, lọc trước phân trang.
 - **Giao nhận**: R52 tra phiên QR theo đơn (MF03-03), R53 manifest cho Store (MF03-01). D-3 vẫn chỉ là email nhắc (MF03-02), không có API xác nhận.
 
-### Thay đổi hợp đồng ngày 08/12 · Customer Mobile (kế hoạch `docs/plans/active/customer-mobile-handoff.md`)
+### Thay đổi hợp đồng ngày 08/12 · Customer Mobile (kế hoạch `docs/plans/archive/customer-mobile-handoff.md`)
 
 - **Mảng rỗng:** Gateway nạp proto với `arrays: true`; mọi trường mảng rỗng trả `[]` thay vì thiếu trường (ví dụ `galleryImages`, `validationErrors`, `quotes`).
 - `POST /catalog/configurations/validate` (CATAL-021): trả `201` cho cả hợp lệ và không hợp lệ, quyết định bằng `data.isValid`; Swagger đã sửa (trước ghi `200`/`422`).
@@ -886,7 +893,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Đăng nhập Google trên Android (R50, R51): `GET /auth/google?attemptId=` gắn lượt Mobile vào OAuth state; callback Mobile trả `302` về `${MOBILE_APP_LINK_BASE_URL}/auth/{attemptId}?code=` (mã dùng một lần, 60 giây) hoặc `?error=` (`ACCESS_DENIED`, `ACCOUNT_LOCKED`, `EMAIL_LINK_REQUIRED`…). Exchange trả DTO phiên như đăng nhập Web và cookie `memora_refresh`, `memora_csrf`. Lỗi: `503` `message: "MOBILE_LOGIN_UNAVAILABLE"` khi chưa cấu hình App Link, `401` `message: "MOBILE_LOGIN_INVALID"` cho mã/verifier sai, hết hạn, đã dùng. Hiện chưa cấu hình `MOBILE_APP_LINK_BASE_URL` trên server nên các route này trả `503`.
 - `GET /auth/google`: luôn gửi `prompt=select_account` (Web và Android), Google luôn hiện màn chọn tài khoản.
 
-### Thay đổi hợp đồng ngày 08/12 · Review báo giá hậu mãi, vân tay, preview, sửa mẫu (kế hoạch `docs/plans/active/fe-review-quotes-fingerprint.md`)
+### Thay đổi hợp đồng ngày 08/12 · Review báo giá hậu mãi, vân tay, preview, sửa mẫu (kế hoạch `docs/plans/archive/fe-review-quotes-fingerprint.md`)
 
 - Báo giá dịch vụ: xem trước qua R46 (dùng chung cách tính với lệnh ghi). `POST /admin/claims/:claimId/service-quotes` nhận `expectedPreviewToken`; bản tính đổi thì `409 QUOTE_PREVIEW_CHANGED:<token>`. Work Order của claim đang `IN_PROGRESS` thì REVISE và VOID trả `409 WORK_ORDER_IN_PROGRESS`. Swagger: R45 trả `data: { quotes: [...] }`; POST có schema `200` và các `409`.
 - `GET /admin/claims/:claimId/timeline`: thêm `activeDecision` (`decisionEventId`, `decisionVersion`, `decisionCode`, `serviceCode`, `requestedSize`, `approvedAmount`, `decidedByUserId`, `decidedAt`).
@@ -930,7 +937,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 
 ### Trường bắt buộc theo API
 
-Sinh từ DTO trong code Gateway (06/12); phần đổi hợp đồng ngày 07/12 cập nhật tay theo mục trên. Chỉ liệt kê route có trường hoặc header đặc biệt.
+Sinh từ DTO trong code Gateway (06/12); phần đổi hợp đồng từ 07/12 đến 09/12 cập nhật tay theo các mục trên. Chỉ liệt kê route có trường hoặc header đặc biệt.
 
 | Method | Route | Chống ghi đè | Chống gửi trùng | Upload | Header riêng | no-store |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -952,6 +959,7 @@ Sinh từ DTO trong code Gateway (06/12); phần đổi hợp đồng ngày 07/1
 | POST | `/admin/claims/:claimId/work-orders` | — | `requestId` | — | — | — |
 | GET | `/admin/design/reviews/:reviewId` | — | — | — | — | có |
 | POST | `/admin/design/reviews/:reviewId/decide` | `expectedRingItemVersionId` | — | — | — | — |
+| POST | `/admin/design/reviews/:reviewId/start` | `expectedRingItemVersionId` | — | — | — | — |
 | POST | `/admin/fulfillment/deliveries/:deliveryId/redeliver` | — | `requestId` | — | — | — |
 | POST | `/admin/fulfillment/delivery-trips` | `expectedRevision` | `requestId` | — | — | — |
 | POST | `/admin/fulfillment/delivery-trips/:tripId/actions` | `expectedRevision` | `requestId` | — | — | — |
@@ -971,12 +979,15 @@ Sinh từ DTO trong code Gateway (06/12); phần đổi hợp đồng ngày 07/1
 | POST | `/admin/orders/:orderId/quotes` | — | `requestId` | — | — | — |
 | PATCH | `/admin/orders/:orderId/quotes/:quoteId` | `expectedRevision` | — | — | — | — |
 | POST | `/admin/orders/:orderId/quotes/:quoteId/publish` | `expectedRevision` | — | — | — | — |
+| POST | `/admin/orders/:orderId/unclaimed-case/decision` | — | `requestId` | — | — | — |
 | POST | `/admin/payments/:refundTransactionId/confirm-settlement` | `expectedEvidenceRequestId` | — | — | — | — |
 | POST | `/admin/payments/:refundTransactionId/settlement-evidence` | — | `requestId` | — | — | — |
 | GET | `/admin/production/attempts/:attemptId/qc` | — | — | — | — | có |
 | POST | `/admin/production/attempts/:attemptId/qc` | — | — | `evidenceIds` | — | — |
 | POST | `/admin/production/attempts/:attemptId/qc/evidence/uploads` | — | — | — | — | có |
 | POST | `/admin/production/exceptions/:exceptionId/resolve` | — | `requestId` | — | — | — |
+| PUT | `/admin/production/jeweler-skills/:jewelerId` | `expectedUpdatedAt` | — | — | — | — |
+| POST | `/admin/production/laser-profiles/:profileId/approve` | `expectedUpdatedAt` | — | — | — | — |
 | POST | `/admin/production/work-orders` | `expectedRouteVersion` | `requestId` | — | — | — |
 | POST | `/admin/production/work-orders/:workOrderId/assignments` | `expectedAssignment` | — | — | — | — |
 | POST | `/admin/users/:userId/roles/:roleCode/revoke` | `expectedAssignmentId` | — | — | — | — |
@@ -1034,9 +1045,12 @@ Sinh từ DTO trong code Gateway (06/12); phần đổi hợp đồng ngày 07/1
 | POST | `/orders/:orderId/handover/qr-reissue` | `expectedSessionId` | `requestId` | — | — | có |
 | POST | `/orders/:orderId/handover/qr-reissue/challenge` | `expectedSessionId` | — | — | — | có |
 | GET | `/orders/:orderId/invoice` | — | — | — | — | có |
+| POST | `/orders/:orderId/items/:ringItemId/design-confirmation` | `expectedVersionId` | — | — | — | — |
 | PUT | `/orders/:orderId/items/:ringItemId/placement` | `expectedVersionId` | — | — | — | — |
 | POST | `/orders/:orderId/items/:ringItemId/submit-review` | `expectedPlacementHash` | — | — | — | — |
 | PATCH | `/orders/:orderId/items/:ringItemId/versions/current` | `expectedVersionId` | — | — | — | — |
+| POST | `/orders/:orderId/items/:ringItemId/versions/draft` | `expectedVersionId` | — | — | — | — |
+| DELETE | `/orders/:orderId/items/:ringItemId/versions/draft` | `expectedDraftVersionId` (query) | — | — | — | — |
 | POST | `/orders/:orderId/payments` | `expectedQuoteId`, `expectedAmountDue` | — | — | — | — |
 | GET | `/orders/:orderId/payments/:transactionId/receipt` | — | — | — | — | có |
 | PUT | `/orders/:orderId/pickup-appointment` | `expectedAppointmentId` | — | — | — | — |
@@ -1063,7 +1077,7 @@ Sinh từ DTO trong code Gateway (06/12); phần đổi hợp đồng ngày 07/1
 | Operations → Commerce | `GetTemplateEngravingSpec` | PERSO-015..017 | ✅ dev |
 | Operations → Commerce | `ListRingItemVersions`, `ApplyRingItemReviewTransition` | PERSO-015, 016, 018, 019 (lưu vị trí khắc, khách duyệt, gửi duyệt) | ✅ dev |
 | Operations → Commerce | `CreateRingItemVersionFromCurrent` | PERSO-016 khi lưu bản `CHANGES_REQUESTED` (`revisionKind = MANAGER_REQUESTED`) | ✅ dev |
-| Operations → Commerce | `ApplyRingItemReviewTransition` | PERSO-022 Manager quyết định | ✅ dev |
+| Operations → Commerce | `ApplyRingItemReviewTransition` | PERSO-022 Manager quyết định, PERSO-022A Start Review (`START_REVIEW`, cập nhật có điều kiện để loại trừ khách rút bản) | ✅ dev |
 | Experience → Commerce | `ListMaterials`, `ListGemstoneOptions`, `SearchTemplatesForAdvice` | AI-002 | ✅ dev |
 | Gateway → Experience | `ProvisionMemoryCard`, `GetCardByRingItemId` | ORDER-001, ORDER-007 | ✅ dev |
 | Commerce → Operations | `CreateProductionLock` | PRODU-002 sau khi đủ điều kiện thanh toán; đơn All-NONE sau khi khách xác nhận Final Quote ở checkout | ✅ dev |
@@ -1091,13 +1105,18 @@ Sinh từ DTO trong code Gateway (06/12); phần đổi hợp đồng ngày 07/1
 | Gateway → Operations | `DeliveryAreaService`: `ListDeliveryWards`, `SuggestDeliveryAddresses`, `GetDeliveryPlace`, `ReverseDeliveryAddress` | R29..R32 (địa chỉ giao, vùng giao) | ✅ dev |
 | Operations → VietMap | HTTP `autocomplete/v4`, `place/v4`, `reverse/v4` (key chỉ ở server, chỉ dùng cho học tập) | R30..R32 | ✅ dev |
 | Operations → OSRM | HTTP `table/v1/driving` | Kiểm vùng giao (≤ 30 km đường bộ, ≤ 500 m tới đường), xếp tuyến D-2, ETA | ✅ dev |
+| Operations → Commerce | `CancelUnclaimedOrder` | Hủy đơn không đến nhận (MF03 §5.1), dùng chung đường duyệt hủy sau Lock | ✅ dev |
+| Operations → Commerce | `ListMaterials`, `GetAdminTemplateById`, `ListTemplateVariants` | PRODU-006 (vật liệu của laser profile), PRODU-009 (mẫu và biến thể của route) | ✅ dev |
+| Operations → IAM | `GetUserById` | Email Claim Owner khi SLA quá hạn (MF04 §5.3) | ✅ dev |
+| Operations → Commerce | `GetClaimFinanceStatus` | Mốc SLA báo giá dịch vụ (MF04 §5.3) | ✅ dev |
+| Operations → Commerce | `GetOrderProductionContext` | R53 manifest cho Store (mẫu, chất liệu, cỡ của nhẫn trong kiện) | ✅ dev |
 
 
 ## Tiến độ đã có trên DuyPQ
 
 _Lịch sử: nhánh `DuyPQ` đã hợp nhất vào `dev` và đã release `main@35acbb9`. Trạng thái hiện tại xem bảng theo từng bước ở trên._
 
-Mốc đối chiếu `DuyPQ@ea2993a` và `dev@bba9608`. Các dòng **🟡 DuyPQ** có code trên nhánh DuyPQ. Bản hợp nhất đã kiểm thử local và còn chờ nghiệm thu staging. Các mục **✅ dev** giữ trạng thái trên dev. Kết quả local từng nhánh được ghi trong [plan tổng](../plans/active/mf01-mf03-completion.md) và lịch sử commit của `DuyPQ`.
+Mốc đối chiếu `DuyPQ@ea2993a` và `dev@bba9608`. Các dòng **🟡 DuyPQ** có code trên nhánh DuyPQ. Bản hợp nhất đã kiểm thử local và còn chờ nghiệm thu staging. Các mục **✅ dev** giữ trạng thái trên dev. Kết quả local từng nhánh được ghi trong [plan tổng](../plans/archive/mf01-mf03-completion.md) và lịch sử commit của `DuyPQ`.
 
 | Flow | Tiến độ trên DuyPQ | Việc còn mở |
 | --- | --- | --- |
@@ -1116,11 +1135,19 @@ Mốc đối chiếu `DuyPQ@ea2993a` và `dev@bba9608`. Các dòng **🟡 DuyPQ*
 
 Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng đơn sau khi xác nhận hoàn tiền, và cả hai nhánh dùng lại/thay đá qua Work Order, QC, bàn giao QR. Triển khai dùng route, RPC và schema hiện có. Hợp đồng mới cần đồng bộ với Web/Mobile khi nghiệm thu staging.
 
-## Còn thiếu hoặc chờ nghiệm thu (09/12, sau release `main@88581ee`)
+## Còn thiếu hoặc chờ nghiệm thu (09/12, sau release `main@343bad6`)
 
 **Chưa có API** (các dòng ❌ trong bảng theo bước):
 
 - **MF03**: lưu ảnh nhận diện AR cho soundwave (MF03-BR36, đợt 5 của lộ trình). Chờ FE chốt công nghệ WebAR (định dạng target) và nguồn ảnh: BE tự sinh từ artwork đã khóa hay Staff chụp nhẫn thật. Cột `memory_cards.ar_target_asset_key` đã có nhưng chưa nơi nào ghi.
+
+**FE/Portal cần cập nhật theo release `main@343bad6`** (thay đổi phá vỡ, xem khối "Thay đổi hợp đồng ngày 09/12 (tối)"):
+
+- Gỡ PERSO-023/024/025 (ticket yêu cầu sửa); khách mở bản sửa bằng `POST /orders/:orderId/items/:ringItemId/versions/draft`, bỏ nháp bằng `DELETE .../versions/draft`.
+- Final Quote chỉ tạo được khi khách đã Confirm từng nhẫn FP/SW (`POST .../design-confirmation`); Customer Web/Mobile cần nút Confirm và hiện nút theo `designEdit` của ORDER-008.
+- Portal Manager thêm nút Start Review (`POST /admin/design/reviews/:reviewId/start`) và hiển thị `versionStatus`/`versionNo`/`revisionKind` trong hàng đợi.
+- Store không còn thu tiền mặt (`409 CASH_NOT_ALLOWED`); mọi khoản qua PayOS.
+- File phản hồi FE: `Downloads/fix/BE_HANDOFF_OPEN_2026-12-09.md` (cột "Đã xử lý (09/12)" và "BE xử lý thế nào").
 
 **Đã có API, chờ nghiệm thu bằng thao tác thật:**
 
@@ -1130,8 +1157,8 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - **Báo giá hậu mãi** (SQ-01..04): xem trước, phát hành, sửa, chặn khi Work Order đang làm trên một claim thật.
 - **Thu vân tay** (FP-02, FP-03): rút consent giữa phiên, gửi lại `requestId`, `ATTEMPT_PENDING` với máy quét thật. `pendingCommand.status = DELIVERED` chưa dùng vì máy chưa gửi xác nhận nhận lệnh.
 - **Preview hình khắc** (PV-01) trên đơn có placement thật.
-- **V1/V2 (chỉ trên `dev`)**: mở/bỏ nháp, rút bản đang chờ, Start Review tranh chấp với khách rút bản, lặp vòng Request Changes, Confirm trước Final Quote, đổi đá thường trong nháp; migration `20261209100000_ring_item_design_revisions` đã chạy trên server.
-- **Release 09/12**: luồng PRODU (profile → duyệt → route → kỹ năng → tạo và giao lệnh), tồn kho và đổi chất liệu giỏ, đơn không đến nhận (gia hạn, hủy), job SLA với claim thật, tìm user, R52, R53, đá trên quote.
+- **V1/V2** (release `main@343bad6`): mở/bỏ nháp, rút bản đang chờ, Start Review tranh chấp với khách rút bản, lặp vòng Request Changes, Confirm trước Final Quote, đổi đá thường trong nháp; migration `20261209100000_ring_item_design_revisions` đã chạy trên server.
+- **Release chiều 09/12** (`main@88581ee`): luồng PRODU (profile → duyệt → route → kỹ năng → tạo và giao lệnh), tồn kho và đổi chất liệu giỏ, đơn không đến nhận (gia hạn, hủy), job SLA với claim thật, tìm user, R52, R53, đá trên quote.
 
 **Giới hạn đã chấp nhận (09/12):**
 
@@ -1139,11 +1166,11 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - **Thanh toán**: tạm tắt tiền mặt tại Store cho mọi đơn (chỉ PayOS); phí hủy sau Lock theo chi phí thực tế (G07) và hạn P1 All-NONE 24 giờ giữ theo BE 08/12, khác bản 07/12.
 - **Đơn không đến nhận**: chỉ hủy được đơn All-NONE chưa trả đủ, theo luật hủy sau Lock hiện có. Đơn FP/SW và đơn đã trả đủ chỉ gia hạn hoặc liên hệ.
 - **SLA hậu mãi**: mốc QUOTE ghi "đã xong" theo lúc job thấy quote (trễ tối đa 15 phút); mốc COMPLETION chỉ có khi claim có `target_completion_at` (hiện chưa nơi nào ghi); claim gửi Chủ nhật thì hạn triage là hết thứ Hai; email "mọi Manager" gửi một hộp thư cấu hình vì IAM chưa có RPC lọc user theo role; thời điểm đã gửi email chuyển cấp chưa trả trong response.
-- **Tồn kho**: chỉ kiểm tra, không giữ hàng; hai đơn đặt cùng lúc vẫn có thể lấy món cuối, Manager phát hiện khi phân bổ vật tư.
+- **Tồn kho**: chỉ kiểm tra, không giữ hàng; hai đơn đặt cùng lúc vẫn có thể lấy món cuối. Từ 09/12 khuya, trước khi Lock kiểm lại và ưu tiên đơn đã Lock; đơn FP/SW chờ Lock sau xác nhận không có job tự thử lại (Manager dùng R54).
 - **Báo giá hậu mãi**: kiểm Work Order `IN_PROGRESS` là gọi chéo service ngay trước khi ghi, còn khoảng hở rất ngắn.
 - **Giao nhận**: D-3 chỉ là email nhắc, không có API xác nhận người nhận (FE MF03-02).
 
-**Đã có API, chờ cấu hình hoặc dữ liệu:**
+**Đã có API, chờ cấu hình hoặc dữ liệu** (các đợt còn lại ở [lộ trình](../plans/active/remaining-work-roadmap.md): AR soundwave, dữ liệu, nghiệm thu, dọn backlog):
 
 - **Đăng nhập Google trên Android** (R50, R51): cần host App Link và package ID từ Mobile, `assetlinks.json`, rồi điền `MOBILE_APP_LINK_BASE_URL` trong `gateway.env`. Hiện các route trả `503 MOBILE_LOGIN_UNAVAILABLE`.
 - **Bộ sưu tập Nocturne, Lumière** (R48, R49): chờ Product gán biến thể qua `PATCH /admin/catalog/variants/:variantId`.

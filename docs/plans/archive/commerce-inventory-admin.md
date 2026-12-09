@@ -15,7 +15,7 @@
 | Domain / feature | `inventory` / `admin-inventory-management` |
 | HTTP owner | `apps/api-gateway` (`src/modules/inventory/`) |
 | Business / DB owner | `apps/commerce-service` (PostgreSQL schema `inventory`) |
-| File path trong repo | `docs/plans/active/commerce-inventory-admin.md` |
+| File path trong repo | `docs/plans/archive/commerce-inventory-admin.md` |
 | Plan status | `COMPLETED` |
 | Approval decision | Đã duyệt và hoàn thành triển khai toàn bộ 8 API (INVEN-001..006, INVEN-012..013) |
 | Approved API IDs | `INVEN-001`, `INVEN-002`, `INVEN-003`, `INVEN-004`, `INVEN-005`, `INVEN-006`, `INVEN-012`, `INVEN-013` |
@@ -81,7 +81,7 @@
 
 | Date | Step / Item | Status | Evidence | Checked by |
 | --- | --- | --- | --- | --- |
-| 2026-11-14 | Plan Created | `PROPOSED` | `docs/plans/active/commerce-inventory-admin.md` | Antigravity AI |
+| 2026-11-14 | Plan Created | `PROPOSED` | `docs/plans/archive/commerce-inventory-admin.md` | Antigravity AI |
 | 2026-11-14 | Plan Approved | `APPROVED` | Phê duyệt bởi User / Tech Lead | User |
 | 2026-11-14 | Phase 1 (Proto & Contracts) | `DONE` | `proto/commerce/v1/inventory.proto`, `libs/contracts/src/commerce/inventory.grpc.ts`, proto:check OK | Antigravity AI |
 | 2026-11-14 | Phase 2 (Commerce Core) | `DONE` | `InventoryRepository`, `InventoryMapper`, `InventoryService`, `InventoryGrpcController`, `InventoryModule` | Antigravity AI |

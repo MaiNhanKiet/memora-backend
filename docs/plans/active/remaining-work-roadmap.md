@@ -15,7 +15,7 @@
 | 5 | MF03-BR36: ảnh nhận diện AR cho Soundwave | Code | Có thể | Có | Quyết định công nghệ WebAR của FE |
 | 6 | Dữ liệu và cấu hình còn chờ | Dữ liệu | Không | Một phần | Product, Mobile, Manager |
 | 7 | Nghiệm thu bằng thao tác thật | Kiểm thử | Không | Lịch | Server, thiết bị, PayOS |
-| 8 | Dọn backlog cũ | Rà soát | Không | Ít | — |
+| 8 | Dọn backlog cũ | Rà soát | Không | Xong 09/12 | — |
 
 Thứ tự đề xuất: 1 → 2 → 3 → 4 → 5, chạy 6 và 7 song song khi có người/thiết bị, 8 làm xen kẽ.
 
@@ -171,22 +171,19 @@ Mỗi mục ghi kết quả vào plan gốc:
 6. **Preview hình khắc PV-01**, hư hỏng/thiếu nhẫn trước bàn giao (MF03-AF15), ORDER-026.
 7. **E2E bảo hành và đổi trả** theo `session-handoff.md` §4.3.
 
-## Đợt 8 · Dọn backlog
+## Đợt 8 · Dọn backlog (xong 09/12)
 
-1. **Xác minh các mục 🟡 của Duy trong `fe-review-be-backlog.md`:**
-   - 1.3: đoạn soundwave cho nhẫn SHARED.
-   - 1.12: laser theo route/profile.
-   - 3.4: lịch 7 ngày của shipper.
-   - 4.14: OTP lời mời Memory.
-   - 4.15: `expectedRevision`.
-   - 4.16: thu hồi link media.
-
-   Đánh ✅ hoặc mở việc.
-2. **Đóng 3.9** (tiền mặt tại Store cho All-NONE): đã chốt P3 chỉ qua PayOS và route tiền mặt trả `409 CASH_NOT_ALLOWED`.
-3. **Cập nhật BM04:** thêm các bảng ngoài 74 bảng gốc (dấu † trong checklist).
-4. **Kiểm lại 4 cặp DTO trùng tên** trong handoff. Đọc code 09/12 thì mỗi tên chỉ còn một class export, có thể đã xử lý.
-5. **Bảng "API theo role":** chốt hoặc bỏ.
-6. **Valkey cache:** đã hoãn, giữ ngoài kế hoạch cho tới khi Kiệt mở lại.
+| # | Việc | Kết quả |
+|---|---|---|
+| 1 | Mục 🟡 của Duy trong `fe-review-be-backlog.md` | Kiểm code: 3.4, 4.14, 4.15, 4.16 đánh ✅ (1.3 đã ✅ từ 05/12). 1.12 code đủ, chuyển sang nghiệm thu máy laser thật (đợt 7). |
+| 2 | Đóng 3.9 (tiền mặt) | Đóng: tạm tắt tiền mặt cho mọi đơn (`409 CASH_NOT_ALLOWED`). |
+| 3 | BM04 | Giữ SQL gốc 74 bảng; thêm phụ lục `db/MEMORA_BM04_Addendum.md` (12 bảng mới, cột và CHECK mới, migration tạo ra). |
+| 4 | 4 cặp DTO trùng tên | Đóng: mỗi tên chỉ còn một class. |
+| 5 | Bảng "API theo role" | Script `npm run docs:api-by-role` (thêm `-- --check` để kiểm lệch) sinh `docs/api/api-by-role.md` từ decorator Gateway và RBAC: 332 route (330 Swagger + 2 health). |
+| 6 | Permission không còn route dùng | `DESIGN_CHANGE_REQUEST_OWN`, `DESIGN_CHANGE_APPROVE` giữ trong danh mục, ghi chú trong `permissions.ts` và `iam-permission-matrix.md`. |
+| 7 | Tài liệu nhắc PERSO-023..025 | Ghi chú "đã gỡ 09/12" ở backlog FE, ma trận quyền và 4 plan cũ; nội dung cũ giữ làm lịch sử. |
+| 8 | `session-handoff.md` | Viết lại theo trạng thái sau release `main@343bad6`. |
+| 9 | Valkey cache | Vẫn hoãn. |
 
 ## Nhật ký
 
@@ -198,3 +195,4 @@ Mỗi mục ghi kết quả vào plan gốc:
 | 09/12 | 3 | `ListUnclaimedCases`/`DecideUnclaimedCase` (Operations), `CancelUnclaimedOrder` (Commerce, dùng chung `applyDecision` với duyệt hủy). Trạng thái case suy từ `fulfillment_events`. Giới hạn: hủy vẫn theo luật hủy sau Lock hiện có (chỉ All-NONE, không có link PayOS đang chờ). |
 | 09/12 | 4 | Feature `after-sales/claim-sla`: 2 bảng, job BullMQ 15 phút, 5 route. Giới hạn: QUOTE "met" lấy thời điểm job thấy quote (trễ ≤15 phút); COMPLETION chỉ xuất hiện khi có `target_completion_at` (hiện chưa nơi nào ghi); "mọi Manager" dùng email cấu hình `OPERATIONS_PICKUP_MANAGER_EMAIL` vì IAM chưa có RPC lọc theo role. |
 | 09/12 | 3, 4 | `npm run verify -- --build` PASS (276 test, boot 327 ops) |
+| 09/12 | 8 | Dọn backlog và tài liệu: backlog FE, BM04 phụ lục, API theo role, ghi chú permission, handoff |

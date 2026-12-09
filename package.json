@@ -45,6 +45,7 @@
     "prisma:iam:migrate:deploy": "prisma migrate deploy --config apps/iam-service/prisma.config.ts",
     "prisma:iam:seed": "prisma db seed --config apps/iam-service/prisma.config.ts",
     "prisma:iam:bootstrap": "npm run prisma:iam:migrate:deploy && npm run prisma:iam:seed",
+    "docs:api-by-role": "node scripts/docs/generate-api-by-role.cjs",
     "iam:rbac-v1:validate": "node scripts/ci/validate-rbac-v1.cjs",
     "iam:rbac-v1:dry-run": "npx tsx apps/iam-service/prisma/rbac-v1-bootstrap.ts",
     "iam:rbac-v1:apply": "npx tsx apps/iam-service/prisma/rbac-v1-bootstrap.ts --apply",

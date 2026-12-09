@@ -15,7 +15,7 @@
 | Domain / Feature     | `ordering` / `commerce-order-admin`                                                    |
 | HTTP Owner           | `apps/api-gateway` (`src/modules/ordering/`)                                           |
 | Business / DB Owner  | `apps/commerce-service` (PostgreSQL schema `ordering`, `pricing`, `catalog`)           |
-| File path trong repo | `docs/plans/active/commerce-order-admin.md`                                            |
+| File path trong repo | `docs/plans/archive/commerce-order-admin.md`                                            |
 | Plan status          | `COMPLETED`                                                                            |
 | Approved API IDs     | `ORDER-006`, `ORDER-ADMIN-01`, `ORDER-ADMIN-02`, `ORDER-008`, `ORDER-009`, `ORDER-010` |
 | Deferred API IDs     | Không có                                                                               |
@@ -79,7 +79,7 @@
 
 | Date       | Step / Item                    | Status      | Evidence                                                                                                                                        | Checked by       |
 | ---------- | ------------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| 2026-11-14 | Plan Created & Approved        | `COMPLETED` | `docs/plans/active/commerce-order-admin.md`                                                                                                     | Tech Lead / User |
+| 2026-11-14 | Plan Created & Approved        | `COMPLETED` | `docs/plans/archive/commerce-order-admin.md`                                                                                                     | Tech Lead / User |
 | 2026-11-14 | Phase 1 (Proto & Contracts)    | `COMPLETED` | `proto/commerce/v1/ordering.proto`, `libs/contracts/src/commerce/ordering.grpc.ts`                                                              | Antigravity AI   |
 | 2026-11-14 | Phase 2 (Commerce Core)        | `COMPLETED` | `ordering.repository.ts`, `ordering.service.ts`, `ordering.grpc.controller.ts`                                                                  | Antigravity AI   |
 | 2026-11-14 | Phase 3 (Gateway HTTP)         | `COMPLETED` | `admin-orders.controller.ts`, `orders.controller.ts`, `ordering.module.ts`, `ordering-grpc.client.ts`, `ordering.dto.ts`, `ordering.swagger.ts` | Antigravity AI   |

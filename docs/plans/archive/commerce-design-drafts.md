@@ -15,7 +15,7 @@
 | Domain / feature | `design` / `commerce-design-drafts` |
 | HTTP owner | `apps/api-gateway` (`src/modules/design/`) |
 | Business / DB owner | `apps/commerce-service` (PostgreSQL schema `design`) |
-| File path trong repo | `docs/plans/active/commerce-design-drafts.md` |
+| File path trong repo | `docs/plans/archive/commerce-design-drafts.md` |
 | Plan status | `COMPLETED` |
 | Approval decision | Đã duyệt và hoàn thành triển khai toàn bộ 2 API (DESIG-007, DESIG-008) |
 | Approved API IDs | `DESIG-007`, `DESIG-008` |
@@ -70,7 +70,7 @@
 
 | Date | Step / Item | Status | Evidence | Checked by |
 | --- | --- | --- | --- | --- |
-| 2026-11-14 | Plan Created & Approved | `COMPLETED` | `docs/plans/active/commerce-design-drafts.md` | Tech Lead / User |
+| 2026-11-14 | Plan Created & Approved | `COMPLETED` | `docs/plans/archive/commerce-design-drafts.md` | Tech Lead / User |
 | 2026-11-14 | Phase 1 (Proto & Contracts) | `COMPLETED` | `proto/commerce/v1/cart.proto`, `libs/contracts/src/commerce/cart.grpc.ts` | Antigravity AI |
 | 2026-11-14 | Phase 2 (Commerce Core) | `COMPLETED` | `apps/commerce-service/src/application/cart/cart.service.ts`, `cart.grpc.controller.ts` | Antigravity AI |
 | 2026-11-14 | Phase 3 (Gateway HTTP) | `COMPLETED` | `design-draft.controller.ts`, `design.module.ts`, `design-grpc.client.ts`, `cart.dto.ts` | Antigravity AI |

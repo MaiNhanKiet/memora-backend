@@ -166,7 +166,7 @@ Quy ước có sẵn: tạo dùng `requestId` (gửi lại trả kết quả cũ
 
 ## 5b. Luồng All-NONE tự chốt giá (phương án b) · đã chốt 07/12
 
-> **Cập nhật 08/12/2026:** quyết định thanh toán và Production Lock trong mục này (không P1/P2, 100% trước bàn giao, Store nhận CASH, Lock ngay tại checkout) đã được **thay thế** bởi `docs/plans/active/fe-res-remediation.md` (đợt B): All-NONE chờ P1 30% qua PayOS (hạn 24 giờ từ lúc khách xác nhận Final Quote), Lock chỉ tạo sau P1, P3 phần còn lại chỉ qua PayOS khi `READY_FOR_HANDOVER`. Phần còn lại của mục (tự chốt Final Quote, xác nhận, giữ đá, ngoại lệ Manager, phí giao) giữ nguyên. Nội dung bên dưới là lịch sử.
+> **Cập nhật 08/12/2026:** quyết định thanh toán và Production Lock trong mục này (không P1/P2, 100% trước bàn giao, Store nhận CASH, Lock ngay tại checkout) đã được **thay thế** bởi `docs/plans/archive/fe-res-remediation.md` (đợt B): All-NONE chờ P1 30% qua PayOS (hạn 24 giờ từ lúc khách xác nhận Final Quote), Lock chỉ tạo sau P1, P3 phần còn lại chỉ qua PayOS khi `READY_FOR_HANDOVER`. Phần còn lại của mục (tự chốt Final Quote, xác nhận, giữ đá, ngoại lệ Manager, phí giao) giữ nguyên. Nội dung bên dưới là lịch sử.
 
 Nguồn: thảo luận với FE ngày 07/12. Hiện BE đúng BM04 WF-02 AC5: đơn All-NONE vẫn chờ Manager tạo Final Quote rồi khách xác nhận. Phương án (b) giữ đủ các cổng BM04 (Final Quote, xác nhận, giữ đá, Production Lock) nhưng để hệ thống tự thực hiện ngay khi checkout.
 
