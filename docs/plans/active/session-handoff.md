@@ -1,6 +1,6 @@
 # Bàn giao session · MEMORA backend
 
-> Cập nhật: **2026-12-09** (khuya), sau release `main@7054628`.
+> Cập nhật: **2026-12-09** (cuối ngày), sau release `main@4500c7f`.
 > - Người phụ trách: **Kiệt** (personalization, IAM, Experience platform/knowledge, hạ tầng, MF04, các đợt 08–09/12).
 > - Cộng sự: **Duy** (Commerce, production, fulfillment, after-sales đợt 2, Memory).
 >
@@ -10,9 +10,9 @@
 
 | Mục | Giá trị |
 | --- | --- |
-| `origin/main` | `7054628`, release khuya 09/12 (kiểm tồn kho trước Production Lock, route thử lại Lock R54). Swagger 331 thao tác. |
+| `origin/main` | `4500c7f`, release cuối ngày 09/12 (cache API đọc catalog trên `memora-redis-cache`, không đổi API). Swagger 331 thao tác. |
 | `origin/dev` | Bằng `main` cộng các commit tài liệu sau release. |
-| Release trước | `343bad6` (tối 09/12, V1/V2, 330 thao tác), `88581ee` (chiều 09/12, 329 thao tác), `efb684c` (08/12, 312), `35acbb9` (07/12, 297). |
+| Release trước | `7054628` (khuya 09/12, kiểm tồn kho trước Lock, R54, 331 thao tác), `343bad6` (tối 09/12, V1/V2, 330 thao tác), `88581ee` (chiều 09/12, 329 thao tác), `efb684c` (08/12, 312), `35acbb9` (07/12, 297). |
 | Migration trên server | Cả 4 service khớp repo: IAM `20261205150000_iam_rbac_claim_service_quote_staff`, Commerce `20261209100000_ring_item_design_revisions`, Operations `20261209090000_claim_sla`, Experience `20261205120000_platform_notification_delivery`. |
 | Sao lưu DB gần nhất | `D:\1_CAPSTON\MEMORA\backups\memora-20261209-pre-design-v2.dump` (trước migration V1/V2), `memora-20261209-pre-release.dump` (trước migration SLA). |
 
@@ -41,7 +41,15 @@ Danh sách đầy đủ ở [remaining-work-roadmap.md](remaining-work-roadmap.m
 3. **Dữ liệu**: laser profile, route, kỹ năng thợ (Manager nhập qua PRODU); lô kho thật thay `[SEED-SAMPLE]`; đá tương thích Aurelia và giá `POLISHING_3Y`; biến thể Nocturne/Lumière; App Link Android; dữ liệu nghiệm thu Mobile.
 4. **Code còn mở**: ảnh nhận diện AR soundwave (MF03-BR36, chờ FE chốt WebAR); case đơn giao nhà trả về Store không đến nhận; hạn mức sửa cho nhẫn NONE (chưa chốt).
 5. **Nghiệm thu thật** (đợt 7 lộ trình): PayOS, PRODU, tồn kho, unclaimed, SLA, V1/V2, báo giá hậu mãi, máy quét vân tay, laser (backlog 1.12).
-6. **Cache catalog** (`docs/plans/active/catalog-read-cache.md`): code đã merge `dev`. Chốt dùng Redis riêng (`memora-redis-cache`), không dùng Valkey. Chờ release và Kiệt thêm `CACHE_REDIS_PASSWORD` vào infra env và `CACHE_REDIS_*` vào `commerce.env`; chưa có thì Commerce chạy không cache.
+6. **Cache catalog** (`docs/plans/active/catalog-read-cache.md`): đã release `main@4500c7f`. Dùng Redis riêng `memora-redis-cache`, không dùng Valkey.
+   - Stack infra do **Arcane** quản lý (compose và `.env` nằm trong volume `arcane_data`), không dùng `/opt/memora/infra`. Thêm biến infra thì thêm trong Arcane; đừng sửa các dòng `POSTGRES_*`, vì sửa chúng làm Postgres bị tạo lại.
+   - Env server đã sửa ngày 09/12. Bản gốc ở `D:/1_CAPSTON/MEMORA/server-secrets/old/2026-12-09-before-audit`.
+     - Thêm `CACHE_REDIS_*`.
+     - Thay `GOOGLE_OAUTH_STATE_SECRET`, trước đó còn là giá trị mẫu.
+     - Thêm `API_GATEWAY_WEB_PUBLIC_BASE_URL=https://memora.style`.
+     - Đổi storage public của Operations sang `storage.memora.style`.
+     - Thêm `OPERATIONS_PICKUP_MANAGER_EMAIL`, hiện còn trống.
+   - Kiệt giữ `NODE_ENV=development` cho Gateway và IAM, và giữ các URL `localhost:5176`.
 
 ## 4. Quyết định đã chốt (chưa nằm hết trong code hoặc khác tài liệu cũ)
 
