@@ -12,13 +12,29 @@ export const OPERATIONS_CANCELLATION_CONTROL = Symbol(
 );
 
 export interface OperationsCancellationControl {
-  snapshot(orderId: string): Promise<CancellationProductionSnapshot>;
+  /**
+   * `allowPreLock` (C2): without an active Production Lock, Operations answers a snapshot with
+   * `preLock: true` instead of a conflict.
+   */
+  snapshot(
+    orderId: string,
+    allowPreLock?: boolean,
+  ): Promise<CancellationProductionSnapshot>;
+  /**
+   * `preLock` (C2): stop an order cancelled before the Production Lock (`finalConfirmationId` is
+   * empty). The answer has `preLock: false` when a lock exists by then.
+   */
   stop(
     orderId: string,
     requestId: string,
     finalConfirmationId: string,
+    preLock?: boolean,
   ): Promise<CancellationProductionSnapshot>;
 }
+
+/** Why an approved decision went back to REQUESTED. */
+export type ReleasedDecisionReason =
+  'HANDOVER_ALREADY_RECORDED' | 'PRODUCTION_LOCKED';
 
 export interface CancellationDecision {
   readonly orderId: string;
@@ -50,11 +66,14 @@ export interface OrderCancellationRepository {
    * Stores or resumes the decision. `input` in the result is the decision to continue with: the
    * stored one when the request was already approved (any Manager may resume it, G07).
    */
-  begin(
-    input: CancellationDecision,
-  ): Promise<
+  begin(input: CancellationDecision): Promise<
     | { done: OrderCancellationSummary }
-    | { finalConfirmationId: string; input: CancellationDecision }
+    | {
+        finalConfirmationId: string;
+        /** C2: the request was made before the Production Lock (FP/SW after P1). */
+        preLock: boolean;
+        input: CancellationDecision;
+      }
   >;
   read(orderId: string, requestId: string): Promise<OrderCancellationDetail>;
   /** Keeps the last Operations or finish error on the PROCESSING request. */
@@ -63,5 +82,8 @@ export interface OrderCancellationRepository {
     input: CancellationDecision,
     proof: CancellationProductionSnapshot,
   ): Promise<OrderCancellationSummary>;
-  releaseDecision(input: CancellationDecision): Promise<void>;
+  releaseDecision(
+    input: CancellationDecision,
+    reason: ReleasedDecisionReason,
+  ): Promise<void>;
 }

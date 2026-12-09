@@ -23,7 +23,11 @@ export class DecideCancellationDto extends RequestCancellationDto {
   @IsIn(['APPROVE', 'REJECT'])
   decision!: string;
 
-  @ApiPropertyOptional({ minimum: 0 })
+  @ApiPropertyOptional({
+    minimum: 0,
+    description:
+      'Required to APPROVE: the actual cost incurred, deducted from the refund. Send 0 (the default) when there is none; a non-zero cost needs costEvidence and, for a cancellation before the Production Lock, may not exceed what the order collected (409 CANCELLATION_COST_EXCEEDS_COLLECTED).',
+  })
   @ValidateIf(
     (body: DecideCancellationDto, value: unknown) =>
       body.decision === 'APPROVE' || value !== undefined,

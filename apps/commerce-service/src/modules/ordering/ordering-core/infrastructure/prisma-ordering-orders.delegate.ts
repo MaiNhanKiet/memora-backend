@@ -806,6 +806,12 @@ export class PrismaOrderingOrdersDelegate {
         status: true,
         source_plan_mode: true,
         payment_transactions: { where: { status: 'SUCCEEDED' } },
+        // C2: an approved cancellation stops personalization work (consent, capture, upload).
+        order_cancellation_requests: {
+          where: { status: { in: ['PROCESSING', 'REFUND_PENDING'] } },
+          select: { id: true },
+          take: 1,
+        },
         quotes_quotes_order_idToorders: {
           where: { quote_type: 'PROVISIONAL' },
           orderBy: { version_no: 'desc' },
@@ -846,6 +852,7 @@ export class PrismaOrderingOrdersDelegate {
       depositQuote &&
       depositTarget > 0 &&
       !['AWAITING_P1', 'CANCELLED', 'EXPIRED_UNPAID'].includes(order.status) &&
+      order.order_cancellation_requests.length === 0 &&
       resolvePaymentCredit(
         order.payment_transactions.map((row) =>
           toPaymentTransactionRecord(row),

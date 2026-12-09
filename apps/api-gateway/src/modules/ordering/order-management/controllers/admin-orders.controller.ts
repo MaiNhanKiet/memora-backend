@@ -240,7 +240,7 @@ export class AdminOrdersController {
   @Post(':orderId/cancel-requests/:requestId/decision')
   @HttpCode(HttpStatus.OK)
   @ApiOrderCancellation(
-    'Approve or reject cancellation after the Production Lock',
+    'Approve or reject a cancellation request (after the Production Lock, or FP/SW before it)',
   )
   decideCancellation(
     @Param('orderId', ParseUUIDPipe) orderId: string,

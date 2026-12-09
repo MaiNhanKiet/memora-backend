@@ -705,11 +705,16 @@ export interface DeliveryQrReissueResponse {
 
 export interface GetCancellationProductionSnapshotRequest {
   orderId: string;
+  /** C2: answer a pre-lock snapshot instead of failing when the order has no Production Lock. */
+  allowPreLock?: boolean;
 }
 export interface StopOrderForCancellationRequest {
   orderId: string;
   requestId: string;
+  /** Empty for a pre-lock stop. */
   finalConfirmationId: string;
+  /** C2: the order is cancelled before the Production Lock. */
+  preLock?: boolean;
 }
 export interface CancellationProductionSnapshot {
   lockId: string;
@@ -723,6 +728,8 @@ export interface CancellationProductionSnapshot {
   }[];
   stage?: string;
   handoverAlreadyRecorded?: boolean;
+  /** C2: the order has no Production Lock (lockId and finalConfirmationId are empty). */
+  preLock?: boolean;
 }
 export interface FulfillmentServiceHandler {
   getCancellationProductionSnapshot(

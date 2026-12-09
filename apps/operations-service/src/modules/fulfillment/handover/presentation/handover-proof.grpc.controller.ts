@@ -24,7 +24,10 @@ export class HandoverProofGrpcController implements FulfillmentServiceHandler {
   getCancellationProductionSnapshot(
     request: GetCancellationProductionSnapshotRequest,
   ) {
-    return this.cancellation.snapshot(request.orderId);
+    return this.cancellation.snapshot(
+      request.orderId,
+      request.allowPreLock === true,
+    );
   }
 
   @GrpcMethod(FULFILLMENT_SERVICE_NAME, 'StopOrderForCancellation')

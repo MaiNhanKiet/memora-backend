@@ -6,6 +6,7 @@ import { PlacementModule } from './placement/placement.module';
 import { PoliciesModule } from './policies/policies.module';
 import { SourcesModule } from './sources/sources.module';
 import { SoundwaveUploadModule } from './soundwave-upload/soundwave-upload.module';
+import { SourceRetentionModule } from './source-retention/source-retention.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { SoundwaveUploadModule } from './soundwave-upload/soundwave-upload.modul
     PoliciesModule,
     SourcesModule,
     SoundwaveUploadModule,
+    SourceRetentionModule,
   ],
   exports: [PlacementModule, ArTargetModule],
 })
