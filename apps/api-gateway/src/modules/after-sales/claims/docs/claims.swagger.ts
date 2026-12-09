@@ -215,11 +215,12 @@ export const ApiDecideClaim = () =>
         'NEED_MORE_INFO accepts only REJECT until the customer adds evidence; CONFIRM_PROPOSAL needs a legacy pending proposal; ' +
         'REJECT needs the service quote, any pending refund and jeweler custody resolved first; ' +
         'MAINTENANCE_PLAN_QUOTA_EXHAUSTED: the plan has no use left in the cycle of the claim submission date, approved and closed plan claims both count (APPROVE_PLAN_MAINTENANCE); ' +
+        'FINAL_QC_ENGRAVING_REMAKE_ONLY: the latest claim QC failed with checklist.engraving=false, so only APPROVE_REMAKE can fix it (APPROVE_REWORK, also via CONFIRM_PROPOSAL); ' +
         'a requestId already used for another decision',
       description:
         'Needs CLAIM_DECIDE. Decisions: REQUEST_MORE_INFO (claim becomes NEED_MORE_INFO until the customer adds evidence), REQUEST_INSPECTION, ' +
         'APPROVE_WARRANTY, APPROVE_PLAN_MAINTENANCE, APPROVE_PAID_MAINTENANCE (serviceCode STANDARD_POLISHING, RESIZE with requestedSize, STONE_SETTING_REPAIR, or a custom code with amount), ' +
-        'APPROVE_RETURN (recorded as RETURN_APPROVED before the ring is received), APPROVE_SERVICE_REFUND (needs refundTransactionId), APPROVE_REWORK, APPROVE_REMAKE (needs certifiedStoneDecisions), APPROVE_SCRAP, ' +
+        'APPROVE_RETURN (recorded as RETURN_APPROVED before the ring is received), APPROVE_SERVICE_REFUND (needs refundTransactionId), APPROVE_REWORK (needs a failed claim QC; not when that QC failed the engraving), APPROVE_REMAKE (needs certifiedStoneDecisions), APPROVE_SCRAP, ' +
         'REJECT (terminal) and CONFIRM_PROPOSAL. One manager decides: every decision takes effect immediately (no second manager). CONFIRM_PROPOSAL only closes a proposal recorded before this rule; any manager, the proposer included, may confirm it, and a new decision supersedes it. ' +
         'reason is always required. Send the decisionVersion of the last response as expectedDecisionVersion (0 for the first) and the evidenceRevision of the claim detail as expectedEvidenceRevision (required for every decision). Repeating a requestId returns the first result.',
     },

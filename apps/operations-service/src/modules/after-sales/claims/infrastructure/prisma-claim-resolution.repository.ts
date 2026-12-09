@@ -15,8 +15,13 @@ import type {
   ClaimExecutionContext,
   ClaimPage,
   CloseClaimResponse,
+  FinalQcErrorCode,
 } from '@app/contracts';
 import { CLAIM_RESOLUTION_DECISIONS } from '@app/contracts';
+
+/** C-12: a claim QC that failed the engraving is fixed by REMAKE, never REWORK (as sales F2). */
+const ENGRAVING_REMAKE_ONLY: FinalQcErrorCode =
+  'FINAL_QC_ENGRAVING_REMAKE_ONLY';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { lockMaintenancePlanQuota } from '../../maintenance/infrastructure/prisma-maintenance.repository';
@@ -467,6 +472,15 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
         throw new ConflictException(
           'Failed claim QC is required before authorizing rework',
         );
+      }
+      if (chosen === 'APPROVE_REWORK') {
+        const failed = await tx.qc_results.findFirst({
+          where: { claim_id: row.id, qc_type: 'AFTER_SALES' },
+          orderBy: [{ inspected_at: 'desc' }, { created_at: 'desc' }],
+          select: { checklist_json: true },
+        });
+        if (data(failed?.checklist_json)?.engraving === false)
+          throw new ConflictException(ENGRAVING_REMAKE_ONLY);
       }
       if (
         chosen === 'APPROVE_REMAKE' &&
