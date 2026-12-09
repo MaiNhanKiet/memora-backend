@@ -88,6 +88,15 @@ export class UserRepository {
     });
   }
 
+  /** Account type of one user, by the same rule as the admin `accountType` filter. */
+  async findAccountTypeById(userId: string): Promise<UserAccountType> {
+    const assignments = await this.prisma.userRole.findMany({
+      where: { userId },
+      select: { revokedAt: true, role: { select: { code: true } } },
+    });
+    return userAccountTypeOf(assignments);
+  }
+
   async findManyPaginated(input: {
     status?: string;
     query?: string;

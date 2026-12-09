@@ -43,6 +43,11 @@ export function ApiGoogleMobileExchangeDocs() {
       description:
         'message MOBILE_LOGIN_INVALID (code UNAUTHORIZED): wrong verifier, wrong/expired/used code or wrong attempt (uniform)',
     }),
+    ApiResponse({
+      status: 403,
+      description:
+        'message STAFF_GOOGLE_LOGIN_FORBIDDEN (code FORBIDDEN): the account holds an active staff role (any role other than CUSTOMER); staff sign in with password only. Returned only after the code and verifier matched; the code is consumed.',
+    }),
     ApiResponse({ status: 429, description: 'Rate limit exceeded' }),
     ApiResponse({ status: 503, description: UNAVAILABLE }),
   );
