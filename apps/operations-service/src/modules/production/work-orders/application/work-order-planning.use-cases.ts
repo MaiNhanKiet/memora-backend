@@ -295,21 +295,35 @@ export class WorkOrderPlanningUseCases {
     };
   }
 
-  prepareRemake(
+  /**
+   * FP/SW rings keep LASER_ENGRAVE (F2): the remake engraves the same locked SVG, so the stored
+   * file must still hash to the checksum bound in the package before anything changes state.
+   */
+  async prepareRemake(
     orderId: string,
     confirmationId: string,
     sourceAttemptId: string,
     ring: ProductionOrderRing,
   ) {
-    return this.workOrders.prepareRemake(
+    const preparation = await this.workOrders.prepareRemake(
       orderId,
       confirmationId,
       sourceAttemptId,
       ring,
     );
+    const file = preparation.lockedLaserFile;
+    if (
+      file &&
+      (await checksumLockedSvg(this.storage, file.vectorAssetKey)) !==
+        file.svgChecksum
+    )
+      throw new ConflictException(
+        'Laser file or profile has changed since the production lock',
+      );
+    return preparation;
   }
 
-  planRemake(
+  async planRemake(
     preparation: RemakePreparation,
     newAttemptId: string,
     qcResultId: string,
@@ -318,7 +332,7 @@ export class WorkOrderPlanningUseCases {
     postScrap?: PostScrapAllocation,
     approvedSelections?: CertifiedStoneDecision[][],
   ) {
-    return this.allocateAndPlan(
+    const planned = await this.allocateAndPlan(
       { ...preparation, attemptId: newAttemptId },
       actor,
       managerId,
@@ -326,6 +340,10 @@ export class WorkOrderPlanningUseCases {
       postScrap,
       approvedSelections,
     );
+    // F2: an engraved remake builds the AR target again once its Work Order is committed.
+    if (preparation.lockedLaserFile)
+      this.queueArTarget(preparation.orderId, preparation.ring);
+    return planned;
   }
 
   private async allocateAndPlan(

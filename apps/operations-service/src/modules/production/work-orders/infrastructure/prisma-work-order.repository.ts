@@ -41,7 +41,6 @@ import {
   type ReportIncident,
   type ResolveIncident,
   type StepWork,
-  type StoredEngraving,
   type WorkOrderDetailRecord,
   type WorkOrderRepository,
 } from '../application/work-order.repository';
@@ -49,6 +48,7 @@ import {
   assertActiveRoute,
   readRequiredSkills,
   readStepMaterials,
+  readStoredEngraving,
   resolveProductionSteps,
 } from './work-order-snapshots';
 
@@ -87,57 +87,6 @@ type WorkDetailRow = Prisma.work_ordersGetPayload<{
 }>;
 type WorkIncidentRow = WorkDetailRow['production_exceptions'][number];
 type PackageRow = WorkRow['production_packages'];
-
-function numberOrUndefined(value: unknown): number | undefined {
-  return typeof value === 'number' ? value : undefined;
-}
-
-function stringOrUndefined(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined;
-}
-
-/** NONE packages (no svg key) have no engraving; a half-filled one is a data fault. */
-function readStoredEngraving(pkg: PackageRow): StoredEngraving | undefined {
-  if (!pkg || !pkg.laser_svg_asset_key) return undefined;
-  const raw = pkg.placement_snapshot_json;
-  if (
-    !raw ||
-    typeof raw !== 'object' ||
-    Array.isArray(raw) ||
-    (raw.sourceType !== 'FINGERPRINT' && raw.sourceType !== 'SOUNDWAVE') ||
-    typeof raw.placementHash !== 'string' ||
-    typeof raw.surfaceId !== 'string' ||
-    typeof raw.surfaceType !== 'string' ||
-    typeof raw.centerVMm !== 'number' ||
-    typeof raw.widthMm !== 'number' ||
-    typeof raw.heightMm !== 'number' ||
-    typeof raw.rotationDeg !== 'number' ||
-    !pkg.mapping_version
-  ) {
-    throw new ConflictException(
-      'Production Package has an invalid engraving snapshot',
-    );
-  }
-  return {
-    sourceType: raw.sourceType,
-    vectorAssetKey: pkg.laser_svg_asset_key,
-    placementHash: raw.placementHash,
-    mappingVersion: pkg.mapping_version,
-    placement: {
-      surfaceId: raw.surfaceId,
-      surfaceType: raw.surfaceType,
-      centerUMm: numberOrUndefined(raw.centerUMm),
-      centerAngleDeg: numberOrUndefined(raw.centerAngleDeg),
-      centerVMm: raw.centerVMm,
-      widthMm: raw.widthMm,
-      heightMm: raw.heightMm,
-      rotationDeg: raw.rotationDeg,
-      segmentStartMs: numberOrUndefined(raw.segmentStartMs),
-      segmentEndMs: numberOrUndefined(raw.segmentEndMs),
-      waveStyle: stringOrUndefined(raw.waveStyle),
-    },
-  };
-}
 
 const REWORK_NUMBER_PREFIX = 'WO-RW-';
 const REMAKE_NUMBER_PREFIX = 'WO-RM-';
@@ -588,11 +537,8 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       include: WORK_INCLUDE,
     });
     const [source] = roots;
-    if (
-      roots.length !== 1 ||
-      source.status !== 'COMPLETED' ||
-      !source.production_packages
-    ) {
+    const pkg = source?.production_packages;
+    if (roots.length !== 1 || source.status !== 'COMPLETED' || !pkg) {
       throw new ConflictException(
         'The locked primary Work Order is required for remake',
       );
@@ -601,7 +547,10 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       const snapshot = step.step_snapshot_json;
       if (
         step.status !== 'COMPLETED' ||
-        step.required_permission_code !== 'PRODUCTION_STEP_EXECUTE' ||
+        step.required_permission_code !==
+          (step.step_code === 'LASER_ENGRAVE'
+            ? 'LASER_OPERATE'
+            : 'PRODUCTION_STEP_EXECUTE') ||
         !snapshot ||
         typeof snapshot !== 'object' ||
         Array.isArray(snapshot)
@@ -621,27 +570,50 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       };
     });
     const codes = steps.map((step) => step.code);
+    // FP/SW rings keep LASER_ENGRAVE, bound to the same locked package (SVG checksum, profile).
+    const personalized =
+      ring.personalizationPackage === 'FINGERPRINT' ||
+      ring.personalizationPackage === 'SOUNDWAVE';
+    const lockedSource = readStoredEngraving(pkg)?.sourceType;
     if (
       codes[0] !== 'PREPARE' ||
       codes.at(-1) !== 'FINISHING' ||
       new Set(codes).size !== codes.length ||
-      codes.some((code) => code.includes('LASER') || code.includes('ENGRAV')) ||
+      codes.some(
+        (code) =>
+          (code.includes('LASER') || code.includes('ENGRAV')) &&
+          code !== 'LASER_ENGRAVE',
+      ) ||
+      codes.includes('LASER_ENGRAVE') !== personalized ||
+      lockedSource !==
+        (personalized ? ring.personalizationPackage : undefined) ||
       (ring.standardSize !== ring.targetSize && !codes.includes('RESIZE')) ||
       Boolean(ring.gemstones?.length) !== codes.includes('GEMSTONE_SETTING')
     )
       throw new ConflictException(
         'The locked route cannot be used for this remake',
       );
+    // The new laser step asks for a new authorization against this binding when it runs.
+    const laser = personalized
+      ? (await this.requireLockedLaser(this.prisma, pkg)).laser
+      : undefined;
 
     return {
       orderId,
-      lockId: source.production_packages.design_lock_id,
-      packageId: source.production_packages.id,
+      lockId: pkg.design_lock_id,
+      packageId: pkg.id,
       routeId: source.production_route_id,
       routeVersion: source.route_version_no,
       sourceWorkOrderId: source.id,
       ring,
       steps,
+      ...(laser &&
+        pkg.laser_svg_asset_key && {
+          lockedLaserFile: {
+            vectorAssetKey: pkg.laser_svg_asset_key,
+            svgChecksum: laser.svgChecksum,
+          },
+        }),
     };
   }
 
@@ -953,7 +925,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       await this.step(tx, work, stepId, jewelerId, undefined, true);
       const { pkg, laser } = await this.requireLockedLaser(
         tx,
-        work,
+        work.production_packages,
         svgChecksum,
       );
       const snapshot = this.stepData(step);
@@ -1071,7 +1043,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       await this.step(tx, work, step.id, jewelerId, undefined, true);
       const { pkg, laser } = await this.requireLockedLaser(
         tx,
-        work,
+        work.production_packages,
         svgChecksum,
       );
       if (request.machineCode && request.machineCode !== laser.machineCode)
@@ -1173,12 +1145,12 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     });
   }
 
+  /** Without `svgChecksum` the file itself is not compared (the caller checks it). */
   private async requireLockedLaser(
     tx: Prisma.TransactionClient,
-    work: WorkRow,
-    svgChecksum: string,
+    pkg: PackageRow,
+    svgChecksum?: string,
   ) {
-    const pkg = work.production_packages;
     if (!pkg?.laser_svg_asset_key || !pkg.laser_process_profile_id)
       throw new ConflictException(
         'The locked package has no approved laser configuration',
@@ -1196,7 +1168,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     }
     const laser = storedLaserBinding(snapshot.laser);
     if (
-      laser.svgChecksum !== svgChecksum ||
+      (svgChecksum !== undefined && laser.svgChecksum !== svgChecksum) ||
       laser.profileId !== pkg.laser_process_profile_id ||
       laser.templateVariantId !== pkg.template_variant_id
     )
