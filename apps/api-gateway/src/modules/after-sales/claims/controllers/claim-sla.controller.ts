@@ -9,6 +9,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -25,6 +26,7 @@ import {
   ApiListBusinessHolidays,
   ApiPauseClaimSla,
   ApiResumeClaimSla,
+  ApiUpdateClaimTargetCompletion,
 } from '../docs/claim-sla.swagger';
 import {
   ClaimSlaMilestoneParamDto,
@@ -32,6 +34,7 @@ import {
   type CreatedBusinessHolidayDto,
   HOLIDAY_DATE_REGEX,
   PauseClaimSlaDto,
+  UpdateClaimTargetCompletionDto,
 } from '../dto/claim-sla.dto';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -81,6 +84,23 @@ export class ClaimSlaController {
     return this.claims.resumeSla({
       claimId,
       milestone: params.milestone,
+      actor: toVerifiedActor(principal),
+    });
+  }
+
+  @Put('admin/claims/:claimId/target-completion')
+  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
+  @ApiUpdateClaimTargetCompletion()
+  updateTargetCompletion(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @Body() body: UpdateClaimTargetCompletionDto,
+  ) {
+    return this.claims.updateTargetCompletion({
+      claimId,
+      requestId: body.requestId,
+      targetCompletionAt: body.targetCompletionAt,
+      reason: body.reason,
       actor: toVerifiedActor(principal),
     });
   }

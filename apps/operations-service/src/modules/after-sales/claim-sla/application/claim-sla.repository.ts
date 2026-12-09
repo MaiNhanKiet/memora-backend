@@ -67,6 +67,27 @@ export interface SlaResumeCommand {
   readonly overdueAt: Date | undefined;
 }
 
+export interface TargetCompletionCommand {
+  readonly claimId: string;
+  /** Idempotency key: the id of the TARGET_COMPLETION_CHANGED claim event. */
+  readonly requestId: string;
+  readonly userId: string;
+  readonly targetCompletionAt: Date;
+  readonly reason: string;
+  readonly now: Date;
+}
+
+export type TargetCompletionOutcome =
+  | { readonly kind: 'UPDATED'; readonly targetCompletionAt: Date }
+  | {
+      readonly kind:
+        | 'CLAIM_NOT_FOUND'
+        | 'CLAIM_NOT_OPEN'
+        | 'NOT_SET'
+        | 'MILESTONE_MET'
+        | 'REQUEST_ID_IN_USE';
+    };
+
 export interface StoredBusinessHoliday {
   readonly id: string;
   readonly date: string;
@@ -108,4 +129,12 @@ export interface ClaimSlaRepository {
   /** False when the row changed meanwhile (met or already paused). */
   pause(command: SlaPauseCommand): Promise<boolean>;
   resume(command: SlaResumeCommand): Promise<boolean>;
+  /**
+   * Changes claims.target_completion_at under the claim lock, moves an unpaused, unmet COMPLETION
+   * milestone to the new due time and writes a TARGET_COMPLETION_CHANGED event. A replay of the
+   * same request answers UPDATED again.
+   */
+  updateTargetCompletion(
+    command: TargetCompletionCommand,
+  ): Promise<TargetCompletionOutcome>;
 }

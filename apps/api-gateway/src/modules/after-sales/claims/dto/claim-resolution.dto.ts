@@ -5,6 +5,7 @@ import {
   ArrayNotEmpty,
   ArrayUnique,
   IsArray,
+  IsISO8601,
   IsIn,
   IsInt,
   IsNumber,
@@ -125,6 +126,16 @@ export class RecordClaimDecisionDto extends ClaimDecisionCommandDto {
   @ValidateNested({ each: true })
   @Type(() => ClaimCertifiedStoneDecisionDto)
   certifiedStoneDecisions?: ClaimCertifiedStoneDecisionDto[];
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    example: '2026-12-20T17:00:00+07:00',
+    description:
+      'Target completion of the work (SLA COMPLETION milestone). Required for APPROVE_WARRANTY, APPROVE_PLAN_MAINTENANCE, APPROVE_PAID_MAINTENANCE, APPROVE_REWORK and APPROVE_REMAKE; rejected for other decisions. ISO-8601 with offset, later than now and at most 365 days ahead. 400 CLAIM_TARGET_COMPLETION_REQUIRED / CLAIM_TARGET_COMPLETION_INVALID.',
+  })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  targetCompletionAt?: string;
 }
 
 class ClaimCustodyCommandDto extends ClaimCommandDto {

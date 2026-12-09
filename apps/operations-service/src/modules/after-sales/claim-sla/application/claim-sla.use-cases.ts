@@ -12,9 +12,12 @@ import type {
   CreateBusinessHolidayRequest,
   DeleteBusinessHolidayRequest,
   ListBusinessHolidaysRequest,
+  ClaimTargetCompletion,
   PauseClaimSlaRequest,
   ResumeClaimSlaRequest,
+  UpdateClaimTargetCompletionRequest,
 } from '@app/contracts';
+import { parseTargetCompletion } from '../../claims/domain/claim-resolution.policy';
 import {
   SCHEDULED_DELIVERIES,
   type ScheduledDeliveries,
@@ -118,6 +121,62 @@ export class ClaimSlaUseCases {
     });
     if (!applied) throw new ConflictException(ClaimSlaReason.SLA_NOT_PAUSED);
     return toMilestone(await this.load(request.claimId, request.milestone));
+  }
+
+  /** Manager changes the target completion set by the work decision (reason required, audited). */
+  async updateTargetCompletion(
+    request: UpdateClaimTargetCompletionRequest,
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<ClaimTargetCompletion> {
+    const reason = request.reason?.trim() ?? '';
+    if (reason.length < 1 || reason.length > SLA_PAUSE_REASON_MAX) {
+      throw new BadRequestException(ClaimSlaReason.SLA_PAUSE_REASON_INVALID);
+    }
+    if (!isUUID(request.claimId) || !isUUID(request.requestId)) {
+      throw new BadRequestException(ClaimSlaReason.CLAIM_NOT_FOUND);
+    }
+    const targetCompletionAt = parseTargetCompletion(
+      request.targetCompletionAt?.trim(),
+      now,
+    );
+    if (targetCompletionAt === undefined) {
+      throw new BadRequestException(
+        ClaimSlaReason.CLAIM_TARGET_COMPLETION_INVALID,
+      );
+    }
+    const claimId = request.claimId.toLowerCase();
+    const outcome = await this.repository.updateTargetCompletion({
+      claimId,
+      requestId: request.requestId.toLowerCase(),
+      userId,
+      targetCompletionAt,
+      reason,
+      now,
+    });
+    switch (outcome.kind) {
+      case 'CLAIM_NOT_FOUND':
+        throw new NotFoundException(ClaimSlaReason.CLAIM_NOT_FOUND);
+      case 'CLAIM_NOT_OPEN':
+        throw new ConflictException(ClaimSlaReason.CLAIM_NOT_OPEN);
+      case 'NOT_SET':
+        throw new ConflictException(
+          ClaimSlaReason.CLAIM_TARGET_COMPLETION_NOT_SET,
+        );
+      case 'MILESTONE_MET':
+        throw new ConflictException(ClaimSlaReason.SLA_MILESTONE_MET);
+      case 'REQUEST_ID_IN_USE':
+        throw new ConflictException(ClaimSlaReason.REQUEST_ID_IN_USE);
+    }
+    const completion = await this.repository.findMilestone(
+      claimId,
+      'COMPLETION',
+    );
+    return {
+      claimId,
+      targetCompletionAt: outcome.targetCompletionAt.toISOString(),
+      ...(completion !== undefined && { completion: toMilestone(completion) }),
+    };
   }
 
   async listHolidays(request: ListBusinessHolidaysRequest) {

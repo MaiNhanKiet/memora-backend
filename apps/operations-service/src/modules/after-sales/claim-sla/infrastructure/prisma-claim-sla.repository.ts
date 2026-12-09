@@ -11,7 +11,13 @@ import type {
   SlaScanPatch,
   StoredBusinessHoliday,
   StoredSlaMilestone,
+  TargetCompletionCommand,
+  TargetCompletionOutcome,
 } from '../application/claim-sla.repository';
+import {
+  isCompletionReached,
+  isTerminalStatus,
+} from '../domain/claim-sla.policy';
 
 const NOT_OPEN_STATUSES = ['DRAFT', 'CLOSED', 'REJECTED', 'CANCELLED'];
 
@@ -304,6 +310,88 @@ export class PrismaClaimSlaRepository implements ClaimSlaRepository {
         },
       });
       return true;
+    });
+  }
+
+  updateTargetCompletion(
+    command: TargetCompletionCommand,
+  ): Promise<TargetCompletionOutcome> {
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM after_sales.claims WHERE id = ${command.claimId}::uuid FOR UPDATE`;
+      if (locked.length === 0) return { kind: 'CLAIM_NOT_FOUND' };
+      const to = command.targetCompletionAt.toISOString();
+      const previous = await tx.claim_events.findUnique({
+        where: { id: command.requestId },
+      });
+      if (previous !== null) {
+        const meta = objectData(previous.metadata_json);
+        return previous.claim_id === command.claimId &&
+          previous.event_type === 'TARGET_COMPLETION_CHANGED' &&
+          previous.reason === command.reason &&
+          meta?.to === to
+          ? { kind: 'UPDATED', targetCompletionAt: command.targetCompletionAt }
+          : { kind: 'REQUEST_ID_IN_USE' };
+      }
+      const claim = await tx.claims.findUniqueOrThrow({
+        where: { id: command.claimId },
+        select: { status: true, target_completion_at: true },
+      });
+      if (isTerminalStatus(claim.status) || isCompletionReached(claim.status))
+        return { kind: 'CLAIM_NOT_OPEN' };
+      if (claim.target_completion_at === null) return { kind: 'NOT_SET' };
+      const milestone = await tx.claim_sla_milestones.findUnique({
+        where: {
+          claim_id_milestone: {
+            claim_id: command.claimId,
+            milestone: 'COMPLETION',
+          },
+        },
+      });
+      if (milestone?.met_at) return { kind: 'MILESTONE_MET' };
+      await tx.claims.update({
+        where: { id: command.claimId },
+        data: {
+          target_completion_at: command.targetCompletionAt,
+          updated_at: command.now,
+        },
+      });
+      // Paused rows keep their frozen due time; the scan recomputes it after resume.
+      if (milestone && milestone.paused_at === null) {
+        const dueAt = new Date(
+          command.targetCompletionAt.getTime() +
+            Number(milestone.paused_total_ms),
+        );
+        await tx.claim_sla_milestones.update({
+          where: { id: milestone.id },
+          data: {
+            due_at: dueAt,
+            overdue_at:
+              dueAt.getTime() > command.now.getTime()
+                ? null
+                : (milestone.overdue_at ?? command.now),
+            updated_at: command.now,
+          },
+        });
+      }
+      await tx.claim_events.create({
+        data: {
+          id: command.requestId,
+          claim_id: command.claimId,
+          event_type: 'TARGET_COMPLETION_CHANGED',
+          actor_user_id: command.userId,
+          reason: command.reason,
+          occurred_at: command.now,
+          metadata_json: {
+            from: claim.target_completion_at.toISOString(),
+            to,
+          },
+        },
+      });
+      return {
+        kind: 'UPDATED',
+        targetCompletionAt: command.targetCompletionAt,
+      };
     });
   }
 }

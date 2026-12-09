@@ -441,6 +441,20 @@ export interface PauseClaimSlaRequest {
   reason: string;
 }
 
+export interface UpdateClaimTargetCompletionRequest {
+  actor: VerifiedActor;
+  claimId: string;
+  requestId: string;
+  targetCompletionAt: string;
+  reason: string;
+}
+
+export interface ClaimTargetCompletion {
+  claimId: string;
+  targetCompletionAt: string;
+  completion?: ClaimSlaMilestone;
+}
+
 export interface ResumeClaimSlaRequest {
   actor: VerifiedActor;
   claimId: string;
@@ -640,6 +654,18 @@ export interface EnsurePurchasedMaintenancePlanResponse {
   readonly created: boolean;
 }
 
+/** Decisions that start work on the ring: the Manager must set the target completion (SLA COMPLETION). */
+export const CLAIM_DECISIONS_WITH_TARGET_COMPLETION = [
+  'APPROVE_WARRANTY',
+  'APPROVE_PLAN_MAINTENANCE',
+  'APPROVE_PAID_MAINTENANCE',
+  'APPROVE_REWORK',
+  'APPROVE_REMAKE',
+] as const;
+
+/** Longest target completion accepted, counted from now. */
+export const CLAIM_TARGET_COMPLETION_MAX_DAYS = 365;
+
 export const CLAIM_RESOLUTION_DECISIONS = [
   'REQUEST_MORE_INFO',
   'REQUEST_INSPECTION',
@@ -673,6 +699,8 @@ export interface RecordClaimDecisionRequest extends ClaimActorRequest {
   readonly refundTransactionId?: string;
   readonly requestedSize?: number;
   readonly certifiedStoneDecisions?: ClaimCertifiedStoneDecision[];
+  /** ISO-8601; required for the decisions in CLAIM_DECISIONS_WITH_TARGET_COMPLETION. */
+  readonly targetCompletionAt?: string;
 }
 
 export interface ClaimDecisionResponse {
@@ -904,6 +932,10 @@ export interface AfterSalesClaimsServiceClient {
     request: ResumeClaimSlaRequest,
     metadata?: Metadata,
   ): Observable<ClaimSlaMilestone>;
+  updateClaimTargetCompletion(
+    request: UpdateClaimTargetCompletionRequest,
+    metadata?: Metadata,
+  ): Observable<ClaimTargetCompletion>;
   listBusinessHolidays(
     request: ListBusinessHolidaysRequest,
     metadata?: Metadata,
