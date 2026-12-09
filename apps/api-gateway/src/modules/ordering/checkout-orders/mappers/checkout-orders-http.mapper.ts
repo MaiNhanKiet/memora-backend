@@ -7,6 +7,9 @@ import type {
   ListOrdersRequest,
   ListRingItemVersionsRequest,
   UpdateCurrentRingItemVersionRequest,
+  OpenRingItemDesignDraftRequest,
+  DiscardRingItemDesignDraftRequest,
+  ConfirmRingItemDesignRequest,
   VerifiedActor,
 } from '@app/contracts';
 import type {
@@ -113,6 +116,16 @@ export function toUpdateCurrentRingItemVersionGrpcRequest(
     targetSize: body.targetSize,
     changeReason: body.changeReason,
     memoryEnabled: body.memoryEnabled,
+    ...(body.gemstoneSelections?.length
+      ? {
+          gemstoneSelections: body.gemstoneSelections.map(
+            ({ slotNumber, gemstoneOptionId }) => ({
+              slotNumber,
+              gemstoneOptionId,
+            }),
+          ),
+        }
+      : {}),
     ...(body.expectedVersionId
       ? { expectedVersionId: body.expectedVersionId }
       : {}),
@@ -120,6 +133,33 @@ export function toUpdateCurrentRingItemVersionGrpcRequest(
       ? { expectedRevision: body.expectedRevision }
       : {}),
   };
+}
+
+export function toOpenRingItemDesignDraftGrpcRequest(
+  actor: VerifiedActor,
+  orderId: string,
+  ringItemId: string,
+  expectedVersionId: string,
+): OpenRingItemDesignDraftRequest {
+  return { actor, orderId, ringItemId, expectedVersionId };
+}
+
+export function toDiscardRingItemDesignDraftGrpcRequest(
+  actor: VerifiedActor,
+  orderId: string,
+  ringItemId: string,
+  expectedDraftVersionId: string,
+): DiscardRingItemDesignDraftRequest {
+  return { actor, orderId, ringItemId, expectedDraftVersionId };
+}
+
+export function toConfirmRingItemDesignGrpcRequest(
+  actor: VerifiedActor,
+  orderId: string,
+  ringItemId: string,
+  expectedVersionId: string,
+): ConfirmRingItemDesignRequest {
+  return { actor, orderId, ringItemId, expectedVersionId };
 }
 
 export function toCancelOrderGrpcRequest(

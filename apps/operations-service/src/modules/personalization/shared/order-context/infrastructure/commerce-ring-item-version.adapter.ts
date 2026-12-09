@@ -127,6 +127,9 @@ export class CommerceRingItemVersionAdapter
               baseVersionId: input.baseVersionId,
               changeReason: input.changeReason,
               createdByUserId: input.createdByUserId,
+              ...(input.revisionKind === undefined
+                ? {}
+                : { revisionKind: input.revisionKind }),
             },
             this.metadata(),
           )

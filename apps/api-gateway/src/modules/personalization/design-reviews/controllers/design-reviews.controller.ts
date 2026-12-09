@@ -22,17 +22,21 @@ import {
   ApiDecideDesignReviewDocs,
   ApiGetDesignReviewDocs,
   ApiListDesignReviewsDocs,
+  ApiStartDesignReviewDocs,
 } from '../docs/design-review.swagger';
 import {
   DecideDesignReviewRequestDto,
+  StartDesignReviewRequestDto,
   ListDesignReviewsQueryDto,
   type DecideDesignReviewResponseDto,
   type DesignReviewDetailResponseDto,
+  type StartDesignReviewResponseDto,
 } from '../dto/design-review.dto';
 import {
   toDecideDesignReviewResponse,
   toDesignReviewDetail,
   toDesignReviewSummary,
+  toStartDesignReviewResponse,
 } from '../mappers/design-review-http.mapper';
 
 @ApiTags('design-review')
@@ -97,6 +101,24 @@ export class DesignReviewsController {
         reviewId,
         decision: body.decision,
         notes: body.notes,
+        expectedRingItemVersionId: body.expectedRingItemVersionId,
+      }),
+    );
+  }
+
+  // [PERSO-022A] POST /api/v1/admin/design/reviews/:reviewId/start
+  @Post(':reviewId/start')
+  @HttpCode(HttpStatus.OK)
+  @ApiStartDesignReviewDocs()
+  async start(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('reviewId', ParseUUIDPipe) reviewId: string,
+    @Body() body: StartDesignReviewRequestDto,
+  ): Promise<StartDesignReviewResponseDto> {
+    return toStartDesignReviewResponse(
+      await this.personalizationClient.startDesignReview({
+        actor: toVerifiedActor(principal),
+        reviewId,
         expectedRingItemVersionId: body.expectedRingItemVersionId,
       }),
     );

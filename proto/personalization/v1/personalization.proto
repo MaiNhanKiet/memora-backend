@@ -737,6 +737,8 @@ service DesignReviewService {
   rpc ListDesignReviews (ListDesignReviewsRequest) returns (ListDesignReviewsResponse);
   rpc GetDesignReview (GetDesignReviewRequest) returns (DesignReviewDetail);
   rpc DecideDesignReview (DecideDesignReviewRequest) returns (DesignTransitionResponse);
+  // V1/V2 (2026-12-07): SUBMITTED -> IN_REVIEW; from then on the customer cannot edit or withdraw.
+  rpc StartDesignReview (StartDesignReviewRequest) returns (DesignTransitionResponse);
 }
 
 message ListDesignReviewsRequest {
@@ -755,6 +757,11 @@ message DesignReviewSummary {
   string personalization_package = 5;
   // ISO-8601 UTC: when the customer approved the design that was then submitted.
   string submitted_at = 6;
+  // SUBMITTED | IN_REVIEW
+  optional string version_status = 7;
+  optional int32 version_no = 8;
+  // INITIAL | CUSTOMER_EDIT | MANAGER_REQUESTED
+  optional string revision_kind = 9;
 }
 
 message ListDesignReviewsResponse {
@@ -795,6 +802,14 @@ message DesignReviewDetail {
   repeated DesignReviewSource sources = 11;
   // Absent when the placement has no vector asset or the object is missing.
   optional DesignReviewPreview preview = 12;
+  optional int32 version_no = 13;
+  optional string revision_kind = 14;
+}
+
+message StartDesignReviewRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string review_id = 2;
+  string expected_ring_item_version_id = 3;
 }
 
 // Short-lived preview of the exact version under review (never the object key).
@@ -813,71 +828,4 @@ message DecideDesignReviewRequest {
   string decision = 3;
   optional string notes = 4;
   string expected_ring_item_version_id = 5;
-}
-
-// PERSO-023..025 (approved 2026-12-04). Design change requests before Lock (D-P-20).
-// PERSO-023: the Gateway checks DESIGN_CHANGE_REQUEST_OWN and fills `actor` (a customer); Operations verifies
-// the order owner and reads the current version from Commerce. PERSO-024/025: DESIGN_CHANGE_APPROVE, the
-// decider is the signed-in user.
-// NOT_FOUND: ORDER_NOT_FOUND, RING_ITEM_NOT_FOUND, CHANGE_REQUEST_NOT_FOUND.
-// ALREADY_EXISTS (Gateway 409): CHANGE_REQUEST_NOT_ALLOWED, ORDER_LOCKED, CHANGE_REQUEST_ALREADY_SUBMITTED,
-// CHANGE_REQUEST_ALREADY_DECIDED, CHANGE_REQUEST_STALE.
-// INVALID_ARGUMENT: INVALID_ORDER_ID, INVALID_RING_ITEM_ID, INVALID_CHANGE_REQUEST_ID, INVALID_REASON,
-// INVALID_REQUESTED_CHANGES, INVALID_STATUS, INVALID_DECISION, NOTES_REQUIRED, INVALID_NOTES.
-// UNAVAILABLE COMMERCE_UNAVAILABLE (503).
-service ChangeRequestService {
-  rpc CreateChangeRequest (CreateChangeRequestRequest) returns (ChangeRequest);
-  rpc ListChangeRequests (ListChangeRequestsRequest) returns (ListChangeRequestsResponse);
-  rpc DecideChangeRequest (DecideChangeRequestRequest) returns (ChangeRequest);
-}
-
-message CreateChangeRequestRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string order_id = 2;
-  string ring_item_id = 3;
-  string reason = 4;
-  // JSON text of a non-empty object.
-  string requested_changes_json = 5;
-}
-
-message ChangeRequest {
-  string change_request_id = 1;
-  string order_id = 2;
-  string ring_item_id = 3;
-  string from_version_id = 4;
-  // SUBMITTED | APPLIED | REJECTED
-  string status = 5;
-  string reason = 6;
-  // JSON text of an object.
-  string requested_changes_json = 7;
-  // ISO-8601 UTC.
-  string requested_at = 8;
-  optional string reviewed_by_user_id = 9;
-  optional string reviewed_at = 10;
-  optional string decision_note = 11;
-  optional string created_version_id = 12;
-}
-
-message ListChangeRequestsRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  // Empty means SUBMITTED.
-  optional string status = 2;
-  optional string order_id = 3;
-  int32 page = 4;
-  int32 limit = 5;
-}
-
-message ListChangeRequestsResponse {
-  repeated ChangeRequest items = 1;
-  int32 total = 2;
-  int32 page = 3;
-  int32 limit = 4;
-}
-
-message DecideChangeRequestRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string change_request_id = 2;
-  // APPROVE | REJECT
-  string decision = 3;
-  optional string note = 4;
 }

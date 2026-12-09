@@ -218,6 +218,11 @@ export interface DesignReviewSummary {
   personalizationPackage: string;
   /** ISO-8601 UTC. */
   submittedAt: string;
+  /** SUBMITTED | IN_REVIEW */
+  versionStatus?: string;
+  versionNo?: number;
+  /** INITIAL | CUSTOMER_EDIT | MANAGER_REQUESTED */
+  revisionKind?: string;
 }
 
 export interface ListDesignReviewsResponse {
@@ -256,6 +261,8 @@ export interface DesignReviewDetail {
   customerApproval: DesignReviewApproval;
   sources: DesignReviewSource[];
   preview?: DesignReviewPreview;
+  versionNo?: number;
+  revisionKind?: string;
 }
 
 export interface DesignReviewPreview {
@@ -273,6 +280,12 @@ export interface DecideDesignReviewRequest {
   expectedRingItemVersionId: string;
 }
 
+export interface StartDesignReviewRequest {
+  actor: VerifiedActor;
+  reviewId: string;
+  expectedRingItemVersionId: string;
+}
+
 export interface DesignReviewServiceHandler {
   listDesignReviews(
     request: ListDesignReviewsRequest,
@@ -280,6 +293,9 @@ export interface DesignReviewServiceHandler {
   getDesignReview(request: GetDesignReviewRequest): Promise<DesignReviewDetail>;
   decideDesignReview(
     request: DecideDesignReviewRequest,
+  ): Promise<DesignTransitionResponse>;
+  startDesignReview(
+    request: StartDesignReviewRequest,
   ): Promise<DesignTransitionResponse>;
 }
 
@@ -294,6 +310,10 @@ export interface PersonalizationDesignReviewServiceClient {
   ): Observable<DesignReviewDetail>;
   decideDesignReview(
     request: DecideDesignReviewRequest,
+    metadata?: Metadata,
+  ): Observable<DesignTransitionResponse>;
+  startDesignReview(
+    request: StartDesignReviewRequest,
     metadata?: Metadata,
   ): Observable<DesignTransitionResponse>;
 }

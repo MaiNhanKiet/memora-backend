@@ -160,6 +160,56 @@ export enum RingItemReviewTransition {
   APPROVE_REVIEW = 3,
   RETURN_TO_DRAFT = 4,
   REQUEST_CHANGES = 5,
+  /** SUBMITTED -> IN_REVIEW (V1/V2 2026-12-07). */
+  START_REVIEW = 6,
+}
+
+/** V1/V2 (2026-12-07): how a ring item version came to exist. */
+export const RING_ITEM_REVISION_KINDS = [
+  'INITIAL',
+  'CUSTOMER_EDIT',
+  'MANAGER_REQUESTED',
+] as const;
+export type RingItemRevisionKind = (typeof RING_ITEM_REVISION_KINDS)[number];
+
+export interface RingItemDesignEditState {
+  customerEditQuota: number;
+  customerEditUsed: number;
+  canOpenCustomerEdit: boolean;
+  canOpenRequestedRevision: boolean;
+  canDiscardDraft: boolean;
+  canConfirm: boolean;
+  openDraftVersionId?: string;
+  confirmedAt?: string;
+  locked: boolean;
+}
+
+export interface OpenRingItemDesignDraftRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  expectedVersionId: string;
+}
+
+export interface DiscardRingItemDesignDraftRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  expectedDraftVersionId: string;
+}
+
+export interface ConfirmRingItemDesignRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  expectedVersionId: string;
+}
+
+export interface ConfirmRingItemDesignResponse {
+  ringItemId: string;
+  ringItemVersionId: string;
+  confirmedAt: string;
+  changed: boolean;
 }
 
 export interface ApplyRingItemReviewTransitionRequest {
@@ -510,12 +560,18 @@ export interface RingItemVersionSummary {
   gemstones: RingItemGemstoneDetail[];
   createdAt: string;
   revision: string;
+  revisionKind?: string;
+  submittedAt?: string;
+  customerConfirmedAt?: string;
+  parentVersionId?: string;
 }
 
 export interface ListRingItemVersionsResponse {
   ringItemId: string;
   orderId: string;
   versions: RingItemVersionSummary[];
+  /** Absent for NONE ring items. */
+  designEdit?: RingItemDesignEditState;
 }
 
 export interface RingItemGemstoneInput {
@@ -1024,6 +1080,9 @@ export interface PersonalizationRingItem {
   currentVersionId: string;
   personalizationPackage: string;
   versionStatus: string;
+  versionNo?: number;
+  revisionKind?: string;
+  customerConfirmedAt?: string;
 }
 
 export interface GetOrderPersonalizationContextResponse {
@@ -1040,8 +1099,11 @@ export const RING_ITEM_VERSION_STATUS_VALUES = [
   'DRAFT',
   'READY_FOR_REVIEW',
   'SUBMITTED',
+  'IN_REVIEW',
   'MANAGER_APPROVED',
   'CHANGES_REQUESTED',
+  'WITHDRAWN',
+  'DISCARDED',
   'SUPERSEDED',
   'CANCELLED',
 ] as const;
@@ -1051,6 +1113,8 @@ export interface CreateRingItemVersionFromCurrentRequest {
   baseVersionId: string;
   changeReason: string;
   createdByUserId?: string;
+  /** CUSTOMER_EDIT | MANAGER_REQUESTED (V1/V2 2026-12-07). */
+  revisionKind?: string;
 }
 
 /** proto3 without loader defaults: false / 0 / "" may be absent. */
@@ -1122,6 +1186,15 @@ export interface OrderingServiceHandler {
   updateCurrentRingItemVersion(
     request: UpdateCurrentRingItemVersionRequest,
   ): Promise<UpdateCurrentRingItemVersionResponse>;
+  openRingItemDesignDraft(
+    request: OpenRingItemDesignDraftRequest,
+  ): Promise<RingItemVersionStatusResponse>;
+  discardRingItemDesignDraft(
+    request: DiscardRingItemDesignDraftRequest,
+  ): Promise<RingItemVersionStatusResponse>;
+  confirmRingItemDesign(
+    request: ConfirmRingItemDesignRequest,
+  ): Promise<ConfirmRingItemDesignResponse>;
   listOrderQuotes(
     request: ListOrderQuotesRequest,
   ): Promise<ListOrderQuotesResponse>;
@@ -1442,6 +1515,18 @@ export interface CommerceOrderingServiceClient {
     request: ListRingItemVersionsRequest,
     metadata?: Metadata,
   ): Observable<ListRingItemVersionsResponse>;
+  openRingItemDesignDraft(
+    request: OpenRingItemDesignDraftRequest,
+    metadata?: Metadata,
+  ): Observable<RingItemVersionStatusResponse>;
+  discardRingItemDesignDraft(
+    request: DiscardRingItemDesignDraftRequest,
+    metadata?: Metadata,
+  ): Observable<RingItemVersionStatusResponse>;
+  confirmRingItemDesign(
+    request: ConfirmRingItemDesignRequest,
+    metadata?: Metadata,
+  ): Observable<ConfirmRingItemDesignResponse>;
   updateCurrentRingItemVersion(
     request: UpdateCurrentRingItemVersionRequest,
     metadata?: Metadata,

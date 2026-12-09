@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   ForbiddenException,
   HttpCode,
@@ -33,6 +34,9 @@ import {
   CreateOrderBodyDto,
   ListOrdersQueryDto,
   UpdateCurrentRingItemVersionBodyDto,
+  OpenRingItemDesignDraftBodyDto,
+  ConfirmRingItemDesignBodyDto,
+  DiscardRingItemDesignDraftQueryDto,
 } from '../dto';
 import {
   ApiCancelOrderDocs,
@@ -43,6 +47,9 @@ import {
   ApiListOrdersDocs,
   ApiListRingItemVersionsDocs,
   ApiUpdateCurrentRingItemVersionDocs,
+  ApiOpenRingItemDesignDraftDocs,
+  ApiDiscardRingItemDesignDraftDocs,
+  ApiConfirmRingItemDesignDocs,
 } from '../docs/checkout-orders.swagger';
 import {
   toCancelOrderGrpcRequest,
@@ -53,6 +60,9 @@ import {
   toListOrdersGrpcRequest,
   toListRingItemVersionsGrpcRequest,
   toUpdateCurrentRingItemVersionGrpcRequest,
+  toOpenRingItemDesignDraftGrpcRequest,
+  toDiscardRingItemDesignDraftGrpcRequest,
+  toConfirmRingItemDesignGrpcRequest,
 } from '../mappers/checkout-orders-http.mapper';
 
 @ApiTags('commerce-orders')
@@ -223,6 +233,66 @@ export class CheckoutOrdersController {
         orderId,
         ringItemId,
         body,
+      ),
+    );
+  }
+
+  // [V1/V2 open] POST /api/v1/orders/:orderId/items/:ringItemId/versions/draft
+  @Post(':orderId/items/:ringItemId/versions/draft')
+  @HttpCode(HttpStatus.OK)
+  @ApiOpenRingItemDesignDraftDocs()
+  openRingItemDesignDraft(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('ringItemId', ParseUUIDPipe) ringItemId: string,
+    @Body() body: OpenRingItemDesignDraftBodyDto,
+  ) {
+    return this.orderingClient.openRingItemDesignDraft(
+      toOpenRingItemDesignDraftGrpcRequest(
+        toVerifiedActor(principal),
+        orderId,
+        ringItemId,
+        body.expectedVersionId,
+      ),
+    );
+  }
+
+  // [V1/V2 discard] DELETE /api/v1/orders/:orderId/items/:ringItemId/versions/draft
+  @Delete(':orderId/items/:ringItemId/versions/draft')
+  @HttpCode(HttpStatus.OK)
+  @ApiDiscardRingItemDesignDraftDocs()
+  discardRingItemDesignDraft(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('ringItemId', ParseUUIDPipe) ringItemId: string,
+    @Query() query: DiscardRingItemDesignDraftQueryDto,
+  ) {
+    return this.orderingClient.discardRingItemDesignDraft(
+      toDiscardRingItemDesignDraftGrpcRequest(
+        toVerifiedActor(principal),
+        orderId,
+        ringItemId,
+        query.expectedDraftVersionId,
+      ),
+    );
+  }
+
+  // [V1/V2 confirm] POST /api/v1/orders/:orderId/items/:ringItemId/design-confirmation
+  @Post(':orderId/items/:ringItemId/design-confirmation')
+  @HttpCode(HttpStatus.OK)
+  @ApiConfirmRingItemDesignDocs()
+  confirmRingItemDesign(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('ringItemId', ParseUUIDPipe) ringItemId: string,
+    @Body() body: ConfirmRingItemDesignBodyDto,
+  ) {
+    return this.orderingClient.confirmRingItemDesign(
+      toConfirmRingItemDesignGrpcRequest(
+        toVerifiedActor(principal),
+        orderId,
+        ringItemId,
+        body.expectedVersionId,
       ),
     );
   }

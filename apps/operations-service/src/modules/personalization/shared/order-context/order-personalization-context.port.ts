@@ -22,10 +22,14 @@ export interface RingItemPersonalizationContext {
   readonly personalizationPackage: PersonalizationPackage;
   /**
    * Commerce-owned status of the current version (MF01 §8.3: READY_FOR_REVIEW,
-   * SUBMITTED, MANAGER_APPROVED, REQUEST_CHANGES, REVIEW_NOT_REQUIRED). The DB has
+   * SUBMITTED, IN_REVIEW, MANAGER_APPROVED, REQUEST_CHANGES, REVIEW_NOT_REQUIRED). The DB has
    * no CHECK yet, so it stays a string until Commerce publishes the enum.
    */
   readonly versionStatus: string;
+  /** Version number of the current version (V1/V2). Undefined when Commerce did not send it. */
+  readonly versionNo?: number;
+  /** INITIAL | CUSTOMER_EDIT | MANAGER_REQUESTED. Undefined when Commerce did not send it. */
+  readonly revisionKind?: string;
 }
 
 export interface OrderPersonalizationContext {

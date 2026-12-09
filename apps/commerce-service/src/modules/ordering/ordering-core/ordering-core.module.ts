@@ -100,6 +100,11 @@ import { OrderPaymentActionsWorker } from './infrastructure/order-payment-action
 import { PrismaOrderPaymentActionsRepository } from './infrastructure/prisma-order-payment-actions.repository';
 
 import { STORE_CASH_PAYMENT_REPOSITORY } from './application/store-cash-payment.repository';
+import {
+  ConfirmRingItemDesignUseCase,
+  DiscardRingItemDesignDraftUseCase,
+  OpenRingItemDesignDraftUseCase,
+} from './application/ring-item-design.use-cases';
 import { RecordStoreCashPaymentUseCase } from './application/store-cash-payment.use-cases';
 import { PrismaStoreCashPaymentRepository } from './infrastructure/prisma-store-cash-payment.repository';
 import { CLAIM_FINANCE_REPOSITORY } from './application/claim-finance.repository';
@@ -145,6 +150,9 @@ import { PrismaClaimFinanceRepository } from './infrastructure/prisma-claim-fina
     },
     ApplyRingItemReviewTransitionUseCase,
     CreateRingItemVersionFromCurrentUseCase,
+    OpenRingItemDesignDraftUseCase,
+    DiscardRingItemDesignDraftUseCase,
+    ConfirmRingItemDesignUseCase,
     {
       provide: RING_ITEM_VERSION_REPOSITORY,
       useClass: PrismaRingItemVersionRepository,

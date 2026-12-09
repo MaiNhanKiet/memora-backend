@@ -72,6 +72,16 @@ export class DecideDesignReviewRequestDto {
   expectedRingItemVersionId!: string;
 }
 
+export class StartDesignReviewRequestDto {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'The ring item version the Manager is opening. A different or no longer current version is 409 VERSION_NOT_CURRENT.',
+  })
+  @IsUUID()
+  expectedRingItemVersionId!: string;
+}
+
 export class DesignReviewSummaryResponseDto {
   @ApiProperty({
     format: 'uuid',
@@ -98,6 +108,24 @@ export class DesignReviewSummaryResponseDto {
       'When the customer approved the design that was then submitted.',
   })
   submittedAt!: string;
+
+  @ApiPropertyOptional({
+    enum: ['SUBMITTED', 'IN_REVIEW'],
+    description: 'Status of the version (queue: SUBMITTED or IN_REVIEW).',
+  })
+  versionStatus?: string;
+
+  @ApiPropertyOptional({
+    example: 2,
+    description: 'Version number (V1, V2...).',
+  })
+  versionNo?: number;
+
+  @ApiPropertyOptional({
+    enum: ['INITIAL', 'CUSTOMER_EDIT', 'MANAGER_REQUESTED'],
+    description: 'Why this version exists.',
+  })
+  revisionKind?: string;
 }
 
 export class DesignReviewApprovalResponseDto {
@@ -137,9 +165,6 @@ export class DesignReviewPreviewResponseDto {
 }
 
 export class DesignReviewDetailResponseDto extends DesignReviewSummaryResponseDto {
-  @ApiProperty({ example: 'SUBMITTED' })
-  versionStatus!: string;
-
   @ApiPropertyOptional({ type: StoredPlacementResponseDto })
   placement?: StoredPlacementResponseDto;
 
@@ -168,5 +193,13 @@ export class DecideDesignReviewResponseDto {
   ringItemVersionId!: string;
 
   @ApiProperty({ enum: ['MANAGER_APPROVED', 'CHANGES_REQUESTED'] })
+  status!: string;
+}
+
+export class StartDesignReviewResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  ringItemVersionId!: string;
+
+  @ApiProperty({ enum: ['IN_REVIEW'] })
   status!: string;
 }

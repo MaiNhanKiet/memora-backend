@@ -197,6 +197,12 @@ export function mapRingItemVersion(
     gemstones: [...ver.gemstones],
     createdAt: ver.createdAt.toISOString(),
     revision: computeRingItemVersionRevision(ver),
+    revisionKind: ver.revisionKind,
+    ...(ver.submittedAt ? { submittedAt: ver.submittedAt.toISOString() } : {}),
+    ...(ver.customerConfirmedAt
+      ? { customerConfirmedAt: ver.customerConfirmedAt.toISOString() }
+      : {}),
+    ...(ver.parentVersionId ? { parentVersionId: ver.parentVersionId } : {}),
   };
 }
 

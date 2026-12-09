@@ -117,6 +117,10 @@ function mapContext(
             : item.currentVersionId,
         personalizationPackage: toPackage(item.personalizationPackage),
         versionStatus: item.versionStatus,
+        ...(item.versionNo === undefined ? {} : { versionNo: item.versionNo }),
+        ...(item.revisionKind === undefined || item.revisionKind === ''
+          ? {}
+          : { revisionKind: item.revisionKind }),
       }),
     ),
   };

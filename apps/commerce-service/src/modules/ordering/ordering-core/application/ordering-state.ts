@@ -45,6 +45,7 @@ interface FinalQuoteRingItem {
     readonly ringItemId: string;
     readonly status: string;
     readonly personalizationPackage: string;
+    readonly customerConfirmedAt?: Date | null;
   } | null;
 }
 
@@ -84,6 +85,9 @@ export function resolveFinalQuoteVersions(
       if (
         version?.ringItemId !== id ||
         version.status !== expectedVersionStatus ||
+        // V1/V2: a reviewed design also needs the customer's Confirm.
+        (expectedVersionStatus === 'MANAGER_APPROVED' &&
+          !version.customerConfirmedAt) ||
         !['NONE', 'FINGERPRINT', 'SOUNDWAVE'].includes(
           version.personalizationPackage,
         )

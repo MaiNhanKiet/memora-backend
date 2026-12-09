@@ -15,6 +15,7 @@ export interface RingItemReviewTransitionInput {
     | 'DRAFT'
     | 'READY_FOR_REVIEW'
     | 'SUBMITTED'
+    | 'IN_REVIEW'
     | 'MANAGER_APPROVED'
     | 'CHANGES_REQUESTED';
 }
@@ -214,6 +215,10 @@ export interface OrderingRingItemVersionRecord {
   readonly materialName: string;
   readonly gemstones: readonly OrderingGemstoneDetailRecord[];
   readonly createdAt: Date;
+  readonly revisionKind: string;
+  readonly submittedAt?: Date;
+  readonly customerConfirmedAt?: Date;
+  readonly parentVersionId?: string;
 }
 
 export interface OrderingQuoteLineGemstoneRecord {
@@ -287,6 +292,9 @@ export interface OrderingPersonalizationContextRecord {
     readonly currentVersionId: string;
     readonly personalizationPackage: string;
     readonly versionStatus: string;
+    readonly versionNo?: number;
+    readonly revisionKind?: string;
+    readonly customerConfirmedAt?: string;
   }[];
 }
 
@@ -407,6 +415,9 @@ export interface OrderingRepository {
         targetSize: number;
         memoryEnabled: boolean;
         changeReason?: string;
+        personalizationPackage: string;
+        orderStatus: string;
+        customerConfirmedAt?: Date;
       }
     | undefined
   >;
@@ -419,6 +430,11 @@ export interface OrderingRepository {
       targetSize?: number;
       changeReason?: string;
       memoryEnabled?: boolean;
+      /** Slot number -> ordinary option (already authorized by the caller, validated in the write). */
+      gemstoneSelections?: readonly {
+        slotNumber: number;
+        gemstoneOptionId: string;
+      }[];
     },
     expectedContent?: RingItemVersionContent,
   ): Promise<{

@@ -139,6 +139,7 @@ export class SavePlacementUseCase {
         baseVersionId: item.versionId,
         changeReason: CUSTOMER_REVISION_REASON,
         createdByUserId: '',
+        revisionKind: 'MANAGER_REQUESTED',
       });
       if (created.kind === 'STALE') {
         throw placementErrors.conflict(PlacementReason.VERSION_NOT_CURRENT);

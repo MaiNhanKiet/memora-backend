@@ -824,6 +824,9 @@ export class PrismaOrderingOrdersDelegate {
                   id: true,
                   personalization_package: true,
                   status: true,
+                  version_no: true,
+                  revision_kind: true,
+                  customer_confirmed_at: true,
                 },
               },
           },
@@ -867,6 +870,18 @@ export class PrismaOrderingOrdersDelegate {
           currentVersionId: item.current_version_id || ver?.id || '',
           personalizationPackage: ver?.personalization_package || 'NONE',
           versionStatus: ver?.status || 'DRAFT',
+          ...(ver
+            ? {
+                versionNo: ver.version_no,
+                revisionKind: ver.revision_kind,
+                ...(ver.customer_confirmed_at
+                  ? {
+                      customerConfirmedAt:
+                        ver.customer_confirmed_at.toISOString(),
+                    }
+                  : {}),
+              }
+            : {}),
         };
       }),
     };
