@@ -16,6 +16,7 @@ import {
   type GetRedeliveryPaymentContextRequest,
   type DeliveryPickupFallbackRequest,
   type UnscheduleDeliveryRequest,
+  type GetOwnDeliveryRequest,
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import { DeliveryUseCases } from '../application/delivery.use-cases';
@@ -95,6 +96,12 @@ export class DeliveryGrpcController implements DeliveryServiceHandler {
   listAssignedDeliveries(request: ListAssignedDeliveriesRequest) {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
     return this.delivery.listAssigned(request, actor.userId);
+  }
+
+  @GrpcMethod(DELIVERY_SERVICE_NAME, 'GetOwnDelivery')
+  getOwnDelivery(request: GetOwnDeliveryRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    return this.trips.getOwnDelivery(request, actor.userId);
   }
 
   @GrpcMethod(DELIVERY_SERVICE_NAME, 'UnscheduleDelivery')

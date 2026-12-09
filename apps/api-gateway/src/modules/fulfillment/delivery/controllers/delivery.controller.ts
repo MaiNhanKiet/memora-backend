@@ -46,6 +46,7 @@ import {
 import {
   ApiAssignDelivery,
   ApiCreateDelivery,
+  ApiGetOwnDelivery,
   ApiListAssignedDeliveries,
   ApiListDeliveries,
 } from '../docs/delivery.swagger';
@@ -305,6 +306,29 @@ export class DeliveryController {
         closedAt: trip.closedAt ?? null,
       })),
       asOf: dashboard.asOf,
+    };
+  }
+
+  // Declared after `deliveries/assigned` so that literal path keeps matching first.
+  @RequirePermissions(PERMISSIONS.DELIVERY_ACCEPT)
+  @Get('fulfillment/deliveries/:deliveryId')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiGetOwnDelivery()
+  async getOwn(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('deliveryId', ParseUUIDPipe) deliveryId: string,
+  ) {
+    const detail = await this.client.getOwnDelivery({
+      actor: toVerifiedActor(user),
+      deliveryId,
+    });
+    return {
+      delivery: detail.delivery,
+      custody: detail.custody ?? null,
+      handoverSession: detail.handoverSession ?? null,
+      handover: detail.handover ?? null,
+      failure: detail.failure ?? null,
+      appliedRequests: detail.appliedRequests ?? [],
     };
   }
 }

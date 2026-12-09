@@ -112,6 +112,91 @@ export interface ListAssignedDeliveriesResponse {
   readonly deliveries: readonly AssignedDelivery[];
 }
 
+/** M7 R3: the action names GetOwnDelivery lists in appliedRequests. */
+export const OWN_DELIVERY_APPLIED_ACTIONS = [
+  'STAFF_RECEIVE',
+  'REPORT_DISPATCH_EXCEPTION',
+  'START_TRIP',
+  'REPORT_DELAY',
+  'REPORT_INCIDENT',
+  'VERIFY_RECIPIENT',
+  'COMPLETE_DELIVERY',
+  'REPORT_FAILED',
+] as const;
+export type OwnDeliveryAppliedAction =
+  (typeof OWN_DELIVERY_APPLIED_ACTIONS)[number];
+
+export const OWN_DELIVERY_SESSION_STATUSES = [
+  'CREATED',
+  'VERIFIED',
+  'COMPLETED',
+  'CANCELLED',
+  'EXPIRED',
+] as const;
+
+export interface GetOwnDeliveryRequest {
+  readonly actor: VerifiedActor;
+  readonly deliveryId: string;
+}
+
+export interface OwnDeliveryStop {
+  readonly deliveryId: string;
+  readonly orderId: string;
+  readonly attemptNo: number;
+  readonly status: string;
+  readonly tripId?: string;
+  readonly stopSequence?: number;
+  readonly window?: DeliveryWindow;
+  readonly recipient: DeliveryRecipient;
+  readonly address: OrderDeliveryAddress;
+}
+
+export interface OwnDeliveryCustody {
+  /** Absent when the shipper only reported a dispatch exception. */
+  readonly scannedAt?: string;
+  readonly packageCode: string;
+  readonly sealCode: string;
+  readonly condition: string;
+  readonly exceptionId?: string;
+  readonly recoveryId?: string;
+}
+
+export interface OwnDeliveryHandoverSession {
+  readonly sessionId: string;
+  /** One of OWN_DELIVERY_SESSION_STATUSES. */
+  readonly status: string;
+  readonly verifiedAt?: string;
+  readonly expiresAt: string;
+}
+
+export interface OwnDeliveryHandover {
+  readonly handoverRecordId: string;
+  readonly completedAt: string;
+  readonly actualRecipientName?: string;
+  readonly actualRecipientRelation?: string;
+}
+
+export interface OwnDeliveryFailure {
+  readonly failedAt: string;
+  readonly reasonCode: string;
+  readonly note?: string;
+}
+
+export interface AppliedDeliveryRequest {
+  readonly action: OwnDeliveryAppliedAction;
+  readonly requestId: string;
+  readonly appliedAt: string;
+}
+
+export interface OwnDeliveryDetail {
+  readonly delivery: OwnDeliveryStop;
+  readonly custody?: OwnDeliveryCustody;
+  readonly handoverSession?: OwnDeliveryHandoverSession;
+  readonly handover?: OwnDeliveryHandover;
+  readonly failure?: OwnDeliveryFailure;
+  readonly appliedRequests: readonly AppliedDeliveryRequest[];
+}
+
 export interface DeliveryServiceHandler {
   checkDeliveryPickupFallback(
     request: DeliveryPickupFallbackRequest,
@@ -147,6 +232,7 @@ export interface DeliveryServiceHandler {
   unscheduleDelivery(
     request: UnscheduleDeliveryRequest,
   ): Promise<UnscheduleDeliveryResponse>;
+  getOwnDelivery(request: GetOwnDeliveryRequest): Promise<OwnDeliveryDetail>;
 }
 
 export interface DeliveryServiceClient {
@@ -198,6 +284,10 @@ export interface DeliveryServiceClient {
     request: UnscheduleDeliveryRequest,
     metadata?: Metadata,
   ): Observable<UnscheduleDeliveryResponse>;
+  getOwnDelivery(
+    request: GetOwnDeliveryRequest,
+    metadata?: Metadata,
+  ): Observable<OwnDeliveryDetail>;
 }
 
 export interface GetFullOrderHandoverForRingItemRequest {
@@ -853,6 +943,12 @@ export interface DeliveryTripStopSummary {
   orderId?: string;
   attemptNo?: number;
   status?: string;
+  /** GetOwnDeliveryDashboard only: the shipper scanned the package on this trip. */
+  scanned?: boolean;
+  /** GetOwnDeliveryDashboard only: the current delivery QR session is VERIFIED. */
+  sessionVerified?: boolean;
+  /** GetOwnDeliveryDashboard only: the delivery has a handover record. */
+  hasHandoverRecord?: boolean;
 }
 
 export const REQUEUE_INELIGIBLE_REASONS = [
@@ -887,6 +983,8 @@ export interface DeliveryTripSummary {
   publishedAt?: string;
   startedAt?: string;
   closedAt?: string;
+  /** ActOnOwnDeliveryTrip only: when the requestId was first applied (a retry keeps it). */
+  appliedAt?: string;
 }
 
 export interface DeliveryTripIncident {

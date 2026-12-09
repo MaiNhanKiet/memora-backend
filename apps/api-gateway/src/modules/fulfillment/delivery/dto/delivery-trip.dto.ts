@@ -175,6 +175,24 @@ export class DeliveryTripStopDto {
       'Delivery status, including DELIVERED and RETURNED_TO_STORE; shipper read (GET /fulfillment/deliveries/assigned) only',
   })
   status?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'The shipper scanned this package (STAFF_RECEIVE) on this trip; shipper read (GET /fulfillment/deliveries/assigned) only',
+  })
+  scanned?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'The current delivery QR session is VERIFIED; shipper read (GET /fulfillment/deliveries/assigned) only',
+  })
+  sessionVerified?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'The delivery has a handover record; shipper read (GET /fulfillment/deliveries/assigned) only',
+  })
+  hasHandoverRecord?: boolean;
 }
 
 export class DeliveryPreviewStopDto {
@@ -300,6 +318,13 @@ export class DeliveryTripDto {
       'When the trip was closed. Null (shipper read) or absent until then.',
   })
   closedAt?: string | null;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'POST /fulfillment/delivery-trips/{tripId}/actions only: when this requestId was first applied. A retry with the same requestId and data returns the current trip with the original appliedAt.',
+  })
+  appliedAt?: string;
 }
 
 export class DispatchManifestRingItemDto {

@@ -35,6 +35,7 @@ import {
   type DeliveryHandoverRepository,
   type DeliverySession,
 } from './delivery-handover.repository';
+import { REQUEST_ID_IN_USE } from './delivery-trip.repository';
 
 @Injectable()
 export class DeliveryHandoverUseCases {
@@ -283,7 +284,15 @@ export class DeliveryHandoverUseCases {
       throw new BadRequestException('Invalid actual recipient details');
     const session = await this.requireAssigned(request.deliveryId, actorId);
     if (session.sessionId !== sessionId)
-      throw new ConflictException('Delivery session changed');
+      throw new ConflictException(
+        // M7 R1: a requestId that already completed this delivery with its own session.
+        (await this.repository.hasCompletionRequest(
+          session.deliveryId,
+          requestId,
+        ))
+          ? REQUEST_ID_IN_USE
+          : 'Delivery session changed',
+      );
     const order = await this.orders.getContext(session.orderId);
     this.requireEligible(order, Boolean(session.receiptId));
     const { finalConfirmationId, items } = order;
