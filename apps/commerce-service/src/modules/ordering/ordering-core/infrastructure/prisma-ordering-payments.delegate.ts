@@ -879,7 +879,8 @@ export class PrismaOrderingPaymentsDelegate {
 
   async closeClaimPaymentAttempt(
     transactionId: string,
-    status: 'EXPIRED' | 'CANCELLED',
+    status: 'EXPIRED' | 'CANCELLED' | 'FAILED',
+    failureReason?: string,
   ): Promise<void> {
     await this.prisma.payment_transactions.updateMany({
       where: {
@@ -888,8 +889,28 @@ export class PrismaOrderingPaymentsDelegate {
         claim_id: { not: null },
         provider: 'PAYOS',
       },
-      data: { status },
+      data: {
+        status,
+        ...(status === 'FAILED'
+          ? { failed_at: new Date(), failure_reason: failureReason ?? null }
+          : {}),
+      },
     });
+  }
+
+  async findClaimServiceFeePayments(
+    claimId: string,
+  ): Promise<readonly OrderingPaymentTransactionRecord[]> {
+    const rows = await this.prisma.payment_transactions.findMany({
+      where: {
+        claim_id: claimId,
+        payment_stage: 'SERVICE_FEE',
+        transaction_type: 'PAYMENT',
+        provider: 'PAYOS',
+      },
+      orderBy: [{ requested_at: 'desc' }, { id: 'asc' }],
+    });
+    return rows.map((row) => toPaymentTransactionRecord(row));
   }
 
   async findTransactionByOrderCode(

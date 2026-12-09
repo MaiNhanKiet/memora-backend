@@ -614,6 +614,7 @@ service ProductionSetupService {
   rpc CreateLaserProfile (CreateLaserProfileRequest) returns (LaserProfile);
   rpc ApproveLaserProfile (ApproveLaserProfileRequest) returns (LaserProfile);
   rpc CreateProductionRouteVersion (CreateProductionRouteVersionRequest) returns (ProductionRouteVersion);
+  rpc ListProductionRouteVersions (ListProductionRouteVersionsRequest) returns (ListProductionRouteVersionsResponse);
   rpc GetProductionDashboard (GetProductionDashboardRequest) returns (ProductionDashboard);
   rpc ListJewelerSkills (ListJewelerSkillsRequest) returns (ListJewelerSkillsResponse);
   rpc UpsertJewelerSkill (UpsertJewelerSkillRequest) returns (JewelerSkill);
@@ -746,6 +747,18 @@ message CreateProductionRouteVersionRequest {
   string route_code = 3;
   string name = 4;
   repeated ProductionRouteStepInput steps = 5;
+  // Id of the ACTIVE route version of this code the Manager reviewed; absent means "none".
+  optional string expected_active_route_id = 6;
+}
+
+message ListProductionRouteVersionsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string ring_template_id = 2;
+  optional string route_code = 3;
+}
+
+message ListProductionRouteVersionsResponse {
+  repeated ProductionRouteVersion routes = 1;
 }
 
 message ProductionRouteVersion {

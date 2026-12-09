@@ -12,6 +12,7 @@ import {
   DeliveryCustodyResultDto,
   DeliveryTripDto,
   DeliveryTripsDto,
+  IncidentResolutionPreviewDto,
   DispatchManifestDto,
   ReportDeliveryFailedResultDto,
   PrepareRedeliveryResultDto,
@@ -21,9 +22,32 @@ import { PickupSessionDto } from '../../handover/dto/pickup-handover.dto';
 export function ApiListDeliveryTrips() {
   return applyDecorators(
     ApiBearerAuth(),
-    ApiOperation({ summary: 'List delivery trips for up to 31 calendar days' }),
+    ApiOperation({
+      summary: 'List delivery trips for up to 31 calendar days',
+      description:
+        'Each stop carries requeueEligibility: whether REQUEUE_DELIVERY would accept the package, with the operational return and Store receipt of the same trip and whether a new date is required.',
+    }),
     ApiSuccessResponse({ type: DeliveryTripsDto }),
     ApiForbiddenResponse(),
+  );
+}
+
+export function ApiPreviewIncidentResolution() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary:
+        'Preview what RESOLVE_INCIDENT would do: packages returned to the Store, QR sessions revoked and a scopeToken',
+      description:
+        'Read-only. Uses the same selection as the action. Send scopeToken as expectedScopeToken with RESOLVE_INCIDENT.',
+    }),
+    ApiSuccessResponse({ type: IncidentResolutionPreviewDto }),
+    ApiForbiddenResponse(),
+    ApiNotFoundResponse({ description: 'Delivery trip or incident not found' }),
+    ApiConflictResponse({
+      description:
+        'The trip is not PUBLISHED or IN_PROGRESS, or the dispatch exception was already cleared',
+    }),
   );
 }
 
@@ -69,7 +93,7 @@ export function ApiSetDeliveryTripManifest() {
     ApiForbiddenResponse(),
     ApiConflictResponse({
       description:
-        'Trip revision, assigned deliveries, payment or route is no longer valid. PUBLISH also needs the current window email of every stop to be SENT: message DELIVERY_WINDOW_NOT_SENT:<orderId,...> lists the orders still pending or failed.',
+        'Trip revision, assigned deliveries, payment or route is no longer valid. RESOLVE_INCIDENT with expectedScopeToken returns INCIDENT_SCOPE_CHANGED when the affected packages or QR sessions differ from the preview. PUBLISH also needs the current window email of every stop to be SENT: message DELIVERY_WINDOW_NOT_SENT:<orderId,...> lists the orders still pending or failed.',
     }),
   );
 }

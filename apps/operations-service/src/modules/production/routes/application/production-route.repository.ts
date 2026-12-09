@@ -31,6 +31,8 @@ export interface NewRouteVersion {
   routeCode: string;
   name: string;
   steps: ValidatedRouteStep[];
+  /** ACTIVE route id of this code the Manager reviewed; null when none was active. */
+  expectedActiveRouteId: string | null;
   actorUserId: string;
   /** Runs inside the locked transaction against the freshly read profiles. */
   verifyProfiles: (profiles: RouteLaserProfileRow[], now: Date) => void;
@@ -39,6 +41,10 @@ export interface NewRouteVersion {
 
 export interface ProductionRouteRepository {
   createVersion(input: NewRouteVersion): Promise<ProductionRouteVersion>;
+  listActiveVersions(
+    ringTemplateId: string,
+    routeCode?: string,
+  ): Promise<ProductionRouteVersion[]>;
 }
 
 export interface TemplateVariantInfo {

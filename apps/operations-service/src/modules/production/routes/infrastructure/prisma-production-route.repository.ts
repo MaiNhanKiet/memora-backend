@@ -9,6 +9,7 @@ import type {
 } from '../application/production-route.repository';
 
 export const PRODUCTION_ROUTE_CONFLICT = 'PRODUCTION_ROUTE_CONFLICT';
+export const PRODUCTION_ROUTE_CHANGED = 'PRODUCTION_ROUTE_CHANGED';
 
 function isUniqueViolation(error: unknown): boolean {
   return (
@@ -28,6 +29,22 @@ export class PrismaProductionRouteRepository implements ProductionRouteRepositor
       return await this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('production-route:' || ${input.ringTemplateId}::uuid::text, 0))`;
         const now = new Date();
+        const previous = await tx.production_routes.findMany({
+          where: {
+            ring_template_id: input.ringTemplateId,
+            route_code: input.routeCode,
+            status: 'ACTIVE',
+          },
+          select: { id: true },
+        });
+        if (
+          !activeRouteMatchesExpectation(
+            previous.map(({ id }) => id),
+            input.expectedActiveRouteId,
+          )
+        ) {
+          throw new ConflictException(PRODUCTION_ROUTE_CHANGED);
+        }
         if (input.profileIds.length) {
           const rows = await tx.laser_process_profiles.findMany({
             where: { id: { in: input.profileIds } },
@@ -51,14 +68,6 @@ export class PrismaProductionRouteRepository implements ProductionRouteRepositor
           where: { ring_template_id: input.ringTemplateId },
           _max: { version_no: true },
         });
-        const previous = await tx.production_routes.findMany({
-          where: {
-            ring_template_id: input.ringTemplateId,
-            route_code: input.routeCode,
-            status: 'ACTIVE',
-          },
-          select: { id: true },
-        });
         const deactivatedRouteIds = previous.map(({ id }) => id);
         if (deactivatedRouteIds.length) {
           await tx.production_routes.updateMany({
@@ -80,21 +89,11 @@ export class PrismaProductionRouteRepository implements ProductionRouteRepositor
             created_at: now,
           },
         });
-        return {
-          routeId: row.id,
-          ringTemplateId: row.ring_template_id,
-          routeCode: row.route_code,
-          name: row.name,
-          versionNo: row.version_no,
-          status: row.status,
-          effectiveFrom: row.effective_from?.toISOString(),
-          effectiveTo: row.effective_to?.toISOString(),
-          createdByUserId: row.created_by_user_id ?? undefined,
-          approvedByUserId: row.approved_by_user_id ?? undefined,
-          createdAt: row.created_at.toISOString(),
-          steps: input.steps.map(({ requiredPermission: _p, ...step }) => step),
+        return toRouteVersion(
+          row,
+          input.steps.map(({ requiredPermission: _p, ...step }) => step),
           deactivatedRouteIds,
-        };
+        );
       });
     } catch (error: unknown) {
       if (isUniqueViolation(error))
@@ -102,6 +101,107 @@ export class PrismaProductionRouteRepository implements ProductionRouteRepositor
       throw error;
     }
   }
+
+  async listActiveVersions(
+    ringTemplateId: string,
+    routeCode?: string,
+  ): Promise<ProductionRouteVersion[]> {
+    const rows = await this.prisma.production_routes.findMany({
+      where: {
+        ring_template_id: ringTemplateId,
+        status: 'ACTIVE',
+        ...(routeCode !== undefined && { route_code: routeCode }),
+      },
+      orderBy: [{ route_code: 'asc' }, { version_no: 'desc' }],
+    });
+    return rows.map((row) =>
+      toRouteVersion(row, fromStepsJson(row.steps_json), []),
+    );
+  }
+}
+
+/** The ACTIVE route of the code must be exactly the one the Manager reviewed. */
+export function activeRouteMatchesExpectation(
+  activeIds: string[],
+  expectedActiveRouteId: string | null,
+): boolean {
+  if (expectedActiveRouteId === null) return activeIds.length === 0;
+  return activeIds.includes(expectedActiveRouteId);
+}
+
+interface RouteRow {
+  id: string;
+  ring_template_id: string;
+  route_code: string;
+  name: string;
+  version_no: number;
+  status: string;
+  effective_from: Date | null;
+  effective_to: Date | null;
+  created_by_user_id: string | null;
+  approved_by_user_id: string | null;
+  created_at: Date;
+}
+
+function toRouteVersion(
+  row: RouteRow,
+  steps: ProductionRouteVersion['steps'],
+  deactivatedRouteIds: string[],
+): ProductionRouteVersion {
+  return {
+    routeId: row.id,
+    ringTemplateId: row.ring_template_id,
+    routeCode: row.route_code,
+    name: row.name,
+    versionNo: row.version_no,
+    status: row.status,
+    effectiveFrom: row.effective_from?.toISOString(),
+    effectiveTo: row.effective_to?.toISOString(),
+    createdByUserId: row.created_by_user_id ?? undefined,
+    approvedByUserId: row.approved_by_user_id ?? undefined,
+    createdAt: row.created_at.toISOString(),
+    steps,
+    deactivatedRouteIds,
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Reads steps_json (written by `toStepsJson`) back into the step contract. */
+function fromStepsJson(value: unknown): ProductionRouteVersion['steps'] {
+  if (!Array.isArray(value)) return [];
+  const items: unknown[] = value;
+  return items.filter(isRecord).map((item) => {
+    const skills = Array.isArray(item.requiredSkills)
+      ? (item.requiredSkills as unknown[]).filter(isRecord)
+      : [];
+    const bindings = Array.isArray(item.laserProfiles)
+      ? (item.laserProfiles as unknown[]).filter(isRecord)
+      : [];
+    return {
+      code: String(item.code),
+      name: String(item.name),
+      sequenceNo: Number(item.sequenceNo),
+      ...(typeof item.instructions === 'string' && {
+        instructions: item.instructions,
+      }),
+      requiredSkills: skills.map((skill) => ({
+        skillCode: String(skill.skillCode),
+        minLevel: Number(skill.minLevel),
+      })),
+      laserProfiles: bindings.map((binding) => ({
+        templateVariantId: String(binding.templateVariantId),
+        materialId: String(binding.materialId),
+        personalizationType: String(binding.personalizationType),
+        machineCode: String(binding.machineCode),
+        laserProcessProfileId: String(binding.laserProcessProfileId),
+        depthMeasurementRequired: binding.depthMeasurementRequired === true,
+        maximumSafeDepthMm: Number(binding.maximumSafeDepthMm),
+      })),
+    };
+  });
 }
 
 /** steps_json exactly as `resolveProductionSteps` reads it. */

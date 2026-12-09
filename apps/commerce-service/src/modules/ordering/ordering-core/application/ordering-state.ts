@@ -38,7 +38,7 @@ export function assertValidOrderStatusTransition(
   }
 }
 
-interface FinalQuoteRingItem {
+export interface FinalQuoteRingItem {
   readonly id: string;
   readonly version: {
     readonly id: string;
@@ -47,6 +47,45 @@ interface FinalQuoteRingItem {
     readonly personalizationPackage: string;
     readonly customerConfirmedAt?: Date | null;
   } | null;
+}
+
+/**
+ * Stable reasons a ring item does not satisfy the Final Quote gate. Staff reads show them per
+ * ring item; creating a Final Quote rejects the order with the same rule.
+ */
+export type FinalQuoteRingItemBlocker =
+  | 'NO_CURRENT_VERSION'
+  | 'UNSUPPORTED_PERSONALIZATION_PACKAGE'
+  | 'VERSION_STATUS_NOT_READY'
+  | 'DESIGN_NOT_MANAGER_APPROVED'
+  | 'AWAITING_CUSTOMER_CONFIRMATION';
+
+/**
+ * The single Final Quote gate for one ring item: NONE needs REVIEW_NOT_REQUIRED, FINGERPRINT and
+ * SOUNDWAVE need MANAGER_APPROVED plus the customer's confirmation of that same current version.
+ * Returns undefined when the ring item is ready.
+ */
+export function resolveFinalQuoteRingItemBlocker(
+  item: FinalQuoteRingItem,
+): FinalQuoteRingItemBlocker | undefined {
+  const { version } = item;
+  if (!version || version.ringItemId !== item.id) return 'NO_CURRENT_VERSION';
+  if (
+    !['NONE', 'FINGERPRINT', 'SOUNDWAVE'].includes(
+      version.personalizationPackage,
+    )
+  )
+    return 'UNSUPPORTED_PERSONALIZATION_PACKAGE';
+  if (version.personalizationPackage === 'NONE')
+    return version.status === 'REVIEW_NOT_REQUIRED'
+      ? undefined
+      : 'VERSION_STATUS_NOT_READY';
+  if (version.status !== 'MANAGER_APPROVED')
+    return 'DESIGN_NOT_MANAGER_APPROVED';
+  // V1/V2: a reviewed design also needs the customer's Confirm.
+  return version.customerConfirmedAt
+    ? undefined
+    : 'AWAITING_CUSTOMER_CONFIRMATION';
 }
 
 export function resolveFinalQuotePreparationStatus(
@@ -77,26 +116,13 @@ export function resolveFinalQuoteVersions(
   }
 
   return Object.fromEntries(
-    items.map(({ id, version }) => {
-      const expectedVersionStatus =
-        version?.personalizationPackage === 'NONE'
-          ? 'REVIEW_NOT_REQUIRED'
-          : 'MANAGER_APPROVED';
-      if (
-        version?.ringItemId !== id ||
-        version.status !== expectedVersionStatus ||
-        // V1/V2: a reviewed design also needs the customer's Confirm.
-        (expectedVersionStatus === 'MANAGER_APPROVED' &&
-          !version.customerConfirmedAt) ||
-        !['NONE', 'FINGERPRINT', 'SOUNDWAVE'].includes(
-          version.personalizationPackage,
-        )
-      ) {
+    items.map((item) => {
+      if (resolveFinalQuoteRingItemBlocker(item) || !item.version) {
         throw new ConflictException(
-          `Ring item ${id} does not have a current version ready for the final quote`,
+          `Ring item ${item.id} does not have a current version ready for the final quote`,
         );
       }
-      return [id, version.id];
+      return [item.id, item.version.id];
     }),
   );
 }

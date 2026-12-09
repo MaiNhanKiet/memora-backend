@@ -16,7 +16,9 @@ import { PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
+import { ProductionSetupGrpcClient } from '../../clients/production-setup-grpc.client';
 import { WorkOrdersGrpcClient } from '../../clients/work-orders-grpc.client';
+import { resolvePlanningRoutesMode } from '../mappers/planning-routes-mode.mapper';
 import {
   ApiCreateWorkOrder,
   ApiPreviewWorkOrder,
@@ -51,6 +53,7 @@ import { WorkOrderAccessService } from '../services/work-order-access.service';
 export class WorkOrdersController {
   constructor(
     private readonly workOrders: WorkOrdersGrpcClient,
+    private readonly setup: ProductionSetupGrpcClient,
     private readonly access: WorkOrderAccessService,
   ) {}
 
@@ -61,10 +64,18 @@ export class WorkOrdersController {
     @CurrentUser() user: AuthenticatedPrincipal,
     @Query() query: WorkOrderPlanningOptionsQueryDto,
   ) {
+    const mode = resolvePlanningRoutesMode(query);
+    if (mode.kind === 'TEMPLATE') {
+      return this.setup.listProductionRouteVersions({
+        actor: toVerifiedActor(user),
+        ringTemplateId: mode.templateId,
+        routeCode: mode.routeCode,
+      });
+    }
     return this.workOrders.listWorkOrderPlanningOptions({
       actor: toVerifiedActor(user),
-      orderId: query.orderId,
-      ringItemId: query.ringItemId,
+      orderId: mode.orderId,
+      ringItemId: mode.ringItemId,
     });
   }
 

@@ -934,6 +934,18 @@ export interface CreateProductionRouteVersionRequest {
   routeCode: string;
   name: string;
   steps: ProductionRouteStepInput[];
+  /** ACTIVE route id of this code the Manager reviewed; absent means none. */
+  expectedActiveRouteId?: string;
+}
+
+export interface ListProductionRouteVersionsRequest {
+  actor: VerifiedActor;
+  ringTemplateId: string;
+  routeCode?: string;
+}
+
+export interface ListProductionRouteVersionsResponse {
+  routes: ProductionRouteVersion[];
 }
 
 export interface ProductionRouteVersion {
@@ -1046,6 +1058,10 @@ export interface ProductionSetupServiceClient {
     request: CreateProductionRouteVersionRequest,
     metadata?: Metadata,
   ): Observable<ProductionRouteVersion>;
+  listProductionRouteVersions(
+    request: ListProductionRouteVersionsRequest,
+    metadata?: Metadata,
+  ): Observable<ListProductionRouteVersionsResponse>;
   getProductionDashboard(
     request: GetProductionDashboardRequest,
     metadata?: Metadata,
@@ -1074,6 +1090,9 @@ export interface ProductionSetupServiceHandler {
   createProductionRouteVersion(
     request: CreateProductionRouteVersionRequest,
   ): Promise<ProductionRouteVersion>;
+  listProductionRouteVersions(
+    request: ListProductionRouteVersionsRequest,
+  ): Promise<ListProductionRouteVersionsResponse>;
   getProductionDashboard(
     request: GetProductionDashboardRequest,
   ): Promise<ProductionDashboard>;

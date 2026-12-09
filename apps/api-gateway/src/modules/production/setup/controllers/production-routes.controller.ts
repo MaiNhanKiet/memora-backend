@@ -13,7 +13,7 @@ import { CreateProductionRouteDto } from '../dto/production-setup.dto';
 export class ProductionRoutesController {
   constructor(private readonly setup: ProductionSetupGrpcClient) {}
 
-  // GET admin/production/routes (planning options) lives in WorkOrdersController.
+  // GET admin/production/routes (planning options and ACTIVE route versions) lives in WorkOrdersController.
   @Post()
   @RequirePermissions(PERMISSIONS.PRODUCTION_PLAN)
   @ApiCreateProductionRoute()
@@ -26,6 +26,7 @@ export class ProductionRoutesController {
       ringTemplateId: body.ringTemplateId,
       routeCode: body.routeCode,
       name: body.name,
+      expectedActiveRouteId: body.expectedActiveRouteId ?? undefined,
       steps: body.steps.map((step) => ({
         code: step.code,
         name: step.name,

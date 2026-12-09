@@ -64,6 +64,7 @@ service OrderingService {
   rpc GetOrderCancellation (GetOrderCancellationRequest) returns (OrderCancellationDetail);
   rpc RecordStoreCashPayment (RecordStoreCashPaymentRequest) returns (StoreCashPaymentResponse);
   rpc CreateFinalQuote (CreateFinalQuoteRequest) returns (FullQuoteDetail);
+  rpc PreviewFinalQuote (PreviewFinalQuoteRequest) returns (PreviewFinalQuoteResponse);
   rpc UpdateFinalQuote (UpdateFinalQuoteRequest) returns (FullQuoteDetail);
   rpc PublishFinalQuote (PublishFinalQuoteRequest) returns (FullQuoteDetail);
   rpc GetOrderQuoteById (GetOrderQuoteByIdRequest) returns (FullQuoteDetail);
@@ -90,6 +91,7 @@ service OrderingService {
   rpc ProcessPayosWebhook (PayosWebhookRequest) returns (PayosWebhookResponse);
   rpc ReconcilePaymentTransaction (ReconcilePaymentTransactionRequest) returns (PaymentTransactionDetail);
   rpc CreateClaimPaymentLink (CreateClaimPaymentLinkRequest) returns (PaymentLinkResponse);
+  rpc ListClaimPayments (ListClaimPaymentsRequest) returns (ListClaimPaymentsResponse);
   rpc GetPickupOrderContext (GetPickupOrderContextRequest) returns (GetPickupOrderContextResponse);
   rpc CheckDeliveryPaymentCutoff (CheckDeliveryPaymentCutoffRequest) returns (CheckDeliveryPaymentCutoffResponse);
   rpc SwitchReturnedDeliveryToPickup (DeliveryPickupFallbackRequest) returns (OrderHandoverTransitionResponse);
@@ -342,6 +344,16 @@ message OrderQuoteSummary {
   string status = 9;
 }
 
+// Staff order detail only: the current ring item version and its Final Quote gate state.
+message RingItemCurrentVersion {
+  string id = 1;
+  int32 version_no = 2;
+  string status = 3;
+  string revision_kind = 4;
+  optional string submitted_at = 5;
+  optional string customer_confirmed_at = 6;
+}
+
 message RingItemSummary {
   string id = 1;
   int32 item_no = 2;
@@ -355,6 +367,10 @@ message RingItemSummary {
   double target_size = 10;
   string personalization_package = 11;
   bool memory_enabled = 12;
+  // Staff order detail only.
+  optional RingItemCurrentVersion current_version = 13;
+  // Set when this ring item does not satisfy the Final Quote gate; unset when it does.
+  optional string final_quote_blocker = 14;
 }
 
 message PendingOrderPayment {
@@ -814,6 +830,44 @@ message CreateFinalQuoteRequest {
   optional string request_id = 10;
 }
 
+// Read-only preview of the catalog lines CreateFinalQuote validates for an order.
+message PreviewFinalQuoteRequest {
+  string order_id = 1;
+}
+
+message FinalQuotePreviewGemstone {
+  string ring_item_id = 1;
+  int32 slot_number = 2;
+  string gemstone_option_id = 3;
+  string option_name = 4;
+  optional string certified_gemstone_id = 5;
+  optional string certificate_number = 6;
+}
+
+message FinalQuotePreviewItem {
+  string ring_item_id = 1;
+  string component_type = 2;
+  optional string description = 3;
+  double quantity = 4;
+  double unit_amount = 5;
+  double line_amount = 6;
+  string price_source_type = 7;
+  optional FinalQuotePreviewGemstone gemstone = 8;
+}
+
+message PreviewFinalQuoteResponse {
+  string order_id = 1;
+  string currency = 2;
+  // Lines to send back unchanged to CreateFinalQuote.
+  repeated FinalQuotePreviewItem items = 3;
+  // Lines Commerce adds itself when the quote is created (maintenance plans); do not send them.
+  repeated FinalQuotePreviewItem maintenance_items = 4;
+  double subtotal_amount = 5;
+  double delivery_amount = 6;
+  double adjustment_amount = 7;
+  double total_amount = 8;
+}
+
 message UpdateQuoteLineItemInput {
   string id = 1;
   string ring_item_id = 2;
@@ -1208,6 +1262,27 @@ message PayosWebhookResponse {
 message ReconcilePaymentTransactionRequest {
   string transaction_id = 1;
   memora.common.v1.VerifiedActor actor = 2;
+}
+
+message ListClaimPaymentsRequest {
+  string claim_id = 1;
+  memora.common.v1.VerifiedActor actor = 2;
+}
+
+// One service-fee payment attempt of a claim. checkout_url only for a PENDING, unexpired attempt.
+message ClaimPaymentAttempt {
+  string transaction_id = 1;
+  string quote_id = 2;
+  string status = 3;
+  double amount = 4;
+  string created_at = 5;
+  optional string expires_at = 6;
+  optional string paid_at = 7;
+  optional string checkout_url = 8;
+}
+
+message ListClaimPaymentsResponse {
+  repeated ClaimPaymentAttempt payments = 1;
 }
 
 message CreateClaimPaymentLinkRequest {

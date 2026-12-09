@@ -12,6 +12,43 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+/**
+ * Stone behind a GEMSTONE line, as returned by GET /admin/orders/{orderId}/quotes/preview.
+ * Informational on input: Commerce prices and assigns stones itself, so this is accepted (a
+ * preview line can be sent back unchanged) and ignored.
+ */
+export class QuoteLineGemstoneHintDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  ringItemId?: string;
+
+  @ApiPropertyOptional({ example: 1 })
+  @IsOptional()
+  @IsNumber()
+  slotNumber?: number;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  gemstoneOptionId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  optionName?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  certifiedGemstoneId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  certificateNumber?: string;
+}
+
 export class CreateQuoteLineItemDto {
   @ApiPropertyOptional({ example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
   @IsOptional()
@@ -56,6 +93,16 @@ export class CreateQuoteLineItemDto {
   @IsOptional()
   @IsString()
   priceSourceType?: string;
+
+  @ApiPropertyOptional({
+    type: QuoteLineGemstoneHintDto,
+    description:
+      'Accepted so a line from the quote preview can be sent back unchanged. Ignored: Commerce decides the stone of each GEMSTONE line.',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => QuoteLineGemstoneHintDto)
+  gemstone?: QuoteLineGemstoneHintDto;
 }
 
 export class CreateFinalQuoteBodyDto {
@@ -173,6 +220,16 @@ export class UpdateQuoteLineItemDto {
   @IsOptional()
   @IsString()
   priceSourceType?: string;
+
+  @ApiPropertyOptional({
+    type: QuoteLineGemstoneHintDto,
+    description:
+      'Accepted so a line from the quote preview can be sent back unchanged. Ignored.',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => QuoteLineGemstoneHintDto)
+  gemstone?: QuoteLineGemstoneHintDto;
 }
 
 export class PublishFinalQuoteBodyDto {

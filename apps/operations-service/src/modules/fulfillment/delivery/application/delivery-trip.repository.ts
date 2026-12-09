@@ -4,6 +4,7 @@ import type {
   DeliveryCustodyResponse,
   DeliveryManifestStop,
   DeliveryTripSummary,
+  IncidentResolutionPreview,
   RecordDeliveryCustodyRequest,
 } from '@app/contracts';
 import type { DeliveryPoint } from '../../appointments/application/delivery-feasibility.port';
@@ -62,6 +63,11 @@ export interface DeliveryTripRepository {
   ): Promise<DeliveryTripSummary>;
   recordCustody(input: RecordDeliveryCustody): Promise<DeliveryCustodyResponse>;
   actAsManager(input: ManagedDeliveryTrip): Promise<DeliveryTripSummary>;
+  /** Read-only: what RESOLVE_INCIDENT would change right now. */
+  previewIncidentResolution(
+    tripId: string,
+    incidentId: string,
+  ): Promise<IncidentResolutionPreview>;
   actAsShipper(input: ActAsShipper): Promise<DeliveryTripSummary>;
 }
 

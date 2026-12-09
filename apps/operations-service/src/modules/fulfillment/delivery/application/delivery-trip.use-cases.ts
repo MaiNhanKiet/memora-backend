@@ -21,6 +21,7 @@ import {
   type RecordDeliveryCustodyRequest,
   type ListDeliveryTripsRequest,
   type ListDeliveryTripsResponse,
+  type PreviewIncidentResolutionRequest,
   type DeliveryTripRevisionRequest,
   type SetDraftDeliveryTripRequest,
   type SetDeliveryTripManifestRequest,
@@ -46,6 +47,7 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Trip states in which a dispatch exception is accepted. */
 const DISPATCHABLE_TRIP_STATUSES = ['PUBLISHED', 'IN_PROGRESS'];
+const SCOPE_TOKEN = /^[a-f0-9]{64}$/;
 const PACKAGE_LABEL = /^[A-Za-z0-9._-]{1,80}$/;
 
 function manifestLabel(
@@ -255,6 +257,15 @@ export class DeliveryTripUseCases {
     });
   }
 
+  previewIncidentResolution(request: PreviewIncidentResolutionRequest) {
+    if (!isUUID(request.tripId) || !isUUID(request.incidentId))
+      throw new BadRequestException('Invalid incident resolution preview');
+    return this.trips.previewIncidentResolution(
+      request.tripId.toLowerCase(),
+      request.incidentId.toLowerCase(),
+    );
+  }
+
   actAsManager(request: ActOnManagedDeliveryTripRequest, actorId: string) {
     const {
       tripId,
@@ -264,6 +275,7 @@ export class DeliveryTripUseCases {
       deliveryId,
       incidentId,
       chooseNewDate,
+      expectedScopeToken,
     } = request;
     const reason = request.reason?.trim();
     if (
@@ -274,8 +286,12 @@ export class DeliveryTripUseCases {
       !MANAGED_DELIVERY_TRIP_ACTIONS.includes(action) ||
       (reason?.length ?? 0) > 1000 ||
       (action === 'RESOLVE_INCIDENT'
-        ? !incidentId || !isUUID(incidentId) || !reason
-        : incidentId !== undefined) ||
+        ? !incidentId ||
+          !isUUID(incidentId) ||
+          !reason ||
+          (expectedScopeToken !== undefined &&
+            !SCOPE_TOKEN.test(expectedScopeToken))
+        : incidentId !== undefined || expectedScopeToken !== undefined) ||
       (action === 'REQUEUE_DELIVERY'
         ? !deliveryId || !isUUID(deliveryId) || !reason
         : deliveryId !== undefined || chooseNewDate !== undefined)
@@ -289,6 +305,7 @@ export class DeliveryTripUseCases {
       action,
       deliveryId: deliveryId?.toLowerCase(),
       incidentId: incidentId?.toLowerCase(),
+      expectedScopeToken,
       chooseNewDate,
       reason,
       actorId,

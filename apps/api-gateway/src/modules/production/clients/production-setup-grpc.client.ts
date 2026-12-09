@@ -9,6 +9,7 @@ import {
   type CreateLaserProfileRequest,
   type ApproveLaserProfileRequest,
   type CreateProductionRouteVersionRequest,
+  type ListProductionRouteVersionsRequest,
   type GetProductionDashboardRequest,
   type ListJewelerSkillsRequest,
   type UpsertJewelerSkillRequest,
@@ -65,6 +66,12 @@ export class ProductionSetupGrpcClient
   createProductionRouteVersion(request: CreateProductionRouteVersionRequest) {
     return this.unary((metadata) =>
       this.service.createProductionRouteVersion(request, metadata),
+    );
+  }
+
+  listProductionRouteVersions(request: ListProductionRouteVersionsRequest) {
+    return this.unary((metadata) =>
+      this.service.listProductionRouteVersions(request, metadata),
     );
   }
 

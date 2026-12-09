@@ -61,12 +61,24 @@ export interface PayosPaymentInfo {
   }[];
 }
 
+/**
+ * Outcome of a payment-link lookup. NOT_FOUND is only PayOS's definitive "payment link does not
+ * exist" answer; every network error, timeout, non-JSON body or other code is UNAVAILABLE and
+ * must be treated as an unknown state (never create a second link for it).
+ */
+export type PayosLookupResult =
+  | { readonly outcome: 'FOUND'; readonly info: PayosPaymentInfo }
+  | { readonly outcome: 'NOT_FOUND' }
+  | { readonly outcome: 'UNAVAILABLE' };
+
 export interface PayosGateway {
   generateOrderCode(): number;
   createPaymentLink(
     params: PayosCreatePaymentLinkParams,
   ): Promise<PayosPaymentLinkData>;
   verifyWebhookSignature(payload: PayosWebhookPayload): boolean;
+  lookupPaymentLink(orderCode: number): Promise<PayosLookupResult>;
+  /** FOUND info, or null when the lookup is NOT_FOUND or UNAVAILABLE (state unknown). */
   getPaymentInformation(orderCode: number): Promise<PayosPaymentInfo | null>;
   cancelPaymentLink(orderCode: number): Promise<PayosPaymentInfo | null>;
 }

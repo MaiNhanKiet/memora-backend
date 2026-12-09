@@ -512,6 +512,7 @@ export class CreateClaimPaymentLinkUseCase {
         orderCode,
         superseded,
         recoverable,
+        allowRecovery,
       );
       // Only reached when an orphan link was cancelled and the attempt closed.
       return this.issueLink(request, false);
@@ -576,9 +577,25 @@ export class CreateClaimPaymentLinkUseCase {
     orderCode: number,
     superseded: boolean,
     recoverable: boolean,
+    allowNewLink = false,
   ): Promise<void> {
-    let info = await this.payosGateway.getPaymentInformation(orderCode);
+    const lookup = await this.payosGateway.lookupPaymentLink(orderCode);
     const knownLinkId = readPaymentLinkId(transaction.metadataJson);
+    if (lookup.outcome === 'NOT_FOUND' && !knownLinkId && allowNewLink) {
+      // PayOS confirmed it never created this link (the create call failed before PayOS saved it):
+      // close the attempt so the caller can issue exactly one fresh transaction and link.
+      await this.repository.closeClaimPaymentAttempt(
+        transaction.id,
+        'FAILED',
+        'PAYOS_LINK_NOT_CREATED',
+      );
+      if (superseded)
+        throw new ConflictException(
+          'The previous payment link was closed. Retry to request a new link',
+        );
+      return;
+    }
+    let info = lookup.outcome === 'FOUND' ? lookup.info : undefined;
     if (
       !info ||
       info.orderCode !== orderCode ||

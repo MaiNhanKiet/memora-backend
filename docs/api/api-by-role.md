@@ -17,13 +17,13 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 333 |
+| Tổng route phân biệt | 336 |
 | Public | 42 |
-| Khách vãng lai | 46 |
+| Khách vãng lai | 47 |
 | Mọi user đã đăng nhập | 51 |
 | CUSTOMER (chỉ route có quyền riêng) | 19 |
-| STORE_STAFF (chỉ route có quyền riêng) | 48 |
-| MANAGER (chỉ route có quyền riêng) | 115 |
+| STORE_STAFF (chỉ route có quyền riêng) | 50 |
+| MANAGER (chỉ route có quyền riêng) | 117 |
 | JEWELER (chỉ route có quyền riêng) | 7 |
 | DELIVERY_STAFF (chỉ route có quyền riêng) | 8 |
 | ADMIN (chỉ route có quyền riêng) | 18 |
@@ -86,6 +86,7 @@
 | DELETE | `/api/v1/cart/items/:draftId` | khách (session) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/cart/controllers/cart.controller.ts` |
 | PATCH | `/api/v1/cart/items/:draftId` | khách (session) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/cart/controllers/cart.controller.ts` |
 | POST | `/api/v1/cart/validate-checkout` | khách (session) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/cart/controllers/cart.controller.ts` |
+| GET | `/api/v1/claims/:claimId/payments` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
 | POST | `/api/v1/claims/:claimId/payments` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
 | GET | `/api/v1/claims/:claimId/quotes` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
 | POST | `/api/v1/claims/:claimId/quotes/:quoteId/accept` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
@@ -222,6 +223,7 @@
 | POST | `/api/v1/admin/claims/:claimId/service-quotes/preview` | CLAIM_SERVICE_QUOTE_MANAGE | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
 | GET | `/api/v1/admin/fulfillment/delivery-trips` | một trong: DELIVERY_ASSIGN \| DELIVERY_DISPATCH | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
 | POST | `/api/v1/admin/fulfillment/delivery-trips/:tripId/actions` | một trong: DELIVERY_ASSIGN \| DELIVERY_DISPATCH \| DELIVERY_REASSIGN | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
+| GET | `/api/v1/admin/fulfillment/delivery-trips/:tripId/incidents/:incidentId/resolution-preview` | một trong: DELIVERY_ASSIGN \| DELIVERY_DISPATCH \| DELIVERY_REASSIGN | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
 | GET | `/api/v1/admin/fulfillment/handover-sessions` | PICKUP_HANDOVER | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
 | POST | `/api/v1/admin/fulfillment/handover-sessions` | PICKUP_HANDOVER | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
 | GET | `/api/v1/admin/fulfillment/handover-sessions/:sessionId` | PICKUP_HANDOVER | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
@@ -234,6 +236,7 @@
 | POST | `/api/v1/admin/orders/:orderId/quotes` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | PATCH | `/api/v1/admin/orders/:orderId/quotes/:quoteId` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/quotes/:quoteId/publish` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
+| GET | `/api/v1/admin/orders/:orderId/quotes/preview` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | PATCH | `/api/v1/admin/orders/:orderId/status` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/payments` | ORDER_READ_OPERATIONS | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
 | POST | `/api/v1/admin/payments/:refundTransactionId/settlement-evidence` | ORDER_MANAGE_OPERATIONS; @Roles(STORE_STAFF) | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
@@ -305,6 +308,7 @@
 | GET | `/api/v1/admin/fulfillment/delivery-trips` | một trong: DELIVERY_ASSIGN \| DELIVERY_DISPATCH | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
 | POST | `/api/v1/admin/fulfillment/delivery-trips` | DELIVERY_ASSIGN | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
 | POST | `/api/v1/admin/fulfillment/delivery-trips/:tripId/actions` | một trong: DELIVERY_ASSIGN \| DELIVERY_DISPATCH \| DELIVERY_REASSIGN | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
+| GET | `/api/v1/admin/fulfillment/delivery-trips/:tripId/incidents/:incidentId/resolution-preview` | một trong: DELIVERY_ASSIGN \| DELIVERY_DISPATCH \| DELIVERY_REASSIGN | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
 | POST | `/api/v1/admin/inventory/adjustments` | INVENTORY_MANAGE | `apps/api-gateway/src/modules/inventory/allocations-movements/controllers/admin-movement.controller.ts` |
 | GET | `/api/v1/admin/inventory/allocations` | INVENTORY_ALLOCATE | `apps/api-gateway/src/modules/inventory/allocations-movements/controllers/admin-allocation.controller.ts` |
 | POST | `/api/v1/admin/inventory/allocations/:allocationId/allocate` | INVENTORY_ALLOCATE | `apps/api-gateway/src/modules/inventory/allocations-movements/controllers/admin-allocation.controller.ts` |
@@ -342,6 +346,7 @@
 | POST | `/api/v1/admin/orders/:orderId/quotes` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | PATCH | `/api/v1/admin/orders/:orderId/quotes/:quoteId` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/quotes/:quoteId/publish` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
+| GET | `/api/v1/admin/orders/:orderId/quotes/preview` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | PATCH | `/api/v1/admin/orders/:orderId/status` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/unclaimed-case/decision` | ORDER_MANAGE_OPERATIONS; @Roles(MANAGER) | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/unclaimed-cases` | ORDER_MANAGE_OPERATIONS; @Roles(MANAGER) | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |

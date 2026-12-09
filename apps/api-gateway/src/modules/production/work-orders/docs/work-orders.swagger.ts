@@ -1,5 +1,6 @@
 import { applyDecorators, type Type } from '@nestjs/common';
 import {
+  ApiExtraModels,
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
@@ -13,6 +14,7 @@ import { ApiSuccessResponse } from '../../../../common/docs/api-success-response
 import {
   ProductionWorkOrderDto,
   WorkOrderPlanningOptionsResponseDto,
+  ActiveProductionRoutesResponseDto,
   LaserAuthorizationResponseDto,
   LaserExecutionResponseDto,
   ProductionAssignmentDto,
@@ -124,9 +126,18 @@ export function ApiCompleteWorkOrder() {
 }
 
 export function ApiWorkOrderPlanningOptions() {
-  return workOrderDocs(
-    'Read route and jeweler options for a locked ring',
-    WorkOrderPlanningOptionsResponseDto,
+  return applyDecorators(
+    workOrderDocs(
+      'Read route options for a locked ring (orderId + ringItemId), or the ACTIVE route versions of a ring template (templateId, optional routeCode)',
+      WorkOrderPlanningOptionsResponseDto,
+    ),
+    ApiExtraModels(ActiveProductionRoutesResponseDto),
+    ApiOperation({
+      summary:
+        'Read route options for a locked ring (orderId + ringItemId), or the ACTIVE route versions of a ring template (templateId, optional routeCode)',
+      description:
+        'Requires permission PRODUCTION_PLAN. Two modes: (1) orderId + ringItemId returns the routes and eligible jewelers for a Work Order; (2) templateId (+ routeCode) returns the ACTIVE route versions a new POST would replace, including steps and effectiveFrom; pass the routeId as expectedActiveRouteId on POST. Sending both modes, routeCode without templateId, or neither mode returns 400. The data is the Work Order planning shape in mode 1 and ActiveProductionRoutesResponseDto in mode 2.',
+    }),
   );
 }
 
