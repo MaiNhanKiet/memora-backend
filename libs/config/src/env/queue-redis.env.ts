@@ -97,6 +97,21 @@ export function validateQueueRedisEnv(
   };
 }
 
+/**
+ * Optional queue Redis: QUEUE_REDIS_HOST unset returns undefined (the process boots and the
+ * queue feature stays off). Once the host is set, the whole QUEUE_REDIS_* group is validated,
+ * so a half-set group fails at boot.
+ */
+export function readOptionalQueueRedisEnv(
+  source: NodeJS.ProcessEnv | Record<string, unknown>,
+): QueueRedisEnv | undefined {
+  const host = source.QUEUE_REDIS_HOST;
+  if (host === undefined || host === null || host === '') {
+    return undefined;
+  }
+  return validateQueueRedisEnv(source);
+}
+
 export const queueRedisConfig = registerAs('queueRedis', () => {
   const env = validateQueueRedisEnv(process.env);
   return {

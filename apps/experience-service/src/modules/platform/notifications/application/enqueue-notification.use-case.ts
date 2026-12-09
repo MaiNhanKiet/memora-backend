@@ -1,20 +1,26 @@
+import { randomUUID } from 'node:crypto';
 import { isUUID } from 'class-validator';
 import {
   BadRequestException,
   Inject,
   Injectable,
-  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type {
   EnqueueNotificationRequest,
   EnqueueNotificationResponse,
   GetNotificationDeliveryStatusRequest,
+  NotificationType,
 } from '@app/contracts';
 import {
   NotificationDomainError,
   NotificationReason,
 } from '../domain/notification-domain.error';
+import {
+  buildNavigationData,
+  isEmailDelivered,
+  isInboxVisible,
+} from '../domain/notification-inbox-policy';
 import { renderNotification } from '../domain/notification-templates';
 import { validateEnqueueRequest } from '../domain/notification-validation';
 import {
@@ -22,28 +28,30 @@ import {
   type NotificationConfig,
 } from './notification.config';
 import { notificationErrors } from './notification.errors';
-import {
-  NOTIFICATION_QUEUE_PORT,
-  type NotificationQueuePort,
-} from './notification-queue.port';
+import { NotificationOutboxWakeup } from './notification-outbox';
+import { notificationSignals } from './notification-realtime-signals';
 import {
   NOTIFICATION_REPOSITORY,
   NotificationDuplicateError,
+  type NotificationChannels,
   type NotificationRecord,
   type NotificationRepository,
 } from './notification.repository';
 
+/**
+ * One event -> one notification (inbox item when the recipient has an account) plus its
+ * deliveries (EMAIL; PUSH per device when push is on) and their outbox rows, in one transaction.
+ * The outbox dispatcher then publishes the realtime signal and queues the jobs; the email keeps
+ * the existing templates, queue, retries and sweeper.
+ */
 @Injectable()
 export class EnqueueNotificationUseCase {
-  private readonly logger = new Logger(EnqueueNotificationUseCase.name);
-
   constructor(
     @Inject(NOTIFICATION_REPOSITORY)
     private readonly repository: NotificationRepository,
-    @Inject(NOTIFICATION_QUEUE_PORT)
-    private readonly queue: NotificationQueuePort,
     @Inject(NOTIFICATION_CONFIG)
     private readonly config: NotificationConfig,
+    private readonly wakeup: NotificationOutboxWakeup,
   ) {}
 
   async execute(
@@ -51,20 +59,47 @@ export class EnqueueNotificationUseCase {
     now: Date = new Date(),
   ): Promise<EnqueueNotificationResponse> {
     const { input, rendered } = this.prepare(request, now);
+    const id = randomUUID();
+    const inboxVisible = isInboxVisible({
+      notificationType: input.type,
+      recipientUserId: input.recipientUserId,
+      recipientCustomerIdentityId: input.recipientCustomerIdentityId,
+    });
 
+    const title = rendered.subject;
     let record: NotificationRecord;
     try {
       record = await this.repository.insert({
-        dedupeKey: input.dedupeKey,
+        id,
+        eventId: input.dedupeKey,
         notificationType: input.type,
         recipientEmail: input.recipientEmail,
         recipientUserId: input.recipientUserId,
         recipientCustomerIdentityId: input.recipientCustomerIdentityId,
         referenceType: input.referenceType,
         referenceId: input.referenceId,
-        title: rendered.subject,
+        title,
         body: rendered.body,
+        inboxVisible,
+        data: buildNavigationData({
+          notificationId: id,
+          notificationType: input.type,
+          referenceType: input.referenceType,
+          referenceId: input.referenceId,
+          actionPath: input.variables.actionPath,
+        }),
+        channels: this.deliveryChannels(input.type, inboxVisible),
+        realtime: inboxVisible
+          ? notificationSignals.created(
+              {
+                userId: input.recipientUserId,
+                customerIdentityId: input.recipientCustomerIdentityId,
+              },
+              { id, notificationType: input.type, title, createdAt: now },
+            )
+          : undefined,
         scheduledAt: input.scheduledAt,
+        createdAt: now,
       });
     } catch (error) {
       if (!(error instanceof NotificationDuplicateError)) {
@@ -73,10 +108,30 @@ export class EnqueueNotificationUseCase {
       return this.existing(input.dedupeKey, input.type, input.recipientEmail);
     }
 
-    await this.tryQueue(record.id, input.scheduledAt, now);
-    return { notificationId: record.id, status: record.status, created: true };
+    this.wakeup.notify();
+    return {
+      notificationId: record.id,
+      status: emailStatus(record),
+      created: true,
+    };
   }
 
+  /**
+   * The one place that decides the delivery channels of a new notification.
+   * EMAIL: every type except the inbox-only types of plan phase 5 (`isEmailDelivered`).
+   * PUSH: inbox notifications only (decision N2), when push is enabled.
+   */
+  private deliveryChannels(
+    notificationType: NotificationType,
+    inboxVisible: boolean,
+  ): NotificationChannels {
+    return {
+      email: isEmailDelivered(notificationType),
+      push: inboxVisible && this.config.pushEnabled,
+    };
+  }
+
+  /** Status of the order email of a notification (Operations polls it after enqueue). */
   async readDeliveryStatus(request: GetNotificationDeliveryStatusRequest) {
     if (!isUUID(request.notificationId) || !isUUID(request.orderId))
       throw new BadRequestException('Invalid notification or order ID');
@@ -86,10 +141,14 @@ export class EnqueueNotificationUseCase {
     if (
       !row ||
       row.referenceType !== 'ORDER' ||
-      row.referenceId !== request.orderId.toLowerCase()
+      row.referenceId !== request.orderId.toLowerCase() ||
+      row.emailDelivery === undefined
     )
       throw new NotFoundException('Order email not found');
-    return { status: row.status, sentAt: row.sentAt?.toISOString() };
+    return {
+      status: row.emailDelivery.status,
+      sentAt: row.emailDelivery.sentAt?.toISOString(),
+    };
   }
 
   private prepare(request: EnqueueNotificationRequest, now: Date) {
@@ -110,38 +169,31 @@ export class EnqueueNotificationUseCase {
   }
 
   private async existing(
-    dedupeKey: string,
+    eventId: string,
     type: string,
-    recipientEmail: string,
+    recipientEmail: string | undefined,
   ): Promise<EnqueueNotificationResponse> {
-    const found = await this.repository.findByDedupeKey(dedupeKey);
+    const found = await this.repository.findByEventId(eventId);
     if (
       found === undefined ||
       found.notificationType !== type ||
-      found.recipientEmail?.toLowerCase() !== recipientEmail.toLowerCase()
+      (found.recipientEmail ?? '').toLowerCase() !==
+        (recipientEmail ?? '').toLowerCase()
     ) {
       throw notificationErrors.conflict(NotificationReason.DEDUPE_CONFLICT);
     }
-    return { notificationId: found.id, status: found.status, created: false };
+    return {
+      notificationId: found.id,
+      status: emailStatus(found),
+      created: false,
+    };
   }
+}
 
-  /** A queue outage never fails the RPC: the sweeper re-queues the PENDING row later. */
-  private async tryQueue(
-    notificationId: string,
-    scheduledAt: Date,
-    now: Date,
-  ): Promise<void> {
-    try {
-      await this.queue.enqueue({
-        notificationId,
-        delayMs: Math.max(0, scheduledAt.getTime() - now.getTime()),
-      });
-    } catch (error) {
-      this.logger.warn(
-        `Could not queue notification ${notificationId}: ${
-          error instanceof Error ? error.name : 'unknown error'
-        }`,
-      );
-    }
+/** EMAIL delivery status; SKIPPED when the type is inbox-only and has no EMAIL delivery. */
+function emailStatus(record: NotificationRecord): string {
+  if (record.emailDelivery !== undefined) {
+    return record.emailDelivery.status;
   }
+  return isEmailDelivered(record.notificationType) ? 'PENDING' : 'SKIPPED';
 }

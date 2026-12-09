@@ -75,6 +75,17 @@ export class CommerceEnvironment extends NodeEnvironment {
   @EnvSecret(32)
   OPERATIONS_INTERNAL_GRPC_SECRET?: string;
 
+  /** Optional: Experience notifications (phase 5 inbox events). Unset = events are skipped. */
+  @Expose()
+  @IsOptional()
+  @Validate(GrpcUrlConstraint)
+  EXPERIENCE_GRPC_URL?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvSecret(32)
+  EXPERIENCE_INTERNAL_GRPC_SECRET?: string;
+
   @Expose()
   @EnvHttpUrl()
   CATALOG_CDN_BASE_URL!: string;
@@ -188,6 +199,8 @@ export interface CommerceEnv {
   COMMERCE_INTERNAL_GRPC_SECRET: string;
   OPERATIONS_GRPC_URL?: string;
   OPERATIONS_INTERNAL_GRPC_SECRET?: string;
+  EXPERIENCE_GRPC_URL?: string;
+  EXPERIENCE_INTERNAL_GRPC_SECRET?: string;
   CATALOG_CDN_BASE_URL: string;
   PAYOS_CLIENT_ID?: string;
   PAYOS_API_KEY?: string;
@@ -228,6 +241,10 @@ export function validateCommerceEnv(
     OPERATIONS_GRPC_URL: optionalText(source.OPERATIONS_GRPC_URL),
     OPERATIONS_INTERNAL_GRPC_SECRET: optionalText(
       source.OPERATIONS_INTERNAL_GRPC_SECRET,
+    ),
+    EXPERIENCE_GRPC_URL: optionalText(source.EXPERIENCE_GRPC_URL),
+    EXPERIENCE_INTERNAL_GRPC_SECRET: optionalText(
+      source.EXPERIENCE_INTERNAL_GRPC_SECRET,
     ),
     PAYOS_CLIENT_ID: optionalText(source.PAYOS_CLIENT_ID),
     PAYOS_API_KEY: optionalText(source.PAYOS_API_KEY),
@@ -298,6 +315,14 @@ export function validateCommerceEnv(
       'OPERATIONS_GRPC_URL requires OPERATIONS_INTERNAL_GRPC_SECRET',
     );
   }
+  if (
+    validated.EXPERIENCE_GRPC_URL &&
+    !validated.EXPERIENCE_INTERNAL_GRPC_SECRET
+  ) {
+    throw new Error(
+      'EXPERIENCE_GRPC_URL requires EXPERIENCE_INTERNAL_GRPC_SECRET for Commerce',
+    );
+  }
   assertCommerceDatabaseUrl(
     validated.COMMERCE_DATABASE_URL,
     validated.NODE_ENV,
@@ -312,6 +337,8 @@ export function validateCommerceEnv(
     COMMERCE_INTERNAL_GRPC_SECRET: validated.COMMERCE_INTERNAL_GRPC_SECRET,
     OPERATIONS_GRPC_URL: validated.OPERATIONS_GRPC_URL,
     OPERATIONS_INTERNAL_GRPC_SECRET: validated.OPERATIONS_INTERNAL_GRPC_SECRET,
+    EXPERIENCE_GRPC_URL: validated.EXPERIENCE_GRPC_URL,
+    EXPERIENCE_INTERNAL_GRPC_SECRET: validated.EXPERIENCE_INTERNAL_GRPC_SECRET,
     CATALOG_CDN_BASE_URL: validated.CATALOG_CDN_BASE_URL,
     PAYOS_CLIENT_ID: validated.PAYOS_CLIENT_ID,
     PAYOS_API_KEY: validated.PAYOS_API_KEY,
@@ -383,6 +410,13 @@ export const commerceConfig = registerAs('commerce', () => {
         ? {
             url: env.OPERATIONS_GRPC_URL,
             secret: env.OPERATIONS_INTERNAL_GRPC_SECRET,
+          }
+        : undefined,
+    experienceNotifications:
+      env.EXPERIENCE_GRPC_URL && env.EXPERIENCE_INTERNAL_GRPC_SECRET
+        ? {
+            url: env.EXPERIENCE_GRPC_URL,
+            secret: env.EXPERIENCE_INTERNAL_GRPC_SECRET,
           }
         : undefined,
     catalogCdnBaseUrl: env.CATALOG_CDN_BASE_URL,

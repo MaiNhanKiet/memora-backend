@@ -24,6 +24,7 @@ import {
   ResetPinDto,
   SetupPinDto,
 } from '../dto/memory-card.dto';
+import { withCardTemplate } from '../../templates/mappers/memory-template-http.mapper';
 import {
   ApiActivateCardDocs,
   ApiChangePinDocs,
@@ -62,7 +63,7 @@ export class MemoryCardsController {
     const totalPages = total <= 0 ? 0 : Math.ceil(total / limit);
 
     return toPaginatedSuccessResponse({
-      data: res.items,
+      data: (res.items ?? []).map(withCardTemplate),
       pagination: {
         page,
         limit,
@@ -82,10 +83,12 @@ export class MemoryCardsController {
     @Param('cardId', ParseUUIDPipe) cardId: string,
   ) {
     const actor = toVerifiedActor(principal);
-    return this.memoryClient.getCardDetail({
-      actor,
-      cardId,
-    });
+    return withCardTemplate(
+      await this.memoryClient.getCardDetail({
+        actor,
+        cardId,
+      }),
+    );
   }
 
   // ---------------------------------------------------------------------------

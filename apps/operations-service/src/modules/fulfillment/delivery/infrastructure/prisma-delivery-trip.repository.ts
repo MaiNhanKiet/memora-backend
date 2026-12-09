@@ -35,7 +35,7 @@ import {
 import { isEvidencePhoto } from '../../shared/evidence-photo/evidence-photo';
 import { evaluateRequeueEligibility } from '../application/delivery-trip-rules';
 import { bookableCapacity } from '../../shared/operational-settings/operational-settings';
-import { readOperationalSettings } from '../../shared/operational-settings/infrastructure/read-operational-settings';
+import { SystemConfigurationReader } from '../../../shared/system-configurations/system-configuration.reader';
 import {
   countCountedFailures,
   reachesFailedAttemptLimit,
@@ -184,6 +184,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
     private readonly qr: DeliveryQrSigner,
     @Inject(OBJECT_STORAGE_PORT) private readonly storage: ObjectStoragePort,
     private readonly clock: BookingClockRecorder,
+    private readonly settings: SystemConfigurationReader,
   ) {}
 
   list(from: Date, to: Date, shipperId?: string) {
@@ -1847,6 +1848,9 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
 
   async cancel(input: PublishDeliveryTrip & { reason?: string }) {
     const snapshot = await this.getPublicationContext(input.tripId);
+    // Plan A4: the capacity ratio is read before the transaction.
+    const { DELIVERY_BOOKABLE_CAPACITY_RATIO: capacityRatio } =
+      await this.settings.get();
     return this.prisma.$transaction(async (tx) => {
       for (const orderId of [...snapshot.orderIds].sort()) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${orderId}::uuid::text, 0))`;
@@ -1892,7 +1896,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
         await requireHandoverUnblocked(tx, delivery.order_id);
       }
       if (trip.status === 'DRAFT') {
-        const [roster, bookings, settings] = await Promise.all([
+        const [roster, bookings] = await Promise.all([
           tx.delivery_trips.aggregate({
             where: {
               trip_date: trip.trip_date,
@@ -1908,14 +1912,9 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
               status: 'SCHEDULED',
             },
           }),
-          readOperationalSettings(tx),
         ]);
         if (
-          bookings >
-          bookableCapacity(
-            roster._sum.capacity ?? 0,
-            settings.DELIVERY_BOOKABLE_CAPACITY_RATIO,
-          )
+          bookings > bookableCapacity(roster._sum.capacity ?? 0, capacityRatio)
         )
           throw new ConflictException(
             'Confirmed reservations need a replacement shipper before cancelling the draft',
@@ -2085,6 +2084,9 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
 
   async setDraft(input: DraftDeliveryTrip) {
     const dateKey = input.date.toISOString().slice(0, 10);
+    // Plan A4: the capacity ratio is read before the transaction.
+    const { DELIVERY_BOOKABLE_CAPACITY_RATIO: capacityRatio } =
+      await this.settings.get();
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`
         SELECT pg_advisory_xact_lock(hashtextextended(${'fulfillment:delivery-date:' + dateKey}, 0))
@@ -2149,7 +2151,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
         throw new ConflictException('Delivery trip changed');
       }
       if (input.capacity < trip.capacity) {
-        const [roster, bookings, settings] = await Promise.all([
+        const [roster, bookings] = await Promise.all([
           tx.delivery_trips.aggregate({
             where: { trip_date: input.date, status: 'DRAFT' },
             _sum: { capacity: true },
@@ -2161,17 +2163,10 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
               status: 'SCHEDULED',
             },
           }),
-          readOperationalSettings(tx),
         ]);
         const remainingCapacity =
           (roster._sum.capacity ?? 0) - trip.capacity + input.capacity;
-        if (
-          bookings >
-          bookableCapacity(
-            remainingCapacity,
-            settings.DELIVERY_BOOKABLE_CAPACITY_RATIO,
-          )
-        )
+        if (bookings > bookableCapacity(remainingCapacity, capacityRatio))
           throw new ConflictException(
             'Capacity cannot be lower than the confirmed bookings',
           );

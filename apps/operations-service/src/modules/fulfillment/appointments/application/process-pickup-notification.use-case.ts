@@ -24,6 +24,7 @@ import {
   DELIVERY_FEASIBILITY,
   type DeliveryFeasibility,
 } from './delivery-feasibility.port';
+import { SystemConfigurationReader } from '../../../shared/system-configurations/system-configuration.reader';
 
 const VIETNAM_DATE_TIME = new Intl.DateTimeFormat('vi-VN', {
   hour: '2-digit',
@@ -56,6 +57,8 @@ export class ProcessPickupNotificationUseCase {
     private readonly calendar: PickupCalendar,
     @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
     private readonly finalQc: FinalQcUseCases,
+    // MANAGER_ALERT_EMAIL (central configuration), else OPERATIONS_PICKUP_MANAGER_EMAIL.
+    private readonly settings: SystemConfigurationReader,
   ) {}
 
   get configured() {
@@ -153,7 +156,14 @@ export class ProcessPickupNotificationUseCase {
     }
     if (event.eventType === 'DELIVERY_UNBOOKED_SUMMARY')
       return this.processUnbookedSummary(event, now);
+    if (
+      event.eventType === 'WORK_ORDER_ASSIGNED' ||
+      event.eventType === 'QC_REWORK_REQUIRED'
+    )
+      return this.processJewelerNotice(event, now);
     const order = await this.orders.getContext(event.orderId);
+    if (event.eventType === 'ORDER_IN_PRODUCTION')
+      return this.processInProduction(event, order, now);
     if (event.eventType.startsWith('CLAIM_'))
       return this.processClaim(event, order, now);
     if (event.eventType === 'DELIVERY_UNBOOKED_ESCALATION')
@@ -241,9 +251,7 @@ export class ProcessPickupNotificationUseCase {
     };
     if (event.eventType === 'PICKUP_REVIEW_30') {
       await this.repository.openReview(event, now);
-      const managerEmail = this.config.get<string>(
-        'operations.pickupManagerEmail',
-      );
+      const managerEmail = await this.settings.managerAlertEmail();
       if (managerEmail)
         await this.delivery.enqueue({
           dedupeKey: event.eventType + ':' + order.orderId,
@@ -269,9 +277,7 @@ export class ProcessPickupNotificationUseCase {
       const dedupeKey =
         event.dedupeKey ?? event.eventType + ':' + order.orderId;
       if (event.eventType === 'UNCLAIMED_EXTENSION_REVIEW') {
-        const managerEmail = this.config.get<string>(
-          'operations.pickupManagerEmail',
-        );
+        const managerEmail = await this.settings.managerAlertEmail();
         if (managerEmail)
           await this.delivery.enqueue({
             dedupeKey,
@@ -539,9 +545,7 @@ export class ProcessPickupNotificationUseCase {
     };
     if (event.eventType === 'CLAIM_PICKUP_REVIEW_30') {
       await this.repository.openReview(event, now);
-      const managerEmail = this.config.get<string>(
-        'operations.pickupManagerEmail',
-      );
+      const managerEmail = await this.settings.managerAlertEmail();
       if (managerEmail)
         await this.delivery.enqueue({
           ...reference,
@@ -704,9 +708,7 @@ export class ProcessPickupNotificationUseCase {
         event,
         new Date(now.getTime() + 60 * 60_000),
       );
-    const managerEmail = this.config.get<string>(
-      'operations.pickupManagerEmail',
-    );
+    const managerEmail = await this.settings.managerAlertEmail();
     if (
       managerEmail &&
       order.orderNumber &&
@@ -735,9 +737,7 @@ export class ProcessPickupNotificationUseCase {
         event,
         new Date(now.getTime() + 60 * 60_000),
       );
-    const managerEmail = this.config.get<string>(
-      'operations.pickupManagerEmail',
-    );
+    const managerEmail = await this.settings.managerAlertEmail();
     if (managerEmail && event.orderCount)
       await this.delivery.enqueue({
         dedupeKey: event.dedupeKey ?? 'DELIVERY_UNBOOKED_SUMMARY:' + event.id,
@@ -746,6 +746,50 @@ export class ProcessPickupNotificationUseCase {
         variables: {
           orderCount: String(event.orderCount),
           actionPath: UNBOOKED_OVERDUE_ADMIN_PATH,
+        },
+      });
+    return this.repository.finish(event, now);
+  }
+
+  /**
+   * Phase 5 staff inbox notice (no email): to the jeweler user id stored from the Work Order
+   * assignment. An event without that data is dropped, never sent to a role.
+   */
+  private async processJewelerNotice(event: PickupEmailEvent, now: Date) {
+    const { jewelerUserId, workOrderId, workOrderNo, dedupeKey } = event;
+    if (jewelerUserId && workOrderId && workOrderNo && dedupeKey)
+      await this.delivery.enqueue({
+        dedupeKey,
+        notificationType: event.eventType as
+          'WORK_ORDER_ASSIGNED' | 'QC_REWORK_REQUIRED',
+        recipientUserId: jewelerUserId,
+        referenceType: 'WORK_ORDER',
+        referenceId: workOrderId,
+        variables: { workOrderNo },
+      });
+    return this.repository.finish(event, now);
+  }
+
+  /** Phase 5 customer inbox notice (no email) to the order owner's customer identity. */
+  private async processInProduction(
+    event: PickupEmailEvent,
+    order: GetPickupOrderContextResponse,
+    now: Date,
+  ) {
+    if (
+      order.orderNumber &&
+      order.ownerIdentityId &&
+      !['CANCELLED', 'EXPIRED_UNPAID'].includes(order.status)
+    )
+      await this.delivery.enqueue({
+        dedupeKey: event.dedupeKey ?? 'ORDER_IN_PRODUCTION:' + order.orderId,
+        notificationType: 'ORDER_IN_PRODUCTION',
+        recipientCustomerIdentityId: order.ownerIdentityId,
+        referenceType: 'ORDER',
+        referenceId: order.orderId,
+        variables: {
+          orderCode: order.orderNumber,
+          actionPath: '/orders/' + order.orderId,
         },
       });
     return this.repository.finish(event, now);

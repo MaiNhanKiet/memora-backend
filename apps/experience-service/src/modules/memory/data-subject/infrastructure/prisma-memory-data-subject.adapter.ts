@@ -40,6 +40,7 @@ export class PrismaMemoryDataSubjectAdapter implements MemoryDataSubjectPort {
           orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
         },
         access_grants: { orderBy: [{ created_at: 'asc' }, { id: 'asc' }] },
+        memory_templates: { select: { code: true } },
       },
     });
     const media: { path: string; key: string }[] = [];
@@ -50,6 +51,7 @@ export class PrismaMemoryDataSubjectAdapter implements MemoryDataSubjectPort {
         ownerEmail: card.owner_email,
         status: card.status,
         hasPin: card.pin_hash !== null,
+        templateCode: card.memory_templates?.code ?? null,
         activatedAt: iso(card.activated_at),
         createdAt: iso(card.created_at),
         updatedAt: iso(card.updated_at),
@@ -126,6 +128,8 @@ export class PrismaMemoryDataSubjectAdapter implements MemoryDataSubjectPort {
         pin_failed_attempts: 0,
         pin_locked_until: null,
         pin_updated_at: null,
+        // The erased card keeps no customisation; the template itself stays in the catalog.
+        template_id: null,
         updated_at: now,
       },
     });

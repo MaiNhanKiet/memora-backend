@@ -2,21 +2,26 @@
  * B2 (Leader decision 2026-12-09, docs/plans/active/business-decisions-1209.md WP5): how long an
  * unpaid home-delivery booking is held. Pure rules: no Nest, Prisma or gRPC.
  *
- * - The booking cutoff of a date is 15:00 (configurable) Vietnam time on the day before. A date
- *   can be booked, and a booking changed, only before its cutoff.
- * - A booking is held until min(start of the unpaid cycle + 24 hours, booking cutoff). Unless the
+ * The hours and the cutoff time are central configurations (plan platform-audit-and-configurations
+ * A1: DELIVERY_BOOKING_CUTOFF_TIME 15:00, DELIVERY_HOLD_HOURS 24, DELIVERY_HOLD_REMINDER_HOURS 12)
+ * passed in by the caller. A change applies to bookings made after it: the deadline and the
+ * reminder time of a booking are fixed when it is made (stored payment_deadline_at and the due_at
+ * of its DELIVERY_HOLD_REMINDER event).
+ *
+ * - The booking cutoff of a date is the cutoff time, Vietnam time, on the day before. A date can be
+ *   booked, and a booking changed, only before its cutoff.
+ * - A booking is held until min(start of the unpaid cycle + hold hours, booking cutoff). Unless the
  *   order is fully paid (P3 and any redelivery fee) at that time, the booking is released.
  * - The cycle starts at the first booking. A reschedule during the cycle keeps the start, so it
- *   never renews the 24 hours. A booking after a release for non-payment, or after the previous
- *   hold was confirmed paid, starts a new cycle.
- * - A reminder goes 12 hours before the hold ends, once per cycle, and only when at least 12 hours
- *   remain at booking; the booking confirmation always states the hold deadline.
+ *   never renews the hold. A booking after a release for non-payment, or after the previous hold
+ *   was confirmed paid, starts a new cycle.
+ * - A reminder goes reminder hours before the hold ends (none when 0), once per cycle, and only
+ *   when at least that long remains at booking; the booking confirmation always states the hold
+ *   deadline.
  */
 import { addCalendarDays } from './delivery-date-policy';
 
-export const DELIVERY_HOLD_MS = 24 * 3_600_000;
-export const DELIVERY_HOLD_REMINDER_LEAD_MS = 12 * 3_600_000;
-export const DEFAULT_DELIVERY_BOOKING_CUTOFF_TIME = '15:00';
+const HOUR_MS = 3_600_000;
 
 /** `cutoffTime` (HH:mm) Vietnam time on the day before `date` (YYYY-MM-DD). */
 export function deliveryBookingCutoff(date: string, cutoffTime: string): Date {
@@ -40,22 +45,31 @@ export function deliveryHoldStart(
     : now;
 }
 
-/** min(cycle start + 24 hours, booking cutoff of the booked date). */
+/** min(cycle start + hold hours, booking cutoff of the booked date). */
 export function deliveryHoldDeadline(
   holdStart: Date,
   bookingCutoff: Date,
+  holdHours: number,
 ): Date {
   return new Date(
-    Math.min(holdStart.getTime() + DELIVERY_HOLD_MS, bookingCutoff.getTime()),
+    Math.min(
+      holdStart.getTime() + holdHours * HOUR_MS,
+      bookingCutoff.getTime(),
+    ),
   );
 }
 
-/** When to send the hold reminder, or undefined when less than 12 hours remain at `now`. */
+/**
+ * When to send the hold reminder: `reminderHours` before the deadline. Undefined when the reminder
+ * is off (0) or less than `reminderHours` remain at `now`.
+ */
 export function deliveryHoldReminderAt(
   deadline: Date,
   now: Date,
+  reminderHours: number,
 ): Date | undefined {
-  const due = deadline.getTime() - DELIVERY_HOLD_REMINDER_LEAD_MS;
+  if (reminderHours <= 0) return undefined;
+  const due = deadline.getTime() - reminderHours * HOUR_MS;
   return due >= now.getTime() ? new Date(due) : undefined;
 }
 

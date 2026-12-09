@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CommerceGrpcModule } from '../../shared/commerce-grpc/commerce-grpc.module';
 import { OperationsGrpcModule } from '../../shared/operations-grpc/operations-grpc.module';
 import { PrismaModule } from '../../../persistence/prisma/prisma.module';
+import { MemoryTemplatesModule } from '../templates/memory-templates.module';
 import {
   ActivateCardUseCase,
   ProvisionMemoryCardUseCase,
@@ -37,6 +38,7 @@ import { MemoryCardGrpcController } from './presentation/memory-card.grpc.contro
     CommerceGrpcModule,
     OperationsGrpcModule,
     IamGrpcModule,
+    MemoryTemplatesModule,
   ],
   controllers: [MemoryCardGrpcController],
   providers: [

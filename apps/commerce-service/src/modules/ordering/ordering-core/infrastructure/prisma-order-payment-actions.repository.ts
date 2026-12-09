@@ -186,7 +186,7 @@ export class PrismaOrderPaymentActionsRepository implements OrderPaymentActionsR
         'P1 payment window expired',
       );
       await releaseOrderStockLotAllocations(tx, ringItemIds);
-      await this.finishAction(tx, action, {
+      const expired = await this.finishAction(tx, action, {
         status: 'EXPIRED_UNPAID',
         reason: candidates.some(
           (payment) => readP1PaymentTiming(payment.metadata_json) === 'LATE',
@@ -194,7 +194,8 @@ export class PrismaOrderPaymentActionsRepository implements OrderPaymentActionsR
           ? 'P1_PAID_LATE'
           : undefined,
       });
-      return 'DONE';
+      // EXPIRED only when this claim moved the order to EXPIRED_UNPAID (customer notice).
+      return expired ? ('EXPIRED' as const) : ('DONE' as const);
     });
   }
 
@@ -202,9 +203,9 @@ export class PrismaOrderPaymentActionsRepository implements OrderPaymentActionsR
     action: OrderPaymentAction,
     options: Parameters<OrderPaymentActionsRepository['finish']>[1],
   ) {
-    return this.prisma.$transaction((tx) =>
-      this.finishAction(tx, action, options ?? {}),
-    );
+    return this.prisma.$transaction(async (tx) => {
+      await this.finishAction(tx, action, options ?? {});
+    });
   }
 
   private claimWhere(action: OrderPaymentAction) {
@@ -234,5 +235,6 @@ export class PrismaOrderPaymentActionsRepository implements OrderPaymentActionsR
       },
     });
     if (updated.count && options.runAt) await notifyOrderPaymentAction(tx);
+    return updated.count === 1;
   }
 }

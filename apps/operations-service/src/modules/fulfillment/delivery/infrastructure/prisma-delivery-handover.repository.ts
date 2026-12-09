@@ -13,7 +13,7 @@ import type {
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { readDeliveryPoint } from '../../appointments/application/delivery-feasibility.port';
-import { readOperationalSettings } from '../../shared/operational-settings/infrastructure/read-operational-settings';
+import { SystemConfigurationReader } from '../../../shared/system-configurations/system-configuration.reader';
 import {
   FIRST_DELIVERY_ATTEMPT_NO,
   countCountedFailures,
@@ -96,6 +96,7 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
   constructor(
     private readonly prisma: PrismaService,
     private readonly clock: BookingClockRecorder,
+    private readonly settings: SystemConfigurationReader,
   ) {}
 
   async findBySession(sessionId: string) {
@@ -567,6 +568,8 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
       select: { order_id: true },
     });
     if (!parent) throw new NotFoundException('Delivery not found');
+    // Plan A4: the fee in force is read before the transaction.
+    const { REDELIVERY_FEE_VND: redeliveryFee } = await this.settings.get();
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${parent.order_id}::uuid::text, 0))`;
       const key = `redelivery-prepared:${request.deliveryId}:${request.requestId}`;
@@ -737,9 +740,7 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
       }
       // B8: the fee in force now is fixed into this redelivery (adjustment_amount); a later
       // change of REDELIVERY_FEE_VND does not affect a redelivery that is already open.
-      const amountDue = decision.feeApplies
-        ? (await readOperationalSettings(tx)).REDELIVERY_FEE_VND
-        : 0;
+      const amountDue = decision.feeApplies ? redeliveryFee : 0;
       // Keep the pin the customer confirmed on the failed attempt's appointment, so the redelivery snapshot is complete.
       const failedBooking = await tx.appointments.findFirst({
         where: {

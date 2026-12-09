@@ -1,3 +1,4 @@
+import { SystemConfigurationsModule } from '../../shared/system-configurations/system-configurations.module';
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { ExperienceGrpcModule } from '../../shared/experience-grpc/experience-grpc.module';
@@ -30,6 +31,8 @@ import { ClaimSlaGrpcController } from './presentation/claim-sla.grpc.controller
     OrderMilestonesModule,
     IamGrpcModule,
     ExperienceGrpcModule,
+    // Plan A4: MANAGER_ALERT_EMAIL.
+    SystemConfigurationsModule,
     // B4/B5: a new holiday reports the home deliveries already booked on that date.
     ScheduledDeliveriesModule,
   ],

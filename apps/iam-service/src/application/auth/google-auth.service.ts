@@ -223,6 +223,10 @@ export class GoogleAuthService {
     }
 
     const unlinked = await this.userRepository.detachGoogleAccount(user.id);
+    this.securityAudit.record({
+      userId: user.id,
+      action: SECURITY_AUDIT_ACTION.GOOGLE_ACCOUNT_UNLINKED,
+    });
     await this.sendSecurityNotice(
       user.email,
       'MEMORA - Tài khoản Google đã được hủy liên kết',
@@ -292,8 +296,13 @@ export class GoogleAuthService {
       const linked = await this.userRepository.attachGoogleAccount(
         user.id,
         googleSub,
-        emailDiffers,
       );
+      this.securityAudit.record({
+        userId: user.id,
+        action: SECURITY_AUDIT_ACTION.GOOGLE_ACCOUNT_LINKED,
+        // Key without "email": the metadata filter drops e-mail keys.
+        metadata: { addressDiffers: String(emailDiffers) },
+      });
       await this.sendSecurityNotice(
         user.email,
         'MEMORA - Tài khoản Google đã được liên kết',
@@ -335,7 +344,7 @@ export class GoogleAuthService {
     const updated = await this.userRepository.updateById(user.id, {
       lastLoginAt: new Date(),
     });
-    await this.securityAudit.record({
+    this.securityAudit.record({
       userId: updated.id,
       action: SECURITY_AUDIT_ACTION.LOGIN,
       metadata: { method: 'google' },
@@ -376,7 +385,12 @@ export class GoogleAuthService {
         },
         customerRole.id,
       );
-      await this.securityAudit.record({
+      this.securityAudit.record({
+        userId: created.id,
+        action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,
+        metadata: { roleId: customerRole.id },
+      });
+      this.securityAudit.record({
         userId: created.id,
         action: SECURITY_AUDIT_ACTION.LOGIN,
         metadata: { method: 'google' },

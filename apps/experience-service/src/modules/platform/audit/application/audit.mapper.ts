@@ -33,5 +33,8 @@ export function toAuditLogItem(log: AuditLogRecord): AuditLogItem {
       ? JSON.stringify(log.metadataJson)
       : undefined,
     createdAt: log.createdAt.toISOString(),
+    actorCustomerIdentityId: log.actorCustomerIdentityId,
+    ipAddress: log.ipAddress,
+    userAgent: log.userAgent,
   };
 }

@@ -16,7 +16,10 @@ import {
   NOTIFICATION_MAX_ATTEMPTS,
   NOTIFICATION_WORKER_CONCURRENCY,
 } from '../application/notification.constants';
-import { ProcessNotificationDeliveryUseCase } from '../application/process-notification-delivery.use-case';
+import {
+  ProcessNotificationDeliveryUseCase,
+  type NotificationDeliveryOutcome,
+} from '../application/process-notification-delivery.use-case';
 
 /**
  * Consumer of the email delivery queue. Starts only when QUEUE_REDIS_* is configured.
@@ -69,20 +72,28 @@ export class NotificationDeliveryWorker
 
   private async handle(job: Job): Promise<void> {
     const data: unknown = job.data;
-    const notificationId =
+    const fields =
       typeof data === 'object' && data !== null
-        ? (data as Record<string, unknown>).notificationId
-        : undefined;
-    if (typeof notificationId !== 'string') {
-      throw new UnrecoverableError('Job has no notification id');
-    }
+        ? (data as Record<string, unknown>)
+        : {};
     const attempts = job.opts.attempts ?? NOTIFICATION_MAX_ATTEMPTS;
     const isFinalAttempt = job.attemptsMade + 1 >= attempts;
     // A send error propagates: BullMQ retries it with the exponential backoff of the job.
-    const outcome = await this.processDelivery.execute(
-      notificationId,
-      isFinalAttempt,
-    );
+    let outcome: NotificationDeliveryOutcome;
+    if (typeof fields.deliveryId === 'string') {
+      outcome = await this.processDelivery.execute(
+        fields.deliveryId,
+        isFinalAttempt,
+      );
+    } else if (typeof fields.notificationId === 'string') {
+      // Job queued before notification_deliveries existed (data was the notification id).
+      outcome = await this.processDelivery.executeForNotification(
+        fields.notificationId,
+        isFinalAttempt,
+      );
+    } else {
+      throw new UnrecoverableError('Job has no delivery id');
+    }
     if (outcome.kind === 'FAILED') {
       throw new UnrecoverableError(outcome.reason);
     }

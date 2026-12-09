@@ -8,11 +8,16 @@ import { ConsultationModule } from './consultation/consultation.module';
 import { KnowledgeAdminController } from './knowledge-admin/controllers/knowledge-admin.controller';
 import { SharingModule } from './sharing/sharing.module';
 import { AuditModule } from './audit/audit.module';
+import { SystemConfigurationsModule } from './system-configurations/system-configurations.module';
 import {
   experienceNotificationClientOptions,
   NotificationGrpcClient,
 } from './clients/notification-grpc.client';
+import { NotificationDevicesController } from './notifications/controllers/notification-devices.controller';
 import { NotificationsController } from './notifications/controllers/notifications.controller';
+import { NotificationRealtimeSubscriber } from './notifications/sse/notification-realtime.subscriber';
+import { NotificationStreamController } from './notifications/sse/notification-stream.controller';
+import { NotificationStreamService } from './notifications/sse/notification-stream.service';
 import {
   experienceDataRightsClientOptions,
   ExperienceDataRightsGrpcClient,
@@ -32,15 +37,21 @@ import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permiss
     ConsultationModule,
     SharingModule,
     AuditModule,
+    SystemConfigurationsModule,
   ],
   controllers: [
     KnowledgeAdminController,
+    // Before NotificationsController: `stream` must not match `:notificationId`.
+    NotificationStreamController,
+    NotificationDevicesController,
     NotificationsController,
     DataRightsController,
   ],
   providers: [
     KnowledgeGrpcClient,
     NotificationGrpcClient,
+    NotificationRealtimeSubscriber,
+    NotificationStreamService,
     ExperienceDataRightsGrpcClient,
     IamGrpcPermissionResolver,
   ],

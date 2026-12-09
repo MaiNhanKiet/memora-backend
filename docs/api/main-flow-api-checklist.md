@@ -1,6 +1,7 @@
 # Checklist API theo main flow (MF01–MF04)
 
-Cập nhật 09/12/2026 (tối muộn).
+Cập nhật 10/12/2026: `dev` thêm cấu hình tập trung, audit log, hộp thư thông báo + SSE, outbox + FCM, 12 loại thông báo mới (373 thao tác, chưa release).
+Mốc trước 09/12/2026 (tối muộn).
 - **Production `main@84235d6`** (334 thao tác): xử lý 10 mục trong bản rà FE `BE_REVIEW_OPEN_7054628` ([kế hoạch](../plans/active/fe-review-open-7054628.md)).
 - **Bản trước `main@8891509`** (331 thao tác): đăng nhập Google trên Mobile quay về app bằng scheme riêng ([kế hoạch](../plans/active/mobile-google-redirect-uri.md)).
 - **Bản trước `main@4500c7f`** (331 thao tác): cache API đọc catalog trên Redis riêng `memora-redis-cache`, không đổi hợp đồng API ([kế hoạch](../plans/active/catalog-read-cache.md)). Bản khuya `main@7054628` (331 thao tác): kiểm tồn kho trước Production Lock và route thử lại Lock R54 ([kế hoạch](../plans/active/lock-stock-check.md)). Bản tối `main@343bad6` (330 thao tác): vòng sửa thiết kế V1/V2 và tạm tắt tiền mặt ([kế hoạch](../plans/archive/design-review-v1-v2.md)). Bản release chiều cùng ngày `main@88581ee` (329 thao tác) đã thêm 8 API quản trị sản xuất PRODU, kiểm tra tồn kho và đổi chất liệu trong giỏ ([kế hoạch](../plans/archive/cart-stock-check.md)), đơn không đến nhận và SLA hậu mãi ([lộ trình](../plans/active/remaining-work-roadmap.md)), phản hồi FE 09/12 ([kế hoạch](../plans/archive/fe-handoff-open-1209.md)). Mốc trước: 08/12/2026, 312 thao tác ở `main@efb684c`.
@@ -862,6 +863,46 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
+### Thay đổi hợp đồng ngày 10/12 · Hộp thư thông báo và SSE (trên `dev`, chưa release, kế hoạch `docs/plans/active/notification-realtime-push.md` phase 1–2)
+
+- **Quyền:** các route `/notifications` không còn đòi `DELIVERY_ACCEPT`; mọi user đã đăng nhập (khách có tài khoản và nhân viên) đọc hộp thư của chính mình, thông báo của người khác trả 404. Khách vãng lai chưa có hộp thư.
+- `GET /notifications?cursor=&limit=&status=unread|read` (limit 1–100, mặc định 20): `data[]` = `{ notificationId, notificationType, title, body, referenceType?, referenceId?, actionPath?, createdAt, readAt? }`, `meta { limit, unreadCount, nextCursor }`. `nextCursor = null` là hết trang. `page` và `unread=true` vẫn chạy một bản (deprecated; `page` trả thêm `page`, `total`, `totalPages`).
+- `GET /notifications/unread-count` → `{ unreadCount }`. `GET /notifications/{notificationId}`.
+- `PATCH /notifications/{id}/read`, `PATCH /notifications/{id}/unread`, `PATCH /notifications/read-all` → `{ markedCount }` (`POST /notifications/read-all` giữ một bản), `DELETE /notifications/{id}` (xoá mềm khỏi hộp thư).
+- **SSE** `GET /notifications/stream` (Bearer qua fetch-based SSE như stream thanh toán). Sự kiện: `unread_count` ngay khi mở, `notification.created`, `notification.read`, `notification.unread`, `notification.read_all`, `notification.deleted`, `heartbeat` mỗi 25 giây, `resync` (gọi lại REST; gửi khi Redis nối lại), `close` với `reason` `TOKEN_INVALID` | `REVALIDATION_UNAVAILABLE` | `STREAM_LIMIT` | `SHUTDOWN`. Tối đa 5 stream mỗi user (mở thêm thì stream cũ nhất bị đóng). Token được IAM kiểm tra lại mỗi 5 phút. Gateway chưa có `QUEUE_REDIS_*` thì trả 503.
+- Thông báo giữ 180 ngày (khoá `NOTIFICATION_RETENTION_DAYS`, 30–730).
+- **Cần làm trên server:** migration Experience `20261210160000_platform_notification_inbox` (sau `20261210140000`), `QUEUE_REDIS_*` trong `gateway.env`.
+
+### Thay đổi hợp đồng ngày 10/12 · Loại thông báo mới trong hộp thư (trên `dev`, chưa release, kế hoạch phase 5)
+
+- 12 mã `notificationType` mới, chỉ vào hộp thư (và push khi bật), **không gửi email**: `PAYMENT_SUCCEEDED`, `ORDER_PAYMENT_EXPIRED`, `ORDER_CANCELLED`, `ORDER_CANCELLATION_APPROVED`, `ORDER_CANCELLATION_REJECTED`, `REFUND_PAID`, `DESIGN_APPROVED`, `DESIGN_CHANGES_REQUESTED`, `FINAL_QUOTE_READY`, `ORDER_IN_PRODUCTION` (gửi khách, `referenceType` `ORDER`, riêng hoàn tiền/thanh toán của claim là `CLAIM`, có `actionPath` tương đối); `WORK_ORDER_ASSIGNED`, `QC_REWORK_REQUIRED` (gửi thợ được giao, `referenceType` `WORK_ORDER`, không có `actionPath`).
+- FE hiển thị theo `title`/`body` server trả; mã lạ thì vẫn hiện như thông báo chung.
+- Chưa có: thông báo thanh toán thất bại và link thanh toán hết hạn (code chưa có chuyển trạng thái tương ứng). Không có thông báo hộp thư cho Manager (giữ email, N3).
+- **Cần làm trên server:** `EXPERIENCE_GRPC_URL`, `EXPERIENCE_INTERNAL_GRPC_SECRET` trong `commerce.env` (không đặt thì Commerce bỏ qua các sự kiện của mình). Sự kiện của Operations dùng env Experience đã có.
+
+### Thay đổi hợp đồng ngày 10/12 · Thiết bị push (FCM) và outbox thông báo (trên `dev`, chưa release, kế hoạch phase 3–4)
+
+- `POST /notifications/devices` `{ installationId, fcmToken, platform: IOS|ANDROID, appVersion? }` → `200 { installationId, platform, appVersion?, registeredAt }`. Mọi user đã đăng nhập; chủ thiết bị lấy từ access token. Upsert theo `installationId` (token mới thay token cũ; máy đang thuộc tài khoản khác chuyển sang người gọi). Token không bao giờ được trả về. App gọi sau mỗi lần đăng nhập và khi FCM cấp token mới.
+- `DELETE /notifications/devices/{installationId}` → `204`, gọi khi đăng xuất / đổi tài khoản. Máy không phải của người gọi hoặc không tồn tại: `404`. Lặp lại với chủ: `204`.
+- Push chỉ gửi cho thông báo có trong hộp thư, khi server bật `PUSH_ENABLED` (mặc định tắt). Payload: `notification { title, body }` + `data { notificationId, type, referenceType?, referenceId? }`; app mở hộp thư qua REST.
+- Tín hiệu SSE và email giờ đi qua outbox (cùng transaction với thay đổi): không đổi hợp đồng, độ trễ SSE thêm tối đa khoảng 1 giây khi instance khác ghi.
+- **Cần làm trên server:** migration Experience `20261211100000_platform_notification_push_outbox` (sau `20261210160000`); `npm ci` (thêm `firebase-admin`); khi bật push: `PUSH_ENABLED=true` và `FIREBASE_SERVICE_ACCOUNT_FILE` trỏ tới file secret mount vào container.
+
+### Thay đổi hợp đồng ngày 10/12 · Audit log thao tác người dùng (trên `dev`, chưa release, kế hoạch `docs/plans/active/platform-audit-and-configurations.md` phần B)
+
+- Gateway tự ghi audit mọi thao tác ghi (POST/PUT/PATCH/DELETE) đã qua xác thực, bất đồng bộ qua queue `platform-audit`; không ghi `/auth/*`, webhook PayOS, health, lỗi 401/403 do guard. Lưu route template (không lưu đường dẫn thật), body đã che khoá nhạy cảm, tối đa 4 KB. Không đổi response của route nào.
+- PLATF-017 `GET /admin/audit-logs`: thêm lọc `entityId`, `actorCustomerIdentityId`; mỗi dòng thêm `actorCustomerIdentityId`, `ipAddress`, `userAgent`. Giữ 365 ngày (khoá `AUDIT_LOG_RETENTION_DAYS`, 90–1825).
+- `GET /admin/users/{userId}/security-audit-events`: giữ quyền và dạng response, nay đọc từ `platform.audit_logs` (IAM ngừng ghi `iam.security_audit_events`).
+- **Cần làm trên server:** migration Experience `20261210150000_platform_audit_log_indexes`; `QUEUE_REDIS_HOST/PORT/PASSWORD`, `QUEUE_REDIS_DB=2` trong `gateway.env` và `iam.env` (thiếu thì audit tắt, không lỗi); sau deploy chạy `npm run iam:security-audit:backfill -- --apply` một lần.
+
+### Thay đổi hợp đồng ngày 10/12 · Template Digital Memory (trên `dev`, chưa release, kế hoạch `docs/plans/active/memory-templates.md`)
+
+- **Admin** (`MEMORY_TEMPLATE_MANAGE`, chỉ ADMIN; đăng nhập lại để có quyền): `GET/POST /admin/memory/templates`, `GET/PATCH/DELETE /admin/memory/templates/{templateId}`, `POST /admin/memory/templates/media/initiate` (jpeg/png/webp ≤ 10 MB). Template gồm `code`, `name`, `description`, `sortOrder`, `status`, `theme { primaryColor, backgroundColor, textColor, fontFamily, frameStyle }`, `sampleSections[]`, ảnh preview/nền. PATCH gửi `expectedUpdatedAt`. DELETE trả `DEACTIVATED` (có thẻ dùng) hoặc `DELETED`. Lỗi: `MEMORY_TEMPLATE_NOT_FOUND`, `MEMORY_TEMPLATE_CODE_EXISTS`, `MEMORY_TEMPLATE_STALE`, `MEMORY_TEMPLATE_INVALID`, `MEMORY_TEMPLATE_ASSET_NOT_UPLOADED`, `MEMORY_MEDIA_TYPE_NOT_ALLOWED`, `MEMORY_MEDIA_TYPE_MISMATCH`.
+- **Khách** (`MEMORY_MANAGE_OWN`): `GET /memory/templates` (template `ACTIVE`, có `previewUrl`, `backgroundUrl`, `sampleSections` để điền sẵn khi thẻ trống); `PUT /memory/cards/{cardId}/template { templateId | null }` chỉ đổi giao diện, không đổi nội dung hay revision. Lỗi: `409 MEMORY_CARD_NOT_EDITABLE`, `404 MEMORY_TEMPLATE_NOT_FOUND`.
+- Mọi đường đọc thẻ (danh sách, chi tiết, nội dung, người nhận web, thẻ được chia sẻ) trả thêm `template { id, code, name, theme, backgroundUrl } | null`.
+- `PUT /memory/cards/{cardId}/contents`: tối đa 50 mục (`MEMORY_CONTENT_LIMIT_EXCEEDED`), `layoutJson` phải là JSON object ≤ 8 KB (`MEMORY_LAYOUT_INVALID`), file mới phải đúng loại mục (`MEMORY_MEDIA_TYPE_MISMATCH`). `media/initiate` chỉ nhận MIME ảnh/âm thanh/video trong danh sách (`MEMORY_MEDIA_TYPE_NOT_ALLOWED`).
+- Migration: Experience `20261210120000_memory_templates`, IAM `20261210130000_iam_rbac_v1_6_memory_templates`.
+
 ### Thay đổi hợp đồng ngày 09/12 (khuya) · Người nhận ký ức gắn thẻ vào tài khoản (kế hoạch `docs/plans/active/memory-invitation-account-claim.md`)
 
 - **`POST /memory/invitations/claim { invitationToken }`** (`MEMORY_MANAGE_OWN`): người nhận đã đăng nhập gắn lời mời vào tài khoản; email tài khoản phải trùng email được mời. Quyền chia sẻ chuyển `ACTIVE`. Lỗi: `403 INVITATION_EMAIL_MISMATCH`, `403 INVITATION_OWNER_CANNOT_CLAIM`, `409 INVITATION_ALREADY_CLAIMED`.
@@ -911,11 +952,17 @@ Không đổi route, DTO hay mã lỗi. Mỗi lần IAM cấp phiên (xác nhậ
 - **C5, gói bảo dưỡng:** suất được giữ từ lúc Manager duyệt dùng gói tới khi claim `CLOSED` (đã dùng) hoặc được nhả (từ chối, huỷ, hoặc chuyển sang hướng không dùng gói: bảo hành, bảo dưỡng trả phí, đổi trả, hoàn tiền dịch vụ). QC trượt, cần thêm thông tin, kiểm định vẫn giữ suất.
   - AFTER-008 `POST /admin/claims/:claimId/decision`: duyệt gói khi đã hết suất trả `409 MAINTENANCE_PLAN_QUOTA_EXHAUSTED`. Hai Manager duyệt cùng lúc thì chỉ một người thành công.
   - AFTER-014/022 (xem trước điều kiện): không đổi tên trường, nhưng `currentPeriod.used` giờ gồm cả suất đang giữ; `limit` và độ dài kỳ lấy từ gói (không còn cố định 2 lượt / 12 tháng); không trả `currentPeriod` khi gói chưa hoạt động hoặc claim gửi ngoài thời hạn gói; `usableAtSubmission` bằng kết quả kiểm điều kiện khi duyệt.
-- **B3, B8, cài đặt vận hành:**
+- **B3, B8, cài đặt vận hành** (đã thay ngày 10/12/2026: route `/admin/operational-settings` bị gỡ, dùng `/admin/system-configurations` bên dưới):
   - `GET /admin/operational-settings` (quyền `DELIVERY_ASSIGN` hoặc `SYSTEM_SETTINGS_MANAGE`, `Cache-Control: private, no-store`): `[{ key, value, updatedAt, updatedByUserId? }]`, hai khoá `DELIVERY_BOOKABLE_CAPACITY_RATIO` (mặc định 0.85) và `REDELIVERY_FEE_VND` (mặc định 30000).
   - `PATCH /admin/operational-settings/:key` (quyền mới `SYSTEM_SETTINGS_MANAGE`, chỉ ADMIN): `{ requestId, value, expectedUpdatedAt }`. Lỗi: 400 `OPERATIONAL_SETTING_INVALID_VALUE` (tỷ lệ ngoài 0.5–1.0 hoặc quá 2 chữ số thập phân; phí không nguyên hoặc ngoài 0–500000), 409 `OPERATIONAL_SETTING_CONFLICT` (sai `expectedUpdatedAt`), 409 khi dùng lại `requestId` với dữ liệu khác.
   - Tỷ lệ mới áp cho lượt đặt sau khi đổi; lịch đã xác nhận không bị gỡ. Phí được chốt vào từng lần giao lại lúc mở. Commerce nhận mọi phí giao lại là số nguyên dương.
 - **Cần làm trên server trước khi release:** migration Operations `20261209150000_operational_settings` và migration IAM `20261209150000_iam_rbac_v1_5_system_settings` (cấp quyền cho ADMIN).
+- **Cấu hình hệ thống tập trung (10/12/2026, `docs/plans/active/platform-audit-and-configurations.md` phần A):** 13 khoá ở Experience `platform.system_configurations` (thêm `NOTIFICATION_RETENTION_DAYS` khi merge hộp thư thông báo) (B3, B8, giờ chốt D-1, giữ chỗ/nhắc, cửa sổ đặt lịch, thông số tuyến, email Manager, hạn giữ audit log).
+  - `GET /admin/system-configurations?group=` (quyền `DELIVERY_ASSIGN` hoặc `SYSTEM_SETTINGS_MANAGE`, `Cache-Control: private, no-store`): `[{ key, group, valueType, value, default, min?, max?, description, version, updatedAt?, updatedByUserId? }]`. `value` là số (`NUMBER`) hoặc chuỗi (`TIME` dạng `HH:mm`, `EMAIL`).
+  - `PUT /admin/system-configurations/:key` (`SYSTEM_SETTINGS_MANAGE`): `{ value, expectedVersion, requestId }`. Lỗi: 400 `SYSTEM_CONFIGURATION_INVALID_VALUE` (sai kiểu, ngoài giới hạn, lệch bước, hoặc giờ nhắc không nhỏ hơn giờ giữ chỗ), 404 `SYSTEM_CONFIGURATION_NOT_FOUND`, 409 `SYSTEM_CONFIGURATION_CONFLICT` (sai `expectedVersion`), 409 `REQUEST_ID_IN_USE`.
+  - `GET /admin/system-configurations/:key/history` (quyền như GET): các version, mới nhất trước (tối đa 100).
+  - Đổi chỉ áp cho thao tác sau khi đổi; Operations nhận giá trị mới trong tối đa 60 giây.
+  - **Cần làm trên server:** migration Experience `20261210140000_platform_system_configurations` trước khi deploy. Portal chuyển từ `/admin/operational-settings` sang route mới.
 - **C2, huỷ đơn FP/SW trước Production Lock (Đợt C, WP9):** đơn có nhẫn FP/SW (cả đơn có NONE lẫn FP/SW) đã trả P1 và chưa có Lock: khách gửi yêu cầu huỷ qua route hiện có (kể cả khi đã từ chối ký consent), Manager duyệt qua `POST /admin/orders/:orderId/cancel-requests/:requestId/decision`. Luôn huỷ cả đơn.
   - Khấu trừ mặc định 0đ; nhập chi phí khác 0 thì bắt buộc minh chứng, tối đa bằng số đã thu (vượt thì `409 CANCELLATION_COST_EXCEEDS_COLLECTED`). Phần còn lại thành khoản hoàn chờ quyết toán như luồng sau Lock.
   - Mã 409 mới khi gửi yêu cầu: `CANCELLATION_P1_NOT_PAID` (chưa trả P1, dùng đường tự huỷ), `CANCELLATION_PRODUCTION_LOCKED` (đã có Lock), `CANCELLATION_NOT_ALLOWED` (trạng thái khác). Nếu Lock được tạo trước lúc Manager duyệt, yêu cầu quay về `REQUESTED` và trả 409.

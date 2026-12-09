@@ -19,6 +19,7 @@ import { CurrentUser } from '../../../../common/decorators/current-user.decorato
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { MemoryGrpcClient } from '../../clients/memory-grpc.client';
 import { MemoryUnlockDto } from '../../contents/dto/memory-content.dto';
+import { withCardTemplate } from '../../templates/mappers/memory-template-http.mapper';
 import {
   ClaimInvitationDto,
   CreateAccessGrantDto,
@@ -141,10 +142,12 @@ export class MemoryGrantsController {
     @Param('accessSessionId', ParseUUIDPipe) accessSessionId: string,
     @Headers('x-memory-unlock') unlockToken?: string,
   ) {
-    return this.memoryClient.getMemoryBySession({
-      accessSessionId,
-      unlockToken,
-    });
+    return withCardTemplate(
+      await this.memoryClient.getMemoryBySession({
+        accessSessionId,
+        unlockToken,
+      }),
+    );
   }
 
   @Public()
@@ -204,15 +207,17 @@ export class MemoryGrantsController {
   @RequirePermissions(PERMISSIONS.MEMORY_MANAGE_OWN)
   @Header('Cache-Control', 'private, no-store')
   @ApiListSharedCardContentsDocs()
-  listSharedCardContents(
+  async listSharedCardContents(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('cardId', ParseUUIDPipe) cardId: string,
     @Headers('x-memory-unlock') unlockToken?: string,
   ) {
-    return this.memoryClient.listSharedCardContents({
-      actor: toVerifiedActor(principal),
-      cardId,
-      unlockToken,
-    });
+    return withCardTemplate(
+      await this.memoryClient.listSharedCardContents({
+        actor: toVerifiedActor(principal),
+        cardId,
+        unlockToken,
+      }),
+    );
   }
 }

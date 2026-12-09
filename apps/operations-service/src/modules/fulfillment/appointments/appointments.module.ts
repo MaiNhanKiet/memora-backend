@@ -1,3 +1,4 @@
+import { SystemConfigurationsModule } from '../../shared/system-configurations/system-configurations.module';
 import { Module } from '@nestjs/common';
 import { CommerceGrpcModule } from '../../shared/commerce-grpc/commerce-grpc.module';
 import { UNCLAIMED_CASES } from './application/unclaimed-case.repository';
@@ -36,6 +37,8 @@ import { BookingClockModule } from '../shared/booking-clock/booking-clock.module
     FinalQcModule,
     OrderMilestonesModule,
     ExperienceGrpcModule,
+    // Plan A4: central configurations (hold, cutoff, window, route, Manager email).
+    SystemConfigurationsModule,
     CommerceGrpcModule,
     // B4: delivery dates skip the business holidays of the claim SLA calendar.
     BusinessHolidaysModule,

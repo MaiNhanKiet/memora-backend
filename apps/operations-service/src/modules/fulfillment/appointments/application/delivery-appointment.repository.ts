@@ -15,10 +15,15 @@ export interface ScheduleDeliveryAppointment {
   readonly orderId: string;
   readonly customerIdentityId: string;
   readonly date: string;
-  /** Booking cutoff of `date` (15:00 D-1): the booking and a change must happen before it. */
+  /** Booking cutoff of `date` (cutoff time D-1): the booking and a change must happen before it. */
   readonly bookingCutoff: Date;
   /** HH:mm of the booking cutoff, to compute the cutoff of the booking being replaced. */
   readonly cutoffTime: string;
+  /** Central configuration in force at booking (read before the transaction, plan A4). */
+  readonly holdHours: number;
+  /** 0 = no hold reminder. */
+  readonly holdReminderHours: number;
+  readonly capacityRatio: number;
   readonly expectedAppointmentId?: string;
   /** An open redelivery id or "none"; checked under the order lock. */
   readonly expectedRedeliveryId?: string;
@@ -49,6 +54,7 @@ export interface DeliveryAppointmentRepository {
     from: string,
     to: string,
     holidays: readonly string[],
+    capacityRatio: number,
   ): Promise<string[]>;
   schedule(input: ScheduleDeliveryAppointment): Promise<DeliveryAppointment>;
   listFollowUps(now: Date, orderIds?: string[]): Promise<DeliveryFollowUp[]>;

@@ -12,7 +12,13 @@ import {
   requireCustomerActor,
   requireCustomerIdentity,
 } from '@app/common';
-import { MEMORY_CONTENT_INPUT_STATUSES } from '@app/contracts';
+import {
+  MEMORY_CONTENT_INPUT_STATUSES,
+  MEMORY_CONTENT_MAX_ITEMS,
+  MEMORY_MEDIA_ALLOWED_MIME_TYPES,
+  isMemoryLayoutJson,
+  memoryMediaKindOf,
+} from '@app/contracts';
 import type {
   InitiateMediaUploadRequest,
   InitiateMediaUploadResponse,
@@ -27,6 +33,7 @@ import {
   type MemoryCardRepository,
 } from '../../cards/application/memory-card.repository';
 import { MemoryPinUnlock } from '../../shared/pin-unlock/application/memory-pin-unlock.service';
+import { MemoryCardTemplateReader } from '../../templates/application/memory-card-template.reader';
 import { isMemoryAssetKey } from './memory-asset-key.policy';
 import {
   MEMORY_CONTENT_ELIGIBILITY,
@@ -46,7 +53,21 @@ import {
 } from './memory-storage.port';
 
 const ALLOWED_CONTENT_TYPES = new Set(['TEXT', 'IMAGE', 'AUDIO', 'VIDEO']);
+const MEDIA_CONTENT_TYPES = new Set(['IMAGE', 'AUDIO', 'VIDEO']);
 const MAX_UPLOAD_FILE_SIZE = 100 * 1024 * 1024; // 100MB
+
+/** Stable error codes of the content rules (T8, T10), returned as the exception message. */
+export const MEMORY_CONTENT_ERROR_CODES = {
+  limitExceeded: 'MEMORY_CONTENT_LIMIT_EXCEEDED',
+  layoutInvalid: 'MEMORY_LAYOUT_INVALID',
+  mediaTypeNotAllowed: 'MEMORY_MEDIA_TYPE_NOT_ALLOWED',
+  mediaTypeMismatch: 'MEMORY_MEDIA_TYPE_MISMATCH',
+} as const;
+
+/** Key of an asset already stored on the card for the same content type. */
+function storedAssetKey(contentType: string, assetKey: string): string {
+  return `${contentType}:${assetKey}`;
+}
 
 @Injectable()
 export class ListCardContentsUseCase {
@@ -58,6 +79,7 @@ export class ListCardContentsUseCase {
     @Inject(MEMORY_STORAGE_PORT)
     private readonly storagePort: MemoryStoragePort,
     private readonly unlock: MemoryPinUnlock,
+    private readonly templateReader: MemoryCardTemplateReader,
   ) {}
 
   async execute(
@@ -83,15 +105,16 @@ export class ListCardContentsUseCase {
       throw new ConflictException(
         'Memory card changed while reading its contents',
       );
-    const items = await mapContentsWithPresignedUrls(
-      snapshot.items,
-      this.storagePort,
-    );
+    const [items, template] = await Promise.all([
+      mapContentsWithPresignedUrls(snapshot.items, this.storagePort),
+      this.templateReader.forCard(card.templateId),
+    ]);
 
     return {
       cardId: card.id,
       items,
       revision: snapshot.revision,
+      template,
     };
   }
 
@@ -147,13 +170,29 @@ export class UpdateCardContentsUseCase {
         'Memory content expected revision is required',
       );
     }
+    const requestItems = request.items ?? [];
+    if (requestItems.length > MEMORY_CONTENT_MAX_ITEMS) {
+      throw new BadRequestException(MEMORY_CONTENT_ERROR_CODES.limitExceeded);
+    }
     if (!(await this.eligibility.check(card.ringItemId, request.actor))) {
       throw new ConflictException(
         'Memory content requires an eligible ring and confirmed P1',
       );
     }
 
-    for (const item of request.items) {
+    // T10: only an asset that is new or changed for its content type is MIME-checked, so the
+    // media saved before the check keeps working.
+    const storedAssets = requestItems.some((item) => item.assetKey)
+      ? new Set(
+          (await this.contentRepository.listContentsByCardId(card.id))
+            .filter((content) => content.assetKey)
+            .map((content) =>
+              storedAssetKey(content.contentType, content.assetKey!),
+            ),
+        )
+      : new Set<string>();
+
+    for (const item of requestItems) {
       if (!ALLOWED_CONTENT_TYPES.has(item.contentType)) {
         throw new BadRequestException(
           `Invalid content type: ${item.contentType}`,
@@ -176,9 +215,18 @@ export class UpdateCardContentsUseCase {
             'Media asset does not belong to this card',
           );
         }
-        if (!(await this.storagePort.checkObjectExists(item.assetKey))) {
-          throw new BadRequestException('Media asset has not been uploaded');
-        }
+        await this.requireUploadedAsset(
+          item.contentType,
+          item.assetKey,
+          storedAssets,
+        );
+      }
+      if (
+        item.layoutJson !== undefined &&
+        item.layoutJson !== '' &&
+        !isMemoryLayoutJson(item.layoutJson)
+      ) {
+        throw new BadRequestException(MEMORY_CONTENT_ERROR_CODES.layoutInvalid);
       }
       if (
         item.status !== undefined &&
@@ -199,7 +247,7 @@ export class UpdateCardContentsUseCase {
       card.id,
       customerIdentityId,
       request.expectedRevision,
-      request.items.map((i) => ({
+      requestItems.map((i) => ({
         id: i.id,
         contentType: i.contentType,
         title: i.title,
@@ -220,6 +268,31 @@ export class UpdateCardContentsUseCase {
       items: saved.items.map((content) => toMemoryContentItem(content)),
       revision: saved.revision,
     };
+  }
+
+  private async requireUploadedAsset(
+    contentType: string,
+    assetKey: string,
+    storedAssets: ReadonlySet<string>,
+  ): Promise<void> {
+    if (
+      !MEDIA_CONTENT_TYPES.has(contentType) ||
+      storedAssets.has(storedAssetKey(contentType, assetKey))
+    ) {
+      if (!(await this.storagePort.checkObjectExists(assetKey))) {
+        throw new BadRequestException('Media asset has not been uploaded');
+      }
+      return;
+    }
+    const head = await this.storagePort.headObject(assetKey);
+    if (!head) {
+      throw new BadRequestException('Media asset has not been uploaded');
+    }
+    if (memoryMediaKindOf(head.contentType) !== contentType) {
+      throw new BadRequestException(
+        MEMORY_CONTENT_ERROR_CODES.mediaTypeMismatch,
+      );
+    }
   }
 }
 
@@ -255,6 +328,15 @@ export class InitiateMediaUploadUseCase {
       );
     }
 
+    if (
+      !MEMORY_MEDIA_ALLOWED_MIME_TYPES.includes(
+        (request.contentType ?? '').trim().toLowerCase(),
+      )
+    ) {
+      throw new BadRequestException(
+        MEMORY_CONTENT_ERROR_CODES.mediaTypeNotAllowed,
+      );
+    }
     if (request.fileSize <= 0 || request.fileSize > MAX_UPLOAD_FILE_SIZE) {
       throw new BadRequestException(
         'File size must be between 1 byte and 100MB',

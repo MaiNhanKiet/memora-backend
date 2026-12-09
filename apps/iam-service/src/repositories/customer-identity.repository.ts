@@ -26,10 +26,6 @@ export type EnsurePrimaryIdentityInput = {
   /** Only self-registered accounts may claim an earlier guest identity (D3). */
   allowGuestLink: boolean;
   newIdentityId: string;
-  audit: (
-    tx: Prisma.TransactionClient,
-    outcome: ProvisionedPrimaryIdentity,
-  ) => Promise<void>;
 };
 
 const GUEST_IDENTITY_LOCK_NAMESPACE = 'memora:guest-identity:';
@@ -143,7 +139,6 @@ export class CustomerIdentityRepository {
                 kind: 'linked',
                 identity: linked,
               };
-              await input.audit(tx, outcome);
               return outcome;
             }
           }
@@ -164,7 +159,6 @@ export class CustomerIdentityRepository {
             kind: 'created',
             identity: created,
           };
-          await input.audit(tx, outcome);
           return outcome;
         },
       );
@@ -191,7 +185,6 @@ export class CustomerIdentityRepository {
   async linkVerifiedGuestAsPrimary(
     identityId: string,
     userId: string,
-    audit: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<LinkGuestIdentityResult> {
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -243,7 +236,6 @@ export class CustomerIdentityRepository {
         if (linked === null || linked.accountLinkedAt === null) {
           return { kind: 'missing' };
         }
-        await audit(tx);
         return { kind: 'linked', identity: linked };
       });
     } catch (error) {

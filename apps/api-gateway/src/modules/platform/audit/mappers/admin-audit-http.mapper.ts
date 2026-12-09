@@ -33,6 +33,8 @@ export function toListAuditLogsGrpcRequest(
   return {
     actor,
     actorUserId: query.actorUserId,
+    actorCustomerIdentityId: query.actorCustomerIdentityId,
+    entityId: query.entityId,
     entityType: query.entityType,
     action: query.action,
     resultStatus: query.resultStatus,
@@ -49,6 +51,7 @@ export function toListAuditLogsResponseDto(
   const items: AuditLogItemDto[] = (res.items ?? []).map((item) => ({
     id: item.id,
     actorUserId: item.actorUserId || undefined,
+    actorCustomerIdentityId: item.actorCustomerIdentityId || undefined,
     action: item.action,
     entityType: item.entityType,
     entityId: item.entityId || undefined,
@@ -57,6 +60,8 @@ export function toListAuditLogsResponseDto(
     resultStatus: item.resultStatus || undefined,
     changeSummary: parseOptionalJsonRecord(item.changeSummaryJson),
     metadata: parseOptionalJsonRecord(item.metadataJson),
+    ipAddress: item.ipAddress || undefined,
+    userAgent: item.userAgent || undefined,
     createdAt: item.createdAt,
   }));
 

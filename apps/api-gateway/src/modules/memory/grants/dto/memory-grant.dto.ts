@@ -17,6 +17,7 @@ import {
   MemoryCardSummaryDto,
 } from '../../cards/dto/memory-card.dto';
 import { MemoryContentItemDto } from '../../contents/dto/memory-content.dto';
+import { MemoryCardTemplateDto } from '../../templates/dto/memory-template.dto';
 
 export class CreateAccessGrantDto {
   @ApiProperty({
@@ -160,6 +161,14 @@ export class GetMemoryBySessionResponseDto {
       'URL ký (hết hạn sau khoảng 15 phút) để tải AR target của nhẫn. Vắng mặt khi nhẫn chưa có AR target hoặc khi không ký được URL.',
   })
   arTarget?: ArTargetDto;
+
+  @ApiProperty({
+    type: MemoryCardTemplateDto,
+    nullable: true,
+    description:
+      'Template the owner chose (live: Admin edits show at once; still returned when INACTIVE). null: default look.',
+  })
+  template!: MemoryCardTemplateDto | null;
 }
 
 export class ClaimInvitationDto {

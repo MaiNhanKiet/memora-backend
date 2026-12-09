@@ -14,6 +14,18 @@ service PlatformNotificationService {
   rpc MarkAllOwnNotificationsRead (MarkAllOwnNotificationsReadRequest) returns (MarkAllOwnNotificationsReadResponse);
   rpc EnqueueNotification (EnqueueNotificationRequest) returns (EnqueueNotificationResponse);
   rpc GetNotificationDeliveryStatus (GetNotificationDeliveryStatusRequest) returns (NotificationDeliveryStatus);
+  // Inbox of the signed-in actor (user id, or its customer identity). Another user's id: NOT_FOUND.
+  rpc GetOwnNotification (OwnNotificationRequest) returns (InAppNotification);
+  rpc CountOwnUnreadNotifications (CountOwnUnreadNotificationsRequest) returns (CountOwnUnreadNotificationsResponse);
+  // Idempotent: an unread notification stays unread.
+  rpc MarkOwnNotificationUnread (OwnNotificationRequest) returns (InAppNotification);
+  // Soft delete. Idempotent: deleting an already deleted own notification succeeds.
+  rpc DeleteOwnNotification (OwnNotificationRequest) returns (DeleteOwnNotificationResponse);
+  // Push device (FCM) of the signed-in user. Upsert by installation id: a new token replaces the old
+  // one, and an installation registered by another user moves to the caller.
+  rpc RegisterOwnPushDevice (RegisterOwnPushDeviceRequest) returns (OwnPushDevice);
+  // Stops push to the installation (logout, account switch). Not the caller's installation: NOT_FOUND.
+  rpc UnregisterOwnPushDevice (UnregisterOwnPushDeviceRequest) returns (UnregisterOwnPushDeviceResponse);
 }
 
 message AnnounceDeliveryTripRequest {
@@ -38,17 +50,43 @@ message AnnounceShipperDeliveryChangeRequest {
 
 message ListOwnNotificationsRequest {
   memora.common.v1.VerifiedActor actor = 1;
+  // Deprecated offset paging (1-based), kept one release for the shipper app.
+  // 0 selects cursor paging (newest first, by created_at then id).
   uint32 page = 2;
   uint32 limit = 3;
-  // True: only notifications not read yet.
+  // True: only notifications not read yet. Same as status "unread".
   bool unread_only = 4;
+  // Opaque cursor from next_cursor of the previous page (cursor paging only).
+  optional string cursor = 5;
+  // "unread" or "read"; empty lists both.
+  optional string status = 6;
 }
 
 message ListOwnNotificationsResponse {
   repeated InAppNotification items = 1;
+  // Offset paging only; 0 in cursor paging.
   uint32 total = 2;
   // All unread notifications of the actor, whatever the filter and page.
   uint32 unread_count = 3;
+  // Cursor paging: set when another page exists.
+  optional string next_cursor = 4;
+}
+
+message OwnNotificationRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string notification_id = 2;
+}
+
+message CountOwnUnreadNotificationsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+}
+
+message CountOwnUnreadNotificationsResponse {
+  uint32 unread_count = 1;
+}
+
+message DeleteOwnNotificationResponse {
+  string notification_id = 1;
 }
 
 message MarkAllOwnNotificationsReadRequest {
@@ -74,6 +112,8 @@ message InAppNotification {
   optional string reference_id = 6;
   string created_at = 7;
   optional string read_at = 8;
+  // Relative in-app path (from the template actionPath), when the notification has one.
+  optional string action_path = 9;
 }
 
 message EnqueueNotificationRequest {
@@ -81,6 +121,8 @@ message EnqueueNotificationRequest {
   string dedupe_key = 1;
   // One of the stable notification type codes (see libs/contracts notification.grpc.ts).
   string notification_type = 2;
+  // Required for types with an EMAIL delivery; ignored by inbox-only types, which need
+  // recipient_user_id or recipient_customer_identity_id.
   string recipient_email = 3;
   string recipient_user_id = 4;
   string recipient_customer_identity_id = 5;
@@ -94,6 +136,7 @@ message EnqueueNotificationRequest {
 
 message EnqueueNotificationResponse {
   string notification_id = 1;
+  // Status of the EMAIL delivery: PENDING, SENT, FAILED or SKIPPED (SKIPPED for inbox-only types).
   string status = 2;
   // False when a row with the same dedupe_key already existed.
   bool created = 3;
@@ -101,3 +144,30 @@ message EnqueueNotificationResponse {
 
 message GetNotificationDeliveryStatusRequest { string notification_id = 1; string order_id = 2; }
 message NotificationDeliveryStatus { string status = 1; optional string sent_at = 2; }
+
+message RegisterOwnPushDeviceRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // Stable id of the app installation, 8..100 chars of [A-Za-z0-9._:-].
+  string installation_id = 2;
+  // FCM registration token. Never returned.
+  string fcm_token = 3;
+  // IOS or ANDROID.
+  string platform = 4;
+  optional string app_version = 5;
+}
+
+message OwnPushDevice {
+  string installation_id = 1;
+  string platform = 2;
+  optional string app_version = 3;
+  string registered_at = 4;
+}
+
+message UnregisterOwnPushDeviceRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string installation_id = 2;
+}
+
+message UnregisterOwnPushDeviceResponse {
+  string installation_id = 1;
+}

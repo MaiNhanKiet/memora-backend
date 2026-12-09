@@ -5,7 +5,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { isISO8601, isUUID } from 'class-validator';
 import {
   DELIVERY_FOLLOW_UP_OUTCOMES,
@@ -44,10 +43,8 @@ import {
   isDeliveryDateOpen,
   lastBookableDeliveryDate,
 } from '../domain/delivery-date-policy';
-import {
-  DEFAULT_DELIVERY_BOOKING_CUTOFF_TIME,
-  deliveryBookingCutoff,
-} from '../domain/delivery-hold-policy';
+import { deliveryBookingCutoff } from '../domain/delivery-hold-policy';
+import { SystemConfigurationReader } from '../../../shared/system-configurations/system-configuration.reader';
 
 const DAY_MS = 86_400_000;
 
@@ -62,7 +59,7 @@ export class DeliveryAppointmentUseCases {
     private readonly appointments: DeliveryAppointmentRepository,
     @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
     private readonly calendar: PickupCalendar,
-    private readonly config: ConfigService,
+    private readonly settings: SystemConfigurationReader,
     @Inject(DELIVERY_CHANGES)
     private readonly changes: DeliveryChangeRepository,
     @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
@@ -159,10 +156,11 @@ export class DeliveryAppointmentUseCases {
   }
 
   async status(order: GetPickupOrderContextResponse, now = new Date()) {
-    const [{ appointment, readyEmailSentAt, redelivery }, change] =
+    const [{ appointment, readyEmailSentAt, redelivery }, change, settings] =
       await Promise.all([
         this.appointments.orderSchedule(order.orderId),
         this.changes.findForOrder(order.orderId),
+        this.settings.get(),
       ]);
     const availableDeliveryDates: string[] = [];
     if (
@@ -176,15 +174,26 @@ export class DeliveryAppointmentUseCases {
       );
       const tomorrow = addDays(this.calendar.localDay(now), 1);
       const firstByCutoff =
-        this.deadline(tomorrow) > now ? tomorrow : addDays(tomorrow, 1);
+        deliveryBookingCutoff(tomorrow, settings.DELIVERY_BOOKING_CUTOFF_TIME) >
+        now
+          ? tomorrow
+          : addDays(tomorrow, 1);
       const first =
         firstAfterEmail > firstByCutoff ? firstAfterEmail : firstByCutoff;
-      // B4, B11: no Sunday or business holiday, at most 30 days after today.
-      const last = lastBookableDeliveryDate(this.calendar.localDay(now));
+      // B4, B11: no Sunday or business holiday, at most DELIVERY_BOOKING_WINDOW_DAYS after today.
+      const last = lastBookableDeliveryDate(
+        this.calendar.localDay(now),
+        settings.DELIVERY_BOOKING_WINDOW_DAYS,
+      );
       if (first <= last) {
         const holidays = await this.holidays.listBetween(first, last);
         availableDeliveryDates.push(
-          ...(await this.appointments.candidateDays(first, last, holidays)),
+          ...(await this.appointments.candidateDays(
+            first,
+            last,
+            holidays,
+            settings.DELIVERY_BOOKABLE_CAPACITY_RATIO,
+          )),
         );
       }
     }
@@ -256,8 +265,17 @@ export class DeliveryAppointmentUseCases {
       throw new ConflictException(
         'Use the pinned location approved by the Store',
       );
-    await this.assertDeliveryDateOpen(request.date, now);
-    const bookingCutoff = this.deadline(request.date);
+    // Plan A4: the central configuration is read once, before the booking transaction.
+    const settings = await this.settings.get();
+    await this.assertDeliveryDateOpen(
+      request.date,
+      now,
+      settings.DELIVERY_BOOKING_WINDOW_DAYS,
+    );
+    const bookingCutoff = deliveryBookingCutoff(
+      request.date,
+      settings.DELIVERY_BOOKING_CUTOFF_TIME,
+    );
     const earliest =
       readyEmailSentAt && addDays(this.calendar.localDay(readyEmailSentAt), 2);
     if (!earliest || request.date < earliest || bookingCutoff <= now) {
@@ -274,9 +292,12 @@ export class DeliveryAppointmentUseCases {
       orderId: order.orderId,
       customerIdentityId,
       date: request.date,
-      // B2: the repository holds the booking until min(cycle start + 24h, this cutoff).
+      // B2: the repository holds the booking until min(cycle start + hold hours, this cutoff).
       bookingCutoff,
-      cutoffTime: this.cutoffTime(),
+      cutoffTime: settings.DELIVERY_BOOKING_CUTOFF_TIME,
+      holdHours: settings.DELIVERY_HOLD_HOURS,
+      holdReminderHours: settings.DELIVERY_HOLD_REMINDER_HOURS,
+      capacityRatio: settings.DELIVERY_BOOKABLE_CAPACITY_RATIO,
       expectedAppointmentId: request.expectedAppointmentId?.toLowerCase(),
       expectedRedeliveryId: request.expectedRedeliveryId?.toLowerCase(),
       requestId: request.requestId.toLowerCase(),
@@ -289,24 +310,21 @@ export class DeliveryAppointmentUseCases {
     });
   }
 
-  /** B4, B11: a Sunday, a business holiday or a date after today + 30 days is a 400. */
-  private async assertDeliveryDateOpen(date: string, now: Date) {
+  /** B4, B11: a Sunday, a business holiday or a date after today + window days is a 400. */
+  private async assertDeliveryDateOpen(
+    date: string,
+    now: Date,
+    windowDays: number,
+  ) {
     const holidays = await this.holidays.listBetween(date, date);
     if (
-      !isDeliveryDateOpen(date, this.calendar.localDay(now), new Set(holidays))
+      !isDeliveryDateOpen(
+        date,
+        this.calendar.localDay(now),
+        new Set(holidays),
+        windowDays,
+      )
     )
       throw new BadRequestException(DELIVERY_DATE_NOT_AVAILABLE);
-  }
-
-  /** Booking cutoff of `date`: 15:00 (configurable) Vietnam time the day before. */
-  private deadline(date: string) {
-    return deliveryBookingCutoff(date, this.cutoffTime());
-  }
-
-  private cutoffTime() {
-    return (
-      this.config.get<string>('operations.deliveryRouting.paymentCutoff') ??
-      DEFAULT_DELIVERY_BOOKING_CUTOFF_TIME
-    );
   }
 }

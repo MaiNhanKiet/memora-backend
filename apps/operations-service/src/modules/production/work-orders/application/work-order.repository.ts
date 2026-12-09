@@ -306,6 +306,8 @@ export interface WorkOrderRepository {
     jewelerId: string,
     correctionAuthorized?: boolean,
   ): Promise<ProductionWorkOrder>;
+  /** Queues the ORDER_IN_PRODUCTION customer notice (idempotent per order). */
+  recordOrderInProduction(orderId: string): Promise<void>;
   getStep(
     workOrderId: string,
     stepId: string,

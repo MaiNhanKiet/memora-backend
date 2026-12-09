@@ -55,6 +55,7 @@ import {
   MEMORY_GRANT_REPOSITORY,
   type MemoryGrantRepository,
 } from './memory-grant.repository';
+import { MemoryCardTemplateReader } from '../../templates/application/memory-card-template.reader';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -350,6 +351,7 @@ export class GetMemoryBySessionUseCase {
     private readonly unlock: MemoryPinUnlock,
     @Inject(AR_TARGET_SIGNER)
     private readonly arTargetSigner: ArTargetSigner,
+    private readonly templateReader: MemoryCardTemplateReader,
   ) {}
 
   async execute(
@@ -365,13 +367,13 @@ export class GetMemoryBySessionUseCase {
     const rawContents = await this.contentRepository.listContentsByCardId(
       card.id,
     );
-    const items = await mapContentsWithPresignedUrls(
-      rawContents,
-      this.storagePort,
-    );
+    const [items, template] = await Promise.all([
+      mapContentsWithPresignedUrls(rawContents, this.storagePort),
+      this.templateReader.forCard(card.templateId),
+    ]);
 
     return withArTarget<GetMemoryBySessionResponse>(
-      { cardId: card.id, status: card.status, items },
+      { cardId: card.id, status: card.status, items, template },
       card,
       this.arTargetSigner,
     );

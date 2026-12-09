@@ -30,6 +30,11 @@ import {
 } from './claim-finance.repository';
 import { requireClaimQuoteAccess } from './operations-claim-access.port';
 import { requireRefundAuthorization } from './refund-authorization';
+import {
+  CUSTOMER_NOTIFIER,
+  notifyRefundPaid,
+  type CustomerNotifier,
+} from './customer-notifier.port';
 import { mapQuoteToDetail } from './ordering.mapper';
 
 function id(value: string) {
@@ -50,6 +55,7 @@ export class ClaimFinanceUseCases {
     @Inject(CLAIM_FINANCE_REPOSITORY)
     private readonly repository: ClaimFinanceRepository,
     private readonly operations: GrpcOperationsClaimAccess,
+    @Inject(CUSTOMER_NOTIFIER) private readonly notifier: CustomerNotifier,
   ) {}
 
   async manage(request: ManageClaimServiceQuoteRequest) {
@@ -283,11 +289,16 @@ export class ClaimFinanceUseCases {
     const target = await this.repository.findRefund(transactionId);
     if (target.status !== 'SUCCEEDED')
       await this.requireAuthorization(target, transactionId);
-    return this.repository.confirm(
+    const confirmed = await this.repository.confirm(
       transactionId,
       id(request.expectedEvidenceRequestId),
       managerId,
     );
+    // After commit: the manual settlement moved the refund row to SUCCEEDED.
+    if (confirmed.status === 'SUCCEEDED') {
+      notifyRefundPaid(this.notifier, confirmed.refundTransactionId);
+    }
+    return confirmed;
   }
 
   private requireAuthorization(target: RefundTarget, transactionId: string) {

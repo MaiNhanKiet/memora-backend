@@ -13,6 +13,7 @@ import {
   NotificationDomainError,
   NotificationReason,
 } from './notification-domain.error';
+import { isEmailDelivered } from './notification-inbox-policy';
 
 const EMAIL_PATTERN =
   /^[^\s@<>()[\],;:"\\]+@[^\s@<>()[\],;:"\\]+\.[^\s@<>()[\],;:"\\]+$/;
@@ -30,7 +31,8 @@ export const REFERENCE_TYPE_MAX_LENGTH = 40;
 export interface ValidatedEnqueueInput {
   readonly dedupeKey: string;
   readonly type: NotificationType;
-  readonly recipientEmail: string;
+  /** Undefined for inbox-only types (no EMAIL delivery), whatever the caller sent. */
+  readonly recipientEmail: string | undefined;
   readonly recipientUserId: string | undefined;
   readonly recipientCustomerIdentityId: string | undefined;
   readonly referenceType: string | undefined;
@@ -63,10 +65,14 @@ export function validateEnqueueRequest(
     throw invalid(NotificationReason.INVALID_TYPE);
   }
 
-  const recipientEmail = text(request.recipientEmail);
+  const emailDelivered = isEmailDelivered(type);
+  const recipientEmail = emailDelivered
+    ? text(request.recipientEmail)
+    : undefined;
   if (
-    recipientEmail.length > EMAIL_MAX_LENGTH ||
-    !EMAIL_PATTERN.test(recipientEmail)
+    recipientEmail !== undefined &&
+    (recipientEmail.length > EMAIL_MAX_LENGTH ||
+      !EMAIL_PATTERN.test(recipientEmail))
   ) {
     throw invalid(NotificationReason.INVALID_EMAIL);
   }
@@ -79,6 +85,14 @@ export function validateEnqueueRequest(
     request.recipientCustomerIdentityId,
     NotificationReason.INVALID_CUSTOMER_IDENTITY_ID,
   );
+  // Inbox-only: no email and no account recipient would store a row nobody can see.
+  if (
+    !emailDelivered &&
+    recipientUserId === undefined &&
+    recipientCustomerIdentityId === undefined
+  ) {
+    throw invalid(NotificationReason.MISSING_RECIPIENT);
+  }
 
   const referenceType = text(request.referenceType) || undefined;
   if (

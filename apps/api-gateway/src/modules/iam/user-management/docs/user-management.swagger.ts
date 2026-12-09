@@ -183,6 +183,10 @@ export function ApiListUserSecurityAuditEventsDocs() {
     unauthorized,
     forbidden('IAM_SECURITY_AUDIT_READ'),
     ApiResponse({ status: 404, description: 'User not found' }),
+    ApiResponse({
+      status: 503,
+      description: 'Audit store (Experience) is unavailable',
+    }),
   );
 }
 

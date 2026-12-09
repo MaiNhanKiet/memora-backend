@@ -6,6 +6,10 @@ import {
   NOTIFICATION_BACKOFF_DELAY_MS,
   NOTIFICATION_DELIVERY_QUEUE,
   NOTIFICATION_MAX_ATTEMPTS,
+  NOTIFICATION_PUSH_BACKOFF_DELAY_MS,
+  NOTIFICATION_PUSH_JOB_NAME,
+  NOTIFICATION_PUSH_MAX_ATTEMPTS,
+  NOTIFICATION_PUSH_QUEUE,
   NOTIFICATION_SEND_JOB_NAME,
 } from '../application/notification.constants';
 import type {
@@ -13,9 +17,33 @@ import type {
   NotificationQueuePort,
 } from '../application/notification-queue.port';
 
+export interface NotificationQueueSpec {
+  readonly queueName: string;
+  readonly jobName: string;
+  readonly attempts: number;
+  readonly backoffMs: number;
+}
+
+/** Email delivery queue (unchanged): 5 attempts, exponential backoff from 30 s. */
+export const EMAIL_QUEUE_SPEC: NotificationQueueSpec = {
+  queueName: NOTIFICATION_DELIVERY_QUEUE,
+  jobName: NOTIFICATION_SEND_JOB_NAME,
+  attempts: NOTIFICATION_MAX_ATTEMPTS,
+  backoffMs: NOTIFICATION_BACKOFF_DELAY_MS,
+};
+
+/** `platform-push`: one job per device, 5 attempts, exponential backoff from 15 s. */
+export const PUSH_QUEUE_SPEC: NotificationQueueSpec = {
+  queueName: NOTIFICATION_PUSH_QUEUE,
+  jobName: NOTIFICATION_PUSH_JOB_NAME,
+  attempts: NOTIFICATION_PUSH_MAX_ATTEMPTS,
+  backoffMs: NOTIFICATION_PUSH_BACKOFF_DELAY_MS,
+};
+
 /**
- * Producer side of email delivery. jobId = notification id, so queueing the same row twice
- * (RPC and sweeper) is a no-op. The connection is lazy: a Redis outage fails `enqueue`, not boot.
+ * Producer side of email (or push) delivery. jobId = delivery id, so queueing the same delivery
+ * twice (outbox retry and sweeper) is a no-op. The connection is lazy: a Redis outage fails
+ * `enqueue`, not boot.
  */
 export class BullMqNotificationQueue
   implements NotificationQueuePort, OnModuleDestroy
@@ -23,9 +51,12 @@ export class BullMqNotificationQueue
   readonly available = true;
   private readonly queue: Queue;
 
-  constructor(queueRedis: QueueRedisEnv) {
+  constructor(
+    queueRedis: QueueRedisEnv,
+    private readonly spec: NotificationQueueSpec = EMAIL_QUEUE_SPEC,
+  ) {
     this.queue = new Queue(
-      NOTIFICATION_DELIVERY_QUEUE,
+      spec.queueName,
       createBullMqSharedOptions({ ...queueRedis, role: 'producer' }),
     );
     this.queue.on('error', (error: Error) => {
@@ -37,13 +68,13 @@ export class BullMqNotificationQueue
 
   async enqueue(job: NotificationDeliveryJob): Promise<void> {
     await this.queue.add(
-      NOTIFICATION_SEND_JOB_NAME,
-      { notificationId: job.notificationId },
+      this.spec.jobName,
+      { deliveryId: job.deliveryId },
       {
-        jobId: job.notificationId,
+        jobId: job.deliveryId,
         delay: Math.max(0, job.delayMs),
-        attempts: NOTIFICATION_MAX_ATTEMPTS,
-        backoff: { type: 'exponential', delay: NOTIFICATION_BACKOFF_DELAY_MS },
+        attempts: this.spec.attempts,
+        backoff: { type: 'exponential', delay: this.spec.backoffMs },
         removeOnComplete: true,
         removeOnFail: true,
       },

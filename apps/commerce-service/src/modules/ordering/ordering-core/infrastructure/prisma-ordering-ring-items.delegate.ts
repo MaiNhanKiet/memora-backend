@@ -296,15 +296,21 @@ export class PrismaOrderingRingItemsDelegate {
           ring_item_id: input.ringItemId,
           personalization_package: { in: ['FINGERPRINT', 'SOUNDWAVE'] },
         },
-        select: { status: true, parent_version_id: true },
+        select: { status: true, parent_version_id: true, submitted_at: true },
       });
       if (!version) {
         throw new ConflictException(
           'Only FINGERPRINT and SOUNDWAVE versions require review',
         );
       }
+      // The submission being reviewed: one version can be submitted again after changes.
+      const submittedAt = version.submitted_at ?? undefined;
       if (version.status === input.to) {
-        return { ringItemVersionId: input.ringItemVersionId, status: input.to };
+        return {
+          ringItemVersionId: input.ringItemVersionId,
+          status: input.to,
+          submittedAt,
+        };
       }
       if (
         order.status !== 'DESIGN_IN_PROGRESS' ||
@@ -343,7 +349,11 @@ export class PrismaOrderingRingItemsDelegate {
           data: { status: 'SUPERSEDED' },
         });
       }
-      return { ringItemVersionId: input.ringItemVersionId, status: input.to };
+      return {
+        ringItemVersionId: input.ringItemVersionId,
+        status: input.to,
+        submittedAt,
+      };
     });
   }
 

@@ -20,16 +20,19 @@ import { createHash } from 'node:crypto';
  * v1.5 (Leader-approved 2026-12-09, B3/B8 in docs/plans/active/business-decisions-1209.md):
  * SYSTEM_SETTINGS_MANAGE for ADMIN only. Existing databases receive it through IAM migration
  * 20261209150000_iam_rbac_v1_5_system_settings.
- * The bootstrap marker key stays RBAC v1; its checksum now covers the v1.1 to v1.5 grants.
+ * v1.6 (user-approved 2026-12-09, T7 in docs/plans/active/memory-templates.md):
+ * MEMORY_TEMPLATE_MANAGE for ADMIN only. Existing databases receive it through IAM migration
+ * 20261210130000_iam_rbac_v1_6_memory_templates.
+ * The bootstrap marker key stays RBAC v1; its checksum now covers the v1.1 to v1.6 grants.
  */
 export const RBAC_V1_MARKER_KEY = 'MEMORA_RBAC_V1_2026_10_15';
 export const RBAC_V1_APPROVAL_DATE = '2026-10-15';
 export const RBAC_V1_APPROVAL_STATUS = 'APPROVED';
-export const RBAC_V1_SCHEMA_VERSION = '1.5.0';
+export const RBAC_V1_SCHEMA_VERSION = '1.6.0';
 export const RBAC_V1_EXPECTED = {
   roles: 6,
-  permissions: 54,
-  rolePermissionMappings: 59,
+  permissions: 55,
+  rolePermissionMappings: 60,
 } as const;
 
 export const PERMISSION_DEFINITIONS = [
@@ -441,6 +444,15 @@ export const PERMISSION_DEFINITIONS = [
     businessSource:
       'B3, B8 Leader decisions 2026-12-09 (business-decisions-1209.md WP3); user-approved RBAC v1.5',
   },
+  {
+    code: 'MEMORY_TEMPLATE_MANAGE',
+    name: 'Manage memory templates',
+    description:
+      'Create, edit, deactivate and delete Digital Memory templates and upload their preview and background images.',
+    domain: 'MEMORY',
+    businessSource:
+      'T7 in docs/plans/active/memory-templates.md (2026-12-09); user-approved RBAC v1.6',
+  },
 ] as const;
 
 export type PermissionDefinition = (typeof PERMISSION_DEFINITIONS)[number];
@@ -533,6 +545,7 @@ export const RBAC_V1_ROLE_PERMISSIONS = {
     'IAM_SECURITY_AUDIT_READ',
     'DATA_RIGHTS_PROCESS',
     'SYSTEM_SETTINGS_MANAGE',
+    'MEMORY_TEMPLATE_MANAGE',
   ],
 } as const satisfies Record<RbacV1RoleCode, readonly PermissionCode[]>;
 
