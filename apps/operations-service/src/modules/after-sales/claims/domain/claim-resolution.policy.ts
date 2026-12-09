@@ -1,4 +1,8 @@
-import type { ClaimResolutionDecision } from '@app/contracts';
+import {
+  CLAIM_DECISIONS_WITH_TARGET_COMPLETION,
+  CLAIM_TARGET_COMPLETION_MAX_DAYS,
+  type ClaimResolutionDecision,
+} from '@app/contracts';
 
 export const DIRECT_RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -128,4 +132,30 @@ export function planUseAfterDecision(
     case 'REJECT':
       return 'RELEASE';
   }
+}
+
+/** Decisions that start work on the ring and therefore set the target completion (SLA COMPLETION). */
+export function requiresTargetCompletion(decision: string): boolean {
+  return (CLAIM_DECISIONS_WITH_TARGET_COMPLETION as readonly string[]).includes(
+    decision,
+  );
+}
+
+const ISO_DATE_TIME =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * The target completion as a Date when `value` is an ISO-8601 date-time with an offset, later than
+ * `now` and at most CLAIM_TARGET_COMPLETION_MAX_DAYS ahead; undefined otherwise.
+ */
+export function parseTargetCompletion(
+  value: string | undefined,
+  now: Date,
+): Date | undefined {
+  if (value === undefined || !ISO_DATE_TIME.test(value)) return undefined;
+  const at = new Date(value);
+  const time = at.getTime();
+  if (Number.isNaN(time) || time <= now.getTime()) return undefined;
+  const max = now.getTime() + CLAIM_TARGET_COMPLETION_MAX_DAYS * 86_400_000;
+  return time > max ? undefined : at;
 }

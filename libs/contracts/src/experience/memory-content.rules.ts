@@ -1,5 +1,5 @@
 // Digital Memory content and template limits shared by the Gateway (DTO validation) and
-// experience-service (re-checked before every write). docs/plans/active/memory-templates.md T8, T10.
+// experience-service (re-checked before every write). docs/plans/archive/memory-templates.md T8, T10.
 
 /** T8: most content items one card holds. */
 export const MEMORY_CONTENT_MAX_ITEMS = 50;

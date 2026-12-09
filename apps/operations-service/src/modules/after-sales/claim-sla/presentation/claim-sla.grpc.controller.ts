@@ -8,6 +8,7 @@ import {
   type ListBusinessHolidaysRequest,
   type PauseClaimSlaRequest,
   type ResumeClaimSlaRequest,
+  type UpdateClaimTargetCompletionRequest,
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import { ClaimSlaUseCases } from '../application/claim-sla.use-cases';
@@ -27,6 +28,12 @@ export class ClaimSlaGrpcController {
   resume(request: ResumeClaimSlaRequest) {
     const manager = requireUserActor(parseVerifiedActor(request.actor));
     return this.sla.resume(request, manager.userId);
+  }
+
+  @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'UpdateClaimTargetCompletion')
+  updateTargetCompletion(request: UpdateClaimTargetCompletionRequest) {
+    const manager = requireUserActor(parseVerifiedActor(request.actor));
+    return this.sla.updateTargetCompletion(request, manager.userId);
   }
 
   @GrpcMethod(AFTER_SALES_CLAIMS_SERVICE_NAME, 'ListBusinessHolidays')

@@ -1,5 +1,5 @@
 /**
- * B2 (Leader decision 2026-12-09, docs/plans/active/business-decisions-1209.md WP5): how long an
+ * B2 (Leader decision 2026-12-09, docs/plans/archive/business-decisions-1209.md WP5): how long an
  * unpaid home-delivery booking is held. Pure rules: no Nest, Prisma or gRPC.
  *
  * The hours and the cutoff time are central configurations (plan platform-audit-and-configurations

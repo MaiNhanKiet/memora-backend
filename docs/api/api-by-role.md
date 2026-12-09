@@ -17,13 +17,13 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 375 |
+| Tổng route phân biệt | 376 |
 | Public | 42 |
 | Khách vãng lai | 48 |
 | Mọi user đã đăng nhập | 62 |
 | CUSTOMER (chỉ route có quyền riêng) | 24 |
 | STORE_STAFF (chỉ route có quyền riêng) | 53 |
-| MANAGER (chỉ route có quyền riêng) | 131 |
+| MANAGER (chỉ route có quyền riêng) | 132 |
 | JEWELER (chỉ route có quyền riêng) | 7 |
 | DELIVERY_STAFF (chỉ route có quyền riêng) | 7 |
 | ADMIN (chỉ route có quyền riêng) | 27 |
@@ -319,6 +319,7 @@
 | POST | `/api/v1/admin/claims/:claimId/service-quotes/preview` | CLAIM_SERVICE_QUOTE_MANAGE | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/sla/:milestone/pause` | CLAIM_DECIDE | `apps/api-gateway/src/modules/after-sales/claims/controllers/claim-sla.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/sla/:milestone/resume` | CLAIM_DECIDE | `apps/api-gateway/src/modules/after-sales/claims/controllers/claim-sla.controller.ts` |
+| PUT | `/api/v1/admin/claims/:claimId/target-completion` | CLAIM_DECIDE | `apps/api-gateway/src/modules/after-sales/claims/controllers/claim-sla.controller.ts` |
 | GET | `/api/v1/admin/claims/:claimId/work-order-options` | CLAIM_DECIDE | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/work-orders` | CLAIM_DECIDE | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | GET | `/api/v1/admin/design/reviews` | DESIGN_REVIEW | `apps/api-gateway/src/modules/personalization/design-reviews/controllers/design-reviews.controller.ts` |

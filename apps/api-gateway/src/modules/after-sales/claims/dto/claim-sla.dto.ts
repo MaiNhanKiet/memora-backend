@@ -2,6 +2,8 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsIn,
+  IsISO8601,
+  IsUUID,
   IsNotEmpty,
   IsString,
   Matches,
@@ -95,6 +97,51 @@ export class DeletedBusinessHolidayDto {
 
   @ApiProperty({ example: '2027-01-01' })
   date!: string;
+}
+
+export class UpdateClaimTargetCompletionDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Idempotency key of this change',
+  })
+  @IsUUID('4')
+  requestId!: string;
+
+  @ApiProperty({
+    format: 'date-time',
+    example: '2026-12-24T17:00:00+07:00',
+    description:
+      'New target completion: ISO-8601 with offset, later than now and at most 365 days ahead',
+  })
+  @IsISO8601({ strict: true })
+  targetCompletionAt!: string;
+
+  @ApiProperty({
+    minLength: 1,
+    maxLength: 500,
+    description: 'Why the date changes (audited)',
+  })
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason!: string;
+}
+
+export class ClaimTargetCompletionDto {
+  @ApiProperty({ format: 'uuid' })
+  claimId!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  targetCompletionAt!: string;
+
+  @ApiProperty({
+    type: ClaimSlaMilestoneDto,
+    required: false,
+    description:
+      'COMPLETION milestone after the change; absent until the SLA scan (every 15 minutes) has created it',
+  })
+  completion?: ClaimSlaMilestoneDto;
 }
 
 export { ClaimSlaMilestoneDto };

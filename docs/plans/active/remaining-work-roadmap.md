@@ -196,3 +196,4 @@ Mỗi mục ghi kết quả vào plan gốc:
 | 09/12 | 4 | Feature `after-sales/claim-sla`: 2 bảng, job BullMQ 15 phút, 5 route. Giới hạn: QUOTE "met" lấy thời điểm job thấy quote (trễ ≤15 phút); COMPLETION chỉ xuất hiện khi có `target_completion_at` (hiện chưa nơi nào ghi); "mọi Manager" dùng email cấu hình `OPERATIONS_PICKUP_MANAGER_EMAIL` vì IAM chưa có RPC lọc theo role. |
 | 09/12 | 3, 4 | `npm run verify -- --build` PASS (276 test, boot 327 ops) |
 | 09/12 | 8 | Dọn backlog và tài liệu: backlog FE, BM04 phụ lục, API theo role, ghi chú permission, handoff |
+| 10/12 | 4 | Sửa mốc COMPLETION: Manager nhập `targetCompletionAt` khi duyệt 5 quyết định có làm việc trên nhẫn (bắt buộc), đổi qua `PUT /admin/claims/{claimId}/target-completion` có lý do (sự kiện `TARGET_COMPLETION_CHANGED`, migration Operations `20261210170000`). Kiệt chốt trong chat. `npm run verify -- --build` PASS (593 test, 374 ops). |
