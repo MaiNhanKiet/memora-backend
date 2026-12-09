@@ -4,6 +4,8 @@
 
 # MEMORA — Operations Service API & IoT Implementation Plan for Claude Code
 
+> **Ghi chú 09/12/2026:** PERSO-023/024/025 (ticket yêu cầu sửa thiết kế) đã gỡ khỏi code, thay bằng luồng V1/V2: mở/bỏ nháp `POST`/`DELETE /orders/:orderId/items/:ringItemId/versions/draft`, khách Confirm `POST .../design-confirmation`, Manager `POST /admin/design/reviews/:reviewId/start`. Xem [design-review-v1-v2.md](active/design-review-v1-v2.md). Phần nhắc PERSO-023..025 bên dưới giữ làm lịch sử.
+
 > **File:** `docs/plans/MEMORA_OPERATIONS_SERVICE_API_IOT_PLAN_FOR_CLAUDE.md` (recommended repository placement)  
 > **Prepared:** 2026-11-13  
 > **Status:** Implementation plan / engineering proposal, **not** evidence of implementation or reviewer approval  

@@ -1,5 +1,7 @@
 # Kế hoạch xử lý BE_NEXT_REVIEW
 
+> **Ghi chú 09/12/2026:** PERSO-023/024/025 (ticket yêu cầu sửa thiết kế) đã gỡ khỏi code, thay bằng luồng V1/V2: mở/bỏ nháp `POST`/`DELETE /orders/:orderId/items/:ringItemId/versions/draft`, khách Confirm `POST .../design-confirmation`, Manager `POST /admin/design/reviews/:reviewId/start`. Xem [design-review-v1-v2.md](design-review-v1-v2.md). Phần nhắc PERSO-023..025 bên dưới giữ làm lịch sử.
+
 ## 1. Phạm vi và trạng thái
 
 - **Trạng thái kế hoạch:** `APPROVED` trong chat ngày 08/12/2026. Mốc đối chiếu ban đầu là `dev@95d7f6fe`.
