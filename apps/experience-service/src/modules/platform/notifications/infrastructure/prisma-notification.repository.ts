@@ -1,6 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import type {
   AnnounceDeliveryTripRequest,
+  AnnounceShipperDeliveryChangeRequest,
   InAppNotification,
 } from '@app/contracts';
 import type { InAppNotificationsRepository } from '../application/in-app-notifications.use-cases';
@@ -23,23 +24,70 @@ export class PrismaNotificationRepository
 {
   constructor(private readonly prisma: PrismaService) {}
 
-  async announceTrip({
-    tripId,
+  announceTrip({ tripId, shipperUserId, date }: AnnounceDeliveryTripRequest) {
+    return this.saveInApp({
+      dedupeKey: 'delivery-trip-announced:' + tripId,
+      notificationType: 'DELIVERY_TRIP_PUBLISHED',
+      shipperUserId,
+      referenceType: 'DELIVERY_TRIP',
+      referenceId: tripId,
+      title: 'MEMORA – Chuyến giao đã được phát hành',
+      body: `Chuyến giao ngày ${date} đã được phát hành. Bạn có thể xem kiện hàng và lịch giao trong ứng dụng.`,
+      conflict: 'Delivery trip announcement changed',
+    });
+  }
+
+  /** One notice per cancelled trip, or per delivery removed from a trip (dedupe keys). */
+  announceShipperChange({
+    changeType,
     shipperUserId,
+    tripId,
     date,
-  }: AnnounceDeliveryTripRequest) {
-    const dedupeKey = 'delivery-trip-announced:' + tripId;
-    const body = `Chuyến giao ngày ${date} đã được phát hành. Bạn có thể xem kiện hàng và lịch giao trong ứng dụng.`;
+    deliveryId,
+  }: AnnounceShipperDeliveryChangeRequest) {
+    if (changeType === 'DELIVERY_ASSIGNMENT_REVOKED' && deliveryId)
+      return this.saveInApp({
+        dedupeKey: `delivery-assignment-revoked:${tripId}:${deliveryId}`,
+        notificationType: changeType,
+        shipperUserId,
+        referenceType: 'DELIVERY',
+        referenceId: deliveryId,
+        title: 'MEMORA – Phân công giao hàng đã được thu hồi',
+        body: `Một điểm giao trong chuyến ngày ${date} đã được rút khỏi chuyến và không còn được phân công cho bạn.`,
+        conflict: 'Delivery assignment notice changed',
+      });
+    return this.saveInApp({
+      dedupeKey: 'delivery-trip-rescheduled:' + tripId,
+      notificationType: 'DELIVERY_RESCHEDULED',
+      shipperUserId,
+      referenceType: 'DELIVERY_TRIP',
+      referenceId: tripId,
+      title: 'MEMORA – Lịch giao đã thay đổi',
+      body: `Chuyến giao ngày ${date} đã bị huỷ. Các điểm giao trong chuyến sẽ được xếp lại lịch, bạn có thể xem lịch giao mới trong ứng dụng.`,
+      conflict: 'Delivery reschedule notice changed',
+    });
+  }
+
+  private async saveInApp(input: {
+    dedupeKey: string;
+    notificationType: string;
+    shipperUserId: string;
+    referenceType: string;
+    referenceId: string;
+    title: string;
+    body: string;
+    conflict: string;
+  }) {
     const saved = await this.prisma.$transaction(async (tx) => {
       await tx.notifications.createMany({
         data: {
-          dedupe_key: dedupeKey,
-          notification_type: 'DELIVERY_TRIP_PUBLISHED',
-          recipient_user_id: shipperUserId,
-          reference_type: 'DELIVERY_TRIP',
-          reference_id: tripId,
-          title: 'MEMORA – Chuyến giao đã được phát hành',
-          body,
+          dedupe_key: input.dedupeKey,
+          notification_type: input.notificationType,
+          recipient_user_id: input.shipperUserId,
+          reference_type: input.referenceType,
+          reference_id: input.referenceId,
+          title: input.title,
+          body: input.body,
           channel: 'IN_APP',
           status: 'SENT',
           sent_at: new Date(),
@@ -47,37 +95,53 @@ export class PrismaNotificationRepository
         skipDuplicates: true,
       });
       return tx.notifications.findFirstOrThrow({
-        where: { dedupe_key: dedupeKey },
+        where: { dedupe_key: input.dedupeKey },
       });
     });
     if (
-      saved.recipient_user_id !== shipperUserId ||
-      saved.reference_id !== tripId ||
-      saved.body !== body
+      saved.recipient_user_id !== input.shipperUserId ||
+      saved.notification_type !== input.notificationType ||
+      saved.reference_id !== input.referenceId ||
+      saved.body !== input.body
     )
-      throw new ConflictException('Delivery trip announcement changed');
+      throw new ConflictException(input.conflict);
     return { notificationId: saved.id };
   }
 
-  async list(userId: string, page: number, limit: number) {
+  async list(userId: string, page: number, limit: number, unreadOnly: boolean) {
     const where = {
       recipient_user_id: userId,
       channel: 'IN_APP',
       status: 'SENT',
     };
-    const [rows, total] = await this.prisma.$transaction(
+    const filtered = unreadOnly ? { ...where, read_at: null } : where;
+    const [rows, total, unreadCount] = await this.prisma.$transaction(
       [
         this.prisma.notifications.findMany({
-          where,
+          where: filtered,
           orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
           skip: (page - 1) * limit,
           take: limit,
         }),
-        this.prisma.notifications.count({ where }),
+        this.prisma.notifications.count({ where: filtered }),
+        this.prisma.notifications.count({ where: { ...where, read_at: null } }),
       ],
       { isolationLevel: 'RepeatableRead' },
     );
-    return { items: rows.map(toInApp), total };
+    return { items: rows.map(toInApp), total, unreadCount };
+  }
+
+  async markAllRead(userId: string, now: Date) {
+    const { count } = await this.prisma.notifications.updateMany({
+      where: {
+        recipient_user_id: userId,
+        channel: 'IN_APP',
+        status: 'SENT',
+        read_at: null,
+      },
+      data: { read_at: now },
+    });
+    return { markedCount: count };
   }
 
   async markRead(userId: string, notificationId: string, now: Date) {

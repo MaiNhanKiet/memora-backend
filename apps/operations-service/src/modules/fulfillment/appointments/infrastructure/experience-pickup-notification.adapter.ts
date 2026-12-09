@@ -14,13 +14,14 @@ import {
   type NotificationDeliveryStatus,
   type InAppNotificationClient,
   type AnnounceDeliveryTripRequest,
+  type AnnounceShipperDeliveryChangeRequest,
 } from '@app/contracts';
 import { EXPERIENCE_GRPC } from '../../../shared/experience-grpc/experience-grpc.module';
 import type { PickupNotificationDelivery } from '../application/pickup-notification-delivery.port';
 
 interface NotificationClient extends Pick<
   InAppNotificationClient,
-  'announceDeliveryTrip'
+  'announceDeliveryTrip' | 'announceShipperDeliveryChange'
 > {
   enqueueNotification(
     request: EnqueueNotificationRequest,
@@ -55,6 +56,14 @@ export class ExperiencePickupNotificationDelivery implements PickupNotificationD
     return firstValueFrom(
       this.client()
         .announceDeliveryTrip(request, this.connection.metadata())
+        .pipe(timeout(3000)),
+    );
+  }
+
+  announceShipperChange(request: AnnounceShipperDeliveryChangeRequest) {
+    return firstValueFrom(
+      this.client()
+        .announceShipperDeliveryChange(request, this.connection.metadata())
         .pipe(timeout(3000)),
     );
   }
