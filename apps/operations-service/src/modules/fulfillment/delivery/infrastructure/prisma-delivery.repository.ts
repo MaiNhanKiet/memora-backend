@@ -454,7 +454,8 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
 }
 
 /**
- * The shipper's open deliveries (never DELIVERED, RETURNED_TO_STORE or a claim delivery).
+ * The shipper's open deliveries (never DELIVERED, RETURNED_TO_STORE, a claim delivery or one
+ * on a DRAFT trip).
  * Takes a client so the shipper dashboard can read it inside its snapshot transaction.
  */
 export async function listAssignedDeliveries(
@@ -466,7 +467,16 @@ export async function listAssignedDeliveries(
     where: {
       claim_id: null,
       OR: [
-        { status: 'ASSIGNED' },
+        // Decision Q05: never a delivery whose stop is on a DRAFT trip; an ASSIGNED delivery
+        // on no trip yet is still listed.
+        {
+          status: 'ASSIGNED',
+          NOT: {
+            delivery_trip_stops: {
+              some: { removed_at: null, trip: { status: 'DRAFT' } },
+            },
+          },
+        },
         ...(!assignedOnly
           ? [
               {

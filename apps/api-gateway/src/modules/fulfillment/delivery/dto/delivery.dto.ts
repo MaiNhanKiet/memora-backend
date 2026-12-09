@@ -149,7 +149,7 @@ export class ListAssignedDeliveriesQueryDto {
   @ApiPropertyOptional({
     enum: ['ASSIGNED'],
     description:
-      'Filters `deliveries` only; `trips` is not filtered. Default (omitted): every open delivery of the shipper, i.e. ASSIGNED plus READY_FOR_PICKUP, PICKED_UP, OUT_FOR_DELIVERY, DELIVERY_FAILED and RETURN_TO_STORE while its trip is PUBLISHED or IN_PROGRESS. ASSIGNED: ASSIGNED deliveries only. DELIVERED, RETURNED_TO_STORE and claim deliveries are never listed here; read them from the trip stops.',
+      'Filters `deliveries` only; `trips` is not filtered. Default (omitted): every open delivery of the shipper, i.e. ASSIGNED (on no trip yet or on a non-DRAFT trip) plus READY_FOR_PICKUP, PICKED_UP, OUT_FOR_DELIVERY, DELIVERY_FAILED and RETURN_TO_STORE while its trip is PUBLISHED or IN_PROGRESS. ASSIGNED: those ASSIGNED deliveries only. A delivery on a DRAFT trip is never listed. DELIVERED, RETURNED_TO_STORE and claim deliveries are never listed here; read them from the trip stops.',
   })
   @IsOptional()
   @IsIn(['ASSIGNED'])
