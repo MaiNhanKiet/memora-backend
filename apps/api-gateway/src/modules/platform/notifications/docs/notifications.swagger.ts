@@ -1,5 +1,6 @@
 import { applyDecorators } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiExtraModels,
   ApiNoContentResponse,
@@ -18,6 +19,7 @@ import {
   InAppNotificationDto,
   MarkAllNotificationsReadDto,
   NotificationListMetaDto,
+  PushDeviceDto,
   UnreadNotificationCountDto,
 } from '../dto/notification.dto';
 
@@ -140,6 +142,39 @@ export function ApiDeleteOwnNotification() {
     ApiNoContentResponse({ description: 'Deleted (or already deleted)' }),
     ApiUnauthorizedResponse(),
     notFound(),
+  );
+}
+
+const DEVICE_OWNER =
+  'Any signed-in user. The device is always registered to the current user (from the access token, never from the body).';
+
+export function ApiRegisterOwnPushDevice() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary: 'Register this app installation for push notifications (FCM)',
+      description: `${DEVICE_OWNER} Upsert by \`installationId\`: call after every sign-in and whenever FCM issues a new token. An installation registered by another account moves to the current user. Push is sent only for inbox notifications and only while the server has push enabled; registering works either way.`,
+    }),
+    ApiSuccessResponse({ type: PushDeviceDto }),
+    ApiBadRequestResponse({
+      description: 'Invalid installation id, token, platform or app version',
+    }),
+    ApiUnauthorizedResponse(),
+  );
+}
+
+export function ApiUnregisterOwnPushDevice() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary: 'Stop push notifications to this app installation',
+      description: `${DEVICE_OWNER} Call on sign-out or before switching account. Idempotent for the owner.`,
+    }),
+    ApiNoContentResponse({ description: 'Push stopped for the installation' }),
+    ApiUnauthorizedResponse(),
+    ApiNotFoundResponse({
+      description: 'Unknown installation, or registered by another user',
+    }),
   );
 }
 

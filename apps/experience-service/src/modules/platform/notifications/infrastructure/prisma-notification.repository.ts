@@ -4,15 +4,22 @@ import type {
   AnnounceDeliveryTripRequest,
   AnnounceShipperDeliveryChangeRequest,
   InAppNotification,
+  NotificationRealtimeMessage,
   OwnNotificationStatusFilter,
 } from '@app/contracts';
-import type {
-  AnnouncedNotification,
-  InAppNotificationsRepository,
-  InboxActor,
-  InboxChange,
-  InboxItem,
+import {
+  ownerOf,
+  type AnnouncedNotification,
+  type InAppNotificationsRepository,
+  type InboxActor,
+  type InboxChange,
+  type InboxItem,
 } from '../application/in-app-notifications.use-cases';
+import {
+  outboxPayload,
+  type NotificationOutboxEntry,
+} from '../application/notification-outbox';
+import { notificationSignals } from '../application/notification-realtime-signals';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import {
   Prisma,
@@ -22,7 +29,9 @@ import {
 import {
   NotificationDuplicateError,
   type ClaimedEmailDelivery,
+  type ClaimedPushDelivery,
   type NewNotification,
+  type NotificationDeliveryChannel,
   type NotificationRecord,
   type NotificationRepository,
   type SweepableDelivery,
@@ -34,7 +43,10 @@ import {
 } from '../domain/notification-inbox-policy';
 
 const EMAIL = 'EMAIL';
+const PUSH = 'PUSH';
 const PENDING = 'PENDING';
+
+type Tx = Prisma.TransactionClient;
 
 /** Only the EMAIL delivery of a notification (there is at most one). */
 const WITH_EMAIL_DELIVERY = {
@@ -55,8 +67,11 @@ export class PrismaNotificationRepository
   // Shipper in-app notices (no email delivery)
   // ---------------------------------------------------------------------------
 
-  announceTrip({ tripId, shipperUserId, date }: AnnounceDeliveryTripRequest) {
-    return this.saveInApp({
+  announceTrip(
+    { tripId, shipperUserId, date }: AnnounceDeliveryTripRequest,
+    push: boolean,
+  ) {
+    return this.saveInApp(push, {
       eventId: 'delivery-trip-announced:' + tripId,
       notificationType: 'DELIVERY_TRIP_PUBLISHED',
       shipperUserId,
@@ -69,15 +84,18 @@ export class PrismaNotificationRepository
   }
 
   /** One notice per cancelled trip, or per delivery removed from a trip (event ids). */
-  announceShipperChange({
-    changeType,
-    shipperUserId,
-    tripId,
-    date,
-    deliveryId,
-  }: AnnounceShipperDeliveryChangeRequest) {
+  announceShipperChange(
+    {
+      changeType,
+      shipperUserId,
+      tripId,
+      date,
+      deliveryId,
+    }: AnnounceShipperDeliveryChangeRequest,
+    push: boolean,
+  ) {
     if (changeType === 'DELIVERY_ASSIGNMENT_REVOKED' && deliveryId)
-      return this.saveInApp({
+      return this.saveInApp(push, {
         eventId: `delivery-assignment-revoked:${tripId}:${deliveryId}`,
         notificationType: changeType,
         shipperUserId,
@@ -87,7 +105,7 @@ export class PrismaNotificationRepository
         body: `Một điểm giao trong chuyến ngày ${date} đã được rút khỏi chuyến và không còn được phân công cho bạn.`,
         conflict: 'Delivery assignment notice changed',
       });
-    return this.saveInApp({
+    return this.saveInApp(push, {
       eventId: 'delivery-trip-rescheduled:' + tripId,
       notificationType: 'DELIVERY_RESCHEDULED',
       shipperUserId,
@@ -99,17 +117,25 @@ export class PrismaNotificationRepository
     });
   }
 
-  private async saveInApp(input: {
-    eventId: string;
-    notificationType: string;
-    shipperUserId: string;
-    referenceType: string;
-    referenceId: string;
-    title: string;
-    body: string;
-    conflict: string;
-  }): Promise<AnnouncedNotification> {
+  /**
+   * One transaction: the notice (skipped when the event id exists) and, only when it is new, its
+   * PUSH deliveries and outbox rows (PUBLISH_CREATED, ENQUEUE_PUSH).
+   */
+  private async saveInApp(
+    push: boolean,
+    input: {
+      eventId: string;
+      notificationType: string;
+      shipperUserId: string;
+      referenceType: string;
+      referenceId: string;
+      title: string;
+      body: string;
+      conflict: string;
+    },
+  ): Promise<AnnouncedNotification> {
     const id = randomUUID();
+    const now = new Date();
     const { created, saved } = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.notifications.createMany({
         data: {
@@ -132,13 +158,25 @@ export class PrismaNotificationRepository
               actionPath: undefined,
             }),
           ),
-          created_at: new Date(),
+          created_at: now,
         },
         skipDuplicates: true,
       });
       const row = await tx.notifications.findUniqueOrThrow({
         where: { event_id: input.eventId },
       });
+      if (count > 0) {
+        const pushJobs = push
+          ? await createPushDeliveries(tx, {
+              notificationId: row.id,
+              recipientUserId: input.shipperUserId,
+              recipientCustomerIdentityId: undefined,
+              dueAt: now,
+              now,
+            })
+          : [];
+        await writeOutbox(tx, [createdSignal(row), ...pushJobs]);
+      }
       return { created: count > 0, saved: row };
     });
     if (
@@ -148,10 +186,7 @@ export class PrismaNotificationRepository
       saved.body !== input.body
     )
       throw new ConflictException(input.conflict);
-    return {
-      notificationId: saved.id,
-      ...(created && { created: toInboxItem(saved) }),
-    };
+    return { notificationId: saved.id, created };
   }
 
   // ---------------------------------------------------------------------------
@@ -235,6 +270,7 @@ export class PrismaNotificationRepository
     return this.changeReadState(actor, notificationId, {
       when: { read_at: null },
       set: { read_at: now },
+      signal: notificationSignals.read(ownerOf(actor), notificationId, now),
     });
   }
 
@@ -245,6 +281,11 @@ export class PrismaNotificationRepository
     return this.changeReadState(actor, notificationId, {
       when: { read_at: { not: null } },
       set: { read_at: null },
+      signal: notificationSignals.unread(
+        ownerOf(actor),
+        notificationId,
+        new Date(),
+      ),
     });
   }
 
@@ -254,6 +295,7 @@ export class PrismaNotificationRepository
     change: {
       when: Prisma.notificationsWhereInput;
       set: Prisma.notificationsUpdateManyMutationInput;
+      signal: NotificationRealtimeMessage | undefined;
     },
   ): Promise<InboxChange | undefined> {
     const own = { AND: [inboxOf(actor), { id: notificationId }] };
@@ -262,6 +304,9 @@ export class PrismaNotificationRepository
         where: { AND: [own, change.when] },
         data: change.set,
       });
+      if (count > 0) {
+        await writeOutbox(tx, [stateSignal(notificationId, change.signal)]);
+      }
       const row = await tx.notifications.findFirst({ where: own });
       return row === null
         ? undefined
@@ -270,11 +315,21 @@ export class PrismaNotificationRepository
   }
 
   async markAllRead(actor: InboxActor, now: Date) {
-    const { count } = await this.prisma.notifications.updateMany({
-      where: unreadOf(actor),
-      data: { read_at: now },
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.notifications.updateMany({
+        where: unreadOf(actor),
+        data: { read_at: now },
+      });
+      if (count > 0) {
+        await writeOutbox(tx, [
+          stateSignal(
+            undefined,
+            notificationSignals.readAll(ownerOf(actor), now, count),
+          ),
+        ]);
+      }
+      return count;
     });
-    return count;
   }
 
   async softDelete(actor: InboxActor, notificationId: string, now: Date) {
@@ -292,6 +347,14 @@ export class PrismaNotificationRepository
         where: { AND: [own, { deleted_at: null }] },
         data: { deleted_at: now },
       });
+      if (count > 0) {
+        await writeOutbox(tx, [
+          stateSignal(
+            notificationId,
+            notificationSignals.deleted(ownerOf(actor), notificationId, now),
+          ),
+        ]);
+      }
       return { changed: count > 0 };
     });
   }
@@ -302,36 +365,7 @@ export class PrismaNotificationRepository
 
   async insert(input: NewNotification): Promise<NotificationRecord> {
     try {
-      const row = await this.prisma.notifications.create({
-        data: {
-          id: input.id,
-          event_id: input.eventId,
-          dedupe_key: input.eventId,
-          notification_type: input.notificationType,
-          recipient_email: input.recipientEmail,
-          recipient_user_id: input.recipientUserId ?? null,
-          recipient_customer_identity_id:
-            input.recipientCustomerIdentityId ?? null,
-          reference_type: input.referenceType ?? null,
-          reference_id: input.referenceId ?? null,
-          title: input.title,
-          body: input.body,
-          inbox_visible: input.inboxVisible,
-          data_json: navigationJson(input.data),
-          created_at: input.createdAt,
-          notification_deliveries: {
-            create: {
-              channel: EMAIL,
-              status: PENDING,
-              scheduled_at: input.scheduledAt,
-              created_at: input.createdAt,
-              updated_at: input.createdAt,
-            },
-          },
-        },
-        include: WITH_EMAIL_DELIVERY,
-      });
-      return toRecord(row);
+      return await this.prisma.$transaction((tx) => this.insertIn(tx, input));
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -341,6 +375,71 @@ export class PrismaNotificationRepository
       }
       throw error;
     }
+  }
+
+  private async insertIn(
+    tx: Tx,
+    input: NewNotification,
+  ): Promise<NotificationRecord> {
+    const row = await tx.notifications.create({
+      data: {
+        id: input.id,
+        event_id: input.eventId,
+        dedupe_key: input.eventId,
+        notification_type: input.notificationType,
+        recipient_email: input.recipientEmail,
+        recipient_user_id: input.recipientUserId ?? null,
+        recipient_customer_identity_id:
+          input.recipientCustomerIdentityId ?? null,
+        reference_type: input.referenceType ?? null,
+        reference_id: input.referenceId ?? null,
+        title: input.title,
+        body: input.body,
+        inbox_visible: input.inboxVisible,
+        data_json: navigationJson(input.data),
+        created_at: input.createdAt,
+      },
+    });
+    const email = input.channels.email
+      ? await tx.notification_deliveries.create({
+          data: {
+            id: randomUUID(),
+            notification_id: row.id,
+            channel: EMAIL,
+            status: PENDING,
+            scheduled_at: input.scheduledAt,
+            created_at: input.createdAt,
+            updated_at: input.createdAt,
+          },
+        })
+      : undefined;
+    const pushJobs = input.channels.push
+      ? await createPushDeliveries(tx, {
+          notificationId: row.id,
+          recipientUserId: input.recipientUserId,
+          recipientCustomerIdentityId: input.recipientCustomerIdentityId,
+          dueAt: input.scheduledAt,
+          now: input.createdAt,
+        })
+      : [];
+    await writeOutbox(tx, [
+      input.realtime && {
+        kind: 'PUBLISH_CREATED',
+        notificationId: row.id,
+        message: input.realtime,
+      },
+      email && {
+        kind: 'ENQUEUE_EMAIL',
+        notificationId: row.id,
+        deliveryId: email.id,
+        dueAt: input.scheduledAt,
+      },
+      ...pushJobs,
+    ]);
+    return toRecord({
+      ...row,
+      notification_deliveries: email === undefined ? [] : [email],
+    });
   }
 
   async findById(id: string): Promise<NotificationRecord | undefined> {
@@ -402,15 +501,94 @@ export class PrismaNotificationRepository
     };
   }
 
-  async markDeliverySent(deliveryId: string, sentAt: Date): Promise<boolean> {
+  async claimPushAttempt(
+    deliveryId: string,
+  ): Promise<ClaimedPushDelivery | undefined> {
+    const claimed = await this.prisma.notification_deliveries.updateMany({
+      where: { id: deliveryId, channel: PUSH, status: PENDING },
+      data: { attempt_count: { increment: 1 }, updated_at: new Date() },
+    });
+    if (claimed.count === 0) {
+      return undefined;
+    }
+    const row = await this.prisma.notification_deliveries.findUnique({
+      where: { id: deliveryId },
+      include: { notifications: true, push_devices: true },
+    });
+    if (row === null) {
+      return undefined;
+    }
+    const notification = row.notifications;
+    const device = row.push_devices;
+    return {
+      deliveryId: row.id,
+      notificationId: notification.id,
+      notificationType: notification.notification_type,
+      title: notification.title,
+      body: notification.body,
+      referenceType: notification.reference_type ?? undefined,
+      referenceId: notification.reference_id ?? undefined,
+      recipientUserId: notification.recipient_user_id ?? undefined,
+      recipientCustomerIdentityId:
+        notification.recipient_customer_identity_id ?? undefined,
+      notificationDeleted: notification.deleted_at !== null,
+      device:
+        device === null
+          ? undefined
+          : {
+              id: device.id,
+              userId: device.user_id,
+              customerIdentityId: device.customer_identity_id ?? undefined,
+              fcmToken: device.fcm_token,
+              active: device.active,
+            },
+      attemptCount: row.attempt_count,
+    };
+  }
+
+  async markDeliverySent(
+    deliveryId: string,
+    sentAt: Date,
+    providerMessageId?: string,
+  ): Promise<boolean> {
     const result = await this.prisma.notification_deliveries.updateMany({
       where: { id: deliveryId, status: PENDING },
       data: {
         status: 'SENT',
         sent_at: sentAt,
         last_error: null,
+        ...(providerMessageId !== undefined && {
+          provider_message_id: providerMessageId.slice(0, 200),
+        }),
         updated_at: new Date(),
       },
+    });
+    return result.count > 0;
+  }
+
+  async markDeliverySkipped(
+    deliveryId: string,
+    reason: string,
+  ): Promise<boolean> {
+    const result = await this.prisma.notification_deliveries.updateMany({
+      where: { id: deliveryId, status: PENDING },
+      data: {
+        status: 'SKIPPED',
+        last_error: reason.slice(0, 200),
+        updated_at: new Date(),
+      },
+    });
+    return result.count > 0;
+  }
+
+  async deactivatePushDevice(
+    deviceId: string,
+    fcmToken: string,
+    now: Date,
+  ): Promise<boolean> {
+    const result = await this.prisma.push_devices.updateMany({
+      where: { id: deviceId, fcm_token: fcmToken, active: true },
+      data: { active: false, updated_at: now },
     });
     return result.count > 0;
   }
@@ -430,7 +608,8 @@ export class PrismaNotificationRepository
     return result.count > 0;
   }
 
-  async findSweepableEmailDeliveries(query: {
+  async findSweepableDeliveries(query: {
+    channel: NotificationDeliveryChannel;
     now: Date;
     createdBefore: Date;
     maxAttempts: number;
@@ -438,7 +617,7 @@ export class PrismaNotificationRepository
   }): Promise<readonly SweepableDelivery[]> {
     const rows = await this.prisma.notification_deliveries.findMany({
       where: {
-        channel: EMAIL,
+        channel: query.channel,
         status: PENDING,
         OR: [{ scheduled_at: null }, { scheduled_at: { lte: query.now } }],
         created_at: { lt: query.createdBefore },
@@ -473,6 +652,103 @@ export class PrismaNotificationRepository
     });
     return count;
   }
+}
+
+/**
+ * One PUSH delivery per active device of the recipient: devices of the recipient user, or
+ * registered by a user linked to the recipient customer identity (same matching as the inbox).
+ * Returns the outbox rows that queue them.
+ */
+async function createPushDeliveries(
+  tx: Tx,
+  input: {
+    notificationId: string;
+    recipientUserId: string | undefined;
+    recipientCustomerIdentityId: string | undefined;
+    dueAt: Date;
+    now: Date;
+  },
+): Promise<NotificationOutboxEntry[]> {
+  const owners: Prisma.push_devicesWhereInput[] = [];
+  if (input.recipientUserId !== undefined) {
+    owners.push({ user_id: input.recipientUserId });
+  }
+  if (input.recipientCustomerIdentityId !== undefined) {
+    owners.push({ customer_identity_id: input.recipientCustomerIdentityId });
+  }
+  if (owners.length === 0) {
+    return [];
+  }
+  const devices = await tx.push_devices.findMany({
+    where: { active: true, OR: owners },
+    orderBy: { created_at: 'asc' },
+    select: { id: true },
+  });
+  if (devices.length === 0) {
+    return [];
+  }
+  const rows = devices.map((device) => ({
+    id: randomUUID(),
+    notification_id: input.notificationId,
+    channel: PUSH,
+    push_device_id: device.id,
+    status: PENDING,
+    scheduled_at: input.dueAt,
+    created_at: input.now,
+    updated_at: input.now,
+  }));
+  await tx.notification_deliveries.createMany({ data: rows });
+  return rows.map((row) => ({
+    kind: 'ENQUEUE_PUSH',
+    notificationId: input.notificationId,
+    deliveryId: row.id,
+    dueAt: input.dueAt,
+  }));
+}
+
+/** Writes the outbox rows of one transaction (unset entries are skipped). */
+async function writeOutbox(
+  tx: Tx,
+  entries: readonly (NotificationOutboxEntry | undefined | false)[],
+): Promise<void> {
+  const rows = entries.filter(
+    (entry): entry is NotificationOutboxEntry =>
+      entry !== undefined && entry !== false,
+  );
+  if (rows.length === 0) {
+    return;
+  }
+  await tx.notification_outbox.createMany({
+    data: rows.map((entry) => ({
+      notification_id: entry.notificationId ?? null,
+      kind: entry.kind,
+      payload_json: outboxPayload(entry) as Prisma.InputJsonObject,
+    })),
+  });
+}
+
+function createdSignal(
+  row: notifications,
+): NotificationOutboxEntry | undefined {
+  const { recipient } = toInboxItem(row);
+  const message = notificationSignals.created(recipient, {
+    id: row.id,
+    notificationType: row.notification_type,
+    title: row.title,
+    createdAt: row.created_at,
+  });
+  return message === undefined
+    ? undefined
+    : { kind: 'PUBLISH_CREATED', notificationId: row.id, message };
+}
+
+function stateSignal(
+  notificationId: string | undefined,
+  message: NotificationRealtimeMessage | undefined,
+): NotificationOutboxEntry | undefined {
+  return message === undefined
+    ? undefined
+    : { kind: 'PUBLISH_STATE', notificationId, message };
 }
 
 /** Stored recipient matches the actor: its user id, or its linked customer identity. */

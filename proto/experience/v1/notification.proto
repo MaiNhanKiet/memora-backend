@@ -21,6 +21,11 @@ service PlatformNotificationService {
   rpc MarkOwnNotificationUnread (OwnNotificationRequest) returns (InAppNotification);
   // Soft delete. Idempotent: deleting an already deleted own notification succeeds.
   rpc DeleteOwnNotification (OwnNotificationRequest) returns (DeleteOwnNotificationResponse);
+  // Push device (FCM) of the signed-in user. Upsert by installation id: a new token replaces the old
+  // one, and an installation registered by another user moves to the caller.
+  rpc RegisterOwnPushDevice (RegisterOwnPushDeviceRequest) returns (OwnPushDevice);
+  // Stops push to the installation (logout, account switch). Not the caller's installation: NOT_FOUND.
+  rpc UnregisterOwnPushDevice (UnregisterOwnPushDeviceRequest) returns (UnregisterOwnPushDeviceResponse);
 }
 
 message AnnounceDeliveryTripRequest {
@@ -137,3 +142,30 @@ message EnqueueNotificationResponse {
 
 message GetNotificationDeliveryStatusRequest { string notification_id = 1; string order_id = 2; }
 message NotificationDeliveryStatus { string status = 1; optional string sent_at = 2; }
+
+message RegisterOwnPushDeviceRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // Stable id of the app installation, 8..100 chars of [A-Za-z0-9._:-].
+  string installation_id = 2;
+  // FCM registration token. Never returned.
+  string fcm_token = 3;
+  // IOS or ANDROID.
+  string platform = 4;
+  optional string app_version = 5;
+}
+
+message OwnPushDevice {
+  string installation_id = 1;
+  string platform = 2;
+  optional string app_version = 3;
+  string registered_at = 4;
+}
+
+message UnregisterOwnPushDeviceRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string installation_id = 2;
+}
+
+message UnregisterOwnPushDeviceResponse {
+  string installation_id = 1;
+}

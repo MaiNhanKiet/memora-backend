@@ -17,10 +17,10 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 373 |
+| Tổng route phân biệt | 375 |
 | Public | 42 |
 | Khách vãng lai | 48 |
-| Mọi user đã đăng nhập | 60 |
+| Mọi user đã đăng nhập | 62 |
 | CUSTOMER (chỉ route có quyền riêng) | 24 |
 | STORE_STAFF (chỉ route có quyền riêng) | 53 |
 | MANAGER (chỉ route có quyền riêng) | 131 |
@@ -178,6 +178,8 @@
 | GET | `/api/v1/notifications/:notificationId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
 | PATCH | `/api/v1/notifications/:notificationId/read` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
 | PATCH | `/api/v1/notifications/:notificationId/unread` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
+| POST | `/api/v1/notifications/devices` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notification-devices.controller.ts` |
+| DELETE | `/api/v1/notifications/devices/:installationId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notification-devices.controller.ts` |
 | PATCH | `/api/v1/notifications/read-all` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
 | POST | `/api/v1/notifications/read-all` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
 | GET | `/api/v1/notifications/stream` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/sse/notification-stream.controller.ts` |

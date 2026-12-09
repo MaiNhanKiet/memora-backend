@@ -4,13 +4,13 @@ import {
   BadRequestException,
   Inject,
   Injectable,
-  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type {
   EnqueueNotificationRequest,
   EnqueueNotificationResponse,
   GetNotificationDeliveryStatusRequest,
+  NotificationType,
 } from '@app/contracts';
 import {
   NotificationDomainError,
@@ -27,34 +27,30 @@ import {
   type NotificationConfig,
 } from './notification.config';
 import { notificationErrors } from './notification.errors';
-import {
-  NOTIFICATION_QUEUE_PORT,
-  type NotificationQueuePort,
-} from './notification-queue.port';
-import { NotificationRealtimeSignals } from './notification-realtime-signals';
+import { NotificationOutboxWakeup } from './notification-outbox';
+import { notificationSignals } from './notification-realtime-signals';
 import {
   NOTIFICATION_REPOSITORY,
   NotificationDuplicateError,
+  type NotificationChannels,
   type NotificationRecord,
   type NotificationRepository,
 } from './notification.repository';
 
 /**
- * One event -> one notification (inbox item when the recipient has an account) plus its EMAIL
- * delivery. The email keeps the existing templates, queue, retries and sweeper.
+ * One event -> one notification (inbox item when the recipient has an account) plus its
+ * deliveries (EMAIL; PUSH per device when push is on) and their outbox rows, in one transaction.
+ * The outbox dispatcher then publishes the realtime signal and queues the jobs; the email keeps
+ * the existing templates, queue, retries and sweeper.
  */
 @Injectable()
 export class EnqueueNotificationUseCase {
-  private readonly logger = new Logger(EnqueueNotificationUseCase.name);
-
   constructor(
     @Inject(NOTIFICATION_REPOSITORY)
     private readonly repository: NotificationRepository,
-    @Inject(NOTIFICATION_QUEUE_PORT)
-    private readonly queue: NotificationQueuePort,
     @Inject(NOTIFICATION_CONFIG)
     private readonly config: NotificationConfig,
-    private readonly signals: NotificationRealtimeSignals,
+    private readonly wakeup: NotificationOutboxWakeup,
   ) {}
 
   async execute(
@@ -69,6 +65,7 @@ export class EnqueueNotificationUseCase {
       recipientCustomerIdentityId: input.recipientCustomerIdentityId,
     });
 
+    const title = rendered.subject;
     let record: NotificationRecord;
     try {
       record = await this.repository.insert({
@@ -80,7 +77,7 @@ export class EnqueueNotificationUseCase {
         recipientCustomerIdentityId: input.recipientCustomerIdentityId,
         referenceType: input.referenceType,
         referenceId: input.referenceId,
-        title: rendered.subject,
+        title,
         body: rendered.body,
         inboxVisible,
         data: buildNavigationData({
@@ -90,6 +87,16 @@ export class EnqueueNotificationUseCase {
           referenceId: input.referenceId,
           actionPath: input.variables.actionPath,
         }),
+        channels: this.deliveryChannels(input.type, inboxVisible),
+        realtime: inboxVisible
+          ? notificationSignals.created(
+              {
+                userId: input.recipientUserId,
+                customerIdentityId: input.recipientCustomerIdentityId,
+              },
+              { id, notificationType: input.type, title, createdAt: now },
+            )
+          : undefined,
         scheduledAt: input.scheduledAt,
         createdAt: now,
       });
@@ -100,22 +107,27 @@ export class EnqueueNotificationUseCase {
       return this.existing(input.dedupeKey, input.type, input.recipientEmail);
     }
 
-    if (record.inboxVisible) {
-      this.signals.created(
-        {
-          userId: record.recipientUserId,
-          customerIdentityId: record.recipientCustomerIdentityId,
-        },
-        record,
-      );
-    }
-    if (record.emailDelivery !== undefined) {
-      await this.tryQueue(record.emailDelivery.id, input.scheduledAt, now);
-    }
+    this.wakeup.notify();
     return {
       notificationId: record.id,
       status: record.emailDelivery?.status ?? 'PENDING',
       created: true,
+    };
+  }
+
+  /**
+   * The one place that decides the delivery channels of a new notification.
+   * EMAIL: every notification has one today (the inbox-only rule of plan phase 5 plugs in here).
+   * PUSH: inbox notifications only (decision N2), when push is enabled.
+   */
+  private deliveryChannels(
+    notificationType: NotificationType,
+    inboxVisible: boolean,
+  ): NotificationChannels {
+    return {
+      // Every type keeps its email today; an email rule on `notificationType` goes here.
+      email: true,
+      push: inboxVisible && this.config.pushEnabled,
     };
   }
 
@@ -174,25 +186,5 @@ export class EnqueueNotificationUseCase {
       status: found.emailDelivery?.status ?? 'PENDING',
       created: false,
     };
-  }
-
-  /** A queue outage never fails the RPC: the sweeper re-queues the PENDING delivery later. */
-  private async tryQueue(
-    deliveryId: string,
-    scheduledAt: Date,
-    now: Date,
-  ): Promise<void> {
-    try {
-      await this.queue.enqueue({
-        deliveryId,
-        delayMs: Math.max(0, scheduledAt.getTime() - now.getTime()),
-      });
-    } catch (error) {
-      this.logger.warn(
-        `Could not queue email delivery ${deliveryId}: ${
-          error instanceof Error ? error.name : 'unknown error'
-        }`,
-      );
-    }
   }
 }

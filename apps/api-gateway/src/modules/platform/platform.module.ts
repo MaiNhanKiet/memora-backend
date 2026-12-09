@@ -13,6 +13,7 @@ import {
   experienceNotificationClientOptions,
   NotificationGrpcClient,
 } from './clients/notification-grpc.client';
+import { NotificationDevicesController } from './notifications/controllers/notification-devices.controller';
 import { NotificationsController } from './notifications/controllers/notifications.controller';
 import { NotificationRealtimeSubscriber } from './notifications/sse/notification-realtime.subscriber';
 import { NotificationStreamController } from './notifications/sse/notification-stream.controller';
@@ -42,6 +43,7 @@ import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permiss
     KnowledgeAdminController,
     // Before NotificationsController: `stream` must not match `:notificationId`.
     NotificationStreamController,
+    NotificationDevicesController,
     NotificationsController,
     DataRightsController,
   ],
