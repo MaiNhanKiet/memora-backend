@@ -20,6 +20,24 @@ export class ListAuditLogsQueryDto {
   actorUserId?: string;
 
   @ApiPropertyOptional({
+    description:
+      'Lọc theo danh tính khách hàng thực hiện (UUID; khách vãng lai đã xác minh hoặc tài khoản có danh tính chính)',
+    example: '44444444-4444-4444-8444-444444444444',
+  })
+  @IsOptional()
+  @IsUUID()
+  actorCustomerIdentityId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Lọc theo ID thực thể chịu tác động (UUID). Ví dụ entityType=orders&entityId=<orderId>, hoặc entityType=iam_user cho sự kiện bảo mật IAM',
+    example: '33333333-3333-4333-8333-333333333333',
+  })
+  @IsOptional()
+  @IsUUID()
+  entityId?: string;
+
+  @ApiPropertyOptional({
     description: 'Lọc theo loại thực thể (ORDER, USER, PAYMENT, DELIVERY...)',
     example: 'ORDER',
   })

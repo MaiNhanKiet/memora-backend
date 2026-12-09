@@ -29,3 +29,8 @@ export type {
   QueueConnectionRole,
   QueueRedisModuleOptions,
 } from './queue.interfaces';
+export {
+  FailSafeQueueProducer,
+  type FailSafeQueueProducerOptions,
+  type QueueFactory,
+} from './fail-safe-queue-producer';

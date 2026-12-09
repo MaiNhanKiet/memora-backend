@@ -11,6 +11,8 @@ services:
     container_name: memora-api-gateway
     restart: unless-stopped
     stop_grace_period: 30s
+    # gateway.env also carries QUEUE_REDIS_* (platform audit producer, queue platform-audit).
+    # Kept out of environment: below so an env file without them still boots (audit off).
     env_file:
       - ${MEMORA_SECRETS_DIR:-/opt/memora/secrets}/gateway.env
     environment:
@@ -60,6 +62,8 @@ services:
     container_name: memora-iam-service
     restart: unless-stopped
     stop_grace_period: 30s
+    # iam.env also carries QUEUE_REDIS_* (security events to platform audit); IAM_REDIS_* below
+    # is the session Redis, a different logical database.
     env_file:
       - ${MEMORA_SECRETS_DIR:-/opt/memora/secrets}/iam.env
     environment:

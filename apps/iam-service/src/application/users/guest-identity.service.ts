@@ -205,19 +205,14 @@ export class GuestIdentityService {
     const linked = await this.identities.linkVerifiedGuestAsPrimary(
       proof.customerIdentityId,
       principal.user.id,
-      (tx) =>
-        this.securityAudit
-          .record(
-            {
-              userId: principal.user.id,
-              action: SECURITY_AUDIT_ACTION.GUEST_IDENTITY_LINKED,
-              metadata: { customerIdentityId: proof.customerIdentityId },
-            },
-            tx,
-          )
-          .then(() => undefined),
     );
     if (linked.kind === 'linked') {
+      // After commit (plan platform-audit B4).
+      this.securityAudit.record({
+        userId: principal.user.id,
+        action: SECURITY_AUDIT_ACTION.GUEST_IDENTITY_LINKED,
+        metadata: { customerIdentityId: proof.customerIdentityId },
+      });
       await this.store.consumeProof(
         hashSecret(this.pepper, guestProof),
         proof.customerIdentityId,

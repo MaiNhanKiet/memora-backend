@@ -137,7 +137,7 @@ export class CatalogAdminService {
       }
       throw error;
     }
-    await this.audit.record({
+    this.audit.record({
       userId: actor.id,
       action: SECURITY_AUDIT_ACTION.ROLE_PERMISSION_GRANTED,
       metadata: { roleCode: role.code, permissionCode: permission.code },
@@ -172,7 +172,7 @@ export class CatalogAdminService {
       throw new NotFoundException('Role permission grant not found');
     }
     await this.rolePermissions.deleteById(grant.id);
-    await this.audit.record({
+    this.audit.record({
       userId: actor.id,
       action: SECURITY_AUDIT_ACTION.ROLE_PERMISSION_REVOKED,
       metadata: { roleCode: role.code, permissionCode: permission.code },

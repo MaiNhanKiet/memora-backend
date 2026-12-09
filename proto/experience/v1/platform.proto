@@ -87,6 +87,9 @@ message AuditLogItem {
   string change_summary_json = 9;
   string metadata_json = 10;
   string created_at = 11;
+  optional string actor_customer_identity_id = 12;
+  optional string ip_address = 13;
+  optional string user_agent = 14;
 }
 
 message ListAuditLogsRequest {
@@ -99,6 +102,8 @@ message ListAuditLogsRequest {
   string to_date = 7;
   int32 page = 8;
   int32 limit = 9;
+  optional string entity_id = 10;
+  optional string actor_customer_identity_id = 11;
 }
 
 message ListAuditLogsResponse {

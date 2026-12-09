@@ -104,17 +104,32 @@ Mỗi khoá: `key`, `group`, `valueType` (`NUMBER` | `TIME` | `EMAIL`), mặc đ
 - Worker Experience chạy hằng ngày xoá dòng quá `AUDIT_LOG_RETENTION_DAYS` (đọc từ phần A), xoá theo lô.
 - `GET /admin/audit-logs` (giữ quyền `IAM_SECURITY_AUDIT_READ`): thêm lọc `entityId`, `actorCustomerIdentityId`; response thêm `actorCustomerIdentityId`, `ipAddress`, `userAgent`.
 - Index (baseline chưa có index nào cho bảng này): `created_at`, `(actor_user_id, created_at)`, `(actor_customer_identity_id, created_at)`, `(entity_type, entity_id, created_at)`.
-- Audit log không bị xoá theo yêu cầu quyền dữ liệu (lưu vết hệ thống, có hạn giữ 1 năm); xuất dữ liệu cá nhân không gồm audit — **Đề xuất**.
+- Audit log không bị xoá theo yêu cầu quyền dữ liệu (lưu vết hệ thống, có hạn giữ 1 năm); xuất dữ liệu cá nhân không gồm audit — APPROVED.
+
+### B4. Gộp audit bảo mật IAM vào `platform.audit_logs` (user bổ sung 10/12, APPROVED)
+
+- IAM đẩy mọi sự kiện bảo mật đang ghi vào `iam.security_audit_events` (đăng nhập, đăng ký, đổi mật khẩu, gán/thu hồi vai trò, cấp/thu quyền của vai trò, đổi trạng thái tài khoản, liên kết/huỷ liên kết Google, liên kết danh tính khách, tạo danh tính chính) vào cùng hàng đợi `platform-audit`, bất đồng bộ, sau khi transaction commit; queue lỗi thì log lỗi và tiếp tục, không chặn luồng đăng nhập. IAM hiện chỉ ghi kết quả thành công (không có sự kiện đăng nhập sai/khoá tài khoản).
+- Id sự kiện bảo mật (UUID tạo ở IAM) = `auditId` = id dòng → không trùng.
+- Ánh xạ: `action` = loại sự kiện (`login`, `role_assigned`, ...); `entity_type` = `iam_user`; `entity_id` = user bị tác động; `actor_user_id` = người thao tác (Admin trong metadata nếu có, chính user với thao tác tự làm, trống khi IAM không biết); `result_status` = `SUCCESS`/`FAILURE`; metadata = `source: iam`, `outcome`, `details` (chỉ chuỗi, đã lọc khoá/giá trị nhạy cảm như hiện nay). IAM chưa có IP/user agent cho sự kiện này.
+- Rà soát: ngoài route Admin xem lịch sử, không logic nghiệp vụ nào đọc `security_audit_events` (không đếm đăng nhập sai, không khoá, không rate limit) → **ngừng ghi bảng này**; không xoá bảng trong bản này.
+- IAM cần env queue Redis riêng (`QUEUE_REDIS_*`); `IAM_REDIS_*` là Redis phiên (DB 0), không phải Redis hàng đợi (DB 2).
+- Dữ liệu cũ (~120 dòng): lệnh một lần `npm run iam:security-audit:backfill` (chạy thử mặc định, `--apply` để đẩy), đẩy từng dòng với id làm `auditId`, chạy lại an toàn. Experience không đọc schema `iam`.
+- `GET /admin/users/{userId}/security-audit-events` (giữ quyền `IAM_SECURITY_AUDIT_READ`, giữ dạng response): Gateway kiểm tra user tồn tại qua IAM (404 như cũ) rồi đọc `platform.audit_logs` qua Experience `ListAuditLogs` lọc `entity_type = iam_user`, `entity_id = userId`.
+- Gateway vẫn bỏ qua `/auth/*` để không ghi trùng.
 
 ## 6. Cần user duyệt
+
+Tất cả mục dưới đây đã được user duyệt ngày 10/12/2026.
 
 1. ~~Giữ `/admin/operational-settings` chạy song song một bản (A3).~~ Đổi 10/12/2026: bỏ route cũ ngay, chỉ còn `/admin/system-configurations`.
 2. Đọc cấu hình qua gRPC + cache 60 giây + giá trị dự phòng; đổi có hiệu lực sau tối đa 60 giây (A4).
 3. Không ghi audit cho `/auth/*` (đã có ở IAM) và lỗi 401 chưa xác thực (B1).
-4. Redis sập thì mất sự kiện audit lúc đó, không chặn thao tác (B2).
+4. Redis sập thì mất sự kiện audit lúc đó, không chặn thao tác, log lỗi kèm `requestId` (B2).
 5. Audit không bị xoá theo yêu cầu quyền dữ liệu và không nằm trong file xuất dữ liệu (B3).
 6. Danh sách khoá bị che trong body (B1).
 7. Thêm env `QUEUE_REDIS_*` cho Gateway trên server trước khi release phần B.
+8. Gộp audit bảo mật IAM vào `platform.audit_logs`, ngừng ghi `iam.security_audit_events`, backfill một lần, route xem lịch sử bảo mật đọc từ Experience; IAM thêm env `QUEUE_REDIS_*` (B4).
+9. Chốt sau triển khai (10/12/2026): đồng ý cột `request_id` (A2); giờ chốt đặt lịch giữ `15:00` (server không đặt giờ khác); không ghi audit cho 403 do guard; giữ test của tính năng trong repo.
 
 ## 7. Thứ tự làm
 
@@ -136,9 +151,13 @@ Mỗi khoá: `key`, `group`, `valueType` (`NUMBER` | `TIME` | `EMAIL`), mặc đ
 - Route loại trừ: `payments` webhook (`payments-webhook.controller.ts`), `health`, `auth` (3 controller). Có 41 route `@Public()` khác: vẫn ghi nếu là thao tác ghi (actor có thể trống).
 - Có route mang bí mật trên đường dẫn (`memory/access/:accessSessionId/unlock`) → chỉ lưu route template (B1).
 - Phần A và B làm song song ở 2 worktree; phần B đọc hạn giữ qua một port có mặc định 365 ngày, nối vào cấu hình tập trung sau khi phần A merge.
+- Interceptor toàn cục chỉ chạy khi guard cho qua: lỗi 401/403 do guard trả không đi qua interceptor. 401 trước xác thực không ghi (đã duyệt); 403 do `PermissionsGuard`/`RolesGuard` cũng không ghi (user chốt 10/12/2026).
+- IAM (B4): `security_audit_events` chỉ được đọc bởi `SecurityAuditAdminService.listUserEvents` (route Admin); `deleteWithAssignments` xoá sự kiện khi huỷ đăng ký vừa tạo. Ghi bảng nằm trong transaction ở 6 nơi (repository user, user-role, customer-identity; service user-admin, user-role-admin) → chuyển sang đẩy queue sau khi commit.
+- IAM chưa ghi IP/user agent và chưa ghi đăng nhập thất bại; B4 giữ nguyên phạm vi sự kiện hiện có.
 
 ## 10. Nhật ký
 
 | Ngày | Mục | Kết quả | Bằng chứng |
 |---|---|---|---|
 | 10/12/2026 | Phần A (A1–A4) trên `feat/platform-configurations` | Registry 12 khoá (`libs/contracts/src/experience/system-configuration.registry.ts`); Experience `PlatformConfigurationService` (List/Update/History/Get) + migration `20261210140000_platform_system_configurations` (cột `request_id`, unique ACTIVE theo khoá, unique `request_id`, seed 12 khoá); Gateway `GET/PUT /admin/system-configurations`, `GET .../{key}/history`; Operations đọc qua `SystemConfigurationReader` (cache 60 s, giá trị cuối / mặc định), thay 9 hằng số + B3/B8. Đã gỡ `/admin/operational-settings` và RPC `OperationalSettingService` (user đổi mục 6.1); bảng Operations giữ nguyên. Mốc nhắc giữ chỗ đã được lưu lúc đặt (`fulfillment_events.due_at` của `DELIVERY_HOLD_REMINDER`) nên không cần cột/migration Operations. Chưa chạy migration trên DB nào. | `npm run verify -- --build`: typecheck, lint, jest (36 suites, 472 tests), proto, boundaries, guardrails, boot (365 operations), build đều PASS |
+| 10/12/2026 | Phần B (B1–B4) | IMPLEMENTED (`feat/platform-audit-log`, chưa deploy). Gateway: `PlatformAuditInterceptor` toàn cục đứng đầu, ghi khi response `finish`/`close` (status cuối sau exception filter, mã lỗi từ exception bắt bằng `catchError`), loại `/auth/*`, PayOS webhook, health, 401 không actor; che body theo danh sách B1, multipart/binary chỉ metadata, cắt 4 KB; producer BullMQ `platform-audit` lazy, lỗi Redis log `requestId` và bỏ sự kiện. Experience: worker (5 lần, backoff, `ON CONFLICT DO NOTHING` theo auditId), purge hằng ngày theo lô qua port `AUDIT_RETENTION_POLICY` (mặc định 365, kẹp 90–1825, chờ nối `AUDIT_LOG_RETENTION_DAYS` của phần A), migration `20261210150000_platform_audit_log_indexes`, lọc `entityId`/`actorCustomerIdentityId`, response thêm `actorCustomerIdentityId`/`ipAddress`/`userAgent` (proto additive). IAM (B4): ngừng ghi `security_audit_events`, đẩy queue sau commit, `npm run iam:security-audit:backfill [-- --apply]`; route `/admin/users/{userId}/security-audit-events` đọc Experience. Lệch: không ghi `roles` (Gateway không có vai trò trong principal), `trace_id` trống (chưa có tracing), 403 của guard không ghi | `npm run verify -- --build` PASS toàn bộ (jest 411 pass, boundaries 0 finding, boot 364 operations); boot thử với `QUEUE_REDIS_*` trỏ cổng đóng: health 200, POST trả 400 trong 48 ms, log "Audit event lost requestId=…". CHƯA CHẠY: Redis/BullMQ thật, migration trên DB thật, backfill thật, E2E HTTP→Experience |

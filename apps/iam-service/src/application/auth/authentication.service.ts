@@ -147,7 +147,17 @@ export class AuthenticationService {
     }
 
     try {
-      return await this.emailVerification.issue(created.id, created.email);
+      const issued = await this.emailVerification.issue(
+        created.id,
+        created.email,
+      );
+      // Recorded once the account is kept (a failed issue deletes it below).
+      this.securityAudit.record({
+        userId: created.id,
+        action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,
+        metadata: { roleId: customerRole.id },
+      });
+      return issued;
     } catch (error) {
       try {
         await this.userRepository.deleteWithAssignments(created.id);
@@ -164,7 +174,7 @@ export class AuthenticationService {
 
   async confirmRegistration(email: string, otp: string): Promise<AuthSession> {
     const user = await this.emailVerification.confirm(email, otp);
-    await this.securityAudit.record({
+    this.securityAudit.record({
       userId: user.id,
       action: SECURITY_AUDIT_ACTION.REGISTER,
     });
@@ -194,7 +204,7 @@ export class AuthenticationService {
     const updated = await this.userRepository.updateById(record.id, {
       lastLoginAt: new Date(),
     });
-    await this.securityAudit.record({
+    this.securityAudit.record({
       userId: updated.id,
       action: SECURITY_AUDIT_ACTION.LOGIN,
       metadata: { method: 'local' },

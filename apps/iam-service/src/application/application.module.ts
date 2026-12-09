@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SecurityAuditQueueModule } from '../persistence/queue/security-audit-queue.module';
 import { RedisModule } from '../persistence/redis/redis.module';
 import { RepositoriesModule } from '../repositories/repositories.module';
 import { AccessTokenService } from './auth/access-token.service';
@@ -29,7 +30,7 @@ import { UserAdminService } from './admin/user-admin.service';
 import { UserRoleAdminService } from './admin/user-role-admin.service';
 
 @Module({
-  imports: [RepositoriesModule, RedisModule],
+  imports: [RepositoriesModule, RedisModule, SecurityAuditQueueModule],
   providers: [
     UsersService,
     CustomerIdentitiesService,

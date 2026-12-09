@@ -17,10 +17,8 @@ import type {
 } from '@app/contracts';
 import { AuthenticationService } from '../auth/authentication.service';
 import { PasswordHasher } from '../auth/password-hasher';
-import {
-  SECURITY_AUDIT_ACTION,
-  securityAuditData,
-} from '../auth/security-audit';
+import { SECURITY_AUDIT_ACTION } from '../auth/security-audit';
+import { SecurityAuditService } from '../auth/security-audit.service';
 import { USER_STATUS, type UserStatus } from '../constants/iam-status';
 import { PrismaService } from '../../persistence/prisma/prisma.service';
 import {
@@ -44,6 +42,7 @@ export class UserAdminService {
     private readonly passwordHasher: PasswordHasher,
     private readonly policy: IamAdminPolicyService,
     private readonly prisma: PrismaService,
+    private readonly securityAudit: SecurityAuditService,
   ) {}
 
   async listUsers(input: {
@@ -105,7 +104,7 @@ export class UserAdminService {
       nextStatus === USER_STATUS.LOCKED || nextStatus === USER_STATUS.DISABLED;
 
     if (user.status !== nextStatus) {
-      await this.prisma.$transaction(async (tx) => {
+      const previousStatus = await this.prisma.$transaction(async (tx) => {
         if (removesSession) {
           await lockLastActiveAdmin(tx);
           await this.policy.assertCanRemoveActiveAdminFromUser(user.id, tx);
@@ -115,10 +114,10 @@ export class UserAdminService {
           throw new NotFoundException('User not found');
         }
         if (current.status === nextStatus) {
-          return;
+          return undefined;
         }
         if (expectedStatus !== undefined) {
-          // Compare-and-set in the same transaction as the audit event.
+          // Compare-and-set: only an actual change is recorded below.
           const changed = await tx.user.updateMany({
             where: { id: current.id, status: expectedStatus },
             data: { status: nextStatus },
@@ -138,18 +137,21 @@ export class UserAdminService {
             data: { status: nextStatus },
           });
         }
-        await tx.securityAuditEvent.create({
-          data: securityAuditData({
-            userId: current.id,
-            action: SECURITY_AUDIT_ACTION.USER_STATUS_CHANGED,
-            metadata: {
-              previousStatus: current.status,
-              nextStatus,
-              actorUserId: input.actorUserId,
-            },
-          }),
-        });
+        return current.status;
       });
+      // After commit (plan platform-audit B4): the queue never sees a rolled-back change.
+      if (previousStatus !== undefined) {
+        this.securityAudit.record({
+          userId: user.id,
+          action: SECURITY_AUDIT_ACTION.USER_STATUS_CHANGED,
+          actorUserId: input.actorUserId,
+          metadata: {
+            previousStatus,
+            nextStatus,
+            actorUserId: input.actorUserId,
+          },
+        });
+      }
     }
 
     if (removesSession) {
@@ -187,6 +189,12 @@ export class UserAdminService {
         passwordHash,
         createdByUserId: input.createdByUserId,
         roleId: role.id,
+      });
+      this.securityAudit.record({
+        userId: created.id,
+        action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,
+        actorUserId: input.createdByUserId,
+        metadata: { roleId: role.id },
       });
 
       return {
