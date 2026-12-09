@@ -26,6 +26,7 @@ import type {
   ProductionMaterialAllocation,
   ProductionOrderRing,
   ProductionWorkOrder,
+  ProductionWorkType,
 } from '@app/contracts';
 import { PRODUCTION_INCIDENT_TYPES } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
@@ -79,7 +80,7 @@ const WORK_DETAIL_INCLUDE = {
     where: { status: 'ACTIVE' },
     orderBy: [{ assigned_at: 'desc' }, { id: 'asc' }],
     take: 1,
-    select: { id: true, jeweler_user_id: true },
+    select: { id: true, jeweler_user_id: true, assigned_at: true },
   },
 } as const satisfies Prisma.work_ordersInclude;
 type WorkDetailRow = Prisma.work_ordersGetPayload<{
@@ -87,6 +88,47 @@ type WorkDetailRow = Prisma.work_ordersGetPayload<{
 }>;
 type WorkIncidentRow = WorkDetailRow['production_exceptions'][number];
 type PackageRow = WorkRow['production_packages'];
+
+/**
+ * J-R01..03: one scope for the jeweler's assigned list and detail. A sales Work Order needs its
+ * package CURRENT under an ACTIVE lock; a claim Work Order keeps the original package, which is
+ * no longer the current lock. The ACTIVE assignment of the jeweler is checked by the caller.
+ */
+const ASSIGNED_WORK_SCOPE = [
+  {
+    claim_id: null,
+    production_packages: {
+      is: { status: 'CURRENT', design_locks: { status: 'ACTIVE' } },
+    },
+  },
+  { claim_id: { not: null } },
+] satisfies Prisma.work_ordersWhereInput[];
+
+function workTypeOf(row: {
+  claim_id: string | null;
+  work_order_no: string;
+  production_attempts: { attempt_type: string };
+}): ProductionWorkType {
+  if (row.claim_id) return 'CLAIM';
+  if (row.work_order_no.startsWith(REWORK_NUMBER_PREFIX)) return 'REWORK';
+  return row.production_attempts.attempt_type === 'REMAKE' ? 'REMAKE' : 'SALES';
+}
+
+/** NONE | FINGERPRINT | SOUNDWAVE as locked in the Production Package (never the live catalog). */
+function lockedPackageType(pkg: {
+  laser_svg_asset_key: string | null;
+  placement_snapshot_json: Prisma.JsonValue;
+}) {
+  const raw = pkg.placement_snapshot_json;
+  const source =
+    pkg.laser_svg_asset_key &&
+    raw &&
+    typeof raw === 'object' &&
+    !Array.isArray(raw)
+      ? raw.sourceType
+      : undefined;
+  return source === 'FINGERPRINT' || source === 'SOUNDWAVE' ? source : 'NONE';
+}
 
 const REWORK_NUMBER_PREFIX = 'WO-RW-';
 const REMAKE_NUMBER_PREFIX = 'WO-RM-';
@@ -1389,33 +1431,38 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     page: number,
     limit: number,
   ) {
+    // Read from the jeweler's current assignments so the page is ordered by assignment time.
     const where = {
-      status,
-      work_order_assignments: {
-        some: { jeweler_user_id: jewelerId, status: 'ACTIVE' },
-      },
-      OR: [
-        {
-          claim_id: null,
-          production_packages: {
-            is: { status: 'CURRENT', design_locks: { status: 'ACTIVE' } },
-          },
-        },
-        // A claim Work Order keeps the original package, which is no longer the current lock.
-        { claim_id: { not: null } },
-      ],
-    } satisfies Prisma.work_ordersWhereInput;
+      jeweler_user_id: jewelerId,
+      status: 'ACTIVE',
+      work_orders: { is: { status, OR: ASSIGNED_WORK_SCOPE } },
+    } satisfies Prisma.work_order_assignmentsWhereInput;
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.work_orders.findMany({
+      this.prisma.work_order_assignments.findMany({
         where,
-        include: WORK_INCLUDE,
+        select: {
+          id: true,
+          assigned_at: true,
+          work_orders: { include: WORK_INCLUDE },
+        },
         skip: (page - 1) * limit,
         take: limit,
-        orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+        orderBy: [{ assigned_at: 'desc' }, { id: 'asc' }],
       }),
-      this.prisma.work_orders.count({ where }),
+      this.prisma.work_order_assignments.count({ where }),
     ]);
-    return { items: rows.map((row) => this.response(row)), total, page, limit };
+    const services = await this.claimServiceCodes(
+      rows.map((row) => row.work_orders),
+    );
+    return {
+      items: rows.map((row) => ({
+        ...this.response(row.work_orders),
+        ...this.assignedFacts(row.work_orders, row, services),
+      })),
+      total,
+      page,
+      limit,
+    };
   }
 
   async get(workOrderId: string, jewelerId: string) {
@@ -1425,6 +1472,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         work_order_assignments: {
           some: { jeweler_user_id: jewelerId, status: 'ACTIVE' },
         },
+        OR: ASSIGNED_WORK_SCOPE,
       },
       include: {
         ...WORK_DETAIL_INCLUDE,
@@ -1432,10 +1480,68 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           ...WORK_DETAIL_INCLUDE.production_exceptions,
           where: OPEN_INCIDENTS,
         },
+        work_order_assignments: {
+          ...WORK_DETAIL_INCLUDE.work_order_assignments,
+          where: { status: 'ACTIVE', jeweler_user_id: jewelerId },
+        },
       },
     });
-    if (!work) throw new NotFoundException('Assigned Work Order not found');
-    return this.detail(work, false);
+    const assignment = work?.work_order_assignments[0];
+    // Out of scope and unknown answer the same way, so the reply never reveals existence.
+    if (!work || !assignment)
+      throw new NotFoundException('Assigned Work Order not found');
+    const services = await this.claimServiceCodes([work]);
+    return {
+      ...this.detail(work, false),
+      ...this.assignedFacts(work, assignment, services),
+    };
+  }
+
+  /** Approved service code of each claim Work Order, keyed by its attempt (= decision event). */
+  private async claimServiceCodes(
+    rows: { claim_id: string | null; production_attempt_id: string }[],
+  ) {
+    const claims = new Map(
+      rows.flatMap((row) =>
+        row.claim_id
+          ? [[row.production_attempt_id, row.claim_id] as const]
+          : [],
+      ),
+    );
+    if (!claims.size) return new Map<string, string>();
+    const events = await this.prisma.claim_events.findMany({
+      where: { id: { in: [...claims.keys()] } },
+      select: { id: true, claim_id: true, metadata_json: true },
+    });
+    return new Map(
+      events.flatMap((event) => {
+        const data = event.metadata_json;
+        const code =
+          data && typeof data === 'object' && !Array.isArray(data)
+            ? data.serviceCode
+            : undefined;
+        return claims.get(event.id) === event.claim_id &&
+          typeof code === 'string' &&
+          code
+          ? [[event.id, code] as const]
+          : [];
+      }),
+    );
+  }
+
+  private assignedFacts(
+    work: { claim_id: string | null; production_attempt_id: string },
+    assignment: { id: string; assigned_at: Date },
+    services: Map<string, string>,
+  ) {
+    const claimServiceCode = work.claim_id
+      ? services.get(work.production_attempt_id)
+      : undefined;
+    return {
+      assignmentId: assignment.id,
+      assignedAt: assignment.assigned_at.toISOString(),
+      ...(claimServiceCode && { claimServiceCode }),
+    };
   }
 
   async listManaged(filters: Omit<ListManagedWorkOrdersRequest, 'actor'>) {
@@ -2287,14 +2393,35 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         },
       ];
     });
+    const steps = row.work_order_steps.map((step) => ({
+      stepId: step.id,
+      code: step.step_code,
+      name: step.step_name,
+      sequence: step.sequence_no,
+      status: step.status,
+      instructions:
+        step.step_snapshot_json &&
+        typeof step.step_snapshot_json === 'object' &&
+        !Array.isArray(step.step_snapshot_json) &&
+        typeof step.step_snapshot_json.instructions === 'string'
+          ? step.step_snapshot_json.instructions
+          : undefined,
+    }));
+    const completed = steps.filter(
+      (step) => step.status === 'COMPLETED',
+    ).length;
+    const currentStep = steps.find((step) => step.status !== 'COMPLETED');
     return {
       workOrderId: row.id,
+      workOrderNo: row.work_order_no,
+      workType: workTypeOf(row),
       orderId: row.order_id,
       claimId: row.claim_id ?? undefined,
       ringItemId: row.ring_item_id,
       attemptId: row.production_attempt_id,
       lockId: pkg.design_lock_id,
       packageId: pkg.id,
+      personalizationPackage: lockedPackageType(pkg),
       status: row.status,
       attemptStatus: row.production_attempts.status,
       startedAt: row.started_at?.toISOString(),
@@ -2302,20 +2429,9 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       templateVariantId: pkg.template_variant_id,
       targetSize: snapshot.ring.targetSize,
       gemstones,
-      steps: row.work_order_steps.map((step) => ({
-        stepId: step.id,
-        code: step.step_code,
-        name: step.step_name,
-        sequence: step.sequence_no,
-        status: step.status,
-        instructions:
-          step.step_snapshot_json &&
-          typeof step.step_snapshot_json === 'object' &&
-          !Array.isArray(step.step_snapshot_json) &&
-          typeof step.step_snapshot_json.instructions === 'string'
-            ? step.step_snapshot_json.instructions
-            : undefined,
-      })),
+      steps,
+      ...(currentStep && { currentStep }),
+      progress: { completed, total: steps.length },
     };
   }
 }

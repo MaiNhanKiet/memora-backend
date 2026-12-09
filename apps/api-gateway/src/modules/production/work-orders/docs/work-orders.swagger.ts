@@ -75,14 +75,14 @@ export function ApiAssignWorkOrder() {
 
 export function ApiListWorkOrder() {
   return workOrderDocs(
-    '[PRODU-014] List work orders assigned to the signed-in jeweler',
+    '[PRODU-014] List work orders currently assigned to the signed-in jeweler (sales: ACTIVE assignment, CURRENT package, ACTIVE lock; claim: ACTIVE assignment). Sorted by assignedAt desc, then assignment id. Only current assignments are listed; there is no deadline field',
     AssignedWorkOrdersDto,
   );
 }
 
 export function ApiDetailsWorkOrder() {
   return workOrderDocs(
-    '[PRODU-015] Read an authorized work order, its steps, incidents and locked engraving (FINGERPRINT / SOUNDWAVE: placement, hash and a 300 s presigned SVG URL; the response is sent with Cache-Control: no-store)',
+    '[PRODU-015] Read an authorized work order, its steps, incidents and locked engraving (FINGERPRINT / SOUNDWAVE: placement, hash and a 300 s presigned SVG URL; the response is sent with Cache-Control: no-store). A jeweler sees exactly the Work Orders of the assigned list (same scope); any other id answers 404 without revealing whether it exists',
     ProductionWorkOrderDto,
   );
 }

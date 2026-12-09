@@ -526,7 +526,7 @@ export class WorkOrderPlanningUseCases {
     );
   }
 
-  list(
+  async list(
     { status, page, limit }: ListAssignedWorkOrdersRequest,
     jewelerId: string,
   ) {
@@ -540,15 +540,62 @@ export class WorkOrderPlanningUseCases {
     ) {
       throw new BadRequestException('Invalid assigned Work Order filters');
     }
-    return this.workOrders.list(jewelerId, status, page, limit);
+    const result = await this.workOrders.list(jewelerId, status, page, limit);
+    const labels = await this.orderLabels(result.items);
+    return {
+      ...result,
+      items: result.items.map((item) => ({ ...item, ...labels(item) })),
+    };
   }
 
   async get(workOrderId: string, jewelerId: string) {
     if (!isUUID(workOrderId))
       throw new BadRequestException('Invalid Work Order id');
-    return withEngravingUrl(
-      await this.workOrders.get(workOrderId, jewelerId),
-      this.engraving,
+    const work = await this.workOrders.get(workOrderId, jewelerId);
+    const labels = await this.orderLabels([work]);
+    return withEngravingUrl({ ...work, ...labels(work) }, this.engraving);
+  }
+
+  /**
+   * J-R01..03 display labels from the Commerce production context: order number and the
+   * catalog names of the locked ring version. Best effort, like the dispatch manifest: a
+   * Commerce failure, or a ring whose version differs from the Work Order package, only
+   * drops these optional fields.
+   */
+  private async orderLabels(
+    works: { orderId: string; ringItemId: string; ringItemVersionId: string }[],
+  ) {
+    const orderIds = [...new Set(works.map((work) => work.orderId))];
+    const contexts = new Map(
+      (
+        await Promise.allSettled(
+          orderIds.map(async (orderId) => ({
+            orderId,
+            context: await this.orders.getProductionContext(orderId),
+          })),
+        )
+      ).flatMap((result) =>
+        result.status === 'fulfilled'
+          ? [[result.value.orderId, result.value.context] as const]
+          : [],
+      ),
     );
+    return (work: {
+      orderId: string;
+      ringItemId: string;
+      ringItemVersionId: string;
+    }) => {
+      const context = contexts.get(work.orderId);
+      const ring = context?.items?.find(
+        (item) =>
+          item.ringItemId === work.ringItemId &&
+          item.ringItemVersionId === work.ringItemVersionId,
+      );
+      return {
+        ...(context?.orderNumber && { orderNo: context.orderNumber }),
+        ...(ring?.templateName && { templateName: ring.templateName }),
+        ...(ring?.materialName && { materialName: ring.materialName }),
+      };
+    };
   }
 }

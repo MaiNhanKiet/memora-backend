@@ -55,9 +55,9 @@ import {
   type ScrapFinalQcInput,
 } from './final-qc.repository';
 
-/** FP/SW rings must report the engraving (MF02-S09, BR21). */
+/** FP/SW rings, and claim work that re-engraves one (C-12), must report the engraving (MF02-S09, BR21). */
 const ENGRAVING_REQUIRED: FinalQcErrorCode = 'FINAL_QC_ENGRAVING_REQUIRED';
-/** NONE rings and claim QC have no engraving to report. */
+/** NONE rings and claim QC without re-engraving have no engraving to report. */
 const ENGRAVING_NOT_APPLICABLE: FinalQcErrorCode =
   'FINAL_QC_ENGRAVING_NOT_APPLICABLE';
 
@@ -220,8 +220,6 @@ export class FinalQcUseCases {
         throw new BadRequestException(
           'Claim, request and Work Order identifiers are required',
         );
-      if (answers.engraving !== undefined)
-        throw new BadRequestException(ENGRAVING_NOT_APPLICABLE);
       const target = await this.repository.claimTarget(attemptId, reviewerId);
       if (
         !target ||
@@ -229,6 +227,12 @@ export class FinalQcUseCases {
         target.workOrderId !== workOrderId
       )
         throw new ConflictException('QC does not match the claim Work Order');
+      // C-12 / Q10: claim work that re-engraves (REMAKE or RE_ENGRAVING on an FP/SW ring) is
+      // checked like sales Final QC; other claim work has no engraving to report.
+      if (target.engraved && answers.engraving === undefined)
+        throw new BadRequestException(ENGRAVING_REQUIRED);
+      if (!target.engraved && answers.engraving !== undefined)
+        throw new BadRequestException(ENGRAVING_NOT_APPLICABLE);
       if (target.requestedSize !== undefined) {
         if (
           !measuredSizeBefore ||
