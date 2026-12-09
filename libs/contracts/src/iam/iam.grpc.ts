@@ -321,12 +321,25 @@ export interface PublicUserMessage {
   lastLoginAt?: string;
   createdAt: string;
   updatedAt: string;
+  /** Admin user list only. */
+  accountType?: AdminAccountType;
+  /** Admin user list only: active role codes. */
+  roleCodes?: string[];
 }
+
+/** STAFF: an active non-CUSTOMER role. FORMER_STAFF: none active but one revoked. CUSTOMER: never staff. */
+export const ADMIN_ACCOUNT_TYPES = [
+  'STAFF',
+  'FORMER_STAFF',
+  'CUSTOMER',
+] as const;
+export type AdminAccountType = (typeof ADMIN_ACCOUNT_TYPES)[number];
 
 export interface ListUsersRequest {
   pagination: GrpcPaginationRequest;
   status?: string;
   query?: string;
+  accountType?: string;
 }
 
 export interface ListUsersResponse {

@@ -23,7 +23,11 @@ import {
 } from '../auth/security-audit';
 import { USER_STATUS, type UserStatus } from '../constants/iam-status';
 import { PrismaService } from '../../persistence/prisma/prisma.service';
-import { UserRepository } from '../../repositories/user.repository';
+import {
+  UserRepository,
+  userAccountTypeOf,
+  type UserAccountType,
+} from '../../repositories/user.repository';
 import { RoleRepository } from '../../repositories/role.repository';
 import { toPublicUser } from '../users/users.mapper';
 import { toPublicUserMessage } from './admin-message.mapper';
@@ -47,18 +51,31 @@ export class UserAdminService {
     limit?: number;
     status?: string;
     query?: string;
+    accountType?: string;
   }): Promise<ListUsersResponse> {
     const status = parseOptionalUserStatus(input.status);
+    const accountType = parseOptionalAccountType(input.accountType);
     const { page, limit } = normalizePagination(input);
     const { skip, take } = getPaginationOffset(page, limit);
     const { rows, total } = await this.users.findManyPaginated({
       ...(status === undefined ? {} : { status }),
       ...(input.query === undefined ? {} : { query: input.query }),
+      ...(accountType === undefined ? {} : { accountType }),
       skip,
       take,
     });
     return {
-      users: rows.map((user) => toPublicUserMessage(toPublicUser(user))),
+      users: rows.map(({ userRoles, ...user }) => ({
+        ...toPublicUserMessage(toPublicUser(user)),
+        accountType: userAccountTypeOf(userRoles),
+        roleCodes: [
+          ...new Set(
+            userRoles
+              .filter((assignment) => assignment.revokedAt === null)
+              .map((assignment) => assignment.role.code),
+          ),
+        ].sort(),
+      })),
       pagination: {
         page,
         limit,
@@ -186,6 +203,23 @@ export class UserAdminService {
       throw error;
     }
   }
+}
+
+function parseOptionalAccountType(
+  value: string | undefined,
+): UserAccountType | undefined {
+  if (value === undefined || value.trim() === '') {
+    return undefined;
+  }
+  const normalized = value.trim();
+  if (
+    normalized !== 'STAFF' &&
+    normalized !== 'FORMER_STAFF' &&
+    normalized !== 'CUSTOMER'
+  ) {
+    throw new BadRequestException('Account type is invalid');
+  }
+  return normalized;
 }
 
 function parseOptionalUserStatus(
