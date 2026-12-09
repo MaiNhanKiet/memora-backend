@@ -862,6 +862,21 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Quyết định Leader, Đợt A (trên `dev`, chưa release, kế hoạch `docs/plans/active/business-decisions-1209.md`)
+
+- **C1, staff chỉ đăng nhập bằng mật khẩu:** tài khoản có bất kỳ vai trò nhân viên nào đang hiệu lực (kể cả kiêm `CUSTOMER`) không đăng nhập hay liên kết được bằng Google. Liên kết cũ giữ nguyên nhưng không dùng được; `FORMER_STAFF` và khách dùng Google như trước.
+  - Web `GET /auth/google/callback`: redirect `FRONTEND_AUTH_FAILURE_URL?error=STAFF_GOOGLE_LOGIN_FORBIDDEN` (hoặc `STAFF_GOOGLE_LINK_FORBIDDEN` khi đang hoàn tất liên kết). Chưa cấu hình URL đó thì trả 403 JSON cùng mã.
+  - Mobile: callback redirect về app với `?error=STAFF_GOOGLE_LOGIN_FORBIDDEN`; `POST /auth/google/mobile/exchange` trả 403 cùng mã (chỉ sau khi code và PKCE đã khớp; các lỗi khác vẫn là 401 `MOBILE_LOGIN_INVALID`).
+  - `POST /auth/google/link` (bắt đầu và xác nhận khác email): 403 `STAFF_GOOGLE_LINK_FORBIDDEN`.
+- **C5, gói bảo dưỡng:** suất được giữ từ lúc Manager duyệt dùng gói tới khi claim `CLOSED` (đã dùng) hoặc được nhả (từ chối, huỷ, hoặc chuyển sang hướng không dùng gói: bảo hành, bảo dưỡng trả phí, đổi trả, hoàn tiền dịch vụ). QC trượt, cần thêm thông tin, kiểm định vẫn giữ suất.
+  - AFTER-008 `POST /admin/claims/:claimId/decision`: duyệt gói khi đã hết suất trả `409 MAINTENANCE_PLAN_QUOTA_EXHAUSTED`. Hai Manager duyệt cùng lúc thì chỉ một người thành công.
+  - AFTER-014/022 (xem trước điều kiện): không đổi tên trường, nhưng `currentPeriod.used` giờ gồm cả suất đang giữ; `limit` và độ dài kỳ lấy từ gói (không còn cố định 2 lượt / 12 tháng); không trả `currentPeriod` khi gói chưa hoạt động hoặc claim gửi ngoài thời hạn gói; `usableAtSubmission` bằng kết quả kiểm điều kiện khi duyệt.
+- **B3, B8, cài đặt vận hành:**
+  - `GET /admin/operational-settings` (quyền `DELIVERY_ASSIGN` hoặc `SYSTEM_SETTINGS_MANAGE`, `Cache-Control: private, no-store`): `[{ key, value, updatedAt, updatedByUserId? }]`, hai khoá `DELIVERY_BOOKABLE_CAPACITY_RATIO` (mặc định 0.85) và `REDELIVERY_FEE_VND` (mặc định 30000).
+  - `PATCH /admin/operational-settings/:key` (quyền mới `SYSTEM_SETTINGS_MANAGE`, chỉ ADMIN): `{ requestId, value, expectedUpdatedAt }`. Lỗi: 400 `OPERATIONAL_SETTING_INVALID_VALUE` (tỷ lệ ngoài 0.5–1.0 hoặc quá 2 chữ số thập phân; phí không nguyên hoặc ngoài 0–500000), 409 `OPERATIONAL_SETTING_CONFLICT` (sai `expectedUpdatedAt`), 409 khi dùng lại `requestId` với dữ liệu khác.
+  - Tỷ lệ mới áp cho lượt đặt sau khi đổi; lịch đã xác nhận không bị gỡ. Phí được chốt vào từng lần giao lại lúc mở. Commerce nhận mọi phí giao lại là số nguyên dương.
+- **Cần làm trên server trước khi release:** migration Operations `20261209150000_operational_settings` và migration IAM `20261209150000_iam_rbac_v1_5_system_settings` (cấp quyền cho ADMIN).
+
 ### Thay đổi hợp đồng ngày 09/12 (khuya) · Final QC cho nhẫn FP/SW (release `main@42c96a3`, kế hoạch `docs/plans/active/final-qc-fp-sw.md`)
 
 - **Phạm vi:** Final QC, REWORK, REMAKE và SCRAP nhận nhẫn NONE, FP và SW của đơn PICKUP lẫn DELIVERY. Mỗi nhẫn xét theo loại của nó. Đơn lên `READY_FOR_HANDOVER` khi mọi nhẫn hiện hành đã PASS. Phục hồi sau sự cố bàn giao giữ nguyên.
