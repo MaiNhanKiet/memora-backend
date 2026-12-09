@@ -45,6 +45,7 @@ export class FinalQcController {
   constructor(private readonly client: FinalQcGrpcClient) {}
 
   @Get('qc/queue')
+  @Header('Cache-Control', 'private, no-store')
   @ApiListFinalQcQueue()
   queue(
     @CurrentUser() user: AuthenticatedPrincipal,

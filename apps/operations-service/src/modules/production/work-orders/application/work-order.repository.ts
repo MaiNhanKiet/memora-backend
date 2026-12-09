@@ -115,6 +115,11 @@ export interface RemakePreparation extends Omit<
   'attemptId'
 > {
   sourceWorkOrderId: string;
+  /** FP/SW only: the locked SVG and the checksum bound in the package at lock time. */
+  readonly lockedLaserFile?: {
+    readonly vectorAssetKey: string;
+    readonly svgChecksum: string;
+  };
 }
 
 export interface StepWork {

@@ -13,17 +13,20 @@ import type {
   ApplyFinalQcDispositionResponse,
   CertifiedStoneDecision,
   ReplacementCertificate,
-  FinalQcQueueItem,
+  FinalQcErrorCode,
+  FinalQcLaserExecution,
   FinalQcQueueStatus,
   GetOrderFinalQcProofResponse,
   ResolveHandoverExceptionResponse,
-  ListFinalQcQueueResponse,
   FinalQcScrapEligibleMaterial,
   ProductionWriteOffItem,
   ProductionWriteOffMovement,
 } from '@app/contracts';
 import type {
   FinalQcDispositionInput,
+  FinalQcEngravingEvidence,
+  FinalQcQueueRecord,
+  FinalQcQueueRecords,
   FinalQcRepository,
   FinalQcTarget,
   RecordFinalQcInput,
@@ -35,12 +38,27 @@ import type {
   ResolveHandoverInput,
   ScrapRecovery,
 } from '../application/final-qc.repository';
+import { readStoredEngraving } from '../../work-orders/infrastructure/work-order-snapshots';
 
 import {
   activeHandoverRecovery,
   HANDOVER_DAMAGE_EXCEPTION,
   readHandoverRecoveryPayload,
 } from '../../../fulfillment/handover/infrastructure/handover-recovery-events';
+
+/** F2: an engraving defect is fixed by REMAKE (new blank, same locked artwork), never REWORK. */
+const ENGRAVING_REMAKE_ONLY: FinalQcErrorCode =
+  'FINAL_QC_ENGRAVING_REMAKE_ONLY';
+
+function jsonObject(value: unknown): value is Prisma.JsonObject {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined;
+}
 
 interface Candidate {
   order_id: string;
@@ -316,7 +334,7 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     page: number,
     limit: number,
     status: FinalQcQueueStatus,
-  ): Promise<ListFinalQcQueueResponse> {
+  ): Promise<FinalQcQueueRecords> {
     if (status === 'REMAKE_IN_PROGRESS')
       return this.queueRemakes(orderId, page, limit);
     if (status === 'SCRAP_PENDING' || status === 'SCRAPPED')
@@ -352,14 +370,15 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
                 rows.flatMap((row) => row.work_order_path ?? []),
               )
             : [];
+        const roots = rows.flatMap(
+          (row) => row.work_order_path?.slice(0, 1) ?? [],
+        );
         const scrapMaterials =
           status === 'AWAITING_DISPOSITION'
-            ? await this.scrapMaterials(
-                tx,
-                rows.flatMap((row) => row.work_order_path?.slice(0, 1) ?? []),
-              )
+            ? await this.scrapMaterials(tx, roots)
             : undefined;
-        const items = rows.map((row): FinalQcQueueItem => {
+        const evidence = await this.engravingEvidence(tx, roots);
+        const items = rows.map((row): FinalQcQueueRecord => {
           if (!row.attempt_id || !row.work_order_id)
             throw new ConflictException('Invalid Final QC queue entry');
           const item = {
@@ -368,6 +387,7 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
             ringItemVersionId: row.ring_item_version_id,
             attemptId: row.attempt_id,
             workOrderId: row.work_order_id,
+            ...evidence.get(row.work_order_path?.[0] ?? ''),
           };
           if (status === 'AWAITING_QC') return item;
           return {
@@ -410,7 +430,7 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     page: number,
     limit: number,
     status: 'SCRAP_PENDING' | 'SCRAPPED',
-  ): Promise<ListFinalQcQueueResponse> {
+  ): Promise<FinalQcQueueRecords> {
     const complete = status === 'SCRAPPED';
     const eligible = complete
       ? Prisma.sql`
@@ -509,7 +529,7 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
       roots.map((root) => root.id),
     );
     return {
-      items: rows.map((row): FinalQcQueueItem => {
+      items: rows.map((row): FinalQcQueueRecord => {
         const scrapDecision = this.scrapDecision(row);
         const recovery = row.recovery_note
           ? readRecovery(row.recovery_note)
@@ -565,7 +585,7 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     orderId: string | undefined,
     page: number,
     limit: number,
-  ): Promise<ListFinalQcQueueResponse> {
+  ): Promise<FinalQcQueueRecords> {
     const eligible = Prisma.sql`
       SELECT
         candidate.order_id AS "orderId", candidate.ring_item_id AS "ringItemId",
@@ -600,7 +620,7 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     const [rows, counts] = await this.prisma.$transaction(
       [
         this.prisma.$queryRaw<
-          (Omit<FinalQcQueueItem, 'newWorkOrderId' | 'workOrderStatus'> & {
+          (Omit<FinalQcQueueRecord, 'newWorkOrderId' | 'workOrderStatus'> & {
             newWorkOrderId: string | null;
             workOrderStatus: string | null;
           })[]
@@ -634,6 +654,123 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     });
     if (!attempt) throw new NotFoundException('Production attempt not found');
     return this.getTarget(await this.getCandidate(this.prisma, attemptId));
+  }
+
+  async findEngravingSource(target: FinalQcTarget) {
+    const packages = await this.prisma.production_packages.findMany({
+      where: {
+        ring_item_id: target.ringItemId,
+        ring_item_version_id: target.ringItemVersionId,
+        status: 'CURRENT',
+        design_locks: {
+          order_id: target.orderId,
+          final_confirmation_id: target.finalConfirmationId,
+          status: 'ACTIVE',
+        },
+      },
+      select: {
+        laser_svg_asset_key: true,
+        placement_snapshot_json: true,
+        mapping_version: true,
+      },
+      take: 2,
+    });
+    if (packages.length !== 1)
+      throw new ConflictException('No current locked Work Order for Final QC');
+    const source = readStoredEngraving(packages[0])?.sourceType;
+    return source === 'FINGERPRINT' || source === 'SOUNDWAVE'
+      ? source
+      : undefined;
+  }
+
+  async findEngravingEvidence(
+    attemptId: string,
+  ): Promise<FinalQcEngravingEvidence> {
+    const roots = await this.prisma.work_orders.findMany({
+      where: {
+        production_attempt_id: attemptId,
+        claim_id: null,
+        work_order_no: { not: { startsWith: REWORK_NUMBER_PREFIX } },
+      },
+      select: { id: true },
+      take: 2,
+    });
+    if (roots.length !== 1) return {};
+    return (
+      (await this.engravingEvidence(this.prisma, [roots[0].id])).get(
+        roots[0].id,
+      ) ?? {}
+    );
+  }
+
+  /** Per primary Work Order: the locked FP/SW artwork and the laser run of its LASER_ENGRAVE step. */
+  private async engravingEvidence(
+    tx: Prisma.TransactionClient,
+    workOrderIds: string[],
+  ) {
+    const evidence = new Map<string, FinalQcEngravingEvidence>();
+    if (!workOrderIds.length) return evidence;
+    const works = await tx.work_orders.findMany({
+      where: { id: { in: workOrderIds }, claim_id: null },
+      select: {
+        id: true,
+        production_packages: {
+          select: {
+            laser_svg_asset_key: true,
+            placement_snapshot_json: true,
+            mapping_version: true,
+          },
+        },
+        work_order_steps: {
+          where: { step_code: 'LASER_ENGRAVE', status: 'COMPLETED' },
+          select: { id: true, step_data_json: true },
+        },
+      },
+    });
+    const runIds = works.flatMap(({ work_order_steps }) =>
+      work_order_steps.flatMap(({ step_data_json: data }) =>
+        jsonObject(data) && typeof data.laserExecutionId === 'string'
+          ? [data.laserExecutionId]
+          : [],
+      ),
+    );
+    const runs = runIds.length
+      ? await tx.laser_executions.findMany({
+          where: { id: { in: runIds }, result: 'SUCCESS' },
+        })
+      : [];
+    for (const work of works) {
+      const engraving = readStoredEngraving(work.production_packages);
+      if (!engraving) continue;
+      const snapshot = work.production_packages?.placement_snapshot_json;
+      const laser =
+        jsonObject(snapshot) && jsonObject(snapshot.laser)
+          ? snapshot.laser
+          : undefined;
+      const run = runs.find((row) =>
+        work.work_order_steps.some(
+          (step) =>
+            step.id === row.work_order_step_id &&
+            jsonObject(step.step_data_json) &&
+            step.step_data_json.laserExecutionId === row.id,
+        ),
+      );
+      const laserExecution: FinalQcLaserExecution | undefined = run && {
+        executionId: run.id,
+        result: run.result,
+        executedAt: (run.completed_at ?? run.started_at).toISOString(),
+        measuredDepthMm: run.measured_depth_mm?.toNumber(),
+        depthMeasurementMethod: run.depth_measurement_method ?? undefined,
+        expectedDepthMm: finiteNumber(laser?.expectedDepthMm),
+        depthToleranceMm: finiteNumber(laser?.depthToleranceMm),
+        machineCode: run.machine_code ?? undefined,
+      };
+      evidence.set(work.id, {
+        engraving,
+        ...(laserExecution && { laserExecution }),
+      });
+    }
+    return evidence;
   }
 
   async findDispositionTarget(qcResultId: string): Promise<FinalQcTarget> {
@@ -1298,6 +1435,10 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
           size: checklist.size === true,
           finishing: checklist.finishing === true,
           safety: checklist.safety === true,
+          // Only FP/SW rings record it; NONE rings leave it out.
+          ...(typeof checklist.engraving === 'boolean' && {
+            engraving: checklist.engraving,
+          }),
         },
         notes: row.notes ?? undefined,
         inspectedAt: row.inspected_at.toISOString(),
@@ -1684,6 +1825,15 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
         candidate.qc_disposition !== null
       )
         throw new ConflictException('Final QC is no longer open for rework');
+      const failed = await tx.qc_results.findUniqueOrThrow({
+        where: { id: input.qcResultId },
+        select: { checklist_json: true },
+      });
+      if (
+        jsonObject(failed.checklist_json) &&
+        failed.checklist_json.engraving === false
+      )
+        throw new ConflictException(ENGRAVING_REMAKE_ONLY);
 
       const eligible = await this.eligibleSteps(
         tx,

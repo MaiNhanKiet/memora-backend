@@ -46,7 +46,7 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | Hỗ trợ chung | 19 | 19 | 0 | 0 |
 | Route bổ sung chưa có mã API | 57 | 57 | 0 | 0 |
 
-Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@84235d6` (trừ MF03 dòng 45, AR target, mới có trên `dev`); chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Không còn dòng ❌; dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
+Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@84235d6` (MF03 dòng 45, AR target, đã release `main@c83291d` nhưng chờ bật công tắc); chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Không còn dòng ❌; dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
 
 ## Quyết định đã chốt với FE (04/12/2026)
 
@@ -397,9 +397,9 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 50 | **PRODU-022**<br>GET `/admin/production/qc/queue` | Hàng đợi QC cuối | MANAGER<br>`FINAL_QC` | **Đọc:** production.production_attempts, production.qc_results, production.work_orders, production.production_packages, production.production_exceptions, production.design_locks, production.design_lock_items, production.work_order_steps | Operations | — | ✅ dev |
-| 51 | **PRODU-023**<br>POST `/admin/production/attempts`<br>`/:attemptId/qc` | Ghi kết quả QC cuối (không sửa được) | MANAGER<br>`FINAL_QC` | **Ghi:** production.production_attempts, production.qc_results<br>**Đọc:** production.work_order_assignments, production.work_order_steps | Operations | → Commerce `MarkOrderReadyForHandover` (Commerce kiểm tra lại qua Operations `GetOrderFinalQcProof`) | ✅ dev |
-| 52 | **PRODU-024**<br>POST `/admin/production/qc/:qcResultId`<br>`/disposition` | Quyết định sửa, làm lại hoặc huỷ sau QC trượt | MANAGER<br>`PRODUCTION_DISPOSITION` | **Ghi:** production.qc_results, production.production_attempts, production.production_exceptions, production.work_orders<br>**Đọc:** production.work_order_steps, production.production_packages | Operations | → Commerce `WriteOffProductionMaterials` | ✅ dev |
+| 50 | **PRODU-022**<br>GET `/admin/production/qc/queue` | Hàng đợi QC cuối. Nhẫn FP/SW kèm `engraving` (artwork đã khoá, URL ký) và `laserExecution` | MANAGER<br>`FINAL_QC` | **Đọc:** production.production_attempts, production.qc_results, production.work_orders, production.production_packages, production.production_exceptions, production.design_locks, production.design_lock_items, production.work_order_steps, production.laser_executions | Operations | — | ✅ dev |
+| 51 | **PRODU-023**<br>POST `/admin/production/attempts`<br>`/:attemptId/qc` | Ghi kết quả QC cuối (không sửa được). Checklist theo từng nhẫn: FP/SW bắt buộc `engraving`, NONE không gửi | MANAGER<br>`FINAL_QC` | **Ghi:** production.production_attempts, production.qc_results<br>**Đọc:** production.work_order_assignments, production.work_order_steps | Operations | → Commerce `MarkOrderReadyForHandover` (Commerce kiểm tra lại qua Operations `GetOrderFinalQcProof`) | ✅ dev |
+| 52 | **PRODU-024**<br>POST `/admin/production/qc/:qcResultId`<br>`/disposition` | Quyết định sửa, làm lại hoặc huỷ sau QC trượt. Lỗi khắc chỉ REMAKE (khắc lại từ artwork đã khoá) | MANAGER<br>`PRODUCTION_DISPOSITION` | **Ghi:** production.qc_results, production.production_attempts, production.production_exceptions, production.work_orders<br>**Đọc:** production.work_order_steps, production.production_packages | Operations | → Commerce `WriteOffProductionMaterials` | ✅ dev |
 
 ## MF03 · Thanh toán cuối và bàn giao (WF-03)
 
@@ -497,7 +497,7 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | 42 | **MEMOR-012**<br>DELETE `/memory/cards/:cardId/grants`<br>`/:grantId` | Thu hồi quyền truy cập | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** memory.access_grants<br>**Đọc:** memory.memory_cards | Experience | — | ✅ dev |
 | 43 | **MEMOR-013**<br>POST `/memory/invitations/redeem` | Người được mời đổi token lấy phiên xem | Public (không cần đăng nhập) | **Ghi:** memory.access_grants | Experience | — | ✅ dev |
 | 44 | **MEMOR-014**<br>GET `/memory/access/:accessSessionId` | Xem nội dung ký ức qua phiên xem | Public (không cần đăng nhập) | **Ghi:** memory.access_grants, memory.memory_cards<br>**Đọc:** memory.memory_contents | Experience | Trang ký ức (FP) hoặc WebAR (SW) | ✅ dev |
-| 45 | Ảnh nhận diện AR của nhẫn (`ar_target_asset_key`, MF03-BR36): Operations tạo `target.png` và `target.json` khi lập Work Order (worker 1.1.0 `ar/target`), ghi key vào thẻ qua `SetCardArTarget`. MEMOR-005 (chi tiết thẻ) và MEMOR-014 trả `arTarget { imageUrl, manifestUrl, expiresAt }` (URL ký 900 giây) | _(nội bộ; đọc qua MEMOR-005, MEMOR-014)_ | — | **Ghi:** memory.memory_cards | Experience, Operations | → Python worker `ar/target`; Experience → Operations `ArTargetService` | ✅ dev (chưa release; cần worker 1.1.0 và `OPERATIONS_AR_TARGET_ENABLED`) |
+| 45 | Ảnh nhận diện AR của nhẫn (`ar_target_asset_key`, MF03-BR36): Operations tạo `target.png` và `target.json` khi lập Work Order (worker 1.1.0 `ar/target`), ghi key vào thẻ qua `SetCardArTarget`. MEMOR-005 (chi tiết thẻ) và MEMOR-014 trả `arTarget { imageUrl, manifestUrl, expiresAt }` (URL ký 900 giây) | _(nội bộ; đọc qua MEMOR-005, MEMOR-014)_ | — | **Ghi:** memory.memory_cards | Experience, Operations | → Python worker `ar/target`; Experience → Operations `ArTargetService` | ✅ dev (release `main@c83291d`; cần worker 1.1.0 và bật `OPERATIONS_AR_TARGET_ENABLED`) |
 | 46 | **PLATF-011**<br>POST `/shares` | Tạo link chia sẻ xem trước 3D | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** platform.share_links | Experience | — | ✅ dev |
 | 47 | **PLATF-010**<br>GET `/shares/:shareToken` | Xem bản 3D công khai qua link chia sẻ | Public (không cần đăng nhập) | **Ghi:** platform.share_links | Experience | — | ✅ dev |
 | 48 | DELETE `/shares/:shareLinkId` | Thu hồi link chia sẻ 3D | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** platform.share_links | Experience | — | ✅ dev |
@@ -665,7 +665,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 | R16 | POST `/admin/payments/:refundTransactionId/settlement-evidence` | Staff ghi chứng từ hoàn tiền | `ORDER_MANAGE_OPERATIONS` | 3.10, 4.12 | ✅ dev |
 | R17 | POST `/admin/payments/:refundTransactionId/confirm-settlement` | Người khác người ghi xác nhận hoàn tiền | `ORDER_MANAGE_OPERATIONS` | 3.10, 4.12 | ✅ dev |
 | NR06b | GET `/admin/payments/:transactionId/refund-limit?claimId=…` | Đọc trần hoàn hiện tại theo biên nhận trả nhẫn của Claim | `ORDER_MANAGE_OPERATIONS` | MF04-BR19 | ✅ dev (release 08/12) |
-| R18 | GET `/admin/production/attempts/:attemptId/qc` | Lịch sử Final QC và bằng chứng theo attempt | `FINAL_QC` | 1.13 | ✅ dev |
+| R18 | GET `/admin/production/attempts/:attemptId/qc` | Lịch sử Final QC và bằng chứng theo attempt; nhẫn FP/SW kèm `engraving` và `laserExecution` | `FINAL_QC` | 1.13 | ✅ dev |
 | R19 | POST `/admin/production/attempts/:attemptId/qc/evidence/uploads` | Ký URL tải 1–5 ảnh bằng chứng Final QC | `FINAL_QC` | 1.13 | ✅ dev |
 | R20 | POST `/admin/claims/:claimId/service-quotes` | Phát hành hoặc sửa báo giá dịch vụ cho Claim | `CLAIM_SERVICE_QUOTE_MANAGE` (STORE_STAFF, MANAGER) | 4.7 | ✅ dev |
 | R21 | POST `/claims/:claimId/quotes/:quoteId/decline` | Khách từ chối báo giá dịch vụ (nhận guest) | chủ Claim | 4.7 | ✅ dev |
@@ -862,7 +862,25 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
-### Thay đổi ngày 09/12 (đêm) · `BE_HANDOFF_LATEST` (trên `dev`, chưa release)
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Final QC cho nhẫn FP/SW (trên `dev`, chưa release, kế hoạch `docs/plans/active/final-qc-fp-sw.md`)
+
+- **Phạm vi:** Final QC, REWORK, REMAKE và SCRAP nhận nhẫn NONE, FP và SW của đơn PICKUP lẫn DELIVERY. Mỗi nhẫn xét theo loại của nó. Đơn lên `READY_FOR_HANDOVER` khi mọi nhẫn hiện hành đã PASS. Phục hồi sau sự cố bàn giao giữ nguyên.
+- **PRODU-023 `POST /admin/production/attempts/:attemptId/qc`:** thêm `checklist.engraving` (boolean).
+  - Nhẫn FP/SW bắt buộc gửi; thiếu thì `400 FINAL_QC_ENGRAVING_REQUIRED`.
+  - Nhẫn NONE và QC claim không được gửi; gửi thì `400 FINAL_QC_ENGRAVING_NOT_APPLICABLE`.
+  - PASS khi mọi mục áp dụng là `true`, không cần ảnh. FAIL vẫn cần ghi chú và 1–5 ảnh.
+- **PRODU-022 `GET /admin/production/qc/queue` và R18 `GET /admin/production/attempts/:attemptId/qc`:** nhẫn FP/SW trả thêm:
+  - `engraving`: artwork đã khoá, cùng dạng `engraving` của chi tiết Work Order (`sourceType`, `placement`, `placementHash`, `mappingVersion`, `svgUrl` ký 300 giây). Không cache, không log URL.
+  - `laserExecution`: `executionId`, `result`, `executedAt`, `measuredDepthMm`, `depthMeasurementMethod`, `expectedDepthMm`, `depthToleranceMm`, `machineCode`. Chỉ có khi bước khắc của lần làm hiện tại đã thành công.
+  - Trong hàng đợi, hai trường này có ở `AWAITING_QC`, `AWAITING_DISPOSITION` và `REWORK_IN_PROGRESS`.
+- **PRODU-024 `POST /admin/production/qc/:qcResultId/disposition`:**
+  - Lần FAIL có `checklist.engraving = false` chỉ sửa được bằng REMAKE; chọn REWORK trả `409 FINAL_QC_ENGRAVING_REMAKE_ONLY`. REWORK vẫn không mở lại bước khắc.
+  - REMAKE nhẫn FP/SW tạo Work Order mới có `LASER_ENGRAVE` từ đúng package đã khoá. BE kiểm lại checksum SVG và cấu hình laser; trả `409` nếu file khác, hoặc laser profile đã bị sửa hay hết hiệu lực từ lúc Lock (giống bước khắc lần đầu). Bước khắc mới cần uỷ quyền laser mới. Sau REMAKE, AR target được tạo lại.
+  - SCRAP ghi xuất huỷ phôi và đá. Dữ liệu vân tay, sóng âm và artwork đã khoá giữ nguyên để làm mới.
+- Proto chỉ thêm trường, không có migration.
+- **Chưa làm:** QC claim chưa kiểm phần khắc. Chưa chạy E2E với DB.
+
+### Thay đổi ngày 09/12 (đêm) · `BE_HANDOFF_LATEST` (release `main@c83291d`)
 
 - **IAM-01, `GET /admin/users`:**
   - Thêm query `accountType`, lọc trước khi đếm tổng và phân trang, kết hợp được với `status` và `q`. Ba giá trị:
@@ -872,7 +890,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
   - Mỗi dòng trả thêm `accountType` và `roleCodes[]` (các vai trò đang có hiệu lực, đã sắp xếp).
 - **MF02-Q3, R56 (xem trước Final Quote):** sửa lỗi tên đá và số chứng thư bị lấy nhầm từ nhẫn khác khi hai nhẫn cùng mẫu dùng chung slot. Giờ BE tra theo cả nhẫn lẫn slot.
 
-### Thay đổi ngày 09/12 (đêm) · Chấm khả năng quét AR và AR target (trên `dev`, chưa release, kế hoạch `docs/plans/active/personalization-ar-scannability.md`)
+### Thay đổi ngày 09/12 (đêm) · Chấm khả năng quét AR và AR target (release `main@c83291d`, công tắc còn tắt, kế hoạch `docs/plans/active/personalization-ar-scannability.md`)
 
 - **Bật tắt:** chỉ chạy khi bật `OPERATIONS_AR_CHECK_ENABLED` và `OPERATIONS_AR_TARGET_ENABLED` (mặc định tắt), sau khi đã deploy worker Python 1.1.0. Khi tắt, mọi response giữ nguyên như cũ.
 - **Placement của khách** (đọc và lưu thiết kế vân tay, sóng âm):
@@ -1203,6 +1221,13 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 
 ## Còn thiếu hoặc chờ nghiệm thu (09/12, sau release `main@84235d6`)
 
+**Lỗi luồng chính đang sửa (09/12):**
+
+- **Đơn có nhẫn FP/SW không ghi được Final QC: đã sửa trên `dev`, chưa release.** Operations `getLockedOrder` chỉ nhận đơn All-NONE, nên đơn FP/SW không lên `READY_FOR_HANDOVER` và không bàn giao được. Bước nhận tại Store và hoàn tất đơn đã mở cho FP/SW từ ngày 05–06/12, nhưng bỏ sót Final QC.
+  - Bản sửa: mục kiểm `engraving`; lỗi khắc chỉ làm mới, khắc lại từ artwork đã khoá; cho phép huỷ nhẫn FP/SW; mở đường FAIL cho cả đơn giao hàng; đơn có cả nhẫn NONE lẫn FP/SW thì xét từng nhẫn. Hợp đồng: mục "Final QC cho nhẫn FP/SW" ở phần thay đổi ngày 09/12 (khuya).
+  - Kế hoạch: `docs/plans/active/final-qc-fp-sw.md`.
+  - Còn lại: QC claim chưa kiểm khắc; chưa chạy E2E với DB.
+
 **Chưa có API** (các dòng ❌ trong bảng theo bước):
 
 - Không còn. MF03-BR36 (ảnh nhận diện AR) đã có trên `dev` ngày 09/12: BE tự sinh ảnh từ artwork đã khoá của nhẫn bằng worker 1.1.0. Kế hoạch ở `docs/plans/active/personalization-ar-scannability.md`; chưa release và chưa bật.
@@ -1268,6 +1293,15 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - **Bộ sưu tập Nocturne, Lumière** (R48, R49): chờ Product gán biến thể qua `PATCH /admin/catalog/variants/:variantId`.
 - **Dữ liệu nghiệm thu Customer Mobile**: kế hoạch ở `docs/plans/active/mobile-acceptance-fixtures.md`, tạo ngay trước buổi nghiệm thu.
 - **Dữ liệu sản xuất** (PRODU): chưa có laser profile, route, kỹ năng thợ trên server; Manager nhập qua các API PRODU trước khi lập lệnh.
+- **Dữ liệu mẫu cho FE** (09/12, `server-scripts/fe-display-seed/`, có `rollback.sql`):
+  - Sản xuất: 12 laser profile `SEED_*`, 10 tuyến `SEED_STD`/`SEED_ENGRAVE`, 6 kỹ năng thợ.
+  - Catalog: Aurelia có đá tương thích; thêm giá `PLAN_POLISHING_3Y`; gán bộ sưu tập Nocturne và Lumière.
+  - Đơn mẫu: 5 đơn của khách `c***@memora.vn`, gồm A (đang sản xuất), E (chờ QC), B (chờ nhận tại Store), C (chuyến giao hôm nay), D (đã bàn giao, thẻ Memory ACTIVE, có claim).
+  - Lưu ý:
+    - File ảnh và PDF của dữ liệu mẫu không có trên storage.
+    - Không chọn tuyến, profile hay kỹ năng `SEED_` khi lập lệnh cho đơn thật.
+    - Phải xoá dữ liệu mẫu trước khi nhận khách thật.
+- **Chủ đơn cũ đã sửa** (09/12, `server-scripts/owner-identity-fix/`): 79 dòng của 28 đơn cũ đang lưu user id được đổi sang customer identity id, nên khách thấy lại đơn của mình. Lỗi này có từ trước commit `41ea5d9`.
 - **Tồn kho**: server đang dùng lô mẫu `[SEED-SAMPLE]` (20 phôi mỗi biến thể, 100 viên mỗi tùy chọn đá thiếu); cần thay bằng số thật. Từ `main@7054628` thiếu lô thì đơn không được Lock, nên số tồn phải đúng trước khi nhận đơn thật. Script rollback ở `server-scripts/stock-seed/`.
 - **Đá và gói trên catalog** (FE CAT-DATA-01): Aurelia chưa gán đá tương thích; `POLISHING_3Y` của Bar / Yellow Gold 18K chưa có giá.
 - **Email Manager**: `operations.env` trên server đã có dòng `OPERATIONS_PICKUP_MANAGER_EMAIL=` (09/12) nhưng còn trống. Khi trống, email case đơn không đến nhận ngày 30 và email chuyển cấp SLA cho Manager không được gửi. Cần điền hộp thư Manager.
