@@ -445,6 +445,29 @@ message ProductionWorkOrder {
   optional ProductionEngraving engraving = 21;
   optional string active_assignment_id = 22;
   optional string claim_id = 23;
+  optional string work_order_no = 24;
+  // Commerce order number (production context); absent when Commerce does not answer.
+  optional string order_no = 25;
+  // Catalog names of the locked template variant (Commerce production context); best effort.
+  optional string template_name = 26;
+  optional string material_name = 27;
+  // NONE | FINGERPRINT | SOUNDWAVE from the locked Production Package snapshot.
+  optional string personalization_package = 28;
+  // SALES | REWORK | REMAKE | CLAIM
+  optional string work_type = 29;
+  // Approved claim service code (for example RE_ENGRAVING, RESIZE) when work_type is CLAIM.
+  optional string claim_service_code = 30;
+  // First step that is not COMPLETED, by sequence; absent when every step is done.
+  optional ProductionWorkStep current_step = 31;
+  optional ProductionWorkProgress progress = 32;
+  // The signed-in jeweler's current assignment (assigned list and detail only).
+  optional string assignment_id = 33;
+  optional string assigned_at = 34;
+}
+
+message ProductionWorkProgress {
+  optional int32 completed = 1;
+  optional int32 total = 2;
 }
 
 message ProductionEngraving {

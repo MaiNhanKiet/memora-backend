@@ -9,6 +9,7 @@ import {
   ValidateNested,
   IsNumber,
   IsOptional,
+  IsPositive,
   IsString,
   MaxLength,
   IsUUID,
@@ -56,12 +57,14 @@ export class UpdateCurrentRingItemVersionBodyDto {
   expectedRevision?: string;
 
   @ApiPropertyOptional({
-    description: 'Updated target size in scale',
+    description:
+      'Updated target size in scale (DRAFT version only). Must be greater than 0: 0 or a negative value returns 400.',
     example: 14.5,
   })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
+  @IsPositive()
   targetSize?: number;
 
   @ApiPropertyOptional({
@@ -73,7 +76,8 @@ export class UpdateCurrentRingItemVersionBodyDto {
   changeReason?: string;
 
   @ApiPropertyOptional({
-    description: 'Whether digital memory feature is enabled',
+    description:
+      'Digital Memory on/off; false is applied (turns it off). Sent alone (no targetSize, changeReason or gemstoneSelections) it may change on a FINGERPRINT/SOUNDWAVE ring in any version status until the Final Confirmation, without a new version, without using the edit quota and without changing the price (409 MEMORY_CHANGE_LOCKED afterwards). NONE rings cannot enable it (400).',
     example: true,
   })
   @IsOptional()
@@ -199,43 +203,97 @@ export class RingItemVersionGemstoneDto {
   slotNumber!: number;
 
   @ApiProperty({ format: 'uuid' })
+  gemstoneSlotId!: string;
+
+  @ApiProperty({ format: 'uuid' })
   gemstoneOptionId!: string;
 
+  @ApiProperty({ example: 'DIAMOND' })
+  gemstoneType!: string;
+
   @ApiProperty({ example: 'Round Diamond 3.0 mm' })
-  optionName!: string;
+  gemstoneName!: string;
+
+  @ApiProperty({ example: 'ROUND' })
+  shape!: string;
+
+  @ApiProperty({ example: 0.1 })
+  caratWeight!: number;
+
+  @ApiProperty({ example: 'D' })
+  color!: string;
+
+  @ApiProperty({ example: 'VS1' })
+  clarity!: string;
 
   @ApiPropertyOptional({ format: 'uuid' })
   certifiedGemstoneId?: string;
 
   @ApiPropertyOptional({ example: 'GIA-2141438171' })
   certificateNumber?: string;
+
+  @ApiProperty({
+    example: 'Round Diamond 3.0 mm',
+    description: 'Same value as gemstoneName',
+  })
+  optionName!: string;
 }
 
+/** One version of ORDER-008. Field names are the gRPC wire names. */
 export class RingItemVersionSummaryDto {
-  @ApiProperty({ description: 'Version UUID' })
-  versionId!: string;
+  @ApiProperty({ format: 'uuid', description: 'Version UUID' })
+  id!: string;
 
-  @ApiProperty({ description: 'Ring Item UUID' })
-  ringItemId!: string;
+  @ApiProperty({ description: 'Version number (1-based)', example: 1 })
+  versionNo!: number;
 
-  @ApiProperty({ description: 'Version number (1-based)' })
-  versionNumber!: number;
+  @ApiProperty({ example: 'MANAGER_APPROVED' })
+  status!: string;
 
-  @ApiProperty({ description: 'Whether this is the current active version' })
+  @ApiProperty({
+    description:
+      "True for the ring item's current version, false for the others (always present)",
+  })
   isCurrent!: boolean;
 
-  @ApiProperty({ description: 'Target ring size' })
+  @ApiProperty({ description: 'Target ring size', example: 14.5 })
   targetSize!: number;
+
+  @ApiProperty({ enum: ['NONE', 'FINGERPRINT', 'SOUNDWAVE'] })
+  personalizationPackage!: string;
+
+  @ApiProperty({
+    description: 'Digital Memory flag of this version (always present)',
+  })
+  memoryEnabled!: boolean;
 
   @ApiPropertyOptional({ description: 'Reason for change' })
   changeReason?: string;
+
+  @ApiProperty({ format: 'uuid' })
+  templateVariantId!: string;
+
+  @ApiProperty()
+  templateCode!: string;
+
+  @ApiProperty()
+  templateName!: string;
+
+  @ApiProperty()
+  materialName!: string;
+
+  @ApiProperty({
+    type: [RingItemVersionGemstoneDto],
+    description: 'Stones of this version by slot',
+  })
+  gemstones!: RingItemVersionGemstoneDto[];
 
   @ApiProperty({ description: 'Creation ISO timestamp' })
   createdAt!: string;
 
   @ApiProperty({
     description:
-      'Content revision (hash of target size, memory flag, change reason). Send it back as expectedRevision on PATCH versions/current.',
+      'Content revision (hash of target size, memory flag, change reason and stones). Send it back as expectedRevision on PATCH versions/current.',
   })
   revision!: string;
 
@@ -254,18 +312,17 @@ export class RingItemVersionSummaryDto {
 
   @ApiPropertyOptional({ format: 'uuid' })
   parentVersionId?: string;
-
-  @ApiProperty({
-    type: [RingItemVersionGemstoneDto],
-    description:
-      'Stones of this version by slot. The response carries more per-stone fields (type, shape, carat weight, color, clarity, gemstoneSlotId).',
-  })
-  gemstones!: RingItemVersionGemstoneDto[];
 }
 
 export class ListRingItemVersionsResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
   @ApiProperty({
-    description: 'List of historical versions',
+    description: 'Version history, oldest first',
     type: [RingItemVersionSummaryDto],
   })
   versions!: RingItemVersionSummaryDto[];
@@ -277,21 +334,35 @@ export class ListRingItemVersionsResponseDto {
   designEdit?: RingItemDesignEditStateDto;
 }
 
+/** ORDER-009 response. Field names are the gRPC wire names. */
 export class UpdateCurrentRingItemVersionResponseDto {
-  @ApiProperty({ description: 'Order UUID' })
-  orderId!: string;
-
-  @ApiProperty({ description: 'Ring Item UUID' })
+  @ApiProperty({ format: 'uuid', description: 'Ring Item UUID' })
   ringItemId!: string;
 
-  @ApiProperty({ description: 'New Version UUID' })
-  newVersionId!: string;
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'The current version that was updated (no new version is created)',
+  })
+  versionId!: string;
 
-  @ApiProperty({ description: 'New version number' })
-  versionNumber!: number;
+  @ApiProperty({ description: 'Version number', example: 1 })
+  versionNo!: number;
 
-  @ApiProperty({ description: 'Updated target size' })
+  @ApiProperty({ example: 'DRAFT' })
+  status!: string;
+
+  @ApiProperty({ description: 'Target size after the update', example: 14.5 })
   targetSize!: number;
+
+  @ApiPropertyOptional({ description: 'Reason for change' })
+  changeReason?: string;
+
+  @ApiProperty({
+    description:
+      'ISO timestamp. ring_item_versions has no updated_at column: this is the creation time of the version.',
+  })
+  updatedAt!: string;
 
   @ApiProperty({
     description: 'Content revision after this update',

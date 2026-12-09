@@ -1,6 +1,7 @@
 import type {
   AnnounceDeliveryTripRequest,
   AnnounceDeliveryTripResponse,
+  AnnounceShipperDeliveryChangeRequest,
   EnqueueNotificationRequest,
   EnqueueNotificationResponse,
   NotificationDeliveryStatus,
@@ -12,6 +13,9 @@ export const PICKUP_NOTIFICATION_DELIVERY = Symbol(
 export interface PickupNotificationDelivery {
   announceTrip(
     request: AnnounceDeliveryTripRequest,
+  ): Promise<AnnounceDeliveryTripResponse>;
+  announceShipperChange(
+    request: AnnounceShipperDeliveryChangeRequest,
   ): Promise<AnnounceDeliveryTripResponse>;
   readonly configured: boolean;
   enqueue(

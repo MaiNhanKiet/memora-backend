@@ -5,6 +5,7 @@ import type {
   DeliveryManifestStop,
   DeliveryTripSummary,
   IncidentResolutionPreview,
+  OwnDeliveryDashboard,
   RecordDeliveryCustodyRequest,
 } from '@app/contracts';
 import type { DeliveryPoint } from '../../appointments/application/delivery-feasibility.port';
@@ -37,6 +38,14 @@ export interface DispatchManifestRecord {
   }[];
 }
 
+export interface ShipperDashboardQuery {
+  readonly from: Date;
+  readonly to: Date;
+  readonly shipperId: string;
+  /** Same filter as listAssigned: ASSIGNED deliveries only. */
+  readonly assignedOnly: boolean;
+}
+
 export interface DeliveryTripRepository {
   /** Throws NotFoundException for an unknown trip. */
   getDispatchManifest(tripId: string): Promise<DispatchManifestRecord>;
@@ -51,6 +60,10 @@ export interface DeliveryTripRepository {
     to: Date,
     shipperId?: string,
   ): Promise<DeliveryTripSummary[]>;
+  /** The shipper's trips (no DRAFT) and open deliveries read in one snapshot. */
+  getShipperDashboard(
+    input: ShipperDashboardQuery,
+  ): Promise<OwnDeliveryDashboard>;
   setDraft(input: DraftDeliveryTrip): Promise<DeliveryTripSummary>;
   setManifest(input: SetDraftTripManifest): Promise<DeliveryTripSummary>;
   getPublicationContext(

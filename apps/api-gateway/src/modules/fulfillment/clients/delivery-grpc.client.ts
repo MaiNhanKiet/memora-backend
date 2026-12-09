@@ -17,9 +17,9 @@ import {
   type CreateDeliveryRequest,
   type DeliveryServiceClient,
   type DeliveryTripServiceClient,
-  type ListAssignedDeliveriesRequest,
   type ListDeliveriesRequest,
   type ListDeliveryTripsRequest,
+  type GetOwnDeliveryDashboardRequest,
   type GetDeliveryDispatchManifestRequest,
   type ActOnOwnDeliveryTripRequest,
   type ActOnManagedDeliveryTripRequest,
@@ -88,12 +88,6 @@ export class DeliveryGrpcClient
     );
   }
 
-  listAssigned(request: ListAssignedDeliveriesRequest) {
-    return this.unary((metadata) =>
-      this.service.listAssignedDeliveries(request, metadata),
-    );
-  }
-
   getDispatchManifest(request: GetDeliveryDispatchManifestRequest) {
     return this.unary((metadata) =>
       this.trips.getDeliveryDispatchManifest(request, metadata),
@@ -106,9 +100,9 @@ export class DeliveryGrpcClient
     );
   }
 
-  listOwnTrips(request: ListDeliveryTripsRequest) {
+  getOwnDashboard(request: GetOwnDeliveryDashboardRequest) {
     return this.unary((metadata) =>
-      this.trips.listOwnDeliveryTrips(request, metadata),
+      this.trips.getOwnDeliveryDashboard(request, metadata),
     );
   }
 

@@ -444,9 +444,82 @@ export class ProductionEngravingDto {
   svgUrl!: string;
 }
 
+export class ProductionWorkProgressDto {
+  @ApiProperty({ description: 'Steps with status COMPLETED', example: 2 })
+  completed!: number;
+
+  @ApiProperty({ description: 'All steps of the Work Order', example: 5 })
+  total!: number;
+}
+
 export class ProductionWorkOrderDto {
   @ApiProperty({ format: 'uuid' })
   workOrderId!: string;
+
+  @ApiPropertyOptional({ description: 'Work Order number' })
+  workOrderNo?: string;
+
+  @ApiPropertyOptional({
+    enum: ['SALES', 'REWORK', 'REMAKE', 'CLAIM'],
+    description:
+      'SALES: original production; REWORK / REMAKE: correction after Final QC or handover; CLAIM: after-sales claim work',
+  })
+  workType?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Approved claim service code (for example RE_ENGRAVING, RESIZE) when workType is CLAIM; absent when the claim decision has no service code',
+  })
+  claimServiceCode?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Order number from Commerce. Assigned list and detail only; absent when Commerce does not answer',
+  })
+  orderNo?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Ring template name of the locked ring version (Commerce catalog name). Assigned list and detail only; best effort',
+  })
+  templateName?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Material name of the locked ring version (Commerce catalog name). Assigned list and detail only; best effort',
+  })
+  materialName?: string;
+
+  @ApiPropertyOptional({
+    enum: ['NONE', 'FINGERPRINT', 'SOUNDWAVE'],
+    description:
+      'Personalization package as locked in the Production Package (not the live catalog)',
+  })
+  personalizationPackage?: string;
+
+  @ApiPropertyOptional({
+    type: ProductionStepDto,
+    description:
+      'First step (by sequence) that is not COMPLETED; absent when every step is done',
+  })
+  currentStep?: ProductionStepDto;
+
+  @ApiPropertyOptional({ type: ProductionWorkProgressDto })
+  progress?: ProductionWorkProgressDto;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      "The signed-in jeweler's current assignment. Each assignment gets a new id, so A -> B -> A returns a different id. Assigned list and detail only",
+  })
+  assignmentId?: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'When the current assignment was made (ISO 8601). There is no separate deadline. Assigned list and detail only',
+  })
+  assignedAt?: string;
 
   @ApiProperty({ format: 'uuid' })
   orderId!: string;
@@ -469,7 +542,11 @@ export class ProductionWorkOrderDto {
   @ApiProperty({ format: 'uuid' })
   templateVariantId!: string;
 
-  @ApiProperty()
+  @ApiProperty({
+    description:
+      'Ring size to produce, in Vietnamese ring size (ni VN; same scale as the template variant standardSize and the customer targetSize; a size number, not millimetres). For a resize claim it is the approved requested size',
+    example: 12,
+  })
   targetSize!: number;
 
   @ApiPropertyOptional({ type: [ProductionGemstoneDto] })

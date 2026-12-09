@@ -90,7 +90,7 @@ export class FinalQcChecklistDto {
 
   @ApiPropertyOptional({
     description:
-      'Engraving matches the locked artwork (FINGERPRINT: approved transform; SOUNDWAVE: chosen segment and fixed template geometry). Required for a FINGERPRINT or SOUNDWAVE ring (400 FINAL_QC_ENGRAVING_REQUIRED when missing); must be omitted for a NONE ring and for claim QC (400 FINAL_QC_ENGRAVING_NOT_APPLICABLE). A FAIL with engraving=false can only be fixed by REMAKE.',
+      'Engraving matches the locked artwork (FINGERPRINT: approved transform; SOUNDWAVE: chosen segment and fixed template geometry). Required for a FINGERPRINT or SOUNDWAVE ring and for claim QC whose work re-engraved the ring (REMAKE or RE_ENGRAVING of a FINGERPRINT / SOUNDWAVE ring) (400 FINAL_QC_ENGRAVING_REQUIRED when missing); must be omitted for a NONE ring and for claim work without re-engraving (400 FINAL_QC_ENGRAVING_NOT_APPLICABLE). PASS needs it true; FAIL may carry engraving=false. In sales QC a FAIL with engraving=false can only be fixed by REMAKE.',
   })
   @IsOptional()
   @IsBoolean()

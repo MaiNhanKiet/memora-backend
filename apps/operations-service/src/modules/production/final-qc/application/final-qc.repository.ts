@@ -158,6 +158,8 @@ export interface FinalQcRepository {
         workOrderId: string;
         paidService: boolean;
         requestedSize?: number;
+        /** The claim work re-engraves the locked FINGERPRINT / SOUNDWAVE artwork (C-12). */
+        engraved: boolean;
       }
     | undefined
   >;

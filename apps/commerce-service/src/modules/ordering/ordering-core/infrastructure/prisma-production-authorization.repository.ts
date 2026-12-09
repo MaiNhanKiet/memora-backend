@@ -351,6 +351,7 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
       finalQuoteId: quote.id,
       finalConfirmationId: active.id,
       items,
+      orderNumber: order.order_no,
       invalidatedConfirmationIds: [
         'AWAITING_FINAL_CONFIRMATION',
         'AWAITING_P1',

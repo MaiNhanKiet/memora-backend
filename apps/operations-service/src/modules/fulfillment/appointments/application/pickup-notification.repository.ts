@@ -22,6 +22,9 @@ export const PICKUP_EMAIL_TYPES = [
   'DELIVERY_ETA_CHANGED',
   'DELIVERY_PICKUP_READY',
   'SHIPPER_TRIP_PUBLISHED',
+  // Q09: in-app notices to the shipper of a published trip that Operations changed.
+  'SHIPPER_DELIVERY_RESCHEDULED',
+  'SHIPPER_ASSIGNMENT_REVOKED',
   'PICKUP_REMINDER_3',
   'PICKUP_REMINDER_7',
   'PICKUP_REMINDER_14',

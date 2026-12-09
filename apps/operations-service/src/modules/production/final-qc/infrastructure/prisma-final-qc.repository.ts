@@ -1521,8 +1521,24 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
         typeof snapshot.requestedSize === 'number'
           ? snapshot.requestedSize
           : undefined;
+      // C-12 / Q10: claim work re-engraves only when it planned LASER_ENGRAVE (REMAKE or
+      // RE_ENGRAVING on a FINGERPRINT / SOUNDWAVE ring); only then QC must check the engraving.
+      const laserSteps = await tx.work_order_steps.count({
+        where: { work_order_id: work.id, step_code: 'LASER_ENGRAVE' },
+      });
+      const pkg = work.production_package_id
+        ? await tx.production_packages.findUnique({
+            where: { id: work.production_package_id },
+            select: {
+              laser_svg_asset_key: true,
+              placement_snapshot_json: true,
+              mapping_version: true,
+            },
+          })
+        : null;
       return {
         requestedSize,
+        engraved: laserSteps > 0 && !!readStoredEngraving(pkg),
         claimId: work.claim_id,
         workOrderId: work.id,
         paidService: work.claims.processing_status === 'WAITING_SERVICE_QUOTE',

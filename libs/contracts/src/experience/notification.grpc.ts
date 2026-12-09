@@ -83,12 +83,18 @@ export interface PlatformNotificationServiceGrpcController {
   announceDeliveryTrip(
     request: AnnounceDeliveryTripRequest,
   ): Promise<AnnounceDeliveryTripResponse>;
+  announceShipperDeliveryChange(
+    request: AnnounceShipperDeliveryChangeRequest,
+  ): Promise<AnnounceDeliveryTripResponse>;
   listOwnNotifications(
     request: ListOwnNotificationsRequest,
   ): Promise<ListOwnNotificationsResponse>;
   markOwnNotificationRead(
     request: MarkOwnNotificationReadRequest,
   ): Promise<InAppNotification>;
+  markAllOwnNotificationsRead(
+    request: MarkAllOwnNotificationsReadRequest,
+  ): Promise<MarkAllOwnNotificationsReadResponse>;
   getNotificationDeliveryStatus(
     request: GetNotificationDeliveryStatusRequest,
   ): Promise<NotificationDeliveryStatus>;
@@ -117,14 +123,41 @@ export interface AnnounceDeliveryTripRequest {
 export interface AnnounceDeliveryTripResponse {
   notificationId: string;
 }
+/** In-app notices to the shipper after Operations changed their trip or delivery (Q09). */
+export const SHIPPER_DELIVERY_CHANGE_TYPES = [
+  'DELIVERY_RESCHEDULED',
+  'DELIVERY_ASSIGNMENT_REVOKED',
+] as const;
+export type ShipperDeliveryChangeType =
+  (typeof SHIPPER_DELIVERY_CHANGE_TYPES)[number];
+export interface AnnounceShipperDeliveryChangeRequest {
+  changeType: ShipperDeliveryChangeType;
+  shipperUserId: string;
+  tripId: string;
+  /** Trip date, YYYY-MM-DD. */
+  date: string;
+  /** Required for DELIVERY_ASSIGNMENT_REVOKED. */
+  deliveryId?: string;
+}
 export interface ListOwnNotificationsRequest {
   actor: VerifiedActor;
   page: number;
   limit: number;
+  /** Only notifications not read yet. */
+  unreadOnly?: boolean;
 }
 export interface ListOwnNotificationsResponse {
   items: InAppNotification[];
   total: number;
+  /** All unread notifications of the actor, whatever the filter and page. */
+  unreadCount: number;
+}
+export interface MarkAllOwnNotificationsReadRequest {
+  actor: VerifiedActor;
+}
+export interface MarkAllOwnNotificationsReadResponse {
+  /** Notifications that changed from unread to read by this call (0 on a repeat). */
+  markedCount: number;
 }
 export interface MarkOwnNotificationReadRequest {
   actor: VerifiedActor;
@@ -135,6 +168,10 @@ export interface InAppNotificationClient {
     request: AnnounceDeliveryTripRequest,
     metadata?: Metadata,
   ): Observable<AnnounceDeliveryTripResponse>;
+  announceShipperDeliveryChange(
+    request: AnnounceShipperDeliveryChangeRequest,
+    metadata?: Metadata,
+  ): Observable<AnnounceDeliveryTripResponse>;
   listOwnNotifications(
     request: ListOwnNotificationsRequest,
     metadata?: Metadata,
@@ -143,4 +180,8 @@ export interface InAppNotificationClient {
     request: MarkOwnNotificationReadRequest,
     metadata?: Metadata,
   ): Observable<InAppNotification>;
+  markAllOwnNotificationsRead(
+    request: MarkAllOwnNotificationsReadRequest,
+    metadata?: Metadata,
+  ): Observable<MarkAllOwnNotificationsReadResponse>;
 }

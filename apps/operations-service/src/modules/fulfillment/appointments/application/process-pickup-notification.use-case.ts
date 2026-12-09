@@ -103,6 +103,25 @@ export class ProcessPickupNotificationUseCase {
       return this.repository.finish(event, now);
     }
 
+    if (
+      event.eventType === 'SHIPPER_DELIVERY_RESCHEDULED' ||
+      event.eventType === 'SHIPPER_ASSIGNMENT_REVOKED'
+    ) {
+      const { tripId, shipperUserId, tripDate, deliveryId } = event;
+      const revoked = event.eventType === 'SHIPPER_ASSIGNMENT_REVOKED';
+      if (tripId && shipperUserId && tripDate && (!revoked || deliveryId))
+        await this.delivery.announceShipperChange({
+          changeType: revoked
+            ? 'DELIVERY_ASSIGNMENT_REVOKED'
+            : 'DELIVERY_RESCHEDULED',
+          tripId,
+          shipperUserId,
+          date: tripDate,
+          ...(revoked && { deliveryId }),
+        });
+      return this.repository.finish(event, now);
+    }
+
     if (event.eventType === 'DELIVERY_ETA_RECALCULATE') {
       const route = await this.repository.getEtaRoute(event);
       if (route?.stops.length) {

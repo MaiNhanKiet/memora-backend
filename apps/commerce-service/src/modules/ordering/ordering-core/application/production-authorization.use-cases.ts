@@ -198,9 +198,9 @@ export class ProductionAuthorizationUseCases {
 
   async getContext(orderId: string) {
     if (!isUUID(orderId)) throw new BadRequestException('Invalid order id');
-    const { status, finalConfirmationId, finalQuoteId, items } =
+    const { status, finalConfirmationId, finalQuoteId, items, orderNumber } =
       await this.repository.getContext(orderId);
-    return { status, finalConfirmationId, finalQuoteId, items };
+    return { status, finalConfirmationId, finalQuoteId, items, orderNumber };
   }
 
   async markStarted(request: MarkOrderProductionStartedRequest) {

@@ -6,6 +6,7 @@ import {
   PLATFORM_NOTIFICATION_SERVICE_NAME,
   type InAppNotificationClient,
   type ListOwnNotificationsRequest,
+  type MarkAllOwnNotificationsReadRequest,
   type MarkOwnNotificationReadRequest,
 } from '@app/contracts';
 import {
@@ -56,6 +57,12 @@ export class NotificationGrpcClient
   markRead(request: MarkOwnNotificationReadRequest) {
     return this.unary((metadata) =>
       this.service.markOwnNotificationRead(request, metadata),
+    );
+  }
+
+  markAllRead(request: MarkAllOwnNotificationsReadRequest) {
+    return this.unary((metadata) =>
+      this.service.markAllOwnNotificationsRead(request, metadata),
     );
   }
 }

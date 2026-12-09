@@ -131,3 +131,53 @@ export function computeDesignEditState(params: {
     locked: !designPhase,
   };
 }
+
+/**
+ * Order statuses before the customer's Final Confirmation (CQ04, 2026-12-09). Digital Memory of a
+ * FINGERPRINT / SOUNDWAVE ring item may be switched on its own while the order is in one of them:
+ * the change is written on the current version, opens no draft, does not use the customer edit
+ * quota and does not change the price.
+ */
+export const MEMORY_CHANGE_ORDER_STATUSES: readonly string[] = [
+  'AWAITING_P1',
+  'DESIGN_IN_PROGRESS',
+  'PENDING_FINAL_QUOTE',
+  'AWAITING_FINAL_CONFIRMATION',
+];
+
+export type MemoryChangeDecision =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly code: 'MEMORY_REQUIRES_PERSONALIZATION' | 'MEMORY_CHANGE_LOCKED';
+    };
+
+/** Whether `memoryEnabled` alone may be set on the current version of a ring item. */
+export function decideMemoryChange(params: {
+  readonly personalizationPackage: string;
+  readonly orderStatus: string;
+  readonly memoryEnabled: boolean;
+}): MemoryChangeDecision {
+  if (
+    params.memoryEnabled &&
+    !['FINGERPRINT', 'SOUNDWAVE'].includes(params.personalizationPackage)
+  ) {
+    return { ok: false, code: 'MEMORY_REQUIRES_PERSONALIZATION' };
+  }
+  if (!MEMORY_CHANGE_ORDER_STATUSES.includes(params.orderStatus)) {
+    return { ok: false, code: 'MEMORY_CHANGE_LOCKED' };
+  }
+  return { ok: true };
+}
+
+/** Largest value of ring_item_versions.target_size NUMERIC(6,2). */
+const MAX_TARGET_SIZE = 9999.99;
+
+/** A target size the customer may write: a finite number above 0 that fits the column. */
+export function isValidTargetSize(targetSize: number): boolean {
+  return (
+    Number.isFinite(targetSize) &&
+    targetSize > 0 &&
+    targetSize <= MAX_TARGET_SIZE
+  );
+}

@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiTags } from '@nestjs/swagger';
 import { AllowGuest } from '@app/common';
 import type { AuthenticatedPrincipal } from '@app/auth';
@@ -17,6 +18,7 @@ import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
 import { toActorFromUserOrGuest } from '../../../../common/grpc/verified-actor';
 import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
 import { CreateOrderPaymentLinkBodyDto } from '../dto';
+import { assertPaymentRedirectUrlsAllowed } from '../payment-redirect-url';
 import {
   ApiCreateOrderPaymentLink,
   ApiGetOrderPaymentByIdDocs,
@@ -31,7 +33,10 @@ import {
 @ApiTags('commerce-orders')
 @Controller('orders')
 export class OrderPaymentsController {
-  constructor(private readonly orderingClient: OrderingGrpcClient) {}
+  constructor(
+    private readonly orderingClient: OrderingGrpcClient,
+    private readonly config: ConfigService,
+  ) {}
 
   // ---------------------------------------------------------------------------
   // [ORDER-016] POST /api/v1/orders/:orderId/payments
@@ -46,6 +51,10 @@ export class OrderPaymentsController {
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() body: CreateOrderPaymentLinkBodyDto,
   ) {
+    assertPaymentRedirectUrlsAllowed(
+      body,
+      this.config.get<string[]>('apiGateway.mobileRedirectUris') ?? [],
+    );
     const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingClient.createOrderPaymentLink(
       toCreateOrderPaymentLinkGrpcRequest(orderId, body, actor),

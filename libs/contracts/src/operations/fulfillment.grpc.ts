@@ -849,6 +849,10 @@ export interface DeliveryTripStopSummary {
   windowResponse?: DeliveryWindowResponse;
   /** Staff trip read only: whether REQUEUE_DELIVERY would accept this package. */
   requeueEligibility?: RequeueEligibility;
+  /** GetOwnDeliveryDashboard only: the stop's delivery. */
+  orderId?: string;
+  attemptNo?: number;
+  status?: string;
 }
 
 export const REQUEUE_INELIGIBLE_REASONS = [
@@ -880,6 +884,9 @@ export interface DeliveryTripSummary {
   stops?: readonly DeliveryTripStopSummary[];
   preview?: DeliveryTripPreview;
   incidents?: readonly DeliveryTripIncident[];
+  publishedAt?: string;
+  startedAt?: string;
+  closedAt?: string;
 }
 
 export interface DeliveryTripIncident {
@@ -915,6 +922,20 @@ export interface DeliveryTripPreview {
 
 export interface ListDeliveryTripsResponse {
   trips?: readonly DeliveryTripSummary[];
+}
+
+export interface GetOwnDeliveryDashboardRequest {
+  actor: VerifiedActor;
+  from: string;
+  to: string;
+  status?: 'ASSIGNED';
+}
+
+/** Trips (never DRAFT) and own deliveries read in one database snapshot taken at `asOf`. */
+export interface OwnDeliveryDashboard {
+  deliveries?: readonly AssignedDelivery[];
+  trips?: readonly DeliveryTripSummary[];
+  asOf: string;
 }
 
 export interface GetDeliveryDispatchManifestRequest {
@@ -984,6 +1005,10 @@ export interface DeliveryTripServiceClient {
     request: ListDeliveryTripsRequest,
     metadata?: Metadata,
   ): Observable<ListDeliveryTripsResponse>;
+  getOwnDeliveryDashboard(
+    request: GetOwnDeliveryDashboardRequest,
+    metadata?: Metadata,
+  ): Observable<OwnDeliveryDashboard>;
   setDraftDeliveryTrip(
     request: SetDraftDeliveryTripRequest,
     metadata?: Metadata,

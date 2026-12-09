@@ -5,7 +5,9 @@ import {
   PLATFORM_NOTIFICATION_SERVICE_NAME,
   type EnqueueNotificationRequest,
   type AnnounceDeliveryTripRequest,
+  type AnnounceShipperDeliveryChangeRequest,
   type ListOwnNotificationsRequest,
+  type MarkAllOwnNotificationsReadRequest,
   type MarkOwnNotificationReadRequest,
   type EnqueueNotificationResponse,
   type GetNotificationDeliveryStatusRequest,
@@ -29,16 +31,35 @@ export class NotificationGrpcController implements PlatformNotificationServiceGr
     return this.inApp.announce(request);
   }
 
+  @GrpcMethod(
+    PLATFORM_NOTIFICATION_SERVICE_NAME,
+    'AnnounceShipperDeliveryChange',
+  )
+  announceShipperDeliveryChange(request: AnnounceShipperDeliveryChangeRequest) {
+    return this.inApp.announceShipperChange(request);
+  }
+
   @GrpcMethod(PLATFORM_NOTIFICATION_SERVICE_NAME, 'ListOwnNotifications')
   listOwnNotifications(request: ListOwnNotificationsRequest) {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
-    return this.inApp.list(actor.userId, request.page, request.limit);
+    return this.inApp.list(
+      actor.userId,
+      request.page,
+      request.limit,
+      request.unreadOnly === true,
+    );
   }
 
   @GrpcMethod(PLATFORM_NOTIFICATION_SERVICE_NAME, 'MarkOwnNotificationRead')
   markOwnNotificationRead(request: MarkOwnNotificationReadRequest) {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
     return this.inApp.markRead(actor.userId, request.notificationId);
+  }
+
+  @GrpcMethod(PLATFORM_NOTIFICATION_SERVICE_NAME, 'MarkAllOwnNotificationsRead')
+  markAllOwnNotificationsRead(request: MarkAllOwnNotificationsReadRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    return this.inApp.markAllRead(actor.userId);
   }
 
   @GrpcMethod(
