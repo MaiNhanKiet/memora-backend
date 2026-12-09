@@ -4,6 +4,7 @@ import { parseVerifiedActor, requireUserActor } from '@app/common';
 import {
   PRODUCTION_SETUP_SERVICE_NAME,
   type CreateProductionRouteVersionRequest,
+  type ListProductionRouteVersionsRequest,
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import { ProductionRouteUseCases } from '../application/production-route.use-cases';
@@ -20,5 +21,11 @@ export class ProductionRoutesGrpcController {
       request,
       requireUserActor(parseVerifiedActor(request.actor)).userId,
     );
+  }
+
+  @GrpcMethod(PRODUCTION_SETUP_SERVICE_NAME, 'ListProductionRouteVersions')
+  listProductionRouteVersions(request: ListProductionRouteVersionsRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.routes.listActiveVersions(request);
   }
 }

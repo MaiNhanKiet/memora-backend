@@ -118,7 +118,7 @@ export function ApiCreateProductionRoute() {
       'PRODUCTION_ROUTE_INVALID: steps, skills or laser bindings are inconsistent',
     notFound: 'RING_TEMPLATE_NOT_FOUND (or MATERIAL_NOT_FOUND)',
     conflict:
-      'LASER_PROFILE_NOT_ACTIVE: a binding points to a profile that is not ACTIVE or does not match',
+      'PRODUCTION_ROUTE_CHANGED: the current ACTIVE version of this route code differs from expectedActiveRouteId. LASER_PROFILE_NOT_ACTIVE: a binding points to a profile that is not ACTIVE or does not match',
   });
 }
 
@@ -146,6 +146,7 @@ export function ApiUpsertJewelerSkill() {
     permission: 'PRODUCTION_ASSIGN',
     type: JewelerSkillDto,
     notFound: 'JEWELER_NOT_FOUND',
-    conflict: 'JEWELER_SKILL_CHANGED: expectedUpdatedAt differs',
+    conflict:
+      'JEWELER_SKILL_CHANGED: with expectedUpdatedAt, the skill was changed or no longer exists (conditional update matched no row); without expectedUpdatedAt, the skill already exists (create only)',
   });
 }

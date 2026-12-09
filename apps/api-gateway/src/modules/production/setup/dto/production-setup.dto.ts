@@ -295,6 +295,16 @@ export class CreateProductionRouteDto {
   @ValidateNested({ each: true })
   @Type(() => RouteStepDto)
   steps!: RouteStepDto[];
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'routeId of the ACTIVE route version of this routeCode the Manager reviewed (from GET /admin/production/routes?templateId=). Null or omitted means no ACTIVE version of this code was expected. 409 PRODUCTION_ROUTE_CHANGED when the current ACTIVE version differs.',
+  })
+  @IsOptional()
+  @IsUUID()
+  expectedActiveRouteId?: string | null;
 }
 
 export class UpsertJewelerSkillDto {
@@ -334,7 +344,7 @@ export class UpsertJewelerSkillDto {
   @ApiPropertyOptional({
     format: 'date-time',
     description:
-      'updatedAt of the row being replaced. 409 JEWELER_SKILL_CHANGED when it differs.',
+      'updatedAt of the row being replaced. When sent, the update is conditional on it (409 JEWELER_SKILL_CHANGED when the row changed or is gone). When omitted, the call only creates: 409 JEWELER_SKILL_CHANGED if the skill already exists.',
   })
   @IsOptional()
   @IsISO8601()
