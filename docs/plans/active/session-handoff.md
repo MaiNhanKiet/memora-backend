@@ -41,7 +41,7 @@ Danh sách đầy đủ ở [remaining-work-roadmap.md](remaining-work-roadmap.m
 3. **Dữ liệu**: laser profile, route, kỹ năng thợ (Manager nhập qua PRODU); lô kho thật thay `[SEED-SAMPLE]`; đá tương thích Aurelia và giá `POLISHING_3Y`; biến thể Nocturne/Lumière; App Link Android; dữ liệu nghiệm thu Mobile.
 4. **Code còn mở**: ảnh nhận diện AR soundwave (MF03-BR36, chờ FE chốt WebAR); case đơn giao nhà trả về Store không đến nhận; hạn mức sửa cho nhẫn NONE (chưa chốt).
 5. **Nghiệm thu thật** (đợt 7 lộ trình): PayOS, PRODU, tồn kho, unclaimed, SLA, V1/V2, báo giá hậu mãi, máy quét vân tay, laser (backlog 1.12).
-6. **Hoãn**: tích hợp Valkey.
+6. **Cache catalog** (`docs/plans/active/catalog-read-cache.md`): code đã merge `dev`. Chốt dùng Redis riêng (`memora-redis-cache`), không dùng Valkey. Chờ release và Kiệt thêm `CACHE_REDIS_PASSWORD` vào infra env và `CACHE_REDIS_*` vào `commerce.env`; chưa có thì Commerce chạy không cache.
 
 ## 4. Quyết định đã chốt (chưa nằm hết trong code hoặc khác tài liệu cũ)
 

@@ -1,6 +1,11 @@
 # Redis Cache & BullMQ Queue Foundation
 
-Shared infrastructure for future MEMORA services. Phase 3.11 does **not** wire cache or queues into Gateway or IAM, and does **not** implement Guest Session, notifications, or catalog jobs.
+Shared infrastructure for MEMORA services. Gateway and IAM never load cache or queue ENV.
+
+Current consumers:
+
+- **Cache:** Commerce public catalog reads (see [Catalog read cache](#catalog-read-cache)).
+- **BullMQ:** Operations (personalization source processing, claim SLA scan) and Experience (notifications, knowledge indexing).
 
 IAM refresh sessions stay on `IAM_REDIS_*` and `iam:rt:*` keys. Do not move them into `RedisCacheModule`.
 
@@ -24,7 +29,7 @@ If a database commit and enqueue must not diverge, the owning feature needs a **
 | Role | ENV | Dev (same Redis process) | Production |
 |---|---|---|---|
 | IAM sessions | `IAM_REDIS_*` | DB `0`, keys `iam:rt:*` | Dedicated instance, `noeviction` |
-| General cache | `CACHE_REDIS_*` | DB `1`, prefix `memora:cache` | Dedicated instance; eviction (e.g. `allkeys-lru`) is acceptable **only** on this instance |
+| General cache | `CACHE_REDIS_*` | DB `1` on the shared process, or `memora-redis-cache` on `127.0.0.1:6380` DB `0` | `memora-redis-cache`: dedicated, `allkeys-lru`, 128 MB, no persistence, DB `0` |
 | BullMQ | `QUEUE_REDIS_*` | DB `2`, prefix `memora:bull` | Dedicated instance, AOF/RDB, **`noeviction`** |
 
 Redis DB index is **not** security isolation. Prefixes prevent accidental key collisions on a shared dev instance. Docker Compose Redis currently uses `noeviction` — keep that while IAM and queues share the process. Do not enable cache eviction on the IAM/queue instance.
@@ -105,13 +110,24 @@ BullModule.registerQueue({ name: memoraQueueName('notification', 'email') });
 
 Register `@Processor` only in the service that executes the job.
 
+## Catalog read cache
+
+Commerce caches the 11 public catalog reads (templates list and detail, 3D assets, configuration options, variants, materials, collections list and detail, gemstone options, gemstone slots, resize policies). Admin reads, `ValidateConfiguration` and the internal consultation RPCs are not cached.
+
+- **Where:** port `CATALOG_READ_CACHE` in `catalog-core/application`; adapter `RedisCatalogReadCache` (namespace `catalog`, `availability: 'optional'`). Without `CACHE_REDIS_HOST` the module uses `UncachedCatalogReads` and every read goes to the database.
+- **Keys:** `memora:cache:catalog:read:{generation}:{read}:{sha256 of the request, sorted keys}`. TTL 600 seconds.
+- **Invalidation:** each admin catalog change (template create, update, publish, archive, gallery; material; variant; gemstone option; compatibilities; resize policies) calls `invalidate()` after the database write succeeds. That writes a new random generation (`memora:cache:catalog:generation`, TTL 7 days), so older reads are never served again and expire on their own. No `KEYS`/`SCAN`. A lost generation key just starts a new generation.
+- **Live stock:** `inStock` on variants and gemstone options is never cached. The static part comes from the cache and stock is looked up on every call.
+- **Outage:** commands fail fast (no offline queue) and the read falls back to the database. The client keeps reconnecting in the background (backoff up to 10 s). Failures are logged at most once a minute.
+- **SQL changes outside the API** (seeds, hand fixes) do not invalidate. They show after at most 10 minutes; to show them at once, delete the generation key on `memora-redis-cache`.
+
 ## Guest session (not implemented here)
 
 Future guest checkout should use a Gateway-owned opaque cookie, Redis metadata under a guest-specific prefix (not IAM JWT, not `RedisCacheModule` for security-critical session authority without review), and Design Service as owner of cart/draft. Phase 3.11 does not implement that.
 
 ## Future consumers
 
-- **Catalog**: optional product-read cache with DB fallback; index jobs on BullMQ.
+- **Catalog**: index jobs on BullMQ (read cache is in place).
 - **Notification**: enqueue email/push after domain commit (outbox if required); processor in platform/notification module.
 - **Production**: long-running render/export jobs with idempotent `jobId`.
 
