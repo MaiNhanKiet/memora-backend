@@ -38,7 +38,7 @@ export const ACCESS_GRANT_STATUSES = [
 export type AccessGrantStatus = (typeof ACCESS_GRANT_STATUSES)[number];
 
 // ---------------------------------------------------------------------------
-// Memory Templates (docs/plans/active/memory-templates.md)
+// Memory Templates (docs/plans/archive/memory-templates.md)
 // ---------------------------------------------------------------------------
 
 export const MEMORY_TEMPLATE_STATUSES = ['ACTIVE', 'INACTIVE'] as const;

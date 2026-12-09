@@ -10,7 +10,7 @@ import { MEMORY_TEMPLATE_REPOSITORY } from './application/memory-template.reposi
 import { PrismaMemoryTemplateRepository } from './infrastructure/prisma-memory-template.repository';
 import { MemoryTemplateGrpcController } from './presentation/memory-template.grpc.controller';
 
-/** Digital Memory template catalog (docs/plans/active/memory-templates.md). */
+/** Digital Memory template catalog (docs/plans/archive/memory-templates.md). */
 @Module({
   imports: [PrismaModule, MemoryStorageModule],
   controllers: [MemoryTemplateGrpcController],

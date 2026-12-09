@@ -424,7 +424,7 @@ export class OperationsEnvironment extends NodeEnvironment {
   @MinLength(16)
   OPERATIONS_PROCESSING_WORKER_SECRET?: string;
 
-  // AR scannability (docs/plans/active/personalization-ar-scannability.md A8). Both default to
+  // AR scannability (docs/plans/archive/personalization-ar-scannability.md A8). Both default to
   // false; turn them on only after worker 1.1.0 is deployed.
   @Expose()
   @Transform(({ value }: { value: unknown }) => parseEnvBoolean(value))
@@ -436,7 +436,7 @@ export class OperationsEnvironment extends NodeEnvironment {
   @IsBoolean()
   OPERATIONS_AR_TARGET_ENABLED!: boolean;
 
-  // B11 (docs/plans/active/business-decisions-1209.md WP8): 30-day clock of home deliveries without a
+  // B11 (docs/plans/archive/business-decisions-1209.md WP8): 30-day clock of home deliveries without a
   // valid booking, its daily escalation and the first-run backfill. Defaults to false; with false
   // nothing writes clocks or sends their emails.
   @Expose()

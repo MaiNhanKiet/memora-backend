@@ -1,5 +1,5 @@
 /**
- * B11 (Leader decision 09/12/2026, docs/plans/active/business-decisions-1209.md WP8): the 30-day
+ * B11 (Leader decision 09/12/2026, docs/plans/archive/business-decisions-1209.md WP8): the 30-day
  * clock of a home-delivery order that has no valid booking.
  *
  * - START: the "QC passed, please book" email was sent for a DELIVERY order (the clock runs).

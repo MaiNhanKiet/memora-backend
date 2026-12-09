@@ -418,7 +418,7 @@ clipped, artwork {aspectRatio, hull}, outputs {vectorSvg, alphaPng, manifest} }`
 `PLACEMENT_MOSTLY_OUTSIDE` (less than 10 % of the ink left), `VERSION_NOT_FOUND`.
 
 Documented only. The cutting rule of the engraving area is awaiting team approval (plan
-`docs/plans/active/personalization-ar-scannability.md`, G4); `ProcessingWorkerPort` has no method for it and the laser
+`docs/plans/archive/personalization-ar-scannability.md`, G4); `ProcessingWorkerPort` has no method for it and the laser
 keeps using the current SVG until then.
 
 ## 3. Errors

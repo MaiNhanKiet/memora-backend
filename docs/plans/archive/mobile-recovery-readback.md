@@ -2,7 +2,7 @@
 
 ## 1. Metadata
 
-- Plan cha: `docs/plans/active/mobile-techlead-open-issues.md`, gói M7 (X-RECOVERY).
+- Plan cha: `docs/plans/archive/mobile-techlead-open-issues.md`, gói M7 (X-RECOVERY).
 - Hiện trạng rà ở `dev@3168cdb` (09/12/2026).
 - Plan status: APPROVED (Kiệt chốt 4 quyết định ở mục 3 ngày 09/12/2026). Chưa code.
 

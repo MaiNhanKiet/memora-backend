@@ -1,6 +1,6 @@
 # MEMORA IAM — RBAC v1 permission matrix
 
-- **Approval:** `APPROVED` by MEMORA user on **2026-10-15**. v1.1 `APPROVED` on **2026-11-13** (D-P-01, `docs/plans/archive/operations-personalization.md`). v1.2 `APPROVED` on **2026-11-25** (D-AI-04, `docs/plans/archive/experience-lightrag-consultation.md`). v1.3 `APPROVED` on **2026-12-03** (permissions that replace role-name checks on Gateway routes). v1.5 `APPROVED` by the Leader on **2026-12-09** (B3/B8, `docs/plans/active/business-decisions-1209.md` WP3: `SYSTEM_SETTINGS_MANAGE` for `ADMIN` only). v1.6 `APPROVED` by the user on **2026-12-09** (T7, `docs/plans/active/memory-templates.md`: `MEMORY_TEMPLATE_MANAGE` for `ADMIN` only).
+- **Approval:** `APPROVED` by MEMORA user on **2026-10-15**. v1.1 `APPROVED` on **2026-11-13** (D-P-01, `docs/plans/archive/operations-personalization.md`). v1.2 `APPROVED` on **2026-11-25** (D-AI-04, `docs/plans/archive/experience-lightrag-consultation.md`). v1.3 `APPROVED` on **2026-12-03** (permissions that replace role-name checks on Gateway routes). v1.5 `APPROVED` by the Leader on **2026-12-09** (B3/B8, `docs/plans/archive/business-decisions-1209.md` WP3: `SYSTEM_SETTINGS_MANAGE` for `ADMIN` only). v1.6 `APPROVED` by the user on **2026-12-09** (T7, `docs/plans/archive/memory-templates.md`: `MEMORY_TEMPLATE_MANAGE` for `ADMIN` only).
 - **Current totals (v1.6):** 6 roles, 55 permissions, 60 mappings. The older `rbac-v1.approved.json` spec (45/48) is not in the repository; `permissions.ts` is the source.
 - **Runtime registry:** `libs/contracts/src/iam/permissions.ts`.
 - **Marker key:** `MEMORA_RBAC_V1_2026_10_15`.
@@ -124,7 +124,7 @@ The **Business source** column cites the legacy six-flow numbering (for example 
 | MEMORY | `MEMORY_MANAGE_OWN` | Manage own memory | MF05-09 to MF05-12; user-approved RBAC v1 |
 | MEMORY | `MEMORY_SHARE_OWN` | Share own memory | MF05-12; MF05-21 to MF05-23; user-approved RBAC v1 |
 | MEMORY | `MEMORY_REVOKE_SHARE_OWN` | Revoke own memory share | MF05-12; MF05-22; user-approved RBAC v1 |
-| MEMORY | `MEMORY_TEMPLATE_MANAGE` | Manage memory templates | T7 in docs/plans/active/memory-templates.md (2026-12-09); user-approved RBAC v1.6 |
+| MEMORY | `MEMORY_TEMPLATE_MANAGE` | Manage memory templates | T7 in docs/plans/archive/memory-templates.md (2026-12-09); user-approved RBAC v1.6 |
 | PLATFORM | `KNOWLEDGE_MANAGE` | Manage consultation knowledge | BM04 F-11; KNOW-001..007; D-AI-04; user-approved RBAC v1.2 |
 | PLATFORM | `SYSTEM_SETTINGS_MANAGE` | Manage system settings | B3, B8 Leader decisions 2026-12-09 (business-decisions-1209.md WP3); user-approved RBAC v1.5 |
 

@@ -2,9 +2,9 @@
 
 Cập nhật 10/12/2026: `dev` thêm cấu hình tập trung, audit log, hộp thư thông báo + SSE, outbox + FCM, 12 loại thông báo mới (373 thao tác, chưa release).
 Mốc trước 09/12/2026 (tối muộn).
-- **Production `main@84235d6`** (334 thao tác): xử lý 10 mục trong bản rà FE `BE_REVIEW_OPEN_7054628` ([kế hoạch](../plans/active/fe-review-open-7054628.md)).
-- **Bản trước `main@8891509`** (331 thao tác): đăng nhập Google trên Mobile quay về app bằng scheme riêng ([kế hoạch](../plans/active/mobile-google-redirect-uri.md)).
-- **Bản trước `main@4500c7f`** (331 thao tác): cache API đọc catalog trên Redis riêng `memora-redis-cache`, không đổi hợp đồng API ([kế hoạch](../plans/active/catalog-read-cache.md)). Bản khuya `main@7054628` (331 thao tác): kiểm tồn kho trước Production Lock và route thử lại Lock R54 ([kế hoạch](../plans/active/lock-stock-check.md)). Bản tối `main@343bad6` (330 thao tác): vòng sửa thiết kế V1/V2 và tạm tắt tiền mặt ([kế hoạch](../plans/archive/design-review-v1-v2.md)). Bản release chiều cùng ngày `main@88581ee` (329 thao tác) đã thêm 8 API quản trị sản xuất PRODU, kiểm tra tồn kho và đổi chất liệu trong giỏ ([kế hoạch](../plans/archive/cart-stock-check.md)), đơn không đến nhận và SLA hậu mãi ([lộ trình](../plans/active/remaining-work-roadmap.md)), phản hồi FE 09/12 ([kế hoạch](../plans/archive/fe-handoff-open-1209.md)). Mốc trước: 08/12/2026, 312 thao tác ở `main@efb684c`.
+- **Production `main@84235d6`** (334 thao tác): xử lý 10 mục trong bản rà FE `BE_REVIEW_OPEN_7054628` ([kế hoạch](../plans/archive/fe-review-open-7054628.md)).
+- **Bản trước `main@8891509`** (331 thao tác): đăng nhập Google trên Mobile quay về app bằng scheme riêng ([kế hoạch](../plans/archive/mobile-google-redirect-uri.md)).
+- **Bản trước `main@4500c7f`** (331 thao tác): cache API đọc catalog trên Redis riêng `memora-redis-cache`, không đổi hợp đồng API ([kế hoạch](../plans/archive/catalog-read-cache.md)). Bản khuya `main@7054628` (331 thao tác): kiểm tồn kho trước Production Lock và route thử lại Lock R54 ([kế hoạch](../plans/archive/lock-stock-check.md)). Bản tối `main@343bad6` (330 thao tác): vòng sửa thiết kế V1/V2 và tạm tắt tiền mặt ([kế hoạch](../plans/archive/design-review-v1-v2.md)). Bản release chiều cùng ngày `main@88581ee` (329 thao tác) đã thêm 8 API quản trị sản xuất PRODU, kiểm tra tồn kho và đổi chất liệu trong giỏ ([kế hoạch](../plans/archive/cart-stock-check.md)), đơn không đến nhận và SLA hậu mãi ([lộ trình](../plans/active/remaining-work-roadmap.md)), phản hồi FE 09/12 ([kế hoạch](../plans/archive/fe-handoff-open-1209.md)). Mốc trước: 08/12/2026, 312 thao tác ở `main@efb684c`.
 
 Nguồn: [MF01](../requirements/MF01.md) · [MF02](../requirements/MF02.md) · [MF03](../requirements/MF03.md) · [MF04](../requirements/MF04.md) (mục 4.2 và 8.4), [BM04 Review 2](../requirements/MEMORA_BM04_Review2_Commitment.md) (F-01..F-13), [BM04 74 bảng](../../db/MEMORA_BM04_PostgreSQL_74_tables.sql), các plan trong [docs/plans](../plans/).
 
@@ -895,7 +895,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/users/{userId}/security-audit-events`: giữ quyền và dạng response, nay đọc từ `platform.audit_logs` (IAM ngừng ghi `iam.security_audit_events`).
 - **Cần làm trên server:** migration Experience `20261210150000_platform_audit_log_indexes`; `QUEUE_REDIS_HOST/PORT/PASSWORD`, `QUEUE_REDIS_DB=2` trong `gateway.env` và `iam.env` (thiếu thì audit tắt, không lỗi); sau deploy chạy `npm run iam:security-audit:backfill -- --apply` một lần.
 
-### Thay đổi hợp đồng ngày 10/12 · Template Digital Memory (trên `dev`, chưa release, kế hoạch `docs/plans/active/memory-templates.md`)
+### Thay đổi hợp đồng ngày 10/12 · Template Digital Memory (trên `dev`, chưa release, kế hoạch `docs/plans/archive/memory-templates.md`)
 
 - **Admin** (`MEMORY_TEMPLATE_MANAGE`, chỉ ADMIN; đăng nhập lại để có quyền): `GET/POST /admin/memory/templates`, `GET/PATCH/DELETE /admin/memory/templates/{templateId}`, `POST /admin/memory/templates/media/initiate` (jpeg/png/webp ≤ 10 MB). Template gồm `code`, `name`, `description`, `sortOrder`, `status`, `theme { primaryColor, backgroundColor, textColor, fontFamily, frameStyle }`, `sampleSections[]`, ảnh preview/nền. PATCH gửi `expectedUpdatedAt`. DELETE trả `DEACTIVATED` (có thẻ dùng) hoặc `DELETED`. Lỗi: `MEMORY_TEMPLATE_NOT_FOUND`, `MEMORY_TEMPLATE_CODE_EXISTS`, `MEMORY_TEMPLATE_STALE`, `MEMORY_TEMPLATE_INVALID`, `MEMORY_TEMPLATE_ASSET_NOT_UPLOADED`, `MEMORY_MEDIA_TYPE_NOT_ALLOWED`, `MEMORY_MEDIA_TYPE_MISMATCH`.
 - **Khách** (`MEMORY_MANAGE_OWN`): `GET /memory/templates` (template `ACTIVE`, có `previewUrl`, `backgroundUrl`, `sampleSections` để điền sẵn khi thẻ trống); `PUT /memory/cards/{cardId}/template { templateId | null }` chỉ đổi giao diện, không đổi nội dung hay revision. Lỗi: `409 MEMORY_CARD_NOT_EDITABLE`, `404 MEMORY_TEMPLATE_NOT_FOUND`.
@@ -903,7 +903,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `PUT /memory/cards/{cardId}/contents`: tối đa 50 mục (`MEMORY_CONTENT_LIMIT_EXCEEDED`), `layoutJson` phải là JSON object ≤ 8 KB (`MEMORY_LAYOUT_INVALID`), file mới phải đúng loại mục (`MEMORY_MEDIA_TYPE_MISMATCH`). `media/initiate` chỉ nhận MIME ảnh/âm thanh/video trong danh sách (`MEMORY_MEDIA_TYPE_NOT_ALLOWED`).
 - Migration: Experience `20261210120000_memory_templates`, IAM `20261210130000_iam_rbac_v1_6_memory_templates`.
 
-### Thay đổi hợp đồng ngày 09/12 (khuya) · Người nhận ký ức gắn thẻ vào tài khoản (kế hoạch `docs/plans/active/memory-invitation-account-claim.md`)
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Người nhận ký ức gắn thẻ vào tài khoản (kế hoạch `docs/plans/archive/memory-invitation-account-claim.md`)
 
 - **`POST /memory/invitations/claim { invitationToken }`** (`MEMORY_MANAGE_OWN`): người nhận đã đăng nhập gắn lời mời vào tài khoản; email tài khoản phải trùng email được mời. Quyền chia sẻ chuyển `ACTIVE`. Lỗi: `403 INVITATION_EMAIL_MISMATCH`, `403 INVITATION_OWNER_CANNOT_CLAIM`, `409 INVITATION_ALREADY_CLAIMED`.
 - **`POST /memory/shared-cards/{cardId}/unlock { pin }`** rồi **`GET /memory/shared-cards/{cardId}/contents`** với header `X-Memory-Unlock`: vẫn phải nhập PIN mới xem nội dung. Thiếu hoặc sai mã mở khoá `403 MEMORY_UNLOCK_REQUIRED`; không có quyền `404 MEMORY_SHARED_CARD_NOT_FOUND`.
@@ -911,14 +911,14 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Thẻ `SHARED` không trả thông tin chủ thẻ: `ownerEmail`, `ownerCustomerIdentityId` rỗng, `pinFailedAttempts` 0, không có `pinLockedUntil`.
 - Không migration.
 
-### Thay đổi hợp đồng ngày 09/12 (khuya) · M7 đọc lại sau thao tác ghi (kế hoạch `docs/plans/active/mobile-recovery-readback.md`)
+### Thay đổi hợp đồng ngày 09/12 (khuya) · M7 đọc lại sau thao tác ghi (kế hoạch `docs/plans/archive/mobile-recovery-readback.md`)
 
 - **Mã lỗi thống nhất:** gửi lại cùng `requestId` (hoặc `authorizationId` của laser) mà dữ liệu khác trả `409 REQUEST_ID_IN_USE` cho: báo sự cố WO, ghi kết quả laser, quét kiện (`/dispatch`), trip action của shipper, xác minh QR, hoàn tất giao, giao hụt. Hoàn tất công đoạn trả `409 STEP_ALREADY_COMPLETED` hoặc `STEP_COMPLETION_PENDING`.
 - **Gửi lại trả kết quả gốc:** quét kiện giữ `exceptionId`, `recoveryId`, `productionExceptionIds`; hoàn tất giao so cả `actualRecipientName`, `actualRecipientRelation`; trip action thêm `appliedAt` của lần ghi đầu.
 - **`GET /fulfillment/deliveries/{deliveryId}`** (`DELIVERY_ACCEPT`, chỉ shipper đang được giao, ngoài phạm vi 404, `no-store`): `delivery`, `custody` (đã quét, lúc nào, tình trạng), `handoverSession` (`status` gồm `EXPIRED`, `verifiedAt`, `expiresAt`), `handover` (`handoverRecordId`, người nhận), `failure`, `appliedRequests[] { action, requestId, appliedAt }`. Dashboard stop thêm `scanned`, `sessionVerified`, `hasHandoverRecord`.
 - **Chi tiết WO của thợ:** `steps[]` thêm `completedAt`, `result`, `note`, `completedByUserId` (chỉ khi là người gọi); bước laser thêm `laser { activeAuthorization?, executions[] }`.
 
-### Thay đổi hợp đồng ngày 09/12 (khuya) · Tech Lead Mobile (release `main@e14188c`, kế hoạch `docs/plans/active/mobile-techlead-open-issues.md`)
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Tech Lead Mobile (release `main@e14188c`, kế hoạch `docs/plans/archive/mobile-techlead-open-issues.md`)
 
 - **D-R1, `GET /fulfillment/deliveries/assigned`:** đọc trong một snapshot, thêm `asOf`. Trip thêm `publishedAt`, `startedAt`, `closedAt`; stop thêm `orderId`, `attemptNo`, `status` (gồm điểm đã giao hoặc đã hoàn). Shipper không thấy chuyến DRAFT và delivery thuộc chuyến DRAFT. RPC mới `GetOwnDeliveryDashboard`.
 - **J-R01–03, Work Order của Jeweler (list và detail):** thêm `workOrderNo`, `orderNo`, `templateName`, `materialName`, `personalizationPackage`, `workType` + `claimServiceCode`, `currentStep`, `progress`, `assignmentId`, `assignedAt`; `targetSize` theo ni Việt Nam. List và detail cùng phạm vi; ngoài phạm vi 404. Commerce `GetOrderProductionContext` thêm `order_number`.
@@ -928,14 +928,14 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - **D-R4, inbox:** `GET /notifications?unread=true`, `meta.unreadCount`, `POST /notifications/read-all`. Shipper nhận `DELIVERY_TRIP_PUBLISHED`, `DELIVERY_RESCHEDULED` (chuyến đã phát hành bị huỷ), `DELIVERY_ASSIGNMENT_REVOKED`.
 - Không có migration.
 
-### Thay đổi hợp đồng ngày 09/12 (khuya) · Bản rà FE `F1FFB81` (kế hoạch `docs/plans/active/fe-handoff-open-f1ffb81.md`)
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Bản rà FE `F1FFB81` (kế hoạch `docs/plans/archive/fe-handoff-open-f1ffb81.md`)
 
 - **MF02-CANCEL01:** `POST /admin/orders/:orderId/cancel-requests/:requestId/resume` (Manager, `ORDER_MANAGE_OPERATIONS`, không body) chạy tiếp yêu cầu huỷ đang `PROCESSING` bằng quyết định đã lưu; trạng thái khác `409 CANCELLATION_NOT_RESUMABLE`. `GET .../cancel-requests/:requestId` trả thêm `costEvidence`.
 - **MF03-PICKUP01:** `POST /admin/orders/:orderId/pickup-exceptions` (quyền `PICKUP_HANDOVER`; JSON hoặc multipart `{ requestId, issueCode: RING_MISSING|RING_DAMAGED, ringItemIds[1-2], note }` kèm `file` ảnh tuỳ chọn, JPEG/PNG/WebP ≤ 3 MB) và `GET /admin/orders/:orderId/pickup-exceptions/:exceptionId` (`evidenceUrl` ký 5 phút). Thu hồi phiên/QR đang mở, chặn hoàn tất bàn giao, nhẫn đi Final QC phục hồi như sự cố xuất kho. Mã 409 chính: `PICKUP_ORDER_REQUIRED`, `ORDER_NOT_READY_FOR_HANDOVER`, `RING_EXCEPTION_ALREADY_OPEN`, `HANDOVER_ALREADY_COMPLETED`.
 - **CAT-GLB01 (quyền `CATALOG_TEMPLATE_MANAGE`):** `POST /admin/catalog/templates/:id/glb/uploads` (URL ký, ≤ 25 MB), `POST .../glb` `{ assetKey, mapping?[] }` (kiểm file, mapping đề xuất; mẫu DRAFT áp dụng ngay), `GET .../glb/pending`, `POST .../glb/pending/apply` `{ expectedRevision?, mapping[] }` (mẫu ACTIVE). `mappingVersion` tăng mỗi lần áp dụng. **Phá vỡ:** PATCH mẫu không nhận `glbAssetKey` nữa; tạo mẫu không bắt buộc GLB nhưng publish thì bắt buộc.
 - **DATA-01:** sau `APPROVE`, quyết định `START` chạy việc nền theo loại yêu cầu; phiếu tự sang `COMPLETED`, `FAILED` (START lại được) hoặc `REJECTED`. Response admin thêm `execution` (các bước) và `exportInfo` (không trả link). `COMPLETE` tay trả 409; `START` trả 503 khi chưa có queue. Xuất dữ liệu: ZIP gửi link ký 7 ngày qua email (`DATA_EXPORT_READY`), tối đa 200 MiB. Xoá ký ức: thẻ chuyển `ERASED`.
 
-### Thay đổi hợp đồng ngày 09/12 (khuya) · Primary customer identity khi đăng nhập (trên `dev` sau merge, chưa release, plan `docs/plans/active/iam-primary-customer-identity.md`)
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Primary customer identity khi đăng nhập (trên `dev` sau merge, chưa release, plan `docs/plans/archive/iam-primary-customer-identity.md`)
 
 Không đổi route, DTO hay mã lỗi. Mỗi lần IAM cấp phiên (xác nhận OTP đăng ký, đăng nhập mật khẩu, đăng nhập Google web và mobile), tài khoản có role `CUSTOMER` chưa có primary identity được tự gắn hoặc tạo một primary identity trước khi trả phiên. Refresh token không đi qua bước này: phiên cũ phải đăng nhập lại.
 - `GET /identities/me`: `primary` khác `null` ngay sau lần đăng nhập đầu tiên sau release. Staff thuần (không có `CUSTOMER`) vẫn `null`.
@@ -943,7 +943,7 @@ Không đổi route, DTO hay mã lỗi. Mỗi lần IAM cấp phiên (xác nhậ
 - Đơn vãng lai cũ: tài khoản tự đăng ký có identity vãng lai cùng email, đã xác minh, `ACTIVE`, chưa gắn thì identity tạo sớm nhất được gắn làm primary, nên các đơn của identity đó hiện trong `GET /orders`. Identity vãng lai khác cùng email không được gộp. Tài khoản do Admin tạo luôn có identity mới, không gắn đơn vãng lai.
 - Lỗi khi gắn hoặc tạo không chặn đăng nhập; lần đăng nhập sau tự thử lại.
 
-### Thay đổi hợp đồng ngày 09/12 (khuya) · Quyết định Leader, Đợt A (trên `dev`, chưa release, kế hoạch `docs/plans/active/business-decisions-1209.md`)
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Quyết định Leader, Đợt A (trên `dev`, chưa release, kế hoạch `docs/plans/archive/business-decisions-1209.md`)
 
 - **C1, staff chỉ đăng nhập bằng mật khẩu:** tài khoản có bất kỳ vai trò nhân viên nào đang hiệu lực (kể cả kiêm `CUSTOMER`) không đăng nhập hay liên kết được bằng Google. Liên kết cũ giữ nguyên nhưng không dùng được; `FORMER_STAFF` và khách dùng Google như trước.
   - Web `GET /auth/google/callback`: redirect `FRONTEND_AUTH_FAILURE_URL?error=STAFF_GOOGLE_LOGIN_FORBIDDEN` (hoặc `STAFF_GOOGLE_LINK_FORBIDDEN` khi đang hoàn tất liên kết). Chưa cấu hình URL đó thì trả 403 JSON cùng mã.
@@ -987,7 +987,7 @@ Không đổi route, DTO hay mã lỗi. Mỗi lần IAM cấp phiên (xác nhậ
   - Lệnh chi lỗi thì refund quay về luồng chuyển tay. Worker đối soát 2 phút, dừng sau 7 ngày (gắn `attentionReason`).
   - Cờ `COMMERCE_PAYOS_PAYOUT_ENABLED` mặc định tắt; cần `PAYOS_PAYOUT_CLIENT_ID`, `PAYOS_PAYOUT_API_KEY`, `PAYOS_PAYOUT_CHECKSUM_KEY` (tuỳ chọn Casso hoặc VietQR để tra cứu tên). Cần migration Commerce `20261209150000_ordering_refund_payouts`.
 
-### Thay đổi hợp đồng ngày 09/12 (khuya) · Final QC cho nhẫn FP/SW (release `main@42c96a3`, kế hoạch `docs/plans/active/final-qc-fp-sw.md`)
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Final QC cho nhẫn FP/SW (release `main@42c96a3`, kế hoạch `docs/plans/archive/final-qc-fp-sw.md`)
 
 - **Phạm vi:** Final QC, REWORK, REMAKE và SCRAP nhận nhẫn NONE, FP và SW của đơn PICKUP lẫn DELIVERY. Mỗi nhẫn xét theo loại của nó. Đơn lên `READY_FOR_HANDOVER` khi mọi nhẫn hiện hành đã PASS. Phục hồi sau sự cố bàn giao giữ nguyên.
 - **PRODU-023 `POST /admin/production/attempts/:attemptId/qc`:** thêm `checklist.engraving` (boolean).
@@ -1015,7 +1015,7 @@ Không đổi route, DTO hay mã lỗi. Mỗi lần IAM cấp phiên (xác nhậ
   - Mỗi dòng trả thêm `accountType` và `roleCodes[]` (các vai trò đang có hiệu lực, đã sắp xếp).
 - **MF02-Q3, R56 (xem trước Final Quote):** sửa lỗi tên đá và số chứng thư bị lấy nhầm từ nhẫn khác khi hai nhẫn cùng mẫu dùng chung slot. Giờ BE tra theo cả nhẫn lẫn slot.
 
-### Thay đổi ngày 09/12 (đêm) · Chấm khả năng quét AR và AR target (release `main@c83291d`, công tắc còn tắt, kế hoạch `docs/plans/active/personalization-ar-scannability.md`)
+### Thay đổi ngày 09/12 (đêm) · Chấm khả năng quét AR và AR target (release `main@c83291d`, công tắc còn tắt, kế hoạch `docs/plans/archive/personalization-ar-scannability.md`)
 
 - **Bật tắt:** chỉ chạy khi bật `OPERATIONS_AR_CHECK_ENABLED` và `OPERATIONS_AR_TARGET_ENABLED` (mặc định tắt), sau khi đã deploy worker Python 1.1.0. Khi tắt, mọi response giữ nguyên như cũ.
 - **Placement của khách** (đọc và lưu thiết kế vân tay, sóng âm):
@@ -1026,7 +1026,7 @@ Không đổi route, DTO hay mã lỗi. Mỗi lần IAM cấp phiên (xác nhậ
 - **Thẻ Memory** (MEMOR-005, kích hoạt thẻ, thẻ theo ring item, MEMOR-014): thêm `arTarget { imageUrl, manifestUrl, expiresAt }` khi nhẫn đã có AR target. Ký URL lỗi thì response không có trường này.
 - **DB:** migration Operations `20261209130000_placement_ar_check` (4 cột cho phép null trong `personalization_placements`) đã chạy trên server ngày 09/12, sau khi sao lưu `memora-20261209-pre-ar-check.dump`.
 
-### Thay đổi hợp đồng ngày 09/12 (tối muộn) · Bản rà FE `7054628` (release `main@84235d6`, kế hoạch `docs/plans/active/fe-review-open-7054628.md`)
+### Thay đổi hợp đồng ngày 09/12 (tối muộn) · Bản rà FE `7054628` (release `main@84235d6`, kế hoạch `docs/plans/archive/fe-review-open-7054628.md`)
 
 - **Thay đổi phá vỡ:**
   - **`POST /admin/production/routes`:** muốn thay tuyến đang active phải gửi `expectedActiveRouteId`. Không gửi trường này nghĩa là kỳ vọng chưa có tuyến active nào. Lệch thì trả `409 PRODUCTION_ROUTE_CHANGED`.
@@ -1043,7 +1043,7 @@ Không đổi route, DTO hay mã lỗi. Mỗi lần IAM cấp phiên (xác nhậ
   - Khi chưa rõ trạng thái, giữ `PENDING` và trả 503.
   - R55 dùng để xem lại các lần thanh toán.
 
-### Thay đổi ngày 09/12 (cuối ngày) · Cache API đọc catalog (release `main@4500c7f`, kế hoạch `docs/plans/active/catalog-read-cache.md`)
+### Thay đổi ngày 09/12 (cuối ngày) · Cache API đọc catalog (release `main@4500c7f`, kế hoạch `docs/plans/archive/catalog-read-cache.md`)
 
 - Không đổi route, request hay response (vẫn 331 thao tác).
 - 11 GET catalog công khai đọc qua cache Redis riêng `memora-redis-cache`, TTL 10 phút:
@@ -1059,7 +1059,7 @@ Không đổi route, DTO hay mã lỗi. Mỗi lần IAM cấp phiên (xác nhậ
   - `shareUrl` của link chia sẻ thiết kế dùng `https://memora.style/design/shared?code=…`. Trước đó mặc định là `https://memora.vn`.
   - URL ký của file cá nhân hoá (Operations) dùng `https://storage.memora.style`. Trước đó là `assets.memora.style`, domain này không có DNS.
 
-### Thay đổi hợp đồng ngày 09/12 (khuya) · Kiểm tồn kho trước Production Lock (release `main@7054628`, kế hoạch `docs/plans/active/lock-stock-check.md`)
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Kiểm tồn kho trước Production Lock (release `main@7054628`, kế hoạch `docs/plans/archive/lock-stock-check.md`)
 
 - Trước khi tạo Lock (All-NONE sau P1, FP/SW sau P2 hoặc sau xác nhận), Commerce kiểm phôi và đá thường: lô trong kho trừ nhu cầu các đơn đã Lock chưa phân bổ vật tư (không tính đơn chưa trả tiền). Thiếu thì chưa Lock, đơn giữ trạng thái.
 - Chi tiết đơn phía admin trả `attentionReason = STOCK_UNAVAILABLE` và `stockShortages [{ templateVariantId?, gemstoneOptionIds[] }]`; đơn chờ Lock sau xác nhận báo `blockedReason` mã `STOCK_UNAVAILABLE`.
@@ -1094,7 +1094,7 @@ Không đổi route, DTO hay mã lỗi. Mỗi lần IAM cấp phiên (xác nhậ
 - Bộ sưu tập (R48, R49): mã cố định `AURELIA`, `ROSERAIE`, `NOCTURNE`, `LUMIERE`; "đang bán" = biến thể, mẫu, chất liệu đều `ACTIVE`. Manager gán qua `PATCH /admin/catalog/variants/:variantId` với `collectionCodes` (mảng rỗng để xóa); biến thể trả `collectionCodes`.
 - Ảnh và wavecode (PERSO-032/037, crop, accept, style, segment): đồng ý không còn `ACCEPTED` hoặc nguồn không còn gắn nhẫn thì `409` với `message: "CONSENT_REVOKED"`, không ký URL.
 - Đăng nhập Google trên Android (R50, R51): `GET /auth/google?attemptId=` gắn lượt Mobile vào OAuth state; callback Mobile trả `302` về `${MOBILE_APP_LINK_BASE_URL}/auth/{attemptId}?code=` (mã dùng một lần, 60 giây) hoặc `?error=` (`ACCESS_DENIED`, `ACCOUNT_LOCKED`, `EMAIL_LINK_REQUIRED`…).
-- **Redirect về scheme riêng** (09/12, release `main@8891509`, kế hoạch `docs/plans/active/mobile-google-redirect-uri.md`):
+- **Redirect về scheme riêng** (09/12, release `main@8891509`, kế hoạch `docs/plans/archive/mobile-google-redirect-uri.md`):
   - R50 nhận `redirectUri` tùy chọn. App gửi `Linking.createURL('auth')`: Expo Go cho ra `exp://<IP>:8081/--/auth`, APK cho ra `memora://auth`.
   - Callback redirect về `{redirectUri}/{attemptId}?code=…` hoặc `?error=…`.
   - App mở `authorizationUrl` bằng `WebBrowser.openAuthSessionAsync(authorizationUrl, redirectUri)`, rồi gọi R51 với `attemptId`, `code`, `codeVerifier`.
@@ -1350,12 +1350,12 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 
 - **Đơn có nhẫn FP/SW không ghi được Final QC: đã sửa, release `main@42c96a3`.** Operations `getLockedOrder` chỉ nhận đơn All-NONE, nên đơn FP/SW không lên `READY_FOR_HANDOVER` và không bàn giao được. Bước nhận tại Store và hoàn tất đơn đã mở cho FP/SW từ ngày 05–06/12, nhưng bỏ sót Final QC.
   - Bản sửa: mục kiểm `engraving`; lỗi khắc chỉ làm mới, khắc lại từ artwork đã khoá; cho phép huỷ nhẫn FP/SW; mở đường FAIL cho cả đơn giao hàng; đơn có cả nhẫn NONE lẫn FP/SW thì xét từng nhẫn. Hợp đồng: mục "Final QC cho nhẫn FP/SW" ở phần thay đổi ngày 09/12 (khuya).
-  - Kế hoạch: `docs/plans/active/final-qc-fp-sw.md`.
+  - Kế hoạch: `docs/plans/archive/final-qc-fp-sw.md`.
   - Còn lại: QC claim chưa kiểm khắc; chưa chạy E2E với DB.
 
 **Chưa có API** (các dòng ❌ trong bảng theo bước):
 
-- Không còn. MF03-BR36 (ảnh nhận diện AR) đã có trên `dev` ngày 09/12: BE tự sinh ảnh từ artwork đã khoá của nhẫn bằng worker 1.1.0. Kế hoạch ở `docs/plans/active/personalization-ar-scannability.md`; chưa release và chưa bật.
+- Không còn. MF03-BR36 (ảnh nhận diện AR) đã có trên `dev` ngày 09/12: BE tự sinh ảnh từ artwork đã khoá của nhẫn bằng worker 1.1.0. Kế hoạch ở `docs/plans/archive/personalization-ar-scannability.md`; chưa release và chưa bật.
 
 **BE còn có thể làm** (chưa có dòng ❌ riêng trong bảng):
 
@@ -1416,7 +1416,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
   - Còn chờ Mobile thử đăng nhập đủ vòng trên máy thật.
   - Xoá `exp://*` khi APK đã ổn.
 - **Bộ sưu tập Nocturne, Lumière** (R48, R49): chờ Product gán biến thể qua `PATCH /admin/catalog/variants/:variantId`.
-- **Dữ liệu nghiệm thu Customer Mobile**: kế hoạch ở `docs/plans/active/mobile-acceptance-fixtures.md`, tạo ngay trước buổi nghiệm thu.
+- **Dữ liệu nghiệm thu Customer Mobile**: kế hoạch ở `docs/plans/archive/mobile-acceptance-fixtures.md`, tạo ngay trước buổi nghiệm thu.
 - **Dữ liệu sản xuất** (PRODU): chưa có laser profile, route, kỹ năng thợ trên server; Manager nhập qua các API PRODU trước khi lập lệnh.
 - **Dữ liệu mẫu cho FE** (09/12, `server-scripts/fe-display-seed/`, có `rollback.sql`):
   - Sản xuất: 12 laser profile `SEED_*`, 10 tuyến `SEED_STD`/`SEED_ENGRAVE`, 6 kỹ năng thợ.

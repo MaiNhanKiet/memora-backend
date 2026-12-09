@@ -41,7 +41,7 @@ Danh sách đầy đủ ở [remaining-work-roadmap.md](remaining-work-roadmap.m
 3. **Dữ liệu**: laser profile, route, kỹ năng thợ (Manager nhập qua PRODU); lô kho thật thay `[SEED-SAMPLE]`; đá tương thích Aurelia và giá `POLISHING_3Y`; biến thể Nocturne/Lumière; App Link Android; dữ liệu nghiệm thu Mobile.
 4. **Code còn mở**: ảnh nhận diện AR soundwave (MF03-BR36, chờ FE chốt WebAR); case đơn giao nhà trả về Store không đến nhận; hạn mức sửa cho nhẫn NONE (chưa chốt).
 5. **Nghiệm thu thật** (đợt 7 lộ trình): PayOS, PRODU, tồn kho, unclaimed, SLA, V1/V2, báo giá hậu mãi, máy quét vân tay, laser (backlog 1.12).
-6. **Cache catalog** (`docs/plans/active/catalog-read-cache.md`): đã release `main@4500c7f`. Dùng Redis riêng `memora-redis-cache`, không dùng Valkey.
+6. **Cache catalog** (`docs/plans/archive/catalog-read-cache.md`): đã release `main@4500c7f`. Dùng Redis riêng `memora-redis-cache`, không dùng Valkey.
    - Stack infra do **Arcane** quản lý (compose và `.env` nằm trong volume `arcane_data`), không dùng `/opt/memora/infra`. Thêm biến infra thì thêm trong Arcane; đừng sửa các dòng `POSTGRES_*`, vì sửa chúng làm Postgres bị tạo lại.
    - Env server đã sửa ngày 09/12. Bản gốc ở `D:/1_CAPSTON/MEMORA/server-secrets/old/2026-12-09-before-audit`.
      - Thêm `CACHE_REDIS_*`.
@@ -50,14 +50,14 @@ Danh sách đầy đủ ở [remaining-work-roadmap.md](remaining-work-roadmap.m
      - Đổi storage public của Operations sang `storage.memora.style`.
      - Thêm `OPERATIONS_PICKUP_MANAGER_EMAIL`, hiện còn trống.
    - Kiệt giữ `NODE_ENV=development` cho Gateway và IAM, và giữ các URL `localhost:5176`.
-7. **Đăng nhập Google trên Mobile bằng scheme riêng** (`docs/plans/active/mobile-google-redirect-uri.md`): đã release `main@8891509`; server đã có `MOBILE_REDIRECT_URIS=exp://*,memora://auth`. Đã kiểm trên production: R50 trả 201, 400 `NOT_ALLOWED` và 400 `REQUIRED` đúng trường hợp; `authorizationUrl` chuyển sang Google. Còn chờ Mobile thử đủ vòng trên máy thật (Expo Go lúc dev, APK cài thẳng khi phát hành).
-8. **Bản rà FE `7054628`** (`docs/plans/active/fe-review-open-7054628.md`): 10 mục đã release `main@84235d6`. Có thay đổi phá vỡ: `expectedActiveRouteId` khi thay tuyến, kỹ năng thợ chỉ tạo mới khi không gửi `expectedUpdatedAt`, `revision` tính cả đá. Cần thử mã `101` của PayOS trên sandbox.
-9. **Chấm AR và AR target** (`docs/plans/active/personalization-ar-scannability.md`): đã release `main@c83291d`, công tắc còn tắt. Migration Operations `20261209130000_placement_ar_check` đã chạy trên server. Thứ tự bật: phía Python deploy worker 1.1.0, release BE, rồi bật `OPERATIONS_AR_CHECK_ENABLED` và `OPERATIONS_AR_TARGET_ENABLED` trong `operations.env`. G4 (luật cắt vân tay) chờ nhóm duyệt.
+7. **Đăng nhập Google trên Mobile bằng scheme riêng** (`docs/plans/archive/mobile-google-redirect-uri.md`): đã release `main@8891509`; server đã có `MOBILE_REDIRECT_URIS=exp://*,memora://auth`. Đã kiểm trên production: R50 trả 201, 400 `NOT_ALLOWED` và 400 `REQUIRED` đúng trường hợp; `authorizationUrl` chuyển sang Google. Còn chờ Mobile thử đủ vòng trên máy thật (Expo Go lúc dev, APK cài thẳng khi phát hành).
+8. **Bản rà FE `7054628`** (`docs/plans/archive/fe-review-open-7054628.md`): 10 mục đã release `main@84235d6`. Có thay đổi phá vỡ: `expectedActiveRouteId` khi thay tuyến, kỹ năng thợ chỉ tạo mới khi không gửi `expectedUpdatedAt`, `revision` tính cả đá. Cần thử mã `101` của PayOS trên sandbox.
+9. **Chấm AR và AR target** (`docs/plans/archive/personalization-ar-scannability.md`): đã release `main@c83291d`, công tắc còn tắt. Migration Operations `20261209130000_placement_ar_check` đã chạy trên server. Thứ tự bật: phía Python deploy worker 1.1.0, release BE, rồi bật `OPERATIONS_AR_CHECK_ENABLED` và `OPERATIONS_AR_TARGET_ENABLED` trong `operations.env`. G4 (luật cắt vân tay) chờ nhóm duyệt.
 11. **Dữ liệu trên server (09/12):**
     - Đã seed dữ liệu mẫu cho FE (`server-scripts/fe-display-seed/`, có rollback; sao lưu trước tại `memora-20261209-pre-fe-seed.dump`).
     - Đã sửa chủ sở hữu của 28 đơn cũ từ user id sang customer identity id (`server-scripts/owner-identity-fix/`; sao lưu trước tại `memora-20261209-pre-owner-fix.dump`).
-12. **Final QC cho đơn FP/SW** (`docs/plans/active/final-qc-fp-sw.md`): lỗ hổng luồng chính, đơn FP/SW không ghi được QC nên không bàn giao được. Đã chốt F1–F7, release `main@42c96a3`. Hợp đồng ở checklist, mục thay đổi 09/12 (khuya). Còn lại: QC claim chưa kiểm khắc; chưa chạy E2E với DB.
-14. **Quyết định Leader 09/12** (`docs/plans/active/business-decisions-1209.md`): 22 mục đã chốt, file gửi BA ở Downloads. Đợt A (WP1 C5, WP2 C1, WP3 B3/B8) đã merge `dev`, chưa release. Đợt B và Đợt C đã merge `dev` hết, chưa release (cần migration và env trên server, xem checklist). Tiếp theo: plan `docs/plans/active/fe-handoff-open-f1ffb81.md` (WP-C1 đến WP-C4). Mỗi gói chỉ commit nhánh, merge khi Kiệt yêu cầu.
+12. **Final QC cho đơn FP/SW** (`docs/plans/archive/final-qc-fp-sw.md`): lỗ hổng luồng chính, đơn FP/SW không ghi được QC nên không bàn giao được. Đã chốt F1–F7, release `main@42c96a3`. Hợp đồng ở checklist, mục thay đổi 09/12 (khuya). Còn lại: QC claim chưa kiểm khắc; chưa chạy E2E với DB.
+14. **Quyết định Leader 09/12** (`docs/plans/archive/business-decisions-1209.md`): 22 mục đã chốt, file gửi BA ở Downloads. Đợt A (WP1 C5, WP2 C1, WP3 B3/B8) đã merge `dev`, chưa release. Đợt B và Đợt C đã merge `dev` hết, chưa release (cần migration và env trên server, xem checklist). Tiếp theo: plan `docs/plans/archive/fe-handoff-open-f1ffb81.md` (WP-C1 đến WP-C4). Mỗi gói chỉ commit nhánh, merge khi Kiệt yêu cầu.
 13. **Test hẹn giờ P1** (`create-order.use-case.spec.ts`): đã sửa, fixture tính theo đồng hồ thật nên hạn P1 luôn còn mở. Release `main@42c96a3`.
 10. **`BE_HANDOFF_LATEST`** (FE, 09/12): IAM-01 (`accountType` cho `GET /admin/users`) và sửa MF02-Q3 (R56 tra đá theo nhẫn và slot) đã release `main@c83291d`.
 15. **Cấu hình tập trung + audit log** (`docs/plans/active/platform-audit-and-configurations.md`, APPROVED, merge `dev` 10/12):
@@ -79,7 +79,7 @@ Danh sách đầy đủ ở [remaining-work-roadmap.md](remaining-work-roadmap.m
 - **D-3** chỉ là email nhắc, không có API xác nhận.
 - **RBAC**: `DESIGN_CHANGE_REQUEST_OWN` và `DESIGN_CHANGE_APPROVE` giữ trong danh mục dù không còn route dùng (09/12).
 - **Upload file**: luôn dùng URL ký sẵn; key do BE tạo.
-- **Primary identity D1** (09/12, [plan](iam-primary-customer-identity.md)): khi cấp phiên cho CUSTOMER chưa có primary, IAM gắn identity vãng lai cùng email đã xác minh (cái tạo sớm nhất) hoặc tạo mới; không tạo identity mới khi đã gắn được.
+- **Primary identity D1** (09/12, [plan](../archive/iam-primary-customer-identity.md)): khi cấp phiên cho CUSTOMER chưa có primary, IAM gắn identity vãng lai cùng email đã xác minh (cái tạo sớm nhất) hoặc tạo mới; không tạo identity mới khi đã gắn được.
 - **Primary identity D3**: tài khoản do Admin tạo (`createdByUserId` khác null) chỉ được tạo identity mới, không gắn identity vãng lai.
 - **Primary identity D5**: lỗi khi gắn hoặc tạo không chặn đăng nhập; ghi log, lần đăng nhập sau thử lại.
 - **Primary identity D6**: không sửa luồng refresh token, không chạy script bổ sung dữ liệu; user cũ có identity ở lần đăng nhập kế.
