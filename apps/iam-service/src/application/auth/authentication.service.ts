@@ -32,6 +32,7 @@ import {
   RefreshTokenService,
   type IssuedRefreshSession,
 } from './refresh-token.service';
+import { PrimaryIdentityService } from '../users/primary-identity.service';
 import { UsersService } from '../users/users.service';
 import { SECURITY_AUDIT_ACTION } from './security-audit';
 import { SecurityAuditService } from './security-audit.service';
@@ -94,6 +95,7 @@ export class AuthenticationService {
     private readonly refreshTokens: RefreshTokenService,
     private readonly emailVerification: EmailVerificationService,
     private readonly securityAudit: SecurityAuditService,
+    private readonly primaryIdentity: PrimaryIdentityService,
   ) {}
 
   async registerCustomer(
@@ -256,6 +258,7 @@ export class AuthenticationService {
   }
 
   private async issueSession(user: User): Promise<AuthSession> {
+    await this.primaryIdentity.ensureForSession(user);
     const refresh = await this.refreshTokens.createSession(user.id);
     return this.toAuthSession(toPublicUser(user), refresh);
   }

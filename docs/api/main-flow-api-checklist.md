@@ -862,6 +862,14 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Primary customer identity khi đăng nhập (trên `dev` sau merge, chưa release, plan `docs/plans/active/iam-primary-customer-identity.md`)
+
+Không đổi route, DTO hay mã lỗi. Mỗi lần IAM cấp phiên (xác nhận OTP đăng ký, đăng nhập mật khẩu, đăng nhập Google web và mobile), tài khoản có role `CUSTOMER` chưa có primary identity được tự gắn hoặc tạo một primary identity trước khi trả phiên. Refresh token không đi qua bước này: phiên cũ phải đăng nhập lại.
+- `GET /identities/me`: `primary` khác `null` ngay sau lần đăng nhập đầu tiên sau release. Staff thuần (không có `CUSTOMER`) vẫn `null`.
+- `POST /identities/link-account`: route giữ nguyên nhưng trả `409 User already has a primary identity` với mọi khách đã đăng nhập ít nhất một lần. FE bỏ bước OTP liên kết sau đăng ký.
+- Đơn vãng lai cũ: tài khoản tự đăng ký có identity vãng lai cùng email, đã xác minh, `ACTIVE`, chưa gắn thì identity tạo sớm nhất được gắn làm primary, nên các đơn của identity đó hiện trong `GET /orders`. Identity vãng lai khác cùng email không được gộp. Tài khoản do Admin tạo luôn có identity mới, không gắn đơn vãng lai.
+- Lỗi khi gắn hoặc tạo không chặn đăng nhập; lần đăng nhập sau tự thử lại.
+
 ### Thay đổi hợp đồng ngày 09/12 (khuya) · Quyết định Leader, Đợt A (trên `dev`, chưa release, kế hoạch `docs/plans/active/business-decisions-1209.md`)
 
 - **C1, staff chỉ đăng nhập bằng mật khẩu:** tài khoản có bất kỳ vai trò nhân viên nào đang hiệu lực (kể cả kiêm `CUSTOMER`) không đăng nhập hay liên kết được bằng Google. Liên kết cũ giữ nguyên nhưng không dùng được; `FORMER_STAFF` và khách dùng Google như trước.

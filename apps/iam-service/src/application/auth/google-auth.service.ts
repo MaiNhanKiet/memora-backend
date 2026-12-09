@@ -19,6 +19,7 @@ import { RoleRepository } from '../../repositories/role.repository';
 import { UserRepository } from '../../repositories/user.repository';
 import { AUTH_PROVIDER, ROLE_CODE } from '../constants/iam-auth';
 import { isActiveUserStatus, USER_STATUS } from '../constants/iam-status';
+import { PrimaryIdentityService } from '../users/primary-identity.service';
 import { toPublicUser, type PublicUser } from '../users/users.mapper';
 import { UsersService } from '../users/users.service';
 import { AccessTokenService } from './access-token.service';
@@ -58,6 +59,7 @@ export class GoogleAuthService {
     @Inject(EMAIL_SENDER) private readonly emailSender: EmailSender,
     private readonly linkIntents: RedisGoogleLinkIntentStore,
     private readonly securityAudit: SecurityAuditService,
+    private readonly primaryIdentity: PrimaryIdentityService,
   ) {}
 
   async authenticate(idToken: string): Promise<AuthSession> {
@@ -395,6 +397,7 @@ export class GoogleAuthService {
   }
 
   private async issueSession(user: User): Promise<AuthSession> {
+    await this.primaryIdentity.ensureForSession(user);
     const refresh = await this.refreshTokens.createSession(user.id);
     return this.toAuthSession(toPublicUser(user), refresh);
   }

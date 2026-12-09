@@ -10,6 +10,7 @@ export const SECURITY_AUDIT_ACTION = {
   ROLE_PERMISSION_REVOKED: 'role_permission_revoked',
   USER_STATUS_CHANGED: 'user_status_changed',
   GUEST_IDENTITY_LINKED: 'guest_identity_linked',
+  PRIMARY_IDENTITY_CREATED: 'primary_identity_created',
 } as const;
 
 export type SecurityAuditAction =

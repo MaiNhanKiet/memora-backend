@@ -73,6 +73,10 @@ Danh sách đầy đủ ở [remaining-work-roadmap.md](remaining-work-roadmap.m
 - **D-3** chỉ là email nhắc, không có API xác nhận.
 - **RBAC**: `DESIGN_CHANGE_REQUEST_OWN` và `DESIGN_CHANGE_APPROVE` giữ trong danh mục dù không còn route dùng (09/12).
 - **Upload file**: luôn dùng URL ký sẵn; key do BE tạo.
+- **Primary identity D1** (09/12, [plan](iam-primary-customer-identity.md)): khi cấp phiên cho CUSTOMER chưa có primary, IAM gắn identity vãng lai cùng email đã xác minh (cái tạo sớm nhất) hoặc tạo mới; không tạo identity mới khi đã gắn được.
+- **Primary identity D3**: tài khoản do Admin tạo (`createdByUserId` khác null) chỉ được tạo identity mới, không gắn identity vãng lai.
+- **Primary identity D5**: lỗi khi gắn hoặc tạo không chặn đăng nhập; ghi log, lần đăng nhập sau thử lại.
+- **Primary identity D6**: không sửa luồng refresh token, không chạy script bổ sung dữ liệu; user cũ có identity ở lần đăng nhập kế.
 - **Đường dẫn `/admin`**: không đổi tiền tố theo role; xem bảng [API theo role](../../api/api-by-role.md) (sinh bằng `npm run docs:api-by-role`).
 
 ## 5. Server và dữ liệu
