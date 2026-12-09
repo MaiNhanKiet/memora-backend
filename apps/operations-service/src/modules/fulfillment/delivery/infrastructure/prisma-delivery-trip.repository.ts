@@ -10,6 +10,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import type {
   DeliveryTripStopSummary,
   DeliveryTripSummary,
+  IncidentResolutionPreview,
+  RequeueEligibility,
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
@@ -30,6 +32,12 @@ import {
   requireDispatchUnblocked,
   requireHandoverUnblocked,
 } from '../../handover/infrastructure/handover-recovery-events';
+import { evaluateRequeueEligibility } from '../application/delivery-trip-rules';
+import {
+  loadIncidentScope,
+  loadRequeueEvidence,
+  type RequeueEvidence,
+} from './delivery-trip-queries';
 import type {
   ActAsShipper,
   DeliveryTripRepository,
@@ -41,6 +49,8 @@ import type {
   RecordDeliveryCustody,
   SetDraftTripManifest,
 } from '../application/delivery-trip.repository';
+
+export const INCIDENT_SCOPE_CHANGED = 'INCIDENT_SCOPE_CHANGED';
 
 const TRIP_INCLUDE = {
   stops: {
@@ -184,9 +194,13 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
         const source = history.find(
           ({ event_type }) => event_type === 'DELIVERY_ETA_RECALCULATE',
         );
+        const requeue = shipperId
+          ? undefined
+          : await this.readRequeueEligibility(trip, new Date());
         const stops = summary.stops?.map(
           (stop, index): DeliveryTripStopSummary => {
             const stopId = trip.stops[index].id;
+            const requeueEligibility = requeue?.get(stop.deliveryId);
             const window = history.find(
               (row) =>
                 row.event_type === 'DELIVERY_REMINDER_D1' &&
@@ -213,6 +227,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
               : undefined;
             return {
               ...stop,
+              ...(requeueEligibility && { requeueEligibility }),
               ...(window && {
                 windowEmailStatus: windowDetails?.sentAt
                   ? 'SENT'
@@ -301,6 +316,91 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
         return { ...summary, stops, incidents };
       }),
     );
+  }
+
+  /** Same rule as REQUEUE_DELIVERY, evaluated per stop for the staff trip read. */
+  private async readRequeueEligibility(
+    trip: TripRow,
+    now: Date,
+  ): Promise<Map<string, RequeueEligibility>> {
+    const result = new Map<string, RequeueEligibility>();
+    if (!trip.stops.length || trip.status === 'CANCELLED') return result;
+    const tripDate = trip.trip_date.toISOString().slice(0, 10);
+    const today = vietnamDay(now);
+    const deliveryIds = trip.stops.map((stop) => stop.delivery_id);
+    const closed = trip.status === 'CLOSED';
+    const [deliveries, evidence] = closed
+      ? await Promise.all([
+          this.prisma.deliveries.findMany({
+            where: { id: { in: deliveryIds } },
+            select: { id: true, order_id: true, status: true },
+          }),
+          loadRequeueEvidence(this.prisma, trip.id, deliveryIds),
+        ])
+      : [[], new Map<string, RequeueEvidence>()];
+    const blocked = new Set<string>();
+    for (const orderId of new Set(deliveries.map((row) => row.order_id))) {
+      if (await activeHandoverRecovery(this.prisma, orderId))
+        blocked.add(orderId);
+    }
+    for (const stop of trip.stops) {
+      const delivery = deliveries.find((row) => row.id === stop.delivery_id);
+      const proof = evidence.get(stop.delivery_id);
+      result.set(
+        stop.delivery_id,
+        evaluateRequeueEligibility({
+          tripStatus: trip.status,
+          tripDate,
+          today,
+          deliveryStatus: delivery?.status ?? '',
+          operationalReturnAt: proof?.operationalReturnAt,
+          storeReceivedAt: proof?.storeReceivedAt,
+          handoverBlocked: delivery ? blocked.has(delivery.order_id) : false,
+        }),
+      );
+    }
+    return result;
+  }
+
+  async previewIncidentResolution(
+    tripId: string,
+    incidentId: string,
+  ): Promise<IncidentResolutionPreview> {
+    const trip = await this.prisma.delivery_trips.findUnique({
+      where: { id: tripId },
+      include: TRIP_INCLUDE,
+    });
+    if (!trip) throw new NotFoundException('Delivery trip not found');
+    if (!['IN_PROGRESS', 'PUBLISHED'].includes(trip.status))
+      throw new ConflictException('An active trip incident is required');
+    const scope = await loadIncidentScope(this.prisma, trip, incidentId);
+    if (
+      scope.incident.eventType === 'DISPATCH_EXCEPTION' &&
+      scope.incident.processedAt
+    )
+      throw new ConflictException(
+        'The dispatch exception has already been cleared',
+      );
+    return {
+      tripId: trip.id,
+      incidentId: scope.incident.id,
+      deliveries: [...scope.deliveries]
+        .sort((a, b) => (a.id < b.id ? -1 : 1))
+        .map((row) => ({
+          deliveryId: row.id,
+          orderId: row.orderId,
+          status: row.status,
+          action: 'RETURN_TO_STORE' as const,
+        })),
+      revokedQrSessions: [...scope.sessions]
+        .sort((a, b) => (a.id < b.id ? -1 : 1))
+        .map((session) => ({
+          sessionId: session.id,
+          deliveryId: session.deliveryId,
+          status: session.status,
+        })),
+      scopeToken: scope.scopeToken,
+    };
   }
 
   async getDispatchManifest(tripId: string): Promise<DispatchManifestRecord> {
@@ -1131,7 +1231,13 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
           );
         await this.prepareDeliveryWindows(tx, trip, now);
       } else if (input.action === 'RESOLVE_INCIDENT') {
-        await this.resolveOperationalIncident(tx, trip, input.incidentId, now);
+        await this.resolveOperationalIncident(
+          tx,
+          trip,
+          input.incidentId,
+          input.expectedScopeToken,
+          now,
+        );
         if (trip.status === 'IN_PROGRESS')
           await this.queueEta(
             tx,
@@ -1240,51 +1346,29 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
     tx: Prisma.TransactionClient,
     trip: TripRow,
     incidentId: string | undefined,
+    expectedScopeToken: string | undefined,
     now: Date,
   ) {
     if (!incidentId || !['IN_PROGRESS', 'PUBLISHED'].includes(trip.status))
       throw new ConflictException('An active trip incident is required');
-    const incident = await tx.fulfillment_events.findFirst({
-      where: {
-        id: incidentId,
-        event_type: { in: ['REPORT_INCIDENT', 'DISPATCH_EXCEPTION'] },
-        payload_json: { path: ['tripId'], equals: trip.id },
-      },
-      select: {
-        id: true,
-        delivery_id: true,
-        processed_at: true,
-        event_type: true,
-      },
-    });
-    if (!incident) throw new NotFoundException('Delivery incident not found');
-    const affected = await tx.deliveries.findMany({
-      where: {
-        id: {
-          in: trip.stops.map((stop) => stop.delivery_id),
-          ...(incident.delivery_id && { equals: incident.delivery_id }),
-        },
-        status: {
-          in: ['ASSIGNED', 'READY_FOR_PICKUP', 'PICKED_UP', 'OUT_FOR_DELIVERY'],
-        },
-        handover_record_id: null,
-      },
-      select: {
-        id: true,
-        order_id: true,
-        handover_session_id: true,
-        status: true,
-      },
-    });
-    if (incident.event_type === 'DISPATCH_EXCEPTION' && incident.processed_at)
+    // The preview endpoint selects through the very same function.
+    const scope = await loadIncidentScope(tx, trip, incidentId);
+    const incident = scope.incident;
+    const affected = scope.deliveries;
+    if (incident.eventType === 'DISPATCH_EXCEPTION' && incident.processedAt)
       throw new ConflictException(
         'The dispatch exception has already been cleared',
       );
+    if (
+      expectedScopeToken !== undefined &&
+      expectedScopeToken !== scope.scopeToken
+    )
+      throw new ConflictException(INCIDENT_SCOPE_CHANGED);
     if (!affected.length)
       throw new ConflictException('No outstanding packages match the incident');
     await this.revokeDeliverySessions(
       tx,
-      affected.map((record) => record.handover_session_id),
+      affected.map((record) => record.handoverSessionId),
     );
     await tx.deliveries.updateMany({
       where: { id: { in: affected.map((record) => record.id) } },
@@ -1296,7 +1380,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
     });
     await tx.fulfillment_events.createMany({
       data: affected.map((record) => ({
-        order_id: record.order_id,
+        order_id: record.orderId,
         delivery_id: record.id,
         event_type: 'DELIVERY_OPERATIONAL_RETURN',
         dedupe_key: `operational-return:${incident.id}:${record.id}`,
@@ -1329,39 +1413,26 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
     const delivery = await tx.deliveries.findUniqueOrThrow({
       where: { id: stop.delivery_id },
     });
-    const [incident, receipt] = await Promise.all([
-      tx.fulfillment_events.findFirst({
-        where: {
-          delivery_id: delivery.id,
-          event_type: 'DELIVERY_OPERATIONAL_RETURN',
-          payload_json: { path: ['tripId'], equals: trip.id },
-        },
-        select: { id: true, created_at: true },
-      }),
-      tx.fulfillment_events.findFirst({
-        where: {
-          delivery_id: delivery.id,
-          event_type: 'STORE_RETURN_RECEIVE',
-          payload_json: { path: ['tripId'], equals: trip.id },
-        },
-        select: { created_at: true },
-      }),
-    ]);
-    if (
-      delivery.status !== 'RETURNED_TO_STORE' ||
-      !incident ||
-      !receipt ||
-      receipt.created_at < incident.created_at
-    )
+    const evidence = (
+      await loadRequeueEvidence(tx, trip.id, [delivery.id])
+    ).get(delivery.id);
+    // Same rule the staff trip read shows; the handover block is checked below.
+    const eligibility = evaluateRequeueEligibility({
+      tripStatus: trip.status,
+      tripDate: trip.trip_date.toISOString().slice(0, 10),
+      today: vietnamDay(now),
+      deliveryStatus: delivery.status,
+      operationalReturnAt: evidence?.operationalReturnAt,
+      storeReceivedAt: evidence?.storeReceivedAt,
+      handoverBlocked: false,
+    });
+    if (!eligibility.eligible)
       throw new ConflictException(
         'Store custody must be verified for the interrupted delivery',
       );
     await requireHandoverUnblocked(tx, delivery.order_id);
     const chooseNewDate = input.chooseNewDate === true;
-    if (
-      !chooseNewDate &&
-      trip.trip_date.toISOString().slice(0, 10) !== vietnamDay(now)
-    )
+    if (!chooseNewDate && eligibility.requiresNewDate)
       throw new ConflictException(
         'The customer must choose a new delivery date',
       );

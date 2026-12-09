@@ -49,29 +49,40 @@ export class PrismaJewelerSkillsRepository implements JewelerSkillsRepository {
     };
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const existing = await tx.jeweler_skills.findUnique({
-          where: {
-            jeweler_user_id_skill_code: {
-              jeweler_user_id: input.jewelerId,
-              skill_code: input.skillCode,
-            },
-          },
-        });
         if (input.expectedUpdatedAt) {
-          if (
-            !existing ||
-            existing.updated_at.toISOString() !==
-              input.expectedUpdatedAt.toISOString()
-          ) {
+          const existing = await tx.jeweler_skills.findUnique({
+            where: {
+              jeweler_user_id_skill_code: {
+                jeweler_user_id: input.jewelerId,
+                skill_code: input.skillCode,
+              },
+            },
+          });
+          if (!existing) {
             throw new ConflictException(CHANGED);
           }
-        }
-        if (existing) {
-          return tx.jeweler_skills.update({
-            where: { id: existing.id },
+          // Conditional write: only the caller holding the current revision wins. The column keeps
+          // microseconds while clients echo milliseconds, so match the whole millisecond.
+          const expectedMs = input.expectedUpdatedAt.getTime();
+          const updated = await tx.jeweler_skills.updateMany({
+            where: {
+              id: existing.id,
+              updated_at: {
+                gte: new Date(expectedMs),
+                lt: new Date(expectedMs + 1),
+              },
+            },
             data,
           });
+          if (updated.count !== 1) {
+            throw new ConflictException(CHANGED);
+          }
+          return tx.jeweler_skills.findUniqueOrThrow({
+            where: { id: existing.id },
+          });
         }
+        // Without expectedUpdatedAt the call may only create. An existing skill
+        // (also one created concurrently) raises P2002, mapped to the conflict below.
         return tx.jeweler_skills.create({
           data: {
             ...data,

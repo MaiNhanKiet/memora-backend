@@ -226,6 +226,9 @@ export class PrismaUnclaimedCaseRepository implements UnclaimedCaseRepository {
                 (event) => event.event_type === 'ORDER_CANCELLATION_STARTED',
               ),
               handedOver: handedOver.has(row.order_id),
+              storeHeld: mine.some(
+                (event) => event.event_type === 'DELIVERY_PICKUP_READY',
+              ),
               readyEmailSentAt: sentAt?.toISOString(),
               reminders: mine.flatMap((event) => {
                 const type = UNCLAIMED_REMINDER_EVENT_TYPES[event.event_type];

@@ -7,6 +7,7 @@ import {
   type ActOnManagedDeliveryTripRequest,
   type GetDeliveryDispatchManifestRequest,
   type ListDeliveryTripsRequest,
+  type PreviewIncidentResolutionRequest,
   type DeliveryTripRevisionRequest,
   type SetDraftDeliveryTripRequest,
   type SetDeliveryTripManifestRequest,
@@ -29,6 +30,12 @@ export class DeliveryTripGrpcController {
   actOnManagedDeliveryTrip(request: ActOnManagedDeliveryTripRequest) {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
     return this.trips.actAsManager(request, actor.userId);
+  }
+
+  @GrpcMethod(DELIVERY_TRIP_SERVICE_NAME, 'PreviewIncidentResolution')
+  previewIncidentResolution(request: PreviewIncidentResolutionRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.trips.previewIncidentResolution(request);
   }
 
   @GrpcMethod(DELIVERY_TRIP_SERVICE_NAME, 'ActOnOwnDeliveryTrip')

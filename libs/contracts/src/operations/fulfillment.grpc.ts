@@ -778,6 +778,27 @@ export interface DeliveryTripStopSummary {
   windowEmailStatus?: 'PENDING' | 'SENT' | 'FAILED';
   /** Latest customer answer to the D-1 delivery window, when one exists. */
   windowResponse?: DeliveryWindowResponse;
+  /** Staff trip read only: whether REQUEUE_DELIVERY would accept this package. */
+  requeueEligibility?: RequeueEligibility;
+}
+
+export const REQUEUE_INELIGIBLE_REASONS = [
+  'TRIP_NOT_CLOSED',
+  'DELIVERY_NOT_RETURNED_TO_STORE',
+  'OPERATIONAL_RETURN_NOT_RECORDED',
+  'STORE_RECEIPT_NOT_RECORDED',
+  'STORE_RECEIPT_BEFORE_OPERATIONAL_RETURN',
+  'HANDOVER_BLOCKED',
+] as const;
+
+export interface RequeueEligibility {
+  eligible: boolean;
+  /** Stable code from REQUEUE_INELIGIBLE_REASONS when not eligible. */
+  reason?: (typeof REQUEUE_INELIGIBLE_REASONS)[number];
+  operationalReturnAt?: string;
+  storeReceivedAt?: string;
+  /** Same-day requeue is no longer possible; the customer must choose a new date. */
+  requiresNewDate: boolean;
 }
 
 export interface DeliveryTripSummary {
@@ -854,6 +875,10 @@ export interface DeliveryDispatchManifest {
 }
 
 export interface DeliveryTripServiceClient {
+  previewIncidentResolution(
+    request: PreviewIncidentResolutionRequest,
+    metadata?: Metadata,
+  ): Observable<IncidentResolutionPreview>;
   getDeliveryDispatchManifest(
     request: GetDeliveryDispatchManifestRequest,
     metadata?: Metadata,
@@ -916,6 +941,35 @@ export interface ActOnManagedDeliveryTripRequest extends DeliveryTripRevisionReq
   deliveryId?: string;
   incidentId?: string;
   chooseNewDate?: boolean;
+  /** RESOLVE_INCIDENT only: scopeToken of the reviewed resolution preview. */
+  expectedScopeToken?: string;
+}
+
+export interface PreviewIncidentResolutionRequest {
+  actor: VerifiedActor;
+  tripId: string;
+  incidentId: string;
+}
+
+export interface IncidentResolutionDelivery {
+  deliveryId: string;
+  orderId: string;
+  status: string;
+  action: 'RETURN_TO_STORE';
+}
+
+export interface IncidentResolutionQrSession {
+  sessionId: string;
+  deliveryId: string;
+  status: string;
+}
+
+export interface IncidentResolutionPreview {
+  tripId: string;
+  incidentId: string;
+  deliveries: IncidentResolutionDelivery[];
+  revokedQrSessions: IncidentResolutionQrSession[];
+  scopeToken: string;
 }
 
 export const DELIVERY_DISPATCH_ISSUES = [

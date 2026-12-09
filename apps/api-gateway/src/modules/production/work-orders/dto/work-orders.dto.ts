@@ -19,6 +19,7 @@ import {
   type ProductionIncidentType,
   type WorkOrderStatus,
 } from '@app/contracts';
+import { ProductionRouteVersionDto } from '../../setup/dto/production-setup.dto';
 
 export class CreateWorkOrderDto {
   @ApiProperty({ format: 'uuid' })
@@ -552,8 +553,40 @@ export class ProductionStepResultDto {
 }
 
 export class WorkOrderPlanningOptionsQueryDto {
-  @ApiProperty({ format: 'uuid' }) @IsUUID() orderId!: string;
-  @ApiProperty({ format: 'uuid' }) @IsUUID() ringItemId!: string;
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Work Order planning mode: sent together with ringItemId',
+  })
+  @IsOptional()
+  @IsUUID()
+  orderId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Work Order planning mode: sent together with orderId',
+  })
+  @IsOptional()
+  @IsUUID()
+  ringItemId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Route versions mode: lists the ACTIVE route versions of this ring template. Cannot be combined with orderId or ringItemId',
+  })
+  @IsOptional()
+  @IsUUID()
+  templateId?: string;
+
+  @ApiPropertyOptional({
+    example: 'STANDARD_RING',
+    pattern: '^[A-Z][A-Z0-9_]{0,59}$',
+    description: 'Route versions mode only: narrows the list to one route code',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z][A-Z0-9_]{0,59}$/)
+  routeCode?: string;
 }
 
 export class AuthorizeLaserExecutionDto {
@@ -611,6 +644,10 @@ class WorkOrderPlanningRouteDto {
 export class WorkOrderPlanningOptionsResponseDto {
   @ApiProperty({ type: [WorkOrderPlanningRouteDto] })
   routes!: WorkOrderPlanningRouteDto[];
+}
+export class ActiveProductionRoutesResponseDto {
+  @ApiProperty({ type: () => [ProductionRouteVersionDto] })
+  routes!: ProductionRouteVersionDto[];
 }
 export class LaserAuthorizationResponseDto {
   @ApiProperty() authorizationId!: string;
