@@ -30,6 +30,7 @@ function workOrderDocs(
   type: Type<unknown>,
   status = 200,
   paginated = false,
+  conflict = 'The production requirements are not satisfied',
 ) {
   return applyDecorators(
     ApiBearerAuth(),
@@ -41,9 +42,7 @@ function workOrderDocs(
       description: 'The required permission is missing',
     }),
     ApiNotFoundResponse({ description: 'Work order or step not found' }),
-    ApiConflictResponse({
-      description: 'The production requirements are not satisfied',
-    }),
+    ApiConflictResponse({ description: conflict }),
     ApiServiceUnavailableResponse({
       description: 'A service required for production is unavailable',
     }),
@@ -82,7 +81,7 @@ export function ApiListWorkOrder() {
 
 export function ApiDetailsWorkOrder() {
   return workOrderDocs(
-    '[PRODU-015] Read an authorized work order, its steps, incidents and locked engraving (FINGERPRINT / SOUNDWAVE: placement, hash and a 300 s presigned SVG URL; the response is sent with Cache-Control: no-store). A jeweler sees exactly the Work Orders of the assigned list (same scope); any other id answers 404 without revealing whether it exists',
+    '[PRODU-015] Read an authorized work order, its steps, incidents and locked engraving (FINGERPRINT / SOUNDWAVE: placement, hash and a 300 s presigned SVG URL; the response is sent with Cache-Control: no-store). A jeweler sees exactly the Work Orders of the assigned list (same scope); any other id answers 404 without revealing whether it exists. Jeweler view only: steps[] carry completedAt, result, note, completedByUserId (only when the jeweler completed it) and, on the LASER_ENGRAVE step, laser.activeAuthorization (own unexpired one) and laser.executions[], so a lost response can be read back',
     ProductionWorkOrderDto,
   );
 }
@@ -101,6 +100,8 @@ export function ApiReportProductionIncident() {
     '[PRODU-025] Report an incident on the current assigned work step',
     ReportedProductionIncidentDto,
     201,
+    false,
+    'REQUEST_ID_IN_USE: the requestId was already used for another incident report (other step, type, evidence or jeweler); the same requestId with the same data returns the incident created the first time. Other 409s: the step cannot accept an incident, or an incident is already open',
   );
 }
 
@@ -115,6 +116,9 @@ export function ApiStepWorkOrder() {
   return workOrderDocs(
     '[PRODU-018] Complete the next production step',
     ProductionStepResultDto,
+    200,
+    false,
+    'Retry is by state (no requestId): sending the same completion again (same jeweler, same note) returns the first result. STEP_ALREADY_COMPLETED: the step was completed by another jeweler or with another note. STEP_COMPLETION_PENDING: a material step completion with other data is in progress. Read GET /production/work-orders/{workOrderId} (steps[].completedAt, note, result) to see what was saved. Other 409s: steps out of sequence, open incident, laser step',
   );
 }
 
@@ -153,5 +157,7 @@ export function ApiRecordLaserExecution() {
     '[PRODU-021] Record an authorized engraving result',
     LaserExecutionResponseDto,
     201,
+    false,
+    'REQUEST_ID_IN_USE: the authorizationId already has a recorded run with another result, evidence, depth, method, machine, jeweler or Work Order; the same authorizationId with the same data returns the first result (including exceptionId). Other 409s: authorization not found, expired or of another jeweler, laser file or profile changed',
   );
 }
