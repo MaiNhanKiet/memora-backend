@@ -123,6 +123,18 @@ export function toOrderDetailRecord(
       targetSize: Number(ver?.target_size ?? 0),
       personalizationPackage: ver?.personalization_package ?? 'NONE',
       memoryEnabled: ver?.memory_enabled ?? false,
+      currentVersion: ver
+        ? {
+            id: ver.id,
+            ringItemId: ver.ring_item_id,
+            versionNo: ver.version_no,
+            status: ver.status,
+            revisionKind: ver.revision_kind,
+            personalizationPackage: ver.personalization_package,
+            submittedAt: ver.submitted_at ?? undefined,
+            customerConfirmedAt: ver.customer_confirmed_at ?? undefined,
+          }
+        : undefined,
     };
   });
 

@@ -25,6 +25,7 @@ import { GrpcOperationsClaimAccess } from './infrastructure/operations-claim-acc
 import {
   AcceptServiceQuoteUseCase,
   ListAdminClaimQuotesUseCase,
+  ListClaimPaymentsUseCase,
   ListClaimQuotesUseCase,
 } from './application/claim-quote.use-cases';
 import { ApplyRingItemReviewTransitionUseCase } from './application/apply-ring-item-review-transition.use-case';
@@ -35,6 +36,7 @@ import { GrpcOperationsPrivacyNotice } from './infrastructure/operations-privacy
 import {
   ConfirmFinalQuoteUseCase,
   CreateFinalQuoteUseCase,
+  PreviewFinalQuoteUseCase,
   PublishFinalQuoteUseCase,
   RejectFinalQuoteUseCase,
   UpdateFinalQuoteUseCase,
@@ -187,6 +189,7 @@ import { PrismaClaimFinanceRepository } from './infrastructure/prisma-claim-fina
     GetOrderQuoteByIdUseCase,
     GetOrderFinalConfirmationsUseCase,
     CreateFinalQuoteUseCase,
+    PreviewFinalQuoteUseCase,
     UpdateFinalQuoteUseCase,
     PublishFinalQuoteUseCase,
     ConfirmFinalQuoteUseCase,
@@ -197,6 +200,7 @@ import { PrismaClaimFinanceRepository } from './infrastructure/prisma-claim-fina
       useClass: PrismaClaimFinanceRepository,
     },
     ListClaimQuotesUseCase,
+    ListClaimPaymentsUseCase,
     ListAdminClaimQuotesUseCase,
     AcceptServiceQuoteUseCase,
     ListOrderPaymentsUseCase,

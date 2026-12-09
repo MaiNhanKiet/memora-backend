@@ -42,6 +42,7 @@ import {
 import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
 import {
   CreateFinalQuoteBodyDto,
+  FinalQuotePreviewResponseDto,
   ListAdminOrdersQueryDto,
   PublishFinalQuoteBodyDto,
   RecordStoreCashPaymentDto,
@@ -52,6 +53,7 @@ import {
   ApiCreateFinalQuoteDocs,
   ApiGetAdminOrderDetailsDocs,
   ApiListAdminOrdersDocs,
+  ApiPreviewFinalQuoteDocs,
   ApiPublishFinalQuoteDocs,
   ApiUpdateFinalQuoteDocs,
   ApiUpdateOrderStatusDocs,
@@ -60,6 +62,7 @@ import {
   toCreateFinalQuoteGrpcRequest,
   toGetAdminOrderDetailsGrpcRequest,
   toListAdminOrdersGrpcRequest,
+  toPreviewFinalQuoteGrpcRequest,
   toPublishFinalQuoteGrpcRequest,
   toUpdateFinalQuoteGrpcRequest,
   toUpdateOrderStatusGrpcRequest,
@@ -196,6 +199,11 @@ export class AdminOrdersController {
     ]);
     return {
       ...order,
+      items: order.items.map((item) => ({
+        ...item,
+        currentVersion: item.currentVersion ?? null,
+        finalQuoteBlocker: item.finalQuoteBlocker ?? null,
+      })),
       pickupFollowUp: pickup.get(order.id),
       deliveryFollowUp: delivery.get(order.id),
     };
@@ -319,6 +327,21 @@ export class AdminOrdersController {
   ) {
     return this.orderingClient.updateOrderStatus(
       toUpdateOrderStatusGrpcRequest(orderId, body, user?.userId),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // GET /api/v1/admin/orders/:orderId/quotes/preview (read-only, same permission as ORDER-011)
+  // ---------------------------------------------------------------------------
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @Get(':orderId/quotes/preview')
+  @HttpCode(HttpStatus.OK)
+  @ApiPreviewFinalQuoteDocs()
+  async previewFinalQuote(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ): Promise<FinalQuotePreviewResponseDto> {
+    return this.orderingClient.previewFinalQuote(
+      toPreviewFinalQuoteGrpcRequest(orderId),
     );
   }
 

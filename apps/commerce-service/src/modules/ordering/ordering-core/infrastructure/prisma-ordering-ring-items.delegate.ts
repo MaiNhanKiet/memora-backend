@@ -6,10 +6,7 @@ import type {
   OrderingRingItemVersionRecord,
   RingItemReviewTransitionInput,
 } from '../application/ordering.repository';
-import {
-  computeRingItemVersionRevision,
-  type RingItemVersionContent,
-} from '../application/ring-item-version-revision';
+import { computeRingItemVersionRevision } from '../application/ring-item-version-revision';
 import { planDraftGemstoneChanges } from '../application/draft-gemstone-selection';
 import { toGemstoneDetailRecords } from './prisma-ordering.mappers';
 
@@ -200,6 +197,11 @@ export class PrismaOrderingRingItemsDelegate {
         targetSize: number;
         memoryEnabled: boolean;
         changeReason?: string;
+        gemstones: readonly {
+          slotNumber: number;
+          gemstoneOptionId: string;
+          certifiedGemstoneId?: string | null;
+        }[];
         personalizationPackage: string;
         orderStatus: string;
         customerConfirmedAt?: Date;
@@ -231,6 +233,13 @@ export class PrismaOrderingRingItemsDelegate {
             change_reason: true,
             personalization_package: true,
             customer_confirmed_at: true,
+            ring_item_version_gemstones: {
+              select: {
+                gemstone_option_id: true,
+                certified_gemstone_id: true,
+                gemstone_slots: { select: { slot_index: true } },
+              },
+            },
           },
         },
       },
@@ -248,6 +257,11 @@ export class PrismaOrderingRingItemsDelegate {
       targetSize: Number(current.target_size),
       memoryEnabled: current.memory_enabled,
       changeReason: current.change_reason ?? undefined,
+      gemstones: current.ring_item_version_gemstones.map((gem) => ({
+        slotNumber: gem.gemstone_slots.slot_index,
+        gemstoneOptionId: gem.gemstone_option_id,
+        certifiedGemstoneId: gem.certified_gemstone_id,
+      })),
       personalizationPackage: current.personalization_package,
       orderStatus: order.status,
       customerConfirmedAt: current.customer_confirmed_at ?? undefined,
@@ -344,7 +358,7 @@ export class PrismaOrderingRingItemsDelegate {
         gemstoneOptionId: string;
       }[];
     },
-    expectedContent?: RingItemVersionContent,
+    expectedRevision?: string,
   ): Promise<{
     id: string;
     versionNo: number;
@@ -353,6 +367,7 @@ export class PrismaOrderingRingItemsDelegate {
     memoryEnabled: boolean;
     changeReason?: string;
     createdAt: Date;
+    revision: string;
   }> {
     const updateData: Prisma.ring_item_versionsUpdateInput = {
       ...(data.targetSize !== undefined
@@ -367,6 +382,27 @@ export class PrismaOrderingRingItemsDelegate {
     };
 
     return this.prisma.$transaction(async (tx) => {
+      // Row lock: the revision check and the writes below see one consistent state, and a
+      // concurrent writer on the same version waits here, then re-reads the stones.
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM ordering.ring_item_versions
+        WHERE id = ${versionId}::uuid AND status = 'DRAFT'
+        FOR UPDATE
+      `;
+      if (locked.length === 0) {
+        throw new ConflictException(
+          'The current ring item version is no longer editable',
+        );
+      }
+      if (expectedRevision) {
+        const currentRevision = await this.readVersionRevision(tx, versionId);
+        if (currentRevision !== expectedRevision.toLowerCase()) {
+          throw new ConflictException(
+            `VERSION_CONTENT_CHANGED:${currentRevision}`,
+          );
+        }
+      }
+
       const [updated] = await tx.ring_item_versions.updateManyAndReturn({
         where: {
           id: versionId,
@@ -374,32 +410,10 @@ export class PrismaOrderingRingItemsDelegate {
           ring_items_ring_items_current_version_idToring_item_versions: {
             some: {},
           },
-          // Atomic content guard: the row must still hold the content the caller saw.
-          ...(expectedContent
-            ? {
-                target_size: new Prisma.Decimal(expectedContent.targetSize),
-                memory_enabled: expectedContent.memoryEnabled,
-                change_reason: expectedContent.changeReason ?? null,
-              }
-            : {}),
         },
         data: updateData,
       });
       if (!updated) {
-        if (expectedContent) {
-          const row = await tx.ring_item_versions.findUnique({
-            where: { id: versionId },
-          });
-          if (row && row.status === 'DRAFT') {
-            throw new ConflictException(
-              `VERSION_CONTENT_CHANGED:${computeRingItemVersionRevision({
-                targetSize: Number(row.target_size),
-                memoryEnabled: row.memory_enabled,
-                changeReason: row.change_reason,
-              })}`,
-            );
-          }
-        }
         throw new ConflictException(
           'The current ring item version is no longer editable',
         );
@@ -422,7 +436,40 @@ export class PrismaOrderingRingItemsDelegate {
         memoryEnabled: updated.memory_enabled,
         changeReason: updated.change_reason ?? undefined,
         createdAt: updated.created_at,
+        revision: await this.readVersionRevision(tx, versionId),
       };
+    });
+  }
+
+  /** Revision of a version computed from the rows in the caller's transaction (size, memory, reason, stones). */
+  private async readVersionRevision(
+    tx: Prisma.TransactionClient,
+    versionId: string,
+  ): Promise<string> {
+    const row = await tx.ring_item_versions.findUniqueOrThrow({
+      where: { id: versionId },
+      select: {
+        target_size: true,
+        memory_enabled: true,
+        change_reason: true,
+        ring_item_version_gemstones: {
+          select: {
+            gemstone_option_id: true,
+            certified_gemstone_id: true,
+            gemstone_slots: { select: { slot_index: true } },
+          },
+        },
+      },
+    });
+    return computeRingItemVersionRevision({
+      targetSize: Number(row.target_size),
+      memoryEnabled: row.memory_enabled,
+      changeReason: row.change_reason,
+      gemstones: row.ring_item_version_gemstones.map((gem) => ({
+        slotNumber: gem.gemstone_slots.slot_index,
+        gemstoneOptionId: gem.gemstone_option_id,
+        certifiedGemstoneId: gem.certified_gemstone_id,
+      })),
     });
   }
 

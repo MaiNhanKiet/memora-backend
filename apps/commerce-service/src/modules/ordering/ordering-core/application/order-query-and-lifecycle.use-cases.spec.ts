@@ -253,6 +253,7 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
         memoryEnabled: false,
         changeReason: 'Resize',
         createdAt: new Date('2026-11-25T10:00:00Z'),
+        revision: 'abcdabcdabcdabcd',
       });
 
       const res = await updateCurrentRingItemVersionUseCase.execute({
@@ -267,13 +268,7 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
       });
 
       expect(res.targetSize).toBe(13);
-      expect(res.revision).toBe(
-        computeRingItemVersionRevision({
-          targetSize: 13,
-          memoryEnabled: false,
-          changeReason: 'Resize',
-        }),
-      );
+      expect(res.revision).toBe('abcdabcdabcdabcd');
     });
 
     describe('expectedRevision', () => {
@@ -283,6 +278,7 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
         targetSize: 12,
         memoryEnabled: false,
         changeReason: undefined,
+        gemstones: [],
       };
       const base = {
         actor: {
@@ -310,7 +306,7 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
         ).not.toHaveBeenCalled();
       });
 
-      it('passes the seen content to the atomic write when the revision matches', async () => {
+      it('passes the expected revision to the locked write when the revision matches', async () => {
         mockRepository.findCurrentRingItemVersion.mockResolvedValue(current);
         mockRepository.updateCurrentRingItemVersion.mockResolvedValue({
           id: 'ver-1',
@@ -319,6 +315,7 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
           targetSize: 13,
           memoryEnabled: false,
           createdAt: new Date('2026-11-25T10:00:00Z'),
+          revision: 'abcdabcdabcdabcd',
         });
 
         await updateCurrentRingItemVersionUseCase.execute({
@@ -331,7 +328,7 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
         ).toHaveBeenCalledWith(
           'ver-1',
           expect.objectContaining({ targetSize: 13 }),
-          current,
+          computeRingItemVersionRevision(current),
         );
       });
 
@@ -344,6 +341,7 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
           targetSize: 13,
           memoryEnabled: false,
           createdAt: new Date('2026-11-25T10:00:00Z'),
+          revision: 'abcdabcdabcdabcd',
         });
 
         await updateCurrentRingItemVersionUseCase.execute(base);

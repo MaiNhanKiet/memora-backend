@@ -1,6 +1,6 @@
 import type { OrderCancellationSummary } from '@app/contracts';
 import type { RingItemSummary } from '@app/contracts';
-import type { RingItemVersionContent } from './ring-item-version-revision';
+import type { RingItemVersionGemstoneContent } from './ring-item-version-revision';
 import type { FinalQuoteMaintenancePlan } from '../domain/final-quote-maintenance-plan';
 
 export const ORDERING_REPOSITORY = Symbol('ORDERING_REPOSITORY');
@@ -136,6 +136,17 @@ export interface OrderingListItemRecord {
   readonly updatedAt: Date;
 }
 
+export interface OrderingRingItemCurrentVersionRecord {
+  readonly id: string;
+  readonly ringItemId: string;
+  readonly versionNo: number;
+  readonly status: string;
+  readonly revisionKind: string;
+  readonly personalizationPackage: string;
+  readonly submittedAt?: Date;
+  readonly customerConfirmedAt?: Date;
+}
+
 export interface OrderingRingItemRecord {
   readonly id: string;
   readonly itemNo: number;
@@ -149,6 +160,7 @@ export interface OrderingRingItemRecord {
   readonly targetSize: number;
   readonly personalizationPackage: string;
   readonly memoryEnabled: boolean;
+  readonly currentVersion?: OrderingRingItemCurrentVersionRecord;
 }
 
 export interface OrderingDetailRecord {
@@ -415,6 +427,7 @@ export interface OrderingRepository {
         targetSize: number;
         memoryEnabled: boolean;
         changeReason?: string;
+        gemstones: readonly RingItemVersionGemstoneContent[];
         personalizationPackage: string;
         orderStatus: string;
         customerConfirmedAt?: Date;
@@ -436,7 +449,8 @@ export interface OrderingRepository {
         gemstoneOptionId: string;
       }[];
     },
-    expectedContent?: RingItemVersionContent,
+    /** Revision the caller saw; checked under a row lock together with the stones. */
+    expectedRevision?: string,
   ): Promise<{
     id: string;
     versionNo: number;
@@ -445,6 +459,8 @@ export interface OrderingRepository {
     memoryEnabled: boolean;
     changeReason?: string;
     createdAt: Date;
+    /** Revision of the content after the write (size, memory, reason and stones). */
+    revision: string;
   }>;
   listOrderQuotes(
     orderId: string,
@@ -463,6 +479,9 @@ export interface OrderingRepository {
     cancelledAt?: Date;
     cancellationReason?: string;
   }>;
+  previewFinalQuote(
+    orderId: string,
+  ): Promise<import('@app/contracts').PreviewFinalQuoteResponse | undefined>;
   createFinalQuote(params: {
     requestId?: string;
     orderId: string;
@@ -558,6 +577,10 @@ export interface OrderingRepository {
   findClaimQuotePayments(
     claimId: string,
   ): Promise<readonly OrderingClaimQuotePaymentRecord[]>;
+  /** Service-fee PayOS payment attempts of a claim, newest first. Read-only. */
+  findClaimServiceFeePayments(
+    claimId: string,
+  ): Promise<readonly OrderingPaymentTransactionRecord[]>;
   findClaimQuoteById(
     claimId: string,
     quoteId: string,
@@ -583,7 +606,8 @@ export interface OrderingRepository {
   }>;
   closeClaimPaymentAttempt(
     transactionId: string,
-    status: 'EXPIRED' | 'CANCELLED',
+    status: 'EXPIRED' | 'CANCELLED' | 'FAILED',
+    failureReason?: string,
   ): Promise<void>;
   beginOrderPaymentAttempt(params: {
     orderId: string;

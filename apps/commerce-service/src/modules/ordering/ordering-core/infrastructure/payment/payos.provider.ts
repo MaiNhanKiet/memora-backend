@@ -8,10 +8,31 @@ import * as crypto from 'crypto';
 import type {
   PayosCreatePaymentLinkParams,
   PayosGateway,
+  PayosLookupResult,
   PayosPaymentInfo,
   PayosPaymentLinkData,
   PayosWebhookPayload,
 } from '../../application/payos.gateway';
+
+/**
+ * PayOS answers a lookup of an unknown payment code with HTTP 200 and code "101" and the
+ * description "Mã thanh toán không tồn tại" (payos.vn API reference, "Lấy thông tin link thanh
+ * toán"; the numeric code is not listed there and was confirmed from integrator reports). Both
+ * the code and the description must match, anything else is treated as unavailable.
+ */
+const PAYOS_NOT_FOUND_CODE = '101';
+const PAYOS_NOT_FOUND_DESC = /không tồn tại|khong ton tai|not (exist|found)/i;
+
+export function isPayosPaymentLinkNotFound(body: {
+  code?: unknown;
+  desc?: unknown;
+}): boolean {
+  return (
+    body.code === PAYOS_NOT_FOUND_CODE &&
+    typeof body.desc === 'string' &&
+    PAYOS_NOT_FOUND_DESC.test(body.desc)
+  );
+}
 
 interface PayosCredentials {
   readonly clientId: string;
@@ -139,18 +160,29 @@ export class PayosProvider implements PayosGateway {
     return signature === expectedSignature;
   }
 
-  getPaymentInformation(orderCode: number): Promise<PayosPaymentInfo | null> {
+  lookupPaymentLink(orderCode: number): Promise<PayosLookupResult> {
     return this.requestPaymentInformation(orderCode);
   }
 
-  cancelPaymentLink(orderCode: number): Promise<PayosPaymentInfo | null> {
-    return this.requestPaymentInformation(orderCode, 'Ring design changed');
+  async getPaymentInformation(
+    orderCode: number,
+  ): Promise<PayosPaymentInfo | null> {
+    const result = await this.requestPaymentInformation(orderCode);
+    return result.outcome === 'FOUND' ? result.info : null;
+  }
+
+  async cancelPaymentLink(orderCode: number): Promise<PayosPaymentInfo | null> {
+    const result = await this.requestPaymentInformation(
+      orderCode,
+      'Ring design changed',
+    );
+    return result.outcome === 'FOUND' ? result.info : null;
   }
 
   private async requestPaymentInformation(
     orderCode: number,
     cancellationReason?: string,
-  ): Promise<PayosPaymentInfo | null> {
+  ): Promise<PayosLookupResult> {
     const credentials = this.requireCredentials();
     const path = cancellationReason ? `${orderCode}/cancel` : String(orderCode);
 
@@ -172,22 +204,24 @@ export class PayosProvider implements PayosGateway {
       );
 
       const resData = (await response.json()) as {
-        code: string;
-        desc: string;
+        code?: string;
+        desc?: string;
         data?: PayosPaymentInfo;
       };
 
-      if (resData.code !== '00' || !resData.data) {
-        return null;
+      if (resData.code === '00' && resData.data) {
+        return { outcome: 'FOUND', info: resData.data };
       }
-
-      return resData.data;
+      if (isPayosPaymentLinkNotFound(resData)) {
+        return { outcome: 'NOT_FOUND' };
+      }
+      return { outcome: 'UNAVAILABLE' };
     } catch (err) {
       this.logger.error(
         `Failed to ${cancellationReason ? 'cancel' : 'read'} PayOS link ${orderCode}`,
         err,
       );
-      return null;
+      return { outcome: 'UNAVAILABLE' };
     }
   }
 

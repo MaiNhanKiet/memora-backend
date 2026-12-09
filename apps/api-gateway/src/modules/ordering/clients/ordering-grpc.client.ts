@@ -49,6 +49,8 @@ import type {
   ListAdminOrdersResponse,
   ListAdminClaimQuotesRequest,
   ListAdminClaimQuotesResponse,
+  ListClaimPaymentsRequest,
+  ListClaimPaymentsResponse,
   ListClaimQuotesRequest,
   ListClaimQuotesResponse,
   ListOrderPaymentsRequest,
@@ -61,6 +63,8 @@ import type {
   ListRingItemVersionsResponse,
   OrderInvoiceDetail,
   PaymentLinkResponse,
+  PreviewFinalQuoteRequest,
+  PreviewFinalQuoteResponse,
   PaymentReceiptDetail,
   PaymentTransactionDetail,
   PayosWebhookRequest,
@@ -250,6 +254,14 @@ export class OrderingGrpcClient
     );
   }
 
+  previewFinalQuote(
+    request: PreviewFinalQuoteRequest,
+  ): Promise<PreviewFinalQuoteResponse> {
+    return this.unary((metadata) =>
+      this.orderingService.previewFinalQuote(request, metadata),
+    );
+  }
+
   createFinalQuote(request: CreateFinalQuoteRequest): Promise<FullQuoteDetail> {
     return this.unary((metadata) =>
       this.orderingService.createFinalQuote(request, metadata),
@@ -391,6 +403,14 @@ export class OrderingGrpcClient
   ): Promise<ListClaimQuotesResponse> {
     return this.unary((metadata) =>
       this.orderingService.listClaimQuotes(request, metadata),
+    );
+  }
+
+  listClaimPayments(
+    request: ListClaimPaymentsRequest,
+  ): Promise<ListClaimPaymentsResponse> {
+    return this.unary((metadata) =>
+      this.orderingService.listClaimPayments(request, metadata),
     );
   }
 

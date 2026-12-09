@@ -9,6 +9,7 @@ import type {
   RingItemSummary,
   RingItemVersionSummary,
 } from '@app/contracts';
+import { resolveFinalQuoteRingItemBlocker } from './ordering-state';
 import { computeQuoteRevision } from './quote-revision';
 import { computeRingItemVersionRevision } from './ring-item-version-revision';
 import type {
@@ -35,6 +36,40 @@ function mapRingItemSummary(item: OrderingRingItemRecord): RingItemSummary {
     targetSize: item.targetSize,
     personalizationPackage: item.personalizationPackage,
     memoryEnabled: item.memoryEnabled,
+  };
+}
+
+/** Staff view of a ring item: current version and why it blocks (or not) the Final Quote. */
+function mapAdminRingItemSummary(
+  item: OrderingRingItemRecord,
+): RingItemSummary {
+  const version = item.currentVersion;
+  const blocker = resolveFinalQuoteRingItemBlocker({
+    id: item.id,
+    version: version ?? null,
+  });
+  return {
+    ...mapRingItemSummary(item),
+    ...(version
+      ? {
+          currentVersion: {
+            id: version.id,
+            versionNo: version.versionNo,
+            status: version.status,
+            revisionKind: version.revisionKind,
+            ...(version.submittedAt
+              ? { submittedAt: version.submittedAt.toISOString() }
+              : {}),
+            ...(version.customerConfirmedAt
+              ? {
+                  customerConfirmedAt:
+                    version.customerConfirmedAt.toISOString(),
+                }
+              : {}),
+          },
+        }
+      : {}),
+    ...(blocker ? { finalQuoteBlocker: blocker } : {}),
   };
 }
 
@@ -147,7 +182,7 @@ export function mapAdminOrderDetail(
           status: order.currentQuote.status,
         }
       : undefined,
-    items: order.ringItems.map((i) => mapRingItemSummary(i)),
+    items: order.ringItems.map((i) => mapAdminRingItemSummary(i)),
     cancelledAt: order.cancelledAt?.toISOString(),
     cancellationReason: order.cancellationReason,
     cancellationRequest: order.cancellationRequest,
@@ -196,7 +231,12 @@ export function mapRingItemVersion(
     materialName: ver.materialName,
     gemstones: [...ver.gemstones],
     createdAt: ver.createdAt.toISOString(),
-    revision: computeRingItemVersionRevision(ver),
+    revision: computeRingItemVersionRevision({
+      targetSize: ver.targetSize,
+      memoryEnabled: ver.memoryEnabled,
+      changeReason: ver.changeReason,
+      gemstones: ver.gemstones,
+    }),
     revisionKind: ver.revisionKind,
     ...(ver.submittedAt ? { submittedAt: ver.submittedAt.toISOString() } : {}),
     ...(ver.customerConfirmedAt
