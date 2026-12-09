@@ -93,8 +93,8 @@ The **Business source** column cites the legacy six-flow numbering (for example 
 | ORDERING_DESIGN | `ORDER_CANCEL_REQUEST_OWN` | Request own order cancellation | MF03-14; user-approved RBAC v1 |
 | ORDERING_DESIGN | `DESIGN_SUBMIT_OWN` | Submit own design for review | MF02-15 to MF02-17; MF03-01; user-approved RBAC v1 |
 | ORDERING_DESIGN | `DESIGN_REVIEW` | Review submitted design | MF03-02 to MF03-03; code appears in DB Tracker; user-approved RBAC v1 |
-| ORDERING_DESIGN | `DESIGN_CHANGE_APPROVE` | Approve design change | MF03-05 to MF03-06; user-approved RBAC v1 |
-| ORDERING_DESIGN | `DESIGN_CHANGE_REQUEST_OWN` | Request change to own design | BM04 WF-02 F-12; PERSO-023; D-P-01; user-approved RBAC v1.1 |
+| ORDERING_DESIGN | `DESIGN_CHANGE_APPROVE` | Approve design change | MF03-05 to MF03-06; user-approved RBAC v1. **Chưa route nào dùng từ 09/12** (gỡ PERSO-025, luồng V1/V2); giữ trong danh mục theo quyết định 09/12 |
+| ORDERING_DESIGN | `DESIGN_CHANGE_REQUEST_OWN` | Request change to own design | BM04 WF-02 F-12; PERSO-023; D-P-01; user-approved RBAC v1.1. **Chưa route nào dùng từ 09/12** (gỡ PERSO-023, khách mở bản sửa bằng quyền chủ đơn); giữ trong danh mục theo quyết định 09/12 |
 | PERSONALIZATION | `SOURCE_CAPTURE` | Capture fingerprint at store | MF02-07; user-approved RBAC v1 |
 | PERSONALIZATION | `SOURCE_AUDIO_UPLOAD_OWN` | Upload own audio | MF02-09 to MF02-10; user-approved RBAC v1 |
 | PERSONALIZATION | `CONSENT_MANAGE_OWN` | Manage own personalization consent | BM04 WF-01 F-02/F-13; PERSO-001..003; D-P-01; user-approved RBAC v1.1 |

@@ -159,6 +159,9 @@ export const PERMISSION_DEFINITIONS = [
     businessSource:
       'MF03-02 to MF03-03; code appears in DB Tracker; user-approved RBAC v1',
   },
+  // No Gateway route checks DESIGN_CHANGE_APPROVE or DESIGN_CHANGE_REQUEST_OWN since 2026-12-09:
+  // PERSO-023..025 were removed for the V1/V2 design revision flow (owner checks + DESIGN_REVIEW).
+  // Both stay in the catalog and grants by decision (2026-12-09); no RBAC migration.
   {
     code: 'DESIGN_CHANGE_APPROVE',
     name: 'Approve design change',

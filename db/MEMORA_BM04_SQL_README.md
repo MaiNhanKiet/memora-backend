@@ -114,3 +114,5 @@ Các ô ghi `CHECK` chung chung, “typed-scope CHECK” hoặc mô tả của B
 - `CHECK`: 156.
 
 Các nội dung này không thay thế phê duyệt schema thực thi, data migration hay test cạnh tranh (double-reservation, idempotency, refund).
+
+**Phần schema hiện hành vượt baseline (12 bảng mới, cột mới, CHECK thay đổi):** xem [`MEMORA_BM04_Addendum.md`](MEMORA_BM04_Addendum.md); file baseline SQL giữ nguyên.

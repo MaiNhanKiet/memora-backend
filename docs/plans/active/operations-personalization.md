@@ -1,5 +1,7 @@
 # Operations Personalization API plan
 
+> **Ghi chú 09/12/2026:** PERSO-023/024/025 (ticket yêu cầu sửa thiết kế) đã gỡ khỏi code, thay bằng luồng V1/V2: mở/bỏ nháp `POST`/`DELETE /orders/:orderId/items/:ringItemId/versions/draft`, khách Confirm `POST .../design-confirmation`, Manager `POST /admin/design/reviews/:reviewId/start`. Xem [design-review-v1-v2.md](design-review-v1-v2.md). Phần nhắc PERSO-023..025 bên dưới giữ làm lịch sử.
+
 ## 1. Metadata
 
 - Branch: `dev` at `eca28ed` when planned. Implementation needs its own branch from latest `dev` (proposed `feat/personalization-capture`).
