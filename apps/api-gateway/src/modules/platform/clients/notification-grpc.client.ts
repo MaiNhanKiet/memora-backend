@@ -10,6 +10,8 @@ import {
   type MarkAllOwnNotificationsReadRequest,
   type MarkOwnNotificationReadRequest,
   type OwnNotificationRequest,
+  type RegisterOwnPushDeviceRequest,
+  type UnregisterOwnPushDeviceRequest,
 } from '@app/contracts';
 import {
   DomainGrpcClient,
@@ -89,6 +91,18 @@ export class NotificationGrpcClient
   delete(request: OwnNotificationRequest) {
     return this.unary((metadata) =>
       this.service.deleteOwnNotification(request, metadata),
+    );
+  }
+
+  registerDevice(request: RegisterOwnPushDeviceRequest) {
+    return this.unary((metadata) =>
+      this.service.registerOwnPushDevice(request, metadata),
+    );
+  }
+
+  unregisterDevice(request: UnregisterOwnPushDeviceRequest) {
+    return this.unary((metadata) =>
+      this.service.unregisterOwnPushDevice(request, metadata),
     );
   }
 }

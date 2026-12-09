@@ -133,6 +133,12 @@ export interface PlatformNotificationServiceGrpcController {
     request: EnqueueNotificationRequest,
     metadata?: Metadata,
   ): Promise<EnqueueNotificationResponse>;
+  registerOwnPushDevice(
+    request: RegisterOwnPushDeviceRequest,
+  ): Promise<OwnPushDevice>;
+  unregisterOwnPushDevice(
+    request: UnregisterOwnPushDeviceRequest,
+  ): Promise<UnregisterOwnPushDeviceResponse>;
 }
 
 export interface InAppNotification {
@@ -256,6 +262,46 @@ export interface InAppNotificationClient {
     request: OwnNotificationRequest,
     metadata?: Metadata,
   ): Observable<DeleteOwnNotificationResponse>;
+  registerOwnPushDevice(
+    request: RegisterOwnPushDeviceRequest,
+    metadata?: Metadata,
+  ): Observable<OwnPushDevice>;
+  unregisterOwnPushDevice(
+    request: UnregisterOwnPushDeviceRequest,
+    metadata?: Metadata,
+  ): Observable<UnregisterOwnPushDeviceResponse>;
+}
+
+// Push devices (FCM, plan notification-realtime-push sections 5 and 7). The owner is always the
+// verified actor; the token is write-only (never returned).
+export const PUSH_DEVICE_PLATFORMS = ['IOS', 'ANDROID'] as const;
+export type PushDevicePlatform = (typeof PUSH_DEVICE_PLATFORMS)[number];
+/** App installation id: 8..100 chars of [A-Za-z0-9._:-]. */
+export const PUSH_INSTALLATION_ID_PATTERN = /^[A-Za-z0-9._:-]{8,100}$/;
+/** FCM registration token: opaque printable ASCII without spaces. */
+export const PUSH_FCM_TOKEN_PATTERN = /^[!-~]{20,4096}$/;
+export const PUSH_APP_VERSION_MAX_LENGTH = 40;
+
+export interface RegisterOwnPushDeviceRequest {
+  actor: VerifiedActor;
+  installationId: string;
+  fcmToken: string;
+  platform: PushDevicePlatform;
+  appVersion?: string;
+}
+export interface OwnPushDevice {
+  installationId: string;
+  platform: PushDevicePlatform;
+  appVersion?: string;
+  /** Time of this registration (ISO-8601). */
+  registeredAt: string;
+}
+export interface UnregisterOwnPushDeviceRequest {
+  actor: VerifiedActor;
+  installationId: string;
+}
+export interface UnregisterOwnPushDeviceResponse {
+  installationId: string;
 }
 
 // Realtime inbox signals (plan notification-realtime-push section 6). Experience publishes them on the

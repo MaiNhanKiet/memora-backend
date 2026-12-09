@@ -1,8 +1,11 @@
+import type { NotificationRealtimeMessage } from '@app/contracts';
 import type { NotificationNavigationData } from '../domain/notification-inbox-policy';
 
 /** Status of one channel delivery (platform.notification_deliveries.status). */
 export type NotificationDeliveryStatus =
   'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED';
+
+export type NotificationDeliveryChannel = 'EMAIL' | 'PUSH';
 
 export interface EmailDeliveryRecord {
   readonly id: string;
@@ -29,6 +32,14 @@ export interface NotificationRecord {
   readonly emailDelivery?: EmailDeliveryRecord;
 }
 
+/** Delivery channels of one new notification, decided by the use case. */
+export interface NotificationChannels {
+  /** One EMAIL delivery to recipientEmail. */
+  readonly email: boolean;
+  /** One PUSH delivery per active device of the recipient (inbox notifications, push enabled). */
+  readonly push: boolean;
+}
+
 export interface NewNotification {
   /** Chosen by the use case so data_json can carry it. */
   readonly id: string;
@@ -44,9 +55,10 @@ export interface NewNotification {
   readonly body: string;
   readonly inboxVisible: boolean;
   readonly data: NotificationNavigationData;
-  /** False for inbox-only types (isEmailDelivered): no EMAIL delivery row is written. */
-  readonly withEmailDelivery: boolean;
-  /** Due time of the EMAIL delivery. */
+  readonly channels: NotificationChannels;
+  /** notification.created signal for the inbox owner (outbox PUBLISH_CREATED), when in the inbox. */
+  readonly realtime: NotificationRealtimeMessage | undefined;
+  /** Due time of the EMAIL and PUSH deliveries. */
   readonly scheduledAt: Date;
   readonly createdAt: Date;
 }
@@ -58,6 +70,32 @@ export interface ClaimedEmailDelivery {
   readonly recipientEmail: string | null;
   readonly title: string;
   readonly body: string;
+  /** Attempts including this one. */
+  readonly attemptCount: number;
+}
+
+/** A PUSH delivery claimed for one send attempt, with its device and notification. */
+export interface ClaimedPushDelivery {
+  readonly deliveryId: string;
+  readonly notificationId: string;
+  readonly notificationType: string;
+  readonly title: string;
+  readonly body: string;
+  readonly referenceType: string | undefined;
+  readonly referenceId: string | undefined;
+  readonly recipientUserId: string | undefined;
+  readonly recipientCustomerIdentityId: string | undefined;
+  readonly notificationDeleted: boolean;
+  /** Undefined when the device row is gone. */
+  readonly device:
+    | {
+        readonly id: string;
+        readonly userId: string;
+        readonly customerIdentityId: string | undefined;
+        readonly fcmToken: string;
+        readonly active: boolean;
+      }
+    | undefined;
   /** Attempts including this one. */
   readonly attemptCount: number;
 }
@@ -77,8 +115,9 @@ export class NotificationDuplicateError extends Error {
 
 export interface NotificationRepository {
   /**
-   * One transaction: the notification plus its EMAIL delivery (PENDING) when withEmailDelivery.
-   * Throws NotificationDuplicateError when the event id exists.
+   * One transaction: the notification, its deliveries (EMAIL; PUSH per active device of the
+   * recipient) and their outbox rows (PUBLISH_CREATED, ENQUEUE_EMAIL, ENQUEUE_PUSH).
+   * Throws NotificationDuplicateError when the event id exists; then nothing is written.
    */
   insert(input: NewNotification): Promise<NotificationRecord>;
   findById(id: string): Promise<NotificationRecord | undefined>;
@@ -89,15 +128,35 @@ export interface NotificationRepository {
   claimEmailAttempt(
     deliveryId: string,
   ): Promise<ClaimedEmailDelivery | undefined>;
+  /** attempt_count + 1 only while the PUSH delivery is PENDING. Undefined otherwise. */
+  claimPushAttempt(
+    deliveryId: string,
+  ): Promise<ClaimedPushDelivery | undefined>;
   /** PENDING -> SENT. False when the delivery was not PENDING any more. */
-  markDeliverySent(deliveryId: string, sentAt: Date): Promise<boolean>;
+  markDeliverySent(
+    deliveryId: string,
+    sentAt: Date,
+    providerMessageId?: string,
+  ): Promise<boolean>;
   /** PENDING -> FAILED with a short code. False when the delivery was not PENDING any more. */
   markDeliveryFailed(deliveryId: string, reason: string): Promise<boolean>;
+  /** PENDING -> SKIPPED with a short code. False when the delivery was not PENDING any more. */
+  markDeliverySkipped(deliveryId: string, reason: string): Promise<boolean>;
   /**
-   * PENDING EMAIL deliveries that are due (scheduled_at null or <= now), created before
+   * Deactivates a push device whose token FCM rejected, only while it still has that token (a
+   * token registered again in the meantime stays active).
+   */
+  deactivatePushDevice(
+    deviceId: string,
+    fcmToken: string,
+    now: Date,
+  ): Promise<boolean>;
+  /**
+   * PENDING deliveries of the channel that are due (scheduled_at null or <= now), created before
    * `createdBefore`, with attempt_count < maxAttempts. Oldest first.
    */
-  findSweepableEmailDeliveries(query: {
+  findSweepableDeliveries(query: {
+    readonly channel: NotificationDeliveryChannel;
     readonly now: Date;
     readonly createdBefore: Date;
     readonly maxAttempts: number;

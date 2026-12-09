@@ -873,6 +873,14 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Thông báo giữ 180 ngày (khoá `NOTIFICATION_RETENTION_DAYS`, 30–730).
 - **Cần làm trên server:** migration Experience `20261210160000_platform_notification_inbox` (sau `20261210140000`), `QUEUE_REDIS_*` trong `gateway.env`.
 
+### Thay đổi hợp đồng ngày 10/12 · Thiết bị push (FCM) và outbox thông báo (trên `dev`, chưa release, kế hoạch phase 3–4)
+
+- `POST /notifications/devices` `{ installationId, fcmToken, platform: IOS|ANDROID, appVersion? }` → `200 { installationId, platform, appVersion?, registeredAt }`. Mọi user đã đăng nhập; chủ thiết bị lấy từ access token. Upsert theo `installationId` (token mới thay token cũ; máy đang thuộc tài khoản khác chuyển sang người gọi). Token không bao giờ được trả về. App gọi sau mỗi lần đăng nhập và khi FCM cấp token mới.
+- `DELETE /notifications/devices/{installationId}` → `204`, gọi khi đăng xuất / đổi tài khoản. Máy không phải của người gọi hoặc không tồn tại: `404`. Lặp lại với chủ: `204`.
+- Push chỉ gửi cho thông báo có trong hộp thư, khi server bật `PUSH_ENABLED` (mặc định tắt). Payload: `notification { title, body }` + `data { notificationId, type, referenceType?, referenceId? }`; app mở hộp thư qua REST.
+- Tín hiệu SSE và email giờ đi qua outbox (cùng transaction với thay đổi): không đổi hợp đồng, độ trễ SSE thêm tối đa khoảng 1 giây khi instance khác ghi.
+- **Cần làm trên server:** migration Experience `20261211100000_platform_notification_push_outbox` (sau `20261210160000`); `npm ci` (thêm `firebase-admin`); khi bật push: `PUSH_ENABLED=true` và `FIREBASE_SERVICE_ACCOUNT_FILE` trỏ tới file secret mount vào container.
+
 ### Thay đổi hợp đồng ngày 10/12 · Audit log thao tác người dùng (trên `dev`, chưa release, kế hoạch `docs/plans/active/platform-audit-and-configurations.md` phần B)
 
 - Gateway tự ghi audit mọi thao tác ghi (POST/PUT/PATCH/DELETE) đã qua xác thực, bất đồng bộ qua queue `platform-audit`; không ghi `/auth/*`, webhook PayOS, health, lỗi 401/403 do guard. Lưu route template (không lưu đường dẫn thật), body đã che khoá nhạy cảm, tối đa 4 KB. Không đổi response của route nào.

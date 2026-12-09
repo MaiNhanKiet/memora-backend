@@ -1,12 +1,8 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
 import type {
   NotificationRealtimeEvent,
+  NotificationRealtimeMessage,
   NotificationRealtimeRecipient,
 } from '@app/contracts';
-import {
-  NOTIFICATION_REALTIME_PUBLISHER,
-  type NotificationRealtimePublisherPort,
-} from './notification-realtime.port';
 
 /** The inbox owner an event is addressed to (stored recipient or verified actor). */
 export interface InboxOwner {
@@ -15,18 +11,12 @@ export interface InboxOwner {
 }
 
 /**
- * Builds and publishes realtime signals after a committed write. Never throws and never delays
- * the RPC: a lost signal is recovered by the client through REST (`resync`, reload).
+ * Builds the realtime inbox signals. They are written to the outbox (PUBLISH_CREATED /
+ * PUBLISH_STATE) in the transaction of the change and published by the dispatcher, so a signal is
+ * never lost on a Redis outage nor sent for a change that rolled back. Undefined when the owner has
+ * no id (nobody can receive it).
  */
-@Injectable()
-export class NotificationRealtimeSignals {
-  private readonly logger = new Logger(NotificationRealtimeSignals.name);
-
-  constructor(
-    @Inject(NOTIFICATION_REALTIME_PUBLISHER)
-    private readonly publisher: NotificationRealtimePublisherPort,
-  ) {}
-
+export const notificationSignals = {
   created(
     owner: InboxOwner,
     notification: {
@@ -35,75 +25,98 @@ export class NotificationRealtimeSignals {
       readonly title: string;
       readonly createdAt: Date;
     },
-  ): void {
-    this.emit(owner, {
-      type: 'notification.created',
-      data: {
-        notificationId: notification.id,
-        notificationType: notification.notificationType,
-        title: notification.title,
-        createdAt: notification.createdAt.toISOString(),
+  ): NotificationRealtimeMessage | undefined {
+    return message(
+      owner,
+      {
+        type: 'notification.created',
+        data: {
+          notificationId: notification.id,
+          notificationType: notification.notificationType,
+          title: notification.title,
+          createdAt: notification.createdAt.toISOString(),
+        },
       },
-    });
-  }
+      notification.createdAt,
+    );
+  },
 
-  read(owner: InboxOwner, notificationId: string, readAt: Date): void {
-    this.emit(owner, {
-      type: 'notification.read',
-      data: { notificationId, readAt: readAt.toISOString() },
-    });
-  }
+  read(
+    owner: InboxOwner,
+    notificationId: string,
+    readAt: Date,
+  ): NotificationRealtimeMessage | undefined {
+    return message(
+      owner,
+      {
+        type: 'notification.read',
+        data: { notificationId, readAt: readAt.toISOString() },
+      },
+      readAt,
+    );
+  },
 
-  unread(owner: InboxOwner, notificationId: string): void {
-    this.emit(owner, {
-      type: 'notification.unread',
-      data: { notificationId },
-    });
-  }
+  unread(
+    owner: InboxOwner,
+    notificationId: string,
+    occurredAt: Date,
+  ): NotificationRealtimeMessage | undefined {
+    return message(
+      owner,
+      { type: 'notification.unread', data: { notificationId } },
+      occurredAt,
+    );
+  },
 
-  readAll(owner: InboxOwner, readAt: Date, markedCount: number): void {
-    this.emit(owner, {
-      type: 'notification.read_all',
-      data: { readAt: readAt.toISOString(), markedCount },
-    });
-  }
+  readAll(
+    owner: InboxOwner,
+    readAt: Date,
+    markedCount: number,
+  ): NotificationRealtimeMessage | undefined {
+    return message(
+      owner,
+      {
+        type: 'notification.read_all',
+        data: { readAt: readAt.toISOString(), markedCount },
+      },
+      readAt,
+    );
+  },
 
-  deleted(owner: InboxOwner, notificationId: string): void {
-    this.emit(owner, {
-      type: 'notification.deleted',
-      data: { notificationId },
-    });
-  }
+  deleted(
+    owner: InboxOwner,
+    notificationId: string,
+    occurredAt: Date,
+  ): NotificationRealtimeMessage | undefined {
+    return message(
+      owner,
+      { type: 'notification.deleted', data: { notificationId } },
+      occurredAt,
+    );
+  },
+};
 
-  private emit(owner: InboxOwner, event: NotificationRealtimeEvent): void {
-    if (!this.publisher.available) {
-      return;
-    }
-    const recipient: NotificationRealtimeRecipient = {
-      ...(owner.userId !== undefined && { userId: owner.userId }),
-      ...(owner.customerIdentityId !== undefined && {
-        customerIdentityId: owner.customerIdentityId,
-      }),
-    };
-    if (
-      recipient.userId === undefined &&
-      recipient.customerIdentityId === undefined
-    ) {
-      return;
-    }
-    this.publisher
-      .publish({
-        ...event,
-        version: 1,
-        recipient,
-        occurredAt: new Date().toISOString(),
-      })
-      .catch((error: unknown) => {
-        this.logger.warn(
-          `Realtime ${event.type} not published: ${
-            error instanceof Error ? error.name : 'unknown error'
-          }`,
-        );
-      });
+function message(
+  owner: InboxOwner,
+  event: NotificationRealtimeEvent,
+  occurredAt: Date,
+): NotificationRealtimeMessage | undefined {
+  const recipient: NotificationRealtimeRecipient = {
+    ...(owner.userId !== undefined && { userId: owner.userId }),
+    ...(owner.customerIdentityId !== undefined && {
+      customerIdentityId: owner.customerIdentityId,
+    }),
+  };
+  if (
+    recipient.userId === undefined &&
+    recipient.customerIdentityId === undefined
+  ) {
+    return undefined;
   }
+  return {
+    ...event,
+    version: 1,
+    recipient,
+    occurredAt: occurredAt.toISOString(),
+  };
 }
