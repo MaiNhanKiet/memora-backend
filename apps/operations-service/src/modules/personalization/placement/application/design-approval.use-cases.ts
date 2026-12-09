@@ -4,6 +4,7 @@ import type {
   DesignTransitionResponse,
   SubmitDesignForReviewRequest,
 } from '@app/contracts';
+import { ArCheckService } from './ar-check.service';
 import { placementErrors, PlacementReason } from './placement.errors';
 import {
   PLACEMENT_REPOSITORY,
@@ -126,6 +127,7 @@ export class SubmitDesignForReviewUseCase {
     private readonly support: PlacementSupport,
     @Inject(PLACEMENT_REPOSITORY)
     private readonly repository: PlacementRepository,
+    private readonly arChecks: ArCheckService,
   ) {}
 
   async execute(
@@ -143,6 +145,7 @@ export class SubmitDesignForReviewUseCase {
       throw placementErrors.conflict(PlacementReason.VERSION_NOT_EDITABLE);
     }
     await this.support.requireConsentAccepted(item);
+    await this.recheckAr(item);
     // Hash check and transition run under the version lock that the placement save also
     // takes, so a placement write cannot slip in between them.
     return this.repository.withVersionLock(item.versionId, async () => {
@@ -171,6 +174,26 @@ export class SubmitDesignForReviewUseCase {
       });
       return transition(item, moved.status);
     });
+  }
+
+  /**
+   * A2: measures again a ring whose AR result is PENDING or stale before it is submitted.
+   * Runs outside the version lock (it can take seconds) and never blocks or fails the submit.
+   */
+  private async recheckAr(item: ItemContext): Promise<void> {
+    if (!this.arChecks.isEnabled()) {
+      return;
+    }
+    try {
+      const stored = await this.repository.findPlacement(item.versionId);
+      if (stored === undefined) {
+        return;
+      }
+      const source = await this.support.resolveSource(item);
+      await this.arChecks.recheckIfNeeded(item, source, stored);
+    } catch {
+      // The design is submitted either way; the result stays as it was.
+    }
   }
 }
 

@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  AR_CHECK_VERDICTS,
+  AR_WARNING_SUGGESTIONS,
   PLACEMENT_PREVIEW_UNAVAILABLE_REASONS,
   SOUNDWAVE_SEGMENT_MS,
   SOUNDWAVE_WAVECODE_STYLES,
@@ -169,6 +171,48 @@ export class PlacementConstraintsResponseDto {
   constraintsHash!: string;
 }
 
+export class ArCheckResponseDto {
+  @ApiProperty({
+    enum: AR_CHECK_VERDICTS,
+    description:
+      'Whether the AR scanner can read the engraving. PENDING: the check did not finish yet (it is repeated when the design is submitted). Information only, it never blocks anything.',
+  })
+  verdict!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Human readable verdict from the checker. Only present on the response of the save that ran the check.',
+  })
+  label?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Simulated photos the scanner matched (of total). Only on the save response.',
+  })
+  passed?: number;
+
+  @ApiPropertyOptional({ description: 'Simulated photos taken (8).' })
+  total?: number;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description: 'When the check ran. Absent for PENDING.',
+  })
+  checkedAt?: string;
+}
+
+export class ArWarningResponseDto {
+  @ApiProperty({ enum: ['YEU', 'KHONG_QUET_DUOC'] })
+  verdict!: string;
+
+  @ApiProperty({
+    enum: AR_WARNING_SUGGESTIONS,
+    description:
+      'SOUNDWAVE: CHANGE_STYLE (HAIRLINE / OSCILLOSCOPE) or CHOOSE_ANOTHER_SEGMENT (CLASSIC). FINGERPRINT: ENLARGE (placed under 8 mm) or CHOOSE_ANOTHER_VERSION.',
+  })
+  suggestion!: string;
+}
+
 export class StoredPlacementResponseDto {
   @ApiProperty()
   surfaceId!: string;
@@ -210,6 +254,20 @@ export class StoredPlacementResponseDto {
 
   @ApiProperty({ format: 'date-time' })
   updatedAt!: string;
+
+  @ApiPropertyOptional({
+    type: ArCheckResponseDto,
+    description:
+      'AR scannability of this placement. Absent when it was never checked (check switched off).',
+  })
+  arCheck?: ArCheckResponseDto;
+
+  @ApiPropertyOptional({
+    type: ArWarningResponseDto,
+    description:
+      'Only when arCheck.verdict is YEU or KHONG_QUET_DUOC. A warning: saving, approving and submitting still work.',
+  })
+  arWarning?: ArWarningResponseDto;
 }
 
 export class PlacementPreviewResponseDto {

@@ -23,6 +23,11 @@ export const STYLES_TIMEOUT_MS = 10_000;
 /** render-crop vectorises a 2048 px image; kept below the 60 s artwork transaction timeout. */
 export const CROP_TIMEOUT_MS = 45_000;
 
+/** AR scannability check on a save (A2): the customer's save never waits longer than this. */
+export const AR_CHECK_TIMEOUT_MS = 5_000;
+/** AR target: runs after the Work Order commit, off the request path. */
+export const AR_TARGET_TIMEOUT_MS = 30_000;
+
 /** Output prefix every worker request uses (contract section 4). */
 export function sourceOutputPrefix(
   sourceType: 'FINGERPRINT' | 'SOUNDWAVE',
