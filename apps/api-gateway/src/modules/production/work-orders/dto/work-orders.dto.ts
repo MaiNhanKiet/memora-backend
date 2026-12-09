@@ -544,7 +544,7 @@ export class ProductionWorkOrderDto {
 
   @ApiProperty({
     description:
-      'Ring size to produce, on the catalog ring-size scale (same scale as the template variant standardSize and the customer targetSize; a size number, not millimetres). For a resize claim it is the approved requested size',
+      'Ring size to produce, in Vietnamese ring size (ni VN; same scale as the template variant standardSize and the customer targetSize; a size number, not millimetres). For a resize claim it is the approved requested size',
     example: 12,
   })
   targetSize!: number;
