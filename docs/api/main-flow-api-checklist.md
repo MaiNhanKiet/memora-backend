@@ -862,6 +862,14 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Người nhận ký ức gắn thẻ vào tài khoản (kế hoạch `docs/plans/active/memory-invitation-account-claim.md`)
+
+- **`POST /memory/invitations/claim { invitationToken }`** (`MEMORY_MANAGE_OWN`): người nhận đã đăng nhập gắn lời mời vào tài khoản; email tài khoản phải trùng email được mời. Quyền chia sẻ chuyển `ACTIVE`. Lỗi: `403 INVITATION_EMAIL_MISMATCH`, `403 INVITATION_OWNER_CANNOT_CLAIM`, `409 INVITATION_ALREADY_CLAIMED`.
+- **`POST /memory/shared-cards/{cardId}/unlock { pin }`** rồi **`GET /memory/shared-cards/{cardId}/contents`** với header `X-Memory-Unlock`: vẫn phải nhập PIN mới xem nội dung. Thiếu hoặc sai mã mở khoá `403 MEMORY_UNLOCK_REQUIRED`; không có quyền `404 MEMORY_SHARED_CARD_NOT_FOUND`.
+- **`GET /memory/cards?includeShared=true`**: trả thêm thẻ được chia sẻ; mỗi thẻ có `accessRole` `OWNER` hoặc `SHARED`. Không gửi `includeShared` thì như cũ.
+- Thẻ `SHARED` không trả thông tin chủ thẻ: `ownerEmail`, `ownerCustomerIdentityId` rỗng, `pinFailedAttempts` 0, không có `pinLockedUntil`.
+- Không migration.
+
 ### Thay đổi hợp đồng ngày 09/12 (khuya) · M7 đọc lại sau thao tác ghi (kế hoạch `docs/plans/active/mobile-recovery-readback.md`)
 
 - **Mã lỗi thống nhất:** gửi lại cùng `requestId` (hoặc `authorizationId` của laser) mà dữ liệu khác trả `409 REQUEST_ID_IN_USE` cho: báo sự cố WO, ghi kết quả laser, quét kiện (`/dispatch`), trip action của shipper, xác minh QR, hoàn tất giao, giao hụt. Hoàn tất công đoạn trả `409 STEP_ALREADY_COMPLETED` hoặc `STEP_COMPLETION_PENDING`.
@@ -869,7 +877,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - **`GET /fulfillment/deliveries/{deliveryId}`** (`DELIVERY_ACCEPT`, chỉ shipper đang được giao, ngoài phạm vi 404, `no-store`): `delivery`, `custody` (đã quét, lúc nào, tình trạng), `handoverSession` (`status` gồm `EXPIRED`, `verifiedAt`, `expiresAt`), `handover` (`handoverRecordId`, người nhận), `failure`, `appliedRequests[] { action, requestId, appliedAt }`. Dashboard stop thêm `scanned`, `sessionVerified`, `hasHandoverRecord`.
 - **Chi tiết WO của thợ:** `steps[]` thêm `completedAt`, `result`, `note`, `completedByUserId` (chỉ khi là người gọi); bước laser thêm `laser { activeAuthorization?, executions[] }`.
 
-### Thay đổi hợp đồng ngày 09/12 (khuya) · Tech Lead Mobile (trên `dev`, chưa release, kế hoạch `docs/plans/active/mobile-techlead-open-issues.md`)
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Tech Lead Mobile (release `main@e14188c`, kế hoạch `docs/plans/active/mobile-techlead-open-issues.md`)
 
 - **D-R1, `GET /fulfillment/deliveries/assigned`:** đọc trong một snapshot, thêm `asOf`. Trip thêm `publishedAt`, `startedAt`, `closedAt`; stop thêm `orderId`, `attemptNo`, `status` (gồm điểm đã giao hoặc đã hoàn). Shipper không thấy chuyến DRAFT và delivery thuộc chuyến DRAFT. RPC mới `GetOwnDeliveryDashboard`.
 - **J-R01–03, Work Order của Jeweler (list và detail):** thêm `workOrderNo`, `orderNo`, `templateName`, `materialName`, `personalizationPackage`, `workType` + `claimServiceCode`, `currentStep`, `progress`, `assignmentId`, `assignedAt`; `targetSize` theo ni Việt Nam. List và detail cùng phạm vi; ngoài phạm vi 404. Commerce `GetOrderProductionContext` thêm `order_number`.
