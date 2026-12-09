@@ -17,6 +17,10 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   DELIVERY_LIST_STATUSES,
+  DELIVERY_PACKAGE_CONDITIONS,
+  DELIVERY_FAILURE_REASONS,
+  OWN_DELIVERY_APPLIED_ACTIONS,
+  OWN_DELIVERY_SESSION_STATUSES,
   type DeliveryListStatus,
 } from '@app/contracts';
 import { DeliveryTripDto } from './delivery-trip.dto';
@@ -258,4 +262,140 @@ export class AssignedDeliveriesDto {
       'Time of the single database snapshot both `deliveries` and `trips` were read from',
   })
   asOf!: string;
+}
+
+export class OwnDeliveryStopDto {
+  @ApiProperty({ format: 'uuid' })
+  deliveryId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  @ApiProperty({ example: 1 })
+  attemptNo!: number;
+
+  @ApiProperty({
+    description:
+      'Delivery status, including DELIVERED, DELIVERY_FAILED and RETURNED_TO_STORE',
+  })
+  status!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Absent while the delivery is on no trip yet',
+  })
+  tripId?: string;
+
+  @ApiPropertyOptional({ description: 'Stop sequence on the trip, from 1' })
+  stopSequence?: number;
+
+  @ApiPropertyOptional({ type: DeliveryWindowDto })
+  window?: DeliveryWindowDto;
+
+  @ApiProperty({ type: DeliveryRecipientDto })
+  recipient!: DeliveryRecipientDto;
+
+  @ApiProperty({ type: DeliveryAddressDto })
+  address!: DeliveryAddressDto;
+}
+
+export class OwnDeliveryCustodyDto {
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'When the shipper scanned the package (STAFF_RECEIVE) on the current trip; absent when they only reported a dispatch exception',
+  })
+  scannedAt?: string;
+
+  @ApiProperty()
+  packageCode!: string;
+
+  @ApiProperty()
+  sealCode!: string;
+
+  @ApiProperty({ enum: DELIVERY_PACKAGE_CONDITIONS })
+  condition!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Dispatch exception the shipper reported on the current trip',
+  })
+  exceptionId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  recoveryId?: string;
+}
+
+export class OwnDeliveryHandoverSessionDto {
+  @ApiProperty({ format: 'uuid' })
+  sessionId!: string;
+
+  @ApiProperty({ enum: OWN_DELIVERY_SESSION_STATUSES })
+  status!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  verifiedAt?: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+}
+
+export class OwnDeliveryHandoverDto {
+  @ApiProperty({ format: 'uuid' })
+  handoverRecordId!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  completedAt!: string;
+
+  @ApiPropertyOptional()
+  actualRecipientName?: string;
+
+  @ApiPropertyOptional()
+  actualRecipientRelation?: string;
+}
+
+export class OwnDeliveryFailureDto {
+  @ApiProperty({ format: 'date-time' })
+  failedAt!: string;
+
+  @ApiProperty({ enum: DELIVERY_FAILURE_REASONS })
+  reasonCode!: string;
+
+  @ApiPropertyOptional()
+  note?: string;
+}
+
+export class AppliedDeliveryRequestDto {
+  @ApiProperty({ enum: OWN_DELIVERY_APPLIED_ACTIONS })
+  action!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  requestId!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  appliedAt!: string;
+}
+
+export class OwnDeliveryDetailDto {
+  @ApiProperty({ type: OwnDeliveryStopDto })
+  delivery!: OwnDeliveryStopDto;
+
+  @ApiProperty({ type: OwnDeliveryCustodyDto, nullable: true })
+  custody!: OwnDeliveryCustodyDto | null;
+
+  @ApiProperty({ type: OwnDeliveryHandoverSessionDto, nullable: true })
+  handoverSession!: OwnDeliveryHandoverSessionDto | null;
+
+  @ApiProperty({ type: OwnDeliveryHandoverDto, nullable: true })
+  handover!: OwnDeliveryHandoverDto | null;
+
+  @ApiProperty({ type: OwnDeliveryFailureDto, nullable: true })
+  failure!: OwnDeliveryFailureDto | null;
+
+  @ApiProperty({
+    type: [AppliedDeliveryRequestDto],
+    description:
+      "The signed-in shipper's own requests applied to this delivery and its current trip, oldest first",
+  })
+  appliedRequests!: AppliedDeliveryRequestDto[];
 }

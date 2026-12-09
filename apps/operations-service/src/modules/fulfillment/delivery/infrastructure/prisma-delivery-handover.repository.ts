@@ -34,6 +34,7 @@ import {
   requireHandoverUnblocked,
 } from '../../handover/infrastructure/handover-recovery-events';
 import { BookingClockRecorder } from '../../shared/booking-clock/infrastructure/booking-clock.recorder';
+import { REQUEST_ID_IN_USE } from '../application/delivery-trip.repository';
 
 /** B10: the event of a redelivery decision that sent the order to Store pickup instead. */
 const REDELIVERY_PICKUP_FALLBACK = 'REDELIVERY_PICKUP_FALLBACK';
@@ -240,14 +241,23 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
   async verify(session: DeliverySession, actorId: string, requestId: string) {
     return this.prisma.$transaction(async (tx) => {
       const current = await this.lockCurrent(tx, session, actorId);
-      await this.requireNoException(tx, current);
       const key = `delivery-qr-verified:${current.deliveryId}:${requestId}`;
       const prior = await tx.fulfillment_events.findUnique({
         where: { dedupe_key: key },
       });
       if (prior) {
-        this.assertAction(prior.payload_json, current.sessionId, actorId);
-        return current;
+        const saved = this.assertAction(prior.payload_json, {
+          sessionId: current.sessionId,
+          actorId,
+        });
+        // M7 R2: the original result; events from before M7 have no verifiedAt.
+        return typeof saved.verifiedAt === 'string'
+          ? {
+              ...current,
+              status: 'VERIFIED',
+              verifiedAt: new Date(saved.verifiedAt),
+            }
+          : current;
       }
       await this.requireInTransit(tx, current);
       const now = new Date();
@@ -274,7 +284,11 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
           event_type: 'DELIVERY_QR_VERIFIED',
           dedupe_key: key,
           processed_at: now,
-          payload_json: { sessionId: current.sessionId, actorId },
+          payload_json: {
+            sessionId: current.sessionId,
+            actorId,
+            verifiedAt: now.toISOString(),
+          },
         },
       });
       return { ...current, status: 'VERIFIED', verifiedAt: now };
@@ -296,8 +310,13 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
       const prior = await tx.fulfillment_events.findUnique({
         where: { dedupe_key: key },
       });
-      if (prior)
-        this.assertAction(prior.payload_json, current.sessionId, actorId);
+      const proof = {
+        sessionId: current.sessionId,
+        actorId,
+        actualRecipientName: actualRecipientName ?? null,
+        actualRecipientRelation: actualRecipientRelation ?? null,
+      };
+      if (prior) this.assertAction(prior.payload_json, proof);
       if (current.receiptId) {
         const receipt = await tx.handover_records.findUniqueOrThrow({
           where: { id: current.receiptId },
@@ -414,7 +433,7 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
             event_type: 'DELIVERY_COMPLETED',
             dedupe_key: key,
             processed_at: now,
-            payload_json: { sessionId: current.sessionId, actorId },
+            payload_json: proof,
           },
           {
             order_id: current.orderId,
@@ -479,9 +498,7 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
             ([field, value]) => previous[field] !== value,
           )
         )
-          throw new ConflictException(
-            'The same delivery failure request has different data',
-          );
+          throw new ConflictException(REQUEST_ID_IN_USE);
         return response;
       }
       await this.requireInTransit(tx, current);
@@ -964,20 +981,33 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
     }
   }
 
+  /**
+   * M7 R1: the saved request must match on every field. A field an older event did not save
+   * (recipient details before M7) is not compared.
+   */
   private assertAction(
     saved: Prisma.JsonValue,
-    sessionId: string,
-    actorId: string,
-  ) {
+    expected: Record<string, string | null>,
+  ): Prisma.JsonObject {
     if (
       !saved ||
       typeof saved !== 'object' ||
       Array.isArray(saved) ||
-      saved.sessionId !== sessionId ||
-      saved.actorId !== actorId
+      saved.sessionId !== expected.sessionId ||
+      saved.actorId !== expected.actorId ||
+      Object.entries(expected).some(
+        ([field, value]) => field in saved && saved[field] !== value,
+      )
     )
-      throw new ConflictException(
-        'The same delivery request has different data',
-      );
+      throw new ConflictException(REQUEST_ID_IN_USE);
+    return saved;
+  }
+
+  async hasCompletionRequest(deliveryId: string, requestId: string) {
+    const prior = await this.prisma.fulfillment_events.findUnique({
+      where: { dedupe_key: `delivery-completed:${deliveryId}:${requestId}` },
+      select: { id: true },
+    });
+    return Boolean(prior);
   }
 }

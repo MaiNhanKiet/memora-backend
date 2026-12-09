@@ -6,11 +6,15 @@ import type {
   DeliveryTripSummary,
   IncidentResolutionPreview,
   OwnDeliveryDashboard,
+  OwnDeliveryDetail,
   RecordDeliveryCustodyRequest,
 } from '@app/contracts';
 import type { DeliveryPoint } from '../../appointments/application/delivery-feasibility.port';
 
 export const DELIVERY_TRIP_REPOSITORY = Symbol('DELIVERY_TRIP_REPOSITORY');
+
+/** M7 R1: a requestId already applied with other data (HTTP 409, same code for every command). */
+export const REQUEST_ID_IN_USE = 'REQUEST_ID_IN_USE';
 
 export interface DraftDeliveryTrip {
   readonly requestId: string;
@@ -82,6 +86,14 @@ export interface DeliveryTripRepository {
     incidentId: string,
   ): Promise<IncidentResolutionPreview>;
   actAsShipper(input: ActAsShipper): Promise<DeliveryTripSummary>;
+  /**
+   * M7 R3: one delivery as its currently assigned shipper sees it; undefined when it is not
+   * assigned to them (or is a claim delivery, or sits on a DRAFT or CANCELLED trip).
+   */
+  getShipperDelivery(
+    deliveryId: string,
+    shipperId: string,
+  ): Promise<OwnDeliveryDetail | undefined>;
 }
 
 export interface AutomaticTripPlanInput {

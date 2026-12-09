@@ -200,6 +200,9 @@ service DeliveryService {
   // B5: a Manager removes the order's valid home-delivery booking (with or without a delivery yet)
   // while its trip is not released (Gateway: DELIVERY_REASSIGN). Idempotent per request_id.
   rpc UnscheduleDelivery (UnscheduleDeliveryRequest) returns (UnscheduleDeliveryResponse);
+  // M7 R3: what the signed-in shipper's own writes left on one delivery currently assigned to
+  // them (Gateway: DELIVERY_ACCEPT). NOT_FOUND when it is not theirs.
+  rpc GetOwnDelivery (GetOwnDeliveryRequest) returns (OwnDeliveryDetail);
 }
 
 service DeliveryTripService {
@@ -464,6 +467,8 @@ message DeliveryTripSummary {
   optional string published_at = 10;
   optional string started_at = 11;
   optional string closed_at = 12;
+  // ActOnOwnDeliveryTrip only: when the request_id was first applied (a retry keeps it).
+  optional string applied_at = 13;
 }
 
 message DeliveryTripIncident {
@@ -528,6 +533,11 @@ message DeliveryTripStopSummary {
   optional string order_id = 12;
   optional int32 attempt_no = 13;
   optional string status = 14;
+  // GetOwnDeliveryDashboard only: the shipper scanned the package on this trip, the current
+  // delivery QR session is VERIFIED, and a handover record exists.
+  optional bool scanned = 15;
+  optional bool session_verified = 16;
+  optional bool has_handover_record = 17;
 }
 
 message RequeueEligibility {
@@ -626,6 +636,69 @@ message AssignedDelivery {
 
 message ListAssignedDeliveriesResponse {
   repeated AssignedDelivery deliveries = 1;
+}
+
+message GetOwnDeliveryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+}
+
+message OwnDeliveryStop {
+  string delivery_id = 1;
+  string order_id = 2;
+  int32 attempt_no = 3;
+  string status = 4;
+  optional string trip_id = 5;
+  optional uint32 stop_sequence = 6;
+  optional DeliveryWindow window = 7;
+  DeliveryRecipient recipient = 8;
+  DeliveryAddress address = 9;
+}
+
+message OwnDeliveryCustody {
+  // Absent when the shipper only reported a dispatch exception.
+  optional string scanned_at = 1;
+  string package_code = 2;
+  string seal_code = 3;
+  string condition = 4;
+  optional string exception_id = 5;
+  optional string recovery_id = 6;
+}
+
+message OwnDeliveryHandoverSession {
+  string session_id = 1;
+  // CREATED | VERIFIED | COMPLETED | CANCELLED | EXPIRED
+  string status = 2;
+  optional string verified_at = 3;
+  string expires_at = 4;
+}
+
+message OwnDeliveryHandover {
+  string handover_record_id = 1;
+  string completed_at = 2;
+  optional string actual_recipient_name = 3;
+  optional string actual_recipient_relation = 4;
+}
+
+message OwnDeliveryFailure {
+  string failed_at = 1;
+  string reason_code = 2;
+  optional string note = 3;
+}
+
+message AppliedDeliveryRequest {
+  string action = 1;
+  string request_id = 2;
+  string applied_at = 3;
+}
+
+message OwnDeliveryDetail {
+  OwnDeliveryStop delivery = 1;
+  optional OwnDeliveryCustody custody = 2;
+  optional OwnDeliveryHandoverSession handover_session = 3;
+  optional OwnDeliveryHandover handover = 4;
+  optional OwnDeliveryFailure failure = 5;
+  repeated AppliedDeliveryRequest applied_requests = 6;
 }
 
 message GetFullOrderHandoverForRingItemRequest {

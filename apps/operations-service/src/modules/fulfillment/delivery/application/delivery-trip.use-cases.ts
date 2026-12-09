@@ -3,6 +3,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { isISO8601, isUUID } from 'class-validator';
@@ -20,6 +21,8 @@ import {
   type ActOnOwnDeliveryTripRequest,
   type RecordDeliveryCustodyRequest,
   type GetOwnDeliveryDashboardRequest,
+  type GetOwnDeliveryRequest,
+  type OwnDeliveryDetail,
   type ListDeliveryTripsRequest,
   type ListDeliveryTripsResponse,
   type OwnDeliveryDashboard,
@@ -432,6 +435,21 @@ export class DeliveryTripUseCases {
       shipperId,
       assignedOnly: request.status === 'ASSIGNED',
     });
+  }
+
+  /** M7 R3: one delivery of the signed-in shipper; 404 when it is not assigned to them. */
+  async getOwnDelivery(
+    request: GetOwnDeliveryRequest,
+    shipperId: string,
+  ): Promise<OwnDeliveryDetail> {
+    if (!isUUID(request.deliveryId))
+      throw new BadRequestException('Invalid delivery ID');
+    const detail = await this.trips.getShipperDelivery(
+      request.deliveryId.toLowerCase(),
+      shipperId,
+    );
+    if (!detail) throw new NotFoundException('Delivery not found');
+    return detail;
   }
 
   async list(
