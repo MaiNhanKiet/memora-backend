@@ -10,11 +10,11 @@
 
 | Mục | Giá trị |
 | --- | --- |
-| `origin/main` | `42c96a3`, release khuya 09/12 (Final QC cho nhẫn FP/SW, sửa test hẹn giờ P1). Swagger 334 thao tác. Không có migration. |
-| `origin/dev` | `main` cộng Đợt A của quyết định Leader 09/12 (C1, C5, B3/B8; chưa release, cần 2 migration) và các commit tài liệu. |
+| `origin/main` | `fa78914`, release khuya 09/12: 22 quyết định Leader (Đợt A, B, C), primary identity khi đăng nhập, 4 mục FE `F1FFB81`. Swagger 351 thao tác. Trước đó: `42c96a3` (Final QC FP/SW). |
+| `origin/dev` | Bằng `main` cộng các commit tài liệu sau release. |
 | Release trước | `c83291d` (đêm 09/12, chấm AR + AR target sau công tắc, `accountType`, sửa R56, 334), `84235d6` (tối muộn 09/12, bản rà FE `7054628`, 334), `8891509` (tối muộn 09/12, R50 `redirectUri`, 331), `4500c7f` (cuối ngày 09/12, cache catalog, 331), `7054628` (khuya 09/12, kiểm tồn kho trước Lock, R54, 331 thao tác), `343bad6` (tối 09/12, V1/V2, 330 thao tác), `88581ee` (chiều 09/12, 329 thao tác), `efb684c` (08/12, 312), `35acbb9` (07/12, 297). |
-| Migration trên server | Cả 4 service khớp repo: IAM `20261205150000_iam_rbac_claim_service_quote_staff`, Commerce `20261209100000_ring_item_design_revisions`, Operations `20261209090000_claim_sla`, Experience `20261205120000_platform_notification_delivery`. |
-| Sao lưu DB gần nhất | `D:\1_CAPSTON\MEMORA\backups\memora-20261209-pre-design-v2.dump` (trước migration V1/V2), `memora-20261209-pre-release.dump` (trước migration SLA). |
+| Migration trên server | Khớp repo (09/12 khuya): Commerce `20261209180000_template_glb_pending`, Operations `20261210090000_personalization_data_erasures`, Experience `20261210090000_memory_card_erased_status` (chạy tay qua SSH tunnel sau khi chạy thử và sao lưu); IAM `20261209150000_iam_rbac_v1_5_system_settings` chạy khi deploy. |
+| Sao lưu DB gần nhất | `D:\1_CAPSTON\MEMORA\backups\memora-20261209-pre-leader-release.dump` (trước 10 migration của release `fa78914`), `memora-20261209-pre-design-v2.dump` (trước migration V1/V2), `memora-20261209-pre-release.dump` (trước migration SLA). |
 
 Không có worktree hay nhánh tạm đang mở ngoài nhánh tài liệu hiện tại.
 
