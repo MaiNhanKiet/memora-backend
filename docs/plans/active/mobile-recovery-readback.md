@@ -77,3 +77,4 @@
 | Ngày  | Việc                              | Kết quả                   |
 | ----- | --------------------------------- | ------------------------- |
 | 09/12 | Rà 11 lệnh ghi, chốt 4 quyết định | Lập plan R1–R4, chưa code |
+| 09/12 | Làm R1–R4 | Merge `dev`, verify kèm build PASS (353 thao tác), release cùng đợt này |
