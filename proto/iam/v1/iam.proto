@@ -66,6 +66,10 @@ service IamService {
   rpc ValidateGuestSession (ValidateGuestSessionRequest) returns (ValidateGuestSessionResponse);
   rpc ValidateGuestAccessToken (ValidateGuestAccessTokenRequest) returns (ValidateGuestAccessTokenResponse);
   rpc RevokeGuestSession (RevokeGuestSessionRequest) returns (RevokeGuestSessionResponse);
+
+  // DATA-01 (WP-C3): internal, read-only. Called only by the Experience data-rights job after an
+  // Admin approved the request; scoped to the requester's customer identity.
+  rpc ExportDataSubjectProfile (ExportDataSubjectProfileRequest) returns (DataSubjectProfileExport);
 }
 
 message DeliveryQrOtpRequest {
@@ -603,4 +607,15 @@ message RevokeGuestSessionRequest {
 
 message RevokeGuestSessionResponse {
   bool revoked = 1;
+}
+
+message ExportDataSubjectProfileRequest {
+  string customer_identity_id = 1;
+}
+
+message DataSubjectProfileExport {
+  // JSON document of the customer identity and, when linked, the account profile.
+  string data_json = 1;
+  // The requester's verified email (account email or verified contact email); empty when none.
+  optional string verified_email = 2;
 }

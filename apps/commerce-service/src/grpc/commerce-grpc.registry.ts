@@ -10,4 +10,5 @@ export const COMMERCE_GRPC_PROTOS = [
   { package: 'memora.commerce.v1', file: 'commerce/v1/cart.proto' },
   { package: 'memora.commerce.v1', file: 'commerce/v1/ordering.proto' },
   { package: 'memora.commerce.v1', file: 'commerce/v1/inventory.proto' },
+  { package: 'memora.commerce.v1', file: 'commerce/v1/data-rights.proto' },
 ] as const;

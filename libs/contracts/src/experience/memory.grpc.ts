@@ -12,6 +12,8 @@ export const MEMORY_CARD_STATUSES = [
   'ACTIVE',
   'DISABLED',
   'DELETED',
+  // DATA-01 (WP-C3): contents erased on the owner's request; never refilled, AR shows nothing.
+  'ERASED',
 ] as const;
 export type MemoryCardStatus = (typeof MEMORY_CARD_STATUSES)[number];
 

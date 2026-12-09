@@ -267,6 +267,18 @@ export interface RevokeGuestSessionResponse {
   revoked: boolean;
 }
 
+/** DATA-01 (WP-C3): internal, called only by the Experience data-rights job. */
+export interface ExportDataSubjectProfileRequest {
+  customerIdentityId: string;
+}
+
+export interface DataSubjectProfileExport {
+  /** JSON document of the customer identity and, when linked, the account profile. */
+  dataJson: string;
+  /** Verified account email or verified contact email; absent when none is verified. */
+  verifiedEmail?: string;
+}
+
 export interface GetUserByIdRequest {
   userId: string;
 }
@@ -618,6 +630,9 @@ export interface IamServiceHandler {
   revokeGuestSession(
     request: RevokeGuestSessionRequest,
   ): Promise<RevokeGuestSessionResponse>;
+  exportDataSubjectProfile(
+    request: ExportDataSubjectProfileRequest,
+  ): Promise<DataSubjectProfileExport>;
 }
 import type { VerifiedActor } from '../common/actor';
 

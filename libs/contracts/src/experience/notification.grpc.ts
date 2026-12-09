@@ -34,6 +34,8 @@ export const NOTIFICATION_TYPES = [
   'CLAIM_PICKUP_MANAGER_REVIEW',
   'CLAIM_SLA_OVERDUE',
   'MEMORY_INVITATION',
+  // DATA-01 (WP-C3): the data export archive is ready; carries an absolute signed `downloadUrl`.
+  'DATA_EXPORT_READY',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -41,6 +43,8 @@ export const NOTIFICATION_DEDUPE_KEY_PATTERN = /^[A-Za-z0-9:._-]{1,160}$/;
 export const NOTIFICATION_VARIABLE_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/;
 export const NOTIFICATION_MAX_VARIABLES = 20;
 export const NOTIFICATION_MAX_VARIABLE_LENGTH = 500;
+/** `downloadUrl` (DATA_EXPORT_READY) is an absolute signed URL and may be longer. */
+export const NOTIFICATION_MAX_URL_VARIABLE_LENGTH = 2048;
 export const NOTIFICATION_MAX_SCHEDULE_DAYS = 400;
 
 export const NOTIFICATION_REASONS = {

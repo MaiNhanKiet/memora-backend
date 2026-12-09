@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package memora.commerce.v1;
+
+// DATA-01 (WP-C3): internal, read-only. Called only by the Experience data-rights job after an
+// Admin approved the request; scoped to the requester's customer identity.
+service CommerceDataRightsService {
+  rpc ExportDataSubject (ExportCommerceDataSubjectRequest) returns (CommerceDataSubjectExport);
+}
+
+message ExportCommerceDataSubjectRequest {
+  string customer_identity_id = 1;
+}
+
+message CommerceDataSubjectExport {
+  // JSON document of the customer's orders (ring items, status history) and payments.
+  string data_json = 1;
+}
