@@ -22,7 +22,10 @@ import { IamGrpcClient } from '../../clients/iam-grpc.client';
 import { AuthRateLimit } from '../decorators/auth-rate-limit.decorator';
 import { GoogleOAuthMobileStartFilter } from '../filters/google-oauth-mobile-start.filter';
 import { GoogleOAuthRedirectFilter } from '../filters/google-oauth-redirect.filter';
-import { mobileAppLinkUrl } from '../mobile/google-mobile-links';
+import {
+  isMobileLoginConfigured,
+  mobileResultUrl,
+} from '../mobile/google-mobile-links';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -63,7 +66,7 @@ export class GoogleOAuthController {
   @UseGuards(GoogleOAuthGuard)
   @ApiOperation({
     summary:
-      'Google OAuth callback; sets cookies and redirects to the frontend. Failures redirect to FRONTEND_AUTH_FAILURE_URL with an error query code. For a verified native-login state it sets no cookies and redirects (302, no-store) to {MOBILE_APP_LINK_BASE_URL}/auth/{attemptId}?code=... or ?error=ACCESS_DENIED|ACCOUNT_LOCKED|EMAIL_LINK_REQUIRED|...',
+      'Google OAuth callback; sets cookies and redirects to the frontend. Failures redirect to FRONTEND_AUTH_FAILURE_URL with an error query code. For a verified native-login state it sets no cookies and redirects (302, no-store) to the redirectUri chosen at start ({redirectUri}/{attemptId}?code=...) or, without one, to {MOBILE_APP_LINK_BASE_URL}/auth/{attemptId}?code=...; failures use ?error=ACCESS_DENIED|ACCOUNT_LOCKED|EMAIL_LINK_REQUIRED|...',
   })
   async callback(
     @Req() request: Request & { user?: VerifiedGoogleOAuthIdentity },
@@ -115,15 +118,27 @@ export class GoogleOAuthController {
     const base = this.config.get<string | undefined>(
       'apiGateway.mobileAppLinkBaseUrl',
     );
-    if (typeof base !== 'string' || base.length === 0) {
+    const allowlist =
+      this.config.get<string[]>('apiGateway.mobileRedirectUris') ?? [];
+    if (!isMobileLoginConfigured(base, allowlist)) {
       throw new UnauthorizedException();
     }
-    const { code } = await this.iam.completeGoogleMobileLogin(
+    const { code, redirectUri } = await this.iam.completeGoogleMobileLogin(
       attemptId,
       idToken,
     );
+    const target = mobileResultUrl({
+      attemptId,
+      attemptRedirectUri: redirectUri,
+      base,
+      allowlist,
+      params: { code },
+    });
+    if (target === undefined) {
+      throw new UnauthorizedException();
+    }
     response.setHeader('Cache-Control', 'no-store');
-    response.redirect(302, mobileAppLinkUrl(base, attemptId, { code }));
+    response.redirect(302, target);
   }
 
   private successUrl(): string {

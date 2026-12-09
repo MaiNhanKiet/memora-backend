@@ -5,21 +5,25 @@ import { AuthSessionResponseDto } from '../dto/response/auth-session.response.dt
 import { GoogleMobileStartResponseDto } from '../dto/response/google-mobile-start.response.dto';
 
 const UNAVAILABLE =
-  'message MOBILE_LOGIN_UNAVAILABLE (code SERVICE_UNAVAILABLE): MOBILE_APP_LINK_BASE_URL or Google OAuth is not configured';
+  'message MOBILE_LOGIN_UNAVAILABLE (code SERVICE_UNAVAILABLE): Google OAuth is off, or neither MOBILE_APP_LINK_BASE_URL nor MOBILE_REDIRECT_URIS is configured';
 
 export function ApiGoogleMobileStartDocs() {
   return applyDecorators(
     ApiOperation({
       summary: 'Start a native (Android) Google login attempt',
       description:
-        'Stores a PKCE S256 challenge for 600 s and returns the Gateway URL to open in the system browser. Never reuses Web cookies.',
+        'Stores a PKCE S256 challenge and the optional redirectUri for 600 s and returns the Gateway URL to open with WebBrowser.openAuthSessionAsync (system browser / Custom Tab). After Google the Gateway redirects (302, no-store) to {redirectUri}/{attemptId}?code=... or ?error=...; without redirectUri to {MOBILE_APP_LINK_BASE_URL}/auth/{attemptId}?code=.... Never reuses Web cookies.',
     }),
     ApiSuccessResponse({
       type: GoogleMobileStartResponseDto,
       status: 201,
       description: 'Attempt created',
     }),
-    ApiResponse({ status: 400, description: 'Invalid challenge or method' }),
+    ApiResponse({
+      status: 400,
+      description:
+        'Invalid challenge or method; message MOBILE_REDIRECT_URI_NOT_ALLOWED: redirectUri does not match MOBILE_REDIRECT_URIS; message MOBILE_REDIRECT_URI_REQUIRED: redirectUri omitted and MOBILE_APP_LINK_BASE_URL unset',
+    }),
     ApiResponse({ status: 429, description: 'Rate limit exceeded' }),
     ApiResponse({ status: 503, description: UNAVAILABLE }),
   );

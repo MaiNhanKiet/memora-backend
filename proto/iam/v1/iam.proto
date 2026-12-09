@@ -234,6 +234,9 @@ message ConsumeGoogleLinkOAuthStateResponse {
 
 message StartGoogleMobileLoginRequest {
   string code_challenge = 1;
+  // Optional app redirect target (custom scheme, e.g. exp:// or memora://auth), already checked
+  // against the Gateway allowlist. Empty means the Gateway's configured App Link base is used.
+  string redirect_uri = 2;
 }
 
 message StartGoogleMobileLoginResponse {
@@ -247,6 +250,8 @@ message CheckGoogleMobileAttemptRequest {
 
 message CheckGoogleMobileAttemptResponse {
   bool live = 1;
+  // Redirect target bound at start; empty when none was given or the attempt is gone.
+  string redirect_uri = 2;
 }
 
 message CompleteGoogleMobileLoginRequest {
@@ -256,6 +261,8 @@ message CompleteGoogleMobileLoginRequest {
 
 message CompleteGoogleMobileLoginResponse {
   string code = 1;
+  // Redirect target bound at start; empty means the configured App Link base.
+  string redirect_uri = 2;
 }
 
 message ExchangeGoogleMobileLoginRequest {

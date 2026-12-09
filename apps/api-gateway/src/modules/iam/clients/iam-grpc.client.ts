@@ -424,17 +424,33 @@ export class IamGrpcClient implements OnModuleInit {
 
   startGoogleMobileLogin(
     codeChallenge: string,
+    redirectUri?: string,
   ): Promise<StartGoogleMobileLoginResponse> {
     return this.unary((metadata) =>
-      this.iamService.startGoogleMobileLogin({ codeChallenge }, metadata),
+      this.iamService.startGoogleMobileLogin(
+        {
+          codeChallenge,
+          ...(redirectUri === undefined ? {} : { redirectUri }),
+        },
+        metadata,
+      ),
     );
   }
 
-  async isGoogleMobileAttemptLive(attemptId: string): Promise<boolean> {
+  async googleMobileAttempt(
+    attemptId: string,
+  ): Promise<{ live: boolean; redirectUri?: string }> {
     const result = await this.unary((metadata) =>
       this.iamService.checkGoogleMobileAttempt({ attemptId }, metadata),
     );
-    return result.live === true;
+    return {
+      live: result.live === true,
+      ...(result.redirectUri ? { redirectUri: result.redirectUri } : {}),
+    };
+  }
+
+  async isGoogleMobileAttemptLive(attemptId: string): Promise<boolean> {
+    return (await this.googleMobileAttempt(attemptId)).live;
   }
 
   completeGoogleMobileLogin(

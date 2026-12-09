@@ -14,6 +14,8 @@ export type GoogleMobileAttempt = {
   challenge: string;
   createdAtMs: number;
   status: GoogleMobileAttemptStatus;
+  /** App redirect target chosen at start (custom scheme); absent = App Link base. */
+  redirectUri?: string;
 };
 
 export type GoogleMobileCode = {
@@ -28,13 +30,16 @@ export class RedisGoogleMobileLoginStore {
 
   async saveAttempt(
     attemptId: string,
-    challenge: string,
+    input: { challenge: string; redirectUri?: string },
     nowMs = Date.now(),
   ): Promise<void> {
     const value: GoogleMobileAttempt = {
-      challenge,
+      challenge: input.challenge,
       createdAtMs: nowMs,
       status: 'PENDING',
+      ...(input.redirectUri === undefined
+        ? {}
+        : { redirectUri: input.redirectUri }),
     };
     await this.guard(() =>
       this.redis
@@ -129,6 +134,9 @@ function parseAttempt(raw: string): GoogleMobileAttempt | null {
     challenge: value.challenge,
     createdAtMs: value.createdAtMs,
     status: value.status,
+    ...(typeof value.redirectUri === 'string' && value.redirectUri.length > 0
+      ? { redirectUri: value.redirectUri }
+      : {}),
   };
 }
 

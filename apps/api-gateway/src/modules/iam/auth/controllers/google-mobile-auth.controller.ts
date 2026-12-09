@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   HttpCode,
@@ -31,6 +32,10 @@ import { toAuthSessionHttp } from '../mappers/auth-http.mapper';
 import {
   MOBILE_LOGIN_INVALID,
   MOBILE_LOGIN_UNAVAILABLE,
+  MOBILE_REDIRECT_URI_NOT_ALLOWED,
+  MOBILE_REDIRECT_URI_REQUIRED,
+  isAllowedMobileRedirectUri,
+  isMobileLoginConfigured,
   mobileAuthorizationUrl,
 } from '../mobile/google-mobile-links';
 
@@ -55,8 +60,12 @@ export class GoogleMobileAuthController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<GoogleMobileStartResponseDto> {
     this.assertAvailable();
+    const redirectUri = this.startRedirectUri(body.redirectUri);
     response.setHeader('Cache-Control', 'no-store');
-    const started = await this.iam.startGoogleMobileLogin(body.codeChallenge);
+    const started = await this.iam.startGoogleMobileLogin(
+      body.codeChallenge,
+      redirectUri,
+    );
     return {
       attemptId: started.attemptId,
       authorizationUrl: mobileAuthorizationUrl(
@@ -97,12 +106,38 @@ export class GoogleMobileAuthController {
   }
 
   private assertAvailable(): void {
-    const base = this.config.get<string | undefined>(
-      'apiGateway.mobileAppLinkBaseUrl',
-    );
-    if (!this.googleOAuth.enabled || base === undefined || base.length === 0) {
+    if (
+      !this.googleOAuth.enabled ||
+      !isMobileLoginConfigured(this.appLinkBase(), this.redirectAllowlist())
+    ) {
       throw new ServiceUnavailableException(MOBILE_LOGIN_UNAVAILABLE);
     }
+  }
+
+  /** An app-chosen target must be allowlisted; without one the App Link base must exist. */
+  private startRedirectUri(value: string | undefined): string | undefined {
+    const redirectUri = value?.trim();
+    if (redirectUri !== undefined && redirectUri.length > 0) {
+      if (!isAllowedMobileRedirectUri(redirectUri, this.redirectAllowlist())) {
+        throw new BadRequestException(MOBILE_REDIRECT_URI_NOT_ALLOWED);
+      }
+      return redirectUri;
+    }
+    const base = this.appLinkBase();
+    if (base === undefined || base.length === 0) {
+      throw new BadRequestException(MOBILE_REDIRECT_URI_REQUIRED);
+    }
+    return undefined;
+  }
+
+  private appLinkBase(): string | undefined {
+    return this.config.get<string | undefined>(
+      'apiGateway.mobileAppLinkBaseUrl',
+    );
+  }
+
+  private redirectAllowlist(): string[] {
+    return this.config.get<string[]>('apiGateway.mobileRedirectUris') ?? [];
   }
 }
 
