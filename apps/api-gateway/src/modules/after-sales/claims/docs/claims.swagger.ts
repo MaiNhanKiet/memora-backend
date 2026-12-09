@@ -214,6 +214,7 @@ export const ApiDecideClaim = () =>
         'warranty not valid when the claim was submitted (APPROVE_WARRANTY); a return after the 7 day window needs an approved warranty resolution with Store custody (APPROVE_RETURN); ' +
         'NEED_MORE_INFO accepts only REJECT until the customer adds evidence; CONFIRM_PROPOSAL needs a legacy pending proposal; ' +
         'REJECT needs the service quote, any pending refund and jeweler custody resolved first; ' +
+        'MAINTENANCE_PLAN_QUOTA_EXHAUSTED: the plan has no use left in the cycle of the claim submission date, approved and closed plan claims both count (APPROVE_PLAN_MAINTENANCE); ' +
         'a requestId already used for another decision',
       description:
         'Needs CLAIM_DECIDE. Decisions: REQUEST_MORE_INFO (claim becomes NEED_MORE_INFO until the customer adds evidence), REQUEST_INSPECTION, ' +

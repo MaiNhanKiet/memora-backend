@@ -5,7 +5,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
-import { addHoChiMinhCalendarMonths, isValidPagination } from '@app/common';
+import { isValidPagination } from '@app/common';
 import {
   PURCHASED_MAINTENANCE_PLAN_STATUSES,
   type ClaimMaintenanceEligibilityResponse,
@@ -18,6 +18,11 @@ import {
   ORDER_MILESTONES,
   type OrderMilestones,
 } from '../../../shared/order-milestones/order-milestones.port';
+import {
+  isMaintenanceQuotaExhausted,
+  maintenanceCycleAt,
+  remainingMaintenanceUses,
+} from './maintenance-quota';
 import {
   MAINTENANCE_REPOSITORY,
   type MaintenanceRepository,
@@ -35,23 +40,6 @@ function optionalCode(value: string | undefined, maxLength: number) {
   if (!code || code.length > maxLength)
     throw new BadRequestException('Invalid maintenance code');
   return code;
-}
-
-function periodAt(
-  startsAt: Date,
-  months: number,
-  submittedAt: Date,
-  endsAt?: Date,
-) {
-  let index = 0;
-  let start = startsAt;
-  let end = addHoChiMinhCalendarMonths(startsAt, months);
-  while (end <= submittedAt) {
-    index++;
-    start = end;
-    end = addHoChiMinhCalendarMonths(startsAt, (index + 1) * months);
-  }
-  return { start, end: endsAt && endsAt < end ? endsAt : end };
 }
 
 @Injectable()
@@ -175,13 +163,31 @@ export class MaintenanceUseCases {
     return { proof, plans };
   }
 
-  async getClaimEligibility(
+  getClaimEligibility(
     rawClaimId: string,
     customerIdentityId: string,
     rawServiceCode?: string,
   ): Promise<ClaimMaintenanceEligibilityResponse> {
     const claimId = uuid(rawClaimId);
     const serviceCode = optionalCode(rawServiceCode, 80);
+    return this.evaluateClaim(claimId, customerIdentityId, serviceCode);
+  }
+
+  /**
+   * Same balances for a caller that has already authorized the claim (owner or Manager scope),
+   * such as the AFTER-014/022 eligibility preview. No service code is checked.
+   */
+  getAuthorizedClaimEligibility(
+    rawClaimId: string,
+  ): Promise<ClaimMaintenanceEligibilityResponse> {
+    return this.evaluateClaim(uuid(rawClaimId), undefined);
+  }
+
+  private async evaluateClaim(
+    claimId: string,
+    customerIdentityId: string | undefined,
+    serviceCode?: string,
+  ): Promise<ClaimMaintenanceEligibilityResponse> {
     const { ringItemId, submittedAt, record } =
       await this.repository.getOwnClaimContext(claimId, customerIdentityId);
     const summary = {
@@ -202,40 +208,14 @@ export class MaintenanceUseCases {
       excludedServices: coverage.excludedServices,
       maxBenefits: coverage.maxCompletedBenefits,
     };
-    if (
-      !plan.startsAt ||
-      !plan.activatedAt ||
-      ['PENDING', 'SUSPENDED', 'CANCELLED'].includes(plan.status)
-    ) {
-      return { ...terms, reason: 'PLAN_NOT_ACTIVE' };
-    }
-    const startsAt = new Date(plan.startsAt);
-    const endsAt = plan.endsAt ? new Date(plan.endsAt) : undefined;
-    if (submittedAt < startsAt || (endsAt && submittedAt >= endsAt)) {
-      return { ...terms, reason: 'OUTSIDE_PLAN_PERIOD' };
-    }
-    const { start, end } = periodAt(
-      startsAt,
-      coverage.periodMonths,
-      submittedAt,
-      endsAt,
-    );
+    const cycle = maintenanceCycleAt(plan, coverage.periodMonths, submittedAt);
+    if ('reason' in cycle) return { ...terms, reason: cycle.reason };
+    const { start, end } = cycle;
     const usage = await this.repository.countUsage(
       plan.maintenancePlanId,
       claimId,
       start,
       end,
-    );
-    const totalLimit = coverage.durationMonths
-      ? coverage.maxCompletedBenefits *
-        Math.ceil(coverage.durationMonths / coverage.periodMonths)
-      : Infinity;
-    const remaining = Math.max(
-      0,
-      Math.min(
-        coverage.maxCompletedBenefits - usage.used - usage.reserved,
-        totalLimit - usage.totalUsed - usage.totalReserved,
-      ),
     );
     const balances = {
       ...terms,
@@ -243,12 +223,12 @@ export class MaintenanceUseCases {
       periodEndsAt: end.toISOString(),
       used: usage.used,
       reserved: usage.reserved,
-      remaining,
+      remaining: remainingMaintenanceUses(coverage, usage),
     };
     if (serviceCode && !coverage.coveredServices?.includes(serviceCode)) {
       return { ...balances, reason: 'SERVICE_NOT_COVERED' };
     }
-    if (!remaining && !usage.reservedForClaim) {
+    if (isMaintenanceQuotaExhausted(coverage, usage)) {
       return { ...balances, reason: 'QUOTA_EXHAUSTED' };
     }
     return { ...balances, eligible: true, reason: 'ELIGIBLE' };

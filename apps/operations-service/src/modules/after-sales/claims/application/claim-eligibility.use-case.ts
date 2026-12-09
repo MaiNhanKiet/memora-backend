@@ -2,11 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { BadRequestException } from '@nestjs/common';
 import type { ClaimEligibility } from '@app/contracts';
-import {
-  PLAN_PERIOD_LIMIT,
-  eligibilityPreview,
-  planPeriodAt,
-} from '../domain/claim-policy';
+import { MaintenanceUseCases } from '../../maintenance/application/maintenance.use-cases';
+import { eligibilityPreview } from '../domain/claim-policy';
 import {
   CLAIM_INTAKE_REPOSITORY,
   type ClaimIntakeRepository,
@@ -18,6 +15,7 @@ export class ClaimEligibilityUseCase {
   constructor(
     @Inject(CLAIM_INTAKE_REPOSITORY)
     private readonly claims: ClaimIntakeRepository,
+    private readonly maintenance: MaintenanceUseCases,
   ) {}
 
   async execute(
@@ -27,8 +25,10 @@ export class ClaimEligibilityUseCase {
     if (!isUUID(claimId)) {
       throw new BadRequestException('Invalid claim identifier');
     }
+    const id = claimId.toLowerCase();
+    // Owner or Manager scope is checked here (404 otherwise) before the plan is read.
     const input = await this.claims.getEligibilityInput(
-      claimId.toLowerCase(),
+      id,
       ownerCustomerIdentityId,
     );
     const windows = eligibilityPreview(input.handedOverAt, input.submittedAt);
@@ -43,48 +43,26 @@ export class ClaimEligibilityUseCase {
         openAtSubmission: windows.withinDirectReturnWindow,
       },
     };
-    const { plan } = input;
-    if (!plan) return result;
-    const submitted = Date.parse(input.submittedAt);
-    const starts =
-      plan.startsAt === undefined ? undefined : Date.parse(plan.startsAt);
-    if (starts === undefined) {
-      // A plan that was never started cannot be used.
-      return {
-        ...result,
-        plan: {
-          planCode: plan.planCode,
-          status: plan.status,
-          endsAt: plan.endsAt,
-          usableAtSubmission: false,
-        },
-      };
-    }
-    const period = planPeriodAt(starts, submitted);
-    const used = await this.claims.countClosedPlanClaims(
-      plan.id,
-      new Date(period.startsAt),
-      new Date(period.endsAt),
-    );
-    const endsAt =
-      plan.endsAt === undefined ? undefined : Date.parse(plan.endsAt);
+    // C5: the same plan, cycle and ledger as the Manager's plan approval.
+    const usage = await this.maintenance.getAuthorizedClaimEligibility(id);
+    if (!usage.plan) return result;
     return {
       ...result,
       plan: {
-        planCode: plan.planCode,
-        status: plan.status,
-        endsAt: plan.endsAt,
-        currentPeriod: {
-          startsAt: new Date(period.startsAt).toISOString(),
-          endsAt: new Date(period.endsAt).toISOString(),
-          used,
-          limit: PLAN_PERIOD_LIMIT,
-        },
-        usableAtSubmission:
-          plan.status === 'ACTIVE' &&
-          submitted >= starts &&
-          (endsAt === undefined || submitted <= endsAt) &&
-          used < PLAN_PERIOD_LIMIT,
+        planCode: usage.plan.planCode,
+        status: usage.plan.status,
+        endsAt: usage.plan.endsAt,
+        currentPeriod:
+          usage.periodStartsAt && usage.periodEndsAt
+            ? {
+                startsAt: usage.periodStartsAt,
+                endsAt: usage.periodEndsAt,
+                // Uses taken in the cycle: closed plan claims plus approved open ones.
+                used: usage.used + usage.reserved,
+                limit: usage.maxBenefits,
+              }
+            : undefined,
+        usableAtSubmission: usage.eligible,
       },
     };
   }

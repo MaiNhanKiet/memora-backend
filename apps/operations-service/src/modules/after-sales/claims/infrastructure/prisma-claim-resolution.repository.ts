@@ -19,6 +19,7 @@ import type {
 import { CLAIM_RESOLUTION_DECISIONS } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { lockMaintenancePlanQuota } from '../../maintenance/infrastructure/prisma-maintenance.repository';
 import type {
   ClaimScrapTarget,
   ClaimResolutionRepository,
@@ -33,6 +34,7 @@ import type {
 import {
   claimDecisionOutcome,
   isReturnAllowed,
+  planUseAfterDecision,
 } from '../domain/claim-resolution.policy';
 import {
   ClaimReason,
@@ -573,6 +575,13 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
           certifiedStoneDecisions,
         );
       }
+      const planUse = planUseAfterDecision(chosen);
+      if (planUse === 'RESERVE') {
+        // C5: the approval reserves a plan use; lock the plan and recount before recording it.
+        const planId = command.maintenancePlanId ?? row.maintenance_plan_id;
+        if (planId)
+          await lockMaintenancePlanQuota(tx, planId, row.id, row.submitted_at);
+      }
       const returnWithoutService = chosen === 'REJECT' && hasCustody;
       // Rejection while the Store holds the ring waits for the QR hand-back (READY_FOR_RETURN);
       // the hand-back completion closes the claim as REJECTED_AFTER_HANDBACK.
@@ -633,13 +642,13 @@ export class PrismaClaimResolutionRepository implements ClaimResolutionRepositor
           processing_status: processingStatus,
           updated_at: now,
           claim_type: result.claimType,
+          // KEEP leaves the column as is: the claim still holds its plan use.
           maintenance_plan_id:
-            chosen === 'REJECT'
-              ? null
-              : (command.maintenancePlanId ??
-                (result.claimType && chosen !== 'APPROVE_PLAN_MAINTENANCE'
-                  ? null
-                  : undefined)),
+            planUse === 'RESERVE'
+              ? command.maintenancePlanId
+              : planUse === 'RELEASE'
+                ? null
+                : undefined,
           resolved_at: status === 'REJECTED' ? now : undefined,
           closed_at: status === 'REJECTED' ? now : undefined,
         },

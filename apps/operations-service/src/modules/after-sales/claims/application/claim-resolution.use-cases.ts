@@ -21,6 +21,7 @@ import {
   ORDER_MILESTONES,
   type OrderMilestones,
 } from '../../../shared/order-milestones/order-milestones.port';
+import { MAINTENANCE_PLAN_QUOTA_EXHAUSTED } from '../../maintenance/application/maintenance-quota';
 import { MaintenanceUseCases } from '../../maintenance/application/maintenance.use-cases';
 import {
   CLAIM_INTAKE_REPOSITORY,
@@ -240,7 +241,9 @@ export class ClaimResolutionUseCases {
       );
       if (!eligible.eligible || !eligible.plan)
         throw new ConflictException(
-          'The maintenance plan does not cover this service',
+          eligible.reason === 'QUOTA_EXHAUSTED'
+            ? MAINTENANCE_PLAN_QUOTA_EXHAUSTED
+            : 'The maintenance plan does not cover this service',
         );
       maintenancePlanId = eligible.plan.maintenancePlanId;
     }
