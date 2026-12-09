@@ -149,8 +149,13 @@ export class UnclaimedCaseUseCases {
     )
       throw new ConflictException('UNCLAIMED_CASE_NOT_OPEN');
     const order = await this.orders.getContext(input.orderId);
-    if (order.fulfillmentMode !== 'PICKUP')
-      throw new ConflictException('UNCLAIMED_CASE_NOT_OPEN');
+    if (order.fulfillmentMode !== 'PICKUP') {
+      // A DELIVERY order is decided like a PICKUP one only while the Store holds it.
+      if (order.fulfillmentMode !== 'DELIVERY')
+        throw new ConflictException('UNCLAIMED_CASE_NOT_OPEN');
+      if (!record.storeHeld)
+        throw new ConflictException('UNCLAIMED_CASE_NOT_STORE_HELD');
+    }
 
     let cancellation: { id: string; status: string } | undefined;
     if (input.decision === 'CANCEL') {

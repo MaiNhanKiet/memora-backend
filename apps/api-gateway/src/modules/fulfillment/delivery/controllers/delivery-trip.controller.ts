@@ -24,6 +24,7 @@ import { DeliveryGrpcClient } from '../../clients/delivery-grpc.client';
 import { IamGrpcPermissionResolver } from '../../../iam/authorization/iam-grpc-permission.resolver';
 import {
   ApiListDeliveryTrips,
+  ApiPreviewIncidentResolution,
   ApiSetDraftDeliveryTrip,
   ApiSetDeliveryTripManifest,
 } from '../docs/delivery-trip.swagger';
@@ -69,6 +70,25 @@ export class DeliveryTripController {
     @Body() body: SetDraftDeliveryTripDto,
   ) {
     return this.client.setDraftTrip({ ...body, actor: toVerifiedActor(user) });
+  }
+
+  @Get(':tripId/incidents/:incidentId/resolution-preview')
+  @RequireAnyPermissions(
+    PERMISSIONS.DELIVERY_ASSIGN,
+    PERMISSIONS.DELIVERY_DISPATCH,
+    PERMISSIONS.DELIVERY_REASSIGN,
+  )
+  @ApiPreviewIncidentResolution()
+  previewIncidentResolution(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Param('incidentId', ParseUUIDPipe) incidentId: string,
+  ) {
+    return this.client.previewIncidentResolution({
+      actor: toVerifiedActor(user),
+      tripId,
+      incidentId,
+    });
   }
 
   @Post(':tripId/actions')
@@ -128,6 +148,7 @@ export class DeliveryTripController {
         incidentId: body.incidentId,
         deliveryId: body.deliveryId,
         chooseNewDate: body.chooseNewDate,
+        expectedScopeToken: body.expectedScopeToken,
       });
     }
     return this.client.setTripManifest({

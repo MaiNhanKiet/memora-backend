@@ -47,6 +47,11 @@ export interface UnclaimedCaseRecord {
   readonly decisions: readonly UnclaimedDecisionRecord[];
   readonly cancellationStarted: boolean;
   readonly handedOver: boolean;
+  /**
+   * A DELIVERY order is held at the Store: its package came back and the case is anchored
+   * on DELIVERY_PICKUP_READY. Such a case is decided exactly like a PICKUP one.
+   */
+  readonly storeHeld: boolean;
   readonly readyEmailSentAt?: string;
   /** Processed reminders, oldest first. */
   readonly reminders: readonly UnclaimedReminderRecord[];

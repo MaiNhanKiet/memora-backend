@@ -14,6 +14,7 @@ import {
   type GetDeliveryDispatchManifestRequest,
   type ActOnOwnDeliveryTripRequest,
   type ActOnManagedDeliveryTripRequest,
+  type PreviewIncidentResolutionRequest,
   type RecordDeliveryCustodyRequest,
   type CompleteDeliveryRequest,
   type VerifyDeliveryRecipientRequest,
@@ -103,6 +104,12 @@ export class DeliveryGrpcClient
   setTripManifest(request: SetDeliveryTripManifestRequest) {
     return this.unary((metadata) =>
       this.trips.setDeliveryTripManifest(request, metadata),
+    );
+  }
+
+  previewIncidentResolution(request: PreviewIncidentResolutionRequest) {
+    return this.unary((metadata) =>
+      this.trips.previewIncidentResolution(request, metadata),
     );
   }
 

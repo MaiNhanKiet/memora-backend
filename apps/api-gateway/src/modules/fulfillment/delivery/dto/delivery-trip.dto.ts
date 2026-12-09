@@ -26,6 +26,7 @@ import {
   MANAGED_DELIVERY_TRIP_ACTIONS,
   DELIVERY_PACKAGE_CONDITIONS,
   SHIPPER_TRIP_ACTIONS,
+  REQUEUE_INELIGIBLE_REASONS,
   UNPLANNED_DELIVERY_REASONS,
   type ActOnOwnDeliveryTripRequest,
   type RecordDeliveryCustodyRequest,
@@ -84,6 +85,38 @@ export class SetDraftDeliveryTripDto {
   expectedRevision?: number;
 }
 
+export class RequeueEligibilityDto {
+  @ApiProperty({
+    description:
+      'Whether REQUEUE_DELIVERY would accept this package now (same rules as the action)',
+  })
+  eligible!: boolean;
+
+  @ApiPropertyOptional({
+    enum: REQUEUE_INELIGIBLE_REASONS,
+    description: 'Stable code, present only when not eligible',
+  })
+  reason?: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description: 'DELIVERY_OPERATIONAL_RETURN of this package in this trip',
+  })
+  operationalReturnAt?: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description: 'STORE_RETURN_RECEIVE of this package in this trip',
+  })
+  storeReceivedAt?: string;
+
+  @ApiProperty({
+    description:
+      'True when same-day requeue is no longer possible and the action needs chooseNewDate=true',
+  })
+  requiresNewDate!: boolean;
+}
+
 export class DeliveryTripStopDto {
   @ApiProperty({ format: 'uuid' })
   deliveryId!: string;
@@ -118,6 +151,12 @@ export class DeliveryTripStopDto {
       'Latest customer answer to the D-1 window. Absent means no answer, which counts as agreement.',
   })
   windowResponse?: DeliveryWindowResponseDto;
+
+  @ApiPropertyOptional({
+    type: RequeueEligibilityDto,
+    description: 'Staff trip read only; absent for the shipper',
+  })
+  requeueEligibility?: RequeueEligibilityDto;
 }
 
 export class DeliveryPreviewStopDto {
@@ -273,6 +312,57 @@ export class DispatchManifestDto {
   stops!: DispatchManifestStopDto[];
 }
 
+export class IncidentResolutionDeliveryDto {
+  @ApiProperty({ format: 'uuid' })
+  deliveryId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  @ApiProperty({ description: 'Current delivery status' })
+  status!: string;
+
+  @ApiProperty({
+    enum: ['RETURN_TO_STORE'],
+    description: 'What RESOLVE_INCIDENT does to the package',
+  })
+  action!: string;
+}
+
+export class IncidentResolutionQrSessionDto {
+  @ApiProperty({ format: 'uuid' })
+  sessionId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  deliveryId!: string;
+
+  @ApiProperty({ description: 'Current session status' })
+  status!: string;
+}
+
+export class IncidentResolutionPreviewDto {
+  @ApiProperty({ format: 'uuid' })
+  tripId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  incidentId!: string;
+
+  @ApiProperty({ type: [IncidentResolutionDeliveryDto] })
+  deliveries!: IncidentResolutionDeliveryDto[];
+
+  @ApiProperty({
+    type: [IncidentResolutionQrSessionDto],
+    description: 'Handover QR sessions RESOLVE_INCIDENT would revoke',
+  })
+  revokedQrSessions!: IncidentResolutionQrSessionDto[];
+
+  @ApiProperty({
+    description:
+      'Send as expectedScopeToken with RESOLVE_INCIDENT; 409 INCIDENT_SCOPE_CHANGED when the scope changed since',
+  })
+  scopeToken!: string;
+}
+
 export class DeliveryTripsDto {
   @ApiProperty({ type: [DeliveryTripDto] })
   trips!: DeliveryTripDto[];
@@ -319,6 +409,16 @@ export class DeliveryManifestActionDto {
   @IsString()
   @MaxLength(1000)
   reason?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'RESOLVE_INCIDENT only: scopeToken from the resolution preview. 409 INCIDENT_SCOPE_CHANGED when the affected packages or QR sessions changed since.',
+    pattern: '^[a-f0-9]{64}$',
+  })
+  @IsOptional()
+  @Matches(/^[a-f0-9]{64}$/)
+  expectedScopeToken?: string;
+
   @ApiPropertyOptional({
     description:
       'Build the draft manifest using available paid deliveries and OSRM',

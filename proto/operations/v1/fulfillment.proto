@@ -200,6 +200,7 @@ service DeliveryService {
 service DeliveryTripService {
   rpc GetDeliveryDispatchManifest (GetDeliveryDispatchManifestRequest) returns (DeliveryDispatchManifest);
   rpc ActOnManagedDeliveryTrip (ActOnManagedDeliveryTripRequest) returns (DeliveryTripSummary);
+  rpc PreviewIncidentResolution (PreviewIncidentResolutionRequest) returns (IncidentResolutionPreview);
   rpc CancelDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
   rpc CloseDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
   rpc ActOnOwnDeliveryTrip (ActOnOwnDeliveryTripRequest) returns (DeliveryTripSummary);
@@ -246,6 +247,36 @@ message ActOnManagedDeliveryTripRequest {
   optional string delivery_id = 7;
   optional string incident_id = 8;
   optional bool choose_new_date = 9;
+  // RESOLVE_INCIDENT only: scope_token of the preview the Manager reviewed.
+  optional string expected_scope_token = 10;
+}
+
+message PreviewIncidentResolutionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string trip_id = 2;
+  string incident_id = 3;
+}
+
+message IncidentResolutionDelivery {
+  string delivery_id = 1;
+  string order_id = 2;
+  string status = 3;
+  // What RESOLVE_INCIDENT does to the package, e.g. RETURN_TO_STORE.
+  string action = 4;
+}
+
+message IncidentResolutionQrSession {
+  string session_id = 1;
+  string delivery_id = 2;
+  string status = 3;
+}
+
+message IncidentResolutionPreview {
+  string trip_id = 1;
+  string incident_id = 2;
+  repeated IncidentResolutionDelivery deliveries = 3;
+  repeated IncidentResolutionQrSession revoked_qr_sessions = 4;
+  string scope_token = 5;
 }
 
 message DeliveryTripRevisionRequest {
@@ -444,6 +475,16 @@ message DeliveryTripStopSummary {
   optional string eta_updated_at = 8;
   optional string window_email_status = 9;
   optional DeliveryWindowResponse window_response = 10;
+  // Staff trip read only; absent on the shipper read.
+  optional RequeueEligibility requeue_eligibility = 11;
+}
+
+message RequeueEligibility {
+  bool eligible = 1;
+  optional string reason = 2;
+  optional string operational_return_at = 3;
+  optional string store_received_at = 4;
+  bool requires_new_date = 5;
 }
 
 message DeliveryRecipient {
