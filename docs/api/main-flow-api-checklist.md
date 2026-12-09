@@ -1,8 +1,8 @@
 # Checklist API theo main flow (MF01–MF04)
 
 Cập nhật 09/12/2026 (tối muộn).
-- **`dev@33a95b3`** (334 thao tác, chưa release): xử lý 10 mục trong bản rà FE `BE_REVIEW_OPEN_7054628` ([kế hoạch](../plans/active/fe-review-open-7054628.md)).
-- **Production `main@8891509`** (331 thao tác): đăng nhập Google trên Mobile quay về app bằng scheme riêng ([kế hoạch](../plans/active/mobile-google-redirect-uri.md)).
+- **Production `main@84235d6`** (334 thao tác): xử lý 10 mục trong bản rà FE `BE_REVIEW_OPEN_7054628` ([kế hoạch](../plans/active/fe-review-open-7054628.md)).
+- **Bản trước `main@8891509`** (331 thao tác): đăng nhập Google trên Mobile quay về app bằng scheme riêng ([kế hoạch](../plans/active/mobile-google-redirect-uri.md)).
 - **Bản trước `main@4500c7f`** (331 thao tác): cache API đọc catalog trên Redis riêng `memora-redis-cache`, không đổi hợp đồng API ([kế hoạch](../plans/active/catalog-read-cache.md)). Bản khuya `main@7054628` (331 thao tác): kiểm tồn kho trước Production Lock và route thử lại Lock R54 ([kế hoạch](../plans/active/lock-stock-check.md)). Bản tối `main@343bad6` (330 thao tác): vòng sửa thiết kế V1/V2 và tạm tắt tiền mặt ([kế hoạch](../plans/archive/design-review-v1-v2.md)). Bản release chiều cùng ngày `main@88581ee` (329 thao tác) đã thêm 8 API quản trị sản xuất PRODU, kiểm tra tồn kho và đổi chất liệu trong giỏ ([kế hoạch](../plans/archive/cart-stock-check.md)), đơn không đến nhận và SLA hậu mãi ([lộ trình](../plans/active/remaining-work-roadmap.md)), phản hồi FE 09/12 ([kế hoạch](../plans/archive/fe-handoff-open-1209.md)). Mốc trước: 08/12/2026, 312 thao tác ở `main@efb684c`.
 
 Nguồn: [MF01](../requirements/MF01.md) · [MF02](../requirements/MF02.md) · [MF03](../requirements/MF03.md) · [MF04](../requirements/MF04.md) (mục 4.2 và 8.4), [BM04 Review 2](../requirements/MEMORA_BM04_Review2_Commitment.md) (F-01..F-13), [BM04 74 bảng](../../db/MEMORA_BM04_PostgreSQL_74_tables.sql), các plan trong [docs/plans](../plans/).
@@ -46,7 +46,7 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | Hỗ trợ chung | 19 | 19 | 0 | 0 |
 | Route bổ sung chưa có mã API | 57 | 57 | 0 | 0 |
 
-Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@8891509`, trừ R55–R57 chỉ mới có trên `dev`; chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Dòng ❌ duy nhất còn lại là lưu ảnh nhận diện AR cho soundwave (MF03-BR36); dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
+Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@84235d6`; chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Dòng ❌ duy nhất còn lại là lưu ảnh nhận diện AR cho soundwave (MF03-BR36); dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
 
 ## Quyết định đã chốt với FE (04/12/2026)
 
@@ -862,7 +862,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
-### Thay đổi hợp đồng ngày 09/12 (tối muộn) · Bản rà FE `7054628` (`dev@33a95b3`, chưa release, kế hoạch `docs/plans/active/fe-review-open-7054628.md`)
+### Thay đổi hợp đồng ngày 09/12 (tối muộn) · Bản rà FE `7054628` (release `main@84235d6`, kế hoạch `docs/plans/active/fe-review-open-7054628.md`)
 
 - **Thay đổi phá vỡ:**
   - **`POST /admin/production/routes`:** muốn thay tuyến đang active phải gửi `expectedActiveRouteId`. Không gửi trường này nghĩa là kỳ vọng chưa có tuyến active nào. Lệch thì trả `409 PRODUCTION_ROUTE_CHANGED`.
@@ -1180,7 +1180,7 @@ Mốc đối chiếu `DuyPQ@ea2993a` và `dev@bba9608`. Các dòng **🟡 DuyPQ*
 
 Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng đơn sau khi xác nhận hoàn tiền, và cả hai nhánh dùng lại/thay đá qua Work Order, QC, bàn giao QR. Triển khai dùng route, RPC và schema hiện có. Hợp đồng mới cần đồng bộ với Web/Mobile khi nghiệm thu staging.
 
-## Còn thiếu hoặc chờ nghiệm thu (09/12, sau release `main@8891509` và `dev@33a95b3`)
+## Còn thiếu hoặc chờ nghiệm thu (09/12, sau release `main@84235d6`)
 
 **Chưa có API** (các dòng ❌ trong bảng theo bước):
 
@@ -1200,7 +1200,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - Portal Manager thêm nút Start Review (`POST /admin/design/reviews/:reviewId/start`) và hiển thị `versionStatus`/`versionNo`/`revisionKind` trong hàng đợi.
 - Store không còn thu tiền mặt (`409 CASH_NOT_ALLOWED`); mọi khoản qua PayOS.
 - Portal Manager hiển thị `attentionReason = STOCK_UNAVAILABLE` cùng `stockShortages` ở chi tiết đơn và nút thử lại Lock (R54 `POST /admin/orders/:orderId/production-lock/retry`).
-- **Theo bản rà FE `7054628`** (`dev@33a95b3`, sau khi release):
+- **Theo bản rà FE `7054628`** (release `main@84235d6`):
   - Gửi `expectedActiveRouteId` khi thay tuyến sản xuất.
   - Gửi `expectedUpdatedAt` khi sửa kỹ năng thợ.
   - Đọc lại `revision` trước khi sửa bản nháp.
@@ -1219,7 +1219,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - **V1/V2** (release `main@343bad6`): mở/bỏ nháp, rút bản đang chờ, Start Review tranh chấp với khách rút bản, lặp vòng Request Changes, Confirm trước Final Quote, đổi đá thường trong nháp; migration `20261209100000_ring_item_design_revisions` đã chạy trên server.
 - **Kiểm tồn kho trước Lock** (release `main@7054628`): đơn thiếu phôi/đá lúc Lock (All-NONE sau P1, FP/SW sau P2), hai đơn đã trả tranh lô cuối, tự thử lại 30 phút, R54 sau khi nhập kho.
 - **Cache catalog** (release `main@4500c7f`): đã kiểm trên server. Commerce log `Cache Redis connected namespace=catalog db=0`; gọi catalog lặp lại thì `keyspace_hits` tăng. Còn hai việc phải kiểm bằng thao tác thật: admin sửa mẫu hoặc biến thể thì khách thấy ngay; tắt `memora-redis-cache` thì catalog vẫn trả bình thường.
-- **Bản rà FE `7054628`** (`dev@33a95b3`):
+- **Bản rà FE `7054628`** (release `main@84235d6`):
   - Hai Manager cùng sửa một kỹ năng thợ, và cùng thay một tuyến.
   - Hai tab cùng đổi đá cho một slot.
   - R56 khớp với lệnh tạo quote, trên đơn có đá thường đổi ở V2 và viên kiểm định.
