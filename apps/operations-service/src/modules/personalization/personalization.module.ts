@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ArTargetModule } from './ar-target/ar-target.module';
 import { ConsentModule } from './consent/consent.module';
 import { FingerprintCaptureModule } from './fingerprint-capture/fingerprint-capture.module';
 import { PlacementModule } from './placement/placement.module';
@@ -8,6 +9,7 @@ import { SoundwaveUploadModule } from './soundwave-upload/soundwave-upload.modul
 
 @Module({
   imports: [
+    ArTargetModule,
     ConsentModule,
     FingerprintCaptureModule,
     PlacementModule,
@@ -15,6 +17,6 @@ import { SoundwaveUploadModule } from './soundwave-upload/soundwave-upload.modul
     SourcesModule,
     SoundwaveUploadModule,
   ],
-  exports: [PlacementModule],
+  exports: [PlacementModule, ArTargetModule],
 })
 export class PersonalizationModule {}

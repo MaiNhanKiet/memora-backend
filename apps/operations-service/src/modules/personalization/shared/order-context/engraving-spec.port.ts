@@ -16,6 +16,8 @@ export interface EngravingSurfaceInfo {
 }
 
 export interface EngravingSpec {
+  /** Template code from Commerce (e.g. SIGNET_001_FP); unset when Commerce does not send it. */
+  readonly templateCode?: string;
   readonly mappingVersion: string;
   readonly constraintsHash: string;
   readonly surfaces: readonly EngravingSurfaceInfo[];

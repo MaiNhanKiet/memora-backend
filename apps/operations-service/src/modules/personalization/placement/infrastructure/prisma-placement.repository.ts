@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
   ApprovalReviewRecord,
+  ArCheckWrite,
   BoundSourceRecord,
   ManagerReviewWrite,
   PlacementRecord,
@@ -32,6 +33,10 @@ interface PlacementRow {
   readonly constraints_hash: string | null;
   readonly placement_hash: string;
   readonly updated_at: Date;
+  readonly ar_verdict: string | null;
+  readonly ar_artwork_sha256: string | null;
+  readonly ar_checker_version: string | null;
+  readonly ar_checked_at: Date | null;
 }
 
 const CUSTOMER_APPROVAL = 'CUSTOMER_APPROVAL';
@@ -142,6 +147,11 @@ export class PrismaPlacementRepository implements PlacementRepository {
       vector_asset_key: write.vectorAssetKey,
       constraints_hash: write.constraintsHash,
       placement_hash: write.placementHash,
+      // A new save invalidates the earlier result; the AR check writes a fresh one.
+      ar_verdict: null,
+      ar_artwork_sha256: null,
+      ar_checker_version: null,
+      ar_checked_at: null,
     };
     const row = await this.prisma.personalization_placements.upsert({
       where: { ring_item_version_id: write.ringItemVersionId },
@@ -153,6 +163,22 @@ export class PrismaPlacementRepository implements PlacementRepository {
       update: { ...data, updated_at: new Date() },
     });
     return toRecord(row);
+  }
+
+  async saveArCheck(write: ArCheckWrite): Promise<boolean> {
+    const result = await this.prisma.personalization_placements.updateMany({
+      where: {
+        ring_item_version_id: write.ringItemVersionId,
+        placement_hash: write.placementHash,
+      },
+      data: {
+        ar_verdict: write.verdict,
+        ar_artwork_sha256: write.artworkSha256 ?? null,
+        ar_checker_version: write.checkerVersion ?? null,
+        ar_checked_at: write.checkedAt ?? null,
+      },
+    });
+    return result.count > 0;
   }
 
   async findLatestApprovalHash(
@@ -284,6 +310,32 @@ export class PrismaPlacementRepository implements PlacementRepository {
     return rows.map((row) => row.order_id);
   }
 
+  async findSourceById(
+    sourceId: string,
+  ): Promise<BoundSourceRecord | undefined> {
+    const source = await this.prisma.personalization_sources.findUnique({
+      where: { id: sourceId },
+      select: {
+        id: true,
+        source_type: true,
+        status: true,
+        metadata_json: true,
+        raw_asset_key: true,
+      },
+    });
+    return source === null
+      ? undefined
+      : {
+          sourceId: source.id,
+          sourceType: source.source_type,
+          status: source.status,
+          ...(source.raw_asset_key === null
+            ? {}
+            : { rawAssetKey: source.raw_asset_key }),
+          metadata: asRecord(source.metadata_json),
+        };
+  }
+
   async findActiveBoundSource(
     ringItemId: string,
   ): Promise<BoundSourceRecord | undefined> {
@@ -360,6 +412,14 @@ function toRecord(row: PlacementRow): PlacementRecord {
     constraintsHash: row.constraints_hash ?? '',
     placementHash: row.placement_hash,
     updatedAt: row.updated_at,
+    ...(row.ar_verdict === null ? {} : { arVerdict: row.ar_verdict }),
+    ...(row.ar_artwork_sha256 === null
+      ? {}
+      : { arArtworkSha256: row.ar_artwork_sha256 }),
+    ...(row.ar_checker_version === null
+      ? {}
+      : { arCheckerVersion: row.ar_checker_version }),
+    ...(row.ar_checked_at === null ? {} : { arCheckedAt: row.ar_checked_at }),
   };
 }
 
