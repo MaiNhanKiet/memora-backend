@@ -17,13 +17,13 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 332 |
+| Tổng route phân biệt | 333 |
 | Public | 42 |
 | Khách vãng lai | 46 |
 | Mọi user đã đăng nhập | 51 |
 | CUSTOMER (chỉ route có quyền riêng) | 19 |
 | STORE_STAFF (chỉ route có quyền riêng) | 48 |
-| MANAGER (chỉ route có quyền riêng) | 114 |
+| MANAGER (chỉ route có quyền riêng) | 115 |
 | JEWELER (chỉ route có quyền riêng) | 7 |
 | DELIVERY_STAFF (chỉ route có quyền riêng) | 8 |
 | ADMIN (chỉ route có quyền riêng) | 18 |
@@ -338,6 +338,7 @@
 | POST | `/api/v1/admin/orders/:orderId/payments/cash` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/personalization-sources` | DESIGN_REVIEW | `apps/api-gateway/src/modules/personalization/sources/controllers/source-recapture.controller.ts` |
 | PUT | `/api/v1/admin/orders/:orderId/pickup-appointment` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/fulfillment/appointments/controllers/pickup-appointments.controller.ts` |
+| POST | `/api/v1/admin/orders/:orderId/production-lock/retry` | ORDER_MANAGE_OPERATIONS; @Roles(MANAGER) | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/quotes` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | PATCH | `/api/v1/admin/orders/:orderId/quotes/:quoteId` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/quotes/:quoteId/publish` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |

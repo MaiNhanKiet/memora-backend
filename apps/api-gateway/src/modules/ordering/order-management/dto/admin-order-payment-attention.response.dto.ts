@@ -1,6 +1,24 @@
-import type { OrderPaymentAttentionReason } from '@app/contracts';
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import type {
+  OrderPaymentAttentionReason,
+  StockShortage,
+} from '@app/contracts';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { AdminOrderDetailsResponseDto } from '../../checkout-orders/dto';
+
+export class StockShortageDto implements StockShortage {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Ring blank variant that has no free stock',
+  })
+  templateVariantId?: string;
+
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'string', format: 'uuid' },
+    description: 'Ordinary gemstone options that have no free stock',
+  })
+  gemstoneOptionIds!: string[];
+}
 
 export class AdminOrderPaymentAttentionResponseDto extends AdminOrderDetailsResponseDto {
   @ApiPropertyOptional({
@@ -9,6 +27,7 @@ export class AdminOrderPaymentAttentionResponseDto extends AdminOrderDetailsResp
       'P1_PAID_LATE',
       'P1_RECONCILIATION_REQUIRED',
       'PRODUCTION_LOCK_RETRY_EXHAUSTED',
+      'STOCK_UNAVAILABLE',
     ],
   })
   declare attentionReason?: OrderPaymentAttentionReason;
@@ -18,4 +37,25 @@ export class AdminOrderPaymentAttentionResponseDto extends AdminOrderDetailsResp
     items: { type: 'string', format: 'uuid' },
   })
   paymentAttentionTransactionIds?: string[];
+
+  @ApiPropertyOptional({
+    type: [StockShortageDto],
+    description:
+      'Items missing while attentionReason is STOCK_UNAVAILABLE; the Production Lock is not created until stock covers them.',
+  })
+  stockShortages?: StockShortageDto[];
+}
+
+export class RetryProductionLockResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  @ApiProperty({ example: 'PRODUCTION_AUTHORIZED' })
+  status!: string;
+
+  @ApiPropertyOptional({ enum: ['STOCK_UNAVAILABLE'] })
+  attentionReason?: 'STOCK_UNAVAILABLE';
+
+  @ApiPropertyOptional({ type: [StockShortageDto] })
+  stockShortages?: StockShortageDto[];
 }

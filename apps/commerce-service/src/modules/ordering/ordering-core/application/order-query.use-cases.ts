@@ -1,3 +1,4 @@
+import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 import { readP1PaymentTiming } from '../domain/p1-payment-time';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type {
@@ -213,6 +214,7 @@ export class GetAdminOrderDetailsUseCase {
   constructor(
     @Inject(ORDERING_REPOSITORY)
     private readonly repository: OrderingRepository,
+    private readonly production: ProductionAuthorizationUseCases,
   ) {}
 
   async execute(
@@ -233,6 +235,19 @@ export class GetAdminOrderDetailsUseCase {
     const reason =
       order.paymentAttentionReason ??
       (hasLateDeposit ? 'P1_PAID_LATE' : undefined);
+    if (
+      reason === 'STOCK_UNAVAILABLE' ||
+      order.status === 'AWAITING_FINAL_CONFIRMATION'
+    ) {
+      const stockShortages = await this.production.currentStockShortages(
+        order.id,
+      );
+      if (reason === 'STOCK_UNAVAILABLE' || stockShortages.length) {
+        detail.attentionReason = 'STOCK_UNAVAILABLE';
+        detail.stockShortages = stockShortages;
+        return detail;
+      }
+    }
     if (
       reason === 'CERTIFIED_GEMSTONE_RESERVATION_REQUIRED' ||
       reason === 'P1_PAID_LATE' ||

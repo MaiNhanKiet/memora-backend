@@ -11,6 +11,13 @@ const COUNTED_ALLOCATION_STATUSES = [
   'CONSUMED',
 ];
 
+export interface SellableStockOptions {
+  /** Count only the demand of orders in these statuses (default: every open order). */
+  readonly demandOrderStatuses?: readonly string[];
+  /** Ignore the demand of this order (the one being checked). */
+  readonly excludeOrderId?: string;
+}
+
 /**
  * Sellable = ACTIVE lots (on_hand − reserved) − demand of open orders whose ring has no
  * stock-lot allocation yet (cart-stock-check S3). Items without any ACTIVE lot are 0 (S5).
@@ -22,6 +29,7 @@ export async function findSellableStock(
     variantIds: readonly string[];
     gemstoneOptionIds: readonly string[];
   },
+  options: SellableStockOptions = {},
 ): Promise<SellableStock> {
   const variantIds = [
     ...new Set(input.variantIds.map((id) => id.toLowerCase())),
@@ -54,7 +62,14 @@ export async function findSellableStock(
     }),
     db.ring_items.findMany({
       where: {
-        orders: { status: { notIn: CLOSED_ORDER_STATUSES } },
+        orders: {
+          status: options.demandOrderStatuses
+            ? { in: [...options.demandOrderStatuses] }
+            : { notIn: CLOSED_ORDER_STATUSES },
+          ...(options.excludeOrderId && {
+            id: { not: options.excludeOrderId },
+          }),
+        },
         allocations: {
           none: {
             stock_lot_id: { not: null },

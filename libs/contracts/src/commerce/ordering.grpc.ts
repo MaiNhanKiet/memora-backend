@@ -485,6 +485,7 @@ export interface GetAdminOrderDetailsResponse {
   cancellationRequest?: OrderCancellationSummary;
   attentionReason?: OrderPaymentAttentionReason;
   paymentAttentionTransactionIds?: string[];
+  stockShortages?: StockShortage[];
   id: string;
   orderNo: string;
   status: string;
@@ -1024,7 +1025,14 @@ export type OrderPaymentAttentionReason =
   | 'CERTIFIED_GEMSTONE_RESERVATION_REQUIRED'
   | 'P1_PAID_LATE'
   | 'P1_RECONCILIATION_REQUIRED'
-  | 'PRODUCTION_LOCK_RETRY_EXHAUSTED';
+  | 'PRODUCTION_LOCK_RETRY_EXHAUSTED'
+  | 'STOCK_UNAVAILABLE';
+
+/** Ring blank or ordinary gemstone options too short to create the Production Lock. */
+export interface StockShortage {
+  templateVariantId?: string;
+  gemstoneOptionIds: string[];
+}
 
 export interface PaymentLinkResponse {
   transactionId: string;
@@ -1211,6 +1219,9 @@ export interface OrderingServiceHandler {
   decideOrderCancellation(
     request: DecideOrderCancellationRequest,
   ): Promise<OrderCancellationSummary>;
+  retryProductionLock(
+    request: RetryProductionLockRequest,
+  ): Promise<RetryProductionLockResponse>;
   cancelUnclaimedOrder(
     request: CancelUnclaimedOrderRequest,
   ): Promise<OrderCancellationSummary>;
@@ -1551,6 +1562,10 @@ export interface CommerceOrderingServiceClient {
     request: DecideOrderCancellationRequest,
     metadata?: Metadata,
   ): Observable<OrderCancellationSummary>;
+  retryProductionLock(
+    request: RetryProductionLockRequest,
+    metadata?: Metadata,
+  ): Observable<RetryProductionLockResponse>;
   cancelUnclaimedOrder(
     request: CancelUnclaimedOrderRequest,
     metadata?: Metadata,
@@ -1670,6 +1685,16 @@ export interface DecideOrderCancellationRequest {
   reason: string;
   approvedCost?: number;
   costEvidence?: string;
+}
+export interface RetryProductionLockRequest {
+  actor: VerifiedActor;
+  orderId: string;
+}
+export interface RetryProductionLockResponse {
+  orderId: string;
+  status: string;
+  attentionReason?: OrderPaymentAttentionReason;
+  stockShortages?: StockShortage[];
 }
 export interface GetOrderCancellationRequest {
   actor: VerifiedActor;

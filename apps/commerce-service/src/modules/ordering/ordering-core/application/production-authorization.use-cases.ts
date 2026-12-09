@@ -18,7 +18,10 @@ import type {
 } from '@app/contracts';
 import {
   PRODUCTION_AUTHORIZATION_REPOSITORY,
+  StockUnavailableForLock,
   type AuthorizationCandidate,
+  type LockRetryClaim,
+  type LockStockShortage,
   type ProductionAuthorizationRepository,
 } from './production-authorization.repository';
 
@@ -101,6 +104,11 @@ export class ProductionAuthorizationUseCases {
         JSON.stringify([orderId, finalQuoteId, finalConfirmationId, versions]),
       )
       .digest('hex');
+    const shortages = await this.repository.findLockStockShortages(
+      orderId,
+      context,
+    );
+    if (shortages.length) throw new StockUnavailableForLock(shortages);
     const proof = await this.operations.createLock({
       orderId,
       finalQuoteId,
@@ -143,7 +151,17 @@ export class ProductionAuthorizationUseCases {
       return undefined;
     }
     try {
-      await this.repository.getCandidate(orderId, finalConfirmationId);
+      const context = await this.repository.getCandidate(
+        orderId,
+        finalConfirmationId,
+      );
+      const shortages = await this.repository.findLockStockShortages(
+        orderId,
+        context,
+      );
+      if (shortages.length) {
+        return { reason: 'CONFLICT', code: 'STOCK_UNAVAILABLE' };
+      }
       return { reason: 'RETRYING', code: 'PRODUCTION_LOCK_PENDING' };
     } catch (error: unknown) {
       if (error instanceof ConflictException) {
@@ -151,6 +169,31 @@ export class ProductionAuthorizationUseCases {
       }
       return undefined;
     }
+  }
+
+  /**
+   * Items still short for an order that waits for its Production Lock; empty when the order
+   * is not waiting, is already locked, or its confirmation is not usable (computed on read).
+   */
+  async currentStockShortages(orderId: string): Promise<LockStockShortage[]> {
+    try {
+      const context = await this.repository.getContext(orderId);
+      if (
+        !['AWAITING_FINAL_CONFIRMATION', 'AWAITING_P1', 'AWAITING_P2'].includes(
+          context.status,
+        )
+      )
+        return [];
+      return await this.repository.findLockStockShortages(orderId, context);
+    } catch (error: unknown) {
+      if (error instanceof ConflictException) return [];
+      throw error;
+    }
+  }
+
+  claimLockRetry(orderId: string): Promise<LockRetryClaim> {
+    if (!isUUID(orderId)) throw new BadRequestException('Invalid order id');
+    return this.repository.claimLockRetry(orderId);
   }
 
   async getContext(orderId: string) {
