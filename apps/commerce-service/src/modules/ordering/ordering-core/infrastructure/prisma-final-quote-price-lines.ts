@@ -1,6 +1,10 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { estimatePriceInTransaction } from '../../../pricing/pricing-core/infrastructure/prisma-pricing.repository';
+import {
+  gemstoneLineMetadata,
+  type QuoteLineGemstoneSlot,
+} from './quote-line-gemstones';
 import { findActiveCertifiedGemstonePriceVersions } from '../../../shared/pricing/infrastructure/active-prices';
 
 export type FinalQuoteLineInput = {
@@ -25,6 +29,8 @@ interface RingForQuote {
     readonly targetSize: number;
     readonly personalizationPackage: string;
     readonly gemstones: readonly {
+      readonly gemstone_slot_id: string;
+      readonly gemstone_slots: { readonly slot_index: number };
       readonly gemstone_option_id: string;
       readonly certified_gemstone_id: string | null;
       readonly gemstone_options: { readonly certified_required: boolean };
@@ -39,6 +45,8 @@ type ExpectedLine = {
   priceVersionId?: string;
   pricingRuleId?: string;
   certifiedGemstoneId?: string;
+  gemstoneOptionId?: string;
+  slot?: QuoteLineGemstoneSlot;
 };
 
 export function quoteAmount(value: number | Prisma.Decimal): Prisma.Decimal {
@@ -47,6 +55,16 @@ export function quoteAmount(value: number | Prisma.Decimal): Prisma.Decimal {
     throw new BadRequestException('Final quote amounts must be finite');
   }
   return amount.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+}
+
+function slotOf(selection: {
+  gemstone_slot_id: string;
+  gemstone_slots: { slot_index: number };
+}): QuoteLineGemstoneSlot {
+  return {
+    gemstoneSlotId: selection.gemstone_slot_id,
+    slotNumber: selection.gemstone_slots.slot_index,
+  };
 }
 
 async function collectExpectedCatalogLines(
@@ -60,16 +78,29 @@ async function collectExpectedCatalogLines(
     if (!version)
       throw new ConflictException('The ring item has no priceable version');
     const certifiedIds: string[] = [];
+    const certifiedSelections = new Map<
+      string,
+      (typeof version.gemstones)[number]
+    >();
     const gemstoneOptionIds: string[] = [];
-    for (const selection of version.gemstones) {
+    const ordinarySelections: (typeof version.gemstones)[number][] = [];
+    // Slot order makes the line-to-slot assignment deterministic.
+    const selections = [...version.gemstones].sort(
+      (a, b) =>
+        a.gemstone_slots.slot_index - b.gemstone_slots.slot_index ||
+        a.gemstone_slot_id.localeCompare(b.gemstone_slot_id),
+    );
+    for (const selection of selections) {
       if (selection.certified_gemstone_id) {
         certifiedIds.push(selection.certified_gemstone_id);
+        certifiedSelections.set(selection.certified_gemstone_id, selection);
       } else if (selection.gemstone_options.certified_required) {
         throw new ConflictException(
           'A certified gemstone is missing from the ring version',
         );
       } else {
         gemstoneOptionIds.push(selection.gemstone_option_id);
+        ordinarySelections.push(selection);
       }
     }
     const pricing = await estimatePriceInTransaction(
@@ -89,12 +120,15 @@ async function collectExpectedCatalogLines(
       unitAmount: quoteAmount(pricing.estimate.breakdown.baseBlankPrice),
       priceVersionId: pricing.blankPriceVersionId,
     });
-    for (const gem of pricing.gemstones) {
+    for (const [index, gem] of pricing.gemstones.entries()) {
+      const selection = ordinarySelections[index];
       expected.push({
         ringItemId: ring.id,
         componentType: 'GEMSTONE',
         unitAmount: quoteAmount(gem.price),
         priceVersionId: gem.priceVersionId,
+        gemstoneOptionId: selection?.gemstone_option_id,
+        slot: selection && slotOf(selection),
       });
     }
     const certifiedPrices = await findActiveCertifiedGemstonePriceVersions(
@@ -111,12 +145,15 @@ async function collectExpectedCatalogLines(
         throw new ConflictException(
           'A selected certified gemstone has no active VND price',
         );
+      const selection = certifiedSelections.get(certifiedGemstoneId);
       expected.push({
         ringItemId: ring.id,
         componentType: 'GEMSTONE',
         unitAmount: quoteAmount(price.amount),
         priceVersionId: price.id,
         certifiedGemstoneId,
+        gemstoneOptionId: selection?.gemstone_option_id,
+        slot: selection && slotOf(selection),
       });
     }
     if (pricing.resizeRuleId) {
@@ -204,16 +241,26 @@ export async function verifyFinalQuoteCatalogLines(
         `Final quote line ${componentType} does not match the current pricing for ring ${ringItemId}`,
       );
     }
-    for (const candidate of candidates
+    const consumed = candidates
       .filter(
         (other) =>
           other.priceVersionId === matches.priceVersionId &&
           other.pricingRuleId === matches.pricingRuleId &&
           other.certifiedGemstoneId === matches.certifiedGemstoneId,
       )
-      .slice(0, quantity)) {
+      .slice(0, quantity);
+    for (const candidate of consumed) {
       remaining.delete(candidate);
     }
+    const gemstoneOptionId = matches.gemstoneOptionId;
+    const gemstoneMetadata =
+      componentType === 'GEMSTONE' && gemstoneOptionId
+        ? gemstoneLineMetadata({
+            gemstoneOptionId,
+            certifiedGemstoneId: matches.certifiedGemstoneId,
+            slots: consumed.flatMap(({ slot }) => (slot ? [slot] : [])),
+          })
+        : undefined;
     return {
       ring_item_id: ringItemId,
       component_type: componentType,
@@ -228,9 +275,10 @@ export async function verifyFinalQuoteCatalogLines(
       pricing_rule_id: matches.pricingRuleId,
       metadata_json: {
         finalQuoteRingItemVersions: versions,
-        ...(matches.certifiedGemstoneId && {
-          certifiedGemstoneId: matches.certifiedGemstoneId,
-        }),
+        ...(gemstoneMetadata ??
+          (matches.certifiedGemstoneId && {
+            certifiedGemstoneId: matches.certifiedGemstoneId,
+          })),
       },
     };
   });

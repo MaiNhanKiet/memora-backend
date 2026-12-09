@@ -187,6 +187,9 @@ export interface OrderingGemstoneDetailRecord {
   readonly caratWeight: number;
   readonly color: string;
   readonly clarity: string;
+  readonly optionName: string;
+  readonly certifiedGemstoneId?: string;
+  readonly certificateNumber?: string;
 }
 
 export interface OrderingRingItemDetailRecord extends OrderingRingItemRecord {
@@ -213,6 +216,15 @@ export interface OrderingRingItemVersionRecord {
   readonly createdAt: Date;
 }
 
+export interface OrderingQuoteLineGemstoneRecord {
+  readonly slotNumber?: number;
+  readonly gemstoneOptionId: string;
+  readonly optionName: string;
+  readonly certifiedGemstoneId?: string;
+  readonly certificateNumber?: string;
+  readonly slotNumbers: readonly number[];
+}
+
 export interface OrderingQuoteItemRecord {
   readonly id: string;
   readonly ringItemId?: string;
@@ -223,6 +235,7 @@ export interface OrderingQuoteItemRecord {
   readonly lineAmount: number;
   readonly priceSourceType: string;
   readonly maintenancePlan?: FinalQuoteMaintenancePlan;
+  readonly gemstone?: OrderingQuoteLineGemstoneRecord;
 }
 
 export interface OrderingQuoteRecord {

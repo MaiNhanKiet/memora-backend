@@ -60,6 +60,23 @@ export class UpdateCurrentRingItemVersionBodyDto {
   memoryEnabled?: boolean;
 }
 
+export class RingItemVersionGemstoneDto {
+  @ApiProperty({ example: 1 })
+  slotNumber!: number;
+
+  @ApiProperty({ format: 'uuid' })
+  gemstoneOptionId!: string;
+
+  @ApiProperty({ example: 'Round Diamond 3.0 mm' })
+  optionName!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  certifiedGemstoneId?: string;
+
+  @ApiPropertyOptional({ example: 'GIA-2141438171' })
+  certificateNumber?: string;
+}
+
 export class RingItemVersionSummaryDto {
   @ApiProperty({ description: 'Version UUID' })
   versionId!: string;
@@ -87,6 +104,13 @@ export class RingItemVersionSummaryDto {
       'Content revision (hash of target size, memory flag, change reason). Send it back as expectedRevision on PATCH versions/current.',
   })
   revision!: string;
+
+  @ApiProperty({
+    type: [RingItemVersionGemstoneDto],
+    description:
+      'Stones of this version by slot. The response carries more per-stone fields (type, shape, carat weight, color, clarity, gemstoneSlotId).',
+  })
+  gemstones!: RingItemVersionGemstoneDto[];
 }
 
 export class ListRingItemVersionsResponseDto {

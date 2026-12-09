@@ -45,6 +45,7 @@ import {
   toOrderListItemRecord,
   toPaymentTransactionRecord,
 } from './prisma-ordering.mappers';
+import { gemstoneLineMetadata } from './quote-line-gemstones';
 
 type ProvisionalQuoteLine = Pick<
   Prisma.quote_itemsCreateManyInput,
@@ -82,6 +83,17 @@ async function priceDraftForCheckout(
     );
   }
 
+  const slotRows = await tx.gemstone_slots.findMany({
+    where: { id: { in: selections.map(({ slotId }) => slotId) } },
+    select: { id: true, slot_index: true },
+  });
+  const slotOf = (slotId: string) => ({
+    gemstoneSlotId: slotId,
+    slotNumber: slotRows.find(({ id }) => id === slotId)?.slot_index ?? 0,
+  });
+  const ordinary = selections.filter(
+    ({ certifiedGemstoneId }) => !certifiedGemstoneId,
+  );
   const pricing = await estimatePriceInTransaction(
     tx,
     {
@@ -103,16 +115,24 @@ async function priceDraftForCheckout(
       amount: new Prisma.Decimal(breakdown.baseBlankPrice),
       price_version_id: pricing.blankPriceVersionId,
     },
-    ...pricing.gemstones.map(({ priceVersionId, price }) => ({
+    ...pricing.gemstones.map(({ priceVersionId, price }, index) => ({
       component_type: 'GEMSTONE',
       amount: new Prisma.Decimal(price),
       price_version_id: priceVersionId,
+      metadata_json: gemstoneLineMetadata({
+        gemstoneOptionId: ordinary[index].optionId,
+        slots: [slotOf(ordinary[index].slotId)],
+      }),
     })),
     ...certified.map((gemstone) => ({
       component_type: 'GEMSTONE',
       amount: new Prisma.Decimal(gemstone.certifiedPrice),
       price_version_id: gemstone.priceVersionId,
-      metadata_json: { certifiedGemstoneId: gemstone.certifiedGemstoneId },
+      metadata_json: gemstoneLineMetadata({
+        gemstoneOptionId: gemstone.optionId,
+        certifiedGemstoneId: gemstone.certifiedGemstoneId,
+        slots: [slotOf(gemstone.slotId)],
+      }),
     })),
   ];
   if (pricing.resizeRuleId) {
