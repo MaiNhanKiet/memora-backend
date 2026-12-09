@@ -1,6 +1,6 @@
 # Bàn giao session · MEMORA backend
 
-> Cập nhật: **2026-12-09** (cuối ngày), sau release `main@4500c7f`.
+> Cập nhật: **2026-12-09** (tối muộn), sau release `main@8891509`; `dev@33a95b3` có bản xử lý rà FE chưa release.
 > - Người phụ trách: **Kiệt** (personalization, IAM, Experience platform/knowledge, hạ tầng, MF04, các đợt 08–09/12).
 > - Cộng sự: **Duy** (Commerce, production, fulfillment, after-sales đợt 2, Memory).
 >
@@ -10,9 +10,9 @@
 
 | Mục | Giá trị |
 | --- | --- |
-| `origin/main` | `4500c7f`, release cuối ngày 09/12 (cache API đọc catalog trên `memora-redis-cache`, không đổi API). Swagger 331 thao tác. |
-| `origin/dev` | Bằng `main` cộng các commit tài liệu sau release. |
-| Release trước | `7054628` (khuya 09/12, kiểm tồn kho trước Lock, R54, 331 thao tác), `343bad6` (tối 09/12, V1/V2, 330 thao tác), `88581ee` (chiều 09/12, 329 thao tác), `efb684c` (08/12, 312), `35acbb9` (07/12, 297). |
+| `origin/main` | `8891509`, release tối muộn 09/12 (R50 nhận `redirectUri` cho Mobile). Swagger 331 thao tác. |
+| `origin/dev` | `33a95b3`: thêm 10 mục của bản rà FE `7054628`, Swagger 334 thao tác (R55–R57). Chưa release. |
+| Release trước | `4500c7f` (cuối ngày 09/12, cache catalog, 331), `7054628` (khuya 09/12, kiểm tồn kho trước Lock, R54, 331 thao tác), `343bad6` (tối 09/12, V1/V2, 330 thao tác), `88581ee` (chiều 09/12, 329 thao tác), `efb684c` (08/12, 312), `35acbb9` (07/12, 297). |
 | Migration trên server | Cả 4 service khớp repo: IAM `20261205150000_iam_rbac_claim_service_quote_staff`, Commerce `20261209100000_ring_item_design_revisions`, Operations `20261209090000_claim_sla`, Experience `20261205120000_platform_notification_delivery`. |
 | Sao lưu DB gần nhất | `D:\1_CAPSTON\MEMORA\backups\memora-20261209-pre-design-v2.dump` (trước migration V1/V2), `memora-20261209-pre-release.dump` (trước migration SLA). |
 
@@ -50,7 +50,8 @@ Danh sách đầy đủ ở [remaining-work-roadmap.md](remaining-work-roadmap.m
      - Đổi storage public của Operations sang `storage.memora.style`.
      - Thêm `OPERATIONS_PICKUP_MANAGER_EMAIL`, hiện còn trống.
    - Kiệt giữ `NODE_ENV=development` cho Gateway và IAM, và giữ các URL `localhost:5176`.
-7. **Đăng nhập Google trên Mobile bằng scheme riêng** (`docs/plans/active/mobile-google-redirect-uri.md`): đã merge `dev`, chưa release. R50 nhận `redirectUri` và kiểm theo allowlist `MOBILE_REDIRECT_URIS`. Sau khi release, Kiệt thêm `MOBILE_REDIRECT_URIS=exp://*,memora://auth` vào `gateway.env` trên server. Mobile chỉ làm Android: lúc dev chạy Expo Go, bản phát hành là APK cài thẳng.
+7. **Đăng nhập Google trên Mobile bằng scheme riêng** (`docs/plans/active/mobile-google-redirect-uri.md`): đã release `main@8891509`; server đã có `MOBILE_REDIRECT_URIS=exp://*,memora://auth`. Đã kiểm trên production: R50 trả 201, 400 `NOT_ALLOWED` và 400 `REQUIRED` đúng trường hợp; `authorizationUrl` chuyển sang Google. Còn chờ Mobile thử đủ vòng trên máy thật (Expo Go lúc dev, APK cài thẳng khi phát hành).
+8. **Bản rà FE `7054628`** (`docs/plans/active/fe-review-open-7054628.md`): 10 mục đã có trên `dev@33a95b3`, chưa release. Có thay đổi phá vỡ: `expectedActiveRouteId` khi thay tuyến, kỹ năng thợ chỉ tạo mới khi không gửi `expectedUpdatedAt`, `revision` tính cả đá. Cần thử mã `101` của PayOS trên sandbox.
 
 ## 4. Quyết định đã chốt (chưa nằm hết trong code hoặc khác tài liệu cũ)
 
