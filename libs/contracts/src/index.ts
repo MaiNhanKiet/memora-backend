@@ -7,7 +7,6 @@ export * from './commerce/pricing.grpc';
 export * from './commerce/cart.grpc';
 export * from './commerce/ordering.grpc';
 export * from './commerce/inventory.grpc';
-export * from './personalization/change-request.grpc';
 export * from './personalization/consent.grpc';
 export * from './personalization/fingerprint-capture.grpc';
 export * from './personalization/placement.grpc';

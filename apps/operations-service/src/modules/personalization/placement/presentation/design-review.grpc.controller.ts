@@ -9,12 +9,14 @@ import {
   type GetDesignReviewRequest,
   type ListDesignReviewsRequest,
   type ListDesignReviewsResponse,
+  type StartDesignReviewRequest,
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import {
   DecideDesignReviewUseCase,
   GetDesignReviewUseCase,
   ListDesignReviewsUseCase,
+  StartDesignReviewUseCase,
 } from '../application/design-review.use-cases';
 
 /** Thin gRPC adapter for the Manager design review (PERSO-020..022). */
@@ -25,6 +27,7 @@ export class DesignReviewGrpcController implements DesignReviewServiceHandler {
     private readonly listUseCase: ListDesignReviewsUseCase,
     private readonly getUseCase: GetDesignReviewUseCase,
     private readonly decideUseCase: DecideDesignReviewUseCase,
+    private readonly startUseCase: StartDesignReviewUseCase,
   ) {}
 
   @GrpcMethod(PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME, 'ListDesignReviews')
@@ -46,5 +49,12 @@ export class DesignReviewGrpcController implements DesignReviewServiceHandler {
     request: DecideDesignReviewRequest,
   ): Promise<DesignTransitionResponse> {
     return this.decideUseCase.execute(request);
+  }
+
+  @GrpcMethod(PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME, 'StartDesignReview')
+  startDesignReview(
+    request: StartDesignReviewRequest,
+  ): Promise<DesignTransitionResponse> {
+    return this.startUseCase.execute(request);
   }
 }

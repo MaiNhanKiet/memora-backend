@@ -15,6 +15,7 @@ import {
   type GetDesignReviewRequest,
   type ListDesignReviewsRequest,
   type ListDesignReviewsResponse,
+  type StartDesignReviewRequest,
 } from '@app/contracts';
 import {
   OBJECT_STORAGE_PORT,
@@ -46,6 +47,12 @@ const ORDER_FETCH_BATCH = 10;
 
 export const PREVIEW_SECONDS = 300;
 const SUBMITTED = 'SUBMITTED';
+const IN_REVIEW = 'IN_REVIEW';
+/** Versions the Manager can act on: waiting in the queue or already opened. */
+const REVIEWABLE_STATUSES: ReadonlySet<string> = new Set([
+  SUBMITTED,
+  IN_REVIEW,
+]);
 const TARGET_STATUS: Record<DesignReviewDecision, string> = {
   APPROVE: 'MANAGER_APPROVED',
   REQUEST_CHANGES: 'CHANGES_REQUESTED',
@@ -151,11 +158,18 @@ function toSummary(located: LocatedReview): DesignReviewSummary {
     ringItemVersionId: located.review.ringItemVersionId,
     personalizationPackage: located.package,
     submittedAt: located.review.approvedAt.toISOString(),
+    versionStatus: located.item.versionStatus,
+    ...(located.item.versionNo === undefined
+      ? {}
+      : { versionNo: located.item.versionNo }),
+    ...(located.item.revisionKind === undefined
+      ? {}
+      : { revisionKind: located.item.revisionKind }),
   };
 }
 
 /**
- * PERSO-020. Ring item versions that are the current one and SUBMITTED in Commerce, FP/SW
+ * PERSO-020. Ring item versions that are the current one and SUBMITTED or IN_REVIEW in Commerce, FP/SW
  * only, oldest first. Candidates come from the latest customer approval per version
  * (`reviewId`); Commerce is the authority for the status.
  */
@@ -192,7 +206,7 @@ export class ListDesignReviewsUseCase {
       for (const entry of located) {
         if (
           entry !== undefined &&
-          entry.item.versionStatus === SUBMITTED &&
+          REVIEWABLE_STATUSES.has(entry.item.versionStatus) &&
           (orderFilter === undefined ||
             entry.order.orderId.toLowerCase() === orderFilter)
         ) {
@@ -290,7 +304,8 @@ export class GetDesignReviewUseCase {
 }
 
 /**
- * PERSO-022. The version must still be the current one and SUBMITTED. APPROVE moves it to
+ * PERSO-022. The version must still be the current one and SUBMITTED or IN_REVIEW (a SUBMITTED
+ * version is started in the same locked step, then decided). APPROVE moves it to
  * MANAGER_APPROVED, REQUEST_CHANGES (notes required) to CHANGES_REQUESTED; a MANAGER_REVIEW
  * row is written first with the verified caller, then Commerce moves the version. A repeat of the same decision on a version that is
  * already in the target status returns that state and writes at most the missing row.
@@ -346,7 +361,7 @@ export class DecideDesignReviewUseCase {
         }
         return result(located, target);
       }
-      if (located.item.versionStatus !== SUBMITTED) {
+      if (!REVIEWABLE_STATUSES.has(located.item.versionStatus)) {
         throw placementErrors.conflict(PlacementReason.VERSION_STATUS_CONFLICT);
       }
 
@@ -361,6 +376,14 @@ export class DecideDesignReviewUseCase {
       ) {
         await repository.recordManagerReview(record);
       }
+      if (located.item.versionStatus === SUBMITTED) {
+        await this.versions.transition({
+          orderId: located.order.orderId,
+          ringItemId: located.item.ringItemId,
+          ringItemVersionId: review.ringItemVersionId,
+          transition: 'START_REVIEW',
+        });
+      }
       const moved = await this.versions.transition({
         orderId: located.order.orderId,
         ringItemId: located.item.ringItemId,
@@ -370,6 +393,57 @@ export class DecideDesignReviewUseCase {
       });
       return result(located, moved.status);
     });
+  }
+}
+
+/**
+ * SUBMITTED -> IN_REVIEW (D2). Same locate and lock as the decision. A repeat on an IN_REVIEW
+ * version returns that state without calling Commerce.
+ */
+@Injectable()
+export class StartDesignReviewUseCase {
+  constructor(
+    private readonly support: DesignReviewSupport,
+    @Inject(RING_ITEM_VERSION_PORT)
+    private readonly versions: RingItemVersionPort,
+  ) {}
+
+  async execute(
+    request: StartDesignReviewRequest,
+  ): Promise<DesignTransitionResponse> {
+    this.support.requireUserId(request.actor);
+    const expectedVersionId = requireId(
+      request.expectedRingItemVersionId,
+      PlacementReason.INVALID_VERSION_ID,
+    );
+    const review = await this.support.requireReview(request.reviewId);
+    if (review.ringItemVersionId !== expectedVersionId) {
+      throw placementErrors.conflict(PlacementReason.VERSION_NOT_CURRENT);
+    }
+    return this.support.repository.withVersionLock(
+      review.ringItemVersionId,
+      async () => {
+        const located = await this.support.locate(review, new Map());
+        if (located === undefined) {
+          throw placementErrors.conflict(PlacementReason.VERSION_NOT_CURRENT);
+        }
+        if (located.item.versionStatus === IN_REVIEW) {
+          return result(located, IN_REVIEW);
+        }
+        if (located.item.versionStatus !== SUBMITTED) {
+          throw placementErrors.conflict(
+            PlacementReason.VERSION_STATUS_CONFLICT,
+          );
+        }
+        const moved = await this.versions.transition({
+          orderId: located.order.orderId,
+          ringItemId: located.item.ringItemId,
+          ringItemVersionId: review.ringItemVersionId,
+          transition: 'START_REVIEW',
+        });
+        return result(located, moved.status);
+      },
+    );
   }
 }
 

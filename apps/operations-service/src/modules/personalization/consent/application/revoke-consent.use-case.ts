@@ -20,6 +20,7 @@ import { requireUuid } from './consent.validation';
 /** D-P-13: a linked item whose current version is in one of these states locks the consent. */
 const LOCKING_VERSION_STATUSES: ReadonlySet<string> = new Set([
   'SUBMITTED',
+  'IN_REVIEW',
   'MANAGER_APPROVED',
 ]);
 
