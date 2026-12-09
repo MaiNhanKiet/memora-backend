@@ -76,16 +76,6 @@ export interface ClaimDecisionContext {
   readonly handedOverAt: string;
 }
 
-export interface ClaimEligibilityInput extends ClaimDecisionContext {
-  readonly plan?: {
-    readonly id: string;
-    readonly planCode: string;
-    readonly status: string;
-    readonly startsAt?: string;
-    readonly endsAt?: string;
-  };
-}
-
 /** A photo attached to a claim. The key stays inside the service. */
 export interface StoredEvidencePhoto {
   readonly uploadId: string;
@@ -120,8 +110,7 @@ export interface ClaimIntakeRepository {
   getEligibilityInput(
     claimId: string,
     customerIdentityId: string | undefined,
-  ): Promise<ClaimEligibilityInput>;
-  countClosedPlanClaims(planId: string, from: Date, to: Date): Promise<number>;
+  ): Promise<ClaimDecisionContext>;
   findSubmissionReplay(
     requestId: string,
     submitter: ClaimSubmitter,

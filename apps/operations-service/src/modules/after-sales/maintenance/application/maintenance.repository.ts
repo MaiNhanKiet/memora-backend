@@ -51,9 +51,13 @@ export interface MaintenanceRepository {
     ReadonlyArray<{ plan: PurchasedMaintenancePlan; created: boolean }>
   >;
   countActivated(plans: readonly SoldMaintenancePlan[]): Promise<number>;
+  /**
+   * 404 unless the claim belongs to the identity. `undefined` skips the owner filter: only for
+   * a caller that has already authorized the claim (Manager scope, AFTER-014/022 preview).
+   */
   getOwnClaimContext(
     claimId: string,
-    customerIdentityId: string,
+    customerIdentityId: string | undefined,
   ): Promise<MaintenanceClaimContext>;
   countUsage(
     maintenancePlanId: string,

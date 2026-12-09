@@ -498,10 +498,13 @@ class ClaimPlanPeriodDto {
   @ApiProperty({ format: 'date-time' })
   endsAt!: string;
 
-  @ApiProperty()
+  @ApiProperty({
+    description:
+      'Plan uses taken in this cycle: closed plan claims plus approved plan claims still open (reserved)',
+  })
   used!: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Plan uses allowed per cycle' })
   limit!: number;
 }
 
@@ -515,7 +518,11 @@ class ClaimPlanEligibilityDto {
   @ApiPropertyOptional({ format: 'date-time' })
   endsAt?: string;
 
-  @ApiPropertyOptional({ type: ClaimPlanPeriodDto })
+  @ApiPropertyOptional({
+    type: ClaimPlanPeriodDto,
+    description:
+      'The plan cycle (from activation) that contains the claim submission. Absent when the plan is not active or the claim was submitted outside the plan period',
+  })
   currentPeriod?: ClaimPlanPeriodDto;
 
   @ApiProperty()

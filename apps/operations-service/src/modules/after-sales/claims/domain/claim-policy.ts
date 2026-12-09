@@ -87,26 +87,6 @@ export function evidenceObjectKey(claimId: string, uploadId: string): string {
   return `after-sales/claims/${claimId}/evidence/${uploadId}`;
 }
 
-export const PLAN_PERIOD_LIMIT = 2;
-
-export interface PlanPeriod {
-  readonly startsAt: number;
-  readonly endsAt: number;
-}
-
-/**
- * The 12-month plan period that contains `at`, counted from the plan start. Before the
- * start it is the first period (the plan is not usable yet).
- */
-export function planPeriodAt(startsAt: number, at: number): PlanPeriod {
-  let index = 0;
-  while (addMonthsHcmc(startsAt, (index + 1) * 12) <= at) index += 1;
-  return {
-    startsAt: addMonthsHcmc(startsAt, index * 12),
-    endsAt: addMonthsHcmc(startsAt, (index + 1) * 12),
-  };
-}
-
 export type CustodyHolder = 'CUSTOMER' | 'STORE' | 'JEWELER';
 
 export function claimLockKey(claimId: string): string {
