@@ -1,6 +1,6 @@
 # Bàn giao session · MEMORA backend
 
-> Cập nhật: **2026-12-09** (tối), sau release `main@343bad6`.
+> Cập nhật: **2026-12-09** (khuya), sau release `main@7054628`.
 > - Người phụ trách: **Kiệt** (personalization, IAM, Experience platform/knowledge, hạ tầng, MF04, các đợt 08–09/12).
 > - Cộng sự: **Duy** (Commerce, production, fulfillment, after-sales đợt 2, Memory).
 >
@@ -10,9 +10,9 @@
 
 | Mục | Giá trị |
 | --- | --- |
-| `origin/main` | `343bad6`, release tối 09/12 (V1/V2, tắt tiền mặt). Swagger 330 thao tác. |
+| `origin/main` | `7054628`, release khuya 09/12 (kiểm tồn kho trước Production Lock, route thử lại Lock R54). Swagger 331 thao tác. |
 | `origin/dev` | Bằng `main` cộng các commit tài liệu sau release. |
-| Release trước | `88581ee` (chiều 09/12, 329 thao tác), `efb684c` (08/12, 312), `35acbb9` (07/12, 297). |
+| Release trước | `343bad6` (tối 09/12, V1/V2, 330 thao tác), `88581ee` (chiều 09/12, 329 thao tác), `efb684c` (08/12, 312), `35acbb9` (07/12, 297). |
 | Migration trên server | Cả 4 service khớp repo: IAM `20261205150000_iam_rbac_claim_service_quote_staff`, Commerce `20261209100000_ring_item_design_revisions`, Operations `20261209090000_claim_sla`, Experience `20261205120000_platform_notification_delivery`. |
 | Sao lưu DB gần nhất | `D:\1_CAPSTON\MEMORA\backups\memora-20261209-pre-design-v2.dump` (trước migration V1/V2), `memora-20261209-pre-release.dump` (trước migration SLA). |
 
@@ -48,7 +48,7 @@ Danh sách đầy đủ ở [remaining-work-roadmap.md](remaining-work-roadmap.m
 - **Một Store duy nhất**: không phạm vi, quyền hay bộ lọc theo Store.
 - **Thanh toán**: All-NONE P1 30% sau xác nhận Final Quote, hạn 24 giờ từ lúc khách xác nhận; P3 chỉ PayOS; **tạm tắt tiền mặt cho mọi đơn** (route giữ, trả `409 CASH_NOT_ALLOWED`). Phí hủy sau Lock theo chi phí thực tế (G07, `suggestedCost` từ sổ kho), không dùng 50/70/100%. Ba điểm này khác bản quyết định 07/12; Product cần sửa tài liệu.
 - **V1/V2**: 1 lượt khách tự sửa mỗi nhẫn FP/SW; Manager Request Changes thì sửa lại không tốn lượt, không giới hạn (khác tài liệu 07/12: không có ngoại lệ V2). Khách bắt buộc Confirm bản duyệt trước Final Quote. Memory không thuộc lượt sửa.
-- **Tồn kho**: chỉ kiểm, không giữ hàng; trừ nhu cầu đơn mở chưa phân bổ; món chưa có lô coi là hết; luồng nhân viên không kiểm.
+- **Tồn kho**: chỉ kiểm, không giữ hàng; trừ nhu cầu đơn mở chưa phân bổ; món chưa có lô coi là hết; luồng nhân viên không kiểm. Trước Production Lock kiểm lại, chỉ trừ đơn đã Lock chưa phân bổ; thiếu thì chưa Lock, `attentionReason = STOCK_UNAVAILABLE`, tự thử lại 30 phút trong 7 ngày, Manager thử ngay bằng `POST /admin/orders/{orderId}/production-lock/retry`.
 - **Đơn không đến nhận**: không tự hủy; hủy chỉ cho đơn All-NONE chưa trả đủ; xử lý nhẫn khi hủy chỉ ghi audit.
 - **SLA**: ngày làm việc thứ 2–thứ 7 trừ ngày lễ, hạn hết 23:59 ngày thứ N; cờ quá hạn không đóng claim; email "mọi Manager" về một hộp thư cấu hình.
 - **PRODU**: `PRODUCTION_PLAN` / `PRODUCTION_ASSIGN`; tự duyệt laser profile được; route mới `ACTIVE` ngay, ngưng version cũ cùng mã.

@@ -1,6 +1,6 @@
 # Checklist API theo main flow (MF01–MF04)
 
-Cập nhật 09/12/2026 (tối). Đối chiếu route thật trong Gateway và Swagger (330 thao tác) ở `main@343bad6`, bản release tối 09/12/2026: vòng sửa thiết kế V1/V2 và tạm tắt tiền mặt ([kế hoạch](../plans/archive/design-review-v1-v2.md)). Bản release chiều cùng ngày `main@88581ee` (329 thao tác) đã thêm 8 API quản trị sản xuất PRODU, kiểm tra tồn kho và đổi chất liệu trong giỏ ([kế hoạch](../plans/archive/cart-stock-check.md)), đơn không đến nhận và SLA hậu mãi ([lộ trình](../plans/active/remaining-work-roadmap.md)), phản hồi FE 09/12 ([kế hoạch](../plans/archive/fe-handoff-open-1209.md)). Mốc trước: 08/12/2026, 312 thao tác ở `main@efb684c`.
+Cập nhật 09/12/2026 (khuya). Đối chiếu route thật trong Gateway và Swagger (331 thao tác) ở `main@7054628`, bản release khuya 09/12/2026: kiểm tồn kho trước Production Lock và route thử lại Lock R54 ([kế hoạch](../plans/active/lock-stock-check.md)). Bản tối `main@343bad6` (330 thao tác): vòng sửa thiết kế V1/V2 và tạm tắt tiền mặt ([kế hoạch](../plans/archive/design-review-v1-v2.md)). Bản release chiều cùng ngày `main@88581ee` (329 thao tác) đã thêm 8 API quản trị sản xuất PRODU, kiểm tra tồn kho và đổi chất liệu trong giỏ ([kế hoạch](../plans/archive/cart-stock-check.md)), đơn không đến nhận và SLA hậu mãi ([lộ trình](../plans/active/remaining-work-roadmap.md)), phản hồi FE 09/12 ([kế hoạch](../plans/archive/fe-handoff-open-1209.md)). Mốc trước: 08/12/2026, 312 thao tác ở `main@efb684c`.
 
 Nguồn: [MF01](../requirements/MF01.md) · [MF02](../requirements/MF02.md) · [MF03](../requirements/MF03.md) · [MF04](../requirements/MF04.md) (mục 4.2 và 8.4), [BM04 Review 2](../requirements/MEMORA_BM04_Review2_Commitment.md) (F-01..F-13), [BM04 74 bảng](../../db/MEMORA_BM04_PostgreSQL_74_tables.sql), các plan trong [docs/plans](../plans/).
 
@@ -43,7 +43,7 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | Hỗ trợ chung | 19 | 19 | 0 | 0 |
 | Route bổ sung chưa có mã API | 54 | 54 | 0 | 0 |
 
-Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@343bad6`, trừ kiểm tồn kho trước Lock và R54 mới có trên `dev` (09/12 khuya, 331 thao tác); chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Dòng ❌ duy nhất còn lại là lưu ảnh nhận diện AR cho soundwave (MF03-BR36); dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
+Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@7054628`; chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Dòng ❌ duy nhất còn lại là lưu ảnh nhận diện AR cho soundwave (MF03-BR36); dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
 
 ## Quyết định đã chốt với FE (04/12/2026)
 
@@ -856,7 +856,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
-### Thay đổi hợp đồng ngày 09/12 (khuya) · Kiểm tồn kho trước Production Lock (chỉ trên `dev`, kế hoạch `docs/plans/active/lock-stock-check.md`)
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Kiểm tồn kho trước Production Lock (release `main@7054628`, kế hoạch `docs/plans/active/lock-stock-check.md`)
 
 - Trước khi tạo Lock (All-NONE sau P1, FP/SW sau P2 hoặc sau xác nhận), Commerce kiểm phôi và đá thường: lô trong kho trừ nhu cầu các đơn đã Lock chưa phân bổ vật tư (không tính đơn chưa trả tiền). Thiếu thì chưa Lock, đơn giữ trạng thái.
 - Chi tiết đơn phía admin trả `attentionReason = STOCK_UNAVAILABLE` và `stockShortages [{ templateVariantId?, gemstoneOptionIds[] }]`; đơn chờ Lock sau xác nhận báo `blockedReason` mã `STOCK_UNAVAILABLE`.
@@ -1135,19 +1135,27 @@ Mốc đối chiếu `DuyPQ@ea2993a` và `dev@bba9608`. Các dòng **🟡 DuyPQ*
 
 Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng đơn sau khi xác nhận hoàn tiền, và cả hai nhánh dùng lại/thay đá qua Work Order, QC, bàn giao QR. Triển khai dùng route, RPC và schema hiện có. Hợp đồng mới cần đồng bộ với Web/Mobile khi nghiệm thu staging.
 
-## Còn thiếu hoặc chờ nghiệm thu (09/12, sau release `main@343bad6`)
+## Còn thiếu hoặc chờ nghiệm thu (09/12, sau release `main@7054628`)
 
 **Chưa có API** (các dòng ❌ trong bảng theo bước):
 
 - **MF03**: lưu ảnh nhận diện AR cho soundwave (MF03-BR36, đợt 5 của lộ trình). Chờ FE chốt công nghệ WebAR (định dạng target) và nguồn ảnh: BE tự sinh từ artwork đã khóa hay Staff chụp nhẫn thật. Cột `memory_cards.ar_target_asset_key` đã có nhưng chưa nơi nào ghi.
 
-**FE/Portal cần cập nhật theo release `main@343bad6`** (thay đổi phá vỡ, xem khối "Thay đổi hợp đồng ngày 09/12 (tối)"):
+**BE còn có thể làm** (chưa có dòng ❌ riêng trong bảng):
+
+- Đơn giao nhà bị trả về Store rồi khách không đến nhận: case quá 30 ngày hiện chỉ áp dụng đơn nhận tại Store (MF03 §5.1 có nhắc đơn giao trả về).
+- Job tự thử lại Lock cho đơn FP/SW chờ Lock sau xác nhận khi thiếu hàng (hiện chỉ có R54).
+- Hạn mức sửa cho nhẫn NONE: Product chưa chốt.
+- Kế hoạch kiểm thử tự động 80 API Commerce (`docs/plans/active/commerce-80-api-automation-test.md`): chưa duyệt.
+
+**FE/Portal cần cập nhật theo release `main@343bad6` và `main@7054628`** (thay đổi phá vỡ, xem các khối "Thay đổi hợp đồng ngày 09/12"):
 
 - Gỡ PERSO-023/024/025 (ticket yêu cầu sửa); khách mở bản sửa bằng `POST /orders/:orderId/items/:ringItemId/versions/draft`, bỏ nháp bằng `DELETE .../versions/draft`.
 - Final Quote chỉ tạo được khi khách đã Confirm từng nhẫn FP/SW (`POST .../design-confirmation`); Customer Web/Mobile cần nút Confirm và hiện nút theo `designEdit` của ORDER-008.
 - Portal Manager thêm nút Start Review (`POST /admin/design/reviews/:reviewId/start`) và hiển thị `versionStatus`/`versionNo`/`revisionKind` trong hàng đợi.
 - Store không còn thu tiền mặt (`409 CASH_NOT_ALLOWED`); mọi khoản qua PayOS.
-- File phản hồi FE: `Downloads/fix/BE_HANDOFF_OPEN_2026-12-09.md` (cột "Đã xử lý (09/12)" và "BE xử lý thế nào").
+- Portal Manager hiển thị `attentionReason = STOCK_UNAVAILABLE` cùng `stockShortages` ở chi tiết đơn và nút thử lại Lock (R54 `POST /admin/orders/:orderId/production-lock/retry`).
+- File phản hồi FE: `Downloads/fix/BE_HANDOFF_OPEN_2026-12-09.md` (cột "Đã xử lý (09/12)", "BE xử lý thế nào" và mục 5 "Phản hồi BE" tổng hợp ba bản release, thay đổi phá vỡ, hợp đồng mới).
 
 **Đã có API, chờ nghiệm thu bằng thao tác thật:**
 
@@ -1158,6 +1166,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - **Thu vân tay** (FP-02, FP-03): rút consent giữa phiên, gửi lại `requestId`, `ATTEMPT_PENDING` với máy quét thật. `pendingCommand.status = DELIVERED` chưa dùng vì máy chưa gửi xác nhận nhận lệnh.
 - **Preview hình khắc** (PV-01) trên đơn có placement thật.
 - **V1/V2** (release `main@343bad6`): mở/bỏ nháp, rút bản đang chờ, Start Review tranh chấp với khách rút bản, lặp vòng Request Changes, Confirm trước Final Quote, đổi đá thường trong nháp; migration `20261209100000_ring_item_design_revisions` đã chạy trên server.
+- **Kiểm tồn kho trước Lock** (release `main@7054628`): đơn thiếu phôi/đá lúc Lock (All-NONE sau P1, FP/SW sau P2), hai đơn đã trả tranh lô cuối, tự thử lại 30 phút, R54 sau khi nhập kho.
 - **Release chiều 09/12** (`main@88581ee`): luồng PRODU (profile → duyệt → route → kỹ năng → tạo và giao lệnh), tồn kho và đổi chất liệu giỏ, đơn không đến nhận (gia hạn, hủy), job SLA với claim thật, tìm user, R52, R53, đá trên quote.
 
 **Giới hạn đã chấp nhận (09/12):**
@@ -1176,7 +1185,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - **Bộ sưu tập Nocturne, Lumière** (R48, R49): chờ Product gán biến thể qua `PATCH /admin/catalog/variants/:variantId`.
 - **Dữ liệu nghiệm thu Customer Mobile**: kế hoạch ở `docs/plans/active/mobile-acceptance-fixtures.md`, tạo ngay trước buổi nghiệm thu.
 - **Dữ liệu sản xuất** (PRODU): chưa có laser profile, route, kỹ năng thợ trên server; Manager nhập qua các API PRODU trước khi lập lệnh.
-- **Tồn kho**: server đang dùng lô mẫu `[SEED-SAMPLE]` (20 phôi mỗi biến thể, 100 viên mỗi tùy chọn đá thiếu); cần thay bằng số thật. Script rollback ở `server-scripts/stock-seed/`.
+- **Tồn kho**: server đang dùng lô mẫu `[SEED-SAMPLE]` (20 phôi mỗi biến thể, 100 viên mỗi tùy chọn đá thiếu); cần thay bằng số thật. Từ `main@7054628` thiếu lô thì đơn không được Lock, nên số tồn phải đúng trước khi nhận đơn thật. Script rollback ở `server-scripts/stock-seed/`.
 - **Đá và gói trên catalog** (FE CAT-DATA-01): Aurelia chưa gán đá tương thích; `POLISHING_3Y` của Bar / Yellow Gold 18K chưa có giá.
 - **Email Manager**: `OPERATIONS_PICKUP_MANAGER_EMAIL` chưa có trong `operations.env` trên server, nên email case đơn không đến nhận ngày 30 và chuyển cấp SLA cho Manager chưa gửi được.
 
