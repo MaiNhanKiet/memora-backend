@@ -16,10 +16,12 @@ import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { releaseCertifiedGemstoneAssignments } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
 import { releaseOrderStockLotAllocations } from '../../../inventory/inventory-core/infrastructure/prisma-stock-lot-allocations';
 import { readSuggestedCost } from './cancellation-suggested-cost';
-import type {
-  CancellationDecision,
-  OrderCancellationRepository,
-  ReleasedDecisionReason,
+import {
+  CANCELLATION_NOT_RESUMABLE,
+  type CancellationDecision,
+  type OrderCancellationRepository,
+  type PendingCancellation,
+  type ReleasedDecisionReason,
 } from '../application/order-cancellation.repository';
 import {
   CANCELLATION_COST_EXCEEDS_COLLECTED,
@@ -113,6 +115,12 @@ function isSuggestedCost(
 function readObject(value: Prisma.JsonValue, field: string): Prisma.JsonValue {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   return value[field] ?? null;
+}
+
+/** MF02-CANCEL01: who resumed the request and when, kept across snapshot rewrites. */
+function resumeHistory(snapshot: Prisma.JsonValue): Prisma.JsonObject {
+  const resumes = readObject(snapshot, 'resumes');
+  return Array.isArray(resumes) ? { resumes } : {};
 }
 
 function readText(value: Prisma.JsonValue, field: string): string | undefined {
@@ -305,17 +313,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
           }
           return { done: orderCancellationSummary(row, order.status) };
         }
-        if (isPreLock(row))
-          return { finalConfirmationId: '', preLock: true, input: stored };
-        const finalConfirmationId = readText(
-          row.decision_snapshot,
-          'finalConfirmationId',
-        );
-        if (!finalConfirmationId)
-          throw new ConflictException(
-            'Cancellation proof reference is missing',
-          );
-        return { finalConfirmationId, preLock: false, input: stored };
+        return this.pending(row, stored);
       }
       const preLock = isPreLock(row);
       let finalConfirmationId = '';
@@ -371,6 +369,46 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
     });
   }
 
+  beginResume(orderId: string, requestId: string, managerId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrder(tx, orderId);
+      const row = await this.findRequest(tx, { orderId, requestId });
+      if (row.status !== 'PROCESSING')
+        throw new ConflictException(CANCELLATION_NOT_RESUMABLE);
+      // The stored approver, reason and cost are kept; the resuming Manager is only recorded.
+      const pending = this.pending(
+        row,
+        this.storedDecision(row, {
+          orderId,
+          requestId,
+          managerId,
+          decision: 'APPROVE',
+          reason: '',
+        }),
+      );
+      const snapshot =
+        row.decision_snapshot &&
+        typeof row.decision_snapshot === 'object' &&
+        !Array.isArray(row.decision_snapshot)
+          ? row.decision_snapshot
+          : {};
+      const resumes = readObject(row.decision_snapshot, 'resumes');
+      await tx.order_cancellation_requests.update({
+        where: { id: row.id },
+        data: {
+          decision_snapshot: {
+            ...snapshot,
+            resumes: [
+              ...(Array.isArray(resumes) ? resumes : []),
+              { managerId, at: new Date().toISOString() },
+            ],
+          },
+        },
+      });
+      return pending;
+    });
+  }
+
   async read(orderId: string, requestId: string) {
     const row = await this.prisma.order_cancellation_requests.findFirst({
       where: { id: requestId, order_id: orderId },
@@ -398,6 +436,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
       summary: orderCancellationSummary(row, row.order.status),
       step: cancellationStep(row.status),
       approvedCost: row.approved_cost?.toNumber(),
+      costEvidence: row.cost_evidence ?? undefined,
       lastError: readText(error, 'message'),
       lastErrorAt: readText(error, 'at'),
     };
@@ -542,6 +581,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
             suggestedCost: suggestedJson(suggested),
             inventoryBefore: before,
             inventoryAfter: after,
+            ...resumeHistory(row.decision_snapshot),
           },
         },
       });
@@ -677,6 +717,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
               ? { handoverAlreadyRecorded: true }
               : { productionLocked: true }),
             previousManagerId: input.managerId,
+            ...resumeHistory(row.decision_snapshot),
           },
         },
       });
@@ -734,13 +775,29 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
 
   private async findRequest(
     tx: Prisma.TransactionClient,
-    input: CancellationDecision,
+    input: Pick<CancellationDecision, 'orderId' | 'requestId'>,
   ) {
     const row = await tx.order_cancellation_requests.findFirst({
       where: { id: input.requestId, order_id: input.orderId },
     });
     if (!row) throw new NotFoundException('Cancellation request not found');
     return row;
+  }
+
+  /** What a PROCESSING request still needs to stop production with `stored`. */
+  private pending(
+    row: order_cancellation_requests,
+    stored: CancellationDecision,
+  ): PendingCancellation {
+    if (isPreLock(row))
+      return { finalConfirmationId: '', preLock: true, input: stored };
+    const finalConfirmationId = readText(
+      row.decision_snapshot,
+      'finalConfirmationId',
+    );
+    if (!finalConfirmationId)
+      throw new ConflictException('Cancellation proof reference is missing');
+    return { finalConfirmationId, preLock: false, input: stored };
   }
 
   /** The decision as stored on the row: its approver, reason and cost, whoever repeats it. */

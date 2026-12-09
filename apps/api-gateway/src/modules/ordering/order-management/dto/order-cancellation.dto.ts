@@ -116,12 +116,17 @@ export class OrderCancellationDetailDto extends OrderCancellationSummaryDto {
       'DONE',
     ],
     description:
-      'STOPPING_PRODUCTION: approved and waiting for Operations to stop production; repeat the decision (any Manager) to continue.',
+      'STOPPING_PRODUCTION: approved and waiting for Operations to stop production; any Manager continues it with POST /admin/orders/{orderId}/cancel-requests/{requestId}/resume.',
   })
   step!: string;
 
   @ApiPropertyOptional({ description: 'Approved actual cost deducted' })
   approvedCost?: number;
+
+  @ApiPropertyOptional({
+    description: 'Evidence stored with a non-zero approvedCost',
+  })
+  costEvidence?: string;
 
   @ApiPropertyOptional({
     description: 'Last Operations or finish error while the request is stuck',

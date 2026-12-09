@@ -18,6 +18,7 @@ import type {
   CancelUnclaimedOrderRequest,
   GetOrderCancellationRequest,
   RequestOrderCancellationRequest,
+  ResumeOrderCancellationRequest,
 } from '@app/contracts';
 import {
   OPERATIONS_CANCELLATION_CONTROL,
@@ -25,6 +26,7 @@ import {
   type CancellationDecision,
   type OperationsCancellationControl,
   type OrderCancellationRepository,
+  type PendingCancellation,
 } from './order-cancellation.repository';
 import { isFinalPaymentSatisfied } from './ordering-state';
 import { CANCELLATION_PRODUCTION_LOCKED } from '../domain/pre-lock-cancellation';
@@ -181,9 +183,32 @@ export class OrderCancellationUseCases {
     return this.applyDecision(input);
   }
 
+  /**
+   * MF02-CANCEL01: a Manager continues an approved request stuck in PROCESSING (Operations stop
+   * or finish failed) with its stored decision; the original approver, reason and cost are kept
+   * and the resuming Manager is recorded in the request history. Other statuses: 409
+   * CANCELLATION_NOT_RESUMABLE.
+   */
+  async resume(request: ResumeOrderCancellationRequest) {
+    const { userId } = requireUserActor(parseVerifiedActor(request.actor));
+    const { orderId, requestId } = request;
+    if (!isUUID(orderId) || !isUUID(requestId))
+      throw new BadRequestException('Invalid order or request id');
+    const pending = await this.repository.beginResume(
+      orderId.toLowerCase(),
+      requestId.toLowerCase(),
+      userId,
+    );
+    return this.continueDecision(pending);
+  }
+
   private async applyDecision(input: CancellationDecision) {
     const pending = await this.repository.begin(input);
     if ('done' in pending) return pending.done;
+    return this.continueDecision(pending);
+  }
+
+  private async continueDecision(pending: PendingCancellation) {
     // Continue with the stored decision: a takeover by another Manager keeps the approver.
     const stored = pending.input;
 

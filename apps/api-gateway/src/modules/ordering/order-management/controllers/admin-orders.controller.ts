@@ -20,6 +20,7 @@ import {
   ApiOrderCancellation,
   ApiOrderCancellationDetail,
   ApiRecordStoreCashPayment,
+  ApiResumeOrderCancellation,
 } from '../docs/order-cancellation.swagger';
 import { PERMISSIONS } from '@app/contracts';
 import type { AuthenticatedPrincipal } from '@app/auth';
@@ -253,6 +254,23 @@ export class AdminOrdersController {
       orderId,
       requestId,
       ...body,
+    });
+  }
+
+  @Roles('MANAGER')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @Post(':orderId/cancel-requests/:requestId/resume')
+  @HttpCode(HttpStatus.OK)
+  @ApiResumeOrderCancellation()
+  resumeCancellation(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return this.orderingClient.resumeOrderCancellation({
+      actor: toVerifiedActor(user),
+      orderId,
+      requestId,
     });
   }
 

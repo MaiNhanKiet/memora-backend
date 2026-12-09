@@ -37,12 +37,36 @@ export function ApiOrderCancellation(summary: string) {
   );
 }
 
+export function ApiResumeOrderCancellation() {
+  return applyDecorators(
+    ApiOperation({
+      summary:
+        '[ORDER-ADMIN] Resume an approved cancellation stuck in PROCESSING',
+      description:
+        'Same guard as the decision route (MANAGER with ORDER_MANAGE_OPERATIONS). No body: continues with the stored decision (original approver, reason, approvedCost and costEvidence are kept) when Operations could not stop production or the finish step failed (step STOPPING_PRODUCTION, see lastError). The resuming Manager and time are recorded in the request history. If Operations fails again the request stays PROCESSING and the error is returned. Pressing it again never creates a second refund obligation.',
+    }),
+    ApiSuccessResponse({ type: OrderCancellationSummaryDto, status: 200 }),
+    ApiBadRequestResponse({ description: 'Invalid order or request id' }),
+    ApiNotFoundResponse({
+      description: 'Order or cancellation request not found',
+    }),
+    ApiConflictResponse({
+      description:
+        'CANCELLATION_NOT_RESUMABLE: the request is not PROCESSING (not approved yet, rejected, already finished). The Operations proof or order state may also conflict, as for the decision route (an approval that meets a new lock or a recorded handover puts the request back to REQUESTED).',
+    }),
+    ApiServiceUnavailableResponse({
+      description:
+        'Operations could not verify production or handover; the request stays PROCESSING',
+    }),
+  );
+}
+
 export function ApiOrderCancellationDetail() {
   return applyDecorators(
     ApiOperation({
       summary: '[ORDER-ADMIN] Read a cancellation request and its progress',
       description:
-        'Same guard as the decision route. Returns step, status, reason, amounts and the last error recorded while the request is stuck after approval.',
+        'Same guard as the decision route. Returns step, status, reason, amounts, approvedCost with its costEvidence and the last error recorded while the request is stuck after approval.',
     }),
     ApiSuccessResponse({ type: OrderCancellationDetailDto, status: 200 }),
     ApiNotFoundResponse({

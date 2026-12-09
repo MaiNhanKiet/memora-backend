@@ -1298,6 +1298,9 @@ export interface OrderingServiceHandler {
   decideOrderCancellation(
     request: DecideOrderCancellationRequest,
   ): Promise<OrderCancellationSummary>;
+  resumeOrderCancellation(
+    request: ResumeOrderCancellationRequest,
+  ): Promise<OrderCancellationSummary>;
   retryProductionLock(
     request: RetryProductionLockRequest,
   ): Promise<RetryProductionLockResponse>;
@@ -1664,6 +1667,10 @@ export interface CommerceOrderingServiceClient {
     request: DecideOrderCancellationRequest,
     metadata?: Metadata,
   ): Observable<OrderCancellationSummary>;
+  resumeOrderCancellation(
+    request: ResumeOrderCancellationRequest,
+    metadata?: Metadata,
+  ): Observable<OrderCancellationSummary>;
   retryProductionLock(
     request: RetryProductionLockRequest,
     metadata?: Metadata,
@@ -1798,6 +1805,12 @@ export interface DecideOrderCancellationRequest {
   approvedCost?: number;
   costEvidence?: string;
 }
+/** MF02-CANCEL01: continue a PROCESSING request with its stored decision (no new input). */
+export interface ResumeOrderCancellationRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
+}
 export interface RetryProductionLockRequest {
   actor: VerifiedActor;
   orderId: string;
@@ -1825,6 +1838,8 @@ export interface OrderCancellationDetail {
   suggestedCostCurrency?: string;
   suggestedCostItems?: CancellationSuggestedCostItem[];
   suggestedCostNote?: string;
+  /** Evidence stored with the approved cost. */
+  costEvidence?: string;
 }
 export interface CancellationSuggestedCostItem {
   kind: 'STOCK_LOT' | 'CERTIFIED_GEMSTONE';
