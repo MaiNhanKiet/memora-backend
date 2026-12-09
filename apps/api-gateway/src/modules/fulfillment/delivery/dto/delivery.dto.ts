@@ -145,7 +145,12 @@ export class AssignDeliveryDto {
 }
 
 export class ListAssignedDeliveriesQueryDto {
-  @ApiPropertyOptional({ enum: ['ASSIGNED'], default: 'ASSIGNED' })
+  /** Omitted (default) = every open delivery of the shipper; ASSIGNED narrows to ASSIGNED only. */
+  @ApiPropertyOptional({
+    enum: ['ASSIGNED'],
+    description:
+      'Filters `deliveries` only; `trips` is not filtered. Default (omitted): every open delivery of the shipper, i.e. ASSIGNED plus READY_FOR_PICKUP, PICKED_UP, OUT_FOR_DELIVERY, DELIVERY_FAILED and RETURN_TO_STORE while its trip is PUBLISHED or IN_PROGRESS. ASSIGNED: ASSIGNED deliveries only. DELIVERED, RETURNED_TO_STORE and claim deliveries are never listed here; read them from the trip stops.',
+  })
   @IsOptional()
   @IsIn(['ASSIGNED'])
   status?: 'ASSIGNED';
@@ -240,6 +245,17 @@ export class AssignedDeliveriesDto {
   @ApiProperty({ type: [AssignedDeliveryDto] })
   deliveries!: AssignedDeliveryDto[];
 
-  @ApiProperty({ type: [DeliveryTripDto] })
+  @ApiProperty({
+    type: [DeliveryTripDto],
+    description:
+      'Own trips from today to today + 6 days (Vietnam time): PUBLISHED, IN_PROGRESS and CLOSED only, never DRAFT or CANCELLED. Each stop carries orderId, attemptNo and status of its delivery, including DELIVERED and RETURNED_TO_STORE stops; join stops to `deliveries` by deliveryId. publishedAt, startedAt and closedAt are always present (null until that step).',
+  })
   trips!: DeliveryTripDto[];
+
+  @ApiProperty({
+    format: 'date-time',
+    description:
+      'Time of the single database snapshot both `deliveries` and `trips` were read from',
+  })
+  asOf!: string;
 }

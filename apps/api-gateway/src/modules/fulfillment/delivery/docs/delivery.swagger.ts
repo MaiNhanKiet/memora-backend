@@ -83,6 +83,8 @@ export function ApiListAssignedDeliveries() {
     ApiOperation({
       summary:
         '[FULFI-009] List delivery tasks assigned to the signed-in staff member',
+      description:
+        'Returns the open `deliveries` and own `trips` (PUBLISHED, IN_PROGRESS, CLOSED; never DRAFT) read from one database snapshot (`asOf`). Trip stops carry orderId, attemptNo and status, including delivered and returned stops; join them to `deliveries` by deliveryId. Query `status` filters `deliveries` only; see its default.',
     }),
     ApiSuccessResponse({ type: AssignedDeliveriesDto }),
     ApiDeliveryErrors(),

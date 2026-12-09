@@ -19,8 +19,10 @@ import {
   type GetDeliveryDispatchManifestRequest,
   type ActOnOwnDeliveryTripRequest,
   type RecordDeliveryCustodyRequest,
+  type GetOwnDeliveryDashboardRequest,
   type ListDeliveryTripsRequest,
   type ListDeliveryTripsResponse,
+  type OwnDeliveryDashboard,
   type PreviewIncidentResolutionRequest,
   type DeliveryTripRevisionRequest,
   type SetDraftDeliveryTripRequest,
@@ -74,6 +76,19 @@ function parseDate(value: string): Date {
     throw new BadRequestException('Delivery trip date must be YYYY-MM-DD');
   }
   return new Date(value);
+}
+
+function parseDateRange(
+  request: { from: string; to: string },
+  maxDays: number,
+): { from: Date; to: Date } {
+  const from = parseDate(request.from);
+  const to = parseDate(request.to);
+  const days = (to.getTime() - from.getTime()) / DAY_MS;
+  if (days < 0 || days >= maxDays) {
+    throw new BadRequestException('Invalid delivery trip date range');
+  }
+  return { from, to };
 }
 
 @Injectable()
@@ -402,16 +417,28 @@ export class DeliveryTripUseCases {
     });
   }
 
+  /** D-R1: the shipper's trips and open deliveries from one database snapshot. */
+  async getOwnDashboard(
+    request: GetOwnDeliveryDashboardRequest,
+    shipperId: string,
+  ): Promise<OwnDeliveryDashboard> {
+    if (request.status !== undefined && request.status !== 'ASSIGNED') {
+      throw new BadRequestException('Invalid assigned delivery status');
+    }
+    const { from, to } = parseDateRange(request, 7);
+    return this.trips.getShipperDashboard({
+      from,
+      to,
+      shipperId,
+      assignedOnly: request.status === 'ASSIGNED',
+    });
+  }
+
   async list(
     request: ListDeliveryTripsRequest,
     shipperId?: string,
   ): Promise<ListDeliveryTripsResponse> {
-    const from = parseDate(request.from);
-    const to = parseDate(request.to);
-    const days = (to.getTime() - from.getTime()) / DAY_MS;
-    if (days < 0 || days >= (shipperId ? 7 : 31)) {
-      throw new BadRequestException('Invalid delivery trip date range');
-    }
+    const { from, to } = parseDateRange(request, shipperId ? 7 : 31);
     const trips = await this.trips.list(from, to, shipperId);
     if (shipperId) return { trips };
     const planningDate = new Date(Date.now() + 7 * 60 * 60_000 + 2 * DAY_MS)

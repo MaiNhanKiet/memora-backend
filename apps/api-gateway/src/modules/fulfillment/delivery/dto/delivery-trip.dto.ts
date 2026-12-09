@@ -157,6 +157,24 @@ export class DeliveryTripStopDto {
     description: 'Staff trip read only; absent for the shipper',
   })
   requeueEligibility?: RequeueEligibilityDto;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Shipper read (GET /fulfillment/deliveries/assigned) only',
+  })
+  orderId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Delivery attempt number; shipper read (GET /fulfillment/deliveries/assigned) only',
+  })
+  attemptNo?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Delivery status, including DELIVERED and RETURNED_TO_STORE; shipper read (GET /fulfillment/deliveries/assigned) only',
+  })
+  status?: string;
 }
 
 export class DeliveryPreviewStopDto {
@@ -255,6 +273,33 @@ export class DeliveryTripDto {
 
   @ApiPropertyOptional({ type: [DeliveryTripIncidentDto] })
   incidents?: DeliveryTripIncidentDto[];
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description:
+      'When the trip was published. Null (shipper read) or absent until then.',
+  })
+  publishedAt?: string | null;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description:
+      'When the shipper started the trip. Null (shipper read) or absent until then.',
+  })
+  startedAt?: string | null;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description:
+      'When the trip was closed. Null (shipper read) or absent until then.',
+  })
+  closedAt?: string | null;
 }
 
 export class DispatchManifestRingItemDto {

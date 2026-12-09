@@ -448,39 +448,51 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
     return state;
   }
 
-  async listAssigned(staffId: string, assignedOnly: boolean) {
-    const rows = await this.prisma.deliveries.findMany({
-      where: {
-        claim_id: null,
-        OR: [
-          { status: 'ASSIGNED' },
-          ...(!assignedOnly
-            ? [
-                {
-                  status: {
-                    in: [
-                      'READY_FOR_PICKUP',
-                      'PICKED_UP',
-                      'OUT_FOR_DELIVERY',
-                      'DELIVERY_FAILED',
-                      'RETURN_TO_STORE',
-                    ],
-                  },
-                  delivery_trip_stops: {
-                    some: {
-                      removed_at: null,
-                      trip: { status: { in: ['PUBLISHED', 'IN_PROGRESS'] } },
-                    },
+  listAssigned(staffId: string, assignedOnly: boolean) {
+    return listAssignedDeliveries(this.prisma, staffId, assignedOnly);
+  }
+}
+
+/**
+ * The shipper's open deliveries (never DELIVERED, RETURNED_TO_STORE or a claim delivery).
+ * Takes a client so the shipper dashboard can read it inside its snapshot transaction.
+ */
+export async function listAssignedDeliveries(
+  client: Pick<Prisma.TransactionClient, 'deliveries'>,
+  staffId: string,
+  assignedOnly: boolean,
+): Promise<AssignedDelivery[]> {
+  const rows = await client.deliveries.findMany({
+    where: {
+      claim_id: null,
+      OR: [
+        { status: 'ASSIGNED' },
+        ...(!assignedOnly
+          ? [
+              {
+                status: {
+                  in: [
+                    'READY_FOR_PICKUP',
+                    'PICKED_UP',
+                    'OUT_FOR_DELIVERY',
+                    'DELIVERY_FAILED',
+                    'RETURN_TO_STORE',
+                  ],
+                },
+                delivery_trip_stops: {
+                  some: {
+                    removed_at: null,
+                    trip: { status: { in: ['PUBLISHED', 'IN_PROGRESS'] } },
                   },
                 },
-              ]
-            : []),
-        ],
-        assigned_delivery_staff_id: staffId,
-      },
-      select: DETAILS,
-      orderBy: SORT,
-    });
-    return rows.map(toDelivery);
-  }
+              },
+            ]
+          : []),
+      ],
+      assigned_delivery_staff_id: staffId,
+    },
+    select: DETAILS,
+    orderBy: SORT,
+  });
+  return rows.map(toDelivery);
 }
