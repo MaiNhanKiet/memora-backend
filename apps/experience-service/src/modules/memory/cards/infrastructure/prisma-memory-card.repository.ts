@@ -94,6 +94,40 @@ export class PrismaMemoryCardRepository implements MemoryCardRepository {
     return { items: items.map(toMemoryCardRecord), total };
   }
 
+  async listCardsForAccount(
+    ownerCustomerIdentityId: string,
+    granteeUserId: string,
+    skip: number,
+    take: number,
+  ): Promise<{
+    readonly items: readonly MemoryCardRecord[];
+    readonly total: number;
+  }> {
+    const where: Prisma.memory_cardsWhereInput = {
+      deleted_at: null,
+      OR: [
+        { owner_customer_identity_id: ownerCustomerIdentityId },
+        {
+          access_grants: {
+            some: { grantee_user_id: granteeUserId, status: 'ACTIVE' },
+          },
+        },
+      ],
+    };
+
+    const [items, total] = await Promise.all([
+      this.prisma.memory_cards.findMany({
+        where,
+        skip,
+        take,
+        orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+      }),
+      this.prisma.memory_cards.count({ where }),
+    ]);
+
+    return { items: items.map(toMemoryCardRecord), total };
+  }
+
   async findById(
     cardId: string,
   ): Promise<MemoryCardWithGrantsRecord | undefined> {

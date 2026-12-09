@@ -1,5 +1,6 @@
 import type { ParsedVerifiedActor } from '@app/common';
 import type {
+  MemoryCardAccessRole,
   MemoryCardDetailResponse,
   MemoryCardStatus,
   MemoryCardSummary,
@@ -32,15 +33,21 @@ export function hasCardOwnerOrGrantAccess(
   );
 }
 
+/**
+ * A SHARED summary goes to a grantee, so the owner's internal identity id and email are left
+ * empty: the grantee needs neither to list or open the card.
+ */
 export function toMemoryCardSummary(
   card: MemoryCardRecord,
   now: Date = new Date(),
+  accessRole: MemoryCardAccessRole = 'OWNER',
 ): MemoryCardSummary {
+  const shared = accessRole === 'SHARED';
   return {
     id: card.id,
     ringItemId: card.ringItemId,
-    ownerCustomerIdentityId: card.ownerCustomerIdentityId,
-    ownerEmail: card.ownerEmail,
+    ownerCustomerIdentityId: shared ? '' : card.ownerCustomerIdentityId,
+    ownerEmail: shared ? '' : card.ownerEmail,
     status: card.status as MemoryCardStatus,
     hasPin: Boolean(card.pinHash),
     isLocked: isCardPinLocked(card, now),
@@ -48,6 +55,7 @@ export function toMemoryCardSummary(
     activatedAt: card.activatedAt?.toISOString(),
     createdAt: card.createdAt.toISOString(),
     updatedAt: card.updatedAt.toISOString(),
+    accessRole,
   };
 }
 

@@ -25,6 +25,13 @@ export function ApiListMyCardsDocs() {
     }),
     ApiQuery({ name: 'page', required: false, type: Number, example: 1 }),
     ApiQuery({ name: 'limit', required: false, type: Number, example: 20 }),
+    ApiQuery({
+      name: 'includeShared',
+      required: false,
+      type: Boolean,
+      description:
+        'true: kèm thẻ được chia sẻ đã gắn vào tài khoản (accessRole = SHARED; thu hồi thì biến mất).',
+    }),
     ApiSuccessResponse({
       type: MemoryCardSummaryDto,
       status: 200,

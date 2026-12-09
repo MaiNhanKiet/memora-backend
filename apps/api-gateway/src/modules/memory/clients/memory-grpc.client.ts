@@ -7,6 +7,8 @@ import {
   type ActivateCardRequest,
   type ChangePinRequest,
   type ChangePinResponse,
+  type ClaimInvitationRequest,
+  type ClaimInvitationResponse,
   type CreateAccessGrantRequest,
   type CreateAccessGrantResponse,
   type GetCardByRingItemIdRequest,
@@ -21,6 +23,7 @@ import {
   type ListCardContentsResponse,
   type ListMyCardsRequest,
   type ListMyCardsResponse,
+  type ListSharedCardContentsRequest,
   type MemoryCardDetailResponse,
   type MemoryServiceClient,
   type ProvisionMemoryCardRequest,
@@ -36,6 +39,7 @@ import {
   type SetupPinResponse,
   type UnlockCardContentsRequest,
   type UnlockMemoryBySessionRequest,
+  type UnlockSharedCardContentsRequest,
   type UpdateCardContentsRequest,
   type UpdateCardContentsResponse,
 } from '@app/contracts';
@@ -220,6 +224,29 @@ export class MemoryGrpcClient extends DomainGrpcClient implements OnModuleInit {
   unlockMemoryBySession(request: UnlockMemoryBySessionRequest) {
     return this.unary((metadata) =>
       this.memoryService.unlockMemoryBySession(request, metadata),
+    );
+  }
+
+  // Account claim (app)
+  claimInvitation(
+    request: ClaimInvitationRequest,
+  ): Promise<ClaimInvitationResponse> {
+    return this.unary((metadata) =>
+      this.memoryService.claimInvitation(request, metadata),
+    );
+  }
+
+  unlockSharedCardContents(request: UnlockSharedCardContentsRequest) {
+    return this.unary((metadata) =>
+      this.memoryService.unlockSharedCardContents(request, metadata),
+    );
+  }
+
+  listSharedCardContents(
+    request: ListSharedCardContentsRequest,
+  ): Promise<GetMemoryBySessionResponse> {
+    return this.unary((metadata) =>
+      this.memoryService.listSharedCardContents(request, metadata),
     );
   }
 }
