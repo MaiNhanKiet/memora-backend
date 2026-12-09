@@ -139,7 +139,8 @@ export class MemoryCardSummaryDto {
   ownerEmail!: string;
 
   @ApiProperty({
-    description: 'Trạng thái thẻ (PENDING, ACTIVE, DISABLED, DELETED)',
+    description:
+      'Trạng thái thẻ (PENDING, ACTIVE, DISABLED, DELETED, ERASED). ERASED: nội dung đã xoá theo yêu cầu quyền dữ liệu, không nhập lại được.',
     example: 'ACTIVE',
   })
   status!: string;

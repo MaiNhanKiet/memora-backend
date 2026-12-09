@@ -117,12 +117,18 @@ export class DataRightsController {
   @Post('admin/data-rights/requests/:caseId/decisions')
   @ApiOperation({
     summary:
-      'Record identity verification, a decision, a hold or a manual outcome',
+      'Record identity verification, a decision or a hold, or start the execution',
+    description:
+      'START queues the background execution (from APPROVED, or again from FAILED); progress is in `execution`. 503 when the execution queue is not configured.',
   })
   @ApiSuccessResponse({ type: AdminDataRightsCaseDto })
   @ApiResponse({
     status: 409,
     description: 'The decision or supplied case revision is no longer valid.',
+  })
+  @ApiResponse({
+    status: 503,
+    description: 'START: the execution queue is not configured.',
   })
   decide(
     @CurrentUser() user: AuthenticatedPrincipal,

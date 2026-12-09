@@ -242,7 +242,20 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
       'Mở liên kết bên dưới để xem.',
     ],
   },
+  // DATA-01 (WP-C3): `downloadUrl` is the absolute signed link of the archive (not an actionPath).
+  DATA_EXPORT_READY: {
+    required: ['requestNo', 'expiresOn', 'downloadUrl'],
+    subject: (v) => `MEMORA - Dữ liệu của bạn đã sẵn sàng (${v.requestNo})`,
+    lines: (v) => [
+      `Yêu cầu xuất dữ liệu ${v.requestNo} đã hoàn tất.`,
+      `Tải tệp ZIP tại liên kết bên dưới. Liên kết và tệp sẽ bị xoá sau ngày ${v.expiresOn}.`,
+      'Không chia sẻ liên kết này cho người khác.',
+    ],
+  },
 };
+
+/** Absolute http(s) URL without whitespace or control characters. */
+const ABSOLUTE_URL_PATTERN = /^https?:\/\/[^\s<>"]+$/;
 
 export function templateRequiredVariables(
   type: NotificationType,
@@ -288,6 +301,16 @@ export function renderNotification(
   }
 
   const lines = [...template.lines(variables)];
+  if (template.required.includes('downloadUrl')) {
+    const url = variables.downloadUrl ?? '';
+    if (!ABSOLUTE_URL_PATTERN.test(url)) {
+      throw new NotificationDomainError(
+        'INVALID',
+        NotificationReason.INVALID_VARIABLE,
+      );
+    }
+    lines.push('', url);
+  }
   if (template.required.includes('actionPath')) {
     const path = variables.actionPath ?? '';
     if (!isRelativeActionPath(path)) {

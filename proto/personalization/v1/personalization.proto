@@ -873,3 +873,50 @@ message GetArTargetUrlsResponse {
   string manifest_url = 2;
   string expires_at = 3;
 }
+
+// DATA-01 (WP-C3): internal system RPCs called only by the Experience data-rights job after an
+// Admin approved the request. Scoped to the requester's customer identity.
+service PersonalizationDataRightsService {
+  // Read-only: claims, consents and personalization sources of the customer, plus short-lived
+  // read URLs of the original fingerprint images and audio files still stored.
+  rpc ExportDataSubject (ExportDataSubjectRequest) returns (OperationsDataSubjectExport);
+  // Deletes the raw fingerprint images, raw audio and intermediate files of production-locked
+  // rings now and schedules the locked artwork for deletion after the warranty. Refuses (outcome
+  // NOT_LOCKED) when a ring with source data is not production-locked yet. Idempotent.
+  rpc ErasePersonalizationData (ErasePersonalizationDataRequest) returns (ErasePersonalizationDataResult);
+}
+
+message ExportDataSubjectRequest {
+  string customer_identity_id = 1;
+}
+
+message DataSubjectExportFile {
+  // Relative path inside the export archive, e.g. fingerprint/{sourceId}/raw.png.
+  string path = 1;
+  string download_url = 2;
+  string content_type = 3;
+  int32 size_bytes = 4;
+}
+
+message OperationsDataSubjectExport {
+  string data_json = 1;
+  repeated DataSubjectExportFile files = 2;
+  string files_expire_at = 3;
+}
+
+message ErasePersonalizationDataRequest {
+  string customer_identity_id = 1;
+  // The data-rights request id: recorded on the erasure, makes a repeat a no-op.
+  string request_id = 2;
+}
+
+message ErasePersonalizationDataResult {
+  // ERASED | NOT_LOCKED | NOTHING_TO_ERASE
+  string outcome = 1;
+  // NOT_LOCKED: orders whose rings hold source data and are not production-locked.
+  repeated string unlocked_order_ids = 2;
+  int32 orders_erased = 3;
+  int32 objects_deleted = 4;
+  // Ring items whose locked artwork is kept until the warranty ends and no claim is open.
+  int32 artwork_retained = 5;
+}

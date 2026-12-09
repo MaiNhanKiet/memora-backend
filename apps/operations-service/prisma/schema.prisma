@@ -437,6 +437,27 @@ model order_source_purges {
   @@schema("personalization")
 }
 
+/// DATA-01 (WP-C3): erasure of a locked ring's personalization source data; artwork kept until warranty end.
+model personalization_erasures {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  order_id             String    @db.Uuid
+  ring_item_id         String    @db.Uuid
+  ring_item_version_id String    @db.Uuid
+  customer_identity_id String    @db.Uuid
+  request_id           String    @db.Uuid
+  erased_at            DateTime  @default(now()) @db.Timestamptz(6)
+  artwork_keys         Json      @default("[]")
+  artwork_deleted_at   DateTime? @db.Timestamptz(6)
+  attempt_count        Int       @default(0)
+  last_attempt_at      DateTime? @db.Timestamptz(6)
+  last_error           String?
+  result_json          Json?
+
+  @@unique([order_id, ring_item_id], map: "personalization_erasures_order_ring_uq")
+  @@index([erased_at], map: "personalization_erasures_artwork_pending_idx", where: raw("(artwork_deleted_at IS NULL)"))
+  @@schema("personalization")
+}
+
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model capture_sessions {
   id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
