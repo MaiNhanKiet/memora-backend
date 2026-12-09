@@ -17,16 +17,16 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 336 |
+| Tổng route phân biệt | 373 |
 | Public | 42 |
-| Khách vãng lai | 47 |
-| Mọi user đã đăng nhập | 51 |
-| CUSTOMER (chỉ route có quyền riêng) | 19 |
-| STORE_STAFF (chỉ route có quyền riêng) | 50 |
-| MANAGER (chỉ route có quyền riêng) | 117 |
+| Khách vãng lai | 48 |
+| Mọi user đã đăng nhập | 60 |
+| CUSTOMER (chỉ route có quyền riêng) | 24 |
+| STORE_STAFF (chỉ route có quyền riêng) | 53 |
+| MANAGER (chỉ route có quyền riêng) | 131 |
 | JEWELER (chỉ route có quyền riêng) | 7 |
-| DELIVERY_STAFF (chỉ route có quyền riêng) | 8 |
-| ADMIN (chỉ route có quyền riêng) | 18 |
+| DELIVERY_STAFF (chỉ route có quyền riêng) | 7 |
+| ADMIN (chỉ route có quyền riêng) | 27 |
 | Chưa phân loại | 0 |
 
 ## Public
@@ -125,6 +125,7 @@
 | POST | `/api/v1/orders/:orderId/quotes/:quoteId/reject` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/quotes/controllers/order-quotes.controller.ts` |
 | POST | `/api/v1/orders/:orderId/quotes/confirm` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/quotes/controllers/order-quotes.controller.ts` |
 | POST | `/api/v1/orders/:orderId/quotes/reject` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/quotes/controllers/order-quotes.controller.ts` |
+| GET | `/api/v1/orders/:orderId/refund-destinations` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
 | POST | `/api/v1/shares` | khách (session) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/platform/sharing/controllers/sharing.controller.ts` |
 | DELETE | `/api/v1/shares/:shareLinkId` | khách (session) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/platform/sharing/controllers/sharing.controller.ts` |
 
@@ -172,6 +173,15 @@
 | PUT | `/api/v1/memory/cards/:cardId/pin` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
 | POST | `/api/v1/memory/cards/:cardId/pin/reset` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
 | POST | `/api/v1/memory/cards/:cardId/pin/reset/challenge` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
+| GET | `/api/v1/notifications` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
+| DELETE | `/api/v1/notifications/:notificationId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
+| GET | `/api/v1/notifications/:notificationId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
+| PATCH | `/api/v1/notifications/:notificationId/read` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
+| PATCH | `/api/v1/notifications/:notificationId/unread` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
+| PATCH | `/api/v1/notifications/read-all` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
+| POST | `/api/v1/notifications/read-all` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
+| GET | `/api/v1/notifications/stream` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/sse/notification-stream.controller.ts` |
+| GET | `/api/v1/notifications/unread-count` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
 | GET | `/api/v1/orders/:orderId/invoice` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/receipts-invoices/controllers/receipts-invoices.controller.ts` |
 | GET | `/api/v1/orders/:orderId/items/:ringItemId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
 | POST | `/api/v1/orders/:orderId/items/:ringItemId/design-confirmation` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
@@ -188,6 +198,11 @@
 
 | Method | Route | Quyền kiểm tra | Controller |
 |---|---|---|---|
+| PUT | `/api/v1/memory/cards/:cardId/template` | MEMORY_MANAGE_OWN | `apps/api-gateway/src/modules/memory/templates/controllers/memory-templates.controller.ts` |
+| POST | `/api/v1/memory/invitations/claim` | MEMORY_MANAGE_OWN | `apps/api-gateway/src/modules/memory/grants/controllers/memory-grants.controller.ts` |
+| GET | `/api/v1/memory/shared-cards/:cardId/contents` | MEMORY_MANAGE_OWN | `apps/api-gateway/src/modules/memory/grants/controllers/memory-grants.controller.ts` |
+| POST | `/api/v1/memory/shared-cards/:cardId/unlock` | MEMORY_MANAGE_OWN | `apps/api-gateway/src/modules/memory/grants/controllers/memory-grants.controller.ts` |
+| GET | `/api/v1/memory/templates` | MEMORY_MANAGE_OWN | `apps/api-gateway/src/modules/memory/templates/controllers/memory-templates.controller.ts` |
 | GET | `/api/v1/orders/:orderId/consents` | CONSENT_MANAGE_OWN | `apps/api-gateway/src/modules/personalization/consent/controllers/consent.controller.ts` |
 | POST | `/api/v1/orders/:orderId/consents` | CONSENT_MANAGE_OWN | `apps/api-gateway/src/modules/personalization/consent/controllers/consent.controller.ts` |
 | POST | `/api/v1/orders/:orderId/consents/:consentId/revoke` | CONSENT_MANAGE_OWN | `apps/api-gateway/src/modules/personalization/consent/controllers/consent.controller.ts` |
@@ -233,6 +248,8 @@
 | POST | `/api/v1/admin/orders/:orderId/delivery-follow-ups` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/payments/cash` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | PUT | `/api/v1/admin/orders/:orderId/pickup-appointment` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/fulfillment/appointments/controllers/pickup-appointments.controller.ts` |
+| POST | `/api/v1/admin/orders/:orderId/pickup-exceptions` | PICKUP_HANDOVER | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
+| GET | `/api/v1/admin/orders/:orderId/pickup-exceptions/:exceptionId` | PICKUP_HANDOVER | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/quotes` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | PATCH | `/api/v1/admin/orders/:orderId/quotes/:quoteId` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/quotes/:quoteId/publish` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
@@ -243,6 +260,7 @@
 | POST | `/api/v1/admin/payments/:transactionId/reconcile` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
 | GET | `/api/v1/admin/payments/:transactionId/refund-limit` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
 | POST | `/api/v1/admin/payments/:transactionId/refund-requests` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
+| GET | `/api/v1/admin/payments/refund-destinations` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
 | GET | `/api/v1/fingerprint/capture-devices` | SOURCE_CAPTURE | `apps/api-gateway/src/modules/personalization/fingerprint-capture/controllers/capture-device-bridge.controller.ts` |
 | POST | `/api/v1/fingerprint/capture-devices/:deviceCode/attempts` | SOURCE_CAPTURE | `apps/api-gateway/src/modules/personalization/fingerprint-capture/controllers/capture-device-bridge.controller.ts` |
 | POST | `/api/v1/fingerprint/capture-devices/:deviceCode/hello` | SOURCE_CAPTURE | `apps/api-gateway/src/modules/personalization/fingerprint-capture/controllers/capture-device-bridge.controller.ts` |
@@ -282,6 +300,10 @@
 | POST | `/api/v1/admin/catalog/templates/:templateId/archive` | CATALOG_TEMPLATE_MANAGE | `apps/api-gateway/src/modules/catalog/templates-admin/controllers/admin-template.controller.ts` |
 | PUT | `/api/v1/admin/catalog/templates/:templateId/gallery` | CATALOG_TEMPLATE_MANAGE | `apps/api-gateway/src/modules/catalog/templates-admin/controllers/admin-template.controller.ts` |
 | POST | `/api/v1/admin/catalog/templates/:templateId/gallery/upload-urls` | CATALOG_TEMPLATE_MANAGE | `apps/api-gateway/src/modules/catalog/templates-admin/controllers/admin-template.controller.ts` |
+| POST | `/api/v1/admin/catalog/templates/:templateId/glb` | CATALOG_TEMPLATE_MANAGE | `apps/api-gateway/src/modules/catalog/templates-admin/controllers/admin-template.controller.ts` |
+| GET | `/api/v1/admin/catalog/templates/:templateId/glb/pending` | CATALOG_TEMPLATE_MANAGE | `apps/api-gateway/src/modules/catalog/templates-admin/controllers/admin-template.controller.ts` |
+| POST | `/api/v1/admin/catalog/templates/:templateId/glb/pending/apply` | CATALOG_TEMPLATE_MANAGE | `apps/api-gateway/src/modules/catalog/templates-admin/controllers/admin-template.controller.ts` |
+| POST | `/api/v1/admin/catalog/templates/:templateId/glb/uploads` | CATALOG_TEMPLATE_MANAGE | `apps/api-gateway/src/modules/catalog/templates-admin/controllers/admin-template.controller.ts` |
 | POST | `/api/v1/admin/catalog/templates/:templateId/publish` | CATALOG_TEMPLATE_MANAGE | `apps/api-gateway/src/modules/catalog/templates-admin/controllers/admin-template.controller.ts` |
 | POST | `/api/v1/admin/catalog/variants` | CATALOG_VARIANT_MANAGE | `apps/api-gateway/src/modules/catalog/materials-admin/controllers/admin-material.controller.ts` |
 | PATCH | `/api/v1/admin/catalog/variants/:variantId` | CATALOG_VARIANT_MANAGE | `apps/api-gateway/src/modules/catalog/materials-admin/controllers/admin-material.controller.ts` |
@@ -305,10 +327,13 @@
 | POST | `/api/v1/admin/fulfillment/deliveries` | DELIVERY_ASSIGN | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
 | POST | `/api/v1/admin/fulfillment/deliveries/:deliveryId/assign` | DELIVERY_ASSIGN | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
 | POST | `/api/v1/admin/fulfillment/deliveries/:deliveryId/redeliver` | DELIVERY_REASSIGN | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
+| GET | `/api/v1/admin/fulfillment/deliveries/unbooked-overdue` | DELIVERY_ASSIGN | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-scheduling.controller.ts` |
+| POST | `/api/v1/admin/fulfillment/deliveries/unbooked-overdue/:orderId/note` | DELIVERY_ASSIGN | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-scheduling.controller.ts` |
 | GET | `/api/v1/admin/fulfillment/delivery-trips` | một trong: DELIVERY_ASSIGN \| DELIVERY_DISPATCH | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
 | POST | `/api/v1/admin/fulfillment/delivery-trips` | DELIVERY_ASSIGN | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
 | POST | `/api/v1/admin/fulfillment/delivery-trips/:tripId/actions` | một trong: DELIVERY_ASSIGN \| DELIVERY_DISPATCH \| DELIVERY_REASSIGN | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
 | GET | `/api/v1/admin/fulfillment/delivery-trips/:tripId/incidents/:incidentId/resolution-preview` | một trong: DELIVERY_ASSIGN \| DELIVERY_DISPATCH \| DELIVERY_REASSIGN | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
+| POST | `/api/v1/admin/fulfillment/orders/:orderId/delivery-unschedule` | DELIVERY_REASSIGN | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-scheduling.controller.ts` |
 | POST | `/api/v1/admin/inventory/adjustments` | INVENTORY_MANAGE | `apps/api-gateway/src/modules/inventory/allocations-movements/controllers/admin-movement.controller.ts` |
 | GET | `/api/v1/admin/inventory/allocations` | INVENTORY_ALLOCATE | `apps/api-gateway/src/modules/inventory/allocations-movements/controllers/admin-allocation.controller.ts` |
 | POST | `/api/v1/admin/inventory/allocations/:allocationId/allocate` | INVENTORY_ALLOCATE | `apps/api-gateway/src/modules/inventory/allocations-movements/controllers/admin-allocation.controller.ts` |
@@ -336,6 +361,7 @@
 | GET | `/api/v1/admin/orders/:orderId` | ORDER_READ_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/cancel-requests/:requestId` | ORDER_MANAGE_OPERATIONS; @Roles(MANAGER) | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/cancel-requests/:requestId/decision` | ORDER_MANAGE_OPERATIONS; @Roles(MANAGER) | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
+| POST | `/api/v1/admin/orders/:orderId/cancel-requests/:requestId/resume` | ORDER_MANAGE_OPERATIONS; @Roles(MANAGER) | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/delivery-change-requests` | DELIVERY_REASSIGN | `apps/api-gateway/src/modules/fulfillment/appointments/controllers/pickup-appointments.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/delivery-change-requests/:requestId/decision` | DELIVERY_REASSIGN | `apps/api-gateway/src/modules/fulfillment/appointments/controllers/pickup-appointments.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/delivery-follow-ups` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
@@ -352,9 +378,13 @@
 | GET | `/api/v1/admin/orders/unclaimed-cases` | ORDER_MANAGE_OPERATIONS; @Roles(MANAGER) | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/payments` | ORDER_READ_OPERATIONS | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
 | POST | `/api/v1/admin/payments/:refundTransactionId/confirm-settlement` | ORDER_MANAGE_OPERATIONS; @Roles(MANAGER) | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
+| GET | `/api/v1/admin/payments/:refundTransactionId/payout-preview` | ORDER_MANAGE_OPERATIONS; @Roles(MANAGER) | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
+| POST | `/api/v1/admin/payments/:refundTransactionId/payouts` | ORDER_MANAGE_OPERATIONS; @Roles(MANAGER) | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
 | POST | `/api/v1/admin/payments/:transactionId/reconcile` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
 | GET | `/api/v1/admin/payments/:transactionId/refund-limit` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
 | POST | `/api/v1/admin/payments/:transactionId/refund-requests` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
+| POST | `/api/v1/admin/payments/payouts/:payoutId/refresh` | ORDER_MANAGE_OPERATIONS; @Roles(MANAGER) | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
+| GET | `/api/v1/admin/payments/refund-destinations` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
 | POST | `/api/v1/admin/personalization-sources/:sourceId/recapture` | DESIGN_REVIEW | `apps/api-gateway/src/modules/personalization/sources/controllers/source-recapture.controller.ts` |
 | GET | `/api/v1/admin/pricing/items` | PRICING_MANAGE | `apps/api-gateway/src/modules/pricing/price-items/controllers/admin-price-item.controller.ts` |
 | POST | `/api/v1/admin/pricing/items` | PRICING_MANAGE | `apps/api-gateway/src/modules/pricing/price-items/controllers/admin-price-item.controller.ts` |
@@ -384,6 +414,8 @@
 | POST | `/api/v1/admin/production/work-orders` | PRODUCTION_PLAN, INVENTORY_ALLOCATE | `apps/api-gateway/src/modules/production/work-orders/controllers/work-orders.controller.ts` |
 | POST | `/api/v1/admin/production/work-orders/:workOrderId/assignments` | PRODUCTION_ASSIGN | `apps/api-gateway/src/modules/production/work-orders/controllers/work-orders.controller.ts` |
 | POST | `/api/v1/admin/production/work-orders/preview` | PRODUCTION_PLAN, INVENTORY_ALLOCATE | `apps/api-gateway/src/modules/production/work-orders/controllers/work-orders.controller.ts` |
+| GET | `/api/v1/admin/system-configurations` | một trong: DELIVERY_ASSIGN \| SYSTEM_SETTINGS_MANAGE | `apps/api-gateway/src/modules/platform/system-configurations/controllers/system-configurations.controller.ts` |
+| GET | `/api/v1/admin/system-configurations/:key/history` | một trong: DELIVERY_ASSIGN \| SYSTEM_SETTINGS_MANAGE | `apps/api-gateway/src/modules/platform/system-configurations/controllers/system-configurations.controller.ts` |
 
 ## JEWELER
 
@@ -401,14 +433,13 @@
 
 | Method | Route | Quyền kiểm tra | Controller |
 |---|---|---|---|
+| GET | `/api/v1/fulfillment/deliveries/:deliveryId` | DELIVERY_ACCEPT | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
 | POST | `/api/v1/fulfillment/deliveries/:deliveryId/complete` | HANDOVER_RECORD | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
 | POST | `/api/v1/fulfillment/deliveries/:deliveryId/dispatch` | một trong: DELIVERY_DISPATCH \| DELIVERY_UPDATE | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
 | POST | `/api/v1/fulfillment/deliveries/:deliveryId/failed` | DELIVERY_UPDATE | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
 | POST | `/api/v1/fulfillment/deliveries/:deliveryId/recipient-verify` | RECIPIENT_VERIFY | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
 | GET | `/api/v1/fulfillment/deliveries/assigned` | DELIVERY_ACCEPT | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
 | POST | `/api/v1/fulfillment/delivery-trips/:tripId/actions` | DELIVERY_UPDATE | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
-| GET | `/api/v1/notifications` | DELIVERY_ACCEPT | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
-| PATCH | `/api/v1/notifications/:notificationId/read` | DELIVERY_ACCEPT | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
 
 ## ADMIN
 
@@ -418,11 +449,20 @@
 | GET | `/api/v1/admin/data-rights/requests` | DATA_RIGHTS_PROCESS; @Roles(ADMIN) | `apps/api-gateway/src/modules/platform/data-rights/controllers/data-rights.controller.ts` |
 | GET | `/api/v1/admin/data-rights/requests/:caseId` | DATA_RIGHTS_PROCESS; @Roles(ADMIN) | `apps/api-gateway/src/modules/platform/data-rights/controllers/data-rights.controller.ts` |
 | POST | `/api/v1/admin/data-rights/requests/:caseId/decisions` | DATA_RIGHTS_PROCESS; @Roles(ADMIN) | `apps/api-gateway/src/modules/platform/data-rights/controllers/data-rights.controller.ts` |
+| GET | `/api/v1/admin/memory/templates` | MEMORY_TEMPLATE_MANAGE | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
+| POST | `/api/v1/admin/memory/templates` | MEMORY_TEMPLATE_MANAGE | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
+| DELETE | `/api/v1/admin/memory/templates/:templateId` | MEMORY_TEMPLATE_MANAGE | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
+| GET | `/api/v1/admin/memory/templates/:templateId` | MEMORY_TEMPLATE_MANAGE | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
+| PATCH | `/api/v1/admin/memory/templates/:templateId` | MEMORY_TEMPLATE_MANAGE | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
+| POST | `/api/v1/admin/memory/templates/media/initiate` | MEMORY_TEMPLATE_MANAGE | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
 | GET | `/api/v1/admin/permissions` | IAM_RBAC_MANAGE | `apps/api-gateway/src/modules/iam/permission-management/controllers/permission-management.controller.ts` |
 | GET | `/api/v1/admin/roles` | một trong: IAM_USER_ROLE_ASSIGN \| IAM_RBAC_MANAGE | `apps/api-gateway/src/modules/iam/role-management/controllers/role-management.controller.ts` |
 | GET | `/api/v1/admin/roles/:roleCode/permissions` | IAM_RBAC_MANAGE | `apps/api-gateway/src/modules/iam/role-management/controllers/role-management.controller.ts` |
 | POST | `/api/v1/admin/roles/:roleCode/permissions` | IAM_RBAC_MANAGE | `apps/api-gateway/src/modules/iam/role-management/controllers/role-management.controller.ts` |
 | DELETE | `/api/v1/admin/roles/:roleCode/permissions/:permissionCode` | IAM_RBAC_MANAGE | `apps/api-gateway/src/modules/iam/role-management/controllers/role-management.controller.ts` |
+| GET | `/api/v1/admin/system-configurations` | một trong: DELIVERY_ASSIGN \| SYSTEM_SETTINGS_MANAGE | `apps/api-gateway/src/modules/platform/system-configurations/controllers/system-configurations.controller.ts` |
+| PUT | `/api/v1/admin/system-configurations/:key` | SYSTEM_SETTINGS_MANAGE | `apps/api-gateway/src/modules/platform/system-configurations/controllers/system-configurations.controller.ts` |
+| GET | `/api/v1/admin/system-configurations/:key/history` | một trong: DELIVERY_ASSIGN \| SYSTEM_SETTINGS_MANAGE | `apps/api-gateway/src/modules/platform/system-configurations/controllers/system-configurations.controller.ts` |
 | GET | `/api/v1/admin/users` | IAM_USER_READ | `apps/api-gateway/src/modules/iam/user-management/controllers/user-management.controller.ts` |
 | POST | `/api/v1/admin/users` | IAM_USER_PROVISION | `apps/api-gateway/src/modules/iam/user-management/controllers/user-management.controller.ts` |
 | GET | `/api/v1/admin/users/:userId` | IAM_USER_READ | `apps/api-gateway/src/modules/iam/user-management/controllers/user-management.controller.ts` |
