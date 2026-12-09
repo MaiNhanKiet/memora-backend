@@ -67,13 +67,14 @@ export function toMemoryCardDetail(
   return {
     id: card.id,
     ringItemId: card.ringItemId,
-    ownerCustomerIdentityId: card.ownerCustomerIdentityId,
-    ownerEmail: card.ownerEmail,
+    // A grantee (not the owner) never sees the owner's email, identity id or PIN attempt state.
+    ownerCustomerIdentityId: isOwner ? card.ownerCustomerIdentityId : '',
+    ownerEmail: isOwner ? card.ownerEmail : '',
     status: card.status as MemoryCardStatus,
     hasPin: Boolean(card.pinHash),
     isLocked: isCardPinLocked(card, now),
-    pinFailedAttempts: card.pinFailedAttempts,
-    pinLockedUntil: card.pinLockedUntil?.toISOString(),
+    pinFailedAttempts: isOwner ? card.pinFailedAttempts : 0,
+    pinLockedUntil: isOwner ? card.pinLockedUntil?.toISOString() : undefined,
     activatedAt: card.activatedAt?.toISOString(),
     arTargetAssetKey: card.arTargetAssetKey,
     createdAt: card.createdAt.toISOString(),
