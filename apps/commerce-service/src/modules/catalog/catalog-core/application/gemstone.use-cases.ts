@@ -19,6 +19,10 @@ import {
   toGemstoneSlotResponse,
 } from './catalog.mapper';
 import {
+  CATALOG_READ_CACHE,
+  type CatalogReadCache,
+} from './catalog-read-cache.port';
+import {
   CATALOG_REPOSITORY,
   type CatalogRepository,
 } from './catalog.repository';
@@ -28,9 +32,18 @@ export class ListGemstoneOptionsUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
   ) {}
 
-  async execute(
+  execute(
+    request: ListGemstoneOptionsRequest,
+  ): Promise<ListGemstoneOptionsResponse> {
+    return this.cache.read('gemstone-options', request, () =>
+      this.load(request),
+    );
+  }
+
+  private async load(
     request: ListGemstoneOptionsRequest,
   ): Promise<ListGemstoneOptionsResponse> {
     const page = Math.max(1, request.pagination?.page ?? 1);
@@ -65,9 +78,16 @@ export class ListGemstoneSlotsUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
   ) {}
 
-  async execute(
+  execute(
+    request: ListGemstoneSlotsRequest,
+  ): Promise<ListGemstoneSlotsResponse> {
+    return this.cache.read('gemstone-slots', request, () => this.load(request));
+  }
+
+  private async load(
     request: ListGemstoneSlotsRequest,
   ): Promise<ListGemstoneSlotsResponse> {
     const rawSlots = await this.repository.findGemstoneSlotsByTemplateId(
@@ -84,6 +104,7 @@ export class CreateGemstoneOptionUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
   ) {}
 
   async execute(
@@ -111,6 +132,7 @@ export class CreateGemstoneOptionUseCase {
       status: 'ACTIVE',
     });
 
+    await this.cache.invalidate();
     return toGemstoneOptionResponse(created);
   }
 }
@@ -120,6 +142,7 @@ export class UpdateCompatibilitiesUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
   ) {}
 
   async execute(
@@ -141,6 +164,7 @@ export class UpdateCompatibilitiesUseCase {
       request.expectedRevision || undefined,
     );
 
+    await this.cache.invalidate();
     return {
       templateVariantId: request.templateVariantId,
       gemstoneGroupId: request.gemstoneGroupId,

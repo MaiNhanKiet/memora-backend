@@ -183,7 +183,7 @@ Mỗi mục ghi kết quả vào plan gốc:
 | 6 | Permission không còn route dùng | `DESIGN_CHANGE_REQUEST_OWN`, `DESIGN_CHANGE_APPROVE` giữ trong danh mục, ghi chú trong `permissions.ts` và `iam-permission-matrix.md`. |
 | 7 | Tài liệu nhắc PERSO-023..025 | Ghi chú "đã gỡ 09/12" ở backlog FE, ma trận quyền và 4 plan cũ; nội dung cũ giữ làm lịch sử. |
 | 8 | `session-handoff.md` | Viết lại theo trạng thái sau release `main@343bad6`. |
-| 9 | Valkey cache | Vẫn hoãn. |
+| 9 | Cache catalog | Làm 09/12 bằng Redis riêng thay vì Valkey (`catalog-read-cache.md`). |
 
 ## Nhật ký
 

@@ -13,6 +13,10 @@ import type {
 } from '@app/contracts';
 import { parseExpectedUpdatedAt, toMaterialResponse } from './catalog.mapper';
 import {
+  CATALOG_READ_CACHE,
+  type CatalogReadCache,
+} from './catalog-read-cache.port';
+import {
   CATALOG_REPOSITORY,
   type CatalogRepository,
 } from './catalog.repository';
@@ -22,9 +26,16 @@ export class ListMaterialsUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
   ) {}
 
-  async execute(request: ListMaterialsRequest): Promise<ListMaterialsResponse> {
+  execute(request: ListMaterialsRequest): Promise<ListMaterialsResponse> {
+    return this.cache.read('materials', request, () => this.load(request));
+  }
+
+  private async load(
+    request: ListMaterialsRequest,
+  ): Promise<ListMaterialsResponse> {
     const status = request.status ?? 'ACTIVE';
     const rows = await this.repository.findManyMaterials(status);
     return {
@@ -38,6 +49,7 @@ export class CreateMaterialUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
   ) {}
 
   async execute(request: CreateMaterialRequest): Promise<MaterialResponse> {
@@ -57,6 +69,7 @@ export class CreateMaterialUseCase {
       status: 'ACTIVE',
     });
 
+    await this.cache.invalidate();
     return toMaterialResponse(created);
   }
 }
@@ -66,6 +79,7 @@ export class UpdateMaterialUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
   ) {}
 
   async execute(request: UpdateMaterialRequest): Promise<MaterialResponse> {
@@ -95,6 +109,7 @@ export class UpdateMaterialUseCase {
         : {}),
     });
 
+    await this.cache.invalidate();
     return toMaterialResponse(updated);
   }
 }

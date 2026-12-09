@@ -21,6 +21,10 @@ import {
   toTemplateResponse,
 } from './catalog.mapper';
 import {
+  CATALOG_READ_CACHE,
+  type CatalogReadCache,
+} from './catalog-read-cache.port';
+import {
   CATALOG_REPOSITORY,
   type CatalogRepository,
   type RingTemplateRecord,
@@ -47,6 +51,7 @@ export class CreateTemplateUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
     @Optional()
     @Inject(CATALOG_CDN_BASE_URL)
     private readonly cdnBaseUrl: string = DEFAULT_CATALOG_CDN_BASE_URL,
@@ -72,6 +77,7 @@ export class CreateTemplateUseCase {
       createdByUserId: request.createdByUserId,
     });
 
+    await this.cache.invalidate();
     return toTemplateResponse(created, this.cdnBaseUrl);
   }
 }
@@ -81,6 +87,7 @@ export class UpdateTemplateUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
     @Optional()
     @Inject(CATALOG_CDN_BASE_URL)
     private readonly cdnBaseUrl: string = DEFAULT_CATALOG_CDN_BASE_URL,
@@ -129,6 +136,7 @@ export class UpdateTemplateUseCase {
       request.templateId,
       data,
     );
+    await this.cache.invalidate();
     return toTemplateResponse(updated, this.cdnBaseUrl);
   }
 }
@@ -138,6 +146,7 @@ export class PublishTemplateUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
     @Inject(TEMPLATE_ASSET_PROBE)
     private readonly assetProbe: TemplateAssetProbe,
     @Optional()
@@ -194,6 +203,7 @@ export class PublishTemplateUseCase {
       status: 'ACTIVE',
       ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
     });
+    await this.cache.invalidate();
     return toTemplateResponse(updated, this.cdnBaseUrl);
   }
 }
@@ -203,6 +213,7 @@ export class ArchiveTemplateUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
     @Optional()
     @Inject(CATALOG_CDN_BASE_URL)
     private readonly cdnBaseUrl: string = DEFAULT_CATALOG_CDN_BASE_URL,
@@ -214,6 +225,7 @@ export class ArchiveTemplateUseCase {
     const updated = await this.repository.updateTemplate(request.templateId, {
       status: 'ARCHIVED',
     });
+    await this.cache.invalidate();
     return toTemplateResponse(updated, this.cdnBaseUrl);
   }
 }

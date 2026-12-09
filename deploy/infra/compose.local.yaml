@@ -12,6 +12,9 @@ services:
   redis:
     ports: !override
       - '127.0.0.1:6379:6379'
+  redis-cache:
+    ports:
+      - '127.0.0.1:6380:6379'
   garage:
     ports: !override
       - '127.0.0.1:3900:3900'

@@ -20,6 +20,10 @@ import {
   toTemplateResponse,
 } from './catalog.mapper';
 import {
+  CATALOG_READ_CACHE,
+  type CatalogReadCache,
+} from './catalog-read-cache.port';
+import {
   CATALOG_REPOSITORY,
   type CatalogRepository,
   type GalleryImageRecord,
@@ -138,6 +142,7 @@ export class ReplaceTemplateGalleryUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
     @Inject(TEMPLATE_GALLERY_STORAGE)
     private readonly storage: TemplateGalleryStorage,
     @Optional()
@@ -226,6 +231,7 @@ export class ReplaceTemplateGalleryUseCase {
       images,
       request.expectedRevision || undefined,
     );
+    await this.cache.invalidate();
     return toTemplateResponse(updated, this.cdnBaseUrl);
   }
 
