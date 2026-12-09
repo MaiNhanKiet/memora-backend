@@ -1,7 +1,7 @@
 # MEMORA IAM — RBAC v1 permission matrix
 
-- **Approval:** `APPROVED` by MEMORA user on **2026-10-15**. v1.1 `APPROVED` on **2026-11-13** (D-P-01, `docs/plans/archive/operations-personalization.md`). v1.2 `APPROVED` on **2026-11-25** (D-AI-04, `docs/plans/archive/experience-lightrag-consultation.md`). v1.3 `APPROVED` on **2026-12-03** (permissions that replace role-name checks on Gateway routes).
-- **Current totals (v1.4):** 6 roles, 53 permissions, 58 mappings. The older `rbac-v1.approved.json` spec (45/48) is not in the repository; `permissions.ts` is the source.
+- **Approval:** `APPROVED` by MEMORA user on **2026-10-15**. v1.1 `APPROVED` on **2026-11-13** (D-P-01, `docs/plans/archive/operations-personalization.md`). v1.2 `APPROVED` on **2026-11-25** (D-AI-04, `docs/plans/archive/experience-lightrag-consultation.md`). v1.3 `APPROVED` on **2026-12-03** (permissions that replace role-name checks on Gateway routes). v1.5 `APPROVED` by the Leader on **2026-12-09** (B3/B8, `docs/plans/active/business-decisions-1209.md` WP3: `SYSTEM_SETTINGS_MANAGE` for `ADMIN` only).
+- **Current totals (v1.5):** 6 roles, 54 permissions, 59 mappings. The older `rbac-v1.approved.json` spec (45/48) is not in the repository; `permissions.ts` is the source.
 - **Runtime registry:** `libs/contracts/src/iam/permissions.ts`.
 - **Marker key:** `MEMORA_RBAC_V1_2026_10_15`.
 
@@ -12,7 +12,7 @@ Sensitive mappings approved in v1:
 - `JEWELER` → `LASER_OPERATE`
 - `MANAGER` and `STORE_STAFF` → `CLAIM_SERVICE_QUOTE_MANAGE`
 
-There is **no ADMIN wildcard**. ADMIN has seven explicit grants. `IAM_SECURITY_AUDIT_READ` was added on 2026-10-20.
+There is **no ADMIN wildcard**. ADMIN has eight explicit grants. `IAM_SECURITY_AUDIT_READ` was added on 2026-10-20, `SYSTEM_SETTINGS_MANAGE` on 2026-12-09.
 
 ## Roles (6)
 
@@ -27,15 +27,15 @@ There is **no ADMIN wildcard**. ADMIN has seven explicit grants. `IAM_SECURITY_A
 
 Existing role UUIDs must not be recreated. Seed inserts missing roles/permissions only.
 
-v1.1 adds `CUSTOMER` → `CONSENT_MANAGE_OWN` and `CUSTOMER` → `DESIGN_CHANGE_REQUEST_OWN`. Existing databases get them from IAM migration `20261113090000_iam_rbac_v1_1_personalization`, which is idempotent and does not re-activate or touch other rows. v1.2 adds `MANAGER` → `KNOWLEDGE_MANAGE` (consultation knowledge documents: upload, activate, deactivate, re-index; the same Manager may upload and activate, no separation of duties). Existing databases get it from IAM migration `20261125090000_iam_rbac_v1_2_knowledge`, which is idempotent in the same way. The marker key stays `MEMORA_RBAC_V1_2026_10_15`. v1.3 adds `STORE_STAFF` → `PICKUP_HANDOVER` (store pickup counter; `DELIVERY_STAFF` keeps `HANDOVER_RECORD`/`RECIPIENT_VERIFY` for deliveries but not the counter routes), `MANAGER` → `INVENTORY_MANAGE` and `PRICING_MANAGE`, and `STORE_STAFF`, `MANAGER` → `ORDER_MANAGE_OPERATIONS`. `ADMIN` deliberately gets none of them: it is the IAM administrator and no longer reaches the inventory, pricing and admin order routes. Existing databases get them from IAM migration `20261203090000_iam_rbac_v1_3_operations_admin`, idempotent in the same way. A database that already holds a v1 marker reports a checksum mismatch in the bootstrap dry-run; that is expected, and the migration has already applied the delta.
+v1.1 adds `CUSTOMER` → `CONSENT_MANAGE_OWN` and `CUSTOMER` → `DESIGN_CHANGE_REQUEST_OWN`. Existing databases get them from IAM migration `20261113090000_iam_rbac_v1_1_personalization`, which is idempotent and does not re-activate or touch other rows. v1.2 adds `MANAGER` → `KNOWLEDGE_MANAGE` (consultation knowledge documents: upload, activate, deactivate, re-index; the same Manager may upload and activate, no separation of duties). Existing databases get it from IAM migration `20261125090000_iam_rbac_v1_2_knowledge`, which is idempotent in the same way. The marker key stays `MEMORA_RBAC_V1_2026_10_15`. v1.3 adds `STORE_STAFF` → `PICKUP_HANDOVER` (store pickup counter; `DELIVERY_STAFF` keeps `HANDOVER_RECORD`/`RECIPIENT_VERIFY` for deliveries but not the counter routes), `MANAGER` → `INVENTORY_MANAGE` and `PRICING_MANAGE`, and `STORE_STAFF`, `MANAGER` → `ORDER_MANAGE_OPERATIONS`. `ADMIN` deliberately gets none of them: it is the IAM administrator and no longer reaches the inventory, pricing and admin order routes. Existing databases get them from IAM migration `20261203090000_iam_rbac_v1_3_operations_admin`, idempotent in the same way. A database that already holds a v1 marker reports a checksum mismatch in the bootstrap dry-run; that is expected, and the migration has already applied the delta. v1.5 adds `ADMIN` → `SYSTEM_SETTINGS_MANAGE` (change the Operations settings `DELIVERY_BOOKABLE_CAPACITY_RATIO` and `REDELIVERY_FEE_VND` through `PATCH /api/v1/admin/operational-settings/{key}`; reading them through `GET /api/v1/admin/operational-settings` also accepts `DELIVERY_ASSIGN`, so Managers can read but not change). Existing databases get it from IAM migration `20261209150000_iam_rbac_v1_5_system_settings`, idempotent in the same way.
 
-## Grants (57)
+## Grants (59)
 
 ### CUSTOMER (15)
 
 `CART_MANAGE_OWN`, `ORDER_CREATE`, `ORDER_READ_OWN`, `ORDER_FINAL_CONFIRM`, `ORDER_CANCEL_REQUEST_OWN`, `DESIGN_SUBMIT_OWN`, `DESIGN_CHANGE_REQUEST_OWN`, `SOURCE_AUDIO_UPLOAD_OWN`, `CONSENT_MANAGE_OWN`, `FULFILLMENT_PREFERENCE_UPDATE_OWN`, `CLAIM_SUBMIT_OWN`, `DATA_RIGHTS_REQUEST_OWN`, `MEMORY_MANAGE_OWN`, `MEMORY_SHARE_OWN`, `MEMORY_REVOKE_SHARE_OWN`
 
-### STORE_STAFF (9)
+### STORE_STAFF (10)
 
 `ORDER_READ_OPERATIONS`, `SOURCE_CAPTURE`, `DELIVERY_DISPATCH`, `RECIPIENT_VERIFY`, `HANDOVER_RECORD`, `CLAIM_CREATE_ON_BEHALF`, `CLAIM_INTAKE`, `CLAIM_SERVICE_QUOTE_MANAGE`, `PICKUP_HANDOVER`, `ORDER_MANAGE_OPERATIONS`
 
@@ -51,11 +51,11 @@ v1.1 adds `CUSTOMER` → `CONSENT_MANAGE_OWN` and `CUSTOMER` → `DESIGN_CHANGE_
 
 `DELIVERY_ACCEPT`, `DELIVERY_UPDATE`, `RECIPIENT_VERIFY`, `HANDOVER_RECORD`
 
-### ADMIN (7)
+### ADMIN (8)
 
-`IAM_USER_READ`, `IAM_USER_PROVISION`, `IAM_USER_STATUS_MANAGE`, `IAM_USER_ROLE_ASSIGN`, `IAM_RBAC_MANAGE`, `IAM_SECURITY_AUDIT_READ`, `DATA_RIGHTS_PROCESS`
+`IAM_USER_READ`, `IAM_USER_PROVISION`, `IAM_USER_STATUS_MANAGE`, `IAM_USER_ROLE_ASSIGN`, `IAM_RBAC_MANAGE`, `IAM_SECURITY_AUDIT_READ`, `DATA_RIGHTS_PROCESS`, `SYSTEM_SETTINGS_MANAGE`
 
-`ORDER_READ_OPERATIONS`, `ORDER_MANAGE_OPERATIONS`, `CLAIM_SERVICE_QUOTE_MANAGE`, `RECIPIENT_VERIFY`, and `HANDOVER_RECORD` are granted to more than one role (58 mappings of 53 distinct codes).
+`ORDER_READ_OPERATIONS`, `ORDER_MANAGE_OPERATIONS`, `CLAIM_SERVICE_QUOTE_MANAGE`, `RECIPIENT_VERIFY`, and `HANDOVER_RECORD` are granted to more than one role (59 mappings of 54 distinct codes).
 
 ## Role assignment policy
 
@@ -66,7 +66,7 @@ Decided 2026-12-07 (G02c). Enforced in `apps/iam-service/src/application/admin/u
 - A caller cannot revoke a role of their own account (403 `CANNOT_REVOKE_OWN_ROLE`).
 - The system always keeps at least one active `ADMIN`. Revoking the `ADMIN` role of, or deactivating, the last active ADMIN is refused (409 `LAST_ACTIVE_ADMIN`). The check runs under the same advisory lock as before, so two concurrent requests cannot both pass.
 
-## Permission catalog (53)
+## Permission catalog (54)
 
 The **Business source** column cites the legacy six-flow numbering (for example `MF05-15`, `MF06-02`) used when RBAC v1 was approved. Map it to the current MF01–MF04 with [memora-backend-4-service.md](memora-backend-4-service.md) section 4.0. The citations are kept as recorded.
 
@@ -125,6 +125,7 @@ The **Business source** column cites the legacy six-flow numbering (for example 
 | MEMORY | `MEMORY_SHARE_OWN` | Share own memory | MF05-12; MF05-21 to MF05-23; user-approved RBAC v1 |
 | MEMORY | `MEMORY_REVOKE_SHARE_OWN` | Revoke own memory share | MF05-12; MF05-22; user-approved RBAC v1 |
 | PLATFORM | `KNOWLEDGE_MANAGE` | Manage consultation knowledge | BM04 F-11; KNOW-001..007; D-AI-04; user-approved RBAC v1.2 |
+| PLATFORM | `SYSTEM_SETTINGS_MANAGE` | Manage system settings | B3, B8 Leader decisions 2026-12-09 (business-decisions-1209.md WP3); user-approved RBAC v1.5 |
 
 ## IAM CheckPermissions vs contextual authorization
 

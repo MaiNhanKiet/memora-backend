@@ -33,6 +33,8 @@ import {
   requireHandoverUnblocked,
 } from '../../handover/infrastructure/handover-recovery-events';
 import { evaluateRequeueEligibility } from '../application/delivery-trip-rules';
+import { bookableCapacity } from '../../shared/operational-settings/operational-settings';
+import { readOperationalSettings } from '../../shared/operational-settings/infrastructure/read-operational-settings';
 import {
   loadIncidentScope,
   loadRequeueEvidence,
@@ -1801,7 +1803,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
         await requireHandoverUnblocked(tx, delivery.order_id);
       }
       if (trip.status === 'DRAFT') {
-        const [roster, bookings] = await Promise.all([
+        const [roster, bookings, settings] = await Promise.all([
           tx.delivery_trips.aggregate({
             where: {
               trip_date: trip.trip_date,
@@ -1817,8 +1819,15 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
               status: 'SCHEDULED',
             },
           }),
+          readOperationalSettings(tx),
         ]);
-        if (bookings > Math.floor((roster._sum.capacity ?? 0) * 0.85))
+        if (
+          bookings >
+          bookableCapacity(
+            roster._sum.capacity ?? 0,
+            settings.DELIVERY_BOOKABLE_CAPACITY_RATIO,
+          )
+        )
           throw new ConflictException(
             'Confirmed reservations need a replacement shipper before cancelling the draft',
           );
@@ -2035,7 +2044,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
         throw new ConflictException('Delivery trip changed');
       }
       if (input.capacity < trip.capacity) {
-        const [roster, bookings] = await Promise.all([
+        const [roster, bookings, settings] = await Promise.all([
           tx.delivery_trips.aggregate({
             where: { trip_date: input.date, status: 'DRAFT' },
             _sum: { capacity: true },
@@ -2047,10 +2056,17 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
               status: 'SCHEDULED',
             },
           }),
+          readOperationalSettings(tx),
         ]);
         const remainingCapacity =
           (roster._sum.capacity ?? 0) - trip.capacity + input.capacity;
-        if (bookings > Math.floor(remainingCapacity * 0.85))
+        if (
+          bookings >
+          bookableCapacity(
+            remainingCapacity,
+            settings.DELIVERY_BOOKABLE_CAPACITY_RATIO,
+          )
+        )
           throw new ConflictException(
             'Capacity cannot be lower than the confirmed bookings',
           );

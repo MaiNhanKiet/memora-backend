@@ -561,7 +561,8 @@ export class PrismaOrderingPaymentsDelegate {
             'FINAL' ||
           order.quotes_orders_current_quote_idToquotes.status !== 'ACCEPTED' ||
           params.paymentStage !== 'REDELIVERY_FEE' ||
-          params.redelivery.amountDue !== 30_000
+          !Number.isInteger(params.redelivery.amountDue) ||
+          params.redelivery.amountDue <= 0
         )
           throw new ConflictException(
             'Order is not eligible to pay for redelivery',

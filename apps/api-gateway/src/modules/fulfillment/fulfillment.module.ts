@@ -16,6 +16,7 @@ import {
 } from './clients/pickup-handover-grpc.client';
 import { PickupAppointmentsController } from './appointments/controllers/pickup-appointments.controller';
 import { PickupHandoverController } from './handover/controllers/pickup-handover.controller';
+import { OperationalSettingsController } from './operational-settings/controllers/operational-settings.controller';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { PickupHandoverController } from './handover/controllers/pickup-handover
     DeliveryController,
     DeliveryTripController,
     DeliveryAreasController,
+    OperationalSettingsController,
   ],
   providers: [
     PickupHandoverGrpcClient,
