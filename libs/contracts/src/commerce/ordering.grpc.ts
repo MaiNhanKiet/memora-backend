@@ -40,6 +40,8 @@ export interface GetOrderProductionContextResponse {
   finalConfirmationId: string;
   finalQuoteId: string;
   items: ProductionOrderRing[];
+  /** Display order number for staff production screens; not used for production rules. */
+  orderNumber?: string;
 }
 
 export interface MarkOrderProductionStartedRequest {

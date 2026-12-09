@@ -180,6 +180,8 @@ message GetOrderProductionContextResponse {
   string final_confirmation_id = 2;
   string final_quote_id = 3;
   repeated ProductionOrderRing items = 4;
+  // Display order number for staff production screens; not used for production rules.
+  optional string order_number = 5;
 }
 
 message MarkOrderProductionStartedRequest {

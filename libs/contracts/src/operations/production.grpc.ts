@@ -243,6 +243,27 @@ export interface ProductionWorkOrder {
   engraving?: ProductionEngraving;
   activeAssignmentId?: string;
   claimId?: string;
+  workOrderNo?: string;
+  /** Commerce order number from the production context; absent when Commerce does not answer. */
+  orderNo?: string;
+  templateName?: string;
+  materialName?: string;
+  /** NONE | FINGERPRINT | SOUNDWAVE from the locked Production Package snapshot. */
+  personalizationPackage?: string;
+  workType?: ProductionWorkType;
+  claimServiceCode?: string;
+  currentStep?: ProductionWorkStep;
+  progress?: ProductionWorkProgress;
+  /** The signed-in jeweler's current assignment (assigned list and detail only). */
+  assignmentId?: string;
+  assignedAt?: string;
+}
+
+export type ProductionWorkType = 'SALES' | 'REWORK' | 'REMAKE' | 'CLAIM';
+
+export interface ProductionWorkProgress {
+  completed: number;
+  total: number;
 }
 
 export interface ProductionEngravingPlacement {
