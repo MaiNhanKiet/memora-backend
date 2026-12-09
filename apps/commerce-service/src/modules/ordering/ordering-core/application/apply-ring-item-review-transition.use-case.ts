@@ -20,8 +20,12 @@ const REVIEW_TRANSITIONS = {
     from: ['READY_FOR_REVIEW'],
     to: 'SUBMITTED',
   },
-  [RingItemReviewTransition.APPROVE_REVIEW]: {
+  [RingItemReviewTransition.START_REVIEW]: {
     from: ['SUBMITTED'],
+    to: 'IN_REVIEW',
+  },
+  [RingItemReviewTransition.APPROVE_REVIEW]: {
+    from: ['SUBMITTED', 'IN_REVIEW'],
     to: 'MANAGER_APPROVED',
   },
   [RingItemReviewTransition.RETURN_TO_DRAFT]: {
@@ -29,7 +33,7 @@ const REVIEW_TRANSITIONS = {
     to: 'DRAFT',
   },
   [RingItemReviewTransition.REQUEST_CHANGES]: {
-    from: ['SUBMITTED'],
+    from: ['SUBMITTED', 'IN_REVIEW'],
     to: 'CHANGES_REQUESTED',
   },
 } as const satisfies Record<

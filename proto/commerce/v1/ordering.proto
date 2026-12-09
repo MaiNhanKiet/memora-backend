@@ -17,6 +17,10 @@ enum RingItemReviewTransition {
   RETURN_TO_DRAFT = 4;
   // SUBMITTED -> CHANGES_REQUESTED: the Manager asks for changes (PERSO-022).
   REQUEST_CHANGES = 5;
+  // SUBMITTED -> IN_REVIEW: the Manager starts the review; the customer can no longer edit or
+  // withdraw the version (V1/V2 decision 2026-12-07). APPROVE_REVIEW / REQUEST_CHANGES accept
+  // SUBMITTED or IN_REVIEW.
+  START_REVIEW = 6;
 }
 
 message ApplyRingItemReviewTransitionRequest {
@@ -45,6 +49,10 @@ service OrderingService {
   rpc UpdateOrderStatus (UpdateOrderStatusRequest) returns (UpdateOrderStatusResponse);
   rpc ListRingItemVersions (ListRingItemVersionsRequest) returns (ListRingItemVersionsResponse);
   rpc UpdateCurrentRingItemVersion (UpdateCurrentRingItemVersionRequest) returns (UpdateCurrentRingItemVersionResponse);
+  // V1/V2 (2026-12-07): customer design revision lifecycle for FINGERPRINT / SOUNDWAVE ring items.
+  rpc OpenRingItemDesignDraft (OpenRingItemDesignDraftRequest) returns (RingItemVersionStatusResponse);
+  rpc DiscardRingItemDesignDraft (DiscardRingItemDesignDraftRequest) returns (RingItemVersionStatusResponse);
+  rpc ConfirmRingItemDesign (ConfirmRingItemDesignRequest) returns (ConfirmRingItemDesignResponse);
   rpc ListOrderQuotes (ListOrderQuotesRequest) returns (ListOrderQuotesResponse);
   rpc GetOrderPersonalizationContext (GetOrderPersonalizationContextRequest) returns (GetOrderPersonalizationContextResponse);
   // D-P-20: new version for an approved change request, internal (Operations personalization).
@@ -586,12 +594,69 @@ message RingItemVersionSummary {
   string created_at = 13;
   // Content revision (hash of target size, memory flag, change reason).
   string revision = 14;
+  // INITIAL | CUSTOMER_EDIT (uses the one customer revision) | MANAGER_REQUESTED (after REQUEST_CHANGES, free).
+  optional string revision_kind = 15;
+  optional string submitted_at = 16;
+  optional string customer_confirmed_at = 17;
+  optional string parent_version_id = 18;
+}
+
+// What the customer may do next with a FINGERPRINT / SOUNDWAVE ring item (drives FE buttons).
+message RingItemDesignEditState {
+  // Always 1: one customer-initiated revision per ring item (2026-12-07).
+  int32 customer_edit_quota = 1;
+  // 1 once a CUSTOMER_EDIT version was successfully submitted.
+  int32 customer_edit_used = 2;
+  // Edit & Resubmit: the current version is SUBMITTED (not IN_REVIEW) or MANAGER_APPROVED and not confirmed,
+  // the quota is unused and no draft is open.
+  bool can_open_customer_edit = 3;
+  // Revise after REQUEST_CHANGES (does not use the quota).
+  bool can_open_requested_revision = 4;
+  bool can_discard_draft = 5;
+  // The current version is MANAGER_APPROVED and not confirmed yet.
+  bool can_confirm = 6;
+  optional string open_draft_version_id = 7;
+  optional string confirmed_at = 8;
+  // The design lifecycle no longer applies (NONE package, order past the Final Quote or locked).
+  bool locked = 9;
 }
 
 message ListRingItemVersionsResponse {
   string ring_item_id = 1;
   string order_id = 2;
   repeated RingItemVersionSummary versions = 3;
+  // Absent for NONE ring items.
+  optional RingItemDesignEditState design_edit = 4;
+}
+
+message OpenRingItemDesignDraftRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  // The current version the customer is looking at; a different current version returns 409 VERSION_CHANGED.
+  string expected_version_id = 4;
+}
+
+message DiscardRingItemDesignDraftRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string expected_draft_version_id = 4;
+}
+
+message ConfirmRingItemDesignRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string expected_version_id = 4;
+}
+
+message ConfirmRingItemDesignResponse {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+  string confirmed_at = 3;
+  // False on an idempotent repeat.
+  bool changed = 4;
 }
 
 message RingItemGemstoneInput {
@@ -863,6 +928,9 @@ message PersonalizationRingItem {
   string current_version_id = 3;
   string personalization_package = 4;
   string version_status = 5;
+  optional int32 version_no = 6;
+  optional string revision_kind = 7;
+  optional string customer_confirmed_at = 8;
 }
 
 message GetOrderPersonalizationContextResponse {
@@ -889,6 +957,8 @@ message CreateRingItemVersionFromCurrentRequest {
   string change_reason = 3;
   // Staff user who applied the change request (PERSO-025); stored as created_by_user_id.
   optional string created_by_user_id = 4;
+  // CUSTOMER_EDIT | MANAGER_REQUESTED (V1/V2 2026-12-07). Placement saved after REQUEST_CHANGES sends MANAGER_REQUESTED.
+  optional string revision_kind = 5;
 }
 
 message RingItemVersionStatusResponse {

@@ -502,6 +502,9 @@ model ring_item_versions {
   created_by_user_id                                           String?                       @db.Uuid
   created_at                                                   DateTime                      @default(now()) @db.Timestamptz(6)
   created_by_customer_identity_id                              String?                       @db.Uuid
+  revision_kind                                                String                        @default("INITIAL") @db.VarChar(20)
+  submitted_at                                                 DateTime?                     @db.Timestamptz(6)
+  customer_confirmed_at                                        DateTime?                     @db.Timestamptz(6)
   final_confirmation_items                                     final_confirmation_items[]
   ring_item_version_gemstones                                  ring_item_version_gemstones[]
   ring_item_versions                                           ring_item_versions?           @relation("ring_item_versionsToring_item_versions", fields: [parent_version_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "ordering_ring_item_versions_parent_version_id_fk")

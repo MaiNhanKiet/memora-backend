@@ -13,7 +13,9 @@ import {
   CreateOrderResponseDto,
   OrderDetailsResponseDto,
   RingItemDetailResponseDto,
-  RingItemVersionSummaryDto,
+  ConfirmRingItemDesignResponseDto,
+  ListRingItemVersionsResponseDto,
+  RingItemVersionStatusResponseDto,
   UpdateCurrentRingItemVersionResponseDto,
 } from '../dto';
 
@@ -167,7 +169,7 @@ export function ApiListRingItemVersionsDocs() {
     ApiOperation({
       summary: '[ORDER-008] List Design Iteration Versions for a Ring Item',
       description:
-        'Returns version history (V1, V2, V3...) showing 3D model status, CAD render keys, and customer approval history.',
+        'Returns version history (V1, V2, V3...) with status, revisionKind (INITIAL | CUSTOMER_EDIT | MANAGER_REQUESTED), submittedAt, customerConfirmedAt and parentVersionId, plus designEdit (quota 1, which buttons are allowed) for FINGERPRINT/SOUNDWAVE items. designEdit is absent for NONE items.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiParam({
@@ -176,8 +178,7 @@ export function ApiListRingItemVersionsDocs() {
       type: String,
     }),
     ApiSuccessResponse({
-      type: RingItemVersionSummaryDto,
-      isArray: true,
+      type: ListRingItemVersionsResponseDto,
       description: 'List of ring item versions returned successfully',
     }),
     unauthorized,
@@ -192,7 +193,7 @@ export function ApiUpdateCurrentRingItemVersionDocs() {
     ApiOperation({
       summary: '[ORDER-009] Customer updates current version draft specs',
       description:
-        'Allows customer to adjust target size, change reason or memory flag while current version is in DRAFT. Gemstones cannot change here: after ordering, a gemstone change goes through a design change request, and sending gemstoneSelections returns 400.',
+        'Allows customer to adjust target size, change reason or memory flag while current version is in DRAFT. gemstoneSelections may swap the option of existing ordinary stone slots (same slot and group, no stock check, certified stones untouched, 400 otherwise).',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiParam({
@@ -216,6 +217,86 @@ export function ApiUpdateCurrentRingItemVersionDocs() {
     unauthorized,
     forbidden('Caller does not own this order item'),
     notFound('Current version draft not found'),
+  );
+}
+
+const designErrors = (codes: string) =>
+  ApiResponse({ status: 409, description: codes });
+
+export function ApiOpenRingItemDesignDraftDocs() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: '[V1/V2] Customer opens a design revision draft',
+      description:
+        'FINGERPRINT/SOUNDWAVE only, while the order is in the design phase. Current SUBMITTED (not IN_REVIEW) or unconfirmed MANAGER_APPROVED opens a CUSTOMER_EDIT draft (needs the one customer edit; a SUBMITTED base becomes WITHDRAWN). CHANGES_REQUESTED opens a MANAGER_REQUESTED draft (free). The current version pointer moves to the draft.',
+    }),
+    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
+    ApiParam({
+      name: 'ringItemId',
+      description: 'Ring Item UUID',
+      type: String,
+    }),
+    ApiSuccessResponse({
+      type: RingItemVersionStatusResponseDto,
+      description: 'Draft opened (or returned on an idempotent repeat)',
+    }),
+    designErrors(
+      'DESIGN_EDIT_NOT_ALLOWED; DESIGN_EDIT_QUOTA_USED; DESIGN_IN_REVIEW; DESIGN_DRAFT_OPEN; VERSION_CHANGED:<currentVersionId>',
+    ),
+    unauthorized,
+    forbidden('Caller does not own this order item'),
+    notFound('Order or ring item'),
+  );
+}
+
+export function ApiDiscardRingItemDesignDraftDocs() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: '[V1/V2] Customer discards an unsubmitted revision draft',
+      description:
+        'The draft becomes DISCARDED, its parent is current again (a WITHDRAWN parent returns to SUBMITTED). Does not use the customer edit. parentVersionId in the response is the version that is current again.',
+    }),
+    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
+    ApiParam({
+      name: 'ringItemId',
+      description: 'Ring Item UUID',
+      type: String,
+    }),
+    ApiSuccessResponse({
+      type: RingItemVersionStatusResponseDto,
+      description: 'Draft discarded',
+    }),
+    designErrors('DESIGN_DRAFT_NOT_FOUND; VERSION_CHANGED:<currentVersionId>'),
+    unauthorized,
+    forbidden('Caller does not own this order item'),
+    notFound('Order or ring item'),
+  );
+}
+
+export function ApiConfirmRingItemDesignDocs() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: '[V1/V2] Customer confirms the approved design',
+      description:
+        'The current MANAGER_APPROVED version is confirmed so the item can enter the Final Quote. Idempotent: a repeat returns changed=false. After confirming the design can no longer be edited.',
+    }),
+    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
+    ApiParam({
+      name: 'ringItemId',
+      description: 'Ring Item UUID',
+      type: String,
+    }),
+    ApiSuccessResponse({
+      type: ConfirmRingItemDesignResponseDto,
+      description: 'Design confirmed',
+    }),
+    designErrors('DESIGN_NOT_APPROVED; VERSION_CHANGED:<currentVersionId>'),
+    unauthorized,
+    forbidden('Caller does not own this order item'),
+    notFound('Order or ring item'),
   );
 }
 

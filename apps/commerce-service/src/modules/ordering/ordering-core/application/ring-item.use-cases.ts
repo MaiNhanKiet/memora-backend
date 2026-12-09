@@ -17,6 +17,7 @@ import type {
   UpdateCurrentRingItemVersionRequest,
   UpdateCurrentRingItemVersionResponse,
 } from '@app/contracts';
+import { computeDesignEditState } from '../domain/ring-item-design';
 import { mapRingItemDetail, mapRingItemVersion } from './ordering.mapper';
 import { computeRingItemVersionRevision } from './ring-item-version-revision';
 import {
@@ -120,10 +121,45 @@ export class ListRingItemVersionsUseCase {
       );
     }
 
+    const current = await this.repository.findCurrentRingItemVersion(
+      request.orderId,
+      request.ringItemId,
+      actorId,
+      guestSessionId,
+    );
+    const state =
+      current &&
+      ['FINGERPRINT', 'SOUNDWAVE'].includes(current.personalizationPackage)
+        ? computeDesignEditState({
+            orderStatus: current.orderStatus,
+            currentVersionId: current.id,
+            versions,
+          })
+        : undefined;
+
     return {
       ringItemId: request.ringItemId,
       orderId: request.orderId,
       versions: versions.map((v) => mapRingItemVersion(v)),
+      ...(state
+        ? {
+            designEdit: {
+              customerEditQuota: state.customerEditQuota,
+              customerEditUsed: state.customerEditUsed,
+              canOpenCustomerEdit: state.canOpenCustomerEdit,
+              canOpenRequestedRevision: state.canOpenRequestedRevision,
+              canDiscardDraft: state.canDiscardDraft,
+              canConfirm: state.canConfirm,
+              locked: state.locked,
+              ...(state.openDraftVersionId
+                ? { openDraftVersionId: state.openDraftVersionId }
+                : {}),
+              ...(state.confirmedAt
+                ? { confirmedAt: state.confirmedAt.toISOString() }
+                : {}),
+            },
+          }
+        : {}),
     };
   }
 }
@@ -175,6 +211,17 @@ export class UpdateCurrentRingItemVersionUseCase {
       }
     }
 
+    const gemstoneSelections = (request.gemstoneSelections ?? []).map(
+      ({ slotNumber, gemstoneOptionId }) => {
+        if (!Number.isInteger(slotNumber) || !isUUID(gemstoneOptionId)) {
+          throw new BadRequestException(
+            'gemstoneSelections need an integer slotNumber and a UUID gemstoneOptionId',
+          );
+        }
+        return { slotNumber, gemstoneOptionId: gemstoneOptionId.toLowerCase() };
+      },
+    );
+
     // The write below only matches while this version is still the current DRAFT one.
     const updated = await this.repository.updateCurrentRingItemVersion(
       currentVersion.id,
@@ -182,6 +229,7 @@ export class UpdateCurrentRingItemVersionUseCase {
         targetSize: request.targetSize,
         changeReason: request.changeReason,
         memoryEnabled: request.memoryEnabled,
+        ...(gemstoneSelections.length > 0 ? { gemstoneSelections } : {}),
       },
       request.expectedRevision ? currentVersion : undefined,
     );
