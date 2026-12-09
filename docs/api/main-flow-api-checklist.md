@@ -882,6 +882,14 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
   - Sau khi duyệt: nhả đá; Operations chặn tạo Lock, capture và upload mới; ảnh vân tay, âm thanh gốc và các file dẫn xuất bị xoá sau 30 ngày (job mỗi giờ, giữ audit). `CreateProductionLock` trả `ORDER_CANCELLATION_STARTED`.
   - Mô tả Swagger của `preP1Acknowledgement.p1NonrefundAcknowledged` đổi thành: huỷ trước khi khoá sản xuất cần Manager duyệt, hoàn P1 sau khi trừ chi phí thực tế (nếu có). Muốn FE gửi `noticeVersion` mới thì phải publish phiên bản policy mới trong Operations.
   - Cần migration Operations `20261209170000_order_source_purges` trước khi release.
+- **B4, B11, ngày giao (Đợt B, WP4):** không giao Chủ nhật và ngày lễ (danh sách ngày lễ của SLA bảo hành), chỉ đặt trong 30 ngày tới (giờ Việt Nam).
+  - Danh sách ngày đặt được bỏ ngày lễ và dừng ở ngày thứ 30. Đặt hoặc đổi lịch vào Chủ nhật, ngày lễ hay sau 30 ngày: `400 DELIVERY_DATE_NOT_AVAILABLE` (Chủ nhật trước đây là 409). E+2 và hạn D-1 vẫn trả 409 như cũ.
+  - Tạo ngày lễ (`POST /admin/after-sales/holidays`) trả thêm `affectedDeliveryCount` và `affectedOrderIds` của các lịch giao nhà đã đặt vào ngày đó. Không tự huỷ lịch.
+- **B10, lượt giao không tính (Đợt B, WP7):** mở giao lại sau lần hụt có lý do `SYSTEM_UNAVAILABLE` hoặc `PACKAGE_DAMAGED` phải gửi `confirmMemoraFault`.
+  - `true`: lần hụt không tính lượt, phí 0đ; gửi kèm `customerAtFault: true` thì `400 MEMORA_FAULT_CUSTOMER_CONFLICT`. `false`: tính lượt, phí theo `customerAtFault`.
+  - Thiếu trường với hai lý do trên: `400 MEMORA_FAULT_CONFIRMATION_REQUIRED`; gửi với lý do khác: `400 MEMORA_FAULT_NOT_APPLICABLE`.
+  - Giới hạn 2 lượt tính theo số lần hụt có tính lượt. Nếu Manager bác lý do ở lần hụt có tính lượt thứ 2 thì không mở giao lại mà chuyển nhận tại Store ngay: response có `pickupFallback: true`.
+  - Cần migration Operations `20261209160000_delivery_attempt_counted` trước khi release.
 
 ### Thay đổi hợp đồng ngày 09/12 (khuya) · Final QC cho nhẫn FP/SW (release `main@42c96a3`, kế hoạch `docs/plans/active/final-qc-fp-sw.md`)
 
