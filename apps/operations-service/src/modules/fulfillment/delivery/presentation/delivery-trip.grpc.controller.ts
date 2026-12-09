@@ -6,6 +6,7 @@ import {
   type ActOnOwnDeliveryTripRequest,
   type ActOnManagedDeliveryTripRequest,
   type GetDeliveryDispatchManifestRequest,
+  type GetOwnDeliveryDashboardRequest,
   type ListDeliveryTripsRequest,
   type PreviewIncidentResolutionRequest,
   type DeliveryTripRevisionRequest,
@@ -72,6 +73,12 @@ export class DeliveryTripGrpcController {
   listOwn(request: ListDeliveryTripsRequest) {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
     return this.trips.list(request, actor.userId);
+  }
+
+  @GrpcMethod(DELIVERY_TRIP_SERVICE_NAME, 'GetOwnDeliveryDashboard')
+  getOwnDashboard(request: GetOwnDeliveryDashboardRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    return this.trips.getOwnDashboard(request, actor.userId);
   }
 
   @GrpcMethod(DELIVERY_TRIP_SERVICE_NAME, 'SetDraftDeliveryTrip')

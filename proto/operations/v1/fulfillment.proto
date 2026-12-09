@@ -212,6 +212,9 @@ service DeliveryTripService {
   rpc PublishDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
   rpc ListDeliveryTrips (ListDeliveryTripsRequest) returns (ListDeliveryTripsResponse);
   rpc ListOwnDeliveryTrips (ListDeliveryTripsRequest) returns (ListDeliveryTripsResponse);
+  // D-R1: the signed-in shipper's trips (never DRAFT) and own deliveries read in one database
+  // snapshot, so stops and deliveries join by delivery_id (Gateway: DELIVERY_ACCEPT).
+  rpc GetOwnDeliveryDashboard (GetOwnDeliveryDashboardRequest) returns (OwnDeliveryDashboard);
   rpc SetDraftDeliveryTrip (SetDraftDeliveryTripRequest) returns (DeliveryTripSummary);
   rpc SetDeliveryTripManifest (SetDeliveryTripManifestRequest) returns (DeliveryTripSummary);
 }
@@ -424,6 +427,21 @@ message ListDeliveryTripsResponse {
   repeated DeliveryTripSummary trips = 1;
 }
 
+message GetOwnDeliveryDashboardRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string from = 2;
+  string to = 3;
+  // Same filter as ListAssignedDeliveriesRequest.status: absent or ASSIGNED.
+  optional string status = 4;
+}
+
+message OwnDeliveryDashboard {
+  repeated AssignedDelivery deliveries = 1;
+  repeated DeliveryTripSummary trips = 2;
+  // Database time of the snapshot both lists were read from.
+  string as_of = 3;
+}
+
 message SetDraftDeliveryTripRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string request_id = 2;
@@ -443,6 +461,9 @@ message DeliveryTripSummary {
   repeated DeliveryTripStopSummary stops = 7;
   DeliveryTripPreview preview = 8;
   repeated DeliveryTripIncident incidents = 9;
+  optional string published_at = 10;
+  optional string started_at = 11;
+  optional string closed_at = 12;
 }
 
 message DeliveryTripIncident {
@@ -503,6 +524,10 @@ message DeliveryTripStopSummary {
   optional DeliveryWindowResponse window_response = 10;
   // Staff trip read only; absent on the shipper read.
   optional RequeueEligibility requeue_eligibility = 11;
+  // GetOwnDeliveryDashboard only: the stop's delivery.
+  optional string order_id = 12;
+  optional int32 attempt_no = 13;
+  optional string status = 14;
 }
 
 message RequeueEligibility {

@@ -290,14 +290,21 @@ export class DeliveryController {
     const actor = toVerifiedActor(user);
     const now = new Date();
     const to = new Date(now.getTime() + 6 * 24 * 60 * 60 * 1000);
-    const [result, schedule] = await Promise.all([
-      this.client.listAssigned({ actor, status: query.status }),
-      this.client.listOwnTrips({
-        actor,
-        from: VIETNAM_CALENDAR.format(now),
-        to: VIETNAM_CALENDAR.format(to),
-      }),
-    ]);
-    return { deliveries: result.deliveries ?? [], trips: schedule.trips ?? [] };
+    const dashboard = await this.client.getOwnDashboard({
+      actor,
+      from: VIETNAM_CALENDAR.format(now),
+      to: VIETNAM_CALENDAR.format(to),
+      status: query.status,
+    });
+    return {
+      deliveries: dashboard.deliveries ?? [],
+      trips: (dashboard.trips ?? []).map((trip) => ({
+        ...trip,
+        publishedAt: trip.publishedAt ?? null,
+        startedAt: trip.startedAt ?? null,
+        closedAt: trip.closedAt ?? null,
+      })),
+      asOf: dashboard.asOf,
+    };
   }
 }

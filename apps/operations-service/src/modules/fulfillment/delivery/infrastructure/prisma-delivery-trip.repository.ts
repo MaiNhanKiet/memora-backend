@@ -56,7 +56,9 @@ import type {
   QualifiedDeliveryTrip,
   RecordDeliveryCustody,
   SetDraftTripManifest,
+  ShipperDashboardQuery,
 } from '../application/delivery-trip.repository';
+import { listAssignedDeliveries } from './prisma-delivery.repository';
 
 export const INCIDENT_SCOPE_CHANGED = 'INCIDENT_SCOPE_CHANGED';
 
@@ -103,6 +105,9 @@ function toSummary(trip: TripRow): DeliveryTripSummary {
     capacity: trip.capacity,
     status: trip.status,
     revision: trip.revision,
+    publishedAt: trip.published_at?.toISOString(),
+    startedAt: trip.started_at?.toISOString(),
+    closedAt: trip.closed_at?.toISOString(),
     stops: trip.stops
       .filter(() => trip.status !== 'CANCELLED')
       .map((stop) => ({
@@ -146,12 +151,84 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
     private readonly clock: BookingClockRecorder,
   ) {}
 
-  async list(from: Date, to: Date, shipperId?: string) {
-    const trips = await this.prisma.delivery_trips.findMany({
+  list(from: Date, to: Date, shipperId?: string) {
+    return this.listWith(this.prisma, from, to, shipperId);
+  }
+
+  async getShipperDashboard(input: ShipperDashboardQuery) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        // First statement: fixes the snapshot; now() is the transaction start time.
+        const [{ now }] = await tx.$queryRaw<
+          { now: Date }[]
+        >`SELECT now() AS now`;
+        const trips = await this.listWith(
+          tx,
+          input.from,
+          input.to,
+          input.shipperId,
+        );
+        const deliveryIds = trips.flatMap(({ stops }) =>
+          (stops ?? []).map(({ deliveryId }) => deliveryId),
+        );
+        const stopDeliveries = deliveryIds.length
+          ? await tx.deliveries.findMany({
+              where: { id: { in: deliveryIds } },
+              select: {
+                id: true,
+                order_id: true,
+                attempt_no: true,
+                status: true,
+              },
+            })
+          : [];
+        const byId = new Map(stopDeliveries.map((row) => [row.id, row]));
+        const deliveries = await listAssignedDeliveries(
+          tx,
+          input.shipperId,
+          input.assignedOnly,
+        );
+        return {
+          asOf: now.toISOString(),
+          deliveries,
+          trips: trips.map((trip) => ({
+            ...trip,
+            stops: trip.stops?.map((stop) => {
+              const delivery = byId.get(stop.deliveryId);
+              return delivery
+                ? {
+                    ...stop,
+                    orderId: delivery.order_id,
+                    attemptNo: delivery.attempt_no,
+                    status: delivery.status,
+                  }
+                : stop;
+            }),
+          })),
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  private async listWith(
+    client: Pick<
+      Prisma.TransactionClient,
+      'delivery_trips' | 'fulfillment_events'
+    >,
+    from: Date,
+    to: Date,
+    shipperId?: string,
+  ): Promise<DeliveryTripSummary[]> {
+    const trips = await client.delivery_trips.findMany({
       where: {
         trip_date: { gte: from, lte: to },
+        // Decision Q05: a shipper never sees a DRAFT (or cancelled) trip.
         ...(shipperId
-          ? { shipper_user_id: shipperId, status: { not: 'CANCELLED' } }
+          ? {
+              shipper_user_id: shipperId,
+              status: { notIn: ['CANCELLED', 'DRAFT'] },
+            }
           : {}),
       },
       orderBy: [{ trip_date: 'asc' }, { id: 'asc' }],
@@ -159,7 +236,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
     });
 
     if (!trips.length) return [];
-    const events = await this.prisma.fulfillment_events.findMany({
+    const events = await client.fulfillment_events.findMany({
       where: {
         OR: trips.map(({ id }) => ({
           payload_json: { path: ['tripId'], equals: id },
@@ -186,7 +263,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
       ),
     ];
     const windowResponses = windowAppointmentIds.length
-      ? await this.prisma.fulfillment_events.findMany({
+      ? await client.fulfillment_events.findMany({
           where: {
             event_type: 'DELIVERY_WINDOW_RESPONSE',
             appointment_id: { in: windowAppointmentIds },
