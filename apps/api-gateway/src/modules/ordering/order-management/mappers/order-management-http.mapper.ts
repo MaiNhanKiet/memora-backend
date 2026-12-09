@@ -2,6 +2,7 @@ import type {
   CreateFinalQuoteRequest,
   GetAdminOrderDetailsRequest,
   ListAdminOrdersRequest,
+  PreviewFinalQuoteRequest,
   PublishFinalQuoteRequest,
   UpdateFinalQuoteRequest,
   UpdateOrderStatusRequest,
@@ -13,6 +14,21 @@ import type {
   UpdateFinalQuoteBodyDto,
   UpdateOrderStatusBodyDto,
 } from '../dto';
+
+export function toPreviewFinalQuoteGrpcRequest(
+  orderId: string,
+): PreviewFinalQuoteRequest {
+  return { orderId };
+}
+
+/** Drops the informational `gemstone` hint of a preview line before the gRPC call. */
+function withoutGemstoneHint<T extends { gemstone?: unknown }>(
+  line: T,
+): Omit<T, 'gemstone'> {
+  const { gemstone, ...rest } = line;
+  void gemstone;
+  return rest;
+}
 
 export function toListAdminOrdersGrpcRequest(
   query: ListAdminOrdersQueryDto,
@@ -60,7 +76,7 @@ export function toCreateFinalQuoteGrpcRequest(
     currency: body.currency,
     validUntil: body.validUntil,
     staffUserId,
-    items: body.items,
+    items: body.items.map(withoutGemstoneHint),
     ...(body.requestId ? { requestId: body.requestId } : {}),
   };
 }
@@ -80,7 +96,7 @@ export function toUpdateFinalQuoteGrpcRequest(
     totalAmount: body.totalAmount,
     validUntil: body.validUntil,
     staffUserId,
-    items: body.items,
+    items: body.items?.map(withoutGemstoneHint),
     ...(body.expectedRevision
       ? { expectedRevision: body.expectedRevision }
       : {}),

@@ -20,6 +20,10 @@ import {
 import { hasRingBlankStock } from '../../../inventory/inventory-core/infrastructure/prisma-stock-lot-allocations';
 import { findActiveMaintenancePlanPriceVersion } from '../../../pricing/pricing-core/infrastructure/prisma-pricing.repository';
 import type {
+  FinalQuotePreviewItem,
+  PreviewFinalQuoteResponse,
+} from '@app/contracts';
+import type {
   AllNoneFinalQuoteOutcome,
   AllNoneFinalQuoteReason,
   OrderingFinalConfirmationRecord,
@@ -44,6 +48,7 @@ import {
 import { attachQuoteLineGemstones } from './quote-line-gemstones';
 import {
   generateFinalQuoteCatalogInput,
+  previewFinalQuoteCatalogLines,
   quoteAmount,
   verifyFinalQuoteCatalogLines,
   type FinalQuoteLine,
@@ -89,6 +94,14 @@ async function lockQuoteRingItems(
     WHERE item.order_id = ${orderId}::uuid
     ORDER BY version.id FOR NO KEY UPDATE OF version
   `;
+  return readQuoteRingItems(tx, orderId);
+}
+
+/** The ring items and current versions a Final Quote is built from (no row locks). */
+async function readQuoteRingItems(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+) {
   const rows = await tx.ring_items.findMany({
     where: { order_id: orderId },
     select: {
@@ -111,7 +124,10 @@ async function lockQuoteRingItems(
               gemstone_slots: { select: { slot_index: true } },
               gemstone_option_id: true,
               certified_gemstone_id: true,
-              gemstone_options: { select: { certified_required: true } },
+              gemstone_options: {
+                select: { certified_required: true, name: true },
+              },
+              certified_gemstone: { select: { certificate_number: true } },
             },
           },
         },
@@ -214,23 +230,11 @@ async function buildFinalQuoteLines(
     versions,
     at,
   );
-  const prices = new Map<string, { id: string; amount: Prisma.Decimal }>();
-  for (const [ringItemId, plan] of maintenancePlans) {
-    let price = prices.get(plan.planCode);
-    if (!price) {
-      const active = await findActiveMaintenancePlanPriceVersion(
-        tx,
-        plan.planCode,
-        at,
-      );
-      if (!active) {
-        throw new ConflictException(
-          'No active VND price is configured for the selected maintenance plan',
-        );
-      }
-      price = active;
-      prices.set(plan.planCode, price);
-    }
+  for (const { ringItemId, plan, price } of await priceMaintenancePlans(
+    tx,
+    maintenancePlans,
+    at,
+  )) {
     lines.push({
       ring_item_id: ringItemId,
       component_type: MAINTENANCE_PLAN_COMPONENT,
@@ -247,6 +251,38 @@ async function buildFinalQuoteLines(
     });
   }
   return lines;
+}
+
+async function priceMaintenancePlans(
+  tx: Prisma.TransactionClient,
+  maintenancePlans: ReadonlyMap<string, FinalQuoteMaintenancePlan>,
+  at: Date,
+) {
+  const prices = new Map<string, { id: string; amount: Prisma.Decimal }>();
+  const priced: {
+    ringItemId: string;
+    plan: FinalQuoteMaintenancePlan;
+    price: { id: string; amount: Prisma.Decimal };
+  }[] = [];
+  for (const [ringItemId, plan] of maintenancePlans) {
+    let price = prices.get(plan.planCode);
+    if (!price) {
+      const active = await findActiveMaintenancePlanPriceVersion(
+        tx,
+        plan.planCode,
+        at,
+      );
+      if (!active) {
+        throw new ConflictException(
+          'No active VND price is configured for the selected maintenance plan',
+        );
+      }
+      price = active;
+      prices.set(plan.planCode, price);
+    }
+    priced.push({ ringItemId, plan, price });
+  }
+  return priced;
 }
 
 type FinalQuoteToPublish = Prisma.quotesGetPayload<{
@@ -816,6 +852,72 @@ export class PrismaOrderingQuotesDelegate {
     });
 
     return created ? this.withGemstones(created) : undefined;
+  }
+
+  /**
+   * Read-only preview of what createFinalQuote validates: same eligibility gate, same pricing
+   * pass. No row locks and no writes.
+   */
+  async previewFinalQuote(
+    orderId: string,
+  ): Promise<PreviewFinalQuoteResponse | undefined> {
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.orders.findUnique({
+        where: { id: orderId },
+        select: { status: true },
+      });
+      if (!order) return undefined;
+      const rings = await readQuoteRingItems(tx, orderId);
+      resolveFinalQuoteVersions(order.status, 'prepare', rings);
+      const at = new Date();
+      const catalog = await previewFinalQuoteCatalogLines(tx, rings, at);
+      const maintenance = await priceMaintenancePlans(
+        tx,
+        selectedMaintenancePlans(rings),
+        at,
+      );
+      const items = catalog.map((line): FinalQuotePreviewItem => ({
+        ringItemId: line.ringItemId,
+        componentType: line.componentType,
+        quantity: 1,
+        unitAmount: line.unitAmount,
+        lineAmount: line.unitAmount,
+        priceSourceType: line.priceSourceType,
+        ...(line.gemstone
+          ? {
+              gemstone: { ringItemId: line.ringItemId, ...line.gemstone },
+            }
+          : {}),
+      }));
+      const maintenanceItems = maintenance.map(
+        ({ ringItemId, plan, price }): FinalQuotePreviewItem => ({
+          ringItemId,
+          componentType: MAINTENANCE_PLAN_COMPONENT,
+          description: plan.planCode,
+          quantity: 1,
+          unitAmount: price.amount.toNumber(),
+          lineAmount: price.amount.toNumber(),
+          priceSourceType: 'PRICE_VERSION',
+        }),
+      );
+      const amounts = calculateFinalQuoteAmounts(
+        [...items, ...maintenanceItems].map(({ lineAmount }) => ({
+          line_amount: new Prisma.Decimal(lineAmount),
+        })),
+        0,
+        0,
+      );
+      return {
+        orderId,
+        currency: 'VND',
+        items,
+        maintenanceItems,
+        subtotalAmount: amounts.subtotal_amount.toNumber(),
+        deliveryAmount: amounts.delivery_amount.toNumber(),
+        adjustmentAmount: amounts.adjustment_amount.toNumber(),
+        totalAmount: amounts.total_amount.toNumber(),
+      };
+    });
   }
 
   async findQuoteById(

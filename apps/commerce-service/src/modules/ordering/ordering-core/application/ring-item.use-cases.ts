@@ -231,7 +231,7 @@ export class UpdateCurrentRingItemVersionUseCase {
         memoryEnabled: request.memoryEnabled,
         ...(gemstoneSelections.length > 0 ? { gemstoneSelections } : {}),
       },
-      request.expectedRevision ? currentVersion : undefined,
+      request.expectedRevision,
     );
 
     return {
@@ -242,7 +242,7 @@ export class UpdateCurrentRingItemVersionUseCase {
       targetSize: updated.targetSize,
       changeReason: updated.changeReason,
       updatedAt: updated.createdAt.toISOString(),
-      revision: computeRingItemVersionRevision(updated),
+      revision: updated.revision,
     };
   }
 }

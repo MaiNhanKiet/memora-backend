@@ -4,6 +4,7 @@ import type {
 } from '@app/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { AdminOrderDetailsResponseDto } from '../../checkout-orders/dto';
+import { AdminOrderRingItemDto } from './admin-order-ring-item.dto';
 
 export class StockShortageDto implements StockShortage {
   @ApiPropertyOptional({
@@ -21,6 +22,13 @@ export class StockShortageDto implements StockShortage {
 }
 
 export class AdminOrderPaymentAttentionResponseDto extends AdminOrderDetailsResponseDto {
+  @ApiProperty({
+    type: [AdminOrderRingItemDto],
+    description:
+      'Ring items with their current version and finalQuoteBlocker (null when the ring item is ready for the Final Quote).',
+  })
+  items!: AdminOrderRingItemDto[];
+
   @ApiPropertyOptional({
     enum: [
       'CERTIFIED_GEMSTONE_RESERVATION_REQUIRED',

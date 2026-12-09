@@ -12,6 +12,9 @@ import {
   type AcceptServiceQuoteResponse,
   type ListAdminClaimQuotesRequest,
   type ListAdminClaimQuotesResponse,
+  type ClaimPaymentAttempt,
+  type ListClaimPaymentsRequest,
+  type ListClaimPaymentsResponse,
   type ListClaimQuotesRequest,
   type ListClaimQuotesResponse,
 } from '@app/contracts';
@@ -51,6 +54,62 @@ export class ListClaimQuotesUseCase {
       quotes: quotes.map((q) => mapQuoteToDetail(q)),
     };
   }
+}
+
+/**
+ * Customer read of the service-fee payment attempts of a claim. Same owner check as the payment
+ * link route (a non-owner gets the same 404); read-only, never creates or changes an attempt.
+ */
+@Injectable()
+export class ListClaimPaymentsUseCase {
+  constructor(
+    @Inject(ORDERING_REPOSITORY)
+    private readonly repository: OrderingRepository,
+    @Inject(OPERATIONS_CLAIM_ACCESS)
+    private readonly claimAccess: OperationsClaimAccess,
+  ) {}
+
+  async execute(
+    request: ListClaimPaymentsRequest,
+  ): Promise<ListClaimPaymentsResponse> {
+    await requireClaimQuoteAccess(
+      this.claimAccess,
+      request.claimId,
+      request.actor,
+      ClaimQuoteAction.VIEW_QUOTE,
+    );
+    const now = Date.now();
+    const rows = await this.repository.findClaimServiceFeePayments(
+      request.claimId.toLowerCase(),
+    );
+    return {
+      payments: rows.map((row): ClaimPaymentAttempt => {
+        const checkoutUrl =
+          row.status === 'PENDING' &&
+          (!row.expiresAt || row.expiresAt.getTime() > now)
+            ? readCheckoutUrl(row.metadataJson)
+            : undefined;
+        return {
+          transactionId: row.id,
+          quoteId: row.quoteId ?? '',
+          status: row.status,
+          amount: row.amount,
+          createdAt: row.requestedAt.toISOString(),
+          ...(row.expiresAt ? { expiresAt: row.expiresAt.toISOString() } : {}),
+          ...(row.status === 'SUCCEEDED' && row.completedAt
+            ? { paidAt: row.completedAt.toISOString() }
+            : {}),
+          ...(checkoutUrl ? { checkoutUrl } : {}),
+        };
+      }),
+    };
+  }
+}
+
+function readCheckoutUrl(metadata: unknown): string | undefined {
+  if (typeof metadata !== 'object' || metadata === null) return undefined;
+  const url = (metadata as { checkoutUrl?: unknown }).checkoutUrl;
+  return typeof url === 'string' && url.length > 0 ? url : undefined;
 }
 
 /** Staff scope: same quote data as the customer read, without the ownership check. */

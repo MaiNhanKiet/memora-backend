@@ -325,6 +325,22 @@ export interface OrderQuoteSummary {
   status: string;
 }
 
+export type FinalQuoteRingItemBlockerCode =
+  | 'NO_CURRENT_VERSION'
+  | 'UNSUPPORTED_PERSONALIZATION_PACKAGE'
+  | 'VERSION_STATUS_NOT_READY'
+  | 'DESIGN_NOT_MANAGER_APPROVED'
+  | 'AWAITING_CUSTOMER_CONFIRMATION';
+
+export interface RingItemCurrentVersion {
+  id: string;
+  versionNo: number;
+  status: string;
+  revisionKind: string;
+  submittedAt?: string;
+  customerConfirmedAt?: string;
+}
+
 export interface RingItemSummary {
   id: string;
   itemNo: number;
@@ -338,6 +354,10 @@ export interface RingItemSummary {
   targetSize: number;
   personalizationPackage: string;
   memoryEnabled: boolean;
+  /** Staff order detail only. */
+  currentVersion?: RingItemCurrentVersion;
+  /** Staff order detail only; unset when the ring item satisfies the Final Quote gate. */
+  finalQuoteBlocker?: FinalQuoteRingItemBlockerCode;
 }
 
 export interface OrderNextPayment {
@@ -711,6 +731,41 @@ export interface CreateFinalQuoteRequest {
   requestId?: string;
 }
 
+export interface PreviewFinalQuoteRequest {
+  orderId: string;
+}
+
+export interface FinalQuotePreviewGemstone {
+  ringItemId: string;
+  slotNumber: number;
+  gemstoneOptionId: string;
+  optionName: string;
+  certifiedGemstoneId?: string;
+  certificateNumber?: string;
+}
+
+export interface FinalQuotePreviewItem {
+  ringItemId: string;
+  componentType: string;
+  description?: string;
+  quantity: number;
+  unitAmount: number;
+  lineAmount: number;
+  priceSourceType: string;
+  gemstone?: FinalQuotePreviewGemstone;
+}
+
+export interface PreviewFinalQuoteResponse {
+  orderId: string;
+  currency: string;
+  items: FinalQuotePreviewItem[];
+  maintenanceItems: FinalQuotePreviewItem[];
+  subtotalAmount: number;
+  deliveryAmount: number;
+  adjustmentAmount: number;
+  totalAmount: number;
+}
+
 export interface UpdateQuoteLineItemInput {
   id?: string;
   ringItemId?: string;
@@ -1047,6 +1102,26 @@ export interface PaymentLinkResponse {
   expiresAt?: string;
 }
 
+export interface ListClaimPaymentsRequest {
+  claimId: string;
+  actor: VerifiedActor;
+}
+
+export interface ClaimPaymentAttempt {
+  transactionId: string;
+  quoteId: string;
+  status: string;
+  amount: number;
+  createdAt: string;
+  expiresAt?: string;
+  paidAt?: string;
+  checkoutUrl?: string;
+}
+
+export interface ListClaimPaymentsResponse {
+  payments: ClaimPaymentAttempt[];
+}
+
 export interface PayosWebhookRequest {
   code: string;
   desc: string;
@@ -1232,6 +1307,9 @@ export interface OrderingServiceHandler {
     request: RecordStoreCashPaymentRequest,
   ): Promise<StoreCashPaymentResponse>;
   createFinalQuote(request: CreateFinalQuoteRequest): Promise<FullQuoteDetail>;
+  previewFinalQuote(
+    request: PreviewFinalQuoteRequest,
+  ): Promise<PreviewFinalQuoteResponse>;
   updateFinalQuote(request: UpdateFinalQuoteRequest): Promise<FullQuoteDetail>;
   publishFinalQuote(
     request: PublishFinalQuoteRequest,
@@ -1586,6 +1664,10 @@ export interface CommerceOrderingServiceClient {
     request: CreateFinalQuoteRequest,
     metadata?: Metadata,
   ): Observable<FullQuoteDetail>;
+  previewFinalQuote(
+    request: PreviewFinalQuoteRequest,
+    metadata?: Metadata,
+  ): Observable<PreviewFinalQuoteResponse>;
   updateFinalQuote(
     request: UpdateFinalQuoteRequest,
     metadata?: Metadata,
@@ -1662,6 +1744,10 @@ export interface CommerceOrderingServiceClient {
     request: CreateClaimPaymentLinkRequest,
     metadata?: Metadata,
   ): Observable<PaymentLinkResponse>;
+  listClaimPayments(
+    request: ListClaimPaymentsRequest,
+    metadata?: Metadata,
+  ): Observable<ListClaimPaymentsResponse>;
 }
 
 export interface RequestOrderCancellationRequest {

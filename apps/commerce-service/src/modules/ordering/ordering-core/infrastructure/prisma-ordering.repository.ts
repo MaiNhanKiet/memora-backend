@@ -1,4 +1,3 @@
-import type { RingItemVersionContent } from '../application/ring-item-version-revision';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
@@ -158,13 +157,17 @@ export class PrismaOrderingRepository implements OrderingRepository {
       targetSize?: number;
       changeReason?: string;
       memoryEnabled?: boolean;
+      gemstoneSelections?: readonly {
+        slotNumber: number;
+        gemstoneOptionId: string;
+      }[];
     },
-    expectedContent?: RingItemVersionContent,
+    expectedRevision?: string,
   ) {
     return this.ringItems.updateCurrentRingItemVersion(
       versionId,
       data,
-      expectedContent,
+      expectedRevision,
     );
   }
 
@@ -202,6 +205,10 @@ export class PrismaOrderingRepository implements OrderingRepository {
     cancellationReason?: string;
   }> {
     return this.orders.cancelOrder(orderId, reason);
+  }
+
+  previewFinalQuote(orderId: string) {
+    return this.quotes.previewFinalQuote(orderId);
   }
 
   createFinalQuote(params: {
@@ -329,6 +336,10 @@ export class PrismaOrderingRepository implements OrderingRepository {
     return this.quotes.findClaimQuotePayments(claimId);
   }
 
+  findClaimServiceFeePayments(claimId: string) {
+    return this.payments.findClaimServiceFeePayments(claimId);
+  }
+
   findClaimQuoteById(
     claimId: string,
     quoteId: string,
@@ -350,9 +361,14 @@ export class PrismaOrderingRepository implements OrderingRepository {
 
   closeClaimPaymentAttempt(
     transactionId: string,
-    status: 'EXPIRED' | 'CANCELLED',
+    status: 'EXPIRED' | 'CANCELLED' | 'FAILED',
+    failureReason?: string,
   ) {
-    return this.payments.closeClaimPaymentAttempt(transactionId, status);
+    return this.payments.closeClaimPaymentAttempt(
+      transactionId,
+      status,
+      failureReason,
+    );
   }
 
   beginOrderPaymentAttempt(

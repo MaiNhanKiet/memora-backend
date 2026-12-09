@@ -33,7 +33,13 @@ interface RingForQuote {
       readonly gemstone_slots: { readonly slot_index: number };
       readonly gemstone_option_id: string;
       readonly certified_gemstone_id: string | null;
-      readonly gemstone_options: { readonly certified_required: boolean };
+      readonly gemstone_options: {
+        readonly certified_required: boolean;
+        readonly name?: string;
+      };
+      readonly certified_gemstone?: {
+        readonly certificate_number: string | null;
+      } | null;
     }[];
   } | null;
 }
@@ -194,6 +200,70 @@ export async function generateFinalQuoteCatalogInput(
     unitAmount: line.unitAmount.toNumber(),
     lineAmount: line.unitAmount.toNumber(),
   }));
+}
+
+export interface FinalQuotePreviewCatalogLine {
+  readonly ringItemId: string;
+  readonly componentType: string;
+  readonly unitAmount: number;
+  readonly priceSourceType: 'PRICE_VERSION' | 'PRICING_RULE';
+  readonly gemstone?: {
+    readonly slotNumber: number;
+    readonly gemstoneOptionId: string;
+    readonly optionName: string;
+    readonly certifiedGemstoneId?: string;
+    readonly certificateNumber?: string;
+  };
+}
+
+/**
+ * The catalog lines {@link verifyFinalQuoteCatalogLines} would accept for these ring versions
+ * (same pricing pass), with the stone each GEMSTONE line prices. Read-only; one line per stone.
+ */
+export async function previewFinalQuoteCatalogLines(
+  tx: Prisma.TransactionClient,
+  rings: readonly RingForQuote[],
+  at: Date,
+): Promise<FinalQuotePreviewCatalogLine[]> {
+  const expected = await collectExpectedCatalogLines(tx, rings, at);
+  const stoneBySlot = new Map<
+    string,
+    NonNullable<RingForQuote['version']>['gemstones'][number]
+  >();
+  for (const ring of rings)
+    for (const stone of ring.version?.gemstones ?? [])
+      stoneBySlot.set(stone.gemstone_slot_id, stone);
+  return expected.map((line) => {
+    const stone = line.slot
+      ? stoneBySlot.get(line.slot.gemstoneSlotId)
+      : undefined;
+    return {
+      ringItemId: line.ringItemId,
+      componentType: line.componentType,
+      unitAmount: line.unitAmount.toNumber(),
+      priceSourceType: line.pricingRuleId ? 'PRICING_RULE' : 'PRICE_VERSION',
+      ...(line.componentType === 'GEMSTONE' &&
+      line.slot &&
+      line.gemstoneOptionId
+        ? {
+            gemstone: {
+              slotNumber: line.slot.slotNumber,
+              gemstoneOptionId: line.gemstoneOptionId,
+              optionName: stone?.gemstone_options.name ?? '',
+              ...(line.certifiedGemstoneId
+                ? { certifiedGemstoneId: line.certifiedGemstoneId }
+                : {}),
+              ...(stone?.certified_gemstone?.certificate_number
+                ? {
+                    certificateNumber:
+                      stone.certified_gemstone.certificate_number,
+                  }
+                : {}),
+            },
+          }
+        : {}),
+    };
+  });
 }
 
 export async function verifyFinalQuoteCatalogLines(

@@ -23,6 +23,7 @@ import {
   AcceptServiceQuoteResponseDto,
   CreateClaimPaymentLinkBodyDto,
   ListAdminClaimQuotesResponseDto,
+  ListClaimPaymentsResponseDto,
   ListClaimQuotesResponseDto,
   PaymentLinkResponseDto,
 } from '../dto';
@@ -30,6 +31,7 @@ import {
   ApiAcceptServiceQuote,
   ApiCreateClaimPaymentLink,
   ApiListAdminClaimQuotes,
+  ApiListClaimPayments,
   ApiListClaimQuotes,
   ApiManageClaimServiceQuote,
   ApiPreviewClaimServiceQuote,
@@ -37,6 +39,8 @@ import {
 import {
   toAcceptServiceQuoteGrpcRequest,
   toCreateClaimPaymentLinkGrpcRequest,
+  toListClaimPaymentsGrpcRequest,
+  toListClaimPaymentsResponseDto,
   toListClaimQuotesGrpcRequest,
 } from '../mappers/claims-http.mapper';
 
@@ -104,6 +108,25 @@ export class ClaimQuotesController {
     const actor = toActorFromUserOrGuest(principal, guest);
     return this.orderingGrpcClient.createClaimPaymentLink(
       toCreateClaimPaymentLinkGrpcRequest(claimId, body, actor),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Customer reads the service-fee payment attempts of a claim (read-only)
+  // ---------------------------------------------------------------------------
+  @Get(':claimId/payments')
+  @AllowGuest({ verified: true })
+  @ApiListClaimPayments()
+  async listClaimPayments(
+    @Param('claimId', ParseUUIDPipe) claimId: string,
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+  ): Promise<ListClaimPaymentsResponseDto> {
+    const actor = toActorFromUserOrGuest(principal, guest);
+    return toListClaimPaymentsResponseDto(
+      await this.orderingGrpcClient.listClaimPayments(
+        toListClaimPaymentsGrpcRequest(claimId, actor),
+      ),
     );
   }
 

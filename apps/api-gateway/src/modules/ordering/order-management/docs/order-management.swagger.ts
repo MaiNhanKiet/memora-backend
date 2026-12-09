@@ -9,7 +9,10 @@ import { ApiSuccessResponse } from '../../../../common/docs/api-success-response
 import { AdminOrderSummaryDto } from '../../checkout-orders/dto';
 import { AdminOrderPaymentAttentionResponseDto } from '../dto/admin-order-payment-attention.response.dto';
 import { FullQuoteDetailDto } from '../../quotes/dto/quote-response.dto';
-import { UpdateOrderStatusResponseDto } from '../dto';
+import {
+  FinalQuotePreviewResponseDto,
+  UpdateOrderStatusResponseDto,
+} from '../dto';
 
 const bearer = ApiBearerAuth('bearer');
 const unauthorized = ApiResponse({
@@ -82,6 +85,30 @@ export function ApiUpdateOrderStatusDocs() {
     ApiResponse({
       status: 400,
       description: 'Invalid state machine transition',
+    }),
+    unauthorized,
+    forbidden('Caller lacks the required permission'),
+    notFound('Order'),
+  );
+}
+
+export function ApiPreviewFinalQuoteDocs() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'Preview the Final Quote lines Commerce will validate (Staff)',
+      description:
+        'Requires permission ORDER_MANAGE_OPERATIONS, like creating the quote. Read-only: Commerce builds the catalog lines for the current ring item versions from the current prices, including the stone of every GEMSTONE line (ringItemId, slotNumber, gemstoneOptionId, optionName, certifiedGemstoneId, certificateNumber) and the totals. Send items[] back unchanged as the body items of POST /admin/orders/{orderId}/quotes (the gemstone field is accepted and ignored). maintenanceItems are added by Commerce and must not be sent.',
+    }),
+    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
+    ApiSuccessResponse({
+      type: FinalQuotePreviewResponseDto,
+      description: 'Final quote lines for the order',
+    }),
+    ApiResponse({
+      status: 409,
+      description:
+        'Same errors as creating the quote: the order is not ready for a final quote (a ring item has no current version ready) or a catalog price is missing.',
     }),
     unauthorized,
     forbidden('Caller lacks the required permission'),

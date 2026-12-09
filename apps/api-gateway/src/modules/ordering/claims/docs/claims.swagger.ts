@@ -11,6 +11,7 @@ import {
   ListAdminClaimQuotesResponseDto,
   ClaimQuoteSummaryDto,
 } from '../dto/claim-quotes.dto';
+import { ListClaimPaymentsResponseDto } from '../dto/claim-payments.dto';
 import { ClaimServiceQuotePreviewDto } from '../dto/manage-claim-service-quote.dto';
 import { PaymentLinkResponseDto } from '../../payments/dto';
 
@@ -189,6 +190,31 @@ export function ApiAcceptServiceQuote() {
       status: 409,
       description: 'The service quote is no longer current or actionable',
     }),
+    unavailable,
+  );
+}
+
+export function ApiListClaimPayments() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'List the service-fee payment attempts of a claim',
+      description:
+        'Read-only list for the claim owner, newest first: transactionId, quoteId, status, amount, createdAt, expiresAt, paidAt and checkoutUrl. checkoutUrl is only present while the attempt is PENDING and not expired. Never creates or changes an attempt. A caller who does not own the claim gets the same 404 as the payment link route.',
+    }),
+    ApiParam({
+      name: 'claimId',
+      description: 'Claim UUID',
+      type: String,
+    }),
+    ApiSuccessResponse({
+      type: ListClaimPaymentsResponseDto,
+      description: 'Service-fee payment attempts of the claim',
+    }),
+    ApiResponse({ status: 400, description: 'Invalid claim ID' }),
+    unauthorized,
+    forbidden,
+    notFound('Claim'),
     unavailable,
   );
 }

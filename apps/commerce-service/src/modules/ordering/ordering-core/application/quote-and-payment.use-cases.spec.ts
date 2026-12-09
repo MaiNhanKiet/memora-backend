@@ -66,12 +66,18 @@ describe('Quote & Payment UseCases', () => {
     markPaymentTransactionSucceeded: jest.fn(),
   };
 
+  const getPaymentInformation = jest.fn();
   const mockPayosGateway = {
     generateOrderCode: jest.fn().mockReturnValue(123456),
     createPaymentLink: jest.fn(),
     cancelPaymentLink: jest.fn(),
     verifyWebhookSignature: jest.fn(),
-    getPaymentInformation: jest.fn(),
+    getPaymentInformation,
+    // Existing cases model "a link exists" or "state unknown" through getPaymentInformation.
+    lookupPaymentLink: jest.fn(async (orderCode: number) => {
+      const info = (await getPaymentInformation(orderCode)) as unknown;
+      return info ? { outcome: 'FOUND', info } : { outcome: 'UNAVAILABLE' };
+    }),
   };
   const mockClaimAccess = {
     authorize: jest.fn(),

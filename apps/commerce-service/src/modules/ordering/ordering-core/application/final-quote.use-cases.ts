@@ -11,6 +11,8 @@ import type {
   ConfirmFinalQuoteResponse,
   CreateFinalQuoteRequest,
   FullQuoteDetail,
+  PreviewFinalQuoteRequest,
+  PreviewFinalQuoteResponse,
   PublishFinalQuoteRequest,
   RejectFinalQuoteRequest,
   RejectFinalQuoteResponse,
@@ -112,6 +114,29 @@ export class CreateFinalQuoteUseCase {
     }
 
     return mapQuoteToDetail(quote);
+  }
+}
+
+@Injectable()
+export class PreviewFinalQuoteUseCase {
+  constructor(
+    @Inject(ORDERING_REPOSITORY)
+    private readonly repository: OrderingRepository,
+  ) {}
+
+  /** Read-only. A not-ready order fails with the same errors as CreateFinalQuote. */
+  async execute(
+    request: PreviewFinalQuoteRequest,
+  ): Promise<PreviewFinalQuoteResponse> {
+    const order = await this.repository.findAdminOrderById(request.orderId);
+    if (!order) {
+      throw new NotFoundException(`Order ${request.orderId} not found`);
+    }
+    const preview = await this.repository.previewFinalQuote(order.id);
+    if (!preview) {
+      throw new NotFoundException(`Order ${request.orderId} not found`);
+    }
+    return preview;
   }
 }
 

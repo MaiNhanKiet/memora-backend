@@ -82,6 +82,10 @@ import type {
   ListAdminOrdersResponse,
   ListAdminClaimQuotesRequest,
   ListAdminClaimQuotesResponse,
+  PreviewFinalQuoteRequest,
+  PreviewFinalQuoteResponse,
+  ListClaimPaymentsRequest,
+  ListClaimPaymentsResponse,
   ListClaimQuotesRequest,
   ListClaimQuotesResponse,
   ListOrderPaymentsRequest,
@@ -120,12 +124,14 @@ import { OrderHandoverUseCases } from '../application/order-handover.use-cases';
 import {
   AcceptServiceQuoteUseCase,
   ListAdminClaimQuotesUseCase,
+  ListClaimPaymentsUseCase,
   ListClaimQuotesUseCase,
 } from '../application/claim-quote.use-cases';
 import { CreateOrderUseCase } from '../application/create-order.use-case';
 import {
   ConfirmFinalQuoteUseCase,
   CreateFinalQuoteUseCase,
+  PreviewFinalQuoteUseCase,
   PublishFinalQuoteUseCase,
   RejectFinalQuoteUseCase,
   UpdateFinalQuoteUseCase,
@@ -201,6 +207,7 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly paymentActions: OrderPaymentActionsUseCases,
     private readonly storeCash: RecordStoreCashPaymentUseCase,
     private readonly createFinalQuoteUseCase: CreateFinalQuoteUseCase,
+    private readonly previewFinalQuoteUseCase: PreviewFinalQuoteUseCase,
     private readonly updateFinalQuoteUseCase: UpdateFinalQuoteUseCase,
     private readonly publishFinalQuoteUseCase: PublishFinalQuoteUseCase,
     private readonly getOrderQuoteByIdUseCase: GetOrderQuoteByIdUseCase,
@@ -213,6 +220,7 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly getOrderInvoiceUseCase: GetOrderInvoiceUseCase,
     private readonly createRefundRequestUseCase: CreateRefundRequestUseCase,
     private readonly listClaimQuotesUseCase: ListClaimQuotesUseCase,
+    private readonly listClaimPaymentsUseCase: ListClaimPaymentsUseCase,
     private readonly listAdminClaimQuotesUseCase: ListAdminClaimQuotesUseCase,
     private readonly acceptServiceQuoteUseCase: AcceptServiceQuoteUseCase,
     private readonly createOrderPaymentLinkUseCase: CreateOrderPaymentLinkUseCase,
@@ -438,6 +446,13 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     return this.createFinalQuoteUseCase.execute(request);
   }
 
+  @GrpcMethod('OrderingService', 'PreviewFinalQuote')
+  previewFinalQuote(
+    request: PreviewFinalQuoteRequest,
+  ): Promise<PreviewFinalQuoteResponse> {
+    return this.previewFinalQuoteUseCase.execute(request);
+  }
+
   @GrpcMethod('OrderingService', 'UpdateFinalQuote')
   updateFinalQuote(request: UpdateFinalQuoteRequest): Promise<FullQuoteDetail> {
     return this.updateFinalQuoteUseCase.execute(request);
@@ -567,6 +582,13 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     request: ListClaimQuotesRequest,
   ): Promise<ListClaimQuotesResponse> {
     return this.listClaimQuotesUseCase.execute(request);
+  }
+
+  @GrpcMethod('OrderingService', 'ListClaimPayments')
+  listClaimPayments(
+    request: ListClaimPaymentsRequest,
+  ): Promise<ListClaimPaymentsResponse> {
+    return this.listClaimPaymentsUseCase.execute(request);
   }
 
   @GrpcMethod('OrderingService', 'AcceptServiceQuote')
