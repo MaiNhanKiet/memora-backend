@@ -53,6 +53,10 @@ Danh sách đầy đủ ở [remaining-work-roadmap.md](remaining-work-roadmap.m
 7. **Đăng nhập Google trên Mobile bằng scheme riêng** (`docs/plans/active/mobile-google-redirect-uri.md`): đã release `main@8891509`; server đã có `MOBILE_REDIRECT_URIS=exp://*,memora://auth`. Đã kiểm trên production: R50 trả 201, 400 `NOT_ALLOWED` và 400 `REQUIRED` đúng trường hợp; `authorizationUrl` chuyển sang Google. Còn chờ Mobile thử đủ vòng trên máy thật (Expo Go lúc dev, APK cài thẳng khi phát hành).
 8. **Bản rà FE `7054628`** (`docs/plans/active/fe-review-open-7054628.md`): 10 mục đã release `main@84235d6`. Có thay đổi phá vỡ: `expectedActiveRouteId` khi thay tuyến, kỹ năng thợ chỉ tạo mới khi không gửi `expectedUpdatedAt`, `revision` tính cả đá. Cần thử mã `101` của PayOS trên sandbox.
 9. **Chấm AR và AR target** (`docs/plans/active/personalization-ar-scannability.md`): đã release `main@c83291d`, công tắc còn tắt. Migration Operations `20261209130000_placement_ar_check` đã chạy trên server. Thứ tự bật: phía Python deploy worker 1.1.0, release BE, rồi bật `OPERATIONS_AR_CHECK_ENABLED` và `OPERATIONS_AR_TARGET_ENABLED` trong `operations.env`. G4 (luật cắt vân tay) chờ nhóm duyệt.
+11. **Dữ liệu trên server (09/12):**
+    - Đã seed dữ liệu mẫu cho FE (`server-scripts/fe-display-seed/`, có rollback; sao lưu trước tại `memora-20261209-pre-fe-seed.dump`).
+    - Đã sửa chủ sở hữu của 28 đơn cũ từ user id sang customer identity id (`server-scripts/owner-identity-fix/`; sao lưu trước tại `memora-20261209-pre-owner-fix.dump`).
+12. **Final QC cho đơn FP/SW** (`docs/plans/active/final-qc-fp-sw.md`): lỗ hổng luồng chính. Đơn FP/SW không ghi được QC, nên không bàn giao được. Đã chốt F1–F7; đang sửa trên nhánh `feat/production-final-qc-fp-sw-tmp` (worktree `wt/fqc2`).
 10. **`BE_HANDOFF_LATEST`** (FE, 09/12): IAM-01 (`accountType` cho `GET /admin/users`) và sửa MF02-Q3 (R56 tra đá theo nhẫn và slot) đã release `main@c83291d`.
 
 ## 4. Quyết định đã chốt (chưa nằm hết trong code hoặc khác tài liệu cũ)
