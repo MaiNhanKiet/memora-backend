@@ -41,6 +41,8 @@ import { PrismaCaptureDevicePresence } from './infrastructure/prisma-capture-dev
 import { CompositeCaptureDeviceGateway } from './infrastructure/composite-capture-device.gateway';
 import { OutboxCaptureDeviceGateway } from './infrastructure/outbox-capture-device.gateway';
 import { PrismaCaptureDeviceOutbox } from './infrastructure/prisma-capture-device-outbox';
+import { CAPTURE_SESSION_LOCK } from './application/capture-session-lock';
+import { PrismaCaptureSessionLock } from './infrastructure/prisma-capture-session-lock';
 import { CaptureGrpcController } from './presentation/grpc/capture.grpc.controller';
 import { CaptureMqttListener } from './presentation/mqtt/capture-mqtt.listener';
 
@@ -84,6 +86,7 @@ import { CaptureMqttListener } from './presentation/mqtt/capture-mqtt.listener';
     // which keeps working when MQTT is disabled or the broker is down.
     { provide: CAPTURE_DEVICE_OUTBOX, useClass: PrismaCaptureDeviceOutbox },
     OutboxCaptureDeviceGateway,
+    { provide: CAPTURE_SESSION_LOCK, useClass: PrismaCaptureSessionLock },
     {
       provide: CAPTURE_DEVICE_GATEWAY,
       inject: [MqttCaptureDeviceGateway, OutboxCaptureDeviceGateway],
