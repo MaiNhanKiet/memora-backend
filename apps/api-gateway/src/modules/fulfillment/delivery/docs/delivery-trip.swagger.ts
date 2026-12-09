@@ -1,6 +1,7 @@
 import { applyDecorators } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiNotFoundResponse,
   ApiConflictResponse,
   ApiForbiddenResponse,
   ApiOperation,
@@ -11,6 +12,7 @@ import {
   DeliveryCustodyResultDto,
   DeliveryTripDto,
   DeliveryTripsDto,
+  DispatchManifestDto,
   ReportDeliveryFailedResultDto,
   PrepareRedeliveryResultDto,
 } from '../dto/delivery-trip.dto';
@@ -22,6 +24,23 @@ export function ApiListDeliveryTrips() {
     ApiOperation({ summary: 'List delivery trips for up to 31 calendar days' }),
     ApiSuccessResponse({ type: DeliveryTripsDto }),
     ApiForbiddenResponse(),
+  );
+}
+
+export function ApiGetDispatchManifest() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary:
+        'Read the stops and ring items of a dispatchable trip for the Store (no customer contact data)',
+    }),
+    ApiSuccessResponse({ type: DispatchManifestDto }),
+    ApiForbiddenResponse(),
+    ApiNotFoundResponse({ description: 'Delivery trip not found' }),
+    ApiConflictResponse({
+      description:
+        'TRIP_NOT_DISPATCHABLE: the trip is not PUBLISHED or IN_PROGRESS',
+    }),
   );
 }
 

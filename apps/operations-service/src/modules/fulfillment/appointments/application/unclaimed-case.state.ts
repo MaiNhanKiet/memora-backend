@@ -2,6 +2,7 @@ import type {
   UnclaimedCaseDecisionCode,
   UnclaimedCaseDisposition,
   UnclaimedCaseState,
+  UnclaimedReminderType,
 } from '@app/contracts';
 
 export const MAX_EXTENSION_DAYS = 30;
@@ -21,6 +22,23 @@ export interface UnclaimedDecisionRecord {
   readonly cancellationStatus?: string;
 }
 
+/** A pickup reminder event the notification worker has processed. */
+export interface UnclaimedReminderRecord {
+  readonly type: UnclaimedReminderType;
+  readonly sentAt: Date;
+}
+
+/** fulfillment_events.event_type of each reminder shown on a case. */
+export const UNCLAIMED_REMINDER_EVENT_TYPES: Readonly<
+  Record<string, UnclaimedReminderType>
+> = {
+  PICKUP_REMINDER_3: 'DAY_3',
+  PICKUP_REMINDER_7: 'DAY_7',
+  PICKUP_REMINDER_14: 'DAY_14',
+  PICKUP_REVIEW_30: 'DAY_30',
+  UNCLAIMED_EXTENSION_REMINDER: 'EXTENSION',
+};
+
 export interface UnclaimedCaseRecord {
   readonly orderId: string;
   /** When day 30 opened the case (PICKUP_MANAGER_CASE processed_at). */
@@ -30,6 +48,8 @@ export interface UnclaimedCaseRecord {
   readonly cancellationStarted: boolean;
   readonly handedOver: boolean;
   readonly readyEmailSentAt?: string;
+  /** Processed reminders, oldest first. */
+  readonly reminders: readonly UnclaimedReminderRecord[];
 }
 
 export function latestDecision(

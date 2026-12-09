@@ -15,6 +15,7 @@ import {
   type ListUnclaimedCasesRequest,
   type UnclaimedCase,
   type UnclaimedCaseDecision,
+  type UnclaimedCaseReminder,
   type UnclaimedCaseDecisionCode,
   type UnclaimedCaseDisposition,
   type UnclaimedCaseDecisionResponse,
@@ -57,6 +58,14 @@ export function toUnclaimedDecision(
     }),
     ...(record.disposition && { disposition: record.disposition }),
   };
+}
+
+export function toUnclaimedReminders(
+  record: Pick<UnclaimedCaseRecord, 'reminders'>,
+): UnclaimedCaseReminder[] {
+  return [...record.reminders]
+    .sort((left, right) => left.sentAt.getTime() - right.sentAt.getTime())
+    .map(({ type, sentAt }) => ({ type, sentAt: sentAt.toISOString() }));
 }
 
 @Injectable()
@@ -108,6 +117,7 @@ export class UnclaimedCaseUseCases {
         readyEmailSentAt: record.readyEmailSentAt,
         orderStatus: order?.status,
         fullyPaid: order?.finalPaymentSatisfied,
+        reminders: toUnclaimedReminders(record),
       };
     });
     return { items, total: cases.length, page, limit };

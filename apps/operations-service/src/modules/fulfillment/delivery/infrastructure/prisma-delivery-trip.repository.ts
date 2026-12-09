@@ -33,6 +33,7 @@ import {
 import type {
   ActAsShipper,
   DeliveryTripRepository,
+  DispatchManifestRecord,
   DraftDeliveryTrip,
   ManagedDeliveryTrip,
   PublishDeliveryTrip,
@@ -300,6 +301,56 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
         return { ...summary, stops, incidents };
       }),
     );
+  }
+
+  async getDispatchManifest(tripId: string): Promise<DispatchManifestRecord> {
+    const trip = await this.prisma.delivery_trips.findUnique({
+      where: { id: tripId },
+      include: {
+        stops: {
+          where: { removed_at: null },
+          orderBy: { stop_sequence: 'asc' },
+          include: { delivery: { select: { order_id: true, status: true } } },
+        },
+      },
+    });
+    if (!trip) throw new NotFoundException('Delivery trip not found');
+    const locks = trip.stops.length
+      ? await this.prisma.design_locks.findMany({
+          where: {
+            order_id: {
+              in: [
+                ...new Set(trip.stops.map((stop) => stop.delivery.order_id)),
+              ],
+            },
+            status: 'ACTIVE',
+          },
+          select: {
+            order_id: true,
+            design_lock_items: { select: { ring_item_id: true } },
+          },
+        })
+      : [];
+    const ringsByOrder = new Map(
+      locks.map((lock) => [
+        lock.order_id,
+        lock.design_lock_items.map((item) => item.ring_item_id).sort(),
+      ]),
+    );
+    return {
+      tripId: trip.id,
+      date: trip.trip_date.toISOString().slice(0, 10),
+      status: trip.status,
+      stops: trip.stops.map((stop) => ({
+        deliveryId: stop.delivery_id,
+        orderId: stop.delivery.order_id,
+        sequence: stop.stop_sequence,
+        packageCode: stop.package_code,
+        sealCode: stop.seal_code,
+        status: stop.delivery.status,
+        ringItemIds: ringsByOrder.get(stop.delivery.order_id) ?? [],
+      })),
+    };
   }
 
   async getPublicationContext(tripId: string) {

@@ -16,9 +16,11 @@ import {
 import {
   UNCLAIMED_CASE_DECISIONS,
   UNCLAIMED_CASE_DISPOSITIONS,
+  UNCLAIMED_REMINDER_TYPES,
   type UnclaimedCaseDecisionCode,
   type UnclaimedCaseDisposition,
   type UnclaimedCaseState,
+  type UnclaimedReminderType,
 } from '@app/contracts';
 
 export class ListUnclaimedCasesQueryDto {
@@ -128,6 +130,13 @@ export class UnclaimedCaseDecisionDto {
   disposition?: UnclaimedCaseDisposition;
 }
 
+export class UnclaimedCaseReminderDto {
+  @ApiProperty({ enum: UNCLAIMED_REMINDER_TYPES })
+  type!: UnclaimedReminderType;
+  @ApiProperty({ format: 'date-time' })
+  sentAt!: string;
+}
+
 export class UnclaimedCaseDto {
   @ApiProperty({ format: 'uuid' })
   orderId!: string;
@@ -145,6 +154,11 @@ export class UnclaimedCaseDto {
   orderStatus?: string;
   @ApiPropertyOptional()
   fullyPaid?: boolean;
+  @ApiProperty({
+    type: [UnclaimedCaseReminderDto],
+    description: 'Reminders already processed for the case, oldest first',
+  })
+  reminders!: UnclaimedCaseReminderDto[];
 }
 
 export class UnclaimedCaseDecisionResultDto {

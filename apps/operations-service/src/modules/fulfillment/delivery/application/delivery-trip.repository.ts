@@ -19,7 +19,26 @@ export interface DraftDeliveryTrip {
   readonly actorId: string;
 }
 
+/** The stops of a trip with the ring items a dispatch exception may name (raw ids only). */
+export interface DispatchManifestRecord {
+  readonly tripId: string;
+  readonly date: string;
+  readonly status: string;
+  readonly stops: readonly {
+    readonly deliveryId: string;
+    readonly orderId: string;
+    readonly sequence: number;
+    readonly packageCode: string;
+    readonly sealCode: string;
+    readonly status: string;
+    /** Ring items of the order's active design lock, ordered by ring item id. */
+    readonly ringItemIds: readonly string[];
+  }[];
+}
+
 export interface DeliveryTripRepository {
+  /** Throws NotFoundException for an unknown trip. */
+  getDispatchManifest(tripId: string): Promise<DispatchManifestRecord>;
   getPreviewCandidates(date: Date): Promise<{
     candidates: readonly { orderId: string; point: DeliveryPoint }[];
     /** Scheduled orders whose appointment has no valid pin. */
