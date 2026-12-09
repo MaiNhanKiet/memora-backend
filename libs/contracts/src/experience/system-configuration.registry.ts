@@ -161,6 +161,16 @@ export const SYSTEM_CONFIGURATIONS = {
     description:
       'Mailbox of the Manager alerts (pickup reviews, unbooked deliveries, claim SLA escalations). Empty uses the server setting OPERATIONS_PICKUP_MANAGER_EMAIL.',
   },
+  NOTIFICATION_RETENTION_DAYS: {
+    group: 'NOTIFICATION',
+    valueType: 'NUMBER',
+    defaultValue: 180,
+    min: 30,
+    max: 730,
+    step: 1,
+    description:
+      'Days a notification is kept in the inbox before it is deleted.',
+  },
   AUDIT_LOG_RETENTION_DAYS: {
     group: 'AUDIT',
     valueType: 'NUMBER',

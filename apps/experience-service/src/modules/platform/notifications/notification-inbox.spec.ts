@@ -19,7 +19,6 @@ import { ProcessNotificationDeliveryUseCase } from './application/process-notifi
 import { PurgeExpiredNotificationsUseCase } from './application/purge-expired-notifications.use-case';
 import { SweepPendingNotificationsUseCase } from './application/sweep-pending-notifications.use-case';
 import { renderNotification } from './domain/notification-templates';
-import { DefaultNotificationRetentionPolicy } from './infrastructure/default-notification-retention.policy';
 import { PrismaNotificationRepository } from './infrastructure/prisma-notification.repository';
 
 // ---------------------------------------------------------------------------
@@ -736,10 +735,9 @@ describe('notification inbox (phase 1)', () => {
     const pendingOld = await t.enqueue.execute(customerRequest(), old);
     const recent = await t.enqueue.execute(customerRequest());
 
-    const purge = new PurgeExpiredNotificationsUseCase(
-      t.repository,
-      new DefaultNotificationRetentionPolicy(),
-    );
+    const purge = new PurgeExpiredNotificationsUseCase(t.repository, {
+      retentionDays: () => Promise.resolve(180),
+    });
     await expect(purge.execute()).resolves.toBe(1);
     expect(t.db.notifications.map((n) => n.id).sort()).toEqual(
       [pendingOld.notificationId, recent.notificationId].sort(),

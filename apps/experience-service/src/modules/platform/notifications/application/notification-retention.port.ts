@@ -3,10 +3,7 @@ export const NOTIFICATION_RETENTION_DEFAULT_DAYS = 180;
 export const NOTIFICATION_RETENTION_MIN_DAYS = 30;
 export const NOTIFICATION_RETENTION_MAX_DAYS = 730;
 
-/**
- * Source of the retention period. Today a fixed default; later wired to the central
- * configuration key NOTIFICATION_RETENTION_DAYS (platform.system_configurations).
- */
+/** Source of the retention period: central configuration key NOTIFICATION_RETENTION_DAYS. */
 export interface NotificationRetentionPolicyPort {
   retentionDays(): Promise<number>;
 }

@@ -7,7 +7,7 @@ import {
 } from './system-configuration.registry';
 
 describe('system configuration registry (plan A1)', () => {
-  it('holds the 12 approved keys with their defaults', () => {
+  it('holds the 13 approved keys with their defaults', () => {
     expect(SYSTEM_CONFIGURATION_DEFAULTS).toEqual({
       DELIVERY_BOOKABLE_CAPACITY_RATIO: 0.85,
       REDELIVERY_FEE_VND: 30000,
@@ -20,9 +20,10 @@ describe('system configuration registry (plan A1)', () => {
       ROUTE_SERVICE_MINUTES_PER_STOP: 10,
       ROUTE_MAX_DURATION_HOURS: 8.5,
       MANAGER_ALERT_EMAIL: '',
+      NOTIFICATION_RETENTION_DAYS: 180,
       AUDIT_LOG_RETENTION_DAYS: 365,
     });
-    expect(SYSTEM_CONFIGURATION_KEYS).toHaveLength(12);
+    expect(SYSTEM_CONFIGURATION_KEYS).toHaveLength(13);
   });
 
   it('accepts every default', () => {
@@ -74,6 +75,10 @@ describe('system configuration registry (plan A1)', () => {
     ['ROUTE_MAX_DURATION_HOURS', 9.5, 9.5],
     ['ROUTE_MAX_DURATION_HOURS', 8.25, undefined],
     ['ROUTE_MAX_DURATION_HOURS', 12.5, undefined],
+    ['NOTIFICATION_RETENTION_DAYS', 30, 30],
+    ['NOTIFICATION_RETENTION_DAYS', 730, 730],
+    ['NOTIFICATION_RETENTION_DAYS', 29, undefined],
+    ['NOTIFICATION_RETENTION_DAYS', 180.5, undefined],
     ['AUDIT_LOG_RETENTION_DAYS', 90, 90],
     ['AUDIT_LOG_RETENTION_DAYS', 1825, 1825],
     ['AUDIT_LOG_RETENTION_DAYS', 89, undefined],

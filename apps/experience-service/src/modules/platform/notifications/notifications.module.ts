@@ -33,7 +33,8 @@ import {
   BullMqNotificationQueue,
   UnconfiguredNotificationQueue,
 } from './infrastructure/bullmq-notification.queue';
-import { DefaultNotificationRetentionPolicy } from './infrastructure/default-notification-retention.policy';
+import { ConfiguredNotificationRetentionPolicy } from './infrastructure/configured-notification-retention.policy';
+import { SystemConfigurationsModule } from '../configurations/system-configurations.module';
 import { NotificationDeliveryWorker } from './infrastructure/notification-delivery.worker';
 import { NotificationRetentionScheduler } from './infrastructure/notification-retention.scheduler';
 import { NotificationSweeperScheduler } from './infrastructure/notification-sweeper.scheduler';
@@ -55,7 +56,7 @@ import { NotificationGrpcController } from './presentation/notification.grpc.con
  * PENDING, no worker runs and realtime signals are dropped (the inbox still reads through REST).
  */
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, SystemConfigurationsModule],
   controllers: [NotificationGrpcController],
   providers: [
     EnqueueNotificationUseCase,
@@ -74,7 +75,7 @@ import { NotificationGrpcController } from './presentation/notification.grpc.con
     },
     {
       provide: NOTIFICATION_RETENTION_POLICY,
-      useClass: DefaultNotificationRetentionPolicy,
+      useClass: ConfiguredNotificationRetentionPolicy,
     },
     {
       provide: NOTIFICATION_CONFIG,

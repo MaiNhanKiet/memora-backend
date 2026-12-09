@@ -194,4 +194,11 @@ CREATE INDEX IF NOT EXISTS platform_notification_outbox_status_available_idx
   ON platform.notification_outbox (status, available_at);
 COMMENT ON TABLE platform.notification_outbox IS 'Transactional outbox of notification side effects (Redis publish, email/push enqueue). Written from phase 4.';
 
+-- Decision N6: notification retention is a central configuration key (default 180 days).
+INSERT INTO platform.system_configurations
+  (config_key, config_value_json, value_type, version_no, status, description, effective_from)
+VALUES
+  ('NOTIFICATION_RETENTION_DAYS', '180'::jsonb, 'NUMBER', 1, 'ACTIVE', 'Days a notification is kept in the inbox.', now())
+ON CONFLICT DO NOTHING;
+
 COMMIT;
