@@ -356,6 +356,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
             ? ['IN_PRODUCTION']
             : ['PRODUCTION_AUTHORIZED', 'IN_PRODUCTION'],
       );
+      // Post-scrap remake (F3/F4): NONE, FP and SW rings of PICKUP and DELIVERY orders alike.
       const item = await tx.ring_items.findFirst({
         where: {
           id: request.ringItemId,
@@ -371,7 +372,6 @@ export class PrismaInventoryRepository implements InventoryRepository {
               },
             },
           },
-          ...(recovery ? { orders: { fulfillment_mode: 'PICKUP' } } : {}),
         },
         include: {
           ring_item_versions_ring_items_current_version_idToring_item_versions:
@@ -380,7 +380,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
       });
       const version =
         item?.ring_item_versions_ring_items_current_version_idToring_item_versions;
-      if (!version || (recovery && version.personalization_package !== 'NONE'))
+      if (!version)
         throw new ConflictException(
           'Ring is not authorized for material allocation',
         );
@@ -1043,8 +1043,12 @@ export class PrismaInventoryRepository implements InventoryRepository {
         },
       });
       const quote = order.quotes_orders_current_quote_idToquotes;
+      // Final QC SCRAP (F3/F4): PICKUP and DELIVERY orders; claim scrap keeps PICKUP only.
       if (
-        order.fulfillment_mode !== 'PICKUP' ||
+        (request.claimId
+          ? order.fulfillment_mode !== 'PICKUP'
+          : order.fulfillment_mode !== 'PICKUP' &&
+            order.fulfillment_mode !== 'DELIVERY') ||
         quote?.quote_type !== 'FINAL' ||
         quote.status !== 'ACCEPTED'
       ) {
@@ -1070,10 +1074,6 @@ export class PrismaInventoryRepository implements InventoryRepository {
               },
             },
           },
-          ring_item_versions_ring_items_current_version_idToring_item_versions:
-            request.claimId
-              ? undefined
-              : { is: { personalization_package: 'NONE' } },
         },
         select: { id: true },
       });
