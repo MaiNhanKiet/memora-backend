@@ -124,6 +124,8 @@ export class GoogleMobileLoginService {
     if (user === null || !isActiveUserStatus(user.status)) {
       throw invalid();
     }
+    // Code and PKCE verifier matched; a staff role may have been granted since the callback.
+    await this.googleAuth.assertGoogleSignInAllowed(user.id);
     return this.googleAuth.startSession(user);
   }
 }

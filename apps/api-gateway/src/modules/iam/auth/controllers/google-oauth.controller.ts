@@ -67,6 +67,13 @@ export class GoogleOAuthController {
   @ApiOperation({
     summary:
       'Google OAuth callback; sets cookies and redirects to the frontend. Failures redirect to FRONTEND_AUTH_FAILURE_URL with an error query code. For a verified native-login state it sets no cookies and redirects (302, no-store) to the redirectUri chosen at start ({redirectUri}/{attemptId}?code=...) or, without one, to {MOBILE_APP_LINK_BASE_URL}/auth/{attemptId}?code=...; failures use ?error=ACCESS_DENIED|ACCOUNT_LOCKED|EMAIL_LINK_REQUIRED|...',
+    description:
+      'Staff (an active role other than CUSTOMER) sign in with password only. After Google verifies the identity and it matches the linked account, a Web or native login is refused with error=STAFF_GOOGLE_LOGIN_FORBIDDEN and a Google link completion with error=STAFF_GOOGLE_LINK_FORBIDDEN. Without FRONTEND_AUTH_FAILURE_URL the Web flow answers 403 with that message.',
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'message STAFF_GOOGLE_LOGIN_FORBIDDEN or STAFF_GOOGLE_LINK_FORBIDDEN (code FORBIDDEN), only when FRONTEND_AUTH_FAILURE_URL is unset; otherwise the same code is sent as the error query parameter',
   })
   async callback(
     @Req() request: Request & { user?: VerifiedGoogleOAuthIdentity },
