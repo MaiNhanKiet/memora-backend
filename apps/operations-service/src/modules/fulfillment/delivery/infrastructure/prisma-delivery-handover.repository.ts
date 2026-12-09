@@ -11,6 +11,7 @@ import type {
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { readDeliveryPoint } from '../../appointments/application/delivery-feasibility.port';
+import { readOperationalSettings } from '../../shared/operational-settings/infrastructure/read-operational-settings';
 import {
   DELIVERY_VERIFICATION_MS,
   type CompleteDeliveryHandover,
@@ -609,7 +610,11 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
         throw new ConflictException(
           'Redelivery requires the returned parcel from the first failed physical attempt',
         );
-      const amountDue = request.customerAtFault ? 30_000 : 0;
+      // B8: the fee in force now is fixed into this redelivery (adjustment_amount); a later
+      // change of REDELIVERY_FEE_VND does not affect a redelivery that is already open.
+      const amountDue = request.customerAtFault
+        ? (await readOperationalSettings(tx)).REDELIVERY_FEE_VND
+        : 0;
       // Keep the pin the customer confirmed on the failed attempt's appointment, so the redelivery snapshot is complete.
       const failedBooking = await tx.appointments.findFirst({
         where: {

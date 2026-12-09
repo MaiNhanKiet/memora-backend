@@ -22,6 +22,11 @@ import {
   readDeliveryPoint,
   type DeliveryFeasibility,
 } from '../application/delivery-feasibility.port';
+import {
+  bookableCapacity,
+  capacityRatioPercent,
+} from '../../shared/operational-settings/operational-settings';
+import { readOperationalSettings } from '../../shared/operational-settings/infrastructure/read-operational-settings';
 
 /** Time window of the latest sent D-1 reminder of this appointment, as the notice stored it. */
 async function findSentTimeWindow(
@@ -217,12 +222,16 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
   }
 
   async candidateDays(from: string) {
+    const settings = await readOperationalSettings(this.prisma);
+    const ratioPercent = capacityRatioPercent(
+      settings.DELIVERY_BOOKABLE_CAPACITY_RATIO,
+    );
     const days = await this.prisma.$queryRaw<{ date: string }[]>`
       SELECT trip_date::text AS date
       FROM fulfillment.delivery_trips
       WHERE trip_date >= ${from}::date AND status = 'DRAFT' AND EXTRACT(ISODOW FROM trip_date) <> 7
       GROUP BY trip_date
-      HAVING FLOOR(SUM(capacity) * 0.85) > (
+      HAVING (SUM(capacity) * ${ratioPercent}::int) / 100 > (
         SELECT COUNT(*) FROM fulfillment.appointments
         WHERE scheduled_date = trip_date AND mode = 'DELIVERY' AND status = 'SCHEDULED'
       )
@@ -557,8 +566,10 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
           select: { delivery_snapshot_json: true },
         });
         const capacities = trips.map((trip) => trip.capacity);
-        const available = Math.floor(
-          capacities.reduce((sum, capacity) => sum + capacity, 0) * 0.85,
+        const settings = await readOperationalSettings(tx);
+        const available = bookableCapacity(
+          capacities.reduce((sum, capacity) => sum + capacity, 0),
+          settings.DELIVERY_BOOKABLE_CAPACITY_RATIO,
         );
         if (booked.length + 1 > available)
           throw new ConflictException(
