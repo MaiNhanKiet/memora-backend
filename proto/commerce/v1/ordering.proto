@@ -60,6 +60,8 @@ service OrderingService {
   rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
   rpc RequestOrderCancellation (RequestOrderCancellationRequest) returns (OrderCancellationSummary);
   rpc DecideOrderCancellation (DecideOrderCancellationRequest) returns (OrderCancellationSummary);
+  // MF02-CANCEL01: continue an approved request stuck in PROCESSING with its stored decision.
+  rpc ResumeOrderCancellation (ResumeOrderCancellationRequest) returns (OrderCancellationSummary);
   rpc RetryProductionLock (RetryProductionLockRequest) returns (RetryProductionLockResponse);
   rpc GetOrderCancellation (GetOrderCancellationRequest) returns (OrderCancellationDetail);
   rpc RecordStoreCashPayment (RecordStoreCashPaymentRequest) returns (StoreCashPaymentResponse);
@@ -1326,6 +1328,12 @@ message DecideOrderCancellationRequest {
   optional double approved_cost = 6;
   optional string cost_evidence = 7;
 }
+// MF02-CANCEL01: no cost, evidence or reason; the stored decision and approver are kept.
+message ResumeOrderCancellationRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+}
 message RetryProductionLockRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string order_id = 2;
@@ -1378,6 +1386,8 @@ message OrderCancellationDetail {
   optional string suggested_cost_currency = 7;
   repeated CancellationSuggestedCostItem suggested_cost_items = 8;
   optional string suggested_cost_note = 9;
+  // Evidence stored with the approved cost.
+  optional string cost_evidence = 10;
 }
 
 message CancellationSuggestedCostItem {
