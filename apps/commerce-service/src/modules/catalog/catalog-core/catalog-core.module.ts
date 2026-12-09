@@ -1,5 +1,6 @@
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { CacheRedisEnv } from '@app/config';
 import {
   CATALOG_CDN_BASE_URL,
   DEFAULT_CATALOG_CDN_BASE_URL,
@@ -43,6 +44,12 @@ import {
   UpdateVariantUseCase,
 } from './application/variant.use-cases';
 import { CATALOG_STOCK } from './application/catalog-stock.port';
+import {
+  CATALOG_READ_CACHE,
+  type CatalogReadCache,
+} from './application/catalog-read-cache.port';
+import { RedisCatalogReadCache } from './infrastructure/redis-catalog-read-cache.adapter';
+import { UncachedCatalogReads } from './infrastructure/uncached-catalog-reads.adapter';
 import { PrismaCatalogStock } from './infrastructure/prisma-catalog-stock.adapter';
 import { PrismaCatalogRepository } from './infrastructure/prisma-catalog.repository';
 import { HttpTemplateAssetProbe } from './infrastructure/http-template-asset-probe.adapter';
@@ -102,6 +109,20 @@ import { InventoryCoreModule } from '../../inventory/inventory-core/inventory-co
     },
     { provide: CATALOG_REPOSITORY, useClass: PrismaCatalogRepository },
     { provide: CATALOG_STOCK, useClass: PrismaCatalogStock },
+    {
+      provide: CATALOG_READ_CACHE,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService): CatalogReadCache => {
+        const cache = config.get<CacheRedisEnv>('commerce.catalogCache');
+        if (cache === undefined) {
+          new Logger('Catalog').warn(
+            'CACHE_REDIS_* is not set: public catalog reads are not cached',
+          );
+          return new UncachedCatalogReads();
+        }
+        return RedisCatalogReadCache.fromEnv(cache);
+      },
+    },
     { provide: TEMPLATE_ASSET_PROBE, useClass: HttpTemplateAssetProbe },
     {
       provide: TEMPLATE_GALLERY_STORAGE,

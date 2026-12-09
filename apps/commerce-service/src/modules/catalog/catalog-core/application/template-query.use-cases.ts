@@ -30,6 +30,10 @@ import {
 } from './catalog.mapper';
 import { CATALOG_STOCK, type CatalogStock } from './catalog-stock.port';
 import {
+  CATALOG_READ_CACHE,
+  type CatalogReadCache,
+} from './catalog-read-cache.port';
+import {
   CATALOG_REPOSITORY,
   type CatalogRepository,
   type GemstoneOptionRecord,
@@ -54,13 +58,16 @@ export class ListTemplatesUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
     @Optional()
     @Inject(CATALOG_CDN_BASE_URL)
     private readonly cdnBaseUrl: string = DEFAULT_CATALOG_CDN_BASE_URL,
   ) {}
 
-  async execute(request: ListTemplatesRequest): Promise<ListTemplatesResponse> {
-    return this.list(request, 'ACTIVE', false);
+  execute(request: ListTemplatesRequest): Promise<ListTemplatesResponse> {
+    return this.cache.read('templates', request, () =>
+      this.list(request, 'ACTIVE', false),
+    );
   }
 
   async executeAdmin(
@@ -113,17 +120,19 @@ export class GetTemplateByIdUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
     @Optional()
     @Inject(CATALOG_CDN_BASE_URL)
     private readonly cdnBaseUrl: string = DEFAULT_CATALOG_CDN_BASE_URL,
   ) {}
 
-  async execute(request: GetTemplateByIdRequest): Promise<TemplateResponse> {
-    const template = await requireActiveTemplate(
-      this.repository,
-      request.templateId,
+  execute(request: GetTemplateByIdRequest): Promise<TemplateResponse> {
+    return this.cache.read('template', request, async () =>
+      toTemplateResponse(
+        await requireActiveTemplate(this.repository, request.templateId),
+        this.cdnBaseUrl,
+      ),
     );
-    return toTemplateResponse(template, this.cdnBaseUrl);
   }
 
   async executeAdmin(templateId: string): Promise<TemplateResponse> {
@@ -145,10 +154,45 @@ export class GetTemplateConfigurationOptionsUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
     @Inject(CATALOG_STOCK) private readonly stock: CatalogStock,
   ) {}
 
+  /** Static options come from the cache; `inStock` is computed on every call. */
   async execute(
+    request: GetTemplateConfigurationOptionsRequest,
+  ): Promise<TemplateConfigurationOptionsResponse> {
+    const options = await this.cache.read(
+      'configuration-options',
+      request,
+      () => this.load(request),
+    );
+    // One batched lookup. Certified options keep their own availability list, so no flag.
+    const { variants: variantStock, gemstoneOptions: optionStock } =
+      await this.stock.find({
+        variantIds: options.availableVariants.map(({ id }) => id),
+        gemstoneOptionIds: options.gemstoneOptions
+          .filter(({ isCertified }) => !isCertified)
+          .map(({ id }) => id),
+      });
+    return {
+      ...options,
+      availableVariants: options.availableVariants.map((variant) => ({
+        ...variant,
+        inStock: (variantStock.get(variant.id.toLowerCase()) ?? 0) > 0,
+      })),
+      gemstoneOptions: options.gemstoneOptions.map((option) =>
+        option.isCertified
+          ? option
+          : {
+              ...option,
+              inStock: (optionStock.get(option.id.toLowerCase()) ?? 0) > 0,
+            },
+      ),
+    };
+  }
+
+  private async load(
     request: GetTemplateConfigurationOptionsRequest,
   ): Promise<TemplateConfigurationOptionsResponse> {
     const template = await requireActiveTemplate(
@@ -195,29 +239,13 @@ export class GetTemplateConfigurationOptionsUseCase {
       options.set(gemstoneOptionId, option);
     }
 
-    // One batched lookup. Certified options keep their own availability list, so no flag.
-    const { variants: variantStock, gemstoneOptions: optionStock } =
-      await this.stock.find({
-        variantIds: variants.map(({ id }) => id),
-        gemstoneOptionIds: [...options.values()]
-          .filter(({ certifiedRequired }) => !certifiedRequired)
-          .map(({ id }) => id),
-      });
-
     return {
       templateId: template.id,
       availableMaterials: materials.map((m) => toMaterialResponse(m)),
-      availableVariants: variants.map((v) =>
-        toVariantResponse(v, (variantStock.get(v.id.toLowerCase()) ?? 0) > 0),
-      ),
+      availableVariants: variants.map((v) => toVariantResponse(v)),
       gemstoneSlots: slots,
       gemstoneOptions: Array.from(options.values(), (option) =>
-        toGemstoneOptionResponse(
-          option,
-          option.certifiedRequired
-            ? undefined
-            : (optionStock.get(option.id.toLowerCase()) ?? 0) > 0,
-        ),
+        toGemstoneOptionResponse(option),
       ),
       variantSlotOptions: variants.flatMap(({ id }) =>
         slots.map((slot) => ({
@@ -244,12 +272,21 @@ export class GetTemplate3DAssetsUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
     @Optional()
     @Inject(CATALOG_CDN_BASE_URL)
     private readonly cdnBaseUrl: string = DEFAULT_CATALOG_CDN_BASE_URL,
   ) {}
 
-  async execute(
+  execute(
+    request: GetTemplate3DAssetsRequest,
+  ): Promise<Template3DAssetsResponse> {
+    return this.cache.read('template-3d-assets', request, () =>
+      this.load(request),
+    );
+  }
+
+  private async load(
     request: GetTemplate3DAssetsRequest,
   ): Promise<Template3DAssetsResponse> {
     const template = await requireActiveTemplate(

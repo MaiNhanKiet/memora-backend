@@ -9,6 +9,10 @@ import type {
   ListCollectionsResponse,
 } from '@app/contracts';
 import {
+  CATALOG_READ_CACHE,
+  type CatalogReadCache,
+} from './catalog-read-cache.port';
+import {
   CATALOG_REPOSITORY,
   type CatalogRepository,
   type CollectionVariantRow,
@@ -19,11 +23,14 @@ export class ListCollectionsUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
   ) {}
 
-  async execute(
-    _request: ListCollectionsRequest,
-  ): Promise<ListCollectionsResponse> {
+  execute(_request: ListCollectionsRequest): Promise<ListCollectionsResponse> {
+    return this.cache.read('collections', {}, () => this.load());
+  }
+
+  private async load(): Promise<ListCollectionsResponse> {
     const rows = await this.repository.findSellableCollectionVariants();
     const data: CollectionSummaryResponse[] = [];
     for (const collection of CATALOG_COLLECTIONS) {
@@ -48,9 +55,16 @@ export class GetCollectionByCodeUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
   ) {}
 
-  async execute(
+  execute(
+    request: GetCollectionByCodeRequest,
+  ): Promise<CollectionDetailResponse> {
+    return this.cache.read('collection', request, () => this.load(request));
+  }
+
+  private async load(
     request: GetCollectionByCodeRequest,
   ): Promise<CollectionDetailResponse> {
     const collection = CATALOG_COLLECTIONS.find((c) => c.code === request.code);

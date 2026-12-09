@@ -5,6 +5,10 @@ import {
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { CATALOG_REPOSITORY } from './catalog.repository';
+import {
+  CATALOG_READ_CACHE,
+  type CatalogReadCache,
+} from './catalog-read-cache.port';
 import { GetResizePoliciesUseCase } from './resize-policy.use-cases';
 import { validateGemstoneSlotSelections } from './gemstone-selection.validation';
 import { ValidateConfigurationUseCase } from './validate-configuration.use-case';
@@ -13,6 +17,11 @@ import {
   CreateVariantUseCase,
   UpdateVariantUseCase,
 } from './variant.use-cases';
+
+const passThroughCache: CatalogReadCache = {
+  read: (_name, _params, load) => load(),
+  invalidate: () => Promise.resolve(),
+};
 
 describe('Catalog validation, variants & resize policies', () => {
   let validateUseCase: ValidateConfigurationUseCase;
@@ -36,6 +45,7 @@ describe('Catalog validation, variants & resize policies', () => {
         CreateVariantUseCase,
         GetResizePoliciesUseCase,
         { provide: CATALOG_REPOSITORY, useValue: mockRepository },
+        { provide: CATALOG_READ_CACHE, useValue: passThroughCache },
       ],
     }).compile();
 
@@ -308,10 +318,13 @@ describe('Catalog validation, variants & resize policies', () => {
   describe('UpdateVariantUseCase collectionCodes', () => {
     const findTemplateVariantById = jest.fn();
     const updateVariant = jest.fn();
-    const useCase = new UpdateVariantUseCase({
-      findTemplateVariantById,
-      updateVariant,
-    } as unknown as CatalogRepository);
+    const useCase = new UpdateVariantUseCase(
+      {
+        findTemplateVariantById,
+        updateVariant,
+      } as unknown as CatalogRepository,
+      passThroughCache,
+    );
     const stored = {
       id: 'v-1',
       ringTemplateId: 't-1',
