@@ -171,6 +171,16 @@ export class PrismaOrderingRepository implements OrderingRepository {
     );
   }
 
+  updateCurrentRingItemVersionMemory(input: {
+    orderId: string;
+    versionId: string;
+    memoryEnabled: boolean;
+    allowedOrderStatuses: readonly string[];
+    expectedRevision?: string;
+  }) {
+    return this.ringItems.updateCurrentRingItemVersionMemory(input);
+  }
+
   listOrderQuotes(
     orderId: string,
     actorId: string,

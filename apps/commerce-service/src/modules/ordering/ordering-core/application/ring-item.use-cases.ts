@@ -17,7 +17,12 @@ import type {
   UpdateCurrentRingItemVersionRequest,
   UpdateCurrentRingItemVersionResponse,
 } from '@app/contracts';
-import { computeDesignEditState } from '../domain/ring-item-design';
+import {
+  MEMORY_CHANGE_ORDER_STATUSES,
+  computeDesignEditState,
+  decideMemoryChange,
+  isValidTargetSize,
+} from '../domain/ring-item-design';
 import { mapRingItemDetail, mapRingItemVersion } from './ordering.mapper';
 import { computeRingItemVersionRevision } from './ring-item-version-revision';
 import {
@@ -140,7 +145,10 @@ export class ListRingItemVersionsUseCase {
     return {
       ringItemId: request.ringItemId,
       orderId: request.orderId,
-      versions: versions.map((v) => mapRingItemVersion(v)),
+      versions: versions.map((v) => ({
+        ...mapRingItemVersion(v),
+        isCurrent: v.id === current?.id,
+      })),
       ...(state
         ? {
             designEdit: {
@@ -196,6 +204,35 @@ export class UpdateCurrentRingItemVersionUseCase {
       throw new ConflictException(`VERSION_CHANGED:${currentVersion.id}`);
     }
 
+    // targetSize and memoryEnabled are proto3 optional: false and 0 arrive as values, absent as undefined.
+    const targetSize = request.targetSize ?? undefined;
+    const memoryEnabled = request.memoryEnabled ?? undefined;
+    if (targetSize !== undefined && !isValidTargetSize(targetSize)) {
+      throw new BadRequestException(
+        'targetSize must be a ring size greater than 0',
+      );
+    }
+    if (
+      memoryEnabled === true &&
+      !['FINGERPRINT', 'SOUNDWAVE'].includes(
+        currentVersion.personalizationPackage,
+      )
+    ) {
+      throw new BadRequestException(
+        'Digital Memory requires a personalized ring',
+      );
+    }
+
+    const gemstoneInputs = request.gemstoneSelections ?? [];
+    if (
+      memoryEnabled !== undefined &&
+      targetSize === undefined &&
+      !request.changeReason &&
+      gemstoneInputs.length === 0
+    ) {
+      return this.updateMemoryOnly(request, currentVersion, memoryEnabled);
+    }
+
     if (currentVersion.status !== 'DRAFT') {
       throw new BadRequestException(
         `Cannot modify ring item version in status '${currentVersion.status}'. Only DRAFT versions can be updated.`,
@@ -211,7 +248,7 @@ export class UpdateCurrentRingItemVersionUseCase {
       }
     }
 
-    const gemstoneSelections = (request.gemstoneSelections ?? []).map(
+    const gemstoneSelections = gemstoneInputs.map(
       ({ slotNumber, gemstoneOptionId }) => {
         if (!Number.isInteger(slotNumber) || !isUUID(gemstoneOptionId)) {
           throw new BadRequestException(
@@ -226,13 +263,61 @@ export class UpdateCurrentRingItemVersionUseCase {
     const updated = await this.repository.updateCurrentRingItemVersion(
       currentVersion.id,
       {
-        targetSize: request.targetSize,
+        targetSize,
         changeReason: request.changeReason,
-        memoryEnabled: request.memoryEnabled,
+        memoryEnabled,
         ...(gemstoneSelections.length > 0 ? { gemstoneSelections } : {}),
       },
       request.expectedRevision,
     );
+
+    return {
+      ringItemId: request.ringItemId,
+      versionId: updated.id,
+      versionNo: updated.versionNo,
+      status: updated.status,
+      targetSize: updated.targetSize,
+      changeReason: updated.changeReason,
+      updatedAt: updated.createdAt.toISOString(),
+      revision: updated.revision,
+    };
+  }
+
+  /**
+   * CQ04: Digital Memory alone may change on the current version of a FINGERPRINT / SOUNDWAVE ring
+   * item in any version status until the Final Confirmation. No draft is opened, the customer edit
+   * quota is untouched and the price does not change.
+   */
+  private async updateMemoryOnly(
+    request: UpdateCurrentRingItemVersionRequest,
+    currentVersion: {
+      id: string;
+      personalizationPackage: string;
+      orderStatus: string;
+    },
+    memoryEnabled: boolean,
+  ): Promise<UpdateCurrentRingItemVersionResponse> {
+    const decision = decideMemoryChange({
+      personalizationPackage: currentVersion.personalizationPackage,
+      orderStatus: currentVersion.orderStatus,
+      memoryEnabled,
+    });
+    if (!decision.ok) {
+      if (decision.code === 'MEMORY_REQUIRES_PERSONALIZATION') {
+        throw new BadRequestException(
+          'Digital Memory requires a personalized ring',
+        );
+      }
+      throw new ConflictException(decision.code);
+    }
+
+    const updated = await this.repository.updateCurrentRingItemVersionMemory({
+      orderId: request.orderId,
+      versionId: currentVersion.id,
+      memoryEnabled,
+      allowedOrderStatuses: MEMORY_CHANGE_ORDER_STATUSES,
+      expectedRevision: request.expectedRevision,
+    });
 
     return {
       ringItemId: request.ringItemId,

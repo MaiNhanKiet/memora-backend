@@ -414,6 +414,16 @@ message GetOrderByIdResponse {
   OrderNextPayment next_payment = 14;
   optional bool final_payment_satisfied = 15;
   optional OrderCancellationSummary cancellation_request = 16;
+  // Customer-safe wait reason; present only while the order is paid enough for its Production Lock
+  // and the lock is not created yet.
+  optional OrderProductionWait production_wait = 17;
+}
+
+message OrderProductionWait {
+  // WAITING_LOCK | RETRYING | NEEDS_STORE_ACTION
+  string state = 1;
+  // PRODUCTION_SCHEDULING | AWAITING_MATERIALS | SYSTEM_RETRY | STORE_REVIEW
+  string reason_code = 2;
 }
 
 message GetOrderTimelineRequest {
@@ -631,6 +641,8 @@ message RingItemVersionSummary {
   optional string submitted_at = 16;
   optional string customer_confirmed_at = 17;
   optional string parent_version_id = 18;
+  // True for the ring item's current version (ring_items.current_version_id).
+  bool is_current = 19;
 }
 
 // What the customer may do next with a FINGERPRINT / SOUNDWAVE ring item (drives FE buttons).
@@ -700,9 +712,11 @@ message UpdateCurrentRingItemVersionRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string order_id = 2;
   string ring_item_id = 3;
-  double target_size = 4;
+  // optional: an explicit 0 reaches Commerce (and is rejected) instead of reading as absent.
+  optional double target_size = 4;
   string change_reason = 5;
-  bool memory_enabled = 6;
+  // optional: an explicit false reaches Commerce (turns Digital Memory off) instead of reading as absent.
+  optional bool memory_enabled = 6;
   repeated RingItemGemstoneInput gemstone_selections = 7;
   optional string expected_version_id = 8;
   optional string expected_revision = 9;

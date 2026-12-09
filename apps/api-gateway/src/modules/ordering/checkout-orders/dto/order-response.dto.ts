@@ -39,6 +39,30 @@ export class OrderNextPaymentDto {
   pendingAttempt?: PendingOrderPaymentDto;
 }
 
+export class OrderProductionWaitDto {
+  @ApiProperty({
+    enum: ['WAITING_LOCK', 'RETRYING', 'NEEDS_STORE_ACTION'],
+    description:
+      'WAITING_LOCK: production is being scheduled. RETRYING: the system retries automatically. NEEDS_STORE_ACTION: the store has to act; nothing for the customer to do.',
+  })
+  state!: 'WAITING_LOCK' | 'RETRYING' | 'NEEDS_STORE_ACTION';
+
+  @ApiProperty({
+    enum: [
+      'PRODUCTION_SCHEDULING',
+      'AWAITING_MATERIALS',
+      'SYSTEM_RETRY',
+      'STORE_REVIEW',
+    ],
+    description: 'Customer-safe reason code (no stock details)',
+  })
+  reasonCode!:
+    | 'PRODUCTION_SCHEDULING'
+    | 'AWAITING_MATERIALS'
+    | 'SYSTEM_RETRY'
+    | 'STORE_REVIEW';
+}
+
 export class CreateOrderResponseDto {
   @ApiProperty({ example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
   orderId!: string;
@@ -258,4 +282,11 @@ export class OrderDetailsResponseDto extends PickType(
 
   @ApiPropertyOptional({ type: OrderNextPaymentDto })
   nextPayment?: OrderNextPaymentDto;
+
+  @ApiPropertyOptional({
+    type: OrderProductionWaitDto,
+    description:
+      'Present only while the order is paid enough for its Production Lock (All-NONE P1, FP/SW P2) and the lock is not created yet.',
+  })
+  productionWait?: OrderProductionWaitDto;
 }

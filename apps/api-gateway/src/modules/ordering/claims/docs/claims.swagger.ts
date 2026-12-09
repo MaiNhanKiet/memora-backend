@@ -239,7 +239,8 @@ export function ApiCreateClaimPaymentLink() {
     }),
     ApiResponse({
       status: 400,
-      description: 'Invalid claim ID or request',
+      description:
+        'Invalid claim ID or request; message PAYMENT_REDIRECT_URL_NOT_ALLOWED when returnUrl or cancelUrl uses an app scheme not listed in MOBILE_REDIRECT_URIS',
     }),
     unauthorized,
     forbidden,

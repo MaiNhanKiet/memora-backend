@@ -441,6 +441,77 @@ export class PrismaOrderingRingItemsDelegate {
     });
   }
 
+  async updateCurrentRingItemVersionMemory(input: {
+    orderId: string;
+    versionId: string;
+    memoryEnabled: boolean;
+    allowedOrderStatuses: readonly string[];
+    expectedRevision?: string;
+  }): Promise<{
+    id: string;
+    versionNo: number;
+    status: string;
+    targetSize: number;
+    memoryEnabled: boolean;
+    changeReason?: string;
+    createdAt: Date;
+    revision: string;
+  }> {
+    return this.prisma.$transaction(async (tx) => {
+      // Order lock first (as Final Quote / Final Confirmation writes do), then the version row.
+      const [order] = await tx.$queryRaw<{ status: string }[]>`
+        SELECT status FROM ordering.orders WHERE id = ${input.orderId}::uuid FOR UPDATE
+      `;
+      const activeConfirmations = await tx.final_confirmations.count({
+        where: { order_id: input.orderId, status: 'ACTIVE' },
+      });
+      if (
+        !order ||
+        !input.allowedOrderStatuses.includes(order.status) ||
+        activeConfirmations > 0
+      ) {
+        throw new ConflictException('MEMORY_CHANGE_LOCKED');
+      }
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT v.id FROM ordering.ring_item_versions v
+        JOIN ordering.ring_items r ON r.current_version_id = v.id
+        WHERE v.id = ${input.versionId}::uuid AND r.order_id = ${input.orderId}::uuid
+        FOR UPDATE OF v
+      `;
+      if (locked.length === 0) {
+        throw new ConflictException(
+          'The ring item version is no longer the current version',
+        );
+      }
+      if (input.expectedRevision) {
+        const currentRevision = await this.readVersionRevision(
+          tx,
+          input.versionId,
+        );
+        if (currentRevision !== input.expectedRevision.toLowerCase()) {
+          throw new ConflictException(
+            `VERSION_CONTENT_CHANGED:${currentRevision}`,
+          );
+        }
+      }
+
+      const updated = await tx.ring_item_versions.update({
+        where: { id: input.versionId },
+        data: { memory_enabled: input.memoryEnabled },
+      });
+      return {
+        id: updated.id,
+        versionNo: updated.version_no,
+        status: updated.status,
+        targetSize: Number(updated.target_size),
+        memoryEnabled: updated.memory_enabled,
+        changeReason: updated.change_reason ?? undefined,
+        createdAt: updated.created_at,
+        revision: await this.readVersionRevision(tx, input.versionId),
+      };
+    });
+  }
+
   /** Revision of a version computed from the rows in the caller's transaction (size, memory, reason, stones). */
   private async readVersionRevision(
     tx: Prisma.TransactionClient,

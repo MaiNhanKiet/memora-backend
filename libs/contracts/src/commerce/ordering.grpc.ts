@@ -374,8 +374,20 @@ export interface OrderNextPayment {
   };
 }
 
+/** Customer-safe reason why a paid order has no Production Lock yet. */
+export interface OrderProductionWait {
+  state: 'WAITING_LOCK' | 'RETRYING' | 'NEEDS_STORE_ACTION';
+  reasonCode:
+    | 'PRODUCTION_SCHEDULING'
+    | 'AWAITING_MATERIALS'
+    | 'SYSTEM_RETRY'
+    | 'STORE_REVIEW';
+}
+
 export interface GetOrderByIdResponse {
   cancellationRequest?: OrderCancellationSummary;
+  /** Present only while the order is paid enough for its Production Lock and has none yet. */
+  productionWait?: OrderProductionWait;
   finalPaymentSatisfied?: boolean;
   nextPayment?: OrderNextPayment;
   id: string;
@@ -585,6 +597,8 @@ export interface RingItemVersionSummary {
   submittedAt?: string;
   customerConfirmedAt?: string;
   parentVersionId?: string;
+  /** True for the ring item's current version. proto3 drops false on the wire, so absent means false. */
+  isCurrent?: boolean;
 }
 
 export interface ListRingItemVersionsResponse {

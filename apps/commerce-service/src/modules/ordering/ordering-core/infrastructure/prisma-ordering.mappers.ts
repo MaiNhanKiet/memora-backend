@@ -161,6 +161,8 @@ export function toOrderDetailRecord(
       : undefined,
     currentQuoteId: o.current_quote_id ?? undefined,
     paymentAttentionReason: o.payment_attention_reason ?? undefined,
+    paymentActionScheduled: o.payment_action_run_at != null,
+    paymentActionRetryCount: o.payment_action_retry_count,
     currentQuote: o.quotes_orders_current_quote_idToquotes
       ? toQuoteSummaryRecord(o.quotes_orders_current_quote_idToquotes)
       : undefined,

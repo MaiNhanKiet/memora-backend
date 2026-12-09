@@ -61,6 +61,8 @@ import {
   toGetRingItemDetailsGrpcRequest,
   toListOrdersGrpcRequest,
   toListRingItemVersionsGrpcRequest,
+  toListRingItemVersionsHttpResponse,
+  toUpdateCurrentRingItemVersionHttpResponse,
   toUpdateCurrentRingItemVersionGrpcRequest,
   toOpenRingItemDesignDraftGrpcRequest,
   toDiscardRingItemDesignDraftGrpcRequest,
@@ -211,8 +213,10 @@ export class CheckoutOrdersController {
     @Param('ringItemId', ParseUUIDPipe) ringItemId: string,
   ) {
     const actor = toVerifiedActor(principal);
-    return this.orderingClient.listRingItemVersions(
-      toListRingItemVersionsGrpcRequest(actor, orderId, ringItemId),
+    return toListRingItemVersionsHttpResponse(
+      await this.orderingClient.listRingItemVersions(
+        toListRingItemVersionsGrpcRequest(actor, orderId, ringItemId),
+      ),
     );
   }
 
@@ -229,12 +233,14 @@ export class CheckoutOrdersController {
     @Body() body: UpdateCurrentRingItemVersionBodyDto,
   ) {
     const actor = toVerifiedActor(principal);
-    return this.orderingClient.updateCurrentRingItemVersion(
-      toUpdateCurrentRingItemVersionGrpcRequest(
-        actor,
-        orderId,
-        ringItemId,
-        body,
+    return toUpdateCurrentRingItemVersionHttpResponse(
+      await this.orderingClient.updateCurrentRingItemVersion(
+        toUpdateCurrentRingItemVersionGrpcRequest(
+          actor,
+          orderId,
+          ringItemId,
+          body,
+        ),
       ),
     );
   }
