@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OutboundGrpcConnection, type OutboundGrpcTarget } from '@app/common';
-import { FULFILLMENT_PACKAGE } from '@app/contracts';
+import { FULFILLMENT_PACKAGE, PERSONALIZATION_PACKAGE } from '@app/contracts';
 
 /**
  * The one gRPC connection from Experience to Operations (fulfillment). Optional: unset
@@ -19,8 +19,11 @@ export const OPERATIONS_GRPC = Symbol('OPERATIONS_GRPC');
           target: config.get<OutboundGrpcTarget>(
             'experience.memoryActivation.fulfillment',
           ),
-          packages: [FULFILLMENT_PACKAGE],
-          protoFiles: ['operations/v1/fulfillment.proto'],
+          packages: [FULFILLMENT_PACKAGE, PERSONALIZATION_PACKAGE],
+          protoFiles: [
+            'operations/v1/fulfillment.proto',
+            'personalization/v1/personalization.proto',
+          ],
         }),
     },
   ],

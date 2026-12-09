@@ -14,6 +14,11 @@ import type {
   MemoryCardDetailResponse,
 } from '@app/contracts';
 import {
+  AR_TARGET_SIGNER,
+  withArTarget,
+  type ArTargetSigner,
+} from './ar-target-signer.port';
+import {
   hasCardOwnerOrGrantAccess,
   toMemoryCardDetail,
   toMemoryCardSummary,
@@ -86,6 +91,8 @@ export class GetCardDetailUseCase {
     private readonly cardRepository: MemoryCardRepository,
     @Inject(MEMORY_ACTIVATION_ELIGIBILITY)
     private readonly eligibility: MemoryActivationEligibility,
+    @Inject(AR_TARGET_SIGNER)
+    private readonly arTargetSigner: ArTargetSigner,
   ) {}
 
   async execute(
@@ -104,10 +111,15 @@ export class GetCardDetailUseCase {
     }
 
     const isOwner = card.ownerCustomerIdentityId === customerIdentityId;
-    return {
-      ...toMemoryCardDetail(card, isOwner),
-      activationState: await activationStateOf(card, this.eligibility),
-    };
+    const [activationState, signed] = await Promise.all([
+      activationStateOf(card, this.eligibility),
+      withArTarget(
+        toMemoryCardDetail(card, isOwner),
+        card,
+        this.arTargetSigner,
+      ),
+    ]);
+    return { ...signed, activationState };
   }
 }
 
@@ -118,6 +130,8 @@ export class GetCardByRingItemIdUseCase {
     private readonly cardRepository: MemoryCardRepository,
     @Inject(MEMORY_ACTIVATION_ELIGIBILITY)
     private readonly eligibility: MemoryActivationEligibility,
+    @Inject(AR_TARGET_SIGNER)
+    private readonly arTargetSigner: ArTargetSigner,
   ) {}
 
   async execute(
@@ -137,9 +151,14 @@ export class GetCardByRingItemIdUseCase {
       customerIdentityId && card.ownerCustomerIdentityId === customerIdentityId,
     );
 
-    return {
-      ...toMemoryCardDetail(card, isOwner),
-      activationState: await activationStateOf(card, this.eligibility),
-    };
+    const [activationState, signed] = await Promise.all([
+      activationStateOf(card, this.eligibility),
+      withArTarget(
+        toMemoryCardDetail(card, isOwner),
+        card,
+        this.arTargetSigner,
+      ),
+    ]);
+    return { ...signed, activationState };
   }
 }
