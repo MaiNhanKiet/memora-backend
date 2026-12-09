@@ -862,7 +862,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
-### Thay đổi hợp đồng ngày 09/12 (khuya) · Final QC cho nhẫn FP/SW (trên `dev`, chưa release, kế hoạch `docs/plans/active/final-qc-fp-sw.md`)
+### Thay đổi hợp đồng ngày 09/12 (khuya) · Final QC cho nhẫn FP/SW (release `main@42c96a3`, kế hoạch `docs/plans/active/final-qc-fp-sw.md`)
 
 - **Phạm vi:** Final QC, REWORK, REMAKE và SCRAP nhận nhẫn NONE, FP và SW của đơn PICKUP lẫn DELIVERY. Mỗi nhẫn xét theo loại của nó. Đơn lên `READY_FOR_HANDOVER` khi mọi nhẫn hiện hành đã PASS. Phục hồi sau sự cố bàn giao giữ nguyên.
 - **PRODU-023 `POST /admin/production/attempts/:attemptId/qc`:** thêm `checklist.engraving` (boolean).
@@ -1223,7 +1223,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 
 **Lỗi luồng chính đang sửa (09/12):**
 
-- **Đơn có nhẫn FP/SW không ghi được Final QC: đã sửa trên `dev`, chưa release.** Operations `getLockedOrder` chỉ nhận đơn All-NONE, nên đơn FP/SW không lên `READY_FOR_HANDOVER` và không bàn giao được. Bước nhận tại Store và hoàn tất đơn đã mở cho FP/SW từ ngày 05–06/12, nhưng bỏ sót Final QC.
+- **Đơn có nhẫn FP/SW không ghi được Final QC: đã sửa, release `main@42c96a3`.** Operations `getLockedOrder` chỉ nhận đơn All-NONE, nên đơn FP/SW không lên `READY_FOR_HANDOVER` và không bàn giao được. Bước nhận tại Store và hoàn tất đơn đã mở cho FP/SW từ ngày 05–06/12, nhưng bỏ sót Final QC.
   - Bản sửa: mục kiểm `engraving`; lỗi khắc chỉ làm mới, khắc lại từ artwork đã khoá; cho phép huỷ nhẫn FP/SW; mở đường FAIL cho cả đơn giao hàng; đơn có cả nhẫn NONE lẫn FP/SW thì xét từng nhẫn. Hợp đồng: mục "Final QC cho nhẫn FP/SW" ở phần thay đổi ngày 09/12 (khuya).
   - Kế hoạch: `docs/plans/active/final-qc-fp-sw.md`.
   - Còn lại: QC claim chưa kiểm khắc; chưa chạy E2E với DB.
