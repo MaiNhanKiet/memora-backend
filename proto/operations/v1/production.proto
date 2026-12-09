@@ -418,6 +418,33 @@ message ProductionWorkStep {
   optional string instructions = 6;
   optional bool blocked_by_incident = 7;
   optional string active_incident_id = 8;
+  // Assigned (jeweler) detail only: read back what a step completion wrote.
+  optional string completed_at = 9;
+  optional string result = 10;
+  optional string note = 11;
+  // Set only when the step was completed by the signed-in jeweler.
+  optional string completed_by_user_id = 12;
+  // LASER_ENGRAVE step of the assigned detail only.
+  optional ProductionWorkStepLaser laser = 13;
+}
+
+message ProductionWorkStepLaser {
+  // The signed-in jeweler's own unexpired authorization; absent otherwise.
+  optional ProductionLaserAuthorization active_authorization = 1;
+  repeated ProductionStepLaserExecution executions = 2;
+}
+
+message ProductionLaserAuthorization {
+  string authorization_id = 1;
+  string expires_at = 2;
+}
+
+message ProductionStepLaserExecution {
+  string execution_id = 1;
+  string result = 2;
+  string executed_at = 3;
+  optional double measured_depth_mm = 4;
+  optional string depth_measurement_method = 5;
 }
 
 message ProductionWorkOrder {

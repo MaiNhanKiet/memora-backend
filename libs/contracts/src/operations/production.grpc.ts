@@ -217,6 +217,32 @@ export interface ProductionWorkStep {
   instructions?: string;
   blockedByIncident?: boolean;
   activeIncidentId?: string;
+  /** Assigned (jeweler) detail only. */
+  completedAt?: string;
+  result?: string;
+  note?: string;
+  /** Set only when the signed-in jeweler completed the step. */
+  completedByUserId?: string;
+  /** LASER_ENGRAVE step of the assigned detail only. */
+  laser?: ProductionWorkStepLaser;
+}
+
+export interface ProductionWorkStepLaser {
+  activeAuthorization?: ProductionLaserAuthorization;
+  executions?: ProductionStepLaserExecution[];
+}
+
+export interface ProductionLaserAuthorization {
+  authorizationId: string;
+  expiresAt: string;
+}
+
+export interface ProductionStepLaserExecution {
+  executionId: string;
+  result: string;
+  executedAt: string;
+  measuredDepthMm?: number;
+  depthMeasurementMethod?: string;
 }
 
 export interface ProductionWorkOrder {

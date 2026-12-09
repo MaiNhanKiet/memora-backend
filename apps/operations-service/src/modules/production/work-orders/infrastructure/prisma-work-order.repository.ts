@@ -26,6 +26,7 @@ import type {
   ProductionMaterialAllocation,
   ProductionOrderRing,
   ProductionWorkOrder,
+  ProductionWorkStep,
   ProductionWorkType,
 } from '@app/contracts';
 import { PRODUCTION_INCIDENT_TYPES } from '@app/contracts';
@@ -87,6 +88,17 @@ type WorkDetailRow = Prisma.work_ordersGetPayload<{
   include: typeof WORK_DETAIL_INCLUDE;
 }>;
 type WorkIncidentRow = WorkDetailRow['production_exceptions'][number];
+type LaserRunRow = Prisma.laser_executionsGetPayload<{
+  select: {
+    id: true;
+    work_order_step_id: true;
+    result: true;
+    started_at: true;
+    completed_at: true;
+    measured_depth_mm: true;
+    depth_measurement_method: true;
+  };
+}>;
 type PackageRow = WorkRow['production_packages'];
 
 /**
@@ -1045,9 +1057,8 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
             ([key, value]) => original[key] === value,
           )
         ) {
-          throw new ConflictException(
-            'Laser authorization already has a different result',
-          );
+          // Same authorizationId with a different result: shared retry code.
+          throw new ConflictException('REQUEST_ID_IN_USE');
         }
         return {
           executionId: existing.id,
@@ -1491,9 +1502,91 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     if (!work || !assignment)
       throw new NotFoundException('Assigned Work Order not found');
     const services = await this.claimServiceCodes([work]);
+    const laserStepIds = work.work_order_steps
+      .filter((step) => step.step_code === 'LASER_ENGRAVE')
+      .map((step) => step.id);
+    const laserRuns = laserStepIds.length
+      ? await this.prisma.laser_executions.findMany({
+          where: { work_order_step_id: { in: laserStepIds } },
+          orderBy: [
+            { started_at: 'asc' },
+            { created_at: 'asc' },
+            { id: 'asc' },
+          ],
+          select: {
+            id: true,
+            work_order_step_id: true,
+            result: true,
+            started_at: true,
+            completed_at: true,
+            measured_depth_mm: true,
+            depth_measurement_method: true,
+          },
+        })
+      : [];
+    const detail = this.detail(work, false);
     return {
-      ...this.detail(work, false),
+      ...detail,
+      steps: detail.steps?.map((step) =>
+        this.assignedStepReadback(work, step, jewelerId, laserRuns),
+      ),
       ...this.assignedFacts(work, assignment, services),
+    };
+  }
+
+  /**
+   * M7 R4: what a jeweler's step completion and laser commands wrote, so the app can read
+   * the result back after a lost response. `completedByUserId` and the laser authorization
+   * are shown only when they belong to the signed-in jeweler.
+   */
+  private assignedStepReadback(
+    work: WorkRow,
+    step: ProductionWorkStep,
+    jewelerId: string,
+    laserRuns: LaserRunRow[],
+  ): ProductionWorkStep {
+    const row = work.work_order_steps.find((item) => item.id === step.stepId);
+    if (!row) return step;
+    const readback: ProductionWorkStep = {
+      ...step,
+      ...(row.completed_at && { completedAt: row.completed_at.toISOString() }),
+      ...(row.result && { result: row.result }),
+      ...(row.note && { note: row.note }),
+      ...(row.performed_by_user_id === jewelerId && {
+        completedByUserId: row.performed_by_user_id,
+      }),
+    };
+    if (row.step_code !== 'LASER_ENGRAVE') return readback;
+    const pending = this.stepData(row).laserAuthorization;
+    const activeAuthorization =
+      row.status !== 'COMPLETED' &&
+      pending &&
+      typeof pending === 'object' &&
+      !Array.isArray(pending) &&
+      typeof pending.id === 'string' &&
+      typeof pending.expiresAt === 'string' &&
+      pending.jewelerId === jewelerId &&
+      Date.parse(pending.expiresAt) > Date.now()
+        ? { authorizationId: pending.id, expiresAt: pending.expiresAt }
+        : undefined;
+    return {
+      ...readback,
+      laser: {
+        ...(activeAuthorization && { activeAuthorization }),
+        executions: laserRuns
+          .filter((run) => run.work_order_step_id === row.id)
+          .map((run) => ({
+            executionId: run.id,
+            result: run.result,
+            executedAt: (run.completed_at ?? run.started_at).toISOString(),
+            ...(run.measured_depth_mm !== null && {
+              measuredDepthMm: run.measured_depth_mm.toNumber(),
+            }),
+            ...(run.depth_measurement_method && {
+              depthMeasurementMethod: run.depth_measurement_method,
+            }),
+          })),
+      },
     };
   }
 
@@ -1677,9 +1770,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           ) ||
           !matchesIncidentReport(this.incidentRecord(existing), input)
         ) {
-          throw new ConflictException(
-            'The incident request ID is already in use',
-          );
+          throw new ConflictException('REQUEST_ID_IN_USE');
         }
         return this.incidentRecord(existing);
       }
@@ -1700,9 +1791,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         },
       });
       if (count !== 1) {
-        throw new ConflictException(
-          'The incident request ID is already in use',
-        );
+        throw new ConflictException('REQUEST_ID_IN_USE');
       }
       const incident = await tx.production_exceptions.findUniqueOrThrow({
         where: { id: input.requestId },
@@ -1996,7 +2085,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         intent &&
         !this.matchesCompletionIntent(intent, jewelerId, notes, allocationIds)
       ) {
-        throw new ConflictException('A different step completion is pending');
+        throw new ConflictException('STEP_COMPLETION_PENDING');
       }
       await tx.work_order_steps.update({
         where: { id: stepId },
@@ -2156,7 +2245,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         step.performed_by_user_id !== jewelerId ||
         step.note !== (notes ?? null)
       )
-        throw new ConflictException('Production step is already completed');
+        throw new ConflictException('STEP_ALREADY_COMPLETED');
       return {
         ...result,
         completed: {

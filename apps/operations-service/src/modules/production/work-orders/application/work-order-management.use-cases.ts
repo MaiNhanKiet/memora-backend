@@ -116,9 +116,7 @@ export class WorkOrderManagementUseCases {
     const existing = await this.workOrders.findIncident(input.requestId);
     if (existing) {
       if (!matchesIncidentReport(existing, input)) {
-        throw new ConflictException(
-          'The incident request ID is already in use',
-        );
+        throw new ConflictException('REQUEST_ID_IN_USE');
       }
       return this.reportResult(existing);
     }
