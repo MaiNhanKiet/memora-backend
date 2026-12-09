@@ -19,6 +19,7 @@ import { AuthorizationService } from './authorization/authorization.service';
 import { CustomerIdentitiesService } from './users/customer-identities.service';
 import { GuestAccessService } from './users/guest-access.service';
 import { GuestIdentityService } from './users/guest-identity.service';
+import { PrimaryIdentityService } from './users/primary-identity.service';
 import { UsersService } from './users/users.service';
 import { CatalogAdminService } from './admin/catalog-admin.service';
 import { SecurityAuditAdminService } from './admin/security-audit-admin.service';
@@ -33,6 +34,7 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
     CustomerIdentitiesService,
     GuestAccessService,
     GuestIdentityService,
+    PrimaryIdentityService,
     AuthorizationService,
     PasswordHasher,
     AccessTokenService,
