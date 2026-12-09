@@ -33,6 +33,10 @@ export class UnconfiguredObjectStorageAdapter implements ObjectStoragePort {
     return Promise.reject(new Error('Object storage is not configured'));
   }
 
+  listObjectKeys(): Promise<string[]> {
+    return Promise.reject(new Error('Object storage is not configured'));
+  }
+
   deleteObject(): Promise<void> {
     return Promise.reject(new Error('Object storage is not configured'));
   }

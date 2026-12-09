@@ -711,8 +711,13 @@ message PickupAppointment {
   string status = 3;
 }
 
-message GetCancellationProductionSnapshotRequest { string order_id = 1; }
-message StopOrderForCancellationRequest { string order_id = 1; string request_id = 2; string final_confirmation_id = 3; }
+// allow_pre_lock (C2): without an ACTIVE Production Lock, answer a pre-lock snapshot (pre_lock = true,
+// empty lock_id and final_confirmation_id) instead of FAILED_PRECONDITION.
+message GetCancellationProductionSnapshotRequest { string order_id = 1; bool allow_pre_lock = 2; }
+// pre_lock (C2): stop an order cancelled before the Production Lock; final_confirmation_id stays empty.
+// Operations stops personalization work and schedules the purge of the order's source data. When a
+// lock exists by then, it answers the lock snapshot with pre_lock = false and changes nothing.
+message StopOrderForCancellationRequest { string order_id = 1; string request_id = 2; string final_confirmation_id = 3; bool pre_lock = 4; }
 message CancellationWorkOrder {
   string id = 1;
   string attempt_id = 2;
@@ -726,6 +731,8 @@ message CancellationProductionSnapshot {
   repeated CancellationWorkOrder work_orders = 3;
   optional string stage = 4;
   bool handover_already_recorded = 5;
+  // C2: true when the order has no Production Lock (lock_id and final_confirmation_id are empty).
+  bool pre_lock = 6;
 }
 
 message UnclaimedCaseDecision {

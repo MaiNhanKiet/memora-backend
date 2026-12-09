@@ -22,12 +22,12 @@ export class GrpcOperationsCancellationControl implements OperationsCancellation
     private readonly connection: OutboundGrpcConnection,
   ) {}
 
-  snapshot(orderId: string) {
+  snapshot(orderId: string, allowPreLock = false) {
     return this.call((service) =>
       firstValueFrom(
         service
           .getCancellationProductionSnapshot(
-            { orderId },
+            { orderId, ...(allowPreLock && { allowPreLock }) },
             this.connection.metadata(),
           )
           .pipe(timeout(2500)),
@@ -35,12 +35,22 @@ export class GrpcOperationsCancellationControl implements OperationsCancellation
     );
   }
 
-  stop(orderId: string, requestId: string, finalConfirmationId: string) {
+  stop(
+    orderId: string,
+    requestId: string,
+    finalConfirmationId: string,
+    preLock = false,
+  ) {
     return this.call((service) =>
       firstValueFrom(
         service
           .stopOrderForCancellation(
-            { orderId, requestId, finalConfirmationId },
+            {
+              orderId,
+              requestId,
+              finalConfirmationId,
+              ...(preLock && { preLock }),
+            },
             this.connection.metadata(),
           )
           .pipe(timeout(4000)),

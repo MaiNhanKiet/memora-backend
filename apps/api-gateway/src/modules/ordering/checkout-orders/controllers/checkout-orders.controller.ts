@@ -320,7 +320,9 @@ export class CheckoutOrdersController {
   @AllowGuest({ verified: true })
   @Post(':orderId/cancel-requests')
   @HttpCode(HttpStatus.OK)
-  @ApiOrderCancellation('Request cancellation after the Production Lock')
+  @ApiOrderCancellation(
+    'Request cancellation (All-NONE after the Production Lock, or FP/SW after P1 and before it)',
+  )
   async cancelOrderRequest(
     @CurrentUser() principal: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,

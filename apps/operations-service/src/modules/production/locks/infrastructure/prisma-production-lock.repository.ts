@@ -56,6 +56,16 @@ export class PrismaProductionLockRepository implements ProductionLockRepository 
           items,
         };
       }
+      // C2: the cancellation stop (before or after a lock) runs under the same advisory lock and
+      // records this event; no new lock may follow it.
+      const cancelling = await tx.fulfillment_events.findFirst({
+        where: { order_id: orderId, event_type: 'ORDER_CANCELLATION_STARTED' },
+        select: { id: true },
+      });
+      if (cancelling)
+        throw new ConflictException(
+          'ORDER_CANCELLATION_STARTED: the order is being cancelled',
+        );
       if (active) {
         const used = await tx.production_packages.findFirst({
           where: { design_lock_id: active.id },

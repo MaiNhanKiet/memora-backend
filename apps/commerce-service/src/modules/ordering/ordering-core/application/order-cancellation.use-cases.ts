@@ -27,6 +27,7 @@ import {
   type OrderCancellationRepository,
 } from './order-cancellation.repository';
 import { isFinalPaymentSatisfied } from './ordering-state';
+import { CANCELLATION_PRODUCTION_LOCKED } from '../domain/pre-lock-cancellation';
 import {
   ORDERING_REPOSITORY,
   type OrderingRepository,
@@ -63,7 +64,9 @@ export class OrderCancellationUseCases {
       customerIdentityId,
     );
     if (!order) throw new NotFoundException('Order not found');
-    const snapshot = await this.operations.snapshot(normalizedId);
+    // C2: an FP/SW order may also be cancelled after P1 and before its Production Lock, so a
+    // missing lock is answered with a pre-lock snapshot; the repository decides the branch.
+    const snapshot = await this.operations.snapshot(normalizedId, true);
     return this.repository.saveRequest(
       normalizedId,
       customerIdentityId,
@@ -179,6 +182,7 @@ export class OrderCancellationUseCases {
         stored.orderId,
         stored.requestId,
         pending.finalConfirmationId,
+        pending.preLock,
       );
     } catch (cause: unknown) {
       this.logger.warn(
@@ -192,8 +196,17 @@ export class OrderCancellationUseCases {
       throw cause;
     }
     if (proof.handoverAlreadyRecorded) {
-      await this.repository.releaseDecision(stored);
+      await this.repository.releaseDecision(
+        stored,
+        'HANDOVER_ALREADY_RECORDED',
+      );
       throw new ConflictException('Order has already been handed over');
+    }
+    if (pending.preLock && proof.preLock !== true) {
+      // C2: the Production Lock was created before Operations could stop the order. Nothing
+      // changed in Operations; the request goes back to REQUESTED so a Manager can reject it.
+      await this.repository.releaseDecision(stored, 'PRODUCTION_LOCKED');
+      throw new ConflictException(CANCELLATION_PRODUCTION_LOCKED);
     }
     try {
       return await this.repository.finish(stored, proof);
