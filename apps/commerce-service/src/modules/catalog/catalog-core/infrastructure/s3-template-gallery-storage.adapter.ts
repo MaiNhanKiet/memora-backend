@@ -1,4 +1,5 @@
 import {
+  GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -14,6 +15,7 @@ import type {
 
 export const CATALOG_STORAGE_CONFIG = 'commerce.catalogStorage';
 const HEAD_TIMEOUT_MS = 5_000;
+const READ_TIMEOUT_MS = 15_000;
 
 type CatalogStorageConfig = NonNullable<
   ReturnType<typeof commerceConfig>['catalogStorage']
@@ -85,6 +87,23 @@ export class S3TemplateGalleryStorageAdapter
       }
       throw error;
     }
+  }
+
+  async readRange(
+    key: string,
+    start: number,
+    endInclusive: number,
+  ): Promise<Uint8Array> {
+    const object = await this.requireClient().send(
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Range: `bytes=${start}-${endInclusive}`,
+      }),
+      { abortSignal: AbortSignal.timeout(READ_TIMEOUT_MS) },
+    );
+    if (!object.Body) return new Uint8Array();
+    return object.Body.transformToByteArray();
   }
 
   onModuleDestroy(): void {

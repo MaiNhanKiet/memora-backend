@@ -1,16 +1,11 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import {
-  IsArray,
-  IsDateString,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-} from 'class-validator';
+import { IsArray, IsDateString, IsOptional, IsString } from 'class-validator';
 
-function trimText({ value }: { value: unknown }): unknown {
-  return typeof value === 'string' ? value.trim() : value;
-}
+/**
+ * glbAssetKey is no longer accepted here (CAT-GLB01, breaking): the request is rejected with 400
+ * "property glbAssetKey should not exist". Change the GLB through POST .../glb/uploads,
+ * POST .../glb and POST .../glb/pending/apply.
+ */
 
 export class UpdateTemplateBodyDto {
   @ApiPropertyOptional({
@@ -37,16 +32,6 @@ export class UpdateTemplateBodyDto {
   @IsOptional()
   @IsString()
   description?: string;
-
-  @ApiPropertyOptional({
-    description: '3D model glb asset key',
-    example: 'models/rings/solitaire-classic-v2.glb',
-  })
-  @IsOptional()
-  @Transform(trimText)
-  @IsString()
-  @IsNotEmpty()
-  glbAssetKey?: string;
 
   @ApiPropertyOptional({
     description: 'Stone layout pattern',
