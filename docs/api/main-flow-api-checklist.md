@@ -862,6 +862,16 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
+### Thay đổi ngày 09/12 (đêm) · `BE_HANDOFF_LATEST` (trên `dev`, chưa release)
+
+- **IAM-01, `GET /admin/users`:**
+  - Thêm query `accountType`, lọc trước khi đếm tổng và phân trang, kết hợp được với `status` và `q`. Ba giá trị:
+    - `STAFF`: tài khoản đang có vai trò nhân viên (bất kỳ vai trò nào khác `CUSTOMER`), kể cả khi bị khoá hoặc đồng thời là khách.
+    - `FORMER_STAFF`: đã bị thu hồi mọi vai trò nhân viên.
+    - `CUSTOMER`: chưa từng có vai trò nhân viên.
+  - Mỗi dòng trả thêm `accountType` và `roleCodes[]` (các vai trò đang có hiệu lực, đã sắp xếp).
+- **MF02-Q3, R56 (xem trước Final Quote):** sửa lỗi tên đá và số chứng thư bị lấy nhầm từ nhẫn khác khi hai nhẫn cùng mẫu dùng chung slot. Giờ BE tra theo cả nhẫn lẫn slot.
+
 ### Thay đổi ngày 09/12 (đêm) · Chấm khả năng quét AR và AR target (trên `dev`, chưa release, kế hoạch `docs/plans/active/personalization-ar-scannability.md`)
 
 - **Bật tắt:** chỉ chạy khi bật `OPERATIONS_AR_CHECK_ENABLED` và `OPERATIONS_AR_TARGET_ENABLED` (mặc định tắt), sau khi đã deploy worker Python 1.1.0. Khi tắt, mọi response giữ nguyên như cũ.
