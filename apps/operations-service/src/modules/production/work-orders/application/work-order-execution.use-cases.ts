@@ -3,6 +3,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
@@ -24,6 +25,8 @@ import {
 
 @Injectable()
 export class WorkOrderExecutionUseCases {
+  private readonly logger = new Logger(WorkOrderExecutionUseCases.name);
+
   constructor(
     @Inject(WORK_ORDER_REPOSITORY)
     private readonly workOrders: WorkOrderRepository,
@@ -77,7 +80,26 @@ export class WorkOrderExecutionUseCases {
       orderId: work.orderId,
       workOrderId,
     });
+    if (order.status === 'IN_PRODUCTION') {
+      await this.queueInProductionNotice(work.orderId);
+    }
     return { ...work, orderStatus: order.status };
+  }
+
+  /**
+   * Best effort after both commits (Work Order start, Commerce IN_PRODUCTION): a failure is logged
+   * and never fails the start; the next start of a Work Order of the order queues it again.
+   */
+  private async queueInProductionNotice(orderId: string): Promise<void> {
+    try {
+      await this.workOrders.recordOrderInProduction(orderId);
+    } catch (error: unknown) {
+      this.logger.warn(
+        `ORDER_IN_PRODUCTION notice not queued for order ${orderId}: ${
+          error instanceof Error ? error.name : 'unknown error'
+        }`,
+      );
+    }
   }
 
   async completeStep(request: CompleteWorkOrderStepRequest, jewelerId: string) {

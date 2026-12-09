@@ -3,6 +3,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type {
   EnqueueNotificationRequest,
   NotificationRealtimeMessage,
+  NotificationType,
 } from '@app/contracts';
 import { Prisma } from '../../../../generated/prisma/client';
 import type { PrismaService } from '../../../persistence/prisma/prisma.service';
@@ -18,6 +19,7 @@ import { clampRetentionDays } from './application/notification-retention.port';
 import { ProcessNotificationDeliveryUseCase } from './application/process-notification-delivery.use-case';
 import { PurgeExpiredNotificationsUseCase } from './application/purge-expired-notifications.use-case';
 import { SweepPendingNotificationsUseCase } from './application/sweep-pending-notifications.use-case';
+import { isEmailDelivered } from './domain/notification-inbox-policy';
 import { renderNotification } from './domain/notification-templates';
 import { PrismaNotificationRepository } from './infrastructure/prisma-notification.repository';
 
@@ -748,5 +750,119 @@ describe('notification inbox (phase 1)', () => {
     expect(clampRetentionDays(5)).toBe(30);
     expect(clampRetentionDays(1000)).toBe(730);
     expect(clampRetentionDays(Number.NaN)).toBe(180);
+  });
+});
+
+describe('phase 5 inbox-only event types (decision N4)', () => {
+  const INBOX_ONLY: readonly NotificationType[] = [
+    'PAYMENT_SUCCEEDED',
+    'ORDER_PAYMENT_EXPIRED',
+    'ORDER_CANCELLED',
+    'ORDER_CANCELLATION_APPROVED',
+    'ORDER_CANCELLATION_REJECTED',
+    'REFUND_PAID',
+    'DESIGN_APPROVED',
+    'DESIGN_CHANGES_REQUESTED',
+    'FINAL_QUOTE_READY',
+    'ORDER_IN_PRODUCTION',
+    'WORK_ORDER_ASSIGNED',
+    'QC_REWORK_REQUIRED',
+  ];
+  const VARIABLES = {
+    orderCode: 'MEM-001',
+    paymentLabel: 'đặt cọc',
+    workOrderNo: 'WO-1',
+    actionPath: '/orders/abc',
+  };
+
+  it('never creates an EMAIL delivery for the new types and keeps existing types emailed', () => {
+    for (const type of INBOX_ONLY) {
+      expect(isEmailDelivered(type)).toBe(false);
+      const rendered = renderNotification(
+        type,
+        VARIABLES,
+        'https://memora.test',
+      );
+      expect(rendered.subject).toMatch(/^MEMORA - /);
+      expect(rendered.body).not.toContain('undefined');
+    }
+    expect(isEmailDelivered('DELIVERY_REBOOK')).toBe(true);
+    expect(isEmailDelivered('CLAIM_SLA_OVERDUE')).toBe(true);
+  });
+
+  it('stores an inbox item without EMAIL delivery, ignores a sent email and dedupes retries', async () => {
+    const t = setup();
+    const request = customerRequest({
+      dedupeKey: 'PAYMENT_SUCCEEDED:' + randomUUID(),
+      notificationType: 'PAYMENT_SUCCEEDED',
+      recipientEmail: 'alice@example.com',
+      variables: {
+        orderCode: 'MEM-001',
+        paymentLabel: 'đặt cọc',
+        actionPath: '/orders/abc',
+      },
+    });
+    const first = await t.enqueue.execute(request);
+    expect(first).toEqual({
+      notificationId: ANY_STRING,
+      status: 'SKIPPED',
+      created: true,
+    });
+    expect(t.db.deliveries).toHaveLength(0);
+    expect(t.queued).toHaveLength(0);
+    expect(t.db.notifications[0]).toMatchObject({
+      recipient_email: null,
+      inbox_visible: true,
+      notification_type: 'PAYMENT_SUCCEEDED',
+    });
+    expect(t.published.map((m) => m.type)).toEqual(['notification.created']);
+
+    // Retry with the same event id (with or without the email): the same notification.
+    await expect(
+      t.enqueue.execute({ ...request, recipientEmail: undefined }),
+    ).resolves.toEqual({
+      notificationId: first.notificationId,
+      status: 'SKIPPED',
+      created: false,
+    });
+    expect(t.db.notifications).toHaveLength(1);
+
+    const list = await t.inbox.list(ALICE, {
+      page: 0,
+      limit: 20,
+      unreadOnly: false,
+    });
+    expect(list.items.map((i) => i.notificationType)).toEqual([
+      'PAYMENT_SUCCEEDED',
+    ]);
+  });
+
+  it('delivers staff notices to the user id and rejects an inbox-only event without account recipient', async () => {
+    const t = setup();
+    await t.enqueue.execute({
+      dedupeKey: 'WORK_ORDER_ASSIGNED:' + randomUUID(),
+      notificationType: 'WORK_ORDER_ASSIGNED',
+      recipientUserId: BOB.userId,
+      referenceType: 'WORK_ORDER',
+      referenceId: randomUUID(),
+      variables: { workOrderNo: 'WO-1' },
+    });
+    const list = await t.inbox.list(BOB, {
+      page: 0,
+      limit: 20,
+      unreadOnly: false,
+    });
+    expect(list.items).toHaveLength(1);
+    expect(t.db.deliveries).toHaveLength(0);
+
+    await expect(
+      t.enqueue.execute({
+        dedupeKey: 'ORDER_CANCELLED:' + randomUUID(),
+        notificationType: 'ORDER_CANCELLED',
+        recipientEmail: 'guest@example.com',
+        variables: { orderCode: 'MEM-1', actionPath: '/orders/abc' },
+      }),
+    ).rejects.toThrow('NOTIFICATION_MISSING_RECIPIENT');
+    expect(t.db.notifications).toHaveLength(1);
   });
 });

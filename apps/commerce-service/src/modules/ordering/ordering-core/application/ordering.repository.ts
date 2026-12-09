@@ -438,9 +438,12 @@ export interface OrderingRepository {
       }
     | undefined
   >;
-  applyRingItemReviewTransition(
-    input: RingItemReviewTransitionInput,
-  ): Promise<{ ringItemVersionId: string; status: string }>;
+  applyRingItemReviewTransition(input: RingItemReviewTransitionInput): Promise<{
+    ringItemVersionId: string;
+    status: string;
+    /** submitted_at of the reviewed submission (identifies the review round). */
+    submittedAt?: Date;
+  }>;
   updateCurrentRingItemVersion(
     versionId: string,
     data: {

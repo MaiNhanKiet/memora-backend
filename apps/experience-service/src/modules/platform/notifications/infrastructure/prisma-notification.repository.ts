@@ -308,7 +308,7 @@ export class PrismaNotificationRepository
           event_id: input.eventId,
           dedupe_key: input.eventId,
           notification_type: input.notificationType,
-          recipient_email: input.recipientEmail,
+          recipient_email: input.recipientEmail ?? null,
           recipient_user_id: input.recipientUserId ?? null,
           recipient_customer_identity_id:
             input.recipientCustomerIdentityId ?? null,
@@ -319,15 +319,17 @@ export class PrismaNotificationRepository
           inbox_visible: input.inboxVisible,
           data_json: navigationJson(input.data),
           created_at: input.createdAt,
-          notification_deliveries: {
-            create: {
-              channel: EMAIL,
-              status: PENDING,
-              scheduled_at: input.scheduledAt,
-              created_at: input.createdAt,
-              updated_at: input.createdAt,
+          ...(input.withEmailDelivery && {
+            notification_deliveries: {
+              create: {
+                channel: EMAIL,
+                status: PENDING,
+                scheduled_at: input.scheduledAt,
+                created_at: input.createdAt,
+                updated_at: input.createdAt,
+              },
             },
-          },
+          }),
         },
         include: WITH_EMAIL_DELIVERY,
       });

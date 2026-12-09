@@ -32,6 +32,7 @@ import type {
 import { PRODUCTION_INCIDENT_TYPES } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { queueProductionNotice } from '../../../fulfillment/shared/production-notices/production-notice-events';
 import {
   matchesIncidentReport,
   matchesIncidentResolution,
@@ -1432,7 +1433,25 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         where: { id: work.id },
         data: { status: 'ASSIGNED' },
       });
+      // Inbox notice to the newly assigned jeweler, committed with the assignment (phase 5).
+      await queueProductionNotice(tx, {
+        type: 'WORK_ORDER_ASSIGNED',
+        orderId: work.order_id,
+        dedupeKey: `WORK_ORDER_ASSIGNED:${placed.id}`,
+        jewelerUserId: jewelerId,
+        workOrderId: work.id,
+        workOrderNo: work.work_order_no,
+      });
       return this.assignment(placed.id, placed.assigned_at);
+    });
+  }
+
+  /** After Commerce moved the order to IN_PRODUCTION: one customer notice per order. */
+  async recordOrderInProduction(orderId: string): Promise<void> {
+    await queueProductionNotice(this.prisma, {
+      type: 'ORDER_IN_PRODUCTION',
+      orderId,
+      dedupeKey: `ORDER_IN_PRODUCTION:${orderId}`,
     });
   }
 

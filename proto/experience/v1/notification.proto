@@ -116,6 +116,8 @@ message EnqueueNotificationRequest {
   string dedupe_key = 1;
   // One of the stable notification type codes (see libs/contracts notification.grpc.ts).
   string notification_type = 2;
+  // Required for types with an EMAIL delivery; ignored by inbox-only types, which need
+  // recipient_user_id or recipient_customer_identity_id.
   string recipient_email = 3;
   string recipient_user_id = 4;
   string recipient_customer_identity_id = 5;
@@ -129,7 +131,7 @@ message EnqueueNotificationRequest {
 
 message EnqueueNotificationResponse {
   string notification_id = 1;
-  // Status of the EMAIL delivery: PENDING, SENT, FAILED or SKIPPED.
+  // Status of the EMAIL delivery: PENDING, SENT, FAILED or SKIPPED (SKIPPED for inbox-only types).
   string status = 2;
   // False when a row with the same dedupe_key already existed.
   bool created = 3;

@@ -142,12 +142,35 @@ Còn mở (xác định khi làm phase 5, không cần user chốt nếu map đ�
 - [ ] Theo dõi: log có `notificationId`, số outbox tồn, số delivery FAILED.
 
 ### Phase 5 — Nguồn sự kiện mới (theo mục 9.4)
-- [ ] Thêm mã loại + template + chỗ phát ở service sở hữu (Commerce/Operations) qua `EnqueueNotification`, mỗi sự kiện một `event_id` ổn định.
+- [x] Thêm mã loại + template + chỗ phát ở service sở hữu (Commerce/Operations) qua `EnqueueNotification`, mỗi sự kiện một `event_id` ổn định.
+
+12 mã mới, **chỉ hộp thư** (không tạo delivery EMAIL): `isEmailDelivered()` trong `domain/notification-inbox-policy.ts`, dùng ở `EnqueueNotification` khi ghi delivery. Mã chỉ-hộp-thư không cần `recipient_email` (bỏ qua nếu gửi), bắt buộc có `recipient_user_id` hoặc `recipient_customer_identity_id`, thiếu thì `INVALID_ARGUMENT` `NOTIFICATION_MISSING_RECIPIENT`. Response `status` = `SKIPPED`.
+
+| Mã | Service | Chuyển trạng thái (file: hàm) | Người nhận | `event_id` |
+|---|---|---|---|---|
+| `PAYMENT_SUCCEEDED` | Commerce | `infrastructure/prisma-ordering.repository.ts`: `markPaymentTransactionSucceeded` khi `applied` (mọi đường PayOS: webhook, reconcile, worker; P1, P2, P3, phí giao lại, phí dịch vụ) | chủ đơn (`orders.owner_customer_identity_id`); phí dịch vụ: chủ claim (Operations `GetClaimExecutionContext`) | `PAYMENT_SUCCEEDED:<paymentTransactionId>` |
+| `ORDER_PAYMENT_EXPIRED` | Commerce | `application/order-payment-actions.use-cases.ts`: `processDeposit` khi `settleDeposit` trả `EXPIRED` (AWAITING_P1 → EXPIRED_UNPAID do claim này ghi) | chủ đơn | `ORDER_PAYMENT_EXPIRED:<orderId>` |
+| `ORDER_CANCELLED` | Commerce | `application/order-lifecycle.use-cases.ts`: `CancelOrderUseCase.execute` (khách tự huỷ), `UpdateOrderStatusUseCase.execute` (→ CANCELLED) | chủ đơn | `ORDER_CANCELLED:<orderId>` |
+| `ORDER_CANCELLATION_APPROVED` | Commerce | `application/order-cancellation.use-cases.ts`: `applyDecision` / `resume` khi yêu cầu `CANCELLED` hoặc `REFUND_PENDING` (gồm `cancelUnclaimed`) | chủ đơn | `ORDER_CANCELLATION_APPROVED:<requestId>` |
+| `ORDER_CANCELLATION_REJECTED` | Commerce | như trên, yêu cầu `REJECTED` | chủ đơn | `ORDER_CANCELLATION_REJECTED:<requestId>` |
+| `REFUND_PAID` | Commerce | `application/refund-payout.use-cases.ts`: sau `repository.apply` (create, refresh, reconcile) khi refund `SUCCEEDED`; `application/claim-finance.use-cases.ts`: `confirm` | chủ đơn, hoặc chủ claim nếu là hoàn tiền claim | `REFUND_PAID:<refundTransactionId>` |
+| `DESIGN_APPROVED` | Commerce | `application/apply-ring-item-review-transition.use-case.ts`: `execute`, version → `MANAGER_APPROVED` | chủ đơn | `DESIGN_APPROVED:<ringItemVersionId>:<submitted_at ms>` |
+| `DESIGN_CHANGES_REQUESTED` | Commerce | như trên, → `CHANGES_REQUESTED` | chủ đơn | `DESIGN_CHANGES_REQUESTED:<ringItemVersionId>:<submitted_at ms>` |
+| `FINAL_QUOTE_READY` | Commerce | `application/final-quote.use-cases.ts`: `PublishFinalQuoteUseCase.execute` (DRAFT → ISSUED, đơn AWAITING_FINAL_CONFIRMATION; không phát ở luồng All-NONE tự xác nhận) | chủ đơn | `FINAL_QUOTE_READY:<quoteId>` |
+| `ORDER_IN_PRODUCTION` | Operations | `production/work-orders/application/work-order-execution.use-cases.ts`: `start` khi Commerce trả `IN_PRODUCTION` → outbox `fulfillment_events` | chủ đơn (`ownerIdentityId` từ Commerce `GetPickupOrderContext`) | `ORDER_IN_PRODUCTION:<orderId>` |
+| `WORK_ORDER_ASSIGNED` | Operations | `production/work-orders/infrastructure/prisma-work-order.repository.ts`: `assign` (assignment mới, cùng transaction) → outbox | thợ được giao (`work_order_assignments.jeweler_user_id`) | `WORK_ORDER_ASSIGNED:<assignmentId>` |
+| `QC_REWORK_REQUIRED` | Operations | `production/final-qc/infrastructure/prisma-final-qc.repository.ts`: `applyDisposition` nhánh REWORK (cùng transaction) → outbox | thợ có assignment ACTIVE của Work Order bị QC FAIL; không có thì không phát | `QC_REWORK_REQUIRED:<qcResultId>` |
+
+Cách phát:
+- Commerce không có outbox: gọi `ExperienceCustomerNotifier` sau commit, không chờ (`void`), không bao giờ throw; lỗi chỉ log `warn`, không retry (replay cùng chuyển trạng thái gửi lại cùng `event_id`). Kết nối mới `EXPERIENCE_GRPC_URL` + `EXPERIENCE_INTERNAL_GRPC_SECRET` (tuỳ chọn; thiếu thì bỏ qua sự kiện).
+- Operations dùng outbox sẵn có `fulfillment.fulfillment_events` (ghi cùng transaction với phân công/REWORK; `ORDER_IN_PRODUCTION` ghi ngay sau khi Commerce trả `IN_PRODUCTION`, lỗi chỉ log), `PickupNotificationWorker` gửi và retry.
+- Không phát: thanh toán thất bại (không có chuyển trạng thái: webhook mã khác `00` không ghi DB); link thanh toán P1/P2/P3 hết hạn (không có gì ghi `EXPIRED`); phí giao lại/phí dịch vụ hết hạn (chỉ đóng lười khi tạo link mới); QC FAIL chưa có quyết định, QC claim FAIL, REWORK từ ngoại lệ bàn giao; mọi thông báo cho Manager (N3).
 
 ## 11. Config / env / hạ tầng
 
 - Gateway: `QUEUE_REDIS_*` (trùng với plan audit log — chỉ thêm một lần).
 - Experience: `FIREBASE_SERVICE_ACCOUNT_FILE` (đường dẫn secret), cờ `PUSH_ENABLED` (mặc định false).
+- Commerce (phase 5): `EXPERIENCE_GRPC_URL` + `EXPERIENCE_INTERNAL_GRPC_SECRET` (tuỳ chọn, phải đi cùng nhau; thiếu thì Commerce bỏ qua sự kiện thông báo).
 - Queue Redis đã `appendonly` + `noeviction`: dùng cho BullMQ và Pub/Sub.
 - Không đổi Cloudflare; heartbeat 25 giây.
 
@@ -162,3 +185,4 @@ Còn mở (xác định khi làm phase 5, không cần user chốt nếu map đ�
 |---|---|---|---|
 | 10/12/2026 | Phase 1 + 2 (worktree `wt/ntf`, nhánh `feat/platform-notification-inbox`) | Migration `20261210160000_platform_notification_inbox` (sửa `notifications`: `event_id`, `data_json`, `deleted_at`, `inbox_visible`, index hộp thư/unread/retention; thêm `notification_deliveries`, `push_devices`, `notification_outbox`; backfill dòng cũ). `EnqueueNotification` ghi 1 thông báo + delivery EMAIL (template, queue, retry, sweeper giữ nguyên; job id = delivery id). RPC mới `GetOwnNotification`, `CountOwnUnreadNotifications`, `MarkOwnNotificationUnread`, `DeleteOwnNotification`; list thêm `cursor`/`status`/`next_cursor`. Gateway bỏ `DELIVERY_ACCEPT`, mở cho mọi user đã đăng nhập (chủ sở hữu, người khác 404); giữ `POST read-all` và `page` (deprecated) một bản. SSE `GET /notifications/stream` + Redis Pub/Sub `memora:notifications:v1` (publish trực tiếp sau khi ghi, sau port). Retention 180 ngày qua port, worker hằng ngày. | `npm run verify -- --build`: 8/8 PASS, boot 370 operations (dev 364). Jest 20 test mới (fake Prisma in-memory, fake Redis) PASS, user chốt giữ lại trong repo. Chưa chạy: migration trên DB thật, Redis thật (rớt/nối lại), qua Cloudflare Tunnel, FE fetch-SSE. |
 | 10/12/2026 | Merge sau audit/cấu hình | Thêm khoá `NOTIFICATION_RETENTION_DAYS` (30–730, mặc định 180, nhóm `NOTIFICATION`) vào registry và seed trong migration `20261210160000`; retention đọc qua `SystemConfigurationValueReader` của Experience (không có dòng hợp lệ → mặc định). | `npm run verify -- --build` 8/8 PASS, jest 532, boot 371 operations |
+| 10/12/2026 | Phase 5 (worktree `wt/ntfevt`, nhánh `feat/platform-notification-events`) | 12 mã chỉ-hộp-thư + template tiếng Việt (bảng ở phase 5). Experience: `isEmailDelivered()`, `recipient_email` tuỳ chọn cho mã chỉ-hộp-thư, thiếu người nhận có tài khoản → `NOTIFICATION_MISSING_RECIPIENT`. Commerce: client gRPC Experience mới (`ExperienceGrpcModule`, env `EXPERIENCE_GRPC_URL`/`EXPERIENCE_INTERNAL_GRPC_SECRET`), port `CUSTOMER_NOTIFIER`. Operations: 3 loại sự kiện mới trên outbox `fulfillment_events`. Proto chỉ đổi comment; contract `recipientEmail` thành tuỳ chọn. Không đổi Prisma schema, không endpoint mới. | `npm run verify -- --build` 8/8 PASS, jest 553 (21 test mới: Experience 3, Commerce 10, Operations 8; giữ trong repo), boot 371 operations. Chưa chạy: gọi gRPC thật Commerce/Operations → Experience, boot Commerce/Operations (DI chỉ kiểm qua typecheck/test), DB thật, chưa thêm 2 biến env vào `deploy/secrets/commerce.env.example` và `.env.example` (file env cần dev duyệt). |

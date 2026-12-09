@@ -21,7 +21,7 @@ export interface OrderPaymentActionsRepository {
   settleDeposit(
     action: OrderPaymentAction,
     lookup?: { unpaidAttemptIds: readonly string[]; nextRetryAt?: Date },
-  ): Promise<'CHECK_PAYOS' | 'AUTHORIZE' | 'DONE'>;
+  ): Promise<'CHECK_PAYOS' | 'AUTHORIZE' | 'DONE' | 'EXPIRED'>;
   finish(
     action: OrderPaymentAction,
     options?: {

@@ -18,6 +18,7 @@ import {
 } from '../domain/notification-domain.error';
 import {
   buildNavigationData,
+  isEmailDelivered,
   isInboxVisible,
 } from '../domain/notification-inbox-policy';
 import { renderNotification } from '../domain/notification-templates';
@@ -90,6 +91,7 @@ export class EnqueueNotificationUseCase {
           referenceId: input.referenceId,
           actionPath: input.variables.actionPath,
         }),
+        withEmailDelivery: isEmailDelivered(input.type),
         scheduledAt: input.scheduledAt,
         createdAt: now,
       });
@@ -114,7 +116,7 @@ export class EnqueueNotificationUseCase {
     }
     return {
       notificationId: record.id,
-      status: record.emailDelivery?.status ?? 'PENDING',
+      status: emailStatus(record),
       created: true,
     };
   }
@@ -159,19 +161,20 @@ export class EnqueueNotificationUseCase {
   private async existing(
     eventId: string,
     type: string,
-    recipientEmail: string,
+    recipientEmail: string | undefined,
   ): Promise<EnqueueNotificationResponse> {
     const found = await this.repository.findByEventId(eventId);
     if (
       found === undefined ||
       found.notificationType !== type ||
-      found.recipientEmail?.toLowerCase() !== recipientEmail.toLowerCase()
+      (found.recipientEmail ?? '').toLowerCase() !==
+        (recipientEmail ?? '').toLowerCase()
     ) {
       throw notificationErrors.conflict(NotificationReason.DEDUPE_CONFLICT);
     }
     return {
       notificationId: found.id,
-      status: found.emailDelivery?.status ?? 'PENDING',
+      status: emailStatus(found),
       created: false,
     };
   }
@@ -195,4 +198,12 @@ export class EnqueueNotificationUseCase {
       );
     }
   }
+}
+
+/** EMAIL delivery status; SKIPPED when the type is inbox-only and has no EMAIL delivery. */
+function emailStatus(record: NotificationRecord): string {
+  if (record.emailDelivery !== undefined) {
+    return record.emailDelivery.status;
+  }
+  return isEmailDelivered(record.notificationType) ? 'PENDING' : 'SKIPPED';
 }

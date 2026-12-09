@@ -252,6 +252,110 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
       'Không chia sẻ liên kết này cho người khác.',
     ],
   },
+  // Phase 5 (decision N4): inbox-only types, no EMAIL delivery (isEmailDelivered).
+  PAYMENT_SUCCEEDED: {
+    required: ['orderCode', 'paymentLabel', 'actionPath'],
+    subject: (v) =>
+      `MEMORA - Đã nhận thanh toán ${v.paymentLabel} của đơn ${v.orderCode}`,
+    lines: (v) => [
+      `Khoản thanh toán ${v.paymentLabel} của đơn ${v.orderCode} đã được ghi nhận.`,
+      'Bạn có thể xem chi tiết tại liên kết bên dưới.',
+    ],
+  },
+  ORDER_PAYMENT_EXPIRED: {
+    required: ['orderCode', 'actionPath'],
+    subject: (v) => `MEMORA - Đơn ${v.orderCode} đã hết hạn thanh toán đặt cọc`,
+    lines: (v) => [
+      `Đơn ${v.orderCode} chưa được thanh toán đặt cọc trong thời hạn nên đã hết hiệu lực.`,
+      'Bạn có thể xem chi tiết đơn tại liên kết bên dưới.',
+    ],
+  },
+  ORDER_CANCELLED: {
+    required: ['orderCode', 'actionPath'],
+    subject: (v) => `MEMORA - Đơn ${v.orderCode} đã được huỷ`,
+    lines: (v) => [
+      `Đơn ${v.orderCode} đã được huỷ.`,
+      'Bạn có thể xem chi tiết đơn tại liên kết bên dưới.',
+    ],
+  },
+  ORDER_CANCELLATION_APPROVED: {
+    required: ['orderCode', 'actionPath'],
+    subject: (v) => `MEMORA - Yêu cầu huỷ đơn ${v.orderCode} đã được duyệt`,
+    lines: (v) => [
+      `Yêu cầu huỷ đơn ${v.orderCode} đã được cửa hàng duyệt.`,
+      'Thông tin hoàn tiền (nếu có) được cập nhật trong chi tiết đơn hàng.',
+    ],
+  },
+  ORDER_CANCELLATION_REJECTED: {
+    required: ['orderCode', 'actionPath'],
+    subject: (v) =>
+      `MEMORA - Yêu cầu huỷ đơn ${v.orderCode} chưa được chấp nhận`,
+    lines: (v) => [
+      `Cửa hàng đã từ chối yêu cầu huỷ đơn ${v.orderCode}. Đơn hàng tiếp tục được xử lý.`,
+      'Bạn có thể xem lý do tại liên kết bên dưới.',
+    ],
+  },
+  REFUND_PAID: {
+    required: ['orderCode', 'actionPath'],
+    subject: (v) => `MEMORA - Đã chuyển khoản hoàn tiền của đơn ${v.orderCode}`,
+    lines: (v) => [
+      `Khoản hoàn tiền của đơn ${v.orderCode} đã được chuyển.`,
+      'Thời gian tiền về tài khoản tuỳ theo ngân hàng nhận.',
+    ],
+  },
+  DESIGN_APPROVED: {
+    required: ['orderCode', 'actionPath'],
+    subject: (v) =>
+      `MEMORA - Thiết kế nhẫn của đơn ${v.orderCode} đã được duyệt`,
+    lines: (v) => [
+      `Cửa hàng đã duyệt thiết kế nhẫn của đơn ${v.orderCode}.`,
+      'Bạn có thể theo dõi các bước tiếp theo tại liên kết bên dưới.',
+    ],
+  },
+  DESIGN_CHANGES_REQUESTED: {
+    required: ['orderCode', 'actionPath'],
+    subject: (v) =>
+      `MEMORA - Thiết kế nhẫn của đơn ${v.orderCode} cần chỉnh sửa`,
+    lines: (v) => [
+      `Cửa hàng đã xem thiết kế nhẫn của đơn ${v.orderCode} và đề nghị chỉnh sửa.`,
+      'Vui lòng xem góp ý và cập nhật thiết kế tại liên kết bên dưới.',
+    ],
+  },
+  FINAL_QUOTE_READY: {
+    required: ['orderCode', 'actionPath'],
+    subject: (v) =>
+      `MEMORA - Báo giá cuối của đơn ${v.orderCode} cần bạn xác nhận`,
+    lines: (v) => [
+      `Báo giá cuối của đơn ${v.orderCode} đã sẵn sàng.`,
+      'Vui lòng xem và xác nhận báo giá tại liên kết bên dưới.',
+    ],
+  },
+  ORDER_IN_PRODUCTION: {
+    required: ['orderCode', 'actionPath'],
+    subject: (v) => `MEMORA - Đơn ${v.orderCode} đã bắt đầu chế tác`,
+    lines: (v) => [
+      `Nhẫn của đơn ${v.orderCode} đã được chuyển sang chế tác.`,
+      'Bạn có thể theo dõi tiến độ đơn tại liên kết bên dưới.',
+    ],
+  },
+  // Staff notices: no actionPath (no agreed staff route); the client navigates by reference.
+  WORK_ORDER_ASSIGNED: {
+    required: ['workOrderNo'],
+    subject: (v) => `MEMORA - Bạn được giao lệnh sản xuất ${v.workOrderNo}`,
+    lines: (v) => [
+      `Lệnh sản xuất ${v.workOrderNo} vừa được giao cho bạn.`,
+      'Vui lòng xem chi tiết trong danh sách việc của bạn.',
+    ],
+  },
+  QC_REWORK_REQUIRED: {
+    required: ['workOrderNo'],
+    subject: (v) =>
+      `MEMORA - Lệnh ${v.workOrderNo} không đạt kiểm định, cần làm lại`,
+    lines: (v) => [
+      `Sản phẩm của lệnh sản xuất ${v.workOrderNo} không đạt kiểm định chất lượng và Quản lý đã quyết định làm lại.`,
+      'Lệnh làm lại sẽ xuất hiện trong danh sách việc khi được giao.',
+    ],
+  },
 };
 
 /** Absolute http(s) URL without whitespace or control characters. */

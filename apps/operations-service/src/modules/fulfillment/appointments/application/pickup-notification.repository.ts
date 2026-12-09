@@ -36,6 +36,10 @@ export const PICKUP_EMAIL_TYPES = [
   'PICKUP_REVIEW_30',
   'UNCLAIMED_EXTENSION_REMINDER',
   'UNCLAIMED_EXTENSION_REVIEW',
+  // Phase 5 production inbox notices (queueProductionNotice): customer, assigned jeweler.
+  'ORDER_IN_PRODUCTION',
+  'WORK_ORDER_ASSIGNED',
+  'QC_REWORK_REQUIRED',
 ] as const;
 export type PickupEmailEventType = (typeof PICKUP_EMAIL_TYPES)[number];
 
@@ -65,6 +69,10 @@ export interface PickupEmailEvent {
   readonly waitingDays?: number;
   /** DELIVERY_UNBOOKED_SUMMARY: orders flagged by the first-run backfill (B11). */
   readonly orderCount?: number;
+  /** WORK_ORDER_ASSIGNED / QC_REWORK_REQUIRED: recipient and Work Order. */
+  readonly jewelerUserId?: string;
+  readonly workOrderId?: string;
+  readonly workOrderNo?: string;
 }
 
 export interface PickupNotificationRepository {

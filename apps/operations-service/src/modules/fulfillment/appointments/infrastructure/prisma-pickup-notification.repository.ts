@@ -41,7 +41,9 @@ export class PrismaPickupNotificationRepository implements PickupNotificationRep
         e.dedupe_key AS "dedupeKey", e.payload_json->>'tripId' AS "tripId",
         e.payload_json->>'stopId' AS "stopId", e.created_at AS "createdAt", e.payload_json->>'recoveryId' AS "recoveryId", e.payload_json->>'finalConfirmationId' AS "finalConfirmationId", (e.payload_json->>'delayMinutes')::int AS "delayMinutes", e.payload_json->>'shipperUserId' AS "shipperUserId", e.payload_json->>'tripDate' AS "tripDate", (e.payload_json->>'noticeAttempt')::int AS "noticeAttempt",
         e.payload_json->>'notice' AS "notice", e.payload_json->>'deliveryDate' AS "deliveryDate",
-        (e.payload_json->>'waitingDays')::int AS "waitingDays", (e.payload_json->>'orderCount')::int AS "orderCount"
+        (e.payload_json->>'waitingDays')::int AS "waitingDays", (e.payload_json->>'orderCount')::int AS "orderCount",
+        e.payload_json->>'jewelerUserId' AS "jewelerUserId", e.payload_json->>'workOrderId' AS "workOrderId",
+        e.payload_json->>'workOrderNo' AS "workOrderNo"
     `;
   }
 

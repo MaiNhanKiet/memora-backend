@@ -35,7 +35,7 @@ export interface NewNotification {
   /** Caller dedupe key; also written to the legacy dedupe_key column. */
   readonly eventId: string;
   readonly notificationType: string;
-  readonly recipientEmail: string;
+  readonly recipientEmail: string | undefined;
   readonly recipientUserId: string | undefined;
   readonly recipientCustomerIdentityId: string | undefined;
   readonly referenceType: string | undefined;
@@ -44,6 +44,8 @@ export interface NewNotification {
   readonly body: string;
   readonly inboxVisible: boolean;
   readonly data: NotificationNavigationData;
+  /** False for inbox-only types (isEmailDelivered): no EMAIL delivery row is written. */
+  readonly withEmailDelivery: boolean;
   /** Due time of the EMAIL delivery. */
   readonly scheduledAt: Date;
   readonly createdAt: Date;
@@ -75,7 +77,7 @@ export class NotificationDuplicateError extends Error {
 
 export interface NotificationRepository {
   /**
-   * One transaction: the notification plus its EMAIL delivery (PENDING).
+   * One transaction: the notification plus its EMAIL delivery (PENDING) when withEmailDelivery.
    * Throws NotificationDuplicateError when the event id exists.
    */
   insert(input: NewNotification): Promise<NotificationRecord>;
