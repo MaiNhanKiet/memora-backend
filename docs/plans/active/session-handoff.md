@@ -53,6 +53,7 @@ Danh sách đầy đủ ở [remaining-work-roadmap.md](remaining-work-roadmap.m
 7. **Đăng nhập Google trên Mobile bằng scheme riêng** (`docs/plans/active/mobile-google-redirect-uri.md`): đã release `main@8891509`; server đã có `MOBILE_REDIRECT_URIS=exp://*,memora://auth`. Đã kiểm trên production: R50 trả 201, 400 `NOT_ALLOWED` và 400 `REQUIRED` đúng trường hợp; `authorizationUrl` chuyển sang Google. Còn chờ Mobile thử đủ vòng trên máy thật (Expo Go lúc dev, APK cài thẳng khi phát hành).
 8. **Bản rà FE `7054628`** (`docs/plans/active/fe-review-open-7054628.md`): 10 mục đã release `main@84235d6`. Có thay đổi phá vỡ: `expectedActiveRouteId` khi thay tuyến, kỹ năng thợ chỉ tạo mới khi không gửi `expectedUpdatedAt`, `revision` tính cả đá. Cần thử mã `101` của PayOS trên sandbox.
 9. **Chấm AR và AR target** (`docs/plans/active/personalization-ar-scannability.md`): đã merge `dev`, chưa release. Migration Operations `20261209130000_placement_ar_check` đã chạy trên server. Thứ tự bật: phía Python deploy worker 1.1.0, release BE, rồi bật `OPERATIONS_AR_CHECK_ENABLED` và `OPERATIONS_AR_TARGET_ENABLED` trong `operations.env`. G4 (luật cắt vân tay) chờ nhóm duyệt.
+10. **`BE_HANDOFF_LATEST`** (FE, 09/12): IAM-01 (`accountType` cho `GET /admin/users`) và sửa MF02-Q3 (R56 tra đá theo nhẫn và slot) đã merge `dev`, chưa release.
 
 ## 4. Quyết định đã chốt (chưa nằm hết trong code hoặc khác tài liệu cũ)
 

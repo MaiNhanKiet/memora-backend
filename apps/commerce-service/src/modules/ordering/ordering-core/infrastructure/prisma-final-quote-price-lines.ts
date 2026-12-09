@@ -22,7 +22,7 @@ export type FinalQuoteLine =
     line_amount: Prisma.Decimal;
   };
 
-interface RingForQuote {
+export interface RingForQuote {
   readonly id: string;
   readonly version: {
     readonly templateVariantId: string;
@@ -44,7 +44,7 @@ interface RingForQuote {
   } | null;
 }
 
-type ExpectedLine = {
+export type ExpectedLine = {
   ringItemId: string;
   componentType: string;
   unitAmount: Prisma.Decimal;
@@ -226,16 +226,28 @@ export async function previewFinalQuoteCatalogLines(
   at: Date,
 ): Promise<FinalQuotePreviewCatalogLine[]> {
   const expected = await collectExpectedCatalogLines(tx, rings, at);
-  const stoneBySlot = new Map<
+  return toPreviewCatalogLines(expected, rings);
+}
+
+/** Pure part of the preview: attaches the stone shown on each GEMSTONE line. */
+export function toPreviewCatalogLines(
+  expected: readonly ExpectedLine[],
+  rings: readonly RingForQuote[],
+): FinalQuotePreviewCatalogLine[] {
+  // Keyed by ring item AND slot: two rings of one template share slot ids but may hold
+  // different stones, so a slot-only key would show one ring's stone on the other's line.
+  const stoneByRingSlot = new Map<
     string,
     NonNullable<RingForQuote['version']>['gemstones'][number]
   >();
   for (const ring of rings)
     for (const stone of ring.version?.gemstones ?? [])
-      stoneBySlot.set(stone.gemstone_slot_id, stone);
+      stoneByRingSlot.set(ringSlotKey(ring.id, stone.gemstone_slot_id), stone);
   return expected.map((line) => {
     const stone = line.slot
-      ? stoneBySlot.get(line.slot.gemstoneSlotId)
+      ? stoneByRingSlot.get(
+          ringSlotKey(line.ringItemId, line.slot.gemstoneSlotId),
+        )
       : undefined;
     return {
       ringItemId: line.ringItemId,
@@ -264,6 +276,10 @@ export async function previewFinalQuoteCatalogLines(
         : {}),
     };
   });
+}
+
+function ringSlotKey(ringItemId: string, gemstoneSlotId: string): string {
+  return `${ringItemId}:${gemstoneSlotId}`;
 }
 
 export async function verifyFinalQuoteCatalogLines(

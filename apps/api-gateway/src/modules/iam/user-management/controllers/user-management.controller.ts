@@ -67,6 +67,9 @@ export class UserManagementController {
       pagination: toGrpcPagination(query),
       ...(query.status === undefined ? {} : { status: query.status }),
       ...(query.q === undefined ? {} : { query: query.q }),
+      ...(query.accountType === undefined
+        ? {}
+        : { accountType: query.accountType }),
     });
     return toPaginatedSuccessResponse({
       data: result.users.map(toAdminUserResponse),

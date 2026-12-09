@@ -7,11 +7,48 @@ export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
+export type UserAccountType = 'STAFF' | 'FORMER_STAFF' | 'CUSTOMER';
+
+const CUSTOMER_ROLE_CODE = 'CUSTOMER';
+/** Any assignment of a role other than CUSTOMER (system or custom staff roles). */
+const STAFF_ROLE: Prisma.UserRoleWhereInput = {
+  role: { code: { not: CUSTOMER_ROLE_CODE } },
+};
+
+/** Account type from all assignments (active and revoked) of one user. */
+export function userAccountTypeOf(
+  assignments: readonly { revokedAt: Date | null; role: { code: string } }[],
+): UserAccountType {
+  const staff = assignments.filter((a) => a.role.code !== CUSTOMER_ROLE_CODE);
+  if (staff.some((a) => a.revokedAt === null)) return 'STAFF';
+  return staff.length > 0 ? 'FORMER_STAFF' : 'CUSTOMER';
+}
+
+function accountTypeWhere(accountType: UserAccountType): Prisma.UserWhereInput {
+  switch (accountType) {
+    case 'STAFF':
+      return { userRoles: { some: { ...STAFF_ROLE, revokedAt: null } } };
+    case 'FORMER_STAFF':
+      return {
+        AND: [
+          { userRoles: { none: { ...STAFF_ROLE, revokedAt: null } } },
+          { userRoles: { some: { ...STAFF_ROLE, revokedAt: { not: null } } } },
+        ],
+      };
+    case 'CUSTOMER':
+      return { userRoles: { none: STAFF_ROLE } };
+  }
+}
+
 export function buildUserListWhere(input: {
   status?: string;
   query?: string;
+  accountType?: UserAccountType;
 }): Prisma.UserWhereInput {
   const where: Prisma.UserWhereInput = {};
+  if (input.accountType !== undefined) {
+    where.AND = [accountTypeWhere(input.accountType)];
+  }
   if (input.status !== undefined) {
     where.status = input.status;
   }
@@ -24,6 +61,10 @@ export function buildUserListWhere(input: {
   }
   return where;
 }
+
+export type UserWithRoleAssignments = User & {
+  userRoles: { revokedAt: Date | null; role: { code: string } }[];
+};
 
 @Injectable()
 export class UserRepository {
@@ -50,9 +91,10 @@ export class UserRepository {
   async findManyPaginated(input: {
     status?: string;
     query?: string;
+    accountType?: UserAccountType;
     skip: number;
     take: number;
-  }): Promise<{ rows: User[]; total: number }> {
+  }): Promise<{ rows: UserWithRoleAssignments[]; total: number }> {
     const where = buildUserListWhere(input);
     const [rows, total] = await Promise.all([
       this.prisma.user.findMany({
@@ -60,6 +102,11 @@ export class UserRepository {
         skip: input.skip,
         take: input.take,
         orderBy: { createdAt: 'desc' },
+        include: {
+          userRoles: {
+            select: { revokedAt: true, role: { select: { code: true } } },
+          },
+        },
       }),
       this.prisma.user.count({ where }),
     ]);
