@@ -876,6 +876,12 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
   - `PATCH /admin/operational-settings/:key` (quyền mới `SYSTEM_SETTINGS_MANAGE`, chỉ ADMIN): `{ requestId, value, expectedUpdatedAt }`. Lỗi: 400 `OPERATIONAL_SETTING_INVALID_VALUE` (tỷ lệ ngoài 0.5–1.0 hoặc quá 2 chữ số thập phân; phí không nguyên hoặc ngoài 0–500000), 409 `OPERATIONAL_SETTING_CONFLICT` (sai `expectedUpdatedAt`), 409 khi dùng lại `requestId` với dữ liệu khác.
   - Tỷ lệ mới áp cho lượt đặt sau khi đổi; lịch đã xác nhận không bị gỡ. Phí được chốt vào từng lần giao lại lúc mở. Commerce nhận mọi phí giao lại là số nguyên dương.
 - **Cần làm trên server trước khi release:** migration Operations `20261209150000_operational_settings` và migration IAM `20261209150000_iam_rbac_v1_5_system_settings` (cấp quyền cho ADMIN).
+- **C2, huỷ đơn FP/SW trước Production Lock (Đợt C, WP9):** đơn có nhẫn FP/SW (cả đơn có NONE lẫn FP/SW) đã trả P1 và chưa có Lock: khách gửi yêu cầu huỷ qua route hiện có (kể cả khi đã từ chối ký consent), Manager duyệt qua `POST /admin/orders/:orderId/cancel-requests/:requestId/decision`. Luôn huỷ cả đơn.
+  - Khấu trừ mặc định 0đ; nhập chi phí khác 0 thì bắt buộc minh chứng, tối đa bằng số đã thu (vượt thì `409 CANCELLATION_COST_EXCEEDS_COLLECTED`). Phần còn lại thành khoản hoàn chờ quyết toán như luồng sau Lock.
+  - Mã 409 mới khi gửi yêu cầu: `CANCELLATION_P1_NOT_PAID` (chưa trả P1, dùng đường tự huỷ), `CANCELLATION_PRODUCTION_LOCKED` (đã có Lock), `CANCELLATION_NOT_ALLOWED` (trạng thái khác). Nếu Lock được tạo trước lúc Manager duyệt, yêu cầu quay về `REQUESTED` và trả 409.
+  - Sau khi duyệt: nhả đá; Operations chặn tạo Lock, capture và upload mới; ảnh vân tay, âm thanh gốc và các file dẫn xuất bị xoá sau 30 ngày (job mỗi giờ, giữ audit). `CreateProductionLock` trả `ORDER_CANCELLATION_STARTED`.
+  - Mô tả Swagger của `preP1Acknowledgement.p1NonrefundAcknowledged` đổi thành: huỷ trước khi khoá sản xuất cần Manager duyệt, hoàn P1 sau khi trừ chi phí thực tế (nếu có). Muốn FE gửi `noticeVersion` mới thì phải publish phiên bản policy mới trong Operations.
+  - Cần migration Operations `20261209170000_order_source_purges` trước khi release.
 
 ### Thay đổi hợp đồng ngày 09/12 (khuya) · Final QC cho nhẫn FP/SW (release `main@42c96a3`, kế hoạch `docs/plans/active/final-qc-fp-sw.md`)
 
