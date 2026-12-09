@@ -284,6 +284,8 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
         }
         return { id: existing.id, completedAt: existing.completed_at };
       }
+      // An open ring exception (dispatch or pickup) blocks the handover.
+      await requireHandoverUnblocked(tx, session.orderId);
       await this.assertCurrentAppointment(tx, session);
       if (
         current.status !== 'VERIFIED' ||

@@ -21,6 +21,10 @@ import { PickupHandoverGrpcController } from './presentation/pickup-handover.grp
 import { PickupProofModule } from './pickup-proof.module';
 import { MaintenanceModule } from '../../after-sales/maintenance/maintenance.module';
 import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.controller';
+import { ObjectStorageModule } from '../../shared/object-storage/object-storage.module';
+import { PICKUP_EXCEPTION_REPOSITORY } from './application/pickup-exception.repository';
+import { PickupExceptionUseCases } from './application/pickup-exception.use-cases';
+import { PrismaPickupExceptionRepository } from './infrastructure/prisma-pickup-exception.repository';
 
 @Module({
   imports: [
@@ -31,6 +35,7 @@ import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.
     DeliveryModule,
     PickupProofModule,
     MaintenanceModule,
+    ObjectStorageModule,
   ],
   controllers: [HandoverProofGrpcController, PickupHandoverGrpcController],
   providers: [
@@ -50,6 +55,11 @@ import { HandoverProofGrpcController } from './presentation/handover-proof.grpc.
     {
       provide: PICKUP_HANDOVER_REPOSITORY,
       useClass: PrismaPickupHandoverRepository,
+    },
+    PickupExceptionUseCases,
+    {
+      provide: PICKUP_EXCEPTION_REPOSITORY,
+      useClass: PrismaPickupExceptionRepository,
     },
   ],
   exports: [PickupProofModule, ClaimHandbackUseCases],

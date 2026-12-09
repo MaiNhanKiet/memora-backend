@@ -905,28 +905,32 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
         throw new ConflictException(
           'The handover exception has already been decided',
         );
-      const [receipt, delivery] = await Promise.all([
-        tx.fulfillment_events.findFirst({
-          where: {
-            delivery_id: recovery.deliveryId,
-            event_type: 'STORE_RETURN_RECEIVE',
-            payload_json: { path: ['tripId'], equals: recovery.tripId },
-          },
-          select: { id: true },
-        }),
-        tx.deliveries.findUnique({
-          where: { id: recovery.deliveryId },
-          select: { status: true, handover_record_id: true },
-        }),
-      ]);
-      if (
-        !receipt ||
-        delivery?.status !== 'RETURNED_TO_STORE' ||
-        delivery.handover_record_id
-      )
-        throw new ConflictException(
-          'Store must receive and inspect the package before a recovery decision',
-        );
+      // A dispatch recovery waits for the package to come back to the Store;
+      // a pickup recovery was found at the Store counter and never left it.
+      if (recovery.source === 'DISPATCH') {
+        const [receipt, delivery] = await Promise.all([
+          tx.fulfillment_events.findFirst({
+            where: {
+              delivery_id: recovery.deliveryId,
+              event_type: 'STORE_RETURN_RECEIVE',
+              payload_json: { path: ['tripId'], equals: recovery.tripId },
+            },
+            select: { id: true },
+          }),
+          tx.deliveries.findUnique({
+            where: { id: recovery.deliveryId },
+            select: { status: true, handover_record_id: true },
+          }),
+        ]);
+        if (
+          !receipt ||
+          delivery?.status !== 'RETURNED_TO_STORE' ||
+          delivery.handover_record_id
+        )
+          throw new ConflictException(
+            'Store must receive and inspect the package before a recovery decision',
+          );
+      }
       const target: FinalQcTarget = {
         orderId,
         finalConfirmationId: recovery.finalConfirmationId,
@@ -1014,7 +1018,8 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
       await tx.fulfillment_events.create({
         data: {
           order_id: orderId,
-          delivery_id: recovery.deliveryId,
+          delivery_id:
+            recovery.source === 'DISPATCH' ? recovery.deliveryId : null,
           event_type: 'HANDOVER_RECOVERY_DECIDED',
           dedupe_key: key,
           processed_at: now,

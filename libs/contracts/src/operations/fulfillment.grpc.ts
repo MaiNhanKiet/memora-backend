@@ -263,6 +263,45 @@ export interface PickupHandoverSessionResponse {
   /** Set for an AFTER_SALES_RETURN session of a claim. */
   claimId?: string;
 }
+/** MF03-PICKUP01: ring issues the Store may report at the pickup counter. */
+export const PICKUP_RING_ISSUES = ['RING_MISSING', 'RING_DAMAGED'] as const;
+export type PickupRingIssue = (typeof PICKUP_RING_ISSUES)[number];
+export const PICKUP_EXCEPTION_STATUSES = [
+  'RECOVERY_IN_PROGRESS',
+  'RECOVERED',
+] as const;
+export interface ReportPickupExceptionRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  requestId: string;
+  issueCode: PickupRingIssue;
+  ringItemIds: readonly string[];
+  note: string;
+  evidenceBytes?: Uint8Array;
+  evidenceContentType?: string;
+}
+export interface GetPickupExceptionRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  exceptionId: string;
+}
+export interface PickupException {
+  exceptionId: string;
+  orderId: string;
+  issueCode: PickupRingIssue;
+  ringItemIds: string[];
+  note: string;
+  status: (typeof PICKUP_EXCEPTION_STATUSES)[number];
+  recoveryId: string;
+  productionExceptionIds: string[];
+  /** Pickup sessions (and their QR) the report cancelled. */
+  revokedSessionIds: string[];
+  reportedByUserId: string;
+  reportedAt: string;
+  hasEvidence: boolean;
+  /** Short-lived signed URL of the evidence photo. */
+  evidenceUrl?: string;
+}
 export interface ListPickupHandoverSessionsRequest {
   actor: VerifiedActor;
   orderId: string;
@@ -526,6 +565,12 @@ export interface PickupHandoverServiceHandler {
   listPickupHandoverSessionsForStaff(
     request: ListPickupHandoverSessionsRequest,
   ): Promise<ListPickupHandoverSessionsResponse>;
+  reportPickupException(
+    request: ReportPickupExceptionRequest,
+  ): Promise<PickupException>;
+  getPickupException(
+    request: GetPickupExceptionRequest,
+  ): Promise<PickupException>;
   requestDeliveryChange(
     request: RequestDeliveryChangeRequest,
   ): Promise<DeliveryChangeStatus>;
@@ -598,6 +643,14 @@ export interface PickupHandoverServiceClient {
     request: ListPickupHandoverSessionsRequest,
     metadata?: Metadata,
   ): Observable<ListPickupHandoverSessionsResponse>;
+  reportPickupException(
+    request: ReportPickupExceptionRequest,
+    metadata?: Metadata,
+  ): Observable<PickupException>;
+  getPickupException(
+    request: GetPickupExceptionRequest,
+    metadata?: Metadata,
+  ): Observable<PickupException>;
   requestDeliveryChange(
     request: RequestDeliveryChangeRequest,
     metadata?: Metadata,

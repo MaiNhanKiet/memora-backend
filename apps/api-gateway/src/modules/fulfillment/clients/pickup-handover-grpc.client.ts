@@ -22,6 +22,9 @@ import {
   type DecideDeliveryChangeRequest,
   type ListDeliveryChangesRequest,
   type RespondDeliveryWindowRequest,
+  type ReportPickupExceptionRequest,
+  type GetPickupExceptionRequest,
+  type PickupException,
 } from '@app/contracts';
 import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
 
@@ -180,5 +183,32 @@ export class PickupHandoverGrpcClient
     return this.unary((metadata) =>
       this.service.getPickupHandoverStatus(request, metadata),
     );
+  }
+
+  async reportPickupException(request: ReportPickupExceptionRequest) {
+    return this.toPickupException(
+      await this.unary((metadata) =>
+        this.service.reportPickupException(request, metadata),
+      ),
+    );
+  }
+
+  async getPickupException(request: GetPickupExceptionRequest) {
+    return this.toPickupException(
+      await this.unary((metadata) =>
+        this.service.getPickupException(request, metadata),
+      ),
+    );
+  }
+
+  /** proto3 drops empty repeated fields. */
+  private toPickupException(result: PickupException): PickupException {
+    return {
+      ...result,
+      ringItemIds: result.ringItemIds ?? [],
+      productionExceptionIds: result.productionExceptionIds ?? [],
+      revokedSessionIds: result.revokedSessionIds ?? [],
+      hasEvidence: result.hasEvidence ?? false,
+    };
   }
 }
