@@ -5,10 +5,10 @@ import { createHash } from 'node:crypto';
  * Canonical runtime catalog. Approval spec: `rbac-v1.approved.json`.
  * Codes are user-approved v1 technical names (2026-10-15), not historical MF tracker names
  * except DESIGN_REVIEW, FINAL_QC, and LASER_OPERATE which also appear in the DB Tracker.
- * v1.1 (user-approved 2026-11-13, decision D-P-01 in docs/plans/active/operations-personalization.md):
+ * v1.1 (user-approved 2026-11-13, decision D-P-01 in docs/plans/archive/operations-personalization.md):
  * CONSENT_MANAGE_OWN and DESIGN_CHANGE_REQUEST_OWN for CUSTOMER. Existing databases receive
  * them through IAM migration 20261113090000_iam_rbac_v1_1_personalization.
- * v1.2 (user-approved 2026-11-25, D-AI-04 in docs/plans/active/experience-lightrag-consultation.md):
+ * v1.2 (user-approved 2026-11-25, D-AI-04 in docs/plans/archive/experience-lightrag-consultation.md):
  * KNOWLEDGE_MANAGE for MANAGER. Existing databases receive it through IAM migration
  * 20261125090000_iam_rbac_v1_2_knowledge.
  * v1.3 (user-approved 2026-12-03, replaces role-name checks on Gateway routes):
@@ -392,7 +392,7 @@ export const PERMISSION_DEFINITIONS = [
       'Upload, review, activate, deactivate and re-index AI consultation knowledge documents.',
     domain: 'PLATFORM',
     businessSource:
-      'BM04 F-11; D-AI-04 in docs/plans/active/experience-lightrag-consultation.md; user-approved RBAC v1.2',
+      'BM04 F-11; D-AI-04 in docs/plans/archive/experience-lightrag-consultation.md; user-approved RBAC v1.2',
   },
   {
     code: 'PICKUP_HANDOVER',
