@@ -45,6 +45,16 @@ import {
   ListAdminPaymentsQueryDto,
   RefundSettlementEvidenceDto,
 } from '../dto/admin-claim-payments.dto';
+import {
+  CreateRefundPayoutBodyDto,
+  ListRefundDestinationsQueryDto,
+} from '../dto/refund-payouts.dto';
+import {
+  ApiCreateRefundPayout,
+  ApiListRefundDestinations,
+  ApiPreviewRefundPayout,
+  ApiRefreshRefundPayout,
+} from '../docs/refund-payouts.swagger';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 
@@ -142,6 +152,71 @@ export class AdminPaymentsController {
     return this.orderingClient.confirmRefundSettlement({
       ...body,
       refundTransactionId,
+      actor: toVerifiedActor(user),
+    });
+  }
+
+  // C3 (WP10): accounts that paid the order, for a staff-created refund destination.
+  @Header('Cache-Control', 'private, no-store')
+  @Get('refund-destinations')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @ApiListRefundDestinations()
+  listRefundDestinations(
+    @Query() query: ListRefundDestinationsQueryDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return this.orderingClient.listRefundDestinations({
+      orderId: query.orderId,
+      actor: toVerifiedActor(user),
+    });
+  }
+
+  // C3 (WP10): same guard as confirm-settlement (one Manager approves any refund amount).
+  // @Roles('MANAGER') stays until a payout permission exists; see api-gateway-structure.md.
+  @Header('Cache-Control', 'private, no-store')
+  @Get(':refundTransactionId/payout-preview')
+  @Roles('MANAGER')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @ApiPreviewRefundPayout()
+  previewPayout(
+    @Param('refundTransactionId', ParseUUIDPipe) refundTransactionId: string,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return this.orderingClient.previewRefundPayout({
+      refundTransactionId,
+      actor: toVerifiedActor(user),
+    });
+  }
+
+  @Post(':refundTransactionId/payouts')
+  @Roles('MANAGER')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @HttpCode(HttpStatus.CREATED)
+  @ApiCreateRefundPayout()
+  createPayout(
+    @Param('refundTransactionId', ParseUUIDPipe) refundTransactionId: string,
+    @Body() body: CreateRefundPayoutBodyDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return this.orderingClient.createRefundPayout({
+      refundTransactionId,
+      requestId: body.requestId,
+      lookupVerificationId: body.lookupVerificationId,
+      actor: toVerifiedActor(user),
+    });
+  }
+
+  @Post('payouts/:payoutId/refresh')
+  @Roles('MANAGER')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @HttpCode(HttpStatus.OK)
+  @ApiRefreshRefundPayout()
+  refreshPayout(
+    @Param('payoutId', ParseUUIDPipe) payoutId: string,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return this.orderingClient.refreshRefundPayout({
+      payoutId,
       actor: toVerifiedActor(user),
     });
   }

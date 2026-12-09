@@ -13,9 +13,12 @@ export {
   commerceConfig,
   loadCommerceRuntimeConfig,
   toCommercePoolConnectionString,
+  readPayosPayoutConfig,
   validateCommerceEnv,
+  type AccountLookupConfig,
   type CommerceEnv,
   type CommerceOwnedSchema,
+  type PayosPayoutConfig,
 } from './env/commerce.env';
 export {
   OPERATIONS_DATABASE_NAME,

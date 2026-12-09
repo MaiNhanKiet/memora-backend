@@ -11,6 +11,7 @@ import type {
   PayosLookupResult,
   PayosPaymentInfo,
   PayosPaymentLinkData,
+  PayosPaymentTransfer,
   PayosWebhookPayload,
 } from '../../application/payos.gateway';
 
@@ -32,6 +33,37 @@ export function isPayosPaymentLinkNotFound(body: {
     typeof body.desc === 'string' &&
     PAYOS_NOT_FOUND_DESC.test(body.desc)
   );
+}
+
+function optionalText(value: unknown, allowNumber = false): string | null {
+  if (allowNumber && typeof value === 'number' && Number.isSafeInteger(value))
+    return String(value);
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/**
+ * Normalizes the payer (counter account) fields of each transfer: PayOS can send the bank id as a
+ * number and any field empty. An account number is only accepted as text (leading zeros). Nothing is inferred; a missing value stays null.
+ */
+export function withPayerFields(info: PayosPaymentInfo): PayosPaymentInfo {
+  if (!Array.isArray(info.transactions)) return info;
+  const transfers: unknown[] = info.transactions;
+  return {
+    ...info,
+    transactions: transfers.map((transfer) => {
+      const row =
+        transfer && typeof transfer === 'object'
+          ? (transfer as Record<string, unknown>)
+          : {};
+      return {
+        ...(row as unknown as PayosPaymentTransfer),
+        counterAccountBankId: optionalText(row.counterAccountBankId, true),
+        counterAccountBankName: optionalText(row.counterAccountBankName),
+        counterAccountName: optionalText(row.counterAccountName),
+        counterAccountNumber: optionalText(row.counterAccountNumber),
+      };
+    }),
+  };
 }
 
 interface PayosCredentials {
@@ -210,7 +242,7 @@ export class PayosProvider implements PayosGateway {
       };
 
       if (resData.code === '00' && resData.data) {
-        return { outcome: 'FOUND', info: resData.data };
+        return { outcome: 'FOUND', info: withPayerFields(resData.data) };
       }
       if (isPayosPaymentLinkNotFound(resData)) {
         return { outcome: 'NOT_FOUND' };

@@ -132,6 +132,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
     reason: string,
     snapshot: CancellationProductionSnapshot,
     unclaimedRequestId?: string,
+    refundDestinationPaymentId?: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const order = await this.lockOrder(tx, orderId);
@@ -197,6 +198,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
           order_id: order.id,
           requester_customer_identity_id: customerIdentityId,
           reason,
+          refund_destination_payment_id: refundDestinationPaymentId,
           requested_snapshot: {
             ...(unclaimedRequestId && { source: 'UNCLAIMED_CASE' }),
             orderStatus: order.status,

@@ -129,6 +129,24 @@ export class PrismaOrderingPaymentsDelegate {
           )
         : undefined;
       const allocations = returnCalculation?.allocations ?? [];
+      const destination = params.refundDestination;
+      if (
+        destination &&
+        !(await tx.payment_transactions.findFirst({
+          where: {
+            id: destination.sourceTransactionId,
+            order_id: original.order_id,
+            claim_id: null,
+            transaction_type: 'PAYMENT',
+            status: 'SUCCEEDED',
+            provider: 'PAYOS',
+          },
+          select: { id: true },
+        }))
+      )
+        throw new BadRequestException(
+          'REFUND_DESTINATION_INVALID: choose a succeeded PayOS payment of this order',
+        );
       const refund = await tx.payment_transactions.create({
         data: {
           order_id: original.order_id,
@@ -152,6 +170,15 @@ export class PrismaOrderingPaymentsDelegate {
             notes: params.notes ?? null,
             originalProviderTransactionId:
               original.provider_transaction_id ?? null,
+            ...(destination && {
+              refundDestination: {
+                sourceTransactionId: destination.sourceTransactionId,
+                chosenBy: 'STAFF',
+                chosenByUserId: params.staffUserId ?? null,
+                confirmationNote: destination.confirmationNote,
+                chosenAt: new Date().toISOString(),
+              },
+            }),
           },
         },
       });

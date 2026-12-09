@@ -247,8 +247,13 @@ export class CreateRefundRequestUseCase {
     private readonly claimAccess: OperationsClaimAccess,
   ) {}
 
+  /** `refundDestination`: C3 choice already validated against the order's payments. */
   async execute(
     request: CreateRefundRequestMessage,
+    refundDestination?: {
+      readonly sourceTransactionId: string;
+      readonly confirmationNote: string;
+    },
   ): Promise<CreateRefundResponse> {
     if (!isUUID(request.transactionId)) {
       throw new BadRequestException('Transaction ID must be a UUID');
@@ -276,6 +281,7 @@ export class CreateRefundRequestUseCase {
       notes: request.notes,
       staffUserId,
       returnReceipt,
+      refundDestination,
     });
     if (!refund) {
       throw new NotFoundException(

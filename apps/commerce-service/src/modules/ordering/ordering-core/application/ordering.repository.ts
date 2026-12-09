@@ -565,6 +565,11 @@ export interface OrderingRepository {
       maintenancePlanUsed?: boolean;
       receiptId: string;
     };
+    /** C3: source payment whose payer receives the refund (Store staff choice). */
+    refundDestination?: {
+      sourceTransactionId: string;
+      confirmationNote: string;
+    };
   }): Promise<OrderingPaymentTransactionRecord | undefined>;
   getReturnRefundLimit(
     transactionId: string,

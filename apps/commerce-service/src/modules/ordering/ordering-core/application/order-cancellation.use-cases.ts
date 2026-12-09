@@ -32,6 +32,7 @@ import {
   ORDERING_REPOSITORY,
   type OrderingRepository,
 } from './ordering.repository';
+import { RefundDestinationsUseCases } from './refund-destinations.use-cases';
 
 @Injectable()
 export class OrderCancellationUseCases {
@@ -43,12 +44,14 @@ export class OrderCancellationUseCases {
     @Inject(OPERATIONS_CANCELLATION_CONTROL)
     private readonly operations: OperationsCancellationControl,
     @Inject(ORDERING_REPOSITORY) private readonly orders: OrderingRepository,
+    private readonly refundDestinations: RefundDestinationsUseCases,
   ) {}
 
   async request({
     actor,
     orderId,
     reason: rawReason,
+    refundDestinationTransactionId,
   }: RequestOrderCancellationRequest) {
     const customerIdentityId = requireCustomerIdentity(
       parseVerifiedActor(actor),
@@ -64,6 +67,12 @@ export class OrderCancellationUseCases {
       customerIdentityId,
     );
     if (!order) throw new NotFoundException('Order not found');
+    // C3: where the refund goes, chosen by the customer (required with 2+ paying accounts).
+    const refundDestination =
+      await this.refundDestinations.forCancellationRequest(
+        normalizedId,
+        refundDestinationTransactionId,
+      );
     // C2: an FP/SW order may also be cancelled after P1 and before its Production Lock, so a
     // missing lock is answered with a pre-lock snapshot; the repository decides the branch.
     const snapshot = await this.operations.snapshot(normalizedId, true);
@@ -72,6 +81,8 @@ export class OrderCancellationUseCases {
       customerIdentityId,
       reason,
       snapshot,
+      undefined,
+      refundDestination,
     );
   }
 

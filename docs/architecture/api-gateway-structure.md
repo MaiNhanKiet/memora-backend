@@ -80,6 +80,14 @@ Không còn route nào dùng `@Roles` (2026-12-03, RBAC v1.3). Các route nhận
 
 Nếu sau này buộc phải dùng `@Roles` tạm thời, ghi route vào bảng ở đây kèm lý do, và tạo yêu cầu bổ sung mã quyền.
 
+| Route | Role | Lý do |
+| --- | --- | --- |
+| `GET /api/v1/admin/payments/{refundTransactionId}/payout-preview` | `MANAGER` + `ORDER_MANAGE_OPERATIONS` | C3/WP10 (duyệt 09/12/2026): cùng guard với `confirm-settlement`; chưa có mã quyền riêng cho chi hộ PayOS |
+| `POST /api/v1/admin/payments/{refundTransactionId}/payouts` | `MANAGER` + `ORDER_MANAGE_OPERATIONS` | như trên |
+| `POST /api/v1/admin/payments/payouts/{payoutId}/refresh` | `MANAGER` + `ORDER_MANAGE_OPERATIONS` | như trên |
+
+Ghi chú: `POST /api/v1/admin/payments/{refundTransactionId}/settlement-evidence` (`STORE_STAFF`) và `.../confirm-settlement` (`MANAGER`) đã dùng `@Roles` từ trước nhưng chưa được ghi ở đây.
+
 ## Naming
 
 - Folder domain/feature: kebab-case (`ring-templates`).

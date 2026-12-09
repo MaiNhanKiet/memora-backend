@@ -29,6 +29,7 @@ import {
   type RefundTarget,
 } from './claim-finance.repository';
 import { requireClaimQuoteAccess } from './operations-claim-access.port';
+import { requireRefundAuthorization } from './refund-authorization';
 import { mapQuoteToDetail } from './ordering.mapper';
 
 function id(value: string) {
@@ -243,6 +244,10 @@ export class ClaimFinanceUseCases {
     const target = await this.repository.findRefund(transactionId);
     if (target.status !== 'SUCCEEDED')
       await this.requireAuthorization(target, transactionId);
+    // C3: no manual transfer while a PayOS payout of this refund may still move money.
+    const payout = await this.repository.findAutomaticPayout(transactionId);
+    if (payout)
+      throw new ConflictException(`REFUND_PAYOUT_IN_PROGRESS:${payout}`);
     // Fail before the file is stored when the client has not seen the current evidence.
     const existing = await this.repository.findRefundEvidence(transactionId);
     if (
@@ -285,21 +290,7 @@ export class ClaimFinanceUseCases {
     );
   }
 
-  private async requireAuthorization(
-    target: RefundTarget,
-    transactionId: string,
-  ) {
-    if (target.kind === 'ORDER_CANCELLATION') return;
-    if (target.stage === 'SERVICE_FEE') {
-      const claim = await this.operations.getExecutionContext(target.claimId);
-      if (claim.approvedServiceRefundId !== transactionId)
-        throw new ConflictException(
-          'A manager must approve this service refund on the claim first',
-        );
-      return;
-    }
-    const receipt = await this.operations.getReturnReceipt(target.claimId);
-    if (!receipt.eligible)
-      throw new ConflictException('Verified physical return is required');
+  private requireAuthorization(target: RefundTarget, transactionId: string) {
+    return requireRefundAuthorization(this.operations, target, transactionId);
   }
 }
