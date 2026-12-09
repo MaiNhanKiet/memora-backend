@@ -46,7 +46,7 @@ Khi một API được merge vào `dev`, sửa ô **Nhánh** của dòng đó. K
 | Hỗ trợ chung | 19 | 19 | 0 | 0 |
 | Route bổ sung chưa có mã API | 57 | 57 | 0 | 0 |
 
-Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@84235d6` (trừ MF03 dòng 45, AR target, mới có trên `dev`); chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Không còn dòng ❌; dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
+Đếm từ các dòng thật ngày 09/12/2026. "✅ dev" là đã có code trên `dev` và đã release lên production `main@84235d6` (MF03 dòng 45, AR target, đã release `main@c83291d` nhưng chờ bật công tắc); chưa có nghĩa là đã nghiệm thu bằng thao tác thật (xem mục "Còn thiếu hoặc chờ nghiệm thu"). Không còn dòng ❌; dòng 🟡 là ngoại lệ hư hỏng, thiếu nhẫn trước bàn giao (MF03-AF15). ORDER-026 (MF04) tính ✅ nhưng ô Nhánh còn ghi chú 🟡 phần kiểm phiên bản và số tiền. Kế hoạch các phần còn lại: [lộ trình](../plans/active/remaining-work-roadmap.md).
 
 ## Quyết định đã chốt với FE (04/12/2026)
 
@@ -497,7 +497,7 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | 42 | **MEMOR-012**<br>DELETE `/memory/cards/:cardId/grants`<br>`/:grantId` | Thu hồi quyền truy cập | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** memory.access_grants<br>**Đọc:** memory.memory_cards | Experience | — | ✅ dev |
 | 43 | **MEMOR-013**<br>POST `/memory/invitations/redeem` | Người được mời đổi token lấy phiên xem | Public (không cần đăng nhập) | **Ghi:** memory.access_grants | Experience | — | ✅ dev |
 | 44 | **MEMOR-014**<br>GET `/memory/access/:accessSessionId` | Xem nội dung ký ức qua phiên xem | Public (không cần đăng nhập) | **Ghi:** memory.access_grants, memory.memory_cards<br>**Đọc:** memory.memory_contents | Experience | Trang ký ức (FP) hoặc WebAR (SW) | ✅ dev |
-| 45 | Ảnh nhận diện AR của nhẫn (`ar_target_asset_key`, MF03-BR36): Operations tạo `target.png` và `target.json` khi lập Work Order (worker 1.1.0 `ar/target`), ghi key vào thẻ qua `SetCardArTarget`. MEMOR-005 (chi tiết thẻ) và MEMOR-014 trả `arTarget { imageUrl, manifestUrl, expiresAt }` (URL ký 900 giây) | _(nội bộ; đọc qua MEMOR-005, MEMOR-014)_ | — | **Ghi:** memory.memory_cards | Experience, Operations | → Python worker `ar/target`; Experience → Operations `ArTargetService` | ✅ dev (chưa release; cần worker 1.1.0 và `OPERATIONS_AR_TARGET_ENABLED`) |
+| 45 | Ảnh nhận diện AR của nhẫn (`ar_target_asset_key`, MF03-BR36): Operations tạo `target.png` và `target.json` khi lập Work Order (worker 1.1.0 `ar/target`), ghi key vào thẻ qua `SetCardArTarget`. MEMOR-005 (chi tiết thẻ) và MEMOR-014 trả `arTarget { imageUrl, manifestUrl, expiresAt }` (URL ký 900 giây) | _(nội bộ; đọc qua MEMOR-005, MEMOR-014)_ | — | **Ghi:** memory.memory_cards | Experience, Operations | → Python worker `ar/target`; Experience → Operations `ArTargetService` | ✅ dev (release `main@c83291d`; cần worker 1.1.0 và bật `OPERATIONS_AR_TARGET_ENABLED`) |
 | 46 | **PLATF-011**<br>POST `/shares` | Tạo link chia sẻ xem trước 3D | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** platform.share_links | Experience | — | ✅ dev |
 | 47 | **PLATF-010**<br>GET `/shares/:shareToken` | Xem bản 3D công khai qua link chia sẻ | Public (không cần đăng nhập) | **Ghi:** platform.share_links | Experience | — | ✅ dev |
 | 48 | DELETE `/shares/:shareLinkId` | Thu hồi link chia sẻ 3D | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** platform.share_links | Experience | — | ✅ dev |
@@ -862,7 +862,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
 
-### Thay đổi ngày 09/12 (đêm) · `BE_HANDOFF_LATEST` (trên `dev`, chưa release)
+### Thay đổi ngày 09/12 (đêm) · `BE_HANDOFF_LATEST` (release `main@c83291d`)
 
 - **IAM-01, `GET /admin/users`:**
   - Thêm query `accountType`, lọc trước khi đếm tổng và phân trang, kết hợp được với `status` và `q`. Ba giá trị:
@@ -872,7 +872,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
   - Mỗi dòng trả thêm `accountType` và `roleCodes[]` (các vai trò đang có hiệu lực, đã sắp xếp).
 - **MF02-Q3, R56 (xem trước Final Quote):** sửa lỗi tên đá và số chứng thư bị lấy nhầm từ nhẫn khác khi hai nhẫn cùng mẫu dùng chung slot. Giờ BE tra theo cả nhẫn lẫn slot.
 
-### Thay đổi ngày 09/12 (đêm) · Chấm khả năng quét AR và AR target (trên `dev`, chưa release, kế hoạch `docs/plans/active/personalization-ar-scannability.md`)
+### Thay đổi ngày 09/12 (đêm) · Chấm khả năng quét AR và AR target (release `main@c83291d`, công tắc còn tắt, kế hoạch `docs/plans/active/personalization-ar-scannability.md`)
 
 - **Bật tắt:** chỉ chạy khi bật `OPERATIONS_AR_CHECK_ENABLED` và `OPERATIONS_AR_TARGET_ENABLED` (mặc định tắt), sau khi đã deploy worker Python 1.1.0. Khi tắt, mọi response giữ nguyên như cũ.
 - **Placement của khách** (đọc và lưu thiết kế vân tay, sóng âm):
