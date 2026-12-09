@@ -1064,12 +1064,19 @@ export interface PrepareRedeliveryRequest {
   requestId: string;
   customerAtFault: boolean;
   reason: string;
+  /**
+   * B10: required when the failure reason is SYSTEM_UNAVAILABLE or PACKAGE_DAMAGED, absent
+   * otherwise. true confirms the MEMORA fault (not counted, no fee); false rejects it.
+   */
+  confirmMemoraFault?: boolean;
 }
 export interface PrepareRedeliveryResponse {
   deliveryId: string;
   status: string;
   attemptNo: number;
   amountDue: number;
+  /** B10: no redelivery opened; the order goes to Store pickup (deliveryId is the returned attempt). */
+  pickupFallback?: boolean;
 }
 export interface GetRedeliveryPaymentContextRequest {
   orderId: string;

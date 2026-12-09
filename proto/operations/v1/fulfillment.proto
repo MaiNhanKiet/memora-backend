@@ -359,12 +359,19 @@ message PrepareRedeliveryRequest {
   string request_id = 3;
   bool customer_at_fault = 4;
   string reason = 5;
+  // B10: required when the failure reason is SYSTEM_UNAVAILABLE or PACKAGE_DAMAGED, absent otherwise.
+  // true: the Manager confirms the MEMORA fault (the attempt does not count, no fee);
+  // false: the Manager rejects the shipper's reason (the attempt counts, fee per customer_at_fault).
+  optional bool confirm_memora_fault = 6;
 }
 message PrepareRedeliveryResponse {
   string delivery_id = 1;
   string status = 2;
   int32 attempt_no = 3;
   int32 amount_due = 4;
+  // B10: true when the rejected MEMORA-fault reason made the last counted failed attempt: no
+  // redelivery was opened, the order goes to Store pickup and delivery_id is the returned attempt.
+  optional bool pickup_fallback = 5;
 }
 message GetRedeliveryPaymentContextRequest {
   string order_id = 1;

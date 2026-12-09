@@ -39,14 +39,15 @@ export function ApiSetDeliveryAppointment() {
     }),
     ApiSuccessResponse({ type: DeliveryAppointmentDto, status: 200 }),
     ApiBadRequestResponse({
-      description: 'Invalid date, request ID or location',
+      description:
+        'Invalid date, request ID or location. Message DELIVERY_DATE_NOT_AVAILABLE: the date is a Sunday, a business holiday (the after-sales holiday list) or more than 30 days after today (Asia/Ho_Chi_Minh).',
     }),
     ApiNotFoundResponse({
       description: 'Order not found or outside the current identity',
     }),
     ApiConflictResponse({
       description:
-        'Order, date, appointment, capacity or route is no longer available. With expectedRedeliveryId: message REDELIVERY_CHANGED:<currentId|none> when the open redelivery differs.',
+        'Order, date, appointment, capacity or route is no longer available (for example before E+2 or past the D-1 cutoff). With expectedRedeliveryId: message REDELIVERY_CHANGED:<currentId|none> when the open redelivery differs.',
     }),
     ApiServiceUnavailableResponse({
       description: 'Delivery route planning is unavailable',

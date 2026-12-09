@@ -234,17 +234,22 @@ export class DeliveryHandoverUseCases {
     if (
       !reason ||
       reason.length > 1000 ||
-      typeof request.customerAtFault !== 'boolean'
+      typeof request.customerAtFault !== 'boolean' ||
+      (request.confirmMemoraFault !== undefined &&
+        typeof request.confirmMemoraFault !== 'boolean')
     )
       throw new BadRequestException(
         'Redelivery requires an accident decision and reason',
       );
+    // B10: whether confirmMemoraFault is required or allowed depends on the recorded failure
+    // reason, so the repository checks it inside the order lock.
     return this.repository.prepareRedelivery(
       {
         deliveryId: this.uuid(request.deliveryId),
         requestId: this.uuid(request.requestId),
         customerAtFault: request.customerAtFault,
         reason,
+        confirmMemoraFault: request.confirmMemoraFault,
       },
       actorId,
     );

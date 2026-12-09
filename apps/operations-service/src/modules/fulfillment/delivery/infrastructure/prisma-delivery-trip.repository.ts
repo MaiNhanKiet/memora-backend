@@ -36,6 +36,11 @@ import { evaluateRequeueEligibility } from '../application/delivery-trip-rules';
 import { bookableCapacity } from '../../shared/operational-settings/operational-settings';
 import { readOperationalSettings } from '../../shared/operational-settings/infrastructure/read-operational-settings';
 import {
+  countCountedFailures,
+  reachesFailedAttemptLimit,
+} from '../../shared/delivery-attempts/delivery-attempts';
+import { readFailedAttempts } from '../../shared/delivery-attempts/infrastructure/read-failed-attempts';
+import {
   loadIncidentScope,
   loadRequeueEvidence,
   type RequeueEvidence,
@@ -682,18 +687,24 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
           },
           data: { processed_at: now },
         });
-      if (
-        input.action === 'STORE_RETURN_RECEIVE' &&
-        stop.delivery.attempt_no === 2
-      ) {
-        const failure = await tx.fulfillment_events.findFirst({
-          where: {
-            delivery_id: stop.delivery_id,
-            event_type: 'DELIVERY_FAILED_ATTEMPT',
-          },
-          select: { id: true },
-        });
-        if (failure) {
+      if (input.action === 'STORE_RETURN_RECEIVE') {
+        // B10: the order goes to Store pickup once it has MAX_COUNTED_FAILED_ATTEMPTS counted
+        // failed attempts. A MEMORA-fault failure the Manager has not reviewed yet does not count:
+        // the Manager decides it when opening the redelivery.
+        const { latestDeliveryId, attempts } = await readFailedAttempts(
+          tx,
+          reference.order_id,
+        );
+        const failure = attempts.some(
+          ({ deliveryId }) => deliveryId === stop.delivery_id,
+        );
+        if (
+          failure &&
+          latestDeliveryId === stop.delivery_id &&
+          reachesFailedAttemptLimit(
+            countCountedFailures(attempts, latestDeliveryId),
+          )
+        ) {
           await tx.appointments.updateMany({
             where: {
               order_id: reference.order_id,

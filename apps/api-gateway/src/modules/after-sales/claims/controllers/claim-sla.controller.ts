@@ -29,6 +29,7 @@ import {
 import {
   ClaimSlaMilestoneParamDto,
   CreateBusinessHolidayDto,
+  type CreatedBusinessHolidayDto,
   HOLIDAY_DATE_REGEX,
   PauseClaimSlaDto,
 } from '../dto/claim-sla.dto';
@@ -101,14 +102,20 @@ export class ClaimSlaController {
   @Post('admin/after-sales/holidays')
   @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
   @ApiCreateBusinessHoliday()
-  createHoliday(
+  async createHoliday(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Body() body: CreateBusinessHolidayDto,
-  ) {
-    return this.claims.createHoliday({
+  ): Promise<CreatedBusinessHolidayDto> {
+    const { deliveryImpact, ...holiday } = await this.claims.createHoliday({
       ...body,
       actor: toVerifiedActor(principal),
     });
+    // proto3 without loader defaults: a zero count or an empty list arrives absent.
+    return {
+      ...holiday,
+      affectedDeliveryCount: deliveryImpact?.affectedDeliveryCount ?? 0,
+      affectedOrderIds: deliveryImpact?.affectedOrderIds ?? [],
+    };
   }
 
   @Delete('admin/after-sales/holidays/:holiday')

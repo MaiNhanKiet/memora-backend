@@ -182,6 +182,9 @@ model deliveries {
   handover_record_id         String?              @db.Uuid
   created_at                 DateTime             @default(now()) @db.Timestamptz(6)
   updated_at                 DateTime             @default(now()) @db.Timestamptz(6)
+  attempt_counted            Boolean              @default(true)
+  fault_confirmed_by_user_id String?              @db.Uuid
+  fault_confirmed_at         DateTime?            @db.Timestamptz(6)
   claims                     claims?              @relation(fields: [claim_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fulfillment_deliveries_claim_id_fk")
   handover_records           handover_records?    @relation(fields: [handover_record_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fulfillment_deliveries_handover_record_id_fk")
   handover_sessions          handover_sessions?   @relation(fields: [handover_session_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fulfillment_deliveries_handover_session_id_fk")

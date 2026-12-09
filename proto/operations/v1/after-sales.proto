@@ -764,6 +764,14 @@ message BusinessHoliday {
   string name = 3;
   string created_by_user_id = 4;
   string created_at = 5;
+  // Set only in the CreateBusinessHoliday response (B4/B5): home deliveries already
+  // SCHEDULED on that date. They are not cancelled; the Manager handles them.
+  HolidayDeliveryImpact delivery_impact = 6;
+}
+
+message HolidayDeliveryImpact {
+  int32 affected_delivery_count = 1;
+  repeated string affected_order_ids = 2;
 }
 
 message ListBusinessHolidaysRequest {

@@ -644,6 +644,15 @@ export class PrepareRedeliveryDto {
   @MinLength(1)
   @MaxLength(1000)
   reason!: string;
+  @ApiPropertyOptional({
+    description:
+      'B10. Required when the failed attempt reason is SYSTEM_UNAVAILABLE or PACKAGE_DAMAGED (MEMORA fault), and must be omitted for any other reason. ' +
+      'true: the Manager confirms the MEMORA fault, the failed attempt does not count toward the 2-attempt limit and the redelivery is free (customerAtFault must be false). ' +
+      'false: the Manager rejects the shipper reason, the attempt counts and the fee follows customerAtFault. The decision and the Manager are recorded.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  confirmMemoraFault?: boolean;
 }
 
 export class PrepareRedeliveryResultDto {
@@ -651,8 +660,17 @@ export class PrepareRedeliveryResultDto {
   deliveryId!: string;
   @ApiProperty()
   status!: string;
-  @ApiProperty({ example: 2 })
+  @ApiProperty({
+    example: 2,
+    description:
+      'Sequence number of the delivery attempt (2 or later for a redelivery).',
+  })
   attemptNo!: number;
   @ApiProperty({ example: 30000 })
   amountDue!: number;
+  @ApiPropertyOptional({
+    description:
+      'B10: true when confirmMemoraFault false made this the second counted failed attempt. No redelivery is opened, the order goes to Store pickup, and deliveryId/attemptNo are the returned attempt (amountDue 0).',
+  })
+  pickupFallback?: boolean;
 }

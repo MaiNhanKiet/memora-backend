@@ -27,6 +27,10 @@ import {
   capacityRatioPercent,
 } from '../../shared/operational-settings/operational-settings';
 import { readOperationalSettings } from '../../shared/operational-settings/infrastructure/read-operational-settings';
+import {
+  FIRST_DELIVERY_ATTEMPT_NO,
+  isRedeliveryAttempt,
+} from '../../shared/delivery-attempts/delivery-attempts';
 
 /** Time window of the latest sent D-1 reminder of this appointment, as the notice stored it. */
 async function findSentTimeWindow(
@@ -137,18 +141,18 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
           select: { payload_json: true, processed_at: true },
         })
       : undefined;
+    // A redelivery the Manager opened is attempt 2 or later (B10: a MEMORA-fault failure that
+    // does not count still gets a new attempt, with no fee).
     const redelivery =
-      bookable && (latest.attempt_no === 2 || invitation)
+      bookable && (isRedeliveryAttempt(latest.attempt_no) || invitation)
         ? {
             id: latest.id,
-            rebookReason:
-              latest.attempt_no === 2
-                ? ('CUSTOMER_REDELIVERY' as const)
-                : ('OPERATIONAL' as const),
-            amountDue:
-              latest.attempt_no === 2
-                ? latest.adjustment_amount.toNumber()
-                : undefined,
+            rebookReason: isRedeliveryAttempt(latest.attempt_no)
+              ? ('CUSTOMER_REDELIVERY' as const)
+              : ('OPERATIONAL' as const),
+            amountDue: isRedeliveryAttempt(latest.attempt_no)
+              ? latest.adjustment_amount.toNumber()
+              : undefined,
             address: readRedeliveryAddress(latest.address_snapshot_json),
           }
         : undefined;
@@ -221,22 +225,24 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
       : undefined;
   }
 
-  async candidateDays(from: string) {
+  async candidateDays(from: string, to: string, holidays: readonly string[]) {
     const settings = await readOperationalSettings(this.prisma);
     const ratioPercent = capacityRatioPercent(
       settings.DELIVERY_BOOKABLE_CAPACITY_RATIO,
     );
+    // B4, B11: the caller bounds the window (at most 30 days) and passes the business holidays.
     const days = await this.prisma.$queryRaw<{ date: string }[]>`
       SELECT trip_date::text AS date
       FROM fulfillment.delivery_trips
-      WHERE trip_date >= ${from}::date AND status = 'DRAFT' AND EXTRACT(ISODOW FROM trip_date) <> 7
+      WHERE trip_date >= ${from}::date AND trip_date <= ${to}::date AND status = 'DRAFT'
+        AND EXTRACT(ISODOW FROM trip_date) <> 7
+        AND trip_date <> ALL(${[...holidays]}::date[])
       GROUP BY trip_date
       HAVING (SUM(capacity) * ${ratioPercent}::int) / 100 > (
         SELECT COUNT(*) FROM fulfillment.appointments
         WHERE scheduled_date = trip_date AND mode = 'DELIVERY' AND status = 'SCHEDULED'
       )
       ORDER BY trip_date
-      LIMIT 31
     `;
     return days.map(({ date }) => date);
   }
@@ -513,7 +519,7 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
             claim_id: null,
             status: 'CREATED',
             OR: [
-              { attempt_no: 2 },
+              { attempt_no: { gt: FIRST_DELIVERY_ATTEMPT_NO } },
               {
                 fulfillment_events: {
                   some: {
@@ -615,11 +621,11 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
               address: { ...input.address },
               recipientName: input.recipientName,
               recipientPhone: input.recipientPhone,
-              // Only a customer-fault redelivery (attempt 2) is a paid redelivery.
-              // An operational rebook keeps the first attempt and the order's
-              // normal payment rule, so it carries no redelivery payment gate.
+              // Only a redelivery the Manager opened (attempt 2 or later) carries the
+              // redelivery payment gate (its fee may be 0). An operational rebook keeps
+              // the first attempt and the order's normal payment rule.
               ...(redelivery &&
-                (redelivery.attempt_no === 2
+                (isRedeliveryAttempt(redelivery.attempt_no)
                   ? {
                       redeliveryId: redelivery.id,
                       redeliveryAmountDue:
