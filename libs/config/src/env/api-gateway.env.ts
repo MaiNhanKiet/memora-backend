@@ -13,6 +13,10 @@ import {
 } from '../validation/env-constraints';
 import { validateEnv } from '../validation/validate-env';
 import { NodeEnvironment, NodeEnvName } from './node-environment';
+import {
+  readOptionalQueueRedisEnv,
+  type QueueRedisEnv,
+} from './queue-redis.env';
 
 // Schema env riêng của API Gateway.
 // Class cha NodeEnvironment thêm NODE_ENV (development | production | test).
@@ -107,6 +111,8 @@ export interface ApiGatewayEnv {
   API_GATEWAY_WEB_PUBLIC_BASE_URL: string;
   MOBILE_APP_LINK_BASE_URL: string | undefined;
   MOBILE_REDIRECT_URIS: string[];
+  /** Queue Redis (QUEUE_REDIS_*) of the platform audit producer; undefined turns audit capture off. */
+  QUEUE_REDIS: QueueRedisEnv | undefined;
 }
 
 // ConfigModule.forRoot() gọi hàm này lúc import AppModule, trước app.listen().
@@ -172,6 +178,7 @@ export function validateApiGatewayEnv(
       source.MOBILE_APP_LINK_BASE_URL,
     ),
     MOBILE_REDIRECT_URIS: parseMobileRedirectUris(source.MOBILE_REDIRECT_URIS),
+    QUEUE_REDIS: readOptionalQueueRedisEnv(source),
   };
 }
 
@@ -213,6 +220,7 @@ export const apiGatewayConfig = registerAs('apiGateway', () => {
     webPublicBaseUrl: env.API_GATEWAY_WEB_PUBLIC_BASE_URL,
     mobileAppLinkBaseUrl: env.MOBILE_APP_LINK_BASE_URL,
     mobileRedirectUris: env.MOBILE_REDIRECT_URIS,
+    queueRedis: env.QUEUE_REDIS,
   };
 });
 

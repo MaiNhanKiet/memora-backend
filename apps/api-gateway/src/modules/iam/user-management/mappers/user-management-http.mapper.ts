@@ -1,7 +1,4 @@
-import type {
-  PublicUserMessage,
-  SecurityAuditEventItemMessage,
-} from '@app/contracts';
+import type { AuditLogItem, PublicUserMessage } from '@app/contracts';
 import type { AdminUserResponseDto } from '../dto/response/admin-user.response.dto';
 import type { SecurityAuditEventResponseDto } from '../dto/response/security-audit-event.response.dto';
 
@@ -28,39 +25,55 @@ export function toAdminUserResponse(
   };
 }
 
-export function toSecurityAuditEventResponse(
-  event: SecurityAuditEventItemMessage,
+/**
+ * One IAM security event read from platform.audit_logs (plan platform-audit B4), in the response
+ * shape the route had when IAM served it: `outcome` and the string `details` come from the
+ * metadata the IAM producer wrote.
+ */
+export function toSecurityAuditEventFromAuditLog(
+  item: AuditLogItem,
 ): SecurityAuditEventResponseDto {
+  const metadata = readRecord(item.metadataJson);
+  const outcome =
+    typeof metadata.outcome === 'string'
+      ? metadata.outcome
+      : item.resultStatus === 'SUCCESS'
+        ? 'success'
+        : 'failure';
   return {
-    id: event.id,
-    action: event.action,
-    outcome: event.outcome,
-    createdAt: event.createdAt,
-    metadata: readMetadata(event.metadataJson),
+    id: item.id,
+    action: item.action,
+    outcome,
+    createdAt: item.createdAt,
+    metadata: stringEntries(metadata.details),
   };
 }
 
-function readMetadata(value: string | undefined): Record<string, string> {
+function readRecord(value: string | undefined): Record<string, unknown> {
   if (value === undefined || value.length === 0) {
     return {};
   }
   try {
     const parsed: unknown = JSON.parse(value);
-    if (
-      parsed === null ||
-      typeof parsed !== 'object' ||
-      Array.isArray(parsed)
-    ) {
-      return {};
-    }
-    const metadata: Record<string, string> = {};
-    for (const [key, entry] of Object.entries(parsed)) {
-      if (typeof entry === 'string') {
-        metadata[key] = entry;
-      }
-    }
-    return metadata;
+    return parsed !== null &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
   } catch {
     return {};
   }
+}
+
+function stringEntries(value: unknown): Record<string, string> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return {};
+  }
+  const metadata: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === 'string') {
+      metadata[key] = entry;
+    }
+  }
+  return metadata;
 }

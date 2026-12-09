@@ -13,6 +13,13 @@ export class AuditLogItemDto {
   })
   actorUserId?: string;
 
+  @ApiPropertyOptional({
+    description:
+      'ID danh tính khách hàng thực hiện (khách vãng lai đã xác minh, hoặc danh tính chính của tài khoản)',
+    example: '44444444-4444-4444-8444-444444444444',
+  })
+  actorCustomerIdentityId?: string;
+
   @ApiProperty({
     description: 'Mã hành vi kiểm toán',
     example: 'USER_ROLE_ASSIGNED',
@@ -58,6 +65,17 @@ export class AuditLogItemDto {
     description: 'Metadata bổ trợ (IP, user agent, client info...)',
   })
   metadata?: Record<string, unknown>;
+
+  @ApiPropertyOptional({
+    description: 'Địa chỉ IP của client',
+    example: '203.0.113.10',
+  })
+  ipAddress?: string;
+
+  @ApiPropertyOptional({
+    description: 'User agent của client (tối đa 500 ký tự)',
+  })
+  userAgent?: string;
 
   @ApiProperty({
     description: 'Thời điểm tạo sự kiện (ISO 8601)',

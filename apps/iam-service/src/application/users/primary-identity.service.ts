@@ -60,27 +60,25 @@ export class PrimaryIdentityService {
       // D3: Admin-created accounts never claim a guest identity by email.
       allowGuestLink: user.createdByUserId === null,
       newIdentityId: randomUUID(),
-      audit: (tx, outcome) =>
-        this.securityAudit
-          .record(
-            outcome.kind === 'linked'
-              ? {
-                  userId: user.id,
-                  action: SECURITY_AUDIT_ACTION.GUEST_IDENTITY_LINKED,
-                  metadata: {
-                    customerIdentityId: outcome.identity.id,
-                    source: 'account_session',
-                  },
-                }
-              : {
-                  userId: user.id,
-                  action: SECURITY_AUDIT_ACTION.PRIMARY_IDENTITY_CREATED,
-                  metadata: { customerIdentityId: outcome.identity.id },
-                },
-            tx,
-          )
-          .then(() => undefined),
     });
+
+    // After commit (plan platform-audit B4); an existing primary records nothing, as before.
+    if (result.kind === 'linked') {
+      this.securityAudit.record({
+        userId: user.id,
+        action: SECURITY_AUDIT_ACTION.GUEST_IDENTITY_LINKED,
+        metadata: {
+          customerIdentityId: result.identity.id,
+          source: 'account_session',
+        },
+      });
+    } else if (result.kind === 'created') {
+      this.securityAudit.record({
+        userId: user.id,
+        action: SECURITY_AUDIT_ACTION.PRIMARY_IDENTITY_CREATED,
+        metadata: { customerIdentityId: result.identity.id },
+      });
+    }
 
     if (result.kind === 'linked') {
       await this.guestAccess

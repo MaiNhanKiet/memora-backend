@@ -1,8 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import {
-  Prisma,
-  type CustomerIdentity,
-} from '../../../generated/prisma/client';
+import type { CustomerIdentity } from '../../../generated/prisma/client';
 import {
   CustomerIdentityRepository,
   type LinkGuestIdentityResult,
@@ -51,12 +48,7 @@ export class CustomerIdentitiesService {
   linkVerifiedGuestAsPrimary(
     identityId: string,
     userId: string,
-    audit: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<LinkGuestIdentityResult> {
-    return this.identities.linkVerifiedGuestAsPrimary(
-      identityId,
-      userId,
-      audit,
-    );
+    return this.identities.linkVerifiedGuestAsPrimary(identityId, userId);
   }
 }

@@ -53,6 +53,7 @@ export {
 } from './env/cache-redis.env';
 export {
   queueRedisConfig,
+  readOptionalQueueRedisEnv,
   validateQueueRedisEnv,
   type QueueRedisEnv,
 } from './env/queue-redis.env';

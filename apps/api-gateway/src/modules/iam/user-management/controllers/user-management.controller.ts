@@ -11,11 +11,13 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '@app/auth';
 import { SuccessResponse as HttpSuccessResponse } from '@app/common';
-import { PERMISSIONS } from '@app/contracts';
+import { IAM_SECURITY_AUDIT_ENTITY_TYPE, PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toGrpcPagination } from '../../../../common/mappers/grpc-pagination.mapper';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
 import type { AuthenticatedPrincipal } from '@app/auth';
+import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import { PlatformAuditGrpcClient } from '../../../platform/clients/platform-audit-grpc.client';
 import { IamGrpcClient } from '../../clients/iam-grpc.client';
 import {
   ApiAssignUserRoleDocs,
@@ -48,14 +50,17 @@ import type { SecurityAuditEventResponseDto } from '../dto/response/security-aud
 import type { UserStatusResponseDto } from '../dto/response/user-status.response.dto';
 import {
   toAdminUserResponse,
-  toSecurityAuditEventResponse,
+  toSecurityAuditEventFromAuditLog,
 } from '../mappers/user-management-http.mapper';
 import { requireActorUserId } from '../utils/require-actor-user-id';
 
 @ApiTags('IAM Users')
 @Controller('admin/users')
 export class UserManagementController {
-  constructor(private readonly iam: IamGrpcClient) {}
+  constructor(
+    private readonly iam: IamGrpcClient,
+    private readonly platformAudit: PlatformAuditGrpcClient,
+  ) {}
 
   @Get()
   @RequirePermissions(PERMISSIONS.IAM_USER_READ)
@@ -170,16 +175,28 @@ export class UserManagementController {
   @RequirePermissions(PERMISSIONS.IAM_SECURITY_AUDIT_READ)
   @ApiListUserSecurityAuditEventsDocs()
   async listUserSecurityAuditEvents(
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
     @Param() params: GetUserParamsDto,
     @Query() query: PaginationQueryDto,
   ): Promise<HttpSuccessResponse<SecurityAuditEventResponseDto[]>> {
-    const result = await this.iam.listUserSecurityAuditEvents({
-      userId: params.userId,
-      pagination: toGrpcPagination(query),
+    // IAM security events live in platform.audit_logs (plan platform-audit B4); IAM still
+    // answers 404 for an unknown user, as before.
+    await this.iam.getUserById(params.userId);
+    const result = await this.platformAudit.listAuditLogs({
+      actor: toVerifiedActor(principal),
+      entityType: IAM_SECURITY_AUDIT_ENTITY_TYPE,
+      entityId: params.userId,
+      page: query.page,
+      limit: query.limit,
     });
     return toPaginatedSuccessResponse({
-      data: result.events.map(toSecurityAuditEventResponse),
-      pagination: result.pagination,
+      data: (result.items ?? []).map(toSecurityAuditEventFromAuditLog),
+      pagination: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: result.totalPages,
+      },
     });
   }
 
