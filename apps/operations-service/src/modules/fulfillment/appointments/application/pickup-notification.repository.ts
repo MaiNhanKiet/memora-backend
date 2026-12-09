@@ -101,7 +101,10 @@ export interface PickupNotificationRepository {
   ): Promise<void>;
   openReview(event: PickupEmailEvent, now: Date): Promise<void>;
   /** True while the Manager's EXTEND decision that scheduled this event is still the latest. */
-  isCurrentUnclaimedExtension(event: PickupEmailEvent): Promise<boolean>;
+  /** The EXTEND decision this event belongs to while it is still the latest one; otherwise undefined. */
+  findCurrentUnclaimedExtension(
+    event: PickupEmailEvent,
+  ): Promise<{ readonly extendedUntil?: Date } | undefined>;
 }
 
 export interface DeliveryEtaStop {

@@ -11,6 +11,7 @@ import {
   type ListAssignedDeliveriesRequest,
   type ListDeliveriesRequest,
   type ListDeliveryTripsRequest,
+  type GetDeliveryDispatchManifestRequest,
   type ActOnOwnDeliveryTripRequest,
   type ActOnManagedDeliveryTripRequest,
   type RecordDeliveryCustodyRequest,
@@ -72,6 +73,12 @@ export class DeliveryGrpcClient
   listAssigned(request: ListAssignedDeliveriesRequest) {
     return this.unary((metadata) =>
       this.service.listAssignedDeliveries(request, metadata),
+    );
+  }
+
+  getDispatchManifest(request: GetDeliveryDispatchManifestRequest) {
+    return this.unary((metadata) =>
+      this.trips.getDeliveryDispatchManifest(request, metadata),
     );
   }
 

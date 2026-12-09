@@ -343,6 +343,8 @@ message PublicUser {
 message ListUsersRequest {
   memora.common.v1.PaginationRequest pagination = 1;
   optional string status = 2;
+  // Case-insensitive partial match on email or full name (2-100 chars).
+  optional string query = 3;
 }
 
 message ListUsersResponse {

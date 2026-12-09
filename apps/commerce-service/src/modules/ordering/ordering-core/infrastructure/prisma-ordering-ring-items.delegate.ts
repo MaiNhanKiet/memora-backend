@@ -49,6 +49,7 @@ export class PrismaOrderingRingItemsDelegate {
               include: {
                 gemstone_slots: true,
                 gemstone_options: true,
+                certified_gemstone: { select: { certificate_number: true } },
               },
             },
           },
@@ -159,6 +160,7 @@ export class PrismaOrderingRingItemsDelegate {
           include: {
             gemstone_slots: true,
             gemstone_options: true,
+            certified_gemstone: { select: { certificate_number: true } },
           },
         },
       },

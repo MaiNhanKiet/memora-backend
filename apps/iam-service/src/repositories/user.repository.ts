@@ -2,6 +2,29 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, type User } from '../../generated/prisma/client';
 import { PrismaService } from '../persistence/prisma/prisma.service';
 
+/** Escapes LIKE wildcards so user input is matched literally (Postgres default escape is backslash). */
+export function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+export function buildUserListWhere(input: {
+  status?: string;
+  query?: string;
+}): Prisma.UserWhereInput {
+  const where: Prisma.UserWhereInput = {};
+  if (input.status !== undefined) {
+    where.status = input.status;
+  }
+  if (input.query !== undefined) {
+    const contains = escapeLikePattern(input.query);
+    where.OR = [
+      { email: { contains, mode: 'insensitive' } },
+      { fullName: { contains, mode: 'insensitive' } },
+    ];
+  }
+  return where;
+}
+
 @Injectable()
 export class UserRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -26,10 +49,11 @@ export class UserRepository {
 
   async findManyPaginated(input: {
     status?: string;
+    query?: string;
     skip: number;
     take: number;
   }): Promise<{ rows: User[]; total: number }> {
-    const where = input.status === undefined ? {} : { status: input.status };
+    const where = buildUserListWhere(input);
     const [rows, total] = await Promise.all([
       this.prisma.user.findMany({
         where,

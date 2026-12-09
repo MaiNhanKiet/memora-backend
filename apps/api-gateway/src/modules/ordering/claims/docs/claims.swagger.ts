@@ -89,7 +89,7 @@ export function ApiManageClaimServiceQuote() {
         '- stale `expectedQuoteId` (The current service quote has changed), or ISSUE while a quote is still open',
         '- no valid price (The approved service price is unavailable)',
         '- decision changed (The current approved service decision is required)',
-        '- `QUOTE_PREVIEW_CHANGED:<currentToken>`: price or decision changed since the preview; re-preview or retry with the token',
+        '- `QUOTE_PREVIEW_CHANGED:<currentToken>`: price, decision, current quote status or the paid/pending service-fee money changed since the preview (for example the customer paid in between); re-preview or retry with the token',
         '- `WORK_ORDER_IN_PROGRESS`: REVISE or VOID while the Work Order is IN_PROGRESS',
       ].join('\n'),
     }),

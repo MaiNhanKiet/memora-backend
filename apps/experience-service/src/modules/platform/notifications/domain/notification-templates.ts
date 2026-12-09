@@ -54,6 +54,15 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
       'Vui lòng chọn lịch nhận nhẫn tại liên kết bên dưới.',
     ],
   },
+  UNCLAIMED_EXTENSION_REMINDER: {
+    required: ['orderCode', 'ringLabel', 'extendedUntil', 'actionPath'],
+    subject: (v) =>
+      `MEMORA - Nhắc nhận nhẫn đơn ${v.orderCode} trước ngày ${v.extendedUntil}`,
+    lines: (v) => [
+      `Nhẫn ${v.ringLabel} của đơn ${v.orderCode} đã được gia hạn thời gian chờ nhận đến hết ngày ${v.extendedUntil}.`,
+      'Vui lòng chọn lịch và đến nhận nhẫn trước hạn mới tại liên kết bên dưới.',
+    ],
+  },
   UNCLAIMED_MANAGER_REVIEW: {
     required: ['orderCode', 'ringLabel', 'actionPath'],
     subject: (v) =>

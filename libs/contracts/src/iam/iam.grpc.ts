@@ -322,6 +322,7 @@ export interface PublicUserMessage {
 export interface ListUsersRequest {
   pagination: GrpcPaginationRequest;
   status?: string;
+  query?: string;
 }
 
 export interface ListUsersResponse {

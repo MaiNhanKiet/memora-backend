@@ -21,6 +21,7 @@ import {
   type DecideDeliveryChangeRequest,
   type ListPickupFollowUpsRequest,
   type ListUnclaimedCasesRequest,
+  type ListPickupHandoverSessionsRequest,
   type DecideUnclaimedCaseRequest,
   type ListDeliveryChangesRequest,
   type RespondDeliveryWindowRequest,
@@ -84,6 +85,17 @@ export class PickupHandoverGrpcController implements PickupHandoverServiceHandle
   getPickupHandoverSessionForStaff(request: GetPickupHandoverSessionRequest) {
     requireUserActor(parseVerifiedActor(request.actor));
     return this.useCases.getForStaff(request.sessionId);
+  }
+
+  @GrpcMethod(
+    PICKUP_HANDOVER_SERVICE_NAME,
+    'ListPickupHandoverSessionsForStaff',
+  )
+  listPickupHandoverSessionsForStaff(
+    request: ListPickupHandoverSessionsRequest,
+  ) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.useCases.listForStaff(request.orderId);
   }
 
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'ListDeliveryFollowUps')

@@ -48,6 +48,45 @@ export class PickupSessionScopeQueryDto {
   scope?: 'AFTER_SALES';
 }
 
+export class ListPickupSessionsQueryDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  orderId!: string;
+}
+
+export class PickupSessionSummaryDto {
+  @ApiProperty({ format: 'uuid' })
+  sessionId!: string;
+
+  @ApiProperty({
+    description: 'CREATED, VERIFIED, COMPLETED, EXPIRED or CANCELLED',
+  })
+  status!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  verifiedAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  completedAt?: string;
+
+  @ApiProperty({
+    description:
+      'True when POST /admin/fulfillment/handover-sessions with this sessionId as expectedSessionId is accepted',
+  })
+  replaceable!: boolean;
+}
+
+export class PickupSessionSummaryListDto {
+  @ApiProperty({ type: [PickupSessionSummaryDto], description: 'Newest first' })
+  items!: PickupSessionSummaryDto[];
+}
+
 export class VerifyPickupRecipientDto {
   @ApiProperty({ description: 'One-time token read from the customer QR' })
   @IsString()

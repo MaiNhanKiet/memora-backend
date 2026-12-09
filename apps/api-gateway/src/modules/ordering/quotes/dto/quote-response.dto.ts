@@ -23,6 +23,37 @@ export class QuoteMaintenancePlanDto {
   durationMonths?: number;
 }
 
+export class QuoteLineGemstoneDto {
+  @ApiPropertyOptional({
+    example: 1,
+    description:
+      'Slot of the stone when the line covers exactly one identifiable slot. Missing when the slot cannot be told apart (older quotes with the same option in several slots) or when `slotNumbers` lists several slots.',
+  })
+  slotNumber?: number;
+
+  @ApiProperty({ format: 'uuid' })
+  gemstoneOptionId!: string;
+
+  @ApiProperty({ example: 'Round Diamond 3.0 mm' })
+  optionName!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Exact certified stone chosen for this line.',
+  })
+  certifiedGemstoneId?: string;
+
+  @ApiPropertyOptional({ example: 'GIA-2141438171' })
+  certificateNumber?: string;
+
+  @ApiPropertyOptional({
+    type: [Number],
+    description:
+      'Slots covered when one line has quantity > 1 (then `slotNumber` is missing). Empty otherwise.',
+  })
+  slotNumbers?: number[];
+}
+
 export class QuoteLineItemDto {
   @ApiProperty({ example: 'item-uuid' })
   id!: string;
@@ -54,6 +85,13 @@ export class QuoteLineItemDto {
 
   @ApiPropertyOptional({ type: QuoteMaintenancePlanDto })
   maintenancePlan?: QuoteMaintenancePlanDto;
+
+  @ApiPropertyOptional({
+    type: QuoteLineGemstoneDto,
+    description:
+      'GEMSTONE lines only: which stone (option, slot, certified stone) the line prices. Quotes created before this field are derived from the ring item version the quote was built on.',
+  })
+  gemstone?: QuoteLineGemstoneDto;
 }
 
 export class FullQuoteDetailDto {

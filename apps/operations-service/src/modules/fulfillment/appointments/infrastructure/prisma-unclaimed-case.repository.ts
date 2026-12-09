@@ -15,7 +15,10 @@ import type {
   UnclaimedCaseRecord,
   UnclaimedDecisionRecord,
 } from '../application/unclaimed-case.state';
-import { deriveUnclaimedState } from '../application/unclaimed-case.state';
+import {
+  deriveUnclaimedState,
+  UNCLAIMED_REMINDER_EVENT_TYPES,
+} from '../application/unclaimed-case.state';
 
 const DECISION_PREFIX = 'UNCLAIMED_DECISION:';
 const READY_TYPES = ['PICKUP_READY_EMAIL', 'DELIVERY_PICKUP_READY'];
@@ -181,6 +184,7 @@ export class PrismaUnclaimedCaseRepository implements UnclaimedCaseRepository {
               'UNCLAIMED_DECISION',
               'ORDER_CANCELLATION_STARTED',
               ...READY_TYPES,
+              ...Object.keys(UNCLAIMED_REMINDER_EVENT_TYPES),
             ],
           },
         },
@@ -223,6 +227,12 @@ export class PrismaUnclaimedCaseRepository implements UnclaimedCaseRepository {
               ),
               handedOver: handedOver.has(row.order_id),
               readyEmailSentAt: sentAt?.toISOString(),
+              reminders: mine.flatMap((event) => {
+                const type = UNCLAIMED_REMINDER_EVENT_TYPES[event.event_type];
+                return type && event.processed_at
+                  ? [{ type, sentAt: event.processed_at }]
+                  : [];
+              }),
             },
           ]
         : [];

@@ -145,6 +145,9 @@ message ProductionOrderRing {
   optional string personalization_package = 9;
   optional double max_resize_up = 10;
   optional double max_resize_down = 11;
+  // Display names for staff screens (dispatch manifest); not used for production rules.
+  optional string template_name = 12;
+  optional string material_name = 13;
 }
 
 message ProductionOrderGemstone {
@@ -436,6 +439,10 @@ message RingItemGemstoneDetail {
   double carat_weight = 7;
   string color = 8;
   string clarity = 9;
+  optional string certified_gemstone_id = 10;
+  optional string certificate_number = 11;
+  // Same value as gemstone_name; the name used by quote lines.
+  string option_name = 12;
 }
 
 message GetRingItemDetailsResponse {
@@ -630,6 +637,18 @@ message QuoteMaintenancePlan {
   optional int32 duration_months = 7;
 }
 
+// Structured gemstone behind a GEMSTONE quote line.
+message QuoteLineGemstone {
+  // Set when the line covers exactly one identifiable slot.
+  optional int32 slot_number = 1;
+  string gemstone_option_id = 2;
+  string option_name = 3;
+  optional string certified_gemstone_id = 4;
+  optional string certificate_number = 5;
+  // Slots covered when one line carries quantity > 1 (slot_number is then unset).
+  repeated int32 slot_numbers = 6;
+}
+
 message QuoteLineItem {
   string id = 1;
   string component_type = 2;
@@ -640,6 +659,7 @@ message QuoteLineItem {
   string price_source_type = 7;
   string ring_item_id = 8;
   QuoteMaintenancePlan maintenance_plan = 9;
+  QuoteLineGemstone gemstone = 10;
 }
 
 message FullQuoteDetail {

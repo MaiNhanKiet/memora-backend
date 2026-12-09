@@ -29,6 +29,7 @@ import {
   ApiDeliveryQrReissue,
   ApiCreatePickupSession,
   ApiReadPickupSession,
+  ApiListPickupSessionsForStaff,
   ApiReadPickupSessionForStaff,
   ApiReadPickupStatus,
   ApiVerifyPickup,
@@ -37,6 +38,7 @@ import {
   CompletePickupDto,
   CreatePickupSessionDto,
   IssueDeliveryQrReissueDto,
+  ListPickupSessionsQueryDto,
   ReissueDeliveryQrDto,
   PickupSessionScopeQueryDto,
   VerifyPickupRecipientDto,
@@ -126,6 +128,20 @@ export class PickupHandoverController {
       actor: toActorFromUserOrGuest(user, guest),
       sessionId,
       scope: query.scope,
+    });
+  }
+
+  @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
+  @Get('admin/fulfillment/handover-sessions')
+  @Header('Cache-Control', 'no-store')
+  @ApiListPickupSessionsForStaff()
+  listForStaff(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Query() query: ListPickupSessionsQueryDto,
+  ) {
+    return this.client.listPickupHandoverSessionsForStaff({
+      actor: toVerifiedActor(user),
+      orderId: query.orderId,
     });
   }
 

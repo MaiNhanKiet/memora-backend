@@ -31,7 +31,12 @@ const RING_INCLUDE = {
   include: {
     ring_item_versions_ring_items_current_version_idToring_item_versions: {
       include: {
-        template_variants: true,
+        template_variants: {
+          include: {
+            ring_templates: { select: { name: true } },
+            materials: { select: { name: true } },
+          },
+        },
         ring_item_version_gemstones: { include: { gemstone_options: true } },
       },
     },
@@ -254,6 +259,8 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
           materialId: variant.material_id,
           personalizationPackage: version.personalization_package,
         }),
+        templateName: variant.ring_templates.name,
+        materialName: variant.materials.name,
         maxResizeUp: variant.max_up_delta?.toNumber(),
         maxResizeDown: variant.max_down_delta?.toNumber(),
         standardSize: Number(variant.standard_size),

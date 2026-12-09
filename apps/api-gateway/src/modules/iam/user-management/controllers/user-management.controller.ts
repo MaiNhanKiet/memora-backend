@@ -66,6 +66,7 @@ export class UserManagementController {
     const result = await this.iam.listUsers({
       pagination: toGrpcPagination(query),
       ...(query.status === undefined ? {} : { status: query.status }),
+      ...(query.q === undefined ? {} : { query: query.q }),
     });
     return toPaginatedSuccessResponse({
       data: result.users.map(toAdminUserResponse),

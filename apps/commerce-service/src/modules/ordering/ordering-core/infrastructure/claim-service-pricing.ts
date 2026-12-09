@@ -137,6 +137,20 @@ export function assertQuoteActionAllowed(
   }
 }
 
+type MoneyRow = {
+  readonly id: string;
+  readonly status: string;
+  readonly amount: Prisma.Decimal;
+};
+
+/** Service fee ledger facts that decide credit, amount due and surplus. */
+export interface ServiceQuoteMoneyState {
+  readonly netCredit: Prisma.Decimal;
+  readonly paid: readonly MoneyRow[];
+  readonly refunds: readonly MoneyRow[];
+  readonly pending: readonly MoneyRow[];
+}
+
 /** Short digest of everything that decides the preview result. */
 export function serviceQuotePreviewToken(
   context: Pick<
@@ -144,7 +158,8 @@ export function serviceQuotePreviewToken(
     'claimId' | 'decisionEventId' | 'decisionVersion'
   >,
   plan: ServiceQuotePlan,
-  current: Pick<CurrentServiceQuote, 'id' | 'version_no'> | null,
+  current: Pick<CurrentServiceQuote, 'id' | 'version_no' | 'status'> | null,
+  money: ServiceQuoteMoneyState,
 ) {
   return createHash('sha256')
     .update(
@@ -160,7 +175,21 @@ export function serviceQuotePreviewToken(
           line.priceVersionId ?? null,
         ]),
         total: plan.total.toString(),
-        current: current ? [current.id, current.version_no] : null,
+        current: current
+          ? [current.id, current.version_no, current.status]
+          : null,
+        credit: money.netCredit.toString(),
+        paid: money.paid.map((row) => [row.id, row.amount.toString()]),
+        refunds: money.refunds.map((row) => [
+          row.id,
+          row.status,
+          row.amount.toString(),
+        ]),
+        pending: money.pending.map((row) => [
+          row.id,
+          row.status,
+          row.amount.toString(),
+        ]),
       }),
     )
     .digest('hex')

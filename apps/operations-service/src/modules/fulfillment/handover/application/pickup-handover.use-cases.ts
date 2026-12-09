@@ -20,6 +20,7 @@ import type {
   GetPickupOrderContextResponse,
   IssueDeliveryQrReissueChallengeRequest,
   PickupHandoverSessionDetail,
+  ListPickupHandoverSessionsResponse,
   PickupHandoverSessionResponse,
   GetPickupHandoverStatusResponse,
   ReissueDeliveryQrRequest,
@@ -46,6 +47,7 @@ import { ClaimHandbackUseCases } from './claim-handback.use-cases';
 import {
   PICKUP_HANDOVER_REPOSITORY,
   PICKUP_VERIFICATION_MS,
+  isPickupSessionReplaceable,
   type PickupHandoverRepository,
   type PickupSession,
 } from './pickup-handover.repository';
@@ -126,6 +128,30 @@ export class PickupHandoverUseCases {
           ringItemVersionId,
         }),
       ),
+    };
+  }
+
+  /** Store staff view of an order's pickup sessions, newest first: state only, never QR material. */
+  async listForStaff(
+    orderId: string,
+  ): Promise<ListPickupHandoverSessionsResponse> {
+    const history = await this.repository.listSessionHistory(
+      this.uuid(orderId),
+    );
+    return {
+      items: history.items.map(({ session, createdAt, completedAt }) => ({
+        sessionId: session.id,
+        status: session.status,
+        createdAt: createdAt.toISOString(),
+        expiresAt: session.expiresAt.toISOString(),
+        verifiedAt: session.verifiedAt?.toISOString(),
+        completedAt: completedAt?.toISOString(),
+        replaceable: isPickupSessionReplaceable(
+          session,
+          history.currentSessionId,
+          history.handedOver,
+        ),
+      })),
     };
   }
 

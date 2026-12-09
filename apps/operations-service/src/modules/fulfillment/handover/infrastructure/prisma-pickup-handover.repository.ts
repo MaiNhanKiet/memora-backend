@@ -4,7 +4,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { PICKUP_VERIFICATION_MS } from '../application/pickup-handover.repository';
+import {
+  isPickupSessionReplaceable,
+  PICKUP_VERIFICATION_MS,
+} from '../application/pickup-handover.repository';
 import type { PickupOrderRingVersion } from '@app/contracts';
 import type {
   handover_sessions,
@@ -16,6 +19,7 @@ import type {
   PickupQrOtpReissue,
   PickupReceipt,
   PickupSession,
+  PickupSessionHistory,
 } from '../application/pickup-handover.repository';
 
 import {
@@ -24,6 +28,7 @@ import {
 } from './handover-recovery-events';
 
 const TYPE = 'SALE_PICKUP';
+const SESSION_HISTORY_LIMIT = 50;
 const pickupSession = { handover_type: TYPE, claim_id: null } as const;
 const pickupRecord = {
   ...pickupSession,
@@ -61,8 +66,12 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
       // QR reissue; only CREATED or expired sessions are reissuable.
       if (
         expectedSessionId &&
-        existing?.status === 'VERIFIED' &&
-        this.toSession(existing).status === 'VERIFIED'
+        existing &&
+        !isPickupSessionReplaceable(
+          this.toSession(existing),
+          existing.id,
+          false,
+        )
       )
         throw new ConflictException('SESSION_ALREADY_VERIFIED');
       if (
@@ -158,6 +167,33 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
     });
     if (!row) throw new NotFoundException('Pickup session not found');
     return this.toSession(row);
+  }
+
+  async listSessionHistory(orderId: string): Promise<PickupSessionHistory> {
+    const [rows, active, receipts] = await Promise.all([
+      this.prisma.handover_sessions.findMany({
+        where: { ...pickupSession, order_id: orderId },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+        take: SESSION_HISTORY_LIMIT,
+      }),
+      this.findActive(this.prisma, orderId),
+      this.prisma.handover_records.findMany({
+        where: { ...pickupRecord, order_id: orderId },
+        select: { handover_session_id: true, completed_at: true },
+      }),
+    ]);
+    const completedAt = new Map(
+      receipts.map((row) => [row.handover_session_id, row.completed_at]),
+    );
+    return {
+      items: rows.map((row) => ({
+        session: this.toSession(row),
+        createdAt: row.created_at,
+        completedAt: completedAt.get(row.id),
+      })),
+      currentSessionId: active?.id,
+      handedOver: receipts.length > 0,
+    };
   }
 
   async getSessionReceipt(sessionId: string) {
@@ -372,7 +408,10 @@ export class PrismaPickupHandoverRepository implements PickupHandoverRepository 
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('pickup:' || ${orderId}::uuid::text, 0))`;
   }
 
-  private findActive(tx: Prisma.TransactionClient, orderId: string) {
+  private findActive(
+    tx: Prisma.TransactionClient | PrismaService,
+    orderId: string,
+  ) {
     return tx.handover_sessions.findFirst({
       where: {
         ...pickupSession,
