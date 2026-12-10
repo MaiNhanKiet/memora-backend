@@ -25,6 +25,7 @@ import {
   PLATFORM_AUDIT_PUBLISHER,
   type PlatformAuditPublisher,
 } from '../queue/platform-audit.publisher';
+import { clientIpOf } from '../../../../common/http/trusted-client-ip';
 
 interface AuditableRequest extends Request {
   user?: AuditPrincipal;
@@ -123,7 +124,7 @@ export class PlatformAuditInterceptor implements NestInterceptor {
         error: capture.error,
         durationMs: capture.durationMs,
         requestId,
-        ip: request.ip,
+        ip: clientIpOf(request),
         userAgent: readHeader(request, 'user-agent'),
         body: request.body as unknown,
         contentType: readHeader(request, 'content-type'),

@@ -20,6 +20,7 @@ import {
 import { setupSwagger } from './config/swagger.config';
 import { MOBILE_LOGIN_UNAVAILABLE } from './modules/iam/auth/mobile/google-mobile-links';
 import { applyTrustProxy } from './config/trust-proxy';
+import { createTrustedClientIpMiddleware } from './common/http/trusted-client-ip';
 import { captureAttemptBodyMiddleware } from './modules/personalization/fingerprint-capture/middleware/capture-attempt-body.middleware';
 
 async function bootstrap() {
@@ -46,6 +47,12 @@ async function bootstrap() {
     app.set(key, value);
   }, trustProxyHops);
   app.use(requestIdMiddleware);
+  // FE review 10/12 item 10: signed browser IP forwarded by the Next.js server.
+  app.use(
+    createTrustedClientIpMiddleware(
+      configService.get<string>('apiGateway.trustedClientIpSecret'),
+    ),
+  );
   app.use(cookieParser());
   app.enableCors({
     origin: (
