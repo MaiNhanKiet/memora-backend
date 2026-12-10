@@ -873,7 +873,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Thông báo giữ 180 ngày (khoá `NOTIFICATION_RETENTION_DAYS`, 30–730).
 - **Cần làm trên server:** migration Experience `20261210160000_platform_notification_inbox` (sau `20261210140000`), `QUEUE_REDIS_*` trong `gateway.env`.
 
-### Thay đổi hợp đồng ngày 10/12 (khuya) · Sửa theo chốt xung đột BA XB1, XB2, XB7, XC3 (trên `dev`, chưa release, kế hoạch `docs/plans/active/ba-conflict-fixes-1210.md`)
+### Thay đổi hợp đồng ngày 10/12 (khuya) · Sửa theo chốt xung đột BA XB1, XB2, XB7, XC3 (release `main@bc72cb4`, kế hoạch `docs/plans/archive/ba-conflict-fixes-1210.md`)
 
 - **XB1** Chi tiết đơn (khách `GET /orders/{orderId}` và admin) thêm `fulfillmentModeChange { originalMode, changedAt, reason } | null`; `reason` là `DELIVERY_ATTEMPTS_EXHAUSTED` hoặc `DELIVERY_DECLINES_EXHAUSTED`. Ghi một lần khi đơn giao nhà chuyển sang nhận tại Store.
 - **XB2** Đóng claim đổi trả theo luồng cũ (claim không có quyết định) chưa chi đủ tiền hoàn → 409 `CLAIM_OBLIGATIONS_PENDING:REFUND_SETTLEMENT`. Luồng đóng theo quyết định không đổi. Chuyển tay chỉ tính đã chi sau khi người thứ hai xác nhận.
