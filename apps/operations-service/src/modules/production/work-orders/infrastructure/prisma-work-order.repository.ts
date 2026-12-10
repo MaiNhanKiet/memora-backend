@@ -34,8 +34,13 @@ import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { queueProductionNotice } from '../../../fulfillment/shared/production-notices/production-notice-events';
 import {
+  markContinuable,
+  qcRoundOf,
+} from '../application/jeweler-work-readback';
+import {
   matchesIncidentReport,
   matchesIncidentResolution,
+  type AssignedWorkOrderRecord,
   type PackageEngraving,
   type ProductionIncidentRecord,
   type ProductionIncidentTarget,
@@ -63,7 +68,7 @@ const WORK_INCLUDE = {
   claims: { select: { id: true, status: true } },
 } as const;
 type WorkRow = Prisma.work_ordersGetPayload<{ include: typeof WORK_INCLUDE }>;
-const INCIDENTS = {
+export const INCIDENTS = {
   work_order_step_id: { not: null },
   exception_type: { in: [...PRODUCTION_INCIDENT_TYPES] },
 } as const satisfies Prisma.production_exceptionsWhereInput;
@@ -107,7 +112,7 @@ type PackageRow = WorkRow['production_packages'];
  * package CURRENT under an ACTIVE lock; a claim Work Order keeps the original package, which is
  * no longer the current lock. The ACTIVE assignment of the jeweler is checked by the caller.
  */
-const ASSIGNED_WORK_SCOPE = [
+export const ASSIGNED_WORK_SCOPE = [
   {
     claim_id: null,
     production_packages: {
@@ -117,7 +122,7 @@ const ASSIGNED_WORK_SCOPE = [
   { claim_id: { not: null } },
 ] satisfies Prisma.work_ordersWhereInput[];
 
-function workTypeOf(row: {
+export function workTypeOf(row: {
   claim_id: string | null;
   work_order_no: string;
   production_attempts: { attempt_type: string };
@@ -143,8 +148,8 @@ function lockedPackageType(pkg: {
   return source === 'FINGERPRINT' || source === 'SOUNDWAVE' ? source : 'NONE';
 }
 
-const REWORK_NUMBER_PREFIX = 'WO-RW-';
-const REMAKE_NUMBER_PREFIX = 'WO-RM-';
+export const REWORK_NUMBER_PREFIX = 'WO-RW-';
+export const REMAKE_NUMBER_PREFIX = 'WO-RM-';
 const POST_SCRAP_REMAKE = 'POST_SCRAP_REMAKE';
 const PRIMARY_WORK_ORDER = { not: { startsWith: REWORK_NUMBER_PREFIX } };
 
@@ -1495,7 +1500,10 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     };
   }
 
-  async get(workOrderId: string, jewelerId: string) {
+  async get(
+    workOrderId: string,
+    jewelerId: string,
+  ): Promise<AssignedWorkOrderRecord> {
     const work = await this.prisma.work_orders.findFirst({
       where: {
         id: workOrderId,
@@ -1504,12 +1512,10 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         },
         OR: ASSIGNED_WORK_SCOPE,
       },
+      // J-05c: open and resolved incidents alike (WORK_DETAIL_INCLUDE keeps every status).
       include: {
         ...WORK_DETAIL_INCLUDE,
-        production_exceptions: {
-          ...WORK_DETAIL_INCLUDE.production_exceptions,
-          where: OPEN_INCIDENTS,
-        },
+        claims: { select: { id: true, status: true, claim_type: true } },
         work_order_assignments: {
           ...WORK_DETAIL_INCLUDE.work_order_assignments,
           where: { status: 'ACTIVE', jeweler_user_id: jewelerId },
@@ -1520,7 +1526,22 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     // Out of scope and unknown answer the same way, so the reply never reveals existence.
     if (!work || !assignment)
       throw new NotFoundException('Assigned Work Order not found');
+    const pkg = work.production_packages;
+    // J-02: a Work Order without its Production Package cannot be read back.
+    if (!pkg) throw new ConflictException('ORIGINAL_PACKAGE_MISSING');
     const services = await this.claimServiceCodes([work]);
+    const qcResults = work.completed_at
+      ? await this.prisma.qc_results.findMany({
+          where: { production_attempt_id: work.production_attempt_id },
+          orderBy: [{ inspected_at: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            work_order_id: true,
+            result: true,
+            inspected_at: true,
+          },
+        })
+      : [];
     const laserStepIds = work.work_order_steps
       .filter((step) => step.step_code === 'LASER_ENGRAVE')
       .map((step) => step.id);
@@ -1544,12 +1565,41 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         })
       : [];
     const detail = this.detail(work, false);
+    const completedAt = work.completed_at?.toISOString();
+    const qcRound = qcRoundOf(
+      {
+        workOrderId: work.id,
+        attemptId: work.production_attempt_id,
+        attemptNo: work.production_attempts.attempt_no,
+        attemptStatus: work.production_attempts.status,
+        completedAt,
+      },
+      qcResults.map((row) => ({
+        id: row.id,
+        workOrderId: row.work_order_id ?? undefined,
+        result: row.result,
+        inspectedAt: row.inspected_at.toISOString(),
+      })),
+    );
     return {
       ...detail,
       steps: detail.steps?.map((step) =>
         this.assignedStepReadback(work, step, jewelerId, laserRuns),
       ),
       ...this.assignedFacts(work, assignment, services),
+      ...(completedAt && { completedAt }),
+      ...(qcRound && { qcRound }),
+      // J-02: sales, REWORK and REMAKE use the order's locked package; a claim Work Order was
+      // planned on the package of the ring's latest completed attempt.
+      originalPackage: {
+        packageId: pkg.id,
+        packageVersion: pkg.package_version,
+        ringItemVersionId: pkg.ring_item_version_id,
+        lockId: pkg.design_lock_id,
+        source: work.claim_id ? 'LATEST_COMPLETED_ATTEMPT' : 'LOCK',
+        personalizationPackage: lockedPackageType(pkg),
+      },
+      ...(work.claims && { claimType: work.claims.claim_type }),
     };
   }
 
@@ -1939,7 +1989,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           ? { ...step, blockedByIncident: true, activeIncidentId: incidentId }
           : step;
       }),
-      incidents,
+      incidents: markContinuable(incidents),
       ...(engraving && { engraving }),
       ...(managed && {
         packageVersion: work.production_packages?.package_version,

@@ -1,0 +1,343 @@
+import { randomUUID } from 'node:crypto';
+import {
+  ConflictException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type { ClaimExecutionContext, VerifiedActor } from '@app/contracts';
+import type { ClaimResolutionRepository } from '../../../after-sales/claims/application/claim-resolution.repository';
+import type { EngravingAssetPort } from '../../../personalization/placement/application/engraving-asset.port';
+import type { ObjectStoragePort } from '../../../personalization/shared/object-storage/object-storage.port';
+import type { RingArTargetPort } from '../../../personalization/ar-target/application/ring-ar-target.port';
+import type { OrderMilestones } from '../../../shared/order-milestones/order-milestones.port';
+import {
+  JewelerWorkReadsUseCases,
+  historySince,
+} from './jeweler-work-reads.use-cases';
+import { WorkOrderExecutionUseCases } from './work-order-execution.use-cases';
+import {
+  ORDER_STATUS_UNKNOWN,
+  WorkOrderPlanningUseCases,
+} from './work-order-planning.use-cases';
+import type {
+  AssignedWorkOrderRecord,
+  JewelerAuthorization,
+  ProductionMaterials,
+  WorkOrderRepository,
+} from './work-order.repository';
+
+const JEWELER = randomUUID();
+const WORK_ORDER = randomUUID();
+const ORDER = randomUUID();
+const CLAIM = randomUUID();
+const ACTOR: VerifiedActor = { userId: JEWELER };
+
+function record(
+  overrides: Partial<AssignedWorkOrderRecord> = {},
+): AssignedWorkOrderRecord {
+  return {
+    workOrderId: WORK_ORDER,
+    orderId: ORDER,
+    ringItemId: randomUUID(),
+    attemptId: randomUUID(),
+    lockId: randomUUID(),
+    packageId: randomUUID(),
+    status: 'IN_PROGRESS',
+    attemptStatus: 'IN_PROGRESS',
+    ringItemVersionId: randomUUID(),
+    templateVariantId: randomUUID(),
+    targetSize: 12,
+    steps: [],
+    incidents: [],
+    originalPackage: {
+      packageId: randomUUID(),
+      packageVersion: 2,
+      ringItemVersionId: randomUUID(),
+      lockId: randomUUID(),
+      source: 'LOCK',
+      personalizationPackage: 'FINGERPRINT',
+    },
+    ...overrides,
+  };
+}
+
+function claimContext(
+  overrides: Partial<ClaimExecutionContext> = {},
+): ClaimExecutionContext {
+  return {
+    claimId: CLAIM,
+    orderId: ORDER,
+    ringItemId: randomUUID(),
+    ringItemVersionId: randomUUID(),
+    status: 'RESOLUTION_IN_PROGRESS',
+    ownerIdentityId: randomUUID(),
+    holder: 'JEWELER',
+    holderUserId: JEWELER,
+    decisionEventId: 'decision-1',
+    approvedAmount: 500000,
+    ...overrides,
+  };
+}
+
+describe('WorkOrderPlanningUseCases.get (Plan C jeweler read-back)', () => {
+  function setup(work: AssignedWorkOrderRecord) {
+    const workOrders = {
+      get: jest.fn().mockResolvedValue(work),
+    } as unknown as WorkOrderRepository;
+    const orders = {
+      getProductionContext: jest.fn(),
+      getClaimFinanceStatus: jest.fn(),
+    };
+    const claims = { getContext: jest.fn() };
+    const engraving = {
+      presignEngravingAsset: jest.fn().mockResolvedValue('https://signed/svg'),
+    };
+    const useCases = new WorkOrderPlanningUseCases(
+      workOrders,
+      orders as unknown as OrderMilestones,
+      {} as ProductionMaterials,
+      claims as unknown as ClaimResolutionRepository,
+      {} as JewelerAuthorization,
+      engraving as unknown as EngravingAssetPort,
+      {} as ObjectStoragePort,
+      {} as RingArTargetPort,
+    );
+    return { useCases, orders, claims };
+  }
+
+  it('reads the order status from Commerce and marks it UNKNOWN when Commerce does not answer', async () => {
+    const { useCases, orders } = setup(record());
+    orders.getProductionContext.mockResolvedValueOnce({
+      status: 'IN_PRODUCTION',
+      items: [],
+    });
+    await expect(useCases.get(WORK_ORDER, JEWELER)).resolves.toMatchObject({
+      orderStatus: 'IN_PRODUCTION',
+    });
+    orders.getProductionContext.mockRejectedValueOnce(
+      new ServiceUnavailableException(),
+    );
+    await expect(useCases.get(WORK_ORDER, JEWELER)).resolves.toMatchObject({
+      orderStatus: ORDER_STATUS_UNKNOWN,
+    });
+  });
+
+  it('puts the presigned locked engraving on the original package', async () => {
+    const { useCases, orders } = setup(
+      record({
+        engraving: {
+          sourceType: 'FINGERPRINT',
+          placement: {
+            surfaceId: 's',
+            surfaceType: 'INNER',
+            centerVMm: 1,
+            widthMm: 2,
+            heightMm: 3,
+            rotationDeg: 0,
+          },
+          placementHash: 'h',
+          mappingVersion: 'v1',
+          vectorAssetKey: 'locked/key.svg',
+        },
+      }),
+    );
+    orders.getProductionContext.mockRejectedValue(new Error('down'));
+    const detail = await useCases.get(WORK_ORDER, JEWELER);
+    expect(detail.originalPackage).toMatchObject({
+      source: 'LOCK',
+      packageVersion: 2,
+      engraving: { svgUrl: 'https://signed/svg' },
+    });
+    expect(JSON.stringify(detail)).not.toContain('locked/key.svg');
+  });
+
+  it('keeps a NONE ring without engraving', async () => {
+    const { useCases, orders } = setup(record());
+    orders.getProductionContext.mockRejectedValue(new Error('down'));
+    const detail = await useCases.get(WORK_ORDER, JEWELER);
+    expect(detail.engraving).toBeUndefined();
+    expect(detail.originalPackage?.engraving).toBeUndefined();
+  });
+
+  it('adds the claim context of a claim Work Order without amounts or the internal claim type field', async () => {
+    const { useCases, orders, claims } = setup(
+      record({ claimId: CLAIM, claimType: 'PAID_SERVICE' }),
+    );
+    orders.getProductionContext.mockRejectedValue(new Error('down'));
+    claims.getContext.mockResolvedValue(
+      claimContext({ processingStatus: 'WAITING_SERVICE_QUOTE' }),
+    );
+    orders.getClaimFinanceStatus.mockRejectedValue(
+      new ServiceUnavailableException(),
+    );
+    const detail = await useCases.get(WORK_ORDER, JEWELER);
+    expect(detail.claimContext).toEqual({
+      claimType: 'PAID_SERVICE',
+      custodyHolder: 'JEWELER',
+      holderIsMe: true,
+      blockers: ['SERVICE_QUOTE_STATUS_UNKNOWN'],
+    });
+    expect(detail).not.toHaveProperty('claimType');
+    expect(JSON.stringify(detail)).not.toContain('500000');
+  });
+
+  it('drops the claim context when the claim cannot be read', async () => {
+    const { useCases, orders, claims } = setup(
+      record({ claimId: CLAIM, claimType: 'WARRANTY' }),
+    );
+    orders.getProductionContext.mockRejectedValue(new Error('down'));
+    claims.getContext.mockRejectedValue(new NotFoundException());
+    const detail = await useCases.get(WORK_ORDER, JEWELER);
+    expect(detail.claimContext).toBeUndefined();
+  });
+});
+
+describe('WorkOrderExecutionUseCases claim gates (unchanged by J-04)', () => {
+  function setup(claim: ClaimExecutionContext, paid: boolean) {
+    const workOrders = {
+      findClaimWorkOrder: jest.fn().mockResolvedValue(CLAIM),
+      start: jest.fn(),
+    };
+    const orders = {
+      getClaimFinanceStatus: jest
+        .fn()
+        .mockResolvedValue({ paid, decisionEventId: 'decision-1' }),
+    };
+    return {
+      workOrders,
+      useCases: new WorkOrderExecutionUseCases(
+        workOrders as unknown as WorkOrderRepository,
+        {
+          getContext: jest.fn().mockResolvedValue(claim),
+        } as unknown as ClaimResolutionRepository,
+        orders as unknown as OrderMilestones,
+        {} as ProductionMaterials,
+      ),
+    };
+  }
+
+  it('still rejects start without custody or with an unpaid quote, with the same messages', async () => {
+    const custody = setup(claimContext({ holderUserId: randomUUID() }), true);
+    await expect(custody.useCases.start(WORK_ORDER, JEWELER)).rejects.toThrow(
+      new ConflictException('Claim work requires verified jeweler custody'),
+    );
+    const unpaid = setup(
+      claimContext({ processingStatus: 'WAITING_SERVICE_QUOTE' }),
+      false,
+    );
+    await expect(unpaid.useCases.start(WORK_ORDER, JEWELER)).rejects.toThrow(
+      'The current approved service quote must remain paid',
+    );
+    expect(unpaid.workOrders.start).not.toHaveBeenCalled();
+  });
+});
+
+describe('JewelerWorkReadsUseCases', () => {
+  function setup() {
+    const reads = {
+      findMaterialScope: jest.fn(),
+      listHistory: jest.fn().mockResolvedValue({ items: [] }),
+      getHistory: jest.fn(),
+    };
+    const materials = { listAttemptMaterials: jest.fn() };
+    return {
+      reads,
+      materials,
+      useCases: new JewelerWorkReadsUseCases(
+        reads,
+        materials as unknown as ProductionMaterials,
+      ),
+    };
+  }
+
+  it('asks Commerce for the scoped attempt and merges it with the plan', async () => {
+    const { useCases, reads, materials } = setup();
+    const allocationId = randomUUID();
+    const scope = {
+      workOrderId: WORK_ORDER,
+      orderId: ORDER,
+      ringItemId: randomUUID(),
+      attemptId: randomUUID(),
+      planned: [
+        {
+          allocationId,
+          kind: 'RING_BLANK',
+          quantity: 1,
+          stepId: randomUUID(),
+          stepCode: 'CASTING',
+        },
+      ],
+      shortageReports: [],
+    };
+    reads.findMaterialScope.mockResolvedValue(scope);
+    materials.listAttemptMaterials.mockResolvedValue({
+      materials: [
+        {
+          allocationId,
+          kind: 'RING_BLANK',
+          quantity: 1,
+          status: 'ALLOCATED',
+          consumedQuantity: 0,
+          allocatedAt: '2026-12-10T00:00:00Z',
+        },
+      ],
+    });
+    const result = await useCases.materialsOf(WORK_ORDER, ACTOR, JEWELER);
+    expect(reads.findMaterialScope).toHaveBeenCalledWith(WORK_ORDER, JEWELER);
+    expect(materials.listAttemptMaterials).toHaveBeenCalledWith({
+      actor: ACTOR,
+      orderId: ORDER,
+      ringItemId: scope.ringItemId,
+      attemptId: scope.attemptId,
+    });
+    expect(result.materials).toEqual([
+      expect.objectContaining({ allocationId, missingQuantity: 0 }),
+    ]);
+  });
+
+  it('fails instead of returning an empty list when Commerce is unavailable', async () => {
+    const { useCases, reads, materials } = setup();
+    reads.findMaterialScope.mockResolvedValue({
+      workOrderId: WORK_ORDER,
+      orderId: ORDER,
+      ringItemId: randomUUID(),
+      attemptId: randomUUID(),
+      planned: [],
+      shortageReports: [],
+    });
+    materials.listAttemptMaterials.mockRejectedValue(
+      new ServiceUnavailableException(),
+    );
+    await expect(
+      useCases.materialsOf(WORK_ORDER, ACTOR, JEWELER),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('does not ask Commerce for a Work Order outside the assignment', async () => {
+    const { useCases, reads, materials } = setup();
+    reads.findMaterialScope.mockRejectedValue(new NotFoundException());
+    await expect(
+      useCases.materialsOf(WORK_ORDER, ACTOR, JEWELER),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(materials.listAttemptMaterials).not.toHaveBeenCalled();
+  });
+
+  it('reads 90 days of history and validates the page', async () => {
+    const { useCases, reads } = setup();
+    const now = new Date('2026-12-10T00:00:00Z');
+    await useCases.history({ page: 2, limit: 10 }, JEWELER, now);
+    expect(reads.listHistory).toHaveBeenCalledWith(
+      JEWELER,
+      new Date('2026-09-11T00:00:00Z'),
+      2,
+      10,
+    );
+    expect(historySince(now).toISOString()).toBe('2026-09-11T00:00:00.000Z');
+    expect(() => useCases.history({ page: 0, limit: 10 }, JEWELER)).toThrow(
+      'Invalid Work Order history page',
+    );
+    expect(() => useCases.historyDetail('nope', JEWELER)).toThrow(
+      'Invalid Work Order id',
+    );
+  });
+});

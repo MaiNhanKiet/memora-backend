@@ -12,6 +12,7 @@ import {
   type RecordLaserExecutionRequest,
   type GetMaterialAllocationProofRequest,
   type ListAssignedWorkOrdersRequest,
+  type ListWorkOrderHistoryRequest,
   type ListManagedWorkOrdersRequest,
   type ReportProductionExceptionRequest,
   type WorkOrderActorRequest,
@@ -22,6 +23,7 @@ import { WorkOrderLaserUseCases } from '../application/work-order-laser.use-case
 import { WorkOrderPlanningUseCases } from '../application/work-order-planning.use-cases';
 import { WorkOrderExecutionUseCases } from '../application/work-order-execution.use-cases';
 import { WorkOrderManagementUseCases } from '../application/work-order-management.use-cases';
+import { JewelerWorkReadsUseCases } from '../application/jeweler-work-reads.use-cases';
 
 @Controller()
 @UseGuards(OperationsInternalGrpcAuthGuard)
@@ -31,6 +33,7 @@ export class WorkOrdersGrpcController implements WorkOrdersServiceHandler {
     private readonly laser: WorkOrderLaserUseCases,
     private readonly execution: WorkOrderExecutionUseCases,
     private readonly management: WorkOrderManagementUseCases,
+    private readonly reads: JewelerWorkReadsUseCases,
   ) {}
 
   @GrpcMethod(WORK_ORDERS_SERVICE_NAME, 'ListWorkOrderPlanningOptions')
@@ -128,5 +131,31 @@ export class WorkOrdersGrpcController implements WorkOrdersServiceHandler {
   reportProductionException(request: ReportProductionExceptionRequest) {
     const reporter = requireUserActor(parseVerifiedActor(request.actor));
     return this.management.report(request, reporter.userId);
+  }
+
+  @GrpcMethod(WORK_ORDERS_SERVICE_NAME, 'GetAssignedWorkOrderMaterials')
+  getAssignedWorkOrderMaterials(request: WorkOrderActorRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    return this.reads.materialsOf(
+      request.workOrderId,
+      request.actor,
+      actor.userId,
+    );
+  }
+
+  @GrpcMethod(WORK_ORDERS_SERVICE_NAME, 'ListWorkOrderHistory')
+  listWorkOrderHistory(request: ListWorkOrderHistoryRequest) {
+    return this.reads.history(
+      request,
+      requireUserActor(parseVerifiedActor(request.actor)).userId,
+    );
+  }
+
+  @GrpcMethod(WORK_ORDERS_SERVICE_NAME, 'GetWorkOrderHistory')
+  getWorkOrderHistory(request: WorkOrderActorRequest) {
+    return this.reads.historyDetail(
+      request.workOrderId,
+      requireUserActor(parseVerifiedActor(request.actor)).userId,
+    );
   }
 }

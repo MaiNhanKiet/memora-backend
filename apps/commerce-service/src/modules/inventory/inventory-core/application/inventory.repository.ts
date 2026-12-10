@@ -5,6 +5,8 @@ import type {
   ProductionMaterialPreview,
   ClaimCertifiedStoneDecision,
   ConsumeProductionMaterialsRequest,
+  ListProductionAttemptMaterialsRequest,
+  ProductionAttemptMaterial,
   ProductionMaterialAllocations,
   WriteOffProductionMaterialsRequest,
   WriteOffProductionMaterialsResponse,
@@ -119,6 +121,13 @@ export interface InventoryRepository {
     request: WriteOffProductionMaterialsRequest,
     actorId: string,
   ): Promise<WriteOffProductionMaterialsResponse>;
+  /**
+   * Plan C J-01. Read-only: allocations of the attempt for this order ring, with what was
+   * consumed. Never stock levels, lots or costs.
+   */
+  findProductionAttemptMaterials(
+    request: Omit<ListProductionAttemptMaterialsRequest, 'actor'>,
+  ): Promise<ProductionAttemptMaterial[]>;
   findRingBlankStocks(filter: {
     templateVariantId?: string;
     status?: string;

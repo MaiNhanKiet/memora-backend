@@ -23,6 +23,9 @@ import {
   ManagedWorkOrderSummaryDto,
   ReportedProductionIncidentDto,
   WorkOrderPreviewDto,
+  WorkOrderMaterialsDto,
+  WorkOrderHistoryListDto,
+  WorkOrderHistoryDetailDto,
 } from '../dto/work-orders.dto';
 
 function workOrderDocs(
@@ -81,8 +84,29 @@ export function ApiListWorkOrder() {
 
 export function ApiDetailsWorkOrder() {
   return workOrderDocs(
-    '[PRODU-015] Read an authorized work order, its steps, incidents and locked engraving (FINGERPRINT / SOUNDWAVE: placement, hash and a 300 s presigned SVG URL; the response is sent with Cache-Control: no-store). A jeweler sees exactly the Work Orders of the assigned list (same scope); any other id answers 404 without revealing whether it exists. Jeweler view only: steps[] carry completedAt, result, note, completedByUserId (only when the jeweler completed it) and, on the LASER_ENGRAVE step, laser.activeAuthorization (own unexpired one) and laser.executions[], so a lost response can be read back',
+    '[PRODU-015] Read an authorized work order, its steps, incidents and locked engraving (FINGERPRINT / SOUNDWAVE: placement, hash and a 300 s presigned SVG URL; the response is sent with Cache-Control: no-store). A jeweler sees exactly the Work Orders of the assigned list (same scope); any other id answers 404 without revealing whether it exists. Jeweler view only: steps[] carry completedAt, result, note, completedByUserId (only when the jeweler completed it) and, on the LASER_ENGRAVE step, laser.activeAuthorization (own unexpired one) and laser.executions[], so a lost response can be read back. Plan C jeweler read-back: incidents[] lists open and resolved incidents (status, resolution, resolvedAt, canContinue); completedAt and qcRound; orderStatus from Commerce (UNKNOWN when Commerce does not answer); originalPackage (409 ORIGINAL_PACKAGE_MISSING when the Work Order has no package); claimContext on a CLAIM Work Order',
     ProductionWorkOrderDto,
+  );
+}
+
+export function ApiWorkOrderMaterials() {
+  return workOrderDocs(
+    '[Plan C J-01] Materials of an assigned Work Order for its current production attempt: planned (step plan), allocated (additional allocations included), consumed and missing quantities, and MATERIAL_SHORTAGE reports with their resolution. No stock levels. Same scope as the assigned detail (ACTIVE assignment); any other id answers 404. When Commerce does not answer the read fails with 503 instead of returning an empty list',
+    WorkOrderMaterialsDto,
+  );
+}
+
+export function ApiWorkOrderHistory() {
+  return workOrderDocs(
+    "[Plan C J-03] Read-only history of the signed-in jeweler's Work Orders (own ACTIVE or ENDED assignments) active in the last 90 days, newest Work Order first. After a reassignment away from the jeweler, the live status and later work are hidden",
+    WorkOrderHistoryListDto,
+  );
+}
+
+export function ApiWorkOrderHistoryDetail() {
+  return workOrderDocs(
+    '[Plan C J-03] Read-only history of one Work Order of the history list: own assignments, only the steps the signed-in jeweler completed, QC results of this Work Order with their round, and the linked source / follow-up REWORK or REMAKE Work Orders. Any Work Order outside the history answers 404. Grants no write access',
+    WorkOrderHistoryDetailDto,
   );
 }
 

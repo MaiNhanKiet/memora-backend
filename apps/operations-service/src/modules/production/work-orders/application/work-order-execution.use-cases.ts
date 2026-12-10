@@ -17,6 +17,11 @@ import {
   type OrderMilestones,
 } from '../../../shared/order-milestones/order-milestones.port';
 import {
+  claimCustodyAllowsWork,
+  isServiceQuotePaid,
+  requiresPaidServiceQuote,
+} from './claim-work-context';
+import {
   WORK_ORDER_REPOSITORY,
   PRODUCTION_MATERIALS,
   type WorkOrderRepository,
@@ -187,18 +192,15 @@ export class WorkOrderExecutionUseCases {
 
   private async requireClaimWork(claimId: string, jewelerId: string) {
     const claim = await this.claims.getContext(claimId);
-    if (
-      claim.status !== 'RESOLUTION_IN_PROGRESS' ||
-      claim.holder !== 'JEWELER' ||
-      claim.holderUserId !== jewelerId
-    ) {
+    // Same gates the jeweler reads in claimContext.blockers (Plan C J-04).
+    if (!claimCustodyAllowsWork(claim, jewelerId)) {
       throw new ConflictException(
         'Claim work requires verified jeweler custody',
       );
     }
-    if (claim.processingStatus === 'WAITING_SERVICE_QUOTE') {
+    if (requiresPaidServiceQuote(claim)) {
       const finance = await this.orders.getClaimFinanceStatus(claimId);
-      if (!finance.paid || finance.decisionEventId !== claim.decisionEventId)
+      if (!isServiceQuotePaid(claim, finance))
         throw new ConflictException(
           'The current approved service quote must remain paid',
         );

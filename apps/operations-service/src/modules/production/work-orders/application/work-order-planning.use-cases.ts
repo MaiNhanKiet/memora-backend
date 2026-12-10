@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Inject,
   Injectable,
+  Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { computePlanFingerprint } from '@app/common';
@@ -10,6 +12,9 @@ import { isUUID } from 'class-validator';
 import type {
   CertifiedStoneDecision,
   CreateWorkOrderRequest,
+  GetOrderProductionContextResponse,
+  ProductionClaimContext,
+  ProductionWorkOrder,
   AssignWorkOrderRequest,
   ListAssignedWorkOrdersRequest,
   ListWorkOrderPlanningOptionsRequest,
@@ -34,6 +39,11 @@ import {
 } from '../../../personalization/ar-target/application/ring-ar-target.port';
 import { checksumLockedSvg, withEngravingUrl } from './work-order-engraving';
 import {
+  claimWorkContext,
+  requiresPaidServiceQuote,
+  type ClaimFinanceRead,
+} from './claim-work-context';
+import {
   ORDER_MILESTONES,
   type OrderMilestones,
 } from '../../../shared/order-milestones/order-milestones.port';
@@ -53,8 +63,13 @@ import {
   type ClaimResolutionRepository,
 } from '../../../after-sales/claims/application/claim-resolution.repository';
 
+/** J-05b: the detail's orderStatus when Commerce does not answer. */
+export const ORDER_STATUS_UNKNOWN = 'UNKNOWN';
+
 @Injectable()
 export class WorkOrderPlanningUseCases {
+  private readonly logger = new Logger(WorkOrderPlanningUseCases.name);
+
   constructor(
     @Inject(WORK_ORDER_REPOSITORY)
     private readonly workOrders: WorkOrderRepository,
@@ -541,35 +556,91 @@ export class WorkOrderPlanningUseCases {
       throw new BadRequestException('Invalid assigned Work Order filters');
     }
     const result = await this.workOrders.list(jewelerId, status, page, limit);
-    const labels = await this.orderLabels(result.items);
+    const labels = orderLabels(
+      await this.productionContexts(result.items.map((item) => item.orderId)),
+    );
     return {
       ...result,
       items: result.items.map((item) => ({ ...item, ...labels(item) })),
     };
   }
 
-  async get(workOrderId: string, jewelerId: string) {
+  /**
+   * Assigned detail. Plan C read-back: J-02 originalPackage (with the presigned engraving),
+   * J-04 claimContext, J-05b orderStatus from Commerce (UNKNOWN when Commerce does not answer).
+   */
+  async get(
+    workOrderId: string,
+    jewelerId: string,
+  ): Promise<ProductionWorkOrder> {
     if (!isUUID(workOrderId))
       throw new BadRequestException('Invalid Work Order id');
-    const work = await this.workOrders.get(workOrderId, jewelerId);
-    const labels = await this.orderLabels([work]);
-    return withEngravingUrl({ ...work, ...labels(work) }, this.engraving);
+    const { claimType, ...work } = await this.workOrders.get(
+      workOrderId,
+      jewelerId,
+    );
+    const contexts = await this.productionContexts([work.orderId]);
+    const claimContext =
+      work.claimId && claimType
+        ? await this.claimContext(work.claimId, claimType, jewelerId)
+        : undefined;
+    const detail = await withEngravingUrl(
+      {
+        ...work,
+        ...orderLabels(contexts)(work),
+        orderStatus: contexts.get(work.orderId)?.status ?? ORDER_STATUS_UNKNOWN,
+        ...(claimContext && { claimContext }),
+      },
+      this.engraving,
+    );
+    return detail.originalPackage && detail.engraving
+      ? {
+          ...detail,
+          originalPackage: {
+            ...detail.originalPackage,
+            engraving: detail.engraving,
+          },
+        }
+      : detail;
   }
 
   /**
-   * J-R01..03 display labels from the Commerce production context: order number and the
-   * catalog names of the locked ring version. Best effort, like the dispatch manifest: a
-   * Commerce failure, or a ring whose version differs from the Work Order package, only
-   * drops these optional fields.
+   * J-04: the claim gates of `requireClaimWork`, read without failing the detail. A claim that
+   * cannot be read drops the field; a finance status Commerce does not return is reported as
+   * SERVICE_QUOTE_STATUS_UNKNOWN.
    */
-  private async orderLabels(
-    works: { orderId: string; ringItemId: string; ringItemVersionId: string }[],
-  ) {
-    const orderIds = [...new Set(works.map((work) => work.orderId))];
-    const contexts = new Map(
+  private async claimContext(
+    claimId: string,
+    claimType: string,
+    jewelerId: string,
+  ): Promise<ProductionClaimContext | undefined> {
+    let claim: Awaited<ReturnType<ClaimResolutionRepository['getContext']>>;
+    try {
+      claim = await this.claims.getContext(claimId);
+    } catch (error: unknown) {
+      if (!(error instanceof HttpException)) throw error;
+      this.logger.warn(
+        `Claim context unavailable for claim ${claimId}: ${error.name}`,
+      );
+      return undefined;
+    }
+    let finance: ClaimFinanceRead | undefined;
+    if (requiresPaidServiceQuote(claim)) {
+      finance = await this.orders
+        .getClaimFinanceStatus(claimId)
+        .catch((): ClaimFinanceRead => 'UNAVAILABLE');
+    }
+    return claimWorkContext({ claim, claimType, jewelerId, finance });
+  }
+
+  /** Commerce production contexts by order; an order Commerce does not answer is left out. */
+  private async productionContexts(
+    orderIds: string[],
+  ): Promise<Map<string, GetOrderProductionContextResponse>> {
+    return new Map(
       (
         await Promise.allSettled(
-          orderIds.map(async (orderId) => ({
+          [...new Set(orderIds)].map(async (orderId) => ({
             orderId,
             context: await this.orders.getProductionContext(orderId),
           })),
@@ -580,22 +651,31 @@ export class WorkOrderPlanningUseCases {
           : [],
       ),
     );
-    return (work: {
-      orderId: string;
-      ringItemId: string;
-      ringItemVersionId: string;
-    }) => {
-      const context = contexts.get(work.orderId);
-      const ring = context?.items?.find(
-        (item) =>
-          item.ringItemId === work.ringItemId &&
-          item.ringItemVersionId === work.ringItemVersionId,
-      );
-      return {
-        ...(context?.orderNumber && { orderNo: context.orderNumber }),
-        ...(ring?.templateName && { templateName: ring.templateName }),
-        ...(ring?.materialName && { materialName: ring.materialName }),
-      };
-    };
   }
+}
+
+/**
+ * J-R01..03 display labels from the Commerce production context: order number and the
+ * catalog names of the locked ring version. Best effort, like the dispatch manifest: a
+ * Commerce failure, or a ring whose version differs from the Work Order package, only
+ * drops these optional fields.
+ */
+function orderLabels(contexts: Map<string, GetOrderProductionContextResponse>) {
+  return (work: {
+    orderId: string;
+    ringItemId: string;
+    ringItemVersionId: string;
+  }) => {
+    const context = contexts.get(work.orderId);
+    const ring = context?.items?.find(
+      (item) =>
+        item.ringItemId === work.ringItemId &&
+        item.ringItemVersionId === work.ringItemVersionId,
+    );
+    return {
+      ...(context?.orderNumber && { orderNo: context.orderNumber }),
+      ...(ring?.templateName && { templateName: ring.templateName }),
+      ...(ring?.materialName && { materialName: ring.materialName }),
+    };
+  };
 }

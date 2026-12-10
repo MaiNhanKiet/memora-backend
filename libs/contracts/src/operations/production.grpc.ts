@@ -198,6 +198,8 @@ export interface ProductionIncident {
   reviewedBy?: string;
   resolvedAt?: string;
   resolution?: string;
+  /** J-05c: RESOLVED and no other PENDING incident blocks the same step. */
+  canContinue?: boolean;
 }
 
 export interface CompleteWorkOrderStepRequest {
@@ -283,6 +285,170 @@ export interface ProductionWorkOrder {
   /** The signed-in jeweler's current assignment (assigned list and detail only). */
   assignmentId?: string;
   assignedAt?: string;
+  /** J-05a (assigned detail only). */
+  completedAt?: string;
+  qcRound?: ProductionQcRound;
+  /** J-02 (assigned detail only). */
+  originalPackage?: ProductionOriginalPackage;
+  /** J-04 (assigned detail of a CLAIM Work Order only). */
+  claimContext?: ProductionClaimContext;
+}
+
+/** J-05a: the QC round the Work Order completion submitted; present once it is COMPLETED. */
+export interface ProductionQcRound {
+  attemptId: string;
+  attemptNo: number;
+  /** 1-based round among the QC results of the attempt (a REWORK reuses the attempt). */
+  round: number;
+  awaitingQc: boolean;
+  qcResultId?: string;
+  result?: string;
+  inspectedAt?: string;
+}
+
+export const ORIGINAL_PACKAGE_SOURCES = [
+  'LOCK',
+  'LATEST_COMPLETED_ATTEMPT',
+] as const;
+export type OriginalPackageSource = (typeof ORIGINAL_PACKAGE_SOURCES)[number];
+
+/** J-02: the Production Package of the Work Order. */
+export interface ProductionOriginalPackage {
+  packageId: string;
+  packageVersion: number;
+  ringItemVersionId: string;
+  lockId: string;
+  source: OriginalPackageSource;
+  /** NONE | FINGERPRINT | SOUNDWAVE */
+  personalizationPackage: string;
+  /** Presigned (300 s) svgUrl; absent for NONE rings. */
+  engraving?: ProductionEngraving;
+}
+
+export const CLAIM_WORK_BLOCKERS = [
+  'CLAIM_NOT_IN_RESOLUTION',
+  'RING_NOT_HELD_BY_ME',
+  'SERVICE_QUOTE_UNPAID',
+  'SERVICE_QUOTE_STATUS_UNKNOWN',
+] as const;
+export type ClaimWorkBlocker = (typeof CLAIM_WORK_BLOCKERS)[number];
+
+/** J-04: claim facts for the jeweler; never amounts. */
+export interface ProductionClaimContext {
+  claimType: string;
+  serviceCode?: string;
+  targetSize?: number;
+  /** Holder type of the latest custody event; NONE before any. */
+  custodyHolder: string;
+  holderIsMe: boolean;
+  /** Only while a paid service quote gates the work; absent when Commerce did not answer. */
+  quotePaid?: boolean;
+  blockers: ClaimWorkBlocker[];
+}
+
+/** J-01: materials of the Work Order's current production attempt. */
+export interface WorkOrderMaterials {
+  workOrderId: string;
+  attemptId: string;
+  materials: WorkOrderMaterialLine[];
+  /** MATERIAL_SHORTAGE incidents of the Work Order, open and resolved. */
+  shortageReports: ProductionIncident[];
+}
+
+export interface WorkOrderMaterialLine {
+  allocationId: string;
+  kind: string;
+  /** PLANNED (step snapshot of the attempt) or ADDITIONAL (allocated to the attempt later). */
+  source: 'PLANNED' | 'ADDITIONAL';
+  stepId?: string;
+  stepCode?: string;
+  plannedQuantity: number;
+  allocatedQuantity: number;
+  consumedQuantity: number;
+  missingQuantity: number;
+  allocationStatus?: string;
+  certifiedGemstoneId?: string;
+  gemstoneOptionId?: string;
+}
+
+/** J-03: the jeweler's own history (ACTIVE or ENDED assignments, last 90 days). */
+export interface ListWorkOrderHistoryRequest {
+  actor: VerifiedActor;
+  page: number;
+  limit: number;
+}
+
+export interface WorkOrderHistoryItem {
+  workOrderId: string;
+  workOrderNo: string;
+  workType: ProductionWorkType;
+  orderId: string;
+  claimId?: string;
+  ringItemId: string;
+  attemptId: string;
+  attemptNo: number;
+  attemptType: string;
+  /** The jeweler's latest assignment on the Work Order: ACTIVE or ENDED. */
+  assignmentStatus: string;
+  assignedAt: string;
+  unassignedAt?: string;
+  /** Only while the jeweler's assignment is ACTIVE. */
+  status?: string;
+  completedAt?: string;
+  stepsCompletedByMe: number;
+}
+
+export interface ListWorkOrderHistoryResponse {
+  items: WorkOrderHistoryItem[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export interface WorkOrderHistoryAssignment {
+  assignmentId: string;
+  status: string;
+  assignedAt: string;
+  unassignedAt?: string;
+}
+
+export interface WorkOrderHistoryStep {
+  stepId: string;
+  code: string;
+  name: string;
+  sequence: number;
+  completedAt: string;
+  result?: string;
+  note?: string;
+}
+
+export interface WorkOrderHistoryQcRound {
+  qcResultId: string;
+  round: number;
+  qcType: string;
+  result: string;
+  disposition?: string;
+  inspectedAt: string;
+}
+
+export interface WorkOrderHistoryLink {
+  workOrderId: string;
+  workOrderNo: string;
+  workType: ProductionWorkType;
+  attemptId: string;
+  attemptNo: number;
+  relation: 'SOURCE' | 'FOLLOW_UP';
+  createdAt: string;
+  assignedToMe: boolean;
+}
+
+export interface WorkOrderHistoryDetail {
+  workOrder: WorkOrderHistoryItem;
+  parentAttemptId?: string;
+  assignments: WorkOrderHistoryAssignment[];
+  steps: WorkOrderHistoryStep[];
+  qcRounds: WorkOrderHistoryQcRound[];
+  lineage: WorkOrderHistoryLink[];
 }
 
 export type ProductionWorkType = 'SALES' | 'REWORK' | 'REMAKE' | 'CLAIM';
@@ -511,6 +677,18 @@ export interface WorkOrdersServiceClient {
     request: ReportProductionExceptionRequest,
     metadata?: Metadata,
   ): Observable<ReportProductionExceptionResponse>;
+  getAssignedWorkOrderMaterials(
+    request: WorkOrderActorRequest,
+    metadata?: Metadata,
+  ): Observable<WorkOrderMaterials>;
+  listWorkOrderHistory(
+    request: ListWorkOrderHistoryRequest,
+    metadata?: Metadata,
+  ): Observable<ListWorkOrderHistoryResponse>;
+  getWorkOrderHistory(
+    request: WorkOrderActorRequest,
+    metadata?: Metadata,
+  ): Observable<WorkOrderHistoryDetail>;
 }
 
 export interface WorkOrdersServiceHandler {
@@ -555,6 +733,15 @@ export interface WorkOrdersServiceHandler {
   reportProductionException(
     request: ReportProductionExceptionRequest,
   ): Promise<ReportProductionExceptionResponse>;
+  getAssignedWorkOrderMaterials(
+    request: WorkOrderActorRequest,
+  ): Promise<WorkOrderMaterials>;
+  listWorkOrderHistory(
+    request: ListWorkOrderHistoryRequest,
+  ): Promise<ListWorkOrderHistoryResponse>;
+  getWorkOrderHistory(
+    request: WorkOrderActorRequest,
+  ): Promise<WorkOrderHistoryDetail>;
 }
 
 export const FINAL_QC_QUEUE_STATUSES = [
