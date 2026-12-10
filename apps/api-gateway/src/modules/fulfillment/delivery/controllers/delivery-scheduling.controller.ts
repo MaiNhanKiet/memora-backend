@@ -85,6 +85,7 @@ export class DeliverySchedulingController {
       orderId,
       requestId: body.requestId,
       reason: body.reason,
+      expectedAppointmentId: body.expectedAppointmentId,
     });
   }
 }

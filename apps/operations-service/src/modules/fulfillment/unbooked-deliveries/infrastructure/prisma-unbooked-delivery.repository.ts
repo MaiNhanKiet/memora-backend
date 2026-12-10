@@ -213,11 +213,19 @@ export class PrismaUnbookedDeliveryRepository implements UnbookedDeliveryReposit
           }[]
         >`
           SELECT slot.order_id AS "orderId", slot.created_at AS "bookedAt",
-            cutoff.processed_at AS "releasedAt", unscheduled.created_at AS "unscheduledAt"
+            COALESCE(cutoff.processed_at, declined.created_at) AS "releasedAt",
+            unscheduled.created_at AS "unscheduledAt"
           FROM fulfillment.appointments slot
           LEFT JOIN fulfillment.fulfillment_events cutoff
             ON cutoff.dedupe_key = 'DELIVERY_PAYMENT_CUTOFF:' || slot.id::text
             AND cutoff.processed_at IS NOT NULL AND cutoff.payload_json->>'outcome' = 'UNPAID_AT_CUTOFF'
+          -- 04b: a NOT_AVAILABLE answer that removed the booking resumes the clock like a release.
+          LEFT JOIN LATERAL (
+            SELECT event.created_at FROM fulfillment.fulfillment_events event
+            WHERE event.order_id = slot.order_id AND event.event_type = 'DELIVERY_WINDOW_RESPONSE'
+              AND event.appointment_id = slot.id AND event.payload_json->>'deliveryUnscheduled' = 'true'
+            ORDER BY event.created_at LIMIT 1
+          ) declined ON true
           LEFT JOIN LATERAL (
             SELECT event.created_at FROM fulfillment.fulfillment_events event
             WHERE event.order_id = slot.order_id AND event.event_type = 'DELIVERY_UNSCHEDULED_BY_STORE'

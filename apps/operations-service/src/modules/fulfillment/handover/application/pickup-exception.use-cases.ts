@@ -8,8 +8,11 @@ import {
 import { isUUID } from 'class-validator';
 import { createHash } from 'node:crypto';
 import {
+  PICKUP_EXCEPTION_LIST_FILTERS,
   PICKUP_RING_ISSUES,
   type GetPickupExceptionRequest,
+  type ListPickupExceptionsRequest,
+  type ListPickupExceptionsResponse,
   type PickupException,
   type ReportPickupExceptionRequest,
 } from '@app/contracts';
@@ -73,6 +76,35 @@ export class PickupExceptionUseCases {
       request.exceptionId.toLowerCase(),
     );
     if (!saved) throw new NotFoundException('PICKUP_EXCEPTION_NOT_FOUND');
+    return this.withEvidenceUrl(saved);
+  }
+
+  /**
+   * 07: every pickup exception of the order (status ALL) or only those whose handover recovery is
+   * still open (OPEN, the default), newest first, each with its ring items, evidence photo and
+   * recovery status. An unknown order is 404 (Commerce order context).
+   */
+  async list(
+    request: ListPickupExceptionsRequest,
+  ): Promise<ListPickupExceptionsResponse> {
+    const status = request.status || 'OPEN';
+    if (
+      !isUUID(request.orderId) ||
+      !PICKUP_EXCEPTION_LIST_FILTERS.includes(status)
+    )
+      throw new BadRequestException('INVALID_PICKUP_EXCEPTION_FILTER');
+    const order = await this.orders.getContext(request.orderId.toLowerCase());
+    const saved = await this.repository.list(order.orderId, status === 'OPEN');
+    return {
+      items: await Promise.all(
+        saved.map((exception) => this.withEvidenceUrl(exception)),
+      ),
+    };
+  }
+
+  private async withEvidenceUrl(
+    saved: StoredPickupException,
+  ): Promise<PickupException> {
     const evidenceUrl =
       saved.evidenceKey && saved.evidenceContentType
         ? await this.repository.signEvidence(

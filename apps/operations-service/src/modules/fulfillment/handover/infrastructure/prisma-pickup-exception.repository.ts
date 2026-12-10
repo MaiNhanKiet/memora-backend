@@ -144,6 +144,19 @@ export class PrismaPickupExceptionRepository implements PickupExceptionRepositor
     return row ? this.toStored(this.prisma, row) : undefined;
   }
 
+  async list(orderId: string, openOnly: boolean) {
+    const rows = await this.prisma.fulfillment_events.findMany({
+      where: { order_id: orderId, event_type: PICKUP_EXCEPTION },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    });
+    const stored = await Promise.all(
+      rows.map((row) => this.toStored(this.prisma, row)),
+    );
+    return openOnly
+      ? stored.filter(({ recoveryOpen }) => recoveryOpen)
+      : stored;
+  }
+
   async signEvidence(key: string, contentType: string) {
     const signed = await this.storage
       .presignGet(key, { contentType, expiresInSeconds: EVIDENCE_URL_SECONDS })

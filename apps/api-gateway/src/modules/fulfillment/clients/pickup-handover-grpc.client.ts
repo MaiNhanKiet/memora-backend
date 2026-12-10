@@ -24,6 +24,8 @@ import {
   type RespondDeliveryWindowRequest,
   type ReportPickupExceptionRequest,
   type GetPickupExceptionRequest,
+  type ListPickupExceptionsRequest,
+  type ListPickupExceptionsResponse,
   type PickupException,
 } from '@app/contracts';
 import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
@@ -199,6 +201,17 @@ export class PickupHandoverGrpcClient
         this.service.getPickupException(request, metadata),
       ),
     );
+  }
+
+  async listPickupExceptions(
+    request: ListPickupExceptionsRequest,
+  ): Promise<ListPickupExceptionsResponse> {
+    const result = await this.unary((metadata) =>
+      this.service.listPickupExceptions(request, metadata),
+    );
+    return {
+      items: (result.items ?? []).map((item) => this.toPickupException(item)),
+    };
   }
 
   /** proto3 drops empty repeated fields. */

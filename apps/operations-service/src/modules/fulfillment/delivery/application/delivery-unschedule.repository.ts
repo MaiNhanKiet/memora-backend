@@ -7,6 +7,8 @@ export interface UnscheduleDeliveryCommand {
   readonly requestId: string;
   readonly reason: string;
   readonly actorId: string;
+  /** 05: the booking the Manager saw; a different current one is 409 APPOINTMENT_CHANGED:<id>. */
+  readonly expectedAppointmentId?: string;
 }
 
 export interface DeliveryUnscheduleRepository {

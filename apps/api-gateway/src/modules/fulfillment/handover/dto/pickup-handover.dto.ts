@@ -20,7 +20,12 @@ import {
   MinLength,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { PICKUP_EXCEPTION_STATUSES, PICKUP_RING_ISSUES } from '@app/contracts';
+import {
+  PICKUP_EXCEPTION_LIST_FILTERS,
+  PICKUP_EXCEPTION_STATUSES,
+  PICKUP_RING_ISSUES,
+  type PickupExceptionListFilter,
+} from '@app/contracts';
 
 export class CreatePickupSessionDto {
   @ApiPropertyOptional({ format: 'uuid' })
@@ -347,6 +352,18 @@ export class ReportPickupExceptionDto {
   note!: string;
 }
 
+export class ListPickupExceptionsQueryDto {
+  @ApiPropertyOptional({
+    enum: PICKUP_EXCEPTION_LIST_FILTERS,
+    default: 'OPEN',
+    description:
+      'OPEN (default): exceptions whose handover recovery is not finished yet. ALL: every pickup exception of the order.',
+  })
+  @IsOptional()
+  @IsIn(PICKUP_EXCEPTION_LIST_FILTERS)
+  status?: PickupExceptionListFilter;
+}
+
 export class PickupExceptionDto {
   @ApiProperty({ format: 'uuid' })
   exceptionId!: string;
@@ -399,7 +416,13 @@ export class PickupExceptionDto {
   hasEvidence!: boolean;
 
   @ApiPropertyOptional({
-    description: 'Signed evidence photo URL, valid 5 minutes (read route only)',
+    description:
+      'Signed evidence photo URL, valid 5 minutes (read and list routes only)',
   })
   evidenceUrl?: string;
+}
+
+export class PickupExceptionListDto {
+  @ApiProperty({ type: [PickupExceptionDto] })
+  items!: PickupExceptionDto[];
 }

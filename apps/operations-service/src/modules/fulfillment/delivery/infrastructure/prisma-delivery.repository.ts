@@ -11,7 +11,10 @@ import {
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import { isRedeliveryAttempt } from '../../shared/delivery-attempts/delivery-attempts';
+import {
+  isMemoraFaultReason,
+  isRedeliveryAttempt,
+} from '../../shared/delivery-attempts/delivery-attempts';
 import type {
   DeliveryAssignmentRecord,
   DeliveryDraft,
@@ -33,7 +36,37 @@ const SUMMARY = {
 const LISTED = {
   ...SUMMARY,
   failed_at: true,
+  failure_reason: true,
+  attempt_counted: true,
+  fault_confirmed_at: true,
 } as const satisfies Prisma.deliveriesSelect;
+/** Statuses of an attempt that failed on the road (B10). */
+const FAILED_DELIVERY_STATUSES: readonly string[] = [
+  'DELIVERY_FAILED',
+  'RETURN_TO_STORE',
+  'RETURNED_TO_STORE',
+];
+
+/**
+ * 06 (B10): failure reason and limit bookkeeping of a listed attempt. A failed attempt with a
+ * MEMORA-fault reason the Manager has not reviewed yet needs the confirmation when the
+ * redelivery is opened.
+ */
+function toFailureState(
+  row: Prisma.deliveriesGetPayload<{ select: typeof LISTED }>,
+) {
+  const failureReason = row.failure_reason ?? undefined;
+  const faultReviewed = row.fault_confirmed_at !== null;
+  return {
+    failureReason,
+    attemptCounted: row.attempt_counted,
+    faultReviewed,
+    requiresMemoraFaultConfirmation:
+      FAILED_DELIVERY_STATUSES.includes(row.status) &&
+      isMemoraFaultReason(failureReason) &&
+      !faultReviewed,
+  };
+}
 const ASSIGNMENT = {
   ...SUMMARY,
   assigned_at: true,
@@ -338,6 +371,7 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
           failedAt: row.failed_at?.toISOString(),
           returnedAt: receipt?.created_at.toISOString(),
           returnReceiptId: receipt?.id,
+          ...toFailureState(row),
           ...windows.get(row.id),
         };
       }),
@@ -356,7 +390,10 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
       string,
       Pick<
         DeliverySummary,
-        'windowNotice' | 'windowResponse' | 'rescheduledAfterNotice'
+        | 'appointmentId'
+        | 'windowNotice'
+        | 'windowResponse'
+        | 'rescheduledAfterNotice'
       >
     >();
     if (!rows.length) return state;
@@ -415,6 +452,8 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
           noticeStatus(event.payload_json) === 'SENT',
       );
       state.set(row.id, {
+        // 05: the booking a Manager unschedule guards with expectedAppointmentId.
+        appointmentId: current,
         windowNotice: notice
           ? {
               status: noticeStatus(notice.payload_json),

@@ -617,6 +617,13 @@ export class AttemptFinalQcHistoryDto {
 
   @ApiPropertyOptional({ type: FinalQcLaserExecutionDto })
   laserExecution?: FinalQcLaserExecutionDto;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Set when the attempt is claim work: results are the after-sales QC of this claim and the engraving is its own Work Order (only when the claim work re-engraves). Absent for an original-order attempt.',
+  })
+  claimId?: string;
 }
 
 export class RecordClaimQcDto extends RecordFinalQcDto {

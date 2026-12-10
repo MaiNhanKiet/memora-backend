@@ -18,9 +18,11 @@ import {
   FIRST_DELIVERY_ATTEMPT_NO,
   countCountedFailures,
   decideRedeliveryFault,
+  reachesDeclineLimit,
   reachesFailedAttemptLimit,
 } from '../../shared/delivery-attempts/delivery-attempts';
 import { readFailedAttempts } from '../../shared/delivery-attempts/infrastructure/read-failed-attempts';
+import { countDeliveryDeclines } from '../../shared/delivery-attempts/infrastructure/read-delivery-declines';
 import {
   DELIVERY_VERIFICATION_MS,
   type CompleteDeliveryHandover,
@@ -879,6 +881,8 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
    * of counted failed attempts, each with its failure and Store return proof.
    */
   async checkPickupFallback(orderId: string, deliveryId: string) {
+    if (await this.isDeclinePickupFallback(orderId, deliveryId))
+      return { ready: true };
     const attempt = await this.prisma.deliveries.findFirst({
       where: {
         id: deliveryId,
@@ -905,6 +909,41 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
         countCountedFailures([current], latestDeliveryId) === 1 &&
         reachesFailedAttemptLimit(counted),
     };
+  }
+
+  /**
+   * 04b: the order reached the decline limit and its newest attempt was cancelled with the switch
+   * to Store pickup (the parcel never left the Store, so no return proof exists).
+   */
+  private async isDeclinePickupFallback(orderId: string, deliveryId: string) {
+    const [attempt, latest] = await Promise.all([
+      this.prisma.deliveries.findFirst({
+        where: {
+          id: deliveryId,
+          order_id: orderId,
+          claim_id: null,
+          status: 'CANCELLED',
+          handover_record_id: null,
+          fulfillment_events: {
+            some: {
+              event_type: 'DELIVERY_PICKUP_PENDING',
+              payload_json: { path: ['notice'], equals: 'DECLINE_LIMIT' },
+            },
+          },
+        },
+        select: { id: true },
+      }),
+      this.prisma.deliveries.findFirst({
+        where: { order_id: orderId, claim_id: null },
+        orderBy: { attempt_no: 'desc' },
+        select: { id: true },
+      }),
+    ]);
+    return (
+      attempt !== null &&
+      latest?.id === attempt.id &&
+      reachesDeclineLimit(await countDeliveryDeclines(this.prisma, orderId))
+    );
   }
 
   private async lockCurrent(

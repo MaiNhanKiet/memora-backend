@@ -57,5 +57,7 @@ export interface PickupExceptionRepository {
     orderId: string,
     exceptionId: string,
   ): Promise<StoredPickupException | undefined>;
+  /** 07: the order's pickup exceptions, newest first; `openOnly` keeps those whose recovery is open. */
+  list(orderId: string, openOnly: boolean): Promise<StoredPickupException[]>;
   signEvidence(key: string, contentType: string): Promise<string | undefined>;
 }

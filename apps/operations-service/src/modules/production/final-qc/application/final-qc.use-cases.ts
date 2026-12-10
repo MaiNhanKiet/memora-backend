@@ -138,6 +138,7 @@ export class FinalQcUseCases {
   async listAttemptResults(request: ListAttemptFinalQcResultsRequest) {
     if (!isUUID(request.attemptId))
       throw new BadRequestException('Invalid Final QC attempt');
+    const claimId = await this.repository.findAttemptClaimId(request.attemptId);
     const rows = await this.repository.listQcResults(request.attemptId);
     const engraving = await this.repository.findEngravingEvidence(
       request.attemptId,
@@ -150,6 +151,7 @@ export class FinalQcUseCases {
         })),
       ),
       ...(await this.signed(engraving)),
+      ...(claimId && { claimId }),
     };
   }
 

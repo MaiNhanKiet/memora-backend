@@ -616,6 +616,8 @@ message ListAttemptFinalQcResultsResponse {
   // FINGERPRINT / SOUNDWAVE rings only. Carries a presigned SVG URL: never log it.
   ProductionEngraving engraving = 2;
   FinalQcLaserExecution laser_execution = 3;
+  // Set when the attempt is claim work: results and evidence are read for that claim only.
+  optional string claim_id = 4;
 }
 
 message ListWorkOrderPlanningOptionsRequest {

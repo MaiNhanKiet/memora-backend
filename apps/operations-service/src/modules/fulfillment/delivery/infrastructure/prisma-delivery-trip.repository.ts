@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
+import { TRIP_PUBLISH_BEFORE_RESPONSE_DEADLINE } from '@app/contracts';
 import type {
   DeliveryCustodyResponse,
   DeliveryTripStopSummary,
@@ -42,6 +43,10 @@ import {
 } from '../../shared/delivery-attempts/delivery-attempts';
 import { readFailedAttempts } from '../../shared/delivery-attempts/infrastructure/read-failed-attempts';
 import { BookingClockRecorder } from '../../shared/booking-clock/infrastructure/booking-clock.recorder';
+import {
+  isWindowResponseOpen,
+  windowResponseDeadline,
+} from '../../shared/delivery-window/delivery-window-deadline';
 import {
   loadIncidentScope,
   loadRequeueEvidence,
@@ -1662,6 +1667,12 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
           .slice(0, 10);
         if (date < today)
           throw new ConflictException('The delivery trip date has passed');
+        // 04b (decision 10/12/2026): publish only after the D-1 answer deadline, so a customer's
+        // NOT_AVAILABLE always finds the trip DRAFT and takes the delivery off it.
+        if (isWindowResponseOpen(date, now))
+          throw new ConflictException(
+            `${TRIP_PUBLISH_BEFORE_RESPONSE_DEADLINE}:${windowResponseDeadline(date).toISOString()}`,
+          );
         const stops = await this.readPublicationStops(tx, trip);
         const notices = await tx.fulfillment_events.findMany({
           where: {

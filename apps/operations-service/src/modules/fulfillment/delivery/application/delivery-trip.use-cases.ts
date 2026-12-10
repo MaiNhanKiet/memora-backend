@@ -14,6 +14,7 @@ import {
   DELIVERY_PACKAGE_CONDITIONS,
   SHIPPER_TRIP_ACTIONS,
   MANAGED_DELIVERY_TRIP_ACTIONS,
+  TRIP_PUBLISH_BEFORE_RESPONSE_DEADLINE,
   type ActOnManagedDeliveryTripRequest,
   type DeliveryDispatchManifest,
   type DispatchManifestRingItem,
@@ -35,6 +36,10 @@ import {
   ORDER_MILESTONES,
   type OrderMilestones,
 } from '../../../shared/order-milestones/order-milestones.port';
+import {
+  isWindowResponseOpen,
+  windowResponseDeadline,
+} from '../../shared/delivery-window/delivery-window-deadline';
 import {
   DELIVERY_FEASIBILITY,
   type DeliveryFeasibility,
@@ -352,6 +357,12 @@ export class DeliveryTripUseCases {
       if (trip.revision !== request.expectedRevision || !orderIds.length)
         throw new ConflictException(
           'The delivery manifest is missing or has changed',
+        );
+      // 04b (decision 10/12/2026): fail fast before the Commerce checks; the repository checks
+      // again under the trip lock.
+      if (isWindowResponseOpen(trip.date, new Date()))
+        throw new ConflictException(
+          `${TRIP_PUBLISH_BEFORE_RESPONSE_DEADLINE}:${windowResponseDeadline(trip.date).toISOString()}`,
         );
       await this.deliveryStaff.requireEligible(trip.shipperId);
       const orders = await Promise.all(

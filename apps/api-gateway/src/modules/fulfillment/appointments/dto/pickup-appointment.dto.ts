@@ -101,6 +101,13 @@ export class DeliveryAppointmentDto extends PickupAppointmentDto {
   })
   timeWindow?: string;
 
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Id of the current D-1 window notice the customer received (stable across email retries). Send it as expectedNoticeId of the window response. Absent until a notice was sent for the current trip.',
+  })
+  windowNoticeId?: string;
+
   @ApiProperty({
     format: 'date-time',
     description:
@@ -238,6 +245,14 @@ export class RespondDeliveryWindowDto {
   @IsUUID()
   expectedAppointmentId?: string;
 
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'The D-1 notice the customer answers: windowNoticeId of the delivery appointment read (also the `notice` query parameter of the D-1 link). A different or missing current notice returns 409 WINDOW_NOTICE_CHANGED:<currentNoticeId|NONE>; read GET again to show the current window.',
+  })
+  @IsUUID()
+  expectedNoticeId!: string;
+
   @ApiPropertyOptional({ maxLength: 500 })
   @IsOptional()
   @IsString()
@@ -260,4 +275,29 @@ export class DeliveryWindowResponseDto {
 
   @ApiProperty({ format: 'date-time' })
   respondedAt!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Window-response answer only: the D-1 notice answered',
+  })
+  windowNoticeId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Window-response answer only, NOT_AVAILABLE: true when the delivery was taken off its trip (no fee, not a failed attempt) and the customer may choose a new date. A trip is published only after the answer deadline, so this is true in the normal flow; false (answer only recorded for the Store) is a defensive case for a trip that is no longer a draft.',
+  })
+  deliveryUnscheduled?: boolean;
+
+  @ApiPropertyOptional({
+    example: 1,
+    description:
+      'Window-response answer only, when deliveryUnscheduled: declines the order may still make (at most 2 per order)',
+  })
+  declinesRemaining?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Window-response answer only, when deliveryUnscheduled: true when this was the last allowed decline. Home delivery is closed (a new booking returns 409 DELIVERY_DECLINE_LIMIT_REACHED) and the order goes to Store pickup.',
+  })
+  homeDeliveryClosed?: boolean;
 }
