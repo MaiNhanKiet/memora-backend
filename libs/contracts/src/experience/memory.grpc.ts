@@ -135,6 +135,18 @@ export interface MemoryCardTemplate {
   templateVersion: number;
   /** Card setting: show the processed FP/SW signature on the memory artwork (MK-03). */
   signatureVisible: boolean;
+  /**
+   * MK-SIG: the processed engraving artwork (SVG) for the signature slot. Single-card reads only;
+   * absent when the ring has no production-locked FP/SW design or it cannot be signed now.
+   */
+  signatureArtwork?: MemorySignatureArtwork;
+}
+
+export interface MemorySignatureArtwork {
+  /** Signed read URL of the engraving SVG, about 15 minutes. */
+  svgUrl: string;
+  kind: 'FINGERPRINT' | 'SOUNDWAVE';
+  expiresAt: string;
 }
 
 export interface ListMemoryTemplatesRequest {

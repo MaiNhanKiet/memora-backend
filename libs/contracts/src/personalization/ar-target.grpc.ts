@@ -16,10 +16,28 @@ export interface GetArTargetUrlsResponse {
   expiresAt: string;
 }
 
+export const SIGNATURE_ARTWORK_KINDS = ['FINGERPRINT', 'SOUNDWAVE'] as const;
+export type SignatureArtworkKind = (typeof SIGNATURE_ARTWORK_KINDS)[number];
+
+/** MK-SIG: the ring whose production-locked artwork Experience shows on the memory poster. */
+export interface GetSignatureArtworkUrlRequest {
+  ringItemId: string;
+}
+
+export interface GetSignatureArtworkUrlResponse {
+  /** Signed read URL of the processed engraving SVG (never the raw fingerprint or audio). */
+  svgUrl: string;
+  kind: SignatureArtworkKind;
+  expiresAt: string;
+}
+
 export interface PersonalizationArTargetServiceHandler {
   getArTargetUrls(
     request: GetArTargetUrlsRequest,
   ): Promise<GetArTargetUrlsResponse>;
+  getSignatureArtworkUrl(
+    request: GetSignatureArtworkUrlRequest,
+  ): Promise<GetSignatureArtworkUrlResponse>;
 }
 
 export interface PersonalizationArTargetServiceClient {
@@ -27,4 +45,8 @@ export interface PersonalizationArTargetServiceClient {
     request: GetArTargetUrlsRequest,
     metadata?: Metadata,
   ): Observable<GetArTargetUrlsResponse>;
+  getSignatureArtworkUrl(
+    request: GetSignatureArtworkUrlRequest,
+    metadata?: Metadata,
+  ): Observable<GetSignatureArtworkUrlResponse>;
 }

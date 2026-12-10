@@ -503,6 +503,17 @@ message MemoryCardTemplate {
   int32 template_version = 7;
   // Card setting: show the processed FP/SW signature on the memory artwork.
   bool signature_visible = 8;
+  // MK-SIG: the processed engraving artwork for the signature slot; single-card reads only, absent
+  // when the ring has no production-locked FP/SW design or it cannot be signed now.
+  optional MemorySignatureArtwork signature_artwork = 9;
+}
+
+message MemorySignatureArtwork {
+  // Signed read URL of the engraving SVG, about 15 minutes.
+  string svg_url = 1;
+  // FINGERPRINT | SOUNDWAVE
+  string kind = 2;
+  string expires_at = 3;
 }
 
 message ListMemoryTemplatesRequest {
