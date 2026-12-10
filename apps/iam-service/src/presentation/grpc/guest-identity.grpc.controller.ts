@@ -14,15 +14,23 @@ import type {
   CustomerIdentityProjectionMessage,
   GetMyCustomerIdentityRequest,
   GetMyCustomerIdentityResponse,
+  GetMyGuestOrderSyncRequest,
+  GetMyGuestOrderSyncResponse,
   LinkGuestIdentityToMyAccountRequest,
   LinkGuestIdentityToMyAccountResponse,
   RequestGuestIdentityVerificationRequest,
   RequestGuestIdentityVerificationResponse,
+  SyncMyGuestOrdersRequest,
 } from '@app/contracts';
 import type { CustomerIdentity } from '../../../generated/prisma/client';
 import { GuestAccessService } from '../../application/users/guest-access.service';
 import { GuestIdentityService } from '../../application/users/guest-identity.service';
-import { requireCredential, requireText } from './grpc-request';
+import { GuestOrderSyncService } from '../../application/users/guest-order-sync.service';
+import {
+  requireCredential,
+  requireRequestId,
+  requireText,
+} from './grpc-request';
 import { InternalGrpcAuthGuard } from './internal-grpc-auth.guard';
 
 @Controller()
@@ -31,6 +39,7 @@ export class GuestIdentityGrpcController {
   constructor(
     private readonly guests: GuestIdentityService,
     private readonly guestAccess: GuestAccessService,
+    private readonly guestOrderSync: GuestOrderSyncService,
   ) {}
 
   @GrpcMethod('IamService', 'RequestGuestIdentityVerification')
@@ -74,6 +83,25 @@ export class GuestIdentityGrpcController {
     return this.guests.linkToMyAccount(
       requireCredential(request.accessCredential),
       requireText(request.guestProof, 'guest_proof', 256),
+    );
+  }
+
+  @GrpcMethod('IamService', 'GetMyGuestOrderSync')
+  getMyGuestOrderSync(
+    request: GetMyGuestOrderSyncRequest,
+  ): Promise<GetMyGuestOrderSyncResponse> {
+    return this.guestOrderSync.getMyState(
+      requireCredential(request.accessCredential),
+    );
+  }
+
+  @GrpcMethod('IamService', 'SyncMyGuestOrders')
+  syncMyGuestOrders(
+    request: SyncMyGuestOrdersRequest,
+  ): Promise<LinkGuestIdentityToMyAccountResponse> {
+    return this.guestOrderSync.syncMyGuestOrders(
+      requireCredential(request.accessCredential),
+      requireRequestId(request.requestId),
     );
   }
 

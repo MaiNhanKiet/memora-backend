@@ -70,7 +70,7 @@ export function ApiCreateOrderDocs() {
       status: 409,
       description:
         'The privacy notice changed, a selected draft or price changed, or a certified gemstone became unavailable. Reload the affected data before placing the order again. ' +
-        'Optional guards: message DRAFT_CHANGED:<draftId> when an expectedDrafts entry no longer matches; REQUEST_ID_IN_USE when requestId was already used with another payload or owner; PRICE_CHANGED:<newTotal> when the re-priced total of the selected drafts, or with confirmFinalQuote the fresh Final Quote total, differs from expectedTotal (nothing is created; validate the cart again and confirm the new total).',
+        'Optional guards: message DRAFT_CHANGED:<draftId> when an expectedDrafts entry no longer matches; REQUEST_ID_IN_USE when requestId was already used with another payload or owner; PRICE_CHANGED:<newTotal> when the re-priced total of the selected drafts, or with confirmFinalQuote the fresh Final Quote total, differs from expectedTotal (nothing is created; validate the cart again and confirm the new total). GUEST_ORDER_SYNC_REQUIRED when the signed-in customer must first sync earlier guest orders (POST /identities/me/guest-orders/sync).',
     }),
     ApiResponse({
       status: 503,

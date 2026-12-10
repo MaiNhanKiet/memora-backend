@@ -21,6 +21,7 @@ import { CustomerIdentitiesService } from './users/customer-identities.service';
 import { DataSubjectExportService } from './users/data-subject-export.service';
 import { GuestAccessService } from './users/guest-access.service';
 import { GuestIdentityService } from './users/guest-identity.service';
+import { GuestOrderSyncService } from './users/guest-order-sync.service';
 import { PrimaryIdentityService } from './users/primary-identity.service';
 import { UsersService } from './users/users.service';
 import { CatalogAdminService } from './admin/catalog-admin.service';
@@ -37,6 +38,7 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
     DataSubjectExportService,
     GuestAccessService,
     GuestIdentityService,
+    GuestOrderSyncService,
     PrimaryIdentityService,
     AuthorizationService,
     PasswordHasher,
@@ -69,6 +71,7 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
     CustomerIdentitiesService,
     GuestAccessService,
     GuestIdentityService,
+    GuestOrderSyncService,
     AuthorizationService,
     AuthenticationService,
     GoogleAuthService,

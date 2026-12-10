@@ -293,6 +293,17 @@ export interface ListOrdersRequest {
   status?: string;
 }
 
+/**
+ * Plan iam-guest-order-sync. `guestCustomerIdentityId` comes only from IAM
+ * GetMyGuestOrderSync for the caller's verified access credential.
+ */
+export interface ListGuestIdentityOrdersRequest {
+  actor: VerifiedActor;
+  guestCustomerIdentityId: string;
+  page?: number;
+  limit?: number;
+}
+
 export interface OrderSummaryItem {
   id: string;
   orderNo: string;
@@ -1267,6 +1278,9 @@ export interface OrderingServiceHandler {
   ): Promise<OrderHandoverTransitionResponse>;
   createOrder(request: CreateOrderRequest): Promise<CreateOrderResponse>;
   listOrders(request: ListOrdersRequest): Promise<ListOrdersResponse>;
+  listGuestIdentityOrders(
+    request: ListGuestIdentityOrdersRequest,
+  ): Promise<ListOrdersResponse>;
   getOrderById(request: GetOrderByIdRequest): Promise<GetOrderByIdResponse>;
   getOrderTimeline(
     request: GetOrderTimelineRequest,
@@ -1616,6 +1630,10 @@ export interface CommerceOrderingServiceClient {
   ): Observable<CreateOrderResponse>;
   listOrders(
     request: ListOrdersRequest,
+    metadata?: Metadata,
+  ): Observable<ListOrdersResponse>;
+  listGuestIdentityOrders(
+    request: ListGuestIdentityOrdersRequest,
     metadata?: Metadata,
   ): Observable<ListOrdersResponse>;
   getOrderById(

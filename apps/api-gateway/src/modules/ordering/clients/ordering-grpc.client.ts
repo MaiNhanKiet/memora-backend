@@ -65,6 +65,7 @@ import type {
   ListOrderPaymentsResponse,
   ListOrderQuotesRequest,
   ListOrderQuotesResponse,
+  ListGuestIdentityOrdersRequest,
   ListOrdersRequest,
   ListOrdersResponse,
   ListRingItemVersionsRequest,
@@ -136,6 +137,14 @@ export class OrderingGrpcClient
   listOrders(request: ListOrdersRequest): Promise<ListOrdersResponse> {
     return this.unary((metadata) =>
       this.orderingService.listOrders(request, metadata),
+    );
+  }
+
+  listGuestIdentityOrders(
+    request: ListGuestIdentityOrdersRequest,
+  ): Promise<ListOrdersResponse> {
+    return this.unary((metadata) =>
+      this.orderingService.listGuestIdentityOrders(request, metadata),
     );
   }
 

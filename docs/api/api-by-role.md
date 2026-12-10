@@ -17,10 +17,10 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 377 |
+| Tổng route phân biệt | 379 |
 | Public | 42 |
 | Khách vãng lai | 48 |
-| Mọi user đã đăng nhập | 62 |
+| Mọi user đã đăng nhập | 64 |
 | CUSTOMER (chỉ route có quyền riêng) | 24 |
 | STORE_STAFF (chỉ route có quyền riêng) | 54 |
 | MANAGER (chỉ route có quyền riêng) | 132 |
@@ -156,6 +156,8 @@
 | GET | `/api/v1/claims/:claimId/maintenance-eligibility` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | POST | `/api/v1/identities/link-account` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
 | GET | `/api/v1/identities/me` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
+| GET | `/api/v1/identities/me/guest-orders` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
+| POST | `/api/v1/identities/me/guest-orders/sync` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
 | GET | `/api/v1/me` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/me/controllers/me.controller.ts` |
 | PATCH | `/api/v1/me` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/me/controllers/me.controller.ts` |
 | GET | `/api/v1/me/permissions` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/me/controllers/me.controller.ts` |

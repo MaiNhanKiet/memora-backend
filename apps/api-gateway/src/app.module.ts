@@ -13,6 +13,7 @@ import { GatewayThrottlerGuard } from './common/guards/gateway-throttler.guard';
 import { ResponseTransformInterceptor } from './common/interceptors/response-transform.interceptor';
 import { HealthModule } from './modules/health/health.module';
 import { IamModule } from './modules/iam/iam.module';
+import { GuestOrderSyncInterceptor } from './modules/iam/guest-identity/interceptors/guest-order-sync.interceptor';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { PricingModule } from './modules/pricing/pricing.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
@@ -79,6 +80,12 @@ import { AfterSalesModule } from './modules/after-sales/after-sales.module';
     {
       provide: APP_INTERCEPTOR,
       useClass: ResponseTransformInterceptor,
+    },
+    // Innermost: translates the handler error before the audit and logging interceptors
+    // see it (plan iam-guest-order-sync 5.2).
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: GuestOrderSyncInterceptor,
     },
   ],
 })

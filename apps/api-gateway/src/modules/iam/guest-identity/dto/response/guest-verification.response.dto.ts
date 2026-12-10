@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { GuestOrderSyncStateDto } from './guest-order-sync.response.dto';
 
 export class GuestVerificationChallengeResponseDto {
   @ApiProperty()
@@ -62,6 +63,9 @@ export class CustomerIdentityProjectionDto {
 export class MyCustomerIdentityResponseDto {
   @ApiPropertyOptional({ type: CustomerIdentityProjectionDto, nullable: true })
   primary!: CustomerIdentityProjectionDto | null;
+
+  @ApiProperty({ type: GuestOrderSyncStateDto })
+  guestOrderSync!: GuestOrderSyncStateDto;
 }
 
 export class LinkedGuestIdentityResponseDto {

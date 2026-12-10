@@ -61,6 +61,10 @@ service IamService {
   rpc ConfirmGuestIdentityVerification (ConfirmGuestIdentityVerificationRequest) returns (ConfirmGuestIdentityVerificationResponse);
   rpc GetMyCustomerIdentity (GetMyCustomerIdentityRequest) returns (GetMyCustomerIdentityResponse);
   rpc LinkGuestIdentityToMyAccount (LinkGuestIdentityToMyAccountRequest) returns (LinkGuestIdentityToMyAccountResponse);
+  // Plan iam-guest-order-sync: the caller's pending guest identity (from the verified access
+  // credential only) and the consent-based link of it as the caller's primary identity.
+  rpc GetMyGuestOrderSync (GetMyGuestOrderSyncRequest) returns (GetMyGuestOrderSyncResponse);
+  rpc SyncMyGuestOrders (SyncMyGuestOrdersRequest) returns (LinkGuestIdentityToMyAccountResponse);
 
   rpc CreateGuestSession (CreateGuestSessionRequest) returns (CreateGuestSessionResponse);
   rpc ValidateGuestSession (ValidateGuestSessionRequest) returns (ValidateGuestSessionResponse);
@@ -312,6 +316,9 @@ message AccessPrincipalResponse {
   string token_id = 2;
   bool email_verified = 3;
   string customer_identity_id = 4;
+  // Plan iam-guest-order-sync: true when the user has no primary identity and must first sync
+  // the verified guest identity of the account email. Absent otherwise.
+  optional bool guest_order_sync_pending = 5;
 }
 
 message CheckRolesRequest {
@@ -571,6 +578,23 @@ message LinkGuestIdentityToMyAccountResponse {
   string user_id = 2;
   bool is_primary_for_user = 3;
   string account_linked_at = 4;
+}
+
+message GetMyGuestOrderSyncRequest {
+  string access_credential = 1;
+}
+
+message GetMyGuestOrderSyncResponse {
+  // PENDING or NONE.
+  string status = 1;
+  // Only when status is PENDING: the guest identity IAM matched to the account email.
+  optional string guest_customer_identity_id = 2;
+}
+
+message SyncMyGuestOrdersRequest {
+  string access_credential = 1;
+  // Client idempotency key (UUID): a replay after success answers the same linked identity.
+  string request_id = 2;
 }
 
 message CreateGuestSessionRequest {

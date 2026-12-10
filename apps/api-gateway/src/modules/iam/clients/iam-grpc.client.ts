@@ -42,6 +42,9 @@ import type {
   ConfirmGuestIdentityVerificationResponse,
   GetMyCustomerIdentityRequest,
   GetMyCustomerIdentityResponse,
+  GetMyGuestOrderSyncRequest,
+  GetMyGuestOrderSyncResponse,
+  SyncMyGuestOrdersRequest,
   LinkGuestIdentityToMyAccountRequest,
   LinkGuestIdentityToMyAccountResponse,
   CreateGuestSessionRequest,
@@ -198,6 +201,14 @@ interface IamServiceClient {
   ): Observable<GetMyCustomerIdentityResponse>;
   linkGuestIdentityToMyAccount(
     request: LinkGuestIdentityToMyAccountRequest,
+    metadata?: Metadata,
+  ): Observable<LinkGuestIdentityToMyAccountResponse>;
+  getMyGuestOrderSync(
+    request: GetMyGuestOrderSyncRequest,
+    metadata?: Metadata,
+  ): Observable<GetMyGuestOrderSyncResponse>;
+  syncMyGuestOrders(
+    request: SyncMyGuestOrdersRequest,
     metadata?: Metadata,
   ): Observable<LinkGuestIdentityToMyAccountResponse>;
   createGuestSession(
@@ -569,6 +580,26 @@ export class IamGrpcClient implements OnModuleInit {
     return this.unary((metadata) =>
       this.iamService.linkGuestIdentityToMyAccount(
         { accessCredential, guestProof },
+        metadata,
+      ),
+    );
+  }
+
+  getMyGuestOrderSync(
+    accessCredential: string,
+  ): Promise<GetMyGuestOrderSyncResponse> {
+    return this.unary((metadata) =>
+      this.iamService.getMyGuestOrderSync({ accessCredential }, metadata),
+    );
+  }
+
+  syncMyGuestOrders(
+    accessCredential: string,
+    requestId: string,
+  ): Promise<LinkGuestIdentityToMyAccountResponse> {
+    return this.unary((metadata) =>
+      this.iamService.syncMyGuestOrders(
+        { accessCredential, requestId },
         metadata,
       ),
     );

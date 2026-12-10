@@ -11,6 +11,7 @@ import { GuestVerificationChallengeResponseDto } from '../dto/response/guest-ver
 import { GuestVerificationProofResponseDto } from '../dto/response/guest-verification.response.dto';
 import { LinkedGuestIdentityResponseDto } from '../dto/response/guest-verification.response.dto';
 import { MyCustomerIdentityResponseDto } from '../dto/response/guest-verification.response.dto';
+import { GuestOrderSummaryDto } from '../dto/response/guest-order-sync.response.dto';
 
 const unauthorized = ApiResponse({
   status: 401,
@@ -83,9 +84,51 @@ export function ApiGetMyCustomerIdentityDocs() {
     ApiBearerAuth('bearer'),
     ApiOperation({
       summary: 'Get the authenticated user primary customer identity',
+      description:
+        'guestOrderSync.status is PENDING when the account has no primary identity yet and its verified email has earlier guest orders: the customer must sync them (POST /identities/me/guest-orders/sync) before buying.',
     }),
     ApiSuccessResponse({ type: MyCustomerIdentityResponseDto }),
     unauthorized,
+  );
+}
+
+const notPending = ApiResponse({
+  status: 409,
+  description:
+    'GUEST_ORDER_SYNC_NOT_PENDING: the account has no guest order sync pending',
+});
+
+export function ApiListMyGuestOrdersDocs() {
+  return applyDecorators(
+    ApiBearerAuth('bearer'),
+    ApiOperation({
+      summary: 'List the earlier guest orders waiting to be synced',
+      description:
+        'Customer only, while guestOrderSync.status is PENDING. Lists the orders of the guest identity that IAM matched to the verified account email (order code, date, status, total, ring count). Read-only.',
+    }),
+    ApiSuccessResponse({
+      type: GuestOrderSummaryDto,
+      isArray: true,
+      paginated: true,
+    }),
+    unauthorized,
+    notPending,
+    ApiResponse({ status: 503, description: 'Order service unavailable' }),
+  );
+}
+
+export function ApiSyncMyGuestOrdersDocs() {
+  return applyDecorators(
+    ApiBearerAuth('bearer'),
+    ApiOperation({
+      summary: 'Sync the earlier guest orders into the account',
+      description:
+        'Customer only, while guestOrderSync.status is PENDING. Links the guest identity of the verified account email as the primary customer identity, so its orders, deliveries, claims and Memory belong to the account. No OTP. Revokes the guest access tokens of that identity. Takes effect on the next request with the same access token; no refresh is needed. Repeating the same requestId after success returns 200 with the same identity.',
+    }),
+    ApiSuccessResponse({ type: LinkedGuestIdentityResponseDto }),
+    ApiResponse({ status: 400, description: 'Invalid requestId' }),
+    unauthorized,
+    notPending,
   );
 }
 

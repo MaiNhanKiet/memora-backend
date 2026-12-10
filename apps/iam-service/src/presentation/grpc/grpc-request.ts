@@ -65,6 +65,15 @@ export function requireUserId(value: string | undefined): string {
   return userId;
 }
 
+/** Client idempotency key (UUID), for example the guest order sync request id. */
+export function requireRequestId(value: string | undefined): string {
+  const id = requireText(value, 'Request id', 36);
+  if (!USER_ID_PATTERN.test(id)) {
+    throw new BadRequestException('Request id is invalid');
+  }
+  return id.toLowerCase();
+}
+
 export function requireCustomerIdentityId(value: string | undefined): string {
   const id = requireText(value, 'Customer identity id', 36);
   if (!USER_ID_PATTERN.test(id)) {

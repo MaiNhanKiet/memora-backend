@@ -4,7 +4,7 @@
 
 - Nguồn: mục 13 `BE_HANDOFF_OPEN_2026-12-10.md`; quyết định 10/12 (Kiệt, chat): bỏ tự gắn D1 cho lần đăng nhập sau release, thêm API liệt kê và API đồng bộ, Account hiện mục "Đồng bộ đơn"; tài khoản đã tự gắn từ 09/12 giữ nguyên.
 - Service: IAM (identity), Gateway (route, ghép dữ liệu đơn), Commerce (đọc đơn theo identity guest, chỉ đọc).
-- Trạng thái plan: APPROVED (Kiệt chốt mục 5 trong chat 10/12/2026). Chưa triển khai.
+- Trạng thái plan: APPROVED (Kiệt chốt mục 5 trong chat 10/12/2026). Đã triển khai trên nhánh `feat/iam-guest-order-sync` (10/12/2026), chưa merge, xem mục 7.
 - Plan gốc bị thay đổi: `docs/plans/archive/iam-primary-customer-identity.md` (D1).
 
 ## 2. Hiện trạng (đã kiểm code)
@@ -62,3 +62,4 @@
 |---|---|---|---|
 | 10/12/2026 | Chốt mục 5 | APPROVED: A + bắt buộc đồng bộ khi mua, không OTP, danh sách đơn cơ bản | Chat |
 | 10/12/2026 | Rà code IAM | Xác nhận ràng buộc một primary/một identity guest mỗi email, D1 gắn guest làm primary | Mục 2 |
+| 10/12/2026 | Triển khai phương án A | IAM: đăng nhập không tự gắn nữa; tài khoản tự đăng ký có identity guest đã xác minh cùng email thì không tạo primary (trạng thái `PENDING` suy ra từ dữ liệu: chưa có primary + có identity guest gắn được, không thêm cột, không migration). Admin tạo (D3), D5, D6 giữ nguyên; tài khoản đã gắn từ 09/12 không đổi. `ValidateAccessToken` trả thêm `guest_order_sync_pending` (optional), RPC mới `GetMyGuestOrderSync`, `SyncMyGuestOrders` (khoá advisory theo email, kiểm lại cùng email/đã xác minh/ACTIVE/chưa gắn, thu hồi guest access token, audit `guest_identity_linked` `source=guest_order_sync`, idempotent theo `requestId` qua Redis 24 giờ). Commerce: RPC chỉ đọc `ListGuestIdentityOrders` (actor USER chưa có identity, id guest do Gateway lấy từ IAM). Gateway: `GET /identities/me` thêm `guestOrderSync {status, orderCount?}`; `GET /identities/me/guest-orders` (409 `GUEST_ORDER_SYNC_NOT_PENDING` khi không chờ); `POST /identities/me/guest-orders/sync`; interceptor chung trả 409 `GUEST_ORDER_SYNC_REQUIRED` cho route mua hàng được đánh dấu (thêm giỏ, claim giỏ guest, validate-checkout, tạo đơn) và cho mọi route mà service báo thiếu customer identity, chỉ khi principal đang `PENDING`. Sau khi đồng bộ, request kế tiếp với cùng access token đã mang `customerIdentityId` mới (IAM đọc primary mỗi request), FE không cần refresh token; SSE đang mở nên kết nối lại. **Chưa chạy**: đăng nhập thật bằng mật khẩu/Google, DB thật (không chạy migration nào vì không cần), Redis thật, FE thật, E2E qua mạng | `npm run verify -- --build`, test đơn vị IAM/Commerce/Gateway mới (giữ trong repo), `docs/api/api-by-role.md` sinh lại |

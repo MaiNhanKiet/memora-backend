@@ -19,6 +19,7 @@ import { AllowGuest } from '@app/common';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
+import { RequiresGuestOrderSync } from '../../../../common/decorators/requires-guest-order-sync.decorator';
 import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
 import {
   toActorFromUserOrGuest,
@@ -57,6 +58,7 @@ export class CartController {
   ) {}
 
   @Post('claim-guest')
+  @RequiresGuestOrderSync()
   @HttpCode(HttpStatus.OK)
   @ApiClaimGuestCartDocs()
   async claimGuestCart(
@@ -101,6 +103,7 @@ export class CartController {
   // ---------------------------------------------------------------------------
   @AllowGuest({ session: true })
   @Post('items')
+  @RequiresGuestOrderSync()
   @HttpCode(HttpStatus.CREATED)
   @ApiAddCartItemDocs()
   async addCartItem(
@@ -153,6 +156,7 @@ export class CartController {
   // ---------------------------------------------------------------------------
   @AllowGuest({ session: true })
   @Post('validate-checkout')
+  @RequiresGuestOrderSync()
   @HttpCode(HttpStatus.OK)
   @ApiValidateCheckoutDocs()
   async validateCheckout(
