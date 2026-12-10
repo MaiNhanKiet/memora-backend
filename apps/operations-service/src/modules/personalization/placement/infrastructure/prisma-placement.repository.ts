@@ -37,6 +37,7 @@ interface PlacementRow {
   readonly ar_artwork_sha256: string | null;
   readonly ar_checker_version: string | null;
   readonly ar_checked_at: Date | null;
+  readonly ring_wavecode_renders: number;
 }
 
 const CUSTOMER_APPROVAL = 'CUSTOMER_APPROVAL';
@@ -159,8 +160,15 @@ export class PrismaPlacementRepository implements PlacementRepository {
         ring_item_version_id: write.ringItemVersionId,
         created_by_customer_identity_id: write.customerIdentityId,
         ...data,
+        ring_wavecode_renders: write.countsRingRender === true ? 1 : 0,
       },
-      update: { ...data, updated_at: new Date() },
+      update: {
+        ...data,
+        updated_at: new Date(),
+        ...(write.countsRingRender === true && {
+          ring_wavecode_renders: { increment: 1 },
+        }),
+      },
     });
     return toRecord(row);
   }
@@ -412,6 +420,7 @@ function toRecord(row: PlacementRow): PlacementRecord {
     constraintsHash: row.constraints_hash ?? '',
     placementHash: row.placement_hash,
     updatedAt: row.updated_at,
+    ringWavecodeRenders: row.ring_wavecode_renders,
     ...(row.ar_verdict === null ? {} : { arVerdict: row.ar_verdict }),
     ...(row.ar_artwork_sha256 === null
       ? {}

@@ -33,6 +33,42 @@ export function ringWavecodePrefix(
 export const RING_ARTWORK_CHECKSUM = 'RING_WAVECODE_ARTWORK';
 
 const ARTWORK_HASH_SEGMENT = /\/by-hash\/([0-9a-f]{64})\//;
+
+/** Ring wavecode renders ("Try", PERSO-016) allowed per ring item version (decision 10/12/2026). */
+export const RING_WAVECODE_RENDER_LIMIT = 20;
+
+/**
+ * What a ring wavecode "Try" (PERSO-016 with an own segment or style) does: REUSE the render
+ * already stored for this version when segment and style are unchanged, RENDER a new one while
+ * renders remain, LIMIT once RING_WAVECODE_RENDER_LIMIT renders were used.
+ */
+export function planRingRender(
+  previous:
+    | {
+        readonly segmentStartMs: number | undefined;
+        readonly waveStyle: string | undefined;
+        readonly vectorAssetKey: string;
+        readonly ringWavecodeRenders: number;
+      }
+    | undefined,
+  wanted: {
+    readonly segmentStartMs: number | undefined;
+    readonly waveStyle: string | undefined;
+  },
+  ringPrefix: string,
+): 'REUSE' | 'RENDER' | 'LIMIT' {
+  if (
+    previous !== undefined &&
+    previous.segmentStartMs === wanted.segmentStartMs &&
+    previous.waveStyle === wanted.waveStyle &&
+    previous.vectorAssetKey.startsWith(ringPrefix)
+  ) {
+    return 'REUSE';
+  }
+  return (previous?.ringWavecodeRenders ?? 0) >= RING_WAVECODE_RENDER_LIMIT
+    ? 'LIMIT'
+    : 'RENDER';
+}
 const MAX_ARTWORK_BYTES = 5 * 1024 * 1024;
 
 /** The `vectorChecksum` that belongs to a stored ring artwork key (sha256 of its SVG). */
@@ -91,6 +127,36 @@ export class RingWavecodeService {
    * Renders the wavecode and copies the SVG to a content-addressed key, so a later render
    * (which overwrites the worker's own key) never changes a file a reviewer is viewing.
    */
+  /**
+   * Deletes the content-addressed renders of one ring item version except `keepKey`'s folder:
+   * the earlier "Try" results nobody references any more. Only `by-hash/` is touched (the worker
+   * files and AR outputs of the prefix stay). Never throws: a failed cleanup only leaves files.
+   */
+  async removeSupersededRenders(
+    orderId: string,
+    ringItemVersionId: string,
+    keepKey: string | undefined,
+  ): Promise<number> {
+    const prefix = `${ringWavecodePrefix(orderId, ringItemVersionId)}by-hash/`;
+    const keepFolder =
+      keepKey !== undefined && keepKey.startsWith(prefix)
+        ? keepKey.slice(0, keepKey.indexOf('/', prefix.length) + 1)
+        : undefined;
+    let removed = 0;
+    try {
+      for (const key of await this.storage.listObjectKeys(prefix)) {
+        if (keepFolder !== undefined && key.startsWith(keepFolder)) continue;
+        await this.storage.deleteObject(key);
+        removed += 1;
+      }
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Ring wavecode cleanup of version ${ringItemVersionId} stopped: ${error instanceof Error ? error.name : 'unknown'}`,
+      );
+    }
+    return removed;
+  }
+
   async render(request: RingWavecodeRequest): Promise<RenderedRingWavecode> {
     const outputPrefix = ringWavecodePrefix(
       request.orderId,
