@@ -164,6 +164,7 @@ function toTemplateRecord(row: ring_templates): RingTemplateRecord {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     mappingVersion: row.mapping_version,
+    engraveSpecJson: row.engrave_spec_json,
     ...(pendingGlb ? { pendingGlb } : {}),
   };
 }
