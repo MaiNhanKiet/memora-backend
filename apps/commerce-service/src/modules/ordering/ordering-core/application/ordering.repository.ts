@@ -415,6 +415,7 @@ export interface OrderingRepository {
   findAdminOrderById(
     orderId: string,
   ): Promise<OrderingDetailRecord | undefined>;
+  /** Records ORDER_CANCELLED in the outbox when the order becomes CANCELLED (same transaction). */
   updateOrderStatus(params: {
     orderId: string;
     targetStatus: string;
@@ -445,6 +446,7 @@ export interface OrderingRepository {
       }
     | undefined
   >;
+  /** Records the Manager design decision notice in the outbox (same transaction). */
   applyRingItemReviewTransition(input: RingItemReviewTransitionInput): Promise<{
     ringItemVersionId: string;
     status: string;
@@ -505,6 +507,7 @@ export interface OrderingRepository {
   findOrderPersonalizationContext(
     orderId: string,
   ): Promise<OrderingPersonalizationContextRecord | undefined>;
+  /** Records ORDER_CANCELLED in the outbox (same transaction). */
   cancelOrder(
     orderId: string,
     reason?: string,
@@ -558,6 +561,7 @@ export interface OrderingRepository {
       priceSourceType?: string;
     }[];
   }): Promise<OrderingQuoteRecord>;
+  /** Records FINAL_QUOTE_READY in the outbox (same transaction). */
   publishFinalQuote(
     orderId: string,
     quoteId: string,
@@ -678,6 +682,7 @@ export interface OrderingRepository {
   findTransactionByOrderCode(
     orderCode: bigint,
   ): Promise<OrderingPaymentTransactionRecord | undefined>;
+  /** Records PAYMENT_SUCCEEDED in the outbox on the first move into SUCCEEDED (same transaction). */
   markPaymentTransactionSucceeded(params: {
     transactionId: string;
     providerTransactionId?: string;

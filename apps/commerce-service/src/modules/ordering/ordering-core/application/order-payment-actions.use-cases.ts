@@ -1,9 +1,5 @@
 import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import {
-  CUSTOMER_NOTIFIER,
-  type CustomerNotifier,
-} from './customer-notifier.port';
-import {
   ORDER_PAYMENT_ACTIONS_REPOSITORY,
   type OrderPaymentAction,
   type OrderPaymentActionsRepository,
@@ -44,8 +40,6 @@ export class OrderPaymentActionsUseCases {
     @Inject(PAYOS_GATEWAY)
     private readonly payos: PayosGateway,
     private readonly production: ProductionAuthorizationUseCases,
-    @Inject(CUSTOMER_NOTIFIER)
-    private readonly notifier: CustomerNotifier,
   ) {}
 
   async processNext(): Promise<boolean> {
@@ -57,8 +51,10 @@ export class OrderPaymentActionsUseCases {
   }
 
   private async processDeposit(action: OrderPaymentAction): Promise<void> {
+    // EXPIRED: the repository moved the order to EXPIRED_UNPAID and recorded
+    // ORDER_PAYMENT_EXPIRED in the outbox in the same transaction.
     const settled = await this.actions.settleDeposit(action);
-    if (settled === 'EXPIRED') return this.notifyExpired(action);
+    if (settled === 'EXPIRED') return;
     // All-NONE: P1 paid, so create the Production Lock with the same retry as the P2 milestone.
     if (settled === 'AUTHORIZE') return this.authorizeAfterPayment(action);
     if (settled !== 'CHECK_PAYOS') return;
@@ -86,19 +82,9 @@ export class OrderPaymentActionsUseCases {
         this.logFailure(action, error);
       }
     }
-    const final = await this.actions.settleDeposit(action, {
+    await this.actions.settleDeposit(action, {
       unpaidAttemptIds,
       nextRetryAt: this.nextRetryAt(action),
-    });
-    if (final === 'EXPIRED') this.notifyExpired(action);
-  }
-
-  /** After the committed AWAITING_P1 -> EXPIRED_UNPAID move (terminal, once per order). */
-  private notifyExpired(action: OrderPaymentAction): void {
-    void this.notifier.notify({
-      type: 'ORDER_PAYMENT_EXPIRED',
-      eventId: `ORDER_PAYMENT_EXPIRED:${action.orderId}`,
-      subject: { kind: 'ORDER', orderId: action.orderId },
     });
   }
 

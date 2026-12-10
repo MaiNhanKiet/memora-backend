@@ -38,6 +38,8 @@ import {
   resolvePaymentCredit,
 } from '../application/ordering-state';
 import { POLISHING_3Y_POLICY } from '../domain/final-quote-maintenance-plan';
+import { orderCancelledNotice } from '../application/customer-notifier.port';
+import { customerNotificationOutbox } from './prisma-customer-notification-outbox';
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
   LATEST_ORDER_CANCELLATION,
@@ -766,7 +768,12 @@ export class PrismaOrderingOrdersDelegate {
         await this.assertNoCancellationPayments(tx, params.orderId);
         await this.releaseOrderAllocations(tx, params.orderId);
       }
-      return tx.orders.update({ where: { id: params.orderId }, data });
+      const order = await tx.orders.update({
+        where: { id: params.orderId },
+        data,
+      });
+      await customerNotificationOutbox(tx).notify(orderCancelledNotice(order));
+      return order;
     });
 
     return {
@@ -960,7 +967,7 @@ export class PrismaOrderingOrdersDelegate {
       assertOrderCancellable(order.status);
       await this.assertNoCancellationPayments(tx, orderId);
       await this.releaseOrderAllocations(tx, orderId);
-      return tx.orders.update({
+      const cancelled = await tx.orders.update({
         where: { id: orderId },
         data: {
           status: 'CANCELLED',
@@ -968,6 +975,10 @@ export class PrismaOrderingOrdersDelegate {
           cancellation_reason: reason ?? null,
         },
       });
+      await customerNotificationOutbox(tx).notify(
+        orderCancelledNotice(cancelled),
+      );
+      return cancelled;
     });
 
     return {

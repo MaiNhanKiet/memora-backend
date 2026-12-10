@@ -17,14 +17,9 @@ import type {
   DecideOrderCancellationRequest,
   CancelUnclaimedOrderRequest,
   GetOrderCancellationRequest,
-  OrderCancellationSummary,
   RequestOrderCancellationRequest,
   ResumeOrderCancellationRequest,
 } from '@app/contracts';
-import {
-  CUSTOMER_NOTIFIER,
-  type CustomerNotifier,
-} from './customer-notifier.port';
 import {
   OPERATIONS_CANCELLATION_CONTROL,
   ORDER_CANCELLATION_REPOSITORY,
@@ -52,7 +47,6 @@ export class OrderCancellationUseCases {
     private readonly operations: OperationsCancellationControl,
     @Inject(ORDERING_REPOSITORY) private readonly orders: OrderingRepository,
     private readonly refundDestinations: RefundDestinationsUseCases,
-    @Inject(CUSTOMER_NOTIFIER) private readonly notifier: CustomerNotifier,
   ) {}
 
   async request({
@@ -205,38 +199,17 @@ export class OrderCancellationUseCases {
       requestId.toLowerCase(),
       userId,
     );
-    return this.notifyDecided(
-      pending.input.orderId,
-      await this.continueDecision(pending),
-    );
-  }
-
-  private async applyDecision(input: CancellationDecision) {
-    const pending = await this.repository.begin(input);
-    const summary =
-      'done' in pending ? pending.done : await this.continueDecision(pending);
-    return this.notifyDecided(input.orderId, summary);
+    return this.continueDecision(pending);
   }
 
   /**
-   * After the committed decision: REJECTED (begin) or approved, CANCELLED / REFUND_PENDING
-   * (finish). A replay returns the same summary and sends the same event id (no duplicate).
+   * The repository records the customer notice of the decision in the outbox, in the transaction
+   * that decides: REJECTED (begin) or approved, CANCELLED / REFUND_PENDING (finish). A replay
+   * returns the same summary and records the same event id (stored once).
    */
-  private notifyDecided(orderId: string, summary: OrderCancellationSummary) {
-    const type =
-      summary.status === 'REJECTED'
-        ? 'ORDER_CANCELLATION_REJECTED'
-        : summary.status === 'CANCELLED' || summary.status === 'REFUND_PENDING'
-          ? 'ORDER_CANCELLATION_APPROVED'
-          : undefined;
-    if (type !== undefined) {
-      void this.notifier.notify({
-        type,
-        eventId: `${type}:${summary.requestId}`,
-        subject: { kind: 'ORDER', orderId },
-      });
-    }
-    return summary;
+  private async applyDecision(input: CancellationDecision) {
+    const pending = await this.repository.begin(input);
+    return 'done' in pending ? pending.done : this.continueDecision(pending);
   }
 
   private async continueDecision(pending: PendingCancellation) {

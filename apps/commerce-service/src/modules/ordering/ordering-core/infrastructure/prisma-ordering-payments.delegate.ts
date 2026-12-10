@@ -35,6 +35,8 @@ import {
   lockCurrentServiceQuote,
 } from './prisma-ordering-quotes.delegate';
 import { enqueueSalesPaymentDocuments } from './prisma-sales-documents.repository';
+import { paymentSucceededNotice } from '../application/customer-notifier.port';
+import { customerNotificationOutbox } from './prisma-customer-notification-outbox';
 
 type ReturnReceipt = NonNullable<
   Parameters<OrderingRepository['createRefundRequest']>[0]['returnReceipt']
@@ -1193,10 +1195,15 @@ export class PrismaOrderingPaymentsDelegate {
       }
 
       await enqueueSalesPaymentDocuments(tx, payment);
-      return {
-        transaction: toPaymentTransactionRecord(payment),
-        applied: updated.count === 1,
-      };
+      const transaction = toPaymentTransactionRecord(payment);
+      // Single choke point of every PayOS success path (webhook, reconcile, workers): only the
+      // first move into SUCCEEDED records the customer notice, in this transaction.
+      if (updated.count === 1) {
+        await customerNotificationOutbox(tx).notify(
+          paymentSucceededNotice(transaction),
+        );
+      }
+      return { transaction, applied: updated.count === 1 };
     });
   }
 }

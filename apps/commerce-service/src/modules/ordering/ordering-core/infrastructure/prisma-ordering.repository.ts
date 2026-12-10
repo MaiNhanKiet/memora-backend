@@ -1,10 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import {
-  CUSTOMER_NOTIFIER,
-  paymentStageLabel,
-  type CustomerNotifier,
-} from '../application/customer-notifier.port';
 import type {
   CreateOrderTransactionInput,
   CreateOrderTransactionResult,
@@ -33,10 +28,7 @@ export class PrismaOrderingRepository implements OrderingRepository {
   private readonly quotes: PrismaOrderingQuotesDelegate;
   private readonly payments: PrismaOrderingPaymentsDelegate;
 
-  constructor(
-    prisma: PrismaService,
-    @Inject(CUSTOMER_NOTIFIER) private readonly notifier: CustomerNotifier,
-  ) {
+  constructor(prisma: PrismaService) {
     this.orders = new PrismaOrderingOrdersDelegate(prisma);
     this.ringItems = new PrismaOrderingRingItemsDelegate(prisma);
     this.quotes = new PrismaOrderingQuotesDelegate(prisma);
@@ -425,27 +417,11 @@ export class PrismaOrderingRepository implements OrderingRepository {
     return this.payments.findTransactionByOrderCode(orderCode);
   }
 
-  async markPaymentTransactionSucceeded(
+  markPaymentTransactionSucceeded(
     params: Parameters<
       OrderingRepository['markPaymentTransactionSucceeded']
     >[0],
   ): ReturnType<OrderingRepository['markPaymentTransactionSucceeded']> {
-    const result = await this.payments.markPaymentTransactionSucceeded(params);
-    // Single choke point of every PayOS success path (webhook, reconcile, workers): the
-    // transaction has committed; `applied` is true only for the first move into SUCCEEDED.
-    if (result.applied) {
-      void this.notifier.notify({
-        type: 'PAYMENT_SUCCEEDED',
-        eventId: `PAYMENT_SUCCEEDED:${result.transaction.id}`,
-        subject: {
-          kind: 'PAYMENT_TRANSACTION',
-          transactionId: result.transaction.id,
-        },
-        variables: {
-          paymentLabel: paymentStageLabel(result.transaction.paymentStage),
-        },
-      });
-    }
-    return result;
+    return this.payments.markPaymentTransactionSucceeded(params);
   }
 }

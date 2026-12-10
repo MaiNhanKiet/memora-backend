@@ -8,8 +8,9 @@ import { GrpcOperationsCancellationControl } from './infrastructure/operations-c
 import { Module } from '@nestjs/common';
 import { OperationsGrpcModule } from '../../shared/operations-grpc/operations-grpc.module';
 import { ExperienceGrpcModule } from '../../shared/experience-grpc/experience-grpc.module';
-import { CUSTOMER_NOTIFIER } from './application/customer-notifier.port';
-import { ExperienceCustomerNotifier } from './infrastructure/experience-customer-notifier.adapter';
+import { ExperienceCustomerNotificationSender } from './infrastructure/experience-customer-notifier.adapter';
+import { CustomerNotificationRelayWorker } from './infrastructure/customer-notification-relay.worker';
+import { PrismaCustomerNotificationOutboxStore } from './infrastructure/prisma-customer-notification-outbox';
 import { ORDER_HANDOVER_REPOSITORY } from './application/order-handover.repository';
 import { PRODUCTION_AUTHORIZATION_REPOSITORY } from './application/production-authorization.repository';
 import {
@@ -136,7 +137,10 @@ import { RefundPayoutsGrpcController } from './presentation/refund-payouts.grpc.
   imports: [OperationsGrpcModule, ExperienceGrpcModule],
   controllers: [OrderingGrpcController, RefundPayoutsGrpcController],
   providers: [
-    { provide: CUSTOMER_NOTIFIER, useClass: ExperienceCustomerNotifier },
+    // Plan commerce-notification-outbox: customer notices relayed to Experience from the outbox.
+    ExperienceCustomerNotificationSender,
+    PrismaCustomerNotificationOutboxStore,
+    CustomerNotificationRelayWorker,
     ProductionAuthorizationUseCases,
     RecordStoreCashPaymentUseCase,
     {
