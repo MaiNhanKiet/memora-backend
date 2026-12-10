@@ -14,6 +14,8 @@ import {
   ValidateIf,
 } from 'class-validator';
 import {
+  CLAIM_WORK_BLOCKERS,
+  ORIGINAL_PACKAGE_SOURCES,
   PRODUCTION_INCIDENT_TYPES,
   WORK_ORDER_STATUSES,
   type ProductionIncidentType,
@@ -306,6 +308,12 @@ export class ProductionIncidentDto {
 
   @ApiPropertyOptional()
   resolution?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'True when the incident is RESOLVED and no other PENDING incident blocks the same step (the step may continue)',
+  })
+  canContinue?: boolean;
 }
 
 export class ManagedWorkOrderSummaryDto {
@@ -531,6 +539,105 @@ export class ProductionWorkProgressDto {
   total!: number;
 }
 
+export class ProductionQcRoundDto {
+  @ApiProperty({ format: 'uuid' })
+  attemptId!: string;
+
+  @ApiProperty({ example: 1 })
+  attemptNo!: number;
+
+  @ApiProperty({
+    description:
+      '1-based round among the QC results of the attempt. A REWORK reuses the attempt, so its round follows the earlier ones',
+    example: 1,
+  })
+  round!: number;
+
+  @ApiProperty({
+    description:
+      'True while this round has no QC result and the attempt is AWAITING_QC',
+  })
+  awaitingQc!: boolean;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  qcResultId?: string;
+
+  @ApiPropertyOptional({ enum: ['PASS', 'FAIL'] })
+  result?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  inspectedAt?: string;
+}
+
+export class ProductionOriginalPackageDto {
+  @ApiProperty({ format: 'uuid' })
+  packageId!: string;
+
+  @ApiProperty({ example: 1 })
+  packageVersion!: number;
+
+  @ApiProperty({ format: 'uuid' })
+  ringItemVersionId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  lockId!: string;
+
+  @ApiProperty({
+    enum: ORIGINAL_PACKAGE_SOURCES,
+    description:
+      "LOCK: sales, REWORK and REMAKE Work Orders use the order's locked package. LATEST_COMPLETED_ATTEMPT: a claim Work Order uses the package of the ring's latest completed attempt",
+  })
+  source!: string;
+
+  @ApiProperty({ enum: ['NONE', 'FINGERPRINT', 'SOUNDWAVE'] })
+  personalizationPackage!: string;
+
+  @ApiPropertyOptional({
+    type: ProductionEngravingDto,
+    description:
+      'Locked engraving with a 300 s presigned svgUrl; absent for NONE rings (valid)',
+  })
+  engraving?: ProductionEngravingDto;
+}
+
+export class ProductionClaimContextDto {
+  @ApiProperty({ example: 'WARRANTY' })
+  claimType!: string;
+
+  @ApiPropertyOptional({ example: 'RESIZE' })
+  serviceCode?: string;
+
+  @ApiPropertyOptional({
+    description: 'Approved requested size (ni VN) of a resize claim',
+    example: 12,
+  })
+  targetSize?: number;
+
+  @ApiProperty({
+    description:
+      'Holder type of the latest custody event (JEWELER, STORE, ...); NONE before any custody event',
+    example: 'JEWELER',
+  })
+  custodyHolder!: string;
+
+  @ApiProperty({ description: 'The ring is in the signed-in jeweler custody' })
+  holderIsMe!: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Only while a paid service quote gates the work: whether the current approved quote is paid. Absent when Commerce did not answer. No amounts',
+  })
+  quotePaid?: boolean;
+
+  @ApiProperty({
+    enum: CLAIM_WORK_BLOCKERS,
+    isArray: true,
+    description:
+      'Why start / complete are blocked by the claim; empty when they are not. CLAIM_NOT_IN_RESOLUTION, RING_NOT_HELD_BY_ME, SERVICE_QUOTE_UNPAID, SERVICE_QUOTE_STATUS_UNKNOWN (Commerce did not answer)',
+  })
+  blockers!: string[];
+}
+
 export class ProductionWorkOrderDto {
   @ApiProperty({ format: 'uuid' })
   workOrderId!: string;
@@ -640,8 +747,37 @@ export class ProductionWorkOrderDto {
   @ApiPropertyOptional({ format: 'date-time' })
   startedAt?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description:
+      'Commerce order status. Start response and assigned detail; in the detail it is UNKNOWN when Commerce does not answer',
+  })
   orderStatus?: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description: 'When the Work Order was completed. Assigned detail only',
+  })
+  completedAt?: string;
+
+  @ApiPropertyOptional({
+    type: ProductionQcRoundDto,
+    description:
+      'The QC round the Work Order completion submitted; present once it is COMPLETED. Assigned detail only',
+  })
+  qcRound?: ProductionQcRoundDto;
+
+  @ApiPropertyOptional({
+    type: ProductionOriginalPackageDto,
+    description:
+      'The Production Package the Work Order is built on. Assigned detail only; a Work Order without its package answers 409 ORIGINAL_PACKAGE_MISSING',
+  })
+  originalPackage?: ProductionOriginalPackageDto;
+
+  @ApiPropertyOptional({
+    type: ProductionClaimContextDto,
+    description: 'Assigned detail of a CLAIM Work Order only',
+  })
+  claimContext?: ProductionClaimContextDto;
 
   @ApiProperty({ type: [ProductionStepDto] })
   steps!: ProductionStepDto[];
@@ -670,6 +806,279 @@ export class ProductionWorkOrderDto {
 
   @ApiPropertyOptional({ format: 'uuid' })
   claimId?: string;
+}
+
+export class WorkOrderMaterialLineDto {
+  @ApiProperty({ format: 'uuid' })
+  allocationId!: string;
+
+  @ApiProperty({ enum: ['RING_BLANK', 'GEMSTONE', 'CERTIFIED_GEMSTONE'] })
+  kind!: string;
+
+  @ApiProperty({
+    enum: ['PLANNED', 'ADDITIONAL'],
+    description:
+      'PLANNED: in a step plan of the attempt. ADDITIONAL: allocated to the attempt later (for example after a shortage was resolved)',
+  })
+  source!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Step whose completion consumes it (PLANNED only)',
+  })
+  stepId?: string;
+
+  @ApiPropertyOptional()
+  stepCode?: string;
+
+  @ApiProperty()
+  plannedQuantity!: number;
+
+  @ApiProperty({
+    description: 'Quantity while the allocation is ALLOCATED or CONSUMED',
+  })
+  allocatedQuantity!: number;
+
+  @ApiProperty()
+  consumedQuantity!: number;
+
+  @ApiProperty({ description: 'max(planned - allocated, 0)' })
+  missingQuantity!: number;
+
+  @ApiPropertyOptional({
+    enum: ['ALLOCATED', 'CONSUMED', 'RELEASED'],
+    description: 'Absent when Commerce has no allocation for the attempt',
+  })
+  allocationStatus?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  certifiedGemstoneId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  gemstoneOptionId?: string;
+}
+
+export class WorkOrderMaterialsDto {
+  @ApiProperty({ format: 'uuid' })
+  workOrderId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  attemptId!: string;
+
+  @ApiProperty({ type: [WorkOrderMaterialLineDto] })
+  materials!: WorkOrderMaterialLineDto[];
+
+  @ApiProperty({
+    type: [ProductionIncidentDto],
+    description:
+      'MATERIAL_SHORTAGE incidents of the Work Order, open and resolved',
+  })
+  shortageReports!: ProductionIncidentDto[];
+}
+
+export class WorkOrderHistoryQueryDto {
+  @ApiPropertyOptional({ minimum: 1, default: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page = 1;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit = 20;
+}
+
+export class WorkOrderHistoryItemDto {
+  @ApiProperty({ format: 'uuid' })
+  workOrderId!: string;
+
+  @ApiProperty()
+  workOrderNo!: string;
+
+  @ApiProperty({ enum: ['SALES', 'REWORK', 'REMAKE', 'CLAIM'] })
+  workType!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  claimId?: string;
+
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  attemptId!: string;
+
+  @ApiProperty()
+  attemptNo!: number;
+
+  @ApiProperty({ enum: ['ORIGINAL', 'REMAKE', 'AFTER_SALES'] })
+  attemptType!: string;
+
+  @ApiProperty({
+    enum: ['ACTIVE', 'ENDED'],
+    description:
+      "The signed-in jeweler's latest assignment: ACTIVE (still holds it) or ENDED (reassigned)",
+  })
+  assignmentStatus!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  assignedAt!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  unassignedAt?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Live Work Order status; only while assignmentStatus is ACTIVE',
+  })
+  status?: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description: 'Only while assignmentStatus is ACTIVE',
+  })
+  completedAt?: string;
+
+  @ApiProperty()
+  stepsCompletedByMe!: number;
+}
+
+export class WorkOrderHistoryListDto {
+  @ApiProperty({ type: [WorkOrderHistoryItemDto] })
+  items!: WorkOrderHistoryItemDto[];
+
+  @ApiProperty()
+  page!: number;
+
+  @ApiProperty()
+  limit!: number;
+
+  @ApiProperty()
+  total!: number;
+}
+
+export class WorkOrderHistoryAssignmentDto {
+  @ApiProperty({ format: 'uuid' })
+  assignmentId!: string;
+
+  @ApiProperty({ enum: ['ACTIVE', 'ENDED'] })
+  status!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  assignedAt!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  unassignedAt?: string;
+}
+
+export class WorkOrderHistoryStepDto {
+  @ApiProperty({ format: 'uuid' })
+  stepId!: string;
+
+  @ApiProperty()
+  code!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  sequence!: number;
+
+  @ApiProperty({ format: 'date-time' })
+  completedAt!: string;
+
+  @ApiPropertyOptional()
+  result?: string;
+
+  @ApiPropertyOptional()
+  note?: string;
+}
+
+export class WorkOrderHistoryQcRoundDto {
+  @ApiProperty({ format: 'uuid' })
+  qcResultId!: string;
+
+  @ApiProperty({
+    description: '1-based round among the QC results of the attempt',
+  })
+  round!: number;
+
+  @ApiProperty({ enum: ['FINAL', 'AFTER_SALES'] })
+  qcType!: string;
+
+  @ApiProperty({ enum: ['PASS', 'FAIL'] })
+  result!: string;
+
+  @ApiPropertyOptional({ example: 'REWORK' })
+  disposition?: string;
+
+  @ApiProperty({ format: 'date-time' })
+  inspectedAt!: string;
+}
+
+export class WorkOrderHistoryLinkDto {
+  @ApiProperty({ format: 'uuid' })
+  workOrderId!: string;
+
+  @ApiProperty()
+  workOrderNo!: string;
+
+  @ApiProperty({ enum: ['SALES', 'REWORK', 'REMAKE', 'CLAIM'] })
+  workType!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  attemptId!: string;
+
+  @ApiProperty()
+  attemptNo!: number;
+
+  @ApiProperty({
+    enum: ['SOURCE', 'FOLLOW_UP'],
+    description:
+      'SOURCE: the Work Order this one corrects. FOLLOW_UP: a REWORK / REMAKE created from this one',
+  })
+  relation!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiProperty({
+    description:
+      'The signed-in jeweler has an assignment on it, so its history detail may be readable',
+  })
+  assignedToMe!: boolean;
+}
+
+export class WorkOrderHistoryDetailDto {
+  @ApiProperty({ type: WorkOrderHistoryItemDto })
+  workOrder!: WorkOrderHistoryItemDto;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  parentAttemptId?: string;
+
+  @ApiProperty({
+    type: [WorkOrderHistoryAssignmentDto],
+    description: "The signed-in jeweler's own assignments only",
+  })
+  assignments!: WorkOrderHistoryAssignmentDto[];
+
+  @ApiProperty({
+    type: [WorkOrderHistoryStepDto],
+    description:
+      'Only steps the signed-in jeweler completed, before any reassignment away from them',
+  })
+  steps!: WorkOrderHistoryStepDto[];
+
+  @ApiProperty({ type: [WorkOrderHistoryQcRoundDto] })
+  qcRounds!: WorkOrderHistoryQcRoundDto[];
+
+  @ApiProperty({ type: [WorkOrderHistoryLinkDto] })
+  lineage!: WorkOrderHistoryLinkDto[];
 }
 
 export class AssignedWorkOrdersDto {

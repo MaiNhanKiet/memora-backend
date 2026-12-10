@@ -25,6 +25,8 @@ import type {
   PreviewProductionMaterialsRequest,
   ProductionMaterialPreview,
   ConsumeProductionMaterialsRequest,
+  ListProductionAttemptMaterialsRequest,
+  ListProductionAttemptMaterialsResponse,
   ProductionMaterialAllocations,
   WriteOffProductionMaterialsRequest,
   WriteOffProductionMaterialsResponse,
@@ -47,6 +49,10 @@ export interface ProductionMaterials {
   consume(
     request: ConsumeProductionMaterialsRequest,
   ): Promise<ProductionMaterialAllocations>;
+  /** Plan C J-01. Read-only; a Commerce failure is an error, never an empty list. */
+  listAttemptMaterials(
+    request: ListProductionAttemptMaterialsRequest,
+  ): Promise<ListProductionAttemptMaterialsResponse>;
 }
 
 /** Locked FINGERPRINT / SOUNDWAVE engraving written into the Production Package. */
@@ -62,6 +68,14 @@ export type StoredEngraving = Omit<ProductionEngraving, 'svgUrl'> & {
 
 export type WorkOrderDetailRecord = Omit<ProductionWorkOrder, 'engraving'> & {
   engraving?: StoredEngraving;
+};
+
+/**
+ * The jeweler's assigned detail. `originalPackage` comes without its engraving (the use case adds
+ * the presigned one); `claimType` is internal and becomes part of `claimContext`.
+ */
+export type AssignedWorkOrderRecord = WorkOrderDetailRecord & {
+  readonly claimType?: string;
 };
 
 export interface JewelerAuthorization {
@@ -262,7 +276,7 @@ export interface WorkOrderRepository {
     page: number,
     limit: number,
   ): Promise<ListAssignedWorkOrdersResponse>;
-  get(workOrderId: string, jewelerId: string): Promise<WorkOrderDetailRecord>;
+  get(workOrderId: string, jewelerId: string): Promise<AssignedWorkOrderRecord>;
   listManaged(
     filters: Omit<ListManagedWorkOrdersRequest, 'actor'>,
   ): Promise<ListManagedWorkOrdersResponse>;

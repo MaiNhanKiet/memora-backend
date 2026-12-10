@@ -309,6 +309,11 @@ export interface InventoryServiceClient {
     request: WriteOffProductionMaterialsRequest,
     metadata?: Metadata,
   ): Observable<WriteOffProductionMaterialsResponse>;
+  /** Plan C J-01. Read-only: allocations and consumption of one production attempt. */
+  listProductionAttemptMaterials(
+    request: ListProductionAttemptMaterialsRequest,
+    metadata?: Metadata,
+  ): Observable<ListProductionAttemptMaterialsResponse>;
   listRingBlankStocks(
     request: ListRingBlankStocksRequest,
     metadata?: Metadata,
@@ -477,6 +482,32 @@ export interface ProductionMaterialAllocations {
   allocations: ProductionMaterialAllocation[];
 }
 
+/** Plan C J-01. Read-only: the allocations of one production attempt (no stock levels or costs). */
+export interface ListProductionAttemptMaterialsRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  ringItemId: string;
+  attemptId: string;
+}
+
+export interface ProductionAttemptMaterial {
+  allocationId: string;
+  /** RING_BLANK | GEMSTONE | CERTIFIED_GEMSTONE */
+  kind: string;
+  quantity: number;
+  /** Allocation status: ALLOCATED | CONSUMED | RELEASED. */
+  status: string;
+  certifiedGemstoneId?: string;
+  gemstoneOptionId?: string;
+  /** Sum of the CONSUME movements of this allocation for the attempt. */
+  consumedQuantity: number;
+  allocatedAt: string;
+}
+
+export interface ListProductionAttemptMaterialsResponse {
+  materials: ProductionAttemptMaterial[];
+}
+
 export interface InventoryServiceHandler {
   extendCertifiedGemstoneReservation(
     request: ExtendCertifiedGemstoneReservationRequest,
@@ -493,6 +524,9 @@ export interface InventoryServiceHandler {
   writeOffProductionMaterials(
     request: WriteOffProductionMaterialsRequest,
   ): Promise<WriteOffProductionMaterialsResponse>;
+  listProductionAttemptMaterials(
+    request: ListProductionAttemptMaterialsRequest,
+  ): Promise<ListProductionAttemptMaterialsResponse>;
   listRingBlankStocks(
     request: ListRingBlankStocksRequest,
   ): Promise<ListRingBlankStocksResponse>;

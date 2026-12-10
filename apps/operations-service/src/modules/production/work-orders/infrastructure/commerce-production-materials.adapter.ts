@@ -11,6 +11,7 @@ import type {
   AllocateProductionMaterialsRequest,
   ConsumeProductionMaterialsRequest,
   InventoryServiceClient,
+  ListProductionAttemptMaterialsRequest,
   PreviewProductionMaterialsRequest,
   WriteOffProductionMaterialsRequest,
 } from '@app/contracts';
@@ -37,6 +38,13 @@ export class GrpcCommerceProductionMaterials {
   consume(request: ConsumeProductionMaterialsRequest) {
     return this.call((service, metadata) =>
       service.consumeProductionMaterials(request, metadata),
+    );
+  }
+
+  /** Plan C J-01 read; any failure surfaces (503 / 409), never an empty list. */
+  listAttemptMaterials(request: ListProductionAttemptMaterialsRequest) {
+    return this.call((service, metadata) =>
+      service.listProductionAttemptMaterials(request, metadata),
     );
   }
 

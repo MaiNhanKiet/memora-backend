@@ -33,6 +33,9 @@ import {
   ApiCompleteWorkOrder,
   ApiListManagedWorkOrders,
   ApiReportProductionIncident,
+  ApiWorkOrderMaterials,
+  ApiWorkOrderHistory,
+  ApiWorkOrderHistoryDetail,
 } from '../docs/work-orders.swagger';
 import {
   AssignWorkOrderDto,
@@ -45,6 +48,7 @@ import {
   CompleteProductionStepDto,
   ManagedWorkOrdersQueryDto,
   ReportProductionIncidentDto,
+  WorkOrderHistoryQueryDto,
 } from '../dto/work-orders.dto';
 import { WorkOrderAccessService } from '../services/work-order-access.service';
 
@@ -215,6 +219,47 @@ export class WorkOrdersController {
       status: query.status,
       page: query.page,
       limit: query.limit,
+    });
+  }
+
+  // Declared before ':workOrderId' so the literal segment is not read as an id.
+  @Get('production/work-orders/history')
+  @RequirePermissions(PERMISSIONS.PRODUCTION_STEP_EXECUTE)
+  @ApiWorkOrderHistory()
+  history(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Query() query: WorkOrderHistoryQueryDto,
+  ) {
+    return this.workOrders.listWorkOrderHistory({
+      actor: toVerifiedActor(user),
+      page: query.page,
+      limit: query.limit,
+    });
+  }
+
+  @Get('production/work-orders/:workOrderId/history-detail')
+  @RequirePermissions(PERMISSIONS.PRODUCTION_STEP_EXECUTE)
+  @ApiWorkOrderHistoryDetail()
+  historyDetail(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('workOrderId', ParseUUIDPipe) workOrderId: string,
+  ) {
+    return this.workOrders.getWorkOrderHistory({
+      actor: toVerifiedActor(user),
+      workOrderId: workOrderId.toLowerCase(),
+    });
+  }
+
+  @Get('production/work-orders/:workOrderId/materials')
+  @RequirePermissions(PERMISSIONS.PRODUCTION_STEP_EXECUTE)
+  @ApiWorkOrderMaterials()
+  materials(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('workOrderId', ParseUUIDPipe) workOrderId: string,
+  ) {
+    return this.workOrders.getAssignedWorkOrderMaterials({
+      actor: toVerifiedActor(user),
+      workOrderId: workOrderId.toLowerCase(),
     });
   }
 

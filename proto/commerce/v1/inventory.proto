@@ -10,6 +10,8 @@ service InventoryService {
   rpc PreviewProductionMaterials (PreviewProductionMaterialsRequest) returns (ProductionMaterialPreview);
   rpc ConsumeProductionMaterials (ConsumeProductionMaterialsRequest) returns (ProductionMaterialAllocations);
   rpc WriteOffProductionMaterials (WriteOffProductionMaterialsRequest) returns (WriteOffProductionMaterialsResponse);
+  // Plan C J-01. Read-only: what one production attempt was allocated and consumed.
+  rpc ListProductionAttemptMaterials (ListProductionAttemptMaterialsRequest) returns (ListProductionAttemptMaterialsResponse);
   rpc ListRingBlankStocks (ListRingBlankStocksRequest) returns (ListRingBlankStocksResponse);
   rpc ReceiveRingBlankStock (ReceiveRingBlankStockRequest) returns (StockLotResponse);
   rpc ListGemstoneBatches (ListGemstoneBatchesRequest) returns (ListGemstoneBatchesResponse);
@@ -144,6 +146,33 @@ message CertifiedStoneAllocationProof {
 
 message ProductionMaterialAllocations {
   repeated ProductionMaterialAllocation allocations = 1;
+}
+
+// Plan C J-01. Read-only: the allocations of one production attempt of the ring. No stock
+// levels, lots or costs are returned.
+message ListProductionAttemptMaterialsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string attempt_id = 4;
+}
+
+message ProductionAttemptMaterial {
+  string allocation_id = 1;
+  // RING_BLANK | GEMSTONE | CERTIFIED_GEMSTONE
+  string kind = 2;
+  int32 quantity = 3;
+  // ALLOCATED | CONSUMED | RELEASED (allocation status)
+  string status = 4;
+  optional string certified_gemstone_id = 5;
+  optional string gemstone_option_id = 6;
+  // Sum of the CONSUME movements of this allocation for the attempt.
+  int32 consumed_quantity = 7;
+  string allocated_at = 8;
+}
+
+message ListProductionAttemptMaterialsResponse {
+  repeated ProductionAttemptMaterial materials = 1;
 }
 
 message StockLotResponse {

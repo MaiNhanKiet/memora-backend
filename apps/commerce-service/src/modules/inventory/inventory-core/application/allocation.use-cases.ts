@@ -20,6 +20,8 @@ import type {
   AllocateProductionMaterialsRequest,
   PreviewProductionMaterialsRequest,
   ConsumeProductionMaterialsRequest,
+  ListProductionAttemptMaterialsRequest,
+  ListProductionAttemptMaterialsResponse,
   WriteOffProductionMaterialsRequest,
   AllocateInventoryRequest,
   AllocationResponse,
@@ -141,6 +143,32 @@ export class ProductionMaterialsUseCases {
       throw new BadRequestException('Invalid production material preview');
     }
     return this.inventory.previewProductionMaterials(request);
+  }
+
+  /**
+   * Plan C J-01. Read-only: the allocations of one production attempt of the order ring and what
+   * was consumed. Operations scopes the caller to the assigned Work Order before it asks.
+   */
+  async listAttemptMaterials(
+    request: ListProductionAttemptMaterialsRequest,
+  ): Promise<ListProductionAttemptMaterialsResponse> {
+    requireUserActor(parseVerifiedActor(request.actor));
+    if (
+      ![request.orderId, request.ringItemId, request.attemptId].every((id) =>
+        isUUID(id),
+      )
+    ) {
+      throw new BadRequestException(
+        'Invalid production attempt material scope',
+      );
+    }
+    return {
+      materials: await this.inventory.findProductionAttemptMaterials({
+        orderId: request.orderId.toLowerCase(),
+        ringItemId: request.ringItemId.toLowerCase(),
+        attemptId: request.attemptId.toLowerCase(),
+      }),
+    };
   }
 
   async consume(request: ConsumeProductionMaterialsRequest) {

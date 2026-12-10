@@ -4,6 +4,7 @@ import type {
   AllocateProductionMaterialsRequest,
   PreviewProductionMaterialsRequest,
   ConsumeProductionMaterialsRequest,
+  ListProductionAttemptMaterialsRequest,
   WriteOffProductionMaterialsRequest,
   AdjustInventoryRequest,
   AllocateInventoryRequest,
@@ -95,6 +96,13 @@ export class InventoryGrpcController implements InventoryServiceHandler {
   @GrpcMethod('InventoryService', 'WriteOffProductionMaterials')
   writeOffProductionMaterials(request: WriteOffProductionMaterialsRequest) {
     return this.productionMaterials.writeOff(request);
+  }
+
+  @GrpcMethod('InventoryService', 'ListProductionAttemptMaterials')
+  listProductionAttemptMaterials(
+    request: ListProductionAttemptMaterialsRequest,
+  ) {
+    return this.productionMaterials.listAttemptMaterials(request);
   }
 
   @GrpcMethod('InventoryService', 'ListRingBlankStocks')

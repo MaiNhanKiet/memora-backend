@@ -216,6 +216,10 @@ service WorkOrdersService {
   rpc ListManagedWorkOrders (ListManagedWorkOrdersRequest) returns (ListManagedWorkOrdersResponse);
   rpc GetManagedWorkOrder (WorkOrderActorRequest) returns (ProductionWorkOrder);
   rpc ReportProductionException (ReportProductionExceptionRequest) returns (ReportProductionExceptionResponse);
+  // Plan C (Jeweler app), read-only and scoped to the signed-in jeweler's own assignments.
+  rpc GetAssignedWorkOrderMaterials (WorkOrderActorRequest) returns (WorkOrderMaterials);
+  rpc ListWorkOrderHistory (ListWorkOrderHistoryRequest) returns (ListWorkOrderHistoryResponse);
+  rpc GetWorkOrderHistory (WorkOrderActorRequest) returns (WorkOrderHistoryDetail);
 }
 
 message ProductionVersionRef {
@@ -399,6 +403,8 @@ message ProductionIncident {
   optional string reviewed_by = 8;
   optional string resolved_at = 9;
   optional string resolution = 10;
+  // J-05c: RESOLVED and no other PENDING incident blocks the same step.
+  optional bool can_continue = 11;
 }
 
 message CompleteWorkOrderStepRequest {
@@ -490,6 +496,174 @@ message ProductionWorkOrder {
   // The signed-in jeweler's current assignment (assigned list and detail only).
   optional string assignment_id = 33;
   optional string assigned_at = 34;
+  // J-05a (assigned detail only): when the Work Order was completed, and its Final QC round.
+  optional string completed_at = 35;
+  optional ProductionQcRound qc_round = 36;
+  // J-02 (assigned detail only): the Production Package this Work Order is built on.
+  optional ProductionOriginalPackage original_package = 37;
+  // J-04 (assigned detail of a CLAIM Work Order only).
+  optional ProductionClaimContext claim_context = 38;
+}
+
+// J-05a: the QC round the Work Order completion submitted. Present once the Work Order is COMPLETED.
+message ProductionQcRound {
+  string attempt_id = 1;
+  int32 attempt_no = 2;
+  // 1-based round among the QC results of the attempt (a REWORK reuses the attempt).
+  int32 round = 3;
+  // True while the round has no QC result and the attempt is AWAITING_QC.
+  bool awaiting_qc = 4;
+  optional string qc_result_id = 5;
+  // PASS | FAIL
+  optional string result = 6;
+  optional string inspected_at = 7;
+}
+
+// J-02: the Production Package of the Work Order.
+message ProductionOriginalPackage {
+  string package_id = 1;
+  int32 package_version = 2;
+  string ring_item_version_id = 3;
+  string lock_id = 4;
+  // LOCK: sales, REWORK and REMAKE Work Orders use the order's locked package.
+  // LATEST_COMPLETED_ATTEMPT: a claim Work Order uses the package of the ring's latest completed attempt.
+  string source = 5;
+  // NONE | FINGERPRINT | SOUNDWAVE
+  string personalization_package = 6;
+  // Locked engraving with a presigned (300 s) svg_url; absent for NONE rings.
+  optional ProductionEngraving engraving = 7;
+}
+
+// J-04: claim facts for the jeweler. No amounts.
+message ProductionClaimContext {
+  string claim_type = 1;
+  optional string service_code = 2;
+  // Approved requested size (resize).
+  optional double target_size = 3;
+  // Holder type of the latest custody event (JEWELER, STORE, ...); NONE before any custody event.
+  string custody_holder = 4;
+  bool holder_is_me = 5;
+  // Set only while a paid service quote gates the work; absent when Commerce did not answer.
+  optional bool quote_paid = 6;
+  // Stable codes: CLAIM_NOT_IN_RESOLUTION, RING_NOT_HELD_BY_ME, SERVICE_QUOTE_UNPAID,
+  // SERVICE_QUOTE_STATUS_UNKNOWN. Empty when start and complete are not blocked by the claim.
+  repeated string blockers = 7;
+}
+
+// J-01: materials of the Work Order's current production attempt.
+message WorkOrderMaterials {
+  string work_order_id = 1;
+  string attempt_id = 2;
+  repeated WorkOrderMaterialLine materials = 3;
+  // MATERIAL_SHORTAGE incidents of the Work Order, open and resolved.
+  repeated ProductionIncident shortage_reports = 4;
+}
+
+message WorkOrderMaterialLine {
+  string allocation_id = 1;
+  // RING_BLANK | GEMSTONE | CERTIFIED_GEMSTONE
+  string kind = 2;
+  // PLANNED: in a step snapshot of the attempt; ADDITIONAL: allocated to the attempt later.
+  string source = 3;
+  optional string step_id = 4;
+  optional string step_code = 5;
+  int32 planned_quantity = 6;
+  // Quantity of the allocation while ALLOCATED or CONSUMED (0 when released or absent).
+  int32 allocated_quantity = 7;
+  int32 consumed_quantity = 8;
+  // max(planned - allocated, 0)
+  int32 missing_quantity = 9;
+  // Commerce allocation status; absent when Commerce has no allocation for the attempt.
+  optional string allocation_status = 10;
+  optional string certified_gemstone_id = 11;
+  optional string gemstone_option_id = 12;
+}
+
+// J-03: the jeweler's own Work Order history (ACTIVE or ENDED assignments, last 90 days).
+message ListWorkOrderHistoryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  int32 page = 2;
+  int32 limit = 3;
+}
+
+message WorkOrderHistoryItem {
+  string work_order_id = 1;
+  string work_order_no = 2;
+  // SALES | REWORK | REMAKE | CLAIM
+  string work_type = 3;
+  string order_id = 4;
+  optional string claim_id = 5;
+  string ring_item_id = 6;
+  string attempt_id = 7;
+  int32 attempt_no = 8;
+  // ORIGINAL | REMAKE | AFTER_SALES
+  string attempt_type = 9;
+  // The jeweler's latest assignment: ACTIVE (still holds it) or ENDED (reassigned).
+  string assignment_status = 10;
+  string assigned_at = 11;
+  optional string unassigned_at = 12;
+  // Live Work Order status and completion; only while the jeweler's assignment is ACTIVE.
+  optional string status = 13;
+  optional string completed_at = 14;
+  int32 steps_completed_by_me = 15;
+}
+
+message ListWorkOrderHistoryResponse {
+  repeated WorkOrderHistoryItem items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
+
+message WorkOrderHistoryAssignment {
+  string assignment_id = 1;
+  string status = 2;
+  string assigned_at = 3;
+  optional string unassigned_at = 4;
+}
+
+message WorkOrderHistoryStep {
+  string step_id = 1;
+  string code = 2;
+  string name = 3;
+  int32 sequence = 4;
+  string completed_at = 5;
+  optional string result = 6;
+  optional string note = 7;
+}
+
+message WorkOrderHistoryQcRound {
+  string qc_result_id = 1;
+  int32 round = 2;
+  // FINAL | AFTER_SALES
+  string qc_type = 3;
+  string result = 4;
+  optional string disposition = 5;
+  string inspected_at = 6;
+}
+
+message WorkOrderHistoryLink {
+  string work_order_id = 1;
+  string work_order_no = 2;
+  string work_type = 3;
+  string attempt_id = 4;
+  int32 attempt_no = 5;
+  // SOURCE: the Work Order this one corrects; FOLLOW_UP: a REWORK / REMAKE created from this one.
+  string relation = 6;
+  string created_at = 7;
+  // The signed-in jeweler has an assignment on it (its history detail is readable).
+  bool assigned_to_me = 8;
+}
+
+message WorkOrderHistoryDetail {
+  WorkOrderHistoryItem work_order = 1;
+  optional string parent_attempt_id = 2;
+  repeated WorkOrderHistoryAssignment assignments = 3;
+  // Only steps the jeweler completed, before any reassignment away from them.
+  repeated WorkOrderHistoryStep steps = 4;
+  // Final QC / after-sales QC results of this Work Order, with their round in the attempt.
+  repeated WorkOrderHistoryQcRound qc_rounds = 5;
+  repeated WorkOrderHistoryLink lineage = 6;
 }
 
 message ProductionWorkProgress {

@@ -12,6 +12,7 @@ import {
   type AssignWorkOrderRequest,
   type ListAssignedWorkOrdersRequest,
   type ListManagedWorkOrdersRequest,
+  type ListWorkOrderHistoryRequest,
   type ReportProductionExceptionRequest,
   type WorkOrderActorRequest,
   type CompleteWorkOrderStepRequest,
@@ -122,6 +123,24 @@ export class WorkOrdersGrpcClient
   reportProductionException(request: ReportProductionExceptionRequest) {
     return this.unary((metadata) =>
       this.service.reportProductionException(request, metadata),
+    );
+  }
+
+  getAssignedWorkOrderMaterials(request: WorkOrderActorRequest) {
+    return this.unary((metadata) =>
+      this.service.getAssignedWorkOrderMaterials(request, metadata),
+    );
+  }
+
+  listWorkOrderHistory(request: ListWorkOrderHistoryRequest) {
+    return this.unary((metadata) =>
+      this.service.listWorkOrderHistory(request, metadata),
+    );
+  }
+
+  getWorkOrderHistory(request: WorkOrderActorRequest) {
+    return this.unary((metadata) =>
+      this.service.getWorkOrderHistory(request, metadata),
     );
   }
 }
