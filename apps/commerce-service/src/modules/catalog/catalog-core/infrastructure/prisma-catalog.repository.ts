@@ -497,18 +497,7 @@ export class PrismaCatalogRepository implements CatalogRepository {
     templateId: string,
     at: Date,
   ): Promise<number> {
-    return this.prisma.template_variants.count({
-      where: {
-        ring_template_id: templateId,
-        status: 'ACTIVE',
-        materials: { status: 'ACTIVE' },
-        price_items: {
-          status: 'ACTIVE',
-          price_type: 'RING_BLANK',
-          price_versions: { ...activeAt(at), currency: 'VND' },
-        },
-      },
-    });
+    return countSellableVariants(this.prisma, templateId, at);
   }
 
   async findSellableCollectionVariants(
@@ -681,6 +670,20 @@ export class PrismaCatalogRepository implements CatalogRepository {
         data.expectedTemplateUpdatedAt,
         true,
       );
+      // Q4: under the template lock, so two creates of the same row cannot both pass.
+      const duplicate = await tx.template_variants.findFirst({
+        where: {
+          ring_template_id: data.ringTemplateId,
+          material_id: data.materialId,
+          standard_size: new Prisma.Decimal(data.standardSize),
+        },
+        select: { id: true, status: true },
+      });
+      if (duplicate) {
+        throw new ConflictException(
+          `VARIANT_EXISTS:${duplicate.id}:${duplicate.status}`,
+        );
+      }
       return tx.template_variants.create({
         data: {
           ring_templates: { connect: { id: data.ringTemplateId } },
@@ -761,6 +764,47 @@ export class PrismaCatalogRepository implements CatalogRepository {
     };
 
     const row = await this.prisma.$transaction(async (tx) => {
+      // CAT-VARIANT-STATUS (R1-R5): checked under the template row lock, so two editors
+      // cannot stop the last two sellable variants at the same time.
+      let stopsSellableVariantOf: string | undefined;
+      if (data.status !== undefined) {
+        const variant = await tx.template_variants.findUnique({
+          where: { id },
+          select: {
+            status: true,
+            ring_template_id: true,
+            materials: { select: { status: true } },
+          },
+        });
+        if (!variant) throw new NotFoundException(`Variant '${id}' not found`);
+        await tx.$queryRaw`SELECT id FROM catalog.ring_templates WHERE id = ${variant.ring_template_id}::uuid FOR UPDATE`;
+        const template = await tx.ring_templates.findUniqueOrThrow({
+          where: { id: variant.ring_template_id },
+          select: { status: true },
+        });
+        // R5: resending the stored status alone is a no-op that keeps updated_at.
+        const onlyStatus = Object.keys(updateData).length === 1;
+        if (onlyStatus && variant.status === data.status) {
+          return tx.template_variants.findUniqueOrThrow({ where: { id } });
+        }
+        if (template.status === 'ARCHIVED') {
+          throw new ConflictException('TEMPLATE_ARCHIVED'); // R1
+        }
+        if (
+          data.status === 'ACTIVE' &&
+          variant.status !== 'ACTIVE' &&
+          variant.materials.status !== 'ACTIVE'
+        ) {
+          throw new ConflictException('MATERIAL_INACTIVE'); // R3
+        }
+        if (
+          data.status !== 'ACTIVE' &&
+          variant.status === 'ACTIVE' &&
+          template.status === 'ACTIVE'
+        ) {
+          stopsSellableVariantOf = variant.ring_template_id; // R2, checked after the write
+        }
+      }
       if (data.expectedTemplateUpdatedAt) {
         const owner = await tx.template_variants.findUnique({
           where: { id },
@@ -788,10 +832,22 @@ export class PrismaCatalogRepository implements CatalogRepository {
           );
         }
       }
-      return tx.template_variants.update({
+      const updated = await tx.template_variants.update({
         where: { id },
         data: { ...updateData, updated_at: new Date() },
       });
+      if (
+        stopsSellableVariantOf &&
+        (await countSellableVariants(
+          tx,
+          stopsSellableVariantOf,
+          new Date(),
+        )) === 0
+      ) {
+        // An ACTIVE template must keep one sellable variant (same rule as publish).
+        throw new ConflictException('VARIANT_LAST_ACTIVE');
+      }
+      return updated;
     });
     return toVariantRecord(row);
   }
@@ -1264,4 +1320,24 @@ async function readGemstoneLayout(
       glbNodeName: slot.glb_node_name,
     })),
   }));
+}
+
+/** ACTIVE variants with an ACTIVE material and an effective VND ring blank price (publish rule). */
+function countSellableVariants(
+  db: Pick<Prisma.TransactionClient, 'template_variants'>,
+  templateId: string,
+  at: Date,
+): Promise<number> {
+  return db.template_variants.count({
+    where: {
+      ring_template_id: templateId,
+      status: 'ACTIVE',
+      materials: { status: 'ACTIVE' },
+      price_items: {
+        status: 'ACTIVE',
+        price_type: 'RING_BLANK',
+        price_versions: { ...activeAt(at), currency: 'VND' },
+      },
+    },
+  });
 }

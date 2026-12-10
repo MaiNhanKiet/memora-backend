@@ -31,6 +31,9 @@ service CatalogService {
   rpc UpdateTemplate (UpdateTemplateRequest) returns (TemplateResponse);
   rpc PublishTemplate (PublishTemplateRequest) returns (TemplateResponse);
   rpc ArchiveTemplate (ArchiveTemplateRequest) returns (TemplateResponse);
+  // Q5: ACTIVE -> PAUSED (hidden, no new sales) and back, without a new publish.
+  rpc PauseTemplate (TemplateLifecycleRequest) returns (TemplateResponse);
+  rpc ResumeTemplate (TemplateLifecycleRequest) returns (TemplateResponse);
   // G08.4a template gallery: presigned PUT URLs, and replace the whole list.
   rpc CreateTemplateGalleryUploadUrls (CreateTemplateGalleryUploadUrlsRequest) returns (CreateTemplateGalleryUploadUrlsResponse);
   rpc ReplaceTemplateGallery (ReplaceTemplateGalleryRequest) returns (TemplateResponse);
@@ -385,6 +388,12 @@ message ArchiveTemplateRequest {
   string template_id = 1;
 }
 
+message TemplateLifecycleRequest {
+  string template_id = 1;
+  // Template updated_at (ISO) as last read; mismatch -> TEMPLATE_CHANGED.
+  optional string expected_updated_at = 2;
+}
+
 // -----------------------------------------------------------------------------
 // Template GLB (CAT-GLB01)
 // -----------------------------------------------------------------------------
@@ -640,6 +649,8 @@ message ResizePolicyItem {
   double max_safe_engraving_depth_mm = 14;
   // Optimistic-lock token for expected_updated_at.
   string updated_at = 15;
+  // ACTIVE (sold) or INACTIVE (stopped).
+  string status = 16;
 }
 
 message ResizePoliciesResponse {

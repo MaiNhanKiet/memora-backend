@@ -37,7 +37,9 @@ import {
   ApiCreateGlbUploadDocs,
   ApiGetPendingGlbDocs,
   ApiGetGemstoneLayoutDocs,
+  ApiPauseTemplateDocs,
   ApiReplaceGemstoneLayoutDocs,
+  ApiResumeTemplateDocs,
   ApiRegisterGlbDocs,
   ApiArchiveTemplateDocs,
   ApiGetAdminTemplateDocs,
@@ -288,6 +290,44 @@ export class AdminTemplateController {
           glbNodeName: slot.glbNodeName,
         })),
       })),
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // [CAT-PAUSE] POST /api/v1/admin/catalog/templates/:templateId/pause
+  // ---------------------------------------------------------------------------
+  @Post(':templateId/pause')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.CATALOG_TEMPLATE_MANAGE)
+  @ApiPauseTemplateDocs()
+  pauseTemplate(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Body() body?: PublishTemplateBodyDto,
+  ) {
+    return this.catalogClient.pauseTemplate({
+      templateId,
+      ...(body?.expectedUpdatedAt
+        ? { expectedUpdatedAt: body.expectedUpdatedAt }
+        : {}),
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // [CAT-PAUSE] POST /api/v1/admin/catalog/templates/:templateId/resume
+  // ---------------------------------------------------------------------------
+  @Post(':templateId/resume')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.CATALOG_TEMPLATE_MANAGE)
+  @ApiResumeTemplateDocs()
+  resumeTemplate(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Body() body?: PublishTemplateBodyDto,
+  ) {
+    return this.catalogClient.resumeTemplate({
+      templateId,
+      ...(body?.expectedUpdatedAt
+        ? { expectedUpdatedAt: body.expectedUpdatedAt }
+        : {}),
     });
   }
 

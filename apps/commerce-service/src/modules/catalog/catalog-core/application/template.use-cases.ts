@@ -10,6 +10,7 @@ import type {
   ArchiveTemplateRequest,
   CreateTemplateRequest,
   PublishTemplateRequest,
+  TemplateLifecycleRequest,
   TemplateResponse,
   UpdateTemplateRequest,
 } from '@app/contracts';
@@ -34,6 +35,43 @@ import {
   TEMPLATE_ASSET_PROBE,
   type TemplateAssetProbe,
 } from './template-asset-probe';
+
+/**
+ * Publish rules, shared by publish (DRAFT -> ACTIVE) and resume (PAUSED -> ACTIVE): a sellable
+ * variant, a reachable GLB and exactly one cover image. Returns the first failing code.
+ */
+async function firstPublishBlocker(
+  repository: CatalogRepository,
+  assetProbe: TemplateAssetProbe,
+  cdnBaseUrl: string,
+  template: RingTemplateRecord,
+): Promise<string | undefined> {
+  const sellableCount = await repository.countSellableVariantsForTemplate(
+    template.id,
+    new Date(),
+  );
+  if (sellableCount === 0) return 'TEMPLATE_NO_SELLABLE_VARIANT';
+  if (!template.glbAssetKey?.trim()) return 'TEMPLATE_ASSET_REQUIRED';
+  const glbUrl = resolveGlbUrl(template.glbAssetKey.trim(), cdnBaseUrl);
+  if (!(await assetProbe.isReachable(glbUrl))) {
+    return `TEMPLATE_ASSET_UNAVAILABLE:${glbUrl}`;
+  }
+  if (template.galleryImages.filter((image) => image.isPrimary).length !== 1) {
+    return 'TEMPLATE_PRIMARY_IMAGE_REQUIRED';
+  }
+  return undefined;
+}
+
+function parseLifecycleExpectedUpdatedAt(
+  value: string | undefined,
+): Date | undefined {
+  if (!value) return undefined;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new BadRequestException('expectedUpdatedAt must be an ISO date');
+  }
+  return parsed;
+}
 
 async function requireExistingTemplate(
   repository: CatalogRepository,
@@ -153,13 +191,9 @@ export class PublishTemplateUseCase {
   ) {}
 
   async execute(request: PublishTemplateRequest): Promise<TemplateResponse> {
-    let expectedUpdatedAt: Date | undefined;
-    if (request.expectedUpdatedAt) {
-      expectedUpdatedAt = new Date(request.expectedUpdatedAt);
-      if (Number.isNaN(expectedUpdatedAt.getTime())) {
-        throw new BadRequestException('expectedUpdatedAt must be an ISO date');
-      }
-    }
+    const expectedUpdatedAt = parseLifecycleExpectedUpdatedAt(
+      request.expectedUpdatedAt,
+    );
     const existing = await requireExistingTemplate(
       this.repository,
       request.templateId,
@@ -171,32 +205,113 @@ export class PublishTemplateUseCase {
       // There is no unarchive path: publish must not bring a retired template back.
       throw new ConflictException('An ARCHIVED template cannot be published');
     }
+    if (existing.status === 'PAUSED') {
+      // A paused template is already published: it comes back through resume.
+      throw new ConflictException('TEMPLATE_PAUSED');
+    }
 
-    const sellableCount =
-      await this.repository.countSellableVariantsForTemplate(
-        request.templateId,
-        new Date(),
-      );
-    if (sellableCount === 0) {
+    const blocker = await firstPublishBlocker(
+      this.repository,
+      this.assetProbe,
+      this.cdnBaseUrl,
+      existing,
+    );
+    if (blocker === 'TEMPLATE_NO_SELLABLE_VARIANT') {
+      // Kept as the publish answer clients already handle.
       throw new BadRequestException(
         'Cannot publish a template without at least one ACTIVE variant that has an active price',
       );
     }
+    if (blocker) throw new ConflictException(blocker);
 
-    if (!existing.glbAssetKey?.trim()) {
-      throw new ConflictException('TEMPLATE_ASSET_REQUIRED');
-    }
-    const glbUrl = resolveGlbUrl(existing.glbAssetKey.trim(), this.cdnBaseUrl);
-    if (!(await this.assetProbe.isReachable(glbUrl))) {
-      throw new ConflictException(`TEMPLATE_ASSET_UNAVAILABLE:${glbUrl}`);
-    }
+    const updated = await this.repository.updateTemplate(request.templateId, {
+      status: 'ACTIVE',
+      ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
+    });
+    await this.cache.invalidate();
+    return toTemplateResponse(updated, this.cdnBaseUrl);
+  }
+}
 
-    if (
-      existing.galleryImages.filter((image) => image.isPrimary).length !== 1
-    ) {
-      throw new ConflictException('TEMPLATE_PRIMARY_IMAGE_REQUIRED');
-    }
+/**
+ * Q5 (docs/plans/active/catalog-variant-stop-selling.md): ACTIVE -> PAUSED hides the template from
+ * the public catalog and blocks new quotes, carts and checkouts; orders already placed go on.
+ */
+@Injectable()
+export class PauseTemplateUseCase {
+  constructor(
+    @Inject(CATALOG_REPOSITORY)
+    private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
+    @Optional()
+    @Inject(CATALOG_CDN_BASE_URL)
+    private readonly cdnBaseUrl: string = DEFAULT_CATALOG_CDN_BASE_URL,
+  ) {}
 
+  async execute(request: TemplateLifecycleRequest): Promise<TemplateResponse> {
+    const expectedUpdatedAt = parseLifecycleExpectedUpdatedAt(
+      request.expectedUpdatedAt,
+    );
+    const existing = await requireExistingTemplate(
+      this.repository,
+      request.templateId,
+    );
+    if (existing.status === 'PAUSED') {
+      return toTemplateResponse(existing, this.cdnBaseUrl);
+    }
+    if (existing.status === 'ARCHIVED') {
+      throw new ConflictException('TEMPLATE_ARCHIVED');
+    }
+    if (existing.status !== 'ACTIVE') {
+      throw new ConflictException('TEMPLATE_NOT_ACTIVE');
+    }
+    const updated = await this.repository.updateTemplate(request.templateId, {
+      status: 'PAUSED',
+      ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
+    });
+    await this.cache.invalidate();
+    return toTemplateResponse(updated, this.cdnBaseUrl);
+  }
+}
+
+/** Q5: PAUSED -> ACTIVE without a new publish, under the publish rules (409 with the code). */
+@Injectable()
+export class ResumeTemplateUseCase {
+  constructor(
+    @Inject(CATALOG_REPOSITORY)
+    private readonly repository: CatalogRepository,
+    @Inject(CATALOG_READ_CACHE) private readonly cache: CatalogReadCache,
+    @Inject(TEMPLATE_ASSET_PROBE)
+    private readonly assetProbe: TemplateAssetProbe,
+    @Optional()
+    @Inject(CATALOG_CDN_BASE_URL)
+    private readonly cdnBaseUrl: string = DEFAULT_CATALOG_CDN_BASE_URL,
+  ) {}
+
+  async execute(request: TemplateLifecycleRequest): Promise<TemplateResponse> {
+    const expectedUpdatedAt = parseLifecycleExpectedUpdatedAt(
+      request.expectedUpdatedAt,
+    );
+    const existing = await requireExistingTemplate(
+      this.repository,
+      request.templateId,
+    );
+    if (existing.status === 'ACTIVE') {
+      return toTemplateResponse(existing, this.cdnBaseUrl);
+    }
+    if (existing.status === 'ARCHIVED') {
+      throw new ConflictException('TEMPLATE_ARCHIVED');
+    }
+    if (existing.status !== 'PAUSED') {
+      throw new ConflictException('TEMPLATE_NOT_PAUSED');
+    }
+    const blocker = await firstPublishBlocker(
+      this.repository,
+      this.assetProbe,
+      this.cdnBaseUrl,
+      existing,
+    );
+    if (blocker) throw new ConflictException(blocker);
     const updated = await this.repository.updateTemplate(request.templateId, {
       status: 'ACTIVE',
       ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),

@@ -33,6 +33,8 @@ import {
 } from './application/template-query.use-cases';
 import {
   ArchiveTemplateUseCase,
+  PauseTemplateUseCase,
+  ResumeTemplateUseCase,
   CreateTemplateUseCase,
   PublishTemplateUseCase,
   UpdateTemplateUseCase,
@@ -91,6 +93,8 @@ import { InventoryCoreModule } from '../../inventory/inventory-core/inventory-co
     UpdateTemplateUseCase,
     PublishTemplateUseCase,
     ArchiveTemplateUseCase,
+    PauseTemplateUseCase,
+    ResumeTemplateUseCase,
     CreateTemplateGalleryUploadUrlsUseCase,
     ReplaceTemplateGalleryUseCase,
     CreateTemplateGlbUploadUrlUseCase,

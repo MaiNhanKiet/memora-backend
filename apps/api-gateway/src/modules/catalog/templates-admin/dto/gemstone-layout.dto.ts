@@ -182,7 +182,10 @@ export class AdminGemstoneLayoutResponseDto {
   @ApiProperty({ format: 'uuid' })
   templateId!: string;
 
-  @ApiProperty({ example: 'DRAFT', enum: ['DRAFT', 'ACTIVE', 'ARCHIVED'] })
+  @ApiProperty({
+    example: 'DRAFT',
+    enum: ['DRAFT', 'ACTIVE', 'PAUSED', 'ARCHIVED'],
+  })
   templateStatus!: string;
 
   @ApiProperty({

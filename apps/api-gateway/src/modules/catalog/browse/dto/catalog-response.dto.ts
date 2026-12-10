@@ -54,7 +54,12 @@ export class TemplateResponseDto {
   @ApiProperty({ example: '' })
   defaultMaterialId!: string;
 
-  @ApiProperty({ example: 'ACTIVE' })
+  @ApiProperty({
+    example: 'ACTIVE',
+    enum: ['DRAFT', 'ACTIVE', 'PAUSED', 'ARCHIVED'],
+    description:
+      'PAUSED: published but hidden from the public catalog; resume to sell again.',
+  })
   status!: string;
 
   @ApiProperty({ example: '2026-11-14T00:00:00.000Z' })
@@ -164,7 +169,12 @@ export class TemplateVariantResponseDto {
   @ApiProperty({ example: 0.4 })
   maxSafeEngravingDepthMm!: number;
 
-  @ApiProperty({ example: 'ACTIVE' })
+  @ApiProperty({
+    example: 'ACTIVE',
+    enum: ['ACTIVE', 'INACTIVE'],
+    description:
+      'INACTIVE: selling stopped; the public catalog only shows ACTIVE variants.',
+  })
   status!: string;
 
   @ApiPropertyOptional({
