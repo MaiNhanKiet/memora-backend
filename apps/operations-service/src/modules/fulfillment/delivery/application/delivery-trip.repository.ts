@@ -116,6 +116,13 @@ export interface DeliveryTripRepository {
     deliveryId: string,
     shipperId: string,
   ): Promise<ShipperDeliveryRecord | undefined>;
+  /**
+   * SHIP-MAP: the point the customer pinned for each delivery, from the latest DELIVERY
+   * appointment of its order that is not cancelled. Deliveries without one are left out.
+   */
+  findDeliveryPoints(
+    deliveryIds: readonly string[],
+  ): Promise<Map<string, DeliveryPoint>>;
   /** D-R3: the shipper's own published trips in the range, newest first, without customer data. */
   listShipperHistory(
     input: ShipperHistoryQuery,

@@ -454,12 +454,49 @@ export class DeliveryTripUseCases {
       throw new BadRequestException('Invalid assigned delivery status');
     }
     const { from, to } = parseDateRange(request, 7);
-    return this.trips.getShipperDashboard({
+    const dashboard = await this.trips.getShipperDashboard({
       from,
       to,
       shipperId,
       assignedOnly: request.status === 'ASSIGNED',
     });
+    return this.withShipperMap(dashboard);
+  }
+
+  /**
+   * SHIP-MAP (docs/plans/active/shipper-store-and-stop-coordinates.md): the Store, the pinned
+   * point of each stop and the road route of every trip still open. A CLOSED or CANCELLED trip
+   * shows no customer point (D3, same rule as the hidden recipient data). The map is optional:
+   * a missing point or an OSRM failure only leaves the field out.
+   */
+  private async withShipperMap(
+    dashboard: OwnDeliveryDashboard,
+  ): Promise<OwnDeliveryDashboard> {
+    const store = this.routes.store();
+    const trips = dashboard.trips ?? [];
+    const open = trips.filter(
+      ({ status }) => status !== 'CLOSED' && status !== 'CANCELLED',
+    );
+    const points = await this.trips.findDeliveryPoints(
+      open.flatMap(({ stops }) => (stops ?? []).map((s) => s.deliveryId)),
+    );
+    const mapped = await Promise.all(
+      trips.map(async (trip) => {
+        if (!open.includes(trip)) return trip;
+        const stops = (trip.stops ?? []).map((stop) => {
+          const point = points.get(stop.deliveryId);
+          return point ? { ...stop, location: { ...point } } : stop;
+        });
+        const ordered = [...stops]
+          .sort((a, b) => a.sequence - b.sequence)
+          .flatMap(({ location }) => (location ? [location] : []));
+        const routeGeometry = ordered.length
+          ? await this.routes.route(`${trip.tripId}:${trip.revision}`, ordered)
+          : undefined;
+        return { ...trip, stops, ...(routeGeometry ? { routeGeometry } : {}) };
+      }),
+    );
+    return { ...dashboard, trips: mapped, ...(store ? { store } : {}) };
   }
 
   /**
@@ -481,6 +518,13 @@ export class DeliveryTripUseCases {
     if (!record) throw new NotFoundException('Delivery not found');
     const { ringItemIds, ...detail } = record;
     const orderId = detail.delivery.orderId;
+    // SHIP-MAP D3: no customer point once the recipient data is hidden.
+    const point = detail.delivery.piiHidden
+      ? undefined
+      : (await this.trips.findDeliveryPoints([detail.delivery.deliveryId])).get(
+          detail.delivery.deliveryId,
+        );
+    const store = this.routes.store();
     const [production, order] = await Promise.allSettled([
       ringItemIds.length
         ? this.orders.getProductionContext(orderId)
@@ -493,6 +537,10 @@ export class DeliveryTripUseCases {
         : undefined;
     return {
       ...detail,
+      delivery: point
+        ? { ...detail.delivery, location: { ...point } }
+        : detail.delivery,
+      ...(store ? { store } : {}),
       rings: describeRings(
         ringItemIds,
         production.status === 'fulfilled' ? production.value : undefined,

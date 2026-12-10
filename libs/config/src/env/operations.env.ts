@@ -254,6 +254,28 @@ export class OperationsEnvironment extends NodeEnvironment {
   @Max(180)
   OPERATIONS_DELIVERY_STORE_LONGITUDE?: number;
 
+  // SHIP-MAP: the Store shown to shippers (single Store). Name and address go together.
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @IsString()
+  @MaxLength(120)
+  OPERATIONS_DELIVERY_STORE_NAME?: string;
+
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @IsString()
+  @MaxLength(300)
+  OPERATIONS_DELIVERY_STORE_ADDRESS?: string;
+
+  // Vietnamese number: 0xxxxxxxxx or +84xxxxxxxxx (9-10 digits after the prefix).
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @Matches(/^(0|\+84)\d{9,10}$/)
+  OPERATIONS_DELIVERY_STORE_PHONE?: string;
+
   // Max road distance (km) from the Store to a delivery point, measured by OSRM.
   @Expose()
   @Transform(({ value }: { value: unknown }) => {
@@ -463,6 +485,9 @@ export interface OperationsEnv {
   OPERATIONS_DELIVERY_OSRM_BASE_URL?: string;
   OPERATIONS_DELIVERY_STORE_LATITUDE?: number;
   OPERATIONS_DELIVERY_STORE_LONGITUDE?: number;
+  OPERATIONS_DELIVERY_STORE_NAME?: string;
+  OPERATIONS_DELIVERY_STORE_ADDRESS?: string;
+  OPERATIONS_DELIVERY_STORE_PHONE?: string;
   OPERATIONS_DELIVERY_MAX_ROAD_KM: number;
   OPERATIONS_DELIVERY_MAX_SNAP_METERS: number;
   OPERATIONS_VIETMAP_API_KEY?: string;
@@ -598,6 +623,10 @@ export function validateOperationsEnv(
       validated.OPERATIONS_DELIVERY_STORE_LATITUDE,
     OPERATIONS_DELIVERY_STORE_LONGITUDE:
       validated.OPERATIONS_DELIVERY_STORE_LONGITUDE,
+    OPERATIONS_DELIVERY_STORE_NAME: validated.OPERATIONS_DELIVERY_STORE_NAME,
+    OPERATIONS_DELIVERY_STORE_ADDRESS:
+      validated.OPERATIONS_DELIVERY_STORE_ADDRESS,
+    OPERATIONS_DELIVERY_STORE_PHONE: validated.OPERATIONS_DELIVERY_STORE_PHONE,
     OPERATIONS_DELIVERY_MAX_ROAD_KM: validated.OPERATIONS_DELIVERY_MAX_ROAD_KM,
     OPERATIONS_DELIVERY_MAX_SNAP_METERS:
       validated.OPERATIONS_DELIVERY_MAX_SNAP_METERS,
@@ -700,6 +729,9 @@ export const operationsConfig = registerAs('operations', () => {
       osrmBaseUrl: env.OPERATIONS_DELIVERY_OSRM_BASE_URL,
       storeLatitude: env.OPERATIONS_DELIVERY_STORE_LATITUDE,
       storeLongitude: env.OPERATIONS_DELIVERY_STORE_LONGITUDE,
+      storeName: env.OPERATIONS_DELIVERY_STORE_NAME,
+      storeAddress: env.OPERATIONS_DELIVERY_STORE_ADDRESS,
+      storePhone: env.OPERATIONS_DELIVERY_STORE_PHONE,
       maxRoadKm: env.OPERATIONS_DELIVERY_MAX_ROAD_KM,
       maxSnapMeters: env.OPERATIONS_DELIVERY_MAX_SNAP_METERS,
       paymentCutoff: env.OPERATIONS_DELIVERY_PAYMENT_CUTOFF,
