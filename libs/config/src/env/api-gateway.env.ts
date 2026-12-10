@@ -113,6 +113,11 @@ export interface ApiGatewayEnv {
   API_GATEWAY_WEB_PUBLIC_BASE_URL: string;
   MOBILE_APP_LINK_BASE_URL: string | undefined;
   MOBILE_REDIRECT_URIS: string[];
+  /**
+   * Accept http://localhost[:port] and http://127.0.0.1[:port] entries in MOBILE_REDIRECT_URIS
+   * (local web/app testing). Default false; never enable it on the public production Gateway.
+   */
+  MOBILE_REDIRECT_ALLOW_LOOPBACK_HTTP: boolean;
   /** Queue Redis (QUEUE_REDIS_*) of the platform audit producer; undefined turns audit capture off. */
   QUEUE_REDIS: QueueRedisEnv | undefined;
 }
@@ -141,6 +146,11 @@ export function validateApiGatewayEnv(
     parseOriginList(source.CORS_ALLOWED_ORIGINS),
     parseSingleOrigin(source.FRONTEND_ORIGIN),
     google.FRONTEND_ORIGIN,
+  );
+  const allowLoopbackHttp = parseOptionalBoolean(
+    source.MOBILE_REDIRECT_ALLOW_LOOPBACK_HTTP,
+    false,
+    'MOBILE_REDIRECT_ALLOW_LOOPBACK_HTTP',
   );
 
   return {
@@ -172,6 +182,7 @@ export function validateApiGatewayEnv(
     AUTH_THROTTLE_DISABLED: parseOptionalBoolean(
       source.AUTH_THROTTLE_DISABLED,
       false,
+      'AUTH_THROTTLE_DISABLED',
     ),
     TRUSTED_CLIENT_IP_SECRET: parseTrustedClientIpSecret(
       source.TRUSTED_CLIENT_IP_SECRET,
@@ -182,7 +193,11 @@ export function validateApiGatewayEnv(
     MOBILE_APP_LINK_BASE_URL: parseMobileAppLinkBaseUrl(
       source.MOBILE_APP_LINK_BASE_URL,
     ),
-    MOBILE_REDIRECT_URIS: parseMobileRedirectUris(source.MOBILE_REDIRECT_URIS),
+    MOBILE_REDIRECT_URIS: parseMobileRedirectUris(
+      source.MOBILE_REDIRECT_URIS,
+      allowLoopbackHttp,
+    ),
+    MOBILE_REDIRECT_ALLOW_LOOPBACK_HTTP: allowLoopbackHttp,
     QUEUE_REDIS: readOptionalQueueRedisEnv(source),
   };
 }
@@ -474,6 +489,11 @@ function parseMobileAppLinkBaseUrl(value: unknown): string | undefined {
 // exp:// (Expo Go) or memora://auth (APK). Comma-separated; an entry ending in * matches by prefix,
 // any other entry must match exactly. Unset keeps only the https App Link base.
 const MOBILE_REDIRECT_ENTRY = /^[a-z][a-z0-9+.-]*:\/\/[^\s?#*,]*\*?$/;
+// With MOBILE_REDIRECT_ALLOW_LOOPBACK_HTTP=true only these http entries pass: the loopback host,
+// an optional port and path, no query, fragment or userinfo. A prefix * is allowed only after a
+// path starting with "/": "http://localhost:5176*" would also match "http://localhost:5176@evil.com".
+const LOOPBACK_HTTP_REDIRECT_ENTRY =
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?(\/[^\s?#*,@]*\*?)?$/;
 const FORBIDDEN_MOBILE_REDIRECT_SCHEMES = new Set([
   'http',
   'javascript',
@@ -482,12 +502,15 @@ const FORBIDDEN_MOBILE_REDIRECT_SCHEMES = new Set([
   'vbscript',
 ]);
 
-function parseMobileRedirectUris(value: unknown): string[] {
+function parseMobileRedirectUris(
+  value: unknown,
+  allowLoopbackHttp: boolean,
+): string[] {
   if (value === undefined || value === null || value === '') {
     return [];
   }
   const invalid = new Error(
-    'Environment validation failed: MOBILE_REDIRECT_URIS must be comma-separated scheme:// URIs (optional trailing * for a prefix), without query, fragment, http or script schemes',
+    'Environment validation failed: MOBILE_REDIRECT_URIS must be comma-separated scheme:// URIs (optional trailing * for a prefix), without query, fragment, http or script schemes (http://localhost or http://127.0.0.1 only with MOBILE_REDIRECT_ALLOW_LOOPBACK_HTTP=true)',
   );
   if (typeof value !== 'string') {
     throw invalid;
@@ -498,6 +521,14 @@ function parseMobileRedirectUris(value: unknown): string[] {
     .filter((entry) => entry.length > 0);
   for (const entry of entries) {
     const scheme = entry.slice(0, entry.indexOf(':'));
+    if (
+      allowLoopbackHttp &&
+      scheme === 'http' &&
+      entry.length <= 512 &&
+      LOOPBACK_HTTP_REDIRECT_ENTRY.test(entry)
+    ) {
+      continue;
+    }
     if (
       entry.length > 512 ||
       !MOBILE_REDIRECT_ENTRY.test(entry) ||
@@ -531,7 +562,11 @@ function parseWebPublicBaseUrl(value: unknown): string {
   }
 }
 
-function parseOptionalBoolean(value: unknown, fallback: boolean): boolean {
+function parseOptionalBoolean(
+  value: unknown,
+  fallback: boolean,
+  name: string,
+): boolean {
   if (value === undefined || value === null || value === '') {
     return fallback;
   }
@@ -540,7 +575,7 @@ function parseOptionalBoolean(value: unknown, fallback: boolean): boolean {
     return parsed;
   }
   throw new Error(
-    'Environment validation failed: AUTH_THROTTLE_DISABLED must be true or false',
+    `Environment validation failed: ${name} must be true or false`,
   );
 }
 
