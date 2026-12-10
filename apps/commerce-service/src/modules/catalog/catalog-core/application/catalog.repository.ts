@@ -1,3 +1,7 @@
+import type {
+  GemstoneLayoutGroupValue,
+  StoredGemstoneGroup,
+} from './gemstone-layout';
 import type { EngravingTemplateRow } from './engraving-spec';
 import type { GlbIssue, GlbSlot, SlotNodePair } from './template-glb';
 
@@ -407,6 +411,27 @@ export interface CatalogRepository {
   findCompatibilityRevisions(
     variantIds: readonly string[],
   ): Promise<Map<string, string>>;
+  /** Raw option rows of the variants (any option status): what updateCompatibilities compares. */
+  findCompatibilityRows(
+    variantIds: readonly string[],
+  ): Promise<TemplateCompatibilityRecord[]>;
+  /** Template that owns a gemstone group, or undefined for an unknown group. */
+  findGemstoneGroupTemplateId(
+    gemstoneGroupId: string,
+  ): Promise<string | undefined>;
+  /** CAT-LAYOUT: groups and slots of a template in any status. */
+  findGemstoneLayout(templateId: string): Promise<StoredGemstoneGroup[]>;
+  /**
+   * CAT-LAYOUT: replaces the layout under a template row lock. 404 unknown template, 409
+   * TEMPLATE_ARCHIVED, 409 GEMSTONE_LAYOUT_CHANGED:<revision> when expectedRevision is stale, 409
+   * GEMSTONE_LAYOUT_LOCKED when an ACTIVE template changes more than glbNodeName, 409
+   * GEMSTONE_SLOT_IN_USE when a removed slot is referenced by an order.
+   */
+  replaceGemstoneLayout(
+    templateId: string,
+    expectedRevision: string,
+    groups: readonly GemstoneLayoutGroupValue[],
+  ): Promise<StoredGemstoneGroup[]>;
   /** Replaces the option set; with expectedRevision it conflicts (COMPATIBILITY_CHANGED) when the stored set changed. */
   updateCompatibilities(
     templateVariantId: string,

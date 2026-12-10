@@ -58,7 +58,14 @@ import type {
   RegisterTemplateGlbResponse,
   TemplateGlbUpload,
   TemplateGlbUploadUrl,
+  AdminGemstoneLayoutResponse,
+  GetAdminGemstoneLayoutRequest,
+  ReplaceGemstoneLayoutRequest,
 } from '@app/contracts';
+import {
+  GetAdminGemstoneLayoutUseCase,
+  ReplaceGemstoneLayoutUseCase,
+} from '../application/gemstone-layout.use-cases';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
 import {
   CreateGemstoneOptionUseCase,
@@ -131,6 +138,8 @@ export class CatalogGrpcController implements CatalogServiceHandler {
     private readonly registerTemplateGlbUseCase: RegisterTemplateGlbUseCase,
     private readonly getPendingTemplateGlbUseCase: GetPendingTemplateGlbUseCase,
     private readonly applyPendingTemplateGlbUseCase: ApplyPendingTemplateGlbUseCase,
+    private readonly getAdminGemstoneLayoutUseCase: GetAdminGemstoneLayoutUseCase,
+    private readonly replaceGemstoneLayoutUseCase: ReplaceGemstoneLayoutUseCase,
     private readonly listMaterialsUseCase: ListMaterialsUseCase,
     private readonly createMaterialUseCase: CreateMaterialUseCase,
     private readonly updateMaterialUseCase: UpdateMaterialUseCase,
@@ -375,6 +384,22 @@ export class CatalogGrpcController implements CatalogServiceHandler {
     request: UpdateCompatibilitiesRequest,
   ): Promise<UpdateCompatibilitiesResponse> {
     return this.updateCompatibilitiesUseCase.execute(request);
+  }
+
+  @GrpcMethod('CatalogService', 'GetAdminGemstoneLayout')
+  getAdminGemstoneLayout(
+    request: GetAdminGemstoneLayoutRequest,
+  ): Promise<AdminGemstoneLayoutResponse> {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.getAdminGemstoneLayoutUseCase.execute(request.templateId);
+  }
+
+  @GrpcMethod('CatalogService', 'ReplaceGemstoneLayout')
+  replaceGemstoneLayout(
+    request: ReplaceGemstoneLayoutRequest,
+  ): Promise<AdminGemstoneLayoutResponse> {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.replaceGemstoneLayoutUseCase.execute(request);
   }
 
   @GrpcMethod('CatalogService', 'GetResizePolicies')

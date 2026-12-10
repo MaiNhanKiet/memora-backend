@@ -109,6 +109,11 @@ export function ApiUpdateCompatibilitiesDocs() {
       description:
         'COMPATIBILITY_CHANGED:<currentRevision> when expectedRevision no longer matches the stored option set.',
     }),
+    ApiResponse({
+      status: 404,
+      description:
+        'Variant not found, or GEMSTONE_GROUP_NOT_IN_TEMPLATE when the group belongs to another template. Works for DRAFT templates too; read the sets with GET /admin/catalog/templates/{templateId}/gemstone-layout.',
+    }),
   );
 }
 

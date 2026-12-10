@@ -1,3 +1,7 @@
+import {
+  GetAdminGemstoneLayoutUseCase,
+  ReplaceGemstoneLayoutUseCase,
+} from './application/gemstone-layout.use-cases';
 import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { CacheRedisEnv } from '@app/config';
@@ -93,6 +97,8 @@ import { InventoryCoreModule } from '../../inventory/inventory-core/inventory-co
     RegisterTemplateGlbUseCase,
     GetPendingTemplateGlbUseCase,
     ApplyPendingTemplateGlbUseCase,
+    GetAdminGemstoneLayoutUseCase,
+    ReplaceGemstoneLayoutUseCase,
     ListMaterialsUseCase,
     CreateMaterialUseCase,
     UpdateMaterialUseCase,

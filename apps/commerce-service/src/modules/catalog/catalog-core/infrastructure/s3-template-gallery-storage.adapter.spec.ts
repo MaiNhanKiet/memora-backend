@@ -1,4 +1,5 @@
 import { HeadObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { ServiceUnavailableException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { commerceConfig } from '@app/config';
 import {
@@ -61,6 +62,36 @@ describe('S3TemplateGalleryStorageAdapter endpoints', () => {
     ).config.endpoint?.();
     expect(`${endpoint?.protocol}//${endpoint?.hostname}`).toBe(
       'http://garage',
+    );
+    adapter.onModuleDestroy();
+  });
+});
+
+describe('S3TemplateGalleryStorageAdapter storage errors', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('maps a missing object to undefined and any other failure to 503 STORAGE_UNREACHABLE', async () => {
+    const adapter = adapterFor('http://garage:3900', 'http://garage:3900');
+    // send() is overloaded; a plain mock is enough to script its failures.
+    const send = jest.spyOn(S3Client.prototype, 'send') as unknown as jest.Mock;
+    send.mockRejectedValueOnce(
+      Object.assign(new Error('NotFound'), { name: 'NotFound' }),
+    );
+    await expect(adapter.headObject('k')).resolves.toBeUndefined();
+
+    send.mockRejectedValueOnce(
+      Object.assign(new Error('Forbidden'), {
+        name: 'Unknown',
+        $metadata: { httpStatusCode: 403 },
+      }),
+    );
+    await expect(adapter.headObject('k')).rejects.toThrow(
+      new ServiceUnavailableException('STORAGE_UNREACHABLE'),
+    );
+
+    send.mockRejectedValueOnce(new Error('timeout'));
+    await expect(adapter.readRange('k', 0, 15)).rejects.toThrow(
+      new ServiceUnavailableException('STORAGE_UNREACHABLE'),
     );
     adapter.onModuleDestroy();
   });

@@ -7,6 +7,15 @@ import {
   compatibilityRevision,
   galleryRevision,
 } from '../application/catalog.mapper';
+import {
+  GEMSTONE_GROUP_SELECTION_MODE,
+  GEMSTONE_LAYOUT_ERRORS,
+  gemstoneLayoutRevision,
+  isNodeOnlyChange,
+  planGemstoneLayout,
+  type GemstoneLayoutGroupValue,
+  type StoredGemstoneGroup,
+} from '../application/gemstone-layout';
 import { Prisma } from '../../../../../generated/prisma/client';
 import type {
   gemstone_options,
@@ -943,6 +952,153 @@ export class PrismaCatalogRepository implements CatalogRepository {
     }
   }
 
+  async findCompatibilityRows(
+    variantIds: readonly string[],
+  ): Promise<TemplateCompatibilityRecord[]> {
+    if (variantIds.length === 0) return [];
+    const rows = await this.prisma.template_compatibilities.findMany({
+      where: { template_variant_id: { in: [...variantIds] } },
+      select: {
+        template_variant_id: true,
+        gemstone_group_id: true,
+        gemstone_option_id: true,
+      },
+    });
+    return rows.map((r) => ({
+      templateVariantId: r.template_variant_id,
+      gemstoneGroupId: r.gemstone_group_id,
+      gemstoneOptionId: r.gemstone_option_id,
+    }));
+  }
+
+  async findGemstoneGroupTemplateId(
+    gemstoneGroupId: string,
+  ): Promise<string | undefined> {
+    const row = await this.prisma.gemstone_groups.findUnique({
+      where: { id: gemstoneGroupId },
+      select: { ring_template_id: true },
+    });
+    return row?.ring_template_id;
+  }
+
+  findGemstoneLayout(templateId: string): Promise<StoredGemstoneGroup[]> {
+    return readGemstoneLayout(this.prisma, templateId);
+  }
+
+  replaceGemstoneLayout(
+    templateId: string,
+    expectedRevision: string,
+    groups: readonly GemstoneLayoutGroupValue[],
+  ): Promise<StoredGemstoneGroup[]> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.assertTemplateWritable(tx, templateId, undefined, true);
+      const template = await tx.ring_templates.findUniqueOrThrow({
+        where: { id: templateId },
+        select: { status: true },
+      });
+      const stored = await readGemstoneLayout(tx, templateId);
+      const storedRevision = gemstoneLayoutRevision(stored);
+      if (storedRevision !== expectedRevision) {
+        throw new ConflictException(
+          `${GEMSTONE_LAYOUT_ERRORS.changed}:${storedRevision}`,
+        );
+      }
+      if (template.status !== 'DRAFT' && !isNodeOnlyChange(stored, groups)) {
+        throw new ConflictException(GEMSTONE_LAYOUT_ERRORS.locked);
+      }
+
+      const plan = planGemstoneLayout(stored, groups);
+      const now = new Date();
+      try {
+        // D4: a removed group takes its compatibilities and slots with it.
+        if (plan.deleteGroupIds.length > 0) {
+          await tx.template_compatibilities.deleteMany({
+            where: { gemstone_group_id: { in: [...plan.deleteGroupIds] } },
+          });
+          await tx.gemstone_slots.deleteMany({
+            where: { gemstone_group_id: { in: [...plan.deleteGroupIds] } },
+          });
+          await tx.gemstone_groups.deleteMany({
+            where: { id: { in: [...plan.deleteGroupIds] } },
+          });
+        }
+        if (plan.deleteSlotIds.length > 0) {
+          await tx.gemstone_slots.deleteMany({
+            where: { id: { in: [...plan.deleteSlotIds] } },
+          });
+        }
+      } catch (error: unknown) {
+        // ring_item_version_gemstones references the slot: an order uses it.
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2003'
+        ) {
+          throw new ConflictException(GEMSTONE_LAYOUT_ERRORS.slotInUse);
+        }
+        throw error;
+      }
+
+      for (const { id, value } of plan.updateGroups) {
+        await tx.gemstone_groups.update({
+          where: { id },
+          data: {
+            name: value.name ?? null,
+            is_required: value.isRequired,
+            sequence_no: value.sequenceNo,
+            updated_at: now,
+          },
+        });
+      }
+      // Two passes so slot codes can be swapped without hitting (group, code) uniqueness.
+      for (const { id } of plan.updateSlots) {
+        await tx.gemstone_slots.update({
+          where: { id },
+          data: { code: `~${id}` },
+        });
+      }
+      for (const { id, value } of plan.updateSlots) {
+        await tx.gemstone_slots.update({
+          where: { id },
+          data: {
+            code: value.code,
+            glb_node_name: value.glbNodeName,
+            updated_at: now,
+          },
+        });
+      }
+      if (plan.createSlots.length > 0) {
+        await tx.gemstone_slots.createMany({
+          data: plan.createSlots.map(({ groupId, value }) => ({
+            gemstone_group_id: groupId,
+            code: value.code,
+            slot_index: value.slotIndex,
+            glb_node_name: value.glbNodeName,
+          })),
+        });
+      }
+      for (const group of plan.createGroups) {
+        await tx.gemstone_groups.create({
+          data: {
+            ring_template_id: templateId,
+            code: group.code,
+            name: group.name ?? null,
+            selection_mode: GEMSTONE_GROUP_SELECTION_MODE,
+            is_required: group.isRequired,
+            sequence_no: group.sequenceNo,
+            gemstone_slots: {
+              create: group.slots.map((slot) => ({
+                code: slot.code,
+                slot_index: slot.slotIndex,
+                glb_node_name: slot.glbNodeName,
+              })),
+            },
+          },
+        });
+      }
+      return readGemstoneLayout(tx, templateId);
+    });
+  }
+
   async findCompatibilityRevisions(
     variantIds: readonly string[],
   ): Promise<Map<string, string>> {
@@ -1082,4 +1238,30 @@ export class PrismaCatalogRepository implements CatalogRepository {
       },
     });
   }
+}
+
+type LayoutReader = Pick<Prisma.TransactionClient, 'gemstone_groups'>;
+
+async function readGemstoneLayout(
+  db: LayoutReader,
+  templateId: string,
+): Promise<StoredGemstoneGroup[]> {
+  const rows = await db.gemstone_groups.findMany({
+    where: { ring_template_id: templateId },
+    include: { gemstone_slots: { orderBy: { slot_index: 'asc' } } },
+    orderBy: [{ sequence_no: 'asc' }, { code: 'asc' }],
+  });
+  return rows.map((group) => ({
+    id: group.id,
+    code: group.code,
+    ...(group.name ? { name: group.name } : {}),
+    isRequired: group.is_required,
+    sequenceNo: group.sequence_no,
+    slots: group.gemstone_slots.map((slot) => ({
+      id: slot.id,
+      code: slot.code,
+      slotIndex: slot.slot_index,
+      glbNodeName: slot.glb_node_name,
+    })),
+  }));
 }
