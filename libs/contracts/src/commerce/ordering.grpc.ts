@@ -69,6 +69,21 @@ export interface MarkOrderProductionStartedRequest {
   workOrderId: string;
 }
 
+/** D-GAP-02, internal (Operations): up to 200 order ids. */
+export interface GetOrderNumbersRequest {
+  orderIds: string[];
+}
+
+export interface OrderNumber {
+  orderId: string;
+  orderNo: string;
+}
+
+/** Unknown ids are left out. */
+export interface GetOrderNumbersResponse {
+  items?: OrderNumber[];
+}
+
 export interface GetPickupOrderContextRequest {
   orderId: string;
 }
@@ -1297,6 +1312,9 @@ export interface OrderingServiceHandler {
   getPickupOrderContext(
     request: GetPickupOrderContextRequest,
   ): Promise<GetPickupOrderContextResponse>;
+  getOrderNumbers(
+    request: GetOrderNumbersRequest,
+  ): Promise<GetOrderNumbersResponse>;
   getSoldRingEntitlementContext(
     request: GetSoldRingEntitlementContextRequest,
   ): Promise<GetSoldRingEntitlementContextResponse>;
@@ -1640,6 +1658,10 @@ export interface CommerceOrderingServiceClient {
     request: GetPickupOrderContextRequest,
     metadata?: Metadata,
   ): Observable<GetPickupOrderContextResponse>;
+  getOrderNumbers(
+    request: GetOrderNumbersRequest,
+    metadata?: Metadata,
+  ): Observable<GetOrderNumbersResponse>;
   getSoldRingEntitlementContext(
     request: GetSoldRingEntitlementContextRequest,
     metadata?: Metadata,

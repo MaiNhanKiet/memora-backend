@@ -26,6 +26,8 @@ import type { OrderMilestones } from '../order-milestones.port';
 // A write may follow a context lookup before the Gateway's five-second deadline.
 const ORDER_CONTEXT_TIMEOUT_MS = 1500;
 const ORDER_TRANSITION_TIMEOUT_MS = 2500;
+/** Commerce GetOrderNumbers accepts at most 200 ids. */
+const ORDER_NUMBERS_BATCH = 200;
 
 /** gRPC adapter of the ORDER_MILESTONES port: Commerce CommerceOrderingService. */
 @Injectable()
@@ -38,6 +40,27 @@ export class CommerceOrderMilestonesClient implements OrderMilestones {
     return this.call(ORDER_CONTEXT_TIMEOUT_MS, (service, metadata) =>
       service.getPickupOrderContext({ orderId }, metadata),
     );
+  }
+
+  async getOrderNumbers(
+    orderIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    const numbers = new Map<string, string>();
+    const ids = [...new Set(orderIds.map((id) => id.toLowerCase()))];
+    for (let start = 0; start < ids.length; start += ORDER_NUMBERS_BATCH) {
+      const response = await this.call(
+        ORDER_CONTEXT_TIMEOUT_MS,
+        (service, metadata) =>
+          service.getOrderNumbers(
+            { orderIds: ids.slice(start, start + ORDER_NUMBERS_BATCH) },
+            metadata,
+          ),
+      );
+      for (const item of response.items ?? []) {
+        numbers.set(item.orderId.toLowerCase(), item.orderNo);
+      }
+    }
+    return numbers;
   }
 
   checkDeliveryPaymentCutoff(request: CheckDeliveryPaymentCutoffRequest) {

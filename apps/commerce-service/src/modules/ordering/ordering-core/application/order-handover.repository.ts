@@ -27,6 +27,10 @@ export interface OrderHandoverRepository {
     reason: DeliveryPickupFallbackReason,
   ): Promise<string>;
   getContext(orderId: string): Promise<GetPickupOrderContextResponse>;
+  /** D-GAP-02: order numbers of the ids that exist. */
+  getOrderNumbers(
+    orderIds: readonly string[],
+  ): Promise<{ orderId: string; orderNo: string }[]>;
   getDeliveryContext(orderId: string): Promise<GetOrderDeliveryContextResponse>;
   getSoldRingEntitlements(
     request: GetSoldRingEntitlementContextRequest,

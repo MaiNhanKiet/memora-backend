@@ -73,10 +73,17 @@ import {
 } from '../application/shipper-read-rules';
 import { listAssignedDeliveries } from './prisma-delivery.repository';
 import {
+  readOpenBlockers,
   readShipperDelivery,
   readShipperHistory,
   readStopProgress,
 } from './shipper-delivery-queries';
+import {
+  pickupEligibility,
+  startTripEligibility,
+  vietnamDate,
+  type StopBlockerFacts,
+} from '../application/shipper-eligibility';
 
 export const INCIDENT_SCOPE_CHANGED = 'INCIDENT_SCOPE_CHANGED';
 
@@ -243,25 +250,62 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
           input.shipperId,
           input.assignedOnly,
         );
+        // D-GAP-01: the write guards' facts for every stop of a PUBLISHED trip, same snapshot.
+        const blockers = await readOpenBlockers(
+          tx,
+          trips
+            .filter(({ status }) => status === 'PUBLISHED')
+            .flatMap(({ tripId, stops }) =>
+              (stops ?? []).flatMap(({ deliveryId }) => {
+                const orderId = byId.get(deliveryId)?.order_id;
+                return orderId ? [{ deliveryId, tripId, orderId }] : [];
+              }),
+            ),
+        );
+        const today = vietnamDate(now);
         return {
           asOf: now.toISOString(),
           deliveries,
           trips: trips.map((trip) => {
+            const published = trip.status === 'PUBLISHED';
+            const facts: StopBlockerFacts[] = [];
             const stops = trip.stops?.map((stop) => {
               const delivery = byId.get(stop.deliveryId);
+              const key = `${trip.tripId}:${stop.deliveryId}`;
+              const fact: StopBlockerFacts = {
+                deliveryStatus: delivery?.status,
+                scanned: blockers.received.has(key),
+                dispatchOpen: blockers.dispatch.has(key),
+                handoverOpen: delivery
+                  ? blockers.handover.has(delivery.order_id)
+                  : false,
+              };
+              facts.push(fact);
+              const eligibility = published
+                ? { pickupEligibility: pickupEligibility(fact) }
+                : {};
               return delivery
                 ? {
                     ...stop,
                     orderId: delivery.order_id,
                     attemptNo: delivery.attempt_no,
                     status: delivery.status,
-                    ...progress.get(`${trip.tripId}:${stop.deliveryId}`),
+                    ...progress.get(key),
+                    ...eligibility,
                   }
-                : stop;
+                : { ...stop, ...eligibility };
             });
             return {
               ...trip,
               stops,
+              ...(published
+                ? {
+                    startTripEligibility: startTripEligibility(
+                      trip.date === today,
+                      facts,
+                    ),
+                  }
+                : {}),
               // D-S7/S8: the same rule CLOSE applies, over the trip's current stops.
               reconciliation: tripReconciliation(
                 trip.status,
