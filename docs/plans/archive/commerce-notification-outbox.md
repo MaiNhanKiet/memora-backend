@@ -4,7 +4,7 @@
 
 - Domain: `ordering` (Commerce), kèm một helper kỹ thuật trong `libs/`.
 - Service: Commerce. Experience không đổi; vẫn nhận qua `EnqueueNotification`, chống trùng theo `dedupeKey`.
-- Trạng thái: **APPROVED**. Kiệt chốt trong chat 10/12/2026. Chưa triển khai.
+- Trạng thái: **APPROVED**, đã triển khai và release `main@7345943` (10/12/2026). Migration `20261211100000_ordering_notification_outbox` đã chạy trên production.
 - Bối cảnh:
   - Commerce hiện gọi thẳng Experience sau khi commit, theo kiểu gửi xong bỏ (`void notifier.notify(...)`). Experience lỗi đúng lúc đó, hoặc Commerce restart, thì mất thông báo, không gửi lại.
   - Operations đã dùng bảng sự kiện (`fulfillment_events`) cùng worker. Experience đã dùng `notification_outbox` cùng BullMQ.
@@ -72,3 +72,20 @@ Lý do không gom thẳng vào bảng của Experience: việc ghi đơn và vi�
 | Ngày | Mục | Kết quả | Bằng chứng |
 |---|---|---|---|
 | 10/12/2026 | Chốt cơ chế | E-1…E-4 | Chat |
+| 10/12/2026 | Triển khai + release | 1 agent Opus; verify 849 test; chạy thử migration trên DB tạm rồi DB thật (sao lưu `memora-20261210-pre-outbox-release.dump`); `commerce_app` có đủ quyền DML trên bảng; release `main@7345943` | Commit `f1318cf` |
+
+## 7. Chi tiết đã chọn khi triển khai
+
+- **Helper `OutboxRelay`** trong `libs/common/src/outbox/outbox-relay.ts`:
+  - Service cung cấp port `OutboxRelayStore` (`claimDue`, `markSent`, `markRetry`, `markFailed`, `purgeSentBefore`).
+  - Mỗi vòng lấy 20 dòng, chạy 5 giây/lần. Dòng đang gửi được "khoá thuê" 5 phút. Hai vòng không chạy chồng nhau.
+  - Lỗi không rõ loại được coi là lỗi tạm. `ALREADY_EXISTS` (xung đột `dedupeKey`) là lỗi vĩnh viễn.
+- **Commerce:**
+  - Ghi outbox qua `customerNotificationOutbox(tx)` ngay trong giao dịch của repository hoặc delegate đang mở; use case không còn gọi notifier.
+  - Các hàm dựng notice (`paymentSucceededNotice`…) quyết định có cần báo hay không.
+  - Worker: `CustomerNotificationRelayWorker`.
+  - Hàm gửi: `ExperienceCustomerNotificationSender`, ném lỗi thay vì nuốt lỗi.
+- **Biết trước:** không tìm thấy claim (Operations trả 503) bị tính là lỗi tạm, thử đủ 10 lần mới `FAILED`.
+- **SQL theo dõi:**
+  - Dòng treo: `SELECT count(*) FROM ordering.notification_outbox WHERE status='PENDING' AND next_attempt_at < now() - interval '10 minutes'`
+  - Dòng thất bại: `... WHERE status='FAILED'`

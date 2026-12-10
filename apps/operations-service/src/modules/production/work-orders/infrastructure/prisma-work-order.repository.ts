@@ -1985,9 +1985,12 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       ...detail,
       steps: detail.steps?.map((step) => {
         const incidentId = open.get(step.stepId);
-        return incidentId
-          ? { ...step, blockedByIncident: true, activeIncidentId: incidentId }
-          : step;
+        return {
+          ...(incidentId
+            ? { ...step, blockedByIncident: true, activeIncidentId: incidentId }
+            : step),
+          ...this.pendingCompletion(work, step.stepId, managed),
+        };
       }),
       incidents: markContinuable(incidents),
       ...(engraving && { engraving }),
@@ -2368,6 +2371,32 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
   ): Prisma.JsonObject {
     const data = step.step_data_json;
     return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  }
+
+  /**
+   * Readback of a material step completion that was started (stock may already be consumed in
+   * Commerce) but not finished, e.g. after a lost response. The jeweler resends the same
+   * completion; the note is shown only to the jeweler who started it.
+   */
+  private pendingCompletion(
+    work: WorkDetailRow,
+    stepId: string,
+    managed: boolean,
+  ): { completionPending?: true; pendingCompletionNote?: string } {
+    const row = work.work_order_steps.find((step) => step.id === stepId);
+    if (!row || row.status === 'COMPLETED') return {};
+    const intent = this.completionIntent(row);
+    if (!intent) return {};
+    const me = managed
+      ? undefined
+      : work.work_order_assignments[0]?.jeweler_user_id;
+    const note = intent.note;
+    return {
+      completionPending: true,
+      ...(me !== undefined &&
+        intent.jewelerId === me &&
+        typeof note === 'string' && { pendingCompletionNote: note }),
+    };
   }
 
   private completionIntent(step: WorkRow['work_order_steps'][number]) {

@@ -286,7 +286,7 @@ export class AssignedDeliveriesDto {
   @ApiProperty({
     type: [DeliveryTripDto],
     description:
-      'Own trips from today to today + 6 days (Vietnam time): PUBLISHED, IN_PROGRESS and CLOSED only, never DRAFT or CANCELLED. Each stop carries orderId, attemptNo and status of its delivery, including DELIVERED and RETURNED_TO_STORE stops; join stops to `deliveries` by deliveryId. publishedAt, startedAt and closedAt are always present (null until that step).',
+      'Own trips from today to today + 6 days (Vietnam time): PUBLISHED, IN_PROGRESS and CLOSED only, never DRAFT or CANCELLED. Plus every earlier-dated own trip still PUBLISHED or IN_PROGRESS, flagged overdue: true (to bring packages back to the Store; START_TRIP still only works on the trip date). Each trip carries reconciliation {deliveredCount, returnedReceivedCount, pendingCount, closeReady}. Each stop carries orderId, attemptNo and status of its delivery, including DELIVERED and RETURNED_TO_STORE stops; join stops to `deliveries` by deliveryId. publishedAt, startedAt and closedAt are always present (null until that step).',
   })
   trips!: DeliveryTripDto[];
 
