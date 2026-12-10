@@ -128,6 +128,51 @@ export class DeliveryReturnReceiptDto {
   receivedAt!: string;
 }
 
+/** SHIP-MAP: a pinned point. */
+export class GeoPointDto {
+  @ApiProperty({ example: 10.7736 })
+  latitude!: number;
+
+  @ApiProperty({ example: 106.7005 })
+  longitude!: number;
+}
+
+/** SHIP-MAP: the single Store trips start from and return to. */
+export class ShipperStoreDto {
+  @ApiProperty({ example: 'MEMORA Store' })
+  name!: string;
+
+  @ApiProperty({ example: '7 Đ. D1, Tăng Nhơn Phú, TP.HCM' })
+  address!: string;
+
+  @ApiPropertyOptional({
+    example: '0900000000',
+    description: 'Absent when not configured: hide the call button',
+  })
+  phone?: string;
+
+  @ApiProperty({ example: 10.8412 })
+  latitude!: number;
+
+  @ApiProperty({ example: 106.8099 })
+  longitude!: number;
+}
+
+/** SHIP-MAP: OSRM road route Store -> stops by sequence -> Store. */
+export class TripRouteGeometryDto {
+  @ApiProperty({
+    description:
+      'Google encoded polyline, precision 5 (decode with any polyline library)',
+  })
+  polyline!: string;
+
+  @ApiProperty({ example: 43300 })
+  distanceMeters!: number;
+
+  @ApiProperty({ example: 2880 })
+  durationSeconds!: number;
+}
+
 export class DeliveryTripStopDto {
   @ApiProperty({ format: 'uuid' })
   deliveryId!: string;
@@ -211,6 +256,14 @@ export class DeliveryTripStopDto {
       'The Store received this package back (STORE_RETURN_RECEIVE) on this trip; shipper read (GET /fulfillment/deliveries/assigned) only',
   })
   returnReceipt?: DeliveryReturnReceiptDto;
+
+  @ApiPropertyOptional({
+    type: GeoPointDto,
+    nullable: true,
+    description:
+      'Shipper dashboard only: the point the customer pinned. Null once the trip is CLOSED, or when the delivery has no pinned point.',
+  })
+  location?: GeoPointDto | null;
 }
 
 export class DeliveryTripReconciliationDto {
@@ -332,6 +385,14 @@ export class DeliveryTripDto {
 
   @ApiPropertyOptional({ type: [DeliveryTripIncidentDto] })
   incidents?: DeliveryTripIncidentDto[];
+
+  @ApiPropertyOptional({
+    type: TripRouteGeometryDto,
+    nullable: true,
+    description:
+      'Shipper dashboard only: road route of a PUBLISHED or IN_PROGRESS trip through its stops in sequence, from and back to the Store. Null when routing cannot answer or no stop has a point.',
+  })
+  routeGeometry?: TripRouteGeometryDto | null;
 
   @ApiPropertyOptional({
     format: 'date-time',

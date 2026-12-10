@@ -303,12 +303,18 @@ export class DeliveryController {
       deliveries: dashboard.deliveries ?? [],
       trips: (dashboard.trips ?? []).map((trip) => ({
         ...trip,
+        stops: (trip.stops ?? []).map((stop) => ({
+          ...stop,
+          location: stop.location ?? null,
+        })),
+        routeGeometry: trip.routeGeometry ?? null,
         publishedAt: trip.publishedAt ?? null,
         startedAt: trip.startedAt ?? null,
         closedAt: trip.closedAt ?? null,
         overdue: trip.overdue === true,
       })),
       asOf: dashboard.asOf,
+      store: dashboard.store ?? null,
     };
   }
 
@@ -378,6 +384,7 @@ export class DeliveryController {
         address: detail.delivery.address ?? null,
         area: detail.delivery.area ?? {},
         piiHidden: detail.delivery.piiHidden === true,
+        location: detail.delivery.location ?? null,
       },
       custody: detail.custody ?? null,
       handoverSession: session
@@ -399,6 +406,7 @@ export class DeliveryController {
       fulfillmentModeChange: detail.fulfillmentModeChange ?? null,
       fulfillmentModeChangeStatus:
         detail.fulfillmentModeChangeStatus ?? 'UNKNOWN',
+      store: detail.store ?? null,
     };
   }
 }

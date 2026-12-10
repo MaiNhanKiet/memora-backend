@@ -35,20 +35,38 @@ const record: ShipperDeliveryRecord = {
   ringItemIds: ['ring-a', 'ring-b'],
 };
 
+const STORE = {
+  name: 'MEMORA Store',
+  address: '7 Đ. D1, Tăng Nhơn Phú',
+  latitude: 10.8412,
+  longitude: 106.8099,
+};
+const PIN = { latitude: 10.7736, longitude: 106.7005 };
+
 function setup(orders: Partial<OrderMilestones>) {
   const trips = {
     getShipperDelivery: jest.fn().mockResolvedValue(record),
     listShipperHistory: jest.fn().mockResolvedValue({ trips: [], total: 0 }),
+    getShipperDashboard: jest.fn(),
+    findDeliveryPoints: jest.fn().mockResolvedValue(new Map([[DELIVERY, PIN]])),
+  };
+  const routes = {
+    store: jest.fn().mockReturnValue(STORE),
+    route: jest.fn().mockResolvedValue({
+      polyline: 'abc',
+      distanceMeters: 43300,
+      durationSeconds: 2880,
+    }),
   };
   const useCases = new DeliveryTripUseCases(
     trips as unknown as DeliveryTripRepository,
     {} as DeliveryStaffAuthorization,
     orders as OrderMilestones,
-    {} as DeliveryFeasibility,
+    routes as unknown as DeliveryFeasibility,
     {} as DeliveryUseCases,
     {} as SystemConfigurationReader,
   );
-  return { useCases, trips };
+  return { useCases, trips, routes };
 }
 
 describe('Plan C own delivery: Commerce facts', () => {
@@ -143,5 +161,83 @@ describe('D-R3 own delivery history request', () => {
       useCases.listOwnHistory({ actor: ACTOR, page: 1, limit: 51 }, SHIPPER),
     ).rejects.toThrow(BadRequestException);
     expect(trips.listShipperHistory).not.toHaveBeenCalled();
+  });
+});
+
+describe('SHIP-MAP store, pinned points and route', () => {
+  const trip = (status: string) => ({
+    tripId: `trip-${status}`,
+    date: '2026-12-11',
+    shipperId: SHIPPER,
+    capacity: 3,
+    status,
+    revision: 3,
+    stops: [
+      { deliveryId: DELIVERY, sequence: 1, packageCode: 'P', sealCode: 'S' },
+    ],
+  });
+
+  it('adds the Store, each open stop point and the cached route of open trips', async () => {
+    const { useCases, trips, routes } = setup({});
+    trips.getShipperDashboard.mockResolvedValue({
+      asOf: '2026-12-11T00:00:00.000Z',
+      trips: [trip('PUBLISHED'), trip('CLOSED')],
+    });
+    const dashboard = await useCases.getOwnDashboard(
+      { actor: ACTOR, from: '2026-12-11', to: '2026-12-17' },
+      SHIPPER,
+    );
+    expect(dashboard.store).toEqual(STORE);
+    const [open, closed] = dashboard.trips ?? [];
+    expect(open.stops?.[0].location).toEqual(PIN);
+    expect(open.routeGeometry).toMatchObject({ polyline: 'abc' });
+    expect(routes.route).toHaveBeenCalledWith('trip-PUBLISHED:3', [PIN]);
+    // D3: a CLOSED trip shows no customer point and no route.
+    expect(closed.stops?.[0].location).toBeUndefined();
+    expect(closed.routeGeometry).toBeUndefined();
+    expect(trips.findDeliveryPoints).toHaveBeenCalledWith([DELIVERY]);
+  });
+
+  it('keeps the dashboard when routing or the Store is not available', async () => {
+    const { useCases, trips, routes } = setup({});
+    routes.store.mockReturnValue(undefined);
+    routes.route.mockResolvedValue(undefined);
+    trips.getShipperDashboard.mockResolvedValue({
+      asOf: '2026-12-11T00:00:00.000Z',
+      trips: [trip('IN_PROGRESS')],
+    });
+    const dashboard = await useCases.getOwnDashboard(
+      { actor: ACTOR, from: '2026-12-11', to: '2026-12-17' },
+      SHIPPER,
+    );
+    expect(dashboard).not.toHaveProperty('store');
+    expect(dashboard.trips?.[0]).not.toHaveProperty('routeGeometry');
+    expect(dashboard.trips?.[0].stops?.[0].location).toEqual(PIN);
+  });
+
+  it('gives one delivery its point and the Store, but no point once PII is hidden', async () => {
+    const orders = {
+      getProductionContext: jest.fn().mockResolvedValue({ items: [] }),
+      getContext: jest.fn().mockResolvedValue({}),
+    };
+    const { useCases, trips } = setup(orders);
+    const detail = await useCases.getOwnDelivery(
+      { actor: ACTOR, deliveryId: DELIVERY },
+      SHIPPER,
+    );
+    expect(detail.delivery.location).toEqual(PIN);
+    expect(detail.store).toEqual(STORE);
+
+    trips.getShipperDelivery.mockResolvedValue({
+      ...record,
+      delivery: { ...record.delivery, piiHidden: true },
+    });
+    trips.findDeliveryPoints.mockClear();
+    const hidden = await useCases.getOwnDelivery(
+      { actor: ACTOR, deliveryId: DELIVERY },
+      SHIPPER,
+    );
+    expect(hidden.delivery.location).toBeUndefined();
+    expect(trips.findDeliveryPoints).not.toHaveBeenCalled();
   });
 });

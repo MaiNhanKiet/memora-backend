@@ -171,6 +171,8 @@ export interface OwnDeliveryStop {
   readonly area?: OwnDeliveryArea;
   /** D-PRIV: recipient name, phone and detailed address are hidden. */
   readonly piiHidden?: boolean;
+  /** SHIP-MAP: the pinned delivery point; absent when piiHidden. */
+  readonly location?: GeoPoint;
 }
 
 export interface OwnDeliveryCustody {
@@ -278,6 +280,8 @@ export interface OwnDeliveryDetail {
   readonly rings?: readonly OwnDeliveryRing[];
   readonly fulfillmentModeChange?: OwnDeliveryFulfillmentModeChange;
   readonly fulfillmentModeChangeStatus?: FulfillmentModeChangeStatus;
+  /** SHIP-MAP: absent when the Store is not configured. */
+  readonly store?: ShipperStore;
 }
 
 export interface DeliveryServiceHandler {
@@ -1083,6 +1087,8 @@ export interface DeliveryTripStopSummary {
   hasHandoverRecord?: boolean;
   /** GetOwnDeliveryDashboard only: the Store received the package back on this trip. */
   returnReceipt?: OwnDeliveryReturnReceipt;
+  /** SHIP-MAP, dashboard only: the pinned delivery point; absent once the trip is CLOSED. */
+  location?: GeoPoint;
 }
 
 /**
@@ -1128,6 +1134,8 @@ export interface DeliveryTripSummary {
   stops?: readonly DeliveryTripStopSummary[];
   preview?: DeliveryTripPreview;
   incidents?: readonly DeliveryTripIncident[];
+  /** SHIP-MAP, dashboard only: open trips; absent when OSRM cannot answer. */
+  routeGeometry?: TripRouteGeometry;
   publishedAt?: string;
   startedAt?: string;
   closedAt?: string;
@@ -1233,6 +1241,29 @@ export interface OwnDeliveryDashboard {
   deliveries?: readonly AssignedDelivery[];
   trips?: readonly DeliveryTripSummary[];
   asOf: string;
+  /** SHIP-MAP: absent when the Store is not configured. */
+  store?: ShipperStore;
+}
+
+/** SHIP-MAP: the single Store shippers start from and return to. */
+export interface ShipperStore {
+  name: string;
+  address: string;
+  phone?: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface GeoPoint {
+  latitude: number;
+  longitude: number;
+}
+
+/** OSRM road route Store -> stops in sequence -> Store, Google encoded polyline (precision 5). */
+export interface TripRouteGeometry {
+  polyline: string;
+  distanceMeters: number;
+  durationSeconds: number;
 }
 
 export interface GetDeliveryDispatchManifestRequest {
