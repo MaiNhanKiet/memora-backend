@@ -26,22 +26,20 @@ export class S3TemplateGalleryStorageAdapter
   implements TemplateGalleryStorage, OnModuleDestroy
 {
   private readonly bucket?: string;
+  /** Server-side reads (HEAD, ranged GET) go to the internal endpoint. */
   private readonly client?: S3Client;
+  /** Upload URLs are signed for the public endpoint the browser can reach. */
+  private readonly signer?: S3Client;
 
   constructor(config: ConfigService) {
     const storage = config.get<CatalogStorageConfig>(CATALOG_STORAGE_CONFIG);
     if (storage) {
       this.bucket = storage.bucket;
-      this.client = new S3Client({
-        region: 'garage',
-        endpoint: storage.endpoint,
-        forcePathStyle: true,
-        credentials: {
-          accessKeyId: storage.accessKeyId,
-          secretAccessKey: storage.secretAccessKey,
-        },
-        requestChecksumCalculation: 'WHEN_REQUIRED',
-      });
+      this.client = createClient(storage, storage.endpoint);
+      this.signer =
+        storage.publicEndpoint === storage.endpoint
+          ? this.client
+          : createClient(storage, storage.publicEndpoint);
     }
   }
 
@@ -56,7 +54,7 @@ export class S3TemplateGalleryStorageAdapter
     expiresInSeconds: number;
   }): Promise<string> {
     return getSignedUrl(
-      this.requireClient(),
+      this.requireSigner(),
       new PutObjectCommand({
         Bucket: this.bucket,
         Key: input.key,
@@ -108,6 +106,7 @@ export class S3TemplateGalleryStorageAdapter
 
   onModuleDestroy(): void {
     this.client?.destroy();
+    if (this.signer !== this.client) this.signer?.destroy();
   }
 
   private requireClient(): S3Client {
@@ -115,4 +114,26 @@ export class S3TemplateGalleryStorageAdapter
       throw new Error('Commerce catalog storage is not configured');
     return this.client;
   }
+
+  private requireSigner(): S3Client {
+    if (!this.signer)
+      throw new Error('Commerce catalog storage is not configured');
+    return this.signer;
+  }
+}
+
+function createClient(
+  storage: CatalogStorageConfig,
+  endpoint: string,
+): S3Client {
+  return new S3Client({
+    region: 'garage',
+    endpoint,
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: storage.accessKeyId,
+      secretAccessKey: storage.secretAccessKey,
+    },
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+  });
 }
