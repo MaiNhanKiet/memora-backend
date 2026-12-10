@@ -1,6 +1,6 @@
 # Checklist API theo main flow (MF01–MF04)
 
-Cập nhật 10/12/2026: **Production `main@4cef299`** (374 thao tác): cấu hình tập trung, audit log, hộp thư thông báo + SSE, outbox + FCM, 12 loại thông báo mới, template Memory, ngày hoàn tất dự kiến của claim.
+Cập nhật 10/12/2026: **Production `main@f5628cb`** (377 thao tác): bản rà FE 10/12 (mục 01–09, 04b) và đồng bộ đơn guest. Bản trước `main@4cef299` (374 thao tác): cấu hình tập trung, audit log, hộp thư thông báo + SSE, outbox + FCM, 12 loại thông báo mới, template Memory, ngày hoàn tất dự kiến của claim.
 Mốc trước 09/12/2026 (tối muộn).
 - **Production `main@84235d6`** (334 thao tác): xử lý 10 mục trong bản rà FE `BE_REVIEW_OPEN_7054628` ([kế hoạch](../plans/archive/fe-review-open-7054628.md)).
 - **Bản trước `main@8891509`** (331 thao tác): đăng nhập Google trên Mobile quay về app bằng scheme riêng ([kế hoạch](../plans/archive/mobile-google-redirect-uri.md)).
@@ -873,7 +873,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Thông báo giữ 180 ngày (khoá `NOTIFICATION_RETENTION_DAYS`, 30–730).
 - **Cần làm trên server:** migration Experience `20261210160000_platform_notification_inbox` (sau `20261210140000`), `QUEUE_REDIS_*` trong `gateway.env`.
 
-### Thay đổi hợp đồng ngày 10/12 (tối) · Khách đồng ý đồng bộ đơn guest (trên `dev`, chưa release, kế hoạch `docs/plans/active/iam-guest-order-sync.md`)
+### Thay đổi hợp đồng ngày 10/12 (tối) · Khách đồng ý đồng bộ đơn guest (release `main@f5628cb`, kế hoạch `docs/plans/archive/iam-guest-order-sync.md`)
 
 - Đăng nhập **không còn tự gắn** identity guest cùng email (thay D1). Tài khoản tự đăng ký có identity guest đã xác minh cùng email ở trạng thái chờ; tài khoản đã gắn từ 09/12 giữ nguyên.
 - `GET /identities/me` thêm `guestOrderSync: { status: PENDING|NONE, orderCount? }`.
@@ -882,7 +882,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Còn chờ: `POST /cart/items`, `POST /cart/claim-guest`, `POST /cart/validate-checkout`, `POST /orders` và mọi route cần identity khách → 409 `GUEST_ORDER_SYNC_REQUIRED`.
 - Không migration.
 
-### Thay đổi hợp đồng ngày 10/12 (tối) · Bản rà FE `BE_HANDOFF_OPEN_2026-12-10` (trên `dev`, chưa release, kế hoạch `docs/plans/active/fe-review-open-1210.md`)
+### Thay đổi hợp đồng ngày 10/12 (tối) · Bản rà FE `BE_HANDOFF_OPEN_2026-12-10` (release `main@f5628cb`, kế hoạch `docs/plans/archive/fe-review-open-1210.md`)
 
 - **01 `POST /orders`**: `expectedTotal` **bắt buộc cho mọi đơn** (= `finalTotal` của validate-checkout); lệch → 409 `PRICE_CHANGED:<total>`, không ghi gì.
 - **02 `POST /cart/claim-guest`**: chuyển giỏ hiện có; gọi lặp cùng user trả kết quả đã lưu; user khác → 409 `CART_ALREADY_CLAIMED`; ghi draft giỏ guest đang chuyển → 409 `CART_CLAIM_IN_PROGRESS`, giỏ đã chuyển → 409 `CART_ALREADY_CLAIMED`.

@@ -108,6 +108,8 @@ export interface ApiGatewayEnv {
   CORS_ALLOWED_ORIGINS: string[];
   TRUST_PROXY_HOPS: false | number;
   AUTH_THROTTLE_DISABLED: boolean;
+  /** Optional HMAC secret of the signed browser IP forwarded by a trusted server (min 32). */
+  TRUSTED_CLIENT_IP_SECRET: string | undefined;
   API_GATEWAY_WEB_PUBLIC_BASE_URL: string;
   MOBILE_APP_LINK_BASE_URL: string | undefined;
   MOBILE_REDIRECT_URIS: string[];
@@ -171,6 +173,9 @@ export function validateApiGatewayEnv(
       source.AUTH_THROTTLE_DISABLED,
       false,
     ),
+    TRUSTED_CLIENT_IP_SECRET: parseTrustedClientIpSecret(
+      source.TRUSTED_CLIENT_IP_SECRET,
+    ),
     API_GATEWAY_WEB_PUBLIC_BASE_URL: parseWebPublicBaseUrl(
       source.API_GATEWAY_WEB_PUBLIC_BASE_URL,
     ),
@@ -217,6 +222,7 @@ export const apiGatewayConfig = registerAs('apiGateway', () => {
     corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
     trustProxyHops: env.TRUST_PROXY_HOPS,
     throttleDisabled: env.AUTH_THROTTLE_DISABLED,
+    trustedClientIpSecret: env.TRUSTED_CLIENT_IP_SECRET,
     webPublicBaseUrl: env.API_GATEWAY_WEB_PUBLIC_BASE_URL,
     mobileAppLinkBaseUrl: env.MOBILE_APP_LINK_BASE_URL,
     mobileRedirectUris: env.MOBILE_REDIRECT_URIS,
@@ -572,4 +578,22 @@ function optionalSameSite(value: unknown): CookieSameSite {
   throw new Error(
     'Environment validation failed: AUTH_COOKIE_SAMESITE must be lax, strict, or none',
   );
+}
+
+/** Unset or empty disables the signed client IP; otherwise at least 32 characters. */
+function parseTrustedClientIpSecret(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') {
+    throw new Error(
+      'Environment validation failed: TRUSTED_CLIENT_IP_SECRET must be a string',
+    );
+  }
+  const secret = value.trim();
+  if (secret.length === 0) return undefined;
+  if (secret.length < 32) {
+    throw new Error(
+      'Environment validation failed: TRUSTED_CLIENT_IP_SECRET must be at least 32 characters',
+    );
+  }
+  return secret;
 }

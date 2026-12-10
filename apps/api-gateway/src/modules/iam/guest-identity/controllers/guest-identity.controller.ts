@@ -27,6 +27,7 @@ import { OrderingGrpcClient } from '../../../ordering/clients/ordering-grpc.clie
 import { AuthRateLimit } from '../../auth/decorators/auth-rate-limit.decorator';
 import type { GatewayAuthenticatedPrincipal } from '../../auth/gateway-principal';
 import { IamGrpcClient } from '../../clients/iam-grpc.client';
+import { clientIpOf } from '../../../../common/http/trusted-client-ip';
 import { ConfirmGuestVerificationRequestDto } from '../dto/request/confirm-guest-verification.request.dto';
 import { LinkGuestIdentityRequestDto } from '../dto/request/link-guest-identity.request.dto';
 import { RequestGuestVerificationRequestDto } from '../dto/request/request-guest-verification.request.dto';
@@ -70,7 +71,7 @@ export class GuestIdentityController {
   @HttpCode(201)
   @ApiCreateGuestSessionDocs()
   createSession(@Req() request: Request): Promise<GuestSessionResponseDto> {
-    return this.iam.createGuestSession(request.ip ?? '');
+    return this.iam.createGuestSession(clientIpOf(request) ?? '');
   }
 
   @Post('guest/verify/request')
@@ -85,7 +86,7 @@ export class GuestIdentityController {
   ): Promise<GuestVerificationChallengeResponseDto> {
     return this.iam.requestGuestIdentityVerification(
       body.contactEmail,
-      request.ip ?? '',
+      clientIpOf(request) ?? '',
     );
   }
 
