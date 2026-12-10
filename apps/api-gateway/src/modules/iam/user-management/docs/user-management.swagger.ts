@@ -12,6 +12,7 @@ import { RevokeUserRoleRequestDto } from '../dto/request/revoke-user-role.reques
 import { UpdateUserStatusRequestDto } from '../dto/request/update-user-status.request.dto';
 import { AdminUserResponseDto } from '../dto/response/admin-user.response.dto';
 import { ProvisionUserResponseDto } from '../dto/response/provision-user.response.dto';
+import { ResetUserPasswordResponseDto } from '../dto/response/reset-user-password.response.dto';
 import {
   AssignUserRoleResponseDto,
   RevokeUserRoleResponseDto,
@@ -86,6 +87,32 @@ export function ApiProvisionUserDocs() {
     forbidden('IAM_USER_PROVISION'),
     ApiResponse({ status: 404, description: 'Role not found' }),
     ApiResponse({ status: 409, description: 'Email already in use' }),
+  );
+}
+
+export function ApiResetUserPasswordDocs() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'Reset the password of a staff account',
+      description:
+        'Requires permission `IAM_USER_STATUS_MANAGE`. IAM sets a random temporary password, returns it once (Cache-Control: no-store) and revokes every session of that user. Staff accounts only (an active non-CUSTOMER role); customers use POST /auth/password/forgot. You cannot reset your own password here (use POST /auth/password/change). The user signs in with the temporary password and should change it.',
+    }),
+    ApiSuccessResponse({ type: ResetUserPasswordResponseDto }),
+    ApiResponse({ status: 400, description: 'userId is not a UUID' }),
+    unauthorized,
+    forbidden('IAM_USER_STATUS_MANAGE'),
+    ApiResponse({
+      status: 403,
+      description:
+        'message CANNOT_RESET_OWN_PASSWORD: the target is the caller',
+    }),
+    ApiResponse({ status: 404, description: 'User not found' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'message STAFF_ACCOUNT_REQUIRED: the user has no active staff role (customer or former staff)',
+    }),
   );
 }
 
