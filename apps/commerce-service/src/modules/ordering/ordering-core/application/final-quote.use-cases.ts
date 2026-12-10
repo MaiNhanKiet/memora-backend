@@ -19,10 +19,6 @@ import type {
   UpdateFinalQuoteRequest,
 } from '@app/contracts';
 import { parseRequestId } from '../../../shared/idempotency/request-id';
-import {
-  CUSTOMER_NOTIFIER,
-  type CustomerNotifier,
-} from './customer-notifier.port';
 import { mapQuoteToDetail } from './ordering.mapper';
 import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 import {
@@ -184,8 +180,6 @@ export class PublishFinalQuoteUseCase {
   constructor(
     @Inject(ORDERING_REPOSITORY)
     private readonly repository: OrderingRepository,
-    @Inject(CUSTOMER_NOTIFIER)
-    private readonly notifier: CustomerNotifier,
   ) {}
 
   async execute(request: PublishFinalQuoteRequest): Promise<FullQuoteDetail> {
@@ -205,18 +199,12 @@ export class PublishFinalQuoteUseCase {
       );
     }
 
+    // DRAFT -> ISSUED; the repository records FINAL_QUOTE_READY in the same transaction.
     const published = await this.repository.publishFinalQuote(
       request.orderId,
       request.quoteId,
       request.expectedRevision || undefined,
     );
-    // After commit: DRAFT -> ISSUED, order AWAITING_FINAL_CONFIRMATION. Only this Manager path;
-    // the All-NONE create-order flow issues and confirms in one step (nothing to confirm).
-    void this.notifier.notify({
-      type: 'FINAL_QUOTE_READY',
-      eventId: `FINAL_QUOTE_READY:${published.id}`,
-      subject: { kind: 'ORDER', orderId: request.orderId.toLowerCase() },
-    });
     return mapQuoteToDetail(published);
   }
 }

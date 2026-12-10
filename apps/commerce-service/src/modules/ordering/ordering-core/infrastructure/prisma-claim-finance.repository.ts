@@ -33,6 +33,8 @@ import {
   reserveServiceFeeRefund,
 } from './claim-fee-ledger';
 import { toQuoteRecord } from './prisma-ordering.mappers';
+import { refundPaidNotice } from '../application/customer-notifier.port';
+import { customerNotificationOutbox } from './prisma-customer-notification-outbox';
 import {
   cancellationForRefund,
   findAutomaticPayoutStatus,
@@ -649,7 +651,7 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
         );
       }
       if (row.status === 'SUCCEEDED')
-        return this.settlementView(row, expectedId);
+        return this.refundPaid(tx, this.settlementView(row, expectedId));
       if (row.status !== 'PENDING')
         throw new ConflictException(
           'The refund no longer accepts confirmation',
@@ -661,8 +663,22 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
         { ...evidence, managerId, confirmedAt: now.toISOString() },
         now,
       );
-      return this.settlementView(updated, expectedId);
+      return this.refundPaid(tx, this.settlementView(updated, expectedId));
     });
+  }
+
+  /** REFUND_PAID for the SUCCEEDED refund, recorded in the outbox in the confirmation's transaction. */
+  private async refundPaid(
+    tx: Prisma.TransactionClient,
+    view: RefundSettlementResponse,
+  ): Promise<RefundSettlementResponse> {
+    await customerNotificationOutbox(tx).notify(
+      refundPaidNotice({
+        refundTransactionId: view.refundTransactionId,
+        refundStatus: view.status,
+      }),
+    );
+    return view;
   }
 
   private settlementView(

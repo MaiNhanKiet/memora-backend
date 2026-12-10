@@ -77,7 +77,8 @@ export interface OrderCancellationRepository {
   ): Promise<{ ownerCustomerIdentityId: string; requestExists: boolean }>;
   /**
    * Stores or resumes the decision. `input` in the result is the decision to continue with: the
-   * stored one when the request was already approved (any Manager may resume it, G07).
+   * stored one when the request was already approved (any Manager may resume it, G07). A `done`
+   * result records the decision's customer notice in the outbox (same transaction).
    */
   begin(
     input: CancellationDecision,
@@ -94,6 +95,7 @@ export interface OrderCancellationRepository {
   read(orderId: string, requestId: string): Promise<OrderCancellationDetail>;
   /** Keeps the last Operations or finish error on the PROCESSING request. */
   recordFailure(input: CancellationDecision, message: string): Promise<void>;
+  /** Records the approved decision's customer notice in the outbox (same transaction). */
   finish(
     input: CancellationDecision,
     proof: CancellationProductionSnapshot,

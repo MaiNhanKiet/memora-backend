@@ -31,11 +31,6 @@ import {
 } from '../domain/refund-payout-status';
 import { AccountLookupVerifications } from './account-lookup-verifications';
 import {
-  CUSTOMER_NOTIFIER,
-  notifyRefundPaid,
-  type CustomerNotifier,
-} from './customer-notifier.port';
-import {
   OPERATIONS_CLAIM_ACCESS,
   type OperationsClaimAccess,
 } from './operations-claim-access.port';
@@ -133,7 +128,6 @@ export class RefundPayoutUseCases {
     private readonly claims: OperationsClaimAccess,
     private readonly destinations: RefundDestinationsUseCases,
     private readonly verifications: AccountLookupVerifications,
-    @Inject(CUSTOMER_NOTIFIER) private readonly notifier: CustomerNotifier,
   ) {}
 
   async preview(
@@ -350,7 +344,6 @@ export class RefundPayoutUseCases {
       nextCheckAt: new Date(now.getTime() + RECONCILE_TICK_MS),
       countCheck: false,
     });
-    this.afterApply(saved);
     return toRefundPayoutView(saved);
   }
 
@@ -388,15 +381,7 @@ export class RefundPayoutUseCases {
         countCheck: true,
       },
     );
-    this.afterApply(saved);
     return toRefundPayoutView(saved);
-  }
-
-  /** After the committed apply: the refund row is SUCCEEDED (settled by this or an earlier apply). */
-  private afterApply(saved: RefundPayoutRecord): void {
-    if (saved.refundStatus === 'SUCCEEDED') {
-      notifyRefundPaid(this.notifier, saved.refundTransactionId);
-    }
   }
 
   /** Worker pass: reconcile due PROCESSING/UNKNOWN (and lost SUBMITTING) payouts. */
@@ -440,7 +425,6 @@ export class RefundPayoutUseCases {
         mapPayoutSnapshot(payout, snapshot),
         { now, nextCheckAt, countCheck: true },
       );
-      this.afterApply(saved);
       status = saved.status;
     } else {
       await this.repository.reschedule(payout.id, { now, nextCheckAt });

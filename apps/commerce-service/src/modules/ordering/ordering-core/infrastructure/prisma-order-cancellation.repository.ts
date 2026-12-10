@@ -16,6 +16,8 @@ import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { releaseCertifiedGemstoneAssignments } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
 import { releaseOrderStockLotAllocations } from '../../../inventory/inventory-core/infrastructure/prisma-stock-lot-allocations';
 import { readSuggestedCost } from './cancellation-suggested-cost';
+import { cancellationDecisionNotice } from '../application/customer-notifier.port';
+import { customerNotificationOutbox } from './prisma-customer-notification-outbox';
 import {
   CANCELLATION_NOT_RESUMABLE,
   type CancellationDecision,
@@ -315,7 +317,13 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
               stored.managerId,
             );
           }
-          return { done: orderCancellationSummary(row, order.status) };
+          return {
+            done: await this.recordDecisionNotice(
+              tx,
+              input.orderId,
+              orderCancellationSummary(row, order.status),
+            ),
+          };
         }
         return this.pending(row, stored);
       }
@@ -369,7 +377,13 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
       });
       return input.decision === 'APPROVE'
         ? { finalConfirmationId, preLock, input }
-        : { done: orderCancellationSummary(updated, order.status) };
+        : {
+            done: await this.recordDecisionNotice(
+              tx,
+              input.orderId,
+              orderCancellationSummary(updated, order.status),
+            ),
+          };
     });
   }
 
@@ -481,7 +495,11 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
           'Cancellation request already has a different decision',
         );
       if (row.status !== 'PROCESSING')
-        return orderCancellationSummary(row, order.status);
+        return this.recordDecisionNotice(
+          tx,
+          input.orderId,
+          orderCancellationSummary(row, order.status),
+        );
       const preLock = isPreLock(row);
       if (preLock) {
         // C2: Operations stopped the order without a lock and now refuses any new lock.
@@ -589,11 +607,31 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
           },
         },
       });
-      return orderCancellationSummary(
-        updated,
-        status === 'CANCELLED' ? status : order.status,
+      return this.recordDecisionNotice(
+        tx,
+        input.orderId,
+        orderCancellationSummary(
+          updated,
+          status === 'CANCELLED' ? status : order.status,
+        ),
       );
     });
+  }
+
+  /**
+   * Customer notice of a decided request (REJECTED, or approved: CANCELLED / REFUND_PENDING),
+   * recorded in the outbox in the decision's transaction. A replay of the decided request records
+   * the same event id (stored once); PROCESSING records nothing.
+   */
+  private async recordDecisionNotice(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    summary: OrderCancellationSummary,
+  ): Promise<OrderCancellationSummary> {
+    await customerNotificationOutbox(tx).notify(
+      cancellationDecisionNotice(orderId, summary),
+    );
+    return summary;
   }
 
   /** What the order has collected: settled order payments minus settled refunds, not below 0. */

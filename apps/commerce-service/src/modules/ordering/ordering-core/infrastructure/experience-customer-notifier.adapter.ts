@@ -1,7 +1,7 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { Metadata } from '@grpc/grpc-js';
 import { firstValueFrom, timeout, type Observable } from 'rxjs';
-import type { OutboundGrpcConnection } from '@app/common';
+import { PermanentOutboxError, type OutboundGrpcConnection } from '@app/common';
 import {
   PLATFORM_NOTIFICATION_SERVICE_NAME,
   type EnqueueNotificationRequest,
@@ -9,10 +9,7 @@ import {
 } from '@app/contracts';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { EXPERIENCE_GRPC } from '../../../shared/experience-grpc/experience-grpc.module';
-import type {
-  CustomerNotice,
-  CustomerNotifier,
-} from '../application/customer-notifier.port';
+import type { CustomerNotice } from '../application/customer-notifier.port';
 import {
   OPERATIONS_CLAIM_ACCESS,
   type OperationsClaimAccess,
@@ -34,14 +31,14 @@ interface ResolvedRecipient {
 }
 
 /**
- * Sends Commerce customer events to Experience EnqueueNotification (inbox only, no email).
- * Recipient: the order owner's customer identity (orders.owner_customer_identity_id), or the
- * claim owner from Operations for claim payments and refunds. Never throws.
+ * Sends one Commerce customer notice to Experience EnqueueNotification (inbox only, no email); used
+ * by the outbox relay (plan commerce-notification-outbox, C-3). The recipient is resolved when
+ * sending: the order owner's customer identity (orders.owner_customer_identity_id), or the claim
+ * owner from Operations for claim payments and refunds. Throws on failure so the relay retries
+ * (transient gRPC errors) or fails the row (permanent errors, recipient not found).
  */
 @Injectable()
-export class ExperienceCustomerNotifier implements CustomerNotifier {
-  private readonly logger = new Logger(ExperienceCustomerNotifier.name);
-
+export class ExperienceCustomerNotificationSender {
   constructor(
     @Inject(EXPERIENCE_GRPC)
     private readonly connection: OutboundGrpcConnection,
@@ -50,48 +47,36 @@ export class ExperienceCustomerNotifier implements CustomerNotifier {
     private readonly claims: OperationsClaimAccess,
   ) {}
 
-  async notify(notice: CustomerNotice): Promise<void> {
-    if (!this.connection.isConfigured) {
-      this.logger.debug(
-        `Notification ${notice.type} skipped: Experience is not configured`,
-      );
-      return;
+  /** False without Experience settings: the relay then leaves rows PENDING. */
+  get configured(): boolean {
+    return this.connection.isConfigured;
+  }
+
+  async send(notice: CustomerNotice): Promise<void> {
+    const recipient = await this.resolve(notice);
+    if (recipient === undefined) {
+      throw new PermanentOutboxError(`Recipient of ${notice.type} not found`);
     }
-    try {
-      const recipient = await this.resolve(notice);
-      if (recipient === undefined) {
-        this.logger.warn(
-          `Notification ${notice.type} skipped: recipient not found`,
-        );
-        return;
-      }
-      await firstValueFrom(
-        this.connection
-          .service<NotificationClient>(PLATFORM_NOTIFICATION_SERVICE_NAME)
-          .enqueueNotification(
-            {
-              dedupeKey: notice.eventId,
-              notificationType: notice.type,
-              recipientCustomerIdentityId: recipient.customerIdentityId,
-              referenceType: recipient.referenceType,
-              referenceId: recipient.referenceId,
-              variables: {
-                ...notice.variables,
-                orderCode: recipient.orderCode,
-                actionPath: recipient.actionPath,
-              },
+    await firstValueFrom(
+      this.connection
+        .service<NotificationClient>(PLATFORM_NOTIFICATION_SERVICE_NAME)
+        .enqueueNotification(
+          {
+            dedupeKey: notice.eventId,
+            notificationType: notice.type,
+            recipientCustomerIdentityId: recipient.customerIdentityId,
+            referenceType: recipient.referenceType,
+            referenceId: recipient.referenceId,
+            variables: {
+              ...notice.variables,
+              orderCode: recipient.orderCode,
+              actionPath: recipient.actionPath,
             },
-            this.connection.metadata(),
-          )
-          .pipe(timeout(3000)),
-      );
-    } catch (error) {
-      this.logger.warn(
-        `Notification ${notice.type} not sent: ${
-          error instanceof Error ? error.name : 'unknown error'
-        }`,
-      );
-    }
+          },
+          this.connection.metadata(),
+        )
+        .pipe(timeout(3000)),
+    );
   }
 
   private async resolve(

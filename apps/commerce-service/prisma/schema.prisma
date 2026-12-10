@@ -450,6 +450,27 @@ model refund_payouts {
   @@schema("ordering")
 }
 
+/// Plan E (commerce-notification-outbox): customer notices written in the transaction of the state
+/// transition, forwarded to Experience EnqueueNotification by the relay. event_id = dedupeKey.
+/// status CHECK (PENDING, SENT, FAILED) lives in the migration.
+model notification_outbox {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  event_id          String    @unique(map: "notification_outbox_event_id_uq")
+  notification_type String
+  subject_kind      String
+  subject_id        String    @db.Uuid
+  variables         Json      @default("{}")
+  status            String    @default("PENDING")
+  attempts          Int       @default(0)
+  next_attempt_at   DateTime  @default(now()) @db.Timestamptz(6)
+  last_error        String?
+  created_at        DateTime  @default(now()) @db.Timestamptz(6)
+  sent_at           DateTime? @db.Timestamptz(6)
+
+  @@index([status, next_attempt_at], map: "notification_outbox_status_next_attempt_idx")
+  @@schema("ordering")
+}
+
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model sales_document_jobs {
   id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

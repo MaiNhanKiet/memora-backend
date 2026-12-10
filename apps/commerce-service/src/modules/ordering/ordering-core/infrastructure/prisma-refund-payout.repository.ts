@@ -29,6 +29,8 @@ import {
   refundCancellationId,
   settleRefund,
 } from './refund-settlement';
+import { refundPaidNotice } from '../application/customer-notifier.port';
+import { customerNotificationOutbox } from './prisma-customer-notification-outbox';
 
 const withRefundStatus = { refund: { select: { status: true } } } as const;
 type PayoutRow = Prisma.refund_payoutsGetPayload<{
@@ -349,7 +351,7 @@ export class PrismaRefundPayoutRepository implements RefundPayoutRepository {
           },
           include: withRefundStatus,
         });
-        return toRecord(saved);
+        return this.refundPaid(tx, toRecord(saved));
       }
       const final = !isUnresolvedPayout(update.status);
       let attention: string | undefined;
@@ -413,8 +415,20 @@ export class PrismaRefundPayoutRepository implements RefundPayoutRepository {
         },
         include: withRefundStatus,
       });
-      return toRecord(saved);
+      return this.refundPaid(tx, toRecord(saved));
     });
+  }
+
+  /**
+   * REFUND_PAID when the refund row is SUCCEEDED (settled by this apply or an earlier one),
+   * recorded in the outbox in the apply's transaction (same event id, stored once).
+   */
+  private async refundPaid(
+    tx: Prisma.TransactionClient,
+    record: RefundPayoutRecord,
+  ): Promise<RefundPayoutRecord> {
+    await customerNotificationOutbox(tx).notify(refundPaidNotice(record));
+    return record;
   }
 
   async claimDue(now: Date, limit: number, leaseUntil: Date) {
