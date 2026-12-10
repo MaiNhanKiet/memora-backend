@@ -6,7 +6,7 @@
 - Domain: `memory`
 - Service: `experience-service` (Gateway: `apps/api-gateway/src/modules/memory/`)
 - Feature: lưu template version, cờ chữ ký và kiểm độ dài field theo MEMORA Digital Memory Kit
-- Plan status: APPROVED (Kiệt, 2026-12-10: MK-01…MK-06 theo đề xuất D1–D3)
+- Plan status: RELEASED (APPROVED by Kiệt 2026-12-10: MK-01…MK-06 theo đề xuất D1–D3)
 - Updated: 2026-12-10
 
 ## 2. Scope and references
@@ -145,5 +145,5 @@ Mỗi API dùng chung checklist implement:
 
 | Date | API ID | Result | Evidence |
 | --- | --- | --- | --- |
-| 2026-12-10 | Phương án A | DONE | 15 template trong `memory.memory_templates` (6 ACTIVE), 15 thumbnail trong bucket `memory-memory`. Sao lưu `memora-20261210-pre-memory-kit-templates.dump`. |
-| 2026-12-10 | MK-01…MK-06 | IMPLEMENTED (chưa commit) | Typecheck Experience và Gateway pass. Memory specs pass, thêm test MK-03/05/06 và reader. Migration `20261211130000_memory_kit_template_version` chạy thử trên `memora_migtest` (restore `memora-20261210-pre-memory-kit-b.dump`): 15 template backfill đúng `kit_template_id`, version 1; DB tạm đã xoá. Chưa migrate DB thật, chưa release. |
+| 2026-12-10 | Phương án A | DONE | 15 template trong `memory.memory_templates` (6 ACTIVE), 15 thumbnail trong bucket `memora-memory`. Sao lưu `memora-20261210-pre-memory-kit-templates.dump`. |
+| 2026-12-10 | MK-01…MK-06 | RELEASED | Commit `efbe5fce`, dev `825a9f1c`, main `a06fcfb0` (CI pass, `/health/ready` 200, Swagger production có các field mới). Migration `20261211130000_memory_kit_template_version` chạy thử trên `memora_migtest` rồi chạy trên DB thật (sao lưu `memora-20261210-pre-memory-kit-b-release.dump`); 15 template có `kit_template_id`. Portal admin thêm ô `kitTemplateId`/`templateVersion` (chưa commit trong repo portal). Chưa gọi thử API bằng tài khoản khách thật. |

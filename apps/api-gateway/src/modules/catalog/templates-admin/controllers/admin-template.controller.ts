@@ -28,6 +28,7 @@ import {
   CreateGalleryUploadUrlsBodyDto,
   CreateTemplateBodyDto,
   PublishTemplateBodyDto,
+  ReplaceGemstoneLayoutBodyDto,
   ReplaceTemplateGalleryBodyDto,
   UpdateTemplateBodyDto,
 } from '../dto';
@@ -35,6 +36,8 @@ import {
   ApiApplyPendingGlbDocs,
   ApiCreateGlbUploadDocs,
   ApiGetPendingGlbDocs,
+  ApiGetGemstoneLayoutDocs,
+  ApiReplaceGemstoneLayoutDocs,
   ApiRegisterGlbDocs,
   ApiArchiveTemplateDocs,
   ApiGetAdminTemplateDocs,
@@ -241,6 +244,51 @@ export class AdminTemplateController {
         body,
       ),
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // [CAT-LAYOUT] GET /api/v1/admin/catalog/templates/:templateId/gemstone-layout
+  // ---------------------------------------------------------------------------
+  @Get(':templateId/gemstone-layout')
+  @RequirePermissions(PERMISSIONS.CATALOG_TEMPLATE_MANAGE)
+  @ApiGetGemstoneLayoutDocs()
+  getGemstoneLayout(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @CurrentUser() principal: AuthenticatedPrincipal,
+  ) {
+    return this.catalogClient.getAdminGemstoneLayout({
+      actor: toVerifiedActor(principal),
+      templateId,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // [CAT-LAYOUT] PUT /api/v1/admin/catalog/templates/:templateId/gemstone-layout
+  // ---------------------------------------------------------------------------
+  @Put(':templateId/gemstone-layout')
+  @RequirePermissions(PERMISSIONS.CATALOG_TEMPLATE_MANAGE)
+  @ApiReplaceGemstoneLayoutDocs()
+  replaceGemstoneLayout(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Body() body: ReplaceGemstoneLayoutBodyDto,
+    @CurrentUser() principal: AuthenticatedPrincipal,
+  ) {
+    return this.catalogClient.replaceGemstoneLayout({
+      actor: toVerifiedActor(principal),
+      templateId,
+      expectedRevision: body.expectedRevision,
+      groups: body.groups.map((group) => ({
+        code: group.code,
+        name: group.name,
+        isRequired: group.isRequired,
+        sequenceNo: group.sequenceNo,
+        slots: group.slots.map((slot) => ({
+          code: slot.code,
+          slotIndex: slot.slotIndex,
+          glbNodeName: slot.glbNodeName,
+        })),
+      })),
+    });
   }
 
   // ---------------------------------------------------------------------------

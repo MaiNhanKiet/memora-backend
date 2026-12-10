@@ -10,6 +10,7 @@ import {
   AdminTemplateDetailResponseDto,
   TemplateResponseDto,
 } from '../../browse/dto/catalog-response.dto';
+import { AdminGemstoneLayoutResponseDto } from '../dto/gemstone-layout.dto';
 
 export function ApiListAdminTemplatesDocs() {
   return applyDecorators(
@@ -152,7 +153,7 @@ export function ApiReplaceTemplateGalleryDocs() {
     ApiResponse({
       status: 503,
       description:
-        'CATALOG_STORAGE_UNAVAILABLE: catalog storage not configured',
+        'CATALOG_STORAGE_UNAVAILABLE: catalog storage not configured. STORAGE_UNREACHABLE: the uploaded objects could not be checked right now (timeout, refused); nothing was saved, retry.',
     }),
   );
 }
@@ -273,5 +274,44 @@ export function ApiArchiveTemplateDocs() {
     ApiBearerAuth(),
     ApiParam({ name: 'templateId', description: 'Template UUID' }),
     ApiResponse({ status: 200, description: 'Template archived successfully' }),
+  );
+}
+
+export function ApiGetGemstoneLayoutDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary:
+        '[CAT-LAYOUT] Gemstone groups, slots and allowed stones of a template',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. Works for DRAFT, ACTIVE and ARCHIVED templates (the public configuration-options read only serves ACTIVE ones). compatibilities lists every variant x group with the revision PUT /admin/catalog/compatibilities expects.',
+    }),
+    ApiBearerAuth(),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiSuccessResponse({ type: AdminGemstoneLayoutResponseDto }),
+    ApiResponse({ status: 404, description: 'Template not found' }),
+  );
+}
+
+export function ApiReplaceGemstoneLayoutDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[CAT-LAYOUT] Replace the gemstone layout of a template',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. Sends the whole layout. DRAFT: groups are matched by code and slots by slotIndex; a removed group also loses its allowed stones. ACTIVE: only glbNodeName may change, so orders keep their slots. Slot code defaults to GEM_SLOT_<GROUP>_<slotIndex>, glbNodeName to the slot code. Refreshes the public catalog cache.',
+    }),
+    ApiBearerAuth(),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiSuccessResponse({ type: AdminGemstoneLayoutResponseDto }),
+    ApiResponse({
+      status: 400,
+      description:
+        'GEMSTONE_LAYOUT_INVALID:<field>: duplicate group/slot code, slotIndex or glbNodeName, a group without slots, more than 20 groups or 50 slots',
+    }),
+    ApiResponse({ status: 404, description: 'Template not found' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'GEMSTONE_LAYOUT_CHANGED:<revision> (stale expectedRevision), GEMSTONE_LAYOUT_LOCKED (ACTIVE template, more than glbNodeName changed), GEMSTONE_SLOT_IN_USE (an order uses a removed slot), TEMPLATE_ARCHIVED',
+    }),
   );
 }
