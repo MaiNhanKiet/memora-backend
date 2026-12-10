@@ -227,6 +227,10 @@ export interface ProductionWorkStep {
   completedByUserId?: string;
   /** LASER_ENGRAVE step of the assigned detail only. */
   laser?: ProductionWorkStepLaser;
+  /** Assigned detail only: a material step completion was started but not finished. */
+  completionPending?: boolean;
+  /** Note of that pending completion; only when the signed-in jeweler started it. */
+  pendingCompletionNote?: string;
 }
 
 export interface ProductionWorkStepLaser {

@@ -432,6 +432,11 @@ message ProductionWorkStep {
   optional string completed_by_user_id = 12;
   // LASER_ENGRAVE step of the assigned detail only.
   optional ProductionWorkStepLaser laser = 13;
+  // Assigned (jeweler) detail only: a material step completion was started (stock may already be
+  // consumed) but not finished; resend the same completion with pending_completion_note.
+  optional bool completion_pending = 14;
+  // The note of the pending completion; set only when the signed-in jeweler started it.
+  optional string pending_completion_note = 15;
 }
 
 message ProductionWorkStepLaser {
