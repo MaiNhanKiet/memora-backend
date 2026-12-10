@@ -469,6 +469,21 @@ export class DeleteMemoryTemplateResponseDto {
   usageCount?: number;
 }
 
+/** MK-SIG: the processed engraving artwork for the poster signature slot. */
+export class MemorySignatureArtworkDto {
+  @ApiProperty({
+    description:
+      'Signed read URL of the engraving SVG (what the laser engraves; never the raw fingerprint or audio), about 15 minutes',
+  })
+  svgUrl!: string;
+
+  @ApiProperty({ enum: ['FINGERPRINT', 'SOUNDWAVE'] })
+  kind!: 'FINGERPRINT' | 'SOUNDWAVE';
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+}
+
 /** Template of a card on the read paths. */
 export class MemoryCardTemplateDto {
   @ApiProperty({ format: 'uuid' })
@@ -501,6 +516,12 @@ export class MemoryCardTemplateDto {
       'Card setting: show the processed FP/SW signature on the memory artwork.',
   })
   signatureVisible!: boolean;
+  @ApiPropertyOptional({
+    type: MemorySignatureArtworkDto,
+    description:
+      'Single-card reads only (card detail, contents, shared views; not the card list). Show it in the signature slot when signatureVisible is true. Absent when the ring has no production-locked FP/SW design or it cannot be signed now: use the kit signature fallback.',
+  })
+  signatureArtwork?: MemorySignatureArtworkDto;
 }
 
 export class SetCardTemplateResponseDto {

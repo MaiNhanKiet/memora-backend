@@ -32,9 +32,16 @@ describe('MemoryCardTemplateReader', () => {
     findByIds: jest.fn().mockResolvedValue([template]),
   };
   const storage = { presignGetUrl: jest.fn() };
+  const artwork = {
+    svgUrl: 'https://storage.memora.style/fingerprint.svg',
+    kind: 'FINGERPRINT' as const,
+    expiresAt: '2026-12-11T00:15:00.000Z',
+  };
+  const signer = { sign: jest.fn().mockResolvedValue(artwork) };
   const reader = new MemoryCardTemplateReader(
     templates as unknown as MemoryTemplateRepository,
     storage as unknown as MemoryStoragePort,
+    signer,
   );
 
   it('returns each card its own pinned version, keyed by card id', async () => {
@@ -74,5 +81,39 @@ describe('MemoryCardTemplateReader', () => {
     await expect(
       reader.forCard({ signatureVisible: false }),
     ).resolves.toBeUndefined();
+  });
+
+  it('MK-SIG: one card carries the signed engraving artwork, lists do not', async () => {
+    signer.sign.mockClear();
+    await expect(
+      reader.forCard({
+        ringItemId: 'ring-1',
+        templateId: template.id,
+        signatureVisible: true,
+      }),
+    ).resolves.toMatchObject({ signatureArtwork: artwork });
+    expect(signer.sign).toHaveBeenCalledWith('ring-1');
+
+    signer.sign.mockClear();
+    const views = await reader.forCards([
+      {
+        id: 'card',
+        ringItemId: 'ring-1',
+        templateId: template.id,
+        signatureVisible: true,
+      },
+    ]);
+    expect(views.get('card')).not.toHaveProperty('signatureArtwork');
+    expect(signer.sign).not.toHaveBeenCalled();
+  });
+
+  it('MK-SIG: no artwork leaves the view without it', async () => {
+    signer.sign.mockResolvedValueOnce(undefined);
+    const view = await reader.forCard({
+      ringItemId: 'ring-2',
+      templateId: template.id,
+      signatureVisible: true,
+    });
+    expect(view).not.toHaveProperty('signatureArtwork');
   });
 });

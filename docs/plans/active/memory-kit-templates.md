@@ -120,6 +120,19 @@ Mỗi API dùng chung checklist implement:
 - [ ] DTO Gateway, Swagger và map lỗi khớp contract
 - [ ] Ghi kết quả kiểm tra PASS/FAIL/NOT RUN
 
+### MK-SIG · Ảnh chữ ký FP/SW cho poster (Kiệt duyệt 2026-12-11: "làm luôn rồi release")
+
+- **Vì sao:** FE tích hợp kit thì thấy API đọc Memory chỉ trả `signatureVisible`, không có ảnh khắc đã xử lý. `arTarget` là ảnh xám dùng để quét AR, không dùng làm chữ ký được.
+- **Operations:** thêm `ArTargetService.GetSignatureArtworkUrl(ringItemId)`.
+  - Lấy phiên bản thiết kế đã khoá của nhẫn (`design_lock_items` thuộc design lock đang `ACTIVE`), rồi `personalization_placements.vector_asset_key` của phiên bản đó.
+  - Ký URL đọc file SVG, sống 900 giây.
+  - Chỉ nhận file `.svg` nằm dưới `personalization/fingerprint/` hoặc `personalization/soundwave/`.
+  - Không có phiên bản đã khoá thì trả NOT_FOUND; kho lưu trữ lỗi thì trả UNAVAILABLE.
+- **Experience:** trong `MemoryCardTemplate` thêm `signatureArtwork { svgUrl, kind, expiresAt }`.
+  - Chỉ có khi đọc **một thẻ** (`forCard`): chi tiết thẻ, nội dung thẻ, màn xem thẻ được chia sẻ. Danh sách thẻ không có.
+  - Lỗi hoặc chưa có thiết kế khoá thì không trả trường này.
+  - Không bao giờ trả ảnh vân tay hay audio gốc.
+
 ## 6. Acceptance criteria and test cases
 
 - [ ] MK-01: migration chạy trên DB tạm (bản restore) rồi DB thật. 15 template kit có `kit_template_id` đúng, `template_version` = 1.
@@ -147,3 +160,4 @@ Mỗi API dùng chung checklist implement:
 | --- | --- | --- | --- |
 | 2026-12-10 | Phương án A | DONE | 15 template trong `memory.memory_templates` (6 ACTIVE), 15 thumbnail trong bucket `memora-memory`. Sao lưu `memora-20261210-pre-memory-kit-templates.dump`. |
 | 2026-12-10 | MK-01…MK-06 | RELEASED | Commit `efbe5fce`, dev `825a9f1c`, main `a06fcfb0` (CI pass, `/health/ready` 200, Swagger production có các field mới). Migration `20261211130000_memory_kit_template_version` chạy thử trên `memora_migtest` rồi chạy trên DB thật (sao lưu `memora-20261210-pre-memory-kit-b-release.dump`); 15 template có `kit_template_id`. Portal admin thêm ô `kitTemplateId`/`templateVersion` (chưa commit trong repo portal). Chưa gọi thử API bằng tài khoản khách thật. |
+| 2026-12-11 | MK-SIG | IMPLEMENTED | `npm run verify -- --build` pass hết (954 test). Test mới: use case Operations (ký URL, NOT_FOUND, UNAVAILABLE, chỉ nhận key hợp lệ); reader Experience (một thẻ có artwork, danh sách không có). |
