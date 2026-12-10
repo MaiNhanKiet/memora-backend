@@ -34,6 +34,15 @@ import {
 } from '../../cards/application/memory-card.repository';
 import { MemoryPinUnlock } from '../../shared/pin-unlock/application/memory-pin-unlock.service';
 import { MemoryCardTemplateReader } from '../../templates/application/memory-card-template.reader';
+import {
+  MEMORY_TEMPLATE_REPOSITORY,
+  type MemoryTemplateRepository,
+} from '../../templates/application/memory-template.repository';
+import {
+  layoutFieldId,
+  templateFieldMaxLengths,
+  textFieldLength,
+} from '../../templates/domain/memory-template.policy';
 import { isMemoryAssetKey } from './memory-asset-key.policy';
 import {
   MEMORY_CONTENT_ELIGIBILITY,
@@ -62,6 +71,7 @@ export const MEMORY_CONTENT_ERROR_CODES = {
   layoutInvalid: 'MEMORY_LAYOUT_INVALID',
   mediaTypeNotAllowed: 'MEMORY_MEDIA_TYPE_NOT_ALLOWED',
   mediaTypeMismatch: 'MEMORY_MEDIA_TYPE_MISMATCH',
+  fieldTooLong: 'MEMORY_FIELD_TOO_LONG',
 } as const;
 
 /** Key of an asset already stored on the card for the same content type. */
@@ -107,7 +117,7 @@ export class ListCardContentsUseCase {
       );
     const [items, template] = await Promise.all([
       mapContentsWithPresignedUrls(snapshot.items, this.storagePort),
-      this.templateReader.forCard(card.templateId),
+      this.templateReader.forCard(card),
     ]);
 
     return {
@@ -148,6 +158,8 @@ export class UpdateCardContentsUseCase {
     private readonly storagePort: MemoryStoragePort,
     @Inject(MEMORY_CONTENT_ELIGIBILITY)
     private readonly eligibility: MemoryContentEligibility,
+    @Inject(MEMORY_TEMPLATE_REPOSITORY)
+    private readonly templateRepository: MemoryTemplateRepository,
   ) {}
 
   async execute(
@@ -242,6 +254,7 @@ export class UpdateCardContentsUseCase {
         throw new BadRequestException('Sort order must be non-negative');
       }
     }
+    await this.requireFieldLengths(card.templateId, requestItems);
 
     const saved = await this.contentRepository.replaceContents(
       card.id,
@@ -268,6 +281,33 @@ export class UpdateCardContentsUseCase {
       items: saved.items.map((content) => toMemoryContentItem(content)),
       revision: saved.revision,
     };
+  }
+
+  /**
+   * MK-05 (D3): a TEXT item bound to a field of the card's template (`layoutJson.field`) may not
+   * exceed that field's maxLength. Fields the template does not have are kept unchecked.
+   */
+  private async requireFieldLengths(
+    templateId: string | undefined,
+    items: UpdateCardContentsRequest['items'],
+  ): Promise<void> {
+    if (!templateId) return;
+    const textItems = (items ?? []).filter(
+      (item) => item.contentType === 'TEXT' && layoutFieldId(item.layoutJson),
+    );
+    if (textItems.length === 0) return;
+    const template = await this.templateRepository.findById(templateId);
+    if (!template) return;
+    const limits = templateFieldMaxLengths(template.sampleSections);
+    for (const item of textItems) {
+      const field = layoutFieldId(item.layoutJson)!;
+      const max = limits.get(field);
+      if (max !== undefined && textFieldLength(item.textContent ?? '') > max) {
+        throw new BadRequestException(
+          `${MEMORY_CONTENT_ERROR_CODES.fieldTooLong}:${field}`,
+        );
+      }
+    }
   }
 
   private async requireUploadedAsset(

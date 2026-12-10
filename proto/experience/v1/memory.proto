@@ -472,6 +472,9 @@ message MemoryTemplateItem {
   optional int32 usage_count = 13;
   string created_at = 14;
   string updated_at = 15;
+  // Id in the MEMORA Digital Memory Kit registry (e.g. sweet-ribbon); absent for non-kit templates.
+  optional string kit_template_id = 16;
+  int32 template_version = 17;
 }
 
 message MemoryTemplateOption {
@@ -483,6 +486,9 @@ message MemoryTemplateOption {
   repeated MemoryTemplateSampleSection sample_sections = 6;
   optional string preview_url = 7;
   optional string background_url = 8;
+  optional string kit_template_id = 9;
+  // Current version; send it back on SetCardTemplate to pin it.
+  int32 template_version = 10;
 }
 
 // Template of a card on the read paths; still returned when the template is INACTIVE.
@@ -492,6 +498,11 @@ message MemoryCardTemplate {
   string name = 3;
   MemoryTemplateTheme theme = 4;
   optional string background_url = 5;
+  optional string kit_template_id = 6;
+  // Version pinned on the card when the owner chose the template, not the latest one.
+  int32 template_version = 7;
+  // Card setting: show the processed FP/SW signature on the memory artwork.
+  bool signature_visible = 8;
 }
 
 message ListMemoryTemplatesRequest {
@@ -519,6 +530,9 @@ message CreateMemoryTemplateRequest {
   repeated MemoryTemplateSampleSection sample_sections = 7;
   optional string preview_asset_key = 8;
   optional string background_asset_key = 9;
+  optional string kit_template_id = 10;
+  // Default 1.
+  optional int32 template_version = 11;
 }
 
 // Absent fields stay unchanged; an empty string clears description, preview_asset_key or
@@ -535,6 +549,10 @@ message UpdateMemoryTemplateRequest {
   optional string preview_asset_key = 9;
   optional string background_asset_key = 10;
   optional string status = 11;
+  // An empty string clears it.
+  optional string kit_template_id = 12;
+  // Can only go up.
+  optional int32 template_version = 13;
 }
 
 message DeleteMemoryTemplateRequest {
@@ -569,9 +587,14 @@ message SetCardTemplateRequest {
   string card_id = 2;
   // Absent: the card goes back to the default look.
   optional string template_id = 3;
+  // When sent, must equal the template's current version (else 409 MEMORY_TEMPLATE_VERSION_CHANGED).
+  optional int32 template_version = 4;
+  // Absent keeps the stored flag.
+  optional bool signature_visible = 5;
 }
 
 message SetCardTemplateResponse {
   string card_id = 1;
   optional MemoryCardTemplate template = 2;
+  bool signature_visible = 3;
 }

@@ -63,7 +63,11 @@ export function ApiCreateMemoryTemplateDocs() {
     ApiSuccessResponse({ type: MemoryTemplateAdminDto, status: 201 }),
     ApiResponse({ status: 400, description: TEMPLATE_BODY_ERRORS }),
     ADMIN_FORBIDDEN,
-    ApiResponse({ status: 409, description: 'MEMORY_TEMPLATE_CODE_EXISTS' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'MEMORY_TEMPLATE_CODE_EXISTS, or MEMORY_TEMPLATE_KIT_ID_EXISTS',
+    }),
   );
 }
 
@@ -83,7 +87,7 @@ export function ApiUpdateMemoryTemplateDocs() {
     ApiResponse({
       status: 409,
       description:
-        'MEMORY_TEMPLATE_STALE: the template changed since expectedUpdatedAt; nothing was changed',
+        'MEMORY_TEMPLATE_STALE: the template changed since expectedUpdatedAt; nothing was changed. MEMORY_TEMPLATE_KIT_ID_EXISTS: another template has this kitTemplateId.',
     }),
   );
 }
@@ -128,7 +132,7 @@ export function ApiListActiveMemoryTemplatesDocs() {
     ApiOperation({
       summary: '[MT-07] Templates a customer can choose',
       description:
-        'Requires MEMORY_MANAGE_OWN. ACTIVE templates by sortOrder. sampleSections only pre-fill an empty card in the app.',
+        'Requires MEMORY_MANAGE_OWN. ACTIVE templates by sortOrder. sampleSections only pre-fill an empty card in the app. Kit templates carry kitTemplateId (MEMORA Digital Memory Kit registry id) and templateVersion; their sampleSections bind content items through layoutJson: {"slot": "<photo slot id>"} for IMAGE, {"field": "<field id>", "maxLength": n} for TEXT.',
     }),
     ApiSuccessResponse({ type: MemoryTemplateOptionDto, isArray: true }),
     ApiResponse({ status: 403, description: 'MEMORY_MANAGE_OWN is required' }),
@@ -141,13 +145,14 @@ export function ApiSetCardTemplateDocs() {
     ApiOperation({
       summary: '[MT-08] Choose, change or clear the template of my card',
       description:
-        "Requires MEMORY_MANAGE_OWN. Card owner only. Changes the look only: contents and their revision stay the same. Resending the card's current template succeeds even when it is INACTIVE. Same ring and P1 eligibility as editing contents.",
+        "Requires MEMORY_MANAGE_OWN. Card owner only. Changes the look only: contents and their revision stay the same. Resending the card's current template succeeds even when it is INACTIVE. Same ring and P1 eligibility as editing contents. MK-03: a new template pins its current templateVersion on the card; the same template keeps the pinned version unless templateVersion is sent (choosing it again pins the current one). signatureVisible sets whether the FP/SW signature shows on the artwork; absent keeps it.",
     }),
     ApiParam({ name: 'cardId', description: 'Memory card UUID' }),
     ApiSuccessResponse({ type: SetCardTemplateResponseDto }),
     ApiResponse({
       status: 400,
-      description: 'templateId is not a UUID or null',
+      description:
+        'templateId is not a UUID or null, templateVersion is not an integer >= 1, or signatureVisible is not a boolean',
     }),
     ApiResponse({
       status: 403,
@@ -161,7 +166,7 @@ export function ApiSetCardTemplateDocs() {
     ApiResponse({
       status: 409,
       description:
-        'MEMORY_CARD_NOT_EDITABLE (card DISABLED, DELETED or ERASED), or the ring is not eligible / P1 not confirmed',
+        "MEMORY_CARD_NOT_EDITABLE (card DISABLED, DELETED or ERASED), the ring is not eligible / P1 not confirmed, or MEMORY_TEMPLATE_VERSION_CHANGED:<current version> (templateVersion differs from the template's current version; nothing was changed)",
     }),
   );
 }

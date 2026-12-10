@@ -53,6 +53,8 @@ export function toCreateMemoryTemplateGrpcRequest(
     sampleSections: toSections(body.sampleSections),
     previewAssetKey: body.previewAssetKey,
     backgroundAssetKey: body.backgroundAssetKey,
+    kitTemplateId: body.kitTemplateId,
+    templateVersion: body.templateVersion,
   };
 }
 
@@ -76,6 +78,8 @@ export function toUpdateMemoryTemplateGrpcRequest(
     previewAssetKey: clearable(body.previewAssetKey),
     backgroundAssetKey: clearable(body.backgroundAssetKey),
     status: body.status,
+    kitTemplateId: clearable(body.kitTemplateId),
+    templateVersion: body.templateVersion,
   };
 }
 

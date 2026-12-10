@@ -12,6 +12,7 @@ import {
   type PinVerificationInput,
   type PinVerificationResult,
   type ProvisionMemoryCardInput,
+  type SetCardTemplateOptions,
   type SetCardTemplateOutcome,
 } from '../application/memory-card.repository';
 
@@ -48,6 +49,8 @@ function toMemoryCardRecord(row: memory_cards): MemoryCardRecord {
     pinUpdatedAt: row.pin_updated_at ?? undefined,
     arTargetAssetKey: row.ar_target_asset_key ?? undefined,
     templateId: row.template_id ?? undefined,
+    templateVersion: row.template_version ?? undefined,
+    signatureVisible: row.signature_visible,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at ?? undefined,
@@ -309,12 +312,18 @@ export class PrismaMemoryCardRepository implements MemoryCardRepository {
     cardId: string,
     ownerCustomerIdentityId: string,
     templateId: string | null,
+    options: SetCardTemplateOptions = {},
   ): Promise<SetCardTemplateOutcome> {
     return this.prisma.$transaction(async (tx) => {
       const [card] = await tx.$queryRaw<
-        { status: string; template_id: string | null }[]
+        {
+          status: string;
+          template_id: string | null;
+          template_version: number | null;
+          signature_visible: boolean;
+        }[]
       >`
-        SELECT status, template_id
+        SELECT status, template_id, template_version, signature_visible
         FROM memory.memory_cards
         WHERE id = ${cardId}::uuid
           AND owner_customer_identity_id = ${ownerCustomerIdentityId}::uuid
@@ -325,26 +334,66 @@ export class PrismaMemoryCardRepository implements MemoryCardRepository {
       if (!EDITABLE_MEMORY_CARD_STATUSES.includes(card.status)) {
         return { kind: 'card_not_editable' } as const;
       }
-      if (card.template_id === templateId)
-        return { kind: 'unchanged' } as const;
+      const sameTemplate = card.template_id === templateId;
 
+      let templateVersion: number | null = null;
       if (templateId !== null) {
-        // Shared lock: an Admin deactivating or deleting the template waits for this choice.
-        const [template] = await tx.$queryRaw<{ status: string }[]>`
-          SELECT status FROM memory.memory_templates
+        // Shared lock: an Admin deactivating, deleting or versioning the template waits for this choice.
+        const [template] = await tx.$queryRaw<
+          { status: string; template_version: number }[]
+        >`
+          SELECT status, template_version FROM memory.memory_templates
           WHERE id = ${templateId}::uuid
           FOR SHARE
         `;
-        if (template?.status !== 'ACTIVE') {
+        if (!template || (!sameTemplate && template.status !== 'ACTIVE')) {
           return { kind: 'template_unavailable' } as const;
         }
+        if (
+          options.expectedVersion !== undefined &&
+          options.expectedVersion !== template.template_version
+        ) {
+          return {
+            kind: 'version_changed',
+            currentVersion: template.template_version,
+          } as const;
+        }
+        // D2: the card keeps its pinned version until the owner chooses the template again.
+        templateVersion =
+          sameTemplate &&
+          options.expectedVersion === undefined &&
+          card.template_version !== null
+            ? card.template_version
+            : template.template_version;
+      }
+      const signatureVisible =
+        options.signatureVisible ?? card.signature_visible;
+
+      if (
+        sameTemplate &&
+        templateVersion === card.template_version &&
+        signatureVisible === card.signature_visible
+      ) {
+        return {
+          kind: 'unchanged',
+          templateVersion: templateVersion ?? undefined,
+          signatureVisible,
+        } as const;
       }
       // updated_at is left alone on purpose: it is the content revision (T5).
       await tx.memory_cards.update({
         where: { id: cardId },
-        data: { template_id: templateId },
+        data: {
+          template_id: templateId,
+          template_version: templateVersion,
+          signature_visible: signatureVisible,
+        },
       });
-      return { kind: 'updated' } as const;
+      return {
+        kind: 'updated',
+        templateVersion: templateVersion ?? undefined,
+        signatureVisible,
+      } as const;
     });
   }
 }

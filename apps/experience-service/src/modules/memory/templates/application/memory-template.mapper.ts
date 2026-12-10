@@ -61,6 +61,8 @@ export async function toMemoryTemplateItem(
     backgroundAssetKey: template.backgroundAssetKey,
     previewUrl,
     backgroundUrl,
+    kitTemplateId: template.kitTemplateId,
+    templateVersion: template.templateVersion,
     usageCount,
     createdAt: template.createdAt.toISOString(),
     updatedAt: template.updatedAt.toISOString(),
@@ -91,12 +93,22 @@ export async function toMemoryTemplateOption(
     sampleSections: toSampleSections(template),
     previewUrl,
     backgroundUrl,
+    kitTemplateId: template.kitTemplateId,
+    templateVersion: template.templateVersion,
   };
 }
 
+/**
+ * Template of a card. templateVersion is the version the card pinned (MK-03); without one (cards
+ * from before the pin existed) it falls back to the template's current version.
+ */
 export async function toMemoryCardTemplate(
   template: MemoryTemplateRecord,
   storage: MemoryStoragePort,
+  look: {
+    readonly templateVersion?: number;
+    readonly signatureVisible: boolean;
+  },
 ): Promise<MemoryCardTemplate> {
   return {
     id: template.id,
@@ -107,5 +119,8 @@ export async function toMemoryCardTemplate(
       storage,
       template.backgroundAssetKey,
     ),
+    kitTemplateId: template.kitTemplateId,
+    templateVersion: look.templateVersion ?? template.templateVersion,
+    signatureVisible: look.signatureVisible,
   };
 }

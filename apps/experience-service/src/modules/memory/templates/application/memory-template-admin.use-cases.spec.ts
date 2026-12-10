@@ -28,6 +28,7 @@ describe('Memory template use cases', () => {
     sortOrder: 0,
     theme: { ...theme, frameStyle: 'NONE' },
     sampleSections: [],
+    templateVersion: 2,
     createdByUserId: admin.userId,
     updatedByUserId: admin.userId,
     createdAt: updatedAt,
@@ -319,6 +320,107 @@ describe('Memory template use cases', () => {
         }),
       ]);
       expect(res.items[0]).not.toHaveProperty('usageCount');
+    });
+  });
+  describe('MK-06 kit id and version', () => {
+    it('creates with kitTemplateId and version 1 by default', async () => {
+      repository.create.mockResolvedValue({
+        kind: 'created',
+        template: stored,
+      });
+      await useCases.create({
+        ...createRequest,
+        kitTemplateId: 'sweet-ribbon',
+      });
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kitTemplateId: 'sweet-ribbon',
+          templateVersion: 1,
+        }),
+      );
+    });
+
+    it('answers 409 MEMORY_TEMPLATE_KIT_ID_EXISTS for a taken kit id', async () => {
+      repository.create.mockResolvedValue({ kind: 'kit_id_exists' });
+      await expect(
+        useCases.create({ ...createRequest, kitTemplateId: 'sweet-ribbon' }),
+      ).rejects.toThrow(new ConflictException('MEMORY_TEMPLATE_KIT_ID_EXISTS'));
+    });
+
+    it.each(['Sweet-Ribbon', 'sweet_ribbon', '-sweet', 'a'])(
+      'rejects the kit id %p with 400 MEMORY_TEMPLATE_INVALID',
+      async (kitTemplateId) => {
+        await expect(
+          useCases.create({ ...createRequest, kitTemplateId }),
+        ).rejects.toThrow(new BadRequestException('MEMORY_TEMPLATE_INVALID'));
+        expect(repository.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it('raises the version and refuses to lower it', async () => {
+      repository.findById.mockResolvedValue(stored);
+      repository.update.mockResolvedValue({
+        kind: 'updated',
+        template: { ...stored, templateVersion: 3 },
+      });
+      await expect(
+        useCases.update({
+          actor: admin,
+          templateId,
+          expectedUpdatedAt: updatedAt.toISOString(),
+          templateVersion: 3,
+        }),
+      ).resolves.toMatchObject({ templateVersion: 3 });
+      expect(repository.update).toHaveBeenCalledWith(
+        templateId,
+        updatedAt,
+        { templateVersion: 3 },
+        admin.userId,
+      );
+
+      repository.update.mockClear();
+      await expect(
+        useCases.update({
+          actor: admin,
+          templateId,
+          expectedUpdatedAt: updatedAt.toISOString(),
+          templateVersion: 1,
+        }),
+      ).rejects.toThrow(new BadRequestException('MEMORY_TEMPLATE_INVALID'));
+      expect(repository.update).not.toHaveBeenCalled();
+    });
+
+    it('clears the kit id with an empty string', async () => {
+      repository.findById.mockResolvedValue({
+        ...stored,
+        kitTemplateId: 'sweet-ribbon',
+      });
+      repository.update.mockResolvedValue({
+        kind: 'updated',
+        template: stored,
+      });
+      await useCases.update({
+        actor: admin,
+        templateId,
+        expectedUpdatedAt: updatedAt.toISOString(),
+        kitTemplateId: '',
+      });
+      expect(repository.update).toHaveBeenCalledWith(
+        templateId,
+        updatedAt,
+        { kitTemplateId: null },
+        admin.userId,
+      );
+    });
+
+    it('lists kitTemplateId and templateVersion for customers', async () => {
+      repository.listActive.mockResolvedValue([
+        { ...stored, kitTemplateId: 'sweet-ribbon' },
+      ]);
+      const list = new ListActiveTemplatesUseCase(repository, storage);
+      await expect(list.execute({ actor: admin })).resolves.toMatchObject({
+        items: [{ kitTemplateId: 'sweet-ribbon', templateVersion: 2 }],
+      });
     });
   });
 });

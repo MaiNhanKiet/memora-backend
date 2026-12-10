@@ -369,7 +369,7 @@ export class GetMemoryBySessionUseCase {
     );
     const [items, template] = await Promise.all([
       mapContentsWithPresignedUrls(rawContents, this.storagePort),
-      this.templateReader.forCard(card.templateId),
+      this.templateReader.forCard(card),
     ]);
 
     return withArTarget<GetMemoryBySessionResponse>(

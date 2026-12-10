@@ -17,6 +17,10 @@ export interface MemoryTemplateRecord {
   readonly sampleSections: readonly MemoryTemplateSampleSectionValue[];
   readonly previewAssetKey?: string;
   readonly backgroundAssetKey?: string;
+  /** Id in the MEMORA Digital Memory Kit registry; absent for non-kit templates. */
+  readonly kitTemplateId?: string;
+  /** Current version (>= 1). */
+  readonly templateVersion: number;
   readonly createdByUserId: string;
   readonly updatedByUserId: string;
   readonly createdAt: Date;
@@ -37,6 +41,8 @@ export interface NewMemoryTemplate {
   readonly sampleSections: readonly MemoryTemplateSampleSectionValue[];
   readonly previewAssetKey?: string;
   readonly backgroundAssetKey?: string;
+  readonly kitTemplateId?: string;
+  readonly templateVersion: number;
   readonly actorUserId: string;
 }
 
@@ -50,16 +56,20 @@ export interface MemoryTemplatePatch {
   readonly previewAssetKey?: string | null;
   readonly backgroundAssetKey?: string | null;
   readonly status?: MemoryTemplateStatus;
+  readonly kitTemplateId?: string | null;
+  readonly templateVersion?: number;
 }
 
 export type CreateMemoryTemplateOutcome =
   | { readonly kind: 'created'; readonly template: MemoryTemplateRecord }
-  | { readonly kind: 'code_exists' };
+  | { readonly kind: 'code_exists' }
+  | { readonly kind: 'kit_id_exists' };
 
 export type UpdateMemoryTemplateOutcome =
   | { readonly kind: 'updated'; readonly template: MemoryTemplateRecord }
   | { readonly kind: 'not_found' }
-  | { readonly kind: 'stale' };
+  | { readonly kind: 'stale' }
+  | { readonly kind: 'kit_id_exists' };
 
 export type DeleteMemoryTemplateOutcome =
   | { readonly kind: 'deleted' }

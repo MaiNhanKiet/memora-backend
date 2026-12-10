@@ -51,6 +51,8 @@ export class MemoryTemplatesController {
       actor: toVerifiedActor(principal),
       cardId,
       templateId: body.templateId ?? undefined,
+      templateVersion: body.templateVersion,
+      signatureVisible: body.signatureVisible,
     });
     return withCardTemplate(res);
   }

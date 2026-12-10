@@ -31,6 +31,7 @@ import {
 } from '../../contents/application/memory-storage.port';
 import {
   MemoryTemplateRuleError,
+  parseKitTemplateId,
   parseTemplateAssetKey,
   parseTemplateCode,
   parseTemplateDescription,
@@ -39,6 +40,7 @@ import {
   parseTemplateSortOrder,
   parseTemplateStatus,
   parseTemplateTheme,
+  parseTemplateVersion,
 } from '../domain/memory-template.policy';
 import {
   toMemoryTemplateItem,
@@ -54,6 +56,7 @@ import {
 export const MEMORY_TEMPLATE_ERROR_CODES = {
   notFound: 'MEMORY_TEMPLATE_NOT_FOUND',
   codeExists: 'MEMORY_TEMPLATE_CODE_EXISTS',
+  kitIdExists: 'MEMORY_TEMPLATE_KIT_ID_EXISTS',
   stale: 'MEMORY_TEMPLATE_STALE',
   invalid: 'MEMORY_TEMPLATE_INVALID',
   assetNotUploaded: 'MEMORY_TEMPLATE_ASSET_NOT_UPLOADED',
@@ -145,6 +148,11 @@ export class MemoryTemplateAdminUseCases {
         request.backgroundAssetKey,
         'backgroundAssetKey',
       ),
+      kitTemplateId: parseKitTemplateId(request.kitTemplateId),
+      templateVersion:
+        request.templateVersion === undefined
+          ? 1
+          : parseTemplateVersion(request.templateVersion),
     }));
     await this.requireUploadedImages([
       input.previewAssetKey,
@@ -154,6 +162,9 @@ export class MemoryTemplateAdminUseCases {
     const outcome = await this.templates.create({ ...input, actorUserId });
     if (outcome.kind === 'code_exists') {
       throw new ConflictException(MEMORY_TEMPLATE_ERROR_CODES.codeExists);
+    }
+    if (outcome.kind === 'kit_id_exists') {
+      throw new ConflictException(MEMORY_TEMPLATE_ERROR_CODES.kitIdExists);
     }
     return toMemoryTemplateItem(outcome.template, 0, this.storage);
   }
@@ -176,6 +187,13 @@ export class MemoryTemplateAdminUseCases {
     if (!current) {
       throw new NotFoundException(MEMORY_TEMPLATE_ERROR_CODES.notFound);
     }
+    // MK-06: a template version only goes up; cards keep the version they pinned.
+    if (
+      patch.templateVersion !== undefined &&
+      patch.templateVersion < current.templateVersion
+    ) {
+      throw new BadRequestException(MEMORY_TEMPLATE_ERROR_CODES.invalid);
+    }
     await this.requireUploadedImages([
       patch.previewAssetKey !== current.previewAssetKey
         ? patch.previewAssetKey
@@ -196,6 +214,9 @@ export class MemoryTemplateAdminUseCases {
     }
     if (outcome.kind === 'stale') {
       throw new ConflictException(MEMORY_TEMPLATE_ERROR_CODES.stale);
+    }
+    if (outcome.kind === 'kit_id_exists') {
+      throw new ConflictException(MEMORY_TEMPLATE_ERROR_CODES.kitIdExists);
     }
     const usageCount = await this.templates.countUsage(id);
     return toMemoryTemplateItem(outcome.template, usageCount, this.storage);
@@ -278,6 +299,12 @@ export class MemoryTemplateAdminUseCases {
         : {}),
       ...clearable(request.previewAssetKey, 'previewAssetKey'),
       ...clearable(request.backgroundAssetKey, 'backgroundAssetKey'),
+      ...(request.kitTemplateId !== undefined
+        ? { kitTemplateId: parseKitTemplateId(request.kitTemplateId) ?? null }
+        : {}),
+      ...(request.templateVersion !== undefined
+        ? { templateVersion: parseTemplateVersion(request.templateVersion) }
+        : {}),
     };
   }
 
