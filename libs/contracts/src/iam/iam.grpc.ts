@@ -248,6 +248,12 @@ export const GUEST_ORDER_SYNC_ERROR = {
   NOT_PENDING: 'GUEST_ORDER_SYNC_NOT_PENDING',
 } as const;
 
+/**
+ * A signed-in customer account without a primary customer identity (and no pending guest
+ * order sync) called a customer-identity route: sign in again so IAM provisions one.
+ */
+export const CUSTOMER_IDENTITY_REQUIRED = 'CUSTOMER_IDENTITY_REQUIRED';
+
 export interface GetMyGuestOrderSyncRequest {
   accessCredential: string;
 }
