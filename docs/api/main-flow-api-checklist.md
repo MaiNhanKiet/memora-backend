@@ -873,6 +873,19 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Thông báo giữ 180 ngày (khoá `NOTIFICATION_RETENTION_DAYS`, 30–730).
 - **Cần làm trên server:** migration Experience `20261210160000_platform_notification_inbox` (sau `20261210140000`), `QUEUE_REDIS_*` trong `gateway.env`.
 
+### Thay đổi hợp đồng ngày 10/12 (tối) · Bản rà FE `BE_HANDOFF_OPEN_2026-12-10` (trên `dev`, chưa release, kế hoạch `docs/plans/active/fe-review-open-1210.md`)
+
+- **01 `POST /orders`**: `expectedTotal` **bắt buộc cho mọi đơn** (= `finalTotal` của validate-checkout); lệch → 409 `PRICE_CHANGED:<total>`, không ghi gì.
+- **02 `POST /cart/claim-guest`**: chuyển giỏ hiện có; gọi lặp cùng user trả kết quả đã lưu; user khác → 409 `CART_ALREADY_CLAIMED`; ghi draft giỏ guest đang chuyển → 409 `CART_CLAIM_IN_PROGRESS`, giỏ đã chuyển → 409 `CART_ALREADY_CLAIMED`.
+- **03** huỷ trước Lock lưu `refundDestinationPaymentId`.
+- **04** D-1: link `/orders/{orderId}/delivery?notice={noticeId}` trong email/hộp thư/push; `GET` lịch giao thêm `windowNoticeId`; `window-response` bắt buộc `expectedNoticeId` (409 `WINDOW_NOTICE_CHANGED:<id|NONE>`), response thêm `windowNoticeId`, `deliveryUnscheduled`, `declinesRemaining`, `homeDeliveryClosed`.
+- **04b** `NOT_AVAILABLE` trước 20:00 D-1: tự gỡ khỏi chuyến (lịch `CANCELLED_BY_CUSTOMER`), không phí, không tính lượt thất bại, email `DELIVERY_DECLINED_REBOOK`; lần 2 → đóng giao nhà, chuyển nhận tại Store (đường B10, email `DELIVERY_DECLINE_PICKUP_READY`); đặt giao nhà sau đó → 409 `DELIVERY_DECLINE_LIMIT_REACHED`. **Phát hành chuyến chỉ sau 20:00 D-1** → trước đó 409 `TRIP_PUBLISH_BEFORE_RESPONSE_DEADLINE:<hạn>`.
+- **05** unschedule thêm `expectedAppointmentId` (409 `APPOINTMENT_CHANGED:<id>`); **06** `GET /admin/fulfillment/deliveries` thêm `appointmentId`, `failureReason`, `attemptCounted`, `faultReviewed`, `requiresMemoraFaultConfirmation`.
+- **07** mới `GET /admin/orders/{orderId}/pickup-exceptions?status=OPEN|ALL` (`PICKUP_HANDOVER`).
+- **08** `GET /admin/production/attempts/{attemptId}/qc` đọc đúng QC và bằng chứng khắc của claim, thêm `claimId`.
+- **09** `POST /admin/catalog/templates/{templateId}/glb` thêm `expectedPendingRevision` (bắt buộc khi có bản chờ; 409 `GLB_PENDING_CHANGED:<rev|NONE>`).
+- **Cần làm trên server:** migration Commerce `20261210100000_cart_guest_claim_markers`, Operations `20261210180000_delivery_customer_decline`; deploy Experience cùng hoặc trước Operations.
+
 ### Thay đổi hợp đồng ngày 10/12 · Ngày hoàn tất dự kiến của claim (mốc SLA COMPLETION, trên `dev`, chưa release)
 
 - AFTER-008 `POST /admin/claims/{claimId}/decisions`: thêm `targetCompletionAt` (ISO-8601 có múi giờ, sau hiện tại, tối đa 365 ngày). **Bắt buộc** với `APPROVE_WARRANTY`, `APPROVE_PLAN_MAINTENANCE`, `APPROVE_PAID_MAINTENANCE`, `APPROVE_REWORK`, `APPROVE_REMAKE`; gửi kèm quyết định khác thì 400. Lỗi: 400 `CLAIM_TARGET_COMPLETION_REQUIRED`, `CLAIM_TARGET_COMPLETION_INVALID`.
