@@ -46,9 +46,9 @@ const SECRET_VALUE =
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * One IAM security event. Since plan platform-audit B4 it is no longer written to
- * `iam.security_audit_events`: it goes to the shared `platform.audit_logs` through the
- * `platform-audit` queue, after the change it describes is committed.
+ * One IAM security event. Since plan platform-audit B4 it goes to the shared
+ * `platform.audit_logs` through the `platform-audit` queue, after the change it describes is
+ * committed (the legacy `iam.security_audit_events` table was dropped on 2026-12-11).
  */
 export interface SecurityAuditEvent {
   /** UUID chosen by IAM: the platform auditId (a resend never duplicates the row). */

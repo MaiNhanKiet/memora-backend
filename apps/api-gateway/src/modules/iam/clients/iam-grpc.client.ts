@@ -68,8 +68,6 @@ import type {
   ListRolesResponse,
   ListUserRolesRequest,
   ListUserRolesResponse,
-  ListUserSecurityAuditEventsRequest,
-  ListUserSecurityAuditEventsResponse,
   ListUsersRequest,
   ListUsersResponse,
   LoginRequest,
@@ -285,10 +283,6 @@ interface IamServiceClient {
     request: RevokeRolePermissionRequest,
     metadata?: Metadata,
   ): Observable<RolePermissionGrantResponse>;
-  listUserSecurityAuditEvents(
-    request: ListUserSecurityAuditEventsRequest,
-    metadata?: Metadata,
-  ): Observable<ListUserSecurityAuditEventsResponse>;
   validateAccessToken(
     request: { accessCredential: string },
     metadata?: Metadata,
@@ -732,14 +726,6 @@ export class IamGrpcClient implements OnModuleInit {
   ): Promise<RolePermissionGrantResponse> {
     return this.unary((metadata) =>
       this.iamService.revokeRolePermission(request, metadata),
-    );
-  }
-
-  listUserSecurityAuditEvents(
-    request: ListUserSecurityAuditEventsRequest,
-  ): Promise<ListUserSecurityAuditEventsResponse> {
-    return this.unary((metadata) =>
-      this.iamService.listUserSecurityAuditEvents(request, metadata),
     );
   }
 

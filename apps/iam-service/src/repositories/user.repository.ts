@@ -175,7 +175,6 @@ export class UserRepository {
 
   async deleteWithAssignments(id: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      await tx.securityAuditEvent.deleteMany({ where: { userId: id } });
       await tx.userRole.deleteMany({ where: { userId: id } });
       await tx.user.delete({ where: { id } });
     });

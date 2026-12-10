@@ -10,8 +10,6 @@ import type {
   GrantRolePermissionRequest,
   ListRolePermissionsRequest,
   ListRolePermissionsResponse,
-  ListUserSecurityAuditEventsRequest,
-  ListUserSecurityAuditEventsResponse,
   RevokeRolePermissionRequest,
   RolePermissionGrantResponse,
   ListRolesRequest,
@@ -30,7 +28,6 @@ import type {
   UpdateUserStatusResponse,
 } from '@app/contracts';
 import { CatalogAdminService } from '../../application/admin/catalog-admin.service';
-import { SecurityAuditAdminService } from '../../application/admin/security-audit-admin.service';
 import { UserAdminService } from '../../application/admin/user-admin.service';
 import { UserRoleAdminService } from '../../application/admin/user-role-admin.service';
 import {
@@ -49,7 +46,6 @@ export class IamAdminGrpcController {
     private readonly users: UserAdminService,
     private readonly userRoles: UserRoleAdminService,
     private readonly catalog: CatalogAdminService,
-    private readonly securityAudit: SecurityAuditAdminService,
   ) {}
 
   @GrpcMethod('IamService', 'ListUsers')
@@ -177,17 +173,6 @@ export class IamAdminGrpcController {
       roleCode: requireRoleCode(request.roleCode),
       permissionCode: requirePermissionCode(request.permissionCode),
       revokedByUserId: requireUserId(request.revokedByUserId),
-    });
-  }
-
-  @GrpcMethod('IamService', 'ListUserSecurityAuditEvents')
-  listUserSecurityAuditEvents(
-    request: ListUserSecurityAuditEventsRequest,
-  ): Promise<ListUserSecurityAuditEventsResponse> {
-    return this.securityAudit.listUserEvents({
-      userId: requireUserId(request.userId),
-      page: request.pagination?.page,
-      limit: request.pagination?.limit,
     });
   }
 }
