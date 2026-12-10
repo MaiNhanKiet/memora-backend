@@ -30,6 +30,8 @@ export interface PlacementRecord {
   readonly constraintsHash: string;
   readonly placementHash: string;
   readonly updatedAt: Date;
+  /** Ring wavecode renders ("Try", PERSO-016) of this ring item version; limit 20. */
+  readonly ringWavecodeRenders: number;
   /** AR scannability (A4): TOT | DAT | YEU | KHONG_QUET_DUOC | PENDING; unset = never checked. */
   readonly arVerdict?: string;
   readonly arArtworkSha256?: string;
@@ -55,8 +57,11 @@ export type PlacementWrite = Omit<
   | 'arArtworkSha256'
   | 'arCheckerVersion'
   | 'arCheckedAt'
+  | 'ringWavecodeRenders'
 > & {
   readonly customerIdentityId: string;
+  /** True when this save rendered a new ring wavecode: adds one to the render count. */
+  readonly countsRingRender?: boolean;
 };
 
 /** One CUSTOMER_APPROVAL design review: the "review" a Manager decides on (PERSO-020..022). */
