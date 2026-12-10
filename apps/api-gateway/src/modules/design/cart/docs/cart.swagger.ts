@@ -62,7 +62,7 @@ export function ApiAddCartItemDocs() {
     ApiResponse({
       status: 409,
       description:
-        'Certified gemstone unavailable or missing an active price. Guest cart: CART_CLAIM_IN_PROGRESS when the guest session is being moved by POST /cart/claim-guest (retry after it finishes); CART_ALREADY_CLAIMED when the guest cart was already moved to an account (sign in and use the account cart).',
+        'Certified gemstone unavailable or missing an active price. Guest cart: CART_CLAIM_IN_PROGRESS when the guest session is being moved by POST /cart/claim-guest (retry after it finishes); CART_ALREADY_CLAIMED when the guest cart was already moved to an account (sign in and use the account cart). GUEST_ORDER_SYNC_REQUIRED when the signed-in customer must first sync earlier guest orders (POST /identities/me/guest-orders/sync).',
     }),
     ApiResponse({ status: 422, description: 'Target size out of bounds' }),
   );
@@ -153,6 +153,11 @@ export function ApiValidateCheckoutDocs() {
     }),
     ApiResponse({ status: 400, description: 'Invalid draft selection' }),
     ApiResponse({ status: 401, description: 'Missing actor identity' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'GUEST_ORDER_SYNC_REQUIRED when the signed-in customer must first sync earlier guest orders (POST /identities/me/guest-orders/sync).',
+    }),
   );
 }
 
@@ -207,7 +212,8 @@ export function ApiClaimGuestCartDocs() {
     ApiResponse({
       status: 409,
       description:
-        'CART_ALREADY_CLAIMED when another user already claimed this guest session',
+        'CART_ALREADY_CLAIMED when another user already claimed this guest session.' +
+        ' GUEST_ORDER_SYNC_REQUIRED when the signed-in customer must first sync earlier guest orders (POST /identities/me/guest-orders/sync).',
     }),
   );
 }

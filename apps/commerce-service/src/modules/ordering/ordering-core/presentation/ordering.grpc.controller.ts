@@ -93,6 +93,7 @@ import type {
   ListOrderPaymentsResponse,
   ListOrderQuotesRequest,
   ListOrderQuotesResponse,
+  ListGuestIdentityOrdersRequest,
   ListOrdersRequest,
   ListOrdersResponse,
   ListRingItemVersionsRequest,
@@ -147,6 +148,7 @@ import {
   GetOrderPersonalizationContextUseCase,
   GetOrderTimelineUseCase,
   ListAdminOrdersUseCase,
+  ListGuestIdentityOrdersUseCase,
   ListOrdersUseCase,
 } from '../application/order-query.use-cases';
 import {
@@ -193,6 +195,7 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly orderHandover: OrderHandoverUseCases,
     private readonly createOrderUseCase: CreateOrderUseCase,
     private readonly listOrdersUseCase: ListOrdersUseCase,
+    private readonly listGuestIdentityOrdersUseCase: ListGuestIdentityOrdersUseCase,
     private readonly getOrderByIdUseCase: GetOrderByIdUseCase,
     private readonly getOrderTimelineUseCase: GetOrderTimelineUseCase,
     private readonly getRingItemDetailsUseCase: GetRingItemDetailsUseCase,
@@ -300,6 +303,13 @@ export class OrderingGrpcController implements OrderingServiceHandler {
   @GrpcMethod('OrderingService', 'ListOrders')
   listOrders(request: ListOrdersRequest): Promise<ListOrdersResponse> {
     return this.listOrdersUseCase.execute(request);
+  }
+
+  @GrpcMethod('OrderingService', 'ListGuestIdentityOrders')
+  listGuestIdentityOrders(
+    request: ListGuestIdentityOrdersRequest,
+  ): Promise<ListOrdersResponse> {
+    return this.listGuestIdentityOrdersUseCase.execute(request);
   }
 
   @GrpcMethod('OrderingService', 'GetOrderById')

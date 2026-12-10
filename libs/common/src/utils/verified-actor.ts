@@ -87,6 +87,14 @@ export function requireUserActor(actor: ParsedVerifiedActor): UserActor {
 }
 
 /**
+ * Message của lỗi 400 khi user đã đăng nhập chưa có customer identity. Gateway đổi lỗi
+ * này thành 409 `GUEST_ORDER_SYNC_REQUIRED` khi tài khoản đang chờ đồng bộ đơn guest
+ * (plan `iam-guest-order-sync`), nên giữ nguyên chuỗi này.
+ */
+export const CUSTOMER_IDENTITY_REQUIRED_MESSAGE =
+  'Actor customer identity id is required';
+
+/**
  * RPC chỉ cho khách hàng đã đăng nhập và có customer identity
  * (resource thuộc customer identity, cần login: FP/SW, Personalization).
  */
@@ -95,7 +103,7 @@ export function requireCustomerActor(
 ): UserActor & { readonly customerIdentityId: string } {
   const user = requireUserActor(actor);
   if (user.customerIdentityId === undefined) {
-    throw new BadRequestException('Actor customer identity id is required');
+    throw new BadRequestException(CUSTOMER_IDENTITY_REQUIRED_MESSAGE);
   }
   return {
     kind: 'USER',
