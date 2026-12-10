@@ -33,7 +33,11 @@ export class TemplateResponseDto {
   @ApiProperty({ example: 'WOMEN' })
   gender!: string;
 
-  @ApiProperty({ example: 'INNER_FLAT' })
+  @ApiProperty({
+    example: 'PLANE',
+    description:
+      'Engraving surface of the applied GLB (engraving spec read from ENGRAVE_SURFACE): PLANE, CYLINDER or UNROLLED_ARC; NONE when the template has no engraving surface.',
+  })
   engraveSurfaceType!: string;
 
   @ApiProperty({ example: 'models/templates/rt-classic-01/v1.glb' })
@@ -316,7 +320,12 @@ export class AnchorNodeDto {
   @ApiProperty({ example: 'CENTER_STONE', required: false })
   slotType?: string;
 
-  @ApiProperty({ example: 'INNER_FLAT', required: false })
+  @ApiProperty({
+    example: 'PLANE',
+    required: false,
+    description:
+      'Engraving anchor only: PLANE, CYLINDER or UNROLLED_ARC, from the engraving spec recorded with the GLB.',
+  })
   surfaceType?: string;
 }
 

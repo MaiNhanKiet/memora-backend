@@ -105,6 +105,30 @@ export function buildEngravingSpec(
   };
 }
 
+/**
+ * The engraving surface node of a template's GLB, from `engrave_spec_json` (read from the GLB's
+ * ENGRAVE_SURFACE extras when the model was registered). Undefined when the template has no
+ * engraving surface in its spec: a band described only by theta / v limits has no GLB node.
+ */
+export function engravingAnchorOf(
+  engraveSpecJson: unknown,
+): { nodeName: string; surfaceType: EngravingSurfaceType } | undefined {
+  if (
+    !isRecord(engraveSpecJson) ||
+    !isRecord(engraveSpecJson.engrave_surface)
+  ) {
+    return undefined;
+  }
+  const surface = engraveSpecJson.engrave_surface;
+  return {
+    nodeName:
+      typeof surface.node === 'string' && surface.node !== ''
+        ? surface.node
+        : 'ENGRAVE_SURFACE',
+    surfaceType: surfaceTypeOf(surface),
+  };
+}
+
 function surfaceTypeOf(surface: Record<string, unknown>): EngravingSurfaceType {
   const explicit =
     typeof surface.surface_type === 'string'
