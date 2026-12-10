@@ -31,6 +31,7 @@ describe('template lifecycle and variant status use cases', () => {
     findTemplateById: jest.fn(),
     updateTemplate: jest.fn(),
     countSellableVariantsForTemplate: jest.fn(),
+    findRequiredGroupsWithoutStones: jest.fn(),
     findTemplateVariantById: jest.fn(),
     updateVariant: jest.fn(),
     findResizePolicies: jest.fn(),
@@ -44,6 +45,7 @@ describe('template lifecycle and variant status use cases', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     repository.countSellableVariantsForTemplate.mockResolvedValue(1);
+    repository.findRequiredGroupsWithoutStones.mockResolvedValue([]);
     probe.isReachable.mockResolvedValue(true);
     repository.updateTemplate.mockImplementation(
       (_id: string, data: { status: string }) => template(data.status),
@@ -108,6 +110,32 @@ describe('template lifecycle and variant status use cases', () => {
       await expect(resume().execute({ templateId })).rejects.toThrow(
         new ConflictException('TEMPLATE_NOT_PAUSED'),
       );
+    });
+  });
+
+  it('PS-01/02: publish and resume refuse a required group without stones', async () => {
+    repository.findRequiredGroupsWithoutStones.mockResolvedValue([
+      'MAIN',
+      'SIDE',
+    ]);
+    repository.findTemplateById.mockResolvedValue(template('DRAFT'));
+    const publish = new PublishTemplateUseCase(repo, readCache, assetProbe);
+    await expect(publish.execute({ templateId })).rejects.toThrow(
+      new ConflictException('TEMPLATE_GEMSTONES_REQUIRED:MAIN,SIDE'),
+    );
+    repository.findTemplateById.mockResolvedValue(template('PAUSED'));
+    const resume = new ResumeTemplateUseCase(repo, readCache, assetProbe);
+    await expect(resume.execute({ templateId })).rejects.toThrow(
+      new ConflictException('TEMPLATE_GEMSTONES_REQUIRED:MAIN,SIDE'),
+    );
+    expect(repository.updateTemplate).not.toHaveBeenCalled();
+  });
+
+  it('PS-03: publishes when no required group lacks stones', async () => {
+    repository.findTemplateById.mockResolvedValue(template('DRAFT'));
+    const publish = new PublishTemplateUseCase(repo, readCache, assetProbe);
+    await expect(publish.execute({ templateId })).resolves.toMatchObject({
+      status: 'ACTIVE',
     });
   });
 

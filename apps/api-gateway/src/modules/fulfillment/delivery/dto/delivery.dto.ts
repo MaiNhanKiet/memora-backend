@@ -372,7 +372,7 @@ export class OwnDeliveryStopDto {
 
   @ApiProperty({
     description:
-      'True once the trip is CLOSED: recipient name and phone, the detailed address and the actual recipient name are hidden. No coordinates are ever returned to the shipper.',
+      'True once the trip is CLOSED: recipient name and phone, the detailed address, the actual recipient name and the pinned location are hidden.',
   })
   piiHidden!: boolean;
 

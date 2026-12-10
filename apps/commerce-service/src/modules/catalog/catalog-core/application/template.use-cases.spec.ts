@@ -39,6 +39,7 @@ describe('Template UseCases', () => {
     createTemplate: jest.fn(),
     updateTemplate: jest.fn(),
     countSellableVariantsForTemplate: jest.fn(),
+    findRequiredGroupsWithoutStones: jest.fn().mockResolvedValue([]),
   };
 
   const probe = { isReachable: jest.fn() };
