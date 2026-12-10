@@ -118,6 +118,8 @@ export interface RingTemplateRecord {
   /** Bumped on each applied GLB; 1 when absent. */
   readonly mappingVersion?: number;
   readonly pendingGlb?: PendingGlbRecord;
+  /** `engrave_spec_json` recorded from the applied GLB (ENGRAVE_SURFACE extras); null when none. */
+  readonly engraveSpecJson?: unknown;
 }
 
 export interface MaterialRecord {

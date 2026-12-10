@@ -30,6 +30,7 @@ import {
   toVariantResponse,
 } from './catalog.mapper';
 import { CATALOG_STOCK, type CatalogStock } from './catalog-stock.port';
+import { engravingAnchorOf } from './engraving-spec';
 import {
   CATALOG_READ_CACHE,
   type CatalogReadCache,
@@ -295,16 +296,22 @@ export class GetTemplate3DAssetsUseCase {
       request.templateId,
     );
 
-    const rawSlots = await this.repository.findGemstoneSlotsByTemplateId(
-      request.templateId,
-    );
+    const [rawSlots, engravingRow] = await Promise.all([
+      this.repository.findGemstoneSlotsByTemplateId(request.templateId),
+      this.repository.findTemplateForEngraving({
+        ringTemplateId: request.templateId,
+      }),
+    ]);
 
     return {
       templateId: template.id,
       model3dAssetKey: template.glbAssetKey,
       glbUrl: resolveGlbUrl(template.glbAssetKey, this.cdnBaseUrl),
       mappingVersion: formatMappingVersion(template.mappingVersion),
-      anchors: toAnchorNodes(rawSlots),
+      anchors: toAnchorNodes(
+        rawSlots,
+        engravingAnchorOf(engravingRow?.engrave_spec_json),
+      ),
     };
   }
 }

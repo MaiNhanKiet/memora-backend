@@ -19,6 +19,7 @@ import type {
   RingTemplateRecord,
   TemplateVariantRecord,
 } from './catalog.repository';
+import { engravingAnchorOf } from './engraving-spec';
 
 export const CATALOG_CDN_BASE_URL = Symbol('CATALOG_CDN_BASE_URL');
 export const DEFAULT_CATALOG_CDN_BASE_URL = 'https://cdn.memora.style';
@@ -86,7 +87,8 @@ export function toTemplateResponse(
     name: entity.name,
     description: entity.description ?? '',
     gender: 'UNISEX',
-    engraveSurfaceType: 'INNER_FLAT',
+    engraveSurfaceType:
+      engravingAnchorOf(entity.engraveSpecJson)?.surfaceType ?? 'NONE',
     model3dAssetKey: entity.glbAssetKey,
     glbUrl: resolveGlbUrl(entity.glbAssetKey, cdnBaseUrl),
     mappingVersion: formatMappingVersion(entity.mappingVersion),
@@ -180,8 +182,14 @@ export function toGemstoneSlotResponse(
   };
 }
 
+/**
+ * Anchors of the template GLB: one per gemstone slot, plus the engraving surface when the
+ * template's engraving spec names one. The engraving anchor uses the node and surface type
+ * recorded from the GLB, never a fixed name, so it always points at a node that exists.
+ */
 export function toAnchorNodes(
   slots: readonly GemstoneSlotRecord[],
+  engraving?: { nodeName: string; surfaceType: string },
 ): AnchorNode[] {
   const anchors: AnchorNode[] = slots.map((slot) => ({
     nodeName: slot.glbNodeName,
@@ -189,10 +197,12 @@ export function toAnchorNodes(
     slotType: 'CENTER_STONE',
   }));
 
-  anchors.push({
-    nodeName: 'Engrave_Inner_Plane',
-    surfaceType: 'INNER_FLAT',
-  });
+  if (engraving) {
+    anchors.push({
+      nodeName: engraving.nodeName,
+      surfaceType: engraving.surfaceType,
+    });
+  }
 
   return anchors;
 }
