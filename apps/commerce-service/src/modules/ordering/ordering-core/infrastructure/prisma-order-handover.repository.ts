@@ -26,6 +26,7 @@ import {
 import { isFinalPaymentSatisfied } from '../application/ordering-state';
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
+  toFulfillmentModeChange,
   toOrderDetailRecord,
   toPaymentTransactionRecord,
 } from './prisma-ordering.mappers';
@@ -441,6 +442,7 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
         : (order.recipient_email ?? undefined),
       orderNumber: order.order_no,
       invoiceNumber: order.invoice_no ?? undefined,
+      fulfillmentModeChange: toFulfillmentModeChange(order),
       pickupBlocked: Boolean(
         await tx.order_cancellation_requests.findFirst({
           where: {

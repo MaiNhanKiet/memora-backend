@@ -148,6 +148,13 @@ export interface GetOwnDeliveryRequest {
   readonly deliveryId: string;
 }
 
+/** D-PRIV: the coarse location the shipper keeps once customer contact data is hidden. */
+export interface OwnDeliveryArea {
+  readonly city?: string;
+  readonly ward?: string;
+  readonly district?: string;
+}
+
 export interface OwnDeliveryStop {
   readonly deliveryId: string;
   readonly orderId: string;
@@ -156,8 +163,14 @@ export interface OwnDeliveryStop {
   readonly tripId?: string;
   readonly stopSequence?: number;
   readonly window?: DeliveryWindow;
-  readonly recipient: DeliveryRecipient;
-  readonly address: OrderDeliveryAddress;
+  /** D-PRIV: absent once the trip is CLOSED (piiHidden). */
+  readonly recipient?: DeliveryRecipient;
+  /** D-PRIV: absent once the trip is CLOSED (piiHidden). */
+  readonly address?: OrderDeliveryAddress;
+  /** D-PRIV: ward, district and city, always present. */
+  readonly area?: OwnDeliveryArea;
+  /** D-PRIV: recipient name, phone and detailed address are hidden. */
+  readonly piiHidden?: boolean;
 }
 
 export interface OwnDeliveryCustody {
@@ -176,6 +189,10 @@ export interface OwnDeliveryHandoverSession {
   readonly status: string;
   readonly verifiedAt?: string;
   readonly expiresAt: string;
+  /** D-QR: end of the 15-minute window after the QR scan (verifiedAt + 15 minutes). */
+  readonly verificationExpiresAt?: string;
+  /** D-QR, display only: COMPLETE_DELIVERY would pass its QR and trip checks now. */
+  readonly canComplete?: boolean;
 }
 
 export interface OwnDeliveryHandover {
@@ -197,6 +214,54 @@ export interface AppliedDeliveryRequest {
   readonly appliedAt: string;
 }
 
+/** D-S6: the attempt this redelivery replaces (no customer data). */
+export interface OwnDeliveryPreviousAttempt {
+  readonly deliveryId: string;
+  readonly attemptNo: number;
+  readonly status: string;
+  readonly failureReason?: string;
+}
+
+/** D-S6: the delivery appointment the attempt is booked on. */
+export interface OwnDeliveryAppointment {
+  readonly appointmentId: string;
+  /** YYYY-MM-DD */
+  readonly date: string;
+  readonly window?: DeliveryWindow;
+  readonly status: string;
+}
+
+/** D-S6: redelivery fee state, never the amount. */
+export const OWN_DELIVERY_REDELIVERY_FEES = ['FREE', 'PAID', 'UNPAID'] as const;
+export type OwnDeliveryRedeliveryFee =
+  (typeof OWN_DELIVERY_REDELIVERY_FEES)[number];
+
+/** D-S7/S8: the Store received the package back (STORE_RETURN_RECEIVE) on this trip. */
+export interface OwnDeliveryReturnReceipt {
+  readonly receiptId: string;
+  readonly receivedAt: string;
+}
+
+/** D-RING: a ring of the package; never price or engraving content. */
+export interface OwnDeliveryRing {
+  readonly ringItemId: string;
+  readonly itemNo: number;
+  readonly materialName?: string;
+  readonly size?: number;
+}
+
+/** D-B1: KNOWN when Commerce answered, UNKNOWN when it could not be read. */
+export const FULFILLMENT_MODE_CHANGE_STATUSES = ['KNOWN', 'UNKNOWN'] as const;
+export type FulfillmentModeChangeStatus =
+  (typeof FULFILLMENT_MODE_CHANGE_STATUSES)[number];
+
+/** D-B1: same shape as Commerce FulfillmentModeChange. */
+export interface OwnDeliveryFulfillmentModeChange {
+  readonly originalMode: string;
+  readonly changedAt: string;
+  readonly reason: string;
+}
+
 export interface OwnDeliveryDetail {
   readonly delivery: OwnDeliveryStop;
   readonly custody?: OwnDeliveryCustody;
@@ -204,6 +269,15 @@ export interface OwnDeliveryDetail {
   readonly handover?: OwnDeliveryHandover;
   readonly failure?: OwnDeliveryFailure;
   readonly appliedRequests: readonly AppliedDeliveryRequest[];
+  readonly previousAttempt?: OwnDeliveryPreviousAttempt;
+  readonly nextDeliveryId?: string;
+  readonly appointment?: OwnDeliveryAppointment;
+  /** Absent on a first attempt (no redelivery fee applies). */
+  readonly redeliveryFee?: OwnDeliveryRedeliveryFee;
+  readonly returnReceipt?: OwnDeliveryReturnReceipt;
+  readonly rings?: readonly OwnDeliveryRing[];
+  readonly fulfillmentModeChange?: OwnDeliveryFulfillmentModeChange;
+  readonly fulfillmentModeChangeStatus?: FulfillmentModeChangeStatus;
 }
 
 export interface DeliveryServiceHandler {
@@ -1007,6 +1081,22 @@ export interface DeliveryTripStopSummary {
   sessionVerified?: boolean;
   /** GetOwnDeliveryDashboard only: the delivery has a handover record. */
   hasHandoverRecord?: boolean;
+  /** GetOwnDeliveryDashboard only: the Store received the package back on this trip. */
+  returnReceipt?: OwnDeliveryReturnReceipt;
+}
+
+/**
+ * D-S7/S8, GetOwnDeliveryDashboard only: counts over the trip's current (not removed) stops,
+ * the same set CloseDeliveryTrip checks. A stop is delivered when its delivery is DELIVERED
+ * with a handover record, returned when it is RETURNED_TO_STORE with a Store receipt bound to
+ * this trip, and pending otherwise.
+ */
+export interface DeliveryTripReconciliation {
+  deliveredCount: number;
+  returnedReceivedCount: number;
+  pendingCount: number;
+  /** The trip is PUBLISHED or IN_PROGRESS, has stops and none is pending. */
+  closeReady: boolean;
 }
 
 export const REQUEUE_INELIGIBLE_REASONS = [
@@ -1043,6 +1133,10 @@ export interface DeliveryTripSummary {
   closedAt?: string;
   /** ActOnOwnDeliveryTrip only: when the requestId was first applied (a retry keeps it). */
   appliedAt?: string;
+  /** D-OPEN, shipper reads only: a PUBLISHED or IN_PROGRESS trip dated before today (Vietnam). */
+  overdue?: boolean;
+  /** D-S7/S8, GetOwnDeliveryDashboard only. */
+  reconciliation?: DeliveryTripReconciliation;
 }
 
 export interface DeliveryTripIncident {
@@ -1085,6 +1179,53 @@ export interface GetOwnDeliveryDashboardRequest {
   from: string;
   to: string;
   status?: 'ASSIGNED';
+}
+
+/** D-R3: the signed-in shipper's own trips of the last 30 days (Vietnam dates). */
+export interface ListOwnDeliveryHistoryRequest {
+  actor: VerifiedActor;
+  /** YYYY-MM-DD, default today - 30 days; not earlier than that. */
+  from?: string;
+  /** YYYY-MM-DD, default today; not later than today. */
+  to?: string;
+  page: number;
+  limit: number;
+}
+
+export interface OwnDeliveryHistoryStop {
+  deliveryId: string;
+  orderId: string;
+  attemptNo: number;
+  sequence: number;
+  packageCode: string;
+  /** The stop left the trip after it was published (requeue or cancellation). */
+  removed: boolean;
+  removedAt?: string;
+  /** Current delivery status; absent for a removed stop. */
+  status?: string;
+  /** Absent for a removed stop. */
+  failureReason?: string;
+  returnReceipt?: OwnDeliveryReturnReceipt;
+  /** D-PRIV: history never carries recipient name, phone or detailed address. */
+  area: OwnDeliveryArea;
+}
+
+export interface OwnDeliveryHistoryTrip {
+  tripId: string;
+  date: string;
+  status: string;
+  publishedAt?: string;
+  startedAt?: string;
+  closedAt?: string;
+  cancelledAt?: string;
+  stops?: readonly OwnDeliveryHistoryStop[];
+}
+
+export interface ListOwnDeliveryHistoryResponse {
+  trips?: readonly OwnDeliveryHistoryTrip[];
+  total: number;
+  from: string;
+  to: string;
 }
 
 /** Trips (never DRAFT) and own deliveries read in one database snapshot taken at `asOf`. */
@@ -1165,6 +1306,10 @@ export interface DeliveryTripServiceClient {
     request: GetOwnDeliveryDashboardRequest,
     metadata?: Metadata,
   ): Observable<OwnDeliveryDashboard>;
+  listOwnDeliveryHistory(
+    request: ListOwnDeliveryHistoryRequest,
+    metadata?: Metadata,
+  ): Observable<ListOwnDeliveryHistoryResponse>;
   setDraftDeliveryTrip(
     request: SetDraftDeliveryTripRequest,
     metadata?: Metadata,

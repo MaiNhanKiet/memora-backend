@@ -38,6 +38,7 @@ import type {
 import {
   TERMINAL_CLAIM_STATUSES,
   claimOpenKey,
+  estimatedCompletionDate,
   isCancellableClaimStatus,
   isTerminalClaimStatus,
 } from '../domain/claim-policy';
@@ -486,6 +487,10 @@ export class PrismaClaimIntakeRepository implements ClaimIntakeRepository {
         row.status === 'NEED_MORE_INFO' && typeof requiredInfo === 'string'
           ? requiredInfo
           : undefined,
+      estimatedCompletionDate: estimatedCompletionDate(
+        row.status,
+        row.target_completion_at,
+      ),
     };
   }
 

@@ -23,7 +23,11 @@ import {
   type RecordDeliveryCustodyRequest,
   type GetOwnDeliveryDashboardRequest,
   type GetOwnDeliveryRequest,
+  type GetOrderProductionContextResponse,
+  type ListOwnDeliveryHistoryRequest,
+  type ListOwnDeliveryHistoryResponse,
   type OwnDeliveryDetail,
+  type OwnDeliveryFulfillmentModeChange,
   type ListDeliveryTripsRequest,
   type ListDeliveryTripsResponse,
   type OwnDeliveryDashboard,
@@ -54,6 +58,10 @@ import {
   type DeliveryTripRepository,
 } from './delivery-trip.repository';
 import { SystemConfigurationReader } from '../../../shared/system-configurations/system-configuration.reader';
+import {
+  SHIPPER_HISTORY_MAX_LIMIT,
+  shipperHistoryRange,
+} from './shipper-read-rules';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Trip states in which a dispatch exception is accepted. */
@@ -98,6 +106,42 @@ function parseDateRange(
     throw new BadRequestException('Invalid delivery trip date range');
   }
   return { from, to };
+}
+
+/**
+ * Ring descriptions of a package from the Commerce production context (items ordered by item
+ * number, so the position is the number). Without a context only the ids stay, numbered by
+ * position. Never price or engraving content.
+ */
+function describeRings(
+  ringItemIds: readonly string[],
+  context: GetOrderProductionContextResponse | undefined,
+): DispatchManifestRingItem[] {
+  const described = new Map(
+    (context?.items ?? []).map((item, index) => [
+      item.ringItemId,
+      {
+        itemNo: index + 1,
+        targetSize: item.targetSize,
+        templateName: item.templateName,
+        materialName: item.materialName,
+      },
+    ]),
+  );
+  return ringItemIds
+    .map((ringItemId, index): DispatchManifestRingItem => {
+      const detail = described.get(ringItemId);
+      return {
+        ringItemId,
+        itemNo: detail?.itemNo ?? index + 1,
+        ...(detail?.targetSize !== undefined && {
+          targetSize: detail.targetSize,
+        }),
+        ...(detail?.templateName && { templateName: detail.templateName }),
+        ...(detail?.materialName && { materialName: detail.materialName }),
+      };
+    })
+    .sort((left, right) => left.itemNo - right.itemNo);
 }
 
 @Injectable()
@@ -149,46 +193,14 @@ export class DeliveryTripUseCases {
       tripId: manifest.tripId,
       status: manifest.status,
       date: manifest.date,
-      stops: manifest.stops.map((stop) => {
-        // Production context items are ordered by item number, so the position is the number.
-        const described = new Map(
-          (contexts.get(stop.orderId)?.items ?? []).map((item, index) => [
-            item.ringItemId,
-            {
-              itemNo: index + 1,
-              targetSize: item.targetSize,
-              templateName: item.templateName,
-              materialName: item.materialName,
-            },
-          ]),
-        );
-        const ringItems = stop.ringItemIds
-          .map((ringItemId, index): DispatchManifestRingItem => {
-            const detail = described.get(ringItemId);
-            return {
-              ringItemId,
-              itemNo: detail?.itemNo ?? index + 1,
-              ...(detail?.targetSize !== undefined && {
-                targetSize: detail.targetSize,
-              }),
-              ...(detail?.templateName && {
-                templateName: detail.templateName,
-              }),
-              ...(detail?.materialName && {
-                materialName: detail.materialName,
-              }),
-            };
-          })
-          .sort((left, right) => left.itemNo - right.itemNo);
-        return {
-          deliveryId: stop.deliveryId,
-          sequence: stop.sequence,
-          packageCode: stop.packageCode,
-          sealCode: stop.sealCode,
-          status: stop.status,
-          ringItems,
-        };
-      }),
+      stops: manifest.stops.map((stop) => ({
+        deliveryId: stop.deliveryId,
+        sequence: stop.sequence,
+        packageCode: stop.packageCode,
+        sealCode: stop.sealCode,
+        status: stop.status,
+        ringItems: describeRings(stop.ringItemIds, contexts.get(stop.orderId)),
+      })),
     };
   }
 
@@ -450,19 +462,91 @@ export class DeliveryTripUseCases {
     });
   }
 
-  /** M7 R3: one delivery of the signed-in shipper; 404 when it is not assigned to them. */
+  /**
+   * M7 R3 / Plan C: one delivery of the signed-in shipper; 404 when it is not assigned to them.
+   * D-RING ring descriptions and the D-B1 fulfillment mode change come from Commerce; a
+   * Commerce failure keeps the read: rings keep only their ids and numbers, and the mode change
+   * is reported UNKNOWN.
+   */
   async getOwnDelivery(
     request: GetOwnDeliveryRequest,
     shipperId: string,
   ): Promise<OwnDeliveryDetail> {
     if (!isUUID(request.deliveryId))
       throw new BadRequestException('Invalid delivery ID');
-    const detail = await this.trips.getShipperDelivery(
+    const record = await this.trips.getShipperDelivery(
       request.deliveryId.toLowerCase(),
       shipperId,
     );
-    if (!detail) throw new NotFoundException('Delivery not found');
-    return detail;
+    if (!record) throw new NotFoundException('Delivery not found');
+    const { ringItemIds, ...detail } = record;
+    const orderId = detail.delivery.orderId;
+    const [production, order] = await Promise.allSettled([
+      ringItemIds.length
+        ? this.orders.getProductionContext(orderId)
+        : Promise.resolve(undefined),
+      this.orders.getContext(orderId),
+    ]);
+    const change: OwnDeliveryFulfillmentModeChange | undefined =
+      order.status === 'fulfilled'
+        ? order.value.fulfillmentModeChange
+        : undefined;
+    return {
+      ...detail,
+      rings: describeRings(
+        ringItemIds,
+        production.status === 'fulfilled' ? production.value : undefined,
+      ).map((ring) => ({
+        ringItemId: ring.ringItemId,
+        itemNo: ring.itemNo,
+        ...(ring.materialName && { materialName: ring.materialName }),
+        ...(ring.targetSize !== undefined && { size: ring.targetSize }),
+      })),
+      ...(change && {
+        fulfillmentModeChange: {
+          originalMode: change.originalMode,
+          changedAt: change.changedAt,
+          reason: change.reason,
+        },
+      }),
+      fulfillmentModeChangeStatus:
+        order.status === 'fulfilled' ? 'KNOWN' : 'UNKNOWN',
+    };
+  }
+
+  /**
+   * D-R3: the shipper's own trips of the last 30 days (Vietnam dates), newest first, paginated.
+   * Read only; never customer name, phone or detailed address.
+   */
+  async listOwnHistory(
+    request: ListOwnDeliveryHistoryRequest,
+    shipperId: string,
+  ): Promise<ListOwnDeliveryHistoryResponse> {
+    const range = shipperHistoryRange(
+      request.from || undefined,
+      request.to || undefined,
+      new Date(),
+    );
+    const page = request.page || 1;
+    const limit = request.limit || 20;
+    if (
+      !range ||
+      !Number.isInteger(page) ||
+      page < 1 ||
+      page > 10_000 ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > SHIPPER_HISTORY_MAX_LIMIT
+    )
+      throw new BadRequestException('Invalid delivery history range');
+    const { trips, total } = await this.trips.listShipperHistory({
+      shipperId,
+      from: new Date(range.from),
+      to: new Date(range.to),
+      page,
+      limit,
+    });
+    return { trips, total, from: range.from, to: range.to };
   }
 
   async list(

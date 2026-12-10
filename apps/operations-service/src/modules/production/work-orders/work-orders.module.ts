@@ -16,6 +16,9 @@ import { PrismaClaimWorkOrderRepository } from './infrastructure/prisma-claim-wo
 import { WorkOrderPlanningUseCases } from './application/work-order-planning.use-cases';
 import { WorkOrderExecutionUseCases } from './application/work-order-execution.use-cases';
 import { WorkOrderManagementUseCases } from './application/work-order-management.use-cases';
+import { JewelerWorkReadsUseCases } from './application/jeweler-work-reads.use-cases';
+import { JEWELER_WORK_READS } from './application/jeweler-work-reads.repository';
+import { PrismaJewelerWorkReadsRepository } from './infrastructure/prisma-jeweler-work-reads.repository';
 import { PrismaWorkOrderRepository } from './infrastructure/prisma-work-order.repository';
 import { GrpcCommerceProductionMaterials } from './infrastructure/commerce-production-materials.adapter';
 import { GrpcIamJewelerAuthorization } from './infrastructure/iam-jeweler-authorization.adapter';
@@ -38,7 +41,12 @@ import { ClaimExecutionContextModule } from '../../after-sales/claims/claim-exec
     WorkOrderLaserUseCases,
     WorkOrderExecutionUseCases,
     WorkOrderManagementUseCases,
+    JewelerWorkReadsUseCases,
     ClaimWorkOrderUseCases,
+    {
+      provide: JEWELER_WORK_READS,
+      useClass: PrismaJewelerWorkReadsRepository,
+    },
     {
       provide: CLAIM_WORK_ORDER_REPOSITORY,
       useClass: PrismaClaimWorkOrderRepository,

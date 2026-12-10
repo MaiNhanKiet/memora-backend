@@ -15,6 +15,8 @@ import type {
   PostScrapAllocation,
   ClaimCertifiedStoneDecision,
   ConsumeProductionMaterialsRequest,
+  ListProductionAttemptMaterialsRequest,
+  ProductionAttemptMaterial,
   WriteOffProductionMaterialsRequest,
   WriteOffProductionMaterialsResponse,
   ProductionMaterialAllocation,
@@ -1715,6 +1717,70 @@ export class PrismaInventoryRepository implements InventoryRepository {
     });
 
     return toCertifiedGemstoneRecord(gemstone);
+  }
+
+  async findProductionAttemptMaterials({
+    orderId,
+    ringItemId,
+    attemptId,
+  }: Omit<ListProductionAttemptMaterialsRequest, 'actor'>): Promise<
+    ProductionAttemptMaterial[]
+  > {
+    const [rows, consumed] = await this.prisma.$transaction(
+      [
+        this.prisma.allocations.findMany({
+          where: {
+            production_attempt_id: attemptId,
+            ring_item_id: ringItemId,
+            ring_items: { order_id: orderId },
+          },
+          select: {
+            id: true,
+            quantity: true,
+            status: true,
+            certified_gemstone_id: true,
+            created_at: true,
+            stock_lots: {
+              select: { stock_type: true, gemstone_option_id: true },
+            },
+            certified_gemstones: { select: { gemstone_option_id: true } },
+          },
+          orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+        }),
+        this.prisma.inventory_movements.groupBy({
+          by: ['allocation_id'],
+          where: {
+            production_attempt_id: attemptId,
+            ring_item_id: ringItemId,
+            movement_type: 'CONSUME',
+            allocation_id: { not: null },
+          },
+          orderBy: { allocation_id: 'asc' },
+          _sum: { quantity: true },
+        }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+    const used = new Map(
+      consumed.map((row) => [row.allocation_id, row._sum?.quantity ?? 0]),
+    );
+    return rows.map((row) => {
+      const gemstoneOptionId =
+        row.stock_lots?.gemstone_option_id ??
+        row.certified_gemstones?.gemstone_option_id;
+      return {
+        allocationId: row.id,
+        kind: row.stock_lots?.stock_type ?? 'CERTIFIED_GEMSTONE',
+        quantity: row.quantity,
+        status: row.status,
+        ...(row.certified_gemstone_id && {
+          certifiedGemstoneId: row.certified_gemstone_id,
+        }),
+        ...(gemstoneOptionId && { gemstoneOptionId }),
+        consumedQuantity: used.get(row.id) ?? 0,
+        allocatedAt: row.created_at.toISOString(),
+      };
+    });
   }
 
   async findAllocations(filter: AllocationListFilter): Promise<{

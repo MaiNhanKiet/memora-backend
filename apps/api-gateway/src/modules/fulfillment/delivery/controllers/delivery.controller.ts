@@ -49,12 +49,14 @@ import {
   ApiGetOwnDelivery,
   ApiListAssignedDeliveries,
   ApiListDeliveries,
+  ApiListOwnDeliveryHistory,
 } from '../docs/delivery.swagger';
 import {
   AssignDeliveryDto,
   CreateDeliveryDto,
   ListAssignedDeliveriesQueryDto,
   ListDeliveriesQueryDto,
+  ListOwnDeliveryHistoryQueryDto,
 } from '../dto/delivery.dto';
 
 const VIETNAM_CALENDAR = new Intl.DateTimeFormat('en-CA', {
@@ -304,12 +306,58 @@ export class DeliveryController {
         publishedAt: trip.publishedAt ?? null,
         startedAt: trip.startedAt ?? null,
         closedAt: trip.closedAt ?? null,
+        overdue: trip.overdue === true,
       })),
       asOf: dashboard.asOf,
     };
   }
 
-  // Declared after `deliveries/assigned` so that literal path keeps matching first.
+  // Declared before `deliveries/:deliveryId` so that literal path keeps matching first.
+  @RequirePermissions(PERMISSIONS.DELIVERY_ACCEPT)
+  @Get('fulfillment/deliveries/history')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiListOwnDeliveryHistory()
+  async listOwnHistory(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Query() query: ListOwnDeliveryHistoryQueryDto,
+  ) {
+    const { from, to, page = 1, limit = 20 } = query;
+    const result = await this.client.listOwnHistory({
+      actor: toVerifiedActor(user),
+      from,
+      to,
+      page,
+      limit,
+    });
+    return toPaginatedSuccessResponse({
+      data: (result.trips ?? []).map((trip) => ({
+        tripId: trip.tripId,
+        date: trip.date,
+        status: trip.status,
+        publishedAt: trip.publishedAt ?? null,
+        startedAt: trip.startedAt ?? null,
+        closedAt: trip.closedAt ?? null,
+        cancelledAt: trip.cancelledAt ?? null,
+        stops: (trip.stops ?? []).map((stop) => ({
+          deliveryId: stop.deliveryId,
+          orderId: stop.orderId,
+          attemptNo: stop.attemptNo,
+          sequence: stop.sequence,
+          packageCode: stop.packageCode,
+          removed: stop.removed === true,
+          removedAt: stop.removedAt ?? null,
+          status: stop.status ?? null,
+          failureReason: stop.failureReason ?? null,
+          returnReceipt: stop.returnReceipt ?? null,
+          area: stop.area ?? {},
+        })),
+      })),
+      pagination: { page, limit, total: result.total ?? 0 },
+    });
+  }
+
+  // Declared after `deliveries/assigned` and `deliveries/history` so those literal paths keep
+  // matching first.
   @RequirePermissions(PERMISSIONS.DELIVERY_ACCEPT)
   @Get('fulfillment/deliveries/:deliveryId')
   @Header('Cache-Control', 'private, no-store')
@@ -322,13 +370,35 @@ export class DeliveryController {
       actor: toVerifiedActor(user),
       deliveryId,
     });
+    const session = detail.handoverSession;
     return {
-      delivery: detail.delivery,
+      delivery: {
+        ...detail.delivery,
+        recipient: detail.delivery.recipient ?? null,
+        address: detail.delivery.address ?? null,
+        area: detail.delivery.area ?? {},
+        piiHidden: detail.delivery.piiHidden === true,
+      },
       custody: detail.custody ?? null,
-      handoverSession: detail.handoverSession ?? null,
+      handoverSession: session
+        ? {
+            ...session,
+            verificationExpiresAt: session.verificationExpiresAt ?? null,
+            canComplete: session.canComplete === true,
+          }
+        : null,
       handover: detail.handover ?? null,
       failure: detail.failure ?? null,
       appliedRequests: detail.appliedRequests ?? [],
+      previousAttempt: detail.previousAttempt ?? null,
+      nextDeliveryId: detail.nextDeliveryId ?? null,
+      appointment: detail.appointment ?? null,
+      redeliveryFee: detail.redeliveryFee ?? null,
+      returnReceipt: detail.returnReceipt ?? null,
+      rings: detail.rings ?? [],
+      fulfillmentModeChange: detail.fulfillmentModeChange ?? null,
+      fulfillmentModeChangeStatus:
+        detail.fulfillmentModeChangeStatus ?? 'UNKNOWN',
     };
   }
 }

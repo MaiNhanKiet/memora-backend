@@ -434,6 +434,16 @@ export class OwnClaimDetailsDto {
       'What the Manager asked for, while the status is NEED_MORE_INFO',
   })
   requiredInfo?: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    example: '2026-12-20',
+    description:
+      'Expected completion date (YYYY-MM-DD, Asia/Ho_Chi_Minh) from the target completion the Manager set. Null while no target is set and once the claim is READY_FOR_RETURN, CLOSED, REJECTED or CANCELLED. Not an SLA deadline.',
+  })
+  estimatedCompletionDate!: string | null;
 }
 
 export class ClaimQueueItemDto {
