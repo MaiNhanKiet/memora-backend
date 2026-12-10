@@ -28,6 +28,8 @@ export interface OrderMilestones {
   ): Promise<OrderHandoverTransitionResponse>;
   /** Order, items and fulfillment facts for store pickup, rework and claims. */
   getContext(orderId: string): Promise<GetPickupOrderContextResponse>;
+  /** D-GAP-02: business order numbers by order id (at most 200 per call). */
+  getOrderNumbers(orderIds: readonly string[]): Promise<Map<string, string>>;
   checkDeliveryPaymentCutoff(
     request: CheckDeliveryPaymentCutoffRequest,
   ): Promise<CheckDeliveryPaymentCutoffResponse>;

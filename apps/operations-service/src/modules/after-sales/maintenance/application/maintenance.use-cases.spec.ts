@@ -66,6 +66,7 @@ describe('MaintenanceUseCases', () => {
   };
   const orders: jest.Mocked<OrderMilestones> = {
     getContext: jest.fn(),
+    getOrderNumbers: jest.fn(),
     checkDeliveryPaymentCutoff: jest.fn(),
     switchReturnedDeliveryToPickup: jest.fn(),
     getDeliveryContext: jest.fn(),

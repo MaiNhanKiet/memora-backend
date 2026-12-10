@@ -73,6 +73,8 @@ export interface DeliverySummary {
   readonly faultReviewed?: boolean;
   /** ListDeliveries only (B10): failed with a MEMORA-fault reason the Manager has not reviewed yet. */
   readonly requiresMemoraFaultConfirmation?: boolean;
+  /** D-GAP-02, shipper reads only: business order number from Commerce; absent when unavailable. */
+  readonly orderNo?: string;
 }
 
 export interface DeliveryWindowNotice {
@@ -173,6 +175,10 @@ export interface OwnDeliveryStop {
   readonly piiHidden?: boolean;
   /** SHIP-MAP: the pinned delivery point; absent when piiHidden. */
   readonly location?: GeoPoint;
+  /** D-GAP-01: only while the trip is PUBLISHED. */
+  readonly pickupEligibility?: ShipperEligibility;
+  /** D-GAP-02: business order number; absent when Commerce cannot answer. */
+  readonly orderNo?: string;
 }
 
 export interface OwnDeliveryCustody {
@@ -1089,6 +1095,10 @@ export interface DeliveryTripStopSummary {
   returnReceipt?: OwnDeliveryReturnReceipt;
   /** SHIP-MAP, dashboard only: the pinned delivery point; absent once the trip is CLOSED. */
   location?: GeoPoint;
+  /** D-GAP-01, dashboard only, PUBLISHED trips: may the shipper receive this package (STAFF_RECEIVE). */
+  pickupEligibility?: ShipperEligibility;
+  /** D-GAP-02: business order number from Commerce; absent when Commerce cannot answer. */
+  orderNo?: string;
 }
 
 /**
@@ -1136,6 +1146,8 @@ export interface DeliveryTripSummary {
   incidents?: readonly DeliveryTripIncident[];
   /** SHIP-MAP, dashboard only: open trips; absent when OSRM cannot answer. */
   routeGeometry?: TripRouteGeometry;
+  /** D-GAP-01, dashboard only, PUBLISHED trips: may the shipper start the trip (START_TRIP). */
+  startTripEligibility?: ShipperEligibility;
   publishedAt?: string;
   startedAt?: string;
   closedAt?: string;
@@ -1216,6 +1228,8 @@ export interface OwnDeliveryHistoryStop {
   returnReceipt?: OwnDeliveryReturnReceipt;
   /** D-PRIV: history never carries recipient name, phone or detailed address. */
   area: OwnDeliveryArea;
+  /** D-GAP-02: business order number (not personal data); absent when Commerce cannot answer. */
+  orderNo?: string;
 }
 
 export interface OwnDeliveryHistoryTrip {
@@ -1243,6 +1257,25 @@ export interface OwnDeliveryDashboard {
   asOf: string;
   /** SHIP-MAP: absent when the Store is not configured. */
   store?: ShipperStore;
+}
+
+/** D-GAP-01: why a shipper action is blocked right now (a hint; the write checks again). */
+export const SHIPPER_ELIGIBILITY_REASONS = [
+  'NOT_RELEASED',
+  'DELIVERY_NOT_READY',
+  'ALREADY_RECEIVED',
+  'NOT_TRIP_DATE',
+  'EMPTY_MANIFEST',
+  'PACKAGES_NOT_RECEIVED',
+  'DISPATCH_EXCEPTION_OPEN',
+  'HANDOVER_RECOVERY_OPEN',
+] as const;
+export type ShipperEligibilityReason =
+  (typeof SHIPPER_ELIGIBILITY_REASONS)[number];
+
+export interface ShipperEligibility {
+  state: 'ALLOWED' | 'BLOCKED';
+  reasons: ShipperEligibilityReason[];
 }
 
 /** SHIP-MAP: the single Store shippers start from and return to. */
