@@ -7,6 +7,7 @@ import type {
   IncidentResolutionPreview,
   OwnDeliveryDashboard,
   OwnDeliveryDetail,
+  OwnDeliveryHistoryTrip,
   RecordDeliveryCustodyRequest,
 } from '@app/contracts';
 import type { DeliveryPoint } from '../../appointments/application/delivery-feasibility.port';
@@ -48,6 +49,27 @@ export interface ShipperDashboardQuery {
   readonly shipperId: string;
   /** Same filter as listAssigned: ASSIGNED deliveries only. */
   readonly assignedOnly: boolean;
+}
+
+/**
+ * M7 R3 / Plan C: one delivery as its assigned shipper sees it, before the Commerce facts (ring
+ * descriptions, fulfillment mode change) are added by the use case.
+ */
+export interface ShipperDeliveryRecord extends Omit<
+  OwnDeliveryDetail,
+  'rings' | 'fulfillmentModeChange' | 'fulfillmentModeChangeStatus'
+> {
+  /** Ring items of the order's active design lock, ordered by ring item id. */
+  readonly ringItemIds: readonly string[];
+}
+
+export interface ShipperHistoryQuery {
+  readonly shipperId: string;
+  /** Vietnam dates, inclusive. */
+  readonly from: Date;
+  readonly to: Date;
+  readonly page: number;
+  readonly limit: number;
 }
 
 export interface DeliveryTripRepository {
@@ -93,7 +115,11 @@ export interface DeliveryTripRepository {
   getShipperDelivery(
     deliveryId: string,
     shipperId: string,
-  ): Promise<OwnDeliveryDetail | undefined>;
+  ): Promise<ShipperDeliveryRecord | undefined>;
+  /** D-R3: the shipper's own published trips in the range, newest first, without customer data. */
+  listShipperHistory(
+    input: ShipperHistoryQuery,
+  ): Promise<{ trips: OwnDeliveryHistoryTrip[]; total: number }>;
 }
 
 export interface AutomaticTripPlanInput {

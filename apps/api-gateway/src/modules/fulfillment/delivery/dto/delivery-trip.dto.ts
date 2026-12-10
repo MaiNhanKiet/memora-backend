@@ -117,6 +117,17 @@ export class RequeueEligibilityDto {
   requiresNewDate!: boolean;
 }
 
+export class DeliveryReturnReceiptDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Id of the Store return receipt (STORE_RETURN_RECEIVE)',
+  })
+  receiptId!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  receivedAt!: string;
+}
+
 export class DeliveryTripStopDto {
   @ApiProperty({ format: 'uuid' })
   deliveryId!: string;
@@ -193,6 +204,36 @@ export class DeliveryTripStopDto {
       'The delivery has a handover record; shipper read (GET /fulfillment/deliveries/assigned) only',
   })
   hasHandoverRecord?: boolean;
+
+  @ApiPropertyOptional({
+    type: DeliveryReturnReceiptDto,
+    description:
+      'The Store received this package back (STORE_RETURN_RECEIVE) on this trip; shipper read (GET /fulfillment/deliveries/assigned) only',
+  })
+  returnReceipt?: DeliveryReturnReceiptDto;
+}
+
+export class DeliveryTripReconciliationDto {
+  @ApiProperty({
+    description:
+      'Current stops whose delivery is DELIVERED with a handover record',
+  })
+  deliveredCount!: number;
+
+  @ApiProperty({
+    description:
+      'Current stops whose delivery is RETURNED_TO_STORE with a Store receipt bound to this trip',
+  })
+  returnedReceivedCount!: number;
+
+  @ApiProperty({ description: 'Current stops that are neither' })
+  pendingCount!: number;
+
+  @ApiProperty({
+    description:
+      'The trip is PUBLISHED or IN_PROGRESS, has stops and none is pending: the Store can close it. The shipper never closes a trip.',
+  })
+  closeReady!: boolean;
 }
 
 export class DeliveryPreviewStopDto {
@@ -325,6 +366,19 @@ export class DeliveryTripDto {
       'POST /fulfillment/delivery-trips/{tripId}/actions only: when this requestId was first applied. A retry with the same requestId and data returns the current trip with the original appliedAt.',
   })
   appliedAt?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Shipper reads only: a PUBLISHED or IN_PROGRESS trip dated before today (Vietnam). Listed so the shipper can bring packages back to the Store; START_TRIP still only works on the trip date.',
+  })
+  overdue?: boolean;
+
+  @ApiPropertyOptional({
+    type: DeliveryTripReconciliationDto,
+    description:
+      'Shipper read (GET /fulfillment/deliveries/assigned) only. Counts over the current stops (removed stops excluded), the same rule the Store close applies.',
+  })
+  reconciliation?: DeliveryTripReconciliationDto;
 }
 
 export class DispatchManifestRingItemDto {

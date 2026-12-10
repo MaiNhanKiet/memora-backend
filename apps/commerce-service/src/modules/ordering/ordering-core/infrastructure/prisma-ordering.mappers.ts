@@ -108,7 +108,7 @@ export function toOrderListItemRecord(
 }
 
 /** B1: the recorded switch from home delivery to Store pickup, or undefined when never switched. */
-function toFulfillmentModeChange(
+export function toFulfillmentModeChange(
   o: OrderWithRelationsRow,
 ): FulfillmentModeChange | undefined {
   const reason = DELIVERY_PICKUP_FALLBACK_REASONS.find(

@@ -227,6 +227,8 @@ message GetPickupOrderContextResponse {
   optional string invoice_number = 14;
   optional OrderDeliveryAddress delivery_address = 15;
   optional string recipient_phone = 16;
+  // B1: the recorded switch from home delivery to Store pickup; absent when never switched.
+  optional FulfillmentModeChange fulfillment_mode_change = 17;
 }
 message GetSoldRingEntitlementContextRequest {
   optional string order_id = 1;

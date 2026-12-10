@@ -232,6 +232,10 @@ service DeliveryTripService {
   // D-R1: the signed-in shipper's trips (never DRAFT) and own deliveries read in one database
   // snapshot, so stops and deliveries join by delivery_id (Gateway: DELIVERY_ACCEPT).
   rpc GetOwnDeliveryDashboard (GetOwnDeliveryDashboardRequest) returns (OwnDeliveryDashboard);
+  // D-R3: the signed-in shipper's own trips of the last 30 days (Vietnam dates), paginated,
+  // CLOSED and published-then-cancelled trips included, removed stops flagged. Never customer
+  // name, phone or detailed address (Gateway: DELIVERY_ACCEPT).
+  rpc ListOwnDeliveryHistory (ListOwnDeliveryHistoryRequest) returns (ListOwnDeliveryHistoryResponse);
   rpc SetDraftDeliveryTrip (SetDraftDeliveryTripRequest) returns (DeliveryTripSummary);
   rpc SetDeliveryTripManifest (SetDeliveryTripManifestRequest) returns (DeliveryTripSummary);
 }
@@ -457,6 +461,51 @@ message OwnDeliveryDashboard {
   string as_of = 3;
 }
 
+message ListOwnDeliveryHistoryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // YYYY-MM-DD (Vietnam). Default today - 30 days; never earlier.
+  optional string from = 2;
+  // YYYY-MM-DD (Vietnam). Default today; never later.
+  optional string to = 3;
+  uint32 page = 4;
+  uint32 limit = 5;
+}
+
+message OwnDeliveryHistoryStop {
+  string delivery_id = 1;
+  string order_id = 2;
+  int32 attempt_no = 3;
+  uint32 sequence = 4;
+  string package_code = 5;
+  // The stop left the trip after it was published (requeue or cancellation).
+  bool removed = 6;
+  optional string removed_at = 7;
+  // Current delivery status and failure reason; absent for a removed stop.
+  optional string status = 8;
+  optional string failure_reason = 9;
+  optional OwnDeliveryReturnReceipt return_receipt = 10;
+  OwnDeliveryArea area = 11;
+}
+
+message OwnDeliveryHistoryTrip {
+  string trip_id = 1;
+  string date = 2;
+  string status = 3;
+  optional string published_at = 4;
+  optional string started_at = 5;
+  optional string closed_at = 6;
+  optional string cancelled_at = 7;
+  repeated OwnDeliveryHistoryStop stops = 8;
+}
+
+message ListOwnDeliveryHistoryResponse {
+  repeated OwnDeliveryHistoryTrip trips = 1;
+  uint32 total = 2;
+  // The date range actually read (defaults applied).
+  string from = 3;
+  string to = 4;
+}
+
 message SetDraftDeliveryTripRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string request_id = 2;
@@ -481,6 +530,21 @@ message DeliveryTripSummary {
   optional string closed_at = 12;
   // ActOnOwnDeliveryTrip only: when the request_id was first applied (a retry keeps it).
   optional string applied_at = 13;
+  // D-OPEN, shipper reads only: PUBLISHED or IN_PROGRESS trip dated before today (Vietnam).
+  optional bool overdue = 14;
+  // D-S7/S8, GetOwnDeliveryDashboard only.
+  optional DeliveryTripReconciliation reconciliation = 15;
+}
+
+// Counts over the trip's current (not removed) stops, the set CloseDeliveryTrip checks:
+// delivered = DELIVERED with a handover record; returned = RETURNED_TO_STORE with a Store
+// receipt (STORE_RETURN_RECEIVE) bound to this trip; pending = the rest.
+message DeliveryTripReconciliation {
+  uint32 delivered_count = 1;
+  uint32 returned_received_count = 2;
+  uint32 pending_count = 3;
+  // PUBLISHED or IN_PROGRESS, at least one stop, none pending.
+  bool close_ready = 4;
 }
 
 message DeliveryTripIncident {
@@ -550,6 +614,8 @@ message DeliveryTripStopSummary {
   optional bool scanned = 15;
   optional bool session_verified = 16;
   optional bool has_handover_record = 17;
+  // GetOwnDeliveryDashboard only (D-S7/S8): the Store received the package back on this trip.
+  optional OwnDeliveryReturnReceipt return_receipt = 18;
 }
 
 message RequeueEligibility {
@@ -671,8 +737,18 @@ message OwnDeliveryStop {
   optional string trip_id = 5;
   optional uint32 stop_sequence = 6;
   optional DeliveryWindow window = 7;
+  // D-PRIV: absent once the trip is CLOSED (pii_hidden).
   DeliveryRecipient recipient = 8;
   DeliveryAddress address = 9;
+  // D-PRIV: ward, district and city, always present.
+  optional OwnDeliveryArea area = 10;
+  optional bool pii_hidden = 11;
+}
+
+message OwnDeliveryArea {
+  optional string city = 1;
+  optional string ward = 2;
+  optional string district = 3;
 }
 
 message OwnDeliveryCustody {
@@ -691,6 +767,10 @@ message OwnDeliveryHandoverSession {
   string status = 2;
   optional string verified_at = 3;
   string expires_at = 4;
+  // D-QR: verified_at + 15 minutes.
+  optional string verification_expires_at = 5;
+  // D-QR, display only: COMPLETE_DELIVERY would pass its QR and trip checks now.
+  optional bool can_complete = 6;
 }
 
 message OwnDeliveryHandover {
@@ -719,6 +799,52 @@ message OwnDeliveryDetail {
   optional OwnDeliveryHandover handover = 4;
   optional OwnDeliveryFailure failure = 5;
   repeated AppliedDeliveryRequest applied_requests = 6;
+  // D-S6
+  optional OwnDeliveryPreviousAttempt previous_attempt = 7;
+  optional string next_delivery_id = 8;
+  optional OwnDeliveryAppointment appointment = 9;
+  // FREE | PAID | UNPAID; absent on a first attempt. Never the amount.
+  optional string redelivery_fee = 10;
+  // D-S7/S8: the Store receipt of this attempt on its current trip.
+  optional OwnDeliveryReturnReceipt return_receipt = 11;
+  // D-RING: rings of the package; never price or engraving content.
+  repeated OwnDeliveryRing rings = 12;
+  // D-B1: absent when never switched or when unknown; see fulfillment_mode_change_status.
+  optional OwnDeliveryFulfillmentModeChange fulfillment_mode_change = 13;
+  // KNOWN | UNKNOWN (Commerce could not be read).
+  optional string fulfillment_mode_change_status = 14;
+}
+
+message OwnDeliveryPreviousAttempt {
+  string delivery_id = 1;
+  int32 attempt_no = 2;
+  string status = 3;
+  optional string failure_reason = 4;
+}
+
+message OwnDeliveryAppointment {
+  string appointment_id = 1;
+  string date = 2;
+  optional DeliveryWindow window = 3;
+  string status = 4;
+}
+
+message OwnDeliveryReturnReceipt {
+  string receipt_id = 1;
+  string received_at = 2;
+}
+
+message OwnDeliveryRing {
+  string ring_item_id = 1;
+  int32 item_no = 2;
+  optional string material_name = 3;
+  optional double size = 4;
+}
+
+message OwnDeliveryFulfillmentModeChange {
+  string original_mode = 1;
+  string changed_at = 2;
+  string reason = 3;
 }
 
 message GetFullOrderHandoverForRingItemRequest {

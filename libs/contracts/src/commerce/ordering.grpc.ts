@@ -127,6 +127,8 @@ export interface GetPickupOrderContextResponse {
   invoiceNumber?: string;
   deliveryAddress?: OrderDeliveryAddress;
   recipientPhone?: string;
+  /** B1: the recorded switch from home delivery to Store pickup; absent when never switched. */
+  fulfillmentModeChange?: FulfillmentModeChange;
 }
 export interface GetSoldRingEntitlementContextRequest {
   readonly orderId?: string;

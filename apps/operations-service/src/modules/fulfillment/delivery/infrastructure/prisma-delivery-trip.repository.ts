@@ -63,11 +63,17 @@ import type {
   RecordDeliveryCustody,
   SetDraftTripManifest,
   ShipperDashboardQuery,
+  ShipperHistoryQuery,
 } from '../application/delivery-trip.repository';
 import { REQUEST_ID_IN_USE } from '../application/delivery-trip.repository';
+import {
+  isTripOverdue,
+  tripReconciliation,
+} from '../application/shipper-read-rules';
 import { listAssignedDeliveries } from './prisma-delivery.repository';
 import {
   readShipperDelivery,
+  readShipperHistory,
   readStopProgress,
 } from './shipper-delivery-queries';
 
@@ -208,6 +214,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
           input.from,
           input.to,
           input.shipperId,
+          now,
         );
         const deliveryIds = trips.flatMap(({ stops }) =>
           (stops ?? []).map(({ deliveryId }) => deliveryId),
@@ -238,9 +245,8 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
         return {
           asOf: now.toISOString(),
           deliveries,
-          trips: trips.map((trip) => ({
-            ...trip,
-            stops: trip.stops?.map((stop) => {
+          trips: trips.map((trip) => {
+            const stops = trip.stops?.map((stop) => {
               const delivery = byId.get(stop.deliveryId);
               return delivery
                 ? {
@@ -251,8 +257,21 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
                     ...progress.get(`${trip.tripId}:${stop.deliveryId}`),
                   }
                 : stop;
-            }),
-          })),
+            });
+            return {
+              ...trip,
+              stops,
+              // D-S7/S8: the same rule CLOSE applies, over the trip's current stops.
+              reconciliation: tripReconciliation(
+                trip.status,
+                (stops ?? []).map((stop) => ({
+                  deliveryStatus: stop.status,
+                  hasHandoverRecord: stop.hasHandoverRecord === true,
+                  returnReceivedOnTrip: stop.returnReceipt !== undefined,
+                })),
+              ),
+            };
+          }),
         };
       },
       { isolationLevel: 'RepeatableRead' },
@@ -272,6 +291,12 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
     );
   }
 
+  listShipperHistory(input: ShipperHistoryQuery) {
+    return this.prisma.$transaction((tx) => readShipperHistory(tx, input), {
+      isolationLevel: 'RepeatableRead',
+    });
+  }
+
   private async listWith(
     client: Pick<
       Prisma.TransactionClient,
@@ -280,21 +305,28 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
     from: Date,
     to: Date,
     shipperId?: string,
+    now = new Date(),
   ): Promise<DeliveryTripSummary[]> {
     const trips = await client.delivery_trips.findMany({
-      where: {
-        trip_date: { gte: from, lte: to },
-        // Decision Q05: a shipper never sees a DRAFT (or cancelled) trip.
-        ...(shipperId
-          ? {
-              shipper_user_id: shipperId,
-              status: { notIn: ['CANCELLED', 'DRAFT'] },
-            }
-          : {}),
-      },
+      where: shipperId
+        ? {
+            shipper_user_id: shipperId,
+            // Decision Q05: a shipper never sees a DRAFT (or cancelled) trip.
+            status: { notIn: ['CANCELLED', 'DRAFT'] },
+            OR: [
+              { trip_date: { gte: from, lte: to } },
+              // D-OPEN: an earlier trip still holding packages stays listed (read only).
+              {
+                trip_date: { lt: from },
+                status: { in: ['PUBLISHED', 'IN_PROGRESS'] },
+              },
+            ],
+          }
+        : { trip_date: { gte: from, lte: to } },
       orderBy: [{ trip_date: 'asc' }, { id: 'asc' }],
       include: TRIP_INCLUDE,
     });
+    const today = vietnamDay(now);
 
     if (!trips.length) return [];
     const events = await client.fulfillment_events.findMany({
@@ -460,7 +492,14 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
               };
             }),
         );
-        return { ...summary, stops, incidents };
+        return {
+          ...summary,
+          stops,
+          incidents,
+          ...(shipperId && {
+            overdue: isTripOverdue(trip.status, summary.date, today),
+          }),
+        };
       }),
     );
   }
@@ -1818,8 +1857,13 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
             { status: 'DELIVERED', handover_record_id: { not: null } },
             {
               status: 'RETURNED_TO_STORE',
+              // D-S7/S8: only the Store receipt of THIS trip counts; a receipt from an earlier
+              // trip of the same delivery must not make a new trip closable.
               fulfillment_events: {
-                some: { event_type: 'STORE_RETURN_RECEIVE' },
+                some: {
+                  event_type: 'STORE_RETURN_RECEIVE',
+                  payload_json: { path: ['tripId'], equals: trip.id },
+                },
               },
             },
           ],

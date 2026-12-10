@@ -29,6 +29,26 @@ export function isTerminalClaimStatus(status: string): boolean {
   return (TERMINAL_CLAIM_STATUSES as readonly string[]).includes(status);
 }
 
+/**
+ * C-ETA: the customer's expected completion date, the Vietnam calendar date (YYYY-MM-DD) of the
+ * Manager's target completion. Undefined while no target is set and once the work is done
+ * (READY_FOR_RETURN) or the claim ended. Internal SLA deadlines are never used.
+ */
+export function estimatedCompletionDate(
+  status: string,
+  targetCompletionAt: Date | null | undefined,
+): string | undefined {
+  if (
+    !targetCompletionAt ||
+    status === 'READY_FOR_RETURN' ||
+    isTerminalClaimStatus(status)
+  )
+    return undefined;
+  return new Date(targetCompletionAt.getTime() + HCMC_OFFSET)
+    .toISOString()
+    .slice(0, 10);
+}
+
 export function isCancellableClaimStatus(status: string): boolean {
   return (CANCELLABLE_CLAIM_STATUSES as readonly string[]).includes(status);
 }
