@@ -873,7 +873,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Thông báo giữ 180 ngày (khoá `NOTIFICATION_RETENTION_DAYS`, 30–730).
 - **Cần làm trên server:** migration Experience `20261210160000_platform_notification_inbox` (sau `20261210140000`), `QUEUE_REDIS_*` trong `gateway.env`.
 
-### Thay đổi hợp đồng ngày 10/12 (khuya) · Plan C: app thợ, app shipper, ngày dự kiến claim (release `main@3f57c92`, kế hoạch `docs/plans/active/mobile-jeweler-deliverer.md`)
+### Thay đổi hợp đồng ngày 10/12 (khuya) · Plan C: app thợ, app shipper, ngày dự kiến claim (release `main@3f57c92`, kế hoạch `docs/plans/archive/mobile-jeweler-deliverer.md`)
 
 - **Thợ** (quyền `PRODUCTION_STEP_EXECUTE`, chỉ lệnh của chính thợ):
   - Route mới:
@@ -1420,7 +1420,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 
 - Job tự thử lại Lock cho đơn FP/SW chờ Lock sau xác nhận khi thiếu hàng (hiện chỉ có R54).
 - Hạn mức sửa cho nhẫn NONE: Product chưa chốt.
-- Kế hoạch kiểm thử tự động 80 API Commerce (`docs/plans/active/commerce-80-api-automation-test.md`): chưa duyệt.
+- Kế hoạch kiểm thử tự động 80 API Commerce (`docs/plans/archive/commerce-80-api-automation-test.md`): chưa duyệt.
 - Link trong email gửi Manager sai đường dẫn. Áp dụng cho email `UNCLAIMED_MANAGER_REVIEW` và email chuyển cấp SLA. Link ghép `/admin/orders/…` vào domain web khách (`EXPERIENCE_NOTIFICATION_WEB_BASE_URL`), mà route này không có trên web lẫn Portal. Cần trỏ sang route Portal.
 
 **FE/Portal cần cập nhật theo release `main@343bad6` và `main@7054628`** (thay đổi phá vỡ, xem các khối "Thay đổi hợp đồng ngày 09/12"):

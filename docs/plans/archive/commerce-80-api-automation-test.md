@@ -1,7 +1,7 @@
 # Plan: Kế Hoạch Kiểm Thử Tự Động 80 API Commerce Service (Live End-to-End)
 
 > **Mã tài liệu:** `PLAN-COMMERCE-TEST-80`  
-> **Trạng thái:** `PENDING_APPROVAL` (Đang chờ duyệt trước khi thực thi)  
+> **Trạng thái:** `ARCHIVED` (10/12/2026): lỗi thời so với code (thu tiền mặt đã tắt, đường dẫn repo cũ). Lập lại khi tới đợt nghiệm thu (đợt 7).  
 > **Tiêu chuẩn:** Tuân thủ [AGENTS.md](file:///d:/BTFPT\DoAn\Source\memora-backend\AGENTS.md), [00-memora-core.md](file:///d:/BTFPT\DoAn\Source\memora-backend\.agents\rules\00-memora-core.md), [MEMORA_API_MASTER_SPECIFICATION_v1.0_AGENT.md](file:///d:/BTFPT\DoAn\Source\memora-backend\docs\duypq\MEMORA_API_MASTER_SPECIFICATION_v1.0_AGENT.md).  
 > **Nguyên tắc cốt lõi:** **100% Real Live Environment** — Không mock DB, không fake webhook PayOS, bắt buộc giao dịch và xác thực luồng thật với sự hỗ trợ của người dùng (quét mã QR PayOS thật).
 

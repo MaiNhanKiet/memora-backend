@@ -433,6 +433,18 @@ export class ProductionStepDto {
   activeIncidentId?: string;
 
   @ApiPropertyOptional({
+    description:
+      'Assigned (jeweler) detail only: true when a material step completion was started (its stock may already be consumed) but the step is not COMPLETED yet, for example after a lost response. Send POST .../steps/{stepId}/complete again with the same note (pendingCompletionNote); another note or another jeweler gets 409 STEP_COMPLETION_PENDING.',
+  })
+  completionPending?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Note of the pending completion, to resend unchanged. Present only when the signed-in jeweler started it; absent when that completion had no note.',
+  })
+  pendingCompletionNote?: string;
+
+  @ApiPropertyOptional({
     format: 'date-time',
     description:
       'When the step was completed. Assigned (jeweler) detail only; absent while the step is open',
