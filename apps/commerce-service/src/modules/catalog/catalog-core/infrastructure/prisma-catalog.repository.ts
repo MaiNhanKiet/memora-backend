@@ -1027,6 +1027,23 @@ export class PrismaCatalogRepository implements CatalogRepository {
     }));
   }
 
+  async findGemstoneGroup(
+    gemstoneGroupId: string,
+  ): Promise<{ code: string; isRequired: boolean } | undefined> {
+    const row = await this.prisma.gemstone_groups.findUnique({
+      where: { id: gemstoneGroupId },
+      select: { code: true, is_required: true },
+    });
+    return row ? { code: row.code, isRequired: row.is_required } : undefined;
+  }
+
+  countActiveGemstoneOptions(optionIds: readonly string[]): Promise<number> {
+    if (optionIds.length === 0) return Promise.resolve(0);
+    return this.prisma.gemstone_options.count({
+      where: { id: { in: [...optionIds] }, status: 'ACTIVE' },
+    });
+  }
+
   async findGemstoneGroupTemplateId(
     gemstoneGroupId: string,
   ): Promise<string | undefined> {
@@ -1035,6 +1052,38 @@ export class PrismaCatalogRepository implements CatalogRepository {
       select: { ring_template_id: true },
     });
     return row?.ring_template_id;
+  }
+
+  async findRequiredGroupsWithoutStones(templateId: string): Promise<string[]> {
+    const [groups, variants] = await Promise.all([
+      this.prisma.gemstone_groups.findMany({
+        where: { ring_template_id: templateId, is_required: true },
+        select: { id: true, code: true },
+        orderBy: [{ sequence_no: 'asc' }, { code: 'asc' }],
+      }),
+      this.prisma.template_variants.findMany({
+        where: { ring_template_id: templateId, status: 'ACTIVE' },
+        select: { id: true },
+      }),
+    ]);
+    if (groups.length === 0 || variants.length === 0) return [];
+    const allowed = await this.prisma.template_compatibilities.findMany({
+      where: {
+        gemstone_group_id: { in: groups.map(({ id }) => id) },
+        template_variant_id: { in: variants.map(({ id }) => id) },
+        // Only options the customer can actually pick (configuration-options shows ACTIVE ones).
+        gemstone_options: { status: 'ACTIVE' },
+      },
+      select: { gemstone_group_id: true, template_variant_id: true },
+    });
+    const covered = new Set(
+      allowed.map((r) => `${r.gemstone_group_id}:${r.template_variant_id}`),
+    );
+    return groups
+      .filter((group) =>
+        variants.some(({ id }) => !covered.has(`${group.id}:${id}`)),
+      )
+      .map(({ code }) => code);
   }
 
   findGemstoneLayout(templateId: string): Promise<StoredGemstoneGroup[]> {

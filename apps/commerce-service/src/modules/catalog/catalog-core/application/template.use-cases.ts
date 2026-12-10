@@ -59,6 +59,12 @@ async function firstPublishBlocker(
   if (template.galleryImages.filter((image) => image.isPrimary).length !== 1) {
     return 'TEMPLATE_PRIMARY_IMAGE_REQUIRED';
   }
+  // PS-01..03: every required gemstone group needs at least one stone for each ACTIVE variant;
+  // a plain ring or optional groups only pass.
+  const missing = await repository.findRequiredGroupsWithoutStones(template.id);
+  if (missing.length > 0) {
+    return `TEMPLATE_GEMSTONES_REQUIRED:${missing.join(',')}`;
+  }
   return undefined;
 }
 

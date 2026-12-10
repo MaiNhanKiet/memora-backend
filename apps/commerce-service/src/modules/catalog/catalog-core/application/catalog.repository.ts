@@ -419,6 +419,17 @@ export interface CatalogRepository {
   findGemstoneGroupTemplateId(
     gemstoneGroupId: string,
   ): Promise<string | undefined>;
+  /** Code and required flag of a gemstone group (GEMSTONE_GROUP_REQUIRED rule). */
+  findGemstoneGroup(
+    gemstoneGroupId: string,
+  ): Promise<{ code: string; isRequired: boolean } | undefined>;
+  /** How many of the options are ACTIVE (unknown ids count as not ACTIVE). */
+  countActiveGemstoneOptions(optionIds: readonly string[]): Promise<number>;
+  /**
+   * PS-01: codes of the template's required gemstone groups for which some ACTIVE variant has no
+   * ACTIVE gemstone option allowed (the customer could not configure the ring). Empty when fine.
+   */
+  findRequiredGroupsWithoutStones(templateId: string): Promise<string[]>;
   /** CAT-LAYOUT: groups and slots of a template in any status. */
   findGemstoneLayout(templateId: string): Promise<StoredGemstoneGroup[]>;
   /**
