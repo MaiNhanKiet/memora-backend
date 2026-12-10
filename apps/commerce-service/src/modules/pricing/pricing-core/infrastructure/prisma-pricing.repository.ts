@@ -61,8 +61,14 @@ function toPriceVersionRecord(
   };
 }
 
+/**
+ * price_items -> price_versions is introspected as one-to-one (partial unique on ACTIVE), but an
+ * item keeps every DRAFT / REJECTED / SUPERSEDED version too: versions are passed in explicitly,
+ * newest first, so the ACTIVE one is never confused with another version.
+ */
 function toPriceItemRecord(
-  item: price_items & { price_versions?: price_versions | null },
+  item: price_items,
+  versions: readonly price_versions[] = [],
 ): PriceItemRecord {
   return {
     id: item.id,
@@ -75,9 +81,14 @@ function toPriceItemRecord(
     status: item.status,
     createdAt: item.created_at,
     updatedAt: item.updated_at,
-    activePriceVersion: item.price_versions
-      ? toPriceVersionRecord(item.price_versions)
-      : undefined,
+    activePriceVersion: (() => {
+      const active = versions.find((v) => v.status === 'ACTIVE');
+      return active ? toPriceVersionRecord(active) : undefined;
+    })(),
+    pendingPriceVersions: versions
+      .filter((v) => v.status === 'DRAFT')
+      .map((v) => toPriceVersionRecord(v)),
+    latestPriceVersionId: versions[0]?.id,
   };
 }
 
@@ -263,6 +274,8 @@ export class PrismaPricingRepository
   }
 
   async findPriceItems(filter: {
+    templateVariantId?: string;
+    ringTemplateId?: string;
     priceType?: string;
     status?: string;
     limit: number;
@@ -271,6 +284,18 @@ export class PrismaPricingRepository
     const where: Prisma.price_itemsWhereInput = {
       ...(filter.priceType ? { price_type: filter.priceType } : {}),
       ...(filter.status ? { status: filter.status } : {}),
+      ...(filter.templateVariantId
+        ? {
+            price_type: 'RING_BLANK',
+            template_variant_id: filter.templateVariantId,
+          }
+        : {}),
+      ...(filter.ringTemplateId
+        ? {
+            price_type: 'RING_BLANK',
+            template_variants: { ring_template_id: filter.ringTemplateId },
+          }
+        : {}),
     };
 
     const [items, total] = await Promise.all([
@@ -278,21 +303,41 @@ export class PrismaPricingRepository
         where,
         take: filter.limit,
         skip: filter.offset,
-        orderBy: { created_at: 'desc' },
-        include: { price_versions: true },
+        orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
       }),
       this.prisma.price_items.count({ where }),
     ]);
-
-    return { items: items.map((i) => toPriceItemRecord(i)), total };
+    const versions = await this.versionsByItem(items.map(({ id }) => id));
+    return {
+      items: items.map((i) => toPriceItemRecord(i, versions.get(i.id))),
+      total,
+    };
   }
 
   async findPriceItemById(id: string): Promise<PriceItemRecord | undefined> {
-    const row = await this.prisma.price_items.findUnique({
-      where: { id },
-      include: { price_versions: true },
+    const row = await this.prisma.price_items.findUnique({ where: { id } });
+    if (!row) return undefined;
+    const versions = await this.versionsByItem([row.id]);
+    return toPriceItemRecord(row, versions.get(row.id));
+  }
+
+  /** Every version of the items, newest first (version_no, then created_at). */
+  private async versionsByItem(
+    itemIds: readonly string[],
+  ): Promise<Map<string, price_versions[]>> {
+    const byItem = new Map<string, price_versions[]>();
+    if (itemIds.length === 0) return byItem;
+    const rows = await this.prisma.price_versions.findMany({
+      where: { price_item_id: { in: [...itemIds] } },
+      orderBy: [{ version_no: 'desc' }, { created_at: 'desc' }],
     });
-    return row ? toPriceItemRecord(row) : undefined;
+    for (const row of rows) {
+      byItem.set(row.price_item_id, [
+        ...(byItem.get(row.price_item_id) ?? []),
+        row,
+      ]);
+    }
+    return byItem;
   }
 
   async findPriceItemByCode(

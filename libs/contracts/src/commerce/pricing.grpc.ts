@@ -47,6 +47,10 @@ export interface EstimatePriceResponse {
 
 // Admin Price Items
 export interface ListPriceItemsRequest {
+  /** RING_BLANK item of this variant. */
+  templateVariantId?: string;
+  /** RING_BLANK items of every variant of this template. */
+  ringTemplateId?: string;
   priceType?: string;
   status?: string;
   limit?: number;
@@ -65,6 +69,10 @@ export interface PriceItemResponse {
   createdAt: string;
   updatedAt: string;
   activePriceVersion?: PriceVersionResponse;
+  /** DRAFT versions waiting for review, newest first. */
+  pendingPriceVersions?: PriceVersionResponse[];
+  /** Newest version in any status: the latest version a new draft is based on. */
+  latestPriceVersionId?: string;
 }
 
 export interface ListPriceItemsResponse {

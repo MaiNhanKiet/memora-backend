@@ -33,7 +33,7 @@ export function ApiListPriceItemsDocs() {
     ApiOperation({
       summary: '[PRICI-002] List Price Items',
       description:
-        'Requires permission PRICING_MANAGE. Returns paginated price items with active version price info.',
+        'Requires permission PRICING_MANAGE. Returns paginated price items, newest first. Filter with templateVariantId or ringTemplateId (RING_BLANK items only) instead of reading every page. Each item carries activePriceVersion (status ACTIVE), pendingPriceVersions (DRAFT, newest first) and latestPriceVersionId (newest version in any status).',
     }),
     bearer,
     ApiSuccessResponse({
