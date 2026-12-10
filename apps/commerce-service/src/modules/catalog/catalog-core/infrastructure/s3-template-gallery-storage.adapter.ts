@@ -5,7 +5,11 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import {
+  Injectable,
+  ServiceUnavailableException,
+  type OnModuleDestroy,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { commerceConfig } from '@app/config';
 import type {
@@ -16,6 +20,8 @@ import type {
 export const CATALOG_STORAGE_CONFIG = 'commerce.catalogStorage';
 const HEAD_TIMEOUT_MS = 5_000;
 const READ_TIMEOUT_MS = 15_000;
+/** Storage could not answer (timeout, refused, 403/5xx): a retryable 503, not a 500. */
+export const STORAGE_UNREACHABLE = 'STORAGE_UNREACHABLE';
 
 type CatalogStorageConfig = NonNullable<
   ReturnType<typeof commerceConfig>['catalogStorage']
@@ -83,7 +89,7 @@ export class S3TemplateGalleryStorageAdapter
       if (e.name === 'NotFound' || e.$metadata?.httpStatusCode === 404) {
         return undefined;
       }
-      throw error;
+      throw new ServiceUnavailableException(STORAGE_UNREACHABLE);
     }
   }
 
@@ -92,14 +98,18 @@ export class S3TemplateGalleryStorageAdapter
     start: number,
     endInclusive: number,
   ): Promise<Uint8Array> {
-    const object = await this.requireClient().send(
-      new GetObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-        Range: `bytes=${start}-${endInclusive}`,
-      }),
-      { abortSignal: AbortSignal.timeout(READ_TIMEOUT_MS) },
-    );
+    const object = await this.requireClient()
+      .send(
+        new GetObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          Range: `bytes=${start}-${endInclusive}`,
+        }),
+        { abortSignal: AbortSignal.timeout(READ_TIMEOUT_MS) },
+      )
+      .catch(() => {
+        throw new ServiceUnavailableException(STORAGE_UNREACHABLE);
+      });
     if (!object.Body) return new Uint8Array();
     return object.Body.transformToByteArray();
   }

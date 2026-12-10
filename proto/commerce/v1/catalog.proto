@@ -46,6 +46,10 @@ service CatalogService {
   rpc UpdateVariant (UpdateVariantRequest) returns (TemplateVariantResponse);
   rpc CreateGemstoneOption (CreateGemstoneOptionRequest) returns (GemstoneOptionResponse);
   rpc UpdateCompatibilities (UpdateCompatibilitiesRequest) returns (UpdateCompatibilitiesResponse);
+  // CAT-LAYOUT: gemstone groups and slots of a template, any status (admin).
+  rpc GetAdminGemstoneLayout (GetAdminGemstoneLayoutRequest) returns (AdminGemstoneLayoutResponse);
+  // CAT-LAYOUT: replaces the whole layout; ACTIVE templates may only change glb_node_name.
+  rpc ReplaceGemstoneLayout (ReplaceGemstoneLayoutRequest) returns (AdminGemstoneLayoutResponse);
   rpc GetResizePolicies (GetResizePoliciesRequest) returns (ResizePoliciesResponse);
   rpc UpdateResizePolicies (UpdateResizePoliciesRequest) returns (ResizePoliciesResponse);
 }
@@ -547,6 +551,71 @@ message UpdateCompatibilitiesResponse {
   int32 updated_count = 4;
   // Revision of the option set after the update.
   string revision = 5;
+}
+
+message GemstoneLayoutSlot {
+  string id = 1;
+  string code = 2;
+  int32 slot_index = 3;
+  string glb_node_name = 4;
+}
+
+message GemstoneLayoutGroup {
+  string id = 1;
+  string code = 2;
+  optional string name = 3;
+  bool is_required = 4;
+  string selection_mode = 5;
+  int32 sequence_no = 6;
+  repeated GemstoneLayoutSlot slots = 7;
+}
+
+// Allowed options of one (variant, group); revision feeds UpdateCompatibilities.expected_revision.
+message GemstoneLayoutCompatibility {
+  string template_variant_id = 1;
+  string gemstone_group_id = 2;
+  repeated string gemstone_option_ids = 3;
+  string revision = 4;
+}
+
+message AdminGemstoneLayoutResponse {
+  string template_id = 1;
+  string template_status = 2;
+  // Send back as expected_revision on ReplaceGemstoneLayout.
+  string revision = 3;
+  repeated GemstoneLayoutGroup groups = 4;
+  // Every variant of the template (any status) x every group.
+  repeated GemstoneLayoutCompatibility compatibilities = 5;
+}
+
+message GetAdminGemstoneLayoutRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string template_id = 2;
+}
+
+message GemstoneLayoutSlotInput {
+  // Default GEM_SLOT_<GROUP>_<slot_index>.
+  optional string code = 1;
+  // Default: position in the list, from 1.
+  optional int32 slot_index = 2;
+  // Default: the slot code.
+  optional string glb_node_name = 3;
+}
+
+message GemstoneLayoutGroupInput {
+  string code = 1;
+  optional string name = 2;
+  optional bool is_required = 3;
+  // Default: position in the list, from 1.
+  optional int32 sequence_no = 4;
+  repeated GemstoneLayoutSlotInput slots = 5;
+}
+
+message ReplaceGemstoneLayoutRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string template_id = 2;
+  string expected_revision = 3;
+  repeated GemstoneLayoutGroupInput groups = 4;
 }
 
 message GetResizePoliciesRequest {

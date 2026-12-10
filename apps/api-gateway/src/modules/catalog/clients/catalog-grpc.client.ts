@@ -34,6 +34,9 @@ import type {
   MaterialResponse,
   PublishTemplateRequest,
   ReplaceTemplateGalleryRequest,
+  AdminGemstoneLayoutResponse,
+  GetAdminGemstoneLayoutRequest,
+  ReplaceGemstoneLayoutRequest,
   ApplyPendingTemplateGlbRequest,
   CreateTemplateGlbUploadUrlRequest,
   GetPendingTemplateGlbRequest,
@@ -249,6 +252,22 @@ export class CatalogGrpcClient
   ): Promise<TemplateResponse> {
     return this.unary((metadata) =>
       this.catalogService.applyPendingTemplateGlb(request, metadata),
+    );
+  }
+
+  getAdminGemstoneLayout(
+    request: GetAdminGemstoneLayoutRequest,
+  ): Promise<AdminGemstoneLayoutResponse> {
+    return this.unary((metadata) =>
+      this.catalogService.getAdminGemstoneLayout(request, metadata),
+    );
+  }
+
+  replaceGemstoneLayout(
+    request: ReplaceGemstoneLayoutRequest,
+  ): Promise<AdminGemstoneLayoutResponse> {
+    return this.unary((metadata) =>
+      this.catalogService.replaceGemstoneLayout(request, metadata),
     );
   }
 

@@ -156,6 +156,13 @@ export class UpdateCompatibilitiesUseCase {
         `Variant with ID '${request.templateVariantId}' not found`,
       );
     }
+    // The group must belong to the variant's own template (any template status).
+    const groupTemplateId = await this.repository.findGemstoneGroupTemplateId(
+      request.gemstoneGroupId,
+    );
+    if (groupTemplateId !== variant.ringTemplateId) {
+      throw new NotFoundException('GEMSTONE_GROUP_NOT_IN_TEMPLATE');
+    }
 
     const result = await this.repository.updateCompatibilities(
       request.templateVariantId,
