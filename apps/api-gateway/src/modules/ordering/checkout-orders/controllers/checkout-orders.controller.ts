@@ -158,7 +158,10 @@ export class CheckoutOrdersController {
       await this.orderingClient.getOrderById(
         toGetOrderByIdGrpcRequest(actor, orderId),
       );
-    return order;
+    return {
+      ...order,
+      fulfillmentModeChange: order.fulfillmentModeChange ?? null,
+    };
   }
 
   // ---------------------------------------------------------------------------

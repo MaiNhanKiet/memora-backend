@@ -74,7 +74,8 @@ export const ApiCreateBusinessHoliday = () =>
         'Needs CLAIM_DECIDE. The change also moves the due time of milestones the scan has not met yet. ' +
         'The same list closes home delivery on that date (B4): customers can no longer book it. ' +
         'Home deliveries already SCHEDULED on that date are kept (never cancelled automatically); ' +
-        'affectedDeliveryCount and affectedOrderIds list them so the Manager can handle them.',
+        'affectedDeliveryCount and affectedOrderIds list them so the Manager can handle them. ' +
+        'Store pickup is closed on that date too (B7: PICKUP_DATE_NOT_AVAILABLE); pickup appointments already SCHEDULED are kept and listed in affectedPickupCount and affectedPickupOrderIds.',
     },
   );
 

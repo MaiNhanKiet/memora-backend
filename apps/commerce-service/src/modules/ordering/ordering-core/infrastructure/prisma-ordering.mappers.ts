@@ -1,3 +1,7 @@
+import {
+  DELIVERY_PICKUP_FALLBACK_REASONS,
+  type FulfillmentModeChange,
+} from '@app/contracts';
 import { orderCancellationSummary } from './prisma-order-cancellation.repository';
 import type { order_cancellation_requests } from '../../../../../generated/prisma/client';
 import type { Prisma } from '../../../../../generated/prisma/client';
@@ -103,6 +107,22 @@ export function toOrderListItemRecord(
   };
 }
 
+/** B1: the recorded switch from home delivery to Store pickup, or undefined when never switched. */
+function toFulfillmentModeChange(
+  o: OrderWithRelationsRow,
+): FulfillmentModeChange | undefined {
+  const reason = DELIVERY_PICKUP_FALLBACK_REASONS.find(
+    (value) => value === o.fulfillment_mode_change_reason,
+  );
+  if (!o.original_fulfillment_mode || !o.fulfillment_mode_changed_at || !reason)
+    return undefined;
+  return {
+    originalMode: o.original_fulfillment_mode,
+    changedAt: o.fulfillment_mode_changed_at.toISOString(),
+    reason,
+  };
+}
+
 export function toOrderDetailRecord(
   o: OrderWithRelationsRow,
 ): OrderingDetailRecord {
@@ -144,6 +164,7 @@ export function toOrderDetailRecord(
     status: o.status,
     sourcePlanMode: o.source_plan_mode,
     fulfillmentMode: o.fulfillment_mode ?? undefined,
+    fulfillmentModeChange: toFulfillmentModeChange(o),
     ownerCustomerIdentityId: o.owner_customer_identity_id,
     guestEmail: o.guest_email ?? undefined,
     guestPhone: o.guest_phone ?? undefined,

@@ -213,13 +213,19 @@ export class ClaimSlaUseCases {
       throw new ConflictException(ClaimSlaReason.HOLIDAY_EXISTS);
     }
     // B4/B5: the holiday is created even when home deliveries are booked on that date. They are
-    // not cancelled; the response lists them so the Manager can move them.
+    // not cancelled; the response lists them so the Manager can move them. B7: Store-pickup
+    // appointments on that date are listed the same way and kept.
     const affectedOrderIds = await this.deliveries.orderIdsOn(created.date);
+    const affectedPickupOrderIds = await this.deliveries.pickupOrderIdsOn(
+      created.date,
+    );
     return {
       ...toHoliday(created),
       deliveryImpact: {
         affectedDeliveryCount: affectedOrderIds.length,
         affectedOrderIds,
+        affectedPickupCount: affectedPickupOrderIds.length,
+        affectedPickupOrderIds,
       },
     };
   }

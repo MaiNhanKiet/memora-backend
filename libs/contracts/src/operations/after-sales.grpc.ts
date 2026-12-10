@@ -35,7 +35,10 @@ export type GetReturnReceiptForRefundResponse =
       readonly orderId: string;
       readonly ringItemId: string;
       readonly receiptId: string;
+      /** A closed claim consumed a plan use of this ring (it caps the refund). */
       readonly maintenancePlanUsed?: boolean;
+      /** C3: another open claim of this ring holds a plan use; the suggested refund leaves the plan price out. */
+      readonly maintenancePlanReserved?: boolean;
     };
 
 export const PHYSICAL_CLAIM_TYPES = [
@@ -464,6 +467,9 @@ export interface ResumeClaimSlaRequest {
 export interface HolidayDeliveryImpact {
   affectedDeliveryCount: number;
   affectedOrderIds: string[];
+  /** B7: Store-pickup appointments already SCHEDULED on that date. */
+  affectedPickupCount: number;
+  affectedPickupOrderIds: string[];
 }
 
 export interface BusinessHoliday {

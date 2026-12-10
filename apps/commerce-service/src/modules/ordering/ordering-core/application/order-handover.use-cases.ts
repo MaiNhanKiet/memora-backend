@@ -15,7 +15,10 @@ import type {
   GetSoldRingEntitlementContextRequest,
   MarkOrderReadyForHandoverRequest,
   DeliveryPickupFallbackRequest,
+  DeliveryPickupFallbackReason,
+  SwitchReturnedDeliveryToPickupRequest,
 } from '@app/contracts';
+import { DELIVERY_PICKUP_FALLBACK_REASONS } from '@app/contracts';
 import {
   ORDER_HANDOVER_REPOSITORY,
   type OrderHandoverRepository,
@@ -44,8 +47,11 @@ export class OrderHandoverUseCases {
     private readonly proofs: OperationsOrderProofs,
   ) {}
 
-  async switchReturnedDeliveryToPickup(request: DeliveryPickupFallbackRequest) {
+  async switchReturnedDeliveryToPickup(
+    request: SwitchReturnedDeliveryToPickupRequest,
+  ) {
     this.validateIds(request.orderId, request.deliveryId);
+    const reason = this.fallbackReason(request.reason);
     const proof = await this.proofs.checkDeliveryPickupFallback(request);
     if (!proof.ready)
       throw new ConflictException(
@@ -53,8 +59,21 @@ export class OrderHandoverUseCases {
       );
     const status = await this.repository.switchDeliveryToPickup(
       request.orderId,
+      reason,
     );
     return { orderId: request.orderId, status };
+  }
+
+  /** B1: a missing reason (older Operations) is the B10 failed-attempt limit. */
+  private fallbackReason(
+    reason: string | undefined,
+  ): DeliveryPickupFallbackReason {
+    if (!reason) return 'DELIVERY_ATTEMPTS_EXHAUSTED';
+    const known = DELIVERY_PICKUP_FALLBACK_REASONS.find(
+      (value) => value === reason,
+    );
+    if (!known) throw new BadRequestException('Invalid pickup fallback reason');
+    return known;
   }
 
   getContext({ orderId }: GetPickupOrderContextRequest) {

@@ -20,7 +20,8 @@ export function ApiSetPickupAppointment() {
     ApiOperation({ summary: 'Schedule a date for pickup at the Store' }),
     ApiSuccessResponse({ type: PickupAppointmentDto, status: 200 }),
     ApiBadRequestResponse({
-      description: 'Invalid date, appointment or reason',
+      description:
+        'Invalid date, appointment or reason. Message PICKUP_DATE_NOT_AVAILABLE: the date is a business holiday (the after-sales holiday list).',
     }),
     ApiNotFoundResponse({
       description: 'Order not found or outside the current identity',

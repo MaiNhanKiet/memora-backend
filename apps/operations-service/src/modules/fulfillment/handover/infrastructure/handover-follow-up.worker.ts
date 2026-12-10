@@ -5,6 +5,7 @@ import {
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
+import type { DeliveryPickupFallbackReason } from '@app/contracts';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import {
   ORDER_MILESTONES,
@@ -19,10 +20,24 @@ interface HandoverJob {
   ringItemId: string;
   handoverId: string;
   deliveryId?: string;
+  /** payload_json->>'notice' of the event: DECLINE_LIMIT marks the 04b decline limit. */
+  notice?: string | null;
   eventType:
     | 'DELIVERY_COMPLETION_PENDING'
     | 'MEMORY_ACTIVATION_PENDING'
     | 'DELIVERY_PICKUP_PENDING';
+}
+
+/**
+ * B1: the 04b decline limit writes `notice: DECLINE_LIMIT` on its DELIVERY_PICKUP_PENDING event; the
+ * B10 failed-attempt limit writes no notice.
+ */
+export function pickupFallbackReason(
+  notice: string | null | undefined,
+): DeliveryPickupFallbackReason {
+  return notice === 'DECLINE_LIMIT'
+    ? 'DELIVERY_DECLINES_EXHAUSTED'
+    : 'DELIVERY_ATTEMPTS_EXHAUSTED';
 }
 
 @Injectable()
@@ -72,16 +87,18 @@ export class HandoverFollowUpWorker
         RETURNING e.id, e.order_id AS "orderId",
           e.event_type AS "eventType",
           e.delivery_id AS "deliveryId",
+          e.payload_json->>'notice' AS "notice",
           e.payload_json->>'ringItemId' AS "ringItemId",
           e.payload_json->>'handoverId' AS "handoverId"
       `;
-      for (const { id, eventType, deliveryId, ...request } of jobs) {
+      for (const { id, eventType, deliveryId, notice, ...request } of jobs) {
         if (this.stopped) break;
         try {
           if (eventType === 'DELIVERY_PICKUP_PENDING' && deliveryId) {
             await this.orders.switchReturnedDeliveryToPickup({
               orderId: request.orderId,
               deliveryId,
+              reason: pickupFallbackReason(notice),
             });
           } else if (eventType === 'DELIVERY_COMPLETION_PENDING') {
             await this.orders.complete(request);

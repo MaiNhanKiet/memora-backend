@@ -11,7 +11,7 @@ import { OrderCancellationUseCases } from '../application/order-cancellation.use
 import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import type { CheckDeliveryPaymentCutoffRequest } from '@app/contracts';
-import type { DeliveryPickupFallbackRequest } from '@app/contracts';
+import type { SwitchReturnedDeliveryToPickupRequest } from '@app/contracts';
 import { CheckDeliveryPaymentCutoffUseCase } from '../application/check-delivery-payment-cutoff.use-case';
 import { parseVerifiedActor, requireUserActor } from '@app/common';
 import { COMMERCE_RING_ITEM_REVIEW_SERVICE_NAME } from '@app/contracts';
@@ -242,7 +242,9 @@ export class OrderingGrpcController implements OrderingServiceHandler {
   }
 
   @GrpcMethod('OrderingService', 'SwitchReturnedDeliveryToPickup')
-  switchReturnedDeliveryToPickup(request: DeliveryPickupFallbackRequest) {
+  switchReturnedDeliveryToPickup(
+    request: SwitchReturnedDeliveryToPickupRequest,
+  ) {
     return this.orderHandover.switchReturnedDeliveryToPickup(request);
   }
 

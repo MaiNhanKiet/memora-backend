@@ -39,7 +39,7 @@ import {
   parseTargetCompletion,
   requiresTargetCompletion,
 } from '../domain/claim-resolution.policy';
-import { ClaimReason } from './claim.errors';
+import { ClaimReason, obligationsPendingMessage } from './claim.errors';
 import { addHoChiMinhCalendarMonths } from '@app/common';
 
 function uuid(input: string) {
@@ -70,6 +70,12 @@ import {
   PRODUCTION_MATERIALS,
   type ProductionMaterials,
 } from '../../../production/work-orders/application/work-order.repository';
+
+/** Processing statuses a RETURN claim holds once the Manager authorized the refund. */
+const LEGACY_REFUND_PROCESSING_STATUSES: readonly string[] = [
+  'REFUND_AUTHORIZED',
+  'REFUND_PENDING',
+];
 
 @Injectable()
 export class ClaimResolutionUseCases {
@@ -507,6 +513,21 @@ export class ClaimResolutionUseCases {
         ? undefined
         : requiredText(request.refundTransactionRef, 120);
     if (context.decisionVersion === undefined) {
+      // B2: a RETURN claim (refund authorized) closes only once the ring refund is paid out (BR28).
+      // An already closed claim skips the check so a replay still returns the stored result.
+      if (
+        context.status !== 'CLOSED' &&
+        LEGACY_REFUND_PROCESSING_STATUSES.includes(
+          context.processingStatus ?? '',
+        )
+      ) {
+        const finance = await this.orders.getClaimFinanceStatus(claimId);
+        if (finance.hasPendingRefund || !finance.ringRefundSettled) {
+          throw new ConflictException(
+            obligationsPendingMessage(['REFUND_SETTLEMENT']),
+          );
+        }
+      }
       return this.repository.closeStandardClaim({
         claimId,
         requestId,

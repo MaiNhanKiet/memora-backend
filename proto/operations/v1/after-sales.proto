@@ -307,6 +307,8 @@ message GetReturnReceiptForRefundResponse {
   optional string ring_item_id = 3;
   optional string receipt_id = 4;
   optional bool maintenance_plan_used = 5;
+  // C3: another open claim of the ring holds a plan use (approved plan maintenance, not closed).
+  optional bool maintenance_plan_reserved = 6;
 }
 
 message RecordClaimCustodyEventRequest {
@@ -790,6 +792,9 @@ message BusinessHoliday {
 message HolidayDeliveryImpact {
   int32 affected_delivery_count = 1;
   repeated string affected_order_ids = 2;
+  // B7: Store-pickup appointments already SCHEDULED on that date (kept, never cancelled).
+  int32 affected_pickup_count = 3;
+  repeated string affected_pickup_order_ids = 4;
 }
 
 message ListBusinessHolidaysRequest {

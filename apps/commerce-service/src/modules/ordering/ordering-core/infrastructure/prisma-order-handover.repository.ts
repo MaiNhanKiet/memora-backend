@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type {
+  DeliveryPickupFallbackReason,
   GetOrderDeliveryContextResponse,
   GetPickupOrderContextResponse,
   GetSoldRingEntitlementContextRequest,
@@ -78,7 +79,10 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
     });
   }
 
-  async switchDeliveryToPickup(orderId: string) {
+  async switchDeliveryToPickup(
+    orderId: string,
+    reason: DeliveryPickupFallbackReason,
+  ) {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrder(tx, orderId);
       const context = await this.readContext(tx, orderId);
@@ -95,9 +99,23 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
         context.pickupBlocked
       )
         throw new ConflictException('Order cannot switch to Store pickup');
+      const now = new Date();
+      // B1: remember the home delivery and why it ended. Written once; a replay returns above.
+      const recorded = await tx.orders.findUnique({
+        where: { id: orderId },
+        select: { original_fulfillment_mode: true },
+      });
       await tx.orders.update({
         where: { id: orderId },
-        data: { fulfillment_mode: 'PICKUP', updated_at: new Date() },
+        data: {
+          fulfillment_mode: 'PICKUP',
+          updated_at: now,
+          ...(recorded?.original_fulfillment_mode == null && {
+            original_fulfillment_mode: context.fulfillmentMode,
+            fulfillment_mode_changed_at: now,
+            fulfillment_mode_change_reason: reason,
+          }),
+        },
       });
       return context.status;
     });

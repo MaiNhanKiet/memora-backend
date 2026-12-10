@@ -3,6 +3,7 @@ import type { GetReturnReceiptForRefundResponse } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type { ClaimAccessRepository } from '../application/claim-access.repository';
+import { TERMINAL_CLAIM_STATUSES } from '../domain/claim-policy';
 
 /**
  * What AFTER-023 and the refund receipt contract (GetReturnReceiptForRefund) both read, so
@@ -125,18 +126,30 @@ export class PrismaClaimAccessRepository implements ClaimAccessRepository {
       )
         return { eligible: false };
     }
-    const used = await this.prisma.claims.count({
-      where: {
-        ring_item_id: claim.ring_item_id,
-        status: 'CLOSED',
-        maintenance_plan_id: { not: null },
-      },
-    });
+    const [used, reserved] = await Promise.all([
+      this.prisma.claims.count({
+        where: {
+          ring_item_id: claim.ring_item_id,
+          status: 'CLOSED',
+          maintenance_plan_id: { not: null },
+        },
+      }),
+      // C3: an approved plan maintenance that is not closed yet holds a use of the plan.
+      this.prisma.claims.count({
+        where: {
+          ring_item_id: claim.ring_item_id,
+          id: { not: claimId },
+          status: { notIn: [...TERMINAL_CLAIM_STATUSES] },
+          maintenance_plan_id: { not: null },
+        },
+      }),
+    ]);
     return {
       eligible: true,
       orderId: claim.order_id,
       ringItemId: claim.ring_item_id,
       maintenancePlanUsed: used > 0,
+      maintenancePlanReserved: reserved > 0,
       receiptId: receipt.id,
     };
   }

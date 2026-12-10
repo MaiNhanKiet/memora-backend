@@ -1,7 +1,7 @@
 import type {
   CheckDeliveryPaymentCutoffRequest,
   CheckDeliveryPaymentCutoffResponse,
-  DeliveryPickupFallbackRequest,
+  SwitchReturnedDeliveryToPickupRequest,
   CompleteOrderAfterHandoverRequest,
   GetOrderDeliveryContextRequest,
   GetOrderDeliveryContextResponse,
@@ -24,7 +24,7 @@ import type {
  */
 export interface OrderMilestones {
   switchReturnedDeliveryToPickup(
-    request: DeliveryPickupFallbackRequest,
+    request: SwitchReturnedDeliveryToPickupRequest,
   ): Promise<OrderHandoverTransitionResponse>;
   /** Order, items and fulfillment facts for store pickup, rework and claims. */
   getContext(orderId: string): Promise<GetPickupOrderContextResponse>;
