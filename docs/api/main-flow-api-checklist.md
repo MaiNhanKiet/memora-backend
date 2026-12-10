@@ -873,6 +873,28 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Thông báo giữ 180 ngày (khoá `NOTIFICATION_RETENTION_DAYS`, 30–730).
 - **Cần làm trên server:** migration Experience `20261210160000_platform_notification_inbox` (sau `20261210140000`), `QUEUE_REDIS_*` trong `gateway.env`.
 
+### Thay đổi hợp đồng ngày 10/12 (khuya) · Plan C: app thợ, app shipper, ngày dự kiến claim (release `main@3f57c92`, kế hoạch `docs/plans/active/mobile-jeweler-deliverer.md`)
+
+- **Thợ** (quyền `PRODUCTION_STEP_EXECUTE`, chỉ lệnh của chính thợ):
+  - Route mới:
+    - `GET /production/work-orders/{workOrderId}/materials`: vật tư theo lần sản xuất, kèm các báo thiếu.
+    - `GET /production/work-orders/history`: lịch sử 90 ngày, phân trang.
+    - `GET /production/work-orders/{workOrderId}/history-detail`.
+  - Chi tiết lệnh được giao thêm `originalPackage`, `claimContext`, `completedAt`, `qcRound`, `orderStatus` (`UNKNOWN` khi Commerce lỗi).
+  - `incidents[]` trả cả sự cố đã xử lý, kèm `canContinue`.
+- **Shipper** (quyền `DELIVERY_ACCEPT`):
+  - Route mới `GET /fulfillment/deliveries/history?from&to&page&limit`, tối đa 30 ngày lùi.
+  - Chi tiết đơn thêm `previousAttempt`, `nextDeliveryId`, `appointment`, `redeliveryFee` (`FREE`, `PAID` hoặc `UNPAID`), `returnReceipt`, `rings[]`, `fulfillmentModeChange` kèm `fulfillmentModeChangeStatus`, `area`/`piiHidden`.
+  - Phiên QR thêm `verificationExpiresAt` và `canComplete`.
+  - Dashboard: mỗi chuyến thêm `reconciliation` (`deliveredCount`, `returnedReceivedCount`, `pendingCount`, `closeReady`). Chuyến ngày trước còn mở được trả kèm với `overdue: true`.
+- **Sửa logic:** CLOSE chuyến chỉ tính biên nhận Store nhận lại kiện của **đúng chuyến đó**.
+- **Khách:** chi tiết claim thêm `estimatedCompletionDate` (YYYY-MM-DD, giờ VN, lấy từ `targetCompletionAt`). Giá trị là null khi chưa đặt hoặc claim đã kết thúc.
+- **RPC mới:**
+  - Commerce `ListProductionAttemptMaterials` (chỉ đọc).
+  - Operations `GetAssignedWorkOrderMaterials`, `ListWorkOrderHistory`, `GetWorkOrderHistory`, `ListOwnDeliveryHistory`.
+  - Các thay đổi proto khác chỉ thêm trường `optional`.
+- **Không có migration.**
+
 ### Thay đổi hợp đồng ngày 10/12 (khuya) · Sửa theo chốt xung đột BA XB1, XB2, XB7, XC3 (release `main@bc72cb4`, kế hoạch `docs/plans/archive/ba-conflict-fixes-1210.md`)
 
 - **XB1** Chi tiết đơn (khách `GET /orders/{orderId}` và admin) thêm `fulfillmentModeChange { originalMode, changedAt, reason } | null`; `reason` là `DELIVERY_ATTEMPTS_EXHAUSTED` hoặc `DELIVERY_DECLINES_EXHAUSTED`. Ghi một lần khi đơn giao nhà chuyển sang nhận tại Store.

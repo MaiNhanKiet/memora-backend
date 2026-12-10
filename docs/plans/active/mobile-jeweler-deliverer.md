@@ -6,7 +6,7 @@
   - Bản đầu: `MEMORA_BE_HANDOFF_JEWELER_DELIVERER.md` (Mobile rà `main@d10a650`).
   - Bản hợp nhất 3 app: `C:\Users\kietmn\Downloads\fix\MEMORA_BE_FULL_INTEGRATION_3_APPS.md` (Mobile rà `main@fcaeb2c`, `dev@2aee2c4`, ngày 10/12/2026).
 - Service: Operations (production, fulfillment, after-sales), Commerce (đọc vật tư, nhẫn, trạng thái phí, chế độ nhận hàng qua port), Gateway.
-- Trạng thái: **APPROVED**. Kiệt chốt bản đầu và bổ sung trong chat 10/12/2026. Chưa triển khai.
+- Trạng thái: **APPROVED**, đã triển khai và release `main@3f57c92` (10/12/2026). Còn lại: file phản hồi cho Mobile (mục 2.2 "Tài liệu").
 - Nguyên tắc:
   - Chỉ thêm API **đọc** theo phân công của chính thợ hoặc shipper.
   - Không mở quyền Manager, Store hay Finance cho Mobile.
@@ -101,3 +101,27 @@
 |---|---|---|---|
 | 10/12/2026 | Rà code + chốt | Chốt 12 mục; chưa mục nào được sửa trước đó | Chat; báo cáo 2 subagent |
 | 10/12/2026 | Hợp nhất file 3 app | Thêm D-RING, D-OPEN, D-PRIV, D-B1, C-ETA; J-03 chốt 90 ngày; bỏ QA-01; tách outbox thông báo và AR thành plan riêng | Chat; `MEMORA_BE_FULL_INTEGRATION_3_APPS.md` |
+| 10/12/2026 | Triển khai + release | 2 agent Opus (2 worktree); verify 817 test, boot 381 thao tác; release `main@3f57c92`, không migration | Commit `5eab5bb`, `7eac692` |
+
+## 7. Chi tiết đã chọn khi triển khai
+
+- **J-01:** Commerce có thêm RPC chỉ đọc `ListProductionAttemptMaterials`. Dòng vật tư có `source` là `PLANNED` hoặc `ADDITIONAL`. Phần còn thiếu = max(kế hoạch − đã cấp, 0). Kế hoạch lấy từ snapshot bước của mọi lệnh cùng lần sản xuất. Commerce lỗi thì trả 503.
+- **J-02:** `originalPackage.source` là `LATEST_COMPLETED_ATTEMPT` cho lệnh claim, `LOCK` cho các lệnh khác. Lệnh không có hồ sơ trả 409 `ORIGINAL_PACKAGE_MISSING`; thực tế không xảy ra vì danh sách lệnh đang giao chỉ gồm lệnh đã có hồ sơ.
+- **J-03:**
+  - Một lệnh nằm trong lịch sử nếu thợ có phân công ACTIVE hoặc ENDED trên lệnh đó, và phân công bắt đầu, kết thúc hoặc lệnh hoàn thành trong 90 ngày.
+  - Khi phân công đã kết thúc, mọi thứ sau `unassigned_at` bị ẩn.
+  - Lịch sử sắp theo thời điểm tạo lệnh.
+- **J-04:** mã chặn là `CLAIM_NOT_IN_RESOLUTION`, `RING_NOT_HELD_BY_ME`, `SERVICE_QUOTE_UNPAID`, `SERVICE_QUOTE_STATUS_UNKNOWN`. `quotePaid` chỉ có khi claim đang `WAITING_SERVICE_QUOTE`.
+- **J-05:** `orderStatus` là `UNKNOWN` khi Commerce không trả lời. `canContinue` = sự cố đã RESOLVED và cùng bước không còn sự cố PENDING khác.
+- **D-S6:** `redeliveryFee` là null ở lượt đầu; phí 0đ là `FREE`; `PAID` khi có `PAID_IN_TIME`.
+- **D-S7/S8:** số đối soát chỉ tính các điểm còn trên chuyến. CLOSE chỉ tính biên nhận `STORE_RETURN_RECEIVE` của cùng `tripId`.
+- **D-R3:**
+  - Ngày theo giờ VN, mặc định 30 ngày gần nhất. `limit` mặc định 20, tối đa 50.
+  - Chuyến CANCELLED chỉ hiện nếu đã từng phát hành.
+  - Điểm bị gỡ lúc chuyến còn DRAFT không hiện. Điểm bị gỡ sau khi phát hành hiện với `removed: true`.
+- **D-PRIV:**
+  - Chuyến CLOSED thì chi tiết đơn ẩn tên, SĐT, địa chỉ chi tiết, chỉ giữ `area` và có cờ `piiHidden`.
+  - Lịch sử không bao giờ trả thông tin liên hệ.
+  - Đơn đã hết phân công trả 404 trên route chi tiết.
+- **D-B1:** có thêm `fulfillmentModeChangeStatus` (`KNOWN` hoặc `UNKNOWN`). Trường được đọc qua `GetPickupOrderContext` của Commerce. RPC này có khoá dòng đơn trong một giao dịch đọc ngắn; đây là hành vi có sẵn từ trước, chưa sửa.
+- **C-ETA:** `estimatedCompletionDate` là null cả khi claim REJECTED.
