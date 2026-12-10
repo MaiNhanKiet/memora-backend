@@ -26,6 +26,7 @@ describe('SetCardTemplateUseCase', () => {
     ownerEmail: 'owner@memora.vn',
     status: 'ACTIVE',
     pinFailedAttempts: 0,
+    signatureVisible: false,
     createdAt: new Date('2026-01-01T00:00:00Z'),
     updatedAt: new Date('2026-01-01T00:00:00Z'),
     accessGrants: [],
@@ -43,6 +44,8 @@ describe('SetCardTemplateUseCase', () => {
       frameStyle: 'NONE',
     },
     sampleSections: [],
+    kitTemplateId: 'romantic-rose',
+    templateVersion: 2,
     createdByUserId: actor.userId,
     updatedByUserId: actor.userId,
     createdAt: new Date('2026-12-09T00:00:00Z'),
@@ -67,7 +70,11 @@ describe('SetCardTemplateUseCase', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     cards.findById.mockResolvedValue(card);
-    cards.setCardTemplate.mockResolvedValue({ kind: 'updated' });
+    cards.setCardTemplate.mockResolvedValue({
+      kind: 'updated',
+      templateVersion: 2,
+      signatureVisible: false,
+    });
     templates.findById.mockResolvedValue(template);
     eligibility.check.mockResolvedValue(true);
     reader.fromRecord.mockResolvedValue(cardTemplate);
@@ -79,31 +86,92 @@ describe('SetCardTemplateUseCase', () => {
     );
   });
 
-  const choose = (templateId?: string) =>
-    useCase.execute({ actor, cardId: card.id, templateId });
+  const choose = (
+    templateId?: string,
+    extra: { templateVersion?: number; signatureVisible?: boolean } = {},
+  ) => useCase.execute({ actor, cardId: card.id, templateId, ...extra });
 
-  it('lets the owner choose an ACTIVE template, touching only template_id', async () => {
+  it('lets the owner choose an ACTIVE template, touching only the look', async () => {
     await expect(choose(template.id)).resolves.toEqual({
       cardId: card.id,
       template: cardTemplate,
+      signatureVisible: false,
     });
     expect(cards.setCardTemplate).toHaveBeenCalledWith(
       card.id,
       actor.customerIdentityId,
       template.id,
+      {},
     );
+    expect(reader.fromRecord).toHaveBeenCalledWith(template, {
+      templateVersion: 2,
+      signatureVisible: false,
+    });
   });
 
   it('clears the template when templateId is absent', async () => {
+    cards.setCardTemplate.mockResolvedValue({
+      kind: 'updated',
+      signatureVisible: true,
+    });
     await expect(choose(undefined)).resolves.toEqual({
       cardId: card.id,
       template: undefined,
+      signatureVisible: true,
     });
     expect(templates.findById).not.toHaveBeenCalled();
     expect(cards.setCardTemplate).toHaveBeenCalledWith(
       card.id,
       actor.customerIdentityId,
       null,
+      {},
+    );
+  });
+
+  it('MK-03: passes the version the app renders and the signature flag', async () => {
+    cards.setCardTemplate.mockResolvedValue({
+      kind: 'updated',
+      templateVersion: 2,
+      signatureVisible: true,
+    });
+    await expect(
+      choose(template.id, { templateVersion: 2, signatureVisible: true }),
+    ).resolves.toMatchObject({ signatureVisible: true });
+    expect(cards.setCardTemplate).toHaveBeenCalledWith(
+      card.id,
+      actor.customerIdentityId,
+      template.id,
+      { expectedVersion: 2, signatureVisible: true },
+    );
+  });
+
+  it('MK-03: answers 409 MEMORY_TEMPLATE_VERSION_CHANGED with the current version', async () => {
+    cards.setCardTemplate.mockResolvedValue({
+      kind: 'version_changed',
+      currentVersion: 3,
+    });
+    await expect(choose(template.id, { templateVersion: 2 })).rejects.toThrow(
+      new ConflictException('MEMORY_TEMPLATE_VERSION_CHANGED:3'),
+    );
+  });
+
+  it.each([0, 1.5, -1])(
+    'MK-03: rejects templateVersion %p before touching the card',
+    async (templateVersion) => {
+      await expect(choose(template.id, { templateVersion })).rejects.toThrow(
+        'Template version is invalid',
+      );
+      expect(cards.findById).not.toHaveBeenCalled();
+    },
+  );
+
+  it('MK-03: ignores templateVersion when the template is cleared', async () => {
+    await choose(undefined, { templateVersion: 2 });
+    expect(cards.setCardTemplate).toHaveBeenCalledWith(
+      card.id,
+      actor.customerIdentityId,
+      null,
+      {},
     );
   });
 
@@ -155,11 +223,16 @@ describe('SetCardTemplateUseCase', () => {
   it('accepts resending the current template even when it is INACTIVE', async () => {
     cards.findById.mockResolvedValue({ ...card, templateId: template.id });
     templates.findById.mockResolvedValue({ ...template, status: 'INACTIVE' });
-    cards.setCardTemplate.mockResolvedValue({ kind: 'unchanged' });
+    cards.setCardTemplate.mockResolvedValue({
+      kind: 'unchanged',
+      templateVersion: 1,
+      signatureVisible: false,
+    });
 
     await expect(choose(template.id)).resolves.toEqual({
       cardId: card.id,
       template: cardTemplate,
+      signatureVisible: false,
     });
   });
 

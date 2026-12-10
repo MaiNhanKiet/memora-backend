@@ -39,6 +39,8 @@ function toRecord(row: memory_templates): MemoryTemplateRecord {
       : [],
     previewAssetKey: row.preview_asset_key ?? undefined,
     backgroundAssetKey: row.background_asset_key ?? undefined,
+    kitTemplateId: row.kit_template_id ?? undefined,
+    templateVersion: row.template_version,
     createdByUserId: row.created_by_user_id,
     updatedByUserId: row.updated_by_user_id,
     createdAt: row.created_at,
@@ -61,6 +63,13 @@ function toJson(
 /** A new updated_at strictly after the previous one, so the stale check always moves on. */
 function nextUpdatedAt(previous: Date): Date {
   return new Date(Math.max(Date.now(), previous.getTime() + 1));
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002'
+  );
 }
 
 const ORDER_BY: Prisma.memory_templatesOrderByWithRelationInput[] = [
@@ -127,6 +136,8 @@ export class PrismaMemoryTemplateRepository implements MemoryTemplateRepository 
           sample_sections_json: toJson(input.sampleSections),
           preview_asset_key: input.previewAssetKey ?? null,
           background_asset_key: input.backgroundAssetKey ?? null,
+          kit_template_id: input.kitTemplateId ?? null,
+          template_version: input.templateVersion,
           created_by_user_id: input.actorUserId,
           updated_by_user_id: input.actorUserId,
           created_at: now,
@@ -135,14 +146,21 @@ export class PrismaMemoryTemplateRepository implements MemoryTemplateRepository 
       });
       return { kind: 'created', template: toRecord(row) };
     } catch (error: unknown) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        return { kind: 'code_exists' };
+      if (isUniqueViolation(error)) {
+        return (await this.kitIdTaken(input.kitTemplateId))
+          ? { kind: 'kit_id_exists' }
+          : { kind: 'code_exists' };
       }
       throw error;
     }
+  }
+
+  private async kitIdTaken(kitTemplateId?: string): Promise<boolean> {
+    if (!kitTemplateId) return false;
+    const count = await this.prisma.memory_templates.count({
+      where: { kit_template_id: kitTemplateId },
+    });
+    return count > 0;
   }
 
   async update(
@@ -168,13 +186,25 @@ export class PrismaMemoryTemplateRepository implements MemoryTemplateRepository 
         ? { background_asset_key: patch.backgroundAssetKey }
         : {}),
       ...(patch.status !== undefined ? { status: patch.status } : {}),
+      ...(patch.kitTemplateId !== undefined
+        ? { kit_template_id: patch.kitTemplateId }
+        : {}),
+      ...(patch.templateVersion !== undefined
+        ? { template_version: patch.templateVersion }
+        : {}),
       updated_by_user_id: actorUserId,
       updated_at: nextUpdatedAt(expectedUpdatedAt),
     };
-    const [row] = await this.prisma.memory_templates.updateManyAndReturn({
-      where: { id, updated_at: expectedUpdatedAt },
-      data,
-    });
+    let row: memory_templates | undefined;
+    try {
+      [row] = await this.prisma.memory_templates.updateManyAndReturn({
+        where: { id, updated_at: expectedUpdatedAt },
+        data,
+      });
+    } catch (error: unknown) {
+      if (isUniqueViolation(error)) return { kind: 'kit_id_exists' };
+      throw error;
+    }
     if (row) return { kind: 'updated', template: toRecord(row) };
     const exists = await this.prisma.memory_templates.count({ where: { id } });
     return exists > 0 ? { kind: 'stale' } : { kind: 'not_found' };

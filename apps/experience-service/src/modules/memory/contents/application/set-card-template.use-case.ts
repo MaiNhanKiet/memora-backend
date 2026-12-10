@@ -29,10 +29,14 @@ import {
 
 export const MEMORY_CARD_NOT_EDITABLE = 'MEMORY_CARD_NOT_EDITABLE';
 export const MEMORY_TEMPLATE_NOT_FOUND = 'MEMORY_TEMPLATE_NOT_FOUND';
+export const MEMORY_TEMPLATE_VERSION_CHANGED =
+  'MEMORY_TEMPLATE_VERSION_CHANGED';
+const TEMPLATE_VERSION_MAX = 1_000_000;
 
 /**
- * MT-08: the card owner chooses, changes or clears the card's template. Only the look changes
- * (T5): memory_contents and the content revision stay untouched.
+ * MT-08 / MK-03: the card owner chooses, changes or clears the card's template, pins its version
+ * and sets whether the FP/SW signature shows on the artwork. Only the look changes (T5):
+ * memory_contents and the content revision stay untouched.
  */
 @Injectable()
 export class SetCardTemplateUseCase {
@@ -58,6 +62,22 @@ export class SetCardTemplateUseCase {
         : request.templateId;
     if (templateId !== null && !isUUID(templateId)) {
       throw new BadRequestException('Template id is invalid');
+    }
+    const expectedVersion = request.templateVersion;
+    if (
+      expectedVersion !== undefined &&
+      (!Number.isInteger(expectedVersion) ||
+        expectedVersion < 1 ||
+        expectedVersion > TEMPLATE_VERSION_MAX)
+    ) {
+      throw new BadRequestException('Template version is invalid');
+    }
+    const signatureVisible = request.signatureVisible;
+    if (
+      signatureVisible !== undefined &&
+      typeof signatureVisible !== 'boolean'
+    ) {
+      throw new BadRequestException('signatureVisible must be a boolean');
     }
 
     // Same ownership answers as the content routes: unknown card 404, someone else's card 403.
@@ -94,6 +114,12 @@ export class SetCardTemplateUseCase {
       card.id,
       customerIdentityId,
       templateId,
+      {
+        ...(templateId !== null && expectedVersion !== undefined
+          ? { expectedVersion }
+          : {}),
+        ...(signatureVisible !== undefined ? { signatureVisible } : {}),
+      },
     );
     switch (outcome.kind) {
       case 'card_not_found':
@@ -102,6 +128,10 @@ export class SetCardTemplateUseCase {
         throw new ConflictException(MEMORY_CARD_NOT_EDITABLE);
       case 'template_unavailable':
         throw new NotFoundException(MEMORY_TEMPLATE_NOT_FOUND);
+      case 'version_changed':
+        throw new ConflictException(
+          `${MEMORY_TEMPLATE_VERSION_CHANGED}:${outcome.currentVersion}`,
+        );
       case 'updated':
       case 'unchanged':
         break;
@@ -110,8 +140,12 @@ export class SetCardTemplateUseCase {
     return {
       cardId: card.id,
       template: template
-        ? await this.templateReader.fromRecord(template)
+        ? await this.templateReader.fromRecord(template, {
+            templateVersion: outcome.templateVersion,
+            signatureVisible: outcome.signatureVisible,
+          })
         : undefined,
+      signatureVisible: outcome.signatureVisible,
     };
   }
 }

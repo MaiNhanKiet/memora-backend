@@ -96,6 +96,10 @@ export interface MemoryTemplateItem {
   backgroundAssetKey?: string;
   previewUrl?: string;
   backgroundUrl?: string;
+  /** Template id in the MEMORA Digital Memory Kit registry (e.g. `sweet-ribbon`); absent for non-kit templates. */
+  kitTemplateId?: string;
+  /** Current version of the template (>= 1). */
+  templateVersion: number;
   /** Cards that reference the template. */
   usageCount: number;
   createdAt: string;
@@ -112,6 +116,10 @@ export interface MemoryTemplateOption {
   sampleSections: MemoryTemplateSampleSection[];
   previewUrl?: string;
   backgroundUrl?: string;
+  /** Template id in the MEMORA Digital Memory Kit registry (e.g. `sweet-ribbon`); absent for non-kit templates. */
+  kitTemplateId?: string;
+  /** Current version: send it back on SetCardTemplate to pin it. */
+  templateVersion: number;
 }
 
 /** Template of a card on the read paths. Still returned when the template is INACTIVE. */
@@ -121,6 +129,12 @@ export interface MemoryCardTemplate {
   name: string;
   theme: MemoryTemplateTheme;
   backgroundUrl?: string;
+  /** Template id in the MEMORA Digital Memory Kit registry (e.g. `sweet-ribbon`); absent for non-kit templates. */
+  kitTemplateId?: string;
+  /** Version pinned on the card when the owner chose the template (MK-03), not the latest one. */
+  templateVersion: number;
+  /** Card setting: show the processed FP/SW signature on the memory artwork (MK-03). */
+  signatureVisible: boolean;
 }
 
 export interface ListMemoryTemplatesRequest {
@@ -147,6 +161,9 @@ export interface CreateMemoryTemplateRequest {
   sampleSections: MemoryTemplateSampleSection[];
   previewAssetKey?: string;
   backgroundAssetKey?: string;
+  kitTemplateId?: string;
+  /** Default 1. */
+  templateVersion?: number;
 }
 
 /**
@@ -165,6 +182,10 @@ export interface UpdateMemoryTemplateRequest {
   previewAssetKey?: string;
   backgroundAssetKey?: string;
   status?: MemoryTemplateStatus;
+  /** An empty string clears it. */
+  kitTemplateId?: string;
+  /** Can only go up. */
+  templateVersion?: number;
 }
 
 export interface DeleteMemoryTemplateRequest {
@@ -193,16 +214,23 @@ export interface ListActiveTemplatesResponse {
   items: MemoryTemplateOption[];
 }
 
-/** templateId absent: the card goes back to the default look. */
+/**
+ * templateId absent: the card goes back to the default look. templateVersion, when sent, must equal
+ * the template's current version (else 409 MEMORY_TEMPLATE_VERSION_CHANGED). signatureVisible
+ * absent keeps the stored flag.
+ */
 export interface SetCardTemplateRequest {
   actor: VerifiedActor;
   cardId: string;
   templateId?: string;
+  templateVersion?: number;
+  signatureVisible?: boolean;
 }
 
 export interface SetCardTemplateResponse {
   cardId: string;
   template?: MemoryCardTemplate;
+  signatureVisible: boolean;
 }
 
 // ---------------------------------------------------------------------------

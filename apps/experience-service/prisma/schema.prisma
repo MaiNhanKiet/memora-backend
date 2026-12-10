@@ -51,6 +51,8 @@ model memory_cards {
   updated_at                 DateTime          @default(now()) @db.Timestamptz(6)
   deleted_at                 DateTime?         @db.Timestamptz(6)
   template_id                String?           @db.Uuid
+  template_version           Int?
+  signature_visible          Boolean           @default(false)
   access_grants              access_grants[]
   memory_contents            memory_contents[]
   memory_templates           memory_templates? @relation(fields: [template_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "memory_memory_cards_template_id_fk")
@@ -71,6 +73,8 @@ model memory_templates {
   sample_sections_json Json           @default("[]")
   preview_asset_key    String?
   background_asset_key String?
+  kit_template_id      String?        @db.VarChar(64)
+  template_version     Int            @default(1)
   created_by_user_id   String         @db.Uuid
   updated_by_user_id   String         @db.Uuid
   created_at           DateTime       @default(now()) @db.Timestamptz(6)

@@ -56,7 +56,7 @@ export function ApiUpdateCardContentsDocs() {
     ApiOperation({
       summary: '[MEMOR-008] Cập nhật toàn bộ nội dung Ký Ức Số',
       description:
-        'Chủ sở hữu thêm mới, chỉnh sửa, hoặc sắp xếp lại thứ tự các kỷ niệm (Text, Image, Video, Audio). Tối đa 50 mục (400 MEMORY_CONTENT_LIMIT_EXCEEDED). layoutJson phải là JSON object, tối đa 8 KB (400 MEMORY_LAYOUT_INVALID). Mục có assetKey mới hoặc đổi: loại file đã upload (image/, audio/, video/) phải khớp contentType (400 MEMORY_MEDIA_TYPE_MISMATCH); mục giữ nguyên assetKey không bị kiểm lại.',
+        'Chủ sở hữu thêm mới, chỉnh sửa, hoặc sắp xếp lại thứ tự các kỷ niệm (Text, Image, Video, Audio). Tối đa 50 mục (400 MEMORY_CONTENT_LIMIT_EXCEEDED). layoutJson phải là JSON object, tối đa 8 KB (400 MEMORY_LAYOUT_INVALID). Mục có assetKey mới hoặc đổi: loại file đã upload (image/, audio/, video/) phải khớp contentType (400 MEMORY_MEDIA_TYPE_MISMATCH); mục giữ nguyên assetKey không bị kiểm lại. MK-05: khi thẻ có template, mục TEXT có layoutJson.field trùng một field của template (sampleSections có maxLength) không được dài quá maxLength, đếm theo ký tự sau khi chuẩn hoá NFC (400 MEMORY_FIELD_TOO_LONG:<field>); field template không có thì không kiểm.',
     }),
     ApiParam({
       name: 'cardId',

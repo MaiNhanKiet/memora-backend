@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsISO8601,
@@ -11,6 +12,7 @@ import {
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
   Min,
   MinLength,
@@ -33,6 +35,10 @@ import { IsMemoryLayoutJson } from '../../contents/dto/memory-layout-json.valida
 const COLOR = /^#[0-9A-Fa-f]{6}$/;
 const TEMPLATE_CODE = /^[A-Z0-9_]{2,50}$/;
 const ASSET_KEY_MAX = 300;
+/** Kit registry id (`sweet-ribbon`): lowercase words joined by '-'. */
+const KIT_TEMPLATE_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const KIT_TEMPLATE_ID_MAX = 64;
+const TEMPLATE_VERSION_MAX = 1_000_000;
 
 /** Only the PATCH fields that may be cleared accept null; the others must be absent or valid. */
 const isSent = (field: string) => (body: Record<string, unknown>) =>
@@ -176,6 +182,26 @@ export class CreateMemoryTemplateBodyDto {
   @IsString()
   @MaxLength(ASSET_KEY_MAX)
   backgroundAssetKey?: string;
+
+  @ApiPropertyOptional({
+    example: 'sweet-ribbon',
+    maxLength: KIT_TEMPLATE_ID_MAX,
+    description:
+      'Template id in the MEMORA Digital Memory Kit registry. Unique: a duplicate is 409 MEMORY_TEMPLATE_KIT_ID_EXISTS.',
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(KIT_TEMPLATE_ID_MAX)
+  @Matches(KIT_TEMPLATE_ID)
+  kitTemplateId?: string;
+
+  @ApiPropertyOptional({ minimum: 1, default: 1 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(TEMPLATE_VERSION_MAX)
+  templateVersion?: number;
 }
 
 export class UpdateMemoryTemplateBodyDto {
@@ -253,6 +279,31 @@ export class UpdateMemoryTemplateBodyDto {
   @ValidateIf(isSent('status'))
   @IsIn(MEMORY_TEMPLATE_STATUSES)
   status?: MemoryTemplateStatus;
+
+  @ApiPropertyOptional({
+    example: 'sweet-ribbon',
+    nullable: true,
+    maxLength: KIT_TEMPLATE_ID_MAX,
+    description:
+      'null removes the kit id. A duplicate is 409 MEMORY_TEMPLATE_KIT_ID_EXISTS.',
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(KIT_TEMPLATE_ID_MAX)
+  @Matches(KIT_TEMPLATE_ID)
+  kitTemplateId?: string | null;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    description:
+      'Can only go up (a lower value is 400 MEMORY_TEMPLATE_INVALID). Cards keep the version they pinned until the owner chooses the template again.',
+  })
+  @ValidateIf(isSent('templateVersion'))
+  @IsInt()
+  @Min(1)
+  @Max(TEMPLATE_VERSION_MAX)
+  templateVersion?: number;
 }
 
 export class InitiateTemplateMediaUploadBodyDto {
@@ -287,6 +338,25 @@ export class SetCardTemplateBodyDto {
   @ValidateIf((body: SetCardTemplateBodyDto) => body.templateId !== null)
   @IsUUID()
   templateId!: string | null;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    description:
+      'templateVersion of the template as the app renders it (from GET /memory/templates). When sent it must equal the current version, else 409 MEMORY_TEMPLATE_VERSION_CHANGED:<current>; the card then pins it. Absent: a new template pins its current version, the same template keeps the pinned one.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(TEMPLATE_VERSION_MAX)
+  templateVersion?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Show the processed FP/SW signature on the memory artwork. Absent keeps the stored value (default false).',
+  })
+  @IsOptional()
+  @IsBoolean()
+  signatureVisible?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -352,6 +422,20 @@ export class MemoryTemplateOptionDto {
 
   @ApiPropertyOptional({ description: 'Signed URL, about 15 minutes' })
   backgroundUrl?: string;
+
+  @ApiPropertyOptional({
+    example: 'sweet-ribbon',
+    description:
+      'Template id in the MEMORA Digital Memory Kit registry; absent for non-kit templates.',
+  })
+  kitTemplateId?: string;
+
+  @ApiProperty({
+    example: 1,
+    description:
+      'Current version; send it as templateVersion on PUT /memory/cards/{cardId}/template.',
+  })
+  templateVersion!: number;
 }
 
 export class MemoryTemplateAdminDto extends MemoryTemplateOptionDto {
@@ -401,6 +485,22 @@ export class MemoryCardTemplateDto {
 
   @ApiPropertyOptional({ description: 'Signed URL, about 15 minutes' })
   backgroundUrl?: string;
+
+  @ApiPropertyOptional({ example: 'sweet-ribbon' })
+  kitTemplateId?: string;
+
+  @ApiProperty({
+    example: 1,
+    description:
+      'Version pinned on the card when the owner chose the template, not necessarily the latest one.',
+  })
+  templateVersion!: number;
+
+  @ApiProperty({
+    description:
+      'Card setting: show the processed FP/SW signature on the memory artwork.',
+  })
+  signatureVisible!: boolean;
 }
 
 export class SetCardTemplateResponseDto {
@@ -409,4 +509,10 @@ export class SetCardTemplateResponseDto {
 
   @ApiProperty({ type: MemoryCardTemplateDto, nullable: true })
   template!: MemoryCardTemplateDto | null;
+
+  @ApiProperty({
+    description:
+      'Stored signature flag, also returned when the card has no template.',
+  })
+  signatureVisible!: boolean;
 }

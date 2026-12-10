@@ -89,9 +89,7 @@ export class ListMyCardsUseCase {
         );
 
     const now = new Date();
-    const templates = await this.templateReader.forCards(
-      items.map((card) => card.templateId),
-    );
+    const templates = await this.templateReader.forCards(items);
     return {
       items: items.map((card) => ({
         ...toMemoryCardSummary(
@@ -101,7 +99,7 @@ export class ListMyCardsUseCase {
             ? 'OWNER'
             : 'SHARED',
         ),
-        template: card.templateId ? templates.get(card.templateId) : undefined,
+        template: templates.get(card.id),
       })),
       total,
       page,
@@ -145,7 +143,7 @@ export class GetCardDetailUseCase {
         card,
         this.arTargetSigner,
       ),
-      this.templateReader.forCard(card.templateId),
+      this.templateReader.forCard(card),
     ]);
     return { ...signed, activationState, template };
   }
@@ -187,7 +185,7 @@ export class GetCardByRingItemIdUseCase {
         card,
         this.arTargetSigner,
       ),
-      this.templateReader.forCard(card.templateId),
+      this.templateReader.forCard(card),
     ]);
     return { ...signed, activationState, template };
   }

@@ -100,6 +100,7 @@ describe('MemoryCard UseCases', () => {
     ownerEmail: 'customer@memora.vn',
     status: 'PENDING',
     pinFailedAttempts: 0,
+    signatureVisible: false,
     createdAt: new Date('2026-01-01T00:00:00Z'),
     updatedAt: new Date('2026-01-01T00:00:00Z'),
     accessGrants: [],
@@ -243,19 +244,25 @@ describe('MemoryCard UseCases', () => {
     });
 
     it('returns the template of each card that has one', async () => {
+      const withTemplate = {
+        ...sampleCard,
+        id: '55555555-5555-4555-8555-555555555555',
+        templateId: cardTemplate.id,
+      };
       mockCardRepository.listCardsByOwner.mockResolvedValue({
-        items: [{ ...sampleCard, templateId: cardTemplate.id }, sampleCard],
+        items: [withTemplate, sampleCard],
         total: 2,
       });
+      // The reader keys the template view by card id: the pinned version is per card (MK-04).
       mockTemplateReader.forCards.mockResolvedValue(
-        new Map([[cardTemplate.id, cardTemplate]]),
+        new Map([[withTemplate.id, cardTemplate]]),
       );
 
       const res = await listMyCardsUseCase.execute({ actor: sampleActor });
 
       expect(mockTemplateReader.forCards).toHaveBeenCalledWith([
-        cardTemplate.id,
-        undefined,
+        withTemplate,
+        sampleCard,
       ]);
       expect(res.items[0].template).toEqual(cardTemplate);
       expect(res.items[1].template).toBeUndefined();
@@ -306,7 +313,9 @@ describe('MemoryCard UseCases', () => {
         cardId: sampleCard.id,
       });
 
-      expect(mockTemplateReader.forCard).toHaveBeenCalledWith(cardTemplate.id);
+      expect(mockTemplateReader.forCard).toHaveBeenCalledWith(
+        expect.objectContaining({ templateId: cardTemplate.id }),
+      );
       expect(res.template).toEqual(cardTemplate);
     });
 
