@@ -30,6 +30,7 @@ import {
   DeliveryReturnReceiptDto,
   DeliveryTripDto,
   GeoPointDto,
+  ShipperEligibilityDto,
   ShipperStoreDto,
 } from './delivery-trip.dto';
 import { DeliveryWindowResponseDto } from '../../appointments/dto/pickup-appointment.dto';
@@ -257,6 +258,15 @@ export class DeliverySummaryDto {
       'B10: the attempt failed (DELIVERY_FAILED, RETURN_TO_STORE or RETURNED_TO_STORE) with a MEMORA-fault reason the Manager has not reviewed yet; opening its redelivery needs confirmMemoraFault.',
   })
   requiresMemoraFaultConfirmation?: boolean;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'ORD-1731580000000-ABCD',
+    description:
+      'D-GAP-02, shipper read (GET /fulfillment/deliveries/assigned) only: business order number for display. Null when Commerce cannot answer.',
+  })
+  orderNo?: string | null;
 }
 
 export class DeliveryAssignmentDto {
@@ -383,6 +393,23 @@ export class OwnDeliveryStopDto {
       'The point the customer pinned; null once piiHidden is true or when there is none.',
   })
   location!: GeoPointDto | null;
+
+  @ApiProperty({
+    type: ShipperEligibilityDto,
+    nullable: true,
+    description:
+      'D-GAP-01: may the shipper receive this package from the Store now (STAFF_RECEIVE). Present while the trip is PUBLISHED; null otherwise. A hint only: the write checks again.',
+  })
+  pickupEligibility!: ShipperEligibilityDto | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'ORD-1731580000000-ABCD',
+    description:
+      'D-GAP-02: business order number for display. Null when Commerce cannot answer.',
+  })
+  orderNo!: string | null;
 }
 
 export class OwnDeliveryCustodyDto {
@@ -711,6 +738,15 @@ export class OwnDeliveryHistoryStopDto {
       'Ward, district and city only: history never carries recipient name, phone or detailed address',
   })
   area!: OwnDeliveryAreaDto;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'ORD-1731580000000-ABCD',
+    description:
+      'D-GAP-02: business order number for display. Null when Commerce cannot answer.',
+  })
+  orderNo!: string | null;
 }
 
 export class OwnDeliveryHistoryTripDto {

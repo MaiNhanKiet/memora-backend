@@ -73,6 +73,17 @@ function snapshotDeliveryAddress(
 export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  async getOrderNumbers(
+    orderIds: readonly string[],
+  ): Promise<{ orderId: string; orderNo: string }[]> {
+    if (orderIds.length === 0) return [];
+    const rows = await this.prisma.orders.findMany({
+      where: { id: { in: [...orderIds] } },
+      select: { id: true, order_no: true },
+    });
+    return rows.map((row) => ({ orderId: row.id, orderNo: row.order_no }));
+  }
+
   getContext(orderId: string): Promise<GetPickupOrderContextResponse> {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrder(tx, orderId);

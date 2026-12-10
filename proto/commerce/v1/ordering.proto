@@ -98,6 +98,8 @@ service OrderingService {
   rpc CreateClaimPaymentLink (CreateClaimPaymentLinkRequest) returns (PaymentLinkResponse);
   rpc ListClaimPayments (ListClaimPaymentsRequest) returns (ListClaimPaymentsResponse);
   rpc GetPickupOrderContext (GetPickupOrderContextRequest) returns (GetPickupOrderContextResponse);
+  // D-GAP-02, internal (Operations): business order numbers of up to 200 orders, in one call.
+  rpc GetOrderNumbers (GetOrderNumbersRequest) returns (GetOrderNumbersResponse);
   rpc CheckDeliveryPaymentCutoff (CheckDeliveryPaymentCutoffRequest) returns (CheckDeliveryPaymentCutoffResponse);
   rpc SwitchReturnedDeliveryToPickup (DeliveryPickupFallbackRequest) returns (OrderHandoverTransitionResponse);
   rpc GetOrderDeliveryContext (GetOrderDeliveryContextRequest) returns (GetOrderDeliveryContextResponse);
@@ -116,6 +118,20 @@ service OrderingService {
 
 message GetPickupOrderContextRequest {
   string order_id = 1;
+}
+
+message GetOrderNumbersRequest {
+  repeated string order_ids = 1;
+}
+
+message OrderNumber {
+  string order_id = 1;
+  string order_no = 2;
+}
+
+// Unknown ids are left out.
+message GetOrderNumbersResponse {
+  repeated OrderNumber items = 1;
 }
 
 message CheckDeliveryPaymentCutoffRequest {

@@ -463,6 +463,14 @@ message OwnDeliveryDashboard {
   optional ShipperStore store = 4;
 }
 
+// D-GAP-01: ALLOWED | BLOCKED with the reasons (a hint; every write checks again).
+message ShipperEligibility {
+  string state = 1;
+  // NOT_RELEASED | DELIVERY_NOT_READY | ALREADY_RECEIVED | NOT_TRIP_DATE | EMPTY_MANIFEST |
+  // PACKAGES_NOT_RECEIVED | DISPATCH_EXCEPTION_OPEN | HANDOVER_RECOVERY_OPEN
+  repeated string reasons = 2;
+}
+
 message ShipperStore {
   string name = 1;
   string address = 2;
@@ -507,6 +515,8 @@ message OwnDeliveryHistoryStop {
   optional string failure_reason = 9;
   optional OwnDeliveryReturnReceipt return_receipt = 10;
   OwnDeliveryArea area = 11;
+  // D-GAP-02: business order number from Commerce.
+  optional string order_no = 12;
 }
 
 message OwnDeliveryHistoryTrip {
@@ -558,6 +568,8 @@ message DeliveryTripSummary {
   optional DeliveryTripReconciliation reconciliation = 15;
   // SHIP-MAP, GetOwnDeliveryDashboard only: open trips; absent when OSRM cannot answer.
   optional TripRouteGeometry route_geometry = 16;
+  // D-GAP-01, dashboard only, PUBLISHED trips.
+  optional ShipperEligibility start_trip_eligibility = 17;
 }
 
 // Counts over the trip's current (not removed) stops, the set CloseDeliveryTrip checks:
@@ -642,6 +654,10 @@ message DeliveryTripStopSummary {
   optional OwnDeliveryReturnReceipt return_receipt = 18;
   // SHIP-MAP, GetOwnDeliveryDashboard only: the pinned delivery point; absent once the trip is CLOSED.
   optional GeoPoint location = 19;
+  // D-GAP-01, dashboard only, PUBLISHED trips.
+  optional ShipperEligibility pickup_eligibility = 20;
+  // D-GAP-02: business order number from Commerce.
+  optional string order_no = 21;
 }
 
 message RequeueEligibility {
@@ -701,6 +717,8 @@ message DeliverySummary {
   optional bool attempt_counted = 15;
   optional bool fault_reviewed = 16;
   optional bool requires_memora_fault_confirmation = 17;
+  // D-GAP-02, shipper reads only: business order number from Commerce.
+  optional string order_no = 18;
 }
 
 message DeliveryWindowNotice {
@@ -771,6 +789,10 @@ message OwnDeliveryStop {
   optional bool pii_hidden = 11;
   // SHIP-MAP: the pinned delivery point; absent when pii_hidden.
   optional GeoPoint location = 12;
+  // D-GAP-01: only while the trip is PUBLISHED.
+  optional ShipperEligibility pickup_eligibility = 13;
+  // D-GAP-02: business order number from Commerce.
+  optional string order_no = 14;
 }
 
 message OwnDeliveryArea {

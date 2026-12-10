@@ -241,3 +241,103 @@ describe('SHIP-MAP store, pinned points and route', () => {
     expect(trips.findDeliveryPoints).not.toHaveBeenCalled();
   });
 });
+
+describe('D-GAP-02 business order numbers', () => {
+  const ORDER_B = '22222222-2222-4222-8222-222222222222';
+  const dashboard = () => ({
+    asOf: '2026-12-11T00:00:00.000Z',
+    deliveries: [
+      { summary: { deliveryId: DELIVERY, orderId: ORDER }, recipient: {} },
+    ],
+    trips: [
+      {
+        tripId: 'trip-1',
+        date: '2026-12-11',
+        status: 'CLOSED',
+        revision: 1,
+        stops: [
+          { deliveryId: DELIVERY, orderId: ORDER, sequence: 1 },
+          { deliveryId: 'other', orderId: ORDER_B, sequence: 2 },
+        ],
+      },
+    ],
+  });
+
+  it('adds orderNo to deliveries and stops with one Commerce call', async () => {
+    const getOrderNumbers = jest
+      .fn()
+      .mockResolvedValue(new Map([[ORDER, 'ORD-1']]));
+    const { useCases, trips } = setup({ getOrderNumbers });
+    trips.getShipperDashboard.mockResolvedValue(dashboard());
+    const result = await useCases.getOwnDashboard(
+      { actor: ACTOR, from: '2026-12-11', to: '2026-12-17' },
+      SHIPPER,
+    );
+    expect(getOrderNumbers).toHaveBeenCalledTimes(1);
+    expect(getOrderNumbers).toHaveBeenCalledWith([ORDER, ORDER_B]);
+    expect(result.deliveries?.[0].summary.orderNo).toBe('ORD-1');
+    const [first, second] = result.trips?.[0].stops ?? [];
+    expect(first.orderNo).toBe('ORD-1');
+    expect(second).not.toHaveProperty('orderNo');
+  });
+
+  it('keeps the dashboard and the history when Commerce is down', async () => {
+    const getOrderNumbers = jest
+      .fn()
+      .mockRejectedValue(new ServiceUnavailableException());
+    const { useCases, trips } = setup({ getOrderNumbers });
+    trips.getShipperDashboard.mockResolvedValue(dashboard());
+    const result = await useCases.getOwnDashboard(
+      { actor: ACTOR, from: '2026-12-11', to: '2026-12-17' },
+      SHIPPER,
+    );
+    expect(result.deliveries?.[0].summary).not.toHaveProperty('orderNo');
+
+    trips.listShipperHistory.mockResolvedValue({
+      trips: dashboard().trips,
+      total: 1,
+    });
+    const history = await useCases.listOwnHistory(
+      { actor: ACTOR, page: 1, limit: 20 },
+      SHIPPER,
+    );
+    expect(history.trips?.[0].stops?.[0]).not.toHaveProperty('orderNo');
+  });
+
+  it('adds orderNo to history stops', async () => {
+    const getOrderNumbers = jest.fn().mockResolvedValue(
+      new Map([
+        [ORDER, 'ORD-1'],
+        [ORDER_B, 'ORD-2'],
+      ]),
+    );
+    const { useCases, trips } = setup({ getOrderNumbers });
+    trips.listShipperHistory.mockResolvedValue({
+      trips: dashboard().trips,
+      total: 1,
+    });
+    const history = await useCases.listOwnHistory(
+      { actor: ACTOR, page: 1, limit: 20 },
+      SHIPPER,
+    );
+    expect(history.trips?.[0].stops?.map((s) => s.orderNo)).toEqual([
+      'ORD-1',
+      'ORD-2',
+    ]);
+  });
+
+  it('takes the detail orderNo from the order context already read', async () => {
+    const orders = {
+      getProductionContext: jest.fn().mockResolvedValue({ items: [] }),
+      getContext: jest.fn().mockResolvedValue({ orderNumber: 'ORD-9' }),
+      getOrderNumbers: jest.fn(),
+    };
+    const { useCases } = setup(orders);
+    const detail = await useCases.getOwnDelivery(
+      { actor: ACTOR, deliveryId: DELIVERY },
+      SHIPPER,
+    );
+    expect(detail.delivery.orderNo).toBe('ORD-9');
+    expect(orders.getOrderNumbers).not.toHaveBeenCalled();
+  });
+});

@@ -6,6 +6,7 @@ import type {
   OwnDeliveryCustody,
   OwnDeliveryHistoryTrip,
   OwnDeliveryReturnReceipt,
+  ShipperEligibility,
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import type {
@@ -17,6 +18,7 @@ import {
   redeliveryFeeState,
   verificationExpiresAt,
 } from '../application/shipper-read-rules';
+import { pickupEligibility } from '../application/shipper-eligibility';
 import { isRedeliveryAttempt } from '../../shared/delivery-attempts/delivery-attempts';
 import {
   DELIVERY_DETAILS,
@@ -52,6 +54,73 @@ type Db = Pick<
   | 'appointments'
   | 'design_locks'
 >;
+
+/** D-GAP-01: one stop of a PUBLISHED trip, as the write guards see it. */
+export interface BlockerKey {
+  readonly deliveryId: string;
+  readonly tripId: string;
+  readonly orderId: string;
+}
+
+export interface OpenBlockers {
+  /** `${tripId}:${deliveryId}` with a STAFF_RECEIVE on that trip (any actor, as recordCustody). */
+  readonly received: ReadonlySet<string>;
+  /** `${tripId}:${deliveryId}` with a DISPATCH_EXCEPTION not processed yet. */
+  readonly dispatch: ReadonlySet<string>;
+  /** Order ids with a HANDOVER_DAMAGE_EXCEPTION not processed yet. */
+  readonly handover: ReadonlySet<string>;
+}
+
+/**
+ * D-GAP-01: the facts behind requireDispatchUnblocked, requireHandoverUnblocked and the
+ * already-scanned check, read for many stops at once.
+ */
+export async function readOpenBlockers(
+  db: Pick<Prisma.TransactionClient, 'fulfillment_events'>,
+  keys: readonly BlockerKey[],
+): Promise<OpenBlockers> {
+  if (keys.length === 0) {
+    return { received: new Set(), dispatch: new Set(), handover: new Set() };
+  }
+  const deliveryIds = [...new Set(keys.map(({ deliveryId }) => deliveryId))];
+  const orderIds = [...new Set(keys.map(({ orderId }) => orderId))];
+  const [custody, recoveries] = await Promise.all([
+    db.fulfillment_events.findMany({
+      where: {
+        delivery_id: { in: deliveryIds },
+        OR: [
+          { event_type: 'STAFF_RECEIVE' },
+          { event_type: 'DISPATCH_EXCEPTION', processed_at: null },
+        ],
+      },
+      select: { delivery_id: true, event_type: true, payload_json: true },
+    }),
+    db.fulfillment_events.findMany({
+      where: {
+        order_id: { in: orderIds },
+        event_type: 'HANDOVER_DAMAGE_EXCEPTION',
+        processed_at: null,
+      },
+      select: { order_id: true },
+    }),
+  ]);
+  const received = new Set<string>();
+  const dispatch = new Set<string>();
+  for (const event of custody) {
+    const tripId = text(jsonObject(event.payload_json)?.tripId);
+    if (!tripId || !event.delivery_id) continue;
+    const key = `${tripId}:${event.delivery_id}`;
+    if (event.event_type === 'STAFF_RECEIVE') received.add(key);
+    else dispatch.add(key);
+  }
+  return {
+    received,
+    dispatch,
+    handover: new Set(
+      recoveries.flatMap(({ order_id }) => (order_id ? [order_id] : [])),
+    ),
+  };
+}
 
 function jsonObject(
   value: Prisma.JsonValue | undefined,
@@ -255,6 +324,20 @@ export async function readShipperDelivery(
   const proof = jsonObject(receipt?.handed_over_items_snapshot_json);
   const window = toDeliveryWindow(row);
   const piiHidden = stop?.trip.status === 'CLOSED';
+  // D-GAP-01: only a PUBLISHED trip still has a package to receive.
+  let pickup: ShipperEligibility | undefined;
+  if (stop?.trip.status === 'PUBLISHED') {
+    const blockers = await readOpenBlockers(db, [
+      { deliveryId: row.id, tripId: stop.trip_id, orderId: row.order_id },
+    ]);
+    const key = `${stop.trip_id}:${row.id}`;
+    pickup = pickupEligibility({
+      deliveryStatus: row.status,
+      scanned: blockers.received.has(key),
+      dispatchOpen: blockers.dispatch.has(key),
+      handoverOpen: blockers.handover.has(row.order_id),
+    });
+  }
   const assigned = piiHidden ? undefined : toDelivery(row);
   const previous = row.deliveries;
   return {
@@ -270,6 +353,7 @@ export async function readShipperDelivery(
       address: assigned?.address,
       area: readArea(row.address_snapshot_json),
       piiHidden,
+      ...(pickup ? { pickupEligibility: pickup } : {}),
     },
     custody: toCustody(scan, report),
     handoverSession: session && {

@@ -44,6 +44,8 @@ import type {
   RecordStoreCashPaymentRequest,
   CompleteOrderAfterHandoverRequest,
   GetOrderDeliveryContextRequest,
+  GetOrderNumbersRequest,
+  GetOrderNumbersResponse,
   GetPickupOrderContextRequest,
   GetPickupOrderContextResponse,
   GetSoldRingEntitlementContextRequest,
@@ -253,6 +255,13 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     request: GetPickupOrderContextRequest,
   ): Promise<GetPickupOrderContextResponse> {
     return this.orderHandover.getContext(request);
+  }
+
+  @GrpcMethod('OrderingService', 'GetOrderNumbers')
+  getOrderNumbers(
+    request: GetOrderNumbersRequest,
+  ): Promise<GetOrderNumbersResponse> {
+    return this.orderHandover.getOrderNumbers(request);
   }
 
   @GrpcMethod('OrderingService', 'GetOrderDeliveryContext')

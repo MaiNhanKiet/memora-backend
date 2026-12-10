@@ -28,6 +28,7 @@ import {
   SHIPPER_TRIP_ACTIONS,
   REQUEUE_INELIGIBLE_REASONS,
   UNPLANNED_DELIVERY_REASONS,
+  SHIPPER_ELIGIBILITY_REASONS,
   type ActOnOwnDeliveryTripRequest,
   type RecordDeliveryCustodyRequest,
   type ReportDeliveryFailedRequest,
@@ -173,6 +174,20 @@ export class TripRouteGeometryDto {
   durationSeconds!: number;
 }
 
+/** D-GAP-01: whether a shipper action is allowed right now, with every blocking reason. */
+export class ShipperEligibilityDto {
+  @ApiProperty({ enum: ['ALLOWED', 'BLOCKED'] })
+  state!: 'ALLOWED' | 'BLOCKED';
+
+  @ApiProperty({
+    enum: SHIPPER_ELIGIBILITY_REASONS,
+    isArray: true,
+    description:
+      'Empty when ALLOWED. NOT_RELEASED: the Store has not released the package yet (delivery ASSIGNED). DELIVERY_NOT_READY: delivery in another status. ALREADY_RECEIVED: the shipper already received it on this trip. DISPATCH_EXCEPTION_OPEN / HANDOVER_RECOVERY_OPEN: an open dispatch or handover-damage exception. NOT_TRIP_DATE: today (Vietnam) is not the trip date. EMPTY_MANIFEST: no current stop. PACKAGES_NOT_RECEIVED: some package not received yet.',
+  })
+  reasons!: string[];
+}
+
 export class DeliveryTripStopDto {
   @ApiProperty({ format: 'uuid' })
   deliveryId!: string;
@@ -264,6 +279,23 @@ export class DeliveryTripStopDto {
       'Shipper dashboard only: the point the customer pinned. Null once the trip is CLOSED, or when the delivery has no pinned point.',
   })
   location?: GeoPointDto | null;
+
+  @ApiPropertyOptional({
+    type: ShipperEligibilityDto,
+    nullable: true,
+    description:
+      'D-GAP-01, shipper read only: may the shipper receive this package from the Store now (STAFF_RECEIVE). Present while the trip is PUBLISHED; null otherwise. A hint only: the write checks again.',
+  })
+  pickupEligibility?: ShipperEligibilityDto | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'ORD-1731580000000-ABCD',
+    description:
+      'D-GAP-02, shipper read only: business order number for display. Null when Commerce cannot answer; use orderId as the key.',
+  })
+  orderNo?: string | null;
 }
 
 export class DeliveryTripReconciliationDto {
@@ -393,6 +425,14 @@ export class DeliveryTripDto {
       'Shipper dashboard only: road route of a PUBLISHED or IN_PROGRESS trip through its stops in sequence, from and back to the Store. Null when routing cannot answer or no stop has a point.',
   })
   routeGeometry?: TripRouteGeometryDto | null;
+
+  @ApiPropertyOptional({
+    type: ShipperEligibilityDto,
+    nullable: true,
+    description:
+      'D-GAP-01, shipper dashboard only: may the shipper start this trip now (START_TRIP). Present while the trip is PUBLISHED; null otherwise. A hint only: the write checks again.',
+  })
+  startTripEligibility?: ShipperEligibilityDto | null;
 
   @ApiPropertyOptional({
     format: 'date-time',

@@ -460,7 +460,54 @@ export class DeliveryTripUseCases {
       shipperId,
       assignedOnly: request.status === 'ASSIGNED',
     });
-    return this.withShipperMap(dashboard);
+    return this.withOrderNumbers(await this.withShipperMap(dashboard));
+  }
+
+  /**
+   * D-GAP-02: business order numbers in one Commerce call. A Commerce failure keeps the read
+   * and only leaves `orderNo` out.
+   */
+  private async orderNumbers(
+    orderIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    if (!orderIds.length) return new Map();
+    return this.orders
+      .getOrderNumbers([...new Set(orderIds)])
+      .catch(() => new Map<string, string>());
+  }
+
+  private async withOrderNumbers(
+    dashboard: OwnDeliveryDashboard,
+  ): Promise<OwnDeliveryDashboard> {
+    const numbers = await this.orderNumbers([
+      ...(dashboard.deliveries ?? []).map(({ summary }) => summary.orderId),
+      ...(dashboard.trips ?? []).flatMap(({ stops }) =>
+        (stops ?? []).flatMap(({ orderId }) => (orderId ? [orderId] : [])),
+      ),
+    ]);
+    if (!numbers.size) return dashboard;
+    return {
+      ...dashboard,
+      ...(dashboard.deliveries && {
+        deliveries: dashboard.deliveries.map((delivery) => {
+          const orderNo = numbers.get(delivery.summary.orderId);
+          return orderNo
+            ? { ...delivery, summary: { ...delivery.summary, orderNo } }
+            : delivery;
+        }),
+      }),
+      ...(dashboard.trips && {
+        trips: dashboard.trips.map((trip) => ({
+          ...trip,
+          ...(trip.stops && {
+            stops: trip.stops.map((stop) => {
+              const orderNo = stop.orderId && numbers.get(stop.orderId);
+              return orderNo ? { ...stop, orderNo } : stop;
+            }),
+          }),
+        })),
+      }),
+    };
   }
 
   /**
@@ -535,11 +582,15 @@ export class DeliveryTripUseCases {
       order.status === 'fulfilled'
         ? order.value.fulfillmentModeChange
         : undefined;
+    const orderNo =
+      order.status === 'fulfilled' ? order.value.orderNumber : undefined;
     return {
       ...detail,
-      delivery: point
-        ? { ...detail.delivery, location: { ...point } }
-        : detail.delivery,
+      delivery: {
+        ...detail.delivery,
+        ...(point && { location: { ...point } }),
+        ...(orderNo && { orderNo }),
+      },
       ...(store ? { store } : {}),
       rings: describeRings(
         ringItemIds,
@@ -594,7 +645,27 @@ export class DeliveryTripUseCases {
       page,
       limit,
     });
-    return { trips, total, from: range.from, to: range.to };
+    const numbers = await this.orderNumbers(
+      (trips ?? []).flatMap(({ stops }) =>
+        (stops ?? []).map(({ orderId }) => orderId),
+      ),
+    );
+    return {
+      trips: numbers.size
+        ? trips?.map((trip) => ({
+            ...trip,
+            ...(trip.stops && {
+              stops: trip.stops.map((stop) => {
+                const orderNo = numbers.get(stop.orderId);
+                return orderNo ? { ...stop, orderNo } : stop;
+              }),
+            }),
+          }))
+        : trips,
+      total,
+      from: range.from,
+      to: range.to,
+    };
   }
 
   async list(

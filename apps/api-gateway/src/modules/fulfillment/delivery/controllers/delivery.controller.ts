@@ -300,14 +300,23 @@ export class DeliveryController {
       status: query.status,
     });
     return {
-      deliveries: dashboard.deliveries ?? [],
+      deliveries: (dashboard.deliveries ?? []).map((delivery) => ({
+        ...delivery,
+        summary: {
+          ...delivery.summary,
+          orderNo: delivery.summary.orderNo ?? null,
+        },
+      })),
       trips: (dashboard.trips ?? []).map((trip) => ({
         ...trip,
         stops: (trip.stops ?? []).map((stop) => ({
           ...stop,
           location: stop.location ?? null,
+          pickupEligibility: stop.pickupEligibility ?? null,
+          orderNo: stop.orderNo ?? null,
         })),
         routeGeometry: trip.routeGeometry ?? null,
+        startTripEligibility: trip.startTripEligibility ?? null,
         publishedAt: trip.publishedAt ?? null,
         startedAt: trip.startedAt ?? null,
         closedAt: trip.closedAt ?? null,
@@ -356,6 +365,7 @@ export class DeliveryController {
           failureReason: stop.failureReason ?? null,
           returnReceipt: stop.returnReceipt ?? null,
           area: stop.area ?? {},
+          orderNo: stop.orderNo ?? null,
         })),
       })),
       pagination: { page, limit, total: result.total ?? 0 },
@@ -385,6 +395,8 @@ export class DeliveryController {
         area: detail.delivery.area ?? {},
         piiHidden: detail.delivery.piiHidden === true,
         location: detail.delivery.location ?? null,
+        pickupEligibility: detail.delivery.pickupEligibility ?? null,
+        orderNo: detail.delivery.orderNo ?? null,
       },
       custody: detail.custody ?? null,
       handoverSession: session
