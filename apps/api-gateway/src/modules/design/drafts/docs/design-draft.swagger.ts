@@ -70,5 +70,10 @@ export function ApiDuplicateDesignDraftDocs() {
     }),
     ApiResponse({ status: 400, description: 'Missing actor identity' }),
     ApiResponse({ status: 404, description: 'Source draft not found' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'The source draft changed or is no longer available. Guest cart: CART_CLAIM_IN_PROGRESS when the guest session is being moved by POST /cart/claim-guest (retry after it finishes); CART_ALREADY_CLAIMED when the guest cart was already moved to an account (sign in and use the account cart).',
+    }),
   );
 }

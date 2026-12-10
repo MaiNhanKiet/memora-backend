@@ -153,6 +153,12 @@ async function provisionCardViaCommerce(
     );
   }
 
+  // POST /orders requires expectedTotal = finalTotal of validate-checkout.
+  const validateRes = await client.post<{ data?: { finalTotal?: number } }>(
+    '/api/v1/cart/validate-checkout',
+    { selectedDraftIds: [draftId] },
+  );
+
   // 3. Create order (triggers automatic provisionMemoryCard at API Gateway)
   const createOrderRes = await client.post<{
     data?: {
@@ -161,6 +167,7 @@ async function provisionCardViaCommerce(
     };
   }>('/api/v1/orders', {
     selectedDraftIds: [draftId],
+    expectedTotal: validateRes.data?.data?.finalTotal,
     fulfillmentMode: 'PICKUP',
     recipientName: 'Memory E2E Customer',
     recipientPhone: '0901234567',

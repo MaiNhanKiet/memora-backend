@@ -521,6 +521,16 @@ export async function runPhase1(
   context.draftId =
     reAddData?.item?.draftId || reAddData?.draftId || context.draftId;
 
+  // POST /orders requires expectedTotal = finalTotal of validate-checkout (every order).
+  const finalTotalOf = async (
+    draftId: string | undefined,
+  ): Promise<number | undefined> => {
+    const res = await client.post('/api/v1/cart/validate-checkout', {
+      selectedDraftIds: [draftId],
+    });
+    return ((res.data as any)?.data || res.data)?.finalTotal;
+  };
+
   // ---------------------------------------------------------------------------
   // 22. [ORDER-001] POST /api/v1/orders (Tạo đơn hàng từ giỏ)
   // ---------------------------------------------------------------------------
@@ -530,6 +540,7 @@ export async function runPhase1(
     data?: { orderId?: string; id?: string };
   }>('/api/v1/orders', {
     selectedDraftIds: [context.draftId],
+    expectedTotal: await finalTotalOf(context.draftId),
     fulfillmentMode: 'PICKUP',
     recipientName: 'Test Customer',
     recipientPhone: '0901234567',
@@ -575,6 +586,7 @@ export async function runPhase1(
     if (cancelDraftId) {
       const cancelOrderRes = await client.post('/api/v1/orders', {
         selectedDraftIds: [cancelDraftId],
+        expectedTotal: await finalTotalOf(cancelDraftId),
         fulfillmentMode: 'PICKUP',
         recipientName: 'Test Customer Cancel',
         recipientPhone: '0901234567',

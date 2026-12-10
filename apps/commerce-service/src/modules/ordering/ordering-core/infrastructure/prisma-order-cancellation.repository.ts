@@ -181,6 +181,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
           reason,
           snapshot,
           packages,
+          refundDestinationPaymentId,
         );
       if (!packages.length || packages.some((pkg) => pkg !== 'NONE'))
         throw new ConflictException(
@@ -232,6 +233,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
     reason: string,
     snapshot: CancellationProductionSnapshot,
     packages: readonly (string | undefined)[],
+    refundDestinationPaymentId?: string,
   ) {
     const conflict = preLockStatusConflict(order.status);
     if (conflict) throw new ConflictException(conflict);
@@ -251,6 +253,8 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
         order_id: order.id,
         requester_customer_identity_id: customerIdentityId,
         reason,
+        // C3: the refund of the pre-lock cancellation goes where the customer chose.
+        refund_destination_payment_id: refundDestinationPaymentId,
         requested_snapshot: {
           kind: PRE_LOCK_CANCELLATION,
           orderStatus: order.status,

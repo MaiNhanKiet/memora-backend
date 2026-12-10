@@ -46,7 +46,11 @@ import type {
   PendingGlbSlotRecord,
 } from '../application/catalog.repository';
 import type { EngravingTemplateRow } from '../application/engraving-spec';
-import type { GlbIssue, GlbSlot } from '../application/template-glb';
+import {
+  pendingGlbReplaceConflict,
+  type GlbIssue,
+  type GlbSlot,
+} from '../application/template-glb';
 
 function parseGallery(value: unknown): GalleryImageRecord[] {
   if (!Array.isArray(value)) return [];
@@ -396,9 +400,11 @@ export class PrismaCatalogRepository implements CatalogRepository {
   async savePendingGlb(
     id: string,
     pending: PendingGlbRecord,
+    expectedPendingRevision?: string,
   ): Promise<RingTemplateRecord> {
     const row = await this.prisma.$transaction(async (tx) => {
       await this.assertTemplateWritable(tx, id, undefined, true);
+      await this.assertReplacesPendingGlb(tx, id, expectedPendingRevision);
       return tx.ring_templates.update({
         where: { id },
         data: { pending_glb: toPendingGlbJson(pending) },
@@ -424,6 +430,13 @@ export class PrismaCatalogRepository implements CatalogRepository {
             `GLB_PENDING_CHANGED:${stored?.revision ?? 'NONE'}`,
           );
         }
+      }
+      if (input.replacesPending) {
+        await this.assertReplacesPendingGlb(
+          tx,
+          id,
+          input.replacesPending.expectedRevision,
+        );
       }
       const slotCount = await tx.gemstone_slots.count({
         where: { gemstone_groups: { ring_template_id: id } },
@@ -885,6 +898,23 @@ export class PrismaCatalogRepository implements CatalogRepository {
    * Locks the parent template row and verifies it is writable: not ARCHIVED when
    * rejectArchived, and (when given) still at the updated_at the editor saw.
    */
+  /** Upload rule of FE review 10/12 item 09, read under the template row lock. */
+  private async assertReplacesPendingGlb(
+    tx: Prisma.TransactionClient,
+    id: string,
+    expectedRevision: string | undefined,
+  ): Promise<void> {
+    const current = await tx.ring_templates.findUnique({
+      where: { id },
+      select: { pending_glb: true },
+    });
+    const conflict = pendingGlbReplaceConflict(
+      parsePendingGlb(current?.pending_glb)?.revision,
+      expectedRevision,
+    );
+    if (conflict) throw new ConflictException(conflict);
+  }
+
   private async assertTemplateWritable(
     tx: Prisma.TransactionClient,
     templateId: string,

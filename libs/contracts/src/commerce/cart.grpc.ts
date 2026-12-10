@@ -196,6 +196,15 @@ export interface RevokeDesignShareLinkResponse {
   message: string;
 }
 
+/**
+ * 409 message codes of the guest cart claim (POST /cart/claim-guest, FE review 10/12 item 02).
+ * CART_CLAIM_IN_PROGRESS: a guest draft write met a running claim of the same guest session.
+ * CART_ALREADY_CLAIMED: the guest cart was already moved (a guest draft write, or a claim by
+ * another user). A repeat claim by the same user returns the stored result instead.
+ */
+export const CART_CLAIM_IN_PROGRESS = 'CART_CLAIM_IN_PROGRESS';
+export const CART_ALREADY_CLAIMED = 'CART_ALREADY_CLAIMED';
+
 export interface ClaimGuestCartRequest {
   actor: VerifiedActor;
   guestSessionId: string;

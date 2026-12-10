@@ -281,7 +281,8 @@ message CreateOrderRequest {
   repeated ExpectedOrderDraft expected_drafts = 12;
   // All-NONE only: issue and confirm the Final Quote at checkout.
   optional bool confirm_final_quote = 13;
-  // Required with confirm_final_quote: the total the customer saw.
+  // Required for every order (validate-checkout final_total): the total the customer saw.
+  // optional keeps presence on the wire; the service rejects a missing value.
   optional double expected_total = 14;
 }
 
