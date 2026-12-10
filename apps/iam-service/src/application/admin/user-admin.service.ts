@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,6 +14,7 @@ import {
 import type {
   ListUsersResponse,
   ProvisionUserResponse,
+  ResetUserPasswordResponse,
   UpdateUserStatusResponse,
 } from '@app/contracts';
 import { AuthenticationService } from '../auth/authentication.service';
@@ -210,6 +212,41 @@ export class UserAdminService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Admin reset of a staff password (decision 10/12/2026): a random temporary password returned
+   * once, every session of the user revoked. Customers use the forgot-password flow; an Admin
+   * changes their own password through the change-password flow.
+   */
+  async resetUserPassword(input: {
+    userId: string;
+    actorUserId: string;
+  }): Promise<ResetUserPasswordResponse> {
+    if (input.userId === input.actorUserId) {
+      throw new ForbiddenException('CANNOT_RESET_OWN_PASSWORD');
+    }
+    const user = await this.users.findById(input.userId);
+    if (user === null) {
+      throw new NotFoundException('User not found');
+    }
+    const accountType = await this.users.findAccountTypeById(user.id);
+    if (accountType !== 'STAFF') {
+      throw new ConflictException('STAFF_ACCOUNT_REQUIRED');
+    }
+
+    const temporaryPassword = generateInitialPassword();
+    const passwordHash = await this.passwordHasher.hash(temporaryPassword);
+    await this.users.updateById(user.id, { passwordHash });
+    this.securityAudit.record({
+      userId: user.id,
+      action: SECURITY_AUDIT_ACTION.PASSWORD_CHANGED,
+      actorUserId: input.actorUserId,
+      metadata: { resetBy: 'ADMIN', actorUserId: input.actorUserId },
+    });
+    await this.authentication.logoutAll(user.id);
+
+    return { userId: user.id, temporaryPassword };
   }
 }
 

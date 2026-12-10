@@ -22,6 +22,8 @@ import type {
   ListUsersResponse,
   ProvisionUserRequest,
   ProvisionUserResponse,
+  ResetUserPasswordRequest,
+  ResetUserPasswordResponse,
   RevokeUserRoleRequest,
   RevokeUserRoleResponse,
   UpdateUserStatusRequest,
@@ -82,6 +84,16 @@ export class IamAdminGrpcController {
       fullName: requireText(request.fullName, 'Full name', 150),
       roleCode: requireRoleCode(request.roleCode),
       createdByUserId: requireUserId(request.createdByUserId),
+    });
+  }
+
+  @GrpcMethod('IamService', 'ResetUserPassword')
+  resetUserPassword(
+    request: ResetUserPasswordRequest,
+  ): Promise<ResetUserPasswordResponse> {
+    return this.users.resetUserPassword({
+      userId: requireUserId(request.userId),
+      actorUserId: requireUserId(request.actorUserId),
     });
   }
 

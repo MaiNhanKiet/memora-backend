@@ -75,6 +75,8 @@ import type {
   LoginRequest,
   ProvisionUserRequest,
   ProvisionUserResponse,
+  ResetUserPasswordRequest,
+  ResetUserPasswordResponse,
   RevokeUserRoleRequest,
   RevokeUserRoleResponse,
   UpdateUserStatusRequest,
@@ -243,6 +245,10 @@ interface IamServiceClient {
     request: ProvisionUserRequest,
     metadata?: Metadata,
   ): Observable<ProvisionUserResponse>;
+  resetUserPassword(
+    request: ResetUserPasswordRequest,
+    metadata?: Metadata,
+  ): Observable<ResetUserPasswordResponse>;
   listRoles(
     request: Record<string, never>,
     metadata?: Metadata,
@@ -658,6 +664,14 @@ export class IamGrpcClient implements OnModuleInit {
   provisionUser(request: ProvisionUserRequest): Promise<ProvisionUserResponse> {
     return this.unary((metadata) =>
       this.iamService.provisionUser(request, metadata),
+    );
+  }
+
+  resetUserPassword(
+    request: ResetUserPasswordRequest,
+  ): Promise<ResetUserPasswordResponse> {
+    return this.unary((metadata) =>
+      this.iamService.resetUserPassword(request, metadata),
     );
   }
 
