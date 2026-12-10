@@ -93,7 +93,7 @@ export class CustomerIdentityRepository {
     const email = contactEmail.trim().toLowerCase();
     const lockKey = `${GUEST_IDENTITY_LOCK_NAMESPACE}${email}`;
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}::text, 0))`;
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${lockKey}::text, 0))`;
       const existing = await tx.customerIdentity.findFirst({
         where: {
           contactEmail: email,
@@ -138,7 +138,7 @@ export class CustomerIdentityRepository {
     try {
       return await this.prisma.$transaction(
         async (tx): Promise<EnsurePrimaryIdentityResult> => {
-          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}::text, 0))`;
+          await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${lockKey}::text, 0))`;
           const primary = await tx.customerIdentity.findFirst({
             where: { userId: input.userId, isPrimaryForUser: true },
           });
@@ -202,7 +202,7 @@ export class CustomerIdentityRepository {
     try {
       return await this.prisma.$transaction(
         async (tx): Promise<LinkPendingGuestResult> => {
-          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}::text, 0))`;
+          await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${lockKey}::text, 0))`;
           const primary = await tx.customerIdentity.findFirst({
             where: { userId: input.userId, isPrimaryForUser: true },
           });
