@@ -1,5 +1,5 @@
 // gRPC contract for Experience PlatformConfigurationService, mirrors the configuration part of
-// proto/experience/v1/platform.proto (plan docs/plans/active/platform-audit-and-configurations.md A2-A4).
+// proto/experience/v1/platform.proto (plan docs/plans/archive/platform-audit-and-configurations.md A2-A4).
 
 import type { Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
