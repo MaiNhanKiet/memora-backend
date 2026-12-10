@@ -873,6 +873,15 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Thông báo giữ 180 ngày (khoá `NOTIFICATION_RETENTION_DAYS`, 30–730).
 - **Cần làm trên server:** migration Experience `20261210160000_platform_notification_inbox` (sau `20261210140000`), `QUEUE_REDIS_*` trong `gateway.env`.
 
+### Thay đổi hợp đồng ngày 10/12 (tối) · Khách đồng ý đồng bộ đơn guest (trên `dev`, chưa release, kế hoạch `docs/plans/active/iam-guest-order-sync.md`)
+
+- Đăng nhập **không còn tự gắn** identity guest cùng email (thay D1). Tài khoản tự đăng ký có identity guest đã xác minh cùng email ở trạng thái chờ; tài khoản đã gắn từ 09/12 giữ nguyên.
+- `GET /identities/me` thêm `guestOrderSync: { status: PENDING|NONE, orderCount? }`.
+- Mới `GET /identities/me/guest-orders?page&limit`: `{id, orderNo, status, totalAmount, currency, ringCount, createdAt}`; không chờ → 409 `GUEST_ORDER_SYNC_NOT_PENDING`.
+- Mới `POST /identities/me/guest-orders/sync` `{ requestId }` → `{customerIdentityId, userId, isPrimaryForUser, accountLinkedAt}`; không OTP; lặp cùng `requestId` → 200; không chờ hoặc `requestId` khác → 409. Request kế tiếp mang identity mới, không cần refresh token; FE nối lại SSE.
+- Còn chờ: `POST /cart/items`, `POST /cart/claim-guest`, `POST /cart/validate-checkout`, `POST /orders` và mọi route cần identity khách → 409 `GUEST_ORDER_SYNC_REQUIRED`.
+- Không migration.
+
 ### Thay đổi hợp đồng ngày 10/12 (tối) · Bản rà FE `BE_HANDOFF_OPEN_2026-12-10` (trên `dev`, chưa release, kế hoạch `docs/plans/active/fe-review-open-1210.md`)
 
 - **01 `POST /orders`**: `expectedTotal` **bắt buộc cho mọi đơn** (= `finalTotal` của validate-checkout); lệch → 409 `PRICE_CHANGED:<total>`, không ghi gì.
