@@ -128,7 +128,20 @@ message CheckDeliveryPaymentCutoffResponse {
   string outcome = 1;
 }
 
-message DeliveryPickupFallbackRequest { string order_id = 1; string delivery_id = 2; }
+message DeliveryPickupFallbackRequest {
+  string order_id = 1;
+  string delivery_id = 2;
+  // B1: DELIVERY_ATTEMPTS_EXHAUSTED (B10 failed-attempt limit) or DELIVERY_DECLINES_EXHAUSTED (04b
+  // decline limit). A missing reason (older Operations) is stored as DELIVERY_ATTEMPTS_EXHAUSTED.
+  optional string reason = 3;
+}
+
+// B1: the order was a home delivery that Operations switched to Store pickup. Absent when never switched.
+message FulfillmentModeChange {
+  string original_mode = 1;
+  string changed_at = 2;
+  string reason = 3;
+}
 
 message GetOrderDeliveryContextRequest {
   memora.common.v1.VerifiedActor actor = 1;
@@ -433,6 +446,7 @@ message GetOrderByIdResponse {
   // Customer-safe wait reason; present only while the order is paid enough for its Production Lock
   // and the lock is not created yet.
   optional OrderProductionWait production_wait = 17;
+  optional FulfillmentModeChange fulfillment_mode_change = 18;
 }
 
 message OrderProductionWait {
@@ -603,6 +617,7 @@ message GetAdminOrderDetailsResponse {
   repeated string payment_attention_transaction_ids = 19;
   optional OrderCancellationSummary cancellation_request = 20;
   repeated StockShortage stock_shortages = 21;
+  optional FulfillmentModeChange fulfillment_mode_change = 22;
 }
 
 // Ring blank or ordinary gemstone options too short to create the Production Lock.
@@ -1515,6 +1530,16 @@ message ReturnRefundLimit {
   string return_receipt_id = 4;
   string currency = 5;
   double maximum_refund_amount = 6;
+  // C3: suggestion only, never above maximum_refund_amount.
+  optional double suggested_refund_amount = 7;
+  optional ReturnRefundBreakdown breakdown = 8;
+}
+
+message ReturnRefundBreakdown {
+  double ring_amount = 1;
+  double maintenance_plan_amount = 2;
+  bool maintenance_plan_refundable = 3;
+  bool maintenance_plan_used = 4;
 }
 
 message ListAdminPaymentsRequest {

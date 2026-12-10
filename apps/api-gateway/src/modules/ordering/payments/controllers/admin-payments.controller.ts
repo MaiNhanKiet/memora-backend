@@ -232,16 +232,30 @@ export class AdminPaymentsController {
     status: 409,
     description: 'The claim has no matching verified return receipt.',
   })
-  getReturnRefundLimit(
+  async getReturnRefundLimit(
     @Param('transactionId', ParseUUIDPipe) transactionId: string,
     @Query() query: GetReturnRefundLimitQueryDto,
     @CurrentUser() user: AuthenticatedPrincipal,
   ) {
-    return this.orderingClient.getReturnRefundLimit({
-      transactionId,
-      claimId: query.claimId,
-      actor: toVerifiedActor(user),
-    });
+    const { breakdown, ...limit } =
+      await this.orderingClient.getReturnRefundLimit({
+        transactionId,
+        claimId: query.claimId,
+        actor: toVerifiedActor(user),
+      });
+    // proto3 without loader defaults: a zero amount or a false flag arrives absent.
+    return {
+      ...limit,
+      ...(breakdown && {
+        breakdown: {
+          ringAmount: breakdown.ringAmount ?? 0,
+          maintenancePlanAmount: breakdown.maintenancePlanAmount ?? 0,
+          maintenancePlanRefundable:
+            breakdown.maintenancePlanRefundable ?? false,
+          maintenancePlanUsed: breakdown.maintenancePlanUsed ?? false,
+        },
+      }),
+    };
   }
 
   // [ORDER-023] POST /api/v1/admin/payments/:transactionId/refund-requests

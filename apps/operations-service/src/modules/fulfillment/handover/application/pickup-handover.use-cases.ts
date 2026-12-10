@@ -465,7 +465,7 @@ export class PickupHandoverUseCases {
         !receipt &&
         order.status === 'READY_FOR_HANDOVER' &&
         !order.pickupBlocked
-          ? this.calendar.pickupDates()
+          ? await this.calendar.pickupDates()
           : [],
       benefitActivationStatus: receipt
         ? await this.readActivationStatus(

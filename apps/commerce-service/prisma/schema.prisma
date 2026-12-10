@@ -335,12 +335,16 @@ model orders {
   p1_nonrefund_acknowledged_at           DateTime?                     @db.Timestamptz(6)
   pre_p1_evidence_json                   Json?
   fulfillment_mode                       String?                       @db.VarChar(20)
+  /// B1: mode before Operations switched a returned or declined home delivery to Store pickup (migration 20261210110000_order_fulfillment_mode_change). Null when never switched.
+  original_fulfillment_mode              String?                       @db.VarChar(20)
+  fulfillment_mode_changed_at            DateTime?                     @db.Timestamptz(6)
+  fulfillment_mode_change_reason         String?                       @db.VarChar(40)
   recipient_name                         String?                       @db.VarChar(150)
   recipient_email                        String?                       @db.Citext
   recipient_phone                        String?                       @db.VarChar(30)
   delivery_address_json                  Json?
   current_quote_id                       String?                       @db.Uuid
-  invoice_no                             String?                       @unique(map: "ordering_orders_invoice_no_0f5b442_uq") @db.VarChar(60)
+  invoice_no                            String?                       @unique(map: "ordering_orders_invoice_no_0f5b442_uq") @db.VarChar(60)
   invoice_asset_key                      String?
   invoice_issued_at                      DateTime?                     @db.Timestamptz(6)
   cancelled_at                           DateTime?                     @db.Timestamptz(6)

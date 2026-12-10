@@ -119,6 +119,7 @@ export function mapOrderDetail(
     status: order.status,
     sourcePlanMode: order.sourcePlanMode,
     fulfillmentMode: order.fulfillmentMode || 'DELIVERY',
+    fulfillmentModeChange: order.fulfillmentModeChange,
     cancellationRequest: order.cancellationRequest,
     recipientName: order.recipientName || '',
     recipientPhone: order.recipientPhone || '',
@@ -186,6 +187,7 @@ export function mapAdminOrderDetail(
     cancelledAt: order.cancelledAt?.toISOString(),
     cancellationReason: order.cancellationReason,
     cancellationRequest: order.cancellationRequest,
+    fulfillmentModeChange: order.fulfillmentModeChange,
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
   };

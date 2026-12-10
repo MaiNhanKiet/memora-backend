@@ -19,6 +19,7 @@ import {
   resolveP1Deadline,
 } from '../application/ordering-state';
 import { readP1PaymentTiming } from '../domain/p1-payment-time';
+import { suggestReturnRefund } from '../domain/return-refund-suggestion';
 import { scheduleOrderPaymentAction } from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
@@ -217,16 +218,24 @@ export class PrismaOrderingPaymentsDelegate {
           original.currency,
           unattributedRefunds,
         );
+        const maximumRefundAmount = Prisma.Decimal.max(
+          0,
+          Prisma.Decimal.min(refundable, ring.available),
+        ).toNumber();
         return {
           transactionId: original.id,
           claimId: receipt.claimId,
           ringItemId: receipt.ringItemId,
           returnReceiptId: receipt.receiptId,
           currency: original.currency,
-          maximumRefundAmount: Prisma.Decimal.max(
-            0,
-            Prisma.Decimal.min(refundable, ring.available),
-          ).toNumber(),
+          maximumRefundAmount,
+          // C3: only a suggestion; the Manager may enter any amount up to the cap above.
+          ...suggestReturnRefund({
+            maximumRefundAmount,
+            ...ring.summary,
+            planUsed: receipt.maintenancePlanUsed === true,
+            planReserved: receipt.maintenancePlanReserved === true,
+          }),
         };
       },
       { isolationLevel: 'RepeatableRead' },
@@ -387,13 +396,11 @@ export class PrismaOrderingPaymentsDelegate {
       adjustmentLeft = adjustmentLeft.minus(part);
     }
     const ringLines = lines.filter((line) => line.ring_item_id === ringItemId);
+    const planLines = ringLines
+      .filter((line) => line.component_type === 'MAINTENANCE_PLAN')
+      .reduce((sum, line) => sum.plus(line.line_amount), new Prisma.Decimal(0));
     const retainedPlan = receipt.maintenancePlanUsed
-      ? ringLines
-          .filter((line) => line.component_type === 'MAINTENANCE_PLAN')
-          .reduce(
-            (sum, line) => sum.plus(line.line_amount),
-            new Prisma.Decimal(0),
-          )
+      ? planLines
       : new Prisma.Decimal(0);
     const quoteAmount = Prisma.Decimal.max(
       0,
@@ -486,7 +493,23 @@ export class PrismaOrderingPaymentsDelegate {
       Prisma.payment_item_allocationsCreateManyInput,
       'payment_transaction_id'
     >[] = [];
-    if (!amount) return { allocations, expectedTotal, available };
+    // C3: the figures the refund-limit read turns into a suggestion.
+    const summary = {
+      ringAmount: Prisma.Decimal.max(
+        0,
+        (
+          totals.find((item) => item.id === ringItemId)?.total ??
+          new Prisma.Decimal(0)
+        )
+          .plus(share)
+          .minus(planLines),
+      ).toNumber(),
+      maintenancePlanAmount: planLines.toNumber(),
+      alreadyRefunded: new Prisma.Decimal(
+        previousRingRefunds._sum.allocated_amount ?? 0,
+      ).toNumber(),
+    };
+    if (!amount) return { allocations, expectedTotal, available, summary };
     let remaining = amount;
     for (const { source, available: paidAllocation } of sources) {
       const allocated = Prisma.Decimal.min(remaining, paidAllocation);
@@ -508,7 +531,8 @@ export class PrismaOrderingPaymentsDelegate {
         });
       }
       remaining = remaining.minus(allocated);
-      if (remaining.isZero()) return { allocations, expectedTotal, available };
+      if (remaining.isZero())
+        return { allocations, expectedTotal, available, summary };
     }
     throw new ConflictException(
       'Refund exceeds the remaining paid allocation for this ring',

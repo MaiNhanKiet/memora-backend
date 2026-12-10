@@ -1,4 +1,5 @@
 import type {
+  DeliveryPickupFallbackReason,
   GetOrderDeliveryContextResponse,
   GetPickupOrderContextResponse,
   GetSoldRingEntitlementContextRequest,
@@ -20,7 +21,11 @@ export interface OrderHandoverRepository {
     confirmationId: string,
     version: HandoverStatusVersion,
   ): Promise<string>;
-  switchDeliveryToPickup(orderId: string): Promise<string>;
+  /** B1: the first switch records the original mode, time and `reason`; a replay never overwrites them. */
+  switchDeliveryToPickup(
+    orderId: string,
+    reason: DeliveryPickupFallbackReason,
+  ): Promise<string>;
   getContext(orderId: string): Promise<GetPickupOrderContextResponse>;
   getDeliveryContext(orderId: string): Promise<GetOrderDeliveryContextResponse>;
   getSoldRingEntitlements(

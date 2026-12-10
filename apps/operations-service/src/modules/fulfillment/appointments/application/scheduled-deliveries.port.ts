@@ -8,4 +8,6 @@ export const SCHEDULED_DELIVERIES = Symbol('SCHEDULED_DELIVERIES');
 export interface ScheduledDeliveries {
   /** Order ids with a SCHEDULED home-delivery appointment on `date` (`YYYY-MM-DD`), oldest booking first. */
   orderIdsOn(date: string): Promise<string[]>;
+  /** B7: order ids with a SCHEDULED Store-pickup appointment on `date`, oldest booking first. */
+  pickupOrderIdsOn(date: string): Promise<string[]>;
 }

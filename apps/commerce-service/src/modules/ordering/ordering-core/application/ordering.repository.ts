@@ -1,4 +1,7 @@
-import type { OrderCancellationSummary } from '@app/contracts';
+import type {
+  FulfillmentModeChange,
+  OrderCancellationSummary,
+} from '@app/contracts';
 import type { RingItemSummary } from '@app/contracts';
 import type { RingItemVersionGemstoneContent } from './ring-item-version-revision';
 import type { FinalQuoteMaintenancePlan } from '../domain/final-quote-maintenance-plan';
@@ -167,6 +170,8 @@ export interface OrderingRingItemRecord {
 
 export interface OrderingDetailRecord {
   cancellationRequest?: OrderCancellationSummary;
+  /** B1: set once Operations switched a home delivery to Store pickup. */
+  fulfillmentModeChange?: FulfillmentModeChange;
   readonly id: string;
   readonly orderNo: string;
   readonly status: string;
@@ -593,6 +598,8 @@ export interface OrderingRepository {
       orderId: string;
       ringItemId: string;
       maintenancePlanUsed?: boolean;
+      /** C3: another open claim holds a plan use; only the refund suggestion reads it. */
+      maintenancePlanReserved?: boolean;
       receiptId: string;
     };
     /** C3: source payment whose payer receives the refund (Store staff choice). */
