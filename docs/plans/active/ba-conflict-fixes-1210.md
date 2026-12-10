@@ -1,15 +1,15 @@
-# Plan D · Sửa hệ thống theo chốt xung đột BA (B1, B2, B7)
+# Plan D · Sửa hệ thống theo chốt xung đột BA (XB1, XB2, XB7)
 
 ## 1. Thông tin
 
 - Nguồn: `C:\Users\kietmn\Downloads\fix\BA_HANDOFF_2026-12-10.md`, mục "Kết quả chốt nhóm B" (Kiệt chốt trong chat 10/12/2026).
-- Service: Commerce (B1), Operations (B2, B7), Gateway (DTO/Swagger).
+- Service: Commerce (XB1), Operations (XB2, XB7), Gateway (DTO/Swagger).
 - Trạng thái plan: APPROVED (quyết định nghiệp vụ đã chốt). Chưa triển khai.
-- Các điểm B còn lại (B3, B4, B5, B6, B8) chỉ sửa tài liệu, không có trong plan này.
+- Các điểm B còn lại (XB3, XB4, XB5, XB6, XB8) chỉ sửa tài liệu, không có trong plan này.
 
 ## 2. Việc cần làm
 
-### B1 · Lưu chế độ nhận hàng ban đầu khi đơn chuyển sang nhận tại Store
+### XB1 · Lưu chế độ nhận hàng ban đầu khi đơn chuyển sang nhận tại Store
 
 - **Hiện tại:** `apps/commerce-service/src/modules/ordering/ordering-core/infrastructure/prisma-order-handover.repository.ts` (~L100) ghi đè `orders.fulfillment_mode = 'PICKUP'` khi Operations gọi chuyển đơn giao nhà sang nhận tại Store (sau 2 lượt giao hụt có tính theo B10, hoặc 2 lần khách từ chối D-1 theo 04b). Không lưu chế độ ban đầu hay lý do.
 - **Thay đổi:**
@@ -19,7 +19,7 @@
   - Bản đọc đơn cho Manager/Store (chi tiết đơn admin) và cho khách trả thêm `fulfillmentModeChange { originalMode, changedAt, reason } | null`.
 - **Không đổi:** các luồng đang dựa vào `fulfillment_mode` (hiển thị, nhắc nhận, bàn giao) giữ nguyên.
 
-### B2 · Đóng claim đổi trả chỉ khi tiền hoàn đã chi xong
+### XB2 · Đóng claim đổi trả chỉ khi tiền hoàn đã chi xong
 
 - **Hiện tại (đã kiểm code):**
   - Luồng đóng claim theo quyết định (`ClaimResolutionUseCases.close` khi claim có `decisionVersion`) **đã** đòi Commerce báo `hasPendingRefund = false` và `ringRefundSettled = true` (tiền hoàn nhẫn đã `SUCCEEDED` đủ). Luồng chính hiện nay đã đúng BR28.
@@ -27,7 +27,7 @@
 - **Thay đổi:** áp cùng kiểm tra cho `closeStandardClaim` với claim đổi trả: gọi `getClaimFinanceStatus`, còn khoản hoàn đang chờ hoặc chưa đủ `SUCCEEDED` thì 409 `CLAIM_OBLIGATIONS_PENDING:REFUND_SETTLEMENT`. Khoản chuyển tay được tính là đã chi khi chứng từ đã được người thứ hai xác nhận (Commerce đã chuyển giao dịch sang `SUCCEEDED` ở bước xác nhận; kiểm lại khi làm).
 - **Rủi ro:** claim cũ đang chờ đóng mà chưa chi tiền sẽ không đóng được nữa; cần đếm số claim như vậy trên production trước khi release.
 
-### B7 · Hẹn nhận tại Store cũng chặn ngày lễ
+### XB7 · Hẹn nhận tại Store cũng chặn ngày lễ
 
 - **Hiện tại:** `PickupCalendar.pickupDates` (`apps/operations-service/src/modules/fulfillment/appointments/application/pickup-calendar.ts`) chỉ lọc ngày trong tuần (thứ 2–thứ 7) và giờ đóng cửa; không đọc ngày lễ. Giao nhà đã chặn ngày lễ qua port `BUSINESS_HOLIDAYS`.
 - **Thay đổi:**
@@ -36,7 +36,7 @@
   - Manager tạo ngày lễ trùng ngày đã có lịch nhận tại Store: vẫn tạo, **không tự huỷ**, response hiện có `deliveryImpact` thêm danh sách đơn hẹn nhận bị ảnh hưởng (`affectedPickupCount`, `affectedPickupOrderIds`) bên cạnh đơn giao nhà.
 - **Không đổi:** lịch nhận đã đặt trước khi tạo ngày lễ vẫn giữ (Manager liên hệ khách).
 
-### C3 · Gợi ý hoàn tiền gói bảo dưỡng khi hoàn nhẫn đổi trả
+### XC3 · Gợi ý hoàn tiền gói bảo dưỡng khi hoàn nhẫn đổi trả
 
 - **Quy tắc (Kiệt chốt 10/12/2026):** claim đổi trả luôn huỷ gói bảo dưỡng của nhẫn (đã làm khi đóng claim). Giá gói (POLISHING_3Y, 500.000đ) chỉ được hoàn khi gói chưa có lượt đã dùng hoặc đang giữ (claim khác đã dùng hoặc đang giữ lượt, theo C5). Hệ thống **gợi ý**; Manager vẫn nhập và duyệt số tiền trong trần hiện có, không bị chặn.
 - **Hiện tại (đã kiểm code):**
@@ -53,25 +53,25 @@
 ## 3. Thứ tự và nhánh
 
 - Một nhánh `fix/fulfillment-ba-conflicts-1210` từ `origin/dev` (3 việc nhỏ, ít chồng lấn).
-- Thứ tự: B2 (nhỏ nhất) → B7 → B1 (có migration Commerce và proto) → C3 (bổ sung ngày 10/12/2026).
+- Thứ tự: XB2 (nhỏ nhất) → XB7 → XB1 (có migration Commerce và proto) → XC3 (bổ sung ngày 10/12/2026).
 
 ## 4. Test chính
 
-- [x] B1: chuyển sang nhận tại Store do giao hụt và do từ chối D-1 lưu đúng chế độ ban đầu, thời điểm, lý do; gọi lặp không ghi đè; bản đọc trả `fulfillmentModeChange`.
-- [x] B2: `closeStandardClaim` claim đổi trả còn khoản hoàn chờ hoặc chưa chi đủ → 409; đã chi đủ → đóng được; luồng đóng theo quyết định không đổi.
-- [x] B7: danh sách ngày hẹn nhận bỏ ngày lễ; đặt/đổi vào ngày lễ → 400; tạo ngày lễ trả đơn hẹn nhận bị ảnh hưởng, không huỷ lịch.
-- [x] C3: gói chưa dùng → gợi ý gồm giá gói; có lượt đã dùng hoặc đang giữ → gợi ý bỏ giá gói; nhẫn không có gói → chỉ giá nhẫn; gợi ý không vượt trần; Operations báo đúng `maintenancePlanUsed` / `maintenancePlanReserved`.
+- [x] XB1: chuyển sang nhận tại Store do giao hụt và do từ chối D-1 lưu đúng chế độ ban đầu, thời điểm, lý do; gọi lặp không ghi đè; bản đọc trả `fulfillmentModeChange`.
+- [x] XB2: `closeStandardClaim` claim đổi trả còn khoản hoàn chờ hoặc chưa chi đủ → 409; đã chi đủ → đóng được; luồng đóng theo quyết định không đổi.
+- [x] XB7: danh sách ngày hẹn nhận bỏ ngày lễ; đặt/đổi vào ngày lễ → 400; tạo ngày lễ trả đơn hẹn nhận bị ảnh hưởng, không huỷ lịch.
+- [x] XC3: gói chưa dùng → gợi ý gồm giá gói; có lượt đã dùng hoặc đang giữ → gợi ý bỏ giá gói; nhẫn không có gói → chỉ giá nhẫn; gợi ý không vượt trần; Operations báo đúng `maintenancePlanUsed` / `maintenancePlanReserved`.
 
 ## 5. Release
 
-- Migration Commerce (B1) chạy trước khi deploy Commerce.
-- Trước release đếm claim đổi trả đang chờ đóng mà chưa chi tiền (B2).
-- Báo FE: trường mới `fulfillmentModeChange`, mã lỗi `PICKUP_DATE_NOT_AVAILABLE`, `affectedPickup*` khi tạo ngày lễ, và (C3) `suggestedRefundAmount` + `breakdown` ở `refund-limit` (chỉ gợi ý, vẫn nhập tối đa `maximumRefundAmount`).
-- Deploy Operations trước hoặc cùng Commerce cho C3 (thiếu `maintenancePlanReserved` thì gợi ý coi như không có lượt đang giữ); gateway/proto chỉ thêm trường optional.
+- Migration Commerce (XB1) chạy trước khi deploy Commerce.
+- Trước release đếm claim đổi trả đang chờ đóng mà chưa chi tiền (XB2).
+- Báo FE: trường mới `fulfillmentModeChange`, mã lỗi `PICKUP_DATE_NOT_AVAILABLE`, `affectedPickup*` khi tạo ngày lễ, và (XC3) `suggestedRefundAmount` + `breakdown` ở `refund-limit` (chỉ gợi ý, vẫn nhập tối đa `maximumRefundAmount`).
+- Deploy Operations trước hoặc cùng Commerce cho XC3 (thiếu `maintenancePlanReserved` thì gợi ý coi như không có lượt đang giữ); gateway/proto chỉ thêm trường optional.
 
 ## 6. Nhật ký
 
 | Ngày | Mục | Kết quả | Bằng chứng |
 |---|---|---|---|
-| 10/12/2026 | Lập plan | Rà code 3 việc; B2 phát hiện luồng chính đã đúng, chỉ luồng đóng claim cũ thiếu kiểm | Chat |
-| 10/12/2026 | Triển khai B2, B7, B1, C3 (nhánh `fix/fulfillment-ba-conflicts-1210`, chưa commit) | B2: `close` claim cũ (không decisionVersion, trạng thái REFUND_AUTHORIZED/REFUND_PENDING) gọi `getClaimFinanceStatus`, còn hoàn chờ hoặc `ringRefundSettled` sai → 409 `CLAIM_OBLIGATIONS_PENDING:REFUND_SETTLEMENT`; claim đã CLOSED bỏ qua kiểm để replay vẫn chạy; chuyển khoản tay: người thứ hai xác nhận (`confirm`, khác `staffId`) → `settleRefund` chuyển giao dịch sang SUCCEEDED. B7: `PickupCalendar` đọc `BUSINESS_HOLIDAYS`, `pickupDates` thành async, đặt/đổi hẹn ngày lễ → 400 `PICKUP_DATE_NOT_AVAILABLE`, tạo ngày lễ trả `affectedPickupCount/affectedPickupOrderIds` (proto `HolidayDeliveryImpact` 3, 4). B1: migration Commerce `20261210110000_order_fulfillment_mode_change` (3 cột nullable + CHECK lý do), `SwitchReturnedDeliveryToPickup` thêm `optional string reason`, worker Operations gửi lý do theo `notice` của sự kiện, `fulfillmentModeChange` ở chi tiết đơn admin và khách. C3: `suggestedRefundAmount` + `breakdown` ở `refund-limit`, Operations thêm `maintenance_plan_reserved`. | `npm run verify -- --build` PASS (typecheck, lint, jest 760 test, proto, boundaries, guardrails, boot 377 operations, build). Jest mới: claim-resolution-close.use-case.spec (7), pickup-holiday.spec (4), order-fulfillment-mode-change.spec (10), handover-follow-up-reason.spec (2), return-refund-suggestion.spec (5), prisma-claim-access-plan-use.spec (3). **Chưa chạy:** migration trên DB thật (chỉ `prisma generate`), E2E/gRPC thật giữa các service, đếm claim đổi trả chờ đóng trên production (B2), `docs/api/api-by-role.md` (không đổi route) |
+| 10/12/2026 | Lập plan | Rà code 3 việc; XB2 phát hiện luồng chính đã đúng, chỉ luồng đóng claim cũ thiếu kiểm | Chat |
+| 10/12/2026 | Triển khai XB2, XB7, XB1, XC3 (nhánh `fix/fulfillment-ba-conflicts-1210`, chưa commit) | XB2: `close` claim cũ (không decisionVersion, trạng thái REFUND_AUTHORIZED/REFUND_PENDING) gọi `getClaimFinanceStatus`, còn hoàn chờ hoặc `ringRefundSettled` sai → 409 `CLAIM_OBLIGATIONS_PENDING:REFUND_SETTLEMENT`; claim đã CLOSED bỏ qua kiểm để replay vẫn chạy; chuyển khoản tay: người thứ hai xác nhận (`confirm`, khác `staffId`) → `settleRefund` chuyển giao dịch sang SUCCEEDED. XB7: `PickupCalendar` đọc `BUSINESS_HOLIDAYS`, `pickupDates` thành async, đặt/đổi hẹn ngày lễ → 400 `PICKUP_DATE_NOT_AVAILABLE`, tạo ngày lễ trả `affectedPickupCount/affectedPickupOrderIds` (proto `HolidayDeliveryImpact` 3, 4). XB1: migration Commerce `20261210110000_order_fulfillment_mode_change` (3 cột nullable + CHECK lý do), `SwitchReturnedDeliveryToPickup` thêm `optional string reason`, worker Operations gửi lý do theo `notice` của sự kiện, `fulfillmentModeChange` ở chi tiết đơn admin và khách. XC3: `suggestedRefundAmount` + `breakdown` ở `refund-limit`, Operations thêm `maintenance_plan_reserved`. | `npm run verify -- --build` PASS (typecheck, lint, jest 760 test, proto, boundaries, guardrails, boot 377 operations, build). Jest mới: claim-resolution-close.use-case.spec (7), pickup-holiday.spec (4), order-fulfillment-mode-change.spec (10), handover-follow-up-reason.spec (2), return-refund-suggestion.spec (5), prisma-claim-access-plan-use.spec (3). **Chưa chạy:** migration trên DB thật (chỉ `prisma generate`), E2E/gRPC thật giữa các service, đếm claim đổi trả chờ đóng trên production (XB2), `docs/api/api-by-role.md` (không đổi route) |
