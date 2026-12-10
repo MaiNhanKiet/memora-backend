@@ -42,6 +42,7 @@ service IamService {
   rpc ListUsers (ListUsersRequest) returns (ListUsersResponse);
   rpc UpdateUserStatus (UpdateUserStatusRequest) returns (UpdateUserStatusResponse);
   rpc ProvisionUser (ProvisionUserRequest) returns (ProvisionUserResponse);
+  rpc ResetUserPassword (ResetUserPasswordRequest) returns (ResetUserPasswordResponse);
   rpc ListRoles (ListRolesRequest) returns (ListRolesResponse);
   rpc ListPermissions (ListPermissionsRequest) returns (ListPermissionsResponse);
   rpc ListUserRoles (ListUserRolesRequest) returns (ListUserRolesResponse);
@@ -402,6 +403,18 @@ message ProvisionUserResponse {
   string status = 3;
   string role_code = 4;
   string initial_password = 5;
+}
+
+// Admin reset of a staff account password: IAM sets a random temporary password, returns it once,
+// and revokes every session of that user. actor_user_id comes from the verified Gateway principal.
+message ResetUserPasswordRequest {
+  string user_id = 1;
+  string actor_user_id = 2;
+}
+
+message ResetUserPasswordResponse {
+  string user_id = 1;
+  string temporary_password = 2;
 }
 
 message RoleCatalogItem {

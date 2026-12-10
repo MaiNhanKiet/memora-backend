@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Param,
   Patch,
@@ -27,6 +28,7 @@ import {
   ApiListUserSecurityAuditEventsDocs,
   ApiListUsersDocs,
   ApiProvisionUserDocs,
+  ApiResetUserPasswordDocs,
   ApiRevokeUserRoleDocs,
   ApiUpdateUserStatusDocs,
 } from '../docs/user-management.swagger';
@@ -40,6 +42,7 @@ import { UpdateUserStatusRequestDto } from '../dto/request/update-user-status.re
 import { UserRoleParamsDto } from '../dto/request/user-role.params.dto';
 import type { AdminUserResponseDto } from '../dto/response/admin-user.response.dto';
 import type { ProvisionUserResponseDto } from '../dto/response/provision-user.response.dto';
+import type { ResetUserPasswordResponseDto } from '../dto/response/reset-user-password.response.dto';
 import type {
   AssignUserRoleResponseDto,
   RevokeUserRoleResponseDto,
@@ -168,6 +171,21 @@ export class UserManagementController {
       ...(body.expectedStatus === undefined
         ? {}
         : { expectedStatus: body.expectedStatus }),
+    });
+  }
+
+  @Post(':userId/password/reset')
+  @RequirePermissions(PERMISSIONS.IAM_USER_STATUS_MANAGE)
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiResetUserPasswordDocs()
+  async resetUserPassword(
+    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @Param() params: GetUserParamsDto,
+  ): Promise<ResetUserPasswordResponseDto> {
+    return this.iam.resetUserPassword({
+      userId: params.userId,
+      actorUserId: requireActorUserId(principal),
     });
   }
 

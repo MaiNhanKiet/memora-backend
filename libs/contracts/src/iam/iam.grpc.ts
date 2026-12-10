@@ -419,6 +419,17 @@ export interface ProvisionUserResponse {
   initialPassword: string;
 }
 
+export interface ResetUserPasswordRequest {
+  userId: string;
+  actorUserId: string;
+}
+
+export interface ResetUserPasswordResponse {
+  userId: string;
+  /** One-time temporary password; never log it. */
+  temporaryPassword: string;
+}
+
 export interface RoleCatalogItemMessage {
   code: string;
   name: string;
