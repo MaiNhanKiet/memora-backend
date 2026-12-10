@@ -11,7 +11,10 @@ import {
   CUSTOMER_IDENTITY_REQUIRED_MESSAGE,
   mapGrpcErrorToHttpException,
 } from '@app/common';
-import { GUEST_ORDER_SYNC_ERROR } from '@app/contracts';
+import {
+  CUSTOMER_IDENTITY_REQUIRED,
+  GUEST_ORDER_SYNC_ERROR,
+} from '@app/contracts';
 import { status as GrpcStatus } from '@grpc/grpc-js';
 import { firstValueFrom, of, throwError, type Observable } from 'rxjs';
 import { RequiresGuestOrderSync } from '../../../../common/decorators/requires-guest-order-sync.decorator';
@@ -120,15 +123,27 @@ describe('GuestOrderSyncInterceptor', () => {
     ).resolves.toBe('created');
   });
 
-  it("leaves staff and accounts without the flag on today's error", async () => {
+  it('turns the "no customer identity" error of a signed-in account without the flag into 409 CUSTOMER_IDENTITY_REQUIRED', async () => {
     const next = handler(identityRequired);
 
     const error: unknown = await firstValueFrom(
       interceptor.intercept(context('listOrders', staff), next),
     ).catch((caught: unknown) => caught);
 
-    expect(error).toBeInstanceOf(HttpException);
-    expect((error as HttpException).getStatus()).toBe(400);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as HttpException).getResponse()).toMatchObject({
+      statusCode: 409,
+      message: CUSTOMER_IDENTITY_REQUIRED,
+    });
+  });
+
+  it('keeps other errors of an account without the flag unchanged', async () => {
+    const forbidden = new ForbiddenException('Permission denied');
+    const next = handler(() => throwError(() => forbidden));
+
+    await expect(
+      firstValueFrom(interceptor.intercept(context('listOrders', staff), next)),
+    ).rejects.toBe(forbidden);
   });
 
   it('leaves guest flows (no signed-in user) untouched', async () => {
