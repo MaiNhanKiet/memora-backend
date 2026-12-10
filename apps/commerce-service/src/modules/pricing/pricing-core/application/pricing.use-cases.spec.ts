@@ -316,6 +316,8 @@ describe('Pricing Use Cases', () => {
             status: 'ACTIVE',
             createdAt: new Date(),
             updatedAt: new Date(),
+            pendingPriceVersions: [],
+            latestPriceVersionId: 'pv-2',
           },
         ],
         total: 1,
@@ -323,7 +325,25 @@ describe('Pricing Use Cases', () => {
 
       const res = await listPriceItemsUseCase.execute({});
       expect(res.items).toHaveLength(1);
+      expect(res.items[0]).toMatchObject({
+        pendingPriceVersions: [],
+        latestPriceVersionId: 'pv-2',
+      });
       expect(res.total).toBe(1);
+    });
+
+    it('passes the variant and template filters, dropping empty proto strings', async () => {
+      mockRepository.findPriceItems.mockResolvedValue({ items: [], total: 0 });
+      await listPriceItemsUseCase.execute({
+        templateVariantId: 'v-1',
+        ringTemplateId: '',
+      });
+      expect(mockRepository.findPriceItems).toHaveBeenCalledWith(
+        expect.objectContaining({
+          templateVariantId: 'v-1',
+          ringTemplateId: undefined,
+        }),
+      );
     });
 
     it('should throw ConflictException if code exists', async () => {

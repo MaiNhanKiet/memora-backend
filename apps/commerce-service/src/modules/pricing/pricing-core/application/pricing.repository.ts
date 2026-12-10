@@ -51,7 +51,12 @@ export interface PriceItemRecord {
   readonly status: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
+  /** The ACTIVE version, if any. */
   readonly activePriceVersion?: PriceVersionRecord;
+  /** DRAFT versions waiting for review, newest first. */
+  readonly pendingPriceVersions: readonly PriceVersionRecord[];
+  /** Newest version in any status (highest version_no): expectedLatestVersionId for a new draft. */
+  readonly latestPriceVersionId?: string;
 }
 
 export interface PricingRuleRecord {
@@ -152,7 +157,10 @@ export interface PricingRepository extends PricingEstimateReader {
    */
   findActiveAmounts(input: ActiveAmountsQuery): Promise<ActiveAmounts>;
 
+  /** templateVariantId / ringTemplateId narrow to RING_BLANK items of that variant or template. */
   findPriceItems(filter: {
+    templateVariantId?: string;
+    ringTemplateId?: string;
     priceType?: string;
     status?: string;
     limit: number;
