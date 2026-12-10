@@ -43,6 +43,8 @@ export const PlacementReason = {
   COMMERCE_UNAVAILABLE: 'COMMERCE_UNAVAILABLE',
   PROCESSING_WORKER_UNAVAILABLE: 'PROCESSING_WORKER_UNAVAILABLE',
   RING_WAVECODE_FAILED: 'RING_WAVECODE_FAILED',
+  /** 20 ring wavecode renders ("Try") of one ring item version were used (decision 10/12/2026). */
+  RING_WAVECODE_RENDER_LIMIT_REACHED: 'RING_WAVECODE_RENDER_LIMIT_REACHED',
 } as const;
 
 /** The gRPC message is capped at 200 characters by the shared safe-message check. */

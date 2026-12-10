@@ -10,6 +10,9 @@ import { ArCheckService } from './ar-check.service';
 import { PlacementReason, placementErrors } from './placement.errors';
 import {
   RingWavecodeService,
+  planRingRender,
+  ringArtworkChecksumOf,
+  ringWavecodePrefix,
   type RenderedRingWavecode,
 } from './ring-wavecode.service';
 import { PlacementPreviewService } from './placement-preview.service';
@@ -156,9 +159,32 @@ export class SavePlacementUseCase {
     // The ring's own wavecode is rendered under the (possibly new) version id, before the
     // READY_FOR_REVIEW -> DRAFT transition so a worker failure changes nothing in Commerce.
     const { ownArtwork, ...stored } = placement;
-    const rendered = ownArtwork
-      ? await this.renderRingWavecode(target, source, stored)
+    // A "Try" with the segment and style already stored for this version reuses that render;
+    // any other one counts toward the per-version limit (decision 10/12/2026).
+    const previous = ownArtwork
+      ? await this.repository.findPlacement(target.versionId)
       : undefined;
+    const plan = ownArtwork
+      ? planRingRender(
+          previous,
+          stored,
+          ringWavecodePrefix(target.orderId, target.versionId),
+        )
+      : undefined;
+    if (plan === 'LIMIT') {
+      throw placementErrors.conflict(
+        PlacementReason.RING_WAVECODE_RENDER_LIMIT_REACHED,
+      );
+    }
+    const reused = plan === 'REUSE' ? previous : undefined;
+    const rendered: RenderedRingWavecode | undefined = !ownArtwork
+      ? undefined
+      : reused !== undefined
+        ? {
+            key: reused.vectorAssetKey,
+            checksum: ringArtworkChecksumOf(reused.vectorAssetKey),
+          }
+        : await this.renderRingWavecode(target, source, stored);
     const vectorAssetKey = rendered?.key ?? source.vector.key;
 
     // Re-read the version after waiting for the same lock as submit-for-review.
@@ -198,6 +224,7 @@ export class SavePlacementUseCase {
             rendered?.checksum,
           ),
           customerIdentityId: item.customerIdentityId,
+          countsRingRender: rendered !== undefined && reused === undefined,
         });
         return { saved: row, finalStatus: current };
       },
@@ -211,8 +238,19 @@ export class SavePlacementUseCase {
       sourceId: source.sourceId,
       placementHash: saved.placementHash,
       sizeMm: [saved.widthMm, saved.heightMm],
-      artwork: this.arChecks.artworkAfterSave(target, source, rendered),
+      artwork:
+        reused !== undefined
+          ? this.arChecks.artworkOfStored(target, source, reused)
+          : this.arChecks.artworkAfterSave(target, source, rendered),
     });
+    if (target.package === 'SOUNDWAVE') {
+      // Earlier "Try" renders of this version are no longer referenced (the client deletes none).
+      await this.ringWavecode.removeSupersededRenders(
+        target.orderId,
+        target.versionId,
+        rendered?.key,
+      );
+    }
     const row = this.arChecks.isEnabled()
       ? await this.arChecks.reload(target.versionId, saved)
       : saved;
