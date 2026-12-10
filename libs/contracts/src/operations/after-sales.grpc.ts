@@ -220,6 +220,11 @@ export interface OwnClaimDetails {
   eligibility?: ClaimEligibilityPreview;
   evidenceRevision: number;
   requiredInfo?: string;
+  /**
+   * C-ETA: Vietnam calendar date (YYYY-MM-DD) of the Manager's target completion. Absent while
+   * not set and once the claim is READY_FOR_RETURN or ended. Never an internal SLA deadline.
+   */
+  estimatedCompletionDate?: string;
 }
 
 export interface AddOwnClaimEvidenceRequest extends ClaimActorRequest {

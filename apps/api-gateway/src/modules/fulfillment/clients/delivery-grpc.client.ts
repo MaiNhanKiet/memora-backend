@@ -17,6 +17,7 @@ import {
   type ListDeliveryTripsRequest,
   type GetOwnDeliveryDashboardRequest,
   type GetOwnDeliveryRequest,
+  type ListOwnDeliveryHistoryRequest,
   type GetDeliveryDispatchManifestRequest,
   type ActOnOwnDeliveryTripRequest,
   type ActOnManagedDeliveryTripRequest,
@@ -102,6 +103,12 @@ export class DeliveryGrpcClient
   getOwnDelivery(request: GetOwnDeliveryRequest) {
     return this.unary((metadata) =>
       this.service.getOwnDelivery(request, metadata),
+    );
+  }
+
+  listOwnHistory(request: ListOwnDeliveryHistoryRequest) {
+    return this.unary((metadata) =>
+      this.trips.listOwnDeliveryHistory(request, metadata),
     );
   }
 

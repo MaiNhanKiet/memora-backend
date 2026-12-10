@@ -19,11 +19,14 @@ import {
   DELIVERY_LIST_STATUSES,
   DELIVERY_PACKAGE_CONDITIONS,
   DELIVERY_FAILURE_REASONS,
+  DELIVERY_PICKUP_FALLBACK_REASONS,
+  FULFILLMENT_MODE_CHANGE_STATUSES,
   OWN_DELIVERY_APPLIED_ACTIONS,
+  OWN_DELIVERY_REDELIVERY_FEES,
   OWN_DELIVERY_SESSION_STATUSES,
   type DeliveryListStatus,
 } from '@app/contracts';
-import { DeliveryTripDto } from './delivery-trip.dto';
+import { DeliveryReturnReceiptDto, DeliveryTripDto } from './delivery-trip.dto';
 import { DeliveryWindowResponseDto } from '../../appointments/dto/pickup-appointment.dto';
 
 export class DeliveryWindowDto {
@@ -295,6 +298,17 @@ export class AssignedDeliveriesDto {
   asOf!: string;
 }
 
+export class OwnDeliveryAreaDto {
+  @ApiPropertyOptional()
+  city?: string;
+
+  @ApiPropertyOptional()
+  ward?: string;
+
+  @ApiPropertyOptional()
+  district?: string;
+}
+
 export class OwnDeliveryStopDto {
   @ApiProperty({ format: 'uuid' })
   deliveryId!: string;
@@ -323,11 +337,31 @@ export class OwnDeliveryStopDto {
   @ApiPropertyOptional({ type: DeliveryWindowDto })
   window?: DeliveryWindowDto;
 
-  @ApiProperty({ type: DeliveryRecipientDto })
-  recipient!: DeliveryRecipientDto;
+  @ApiProperty({
+    type: DeliveryRecipientDto,
+    nullable: true,
+    description: 'Null once piiHidden is true',
+  })
+  recipient!: DeliveryRecipientDto | null;
 
-  @ApiProperty({ type: DeliveryAddressDto })
-  address!: DeliveryAddressDto;
+  @ApiProperty({
+    type: DeliveryAddressDto,
+    nullable: true,
+    description: 'Null once piiHidden is true',
+  })
+  address!: DeliveryAddressDto | null;
+
+  @ApiProperty({
+    type: OwnDeliveryAreaDto,
+    description: 'Ward, district and city; kept when piiHidden is true',
+  })
+  area!: OwnDeliveryAreaDto;
+
+  @ApiProperty({
+    description:
+      'True once the trip is CLOSED: recipient name and phone, the detailed address and the actual recipient name are hidden. No coordinates are ever returned to the shipper.',
+  })
+  piiHidden!: boolean;
 }
 
 export class OwnDeliveryCustodyDto {
@@ -369,6 +403,21 @@ export class OwnDeliveryHandoverSessionDto {
 
   @ApiProperty({ format: 'date-time' })
   expiresAt!: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'End of the 15-minute window after the QR scan (verifiedAt + 15 minutes); null before a scan',
+  })
+  verificationExpiresAt!: string | null;
+
+  @ApiProperty({
+    description:
+      'Display only: the session is VERIFIED by this shipper via QR within the last 15 minutes, the delivery is OUT_FOR_DELIVERY on an IN_PROGRESS trip, it has no handover record and no unpaid redelivery fee. A scan older than 15 minutes gives false. POST /fulfillment/deliveries/{deliveryId}/complete still checks everything itself.',
+  })
+  canComplete!: boolean;
 }
 
 export class OwnDeliveryHandoverDto {
@@ -407,6 +456,66 @@ export class AppliedDeliveryRequestDto {
   appliedAt!: string;
 }
 
+export class OwnDeliveryPreviousAttemptDto {
+  @ApiProperty({ format: 'uuid' })
+  deliveryId!: string;
+
+  @ApiProperty({ example: 1 })
+  attemptNo!: number;
+
+  @ApiProperty()
+  status!: string;
+
+  @ApiPropertyOptional({ enum: DELIVERY_FAILURE_REASONS })
+  failureReason?: string;
+}
+
+export class OwnDeliveryAppointmentDto {
+  @ApiProperty({ format: 'uuid' })
+  appointmentId!: string;
+
+  @ApiProperty({ format: 'date', example: '2026-12-15' })
+  date!: string;
+
+  @ApiPropertyOptional({
+    type: DeliveryWindowDto,
+    description: 'The booked window of this attempt, when it is on that date',
+  })
+  window?: DeliveryWindowDto;
+
+  @ApiProperty({ example: 'SCHEDULED' })
+  status!: string;
+}
+
+export class OwnDeliveryRingDto {
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({ description: 'Position of the ring in the order, from 1' })
+  itemNo!: number;
+
+  @ApiPropertyOptional({
+    description: 'Absent when Commerce could not be read',
+  })
+  materialName?: string;
+
+  @ApiPropertyOptional({
+    description: 'Ring size; absent when Commerce could not be read',
+  })
+  size?: number;
+}
+
+export class OwnDeliveryFulfillmentModeChangeDto {
+  @ApiProperty({ example: 'DELIVERY' })
+  originalMode!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  changedAt!: string;
+
+  @ApiProperty({ enum: DELIVERY_PICKUP_FALLBACK_REASONS })
+  reason!: string;
+}
+
 export class OwnDeliveryDetailDto {
   @ApiProperty({ type: OwnDeliveryStopDto })
   delivery!: OwnDeliveryStopDto;
@@ -429,4 +538,175 @@ export class OwnDeliveryDetailDto {
       "The signed-in shipper's own requests applied to this delivery and its current trip, oldest first",
   })
   appliedRequests!: AppliedDeliveryRequestDto[];
+
+  @ApiProperty({
+    type: OwnDeliveryPreviousAttemptDto,
+    nullable: true,
+    description:
+      'The attempt this redelivery replaces; null on a first attempt',
+  })
+  previousAttempt!: OwnDeliveryPreviousAttemptDto | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'The redelivery opened after this attempt, if any',
+  })
+  nextDeliveryId!: string | null;
+
+  @ApiProperty({ type: OwnDeliveryAppointmentDto, nullable: true })
+  appointment!: OwnDeliveryAppointmentDto | null;
+
+  @ApiProperty({
+    enum: OWN_DELIVERY_REDELIVERY_FEES,
+    nullable: true,
+    description:
+      'Redelivery fee state, never the amount. Null on a first attempt. UNPAID: do not deliver (completion is refused).',
+  })
+  redeliveryFee!: string | null;
+
+  @ApiProperty({
+    type: DeliveryReturnReceiptDto,
+    nullable: true,
+    description:
+      'The Store received this attempt back (STORE_RETURN_RECEIVE) on its current trip; null while pending. The shipper never records it.',
+  })
+  returnReceipt!: DeliveryReturnReceiptDto | null;
+
+  @ApiProperty({
+    type: [OwnDeliveryRingDto],
+    description:
+      'Rings of the package, by itemNo; use their ringItemId in a dispatch exception. No price or engraving content.',
+  })
+  rings!: OwnDeliveryRingDto[];
+
+  @ApiProperty({
+    type: OwnDeliveryFulfillmentModeChangeDto,
+    nullable: true,
+    description:
+      'The order was switched from home delivery to Store pickup. Null when never switched, or when fulfillmentModeChangeStatus is UNKNOWN.',
+  })
+  fulfillmentModeChange!: OwnDeliveryFulfillmentModeChangeDto | null;
+
+  @ApiProperty({
+    enum: FULFILLMENT_MODE_CHANGE_STATUSES,
+    description:
+      'UNKNOWN: Commerce could not be read, so fulfillmentModeChange is not known (the rest of the read is complete)',
+  })
+  fulfillmentModeChangeStatus!: string;
+}
+
+export class ListOwnDeliveryHistoryQueryDto {
+  @ApiPropertyOptional({
+    format: 'date',
+    description:
+      'Vietnam date, default today - 30 days; earlier than today - 30 days gives 400',
+  })
+  @IsOptional()
+  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  from?: string;
+
+  @ApiPropertyOptional({
+    format: 'date',
+    description: 'Vietnam date, default today; later than today gives 400',
+  })
+  @IsOptional()
+  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  to?: string;
+
+  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: 10000 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(10_000)
+  page?: number;
+
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 50 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit?: number;
+}
+
+export class OwnDeliveryHistoryStopDto {
+  @ApiProperty({ format: 'uuid' })
+  deliveryId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  @ApiProperty({ example: 1 })
+  attemptNo!: number;
+
+  @ApiProperty()
+  sequence!: number;
+
+  @ApiProperty()
+  packageCode!: string;
+
+  @ApiProperty({
+    description:
+      'The stop left the trip after it was published (requeued after close or trip cancelled)',
+  })
+  removed!: boolean;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  removedAt!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Current delivery status; null for a removed stop',
+  })
+  status!: string | null;
+
+  @ApiProperty({
+    type: String,
+    enum: DELIVERY_FAILURE_REASONS,
+    nullable: true,
+    description: 'Null for a removed stop',
+  })
+  failureReason!: string | null;
+
+  @ApiProperty({ type: DeliveryReturnReceiptDto, nullable: true })
+  returnReceipt!: DeliveryReturnReceiptDto | null;
+
+  @ApiProperty({
+    type: OwnDeliveryAreaDto,
+    description:
+      'Ward, district and city only: history never carries recipient name, phone or detailed address',
+  })
+  area!: OwnDeliveryAreaDto;
+}
+
+export class OwnDeliveryHistoryTripDto {
+  @ApiProperty({ format: 'uuid' })
+  tripId!: string;
+
+  @ApiProperty({ format: 'date' })
+  date!: string;
+
+  @ApiProperty({ enum: ['PUBLISHED', 'IN_PROGRESS', 'CLOSED', 'CANCELLED'] })
+  status!: string;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  publishedAt!: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  startedAt!: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  closedAt!: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  cancelledAt!: string | null;
+
+  @ApiProperty({ type: [OwnDeliveryHistoryStopDto] })
+  stops!: OwnDeliveryHistoryStopDto[];
 }

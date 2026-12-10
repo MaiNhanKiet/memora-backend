@@ -233,6 +233,7 @@ export class ClaimsController {
         photos: item.photos ?? [],
       })),
       evidenceRevision: claim.evidenceRevision ?? 0,
+      estimatedCompletionDate: claim.estimatedCompletionDate ?? null,
     };
   }
 

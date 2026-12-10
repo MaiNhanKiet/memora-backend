@@ -1,11 +1,28 @@
 import type {
   AppliedDeliveryRequest,
   OwnDeliveryAppliedAction,
+  OwnDeliveryAppointment,
+  OwnDeliveryArea,
   OwnDeliveryCustody,
-  OwnDeliveryDetail,
+  OwnDeliveryHistoryTrip,
+  OwnDeliveryReturnReceipt,
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
-import { DELIVERY_DETAILS, toDelivery } from './prisma-delivery.repository';
+import type {
+  ShipperDeliveryRecord,
+  ShipperHistoryQuery,
+} from '../application/delivery-trip.repository';
+import {
+  canCompleteDelivery,
+  redeliveryFeeState,
+  verificationExpiresAt,
+} from '../application/shipper-read-rules';
+import { isRedeliveryAttempt } from '../../shared/delivery-attempts/delivery-attempts';
+import {
+  DELIVERY_DETAILS,
+  toDelivery,
+  toDeliveryWindow,
+} from './prisma-delivery.repository';
 
 /** Dedupe-key prefixes of the shipper's per-delivery commands (`<prefix>:<deliveryId>:<requestId>`). */
 const DELIVERY_COMMANDS = {
@@ -24,10 +41,16 @@ const SHIPPER_TRIP_ACTIONS: readonly string[] = [
   'REPORT_DELAY',
   'REPORT_INCIDENT',
 ];
+/** The Store custody action that receives a returned package (the return receipt). */
+const STORE_RETURN_RECEIVE = 'STORE_RETURN_RECEIVE';
 
 type Db = Pick<
   Prisma.TransactionClient,
-  'deliveries' | 'fulfillment_events' | 'handover_sessions'
+  | 'deliveries'
+  | 'fulfillment_events'
+  | 'handover_sessions'
+  | 'appointments'
+  | 'design_locks'
 >;
 
 function jsonObject(
@@ -42,17 +65,37 @@ function text(value: Prisma.JsonValue | undefined) {
   return typeof value === 'string' ? value : undefined;
 }
 
+/** D-PRIV: ward, district and city of a saved address; never the street. */
+export function readArea(raw: Prisma.JsonValue): OwnDeliveryArea {
+  const address = jsonObject(raw);
+  return {
+    city: text(address?.city),
+    ward: text(address?.ward),
+    district: text(address?.district),
+  };
+}
+
+function toReceipt(event: {
+  id: string;
+  created_at: Date;
+}): OwnDeliveryReturnReceipt {
+  return { receiptId: event.id, receivedAt: event.created_at.toISOString() };
+}
+
 /**
- * M7 R3: one delivery as its currently assigned shipper sees it, with what their own writes
- * left on it. Undefined when the delivery is not assigned to `shipperId`, is a claim delivery,
- * or sits on a trip of another shipper or on a DRAFT or CANCELLED trip.
+ * M7 R3 / Plan C: one delivery as its currently assigned shipper sees it, with what their own
+ * writes left on it. Undefined when the delivery is not assigned to `shipperId`, is a claim
+ * delivery, or sits on a trip of another shipper or on a DRAFT or CANCELLED trip.
+ *
+ * D-PRIV: once the current trip is CLOSED the recipient, the detailed address and the actual
+ * recipient name are left out; ward, district and city stay. No coordinates are ever returned.
  */
 export async function readShipperDelivery(
   db: Db,
   deliveryId: string,
   shipperId: string,
   now: Date,
-): Promise<OwnDeliveryDetail | undefined> {
+): Promise<ShipperDeliveryRecord | undefined> {
   const row = await db.deliveries.findFirst({
     where: {
       id: deliveryId,
@@ -63,6 +106,7 @@ export async function readShipperDelivery(
       ...DELIVERY_DETAILS,
       failed_at: true,
       failure_reason: true,
+      adjustment_amount: true,
       handover_sessions: {
         select: {
           id: true,
@@ -70,6 +114,9 @@ export async function readShipperDelivery(
           status: true,
           expires_at: true,
           verified_at: true,
+          verified_via: true,
+          verified_by_user_id: true,
+          appointment_id: true,
         },
       },
       handover_records: {
@@ -78,6 +125,21 @@ export async function readShipperDelivery(
           completed_at: true,
           handed_over_items_snapshot_json: true,
         },
+      },
+      // D-S6: the attempt this one replaces and the attempt that replaced it.
+      deliveries: {
+        select: {
+          id: true,
+          attempt_no: true,
+          status: true,
+          failure_reason: true,
+        },
+      },
+      other_deliveries: {
+        where: { claim_id: null },
+        orderBy: { attempt_no: 'desc' },
+        take: 1,
+        select: { id: true },
       },
       delivery_trip_stops: {
         where: { removed_at: null },
@@ -127,6 +189,7 @@ export async function readShipperDelivery(
   const appliedRequests: AppliedDeliveryRequest[] = [];
   let scan: (typeof events)[number] | undefined;
   let report: (typeof events)[number] | undefined;
+  let returnReceipt: (typeof events)[number] | undefined;
   let failureNote: string | undefined;
   for (const event of events) {
     const payload = jsonObject(event.payload_json);
@@ -135,6 +198,14 @@ export async function readShipperDelivery(
       event.dedupe_key.lastIndexOf(':') + 1,
     );
     if (prefix === 'delivery-failed') failureNote = text(payload?.note);
+    // D-S7/S8: the Store receipt of this attempt on its current trip (a Store write).
+    if (
+      prefix === 'delivery-custody' &&
+      event.event_type === STORE_RETURN_RECEIVE &&
+      stop &&
+      payload?.tripId === stop.trip_id
+    )
+      returnReceipt = event;
     if (payload?.actorId !== shipperId) continue;
     let action: string | undefined;
     if (prefix === 'delivery-custody') {
@@ -161,13 +232,31 @@ export async function readShipperDelivery(
     });
   }
 
-  const assigned = toDelivery(row);
   const session =
     row.handover_sessions?.handover_type === 'SALE_DELIVERY'
       ? row.handover_sessions
       : undefined;
+  const appointment = await readAppointment(db, row, session?.appointment_id);
+  const amountDue = row.adjustment_amount.toNumber();
+  const redeliveryFee = redeliveryFeeState({
+    attemptNo: row.attempt_no,
+    amountDue,
+    paidInTime:
+      isRedeliveryAttempt(row.attempt_no) && amountDue > 0 && appointment
+        ? await isPaymentGatePaid(db, appointment.appointmentId)
+        : false,
+  });
+  const lock = await db.design_locks.findFirst({
+    where: { order_id: row.order_id, status: 'ACTIVE' },
+    select: { design_lock_items: { select: { ring_item_id: true } } },
+  });
+
   const receipt = row.handover_records;
   const proof = jsonObject(receipt?.handed_over_items_snapshot_json);
+  const window = toDeliveryWindow(row);
+  const piiHidden = stop?.trip.status === 'CLOSED';
+  const assigned = piiHidden ? undefined : toDelivery(row);
+  const previous = row.deliveries;
   return {
     delivery: {
       deliveryId: row.id,
@@ -176,9 +265,11 @@ export async function readShipperDelivery(
       status: row.status,
       tripId: stop?.trip_id,
       stopSequence: stop?.stop_sequence,
-      window: assigned.summary.window,
-      recipient: assigned.recipient,
-      address: assigned.address,
+      window,
+      recipient: assigned?.recipient,
+      address: assigned?.address,
+      area: readArea(row.address_snapshot_json),
+      piiHidden,
     },
     custody: toCustody(scan, report),
     handoverSession: session && {
@@ -189,12 +280,28 @@ export async function readShipperDelivery(
           : session.status,
       verifiedAt: session.verified_at?.toISOString(),
       expiresAt: session.expires_at.toISOString(),
+      verificationExpiresAt: session.verified_at
+        ? verificationExpiresAt(session.verified_at).toISOString()
+        : undefined,
+      canComplete: canCompleteDelivery({
+        sessionStatus: session.status,
+        verifiedAt: session.verified_at ?? undefined,
+        verifiedVia: session.verified_via ?? undefined,
+        verifiedByShipper: session.verified_by_user_id === shipperId,
+        deliveryStatus: row.status,
+        tripStatus: stop?.trip.status,
+        hasHandoverRecord: Boolean(receipt),
+        redeliveryFee,
+        now,
+      }),
     },
     handover: receipt
       ? {
           handoverRecordId: receipt.id,
           completedAt: receipt.completed_at.toISOString(),
-          actualRecipientName: text(proof?.actualRecipientName),
+          actualRecipientName: piiHidden
+            ? undefined
+            : text(proof?.actualRecipientName),
           actualRecipientRelation: text(proof?.actualRecipientRelation),
         }
       : undefined,
@@ -207,7 +314,87 @@ export async function readShipperDelivery(
           }
         : undefined,
     appliedRequests,
+    previousAttempt: previous
+      ? {
+          deliveryId: previous.id,
+          attemptNo: previous.attempt_no,
+          status: previous.status,
+          failureReason: previous.failure_reason ?? undefined,
+        }
+      : undefined,
+    nextDeliveryId: row.other_deliveries[0]?.id,
+    appointment: appointment && {
+      ...appointment,
+      window: window?.date === appointment.date ? window : undefined,
+    },
+    redeliveryFee,
+    returnReceipt: returnReceipt && toReceipt(returnReceipt),
+    ringItemIds: (lock?.design_lock_items ?? [])
+      .map((item) => item.ring_item_id)
+      .sort(),
   };
+}
+
+/**
+ * D-S6: the appointment the attempt is booked on: the one its QR session was issued for, else
+ * the order's SCHEDULED delivery appointment when it belongs to this attempt (a redelivery's
+ * booking names it in `redeliveryId`; a first attempt's booking names no redelivery).
+ */
+async function readAppointment(
+  db: Pick<Db, 'appointments'>,
+  row: { id: string; order_id: string; attempt_no: number },
+  sessionAppointmentId: string | null | undefined,
+): Promise<Omit<OwnDeliveryAppointment, 'window'> | undefined> {
+  const select = {
+    id: true,
+    scheduled_date: true,
+    status: true,
+    delivery_snapshot_json: true,
+  } as const;
+  let appointment = sessionAppointmentId
+    ? await db.appointments.findUnique({
+        where: { id: sessionAppointmentId },
+        select,
+      })
+    : await db.appointments.findFirst({
+        where: {
+          order_id: row.order_id,
+          mode: 'DELIVERY',
+          status: 'SCHEDULED',
+        },
+        select,
+      });
+  if (appointment && !sessionAppointmentId) {
+    const redeliveryId = jsonObject(
+      appointment.delivery_snapshot_json,
+    )?.redeliveryId;
+    const ownsBooking = isRedeliveryAttempt(row.attempt_no)
+      ? redeliveryId === row.id
+      : typeof redeliveryId !== 'string';
+    if (!ownsBooking) appointment = null;
+  }
+  return appointment
+    ? {
+        appointmentId: appointment.id,
+        date: appointment.scheduled_date.toISOString().slice(0, 10),
+        status: appointment.status,
+      }
+    : undefined;
+}
+
+/** The booking's payment gate (DELIVERY_PAYMENT_CUTOFF) settled as PAID_IN_TIME. */
+async function isPaymentGatePaid(
+  db: Pick<Db, 'fulfillment_events'>,
+  appointmentId: string,
+) {
+  const gate = await db.fulfillment_events.findUnique({
+    where: { dedupe_key: 'DELIVERY_PAYMENT_CUTOFF:' + appointmentId },
+    select: { processed_at: true, payload_json: true },
+  });
+  return Boolean(
+    gate?.processed_at &&
+    jsonObject(gate.payload_json)?.outcome === 'PAID_IN_TIME',
+  );
 }
 
 function toCustody(
@@ -227,21 +414,27 @@ function toCustody(
   };
 }
 
+export interface StopProgress {
+  readonly scanned: boolean;
+  readonly sessionVerified: boolean;
+  readonly hasHandoverRecord: boolean;
+  /** D-S7/S8: the Store receipt of the delivery bound to this trip. */
+  readonly returnReceipt?: OwnDeliveryReturnReceipt;
+}
+
 /**
  * M7 R3 dashboard flags per stop: the package was scanned (STAFF_RECEIVE) on this trip, the
- * current QR session is VERIFIED, and the delivery has a handover record.
+ * current QR session is VERIFIED, the delivery has a handover record, and (D-S7/S8) the Store
+ * received it back (STORE_RETURN_RECEIVE) on this trip.
  */
 export async function readStopProgress(
-  db: Db,
+  db: Pick<Db, 'deliveries' | 'fulfillment_events'>,
   stops: readonly { deliveryId: string; tripId: string }[],
 ) {
-  const progress = new Map<
-    string,
-    { scanned: boolean; sessionVerified: boolean; hasHandoverRecord: boolean }
-  >();
+  const progress = new Map<string, StopProgress>();
   if (!stops.length) return progress;
   const deliveryIds = [...new Set(stops.map(({ deliveryId }) => deliveryId))];
-  const [rows, scans] = await Promise.all([
+  const [rows, custody] = await Promise.all([
     db.deliveries.findMany({
       where: { id: { in: deliveryIds } },
       select: {
@@ -251,22 +444,145 @@ export async function readStopProgress(
       },
     }),
     db.fulfillment_events.findMany({
-      where: { delivery_id: { in: deliveryIds }, event_type: 'STAFF_RECEIVE' },
-      select: { delivery_id: true, payload_json: true },
+      where: {
+        delivery_id: { in: deliveryIds },
+        event_type: { in: ['STAFF_RECEIVE', STORE_RETURN_RECEIVE] },
+      },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        delivery_id: true,
+        event_type: true,
+        payload_json: true,
+        created_at: true,
+      },
     }),
   ]);
   const byId = new Map(rows.map((row) => [row.id, row]));
   for (const { deliveryId, tripId } of stops) {
     const row = byId.get(deliveryId);
+    const onTrip = (eventType: string) =>
+      custody.find(
+        (event) =>
+          event.delivery_id === deliveryId &&
+          event.event_type === eventType &&
+          jsonObject(event.payload_json)?.tripId === tripId,
+      );
+    const received = onTrip(STORE_RETURN_RECEIVE);
     progress.set(`${tripId}:${deliveryId}`, {
-      scanned: scans.some(
-        (scan) =>
-          scan.delivery_id === deliveryId &&
-          jsonObject(scan.payload_json)?.tripId === tripId,
-      ),
+      scanned: Boolean(onTrip('STAFF_RECEIVE')),
       sessionVerified: row?.handover_sessions?.status === 'VERIFIED',
       hasHandoverRecord: Boolean(row?.handover_record_id),
+      ...(received && { returnReceipt: toReceipt(received) }),
     });
   }
   return progress;
+}
+
+/**
+ * D-R3: the shipper's own trips dated in the range, newest first. A trip cancelled before it
+ * was published was never shown to the shipper (decision Q05) and is left out; DRAFT trips too.
+ * A stop removed after publication (requeue, cancellation) is listed with `removed`; a stop
+ * removed while the trip was still a draft is not. Customer contact data is never read out:
+ * only ward, district and city (D-PRIV).
+ */
+export async function readShipperHistory(
+  db: Pick<Prisma.TransactionClient, 'delivery_trips' | 'fulfillment_events'>,
+  query: ShipperHistoryQuery,
+): Promise<{ trips: OwnDeliveryHistoryTrip[]; total: number }> {
+  const where = {
+    shipper_user_id: query.shipperId,
+    trip_date: { gte: query.from, lte: query.to },
+    OR: [
+      { status: { in: ['PUBLISHED', 'IN_PROGRESS', 'CLOSED'] } },
+      { status: 'CANCELLED', published_at: { not: null } },
+    ],
+  } satisfies Prisma.delivery_tripsWhereInput;
+  const total = await db.delivery_trips.count({ where });
+  const trips = await db.delivery_trips.findMany({
+    where,
+    orderBy: [{ trip_date: 'desc' }, { id: 'desc' }],
+    skip: (query.page - 1) * query.limit,
+    take: query.limit,
+    include: {
+      stops: {
+        orderBy: [{ stop_sequence: 'asc' }, { created_at: 'asc' }],
+        include: {
+          delivery: {
+            select: {
+              order_id: true,
+              attempt_no: true,
+              status: true,
+              failure_reason: true,
+              address_snapshot_json: true,
+            },
+          },
+        },
+      },
+    },
+  });
+  const visible = trips.map((trip) => ({
+    trip,
+    stops: trip.stops.filter(
+      (stop) =>
+        stop.removed_at === null ||
+        (trip.published_at !== null && stop.removed_at > trip.published_at),
+    ),
+  }));
+  const deliveryIds = [
+    ...new Set(
+      visible.flatMap(({ stops }) => stops.map((stop) => stop.delivery_id)),
+    ),
+  ];
+  const receipts = deliveryIds.length
+    ? await db.fulfillment_events.findMany({
+        where: {
+          delivery_id: { in: deliveryIds },
+          event_type: STORE_RETURN_RECEIVE,
+        },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+        select: {
+          id: true,
+          delivery_id: true,
+          payload_json: true,
+          created_at: true,
+        },
+      })
+    : [];
+  return {
+    total,
+    trips: visible.map(({ trip, stops }) => ({
+      tripId: trip.id,
+      date: trip.trip_date.toISOString().slice(0, 10),
+      status: trip.status,
+      publishedAt: trip.published_at?.toISOString(),
+      startedAt: trip.started_at?.toISOString(),
+      closedAt: trip.closed_at?.toISOString(),
+      cancelledAt: trip.cancelled_at?.toISOString(),
+      stops: stops.map((stop) => {
+        const removed = stop.removed_at !== null;
+        const receipt = receipts.find(
+          (event) =>
+            event.delivery_id === stop.delivery_id &&
+            jsonObject(event.payload_json)?.tripId === trip.id,
+        );
+        return {
+          deliveryId: stop.delivery_id,
+          orderId: stop.delivery.order_id,
+          attemptNo: stop.delivery.attempt_no,
+          sequence: stop.stop_sequence,
+          packageCode: stop.package_code,
+          removed,
+          removedAt: stop.removed_at?.toISOString(),
+          // After a removal the delivery moved on; its later state is not this trip's.
+          status: removed ? undefined : stop.delivery.status,
+          failureReason: removed
+            ? undefined
+            : (stop.delivery.failure_reason ?? undefined),
+          returnReceipt: receipt && toReceipt(receipt),
+          area: readArea(stop.delivery.address_snapshot_json),
+        };
+      }),
+    })),
+  };
 }

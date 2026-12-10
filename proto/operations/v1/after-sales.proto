@@ -183,6 +183,9 @@ message OwnClaimDetails {
   // What the Manager asked for, while the claim is NEED_MORE_INFO.
   optional string required_info = 11;
   optional string handback_session_id = 12;
+  // C-ETA: YYYY-MM-DD (Asia/Ho_Chi_Minh) of target_completion_at; absent while not set and once
+  // READY_FOR_RETURN, CLOSED, REJECTED or CANCELLED. Never an internal SLA deadline.
+  optional string estimated_completion_date = 13;
 }
 
 message AddOwnClaimEvidenceRequest {

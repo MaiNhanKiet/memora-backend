@@ -90,20 +90,29 @@ function jsonObject(
     : undefined;
 }
 
-function toSummary(
-  row: Prisma.deliveriesGetPayload<{ select: typeof SUMMARY }>,
+/** The booked window of a delivery, when its date and both times are set. */
+export function toDeliveryWindow(
+  row: Pick<
+    Prisma.deliveriesGetPayload<{ select: typeof SUMMARY }>,
+    'scheduled_date' | 'delivery_window_start' | 'delivery_window_end'
+  >,
 ) {
   const date = row.scheduled_date;
   const startTime = row.delivery_window_start;
   const endTime = row.delivery_window_end;
-  const window =
-    date && startTime && endTime
-      ? {
-          date: date.toISOString().slice(0, 10),
-          startTime: startTime.toISOString().slice(11, 16),
-          endTime: endTime.toISOString().slice(11, 16),
-        }
-      : undefined;
+  return date && startTime && endTime
+    ? {
+        date: date.toISOString().slice(0, 10),
+        startTime: startTime.toISOString().slice(11, 16),
+        endTime: endTime.toISOString().slice(11, 16),
+      }
+    : undefined;
+}
+
+function toSummary(
+  row: Prisma.deliveriesGetPayload<{ select: typeof SUMMARY }>,
+) {
+  const window = toDeliveryWindow(row);
   return {
     deliveryId: row.id,
     orderId: row.order_id,
