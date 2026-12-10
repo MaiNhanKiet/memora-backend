@@ -227,6 +227,7 @@ export function toResizePolicyItem(
     localWallThicknessMm: v.localWallThicknessMm,
     minRemainingWallThicknessMm: v.minRemainingWallThicknessMm,
     maxSafeEngravingDepthMm: v.maxSafeEngravingDepthMm,
+    status: v.status,
     updatedAt: v.updatedAt.toISOString(),
   };
 }

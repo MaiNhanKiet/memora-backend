@@ -138,7 +138,7 @@ class PrismaPricingEstimateReader implements PricingEstimateReader {
   constructor(
     private readonly db: Prisma.TransactionClient,
     // Final Quote prices an order that already exists, so its template may
-    // have been archived since. New estimates keep requiring an ACTIVE one.
+    // have been paused or archived since. New estimates keep requiring an ACTIVE one.
     private readonly allowInactiveTemplate = false,
   ) {}
 
@@ -252,16 +252,21 @@ class PrismaPricingEstimateReader implements PricingEstimateReader {
   }
 }
 
+/**
+ * existingOrder (Final Quote): the template may be PAUSED or ARCHIVED and the variant INACTIVE,
+ * and the resize range is not re-checked (Q3/Q6). Without it every check applies.
+ */
 export function estimatePriceInTransaction(
   tx: Prisma.TransactionClient,
   request: EstimatePriceRequest,
   at: Date,
-  options: { allowInactiveTemplate?: boolean } = {},
+  options: { existingOrder?: boolean } = {},
 ) {
+  const existingOrder = options.existingOrder === true;
   const estimatePrice = new EstimatePriceUseCase(
-    new PrismaPricingEstimateReader(tx, options.allowInactiveTemplate === true),
+    new PrismaPricingEstimateReader(tx, existingOrder),
   );
-  return estimatePrice.snapshot(request, at);
+  return estimatePrice.snapshot(request, at, { existingOrder });
 }
 
 @Injectable()

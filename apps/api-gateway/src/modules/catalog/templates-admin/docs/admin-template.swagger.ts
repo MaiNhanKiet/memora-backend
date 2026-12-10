@@ -18,7 +18,7 @@ export function ApiListAdminTemplatesDocs() {
     ApiOperation({
       summary: 'List ring templates for catalog administration',
       description:
-        'Requires CATALOG_TEMPLATE_MANAGE. Omitting status includes DRAFT, ACTIVE and ARCHIVED templates.',
+        'Requires CATALOG_TEMPLATE_MANAGE. Omitting status includes DRAFT, ACTIVE, PAUSED and ARCHIVED templates.',
     }),
     ApiSuccessResponse({
       type: TemplateResponseDto,
@@ -106,7 +106,46 @@ export function ApiPublishTemplateDocs() {
     ApiResponse({
       status: 409,
       description:
-        'TEMPLATE_ASSET_REQUIRED, TEMPLATE_ASSET_UNAVAILABLE:<url>, TEMPLATE_PRIMARY_IMAGE_REQUIRED or TEMPLATE_CHANGED:<updatedAt>',
+        'TEMPLATE_ASSET_REQUIRED, TEMPLATE_ASSET_UNAVAILABLE:<url>, TEMPLATE_PRIMARY_IMAGE_REQUIRED, TEMPLATE_CHANGED:<updatedAt>, or TEMPLATE_PAUSED (use POST .../resume)',
+    }),
+  );
+}
+
+export function ApiPauseTemplateDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[CAT-PAUSE] Pause a ring template (ACTIVE -> PAUSED)',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. Hides the template from the public catalog and blocks new quotes, carts and checkouts; orders already placed go on (Final Quote, payment, production). Prices, stock, variants and the gemstone layout stay editable as for an ACTIVE template. Pausing a PAUSED template returns it unchanged.',
+    }),
+    ApiBearerAuth(),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiSuccessResponse({ type: TemplateResponseDto }),
+    ApiResponse({ status: 404, description: 'Template not found' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'TEMPLATE_NOT_ACTIVE (DRAFT), TEMPLATE_ARCHIVED, TEMPLATE_CHANGED:<updatedAt>',
+    }),
+  );
+}
+
+export function ApiResumeTemplateDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary:
+        '[CAT-PAUSE] Sell a paused ring template again (PAUSED -> ACTIVE)',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. No new publish: GLB, images and gemstone layout are kept. Same rules as publish. Resuming an ACTIVE template returns it unchanged.',
+    }),
+    ApiBearerAuth(),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiSuccessResponse({ type: TemplateResponseDto }),
+    ApiResponse({ status: 404, description: 'Template not found' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'TEMPLATE_NO_SELLABLE_VARIANT, TEMPLATE_ASSET_REQUIRED, TEMPLATE_ASSET_UNAVAILABLE:<url>, TEMPLATE_PRIMARY_IMAGE_REQUIRED, TEMPLATE_NOT_PAUSED (DRAFT), TEMPLATE_ARCHIVED, TEMPLATE_CHANGED:<updatedAt>',
     }),
   );
 }

@@ -16,6 +16,16 @@ import {
   type PricingEstimateReader,
 } from './pricing.repository';
 
+/**
+ * Pricing of an order that already exists (Final Quote). Q3/Q6 of
+ * docs/plans/active/catalog-variant-stop-selling.md: the variant may have been stopped
+ * (INACTIVE) and its resize range narrowed since the order was placed; the target size was
+ * checked then. New estimates, carts and checkouts keep every check.
+ */
+export interface EstimateSnapshotOptions {
+  readonly existingOrder?: boolean;
+}
+
 @Injectable()
 export class EstimatePriceUseCase {
   constructor(
@@ -28,7 +38,11 @@ export class EstimatePriceUseCase {
     return estimate;
   }
 
-  async snapshot(request: EstimatePriceRequest, at: Date) {
+  async snapshot(
+    request: EstimatePriceRequest,
+    at: Date,
+    options: EstimateSnapshotOptions = {},
+  ) {
     const plan = request.maintenancePlan ?? 'NONE';
     if (plan !== 'NONE' && plan !== POLISHING_3Y_PLAN_CODE) {
       throw new BadRequestException('Unsupported maintenance plan');
@@ -36,7 +50,7 @@ export class EstimatePriceUseCase {
     const variant = await this.repository.findVariantById(
       request.templateVariantId,
     );
-    if (!variant || variant.status !== 'ACTIVE') {
+    if (!variant || (variant.status !== 'ACTIVE' && !options.existingOrder)) {
       throw new NotFoundException(
         `Template variant ${request.templateVariantId} not found or not active`,
       );
@@ -48,12 +62,12 @@ export class EstimatePriceUseCase {
     const maxUp = variant.maxUpDelta ?? 0;
     const maxDown = variant.maxDownDelta ?? 0;
 
-    if (delta > 0 && delta > maxUp) {
+    if (!options.existingOrder && delta > 0 && delta > maxUp) {
       throw new UnprocessableEntityException(
         `Target size ${targetSize} exceeds max up delta ${maxUp} for standard size ${standardSize}`,
       );
     }
-    if (delta < 0 && Math.abs(delta) > maxDown) {
+    if (!options.existingOrder && delta < 0 && Math.abs(delta) > maxDown) {
       throw new UnprocessableEntityException(
         `Target size ${targetSize} exceeds max down delta ${maxDown} for standard size ${standardSize}`,
       );

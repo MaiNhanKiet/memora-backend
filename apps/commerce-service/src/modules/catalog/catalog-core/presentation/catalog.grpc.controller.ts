@@ -60,6 +60,7 @@ import type {
   TemplateGlbUploadUrl,
   AdminGemstoneLayoutResponse,
   GetAdminGemstoneLayoutRequest,
+  TemplateLifecycleRequest,
   ReplaceGemstoneLayoutRequest,
 } from '@app/contracts';
 import {
@@ -91,7 +92,9 @@ import {
 import {
   ArchiveTemplateUseCase,
   CreateTemplateUseCase,
+  PauseTemplateUseCase,
   PublishTemplateUseCase,
+  ResumeTemplateUseCase,
   UpdateTemplateUseCase,
 } from '../application/template.use-cases';
 import {
@@ -139,6 +142,8 @@ export class CatalogGrpcController implements CatalogServiceHandler {
     private readonly getPendingTemplateGlbUseCase: GetPendingTemplateGlbUseCase,
     private readonly applyPendingTemplateGlbUseCase: ApplyPendingTemplateGlbUseCase,
     private readonly getAdminGemstoneLayoutUseCase: GetAdminGemstoneLayoutUseCase,
+    private readonly pauseTemplateUseCase: PauseTemplateUseCase,
+    private readonly resumeTemplateUseCase: ResumeTemplateUseCase,
     private readonly replaceGemstoneLayoutUseCase: ReplaceGemstoneLayoutUseCase,
     private readonly listMaterialsUseCase: ListMaterialsUseCase,
     private readonly createMaterialUseCase: CreateMaterialUseCase,
@@ -346,6 +351,16 @@ export class CatalogGrpcController implements CatalogServiceHandler {
   @GrpcMethod('CatalogService', 'ArchiveTemplate')
   archiveTemplate(request: ArchiveTemplateRequest): Promise<TemplateResponse> {
     return this.archiveTemplateUseCase.execute(request);
+  }
+
+  @GrpcMethod('CatalogService', 'PauseTemplate')
+  pauseTemplate(request: TemplateLifecycleRequest): Promise<TemplateResponse> {
+    return this.pauseTemplateUseCase.execute(request);
+  }
+
+  @GrpcMethod('CatalogService', 'ResumeTemplate')
+  resumeTemplate(request: TemplateLifecycleRequest): Promise<TemplateResponse> {
+    return this.resumeTemplateUseCase.execute(request);
   }
 
   @GrpcMethod('CatalogService', 'CreateMaterial')

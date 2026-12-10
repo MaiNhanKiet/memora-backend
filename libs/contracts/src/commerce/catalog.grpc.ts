@@ -481,6 +481,13 @@ export interface ArchiveTemplateRequest {
   templateId: string;
 }
 
+/** Pause (ACTIVE -> PAUSED) or resume (PAUSED -> ACTIVE) a template. */
+export interface TemplateLifecycleRequest {
+  templateId: string;
+  /** Template updatedAt (ISO) as last read; mismatch -> 409 TEMPLATE_CHANGED. */
+  expectedUpdatedAt?: string;
+}
+
 // -----------------------------------------------------------------------------
 // Template GLB (CAT-GLB01)
 // -----------------------------------------------------------------------------
@@ -734,6 +741,8 @@ export interface ResizePolicyItem {
   localWallThicknessMm: number;
   minRemainingWallThicknessMm: number;
   maxSafeEngravingDepthMm: number;
+  /** ACTIVE (sold) or INACTIVE (stopped). */
+  status: string;
   updatedAt: string;
 }
 
@@ -833,6 +842,14 @@ export interface CatalogServiceClient {
   ): Observable<TemplateResponse>;
   archiveTemplate(
     request: ArchiveTemplateRequest,
+    metadata?: Metadata,
+  ): Observable<TemplateResponse>;
+  pauseTemplate(
+    request: TemplateLifecycleRequest,
+    metadata?: Metadata,
+  ): Observable<TemplateResponse>;
+  resumeTemplate(
+    request: TemplateLifecycleRequest,
     metadata?: Metadata,
   ): Observable<TemplateResponse>;
   createTemplateGalleryUploadUrls(
@@ -941,6 +958,8 @@ export interface CatalogServiceHandler {
   updateTemplate(request: UpdateTemplateRequest): Promise<TemplateResponse>;
   publishTemplate(request: PublishTemplateRequest): Promise<TemplateResponse>;
   archiveTemplate(request: ArchiveTemplateRequest): Promise<TemplateResponse>;
+  pauseTemplate(request: TemplateLifecycleRequest): Promise<TemplateResponse>;
+  resumeTemplate(request: TemplateLifecycleRequest): Promise<TemplateResponse>;
   createTemplateGalleryUploadUrls(
     request: CreateTemplateGalleryUploadUrlsRequest,
   ): Promise<CreateTemplateGalleryUploadUrlsResponse>;
