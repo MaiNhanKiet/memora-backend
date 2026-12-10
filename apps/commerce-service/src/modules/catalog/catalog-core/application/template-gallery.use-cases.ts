@@ -194,7 +194,11 @@ export class ReplaceTemplateGalleryUseCase {
       );
     }
     // A published template must keep the primary image Publish required.
-    if (template.status === 'ACTIVE' && primaryCount !== 1) {
+    // A PAUSED template is published too: resume needs the cover image.
+    if (
+      (template.status === 'ACTIVE' || template.status === 'PAUSED') &&
+      primaryCount !== 1
+    ) {
       throw new ConflictException('TEMPLATE_PRIMARY_IMAGE_REQUIRED');
     }
 

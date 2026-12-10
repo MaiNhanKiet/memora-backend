@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type {
   GetResizePoliciesRequest,
   ResizePoliciesResponse,
@@ -66,6 +71,13 @@ export class UpdateResizePoliciesUseCase {
       throw new NotFoundException(
         `Variant with ID '${request.templateVariantId}' not found`,
       );
+    }
+    // Same rule as the variant status change (R1): an ARCHIVED template is frozen.
+    const template = await this.repository.findTemplateById(
+      existing.ringTemplateId,
+    );
+    if (template?.status === 'ARCHIVED') {
+      throw new ConflictException('TEMPLATE_ARCHIVED');
     }
 
     await this.repository.updateVariant(request.templateVariantId, {
