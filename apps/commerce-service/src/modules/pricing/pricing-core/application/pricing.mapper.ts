@@ -80,6 +80,10 @@ export function toPriceItemResponse(item: PriceItemRecord): PriceItemResponse {
     activePriceVersion: item.activePriceVersion
       ? toPriceVersionResponse(item.activePriceVersion)
       : undefined,
+    pendingPriceVersions: item.pendingPriceVersions.map((version) =>
+      toPriceVersionResponse(version),
+    ),
+    latestPriceVersionId: item.latestPriceVersionId,
   };
 }
 

@@ -30,6 +30,8 @@ export class ListPriceItemsUseCase {
     const offset = request.offset && request.offset >= 0 ? request.offset : 0;
 
     const { items, total } = await this.repository.findPriceItems({
+      templateVariantId: request.templateVariantId || undefined,
+      ringTemplateId: request.ringTemplateId || undefined,
       priceType: request.priceType,
       status: request.status,
       limit,
