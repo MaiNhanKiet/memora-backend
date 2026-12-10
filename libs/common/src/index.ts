@@ -16,3 +16,4 @@ export * from './utils/pagination';
 export * from './utils/production-material-fingerprint';
 export * from './utils/verified-actor';
 export * from './utils/ho-chi-minh-calendar';
+export * from './outbox/outbox-relay';

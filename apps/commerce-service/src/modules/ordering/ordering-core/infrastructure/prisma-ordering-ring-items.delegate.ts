@@ -8,6 +8,8 @@ import type {
 } from '../application/ordering.repository';
 import { computeRingItemVersionRevision } from '../application/ring-item-version-revision';
 import { planDraftGemstoneChanges } from '../application/draft-gemstone-selection';
+import { designDecisionNotice } from '../application/customer-notifier.port';
+import { customerNotificationOutbox } from './prisma-customer-notification-outbox';
 import { toGemstoneDetailRecords } from './prisma-ordering.mappers';
 
 export class PrismaOrderingRingItemsDelegate {
@@ -270,6 +272,18 @@ export class PrismaOrderingRingItemsDelegate {
 
   async applyRingItemReviewTransition(input: RingItemReviewTransitionInput) {
     return this.prisma.$transaction(async (tx) => {
+      // Manager decision (approved / changes requested), also on a replay of the same decision:
+      // recorded in the outbox with the transition (same event id, stored once).
+      const decided = async (result: {
+        ringItemVersionId: string;
+        status: string;
+        submittedAt?: Date;
+      }) => {
+        await customerNotificationOutbox(tx).notify(
+          designDecisionNotice(input.orderId, result),
+        );
+        return result;
+      };
       const [order] = await tx.$queryRaw<{ status: string }[]>`
         SELECT status FROM ordering.orders
         WHERE id = ${input.orderId}::uuid FOR UPDATE
@@ -306,11 +320,11 @@ export class PrismaOrderingRingItemsDelegate {
       // The submission being reviewed: one version can be submitted again after changes.
       const submittedAt = version.submitted_at ?? undefined;
       if (version.status === input.to) {
-        return {
+        return decided({
           ringItemVersionId: input.ringItemVersionId,
           status: input.to,
           submittedAt,
-        };
+        });
       }
       if (
         order.status !== 'DESIGN_IN_PROGRESS' ||
@@ -349,11 +363,11 @@ export class PrismaOrderingRingItemsDelegate {
           data: { status: 'SUPERSEDED' },
         });
       }
-      return {
+      return decided({
         ringItemVersionId: input.ringItemVersionId,
         status: input.to,
         submittedAt,
-      };
+      });
     });
   }
 

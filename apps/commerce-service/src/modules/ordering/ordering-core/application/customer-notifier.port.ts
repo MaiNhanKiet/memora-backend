@@ -1,8 +1,8 @@
 import type { NotificationType } from '@app/contracts';
 
 /**
- * Customer inbox notifications emitted by Commerce after an existing state transition has committed
- * (plan notification-realtime-push, phase 5, decision N4). Inbox-only types: no email.
+ * Customer inbox notifications emitted by Commerce for an existing state transition (plan
+ * notification-realtime-push, phase 5, decision N4). Inbox-only types: no email.
  */
 export type CustomerNotificationType = Extract<
   NotificationType,
@@ -17,7 +17,7 @@ export type CustomerNotificationType = Extract<
   | 'FINAL_QUOTE_READY'
 >;
 
-/** What the event is about; the notifier resolves the customer and order code from it. */
+/** What the event is about; the relay resolves the customer and order code from it when sending. */
 export type CustomerNotificationSubject =
   | { readonly kind: 'ORDER'; readonly orderId: string }
   /** A payment or refund row: its order, or its after-sales claim (service fee, claim refund). */
@@ -31,19 +31,129 @@ export interface CustomerNotice {
    */
   readonly eventId: string;
   readonly subject: CustomerNotificationSubject;
-  /** Extra template variables (orderCode and actionPath are filled by the notifier). */
+  /** Extra template variables (orderCode and actionPath are filled when the relay sends). */
   readonly variables?: Readonly<Record<string, string>>;
 }
 
-export const CUSTOMER_NOTIFIER = Symbol('CUSTOMER_NOTIFIER');
-
+/**
+ * Customer notices are recorded in the Commerce notification outbox (`ordering.notification_outbox`)
+ * inside the transaction of the state transition that caused them (plan commerce-notification-outbox,
+ * C-2/C-4): the repository that performs the transition writes them, so a rolled-back transition
+ * leaves no notice and a committed one is never lost. A relay forwards each row to Experience
+ * EnqueueNotification after commit, with retry. A duplicate `eventId` is ignored, so a replay of
+ * the same transition never stores a second row. The builders below decide which notice a
+ * transition produces; `undefined` means none.
+ */
 export interface CustomerNotifier {
   /**
-   * Best effort, after commit: never throws and never undoes the transition. A failure is logged
-   * and the event is not retried (Commerce has no outbox); a replay of the same transition resends
-   * the same event id.
+   * Records the notices in the outbox, in the database transaction this notifier is bound to
+   * (infrastructure binds one per transaction). `undefined` entries are skipped; a notice whose
+   * `eventId` is already recorded is ignored. A failure throws and rolls the transition back.
    */
-  notify(notice: CustomerNotice): Promise<void>;
+  notify(...notices: readonly (CustomerNotice | undefined)[]): Promise<void>;
+}
+
+/** PAYMENT_SUCCEEDED after the first committed move of a PayOS payment into SUCCEEDED. */
+export function paymentSucceededNotice(payment: {
+  readonly id: string;
+  readonly paymentStage: string;
+}): CustomerNotice {
+  return {
+    type: 'PAYMENT_SUCCEEDED',
+    eventId: `PAYMENT_SUCCEEDED:${payment.id}`,
+    subject: { kind: 'PAYMENT_TRANSACTION', transactionId: payment.id },
+    variables: { paymentLabel: paymentStageLabel(payment.paymentStage) },
+  };
+}
+
+/** ORDER_PAYMENT_EXPIRED after the AWAITING_P1 -> EXPIRED_UNPAID move (terminal, once per order). */
+export function orderPaymentExpiredNotice(orderId: string): CustomerNotice {
+  return {
+    type: 'ORDER_PAYMENT_EXPIRED',
+    eventId: `ORDER_PAYMENT_EXPIRED:${orderId}`,
+    subject: { kind: 'ORDER', orderId },
+  };
+}
+
+/** ORDER_CANCELLED when the order is CANCELLED (terminal, so one event per order). */
+export function orderCancelledNotice(order: {
+  readonly id: string;
+  readonly status: string;
+}): CustomerNotice | undefined {
+  return order.status === 'CANCELLED'
+    ? {
+        type: 'ORDER_CANCELLED',
+        eventId: `ORDER_CANCELLED:${order.id}`,
+        subject: { kind: 'ORDER', orderId: order.id },
+      }
+    : undefined;
+}
+
+/**
+ * Cancellation request decided: REJECTED, or approved (CANCELLED / REFUND_PENDING). A replay of
+ * the decided request produces the same event id. PROCESSING (not final yet) produces nothing.
+ */
+export function cancellationDecisionNotice(
+  orderId: string,
+  summary: { readonly requestId: string; readonly status: string },
+): CustomerNotice | undefined {
+  const type =
+    summary.status === 'REJECTED'
+      ? 'ORDER_CANCELLATION_REJECTED'
+      : summary.status === 'CANCELLED' || summary.status === 'REFUND_PENDING'
+        ? 'ORDER_CANCELLATION_APPROVED'
+        : undefined;
+  return type === undefined
+    ? undefined
+    : {
+        type,
+        eventId: `${type}:${summary.requestId}`,
+        subject: { kind: 'ORDER', orderId },
+      };
+}
+
+/**
+ * Manager design decision (Operations design review): approved or changes requested. Event id
+ * per version and submission, so a re-submitted version is a new event. Other review statuses
+ * produce nothing.
+ */
+export function designDecisionNotice(
+  orderId: string,
+  result: {
+    readonly ringItemVersionId: string;
+    readonly status: string;
+    readonly submittedAt?: Date;
+  },
+): CustomerNotice | undefined {
+  const type =
+    result.status === 'MANAGER_APPROVED'
+      ? 'DESIGN_APPROVED'
+      : result.status === 'CHANGES_REQUESTED'
+        ? 'DESIGN_CHANGES_REQUESTED'
+        : undefined;
+  if (type === undefined) return undefined;
+  const round = result.submittedAt?.getTime() ?? 0;
+  return {
+    type,
+    eventId: `${type}:${result.ringItemVersionId}:${round}`,
+    subject: { kind: 'ORDER', orderId },
+  };
+}
+
+/**
+ * FINAL_QUOTE_READY after the Manager publishes a final quote (DRAFT -> ISSUED, order
+ * AWAITING_FINAL_CONFIRMATION). Only this Manager path; the All-NONE create-order flow issues and
+ * confirms in one step (nothing to confirm).
+ */
+export function finalQuoteReadyNotice(
+  orderId: string,
+  quoteId: string,
+): CustomerNotice {
+  return {
+    type: 'FINAL_QUOTE_READY',
+    eventId: `FINAL_QUOTE_READY:${quoteId}`,
+    subject: { kind: 'ORDER', orderId },
+  };
 }
 
 /** Customer-facing label of a payment stage (PAYMENT_SUCCEEDED `paymentLabel`). */
@@ -67,19 +177,21 @@ export function paymentStageLabel(stage: string): string {
 }
 
 /**
- * REFUND_PAID after the committed PENDING -> SUCCEEDED of a refund row (PayOS payout or manual
- * confirmation). One event per refund row.
+ * REFUND_PAID when the refund row is SUCCEEDED after a manual settlement confirmation or a PayOS
+ * payout (settled by this call or an earlier one). One event per refund row.
  */
-export function notifyRefundPaid(
-  notifier: CustomerNotifier,
-  refundTransactionId: string,
-): void {
-  void notifier.notify({
-    type: 'REFUND_PAID',
-    eventId: `REFUND_PAID:${refundTransactionId}`,
-    subject: {
-      kind: 'PAYMENT_TRANSACTION',
-      transactionId: refundTransactionId,
-    },
-  });
+export function refundPaidNotice(refund: {
+  readonly refundTransactionId: string;
+  readonly refundStatus: string;
+}): CustomerNotice | undefined {
+  return refund.refundStatus === 'SUCCEEDED'
+    ? {
+        type: 'REFUND_PAID',
+        eventId: `REFUND_PAID:${refund.refundTransactionId}`,
+        subject: {
+          kind: 'PAYMENT_TRANSACTION',
+          transactionId: refund.refundTransactionId,
+        },
+      }
+    : undefined;
 }

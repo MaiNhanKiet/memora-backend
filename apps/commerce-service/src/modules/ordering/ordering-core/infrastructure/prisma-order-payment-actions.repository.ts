@@ -17,6 +17,8 @@ import {
   resolveP1Deadline,
 } from '../application/ordering-state';
 import { readP1PaymentTiming } from '../domain/p1-payment-time';
+import { orderPaymentExpiredNotice } from '../application/customer-notifier.port';
+import { customerNotificationOutbox } from './prisma-customer-notification-outbox';
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
   toOrderDetailRecord,
@@ -194,8 +196,13 @@ export class PrismaOrderPaymentActionsRepository implements OrderPaymentActionsR
           ? 'P1_PAID_LATE'
           : undefined,
       });
-      // EXPIRED only when this claim moved the order to EXPIRED_UNPAID (customer notice).
-      return expired ? ('EXPIRED' as const) : ('DONE' as const);
+      // EXPIRED only when this claim moved the order to EXPIRED_UNPAID: the customer notice is
+      // recorded in the outbox with that move (terminal, once per order).
+      if (!expired) return 'DONE' as const;
+      await customerNotificationOutbox(tx).notify(
+        orderPaymentExpiredNotice(action.orderId),
+      );
+      return 'EXPIRED' as const;
     });
   }
 

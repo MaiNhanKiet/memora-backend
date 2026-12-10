@@ -18,6 +18,7 @@ export interface OrderPaymentActionsRepository {
   readDepositAttempts(
     action: OrderPaymentAction,
   ): Promise<OrderingPaymentTransactionRecord[]>;
+  /** EXPIRED: this call moved the order to EXPIRED_UNPAID and recorded ORDER_PAYMENT_EXPIRED in the outbox (same transaction). */
   settleDeposit(
     action: OrderPaymentAction,
     lookup?: { unpaidAttemptIds: readonly string[]; nextRetryAt?: Date },

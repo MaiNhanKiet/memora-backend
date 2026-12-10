@@ -41,6 +41,8 @@ import {
   type FinalQuoteMaintenancePlan,
 } from '../domain/final-quote-maintenance-plan';
 import { computeQuoteRevision } from '../application/quote-revision';
+import { finalQuoteReadyNotice } from '../application/customer-notifier.port';
+import { customerNotificationOutbox } from './prisma-customer-notification-outbox';
 import {
   toQuoteRecord,
   type QuoteWithItemsRow,
@@ -1023,9 +1025,19 @@ export class PrismaOrderingQuotesDelegate {
     quoteId: string,
     expectedRevision?: string,
   ): Promise<OrderingQuoteRecord> {
-    const published = await this.prisma.$transaction((tx) =>
-      publishFinalQuoteInTransaction(tx, orderId, quoteId, expectedRevision),
-    );
+    const published = await this.prisma.$transaction(async (tx) => {
+      const quote = await publishFinalQuoteInTransaction(
+        tx,
+        orderId,
+        quoteId,
+        expectedRevision,
+      );
+      // DRAFT -> ISSUED by the Manager: the customer has a final quote to confirm.
+      await customerNotificationOutbox(tx).notify(
+        finalQuoteReadyNotice(orderId.toLowerCase(), quote.id),
+      );
+      return quote;
+    });
 
     return this.withGemstones(published);
   }

@@ -128,6 +128,7 @@ export interface RefundPayoutRepository {
    * Applies what PayOS reported. SUCCEEDED settles the refund like `confirm-settlement`; a failed
    * payout records the reason and leaves the refund PENDING for the manual path. A payout that is
    * already final is never reopened; a later different answer only sets an attention reason.
+   * When the refund row is SUCCEEDED, REFUND_PAID is recorded in the outbox (same transaction).
    */
   apply(
     id: string,

@@ -67,6 +67,7 @@ export interface ClaimFinanceRepository {
     evidence: StoredRefundEvidence,
     expectedEvidenceRequestId?: string,
   ): Promise<RefundSettlementResponse>;
+  /** A SUCCEEDED refund records REFUND_PAID in the outbox (same transaction). */
   confirm(
     transactionId: string,
     expectedId: string,
