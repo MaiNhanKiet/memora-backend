@@ -106,7 +106,7 @@ export function ApiPublishTemplateDocs() {
     ApiResponse({
       status: 409,
       description:
-        'TEMPLATE_ASSET_REQUIRED, TEMPLATE_ASSET_UNAVAILABLE:<url>, TEMPLATE_PRIMARY_IMAGE_REQUIRED, TEMPLATE_CHANGED:<updatedAt>, or TEMPLATE_PAUSED (use POST .../resume)',
+        'TEMPLATE_ASSET_REQUIRED, TEMPLATE_ASSET_UNAVAILABLE:<url>, TEMPLATE_PRIMARY_IMAGE_REQUIRED, TEMPLATE_GEMSTONES_REQUIRED:<groupCode>[,<groupCode>...] (a required gemstone group has no ACTIVE stone for some ACTIVE variant), TEMPLATE_CHANGED:<updatedAt>, or TEMPLATE_PAUSED (use POST .../resume)',
     }),
   );
 }
@@ -145,7 +145,7 @@ export function ApiResumeTemplateDocs() {
     ApiResponse({
       status: 409,
       description:
-        'TEMPLATE_NO_SELLABLE_VARIANT, TEMPLATE_ASSET_REQUIRED, TEMPLATE_ASSET_UNAVAILABLE:<url>, TEMPLATE_PRIMARY_IMAGE_REQUIRED, TEMPLATE_NOT_PAUSED (DRAFT), TEMPLATE_ARCHIVED, TEMPLATE_CHANGED:<updatedAt>',
+        'TEMPLATE_NO_SELLABLE_VARIANT, TEMPLATE_ASSET_REQUIRED, TEMPLATE_ASSET_UNAVAILABLE:<url>, TEMPLATE_PRIMARY_IMAGE_REQUIRED, TEMPLATE_GEMSTONES_REQUIRED:<groupCode>[,<groupCode>...], TEMPLATE_NOT_PAUSED (DRAFT), TEMPLATE_ARCHIVED, TEMPLATE_CHANGED:<updatedAt>',
     }),
   );
 }

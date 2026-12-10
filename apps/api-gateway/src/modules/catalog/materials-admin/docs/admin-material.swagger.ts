@@ -112,7 +112,7 @@ export function ApiUpdateCompatibilitiesDocs() {
     ApiResponse({
       status: 409,
       description:
-        'COMPATIBILITY_CHANGED:<currentRevision> when expectedRevision no longer matches the stored option set.',
+        'COMPATIBILITY_CHANGED:<currentRevision> when expectedRevision no longer matches the stored option set; GEMSTONE_GROUP_REQUIRED:<groupCode> when an ACTIVE or PAUSED template would leave a required group of an ACTIVE variant without any ACTIVE stone (a DRAFT template changes freely).',
     }),
     ApiResponse({
       status: 404,
