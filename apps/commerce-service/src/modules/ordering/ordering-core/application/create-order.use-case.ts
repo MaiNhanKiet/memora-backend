@@ -51,17 +51,14 @@ export class CreateOrderUseCase {
       );
     }
     const { actorId, guestSessionId } = resolveOrderingActorId(actor);
+    // Every order carries the total the customer saw (validate-checkout finalTotal).
+    const expectedTotal = request.expectedTotal;
     if (
-      request.confirmFinalQuote &&
-      !(
-        typeof request.expectedTotal === 'number' &&
-        Number.isFinite(request.expectedTotal) &&
-        request.expectedTotal >= 0
-      )
+      typeof expectedTotal !== 'number' ||
+      !Number.isFinite(expectedTotal) ||
+      expectedTotal < 0
     ) {
-      throw new BadRequestException(
-        'expectedTotal is required when confirmFinalQuote is true',
-      );
+      throw new BadRequestException('expectedTotal is required');
     }
 
     if (
@@ -248,9 +245,10 @@ export class CreateOrderUseCase {
         request.deliveryAddressJson,
       ),
       selectedDrafts: drafts,
+      expectedTotal,
       // FP/SW and mixed orders keep the Manager Final Quote flow; the flag does not apply.
       ...(request.confirmFinalQuote && !hasPersonalization
-        ? { autoFinalQuote: { expectedTotal: request.expectedTotal as number } }
+        ? { autoFinalQuote: { expectedTotal } }
         : {}),
     });
 

@@ -254,7 +254,10 @@ export interface CreateOrderRequest {
   expectedDrafts?: ExpectedOrderDraft[];
   /** All-NONE only: issue and confirm the Final Quote at checkout. */
   confirmFinalQuote?: boolean;
-  /** Required with confirmFinalQuote: the total the customer saw. */
+  /**
+   * Required for every order (validate-checkout finalTotal): the total the customer saw.
+   * Optional on the wire for presence; the service rejects a missing value.
+   */
   expectedTotal?: number;
 }
 

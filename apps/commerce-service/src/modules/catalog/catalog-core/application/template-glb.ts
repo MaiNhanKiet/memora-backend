@@ -331,6 +331,27 @@ export function validateSlotMapping(
   return issues;
 }
 
+/** Sent instead of a revision when the client saw no pending GLB. */
+export const NO_PENDING_GLB = 'NONE';
+
+/**
+ * FE review 10/12 item 09: an upload replaces the pending GLB the client last read. With a pending
+ * GLB the expected revision is required and must match; without one it must be absent or NONE.
+ * Returns the 409 message GLB_PENDING_CHANGED:<revision|NONE>, or undefined when allowed.
+ */
+export function pendingGlbReplaceConflict(
+  storedRevision: string | undefined,
+  expectedRevision: string | undefined,
+): string | undefined {
+  const seen =
+    !expectedRevision || expectedRevision === NO_PENDING_GLB
+      ? undefined
+      : expectedRevision;
+  return seen === storedRevision
+    ? undefined
+    : `GLB_PENDING_CHANGED:${storedRevision ?? NO_PENDING_GLB}`;
+}
+
 export function requiresEngraveSurface(packages: readonly string[]): boolean {
   return packages.some((pkg) => ENGRAVING_PACKAGES.includes(pkg));
 }

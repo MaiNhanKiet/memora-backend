@@ -308,6 +308,9 @@ export class CatalogGrpcController implements CatalogServiceHandler {
       assetKey: request.assetKey,
       mapping: request.mapping ?? [],
       uploadedByUserId: actor.userId,
+      ...(request.expectedPendingRevision !== undefined
+        ? { expectedPendingRevision: request.expectedPendingRevision }
+        : {}),
     });
   }
 

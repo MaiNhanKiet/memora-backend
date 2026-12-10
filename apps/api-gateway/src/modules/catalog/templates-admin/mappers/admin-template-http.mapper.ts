@@ -117,6 +117,9 @@ export function toRegisterGlbGrpcRequest(
     templateId,
     assetKey: body.assetKey,
     mapping: toGlbMapping(body.mapping),
+    ...(body.expectedPendingRevision !== undefined
+      ? { expectedPendingRevision: body.expectedPendingRevision }
+      : {}),
   };
 }
 

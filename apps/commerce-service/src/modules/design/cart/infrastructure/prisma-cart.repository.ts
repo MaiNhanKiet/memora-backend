@@ -5,9 +5,11 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type {
-  ClaimGuestCartResponse,
-  GemstoneSelectionItem,
+import {
+  CART_ALREADY_CLAIMED,
+  CART_CLAIM_IN_PROGRESS,
+  type ClaimGuestCartResponse,
+  type GemstoneSelectionItem,
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
@@ -75,6 +77,77 @@ async function lockCartOwner(
     ? `cart:user:${actor.userId.toLowerCase()}`
     : `cart:guest:${actor.guestSessionId}`;
   await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+}
+
+/**
+ * FE review 10/12 item 02. The claim holds this key exclusively for its whole transaction; a guest
+ * draft write takes it shared without waiting. Shared, so two tabs writing the same guest cart (or
+ * a GET /cart opening it under `cart:guest:<id>`) never fail each other; only a running claim does.
+ */
+function guestClaimLockKey(guestSessionId: string): string {
+  return `cart:guest-claim:${guestSessionId}`;
+}
+
+async function lockGuestClaim(
+  tx: Prisma.TransactionClient,
+  guestSessionId: string,
+): Promise<void> {
+  const key = guestClaimLockKey(guestSessionId);
+  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+}
+
+/**
+ * A guest draft write (create, update, delete, design code redeem) answers 409 instead of waiting
+ * when the guest session is being claimed, and never changes a guest cart already claimed.
+ * Account writes are unchanged.
+ */
+async function guardGuestCartWrite(
+  tx: Prisma.TransactionClient,
+  actor: CartActor,
+  cartId: string | undefined,
+): Promise<void> {
+  if (actor.userId || !actor.guestSessionId) return;
+  const key = guestClaimLockKey(actor.guestSessionId);
+  const [lock] = await tx.$queryRaw<{ locked: boolean }[]>`
+    SELECT pg_try_advisory_xact_lock_shared(hashtextextended(${key}, 0)) AS locked`;
+  if (!lock?.locked) {
+    throw new ConflictException(
+      `${CART_CLAIM_IN_PROGRESS}: the guest cart is being moved to your account; reload the cart when it finishes`,
+    );
+  }
+  if (!cartId) return;
+  const cart = await tx.carts.findUnique({
+    where: { id: cartId },
+    select: { claimed_at: true },
+  });
+  if (cart?.claimed_at) throw guestCartAlreadyClaimed();
+}
+
+function guestCartAlreadyClaimed(): ConflictException {
+  return new ConflictException(
+    `${CART_ALREADY_CLAIMED}: the guest cart was already moved to an account cart`,
+  );
+}
+
+/** The result stored by a claim, returned again when the same user repeats it. */
+function storedClaimResult(cart: {
+  claimed_into_cart_id: string | null;
+  claimed_drafts_json: Prisma.JsonValue;
+}): ClaimGuestCartResponse {
+  const stored = cart.claimed_drafts_json;
+  const record: Prisma.JsonObject =
+    stored && typeof stored === 'object' && !Array.isArray(stored)
+      ? stored
+      : {};
+  return {
+    cartId: cart.claimed_into_cart_id ?? '',
+    drafts: Array.isArray(record.drafts)
+      ? (record.drafts as unknown as ClaimGuestCartResponse['drafts'])
+      : [],
+    issues: Array.isArray(record.issues)
+      ? (record.issues as unknown as ClaimGuestCartResponse['issues'])
+      : [],
+  };
 }
 
 function readActiveCart(
@@ -351,6 +424,7 @@ export class PrismaCartRepository implements CartRepository {
       guestSessionId: data.guestSessionId,
     };
     return this.prisma.$transaction(async (tx) => {
+      await guardGuestCartWrite(tx, actor, data.cartId);
       await lockCartRows(
         tx,
         data.cartId,
@@ -381,10 +455,34 @@ export class PrismaCartRepository implements CartRepository {
     const guest = { guestSessionId };
     return this.prisma.$transaction(
       async (tx) => {
+        // Guest draft writes of this session answer 409 CART_CLAIM_IN_PROGRESS until this commits.
+        await lockGuestClaim(tx, guestSessionId);
         await lockCartOwner(tx, guest);
         await lockCartOwner(tx, user);
-        const target = await openActiveCart(tx, user, new Date());
         const initial = await readActiveCart(tx, guest, new Date());
+        if (!initial?.ring_design_drafts.length || initial.claimed_at) {
+          // Nothing new to move: a repeat by the same user returns the stored result.
+          const claimed = await tx.carts.findFirst({
+            where: {
+              guest_session_id: guestSessionId,
+              claimed_at: { not: null },
+            },
+            orderBy: [{ claimed_at: 'desc' }, { id: 'desc' }],
+            select: {
+              claimed_by_user_id: true,
+              claimed_into_cart_id: true,
+              claimed_drafts_json: true,
+            },
+          });
+          if (claimed) {
+            if (
+              claimed.claimed_by_user_id?.toLowerCase() !== userId.toLowerCase()
+            )
+              throw guestCartAlreadyClaimed();
+            return storedClaimResult(claimed);
+          }
+        }
+        const target = await openActiveCart(tx, user, new Date());
         const result: ClaimGuestCartResponse = {
           cartId: target.id,
           drafts: [],
@@ -455,6 +553,21 @@ export class PrismaCartRepository implements CartRepository {
             priceChanged: draft.estimatedPrice !== pricing.total,
           });
         }
+        // The guest cart is now claimed: no more draft writes, repeats return this result.
+        const claimedAt = new Date();
+        await tx.carts.update({
+          where: { id: source.id },
+          data: {
+            claimed_at: claimedAt,
+            claimed_by_user_id: userId,
+            claimed_into_cart_id: target.id,
+            claimed_drafts_json: {
+              drafts: result.drafts.map((draft) => ({ ...draft })),
+              issues: result.issues.map((issue) => ({ ...issue })),
+            },
+            updated_at: claimedAt,
+          },
+        });
         return result;
       },
       { timeout: 20_000 },
@@ -540,6 +653,7 @@ export class PrismaCartRepository implements CartRepository {
       guestSessionId: source.guestSessionId,
     };
     return this.prisma.$transaction(async (tx) => {
+      await guardGuestCartWrite(tx, actor, cart.id);
       await lockCartRows(tx, sourceCartId, cart.id);
       const lockedSource = await requireUnchangedDraft(tx, source, sourceActor);
       await requireOpenCart(tx, cart.id, actor);
@@ -610,6 +724,7 @@ export class PrismaCartRepository implements CartRepository {
   ): Promise<CartDraftRecord> {
     if (!cartId) throw new ConflictException('The cart is no longer active');
     const row = await this.prisma.$transaction(async (tx) => {
+      await guardGuestCartWrite(tx, actor, cartId);
       await lockCartRows(tx, cartId);
       await requireOpenCart(tx, cartId, actor);
       const current = await lookupDraft(tx, draftId);
@@ -656,6 +771,7 @@ export class PrismaCartRepository implements CartRepository {
       throw new ConflictException('The cart is no longer active');
     const cartId = draft.cartId;
     await this.prisma.$transaction(async (tx) => {
+      await guardGuestCartWrite(tx, actor, cartId);
       await lockCartRows(tx, cartId);
       await requireUnchangedDraft(tx, draft, actor);
       const linkedCode = await tx.design_codes.findFirst({
