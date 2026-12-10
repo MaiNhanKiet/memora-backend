@@ -861,6 +861,20 @@ message DecideDesignReviewRequest {
 // ring's AR target written by Operations; the key must sit under personalization/ar/.
 service ArTargetService {
   rpc GetArTargetUrls (GetArTargetUrlsRequest) returns (GetArTargetUrlsResponse);
+  // MK-SIG: the processed engraving artwork (SVG) of a ring's production-locked design version,
+  // for the memory poster signature. NOT_FOUND when the ring has no locked FP/SW artwork.
+  rpc GetSignatureArtworkUrl (GetSignatureArtworkUrlRequest) returns (GetSignatureArtworkUrlResponse);
+}
+
+message GetSignatureArtworkUrlRequest {
+  string ring_item_id = 1;
+}
+
+message GetSignatureArtworkUrlResponse {
+  string svg_url = 1;
+  // FINGERPRINT | SOUNDWAVE
+  string kind = 2;
+  string expires_at = 3;
 }
 
 message GetArTargetUrlsRequest {

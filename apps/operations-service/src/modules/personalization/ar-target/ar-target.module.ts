@@ -5,6 +5,9 @@ import { ObjectStorageModule } from '../shared/object-storage/object-storage.mod
 import { OrderContextModule } from '../shared/order-context/order-context.module';
 import { SourceProcessingModule } from '../shared/source-processing/source-processing.module';
 import { GetArTargetUrlsUseCase } from './application/get-ar-target-urls.use-case';
+import { GetSignatureArtworkUrlUseCase } from './application/get-signature-artwork-url.use-case';
+import { SIGNATURE_ARTWORK_READER } from './application/signature-artwork.port';
+import { PrismaSignatureArtworkReader } from './infrastructure/prisma-signature-artwork.reader';
 import {
   CARD_AR_TARGET_PORT,
   RING_AR_TARGET_PORT,
@@ -25,6 +28,12 @@ import { ArTargetGrpcController } from './presentation/ar-target.grpc.controller
   controllers: [ArTargetGrpcController],
   providers: [
     GetArTargetUrlsUseCase,
+    GetSignatureArtworkUrlUseCase,
+    PrismaSignatureArtworkReader,
+    {
+      provide: SIGNATURE_ARTWORK_READER,
+      useExisting: PrismaSignatureArtworkReader,
+    },
     RingArTargetService,
     { provide: RING_AR_TARGET_PORT, useExisting: RingArTargetService },
     ExperienceCardArTargetAdapter,
