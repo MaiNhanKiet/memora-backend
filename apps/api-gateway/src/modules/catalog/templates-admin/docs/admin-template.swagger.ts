@@ -192,7 +192,8 @@ export function ApiRegisterGlbDocs() {
     ApiOperation({
       summary: '[CAT-GLB01] Register an uploaded GLB: validate, keep pending',
       description:
-        'Requires CATALOG_TEMPLATE_MANAGE. Reads the GLB header and JSON chunk and checks: glTF binary v2, at most 25 MB, a node for every gemstone slot, and for a template with FINGERPRINT or SOUNDWAVE an ENGRAVE_SURFACE node with memora_engrave_json in extras (read back as the engraving spec). The result is stored as the pending GLB and replaces an earlier pending one. A DRAFT template applies a valid GLB at once (`applied: true`, mappingVersion bumped, nothing pending). An ACTIVE template keeps its current GLB until POST .../glb/pending/apply. Validation problems are returned in `glb.errors` (codes: GLB_CONTENT_TYPE_INVALID, GLB_TOO_LARGE, GLB_MAGIC_INVALID, GLB_VERSION_UNSUPPORTED, GLB_LENGTH_MISMATCH, GLB_JSON_CHUNK_INVALID, GLB_JSON_INVALID, GLB_ASSET_VERSION_UNSUPPORTED, GLB_SLOT_NODE_MISSING, GLB_NODE_NOT_FOUND, GLB_NODE_NAME_AMBIGUOUS, GLB_NODE_REUSED, GLB_NODE_NAME_TOO_LONG, GLB_MAPPING_SLOT_UNKNOWN, GLB_MAPPING_SLOT_DUPLICATE, GLB_ENGRAVE_SURFACE_MISSING, GLB_ENGRAVE_SPEC_MISSING, GLB_ENGRAVE_SPEC_INVALID); an invalid file cannot be applied.',
+        'Requires CATALOG_TEMPLATE_MANAGE. Reads the GLB header and JSON chunk and checks: glTF binary v2, at most 25 MB, a node for every gemstone slot, and for a template with FINGERPRINT or SOUNDWAVE an ENGRAVE_SURFACE node with memora_engrave_json in extras (read back as the engraving spec). The result is stored as the pending GLB and replaces an earlier pending one. A DRAFT template applies a valid GLB at once (`applied: true`, mappingVersion bumped, nothing pending). An ACTIVE template keeps its current GLB until POST .../glb/pending/apply. Validation problems are returned in `glb.errors` (codes: GLB_CONTENT_TYPE_INVALID, GLB_TOO_LARGE, GLB_MAGIC_INVALID, GLB_VERSION_UNSUPPORTED, GLB_LENGTH_MISMATCH, GLB_JSON_CHUNK_INVALID, GLB_JSON_INVALID, GLB_ASSET_VERSION_UNSUPPORTED, GLB_SLOT_NODE_MISSING, GLB_NODE_NOT_FOUND, GLB_NODE_NAME_AMBIGUOUS, GLB_NODE_REUSED, GLB_NODE_NAME_TOO_LONG, GLB_MAPPING_SLOT_UNKNOWN, GLB_MAPPING_SLOT_DUPLICATE, GLB_ENGRAVE_SURFACE_MISSING, GLB_ENGRAVE_SPEC_MISSING, GLB_ENGRAVE_SPEC_INVALID); an invalid file cannot be applied. ' +
+        'Concurrent edits: when the template already has a pending GLB, send its revision as expectedPendingRevision (required); with none pending, omit it or send NONE. The check runs under the template row lock, so of two Managers editing from the same pending GLB the second gets 409 GLB_PENDING_CHANGED:<revision> and the first upload is kept.',
     }),
     ApiBearerAuth(),
     ApiParam({ name: 'templateId', description: 'Template UUID' }),
@@ -206,7 +207,11 @@ export function ApiRegisterGlbDocs() {
         'GLB_ASSET_KEY_INVALID (key not under templates/<id>/models/), GLB_OBJECT_MISSING:<key>, ARCHIVED template',
     }),
     ApiResponse({ status: 404, description: 'Template not found' }),
-    ApiResponse({ status: 409, description: 'TEMPLATE_ARCHIVED' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'TEMPLATE_ARCHIVED; GLB_PENDING_CHANGED:<revision|NONE> when expectedPendingRevision is missing while a GLB is pending, or does not match the stored pending GLB (read GET .../glb/pending again; NONE means nothing is pending now)',
+    }),
     STORAGE_UNAVAILABLE,
   );
 }

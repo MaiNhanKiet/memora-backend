@@ -192,7 +192,7 @@ export class ValidateCheckoutResponseDto {
   @ApiProperty({
     example: 15500000,
     description:
-      'Final total the customer confirms (price lines + delivery). Send it as expectedTotal with confirmFinalQuote on POST /orders.',
+      'Final total the customer confirms (price lines + delivery). Send it as expectedTotal on POST /orders (required for every order).',
   })
   finalTotal!: number;
 

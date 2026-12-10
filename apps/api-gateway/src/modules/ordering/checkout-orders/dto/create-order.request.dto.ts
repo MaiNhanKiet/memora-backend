@@ -16,7 +16,6 @@ import {
   Max,
   MaxLength,
   Min,
-  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -203,17 +202,13 @@ export class CreateOrderBodyDto {
   @IsBoolean()
   confirmFinalQuote?: boolean;
 
-  @ApiPropertyOptional({
+  @ApiProperty({
     description:
-      'Required when confirmFinalQuote is true: the final total (VND) the customer saw, from POST /cart/validate-checkout finalTotal. If the freshly computed Final Quote total differs, the request fails with 409 PRICE_CHANGED:<newTotal> and nothing is created.',
+      'Required for every order: the final total (VND) the customer saw, from POST /cart/validate-checkout finalTotal (price lines + delivery). The order transaction re-prices the selected drafts; if their total differs, the request fails with 409 PRICE_CHANGED:<newTotal> and nothing is created (no order, no P1 obligation, the drafts stay in the cart). With confirmFinalQuote on an All-NONE order the fresh Final Quote total is compared with it too.',
     example: 12500000,
   })
-  @ValidateIf(
-    (dto: CreateOrderBodyDto) =>
-      dto.confirmFinalQuote === true || dto.expectedTotal !== undefined,
-  )
   @IsNumber({ allowNaN: false, allowInfinity: false })
   @Min(0)
   @Max(100_000_000_000)
-  expectedTotal?: number;
+  expectedTotal!: number;
 }

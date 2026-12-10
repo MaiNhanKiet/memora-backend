@@ -12,6 +12,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -85,6 +86,18 @@ export class RegisterTemplateGlbBodyDto {
   @ValidateNested({ each: true })
   @Type(() => GlbSlotMappingInputDto)
   mapping?: GlbSlotMappingInputDto[];
+
+  @ApiPropertyOptional({
+    example: '7b1e2c4d-9a8f-4e3b-a1c2-d3e4f5a6b7c8',
+    description:
+      'revision of the pending GLB this upload replaces, as the client last read it (GET .../glb/pending). REQUIRED when the template has a pending GLB. When there is none, omit it or send NONE. If the stored pending GLB differs (another upload or an apply happened), nothing is stored or applied and the response is 409 GLB_PENDING_CHANGED:<revision|NONE>.',
+  })
+  @IsOptional()
+  @ValidateIf(
+    (dto: RegisterTemplateGlbBodyDto) => dto.expectedPendingRevision !== 'NONE',
+  )
+  @IsUUID()
+  expectedPendingRevision?: string;
 }
 
 export class ApplyPendingGlbBodyDto {
