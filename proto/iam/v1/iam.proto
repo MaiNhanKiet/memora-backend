@@ -52,7 +52,6 @@ service IamService {
   rpc ListRolePermissions (ListRolePermissionsRequest) returns (ListRolePermissionsResponse);
   rpc GrantRolePermission (GrantRolePermissionRequest) returns (RolePermissionGrantResponse);
   rpc RevokeRolePermission (RevokeRolePermissionRequest) returns (RolePermissionGrantResponse);
-  rpc ListUserSecurityAuditEvents (ListUserSecurityAuditEventsRequest) returns (ListUserSecurityAuditEventsResponse);
 
   rpc ValidateAccessToken (ValidateAccessTokenRequest) returns (AccessPrincipalResponse);
   rpc CheckRoles (CheckRolesRequest) returns (AuthorizationDecisionResponse);
@@ -522,23 +521,10 @@ message RolePermissionGrantResponse {
   string permission_code = 2;
 }
 
-message SecurityAuditEventItem {
-  string id = 1;
-  string action = 2;
-  string outcome = 3;
-  string created_at = 4;
-  string metadata_json = 5;
-}
-
-message ListUserSecurityAuditEventsRequest {
-  string user_id = 1;
-  memora.common.v1.PaginationRequest pagination = 2;
-}
-
-message ListUserSecurityAuditEventsResponse {
-  repeated SecurityAuditEventItem events = 1;
-  memora.common.v1.PaginationMeta pagination = 2;
-}
+// Removed 2026-12-11: RPC ListUserSecurityAuditEvents and its messages SecurityAuditEventItem,
+// ListUserSecurityAuditEventsRequest, ListUserSecurityAuditEventsResponse (table
+// iam.security_audit_events dropped). IAM security events live in Experience platform.audit_logs
+// (experience/v1/platform.proto). Do not reuse these RPC or message names.
 
 message RequestGuestIdentityVerificationRequest {
   string contact_email = 1;

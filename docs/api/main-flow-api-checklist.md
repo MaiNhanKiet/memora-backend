@@ -169,7 +169,7 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | 30 | **IAM-024**<br>POST `/identities/guest/sessions` | Tạo phiên khách vãng lai ẩn danh | Public (không cần đăng nhập) | Redis (phiên khách) | IAM | — | ✅ dev |
 | 31 | **IAM-011**<br>POST `/identities/guest/verify/request` | Gửi mã xác minh email cho khách | Public (không cần đăng nhập) | Redis (mã xác minh) + gửi email | IAM | — | ✅ dev |
 | 32 | **IAM-012**<br>POST `/identities/guest/verify/confirm` | Xác nhận mã email, tạo danh tính khách | Public (không cần đăng nhập) | **Ghi:** iam.customer_identities | IAM | — | ✅ dev |
-| 33 | **IAM-014**<br>POST `/identities/link-account` | Gắn danh tính khách đã xác minh vào tài khoản | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** iam.customer_identities, iam.security_audit_events†<br>**Đọc:** iam.users, iam.user_roles, iam.role_permissions | IAM | — | ✅ dev |
+| 33 | **IAM-014**<br>POST `/identities/link-account` | Gắn danh tính khách đã xác minh vào tài khoản | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** iam.customer_identities, platform.audit_logs (qua queue `platform-audit`)<br>**Đọc:** iam.users, iam.user_roles, iam.role_permissions | IAM | — | ✅ dev |
 | 34 | Gộp giỏ khách vào giỏ tài khoản sau khi đăng nhập (MF01-AF01, BR31). Đề xuất `POST /cart/claim-guest` (Bearer + `X-Guest-Session`, idempotent), FE gọi song song với AI-005 | _(xem cột API)_ | — | _chưa xác định_ | Commerce | Gateway → IAM `ValidateGuestSession` | ✅ dev (`POST /cart/claim-guest`) |
 | 35 | **DESIG-005**<br>POST `/cart/validate-checkout` | Kiểm tra giỏ đủ điều kiện checkout (giá, tồn, cấu hình); trả thêm `priceLines` (kèm dòng `DELIVERY_FEE` 0đ), `deliveryAmount`, `finalTotal` (gửi làm `expectedTotal`) và `autoFinalQuoteEligible` | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Đọc:** design.carts, catalog.template_variants, catalog.template_compatibilities, inventory.certified_gemstones, pricing.price_versions, pricing.pricing_rules | Commerce | — | ✅ dev |
 | 36 | **PERSO-004**<br>Source plan SHARED/SEPARATE | Chọn dùng chung hay tách nguồn FP/SW cho 2 nhẫn, gửi kèm lúc tạo đơn | Như ORDER-001 | **Ghi:** ordering.orders | Commerce | Nằm trong payload ORDER-001 (`sourcePlanMode`), không có route riêng | ✅ dev |
@@ -862,6 +862,13 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Route mới `GET /admin/inventory/allocations?orderId=&ringItemId=&status=&page=&limit=` (quyền `INVENTORY_ALLOCATE`, bắt buộc `orderId` hoặc `ringItemId`): allocation, loại (`STOCK_LOT` hoặc `CERTIFIED_GEMSTONE`), trạng thái, `expiresAt`.
 - `GET /admin/fulfillment/deliveries`: thêm `windowNotice { status, sentAt }`, `windowResponse`, `rescheduledAfterNotice`.
 - `GET /admin/payments`: `status` lọc theo trạng thái, `stages` nhận tham số lặp lại và `transactionType` phân biệt thanh toán với hoàn tiền. Phân trang và số tổng dùng cùng bộ lọc. `refundable` là số dư giao dịch và `refundableByRingItem[]` là số dư phân bổ theo nhẫn. Màn hoàn tiền theo Claim gọi `GET /admin/payments/:transactionId/refund-limit?claimId=…` trước khi nhập tiền. Commerce kiểm lại trần khi tạo hoàn.
+
+### Thay đổi ngày 11/12 · Xoá 3 bảng cũ không còn dùng (nhánh `chore/drop-legacy-tables`, chưa release)
+
+- Xoá `iam.security_audit_events` (migration IAM `20261211140000_iam_drop_security_audit_events`). Sự kiện bảo mật đã nằm ở `platform.audit_logs` từ B4, 123 dòng cũ đã backfill. Gỡ RPC IAM `ListUserSecurityAuditEvents`, script và lệnh `iam:security-audit:backfill`. Route `GET /admin/users/{userId}/security-audit-events` **không đổi** (vẫn đọc Experience).
+- Xoá `fulfillment.operational_settings` và `fulfillment.operational_setting_changes` (migration Operations `20261211140000_drop_operational_settings`). Cấu hình đã chuyển sang `platform.system_configurations`.
+- Không đổi HTTP API nào.
+- **Cần làm trên server:** deploy code trước, rồi chạy 2 migration trên. Sao lưu DB trước khi chạy (xoá bảng không quay lại được nếu không có bản sao lưu).
 
 ### Thay đổi hợp đồng ngày 10/12 · Hộp thư thông báo và SSE (release `main@4cef299`, kế hoạch `docs/plans/archive/notification-realtime-push.md` phase 1–2)
 

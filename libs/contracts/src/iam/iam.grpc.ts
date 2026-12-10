@@ -540,24 +540,6 @@ export interface RolePermissionGrantResponse {
   permissionCode: string;
 }
 
-export interface SecurityAuditEventItemMessage {
-  id: string;
-  action: string;
-  outcome: string;
-  createdAt: string;
-  metadataJson: string;
-}
-
-export interface ListUserSecurityAuditEventsRequest {
-  userId: string;
-  pagination: GrpcPaginationRequest;
-}
-
-export interface ListUserSecurityAuditEventsResponse {
-  events: SecurityAuditEventItemMessage[];
-  pagination: PaginationMeta;
-}
-
 export type PaginatedPublicUsers = PaginatedGrpcResult<PublicUserMessage>;
 
 export interface IamServiceHandler {
@@ -644,9 +626,6 @@ export interface IamServiceHandler {
   revokeRolePermission(
     request: RevokeRolePermissionRequest,
   ): Promise<RolePermissionGrantResponse>;
-  listUserSecurityAuditEvents(
-    request: ListUserSecurityAuditEventsRequest,
-  ): Promise<ListUserSecurityAuditEventsResponse>;
   validateAccessToken(
     request: ValidateAccessTokenRequest,
   ): Promise<AccessPrincipalResponse>;

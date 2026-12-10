@@ -161,10 +161,10 @@ Do not add a second route for these.
 - Status: COMPLETED. Implemented; team-confirmed tested/accepted on 2026-10-22 (no new test evidence attached by this documentation update).
 - Permission: `IAM_SECURITY_AUDIT_READ`
 - Query: `page`, `limit`
-- gRPC: `ListUserSecurityAuditEvents`
+- gRPC: IAM `GetUserById` (404 for an unknown user), then Experience `PlatformAuditService.ListAuditLogs` (`entityType` IAM user, `entityId` = `userId`)
 - Success 200 `data`: `{ id, action, outcome, createdAt, metadata }[]` with pagination `meta`
 - Errors: 400, 401, 403, 404
-- Reads `iam.security_audit_events` for that user, newest first. Does not write a row. Metadata omits secret keys and values.
+- Reads `platform.audit_logs` for that user, newest first (plan platform-audit B4). Does not write a row. Metadata omits secret keys and values. The legacy table `iam.security_audit_events` and the IAM RPC `ListUserSecurityAuditEvents` were removed on 2026-12-11.
 
 ## Not specified
 
@@ -173,4 +173,3 @@ Do not add a second route for these.
 - Guest authentication
 - Data-rights request processing
 - A must-change-password column
-- A shared audit table outside `iam.security_audit_events`

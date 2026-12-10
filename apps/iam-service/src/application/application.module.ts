@@ -25,7 +25,6 @@ import { GuestOrderSyncService } from './users/guest-order-sync.service';
 import { PrimaryIdentityService } from './users/primary-identity.service';
 import { UsersService } from './users/users.service';
 import { CatalogAdminService } from './admin/catalog-admin.service';
-import { SecurityAuditAdminService } from './admin/security-audit-admin.service';
 import { IamAdminPolicyService } from './admin/iam-admin-policy.service';
 import { UserAdminService } from './admin/user-admin.service';
 import { UserRoleAdminService } from './admin/user-role-admin.service';
@@ -61,7 +60,6 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
     UserAdminService,
     UserRoleAdminService,
     CatalogAdminService,
-    SecurityAuditAdminService,
   ],
   exports: [
     DataSubjectExportService,
@@ -82,7 +80,6 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
     UserAdminService,
     UserRoleAdminService,
     CatalogAdminService,
-    SecurityAuditAdminService,
   ],
 })
 export class ApplicationModule {}
