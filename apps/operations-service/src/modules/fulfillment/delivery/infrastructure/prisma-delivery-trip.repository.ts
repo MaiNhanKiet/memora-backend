@@ -21,6 +21,7 @@ import {
   DELIVERY_FEASIBILITY,
   readDeliveryPoint,
   type DeliveryFeasibility,
+  type DeliveryPoint,
 } from '../../appointments/application/delivery-feasibility.port';
 import { DeliveryQrSigner } from '../application/delivery-qr-signer';
 import {
@@ -289,6 +290,40 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
       },
       { isolationLevel: 'RepeatableRead' },
     );
+  }
+
+  async findDeliveryPoints(
+    deliveryIds: readonly string[],
+  ): Promise<Map<string, DeliveryPoint>> {
+    const points = new Map<string, DeliveryPoint>();
+    if (deliveryIds.length === 0) return points;
+    const deliveries = await this.prisma.deliveries.findMany({
+      where: { id: { in: [...deliveryIds] } },
+      select: { id: true, order_id: true },
+    });
+    const orderIds = [...new Set(deliveries.map(({ order_id }) => order_id))];
+    if (orderIds.length === 0) return points;
+    // Newest first: an address change replaces the appointment snapshot, a reschedule may add one.
+    const appointments = await this.prisma.appointments.findMany({
+      where: {
+        order_id: { in: orderIds },
+        mode: 'DELIVERY',
+        status: { not: 'CANCELLED' },
+      },
+      orderBy: { created_at: 'desc' },
+      select: { order_id: true, delivery_snapshot_json: true },
+    });
+    const byOrder = new Map<string, DeliveryPoint>();
+    for (const appointment of appointments) {
+      if (byOrder.has(appointment.order_id)) continue;
+      const point = readDeliveryPoint(appointment.delivery_snapshot_json);
+      if (point) byOrder.set(appointment.order_id, point);
+    }
+    for (const delivery of deliveries) {
+      const point = byOrder.get(delivery.order_id);
+      if (point) points.set(delivery.id, point);
+    }
+    return points;
   }
 
   listShipperHistory(input: ShipperHistoryQuery) {

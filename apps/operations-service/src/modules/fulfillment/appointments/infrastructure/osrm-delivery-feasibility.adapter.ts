@@ -4,8 +4,14 @@ import type {
   DeliveryFeasibility,
   DeliveryPoint,
   DeliveryRoutingStop,
+  RouteGeometry,
   ServiceAreaCheck,
+  StoreProfile,
 } from '../application/delivery-feasibility.port';
+
+/** SHIP-MAP: routes kept per cache key (trip id + revision); a few hundred is plenty. */
+const ROUTE_CACHE_LIMIT = 300;
+const ROUTE_TIMEOUT_MS = 3000;
 import {
   SystemConfigurationReader,
   type OperationsConfiguration,
@@ -86,6 +92,78 @@ export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
     private readonly config: ConfigService,
     private readonly settings: SystemConfigurationReader,
   ) {}
+
+  private readonly routeCache = new Map<string, RouteGeometry>();
+
+  store(): StoreProfile | undefined {
+    const name = this.config.get<string>(
+      'operations.deliveryRouting.storeName',
+    );
+    const address = this.config.get<string>(
+      'operations.deliveryRouting.storeAddress',
+    );
+    const latitude = this.config.get<number>(
+      'operations.deliveryRouting.storeLatitude',
+    );
+    const longitude = this.config.get<number>(
+      'operations.deliveryRouting.storeLongitude',
+    );
+    if (
+      !name ||
+      !address ||
+      latitude === undefined ||
+      longitude === undefined
+    ) {
+      return undefined;
+    }
+    const phone = this.config.get<string>(
+      'operations.deliveryRouting.storePhone',
+    );
+    return { name, address, ...(phone ? { phone } : {}), latitude, longitude };
+  }
+
+  async route(
+    cacheKey: string,
+    points: readonly DeliveryPoint[],
+  ): Promise<RouteGeometry | undefined> {
+    const cached = this.routeCache.get(cacheKey);
+    if (cached) return cached;
+    if (points.length === 0) return undefined;
+    let routing: ReturnType<OsrmDeliveryFeasibility['routing']>;
+    try {
+      routing = this.routing();
+    } catch {
+      return undefined;
+    }
+    const { base, store } = routing;
+    const path = [store, ...points, store]
+      .map((point) => `${point.longitude},${point.latitude}`)
+      .join(';');
+    try {
+      const url = new URL(
+        'route/v1/driving/' + path,
+        base.replace(/\/+$/, '') + '/',
+      );
+      url.searchParams.set('overview', 'full');
+      url.searchParams.set('geometries', 'polyline');
+      const response = await fetch(url, {
+        signal: AbortSignal.timeout(ROUTE_TIMEOUT_MS),
+        redirect: 'error',
+      });
+      if (!response.ok) return undefined;
+      const geometry = parseRoute(await response.json());
+      if (!geometry) return undefined;
+      if (this.routeCache.size >= ROUTE_CACHE_LIMIT) {
+        // Map keeps insertion order: drop the oldest route.
+        const [oldest] = this.routeCache.keys();
+        if (oldest !== undefined) this.routeCache.delete(oldest);
+      }
+      this.routeCache.set(cacheKey, geometry);
+      return geometry;
+    } catch {
+      return undefined;
+    }
+  }
 
   async checkServiceArea(point: DeliveryPoint): Promise<ServiceAreaCheck> {
     const { base, store } = this.routing();
@@ -296,4 +374,32 @@ export class OsrmDeliveryFeasibility implements DeliveryFeasibility {
       arrivalSeconds,
     };
   }
+}
+
+/** OSRM `route` answer -> polyline, metres and seconds of the first route. */
+function parseRoute(body: unknown): RouteGeometry | undefined {
+  if (!body || typeof body !== 'object') return undefined;
+  const { code, routes } = body as { code?: unknown; routes?: unknown };
+  if (code !== 'Ok' || !Array.isArray(routes) || routes.length === 0) {
+    return undefined;
+  }
+  const first: unknown = routes[0];
+  if (!first || typeof first !== 'object') return undefined;
+  const { geometry, distance, duration } = first as {
+    geometry?: unknown;
+    distance?: unknown;
+    duration?: unknown;
+  };
+  if (
+    typeof geometry !== 'string' ||
+    typeof distance !== 'number' ||
+    typeof duration !== 'number'
+  ) {
+    return undefined;
+  }
+  return {
+    polyline: geometry,
+    distanceMeters: Math.round(distance),
+    durationSeconds: Math.round(duration),
+  };
 }

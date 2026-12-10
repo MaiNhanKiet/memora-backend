@@ -459,6 +459,28 @@ message OwnDeliveryDashboard {
   repeated DeliveryTripSummary trips = 2;
   // Database time of the snapshot both lists were read from.
   string as_of = 3;
+  // SHIP-MAP: the Store the trips start from and return to; absent when not configured.
+  optional ShipperStore store = 4;
+}
+
+message ShipperStore {
+  string name = 1;
+  string address = 2;
+  optional string phone = 3;
+  double latitude = 4;
+  double longitude = 5;
+}
+
+message GeoPoint {
+  double latitude = 1;
+  double longitude = 2;
+}
+
+// OSRM road route Store -> stops in sequence -> Store (Google encoded polyline, precision 5).
+message TripRouteGeometry {
+  string polyline = 1;
+  double distance_meters = 2;
+  double duration_seconds = 3;
 }
 
 message ListOwnDeliveryHistoryRequest {
@@ -534,6 +556,8 @@ message DeliveryTripSummary {
   optional bool overdue = 14;
   // D-S7/S8, GetOwnDeliveryDashboard only.
   optional DeliveryTripReconciliation reconciliation = 15;
+  // SHIP-MAP, GetOwnDeliveryDashboard only: open trips; absent when OSRM cannot answer.
+  optional TripRouteGeometry route_geometry = 16;
 }
 
 // Counts over the trip's current (not removed) stops, the set CloseDeliveryTrip checks:
@@ -616,6 +640,8 @@ message DeliveryTripStopSummary {
   optional bool has_handover_record = 17;
   // GetOwnDeliveryDashboard only (D-S7/S8): the Store received the package back on this trip.
   optional OwnDeliveryReturnReceipt return_receipt = 18;
+  // SHIP-MAP, GetOwnDeliveryDashboard only: the pinned delivery point; absent once the trip is CLOSED.
+  optional GeoPoint location = 19;
 }
 
 message RequeueEligibility {
@@ -743,6 +769,8 @@ message OwnDeliveryStop {
   // D-PRIV: ward, district and city, always present.
   optional OwnDeliveryArea area = 10;
   optional bool pii_hidden = 11;
+  // SHIP-MAP: the pinned delivery point; absent when pii_hidden.
+  optional GeoPoint location = 12;
 }
 
 message OwnDeliveryArea {
@@ -813,6 +841,8 @@ message OwnDeliveryDetail {
   optional OwnDeliveryFulfillmentModeChange fulfillment_mode_change = 13;
   // KNOWN | UNKNOWN (Commerce could not be read).
   optional string fulfillment_mode_change_status = 14;
+  // SHIP-MAP: the Store; absent when not configured.
+  optional ShipperStore store = 15;
 }
 
 message OwnDeliveryPreviousAttempt {

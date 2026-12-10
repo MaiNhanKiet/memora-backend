@@ -26,7 +26,12 @@ import {
   OWN_DELIVERY_SESSION_STATUSES,
   type DeliveryListStatus,
 } from '@app/contracts';
-import { DeliveryReturnReceiptDto, DeliveryTripDto } from './delivery-trip.dto';
+import {
+  DeliveryReturnReceiptDto,
+  DeliveryTripDto,
+  GeoPointDto,
+  ShipperStoreDto,
+} from './delivery-trip.dto';
 import { DeliveryWindowResponseDto } from '../../appointments/dto/pickup-appointment.dto';
 
 export class DeliveryWindowDto {
@@ -296,6 +301,14 @@ export class AssignedDeliveriesDto {
       'Time of the single database snapshot both `deliveries` and `trips` were read from',
   })
   asOf!: string;
+
+  @ApiProperty({
+    type: ShipperStoreDto,
+    nullable: true,
+    description:
+      'The Store; null when its name, address or coordinates are not configured.',
+  })
+  store!: ShipperStoreDto | null;
 }
 
 export class OwnDeliveryAreaDto {
@@ -362,6 +375,14 @@ export class OwnDeliveryStopDto {
       'True once the trip is CLOSED: recipient name and phone, the detailed address and the actual recipient name are hidden. No coordinates are ever returned to the shipper.',
   })
   piiHidden!: boolean;
+
+  @ApiProperty({
+    type: GeoPointDto,
+    nullable: true,
+    description:
+      'The point the customer pinned; null once piiHidden is true or when there is none.',
+  })
+  location!: GeoPointDto | null;
 }
 
 export class OwnDeliveryCustodyDto {
@@ -595,6 +616,13 @@ export class OwnDeliveryDetailDto {
       'UNKNOWN: Commerce could not be read, so fulfillmentModeChange is not known (the rest of the read is complete)',
   })
   fulfillmentModeChangeStatus!: string;
+
+  @ApiProperty({
+    type: ShipperStoreDto,
+    nullable: true,
+    description: 'The Store; null when not configured.',
+  })
+  store!: ShipperStoreDto | null;
 }
 
 export class ListOwnDeliveryHistoryQueryDto {
