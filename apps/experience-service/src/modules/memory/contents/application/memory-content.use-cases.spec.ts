@@ -21,6 +21,7 @@ import {
 import { MEMORY_STORAGE_PORT } from './memory-storage.port';
 import { MEMORY_CONTENT_ELIGIBILITY } from './memory-content-eligibility.port';
 import { MemoryCardTemplateReader } from '../../templates/application/memory-card-template.reader';
+import { MEMORY_TEMPLATE_REPOSITORY } from '../../templates/application/memory-template.repository';
 
 describe('MemoryContent UseCases', () => {
   let listCardContentsUseCase: ListCardContentsUseCase;
@@ -37,6 +38,7 @@ describe('MemoryContent UseCases', () => {
     forCards: jest.fn(),
   };
   const mockEligibility = { check: jest.fn() };
+  const mockTemplateRepository = { findById: jest.fn() };
 
   const mockCardRepository = {
     findById: jest.fn(),
@@ -73,6 +75,7 @@ describe('MemoryContent UseCases', () => {
     ownerEmail: 'owner@memora.vn',
     status: 'ACTIVE',
     pinFailedAttempts: 0,
+    signatureVisible: false,
     createdAt: new Date('2026-01-01T00:00:00Z'),
     updatedAt: new Date('2026-01-01T00:00:00Z'),
     accessGrants: [],
@@ -110,6 +113,10 @@ describe('MemoryContent UseCases', () => {
         { provide: MEMORY_CARD_REPOSITORY, useValue: mockCardRepository },
         { provide: MEMORY_STORAGE_PORT, useValue: mockStoragePort },
         { provide: MEMORY_CONTENT_ELIGIBILITY, useValue: mockEligibility },
+        {
+          provide: MEMORY_TEMPLATE_REPOSITORY,
+          useValue: mockTemplateRepository,
+        },
         { provide: PinHasher, useValue: mockPinHasher },
         MemoryPinUnlock,
         { provide: MemoryCardTemplateReader, useValue: mockTemplateReader },
@@ -412,6 +419,80 @@ describe('MemoryContent UseCases', () => {
           items: [],
         }),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    describe('MK-05 field lengths of the card template', () => {
+      const templateId = '99999999-9999-4999-8999-999999999999';
+      const kitTemplate = {
+        id: templateId,
+        sampleSections: [
+          { contentType: 'IMAGE', layoutJson: '{"slot":"photo_main"}' },
+          {
+            contentType: 'TEXT',
+            layoutJson: '{"field":"title","maxLength":5}',
+          },
+          { contentType: 'TEXT', layoutJson: '{"field":"message"}' },
+        ],
+      };
+      const save = (textContent: string, field: string) =>
+        updateCardContentsUseCase.execute({
+          actor: sampleActor,
+          cardId: sampleCard.id,
+          expectedRevision,
+          items: [
+            {
+              contentType: 'TEXT',
+              textContent,
+              layoutJson: JSON.stringify({ field }),
+              sortOrder: 0,
+            },
+          ],
+        });
+
+      beforeEach(() => {
+        mockCardRepository.findById.mockResolvedValue({
+          ...sampleCard,
+          templateId,
+        });
+        mockTemplateRepository.findById.mockResolvedValue(kitTemplate);
+        mockContentRepository.replaceContents.mockResolvedValue({
+          revision: '2',
+          items: [sampleContent],
+        });
+      });
+
+      it('rejects a field longer than its maxLength with 400 MEMORY_FIELD_TOO_LONG:<field>', async () => {
+        await expect(save('Chào bạn', 'title')).rejects.toThrow(
+          new BadRequestException('MEMORY_FIELD_TOO_LONG:title'),
+        );
+        expect(mockContentRepository.replaceContents).not.toHaveBeenCalled();
+      });
+
+      it('counts characters after NFC, so decomposed Vietnamese is not longer', async () => {
+        // "Ngọc!" is 5 characters in NFC but 6 code points in NFD; maxLength is 5.
+        const decomposed = 'Ngọc!'.normalize('NFD');
+        expect([...decomposed]).toHaveLength(6);
+        await expect(save(decomposed, 'title')).resolves.toMatchObject({
+          success: true,
+        });
+      });
+
+      it('D3: keeps fields the template has no limit for or does not know', async () => {
+        await expect(save('x'.repeat(300), 'message')).resolves.toMatchObject({
+          success: true,
+        });
+        await expect(
+          save('x'.repeat(300), 'oldTemplateField'),
+        ).resolves.toMatchObject({ success: true });
+      });
+
+      it('does not check a card without template', async () => {
+        mockCardRepository.findById.mockResolvedValue(sampleCard);
+        await expect(save('x'.repeat(300), 'title')).resolves.toMatchObject({
+          success: true,
+        });
+        expect(mockTemplateRepository.findById).not.toHaveBeenCalled();
+      });
     });
   });
 

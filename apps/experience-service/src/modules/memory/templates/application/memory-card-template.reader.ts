@@ -11,6 +11,13 @@ import {
   type MemoryTemplateRepository,
 } from './memory-template.repository';
 
+/** The look columns of a card that shape its template view. */
+export interface CardLook {
+  readonly templateId?: string;
+  readonly templateVersion?: number;
+  readonly signatureVisible: boolean;
+}
+
 /**
  * Template of a card for the read paths. The template is a live reference: whatever its status
  * now (ACTIVE or INACTIVE), the card shows it.
@@ -24,36 +31,44 @@ export class MemoryCardTemplateReader {
     private readonly storage: MemoryStoragePort,
   ) {}
 
-  async forCard(
-    templateId: string | undefined,
-  ): Promise<MemoryCardTemplate | undefined> {
-    if (!templateId) return undefined;
-    const template = await this.templates.findById(templateId);
-    return template ? this.fromRecord(template) : undefined;
+  async forCard(card: CardLook): Promise<MemoryCardTemplate | undefined> {
+    if (!card.templateId) return undefined;
+    const template = await this.templates.findById(card.templateId);
+    return template ? this.fromRecord(template, card) : undefined;
   }
 
-  fromRecord(template: MemoryTemplateRecord): Promise<MemoryCardTemplate> {
-    return toMemoryCardTemplate(template, this.storage);
+  fromRecord(
+    template: MemoryTemplateRecord,
+    look: Omit<CardLook, 'templateId'>,
+  ): Promise<MemoryCardTemplate> {
+    return toMemoryCardTemplate(template, this.storage, look);
   }
 
-  /** Templates of several cards, keyed by template id. */
+  /** Template of each card, keyed by card id. */
   async forCards(
-    templateIds: readonly (string | undefined)[],
+    cards: readonly (CardLook & { readonly id: string })[],
   ): Promise<ReadonlyMap<string, MemoryCardTemplate>> {
     const ids = [
-      ...new Set(templateIds.filter((id): id is string => Boolean(id))),
+      ...new Set(
+        cards
+          .map((card) => card.templateId)
+          .filter((id): id is string => Boolean(id)),
+      ),
     ];
     if (ids.length === 0) return new Map();
-    const templates = await this.templates.findByIds(ids);
-    const mapped = await Promise.all(
-      templates.map(
-        async (template) =>
-          [
-            template.id,
-            await toMemoryCardTemplate(template, this.storage),
-          ] as const,
-      ),
+    const templates = new Map(
+      (await this.templates.findByIds(ids)).map((t) => [t.id, t] as const),
     );
-    return new Map(mapped);
+    const mapped = await Promise.all(
+      cards.map(async (card) => {
+        const template = card.templateId
+          ? templates.get(card.templateId)
+          : undefined;
+        return template
+          ? ([card.id, await this.fromRecord(template, card)] as const)
+          : undefined;
+      }),
+    );
+    return new Map(mapped.filter((entry) => entry !== undefined));
   }
 }

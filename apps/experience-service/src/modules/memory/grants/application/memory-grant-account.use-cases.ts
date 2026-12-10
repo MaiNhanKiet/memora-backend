@@ -207,7 +207,7 @@ export class SharedCardAccessUseCase {
     );
     const [items, template] = await Promise.all([
       mapContentsWithPresignedUrls(rawContents, this.storagePort),
-      this.templateReader.forCard(card.templateId),
+      this.templateReader.forCard(card),
     ]);
     return withArTarget<GetMemoryBySessionResponse>(
       { cardId: card.id, status: card.status, items, template },

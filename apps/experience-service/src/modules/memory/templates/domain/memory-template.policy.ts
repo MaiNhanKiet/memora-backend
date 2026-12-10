@@ -222,6 +222,89 @@ export function parseTemplateSampleSections(
   });
 }
 
+/** Kit registry id: lowercase words joined by '-', 2 to 64 characters (`sweet-ribbon`). */
+const KIT_TEMPLATE_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const KIT_TEMPLATE_ID_MAX = 64;
+const TEMPLATE_VERSION_MAX = 1_000_000;
+
+/** An empty or absent value means none. */
+export function parseKitTemplateId(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (
+    typeof value !== 'string' ||
+    value.length < 2 ||
+    value.length > KIT_TEMPLATE_ID_MAX ||
+    !KIT_TEMPLATE_ID_PATTERN.test(value)
+  ) {
+    throw invalid('kitTemplateId');
+  }
+  return value;
+}
+
+/** A template version is an integer from 1. */
+export function parseTemplateVersion(value: unknown): number {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > TEMPLATE_VERSION_MAX
+  ) {
+    throw invalid('templateVersion');
+  }
+  return value;
+}
+
+function parseLayoutObject(
+  layoutJson: string | undefined,
+): Record<string, unknown> | undefined {
+  if (!layoutJson) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(layoutJson);
+    return isRecord(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Field id of a content or sample-section layout (`{"field": "message"}`), if any. */
+export function layoutFieldId(
+  layoutJson: string | undefined,
+): string | undefined {
+  const field = parseLayoutObject(layoutJson)?.field;
+  return typeof field === 'string' && field.length > 0 ? field : undefined;
+}
+
+/**
+ * MK-05: maximum length of each text field of a template, from its TEXT sample sections that
+ * carry `{"field": id, "maxLength": n}`. Fields without a positive maxLength are not limited.
+ */
+export function templateFieldMaxLengths(
+  sections: readonly MemoryTemplateSampleSectionValue[],
+): ReadonlyMap<string, number> {
+  const limits = new Map<string, number>();
+  for (const section of sections) {
+    if (section.contentType !== 'TEXT') continue;
+    const layout = parseLayoutObject(section.layoutJson);
+    const field = layout?.field;
+    const maxLength = layout?.maxLength;
+    if (
+      typeof field === 'string' &&
+      field.length > 0 &&
+      typeof maxLength === 'number' &&
+      Number.isInteger(maxLength) &&
+      maxLength > 0
+    ) {
+      limits.set(field, maxLength);
+    }
+  }
+  return limits;
+}
+
+/** Length a customer sees: Unicode code points after NFC normalization. */
+export function textFieldLength(text: string): number {
+  return [...text.normalize('NFC')].length;
+}
+
 export function isMemoryTemplateAssetKey(key: string): boolean {
   return (
     TEMPLATE_ASSET_KEY_PATTERN.test(key) &&
