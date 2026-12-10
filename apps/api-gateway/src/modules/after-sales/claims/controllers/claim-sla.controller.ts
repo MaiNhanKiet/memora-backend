@@ -135,6 +135,8 @@ export class ClaimSlaController {
       ...holiday,
       affectedDeliveryCount: deliveryImpact?.affectedDeliveryCount ?? 0,
       affectedOrderIds: deliveryImpact?.affectedOrderIds ?? [],
+      affectedPickupCount: deliveryImpact?.affectedPickupCount ?? 0,
+      affectedPickupOrderIds: deliveryImpact?.affectedPickupOrderIds ?? [],
     };
   }
 

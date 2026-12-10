@@ -200,6 +200,7 @@ export class AdminOrdersController {
     ]);
     return {
       ...order,
+      fulfillmentModeChange: order.fulfillmentModeChange ?? null,
       items: order.items.map((item) => ({
         ...item,
         currentVersion: item.currentVersion ?? null,

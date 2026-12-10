@@ -1,9 +1,32 @@
-import type { OrderPaymentAttentionReason } from '@app/contracts';
+import type {
+  DeliveryPickupFallbackReason,
+  OrderPaymentAttentionReason,
+} from '@app/contracts';
+import { DELIVERY_PICKUP_FALLBACK_REASONS } from '@app/contracts';
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
 import { PickupFollowUpDto } from '../../order-management/dto/pickup-follow-up.dto';
 import { OrderCancellationSummaryDto } from '../../order-management/dto/order-cancellation.dto';
 import { DeliveryFollowUpDto } from '../../order-management/dto/delivery-follow-up.dto';
+
+export class FulfillmentModeChangeDto {
+  @ApiProperty({
+    example: 'DELIVERY',
+    description: 'The fulfillment mode before the order moved to Store pickup.',
+  })
+  originalMode!: string;
+
+  @ApiProperty({ example: '2026-12-10T10:00:00.000Z' })
+  changedAt!: string;
+
+  @ApiProperty({
+    enum: DELIVERY_PICKUP_FALLBACK_REASONS,
+    example: 'DELIVERY_ATTEMPTS_EXHAUSTED',
+    description:
+      'DELIVERY_ATTEMPTS_EXHAUSTED: two counted failed home deliveries. DELIVERY_DECLINES_EXHAUSTED: the customer declined the D-1 window twice.',
+  })
+  reason!: DeliveryPickupFallbackReason;
+}
 
 export class PendingOrderPaymentDto {
   @ApiProperty()
@@ -224,6 +247,14 @@ export class AdminOrderDetailsResponseDto {
   @ApiPropertyOptional({ example: 'DELIVERY' })
   fulfillmentMode?: string;
 
+  @ApiProperty({
+    type: FulfillmentModeChangeDto,
+    nullable: true,
+    description:
+      'Set once a home delivery was switched to Store pickup after the delivery attempt or decline limit; null otherwise. fulfillmentMode then reads PICKUP.',
+  })
+  fulfillmentModeChange!: FulfillmentModeChangeDto | null;
+
   @ApiProperty({ type: AdminCustomerInfoDto })
   customer!: AdminCustomerInfoDto;
 
@@ -265,6 +296,7 @@ export class OrderDetailsResponseDto extends PickType(
     'status',
     'sourcePlanMode',
     'fulfillmentMode',
+    'fulfillmentModeChange',
     'recipientName',
     'recipientPhone',
     'recipientEmail',

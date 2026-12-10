@@ -8,6 +8,26 @@ import type { ReplacementCertificate } from './inventory.grpc';
 
 export const COMMERCE_ORDERING_SERVICE_NAME = 'OrderingService';
 
+/** B1: why Operations switched a home delivery to Store pickup (orders.fulfillment_mode_change_reason). */
+export const DELIVERY_PICKUP_FALLBACK_REASONS = [
+  'DELIVERY_ATTEMPTS_EXHAUSTED',
+  'DELIVERY_DECLINES_EXHAUSTED',
+] as const;
+export type DeliveryPickupFallbackReason =
+  (typeof DELIVERY_PICKUP_FALLBACK_REASONS)[number];
+
+/** SwitchReturnedDeliveryToPickup request. A missing reason (older Operations) means DELIVERY_ATTEMPTS_EXHAUSTED. */
+export interface SwitchReturnedDeliveryToPickupRequest extends DeliveryPickupFallbackRequest {
+  reason?: DeliveryPickupFallbackReason;
+}
+
+/** B1: the order was a home delivery that Operations switched to Store pickup. Absent when never switched. */
+export interface FulfillmentModeChange {
+  originalMode: string;
+  changedAt: string;
+  reason: DeliveryPickupFallbackReason;
+}
+
 export interface GetOrderProductionContextRequest {
   orderId: string;
 }
@@ -404,6 +424,7 @@ export interface GetOrderByIdResponse {
   cancellationRequest?: OrderCancellationSummary;
   /** Present only while the order is paid enough for its Production Lock and has none yet. */
   productionWait?: OrderProductionWait;
+  fulfillmentModeChange?: FulfillmentModeChange;
   finalPaymentSatisfied?: boolean;
   nextPayment?: OrderNextPayment;
   id: string;
@@ -531,6 +552,7 @@ export interface AdminCustomerInfo {
 
 export interface GetAdminOrderDetailsResponse {
   cancellationRequest?: OrderCancellationSummary;
+  fulfillmentModeChange?: FulfillmentModeChange;
   attentionReason?: OrderPaymentAttentionReason;
   paymentAttentionTransactionIds?: string[];
   stockShortages?: StockShortage[];
@@ -1045,7 +1067,19 @@ export interface ReturnRefundLimit {
   readonly ringItemId: string;
   readonly returnReceiptId: string;
   readonly currency: string;
+  /** The refund ceiling. The Manager may enter any amount up to it. */
   readonly maximumRefundAmount: number;
+  /** C3: suggested amount, never above `maximumRefundAmount`. Absent from an older Commerce. */
+  readonly suggestedRefundAmount?: number;
+  readonly breakdown?: ReturnRefundBreakdown;
+}
+
+/** C3: how `suggestedRefundAmount` is made of the ring price and the maintenance plan price. */
+export interface ReturnRefundBreakdown {
+  readonly ringAmount: number;
+  readonly maintenancePlanAmount: number;
+  readonly maintenancePlanRefundable: boolean;
+  readonly maintenancePlanUsed: boolean;
 }
 
 export interface CreateRefundResponse {
@@ -1253,7 +1287,7 @@ export interface OrderingServiceHandler {
     request: MarkOrderProductionStartedRequest,
   ): Promise<OrderHandoverTransitionResponse>;
   switchReturnedDeliveryToPickup(
-    request: DeliveryPickupFallbackRequest,
+    request: SwitchReturnedDeliveryToPickupRequest,
   ): Promise<OrderHandoverTransitionResponse>;
   checkDeliveryPaymentCutoff(
     request: CheckDeliveryPaymentCutoffRequest,
@@ -1593,7 +1627,7 @@ export interface CommerceOrderingServiceClient {
     metadata?: Metadata,
   ): Observable<OrderHandoverTransitionResponse>;
   switchReturnedDeliveryToPickup(
-    request: DeliveryPickupFallbackRequest,
+    request: SwitchReturnedDeliveryToPickupRequest,
     metadata?: Metadata,
   ): Observable<OrderHandoverTransitionResponse>;
   checkDeliveryPaymentCutoff(

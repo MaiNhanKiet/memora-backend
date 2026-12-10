@@ -13,7 +13,7 @@ import {
   type CommerceOrderingServiceClient,
   type CompleteOrderAfterHandoverRequest,
   type CheckDeliveryPaymentCutoffRequest,
-  type DeliveryPickupFallbackRequest,
+  type SwitchReturnedDeliveryToPickupRequest,
   type GetSoldRingEntitlementContextRequest,
   type GetOrderDeliveryContextRequest,
   type BeginHandoverRecoveryRequest,
@@ -46,7 +46,9 @@ export class CommerceOrderMilestonesClient implements OrderMilestones {
     );
   }
 
-  switchReturnedDeliveryToPickup(request: DeliveryPickupFallbackRequest) {
+  switchReturnedDeliveryToPickup(
+    request: SwitchReturnedDeliveryToPickupRequest,
+  ) {
     return this.call(ORDER_TRANSITION_TIMEOUT_MS, (service, metadata) =>
       service.switchReturnedDeliveryToPickup(request, metadata),
     );

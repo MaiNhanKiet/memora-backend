@@ -79,6 +79,7 @@ describe('claim target completion (SLA COMPLETION)', () => {
       } as unknown as ClaimSlaRepository;
       const useCases = new ClaimSlaUseCases(repository, {
         orderIdsOn: () => Promise.resolve([]),
+        pickupOrderIdsOn: () => Promise.resolve([]),
       });
       return { useCases, calls };
     }

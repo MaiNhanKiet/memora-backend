@@ -16,7 +16,7 @@ import {
   PICKUP_APPOINTMENTS,
   type PickupAppointmentRepository,
 } from './pickup-appointment.repository';
-import { PickupCalendar } from './pickup-calendar';
+import { PICKUP_DATE_NOT_AVAILABLE, PickupCalendar } from './pickup-calendar';
 
 @Injectable()
 export class PickupAppointmentUseCases {
@@ -132,7 +132,10 @@ export class PickupAppointmentUseCases {
     )
       throw new ConflictException('All confirmed rings must pass Final QC');
     const now = new Date();
-    if (!this.calendar.pickupDates(now).includes(request.date))
+    // B7: a business holiday is a 400 for a customer and for staff booking on behalf of one.
+    if (await this.calendar.isHoliday(request.date))
+      throw new BadRequestException(PICKUP_DATE_NOT_AVAILABLE);
+    if (!(await this.calendar.pickupDates(now)).includes(request.date))
       throw new ConflictException('Pickup date is not available');
     return this.repository.schedule({
       orderId,

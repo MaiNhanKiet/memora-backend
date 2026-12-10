@@ -873,6 +873,14 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Thông báo giữ 180 ngày (khoá `NOTIFICATION_RETENTION_DAYS`, 30–730).
 - **Cần làm trên server:** migration Experience `20261210160000_platform_notification_inbox` (sau `20261210140000`), `QUEUE_REDIS_*` trong `gateway.env`.
 
+### Thay đổi hợp đồng ngày 10/12 (khuya) · Sửa theo chốt xung đột BA B1, B2, B7, C3 (trên `dev`, chưa release, kế hoạch `docs/plans/active/ba-conflict-fixes-1210.md`)
+
+- **B1** Chi tiết đơn (khách `GET /orders/{orderId}` và admin) thêm `fulfillmentModeChange { originalMode, changedAt, reason } | null`; `reason` là `DELIVERY_ATTEMPTS_EXHAUSTED` hoặc `DELIVERY_DECLINES_EXHAUSTED`. Ghi một lần khi đơn giao nhà chuyển sang nhận tại Store.
+- **B2** Đóng claim đổi trả theo luồng cũ (claim không có quyết định) chưa chi đủ tiền hoàn → 409 `CLAIM_OBLIGATIONS_PENDING:REFUND_SETTLEMENT`. Luồng đóng theo quyết định không đổi. Chuyển tay chỉ tính đã chi sau khi người thứ hai xác nhận.
+- **B7** Hẹn nhận tại Store: danh sách ngày bỏ ngày lễ; đặt/đổi vào ngày lễ → 400 `PICKUP_DATE_NOT_AVAILABLE`. `POST /admin/after-sales/holidays` thêm `affectedPickupCount`, `affectedPickupOrderIds` (không huỷ lịch).
+- **C3** Giới hạn hoàn tiền claim đổi trả thêm `suggestedRefundAmount` và `breakdown { ringAmount, maintenancePlanAmount, maintenancePlanRefundable, maintenancePlanUsed }`: cộng giá gói khi gói chưa dùng/giữ lượt. Trần hoàn không đổi; Manager vẫn nhập số khác trong trần.
+- **Cần làm trên server:** migration Commerce `20261210110000_order_fulfillment_mode_change`; deploy Operations cùng hoặc trước Commerce; đếm claim đổi trả cũ đang chờ đóng mà chưa chi tiền.
+
 ### Thay đổi hợp đồng ngày 10/12 (tối) · Khách đồng ý đồng bộ đơn guest (release `main@f5628cb`, kế hoạch `docs/plans/archive/iam-guest-order-sync.md`)
 
 - Đăng nhập **không còn tự gắn** identity guest cùng email (thay D1). Tài khoản tự đăng ký có identity guest đã xác minh cùng email ở trạng thái chờ; tài khoản đã gắn từ 09/12 giữ nguyên.

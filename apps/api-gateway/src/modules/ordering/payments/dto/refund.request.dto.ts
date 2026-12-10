@@ -89,6 +89,34 @@ export class GetReturnRefundLimitQueryDto {
   claimId!: string;
 }
 
+export class ReturnRefundBreakdownDto {
+  @ApiProperty({
+    minimum: 0,
+    description:
+      'Ring price share of the locked Final Quote without the maintenance plan line.',
+  })
+  ringAmount!: number;
+
+  @ApiProperty({
+    minimum: 0,
+    description:
+      'Price of the ring maintenance plan in the locked Final Quote; 0 when the ring has none.',
+  })
+  maintenancePlanAmount!: number;
+
+  @ApiProperty({
+    description:
+      'True when the plan price is part of suggestedRefundAmount: a plan exists and no claim has used or currently holds a plan use.',
+  })
+  maintenancePlanRefundable!: boolean;
+
+  @ApiProperty({
+    description:
+      'True when a claim consumed a plan use or an open claim currently holds one.',
+  })
+  maintenancePlanUsed!: boolean;
+}
+
 export class ReturnRefundLimitDto {
   @ApiProperty({ format: 'uuid' })
   transactionId!: string;
@@ -110,4 +138,14 @@ export class ReturnRefundLimitDto {
     description: 'Current refund ceiling for this payment and ring return.',
   })
   maximumRefundAmount!: number;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    description:
+      'Suggested refund for the Manager, never above maximumRefundAmount. The maintenance plan is cancelled with the claim; its price is suggested only while no claim used or holds a plan use. The Manager may enter any other amount up to maximumRefundAmount.',
+  })
+  suggestedRefundAmount?: number;
+
+  @ApiPropertyOptional({ type: ReturnRefundBreakdownDto })
+  breakdown?: ReturnRefundBreakdownDto;
 }

@@ -89,6 +89,21 @@ export class CreatedBusinessHolidayDto extends BusinessHolidayDto {
       'Order ids of those deliveries (oldest booking first). Order numbers are not available in Operations.',
   })
   affectedOrderIds!: string[];
+
+  @ApiProperty({
+    example: 0,
+    description:
+      'Store-pickup appointments already SCHEDULED on that date. They are not cancelled; the Manager contacts the customers.',
+  })
+  affectedPickupCount!: number;
+
+  @ApiProperty({
+    type: [String],
+    format: 'uuid',
+    description:
+      'Order ids of those pickup appointments (oldest booking first).',
+  })
+  affectedPickupOrderIds!: string[];
 }
 
 export class DeletedBusinessHolidayDto {
