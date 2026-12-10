@@ -26,6 +26,10 @@ export const NOTIFICATION_TYPES = [
   'DELIVERY_HOLD_REMINDER',
   // B5: the Store removed the booking; the customer chooses a new date for free.
   'DELIVERY_STORE_UNSCHEDULED',
+  // 04b (decision 10/12/2026): the customer declined the D-1 window; choose a new date for free,
+  // or (after the last allowed decline) collect the ring at the Store.
+  'DELIVERY_DECLINED_REBOOK',
+  'DELIVERY_DECLINE_PICKUP_READY',
   // B11: a home delivery without a valid booking for 30 days (one order, or the first-run summary).
   'DELIVERY_UNBOOKED_MANAGER_REVIEW',
   'DELIVERY_UNBOOKED_MANAGER_SUMMARY',

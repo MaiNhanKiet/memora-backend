@@ -38,7 +38,8 @@ export function ApiUnscheduleDelivery() {
       description:
         'DELIVERY_NOT_SCHEDULED: the order has no valid home-delivery booking (never booked, released, completed, already unscheduled, or the order is being cancelled). ' +
         'DELIVERY_TRIP_RELEASED: the trip was published or started, or the parcel left the Store release workflow. ' +
-        'DELIVERY_UNSCHEDULE_REQUEST_CONFLICT: the requestId was used with other data.',
+        'DELIVERY_UNSCHEDULE_REQUEST_CONFLICT: the requestId was used with other data (expectedAppointmentId included). ' +
+        'APPOINTMENT_CHANGED:<currentId>: expectedAppointmentId differs from the current booking (the customer rebooked); read the list again.',
     }),
   );
 }

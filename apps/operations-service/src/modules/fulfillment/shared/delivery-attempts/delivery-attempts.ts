@@ -1,3 +1,5 @@
+import { MAX_DELIVERY_DECLINES } from '@app/contracts';
+
 /**
  * B10 (Leader decision 2026-12-09): which failed home-delivery attempts count toward the limit,
  * shared by the delivery, handover and appointment code of fulfillment. Pure rules: no Nest,
@@ -73,6 +75,21 @@ export function countCountedFailures(
 
 export function reachesFailedAttemptLimit(countedFailures: number): boolean {
   return countedFailures >= MAX_COUNTED_FAILED_ATTEMPTS;
+}
+
+/**
+ * 04b (decision 10/12/2026): a NOT_AVAILABLE answer to the D-1 window, accepted before the
+ * deadline, removes the booking from its DRAFT trip without a fee and is not a failed attempt.
+ * After MAX_DELIVERY_DECLINES such declines home delivery is closed and the order goes to Store
+ * pickup, as after the B10 failed-attempt limit.
+ */
+export function reachesDeclineLimit(declines: number): boolean {
+  return declines >= MAX_DELIVERY_DECLINES;
+}
+
+/** Declines the order may still make once it has made `declines`. */
+export function declinesRemaining(declines: number): number {
+  return Math.max(0, MAX_DELIVERY_DECLINES - declines);
 }
 
 export type RedeliveryFaultDecision =

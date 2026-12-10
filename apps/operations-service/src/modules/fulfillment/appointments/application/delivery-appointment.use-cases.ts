@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { isISO8601, isUUID } from 'class-validator';
 import {
+  DELIVERY_DECLINE_LIMIT_REACHED,
   DELIVERY_FOLLOW_UP_OUTCOMES,
   DELIVERY_WINDOW_RESPONSES,
   type GetPickupOrderContextResponse,
@@ -44,6 +45,7 @@ import {
   lastBookableDeliveryDate,
 } from '../domain/delivery-date-policy';
 import { deliveryBookingCutoff } from '../domain/delivery-hold-policy';
+import { reachesDeclineLimit } from '../../shared/delivery-attempts/delivery-attempts';
 import { SystemConfigurationReader } from '../../../shared/system-configurations/system-configuration.reader';
 
 const DAY_MS = 86_400_000;
@@ -118,7 +120,10 @@ export class DeliveryAppointmentUseCases {
     });
   }
 
-  /** Customer answer to the D-1 delivery window. Silence counts as agreement, so only an explicit answer is stored. */
+  /**
+   * Customer answer to the D-1 delivery window. Silence counts as agreement, so only an explicit
+   * answer is stored. 04: the answer names the notice it is for (expectedNoticeId, required).
+   */
   async respondToWindow(
     request: RespondDeliveryWindowRequest,
     ownerIdentityId: string,
@@ -129,6 +134,8 @@ export class DeliveryAppointmentUseCases {
       !isUUID(request.requestId) ||
       (request.expectedAppointmentId !== undefined &&
         !isUUID(request.expectedAppointmentId)) ||
+      !request.expectedNoticeId ||
+      !isUUID(request.expectedNoticeId) ||
       !DELIVERY_WINDOW_RESPONSES.includes(request.response) ||
       (note?.length ?? 0) > 500
     )
@@ -149,6 +156,7 @@ export class DeliveryAppointmentUseCases {
       requestId: request.requestId.toLowerCase(),
       customerIdentityId: order.ownerIdentityId,
       expectedAppointmentId: request.expectedAppointmentId?.toLowerCase(),
+      expectedNoticeId: request.expectedNoticeId.toLowerCase(),
       response: request.response,
       note: note || undefined,
       now: new Date(),
@@ -240,6 +248,12 @@ export class DeliveryAppointmentUseCases {
     const order = await this.orders.getContext(request.orderId.toLowerCase());
     if (order.ownerIdentityId !== customerIdentityId.toLowerCase())
       throw new NotFoundException('Delivery order not found');
+    // 04b: after the last allowed decline the order goes to Store pickup; say so even once
+    // Commerce has switched the mode (the repository checks again under the order lock).
+    if (
+      reachesDeclineLimit(await this.appointments.countDeclines(order.orderId))
+    )
+      throw new ConflictException(DELIVERY_DECLINE_LIMIT_REACHED);
     if (
       order.fulfillmentMode !== 'DELIVERY' ||
       order.status !== 'READY_FOR_HANDOVER' ||

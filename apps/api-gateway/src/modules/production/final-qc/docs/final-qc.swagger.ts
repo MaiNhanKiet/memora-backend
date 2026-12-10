@@ -170,7 +170,8 @@ export function ApiListAttemptFinalQcResults() {
     ApiOperation({
       summary: 'Read Final QC history and evidence for a production attempt',
       description:
-        'For a FINGERPRINT or SOUNDWAVE ring also returns engraving (locked artwork, presigned svgUrl valid 300 seconds) and laserExecution of the attempt. Never cache or log the URL.',
+        'For a FINGERPRINT or SOUNDWAVE ring also returns engraving (locked artwork, presigned svgUrl valid 300 seconds) and laserExecution of the attempt. Never cache or log the URL. ' +
+        'For a claim attempt (claimId set) the results are the after-sales QC of that claim and the evidence comes from the claim Work Order of this attempt only, never from the original order or an earlier attempt.',
     }),
     ApiSuccessResponse({ type: AttemptFinalQcHistoryDto, status: 200 }),
   );

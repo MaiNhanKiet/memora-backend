@@ -2,7 +2,7 @@
 
 > File này được SINH TỰ ĐỘNG từ code, không sửa tay.
 > Lệnh: `npm run docs:api-by-role` (kiểm tra lỗi thời: `npm run docs:api-by-role -- --check`)
-> Ngày sinh: 2026-12-09
+> Ngày sinh: 2026-12-10
 
 ## Cách tính quyền
 
@@ -17,12 +17,12 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 376 |
+| Tổng route phân biệt | 377 |
 | Public | 42 |
 | Khách vãng lai | 48 |
 | Mọi user đã đăng nhập | 62 |
 | CUSTOMER (chỉ route có quyền riêng) | 24 |
-| STORE_STAFF (chỉ route có quyền riêng) | 53 |
+| STORE_STAFF (chỉ route có quyền riêng) | 54 |
 | MANAGER (chỉ route có quyền riêng) | 132 |
 | JEWELER (chỉ route có quyền riêng) | 7 |
 | DELIVERY_STAFF (chỉ route có quyền riêng) | 7 |
@@ -250,6 +250,7 @@
 | POST | `/api/v1/admin/orders/:orderId/delivery-follow-ups` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/payments/cash` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | PUT | `/api/v1/admin/orders/:orderId/pickup-appointment` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/fulfillment/appointments/controllers/pickup-appointments.controller.ts` |
+| GET | `/api/v1/admin/orders/:orderId/pickup-exceptions` | PICKUP_HANDOVER | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/pickup-exceptions` | PICKUP_HANDOVER | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/pickup-exceptions/:exceptionId` | PICKUP_HANDOVER | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/quotes` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |

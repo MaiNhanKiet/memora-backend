@@ -42,6 +42,15 @@ const VIETNAM_DATE_TIME = new Intl.DateTimeFormat('vi-VN', {
 export const UNBOOKED_OVERDUE_ADMIN_PATH =
   '/admin/fulfillment/deliveries/unbooked-overdue';
 
+/**
+ * 04 (decision 10/12/2026): link of the D-1 window notice. The notice id is the
+ * DELIVERY_REMINDER_D1 event id, which an email retry keeps, so the confirmation screen can send it
+ * back as expectedNoticeId. A front-end path assumption, like the other customer links.
+ */
+export function deliveryWindowNoticePath(orderId: string, noticeId: string) {
+  return `/orders/${orderId}/delivery?notice=${noticeId}`;
+}
+
 /** B2: payments completed up to this long before now are counted by the reminder check. */
 const HOLD_REMINDER_PAYMENT_MARGIN_MS = 60_000;
 
@@ -368,6 +377,9 @@ export class ProcessPickupNotificationUseCase {
       // B5: a Store unschedule invites the customer to choose a new date for free.
       const storeUnscheduled =
         event.notice === 'STORE_UNSCHEDULED' && Boolean(event.deliveryDate);
+      // 04b: so does the customer's own NOT_AVAILABLE answer to the D-1 window.
+      const customerDeclined =
+        event.notice === 'CUSTOMER_DECLINED' && Boolean(event.deliveryDate);
       if (!event.deliveryId) {
         // A booking without a delivery attempt yet: only the invitation, no rebook bookkeeping.
         if (storeUnscheduled)
@@ -388,11 +400,15 @@ export class ProcessPickupNotificationUseCase {
         dedupeKey: event.dedupeKey ?? event.eventType + ':' + event.deliveryId,
         notificationType: storeUnscheduled
           ? 'DELIVERY_STORE_UNSCHEDULED'
-          : 'DELIVERY_REBOOK',
+          : customerDeclined
+            ? 'DELIVERY_DECLINED_REBOOK'
+            : 'DELIVERY_REBOOK',
         variables: {
           orderCode,
           actionPath: variables.actionPath,
-          ...(storeUnscheduled && { deliveryDate: event.deliveryDate ?? '' }),
+          ...((storeUnscheduled || customerDeclined) && {
+            deliveryDate: event.deliveryDate ?? '',
+          }),
         },
       });
       const status = await this.delivery.status(
@@ -455,7 +471,10 @@ export class ProcessPickupNotificationUseCase {
         variables: {
           orderCode,
           deliveryDate: date,
-          actionPath: variables.actionPath,
+          actionPath:
+            event.eventType === 'DELIVERY_REMINDER_D1'
+              ? deliveryWindowNoticePath(order.orderId, event.id)
+              : variables.actionPath,
           ...(event.timeWindow && { timeWindow: event.timeWindow }),
           ...(hold &&
             hold.cutoffAt > now && {
@@ -484,7 +503,10 @@ export class ProcessPickupNotificationUseCase {
         ...message,
         notificationType:
           event.eventType === 'DELIVERY_PICKUP_READY'
-            ? 'DELIVERY_PICKUP_READY'
+            ? // 04b: Store pickup after the last allowed decline, not after two failed attempts.
+              event.notice === 'DECLINE_LIMIT'
+              ? 'DELIVERY_DECLINE_PICKUP_READY'
+              : 'DELIVERY_PICKUP_READY'
             : 'QC_PASSED_READY_TO_SCHEDULE',
         variables,
       });

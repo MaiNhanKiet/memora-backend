@@ -178,11 +178,32 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
       'Vui lòng kiểm tra bạn hoặc người nhận thay có thể nhận hàng trong ngày đã chọn.',
     ],
   },
+  // 04 (decision 10/12/2026): the link opens the window confirmation screen of this notice
+  // (`/orders/<orderId>/delivery?notice=<noticeId>`), from the email, the inbox and push alike.
   DELIVERY_REMINDER_D1: {
-    required: ['orderCode', 'deliveryDate', 'timeWindow'],
+    required: ['orderCode', 'deliveryDate', 'timeWindow', 'actionPath'],
     subject: (v) => `MEMORA - Nhắc lịch nhận nhẫn đơn ${v.orderCode}`,
     lines: (v) => [
       `Lịch nhận nhẫn của đơn ${v.orderCode} là ${v.deliveryDate}, khung giờ ${v.timeWindow}.`,
+      'Vui lòng xác nhận khung giờ hoặc báo không nhận được trước 20:00 hôm nay tại liên kết bên dưới.',
+    ],
+  },
+  // 04b: the customer answered NOT_AVAILABLE; the booking was removed without a fee.
+  DELIVERY_DECLINED_REBOOK: {
+    required: ['orderCode', 'deliveryDate', 'actionPath'],
+    subject: (v) => `MEMORA - Mời chọn ngày giao mới cho đơn ${v.orderCode}`,
+    lines: (v) => [
+      `Bạn đã báo không nhận được nhẫn của đơn ${v.orderCode} vào ngày ${v.deliveryDate}, nên lịch giao này đã được huỷ.`,
+      'Mời bạn mở đơn hàng để chọn ngày giao mới, không mất phí.',
+    ],
+  },
+  // 04b: the last allowed decline closed home delivery; the ring waits at the Store.
+  DELIVERY_DECLINE_PICKUP_READY: {
+    required: ['orderCode', 'actionPath'],
+    subject: (v) => `MEMORA - Mời nhận nhẫn đơn ${v.orderCode} tại cửa hàng`,
+    lines: () => [
+      'Bạn đã báo không nhận được hàng đến số lần tối đa cho phép, nên đơn chuyển sang nhận tại cửa hàng.',
+      'Bạn có thể mở chi tiết đơn để chọn ngày nhận tại cửa hàng.',
     ],
   },
   DELIVERY_FAILED: {

@@ -29,6 +29,7 @@ import {
   type RecordDeliveryFollowUpRequest,
   type ReportPickupExceptionRequest,
   type GetPickupExceptionRequest,
+  type ListPickupExceptionsRequest,
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import { UnclaimedCaseUseCases } from '../../appointments/application/unclaimed-case.use-cases';
@@ -62,6 +63,12 @@ export class PickupHandoverGrpcController implements PickupHandoverServiceHandle
   getPickupException(request: GetPickupExceptionRequest) {
     requireUserActor(parseVerifiedActor(request.actor));
     return this.pickupExceptions.get(request);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'ListPickupExceptions')
+  listPickupExceptions(request: ListPickupExceptionsRequest) {
+    requireUserActor(parseVerifiedActor(request.actor));
+    return this.pickupExceptions.list(request);
   }
 
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'RequestDeliveryChange')

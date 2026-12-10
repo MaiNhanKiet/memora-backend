@@ -59,9 +59,16 @@ export interface DeliveryAppointmentRepository {
   schedule(input: ScheduleDeliveryAppointment): Promise<DeliveryAppointment>;
   listFollowUps(now: Date, orderIds?: string[]): Promise<DeliveryFollowUp[]>;
   recordFollowUp(input: DeliveryFollowUpAction): Promise<DeliveryFollowUp>;
+  /**
+   * 04: records the answer to the current D-1 notice (409 WINDOW_NOTICE_CHANGED:<id|NONE> for
+   * another one). 04b: NOT_AVAILABLE removes the booking from its DRAFT trip, and the last allowed
+   * decline switches the order to Store pickup.
+   */
   recordWindowResponse(
     input: DeliveryWindowResponseAction,
   ): Promise<DeliveryWindowResponse>;
+  /** 04b: NOT_AVAILABLE answers of the order that removed its booking. */
+  countDeclines(orderId: string): Promise<number>;
 }
 
 export interface DeliveryWindowResponseAction {
@@ -70,6 +77,8 @@ export interface DeliveryWindowResponseAction {
   readonly customerIdentityId: string;
   /** Optional guard: the delivery appointment the customer saw. */
   readonly expectedAppointmentId?: string;
+  /** The D-1 notice the customer answers (DeliveryAppointment.windowNoticeId). */
+  readonly expectedNoticeId: string;
   readonly response: DeliveryWindowAnswer;
   readonly note?: string;
   readonly now: Date;

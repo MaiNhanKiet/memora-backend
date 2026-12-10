@@ -63,6 +63,16 @@ export interface DeliverySummary {
   readonly windowResponse?: DeliveryWindowResponse;
   /** ListDeliveries only: the appointment changed after a window notice was sent. */
   readonly rescheduledAfterNotice?: boolean;
+  /** ListDeliveries only: the order's current SCHEDULED delivery appointment (unschedule guard). */
+  readonly appointmentId?: string;
+  /** ListDeliveries only (B10): reason the shipper recorded when the attempt failed. */
+  readonly failureReason?: string;
+  /** ListDeliveries only (B10): false only after the Manager confirmed a MEMORA fault. */
+  readonly attemptCounted?: boolean;
+  /** ListDeliveries only (B10): the Manager confirmed or rejected the MEMORA-fault reason. */
+  readonly faultReviewed?: boolean;
+  /** ListDeliveries only (B10): failed with a MEMORA-fault reason the Manager has not reviewed yet. */
+  readonly requiresMemoraFaultConfirmation?: boolean;
 }
 
 export interface DeliveryWindowNotice {
@@ -374,6 +384,18 @@ export interface GetPickupExceptionRequest {
   orderId: string;
   exceptionId: string;
 }
+/** 07: OPEN = recovery not finished (default), ALL = every pickup exception of the order. */
+export const PICKUP_EXCEPTION_LIST_FILTERS = ['OPEN', 'ALL'] as const;
+export type PickupExceptionListFilter =
+  (typeof PICKUP_EXCEPTION_LIST_FILTERS)[number];
+export interface ListPickupExceptionsRequest {
+  actor: VerifiedActor;
+  orderId: string;
+  status?: PickupExceptionListFilter;
+}
+export interface ListPickupExceptionsResponse {
+  items: PickupException[];
+}
 export interface PickupException {
   exceptionId: string;
   orderId: string;
@@ -428,6 +450,11 @@ export interface RespondDeliveryWindowRequest {
   response: DeliveryWindowAnswer;
   note?: string;
   expectedAppointmentId?: string;
+  /**
+   * The D-1 notice the customer answers (DeliveryAppointment.windowNoticeId). The Gateway requires
+   * it; a different or missing current notice is 409 WINDOW_NOTICE_CHANGED:<currentId|NONE>.
+   */
+  expectedNoticeId?: string;
 }
 export interface DeliveryWindowResponse {
   requestId: string;
@@ -435,7 +462,30 @@ export interface DeliveryWindowResponse {
   response: DeliveryWindowAnswer;
   note?: string;
   respondedAt: string;
+  /** RespondDeliveryWindow only: the D-1 notice answered. */
+  windowNoticeId?: string;
+  /** 04b: NOT_AVAILABLE took the delivery off its DRAFT trip (no fee, not a counted failure). */
+  deliveryUnscheduled?: boolean;
+  /** 04b: declines the order may still make after this one (set when deliveryUnscheduled). */
+  declinesRemaining?: number;
+  /** 04b: this decline was the last allowed; home delivery is closed and the order goes to Store pickup. */
+  homeDeliveryClosed?: boolean;
 }
+/**
+ * 04b (decision 10/12/2026): a delivery trip is published only once the D-1 answer deadline
+ * (20:00 Asia/Ho_Chi_Minh the day before trip_date) has passed; the message is
+ * `TRIP_PUBLISH_BEFORE_RESPONSE_DEADLINE:<deadline ISO>`.
+ */
+export const TRIP_PUBLISH_BEFORE_RESPONSE_DEADLINE =
+  'TRIP_PUBLISH_BEFORE_RESPONSE_DEADLINE';
+/** 04 (decision 10/12/2026): stale or missing D-1 notice; the message is `WINDOW_NOTICE_CHANGED:<currentId|NONE>`. */
+export const WINDOW_NOTICE_CHANGED = 'WINDOW_NOTICE_CHANGED';
+/** 04b (decision 10/12/2026): at most this many NOT_AVAILABLE declines per order. */
+export const MAX_DELIVERY_DECLINES = 2;
+/** 04b: 409 of a home-delivery booking after MAX_DELIVERY_DECLINES declines (the order goes to Store pickup). */
+export const DELIVERY_DECLINE_LIMIT_REACHED = 'DELIVERY_DECLINE_LIMIT_REACHED';
+/** 04b: appointment status of a booking the customer declined (NOT_AVAILABLE) before the D-1 deadline. */
+export const APPOINTMENT_CANCELLED_BY_CUSTOMER = 'CANCELLED_BY_CUSTOMER';
 export interface ListDeliveryChangesRequest {
   actor: VerifiedActor;
   orderId: string;
@@ -504,6 +554,8 @@ export interface DeliveryAppointment {
   etaUpdatedAt?: string;
   /** Window of the latest sent D-1 reminder, for example "09:00–12:00". */
   timeWindow?: string;
+  /** Id of the current D-1 window notice the customer received (expectedNoticeId of window-response). */
+  windowNoticeId?: string;
 }
 export const DELIVERY_FOLLOW_UP_OUTCOMES = [
   'CONTACTED',
@@ -660,6 +712,9 @@ export interface PickupHandoverServiceHandler {
   getPickupException(
     request: GetPickupExceptionRequest,
   ): Promise<PickupException>;
+  listPickupExceptions(
+    request: ListPickupExceptionsRequest,
+  ): Promise<ListPickupExceptionsResponse>;
   requestDeliveryChange(
     request: RequestDeliveryChangeRequest,
   ): Promise<DeliveryChangeStatus>;
@@ -740,6 +795,10 @@ export interface PickupHandoverServiceClient {
     request: GetPickupExceptionRequest,
     metadata?: Metadata,
   ): Observable<PickupException>;
+  listPickupExceptions(
+    request: ListPickupExceptionsRequest,
+    metadata?: Metadata,
+  ): Observable<ListPickupExceptionsResponse>;
   requestDeliveryChange(
     request: RequestDeliveryChangeRequest,
     metadata?: Metadata,
@@ -1462,6 +1521,8 @@ export interface UnscheduleDeliveryRequest {
   readonly requestId: string;
   /** Required, at most 1000 characters. */
   readonly reason: string;
+  /** Optional guard: the booking the Manager saw; a different current one is 409 APPOINTMENT_CHANGED:<currentId>. */
+  readonly expectedAppointmentId?: string;
 }
 
 export interface UnscheduleDeliveryResponse {

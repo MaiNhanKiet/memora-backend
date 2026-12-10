@@ -21,6 +21,7 @@ import {
   PickupReceiptDto,
   PickupProgressDto,
   PickupExceptionDto,
+  PickupExceptionListDto,
 } from '../dto/pickup-handover.dto';
 
 export function ApiDeliveryQrReissue(challenge = false) {
@@ -205,6 +206,24 @@ export function ApiReportPickupException() {
     ApiServiceUnavailableResponse({
       description: 'Operations, Commerce or object storage is unavailable',
     }),
+  );
+}
+
+export function ApiListPickupExceptions() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary:
+        '[MF03-PICKUP01] List the pickup ring exceptions of an order with their recovery state',
+      description:
+        'Needs PICKUP_HANDOVER. Newest first. status=OPEN (default) lists the exceptions whose handover recovery is still open (RECOVERY_IN_PROGRESS); status=ALL also lists RECOVERED ones. ' +
+        'Each item carries its ring items, recovery and production exception ids, and evidenceUrl, a signed URL valid 5 minutes when a photo was attached.',
+    }),
+    ApiSuccessResponse({ type: PickupExceptionListDto, status: 200 }),
+    ApiBadRequestResponse({ description: 'Invalid order id or status' }),
+    ApiUnauthorizedResponse({ description: 'Authentication is required' }),
+    ApiForbiddenResponse({ description: 'PICKUP_HANDOVER is required' }),
+    ApiNotFoundResponse({ description: 'Order not found' }),
   );
 }
 

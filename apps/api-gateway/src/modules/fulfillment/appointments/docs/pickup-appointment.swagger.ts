@@ -49,7 +49,8 @@ export function ApiSetDeliveryAppointment() {
     }),
     ApiConflictResponse({
       description:
-        'Order, date, appointment, capacity or route is no longer available (for example before E+2, past the D-1 cutoff, or the current unpaid booking is past its hold deadline). With expectedRedeliveryId: message REDELIVERY_CHANGED:<currentId|none> when the open redelivery differs.',
+        'Order, date, appointment, capacity or route is no longer available (for example before E+2, past the D-1 cutoff, or the current unpaid booking is past its hold deadline). With expectedRedeliveryId: message REDELIVERY_CHANGED:<currentId|none> when the open redelivery differs. ' +
+        'DELIVERY_DECLINE_LIMIT_REACHED: the customer already declined the D-1 window twice; home delivery is closed and the order goes to Store pickup.',
     }),
     ApiServiceUnavailableResponse({
       description: 'Delivery route planning is unavailable',
@@ -91,6 +92,11 @@ export function ApiRespondDeliveryWindow() {
     ApiOperation({
       summary:
         'Answer the D-1 delivery window (OK or NOT_AVAILABLE) until 20:00 Ho Chi Minh City on D-1',
+      description:
+        'expectedNoticeId names the D-1 notice answered (windowNoticeId of the delivery appointment read). ' +
+        'NOT_AVAILABLE before the deadline takes the delivery off its trip while the trip is still a draft: no fee, not a failed attempt, the booking becomes CANCELLED_BY_CUSTOMER and the customer gets an invitation to choose a new date (deliveryUnscheduled true, declinesRemaining). ' +
+        'At most 2 such declines per order: the second returns homeDeliveryClosed true, home delivery is closed and the order goes to Store pickup (the customer is notified). ' +
+        'A trip is published only after this deadline (TRIP_PUBLISH_BEFORE_RESPONSE_DEADLINE), so an answer accepted before the deadline always finds the trip still a draft; deliveryUnscheduled false (answer only recorded) is a defensive case that does not happen in the normal flow. Idempotent per requestId.',
     }),
     ApiSuccessResponse({ type: DeliveryWindowResponseDto, status: 200 }),
     ApiBadRequestResponse({
@@ -101,7 +107,7 @@ export function ApiRespondDeliveryWindow() {
     }),
     ApiConflictResponse({
       description:
-        'WINDOW_RESPONSE_CLOSED after 20:00 on D-1; APPOINTMENT_CHANGED:<currentId> when expectedAppointmentId differs from the current scheduled delivery; or the order has no scheduled delivery; or the same request ID carries different data',
+        'WINDOW_RESPONSE_CLOSED after 20:00 on D-1; APPOINTMENT_CHANGED:<currentId> when expectedAppointmentId differs from the current scheduled delivery; WINDOW_NOTICE_CHANGED:<currentNoticeId|NONE> when expectedNoticeId is not the current D-1 notice (the trip was re-planned, or no notice was sent); or the order has no scheduled delivery; or the same request ID carries different data',
     }),
   );
 }

@@ -33,6 +33,15 @@ export class UnscheduleDeliveryDto {
   @Matches(NOT_BLANK, { message: 'reason must not be blank' })
   @MaxLength(1000)
   reason!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'The booking the Manager saw (appointmentId of GET /admin/fulfillment/deliveries). A different current booking returns 409 APPOINTMENT_CHANGED:<currentId> and nothing changes.',
+  })
+  @IsOptional()
+  @IsUUID()
+  expectedAppointmentId?: string;
 }
 
 export class UnscheduleDeliveryResultDto {
@@ -104,7 +113,7 @@ export class UnbookedDeliveryLastBookingDto {
   @ApiProperty({
     example: 'CANCELLED',
     description:
-      'CANCELLED (released for non-payment or after a failed attempt), CANCELLED_BY_STORE, SUPERSEDED, SCHEDULED or COMPLETED',
+      'CANCELLED (released for non-payment or after a failed attempt), CANCELLED_BY_STORE, CANCELLED_BY_CUSTOMER (the customer declined the D-1 window), SUPERSEDED, SCHEDULED or COMPLETED',
   })
   status!: string;
   @ApiProperty({ format: 'date-time' })

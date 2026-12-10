@@ -7,6 +7,10 @@ import {
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { BookingClockRecorder } from '../../shared/booking-clock/infrastructure/booking-clock.recorder';
+import {
+  findOpenDeliveryAttempt,
+  removeDeliveryBooking,
+} from '../../shared/delivery-booking/infrastructure/remove-delivery-booking';
 import type {
   DeliveryUnscheduleRepository,
   UnscheduleDeliveryCommand,
@@ -14,19 +18,6 @@ import type {
 
 /** Audit event of a Store unschedule; its dedupe key is the idempotency key. */
 export const DELIVERY_UNSCHEDULED_BY_STORE = 'DELIVERY_UNSCHEDULED_BY_STORE';
-
-/** Statuses of a parcel that already left the Store release workflow. */
-const RELEASED_DELIVERY_STATUSES = [
-  'READY_FOR_PICKUP',
-  'PICKED_UP',
-  'OUT_FOR_DELIVERY',
-];
-/** Statuses of an open sale delivery attempt (waiting for its trip, or already released). */
-const OPEN_DELIVERY_STATUSES = [
-  'CREATED',
-  'ASSIGNED',
-  ...RELEASED_DELIVERY_STATUSES,
-];
 
 function unscheduleKey(requestId: string) {
   return 'delivery-unschedule:' + requestId;
@@ -46,6 +37,9 @@ function readReplay(
     payload.orderId !== command.orderId ||
     payload.reason !== command.reason ||
     payload.actorId !== command.actorId ||
+    // A request saved before the guard existed has no expectedAppointmentId (same as none).
+    (payload.expectedAppointmentId ?? null) !==
+      (command.expectedAppointmentId ?? null) ||
     typeof payload.appointmentId !== 'string' ||
     typeof payload.scheduledDate !== 'string'
   )
@@ -102,92 +96,27 @@ export class PrismaDeliveryUnscheduleRepository implements DeliveryUnscheduleRep
             },
             select: { id: true },
           }),
-          // The order's open attempt, if any: none yet while the booking waits for payment or for
-          // the Store to create the delivery.
-          tx.deliveries.findFirst({
-            where: {
-              order_id: orderId,
-              claim_id: null,
-              status: { in: OPEN_DELIVERY_STATUSES },
-            },
-            orderBy: { attempt_no: 'desc' },
-            select: { id: true, status: true, handover_session_id: true },
-          }),
+          findOpenDeliveryAttempt(tx, orderId),
         ]);
         if (!appointment || cancellation)
           throw new ConflictException(DELIVERY_UNSCHEDULE_ERRORS.NOT_SCHEDULED);
-        if (delivery && RELEASED_DELIVERY_STATUSES.includes(delivery.status))
-          throw new ConflictException(DELIVERY_UNSCHEDULE_ERRORS.TRIP_RELEASED);
+        // 05: the Manager acted on another booking (the customer rebooked meanwhile).
+        if (
+          command.expectedAppointmentId !== undefined &&
+          command.expectedAppointmentId !== appointment.id
+        )
+          throw new ConflictException(`APPOINTMENT_CHANGED:${appointment.id}`);
 
         const now = new Date();
-        const stop =
-          delivery &&
-          (await tx.delivery_trip_stops.findFirst({
-            where: { delivery_id: delivery.id, removed_at: null },
-            select: { id: true, trip_id: true },
-          }));
-        if (stop) {
-          const [trip] = await tx.$queryRaw<{ status: string }[]>`
-            SELECT status FROM fulfillment.delivery_trips WHERE id = ${stop.trip_id}::uuid FOR UPDATE
-          `;
-          // A cancelled trip already removed its stops; anything but DRAFT is released.
-          if (trip?.status !== 'DRAFT')
-            throw new ConflictException(
-              DELIVERY_UNSCHEDULE_ERRORS.TRIP_RELEASED,
-            );
-          await tx.delivery_trip_stops.update({
-            where: { id: stop.id },
-            data: { removed_at: now },
-          });
-          // The manifest changed: a stale draft edit or publish must reload it.
-          await tx.delivery_trips.update({
-            where: { id: stop.trip_id },
-            data: { revision: { increment: 1 }, updated_at: now },
-          });
-          await tx.fulfillment_events.updateMany({
-            where: {
-              processed_at: null,
-              dedupe_key: {
-                startsWith: `DELIVERY_REMINDER_D1:${stop.trip_id}:${appointment.id}:`,
-              },
-            },
-            data: { processed_at: now },
-          });
-        }
-
-        await tx.appointments.update({
-          where: { id: appointment.id },
-          data: { status: APPOINTMENT_CANCELLED_BY_STORE },
+        const removal = await removeDeliveryBooking(tx, {
+          appointmentId: appointment.id,
+          delivery,
+          appointmentStatus: APPOINTMENT_CANCELLED_BY_STORE,
+          now,
         });
-        // Revoke the handover QR of the booking and of the delivery.
-        await tx.handover_sessions.updateMany({
-          where: {
-            OR: [
-              { appointment_id: appointment.id },
-              ...(delivery?.handover_session_id
-                ? [{ id: delivery.handover_session_id }]
-                : []),
-            ],
-            status: { in: ['CREATED', 'VERIFIED'] },
-          },
-          data: { status: 'CANCELLED' },
-        });
-        // Same attempt, back to waiting for a date: no new attempt, nothing counted.
-        if (delivery)
-          await tx.deliveries.update({
-            where: { id: delivery.id },
-            data: {
-              status: 'CREATED',
-              assigned_delivery_staff_id: null,
-              assigned_by_user_id: null,
-              assigned_at: null,
-              handover_session_id: null,
-              scheduled_date: null,
-              delivery_window_start: null,
-              delivery_window_end: null,
-              updated_at: now,
-            },
-          });
+        if (!removal.removed)
+          throw new ConflictException(DELIVERY_UNSCHEDULE_ERRORS.TRIP_RELEASED);
+        const tripId = removal.tripId;
         const scheduledDate = appointment.scheduled_date
           .toISOString()
           .slice(0, 10);
@@ -208,9 +137,10 @@ export class PrismaDeliveryUnscheduleRepository implements DeliveryUnscheduleRep
                 requestId: command.requestId,
                 orderId,
                 appointmentId: appointment.id,
+                expectedAppointmentId: command.expectedAppointmentId ?? null,
                 scheduledDate,
                 deliveryId: delivery?.id ?? null,
-                tripId: stop?.trip_id ?? null,
+                tripId: tripId ?? null,
                 previousDeliveryStatus: delivery?.status ?? null,
                 reason: command.reason,
                 actorId: command.actorId,
@@ -253,7 +183,7 @@ export class PrismaDeliveryUnscheduleRepository implements DeliveryUnscheduleRep
           appointmentId: appointment.id,
           appointmentStatus: APPOINTMENT_CANCELLED_BY_STORE,
           scheduledDate,
-          ...(stop && { tripId: stop.trip_id }),
+          ...(tripId && { tripId }),
           unscheduledAt: now.toISOString(),
         };
       },

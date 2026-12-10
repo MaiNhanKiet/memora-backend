@@ -5,7 +5,8 @@
  * - START: the "QC passed, please book" email was sent for a DELIVERY order (the clock runs).
  * - PAUSE VALID_BOOKING: the customer booked a date. PAUSE STORE_UNSCHEDULED: the Store removed the
  *   booking and invited the customer to choose again; the clock stays paused until the next booking.
- * - RESUME: the booking was released for non-payment (B2).
+ * - RESUME: the booking was released for non-payment (B2), or the customer declined the D-1 window
+ *   and the booking was removed (04b).
  * - END: the order was handed over, or it switched to Store pickup.
  *
  * The clock only flags the order and tells the Manager; it never cancels or changes the order.
@@ -138,7 +139,7 @@ export function replayBookingClock(
 /** A past home-delivery booking of the order, as the backfill reads it. */
 export interface BookingHistoryEntry {
   readonly bookedAt: Date;
-  /** Set when the booking was released for non-payment (B2). */
+  /** Set when the booking was released for non-payment (B2) or declined by the customer (04b). */
   readonly releasedAt?: Date;
   /** Set when the Store unscheduled the booking (B5). */
   readonly unscheduledAt?: Date;
