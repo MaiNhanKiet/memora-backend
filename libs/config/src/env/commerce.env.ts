@@ -173,6 +173,12 @@ export class CommerceEnvironment extends NodeEnvironment {
   @EnvHttpUrl()
   COMMERCE_CATALOG_STORAGE_ENDPOINT?: string;
 
+  /** Origin the browser uploads to (signed URLs). Defaults to COMMERCE_CATALOG_STORAGE_ENDPOINT. */
+  @Expose()
+  @IsOptional()
+  @EnvHttpUrl()
+  COMMERCE_CATALOG_STORAGE_PUBLIC_ENDPOINT?: string;
+
   @Expose()
   @IsOptional()
   @EnvSecret(1)
@@ -218,6 +224,7 @@ export interface CommerceEnv {
   COMMERCE_SALES_STORAGE_ACCESS_KEY_ID?: string;
   COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY?: string;
   COMMERCE_CATALOG_STORAGE_ENDPOINT?: string;
+  COMMERCE_CATALOG_STORAGE_PUBLIC_ENDPOINT?: string;
   COMMERCE_CATALOG_STORAGE_BUCKET?: string;
   COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID?: string;
   COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY?: string;
@@ -274,6 +281,9 @@ export function validateCommerceEnv(
     ),
     COMMERCE_CATALOG_STORAGE_ENDPOINT: optionalText(
       source.COMMERCE_CATALOG_STORAGE_ENDPOINT,
+    ),
+    COMMERCE_CATALOG_STORAGE_PUBLIC_ENDPOINT: optionalText(
+      source.COMMERCE_CATALOG_STORAGE_PUBLIC_ENDPOINT,
     ),
     COMMERCE_CATALOG_STORAGE_BUCKET: optionalText(
       source.COMMERCE_CATALOG_STORAGE_BUCKET,
@@ -359,6 +369,8 @@ export function validateCommerceEnv(
       validated.COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY,
     COMMERCE_CATALOG_STORAGE_ENDPOINT:
       validated.COMMERCE_CATALOG_STORAGE_ENDPOINT,
+    COMMERCE_CATALOG_STORAGE_PUBLIC_ENDPOINT:
+      validated.COMMERCE_CATALOG_STORAGE_PUBLIC_ENDPOINT,
     COMMERCE_CATALOG_STORAGE_BUCKET: validated.COMMERCE_CATALOG_STORAGE_BUCKET,
     COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID:
       validated.COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID,
@@ -393,6 +405,7 @@ export const commerceConfig = registerAs('commerce', () => {
     COMMERCE_SALES_STORAGE_ACCESS_KEY_ID: accessKeyId,
     COMMERCE_SALES_STORAGE_SECRET_ACCESS_KEY: secretAccessKey,
     COMMERCE_CATALOG_STORAGE_ENDPOINT: catalogEndpoint,
+    COMMERCE_CATALOG_STORAGE_PUBLIC_ENDPOINT: catalogPublicEndpoint,
     COMMERCE_CATALOG_STORAGE_BUCKET: catalogBucket,
     COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID: catalogAccessKeyId,
     COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY: catalogSecretAccessKey,
@@ -432,6 +445,7 @@ export const commerceConfig = registerAs('commerce', () => {
       catalogSecretAccessKey
         ? {
             endpoint: catalogEndpoint,
+            publicEndpoint: catalogPublicEndpoint ?? catalogEndpoint,
             bucket: catalogBucket,
             accessKeyId: catalogAccessKeyId,
             secretAccessKey: catalogSecretAccessKey,
