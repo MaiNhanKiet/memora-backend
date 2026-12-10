@@ -974,7 +974,7 @@ export class PrismaCatalogRepository implements CatalogRepository {
     return this.prisma.$transaction(async (tx) => {
       if (expectedRevision) {
         // Serialise editors of the same (variant, group) before comparing.
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${templateVariantId}:${gemstoneGroupId}`}, 0))`;
+        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`${templateVariantId}:${gemstoneGroupId}`}, 0))`;
         const current = await tx.template_compatibilities.findMany({
           where: {
             template_variant_id: templateVariantId,

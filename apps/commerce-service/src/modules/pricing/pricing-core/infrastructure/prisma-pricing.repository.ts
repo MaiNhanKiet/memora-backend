@@ -393,7 +393,7 @@ export class PrismaPricingRepository
 
       if (expectedActiveVersionId) {
         // Serialise approvals of the same price item, then compare the active version.
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`price_item:${target.price_item_id}`}, 0))`;
+        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`price_item:${target.price_item_id}`}, 0))`;
         const active = await tx.price_versions.findMany({
           where: { price_item_id: target.price_item_id, status: 'ACTIVE' },
           select: { id: true },
@@ -584,7 +584,7 @@ export class PrismaPricingRepository
 
       if (scope && expectedActiveRuleId) {
         // Serialise activations of the same scope, then compare the active rule.
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`pricing_rule:${JSON.stringify(scope)}`}, 0))`;
+        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`pricing_rule:${JSON.stringify(scope)}`}, 0))`;
       }
       if (expectedActiveRuleId) {
         const active = scope
