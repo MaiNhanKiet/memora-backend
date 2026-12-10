@@ -1,4 +1,4 @@
-// Central system configuration keys (docs/plans/active/platform-audit-and-configurations.md A1).
+// Central system configuration keys (docs/plans/archive/platform-audit-and-configurations.md A1).
 // Experience owns the values (platform.system_configurations) and validates every change with
 // these rules; services that read a value fall back to the default of the same registry.
 // Never put a secret here: the values are returned to Admin and Manager screens.

@@ -89,12 +89,15 @@ export function ApiSetDeliveryTripManifest() {
     ApiBearerAuth(),
     ApiOperation({
       summary: 'Manage a draft, publication, delivery window, or incident',
+      description:
+        'PUBLISH (decision 10/12/2026): a trip is published only once the D-1 window-response deadline has passed (20:00 Asia/Ho_Chi_Minh on the day before the trip date), so a customer who answers NOT_AVAILABLE before the deadline always finds the trip still DRAFT and the delivery is taken off it. A trip for today publishes as before. A repeat of a successful PUBLISH with the same requestId returns the published trip.',
     }),
     ApiSuccessResponse({ type: DeliveryTripDto }),
     ApiForbiddenResponse(),
     ApiConflictResponse({
       description:
-        'Trip revision, assigned deliveries, payment or route is no longer valid. RESOLVE_INCIDENT with expectedScopeToken returns INCIDENT_SCOPE_CHANGED when the affected packages or QR sessions differ from the preview. PUBLISH also needs the current window email of every stop to be SENT: message DELIVERY_WINDOW_NOT_SENT:<orderId,...> lists the orders still pending or failed.',
+        'Trip revision, assigned deliveries, payment or route is no longer valid. RESOLVE_INCIDENT with expectedScopeToken returns INCIDENT_SCOPE_CHANGED when the affected packages or QR sessions differ from the preview. PUBLISH also needs the current window email of every stop to be SENT: message DELIVERY_WINDOW_NOT_SENT:<orderId,...> lists the orders still pending or failed. ' +
+        'PUBLISH before the D-1 window-response deadline: message TRIP_PUBLISH_BEFORE_RESPONSE_DEADLINE:<deadline ISO 8601>; publish again from that time.',
     }),
   );
 }

@@ -48,6 +48,7 @@ export function ApiCreateOrderDocs() {
         'For FP/SW, use the current privacyNoticeVersion from GET /api/v1/personalization/policies/current. ' +
         'Certified gemstones selected in the cart are held for 15 minutes. If any cannot be held, all selected drafts remain in the cart. ' +
         'Selected drafts are converted and detached from active cart upon success. ' +
+        'expectedTotal is required for every order: send finalTotal from POST /cart/validate-checkout. The transaction re-prices the selected drafts and, if their total differs, fails with 409 PRICE_CHANGED:<newTotal> before anything is written (no order, no P1 obligation, the drafts stay in the cart). ' +
         'All-NONE with confirmFinalQuote=true and expectedTotal: in the same transaction the system issues the Final Quote (delivery fee 0, no expiry), records the customer confirmation and reserves certified stones, then the order waits in AWAITING_P1: pay P1 = 30% of the Final Quote through PayOS within 24 hours of this confirmation (see nextPayment, stage DEPOSIT_P1). The Production Lock is created only after P1 succeeds; an unpaid order is cancelled automatically and the stones and blanks are released. The remaining 70% (P3) is paid through PayOS when the order is READY_FOR_HANDOVER. ' +
         'If a price, blank stock or a certified stone is unavailable the order is still created and waits for a Manager Final Quote (finalQuoteStatus PENDING_MANAGER + finalQuoteReason). Replaying the same requestId returns the same order, quote and confirmation.',
     }),
@@ -60,7 +61,7 @@ export function ApiCreateOrderDocs() {
     ApiResponse({
       status: 400,
       description:
-        'Invalid payload, invalid draft count, or missing Pre-P1 consent for personalized items',
+        'Invalid payload (including a missing expectedTotal), invalid draft count, or missing Pre-P1 consent for personalized items',
     }),
     unauthorized,
     forbidden('Guest checkout is not permitted for personalized rings'),
@@ -69,7 +70,7 @@ export function ApiCreateOrderDocs() {
       status: 409,
       description:
         'The privacy notice changed, a selected draft or price changed, or a certified gemstone became unavailable. Reload the affected data before placing the order again. ' +
-        'Optional guards: message DRAFT_CHANGED:<draftId> when an expectedDrafts entry no longer matches; REQUEST_ID_IN_USE when requestId was already used with another payload or owner; PRICE_CHANGED:<newTotal> when confirmFinalQuote is true and the fresh Final Quote total differs from expectedTotal (nothing is created, confirm again with the new total).',
+        'Optional guards: message DRAFT_CHANGED:<draftId> when an expectedDrafts entry no longer matches; REQUEST_ID_IN_USE when requestId was already used with another payload or owner; PRICE_CHANGED:<newTotal> when the re-priced total of the selected drafts, or with confirmFinalQuote the fresh Final Quote total, differs from expectedTotal (nothing is created; validate the cart again and confirm the new total). GUEST_ORDER_SYNC_REQUIRED when the signed-in customer must first sync earlier guest orders (POST /identities/me/guest-orders/sync).',
     }),
     ApiResponse({
       status: 503,

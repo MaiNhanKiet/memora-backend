@@ -1,7 +1,15 @@
 import { ProductionAuthorizationUseCases } from './production-authorization.use-cases';
 import { readP1PaymentTiming } from '../domain/p1-payment-time';
 import { resolveProductionWait } from '../domain/production-wait';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { parseVerifiedActor, requireUserActor } from '@app/common';
+import { GUEST_ORDER_SYNC_ERROR } from '@app/contracts';
 import type {
   GetAdminOrderDetailsRequest,
   GetAdminOrderDetailsResponse,
@@ -13,6 +21,7 @@ import type {
   GetOrderTimelineResponse,
   ListAdminOrdersRequest,
   ListAdminOrdersResponse,
+  ListGuestIdentityOrdersRequest,
   ListOrdersRequest,
   ListOrdersResponse,
   TimelineEventItem,
@@ -61,6 +70,51 @@ export class ListOrdersUseCase {
       limit,
     );
 
+    return {
+      items: items.map((o) => mapOrderSummary(o)),
+      total,
+      page,
+      limit,
+    };
+  }
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Plan iam-guest-order-sync: the orders of the guest identity IAM matched to a
+ * signed-in account still pending guest order sync. Read-only, scoped to that
+ * one identity. The caller must be a USER without a customer identity: an
+ * account that already has a primary has nothing pending.
+ */
+@Injectable()
+export class ListGuestIdentityOrdersUseCase {
+  constructor(
+    @Inject(ORDERING_REPOSITORY)
+    private readonly repository: OrderingRepository,
+  ) {}
+
+  async execute(
+    request: ListGuestIdentityOrdersRequest,
+  ): Promise<ListOrdersResponse> {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    if (actor.customerIdentityId !== undefined) {
+      throw new ConflictException(GUEST_ORDER_SYNC_ERROR.NOT_PENDING);
+    }
+    const guestIdentityId = request.guestCustomerIdentityId?.trim();
+    if (!guestIdentityId || !UUID_PATTERN.test(guestIdentityId)) {
+      throw new BadRequestException('Guest customer identity id is invalid');
+    }
+    const page = Math.max(request.page || 1, 1);
+    const limit = Math.min(Math.max(request.limit || 20, 1), 100);
+    const { items, total } = await this.repository.listOrders(
+      guestIdentityId,
+      undefined,
+      undefined,
+      (page - 1) * limit,
+      limit,
+    );
     return {
       items: items.map((o) => mapOrderSummary(o)),
       total,

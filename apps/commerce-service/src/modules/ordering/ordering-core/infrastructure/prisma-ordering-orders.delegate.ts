@@ -358,6 +358,15 @@ export class PrismaOrderingOrdersDelegate {
           priceDraftForCheckout(tx, draft, pricedAt),
         ),
       );
+      const totalAmount = pricedDrafts.reduce(
+        (sum, pricedDraft) => sum.add(pricedDraft.total),
+        new Prisma.Decimal(0),
+      );
+      // The customer confirmed validate-checkout finalTotal (delivery is 0); nothing is written
+      // when the re-priced total differs.
+      if (!totalAmount.equals(params.expectedTotal)) {
+        throw new ConflictException(`PRICE_CHANGED:${totalAmount.toFixed()}`);
+      }
       // Customer stock check (cart-stock-check S2a): no reservation, re-read in this transaction.
       const stockNeeds = pricedDrafts.map(({ draft, selections }) => ({
         templateVariantId: draft.templateVariantId,
@@ -386,11 +395,6 @@ export class PrismaOrderingOrdersDelegate {
           'A selected draft has changed or is no longer in the cart',
         );
       }
-
-      const totalAmount = pricedDrafts.reduce(
-        (sum, pricedDraft) => sum.add(pricedDraft.total),
-        new Prisma.Decimal(0),
-      );
 
       const order = await tx.orders.create({
         data: {

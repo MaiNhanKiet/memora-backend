@@ -37,6 +37,7 @@ import {
   GLB_PREFIX_BYTES,
   glbNodeNames,
   parseGlbJson,
+  pendingGlbReplaceConflict,
   readEngraveSpec,
   readGlbHeader,
   requiresEngraveSurface,
@@ -193,6 +194,8 @@ export class RegisterTemplateGlbUseCase {
     assetKey: string;
     mapping?: readonly TemplateGlbMappingInput[];
     uploadedByUserId: string;
+    /** Revision of the pending GLB this upload replaces; absent or NONE when none was read. */
+    expectedPendingRevision?: string;
   }): Promise<RegisterTemplateGlbResponse> {
     const assetKey = (input.assetKey ?? '').trim();
     if (!glbKeyPattern(input.templateId).test(assetKey)) {
@@ -204,6 +207,12 @@ export class RegisterTemplateGlbUseCase {
       this.repository,
       input.templateId,
     );
+    // Fails fast before reading the file; the repository checks again under the row lock.
+    const conflict = pendingGlbReplaceConflict(
+      template.pendingGlb?.revision,
+      input.expectedPendingRevision,
+    );
+    if (conflict) throw new ConflictException(conflict);
     const storage = requireStorage(this.storage);
     const head = await storage.headObject(assetKey);
     if (!head) {
@@ -229,6 +238,7 @@ export class RegisterTemplateGlbUseCase {
           nodeName: m.nodeName,
         })),
         ...(pending.engraveSpec ? { engraveSpec: pending.engraveSpec } : {}),
+        replacesPending: { expectedRevision: input.expectedPendingRevision },
       });
       await this.cache.invalidate();
       return {
@@ -238,7 +248,11 @@ export class RegisterTemplateGlbUseCase {
       };
     }
 
-    const saved = await this.repository.savePendingGlb(template.id, pending);
+    const saved = await this.repository.savePendingGlb(
+      template.id,
+      pending,
+      input.expectedPendingRevision,
+    );
     return {
       applied: false,
       template: toTemplateResponse(saved, this.cdnBaseUrl),

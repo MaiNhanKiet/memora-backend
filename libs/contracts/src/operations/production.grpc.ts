@@ -811,6 +811,8 @@ export interface ListAttemptFinalQcResultsResponse {
   /** FINGERPRINT / SOUNDWAVE rings only: the locked artwork with a short-lived signed SVG URL. */
   engraving?: ProductionEngraving;
   laserExecution?: FinalQcLaserExecution;
+  /** Set when the attempt is claim work: results and evidence belong to that claim only. */
+  claimId?: string;
 }
 
 export interface ProductionServiceHandler {

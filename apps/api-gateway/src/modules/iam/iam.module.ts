@@ -36,6 +36,7 @@ import { PermissionManagementController } from './permission-management/controll
 import { RoleManagementController } from './role-management/controllers/role-management.controller';
 import { UserManagementController } from './user-management/controllers/user-management.controller';
 import { AuditModule as PlatformAuditModule } from '../platform/audit/audit.module';
+import { OrderingModule } from '../ordering/ordering.module';
 
 @Module({
   imports: [
@@ -43,6 +44,8 @@ import { AuditModule as PlatformAuditModule } from '../platform/audit/audit.modu
     IamClientsModule,
     // User security events are read from platform.audit_logs (plan platform-audit B4).
     PlatformAuditModule,
+    // GET /identities/me/guest-orders reads Commerce orders (plan iam-guest-order-sync).
+    OrderingModule,
     AuthorizationModule.forRoot({
       principalResolver: HttpPrincipalResolver,
       permissionResolver: IamGrpcPermissionResolver,

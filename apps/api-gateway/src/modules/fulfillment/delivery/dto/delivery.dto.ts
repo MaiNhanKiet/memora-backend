@@ -218,6 +218,37 @@ export class DeliverySummaryDto {
       'True when a window notice was sent for an earlier appointment and the current appointment has no sent notice yet (the schedule changed after the notice).',
   })
   rescheduledAfterNotice?: boolean;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      "The order's current SCHEDULED home-delivery booking. Send it as expectedAppointmentId of POST /admin/fulfillment/orders/{orderId}/delivery-unschedule. Absent when the order has no valid booking.",
+  })
+  appointmentId?: string;
+
+  @ApiPropertyOptional({
+    example: 'SYSTEM_UNAVAILABLE',
+    description: 'Reason the shipper recorded when this attempt failed',
+  })
+  failureReason?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'B10: whether this attempt counts toward the 2 failed-attempt limit when it failed. False only after the Manager confirmed a MEMORA fault (SYSTEM_UNAVAILABLE, PACKAGE_DAMAGED).',
+  })
+  attemptCounted?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'B10: the Manager confirmed or rejected the MEMORA-fault reason of this failed attempt',
+  })
+  faultReviewed?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'B10: the attempt failed (DELIVERY_FAILED, RETURN_TO_STORE or RETURNED_TO_STORE) with a MEMORA-fault reason the Manager has not reviewed yet; opening its redelivery needs confirmMemoraFault.',
+  })
+  requiresMemoraFaultConfirmation?: boolean;
 }
 
 export class DeliveryAssignmentDto {

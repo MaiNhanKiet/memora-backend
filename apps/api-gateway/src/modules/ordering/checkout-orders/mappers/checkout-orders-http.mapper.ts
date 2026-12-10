@@ -40,12 +40,8 @@ export function toCreateOrderGrpcRequest(
           })),
         }
       : {}),
-    ...(body.confirmFinalQuote
-      ? {
-          confirmFinalQuote: true,
-          expectedTotal: body.expectedTotal,
-        }
-      : {}),
+    expectedTotal: body.expectedTotal,
+    ...(body.confirmFinalQuote ? { confirmFinalQuote: true } : {}),
     fulfillmentMode: body.fulfillmentMode || 'DELIVERY',
     recipientName: body.recipientName,
     recipientPhone: body.recipientPhone,

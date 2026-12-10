@@ -96,6 +96,11 @@ export interface ApplyTemplateGlbInput {
   readonly engraveSpec?: Record<string, unknown>;
   /** When set, the stored pending GLB must still have this revision (else GLB_PENDING_CHANGED). */
   readonly pendingRevision?: string;
+  /**
+   * Upload of a DRAFT template applied at once: the pending GLB it replaces, checked with the
+   * upload rule (`pendingGlbReplaceConflict`) under the row lock.
+   */
+  readonly replacesPending?: { readonly expectedRevision?: string };
 }
 
 export interface RingTemplateRecord {
@@ -305,10 +310,15 @@ export interface CatalogRepository {
   ): Promise<RingTemplateRecord>;
   /** Gemstone slots of the template in any status, ordered by group sequence then slot index. */
   findTemplateGlbSlots(templateId: string): Promise<GlbSlot[]>;
-  /** Stores (or replaces) the pending GLB under a row lock; TEMPLATE_ARCHIVED when archived. */
+  /**
+   * Stores (or replaces) the pending GLB under a row lock; TEMPLATE_ARCHIVED when archived,
+   * GLB_PENDING_CHANGED:<revision|NONE> when the stored pending GLB is not the one the upload
+   * replaces (`pendingGlbReplaceConflict`).
+   */
   savePendingGlb(
     id: string,
     pending: PendingGlbRecord,
+    expectedPendingRevision?: string,
   ): Promise<RingTemplateRecord>;
   /**
    * In one transaction under a row lock: sets the GLB key, the slot node names and (when given)

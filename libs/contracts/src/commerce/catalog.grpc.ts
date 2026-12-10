@@ -519,6 +519,11 @@ export interface RegisterTemplateGlbRequest {
   assetKey: string;
   /** Optional mapping instead of the suggestion; must cover every slot. */
   mapping?: TemplateGlbMappingInput[];
+  /**
+   * Revision of the pending GLB this upload replaces. Required when a pending GLB exists; absent
+   * or 'NONE' when none. Mismatch -> 409 GLB_PENDING_CHANGED:<revision|NONE>.
+   */
+  expectedPendingRevision?: string;
 }
 
 /** Result of reading an uploaded GLB, stored as the pending GLB of the template. */

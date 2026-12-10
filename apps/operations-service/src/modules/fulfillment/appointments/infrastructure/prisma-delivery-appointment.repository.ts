@@ -1,10 +1,13 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import type {
-  DeliveryAppointment,
-  DeliveryChangeAddress,
-  DeliveryFollowUp,
-  DeliveryFollowUpOutcome,
-  DeliveryWindowResponse,
+import {
+  APPOINTMENT_CANCELLED_BY_CUSTOMER,
+  DELIVERY_DECLINE_LIMIT_REACHED,
+  WINDOW_NOTICE_CHANGED,
+  type DeliveryAppointment,
+  type DeliveryChangeAddress,
+  type DeliveryFollowUp,
+  type DeliveryFollowUpOutcome,
+  type DeliveryWindowResponse,
 } from '@app/contracts';
 import {
   type appointments,
@@ -28,9 +31,20 @@ import {
 } from '../../shared/operational-settings/operational-settings';
 import {
   FIRST_DELIVERY_ATTEMPT_NO,
+  declinesRemaining,
   isRedeliveryAttempt,
+  reachesDeclineLimit,
 } from '../../shared/delivery-attempts/delivery-attempts';
+import {
+  DELIVERY_WINDOW_RESPONSE,
+  countDeliveryDeclines,
+} from '../../shared/delivery-attempts/infrastructure/read-delivery-declines';
 import { BookingClockRecorder } from '../../shared/booking-clock/infrastructure/booking-clock.recorder';
+import { isWindowResponseOpen } from '../../shared/delivery-window/delivery-window-deadline';
+import {
+  findOpenDeliveryAttempt,
+  removeDeliveryBooking,
+} from '../../shared/delivery-booking/infrastructure/remove-delivery-booking';
 import {
   canChangeDeliveryBooking,
   deliveryBookingCutoff,
@@ -80,6 +94,101 @@ async function findSentTimeWindow(
     payload.timeWindow.length > 0
     ? payload.timeWindow
     : undefined;
+}
+
+function jsonObject(
+  value: Prisma.JsonValue | undefined,
+): Prisma.JsonObject | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value
+    : undefined;
+}
+
+/** Trip statuses whose stops still carry their D-1 window (a cancelled trip removed them). */
+const LIVE_TRIP_STATUSES = ['DRAFT', 'PUBLISHED', 'IN_PROGRESS'];
+
+export interface CurrentWindowNotice {
+  /** Id of the DELIVERY_REMINDER_D1 event: stable across email retries of the same notice. */
+  readonly id: string;
+  readonly timeWindow?: string;
+}
+
+/**
+ * 04 (decision 10/12/2026): the D-1 window notice the customer can answer for this appointment.
+ * It is the newest DELIVERY_REMINDER_D1 of the appointment whose trip stop is still on a live trip
+ * and that was sent at least once: sent, ended FAILED, or re-queued after a failure (the retry
+ * reuses the same event, so its id does not change). A cancelled and re-planned trip queues a new
+ * notice on the new stop, which replaces the old one.
+ */
+export async function findCurrentWindowNotice(
+  client: Pick<
+    Prisma.TransactionClient,
+    'fulfillment_events' | 'delivery_trip_stops'
+  >,
+  appointmentId: string,
+): Promise<CurrentWindowNotice | undefined> {
+  const notices = await client.fulfillment_events.findMany({
+    where: {
+      appointment_id: appointmentId,
+      event_type: 'DELIVERY_REMINDER_D1',
+    },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    select: { id: true, payload_json: true },
+  });
+  const issued = notices.flatMap(({ id, payload_json }) => {
+    const payload = jsonObject(payload_json);
+    return payload &&
+      typeof payload.stopId === 'string' &&
+      (typeof payload.sentAt === 'string' ||
+        payload.emailFailed === true ||
+        typeof payload.noticeAttempt === 'number')
+      ? [
+          {
+            id,
+            stopId: payload.stopId,
+            timeWindow:
+              typeof payload.timeWindow === 'string' && payload.timeWindow
+                ? payload.timeWindow
+                : undefined,
+          },
+        ]
+      : [];
+  });
+  if (!issued.length) return undefined;
+  const stops = await client.delivery_trip_stops.findMany({
+    where: {
+      id: { in: [...new Set(issued.map(({ stopId }) => stopId))] },
+      removed_at: null,
+      trip: { status: { in: LIVE_TRIP_STATUSES } },
+    },
+    select: { id: true },
+  });
+  const live = new Set(stops.map(({ id }) => id));
+  const notice = issued.find(({ stopId }) => live.has(stopId));
+  return notice && { id: notice.id, timeWindow: notice.timeWindow };
+}
+
+/** The decline part of a saved window answer (04b), for a replay. */
+function readDeclineOutcome(
+  saved: Prisma.JsonObject,
+): Partial<DeliveryWindowResponse> {
+  if (saved.response !== 'NOT_AVAILABLE') return {};
+  if (saved.deliveryUnscheduled !== true) return { deliveryUnscheduled: false };
+  const declines =
+    typeof saved.declineCount === 'number' ? saved.declineCount : 0;
+  return {
+    deliveryUnscheduled: true,
+    declinesRemaining: declinesRemaining(declines),
+    homeDeliveryClosed: saved.homeDeliveryClosed === true,
+  };
+}
+
+interface DeclineOutcome {
+  readonly deliveryUnscheduled: boolean;
+  readonly declineCount?: number;
+  readonly homeDeliveryClosed?: boolean;
+  readonly deliveryId?: string;
+  readonly tripId?: string;
 }
 
 function toAppointment(row: appointments): DeliveryAppointment {
@@ -209,6 +318,9 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
         ? {
             ...toAppointment(appointment),
             timeWindow: await findSentTimeWindow(this.prisma, appointment.id),
+            windowNoticeId: (
+              await findCurrentWindowNotice(this.prisma, appointment.id)
+            )?.id,
             ...(await this.describeCurrentEta(appointment.id, latest?.id)),
           }
         : undefined,
@@ -384,87 +496,213 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
     });
   }
 
+  countDeclines(orderId: string) {
+    return countDeliveryDeclines(this.prisma, orderId);
+  }
+
   recordWindowResponse(
     input: DeliveryWindowResponseAction,
   ): Promise<DeliveryWindowResponse> {
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`
         SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${input.orderId}::uuid::text, 0))
       `;
-      const dedupeKey = `delivery-window-response:${input.orderId}:${input.requestId}`;
-      const existing = await tx.fulfillment_events.findUnique({
-        where: { dedupe_key: dedupeKey },
-      });
-      if (existing) {
-        const saved = existing.payload_json;
+        const dedupeKey = `delivery-window-response:${input.orderId}:${input.requestId}`;
+        const existing = await tx.fulfillment_events.findUnique({
+          where: { dedupe_key: dedupeKey },
+        });
+        if (existing) {
+          const saved = jsonObject(existing.payload_json);
+          if (
+            !saved ||
+            typeof saved.appointmentId !== 'string' ||
+            saved.response !== input.response ||
+            saved.note !== (input.note ?? null) ||
+            saved.customerIdentityId !== input.customerIdentityId ||
+            // An answer saved before the notice guard has no noticeId.
+            (typeof saved.noticeId === 'string' &&
+              saved.noticeId !== input.expectedNoticeId)
+          )
+            throw new ConflictException(
+              'The same delivery window response has different data',
+            );
+          return {
+            requestId: input.requestId,
+            appointmentId: saved.appointmentId,
+            response: input.response,
+            note: input.note,
+            respondedAt: existing.created_at.toISOString(),
+            ...(typeof saved.noticeId === 'string' && {
+              windowNoticeId: saved.noticeId,
+            }),
+            ...readDeclineOutcome(saved),
+          };
+        }
+        const appointment = await tx.appointments.findFirst({
+          where: {
+            order_id: input.orderId,
+            mode: 'DELIVERY',
+            status: 'SCHEDULED',
+          },
+          select: { id: true, scheduled_date: true },
+        });
+        if (!appointment)
+          throw new ConflictException('The order has no scheduled delivery');
         if (
-          saved === null ||
-          typeof saved !== 'object' ||
-          Array.isArray(saved) ||
-          typeof saved.appointmentId !== 'string' ||
-          saved.response !== input.response ||
-          saved.note !== (input.note ?? null) ||
-          saved.customerIdentityId !== input.customerIdentityId
+          input.expectedAppointmentId !== undefined &&
+          input.expectedAppointmentId !== appointment.id
         )
+          throw new ConflictException(`APPOINTMENT_CHANGED:${appointment.id}`);
+        // 04: the answer must be for the notice the customer saw. A trip cancelled and re-planned
+        // (or no notice sent yet) means the customer must read the current window again.
+        const notice = await findCurrentWindowNotice(tx, appointment.id);
+        if (!notice || notice.id !== input.expectedNoticeId)
           throw new ConflictException(
-            'The same delivery window response has different data',
+            `${WINDOW_NOTICE_CHANGED}:${notice?.id ?? 'NONE'}`,
           );
+        if (
+          !isWindowResponseOpen(
+            appointment.scheduled_date.toISOString().slice(0, 10),
+            input.now,
+          )
+        )
+          throw new ConflictException('WINDOW_RESPONSE_CLOSED');
+        const decline =
+          input.response === 'NOT_AVAILABLE'
+            ? await this.declineBooking(tx, input, appointment)
+            : undefined;
+        await tx.fulfillment_events.create({
+          data: {
+            order_id: input.orderId,
+            appointment_id: appointment.id,
+            event_type: DELIVERY_WINDOW_RESPONSE,
+            dedupe_key: dedupeKey,
+            created_at: input.now,
+            processed_at: input.now,
+            payload_json: {
+              requestId: input.requestId,
+              appointmentId: appointment.id,
+              customerIdentityId: input.customerIdentityId,
+              response: input.response,
+              note: input.note ?? null,
+              noticeId: notice.id,
+              timeWindow: notice.timeWindow ?? null,
+              ...(decline && {
+                deliveryUnscheduled: decline.deliveryUnscheduled,
+                ...(decline.deliveryUnscheduled && {
+                  declineCount: decline.declineCount ?? null,
+                  homeDeliveryClosed: decline.homeDeliveryClosed ?? false,
+                  deliveryId: decline.deliveryId ?? null,
+                  tripId: decline.tripId ?? null,
+                }),
+              }),
+            },
+          },
+        });
         return {
           requestId: input.requestId,
-          appointmentId: saved.appointmentId,
+          appointmentId: appointment.id,
           response: input.response,
           note: input.note,
-          respondedAt: existing.created_at.toISOString(),
+          respondedAt: input.now.toISOString(),
+          windowNoticeId: notice.id,
+          ...(decline &&
+            (decline.deliveryUnscheduled
+              ? {
+                  deliveryUnscheduled: true,
+                  declinesRemaining: declinesRemaining(
+                    decline.declineCount ?? 0,
+                  ),
+                  homeDeliveryClosed: decline.homeDeliveryClosed === true,
+                }
+              : { deliveryUnscheduled: false })),
         };
-      }
-      const appointment = await tx.appointments.findFirst({
-        where: {
-          order_id: input.orderId,
-          mode: 'DELIVERY',
-          status: 'SCHEDULED',
-        },
-        select: { id: true, scheduled_date: true },
+      },
+      { timeout: 8000 },
+    );
+  }
+
+  /**
+   * 04b (decision 10/12/2026): a NOT_AVAILABLE answer before the deadline takes the delivery off
+   * its DRAFT trip with the same steps as a Store unschedule (B5): no fee, no counted failed
+   * attempt, the booking ends CANCELLED_BY_CUSTOMER. The customer is invited to book again, and
+   * the 30-day clock runs again as after a release for non-payment (the customer has no valid
+   * booking by their own choice). The MAX_DELIVERY_DECLINES-th decline closes home delivery: the
+   * attempt is cancelled and the order is switched to Store pickup with the same events as the
+   * B10 failed-attempt limit (DELIVERY_PICKUP_PENDING / DELIVERY_PICKUP_READY, clock END).
+   * When the trip is already published or the parcel left the release workflow, nothing is
+   * removed and the answer is only recorded, as before (the trip stays locked after publication).
+   * That path is defensive and unreachable in normal flow: a trip may be published only once the
+   * D-1 answer deadline has passed (decision 10/12/2026, TRIP_PUBLISH_BEFORE_RESPONSE_DEADLINE),
+   * so every answer accepted before the deadline finds its trip still DRAFT.
+   */
+  private async declineBooking(
+    tx: Prisma.TransactionClient,
+    input: DeliveryWindowResponseAction,
+    appointment: { id: string; scheduled_date: Date },
+  ): Promise<DeclineOutcome> {
+    const now = input.now;
+    const delivery = await findOpenDeliveryAttempt(tx, input.orderId);
+    if (!delivery) return { deliveryUnscheduled: false };
+    const removal = await removeDeliveryBooking(tx, {
+      appointmentId: appointment.id,
+      delivery,
+      appointmentStatus: APPOINTMENT_CANCELLED_BY_CUSTOMER,
+      now,
+    });
+    if (!removal.removed) return { deliveryUnscheduled: false };
+    const declineCount = (await countDeliveryDeclines(tx, input.orderId)) + 1;
+    const homeDeliveryClosed = reachesDeclineLimit(declineCount);
+    if (homeDeliveryClosed) {
+      await tx.deliveries.update({
+        where: { id: delivery.id },
+        data: { status: 'CANCELLED', updated_at: now },
       });
-      if (!appointment)
-        throw new ConflictException('The order has no scheduled delivery');
-      if (
-        input.expectedAppointmentId !== undefined &&
-        input.expectedAppointmentId !== appointment.id
-      )
-        throw new ConflictException(`APPOINTMENT_CHANGED:${appointment.id}`);
-      const timeWindow = await findSentTimeWindow(tx, appointment.id);
-      const day = appointment.scheduled_date.toISOString().slice(0, 10);
-      const closesAt = new Date(
-        Date.parse(day + 'T20:00:00+07:00') - 86_400_000,
+      // B11: the switch to Store pickup ends the 30-day clock.
+      await this.clock.record(
+        tx,
+        input.orderId,
+        { type: 'END', reason: 'SWITCHED_TO_PICKUP' },
+        now,
       );
-      if (input.now >= closesAt)
-        throw new ConflictException('WINDOW_RESPONSE_CLOSED');
+      await tx.fulfillment_events.createMany({
+        data: ['DELIVERY_PICKUP_PENDING', 'DELIVERY_PICKUP_READY'].map(
+          (eventType) => ({
+            order_id: input.orderId,
+            delivery_id: delivery.id,
+            event_type: eventType,
+            dedupe_key: eventType + ':' + delivery.id,
+            due_at: now,
+            payload_json: { notice: 'DECLINE_LIMIT' },
+          }),
+        ),
+      });
+    } else {
+      // The operational rebook marker lets the customer book the same attempt again, free.
       await tx.fulfillment_events.create({
         data: {
           order_id: input.orderId,
-          appointment_id: appointment.id,
-          event_type: 'DELIVERY_WINDOW_RESPONSE',
-          dedupe_key: dedupeKey,
-          created_at: input.now,
-          processed_at: input.now,
+          delivery_id: delivery.id,
+          event_type: 'DELIVERY_REBOOK_EMAIL',
+          dedupe_key: `DELIVERY_INCIDENT_REBOOK:${delivery.id}:${input.requestId}`,
+          created_at: now,
+          due_at: now,
           payload_json: {
-            requestId: input.requestId,
-            appointmentId: appointment.id,
-            customerIdentityId: input.customerIdentityId,
-            response: input.response,
-            note: input.note ?? null,
-            timeWindow: timeWindow ?? null,
+            notice: 'CUSTOMER_DECLINED',
+            deliveryDate: appointment.scheduled_date.toISOString().slice(0, 10),
           },
         },
       });
-      return {
-        requestId: input.requestId,
-        appointmentId: appointment.id,
-        response: input.response,
-        note: input.note,
-        respondedAt: input.now.toISOString(),
-      };
-    });
+      await this.clock.record(tx, input.orderId, { type: 'RESUME' }, now);
+    }
+    return {
+      deliveryUnscheduled: true,
+      declineCount,
+      homeDeliveryClosed,
+      deliveryId: delivery.id,
+      tripId: removal.tripId,
+    };
   }
 
   async schedule(input: ScheduleDeliveryAppointment) {
@@ -490,6 +728,9 @@ export class PrismaDeliveryAppointmentRepository implements DeliveryAppointmentR
           throw new ConflictException(
             'The order is no longer open for delivery scheduling',
           );
+        // 04b: after the last allowed decline home delivery is closed (Store pickup).
+        if (reachesDeclineLimit(await countDeliveryDeclines(tx, input.orderId)))
+          throw new ConflictException(DELIVERY_DECLINE_LIMIT_REACHED);
         const latestChange = await tx.fulfillment_events.findFirst({
           where: {
             order_id: input.orderId,

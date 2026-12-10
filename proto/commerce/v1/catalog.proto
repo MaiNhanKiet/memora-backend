@@ -420,6 +420,9 @@ message RegisterTemplateGlbRequest {
   string asset_key = 3;
   // Optional mapping instead of the suggestion; must cover every slot of the template.
   repeated TemplateGlbMappingInput mapping = 4;
+  // Revision of the pending GLB this upload replaces, as the client last read it. Required when a
+  // pending GLB exists; absent or "NONE" when none. Mismatch -> GLB_PENDING_CHANGED:<revision|NONE>.
+  optional string expected_pending_revision = 5;
 }
 
 // Result of reading an uploaded GLB. Stored as the pending GLB of the template.

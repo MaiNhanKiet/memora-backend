@@ -26,6 +26,8 @@ export class UnscheduleDeliveryUseCase {
     if (
       !isUUID(request.orderId) ||
       !isUUID(request.requestId) ||
+      (request.expectedAppointmentId !== undefined &&
+        !isUUID(request.expectedAppointmentId)) ||
       !reason ||
       reason.length > UNSCHEDULE_REASON_MAX_LENGTH
     )
@@ -35,6 +37,9 @@ export class UnscheduleDeliveryUseCase {
       requestId: request.requestId.toLowerCase(),
       reason,
       actorId,
+      ...(request.expectedAppointmentId !== undefined && {
+        expectedAppointmentId: request.expectedAppointmentId.toLowerCase(),
+      }),
     });
   }
 }

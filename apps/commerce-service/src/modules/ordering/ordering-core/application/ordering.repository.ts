@@ -74,6 +74,8 @@ export interface CreateOrderTransactionInput {
   readonly recipientEmail: string;
   readonly deliveryAddressJson: Record<string, unknown>;
   readonly selectedDrafts: readonly OrderingDraftRecord[];
+  /** Total the customer saw; a different re-priced total throws 409 PRICE_CHANGED:<total>. */
+  readonly expectedTotal: number;
   /** All-NONE checkout: issue and confirm the Final Quote in the same transaction. */
   readonly autoFinalQuote?: { readonly expectedTotal: number };
 }

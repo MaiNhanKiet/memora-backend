@@ -61,7 +61,8 @@ export function ApiAddCartItemDocs() {
     ApiResponse({ status: 404, description: 'Template variant not found' }),
     ApiResponse({
       status: 409,
-      description: 'Certified gemstone unavailable or missing an active price',
+      description:
+        'Certified gemstone unavailable or missing an active price. Guest cart: CART_CLAIM_IN_PROGRESS when the guest session is being moved by POST /cart/claim-guest (retry after it finishes); CART_ALREADY_CLAIMED when the guest cart was already moved to an account (sign in and use the account cart). GUEST_ORDER_SYNC_REQUIRED when the signed-in customer must first sync earlier guest orders (POST /identities/me/guest-orders/sync).',
     }),
     ApiResponse({ status: 422, description: 'Target size out of bounds' }),
   );
@@ -103,7 +104,7 @@ export function ApiUpdateCartItemDocs() {
     ApiResponse({
       status: 409,
       description:
-        'Certified gemstone unavailable or missing an active price; VARIANT_CHANGE_CONFLICT:<json> when gemstones or size do not fit the new variant',
+        'Certified gemstone unavailable or missing an active price; VARIANT_CHANGE_CONFLICT:<json> when gemstones or size do not fit the new variant. Guest cart: CART_CLAIM_IN_PROGRESS when the guest session is being moved by POST /cart/claim-guest (retry after it finishes); CART_ALREADY_CLAIMED when the guest cart was already moved to an account (sign in and use the account cart).',
     }),
     ApiResponse({ status: 422, description: 'Size out of resize bounds' }),
   );
@@ -129,6 +130,11 @@ export function ApiRemoveCartItemDocs() {
     }),
     ApiResponse({ status: 401, description: 'Missing actor identity' }),
     ApiResponse({ status: 404, description: 'Draft not found in cart' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'The draft changed or is no longer in the cart. Guest cart: CART_CLAIM_IN_PROGRESS when the guest session is being moved by POST /cart/claim-guest (retry after it finishes); CART_ALREADY_CLAIMED when the guest cart was already moved to an account (sign in and use the account cart).',
+    }),
   );
 }
 
@@ -137,7 +143,7 @@ export function ApiValidateCheckoutDocs() {
     ApiOperation({
       summary: '[DESIG-005] Validate cart items for checkout readiness',
       description:
-        'Re-validates material, gemstone availability, and price validity for 1-2 selected drafts prior to order placement. Also returns the full price lines (with a DELIVERY_FEE line of 0) and finalTotal: for All-NONE orders (autoFinalQuoteEligible) send finalTotal as expectedTotal with confirmFinalQuote=true on POST /orders.',
+        'Re-validates material, gemstone availability, and price validity for 1-2 selected drafts prior to order placement. Also returns the full price lines (with a DELIVERY_FEE line of 0) and finalTotal: send finalTotal as the required expectedTotal on POST /orders (every order); for All-NONE orders (autoFinalQuoteEligible) also send confirmFinalQuote=true.',
     }),
     GUEST_HEADER_DOC,
     ApiSuccessResponse({
@@ -147,6 +153,11 @@ export function ApiValidateCheckoutDocs() {
     }),
     ApiResponse({ status: 400, description: 'Invalid draft selection' }),
     ApiResponse({ status: 401, description: 'Missing actor identity' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'GUEST_ORDER_SYNC_REQUIRED when the signed-in customer must first sync earlier guest orders (POST /identities/me/guest-orders/sync).',
+    }),
   );
 }
 
@@ -179,6 +190,12 @@ export function ApiClaimGuestCartDocs() {
   return applyDecorators(
     ApiOperation({
       summary: 'Move valid guest drafts into the signed-in cart',
+      description:
+        'Moves the guest cart as it is when this request writes (drafts added before it are moved, later guest writes are refused). ' +
+        'Each guest draft is re-priced; drafts that fail revalidation are listed in issues and stay in the guest cart. ' +
+        'The guest cart is then marked as claimed: guest draft writes (add, update, remove, duplicate) for that session return 409 CART_ALREADY_CLAIMED, and while the claim runs they return 409 CART_CLAIM_IN_PROGRESS. ' +
+        'A repeat by the same user (for example from another tab) returns 200 with the stored result of the first claim (same cartId, drafts and issues); a different user gets 409 CART_ALREADY_CLAIMED. ' +
+        'An empty guest cart is not marked, so nothing is stored. FE: run the claim from one tab only and lock the other tabs until it returns.',
     }),
     ApiBearerAuth('bearer'),
     ApiHeader({
@@ -191,6 +208,12 @@ export function ApiClaimGuestCartDocs() {
     ApiResponse({
       status: 401,
       description: 'Invalid session or missing user authentication',
+    }),
+    ApiResponse({
+      status: 409,
+      description:
+        'CART_ALREADY_CLAIMED when another user already claimed this guest session.' +
+        ' GUEST_ORDER_SYNC_REQUIRED when the signed-in customer must first sync earlier guest orders (POST /identities/me/guest-orders/sync).',
     }),
   );
 }

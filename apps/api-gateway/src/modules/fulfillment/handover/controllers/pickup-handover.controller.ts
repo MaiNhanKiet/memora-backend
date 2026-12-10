@@ -38,6 +38,7 @@ import {
   ApiVerifyPickup,
   ApiReportPickupException,
   ApiReadPickupException,
+  ApiListPickupExceptions,
 } from '../docs/pickup-handover.swagger';
 import {
   CompletePickupDto,
@@ -48,6 +49,7 @@ import {
   PickupSessionScopeQueryDto,
   VerifyPickupRecipientDto,
   ReportPickupExceptionDto,
+  ListPickupExceptionsQueryDto,
 } from '../dto/pickup-handover.dto';
 
 @ApiTags('fulfillment-pickup')
@@ -240,6 +242,22 @@ export class PickupHandoverController {
       note: body.note,
       evidenceBytes: file?.buffer,
       evidenceContentType: file?.mimetype,
+    });
+  }
+
+  @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
+  @Get('admin/orders/:orderId/pickup-exceptions')
+  @Header('Cache-Control', 'no-store')
+  @ApiListPickupExceptions()
+  listPickupExceptions(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Query() query: ListPickupExceptionsQueryDto,
+  ) {
+    return this.client.listPickupExceptions({
+      actor: toVerifiedActor(user),
+      orderId,
+      status: query.status ?? 'OPEN',
     });
   }
 

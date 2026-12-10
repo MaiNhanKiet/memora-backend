@@ -114,6 +114,7 @@ export interface FinalQcRepository {
     recoveryId: string,
   ): Promise<void>;
   isHandoverRecoveryRing(target: FinalQcTarget): Promise<boolean>;
+  /** QC history of the attempt: Final QC, or the after-sales QC of its claim (08). 404 when unknown. */
   listQcResults(attemptId: string): Promise<
     (Omit<AttemptFinalQcResult, 'evidence'> & {
       evidence: StoredQcEvidence[];
@@ -134,8 +135,13 @@ export interface FinalQcRepository {
   findEngravingSource(
     target: FinalQcTarget,
   ): Promise<'FINGERPRINT' | 'SOUNDWAVE' | undefined>;
-  /** Locked artwork and laser result of the attempt's primary Work Order. */
+  /**
+   * Locked artwork and laser result of the attempt's primary Work Order. For claim work (08): the
+   * claim's latest Work Order of the attempt, only when it re-engraves.
+   */
   findEngravingEvidence(attemptId: string): Promise<FinalQcEngravingEvidence>;
+  /** 08: the claim the attempt belongs to, undefined for an original-order attempt; 404 when unknown. */
+  findAttemptClaimId(attemptId: string): Promise<string | undefined>;
   findTarget(attemptId: string): Promise<FinalQcTarget>;
   findDispositionTarget(qcResultId: string): Promise<FinalQcTarget>;
   findScrapTarget(exceptionId: string): Promise<FinalQcTarget>;

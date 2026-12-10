@@ -6,12 +6,15 @@ import { SECURITY_AUDIT_ACTION } from '../auth/security-audit';
 import { SecurityAuditService } from '../auth/security-audit.service';
 import { AuthorizationService } from '../authorization/authorization.service';
 import { ROLE_CODE } from '../constants/iam-auth';
-import { GuestAccessService } from './guest-access.service';
 
 /**
- * Plan `iam-primary-customer-identity` (decision C): every session issued to a
- * CUSTOMER without a primary customer identity first attaches or creates one,
- * so ordering, quotes and Memory have an owner identity right after sign-in.
+ * Plan `iam-primary-customer-identity` (decision C), changed by plan
+ * `iam-guest-order-sync` (10/12/2026): every session issued to a CUSTOMER without
+ * a primary customer identity creates one, so ordering, quotes and Memory have an
+ * owner identity right after sign-in. A self-registered account whose email already
+ * has a verified guest identity is not linked automatically any more and gets no new
+ * primary: it stays "pending guest order sync" until the customer syncs
+ * (`GuestOrderSyncService`). Admin-created accounts always get a new primary (D3).
  * Refresh-token rotation does not pass through here (D6).
  */
 @Injectable()
@@ -21,7 +24,6 @@ export class PrimaryIdentityService {
   constructor(
     private readonly identities: CustomerIdentityRepository,
     private readonly authorization: AuthorizationService,
-    private readonly guestAccess: GuestAccessService,
     private readonly securityAudit: SecurityAuditService,
   ) {}
 
@@ -57,36 +59,19 @@ export class PrimaryIdentityService {
       fullName: user.fullName,
       phone: user.phone,
       emailVerifiedAt: user.emailVerifiedAt,
-      // D3: Admin-created accounts never claim a guest identity by email.
-      allowGuestLink: user.createdByUserId === null,
+      // D3: Admin-created accounts never wait for a guest identity found by email.
+      deferToGuestSync: user.createdByUserId === null,
       newIdentityId: randomUUID(),
     });
 
-    // After commit (plan platform-audit B4); an existing primary records nothing, as before.
-    if (result.kind === 'linked') {
-      this.securityAudit.record({
-        userId: user.id,
-        action: SECURITY_AUDIT_ACTION.GUEST_IDENTITY_LINKED,
-        metadata: {
-          customerIdentityId: result.identity.id,
-          source: 'account_session',
-        },
-      });
-    } else if (result.kind === 'created') {
+    // After commit (plan platform-audit B4); an existing primary and a pending
+    // guest order sync record nothing (no change was made).
+    if (result.kind === 'created') {
       this.securityAudit.record({
         userId: user.id,
         action: SECURITY_AUDIT_ACTION.PRIMARY_IDENTITY_CREATED,
         metadata: { customerIdentityId: result.identity.id },
       });
-    }
-
-    if (result.kind === 'linked') {
-      await this.guestAccess
-        .revokeAccessForIdentity(result.identity.id)
-        .catch(() => {
-          // Validation also rejects linked identities, so a missed cleanup is not exploitable.
-          this.logger.error('Guest access token revocation failed');
-        });
     }
   }
 }

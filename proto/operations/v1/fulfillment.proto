@@ -34,6 +34,7 @@ service PickupHandoverService {
   rpc DecideUnclaimedCase (DecideUnclaimedCaseRequest) returns (UnclaimedCaseDecisionResponse);
   rpc ReportPickupException (ReportPickupExceptionRequest) returns (PickupException);
   rpc GetPickupException (GetPickupExceptionRequest) returns (PickupException);
+  rpc ListPickupExceptions (ListPickupExceptionsRequest) returns (ListPickupExceptionsResponse);
 }
 
 message DeliveryChangeAddress {
@@ -78,6 +79,9 @@ message RespondDeliveryWindowRequest {
   string response = 4;
   optional string note = 5;
   optional string expected_appointment_id = 6;
+  // The D-1 notice the customer answers (windowNoticeId of the delivery appointment read). Required
+  // by the Gateway; a different or missing current notice is 409 WINDOW_NOTICE_CHANGED:<currentId|NONE>.
+  optional string expected_notice_id = 7;
 }
 message DeliveryWindowResponse {
   string request_id = 1;
@@ -85,6 +89,14 @@ message DeliveryWindowResponse {
   string response = 3;
   optional string note = 4;
   string responded_at = 5;
+  // RespondDeliveryWindow only (04b). window_notice_id: the D-1 notice answered.
+  optional string window_notice_id = 6;
+  // NOT_AVAILABLE took the delivery off its DRAFT trip (no fee, not a counted failed attempt).
+  optional bool delivery_unscheduled = 7;
+  // Declines still allowed for the order after this one (set when delivery_unscheduled).
+  optional int32 declines_remaining = 8;
+  // This decline was the last allowed: home delivery is closed and the order goes to Store pickup.
+  optional bool home_delivery_closed = 9;
 }
 message ListDeliveryChangesRequest {
   memora.common.v1.VerifiedActor actor = 1;
@@ -152,6 +164,8 @@ message DeliveryAppointment {
   optional string estimated_arrival_at = 7;
   optional string eta_updated_at = 8;
   optional string time_window = 9;
+  // Id of the current D-1 window notice the customer received; send it as expected_notice_id.
+  optional string window_notice_id = 10;
 }
 
 message ListDeliveryFollowUpsRequest {
@@ -587,6 +601,14 @@ message DeliverySummary {
   optional DeliveryWindowNotice window_notice = 10;
   optional DeliveryWindowResponse window_response = 11;
   optional bool rescheduled_after_notice = 12;
+  // ListDeliveries only: the order's current SCHEDULED delivery appointment (expected_appointment_id of unschedule).
+  optional string appointment_id = 13;
+  // ListDeliveries only (B10): failure reason, whether the attempt counts toward the limit, whether the
+  // Manager reviewed a MEMORA-fault reason, and whether that review is still required.
+  optional string failure_reason = 14;
+  optional bool attempt_counted = 15;
+  optional bool fault_reviewed = 16;
+  optional bool requires_memora_fault_confirmation = 17;
 }
 
 message DeliveryWindowNotice {
@@ -802,6 +824,15 @@ message PickupException {
   string reported_at = 11;
   bool has_evidence = 12;
   optional string evidence_url = 13;
+}
+// status: OPEN (default, recovery not finished) or ALL.
+message ListPickupExceptionsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  optional string status = 3;
+}
+message ListPickupExceptionsResponse {
+  repeated PickupException items = 1;
 }
 message ListPickupHandoverSessionsRequest {
   memora.common.v1.VerifiedActor actor = 1;
@@ -1024,6 +1055,8 @@ message UnscheduleDeliveryRequest {
   string order_id = 2;
   string request_id = 3;
   string reason = 4;
+  // Optional guard: the booking the Manager saw. A different current booking is 409 APPOINTMENT_CHANGED:<currentId>.
+  optional string expected_appointment_id = 5;
 }
 // appointment_status is CANCELLED_BY_STORE. delivery_id: the order's delivery attempt, when one exists.
 // trip_id: the DRAFT trip the delivery was removed from.

@@ -684,9 +684,44 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
       : undefined;
   }
 
+  async findAttemptClaimId(attemptId: string) {
+    const attempt = await this.prisma.production_attempts.findUnique({
+      where: { id: attemptId },
+      select: { claim_id: true },
+    });
+    if (!attempt) throw new NotFoundException('Production attempt not found');
+    return attempt.claim_id ?? undefined;
+  }
+
   async findEngravingEvidence(
     attemptId: string,
   ): Promise<FinalQcEngravingEvidence> {
+    const attempt = await this.prisma.production_attempts.findUnique({
+      where: { id: attemptId },
+      select: { claim_id: true },
+    });
+    if (attempt?.claim_id) {
+      // 08: claim work shows only its own Work Order (the latest of the attempt, as claimTarget
+      // reads it), and an engraving only when that work re-engraves (C-12 / Q10).
+      const work = await this.prisma.work_orders.findFirst({
+        where: { production_attempt_id: attemptId, claim_id: attempt.claim_id },
+        orderBy: { created_at: 'desc' },
+        select: {
+          id: true,
+          work_order_steps: {
+            where: { step_code: 'LASER_ENGRAVE' },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      });
+      if (!work?.work_order_steps.length) return {};
+      return (
+        (
+          await this.engravingEvidence(this.prisma, [work.id], attempt.claim_id)
+        ).get(work.id) ?? {}
+      );
+    }
     const roots = await this.prisma.work_orders.findMany({
       where: {
         production_attempt_id: attemptId,
@@ -704,15 +739,19 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
     );
   }
 
-  /** Per primary Work Order: the locked FP/SW artwork and the laser run of its LASER_ENGRAVE step. */
+  /**
+   * Per primary Work Order: the locked FP/SW artwork and the laser run of its LASER_ENGRAVE step.
+   * `claimId` reads the Work Orders of that claim; by default only original-order Work Orders.
+   */
   private async engravingEvidence(
     tx: Prisma.TransactionClient,
     workOrderIds: string[],
+    claimId: string | null = null,
   ) {
     const evidence = new Map<string, FinalQcEngravingEvidence>();
     if (!workOrderIds.length) return evidence;
     const works = await tx.work_orders.findMany({
-      where: { id: { in: workOrderIds }, claim_id: null },
+      where: { id: { in: workOrderIds }, claim_id: claimId },
       select: {
         id: true,
         production_packages: {
@@ -1387,16 +1426,18 @@ export class PrismaFinalQcRepository implements FinalQcRepository {
   }
 
   async listQcResults(attemptId: string) {
-    const attempt = await this.prisma.production_attempts.findFirst({
-      where: { id: attemptId, claim_id: null },
-      select: { id: true },
+    const attempt = await this.prisma.production_attempts.findUnique({
+      where: { id: attemptId },
+      select: { id: true, claim_id: true },
     });
     if (!attempt) throw new NotFoundException('Production attempt not found');
+    // 08: claim work is reviewed by after-sales QC of that claim (recordClaimQc); an original-order
+    // attempt keeps its Final QC results.
     const rows = await this.prisma.qc_results.findMany({
       where: {
         production_attempt_id: attemptId,
-        claim_id: null,
-        qc_type: 'FINAL',
+        claim_id: attempt.claim_id,
+        qc_type: attempt.claim_id ? 'AFTER_SALES' : 'FINAL',
       },
       orderBy: [{ inspected_at: 'desc' }, { id: 'desc' }],
     });

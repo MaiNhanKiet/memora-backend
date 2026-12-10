@@ -231,6 +231,37 @@ export interface LinkGuestIdentityToMyAccountResponse {
   accountLinkedAt: string;
 }
 
+/** Plan iam-guest-order-sync: state values of `GetMyGuestOrderSyncResponse.status`. */
+export const GUEST_ORDER_SYNC_STATUS = {
+  PENDING: 'PENDING',
+  NONE: 'NONE',
+} as const;
+
+export type GuestOrderSyncStatus =
+  (typeof GUEST_ORDER_SYNC_STATUS)[keyof typeof GUEST_ORDER_SYNC_STATUS];
+
+/** Plan iam-guest-order-sync: stable 409 messages FE branches on. */
+export const GUEST_ORDER_SYNC_ERROR = {
+  /** A purchase or customer-identity route was called while the sync is pending. */
+  REQUIRED: 'GUEST_ORDER_SYNC_REQUIRED',
+  /** List or sync was called while no sync is pending. */
+  NOT_PENDING: 'GUEST_ORDER_SYNC_NOT_PENDING',
+} as const;
+
+export interface GetMyGuestOrderSyncRequest {
+  accessCredential: string;
+}
+
+export interface GetMyGuestOrderSyncResponse {
+  status: string;
+  guestCustomerIdentityId?: string;
+}
+
+export interface SyncMyGuestOrdersRequest {
+  accessCredential: string;
+  requestId: string;
+}
+
 export interface CreateGuestSessionRequest {
   clientIp: string;
 }
@@ -296,6 +327,8 @@ export interface AccessPrincipalResponse {
   tokenId: string;
   emailVerified: boolean;
   customerIdentityId?: string;
+  /** Plan iam-guest-order-sync: no primary yet, a verified guest identity waits for sync. */
+  guestOrderSyncPending?: boolean;
 }
 
 export interface CheckRolesRequest {
@@ -617,6 +650,12 @@ export interface IamServiceHandler {
   ): Promise<GetMyCustomerIdentityResponse>;
   linkGuestIdentityToMyAccount(
     request: LinkGuestIdentityToMyAccountRequest,
+  ): Promise<LinkGuestIdentityToMyAccountResponse>;
+  getMyGuestOrderSync(
+    request: GetMyGuestOrderSyncRequest,
+  ): Promise<GetMyGuestOrderSyncResponse>;
+  syncMyGuestOrders(
+    request: SyncMyGuestOrdersRequest,
   ): Promise<LinkGuestIdentityToMyAccountResponse>;
   createGuestSession(
     request: CreateGuestSessionRequest,

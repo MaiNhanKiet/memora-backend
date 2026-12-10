@@ -10,6 +10,7 @@ import type {
 import { AuthenticationService } from '../../application/auth/authentication.service';
 import { AuthorizationService } from '../../application/authorization/authorization.service';
 import { CustomerIdentitiesService } from '../../application/users/customer-identities.service';
+import { GuestOrderSyncService } from '../../application/users/guest-order-sync.service';
 import { requireCodes, requireCredential } from './grpc-request';
 import { InternalGrpcAuthGuard } from './internal-grpc-auth.guard';
 
@@ -20,6 +21,7 @@ export class AuthorizationGrpcController {
     private readonly authentication: AuthenticationService,
     private readonly authorization: AuthorizationService,
     private readonly identities: CustomerIdentitiesService,
+    private readonly guestOrderSync: GuestOrderSyncService,
   ) {}
 
   @GrpcMethod('IamService', 'ValidateAccessToken')
@@ -29,14 +31,19 @@ export class AuthorizationGrpcController {
     const principal = await this.authentication.verifyAccessToken(
       requireCredential(request.accessCredential),
     );
+    // Read per request, so a primary linked by a guest order sync shows on the next request.
     const identity = await this.identities.findPrimaryByUserId(
       principal.user.id,
     );
+    const syncPending =
+      identity === null &&
+      (await this.guestOrderSync.findSyncableGuest(principal)) !== null;
     return {
       userId: principal.user.id,
       tokenId: principal.claims.jti,
       emailVerified: principal.emailVerified,
       ...(identity === null ? {} : { customerIdentityId: identity.id }),
+      ...(syncPending ? { guestOrderSyncPending: true } : {}),
     };
   }
 

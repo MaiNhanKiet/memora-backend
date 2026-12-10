@@ -254,7 +254,10 @@ export interface CreateOrderRequest {
   expectedDrafts?: ExpectedOrderDraft[];
   /** All-NONE only: issue and confirm the Final Quote at checkout. */
   confirmFinalQuote?: boolean;
-  /** Required with confirmFinalQuote: the total the customer saw. */
+  /**
+   * Required for every order (validate-checkout finalTotal): the total the customer saw.
+   * Optional on the wire for presence; the service rejects a missing value.
+   */
   expectedTotal?: number;
 }
 
@@ -288,6 +291,17 @@ export interface ListOrdersRequest {
   page?: number;
   limit?: number;
   status?: string;
+}
+
+/**
+ * Plan iam-guest-order-sync. `guestCustomerIdentityId` comes only from IAM
+ * GetMyGuestOrderSync for the caller's verified access credential.
+ */
+export interface ListGuestIdentityOrdersRequest {
+  actor: VerifiedActor;
+  guestCustomerIdentityId: string;
+  page?: number;
+  limit?: number;
 }
 
 export interface OrderSummaryItem {
@@ -1264,6 +1278,9 @@ export interface OrderingServiceHandler {
   ): Promise<OrderHandoverTransitionResponse>;
   createOrder(request: CreateOrderRequest): Promise<CreateOrderResponse>;
   listOrders(request: ListOrdersRequest): Promise<ListOrdersResponse>;
+  listGuestIdentityOrders(
+    request: ListGuestIdentityOrdersRequest,
+  ): Promise<ListOrdersResponse>;
   getOrderById(request: GetOrderByIdRequest): Promise<GetOrderByIdResponse>;
   getOrderTimeline(
     request: GetOrderTimelineRequest,
@@ -1613,6 +1630,10 @@ export interface CommerceOrderingServiceClient {
   ): Observable<CreateOrderResponse>;
   listOrders(
     request: ListOrdersRequest,
+    metadata?: Metadata,
+  ): Observable<ListOrdersResponse>;
+  listGuestIdentityOrders(
+    request: ListGuestIdentityOrdersRequest,
     metadata?: Metadata,
   ): Observable<ListOrdersResponse>;
   getOrderById(

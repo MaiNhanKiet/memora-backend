@@ -40,6 +40,7 @@ describe('CreateOrderUseCase', () => {
     recipientPhone: '0901234567',
     recipientEmail: 'a@example.com',
     deliveryAddressJson: JSON.stringify({ city: 'HCM' }),
+    expectedTotal: 10000000,
   };
 
   beforeEach(async () => {
@@ -56,12 +57,21 @@ describe('CreateOrderUseCase', () => {
     mockPrivacyNotice.getCurrentVersion.mockResolvedValue('v1');
   });
 
-  it('requires expectedTotal when confirmFinalQuote is true', async () => {
-    await expect(
-      useCase.execute({ ...basePayload, confirmFinalQuote: true }),
-    ).rejects.toThrow('expectedTotal is required');
-    expect(mockRepository.createOrderTransaction).not.toHaveBeenCalled();
-  });
+  it.each([false, true])(
+    'requires expectedTotal for every order (confirmFinalQuote %s)',
+    async (confirmFinalQuote) => {
+      const { expectedTotal: _omitted, ...withoutTotal } = basePayload;
+      void _omitted;
+      await expect(
+        useCase.execute({ ...withoutTotal, confirmFinalQuote }),
+      ).rejects.toThrow(new BadRequestException('expectedTotal is required'));
+      await expect(
+        useCase.execute({ ...basePayload, expectedTotal: Number.NaN }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockRepository.findDraftsByIds).not.toHaveBeenCalled();
+      expect(mockRepository.createOrderTransaction).not.toHaveBeenCalled();
+    },
+  );
 
   it('should throw BadRequestException if actor is missing', async () => {
     await expect(
@@ -315,8 +325,12 @@ describe('CreateOrderUseCase', () => {
       expect.objectContaining({
         ownerCustomerIdentityId: validCustomerIdentityId,
         preP1NoticeVersion: 'v1',
+        expectedTotal: 10000000,
       }),
     );
+    const [[transactionInput]] = mockRepository.createOrderTransaction.mock
+      .calls as [[Record<string, unknown>]];
+    expect(transactionInput).not.toHaveProperty('autoFinalQuote');
     expect(res.orderId).toBe('order-1');
     expect(res.status).toBe('AWAITING_P1');
     expect(res.depositAmount).toBe(3000000);

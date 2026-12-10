@@ -74,6 +74,10 @@ export class JwtAuthGuard implements CanActivate {
       emailVerified: principal.emailVerified,
       tokenId: principal.tokenId,
       ...(customerIdentityId === undefined ? {} : { customerIdentityId }),
+      ...(customerIdentityId === undefined &&
+      principal.guestOrderSyncPending === true
+        ? { guestOrderSyncPending: true }
+        : {}),
     };
     setActorContext(
       parseActorContext(ACTOR_TYPE.USER, principal.userId, customerIdentityId),
