@@ -16,6 +16,11 @@ COPY nest-cli.json tsconfig.json tsconfig.base.json ./
 COPY apps/iam-service/prisma.config.ts ./apps/iam-service/prisma.config.ts
 COPY apps/iam-service/prisma ./apps/iam-service/prisma
 COPY libs/contracts/src/iam/permissions.ts ./libs/contracts/src/iam/permissions.ts
+# Release gate: memora-deploy compares these migration names with each business schema's
+# _prisma_migrations before any container change. Not applied from this image.
+COPY apps/commerce-service/prisma/migrations ./apps/commerce-service/prisma/migrations
+COPY apps/operations-service/prisma/migrations ./apps/operations-service/prisma/migrations
+COPY apps/experience-service/prisma/migrations ./apps/experience-service/prisma/migrations
 ENV IAM_DATABASE_URL=postgresql://prisma_generate:unused@127.0.0.1:5432/prisma_generate?schema=iam
 RUN npx prisma generate --config apps/iam-service/prisma.config.ts
 USER memora

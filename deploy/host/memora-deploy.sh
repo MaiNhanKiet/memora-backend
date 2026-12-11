@@ -508,6 +508,39 @@ SQL
   [[ "${problems}" == "0" ]] || { err "domain grant check found ${problems:-unknown} problem(s)"; return 1; }
 }
 
+# Release gate (2026-12-11): the deploy runs only IAM migrations. Commerce, Operations and
+# Experience migrations are applied separately, so before any container changes every migration
+# shipped in this release must already be applied (finished, not rolled back). The migration
+# names come from the pinned migrate image; the applied ones from each service's
+# _prisma_migrations table. Read-only.
+verify_business_migrations() {
+  local migrate_image="ghcr.io/mainhankiet/memora-iam-migrate@${MIGRATE_DIGEST}"
+  local pending="" pair service schema shipped applied missing
+  for pair in commerce:catalog operations:after_sales experience:memory; do
+    service="${pair%%:*}"
+    schema="${pair##*:}"
+    shipped="$(docker run --rm --entrypoint sh "${migrate_image}" -c \
+      "ls -1 apps/${service}-service/prisma/migrations" 2>/dev/null | grep -v '\.toml$' | sort)" \
+      || die "migrate image has no ${service} migrations; rebuild it with the migration manifest"
+    [[ -n "${shipped}" ]] || die "migrate image lists no ${service} migrations"
+    applied="$(docker exec -i memora-postgres sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d memora' 2>/dev/null <<SQL | sort
+SELECT migration_name FROM ${schema}._prisma_migrations
+WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;
+SQL
+)" || die "cannot read ${schema}._prisma_migrations"
+    missing="$(comm -23 <(printf '%s\n' "${shipped}") <(printf '%s\n' "${applied}"))"
+    if [[ -n "${missing}" ]]; then
+      pending+="${service}: $(printf '%s' "${missing}" | tr '\n' ' ')"$'\n'
+    fi
+  done
+  if [[ -n "${pending}" ]]; then
+    err "pending business migrations (apply them before this release):"
+    printf '%s' "${pending}" >&2
+    die "deploy stopped before any container change: business migrations are not applied"
+  fi
+  log "business migrations applied (commerce, operations, experience)"
+}
+
 cmd_deploy() {
   parse_opts "$@"
   validate_sha "${RELEASE_SHA}"
@@ -530,6 +563,9 @@ cmd_deploy() {
   fi
   [[ -f "${MEMORA_STATE_DIR}/bootstrap-complete" ]] || die "bootstrap not complete; run Bootstrap Mini PC once"
   cmd_preflight
+  if [[ "${MEMORA_DOMAIN_SERVICES}" == "1" ]]; then
+    verify_business_migrations
+  fi
   cmd_backup
   if [[ "${MEMORA_DOMAIN_SERVICES}" == "1" ]]; then
     write_release_env "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}" "${COMMERCE_DIGEST}" "${OPERATIONS_DIGEST}" "${EXPERIENCE_DIGEST}"

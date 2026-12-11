@@ -57,6 +57,24 @@ that contains a new folder under `apps/<service>/prisma/migrations/`:
 6. Deploy the release. Migrations must stay backward compatible with the running images, because
    a failed health check rolls back images only, never migrations.
 
+### Release gate (since 2026-12-11)
+
+With `--enable-domain-services`, `memora-deploy deploy` checks this **before any container
+change**:
+
+- **Shipped:** the migration names in the pinned `memora-iam-migrate` image, which now also
+  carries `apps/{commerce,operations,experience}-service/prisma/migrations`.
+- **Applied:** the finished, not rolled-back rows of `catalog._prisma_migrations`,
+  `after_sales._prisma_migrations` and `memory._prisma_migrations`.
+
+If a shipped migration is not applied, the deploy stops with `pending business migrations` and
+lists them. Production keeps running the previous images. Apply them (steps above), then re-run
+the deploy job.
+
+A migrate image built before this change has no manifest, so its deploy stops with
+`migrate image has no <service> migrations`. After changing the helper, reinstall it on the Mini
+PC (`sudo bash deploy/host/install-deploy-helper.sh` from a fresh `deploy/` copy).
+
 Never run `prisma migrate dev` or `prisma migrate reset` against the server database.
 Status on 2026-11-29: Commerce 3, Operations 2 and Experience 2 migrations applied, all up to date.
 
