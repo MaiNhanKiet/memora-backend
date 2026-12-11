@@ -473,10 +473,15 @@ message ListDeliveryTripsRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string from = 2;
   string to = 3;
+  // Manager list only (2026-12-11, at most 7 days): stop locations and road routes of open trips,
+  // and the Store, as on the shipper dashboard (SHIP-MAP).
+  optional bool include_map = 4;
 }
 
 message ListDeliveryTripsResponse {
   repeated DeliveryTripSummary trips = 1;
+  // include_map only; absent when the Store is not configured.
+  optional ShipperStore store = 2;
 }
 
 message GetOwnDeliveryDashboardRequest {

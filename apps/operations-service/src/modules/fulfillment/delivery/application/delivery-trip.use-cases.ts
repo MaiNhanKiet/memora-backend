@@ -34,6 +34,7 @@ import {
   type PreviewIncidentResolutionRequest,
   type DeliveryTripRevisionRequest,
   type ReassignDeliveryTripShipperRequest,
+  type DeliveryTripSummary,
   type SetDraftDeliveryTripRequest,
   type SetDeliveryTripManifestRequest,
 } from '@app/contracts';
@@ -96,6 +97,8 @@ function parseDate(value: string): Date {
   }
   return new Date(value);
 }
+
+const MANAGER_MAP_MAX_DAYS = 7;
 
 function parseDateRange(
   request: { from: string; to: string },
@@ -577,8 +580,16 @@ export class DeliveryTripUseCases {
   private async withShipperMap(
     dashboard: OwnDeliveryDashboard,
   ): Promise<OwnDeliveryDashboard> {
+    const { trips, store } = await this.withTripMap(dashboard.trips ?? []);
+    return { ...dashboard, trips, ...(store ? { store } : {}) };
+  }
+
+  /**
+   * SHIP-MAP for a list of trips (shipper dashboard, and the Manager list with includeMap):
+   * stop locations of open trips and their road route, cached per revision and points.
+   */
+  private async withTripMap(trips: readonly DeliveryTripSummary[]) {
     const store = this.routes.store();
-    const trips = dashboard.trips ?? [];
     const open = trips.filter(
       ({ status }) => status !== 'CLOSED' && status !== 'CANCELLED',
     );
@@ -615,7 +626,7 @@ export class DeliveryTripUseCases {
         return { ...trip, stops, ...(routeGeometry ? { routeGeometry } : {}) };
       }),
     );
-    return { ...dashboard, trips: mapped, ...(store ? { store } : {}) };
+    return { trips: mapped, store };
   }
 
   /**
@@ -757,6 +768,22 @@ export class DeliveryTripUseCases {
   }
 
   async list(
+    request: ListDeliveryTripsRequest,
+    shipperId?: string,
+  ): Promise<ListDeliveryTripsResponse> {
+    if (shipperId || !request.includeMap)
+      return this.listTrips(request, shipperId);
+    // Manager planning map (2026-12-11): routes only on request, for at most 7 days.
+    parseDateRange(request, MANAGER_MAP_MAX_DAYS);
+    const { trips = [] } = await this.listTrips(request);
+    const mapped = await this.withTripMap(trips);
+    return {
+      trips: mapped.trips,
+      ...(mapped.store ? { store: mapped.store } : {}),
+    };
+  }
+
+  private async listTrips(
     request: ListDeliveryTripsRequest,
     shipperId?: string,
   ): Promise<ListDeliveryTripsResponse> {

@@ -1207,6 +1207,8 @@ export interface ListDeliveryTripsRequest {
   actor: VerifiedActor;
   from: string;
   to: string;
+  /** Manager list only (at most 7 days): stop locations, road routes and the Store. */
+  includeMap?: boolean;
 }
 
 export interface SetDraftDeliveryTripRequest {
@@ -1373,6 +1375,8 @@ export interface DeliveryTripPreview {
 
 export interface ListDeliveryTripsResponse {
   trips?: readonly DeliveryTripSummary[];
+  /** includeMap only; absent when the Store is not configured. */
+  store?: ShipperStore;
 }
 
 export interface GetOwnDeliveryDashboardRequest {

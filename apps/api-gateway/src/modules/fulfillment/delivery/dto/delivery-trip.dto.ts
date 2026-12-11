@@ -58,6 +58,21 @@ export class ListDeliveryTripsQueryDto {
   @Matches(DATE_PATTERN)
   @IsISO8601({ strict: true })
   to!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Planning map (2026-12-11): add stop locations, road routes of open trips and the Store. The range must then be at most 7 days.',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' || value === '1' || value === true
+      ? true
+      : value === 'false' || value === '0'
+        ? false
+        : value,
+  )
+  @IsBoolean()
+  map?: boolean;
 }
 
 export class SetDraftDeliveryTripDto {
@@ -468,7 +483,7 @@ export class DeliveryTripDto {
     type: TripRouteGeometryDto,
     nullable: true,
     description:
-      'Shipper dashboard only: road route of a PUBLISHED or IN_PROGRESS trip through its stops in sequence, from and back to the Store. Null when routing cannot answer or no stop has a point.',
+      'Shipper dashboard, and the Manager trip list with map=true: road route of an open trip (DRAFT with stops, PUBLISHED, IN_PROGRESS) through its stops in sequence, from and back to the Store. Null when routing cannot answer or no stop has a point.',
   })
   routeGeometry?: TripRouteGeometryDto | null;
 
@@ -646,6 +661,12 @@ export class IncidentResolutionPreviewDto {
 export class DeliveryTripsDto {
   @ApiProperty({ type: [DeliveryTripDto] })
   trips!: DeliveryTripDto[];
+
+  @ApiPropertyOptional({
+    type: ShipperStoreDto,
+    description: 'map=true only; absent when the Store is not configured',
+  })
+  store?: ShipperStoreDto;
 }
 
 export class DeliveryManifestStopDto {
