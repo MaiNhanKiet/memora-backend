@@ -30,6 +30,7 @@ import {
 } from '../../../shared/sellable-stock/domain/sellable-stock';
 import { findSellableStock } from '../../../shared/sellable-stock/infrastructure/find-sellable-stock';
 import { resolveOrderNextPayment } from '../application/ordering-state';
+import { acceptFinalQuoteByPaymentInTransaction } from './prisma-ordering-quotes.delegate';
 import { readP1PaymentTiming } from '../domain/p1-payment-time';
 import { setCertifiedGemstoneAssignments } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
 
@@ -130,6 +131,8 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrder(tx, orderId);
       if (!(await this.isPaidMilestone(tx, orderId, claimId))) return undefined;
+      // final-quote-pay-to-confirm: the paid P2 is the customer's Final Confirmation.
+      await acceptFinalQuoteByPaymentInTransaction(tx, orderId);
       const candidate = await this.readContext(tx, orderId);
       await this.requireReservation(tx, candidate);
       return { ...candidate, paymentActionClaimId: claimId };

@@ -491,7 +491,12 @@ export async function createFinalQuoteDraftInTransaction(
   });
 }
 
-/** Publishes a DRAFT Final Quote (ISSUED, order AWAITING_FINAL_CONFIRMATION). */
+/**
+ * Publishes a DRAFT Final Quote (ISSUED). final-quote-pay-to-confirm (Kiệt, 2026-12-11): an FP/SW
+ * order goes straight to AWAITING_P2 (paying P2 stands for the customer's confirmation, recorded
+ * by acceptFinalQuoteByPaymentInTransaction); an All-NONE order still waits in
+ * AWAITING_FINAL_CONFIRMATION for the customer.
+ */
 export async function publishFinalQuoteInTransaction(
   tx: Prisma.TransactionClient,
   orderId: string,
@@ -536,15 +541,100 @@ export async function publishFinalQuoteInTransaction(
     include: { quote_items: { orderBy: { created_at: 'asc' } } },
   });
 
+  const personalized =
+    resolveFinalQuotePreparationStatus(lockedItems) === 'DESIGN_IN_PROGRESS';
   await tx.orders.update({
     where: { id: orderId },
     data: {
       current_quote_id: quoteId,
-      status: 'AWAITING_FINAL_CONFIRMATION',
+      status: personalized ? 'AWAITING_P2' : 'AWAITING_FINAL_CONFIRMATION',
     },
   });
+  if (personalized)
+    await scheduleOrderPaymentAction(
+      tx,
+      orderId,
+      'AWAITING_P2',
+      new Date(),
+      true,
+    );
 
   return quote;
+}
+
+/**
+ * final-quote-pay-to-confirm: once P2 of an FP/SW order is fully paid, accept its ISSUED Final
+ * Quote and record the customer's Final Confirmation (the order owner, who paid). Runs inside the
+ * Production Lock transaction, under the order lock. A quote that is already ACCEPTED (an order
+ * confirmed before this rule) is left as it is. The caller owns the transaction.
+ */
+export async function acceptFinalQuoteByPaymentInTransaction(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+): Promise<void> {
+  const order = await tx.orders.findUnique({
+    where: { id: orderId },
+    select: {
+      status: true,
+      current_quote_id: true,
+      owner_customer_identity_id: true,
+    },
+  });
+  if (order?.status !== 'AWAITING_P2' || !order.current_quote_id) return;
+  const quote = await tx.quotes.findUnique({
+    where: { id: order.current_quote_id },
+    select: { id: true, quote_type: true, status: true },
+  });
+  if (quote?.quote_type !== 'FINAL' || quote.status !== 'ISSUED') return;
+  const items = await lockQuoteRingItems(tx, orderId);
+  // The payment stands for the confirmation: same version checks as the customer's confirm.
+  const versions = resolveFinalQuoteVersions(
+    'AWAITING_FINAL_CONFIRMATION',
+    'confirm',
+    items,
+  );
+  await assertFinalQuoteSnapshotMatches(tx, quote.id, versions);
+  const confirmedAt = new Date();
+  const accepted = await tx.quotes.updateMany({
+    where: { id: quote.id, order_id: orderId, status: 'ISSUED' },
+    data: {
+      status: 'ACCEPTED',
+      accepted_by_customer_identity_id: order.owner_customer_identity_id,
+      accepted_at: confirmedAt,
+    },
+  });
+  if (accepted.count !== 1)
+    throw new ConflictException('The final quote can no longer be accepted');
+  await tx.final_confirmations.updateMany({
+    where: { order_id: orderId, status: 'ACTIVE' },
+    data: {
+      status: 'INVALIDATED',
+      invalidated_at: confirmedAt,
+      invalidation_reason: 'Superseded by new confirmation',
+    },
+  });
+  // final-quote-two-step: the paid P2 also confirms each ring's design (it skipped Confirm design).
+  await tx.ring_item_versions.updateMany({
+    where: { id: { in: Object.values(versions) }, customer_confirmed_at: null },
+    data: { customer_confirmed_at: confirmedAt },
+  });
+  await tx.final_confirmations.create({
+    data: {
+      order_id: orderId,
+      quote_id: quote.id,
+      confirmed_by_customer_identity_id: order.owner_customer_identity_id,
+      status: 'ACTIVE',
+      confirmed_at: confirmedAt,
+      final_confirmation_items: {
+        create: Object.entries(versions).map(
+          ([ring_item_id, ring_item_version_id]) => ({
+            ring_item_id,
+            ring_item_version_id,
+          }),
+        ),
+      },
+    },
+  });
 }
 
 /** Thrown when the confirmed certified stones cannot move to RESERVED. */
@@ -1123,12 +1213,30 @@ export class PrismaOrderingQuotesDelegate {
     return this.prisma.$transaction(async (tx) => {
       const order = await lockQuoteOrder(tx, orderId);
       if (
-        order?.status !== 'AWAITING_FINAL_CONFIRMATION' ||
-        order.current_quote_id !== quoteId
+        !['AWAITING_FINAL_CONFIRMATION', 'AWAITING_P2'].includes(
+          order?.status ?? '',
+        ) ||
+        order?.current_quote_id !== quoteId
       ) {
         throw new ConflictException(
           'This quote is no longer the active final quote',
         );
+      }
+      // final-quote-pay-to-confirm: an FP/SW Final Quote may be rejected in AWAITING_P2 until a
+      // P2 payment starts (the ISSUED check below also refuses an already accepted quote).
+      if (
+        order.status === 'AWAITING_P2' &&
+        (await tx.payment_transactions.findFirst({
+          where: {
+            order_id: orderId,
+            payment_stage: 'MILESTONE_P2',
+            transaction_type: 'PAYMENT',
+            status: { in: ['PENDING', 'SUCCEEDED'] },
+          },
+          select: { id: true },
+        }))
+      ) {
+        throw new ConflictException('P2_PAYMENT_STARTED');
       }
 
       const rejected = await tx.quotes.updateMany({
