@@ -19,6 +19,8 @@ import {
   DELIVERY_LIST_STATUSES,
   DELIVERY_PACKAGE_CONDITIONS,
   DELIVERY_DISPATCH_ISSUES,
+  OWN_DELIVERY_TIMELINE_ACTORS,
+  OWN_DELIVERY_TIMELINE_TYPES,
   DISPATCH_EXCEPTION_STATUSES,
   OWN_DELIVERY_CUSTODY_EVENT_TYPES,
   DELIVERY_FAILURE_REASONS,
@@ -413,6 +415,22 @@ export class OwnDeliveryStopDto {
       'D-GAP-02: business order number for display. Null when Commerce cannot answer.',
   })
   orderNo!: string | null;
+
+  @ApiProperty({
+    type: ShipperEligibilityDto,
+    nullable: true,
+    description:
+      'DEL-BE-01: may the shipper scan the recipient QR now (VERIFY_RECIPIENT). Present while the trip is PUBLISHED or IN_PROGRESS; null otherwise. A hint only: the write checks again.',
+  })
+  verifyEligibility!: ShipperEligibilityDto | null;
+
+  @ApiProperty({
+    type: ShipperEligibilityDto,
+    nullable: true,
+    description:
+      'DEL-BE-01: may the shipper complete the handover now (COMPLETE_DELIVERY). Present while the trip is PUBLISHED or IN_PROGRESS; null otherwise. The write also re-checks the latest Final QC proof, which this hint does not read.',
+  })
+  completeEligibility!: ShipperEligibilityDto | null;
 }
 
 export class OwnDeliveryPackageCodesDto {
@@ -627,6 +645,21 @@ export class OwnDeliveryFailureDto {
   note?: string;
 }
 
+export class OwnDeliveryTimelineEventDto {
+  @ApiProperty({ enum: OWN_DELIVERY_TIMELINE_TYPES })
+  type!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  at!: string;
+
+  @ApiPropertyOptional({
+    enum: OWN_DELIVERY_TIMELINE_ACTORS,
+    description:
+      'Role only, never a person; absent when the record does not say',
+  })
+  actorRole?: string;
+}
+
 export class AppliedDeliveryRequestDto {
   @ApiProperty({ enum: OWN_DELIVERY_APPLIED_ACTIONS })
   action!: string;
@@ -726,6 +759,13 @@ export class OwnDeliveryDetailDto {
       "The signed-in shipper's own requests applied to this delivery and its current trip, oldest first",
   })
   appliedRequests!: AppliedDeliveryRequestDto[];
+
+  @ApiProperty({
+    type: [OwnDeliveryTimelineEventDto],
+    description:
+      'DEL-BE-03: milestones that really happened to this attempt on its current trip, oldest first (Store release, receipt, dispatch exception, trip start, QR verification, handover, failure, operational return, Store receipt, trip close). A missing record leaves its milestone out; empty when the delivery is not on a trip.',
+  })
+  timeline!: OwnDeliveryTimelineEventDto[];
 
   @ApiProperty({
     type: OwnDeliveryPreviousAttemptDto,
@@ -887,6 +927,30 @@ export class OwnDeliveryHistoryStopDto {
       'D-GAP-02: business order number for display. Null when Commerce cannot answer.',
   })
   orderNo!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'DEL-BE-03: when this attempt was handed over; null otherwise',
+  })
+  handedOverAt!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'DEL-BE-03: handover record (receipt) id; null otherwise',
+  })
+  handoverRecordId!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'DEL-BE-03: when this attempt failed; null otherwise',
+  })
+  failedAt!: string | null;
 }
 
 export class OwnDeliveryHistoryTripDto {

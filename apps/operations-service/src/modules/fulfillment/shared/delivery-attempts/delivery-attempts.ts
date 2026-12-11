@@ -38,6 +38,23 @@ export function isMemoraFaultReason(reason: string | undefined): boolean {
   return reason !== undefined && MEMORA_FAULT_FAILURE_REASONS.includes(reason);
 }
 
+/**
+ * The DELIVERY appointment booked for this attempt: a redelivery booking names its delivery
+ * (`redeliveryId`), a first-attempt booking names none.
+ */
+export function bookingBelongsTo(
+  snapshot: unknown,
+  delivery: { readonly id: string; readonly attemptNo: number },
+): boolean {
+  const redeliveryId =
+    snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot)
+      ? (snapshot as Record<string, unknown>).redeliveryId
+      : undefined;
+  return isRedeliveryAttempt(delivery.attemptNo)
+    ? redeliveryId === delivery.id
+    : typeof redeliveryId !== 'string';
+}
+
 export function isRedeliveryAttempt(attemptNo: number): boolean {
   return attemptNo > FIRST_DELIVERY_ATTEMPT_NO;
 }

@@ -11,6 +11,7 @@ import type {
   RecordDeliveryCustodyRequest,
 } from '@app/contracts';
 import type { DeliveryPoint } from '../../appointments/application/delivery-feasibility.port';
+import type { HandoverChecks } from './shipper-eligibility';
 
 export const DELIVERY_TRIP_REPOSITORY = Symbol('DELIVERY_TRIP_REPOSITORY');
 
@@ -61,6 +62,8 @@ export interface ShipperDeliveryRecord extends Omit<
 > {
   /** Ring items of the order's active design lock, ordered by ring item id. */
   readonly ringItemIds: readonly string[];
+  /** DEL-BE-01: Operations reasons for the QR and handover actions; trip still open only. */
+  readonly handoverChecks?: HandoverChecks;
 }
 
 export interface ShipperHistoryQuery {
@@ -117,8 +120,9 @@ export interface DeliveryTripRepository {
     shipperId: string,
   ): Promise<ShipperDeliveryRecord | undefined>;
   /**
-   * SHIP-MAP: the point the customer pinned for each delivery, from the latest DELIVERY
-   * appointment of its order that is not cancelled. Deliveries without one are left out.
+   * SHIP-MAP / DEL-BE-06: the point the customer pinned for each delivery, from the newest
+   * not-cancelled DELIVERY appointment booked for that attempt, else the attempt's own address
+   * snapshot. Never from another attempt's booking. Deliveries without one are left out.
    */
   findDeliveryPoints(
     deliveryIds: readonly string[],

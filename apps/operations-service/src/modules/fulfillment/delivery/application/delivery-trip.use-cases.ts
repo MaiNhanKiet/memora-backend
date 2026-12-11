@@ -49,6 +49,7 @@ import {
   type DeliveryFeasibility,
 } from '../../appointments/application/delivery-feasibility.port';
 import { DeliveryUseCases } from './delivery.use-cases';
+import { withOrderReadiness } from './shipper-eligibility';
 import {
   DELIVERY_STAFF_AUTHORIZATION,
   type DeliveryStaffAuthorization,
@@ -460,7 +461,33 @@ export class DeliveryTripUseCases {
       shipperId,
       assignedOnly: request.status === 'ASSIGNED',
     });
-    return this.withOrderNumbers(await this.withShipperMap(dashboard));
+    return this.withOrderNumbers(
+      await this.withPlannedDeparture(await this.withShipperMap(dashboard)),
+    );
+  }
+
+  /**
+   * DEL-BE-04: when each trip is planned to leave, from the configured ROUTE_DEPARTURE_TIME
+   * (Vietnam time). The value follows the current setting; a settings failure leaves it out.
+   */
+  private async withPlannedDeparture(
+    dashboard: OwnDeliveryDashboard,
+  ): Promise<OwnDeliveryDashboard> {
+    if (!dashboard.trips?.length) return dashboard;
+    const time = await this.settings
+      .get()
+      .then(({ ROUTE_DEPARTURE_TIME }) => ROUTE_DEPARTURE_TIME)
+      .catch(() => undefined);
+    if (!time || !/^\d{2}:\d{2}$/.test(time)) return dashboard;
+    return {
+      ...dashboard,
+      trips: dashboard.trips.map((trip) => ({
+        ...trip,
+        plannedDepartureAt: new Date(
+          `${trip.date}T${time}:00+07:00`,
+        ).toISOString(),
+      })),
+    };
   }
 
   /**
@@ -537,9 +564,23 @@ export class DeliveryTripUseCases {
         const ordered = [...stops]
           .sort((a, b) => a.sequence - b.sequence)
           .flatMap(({ location }) => (location ? [location] : []));
-        const routeGeometry = ordered.length
-          ? await this.routes.route(`${trip.tripId}:${trip.revision}`, ordered)
+        // DEL-BE-06: the cache key carries the points, so a changed pin never reuses an old route.
+        const key = [
+          trip.tripId,
+          trip.revision,
+          ...ordered.map(
+            ({ latitude, longitude }) => `${latitude},${longitude}`,
+          ),
+        ].join(':');
+        const route = ordered.length
+          ? await this.routes.route(key, ordered)
           : undefined;
+        const missingStopCount = stops.length - ordered.length;
+        const routeGeometry = route && {
+          ...route,
+          complete: missingStopCount === 0,
+          missingStopCount,
+        };
         return { ...trip, stops, ...(routeGeometry ? { routeGeometry } : {}) };
       }),
     );
@@ -563,7 +604,7 @@ export class DeliveryTripUseCases {
       shipperId,
     );
     if (!record) throw new NotFoundException('Delivery not found');
-    const { ringItemIds, ...detail } = record;
+    const { ringItemIds, handoverChecks, ...detail } = record;
     const orderId = detail.delivery.orderId;
     // SHIP-MAP D3: no customer point once the recipient data is hidden.
     const point = detail.delivery.piiHidden
@@ -584,12 +625,27 @@ export class DeliveryTripUseCases {
         : undefined;
     const orderNo =
       order.status === 'fulfilled' ? order.value.orderNumber : undefined;
+    // DEL-BE-01: Operations reasons plus the order checks; UNKNOWN when Commerce failed.
+    const orderFacts = order.status === 'fulfilled' ? order.value : undefined;
+    const eligibility = handoverChecks && {
+      verifyEligibility: withOrderReadiness(
+        handoverChecks.verify,
+        orderFacts,
+        false,
+      ),
+      completeEligibility: withOrderReadiness(
+        handoverChecks.complete,
+        orderFacts,
+        true,
+      ),
+    };
     return {
       ...detail,
       delivery: {
         ...detail.delivery,
         ...(point && { location: { ...point } }),
         ...(orderNo && { orderNo }),
+        ...eligibility,
       },
       ...(store ? { store } : {}),
       rings: describeRings(

@@ -36,9 +36,11 @@ import {
 } from '../../handover/infrastructure/handover-recovery-events';
 import { isEvidencePhoto } from '../../shared/evidence-photo/evidence-photo';
 import { evaluateRequeueEligibility } from '../application/delivery-trip-rules';
+import { incidentProgress } from '../application/incident-progress';
 import { bookableCapacity } from '../../shared/operational-settings/operational-settings';
 import { SystemConfigurationReader } from '../../../shared/system-configurations/system-configuration.reader';
 import {
+  bookingBelongsTo,
   countCountedFailures,
   reachesFailedAttemptLimit,
 } from '../../shared/delivery-attempts/delivery-attempts';
@@ -343,28 +345,41 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
     if (deliveryIds.length === 0) return points;
     const deliveries = await this.prisma.deliveries.findMany({
       where: { id: { in: [...deliveryIds] } },
-      select: { id: true, order_id: true },
+      select: {
+        id: true,
+        order_id: true,
+        attempt_no: true,
+        address_snapshot_json: true,
+      },
     });
     const orderIds = [...new Set(deliveries.map(({ order_id }) => order_id))];
     if (orderIds.length === 0) return points;
-    // Newest first: an address change replaces the appointment snapshot, a reschedule may add one.
+    // Newest first: an address change rewrites the appointment snapshot, a reschedule may add one.
     const appointments = await this.prisma.appointments.findMany({
       where: {
         order_id: { in: orderIds },
         mode: 'DELIVERY',
         status: { not: 'CANCELLED' },
       },
-      orderBy: { created_at: 'desc' },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
       select: { order_id: true, delivery_snapshot_json: true },
     });
-    const byOrder = new Map<string, DeliveryPoint>();
-    for (const appointment of appointments) {
-      if (byOrder.has(appointment.order_id)) continue;
-      const point = readDeliveryPoint(appointment.delivery_snapshot_json);
-      if (point) byOrder.set(appointment.order_id, point);
-    }
     for (const delivery of deliveries) {
-      const point = byOrder.get(delivery.order_id);
+      // DEL-BE-06: only the newest booking of this attempt counts. When it has no point, the
+      // delivery shows none: an older booking (an earlier address or attempt) is never used.
+      const booking = appointments.find(
+        (appointment) =>
+          appointment.order_id === delivery.order_id &&
+          bookingBelongsTo(appointment.delivery_snapshot_json, {
+            id: delivery.id,
+            attemptNo: delivery.attempt_no,
+          }),
+      );
+      const point = readDeliveryPoint(
+        booking
+          ? booking.delivery_snapshot_json
+          : delivery.address_snapshot_json,
+      );
       if (point) points.set(delivery.id, point);
     }
     return points;
@@ -420,6 +435,9 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
             'DELIVERY_REMINDER_D1',
             'DELIVERY_ETA',
             'DELIVERY_ETA_RECALCULATE',
+            // DEL-BE-02: the decision and the Store receipt behind each incident's progress.
+            'DELIVERY_OPERATIONAL_RETURN',
+            'STORE_RETURN_RECEIVE',
           ],
         },
       },
@@ -517,6 +535,14 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
             };
           },
         );
+        const receipts = new Map<string, Date>();
+        for (const row of history)
+          if (
+            row.event_type === 'STORE_RETURN_RECEIVE' &&
+            row.delivery_id &&
+            !receipts.has(row.delivery_id)
+          )
+            receipts.set(row.delivery_id, row.created_at);
         const incidents = await Promise.all(
           history
             .filter((event) =>
@@ -568,6 +594,23 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
                   saved.ringItemIdsKey.length
                     ? saved.ringItemIdsKey.split(',')
                     : undefined,
+                ...incidentProgress({
+                  type: row.event_type,
+                  processedAt: row.processed_at ?? undefined,
+                  returns: history.flatMap((event) =>
+                    event.event_type === 'DELIVERY_OPERATIONAL_RETURN' &&
+                    event.delivery_id &&
+                    jsonObject(event.payload_json)?.incidentId === row.id
+                      ? [
+                          {
+                            deliveryId: event.delivery_id,
+                            at: event.created_at,
+                          },
+                        ]
+                      : [],
+                  ),
+                  receipts,
+                }),
               };
             }),
         );

@@ -16,6 +16,9 @@ import {
 import {
   CLAIM_WORK_BLOCKERS,
   ORIGINAL_PACKAGE_SOURCES,
+  JEWELER_WORK_STATES,
+  JEWELER_WORK_END_REASONS,
+  QC_CHECKLIST_CRITERIA,
   PRODUCTION_INCIDENT_TYPES,
   WORK_ORDER_STATUSES,
   type ProductionIncidentType,
@@ -579,6 +582,60 @@ export class ProductionQcRoundDto {
 
   @ApiPropertyOptional({ format: 'date-time' })
   inspectedAt?: string;
+
+  @ApiPropertyOptional({
+    enum: ['REWORK', 'REMAKE', 'SCRAP'],
+    description:
+      "J-BE-01/02: the Manager's decision on a FAIL; absent while the FAIL waits for it",
+  })
+  disposition?: string;
+
+  @ApiPropertyOptional({
+    description: "J-BE-02 (assigned detail): the QC reviewer's notes",
+  })
+  notes?: string;
+
+  @ApiPropertyOptional({
+    enum: QC_CHECKLIST_CRITERIA,
+    isArray: true,
+    description:
+      'J-BE-02 (assigned detail): Final QC checklist criteria that failed',
+  })
+  failedCriteria?: string[];
+}
+
+export class ProductionCorrectiveContextDto {
+  @ApiProperty({ enum: ['REWORK', 'REMAKE'] })
+  kind!: string;
+
+  @ApiProperty({
+    format: 'uuid',
+    description: 'The failed QC this Work Order answers',
+  })
+  sourceQcResultId!: string;
+
+  @ApiPropertyOptional({ enum: ['PASS', 'FAIL'] })
+  sourceResult?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  sourceInspectedAt?: string;
+
+  @ApiPropertyOptional({ description: "The QC reviewer's notes" })
+  sourceNotes?: string;
+
+  @ApiPropertyOptional({ enum: QC_CHECKLIST_CRITERIA, isArray: true })
+  sourceFailedCriteria?: string[];
+
+  @ApiPropertyOptional({
+    description: "REWORK: the Manager's reason. REMAKE: the remake reason.",
+  })
+  reason?: string;
+
+  @ApiPropertyOptional({ description: 'REWORK only: what to fix' })
+  evidenceNote?: string;
+
+  @ApiPropertyOptional({ description: 'REWORK only: the step to redo' })
+  reworkStepName?: string;
 }
 
 export class ProductionOriginalPackageDto {
@@ -818,6 +875,33 @@ export class ProductionWorkOrderDto {
 
   @ApiPropertyOptional({ format: 'uuid' })
   claimId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-01 (assigned list and detail): PENDING incidents of this Work Order (resolved ones are not counted)',
+  })
+  pendingIncidentCount?: number;
+
+  @ApiPropertyOptional({
+    enum: JEWELER_WORK_STATES,
+    description:
+      'J-BE-01 (assigned list and detail). TO_DO: not started. IN_PROGRESS. BLOCKED: a PENDING incident. AWAITING_QC: completed, no QC result for this Work Order yet (COMPLETED is not PASS). QC_FAILED_AWAITING_DECISION: FAIL without Manager decision. ENDED: see endReason; move it to history, do not count it as active.',
+  })
+  workState?: string;
+
+  @ApiPropertyOptional({
+    enum: JEWELER_WORK_END_REASONS,
+    description:
+      'J-BE-01, ENDED only. REWORK_ISSUED / REMAKE_ISSUED: a follow-up Work Order replaces this one.',
+  })
+  endReason?: string;
+
+  @ApiPropertyOptional({
+    type: ProductionCorrectiveContextDto,
+    description:
+      'J-BE-02 (assigned detail of a REWORK or REMAKE Work Order): the failed QC it answers and the Manager instruction. Never the earlier Work Order itself.',
+  })
+  correctiveContext?: ProductionCorrectiveContextDto;
 }
 
 export class WorkOrderMaterialLineDto {
@@ -1031,6 +1115,19 @@ export class WorkOrderHistoryQcRoundDto {
 
   @ApiProperty({ format: 'date-time' })
   inspectedAt!: string;
+
+  @ApiPropertyOptional({
+    description: "J-BE-02 (assigned detail): the QC reviewer's notes",
+  })
+  notes?: string;
+
+  @ApiPropertyOptional({
+    enum: QC_CHECKLIST_CRITERIA,
+    isArray: true,
+    description:
+      'J-BE-02 (assigned detail): Final QC checklist criteria that failed',
+  })
+  failedCriteria?: string[];
 }
 
 export class WorkOrderHistoryLinkDto {

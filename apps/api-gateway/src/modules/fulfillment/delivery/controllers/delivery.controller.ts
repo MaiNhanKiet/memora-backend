@@ -315,8 +315,15 @@ export class DeliveryController {
           pickupEligibility: stop.pickupEligibility ?? null,
           orderNo: stop.orderNo ?? null,
         })),
-        routeGeometry: trip.routeGeometry ?? null,
+        routeGeometry: trip.routeGeometry
+          ? {
+              ...trip.routeGeometry,
+              complete: trip.routeGeometry.complete === true,
+              missingStopCount: trip.routeGeometry.missingStopCount ?? 0,
+            }
+          : null,
         startTripEligibility: trip.startTripEligibility ?? null,
+        plannedDepartureAt: trip.plannedDepartureAt ?? null,
         publishedAt: trip.publishedAt ?? null,
         startedAt: trip.startedAt ?? null,
         closedAt: trip.closedAt ?? null,
@@ -366,6 +373,9 @@ export class DeliveryController {
           returnReceipt: stop.returnReceipt ?? null,
           area: stop.area ?? {},
           orderNo: stop.orderNo ?? null,
+          handedOverAt: stop.handedOverAt ?? null,
+          handoverRecordId: stop.handoverRecordId ?? null,
+          failedAt: stop.failedAt ?? null,
         })),
       })),
       pagination: { page, limit, total: result.total ?? 0 },
@@ -397,6 +407,8 @@ export class DeliveryController {
         location: detail.delivery.location ?? null,
         pickupEligibility: detail.delivery.pickupEligibility ?? null,
         orderNo: detail.delivery.orderNo ?? null,
+        verifyEligibility: detail.delivery.verifyEligibility ?? null,
+        completeEligibility: detail.delivery.completeEligibility ?? null,
       },
       custody: detail.custody
         ? { ...detail.custody, events: detail.custody.events ?? [] }
@@ -411,6 +423,7 @@ export class DeliveryController {
       handover: detail.handover ?? null,
       failure: detail.failure ?? null,
       appliedRequests: detail.appliedRequests ?? [],
+      timeline: detail.timeline ?? [],
       previousAttempt: detail.previousAttempt ?? null,
       nextDeliveryId: detail.nextDeliveryId ?? null,
       appointment: detail.appointment ?? null,

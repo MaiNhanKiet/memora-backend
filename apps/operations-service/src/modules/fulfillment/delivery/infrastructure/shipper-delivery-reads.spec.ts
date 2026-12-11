@@ -463,6 +463,73 @@ describe('Plan C own delivery detail', () => {
       status: 'OPEN',
     });
     expect(JSON.stringify(custody)).not.toContain('release-old');
+    // DEL-BE-03: the same milestones in the timeline, with the role that recorded them.
+    expect(
+      detail?.timeline?.map(({ type, actorRole }) => [type, actorRole]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['STORE_RELEASE', 'STORE'],
+        ['STAFF_RECEIVE', 'SHIPPER'],
+        ['QR_VERIFIED', 'SHIPPER'],
+      ]),
+    );
+    const times = detail?.timeline?.map(({ at }) => at) ?? [];
+    expect([...times].sort()).toEqual(times);
+  });
+});
+
+describe('DEL-BE-06 delivery points', () => {
+  const pin = (latitude: number) => ({ latitude, longitude: 106.7 });
+  function pointsDb(
+    delivery: Record<string, unknown>,
+    appointments: { order_id: string; delivery_snapshot_json: unknown }[],
+  ) {
+    return {
+      deliveries: { findMany: jest.fn().mockResolvedValue([delivery]) },
+      appointments: { findMany: jest.fn().mockResolvedValue(appointments) },
+    };
+  }
+
+  it('uses the newest booking of this attempt and never an older one without a point', async () => {
+    const first = {
+      id: DELIVERY,
+      order_id: ORDER,
+      attempt_no: 1,
+      address_snapshot_json: pin(10.1),
+    };
+    const points = await repository(
+      pointsDb(first, [
+        { order_id: ORDER, delivery_snapshot_json: { address: 'new' } },
+        { order_id: ORDER, delivery_snapshot_json: pin(10.2) },
+      ]),
+    ).findDeliveryPoints([DELIVERY]);
+    expect(points.has(DELIVERY)).toBe(false);
+  });
+
+  it("ignores another attempt's booking and falls back to the attempt's own address", async () => {
+    const redelivery = {
+      id: DELIVERY,
+      order_id: ORDER,
+      attempt_no: 2,
+      address_snapshot_json: pin(10.3),
+    };
+    const points = await repository(
+      pointsDb(redelivery, [
+        { order_id: ORDER, delivery_snapshot_json: pin(10.9) },
+      ]),
+    ).findDeliveryPoints([DELIVERY]);
+    expect(points.get(DELIVERY)).toEqual(pin(10.3));
+
+    const booked = await repository(
+      pointsDb(redelivery, [
+        { order_id: ORDER, delivery_snapshot_json: pin(10.9) },
+        {
+          order_id: ORDER,
+          delivery_snapshot_json: { ...pin(10.4), redeliveryId: DELIVERY },
+        },
+      ]),
+    ).findDeliveryPoints([DELIVERY]);
+    expect(booked.get(DELIVERY)).toEqual(pin(10.4));
   });
 });
 
