@@ -587,6 +587,8 @@ message ListAdminOrdersRequest {
   optional bool cancellation_requested = 10;
   // createdAt (default) | urgency
   optional string sort = 11;
+  // order-stage-filter: DEPOSIT_DESIGN | QUOTE_PAYMENT | PRODUCTION | HANDOVER | CLOSED
+  optional string stage = 12;
 }
 
 message AdminOrderDeadline {
@@ -606,6 +608,8 @@ message GetAdminOrderActionCountsRequest {
 
 message GetAdminOrderActionCountsResponse {
   repeated AdminOrderActionCount counts = 1;
+  // order-stage-filter: orders per stage code.
+  repeated AdminOrderActionCount stage_counts = 2;
 }
 
 message AdminOrderEvent {

@@ -537,7 +537,26 @@ export interface ListAdminOrdersRequest {
   cancellationRequested?: boolean;
   /** createdAt (default, newest first) | urgency (work bucket, then oldest first). */
   sort?: string;
+  /** order-stage-filter: one of ADMIN_ORDER_STAGES; combined with status by AND (empty when outside). */
+  stage?: string;
 }
+
+/** order-stage-filter (Kiệt, 2026-12-11): order stages of the Manager sidebar. BE owns the mapping. */
+export const ADMIN_ORDER_STAGES = {
+  DEPOSIT_DESIGN: ['AWAITING_P1', 'DESIGN_IN_PROGRESS'],
+  QUOTE_PAYMENT: [
+    'PENDING_FINAL_QUOTE',
+    'AWAITING_FINAL_CONFIRMATION',
+    'AWAITING_P2',
+  ],
+  PRODUCTION: ['PRODUCTION_AUTHORIZED', 'IN_PRODUCTION'],
+  HANDOVER: ['READY_FOR_HANDOVER'],
+  CLOSED: ['COMPLETED', 'DELIVERED', 'CANCELLED', 'EXPIRED_UNPAID'],
+} as const satisfies Record<string, readonly string[]>;
+export type AdminOrderStage = keyof typeof ADMIN_ORDER_STAGES;
+export const ADMIN_ORDER_STAGE_CODES = Object.keys(
+  ADMIN_ORDER_STAGES,
+) as AdminOrderStage[];
 
 /** order-list-actions (Kiệt, 2026-12-11): the Manager work queues of the order list. */
 export const ADMIN_ORDER_NEEDS_ACTIONS = [
@@ -583,6 +602,8 @@ export interface GetAdminOrderActionCountsRequest {
 
 export interface GetAdminOrderActionCountsResponse {
   counts: AdminOrderActionCount[];
+  /** order-stage-filter: orders per ADMIN_ORDER_STAGES code (same conditions as stage). */
+  stageCounts?: AdminOrderActionCount[];
 }
 
 /** order-list-actions: one business event of an order, from records that exist. */

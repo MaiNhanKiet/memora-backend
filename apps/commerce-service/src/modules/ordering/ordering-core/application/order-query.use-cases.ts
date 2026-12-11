@@ -12,6 +12,7 @@ import { parseVerifiedActor, requireUserActor } from '@app/common';
 import {
   ADMIN_ORDER_ATTENTION_REASONS,
   ADMIN_ORDER_NEEDS_ACTIONS,
+  ADMIN_ORDER_STAGE_CODES,
   GUEST_ORDER_SYNC_ERROR,
   type GetAdminOrderActionCountsResponse,
   type ListAdminOrderEventsRequest,
@@ -270,7 +271,9 @@ export class ListAdminOrdersUseCase {
         !(ADMIN_ORDER_ATTENTION_REASONS as readonly string[]).includes(
           request.attention,
         )) ||
-      (request.sort && !['createdAt', 'urgency'].includes(request.sort))
+      (request.sort && !['createdAt', 'urgency'].includes(request.sort)) ||
+      (request.stage &&
+        !(ADMIN_ORDER_STAGE_CODES as readonly string[]).includes(request.stage))
     )
       throw new BadRequestException('Invalid order list filter');
     const { items, total, page, limit } = await this.repository.listAdminOrders(
@@ -286,6 +289,7 @@ export class ListAdminOrdersUseCase {
         attention: request.attention || undefined,
         cancellationRequested: request.cancellationRequested === true,
         sort: request.sort || undefined,
+        stage: request.stage || undefined,
       },
     );
 
@@ -438,11 +442,18 @@ export class GetAdminOrderActionCountsUseCase {
   ) {}
 
   async execute(): Promise<GetAdminOrderActionCountsResponse> {
-    const counts = await this.repository.countAdminOrderActions();
+    const [counts, stages] = await Promise.all([
+      this.repository.countAdminOrderActions(),
+      this.repository.countAdminOrderStages(),
+    ]);
     return {
       counts: ADMIN_ORDER_NEEDS_ACTIONS.map((code) => ({
         code,
         count: counts[code] ?? 0,
+      })),
+      stageCounts: ADMIN_ORDER_STAGE_CODES.map((code) => ({
+        code,
+        count: stages[code] ?? 0,
       })),
     };
   }

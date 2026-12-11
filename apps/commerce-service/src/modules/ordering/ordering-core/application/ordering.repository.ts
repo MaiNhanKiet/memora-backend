@@ -414,12 +414,15 @@ export interface OrderingRepository {
     attention?: string;
     cancellationRequested?: boolean;
     sort?: string;
+    stage?: string;
   }): Promise<{
     items: OrderingListItemRecord[];
     total: number;
     page: number;
     limit: number;
   }>;
+  /** order-stage-filter: orders per stage. */
+  countAdminOrderStages(): Promise<Record<string, number>>;
   /** order-list-actions: size of each Manager work queue (same conditions as needsAction). */
   countAdminOrderActions(): Promise<Record<string, number>>;
   /** order-list-actions: business events of one order recorded in Commerce, oldest first. */
