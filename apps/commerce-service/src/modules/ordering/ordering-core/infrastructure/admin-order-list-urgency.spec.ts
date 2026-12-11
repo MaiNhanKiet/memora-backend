@@ -65,4 +65,19 @@ describe('order-list-actions: sort=urgency pages across the work buckets', () =>
       expect.objectContaining({ skip: 0, take: 1 }),
     );
   });
+
+  it('keeps orders without an attention reason in the later buckets (null-safe)', async () => {
+    const count = jest.fn().mockResolvedValue(0);
+    const prisma = {
+      orders: { count, findMany: jest.fn().mockResolvedValue([]) },
+      payment_transactions: { groupBy: jest.fn().mockResolvedValue([]) },
+    };
+    await new PrismaOrderingOrdersDelegate(
+      prisma as unknown as PrismaService,
+    ).listAdminOrders({ sort: 'urgency' });
+    // The "rest" bucket: excluded from the reason buckets also when the reason is NULL.
+    const rest = JSON.stringify(count.mock.calls[4]);
+    expect(rest).toContain('{"payment_attention_reason":null}');
+    expect(rest).not.toContain('"NOT"');
+  });
 });
