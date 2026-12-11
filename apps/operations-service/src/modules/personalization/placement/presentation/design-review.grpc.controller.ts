@@ -13,6 +13,7 @@ import {
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import {
+  CheckDesignReviewArUseCase,
   DecideDesignReviewUseCase,
   GetDesignReviewUseCase,
   ListDesignReviewsUseCase,
@@ -28,6 +29,7 @@ export class DesignReviewGrpcController implements DesignReviewServiceHandler {
     private readonly getUseCase: GetDesignReviewUseCase,
     private readonly decideUseCase: DecideDesignReviewUseCase,
     private readonly startUseCase: StartDesignReviewUseCase,
+    private readonly arCheckUseCase: CheckDesignReviewArUseCase,
   ) {}
 
   @GrpcMethod(PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME, 'ListDesignReviews')
@@ -56,5 +58,12 @@ export class DesignReviewGrpcController implements DesignReviewServiceHandler {
     request: StartDesignReviewRequest,
   ): Promise<DesignTransitionResponse> {
     return this.startUseCase.execute(request);
+  }
+
+  @GrpcMethod(PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME, 'CheckDesignReviewAr')
+  checkDesignReviewAr(
+    request: GetDesignReviewRequest,
+  ): Promise<DesignReviewDetail> {
+    return this.arCheckUseCase.execute(request);
   }
 }

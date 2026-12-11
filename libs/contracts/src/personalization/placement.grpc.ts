@@ -338,6 +338,9 @@ export interface DesignReviewServiceHandler {
   startDesignReview(
     request: StartDesignReviewRequest,
   ): Promise<DesignTransitionResponse>;
+  checkDesignReviewAr(
+    request: GetDesignReviewRequest,
+  ): Promise<DesignReviewDetail>;
 }
 
 export interface PersonalizationDesignReviewServiceClient {
@@ -357,4 +360,8 @@ export interface PersonalizationDesignReviewServiceClient {
     request: StartDesignReviewRequest,
     metadata?: Metadata,
   ): Observable<DesignTransitionResponse>;
+  checkDesignReviewAr(
+    request: GetDesignReviewRequest,
+    metadata?: Metadata,
+  ): Observable<DesignReviewDetail>;
 }

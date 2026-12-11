@@ -67,6 +67,30 @@ export function ApiGetDesignReviewDocs() {
   );
 }
 
+export function ApiCheckDesignReviewArDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Manager: run the AR check of the design under review',
+      description: `${AUTH} Measures again whether the AR scanner can read the placement under review when its AR result is missing, PENDING or stale (same rule as the customer's submit), then returns the design review detail with the new arCheck / arWarning. A result that is still fresh is returned as it is (no second run). The check never blocks: when the worker does not answer, arCheck.verdict is PENDING. Only for a version in SUBMITTED or IN_REVIEW. It does not change the decision rules (YEU / KHONG_QUET_DUOC still only warn). Sent with Cache-Control: private, no-store.`,
+    }),
+    ...common(),
+    ApiBadRequestResponse({ description: 'INVALID_REVIEW_ID' }),
+    ApiNotFoundResponse({ description: 'REVIEW_NOT_FOUND' }),
+    ApiConflictResponse({
+      description:
+        'VERSION_STATUS_CONFLICT (the version is no longer SUBMITTED / IN_REVIEW), SOURCE_NOT_READY',
+    }),
+    ApiServiceUnavailableResponse({
+      description:
+        'AR_CHECK_DISABLED (the AR worker is off), COMMERCE_UNAVAILABLE',
+    }),
+    ApiSuccessResponse({
+      type: DesignReviewDetailResponseDto,
+      description: 'Design review detail after the check',
+    }),
+  );
+}
+
 export function ApiStartDesignReviewDocs() {
   return applyDecorators(
     ApiOperation({
