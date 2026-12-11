@@ -6,6 +6,7 @@ import { createHttpValidationPipe, HttpExceptionFilter } from '@app/common';
 import type { NodeEnvName } from '@app/config';
 import {
   ADDRESS_LOOKUP_UNAVAILABLE,
+  AR_SCAN_UNAVAILABLE,
   CONSULTATION_ERROR_CODES,
 } from '@app/contracts';
 import { createMemoraLogger, requestIdMiddleware } from '@app/logger';
@@ -83,11 +84,12 @@ async function bootstrap() {
   app.useGlobalPipes(createHttpValidationPipe());
   app.useGlobalFilters(
     new HttpExceptionFilter({
-      // 503/504 of the consultation chat and 503 of address lookups and mobile login keep their stable code so clients can retry or fall back.
+      // 503/504 of the consultation chat and 503 of address lookups, mobile login and the AR scan keep their stable code so clients can retry or fall back.
       publicServerErrorMessages: [
         ...CONSULTATION_ERROR_CODES,
         ADDRESS_LOOKUP_UNAVAILABLE,
         MOBILE_LOGIN_UNAVAILABLE,
+        AR_SCAN_UNAVAILABLE,
       ],
     }),
   );

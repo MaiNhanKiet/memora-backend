@@ -10,6 +10,7 @@ import {
   type OutboundGrpcConnection,
 } from '@app/common';
 import {
+  AR_SCAN_UNAVAILABLE,
   PERSONALIZATION_AR_TARGET_SERVICE_NAME,
   type ArFrameMatch,
   type ArFrameTarget,
@@ -33,7 +34,7 @@ export class OperationsArFrameMatcher implements ArFrameMatcher {
     targets: ArFrameTarget[],
   ): Promise<ArFrameMatch> {
     if (!this.operations.isConfigured) {
-      throw new ServiceUnavailableException('AR_SCAN_UNAVAILABLE');
+      throw new ServiceUnavailableException(AR_SCAN_UNAVAILABLE);
     }
     try {
       const result = await firstValueFrom(
@@ -49,7 +50,7 @@ export class OperationsArFrameMatcher implements ArFrameMatcher {
       if (grpcCode(error) === status.INVALID_ARGUMENT) {
         throw mapGrpcErrorToHttpException(error);
       }
-      throw new ServiceUnavailableException('AR_SCAN_UNAVAILABLE');
+      throw new ServiceUnavailableException(AR_SCAN_UNAVAILABLE);
     }
   }
 }
