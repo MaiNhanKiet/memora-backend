@@ -1,5 +1,13 @@
 import type { ObjectStoragePort } from '../../../shared/object-storage/object-storage.port';
 import type { ProcessingWorkerPort } from '../../shared/source-processing/application/processing-worker.port';
+import { ServiceUnavailableException, ConflictException } from '@nestjs/common';
+import { CheckDesignReviewArUseCase } from './design-review.use-cases';
+import type {
+  DesignReviewSupport,
+  GetDesignReviewUseCase,
+} from './design-review.use-cases';
+import type { PlacementSupport } from './placement-support';
+import type { ArCheckService } from './ar-check.service';
 import {
   RING_WAVECODE_RENDER_LIMIT,
   RingWavecodeService,
@@ -150,5 +158,76 @@ describe('RingWavecodeService.removeSupersededRenders', () => {
     await expect(
       svc.removeSupersededRenders(ORDER, VERSION, KEY_A),
     ).resolves.toBe(0);
+  });
+});
+
+// Manager AR check (2026-12-11): same re-check as the customer's submit, on the owner's design.
+describe('CheckDesignReviewArUseCase', () => {
+  const actor = { kind: 'USER', userId: 'manager-1' };
+  const placement = { placementHash: 'h', widthMm: 6, heightMm: 6 };
+  function setup(versionStatus = 'IN_REVIEW', enabled = true) {
+    const support = {
+      requireUserId: jest.fn(),
+      requireReview: jest
+        .fn()
+        .mockResolvedValue({ reviewId: 'r1', ringItemVersionId: 'v1' }),
+      locate: jest.fn().mockResolvedValue({
+        order: { orderId: 'o1', ownerCustomerIdentityId: 'owner-1' },
+        item: { ringItemId: 'ri1', versionStatus },
+        package: 'FINGERPRINT',
+        placement,
+      }),
+    };
+    const source = { sourceId: 's1' };
+    const placements = { resolveSource: jest.fn().mockResolvedValue(source) };
+    const arChecks = {
+      isEnabled: jest.fn().mockReturnValue(enabled),
+      recheckIfNeeded: jest.fn().mockResolvedValue(undefined),
+    };
+    const detail = { execute: jest.fn().mockResolvedValue({ reviewId: 'r1' }) };
+    const useCase = new CheckDesignReviewArUseCase(
+      support as unknown as DesignReviewSupport,
+      placements as unknown as PlacementSupport,
+      arChecks as unknown as ArCheckService,
+      detail as unknown as GetDesignReviewUseCase,
+    );
+    return { useCase, placements, arChecks, detail, source };
+  }
+
+  it('re-checks the owner design of a version under review and returns the detail', async () => {
+    const t = setup();
+    await expect(t.useCase.execute({ actor, reviewId: 'r1' })).resolves.toEqual(
+      { reviewId: 'r1' },
+    );
+    const item: unknown = expect.objectContaining({
+      customerIdentityId: 'owner-1',
+      orderId: 'o1',
+      ringItemId: 'ri1',
+      versionId: 'v1',
+      package: 'FINGERPRINT',
+    });
+    expect(t.placements.resolveSource).toHaveBeenCalledWith(item);
+    expect(t.arChecks.recheckIfNeeded).toHaveBeenCalledWith(
+      item,
+      t.source,
+      placement,
+    );
+    expect(t.detail.execute).toHaveBeenCalledWith({ actor, reviewId: 'r1' });
+  });
+
+  it('answers 503 AR_CHECK_DISABLED when the worker is off', async () => {
+    const t = setup('IN_REVIEW', false);
+    await expect(
+      t.useCase.execute({ actor, reviewId: 'r1' }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(t.arChecks.recheckIfNeeded).not.toHaveBeenCalled();
+  });
+
+  it('refuses a version the Manager can no longer act on', async () => {
+    const t = setup('MANAGER_APPROVED');
+    await expect(
+      t.useCase.execute({ actor, reviewId: 'r1' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(t.arChecks.recheckIfNeeded).not.toHaveBeenCalled();
   });
 });

@@ -497,6 +497,14 @@ export class PersonalizationGrpcClient
     );
   }
 
+  checkDesignReviewAr(
+    request: GetDesignReviewRequest,
+  ): Promise<DesignReviewDetail> {
+    return this.unary((metadata) =>
+      this.designReviewService.checkDesignReviewAr(request, metadata),
+    );
+  }
+
   decideDesignReview(
     request: DecideDesignReviewRequest,
   ): Promise<DesignTransitionResponse> {

@@ -1,4 +1,8 @@
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import {
   parseVerifiedActor,
   requireUserActor,
@@ -39,7 +43,13 @@ import {
   type PlacementRepository,
 } from './placement.repository';
 import { arOf } from './ar-check.rules';
-import { requireId, storedOf } from './placement-support';
+import {
+  PlacementSupport,
+  requireId,
+  storedOf,
+  type ItemContext,
+} from './placement-support';
+import { ArCheckService } from './ar-check.service';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -497,4 +507,52 @@ function positiveInt(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1
     ? value
     : fallback;
+}
+
+/**
+ * Manager AR check (2026-12-11, Kiệt): measures the placement under review again when its AR
+ * result is missing, PENDING or stale (same rule as the customer's submit, A2), then returns the
+ * review detail. A fresh result is kept as it is (no second worker run). Only for a version the
+ * Manager can act on. The worker writes under the order's own prefix: an artwork stored
+ * elsewhere stays PENDING. The decision rules do not change (YEU / KHONG_QUET_DUOC still warn).
+ */
+@Injectable()
+export class CheckDesignReviewArUseCase {
+  constructor(
+    private readonly support: DesignReviewSupport,
+    private readonly placements: PlacementSupport,
+    private readonly arChecks: ArCheckService,
+    private readonly detail: GetDesignReviewUseCase,
+  ) {}
+
+  async execute(request: GetDesignReviewRequest): Promise<DesignReviewDetail> {
+    this.support.requireUserId(request.actor);
+    if (!this.arChecks.isEnabled()) {
+      throw new ServiceUnavailableException('AR_CHECK_DISABLED');
+    }
+    const review = await this.support.requireReview(request.reviewId);
+    const located = await this.support.locate(review, new Map());
+    if (located === undefined) {
+      throw placementErrors.notFound(PlacementReason.REVIEW_NOT_FOUND);
+    }
+    if (!REVIEWABLE_STATUSES.has(located.item.versionStatus)) {
+      throw placementErrors.conflict(PlacementReason.VERSION_STATUS_CONFLICT);
+    }
+    // The customer's ring and source: the Manager acts on the owner's design, read-only here.
+    const item: ItemContext = {
+      customerIdentityId: located.order.ownerCustomerIdentityId,
+      actor: request.actor,
+      orderId: located.order.orderId,
+      ringItemId: located.item.ringItemId,
+      versionId: review.ringItemVersionId,
+      versionStatus: located.item.versionStatus,
+      package: located.package,
+    };
+    const source = await this.placements.resolveSource(item);
+    await this.arChecks.recheckIfNeeded(item, source, located.placement);
+    return this.detail.execute({
+      actor: request.actor,
+      reviewId: request.reviewId,
+    });
+  }
 }
