@@ -460,6 +460,33 @@ describe('Manager trip list with the planning map', () => {
     jest.useRealTimers();
   });
 
+  it('maps a recent CLOSED trip only for the Manager flag, never a CANCELLED one', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-11T03:00:00.000Z') });
+    const { useCases, trips } = setupList();
+    const closed = (status: string, date: string) => ({
+      tripId: TRIP,
+      date,
+      status,
+      revision: 5,
+      stops: [{ deliveryId: DELIVERY, sequence: 1 }],
+    });
+    trips.list.mockResolvedValue([
+      closed('CLOSED', '2026-12-10'),
+      closed('CANCELLED', '2026-12-10'),
+      closed('CLOSED', '2026-11-01'),
+    ]);
+    const without = await useCases.list(request('2026-12-16', true));
+    expect(without.trips?.[0]).not.toHaveProperty('routeGeometry');
+    const withClosed = await useCases.list({
+      ...request('2026-12-16', true),
+      includeClosedMap: true,
+    });
+    expect(withClosed.trips?.[0]).toHaveProperty('routeGeometry');
+    expect(withClosed.trips?.[1]).not.toHaveProperty('routeGeometry');
+    expect(withClosed.trips?.[2]).not.toHaveProperty('routeGeometry');
+    jest.useRealTimers();
+  });
+
   it('refuses the map for more than 7 days', async () => {
     const { useCases, trips } = setupList();
     await expect(useCases.list(request('2026-12-22', true))).rejects.toThrow(

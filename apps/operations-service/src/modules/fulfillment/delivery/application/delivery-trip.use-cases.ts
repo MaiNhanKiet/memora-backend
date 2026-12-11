@@ -99,6 +99,7 @@ function parseDate(value: string): Date {
 }
 
 const MANAGER_MAP_MAX_DAYS = 7;
+const CLOSED_MAP_DAYS = 30;
 
 function parseDateRange(
   request: { from: string; to: string },
@@ -588,10 +589,17 @@ export class DeliveryTripUseCases {
    * SHIP-MAP for a list of trips (shipper dashboard, and the Manager list with includeMap):
    * stop locations of open trips and their road route, cached per revision and points.
    */
-  private async withTripMap(trips: readonly DeliveryTripSummary[]) {
+  private async withTripMap(
+    trips: readonly DeliveryTripSummary[],
+    closedSince?: string,
+  ) {
     const store = this.routes.store();
     const open = trips.filter(
-      ({ status }) => status !== 'CLOSED' && status !== 'CANCELLED',
+      ({ status, date }) =>
+        (status !== 'CLOSED' && status !== 'CANCELLED') ||
+        (status === 'CLOSED' &&
+          closedSince !== undefined &&
+          date >= closedSince),
     );
     const points = await this.trips.findDeliveryPoints(
       open.flatMap(({ stops }) => (stops ?? []).map((s) => s.deliveryId)),
@@ -776,7 +784,13 @@ export class DeliveryTripUseCases {
     // Manager planning map (2026-12-11): routes only on request, for at most 7 days.
     parseDateRange(request, MANAGER_MAP_MAX_DAYS);
     const { trips = [] } = await this.listTrips(request);
-    const mapped = await this.withTripMap(trips);
+    // Delivered routes (2026-12-11, Kiệt): CLOSED trips of the last 30 days, Manager only.
+    const closedSince = request.includeClosedMap
+      ? new Date(Date.now() + 7 * 60 * 60_000 - CLOSED_MAP_DAYS * DAY_MS)
+          .toISOString()
+          .slice(0, 10)
+      : undefined;
+    const mapped = await this.withTripMap(trips, closedSince);
     return {
       trips: mapped.trips,
       ...(mapped.store ? { store: mapped.store } : {}),

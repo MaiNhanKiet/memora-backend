@@ -1209,6 +1209,8 @@ export interface ListDeliveryTripsRequest {
   to: string;
   /** Manager list only (at most 7 days): stop locations, road routes and the Store. */
   includeMap?: boolean;
+  /** With includeMap, Manager only: also CLOSED trips dated within the last 30 days. */
+  includeClosedMap?: boolean;
 }
 
 export interface SetDraftDeliveryTripRequest {
