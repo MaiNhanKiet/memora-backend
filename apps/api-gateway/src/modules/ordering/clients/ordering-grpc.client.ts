@@ -184,6 +184,18 @@ export class OrderingGrpcClient
     );
   }
 
+  getAdminOrderActionCounts() {
+    return this.unary((metadata) =>
+      this.orderingService.getAdminOrderActionCounts({}, metadata),
+    );
+  }
+
+  listAdminOrderEvents(orderId: string) {
+    return this.unary((metadata) =>
+      this.orderingService.listAdminOrderEvents({ orderId }, metadata),
+    );
+  }
+
   listRingItemVersions(
     request: ListRingItemVersionsRequest,
   ): Promise<ListRingItemVersionsResponse> {

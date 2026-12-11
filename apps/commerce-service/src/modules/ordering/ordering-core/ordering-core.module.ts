@@ -53,6 +53,8 @@ import {
   GetOrderPersonalizationContextUseCase,
   GetOrderTimelineUseCase,
   ListAdminOrdersUseCase,
+  GetAdminOrderActionCountsUseCase,
+  ListAdminOrderEventsUseCase,
   ListGuestIdentityOrdersUseCase,
   ListOrdersUseCase,
 } from './application/order-query.use-cases';
@@ -192,6 +194,8 @@ import { RefundPayoutsGrpcController } from './presentation/refund-payouts.grpc.
     GetOrderByIdUseCase,
     GetOrderTimelineUseCase,
     ListAdminOrdersUseCase,
+    GetAdminOrderActionCountsUseCase,
+    ListAdminOrderEventsUseCase,
     GetAdminOrderDetailsUseCase,
     GetOrderPersonalizationContextUseCase,
     GetRingItemDetailsUseCase,

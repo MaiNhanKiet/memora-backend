@@ -7,7 +7,9 @@ import {
   type StopOrderForCancellationRequest,
   type GetFullOrderHandoverForRingItemRequest,
   type GetFullOrderHandoverForRingItemResponse,
+  type ListOrderOperationsEventsRequest,
 } from '@app/contracts';
+import { ListOrderOperationsEventsUseCase } from '../application/order-operations-events';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import { StopOrderForCancellationUseCase } from '../application/stop-order-for-cancellation.use-case';
 import { GetFullOrderHandoverUseCase } from '../application/get-full-order-handover.use-case';
@@ -18,7 +20,13 @@ export class HandoverProofGrpcController implements FulfillmentServiceHandler {
   constructor(
     private readonly getFullOrderHandoverUseCase: GetFullOrderHandoverUseCase,
     private readonly cancellation: StopOrderForCancellationUseCase,
+    private readonly orderEvents: ListOrderOperationsEventsUseCase,
   ) {}
+
+  @GrpcMethod(FULFILLMENT_SERVICE_NAME, 'ListOrderOperationsEvents')
+  listOrderOperationsEvents(request: ListOrderOperationsEventsRequest) {
+    return this.orderEvents.execute(request);
+  }
 
   @GrpcMethod(FULFILLMENT_SERVICE_NAME, 'GetCancellationProductionSnapshot')
   getCancellationProductionSnapshot(

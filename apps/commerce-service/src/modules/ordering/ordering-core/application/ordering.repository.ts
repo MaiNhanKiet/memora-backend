@@ -2,7 +2,7 @@ import type {
   FulfillmentModeChange,
   OrderCancellationSummary,
 } from '@app/contracts';
-import type { RingItemSummary } from '@app/contracts';
+import type { AdminOrderEvent, RingItemSummary } from '@app/contracts';
 import type { RingItemVersionGemstoneContent } from './ring-item-version-revision';
 import type { FinalQuoteMaintenancePlan } from '../domain/final-quote-maintenance-plan';
 
@@ -139,6 +139,10 @@ export interface OrderingListItemRecord {
   readonly currentQuote?: OrderingQuoteSummaryRecord;
   readonly createdAt: Date;
   readonly updatedAt: Date;
+  /** order-list-actions (admin list only). */
+  readonly attentionReason?: string;
+  readonly cancellationOpen?: boolean;
+  readonly paidAmount?: number;
 }
 
 export interface OrderingRingItemCurrentVersionRecord {
@@ -406,12 +410,20 @@ export interface OrderingRepository {
     search?: string;
     dateFrom?: string;
     dateTo?: string;
+    needsAction?: string;
+    attention?: string;
+    cancellationRequested?: boolean;
+    sort?: string;
   }): Promise<{
     items: OrderingListItemRecord[];
     total: number;
     page: number;
     limit: number;
   }>;
+  /** order-list-actions: size of each Manager work queue (same conditions as needsAction). */
+  countAdminOrderActions(): Promise<Record<string, number>>;
+  /** order-list-actions: business events of one order recorded in Commerce, oldest first. */
+  listAdminOrderEvents(orderId: string): Promise<AdminOrderEvent[] | undefined>;
   findAdminOrderById(
     orderId: string,
   ): Promise<OrderingDetailRecord | undefined>;

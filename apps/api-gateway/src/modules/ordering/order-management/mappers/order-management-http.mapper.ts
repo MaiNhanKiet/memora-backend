@@ -38,6 +38,16 @@ export function toListAdminOrdersGrpcRequest(
     search: query.search,
     dateFrom: query.dateFrom,
     dateTo: query.dateTo,
+    // CALL_DELIVERY_DATE is resolved in the Gateway from Operations follow-ups.
+    ...(query.needsAction &&
+      query.needsAction !== 'CALL_DELIVERY_DATE' && {
+        needsAction: query.needsAction,
+      }),
+    ...(query.attention && { attention: query.attention }),
+    ...(query.cancellationRequested === 'true' && {
+      cancellationRequested: true,
+    }),
+    ...(query.sort && { sort: query.sort }),
   };
 }
 

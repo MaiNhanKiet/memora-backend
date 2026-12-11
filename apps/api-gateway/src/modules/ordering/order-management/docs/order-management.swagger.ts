@@ -47,6 +47,36 @@ export function ApiListAdminOrdersDocs() {
   );
 }
 
+export function ApiOrderActionCountsDocs() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'Counts of the Manager order work queues',
+      description:
+        'Requires permission ORDER_READ_OPERATIONS. Returns { DECIDE_CANCELLATION, RESOLVE_PRODUCTION, RECONCILE_PAYMENT, CREATE_FINAL_QUOTE, CALL_DELIVERY_DATE }. Each number equals the total of GET /admin/orders?needsAction=<code>.',
+    }),
+    ApiResponse({ status: 200, description: 'Counts by queue code' }),
+    unauthorized,
+    forbidden('Caller lacks the required permission'),
+  );
+}
+
+export function ApiOrderEventsDocs() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'Business events of one order (history tab)',
+      description:
+        'Requires permission ORDER_READ_OPERATIONS. { events: [{ at, type, actorRole?, actorUserId?, amount?, detail? }], operationsEventsAvailable }, oldest first. Commerce types: ORDER_CREATED, PAYMENT_SUCCEEDED, REFUND_SUCCEEDED (detail = payment stage), QUOTE_ISSUED, QUOTE_ACCEPTED, QUOTE_REJECTED (detail = quote type), CANCELLATION_REQUESTED, CANCELLATION_APPROVED, CANCELLATION_REJECTED, FULFILLMENT_MODE_CHANGED, ORDER_CANCELLED. Operations types: PRODUCTION_LOCKED, QC_PASSED, QC_FAILED, OUT_FOR_DELIVERY, DELIVERY_FAILED (detail = reason code), DELIVERED, HANDED_OVER (detail = handover type). Only real records; no free text. operationsEventsAvailable=false when Operations could not be read (Commerce events are still returned).',
+    }),
+    ApiParam({ name: 'orderId', type: String }),
+    ApiResponse({ status: 200, description: 'Events, oldest first' }),
+    unauthorized,
+    forbidden('Caller lacks the required permission'),
+    notFound('Order'),
+  );
+}
+
 export function ApiGetAdminOrderDetailsDocs() {
   return applyDecorators(
     bearer,
