@@ -170,6 +170,7 @@ export interface AnnounceDeliveryTripResponse {
 /** In-app notices to the shipper after Operations changed their trip or delivery (Q09). */
 export const SHIPPER_DELIVERY_CHANGE_TYPES = [
   'DELIVERY_RESCHEDULED',
+  'DELIVERY_TRIP_REASSIGNED',
   'DELIVERY_ASSIGNMENT_REVOKED',
 ] as const;
 export type ShipperDeliveryChangeType =

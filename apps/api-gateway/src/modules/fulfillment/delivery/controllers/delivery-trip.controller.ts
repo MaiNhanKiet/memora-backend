@@ -107,6 +107,7 @@ export class DeliveryTripController {
     const actionPermissions = {
       CLOSE: PERMISSIONS.DELIVERY_DISPATCH,
       CANCEL: PERMISSIONS.DELIVERY_REASSIGN,
+      REASSIGN_SHIPPER: PERMISSIONS.DELIVERY_REASSIGN,
       PUBLISH: PERMISSIONS.DELIVERY_ASSIGN,
       SET_MANIFEST: PERMISSIONS.DELIVERY_ASSIGN,
       SEND_DELIVERY_WINDOW: PERMISSIONS.DELIVERY_ASSIGN,
@@ -133,6 +134,23 @@ export class DeliveryTripController {
         throw new BadRequestException('Close uses the current manifest');
       return this.client.closeTrip(command);
     }
+    if (body.action === 'REASSIGN_SHIPPER') {
+      if (
+        !body.shipperId ||
+        body.stops !== undefined ||
+        body.automatic !== undefined
+      )
+        throw new BadRequestException(
+          'REASSIGN_SHIPPER needs shipperId and keeps the current manifest',
+        );
+      return this.client.reassignTripShipper({
+        ...command,
+        shipperId: body.shipperId,
+        reason: body.reason,
+      });
+    }
+    if (body.shipperId !== undefined)
+      throw new BadRequestException('shipperId is only for REASSIGN_SHIPPER');
     if (body.action === 'CANCEL') {
       if (body.stops !== undefined)
         throw new BadRequestException('Cancel uses the current manifest');
