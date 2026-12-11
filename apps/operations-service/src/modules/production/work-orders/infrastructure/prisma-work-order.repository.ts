@@ -155,7 +155,7 @@ export function workTypeOf(row: {
 }
 
 /** NONE | FINGERPRINT | SOUNDWAVE as locked in the Production Package (never the live catalog). */
-function lockedPackageType(pkg: {
+export function lockedPackageType(pkg: {
   laser_svg_asset_key: string | null;
   placement_snapshot_json: Prisma.JsonValue;
 }) {
@@ -1854,35 +1854,10 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
   }
 
   /** Approved service code of each claim Work Order, keyed by its attempt (= decision event). */
-  private async claimServiceCodes(
+  private claimServiceCodes(
     rows: { claim_id: string | null; production_attempt_id: string }[],
   ) {
-    const claims = new Map(
-      rows.flatMap((row) =>
-        row.claim_id
-          ? [[row.production_attempt_id, row.claim_id] as const]
-          : [],
-      ),
-    );
-    if (!claims.size) return new Map<string, string>();
-    const events = await this.prisma.claim_events.findMany({
-      where: { id: { in: [...claims.keys()] } },
-      select: { id: true, claim_id: true, metadata_json: true },
-    });
-    return new Map(
-      events.flatMap((event) => {
-        const data = event.metadata_json;
-        const code =
-          data && typeof data === 'object' && !Array.isArray(data)
-            ? data.serviceCode
-            : undefined;
-        return claims.get(event.id) === event.claim_id &&
-          typeof code === 'string' &&
-          code
-          ? [[event.id, code] as const]
-          : [];
-      }),
-    );
+    return claimServiceCodesOf(this.prisma, rows);
   }
 
   private assignedFacts(
@@ -2864,4 +2839,38 @@ function claimQcSizesOf(
         ...(before !== undefined && { measuredSizeBefore: before }),
         ...(after !== undefined && { measuredSizeAfter: after }),
       };
+}
+
+/**
+ * Service code of each claim attempt (keyed by production attempt id = the claim decision event
+ * id), read from that decision event. Shared by the assigned list/detail and J-BE-06 history.
+ */
+export async function claimServiceCodesOf(
+  prisma: PrismaService,
+  rows: readonly { claim_id: string | null; production_attempt_id: string }[],
+): Promise<Map<string, string>> {
+  const claims = new Map(
+    rows.flatMap((row) =>
+      row.claim_id ? [[row.production_attempt_id, row.claim_id] as const] : [],
+    ),
+  );
+  if (!claims.size) return new Map<string, string>();
+  const events = await prisma.claim_events.findMany({
+    where: { id: { in: [...claims.keys()] } },
+    select: { id: true, claim_id: true, metadata_json: true },
+  });
+  return new Map(
+    events.flatMap((event) => {
+      const data = event.metadata_json;
+      const code =
+        data && typeof data === 'object' && !Array.isArray(data)
+          ? data.serviceCode
+          : undefined;
+      return claims.get(event.id) === event.claim_id &&
+        typeof code === 'string' &&
+        code
+        ? [[event.id, code] as const]
+        : [];
+    }),
+  );
 }

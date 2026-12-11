@@ -2,11 +2,9 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { failedCriteriaOf } from '../application/jeweler-work-state';
 import { isUUID } from 'class-validator';
 import type {
-  ListWorkOrderHistoryResponse,
   ProductionIncident,
-  WorkOrderHistoryDetail,
-  WorkOrderHistoryItem,
   WorkOrderHistoryLink,
+  WorkOrderHistoryQcSummary,
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
@@ -15,12 +13,17 @@ import {
   type PlannedMaterial,
 } from '../application/jeweler-work-readback';
 import type {
+  HistoryItemRecord,
   JewelerWorkReadsRepository,
+  ListHistoryRecord,
+  HistoryDetailRecord,
   WorkOrderMaterialScope,
 } from '../application/jeweler-work-reads.repository';
 import {
   ASSIGNED_WORK_SCOPE,
+  claimServiceCodesOf,
   INCIDENTS,
+  lockedPackageType,
   REMAKE_NUMBER_PREFIX,
   REWORK_NUMBER_PREFIX,
   workTypeOf,
@@ -44,6 +47,13 @@ function historySelect(jewelerId: string) {
     created_at: true,
     production_attempts: {
       select: { attempt_no: true, attempt_type: true, parent_attempt_id: true },
+    },
+    production_packages: {
+      select: {
+        ring_item_version_id: true,
+        laser_svg_asset_key: true,
+        placement_snapshot_json: true,
+      },
     },
     work_order_assignments: {
       where: {
@@ -90,6 +100,55 @@ const LINK_SELECT = {
   production_attempts: { select: { attempt_no: true, attempt_type: true } },
 } as const satisfies Prisma.work_ordersSelect;
 type LinkRow = Prisma.work_ordersGetPayload<{ select: typeof LINK_SELECT }>;
+
+const QC_SUMMARY_SELECT = {
+  id: true,
+  work_order_id: true,
+  production_attempt_id: true,
+  qc_type: true,
+  result: true,
+  disposition: true,
+  inspected_at: true,
+} as const satisfies Prisma.qc_resultsSelect;
+type QcSummaryRow = Prisma.qc_resultsGetPayload<{
+  select: typeof QC_SUMMARY_SELECT;
+}>;
+
+/**
+ * J-BE-06: the latest QC of the Work Order the jeweler may see. Round = position among the QC
+ * results of the attempt (as in the history detail); `results` may hold other attempts too.
+ */
+function qcSummaryOf(
+  row: { id: string; production_attempt_id: string },
+  results: readonly Pick<
+    QcSummaryRow,
+    | 'id'
+    | 'work_order_id'
+    | 'production_attempt_id'
+    | 'qc_type'
+    | 'result'
+    | 'disposition'
+    | 'inspected_at'
+  >[],
+  visible: (at: Date) => boolean,
+): WorkOrderHistoryQcSummary | undefined {
+  const attempt = results.filter(
+    (qc) => qc.production_attempt_id === row.production_attempt_id,
+  );
+  let summary: WorkOrderHistoryQcSummary | undefined;
+  attempt.forEach((qc, index) => {
+    if (qc.work_order_id !== row.id || !visible(qc.inspected_at)) return;
+    summary = {
+      qcResultId: qc.id,
+      round: index + 1,
+      qcType: qc.qc_type,
+      result: qc.result,
+      inspectedAt: qc.inspected_at.toISOString(),
+      ...(qc.disposition && { disposition: qc.disposition }),
+    };
+  });
+  return summary;
+}
 
 /**
  * J-03 scope: a Work Order the jeweler has an ACTIVE or ENDED assignment on, where one of those
@@ -247,7 +306,7 @@ export class PrismaJewelerWorkReadsRepository implements JewelerWorkReadsReposit
     since: Date,
     page: number,
     limit: number,
-  ): Promise<ListWorkOrderHistoryResponse> {
+  ): Promise<ListHistoryRecord> {
     const where = historyScope(jewelerId, since);
     const [rows, total] = await this.prisma.$transaction(
       [
@@ -262,19 +321,41 @@ export class PrismaJewelerWorkReadsRepository implements JewelerWorkReadsReposit
       ],
       { isolationLevel: 'RepeatableRead' },
     );
+    const facts = await this.historyFacts(rows);
     return {
-      items: rows.map((row) => this.item(row)),
+      items: rows.map((row) => this.item(row, facts)),
       page,
       limit,
       total,
     };
   }
 
+  /**
+   * J-BE-06, batched for a page: the claim service codes and the QC results of the attempts, so
+   * the list never needs one detail read per item.
+   */
+  private async historyFacts(rows: readonly HistoryRow[]) {
+    const attemptIds = [
+      ...new Set(rows.map((row) => row.production_attempt_id)),
+    ];
+    const [services, qcResults] = await Promise.all([
+      claimServiceCodesOf(this.prisma, rows),
+      attemptIds.length
+        ? this.prisma.qc_results.findMany({
+            where: { production_attempt_id: { in: attemptIds } },
+            orderBy: [{ inspected_at: 'asc' }, { id: 'asc' }],
+            select: QC_SUMMARY_SELECT,
+          })
+        : [],
+    ]);
+    return { services, qcResults };
+  }
+
   async getHistory(
     workOrderId: string,
     jewelerId: string,
     since: Date,
-  ): Promise<WorkOrderHistoryDetail> {
+  ): Promise<HistoryDetailRecord> {
     const row = await this.prisma.work_orders.findFirst({
       where: { AND: [{ id: workOrderId }, historyScope(jewelerId, since)] },
       select: historySelect(jewelerId),
@@ -288,6 +369,7 @@ export class PrismaJewelerWorkReadsRepository implements JewelerWorkReadsReposit
         select: {
           id: true,
           work_order_id: true,
+          production_attempt_id: true,
           qc_type: true,
           result: true,
           disposition: true,
@@ -330,8 +412,9 @@ export class PrismaJewelerWorkReadsRepository implements JewelerWorkReadsReposit
       ].map(({ id }) => id),
       visible,
     );
+    const services = await claimServiceCodesOf(this.prisma, [row]);
     return {
-      workOrder: this.item(row),
+      workOrder: this.item(row, { services, qcResults }),
       ...(row.production_attempts.parent_attempt_id && {
         parentAttemptId: row.production_attempts.parent_attempt_id,
       }),
@@ -363,8 +446,19 @@ export class PrismaJewelerWorkReadsRepository implements JewelerWorkReadsReposit
     };
   }
 
-  private item(row: HistoryRow): WorkOrderHistoryItem {
+  private item(
+    row: HistoryRow,
+    facts: {
+      services: ReadonlyMap<string, string>;
+      qcResults: readonly QcSummaryRow[];
+    },
+  ): HistoryItemRecord {
     const { latest, holds, visible } = visibility(row);
+    const claimServiceCode = row.claim_id
+      ? facts.services.get(row.production_attempt_id)
+      : undefined;
+    const qcSummary = qcSummaryOf(row, facts.qcResults, visible);
+    const pkg = row.production_packages;
     return {
       workOrderId: row.id,
       workOrderNo: row.work_order_no,
@@ -389,6 +483,12 @@ export class PrismaJewelerWorkReadsRepository implements JewelerWorkReadsReposit
       stepsCompletedByMe: row.work_order_steps.filter(
         (step) => step.completed_at && visible(step.completed_at),
       ).length,
+      ...(pkg && {
+        personalizationPackage: lockedPackageType(pkg),
+        ringItemVersionId: pkg.ring_item_version_id,
+      }),
+      ...(claimServiceCode && { claimServiceCode }),
+      ...(qcSummary && { qcSummary }),
     };
   }
 

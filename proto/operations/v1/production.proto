@@ -673,6 +673,27 @@ message WorkOrderHistoryItem {
   optional string status = 13;
   optional string completed_at = 14;
   int32 steps_completed_by_me = 15;
+  // J-BE-06: Commerce labels (absent when Commerce did not answer) and package facts.
+  optional string order_no = 16;
+  optional string template_name = 17;
+  optional string material_name = 18;
+  // NONE | FINGERPRINT | SOUNDWAVE from the Work Order's Production Package.
+  optional string personalization_package = 19;
+  // CLAIM work only: the approved service code of the claim attempt.
+  optional string claim_service_code = 20;
+  // Latest QC of this Work Order the jeweler may see; absent when not inspected yet or inspected
+  // after the jeweler's assignment ended.
+  optional WorkOrderHistoryQcSummary qc_summary = 21;
+}
+
+// J-BE-06: same round numbering as WorkOrderHistoryDetail.qc_rounds.
+message WorkOrderHistoryQcSummary {
+  string qc_result_id = 1;
+  int32 round = 2;
+  string qc_type = 3;
+  string result = 4;
+  string inspected_at = 5;
+  optional string disposition = 6;
 }
 
 message ListWorkOrderHistoryResponse {

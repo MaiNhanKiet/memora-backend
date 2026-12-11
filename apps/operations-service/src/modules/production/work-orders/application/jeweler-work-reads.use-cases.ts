@@ -5,13 +5,23 @@ import type {
   ListWorkOrderHistoryResponse,
   VerifiedActor,
   WorkOrderHistoryDetail,
+  WorkOrderHistoryItem,
   WorkOrderMaterials,
 } from '@app/contracts';
 import {
+  ORDER_MILESTONES,
+  type OrderMilestones,
+} from '../../../shared/order-milestones/order-milestones.port';
+import {
   JEWELER_WORK_READS,
   WORK_ORDER_HISTORY_DAYS,
+  type HistoryItemRecord,
   type JewelerWorkReadsRepository,
 } from './jeweler-work-reads.repository';
+import {
+  orderLabels,
+  productionContextsOf,
+} from './work-order-planning.use-cases';
 import { mergeMaterialLines } from './jeweler-work-readback';
 import {
   PRODUCTION_MATERIALS,
@@ -28,6 +38,7 @@ export class JewelerWorkReadsUseCases {
     private readonly reads: JewelerWorkReadsRepository,
     @Inject(PRODUCTION_MATERIALS)
     private readonly materials: ProductionMaterials,
+    @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
   ) {}
 
   /**
@@ -56,8 +67,11 @@ export class JewelerWorkReadsUseCases {
     };
   }
 
-  /** J-03: the jeweler's Work Orders of the last 90 days, newest first. */
-  history(
+  /**
+   * J-03: the jeweler's Work Orders of the last 90 days, newest first. J-BE-06: each item also
+   * carries the Commerce labels (one context read per distinct order of the page, best effort).
+   */
+  async history(
     { page, limit }: Pick<ListWorkOrderHistoryRequest, 'page' | 'limit'>,
     jewelerId: string,
     now = new Date(),
@@ -71,18 +85,50 @@ export class JewelerWorkReadsUseCases {
     ) {
       throw new BadRequestException('Invalid Work Order history page');
     }
-    return this.reads.listHistory(jewelerId, historySince(now), page, limit);
+    const result = await this.reads.listHistory(
+      jewelerId,
+      historySince(now),
+      page,
+      limit,
+    );
+    return { ...result, items: await this.labelled(result.items) };
   }
 
   /** J-03: one Work Order of the history, with only what the jeweler did. */
-  historyDetail(
+  async historyDetail(
     workOrderId: string,
     jewelerId: string,
     now = new Date(),
   ): Promise<WorkOrderHistoryDetail> {
     if (!isUUID(workOrderId))
       throw new BadRequestException('Invalid Work Order id');
-    return this.reads.getHistory(workOrderId, jewelerId, historySince(now));
+    const detail = await this.reads.getHistory(
+      workOrderId,
+      jewelerId,
+      historySince(now),
+    );
+    const [workOrder] = await this.labelled([detail.workOrder]);
+    return { ...detail, workOrder };
+  }
+
+  /** J-BE-06: order number and catalog names of the package's ring version; internal id dropped. */
+  private async labelled(
+    items: readonly HistoryItemRecord[],
+  ): Promise<WorkOrderHistoryItem[]> {
+    const contexts = await productionContextsOf(
+      this.orders,
+      items.map((item) => item.orderId),
+    );
+    const labels = orderLabels(contexts);
+    return items.map(({ ringItemVersionId, ...item }) => ({
+      ...item,
+      ...(ringItemVersionId &&
+        labels({
+          orderId: item.orderId,
+          ringItemId: item.ringItemId,
+          ringItemVersionId,
+        })),
+    }));
   }
 }
 

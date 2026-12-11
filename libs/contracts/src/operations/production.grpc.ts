@@ -494,6 +494,29 @@ export interface WorkOrderHistoryItem {
   status?: string;
   completedAt?: string;
   stepsCompletedByMe: number;
+  /** J-BE-06: labels from the Commerce production context; absent when Commerce did not answer. */
+  orderNo?: string;
+  templateName?: string;
+  materialName?: string;
+  /** J-BE-06: NONE | FINGERPRINT | SOUNDWAVE from the Work Order's Production Package. */
+  personalizationPackage?: string;
+  /** J-BE-06, CLAIM work only: the approved service code of the claim attempt. */
+  claimServiceCode?: string;
+  /**
+   * J-BE-06: the latest QC of this Work Order the jeweler may see. Absent when it has not been
+   * inspected yet or was inspected after the jeweler's assignment ended.
+   */
+  qcSummary?: WorkOrderHistoryQcSummary;
+}
+
+/** J-BE-06: same round numbering as the history detail qcRounds. */
+export interface WorkOrderHistoryQcSummary {
+  qcResultId: string;
+  round: number;
+  qcType: string;
+  result: string;
+  inspectedAt: string;
+  disposition?: string;
 }
 
 export interface ListWorkOrderHistoryResponse {

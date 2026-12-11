@@ -644,25 +644,32 @@ export class WorkOrderPlanningUseCases {
     });
   }
 
-  /** Commerce production contexts by order; an order Commerce does not answer is left out. */
-  private async productionContexts(
+  private productionContexts(
     orderIds: string[],
   ): Promise<Map<string, GetOrderProductionContextResponse>> {
-    return new Map(
-      (
-        await Promise.allSettled(
-          [...new Set(orderIds)].map(async (orderId) => ({
-            orderId,
-            context: await this.orders.getProductionContext(orderId),
-          })),
-        )
-      ).flatMap((result) =>
-        result.status === 'fulfilled'
-          ? [[result.value.orderId, result.value.context] as const]
-          : [],
-      ),
-    );
+    return productionContextsOf(this.orders, orderIds);
   }
+}
+
+/** Commerce production contexts by order; an order Commerce does not answer is left out. */
+export async function productionContextsOf(
+  orders: Pick<OrderMilestones, 'getProductionContext'>,
+  orderIds: readonly string[],
+): Promise<Map<string, GetOrderProductionContextResponse>> {
+  return new Map(
+    (
+      await Promise.allSettled(
+        [...new Set(orderIds)].map(async (orderId) => ({
+          orderId,
+          context: await orders.getProductionContext(orderId),
+        })),
+      )
+    ).flatMap((result) =>
+      result.status === 'fulfilled'
+        ? [[result.value.orderId, result.value.context] as const]
+        : [],
+    ),
+  );
 }
 
 /**
@@ -671,7 +678,9 @@ export class WorkOrderPlanningUseCases {
  * Commerce failure, or a ring whose version differs from the Work Order package, only
  * drops these optional fields.
  */
-function orderLabels(contexts: Map<string, GetOrderProductionContextResponse>) {
+export function orderLabels(
+  contexts: Map<string, GetOrderProductionContextResponse>,
+) {
   return (work: {
     orderId: string;
     ringItemId: string;

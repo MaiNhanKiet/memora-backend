@@ -240,12 +240,15 @@ describe('JewelerWorkReadsUseCases', () => {
       getHistory: jest.fn(),
     };
     const materials = { listAttemptMaterials: jest.fn() };
+    const orders = { getProductionContext: jest.fn() };
     return {
       reads,
       materials,
+      orders,
       useCases: new JewelerWorkReadsUseCases(
         reads,
         materials as unknown as ProductionMaterials,
+        orders as unknown as OrderMilestones,
       ),
     };
   }
@@ -333,11 +336,83 @@ describe('JewelerWorkReadsUseCases', () => {
       10,
     );
     expect(historySince(now).toISOString()).toBe('2026-09-11T00:00:00.000Z');
-    expect(() => useCases.history({ page: 0, limit: 10 }, JEWELER)).toThrow(
-      'Invalid Work Order history page',
-    );
-    expect(() => useCases.historyDetail('nope', JEWELER)).toThrow(
+    await expect(
+      useCases.history({ page: 0, limit: 10 }, JEWELER),
+    ).rejects.toThrow('Invalid Work Order history page');
+    await expect(useCases.historyDetail('nope', JEWELER)).rejects.toThrow(
       'Invalid Work Order id',
     );
+  });
+
+  it('J-BE-06: labels items from one Commerce read per order and drops the version id', async () => {
+    const { useCases, reads, orders } = setup();
+    const [orderId, ringItemId, version] = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ];
+    const item = {
+      workOrderId: randomUUID(),
+      orderId,
+      ringItemId,
+      ringItemVersionId: version,
+      personalizationPackage: 'SOUNDWAVE',
+      qcSummary: {
+        qcResultId: 'q1',
+        round: 1,
+        qcType: 'FINAL',
+        result: 'PASS',
+        inspectedAt: 't',
+      },
+    };
+    reads.listHistory.mockResolvedValue({
+      items: [item, { ...item, workOrderId: randomUUID() }],
+      page: 1,
+      limit: 20,
+      total: 2,
+    });
+    orders.getProductionContext.mockResolvedValue({
+      orderNumber: 'ORD-1',
+      items: [
+        {
+          ringItemId,
+          ringItemVersionId: version,
+          templateName: 'Memora Bar Ring',
+          materialName: 'Yellow Gold 18K',
+        },
+      ],
+    });
+    const result = await useCases.history({ page: 1, limit: 20 }, JEWELER);
+    expect(orders.getProductionContext).toHaveBeenCalledTimes(1);
+    expect(result.items[0]).toMatchObject({
+      orderNo: 'ORD-1',
+      templateName: 'Memora Bar Ring',
+      materialName: 'Yellow Gold 18K',
+      personalizationPackage: 'SOUNDWAVE',
+      qcSummary: { round: 1, result: 'PASS' },
+    });
+    expect(result.items[0]).not.toHaveProperty('ringItemVersionId');
+  });
+
+  it('J-BE-06: keeps the items when Commerce does not answer', async () => {
+    const { useCases, reads, orders } = setup();
+    reads.listHistory.mockResolvedValue({
+      items: [
+        {
+          workOrderId: 'w',
+          orderId: 'o',
+          ringItemId: 'r',
+          ringItemVersionId: 'v',
+        },
+      ],
+      page: 1,
+      limit: 20,
+      total: 1,
+    });
+    orders.getProductionContext.mockRejectedValue(new Error('down'));
+    const result = await useCases.history({ page: 1, limit: 20 }, JEWELER);
+    expect(result.items).toEqual([
+      { workOrderId: 'w', orderId: 'o', ringItemId: 'r' },
+    ]);
   });
 });

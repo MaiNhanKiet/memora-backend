@@ -2,6 +2,7 @@ import type {
   ListWorkOrderHistoryResponse,
   ProductionIncident,
   WorkOrderHistoryDetail,
+  WorkOrderHistoryItem,
 } from '@app/contracts';
 import type { PlannedMaterial } from './jeweler-work-readback';
 
@@ -22,6 +23,17 @@ export interface WorkOrderMaterialScope {
   readonly shortageReports: ProductionIncident[];
 }
 
+/** J-BE-06: a history item plus the package's ring version, used only to match Commerce labels. */
+export type HistoryItemRecord = WorkOrderHistoryItem & {
+  readonly ringItemVersionId?: string;
+};
+export type ListHistoryRecord = Omit<ListWorkOrderHistoryResponse, 'items'> & {
+  items: HistoryItemRecord[];
+};
+export type HistoryDetailRecord = Omit<WorkOrderHistoryDetail, 'workOrder'> & {
+  workOrder: HistoryItemRecord;
+};
+
 /** Plan C read models of the jeweler app. Every read is scoped to the jeweler's own assignments. */
 export interface JewelerWorkReadsRepository {
   /** Same scope as the assigned detail (ACTIVE assignment); anything else is 404. */
@@ -35,11 +47,11 @@ export interface JewelerWorkReadsRepository {
     since: Date,
     page: number,
     limit: number,
-  ): Promise<ListWorkOrderHistoryResponse>;
+  ): Promise<ListHistoryRecord>;
   /** One Work Order of `listHistory`; anything else is 404. */
   getHistory(
     workOrderId: string,
     jewelerId: string,
     since: Date,
-  ): Promise<WorkOrderHistoryDetail>;
+  ): Promise<HistoryDetailRecord>;
 }

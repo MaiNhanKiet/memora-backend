@@ -1158,6 +1158,65 @@ export class WorkOrderHistoryItemDto {
 
   @ApiProperty()
   stepsCompletedByMe!: number;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-06: Commerce order number; absent when Commerce did not answer',
+  })
+  orderNo?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "J-BE-06: catalog template name of the Work Order's ring version; absent when Commerce did not answer",
+  })
+  templateName?: string;
+
+  @ApiPropertyOptional({ description: 'J-BE-06: catalog material name' })
+  materialName?: string;
+
+  @ApiPropertyOptional({
+    enum: ['NONE', 'FINGERPRINT', 'SOUNDWAVE'],
+    description: "J-BE-06: from the Work Order's Production Package",
+  })
+  personalizationPackage?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-06, CLAIM work only: the approved service code of the claim attempt',
+  })
+  claimServiceCode?: string;
+
+  @ApiPropertyOptional({
+    type: () => WorkOrderHistoryQcSummaryDto,
+    description:
+      'J-BE-06: the latest QC of this Work Order the jeweler may see (same round numbering as the history detail). Absent when it has not been inspected yet, or was inspected after the jeweler assignment ended.',
+  })
+  qcSummary?: WorkOrderHistoryQcSummaryDto;
+}
+
+export class WorkOrderHistoryQcSummaryDto {
+  @ApiProperty({ format: 'uuid' })
+  qcResultId!: string;
+
+  @ApiProperty({
+    description: '1-based round among the QC results of the attempt',
+  })
+  round!: number;
+
+  @ApiProperty({ example: 'FINAL' })
+  qcType!: string;
+
+  @ApiProperty({ enum: ['PASS', 'FAIL'] })
+  result!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  inspectedAt!: string;
+
+  @ApiPropertyOptional({
+    enum: ['REWORK', 'REMAKE', 'SCRAP'],
+    description: "The Manager's decision on a FAIL; absent while it waits",
+  })
+  disposition?: string;
 }
 
 export class WorkOrderHistoryListDto {
