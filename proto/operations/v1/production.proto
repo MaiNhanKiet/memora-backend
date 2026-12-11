@@ -525,7 +525,8 @@ message ProductionWorkOrder {
 message ProductionCorrectiveContext {
   // REWORK | REMAKE
   string kind = 1;
-  string source_qc_result_id = 2;
+  // J-BE-10: set only when source_type is QC (was always set before; wire-compatible).
+  optional string source_qc_result_id = 2;
   optional string source_result = 3;
   optional string source_inspected_at = 4;
   optional string source_notes = 5;
@@ -537,6 +538,12 @@ message ProductionCorrectiveContext {
   optional string evidence_note = 8;
   // REWORK only: the step to redo.
   optional string rework_step_name = 9;
+  // J-BE-10: QC | HANDOVER_INCIDENT | UNKNOWN.
+  string source_type = 10;
+  // HANDOVER_INCIDENT only: the production incident, what was reported and when.
+  optional string source_incident_id = 11;
+  optional string source_incident_reason = 12;
+  optional string source_incident_occurred_at = 13;
 }
 
 // J-05a: the QC round the Work Order completion submitted. Present once the Work Order is COMPLETED.

@@ -1,5 +1,6 @@
 import {
   activeHandoverRecovery,
+  HANDOVER_DAMAGE_EXCEPTION,
   readHandoverRecoveryPayload,
 } from '../../../fulfillment/handover/infrastructure/handover-recovery-events';
 import type { ClaimExecutionContext } from '@app/contracts';
@@ -1712,8 +1713,11 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
   }
 
   /**
-   * J-BE-02: why a REWORK or REMAKE Work Order exists: the failed QC it answers (notes and failed
-   * criteria only) and the Manager's instruction. SCRAP never reaches here (no follow-up).
+   * J-BE-02 / J-BE-10: why a REWORK or REMAKE Work Order exists and the Manager's instruction.
+   * The number suffix is the QC result it answers (sourceType QC; a post-SCRAP REMAKE uses the
+   * scrap exception, whose id is the QC result id) or, for a REWORK decided on a handover
+   * recovery, the HANDOVER_DAMAGE_EXCEPTION incident (sourceType HANDOVER_INCIDENT, after a QC
+   * PASS: never shown as a QC FAIL). Neither found: sourceType UNKNOWN without ids.
    */
   private async correctiveContext(
     work: WorkRow,
@@ -1724,12 +1728,12 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         ? 'REMAKE'
         : undefined;
     if (!kind) return undefined;
-    const sourceQcResultId = work.work_order_no.slice(
+    const sourceId = work.work_order_no.slice(
       (kind === 'REWORK' ? REWORK_NUMBER_PREFIX : REMAKE_NUMBER_PREFIX).length,
     );
-    if (!isUUID(sourceQcResultId)) return undefined;
+    if (!isUUID(sourceId)) return undefined;
     const source = await this.prisma.qc_results.findUnique({
-      where: { id: sourceQcResultId },
+      where: { id: sourceId },
       select: {
         result: true,
         inspected_at: true,
@@ -1737,17 +1741,32 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         checklist_json: true,
       },
     });
+    const incident = source
+      ? null
+      : await this.prisma.production_exceptions.findFirst({
+          where: { id: sourceId, exception_type: HANDOVER_DAMAGE_EXCEPTION },
+          select: { id: true, reason: true, created_at: true },
+        });
     const failed = source ? failedCriteriaOf(source.checklist_json) : [];
-    const context: ProductionCorrectiveContext = {
-      kind,
-      sourceQcResultId,
-      ...(source && {
-        sourceResult: source.result,
-        sourceInspectedAt: source.inspected_at.toISOString(),
-        ...(source.notes && { sourceNotes: source.notes }),
-        ...(failed.length && { sourceFailedCriteria: failed }),
-      }),
-    };
+    const context: ProductionCorrectiveContext = source
+      ? {
+          kind,
+          sourceType: 'QC',
+          sourceQcResultId: sourceId,
+          sourceResult: source.result,
+          sourceInspectedAt: source.inspected_at.toISOString(),
+          ...(source.notes && { sourceNotes: source.notes }),
+          ...(failed.length && { sourceFailedCriteria: failed }),
+        }
+      : incident
+        ? {
+            kind,
+            sourceType: 'HANDOVER_INCIDENT',
+            sourceIncidentId: incident.id,
+            ...(incident.reason && { sourceIncidentReason: incident.reason }),
+            sourceIncidentOccurredAt: incident.created_at.toISOString(),
+          }
+        : { kind, sourceType: 'UNKNOWN' };
     if (kind === 'REMAKE') {
       const reason = work.production_attempts.reason;
       return reason ? { ...context, reason } : context;

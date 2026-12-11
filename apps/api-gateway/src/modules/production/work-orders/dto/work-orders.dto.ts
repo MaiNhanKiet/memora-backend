@@ -15,6 +15,7 @@ import {
 } from 'class-validator';
 import {
   CLAIM_WORK_BLOCKERS,
+  CORRECTIVE_SOURCE_TYPES,
   ORIGINAL_PACKAGE_SOURCES,
   JEWELER_WORK_STATES,
   JEWELER_WORK_END_REASONS,
@@ -615,21 +616,61 @@ export class ProductionCorrectiveContextDto {
   kind!: string;
 
   @ApiProperty({
-    format: 'uuid',
-    description: 'The failed QC this Work Order answers',
+    enum: CORRECTIVE_SOURCE_TYPES,
+    description:
+      'J-BE-10: QC = this Work Order answers a QC result (a FAIL, or the QC behind a post-SCRAP REMAKE). HANDOVER_INCIDENT = a REWORK the Manager decided on a handover recovery after a QC PASS (never a QC FAIL). UNKNOWN = the source could not be resolved; no source ids are returned.',
   })
-  sourceQcResultId!: string;
+  sourceType!: string;
 
-  @ApiPropertyOptional({ enum: ['PASS', 'FAIL'] })
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'sourceType QC only: the QC result this Work Order answers. J-BE-10: absent for HANDOVER_INCIDENT and UNKNOWN (it was always set before).',
+  })
+  sourceQcResultId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'sourceType HANDOVER_INCIDENT only: the production incident id',
+  })
+  sourceIncidentId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'sourceType HANDOVER_INCIDENT only: what the Store reported about the damaged package',
+  })
+  sourceIncidentReason?: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'sourceType HANDOVER_INCIDENT only: when the incident was recorded',
+  })
+  sourceIncidentOccurredAt?: string;
+
+  @ApiPropertyOptional({
+    enum: ['PASS', 'FAIL'],
+    description: 'sourceType QC only',
+  })
   sourceResult?: string;
 
-  @ApiPropertyOptional({ format: 'date-time' })
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description: 'sourceType QC only',
+  })
   sourceInspectedAt?: string;
 
-  @ApiPropertyOptional({ description: "The QC reviewer's notes" })
+  @ApiPropertyOptional({
+    description: "sourceType QC only: the QC reviewer's notes",
+  })
   sourceNotes?: string;
 
-  @ApiPropertyOptional({ enum: QC_CHECKLIST_CRITERIA, isArray: true })
+  @ApiPropertyOptional({
+    enum: QC_CHECKLIST_CRITERIA,
+    isArray: true,
+    description: 'sourceType QC only',
+  })
   sourceFailedCriteria?: string[];
 
   @ApiPropertyOptional({

@@ -339,10 +339,29 @@ export const QC_CHECKLIST_CRITERIA = [
   'engraving',
 ] as const;
 
-/** J-BE-02: the failed QC and the Manager's instruction behind a REWORK or REMAKE Work Order. */
+/**
+ * J-BE-10: what a REWORK or REMAKE Work Order answers. QC: a QC result (FAIL, or the QC behind a
+ * post-SCRAP REMAKE). HANDOVER_INCIDENT: a HANDOVER_DAMAGE_EXCEPTION decided on a handover
+ * recovery after a QC PASS. UNKNOWN: the source could not be resolved (no ids are returned).
+ */
+export const CORRECTIVE_SOURCE_TYPES = [
+  'QC',
+  'HANDOVER_INCIDENT',
+  'UNKNOWN',
+] as const;
+export type CorrectiveSourceType = (typeof CORRECTIVE_SOURCE_TYPES)[number];
+
+/** J-BE-02 / J-BE-10: the source and the Manager's instruction behind a REWORK or REMAKE Work Order. */
 export interface ProductionCorrectiveContext {
   kind: 'REWORK' | 'REMAKE';
-  sourceQcResultId: string;
+  sourceType: CorrectiveSourceType;
+  /** sourceType QC only. */
+  sourceQcResultId?: string;
+  /** sourceType HANDOVER_INCIDENT only: the production incident id and what was reported. */
+  sourceIncidentId?: string;
+  sourceIncidentReason?: string;
+  sourceIncidentOccurredAt?: string;
+  /** sourceType QC only: the source QC round. */
   sourceResult?: string;
   sourceInspectedAt?: string;
   sourceNotes?: string;
