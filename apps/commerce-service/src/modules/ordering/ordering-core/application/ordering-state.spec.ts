@@ -109,7 +109,8 @@ describe('ordering-state', () => {
           },
         ]),
       ).toThrow(ConflictException);
-      expect(() =>
+      // final-quote-two-step: a Manager-approved design no longer waits for the customer's Confirm.
+      expect(
         resolveFinalQuoteVersions('DESIGN_IN_PROGRESS', 'prepare', [
           ready,
           {
@@ -117,7 +118,7 @@ describe('ordering-state', () => {
             version: { ...fingerprint.version, customerConfirmedAt: null },
           },
         ]),
-      ).toThrow(ConflictException);
+      ).toEqual({ 'ring-1': 'version-1', 'ring-2': 'version-2' });
       expect(() =>
         resolveFinalQuoteVersions('AWAITING_P1', 'prepare', [
           ready,
@@ -261,6 +262,22 @@ describe('ordering-state', () => {
         amountDue: 0,
         canPay: false,
       });
+    });
+
+    it('final-quote-pay-to-confirm: an FP/SW Final Quote is payable as P2 once ISSUED', () => {
+      const issued = { ...order, currentQuote: { ...quote, status: 'ISSUED' } };
+      expect(resolveOrderNextPayment(issued, [deposit])).toMatchObject({
+        stage: 'MILESTONE_P2',
+        amountDue: 3500000,
+        canPay: true,
+      });
+      // Before publication (or for an order still waiting for a confirmation) nothing is due.
+      expect(
+        resolveOrderNextPayment(
+          { ...issued, status: 'AWAITING_FINAL_CONFIRMATION' },
+          [deposit],
+        ),
+      ).toBeUndefined();
     });
 
     it('pricing rules Q3: the delivery fee is never in P1; P2 carries it', () => {

@@ -219,7 +219,7 @@ export function ApiPublishFinalQuoteDocs() {
     ApiOperation({
       summary: '[ORDER-013 Part A] Publish Final Quote to Customer (Staff)',
       description:
-        'Validates the draft totals and saved maintenance plan terms, then issues the quote and sets the order to AWAITING_FINAL_CONFIRMATION.',
+        'Validates the draft totals and saved maintenance plan terms, then issues the quote. final-quote-pay-to-confirm (2026-12-11): an order with fingerprint or soundwave rings goes straight to AWAITING_P2 (the customer pays P2 against the ISSUED quote; the paid P2 records the Final Confirmation and starts the Production Lock; the customer may still reject the quote until a P2 payment starts). An All-NONE order goes to AWAITING_FINAL_CONFIRMATION for the customer to confirm.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiParam({ name: 'quoteId', description: 'Quote UUID', type: String }),
