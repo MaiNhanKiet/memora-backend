@@ -4,6 +4,8 @@ import type {
   OwnDeliveryAppointment,
   OwnDeliveryArea,
   OwnDeliveryCustody,
+  OwnDeliveryCustodyEvent,
+  OwnDeliveryCustodyEventType,
   OwnDeliveryHistoryTrip,
   OwnDeliveryReturnReceipt,
   ShipperEligibility,
@@ -34,6 +36,13 @@ const DELIVERY_COMMANDS = {
   'delivery-failed': 'REPORT_FAILED',
 } as const satisfies Record<string, OwnDeliveryAppliedAction | undefined>;
 const TRIP_COMMAND = 'delivery-trip-action';
+/** D-GAP-04: custody events the shipper may see on the delivery's current trip. */
+const LOGGED_CUSTODY_EVENTS: readonly string[] = [
+  'STORE_RELEASE',
+  'STAFF_RECEIVE',
+  'DISPATCH_EXCEPTION',
+  'STORE_RETURN_RECEIVE',
+] satisfies readonly OwnDeliveryCustodyEventType[];
 const SHIPPER_CUSTODY_ACTIONS: readonly string[] = [
   'STAFF_RECEIVE',
   'REPORT_DISPATCH_EXCEPTION',
@@ -215,6 +224,8 @@ export async function readShipperDelivery(
         select: {
           trip_id: true,
           stop_sequence: true,
+          package_code: true,
+          seal_code: true,
           trip: { select: { shipper_user_id: true, status: true } },
         },
         take: 1,
@@ -259,6 +270,8 @@ export async function readShipperDelivery(
   let scan: (typeof events)[number] | undefined;
   let report: (typeof events)[number] | undefined;
   let returnReceipt: (typeof events)[number] | undefined;
+  let release: (typeof events)[number] | undefined;
+  const logged: (typeof events)[number][] = [];
   let failureNote: string | undefined;
   for (const event of events) {
     const payload = jsonObject(event.payload_json);
@@ -275,6 +288,16 @@ export async function readShipperDelivery(
       payload?.tripId === stop.trip_id
     )
       returnReceipt = event;
+    // D-GAP-04: every custody event of this attempt on its current trip, whoever recorded it.
+    if (
+      prefix === 'delivery-custody' &&
+      stop &&
+      payload?.tripId === stop.trip_id &&
+      LOGGED_CUSTODY_EVENTS.includes(event.event_type)
+    ) {
+      logged.push(event);
+      if (event.event_type === 'STORE_RELEASE') release = event;
+    }
     if (payload?.actorId !== shipperId) continue;
     let action: string | undefined;
     if (prefix === 'delivery-custody') {
@@ -355,7 +378,13 @@ export async function readShipperDelivery(
       piiHidden,
       ...(pickup ? { pickupEligibility: pickup } : {}),
     },
-    custody: toCustody(scan, report),
+    custody: toCustody(
+      scan,
+      report,
+      release,
+      stop && { packageCode: stop.package_code, sealCode: stop.seal_code },
+      logged,
+    ),
     handoverSession: session && {
       sessionId: session.id,
       status:
@@ -481,20 +510,88 @@ async function isPaymentGatePaid(
   );
 }
 
+type CustodyEventRow = {
+  id: string;
+  event_type: string;
+  payload_json: Prisma.JsonValue;
+  created_at: Date;
+  processed_at: Date | null;
+};
+
+/** D-GAP-04: an unprocessed DISPATCH_EXCEPTION is still open (the same rule the writes use). */
+function exceptionState(event: CustodyEventRow) {
+  return event.processed_at
+    ? {
+        status: 'RESOLVED' as const,
+        resolvedAt: event.processed_at.toISOString(),
+      }
+    : { status: 'OPEN' as const };
+}
+
+function toCustodyEvent(event: CustodyEventRow): OwnDeliveryCustodyEvent {
+  const payload = jsonObject(event.payload_json);
+  const type = event.event_type as OwnDeliveryCustodyEventType;
+  const issueCode = text(payload?.issueCode);
+  const condition = text(payload?.condition);
+  return {
+    type,
+    at: event.created_at.toISOString(),
+    ...(issueCode && { issueCode }),
+    ...(condition && { condition }),
+    ...(type === 'DISPATCH_EXCEPTION' && exceptionState(event)),
+  };
+}
+
+/**
+ * Legacy fields (scannedAt, packageCode, sealCode, condition) come from the scan, else from the
+ * report, and stay empty until the shipper observed the package. D-GAP-04 adds the manifest codes
+ * (`expected`), the scan (`received`), the report (`reported`) and the event log separately, so a
+ * reported code is never mistaken for the code received.
+ */
 function toCustody(
-  scan: { payload_json: Prisma.JsonValue; created_at: Date } | undefined,
-  report: { id: string; payload_json: Prisma.JsonValue } | undefined,
+  scan: CustodyEventRow | undefined,
+  report: CustodyEventRow | undefined,
+  release: CustodyEventRow | undefined,
+  expected: { packageCode: string; sealCode: string } | undefined,
+  logged: readonly CustodyEventRow[],
 ): OwnDeliveryCustody | undefined {
+  if (!scan && !report && !release && !logged.length) return undefined;
   const source = jsonObject((scan ?? report)?.payload_json);
-  if (!source) return undefined;
+  const scanned = jsonObject(scan?.payload_json);
   const reported = jsonObject(report?.payload_json);
+  const issueCode = text(reported?.issueCode);
+  const missing = issueCode === 'MISSING_PACKAGE';
   return {
     scannedAt: scan?.created_at.toISOString(),
-    packageCode: text(source.packageCode) ?? '',
-    sealCode: text(source.sealCode) ?? '',
-    condition: text(source.condition) ?? '',
+    packageCode: text(source?.packageCode) ?? '',
+    sealCode: text(source?.sealCode) ?? '',
+    condition: text(source?.condition) ?? '',
     exceptionId: report?.id,
     recoveryId: text(reported?.recoveryId),
+    releasedAt: release?.created_at.toISOString(),
+    ...(expected && { expected }),
+    ...(scan && {
+      received: {
+        packageCode: text(scanned?.packageCode) ?? '',
+        sealCode: text(scanned?.sealCode) ?? '',
+        condition: text(scanned?.condition) ?? '',
+        at: scan.created_at.toISOString(),
+      },
+    }),
+    ...(report && {
+      reported: {
+        exceptionId: report.id,
+        ...(issueCode && { issueCode }),
+        ...(!missing && {
+          packageCode: text(reported?.packageCode),
+          sealCode: text(reported?.sealCode),
+        }),
+        condition: text(reported?.condition) ?? '',
+        at: report.created_at.toISOString(),
+        ...exceptionState(report),
+      },
+    }),
+    events: logged.map(toCustodyEvent),
   };
 }
 

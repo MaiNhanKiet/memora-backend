@@ -600,6 +600,7 @@ export class DeliveryTripUseCases {
         itemNo: ring.itemNo,
         ...(ring.materialName && { materialName: ring.materialName }),
         ...(ring.targetSize !== undefined && { size: ring.targetSize }),
+        ...(ring.templateName && { templateName: ring.templateName }),
       })),
       ...(change && {
         fulfillmentModeChange: {

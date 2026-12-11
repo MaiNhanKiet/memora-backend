@@ -173,6 +173,7 @@ describe('Plan C own delivery detail', () => {
     amountDue?: number;
     gate?: { processed_at: Date; payload_json: unknown } | null;
     verifiedAt?: Date;
+    events?: unknown[];
   }) {
     const row = {
       id: DELIVERY,
@@ -211,6 +212,8 @@ describe('Plan C own delivery detail', () => {
         {
           trip_id: TRIP,
           stop_sequence: 2,
+          package_code: 'PKG-1',
+          seal_code: 'SEAL-1',
           trip: { shipper_user_id: SHIPPER, status: options.tripStatus },
         },
       ],
@@ -233,6 +236,7 @@ describe('Plan C own delivery detail', () => {
         created_at: new Date('2026-12-10T12:00:00.000Z'),
         processed_at: null,
       },
+      ...(options.events ?? []),
     ];
     return {
       deliveries: { findFirst: jest.fn().mockResolvedValue(row) },
@@ -360,6 +364,105 @@ describe('Plan C own delivery detail', () => {
     });
     expect(JSON.stringify(detail)).not.toContain('Lê Lợi');
     expect(JSON.stringify(detail)).not.toContain('0900000000');
+  });
+
+  it('D-GAP-04: release, receipt and report stay separate; the log keeps this trip only', async () => {
+    const custodyEvent = (
+      id: string,
+      eventType: string,
+      at: string,
+      payload: Record<string, unknown>,
+      processedAt: string | null = at,
+    ) => ({
+      id,
+      event_type: eventType,
+      dedupe_key: `delivery-custody:${DELIVERY}:${id}`,
+      payload_json: { tripId: TRIP, ...payload },
+      created_at: new Date(at),
+      processed_at: processedAt ? new Date(processedAt) : null,
+    });
+    const detail = await readShipperDelivery(
+      detailDb({
+        tripStatus: 'IN_PROGRESS',
+        events: [
+          custodyEvent(
+            'release-old',
+            'STORE_RELEASE',
+            '2026-12-08T08:00:00.000Z',
+            {
+              actorId: STORE,
+              tripId: OLD_TRIP,
+            },
+          ),
+          custodyEvent('release', 'STORE_RELEASE', '2026-12-10T01:00:00.000Z', {
+            actorId: STORE,
+            action: 'STORE_RELEASE',
+            packageCode: 'PKG-1',
+            sealCode: 'SEAL-1',
+            condition: 'INTACT',
+          }),
+          custodyEvent('scan', 'STAFF_RECEIVE', '2026-12-10T01:30:00.000Z', {
+            actorId: SHIPPER,
+            action: 'STAFF_RECEIVE',
+            packageCode: 'PKG-1',
+            sealCode: 'SEAL-1',
+            condition: 'INTACT',
+          }),
+          custodyEvent(
+            'report',
+            'DISPATCH_EXCEPTION',
+            '2026-12-10T02:00:00.000Z',
+            {
+              actorId: SHIPPER,
+              action: 'REPORT_DISPATCH_EXCEPTION',
+              issueCode: 'MISSING_PACKAGE',
+              packageCode: 'PKG-1',
+              sealCode: 'SEAL-1',
+              condition: 'DAMAGED',
+            },
+            null,
+          ),
+        ],
+      }) as unknown as DetailDb,
+      DELIVERY,
+      SHIPPER,
+      NOW,
+    );
+    const custody = detail?.custody;
+    expect(custody).toMatchObject({
+      releasedAt: '2026-12-10T01:00:00.000Z',
+      scannedAt: '2026-12-10T01:30:00.000Z',
+      expected: { packageCode: 'PKG-1', sealCode: 'SEAL-1' },
+      received: {
+        packageCode: 'PKG-1',
+        sealCode: 'SEAL-1',
+        condition: 'INTACT',
+        at: '2026-12-10T01:30:00.000Z',
+      },
+      reported: {
+        exceptionId: 'report',
+        issueCode: 'MISSING_PACKAGE',
+        condition: 'DAMAGED',
+        status: 'OPEN',
+      },
+    });
+    // G4-4: a missing package has no observed code.
+    expect(custody?.reported).not.toHaveProperty('packageCode');
+    expect(custody?.reported).not.toHaveProperty('sealCode');
+    expect(custody?.events?.map(({ type }) => type)).toEqual([
+      'STORE_RETURN_RECEIVE',
+      'STORE_RELEASE',
+      'STAFF_RECEIVE',
+      'DISPATCH_EXCEPTION',
+    ]);
+    expect(custody?.events?.[3]).toEqual({
+      type: 'DISPATCH_EXCEPTION',
+      at: '2026-12-10T02:00:00.000Z',
+      issueCode: 'MISSING_PACKAGE',
+      condition: 'DAMAGED',
+      status: 'OPEN',
+    });
+    expect(JSON.stringify(custody)).not.toContain('release-old');
   });
 });
 

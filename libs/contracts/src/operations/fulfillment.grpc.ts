@@ -189,6 +189,63 @@ export interface OwnDeliveryCustody {
   readonly condition: string;
   readonly exceptionId?: string;
   readonly recoveryId?: string;
+  /** D-GAP-04: when the Store released the package on this trip (STORE_RELEASE). */
+  readonly releasedAt?: string;
+  /** D-GAP-04: package and seal codes from the trip manifest. */
+  readonly expected?: OwnDeliveryPackageCodes;
+  /** D-GAP-04: what the shipper scanned on receipt (STAFF_RECEIVE). */
+  readonly received?: OwnDeliveryCustodyReceipt;
+  /** D-GAP-04: the shipper's latest dispatch exception on this trip. */
+  readonly reported?: OwnDeliveryCustodyReport;
+  /** D-GAP-04: custody events of this delivery on its current trip, oldest first. */
+  readonly events?: readonly OwnDeliveryCustodyEvent[];
+}
+
+export interface OwnDeliveryPackageCodes {
+  readonly packageCode: string;
+  readonly sealCode: string;
+}
+
+export interface OwnDeliveryCustodyReceipt {
+  readonly packageCode: string;
+  readonly sealCode: string;
+  readonly condition: string;
+  readonly at: string;
+}
+
+export const DISPATCH_EXCEPTION_STATUSES = ['OPEN', 'RESOLVED'] as const;
+export type DispatchExceptionStatus =
+  (typeof DISPATCH_EXCEPTION_STATUSES)[number];
+
+export interface OwnDeliveryCustodyReport {
+  readonly exceptionId: string;
+  readonly issueCode?: string;
+  /** Absent for MISSING_PACKAGE: no physical package was observed. */
+  readonly packageCode?: string;
+  readonly sealCode?: string;
+  readonly condition: string;
+  readonly at: string;
+  readonly status: DispatchExceptionStatus;
+  readonly resolvedAt?: string;
+}
+
+export const OWN_DELIVERY_CUSTODY_EVENT_TYPES = [
+  'STORE_RELEASE',
+  'STAFF_RECEIVE',
+  'DISPATCH_EXCEPTION',
+  'STORE_RETURN_RECEIVE',
+] as const;
+export type OwnDeliveryCustodyEventType =
+  (typeof OWN_DELIVERY_CUSTODY_EVENT_TYPES)[number];
+
+export interface OwnDeliveryCustodyEvent {
+  readonly type: OwnDeliveryCustodyEventType;
+  readonly at: string;
+  readonly issueCode?: string;
+  readonly condition?: string;
+  /** DISPATCH_EXCEPTION only. */
+  readonly status?: DispatchExceptionStatus;
+  readonly resolvedAt?: string;
 }
 
 export interface OwnDeliveryHandoverSession {
@@ -256,6 +313,8 @@ export interface OwnDeliveryRing {
   readonly itemNo: number;
   readonly materialName?: string;
   readonly size?: number;
+  /** D-GAP-06: ring template name; absent when Commerce cannot answer. */
+  readonly templateName?: string;
 }
 
 /** D-B1: KNOWN when Commerce answered, UNKNOWN when it could not be read. */
