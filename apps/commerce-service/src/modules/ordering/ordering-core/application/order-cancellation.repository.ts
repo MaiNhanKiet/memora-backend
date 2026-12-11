@@ -55,6 +55,14 @@ export interface CancellationDecision {
   readonly reason: string;
   readonly approvedCost?: number;
   readonly costEvidence?: string;
+  /** Pricing rules: MEMORA's fault (approvedCost 0, no rule). */
+  readonly memoraFault?: boolean;
+  /** Pricing rules: the CANCELLATION_FEE the use case read for `stage` (APPROVE, not MEMORA fault). */
+  readonly fee?: {
+    readonly stage: string;
+    readonly amount: number;
+    readonly pricingRuleId: string;
+  };
 }
 
 export interface OrderCancellationRepository {
@@ -80,6 +88,8 @@ export interface OrderCancellationRepository {
    * stored one when the request was already approved (any Manager may resume it, G07). A `done`
    * result records the decision's customer notice in the outbox (same transaction).
    */
+  /** Pricing rules: the stage of a REQUESTED request now; undefined once decided. */
+  stageOf(orderId: string, requestId: string): Promise<string | undefined>;
   begin(
     input: CancellationDecision,
   ): Promise<{ done: OrderCancellationSummary } | PendingCancellation>;

@@ -435,6 +435,7 @@ describe('CreateOrderUseCase', () => {
           status: 'ACCEPTED',
           currency: 'VND',
           totalAmount: 5000000,
+          deliveryAmount: 0,
           acceptedAt,
         },
         ringItems: [{ personalizationPackage: 'NONE' }],

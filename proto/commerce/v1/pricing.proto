@@ -15,6 +15,12 @@ service PricingService {
   rpc ListPricingRules (ListPricingRulesRequest) returns (ListPricingRulesResponse);
   rpc CreatePricingRule (CreatePricingRuleRequest) returns (PricingRuleResponse);
   rpc ActivatePricingRule (ActivatePricingRuleRequest) returns (PricingRuleResponse);
+  // PR-07: delete a DRAFT rule.
+  rpc DeletePricingRule (DeletePricingRuleRequest) returns (DeletePricingRuleResponse);
+  // PR-08: stop the ACTIVE rule without a replacement.
+  rpc ArchivePricingRule (ArchivePricingRuleRequest) returns (PricingRuleResponse);
+  // Internal (Operations): the fee of the ACTIVE rule of one scope.
+  rpc GetActiveFee (GetActiveFeeRequest) returns (GetActiveFeeResponse);
 }
 
 message EstimatePriceRequest {
@@ -190,6 +196,11 @@ message PricingRuleResponse {
   string approved_by_user_id = 16;
   string approved_at = 17;
   string created_at = 18;
+  // PR-11: names of the template variant (RESIZE_FEE rules only).
+  optional string template_code = 19;
+  optional string template_name = 20;
+  optional string material_name = 21;
+  optional double standard_size = 22;
 }
 
 message ListPricingRulesResponse {
@@ -217,4 +228,36 @@ message ActivatePricingRuleRequest {
   string approved_by_user_id = 2;
   // Active rule of the same scope the reviewer compared against: a rule UUID or "NONE". Mismatch -> 409 ACTIVE_RULE_CHANGED:<id|NONE>.
   optional string expected_active_rule_id = 3;
+}
+
+message DeletePricingRuleRequest {
+  string rule_id = 1;
+  optional string deleted_by_user_id = 2;
+}
+
+message DeletePricingRuleResponse {
+  string rule_id = 1;
+}
+
+message ArchivePricingRuleRequest {
+  string rule_id = 1;
+  optional string archived_by_user_id = 2;
+  // Must equal rule_id. Mismatch or rule no longer ACTIVE -> 409 ACTIVE_RULE_CHANGED.
+  string expected_active_rule_id = 3;
+}
+
+// No ACTIVE rule for the scope -> FAILED_PRECONDITION PRICING_RULE_MISSING:<rule_type>:<scope>.
+message GetActiveFeeRequest {
+  // DELIVERY_FEE | CANCELLATION_FEE | REDELIVERY_FEE
+  string rule_type = 1;
+  // Delivery zone code, cancellation stage or redelivery reason.
+  string scope = 2;
+}
+
+message GetActiveFeeResponse {
+  string pricing_rule_id = 1;
+  string code = 2;
+  int32 version_no = 3;
+  // VND, from config base_fee.
+  double amount = 4;
 }

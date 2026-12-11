@@ -263,6 +263,30 @@ describe('ordering-state', () => {
       });
     });
 
+    it('pricing rules Q3: the delivery fee is never in P1; P2 carries it', () => {
+      const withDelivery = {
+        ...order,
+        currentQuote: {
+          ...quote,
+          totalAmount: 10100000,
+          deliveryAmount: 100000,
+        },
+      };
+      expect(resolveOrderNextPayment(withDelivery, [deposit])).toMatchObject({
+        stage: 'MILESTONE_P2',
+        amountDue: 3600000,
+      });
+      const allNone = {
+        ...withDelivery,
+        status: 'AWAITING_P1',
+        ringItems: [{ ...order.ringItems[0], personalizationPackage: 'NONE' }],
+      };
+      expect(resolveOrderNextPayment(allNone, [])).toMatchObject({
+        stage: 'DEPOSIT_P1',
+        amountDue: 3000000,
+      });
+    });
+
     it.each(['LATE', 'UNVERIFIED'])(
       'excludes a %s P1 payment from credit towards production',
       (p1Timing) => {

@@ -339,6 +339,9 @@ export function resolveOrderNextPayment(
   );
   let stage: string;
   let target: number;
+  // Pricing rules (Q3, 2026-12-11): the delivery fee is not part of P1; it is collected with
+  // the last payment before handover (P2 for FP/SW, P3 for All-NONE).
+  const ringsTotal = quote.totalAmount - quote.deliveryAmount;
   if (
     order.status === 'AWAITING_P1' &&
     ((hasPersonalization &&
@@ -351,11 +354,11 @@ export function resolveOrderNextPayment(
         quote.status === 'ACCEPTED'))
   ) {
     stage = 'DEPOSIT_P1';
-    target = Math.round(quote.totalAmount * 0.3);
+    target = Math.round(ringsTotal * 0.3);
   } else if (quote.quoteType === 'FINAL' && quote.status === 'ACCEPTED') {
     if (order.status === 'AWAITING_P2' && hasPersonalization) {
       stage = 'MILESTONE_P2';
-      target = Math.ceil(quote.totalAmount * 0.7);
+      target = Math.ceil(ringsTotal * 0.7) + quote.deliveryAmount;
     } else if (order.status === 'READY_FOR_HANDOVER') {
       // All-NONE pays the remainder (total minus P1) as P3, PayOS only.
       stage = 'FINAL_P3';

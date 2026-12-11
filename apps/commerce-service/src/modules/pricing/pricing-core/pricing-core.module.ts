@@ -12,6 +12,9 @@ import {
 } from './application/price-version.use-cases';
 import {
   ActivatePricingRuleUseCase,
+  ArchivePricingRuleUseCase,
+  DeletePricingRuleUseCase,
+  GetActiveFeeUseCase,
   CreatePricingRuleUseCase,
   ListPricingRulesUseCase,
 } from './application/pricing-rule.use-cases';
@@ -32,8 +35,11 @@ import { PricingGrpcController } from './presentation/pricing.grpc.controller';
     ListPricingRulesUseCase,
     CreatePricingRuleUseCase,
     ActivatePricingRuleUseCase,
+    ArchivePricingRuleUseCase,
+    DeletePricingRuleUseCase,
+    GetActiveFeeUseCase,
     { provide: PRICING_REPOSITORY, useClass: PrismaPricingRepository },
   ],
-  exports: [EstimatePriceUseCase, PRICING_REPOSITORY],
+  exports: [EstimatePriceUseCase, GetActiveFeeUseCase, PRICING_REPOSITORY],
 })
 export class PricingCoreModule {}

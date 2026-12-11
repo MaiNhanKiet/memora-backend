@@ -536,6 +536,9 @@ model quotes {
   rejection_reason                       String?
   rejected_at                            DateTime?              @db.Timestamptz(6)
   rejected_by_customer_identity_id       String?                @db.Uuid
+  /// Pricing rules (2026-12-11): the DELIVERY_FEE rule frozen with delivery_amount. NULL = no rule read (pickup, provisional or older quotes).
+  delivery_pricing_rule_id               String?                @db.Uuid
+  delivery_pricing_rule                  pricing_rules?         @relation("quotes_delivery_pricing_rule", fields: [delivery_pricing_rule_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "ordering_quotes_delivery_pricing_rule_id_fk")
   final_confirmations                    final_confirmations[]
   orders_orders_current_quote_idToquotes orders[]               @relation("orders_current_quote_idToquotes")
   payment_transactions                   payment_transactions[]
@@ -713,6 +716,7 @@ model pricing_rules {
   approved_at         DateTime?          @db.Timestamptz(6)
   created_at          DateTime           @default(now()) @db.Timestamptz(6)
   quote_items         quote_items[]
+  delivery_quotes     quotes[]           @relation("quotes_delivery_pricing_rule")
   template_variants   template_variants? @relation(fields: [template_variant_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "pricing_pricing_rules_template_variant_id_fk")
 
   @@unique([rule_type, code, version_no], map: "pricing_pricing_rules_rule_type_code_version_no_9d128bc_uq")

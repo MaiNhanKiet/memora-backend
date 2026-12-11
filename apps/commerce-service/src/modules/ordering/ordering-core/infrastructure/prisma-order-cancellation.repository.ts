@@ -28,7 +28,9 @@ import {
 import {
   CANCELLATION_COST_EXCEEDS_COLLECTED,
   CANCELLATION_P1_NOT_PAID,
+  CANCELLATION_STAGE_CHANGED,
   PRE_LOCK_CANCELLATION,
+  cancellationStageOf,
   hasPersonalizedRing,
   preLockFinishConflict,
   preLockStatusConflict,
@@ -130,6 +132,22 @@ function readText(value: Prisma.JsonValue, field: string): string | undefined {
     return undefined;
   const item = value[field];
   return typeof item === 'string' ? item : undefined;
+}
+
+/** Pricing rules: the CANCELLATION_FEE stored with an approval. */
+function storedFee(snapshot: Prisma.JsonValue) {
+  const amount = readObject(snapshot, 'suggestedFee');
+  const memoraFault = readObject(snapshot, 'memoraFault');
+  if (memoraFault === true)
+    return { memoraFault: true, suggestedFeeStatus: 'NOT_APPLICABLE' };
+  if (typeof amount !== 'number')
+    return memoraFault === false ? { memoraFault: false } : {};
+  return {
+    memoraFault: false,
+    suggestedFee: amount,
+    suggestedFeePricingRuleId: readText(snapshot, 'suggestedFeePricingRuleId'),
+    suggestedFeeStatus: 'AVAILABLE',
+  };
 }
 
 @Injectable()
@@ -294,6 +312,17 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
     };
   }
 
+  async stageOf(orderId: string, requestId: string) {
+    const row = await this.prisma.order_cancellation_requests.findFirst({
+      where: { id: requestId, order_id: orderId },
+      include: { order: { select: { status: true } } },
+    });
+    if (!row) throw new NotFoundException('Cancellation request not found');
+    return row.status === 'REQUESTED'
+      ? cancellationStageOf(isPreLock(row), row.order.status)
+      : undefined;
+  }
+
   begin(input: CancellationDecision) {
     return this.prisma.$transaction(async (tx) => {
       const order = await this.lockOrder(tx, input.orderId);
@@ -348,6 +377,14 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
         if (paymentCredit.lt(input.approvedCost ?? 0))
           throw new ConflictException(CANCELLATION_COST_EXCEEDS_COLLECTED);
       }
+      // Pricing rules: the fee was read for the stage the request is in now, under the lock.
+      const stage = cancellationStageOf(preLock, order.status);
+      if (
+        input.decision === 'APPROVE' &&
+        !input.memoraFault &&
+        input.fee?.stage !== stage
+      )
+        throw new ConflictException(CANCELLATION_STAGE_CHANGED);
       // Audit: the suggestion at decision time is stored next to the approved cost.
       const suggested =
         input.decision === 'APPROVE'
@@ -372,6 +409,14 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
             ...(!preLock && { finalConfirmationId }),
             ...(paymentCredit && { paymentCredit: paymentCredit.toString() }),
             ...(suggested && { suggestedCost: suggestedJson(suggested) }),
+            ...(input.decision === 'APPROVE' && {
+              cancellationStage: stage,
+              memoraFault: input.memoraFault === true,
+              ...(input.fee && {
+                suggestedFee: input.fee.amount,
+                suggestedFeePricingRuleId: input.fee.pricingRuleId,
+              }),
+            }),
           },
         },
       });
@@ -457,6 +502,14 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
       costEvidence: row.cost_evidence ?? undefined,
       lastError: readText(error, 'message'),
       lastErrorAt: readText(error, 'at'),
+      // Pricing rules: the stage and the fee stored with the decision; the use case reads the
+      // live fee while the request is REQUESTED.
+      cancellationStage:
+        readText(row.decision_snapshot, 'cancellationStage') ??
+        (row.status === 'REQUESTED'
+          ? cancellationStageOf(isPreLock(row), row.order.status)
+          : undefined),
+      ...storedFee(row.decision_snapshot),
     };
   }
 
@@ -855,6 +908,7 @@ export class PrismaOrderCancellationRepository implements OrderCancellationRepos
       reason: row.decision_reason ?? input.reason,
       approvedCost: row.approved_cost?.toNumber(),
       costEvidence: row.cost_evidence ?? undefined,
+      memoraFault: readObject(row.decision_snapshot, 'memoraFault') === true,
     };
   }
 
