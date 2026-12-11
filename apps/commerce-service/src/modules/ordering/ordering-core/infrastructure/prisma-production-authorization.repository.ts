@@ -25,6 +25,10 @@ import {
 import { findSellableStock } from '../../../shared/sellable-stock/infrastructure/find-sellable-stock';
 import { resolveOrderNextPayment } from '../application/ordering-state';
 import { readP1PaymentTiming } from '../domain/p1-payment-time';
+import { setCertifiedGemstoneAssignments } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
+
+/** order-flow-gaps 1: a renewed certified stone reservation lasts as long as a new one (7 days). */
+const RESERVATION_RENEWAL_MS = 7 * 24 * 60 * 60 * 1000;
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
   toOrderDetailRecord,
@@ -388,7 +392,13 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
     const gems = candidate.items.flatMap((item) =>
       (item.gemstones ?? []).flatMap((gem) =>
         gem.certifiedGemstoneId
-          ? [{ gemId: gem.certifiedGemstoneId, ringItemId: item.ringItemId }]
+          ? [
+              {
+                gemId: gem.certifiedGemstoneId,
+                ringItemId: item.ringItemId,
+                optionId: gem.gemstoneOptionId,
+              },
+            ]
           : [],
       ),
     );
@@ -396,15 +406,45 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
       throw new ConflictException('Certified stone assigned more than once');
     const ids: string[] = [];
     for (const gem of gems.sort((a, b) => a.gemId.localeCompare(b.gemId))) {
-      const [row] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT a.id FROM inventory.certified_gemstones g
+      const [row] = await tx.$queryRaw<{ id: string; fresh: boolean }[]>`
+        SELECT a.id, (a.expires_at > clock_timestamp()) AS fresh
+        FROM inventory.certified_gemstones g
         JOIN inventory.allocations a ON a.certified_gemstone_id = g.id
         WHERE g.id = ${gem.gemId}::uuid AND a.ring_item_id = ${gem.ringItemId}::uuid
-          AND g.status = 'RESERVED' AND a.status = 'RESERVED' AND a.expires_at > clock_timestamp()
+          AND g.status = 'RESERVED' AND a.status = 'RESERVED'
         FOR NO KEY UPDATE OF g, a
       `;
-      if (!row) throw new CertifiedStoneReservationRequired();
-      ids.push(row.id);
+      if (row) {
+        // order-flow-gaps 1: a RESERVED stone is never released by time, so a reservation past
+        // its 7 days still belongs to this ring and nobody else can hold it. Renew it instead of
+        // leaving the paid order stuck.
+        if (!row.fresh)
+          await tx.allocations.update({
+            where: { id: row.id },
+            data: {
+              expires_at: new Date(Date.now() + RESERVATION_RENEWAL_MS),
+              updated_at: new Date(),
+            },
+          });
+        ids.push(row.id);
+        continue;
+      }
+      // The stone was released by staff and is free again: reserve the confirmed stone back for
+      // this ring. Held or allocated elsewhere, damaged or sold: the order still needs the store.
+      const reserved = await setCertifiedGemstoneAssignments(
+        tx,
+        [
+          {
+            certifiedGemstoneId: gem.gemId,
+            ringItemId: gem.ringItemId,
+            gemstoneOptionId: gem.optionId,
+          },
+        ],
+        'RESERVED',
+      );
+      const allocation = reserved?.[0];
+      if (!allocation) throw new CertifiedStoneReservationRequired();
+      ids.push(allocation.id);
     }
     return ids;
   }

@@ -46,10 +46,7 @@ import {
   RejectFinalQuoteUseCase,
   UpdateFinalQuoteUseCase,
 } from './application/final-quote.use-cases';
-import {
-  CancelOrderUseCase,
-  UpdateOrderStatusUseCase,
-} from './application/order-lifecycle.use-cases';
+import { CancelOrderUseCase } from './application/order-lifecycle.use-cases';
 import {
   GetAdminOrderDetailsUseCase,
   GetOrderByIdUseCase,
@@ -200,7 +197,6 @@ import { RefundPayoutsGrpcController } from './presentation/refund-payouts.grpc.
     GetRingItemDetailsUseCase,
     ListRingItemVersionsUseCase,
     UpdateCurrentRingItemVersionUseCase,
-    UpdateOrderStatusUseCase,
     CancelOrderUseCase,
     OrderCancellationUseCases,
     {

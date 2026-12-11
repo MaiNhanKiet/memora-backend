@@ -1,9 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import {
-  CancelOrderUseCase,
-  UpdateOrderStatusUseCase,
-} from './order-lifecycle.use-cases';
+import { CancelOrderUseCase } from './order-lifecycle.use-cases';
 import {
   GetAdminOrderDetailsUseCase,
   GetOrderPersonalizationContextUseCase,
@@ -20,7 +17,6 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
   let listAdminOrdersUseCase: ListAdminOrdersUseCase;
   let getAdminOrderDetailsUseCase: GetAdminOrderDetailsUseCase;
   let getOrderPersonalizationContextUseCase: GetOrderPersonalizationContextUseCase;
-  let updateOrderStatusUseCase: UpdateOrderStatusUseCase;
   let cancelOrderUseCase: CancelOrderUseCase;
   let updateCurrentRingItemVersionUseCase: UpdateCurrentRingItemVersionUseCase;
 
@@ -28,7 +24,6 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
     findOrderById: jest.fn(),
     listAdminOrders: jest.fn(),
     findAdminOrderById: jest.fn(),
-    updateOrderStatus: jest.fn(),
     cancelOrder: jest.fn(),
     listRingItemVersions: jest.fn(),
     findCurrentRingItemVersion: jest.fn(),
@@ -46,7 +41,6 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
         ListAdminOrdersUseCase,
         GetAdminOrderDetailsUseCase,
         GetOrderPersonalizationContextUseCase,
-        UpdateOrderStatusUseCase,
         CancelOrderUseCase,
         UpdateCurrentRingItemVersionUseCase,
         { provide: ORDERING_REPOSITORY, useValue: mockRepository },
@@ -70,9 +64,6 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
       module.get<GetOrderPersonalizationContextUseCase>(
         GetOrderPersonalizationContextUseCase,
       );
-    updateOrderStatusUseCase = module.get<UpdateOrderStatusUseCase>(
-      UpdateOrderStatusUseCase,
-    );
     cancelOrderUseCase = module.get<CancelOrderUseCase>(CancelOrderUseCase);
     updateCurrentRingItemVersionUseCase =
       module.get<UpdateCurrentRingItemVersionUseCase>(
@@ -154,40 +145,7 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
     });
   });
 
-  describe('UpdateOrderStatusUseCase & CancelOrderUseCase', () => {
-    it('should throw BadRequestException if status transition is invalid', async () => {
-      mockRepository.findAdminOrderById.mockResolvedValue({
-        id: 'order-1',
-        status: 'DELIVERED',
-      });
-
-      await expect(
-        updateOrderStatusUseCase.execute({
-          orderId: 'order-1',
-          targetStatus: 'CANCELLED',
-        }),
-      ).rejects.toThrow(BadRequestException);
-    });
-
-    it('should transition status successfully', async () => {
-      mockRepository.findAdminOrderById.mockResolvedValue({
-        id: 'order-1',
-        status: 'AWAITING_P1',
-      });
-      mockRepository.updateOrderStatus.mockResolvedValue({
-        id: 'order-1',
-        orderNo: 'ORD-001',
-        status: 'CANCELLED',
-        updatedAt: new Date('2026-11-25T10:00:00Z'),
-      });
-
-      const res = await updateOrderStatusUseCase.execute({
-        orderId: 'order-1',
-        targetStatus: 'CANCELLED',
-      });
-      expect(res.currentStatus).toBe('CANCELLED');
-    });
-
+  describe('CancelOrderUseCase', () => {
     it('should cancel pre-production order successfully', async () => {
       mockRepository.findOrderById.mockResolvedValue({
         id: 'order-1',

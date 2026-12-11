@@ -415,12 +415,6 @@ export interface OrderingRepository {
   findAdminOrderById(
     orderId: string,
   ): Promise<OrderingDetailRecord | undefined>;
-  /** Records ORDER_CANCELLED in the outbox when the order becomes CANCELLED (same transaction). */
-  updateOrderStatus(params: {
-    orderId: string;
-    targetStatus: string;
-    reason?: string;
-  }): Promise<{ id: string; orderNo: string; status: string; updatedAt: Date }>;
   listRingItemVersions(
     orderId: string,
     ringItemId: string,
