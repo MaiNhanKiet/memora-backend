@@ -563,6 +563,8 @@ export const ADMIN_ORDER_STAGE_CODES = Object.keys(
 /** order-list-actions (Kiệt, 2026-12-11): the Manager work queues of the order list. */
 export const ADMIN_ORDER_NEEDS_ACTIONS = [
   'DECIDE_CANCELLATION',
+  // confirm-refund-queue: a cancellation refund with bank evidence waits for the Manager.
+  'CONFIRM_REFUND',
   'RESOLVE_PRODUCTION',
   'RECONCILE_PAYMENT',
   'CREATE_FINAL_QUOTE',

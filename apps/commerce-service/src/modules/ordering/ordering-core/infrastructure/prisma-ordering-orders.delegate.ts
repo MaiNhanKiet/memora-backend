@@ -185,12 +185,28 @@ async function priceDraftForCheckout(
   return { draft, maintenancePlan, selections, certified, quoteLines, total };
 }
 
+/**
+ * confirm-refund-queue (Kiệt, 2026-12-11): an order refund (not a claim one) still PENDING whose
+ * bank transfer evidence is recorded (metadata settlement.requestId) and not yet confirmed.
+ * A refund without evidence is not the Manager's work yet (the Store uploads it).
+ */
+const REFUND_WITH_EVIDENCE: Prisma.payment_transactionsWhereInput = {
+  transaction_type: 'REFUND',
+  status: 'PENDING',
+  claim_id: null,
+  metadata_json: { path: ['settlement', 'requestId'], string_starts_with: '' },
+};
+
 /** order-list-actions (Kiệt, 2026-12-11): the Manager work queues of GET /admin/orders. */
 const NEEDS_ACTION_WHERE: Record<string, Prisma.ordersWhereInput> = {
   DECIDE_CANCELLATION: {
     order_cancellation_requests: {
       some: { status: { in: [...OPEN_CANCELLATION_STATUSES] } },
     },
+  },
+  CONFIRM_REFUND: {
+    order_cancellation_requests: { some: { status: 'REFUND_PENDING' } },
+    payment_transactions: { some: REFUND_WITH_EVIDENCE },
   },
   RESOLVE_PRODUCTION: {
     payment_attention_reason: { in: [...PRODUCTION_ATTENTION_REASONS] },
@@ -216,6 +232,15 @@ const URGENCY_BUCKETS: readonly {
       order_cancellation_requests: {
         none: { status: { in: [...OPEN_CANCELLATION_STATUSES] } },
       },
+    },
+  },
+  {
+    inside: NEEDS_ACTION_WHERE.CONFIRM_REFUND,
+    outside: {
+      OR: [
+        { order_cancellation_requests: { none: { status: 'REFUND_PENDING' } } },
+        { payment_transactions: { none: REFUND_WITH_EVIDENCE } },
+      ],
     },
   },
   {
@@ -872,7 +897,17 @@ export class PrismaOrderingOrdersDelegate {
       ]);
     }
 
-    const paid = await this.paidAmounts(rows.map(({ id }) => id));
+    const [paid, refunds] = await Promise.all([
+      this.paidAmounts(rows.map(({ id }) => id)),
+      this.refundsAwaitingConfirmation(
+        rows
+          .filter(
+            (o) =>
+              o.order_cancellation_requests[0]?.status === 'REFUND_PENDING',
+          )
+          .map(({ id }) => id),
+      ),
+    ]);
     return {
       items: rows.map((o) => ({
         ...toOrderListItemRecord(o),
@@ -880,12 +915,25 @@ export class PrismaOrderingOrdersDelegate {
         cancellationOpen: OPEN_CANCELLATION_STATUSES.includes(
           o.order_cancellation_requests[0]?.status ?? '',
         ),
+        refundAwaitingConfirmation: refunds.has(o.id),
         paidAmount: paid.get(o.id) ?? 0,
       })),
       total,
       page,
       limit,
     };
+  }
+
+  /** confirm-refund-queue: orders of the page with a refund the Manager can confirm (one query). */
+  private async refundsAwaitingConfirmation(orderIds: readonly string[]) {
+    if (!orderIds.length) return new Set<string>();
+    const rows = await this.prisma.payment_transactions.findMany({
+      where: { order_id: { in: [...orderIds] }, ...REFUND_WITH_EVIDENCE },
+      select: { order_id: true },
+    });
+    return new Set(
+      rows.flatMap(({ order_id }) => (order_id ? [order_id] : [])),
+    );
   }
 
   /** order-list-actions: succeeded payments minus succeeded refunds, per order (one query). */

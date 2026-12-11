@@ -304,6 +304,7 @@ export class ListAdminOrdersUseCase {
             status: o.status,
             attentionReason: o.attentionReason,
             cancellationOpen: o.cancellationOpen === true,
+            refundAwaitingConfirmation: o.refundAwaitingConfirmation === true,
             createdAt: o.createdAt,
             paidAmount,
             currentQuote: o.currentQuote,
