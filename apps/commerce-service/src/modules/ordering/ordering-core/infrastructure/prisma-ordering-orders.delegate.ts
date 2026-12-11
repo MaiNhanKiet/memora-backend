@@ -197,12 +197,51 @@ const NEEDS_ACTION_WHERE: Record<string, Prisma.ordersWhereInput> = {
   CREATE_FINAL_QUOTE: { status: 'PENDING_FINAL_QUOTE' },
 };
 
-/** sort=urgency: the same priority as nextAction. */
-const URGENCY_BUCKETS: readonly Prisma.ordersWhereInput[] = [
-  NEEDS_ACTION_WHERE.DECIDE_CANCELLATION,
-  NEEDS_ACTION_WHERE.RESOLVE_PRODUCTION,
-  NEEDS_ACTION_WHERE.RECONCILE_PAYMENT,
-  NEEDS_ACTION_WHERE.CREATE_FINAL_QUOTE,
+/**
+ * sort=urgency: the same priority as nextAction. `outside` is the null-safe opposite of `inside`:
+ * a plain NOT on payment_attention_reason IN (...) is NULL (not true) for orders without a reason,
+ * which dropped them from the later buckets.
+ */
+const URGENCY_BUCKETS: readonly {
+  inside: Prisma.ordersWhereInput;
+  outside: Prisma.ordersWhereInput;
+}[] = [
+  {
+    inside: NEEDS_ACTION_WHERE.DECIDE_CANCELLATION,
+    outside: {
+      order_cancellation_requests: {
+        none: { status: { in: [...OPEN_CANCELLATION_STATUSES] } },
+      },
+    },
+  },
+  {
+    inside: NEEDS_ACTION_WHERE.RESOLVE_PRODUCTION,
+    outside: {
+      OR: [
+        { payment_attention_reason: null },
+        {
+          payment_attention_reason: {
+            notIn: [...PRODUCTION_ATTENTION_REASONS],
+          },
+        },
+      ],
+    },
+  },
+  {
+    inside: NEEDS_ACTION_WHERE.RECONCILE_PAYMENT,
+    outside: {
+      OR: [
+        { payment_attention_reason: null },
+        {
+          payment_attention_reason: { notIn: [...PAYMENT_ATTENTION_REASONS] },
+        },
+      ],
+    },
+  },
+  {
+    inside: NEEDS_ACTION_WHERE.CREATE_FINAL_QUOTE,
+    outside: { status: { not: 'PENDING_FINAL_QUOTE' } },
+  },
 ];
 
 export class PrismaOrderingOrdersDelegate {
@@ -778,13 +817,11 @@ export class PrismaOrderingOrdersDelegate {
         ...URGENCY_BUCKETS.map((bucket, index) => ({
           AND: [
             where,
-            bucket,
-            ...URGENCY_BUCKETS.slice(0, index).map((earlier) => ({
-              NOT: earlier,
-            })),
+            bucket.inside,
+            ...URGENCY_BUCKETS.slice(0, index).map(({ outside }) => outside),
           ],
         })),
-        { AND: [where, ...URGENCY_BUCKETS.map((bucket) => ({ NOT: bucket }))] },
+        { AND: [where, ...URGENCY_BUCKETS.map(({ outside }) => outside)] },
       ];
       const counts = await Promise.all(
         buckets.map((bucket) => this.prisma.orders.count({ where: bucket })),
