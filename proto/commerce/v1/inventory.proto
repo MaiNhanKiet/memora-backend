@@ -169,6 +169,18 @@ message ProductionAttemptMaterial {
   // Sum of the CONSUME movements of this allocation for the attempt.
   int32 consumed_quantity = 7;
   string allocated_at = 8;
+  // J-BE-04: business identification of the allocated item (no cost, no stock levels).
+  // Blank: "<template> - <material>"; gemstone: the gemstone option name.
+  optional string display_name = 9;
+  // Blank: material and standard size; gemstone: type, shape, size, colour and clarity grades.
+  optional string specification = 10;
+  // Always PIECE: allocations count blanks and stones in whole pieces.
+  string quantity_unit = 11;
+  // Stock lot code, or the internal code of a certified stone.
+  optional string stock_code = 12;
+  // Certified stone only.
+  optional string certificate_provider = 13;
+  optional string certificate_number = 14;
 }
 
 message ListProductionAttemptMaterialsResponse {

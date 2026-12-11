@@ -204,6 +204,8 @@ message ProductionOrderRing {
   // Display names for staff screens (dispatch manifest); not used for production rules.
   optional string template_name = 12;
   optional string material_name = 13;
+  // J-BE-03: public CDN URL of the template's primary catalog image (reference picture only).
+  optional string template_image_url = 14;
 }
 
 message ProductionOrderGemstone {

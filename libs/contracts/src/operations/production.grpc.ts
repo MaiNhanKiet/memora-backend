@@ -3,6 +3,8 @@ import type { Observable } from 'rxjs';
 import type { VerifiedActor } from '../common/actor';
 import type {
   CertifiedStoneDecision,
+  MaterialIdentity,
+  MaterialQuantityUnit,
   ProductionWriteOffItem,
   ProductionWriteOffMovement,
   ReplacementCertificate,
@@ -231,6 +233,11 @@ export interface ProductionWorkStep {
   completionPending?: boolean;
   /** Note of that pending completion; only when the signed-in jeweler started it. */
   pendingCompletionNote?: string;
+  /**
+   * J-BE-09 (assigned detail, with completionPending): the signed-in jeweler started this
+   * completion and may resend it now, with pendingCompletionNote or with no note when absent.
+   */
+  canResumePendingCompletion?: boolean;
 }
 
 export interface ProductionWorkStepLaser {
@@ -282,6 +289,12 @@ export interface ProductionWorkOrder {
   materialName?: string;
   /** NONE | FINGERPRINT | SOUNDWAVE from the locked Production Package snapshot. */
   personalizationPackage?: string;
+  /**
+   * J-BE-03: the template's primary catalog image (public CDN URL). thumbnailKind is always
+   * CATALOG_REFERENCE: a reference picture, not the customer's final design.
+   */
+  thumbnailUrl?: string;
+  thumbnailKind?: 'CATALOG_REFERENCE';
   workType?: ProductionWorkType;
   claimServiceCode?: string;
   currentStep?: ProductionWorkStep;
@@ -334,10 +347,29 @@ export const QC_CHECKLIST_CRITERIA = [
   'engraving',
 ] as const;
 
-/** J-BE-02: the failed QC and the Manager's instruction behind a REWORK or REMAKE Work Order. */
+/**
+ * J-BE-10: what a REWORK or REMAKE Work Order answers. QC: a QC result (FAIL, or the QC behind a
+ * post-SCRAP REMAKE). HANDOVER_INCIDENT: a HANDOVER_DAMAGE_EXCEPTION decided on a handover
+ * recovery after a QC PASS. UNKNOWN: the source could not be resolved (no ids are returned).
+ */
+export const CORRECTIVE_SOURCE_TYPES = [
+  'QC',
+  'HANDOVER_INCIDENT',
+  'UNKNOWN',
+] as const;
+export type CorrectiveSourceType = (typeof CORRECTIVE_SOURCE_TYPES)[number];
+
+/** J-BE-02 / J-BE-10: the source and the Manager's instruction behind a REWORK or REMAKE Work Order. */
 export interface ProductionCorrectiveContext {
   kind: 'REWORK' | 'REMAKE';
-  sourceQcResultId: string;
+  sourceType: CorrectiveSourceType;
+  /** sourceType QC only. */
+  sourceQcResultId?: string;
+  /** sourceType HANDOVER_INCIDENT only: the production incident id and what was reported. */
+  sourceIncidentId?: string;
+  sourceIncidentReason?: string;
+  sourceIncidentOccurredAt?: string;
+  /** sourceType QC only: the source QC round. */
   sourceResult?: string;
   sourceInspectedAt?: string;
   sourceNotes?: string;
@@ -348,6 +380,8 @@ export interface ProductionCorrectiveContext {
   evidenceNote?: string;
   /** REWORK only: the step to redo. */
   reworkStepName?: string;
+  /** J-BE-08, sourceType QC only: photos of the source QC round. */
+  evidence?: ProductionQcEvidence[];
 }
 
 /** J-05a: the QC round the Work Order completion submitted; present once it is COMPLETED. */
@@ -366,6 +400,18 @@ export interface ProductionQcRound {
   notes?: string;
   /** J-BE-02 (detail only): checklist criteria that failed. */
   failedCriteria?: string[];
+  /** J-BE-08 (detail only): the QC photos, 300 s presigned; absent when none or unavailable. */
+  evidence?: ProductionQcEvidence[];
+}
+
+/** J-BE-08: one QC photo the Manager stored, readable through a short-lived URL. */
+export interface ProductionQcEvidence {
+  evidenceId: string;
+  contentType: string;
+  sizeBytes: number;
+  /** Presigned GET URL, valid until expiresAt (300 s); read the Work Order again for a new one. */
+  url: string;
+  expiresAt: string;
 }
 
 export const ORIGINAL_PACKAGE_SOURCES = [
@@ -399,7 +445,15 @@ export type ClaimWorkBlocker = (typeof CLAIM_WORK_BLOCKERS)[number];
 export interface ProductionClaimContext {
   claimType: string;
   serviceCode?: string;
+  /** J-BE-05: the Manager's approved decision (e.g. WARRANTY_APPROVED) and its reason. */
+  approvedDecisionCode?: string;
+  approvedDecisionReason?: string;
   targetSize?: number;
+  /** J-BE-05, resize only: the size of the ring's Production Package (Vietnamese ni). */
+  originalSize?: number;
+  /** J-BE-05: sizes the after-sales QC of this Work Order recorded (Vietnamese ni). */
+  measuredSizeBefore?: number;
+  measuredSizeAfter?: number;
   /** Holder type of the latest custody event; NONE before any. */
   custodyHolder: string;
   holderIsMe: boolean;
@@ -417,7 +471,9 @@ export interface WorkOrderMaterials {
   shortageReports: ProductionIncident[];
 }
 
-export interface WorkOrderMaterialLine {
+/** J-BE-04: identity fields come from Commerce; quantityUnit is absent without an allocation. */
+export interface WorkOrderMaterialLine extends MaterialIdentity {
+  quantityUnit?: MaterialQuantityUnit;
   allocationId: string;
   kind: string;
   /** PLANNED (step snapshot of the attempt) or ADDITIONAL (allocated to the attempt later). */
@@ -458,6 +514,35 @@ export interface WorkOrderHistoryItem {
   status?: string;
   completedAt?: string;
   stepsCompletedByMe: number;
+  /** J-BE-06: labels from the Commerce production context; absent when Commerce did not answer. */
+  orderNo?: string;
+  templateName?: string;
+  materialName?: string;
+  /**
+   * J-BE-03: the template's primary catalog image (public CDN URL). thumbnailKind is always
+   * CATALOG_REFERENCE: a reference picture, not the customer's final design.
+   */
+  thumbnailUrl?: string;
+  thumbnailKind?: 'CATALOG_REFERENCE';
+  /** J-BE-06: NONE | FINGERPRINT | SOUNDWAVE from the Work Order's Production Package. */
+  personalizationPackage?: string;
+  /** J-BE-06, CLAIM work only: the approved service code of the claim attempt. */
+  claimServiceCode?: string;
+  /**
+   * J-BE-06: the latest QC of this Work Order the jeweler may see. Absent when it has not been
+   * inspected yet or was inspected after the jeweler's assignment ended.
+   */
+  qcSummary?: WorkOrderHistoryQcSummary;
+}
+
+/** J-BE-06: same round numbering as the history detail qcRounds. */
+export interface WorkOrderHistoryQcSummary {
+  qcResultId: string;
+  round: number;
+  qcType: string;
+  result: string;
+  inspectedAt: string;
+  disposition?: string;
 }
 
 export interface ListWorkOrderHistoryResponse {
@@ -494,6 +579,8 @@ export interface WorkOrderHistoryQcRound {
   /** J-BE-02: the reviewer's notes and the failed checklist criteria. */
   notes?: string;
   failedCriteria?: string[];
+  /** J-BE-08: photos of this round, only for rounds inside the jeweler's history window. */
+  evidence?: ProductionQcEvidence[];
 }
 
 export interface WorkOrderHistoryLink {

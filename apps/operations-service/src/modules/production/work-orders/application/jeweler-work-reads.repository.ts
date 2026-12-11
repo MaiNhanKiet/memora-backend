@@ -2,7 +2,10 @@ import type {
   ListWorkOrderHistoryResponse,
   ProductionIncident,
   WorkOrderHistoryDetail,
+  WorkOrderHistoryItem,
+  WorkOrderHistoryQcRound,
 } from '@app/contracts';
+import type { StoredQcEvidence } from '../../final-qc/application/final-qc-evidence.use-case';
 import type { PlannedMaterial } from './jeweler-work-readback';
 
 export const JEWELER_WORK_READS = Symbol('JEWELER_WORK_READS');
@@ -22,6 +25,24 @@ export interface WorkOrderMaterialScope {
   readonly shortageReports: ProductionIncident[];
 }
 
+/** J-BE-06: a history item plus the package's ring version, used only to match Commerce labels. */
+export type HistoryItemRecord = WorkOrderHistoryItem & {
+  readonly ringItemVersionId?: string;
+};
+export type ListHistoryRecord = Omit<ListWorkOrderHistoryResponse, 'items'> & {
+  items: HistoryItemRecord[];
+};
+export type HistoryDetailRecord = Omit<
+  WorkOrderHistoryDetail,
+  'workOrder' | 'qcRounds'
+> & {
+  workOrder: HistoryItemRecord;
+  /** J-BE-08: `storedEvidence` is internal; the use case turns it into presigned `evidence`. */
+  qcRounds: (WorkOrderHistoryQcRound & {
+    readonly storedEvidence?: readonly StoredQcEvidence[];
+  })[];
+};
+
 /** Plan C read models of the jeweler app. Every read is scoped to the jeweler's own assignments. */
 export interface JewelerWorkReadsRepository {
   /** Same scope as the assigned detail (ACTIVE assignment); anything else is 404. */
@@ -35,11 +56,11 @@ export interface JewelerWorkReadsRepository {
     since: Date,
     page: number,
     limit: number,
-  ): Promise<ListWorkOrderHistoryResponse>;
+  ): Promise<ListHistoryRecord>;
   /** One Work Order of `listHistory`; anything else is 404. */
   getHistory(
     workOrderId: string,
     jewelerId: string,
     since: Date,
-  ): Promise<WorkOrderHistoryDetail>;
+  ): Promise<HistoryDetailRecord>;
 }

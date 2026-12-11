@@ -490,7 +490,7 @@ export interface ListProductionAttemptMaterialsRequest {
   attemptId: string;
 }
 
-export interface ProductionAttemptMaterial {
+export interface ProductionAttemptMaterial extends MaterialIdentity {
   allocationId: string;
   /** RING_BLANK | GEMSTONE | CERTIFIED_GEMSTONE */
   kind: string;
@@ -502,6 +502,24 @@ export interface ProductionAttemptMaterial {
   /** Sum of the CONSUME movements of this allocation for the attempt. */
   consumedQuantity: number;
   allocatedAt: string;
+  /** J-BE-04: always PIECE (whole blanks and stones). */
+  quantityUnit: MaterialQuantityUnit;
+}
+
+export const MATERIAL_QUANTITY_UNITS = ['PIECE'] as const;
+export type MaterialQuantityUnit = (typeof MATERIAL_QUANTITY_UNITS)[number];
+
+/** J-BE-04: business identification of an allocated material; never costs or stock levels. */
+export interface MaterialIdentity {
+  /** Blank: "<template> - <material>"; gemstone: the gemstone option name. */
+  displayName?: string;
+  /** Blank: material and standard size; gemstone: type, shape, size and grades. */
+  specification?: string;
+  /** Stock lot code, or the internal code of a certified stone. */
+  stockCode?: string;
+  /** Certified stone only. */
+  certificateProvider?: string;
+  certificateNumber?: string;
 }
 
 export interface ListProductionAttemptMaterialsResponse {

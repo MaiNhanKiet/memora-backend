@@ -167,7 +167,8 @@ export class ProcessPickupNotificationUseCase {
       return this.processUnbookedSummary(event, now);
     if (
       event.eventType === 'WORK_ORDER_ASSIGNED' ||
-      event.eventType === 'QC_REWORK_REQUIRED'
+      event.eventType === 'QC_REWORK_REQUIRED' ||
+      event.eventType === 'PRODUCTION_INCIDENT_RESOLVED'
     )
       return this.processJewelerNotice(event, now);
     const order = await this.orders.getContext(event.orderId);
@@ -783,7 +784,9 @@ export class ProcessPickupNotificationUseCase {
       await this.delivery.enqueue({
         dedupeKey,
         notificationType: event.eventType as
-          'WORK_ORDER_ASSIGNED' | 'QC_REWORK_REQUIRED',
+          | 'WORK_ORDER_ASSIGNED'
+          | 'QC_REWORK_REQUIRED'
+          | 'PRODUCTION_INCIDENT_RESOLVED',
         recipientUserId: jewelerUserId,
         referenceType: 'WORK_ORDER',
         referenceId: workOrderId,

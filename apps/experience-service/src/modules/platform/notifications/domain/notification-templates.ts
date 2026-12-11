@@ -377,6 +377,15 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
       'Lệnh làm lại sẽ xuất hiện trong danh sách việc khi được giao.',
     ],
   },
+  // J-BE-07: a resolution is not a permission to continue; the app reads canContinue again.
+  PRODUCTION_INCIDENT_RESOLVED: {
+    required: ['workOrderNo'],
+    subject: (v) => `MEMORA - Sự cố của lệnh ${v.workOrderNo} đã được xử lý`,
+    lines: (v) => [
+      `Quản lý đã xử lý sự cố bạn báo trên lệnh sản xuất ${v.workOrderNo}.`,
+      'Mở lệnh để xem kết quả xử lý và kiểm tra công đoạn đã có thể tiếp tục hay chưa.',
+    ],
+  },
 };
 
 /** Absolute http(s) URL without whitespace or control characters. */

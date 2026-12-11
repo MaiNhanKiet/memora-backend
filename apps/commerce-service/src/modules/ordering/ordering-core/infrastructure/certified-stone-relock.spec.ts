@@ -86,3 +86,51 @@ describe('order-flow-gaps 1: certified stone at Production Lock', () => {
     ).rejects.toBeInstanceOf(CertifiedStoneReservationRequired);
   });
 });
+
+// J-BE-03: the template's primary catalog image as a reference picture for staff screens.
+describe('production context template image', () => {
+  type WithImage = {
+    templateImage(gallery: unknown): { templateImageUrl?: string };
+  };
+  const repository = (base?: string) =>
+    new PrismaProductionAuthorizationRepository(
+      {} as PrismaService,
+      base === undefined
+        ? undefined
+        : ({ get: () => base } as unknown as ConstructorParameters<
+            typeof PrismaProductionAuthorizationRepository
+          >[1]),
+    ) as unknown as WithImage;
+
+  it('takes the primary image, else the first by sort order', () => {
+    expect(
+      repository('https://cdn.example/').templateImage([
+        {
+          asset_key: 'templates/t/gallery/b.png',
+          is_primary: false,
+          sort_order: 0,
+        },
+        {
+          asset_key: 'templates/t/gallery/a.png',
+          is_primary: true,
+          sort_order: 1,
+        },
+      ]),
+    ).toEqual({
+      templateImageUrl: 'https://cdn.example/templates/t/gallery/a.png',
+    });
+    expect(
+      repository().templateImage([
+        { asset_key: 'templates/t/gallery/c.png', sort_order: 2 },
+        { asset_key: 'templates/t/gallery/d.png', sort_order: 1 },
+      ]),
+    ).toEqual({
+      templateImageUrl: 'https://cdn.memora.style/templates/t/gallery/d.png',
+    });
+  });
+
+  it('returns nothing for a template without images', () => {
+    expect(repository().templateImage([])).toEqual({});
+    expect(repository().templateImage(null)).toEqual({});
+  });
+});

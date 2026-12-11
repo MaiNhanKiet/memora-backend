@@ -19,9 +19,10 @@ type Private = {
   ): Record<string, unknown>;
 };
 
-function repository(qc: unknown = null) {
+function repository(qc: unknown = null, incident: unknown = null) {
   const prisma = {
     qc_results: { findUnique: jest.fn().mockResolvedValue(qc) },
+    production_exceptions: { findFirst: jest.fn().mockResolvedValue(incident) },
   };
   return new PrismaWorkOrderRepository(
     prisma as unknown as PrismaService,
@@ -55,6 +56,7 @@ describe('J-BE-02 corrective context', () => {
     });
     expect(context).toEqual({
       kind: 'REWORK',
+      sourceType: 'QC',
       sourceQcResultId: QC,
       sourceResult: 'FAIL',
       sourceInspectedAt: '2026-12-10T08:00:00.000Z',
@@ -73,7 +75,11 @@ describe('J-BE-02 corrective context', () => {
         production_attempts: { reason: 'Sai size' },
         work_order_steps: [],
       }),
-    ).resolves.toMatchObject({ kind: 'REMAKE', reason: 'Sai size' });
+    ).resolves.toMatchObject({
+      kind: 'REMAKE',
+      sourceType: 'QC',
+      reason: 'Sai size',
+    });
     await expect(
       repository().correctiveContext({
         work_order_no: 'WO-0001',
@@ -81,6 +87,53 @@ describe('J-BE-02 corrective context', () => {
         work_order_steps: [],
       }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('J-BE-10 corrective source', () => {
+  const INCIDENT = '55555555-5555-4555-8555-555555555555';
+  const reworkStep = {
+    step_name: 'Đánh bóng',
+    step_snapshot_json: {
+      rework: {
+        sourceStepId: 's1',
+        reason: 'Móp vỏ kiện',
+        handoverRecoveryId: 'e1',
+      },
+    },
+  };
+
+  it('a REWORK from a handover incident is not labelled as a QC result', async () => {
+    const context = await repository(null, {
+      id: INCIDENT,
+      reason: 'Kiện bị móp khi giao',
+      created_at: new Date('2026-12-11T02:00:00.000Z'),
+    }).correctiveContext({
+      work_order_no: REWORK_NUMBER_PREFIX + INCIDENT,
+      production_attempts: { reason: null },
+      work_order_steps: [reworkStep],
+    });
+    expect(context).toEqual({
+      kind: 'REWORK',
+      sourceType: 'HANDOVER_INCIDENT',
+      sourceIncidentId: INCIDENT,
+      sourceIncidentReason: 'Kiện bị móp khi giao',
+      sourceIncidentOccurredAt: '2026-12-11T02:00:00.000Z',
+      reason: 'Móp vỏ kiện',
+      reworkStepName: 'Đánh bóng',
+    });
+    expect(context).not.toHaveProperty('sourceQcResultId');
+  });
+
+  it('an unresolvable source is UNKNOWN without ids', async () => {
+    const context = await repository().correctiveContext({
+      work_order_no: REWORK_NUMBER_PREFIX + INCIDENT,
+      production_attempts: { reason: null },
+      work_order_steps: [reworkStep],
+    });
+    expect(context).toMatchObject({ kind: 'REWORK', sourceType: 'UNKNOWN' });
+    expect(context).not.toHaveProperty('sourceQcResultId');
+    expect(context).not.toHaveProperty('sourceIncidentId');
   });
 });
 
