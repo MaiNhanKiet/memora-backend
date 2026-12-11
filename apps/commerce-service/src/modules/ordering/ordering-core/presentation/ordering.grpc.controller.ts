@@ -114,8 +114,6 @@ import type {
   UpdateCurrentRingItemVersionRequest,
   UpdateCurrentRingItemVersionResponse,
   UpdateFinalQuoteRequest,
-  UpdateOrderStatusRequest,
-  UpdateOrderStatusResponse,
 } from '@app/contracts';
 import { RecordStoreCashPaymentUseCase } from '../application/store-cash-payment.use-cases';
 import { OrderPaymentActionsUseCases } from '../application/order-payment-actions.use-cases';
@@ -140,10 +138,7 @@ import {
   RejectFinalQuoteUseCase,
   UpdateFinalQuoteUseCase,
 } from '../application/final-quote.use-cases';
-import {
-  CancelOrderUseCase,
-  UpdateOrderStatusUseCase,
-} from '../application/order-lifecycle.use-cases';
+import { CancelOrderUseCase } from '../application/order-lifecycle.use-cases';
 import {
   GetAdminOrderDetailsUseCase,
   GetOrderByIdUseCase,
@@ -203,7 +198,6 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly getRingItemDetailsUseCase: GetRingItemDetailsUseCase,
     private readonly listAdminOrdersUseCase: ListAdminOrdersUseCase,
     private readonly getAdminOrderDetailsUseCase: GetAdminOrderDetailsUseCase,
-    private readonly updateOrderStatusUseCase: UpdateOrderStatusUseCase,
     private readonly listRingItemVersionsUseCase: ListRingItemVersionsUseCase,
     private readonly updateCurrentRingItemVersionUseCase: UpdateCurrentRingItemVersionUseCase,
     private readonly applyRingItemReviewTransitionUseCase: ApplyRingItemReviewTransitionUseCase,
@@ -354,13 +348,6 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     request: GetAdminOrderDetailsRequest,
   ): Promise<GetAdminOrderDetailsResponse> {
     return this.getAdminOrderDetailsUseCase.execute(request);
-  }
-
-  @GrpcMethod('OrderingService', 'UpdateOrderStatus')
-  updateOrderStatus(
-    request: UpdateOrderStatusRequest,
-  ): Promise<UpdateOrderStatusResponse> {
-    return this.updateOrderStatusUseCase.execute(request);
   }
 
   @GrpcMethod('OrderingService', 'ListRingItemVersions')

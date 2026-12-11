@@ -9,10 +9,7 @@ import { ApiSuccessResponse } from '../../../../common/docs/api-success-response
 import { AdminOrderSummaryDto } from '../../checkout-orders/dto';
 import { AdminOrderPaymentAttentionResponseDto } from '../dto/admin-order-payment-attention.response.dto';
 import { FullQuoteDetailDto } from '../../quotes/dto/quote-response.dto';
-import {
-  FinalQuotePreviewResponseDto,
-  UpdateOrderStatusResponseDto,
-} from '../dto';
+import { FinalQuotePreviewResponseDto } from '../dto';
 
 const bearer = ApiBearerAuth('bearer');
 const unauthorized = ApiResponse({
@@ -62,29 +59,6 @@ export function ApiGetAdminOrderDetailsDocs() {
     ApiSuccessResponse({
       type: AdminOrderPaymentAttentionResponseDto,
       description: 'Admin order details returned successfully',
-    }),
-    unauthorized,
-    forbidden('Caller lacks the required permission'),
-    notFound('Order'),
-  );
-}
-
-export function ApiUpdateOrderStatusDocs() {
-  return applyDecorators(
-    bearer,
-    ApiOperation({
-      summary: '[ORDER-ADMIN-02] Update Order Production Status',
-      description:
-        'Requires permission ORDER_MANAGE_OPERATIONS. Validates state transition machine.',
-    }),
-    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
-    ApiSuccessResponse({
-      type: UpdateOrderStatusResponseDto,
-      description: 'Order status updated successfully',
-    }),
-    ApiResponse({
-      status: 400,
-      description: 'Invalid state machine transition',
     }),
     unauthorized,
     forbidden('Caller lacks the required permission'),

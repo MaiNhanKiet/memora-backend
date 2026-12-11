@@ -640,7 +640,7 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | 16 | **INVEN-001..004, 006, 012, 013**<br>Phôi, lô đá, đá kiểm định, lịch sử, điều chỉnh kho | Quản trị kho | MANAGER<br>`INVENTORY_MANAGE` | **Ghi:** inventory.stock_lots, inventory.certified_gemstones, inventory.inventory_movements | Commerce | — | ✅ dev |
 | 17 | **ORDER-006**<br>GET `/admin/orders` | Nhân viên liệt kê đơn | STORE_STAFF, MANAGER<br>`ORDER_READ_OPERATIONS` | **Đọc:** ordering.orders | Commerce | — | ✅ dev |
 | 18 | GET `/admin/orders/:orderId` | Nhân viên xem chi tiết đơn | STORE_STAFF, MANAGER<br>`ORDER_READ_OPERATIONS` | **Đọc:** ordering.orders, ordering.payment_transactions | Commerce | — | ✅ dev |
-| 19 | PATCH `/admin/orders/:orderId/status` | Nhân viên đổi trạng thái sản xuất của đơn | STORE_STAFF, MANAGER<br>`ORDER_MANAGE_OPERATIONS` | **Ghi:** ordering.orders, inventory.allocations, inventory.certified_gemstones, inventory.inventory_movements, inventory.stock_lots<br>**Đọc:** ordering.ring_items | Commerce | — | ✅ dev |
+| 19 | ~~PATCH `/admin/orders/:orderId/status`~~ | **Đã bỏ (2026-12-11, Kiệt duyệt):** đổi trạng thái tay đi tắt qua quy trình huỷ/hoàn tiền/nhả đá. Huỷ: `POST /orders/:orderId/cancel` (chưa trả) hoặc cancel-requests (đã trả). | — | — | — | — | Removed |
 
 ## Route bổ sung chưa có mã API (cập nhật 09/12, R55–R57 mới)
 

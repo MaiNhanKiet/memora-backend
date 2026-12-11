@@ -592,21 +592,6 @@ export interface GetAdminOrderDetailsResponse {
   updatedAt: string;
 }
 
-export interface UpdateOrderStatusRequest {
-  orderId: string;
-  targetStatus: string;
-  reason?: string;
-  staffUserId?: string;
-}
-
-export interface UpdateOrderStatusResponse {
-  orderId: string;
-  orderNo: string;
-  previousStatus: string;
-  currentStatus: string;
-  updatedAt: string;
-}
-
 export interface GetRingItemDetailsResponse {
   id: string;
   orderId: string;
@@ -1351,9 +1336,6 @@ export interface OrderingServiceHandler {
   getAdminOrderDetails(
     request: GetAdminOrderDetailsRequest,
   ): Promise<GetAdminOrderDetailsResponse>;
-  updateOrderStatus(
-    request: UpdateOrderStatusRequest,
-  ): Promise<UpdateOrderStatusResponse>;
   listRingItemVersions(
     request: ListRingItemVersionsRequest,
   ): Promise<ListRingItemVersionsResponse>;
@@ -1718,10 +1700,6 @@ export interface CommerceOrderingServiceClient {
     request: GetAdminOrderDetailsRequest,
     metadata?: Metadata,
   ): Observable<GetAdminOrderDetailsResponse>;
-  updateOrderStatus(
-    request: UpdateOrderStatusRequest,
-    metadata?: Metadata,
-  ): Observable<UpdateOrderStatusResponse>;
   listRingItemVersions(
     request: ListRingItemVersionsRequest,
     metadata?: Metadata,

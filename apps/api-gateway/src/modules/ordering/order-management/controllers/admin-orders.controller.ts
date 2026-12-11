@@ -48,7 +48,6 @@ import {
   PublishFinalQuoteBodyDto,
   RecordStoreCashPaymentDto,
   UpdateFinalQuoteBodyDto,
-  UpdateOrderStatusBodyDto,
 } from '../dto';
 import {
   ApiCreateFinalQuoteDocs,
@@ -57,7 +56,6 @@ import {
   ApiPreviewFinalQuoteDocs,
   ApiPublishFinalQuoteDocs,
   ApiUpdateFinalQuoteDocs,
-  ApiUpdateOrderStatusDocs,
 } from '../docs/order-management.swagger';
 import {
   toCreateFinalQuoteGrpcRequest,
@@ -66,7 +64,6 @@ import {
   toPreviewFinalQuoteGrpcRequest,
   toPublishFinalQuoteGrpcRequest,
   toUpdateFinalQuoteGrpcRequest,
-  toUpdateOrderStatusGrpcRequest,
 } from '../mappers/order-management-http.mapper';
 
 @ApiTags('commerce-admin-orders')
@@ -333,20 +330,6 @@ export class AdminOrdersController {
       amount: body.amount,
       note: body.note,
     });
-  }
-
-  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
-  @Patch(':orderId/status')
-  @HttpCode(HttpStatus.OK)
-  @ApiUpdateOrderStatusDocs()
-  async updateOrderStatus(
-    @Param('orderId', ParseUUIDPipe) orderId: string,
-    @Body() body: UpdateOrderStatusBodyDto,
-    @CurrentUser() user: AuthenticatedPrincipal,
-  ) {
-    return this.orderingClient.updateOrderStatus(
-      toUpdateOrderStatusGrpcRequest(orderId, body, user?.userId),
-    );
   }
 
   // ---------------------------------------------------------------------------

@@ -49,7 +49,8 @@ service OrderingService {
   rpc GetMemoryContentEligibility (GetMemoryContentEligibilityRequest) returns (GetMemoryContentEligibilityResponse);
   rpc ListAdminOrders (ListAdminOrdersRequest) returns (ListAdminOrdersResponse);
   rpc GetAdminOrderDetails (GetAdminOrderDetailsRequest) returns (GetAdminOrderDetailsResponse);
-  rpc UpdateOrderStatus (UpdateOrderStatusRequest) returns (UpdateOrderStatusResponse);
+  // UpdateOrderStatus was removed (2026-12-11): it cancelled orders around the cancellation,
+  // refund and stone release flow. Do not reuse the name.
   rpc ListRingItemVersions (ListRingItemVersionsRequest) returns (ListRingItemVersionsResponse);
   rpc UpdateCurrentRingItemVersion (UpdateCurrentRingItemVersionRequest) returns (UpdateCurrentRingItemVersionResponse);
   // V1/V2 (2026-12-07): customer design revision lifecycle for FINGERPRINT / SOUNDWAVE ring items.
@@ -642,21 +643,6 @@ message GetAdminOrderDetailsResponse {
 message StockShortage {
   optional string template_variant_id = 1;
   repeated string gemstone_option_ids = 2;
-}
-
-message UpdateOrderStatusRequest {
-  string order_id = 1;
-  string target_status = 2;
-  string reason = 3;
-  string staff_user_id = 4;
-}
-
-message UpdateOrderStatusResponse {
-  string order_id = 1;
-  string order_no = 2;
-  string previous_status = 3;
-  string current_status = 4;
-  string updated_at = 5;
 }
 
 // -----------------------------------------------------------------------------

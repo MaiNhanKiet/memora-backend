@@ -259,7 +259,6 @@
 | PATCH | `/api/v1/admin/orders/:orderId/quotes/:quoteId` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/quotes/:quoteId/publish` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/quotes/preview` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
-| PATCH | `/api/v1/admin/orders/:orderId/status` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/payments` | ORDER_READ_OPERATIONS | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
 | POST | `/api/v1/admin/payments/:refundTransactionId/settlement-evidence` | ORDER_MANAGE_OPERATIONS; @Roles(STORE_STAFF) | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
 | POST | `/api/v1/admin/payments/:transactionId/reconcile` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
@@ -379,7 +378,6 @@
 | PATCH | `/api/v1/admin/orders/:orderId/quotes/:quoteId` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/quotes/:quoteId/publish` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/quotes/preview` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
-| PATCH | `/api/v1/admin/orders/:orderId/status` | ORDER_MANAGE_OPERATIONS | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/unclaimed-case/decision` | ORDER_MANAGE_OPERATIONS; @Roles(MANAGER) | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/unclaimed-cases` | ORDER_MANAGE_OPERATIONS; @Roles(MANAGER) | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/payments` | ORDER_READ_OPERATIONS | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |

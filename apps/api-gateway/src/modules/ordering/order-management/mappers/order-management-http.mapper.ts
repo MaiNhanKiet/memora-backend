@@ -5,14 +5,12 @@ import type {
   PreviewFinalQuoteRequest,
   PublishFinalQuoteRequest,
   UpdateFinalQuoteRequest,
-  UpdateOrderStatusRequest,
 } from '@app/contracts';
 import type {
   CreateFinalQuoteBodyDto,
   ListAdminOrdersQueryDto,
   PublishFinalQuoteBodyDto,
   UpdateFinalQuoteBodyDto,
-  UpdateOrderStatusBodyDto,
 } from '../dto';
 
 export function toPreviewFinalQuoteGrpcRequest(
@@ -47,19 +45,6 @@ export function toGetAdminOrderDetailsGrpcRequest(
   orderId: string,
 ): GetAdminOrderDetailsRequest {
   return { orderId };
-}
-
-export function toUpdateOrderStatusGrpcRequest(
-  orderId: string,
-  body: UpdateOrderStatusBodyDto,
-  staffUserId?: string,
-): UpdateOrderStatusRequest {
-  return {
-    orderId,
-    targetStatus: body.targetStatus,
-    reason: body.reason,
-    staffUserId,
-  };
 }
 
 export function toCreateFinalQuoteGrpcRequest(
