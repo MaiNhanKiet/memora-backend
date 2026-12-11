@@ -476,6 +476,9 @@ message ListDeliveryTripsRequest {
   // Manager list only (2026-12-11, at most 7 days): stop locations and road routes of open trips,
   // and the Store, as on the shipper dashboard (SHIP-MAP).
   optional bool include_map = 4;
+  // With include_map, Manager only (Gateway: DELIVERY_ASSIGN, 2026-12-11): also map CLOSED trips
+  // dated within the last 30 days. CANCELLED trips never get a map.
+  optional bool include_closed_map = 5;
 }
 
 message ListDeliveryTripsResponse {

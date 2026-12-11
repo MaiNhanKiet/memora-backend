@@ -53,11 +53,18 @@ export class DeliveryTripController {
     @CurrentUser() user: AuthenticatedPrincipal,
     @Query() query: ListDeliveryTripsQueryDto,
   ) {
+    // Delivered routes on the map: trip planners only (DELIVERY_ASSIGN, Kiệt 2026-12-11).
+    const closedMap =
+      query.map === true &&
+      (await this.permissions.hasAllPermissions(user, [
+        PERMISSIONS.DELIVERY_ASSIGN,
+      ]));
     const { trips = [], store } = await this.client.listTrips({
       actor: toVerifiedActor(user),
       from: query.from,
       to: query.to,
       ...(query.map ? { includeMap: true } : {}),
+      ...(closedMap ? { includeClosedMap: true } : {}),
     });
     return { trips, ...(store ? { store } : {}) };
   }

@@ -61,7 +61,7 @@ export class ListDeliveryTripsQueryDto {
 
   @ApiPropertyOptional({
     description:
-      'Planning map (2026-12-11): add stop locations, road routes of open trips and the Store. The range must then be at most 7 days.',
+      'Planning map (2026-12-11): add stop locations, road routes of open trips and the Store. The range must then be at most 7 days. With DELIVERY_ASSIGN, CLOSED trips dated within the last 30 days also get their map; CANCELLED trips never do.',
   })
   @IsOptional()
   @Transform(({ value }: { value: unknown }) =>
