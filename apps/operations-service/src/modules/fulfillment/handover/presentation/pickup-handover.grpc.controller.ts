@@ -20,6 +20,7 @@ import {
   type RequestDeliveryChangeRequest,
   type DecideDeliveryChangeRequest,
   type ListPickupFollowUpsRequest,
+  type ListPickupAppointmentsOnDateRequest,
   type ListUnclaimedCasesRequest,
   type ListPickupHandoverSessionsRequest,
   type DecideUnclaimedCaseRequest,
@@ -158,6 +159,11 @@ export class PickupHandoverGrpcController implements PickupHandoverServiceHandle
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'ListPickupFollowUps')
   listPickupFollowUps(request: ListPickupFollowUpsRequest) {
     return this.appointments.listFollowUps(request.orderIds);
+  }
+
+  @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'ListPickupAppointmentsOnDate')
+  listPickupAppointmentsOnDate(request: ListPickupAppointmentsOnDateRequest) {
+    return this.appointments.listOnDate(request);
   }
 
   @GrpcMethod(PICKUP_HANDOVER_SERVICE_NAME, 'SetOwnPickupAppointment')

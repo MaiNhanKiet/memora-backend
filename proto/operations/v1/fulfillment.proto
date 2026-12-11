@@ -44,6 +44,9 @@ service PickupHandoverService {
   rpc RecordDeliveryFollowUp (RecordDeliveryFollowUpRequest) returns (DeliveryFollowUp);
   rpc SetManagedPickupAppointment (SetPickupAppointmentRequest) returns (PickupAppointment);
   rpc ListPickupFollowUps (ListPickupFollowUpsRequest) returns (ListPickupFollowUpsResponse);
+  // Day view (2026-12-11): Store pickups booked on one date (SCHEDULED or COMPLETED), with the
+  // order state staff need at the counter. Gateway checks the permission.
+  rpc ListPickupAppointmentsOnDate (ListPickupAppointmentsOnDateRequest) returns (ListPickupAppointmentsOnDateResponse);
   rpc RespondDeliveryWindow (RespondDeliveryWindowRequest) returns (DeliveryWindowResponse);
   rpc ListDeliveryChanges (ListDeliveryChangesRequest) returns (ListDeliveryChangesResponse);
   rpc GetPickupHandoverSessionForStaff (GetPickupHandoverSessionRequest) returns (PickupHandoverSessionDetail);
@@ -1252,6 +1255,38 @@ message UnclaimedCaseDecisionResponse {
 }
 
 message ListPickupFollowUpsRequest { repeated string order_ids = 1; }
+message ListPickupAppointmentsOnDateRequest {
+  string date = 1;
+  int32 page = 2;
+  int32 limit = 3;
+}
+message PickupDayItem {
+  string appointment_id = 1;
+  string order_id = 2;
+  string order_no = 3;
+  string date = 4;
+  // SCHEDULED | COMPLETED (the appointment).
+  string appointment_status = 5;
+  int32 ring_count = 6;
+  // The order is READY_FOR_HANDOVER.
+  bool ready_for_pickup = 7;
+  bool fully_paid = 8;
+  bool invoice_issued = 9;
+  // NONE, or the status of the latest SALE_PICKUP handover session (CREATED, VERIFIED, COMPLETED...).
+  string handover_status = 10;
+  // An open cancellation blocks the handover.
+  bool pickup_blocked = 11;
+  // Order status as Commerce reports it.
+  string order_status = 12;
+  // False when Commerce could not answer for this order (the other order fields are then empty).
+  bool order_known = 13;
+}
+message ListPickupAppointmentsOnDateResponse {
+  repeated PickupDayItem items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
 message ListPickupFollowUpsResponse { repeated PickupFollowUp items = 1; }
 message PickupFollowUp {
   string order_id = 1;

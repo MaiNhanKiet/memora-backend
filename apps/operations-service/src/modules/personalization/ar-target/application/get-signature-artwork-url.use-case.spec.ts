@@ -1,4 +1,14 @@
-import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import {
+  ProcessingWorkerError,
+  type ProcessingWorkerPort,
+} from '../../shared/source-processing/application/processing-worker.port';
+import { ArFrameScanService } from '../../shared/source-processing/application/ar-frame-scan.service';
+import { MatchArFrameUseCase } from './match-ar-frame.use-case';
 import type { ObjectStoragePort } from '../../shared/object-storage/object-storage.port';
 import { GetSignatureArtworkUrlUseCase } from './get-signature-artwork-url.use-case';
 import { signatureArtworkKindOf } from './signature-artwork.port';
@@ -74,5 +84,98 @@ describe('GetSignatureArtworkUrlUseCase', () => {
     expect(
       signatureArtworkKindOf('personalization/fingerprint/../secret.svg'),
     ).toBeUndefined();
+  });
+});
+
+/** AR scan (2026-12-11): one frame against ring AR targets only, through the worker. */
+describe('MatchArFrameUseCase', () => {
+  const ringKey =
+    'personalization/ar/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/target.png';
+  const frame = new Uint8Array([0xff, 0xd8, 0xff]);
+  const worker = { scanArFrame: jest.fn() };
+  const useCase = new MatchArFrameUseCase(
+    new ArFrameScanService(worker as unknown as ProcessingWorkerPort),
+  );
+  const target = {
+    id: '33333333-3333-4333-8333-333333333333',
+    arTargetAssetKey: ringKey,
+  };
+
+  beforeEach(() => jest.resetAllMocks());
+
+  it('sends the frame as base64 and flattens the quad of the match', async () => {
+    worker.scanArFrame.mockResolvedValue({
+      checkerVersion: 'ar-sift-1',
+      matched: true,
+      targetId: target.id,
+      confidence: 0.8,
+      inliers: 40,
+      correlation: 0.7,
+      quad: [
+        [1, 2],
+        [3, 4],
+        [5, 6],
+        [7, 8],
+      ],
+      frameWidth: 1280,
+      frameHeight: 960,
+      skipped: [],
+    });
+    await expect(
+      useCase.execute({ frame, targets: [target] }),
+    ).resolves.toEqual({
+      matched: true,
+      targetId: target.id,
+      confidence: 0.8,
+      inliers: 40,
+      correlation: 0.7,
+      quad: [1, 2, 3, 4, 5, 6, 7, 8],
+      frameWidth: 1280,
+      frameHeight: 960,
+      checkerVersion: 'ar-sift-1',
+    });
+    expect(worker.scanArFrame).toHaveBeenCalledWith({
+      frameBase64: Buffer.from(frame).toString('base64'),
+      targets: [{ id: target.id, key: ringKey }],
+    });
+  });
+
+  it('accepts ring AR target keys only, and checks the frame and target list', async () => {
+    await expect(
+      useCase.execute({
+        frame,
+        targets: [
+          { id: 'x', arTargetAssetKey: 'personalization/fingerprint/a.png' },
+        ],
+      }),
+    ).rejects.toThrow('INVALID_AR_TARGET_KEY');
+    await expect(
+      useCase.execute({ frame: new Uint8Array(), targets: [target] }),
+    ).rejects.toThrow('AR_FRAME_INVALID');
+    await expect(useCase.execute({ frame, targets: [] })).rejects.toThrow(
+      'AR_SCAN_TARGETS_INVALID',
+    );
+    await expect(
+      useCase.execute({
+        frame: new Uint8Array(3 * 1024 * 1024 + 1),
+        targets: [target],
+      }),
+    ).rejects.toThrow('AR_FRAME_TOO_LARGE');
+    expect(worker.scanArFrame).not.toHaveBeenCalled();
+  });
+
+  it('maps worker failures', async () => {
+    worker.scanArFrame.mockRejectedValueOnce(
+      new ProcessingWorkerError('DATA', 'bad', 'IMAGE_UNREADABLE'),
+    );
+    await expect(
+      useCase.execute({ frame, targets: [target] }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    worker.scanArFrame.mockRejectedValueOnce(
+      new ProcessingWorkerError('TRANSIENT', 'down'),
+    );
+    await expect(useCase.execute({ frame, targets: [target] })).rejects.toThrow(
+      'AR_SCAN_UNAVAILABLE',
+    );
   });
 });

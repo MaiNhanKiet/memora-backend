@@ -60,6 +60,7 @@ export class IamAdminGrpcController {
       status: optionalText(request.status, 'Status', 20),
       query: optionalText(request.query, 'Query', 100),
       accountType: optionalText(request.accountType, 'Account type', 20),
+      roleCode: optionalText(request.roleCode, 'Role code', 50),
     });
   }
 

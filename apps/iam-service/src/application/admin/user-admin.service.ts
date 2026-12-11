@@ -53,15 +53,18 @@ export class UserAdminService {
     status?: string;
     query?: string;
     accountType?: string;
+    roleCode?: string;
   }): Promise<ListUsersResponse> {
     const status = parseOptionalUserStatus(input.status);
     const accountType = parseOptionalAccountType(input.accountType);
+    const roleCode = parseOptionalRoleCode(input.roleCode);
     const { page, limit } = normalizePagination(input);
     const { skip, take } = getPaginationOffset(page, limit);
     const { rows, total } = await this.users.findManyPaginated({
       ...(status === undefined ? {} : { status }),
       ...(input.query === undefined ? {} : { query: input.query }),
       ...(accountType === undefined ? {} : { accountType }),
+      ...(roleCode === undefined ? {} : { roleCode }),
       skip,
       take,
     });
@@ -248,6 +251,17 @@ export class UserAdminService {
 
     return { userId: user.id, temporaryPassword };
   }
+}
+
+function parseOptionalRoleCode(value: string | undefined): string | undefined {
+  if (value === undefined || value.trim() === '') {
+    return undefined;
+  }
+  const normalized = value.trim();
+  if (!/^[A-Z][A-Z0-9_]{1,49}$/.test(normalized)) {
+    throw new BadRequestException('Role code is invalid');
+  }
+  return normalized;
 }
 
 function parseOptionalAccountType(
