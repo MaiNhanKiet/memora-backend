@@ -8,6 +8,24 @@ service FulfillmentService {
   rpc GetFullOrderHandoverForRingItem (GetFullOrderHandoverForRingItemRequest) returns (GetFullOrderHandoverForRingItemResponse);
   rpc GetCancellationProductionSnapshot (GetCancellationProductionSnapshotRequest) returns (CancellationProductionSnapshot);
   rpc StopOrderForCancellation (StopOrderForCancellationRequest) returns (CancellationProductionSnapshot);
+  // order-list-actions: Production Lock, Final QC, delivery attempts and handovers of one order.
+  rpc ListOrderOperationsEvents (ListOrderOperationsEventsRequest) returns (ListOrderOperationsEventsResponse);
+}
+
+message ListOrderOperationsEventsRequest {
+  string order_id = 1;
+}
+
+message OrderOperationsEvent {
+  string at = 1;
+  // PRODUCTION_LOCKED | QC_PASSED | QC_FAILED | OUT_FOR_DELIVERY | DELIVERY_FAILED | DELIVERED | HANDED_OVER
+  string type = 2;
+  optional string actor_role = 3;
+  optional string detail = 4;
+}
+
+message ListOrderOperationsEventsResponse {
+  repeated OrderOperationsEvent events = 1;
 }
 
 service PickupHandoverService {

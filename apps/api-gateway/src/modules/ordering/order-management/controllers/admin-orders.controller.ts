@@ -53,6 +53,8 @@ import {
   ApiCreateFinalQuoteDocs,
   ApiGetAdminOrderDetailsDocs,
   ApiListAdminOrdersDocs,
+  ApiOrderActionCountsDocs,
+  ApiOrderEventsDocs,
   ApiPreviewFinalQuoteDocs,
   ApiPublishFinalQuoteDocs,
   ApiUpdateFinalQuoteDocs,
@@ -134,8 +136,10 @@ export class AdminOrdersController {
   ) {
     const actor = toVerifiedActor(user);
     const request = toListAdminOrdersGrpcRequest(query);
+    // order-list-actions: needsAction=CALL_DELIVERY_DATE is the same queue as deliveryContactRequired.
     const pending =
-      query.deliveryContactRequired === 'true'
+      query.deliveryContactRequired === 'true' ||
+      query.needsAction === 'CALL_DELIVERY_DATE'
         ? await this.pickup.pendingDeliveries(actor)
         : undefined;
     if (pending && !pending.length)
@@ -163,11 +167,19 @@ export class AdminOrdersController {
         : this.pickup.forDeliveryOrders(orders, actor),
     ]);
     return toPaginatedSuccessResponse({
-      data: orders.map((order) => ({
-        ...order,
-        pickupFollowUp: followUps.get(order.id),
-        deliveryFollowUp: deliveryFollowUps.get(order.id),
-      })),
+      data: orders.map((order) => {
+        const deliveryFollowUp = deliveryFollowUps.get(order.id);
+        return {
+          ...order,
+          pickupFollowUp: followUps.get(order.id),
+          deliveryFollowUp,
+          // A pending delivery date call outranks the waiting states only.
+          ...(deliveryFollowUp &&
+            (order.nextAction ?? 'NONE').startsWith('NONE') && {
+              nextAction: 'CALL_DELIVERY_DATE',
+            }),
+        };
+      }),
       pagination: {
         page,
         limit,
@@ -175,6 +187,52 @@ export class AdminOrdersController {
         totalPages,
       },
     });
+  }
+
+  // order-list-actions: GET /api/v1/admin/orders/action-counts (declared before :orderId).
+  @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
+  @Get('action-counts')
+  @HttpCode(HttpStatus.OK)
+  @ApiOrderActionCountsDocs()
+  async getActionCounts(@CurrentUser() user: AuthenticatedPrincipal) {
+    const actor = toVerifiedActor(user);
+    const [commerce, pending] = await Promise.all([
+      this.orderingClient.getAdminOrderActionCounts(),
+      this.pickup.pendingDeliveries(actor),
+    ]);
+    // Same filter as needsAction=CALL_DELIVERY_DATE: pending follow-ups of READY_FOR_HANDOVER
+    // delivery orders.
+    const callDeliveryDate = pending.length
+      ? ((
+          await this.orderingClient.listAdminOrders({
+            orderIds: pending.map(({ orderId }) => orderId),
+            limit: 1,
+          })
+        ).total ?? 0)
+      : 0;
+    const counts: Record<string, number> = {};
+    for (const { code, count } of commerce.counts ?? []) counts[code] = count;
+    counts.CALL_DELIVERY_DATE = callDeliveryDate;
+    return counts;
+  }
+
+  // order-list-actions: GET /api/v1/admin/orders/:orderId/events
+  @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
+  @Get(':orderId/events')
+  @HttpCode(HttpStatus.OK)
+  @ApiOrderEventsDocs()
+  async listOrderEvents(@Param('orderId', ParseUUIDPipe) orderId: string) {
+    const [commerce, operations] = await Promise.all([
+      this.orderingClient.listAdminOrderEvents(orderId),
+      this.handover
+        .listOrderOperationsEvents(orderId)
+        .then((res) => ({ events: res.events ?? [], available: true }))
+        .catch(() => ({ events: [], available: false })),
+    ]);
+    const events = [...(commerce.events ?? []), ...operations.events].sort(
+      (a, b) => a.at.localeCompare(b.at),
+    );
+    return { events, operationsEventsAvailable: operations.available };
   }
 
   // ---------------------------------------------------------------------------

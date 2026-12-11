@@ -6,6 +6,9 @@ import type {
   GetClaimFinanceStatusRequest,
   RecordRefundSettlementEvidenceRequest,
   ConfirmRefundSettlementRequest,
+  GetAdminOrderActionCountsResponse,
+  ListAdminOrderEventsRequest,
+  ListAdminOrderEventsResponse,
 } from '@app/contracts';
 import { OrderCancellationUseCases } from '../application/order-cancellation.use-cases';
 import { Controller, UseGuards } from '@nestjs/common';
@@ -145,6 +148,8 @@ import {
   GetOrderPersonalizationContextUseCase,
   GetOrderTimelineUseCase,
   ListAdminOrdersUseCase,
+  GetAdminOrderActionCountsUseCase,
+  ListAdminOrderEventsUseCase,
   ListGuestIdentityOrdersUseCase,
   ListOrdersUseCase,
 } from '../application/order-query.use-cases';
@@ -197,6 +202,8 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly getOrderTimelineUseCase: GetOrderTimelineUseCase,
     private readonly getRingItemDetailsUseCase: GetRingItemDetailsUseCase,
     private readonly listAdminOrdersUseCase: ListAdminOrdersUseCase,
+    private readonly getAdminOrderActionCountsUseCase: GetAdminOrderActionCountsUseCase,
+    private readonly listAdminOrderEventsUseCase: ListAdminOrderEventsUseCase,
     private readonly getAdminOrderDetailsUseCase: GetAdminOrderDetailsUseCase,
     private readonly listRingItemVersionsUseCase: ListRingItemVersionsUseCase,
     private readonly updateCurrentRingItemVersionUseCase: UpdateCurrentRingItemVersionUseCase,
@@ -334,6 +341,18 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     request: GetRingItemDetailsRequest,
   ): Promise<GetRingItemDetailsResponse> {
     return this.getRingItemDetailsUseCase.execute(request);
+  }
+
+  @GrpcMethod('OrderingService', 'GetAdminOrderActionCounts')
+  getAdminOrderActionCounts(): Promise<GetAdminOrderActionCountsResponse> {
+    return this.getAdminOrderActionCountsUseCase.execute();
+  }
+
+  @GrpcMethod('OrderingService', 'ListAdminOrderEvents')
+  listAdminOrderEvents(
+    request: ListAdminOrderEventsRequest,
+  ): Promise<ListAdminOrderEventsResponse> {
+    return this.listAdminOrderEventsUseCase.execute(request);
   }
 
   @GrpcMethod('OrderingService', 'ListAdminOrders')

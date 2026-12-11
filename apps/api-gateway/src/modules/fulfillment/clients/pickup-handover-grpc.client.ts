@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
   PICKUP_HANDOVER_SERVICE_NAME,
+  FULFILLMENT_SERVICE_NAME,
+  type FulfillmentServiceClient,
   type PickupHandoverServiceClient,
   type CreatePickupHandoverSessionRequest,
   type GetPickupHandoverSessionRequest,
@@ -38,6 +40,7 @@ export class PickupHandoverGrpcClient
   implements OnModuleInit
 {
   private service!: PickupHandoverServiceClient;
+  private fulfillment!: FulfillmentServiceClient;
 
   constructor(
     config: ConfigService,
@@ -51,6 +54,16 @@ export class PickupHandoverGrpcClient
   onModuleInit(): void {
     this.service = this.client.getService<PickupHandoverServiceClient>(
       PICKUP_HANDOVER_SERVICE_NAME,
+    );
+    this.fulfillment = this.client.getService<FulfillmentServiceClient>(
+      FULFILLMENT_SERVICE_NAME,
+    );
+  }
+
+  /** order-list-actions: Operations milestones of one order (staff history). */
+  listOrderOperationsEvents(orderId: string) {
+    return this.unary((metadata) =>
+      this.fulfillment.listOrderOperationsEvents({ orderId }, metadata),
     );
   }
 
