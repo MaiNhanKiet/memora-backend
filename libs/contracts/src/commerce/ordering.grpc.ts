@@ -529,6 +529,80 @@ export interface ListAdminOrdersRequest {
   search?: string;
   dateFrom?: string;
   dateTo?: string;
+  /** order-list-actions: one of ADMIN_ORDER_NEEDS_ACTIONS (Commerce codes only). */
+  needsAction?: string;
+  /** order-list-actions: orders.payment_attention_reason equals this value. */
+  attention?: string;
+  /** order-list-actions: only orders with a cancellation request waiting for the Manager. */
+  cancellationRequested?: boolean;
+  /** createdAt (default, newest first) | urgency (work bucket, then oldest first). */
+  sort?: string;
+}
+
+/** order-list-actions (Kiệt, 2026-12-11): the Manager work queues of the order list. */
+export const ADMIN_ORDER_NEEDS_ACTIONS = [
+  'DECIDE_CANCELLATION',
+  'RESOLVE_PRODUCTION',
+  'RECONCILE_PAYMENT',
+  'CREATE_FINAL_QUOTE',
+] as const;
+export type AdminOrderNeedsAction = (typeof ADMIN_ORDER_NEEDS_ACTIONS)[number];
+
+/** nextAction of a row: a queue code, CALL_DELIVERY_DATE (set by the Gateway) or a waiting state. */
+export const ADMIN_ORDER_NEXT_ACTIONS = [
+  ...ADMIN_ORDER_NEEDS_ACTIONS,
+  'CALL_DELIVERY_DATE',
+  'NONE_WAITING_CUSTOMER',
+  'NONE_IN_PRODUCTION',
+  'NONE',
+] as const;
+
+export const ADMIN_ORDER_ATTENTION_REASONS = [
+  'STOCK_UNAVAILABLE',
+  'PRODUCTION_LOCK_RETRY_EXHAUSTED',
+  'CERTIFIED_GEMSTONE_RESERVATION_REQUIRED',
+  'P1_PAID_LATE',
+  'P1_RECONCILIATION_REQUIRED',
+] as const;
+
+export interface AdminOrderDeadline {
+  /** P1_DUE | FINAL_QUOTE_EXPIRES */
+  kind: string;
+  at: string;
+}
+
+export interface AdminOrderActionCount {
+  code: string;
+  count: number;
+}
+
+export interface GetAdminOrderActionCountsRequest {
+  /** Present for symmetry; no filter is applied. */
+  readonly scope?: string;
+}
+
+export interface GetAdminOrderActionCountsResponse {
+  counts: AdminOrderActionCount[];
+}
+
+/** order-list-actions: one business event of an order, from records that exist. */
+export interface AdminOrderEvent {
+  at: string;
+  type: string;
+  /** Staff or customer role that caused it, when the record says. */
+  actorRole?: string;
+  actorUserId?: string;
+  amount?: number;
+  /** Short machine detail: payment stage, quote type, decision, reason code. */
+  detail?: string;
+}
+
+export interface ListAdminOrderEventsRequest {
+  orderId: string;
+}
+
+export interface ListAdminOrderEventsResponse {
+  events: AdminOrderEvent[];
 }
 
 export interface AdminOrderSummaryItem {
@@ -547,6 +621,14 @@ export interface AdminOrderSummaryItem {
   currency: string;
   createdAt: string;
   updatedAt: string;
+  /** order-list-actions: orders.payment_attention_reason. */
+  attentionReason?: string;
+  /** Succeeded payments minus succeeded refunds of the order (VND). */
+  paidAmount?: number;
+  /** max(current quote total - paidAmount, 0); 0 once cancelled. */
+  dueAmount?: number;
+  nextAction?: string;
+  nextDeadline?: AdminOrderDeadline;
 }
 
 export interface ListAdminOrdersResponse {
@@ -1336,6 +1418,12 @@ export interface OrderingServiceHandler {
   getAdminOrderDetails(
     request: GetAdminOrderDetailsRequest,
   ): Promise<GetAdminOrderDetailsResponse>;
+  getAdminOrderActionCounts(
+    request: GetAdminOrderActionCountsRequest,
+  ): Promise<GetAdminOrderActionCountsResponse>;
+  listAdminOrderEvents(
+    request: ListAdminOrderEventsRequest,
+  ): Promise<ListAdminOrderEventsResponse>;
   listRingItemVersions(
     request: ListRingItemVersionsRequest,
   ): Promise<ListRingItemVersionsResponse>;
@@ -1700,6 +1788,14 @@ export interface CommerceOrderingServiceClient {
     request: GetAdminOrderDetailsRequest,
     metadata?: Metadata,
   ): Observable<GetAdminOrderDetailsResponse>;
+  getAdminOrderActionCounts(
+    request: GetAdminOrderActionCountsRequest,
+    metadata?: Metadata,
+  ): Observable<GetAdminOrderActionCountsResponse>;
+  listAdminOrderEvents(
+    request: ListAdminOrderEventsRequest,
+    metadata?: Metadata,
+  ): Observable<ListAdminOrderEventsResponse>;
   listRingItemVersions(
     request: ListRingItemVersionsRequest,
     metadata?: Metadata,

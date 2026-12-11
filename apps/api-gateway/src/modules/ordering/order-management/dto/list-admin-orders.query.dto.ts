@@ -1,6 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import {
+  ADMIN_ORDER_ATTENTION_REASONS,
+  ADMIN_ORDER_NEEDS_ACTIONS,
+} from '@app/contracts';
 
 export class ListAdminOrdersQueryDto {
   @ApiPropertyOptional({
@@ -10,6 +14,42 @@ export class ListAdminOrdersQueryDto {
   @IsOptional()
   @IsIn(['true', 'false'])
   deliveryContactRequired?: 'true' | 'false';
+
+  @ApiPropertyOptional({
+    enum: [...ADMIN_ORDER_NEEDS_ACTIONS, 'CALL_DELIVERY_DATE'],
+    description:
+      'order-list-actions: one Manager work queue. DECIDE_CANCELLATION: cancellation request REQUESTED or PROCESSING. RESOLVE_PRODUCTION: attention STOCK_UNAVAILABLE / PRODUCTION_LOCK_RETRY_EXHAUSTED / CERTIFIED_GEMSTONE_RESERVATION_REQUIRED. RECONCILE_PAYMENT: attention P1_PAID_LATE / P1_RECONCILIATION_REQUIRED. CREATE_FINAL_QUOTE: status PENDING_FINAL_QUOTE. CALL_DELIVERY_DATE: same as deliveryContactRequired=true. Counts: GET /admin/orders/action-counts.',
+  })
+  @IsOptional()
+  @IsIn([...ADMIN_ORDER_NEEDS_ACTIONS, 'CALL_DELIVERY_DATE'])
+  needsAction?: string;
+
+  @ApiPropertyOptional({
+    enum: ADMIN_ORDER_ATTENTION_REASONS,
+    description: 'order-list-actions: only orders with this attention reason',
+  })
+  @IsOptional()
+  @IsIn(ADMIN_ORDER_ATTENTION_REASONS)
+  attention?: string;
+
+  @ApiPropertyOptional({
+    enum: ['true', 'false'],
+    description:
+      'order-list-actions: true = only orders with a cancellation request REQUESTED (waiting for the Manager)',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  cancellationRequested?: 'true' | 'false';
+
+  @ApiPropertyOptional({
+    enum: ['createdAt', 'urgency'],
+    default: 'createdAt',
+    description:
+      'createdAt: newest first (default). urgency: work queue priority (as nextAction), then oldest first.',
+  })
+  @IsOptional()
+  @IsIn(['createdAt', 'urgency'])
+  sort?: string;
   @ApiPropertyOptional({
     description: 'Page index (1-based)',
     example: 1,

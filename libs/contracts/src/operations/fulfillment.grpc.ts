@@ -1117,7 +1117,27 @@ export interface CancellationProductionSnapshot {
   /** C2: the order has no Production Lock (lockId and finalConfirmationId are empty). */
   preLock?: boolean;
 }
+/** order-list-actions: an Operations milestone of one order (staff history). */
+export interface OrderOperationsEvent {
+  at: string;
+  /** PRODUCTION_LOCKED | QC_PASSED | QC_FAILED | OUT_FOR_DELIVERY | DELIVERY_FAILED | DELIVERED | HANDED_OVER */
+  type: string;
+  actorRole?: string;
+  detail?: string;
+}
+
+export interface ListOrderOperationsEventsRequest {
+  orderId: string;
+}
+
+export interface ListOrderOperationsEventsResponse {
+  events: OrderOperationsEvent[];
+}
+
 export interface FulfillmentServiceHandler {
+  listOrderOperationsEvents(
+    request: ListOrderOperationsEventsRequest,
+  ): Promise<ListOrderOperationsEventsResponse>;
   getCancellationProductionSnapshot(
     request: GetCancellationProductionSnapshotRequest,
   ): Promise<CancellationProductionSnapshot>;
@@ -1130,6 +1150,10 @@ export interface FulfillmentServiceHandler {
 }
 
 export interface FulfillmentServiceClient {
+  listOrderOperationsEvents(
+    request: ListOrderOperationsEventsRequest,
+    metadata?: Metadata,
+  ): Observable<ListOrderOperationsEventsResponse>;
   getCancellationProductionSnapshot(
     request: GetCancellationProductionSnapshotRequest,
     metadata?: Metadata,

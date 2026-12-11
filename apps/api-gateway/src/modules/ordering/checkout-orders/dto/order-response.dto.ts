@@ -2,12 +2,28 @@ import type {
   DeliveryPickupFallbackReason,
   OrderPaymentAttentionReason,
 } from '@app/contracts';
-import { DELIVERY_PICKUP_FALLBACK_REASONS } from '@app/contracts';
+import {
+  ADMIN_ORDER_ATTENTION_REASONS,
+  ADMIN_ORDER_NEXT_ACTIONS,
+  DELIVERY_PICKUP_FALLBACK_REASONS,
+} from '@app/contracts';
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 
 import { PickupFollowUpDto } from '../../order-management/dto/pickup-follow-up.dto';
 import { OrderCancellationSummaryDto } from '../../order-management/dto/order-cancellation.dto';
 import { DeliveryFollowUpDto } from '../../order-management/dto/delivery-follow-up.dto';
+
+export class AdminOrderDeadlineDto {
+  @ApiProperty({
+    enum: ['P1_DUE', 'FINAL_QUOTE_EXPIRES'],
+    description:
+      'P1_DUE: end of the P1 payment window; FINAL_QUOTE_EXPIRES: Final Quote valid until',
+  })
+  kind!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  at!: string;
+}
 
 export class FulfillmentModeChangeDto {
   @ApiProperty({
@@ -202,6 +218,39 @@ export class AdminOrderSummaryDto {
 
   @ApiProperty({ example: '2026-11-14T10:00:00.000Z' })
   updatedAt!: string;
+
+  @ApiPropertyOptional({
+    enum: ADMIN_ORDER_ATTENTION_REASONS,
+    description:
+      'order-list-actions: why the order needs the store (orders.payment_attention_reason)',
+  })
+  attentionReason?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'order-list-actions: succeeded payments minus succeeded refunds (VND)',
+  })
+  paidAmount?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'order-list-actions: max(current quote total - paidAmount, 0); 0 once cancelled',
+  })
+  dueAmount?: number;
+
+  @ApiPropertyOptional({
+    enum: ADMIN_ORDER_NEXT_ACTIONS,
+    description:
+      "order-list-actions: the Manager's next action, in queue priority. DECIDE_CANCELLATION > RESOLVE_PRODUCTION > RECONCILE_PAYMENT > CREATE_FINAL_QUOTE; CALL_DELIVERY_DATE when a delivery date follow-up is pending; otherwise NONE_WAITING_CUSTOMER, NONE_IN_PRODUCTION or NONE.",
+  })
+  nextAction?: string;
+
+  @ApiPropertyOptional({
+    type: AdminOrderDeadlineDto,
+    description:
+      'order-list-actions: nearest deadline Commerce knows; absent when none',
+  })
+  nextDeadline?: AdminOrderDeadlineDto;
 }
 
 export class AdminCustomerInfoDto {

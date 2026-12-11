@@ -1,7 +1,16 @@
 import { scheduleOrderPaymentAction } from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import { p1DeadlineFrom } from '../domain/p1-payment-time';
-import { ConflictException, NotFoundException } from '@nestjs/common';
-import type { RingItemSummary } from '@app/contracts';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  OPEN_CANCELLATION_STATUSES,
+  PAYMENT_ATTENTION_REASONS,
+  PRODUCTION_ATTENTION_REASONS,
+} from '../application/admin-order-work';
+import type { AdminOrderEvent, RingItemSummary } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
 import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import {
@@ -171,6 +180,30 @@ async function priceDraftForCheckout(
 
   return { draft, maintenancePlan, selections, certified, quoteLines, total };
 }
+
+/** order-list-actions (Kiệt, 2026-12-11): the Manager work queues of GET /admin/orders. */
+const NEEDS_ACTION_WHERE: Record<string, Prisma.ordersWhereInput> = {
+  DECIDE_CANCELLATION: {
+    order_cancellation_requests: {
+      some: { status: { in: [...OPEN_CANCELLATION_STATUSES] } },
+    },
+  },
+  RESOLVE_PRODUCTION: {
+    payment_attention_reason: { in: [...PRODUCTION_ATTENTION_REASONS] },
+  },
+  RECONCILE_PAYMENT: {
+    payment_attention_reason: { in: [...PAYMENT_ATTENTION_REASONS] },
+  },
+  CREATE_FINAL_QUOTE: { status: 'PENDING_FINAL_QUOTE' },
+};
+
+/** sort=urgency: the same priority as nextAction. */
+const URGENCY_BUCKETS: readonly Prisma.ordersWhereInput[] = [
+  NEEDS_ACTION_WHERE.DECIDE_CANCELLATION,
+  NEEDS_ACTION_WHERE.RESOLVE_PRODUCTION,
+  NEEDS_ACTION_WHERE.RECONCILE_PAYMENT,
+  NEEDS_ACTION_WHERE.CREATE_FINAL_QUOTE,
+];
 
 export class PrismaOrderingOrdersDelegate {
   constructor(private readonly prisma: PrismaService) {}
@@ -674,6 +707,10 @@ export class PrismaOrderingOrdersDelegate {
     search?: string;
     dateFrom?: string;
     dateTo?: string;
+    needsAction?: string;
+    attention?: string;
+    cancellationRequested?: boolean;
+    sort?: string;
   }): Promise<{
     items: OrderingListItemRecord[];
     total: number;
@@ -684,50 +721,270 @@ export class PrismaOrderingOrdersDelegate {
     const limit = params.limit && params.limit > 0 ? params.limit : 20;
     const skip = (page - 1) * limit;
 
-    const where: Prisma.ordersWhereInput = {};
+    const and: Prisma.ordersWhereInput[] = [];
     if (params.orderIds?.length) {
-      where.id = { in: params.orderIds };
-      where.fulfillment_mode = 'DELIVERY';
-      where.status = 'READY_FOR_HANDOVER';
+      and.push({
+        id: { in: params.orderIds },
+        fulfillment_mode: 'DELIVERY',
+        status: 'READY_FOR_HANDOVER',
+      });
     }
-    if (params.status) {
-      where.AND = [{ status: params.status }];
-    }
+    if (params.status) and.push({ status: params.status });
     if (params.search) {
       const search = params.search.trim();
-      where.OR = [
-        { order_no: { contains: search, mode: 'insensitive' } },
-        { recipient_name: { contains: search, mode: 'insensitive' } },
-        { recipient_phone: { contains: search } },
-      ];
+      and.push({
+        OR: [
+          { order_no: { contains: search, mode: 'insensitive' } },
+          { recipient_name: { contains: search, mode: 'insensitive' } },
+          { recipient_phone: { contains: search } },
+        ],
+      });
     }
     if (params.dateFrom || params.dateTo) {
-      where.created_at = {
-        ...(params.dateFrom ? { gte: new Date(params.dateFrom) } : {}),
-        ...(params.dateTo ? { lte: new Date(params.dateTo) } : {}),
-      };
+      and.push({
+        created_at: {
+          ...(params.dateFrom ? { gte: new Date(params.dateFrom) } : {}),
+          ...(params.dateTo ? { lte: new Date(params.dateTo) } : {}),
+        },
+      });
+    }
+    // order-list-actions (Kiệt, 2026-12-11): the Manager work queues.
+    if (params.needsAction) {
+      const queue = NEEDS_ACTION_WHERE[params.needsAction];
+      if (!queue) throw new BadRequestException('Invalid needsAction');
+      and.push(queue);
+    }
+    if (params.attention)
+      and.push({ payment_attention_reason: params.attention });
+    if (params.cancellationRequested)
+      and.push({
+        order_cancellation_requests: { some: { status: 'REQUESTED' } },
+      });
+    const where: Prisma.ordersWhereInput = { AND: and };
+    const include = {
+      quotes_orders_current_quote_idToquotes: true,
+      _count: { select: { ring_items: true } },
+      order_cancellation_requests: {
+        orderBy: { requested_at: 'desc' },
+        take: 1,
+      },
+    } satisfies Prisma.ordersInclude;
+
+    let rows: Prisma.ordersGetPayload<{ include: typeof include }>[];
+    let total: number;
+    if (params.sort === 'urgency') {
+      // Work bucket first (the nextAction priority), then the oldest order first.
+      const buckets = [
+        ...URGENCY_BUCKETS.map((bucket, index) => ({
+          AND: [
+            where,
+            bucket,
+            ...URGENCY_BUCKETS.slice(0, index).map((earlier) => ({
+              NOT: earlier,
+            })),
+          ],
+        })),
+        { AND: [where, ...URGENCY_BUCKETS.map((bucket) => ({ NOT: bucket }))] },
+      ];
+      const counts = await Promise.all(
+        buckets.map((bucket) => this.prisma.orders.count({ where: bucket })),
+      );
+      total = counts.reduce((sum, count) => sum + count, 0);
+      rows = [];
+      let offset = skip;
+      for (const [index, bucket] of buckets.entries()) {
+        if (rows.length >= limit) break;
+        if (offset >= counts[index]) {
+          offset -= counts[index];
+          continue;
+        }
+        rows.push(
+          ...(await this.prisma.orders.findMany({
+            where: bucket,
+            skip: offset,
+            take: limit - rows.length,
+            orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+            include,
+          })),
+        );
+        offset = 0;
+      }
+    } else {
+      [rows, total] = await Promise.all([
+        this.prisma.orders.findMany({
+          where,
+          skip,
+          take: limit,
+          orderBy: { created_at: 'desc' },
+          include,
+        }),
+        this.prisma.orders.count({ where }),
+      ]);
     }
 
-    const [items, total] = await Promise.all([
-      this.prisma.orders.findMany({
-        where,
-        skip,
-        take: limit,
-        orderBy: { created_at: 'desc' },
-        include: {
-          quotes_orders_current_quote_idToquotes: true,
-          _count: { select: { ring_items: true } },
-        },
-      }),
-      this.prisma.orders.count({ where }),
-    ]);
-
+    const paid = await this.paidAmounts(rows.map(({ id }) => id));
     return {
-      items: items.map((o) => toOrderListItemRecord(o)),
+      items: rows.map((o) => ({
+        ...toOrderListItemRecord(o),
+        attentionReason: o.payment_attention_reason ?? undefined,
+        cancellationOpen: OPEN_CANCELLATION_STATUSES.includes(
+          o.order_cancellation_requests[0]?.status ?? '',
+        ),
+        paidAmount: paid.get(o.id) ?? 0,
+      })),
       total,
       page,
       limit,
     };
+  }
+
+  /** order-list-actions: succeeded payments minus succeeded refunds, per order (one query). */
+  private async paidAmounts(orderIds: readonly string[]) {
+    const paid = new Map<string, number>();
+    if (!orderIds.length) return paid;
+    const sums = await this.prisma.payment_transactions.groupBy({
+      by: ['order_id', 'transaction_type'],
+      where: { order_id: { in: [...orderIds] }, status: 'SUCCEEDED' },
+      _sum: { amount: true },
+    });
+    for (const row of sums) {
+      if (!row.order_id) continue;
+      const amount = row._sum.amount?.toNumber() ?? 0;
+      const sign = row.transaction_type === 'REFUND' ? -1 : 1;
+      paid.set(row.order_id, (paid.get(row.order_id) ?? 0) + sign * amount);
+    }
+    return paid;
+  }
+
+  /**
+   * order-list-actions: business events of one order recorded in Commerce, oldest first. Only
+   * real records; no free text (reasons may carry personal data), only codes and amounts.
+   */
+  async listAdminOrderEvents(
+    orderId: string,
+  ): Promise<AdminOrderEvent[] | undefined> {
+    const order = await this.prisma.orders.findUnique({
+      where: { id: orderId },
+      select: {
+        created_at: true,
+        cancelled_at: true,
+        fulfillment_mode_changed_at: true,
+        fulfillment_mode_change_reason: true,
+        payment_transactions: {
+          where: { status: 'SUCCEEDED' },
+          select: {
+            transaction_type: true,
+            payment_stage: true,
+            amount: true,
+            completed_at: true,
+            requested_at: true,
+          },
+        },
+        quotes_quotes_order_idToorders: {
+          select: {
+            quote_type: true,
+            issued_at: true,
+            accepted_at: true,
+            rejected_at: true,
+          },
+        },
+        order_cancellation_requests: {
+          select: {
+            status: true,
+            requested_at: true,
+            decided_at: true,
+            decided_by_user_id: true,
+            approved_cost: true,
+          },
+        },
+      },
+    });
+    if (!order) return undefined;
+    const events: AdminOrderEvent[] = [
+      {
+        at: order.created_at.toISOString(),
+        type: 'ORDER_CREATED',
+        actorRole: 'CUSTOMER',
+      },
+    ];
+    for (const payment of order.payment_transactions)
+      events.push({
+        at: (payment.completed_at ?? payment.requested_at).toISOString(),
+        type:
+          payment.transaction_type === 'REFUND'
+            ? 'REFUND_SUCCEEDED'
+            : 'PAYMENT_SUCCEEDED',
+        amount: payment.amount.toNumber(),
+        detail: payment.payment_stage,
+      });
+    for (const quote of order.quotes_quotes_order_idToorders) {
+      if (quote.issued_at)
+        events.push({
+          at: quote.issued_at.toISOString(),
+          type: 'QUOTE_ISSUED',
+          detail: quote.quote_type,
+        });
+      if (quote.accepted_at)
+        events.push({
+          at: quote.accepted_at.toISOString(),
+          type: 'QUOTE_ACCEPTED',
+          actorRole: 'CUSTOMER',
+          detail: quote.quote_type,
+        });
+      if (quote.rejected_at)
+        events.push({
+          at: quote.rejected_at.toISOString(),
+          type: 'QUOTE_REJECTED',
+          actorRole: 'CUSTOMER',
+          detail: quote.quote_type,
+        });
+    }
+    for (const request of order.order_cancellation_requests) {
+      events.push({
+        at: request.requested_at.toISOString(),
+        type: 'CANCELLATION_REQUESTED',
+      });
+      if (request.decided_at)
+        events.push({
+          at: request.decided_at.toISOString(),
+          type:
+            request.status === 'REJECTED'
+              ? 'CANCELLATION_REJECTED'
+              : 'CANCELLATION_APPROVED',
+          actorRole: 'MANAGER',
+          ...(request.decided_by_user_id && {
+            actorUserId: request.decided_by_user_id,
+          }),
+          ...(request.approved_cost && {
+            amount: request.approved_cost.toNumber(),
+          }),
+        });
+    }
+    if (order.fulfillment_mode_changed_at)
+      events.push({
+        at: order.fulfillment_mode_changed_at.toISOString(),
+        type: 'FULFILLMENT_MODE_CHANGED',
+        ...(order.fulfillment_mode_change_reason && {
+          detail: order.fulfillment_mode_change_reason,
+        }),
+      });
+    if (order.cancelled_at)
+      events.push({
+        at: order.cancelled_at.toISOString(),
+        type: 'ORDER_CANCELLED',
+      });
+    return events.sort((a, b) => a.at.localeCompare(b.at));
+  }
+
+  /** order-list-actions: the size of each Manager work queue (the same conditions as needsAction). */
+  async countAdminOrderActions(): Promise<Record<string, number>> {
+    const entries = await Promise.all(
+      Object.entries(NEEDS_ACTION_WHERE).map(
+        async ([code, where]) =>
+          [code, await this.prisma.orders.count({ where })] as const,
+      ),
+    );
+    return Object.fromEntries(entries);
   }
 
   async findAdminOrderById(

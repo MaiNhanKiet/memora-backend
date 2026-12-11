@@ -49,6 +49,10 @@ service OrderingService {
   rpc GetMemoryContentEligibility (GetMemoryContentEligibilityRequest) returns (GetMemoryContentEligibilityResponse);
   rpc ListAdminOrders (ListAdminOrdersRequest) returns (ListAdminOrdersResponse);
   rpc GetAdminOrderDetails (GetAdminOrderDetailsRequest) returns (GetAdminOrderDetailsResponse);
+  // order-list-actions: counts of the Manager work queues (same conditions as needs_action).
+  rpc GetAdminOrderActionCounts (GetAdminOrderActionCountsRequest) returns (GetAdminOrderActionCountsResponse);
+  // order-list-actions: business events of one order recorded in Commerce, oldest first.
+  rpc ListAdminOrderEvents (ListAdminOrderEventsRequest) returns (ListAdminOrderEventsResponse);
   // UpdateOrderStatus was removed (2026-12-11): it cancelled orders around the cancellation,
   // refund and stone release flow. Do not reuse the name.
   rpc ListRingItemVersions (ListRingItemVersionsRequest) returns (ListRingItemVersionsResponse);
@@ -576,6 +580,49 @@ message ListAdminOrdersRequest {
   string date_from = 5;
   string date_to = 6;
   repeated string order_ids = 7;
+  // order-list-actions: DECIDE_CANCELLATION | RESOLVE_PRODUCTION | RECONCILE_PAYMENT | CREATE_FINAL_QUOTE
+  optional string needs_action = 8;
+  // orders.payment_attention_reason equals this value.
+  optional string attention = 9;
+  optional bool cancellation_requested = 10;
+  // createdAt (default) | urgency
+  optional string sort = 11;
+}
+
+message AdminOrderDeadline {
+  // P1_DUE | FINAL_QUOTE_EXPIRES
+  string kind = 1;
+  string at = 2;
+}
+
+message AdminOrderActionCount {
+  string code = 1;
+  int32 count = 2;
+}
+
+message GetAdminOrderActionCountsRequest {
+  optional string scope = 1;
+}
+
+message GetAdminOrderActionCountsResponse {
+  repeated AdminOrderActionCount counts = 1;
+}
+
+message AdminOrderEvent {
+  string at = 1;
+  string type = 2;
+  optional string actor_role = 3;
+  optional string actor_user_id = 4;
+  optional double amount = 5;
+  optional string detail = 6;
+}
+
+message ListAdminOrderEventsRequest {
+  string order_id = 1;
+}
+
+message ListAdminOrderEventsResponse {
+  repeated AdminOrderEvent events = 1;
 }
 
 message AdminOrderSummaryItem {
@@ -594,6 +641,12 @@ message AdminOrderSummaryItem {
   string updated_at = 13;
   optional OrderCancellationSummary cancellation_request = 14;
   optional string fulfillment_mode = 15;
+  // order-list-actions
+  optional string attention_reason = 16;
+  optional double paid_amount = 17;
+  optional double due_amount = 18;
+  optional string next_action = 19;
+  optional AdminOrderDeadline next_deadline = 20;
 }
 
 message ListAdminOrdersResponse {
