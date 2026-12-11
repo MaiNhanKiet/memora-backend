@@ -1553,6 +1553,10 @@ export interface DeliveryTripServiceClient {
     request: DeliveryTripRevisionRequest,
     metadata?: Metadata,
   ): Observable<DeliveryTripSummary>;
+  reassignDeliveryTripShipper(
+    request: ReassignDeliveryTripShipperRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryTripSummary>;
   closeDeliveryTrip(
     request: DeliveryTripRevisionRequest,
     metadata?: Metadata,
@@ -1596,6 +1600,15 @@ export interface DeliveryTripRevisionRequest {
   tripId: string;
   requestId: string;
   expectedRevision: number;
+  reason?: string;
+}
+/** Give a trip to another eligible courier (DRAFT, or PUBLISHED before any package left the Store). */
+export interface ReassignDeliveryTripShipperRequest {
+  actor: VerifiedActor;
+  tripId: string;
+  requestId: string;
+  expectedRevision: number;
+  shipperId: string;
   reason?: string;
 }
 

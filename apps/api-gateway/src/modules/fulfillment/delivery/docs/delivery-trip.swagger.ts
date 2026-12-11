@@ -91,7 +91,7 @@ export function ApiSetDeliveryTripManifest() {
     ApiOperation({
       summary: 'Manage a draft, publication, delivery window, or incident',
       description:
-        'PUBLISH (decision 10/12/2026): a trip is published only once the D-1 window-response deadline has passed (20:00 Asia/Ho_Chi_Minh on the day before the trip date), so a customer who answers NOT_AVAILABLE before the deadline always finds the trip still DRAFT and the delivery is taken off it. A trip for today publishes as before. A repeat of a successful PUBLISH with the same requestId returns the published trip.',
+        'PUBLISH (decision 10/12/2026): a trip is published only once the D-1 window-response deadline has passed (20:00 Asia/Ho_Chi_Minh on the day before the trip date), so a customer who answers NOT_AVAILABLE before the deadline always finds the trip still DRAFT and the delivery is taken off it. A trip for today publishes as before. A repeat of a successful PUBLISH with the same requestId returns the published trip. REASSIGN_SHIPPER (DELIVERY_REASSIGN, body shipperId): gives a DRAFT trip, or a PUBLISHED trip before any package left the Store (same rule as CANCEL), to another eligible courier with no other trip that day; stops, windows and customer answers stay, revision +1, and for a PUBLISHED trip both couriers get an in-app notice. 409 when the status, revision or courier does not permit it, when the new courier already has a trip that day, or when a package already left the Store.',
     }),
     ApiSuccessResponse({ type: DeliveryTripDto }),
     ApiForbiddenResponse(),

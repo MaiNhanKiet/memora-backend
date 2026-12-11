@@ -2023,6 +2023,159 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
     });
   }
 
+  /**
+   * 2026-12-11: same locks and "nothing left the Store" rule as cancel. Only the courier changes:
+   * the trip, and the assignment of its packages that are still ASSIGNED. For a PUBLISHED trip the
+   * previous courier gets SHIPPER_TRIP_REASSIGNED and the new one SHIPPER_TRIP_PUBLISHED.
+   */
+  async reassignShipper(
+    input: PublishDeliveryTrip & { shipperId: string; reason?: string },
+  ) {
+    const snapshot = await this.getPublicationContext(input.tripId);
+    return this.prisma.$transaction(async (tx) => {
+      for (const orderId of [...snapshot.orderIds].sort()) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${orderId}::uuid::text, 0))`;
+      }
+      await tx.$queryRaw`SELECT id FROM fulfillment.delivery_trips WHERE id = ${input.tripId}::uuid FOR UPDATE`;
+      const trip = await tx.delivery_trips.findUniqueOrThrow({
+        where: { id: input.tripId },
+        include: TRIP_INCLUDE,
+      });
+      const dedupeKey = `delivery-trip-reassigned:${trip.id}:${input.requestId}`;
+      const previous = await tx.fulfillment_events.findUnique({
+        where: { dedupe_key: dedupeKey },
+        select: { id: true },
+      });
+      if (previous) {
+        if (trip.shipper_user_id !== input.shipperId)
+          throw new ConflictException(
+            'Reassignment request no longer matches the trip',
+          );
+        return toSummary(trip);
+      }
+      if (
+        !['DRAFT', 'PUBLISHED'].includes(trip.status) ||
+        trip.revision !== input.expectedRevision ||
+        trip.revision !== snapshot.trip.revision
+      )
+        throw new ConflictException(
+          'Delivery trip status or revision does not permit changing its courier',
+        );
+      if (trip.shipper_user_id === input.shipperId)
+        throw new ConflictException('The trip already has this courier');
+      const busy = await tx.delivery_trips.findFirst({
+        where: {
+          shipper_user_id: input.shipperId,
+          trip_date: trip.trip_date,
+          status: { not: 'CANCELLED' },
+          id: { not: trip.id },
+        },
+        select: { id: true },
+      });
+      if (busy)
+        throw new ConflictException(
+          'The new courier already has a trip on this date',
+        );
+      const deliveries = await tx.deliveries.findMany({
+        where: { id: { in: trip.stops.map(({ delivery_id }) => delivery_id) } },
+        select: { id: true, order_id: true, status: true },
+      });
+      if (
+        deliveries.some(
+          ({ status }) => !['ASSIGNED', 'CANCELLED'].includes(status),
+        )
+      )
+        throw new ConflictException(
+          'A package has already left the Store release workflow',
+        );
+      for (const delivery of deliveries) {
+        await requireDispatchUnblocked(tx, delivery.id, trip.id);
+        await requireHandoverUnblocked(tx, delivery.order_id);
+      }
+      const now = new Date();
+      const date = trip.trip_date.toISOString().slice(0, 10);
+      await tx.deliveries.updateMany({
+        where: {
+          id: { in: deliveries.map(({ id }) => id) },
+          status: 'ASSIGNED',
+          assigned_delivery_staff_id: trip.shipper_user_id,
+        },
+        data: {
+          assigned_delivery_staff_id: input.shipperId,
+          assigned_by_user_id: input.actorId,
+          assigned_at: now,
+          updated_at: now,
+        },
+      });
+      const updated = await tx.delivery_trips.update({
+        where: { id: trip.id },
+        data: {
+          shipper_user_id: input.shipperId,
+          revision: { increment: 1 },
+          updated_at: now,
+        },
+        include: TRIP_INCLUDE,
+      });
+      const orderId = deliveries[0]?.order_id ?? snapshot.orderIds[0];
+      if (orderId) {
+        if (trip.status === 'PUBLISHED') {
+          // The previous courier is no longer told about a trip that is not theirs any more.
+          await tx.fulfillment_events.updateMany({
+            where: {
+              processed_at: null,
+              dedupe_key: { startsWith: 'SHIPPER_TRIP_PUBLISHED:' + trip.id },
+            },
+            data: { processed_at: now },
+          });
+          await tx.fulfillment_events.createMany({
+            data: [
+              {
+                order_id: orderId,
+                event_type: 'SHIPPER_TRIP_REASSIGNED',
+                dedupe_key: `SHIPPER_TRIP_REASSIGNED:${trip.id}:${trip.shipper_user_id}:${input.requestId}`,
+                due_at: now,
+                payload_json: {
+                  tripId: trip.id,
+                  shipperUserId: trip.shipper_user_id,
+                  tripDate: date,
+                },
+              },
+              {
+                order_id: orderId,
+                event_type: 'SHIPPER_TRIP_PUBLISHED',
+                dedupe_key: `SHIPPER_TRIP_PUBLISHED:${trip.id}:${input.shipperId}:${input.requestId}`,
+                due_at: now,
+                payload_json: {
+                  tripId: trip.id,
+                  shipperUserId: input.shipperId,
+                  tripDate: date,
+                },
+              },
+            ],
+            skipDuplicates: true,
+          });
+        }
+        await tx.fulfillment_events.create({
+          data: {
+            order_id: orderId,
+            event_type: 'DELIVERY_TRIP_SHIPPER_REASSIGNED',
+            dedupe_key: dedupeKey,
+            processed_at: now,
+            payload_json: {
+              tripId: trip.id,
+              actorId: input.actorId,
+              fromShipperId: trip.shipper_user_id,
+              toShipperId: input.shipperId,
+              reason: input.reason ?? null,
+              revision: updated.revision,
+            },
+          },
+        });
+      }
+      return toSummary(updated);
+    });
+  }
+
   async cancel(input: PublishDeliveryTrip & { reason?: string }) {
     const snapshot = await this.getPublicationContext(input.tripId);
     // Plan A4: the capacity ratio is read before the transaction.
@@ -2121,7 +2274,8 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
           processed_at: null,
           OR: [
             { dedupe_key: { startsWith: `DELIVERY_REMINDER_D1:${trip.id}:` } },
-            { dedupe_key: 'SHIPPER_TRIP_PUBLISHED:' + trip.id },
+            // Also the announcement to a courier the trip was reassigned to.
+            { dedupe_key: { startsWith: 'SHIPPER_TRIP_PUBLISHED:' + trip.id } },
           ],
         },
         data: { processed_at: now },

@@ -11,6 +11,7 @@ import {
   type ListOwnDeliveryHistoryRequest,
   type PreviewIncidentResolutionRequest,
   type DeliveryTripRevisionRequest,
+  type ReassignDeliveryTripShipperRequest,
   type SetDraftDeliveryTripRequest,
   type SetDeliveryTripManifestRequest,
 } from '@app/contracts';
@@ -62,6 +63,12 @@ export class DeliveryTripGrpcController {
   cancel(request: DeliveryTripRevisionRequest) {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
     return this.trips.cancel(request, actor.userId);
+  }
+
+  @GrpcMethod(DELIVERY_TRIP_SERVICE_NAME, 'ReassignDeliveryTripShipper')
+  reassignShipper(request: ReassignDeliveryTripShipperRequest) {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    return this.trips.reassignShipper(request, actor.userId);
   }
 
   @GrpcMethod(DELIVERY_TRIP_SERVICE_NAME, 'ListDeliveryTrips')
