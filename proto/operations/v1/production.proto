@@ -437,6 +437,9 @@ message ProductionWorkStep {
   optional bool completion_pending = 14;
   // The note of the pending completion; set only when the signed-in jeweler started it.
   optional string pending_completion_note = 15;
+  // J-BE-09, assigned detail only (with completion_pending): the signed-in jeweler started this
+  // completion and may resend it now (pending_completion_note, or no note when it is absent).
+  optional bool can_resume_pending_completion = 16;
 }
 
 message ProductionWorkStepLaser {

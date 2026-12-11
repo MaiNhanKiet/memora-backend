@@ -2553,7 +2553,11 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     work: WorkDetailRow,
     stepId: string,
     managed: boolean,
-  ): { completionPending?: true; pendingCompletionNote?: string } {
+  ): {
+    completionPending?: true;
+    pendingCompletionNote?: string;
+    canResumePendingCompletion?: boolean;
+  } {
     const row = work.work_order_steps.find((step) => step.id === stepId);
     if (!row || row.status === 'COMPLETED') return {};
     const intent = this.completionIntent(row);
@@ -2562,11 +2566,24 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       ? undefined
       : work.work_order_assignments[0]?.jeweler_user_id;
     const note = intent.note;
+    const mine = me !== undefined && intent.jewelerId === me;
     return {
       completionPending: true,
-      ...(me !== undefined &&
-        intent.jewelerId === me &&
-        typeof note === 'string' && { pendingCompletionNote: note }),
+      ...(mine && typeof note === 'string' && { pendingCompletionNote: note }),
+      // J-BE-09: the signed-in jeweler started this intent on the still-planned materials of an
+      // IN_PROGRESS Work Order, so resending it (same note, or no note when none is returned) is
+      // accepted by the write path. A hint only: completeStep checks everything again.
+      ...(!managed && {
+        canResumePendingCompletion:
+          mine &&
+          work.status === 'IN_PROGRESS' &&
+          this.matchesCompletionIntent(
+            intent,
+            me,
+            typeof note === 'string' ? note : undefined,
+            plannedAllocationIds(row.step_snapshot_json),
+          ),
+      }),
     };
   }
 
@@ -2791,5 +2808,14 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       ...(currentStep && { currentStep }),
       progress: { completed, total: steps.length },
     };
+  }
+}
+
+/** J-BE-09: allocation ids of a step's material snapshot; empty when the snapshot cannot be read. */
+function plannedAllocationIds(snapshot: unknown): string[] {
+  try {
+    return readStepMaterials(snapshot).map(({ allocationId }) => allocationId);
+  } catch {
+    return [];
   }
 }

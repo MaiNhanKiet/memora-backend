@@ -448,6 +448,12 @@ export class ProductionStepDto {
   pendingCompletionNote?: string;
 
   @ApiPropertyOptional({
+    description:
+      'J-BE-09, assigned (jeweler) detail only, set whenever completionPending is true. true: the signed-in jeweler started this completion on an IN_PROGRESS Work Order and may resend POST .../steps/{stepId}/complete now, with pendingCompletionNote, or with no note when pendingCompletionNote is absent. false: the completion was started by another jeweler or no longer matches the planned materials; only read again. A hint: the write still checks assignment, state and gates.',
+  })
+  canResumePendingCompletion?: boolean;
+
+  @ApiPropertyOptional({
     format: 'date-time',
     description:
       'When the step was completed. Assigned (jeweler) detail only; absent while the step is open',

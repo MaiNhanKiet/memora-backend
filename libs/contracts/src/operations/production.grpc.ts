@@ -231,6 +231,11 @@ export interface ProductionWorkStep {
   completionPending?: boolean;
   /** Note of that pending completion; only when the signed-in jeweler started it. */
   pendingCompletionNote?: string;
+  /**
+   * J-BE-09 (assigned detail, with completionPending): the signed-in jeweler started this
+   * completion and may resend it now, with pendingCompletionNote or with no note when absent.
+   */
+  canResumePendingCompletion?: boolean;
 }
 
 export interface ProductionWorkStepLaser {
