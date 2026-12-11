@@ -182,6 +182,26 @@ export class DesignReviewPreviewResponseDto {
   matchesCustomerApproval!: boolean;
 }
 
+/** design-review-3d: the template of the reviewed version. */
+export class DesignReviewTemplateResponseDto {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'Load the published model with the public GET /api/v1/catalog/templates/{ringTemplateId}/3d-assets (glbUrl).',
+  })
+  ringTemplateId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  templateVariantId!: string;
+
+  @ApiProperty({
+    example: 'SIGNET_001_FP',
+    description:
+      'Template code. The GLB embeds the engraving JSON (ENGRAVE_SURFACE userData memora_engrave_json, convention v1).',
+  })
+  templateCode!: string;
+}
+
 export class DesignReviewDetailResponseDto extends DesignReviewSummaryResponseDto {
   @ApiPropertyOptional({ type: StoredPlacementResponseDto })
   placement?: StoredPlacementResponseDto;
@@ -204,6 +224,13 @@ export class DesignReviewDetailResponseDto extends DesignReviewSummaryResponseDt
       'Preview of the engraving under review. Omitted when the version has no stored vector asset or the file is missing.',
   })
   preview?: DesignReviewPreviewResponseDto;
+
+  @ApiPropertyOptional({
+    type: DesignReviewTemplateResponseDto,
+    description:
+      'design-review-3d: the ring template of the reviewed version. Absent when Commerce did not send it.',
+  })
+  template?: DesignReviewTemplateResponseDto;
 }
 
 export class DecideDesignReviewResponseDto {

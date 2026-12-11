@@ -1343,6 +1343,10 @@ export interface PersonalizationRingItem {
   versionNo?: number;
   revisionKind?: string;
   customerConfirmedAt?: string;
+  /** design-review-3d: template of the current version (Manager 3D view; read-only facts). */
+  templateVariantId?: string;
+  ringTemplateId?: string;
+  templateCode?: string;
 }
 
 export interface GetOrderPersonalizationContextResponse {

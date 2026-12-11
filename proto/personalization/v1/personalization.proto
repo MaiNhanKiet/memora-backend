@@ -831,6 +831,14 @@ message DesignReviewDetail {
   optional string revision_kind = 14;
   optional ArCheck ar_check = 15;
   optional ArWarning ar_warning = 16;
+  // design-review-3d: template of the reviewed version (load its GLB from the public catalog).
+  optional DesignReviewTemplate template = 17;
+}
+
+message DesignReviewTemplate {
+  string ring_template_id = 1;
+  string template_variant_id = 2;
+  string template_code = 3;
 }
 
 message StartDesignReviewRequest {

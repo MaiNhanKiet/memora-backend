@@ -1109,6 +1109,10 @@ message PersonalizationRingItem {
   optional int32 version_no = 6;
   optional string revision_kind = 7;
   optional string customer_confirmed_at = 8;
+  // design-review-3d: template of the current version, for the Manager 3D view.
+  optional string template_variant_id = 9;
+  optional string ring_template_id = 10;
+  optional string template_code = 11;
 }
 
 message GetOrderPersonalizationContextResponse {

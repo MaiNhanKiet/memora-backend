@@ -1171,6 +1171,13 @@ export class PrismaOrderingOrdersDelegate {
                   version_no: true,
                   revision_kind: true,
                   customer_confirmed_at: true,
+                  template_variant_id: true,
+                  template_variants: {
+                    select: {
+                      ring_template_id: true,
+                      ring_templates: { select: { code: true } },
+                    },
+                  },
                 },
               },
           },
@@ -1219,6 +1226,9 @@ export class PrismaOrderingOrdersDelegate {
             ? {
                 versionNo: ver.version_no,
                 revisionKind: ver.revision_kind,
+                templateVariantId: ver.template_variant_id,
+                ringTemplateId: ver.template_variants.ring_template_id,
+                templateCode: ver.template_variants.ring_templates.code,
                 ...(ver.customer_confirmed_at
                   ? {
                       customerConfirmedAt:

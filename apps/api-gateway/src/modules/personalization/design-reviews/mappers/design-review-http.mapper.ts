@@ -59,6 +59,14 @@ export function toDesignReviewDetail(
             expiresInSeconds: detail.preview.expiresInSeconds,
             matchesCustomerApproval: detail.preview.matchesCustomerApproval,
           },
+    template:
+      detail.template === undefined
+        ? undefined
+        : {
+            ringTemplateId: detail.template.ringTemplateId,
+            templateVariantId: detail.template.templateVariantId,
+            templateCode: detail.template.templateCode,
+          },
   };
 }
 
