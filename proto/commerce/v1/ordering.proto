@@ -121,6 +121,9 @@ service OrderingService {
   rpc PreviewRefundPayout (PreviewRefundPayoutRequest) returns (RefundPayoutPreview);
   rpc CreateRefundPayout (CreateRefundPayoutRequest) returns (RefundPayoutView);
   rpc RefreshRefundPayout (RefreshRefundPayoutRequest) returns (RefundPayoutView);
+  // payout-wallet-and-reconcile (2026-12-11): read-only payout wallet balance and payout list.
+  rpc GetPayoutWalletBalance (GetPayoutWalletBalanceRequest) returns (PayoutWalletBalance);
+  rpc ListRefundPayouts (ListRefundPayoutsRequest) returns (ListRefundPayoutsResponse);
 }
 
 message GetPickupOrderContextRequest {
@@ -1834,6 +1837,40 @@ message RefundPayoutView {
   optional string completed_at = 22;
   string created_at = 23;
   string updated_at = 24;
+  // payout-wallet-and-reconcile: the refund's order (or claim) and the bank short name.
+  optional string order_id = 25;
+  optional string claim_id = 26;
+  optional string bank_name = 27;
+}
+message GetPayoutWalletBalanceRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+}
+// Read only: never creates, tops up or moves money; never the full account number or keys.
+message PayoutWalletBalance {
+  bool configured = 1;
+  bool enabled = 2;
+  // Set when configured and PayOS answered.
+  optional double balance = 3;
+  optional string currency = 4;
+  optional string account_name = 5;
+  optional string account_last4 = 6;
+  string checked_at = 7;
+}
+message ListRefundPayoutsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // Any of SUBMITTING, PROCESSING, UNKNOWN, SUCCEEDED, FAILED, CANCELLED, REJECTED, REVERSED;
+  // empty = the unresolved ones (SUBMITTING, PROCESSING, UNKNOWN).
+  repeated string statuses = 2;
+  int32 page = 3;
+  int32 limit = 4;
+}
+message ListRefundPayoutsResponse {
+  repeated RefundPayoutView items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+  // Payouts still SUBMITTING / PROCESSING / UNKNOWN, whatever the filter (badge).
+  int32 unresolved_count = 5;
 }
 message RefundPayoutPreview {
   string refund_transaction_id = 1;

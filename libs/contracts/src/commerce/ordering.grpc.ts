@@ -1780,6 +1780,14 @@ export interface CommerceOrderingServiceClient {
     request: CreateRefundPayoutRequest,
     metadata?: Metadata,
   ): Observable<RefundPayoutView>;
+  getPayoutWalletBalance(
+    request: GetPayoutWalletBalanceRequest,
+    metadata?: Metadata,
+  ): Observable<PayoutWalletBalance>;
+  listRefundPayouts(
+    request: ListRefundPayoutsRequest,
+    metadata?: Metadata,
+  ): Observable<ListRefundPayoutsResponse>;
   refreshRefundPayout(
     request: RefreshRefundPayoutRequest,
     metadata?: Metadata,
@@ -2187,6 +2195,44 @@ export interface RefreshRefundPayoutRequest {
   readonly actor: VerifiedActor;
   readonly payoutId: string;
 }
+/** payout-wallet-and-reconcile: read-only PayOS payout wallet. */
+export interface GetPayoutWalletBalanceRequest {
+  readonly actor: VerifiedActor;
+}
+export interface PayoutWalletBalance {
+  readonly configured: boolean;
+  readonly enabled: boolean;
+  readonly balance?: number;
+  readonly currency?: string;
+  readonly accountName?: string;
+  readonly accountLast4?: string;
+  readonly checkedAt: string;
+}
+export const REFUND_PAYOUT_LIST_STATUSES = [
+  'SUBMITTING',
+  'PROCESSING',
+  'UNKNOWN',
+  'SUCCEEDED',
+  'FAILED',
+  'CANCELLED',
+  'REJECTED',
+  'REVERSED',
+] as const;
+export const REFUND_PAYOUT_LIST_MAX_LIMIT = 50;
+export interface ListRefundPayoutsRequest {
+  readonly actor: VerifiedActor;
+  /** Empty: the unresolved ones (SUBMITTING, PROCESSING, UNKNOWN). */
+  readonly statuses?: readonly string[];
+  readonly page: number;
+  readonly limit: number;
+}
+export interface ListRefundPayoutsResponse {
+  readonly items?: RefundPayoutView[];
+  readonly page: number;
+  readonly limit: number;
+  readonly total: number;
+  readonly unresolvedCount: number;
+}
 export interface RefundPayoutDestination {
   readonly sourceTransactionId: string;
   readonly selection: string;
@@ -2239,6 +2285,10 @@ export interface RefundPayoutView {
   readonly completedAt?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /** payout-wallet-and-reconcile: the refund's order or claim, and the bank short name. */
+  readonly orderId?: string;
+  readonly claimId?: string;
+  readonly bankName?: string;
 }
 export interface RefundPayoutPreview {
   readonly refundTransactionId: string;
