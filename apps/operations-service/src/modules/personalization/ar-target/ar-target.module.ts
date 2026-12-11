@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ExperienceGrpcModule } from '../../shared/experience-grpc/experience-grpc.module';
+import { OrderMilestonesModule } from '../../shared/order-milestones/order-milestones.module';
 import { PlacementModule } from '../placement/placement.module';
 import { ObjectStorageModule } from '../shared/object-storage/object-storage.module';
 import { OrderContextModule } from '../shared/order-context/order-context.module';
@@ -7,6 +8,7 @@ import { SourceProcessingModule } from '../shared/source-processing/source-proce
 import { GetArTargetUrlsUseCase } from './application/get-ar-target-urls.use-case';
 import { GetSignatureArtworkUrlUseCase } from './application/get-signature-artwork-url.use-case';
 import { MatchArFrameUseCase } from './application/match-ar-frame.use-case';
+import { GetRingDisplayUseCase } from './application/get-ring-display.use-case';
 import { SIGNATURE_ARTWORK_READER } from './application/signature-artwork.port';
 import { PrismaSignatureArtworkReader } from './infrastructure/prisma-signature-artwork.reader';
 import {
@@ -21,6 +23,7 @@ import { ArTargetGrpcController } from './presentation/ar-target.grpc.controller
 @Module({
   imports: [
     ExperienceGrpcModule,
+    OrderMilestonesModule,
     ObjectStorageModule,
     OrderContextModule,
     PlacementModule,
@@ -31,6 +34,7 @@ import { ArTargetGrpcController } from './presentation/ar-target.grpc.controller
     GetArTargetUrlsUseCase,
     GetSignatureArtworkUrlUseCase,
     MatchArFrameUseCase,
+    GetRingDisplayUseCase,
     PrismaSignatureArtworkReader,
     {
       provide: SIGNATURE_ARTWORK_READER,

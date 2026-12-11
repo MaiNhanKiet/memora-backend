@@ -62,6 +62,50 @@ export interface ArFrameMatch {
   checkerVersion: string;
 }
 
+/** AR scan 3D: the production-locked design of one ring, for the scanner's 3D view. */
+export interface GetRingDisplayRequest {
+  ringItemId: string;
+}
+
+export interface RingDisplayGemstone {
+  gemstoneOptionId: string;
+  quantity: number;
+}
+
+export interface RingDisplayEngraving {
+  kind: SignatureArtworkKind;
+  /** Signed read URL of the processed engraving SVG (300 s). */
+  svgUrl: string;
+  expiresAt: string;
+  surfaceId: string;
+  surfaceType: string;
+  centerUMm?: number;
+  centerAngleDeg?: number;
+  centerVMm: number;
+  widthMm: number;
+  heightMm: number;
+  rotationDeg: number;
+  mappingVersion: string;
+  waveStyle?: string;
+}
+
+export interface RingDisplay {
+  ringItemId: string;
+  ringItemVersionId: string;
+  ringTemplateId: string;
+  templateVariantId: string;
+  templateCode?: string;
+  templateName?: string;
+  templateImageUrl?: string;
+  materialId?: string;
+  materialName?: string;
+  standardSize: number;
+  targetSize: number;
+  gemstones: RingDisplayGemstone[];
+  personalizationPackage: string;
+  engraving?: RingDisplayEngraving;
+}
+
 export interface PersonalizationArTargetServiceHandler {
   getArTargetUrls(
     request: GetArTargetUrlsRequest,
@@ -70,6 +114,7 @@ export interface PersonalizationArTargetServiceHandler {
     request: GetSignatureArtworkUrlRequest,
   ): Promise<GetSignatureArtworkUrlResponse>;
   matchArFrame(request: MatchArFrameRequest): Promise<ArFrameMatch>;
+  getRingDisplay(request: GetRingDisplayRequest): Promise<RingDisplay>;
 }
 
 export interface PersonalizationArTargetServiceClient {
@@ -85,4 +130,8 @@ export interface PersonalizationArTargetServiceClient {
     request: MatchArFrameRequest,
     metadata?: Metadata,
   ): Observable<ArFrameMatch>;
+  getRingDisplay(
+    request: GetRingDisplayRequest,
+    metadata?: Metadata,
+  ): Observable<RingDisplay>;
 }

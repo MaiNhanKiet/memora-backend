@@ -11,6 +11,10 @@ export interface SignatureArtworkReader {
   lockedArtwork(
     ringItemId: string,
   ): Promise<LockedSignatureArtwork | undefined>;
+  /** AR scan 3D: the order and version of the ring's ACTIVE design lock, or undefined. */
+  lockedVersion(
+    ringItemId: string,
+  ): Promise<{ orderId: string; ringItemVersionId: string } | undefined>;
 }
 
 export const SIGNATURE_ARTWORK_READER = Symbol('SIGNATURE_ARTWORK_READER');

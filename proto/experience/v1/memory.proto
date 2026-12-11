@@ -428,6 +428,48 @@ message ScanMemoryArResponse {
   repeated double quad = 5;
   int32 frame_width = 6;
   int32 frame_height = 7;
+  // AR scan 3D (2026-12-11): the recognised ring's locked design, shown before the PIN (no
+  // memory content). Absent when not matched or when it cannot be read now.
+  optional MemoryRingDisplay ring = 8;
+}
+
+// Mirrors memora.personalization.v1.RingDisplay (same field names and numbers).
+message MemoryRingDisplayGemstone {
+  string gemstone_option_id = 1;
+  int32 quantity = 2;
+}
+
+message MemoryRingDisplayEngraving {
+  string kind = 1;
+  string svg_url = 2;
+  string expires_at = 3;
+  string surface_id = 4;
+  string surface_type = 5;
+  optional double center_u_mm = 6;
+  optional double center_angle_deg = 7;
+  double center_v_mm = 8;
+  double width_mm = 9;
+  double height_mm = 10;
+  double rotation_deg = 11;
+  string mapping_version = 12;
+  optional string wave_style = 13;
+}
+
+message MemoryRingDisplay {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+  string ring_template_id = 3;
+  string template_variant_id = 4;
+  optional string template_code = 5;
+  optional string template_name = 6;
+  optional string template_image_url = 7;
+  optional string material_id = 8;
+  optional string material_name = 9;
+  double standard_size = 10;
+  double target_size = 11;
+  repeated MemoryRingDisplayGemstone gemstones = 12;
+  string personalization_package = 13;
+  optional MemoryRingDisplayEngraving engraving = 14;
 }
 
 message UnlockMemoryByArScanRequest {
