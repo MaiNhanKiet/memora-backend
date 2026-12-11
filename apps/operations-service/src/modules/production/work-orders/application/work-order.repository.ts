@@ -76,7 +76,15 @@ export type WorkOrderDetailRecord = Omit<ProductionWorkOrder, 'engraving'> & {
  */
 export type AssignedWorkOrderRecord = WorkOrderDetailRecord & {
   readonly claimType?: string;
+  /** J-BE-05, internal: sizes the latest after-sales QC of this Work Order measured. */
+  readonly claimQcSizes?: ClaimQcSizes;
 };
+
+/** J-BE-05: ring sizes (Vietnamese ni, like targetSize) recorded by an after-sales QC. */
+export interface ClaimQcSizes {
+  readonly measuredSizeBefore?: number;
+  readonly measuredSizeAfter?: number;
+}
 
 export interface JewelerAuthorization {
   requireEligible(userId: string, laser?: boolean): Promise<void>;

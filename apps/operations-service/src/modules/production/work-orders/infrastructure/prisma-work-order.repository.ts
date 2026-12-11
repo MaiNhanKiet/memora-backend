@@ -48,6 +48,7 @@ import {
   matchesIncidentReport,
   matchesIncidentResolution,
   type AssignedWorkOrderRecord,
+  type ClaimQcSizes,
   type PackageEngraving,
   type ProductionIncidentRecord,
   type ProductionIncidentTarget,
@@ -1708,7 +1709,10 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         source: work.claim_id ? 'LATEST_COMPLETED_ATTEMPT' : 'LOCK',
         personalizationPackage: lockedPackageType(pkg),
       },
-      ...(work.claims && { claimType: work.claims.claim_type }),
+      ...(work.claims && {
+        claimType: work.claims.claim_type,
+        claimQcSizes: claimQcSizesOf(work.id, qcResults),
+      }),
     };
   }
 
@@ -2837,4 +2841,27 @@ function plannedAllocationIds(snapshot: unknown): string[] {
   } catch {
     return [];
   }
+}
+
+/** J-BE-05: the sizes the latest after-sales QC of this Work Order measured, when recorded. */
+function claimQcSizesOf(
+  workOrderId: string,
+  rows: readonly QcRoundRow[],
+): ClaimQcSizes | undefined {
+  const latest = rows.filter((row) => row.work_order_id === workOrderId).at(-1);
+  const data = latest?.checklist_json;
+  if (!data || typeof data !== 'object' || Array.isArray(data))
+    return undefined;
+  const size = (value: unknown) =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0
+      ? value
+      : undefined;
+  const before = size(data.measuredSizeBefore);
+  const after = size(data.measuredSizeAfter);
+  return before === undefined && after === undefined
+    ? undefined
+    : {
+        ...(before !== undefined && { measuredSizeBefore: before }),
+        ...(after !== undefined && { measuredSizeAfter: after }),
+      };
 }

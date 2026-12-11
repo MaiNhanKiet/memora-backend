@@ -423,7 +423,15 @@ export type ClaimWorkBlocker = (typeof CLAIM_WORK_BLOCKERS)[number];
 export interface ProductionClaimContext {
   claimType: string;
   serviceCode?: string;
+  /** J-BE-05: the Manager's approved decision (e.g. WARRANTY_APPROVED) and its reason. */
+  approvedDecisionCode?: string;
+  approvedDecisionReason?: string;
   targetSize?: number;
+  /** J-BE-05, resize only: the size of the ring's Production Package (Vietnamese ni). */
+  originalSize?: number;
+  /** J-BE-05: sizes the after-sales QC of this Work Order recorded (Vietnamese ni). */
+  measuredSizeBefore?: number;
+  measuredSizeAfter?: number;
   /** Holder type of the latest custody event; NONE before any. */
   custodyHolder: string;
   holderIsMe: boolean;

@@ -56,6 +56,7 @@ import {
   type ProductionPreparation,
   type RemakePreparation,
   type JewelerAuthorization,
+  type ClaimQcSizes,
 } from './work-order.repository';
 
 import {
@@ -575,14 +576,17 @@ export class WorkOrderPlanningUseCases {
   ): Promise<ProductionWorkOrder> {
     if (!isUUID(workOrderId))
       throw new BadRequestException('Invalid Work Order id');
-    const { claimType, ...work } = await this.workOrders.get(
+    const { claimType, claimQcSizes, ...work } = await this.workOrders.get(
       workOrderId,
       jewelerId,
     );
     const contexts = await this.productionContexts([work.orderId]);
     const claimContext =
       work.claimId && claimType
-        ? await this.claimContext(work.claimId, claimType, jewelerId)
+        ? await this.claimContext(work.claimId, claimType, jewelerId, {
+            packageSize: work.targetSize,
+            qcSizes: claimQcSizes,
+          })
         : undefined;
     const detail = await withEngravingUrl(
       {
@@ -613,6 +617,7 @@ export class WorkOrderPlanningUseCases {
     claimId: string,
     claimType: string,
     jewelerId: string,
+    sizes: { packageSize?: number; qcSizes?: ClaimQcSizes } = {},
   ): Promise<ProductionClaimContext | undefined> {
     let claim: Awaited<ReturnType<ClaimResolutionRepository['getContext']>>;
     try {
@@ -630,7 +635,13 @@ export class WorkOrderPlanningUseCases {
         .getClaimFinanceStatus(claimId)
         .catch((): ClaimFinanceRead => 'UNAVAILABLE');
     }
-    return claimWorkContext({ claim, claimType, jewelerId, finance });
+    return claimWorkContext({
+      claim,
+      claimType,
+      jewelerId,
+      finance,
+      ...sizes,
+    });
   }
 
   /** Commerce production contexts by order; an order Commerce does not answer is left out. */

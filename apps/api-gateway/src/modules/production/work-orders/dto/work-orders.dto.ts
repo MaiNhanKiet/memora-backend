@@ -729,6 +729,37 @@ export class ProductionClaimContextDto {
   })
   targetSize?: number;
 
+  @ApiPropertyOptional({
+    description:
+      "J-BE-05: the Manager's approved claim decision this work executes (e.g. WARRANTY_APPROVED, PAID_MAINTENANCE_APPROVED, REWORK_APPROVED). With serviceCode it is the approved scope; the customer's own request is not returned.",
+    example: 'WARRANTY_APPROVED',
+  })
+  approvedDecisionCode?: string;
+
+  @ApiPropertyOptional({
+    description: "J-BE-05: the Manager's reason recorded with that decision",
+  })
+  approvedDecisionReason?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-05, resize only (targetSize set): the size (ni VN) the ring was made in, from its Production Package. The size measured at intake is not recorded (N/A).',
+    example: 11,
+  })
+  originalSize?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-05: size (ni VN) the after-sales QC of this Work Order measured before the work; absent until that QC recorded it',
+  })
+  measuredSizeBefore?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-05: size (ni VN) the after-sales QC of this Work Order measured after the work; absent until that QC recorded it',
+  })
+  measuredSizeAfter?: number;
+
   @ApiProperty({
     description:
       'Holder type of the latest custody event (JEWELER, STORE, ...); NONE before any custody event',

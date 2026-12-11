@@ -595,6 +595,14 @@ message ProductionClaimContext {
   // Stable codes: CLAIM_NOT_IN_RESOLUTION, RING_NOT_HELD_BY_ME, SERVICE_QUOTE_UNPAID,
   // SERVICE_QUOTE_STATUS_UNKNOWN. Empty when start and complete are not blocked by the claim.
   repeated string blockers = 7;
+  // J-BE-05: the Manager's approved decision code (e.g. WARRANTY_APPROVED) and its reason.
+  optional string approved_decision_code = 8;
+  optional string approved_decision_reason = 9;
+  // J-BE-05, resize only: the size of the ring's Production Package (ni VN).
+  optional double original_size = 10;
+  // J-BE-05: sizes recorded by the after-sales QC of this Work Order (ni VN).
+  optional double measured_size_before = 11;
+  optional double measured_size_after = 12;
 }
 
 // J-01: materials of the Work Order's current production attempt.

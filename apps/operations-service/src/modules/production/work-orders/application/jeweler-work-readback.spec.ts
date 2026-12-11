@@ -172,6 +172,54 @@ describe('claimWorkContext (J-04)', () => {
     });
   });
 
+  it('J-BE-05: adds the approved decision, the original size of a resize and QC sizes', () => {
+    expect(
+      claimWorkContext({
+        claim: {
+          ...base,
+          decisionCode: 'WARRANTY_APPROVED',
+          decisionReason: 'Lỗi chế tác, nới size miễn phí',
+        },
+        claimType: 'WARRANTY',
+        jewelerId: ME,
+        packageSize: 11,
+        qcSizes: { measuredSizeBefore: 11, measuredSizeAfter: 12 },
+      }),
+    ).toEqual({
+      claimType: 'WARRANTY',
+      serviceCode: 'RESIZE',
+      approvedDecisionCode: 'WARRANTY_APPROVED',
+      approvedDecisionReason: 'Lỗi chế tác, nới size miễn phí',
+      targetSize: 12,
+      originalSize: 11,
+      measuredSizeBefore: 11,
+      measuredSizeAfter: 12,
+      custodyHolder: 'JEWELER',
+      holderIsMe: true,
+      blockers: [],
+    });
+  });
+
+  it('J-BE-05: no size data for a service that is not a resize', () => {
+    const context = claimWorkContext({
+      claim: {
+        ...base,
+        serviceCode: 'STANDARD_POLISHING',
+        requestedSize: undefined,
+        decisionCode: 'WARRANTY_APPROVED',
+      },
+      claimType: 'WARRANTY',
+      jewelerId: ME,
+      packageSize: 11,
+    });
+    expect(context).toMatchObject({
+      serviceCode: 'STANDARD_POLISHING',
+      approvedDecisionCode: 'WARRANTY_APPROVED',
+    });
+    expect(context).not.toHaveProperty('originalSize');
+    expect(context).not.toHaveProperty('targetSize');
+  });
+
   it('lists the claim gates of requireClaimWork with stable codes and no amounts', () => {
     const context = claimWorkContext({
       claim: {
