@@ -1,4 +1,6 @@
+import { BadRequestException } from '@nestjs/common';
 import { adminOrderWork } from './admin-order-work';
+import { paymentSummaryRange, summarizePayments } from './payment-summary';
 
 const base = {
   status: 'AWAITING_P1',
@@ -67,5 +69,125 @@ describe('order-list-actions: next action, deadline and due amount', () => {
     );
     expect(adminOrderWork({ ...base, paidAmount: 2000000 }).dueAmount).toBe(0);
     expect(adminOrderWork({ ...base, status: 'CANCELLED' }).dueAmount).toBe(0);
+  });
+});
+
+// receipts-summary: Manager dashboard totals (pure bucketing of the per-day SQL rows).
+describe('receipts-summary', () => {
+  const row = (
+    day: string,
+    amount: number,
+    extra: Partial<{
+      transactionType: string;
+      stage: string;
+      afterSales: boolean;
+      count: number;
+    }> = {},
+  ) => ({
+    day,
+    transactionType: 'PAYMENT',
+    stage: 'DEPOSIT_P1',
+    afterSales: false,
+    count: 1,
+    amount,
+    ...extra,
+  });
+
+  it('turns an inclusive Vietnam date range into UTC bounds', () => {
+    const range = paymentSummaryRange('2026-12-01', '2026-12-31', 'week');
+    expect(range.startUtc.toISOString()).toBe('2026-11-30T17:00:00.000Z');
+    expect(range.endUtc.toISOString()).toBe('2026-12-31T17:00:00.000Z');
+  });
+
+  it('rejects a bad range or group', () => {
+    for (const [from, to, group] of [
+      ['2026-12-31', '2026-12-01', 'day'],
+      ['2026-02-30', '2026-03-01', 'day'],
+      ['2026-01-01', '2027-01-02', 'month'],
+      ['2026-12-01', '2026-12-02', 'year'],
+    ])
+      expect(() => paymentSummaryRange(from, to, group)).toThrow(
+        BadRequestException,
+      );
+  });
+
+  it('sums received, refunded, net, stages and after-sales, with ISO-week buckets clipped to the range', () => {
+    const summary = summarizePayments(
+      [
+        row('2026-12-01', 300000),
+        row('2026-12-03', 500000, { stage: 'FINAL_P3', count: 2 }),
+        row('2026-12-08', 100000, { transactionType: 'REFUND' }),
+        row('2026-12-09', 2000, { stage: 'SERVICE_FEE', afterSales: true }),
+        row('2026-11-30', 999999),
+      ],
+      { from: '2026-12-01', to: '2026-12-10', groupBy: 'week' },
+    );
+    expect(summary.totals).toMatchObject({
+      received: 802000,
+      refunded: 100000,
+      net: 702000,
+      transactions: 5,
+      afterSales: 2000,
+    });
+    expect(summary.totals.byStage).toEqual(
+      expect.arrayContaining([
+        { stage: 'DEPOSIT_P1', amount: 300000 },
+        { stage: 'FINAL_P3', amount: 500000 },
+        { stage: 'SERVICE_FEE', amount: 2000 },
+        { stage: 'MILESTONE_P2', amount: 0 },
+      ]),
+    );
+    expect(summary.buckets).toEqual([
+      {
+        start: '2026-12-01',
+        end: '2026-12-06',
+        received: 800000,
+        refunded: 0,
+        net: 800000,
+        transactions: 3,
+      },
+      {
+        start: '2026-12-07',
+        end: '2026-12-10',
+        received: 2000,
+        refunded: 100000,
+        net: -98000,
+        transactions: 2,
+      },
+    ]);
+  });
+
+  it('lists every day and month bucket, empty ones with 0', () => {
+    expect(
+      summarizePayments([], {
+        from: '2026-12-30',
+        to: '2027-01-01',
+        groupBy: 'day',
+      }).buckets?.map((bucket) => bucket.start),
+    ).toEqual(['2026-12-30', '2026-12-31', '2027-01-01']);
+    expect(
+      summarizePayments([], {
+        from: '2026-11-15',
+        to: '2026-12-10',
+        groupBy: 'month',
+      }).buckets,
+    ).toEqual([
+      {
+        start: '2026-11-15',
+        end: '2026-11-30',
+        received: 0,
+        refunded: 0,
+        net: 0,
+        transactions: 0,
+      },
+      {
+        start: '2026-12-01',
+        end: '2026-12-10',
+        received: 0,
+        refunded: 0,
+        net: 0,
+        transactions: 0,
+      },
+    ]);
   });
 });

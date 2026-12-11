@@ -91,6 +91,8 @@ service OrderingService {
   rpc PreviewClaimServiceQuote (PreviewClaimServiceQuoteRequest) returns (ClaimServiceQuotePreview);
   rpc DeclineClaimServiceQuote (DeclineClaimServiceQuoteRequest) returns (FullQuoteDetail);
   rpc ListAdminPayments (ListAdminPaymentsRequest) returns (ListAdminPaymentsResponse);
+  // receipts-summary: settled receipts and refunds per Vietnam date range (Manager dashboard).
+  rpc GetAdminPaymentSummary (GetAdminPaymentSummaryRequest) returns (AdminPaymentSummary);
   rpc GetClaimFinanceStatus (GetClaimFinanceStatusRequest) returns (GetClaimFinanceStatusResponse);
   rpc RecordRefundSettlementEvidence (RecordRefundSettlementEvidenceRequest) returns (RefundSettlementResponse);
   rpc ConfirmRefundSettlement (ConfirmRefundSettlementRequest) returns (RefundSettlementResponse);
@@ -1658,6 +1660,43 @@ message ListAdminPaymentsResponse {
   int32 page = 2;
   int32 limit = 3;
   int32 total = 4;
+}
+// receipts-summary. from / to: inclusive YYYY-MM-DD dates in Asia/Ho_Chi_Minh; group_by day | week | month.
+message GetAdminPaymentSummaryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string from = 2;
+  string to = 3;
+  string group_by = 4;
+}
+message AdminPaymentStageAmount {
+  string stage = 1;
+  double amount = 2;
+}
+message AdminPaymentSummaryTotals {
+  double received = 1;
+  double refunded = 2;
+  double net = 3;
+  int32 transactions = 4;
+  // Received PAYMENT amounts by payment stage (every stage, 0 when none).
+  repeated AdminPaymentStageAmount by_stage = 5;
+  // Received PAYMENT amounts of after-sales claims (included in received).
+  double after_sales = 6;
+}
+message AdminPaymentSummaryBucket {
+  string start = 1;
+  string end = 2;
+  double received = 3;
+  double refunded = 4;
+  double net = 5;
+  int32 transactions = 6;
+}
+message AdminPaymentSummary {
+  string currency = 1;
+  string from = 2;
+  string to = 3;
+  string group_by = 4;
+  AdminPaymentSummaryTotals totals = 5;
+  repeated AdminPaymentSummaryBucket buckets = 6;
 }
 message GetClaimFinanceStatusRequest {
   string claim_id = 1;

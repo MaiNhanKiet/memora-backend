@@ -1649,6 +1649,49 @@ export interface ListAdminPaymentsResponse {
   readonly limit: number;
   readonly total: number;
 }
+
+/** receipts-summary: bucket size of GET /admin/payments/summary. */
+export const ADMIN_PAYMENT_SUMMARY_GROUPS = ['day', 'week', 'month'] as const;
+export type AdminPaymentSummaryGroup =
+  (typeof ADMIN_PAYMENT_SUMMARY_GROUPS)[number];
+/** receipts-summary: the longest range one summary covers, in days. */
+export const ADMIN_PAYMENT_SUMMARY_MAX_DAYS = 366;
+
+export interface GetAdminPaymentSummaryRequest {
+  readonly actor: VerifiedActor;
+  /** Inclusive YYYY-MM-DD dates in Asia/Ho_Chi_Minh. */
+  readonly from: string;
+  readonly to: string;
+  readonly groupBy: AdminPaymentSummaryGroup;
+}
+export interface AdminPaymentStageAmount {
+  readonly stage: string;
+  readonly amount: number;
+}
+export interface AdminPaymentSummaryTotals {
+  readonly received: number;
+  readonly refunded: number;
+  readonly net: number;
+  readonly transactions: number;
+  readonly byStage: AdminPaymentStageAmount[];
+  readonly afterSales: number;
+}
+export interface AdminPaymentSummaryBucket {
+  readonly start: string;
+  readonly end: string;
+  readonly received: number;
+  readonly refunded: number;
+  readonly net: number;
+  readonly transactions: number;
+}
+export interface AdminPaymentSummary {
+  readonly currency: string;
+  readonly from: string;
+  readonly to: string;
+  readonly groupBy: string;
+  readonly totals: AdminPaymentSummaryTotals;
+  readonly buckets?: AdminPaymentSummaryBucket[];
+}
 export interface GetClaimFinanceStatusRequest {
   readonly claimId: string;
 }
@@ -1699,6 +1742,10 @@ export interface CommerceOrderingServiceClient {
     request: ListAdminPaymentsRequest,
     metadata?: Metadata,
   ): Observable<ListAdminPaymentsResponse>;
+  getAdminPaymentSummary(
+    request: GetAdminPaymentSummaryRequest,
+    metadata?: Metadata,
+  ): Observable<AdminPaymentSummary>;
   getClaimFinanceStatus(
     request: GetClaimFinanceStatusRequest,
     metadata?: Metadata,
