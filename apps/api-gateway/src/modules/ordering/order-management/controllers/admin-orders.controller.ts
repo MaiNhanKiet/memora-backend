@@ -54,6 +54,7 @@ import {
   ApiGetAdminOrderDetailsDocs,
   ApiListAdminOrdersDocs,
   ApiOrderActionCountsDocs,
+  ApiAdminQuoteDetailDocs,
   ApiOrderEventsDocs,
   ApiPreviewFinalQuoteDocs,
   ApiPublishFinalQuoteDocs,
@@ -403,6 +404,23 @@ export class AdminOrdersController {
     return this.orderingClient.previewFinalQuote(
       toPreviewFinalQuoteGrpcRequest(orderId),
     );
+  }
+
+  // admin-quote-detail: GET /api/v1/admin/orders/:orderId/quotes/:quoteId (declared after
+  // quotes/preview). Staff read of one quote of any order, with its lines.
+  @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
+  @Get(':orderId/quotes/:quoteId')
+  @HttpCode(HttpStatus.OK)
+  @ApiAdminQuoteDetailDocs()
+  async getAdminOrderQuote(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('quoteId', ParseUUIDPipe) quoteId: string,
+  ) {
+    // No actor: Commerce skips the owner check and still requires the quote to belong to the
+    // order (404 otherwise). The customer who rejected a quote is not shown.
+    const { rejectedByCustomerIdentityId: _rejectedBy, ...quote } =
+      await this.orderingClient.getOrderQuoteById({ orderId, quoteId });
+    return quote;
   }
 
   // ---------------------------------------------------------------------------
