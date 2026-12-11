@@ -18,6 +18,9 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   DELIVERY_LIST_STATUSES,
   DELIVERY_PACKAGE_CONDITIONS,
+  DELIVERY_DISPATCH_ISSUES,
+  DISPATCH_EXCEPTION_STATUSES,
+  OWN_DELIVERY_CUSTODY_EVENT_TYPES,
   DELIVERY_FAILURE_REASONS,
   DELIVERY_PICKUP_FALLBACK_REASONS,
   FULFILLMENT_MODE_CHANGE_STATUSES,
@@ -412,14 +415,15 @@ export class OwnDeliveryStopDto {
   orderNo!: string | null;
 }
 
-export class OwnDeliveryCustodyDto {
-  @ApiPropertyOptional({
-    format: 'date-time',
-    description:
-      'When the shipper scanned the package (STAFF_RECEIVE) on the current trip; absent when they only reported a dispatch exception',
-  })
-  scannedAt?: string;
+export class OwnDeliveryPackageCodesDto {
+  @ApiProperty()
+  packageCode!: string;
 
+  @ApiProperty()
+  sealCode!: string;
+}
+
+export class OwnDeliveryCustodyReceiptDto {
   @ApiProperty()
   packageCode!: string;
 
@@ -428,6 +432,136 @@ export class OwnDeliveryCustodyDto {
 
   @ApiProperty({ enum: DELIVERY_PACKAGE_CONDITIONS })
   condition!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  at!: string;
+}
+
+export class OwnDeliveryCustodyReportDto {
+  @ApiProperty({ format: 'uuid' })
+  exceptionId!: string;
+
+  @ApiPropertyOptional({ enum: DELIVERY_DISPATCH_ISSUES })
+  issueCode?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Code the shipper observed; absent for MISSING_PACKAGE (no physical package)',
+  })
+  packageCode?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Seal the shipper observed; absent for MISSING_PACKAGE (no physical package)',
+  })
+  sealCode?: string;
+
+  @ApiProperty({ enum: DELIVERY_PACKAGE_CONDITIONS })
+  condition!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  at!: string;
+
+  @ApiProperty({
+    enum: DISPATCH_EXCEPTION_STATUSES,
+    description:
+      'OPEN until the exception is processed (resolved by the Store or Manager, or the package returned)',
+  })
+  status!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  resolvedAt?: string;
+}
+
+export class OwnDeliveryCustodyEventDto {
+  @ApiProperty({ enum: OWN_DELIVERY_CUSTODY_EVENT_TYPES })
+  type!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  at!: string;
+
+  @ApiPropertyOptional({
+    enum: DELIVERY_DISPATCH_ISSUES,
+    description: 'DISPATCH_EXCEPTION only',
+  })
+  issueCode?: string;
+
+  @ApiPropertyOptional({ enum: DELIVERY_PACKAGE_CONDITIONS })
+  condition?: string;
+
+  @ApiPropertyOptional({
+    enum: DISPATCH_EXCEPTION_STATUSES,
+    description: 'DISPATCH_EXCEPTION only',
+  })
+  status?: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description: 'DISPATCH_EXCEPTION only, once RESOLVED',
+  })
+  resolvedAt?: string;
+}
+
+export class OwnDeliveryCustodyDto {
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'When the shipper scanned the package (STAFF_RECEIVE) on the current trip; absent until then',
+  })
+  scannedAt?: string;
+
+  @ApiProperty({
+    description:
+      'Legacy: code from the scan, else from the report; empty until the shipper observed the package. Prefer received / reported.',
+  })
+  packageCode!: string;
+
+  @ApiProperty({
+    description:
+      'Legacy: seal from the scan, else from the report; empty until observed. Prefer received / reported.',
+  })
+  sealCode!: string;
+
+  @ApiProperty({
+    description:
+      'Legacy: one of ' +
+      DELIVERY_PACKAGE_CONDITIONS.join(', ') +
+      ' from the scan, else from the report; empty until observed.',
+  })
+  condition!: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'D-GAP-04: when the Store released the package on the current trip (STORE_RELEASE); absent until released',
+  })
+  releasedAt?: string;
+
+  @ApiPropertyOptional({
+    type: OwnDeliveryPackageCodesDto,
+    description: 'D-GAP-04: package and seal codes from the trip manifest',
+  })
+  expected?: OwnDeliveryPackageCodesDto;
+
+  @ApiPropertyOptional({
+    type: OwnDeliveryCustodyReceiptDto,
+    description: 'D-GAP-04: what the shipper scanned on receipt',
+  })
+  received?: OwnDeliveryCustodyReceiptDto;
+
+  @ApiPropertyOptional({
+    type: OwnDeliveryCustodyReportDto,
+    description:
+      "D-GAP-04: the shipper's latest dispatch exception on the current trip",
+  })
+  reported?: OwnDeliveryCustodyReportDto;
+
+  @ApiProperty({
+    type: [OwnDeliveryCustodyEventDto],
+    description:
+      'D-GAP-04: STORE_RELEASE, STAFF_RECEIVE, DISPATCH_EXCEPTION and STORE_RETURN_RECEIVE of this attempt on its current trip, oldest first. Never earlier attempts or other trips.',
+  })
+  events!: OwnDeliveryCustodyEventDto[];
 
   @ApiPropertyOptional({
     format: 'uuid',
@@ -551,6 +685,12 @@ export class OwnDeliveryRingDto {
     description: 'Ring size; absent when Commerce could not be read',
   })
   size?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'D-GAP-06: ring template name; absent when Commerce could not be read',
+  })
+  templateName?: string;
 }
 
 export class OwnDeliveryFulfillmentModeChangeDto {

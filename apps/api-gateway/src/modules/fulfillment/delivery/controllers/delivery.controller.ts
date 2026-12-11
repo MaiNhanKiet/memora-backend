@@ -398,7 +398,9 @@ export class DeliveryController {
         pickupEligibility: detail.delivery.pickupEligibility ?? null,
         orderNo: detail.delivery.orderNo ?? null,
       },
-      custody: detail.custody ?? null,
+      custody: detail.custody
+        ? { ...detail.custody, events: detail.custody.events ?? [] }
+        : null,
       handoverSession: session
         ? {
             ...session,

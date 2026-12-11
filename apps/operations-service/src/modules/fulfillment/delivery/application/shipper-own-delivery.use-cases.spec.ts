@@ -70,7 +70,7 @@ function setup(orders: Partial<OrderMilestones>) {
 }
 
 describe('Plan C own delivery: Commerce facts', () => {
-  it('D-RING/D-B1: rings carry material and size only; the mode change is KNOWN', async () => {
+  it('D-RING/D-B1: rings carry template name, material and size only (D-GAP-06); the mode change is KNOWN', async () => {
     const production = {
       items: [
         {
@@ -102,8 +102,20 @@ describe('Plan C own delivery: Commerce facts', () => {
       SHIPPER,
     );
     expect(detail.rings).toEqual([
-      { ringItemId: 'ring-b', itemNo: 1, materialName: 'Vàng 18K', size: 12 },
-      { ringItemId: 'ring-a', itemNo: 2, materialName: 'Bạch kim', size: 9 },
+      {
+        ringItemId: 'ring-b',
+        itemNo: 1,
+        materialName: 'Vàng 18K',
+        size: 12,
+        templateName: 'Classic',
+      },
+      {
+        ringItemId: 'ring-a',
+        itemNo: 2,
+        materialName: 'Bạch kim',
+        size: 9,
+        templateName: 'Classic',
+      },
     ]);
     expect(detail.fulfillmentModeChange).toEqual({
       originalMode: 'DELIVERY',
