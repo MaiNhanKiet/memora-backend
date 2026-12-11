@@ -7,12 +7,16 @@ import type { Prisma } from '../../../../../generated/prisma/client';
  * is also the notification event id, so a replay never queues or sends a second notice.
  */
 export type ProductionNoticeType =
-  'ORDER_IN_PRODUCTION' | 'WORK_ORDER_ASSIGNED' | 'QC_REWORK_REQUIRED';
+  | 'ORDER_IN_PRODUCTION'
+  | 'WORK_ORDER_ASSIGNED'
+  | 'QC_REWORK_REQUIRED'
+  /** J-BE-07: the Manager resolved a production incident of the jeweler's Work Order. */
+  | 'PRODUCTION_INCIDENT_RESOLVED';
 
 export interface ProductionNotice {
   readonly type: ProductionNoticeType;
   readonly orderId: string;
-  /** `<TYPE>:<entityId>`: orderId, assignmentId or qcResultId. */
+  /** `<TYPE>:<entityId>`: orderId, assignmentId, qcResultId or exceptionId. */
   readonly dedupeKey: string;
   /** Staff notices: the jeweler user id taken from the Work Order assignment. */
   readonly jewelerUserId?: string;

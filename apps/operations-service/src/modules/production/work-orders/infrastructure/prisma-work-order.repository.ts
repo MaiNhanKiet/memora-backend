@@ -2081,6 +2081,20 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           resolved_at: now,
         },
       });
+      // J-BE-07: tell the jeweler who holds the Work Order now (inbox only, same transaction).
+      const assignment = await tx.work_order_assignments.findFirst({
+        where: { work_order_id: work.id, status: 'ACTIVE' },
+        select: { jeweler_user_id: true },
+      });
+      if (assignment)
+        await queueProductionNotice(tx, {
+          type: 'PRODUCTION_INCIDENT_RESOLVED',
+          orderId: work.order_id,
+          dedupeKey: `PRODUCTION_INCIDENT_RESOLVED:${row.id}`,
+          jewelerUserId: assignment.jeweler_user_id,
+          workOrderId: work.id,
+          workOrderNo: work.work_order_no,
+        });
       return this.incidentRecord(resolved);
     });
   }
