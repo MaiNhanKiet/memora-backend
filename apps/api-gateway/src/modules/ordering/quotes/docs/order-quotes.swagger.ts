@@ -77,7 +77,7 @@ export function ApiConfirmFinalQuoteDocs() {
     ApiOperation({
       summary: '[ORDER-014] Customer confirms Final Quote',
       description:
-        'Accept the active ISSUED final quote. All-NONE orders (Final Quote issued by a Manager) advance to AWAITING_P1: pay P1 = 30% through PayOS within 24 hours of this confirmation; the Production Lock is created only after P1 succeeds. Orders with personalization advance to AWAITING_P2.',
+        'Accept the active ISSUED final quote. All-NONE orders (Final Quote issued by a Manager) advance to AWAITING_P1: pay P1 = 30% through PayOS within 24 hours of this confirmation; the Production Lock is created only after P1 succeeds. final-quote-pay-to-confirm (2026-12-11): an order with personalization no longer needs this call; publishing its Final Quote already moves it to AWAITING_P2 and paying P2 confirms the quote (this call then answers 409).',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiSuccessResponse({
@@ -107,7 +107,7 @@ export function ApiRejectFinalQuoteDocs() {
     ApiOperation({
       summary: '[ORDER-015 Part B] Customer rejects Final Quote',
       description:
-        'The customer (or a verified guest who owns the order) rejects the final quote with a reason. All-NONE orders return to PENDING_FINAL_QUOTE. Personalized orders return to DESIGN_IN_PROGRESS.',
+        'The customer (or a verified guest who owns the order) rejects the final quote with a reason. All-NONE orders return to PENDING_FINAL_QUOTE. Personalized orders return to DESIGN_IN_PROGRESS; final-quote-pay-to-confirm (2026-12-11): such an order may reject in AWAITING_P2 only until a P2 payment starts (409 P2_PAYMENT_STARTED once a P2 payment is PENDING or SUCCEEDED).',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiSuccessResponse({

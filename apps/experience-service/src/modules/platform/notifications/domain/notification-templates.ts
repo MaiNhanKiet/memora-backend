@@ -344,11 +344,12 @@ const TEMPLATES: Readonly<Record<NotificationType, TemplateDefinition>> = {
   },
   FINAL_QUOTE_READY: {
     required: ['orderCode', 'actionPath'],
-    subject: (v) =>
-      `MEMORA - Báo giá cuối của đơn ${v.orderCode} cần bạn xác nhận`,
+    // final-quote-pay-to-confirm: an FP/SW order pays P2 next (paying confirms the quote); an
+    // All-NONE order confirms it. The order page shows the right next step.
+    subject: (v) => `MEMORA - Báo giá cuối của đơn ${v.orderCode} đã sẵn sàng`,
     lines: (v) => [
       `Báo giá cuối của đơn ${v.orderCode} đã sẵn sàng.`,
-      'Vui lòng xem và xác nhận báo giá tại liên kết bên dưới.',
+      'Vui lòng xem báo giá và thực hiện bước tiếp theo (thanh toán hoặc xác nhận) tại liên kết bên dưới.',
     ],
   },
   ORDER_IN_PRODUCTION: {
