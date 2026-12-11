@@ -1,7 +1,11 @@
 import type { ObjectStoragePort } from '../../../shared/object-storage/object-storage.port';
 import type { ProcessingWorkerPort } from '../../shared/source-processing/application/processing-worker.port';
 import { ServiceUnavailableException, ConflictException } from '@nestjs/common';
-import { CheckDesignReviewArUseCase } from './design-review.use-cases';
+import {
+  CheckDesignReviewArUseCase,
+  ScanDesignReviewArUseCase,
+} from './design-review.use-cases';
+import type { ArFrameScanService } from '../../shared/source-processing/application/ar-frame-scan.service';
 import type {
   DesignReviewSupport,
   GetDesignReviewUseCase,
@@ -229,5 +233,71 @@ describe('CheckDesignReviewArUseCase', () => {
       t.useCase.execute({ actor, reviewId: 'r1' }),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(t.arChecks.recheckIfNeeded).not.toHaveBeenCalled();
+  });
+});
+
+// Staff AR scan test (2026-12-11): a frame against the artwork of the placement under review.
+describe('ScanDesignReviewArUseCase', () => {
+  const actor = { kind: 'USER', userId: 'manager-1' };
+  const placement = { vectorAssetKey: 'personalization/x.svg' };
+  function setup(versionStatus = 'SUBMITTED') {
+    const support = {
+      requireUserId: jest.fn(),
+      requireReview: jest
+        .fn()
+        .mockResolvedValue({ reviewId: 'r1', ringItemVersionId: 'v1' }),
+      locate: jest.fn().mockResolvedValue({
+        order: { orderId: 'o1', ownerCustomerIdentityId: 'owner-1' },
+        item: { ringItemId: 'ri1', versionStatus },
+        package: 'SOUNDWAVE',
+        placement,
+      }),
+    };
+    const source = { sourceId: 's1' };
+    const placements = { resolveSource: jest.fn().mockResolvedValue(source) };
+    const arChecks = {
+      artworkOfStored: jest
+        .fn()
+        .mockReturnValue({ key: 'personalization/art_alpha.png' }),
+    };
+    const scanner = {
+      scan: jest.fn().mockResolvedValue({ matched: true, quad: [] }),
+    };
+    const useCase = new ScanDesignReviewArUseCase(
+      support as unknown as DesignReviewSupport,
+      placements as unknown as PlacementSupport,
+      arChecks as unknown as ArCheckService,
+      scanner as unknown as ArFrameScanService,
+    );
+    return { useCase, arChecks, scanner, source };
+  }
+  const frame = new Uint8Array([1, 2, 3]);
+
+  it('scans the frame against the artwork the AR check measures', async () => {
+    const t = setup();
+    await expect(
+      t.useCase.execute({ actor, reviewId: 'r1', frame }),
+    ).resolves.toEqual({ matched: true, quad: [] });
+    const item: unknown = expect.objectContaining({
+      customerIdentityId: 'owner-1',
+      ringItemId: 'ri1',
+      versionId: 'v1',
+    });
+    expect(t.arChecks.artworkOfStored).toHaveBeenCalledWith(
+      item,
+      t.source,
+      placement,
+    );
+    expect(t.scanner.scan).toHaveBeenCalledWith(frame, [
+      { id: 'ri1', key: 'personalization/art_alpha.png' },
+    ]);
+  });
+
+  it('refuses a version the Manager can no longer act on', async () => {
+    const t = setup('MANAGER_APPROVED');
+    await expect(
+      t.useCase.execute({ actor, reviewId: 'r1', frame }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(t.scanner.scan).not.toHaveBeenCalled();
   });
 });

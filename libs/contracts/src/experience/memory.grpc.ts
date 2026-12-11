@@ -577,6 +577,32 @@ export interface GetMemoryBySessionResponse {
   template?: MemoryCardTemplate;
 }
 
+/** AR scan (2026-12-11): public, PIN-protected cards only; the frame is never stored. */
+export interface ScanMemoryArRequest {
+  frame: Uint8Array;
+}
+
+export interface ScanMemoryArResponse {
+  matched: boolean;
+  scanToken?: string;
+  expiresAt?: string;
+  confidence?: number;
+  /** x0, y0, ..., x3, y3 in frame pixels; empty when not matched. */
+  quad: number[];
+  frameWidth: number;
+  frameHeight: number;
+}
+
+export interface UnlockMemoryByArScanRequest {
+  scanToken: string;
+  pin: string;
+}
+
+export interface GetMemoryByArScanRequest {
+  scanToken: string;
+  unlockToken?: string;
+}
+
 export interface ClaimInvitationRequest {
   actor: VerifiedActor;
   invitationToken: string;
@@ -693,6 +719,13 @@ export interface MemoryServiceHandler {
   setCardTemplate(
     request: SetCardTemplateRequest,
   ): Promise<SetCardTemplateResponse>;
+  scanMemoryAr(request: ScanMemoryArRequest): Promise<ScanMemoryArResponse>;
+  unlockMemoryByArScan(
+    request: UnlockMemoryByArScanRequest,
+  ): Promise<MemoryUnlockResponse>;
+  getMemoryByArScan(
+    request: GetMemoryByArScanRequest,
+  ): Promise<GetMemoryBySessionResponse>;
 }
 
 export interface MemoryServiceClient {
@@ -828,6 +861,18 @@ export interface MemoryServiceClient {
     request: SetCardTemplateRequest,
     metadata?: Metadata,
   ): Observable<SetCardTemplateResponse>;
+  scanMemoryAr(
+    request: ScanMemoryArRequest,
+    metadata?: Metadata,
+  ): Observable<ScanMemoryArResponse>;
+  unlockMemoryByArScan(
+    request: UnlockMemoryByArScanRequest,
+    metadata?: Metadata,
+  ): Observable<MemoryUnlockResponse>;
+  getMemoryByArScan(
+    request: GetMemoryByArScanRequest,
+    metadata?: Metadata,
+  ): Observable<GetMemoryBySessionResponse>;
 }
 
 export interface ActivateMemoryAfterHandoverRequest {

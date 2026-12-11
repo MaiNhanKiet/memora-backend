@@ -765,6 +765,16 @@ service DesignReviewService {
   // is missing, PENDING or stale, then returns the review detail. UNAVAILABLE AR_CHECK_DISABLED
   // when the AR worker is off; ALREADY_EXISTS VERSION_STATUS_CONFLICT / SOURCE_NOT_READY.
   rpc CheckDesignReviewAr (GetDesignReviewRequest) returns (DesignReviewDetail);
+  // AR scan test (2026-12-11): one camera frame of a sample engraving against the artwork of the
+  // placement under review (SUBMITTED / IN_REVIEW only). The frame is never stored.
+  rpc ScanDesignReviewAr (ScanDesignReviewArRequest) returns (ArFrameMatch);
+}
+
+message ScanDesignReviewArRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string review_id = 2;
+  // JPEG or PNG, at most 3 MB.
+  bytes frame = 3;
 }
 
 message ListDesignReviewsRequest {
@@ -876,6 +886,36 @@ service ArTargetService {
   // MK-SIG: the processed engraving artwork (SVG) of a ring's production-locked design version,
   // for the memory poster signature. NOT_FOUND when the ring has no locked FP/SW artwork.
   rpc GetSignatureArtworkUrl (GetSignatureArtworkUrlRequest) returns (GetSignatureArtworkUrlResponse);
+  // AR scan (2026-12-11): which ring AR target (target.png keys only) one camera frame shows.
+  // The frame is never stored. INVALID_ARGUMENT AR_FRAME_INVALID / INVALID_AR_TARGET_KEY,
+  // UNAVAILABLE AR_SCAN_UNAVAILABLE.
+  rpc MatchArFrame (MatchArFrameRequest) returns (ArFrameMatch);
+}
+
+message ArFrameTarget {
+  // Caller's id for the target, echoed back as target_id.
+  string id = 1;
+  string ar_target_asset_key = 2;
+}
+
+message MatchArFrameRequest {
+  // JPEG or PNG, at most 3 MB.
+  bytes frame = 1;
+  // 1..200 targets.
+  repeated ArFrameTarget targets = 2;
+}
+
+message ArFrameMatch {
+  bool matched = 1;
+  optional string target_id = 2;
+  optional double confidence = 3;
+  optional int32 inliers = 4;
+  optional double correlation = 5;
+  // Corners of the match in frame pixels: x0, y0, x1, y1, x2, y2, x3, y3 (empty when not matched).
+  repeated double quad = 6;
+  int32 frame_width = 7;
+  int32 frame_height = 8;
+  string checker_version = 9;
 }
 
 message GetSignatureArtworkUrlRequest {

@@ -2,6 +2,8 @@ import { applyDecorators } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
   ApiConflictResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
@@ -12,6 +14,7 @@ import {
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
   DecideDesignReviewResponseDto,
+  DesignReviewArScanResponseDto,
   StartDesignReviewResponseDto,
   DesignReviewDetailResponseDto,
   DesignReviewSummaryResponseDto,
@@ -132,6 +135,41 @@ export function ApiDecideDesignReviewDocs() {
     ApiSuccessResponse({
       type: DecideDesignReviewResponseDto,
       description: 'New version status',
+    }),
+  );
+}
+
+export function ApiScanDesignReviewArDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Staff: AR scan test of the design under review',
+      description: `${AUTH} Before production, photograph a sample engraving (or the artwork on screen) and send one frame (multipart \`frame\`, JPEG/PNG, at most 3 MB). The frame is matched with the same AR matcher against the artwork of the placement under review (the one the AR check measures). Read-only: nothing is stored, the frame included. Only for a version in SUBMITTED or IN_REVIEW. Sent with Cache-Control: private, no-store.`,
+    }),
+    ...common(),
+    ApiConsumes('multipart/form-data'),
+    ApiBody({
+      schema: {
+        type: 'object',
+        required: ['frame'],
+        properties: { frame: { type: 'string', format: 'binary' } },
+      },
+    }),
+    ApiBadRequestResponse({
+      description:
+        'INVALID_REVIEW_ID, AR_FRAME_INVALID, AR_FRAME_TOO_LARGE, AR_FRAME_UNREADABLE',
+    }),
+    ApiNotFoundResponse({ description: 'REVIEW_NOT_FOUND' }),
+    ApiConflictResponse({
+      description:
+        'VERSION_STATUS_CONFLICT (the version is no longer SUBMITTED / IN_REVIEW), SOURCE_NOT_READY',
+    }),
+    ApiServiceUnavailableResponse({
+      description:
+        'AR_SCAN_UNAVAILABLE (the AR worker does not answer), COMMERCE_UNAVAILABLE',
+    }),
+    ApiSuccessResponse({
+      type: DesignReviewArScanResponseDto,
+      description: 'Scan result',
     }),
   );
 }

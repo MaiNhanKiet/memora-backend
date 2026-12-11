@@ -6,6 +6,7 @@ import { OrderContextModule } from '../shared/order-context/order-context.module
 import { SourceProcessingModule } from '../shared/source-processing/source-processing.module';
 import { GetArTargetUrlsUseCase } from './application/get-ar-target-urls.use-case';
 import { GetSignatureArtworkUrlUseCase } from './application/get-signature-artwork-url.use-case';
+import { MatchArFrameUseCase } from './application/match-ar-frame.use-case';
 import { SIGNATURE_ARTWORK_READER } from './application/signature-artwork.port';
 import { PrismaSignatureArtworkReader } from './infrastructure/prisma-signature-artwork.reader';
 import {
@@ -29,6 +30,7 @@ import { ArTargetGrpcController } from './presentation/ar-target.grpc.controller
   providers: [
     GetArTargetUrlsUseCase,
     GetSignatureArtworkUrlUseCase,
+    MatchArFrameUseCase,
     PrismaSignatureArtworkReader,
     {
       provide: SIGNATURE_ARTWORK_READER,

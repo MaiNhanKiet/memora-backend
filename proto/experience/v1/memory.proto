@@ -43,6 +43,13 @@ service MemoryService {
   rpc UnlockSharedCardContents (UnlockSharedCardContentsRequest) returns (MemoryUnlockResponse);
   rpc ListSharedCardContents (ListSharedCardContentsRequest) returns (GetMemoryBySessionResponse);
 
+  // AR scan (2026-12-11): anyone points a camera at a ring. Only ACTIVE cards with an AR target
+  // and a PIN can match; a match opens a short scan session that still needs the card's PIN
+  // (same lockout as every other unlock). The frame is never stored.
+  rpc ScanMemoryAr (ScanMemoryArRequest) returns (ScanMemoryArResponse);
+  rpc UnlockMemoryByArScan (UnlockMemoryByArScanRequest) returns (MemoryUnlockResponse);
+  rpc GetMemoryByArScan (GetMemoryByArScanRequest) returns (GetMemoryBySessionResponse);
+
   // Memory templates, Admin catalog (Gateway checks MEMORY_TEMPLATE_MANAGE).
   rpc ListMemoryTemplates (ListMemoryTemplatesRequest) returns (ListMemoryTemplatesResponse);
   rpc GetMemoryTemplate (GetMemoryTemplateRequest) returns (MemoryTemplateItem);
@@ -404,6 +411,33 @@ message GetMemoryBySessionResponse {
   repeated MemoryContentItem items = 3;
   optional ArTargetUrls ar_target = 4;
   optional MemoryCardTemplate template = 5;
+}
+
+message ScanMemoryArRequest {
+  // JPEG or PNG camera frame, at most 3 MB.
+  bytes frame = 1;
+}
+
+message ScanMemoryArResponse {
+  bool matched = 1;
+  // Present when matched: opaque scan session token (15 minutes).
+  optional string scan_token = 2;
+  optional string expires_at = 3;
+  optional double confidence = 4;
+  // Corners of the match in frame pixels: x0, y0, ..., x3, y3 (empty when not matched).
+  repeated double quad = 5;
+  int32 frame_width = 6;
+  int32 frame_height = 7;
+}
+
+message UnlockMemoryByArScanRequest {
+  string scan_token = 1;
+  string pin = 2;
+}
+
+message GetMemoryByArScanRequest {
+  string scan_token = 1;
+  optional string unlock_token = 2;
 }
 
 message ClaimInvitationRequest {
