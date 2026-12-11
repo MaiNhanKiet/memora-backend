@@ -24,6 +24,7 @@ import type {
   CertifiedStoneDecision,
   ListManagedWorkOrdersRequest,
   ProductionMaterialAllocation,
+  ProductionCorrectiveContext,
   ProductionOrderRing,
   ProductionWorkOrder,
   ProductionWorkStep,
@@ -37,6 +38,11 @@ import {
   markContinuable,
   qcRoundOf,
 } from '../application/jeweler-work-readback';
+import {
+  failedCriteriaOf,
+  jewelerWorkState,
+} from '../application/jeweler-work-state';
+import { isUUID } from 'class-validator';
 import {
   matchesIncidentReport,
   matchesIncidentResolution,
@@ -68,6 +74,20 @@ const WORK_INCLUDE = {
   claims: { select: { id: true, status: true } },
 } as const;
 type WorkRow = Prisma.work_ordersGetPayload<{ include: typeof WORK_INCLUDE }>;
+/** J-BE-01/02: what a QC round needs (notes and checklist only reach the assigned detail). */
+const QC_ROUND_SELECT = {
+  id: true,
+  work_order_id: true,
+  production_attempt_id: true,
+  result: true,
+  inspected_at: true,
+  disposition: true,
+  notes: true,
+  checklist_json: true,
+} as const satisfies Prisma.qc_resultsSelect;
+type QcRoundRow = Prisma.qc_resultsGetPayload<{
+  select: typeof QC_ROUND_SELECT;
+}>;
 export const INCIDENTS = {
   work_order_step_id: { not: null },
   exception_type: { in: [...PRODUCTION_INCIDENT_TYPES] },
@@ -1489,14 +1509,112 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     const services = await this.claimServiceCodes(
       rows.map((row) => row.work_orders),
     );
+    const works = rows.map((row) => row.work_orders);
+    const completedAttempts = [
+      ...new Set(
+        works
+          .filter((work) => work.completed_at)
+          .map((work) => work.production_attempt_id),
+      ),
+    ];
+    // J-BE-01: open incidents and QC results for the whole page in two reads (no N+1).
+    const [openIncidents, qcRows] = await Promise.all([
+      this.prisma.production_exceptions.findMany({
+        where: {
+          ...OPEN_INCIDENTS,
+          work_order_id: { in: works.map((work) => work.id) },
+        },
+        select: { work_order_id: true, work_order_step_id: true },
+      }),
+      this.prisma.qc_results.findMany({
+        where: { production_attempt_id: { in: completedAttempts } },
+        orderBy: [{ inspected_at: 'asc' }, { id: 'asc' }],
+        select: QC_ROUND_SELECT,
+      }),
+    ]);
     return {
-      items: rows.map((row) => ({
-        ...this.response(row.work_orders),
-        ...this.assignedFacts(row.work_orders, row, services),
-      })),
+      items: rows.map((row) => {
+        const work = row.work_orders;
+        const base = this.response(work);
+        const pending = openIncidents.filter(
+          (incident) => incident.work_order_id === work.id,
+        );
+        return {
+          ...base,
+          ...this.assignedFacts(work, row, services),
+          ...this.workSummary(
+            work,
+            base,
+            pending.flatMap(({ work_order_step_id }) =>
+              work_order_step_id ? [work_order_step_id] : [],
+            ),
+            qcRows.filter(
+              (qc) => qc.production_attempt_id === work.production_attempt_id,
+            ),
+            false,
+          ),
+        };
+      }),
       total,
       page,
       limit,
+    };
+  }
+
+  /**
+   * J-BE-01/02: completion, QC round (with the Manager's disposition), open incidents and the
+   * state the app groups by. `withQcDetail` adds the reviewer's notes and failed criteria.
+   */
+  private workSummary(
+    work: WorkRow,
+    base: Pick<ProductionWorkOrder, 'startedAt' | 'currentStep'>,
+    pendingStepIds: readonly string[],
+    qcRows: readonly QcRoundRow[],
+    withQcDetail: boolean,
+  ) {
+    const completedAt = work.completed_at?.toISOString();
+    const round = qcRoundOf(
+      {
+        workOrderId: work.id,
+        attemptId: work.production_attempt_id,
+        attemptNo: work.production_attempts.attempt_no,
+        attemptStatus: work.production_attempts.status,
+        completedAt,
+      },
+      qcRows.map((row) => ({
+        id: row.id,
+        workOrderId: row.work_order_id ?? undefined,
+        result: row.result,
+        inspectedAt: row.inspected_at.toISOString(),
+      })),
+    );
+    const judged = round?.qcResultId
+      ? qcRows.find((row) => row.id === round.qcResultId)
+      : undefined;
+    const failed = judged ? failedCriteriaOf(judged.checklist_json) : [];
+    const qcRound = round && {
+      ...round,
+      ...(judged?.disposition && { disposition: judged.disposition }),
+      ...(withQcDetail && judged?.notes && { notes: judged.notes }),
+      ...(withQcDetail && failed.length && { failedCriteria: failed }),
+    };
+    const blocked = new Set(pendingStepIds);
+    const state = jewelerWorkState({
+      status: work.status,
+      startedAt: base.startedAt,
+      completedAt,
+      pendingIncidentCount: pendingStepIds.length,
+      qcRound,
+    });
+    return {
+      ...(completedAt && { completedAt }),
+      ...(qcRound && { qcRound }),
+      pendingIncidentCount: pendingStepIds.length,
+      ...state,
+      ...(base.currentStep &&
+        blocked.has(base.currentStep.stepId) && {
+          currentStep: { ...base.currentStep, blockedByIncident: true },
+        }),
     };
   }
 
@@ -1534,14 +1652,10 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       ? await this.prisma.qc_results.findMany({
           where: { production_attempt_id: work.production_attempt_id },
           orderBy: [{ inspected_at: 'asc' }, { id: 'asc' }],
-          select: {
-            id: true,
-            work_order_id: true,
-            result: true,
-            inspected_at: true,
-          },
+          select: QC_ROUND_SELECT,
         })
       : [];
+    const correctiveContext = await this.correctiveContext(work);
     const laserStepIds = work.work_order_steps
       .filter((step) => step.step_code === 'LASER_ENGRAVE')
       .map((step) => step.id);
@@ -1565,30 +1679,24 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         })
       : [];
     const detail = this.detail(work, false);
-    const completedAt = work.completed_at?.toISOString();
-    const qcRound = qcRoundOf(
-      {
-        workOrderId: work.id,
-        attemptId: work.production_attempt_id,
-        attemptNo: work.production_attempts.attempt_no,
-        attemptStatus: work.production_attempts.status,
-        completedAt,
-      },
-      qcResults.map((row) => ({
-        id: row.id,
-        workOrderId: row.work_order_id ?? undefined,
-        result: row.result,
-        inspectedAt: row.inspected_at.toISOString(),
-      })),
-    );
     return {
       ...detail,
       steps: detail.steps?.map((step) =>
         this.assignedStepReadback(work, step, jewelerId, laserRuns),
       ),
       ...this.assignedFacts(work, assignment, services),
-      ...(completedAt && { completedAt }),
-      ...(qcRound && { qcRound }),
+      ...this.workSummary(
+        work,
+        detail,
+        work.production_exceptions.flatMap((row) =>
+          row.status === 'PENDING' && row.work_order_step_id
+            ? [row.work_order_step_id]
+            : [],
+        ),
+        qcResults,
+        true,
+      ),
+      ...(correctiveContext && { correctiveContext }),
       // J-02: sales, REWORK and REMAKE use the order's locked package; a claim Work Order was
       // planned on the package of the ring's latest completed attempt.
       originalPackage: {
@@ -1600,6 +1708,69 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         personalizationPackage: lockedPackageType(pkg),
       },
       ...(work.claims && { claimType: work.claims.claim_type }),
+    };
+  }
+
+  /**
+   * J-BE-02: why a REWORK or REMAKE Work Order exists: the failed QC it answers (notes and failed
+   * criteria only) and the Manager's instruction. SCRAP never reaches here (no follow-up).
+   */
+  private async correctiveContext(
+    work: WorkRow,
+  ): Promise<ProductionCorrectiveContext | undefined> {
+    const kind = work.work_order_no.startsWith(REWORK_NUMBER_PREFIX)
+      ? 'REWORK'
+      : work.work_order_no.startsWith(REMAKE_NUMBER_PREFIX)
+        ? 'REMAKE'
+        : undefined;
+    if (!kind) return undefined;
+    const sourceQcResultId = work.work_order_no.slice(
+      (kind === 'REWORK' ? REWORK_NUMBER_PREFIX : REMAKE_NUMBER_PREFIX).length,
+    );
+    if (!isUUID(sourceQcResultId)) return undefined;
+    const source = await this.prisma.qc_results.findUnique({
+      where: { id: sourceQcResultId },
+      select: {
+        result: true,
+        inspected_at: true,
+        notes: true,
+        checklist_json: true,
+      },
+    });
+    const failed = source ? failedCriteriaOf(source.checklist_json) : [];
+    const context: ProductionCorrectiveContext = {
+      kind,
+      sourceQcResultId,
+      ...(source && {
+        sourceResult: source.result,
+        sourceInspectedAt: source.inspected_at.toISOString(),
+        ...(source.notes && { sourceNotes: source.notes }),
+        ...(failed.length && { sourceFailedCriteria: failed }),
+      }),
+    };
+    if (kind === 'REMAKE') {
+      const reason = work.production_attempts.reason;
+      return reason ? { ...context, reason } : context;
+    }
+    const first = work.work_order_steps[0];
+    const snapshot = first?.step_snapshot_json;
+    const rework =
+      snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot)
+        ? snapshot.rework
+        : undefined;
+    const instruction =
+      rework && typeof rework === 'object' && !Array.isArray(rework)
+        ? rework
+        : {};
+    return {
+      ...context,
+      ...(typeof instruction.reason === 'string' && {
+        reason: instruction.reason,
+      }),
+      ...(typeof instruction.evidenceNote === 'string' && {
+        evidenceNote: instruction.evidenceNote,
+      }),
+      ...(first && { reworkStepName: first.step_name }),
     };
   }
 

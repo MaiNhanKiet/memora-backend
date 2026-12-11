@@ -508,6 +508,32 @@ message ProductionWorkOrder {
   optional ProductionOriginalPackage original_package = 37;
   // J-04 (assigned detail of a CLAIM Work Order only).
   optional ProductionClaimContext claim_context = 38;
+  // J-BE-01 (assigned list and detail): PENDING incidents of this Work Order.
+  optional int32 pending_incident_count = 39;
+  // J-BE-01: TO_DO | IN_PROGRESS | BLOCKED | AWAITING_QC | QC_FAILED_AWAITING_DECISION | ENDED
+  optional string work_state = 40;
+  // J-BE-01, ENDED only: QC_PASSED | REWORK_ISSUED | REMAKE_ISSUED | SCRAPPED | CANCELLED
+  optional string end_reason = 41;
+  // J-BE-02 (assigned detail of a REWORK or REMAKE Work Order): why it exists.
+  optional ProductionCorrectiveContext corrective_context = 42;
+}
+
+// J-BE-02: the failed QC and the Manager's instruction behind a REWORK or REMAKE Work Order.
+message ProductionCorrectiveContext {
+  // REWORK | REMAKE
+  string kind = 1;
+  string source_qc_result_id = 2;
+  optional string source_result = 3;
+  optional string source_inspected_at = 4;
+  optional string source_notes = 5;
+  // Final QC checklist criteria that failed: design, gemstone, size, finishing, safety, engraving.
+  repeated string source_failed_criteria = 6;
+  // REWORK: the Manager's reason; REMAKE: the remake reason.
+  optional string reason = 7;
+  // REWORK only: the Manager's evidence note (what to fix).
+  optional string evidence_note = 8;
+  // REWORK only: the step to redo.
+  optional string rework_step_name = 9;
 }
 
 // J-05a: the QC round the Work Order completion submitted. Present once the Work Order is COMPLETED.
@@ -522,6 +548,12 @@ message ProductionQcRound {
   // PASS | FAIL
   optional string result = 6;
   optional string inspected_at = 7;
+  // J-BE-01/02: REWORK | REMAKE | SCRAP once the Manager decided a FAIL.
+  optional string disposition = 8;
+  // J-BE-02 (detail only): the QC reviewer's notes.
+  optional string notes = 9;
+  // J-BE-02 (detail only): checklist criteria that failed.
+  repeated string failed_criteria = 10;
 }
 
 // J-02: the Production Package of the Work Order.
@@ -645,6 +677,9 @@ message WorkOrderHistoryQcRound {
   string result = 4;
   optional string disposition = 5;
   string inspected_at = 6;
+  // J-BE-02: the reviewer's notes and the failed checklist criteria.
+  optional string notes = 7;
+  repeated string failed_criteria = 8;
 }
 
 message WorkOrderHistoryLink {

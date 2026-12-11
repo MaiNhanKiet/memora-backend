@@ -29,6 +29,9 @@ import {
   REQUEUE_INELIGIBLE_REASONS,
   UNPLANNED_DELIVERY_REASONS,
   SHIPPER_ELIGIBILITY_REASONS,
+  SHIPPER_ELIGIBILITY_STATES,
+  DELIVERY_INCIDENT_STATUSES,
+  DELIVERY_INCIDENT_NEXT_ACTIONS,
   type ActOnOwnDeliveryTripRequest,
   type RecordDeliveryCustodyRequest,
   type ReportDeliveryFailedRequest,
@@ -172,18 +175,34 @@ export class TripRouteGeometryDto {
 
   @ApiProperty({ example: 2880 })
   durationSeconds!: number;
+
+  @ApiProperty({
+    description:
+      'DEL-BE-06: false when some current stop has no pinned point; the route then skips that stop and is not the whole trip.',
+  })
+  complete!: boolean;
+
+  @ApiProperty({
+    example: 0,
+    description: 'DEL-BE-06: current stops the route does not pass through',
+  })
+  missingStopCount!: number;
 }
 
 /** D-GAP-01: whether a shipper action is allowed right now, with every blocking reason. */
 export class ShipperEligibilityDto {
-  @ApiProperty({ enum: ['ALLOWED', 'BLOCKED'] })
-  state!: 'ALLOWED' | 'BLOCKED';
+  @ApiProperty({
+    enum: SHIPPER_ELIGIBILITY_STATES,
+    description:
+      'UNKNOWN only for verifyEligibility / completeEligibility: Commerce could not be read. Never treat UNKNOWN as ALLOWED.',
+  })
+  state!: (typeof SHIPPER_ELIGIBILITY_STATES)[number];
 
   @ApiProperty({
     enum: SHIPPER_ELIGIBILITY_REASONS,
     isArray: true,
     description:
-      'Empty when ALLOWED. NOT_RELEASED: the Store has not released the package yet (delivery ASSIGNED). DELIVERY_NOT_READY: delivery in another status. ALREADY_RECEIVED: the shipper already received it on this trip. DISPATCH_EXCEPTION_OPEN / HANDOVER_RECOVERY_OPEN: an open dispatch or handover-damage exception. NOT_TRIP_DATE: today (Vietnam) is not the trip date. EMPTY_MANIFEST: no current stop. PACKAGES_NOT_RECEIVED: some package not received yet.',
+      'Empty when ALLOWED. Handover (DEL-BE-01): TRIP_NOT_IN_PROGRESS, NOT_OUT_FOR_DELIVERY, ALREADY_HANDED_OVER, APPOINTMENT_NOT_VALID (the booking is no longer SCHEDULED for this date), REDELIVERY_FEE_UNPAID, QR_SESSION_UNAVAILABLE (no QR session: the customer must get one), QR_SESSION_EXPIRED (the customer must reissue the QR), QR_ALREADY_VERIFIED (verify only: continue to COMPLETE), QR_VERIFICATION_REQUIRED (complete only: scan first), QR_VERIFICATION_EXPIRED (verified more than 15 minutes ago: the customer must reissue), ORDER_NOT_READY (order not confirmed, paid and invoiced), ORDER_STATUS_UNKNOWN (Commerce could not be read). Pickup: NOT_RELEASED: the Store has not released the package yet (delivery ASSIGNED). DELIVERY_NOT_READY: delivery in another status. ALREADY_RECEIVED: the shipper already received it on this trip. DISPATCH_EXCEPTION_OPEN / HANDOVER_RECOVERY_OPEN: an open dispatch or handover-damage exception. NOT_TRIP_DATE: today (Vietnam) is not the trip date. EMPTY_MANIFEST: no current stop. PACKAGES_NOT_RECEIVED: some package not received yet.',
   })
   reasons!: string[];
 }
@@ -387,6 +406,32 @@ export class DeliveryTripIncidentDto {
 
   @ApiPropertyOptional({ type: [String] })
   ringItemIds?: string[];
+
+  @ApiPropertyOptional({
+    enum: DELIVERY_INCIDENT_STATUSES,
+    description:
+      'DEL-BE-02. OPEN: no decision yet. RETURN_DECIDED: the Manager sent the affected packages back to the Store (operational return, not a failed attempt). RETURNED: the Store received every affected package back on this trip. CLEARED: a dispatch exception processed without a return.',
+  })
+  status?: string;
+
+  @ApiPropertyOptional({
+    enum: DELIVERY_INCIDENT_NEXT_ACTIONS,
+    description:
+      'DEL-BE-02: what the shipper must do now. WAIT_FOR_OPERATIONS: an open dispatch exception blocks the package. RETURN_TO_STORE: bring pendingReturnDeliveryIds back. Absent when nothing is asked (an open REPORT_INCIDENT gives no instruction).',
+  })
+  nextAction?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  decidedAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  resolvedAt?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  affectedDeliveryIds?: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  pendingReturnDeliveryIds?: string[];
 }
 
 export class DeliveryTripDto {
@@ -433,6 +478,15 @@ export class DeliveryTripDto {
       'D-GAP-01, shipper dashboard only: may the shipper start this trip now (START_TRIP). Present while the trip is PUBLISHED; null otherwise. A hint only: the write checks again.',
   })
   startTripEligibility?: ShipperEligibilityDto | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'DEL-BE-04, shipper dashboard only: the trip date at the configured departure time (ROUTE_DEPARTURE_TIME, Vietnam time). Planned, not actual: see startedAt. Null when the setting cannot be read.',
+  })
+  plannedDepartureAt?: string | null;
 
   @ApiPropertyOptional({
     format: 'date-time',

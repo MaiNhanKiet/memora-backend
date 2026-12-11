@@ -296,6 +296,58 @@ export interface ProductionWorkOrder {
   originalPackage?: ProductionOriginalPackage;
   /** J-04 (assigned detail of a CLAIM Work Order only). */
   claimContext?: ProductionClaimContext;
+  /** J-BE-01 (assigned list and detail): PENDING incidents of this Work Order. */
+  pendingIncidentCount?: number;
+  /** J-BE-01 (assigned list and detail). */
+  workState?: JewelerWorkState;
+  /** J-BE-01, ENDED only. */
+  endReason?: JewelerWorkEndReason;
+  /** J-BE-02 (assigned detail of a REWORK or REMAKE Work Order). */
+  correctiveContext?: ProductionCorrectiveContext;
+}
+
+export const JEWELER_WORK_STATES = [
+  'TO_DO',
+  'IN_PROGRESS',
+  'BLOCKED',
+  'AWAITING_QC',
+  'QC_FAILED_AWAITING_DECISION',
+  'ENDED',
+] as const;
+export type JewelerWorkState = (typeof JEWELER_WORK_STATES)[number];
+
+export const JEWELER_WORK_END_REASONS = [
+  'QC_PASSED',
+  'REWORK_ISSUED',
+  'REMAKE_ISSUED',
+  'SCRAPPED',
+  'CANCELLED',
+] as const;
+export type JewelerWorkEndReason = (typeof JEWELER_WORK_END_REASONS)[number];
+
+export const QC_CHECKLIST_CRITERIA = [
+  'design',
+  'gemstone',
+  'size',
+  'finishing',
+  'safety',
+  'engraving',
+] as const;
+
+/** J-BE-02: the failed QC and the Manager's instruction behind a REWORK or REMAKE Work Order. */
+export interface ProductionCorrectiveContext {
+  kind: 'REWORK' | 'REMAKE';
+  sourceQcResultId: string;
+  sourceResult?: string;
+  sourceInspectedAt?: string;
+  sourceNotes?: string;
+  sourceFailedCriteria?: string[];
+  /** REWORK: the Manager's reason; REMAKE: the remake reason. */
+  reason?: string;
+  /** REWORK only: what to fix. */
+  evidenceNote?: string;
+  /** REWORK only: the step to redo. */
+  reworkStepName?: string;
 }
 
 /** J-05a: the QC round the Work Order completion submitted; present once it is COMPLETED. */
@@ -308,6 +360,12 @@ export interface ProductionQcRound {
   qcResultId?: string;
   result?: string;
   inspectedAt?: string;
+  /** J-BE-01/02: REWORK | REMAKE | SCRAP once the Manager decided a FAIL. */
+  disposition?: string;
+  /** J-BE-02 (detail only): the QC reviewer's notes. */
+  notes?: string;
+  /** J-BE-02 (detail only): checklist criteria that failed. */
+  failedCriteria?: string[];
 }
 
 export const ORIGINAL_PACKAGE_SOURCES = [
@@ -433,6 +491,9 @@ export interface WorkOrderHistoryQcRound {
   result: string;
   disposition?: string;
   inspectedAt: string;
+  /** J-BE-02: the reviewer's notes and the failed checklist criteria. */
+  notes?: string;
+  failedCriteria?: string[];
 }
 
 export interface WorkOrderHistoryLink {
