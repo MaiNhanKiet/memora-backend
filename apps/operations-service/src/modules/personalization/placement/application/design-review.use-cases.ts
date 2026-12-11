@@ -19,6 +19,8 @@ import {
   type GetDesignReviewRequest,
   type ListDesignReviewsRequest,
   type ListDesignReviewsResponse,
+  type ArFrameMatch,
+  type ScanDesignReviewArRequest,
   type StartDesignReviewRequest,
 } from '@app/contracts';
 import {
@@ -50,6 +52,7 @@ import {
   type ItemContext,
 } from './placement-support';
 import { ArCheckService } from './ar-check.service';
+import { ArFrameScanService } from '../../shared/source-processing/application/ar-frame-scan.service';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -530,16 +533,32 @@ export class CheckDesignReviewArUseCase {
     if (!this.arChecks.isEnabled()) {
       throw new ServiceUnavailableException('AR_CHECK_DISABLED');
     }
-    const review = await this.support.requireReview(request.reviewId);
-    const located = await this.support.locate(review, new Map());
-    if (located === undefined) {
-      throw placementErrors.notFound(PlacementReason.REVIEW_NOT_FOUND);
-    }
-    if (!REVIEWABLE_STATUSES.has(located.item.versionStatus)) {
-      throw placementErrors.conflict(PlacementReason.VERSION_STATUS_CONFLICT);
-    }
-    // The customer's ring and source: the Manager acts on the owner's design, read-only here.
-    const item: ItemContext = {
+    const { item, placement } = await reviewableItem(this.support, request);
+    const source = await this.placements.resolveSource(item);
+    await this.arChecks.recheckIfNeeded(item, source, placement);
+    return this.detail.execute({
+      actor: request.actor,
+      reviewId: request.reviewId,
+    });
+  }
+}
+
+/** The review's ring as the owner sees it, only while the Manager can still act on it. */
+async function reviewableItem(
+  support: DesignReviewSupport,
+  request: GetDesignReviewRequest,
+): Promise<{ item: ItemContext; placement: PlacementRecord }> {
+  const review = await support.requireReview(request.reviewId);
+  const located = await support.locate(review, new Map());
+  if (located === undefined) {
+    throw placementErrors.notFound(PlacementReason.REVIEW_NOT_FOUND);
+  }
+  if (!REVIEWABLE_STATUSES.has(located.item.versionStatus)) {
+    throw placementErrors.conflict(PlacementReason.VERSION_STATUS_CONFLICT);
+  }
+  // The customer's ring and source: the Manager acts on the owner's design, read-only here.
+  return {
+    item: {
       customerIdentityId: located.order.ownerCustomerIdentityId,
       actor: request.actor,
       orderId: located.order.orderId,
@@ -547,12 +566,32 @@ export class CheckDesignReviewArUseCase {
       versionId: review.ringItemVersionId,
       versionStatus: located.item.versionStatus,
       package: located.package,
-    };
+    },
+    placement: located.placement,
+  };
+}
+
+/**
+ * AR scan test (2026-12-11, Kiệt): staff photograph a sample engraving before production and see
+ * whether the scanner recognises the artwork of the placement under review (the same artwork the
+ * AR check measures). Read-only; the frame is never stored.
+ */
+@Injectable()
+export class ScanDesignReviewArUseCase {
+  constructor(
+    private readonly support: DesignReviewSupport,
+    private readonly placements: PlacementSupport,
+    private readonly arChecks: ArCheckService,
+    private readonly scanner: ArFrameScanService,
+  ) {}
+
+  async execute(request: ScanDesignReviewArRequest): Promise<ArFrameMatch> {
+    this.support.requireUserId(request.actor);
+    const { item, placement } = await reviewableItem(this.support, request);
     const source = await this.placements.resolveSource(item);
-    await this.arChecks.recheckIfNeeded(item, source, located.placement);
-    return this.detail.execute({
-      actor: request.actor,
-      reviewId: request.reviewId,
-    });
+    const artwork = this.arChecks.artworkOfStored(item, source, placement);
+    return this.scanner.scan(request.frame, [
+      { id: item.ringItemId, key: artwork.key },
+    ]);
   }
 }

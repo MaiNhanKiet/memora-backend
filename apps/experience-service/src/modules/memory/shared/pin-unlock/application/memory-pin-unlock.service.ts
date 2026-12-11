@@ -18,6 +18,10 @@ import {
 
 const UNLOCK_TTL_SECONDS = 15 * 60;
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
+/** AR scan sessions live as long as an unlock; stored apart from unlock tokens. */
+export const AR_SCAN_TTL_SECONDS = 15 * 60;
+const AR_SCAN_KEY = 'ar-scan:';
+const AR_SCAN_VALUE = 'AR_SCAN:';
 
 export const MEMORY_UNLOCK_STORE = Symbol('MEMORY_UNLOCK_STORE');
 
@@ -46,6 +50,11 @@ export type MemoryUnlockScope =
       readonly kind: 'ACCOUNT_GRANT';
       readonly grantId: string;
       readonly userId: string;
+    }
+  | {
+      /** AR scan session (2026-12-11): anyone who scanned the ring; the PIN still applies. */
+      readonly kind: 'AR_SCAN';
+      readonly scanHash: string;
     };
 
 function hash(value: string) {
@@ -58,7 +67,9 @@ function binding(card: MemoryCardRecord, scope: MemoryUnlockScope): string {
       ? [scope.userId, scope.customerIdentityId]
       : scope.kind === 'GRANT'
         ? [scope.grantId, scope.sessionHash]
-        : [scope.grantId, scope.userId];
+        : scope.kind === 'AR_SCAN'
+          ? [scope.scanHash]
+          : [scope.grantId, scope.userId];
   return hash(JSON.stringify([card.id, scope.kind, ...subject, card.pinHash]));
 }
 
@@ -103,6 +114,32 @@ export class MemoryPinUnlock {
       UNLOCK_TTL_SECONDS,
     );
     return { unlockToken: token, expiresInSeconds: UNLOCK_TTL_SECONDS };
+  }
+
+  /** Opens an AR scan session for a card the scanner recognised; the token is shown once. */
+  async openArScan(cardId: string) {
+    const token = randomBytes(32).toString('hex');
+    await this.store.save(
+      hash(AR_SCAN_KEY + token),
+      AR_SCAN_VALUE + cardId,
+      AR_SCAN_TTL_SECONDS,
+    );
+    return {
+      scanToken: token,
+      expiresAt: new Date(Date.now() + AR_SCAN_TTL_SECONDS * 1000),
+    };
+  }
+
+  /** The card and unlock scope of a live AR scan session, or undefined. */
+  async readArScan(token: string | undefined) {
+    if (!token || !TOKEN_PATTERN.test(token)) return undefined;
+    const scanHash = hash(AR_SCAN_KEY + token);
+    const value = await this.store.read(scanHash);
+    if (!value?.startsWith(AR_SCAN_VALUE)) return undefined;
+    return {
+      cardId: value.slice(AR_SCAN_VALUE.length),
+      scope: { kind: 'AR_SCAN' as const, scanHash },
+    };
   }
 
   async require(

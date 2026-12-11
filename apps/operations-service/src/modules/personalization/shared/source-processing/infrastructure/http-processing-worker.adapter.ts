@@ -3,6 +3,8 @@ import {
   ProcessingWorkerError,
   type ArCheckInput,
   type ArCheckResult,
+  type ArScanInput,
+  type ArScanResult,
   type ArTargetInput,
   type ArTargetResult,
   type ArTargetSummary,
@@ -33,6 +35,7 @@ import {
 } from '../application/processing-worker.port';
 import {
   AR_CHECK_TIMEOUT_MS,
+  AR_SCAN_TIMEOUT_MS,
   AR_TARGET_TIMEOUT_MS,
   CROP_TIMEOUT_MS,
   FINGERPRINT_TIMEOUT_MS,
@@ -51,6 +54,7 @@ export interface HttpProcessingWorkerSettings {
 interface RequestIds {
   readonly sourceId?: string;
   readonly ringItemId?: string;
+  readonly frameBase64?: string;
 }
 
 const FAILURE_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
@@ -254,6 +258,35 @@ export class HttpProcessingWorkerAdapter implements ProcessingWorkerPort {
     };
   }
 
+  async scanArFrame(input: ArScanInput): Promise<ArScanResult> {
+    const body = await this.post('/v1/ar/scan', input, AR_SCAN_TIMEOUT_MS);
+    const matched = body.matched === true;
+    if (
+      !Array.isArray(body.skipped) ||
+      !body.skipped.every((v) => typeof v === 'string')
+    ) {
+      throw malformed();
+    }
+    const base = {
+      checkerVersion: text(body.checkerVersion),
+      matched,
+      frameWidth: finite(body.frameWidth),
+      frameHeight: finite(body.frameHeight),
+      skipped: body.skipped,
+    };
+    if (!matched) {
+      return base;
+    }
+    return {
+      ...base,
+      targetId: text(body.targetId),
+      confidence: finite(body.confidence),
+      inliers: finite(body.inliers),
+      correlation: finite(body.correlation),
+      quad: quadOf(body.quad),
+    };
+  }
+
   private async post(
     path: string,
     payload: RequestIds,
@@ -444,6 +477,18 @@ function arSummary(value: unknown): ArTargetSummary {
     total: finite(item.total),
     features: finite(item.features),
   };
+}
+
+function quadOf(value: unknown): [number, number][] {
+  if (!Array.isArray(value) || value.length !== 4) {
+    throw malformed();
+  }
+  return value.map((corner: unknown) => {
+    if (!Array.isArray(corner) || corner.length !== 2) {
+      throw malformed();
+    }
+    return [finite(corner[0]), finite(corner[1])] as [number, number];
+  });
 }
 
 function finite(value: unknown): number {

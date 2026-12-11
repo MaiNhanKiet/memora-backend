@@ -12,6 +12,7 @@ import {
   DesignReviewSupport,
   GetDesignReviewUseCase,
   ListDesignReviewsUseCase,
+  ScanDesignReviewArUseCase,
   StartDesignReviewUseCase,
 } from './application/design-review.use-cases';
 import { ENGRAVING_ASSET_PORT } from './application/engraving-asset.port';
@@ -47,6 +48,7 @@ import { PlacementGrpcController } from './presentation/placement.grpc.controlle
     ListDesignReviewsUseCase,
     GetDesignReviewUseCase,
     CheckDesignReviewArUseCase,
+    ScanDesignReviewArUseCase,
     DecideDesignReviewUseCase,
     StartDesignReviewUseCase,
     { provide: PLACEMENT_REPOSITORY, useClass: PrismaPlacementRepository },

@@ -7,6 +7,7 @@ import {
   PROCESSING_WORKER_PORT,
   type ProcessingWorkerPort,
 } from './application/processing-worker.port';
+import { ArFrameScanService } from './application/ar-frame-scan.service';
 import { ProcessSourceUseCase } from './application/process-source.use-case';
 import { SOURCE_PROCESSING_REPOSITORY } from './application/source-processing.repository';
 import { BullMqSourceProcessingTrigger } from './infrastructure/bullmq-source-processing.trigger';
@@ -34,6 +35,7 @@ import { SOURCE_PROCESSING_TRIGGER } from './source-processing.port';
     BullModule.registerQueue({ name: SOURCE_PROCESSING_QUEUE }),
   ],
   providers: [
+    ArFrameScanService,
     ProcessSourceUseCase,
     SourceProcessingWorker,
     {
@@ -64,6 +66,7 @@ import { SOURCE_PROCESSING_TRIGGER } from './source-processing.port';
     },
   ],
   exports: [
+    ArFrameScanService,
     SOURCE_PROCESSING_TRIGGER,
     PROCESSING_WORKER_PORT,
     SOURCE_PROCESSING_REPOSITORY,

@@ -4,6 +4,7 @@
 import type { Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
 import type { VerifiedActor } from '../common/actor';
+import type { ArFrameMatch } from './ar-target.grpc';
 
 export const PERSONALIZATION_DESIGN_PLACEMENT_SERVICE_NAME =
   'DesignPlacementService';
@@ -276,6 +277,14 @@ export interface GetDesignReviewRequest {
   reviewId: string;
 }
 
+/** AR scan test of the placement under review; the frame is never stored. */
+export interface ScanDesignReviewArRequest {
+  actor: VerifiedActor;
+  reviewId: string;
+  /** JPEG or PNG camera frame, at most AR_FRAME_MAX_BYTES. */
+  frame: Uint8Array;
+}
+
 export interface DesignReviewApproval {
   approvedAt: string;
   placementHash: string;
@@ -350,6 +359,7 @@ export interface DesignReviewServiceHandler {
   checkDesignReviewAr(
     request: GetDesignReviewRequest,
   ): Promise<DesignReviewDetail>;
+  scanDesignReviewAr(request: ScanDesignReviewArRequest): Promise<ArFrameMatch>;
 }
 
 export interface PersonalizationDesignReviewServiceClient {
@@ -373,4 +383,8 @@ export interface PersonalizationDesignReviewServiceClient {
     request: GetDesignReviewRequest,
     metadata?: Metadata,
   ): Observable<DesignReviewDetail>;
+  scanDesignReviewAr(
+    request: ScanDesignReviewArRequest,
+    metadata?: Metadata,
+  ): Observable<ArFrameMatch>;
 }

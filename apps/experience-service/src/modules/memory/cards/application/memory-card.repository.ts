@@ -101,6 +101,11 @@ export interface MemoryCardRepository {
   }>;
   findById(cardId: string): Promise<MemoryCardWithGrantsRecord | undefined>;
   findByRingItemId(ringItemId: string): Promise<MemoryCardRecord | undefined>;
+  /**
+   * AR scan (2026-12-11): ACTIVE, non-deleted cards with both an AR target and a PIN, most
+   * recently updated first, at most `limit`.
+   */
+  listArScanTargets(limit: number): Promise<MemoryCardRecord[]>;
   provisionCard(data: ProvisionMemoryCardInput): Promise<MemoryCardRecord>;
   /** Idempotent. Returns false when the ring item has no non-deleted card. */
   setArTargetAssetKey(

@@ -248,3 +248,42 @@ export class StartDesignReviewResponseDto {
   @ApiProperty({ enum: ['IN_REVIEW'] })
   status!: string;
 }
+
+export class DesignReviewArScanResponseDto {
+  @ApiProperty({
+    description:
+      'true when the scanner recognised the artwork under review in the frame',
+  })
+  matched!: boolean;
+
+  @ApiPropertyOptional({ example: 0.82 })
+  confidence?: number;
+
+  @ApiPropertyOptional({
+    example: 64,
+    description: 'RANSAC inliers of the match',
+  })
+  inliers?: number;
+
+  @ApiPropertyOptional({
+    example: 0.71,
+    description: 'Template correlation of the match',
+  })
+  correlation?: number;
+
+  @ApiProperty({
+    type: [Number],
+    description:
+      'Corners of the artwork in frame pixels: x0, y0, x1, y1, x2, y2, x3, y3 (empty when not matched)',
+  })
+  quad!: number[];
+
+  @ApiProperty({ example: 1280 })
+  frameWidth!: number;
+
+  @ApiProperty({ example: 960 })
+  frameHeight!: number;
+
+  @ApiProperty({ example: 'ar-sift-1' })
+  checkerVersion!: string;
+}

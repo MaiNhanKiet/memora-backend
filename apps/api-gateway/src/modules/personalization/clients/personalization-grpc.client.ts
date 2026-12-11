@@ -24,6 +24,8 @@ import {
   type DecideDesignReviewRequest,
   type DesignReviewDetail,
   type GetDesignReviewRequest,
+  type ScanDesignReviewArRequest,
+  type ArFrameMatch,
   type ListDesignReviewsRequest,
   type ListDesignReviewsResponse,
   type StartDesignReviewRequest,
@@ -103,6 +105,8 @@ const DEVICE_ATTEMPT_RPC_TIMEOUT_MS = 15_000;
  * (Operations allows the worker 90 s). Stays under the 100 s Cloudflare edge limit.
  */
 const SAVE_PLACEMENT_RPC_TIMEOUT_MS = 95_000;
+/** AR scan test: the worker answers within 10 s (first read of the artwork included). */
+const AR_SCAN_RPC_TIMEOUT_MS = 15_000;
 
 export const OPERATIONS_PERSONALIZATION_GRPC_CLIENT =
   'OPERATIONS_PERSONALIZATION_GRPC_CLIENT';
@@ -502,6 +506,16 @@ export class PersonalizationGrpcClient
   ): Promise<DesignReviewDetail> {
     return this.unary((metadata) =>
       this.designReviewService.checkDesignReviewAr(request, metadata),
+    );
+  }
+
+  scanDesignReviewAr(
+    request: ScanDesignReviewArRequest,
+  ): Promise<ArFrameMatch> {
+    return this.unary(
+      (metadata) =>
+        this.designReviewService.scanDesignReviewAr(request, metadata),
+      AR_SCAN_RPC_TIMEOUT_MS,
     );
   }
 
