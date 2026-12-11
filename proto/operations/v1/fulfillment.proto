@@ -809,6 +809,52 @@ message OwnDeliveryCustody {
   string condition = 4;
   optional string exception_id = 5;
   optional string recovery_id = 6;
+  // D-GAP-04: when the Store released the package on this trip (STORE_RELEASE).
+  optional string released_at = 7;
+  // D-GAP-04: package and seal codes from the trip manifest.
+  optional OwnDeliveryPackageCodes expected = 8;
+  // D-GAP-04: what the shipper scanned on receipt (STAFF_RECEIVE).
+  optional OwnDeliveryCustodyReceipt received = 9;
+  // D-GAP-04: the shipper's latest dispatch exception on this trip.
+  optional OwnDeliveryCustodyReport reported = 10;
+  // D-GAP-04: custody events of this delivery on its current trip, oldest first.
+  repeated OwnDeliveryCustodyEvent events = 11;
+}
+
+message OwnDeliveryPackageCodes {
+  string package_code = 1;
+  string seal_code = 2;
+}
+
+message OwnDeliveryCustodyReceipt {
+  string package_code = 1;
+  string seal_code = 2;
+  string condition = 3;
+  string at = 4;
+}
+
+message OwnDeliveryCustodyReport {
+  string exception_id = 1;
+  optional string issue_code = 2;
+  // Absent for MISSING_PACKAGE: no physical package was observed.
+  optional string package_code = 3;
+  optional string seal_code = 4;
+  string condition = 5;
+  string at = 6;
+  // OPEN | RESOLVED
+  string status = 7;
+  optional string resolved_at = 8;
+}
+
+message OwnDeliveryCustodyEvent {
+  // STORE_RELEASE | STAFF_RECEIVE | DISPATCH_EXCEPTION | STORE_RETURN_RECEIVE
+  string type = 1;
+  string at = 2;
+  optional string issue_code = 3;
+  optional string condition = 4;
+  // DISPATCH_EXCEPTION only: OPEN | RESOLVED
+  optional string status = 5;
+  optional string resolved_at = 6;
 }
 
 message OwnDeliveryHandoverSession {
@@ -891,6 +937,8 @@ message OwnDeliveryRing {
   int32 item_no = 2;
   optional string material_name = 3;
   optional double size = 4;
+  // D-GAP-06: ring template name; absent when Commerce cannot answer.
+  optional string template_name = 5;
 }
 
 message OwnDeliveryFulfillmentModeChange {
