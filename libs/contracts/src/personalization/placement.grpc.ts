@@ -304,6 +304,15 @@ export interface DesignReviewDetail {
   revisionKind?: string;
   arCheck?: ArCheck;
   arWarning?: ArWarning;
+  /** design-review-3d: the template of the reviewed version, to load its published GLB. */
+  template?: DesignReviewTemplate;
+}
+
+export interface DesignReviewTemplate {
+  ringTemplateId: string;
+  templateVariantId: string;
+  /** e.g. SIGNET_001_FP; the GLB embeds the same engraving JSON (convention v1). */
+  templateCode: string;
 }
 
 export interface DesignReviewPreview {

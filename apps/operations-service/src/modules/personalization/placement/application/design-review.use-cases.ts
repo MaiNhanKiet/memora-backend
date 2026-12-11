@@ -283,6 +283,9 @@ export class GetDesignReviewUseCase {
               },
             ],
       ...(preview === undefined ? {} : { preview }),
+      ...(located.item.template === undefined
+        ? {}
+        : { template: { ...located.item.template } }),
     };
   }
 

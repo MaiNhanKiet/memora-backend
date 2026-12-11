@@ -322,6 +322,9 @@ export interface OrderingPersonalizationContextRecord {
     readonly versionNo?: number;
     readonly revisionKind?: string;
     readonly customerConfirmedAt?: string;
+    readonly templateVariantId?: string;
+    readonly ringTemplateId?: string;
+    readonly templateCode?: string;
   }[];
 }
 

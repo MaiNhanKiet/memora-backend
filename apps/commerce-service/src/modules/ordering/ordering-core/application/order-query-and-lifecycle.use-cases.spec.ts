@@ -331,5 +331,34 @@ describe('Order Query, Ring Item & Lifecycle UseCases', () => {
       });
       expect(res.p1Paid).toBe(true);
     });
+
+    it('design-review-3d: passes the template of each current version through', async () => {
+      const ring = {
+        ringItemId: validUserId,
+        itemNo: 1,
+        currentVersionId: validUserId,
+        personalizationPackage: 'FINGERPRINT',
+        versionStatus: 'SUBMITTED',
+        templateVariantId: '7d848613-30cb-4ab4-9a1d-a5617248ed6c',
+        ringTemplateId: 'd640d39d-c5d3-472c-9a25-b6119c662fd0',
+        templateCode: 'SIGNET_002_FP',
+      };
+      mockRepository.findOrderPersonalizationContext.mockResolvedValue({
+        id: validUserId,
+        ownerCustomerIdentityId: validUserId,
+        status: 'DESIGN_IN_PROGRESS',
+        sourcePlanMode: 'N/A',
+        p1Paid: true,
+        ringItems: [ring],
+      });
+      const res = await getOrderPersonalizationContextUseCase.execute({
+        orderId: validUserId,
+      });
+      expect(res.ringItems[0]).toMatchObject({
+        templateVariantId: ring.templateVariantId,
+        ringTemplateId: ring.ringTemplateId,
+        templateCode: 'SIGNET_002_FP',
+      });
+    });
   });
 });
