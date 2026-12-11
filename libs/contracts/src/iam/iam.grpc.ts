@@ -391,6 +391,8 @@ export interface ListUsersRequest {
   status?: string;
   query?: string;
   accountType?: string;
+  /** Only users holding this role now (not revoked). */
+  roleCode?: string;
 }
 
 export interface ListUsersResponse {

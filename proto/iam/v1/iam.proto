@@ -370,6 +370,8 @@ message ListUsersRequest {
   // STAFF (an active non-CUSTOMER role), FORMER_STAFF (no active non-CUSTOMER role but a revoked
   // one) or CUSTOMER (never had a non-CUSTOMER role). Applied before counting and paging.
   optional string account_type = 4;
+  // Only users holding this role now (not revoked), e.g. DELIVERY_STAFF for the courier picker.
+  optional string role_code = 5;
 }
 
 message ListUsersResponse {

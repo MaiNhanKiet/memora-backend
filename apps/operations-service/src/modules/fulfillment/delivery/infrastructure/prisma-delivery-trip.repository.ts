@@ -2363,7 +2363,9 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
 
   async setManifest(input: SetDraftTripManifest) {
     return this.prisma.$transaction(async (tx) => {
-      if (input.automatic) {
+      // Manual stops may also take a package from the planning pool (2026-12-11), so the same
+      // per-order locks as automatic planning are taken whenever the manifest names deliveries.
+      if (input.stops.length) {
         const candidates = await tx.deliveries.findMany({
           where: {
             id: { in: input.stops.map(({ deliveryId }) => deliveryId) },
@@ -2414,12 +2416,22 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
       if (trip.revision !== input.expectedRevision) {
         throw new ConflictException('Delivery manifest changed');
       }
+      const currentIds = trip.stops.map((stop) => stop.delivery_id);
+      const nextIds = input.stops.map(({ deliveryId }) => deliveryId);
       if (input.automatic) {
         if (trip.stops.length || !input.stops.length)
           throw new ConflictException(
             'Automatic planning requires an empty draft with eligible packages',
           );
-        const ids = input.stops.map(({ deliveryId }) => deliveryId);
+      }
+      // Automatic planning assigns every package it chose; a manual manifest assigns the packages
+      // it adds from the planning pool (CREATED, same eligibility). Packages already assigned to
+      // this courier for the date stay as they are.
+      const toAssign = input.automatic
+        ? nextIds
+        : nextIds.filter((id) => !currentIds.includes(id));
+      if (toAssign.length) {
+        const ids = toAssign;
         const assigned = await tx.$executeRaw`
           UPDATE fulfillment.deliveries d
           SET status = 'ASSIGNED', assigned_delivery_staff_id = ${trip.shipper_user_id}::uuid,
@@ -2435,7 +2447,7 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
                 AND slot.mode = 'DELIVERY' AND slot.status = 'SCHEDULED'
             )
         `;
-        if (assigned !== ids.length)
+        if (input.automatic && assigned !== ids.length)
           throw new ConflictException(
             'A delivery or payment changed while planning the route',
           );
@@ -2476,6 +2488,27 @@ export class PrismaDeliveryTripRepository implements DeliveryTripRepository {
         where: { trip_id: trip.id, removed_at: null },
         data: { removed_at: now },
       });
+      // A package taken off a draft goes back to the planning pool (not yet accepted by the
+      // courier, still assigned to this trip's courier for this date).
+      const released = currentIds.filter((id) => !nextIds.includes(id));
+      if (released.length)
+        await tx.deliveries.updateMany({
+          where: {
+            id: { in: released },
+            claim_id: null,
+            status: 'ASSIGNED',
+            accepted_at: null,
+            scheduled_date: trip.trip_date,
+            assigned_delivery_staff_id: trip.shipper_user_id,
+          },
+          data: {
+            status: 'CREATED',
+            assigned_delivery_staff_id: null,
+            assigned_by_user_id: null,
+            assigned_at: null,
+            updated_at: now,
+          },
+        });
       if (input.stops.length) {
         const date = trip.trip_date.toISOString().slice(0, 10);
         const byId = new Map(

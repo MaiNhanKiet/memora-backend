@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -11,6 +12,7 @@ import type { PrismaService } from '../../persistence/prisma/prisma.service';
 import type { RoleRepository } from '../../repositories/role.repository';
 import type { IamAdminPolicyService } from './iam-admin-policy.service';
 import { UserAdminService } from './user-admin.service';
+import { buildUserListWhere } from '../../repositories/user.repository';
 
 const ADMIN = '11111111-1111-4111-8111-111111111111';
 const STAFF = '22222222-2222-4222-8222-222222222222';
@@ -90,5 +92,45 @@ describe('UserAdminService.resetUserPassword', () => {
         actorUserId: ADMIN,
       }),
     ).rejects.toThrow(NotFoundException);
+  });
+});
+
+// Courier picker (2026-12-11): ListUsers can keep only the holders of one active role.
+describe('UserAdminService.listUsers role filter', () => {
+  it('passes a valid role code to the query and rejects a malformed one', async () => {
+    const users = {
+      findManyPaginated: jest.fn(() => Promise.resolve({ rows: [], total: 0 })),
+    };
+    const service = new UserAdminService(
+      users as never,
+      {} as RoleRepository,
+      {} as AuthenticationService,
+      {} as PasswordHasher,
+      {} as IamAdminPolicyService,
+      {} as PrismaService,
+      {} as SecurityAuditService,
+    );
+    await service.listUsers({ status: 'ACTIVE', roleCode: 'DELIVERY_STAFF' });
+    expect(users.findManyPaginated).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'ACTIVE', roleCode: 'DELIVERY_STAFF' }),
+    );
+    await expect(
+      service.listUsers({ roleCode: "x' OR 1=1" }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('builds an active role condition next to the account type', () => {
+    expect(
+      buildUserListWhere({ accountType: 'STAFF', roleCode: 'DELIVERY_STAFF' })
+        .AND,
+    ).toEqual([
+      expect.anything(),
+      {
+        userRoles: {
+          some: { revokedAt: null, role: { code: 'DELIVERY_STAFF' } },
+        },
+      },
+    ]);
+    expect(buildUserListWhere({}).AND).toBeUndefined();
   });
 });

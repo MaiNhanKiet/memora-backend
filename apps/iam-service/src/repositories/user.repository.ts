@@ -44,10 +44,20 @@ export function buildUserListWhere(input: {
   status?: string;
   query?: string;
   accountType?: UserAccountType;
+  roleCode?: string;
 }): Prisma.UserWhereInput {
   const where: Prisma.UserWhereInput = {};
+  const and: Prisma.UserWhereInput[] = [];
   if (input.accountType !== undefined) {
-    where.AND = [accountTypeWhere(input.accountType)];
+    and.push(accountTypeWhere(input.accountType));
+  }
+  if (input.roleCode !== undefined) {
+    and.push({
+      userRoles: { some: { revokedAt: null, role: { code: input.roleCode } } },
+    });
+  }
+  if (and.length > 0) {
+    where.AND = and;
   }
   if (input.status !== undefined) {
     where.status = input.status;
@@ -101,6 +111,7 @@ export class UserRepository {
     status?: string;
     query?: string;
     accountType?: UserAccountType;
+    roleCode?: string;
     skip: number;
     take: number;
   }): Promise<{ rows: UserWithRoleAssignments[]; total: number }> {

@@ -13,6 +13,48 @@ import type {
 export class PrismaPickupAppointmentRepository implements PickupAppointmentRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  async listOnDate(date: string, skip: number, take: number) {
+    const where = {
+      mode: 'PICKUP',
+      scheduled_date: new Date(`${date}T00:00:00.000Z`),
+      status: { in: ['SCHEDULED', 'COMPLETED'] },
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.appointments.findMany({
+        where,
+        orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+        skip,
+        take,
+      }),
+      this.prisma.appointments.count({ where }),
+    ]);
+    const sessions = rows.length
+      ? await this.prisma.handover_sessions.findMany({
+          where: {
+            order_id: { in: rows.map((row) => row.order_id) },
+            claim_id: null,
+            handover_type: 'SALE_PICKUP',
+          },
+          orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+          select: { order_id: true, status: true },
+        })
+      : [];
+    const latest = new Map<string, string>();
+    for (const session of sessions)
+      if (session.order_id && !latest.has(session.order_id))
+        latest.set(session.order_id, session.status);
+    return {
+      rows: rows.map((row) => ({
+        appointmentId: row.id,
+        orderId: row.order_id,
+        date,
+        status: row.status,
+        handoverStatus: latest.get(row.order_id) ?? 'NONE',
+      })),
+      total,
+    };
+  }
+
   async getActive(orderId: string) {
     const row = await this.active(this.prisma, orderId);
     return row ? this.summary(row) : undefined;
