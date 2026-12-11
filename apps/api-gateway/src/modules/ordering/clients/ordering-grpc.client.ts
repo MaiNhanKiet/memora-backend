@@ -10,6 +10,8 @@ import type {
   ListRefundDestinationsResponse,
   PreviewRefundPayoutRequest,
   RefreshRefundPayoutRequest,
+  GetPayoutWalletBalanceRequest,
+  ListRefundPayoutsRequest,
   RefundPayoutPreview,
   RefundPayoutView,
 } from '@app/contracts';
@@ -424,6 +426,18 @@ export class OrderingGrpcClient
     return this.unary(
       (metadata) => this.orderingService.createRefundPayout(request, metadata),
       REFUND_PAYOUT_RPC_TIMEOUT_MS,
+    );
+  }
+
+  getPayoutWalletBalance(request: GetPayoutWalletBalanceRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.getPayoutWalletBalance(request, metadata),
+    );
+  }
+
+  listRefundPayouts(request: ListRefundPayoutsRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.listRefundPayouts(request, metadata),
     );
   }
 

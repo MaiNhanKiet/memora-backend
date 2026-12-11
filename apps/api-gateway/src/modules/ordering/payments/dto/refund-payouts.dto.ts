@@ -1,5 +1,19 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsUUID } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsUUID,
+  Max,
+  Min,
+} from 'class-validator';
+import {
+  REFUND_PAYOUT_LIST_MAX_LIMIT,
+  REFUND_PAYOUT_LIST_STATUSES,
+} from '@app/contracts';
 
 // C3 (WP10): refund destinations and PayOS Payout of a claim or cancellation refund.
 
@@ -175,6 +189,111 @@ export class RefundPayoutViewDto {
   createdAt!: string;
   @ApiProperty({ format: 'date-time' })
   updatedAt!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'The order of a cancellation refund',
+  })
+  orderId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'The claim of an after-sales refund',
+  })
+  claimId?: string;
+
+  @ApiPropertyOptional({
+    example: 'MB Bank',
+    description:
+      'Bank short name from the bank directory (payout list only, best effort)',
+  })
+  bankName?: string;
+}
+
+/** payout-wallet-and-reconcile: read-only PayOS payout wallet. */
+export class PayoutWalletBalanceDto {
+  @ApiProperty({ description: 'All PAYOS_PAYOUT_* keys are set' })
+  configured!: boolean;
+
+  @ApiProperty({ description: 'Configured and payouts are switched on' })
+  enabled!: boolean;
+
+  @ApiPropertyOptional({
+    example: 1250000,
+    description: 'Wallet balance; absent when configured is false',
+  })
+  balance?: number;
+
+  @ApiPropertyOptional({ example: 'VND' })
+  currency?: string;
+
+  @ApiPropertyOptional({ description: 'Wallet account holder name' })
+  accountName?: string;
+
+  @ApiPropertyOptional({
+    example: '1234',
+    description: 'Last 4 digits only; the full number is never returned',
+  })
+  accountLast4?: string;
+
+  @ApiProperty({ format: 'date-time' })
+  checkedAt!: string;
+}
+
+export class ListRefundPayoutsDto {
+  @ApiProperty({ type: [RefundPayoutViewDto] })
+  items!: RefundPayoutViewDto[];
+
+  @ApiProperty()
+  page!: number;
+
+  @ApiProperty()
+  limit!: number;
+
+  @ApiProperty({ description: 'Payouts matching the status filter' })
+  total!: number;
+
+  @ApiProperty({
+    description:
+      'Payouts still SUBMITTING / PROCESSING / UNKNOWN, whatever the filter (badge)',
+  })
+  unresolvedCount!: number;
+}
+
+export class ListRefundPayoutsQueryDto {
+  @ApiPropertyOptional({
+    enum: REFUND_PAYOUT_LIST_STATUSES,
+    isArray: true,
+    description:
+      'Repeat to include several statuses. Default: the unresolved ones (SUBMITTING, PROCESSING, UNKNOWN).',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === undefined || Array.isArray(value) ? value : [value],
+  )
+  @IsArray()
+  @ArrayMaxSize(REFUND_PAYOUT_LIST_STATUSES.length)
+  @IsIn(REFUND_PAYOUT_LIST_STATUSES, { each: true })
+  status?: string[];
+
+  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page = 1;
+
+  @ApiPropertyOptional({
+    default: 20,
+    minimum: 1,
+    maximum: REFUND_PAYOUT_LIST_MAX_LIMIT,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(REFUND_PAYOUT_LIST_MAX_LIMIT)
+  limit = 20;
 }
 
 export class RefundPayoutDestinationDto {
