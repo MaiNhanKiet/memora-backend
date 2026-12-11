@@ -76,6 +76,9 @@ export interface RefundPayoutRecord {
   readonly completedAt?: Date;
   readonly createdAt: Date;
   readonly updatedAt: Date;
+  /** The refund's order (cancellation refund) or claim (after-sales refund). */
+  readonly orderId?: string;
+  readonly claimId?: string;
 }
 
 export interface NewRefundPayout {
@@ -113,6 +116,13 @@ export interface RefundPayoutRepository {
   findLatestPayout(
     refundTransactionId: string,
   ): Promise<RefundPayoutRecord | undefined>;
+  /** payout-wallet-and-reconcile: payouts with these statuses, oldest first. */
+  listPayouts(
+    statuses: readonly string[],
+    skip: number,
+    take: number,
+  ): Promise<{ readonly items: RefundPayoutRecord[]; readonly total: number }>;
+  countPayouts(statuses: readonly string[]): Promise<number>;
   /**
    * Under the refund lock: the refund is still PENDING without transfer evidence, it has no
    * payout in flight or succeeded, and the amount fits the scope; then stores SUBMITTING.

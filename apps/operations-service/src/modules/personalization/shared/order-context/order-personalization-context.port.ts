@@ -30,6 +30,14 @@ export interface RingItemPersonalizationContext {
   readonly versionNo?: number;
   /** INITIAL | CUSTOMER_EDIT | MANAGER_REQUESTED. Undefined when Commerce did not send it. */
   readonly revisionKind?: string;
+  /** design-review-3d: template of the current version; undefined when Commerce did not send it. */
+  readonly template?: RingTemplateRef;
+}
+
+export interface RingTemplateRef {
+  readonly ringTemplateId: string;
+  readonly templateVariantId: string;
+  readonly templateCode: string;
 }
 
 export interface OrderPersonalizationContext {

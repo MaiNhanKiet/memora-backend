@@ -35,6 +35,11 @@ export interface AdminOrderWorkInput {
   readonly status: string;
   readonly attentionReason?: string;
   readonly cancellationOpen: boolean;
+  /**
+   * confirm-refund-queue: the cancellation is REFUND_PENDING and its order refund has bank
+   * evidence the Manager has not confirmed yet.
+   */
+  readonly refundAwaitingConfirmation?: boolean;
   readonly createdAt: Date;
   readonly paidAmount: number;
   readonly currentQuote?: {
@@ -57,17 +62,19 @@ export function adminOrderWork(order: AdminOrderWorkInput): {
   const reason = order.attentionReason;
   const nextAction = order.cancellationOpen
     ? 'DECIDE_CANCELLATION'
-    : reason && PRODUCTION_ATTENTION_REASONS.includes(reason)
-      ? 'RESOLVE_PRODUCTION'
-      : reason && PAYMENT_ATTENTION_REASONS.includes(reason)
-        ? 'RECONCILE_PAYMENT'
-        : order.status === 'PENDING_FINAL_QUOTE'
-          ? 'CREATE_FINAL_QUOTE'
-          : WAITING_CUSTOMER.includes(order.status)
-            ? 'NONE_WAITING_CUSTOMER'
-            : IN_PRODUCTION.includes(order.status)
-              ? 'NONE_IN_PRODUCTION'
-              : 'NONE';
+    : order.refundAwaitingConfirmation
+      ? 'CONFIRM_REFUND'
+      : reason && PRODUCTION_ATTENTION_REASONS.includes(reason)
+        ? 'RESOLVE_PRODUCTION'
+        : reason && PAYMENT_ATTENTION_REASONS.includes(reason)
+          ? 'RECONCILE_PAYMENT'
+          : order.status === 'PENDING_FINAL_QUOTE'
+            ? 'CREATE_FINAL_QUOTE'
+            : WAITING_CUSTOMER.includes(order.status)
+              ? 'NONE_WAITING_CUSTOMER'
+              : IN_PRODUCTION.includes(order.status)
+                ? 'NONE_IN_PRODUCTION'
+                : 'NONE';
   const quote = order.currentQuote;
   const nextDeadline: AdminOrderDeadline | undefined =
     order.status === 'AWAITING_P1'

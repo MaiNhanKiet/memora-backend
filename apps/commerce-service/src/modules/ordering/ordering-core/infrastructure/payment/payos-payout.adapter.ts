@@ -90,7 +90,14 @@ export class PayosPayoutAdapter implements PayoutGateway {
     const raw = String(info.balance ?? '');
     if (!/^\d+(\.\d+)?$/.test(raw))
       throw new Error('PayOS returned an invalid payout balance');
-    return { balance: Number(raw), currency: info.currency || 'VND' };
+    const digits = String(info.accountNumber ?? '').replace(/\D/g, '');
+    return {
+      balance: Number(raw),
+      currency: info.currency || 'VND',
+      ...(info.accountName && { accountName: info.accountName }),
+      // The full account number never leaves the adapter.
+      ...(digits.length >= 4 && { accountLast4: digits.slice(-4) }),
+    };
   }
 
   async estimateFee(request: PayoutRequest): Promise<number> {

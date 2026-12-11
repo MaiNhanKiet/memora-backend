@@ -91,6 +91,8 @@ service OrderingService {
   rpc PreviewClaimServiceQuote (PreviewClaimServiceQuoteRequest) returns (ClaimServiceQuotePreview);
   rpc DeclineClaimServiceQuote (DeclineClaimServiceQuoteRequest) returns (FullQuoteDetail);
   rpc ListAdminPayments (ListAdminPaymentsRequest) returns (ListAdminPaymentsResponse);
+  // receipts-summary: settled receipts and refunds per Vietnam date range (Manager dashboard).
+  rpc GetAdminPaymentSummary (GetAdminPaymentSummaryRequest) returns (AdminPaymentSummary);
   rpc GetClaimFinanceStatus (GetClaimFinanceStatusRequest) returns (GetClaimFinanceStatusResponse);
   rpc RecordRefundSettlementEvidence (RecordRefundSettlementEvidenceRequest) returns (RefundSettlementResponse);
   rpc ConfirmRefundSettlement (ConfirmRefundSettlementRequest) returns (RefundSettlementResponse);
@@ -119,6 +121,9 @@ service OrderingService {
   rpc PreviewRefundPayout (PreviewRefundPayoutRequest) returns (RefundPayoutPreview);
   rpc CreateRefundPayout (CreateRefundPayoutRequest) returns (RefundPayoutView);
   rpc RefreshRefundPayout (RefreshRefundPayoutRequest) returns (RefundPayoutView);
+  // payout-wallet-and-reconcile (2026-12-11): read-only payout wallet balance and payout list.
+  rpc GetPayoutWalletBalance (GetPayoutWalletBalanceRequest) returns (PayoutWalletBalance);
+  rpc ListRefundPayouts (ListRefundPayoutsRequest) returns (ListRefundPayoutsResponse);
 }
 
 message GetPickupOrderContextRequest {
@@ -1109,6 +1114,10 @@ message PersonalizationRingItem {
   optional int32 version_no = 6;
   optional string revision_kind = 7;
   optional string customer_confirmed_at = 8;
+  // design-review-3d: template of the current version, for the Manager 3D view.
+  optional string template_variant_id = 9;
+  optional string ring_template_id = 10;
+  optional string template_code = 11;
 }
 
 message GetOrderPersonalizationContextResponse {
@@ -1659,6 +1668,43 @@ message ListAdminPaymentsResponse {
   int32 limit = 3;
   int32 total = 4;
 }
+// receipts-summary. from / to: inclusive YYYY-MM-DD dates in Asia/Ho_Chi_Minh; group_by day | week | month.
+message GetAdminPaymentSummaryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string from = 2;
+  string to = 3;
+  string group_by = 4;
+}
+message AdminPaymentStageAmount {
+  string stage = 1;
+  double amount = 2;
+}
+message AdminPaymentSummaryTotals {
+  double received = 1;
+  double refunded = 2;
+  double net = 3;
+  int32 transactions = 4;
+  // Received PAYMENT amounts by payment stage (every stage, 0 when none).
+  repeated AdminPaymentStageAmount by_stage = 5;
+  // Received PAYMENT amounts of after-sales claims (included in received).
+  double after_sales = 6;
+}
+message AdminPaymentSummaryBucket {
+  string start = 1;
+  string end = 2;
+  double received = 3;
+  double refunded = 4;
+  double net = 5;
+  int32 transactions = 6;
+}
+message AdminPaymentSummary {
+  string currency = 1;
+  string from = 2;
+  string to = 3;
+  string group_by = 4;
+  AdminPaymentSummaryTotals totals = 5;
+  repeated AdminPaymentSummaryBucket buckets = 6;
+}
 message GetClaimFinanceStatusRequest {
   string claim_id = 1;
 }
@@ -1791,6 +1837,40 @@ message RefundPayoutView {
   optional string completed_at = 22;
   string created_at = 23;
   string updated_at = 24;
+  // payout-wallet-and-reconcile: the refund's order (or claim) and the bank short name.
+  optional string order_id = 25;
+  optional string claim_id = 26;
+  optional string bank_name = 27;
+}
+message GetPayoutWalletBalanceRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+}
+// Read only: never creates, tops up or moves money; never the full account number or keys.
+message PayoutWalletBalance {
+  bool configured = 1;
+  bool enabled = 2;
+  // Set when configured and PayOS answered.
+  optional double balance = 3;
+  optional string currency = 4;
+  optional string account_name = 5;
+  optional string account_last4 = 6;
+  string checked_at = 7;
+}
+message ListRefundPayoutsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // Any of SUBMITTING, PROCESSING, UNKNOWN, SUCCEEDED, FAILED, CANCELLED, REJECTED, REVERSED;
+  // empty = the unresolved ones (SUBMITTING, PROCESSING, UNKNOWN).
+  repeated string statuses = 2;
+  int32 page = 3;
+  int32 limit = 4;
+}
+message ListRefundPayoutsResponse {
+  repeated RefundPayoutView items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+  // Payouts still SUBMITTING / PROCESSING / UNKNOWN, whatever the filter (badge).
+  int32 unresolved_count = 5;
 }
 message RefundPayoutPreview {
   string refund_transaction_id = 1;

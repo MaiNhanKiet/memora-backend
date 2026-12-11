@@ -2,6 +2,10 @@ import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import type {
   CreateRefundPayoutRequest,
+  GetPayoutWalletBalanceRequest,
+  ListRefundPayoutsRequest,
+  ListRefundPayoutsResponse,
+  PayoutWalletBalance,
   ListRefundDestinationsRequest,
   ListRefundDestinationsResponse,
   PreviewRefundPayoutRequest,
@@ -55,5 +59,19 @@ export class RefundPayoutsGrpcController {
     request: RefreshRefundPayoutRequest,
   ): Promise<RefundPayoutView> {
     return this.payouts.refresh(request);
+  }
+
+  @GrpcMethod('OrderingService', 'GetPayoutWalletBalance')
+  getPayoutWalletBalance(
+    request: GetPayoutWalletBalanceRequest,
+  ): Promise<PayoutWalletBalance> {
+    return this.payouts.walletBalance(request);
+  }
+
+  @GrpcMethod('OrderingService', 'ListRefundPayouts')
+  listRefundPayouts(
+    request: ListRefundPayoutsRequest,
+  ): Promise<ListRefundPayoutsResponse> {
+    return this.payouts.listPayouts(request);
   }
 }

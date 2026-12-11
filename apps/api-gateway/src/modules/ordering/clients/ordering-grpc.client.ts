@@ -3,6 +3,7 @@ import type {
   DeclineClaimServiceQuoteRequest,
   PreviewClaimServiceQuoteRequest,
   ListAdminPaymentsRequest,
+  GetAdminPaymentSummaryRequest,
   RecordRefundSettlementEvidenceRequest,
   ConfirmRefundSettlementRequest,
   CreateRefundPayoutRequest,
@@ -10,6 +11,8 @@ import type {
   ListRefundDestinationsResponse,
   PreviewRefundPayoutRequest,
   RefreshRefundPayoutRequest,
+  GetPayoutWalletBalanceRequest,
+  ListRefundPayoutsRequest,
   RefundPayoutPreview,
   RefundPayoutView,
 } from '@app/contracts';
@@ -427,6 +430,18 @@ export class OrderingGrpcClient
     );
   }
 
+  getPayoutWalletBalance(request: GetPayoutWalletBalanceRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.getPayoutWalletBalance(request, metadata),
+    );
+  }
+
+  listRefundPayouts(request: ListRefundPayoutsRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.listRefundPayouts(request, metadata),
+    );
+  }
+
   refreshRefundPayout(
     request: RefreshRefundPayoutRequest,
   ): Promise<RefundPayoutView> {
@@ -463,6 +478,12 @@ export class OrderingGrpcClient
   listAdminPayments(request: ListAdminPaymentsRequest) {
     return this.unary((metadata) =>
       this.orderingService.listAdminPayments(request, metadata),
+    );
+  }
+
+  getAdminPaymentSummary(request: GetAdminPaymentSummaryRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.getAdminPaymentSummary(request, metadata),
     );
   }
 

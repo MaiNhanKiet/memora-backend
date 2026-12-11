@@ -7,6 +7,7 @@ import {
   SubmitDesignForReviewUseCase,
 } from './application/design-approval.use-cases';
 import {
+  CheckDesignReviewArUseCase,
   DecideDesignReviewUseCase,
   DesignReviewSupport,
   GetDesignReviewUseCase,
@@ -45,6 +46,7 @@ import { PlacementGrpcController } from './presentation/placement.grpc.controlle
     DesignReviewSupport,
     ListDesignReviewsUseCase,
     GetDesignReviewUseCase,
+    CheckDesignReviewArUseCase,
     DecideDesignReviewUseCase,
     StartDesignReviewUseCase,
     { provide: PLACEMENT_REPOSITORY, useClass: PrismaPlacementRepository },

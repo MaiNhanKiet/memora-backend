@@ -241,7 +241,7 @@ export class AdminOrderSummaryDto {
   @ApiPropertyOptional({
     enum: ADMIN_ORDER_NEXT_ACTIONS,
     description:
-      "order-list-actions: the Manager's next action, in queue priority. DECIDE_CANCELLATION > RESOLVE_PRODUCTION > RECONCILE_PAYMENT > CREATE_FINAL_QUOTE; CALL_DELIVERY_DATE when a delivery date follow-up is pending; otherwise NONE_WAITING_CUSTOMER, NONE_IN_PRODUCTION or NONE.",
+      "order-list-actions: the Manager's next action, in queue priority. DECIDE_CANCELLATION > CONFIRM_REFUND > RESOLVE_PRODUCTION > RECONCILE_PAYMENT > CREATE_FINAL_QUOTE; CALL_DELIVERY_DATE when a delivery date follow-up is pending; otherwise NONE_WAITING_CUSTOMER, NONE_IN_PRODUCTION or NONE.",
   })
   nextAction?: string;
 

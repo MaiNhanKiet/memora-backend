@@ -121,6 +121,15 @@ function mapContext(
         ...(item.revisionKind === undefined || item.revisionKind === ''
           ? {}
           : { revisionKind: item.revisionKind }),
+        ...(item.ringTemplateId && item.templateVariantId && item.templateCode
+          ? {
+              template: {
+                ringTemplateId: item.ringTemplateId,
+                templateVariantId: item.templateVariantId,
+                templateCode: item.templateCode,
+              },
+            }
+          : {}),
       }),
     ),
   };

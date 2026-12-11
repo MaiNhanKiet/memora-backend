@@ -48,6 +48,9 @@ import {
 import {
   CreateRefundPayoutBodyDto,
   ListRefundDestinationsQueryDto,
+  ListRefundPayoutsDto,
+  ListRefundPayoutsQueryDto,
+  PayoutWalletBalanceDto,
 } from '../dto/refund-payouts.dto';
 import {
   ApiCreateRefundPayout,
@@ -56,6 +59,10 @@ import {
   ApiRefreshRefundPayout,
 } from '../docs/refund-payouts.swagger';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
+import {
+  AdminPaymentSummaryDto,
+  AdminPaymentSummaryQueryDto,
+} from '../dto/admin-payment-summary.dto';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 
 import { IamGrpcPermissionResolver } from '../../../iam/authorization/iam-grpc-permission.resolver';
@@ -67,6 +74,29 @@ export class AdminPaymentsController {
     private readonly orderingClient: OrderingGrpcClient,
     private readonly permissions: IamGrpcPermissionResolver,
   ) {}
+
+  // receipts-summary: declared before any parameter route.
+  @Header('Cache-Control', 'private, no-store')
+  @Get('summary')
+  @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
+  @ApiOperation({
+    summary: 'Settled receipts and refunds of a Vietnam date range',
+    description:
+      'Counts SUCCEEDED transactions only, placed by the Asia/Ho_Chi_Minh date of completedAt (requestedAt only when completedAt is missing). received = PAYMENT, refunded = REFUND (claim refunds included), net = received - refunded, afterSales = PAYMENT of after-sales claims (part of received). Same permission as GET /admin/payments.',
+  })
+  @ApiSuccessResponse({ type: AdminPaymentSummaryDto })
+  async summary(
+    @Query() query: AdminPaymentSummaryQueryDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    const summary = await this.orderingClient.getAdminPaymentSummary({
+      from: query.from,
+      to: query.to,
+      groupBy: query.groupBy,
+      actor: toVerifiedActor(user),
+    });
+    return { ...summary, buckets: summary.buckets ?? [] };
+  }
 
   @Header('Cache-Control', 'private, no-store')
   @Get()
@@ -169,6 +199,54 @@ export class AdminPaymentsController {
       orderId: query.orderId,
       actor: toVerifiedActor(user),
     });
+  }
+
+  // payout-wallet-and-reconcile: same guard as the payout preview (read only).
+  // @Roles('MANAGER') stays until a payout permission exists; see api-gateway-structure.md.
+  @Header('Cache-Control', 'private, no-store')
+  @Get('payout-balance')
+  @Roles('MANAGER')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @ApiOperation({
+    summary: 'Read the PayOS payout wallet balance (read only)',
+    description:
+      'Never creates, tops up or moves money and never returns keys or the full account number. Not configured: 200 with configured false and no balance. PayOS unavailable: 503 PAYOUT_BALANCE_UNAVAILABLE. Top-ups are done on my.payos.vn.',
+  })
+  @ApiSuccessResponse({ type: PayoutWalletBalanceDto })
+  payoutBalance(@CurrentUser() user: AuthenticatedPrincipal) {
+    return this.orderingClient.getPayoutWalletBalance({
+      actor: toVerifiedActor(user),
+    });
+  }
+
+  // payout-wallet-and-reconcile: payouts to reconcile; each row is checked with refresh.
+  @Header('Cache-Control', 'private, no-store')
+  @Get('payouts')
+  @Roles('MANAGER')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
+  @ApiOperation({
+    summary: 'List refund payouts to reconcile, oldest first',
+    description:
+      'Default status filter: SUBMITTING, PROCESSING, UNKNOWN. Read only: check a row with POST /admin/payments/payouts/{payoutId}/refresh; this list never sends a payout. unresolvedCount counts every unresolved payout whatever the filter (badge).',
+  })
+  @ApiSuccessResponse({ type: ListRefundPayoutsDto })
+  async listPayouts(
+    @Query() query: ListRefundPayoutsQueryDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ): Promise<ListRefundPayoutsDto> {
+    const result = await this.orderingClient.listRefundPayouts({
+      statuses: query.status,
+      page: query.page,
+      limit: query.limit,
+      actor: toVerifiedActor(user),
+    });
+    return {
+      items: result.items ?? [],
+      page: result.page,
+      limit: result.limit,
+      total: result.total ?? 0,
+      unresolvedCount: result.unresolvedCount ?? 0,
+    };
   }
 
   // C3 (WP10): same guard as confirm-settlement (one Manager approves any refund amount).

@@ -21,6 +21,7 @@ import { PersonalizationGrpcClient } from '../../clients/personalization-grpc.cl
 import {
   ApiDecideDesignReviewDocs,
   ApiGetDesignReviewDocs,
+  ApiCheckDesignReviewArDocs,
   ApiListDesignReviewsDocs,
   ApiStartDesignReviewDocs,
 } from '../docs/design-review.swagger';
@@ -80,6 +81,23 @@ export class DesignReviewsController {
   ): Promise<DesignReviewDetailResponseDto> {
     return toDesignReviewDetail(
       await this.personalizationClient.getDesignReview({
+        actor: toVerifiedActor(principal),
+        reviewId,
+      }),
+    );
+  }
+
+  // POST /api/v1/admin/design/reviews/:reviewId/ar-check (Manager AR check, 2026-12-11)
+  @Post(':reviewId/ar-check')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiCheckDesignReviewArDocs()
+  async checkAr(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('reviewId', ParseUUIDPipe) reviewId: string,
+  ): Promise<DesignReviewDetailResponseDto> {
+    return toDesignReviewDetail(
+      await this.personalizationClient.checkDesignReviewAr({
         actor: toVerifiedActor(principal),
         reviewId,
       }),

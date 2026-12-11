@@ -85,6 +85,8 @@ Nếu sau này buộc phải dùng `@Roles` tạm thời, ghi route vào bảng 
 | `GET /api/v1/admin/payments/{refundTransactionId}/payout-preview` | `MANAGER` + `ORDER_MANAGE_OPERATIONS` | C3/WP10 (duyệt 09/12/2026): cùng guard với `confirm-settlement`; chưa có mã quyền riêng cho chi hộ PayOS |
 | `POST /api/v1/admin/payments/{refundTransactionId}/payouts` | `MANAGER` + `ORDER_MANAGE_OPERATIONS` | như trên |
 | `POST /api/v1/admin/payments/payouts/{payoutId}/refresh` | `MANAGER` + `ORDER_MANAGE_OPERATIONS` | như trên |
+| `GET /api/v1/admin/payments/payout-balance` | `MANAGER` + `ORDER_MANAGE_OPERATIONS` | payout-wallet-and-reconcile (Kiệt duyệt 11/12/2026): chỉ đọc, cùng guard với payout preview |
+| `GET /api/v1/admin/payments/payouts` | `MANAGER` + `ORDER_MANAGE_OPERATIONS` | như trên |
 
 Ghi chú: `POST /api/v1/admin/payments/{refundTransactionId}/settlement-evidence` (`STORE_STAFF`) và `.../confirm-settlement` (`MANAGER`) đã dùng `@Roles` từ trước nhưng chưa được ghi ở đây.
 

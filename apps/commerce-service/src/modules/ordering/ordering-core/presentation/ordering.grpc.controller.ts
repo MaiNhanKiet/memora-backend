@@ -3,6 +3,7 @@ import type {
   PreviewClaimServiceQuoteRequest,
   DeclineClaimServiceQuoteRequest,
   ListAdminPaymentsRequest,
+  GetAdminPaymentSummaryRequest,
   GetClaimFinanceStatusRequest,
   RecordRefundSettlementEvidenceRequest,
   ConfirmRefundSettlementRequest,
@@ -587,6 +588,11 @@ export class OrderingGrpcController implements OrderingServiceHandler {
   @GrpcMethod('OrderingService', 'ListAdminPayments')
   listAdminPayments(request: ListAdminPaymentsRequest) {
     return this.claimFinance.list(request);
+  }
+
+  @GrpcMethod('OrderingService', 'GetAdminPaymentSummary')
+  getAdminPaymentSummary(request: GetAdminPaymentSummaryRequest) {
+    return this.claimFinance.summary(request);
   }
 
   @GrpcMethod('OrderingService', 'GetClaimFinanceStatus')

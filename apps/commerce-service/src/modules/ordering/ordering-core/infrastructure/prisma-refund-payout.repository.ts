@@ -32,7 +32,9 @@ import {
 import { refundPaidNotice } from '../application/customer-notifier.port';
 import { customerNotificationOutbox } from './prisma-customer-notification-outbox';
 
-const withRefundStatus = { refund: { select: { status: true } } } as const;
+const withRefundStatus = {
+  refund: { select: { status: true, order_id: true, claim_id: true } },
+} as const;
 type PayoutRow = Prisma.refund_payoutsGetPayload<{
   include: typeof withRefundStatus;
 }>;
@@ -68,6 +70,8 @@ function toRecord(row: PayoutRow): RefundPayoutRecord {
     completedAt: row.completed_at ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    ...(row.refund.order_id && { orderId: row.refund.order_id }),
+    ...(row.refund.claim_id && { claimId: row.refund.claim_id }),
   };
 }
 
@@ -242,6 +246,28 @@ export class PrismaRefundPayoutRepository implements RefundPayoutRepository {
       include: withRefundStatus,
     });
     return row ? toRecord(row) : undefined;
+  }
+
+  async listPayouts(statuses: readonly string[], skip: number, take: number) {
+    const where = { status: { in: [...statuses] } };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.refund_payouts.findMany({
+        where,
+        // Oldest first: the payout waiting longest is reconciled first.
+        orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+        skip,
+        take,
+        include: withRefundStatus,
+      }),
+      this.prisma.refund_payouts.count({ where }),
+    ]);
+    return { items: rows.map(toRecord), total };
+  }
+
+  countPayouts(statuses: readonly string[]) {
+    return this.prisma.refund_payouts.count({
+      where: { status: { in: [...statuses] } },
+    });
   }
 
   async findLatestPayout(refundTransactionId: string) {

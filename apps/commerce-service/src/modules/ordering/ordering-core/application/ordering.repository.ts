@@ -142,6 +142,8 @@ export interface OrderingListItemRecord {
   /** order-list-actions (admin list only). */
   readonly attentionReason?: string;
   readonly cancellationOpen?: boolean;
+  /** confirm-refund-queue (admin list only). */
+  readonly refundAwaitingConfirmation?: boolean;
   readonly paidAmount?: number;
 }
 
@@ -322,6 +324,9 @@ export interface OrderingPersonalizationContextRecord {
     readonly versionNo?: number;
     readonly revisionKind?: string;
     readonly customerConfirmedAt?: string;
+    readonly templateVariantId?: string;
+    readonly ringTemplateId?: string;
+    readonly templateCode?: string;
   }[];
 }
 

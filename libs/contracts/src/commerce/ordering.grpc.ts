@@ -563,6 +563,8 @@ export const ADMIN_ORDER_STAGE_CODES = Object.keys(
 /** order-list-actions (Kiệt, 2026-12-11): the Manager work queues of the order list. */
 export const ADMIN_ORDER_NEEDS_ACTIONS = [
   'DECIDE_CANCELLATION',
+  // confirm-refund-queue: a cancellation refund with bank evidence waits for the Manager.
+  'CONFIRM_REFUND',
   'RESOLVE_PRODUCTION',
   'RECONCILE_PAYMENT',
   'CREATE_FINAL_QUOTE',
@@ -1341,6 +1343,10 @@ export interface PersonalizationRingItem {
   versionNo?: number;
   revisionKind?: string;
   customerConfirmedAt?: string;
+  /** design-review-3d: template of the current version (Manager 3D view; read-only facts). */
+  templateVariantId?: string;
+  ringTemplateId?: string;
+  templateCode?: string;
 }
 
 export interface GetOrderPersonalizationContextResponse {
@@ -1649,6 +1655,49 @@ export interface ListAdminPaymentsResponse {
   readonly limit: number;
   readonly total: number;
 }
+
+/** receipts-summary: bucket size of GET /admin/payments/summary. */
+export const ADMIN_PAYMENT_SUMMARY_GROUPS = ['day', 'week', 'month'] as const;
+export type AdminPaymentSummaryGroup =
+  (typeof ADMIN_PAYMENT_SUMMARY_GROUPS)[number];
+/** receipts-summary: the longest range one summary covers, in days. */
+export const ADMIN_PAYMENT_SUMMARY_MAX_DAYS = 366;
+
+export interface GetAdminPaymentSummaryRequest {
+  readonly actor: VerifiedActor;
+  /** Inclusive YYYY-MM-DD dates in Asia/Ho_Chi_Minh. */
+  readonly from: string;
+  readonly to: string;
+  readonly groupBy: AdminPaymentSummaryGroup;
+}
+export interface AdminPaymentStageAmount {
+  readonly stage: string;
+  readonly amount: number;
+}
+export interface AdminPaymentSummaryTotals {
+  readonly received: number;
+  readonly refunded: number;
+  readonly net: number;
+  readonly transactions: number;
+  readonly byStage: AdminPaymentStageAmount[];
+  readonly afterSales: number;
+}
+export interface AdminPaymentSummaryBucket {
+  readonly start: string;
+  readonly end: string;
+  readonly received: number;
+  readonly refunded: number;
+  readonly net: number;
+  readonly transactions: number;
+}
+export interface AdminPaymentSummary {
+  readonly currency: string;
+  readonly from: string;
+  readonly to: string;
+  readonly groupBy: string;
+  readonly totals: AdminPaymentSummaryTotals;
+  readonly buckets?: AdminPaymentSummaryBucket[];
+}
 export interface GetClaimFinanceStatusRequest {
   readonly claimId: string;
 }
@@ -1699,6 +1748,10 @@ export interface CommerceOrderingServiceClient {
     request: ListAdminPaymentsRequest,
     metadata?: Metadata,
   ): Observable<ListAdminPaymentsResponse>;
+  getAdminPaymentSummary(
+    request: GetAdminPaymentSummaryRequest,
+    metadata?: Metadata,
+  ): Observable<AdminPaymentSummary>;
   getClaimFinanceStatus(
     request: GetClaimFinanceStatusRequest,
     metadata?: Metadata,
@@ -1727,6 +1780,14 @@ export interface CommerceOrderingServiceClient {
     request: CreateRefundPayoutRequest,
     metadata?: Metadata,
   ): Observable<RefundPayoutView>;
+  getPayoutWalletBalance(
+    request: GetPayoutWalletBalanceRequest,
+    metadata?: Metadata,
+  ): Observable<PayoutWalletBalance>;
+  listRefundPayouts(
+    request: ListRefundPayoutsRequest,
+    metadata?: Metadata,
+  ): Observable<ListRefundPayoutsResponse>;
   refreshRefundPayout(
     request: RefreshRefundPayoutRequest,
     metadata?: Metadata,
@@ -2134,6 +2195,44 @@ export interface RefreshRefundPayoutRequest {
   readonly actor: VerifiedActor;
   readonly payoutId: string;
 }
+/** payout-wallet-and-reconcile: read-only PayOS payout wallet. */
+export interface GetPayoutWalletBalanceRequest {
+  readonly actor: VerifiedActor;
+}
+export interface PayoutWalletBalance {
+  readonly configured: boolean;
+  readonly enabled: boolean;
+  readonly balance?: number;
+  readonly currency?: string;
+  readonly accountName?: string;
+  readonly accountLast4?: string;
+  readonly checkedAt: string;
+}
+export const REFUND_PAYOUT_LIST_STATUSES = [
+  'SUBMITTING',
+  'PROCESSING',
+  'UNKNOWN',
+  'SUCCEEDED',
+  'FAILED',
+  'CANCELLED',
+  'REJECTED',
+  'REVERSED',
+] as const;
+export const REFUND_PAYOUT_LIST_MAX_LIMIT = 50;
+export interface ListRefundPayoutsRequest {
+  readonly actor: VerifiedActor;
+  /** Empty: the unresolved ones (SUBMITTING, PROCESSING, UNKNOWN). */
+  readonly statuses?: readonly string[];
+  readonly page: number;
+  readonly limit: number;
+}
+export interface ListRefundPayoutsResponse {
+  readonly items?: RefundPayoutView[];
+  readonly page: number;
+  readonly limit: number;
+  readonly total: number;
+  readonly unresolvedCount: number;
+}
 export interface RefundPayoutDestination {
   readonly sourceTransactionId: string;
   readonly selection: string;
@@ -2186,6 +2285,10 @@ export interface RefundPayoutView {
   readonly completedAt?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /** payout-wallet-and-reconcile: the refund's order or claim, and the bank short name. */
+  readonly orderId?: string;
+  readonly claimId?: string;
+  readonly bankName?: string;
 }
 export interface RefundPayoutPreview {
   readonly refundTransactionId: string;
