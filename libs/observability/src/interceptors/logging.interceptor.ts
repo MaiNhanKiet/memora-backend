@@ -217,7 +217,11 @@ const REDACTED_QUERY_KEYS = new Set([
 ]);
 
 export function sanitizeHttpUrl(url: string): string {
-  const safeUrl = url.replace(/(\/memory\/access\/)[^/?#]+/gi, '$1[REDACTED]');
+  // Session ids and AR scan tokens in the path are bearer secrets.
+  const safeUrl = url.replace(
+    /(\/memory\/(?:access|ar-scan)\/)[^/?#]+/gi,
+    '$1[REDACTED]',
+  );
   const queryIndex = safeUrl.indexOf('?');
   if (queryIndex < 0) {
     return safeUrl;

@@ -34,6 +34,8 @@ export interface GetSignatureArtworkUrlResponse {
 /** AR scan: frames are at most 3 MB and are compared with at most 200 targets. */
 export const AR_FRAME_MAX_BYTES = 3 * 1024 * 1024;
 export const AR_FRAME_MAX_TARGETS = 200;
+/** 503 code the Gateway keeps visible so the scanner can retry later. */
+export const AR_SCAN_UNAVAILABLE = 'AR_SCAN_UNAVAILABLE';
 
 export interface ArFrameTarget {
   /** Caller's id for the target, echoed back as targetId. */

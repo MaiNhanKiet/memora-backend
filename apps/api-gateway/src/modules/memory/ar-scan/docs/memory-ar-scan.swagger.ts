@@ -29,7 +29,7 @@ export function ApiScanMemoryArDocs() {
     ApiOperation({
       summary: 'Quét AR một chiếc nhẫn (công khai)',
       description:
-        'Không cần đăng nhập. Gửi một khung hình camera (multipart `frame`, JPEG/PNG, tối đa 3 MB). Khung hình được so với hình khắc (vân tay/sóng âm) của mọi thẻ Kỷ Ức Số đang ACTIVE có mẫu AR và có PIN; thẻ không có PIN không bao giờ được quét. Khớp thì trả `scanToken` (15 phút) và `quad` (4 góc hình khắc để vẽ khung); nội dung chỉ mở sau khi nhập đúng PIN (khóa 15 phút sau 5 lần sai). Khung hình không được lưu. Giới hạn 30 lần/phút mỗi IP. Cache-Control: private, no-store.',
+        'Không cần đăng nhập. Gửi một khung hình camera (multipart `frame`, JPEG/PNG, tối đa 3 MB). Khung hình được so với hình khắc (vân tay/sóng âm) của mọi thẻ Kỷ Ức Số đang ACTIVE có mẫu AR và có PIN; thẻ không có PIN không bao giờ được quét. Khớp thì trả `scanToken` (15 phút) và `quad` (4 góc hình khắc để vẽ khung); nội dung chỉ mở sau khi nhập đúng PIN (khóa 15 phút sau 5 lần sai). Khung hình không được lưu. Giới hạn 90 lần/phút mỗi IP (gửi tối đa một request đang chạy, khoảng 1 khung/giây; 429 kèm Retry-After). Cache-Control: private, no-store.',
     }),
     ApiConsumes('multipart/form-data'),
     ApiBody({
@@ -43,7 +43,9 @@ export function ApiScanMemoryArDocs() {
       description:
         'AR_FRAME_INVALID (thiếu file hoặc không phải JPEG/PNG), AR_FRAME_TOO_LARGE, AR_FRAME_UNREADABLE',
     }),
-    ApiTooManyRequestsResponse({ description: 'Quá 30 lần quét/phút' }),
+    ApiTooManyRequestsResponse({
+      description: 'Quá 90 lần quét/phút; header Retry-After (giây)',
+    }),
     ApiServiceUnavailableResponse({
       description: 'AR_SCAN_UNAVAILABLE (AR worker không trả lời)',
     }),

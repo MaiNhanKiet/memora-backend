@@ -46,7 +46,8 @@ export class MemoryArScanController {
   @Public()
   @Post()
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  // About one frame a second with one request in flight (Kiệt, 2026-12-11).
+  @Throttle({ default: { limit: 90, ttl: 60_000 } })
   @UseInterceptors(
     FileInterceptor('frame', {
       limits: { fileSize: AR_FRAME_MAX_BYTES, files: 1 },
