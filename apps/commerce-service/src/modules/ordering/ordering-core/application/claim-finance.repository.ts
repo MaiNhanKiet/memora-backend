@@ -9,6 +9,7 @@ import type {
   StoredRefundEvidence,
 } from '@app/contracts';
 import type { OrderingQuoteRecord } from './ordering.repository';
+import type { PaymentSummaryRow } from './payment-summary';
 
 export const CLAIM_FINANCE_REPOSITORY = Symbol('CLAIM_FINANCE_REPOSITORY');
 
@@ -49,6 +50,11 @@ export interface ClaimFinanceRepository {
   listPayments(
     request: Omit<ListAdminPaymentsRequest, 'actor'>,
   ): Promise<ListAdminPaymentsResponse>;
+  /** receipts-summary: SUCCEEDED transactions settled in [startUtc, endUtc), per Vietnam day. */
+  summarizePayments(
+    startUtc: Date,
+    endUtc: Date,
+  ): Promise<readonly PaymentSummaryRow[]>;
   status(claimId: string): Promise<GetClaimFinanceStatusResponse>;
   findRefundEvidence(
     transactionId: string,

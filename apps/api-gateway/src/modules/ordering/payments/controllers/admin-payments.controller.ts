@@ -56,6 +56,10 @@ import {
   ApiRefreshRefundPayout,
 } from '../docs/refund-payouts.swagger';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
+import {
+  AdminPaymentSummaryDto,
+  AdminPaymentSummaryQueryDto,
+} from '../dto/admin-payment-summary.dto';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 
 import { IamGrpcPermissionResolver } from '../../../iam/authorization/iam-grpc-permission.resolver';
@@ -67,6 +71,29 @@ export class AdminPaymentsController {
     private readonly orderingClient: OrderingGrpcClient,
     private readonly permissions: IamGrpcPermissionResolver,
   ) {}
+
+  // receipts-summary: declared before any parameter route.
+  @Header('Cache-Control', 'private, no-store')
+  @Get('summary')
+  @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
+  @ApiOperation({
+    summary: 'Settled receipts and refunds of a Vietnam date range',
+    description:
+      'Counts SUCCEEDED transactions only, placed by the Asia/Ho_Chi_Minh date of completedAt (requestedAt only when completedAt is missing). received = PAYMENT, refunded = REFUND (claim refunds included), net = received - refunded, afterSales = PAYMENT of after-sales claims (part of received). Same permission as GET /admin/payments.',
+  })
+  @ApiSuccessResponse({ type: AdminPaymentSummaryDto })
+  async summary(
+    @Query() query: AdminPaymentSummaryQueryDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    const summary = await this.orderingClient.getAdminPaymentSummary({
+      from: query.from,
+      to: query.to,
+      groupBy: query.groupBy,
+      actor: toVerifiedActor(user),
+    });
+    return { ...summary, buckets: summary.buckets ?? [] };
+  }
 
   @Header('Cache-Control', 'private, no-store')
   @Get()

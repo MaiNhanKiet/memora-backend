@@ -33,6 +33,7 @@ import {
   reserveServiceFeeRefund,
 } from './claim-fee-ledger';
 import { toQuoteRecord } from './prisma-ordering.mappers';
+import type { PaymentSummaryRow } from '../application/payment-summary';
 import { refundPaidNotice } from '../application/customer-notifier.port';
 import { customerNotificationOutbox } from './prisma-customer-notification-outbox';
 import {
@@ -280,6 +281,39 @@ export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
       );
       return toQuoteRecord(updated);
     });
+  }
+
+  async summarizePayments(
+    startUtc: Date,
+    endUtc: Date,
+  ): Promise<readonly PaymentSummaryRow[]> {
+    // The Vietnam date of the settlement (completed_at; requested_at only when it is missing).
+    const rows = await this.prisma.$queryRaw<
+      {
+        day: string;
+        transaction_type: string;
+        payment_stage: string;
+        after_sales: boolean;
+        count: number;
+        amount: Prisma.Decimal | null;
+      }[]
+    >`
+      SELECT to_char((COALESCE(completed_at, requested_at) AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, 'YYYY-MM-DD') AS day,
+             transaction_type, payment_stage, (claim_id IS NOT NULL) AS after_sales,
+             count(*)::int AS count, sum(amount) AS amount
+      FROM ordering.payment_transactions
+      WHERE status = 'SUCCEEDED'
+        AND COALESCE(completed_at, requested_at) >= ${startUtc}
+        AND COALESCE(completed_at, requested_at) < ${endUtc}
+      GROUP BY 1, 2, 3, 4`;
+    return rows.map((row) => ({
+      day: row.day,
+      transactionType: row.transaction_type,
+      stage: row.payment_stage,
+      afterSales: row.after_sales,
+      count: row.count,
+      amount: row.amount ? Number(row.amount) : 0,
+    }));
   }
 
   async listPayments({

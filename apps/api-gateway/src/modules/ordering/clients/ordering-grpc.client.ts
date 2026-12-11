@@ -3,6 +3,7 @@ import type {
   DeclineClaimServiceQuoteRequest,
   PreviewClaimServiceQuoteRequest,
   ListAdminPaymentsRequest,
+  GetAdminPaymentSummaryRequest,
   RecordRefundSettlementEvidenceRequest,
   ConfirmRefundSettlementRequest,
   CreateRefundPayoutRequest,
@@ -463,6 +464,12 @@ export class OrderingGrpcClient
   listAdminPayments(request: ListAdminPaymentsRequest) {
     return this.unary((metadata) =>
       this.orderingService.listAdminPayments(request, metadata),
+    );
+  }
+
+  getAdminPaymentSummary(request: GetAdminPaymentSummaryRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.getAdminPaymentSummary(request, metadata),
     );
   }
 
