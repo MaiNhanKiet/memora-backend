@@ -29,7 +29,11 @@ import {
   type PendingCancellation,
 } from './order-cancellation.repository';
 import { isFinalPaymentSatisfied } from './ordering-state';
-import { CANCELLATION_PRODUCTION_LOCKED } from '../domain/pre-lock-cancellation';
+import {
+  CANCELLATION_PRODUCTION_LOCKED,
+  MEMORA_FAULT_COST_NOT_ZERO,
+} from '../domain/pre-lock-cancellation';
+import { GetActiveFeeUseCase } from '../../../pricing/pricing-core/application/pricing-rule.use-cases';
 import {
   ORDERING_REPOSITORY,
   type OrderingRepository,
@@ -47,6 +51,7 @@ export class OrderCancellationUseCases {
     private readonly operations: OperationsCancellationControl,
     @Inject(ORDERING_REPOSITORY) private readonly orders: OrderingRepository,
     private readonly refundDestinations: RefundDestinationsUseCases,
+    private readonly fees: GetActiveFeeUseCase,
   ) {}
 
   async request({
@@ -153,6 +158,7 @@ export class OrderCancellationUseCases {
   async decide(request: DecideOrderCancellationRequest) {
     const { userId } = requireUserActor(parseVerifiedActor(request.actor));
     const { orderId, requestId, decision, approvedCost } = request;
+    const memoraFault = request.memoraFault === true;
     const reason = request.reason?.trim();
     const costEvidence = request.costEvidence?.trim() || undefined;
     if (
@@ -171,6 +177,21 @@ export class OrderCancellationUseCases {
       throw new BadRequestException(
         'Invalid cancellation decision or cost evidence',
       );
+    // Pricing rules: a MEMORA fault is free and needs no rule.
+    if (memoraFault && (decision !== 'APPROVE' || approvedCost !== 0))
+      throw new BadRequestException(MEMORA_FAULT_COST_NOT_ZERO);
+    // The CANCELLATION_FEE of the request's stage (missing rule: 409 PRICING_RULE_MISSING). A
+    // request already decided resumes with its stored decision and reads no rule.
+    const stage =
+      decision === 'APPROVE' && !memoraFault
+        ? await this.repository.stageOf(
+            orderId.toLowerCase(),
+            requestId.toLowerCase(),
+          )
+        : undefined;
+    const fee = stage
+      ? await this.fees.execute({ ruleType: 'CANCELLATION_FEE', scope: stage })
+      : undefined;
     const input: CancellationDecision = {
       orderId: orderId.toLowerCase(),
       requestId: requestId.toLowerCase(),
@@ -179,6 +200,15 @@ export class OrderCancellationUseCases {
       reason,
       approvedCost: decision === 'APPROVE' ? approvedCost : undefined,
       costEvidence: decision === 'APPROVE' ? costEvidence : undefined,
+      memoraFault,
+      ...(stage &&
+        fee && {
+          fee: {
+            stage,
+            amount: fee.amount,
+            pricingRuleId: fee.pricingRuleId,
+          },
+        }),
     };
     return this.applyDecision(input);
   }
@@ -264,9 +294,28 @@ export class OrderCancellationUseCases {
     requireUserActor(parseVerifiedActor(request.actor));
     if (!isUUID(request.orderId) || !isUUID(request.requestId))
       throw new BadRequestException('Invalid order or request id');
-    return this.repository.read(
+    const detail = await this.repository.read(
       request.orderId.toLowerCase(),
       request.requestId.toLowerCase(),
     );
+    // Pricing rules: while REQUESTED, the fee the Manager would get for the current stage.
+    if (detail.step !== 'AWAITING_DECISION' || !detail.cancellationStage)
+      return detail;
+    try {
+      const fee = await this.fees.execute({
+        ruleType: 'CANCELLATION_FEE',
+        scope: detail.cancellationStage,
+      });
+      return {
+        ...detail,
+        suggestedFee: fee.amount,
+        suggestedFeePricingRuleId: fee.pricingRuleId,
+        suggestedFeeStatus: 'AVAILABLE',
+      };
+    } catch (error: unknown) {
+      if (error instanceof ConflictException)
+        return { ...detail, suggestedFeeStatus: 'RULE_MISSING' };
+      throw error;
+    }
   }
 }

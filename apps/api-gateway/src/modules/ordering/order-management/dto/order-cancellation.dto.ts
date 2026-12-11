@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -57,6 +58,14 @@ export class DecideCancellationDto extends RequestCancellationDto {
   @IsString()
   @MaxLength(1000)
   costEvidence?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "Pricing rules: the cancellation is MEMORA's fault. Free: approvedCost must be 0 (otherwise 400 MEMORA_FAULT_COST_NOT_ZERO) and no CANCELLATION_FEE rule is needed. Without it, APPROVE needs an ACTIVE CANCELLATION_FEE rule for the request's stage (409 PRICING_RULE_MISSING:CANCELLATION_FEE:<stage>); 409 CANCELLATION_STAGE_CHANGED when the order moved to another stage meanwhile (read the request again).",
+  })
+  @IsOptional()
+  @IsBoolean()
+  memoraFault?: boolean;
 }
 
 export class OrderCancellationSummaryDto {
@@ -152,4 +161,30 @@ export class OrderCancellationDetailDto extends OrderCancellationSummaryDto {
     description: 'Present when an item has no recorded unit cost',
   })
   suggestedCostNote?: string;
+
+  @ApiPropertyOptional({
+    enum: ['BEFORE_PRODUCTION_LOCK', 'IN_PRODUCTION', 'READY_FOR_HANDOVER'],
+    description:
+      'Pricing rules: the CANCELLATION_FEE stage (live while AWAITING_DECISION, stored once approved)',
+  })
+  cancellationStage?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "Pricing rules: the stage's CANCELLATION_FEE (VND), the amount to prefill in approvedCost. The Manager may change it to the actual cost (still capped at what was paid).",
+  })
+  suggestedFee?: number;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  suggestedFeePricingRuleId?: string;
+
+  @ApiPropertyOptional({
+    enum: ['AVAILABLE', 'RULE_MISSING', 'NOT_APPLICABLE'],
+    description:
+      'AVAILABLE: suggestedFee is set. RULE_MISSING: no ACTIVE rule for the stage (approving without memoraFault returns 409). NOT_APPLICABLE: approved as MEMORA fault.',
+  })
+  suggestedFeeStatus?: string;
+
+  @ApiPropertyOptional({ description: 'Stored with the decision' })
+  memoraFault?: boolean;
 }

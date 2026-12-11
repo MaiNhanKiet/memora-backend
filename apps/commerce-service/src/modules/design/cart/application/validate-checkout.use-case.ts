@@ -1,4 +1,5 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { GetActiveFeeUseCase } from '../../../pricing/pricing-core/application/pricing-rule.use-cases';
 import type {
   CheckoutPriceLine,
   ValidateCheckoutRequest,
@@ -30,6 +31,7 @@ export class ValidateCheckoutUseCase {
     @Inject(CART_REPOSITORY)
     private readonly repository: CartRepository,
     private readonly estimatePriceUseCase: EstimatePriceUseCase,
+    private readonly fees: GetActiveFeeUseCase,
   ) {}
 
   async execute(
@@ -161,9 +163,13 @@ export class ValidateCheckoutUseCase {
       });
     }
 
-    // Delivery within the delivery area is free (decided 2026-12-07), so the Final Quote
-    // delivery amount is 0 and finalTotal equals the sum of the price lines.
-    const deliveryAmount = 0;
+    // Pricing rules (Kiệt, 2026-12-11): home delivery is priced by the ACTIVE DELIVERY_FEE rule
+    // of STORE_AREA (409 PRICING_RULE_MISSING when none). finalTotal assumes home delivery; a
+    // Store pickup order is quoted without it (finalTotal - deliveryAmount).
+    const { amount: deliveryAmount } = await this.fees.execute({
+      ruleType: 'DELIVERY_FEE',
+      scope: 'STORE_AREA',
+    });
     return {
       isValid: issues.length === 0,
       totalEstimatedPrice,

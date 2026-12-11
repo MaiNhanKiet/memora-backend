@@ -2,6 +2,11 @@ import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import type {
   ActivatePricingRuleRequest,
+  ArchivePricingRuleRequest,
+  DeletePricingRuleRequest,
+  DeletePricingRuleResponse,
+  GetActiveFeeRequest,
+  GetActiveFeeResponse,
   ApprovePriceVersionRequest,
   CreatePriceItemRequest,
   CreatePriceVersionRequest,
@@ -34,7 +39,10 @@ import {
 } from '../application/price-version.use-cases';
 import {
   ActivatePricingRuleUseCase,
+  ArchivePricingRuleUseCase,
   CreatePricingRuleUseCase,
+  DeletePricingRuleUseCase,
+  GetActiveFeeUseCase,
   ListPricingRulesUseCase,
 } from '../application/pricing-rule.use-cases';
 
@@ -53,6 +61,9 @@ export class PricingGrpcController implements PricingServiceHandler {
     private readonly listPricingRulesUseCase: ListPricingRulesUseCase,
     private readonly createPricingRuleUseCase: CreatePricingRuleUseCase,
     private readonly activatePricingRuleUseCase: ActivatePricingRuleUseCase,
+    private readonly deletePricingRuleUseCase: DeletePricingRuleUseCase,
+    private readonly archivePricingRuleUseCase: ArchivePricingRuleUseCase,
+    private readonly getActiveFeeUseCase: GetActiveFeeUseCase,
   ) {}
 
   @GrpcMethod('PricingService', 'EstimatePrice')
@@ -119,5 +130,24 @@ export class PricingGrpcController implements PricingServiceHandler {
     request: ActivatePricingRuleRequest,
   ): Promise<PricingRuleResponse> {
     return this.activatePricingRuleUseCase.execute(request);
+  }
+
+  @GrpcMethod('PricingService', 'DeletePricingRule')
+  deletePricingRule(
+    request: DeletePricingRuleRequest,
+  ): Promise<DeletePricingRuleResponse> {
+    return this.deletePricingRuleUseCase.execute(request);
+  }
+
+  @GrpcMethod('PricingService', 'ArchivePricingRule')
+  archivePricingRule(
+    request: ArchivePricingRuleRequest,
+  ): Promise<PricingRuleResponse> {
+    return this.archivePricingRuleUseCase.execute(request);
+  }
+
+  @GrpcMethod('PricingService', 'GetActiveFee')
+  getActiveFee(request: GetActiveFeeRequest): Promise<GetActiveFeeResponse> {
+    return this.getActiveFeeUseCase.execute(request);
   }
 }

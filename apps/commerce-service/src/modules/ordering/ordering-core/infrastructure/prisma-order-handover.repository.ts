@@ -537,22 +537,16 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
         recipient_name: true,
         recipient_phone: true,
         delivery_address_json: true,
-        quotes_orders_current_quote_idToquotes: {
-          select: { delivery_amount: true },
-        },
       },
     });
     const address = snapshotDeliveryAddress(order.delivery_address_json);
     const recipientName = order.recipient_name?.trim();
     const recipientPhone = order.recipient_phone?.trim();
-    if (
-      !address ||
-      !recipientName ||
-      !recipientPhone ||
-      !order.quotes_orders_current_quote_idToquotes?.delivery_amount.eq(0)
-    ) {
+    // Pricing rules (2026-12-11): the delivery fee comes from the DELIVERY_FEE rule and is paid
+    // with the last payment, so a non-zero fee no longer blocks the delivery.
+    if (!address || !recipientName || !recipientPhone) {
       throw new ConflictException(
-        'Delivery requires a confirmed recipient, Ho Chi Minh City address and zero delivery fee',
+        'Delivery requires a confirmed recipient and Ho Chi Minh City address',
       );
     }
     return { address, recipientName, recipientPhone };

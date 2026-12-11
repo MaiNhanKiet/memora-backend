@@ -26,6 +26,7 @@ import type {
   PricingVariantRecord,
   ActiveAmounts,
   ActiveAmountsQuery,
+  ScopedFeeRuleType,
 } from '../application/pricing.repository';
 
 function toVariantRecord(v: template_variants): PricingVariantRecord {
@@ -90,6 +91,38 @@ function toPriceItemRecord(
       .map((v) => toPriceVersionRecord(v)),
     latestPriceVersionId: versions[0]?.id,
   };
+}
+
+/** The scope one ACTIVE rule occupies; undefined when the rule type has no scope key. */
+function ruleScope(
+  target: pricing_rules,
+): Prisma.pricing_rulesWhereInput | undefined {
+  if (target.rule_type === 'DELIVERY_FEE' && target.delivery_zone_code)
+    return {
+      rule_type: 'DELIVERY_FEE',
+      delivery_zone_code: target.delivery_zone_code,
+    };
+  if (target.rule_type === 'CANCELLATION_FEE' && target.cancellation_stage)
+    return {
+      rule_type: 'CANCELLATION_FEE',
+      cancellation_stage: target.cancellation_stage,
+    };
+  if (target.rule_type === 'REDELIVERY_FEE' && target.redelivery_reason)
+    return {
+      rule_type: 'REDELIVERY_FEE',
+      redelivery_reason: target.redelivery_reason,
+    };
+  if (
+    target.rule_type === 'RESIZE_FEE' &&
+    target.template_variant_id &&
+    target.resize_direction
+  )
+    return {
+      rule_type: 'RESIZE_FEE',
+      template_variant_id: target.template_variant_id,
+      resize_direction: target.resize_direction,
+    };
+  return undefined;
 }
 
 function toPricingRuleRecord(rule: pricing_rules): PricingRuleRecord {
@@ -538,11 +571,102 @@ export class PrismaPricingRepository
         take: filter.limit,
         skip: filter.offset,
         orderBy: [{ created_at: 'desc' }, { version_no: 'desc' }],
+        // PR-11: the variant names come in the same query (no N+1).
+        include: {
+          template_variants: {
+            select: {
+              standard_size: true,
+              ring_templates: { select: { code: true, name: true } },
+              materials: { select: { name: true } },
+            },
+          },
+        },
       }),
       this.prisma.pricing_rules.count({ where }),
     ]);
 
-    return { rules: rules.map((r) => toPricingRuleRecord(r)), total };
+    return {
+      rules: rules.map(({ template_variants: variant, ...rule }) => ({
+        ...toPricingRuleRecord(rule),
+        ...(variant && {
+          variant: {
+            templateCode: variant.ring_templates.code,
+            templateName: variant.ring_templates.name,
+            materialName: variant.materials.name,
+            standardSize: variant.standard_size.toNumber(),
+          },
+        }),
+      })),
+      total,
+    };
+  }
+
+  async deleteDraftPricingRule(ruleId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ status: string }[]>`
+        SELECT status FROM pricing.pricing_rules WHERE id = ${ruleId}::uuid FOR UPDATE`;
+      if (!rows[0]) throw new Error('PRICING_RULE_NOT_FOUND');
+      if (rows[0].status !== 'DRAFT') throw new Error('PRICING_RULE_NOT_DRAFT');
+      await tx.pricing_rules.delete({ where: { id: ruleId } });
+    });
+  }
+
+  async archivePricingRule(
+    ruleId: string,
+    actorId: string | undefined,
+    expectedActiveRuleId: string,
+  ): Promise<PricingRuleRecord> {
+    const row = await this.prisma.$transaction(async (tx) => {
+      const target = await tx.pricing_rules.findUnique({
+        where: { id: ruleId },
+      });
+      if (!target) throw new Error('PRICING_RULE_NOT_FOUND');
+      const scope = ruleScope(target);
+      if (scope)
+        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`pricing_rule:${JSON.stringify(scope)}`}, 0))`;
+      const current = await tx.pricing_rules.findUnique({
+        where: { id: ruleId },
+        select: { status: true },
+      });
+      if (current?.status !== 'ACTIVE' || expectedActiveRuleId !== ruleId) {
+        const active = scope
+          ? await tx.pricing_rules.findMany({
+              where: { ...scope, status: 'ACTIVE' },
+              select: { id: true },
+              orderBy: { id: 'asc' },
+            })
+          : [];
+        throw new ConflictException(
+          `ACTIVE_RULE_CHANGED:${active.length ? active.map((r) => r.id).join(',') : 'NONE'}`,
+        );
+      }
+      // pricing_rules has no archived-by column; the actor is only checked upstream.
+      void actorId;
+      return tx.pricing_rules.update({
+        where: { id: ruleId },
+        data: { status: 'ARCHIVED', effective_to: new Date() },
+      });
+    });
+    return toPricingRuleRecord(row);
+  }
+
+  async findActiveScopedRule(
+    ruleType: ScopedFeeRuleType,
+    scope: string,
+  ): Promise<PricingRuleRecord | undefined> {
+    const column = {
+      DELIVERY_FEE: 'delivery_zone_code',
+      CANCELLATION_FEE: 'cancellation_stage',
+      REDELIVERY_FEE: 'redelivery_reason',
+    } as const;
+    const row = await this.prisma.pricing_rules.findFirst({
+      where: {
+        rule_type: ruleType,
+        status: 'ACTIVE',
+        [column[ruleType]]: scope,
+      },
+    });
+    return row ? toPricingRuleRecord(row) : undefined;
   }
 
   async getLatestVersionNoForPricingRule(
@@ -598,39 +722,7 @@ export class PrismaPricingRepository
       }
 
       // The scope this activation supersedes; undefined when the rule type has no scope key.
-      let scope: Prisma.pricing_rulesWhereInput | undefined;
-      if (target.rule_type === 'DELIVERY_FEE' && target.delivery_zone_code) {
-        scope = {
-          rule_type: 'DELIVERY_FEE',
-          delivery_zone_code: target.delivery_zone_code,
-        };
-      } else if (
-        target.rule_type === 'CANCELLATION_FEE' &&
-        target.cancellation_stage
-      ) {
-        scope = {
-          rule_type: 'CANCELLATION_FEE',
-          cancellation_stage: target.cancellation_stage,
-        };
-      } else if (
-        target.rule_type === 'REDELIVERY_FEE' &&
-        target.redelivery_reason
-      ) {
-        scope = {
-          rule_type: 'REDELIVERY_FEE',
-          redelivery_reason: target.redelivery_reason,
-        };
-      } else if (
-        target.rule_type === 'RESIZE_FEE' &&
-        target.template_variant_id &&
-        target.resize_direction
-      ) {
-        scope = {
-          rule_type: 'RESIZE_FEE',
-          template_variant_id: target.template_variant_id,
-          resize_direction: target.resize_direction,
-        };
-      }
+      const scope = ruleScope(target);
 
       if (scope && expectedActiveRuleId) {
         // Serialise activations of the same scope, then compare the active rule.

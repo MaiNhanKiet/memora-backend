@@ -6,6 +6,7 @@ import { OrderCancellationUseCases } from './application/order-cancellation.use-
 import { PrismaOrderCancellationRepository } from './infrastructure/prisma-order-cancellation.repository';
 import { GrpcOperationsCancellationControl } from './infrastructure/operations-cancellation-control.adapter';
 import { Module } from '@nestjs/common';
+import { PricingCoreModule } from '../../pricing/pricing-core/pricing-core.module';
 import { OperationsGrpcModule } from '../../shared/operations-grpc/operations-grpc.module';
 import { ExperienceGrpcModule } from '../../shared/experience-grpc/experience-grpc.module';
 import { ExperienceCustomerNotificationSender } from './infrastructure/experience-customer-notifier.adapter';
@@ -134,7 +135,7 @@ import { RefundPayoutReconcileWorker } from './infrastructure/refund-payout-reco
 import { RefundPayoutsGrpcController } from './presentation/refund-payouts.grpc.controller';
 
 @Module({
-  imports: [OperationsGrpcModule, ExperienceGrpcModule],
+  imports: [OperationsGrpcModule, ExperienceGrpcModule, PricingCoreModule],
   controllers: [OrderingGrpcController, RefundPayoutsGrpcController],
   providers: [
     // Plan commerce-notification-outbox: customer notices relayed to Experience from the outbox.

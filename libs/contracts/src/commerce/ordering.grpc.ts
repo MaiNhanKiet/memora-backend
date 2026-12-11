@@ -1899,6 +1899,8 @@ export interface DecideOrderCancellationRequest {
   reason: string;
   approvedCost?: number;
   costEvidence?: string;
+  /** Pricing rules: the cancellation is MEMORA's fault; approvedCost must be 0, no rule needed. */
+  memoraFault?: boolean;
 }
 /** MF02-CANCEL01: continue a PROCESSING request with its stored decision (no new input). */
 export interface ResumeOrderCancellationRequest {
@@ -1935,6 +1937,15 @@ export interface OrderCancellationDetail {
   suggestedCostNote?: string;
   /** Evidence stored with the approved cost. */
   costEvidence?: string;
+  /** Pricing rules: BEFORE_PRODUCTION_LOCK | IN_PRODUCTION | READY_FOR_HANDOVER. */
+  cancellationStage?: string;
+  /** CANCELLATION_FEE of the stage (stored at decision; live while REQUESTED). */
+  suggestedFee?: number;
+  suggestedFeePricingRuleId?: string;
+  /** AVAILABLE | RULE_MISSING (no ACTIVE rule for the stage) | NOT_APPLICABLE (MEMORA fault). */
+  suggestedFeeStatus?: string;
+  /** Stored with the decision. */
+  memoraFault?: boolean;
 }
 export interface CancellationSuggestedCostItem {
   kind: 'STOCK_LOT' | 'CERTIFIED_GEMSTONE';
