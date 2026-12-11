@@ -14,6 +14,23 @@ import {
 export class PrismaSignatureArtworkReader implements SignatureArtworkReader {
   constructor(private readonly prisma: PrismaService) {}
 
+  async lockedVersion(ringItemId: string) {
+    const item = await this.prisma.design_lock_items.findFirst({
+      where: { ring_item_id: ringItemId, design_locks: { status: 'ACTIVE' } },
+      orderBy: { created_at: 'desc' },
+      select: {
+        ring_item_version_id: true,
+        design_locks: { select: { order_id: true } },
+      },
+    });
+    return item
+      ? {
+          orderId: item.design_locks.order_id,
+          ringItemVersionId: item.ring_item_version_id,
+        }
+      : undefined;
+  }
+
   async lockedArtwork(
     ringItemId: string,
   ): Promise<LockedSignatureArtwork | undefined> {

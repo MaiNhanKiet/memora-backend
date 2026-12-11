@@ -5,6 +5,8 @@ import { MemoryContentsModule } from '../contents/memory-contents.module';
 import { MemoryPinUnlockModule } from '../shared/pin-unlock/memory-pin-unlock.module';
 import { MemoryTemplatesModule } from '../templates/memory-templates.module';
 import { AR_FRAME_MATCHER } from './application/ar-frame-matcher.port';
+import { RING_DISPLAY_READER } from './application/ring-display-reader.port';
+import { OperationsRingDisplayReader } from './infrastructure/operations-ring-display.adapter';
 import {
   ArScanCardAccessUseCase,
   ScanMemoryArUseCase,
@@ -26,6 +28,7 @@ import { MemoryArScanGrpcController } from './presentation/memory-ar-scan.grpc.c
     ScanMemoryArUseCase,
     ArScanCardAccessUseCase,
     { provide: AR_FRAME_MATCHER, useClass: OperationsArFrameMatcher },
+    { provide: RING_DISPLAY_READER, useClass: OperationsRingDisplayReader },
   ],
 })
 export class MemoryArScanModule {}
