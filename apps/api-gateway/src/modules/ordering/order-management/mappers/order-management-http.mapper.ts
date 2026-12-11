@@ -48,6 +48,7 @@ export function toListAdminOrdersGrpcRequest(
       cancellationRequested: true,
     }),
     ...(query.sort && { sort: query.sort }),
+    ...(query.stage && { stage: query.stage }),
   };
 }
 

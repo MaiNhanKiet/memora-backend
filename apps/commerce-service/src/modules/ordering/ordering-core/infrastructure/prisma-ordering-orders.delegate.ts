@@ -10,7 +10,11 @@ import {
   PAYMENT_ATTENTION_REASONS,
   PRODUCTION_ATTENTION_REASONS,
 } from '../application/admin-order-work';
-import type { AdminOrderEvent, RingItemSummary } from '@app/contracts';
+import {
+  ADMIN_ORDER_STAGES,
+  type AdminOrderEvent,
+  type RingItemSummary,
+} from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
 import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import {
@@ -750,6 +754,7 @@ export class PrismaOrderingOrdersDelegate {
     attention?: string;
     cancellationRequested?: boolean;
     sort?: string;
+    stage?: string;
   }): Promise<{
     items: OrderingListItemRecord[];
     total: number;
@@ -795,6 +800,14 @@ export class PrismaOrderingOrdersDelegate {
     }
     if (params.attention)
       and.push({ payment_attention_reason: params.attention });
+    // order-stage-filter: a stage is a set of statuses (ANDed with status: empty when outside).
+    if (params.stage) {
+      const statuses = (
+        ADMIN_ORDER_STAGES as Record<string, readonly string[]>
+      )[params.stage];
+      if (!statuses) throw new BadRequestException('Invalid stage');
+      and.push({ status: { in: [...statuses] } });
+    }
     if (params.cancellationRequested)
       and.push({
         order_cancellation_requests: { some: { status: 'REQUESTED' } },
@@ -1014,6 +1027,22 @@ export class PrismaOrderingOrdersDelegate {
   }
 
   /** order-list-actions: the size of each Manager work queue (the same conditions as needsAction). */
+  /** order-stage-filter: orders per stage (one grouped query). */
+  async countAdminOrderStages(): Promise<Record<string, number>> {
+    const rows = await this.prisma.orders.groupBy({
+      by: ['status'],
+      _count: { _all: true },
+    });
+    const counts: Record<string, number> = {};
+    for (const [stage, statuses] of Object.entries(ADMIN_ORDER_STAGES))
+      counts[stage] = rows
+        .filter(({ status }) =>
+          (statuses as readonly string[]).includes(status),
+        )
+        .reduce((sum, row) => sum + row._count._all, 0);
+    return counts;
+  }
+
   async countAdminOrderActions(): Promise<Record<string, number>> {
     const entries = await Promise.all(
       Object.entries(NEEDS_ACTION_WHERE).map(

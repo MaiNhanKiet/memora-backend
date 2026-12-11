@@ -54,6 +54,7 @@ import {
   ApiGetAdminOrderDetailsDocs,
   ApiListAdminOrdersDocs,
   ApiOrderActionCountsDocs,
+  ApiOrderStageCountsDocs,
   ApiAdminQuoteDetailDocs,
   ApiOrderEventsDocs,
   ApiPreviewFinalQuoteDocs,
@@ -214,6 +215,19 @@ export class AdminOrdersController {
     const counts: Record<string, number> = {};
     for (const { code, count } of commerce.counts ?? []) counts[code] = count;
     counts.CALL_DELIVERY_DATE = callDeliveryDate;
+    return counts;
+  }
+
+  // order-stage-filter: GET /api/v1/admin/orders/stage-counts (declared before :orderId).
+  @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
+  @Get('stage-counts')
+  @HttpCode(HttpStatus.OK)
+  @ApiOrderStageCountsDocs()
+  async getStageCounts() {
+    const { stageCounts } =
+      await this.orderingClient.getAdminOrderActionCounts();
+    const counts: Record<string, number> = {};
+    for (const { code, count } of stageCounts ?? []) counts[code] = count;
     return counts;
   }
 
