@@ -10,6 +10,7 @@ import { DeliveryAreaGrpcClient } from './clients/delivery-area-grpc.client';
 import { DeliveryAreasController } from './delivery-areas/controllers/delivery-areas.controller';
 import { DeliveryController } from './delivery/controllers/delivery.controller';
 import { DeliveryTripController } from './delivery/controllers/delivery-trip.controller';
+import { DeliveryCouriersController } from './delivery/controllers/delivery-couriers.controller';
 import { DeliverySchedulingController } from './delivery/controllers/delivery-scheduling.controller';
 import {
   PICKUP_HANDOVER_GRPC_CLIENT,
@@ -36,6 +37,7 @@ import { PickupHandoverController } from './handover/controllers/pickup-handover
     PickupAppointmentsController,
     DeliveryController,
     DeliveryTripController,
+    DeliveryCouriersController,
     DeliverySchedulingController,
     DeliveryAreasController,
   ],

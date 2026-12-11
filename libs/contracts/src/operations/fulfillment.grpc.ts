@@ -787,6 +787,33 @@ export interface ListPickupFollowUpsRequest {
 export interface ListPickupFollowUpsResponse {
   items: PickupFollowUp[];
 }
+export const PICKUP_DAY_MAX_LIMIT = 50;
+export interface ListPickupAppointmentsOnDateRequest {
+  date: string;
+  page?: number;
+  limit?: number;
+}
+export interface PickupDayItem {
+  appointmentId: string;
+  orderId: string;
+  orderNo: string;
+  date: string;
+  appointmentStatus: string;
+  ringCount: number;
+  readyForPickup: boolean;
+  fullyPaid: boolean;
+  invoiceIssued: boolean;
+  handoverStatus: string;
+  pickupBlocked: boolean;
+  orderStatus: string;
+  orderKnown: boolean;
+}
+export interface ListPickupAppointmentsOnDateResponse {
+  items: PickupDayItem[];
+  page: number;
+  limit: number;
+  total: number;
+}
 export const UNCLAIMED_CASE_DECISIONS = [
   'EXTEND',
   'FOLLOW_UP',
@@ -916,6 +943,9 @@ export interface PickupHandoverServiceHandler {
   listPickupFollowUps(
     request: ListPickupFollowUpsRequest,
   ): Promise<ListPickupFollowUpsResponse>;
+  listPickupAppointmentsOnDate(
+    request: ListPickupAppointmentsOnDateRequest,
+  ): Promise<ListPickupAppointmentsOnDateResponse>;
   setOwnPickupAppointment(
     request: SetPickupAppointmentRequest,
   ): Promise<PickupAppointment>;
@@ -1008,6 +1038,10 @@ export interface PickupHandoverServiceClient {
     request: ListPickupFollowUpsRequest,
     metadata?: Metadata,
   ): Observable<ListPickupFollowUpsResponse>;
+  listPickupAppointmentsOnDate(
+    request: ListPickupAppointmentsOnDateRequest,
+    metadata?: Metadata,
+  ): Observable<ListPickupAppointmentsOnDateResponse>;
   setOwnPickupAppointment(
     request: SetPickupAppointmentRequest,
     metadata?: Metadata,

@@ -134,3 +134,92 @@ describe('B7 pickup calendar and holidays', () => {
     });
   });
 });
+
+// Day view (2026-12-11): Store pickups of one date with the order state.
+describe('PickupAppointmentUseCases.listOnDate', () => {
+  const OTHER = '4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d';
+  function setup() {
+    const repository = {
+      listOnDate: jest.fn().mockResolvedValue({
+        rows: [
+          {
+            appointmentId: APPOINTMENT_ID,
+            orderId: ORDER_ID,
+            date: '2026-12-14',
+            status: 'SCHEDULED',
+            handoverStatus: 'NONE',
+          },
+          {
+            appointmentId: APPOINTMENT_ID,
+            orderId: OTHER,
+            date: '2026-12-14',
+            status: 'COMPLETED',
+            handoverStatus: 'COMPLETED',
+          },
+        ],
+        total: 2,
+      }),
+    };
+    const orders = {
+      getContext: jest.fn((orderId: string) =>
+        orderId === ORDER_ID
+          ? Promise.resolve({
+              orderId,
+              orderNumber: 'ORD-1',
+              status: 'READY_FOR_HANDOVER',
+              finalPaymentSatisfied: false,
+              invoiceIssued: true,
+              pickupBlocked: true,
+              items: [{ ringItemId: 'r1', ringItemVersionId: 'v1' }],
+            })
+          : Promise.reject(new Error('commerce down')),
+      ),
+    };
+    const useCases = new PickupAppointmentUseCases(
+      repository as never,
+      orders as never,
+      {} as never,
+      calendar([]),
+    );
+    return { useCases, repository };
+  }
+
+  it('adds the order state and keeps a row whose order cannot be read', async () => {
+    const { useCases, repository } = setup();
+    const result = await useCases.listOnDate({
+      date: '2026-12-14',
+      page: 2,
+      limit: 10,
+    });
+    expect(repository.listOnDate).toHaveBeenCalledWith('2026-12-14', 10, 10);
+    expect(result).toMatchObject({ page: 2, limit: 10, total: 2 });
+    expect(result.items[0]).toMatchObject({
+      orderNo: 'ORD-1',
+      ringCount: 1,
+      readyForPickup: true,
+      fullyPaid: false,
+      invoiceIssued: true,
+      pickupBlocked: true,
+      handoverStatus: 'NONE',
+      orderKnown: true,
+    });
+    expect(result.items[1]).toMatchObject({
+      orderId: OTHER,
+      orderKnown: false,
+      handoverStatus: 'COMPLETED',
+    });
+  });
+
+  it('rejects a bad date or a limit above 50', async () => {
+    const { useCases, repository } = setup();
+    for (const query of [
+      { date: '14/12/2026' },
+      { date: '2026-12-14', limit: 51 },
+      { date: '2026-12-14', page: -1 },
+    ])
+      await expect(useCases.listOnDate(query)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    expect(repository.listOnDate).not.toHaveBeenCalled();
+  });
+});

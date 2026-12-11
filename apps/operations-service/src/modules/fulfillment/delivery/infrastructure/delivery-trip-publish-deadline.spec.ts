@@ -194,3 +194,111 @@ describe('04b trip publication waits for the D-1 answer deadline', () => {
     expect(prisma.delivery_trips.update).not.toHaveBeenCalled();
   });
 });
+
+// Manual stops on a draft (2026-12-11): a manual manifest may add a package from the planning pool
+// (same eligibility as automatic planning) and a package taken off goes back to the pool.
+describe('manual manifest of a draft trip', () => {
+  const ADDED = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const OTHER_ORDER = '22222222-2222-4222-8222-222222222222';
+
+  function manual(stops: string[]) {
+    const { prisma } = setup(tripRow('DRAFT', 3));
+    const tables = prisma as unknown as Record<
+      string,
+      Record<string, jest.Mock>
+    > & {
+      $executeRaw: jest.Mock;
+      $transaction: jest.Mock;
+    };
+    // The transaction client is the same object, so the tables added below are seen inside it.
+    tables.$transaction = jest.fn((work: (client: unknown) => unknown) =>
+      work(tables),
+    );
+    const assignedRows = stops.map((id) => ({
+      id,
+      order_id: id === DELIVERY ? ORDER : OTHER_ORDER,
+      delivery_window_start: null,
+      delivery_window_end: null,
+    }));
+    tables.deliveries = {
+      findMany: jest
+        .fn()
+        // per-order locks, then the assigned deliveries check
+        .mockResolvedValueOnce(
+          assignedRows.map(({ order_id }) => ({ order_id })),
+        )
+        .mockResolvedValueOnce(assignedRows),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUniqueOrThrow: jest.fn().mockResolvedValue({ order_id: ORDER }),
+    };
+    tables.delivery_trip_stops = {
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      createMany: jest.fn().mockResolvedValue({ count: stops.length }),
+    };
+    const repository = new PrismaDeliveryTripRepository(
+      prisma as unknown as PrismaService,
+      {} as DeliveryFeasibility,
+      {} as DeliveryQrSigner,
+      {} as ObjectStoragePort,
+      {} as BookingClockRecorder,
+      {} as SystemConfigurationReader,
+    );
+    const run = () =>
+      repository.setManifest({
+        tripId: TRIP,
+        requestId: REQUEST,
+        expectedRevision: 3,
+        actorId: MANAGER,
+        automatic: false,
+        stops: stops.map((deliveryId, index) => ({
+          deliveryId,
+          packageCode: `PKG-${index}`,
+          sealCode: `SEAL-${index}`,
+        })),
+      });
+    return { tables, run };
+  }
+
+  it('assigns only the added package and keeps the existing stop', async () => {
+    const { tables, run } = manual([ADDED, DELIVERY]);
+    await run();
+    // One raw UPDATE assigns from the pool, after the per-order advisory locks.
+    const assignCalls = tables.$executeRaw.mock.calls.filter(
+      (call: unknown[]) =>
+        String((call[0] as TemplateStringsArray).join('?')).includes(
+          "SET status = 'ASSIGNED'",
+        ),
+    );
+    expect(assignCalls).toHaveLength(1);
+    expect(assignCalls[0]).toContainEqual([ADDED]);
+    expect(tables.deliveries.updateMany).not.toHaveBeenCalled();
+    const createCalls = tables.delivery_trip_stops.createMany.mock
+      .calls as unknown[][];
+    const created = createCalls[0][0] as {
+      data: { delivery_id: string; stop_sequence: number }[];
+    };
+    expect(
+      created.data.map((row) => [row.delivery_id, row.stop_sequence]),
+    ).toEqual([
+      [ADDED, 1],
+      [DELIVERY, 2],
+    ]);
+  });
+
+  it('releases a package taken off the draft back to the planning pool', async () => {
+    const { tables, run } = manual([]);
+    await run();
+    const release: unknown = expect.objectContaining({
+      where: expect.objectContaining({
+        id: { in: [DELIVERY] },
+        status: 'ASSIGNED',
+        accepted_at: null,
+      }) as unknown,
+      data: expect.objectContaining({
+        status: 'CREATED',
+        assigned_delivery_staff_id: null,
+      }) as unknown,
+    });
+    expect(tables.deliveries.updateMany).toHaveBeenCalledWith(release);
+  });
+});

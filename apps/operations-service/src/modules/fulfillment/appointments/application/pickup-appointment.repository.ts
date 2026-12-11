@@ -21,8 +21,23 @@ export interface PickupFollowUpRecord {
   readonly extendedUntil?: Date;
 }
 
+export interface PickupDayRecord {
+  readonly appointmentId: string;
+  readonly orderId: string;
+  readonly date: string;
+  readonly status: string;
+  /** NONE or the latest SALE_PICKUP handover session status. */
+  readonly handoverStatus: string;
+}
+
 export interface PickupAppointmentRepository {
   getActive(orderId: string): Promise<PickupAppointment | undefined>;
+  /** SCHEDULED and COMPLETED Store pickups of one day, oldest booking first. */
+  listOnDate(
+    date: string,
+    skip: number,
+    take: number,
+  ): Promise<{ rows: PickupDayRecord[]; total: number }>;
   getFollowUps(orderIds: string[]): Promise<PickupFollowUpRecord[]>;
   schedule(input: SetPickupDate): Promise<PickupAppointment>;
 }

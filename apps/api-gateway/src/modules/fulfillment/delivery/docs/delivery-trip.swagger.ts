@@ -8,6 +8,7 @@ import {
   ApiOperation,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import { DeliveryCouriersDto } from '../dto/delivery-couriers.dto';
 import {
   CompleteDeliveryResultDto,
   DeliveryCustodyResultDto,
@@ -210,5 +211,18 @@ export function ApiPrepareRedelivery() {
       description:
         'The latest failed attempt was not returned to the Store, a newer attempt already exists, the order is already going to Store pickup, or the same requestId was used with different data',
     }),
+  );
+}
+
+export function ApiListDeliveryCouriers() {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiOperation({
+      summary: 'Couriers for the trip form of one date',
+      description:
+        'Requires DELIVERY_ASSIGN (the trip creation permission). Lists ACTIVE accounts holding the DELIVERY_STAFF role (at most 100), with eligible (same check as trip creation) and hasTripOnDate (one non-cancelled trip per courier per day). No email or phone.',
+    }),
+    ApiSuccessResponse({ type: DeliveryCouriersDto }),
+    ApiForbiddenResponse(),
   );
 }

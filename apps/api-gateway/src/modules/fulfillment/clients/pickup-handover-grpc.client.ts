@@ -12,6 +12,7 @@ import {
   type CompletePickupHandoverRequest,
   type GetPickupHandoverStatusRequest,
   type SetPickupAppointmentRequest,
+  type ListPickupAppointmentsOnDateRequest,
   type SetDeliveryAppointmentRequest,
   type ListDeliveryFollowUpsRequest,
   type RecordDeliveryFollowUpRequest,
@@ -64,6 +65,12 @@ export class PickupHandoverGrpcClient
   listOrderOperationsEvents(orderId: string) {
     return this.unary((metadata) =>
       this.fulfillment.listOrderOperationsEvents({ orderId }, metadata),
+    );
+  }
+
+  listPickupDay(request: ListPickupAppointmentsOnDateRequest) {
+    return this.unary((metadata) =>
+      this.service.listPickupAppointmentsOnDate(request, metadata),
     );
   }
 
