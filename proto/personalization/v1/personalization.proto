@@ -890,6 +890,57 @@ service ArTargetService {
   // The frame is never stored. INVALID_ARGUMENT AR_FRAME_INVALID / INVALID_AR_TARGET_KEY,
   // UNAVAILABLE AR_SCAN_UNAVAILABLE.
   rpc MatchArFrame (MatchArFrameRequest) returns (ArFrameMatch);
+  // AR scan 3D (2026-12-11): what the scanner draws after a match: the production-locked design of
+  // one ring (template, configuration, engraving placement and a signed SVG of the artwork).
+  // NOT_FOUND RING_DISPLAY_NOT_FOUND when the ring has no ACTIVE design lock.
+  rpc GetRingDisplay (GetRingDisplayRequest) returns (RingDisplay);
+}
+
+message GetRingDisplayRequest {
+  string ring_item_id = 1;
+}
+
+message RingDisplayGemstone {
+  string gemstone_option_id = 1;
+  int32 quantity = 2;
+}
+
+message RingDisplayEngraving {
+  // FINGERPRINT | SOUNDWAVE
+  string kind = 1;
+  // Signed read URL of the processed engraving SVG (300 s), the same artwork the laser engraves.
+  string svg_url = 2;
+  string expires_at = 3;
+  string surface_id = 4;
+  // PLANE | CYLINDER
+  string surface_type = 5;
+  optional double center_u_mm = 6;
+  optional double center_angle_deg = 7;
+  double center_v_mm = 8;
+  double width_mm = 9;
+  double height_mm = 10;
+  double rotation_deg = 11;
+  string mapping_version = 12;
+  optional string wave_style = 13;
+}
+
+message RingDisplay {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+  string ring_template_id = 3;
+  string template_variant_id = 4;
+  optional string template_code = 5;
+  optional string template_name = 6;
+  optional string template_image_url = 7;
+  optional string material_id = 8;
+  optional string material_name = 9;
+  double standard_size = 10;
+  double target_size = 11;
+  repeated RingDisplayGemstone gemstones = 12;
+  // NONE | FINGERPRINT | SOUNDWAVE
+  string personalization_package = 13;
+  // Absent when the ring has no engraving or the artwork cannot be signed now.
+  optional RingDisplayEngraving engraving = 14;
 }
 
 message ArFrameTarget {

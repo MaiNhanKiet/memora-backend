@@ -1,5 +1,6 @@
 // gRPC contract for Experience Memory Cards & Digital Memories, mirrors proto/experience/v1/memory.proto.
 
+import type { RingDisplay } from '../personalization/ar-target.grpc';
 import type { Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
 import type { VerifiedActor } from '../common/actor';
@@ -591,6 +592,8 @@ export interface ScanMemoryArResponse {
   quad: number[];
   frameWidth: number;
   frameHeight: number;
+  /** AR scan 3D: the recognised ring's locked design (no memory content), before the PIN. */
+  ring?: RingDisplay;
 }
 
 export interface UnlockMemoryByArScanRequest {

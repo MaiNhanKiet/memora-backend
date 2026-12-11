@@ -37,6 +37,10 @@ import {
 import { MemoryPinUnlock } from '../../shared/pin-unlock/application/memory-pin-unlock.service';
 import { MemoryCardTemplateReader } from '../../templates/application/memory-card-template.reader';
 import { AR_FRAME_MATCHER, type ArFrameMatcher } from './ar-frame-matcher.port';
+import {
+  RING_DISPLAY_READER,
+  type RingDisplayReader,
+} from './ring-display-reader.port';
 
 export const ArScanReason = {
   AR_FRAME_INVALID: 'AR_FRAME_INVALID',
@@ -58,6 +62,7 @@ export class ScanMemoryArUseCase {
     private readonly cards: MemoryCardRepository,
     @Inject(AR_FRAME_MATCHER) private readonly matcher: ArFrameMatcher,
     private readonly unlock: MemoryPinUnlock,
+    @Inject(RING_DISPLAY_READER) private readonly rings: RingDisplayReader,
   ) {}
 
   async execute(request: ScanMemoryArRequest): Promise<ScanMemoryArResponse> {
@@ -90,8 +95,13 @@ export class ScanMemoryArUseCase {
     if (card === undefined) {
       return notMatched;
     }
-    const session = await this.unlock.openArScan(card.id);
+    // The ring's design is shown before the PIN (demo flow); the memory content is not.
+    const [session, ring] = await Promise.all([
+      this.unlock.openArScan(card.id),
+      this.rings.read(card.ringItemId),
+    ]);
     return {
+      ...(ring ? { ring } : {}),
       matched: true,
       scanToken: session.scanToken,
       expiresAt: session.expiresAt.toISOString(),

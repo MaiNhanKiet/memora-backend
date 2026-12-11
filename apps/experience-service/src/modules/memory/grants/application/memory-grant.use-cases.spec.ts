@@ -29,6 +29,7 @@ import {
 } from './memory-grant.use-cases';
 import { MemoryCardTemplateReader } from '../../templates/application/memory-card-template.reader';
 import { AR_FRAME_MATCHER } from '../../ar-scan/application/ar-frame-matcher.port';
+import { RING_DISPLAY_READER } from '../../ar-scan/application/ring-display-reader.port';
 import {
   ArScanCardAccessUseCase,
   ScanMemoryArUseCase,
@@ -41,6 +42,7 @@ describe('MemoryGrant UseCases', () => {
   let scanMemoryArUseCase: ScanMemoryArUseCase;
   let arScanAccessUseCase: ArScanCardAccessUseCase;
   const mockFrameMatcher = { match: jest.fn() };
+  const mockRingDisplay = { read: jest.fn() };
 
   const mockGrantRepository = {
     createGrant: jest.fn(),
@@ -129,6 +131,7 @@ describe('MemoryGrant UseCases', () => {
         ScanMemoryArUseCase,
         ArScanCardAccessUseCase,
         { provide: AR_FRAME_MATCHER, useValue: mockFrameMatcher },
+        { provide: RING_DISPLAY_READER, useValue: mockRingDisplay },
         { provide: MEMORY_GRANT_REPOSITORY, useValue: mockGrantRepository },
         { provide: MEMORY_CARD_REPOSITORY, useValue: mockCardRepository },
         { provide: MEMORY_CONTENT_REPOSITORY, useValue: mockContentRepository },
@@ -456,7 +459,19 @@ describe('MemoryGrant UseCases', () => {
         frameHeight: 960,
         checkerVersion: 'ar-sift-1',
       });
+      const ring = {
+        ringItemId: arCard.ringItemId,
+        ringTemplateId: 'template-1',
+        materialName: 'Bạc 925',
+        targetSize: 13,
+        gemstones: [],
+        personalizationPackage: 'FINGERPRINT',
+      };
+      mockRingDisplay.read.mockResolvedValue(ring);
       const scanned = await scanMemoryArUseCase.execute({ frame });
+      // AR scan 3D: the ring is shown before the PIN, read for the matched card's ring item.
+      expect(mockRingDisplay.read).toHaveBeenCalledWith(arCard.ringItemId);
+      expect(scanned.ring).toEqual(ring);
       expect(mockFrameMatcher.match).toHaveBeenCalledWith(frame, [
         { id: arCard.id, arTargetAssetKey: arCard.arTargetAssetKey },
       ]);
