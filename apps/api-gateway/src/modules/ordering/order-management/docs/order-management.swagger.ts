@@ -47,6 +47,26 @@ export function ApiListAdminOrdersDocs() {
   );
 }
 
+export function ApiAdminQuoteDetailDocs() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'Staff read of one quote of an order, with its lines',
+      description:
+        'Requires permission ORDER_READ_OPERATIONS. Any quote of the order (PROVISIONAL or FINAL, any status), the same shape as GET /orders/{orderId}/quotes/{quoteId} without rejectedByCustomerIdentityId. 404 when the order or quote does not exist or the quote belongs to another order.',
+    }),
+    ApiParam({ name: 'orderId', type: String }),
+    ApiParam({ name: 'quoteId', type: String }),
+    ApiSuccessResponse({
+      type: FullQuoteDetailDto,
+      description: 'The quote with its items',
+    }),
+    unauthorized,
+    forbidden('Caller lacks the required permission'),
+    notFound('Quote'),
+  );
+}
+
 export function ApiOrderActionCountsDocs() {
   return applyDecorators(
     bearer,
