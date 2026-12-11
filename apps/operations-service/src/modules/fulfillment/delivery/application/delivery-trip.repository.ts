@@ -103,6 +103,10 @@ export interface DeliveryTripRepository {
   cancel(
     input: PublishDeliveryTrip & { reason?: string },
   ): Promise<DeliveryTripSummary>;
+  /** Gives the trip to another (already verified eligible) courier. */
+  reassignShipper(
+    input: PublishDeliveryTrip & { shipperId: string; reason?: string },
+  ): Promise<DeliveryTripSummary>;
   recordCustody(input: RecordDeliveryCustody): Promise<DeliveryCustodyResponse>;
   actAsManager(input: ManagedDeliveryTrip): Promise<DeliveryTripSummary>;
   /** Read-only: what RESOLVE_INCIDENT would change right now. */

@@ -38,7 +38,8 @@ message AnnounceDeliveryTripResponse { string notification_id = 1; }
 
 message AnnounceShipperDeliveryChangeRequest {
   // DELIVERY_RESCHEDULED (the published trip was cancelled; its stops will be replanned)
-  // or DELIVERY_ASSIGNMENT_REVOKED (a delivery was removed from the shipper's trip and unassigned).
+  // or DELIVERY_ASSIGNMENT_REVOKED (a delivery was removed from the shipper's trip and unassigned)
+  // or DELIVERY_TRIP_REASSIGNED (the published trip was given to another shipper).
   string change_type = 1;
   string shipper_user_id = 2;
   string trip_id = 3;

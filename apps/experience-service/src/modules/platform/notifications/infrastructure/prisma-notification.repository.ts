@@ -72,7 +72,8 @@ export class PrismaNotificationRepository
     push: boolean,
   ) {
     return this.saveInApp(push, {
-      eventId: 'delivery-trip-announced:' + tripId,
+      // Per courier: a trip given to another courier is announced again to the new one.
+      eventId: `delivery-trip-announced:${tripId}:${shipperUserId}`,
       notificationType: 'DELIVERY_TRIP_PUBLISHED',
       shipperUserId,
       referenceType: 'DELIVERY_TRIP',
@@ -94,6 +95,17 @@ export class PrismaNotificationRepository
     }: AnnounceShipperDeliveryChangeRequest,
     push: boolean,
   ) {
+    if (changeType === 'DELIVERY_TRIP_REASSIGNED')
+      return this.saveInApp(push, {
+        eventId: `delivery-trip-reassigned:${tripId}:${shipperUserId}`,
+        notificationType: changeType,
+        shipperUserId,
+        referenceType: 'DELIVERY_TRIP',
+        referenceId: tripId,
+        title: 'MEMORA – Chuyến giao đã được chuyển cho người khác',
+        body: `Chuyến giao ngày ${date} đã được chuyển cho nhân viên giao hàng khác và không còn được phân công cho bạn.`,
+        conflict: 'Delivery trip reassignment notice changed',
+      });
     if (changeType === 'DELIVERY_ASSIGNMENT_REVOKED' && deliveryId)
       return this.saveInApp(push, {
         eventId: `delivery-assignment-revoked:${tripId}:${deliveryId}`,

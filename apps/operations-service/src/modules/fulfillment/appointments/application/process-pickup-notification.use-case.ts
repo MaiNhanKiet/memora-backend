@@ -115,6 +115,19 @@ export class ProcessPickupNotificationUseCase {
       return this.repository.finish(event, now);
     }
 
+    // 2026-12-11: the published trip was given to another courier (notice to the previous one).
+    if (event.eventType === 'SHIPPER_TRIP_REASSIGNED') {
+      const { tripId, shipperUserId, tripDate } = event;
+      if (tripId && shipperUserId && tripDate)
+        await this.delivery.announceShipperChange({
+          changeType: 'DELIVERY_TRIP_REASSIGNED',
+          tripId,
+          shipperUserId,
+          date: tripDate,
+        });
+      return this.repository.finish(event, now);
+    }
+
     if (
       event.eventType === 'SHIPPER_DELIVERY_RESCHEDULED' ||
       event.eventType === 'SHIPPER_ASSIGNMENT_REVOKED'

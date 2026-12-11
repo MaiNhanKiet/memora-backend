@@ -302,3 +302,105 @@ describe('manual manifest of a draft trip', () => {
     expect(tables.deliveries.updateMany).toHaveBeenCalledWith(release);
   });
 });
+
+// Change the courier of a trip (2026-12-11).
+describe('reassign the courier of a trip', () => {
+  const NEW_SHIPPER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  function reassign(
+    status: string,
+    deliveryStatus = 'ASSIGNED',
+    busy: { id: string } | null = null,
+  ) {
+    const row = tripRow(status, 3);
+    const { prisma } = setup(row);
+    const tables = prisma as unknown as Record<
+      string,
+      Record<string, jest.Mock>
+    > & { $transaction: jest.Mock };
+    tables.$transaction = jest.fn((work: (client: unknown) => unknown) =>
+      work(tables),
+    );
+    tables.delivery_trips.findFirst = jest.fn().mockResolvedValue(busy);
+    tables.delivery_trips.update = jest.fn(() =>
+      Promise.resolve({ ...row, shipper_user_id: NEW_SHIPPER, revision: 4 }),
+    );
+    tables.fulfillment_events.findFirst = jest.fn().mockResolvedValue(null);
+    tables.fulfillment_events.updateMany = jest
+      .fn()
+      .mockResolvedValue({ count: 1 });
+    tables.deliveries = {
+      findMany: jest
+        .fn()
+        .mockResolvedValue([
+          { id: DELIVERY, order_id: ORDER, status: deliveryStatus },
+        ]),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    };
+    const repository = new PrismaDeliveryTripRepository(
+      prisma as unknown as PrismaService,
+      {} as DeliveryFeasibility,
+      {} as DeliveryQrSigner,
+      {} as ObjectStoragePort,
+      {} as BookingClockRecorder,
+      {} as SystemConfigurationReader,
+    );
+    jest.spyOn(repository, 'getPublicationContext').mockResolvedValue({
+      trip: { revision: 3 },
+      orderIds: [ORDER],
+    } as never);
+    const run = () =>
+      repository.reassignShipper({
+        tripId: TRIP,
+        requestId: REQUEST,
+        expectedRevision: 3,
+        actorId: MANAGER,
+        shipperId: NEW_SHIPPER,
+      });
+    return { tables, run };
+  }
+
+  it('moves a published trip and its packages, and tells both couriers', async () => {
+    const { tables, run } = reassign('PUBLISHED');
+    await expect(run()).resolves.toMatchObject({ revision: 4 });
+    const moved: unknown = expect.objectContaining({
+      where: expect.objectContaining({
+        status: 'ASSIGNED',
+        assigned_delivery_staff_id: MANAGER,
+      }) as unknown,
+      data: expect.objectContaining({
+        assigned_delivery_staff_id: NEW_SHIPPER,
+      }) as unknown,
+    });
+    expect(tables.deliveries.updateMany).toHaveBeenCalledWith(moved);
+    const calls = tables.fulfillment_events.createMany.mock
+      .calls as unknown[][];
+    const events = (
+      calls[0][0] as {
+        data: { event_type: string; payload_json: { shipperUserId: string } }[];
+      }
+    ).data;
+    expect(
+      events.map((e) => [e.event_type, e.payload_json.shipperUserId]),
+    ).toEqual([
+      ['SHIPPER_TRIP_REASSIGNED', MANAGER],
+      ['SHIPPER_TRIP_PUBLISHED', NEW_SHIPPER],
+    ]);
+  });
+
+  it('a draft changes courier without notices', async () => {
+    const { tables, run } = reassign('DRAFT');
+    await run();
+    expect(tables.fulfillment_events.createMany).not.toHaveBeenCalled();
+    expect(tables.fulfillment_events.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a busy courier or a package that left the Store', async () => {
+    await expect(
+      reassign('PUBLISHED', 'ASSIGNED', { id: 'other-trip' }).run(),
+    ).rejects.toThrow('already has a trip on this date');
+    await expect(
+      reassign('PUBLISHED', 'READY_FOR_PICKUP').run(),
+    ).rejects.toThrow('already left the Store');
+  });
+});

@@ -33,6 +33,7 @@ import {
   type OwnDeliveryDashboard,
   type PreviewIncidentResolutionRequest,
   type DeliveryTripRevisionRequest,
+  type ReassignDeliveryTripShipperRequest,
   type SetDraftDeliveryTripRequest,
   type SetDeliveryTripManifestRequest,
 } from '@app/contracts';
@@ -422,6 +423,36 @@ export class DeliveryTripUseCases {
       requestId: request.requestId.toLowerCase(),
       expectedRevision: request.expectedRevision,
       actorId,
+    });
+  }
+
+  /**
+   * 2026-12-11 (Kiệt): a courier absent at short notice. The trip keeps its stops, windows and
+   * customer answers; the new courier must pass the trip creation check.
+   */
+  async reassignShipper(
+    request: ReassignDeliveryTripShipperRequest,
+    actorId: string,
+  ) {
+    const reason = request.reason?.trim();
+    if (
+      !isUUID(request.tripId) ||
+      !isUUID(request.requestId) ||
+      !isUUID(request.shipperId) ||
+      !Number.isInteger(request.expectedRevision) ||
+      request.expectedRevision < 1 ||
+      (reason?.length ?? 0) > 1000
+    )
+      throw new BadRequestException('Invalid delivery trip reassignment');
+    const shipperId = request.shipperId.toLowerCase();
+    await this.deliveryStaff.requireEligible(shipperId);
+    return this.trips.reassignShipper({
+      tripId: request.tripId.toLowerCase(),
+      requestId: request.requestId.toLowerCase(),
+      expectedRevision: request.expectedRevision,
+      actorId,
+      shipperId,
+      reason,
     });
   }
 

@@ -42,6 +42,7 @@ const MANIFEST_ACTIONS = [
   'PUBLISH',
   'CLOSE',
   'CANCEL',
+  'REASSIGN_SHIPPER',
   ...MANAGED_DELIVERY_TRIP_ACTIONS,
 ] as const;
 
@@ -672,6 +673,15 @@ export class DeliveryManifestActionDto {
   @IsOptional()
   @IsUUID()
   deliveryId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'REASSIGN_SHIPPER only: the new courier (courierId from GET /admin/fulfillment/couriers)',
+  })
+  @IsOptional()
+  @IsUUID()
+  shipperId?: string;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()

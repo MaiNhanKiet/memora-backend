@@ -245,6 +245,9 @@ service DeliveryTripService {
   rpc ActOnManagedDeliveryTrip (ActOnManagedDeliveryTripRequest) returns (DeliveryTripSummary);
   rpc PreviewIncidentResolution (PreviewIncidentResolutionRequest) returns (IncidentResolutionPreview);
   rpc CancelDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
+  // 2026-12-11: give a DRAFT trip, or a PUBLISHED trip before any package left the Store, to another
+  // eligible courier. Stops, windows and customer answers stay; both couriers are told when PUBLISHED.
+  rpc ReassignDeliveryTripShipper (ReassignDeliveryTripShipperRequest) returns (DeliveryTripSummary);
   rpc CloseDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
   rpc ActOnOwnDeliveryTrip (ActOnOwnDeliveryTripRequest) returns (DeliveryTripSummary);
   rpc PublishDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
@@ -347,6 +350,15 @@ message DeliveryTripRevisionRequest {
   string request_id = 3;
   int32 expected_revision = 4;
   optional string reason = 5;
+}
+
+message ReassignDeliveryTripShipperRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string trip_id = 2;
+  string request_id = 3;
+  int32 expected_revision = 4;
+  string shipper_id = 5;
+  optional string reason = 6;
 }
 
 message RecordDeliveryCustodyRequest {
