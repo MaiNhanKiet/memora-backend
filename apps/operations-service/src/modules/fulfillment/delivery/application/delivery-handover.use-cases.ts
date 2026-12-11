@@ -7,6 +7,11 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import {
+  REDELIVERY_FEES,
+  redeliveryReasonOf,
+  type RedeliveryFees,
+} from './redelivery-fees.port';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { isUUID } from 'class-validator';
@@ -47,6 +52,7 @@ export class DeliveryHandoverUseCases {
     private readonly qr: DeliveryQrSigner,
     @Inject(DELIVERY_QR_OTP) private readonly otp: DeliveryQrOtp,
     private readonly config: ConfigService,
+    @Inject(REDELIVERY_FEES) private readonly fees: RedeliveryFees,
   ) {}
 
   async issueReissueChallenge(
@@ -230,7 +236,7 @@ export class DeliveryHandoverUseCases {
     });
   }
 
-  prepareRedelivery(request: PrepareRedeliveryRequest, actorId: string) {
+  async prepareRedelivery(request: PrepareRedeliveryRequest, actorId: string) {
     const reason = request.reason?.trim();
     if (
       !reason ||
@@ -242,6 +248,9 @@ export class DeliveryHandoverUseCases {
       throw new BadRequestException(
         'Redelivery requires an accident decision and reason',
       );
+    // Pricing rules: the REDELIVERY_FEE rule of the decision's reason (409 PRICING_RULE_MISSING
+    // when none, 503 when Commerce is down); nothing is opened without it.
+    const fee = await this.fees.feeFor(redeliveryReasonOf(request));
     // B10: whether confirmMemoraFault is required or allowed depends on the recorded failure
     // reason, so the repository checks it inside the order lock.
     return this.repository.prepareRedelivery(
@@ -253,6 +262,7 @@ export class DeliveryHandoverUseCases {
         confirmMemoraFault: request.confirmMemoraFault,
       },
       actorId,
+      fee,
     );
   }
 

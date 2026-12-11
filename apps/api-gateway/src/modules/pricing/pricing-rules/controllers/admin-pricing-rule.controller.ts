@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -16,11 +17,14 @@ import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { PricingGrpcClient } from '../../clients/pricing-grpc.client';
 import {
+  ArchivePricingRuleBodyDto,
   ActivatePricingRuleBodyDto,
   CreatePricingRuleBodyDto,
   ListPricingRulesQueryDto,
 } from '../dto';
 import {
+  ApiArchivePricingRuleDocs,
+  ApiDeletePricingRuleDocs,
   ApiActivatePricingRuleDocs,
   ApiCreatePricingRuleDocs,
   ApiListPricingRulesDocs,
@@ -80,5 +84,37 @@ export class AdminPricingRuleController {
     return this.pricingClient.activatePricingRule(
       toActivatePricingRuleGrpcRequest(ruleId, actor?.userId, body),
     );
+  }
+
+  // PR-07: DELETE /api/v1/admin/pricing/rules/:ruleId (DRAFT only)
+  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
+  @Delete('rules/:ruleId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiDeletePricingRuleDocs()
+  async deletePricingRule(
+    @Param('ruleId', ParseUUIDPipe) ruleId: string,
+    @CurrentUser() actor?: AuthenticatedPrincipal,
+  ): Promise<void> {
+    await this.pricingClient.deletePricingRule({
+      ruleId,
+      deletedByUserId: actor?.userId,
+    });
+  }
+
+  // PR-08: POST /api/v1/admin/pricing/rules/:ruleId/archive
+  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
+  @Post('rules/:ruleId/archive')
+  @HttpCode(HttpStatus.OK)
+  @ApiArchivePricingRuleDocs()
+  async archivePricingRule(
+    @Param('ruleId', ParseUUIDPipe) ruleId: string,
+    @Body() body: ArchivePricingRuleBodyDto,
+    @CurrentUser() actor?: AuthenticatedPrincipal,
+  ) {
+    return this.pricingClient.archivePricingRule({
+      ruleId,
+      archivedByUserId: actor?.userId,
+      expectedActiveRuleId: body.expectedActiveRuleId,
+    });
   }
 }

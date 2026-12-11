@@ -2,6 +2,7 @@ import {
   readClaimFeeLedger,
   reserveServiceFeeRefund,
 } from './claim-fee-ledger';
+import { requireActiveFeeRule } from '../../../shared/pricing/infrastructure/active-fee-rules';
 import { scheduleOrderPaymentAction } from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import { p1DeadlineFrom } from '../domain/p1-payment-time';
 import {
@@ -177,13 +178,33 @@ function selectedMaintenancePlans(
   return plans;
 }
 
-/** Home delivery is free inside the delivery area (decided 2026-12-07); redelivery fees use REDELIVERY_FEE payments. */
-function assertFreeDelivery(deliveryAmount: number | undefined) {
-  if (deliveryAmount !== undefined && deliveryAmount !== 0) {
+/** Pricing rules (Kiệt, 2026-12-11): the one delivery scope, the whole delivery area. */
+export const DELIVERY_FEE_SCOPE = 'STORE_AREA';
+
+/**
+ * Pricing rules: the delivery fee of an order, from the ACTIVE DELIVERY_FEE rule of STORE_AREA
+ * (409 PRICING_RULE_MISSING when none). A Store pickup is 0 and reads no rule. The amount and
+ * the rule id are frozen on the quote. A deliveryAmount sent by the caller must equal it.
+ */
+async function deliveryFeeFor(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  requested: number | undefined,
+): Promise<{ amount: number; ruleId: string | null }> {
+  const order = await tx.orders.findUnique({
+    where: { id: orderId },
+    select: { fulfillment_mode: true },
+  });
+  const fee =
+    order?.fulfillment_mode === 'DELIVERY'
+      ? await requireActiveFeeRule(tx, 'DELIVERY_FEE', DELIVERY_FEE_SCOPE)
+      : undefined;
+  const amount = fee?.amount ?? 0;
+  if (requested !== undefined && requested !== amount)
     throw new BadRequestException(
-      'DELIVERY_IS_FREE: deliveryAmount must be 0 or omitted',
+      `DELIVERY_FEE_NOT_FROM_RULE: deliveryAmount must be omitted or equal ${amount}`,
     );
-  }
+  return { amount, ruleId: fee?.id ?? null };
 }
 
 function calculateFinalQuoteAmounts(
@@ -433,10 +454,14 @@ export async function createFinalQuoteDraftInTransaction(
     selectedMaintenancePlans(lockedItems),
     currency,
   );
-  assertFreeDelivery(params.deliveryAmount);
+  const delivery = await deliveryFeeFor(
+    tx,
+    params.orderId,
+    params.deliveryAmount,
+  );
   const amounts = calculateFinalQuoteAmounts(
     lines,
-    params.deliveryAmount ?? 0,
+    delivery.amount,
     params.adjustmentAmount ?? 0,
   );
 
@@ -456,6 +481,7 @@ export async function createFinalQuoteDraftInTransaction(
       version_no: versionNo,
       status: 'DRAFT',
       ...amounts,
+      delivery_pricing_rule_id: delivery.ruleId,
       currency,
       valid_until: params.validUntil ? new Date(params.validUntil) : null,
       created_by_user_id: params.staffUserId ?? null,
@@ -723,7 +749,6 @@ export async function issueAllNoneFinalQuoteInTransaction(
     try {
       draft = await createFinalQuoteDraftInTransaction(tx, order, {
         orderId: params.orderId,
-        deliveryAmount: 0,
         items: await generateFinalQuoteCatalogInput(tx, rings, new Date()),
       });
     } catch (error: unknown) {
@@ -837,7 +862,8 @@ export class PrismaOrderingQuotesDelegate {
           if (
             replay.order_id !== params.orderId ||
             replay.quote_type !== 'FINAL' ||
-            Number(replay.delivery_amount) !== (params.deliveryAmount ?? 0) ||
+            (params.deliveryAmount !== undefined &&
+              Number(replay.delivery_amount) !== params.deliveryAmount) ||
             Number(replay.adjustment_amount) !==
               (params.adjustmentAmount ?? 0) ||
             !sameValidUntil ||
@@ -902,11 +928,12 @@ export class PrismaOrderingQuotesDelegate {
           priceSourceType: 'PRICE_VERSION',
         }),
       );
+      const delivery = await deliveryFeeFor(tx, orderId, undefined);
       const amounts = calculateFinalQuoteAmounts(
         [...items, ...maintenanceItems].map(({ lineAmount }) => ({
           line_amount: new Prisma.Decimal(lineAmount),
         })),
-        0,
+        delivery.amount,
         0,
       );
       return {
@@ -986,10 +1013,15 @@ export class PrismaOrderingQuotesDelegate {
           'Update the final quote with verified catalog price lines',
         );
       }
-      assertFreeDelivery(params.deliveryAmount);
+      // A DRAFT is re-priced with the rule in force now.
+      const delivery = await deliveryFeeFor(
+        tx,
+        params.orderId,
+        params.deliveryAmount,
+      );
       const amounts = calculateFinalQuoteAmounts(
         replacementLines ?? existing.quote_items,
-        params.deliveryAmount ?? existing.delivery_amount,
+        delivery.amount,
         params.adjustmentAmount ?? existing.adjustment_amount,
       );
 
@@ -1009,6 +1041,7 @@ export class PrismaOrderingQuotesDelegate {
         where: { id: params.quoteId },
         data: {
           ...amounts,
+          delivery_pricing_rule_id: delivery.ruleId,
           ...(params.validUntil !== undefined
             ? { valid_until: new Date(params.validUntil) }
             : {}),

@@ -27,6 +27,9 @@ import { BookingClockModule } from '../shared/booking-clock/booking-clock.module
 import { DELIVERY_UNSCHEDULE } from './application/delivery-unschedule.repository';
 import { UnscheduleDeliveryUseCase } from './application/unschedule-delivery.use-case';
 import { PrismaDeliveryUnscheduleRepository } from './infrastructure/prisma-delivery-unschedule.repository';
+import { CommerceGrpcModule } from '../../shared/commerce-grpc/commerce-grpc.module';
+import { REDELIVERY_FEES } from './application/redelivery-fees.port';
+import { CommerceRedeliveryFeesClient } from './infrastructure/commerce-redelivery-fees.adapter';
 
 @Module({
   imports: [
@@ -39,6 +42,8 @@ import { PrismaDeliveryUnscheduleRepository } from './infrastructure/prisma-deli
     FinalQcModule,
     // B11: handover, the switch to Store pickup and a Store unschedule move the 30-day clock.
     BookingClockModule,
+    // Pricing rules: REDELIVERY_FEE from Commerce GetActiveFee.
+    CommerceGrpcModule,
   ],
   controllers: [DeliveryGrpcController, DeliveryTripGrpcController],
   providers: [
@@ -48,6 +53,7 @@ import { PrismaDeliveryUnscheduleRepository } from './infrastructure/prisma-deli
     DeliveryHandoverUseCases,
     { provide: DELIVERY_HANDOVER, useClass: PrismaDeliveryHandoverRepository },
     { provide: DELIVERY_QR_OTP, useClass: IamDeliveryQrOtpAdapter },
+    { provide: REDELIVERY_FEES, useClass: CommerceRedeliveryFeesClient },
     {
       provide: DELIVERY_TRIP_REPOSITORY,
       useClass: PrismaDeliveryTripRepository,

@@ -1390,6 +1390,8 @@ message DecideOrderCancellationRequest {
   string reason = 5;
   optional double approved_cost = 6;
   optional string cost_evidence = 7;
+  // Pricing rules: MEMORA's fault; approved_cost must be 0 and no rule is needed.
+  optional bool memora_fault = 8;
 }
 // MF02-CANCEL01: no cost, evidence or reason; the stored decision and approver are kept.
 message ResumeOrderCancellationRequest {
@@ -1451,6 +1453,14 @@ message OrderCancellationDetail {
   optional string suggested_cost_note = 9;
   // Evidence stored with the approved cost.
   optional string cost_evidence = 10;
+  // Pricing rules: BEFORE_PRODUCTION_LOCK | IN_PRODUCTION | READY_FOR_HANDOVER.
+  optional string cancellation_stage = 11;
+  // CANCELLATION_FEE of the stage: stored at decision, live while REQUESTED.
+  optional double suggested_fee = 12;
+  optional string suggested_fee_pricing_rule_id = 13;
+  // AVAILABLE | RULE_MISSING | NOT_APPLICABLE (MEMORA fault).
+  optional string suggested_fee_status = 14;
+  optional bool memora_fault = 15;
 }
 
 message CancellationSuggestedCostItem {

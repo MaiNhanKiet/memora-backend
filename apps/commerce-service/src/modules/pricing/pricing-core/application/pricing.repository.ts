@@ -78,7 +78,22 @@ export interface PricingRuleRecord {
   readonly approvedByUserId?: string;
   readonly approvedAt?: Date;
   readonly createdAt: Date;
+  /** PR-11: names of the template variant (RESIZE_FEE rules, list read only). */
+  readonly variant?: {
+    readonly templateCode: string;
+    readonly templateName: string;
+    readonly materialName: string;
+    readonly standardSize: number;
+  };
 }
+
+/** Rule types read by money flows through one scope column (not RESIZE_FEE). */
+export const SCOPED_FEE_RULE_TYPES = [
+  'DELIVERY_FEE',
+  'CANCELLATION_FEE',
+  'REDELIVERY_FEE',
+] as const;
+export type ScopedFeeRuleType = (typeof SCOPED_FEE_RULE_TYPES)[number];
 
 export interface CreatePriceItemInput {
   readonly priceType: string;
@@ -205,6 +220,19 @@ export interface PricingRepository extends PricingEstimateReader {
   ): Promise<number>;
   createPricingRule(data: CreatePricingRuleInput): Promise<PricingRuleRecord>;
   /** expectedActiveRuleId: a rule id or 'NONE'; a mismatch throws 409 ACTIVE_RULE_CHANGED:<id|NONE>. */
+  /** PR-07: delete a DRAFT rule. Errors: PRICING_RULE_NOT_FOUND, PRICING_RULE_NOT_DRAFT. */
+  deleteDraftPricingRule(ruleId: string): Promise<void>;
+  /** PR-08: ACTIVE -> ARCHIVED with no replacement. 409 ACTIVE_RULE_CHANGED on mismatch. */
+  archivePricingRule(
+    ruleId: string,
+    actorId: string | undefined,
+    expectedActiveRuleId: string,
+  ): Promise<PricingRuleRecord>;
+  /** The ACTIVE rule of one scope, if any. */
+  findActiveScopedRule(
+    ruleType: ScopedFeeRuleType,
+    scope: string,
+  ): Promise<PricingRuleRecord | undefined>;
   activatePricingRule(
     ruleId: string,
     actorId?: string,
