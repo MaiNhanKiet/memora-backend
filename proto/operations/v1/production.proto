@@ -632,6 +632,18 @@ message WorkOrderMaterialLine {
   optional string allocation_status = 10;
   optional string certified_gemstone_id = 11;
   optional string gemstone_option_id = 12;
+  // J-BE-04: business identification of the allocated item (no cost, no stock levels).
+  // Blank: "<template> - <material>"; gemstone: the gemstone option name.
+  optional string display_name = 13;
+  // Blank: material and standard size; gemstone: type, shape, size, colour and clarity grades.
+  optional string specification = 14;
+  // PIECE; absent when Commerce has no allocation for the line: allocations count blanks and stones in whole pieces.
+  optional string quantity_unit = 15;
+  // Stock lot code, or the internal code of a certified stone.
+  optional string stock_code = 16;
+  // Certified stone only.
+  optional string certificate_provider = 17;
+  optional string certificate_number = 18;
 }
 
 // J-03: the jeweler's own Work Order history (ACTIVE or ENDED assignments, last 90 days).

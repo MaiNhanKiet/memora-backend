@@ -102,6 +102,7 @@ describe('mergeMaterialLines (J-01)', () => {
     gemstoneOptionId: randomUUID(),
     consumedQuantity,
     allocatedAt: '2026-12-10T00:00:00Z',
+    quantityUnit: 'PIECE',
   });
 
   it('compares the plan with Commerce and keeps later allocations as ADDITIONAL', () => {
@@ -146,6 +147,33 @@ describe('mergeMaterialLines (J-01)', () => {
     const [line] = mergeMaterialLines([planned(id)], []);
     expect(line).toMatchObject({ allocatedQuantity: 0, missingQuantity: 1 });
     expect(line).not.toHaveProperty('allocationStatus');
+    expect(line).not.toHaveProperty('quantityUnit');
+  });
+
+  it('J-BE-04: copies the Commerce identity of a certified stone, planned or additional', () => {
+    const [plannedId, extraId] = [randomUUID(), randomUUID()];
+    const stone = {
+      ...actual(plannedId, 'ALLOCATED'),
+      kind: 'CERTIFIED_GEMSTONE',
+      displayName: 'Kim cương tròn 3 ly',
+      specification: 'Diamond, Round, 3x3 mm, color F, clarity VS1',
+      stockCode: 'CG-0001',
+      certificateProvider: 'GIA',
+      certificateNumber: '2141234567',
+    };
+    const lines = mergeMaterialLines(
+      [planned(plannedId)],
+      [stone, { ...stone, allocationId: extraId }],
+    );
+    for (const line of lines)
+      expect(line).toMatchObject({
+        displayName: 'Kim cương tròn 3 ly',
+        specification: 'Diamond, Round, 3x3 mm, color F, clarity VS1',
+        quantityUnit: 'PIECE',
+        stockCode: 'CG-0001',
+        certificateProvider: 'GIA',
+        certificateNumber: '2141234567',
+      });
   });
 });
 

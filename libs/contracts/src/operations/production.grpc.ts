@@ -3,6 +3,8 @@ import type { Observable } from 'rxjs';
 import type { VerifiedActor } from '../common/actor';
 import type {
   CertifiedStoneDecision,
+  MaterialIdentity,
+  MaterialQuantityUnit,
   ProductionWriteOffItem,
   ProductionWriteOffMovement,
   ReplacementCertificate,
@@ -449,7 +451,9 @@ export interface WorkOrderMaterials {
   shortageReports: ProductionIncident[];
 }
 
-export interface WorkOrderMaterialLine {
+/** J-BE-04: identity fields come from Commerce; quantityUnit is absent without an allocation. */
+export interface WorkOrderMaterialLine extends MaterialIdentity {
+  quantityUnit?: MaterialQuantityUnit;
   allocationId: string;
   kind: string;
   /** PLANNED (step snapshot of the attempt) or ADDITIONAL (allocated to the attempt later). */

@@ -1030,6 +1030,44 @@ export class WorkOrderMaterialLineDto {
 
   @ApiPropertyOptional({ format: 'uuid' })
   gemstoneOptionId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-04: blank "<template> - <material>", or the gemstone option name. Absent when Commerce has no allocation for the line.',
+    example: 'Memora Signet Ring - Fingerprint Classic - White Gold 18K',
+  })
+  displayName?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-04: blank: material and standard size; gemstone: stone type, shape, size (mm) and colour/clarity grades when set',
+    example: 'Diamond, Round, 3x3 mm, color F, clarity VS1',
+  })
+  specification?: string;
+
+  @ApiPropertyOptional({
+    enum: ['PIECE'],
+    description:
+      'J-BE-04: unit of every quantity of the line. Blanks and stones are counted in whole pieces; absent when Commerce has no allocation for the line.',
+  })
+  quantityUnit?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-04: business code of the allocated stock: the stock lot code, or the internal code of a certified stone',
+  })
+  stockCode?: string;
+
+  @ApiPropertyOptional({
+    description: 'J-BE-04, certified stone only: the certificate provider',
+    example: 'GIA',
+  })
+  certificateProvider?: string;
+
+  @ApiPropertyOptional({
+    description: 'J-BE-04, certified stone only: the certificate number',
+  })
+  certificateNumber?: string;
 }
 
 export class WorkOrderMaterialsDto {
