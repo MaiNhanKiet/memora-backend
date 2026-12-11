@@ -2,8 +2,14 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
+import {
+  DEFAULT_CATALOG_CDN_BASE_URL,
+  resolveGlbUrl,
+} from '../../../catalog/catalog-core/application/catalog.mapper';
 import type { WorkOrderStartProof, ProductionOrderRing } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
@@ -50,7 +56,7 @@ const RING_INCLUDE = {
       include: {
         template_variants: {
           include: {
-            ring_templates: { select: { name: true } },
+            ring_templates: { select: { name: true, gallery_images: true } },
             materials: { select: { name: true } },
           },
         },
@@ -62,7 +68,45 @@ const RING_INCLUDE = {
 
 @Injectable()
 export class PrismaProductionAuthorizationRepository implements ProductionAuthorizationRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly config?: ConfigService,
+  ) {}
+
+  /**
+   * J-BE-03: the primary catalog image of the template (else the first by sort order), as a
+   * public CDN URL. A reference picture of the template, never the customer's final design.
+   */
+  private templateImage(gallery: Prisma.JsonValue): {
+    templateImageUrl?: string;
+  } {
+    const images = Array.isArray(gallery)
+      ? gallery.flatMap((image) =>
+          image &&
+          typeof image === 'object' &&
+          !Array.isArray(image) &&
+          typeof image.asset_key === 'string' &&
+          image.asset_key
+            ? [
+                {
+                  key: image.asset_key,
+                  primary: image.is_primary === true,
+                  order:
+                    typeof image.sort_order === 'number' ? image.sort_order : 0,
+                },
+              ]
+            : [],
+        )
+      : [];
+    const chosen =
+      images.find((image) => image.primary) ??
+      [...images].sort((a, b) => a.order - b.order)[0];
+    if (!chosen) return {};
+    const base =
+      this.config?.get<string>('commerce.catalogCdnBaseUrl') ??
+      DEFAULT_CATALOG_CDN_BASE_URL;
+    return { templateImageUrl: resolveGlbUrl(chosen.key, base) };
+  }
 
   getContext(orderId: string) {
     return this.prisma.$transaction((tx) => this.readContext(tx, orderId), {
@@ -333,6 +377,7 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
         }),
         templateName: variant.ring_templates.name,
         materialName: variant.materials.name,
+        ...this.templateImage(variant.ring_templates.gallery_images),
         maxResizeUp: variant.max_up_delta?.toNumber(),
         maxResizeDown: variant.max_down_delta?.toNumber(),
         standardSize: Number(variant.standard_size),

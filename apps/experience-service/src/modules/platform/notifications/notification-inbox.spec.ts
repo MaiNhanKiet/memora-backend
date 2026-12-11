@@ -1055,6 +1055,7 @@ describe('phase 5 inbox-only event types (decision N4)', () => {
     'ORDER_IN_PRODUCTION',
     'WORK_ORDER_ASSIGNED',
     'QC_REWORK_REQUIRED',
+    'PRODUCTION_INCIDENT_RESOLVED',
   ];
   const VARIABLES = {
     orderCode: 'MEM-001',

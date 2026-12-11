@@ -55,6 +55,7 @@ export const NOTIFICATION_TYPES = [
   'ORDER_IN_PRODUCTION',
   'WORK_ORDER_ASSIGNED',
   'QC_REWORK_REQUIRED',
+  'PRODUCTION_INCIDENT_RESOLVED',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

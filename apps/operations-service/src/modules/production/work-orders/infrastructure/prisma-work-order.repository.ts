@@ -1,5 +1,6 @@
 import {
   activeHandoverRecovery,
+  HANDOVER_DAMAGE_EXCEPTION,
   readHandoverRecoveryPayload,
 } from '../../../fulfillment/handover/infrastructure/handover-recovery-events';
 import type { ClaimExecutionContext } from '@app/contracts';
@@ -34,6 +35,7 @@ import { PRODUCTION_INCIDENT_TYPES } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { queueProductionNotice } from '../../../fulfillment/shared/production-notices/production-notice-events';
+import { readStoredQcEvidence } from '../../final-qc/application/final-qc-evidence.use-case';
 import {
   markContinuable,
   qcRoundOf,
@@ -47,6 +49,7 @@ import {
   matchesIncidentReport,
   matchesIncidentResolution,
   type AssignedWorkOrderRecord,
+  type ClaimQcSizes,
   type PackageEngraving,
   type ProductionIncidentRecord,
   type ProductionIncidentTarget,
@@ -153,7 +156,7 @@ export function workTypeOf(row: {
 }
 
 /** NONE | FINGERPRINT | SOUNDWAVE as locked in the Production Package (never the live catalog). */
-function lockedPackageType(pkg: {
+export function lockedPackageType(pkg: {
   laser_svg_asset_key: string | null;
   placement_snapshot_json: Prisma.JsonValue;
 }) {
@@ -1679,23 +1682,48 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         })
       : [];
     const detail = this.detail(work, false);
+    const summary = this.workSummary(
+      work,
+      detail,
+      work.production_exceptions.flatMap((row) =>
+        row.status === 'PENDING' && row.work_order_step_id
+          ? [row.work_order_step_id]
+          : [],
+      ),
+      qcResults,
+      true,
+    );
+    // J-BE-08: stored photos of the judged round and of the corrective source QC.
+    const judged = summary.qcRound?.qcResultId
+      ? qcResults.find((row) => row.id === summary.qcRound?.qcResultId)
+      : undefined;
+    const source =
+      correctiveContext?.sourceType === 'QC' &&
+      correctiveContext.sourceQcResultId
+        ? await this.prisma.qc_results.findUnique({
+            where: { id: correctiveContext.sourceQcResultId },
+            select: { checklist_json: true },
+          })
+        : null;
+    const roundEvidence = judged
+      ? readStoredQcEvidence(judged.checklist_json)
+      : [];
+    const sourceEvidence = source
+      ? readStoredQcEvidence(source.checklist_json)
+      : [];
     return {
       ...detail,
       steps: detail.steps?.map((step) =>
         this.assignedStepReadback(work, step, jewelerId, laserRuns),
       ),
       ...this.assignedFacts(work, assignment, services),
-      ...this.workSummary(
-        work,
-        detail,
-        work.production_exceptions.flatMap((row) =>
-          row.status === 'PENDING' && row.work_order_step_id
-            ? [row.work_order_step_id]
-            : [],
-        ),
-        qcResults,
-        true,
-      ),
+      ...summary,
+      ...((roundEvidence.length || sourceEvidence.length) && {
+        qcEvidence: {
+          ...(roundEvidence.length && { round: roundEvidence }),
+          ...(sourceEvidence.length && { source: sourceEvidence }),
+        },
+      }),
       ...(correctiveContext && { correctiveContext }),
       // J-02: sales, REWORK and REMAKE use the order's locked package; a claim Work Order was
       // planned on the package of the ring's latest completed attempt.
@@ -1707,13 +1735,19 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         source: work.claim_id ? 'LATEST_COMPLETED_ATTEMPT' : 'LOCK',
         personalizationPackage: lockedPackageType(pkg),
       },
-      ...(work.claims && { claimType: work.claims.claim_type }),
+      ...(work.claims && {
+        claimType: work.claims.claim_type,
+        claimQcSizes: claimQcSizesOf(work.id, qcResults),
+      }),
     };
   }
 
   /**
-   * J-BE-02: why a REWORK or REMAKE Work Order exists: the failed QC it answers (notes and failed
-   * criteria only) and the Manager's instruction. SCRAP never reaches here (no follow-up).
+   * J-BE-02 / J-BE-10: why a REWORK or REMAKE Work Order exists and the Manager's instruction.
+   * The number suffix is the QC result it answers (sourceType QC; a post-SCRAP REMAKE uses the
+   * scrap exception, whose id is the QC result id) or, for a REWORK decided on a handover
+   * recovery, the HANDOVER_DAMAGE_EXCEPTION incident (sourceType HANDOVER_INCIDENT, after a QC
+   * PASS: never shown as a QC FAIL). Neither found: sourceType UNKNOWN without ids.
    */
   private async correctiveContext(
     work: WorkRow,
@@ -1724,12 +1758,12 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         ? 'REMAKE'
         : undefined;
     if (!kind) return undefined;
-    const sourceQcResultId = work.work_order_no.slice(
+    const sourceId = work.work_order_no.slice(
       (kind === 'REWORK' ? REWORK_NUMBER_PREFIX : REMAKE_NUMBER_PREFIX).length,
     );
-    if (!isUUID(sourceQcResultId)) return undefined;
+    if (!isUUID(sourceId)) return undefined;
     const source = await this.prisma.qc_results.findUnique({
-      where: { id: sourceQcResultId },
+      where: { id: sourceId },
       select: {
         result: true,
         inspected_at: true,
@@ -1737,17 +1771,32 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         checklist_json: true,
       },
     });
+    const incident = source
+      ? null
+      : await this.prisma.production_exceptions.findFirst({
+          where: { id: sourceId, exception_type: HANDOVER_DAMAGE_EXCEPTION },
+          select: { id: true, reason: true, created_at: true },
+        });
     const failed = source ? failedCriteriaOf(source.checklist_json) : [];
-    const context: ProductionCorrectiveContext = {
-      kind,
-      sourceQcResultId,
-      ...(source && {
-        sourceResult: source.result,
-        sourceInspectedAt: source.inspected_at.toISOString(),
-        ...(source.notes && { sourceNotes: source.notes }),
-        ...(failed.length && { sourceFailedCriteria: failed }),
-      }),
-    };
+    const context: ProductionCorrectiveContext = source
+      ? {
+          kind,
+          sourceType: 'QC',
+          sourceQcResultId: sourceId,
+          sourceResult: source.result,
+          sourceInspectedAt: source.inspected_at.toISOString(),
+          ...(source.notes && { sourceNotes: source.notes }),
+          ...(failed.length && { sourceFailedCriteria: failed }),
+        }
+      : incident
+        ? {
+            kind,
+            sourceType: 'HANDOVER_INCIDENT',
+            sourceIncidentId: incident.id,
+            ...(incident.reason && { sourceIncidentReason: incident.reason }),
+            sourceIncidentOccurredAt: incident.created_at.toISOString(),
+          }
+        : { kind, sourceType: 'UNKNOWN' };
     if (kind === 'REMAKE') {
       const reason = work.production_attempts.reason;
       return reason ? { ...context, reason } : context;
@@ -1831,35 +1880,10 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
   }
 
   /** Approved service code of each claim Work Order, keyed by its attempt (= decision event). */
-  private async claimServiceCodes(
+  private claimServiceCodes(
     rows: { claim_id: string | null; production_attempt_id: string }[],
   ) {
-    const claims = new Map(
-      rows.flatMap((row) =>
-        row.claim_id
-          ? [[row.production_attempt_id, row.claim_id] as const]
-          : [],
-      ),
-    );
-    if (!claims.size) return new Map<string, string>();
-    const events = await this.prisma.claim_events.findMany({
-      where: { id: { in: [...claims.keys()] } },
-      select: { id: true, claim_id: true, metadata_json: true },
-    });
-    return new Map(
-      events.flatMap((event) => {
-        const data = event.metadata_json;
-        const code =
-          data && typeof data === 'object' && !Array.isArray(data)
-            ? data.serviceCode
-            : undefined;
-        return claims.get(event.id) === event.claim_id &&
-          typeof code === 'string' &&
-          code
-          ? [[event.id, code] as const]
-          : [];
-      }),
-    );
+    return claimServiceCodesOf(this.prisma, rows);
   }
 
   private assignedFacts(
@@ -2083,6 +2107,20 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
           resolved_at: now,
         },
       });
+      // J-BE-07: tell the jeweler who holds the Work Order now (inbox only, same transaction).
+      const assignment = await tx.work_order_assignments.findFirst({
+        where: { work_order_id: work.id, status: 'ACTIVE' },
+        select: { jeweler_user_id: true },
+      });
+      if (assignment)
+        await queueProductionNotice(tx, {
+          type: 'PRODUCTION_INCIDENT_RESOLVED',
+          orderId: work.order_id,
+          dedupeKey: `PRODUCTION_INCIDENT_RESOLVED:${row.id}`,
+          jewelerUserId: assignment.jeweler_user_id,
+          workOrderId: work.id,
+          workOrderNo: work.work_order_no,
+        });
       return this.incidentRecord(resolved);
     });
   }
@@ -2553,7 +2591,11 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
     work: WorkDetailRow,
     stepId: string,
     managed: boolean,
-  ): { completionPending?: true; pendingCompletionNote?: string } {
+  ): {
+    completionPending?: true;
+    pendingCompletionNote?: string;
+    canResumePendingCompletion?: boolean;
+  } {
     const row = work.work_order_steps.find((step) => step.id === stepId);
     if (!row || row.status === 'COMPLETED') return {};
     const intent = this.completionIntent(row);
@@ -2562,11 +2604,24 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       ? undefined
       : work.work_order_assignments[0]?.jeweler_user_id;
     const note = intent.note;
+    const mine = me !== undefined && intent.jewelerId === me;
     return {
       completionPending: true,
-      ...(me !== undefined &&
-        intent.jewelerId === me &&
-        typeof note === 'string' && { pendingCompletionNote: note }),
+      ...(mine && typeof note === 'string' && { pendingCompletionNote: note }),
+      // J-BE-09: the signed-in jeweler started this intent on the still-planned materials of an
+      // IN_PROGRESS Work Order, so resending it (same note, or no note when none is returned) is
+      // accepted by the write path. A hint only: completeStep checks everything again.
+      ...(!managed && {
+        canResumePendingCompletion:
+          mine &&
+          work.status === 'IN_PROGRESS' &&
+          this.matchesCompletionIntent(
+            intent,
+            me,
+            typeof note === 'string' ? note : undefined,
+            plannedAllocationIds(row.step_snapshot_json),
+          ),
+      }),
     };
   }
 
@@ -2792,4 +2847,70 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       progress: { completed, total: steps.length },
     };
   }
+}
+
+/** J-BE-09: allocation ids of a step's material snapshot; empty when the snapshot cannot be read. */
+function plannedAllocationIds(snapshot: unknown): string[] {
+  try {
+    return readStepMaterials(snapshot).map(({ allocationId }) => allocationId);
+  } catch {
+    return [];
+  }
+}
+
+/** J-BE-05: the sizes the latest after-sales QC of this Work Order measured, when recorded. */
+function claimQcSizesOf(
+  workOrderId: string,
+  rows: readonly QcRoundRow[],
+): ClaimQcSizes | undefined {
+  const latest = rows.filter((row) => row.work_order_id === workOrderId).at(-1);
+  const data = latest?.checklist_json;
+  if (!data || typeof data !== 'object' || Array.isArray(data))
+    return undefined;
+  const size = (value: unknown) =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0
+      ? value
+      : undefined;
+  const before = size(data.measuredSizeBefore);
+  const after = size(data.measuredSizeAfter);
+  return before === undefined && after === undefined
+    ? undefined
+    : {
+        ...(before !== undefined && { measuredSizeBefore: before }),
+        ...(after !== undefined && { measuredSizeAfter: after }),
+      };
+}
+
+/**
+ * Service code of each claim attempt (keyed by production attempt id = the claim decision event
+ * id), read from that decision event. Shared by the assigned list/detail and J-BE-06 history.
+ */
+export async function claimServiceCodesOf(
+  prisma: PrismaService,
+  rows: readonly { claim_id: string | null; production_attempt_id: string }[],
+): Promise<Map<string, string>> {
+  const claims = new Map(
+    rows.flatMap((row) =>
+      row.claim_id ? [[row.production_attempt_id, row.claim_id] as const] : [],
+    ),
+  );
+  if (!claims.size) return new Map<string, string>();
+  const events = await prisma.claim_events.findMany({
+    where: { id: { in: [...claims.keys()] } },
+    select: { id: true, claim_id: true, metadata_json: true },
+  });
+  return new Map(
+    events.flatMap((event) => {
+      const data = event.metadata_json;
+      const code =
+        data && typeof data === 'object' && !Array.isArray(data)
+          ? data.serviceCode
+          : undefined;
+      return claims.get(event.id) === event.claim_id &&
+        typeof code === 'string' &&
+        code
+        ? [[event.id, code] as const]
+        : [];
+    }),
+  );
 }

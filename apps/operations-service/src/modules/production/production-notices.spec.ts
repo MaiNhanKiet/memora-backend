@@ -138,6 +138,31 @@ describe('ProcessPickupNotificationUseCase production notices', () => {
     expect(t.repository.finish).toHaveBeenCalledTimes(1);
   });
 
+  it('J-BE-07: sends PRODUCTION_INCIDENT_RESOLVED to the jeweler holding the Work Order', async () => {
+    const t = setup();
+    const exceptionId = randomUUID();
+    await t.useCase.process(
+      event({
+        eventType: 'PRODUCTION_INCIDENT_RESOLVED',
+        dedupeKey: `PRODUCTION_INCIDENT_RESOLVED:${exceptionId}`,
+        jewelerUserId: JEWELER_ID,
+        workOrderId: WORK_ORDER_ID,
+        workOrderNo: 'WO-1',
+      }),
+    );
+    expect(t.sent).toEqual([
+      {
+        dedupeKey: `PRODUCTION_INCIDENT_RESOLVED:${exceptionId}`,
+        notificationType: 'PRODUCTION_INCIDENT_RESOLVED',
+        recipientUserId: JEWELER_ID,
+        referenceType: 'WORK_ORDER',
+        referenceId: WORK_ORDER_ID,
+        variables: { workOrderNo: 'WO-1' },
+      },
+    ]);
+    expect(t.repository.finish).toHaveBeenCalledTimes(1);
+  });
+
   it('drops a QC_REWORK_REQUIRED event without a jeweler (never broadcast)', async () => {
     const t = setup();
     await t.useCase.process(

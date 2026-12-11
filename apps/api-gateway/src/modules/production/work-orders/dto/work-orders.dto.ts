@@ -15,6 +15,7 @@ import {
 } from 'class-validator';
 import {
   CLAIM_WORK_BLOCKERS,
+  CORRECTIVE_SOURCE_TYPES,
   ORIGINAL_PACKAGE_SOURCES,
   JEWELER_WORK_STATES,
   JEWELER_WORK_END_REASONS,
@@ -448,6 +449,12 @@ export class ProductionStepDto {
   pendingCompletionNote?: string;
 
   @ApiPropertyOptional({
+    description:
+      'J-BE-09, assigned (jeweler) detail only, set whenever completionPending is true. true: the signed-in jeweler started this completion on an IN_PROGRESS Work Order and may resend POST .../steps/{stepId}/complete now, with pendingCompletionNote, or with no note when pendingCompletionNote is absent. false: the completion was started by another jeweler or no longer matches the planned materials; only read again. A hint: the write still checks assignment, state and gates.',
+  })
+  canResumePendingCompletion?: boolean;
+
+  @ApiPropertyOptional({
     format: 'date-time',
     description:
       'When the step was completed. Assigned (jeweler) detail only; absent while the step is open',
@@ -554,6 +561,27 @@ export class ProductionWorkProgressDto {
   total!: number;
 }
 
+/** J-BE-08: one stored QC photo, readable until expiresAt. */
+export class ProductionQcEvidenceDto {
+  @ApiProperty({ format: 'uuid' })
+  evidenceId!: string;
+
+  @ApiProperty({ enum: ['image/jpeg', 'image/png', 'image/webp'] })
+  contentType!: string;
+
+  @ApiProperty()
+  sizeBytes!: number;
+
+  @ApiProperty({
+    description:
+      'Presigned GET URL (300 s). Read the Work Order again for a fresh one; never cached.',
+  })
+  url!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+}
+
 export class ProductionQcRoundDto {
   @ApiProperty({ format: 'uuid' })
   attemptId!: string;
@@ -602,6 +630,14 @@ export class ProductionQcRoundDto {
       'J-BE-02 (assigned detail): Final QC checklist criteria that failed',
   })
   failedCriteria?: string[];
+
+  @ApiPropertyOptional({
+    type: () => ProductionQcEvidenceDto,
+    isArray: true,
+    description:
+      'J-BE-08 (assigned detail): photos of this QC round, 300 s presigned URLs; absent when none or storage is unavailable',
+  })
+  evidence?: ProductionQcEvidenceDto[];
 }
 
 export class ProductionCorrectiveContextDto {
@@ -609,21 +645,61 @@ export class ProductionCorrectiveContextDto {
   kind!: string;
 
   @ApiProperty({
-    format: 'uuid',
-    description: 'The failed QC this Work Order answers',
+    enum: CORRECTIVE_SOURCE_TYPES,
+    description:
+      'J-BE-10: QC = this Work Order answers a QC result (a FAIL, or the QC behind a post-SCRAP REMAKE). HANDOVER_INCIDENT = a REWORK the Manager decided on a handover recovery after a QC PASS (never a QC FAIL). UNKNOWN = the source could not be resolved; no source ids are returned.',
   })
-  sourceQcResultId!: string;
+  sourceType!: string;
 
-  @ApiPropertyOptional({ enum: ['PASS', 'FAIL'] })
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'sourceType QC only: the QC result this Work Order answers. J-BE-10: absent for HANDOVER_INCIDENT and UNKNOWN (it was always set before).',
+  })
+  sourceQcResultId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'sourceType HANDOVER_INCIDENT only: the production incident id',
+  })
+  sourceIncidentId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'sourceType HANDOVER_INCIDENT only: what the Store reported about the damaged package',
+  })
+  sourceIncidentReason?: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'sourceType HANDOVER_INCIDENT only: when the incident was recorded',
+  })
+  sourceIncidentOccurredAt?: string;
+
+  @ApiPropertyOptional({
+    enum: ['PASS', 'FAIL'],
+    description: 'sourceType QC only',
+  })
   sourceResult?: string;
 
-  @ApiPropertyOptional({ format: 'date-time' })
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description: 'sourceType QC only',
+  })
   sourceInspectedAt?: string;
 
-  @ApiPropertyOptional({ description: "The QC reviewer's notes" })
+  @ApiPropertyOptional({
+    description: "sourceType QC only: the QC reviewer's notes",
+  })
   sourceNotes?: string;
 
-  @ApiPropertyOptional({ enum: QC_CHECKLIST_CRITERIA, isArray: true })
+  @ApiPropertyOptional({
+    enum: QC_CHECKLIST_CRITERIA,
+    isArray: true,
+    description: 'sourceType QC only',
+  })
   sourceFailedCriteria?: string[];
 
   @ApiPropertyOptional({
@@ -636,6 +712,14 @@ export class ProductionCorrectiveContextDto {
 
   @ApiPropertyOptional({ description: 'REWORK only: the step to redo' })
   reworkStepName?: string;
+
+  @ApiPropertyOptional({
+    type: () => ProductionQcEvidenceDto,
+    isArray: true,
+    description:
+      'J-BE-08, sourceType QC only: photos of the source QC round, 300 s presigned URLs; absent when none or storage is unavailable',
+  })
+  evidence?: ProductionQcEvidenceDto[];
 }
 
 export class ProductionOriginalPackageDto {
@@ -681,6 +765,37 @@ export class ProductionClaimContextDto {
     example: 12,
   })
   targetSize?: number;
+
+  @ApiPropertyOptional({
+    description:
+      "J-BE-05: the Manager's approved claim decision this work executes (e.g. WARRANTY_APPROVED, PAID_MAINTENANCE_APPROVED, REWORK_APPROVED). With serviceCode it is the approved scope; the customer's own request is not returned.",
+    example: 'WARRANTY_APPROVED',
+  })
+  approvedDecisionCode?: string;
+
+  @ApiPropertyOptional({
+    description: "J-BE-05: the Manager's reason recorded with that decision",
+  })
+  approvedDecisionReason?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-05, resize only (targetSize set): the size (ni VN) the ring was made in, from its Production Package. The size measured at intake is not recorded (N/A).',
+    example: 11,
+  })
+  originalSize?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-05: size (ni VN) the after-sales QC of this Work Order measured before the work; absent until that QC recorded it',
+  })
+  measuredSizeBefore?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-05: size (ni VN) the after-sales QC of this Work Order measured after the work; absent until that QC recorded it',
+  })
+  measuredSizeAfter?: number;
 
   @ApiProperty({
     description:
@@ -751,6 +866,18 @@ export class ProductionWorkOrderDto {
       'Personalization package as locked in the Production Package (not the live catalog)',
   })
   personalizationPackage?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "J-BE-03: public CDN URL of the template's primary catalog image. A reference picture of the template only (thumbnailKind CATALOG_REFERENCE), never the customer's final design; absent when Commerce did not answer or the template has no image.",
+  })
+  thumbnailUrl?: string;
+
+  @ApiPropertyOptional({
+    enum: ['CATALOG_REFERENCE'],
+    description: 'J-BE-03: set with thumbnailUrl',
+  })
+  thumbnailKind?: string;
 
   @ApiPropertyOptional({
     type: ProductionStepDto,
@@ -952,6 +1079,44 @@ export class WorkOrderMaterialLineDto {
 
   @ApiPropertyOptional({ format: 'uuid' })
   gemstoneOptionId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-04: blank "<template> - <material>", or the gemstone option name. Absent when Commerce has no allocation for the line.',
+    example: 'Memora Signet Ring - Fingerprint Classic - White Gold 18K',
+  })
+  displayName?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-04: blank: material and standard size; gemstone: stone type, shape, size (mm) and colour/clarity grades when set',
+    example: 'Diamond, Round, 3x3 mm, color F, clarity VS1',
+  })
+  specification?: string;
+
+  @ApiPropertyOptional({
+    enum: ['PIECE'],
+    description:
+      'J-BE-04: unit of every quantity of the line. Blanks and stones are counted in whole pieces; absent when Commerce has no allocation for the line.',
+  })
+  quantityUnit?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-04: business code of the allocated stock: the stock lot code, or the internal code of a certified stone',
+  })
+  stockCode?: string;
+
+  @ApiPropertyOptional({
+    description: 'J-BE-04, certified stone only: the certificate provider',
+    example: 'GIA',
+  })
+  certificateProvider?: string;
+
+  @ApiPropertyOptional({
+    description: 'J-BE-04, certified stone only: the certificate number',
+  })
+  certificateNumber?: string;
 }
 
 export class WorkOrderMaterialsDto {
@@ -985,6 +1150,31 @@ export class WorkOrderHistoryQueryDto {
   @Min(1)
   @Max(100)
   limit = 20;
+}
+
+export class WorkOrderHistoryQcSummaryDto {
+  @ApiProperty({ format: 'uuid' })
+  qcResultId!: string;
+
+  @ApiProperty({
+    description: '1-based round among the QC results of the attempt',
+  })
+  round!: number;
+
+  @ApiProperty({ example: 'FINAL' })
+  qcType!: string;
+
+  @ApiProperty({ enum: ['PASS', 'FAIL'] })
+  result!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  inspectedAt!: string;
+
+  @ApiPropertyOptional({
+    enum: ['REWORK', 'REMAKE', 'SCRAP'],
+    description: "The Manager's decision on a FAIL; absent while it waits",
+  })
+  disposition?: string;
 }
 
 export class WorkOrderHistoryItemDto {
@@ -1042,6 +1232,52 @@ export class WorkOrderHistoryItemDto {
 
   @ApiProperty()
   stepsCompletedByMe!: number;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-06: Commerce order number; absent when Commerce did not answer',
+  })
+  orderNo?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "J-BE-06: catalog template name of the Work Order's ring version; absent when Commerce did not answer",
+  })
+  templateName?: string;
+
+  @ApiPropertyOptional({ description: 'J-BE-06: catalog material name' })
+  materialName?: string;
+
+  @ApiPropertyOptional({
+    enum: ['NONE', 'FINGERPRINT', 'SOUNDWAVE'],
+    description: "J-BE-06: from the Work Order's Production Package",
+  })
+  personalizationPackage?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "J-BE-03: public CDN URL of the template's primary catalog image. A reference picture of the template only (thumbnailKind CATALOG_REFERENCE), never the customer's final design; absent when Commerce did not answer or the template has no image.",
+  })
+  thumbnailUrl?: string;
+
+  @ApiPropertyOptional({
+    enum: ['CATALOG_REFERENCE'],
+    description: 'J-BE-03: set with thumbnailUrl',
+  })
+  thumbnailKind?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'J-BE-06, CLAIM work only: the approved service code of the claim attempt',
+  })
+  claimServiceCode?: string;
+
+  @ApiPropertyOptional({
+    type: WorkOrderHistoryQcSummaryDto,
+    description:
+      'J-BE-06: the latest QC of this Work Order the jeweler may see (same round numbering as the history detail). Absent when it has not been inspected yet, or was inspected after the jeweler assignment ended.',
+  })
+  qcSummary?: WorkOrderHistoryQcSummaryDto;
 }
 
 export class WorkOrderHistoryListDto {
@@ -1128,6 +1364,14 @@ export class WorkOrderHistoryQcRoundDto {
       'J-BE-02 (assigned detail): Final QC checklist criteria that failed',
   })
   failedCriteria?: string[];
+
+  @ApiPropertyOptional({
+    type: () => ProductionQcEvidenceDto,
+    isArray: true,
+    description:
+      'J-BE-08: photos of this round (rounds inside the jeweler history window only), 300 s presigned URLs; absent when none or storage is unavailable',
+  })
+  evidence?: ProductionQcEvidenceDto[];
 }
 
 export class WorkOrderHistoryLinkDto {

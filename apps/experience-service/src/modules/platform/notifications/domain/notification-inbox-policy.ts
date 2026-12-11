@@ -31,6 +31,7 @@ const INBOX_ONLY_TYPES: ReadonlySet<string> = new Set([
   'ORDER_IN_PRODUCTION',
   'WORK_ORDER_ASSIGNED',
   'QC_REWORK_REQUIRED',
+  'PRODUCTION_INCIDENT_RESOLVED',
 ]);
 
 /** False for inbox-only types: EnqueueNotification creates no EMAIL delivery for them. */
