@@ -34,7 +34,6 @@ import type {
 import { issueAllNoneFinalQuoteInTransaction } from './prisma-ordering-quotes.delegate';
 import {
   assertOrderCancellable,
-  assertValidOrderStatusTransition,
   resolvePaymentCredit,
 } from '../application/ordering-state';
 import { POLISHING_3Y_POLICY } from '../domain/final-quote-maintenance-plan';
@@ -739,49 +738,6 @@ export class PrismaOrderingOrdersDelegate {
       include: ORDER_WITH_RELATIONS_INCLUDE,
     });
     return row ? toOrderDetailRecord(row) : undefined;
-  }
-
-  async updateOrderStatus(params: {
-    orderId: string;
-    targetStatus: string;
-    reason?: string;
-  }): Promise<{
-    id: string;
-    orderNo: string;
-    status: string;
-    updatedAt: Date;
-  }> {
-    const data: Prisma.ordersUpdateInput = {
-      status: params.targetStatus,
-      updated_at: new Date(),
-    };
-    if (params.targetStatus === 'CANCELLED') {
-      data.cancelled_at = new Date();
-      data.cancellation_reason = params.reason || 'Admin cancelled';
-    }
-
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const current = await this.lockOrder(tx, params.orderId);
-      assertValidOrderStatusTransition(current.status, params.targetStatus);
-      if (params.targetStatus === 'CANCELLED') {
-        assertOrderCancellable(current.status);
-        await this.assertNoCancellationPayments(tx, params.orderId);
-        await this.releaseOrderAllocations(tx, params.orderId);
-      }
-      const order = await tx.orders.update({
-        where: { id: params.orderId },
-        data,
-      });
-      await customerNotificationOutbox(tx).notify(orderCancelledNotice(order));
-      return order;
-    });
-
-    return {
-      id: updated.id,
-      orderNo: updated.order_no,
-      status: updated.status,
-      updatedAt: updated.updated_at,
-    };
   }
 
   async qualifiesForMemoryContents(

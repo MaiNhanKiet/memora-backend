@@ -106,19 +106,6 @@ export class PrismaOrderingRepository implements OrderingRepository {
     return this.orders.findAdminOrderById(orderId);
   }
 
-  updateOrderStatus(params: {
-    orderId: string;
-    targetStatus: string;
-    reason?: string;
-  }): Promise<{
-    id: string;
-    orderNo: string;
-    status: string;
-    updatedAt: Date;
-  }> {
-    return this.orders.updateOrderStatus(params);
-  }
-
   listRingItemVersions(
     orderId: string,
     ringItemId: string,

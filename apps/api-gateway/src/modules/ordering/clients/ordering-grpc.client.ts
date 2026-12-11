@@ -90,8 +90,6 @@ import type {
   RingItemVersionStatusResponse,
   UpdateCurrentRingItemVersionResponse,
   UpdateFinalQuoteRequest,
-  UpdateOrderStatusRequest,
-  UpdateOrderStatusResponse,
 } from '@app/contracts';
 import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
 
@@ -183,14 +181,6 @@ export class OrderingGrpcClient
   ): Promise<GetAdminOrderDetailsResponse> {
     return this.unary((metadata) =>
       this.orderingService.getAdminOrderDetails(request, metadata),
-    );
-  }
-
-  updateOrderStatus(
-    request: UpdateOrderStatusRequest,
-  ): Promise<UpdateOrderStatusResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.updateOrderStatus(request, metadata),
     );
   }
 

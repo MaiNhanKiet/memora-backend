@@ -321,24 +321,6 @@ describe('outbox rows are written in the transition transaction', () => {
     expect(refused.db.rows()).toEqual([]);
   });
 
-  it('ORDER_CANCELLED only when the admin status change is a cancel', async () => {
-    const cancel = ordersDatabase('PENDING_FINAL_QUOTE');
-    await cancel.delegate.updateOrderStatus({
-      orderId: ORDER_ID,
-      targetStatus: 'CANCELLED',
-    });
-    expect(cancel.db.rows().map((row) => row.event_id)).toEqual([
-      `ORDER_CANCELLED:${ORDER_ID}`,
-    ]);
-
-    const other = ordersDatabase('MANUFACTURING');
-    await other.delegate.updateOrderStatus({
-      orderId: ORDER_ID,
-      targetStatus: 'READY_FOR_DELIVERY',
-    });
-    expect(other.db.rows()).toEqual([]);
-  });
-
   function paymentDatabase(updatedCount: () => number) {
     const payment = {
       id: 'pay-1',
