@@ -548,6 +548,8 @@ message ProductionCorrectiveContext {
   optional string source_incident_id = 11;
   optional string source_incident_reason = 12;
   optional string source_incident_occurred_at = 13;
+  // J-BE-08, source_type QC only: photos of the source QC round.
+  repeated ProductionQcEvidence evidence = 14;
 }
 
 // J-05a: the QC round the Work Order completion submitted. Present once the Work Order is COMPLETED.
@@ -568,6 +570,17 @@ message ProductionQcRound {
   optional string notes = 9;
   // J-BE-02 (detail only): checklist criteria that failed.
   repeated string failed_criteria = 10;
+  // J-BE-08 (detail only): QC photos, 300 s presigned.
+  repeated ProductionQcEvidence evidence = 11;
+}
+
+// J-BE-08: one stored QC photo readable through a presigned GET URL until expires_at.
+message ProductionQcEvidence {
+  string evidence_id = 1;
+  string content_type = 2;
+  int32 size_bytes = 3;
+  string url = 4;
+  string expires_at = 5;
 }
 
 // J-02: the Production Package of the Work Order.
@@ -738,6 +751,8 @@ message WorkOrderHistoryQcRound {
   // J-BE-02: the reviewer's notes and the failed checklist criteria.
   optional string notes = 7;
   repeated string failed_criteria = 8;
+  // J-BE-08: photos of this round (rounds inside the jeweler's history window only).
+  repeated ProductionQcEvidence evidence = 9;
 }
 
 message WorkOrderHistoryLink {

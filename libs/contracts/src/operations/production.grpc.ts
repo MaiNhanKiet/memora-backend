@@ -380,6 +380,8 @@ export interface ProductionCorrectiveContext {
   evidenceNote?: string;
   /** REWORK only: the step to redo. */
   reworkStepName?: string;
+  /** J-BE-08, sourceType QC only: photos of the source QC round. */
+  evidence?: ProductionQcEvidence[];
 }
 
 /** J-05a: the QC round the Work Order completion submitted; present once it is COMPLETED. */
@@ -398,6 +400,18 @@ export interface ProductionQcRound {
   notes?: string;
   /** J-BE-02 (detail only): checklist criteria that failed. */
   failedCriteria?: string[];
+  /** J-BE-08 (detail only): the QC photos, 300 s presigned; absent when none or unavailable. */
+  evidence?: ProductionQcEvidence[];
+}
+
+/** J-BE-08: one QC photo the Manager stored, readable through a short-lived URL. */
+export interface ProductionQcEvidence {
+  evidenceId: string;
+  contentType: string;
+  sizeBytes: number;
+  /** Presigned GET URL, valid until expiresAt (300 s); read the Work Order again for a new one. */
+  url: string;
+  expiresAt: string;
 }
 
 export const ORIGINAL_PACKAGE_SOURCES = [
@@ -565,6 +579,8 @@ export interface WorkOrderHistoryQcRound {
   /** J-BE-02: the reviewer's notes and the failed checklist criteria. */
   notes?: string;
   failedCriteria?: string[];
+  /** J-BE-08: photos of this round, only for rounds inside the jeweler's history window. */
+  evidence?: ProductionQcEvidence[];
 }
 
 export interface WorkOrderHistoryLink {

@@ -25,6 +25,7 @@ import type {
   ProductionMaterialAllocation,
   VerifiedActor,
 } from '@app/contracts';
+import { qcEvidenceViews } from './qc-evidence-views';
 import {
   ENGRAVING_ASSET_PORT,
   type EngravingAssetPort,
@@ -576,10 +577,12 @@ export class WorkOrderPlanningUseCases {
   ): Promise<ProductionWorkOrder> {
     if (!isUUID(workOrderId))
       throw new BadRequestException('Invalid Work Order id');
-    const { claimType, claimQcSizes, ...work } = await this.workOrders.get(
-      workOrderId,
-      jewelerId,
-    );
+    const { claimType, claimQcSizes, qcEvidence, ...work } =
+      await this.workOrders.get(workOrderId, jewelerId);
+    const [roundEvidence, sourceEvidence] = await Promise.all([
+      qcEvidenceViews(this.storage, qcEvidence?.round),
+      qcEvidenceViews(this.storage, qcEvidence?.source),
+    ]);
     const contexts = await this.productionContexts([work.orderId]);
     const claimContext =
       work.claimId && claimType
@@ -594,6 +597,18 @@ export class WorkOrderPlanningUseCases {
         ...orderLabels(contexts)(work),
         orderStatus: contexts.get(work.orderId)?.status ?? ORDER_STATUS_UNKNOWN,
         ...(claimContext && { claimContext }),
+        // J-BE-08: QC photos of the round and of the corrective source, 300 s URLs.
+        ...(work.qcRound &&
+          roundEvidence && {
+            qcRound: { ...work.qcRound, evidence: roundEvidence },
+          }),
+        ...(work.correctiveContext &&
+          sourceEvidence && {
+            correctiveContext: {
+              ...work.correctiveContext,
+              evidence: sourceEvidence,
+            },
+          }),
       },
       this.engraving,
     );

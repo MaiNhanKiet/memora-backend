@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { failedCriteriaOf } from '../application/jeweler-work-state';
+import { readStoredQcEvidence } from '../../final-qc/application/final-qc-evidence.use-case';
 import { isUUID } from 'class-validator';
 import type {
   ProductionIncident,
@@ -398,6 +399,10 @@ export class PrismaJewelerWorkReadsRepository implements JewelerWorkReadsReposit
               ...(qc.notes && { notes: qc.notes }),
               ...(failedCriteriaOf(qc.checklist_json).length && {
                 failedCriteria: failedCriteriaOf(qc.checklist_json),
+              }),
+              // J-BE-08: photos of a round the jeweler may see (inside the window above).
+              ...(readStoredQcEvidence(qc.checklist_json).length && {
+                storedEvidence: readStoredQcEvidence(qc.checklist_json),
               }),
             },
           ]

@@ -35,6 +35,7 @@ import { PRODUCTION_INCIDENT_TYPES } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { queueProductionNotice } from '../../../fulfillment/shared/production-notices/production-notice-events';
+import { readStoredQcEvidence } from '../../final-qc/application/final-qc-evidence.use-case';
 import {
   markContinuable,
   qcRoundOf,
@@ -1681,23 +1682,48 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         })
       : [];
     const detail = this.detail(work, false);
+    const summary = this.workSummary(
+      work,
+      detail,
+      work.production_exceptions.flatMap((row) =>
+        row.status === 'PENDING' && row.work_order_step_id
+          ? [row.work_order_step_id]
+          : [],
+      ),
+      qcResults,
+      true,
+    );
+    // J-BE-08: stored photos of the judged round and of the corrective source QC.
+    const judged = summary.qcRound?.qcResultId
+      ? qcResults.find((row) => row.id === summary.qcRound?.qcResultId)
+      : undefined;
+    const source =
+      correctiveContext?.sourceType === 'QC' &&
+      correctiveContext.sourceQcResultId
+        ? await this.prisma.qc_results.findUnique({
+            where: { id: correctiveContext.sourceQcResultId },
+            select: { checklist_json: true },
+          })
+        : null;
+    const roundEvidence = judged
+      ? readStoredQcEvidence(judged.checklist_json)
+      : [];
+    const sourceEvidence = source
+      ? readStoredQcEvidence(source.checklist_json)
+      : [];
     return {
       ...detail,
       steps: detail.steps?.map((step) =>
         this.assignedStepReadback(work, step, jewelerId, laserRuns),
       ),
       ...this.assignedFacts(work, assignment, services),
-      ...this.workSummary(
-        work,
-        detail,
-        work.production_exceptions.flatMap((row) =>
-          row.status === 'PENDING' && row.work_order_step_id
-            ? [row.work_order_step_id]
-            : [],
-        ),
-        qcResults,
-        true,
-      ),
+      ...summary,
+      ...((roundEvidence.length || sourceEvidence.length) && {
+        qcEvidence: {
+          ...(roundEvidence.length && { round: roundEvidence }),
+          ...(sourceEvidence.length && { source: sourceEvidence }),
+        },
+      }),
       ...(correctiveContext && { correctiveContext }),
       // J-02: sales, REWORK and REMAKE use the order's locked package; a claim Work Order was
       // planned on the package of the ring's latest completed attempt.

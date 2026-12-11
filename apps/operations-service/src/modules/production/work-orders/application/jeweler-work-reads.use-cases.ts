@@ -13,6 +13,11 @@ import {
   type OrderMilestones,
 } from '../../../shared/order-milestones/order-milestones.port';
 import {
+  OBJECT_STORAGE_PORT,
+  type ObjectStoragePort,
+} from '../../../shared/object-storage/object-storage.port';
+import { qcEvidenceViews } from './qc-evidence-views';
+import {
   JEWELER_WORK_READS,
   WORK_ORDER_HISTORY_DAYS,
   type HistoryItemRecord,
@@ -39,6 +44,7 @@ export class JewelerWorkReadsUseCases {
     @Inject(PRODUCTION_MATERIALS)
     private readonly materials: ProductionMaterials,
     @Inject(ORDER_MILESTONES) private readonly orders: OrderMilestones,
+    @Inject(OBJECT_STORAGE_PORT) private readonly storage: ObjectStoragePort,
   ) {}
 
   /**
@@ -108,7 +114,14 @@ export class JewelerWorkReadsUseCases {
       historySince(now),
     );
     const [workOrder] = await this.labelled([detail.workOrder]);
-    return { ...detail, workOrder };
+    // J-BE-08: presigned photos of each visible round; internal keys never leave the service.
+    const qcRounds = await Promise.all(
+      detail.qcRounds.map(async ({ storedEvidence, ...round }) => {
+        const evidence = await qcEvidenceViews(this.storage, storedEvidence);
+        return evidence ? { ...round, evidence } : round;
+      }),
+    );
+    return { ...detail, workOrder, qcRounds };
   }
 
   /** J-BE-06: order number and catalog names of the package's ring version; internal id dropped. */

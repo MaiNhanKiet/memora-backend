@@ -561,6 +561,27 @@ export class ProductionWorkProgressDto {
   total!: number;
 }
 
+/** J-BE-08: one stored QC photo, readable until expiresAt. */
+export class ProductionQcEvidenceDto {
+  @ApiProperty({ format: 'uuid' })
+  evidenceId!: string;
+
+  @ApiProperty({ enum: ['image/jpeg', 'image/png', 'image/webp'] })
+  contentType!: string;
+
+  @ApiProperty()
+  sizeBytes!: number;
+
+  @ApiProperty({
+    description:
+      'Presigned GET URL (300 s). Read the Work Order again for a fresh one; never cached.',
+  })
+  url!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+}
+
 export class ProductionQcRoundDto {
   @ApiProperty({ format: 'uuid' })
   attemptId!: string;
@@ -609,6 +630,14 @@ export class ProductionQcRoundDto {
       'J-BE-02 (assigned detail): Final QC checklist criteria that failed',
   })
   failedCriteria?: string[];
+
+  @ApiPropertyOptional({
+    type: () => ProductionQcEvidenceDto,
+    isArray: true,
+    description:
+      'J-BE-08 (assigned detail): photos of this QC round, 300 s presigned URLs; absent when none or storage is unavailable',
+  })
+  evidence?: ProductionQcEvidenceDto[];
 }
 
 export class ProductionCorrectiveContextDto {
@@ -683,6 +712,14 @@ export class ProductionCorrectiveContextDto {
 
   @ApiPropertyOptional({ description: 'REWORK only: the step to redo' })
   reworkStepName?: string;
+
+  @ApiPropertyOptional({
+    type: () => ProductionQcEvidenceDto,
+    isArray: true,
+    description:
+      'J-BE-08, sourceType QC only: photos of the source QC round, 300 s presigned URLs; absent when none or storage is unavailable',
+  })
+  evidence?: ProductionQcEvidenceDto[];
 }
 
 export class ProductionOriginalPackageDto {
@@ -1327,6 +1364,14 @@ export class WorkOrderHistoryQcRoundDto {
       'J-BE-02 (assigned detail): Final QC checklist criteria that failed',
   })
   failedCriteria?: string[];
+
+  @ApiPropertyOptional({
+    type: () => ProductionQcEvidenceDto,
+    isArray: true,
+    description:
+      'J-BE-08: photos of this round (rounds inside the jeweler history window only), 300 s presigned URLs; absent when none or storage is unavailable',
+  })
+  evidence?: ProductionQcEvidenceDto[];
 }
 
 export class WorkOrderHistoryLinkDto {

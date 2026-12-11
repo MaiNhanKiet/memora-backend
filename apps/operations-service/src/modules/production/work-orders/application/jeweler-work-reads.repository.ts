@@ -3,7 +3,9 @@ import type {
   ProductionIncident,
   WorkOrderHistoryDetail,
   WorkOrderHistoryItem,
+  WorkOrderHistoryQcRound,
 } from '@app/contracts';
+import type { StoredQcEvidence } from '../../final-qc/application/final-qc-evidence.use-case';
 import type { PlannedMaterial } from './jeweler-work-readback';
 
 export const JEWELER_WORK_READS = Symbol('JEWELER_WORK_READS');
@@ -30,8 +32,15 @@ export type HistoryItemRecord = WorkOrderHistoryItem & {
 export type ListHistoryRecord = Omit<ListWorkOrderHistoryResponse, 'items'> & {
   items: HistoryItemRecord[];
 };
-export type HistoryDetailRecord = Omit<WorkOrderHistoryDetail, 'workOrder'> & {
+export type HistoryDetailRecord = Omit<
+  WorkOrderHistoryDetail,
+  'workOrder' | 'qcRounds'
+> & {
   workOrder: HistoryItemRecord;
+  /** J-BE-08: `storedEvidence` is internal; the use case turns it into presigned `evidence`. */
+  qcRounds: (WorkOrderHistoryQcRound & {
+    readonly storedEvidence?: readonly StoredQcEvidence[];
+  })[];
 };
 
 /** Plan C read models of the jeweler app. Every read is scoped to the jeweler's own assignments. */
