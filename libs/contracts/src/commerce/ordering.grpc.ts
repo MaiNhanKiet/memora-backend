@@ -47,6 +47,8 @@ export interface ProductionOrderRing {
   /** Display names for staff screens (dispatch manifest); not used for production rules. */
   templateName?: string;
   materialName?: string;
+  /** J-BE-03: public CDN URL of the template's primary catalog image (reference only). */
+  templateImageUrl?: string;
 }
 
 export interface ProductionOrderGemstone {

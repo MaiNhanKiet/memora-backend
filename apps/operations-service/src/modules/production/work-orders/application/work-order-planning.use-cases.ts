@@ -696,6 +696,11 @@ export function orderLabels(
       ...(context?.orderNumber && { orderNo: context.orderNumber }),
       ...(ring?.templateName && { templateName: ring.templateName }),
       ...(ring?.materialName && { materialName: ring.materialName }),
+      // J-BE-03: a catalog reference picture of the template, never the final design.
+      ...(ring?.templateImageUrl && {
+        thumbnailUrl: ring.templateImageUrl,
+        thumbnailKind: 'CATALOG_REFERENCE' as const,
+      }),
     };
   };
 }

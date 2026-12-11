@@ -519,6 +519,10 @@ message ProductionWorkOrder {
   optional string end_reason = 41;
   // J-BE-02 (assigned detail of a REWORK or REMAKE Work Order): why it exists.
   optional ProductionCorrectiveContext corrective_context = 42;
+  // J-BE-03 (assigned list and detail): the template's primary catalog image, a reference
+  // picture only (thumbnail_kind CATALOG_REFERENCE); absent when Commerce did not answer.
+  optional string thumbnail_url = 43;
+  optional string thumbnail_kind = 44;
 }
 
 // J-BE-02: the failed QC and the Manager's instruction behind a REWORK or REMAKE Work Order.
@@ -684,6 +688,9 @@ message WorkOrderHistoryItem {
   // Latest QC of this Work Order the jeweler may see; absent when not inspected yet or inspected
   // after the jeweler's assignment ended.
   optional WorkOrderHistoryQcSummary qc_summary = 21;
+  // J-BE-03: same catalog reference picture as the assigned Work Order.
+  optional string thumbnail_url = 22;
+  optional string thumbnail_kind = 23;
 }
 
 // J-BE-06: same round numbering as WorkOrderHistoryDetail.qc_rounds.

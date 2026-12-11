@@ -289,6 +289,12 @@ export interface ProductionWorkOrder {
   materialName?: string;
   /** NONE | FINGERPRINT | SOUNDWAVE from the locked Production Package snapshot. */
   personalizationPackage?: string;
+  /**
+   * J-BE-03: the template's primary catalog image (public CDN URL). thumbnailKind is always
+   * CATALOG_REFERENCE: a reference picture, not the customer's final design.
+   */
+  thumbnailUrl?: string;
+  thumbnailKind?: 'CATALOG_REFERENCE';
   workType?: ProductionWorkType;
   claimServiceCode?: string;
   currentStep?: ProductionWorkStep;
@@ -498,6 +504,12 @@ export interface WorkOrderHistoryItem {
   orderNo?: string;
   templateName?: string;
   materialName?: string;
+  /**
+   * J-BE-03: the template's primary catalog image (public CDN URL). thumbnailKind is always
+   * CATALOG_REFERENCE: a reference picture, not the customer's final design.
+   */
+  thumbnailUrl?: string;
+  thumbnailKind?: 'CATALOG_REFERENCE';
   /** J-BE-06: NONE | FINGERPRINT | SOUNDWAVE from the Work Order's Production Package. */
   personalizationPackage?: string;
   /** J-BE-06, CLAIM work only: the approved service code of the claim attempt. */

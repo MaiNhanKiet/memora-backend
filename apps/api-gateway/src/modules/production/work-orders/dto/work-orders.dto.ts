@@ -831,6 +831,18 @@ export class ProductionWorkOrderDto {
   personalizationPackage?: string;
 
   @ApiPropertyOptional({
+    description:
+      "J-BE-03: public CDN URL of the template's primary catalog image. A reference picture of the template only (thumbnailKind CATALOG_REFERENCE), never the customer's final design; absent when Commerce did not answer or the template has no image.",
+  })
+  thumbnailUrl?: string;
+
+  @ApiPropertyOptional({
+    enum: ['CATALOG_REFERENCE'],
+    description: 'J-BE-03: set with thumbnailUrl',
+  })
+  thumbnailKind?: string;
+
+  @ApiPropertyOptional({
     type: ProductionStepDto,
     description:
       'First step (by sequence) that is not COMPLETED; absent when every step is done',
@@ -1179,6 +1191,18 @@ export class WorkOrderHistoryItemDto {
     description: "J-BE-06: from the Work Order's Production Package",
   })
   personalizationPackage?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "J-BE-03: public CDN URL of the template's primary catalog image. A reference picture of the template only (thumbnailKind CATALOG_REFERENCE), never the customer's final design; absent when Commerce did not answer or the template has no image.",
+  })
+  thumbnailUrl?: string;
+
+  @ApiPropertyOptional({
+    enum: ['CATALOG_REFERENCE'],
+    description: 'J-BE-03: set with thumbnailUrl',
+  })
+  thumbnailKind?: string;
 
   @ApiPropertyOptional({
     description:

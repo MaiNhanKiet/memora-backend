@@ -379,6 +379,8 @@ describe('JewelerWorkReadsUseCases', () => {
           ringItemVersionId: version,
           templateName: 'Memora Bar Ring',
           materialName: 'Yellow Gold 18K',
+          templateImageUrl:
+            'https://cdn.memora.style/templates/t/gallery/a.png',
         },
       ],
     });
@@ -388,6 +390,9 @@ describe('JewelerWorkReadsUseCases', () => {
       orderNo: 'ORD-1',
       templateName: 'Memora Bar Ring',
       materialName: 'Yellow Gold 18K',
+      // J-BE-03: catalog reference picture of the template.
+      thumbnailUrl: 'https://cdn.memora.style/templates/t/gallery/a.png',
+      thumbnailKind: 'CATALOG_REFERENCE',
       personalizationPackage: 'SOUNDWAVE',
       qcSummary: { round: 1, result: 'PASS' },
     });
