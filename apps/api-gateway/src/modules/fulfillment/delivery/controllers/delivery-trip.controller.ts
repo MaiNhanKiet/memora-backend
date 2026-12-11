@@ -53,12 +53,13 @@ export class DeliveryTripController {
     @CurrentUser() user: AuthenticatedPrincipal,
     @Query() query: ListDeliveryTripsQueryDto,
   ) {
-    const { trips = [] } = await this.client.listTrips({
+    const { trips = [], store } = await this.client.listTrips({
       actor: toVerifiedActor(user),
       from: query.from,
       to: query.to,
+      ...(query.map ? { includeMap: true } : {}),
     });
-    return { trips };
+    return { trips, ...(store ? { store } : {}) };
   }
 
   @Post()

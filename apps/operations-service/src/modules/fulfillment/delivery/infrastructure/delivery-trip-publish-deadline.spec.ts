@@ -404,3 +404,67 @@ describe('reassign the courier of a trip', () => {
     ).rejects.toThrow('already left the Store');
   });
 });
+
+// Manager planning map (2026-12-11): ListDeliveryTrips with includeMap.
+describe('Manager trip list with the planning map', () => {
+  const STORE = { name: 'MEMORA', latitude: 10.77, longitude: 106.7 };
+  const POINT = { latitude: 10.78, longitude: 106.71 };
+  function setupList() {
+    const trips = {
+      list: jest.fn().mockResolvedValue([
+        {
+          tripId: TRIP,
+          date: '2026-12-20',
+          status: 'PUBLISHED',
+          revision: 2,
+          stops: [{ deliveryId: DELIVERY, sequence: 1 }],
+        },
+      ]),
+      findDeliveryPoints: jest
+        .fn()
+        .mockResolvedValue(new Map([[DELIVERY, POINT]])),
+    };
+    const routes = {
+      store: jest.fn().mockReturnValue(STORE),
+      route: jest.fn().mockResolvedValue({ coordinates: [[106.7, 10.77]] }),
+    };
+    const useCases = new DeliveryTripUseCases(
+      trips as unknown as DeliveryTripRepository,
+      { requireEligible: jest.fn() },
+      {} as never,
+      routes as never,
+      {} as never,
+      {} as never,
+    );
+    return { useCases, trips, routes };
+  }
+  const request = (to: string, includeMap?: boolean) => ({
+    actor: { userId: MANAGER },
+    from: '2026-12-15',
+    to,
+    ...(includeMap === undefined ? {} : { includeMap }),
+  });
+
+  it('adds stop locations, the route and the Store only when asked', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-11T03:00:00.000Z') });
+    const { useCases, routes } = setupList();
+    const plain = await useCases.list(request('2026-12-21'));
+    expect(plain).not.toHaveProperty('store');
+    expect(routes.route).not.toHaveBeenCalled();
+    const mapped = await useCases.list(request('2026-12-21', true));
+    expect(mapped.store).toEqual(STORE);
+    expect(mapped.trips?.[0]).toMatchObject({
+      stops: [{ deliveryId: DELIVERY, location: POINT }],
+      routeGeometry: { complete: true, missingStopCount: 0 },
+    });
+    jest.useRealTimers();
+  });
+
+  it('refuses the map for more than 7 days', async () => {
+    const { useCases, trips } = setupList();
+    await expect(useCases.list(request('2026-12-22', true))).rejects.toThrow(
+      'Invalid delivery trip date range',
+    );
+    expect(trips.list).not.toHaveBeenCalled();
+  });
+});
