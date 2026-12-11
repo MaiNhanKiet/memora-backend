@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { failedCriteriaOf } from '../application/jeweler-work-state';
 import { isUUID } from 'class-validator';
 import type {
   ListWorkOrderHistoryResponse,
@@ -291,6 +292,8 @@ export class PrismaJewelerWorkReadsRepository implements JewelerWorkReadsReposit
           result: true,
           disposition: true,
           inspected_at: true,
+          notes: true,
+          checklist_json: true,
         },
       }),
       this.prisma.production_exceptions.findMany({
@@ -309,6 +312,11 @@ export class PrismaJewelerWorkReadsRepository implements JewelerWorkReadsReposit
               result: qc.result,
               ...(qc.disposition && { disposition: qc.disposition }),
               inspectedAt: qc.inspected_at.toISOString(),
+              // J-BE-02: what failed, from the round this jeweler may already see.
+              ...(qc.notes && { notes: qc.notes }),
+              ...(failedCriteriaOf(qc.checklist_json).length && {
+                failedCriteria: failedCriteriaOf(qc.checklist_json),
+              }),
             },
           ]
         : [],

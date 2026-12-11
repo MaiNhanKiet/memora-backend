@@ -465,9 +465,9 @@ message OwnDeliveryDashboard {
 
 // D-GAP-01: ALLOWED | BLOCKED with the reasons (a hint; every write checks again).
 message ShipperEligibility {
+  // ALLOWED | BLOCKED | UNKNOWN (DEL-BE-01: Commerce could not be read)
   string state = 1;
-  // NOT_RELEASED | DELIVERY_NOT_READY | ALREADY_RECEIVED | NOT_TRIP_DATE | EMPTY_MANIFEST |
-  // PACKAGES_NOT_RECEIVED | DISPATCH_EXCEPTION_OPEN | HANDOVER_RECOVERY_OPEN
+  // One of SHIPPER_ELIGIBILITY_REASONS in libs/contracts.
   repeated string reasons = 2;
 }
 
@@ -489,6 +489,10 @@ message TripRouteGeometry {
   string polyline = 1;
   double distance_meters = 2;
   double duration_seconds = 3;
+  // DEL-BE-06: false when some current stop has no pinned point (the route skips it).
+  bool complete = 4;
+  // DEL-BE-06: current stops the route does not pass through.
+  int32 missing_stop_count = 5;
 }
 
 message ListOwnDeliveryHistoryRequest {
@@ -517,6 +521,10 @@ message OwnDeliveryHistoryStop {
   OwnDeliveryArea area = 11;
   // D-GAP-02: business order number from Commerce.
   optional string order_no = 12;
+  // DEL-BE-03: absent for a removed stop.
+  optional string handed_over_at = 13;
+  optional string handover_record_id = 14;
+  optional string failed_at = 15;
 }
 
 message OwnDeliveryHistoryTrip {
@@ -570,6 +578,8 @@ message DeliveryTripSummary {
   optional TripRouteGeometry route_geometry = 16;
   // D-GAP-01, dashboard only, PUBLISHED trips.
   optional ShipperEligibility start_trip_eligibility = 17;
+  // DEL-BE-04, shipper dashboard only: trip date at ROUTE_DEPARTURE_TIME (Vietnam time).
+  optional string planned_departure_at = 18;
 }
 
 // Counts over the trip's current (not removed) stops, the set CloseDeliveryTrip checks:
@@ -594,6 +604,14 @@ message DeliveryTripIncident {
   optional string recovery_id = 8;
   repeated string production_exception_ids = 9;
   repeated string ring_item_ids = 10;
+  // DEL-BE-02: OPEN | RETURN_DECIDED | RETURNED | CLEARED
+  optional string status = 11;
+  // DEL-BE-02: WAIT_FOR_OPERATIONS | RETURN_TO_STORE; absent when nothing is asked.
+  optional string next_action = 12;
+  optional string decided_at = 13;
+  optional string resolved_at = 14;
+  repeated string affected_delivery_ids = 15;
+  repeated string pending_return_delivery_ids = 16;
 }
 
 message DeliveryTripPreview {
@@ -793,6 +811,10 @@ message OwnDeliveryStop {
   optional ShipperEligibility pickup_eligibility = 13;
   // D-GAP-02: business order number from Commerce.
   optional string order_no = 14;
+  // DEL-BE-01, detail only: may the shipper scan the recipient QR now (VERIFY_RECIPIENT).
+  optional ShipperEligibility verify_eligibility = 15;
+  // DEL-BE-01, detail only: may the shipper complete the handover now (COMPLETE_DELIVERY).
+  optional ShipperEligibility complete_eligibility = 16;
 }
 
 message OwnDeliveryArea {
@@ -911,6 +933,17 @@ message OwnDeliveryDetail {
   optional string fulfillment_mode_change_status = 14;
   // SHIP-MAP: the Store; absent when not configured.
   optional ShipperStore store = 15;
+  // DEL-BE-03: milestones of this attempt on its current trip, oldest first.
+  repeated OwnDeliveryTimelineEvent timeline = 16;
+}
+
+message OwnDeliveryTimelineEvent {
+  // STORE_RELEASE | STAFF_RECEIVE | DISPATCH_EXCEPTION | TRIP_STARTED | QR_VERIFIED |
+  // HANDED_OVER | DELIVERY_FAILED | OPERATIONAL_RETURN | STORE_RETURN_RECEIVE | TRIP_CLOSED
+  string type = 1;
+  string at = 2;
+  // STORE | SHIPPER | MANAGER; a role only, never a person.
+  optional string actor_role = 3;
 }
 
 message OwnDeliveryPreviousAttempt {

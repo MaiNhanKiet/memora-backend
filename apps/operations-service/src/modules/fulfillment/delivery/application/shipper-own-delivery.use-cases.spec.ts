@@ -64,7 +64,9 @@ function setup(orders: Partial<OrderMilestones>) {
     orders as OrderMilestones,
     routes as unknown as DeliveryFeasibility,
     {} as DeliveryUseCases,
-    {} as SystemConfigurationReader,
+    {
+      get: jest.fn().mockResolvedValue({ ROUTE_DEPARTURE_TIME: '08:00' }),
+    } as unknown as SystemConfigurationReader,
   );
   return { useCases, trips, routes };
 }
@@ -202,8 +204,18 @@ describe('SHIP-MAP store, pinned points and route', () => {
     expect(dashboard.store).toEqual(STORE);
     const [open, closed] = dashboard.trips ?? [];
     expect(open.stops?.[0].location).toEqual(PIN);
-    expect(open.routeGeometry).toMatchObject({ polyline: 'abc' });
-    expect(routes.route).toHaveBeenCalledWith('trip-PUBLISHED:3', [PIN]);
+    expect(open.routeGeometry).toMatchObject({
+      polyline: 'abc',
+      complete: true,
+      missingStopCount: 0,
+    });
+    // DEL-BE-06: the cache key carries the points, so a moved pin gets a new route.
+    expect(routes.route).toHaveBeenCalledWith(
+      `trip-PUBLISHED:3:${PIN.latitude},${PIN.longitude}`,
+      [PIN],
+    );
+    // DEL-BE-04: the configured departure time on the trip date, Vietnam time.
+    expect(open.plannedDepartureAt).toBe('2026-12-11T01:00:00.000Z');
     // D3: a CLOSED trip shows no customer point and no route.
     expect(closed.stops?.[0].location).toBeUndefined();
     expect(closed.routeGeometry).toBeUndefined();
@@ -351,5 +363,115 @@ describe('D-GAP-02 business order numbers', () => {
     );
     expect(detail.delivery.orderNo).toBe('ORD-9');
     expect(orders.getOrderNumbers).not.toHaveBeenCalled();
+  });
+});
+
+describe('DEL-BE-06 partial routes', () => {
+  it('marks the route incomplete when a stop has no point', async () => {
+    const { useCases, trips } = setup({});
+    trips.getShipperDashboard.mockResolvedValue({
+      asOf: '2026-12-11T00:00:00.000Z',
+      trips: [
+        {
+          tripId: 'trip-1',
+          date: '2026-12-11',
+          status: 'IN_PROGRESS',
+          revision: 1,
+          stops: [
+            { deliveryId: DELIVERY, sequence: 1 },
+            { deliveryId: 'no-pin', sequence: 2 },
+          ],
+        },
+      ],
+    });
+    const dashboard = await useCases.getOwnDashboard(
+      { actor: ACTOR, from: '2026-12-11', to: '2026-12-17' },
+      SHIPPER,
+    );
+    expect(dashboard.trips?.[0].routeGeometry).toMatchObject({
+      complete: false,
+      missingStopCount: 1,
+    });
+  });
+});
+
+describe('DEL-BE-01 handover eligibility on the detail', () => {
+  const ready = {
+    orderNumber: 'ORD-1',
+    status: 'READY_FOR_HANDOVER',
+    fulfillmentMode: 'DELIVERY',
+    finalConfirmationId: 'fc-1',
+    finalPaymentSatisfied: true,
+    invoiceIssued: true,
+    items: [{ ringItemId: 'ring-a' }],
+  };
+  const checks = { verify: [], complete: ['QR_VERIFICATION_REQUIRED'] };
+
+  it('adds the order checks to the Operations reasons', async () => {
+    const { useCases, trips } = setup({
+      getProductionContext: jest.fn().mockResolvedValue({ items: [] }),
+      getContext: jest.fn().mockResolvedValue(ready),
+    });
+    trips.getShipperDelivery.mockResolvedValue({
+      ...record,
+      handoverChecks: checks,
+    });
+    const detail = await useCases.getOwnDelivery(
+      { actor: ACTOR, deliveryId: DELIVERY },
+      SHIPPER,
+    );
+    expect(detail.delivery.verifyEligibility).toEqual({
+      state: 'ALLOWED',
+      reasons: [],
+    });
+    expect(detail.delivery.completeEligibility).toEqual({
+      state: 'BLOCKED',
+      reasons: ['QR_VERIFICATION_REQUIRED'],
+    });
+    expect(detail).not.toHaveProperty('handoverChecks');
+  });
+
+  it('is UNKNOWN, never ALLOWED, when Commerce cannot be read', async () => {
+    const down = () => Promise.reject(new ServiceUnavailableException());
+    const { useCases, trips } = setup({
+      getProductionContext: jest.fn(down),
+      getContext: jest.fn(down),
+    });
+    trips.getShipperDelivery.mockResolvedValue({
+      ...record,
+      handoverChecks: checks,
+    });
+    const detail = await useCases.getOwnDelivery(
+      { actor: ACTOR, deliveryId: DELIVERY },
+      SHIPPER,
+    );
+    expect(detail.delivery.verifyEligibility).toEqual({
+      state: 'UNKNOWN',
+      reasons: ['ORDER_STATUS_UNKNOWN'],
+    });
+    expect(detail.delivery.completeEligibility).toEqual({
+      state: 'BLOCKED',
+      reasons: ['QR_VERIFICATION_REQUIRED', 'ORDER_STATUS_UNKNOWN'],
+    });
+  });
+
+  it('blocks an order that is not paid and invoiced', async () => {
+    const { useCases, trips } = setup({
+      getProductionContext: jest.fn().mockResolvedValue({ items: [] }),
+      getContext: jest
+        .fn()
+        .mockResolvedValue({ ...ready, invoiceIssued: false }),
+    });
+    trips.getShipperDelivery.mockResolvedValue({
+      ...record,
+      handoverChecks: { verify: [], complete: [] },
+    });
+    const detail = await useCases.getOwnDelivery(
+      { actor: ACTOR, deliveryId: DELIVERY },
+      SHIPPER,
+    );
+    expect(detail.delivery.verifyEligibility?.reasons).toEqual([
+      'ORDER_NOT_READY',
+    ]);
   });
 });
