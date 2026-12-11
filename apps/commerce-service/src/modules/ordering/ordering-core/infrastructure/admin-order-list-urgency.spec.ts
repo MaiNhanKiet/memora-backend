@@ -23,10 +23,10 @@ function row(id: string) {
 
 describe('order-list-actions: sort=urgency pages across the work buckets', () => {
   it('fills a page from the first non-empty buckets in priority order', async () => {
-    // Buckets: cancellation 1, production 0, payment 2, final quote 0, others 5.
-    const counts = [1, 0, 2, 0, 5];
-    // The delegate only reads non-empty buckets, in order: 0, 2, 4.
-    const nonEmpty = [0, 2, 4];
+    // Buckets: cancellation 1, refund 0, production 0, payment 2, final quote 0, others 5.
+    const counts = [1, 0, 0, 2, 0, 5];
+    // The delegate only reads non-empty buckets, in order: 0, 3, 5.
+    const nonEmpty = [0, 3, 5];
     let read = 0;
     const findMany = jest.fn(
       ({ skip, take }: { skip: number; take: number }) => {
@@ -43,7 +43,10 @@ describe('order-list-actions: sort=urgency pages across the work buckets', () =>
         count: jest.fn(() => Promise.resolve(counts[call++])),
         findMany,
       },
-      payment_transactions: { groupBy: jest.fn().mockResolvedValue([]) },
+      payment_transactions: {
+        groupBy: jest.fn().mockResolvedValue([]),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
     };
     const delegate = new PrismaOrderingOrdersDelegate(
       prisma as unknown as PrismaService,
@@ -54,7 +57,7 @@ describe('order-list-actions: sort=urgency pages across the work buckets', () =>
       sort: 'urgency',
     });
     expect(page.total).toBe(8);
-    expect(page.items.map(({ id }) => id)).toEqual(['b0-0', 'b2-0']);
+    expect(page.items.map(({ id }) => id)).toEqual(['b0-0', 'b3-0']);
     // Page 1 = the cancellation order, then the first payment order.
     expect(findMany).toHaveBeenNthCalledWith(
       1,
@@ -76,8 +79,69 @@ describe('order-list-actions: sort=urgency pages across the work buckets', () =>
       prisma as unknown as PrismaService,
     ).listAdminOrders({ sort: 'urgency' });
     // The "rest" bucket: excluded from the reason buckets also when the reason is NULL.
-    const rest = JSON.stringify(count.mock.calls[4]);
+    const rest = JSON.stringify(count.mock.calls[5]);
     expect(rest).toContain('{"payment_attention_reason":null}');
     expect(rest).not.toContain('"NOT"');
+  });
+
+  it('confirm-refund-queue: ranks CONFIRM_REFUND right after DECIDE_CANCELLATION', async () => {
+    const count = jest.fn().mockResolvedValue(0);
+    const prisma = {
+      orders: { count, findMany: jest.fn().mockResolvedValue([]) },
+      payment_transactions: { groupBy: jest.fn().mockResolvedValue([]) },
+    };
+    await new PrismaOrderingOrdersDelegate(
+      prisma as unknown as PrismaService,
+    ).listAdminOrders({ sort: 'urgency' });
+    const refundBucket = JSON.stringify(count.mock.calls[1]);
+    expect(refundBucket).toContain('"REFUND_PENDING"');
+    expect(refundBucket).toContain('"settlement","requestId"');
+    expect(refundBucket).toContain('"claim_id":null');
+    // Later buckets exclude it without NOT.
+    expect(JSON.stringify(count.mock.calls[2])).toContain('"none"');
+  });
+
+  it('confirm-refund-queue: flags only REFUND_PENDING orders with an evidenced refund', async () => {
+    const pending = {
+      ...row('o1'),
+      status: 'CANCELLED',
+      order_cancellation_requests: [
+        {
+          id: 'r1',
+          order_id: 'o1',
+          status: 'REFUND_PENDING',
+          requested_at: new Date('2026-12-10T01:00:00.000Z'),
+          reason: 'Khách đổi ý',
+          requested_snapshot: {},
+          decision_snapshot: {},
+          decided_at: new Date('2026-12-10T02:00:00.000Z'),
+          refund_amount: null,
+          payment_credit: null,
+          deduction_amount: null,
+          approved_cost: null,
+          decision_reason: null,
+        },
+      ],
+    };
+    const refunds = jest.fn().mockResolvedValue([{ order_id: 'o1' }]);
+    const prisma = {
+      orders: {
+        count: jest.fn().mockResolvedValue(2),
+        findMany: jest.fn().mockResolvedValue([pending, row('o2')]),
+      },
+      payment_transactions: {
+        groupBy: jest.fn().mockResolvedValue([]),
+        findMany: refunds,
+      },
+    };
+    const page = await new PrismaOrderingOrdersDelegate(
+      prisma as unknown as PrismaService,
+    ).listAdminOrders({ needsAction: 'CONFIRM_REFUND' });
+    expect(page.items.map((item) => item.refundAwaitingConfirmation)).toEqual([
+      true,
+      false,
+    ]);
+    // Only the REFUND_PENDING order is looked up.
+    expect(JSON.stringify(refunds.mock.calls[0])).toContain('["o1"]');
   });
 });

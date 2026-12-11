@@ -19,7 +19,7 @@ export class ListAdminOrdersQueryDto {
   @ApiPropertyOptional({
     enum: [...ADMIN_ORDER_NEEDS_ACTIONS, 'CALL_DELIVERY_DATE'],
     description:
-      'order-list-actions: one Manager work queue. DECIDE_CANCELLATION: cancellation request REQUESTED or PROCESSING. RESOLVE_PRODUCTION: attention STOCK_UNAVAILABLE / PRODUCTION_LOCK_RETRY_EXHAUSTED / CERTIFIED_GEMSTONE_RESERVATION_REQUIRED. RECONCILE_PAYMENT: attention P1_PAID_LATE / P1_RECONCILIATION_REQUIRED. CREATE_FINAL_QUOTE: status PENDING_FINAL_QUOTE. CALL_DELIVERY_DATE: same as deliveryContactRequired=true. Counts: GET /admin/orders/action-counts.',
+      'order-list-actions: one Manager work queue. DECIDE_CANCELLATION: cancellation request REQUESTED or PROCESSING. CONFIRM_REFUND: cancellation request REFUND_PENDING and an order refund (not a claim refund) still PENDING with bank transfer evidence recorded, waiting for POST /admin/payments/{id}/confirm-settlement (a refund without evidence is not listed; the confirm call still refuses the Manager who uploaded the evidence). RESOLVE_PRODUCTION: attention STOCK_UNAVAILABLE / PRODUCTION_LOCK_RETRY_EXHAUSTED / CERTIFIED_GEMSTONE_RESERVATION_REQUIRED. RECONCILE_PAYMENT: attention P1_PAID_LATE / P1_RECONCILIATION_REQUIRED. CREATE_FINAL_QUOTE: status PENDING_FINAL_QUOTE. CALL_DELIVERY_DATE: same as deliveryContactRequired=true. Counts: GET /admin/orders/action-counts.',
   })
   @IsOptional()
   @IsIn([...ADMIN_ORDER_NEEDS_ACTIONS, 'CALL_DELIVERY_DATE'])

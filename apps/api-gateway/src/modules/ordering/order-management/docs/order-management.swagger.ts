@@ -87,7 +87,7 @@ export function ApiOrderActionCountsDocs() {
     ApiOperation({
       summary: 'Counts of the Manager order work queues',
       description:
-        'Requires permission ORDER_READ_OPERATIONS. Returns { DECIDE_CANCELLATION, RESOLVE_PRODUCTION, RECONCILE_PAYMENT, CREATE_FINAL_QUOTE, CALL_DELIVERY_DATE }. Each number equals the total of GET /admin/orders?needsAction=<code>.',
+        'Requires permission ORDER_READ_OPERATIONS. Returns { DECIDE_CANCELLATION, CONFIRM_REFUND, RESOLVE_PRODUCTION, RECONCILE_PAYMENT, CREATE_FINAL_QUOTE, CALL_DELIVERY_DATE }. Each number equals the total of GET /admin/orders?needsAction=<code>.',
     }),
     ApiResponse({ status: 200, description: 'Counts by queue code' }),
     unauthorized,

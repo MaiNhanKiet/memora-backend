@@ -17,6 +17,22 @@ describe('order-list-actions: next action, deadline and due amount', () => {
         attentionReason: 'STOCK_UNAVAILABLE',
       }).nextAction,
     ).toBe('DECIDE_CANCELLATION');
+    // confirm-refund-queue: after an open cancellation, before the production queues.
+    expect(
+      adminOrderWork({
+        ...base,
+        status: 'CANCELLED',
+        refundAwaitingConfirmation: true,
+        attentionReason: 'STOCK_UNAVAILABLE',
+      }).nextAction,
+    ).toBe('CONFIRM_REFUND');
+    expect(
+      adminOrderWork({
+        ...base,
+        cancellationOpen: true,
+        refundAwaitingConfirmation: true,
+      }).nextAction,
+    ).toBe('DECIDE_CANCELLATION');
     expect(
       adminOrderWork({ ...base, attentionReason: 'STOCK_UNAVAILABLE' })
         .nextAction,
