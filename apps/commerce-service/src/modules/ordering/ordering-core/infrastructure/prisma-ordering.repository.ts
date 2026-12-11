@@ -95,6 +95,7 @@ export class PrismaOrderingRepository implements OrderingRepository {
     attention?: string;
     cancellationRequested?: boolean;
     sort?: string;
+    stage?: string;
   }): Promise<{
     items: OrderingListItemRecord[];
     total: number;
@@ -102,6 +103,10 @@ export class PrismaOrderingRepository implements OrderingRepository {
     limit: number;
   }> {
     return this.orders.listAdminOrders(params);
+  }
+
+  countAdminOrderStages(): Promise<Record<string, number>> {
+    return this.orders.countAdminOrderStages();
   }
 
   countAdminOrderActions(): Promise<Record<string, number>> {

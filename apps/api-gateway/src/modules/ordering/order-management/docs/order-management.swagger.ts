@@ -67,6 +67,20 @@ export function ApiAdminQuoteDetailDocs() {
   );
 }
 
+export function ApiOrderStageCountsDocs() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'Order counts per stage (Manager sidebar)',
+      description:
+        'Requires permission ORDER_READ_OPERATIONS. Returns { DEPOSIT_DESIGN, QUOTE_PAYMENT, PRODUCTION, HANDOVER, CLOSED }; each number equals the total of GET /admin/orders?stage=<code> with no other filter.',
+    }),
+    ApiResponse({ status: 200, description: 'Counts by stage code' }),
+    unauthorized,
+    forbidden('Caller lacks the required permission'),
+  );
+}
+
 export function ApiOrderActionCountsDocs() {
   return applyDecorators(
     bearer,

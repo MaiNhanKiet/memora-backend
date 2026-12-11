@@ -4,6 +4,7 @@ import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import {
   ADMIN_ORDER_ATTENTION_REASONS,
   ADMIN_ORDER_NEEDS_ACTIONS,
+  ADMIN_ORDER_STAGE_CODES,
 } from '@app/contracts';
 
 export class ListAdminOrdersQueryDto {
@@ -50,6 +51,15 @@ export class ListAdminOrdersQueryDto {
   @IsOptional()
   @IsIn(['createdAt', 'urgency'])
   sort?: string;
+
+  @ApiPropertyOptional({
+    enum: ADMIN_ORDER_STAGE_CODES,
+    description:
+      'order-stage-filter: order stage (BE owns the mapping). DEPOSIT_DESIGN = AWAITING_P1, DESIGN_IN_PROGRESS. QUOTE_PAYMENT = PENDING_FINAL_QUOTE, AWAITING_FINAL_CONFIRMATION, AWAITING_P2. PRODUCTION = PRODUCTION_AUTHORIZED, IN_PRODUCTION. HANDOVER = READY_FOR_HANDOVER. CLOSED = COMPLETED, DELIVERED (legacy), CANCELLED, EXPIRED_UNPAID. Combines with every other filter by AND; a status outside the stage gives an empty list. Counts: GET /admin/orders/stage-counts.',
+  })
+  @IsOptional()
+  @IsIn(ADMIN_ORDER_STAGE_CODES)
+  stage?: string;
   @ApiPropertyOptional({
     description: 'Page index (1-based)',
     example: 1,
