@@ -1,5 +1,5 @@
 /**
- * The 14 keys of `platform.settings` (V3): default, meaning and rule. This list is the only
+ * The 15 keys of `platform.settings` (V3): default, meaning and rule. This list is the only
  * place that knows them; a key that was never saved has its default. Never a secret here.
  */
 export interface CustomEstimateSetting {
@@ -16,6 +16,7 @@ export interface SettingValues {
   deposit_percent: number;
   deposit_payment_minutes: number;
   quote_valid_days: number;
+  quote_request_daily_limit: number;
   ai_generation_daily_limit: number;
   custom_estimate: CustomEstimateSetting;
   delivery_fee_bands: readonly DeliveryFeeBand[];
@@ -61,6 +62,12 @@ export const SETTINGS: {
   deposit_percent: integer(50, 1, 100, 'Phần trăm cọc trên tiền nhẫn'),
   deposit_payment_minutes: integer(15, 5, 1440, 'Hạn của mã QR cọc (phút)'),
   quote_valid_days: integer(3, 1, 90, 'Số ngày báo giá còn hiệu lực'),
+  quote_request_daily_limit: integer(
+    5,
+    1,
+    100,
+    'Số lần gửi yêu cầu báo giá mỗi khách mỗi ngày',
+  ),
   ai_generation_daily_limit: integer(
     5,
     0,

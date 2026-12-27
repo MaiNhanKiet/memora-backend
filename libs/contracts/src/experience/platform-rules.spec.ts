@@ -12,8 +12,8 @@ import {
 } from './settings.registry';
 
 describe('settings registry', () => {
-  it('has the 14 V3 keys, each with a default that follows its own rule', () => {
-    expect(SETTING_KEYS).toHaveLength(14);
+  it('has the 15 V3 keys, each with a default that follows its own rule', () => {
+    expect(SETTING_KEYS).toHaveLength(15);
     for (const key of SETTING_KEYS) {
       expect(parseSettingValue(key, SETTINGS[key].defaultValue)).toEqual(
         SETTINGS[key].defaultValue,
@@ -32,6 +32,8 @@ describe('settings registry', () => {
     ['deposit_percent', 1],
     ['deposit_percent', 100],
     ['ai_generation_daily_limit', 0],
+    ['quote_request_daily_limit', 1],
+    ['quote_request_daily_limit', 100],
     ['delivery_cutoff_time', '23:59'],
     ['custom_estimate', { ai_min_weight_g: 2.5, ai_min_labor_vnd: 0 }],
     ['delivery_fee_bands', [{ max_km: 0.5, fee_vnd: 0 }]],
@@ -45,6 +47,8 @@ describe('settings registry', () => {
     ['deposit_percent', 50.5],
     ['deposit_percent', '50'],
     ['deposit_percent', null],
+    ['quote_request_daily_limit', 0],
+    ['quote_request_daily_limit', 101],
     ['delivery_cutoff_time', '24:00'],
     ['delivery_cutoff_time', '9:00'],
     ['custom_estimate', { ai_min_weight_g: 0, ai_min_labor_vnd: 1 }],

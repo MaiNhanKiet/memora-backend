@@ -128,7 +128,7 @@ Platform table ownership is **explicit**, not an invitation for all services to 
 | `assets` | Experience: one row per file; the file itself goes straight to object storage. Every domain points to it by id |
 | `notifications` | Experience: one row per person and event, in-app and email; other services send events |
 | `audit_events` | Experience: append-only store of important actions; other services send them through the `platform-audit` queue |
-| `settings` | Experience: 14 business settings with defaults in code, **never secrets** |
+| `settings` | Experience: 15 business settings with defaults in code, **never secrets** |
 
 **Important:** An Experience outage must not allow an unsafe financial, consent or production transition, nor silently lose a business-critical audit event. Use locally persisted outbox/audit evidence, retry and reconciliation.
 

@@ -41,7 +41,7 @@ Answers of 2026-12-27: a customer marks notifications read and never deletes the
 
 ### 3.1. Settings
 
-- Item: `{ key, value, default, description, updatedAt?, updatedByUserId? }`. The list always has the 14 keys. A key that was never saved shows its default and no `updatedAt`.
+- Item: `{ key, value, default, description, updatedAt?, updatedByUserId? }`. The list always has the 15 keys. A key that was never saved shows its default and no `updatedAt`.
 - `PUT` body `{ value, expectedUpdatedAt? }`, returns the item. `value` is a number, a string, an object or an array, depending on the key.
   - `404 SETTING_NOT_FOUND`: unknown key. `400 SETTING_INVALID_VALUE`: the value breaks the rule of its key.
   - `409 SETTING_CHANGED`: `expectedUpdatedAt` was sent and is not the stored one. Send `null` for a key that was never saved.
@@ -53,6 +53,7 @@ Answers of 2026-12-27: a customer marks notifications read and never deletes the
 | `deposit_percent` | 50 | integer 1 to 100 |
 | `deposit_payment_minutes` | 15 | integer 5 to 1440 |
 | `quote_valid_days` | 3 | integer 1 to 90 |
+| `quote_request_daily_limit` | 5 | integer 1 to 100. Added on 27/12/2026; the Design step enforces it |
 | `ai_generation_daily_limit` | 5 | integer 0 to 100 |
 | `custom_estimate` | `{ai_min_weight_g: 3, ai_min_labor_vnd: 500000}` | weight above 0 to 100, labor integer from 0 |
 | `delivery_fee_bands` | 10 km 0đ, 20 km 50.000đ, 30 km 70.000đ | 1 to 10 bands, `max_km` rising, `fee_vnd` integer from 0 |
