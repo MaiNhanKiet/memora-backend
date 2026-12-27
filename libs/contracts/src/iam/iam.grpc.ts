@@ -12,15 +12,19 @@ export interface RegisterRequest {
   fullName: string;
   email: string;
   password: string;
+  /** Unverified; ignored when `guestAccessToken` is set. */
   phone?: string;
+  /** Raw `X-Guest-Access` value: binds the registration to that GUEST user. */
+  guestAccessToken?: string;
 }
 
 export interface RegisterChallengeResponse {
+  registrationId: string;
   expiresInSeconds: number;
 }
 
 export interface ConfirmRegistrationRequest {
-  email: string;
+  registrationId: string;
   otp: string;
 }
 
@@ -48,11 +52,11 @@ export interface LogoutAllRequest {
 export type LogoutResponse = Record<string, never>;
 
 export interface ResendVerificationEmailRequest {
-  email: string;
+  registrationId: string;
 }
 
 export interface ResendVerificationEmailResponse {
-  alreadyVerified: boolean;
+  expiresInSeconds: number;
 }
 
 export interface ForgotPasswordRequest {
@@ -170,103 +174,91 @@ export interface GetCurrentUserRequest {
 export interface UpdateMyProfileRequest {
   accessCredential: string;
   fullName?: string;
-  phone?: string;
-  clearPhone: boolean;
 }
 
 export interface GetMyAuthorizationRequest {
   accessCredential: string;
 }
 
-export interface RequestGuestIdentityVerificationRequest {
-  contactEmail: string;
+export const GUEST_VERIFICATION_OUTCOME = {
+  GUEST_VERIFIED: 'GUEST_VERIFIED',
+  /** The phone belongs to a REGISTERED account: the person has to sign in. */
+  ACCOUNT_EXISTS: 'ACCOUNT_EXISTS',
+} as const;
+
+export type GuestVerificationOutcome =
+  (typeof GUEST_VERIFICATION_OUTCOME)[keyof typeof GUEST_VERIFICATION_OUTCOME];
+
+export interface ConfirmGuestIdentityVerificationRequest {
+  firebaseIdToken: string;
+  /** Used only when the guest profile is created. */
+  fullName?: string;
+  guestSessionToken?: string;
   clientIp: string;
 }
 
-export interface RequestGuestIdentityVerificationResponse {
-  challengeId: string;
-  expiresInSeconds: number;
-}
-
-export interface ConfirmGuestIdentityVerificationRequest {
-  challengeId: string;
-  otp: string;
-  guestSessionToken?: string;
-}
-
 export interface ConfirmGuestIdentityVerificationResponse {
-  customerIdentityId: string;
-  guestProof: string;
-  expiresInSeconds: number;
+  outcome: GuestVerificationOutcome;
+  phone: string;
+  /** GUEST_VERIFIED only; empty otherwise, like the two fields below. */
+  userId: string;
   guestAccessToken: string;
   guestAccessExpiresInSeconds: number;
+  /** ACCOUNT_EXISTS only, when the caller sent no guest session. */
+  guestSessionToken?: string;
+  guestSessionExpiresAt?: string;
 }
 
-export interface CustomerIdentityProjectionMessage {
-  id: string;
-  displayName?: string;
-  contactEmail: string;
-  emailVerifiedAt?: string;
-  isPrimaryForUser: boolean;
-  accountLinkedAt?: string;
-}
-
-export interface GetMyCustomerIdentityRequest {
-  accessCredential: string;
-}
-
-export interface GetMyCustomerIdentityResponse {
-  primary?: CustomerIdentityProjectionMessage;
-}
-
-export interface LinkGuestIdentityToMyAccountRequest {
-  accessCredential: string;
-  guestProof: string;
-}
-
-export interface LinkGuestIdentityToMyAccountResponse {
-  customerIdentityId: string;
-  userId: string;
-  isPrimaryForUser: boolean;
-  accountLinkedAt: string;
-}
-
-/** Plan iam-guest-order-sync: state values of `GetMyGuestOrderSyncResponse.status`. */
-export const GUEST_ORDER_SYNC_STATUS = {
-  PENDING: 'PENDING',
-  NONE: 'NONE',
+export const PHONE_VERIFICATION_STATUS = {
+  VERIFIED: 'VERIFIED',
+  CONSENT_REQUIRED: 'CONSENT_REQUIRED',
 } as const;
 
-export type GuestOrderSyncStatus =
-  (typeof GUEST_ORDER_SYNC_STATUS)[keyof typeof GUEST_ORDER_SYNC_STATUS];
+export type PhoneVerificationStatus =
+  (typeof PHONE_VERIFICATION_STATUS)[keyof typeof PHONE_VERIFICATION_STATUS];
 
-/** Plan iam-guest-order-sync: stable 409 messages FE branches on. */
+export interface VerifyMyPhoneRequest {
+  accessCredential: string;
+  firebaseIdToken: string;
+  /** Consent to move the data of the guest profile that owns this phone. */
+  mergeGuestData: boolean;
+}
+
+export interface GuestDataSummaryMessage {
+  orderCount: number;
+  designCount: number;
+}
+
+export interface VerifyMyPhoneResponse {
+  status: PhoneVerificationStatus;
+  phone: string;
+  mergedGuestData: boolean;
+  /** CONSENT_REQUIRED only. */
+  guestData?: GuestDataSummaryMessage;
+  /** VERIFIED only. */
+  user?: PublicUserMessage;
+}
+
+/** Stable `message` values of the IAM V3 contract (docs/plans/active/iam-v3-auth.md section 3). */
+export const IAM_ERROR = {
+  EMAIL_ALREADY_REGISTERED: 'EMAIL_ALREADY_REGISTERED',
+  REGISTRATION_CODE_INVALID: 'REGISTRATION_CODE_INVALID',
+  GUEST_ACCESS_INVALID: 'GUEST_ACCESS_INVALID',
+  GUEST_PROFILE_CHANGED: 'GUEST_PROFILE_CHANGED',
+  GUEST_PROFILE_LOCKED: 'GUEST_PROFILE_LOCKED',
+  PHONE_PROOF_INVALID: 'PHONE_PROOF_INVALID',
+  PHONE_VERIFICATION_UNAVAILABLE: 'PHONE_VERIFICATION_UNAVAILABLE',
+  PHONE_IN_USE: 'PHONE_IN_USE',
+  CUSTOMER_ACCOUNT_REQUIRED: 'CUSTOMER_ACCOUNT_REQUIRED',
+  GUEST_CANNOT_HAVE_ROLE: 'GUEST_CANNOT_HAVE_ROLE',
+  CANNOT_MANAGE_OWN_ACCOUNT: 'CANNOT_MANAGE_OWN_ACCOUNT',
+  STAFF_ACCOUNT_REQUIRED: 'STAFF_ACCOUNT_REQUIRED',
+} as const;
+
+/** Used only by the Commerce RPC `ListGuestIdentityOrders`; both go with the ordering step of V3. */
 export const GUEST_ORDER_SYNC_ERROR = {
-  /** A purchase or customer-identity route was called while the sync is pending. */
-  REQUIRED: 'GUEST_ORDER_SYNC_REQUIRED',
-  /** List or sync was called while no sync is pending. */
   NOT_PENDING: 'GUEST_ORDER_SYNC_NOT_PENDING',
 } as const;
-
-/**
- * A signed-in customer account without a primary customer identity (and no pending guest
- * order sync) called a customer-identity route: sign in again so IAM provisions one.
- */
-export const CUSTOMER_IDENTITY_REQUIRED = 'CUSTOMER_IDENTITY_REQUIRED';
-
-export interface GetMyGuestOrderSyncRequest {
-  accessCredential: string;
-}
-
-export interface GetMyGuestOrderSyncResponse {
-  status: string;
-  guestCustomerIdentityId?: string;
-}
-
-export interface SyncMyGuestOrdersRequest {
-  accessCredential: string;
-  requestId: string;
-}
 
 export interface CreateGuestSessionRequest {
   clientIp: string;
@@ -291,6 +283,7 @@ export interface ValidateGuestAccessTokenRequest {
 }
 
 export interface ValidateGuestAccessTokenResponse {
+  /** `users.id` of the GUEST user (name kept until every service moves to V3). */
   customerIdentityId: string;
   expiresAt: string;
   checkoutGuestSessionId?: string;
@@ -306,13 +299,14 @@ export interface RevokeGuestSessionResponse {
 
 /** DATA-01 (WP-C3): internal, called only by the Experience data-rights job. */
 export interface ExportDataSubjectProfileRequest {
+  /** `users.id` of the requester (name kept until every service moves to V3). */
   customerIdentityId: string;
 }
 
 export interface DataSubjectProfileExport {
-  /** JSON document of the customer identity and, when linked, the account profile. */
+  /** JSON document of the user profile. */
   dataJson: string;
-  /** Verified account email or verified contact email; absent when none is verified. */
+  /** Verified email; absent when the user has none. */
   verifiedEmail?: string;
 }
 
@@ -332,9 +326,8 @@ export interface AccessPrincipalResponse {
   userId: string;
   tokenId: string;
   emailVerified: boolean;
+  /** `users.id` of a customer account until every service moves to V3; absent for staff. */
   customerIdentityId?: string;
-  /** Plan iam-guest-order-sync: no primary yet, a verified guest identity waits for sync. */
-  guestOrderSyncPending?: boolean;
 }
 
 export interface CheckRolesRequest {
@@ -361,43 +354,55 @@ export interface AuthSessionResponse {
   refreshExpiresInSeconds: number;
 }
 
+export const ACCOUNT_TYPES = ['GUEST', 'REGISTERED'] as const;
+export type AccountType = (typeof ACCOUNT_TYPES)[number];
+
+export const USER_STATUSES = ['ACTIVE', 'INACTIVE', 'LOCKED'] as const;
+export type UserStatus = (typeof USER_STATUSES)[number];
+
 export interface PublicUserMessage {
   id: string;
+  /** Empty when the user has no email (guest). */
   email: string;
   fullName: string;
+  accountType: AccountType;
   phone?: string;
-  authProvider: string;
+  phoneVerifiedAt?: string;
+  hasPassword: boolean;
+  googleLinked: boolean;
   status: string;
   emailVerifiedAt?: string;
   lastLoginAt?: string;
   createdAt: string;
   updatedAt: string;
   /** Admin user list only. */
-  accountType?: AdminAccountType;
-  /** Admin user list only: active role codes. */
   roleCodes?: string[];
 }
-
-/** STAFF: an active non-CUSTOMER role. FORMER_STAFF: none active but one revoked. CUSTOMER: never staff. */
-export const ADMIN_ACCOUNT_TYPES = [
-  'STAFF',
-  'FORMER_STAFF',
-  'CUSTOMER',
-] as const;
-export type AdminAccountType = (typeof ADMIN_ACCOUNT_TYPES)[number];
 
 export interface ListUsersRequest {
   pagination: GrpcPaginationRequest;
   status?: string;
+  /** Partial match on email, full name or phone. */
   query?: string;
+  /** GUEST or REGISTERED. */
   accountType?: string;
-  /** Only users holding this role now (not revoked). */
+  /** Has a role other than CUSTOMER. */
+  isStaff?: boolean;
+  /** Only users holding this role. */
   roleCode?: string;
 }
 
 export interface ListUsersResponse {
   users: PublicUserMessage[];
   pagination: PaginationMeta;
+}
+
+/** Name and email of a staff account. At least one of them is set. */
+export interface UpdateUserRequest {
+  userId: string;
+  actorUserId: string;
+  fullName?: string;
+  email?: string;
 }
 
 export interface UpdateUserStatusRequest {
@@ -417,6 +422,8 @@ export interface ProvisionUserRequest {
   fullName: string;
   roleCode: string;
   createdByUserId: string;
+  /** Absent: IAM generates one and returns it once. Never log it. */
+  password?: string;
 }
 
 export interface ProvisionUserResponse {
@@ -424,25 +431,27 @@ export interface ProvisionUserResponse {
   email: string;
   status: string;
   roleCode: string;
-  initialPassword: string;
+  /** Absent or empty when the Admin chose the password. Never log it. */
+  initialPassword?: string;
 }
 
 export interface ResetUserPasswordRequest {
   userId: string;
   actorUserId: string;
+  /** Absent: IAM generates one and returns it once. Never log it. */
+  password?: string;
 }
 
 export interface ResetUserPasswordResponse {
   userId: string;
-  /** One-time temporary password; never log it. */
-  temporaryPassword: string;
+  /** One-time; absent or empty when the Admin chose the password. Never log it. */
+  temporaryPassword?: string;
 }
 
 export interface RoleCatalogItemMessage {
   code: string;
   name: string;
   description?: string;
-  isActive: boolean;
 }
 
 export type ListRolesRequest = Record<string, never>;
@@ -453,30 +462,13 @@ export interface ListRolesResponse {
 
 export interface PermissionCatalogItemMessage {
   code: string;
-  name: string;
   description?: string;
-  isActive: boolean;
 }
 
 export type ListPermissionsRequest = Record<string, never>;
 
 export interface ListPermissionsResponse {
   permissions: PermissionCatalogItemMessage[];
-}
-
-export interface UserRoleAssignmentItemMessage {
-  assignmentId: string;
-  roleCode: string;
-  roleName: string;
-  assignedAt: string;
-}
-
-export interface ListUserRolesRequest {
-  userId: string;
-}
-
-export interface ListUserRolesResponse {
-  assignments: UserRoleAssignmentItemMessage[];
 }
 
 export interface AssignUserRoleRequest {
@@ -486,27 +478,28 @@ export interface AssignUserRoleRequest {
 }
 
 export interface AssignUserRoleResponse {
-  assignmentId: string;
+  userId: string;
   roleCode: string;
-  assignedAt: string;
 }
 
 export interface RevokeUserRoleRequest {
   userId: string;
   roleCode: string;
-  reason?: string;
   actorUserId: string;
-  expectedAssignmentId?: string;
 }
 
 export interface RevokeUserRoleResponse {
-  assignmentId: string;
+  userId: string;
   roleCode: string;
-  revokedAt: string;
 }
 
 export interface GetUserAuthorizationRequest {
   userId: string;
+}
+
+export interface RoleSummaryMessage {
+  code: string;
+  name: string;
 }
 
 export interface GetUserAuthorizationResponse {
@@ -514,6 +507,10 @@ export interface GetUserAuthorizationResponse {
   status: string;
   roleCodes: string[];
   permissionCodes: string[];
+  /** GUEST or REGISTERED. */
+  accountType?: AccountType;
+  /** Same roles as `roleCodes`, with their display names. */
+  roles?: RoleSummaryMessage[];
 }
 
 export interface ListRolePermissionsRequest {
@@ -540,24 +537,6 @@ export interface RevokeRolePermissionRequest {
 export interface RolePermissionGrantResponse {
   roleCode: string;
   permissionCode: string;
-}
-
-export interface SecurityAuditEventItemMessage {
-  id: string;
-  action: string;
-  outcome: string;
-  createdAt: string;
-  metadataJson: string;
-}
-
-export interface ListUserSecurityAuditEventsRequest {
-  userId: string;
-  pagination: GrpcPaginationRequest;
-}
-
-export interface ListUserSecurityAuditEventsResponse {
-  events: SecurityAuditEventItemMessage[];
-  pagination: PaginationMeta;
 }
 
 export type PaginatedPublicUsers = PaginatedGrpcResult<PublicUserMessage>;
@@ -614,11 +593,13 @@ export interface IamServiceHandler {
   ): Promise<UserResponse>;
   getCurrentUser(request: GetCurrentUserRequest): Promise<UserResponse>;
   updateMyProfile(request: UpdateMyProfileRequest): Promise<UserResponse>;
+  verifyMyPhone(request: VerifyMyPhoneRequest): Promise<VerifyMyPhoneResponse>;
   getMyAuthorization(
     request: GetMyAuthorizationRequest,
   ): Promise<GetUserAuthorizationResponse>;
   getUserById(request: GetUserByIdRequest): Promise<UserResponse>;
   listUsers(request: ListUsersRequest): Promise<ListUsersResponse>;
+  updateUser(request: UpdateUserRequest): Promise<UserResponse>;
   updateUserStatus(
     request: UpdateUserStatusRequest,
   ): Promise<UpdateUserStatusResponse>;
@@ -627,7 +608,6 @@ export interface IamServiceHandler {
   listPermissions(
     request: ListPermissionsRequest,
   ): Promise<ListPermissionsResponse>;
-  listUserRoles(request: ListUserRolesRequest): Promise<ListUserRolesResponse>;
   assignUserRole(
     request: AssignUserRoleRequest,
   ): Promise<AssignUserRoleResponse>;
@@ -646,9 +626,6 @@ export interface IamServiceHandler {
   revokeRolePermission(
     request: RevokeRolePermissionRequest,
   ): Promise<RolePermissionGrantResponse>;
-  listUserSecurityAuditEvents(
-    request: ListUserSecurityAuditEventsRequest,
-  ): Promise<ListUserSecurityAuditEventsResponse>;
   validateAccessToken(
     request: ValidateAccessTokenRequest,
   ): Promise<AccessPrincipalResponse>;
@@ -658,24 +635,9 @@ export interface IamServiceHandler {
   checkPermissions(
     request: CheckPermissionsRequest,
   ): Promise<AuthorizationDecisionResponse>;
-  requestGuestIdentityVerification(
-    request: RequestGuestIdentityVerificationRequest,
-  ): Promise<RequestGuestIdentityVerificationResponse>;
   confirmGuestIdentityVerification(
     request: ConfirmGuestIdentityVerificationRequest,
   ): Promise<ConfirmGuestIdentityVerificationResponse>;
-  getMyCustomerIdentity(
-    request: GetMyCustomerIdentityRequest,
-  ): Promise<GetMyCustomerIdentityResponse>;
-  linkGuestIdentityToMyAccount(
-    request: LinkGuestIdentityToMyAccountRequest,
-  ): Promise<LinkGuestIdentityToMyAccountResponse>;
-  getMyGuestOrderSync(
-    request: GetMyGuestOrderSyncRequest,
-  ): Promise<GetMyGuestOrderSyncResponse>;
-  syncMyGuestOrders(
-    request: SyncMyGuestOrdersRequest,
-  ): Promise<LinkGuestIdentityToMyAccountResponse>;
   createGuestSession(
     request: CreateGuestSessionRequest,
   ): Promise<CreateGuestSessionResponse>;

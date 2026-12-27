@@ -4,9 +4,8 @@ export type GatewayAuthenticatedPrincipal = AuthenticatedPrincipal & {
   readonly accessCredential: string;
   readonly emailVerified: boolean;
   readonly tokenId: string;
+  /** `users.id` of a customer account until every service moves to V3; absent for staff. */
   readonly customerIdentityId?: string;
-  /** IAM: no primary identity yet, the account must sync its guest orders first. */
-  readonly guestOrderSyncPending?: boolean;
 };
 
 export function hasAccessCredential(

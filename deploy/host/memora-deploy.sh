@@ -30,14 +30,12 @@ Commands:
   bootstrap-infra
   migrate --release-sha SHA --migrate-digest DIGEST
   seed --release-sha SHA --migrate-digest DIGEST
-  rbac-dry-run --release-sha SHA --migrate-digest DIGEST
-  rbac-apply --release-sha SHA --migrate-digest DIGEST --confirm MARKER
   pull --gateway-digest D --iam-digest D --migrate-digest D
   deploy-backend --release-sha SHA --gateway-digest D --iam-digest D --migrate-digest D
   health-check
   backup
   rollback
-  bootstrap   (infra + optional migrate/seed/rbac + backend)
+  bootstrap   (infra + optional migrate/seed + backend)
   deploy      (backup + optional migrate + backend + health)
   deploy --enable-domain-services   (also starts commerce/operations/experience after a read-only PostgreSQL grant check)
 EOF
@@ -48,18 +46,15 @@ parse_opts() {
   GATEWAY_DIGEST=""
   IAM_DIGEST=""
   MIGRATE_DIGEST=""
-  CONFIRM=""
   CONFIRM_BOOTSTRAP=""
   CONFIRM_MIGRATE=""
-  CONFIRM_RBAC=""
   RUN_MIGRATE=0
   RUN_SEED=0
-  RUN_RBAC=0
   FROM_SHA_TAGS=0
   ENABLE_DOMAIN_SERVICES=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --release-sha|--gateway-digest|--iam-digest|--migrate-digest|--confirm|--confirm-bootstrap|--confirm-migrate|--confirm-rbac)
+      --release-sha|--gateway-digest|--iam-digest|--migrate-digest|--confirm-bootstrap|--confirm-migrate)
         [[ $# -ge 2 ]] || die "missing value for $1"
         [[ "$2" != -* ]] || die "invalid value for $1"
         case "$1" in
@@ -67,10 +62,8 @@ parse_opts() {
           --gateway-digest) GATEWAY_DIGEST="$2" ;;
           --iam-digest) IAM_DIGEST="$2" ;;
           --migrate-digest) MIGRATE_DIGEST="$2" ;;
-          --confirm) CONFIRM="$2" ;;
           --confirm-bootstrap) CONFIRM_BOOTSTRAP="$2" ;;
           --confirm-migrate) CONFIRM_MIGRATE="$2" ;;
-          --confirm-rbac) CONFIRM_RBAC="$2" ;;
         esac
         shift 2
         ;;
@@ -78,7 +71,6 @@ parse_opts() {
       --enable-domain-services) ENABLE_DOMAIN_SERVICES=1; shift ;;
       --run-migrate) RUN_MIGRATE=1; shift ;;
       --run-seed) RUN_SEED=1; shift ;;
-      --run-rbac) RUN_RBAC=1; shift ;;
       -h|--help) usage; exit 0 ;;
       *) die "unknown argument $1" ;;
     esac
@@ -200,24 +192,6 @@ cmd_migrate() {
 cmd_seed() {
   run_migrate_container npx tsx apps/iam-service/prisma/seed.ts
   log "iam seed finished"
-}
-
-cmd_rbac_dry_run() {
-  run_migrate_container npx tsx apps/iam-service/prisma/rbac-v1-bootstrap.ts
-}
-
-cmd_rbac_apply() {
-  [[ "$CONFIRM" == "MEMORA_RBAC_V1_2026_10_15" ]] || die "rbac apply requires --confirm MEMORA_RBAC_V1_2026_10_15"
-  load_env_file "${RELEASE_ENV}"
-  load_env_file "${MEMORA_SECRETS_DIR}/iam.env"
-  docker run --rm \
-    --network "${MEMORA_NETWORK}" \
-    --env-file "${MEMORA_SECRETS_DIR}/iam.env" \
-    -e NODE_ENV=production \
-    -e MEMORA_RBAC_PRODUCTION_CONFIRM=MEMORA_RBAC_V1_2026_10_15 \
-    --entrypoint npx \
-    "${MIGRATE_IMAGE}" \
-    tsx apps/iam-service/prisma/rbac-v1-bootstrap.ts --apply
 }
 
 cmd_pull() {
@@ -421,10 +395,6 @@ cmd_bootstrap() {
   if [[ "${RUN_SEED}" -eq 1 ]]; then
     cmd_seed
   fi
-  if [[ "${RUN_RBAC}" -eq 1 ]]; then
-    CONFIRM="${CONFIRM_RBAC}"
-    cmd_rbac_apply
-  fi
   cmd_deploy_backend
   record_release "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}" bootstrap
   touch "${MEMORA_STATE_DIR}/bootstrap-complete"
@@ -593,8 +563,6 @@ case "${COMMAND}" in
   bootstrap-infra) cmd_bootstrap_infra ;;
   migrate) parse_opts "$@"; validate_digest "${MIGRATE_DIGEST}" migrate; [[ -f "${RELEASE_ENV}" ]] || die "release.env missing"; cmd_migrate ;;
   seed) parse_opts "$@"; cmd_seed ;;
-  rbac-dry-run) parse_opts "$@"; cmd_rbac_dry_run ;;
-  rbac-apply) parse_opts "$@"; cmd_rbac_apply ;;
   pull) parse_opts "$@"; validate_digest "${GATEWAY_DIGEST}" gateway; validate_digest "${IAM_DIGEST}" iam; validate_digest "${MIGRATE_DIGEST}" migrate; write_release_env "${RELEASE_SHA:-unspecified}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}"; cmd_pull ;;
   deploy-backend) parse_opts "$@"; validate_sha "${RELEASE_SHA}"; validate_digest "${GATEWAY_DIGEST}" gateway; validate_digest "${IAM_DIGEST}" iam; validate_digest "${MIGRATE_DIGEST}" migrate; write_release_env "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}"; cmd_deploy_backend ;;
   health-check) cmd_health_check ;;

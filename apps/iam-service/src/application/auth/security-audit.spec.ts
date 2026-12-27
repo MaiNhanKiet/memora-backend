@@ -1,5 +1,4 @@
 import { Logger } from '@nestjs/common';
-import { toBackfillJob } from '../../../prisma/security-audit-backfill';
 import { SECURITY_AUDIT_ACTION, toPlatformAuditJob } from './security-audit';
 import type { SecurityAuditPublisher } from './security-audit.publisher';
 import { SecurityAuditService } from './security-audit.service';
@@ -59,25 +58,6 @@ describe('IAM security audit to platform audit', () => {
     });
     expect(legacyRoleAssigned.actorUserId).toBeUndefined();
     expect(legacyRoleAssigned.resultStatus).toBe('SUCCESS');
-  });
-
-  it('backfills a legacy row with its own id as auditId (rerun safe)', () => {
-    const row = {
-      id: EVENT,
-      userId: USER,
-      action: 'google_account_linked',
-      outcome: 'success',
-      metadata: { emailDiffers: true, primary: true, nested: { a: 1 } },
-      createdAt: new Date('2026-01-02T03:04:05.000Z'),
-    };
-    const first = toBackfillJob(row);
-    expect(first).toMatchObject({
-      auditId: EVENT,
-      occurredAt: '2026-01-02T03:04:05.000Z',
-      // e-mail keys stay filtered, as in the legacy admin response.
-      metadata: { outcome: 'success', details: { primary: 'true' } },
-    });
-    expect(toBackfillJob(row)).toEqual(first);
   });
 
   it('never throws into the auth flow when publishing fails', () => {

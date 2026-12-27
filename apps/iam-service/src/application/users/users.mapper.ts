@@ -1,32 +1,45 @@
+import type { AccountType, PublicUserMessage } from '@app/contracts';
 import type { User } from '../../../generated/prisma/client';
 
-export type PublicUser = Omit<User, 'passwordHash'>;
-
-export type UserAuthRecord = Pick<
-  User,
-  | 'id'
-  | 'email'
-  | 'passwordHash'
-  | 'status'
-  | 'authProvider'
-  | 'googleSub'
-  | 'emailVerifiedAt'
->;
+/** A user without secrets: the hash and the Google subject become booleans. */
+export type PublicUser = Omit<User, 'passwordHash' | 'googleSub'> & {
+  hasPassword: boolean;
+  googleLinked: boolean;
+};
 
 export function toPublicUser(user: User): PublicUser {
-  const { passwordHash, ...publicUser } = user;
-  void passwordHash;
-  return publicUser;
+  const { passwordHash, googleSub, ...publicUser } = user;
+  return {
+    ...publicUser,
+    hasPassword: passwordHash !== null,
+    googleLinked: googleSub !== null,
+  };
 }
 
-export function toUserAuthRecord(user: User): UserAuthRecord {
+/** Wire form of a user. Shared by every RPC that returns one. */
+export function toPublicUserMessage(user: PublicUser): PublicUserMessage {
   return {
     id: user.id,
-    email: user.email,
-    passwordHash: user.passwordHash,
+    email: user.email ?? '',
+    fullName: user.fullName,
+    accountType: user.accountType as AccountType,
     status: user.status,
-    authProvider: user.authProvider,
-    googleSub: user.googleSub,
-    emailVerifiedAt: user.emailVerifiedAt,
+    hasPassword: user.hasPassword,
+    googleLinked: user.googleLinked,
+    ...(user.phone === null ? {} : { phone: user.phone }),
+    ...optionalDate('emailVerifiedAt', user.emailVerifiedAt),
+    ...optionalDate('phoneVerifiedAt', user.phoneVerifiedAt),
+    ...optionalDate('lastLoginAt', user.lastLoginAt),
+    createdAt: user.createdAt.toISOString(),
+    updatedAt: user.updatedAt.toISOString(),
   };
+}
+
+function optionalDate<K extends string>(
+  key: K,
+  value: Date | null,
+): Partial<Record<K, string>> {
+  return value === null
+    ? {}
+    : ({ [key]: value.toISOString() } as Record<K, string>);
 }

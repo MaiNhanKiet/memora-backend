@@ -8,20 +8,19 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
+import type { User } from '../../../generated/prisma/client';
 import {
   PURPOSE_PASSWORD_RESET,
   RedisPurposeTokenStore,
 } from '../../persistence/redis/purpose-token.store';
 import { UserRepository } from '../../repositories/user.repository';
-import { AUTH_PROVIDER } from '../constants/iam-auth';
-import { USER_STATUS, isActiveUserStatus } from '../constants/iam-status';
+import { USER_STATUS, canHoldSession } from '../constants/iam-status';
 import { EMAIL_SENDER, type EmailSender } from './email-sender';
 import { assertValidPassword, normalizeEmail } from './identity-input';
 import { PasswordHasher } from './password-hasher';
 import { SECURITY_AUDIT_ACTION } from './security-audit';
 import { SecurityAuditService } from './security-audit.service';
 import { RefreshTokenService } from './refresh-token.service';
-import { UsersService } from '../users/users.service';
 
 const ACCEPTED = { accepted: true } as const;
 const INVALID_REQUEST = 'Invalid recovery request';
@@ -36,7 +35,6 @@ export class PasswordRecoveryService {
   private readonly actionBaseUrl: string;
 
   constructor(
-    private readonly users: UsersService,
     private readonly userRepository: UserRepository,
     private readonly tokens: RedisPurposeTokenStore,
     private readonly passwords: PasswordHasher,
@@ -66,15 +64,8 @@ export class PasswordRecoveryService {
     const rateSubject = createHash('sha256').update(normalized).digest('hex');
     await this.enforceLimits(rateSubject);
 
-    const record = await this.users.findAuthByEmail(normalized);
-    if (
-      record === null ||
-      !canReceivePasswordReset(
-        record.status,
-        record.authProvider,
-        record.passwordHash,
-      )
-    ) {
+    const user = await this.userRepository.findByVerifiedEmail(normalized);
+    if (user === null || !canResetPassword(user)) {
       return ACCEPTED;
     }
 
@@ -82,14 +73,14 @@ export class PasswordRecoveryService {
     const tokenHash = hashToken(this.pepper, secret);
     await this.tokens.issue(
       PURPOSE_PASSWORD_RESET,
-      record.id,
+      user.id,
       tokenHash,
       this.ttlSeconds,
     );
 
     try {
       await this.emailSender.send({
-        to: record.email,
+        to: normalized,
         template: 'password-reset',
         actionUrl: `${this.actionBaseUrl}/reset-password?token=${secret}`,
       });
@@ -131,14 +122,7 @@ export class PasswordRecoveryService {
     }
 
     const user = await this.userRepository.findById(claimed.userId);
-    if (
-      user === null ||
-      !canReceivePasswordReset(
-        user.status,
-        user.authProvider,
-        user.passwordHash,
-      )
-    ) {
+    if (user === null || !canResetPassword(user)) {
       await this.tokens.complete(tokenHash);
       throw new UnauthorizedException(INVALID_REQUEST);
     }
@@ -160,12 +144,7 @@ export class PasswordRecoveryService {
   ): Promise<void> {
     assertValidPassword(newPassword);
     const user = await this.userRepository.findById(userId);
-    if (
-      user === null ||
-      user.authProvider === AUTH_PROVIDER.GOOGLE ||
-      !isActiveUserStatus(user.status) ||
-      user.passwordHash === null
-    ) {
+    if (user === null || !canHoldSession(user) || user.passwordHash === null) {
       throw new BadRequestException('Password change is unavailable');
     }
 
@@ -195,18 +174,12 @@ export class PasswordRecoveryService {
   }
 }
 
-function canReceivePasswordReset(
-  status: string | undefined,
-  authProvider: string | undefined,
-  passwordHash: string | null | undefined,
-): boolean {
-  if (status !== USER_STATUS.ACTIVE && status !== USER_STATUS.LOCKED) {
-    return false;
-  }
-  if (authProvider === AUTH_PROVIDER.GOOGLE) {
-    return false;
-  }
-  return passwordHash !== null && passwordHash !== undefined;
+/** Google-only accounts have no password to reset. A LOCKED account may set a new one. */
+function canResetPassword(user: User): boolean {
+  return (
+    user.passwordHash !== null &&
+    (user.status === USER_STATUS.ACTIVE || user.status === USER_STATUS.LOCKED)
+  );
 }
 
 function hashToken(pepper: string, secret: string): string {

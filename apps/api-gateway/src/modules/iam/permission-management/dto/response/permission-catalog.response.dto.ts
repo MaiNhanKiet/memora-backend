@@ -1,15 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class PermissionCatalogItemResponseDto {
-  @ApiProperty()
+  @ApiProperty({ example: 'order.read' })
   code!: string;
-
-  @ApiProperty()
-  name!: string;
 
   @ApiPropertyOptional()
   description?: string;
-
-  @ApiProperty()
-  isActive!: boolean;
 }

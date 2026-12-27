@@ -8,24 +8,24 @@ import { GoogleAuthService } from './auth/google-auth.service';
 import { GoogleMobileLoginService } from './auth/google-mobile-login.service';
 import { GoogleIdTokenVerifier } from './auth/google-id-token.verifier';
 import { EMAIL_SENDER } from './auth/email-sender';
-import { EmailVerificationService } from './auth/email-verification.service';
+import { FirebasePhoneProofVerifier } from './auth/firebase-phone-proof.verifier';
 import { MemoryPinResetOtpService } from './auth/memory-pin-reset-otp.service';
 import { DeliveryQrOtpService } from './auth/delivery-qr-otp.service';
 import { ResendEmailSender } from './auth/resend-email.sender';
 import { PasswordHasher } from './auth/password-hasher';
 import { PasswordRecoveryService } from './auth/password-recovery.service';
+import { PhoneProofService } from './auth/phone-proof.service';
+import { PHONE_PROOF_VERIFIER } from './auth/phone-proof.verifier';
+import { RegistrationService } from './auth/registration.service';
 import { SecurityAuditService } from './auth/security-audit.service';
 import { RefreshTokenService } from './auth/refresh-token.service';
 import { AuthorizationService } from './authorization/authorization.service';
-import { CustomerIdentitiesService } from './users/customer-identities.service';
 import { DataSubjectExportService } from './users/data-subject-export.service';
 import { GuestAccessService } from './users/guest-access.service';
 import { GuestIdentityService } from './users/guest-identity.service';
-import { GuestOrderSyncService } from './users/guest-order-sync.service';
-import { PrimaryIdentityService } from './users/primary-identity.service';
+import { PhoneVerificationService } from './users/phone-verification.service';
 import { UsersService } from './users/users.service';
 import { CatalogAdminService } from './admin/catalog-admin.service';
-import { SecurityAuditAdminService } from './admin/security-audit-admin.service';
 import { IamAdminPolicyService } from './admin/iam-admin-policy.service';
 import { UserAdminService } from './admin/user-admin.service';
 import { UserRoleAdminService } from './admin/user-role-admin.service';
@@ -34,12 +34,15 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
   imports: [RepositoriesModule, RedisModule, SecurityAuditQueueModule],
   providers: [
     UsersService,
-    CustomerIdentitiesService,
     DataSubjectExportService,
     GuestAccessService,
     GuestIdentityService,
-    GuestOrderSyncService,
-    PrimaryIdentityService,
+    PhoneProofService,
+    {
+      provide: PHONE_PROOF_VERIFIER,
+      useClass: FirebasePhoneProofVerifier,
+    },
+    PhoneVerificationService,
     AuthorizationService,
     PasswordHasher,
     AccessTokenService,
@@ -52,7 +55,7 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
       provide: EMAIL_SENDER,
       useClass: ResendEmailSender,
     },
-    EmailVerificationService,
+    RegistrationService,
     MemoryPinResetOtpService,
     DeliveryQrOtpService,
     PasswordRecoveryService,
@@ -61,28 +64,25 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
     UserAdminService,
     UserRoleAdminService,
     CatalogAdminService,
-    SecurityAuditAdminService,
   ],
   exports: [
     DataSubjectExportService,
     DeliveryQrOtpService,
     MemoryPinResetOtpService,
     UsersService,
-    CustomerIdentitiesService,
     GuestAccessService,
     GuestIdentityService,
-    GuestOrderSyncService,
+    PhoneVerificationService,
     AuthorizationService,
     AuthenticationService,
     GoogleAuthService,
     GoogleMobileLoginService,
     PasswordHasher,
-    EmailVerificationService,
+    RegistrationService,
     PasswordRecoveryService,
     UserAdminService,
     UserRoleAdminService,
     CatalogAdminService,
-    SecurityAuditAdminService,
   ],
 })
 export class ApplicationModule {}

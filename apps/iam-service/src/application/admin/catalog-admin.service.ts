@@ -3,14 +3,16 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '../../../generated/prisma/client';
 import type {
+  AccountType,
   GetUserAuthorizationResponse,
   ListPermissionsResponse,
   ListRolePermissionsResponse,
   ListRolesResponse,
   RolePermissionGrantResponse,
 } from '@app/contracts';
+import { PERMISSIONS } from '@app/contracts';
+import { isUniqueViolation } from '../../persistence/prisma/unique-violation';
 import { AuthorizationService } from '../authorization/authorization.service';
 import { PermissionRepository } from '../../repositories/permission.repository';
 import { RoleRepository } from '../../repositories/role.repository';
@@ -18,20 +20,21 @@ import { RolePermissionRepository } from '../../repositories/role-permission.rep
 import { UserRepository } from '../../repositories/user.repository';
 import { SecurityAuditService } from '../auth/security-audit.service';
 import { SECURITY_AUDIT_ACTION } from '../auth/security-audit';
+import { ROLE_CODE } from '../constants/iam-auth';
 
-const ADMIN_ROLE_CODE = 'ADMIN';
-const CUSTOMER_ROLE_CODE = 'CUSTOMER';
+/** Without it nobody could change grants again. */
 const ADMIN_PROTECTED_PERMISSIONS: readonly string[] = [
-  'IAM_RBAC_MANAGE',
-  'IAM_USER_ROLE_ASSIGN',
+  PERMISSIONS.ROLE_MANAGE,
 ];
 
-function isCustomerForbiddenPermission(permissionCode: string): boolean {
-  return (
-    permissionCode.startsWith('IAM_') ||
-    permissionCode === 'DATA_RIGHTS_PROCESS'
-  );
-}
+/** Read or change other people's data, so a customer role never holds them. */
+const CUSTOMER_FORBIDDEN_PERMISSIONS: readonly string[] = [
+  PERMISSIONS.USER_MANAGE,
+  PERMISSIONS.ROLE_MANAGE,
+  PERMISSIONS.AUDIT_READ,
+  PERMISSIONS.ORDER_READ,
+  PERMISSIONS.CLAIM_INTAKE,
+];
 
 @Injectable()
 export class CatalogAdminService {
@@ -51,7 +54,6 @@ export class CatalogAdminService {
         code: role.code,
         name: role.name,
         ...(role.description === null ? {} : { description: role.description }),
-        isActive: role.isActive,
       })),
     };
   }
@@ -61,11 +63,9 @@ export class CatalogAdminService {
     return {
       permissions: rows.map((permission) => ({
         code: permission.code,
-        name: permission.name,
         ...(permission.description === null
           ? {}
           : { description: permission.description }),
-        isActive: permission.isActive,
       })),
     };
   }
@@ -77,15 +77,12 @@ export class CatalogAdminService {
     if (role === null) {
       throw new NotFoundException('Role not found');
     }
-    const grants = await this.rolePermissions.findActivePermissionsByRoleIds([
+    const permissions = await this.rolePermissions.findPermissionsByRoleIds([
       role.id,
     ]);
-    const codes = grants
-      .map((grant) => grant.permission.code)
-      .sort((left, right) => left.localeCompare(right));
     return {
       roleCode: role.code,
-      permissionCodes: codes,
+      permissionCodes: permissions.map((permission) => permission.code),
     };
   }
 
@@ -101,8 +98,8 @@ export class CatalogAdminService {
     return {
       userId,
       status: user.status,
-      roleCodes: effective.roleCodes,
-      permissionCodes: effective.permissionCodes,
+      accountType: user.accountType as AccountType,
+      ...effective,
     };
   }
 
@@ -111,11 +108,11 @@ export class CatalogAdminService {
     permissionCode: string;
     grantedByUserId: string;
   }): Promise<RolePermissionGrantResponse> {
-    const role = await this.requireActiveRole(input.roleCode);
-    const permission = await this.requireActivePermission(input.permissionCode);
+    const role = await this.requireRole(input.roleCode);
+    const permission = await this.requirePermission(input.permissionCode);
     if (
-      role.code === CUSTOMER_ROLE_CODE &&
-      isCustomerForbiddenPermission(permission.code)
+      role.code === ROLE_CODE.CUSTOMER &&
+      CUSTOMER_FORBIDDEN_PERMISSIONS.includes(permission.code)
     ) {
       throw new ConflictException(
         `CUSTOMER_PERMISSION_FORBIDDEN:${permission.code}`,
@@ -126,11 +123,7 @@ export class CatalogAdminService {
       throw new NotFoundException('User not found');
     }
     try {
-      await this.rolePermissions.grant({
-        roleId: role.id,
-        permissionId: permission.id,
-        grantedByUserId: actor.id,
-      });
+      await this.rolePermissions.grant(role.id, permission.id);
     } catch (error: unknown) {
       if (isUniqueViolation(error)) {
         throw new ConflictException('Role permission grant already exists');
@@ -150,10 +143,10 @@ export class CatalogAdminService {
     permissionCode: string;
     revokedByUserId: string;
   }): Promise<RolePermissionGrantResponse> {
-    const role = await this.requireActiveRole(input.roleCode);
-    const permission = await this.requireActivePermission(input.permissionCode);
+    const role = await this.requireRole(input.roleCode);
+    const permission = await this.requirePermission(input.permissionCode);
     if (
-      role.code === ADMIN_ROLE_CODE &&
+      role.code === ROLE_CODE.ADMIN &&
       ADMIN_PROTECTED_PERMISSIONS.includes(permission.code)
     ) {
       throw new ConflictException(
@@ -164,14 +157,9 @@ export class CatalogAdminService {
     if (actor === null) {
       throw new NotFoundException('User not found');
     }
-    const grant = await this.rolePermissions.findByRoleAndPermission(
-      role.id,
-      permission.id,
-    );
-    if (grant === null) {
+    if (!(await this.rolePermissions.revoke(role.id, permission.id))) {
       throw new NotFoundException('Role permission grant not found');
     }
-    await this.rolePermissions.deleteById(grant.id);
     this.audit.record({
       userId: actor.id,
       action: SECURITY_AUDIT_ACTION.ROLE_PERMISSION_REVOKED,
@@ -180,26 +168,19 @@ export class CatalogAdminService {
     return { roleCode: role.code, permissionCode: permission.code };
   }
 
-  private async requireActiveRole(roleCode: string) {
+  private async requireRole(roleCode: string) {
     const role = await this.roles.findByCode(roleCode);
-    if (role === null || !role.isActive) {
+    if (role === null) {
       throw new NotFoundException('Role not found');
     }
     return role;
   }
 
-  private async requireActivePermission(permissionCode: string) {
+  private async requirePermission(permissionCode: string) {
     const permission = await this.permissions.findByCode(permissionCode);
-    if (permission === null || !permission.isActive) {
+    if (permission === null) {
       throw new NotFoundException('Permission not found');
     }
     return permission;
   }
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === 'P2002'
-  );
 }

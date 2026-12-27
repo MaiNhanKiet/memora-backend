@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { PERMISSIONS } from '@app/contracts';
 import { AdminAuditController } from './admin-audit.controller';
 import { PlatformAuditGrpcClient } from '../../clients/platform-audit-grpc.client';
 
@@ -13,7 +14,7 @@ describe('AdminAuditController', () => {
   const sampleAdmin = {
     userId: '11111111-1111-4111-8111-111111111111',
     roles: ['ADMIN'],
-    permissions: ['IAM_SECURITY_AUDIT_READ'],
+    permissions: [PERMISSIONS.AUDIT_READ],
   };
 
   beforeEach(async () => {

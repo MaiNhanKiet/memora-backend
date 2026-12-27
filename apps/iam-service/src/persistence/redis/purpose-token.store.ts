@@ -40,6 +40,15 @@ redis.call('SET', userKey, ARGV[3], 'EX', ttl)
 return 'ok'
 `;
 
+const REVOKE_SCRIPT = `
+local userKey = KEYS[1]
+local current = redis.call('GET', userKey)
+if current then
+  redis.call('DEL', 'iam:em:token:' .. current, userKey)
+end
+return 'ok'
+`;
+
 const CLAIM_SCRIPT = `
 local tokenKey = KEYS[1]
 local expectedPurpose = ARGV[1]
@@ -130,6 +139,20 @@ export class RedisPurposeTokenStore {
         return { status: 'retry', userId: result.slice(6) };
       }
       return { status: 'missing' };
+    } catch (error) {
+      throwUnavailable(error);
+    }
+  }
+
+  /** The link already sent for this purpose stops working. */
+  async revokeForUser(
+    purpose: PurposeTokenPurpose,
+    userId: string,
+  ): Promise<void> {
+    try {
+      await this.redis
+        .getClient()
+        .eval(REVOKE_SCRIPT, 1, userKey(purpose, userId));
     } catch (error) {
       throwUnavailable(error);
     }

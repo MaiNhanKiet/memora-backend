@@ -8,15 +8,8 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { PrismaClient } from '../../../generated/prisma/client';
-import {
-  IAM_POSTGRES_DATABASE,
-  IAM_POSTGRES_SCHEMA,
-} from './iam-postgres.constants';
-
-type DatabaseConnectionProbe = {
-  database: string;
-  schema: string;
-};
+import { assertIamV3Database } from './iam-database.guard';
+import { IAM_POSTGRES_SCHEMA } from './iam-postgres.constants';
 
 @Injectable()
 export class PrismaService
@@ -47,14 +40,15 @@ export class PrismaService
   async onModuleInit(): Promise<void> {
     try {
       await this.$connect();
-      await this.assertIamSchemaConnection();
     } catch {
+      // The driver message may hold the connection string.
       this.logger.error('IAM Prisma connection failed');
       throw new Error('IAM Prisma connection failed');
     }
+    const database = await assertIamV3Database(this, IAM_POSTGRES_SCHEMA);
 
     this.logger.log(
-      `IAM PostgreSQL connected (database=${IAM_POSTGRES_DATABASE}, schema=${IAM_POSTGRES_SCHEMA})`,
+      `IAM PostgreSQL connected (database=${database}, schema=${IAM_POSTGRES_SCHEMA})`,
     );
   }
 
@@ -64,22 +58,6 @@ export class PrismaService
     } finally {
       await this.pool.end();
       this.logger.log('IAM Prisma disconnected');
-    }
-  }
-
-  private async assertIamSchemaConnection(): Promise<void> {
-    const rows = await this.$queryRaw<DatabaseConnectionProbe[]>`
-      SELECT current_database()::text AS database, current_schema()::text AS schema
-    `;
-    const probe = rows[0];
-
-    if (
-      probe?.database !== IAM_POSTGRES_DATABASE ||
-      probe.schema !== IAM_POSTGRES_SCHEMA
-    ) {
-      throw new Error(
-        `IAM Prisma must use database "${IAM_POSTGRES_DATABASE}" and schema "${IAM_POSTGRES_SCHEMA}"`,
-      );
     }
   }
 }

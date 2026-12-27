@@ -75,14 +75,16 @@ The domain names and proposed table counts follow **MEMORA Database Master Track
 
 ### 3.1 `iam-service`
 
-**Domain:** `iam` (6 tables).  
+**Domain:** `iam` (5 tables on V3).  
 **Source of truth:** accounts, role assignments, permissions, verified guest/customer ownership identity.
 
-Key tables: `users`, `customer_identities`, `roles`, `permissions`, `user_roles`, `role_permissions`.
+Key tables: `users` (accounts and guests, `account_type` REGISTERED or GUEST), `roles`, `permissions`, `user_roles`, `role_permissions`.
 
 - Owns account lifecycle, authentication, token/session policy, RBAC and identity verification.
 - Guest Orders may be owned by **verified Customer Identity without requiring an account** (DB Decisions D01–D03).
-- Other services retain the necessary `customer_identity_id` / `user_id` and verify protected actions through IAM contracts.
+- On V3 the owner key in business data is `users.id`. Until a service moves to V3 it still reads `customerIdentityId`, which IAM fills with `users.id`.
+- Other services verify protected actions through IAM contracts.
+- One approved exception to data ownership: when an account takes over a guest profile, IAM moves that guest's rows in the other schemas inside one transaction (`docs/plans/active/iam-v3-auth.md` section 3.4).
 - No other service may write IAM tables directly.
 
 ### 3.2 `commerce-service`
@@ -333,7 +335,7 @@ Labels mean different things. **Accepted** is still section 9. **Implemented** m
 
 | Area | State |
 |---|---|
-| IAM business behavior | **Implemented.** Auth, guest identity, RBAC, and admin gRPC/HTTP exist. Prisma migrations exist. The schema has 8 models; the accepted tracker count remains 6 tables. The two extra models are `RbacBootstrapExecution` and `SecurityAuditEvent`. |
+| IAM business behavior | **Implemented.** Auth, guest identity, RBAC, and admin gRPC/HTTP exist. Prisma migrations exist. The V3 schema has 5 models (`prisma/migrations-v3`); `prisma/migrations` is the history of the old `memora` database. |
 | Commerce | **Foundation implemented.** Five domain modules (`catalog`, `pricing`, `inventory`, `design`, `ordering`) and **27** Prisma models. Modules are empty. No business RPC. No Prisma migration directory. |
 | Operations | **Foundation implemented.** Four domain modules (`personalization`, `production`, `fulfillment`, `after_sales`) and **30** Prisma models. Modules are empty. No business RPC. No Prisma migration directory. |
 | Experience | **Foundation implemented.** Two domain modules (`memory`, `platform`) and **11** Prisma models. Platform is this domain, not a separate service. Modules are empty. No business RPC. No Prisma migration directory. |

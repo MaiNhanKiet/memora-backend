@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class ProvisionUserResponseDto {
   @ApiProperty({ format: 'uuid' })
@@ -13,8 +13,9 @@ export class ProvisionUserResponseDto {
   @ApiProperty()
   roleCode!: string;
 
-  @ApiProperty({
-    description: 'One-time initial password. Do not log this value.',
+  @ApiPropertyOptional({
+    description:
+      'Generated password, returned only here and only when the request had none. Do not log this value.',
   })
-  initialPassword!: string;
+  initialPassword?: string;
 }

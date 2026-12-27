@@ -3,8 +3,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { resolve } from 'node:path';
 import { PrismaClient } from '../generated/prisma/client';
-import { seedApprovedPermissions } from './approved-permissions';
-import { seedSystemRoles, SystemRoleSeedConflictError } from './system-roles';
+import { seedIamCatalog } from './iam-catalog.seed';
 
 const IAM_POSTGRES_SCHEMA = 'iam';
 
@@ -30,28 +29,15 @@ async function main(): Promise<void> {
   });
 
   try {
-    const roles = await seedSystemRoles(prisma);
-    for (const result of roles) {
-      console.log(
-        `[iam-seed] role ${result.code} ${result.outcome} id=${result.id}`,
-      );
+    const [probe] = await prisma.$queryRaw<{ isLegacy: boolean }[]>`
+      SELECT to_regclass('iam.customer_identities') IS NOT NULL AS "isLegacy"
+    `;
+    if (probe?.isLegacy !== false) {
+      throw new Error('this is the old MEMORA database; the V3 seed stops');
     }
-
-    const permissions = await seedApprovedPermissions(prisma);
-    let created = 0;
-    let existing = 0;
-    let existingInactive = 0;
-    for (const result of permissions) {
-      if (result.outcome === 'created') {
-        created += 1;
-      } else if (result.outcome === 'existing_inactive') {
-        existingInactive += 1;
-      } else {
-        existing += 1;
-      }
-    }
+    const result = await seedIamCatalog(prisma);
     console.log(
-      `[iam-seed] permissions created=${created} existing=${existing} existing_inactive=${existingInactive}`,
+      `[iam-seed] roles=${result.roles} permissions_created=${result.permissionsCreated.length} permissions_updated=${result.permissionsUpdated} grants_created=${result.grantsCreated}`,
     );
   } finally {
     await prisma.$disconnect();
@@ -60,17 +46,8 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  if (error instanceof SystemRoleSeedConflictError) {
-    console.error('[iam-seed] aborted: system role definition conflict');
-    for (const conflict of error.conflicts) {
-      console.error(
-        `[iam-seed] conflict code=${conflict.code} id=${conflict.id} ${conflict.reasons.join('; ')}`,
-      );
-    }
-  } else if (error instanceof Error) {
-    console.error(`[iam-seed] failed: ${error.message}`);
-  } else {
-    console.error('[iam-seed] failed');
-  }
+  console.error(
+    `[iam-seed] failed${error instanceof Error ? `: ${error.message}` : ''}`,
+  );
   process.exitCode = 1;
 });

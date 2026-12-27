@@ -1,15 +1,34 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsString, Length, Matches, MaxLength } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 
 export class ConfirmGuestVerificationRequestDto {
-  @ApiProperty()
+  @ApiProperty({
+    description:
+      'Firebase ID token of the phone sign-in the client just finished (at most 10 minutes old)',
+  })
   @IsString()
-  @MaxLength(128)
-  challengeId!: string;
+  @IsNotEmpty()
+  @MaxLength(8192)
+  firebaseIdToken!: string;
 
-  @ApiProperty({ example: '123456' })
+  @ApiPropertyOptional({
+    minLength: 1,
+    maxLength: 150,
+    description: 'Used only when the guest profile is created by this call',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @IsString()
-  @Length(6, 6)
-  @Matches(/^\d{6}$/)
-  otp!: string;
+  @MinLength(1)
+  @MaxLength(150)
+  fullName?: string;
 }

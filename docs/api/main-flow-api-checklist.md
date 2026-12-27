@@ -105,7 +105,7 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | MF01-S01 | Xem catalog, tư vấn AI | F-01, F-11 | catalog.ring_templates, template_variants, materials, gemstone_options, gemstone_slots; platform.ai_conversations, ai_messages, lightrag_knowledge_documents |
 | MF01-S02 | Cấu hình nhẫn, xem 3D | F-01 | catalog.*, inventory.certified_gemstones |
 | MF01-S03 | Ước tính giá, giỏ hàng, chia sẻ, chọn gói bảo dưỡng | F-01, F-03 | pricing.price_items, price_versions, pricing_rules; design.carts, ring_design_drafts, design_codes; platform.share_links |
-| MF01-S04 | Checkout, xác minh danh tính | F-03, F-02 | iam.customer_identities; design.carts |
+| MF01-S04 | Checkout, xác minh danh tính | F-03, F-02 | iam.users (V3); design.carts |
 | MF01-S05 | Tạo đơn, báo giá tạm | F-03 | ordering.orders, ring_items, ring_item_versions, ring_item_version_gemstones, quotes, quote_items; inventory.allocations; memory.memory_cards |
 | MF01-S06 | Thanh toán cọc P1 (chỉ đơn có FP/SW) | F-02, F-03 | ordering.payment_transactions, payment_item_allocations |
 | MF01-S07a | Consent | F-02, F-13 | personalization.consents, consent_ring_items |
@@ -166,10 +166,10 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 30 | **IAM-024**<br>POST `/identities/guest/sessions` | Tạo phiên khách vãng lai ẩn danh | Public (không cần đăng nhập) | Redis (phiên khách) | IAM | — | ✅ dev |
-| 31 | **IAM-011**<br>POST `/identities/guest/verify/request` | Gửi mã xác minh email cho khách | Public (không cần đăng nhập) | Redis (mã xác minh) + gửi email | IAM | — | ✅ dev |
-| 32 | **IAM-012**<br>POST `/identities/guest/verify/confirm` | Xác nhận mã email, tạo danh tính khách | Public (không cần đăng nhập) | **Ghi:** iam.customer_identities | IAM | — | ✅ dev |
-| 33 | **IAM-014**<br>POST `/identities/link-account` | Gắn danh tính khách đã xác minh vào tài khoản | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** iam.customer_identities, iam.security_audit_events†<br>**Đọc:** iam.users, iam.user_roles, iam.role_permissions | IAM | — | ✅ dev |
+| 30 | **IAM-024**<br>POST `/guest/sessions` | Tạo phiên khách vãng lai ẩn danh | Public (không cần đăng nhập) | Redis (phiên khách) | IAM | — | ✅ dev |
+| 31 | ~~**IAM-011**<br>POST `/identities/guest/verify/request`~~ | Bỏ ở V3: client nhận SMS qua Firebase, không cần API gửi mã | — | — | IAM | — | ❌ Bỏ ở V3 |
+| 32 | **IAM-012**<br>POST `/guest/phone/verify` | V3: kiểm Firebase ID token của số điện thoại, tìm hoặc tạo hồ sơ khách | Public (không cần đăng nhập) | **Ghi:** iam.users; Redis (guest access) | IAM | Firebase Auth | 🟡 Chờ nghiệm thu |
+| 33 | ~~**IAM-014**<br>POST `/identities/link-account`~~<br>POST `/me/phone/verify` | V3 thay liên kết bằng xác minh SĐT của tài khoản; số của khách thì hỏi rồi chuyển dữ liệu | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** iam.users; khi khách đồng ý: design, ordering, personalization, platform | IAM | Firebase Auth | 🟡 Chờ nghiệm thu |
 | 34 | Gộp giỏ khách vào giỏ tài khoản sau khi đăng nhập (MF01-AF01, BR31). Đề xuất `POST /cart/claim-guest` (Bearer + `X-Guest-Session`, idempotent), FE gọi song song với AI-005 | _(xem cột API)_ | — | _chưa xác định_ | Commerce | Gateway → IAM `ValidateGuestSession` | ✅ dev (`POST /cart/claim-guest`) |
 | 35 | **DESIG-005**<br>POST `/cart/validate-checkout` | Kiểm tra giỏ đủ điều kiện checkout (giá, tồn, cấu hình); trả thêm `priceLines` (kèm dòng `DELIVERY_FEE` 0đ), `deliveryAmount`, `finalTotal` (gửi làm `expectedTotal`) và `autoFinalQuoteEligible` | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Đọc:** design.carts, catalog.template_variants, catalog.template_compatibilities, inventory.certified_gemstones, pricing.price_versions, pricing.pricing_rules | Commerce | — | ✅ dev |
 | 36 | **PERSO-004**<br>Source plan SHARED/SEPARATE | Chọn dùng chung hay tách nguồn FP/SW cho 2 nhẫn, gửi kèm lúc tạo đơn | Như ORDER-001 | **Ghi:** ordering.orders | Commerce | Nằm trong payload ORDER-001 (`sourcePlanMode`), không có route riêng | ✅ dev |
@@ -808,6 +808,21 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - QC sau sửa: `POST /admin/claims/:claimId/qc` (`FINAL_QC`, người QC không được là người đã làm). FAIL thì Manager chọn REWORK hoặc REMAKE.
 - Nhận và trả nhẫn hậu mãi **chỉ tại Store**, trả bằng QR (khách hoặc guest lấy QR qua `GET /claims/:claimId/handback-session`). Đóng Claim cần QC PASS, đã trả nhẫn và đã thanh toán đủ (nếu trả phí).
 
+### Thay đổi hợp đồng ngày 27/12 · IAM V3 (nhánh `refactor/iam-v3-auth`, chưa release, kế hoạch [iam-v3-auth.md](../plans/active/iam-v3-auth.md))
+
+Chỉ dùng với database mới `memora_v3`. Web, portal và mobile phải sửa trước khi dùng bản này.
+
+- **Đăng ký:** `POST /auth/register` trả 202 `{ registrationId, expiresInSeconds }`, chưa tạo user. `POST /auth/register/confirm` và `POST /auth/register/resend` nhận `registrationId` thay cho email. Mã sai hoặc hết hạn → 400 `REGISTRATION_CODE_INVALID`. Khách đã xác minh SĐT gửi kèm `X-Guest-Access` thì giữ nguyên hồ sơ và id.
+- **Số điện thoại:** chỉ Firebase phone token mới xác minh được số. `POST /guest/phone/verify` `{ firebaseIdToken, fullName? }` trả `outcome: GUEST_VERIFIED | ACCOUNT_EXISTS`. Mới `POST /me/phone/verify` `{ firebaseIdToken, mergeGuestData? }` trả `status: VERIFIED | CONSENT_REQUIRED`. `PATCH /me` chỉ còn `fullName`.
+- **User object:** bỏ `authProvider`; thêm `accountType`, `emailVerified`, `phoneVerified`, `hasPassword`, `googleLinked`.
+- **Đổi đường dẫn:** `POST /identities/guest/sessions` → `POST /guest/sessions`; `POST /identities/guest/verify/confirm` → `POST /guest/phone/verify`; `POST /auth/resend-verification` → `POST /auth/register/resend`.
+- **Bỏ route:** `POST /identities/guest/verify/request`, `GET /identities/me`, `GET /identities/me/guest-orders`, `POST /identities/me/guest-orders/sync`, `POST /identities/link-account`, `GET /admin/users/{userId}/roles`, `GET /admin/users/{userId}/security-audit-events`. Không còn lỗi 409 `GUEST_ORDER_SYNC_REQUIRED`.
+- **Admin:** gỡ role bằng `DELETE /admin/users/{userId}/roles/{roleCode}`. Trạng thái `DISABLED` đổi thành `INACTIVE`. Lọc nhân viên bằng `isStaff=true|false`, thêm `accountType` và `roleCode`. Mới `PATCH /admin/users/{userId}` `{ fullName?, email? }` (chỉ nhân viên). `POST /admin/users` và `POST /admin/users/{userId}/password/reset` nhận `password` tùy chọn; có gửi thì response không trả lại mật khẩu. Không dùng được trên tài khoản của chính mình (403 `CANNOT_MANAGE_OWN_ACCOUNT`, thay `CANNOT_RESET_OWN_PASSWORD`); chỉ ADMIN sửa hoặc khóa được ADMIN (403 `ADMIN_ROLE_REQUIRED`). Chi tiết: [iam/admin.md](iam/admin.md).
+- **Phiên đăng nhập:** đăng xuất, đổi hoặc đặt lại mật khẩu, khóa tài khoản làm access token mất hiệu lực ngay (401), không đợi hết 15 phút. Token cấp trước bản này không dùng được nữa, người dùng đăng nhập lại một lần.
+- **Mã quyền:** `GET /me/permissions` và các API phân quyền trả 24 mã V3 (`order.manage`…). Bảng đối chiếu: [iam-permission-matrix.md](../architecture/iam-permission-matrix.md). Cột Role trong checklist này vẫn ghi tên cũ cho tới khi từng domain chuyển.
+- `GET /admin/audit-logs` cần `audit.read` (chỉ ADMIN).
+- `POST /admin/payments/{refundTransactionId}/settlement-evidence` tạm thời không role nào gọi được: route đòi STORE_STAFF cùng quyền quản lý đơn, mà V3 chỉ cấp quyền đó cho MANAGER. Sẽ gộp vào `confirm-settlement` ở bước Commerce.
+
 ### Thay đổi hợp đồng từ 08/12 (xử lý FE_RES, kế hoạch `docs/plans/archive/fe-res-remediation.md`)
 
 **Đợt A**
@@ -1258,8 +1273,10 @@ Sinh từ DTO trong code Gateway (06/12); phần đổi hợp đồng từ 07/12
 | POST | `/admin/production/laser-profiles/:profileId/approve` | `expectedUpdatedAt` | — | — | — | — |
 | POST | `/admin/production/work-orders` | `expectedRouteVersion` | `requestId` | — | — | — |
 | POST | `/admin/production/work-orders/:workOrderId/assignments` | `expectedAssignment` | — | — | — | — |
-| POST | `/admin/users/:userId/roles/:roleCode/revoke` | `expectedAssignmentId` | — | — | — | — |
+| DELETE | `/admin/users/:userId/roles/:roleCode` | — | — | — | — | — |
 | PATCH | `/admin/users/:userId/status` | `expectedStatus` | — | — | — | — |
+| POST | `/admin/users` | — | — | — | — | có |
+| POST | `/admin/users/:userId/password/reset` | — | — | — | — | có |
 | POST | `/ai/conversations/claim-guest` | — | — | — | `x-guest-session` | — |
 | GET | `/cart` | — | — | — | — | — |
 | POST | `/cart/abandon` | `expectedCartId` | — | — | — | — |
@@ -1293,7 +1310,7 @@ Sinh từ DTO trong code Gateway (06/12); phần đổi hợp đồng từ 07/12
 | POST | `/fulfillment/delivery-trips/:tripId/actions` | `expectedRevision` | `requestId` | — | — | — |
 | GET | `/fulfillment/handover-sessions/:sessionId` | — | — | — | — | có |
 | POST | `/fulfillment/handover-sessions/:sessionId/complete` | — | — | — | — | — |
-| POST | `/identities/guest/verify/confirm` | — | — | — | `x-guest-session` | — |
+| POST | `/guest/phone/verify` | — | — | — | `x-guest-session` | — |
 | GET | `/memory/access/:accessSessionId` | — | — | — | `x-memory-unlock` | có |
 | POST | `/memory/access/:accessSessionId/unlock` | — | — | — | — | có |
 | GET | `/memory/cards/:cardId/contents` | — | — | — | `x-memory-unlock` | có |

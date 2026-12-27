@@ -10,8 +10,9 @@ loadDotenv({
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
+  // `prisma/migrations` belongs to the old `memora` database and is kept read-only.
   migrations: {
-    path: 'prisma/migrations',
+    path: 'prisma/migrations-v3',
     seed: 'npx tsx apps/iam-service/prisma/seed.ts',
   },
   datasource: {

@@ -16,6 +16,7 @@ export const AUDIT_REDACTED_BODY_KEYS: readonly string[] = [
   'token',
   'accessToken',
   'refreshToken',
+  'firebaseIdToken',
   'invitationToken',
   'unlockToken',
   'secret',

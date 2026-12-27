@@ -1,11 +1,3 @@
-export const AUTH_PROVIDER = {
-  LOCAL: 'LOCAL',
-  GOOGLE: 'GOOGLE',
-  HYBRID: 'HYBRID',
-} as const;
-
-export type AuthProvider = (typeof AUTH_PROVIDER)[keyof typeof AUTH_PROVIDER];
-
 export const ROLE_CODE = {
   CUSTOMER: 'CUSTOMER',
   STORE_STAFF: 'STORE_STAFF',

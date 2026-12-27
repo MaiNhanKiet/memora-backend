@@ -12,7 +12,7 @@ export class PermissionManagementController {
   constructor(private readonly iam: IamGrpcClient) {}
 
   @Get()
-  @RequirePermissions(PERMISSIONS.IAM_RBAC_MANAGE)
+  @RequirePermissions(PERMISSIONS.ROLE_MANAGE)
   @ApiListPermissionsDocs()
   async listPermissions(): Promise<PermissionCatalogItemResponseDto[]> {
     const result = await this.iam.listPermissions();

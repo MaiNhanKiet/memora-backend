@@ -6,7 +6,7 @@ import { SystemConfigurationsController } from './system-configurations.controll
 const ADMIN = {
   userId: '11111111-1111-4111-8111-111111111111',
   roles: ['ADMIN'],
-  permissions: ['SYSTEM_SETTINGS_MANAGE'],
+  permissions: [PERMISSIONS.SYSTEM_SETTINGS_MANAGE],
 };
 const REQUEST_ID = '22222222-2222-4222-8222-222222222222';
 

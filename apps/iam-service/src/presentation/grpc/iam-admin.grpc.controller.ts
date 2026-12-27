@@ -5,19 +5,16 @@ import type {
   AssignUserRoleResponse,
   GetUserAuthorizationRequest,
   GetUserAuthorizationResponse,
+  GetUserByIdRequest,
   ListPermissionsRequest,
   ListPermissionsResponse,
   GrantRolePermissionRequest,
   ListRolePermissionsRequest,
   ListRolePermissionsResponse,
-  ListUserSecurityAuditEventsRequest,
-  ListUserSecurityAuditEventsResponse,
   RevokeRolePermissionRequest,
   RolePermissionGrantResponse,
   ListRolesRequest,
   ListRolesResponse,
-  ListUserRolesRequest,
-  ListUserRolesResponse,
   ListUsersRequest,
   ListUsersResponse,
   ProvisionUserRequest,
@@ -26,11 +23,12 @@ import type {
   ResetUserPasswordResponse,
   RevokeUserRoleRequest,
   RevokeUserRoleResponse,
+  UpdateUserRequest,
   UpdateUserStatusRequest,
   UpdateUserStatusResponse,
+  UserResponse,
 } from '@app/contracts';
 import { CatalogAdminService } from '../../application/admin/catalog-admin.service';
-import { SecurityAuditAdminService } from '../../application/admin/security-audit-admin.service';
 import { UserAdminService } from '../../application/admin/user-admin.service';
 import { UserRoleAdminService } from '../../application/admin/user-role-admin.service';
 import {
@@ -49,7 +47,6 @@ export class IamAdminGrpcController {
     private readonly users: UserAdminService,
     private readonly userRoles: UserRoleAdminService,
     private readonly catalog: CatalogAdminService,
-    private readonly securityAudit: SecurityAuditAdminService,
   ) {}
 
   @GrpcMethod('IamService', 'ListUsers')
@@ -60,8 +57,30 @@ export class IamAdminGrpcController {
       status: optionalText(request.status, 'Status', 20),
       query: optionalText(request.query, 'Query', 100),
       accountType: optionalText(request.accountType, 'Account type', 20),
+      isStaff: request.isStaff,
       roleCode: optionalText(request.roleCode, 'Role code', 50),
     });
+  }
+
+  @GrpcMethod('IamService', 'GetUserById')
+  async getUserById(request: GetUserByIdRequest): Promise<UserResponse> {
+    return { user: await this.users.getUser(requireUserId(request.userId)) };
+  }
+
+  @GrpcMethod('IamService', 'UpdateUser')
+  async updateUser(request: UpdateUserRequest): Promise<UserResponse> {
+    return {
+      user: await this.users.updateUser({
+        userId: requireUserId(request.userId),
+        actorUserId: requireUserId(request.actorUserId),
+        ...(request.fullName === undefined
+          ? {}
+          : { fullName: requireText(request.fullName, 'Full name', 150) }),
+        ...(request.email === undefined
+          ? {}
+          : { email: requireEmail(request.email) }),
+      }),
+    };
   }
 
   @GrpcMethod('IamService', 'UpdateUserStatus')
@@ -85,6 +104,7 @@ export class IamAdminGrpcController {
       fullName: requireText(request.fullName, 'Full name', 150),
       roleCode: requireRoleCode(request.roleCode),
       createdByUserId: requireUserId(request.createdByUserId),
+      ...(request.password === undefined ? {} : { password: request.password }),
     });
   }
 
@@ -95,6 +115,7 @@ export class IamAdminGrpcController {
     return this.users.resetUserPassword({
       userId: requireUserId(request.userId),
       actorUserId: requireUserId(request.actorUserId),
+      ...(request.password === undefined ? {} : { password: request.password }),
     });
   }
 
@@ -108,11 +129,6 @@ export class IamAdminGrpcController {
     _request: ListPermissionsRequest,
   ): Promise<ListPermissionsResponse> {
     return this.catalog.listPermissions();
-  }
-
-  @GrpcMethod('IamService', 'ListUserRoles')
-  listUserRoles(request: ListUserRolesRequest): Promise<ListUserRolesResponse> {
-    return this.userRoles.listUserRoles(requireUserId(request.userId));
   }
 
   @GrpcMethod('IamService', 'AssignUserRole')
@@ -133,15 +149,7 @@ export class IamAdminGrpcController {
     return this.userRoles.revokeUserRole({
       userId: requireUserId(request.userId),
       roleCode: requireRoleCode(request.roleCode),
-      ...(request.reason === undefined
-        ? {}
-        : { reason: optionalText(request.reason, 'Reason', 500) }),
       actorUserId: requireUserId(request.actorUserId),
-      ...(request.expectedAssignmentId === undefined
-        ? {}
-        : {
-            expectedAssignmentId: requireUserId(request.expectedAssignmentId),
-          }),
     });
   }
 
@@ -178,17 +186,6 @@ export class IamAdminGrpcController {
       roleCode: requireRoleCode(request.roleCode),
       permissionCode: requirePermissionCode(request.permissionCode),
       revokedByUserId: requireUserId(request.revokedByUserId),
-    });
-  }
-
-  @GrpcMethod('IamService', 'ListUserSecurityAuditEvents')
-  listUserSecurityAuditEvents(
-    request: ListUserSecurityAuditEventsRequest,
-  ): Promise<ListUserSecurityAuditEventsResponse> {
-    return this.securityAudit.listUserEvents({
-      userId: requireUserId(request.userId),
-      page: request.pagination?.page,
-      limit: request.pagination?.limit,
     });
   }
 }

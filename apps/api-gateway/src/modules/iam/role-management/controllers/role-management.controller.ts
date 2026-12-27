@@ -35,10 +35,7 @@ export class RoleManagementController {
   constructor(private readonly iam: IamGrpcClient) {}
 
   @Get()
-  @RequireAnyPermissions(
-    PERMISSIONS.IAM_USER_ROLE_ASSIGN,
-    PERMISSIONS.IAM_RBAC_MANAGE,
-  )
+  @RequireAnyPermissions(PERMISSIONS.USER_MANAGE, PERMISSIONS.ROLE_MANAGE)
   @ApiListRolesDocs()
   async listRoles(): Promise<RoleCatalogItemResponseDto[]> {
     const result = await this.iam.listRoles();
@@ -46,7 +43,7 @@ export class RoleManagementController {
   }
 
   @Get(':roleCode/permissions')
-  @RequirePermissions(PERMISSIONS.IAM_RBAC_MANAGE)
+  @RequirePermissions(PERMISSIONS.ROLE_MANAGE)
   @ApiListRolePermissionsDocs()
   async listRolePermissions(
     @Param() params: RoleCodeParamsDto,
@@ -55,7 +52,7 @@ export class RoleManagementController {
   }
 
   @Post(':roleCode/permissions')
-  @RequirePermissions(PERMISSIONS.IAM_RBAC_MANAGE)
+  @RequirePermissions(PERMISSIONS.ROLE_MANAGE)
   @HttpCode(201)
   @ApiGrantRolePermissionDocs()
   grantRolePermission(
@@ -71,7 +68,7 @@ export class RoleManagementController {
   }
 
   @Delete(':roleCode/permissions/:permissionCode')
-  @RequirePermissions(PERMISSIONS.IAM_RBAC_MANAGE)
+  @RequirePermissions(PERMISSIONS.ROLE_MANAGE)
   @ApiRevokeRolePermissionDocs()
   revokeRolePermission(
     @CurrentUser() principal: AuthenticatedPrincipal | undefined,

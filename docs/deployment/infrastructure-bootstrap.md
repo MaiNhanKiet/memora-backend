@@ -51,15 +51,15 @@ No checkout, no `npm`, no image build. The job calls:
 - `release_sha` (40 hex) whose GHCR tags already exist
 - `confirm_bootstrap` = `BOOTSTRAP`
 - `confirm_migrate` = `MIGRATE` to run Prisma deploy
-- `run_seed` / `run_rbac` + `confirm_rbac` = `MEMORA_RBAC_V1_2026_10_15`
+- `run_seed`: write the IAM V3 roles and permissions (`apps/iam-service/prisma/seed.ts`)
 
-Idempotent: existing managed containers are not recreated; volumes are never `-v` removed; secrets files are not overwritten; Prisma migrate deploy is additive; RBAC apply is insert-only with marker.
+Idempotent: existing managed containers are not recreated; volumes are never `-v` removed; secrets files are not overwritten; Prisma migrate deploy is additive; the IAM seed never restores a grant an Admin removed.
 
-## Prisma / RBAC
+## Prisma / IAM seed
 
 Runtime Gateway/IAM images **do not** include Prisma CLI. Migrations run in `ghcr.io/mainhankiet/memora-iam-migrate@digest`.
 
-RBAC apply on Mini PC requires `MEMORA_RBAC_PRODUCTION_CONFIRM=MEMORA_RBAC_V1_2026_10_15` (same marker) so `NODE_ENV=production` and host `postgres` are allowed. Grants/checksums are unchanged.
+IAM uses the V3 migrations in `apps/iam-service/prisma/migrations-v3` on the database `memora_v3`. They refuse to run on the old `memora` database, and so do the seed and the service itself.
 
 ## GHCR
 

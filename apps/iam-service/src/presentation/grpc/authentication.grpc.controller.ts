@@ -41,21 +41,22 @@ import type {
 import { AuthenticationService } from '../../application/auth/authentication.service';
 import { GoogleAuthService } from '../../application/auth/google-auth.service';
 import { GoogleMobileLoginService } from '../../application/auth/google-mobile-login.service';
-import { EmailVerificationService } from '../../application/auth/email-verification.service';
 import { PasswordRecoveryService } from '../../application/auth/password-recovery.service';
+import { RegistrationService } from '../../application/auth/registration.service';
 import {
   requireCredential,
   requireGoogleIdToken,
   optionalText,
   requireOtp,
+  requireRegistrationId,
   requireText,
 } from './grpc-request';
 import { InternalGrpcAuthGuard } from './internal-grpc-auth.guard';
+import { toAuthSessionResponse } from './mappers/user.grpc.mapper';
 import {
-  toAuthSessionResponse,
+  toPublicUser,
   toPublicUserMessage,
-} from './mappers/user.grpc.mapper';
-import { toPublicUser } from '../../application/users/users.mapper';
+} from '../../application/users/users.mapper';
 
 @Controller()
 @UseGuards(InternalGrpcAuthGuard)
@@ -64,17 +65,19 @@ export class AuthenticationGrpcController {
     private readonly authentication: AuthenticationService,
     private readonly googleAuth: GoogleAuthService,
     private readonly googleMobile: GoogleMobileLoginService,
-    private readonly emailVerification: EmailVerificationService,
+    private readonly registration: RegistrationService,
     private readonly passwordRecovery: PasswordRecoveryService,
   ) {}
 
   @GrpcMethod('IamService', 'Register')
   async register(request: RegisterRequest): Promise<RegisterChallengeResponse> {
-    return this.authentication.registerCustomer({
+    return this.registration.register({
       fullName: requireText(request.fullName, 'Full name', 150),
       email: requireText(request.email, 'Email', 255),
       password: requireText(request.password, 'Password', 128),
       phone: optionalText(request.phone, 'Phone', 30),
+      // An empty value is an invalid credential, never "no credential".
+      guestAccessToken: request.guestAccessToken,
     });
   }
 
@@ -82,11 +85,11 @@ export class AuthenticationGrpcController {
   async confirmRegistration(
     request: ConfirmRegistrationRequest,
   ): Promise<AuthSessionResponse> {
-    const session = await this.authentication.confirmRegistration(
-      requireText(request.email, 'Email', 255),
+    const user = await this.registration.confirm(
+      requireRegistrationId(request.registrationId),
       requireOtp(request.otp),
     );
-    return toAuthSessionResponse(session);
+    return toAuthSessionResponse(await this.authentication.startSession(user));
   }
 
   @GrpcMethod('IamService', 'AuthenticateGoogle')
@@ -139,8 +142,8 @@ export class AuthenticationGrpcController {
   async resendVerificationEmail(
     request: ResendVerificationEmailRequest,
   ): Promise<ResendVerificationEmailResponse> {
-    return this.emailVerification.resend(
-      requireText(request.email, 'Email', 255),
+    return this.registration.resend(
+      requireRegistrationId(request.registrationId),
     );
   }
 

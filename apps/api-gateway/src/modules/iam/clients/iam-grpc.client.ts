@@ -1,10 +1,19 @@
-import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
+  ERROR_CODES,
   INTERNAL_GRPC_AUTH_METADATA_KEY,
+  isRecord,
   mapGrpcErrorToHttpException,
 } from '@app/common';
+import { IAM_ERROR } from '@app/contracts';
 import type {
   AccessPrincipalResponse,
   AuthenticateGoogleRequest,
@@ -36,17 +45,8 @@ import type {
   UpdateMyProfileRequest,
   GetMyAuthorizationRequest,
   GetUserAuthorizationResponse,
-  RequestGuestIdentityVerificationRequest,
-  RequestGuestIdentityVerificationResponse,
   ConfirmGuestIdentityVerificationRequest,
   ConfirmGuestIdentityVerificationResponse,
-  GetMyCustomerIdentityRequest,
-  GetMyCustomerIdentityResponse,
-  GetMyGuestOrderSyncRequest,
-  GetMyGuestOrderSyncResponse,
-  SyncMyGuestOrdersRequest,
-  LinkGuestIdentityToMyAccountRequest,
-  LinkGuestIdentityToMyAccountResponse,
   CreateGuestSessionRequest,
   CreateGuestSessionResponse,
   ValidateGuestSessionRequest,
@@ -66,10 +66,6 @@ import type {
   ListRolePermissionsRequest,
   ListRolePermissionsResponse,
   ListRolesResponse,
-  ListUserRolesRequest,
-  ListUserRolesResponse,
-  ListUserSecurityAuditEventsRequest,
-  ListUserSecurityAuditEventsResponse,
   ListUsersRequest,
   ListUsersResponse,
   LoginRequest,
@@ -79,6 +75,7 @@ import type {
   ResetUserPasswordResponse,
   RevokeUserRoleRequest,
   RevokeUserRoleResponse,
+  UpdateUserRequest,
   UpdateUserStatusRequest,
   UpdateUserStatusResponse,
   LogoutAllRequest,
@@ -90,6 +87,8 @@ import type {
   ResendVerificationEmailResponse,
   ResetPasswordRequest,
   UserResponse,
+  VerifyMyPhoneRequest,
+  VerifyMyPhoneResponse,
 } from '@app/contracts';
 import { createOutgoingGrpcMetadata } from '@app/logger';
 import type { Metadata } from '@grpc/grpc-js';
@@ -189,30 +188,14 @@ interface IamServiceClient {
     request: GetMyAuthorizationRequest,
     metadata?: Metadata,
   ): Observable<GetUserAuthorizationResponse>;
-  requestGuestIdentityVerification(
-    request: RequestGuestIdentityVerificationRequest,
+  verifyMyPhone(
+    request: VerifyMyPhoneRequest,
     metadata?: Metadata,
-  ): Observable<RequestGuestIdentityVerificationResponse>;
+  ): Observable<VerifyMyPhoneResponse>;
   confirmGuestIdentityVerification(
     request: ConfirmGuestIdentityVerificationRequest,
     metadata?: Metadata,
   ): Observable<ConfirmGuestIdentityVerificationResponse>;
-  getMyCustomerIdentity(
-    request: GetMyCustomerIdentityRequest,
-    metadata?: Metadata,
-  ): Observable<GetMyCustomerIdentityResponse>;
-  linkGuestIdentityToMyAccount(
-    request: LinkGuestIdentityToMyAccountRequest,
-    metadata?: Metadata,
-  ): Observable<LinkGuestIdentityToMyAccountResponse>;
-  getMyGuestOrderSync(
-    request: GetMyGuestOrderSyncRequest,
-    metadata?: Metadata,
-  ): Observable<GetMyGuestOrderSyncResponse>;
-  syncMyGuestOrders(
-    request: SyncMyGuestOrdersRequest,
-    metadata?: Metadata,
-  ): Observable<LinkGuestIdentityToMyAccountResponse>;
   createGuestSession(
     request: CreateGuestSessionRequest,
     metadata?: Metadata,
@@ -237,6 +220,10 @@ interface IamServiceClient {
     request: ListUsersRequest,
     metadata?: Metadata,
   ): Observable<ListUsersResponse>;
+  updateUser(
+    request: UpdateUserRequest,
+    metadata?: Metadata,
+  ): Observable<UserResponse>;
   updateUserStatus(
     request: UpdateUserStatusRequest,
     metadata?: Metadata,
@@ -257,10 +244,6 @@ interface IamServiceClient {
     request: Record<string, never>,
     metadata?: Metadata,
   ): Observable<ListPermissionsResponse>;
-  listUserRoles(
-    request: ListUserRolesRequest,
-    metadata?: Metadata,
-  ): Observable<ListUserRolesResponse>;
   assignUserRole(
     request: AssignUserRoleRequest,
     metadata?: Metadata,
@@ -285,10 +268,6 @@ interface IamServiceClient {
     request: RevokeRolePermissionRequest,
     metadata?: Metadata,
   ): Observable<RolePermissionGrantResponse>;
-  listUserSecurityAuditEvents(
-    request: ListUserSecurityAuditEventsRequest,
-    metadata?: Metadata,
-  ): Observable<ListUserSecurityAuditEventsResponse>;
   validateAccessToken(
     request: { accessCredential: string },
     metadata?: Metadata,
@@ -330,11 +309,11 @@ export class IamGrpcClient implements OnModuleInit {
   }
 
   confirmRegistration(
-    email: string,
+    registrationId: string,
     otp: string,
   ): Promise<AuthSessionResponse> {
     return this.unary((metadata) =>
-      this.iamService.confirmRegistration({ email, otp }, metadata),
+      this.iamService.confirmRegistration({ registrationId, otp }, metadata),
     );
   }
 
@@ -367,10 +346,10 @@ export class IamGrpcClient implements OnModuleInit {
   }
 
   resendVerificationEmail(
-    email: string,
+    registrationId: string,
   ): Promise<ResendVerificationEmailResponse> {
     return this.unary((metadata) =>
-      this.iamService.resendVerificationEmail({ email }, metadata),
+      this.iamService.resendVerificationEmail({ registrationId }, metadata),
     );
   }
 
@@ -523,18 +502,16 @@ export class IamGrpcClient implements OnModuleInit {
 
   updateMyProfile(
     accessCredential: string,
-    patch: { fullName?: string; phone?: string; clearPhone: boolean },
+    fullName: string,
   ): Promise<UserResponse> {
     return this.unary((metadata) =>
-      this.iamService.updateMyProfile(
-        {
-          accessCredential,
-          clearPhone: patch.clearPhone,
-          ...(patch.fullName === undefined ? {} : { fullName: patch.fullName }),
-          ...(patch.phone === undefined ? {} : { phone: patch.phone }),
-        },
-        metadata,
-      ),
+      this.iamService.updateMyProfile({ accessCredential, fullName }, metadata),
+    );
+  }
+
+  verifyMyPhone(request: VerifyMyPhoneRequest): Promise<VerifyMyPhoneResponse> {
+    return this.unary((metadata) =>
+      this.iamService.verifyMyPhone(request, metadata),
     );
   }
 
@@ -546,68 +523,11 @@ export class IamGrpcClient implements OnModuleInit {
     );
   }
 
-  requestGuestIdentityVerification(
-    contactEmail: string,
-    clientIp: string,
-  ): Promise<RequestGuestIdentityVerificationResponse> {
-    return this.unary((metadata) =>
-      this.iamService.requestGuestIdentityVerification(
-        { contactEmail, clientIp },
-        metadata,
-      ),
-    );
-  }
-
   confirmGuestIdentityVerification(
-    challengeId: string,
-    otp: string,
-    guestSessionToken?: string,
+    request: ConfirmGuestIdentityVerificationRequest,
   ): Promise<ConfirmGuestIdentityVerificationResponse> {
     return this.unary((metadata) =>
-      this.iamService.confirmGuestIdentityVerification(
-        { challengeId, otp, guestSessionToken },
-        metadata,
-      ),
-    );
-  }
-
-  getMyCustomerIdentity(
-    accessCredential: string,
-  ): Promise<GetMyCustomerIdentityResponse> {
-    return this.unary((metadata) =>
-      this.iamService.getMyCustomerIdentity({ accessCredential }, metadata),
-    );
-  }
-
-  linkGuestIdentityToMyAccount(
-    accessCredential: string,
-    guestProof: string,
-  ): Promise<LinkGuestIdentityToMyAccountResponse> {
-    return this.unary((metadata) =>
-      this.iamService.linkGuestIdentityToMyAccount(
-        { accessCredential, guestProof },
-        metadata,
-      ),
-    );
-  }
-
-  getMyGuestOrderSync(
-    accessCredential: string,
-  ): Promise<GetMyGuestOrderSyncResponse> {
-    return this.unary((metadata) =>
-      this.iamService.getMyGuestOrderSync({ accessCredential }, metadata),
-    );
-  }
-
-  syncMyGuestOrders(
-    accessCredential: string,
-    requestId: string,
-  ): Promise<LinkGuestIdentityToMyAccountResponse> {
-    return this.unary((metadata) =>
-      this.iamService.syncMyGuestOrders(
-        { accessCredential, requestId },
-        metadata,
-      ),
+      this.iamService.confirmGuestIdentityVerification(request, metadata),
     );
   }
 
@@ -653,6 +573,12 @@ export class IamGrpcClient implements OnModuleInit {
     );
   }
 
+  updateUser(request: UpdateUserRequest): Promise<UserResponse> {
+    return this.unary((metadata) =>
+      this.iamService.updateUser(request, metadata),
+    );
+  }
+
   updateUserStatus(
     request: UpdateUserStatusRequest,
   ): Promise<UpdateUserStatusResponse> {
@@ -682,12 +608,6 @@ export class IamGrpcClient implements OnModuleInit {
   listPermissions(): Promise<ListPermissionsResponse> {
     return this.unary((metadata) =>
       this.iamService.listPermissions({}, metadata),
-    );
-  }
-
-  listUserRoles(userId: string): Promise<ListUserRolesResponse> {
-    return this.unary((metadata) =>
-      this.iamService.listUserRoles({ userId }, metadata),
     );
   }
 
@@ -735,14 +655,6 @@ export class IamGrpcClient implements OnModuleInit {
     );
   }
 
-  listUserSecurityAuditEvents(
-    request: ListUserSecurityAuditEventsRequest,
-  ): Promise<ListUserSecurityAuditEventsResponse> {
-    return this.unary((metadata) =>
-      this.iamService.listUserSecurityAuditEvents(request, metadata),
-    );
-  }
-
   validateAccessToken(
     accessCredential: string,
   ): Promise<AccessPrincipalResponse> {
@@ -781,7 +693,7 @@ export class IamGrpcClient implements OnModuleInit {
         call(metadata).pipe(timeout(IAM_RPC_TIMEOUT_MS)),
       );
     } catch (error: unknown) {
-      throw mapGrpcErrorToHttpException(error);
+      throw toHttpException(error);
     }
   }
 
@@ -790,4 +702,25 @@ export class IamGrpcClient implements OnModuleInit {
     metadata.set(INTERNAL_GRPC_AUTH_METADATA_KEY, this.internalSecret);
     return metadata;
   }
+}
+
+/**
+ * The shared mapper drops the message of every 5xx. This one tells the client that phone
+ * verification is off or Firebase does not answer, as opposed to IAM being down.
+ */
+function toHttpException(error: unknown): HttpException {
+  if (
+    isRecord(error) &&
+    error.details === IAM_ERROR.PHONE_VERIFICATION_UNAVAILABLE
+  ) {
+    return new HttpException(
+      {
+        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+        code: ERROR_CODES.SERVICE_UNAVAILABLE,
+        message: IAM_ERROR.PHONE_VERIFICATION_UNAVAILABLE,
+      },
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+  }
+  return mapGrpcErrorToHttpException(error);
 }

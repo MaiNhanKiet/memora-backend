@@ -8,10 +8,6 @@ import { join } from 'node:path';
 import { startHealthHttpServer } from './health/http-health.server';
 import { IamReadinessService } from './health/readiness.service';
 import { IamServiceModule } from './iam-service.module';
-import {
-  IAM_POSTGRES_DATABASE,
-  IAM_POSTGRES_SCHEMA,
-} from './persistence/prisma/iam-postgres.constants';
 import { PrismaService } from './persistence/prisma/prisma.service';
 import { RedisService } from './persistence/redis/redis.service';
 
@@ -59,10 +55,6 @@ async function bootstrap() {
   };
   process.once('SIGTERM', closeHealthServer);
   process.once('SIGINT', closeHealthServer);
-  Logger.log(
-    `IAM PostgreSQL connected (database=${IAM_POSTGRES_DATABASE}, schema=${IAM_POSTGRES_SCHEMA})`,
-    'Bootstrap',
-  );
   Logger.log('IAM Redis connected', 'Bootstrap');
   Logger.log(`IAM gRPC Service running on ${grpcUrl}`, 'Bootstrap');
   Logger.log(

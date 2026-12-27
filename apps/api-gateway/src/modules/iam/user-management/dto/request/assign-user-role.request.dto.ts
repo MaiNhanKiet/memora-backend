@@ -1,9 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { RBAC_V1_ROLE_CODES } from '@app/contracts';
+import { SYSTEM_ROLE_CODES, type SystemRoleCode } from '@app/contracts';
 import { IsIn } from 'class-validator';
 
 export class AssignUserRoleRequestDto {
-  @ApiProperty({ enum: RBAC_V1_ROLE_CODES })
-  @IsIn(RBAC_V1_ROLE_CODES)
-  roleCode!: (typeof RBAC_V1_ROLE_CODES)[number];
+  @ApiProperty({ enum: SYSTEM_ROLE_CODES })
+  @IsIn(SYSTEM_ROLE_CODES)
+  roleCode!: SystemRoleCode;
 }

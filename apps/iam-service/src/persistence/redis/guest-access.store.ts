@@ -10,7 +10,7 @@ export const GUEST_ACCESS_SCOPE = 'guest-order';
 
 const SESSION_PREFIX = 'iam:guest:session:';
 const ACCESS_PREFIX = 'iam:guest:access:';
-const ACCESS_BY_IDENTITY_PREFIX = 'iam:guest:access:by-identity:';
+const ACCESS_BY_USER_PREFIX = 'iam:guest:access:by-user:';
 const SESSION_IP_RATE_PREFIX = 'iam:guest:rl:session-ip:';
 
 const RATE_SCRIPT = `
@@ -49,7 +49,8 @@ export type GuestSessionRecord = {
 };
 
 export type GuestAccessRecord = {
-  customerIdentityId: string;
+  /** `users.id` of the GUEST user. */
+  guestUserId: string;
   scope: typeof GUEST_ACCESS_SCOPE;
   expiresAtMs: number;
   checkoutSessionHash?: string;
@@ -151,7 +152,7 @@ export class RedisGuestAccessStore {
     record: GuestAccessRecord,
     ttlSeconds: number,
   ): Promise<void> {
-    const indexKey = `${ACCESS_BY_IDENTITY_PREFIX}${record.customerIdentityId}`;
+    const indexKey = `${ACCESS_BY_USER_PREFIX}${record.guestUserId}`;
     try {
       await this.redis
         .getClient()
@@ -181,9 +182,9 @@ export class RedisGuestAccessStore {
     }
   }
 
-  /** Deletes every guest access token indexed for the identity (D-G-07). */
-  async deleteAccessForIdentity(customerIdentityId: string): Promise<number> {
-    const indexKey = `${ACCESS_BY_IDENTITY_PREFIX}${customerIdentityId}`;
+  /** Deletes every guest access token of the guest (D-G-07). */
+  async deleteAccessForGuest(guestUserId: string): Promise<number> {
+    const indexKey = `${ACCESS_BY_USER_PREFIX}${guestUserId}`;
     try {
       const client = this.redis.getClient();
       const hashes = await client.smembers(indexKey);
@@ -220,14 +221,14 @@ function parseAccess(raw: string): GuestAccessRecord | null {
   try {
     const value = JSON.parse(raw) as Partial<GuestAccessRecord>;
     if (
-      typeof value.customerIdentityId !== 'string' ||
+      typeof value.guestUserId !== 'string' ||
       value.scope !== GUEST_ACCESS_SCOPE ||
       typeof value.expiresAtMs !== 'number'
     ) {
       return null;
     }
     return {
-      customerIdentityId: value.customerIdentityId,
+      guestUserId: value.guestUserId,
       scope: GUEST_ACCESS_SCOPE,
       expiresAtMs: value.expiresAtMs,
       ...(typeof value.checkoutSessionHash === 'string'
