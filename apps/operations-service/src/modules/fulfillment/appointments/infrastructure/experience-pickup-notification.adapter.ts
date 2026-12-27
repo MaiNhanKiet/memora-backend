@@ -3,35 +3,15 @@ import {
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { firstValueFrom, timeout, type Observable } from 'rxjs';
-import type { Metadata } from '@grpc/grpc-js';
+import { firstValueFrom, timeout } from 'rxjs';
 import type { OutboundGrpcConnection } from '@app/common';
 import {
   PLATFORM_NOTIFICATION_SERVICE_NAME,
   type EnqueueNotificationRequest,
-  type EnqueueNotificationResponse,
-  type GetNotificationDeliveryStatusRequest,
-  type NotificationDeliveryStatus,
-  type InAppNotificationClient,
-  type AnnounceDeliveryTripRequest,
-  type AnnounceShipperDeliveryChangeRequest,
+  type NotificationSenderClient,
 } from '@app/contracts';
 import { EXPERIENCE_GRPC } from '../../../shared/experience-grpc/experience-grpc.module';
 import type { PickupNotificationDelivery } from '../application/pickup-notification-delivery.port';
-
-interface NotificationClient extends Pick<
-  InAppNotificationClient,
-  'announceDeliveryTrip' | 'announceShipperDeliveryChange'
-> {
-  enqueueNotification(
-    request: EnqueueNotificationRequest,
-    metadata?: Metadata,
-  ): Observable<EnqueueNotificationResponse>;
-  getNotificationDeliveryStatus(
-    request: GetNotificationDeliveryStatusRequest,
-    metadata?: Metadata,
-  ): Observable<NotificationDeliveryStatus>;
-}
 
 @Injectable()
 export class ExperiencePickupNotificationDelivery implements PickupNotificationDelivery {
@@ -52,39 +32,23 @@ export class ExperiencePickupNotificationDelivery implements PickupNotificationD
     );
   }
 
-  announceTrip(request: AnnounceDeliveryTripRequest) {
-    return firstValueFrom(
-      this.client()
-        .announceDeliveryTrip(request, this.connection.metadata())
-        .pipe(timeout(3000)),
-    );
-  }
-
-  announceShipperChange(request: AnnounceShipperDeliveryChangeRequest) {
-    return firstValueFrom(
-      this.client()
-        .announceShipperDeliveryChange(request, this.connection.metadata())
-        .pipe(timeout(3000)),
-    );
-  }
-
-  status(notificationId: string, orderId: string) {
+  status(notificationId: string) {
     return firstValueFrom(
       this.client()
         .getNotificationDeliveryStatus(
-          { notificationId, orderId },
+          { notificationId },
           this.connection.metadata(),
         )
         .pipe(timeout(3000)),
     );
   }
 
-  private client(): NotificationClient {
+  private client(): NotificationSenderClient {
     if (!this.configured)
       throw new ServiceUnavailableException(
         'Experience notifications unavailable',
       );
-    return this.connection.service<NotificationClient>(
+    return this.connection.service<NotificationSenderClient>(
       PLATFORM_NOTIFICATION_SERVICE_NAME,
     );
   }

@@ -171,14 +171,14 @@ export class RegistrationService {
     this.securityAudit.record({
       userId: user.id,
       action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,
-      metadata: { roleId },
+      changes: { role: [null, ROLE_CODE.CUSTOMER] },
     });
     this.securityAudit.record({
       userId: user.id,
       action: SECURITY_AUDIT_ACTION.REGISTER,
-      metadata: {
+      changes: {
         method: 'local',
-        guestUpgraded: String(registration.guestUserId !== undefined),
+        guestUpgraded: registration.guestUserId !== undefined,
       },
     });
     if (registration.guestUserId !== undefined) {

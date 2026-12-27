@@ -170,7 +170,7 @@ A guest access token is valid only while its row is still GUEST and ACTIVE, so a
 `PERMISSIONS` holds the 23 codes of the IAM document plus `audit.read` (ADMIN). Routes of other domains still use the 55 old names, so one temporary file maps each old name to its V3 code (audit section 5.2). It is removed domain by domain in steps 3 to 8.
 
 - Customer-only `*_OWN` names map to a code only CUSTOMER holds.
-- `MEMORY_TEMPLATE_MANAGE` maps to `setting.manage`; `DATA_RIGHTS_PROCESS` to `user.manage` (both ADMIN only; still open in the V3 documents).
+- `MEMORY_TEMPLATE_MANAGE` maps to `setting.manage` (ADMIN only; still open in the V3 documents). `DATA_RIGHTS_PROCESS` is gone with its routes ([platform-v3-shared.md](platform-v3-shared.md)).
 - A test proves that no old name becomes available to a role that did not have it, except for the grants the V3 document adds on purpose, listed in the test.
 
 ## 6. Transition

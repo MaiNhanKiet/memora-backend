@@ -6,47 +6,22 @@ import "common/v1/actor.proto";
 
 // All clients use the Experience internal gRPC secret.
 service PlatformNotificationService {
-  rpc AnnounceDeliveryTrip (AnnounceDeliveryTripRequest) returns (AnnounceDeliveryTripResponse);
-  // In-app notice to the shipper after Operations changed a trip or delivery assigned to them.
-  rpc AnnounceShipperDeliveryChange (AnnounceShipperDeliveryChangeRequest) returns (AnnounceDeliveryTripResponse);
   rpc ListOwnNotifications (ListOwnNotificationsRequest) returns (ListOwnNotificationsResponse);
-  rpc MarkOwnNotificationRead (MarkOwnNotificationReadRequest) returns (InAppNotification);
-  rpc MarkAllOwnNotificationsRead (MarkAllOwnNotificationsReadRequest) returns (MarkAllOwnNotificationsReadResponse);
-  rpc EnqueueNotification (EnqueueNotificationRequest) returns (EnqueueNotificationResponse);
-  rpc GetNotificationDeliveryStatus (GetNotificationDeliveryStatusRequest) returns (NotificationDeliveryStatus);
-  // Inbox of the signed-in actor (user id, or its customer identity). Another user's id: NOT_FOUND.
+  // Own notifications only. Another user's id: NOT_FOUND.
   rpc GetOwnNotification (OwnNotificationRequest) returns (InAppNotification);
   rpc CountOwnUnreadNotifications (CountOwnUnreadNotificationsRequest) returns (CountOwnUnreadNotificationsResponse);
-  // Idempotent: an unread notification stays unread.
+  // The three below are idempotent.
+  rpc MarkOwnNotificationRead (OwnNotificationRequest) returns (InAppNotification);
   rpc MarkOwnNotificationUnread (OwnNotificationRequest) returns (InAppNotification);
-  // Soft delete. Idempotent: deleting an already deleted own notification succeeds.
-  rpc DeleteOwnNotification (OwnNotificationRequest) returns (DeleteOwnNotificationResponse);
-  // Push device (FCM) of the signed-in user. Upsert by installation id: a new token replaces the old
-  // one, and an installation registered by another user moves to the caller.
-  rpc RegisterOwnPushDevice (RegisterOwnPushDeviceRequest) returns (OwnPushDevice);
-  // Stops push to the installation (logout, account switch). Not the caller's installation: NOT_FOUND.
-  rpc UnregisterOwnPushDevice (UnregisterOwnPushDeviceRequest) returns (UnregisterOwnPushDeviceResponse);
-}
-
-message AnnounceDeliveryTripRequest {
-  string trip_id = 1;
-  string shipper_user_id = 2;
-  string date = 3;
-}
-
-message AnnounceDeliveryTripResponse { string notification_id = 1; }
-
-message AnnounceShipperDeliveryChangeRequest {
-  // DELIVERY_RESCHEDULED (the published trip was cancelled; its stops will be replanned)
-  // or DELIVERY_ASSIGNMENT_REVOKED (a delivery was removed from the shipper's trip and unassigned)
-  // or DELIVERY_TRIP_REASSIGNED (the published trip was given to another shipper).
-  string change_type = 1;
-  string shipper_user_id = 2;
-  string trip_id = 3;
-  // Trip date, YYYY-MM-DD.
-  string date = 4;
-  // Required for DELIVERY_ASSIGNMENT_REVOKED.
-  optional string delivery_id = 5;
+  rpc MarkAllOwnNotificationsRead (MarkAllOwnNotificationsReadRequest) returns (MarkAllOwnNotificationsReadResponse);
+  // One notice about one event, for one user or for every ACTIVE user of a role. Sent twice with
+  // the same event_key, a person still gets it once.
+  rpc EnqueueNotification (EnqueueNotificationRequest) returns (EnqueueNotificationResponse);
+  // One notice of this type with sample values, for the actor only. The email, when the type has
+  // one, is sent before the answer, so the answer says how it went.
+  rpc SendTestNotification (SendTestNotificationRequest) returns (SendTestNotificationResponse);
+  // Whether the notice reached the person: the email was sent, or it needs no email.
+  rpc GetNotificationDeliveryStatus (GetNotificationDeliveryStatusRequest) returns (NotificationDeliveryStatus);
 }
 
 message ListOwnNotificationsRequest {
@@ -86,10 +61,6 @@ message CountOwnUnreadNotificationsResponse {
   uint32 unread_count = 1;
 }
 
-message DeleteOwnNotificationResponse {
-  string notification_id = 1;
-}
-
 message MarkAllOwnNotificationsReadRequest {
   memora.common.v1.VerifiedActor actor = 1;
 }
@@ -99,76 +70,54 @@ message MarkAllOwnNotificationsReadResponse {
   uint32 marked_count = 1;
 }
 
-message MarkOwnNotificationReadRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string notification_id = 2;
-}
-
 message InAppNotification {
   string notification_id = 1;
   string notification_type = 2;
   string title = 3;
   string body = 4;
-  optional string reference_type = 5;
-  optional string reference_id = 6;
-  string created_at = 7;
-  optional string read_at = 8;
-  // Relative in-app path (from the template actionPath), when the notification has one.
-  optional string action_path = 9;
+  // Relative path of the page to open, when the notification has one.
+  optional string action_path = 5;
+  string created_at = 6;
+  optional string read_at = 7;
 }
 
 message EnqueueNotificationRequest {
-  // Idempotency key chosen by the caller, 1..160 chars of [A-Za-z0-9:._-].
-  string dedupe_key = 1;
-  // One of the stable notification type codes (see libs/contracts notification.grpc.ts).
+  // One key per event, chosen by the caller, 1..160 chars of [A-Za-z0-9:._-].
+  string event_key = 1;
+  // One of the type codes in libs/contracts notification.grpc.ts.
   string notification_type = 2;
-  // Required for types with an EMAIL delivery; ignored by inbox-only types, which need
-  // recipient_user_id or recipient_customer_identity_id.
-  string recipient_email = 3;
-  string recipient_user_id = 4;
-  string recipient_customer_identity_id = 5;
-  string reference_type = 6;
-  string reference_id = 7;
-  // Template variables (at most 20 entries, values up to 500 chars).
-  map<string, string> variables = 8;
-  // ISO-8601. Empty means send now. At most 400 days ahead.
-  string scheduled_at = 9;
+  // Exactly one of the two. users.id, or a role code such as MANAGER.
+  string user_id = 3;
+  string role_code = 4;
+  // Values for the text (at most 20 entries, up to 500 chars each).
+  map<string, string> variables = 5;
 }
 
 message EnqueueNotificationResponse {
-  string notification_id = 1;
-  // Status of the EMAIL delivery: PENDING, SENT, FAILED or SKIPPED (SKIPPED for inbox-only types).
-  string status = 2;
-  // False when a row with the same dedupe_key already existed.
-  bool created = 3;
+  // One per recipient. Empty when nobody active has the role.
+  repeated string notification_ids = 1;
+  // How many of them this call created; the others existed already.
+  uint32 created_count = 2;
 }
 
-message GetNotificationDeliveryStatusRequest { string notification_id = 1; string order_id = 2; }
-message NotificationDeliveryStatus { string status = 1; optional string sent_at = 2; }
-
-message RegisterOwnPushDeviceRequest {
+message SendTestNotificationRequest {
   memora.common.v1.VerifiedActor actor = 1;
-  // Stable id of the app installation, 8..100 chars of [A-Za-z0-9._:-].
-  string installation_id = 2;
-  // FCM registration token. Never returned.
-  string fcm_token = 3;
-  // IOS or ANDROID.
-  string platform = 4;
-  optional string app_version = 5;
+  string notification_type = 2;
 }
 
-message OwnPushDevice {
-  string installation_id = 1;
-  string platform = 2;
-  optional string app_version = 3;
-  string registered_at = 4;
+message SendTestNotificationResponse {
+  InAppNotification notification = 1;
+  // SENT, FAILED or NONE (no email was tried).
+  string email_status = 2;
+  // Why it is not SENT: a code of TEST_EMAIL_REASONS or the error code of the provider.
+  optional string email_reason = 3;
 }
 
-message UnregisterOwnPushDeviceRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string installation_id = 2;
-}
+message GetNotificationDeliveryStatusRequest { string notification_id = 1; }
 
-message UnregisterOwnPushDeviceResponse {
-  string installation_id = 1;
+message NotificationDeliveryStatus {
+  // NONE (in the app only), PENDING, SENT or FAILED.
+  string status = 1;
+  // SENT and NONE: when the notice was created (V3 keeps no separate send time).
+  optional string sent_at = 2;
 }

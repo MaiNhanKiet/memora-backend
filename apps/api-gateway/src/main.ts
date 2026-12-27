@@ -4,8 +4,13 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { createHttpValidationPipe, HttpExceptionFilter } from '@app/common';
 import type { NodeEnvName } from '@app/config';
-import { createMemoraLogger, requestIdMiddleware } from '@app/logger';
+import {
+  createMemoraLogger,
+  requestIdMiddleware,
+  setClientIp,
+} from '@app/logger';
 import cookieParser from 'cookie-parser';
+import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import {
   CORS_ALLOWED_HEADERS,
@@ -16,7 +21,10 @@ import {
 import { PUBLIC_SERVER_ERROR_MESSAGES } from './config/public-server-errors';
 import { setupSwagger } from './config/swagger.config';
 import { applyTrustProxy } from './config/trust-proxy';
-import { createTrustedClientIpMiddleware } from './common/http/trusted-client-ip';
+import {
+  clientIpOf,
+  createTrustedClientIpMiddleware,
+} from './common/http/trusted-client-ip';
 import { captureAttemptBodyMiddleware } from './modules/personalization/fingerprint-capture/middleware/capture-attempt-body.middleware';
 
 async function bootstrap() {
@@ -49,6 +57,11 @@ async function bootstrap() {
       configService.get<string>('apiGateway.trustedClientIpSecret'),
     ),
   );
+  // Audit events of the services carry it (`x-client-ip` in the gRPC metadata).
+  app.use((request: Request, _response: Response, next: NextFunction) => {
+    setClientIp(clientIpOf(request));
+    next();
+  });
   app.use(cookieParser());
   app.enableCors({
     origin: (

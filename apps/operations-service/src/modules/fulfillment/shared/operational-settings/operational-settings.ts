@@ -1,7 +1,6 @@
 /**
  * B3 (Leader decision 2026-12-09): bookable delivery capacity. Pure rules: no Nest, Prisma or gRPC.
- * The ratio is the central configuration DELIVERY_BOOKABLE_CAPACITY_RATIO (Experience
- * platform.system_configurations, read through SystemConfigurationReader).
+ * The ratio is DELIVERY_BOOKABLE_CAPACITY_RATIO of SystemConfigurationReader.
  */
 
 /** The ratio as a whole percent (0.85 -> 85), so capacity math stays in integers. */

@@ -297,17 +297,14 @@ export interface RevokeGuestSessionResponse {
   revoked: boolean;
 }
 
-/** DATA-01 (WP-C3): internal, called only by the Experience data-rights job. */
-export interface ExportDataSubjectProfileRequest {
-  /** `users.id` of the requester (name kept until every service moves to V3). */
-  customerIdentityId: string;
+/** Internal: called by Experience for a notice to a whole role. */
+export interface ListActiveUserIdsByRoleRequest {
+  roleCode: string;
 }
 
-export interface DataSubjectProfileExport {
-  /** JSON document of the user profile. */
-  dataJson: string;
-  /** Verified email; absent when the user has none. */
-  verifiedEmail?: string;
+export interface ListActiveUserIdsByRoleResponse {
+  /** Empty when nobody active has the role. */
+  userIds: string[];
 }
 
 export interface GetUserByIdRequest {
@@ -650,9 +647,9 @@ export interface IamServiceHandler {
   revokeGuestSession(
     request: RevokeGuestSessionRequest,
   ): Promise<RevokeGuestSessionResponse>;
-  exportDataSubjectProfile(
-    request: ExportDataSubjectProfileRequest,
-  ): Promise<DataSubjectProfileExport>;
+  listActiveUserIdsByRole(
+    request: ListActiveUserIdsByRoleRequest,
+  ): Promise<ListActiveUserIdsByRoleResponse>;
 }
 import type { VerifiedActor } from '../common/actor';
 

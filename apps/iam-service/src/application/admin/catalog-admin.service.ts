@@ -131,9 +131,10 @@ export class CatalogAdminService {
       throw error;
     }
     this.audit.record({
-      userId: actor.id,
+      roleId: role.id,
       action: SECURITY_AUDIT_ACTION.ROLE_PERMISSION_GRANTED,
-      metadata: { roleCode: role.code, permissionCode: permission.code },
+      actorUserId: actor.id,
+      changes: { role: role.code, permission: [null, permission.code] },
     });
     return { roleCode: role.code, permissionCode: permission.code };
   }
@@ -161,9 +162,10 @@ export class CatalogAdminService {
       throw new NotFoundException('Role permission grant not found');
     }
     this.audit.record({
-      userId: actor.id,
+      roleId: role.id,
       action: SECURITY_AUDIT_ACTION.ROLE_PERMISSION_REVOKED,
-      metadata: { roleCode: role.code, permissionCode: permission.code },
+      actorUserId: actor.id,
+      changes: { role: role.code, permission: [permission.code, null] },
     });
     return { roleCode: role.code, permissionCode: permission.code };
   }

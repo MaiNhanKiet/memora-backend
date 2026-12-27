@@ -1,7 +1,7 @@
 import type { PermissionCode } from './permissions';
 
 /**
- * TEMPORARY (docs/plans/active/iam-v3-auth.md section 5): the 55 permission names used before
+ * TEMPORARY (docs/plans/active/iam-v3-auth.md section 5): the permission names used before
  * V3, each mapped to the V3 code that replaces it (docs/V3_API_AUDIT.md section 5.2). Routes
  * of Commerce, Operations and Experience still use these names; each domain drops its own
  * names in its V3 step, and this file goes with the last one. Do not add a name.
@@ -13,7 +13,6 @@ export const LEGACY_PERMISSIONS = {
   IAM_USER_STATUS_MANAGE: 'user.manage',
   IAM_USER_ROLE_ASSIGN: 'role.manage',
   IAM_RBAC_MANAGE: 'role.manage',
-  IAM_SECURITY_AUDIT_READ: 'audit.read',
 
   // Catalog, pricing and inventory
   CATALOG_TEMPLATE_MANAGE: 'catalog.manage',
@@ -31,7 +30,6 @@ export const LEGACY_PERMISSIONS = {
   ORDER_CANCEL_REQUEST_OWN: 'order.create',
   FULFILLMENT_PREFERENCE_UPDATE_OWN: 'order.create',
   CLAIM_SUBMIT_OWN: 'order.create',
-  DATA_RIGHTS_REQUEST_OWN: 'order.create',
   MEMORY_MANAGE_OWN: 'order.create',
   MEMORY_SHARE_OWN: 'order.create',
   MEMORY_REVOKE_SHARE_OWN: 'order.create',
@@ -72,10 +70,7 @@ export const LEGACY_PERMISSIONS = {
   CLAIM_INTAKE: 'claim.intake',
   CLAIM_CREATE_ON_BEHALF: 'claim.intake',
 
-  // Platform. The V3 documents leave DATA_RIGHTS_PROCESS and MEMORY_TEMPLATE_MANAGE open;
-  // both stay with ADMIN.
-  DATA_RIGHTS_PROCESS: 'user.manage',
+  // Platform. The V3 documents leave MEMORY_TEMPLATE_MANAGE open; it stays with ADMIN.
   KNOWLEDGE_MANAGE: 'knowledge.manage',
-  SYSTEM_SETTINGS_MANAGE: 'setting.manage',
   MEMORY_TEMPLATE_MANAGE: 'setting.manage',
 } as const satisfies Record<string, PermissionCode>;

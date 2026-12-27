@@ -1,7 +1,10 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EXPERIENCE_OWNED_SCHEMAS, type NodeEnvName } from '@app/config';
-import { ExperienceDatabaseService } from '../persistence/prisma/experience-database.service';
+import type { NodeEnvName } from '@app/config';
+import {
+  ExperienceDatabaseService,
+  type ExperienceDatabaseProbe,
+} from '../persistence/prisma/experience-database.service';
 import {
   buildExperienceReadinessReport,
   unavailableExperienceReport,
@@ -18,10 +21,10 @@ export class ExperienceReadinessService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    const report = await this.report();
-    if (report.ready) {
+    const probe = await this.database.probe();
+    if (this.toReport(probe).ready) {
       this.logger.log(
-        'Experience PostgreSQL connected (database=memora, schemas=memory,platform)',
+        `Experience PostgreSQL connected (database=${probe.database})`,
       );
       return;
     }
@@ -29,24 +32,7 @@ export class ExperienceReadinessService implements OnModuleInit {
   }
 
   async report(): Promise<ExperienceHealthReport> {
-    const probe = await this.database.probe();
-    if (
-      !probe.connected ||
-      probe.database === undefined ||
-      probe.superuser === undefined ||
-      probe.presentSchemas === undefined
-    ) {
-      return unavailableExperienceReport();
-    }
-
-    const report = buildExperienceReadinessReport({
-      database: probe.database,
-      superuser: probe.superuser,
-      presentSchemas: probe.presentSchemas,
-      nodeEnv: this.config.getOrThrow<NodeEnvName>('experience.nodeEnv'),
-    });
-    this.logReport(report);
-    return report;
+    return this.toReport(await this.database.probe());
   }
 
   async isReady(): Promise<boolean> {
@@ -54,22 +40,29 @@ export class ExperienceReadinessService implements OnModuleInit {
     return report.ready;
   }
 
-  private logReport(report: ExperienceHealthReport): void {
+  private toReport(probe: ExperienceDatabaseProbe): ExperienceHealthReport {
+    if (
+      !probe.connected ||
+      probe.isV3 === undefined ||
+      probe.superuser === undefined
+    ) {
+      return unavailableExperienceReport();
+    }
+    const report = buildExperienceReadinessReport({
+      isV3: probe.isV3,
+      superuser: probe.superuser,
+      nodeEnv: this.config.getOrThrow<NodeEnvName>('experience.nodeEnv'),
+    });
     if (report.database === 'rejected') {
-      this.logger.warn('Experience PostgreSQL database must be memora');
+      this.logger.warn(
+        `Database "${probe.database}" is not a V3 database; run npm run prisma:experience:migrate:deploy on the V3 one`,
+      );
     }
     if (report.runtimeRole === 'rejected') {
       this.logger.warn(
         'Experience PostgreSQL runtime must not be a superuser in production',
       );
     }
-    const missing = EXPERIENCE_OWNED_SCHEMAS.filter(
-      (schema) => report.schemas?.[schema] === 'missing',
-    );
-    if (missing.length > 0) {
-      this.logger.warn(
-        `Experience PostgreSQL schemas missing: ${missing.join(',')}`,
-      );
-    }
+    return report;
   }
 }

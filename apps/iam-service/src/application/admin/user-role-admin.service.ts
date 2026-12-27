@@ -6,6 +6,7 @@ import {
 import {
   IAM_ERROR,
   type AssignUserRoleResponse,
+  type ListActiveUserIdsByRoleResponse,
   type RevokeUserRoleResponse,
 } from '@app/contracts';
 import { PrismaService } from '../../persistence/prisma/prisma.service';
@@ -28,6 +29,15 @@ export class UserRoleAdminService {
     private readonly prisma: PrismaService,
     private readonly securityAudit: SecurityAuditService,
   ) {}
+
+  /** Internal: who gets a notice sent to a role. Empty for an unknown role. */
+  async listActiveUserIds(
+    roleCode: string,
+  ): Promise<ListActiveUserIdsByRoleResponse> {
+    return {
+      userIds: await this.userRoles.findActiveUserIdsByRoleCode(roleCode),
+    };
+  }
 
   async assignUserRole(input: {
     userId: string;
@@ -65,7 +75,7 @@ export class UserRoleAdminService {
       userId: input.userId,
       action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,
       actorUserId: input.assignedByUserId,
-      metadata: { roleId: role.id },
+      changes: { role: [null, role.code] },
     });
     return { userId: input.userId, roleCode: role.code };
   }
@@ -96,7 +106,7 @@ export class UserRoleAdminService {
       userId: input.userId,
       action: SECURITY_AUDIT_ACTION.ROLE_REVOKED,
       actorUserId: input.actorUserId,
-      metadata: { roleId: role.id },
+      changes: { role: [role.code, null] },
     });
     return { userId: input.userId, roleCode: role.code };
   }

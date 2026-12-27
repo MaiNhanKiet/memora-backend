@@ -7,8 +7,6 @@ import {
   type ListAuditLogsRequest,
   type ListAuditLogsResponse,
   type PlatformAuditServiceClient,
-  type RecordAuditEventRequest,
-  type RecordAuditEventResponse,
 } from '@app/contracts';
 import {
   DomainGrpcClient,
@@ -40,7 +38,9 @@ export class PlatformAuditGrpcClient
     private readonly grpcClient: ClientGrpc,
     configService: ConfigService,
   ) {
-    super(configService, 'apiGateway.experienceInternalGrpcSecret');
+    super(configService, 'apiGateway.experienceInternalGrpcSecret', {
+      optional: true,
+    });
   }
 
   onModuleInit(): void {
@@ -53,14 +53,6 @@ export class PlatformAuditGrpcClient
   listAuditLogs(request: ListAuditLogsRequest): Promise<ListAuditLogsResponse> {
     return this.unary((metadata) =>
       this.platformAuditService.listAuditLogs(request, metadata),
-    );
-  }
-
-  recordAuditEvent(
-    request: RecordAuditEventRequest,
-  ): Promise<RecordAuditEventResponse> {
-    return this.unary((metadata) =>
-      this.platformAuditService.recordAuditEvent(request, metadata),
     );
   }
 }

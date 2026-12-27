@@ -319,9 +319,9 @@ describe('UserAdminService.updateUser', () => {
     expect(t.authentication.logoutAll).not.toHaveBeenCalled();
     expect(t.audit.record).toHaveBeenCalledWith({
       userId: USER_ID,
-      action: 'user_profile_updated',
+      action: 'USER_PROFILE_UPDATED',
       actorUserId: ADMIN_ID,
-      metadata: { changed: 'fullName' },
+      changes: { changed: ['fullName'] },
     });
   });
 

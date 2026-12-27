@@ -1,15 +1,16 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { toPlatformAuditJob, type SecurityAuditAction } from './security-audit';
+import { getClientIp } from '@app/logger';
+import { toPlatformAuditJob, type SecurityAuditInput } from './security-audit';
 import {
   SECURITY_AUDIT_PUBLISHER,
   type SecurityAuditPublisher,
 } from './security-audit.publisher';
 
 /**
- * Records IAM security events in the shared platform audit (plan platform-audit B4). Call it
- * after the change is committed (never inside a transaction): it only hands the event to the
- * queue producer, never throws and never waits for Redis.
+ * Sends IAM events to `platform.audit_events` through the `platform-audit` queue. Call it after
+ * the change is committed (never inside a transaction): it only hands the event to the queue
+ * producer, never throws and never waits for Redis.
  */
 @Injectable()
 export class SecurityAuditService {
@@ -20,25 +21,13 @@ export class SecurityAuditService {
     private readonly publisher: SecurityAuditPublisher,
   ) {}
 
-  record(input: {
-    userId: string;
-    action: SecurityAuditAction;
-    metadata?: Readonly<Record<string, string>>;
-    /** The Admin (or other user) who performed it, when it is not the user themself. */
-    actorUserId?: string;
-  }): void {
+  record(input: SecurityAuditInput): void {
     try {
       this.publisher.publish(
-        toPlatformAuditJob({
-          id: randomUUID(),
-          userId: input.userId,
-          action: input.action,
-          outcome: 'success',
+        toPlatformAuditJob(input, {
+          auditId: randomUUID(),
           occurredAt: new Date(),
-          ...(input.actorUserId === undefined
-            ? {}
-            : { actorUserId: input.actorUserId }),
-          metadata: input.metadata,
+          ipAddress: getClientIp(),
         }),
       );
     } catch (error: unknown) {

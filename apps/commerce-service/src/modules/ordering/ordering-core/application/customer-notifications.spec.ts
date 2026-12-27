@@ -451,11 +451,9 @@ describe('relay sender (ExperienceCustomerNotificationSender)', () => {
     await sender(enqueue).send(toCustomerNotice(row));
     const request = (enqueue.mock.calls[0] as unknown[])[0];
     expect(request).toEqual({
-      dedupeKey: 'FINAL_QUOTE_READY:q-1',
+      eventKey: 'FINAL_QUOTE_READY:q-1',
       notificationType: 'FINAL_QUOTE_READY',
-      recipientCustomerIdentityId: OWNER_ID,
-      referenceType: 'ORDER',
-      referenceId: ORDER_ID,
+      userId: OWNER_ID,
       variables: { orderCode: 'MEM-001', actionPath: `/orders/${ORDER_ID}` },
     } satisfies EnqueueNotificationRequest);
     expect(request).not.toHaveProperty('recipientEmail');
@@ -479,11 +477,9 @@ describe('relay sender (ExperienceCustomerNotificationSender)', () => {
     );
     await sender(enqueue).send(toCustomerNotice(row));
     expect((enqueue.mock.calls[0] as unknown[])[0]).toEqual({
-      dedupeKey: 'PAYMENT_SUCCEEDED:t-1',
+      eventKey: 'PAYMENT_SUCCEEDED:t-1',
       notificationType: 'PAYMENT_SUCCEEDED',
-      recipientCustomerIdentityId: claimOwner,
-      referenceType: 'CLAIM',
-      referenceId: claimId,
+      userId: claimOwner,
       variables: {
         orderCode: 'MEM-001',
         paymentLabel: 'phí dịch vụ hậu mãi',

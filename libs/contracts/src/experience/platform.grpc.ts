@@ -1,142 +1,96 @@
-// gRPC contract for Experience Platform Sharing (3D Ring Preview Share Links), mirrors proto/experience/v1/platform.proto.
+// gRPC contracts for Experience settings, audit and files, mirrors proto/experience/v1/platform.proto.
 
-import type { Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
+import type { Observable } from 'rxjs';
 import type { VerifiedActor } from '../common/actor';
-
-export const PLATFORM_SHARING_SERVICE_NAME = 'PlatformSharingService';
-
-export const SHARE_LINK_STATUSES = ['ACTIVE', 'REVOKED', 'EXPIRED'] as const;
-export type ShareLinkStatus = (typeof SHARE_LINK_STATUSES)[number];
+import type { UploadableAssetType } from './asset.rules';
 
 // ---------------------------------------------------------------------------
-// Resolve Share Link
+// Settings
 // ---------------------------------------------------------------------------
 
-export interface ResolveShareLinkRequest {
-  shareToken: string;
+export const PLATFORM_SETTINGS_SERVICE_NAME = 'PlatformSettingsService';
+
+export const SETTING_REASONS = {
+  /** 404: unknown key. */
+  NOT_FOUND: 'SETTING_NOT_FOUND',
+  /** 400: the value breaks the rule of its key. */
+  INVALID_VALUE: 'SETTING_INVALID_VALUE',
+  /** 409: somebody saved the key after the caller read it. */
+  CHANGED: 'SETTING_CHANGED',
+} as const;
+
+export interface Setting {
+  key: string;
+  valueJson: string;
+  /** Absent when the key was never saved: `valueJson` is the default. */
+  updatedAt?: string;
+  updatedByUserId?: string;
 }
 
-export interface ResolveShareLinkResponse {
-  id: string;
-  shareToken: string;
-  status: ShareLinkStatus;
-  expiresAt: string;
-  ringTemplateId?: string;
-  ringDesignDraftId?: string;
-  sanitizedSnapshotJson: string;
-  createdAt: string;
+export interface GetSettingsRequest {
+  /** Empty: every key. */
+  keys: string[];
 }
 
-// ---------------------------------------------------------------------------
-// Create Share Link
-// ---------------------------------------------------------------------------
+export interface GetSettingsResponse {
+  items: Setting[];
+}
 
-export interface CreateShareLinkRequest {
+export interface UpdateSettingRequest {
   actor: VerifiedActor;
-  ringDesignDraftId?: string;
-  ringTemplateId?: string;
-  sanitizedSnapshotJson: string;
-  expiresInDays?: number;
+  key: string;
+  valueJson: string;
+  /** Absent: no check. '' : the caller saw a key that was never saved. */
+  expectedUpdatedAt?: string;
 }
 
-export interface CreateShareLinkResponse {
-  id: string;
-  shareToken: string;
-  shareUrl: string;
-  status: ShareLinkStatus;
-  expiresAt: string;
+export interface PlatformSettingsServiceClient {
+  getSettings(
+    request: GetSettingsRequest,
+    metadata?: Metadata,
+  ): Observable<GetSettingsResponse>;
+  updateSetting(
+    request: UpdateSettingRequest,
+    metadata?: Metadata,
+  ): Observable<Setting>;
 }
 
-// ---------------------------------------------------------------------------
-// Revoke Share Link
-// ---------------------------------------------------------------------------
-
-export interface RevokeShareLinkRequest {
-  expectedRingDesignDraftId?: string;
-  actor: VerifiedActor;
-  shareLinkId: string;
-}
-
-export interface RevokeShareLinkResponse {
-  id: string;
-  status: ShareLinkStatus;
-  revokedAt: string;
+export interface PlatformSettingsServiceGrpcController {
+  getSettings(request: GetSettingsRequest): Promise<GetSettingsResponse>;
+  updateSetting(request: UpdateSettingRequest): Promise<Setting>;
 }
 
 // ---------------------------------------------------------------------------
-// gRPC Client & Controller Interfaces
-// ---------------------------------------------------------------------------
-
-export interface PlatformSharingServiceClient {
-  resolveShareLink(
-    request: ResolveShareLinkRequest,
-    metadata?: Metadata,
-  ): Observable<ResolveShareLinkResponse>;
-
-  createShareLink(
-    request: CreateShareLinkRequest,
-    metadata?: Metadata,
-  ): Observable<CreateShareLinkResponse>;
-
-  revokeShareLink(
-    request: RevokeShareLinkRequest,
-    metadata?: Metadata,
-  ): Observable<RevokeShareLinkResponse>;
-}
-
-export interface PlatformSharingServiceGrpcController {
-  resolveShareLink(
-    request: ResolveShareLinkRequest,
-    metadata?: Metadata,
-  ): Promise<ResolveShareLinkResponse>;
-
-  createShareLink(
-    request: CreateShareLinkRequest,
-    metadata?: Metadata,
-  ): Promise<CreateShareLinkResponse>;
-
-  revokeShareLink(
-    request: RevokeShareLinkRequest,
-    metadata?: Metadata,
-  ): Promise<RevokeShareLinkResponse>;
-}
-
-// ---------------------------------------------------------------------------
-// Platform Audit Service
+// Audit
 // ---------------------------------------------------------------------------
 
 export const PLATFORM_AUDIT_SERVICE_NAME = 'PlatformAuditService';
 
 export interface AuditLogItem {
   id: string;
+  /** Absent: the system did it. */
   actorUserId?: string;
   action: string;
   entityType: string;
   entityId?: string;
-  requestId?: string;
-  traceId?: string;
-  resultStatus?: string;
-  changeSummaryJson?: string;
-  metadataJson?: string;
-  createdAt: string;
-  actorCustomerIdentityId?: string;
+  changesJson?: string;
   ipAddress?: string;
-  userAgent?: string;
+  createdAt: string;
 }
 
 export interface ListAuditLogsRequest {
   actor: VerifiedActor;
   actorUserId?: string;
   entityType?: string;
+  entityId?: string;
   action?: string;
-  resultStatus?: string;
+  /** Only events whose `changes` contain this name. */
+  field?: string;
   fromDate?: string;
   toDate?: string;
   page?: number;
   limit?: number;
-  entityId?: string;
-  actorCustomerIdentityId?: string;
 }
 
 export interface ListAuditLogsResponse {
@@ -147,43 +101,81 @@ export interface ListAuditLogsResponse {
   totalPages: number;
 }
 
-export interface RecordAuditEventRequest {
-  actorUserId?: string;
-  action: string;
-  entityType: string;
-  entityId?: string;
-  requestId?: string;
-  traceId?: string;
-  resultStatus?: string;
-  changeSummaryJson?: string;
-  metadataJson?: string;
-}
-
-export interface RecordAuditEventResponse {
-  id: string;
-  createdAt: string;
-}
-
 export interface PlatformAuditServiceClient {
   listAuditLogs(
     request: ListAuditLogsRequest,
     metadata?: Metadata,
   ): Observable<ListAuditLogsResponse>;
-
-  recordAuditEvent(
-    request: RecordAuditEventRequest,
-    metadata?: Metadata,
-  ): Observable<RecordAuditEventResponse>;
 }
 
 export interface PlatformAuditServiceGrpcController {
-  listAuditLogs(
-    request: ListAuditLogsRequest,
-    metadata?: Metadata,
-  ): Promise<ListAuditLogsResponse>;
+  listAuditLogs(request: ListAuditLogsRequest): Promise<ListAuditLogsResponse>;
+}
 
-  recordAuditEvent(
-    request: RecordAuditEventRequest,
+// ---------------------------------------------------------------------------
+// Files
+// ---------------------------------------------------------------------------
+
+export const PLATFORM_ASSET_SERVICE_NAME = 'PlatformAssetService';
+
+export const ASSET_REASONS = {
+  /** 404: no such file, or not a file the caller may open here. */
+  NOT_FOUND: 'ASSET_NOT_FOUND',
+  /** 409: the row exists, the file was never sent. */
+  NOT_UPLOADED: 'ASSET_NOT_UPLOADED',
+  /** 503: object storage is not configured or does not answer. */
+  STORAGE_UNAVAILABLE: 'ASSET_STORAGE_UNAVAILABLE',
+} as const;
+
+export interface CreateAssetUploadRequest {
+  actor: VerifiedActor;
+  assetType: UploadableAssetType;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  /** Absent: private. */
+  isPrivate?: boolean;
+}
+
+export interface CreateAssetUploadResponse {
+  assetId: string;
+  /** A credential until it expires: never log it. */
+  uploadUrl: string;
+  method: string;
+  /** Must be sent exactly as they are. */
+  headers: Record<string, string>;
+  expiresAt: string;
+}
+
+export interface GetAssetUrlRequest {
+  actor: VerifiedActor;
+  assetId: string;
+}
+
+export interface GetAssetUrlResponse {
+  /** A credential until it expires: never log it. */
+  url: string;
+  expiresAt: string;
+  fileName: string;
+  mimeType: string;
+  /** uint64: a string on the wire (`longs: String`). */
+  sizeBytes: number | string;
+}
+
+export interface PlatformAssetServiceClient {
+  createAssetUpload(
+    request: CreateAssetUploadRequest,
     metadata?: Metadata,
-  ): Promise<RecordAuditEventResponse>;
+  ): Observable<CreateAssetUploadResponse>;
+  getAssetUrl(
+    request: GetAssetUrlRequest,
+    metadata?: Metadata,
+  ): Observable<GetAssetUrlResponse>;
+}
+
+export interface PlatformAssetServiceGrpcController {
+  createAssetUpload(
+    request: CreateAssetUploadRequest,
+  ): Promise<CreateAssetUploadResponse>;
+  getAssetUrl(request: GetAssetUrlRequest): Promise<GetAssetUrlResponse>;
 }

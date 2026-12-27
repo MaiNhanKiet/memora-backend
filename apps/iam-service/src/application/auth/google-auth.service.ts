@@ -294,8 +294,8 @@ export class GoogleAuthService {
       this.securityAudit.record({
         userId: user.id,
         action: SECURITY_AUDIT_ACTION.GOOGLE_ACCOUNT_LINKED,
-        // Key without "email": the metadata filter drops e-mail keys.
-        metadata: { addressDiffers: String(emailDiffers) },
+        // Key without "email": the filter drops e-mail keys.
+        changes: { addressDiffers: emailDiffers },
       });
       await this.sendSecurityNotice(
         user.email,
@@ -341,7 +341,7 @@ export class GoogleAuthService {
     this.securityAudit.record({
       userId: updated.id,
       action: SECURITY_AUDIT_ACTION.LOGIN,
-      metadata: { method: 'google' },
+      changes: { method: 'google' },
     });
     return updated;
   }
@@ -378,12 +378,12 @@ export class GoogleAuthService {
       this.securityAudit.record({
         userId: created.id,
         action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,
-        metadata: { roleId: customerRole.id },
+        changes: { role: [null, customerRole.code] },
       });
       this.securityAudit.record({
         userId: created.id,
         action: SECURITY_AUDIT_ACTION.LOGIN,
-        metadata: { method: 'google' },
+        changes: { method: 'google' },
       });
       return created;
     } catch (error) {

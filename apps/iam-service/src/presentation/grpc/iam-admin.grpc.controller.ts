@@ -6,6 +6,8 @@ import type {
   GetUserAuthorizationRequest,
   GetUserAuthorizationResponse,
   GetUserByIdRequest,
+  ListActiveUserIdsByRoleRequest,
+  ListActiveUserIdsByRoleResponse,
   ListPermissionsRequest,
   ListPermissionsResponse,
   GrantRolePermissionRequest,
@@ -151,6 +153,13 @@ export class IamAdminGrpcController {
       roleCode: requireRoleCode(request.roleCode),
       actorUserId: requireUserId(request.actorUserId),
     });
+  }
+
+  @GrpcMethod('IamService', 'ListActiveUserIdsByRole')
+  listActiveUserIdsByRole(
+    request: ListActiveUserIdsByRoleRequest,
+  ): Promise<ListActiveUserIdsByRoleResponse> {
+    return this.userRoles.listActiveUserIds(requireRoleCode(request.roleCode));
   }
 
   @GrpcMethod('IamService', 'GetUserAuthorization')

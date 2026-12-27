@@ -8,7 +8,7 @@ import {
   NOTIFICATION_REALTIME_CHANNEL,
   type NotificationRealtimeMessage,
 } from '@app/contracts';
-import type { NotificationRealtimePublisherPort } from '../application/notification-realtime.port';
+import type { NotificationRealtimePublisher } from '../application/inbox-signals';
 
 const COMMAND_TIMEOUT_MS = 1500;
 
@@ -18,9 +18,8 @@ const COMMAND_TIMEOUT_MS = 1500;
  * caller), never the RPC.
  */
 export class RedisNotificationRealtimePublisher
-  implements NotificationRealtimePublisherPort, OnModuleDestroy
+  implements NotificationRealtimePublisher, OnModuleDestroy
 {
-  readonly available = true;
   private readonly logger = new Logger(RedisNotificationRealtimePublisher.name);
   private client: Redis | undefined;
 
@@ -56,9 +55,7 @@ export class RedisNotificationRealtimePublisher
 }
 
 /** QUEUE_REDIS_* not set: signals are dropped; clients still read the inbox through REST. */
-export class UnconfiguredNotificationRealtimePublisher implements NotificationRealtimePublisherPort {
-  readonly available = false;
-
+export class UnconfiguredNotificationRealtimePublisher implements NotificationRealtimePublisher {
   publish(): Promise<void> {
     return Promise.resolve();
   }

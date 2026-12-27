@@ -23,7 +23,6 @@ const GRANTS_BEFORE_V3: Record<SystemRoleCode, readonly LegacyName[]> = {
     'CONSENT_MANAGE_OWN',
     'FULFILLMENT_PREFERENCE_UPDATE_OWN',
     'CLAIM_SUBMIT_OWN',
-    'DATA_RIGHTS_REQUEST_OWN',
     'MEMORY_MANAGE_OWN',
     'MEMORY_SHARE_OWN',
     'MEMORY_REVOKE_SHARE_OWN',
@@ -75,9 +74,6 @@ const GRANTS_BEFORE_V3: Record<SystemRoleCode, readonly LegacyName[]> = {
     'IAM_USER_STATUS_MANAGE',
     'IAM_USER_ROLE_ASSIGN',
     'IAM_RBAC_MANAGE',
-    'IAM_SECURITY_AUDIT_READ',
-    'DATA_RIGHTS_PROCESS',
-    'SYSTEM_SETTINGS_MANAGE',
     'MEMORY_TEMPLATE_MANAGE',
   ],
 };
@@ -125,8 +121,8 @@ describe('V3 permission catalog', () => {
 });
 
 describe('temporary map of the old permission names', () => {
-  it('covers the 55 old names', () => {
-    expect(Object.keys(LEGACY_PERMISSIONS)).toHaveLength(55);
+  it('keeps the 51 names that routes still use', () => {
+    expect(Object.keys(LEGACY_PERMISSIONS)).toHaveLength(51);
   });
 
   it('opens no route to a role that did not have it, except what V3 adds', () => {
@@ -161,7 +157,7 @@ describe('temporary map of the old permission names', () => {
         name.endsWith('_OWN') || GRANTS_BEFORE_V3.CUSTOMER.includes(name),
     );
 
-    expect(customerOnly).toHaveLength(15);
+    expect(customerOnly).toHaveLength(14);
     for (const name of customerOnly) {
       expect(rolesHolding(LEGACY_PERMISSIONS[name])).toEqual(['CUSTOMER']);
     }

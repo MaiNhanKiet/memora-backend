@@ -78,7 +78,7 @@ export class AuthenticationService {
     this.securityAudit.record({
       userId: updated.id,
       action: SECURITY_AUDIT_ACTION.LOGIN,
-      metadata: { method: 'local' },
+      changes: { method: 'local' },
     });
 
     return this.startSession(updated);

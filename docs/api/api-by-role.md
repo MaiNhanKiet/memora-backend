@@ -17,16 +17,16 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 398 |
-| Public | 44 |
-| Khách vãng lai | 48 |
-| Mọi user đã đăng nhập | 61 |
+| Tổng route phân biệt | 387 |
+| Public | 43 |
+| Khách vãng lai | 43 |
+| Mọi user đã đăng nhập | 59 |
 | CUSTOMER (chỉ route có quyền riêng) | 24 |
 | STORE_STAFF (chỉ route có quyền riêng) | 37 |
-| MANAGER (chỉ route có quyền riêng) | 153 |
+| MANAGER (chỉ route có quyền riêng) | 152 |
 | JEWELER (chỉ route có quyền riêng) | 10 |
 | DELIVERY_STAFF (chỉ route có quyền riêng) | 8 |
-| ADMIN (chỉ route có quyền riêng) | 34 |
+| ADMIN (chỉ route có quyền riêng) | 31 |
 | Chưa phân loại | 1 |
 
 ## Public
@@ -74,7 +74,6 @@
 | GET | `/api/v1/personalization/policies/current` | công khai | `apps/api-gateway/src/modules/personalization/policies/controllers/policies.controller.ts` |
 | GET | `/api/v1/personalization/soundwave/styles` | công khai | `apps/api-gateway/src/modules/personalization/sources/controllers/soundwave-styles.controller.ts` |
 | POST | `/api/v1/pricing/estimates` | công khai | `apps/api-gateway/src/modules/pricing/estimates/controllers/pricing-estimate.controller.ts` |
-| GET | `/api/v1/shares/:shareToken` | công khai | `apps/api-gateway/src/modules/platform/sharing/controllers/sharing.controller.ts` |
 | GET | `/health/live` | công khai | `apps/api-gateway/src/modules/health/health.controller.ts` |
 | GET | `/health/ready` | công khai | `apps/api-gateway/src/modules/health/health.controller.ts` |
 
@@ -93,14 +92,11 @@
 | GET | `/api/v1/claims/:claimId/quotes` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
 | POST | `/api/v1/claims/:claimId/quotes/:quoteId/accept` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
 | POST | `/api/v1/claims/:claimId/quotes/:quoteId/decline` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
-| POST | `/api/v1/data-rights/requests` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/platform/data-rights/controllers/data-rights.controller.ts` |
 | GET | `/api/v1/delivery-addresses/places/:refId` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
 | GET | `/api/v1/delivery-addresses/reverse` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
 | GET | `/api/v1/delivery-addresses/suggestions` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
 | GET | `/api/v1/design/drafts/:draftId` | khách (session) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/drafts/controllers/design-draft.controller.ts` |
 | POST | `/api/v1/design/drafts/:draftId/duplicate` | khách (session) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/drafts/controllers/design-draft.controller.ts` |
-| POST | `/api/v1/design/drafts/:draftId/share-links` | khách (session) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/drafts/controllers/design-draft.controller.ts` |
-| DELETE | `/api/v1/design/drafts/:draftId/share-links/:linkId` | khách (session) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/drafts/controllers/design-draft.controller.ts` |
 | POST | `/api/v1/design/drafts/design-code/preview` | khách (session) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/drafts/controllers/design-draft.controller.ts` |
 | POST | `/api/v1/design/drafts/design-code/redeem` | khách (session) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/drafts/controllers/design-draft.controller.ts` |
 | GET | `/api/v1/fulfillment/handover-sessions/:sessionId` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
@@ -128,8 +124,6 @@
 | POST | `/api/v1/orders/:orderId/quotes/confirm` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/quotes/controllers/order-quotes.controller.ts` |
 | POST | `/api/v1/orders/:orderId/quotes/reject` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/quotes/controllers/order-quotes.controller.ts` |
 | GET | `/api/v1/orders/:orderId/refund-destinations` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
-| POST | `/api/v1/shares` | khách (session) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/platform/sharing/controllers/sharing.controller.ts` |
-| DELETE | `/api/v1/shares/:shareLinkId` | khách (session) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/platform/sharing/controllers/sharing.controller.ts` |
 
 ## Mọi user đã đăng nhập (service kiểm chủ sở hữu)
 
@@ -143,6 +137,8 @@
 | GET | `/api/v1/ai/conversations/:conversationId/messages` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/consultation/controllers/consultation.controller.ts` |
 | POST | `/api/v1/ai/conversations/:conversationId/messages` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/consultation/controllers/consultation.controller.ts` |
 | POST | `/api/v1/ai/conversations/claim-guest` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/consultation/controllers/consultation.controller.ts` |
+| GET | `/api/v1/assets/:assetId/url` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/assets/controllers/assets.controller.ts` |
+| POST | `/api/v1/assets/uploads` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/assets/controllers/assets.controller.ts` |
 | DELETE | `/api/v1/auth/google/link` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/auth/controllers/auth.controller.ts` |
 | POST | `/api/v1/auth/google/link` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/auth/controllers/auth.controller.ts` |
 | POST | `/api/v1/auth/logout-all` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/auth/controllers/auth.controller.ts` |
@@ -175,14 +171,10 @@
 | POST | `/api/v1/memory/cards/:cardId/pin/reset` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
 | POST | `/api/v1/memory/cards/:cardId/pin/reset/challenge` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
 | GET | `/api/v1/notifications` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
-| DELETE | `/api/v1/notifications/:notificationId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
 | GET | `/api/v1/notifications/:notificationId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
 | PATCH | `/api/v1/notifications/:notificationId/read` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
 | PATCH | `/api/v1/notifications/:notificationId/unread` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
-| POST | `/api/v1/notifications/devices` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notification-devices.controller.ts` |
-| DELETE | `/api/v1/notifications/devices/:installationId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notification-devices.controller.ts` |
 | PATCH | `/api/v1/notifications/read-all` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
-| POST | `/api/v1/notifications/read-all` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
 | GET | `/api/v1/notifications/stream` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/sse/notification-stream.controller.ts` |
 | GET | `/api/v1/notifications/unread-count` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
 | GET | `/api/v1/orders/:orderId/invoice` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/receipts-invoices/controllers/receipts-invoices.controller.ts` |
@@ -421,8 +413,7 @@
 | POST | `/api/v1/admin/production/work-orders` | production.assign, inventory.manage | `apps/api-gateway/src/modules/production/work-orders/controllers/work-orders.controller.ts` |
 | POST | `/api/v1/admin/production/work-orders/:workOrderId/assignments` | production.assign | `apps/api-gateway/src/modules/production/work-orders/controllers/work-orders.controller.ts` |
 | POST | `/api/v1/admin/production/work-orders/preview` | production.assign, inventory.manage | `apps/api-gateway/src/modules/production/work-orders/controllers/work-orders.controller.ts` |
-| GET | `/api/v1/admin/system-configurations` | một trong: delivery.manage \| setting.manage | `apps/api-gateway/src/modules/platform/system-configurations/controllers/system-configurations.controller.ts` |
-| GET | `/api/v1/admin/system-configurations/:key/history` | một trong: delivery.manage \| setting.manage | `apps/api-gateway/src/modules/platform/system-configurations/controllers/system-configurations.controller.ts` |
+| GET | `/api/v1/admin/settings` | một trong: delivery.manage \| setting.manage | `apps/api-gateway/src/modules/platform/settings/controllers/settings.controller.ts` |
 | POST | `/api/v1/fulfillment/deliveries/:deliveryId/dispatch` | một trong: delivery.manage \| delivery.execute | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
 | GET | `/api/v1/fulfillment/delivery-trips/:tripId/dispatch-manifest` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
 
@@ -459,9 +450,6 @@
 | Method | Route | Quyền kiểm tra | Controller |
 |---|---|---|---|
 | GET | `/api/v1/admin/audit-logs` | audit.read | `apps/api-gateway/src/modules/platform/audit/controllers/admin-audit.controller.ts` |
-| GET | `/api/v1/admin/data-rights/requests` | user.manage; @Roles(ADMIN) | `apps/api-gateway/src/modules/platform/data-rights/controllers/data-rights.controller.ts` |
-| GET | `/api/v1/admin/data-rights/requests/:caseId` | user.manage; @Roles(ADMIN) | `apps/api-gateway/src/modules/platform/data-rights/controllers/data-rights.controller.ts` |
-| POST | `/api/v1/admin/data-rights/requests/:caseId/decisions` | user.manage; @Roles(ADMIN) | `apps/api-gateway/src/modules/platform/data-rights/controllers/data-rights.controller.ts` |
 | GET | `/api/v1/admin/knowledge/documents` | knowledge.manage | `apps/api-gateway/src/modules/platform/knowledge-admin/controllers/knowledge-admin.controller.ts` |
 | POST | `/api/v1/admin/knowledge/documents` | knowledge.manage | `apps/api-gateway/src/modules/platform/knowledge-admin/controllers/knowledge-admin.controller.ts` |
 | GET | `/api/v1/admin/knowledge/documents/:documentId` | knowledge.manage | `apps/api-gateway/src/modules/platform/knowledge-admin/controllers/knowledge-admin.controller.ts` |
@@ -475,14 +463,14 @@
 | GET | `/api/v1/admin/memory/templates/:templateId` | setting.manage | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
 | PATCH | `/api/v1/admin/memory/templates/:templateId` | setting.manage | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
 | POST | `/api/v1/admin/memory/templates/media/initiate` | setting.manage | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
+| POST | `/api/v1/admin/notifications/test` | setting.manage | `apps/api-gateway/src/modules/platform/notifications/controllers/admin-notifications.controller.ts` |
 | GET | `/api/v1/admin/permissions` | role.manage | `apps/api-gateway/src/modules/iam/permission-management/controllers/permission-management.controller.ts` |
 | GET | `/api/v1/admin/roles` | một trong: user.manage \| role.manage | `apps/api-gateway/src/modules/iam/role-management/controllers/role-management.controller.ts` |
 | GET | `/api/v1/admin/roles/:roleCode/permissions` | role.manage | `apps/api-gateway/src/modules/iam/role-management/controllers/role-management.controller.ts` |
 | POST | `/api/v1/admin/roles/:roleCode/permissions` | role.manage | `apps/api-gateway/src/modules/iam/role-management/controllers/role-management.controller.ts` |
 | DELETE | `/api/v1/admin/roles/:roleCode/permissions/:permissionCode` | role.manage | `apps/api-gateway/src/modules/iam/role-management/controllers/role-management.controller.ts` |
-| GET | `/api/v1/admin/system-configurations` | một trong: delivery.manage \| setting.manage | `apps/api-gateway/src/modules/platform/system-configurations/controllers/system-configurations.controller.ts` |
-| PUT | `/api/v1/admin/system-configurations/:key` | setting.manage | `apps/api-gateway/src/modules/platform/system-configurations/controllers/system-configurations.controller.ts` |
-| GET | `/api/v1/admin/system-configurations/:key/history` | một trong: delivery.manage \| setting.manage | `apps/api-gateway/src/modules/platform/system-configurations/controllers/system-configurations.controller.ts` |
+| GET | `/api/v1/admin/settings` | một trong: delivery.manage \| setting.manage | `apps/api-gateway/src/modules/platform/settings/controllers/settings.controller.ts` |
+| PUT | `/api/v1/admin/settings/:key` | setting.manage | `apps/api-gateway/src/modules/platform/settings/controllers/settings.controller.ts` |
 | GET | `/api/v1/admin/users` | user.manage | `apps/api-gateway/src/modules/iam/user-management/controllers/user-management.controller.ts` |
 | POST | `/api/v1/admin/users` | user.manage, role.manage | `apps/api-gateway/src/modules/iam/user-management/controllers/user-management.controller.ts` |
 | GET | `/api/v1/admin/users/:userId` | user.manage | `apps/api-gateway/src/modules/iam/user-management/controllers/user-management.controller.ts` |

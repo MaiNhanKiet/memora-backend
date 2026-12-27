@@ -1,6 +1,5 @@
 import { Expose, Transform } from 'class-transformer';
 import {
-  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -18,7 +17,6 @@ import {
   EnvPostgresUrl,
   EnvSecret,
   GrpcUrlConstraint,
-  parseEnvBoolean,
 } from '../validation/env-constraints';
 import { validateEnv } from '../validation/validate-env';
 import { loadEnvFile } from './load-env-file';
@@ -48,8 +46,6 @@ function optionalInt(value: unknown): unknown {
 }
 
 const isPresent = (_: unknown, value: unknown): boolean => value !== undefined;
-
-export const EXPERIENCE_DATABASE_NAME = 'memora';
 
 export const EXPERIENCE_OWNED_SCHEMAS = ['memory', 'platform'] as const;
 
@@ -278,8 +274,8 @@ export class ExperienceEnvironment extends NodeEnvironment {
   @MinLength(1)
   EXPERIENCE_OBJECT_STORAGE_SECRET_ACCESS_KEY?: string;
 
-  // Email notifications (backlog 3.11). All optional: without the Resend key or sender the
-  // notification rows are marked FAILED (EMAIL_NOT_CONFIGURED) instead of being sent.
+  // Notification emails. All optional: without the key, the sender, the web origin or IAM (which
+  // knows the address) no email is sent; the notices still reach the app.
   @Expose()
   @Transform(({ value }: { value: unknown }) => optionalText(value))
   @ValidateIf(isPresent)
@@ -294,6 +290,14 @@ export class ExperienceEnvironment extends NodeEnvironment {
   @MinLength(3)
   EXPERIENCE_EMAIL_FROM?: string;
 
+  // Resend template with the variables TITLE, BODY and LINK_URL; default memora-notification.
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf(isPresent)
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{1,100}$/, { message: 'must be a template id' })
+  EXPERIENCE_RESEND_TEMPLATE_NOTIFICATION?: string;
+
   // Absolute web origin used to build links in emails (a relative actionPath is appended).
   @Expose()
   @Transform(({ value }: { value: unknown }) => optionalText(value))
@@ -301,22 +305,6 @@ export class ExperienceEnvironment extends NodeEnvironment {
   @IsString()
   @Matches(HTTP_URL_PATTERN, { message: 'must be an absolute http(s) URL' })
   EXPERIENCE_NOTIFICATION_WEB_BASE_URL?: string;
-
-  // Mobile push through FCM (plan notification-realtime-push, decision N5). Off by default; with
-  // the flag off, or without a readable service account file, no PUSH delivery is created and
-  // Firebase is never initialised.
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => parseEnvBoolean(value))
-  @IsBoolean()
-  PUSH_ENABLED!: boolean;
-
-  // Path of the Firebase service account JSON (a mounted secret file, never baked into the image).
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @MinLength(1)
-  FIREBASE_SERVICE_ACCOUNT_FILE?: string;
 }
 
 export const DEFAULT_LIGHTRAG_ANALYZE_TIMEOUT_MS = 5500;
@@ -358,9 +346,8 @@ export interface ExperienceEnv {
   EXPERIENCE_OBJECT_STORAGE_SECRET_ACCESS_KEY?: string;
   EXPERIENCE_RESEND_API_KEY?: string;
   EXPERIENCE_EMAIL_FROM?: string;
+  EXPERIENCE_RESEND_TEMPLATE_NOTIFICATION: string;
   EXPERIENCE_NOTIFICATION_WEB_BASE_URL?: string;
-  PUSH_ENABLED: boolean;
-  FIREBASE_SERVICE_ACCOUNT_FILE?: string;
 }
 
 export function validateExperienceEnv(
@@ -395,7 +382,6 @@ export function validateExperienceEnv(
       source.EXPERIENCE_OBJECT_STORAGE_BUCKET,
       'memora-memory',
     ),
-    PUSH_ENABLED: defaultText(source.PUSH_ENABLED, 'false'),
   });
   assertKnowledgeGroupsTogether(validated);
   if (
@@ -403,7 +389,7 @@ export function validateExperienceEnv(
     Boolean(validated.IAM_INTERNAL_GRPC_SECRET)
   ) {
     throw new Error(
-      'Experience Memory OTP requires IAM_GRPC_URL and IAM_INTERNAL_GRPC_SECRET together',
+      'Environment validation failed: IAM_GRPC_URL and IAM_INTERNAL_GRPC_SECRET must be set together',
     );
   }
   if (
@@ -470,10 +456,11 @@ export function validateExperienceEnv(
       validated.EXPERIENCE_OBJECT_STORAGE_SECRET_ACCESS_KEY,
     EXPERIENCE_RESEND_API_KEY: validated.EXPERIENCE_RESEND_API_KEY,
     EXPERIENCE_EMAIL_FROM: validated.EXPERIENCE_EMAIL_FROM,
+    EXPERIENCE_RESEND_TEMPLATE_NOTIFICATION:
+      validated.EXPERIENCE_RESEND_TEMPLATE_NOTIFICATION ??
+      'memora-notification',
     EXPERIENCE_NOTIFICATION_WEB_BASE_URL:
       validated.EXPERIENCE_NOTIFICATION_WEB_BASE_URL?.replace(/\/+$/, ''),
-    PUSH_ENABLED: validated.PUSH_ENABLED,
-    FIREBASE_SERVICE_ACCOUNT_FILE: validated.FIREBASE_SERVICE_ACCOUNT_FILE,
   };
 }
 
@@ -583,9 +570,8 @@ export const experienceConfig = registerAs('experience', () => {
     },
     resendApiKey: env.EXPERIENCE_RESEND_API_KEY,
     emailFrom: env.EXPERIENCE_EMAIL_FROM,
+    notificationTemplateId: env.EXPERIENCE_RESEND_TEMPLATE_NOTIFICATION,
     notificationWebBaseUrl: env.EXPERIENCE_NOTIFICATION_WEB_BASE_URL,
-    pushEnabled: env.PUSH_ENABLED,
-    firebaseServiceAccountFile: env.FIREBASE_SERVICE_ACCOUNT_FILE,
   };
 });
 
@@ -603,9 +589,9 @@ export function assertExperienceDatabaseUrl(
   const database = decodeURIComponent(
     parsed.pathname.replace(/^\/+|\/+$/g, ''),
   );
-  if (database !== EXPERIENCE_DATABASE_NAME) {
+  if (database === '') {
     throw new Error(
-      'Environment validation failed: EXPERIENCE_DATABASE_URL: must use database memora',
+      'Environment validation failed: EXPERIENCE_DATABASE_URL: must name a database',
     );
   }
 

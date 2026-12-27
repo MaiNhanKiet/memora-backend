@@ -1,29 +1,19 @@
-import { createHash } from 'node:crypto';
 import {
   Inject,
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { firstValueFrom, timeout, type Observable } from 'rxjs';
-import type { Metadata } from '@grpc/grpc-js';
+import { firstValueFrom, timeout } from 'rxjs';
 import type { OutboundGrpcConnection } from '@app/common';
 import {
   PLATFORM_NOTIFICATION_SERVICE_NAME,
-  type EnqueueNotificationRequest,
-  type EnqueueNotificationResponse,
+  type NotificationSenderClient,
 } from '@app/contracts';
 import { EXPERIENCE_GRPC } from '../../../shared/experience-grpc/experience-grpc.module';
 import type {
   ClaimSlaNotifier,
   ClaimSlaOverdueNotice,
 } from '../application/claim-sla.ports';
-
-interface NotificationClient {
-  enqueueNotification(
-    request: EnqueueNotificationRequest,
-    metadata?: Metadata,
-  ): Observable<EnqueueNotificationResponse>;
-}
 
 const MILESTONE_LABELS: Readonly<Record<string, string>> = {
   TRIAGE: 'tiếp nhận',
@@ -39,7 +29,7 @@ const DUE_FORMAT = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
 });
 
-/** Email through the existing Operations to Experience notification delivery (CLAIM_SLA_OVERDUE). */
+/** CLAIM_SLA_OVERDUE to the Manager of the claim, or to every active Manager. */
 @Injectable()
 export class ExperienceClaimSlaNotifier implements ClaimSlaNotifier {
   constructor(
@@ -47,31 +37,24 @@ export class ExperienceClaimSlaNotifier implements ClaimSlaNotifier {
     private readonly connection: OutboundGrpcConnection,
   ) {}
 
-  async notifyOverdue(notice: ClaimSlaOverdueNotice): Promise<void> {
+  async notifyOverdue(notice: ClaimSlaOverdueNotice): Promise<boolean> {
     if (!this.connection.isConfigured) {
       throw new ServiceUnavailableException(
         'Experience notifications unavailable',
       );
     }
-    const recipient = createHash('sha256')
-      .update(notice.recipientEmail.toLowerCase())
-      .digest('hex')
-      .slice(0, 12);
-    const client = this.connection.service<NotificationClient>(
+    const client = this.connection.service<NotificationSenderClient>(
       PLATFORM_NOTIFICATION_SERVICE_NAME,
     );
-    await firstValueFrom(
+    const { notificationIds = [] } = await firstValueFrom(
       client
         .enqueueNotification(
           {
-            dedupeKey: `CLAIM_SLA_OVERDUE:${notice.claimId}:${notice.milestone}:${notice.level}:${recipient}`,
+            eventKey: `CLAIM_SLA_OVERDUE:${notice.claimId}:${notice.milestone}:${notice.level}`,
             notificationType: 'CLAIM_SLA_OVERDUE',
-            recipientEmail: notice.recipientEmail,
-            ...(notice.recipientUserId !== undefined && {
-              recipientUserId: notice.recipientUserId,
-            }),
-            referenceType: 'CLAIM',
-            referenceId: notice.claimId,
+            ...(notice.recipientUserId === undefined
+              ? { roleCode: 'MANAGER' }
+              : { userId: notice.recipientUserId }),
             variables: {
               claimNo: notice.claimNo,
               milestoneLabel:
@@ -88,5 +71,6 @@ export class ExperienceClaimSlaNotifier implements ClaimSlaNotifier {
         )
         .pipe(timeout(3000)),
     );
+    return notificationIds.length > 0;
   }
 }

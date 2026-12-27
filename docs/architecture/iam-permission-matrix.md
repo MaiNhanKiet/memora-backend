@@ -55,7 +55,7 @@ Routes of Commerce, Operations and Experience still use the RBAC v1 names. `libs
 
 | V3 code | Old names that map to it |
 |---|---|
-| `order.create` | `CART_MANAGE_OWN`, `ORDER_CREATE`, `ORDER_READ_OWN`, `ORDER_FINAL_CONFIRM`, `ORDER_CANCEL_REQUEST_OWN`, `FULFILLMENT_PREFERENCE_UPDATE_OWN`, `CLAIM_SUBMIT_OWN`, `DATA_RIGHTS_REQUEST_OWN`, `MEMORY_MANAGE_OWN`, `MEMORY_SHARE_OWN`, `MEMORY_REVOKE_SHARE_OWN` |
+| `order.create` | `CART_MANAGE_OWN`, `ORDER_CREATE`, `ORDER_READ_OWN`, `ORDER_FINAL_CONFIRM`, `ORDER_CANCEL_REQUEST_OWN`, `FULFILLMENT_PREFERENCE_UPDATE_OWN`, `CLAIM_SUBMIT_OWN`, `MEMORY_MANAGE_OWN`, `MEMORY_SHARE_OWN`, `MEMORY_REVOKE_SHARE_OWN` |
 | `source.manage` | `DESIGN_SUBMIT_OWN`, `DESIGN_CHANGE_REQUEST_OWN`, `SOURCE_AUDIO_UPLOAD_OWN`, `CONSENT_MANAGE_OWN` |
 | `production.execute` | `PRODUCTION_STEP_EXECUTE`, `LASER_OPERATE` |
 | `quote.approve` | `DESIGN_REVIEW`, `DESIGN_CHANGE_APPROVE` |
@@ -63,7 +63,7 @@ Routes of Commerce, Operations and Experience still use the RBAC v1 names. `libs
 | `order.manage` | `ORDER_MANAGE_OPERATIONS` |
 | `fingerprint.capture` | `SOURCE_CAPTURE` |
 | `delivery.execute` | `DELIVERY_ACCEPT`, `DELIVERY_UPDATE`, `RECIPIENT_VERIFY`, `HANDOVER_RECORD` |
-| `user.manage` | `IAM_USER_READ`, `IAM_USER_PROVISION`, `IAM_USER_STATUS_MANAGE`, `DATA_RIGHTS_PROCESS` |
+| `user.manage` | `IAM_USER_READ`, `IAM_USER_PROVISION`, `IAM_USER_STATUS_MANAGE` |
 | `role.manage` | `IAM_USER_ROLE_ASSIGN`, `IAM_RBAC_MANAGE` |
 | `inventory.manage` | `INVENTORY_ALLOCATE`, `INVENTORY_MANAGE` |
 | `production.assign` | `PRODUCTION_PLAN`, `PRODUCTION_ASSIGN`, `PRODUCTION_EXCEPTION_APPROVE` |
@@ -72,20 +72,19 @@ Routes of Commerce, Operations and Experience still use the RBAC v1 names. `libs
 | `claim.manage` | `CLAIM_DECIDE`, `CLAIM_SERVICE_QUOTE_MANAGE` |
 | `catalog.manage` | `CATALOG_TEMPLATE_MANAGE`, `CATALOG_VARIANT_MANAGE`, `CATALOG_OPTION_MANAGE` |
 | `price.manage` | `PRICING_MANAGE` |
-| `setting.manage` | `SYSTEM_SETTINGS_MANAGE`, `MEMORY_TEMPLATE_MANAGE` |
+| `setting.manage` | `MEMORY_TEMPLATE_MANAGE` |
 | `knowledge.manage` | `KNOWLEDGE_MANAGE` |
 | `order.read` | `ORDER_READ_OPERATIONS` |
 | `claim.intake` | `CLAIM_INTAKE`, `CLAIM_CREATE_ON_BEHALF` |
-| `audit.read` | `IAM_SECURITY_AUDIT_READ` |
 
-`quote.request` and `quote.assess` have no old name. `libs/contracts/src/iam/permissions.spec.ts` proves that no role gained an old name except where the V3 mapping adds it on purpose:
+`quote.request`, `quote.assess` and `audit.read` have no old name. `libs/contracts/src/iam/permissions.spec.ts` proves that no role gained an old name except where the V3 mapping adds it on purpose:
 
 - `MANAGER`: `DELIVERY_DISPATCH`, `CLAIM_INTAKE`, `CLAIM_CREATE_ON_BEHALF`.
 - `ADMIN`: `KNOWLEDGE_MANAGE`.
 
 `STORE_STAFF` lost `ORDER_MANAGE_OPERATIONS`, `DELIVERY_DISPATCH`, `RECIPIENT_VERIFY`, `HANDOVER_RECORD` and `CLAIM_SERVICE_QUOTE_MANAGE`: V3 gives those to `MANAGER` or `DELIVERY_STAFF`. Until its domain moves to V3, `POST /api/v1/admin/payments/{refundTransactionId}/settlement-evidence` asks for `STORE_STAFF` and `ORDER_MANAGE_OPERATIONS` together, so no role can call it.
 
-`MEMORY_TEMPLATE_MANAGE` (as `setting.manage`) and `DATA_RIGHTS_PROCESS` (as `user.manage`) are placeholders: the V3 documents leave both open, and both stay with `ADMIN`.
+`MEMORY_TEMPLATE_MANAGE` (as `setting.manage`) is a placeholder: the V3 documents leave it open, and it stays with `ADMIN`.
 
 ## Role assignment policy
 

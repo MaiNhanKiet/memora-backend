@@ -1,28 +1,27 @@
 import { applyDecorators } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiForbiddenResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import { ListAuditLogsResponseDto } from '../dto';
 
 export function ApiListAuditLogsDocs() {
   return applyDecorators(
-    ApiBearerAuth('JWT'),
+    ApiBearerAuth(),
     ApiOperation({
-      summary: '[PLATF-017] Tra cứu nhật ký kiểm toán hệ thống (Audit Logs)',
+      summary: '[PLATF-017] Nhật ký các việc quan trọng',
       description:
-        'Dành cho Quản trị viên (Admin/Manager). Cung cấp bộ lọc theo người thực hiện, loại tài nguyên, hành vi, kết quả và khoảng thời gian. Hỗ trợ phân trang truy vấn.',
+        'Cần quyền `audit.read`. Mới nhất trước. Nhật ký chỉ ghi thêm: không ai sửa hay xoá được. Chỉ ghi việc quan trọng (đăng nhập, mật khẩu, trạng thái tài khoản, vai trò, quyền, cài đặt...), không ghi mọi yêu cầu.',
     }),
-    ApiResponse({
-      status: 200,
-      description: 'Danh sách bản ghi kiểm toán kèm phân trang',
-      type: ListAuditLogsResponseDto,
-    }),
-    ApiResponse({
-      status: 401,
-      description: 'Chưa xác thực hoặc token không hợp lệ',
-    }),
-    ApiResponse({
-      status: 403,
-      description:
-        'Không có quyền truy cập nhật ký kiểm toán (Yêu cầu IAM_SECURITY_AUDIT_READ)',
-    }),
+    ApiSuccessResponse({ type: ListAuditLogsResponseDto }),
+    ApiBadRequestResponse({ description: 'Bộ lọc không hợp lệ' }),
+    ApiUnauthorizedResponse(),
+    ApiForbiddenResponse(),
+    ApiServiceUnavailableResponse(),
   );
 }

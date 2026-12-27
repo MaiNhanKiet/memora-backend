@@ -165,17 +165,13 @@ export class UserAdminService {
         }
         return current.status;
       });
-      // After commit (plan platform-audit B4): the queue never sees a rolled-back change.
+      // After commit: the queue never sees a rolled-back change.
       if (previousStatus !== undefined) {
         this.securityAudit.record({
           userId: user.id,
           action: SECURITY_AUDIT_ACTION.USER_STATUS_CHANGED,
           actorUserId: input.actorUserId,
-          metadata: {
-            previousStatus,
-            nextStatus,
-            actorUserId: input.actorUserId,
-          },
+          changes: { status: [previousStatus, nextStatus] },
         });
       }
     }
@@ -222,7 +218,7 @@ export class UserAdminService {
         userId: created.id,
         action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,
         actorUserId: input.createdByUserId,
-        metadata: { roleId: role.id },
+        changes: { role: [null, role.code] },
       });
 
       return {
@@ -293,12 +289,12 @@ export class UserAdminService {
       userId: user.id,
       action: SECURITY_AUDIT_ACTION.USER_PROFILE_UPDATED,
       actorUserId: input.actorUserId,
-      // Field names only: the audit never carries an email.
-      metadata: {
+      // Field names only: the audit never carries a name or an email.
+      changes: {
         changed: [
           ...(fullName === user.fullName ? [] : ['fullName']),
           ...(newEmail === undefined ? [] : ['email']),
-        ].join(','),
+        ],
       },
     });
     return this.getUser(user.id);
@@ -322,7 +318,7 @@ export class UserAdminService {
       userId: user.id,
       action: SECURITY_AUDIT_ACTION.PASSWORD_CHANGED,
       actorUserId: input.actorUserId,
-      metadata: { resetBy: 'ADMIN', actorUserId: input.actorUserId },
+      changes: { resetBy: 'ADMIN' },
     });
     await this.authentication.logoutAll(user.id);
 

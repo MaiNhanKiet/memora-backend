@@ -20,7 +20,6 @@ import { RegistrationService } from './auth/registration.service';
 import { SecurityAuditService } from './auth/security-audit.service';
 import { RefreshTokenService } from './auth/refresh-token.service';
 import { AuthorizationService } from './authorization/authorization.service';
-import { DataSubjectExportService } from './users/data-subject-export.service';
 import { GuestAccessService } from './users/guest-access.service';
 import { GuestIdentityService } from './users/guest-identity.service';
 import { PhoneVerificationService } from './users/phone-verification.service';
@@ -34,7 +33,6 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
   imports: [RepositoriesModule, RedisModule, SecurityAuditQueueModule],
   providers: [
     UsersService,
-    DataSubjectExportService,
     GuestAccessService,
     GuestIdentityService,
     PhoneProofService,
@@ -66,7 +64,6 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
     CatalogAdminService,
   ],
   exports: [
-    DataSubjectExportService,
     DeliveryQrOtpService,
     MemoryPinResetOtpService,
     UsersService,

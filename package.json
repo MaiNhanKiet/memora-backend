@@ -46,7 +46,6 @@
     "prisma:iam:seed": "prisma db seed --config apps/iam-service/prisma.config.ts",
     "prisma:iam:bootstrap": "npm run prisma:iam:migrate:deploy && npm run prisma:iam:seed",
     "docs:api-by-role": "node scripts/docs/generate-api-by-role.cjs",
-    "experience:notification-outbox:retry-failed": "npx tsx apps/experience-service/prisma/notification-outbox-retry-failed.ts",
     "kit:validate": "node .cursor/scripts/validate-kit.cjs",
     "boundaries": "node .cursor/scripts/check-boundaries.cjs --all",
     "lint": "eslint \"{apps,libs}/**/*.ts\" --fix",

@@ -1,15 +1,11 @@
 import {
   BadRequestException,
   Controller,
-  Delete,
   Get,
   Header,
-  HttpCode,
-  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
-  Post,
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -24,7 +20,6 @@ import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { NotificationGrpcClient } from '../../clients/notification-grpc.client';
 import {
   ApiCountOwnUnreadNotifications,
-  ApiDeleteOwnNotification,
   ApiGetOwnNotification,
   ApiListOwnNotifications,
   ApiMarkAllOwnNotificationsRead,
@@ -103,16 +98,11 @@ export class NotificationsController {
 
   @Patch('read-all')
   @ApiMarkAllOwnNotificationsRead()
-  markAllRead(@CurrentUser() user: AuthenticatedPrincipal) {
-    return this.readAll(user);
-  }
-
-  /** Deprecated alias of PATCH /notifications/read-all, kept one release for the shipper app. */
-  @Post('read-all')
-  @HttpCode(HttpStatus.OK)
-  @ApiMarkAllOwnNotificationsRead({ deprecated: true })
-  markAllReadLegacy(@CurrentUser() user: AuthenticatedPrincipal) {
-    return this.readAll(user);
+  async markAllRead(@CurrentUser() user: AuthenticatedPrincipal) {
+    const { markedCount } = await this.notifications.markAllRead({
+      actor: toVerifiedActor(user),
+    });
+    return { markedCount: markedCount ?? 0 };
   }
 
   @Get(':notificationId')
@@ -150,25 +140,5 @@ export class NotificationsController {
       actor: toVerifiedActor(user),
       notificationId,
     });
-  }
-
-  @Delete(':notificationId')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiDeleteOwnNotification()
-  async delete(
-    @CurrentUser() user: AuthenticatedPrincipal,
-    @Param('notificationId', ParseUUIDPipe) notificationId: string,
-  ): Promise<void> {
-    await this.notifications.delete({
-      actor: toVerifiedActor(user),
-      notificationId,
-    });
-  }
-
-  private async readAll(user: AuthenticatedPrincipal) {
-    const { markedCount } = await this.notifications.markAllRead({
-      actor: toVerifiedActor(user),
-    });
-    return { markedCount: markedCount ?? 0 };
   }
 }

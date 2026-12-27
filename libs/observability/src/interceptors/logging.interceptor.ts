@@ -17,6 +17,7 @@ import {
 } from '../correlation/correlation-context';
 import {
   readIncomingActor,
+  readIncomingClientIp,
   readIncomingGrpcRequestId,
 } from '../grpc/grpc-request-id';
 import { getActorContext } from '../correlation/correlation-context';
@@ -38,8 +39,14 @@ export class LoggingInterceptor implements NestInterceptor {
       const store: CorrelationStore = {
         requestId: readIncomingGrpcRequestId(rpcContext),
         actor: readIncomingActor(rpcContext),
+        clientIp: readIncomingClientIp(rpcContext),
       };
-      return bindObservableToContext(store, this.trace(context, next, 'grpc'));
+      // Nest runs the handler in the context where `next.handle()` was called, not where the
+      // result is subscribed, so both have to happen inside the store.
+      return bindObservableToContext(
+        store,
+        runWithCorrelation(store, () => this.trace(context, next, 'grpc')),
+      );
     }
 
     if (type === 'http') {

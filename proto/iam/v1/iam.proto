@@ -68,9 +68,8 @@ service IamService {
   rpc ValidateGuestAccessToken (ValidateGuestAccessTokenRequest) returns (ValidateGuestAccessTokenResponse);
   rpc RevokeGuestSession (RevokeGuestSessionRequest) returns (RevokeGuestSessionResponse);
 
-  // DATA-01 (WP-C3): internal, read-only. Called only by the Experience data-rights job after an
-  // Admin approved the request; scoped to the requester (users.id).
-  rpc ExportDataSubjectProfile (ExportDataSubjectProfileRequest) returns (DataSubjectProfileExport);
+  // Internal: who gets a notice sent to a role. Only ACTIVE users.
+  rpc ListActiveUserIdsByRole (ListActiveUserIdsByRoleRequest) returns (ListActiveUserIdsByRoleResponse);
 }
 
 message DeliveryQrOtpRequest {
@@ -635,14 +634,10 @@ message RevokeGuestSessionResponse {
   bool revoked = 1;
 }
 
-message ExportDataSubjectProfileRequest {
-  // users.id of the requester (name kept until every service moves to V3).
-  string customer_identity_id = 1;
+message ListActiveUserIdsByRoleRequest {
+  string role_code = 1;
 }
 
-message DataSubjectProfileExport {
-  // JSON document of the user profile.
-  string data_json = 1;
-  // The requester's verified email; empty when none.
-  optional string verified_email = 2;
+message ListActiveUserIdsByRoleResponse {
+  repeated string user_ids = 1;
 }

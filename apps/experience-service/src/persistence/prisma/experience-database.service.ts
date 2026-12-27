@@ -10,17 +10,16 @@ import {
 interface DatabaseProbeRow {
   database: string;
   superuser: boolean;
-}
-
-interface SchemaProbeRow {
-  name: string;
+  isV3: boolean;
+  isLegacy: boolean;
 }
 
 export interface ExperienceDatabaseProbe {
   readonly connected: boolean;
   readonly database?: string;
   readonly superuser?: boolean;
-  readonly presentSchemas?: readonly string[];
+  /** Has the V3 platform tables and none of the old ones. */
+  readonly isV3?: boolean;
 }
 
 @Injectable()
@@ -36,7 +35,8 @@ export class ExperienceDatabaseService implements OnModuleDestroy {
       max: EXPERIENCE_POOL_MAX,
       connectionTimeoutMillis: 5000,
       application_name: 'experience-service',
-      options: `-c search_path=${EXPERIENCE_POSTGRES_SCHEMAS.join(',')}`,
+      // UTC: the Prisma adapter sends dates without a time zone.
+      options: `-c search_path=${EXPERIENCE_POSTGRES_SCHEMAS.join(',')} -c timezone=UTC`,
     });
   }
 
@@ -54,18 +54,13 @@ export class ExperienceDatabaseService implements OnModuleDestroy {
 
   async probe(): Promise<ExperienceDatabaseProbe> {
     try {
-      await this.pool.query('SELECT 1');
       const meta = await this.pool.query<DatabaseProbeRow>(
         `SELECT current_database()::text AS database,
-                r.rolsuper AS superuser
+                r.rolsuper AS superuser,
+                to_regclass('platform.settings') IS NOT NULL AS "isV3",
+                to_regclass('platform.system_configurations') IS NOT NULL AS "isLegacy"
          FROM pg_catalog.pg_roles r
          WHERE r.rolname = current_user`,
-      );
-      const schemas = await this.pool.query<SchemaProbeRow>(
-        `SELECT nspname::text AS name
-         FROM pg_catalog.pg_namespace
-         WHERE nspname = ANY($1::text[])`,
-        [[...EXPERIENCE_POSTGRES_SCHEMAS]],
       );
       const row = meta.rows[0];
       if (!row) {
@@ -76,7 +71,7 @@ export class ExperienceDatabaseService implements OnModuleDestroy {
         connected: true,
         database: row.database,
         superuser: row.superuser,
-        presentSchemas: schemas.rows.map((schema) => schema.name),
+        isV3: row.isV3 && !row.isLegacy,
       };
     } catch (error) {
       this.logger.warn(

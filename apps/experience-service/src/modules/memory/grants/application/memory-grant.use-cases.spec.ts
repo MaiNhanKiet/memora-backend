@@ -1,7 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { EnqueueNotificationUseCase } from '../../../platform/notifications/application/enqueue-notification.use-case';
 import { MEMORY_PIN_RESET_OTP } from '../../cards/application/memory-pin-reset-otp.port';
 import {
   MEMORY_CARD_REPOSITORY,
@@ -75,7 +74,6 @@ describe('MemoryGrant UseCases', () => {
     verify: jest.fn(),
   };
   const mockOtp = { issueInvitation: jest.fn(), consumeInvitation: jest.fn() };
-  const mockNotifications = { execute: jest.fn() };
   const invitationProof = {
     challengeId: '66666666-6666-4666-8666-666666666666',
     otp: '123456',
@@ -142,7 +140,6 @@ describe('MemoryGrant UseCases', () => {
           provide: AR_TARGET_SIGNER,
           useValue: { sign: jest.fn().mockResolvedValue(undefined) },
         },
-        { provide: EnqueueNotificationUseCase, useValue: mockNotifications },
         {
           provide: ConfigService,
           useValue: { get: () => 'https://memory.test' },
@@ -197,12 +194,6 @@ describe('MemoryGrant UseCases', () => {
       expect(res.grantId).toBe(sampleGrant.id);
       expect(res.invitationToken).toBeDefined();
       expect(res.inviteUrl).toContain('/memory/redeem?token=');
-      expect(mockNotifications.execute).toHaveBeenCalledWith(
-        expect.objectContaining({
-          recipientEmail: sampleGrant.granteeEmail,
-          dedupeKey: `memory-invitation:${sampleGrant.id}`,
-        }),
-      );
       expect(mockGrantRepository.createGrant).toHaveBeenCalled();
     });
 

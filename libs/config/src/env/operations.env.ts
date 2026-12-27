@@ -2,7 +2,6 @@ import { Expose, Transform } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
-  IsEmail,
   IsInt,
   IsNumber,
   IsObject,
@@ -219,12 +218,6 @@ export class OperationsEnvironment extends NodeEnvironment {
   @IsString()
   @MinLength(32)
   EXPERIENCE_INTERNAL_GRPC_SECRET?: string;
-
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
-  @IsEmail()
-  OPERATIONS_PICKUP_MANAGER_EMAIL?: string;
 
   @Expose()
   @Transform(({ value }: { value: unknown }) => optionalText(value))
@@ -481,7 +474,6 @@ export interface OperationsEnv {
   OPERATIONS_PICKUP_STORE_CLOSE_TIME: string;
   EXPERIENCE_GRPC_URL?: string;
   EXPERIENCE_INTERNAL_GRPC_SECRET?: string;
-  OPERATIONS_PICKUP_MANAGER_EMAIL?: string;
   OPERATIONS_DELIVERY_OSRM_BASE_URL?: string;
   OPERATIONS_DELIVERY_STORE_LATITUDE?: number;
   OPERATIONS_DELIVERY_STORE_LONGITUDE?: number;
@@ -616,7 +608,6 @@ export function validateOperationsEnv(
     OPERATIONS_PICKUP_STORE_DAYS: validated.OPERATIONS_PICKUP_STORE_DAYS,
     EXPERIENCE_GRPC_URL: validated.EXPERIENCE_GRPC_URL,
     EXPERIENCE_INTERNAL_GRPC_SECRET: validated.EXPERIENCE_INTERNAL_GRPC_SECRET,
-    OPERATIONS_PICKUP_MANAGER_EMAIL: validated.OPERATIONS_PICKUP_MANAGER_EMAIL,
     OPERATIONS_DELIVERY_OSRM_BASE_URL:
       validated.OPERATIONS_DELIVERY_OSRM_BASE_URL,
     OPERATIONS_DELIVERY_STORE_LATITUDE:
@@ -724,7 +715,6 @@ export const operationsConfig = registerAs('operations', () => {
     internalGrpcSecret: env.OPERATIONS_INTERNAL_GRPC_SECRET,
     pickupQrSecret: env.OPERATIONS_PICKUP_QR_SECRET,
     pickupStoreDays: env.OPERATIONS_PICKUP_STORE_DAYS,
-    pickupManagerEmail: env.OPERATIONS_PICKUP_MANAGER_EMAIL,
     deliveryRouting: {
       osrmBaseUrl: env.OPERATIONS_DELIVERY_OSRM_BASE_URL,
       storeLatitude: env.OPERATIONS_DELIVERY_STORE_LATITUDE,

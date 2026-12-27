@@ -171,9 +171,7 @@ describe('PhoneVerificationService.verifyMyPhone', () => {
     expect(t.audit.record).toHaveBeenCalledWith({
       userId: USER_ID,
       action: SECURITY_AUDIT_ACTION.GUEST_PROFILE_MERGED,
-      metadata: Object.fromEntries(
-        Object.entries(COUNTS).map(([key, value]) => [key, String(value)]),
-      ),
+      changes: COUNTS,
     });
     expect(t.guestAccess.revokeAccessForGuest).toHaveBeenCalledWith(GUEST_ID);
   });

@@ -135,12 +135,7 @@ export class PhoneVerificationService {
     this.securityAudit.record({
       userId: accountUserId,
       action: SECURITY_AUDIT_ACTION.GUEST_PROFILE_MERGED,
-      metadata: Object.fromEntries(
-        Object.entries(merged.counts).map(([key, count]) => [
-          key,
-          String(count),
-        ]),
-      ),
+      changes: { ...merged.counts },
     });
     await this.guestAccess.revokeAccessForGuest(guestUserId);
     return verified(phone, merged.user, true);

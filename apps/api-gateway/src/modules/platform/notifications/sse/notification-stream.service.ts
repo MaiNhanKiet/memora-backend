@@ -30,7 +30,6 @@ export type NotificationStreamCloseReason =
 interface StreamConnection {
   readonly id: number;
   readonly userId: string;
-  readonly customerIdentityId: string | undefined;
   readonly accessCredential: string;
   readonly principal: GatewayAuthenticatedPrincipal;
   readonly sink: Subscriber<MessageEvent>;
@@ -42,7 +41,7 @@ interface StreamConnection {
 
 /**
  * Per-instance registry of open inbox streams (GET /notifications/stream). Each stream gets only
- * the realtime signals addressed to its verified principal (user id, or its customer identity),
+ * the realtime signals addressed to its verified user,
  * plus `unread_count` on open, `heartbeat` every 25 s and `resync` after every Redis
  * (re)connection. At most 5 streams per user: the oldest is closed. The access token is checked
  * with IAM every 5 minutes; an invalid, expired or revoked token closes the stream.
@@ -54,10 +53,6 @@ export class NotificationStreamService
   private readonly logger = new Logger(NotificationStreamService.name);
   private readonly connections = new Map<number, StreamConnection>();
   private readonly byUser = new Map<string, Set<StreamConnection>>();
-  private readonly byCustomerIdentity = new Map<
-    string,
-    Set<StreamConnection>
-  >();
   private readonly subscriptions: Subscription[] = [];
   private nextId = 1;
 
@@ -166,7 +161,6 @@ export class NotificationStreamService
     const connection: StreamConnection = {
       id: this.nextId++,
       userId: principal.userId,
-      customerIdentityId: principal.customerIdentityId,
       accessCredential: principal.accessCredential,
       principal,
       sink,
@@ -177,9 +171,6 @@ export class NotificationStreamService
     };
     this.connections.set(connection.id, connection);
     addTo(this.byUser, connection.userId, connection);
-    if (connection.customerIdentityId !== undefined) {
-      addTo(this.byCustomerIdentity, connection.customerIdentityId, connection);
-    }
     const heartbeat = setInterval(() => {
       this.send(connection, {
         type: 'heartbeat',
@@ -202,13 +193,6 @@ export class NotificationStreamService
     }
     this.connections.delete(connection.id);
     removeFrom(this.byUser, connection.userId, connection);
-    if (connection.customerIdentityId !== undefined) {
-      removeFrom(
-        this.byCustomerIdentity,
-        connection.customerIdentityId,
-        connection,
-      );
-    }
   }
 
   private enforceLimit(userId: string): void {
@@ -242,21 +226,7 @@ export class NotificationStreamService
   }
 
   private dispatch(message: NotificationRealtimeMessage): void {
-    const targets = new Set<StreamConnection>();
-    const { userId, customerIdentityId } = message.recipient;
-    if (userId !== undefined) {
-      for (const connection of this.byUser.get(userId) ?? []) {
-        targets.add(connection);
-      }
-    }
-    if (customerIdentityId !== undefined) {
-      for (const connection of this.byCustomerIdentity.get(
-        customerIdentityId,
-      ) ?? []) {
-        targets.add(connection);
-      }
-    }
-    for (const connection of targets) {
+    for (const connection of this.byUser.get(message.userId) ?? []) {
       this.send(connection, { type: message.type, data: message.data });
     }
   }

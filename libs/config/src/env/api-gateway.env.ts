@@ -110,7 +110,6 @@ export interface ApiGatewayEnv {
   AUTH_THROTTLE_DISABLED: boolean;
   /** Optional HMAC secret of the signed browser IP forwarded by a trusted server (min 32). */
   TRUSTED_CLIENT_IP_SECRET: string | undefined;
-  API_GATEWAY_WEB_PUBLIC_BASE_URL: string;
   MOBILE_APP_LINK_BASE_URL: string | undefined;
   MOBILE_REDIRECT_URIS: string[];
   /**
@@ -187,9 +186,6 @@ export function validateApiGatewayEnv(
     TRUSTED_CLIENT_IP_SECRET: parseTrustedClientIpSecret(
       source.TRUSTED_CLIENT_IP_SECRET,
     ),
-    API_GATEWAY_WEB_PUBLIC_BASE_URL: parseWebPublicBaseUrl(
-      source.API_GATEWAY_WEB_PUBLIC_BASE_URL,
-    ),
     MOBILE_APP_LINK_BASE_URL: parseMobileAppLinkBaseUrl(
       source.MOBILE_APP_LINK_BASE_URL,
     ),
@@ -238,7 +234,6 @@ export const apiGatewayConfig = registerAs('apiGateway', () => {
     trustProxyHops: env.TRUST_PROXY_HOPS,
     throttleDisabled: env.AUTH_THROTTLE_DISABLED,
     trustedClientIpSecret: env.TRUSTED_CLIENT_IP_SECRET,
-    webPublicBaseUrl: env.API_GATEWAY_WEB_PUBLIC_BASE_URL,
     mobileAppLinkBaseUrl: env.MOBILE_APP_LINK_BASE_URL,
     mobileRedirectUris: env.MOBILE_REDIRECT_URIS,
     queueRedis: env.QUEUE_REDIS,
@@ -538,28 +533,6 @@ function parseMobileRedirectUris(
     }
   }
   return entries;
-}
-
-const DEFAULT_WEB_PUBLIC_BASE_URL = 'https://memora.vn';
-
-// Public web origin used to build links the customer shares (for example the
-// design share URL). Optional; unset keeps the production default.
-function parseWebPublicBaseUrl(value: unknown): string {
-  if (value === undefined || value === null || value === '') {
-    return DEFAULT_WEB_PUBLIC_BASE_URL;
-  }
-  if (typeof value !== 'string') {
-    throw new Error(
-      'Environment validation failed: API_GATEWAY_WEB_PUBLIC_BASE_URL must be an absolute http(s) origin',
-    );
-  }
-  try {
-    return requireAbsoluteOrigin(value.trim());
-  } catch {
-    throw new Error(
-      'Environment validation failed: API_GATEWAY_WEB_PUBLIC_BASE_URL must be an absolute http(s) origin without path or credentials',
-    );
-  }
 }
 
 function parseOptionalBoolean(

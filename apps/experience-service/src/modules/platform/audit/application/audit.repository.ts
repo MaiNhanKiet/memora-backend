@@ -1,73 +1,43 @@
+import type { AuditChanges } from '@app/contracts';
+
 export const AUDIT_REPOSITORY = Symbol('AUDIT_REPOSITORY');
 
-export interface AuditLogRecord {
-  readonly id: string;
+/** One important action, ready to be stored. `id` and `createdAt` default to now. */
+export interface AuditEventInput {
+  readonly id?: string;
   readonly actorUserId?: string;
-  readonly actorCustomerIdentityId?: string;
   readonly action: string;
   readonly entityType: string;
   readonly entityId?: string;
-  readonly requestId?: string;
-  readonly traceId?: string;
-  readonly resultStatus?: string;
-  readonly changeSummaryJson?: unknown;
-  readonly metadataJson?: unknown;
+  readonly changes?: AuditChanges;
   readonly ipAddress?: string;
-  readonly userAgent?: string;
+  readonly createdAt?: Date;
+}
+
+export interface AuditEventRecord extends AuditEventInput {
+  readonly id: string;
   readonly createdAt: Date;
 }
 
-export interface ListAuditLogsParams {
+export interface ListAuditEventsParams {
   readonly actorUserId?: string;
-  readonly actorCustomerIdentityId?: string;
   readonly entityType?: string;
   readonly entityId?: string;
   readonly action?: string;
-  readonly resultStatus?: string;
+  /** Only events whose `changes` contain this name. */
+  readonly field?: string;
   readonly fromDate?: Date;
   readonly toDate?: Date;
   readonly skip: number;
   readonly take: number;
 }
 
-export interface CreateAuditLogInput {
-  readonly actorUserId?: string;
-  readonly action: string;
-  readonly entityType: string;
-  readonly entityId?: string;
-  readonly requestId?: string;
-  readonly traceId?: string;
-  readonly resultStatus?: string;
-  readonly changeSummaryJson?: Record<string, unknown>;
-  readonly metadataJson?: Record<string, unknown>;
-}
-
-/** One queued audit event (`platform-audit` job); `id` is the producer's auditId. */
-export interface StoreAuditEventInput {
-  readonly id: string;
-  readonly createdAt: Date;
-  readonly actorUserId?: string;
-  readonly actorCustomerIdentityId?: string;
-  readonly action: string;
-  readonly entityType: string;
-  readonly entityId?: string;
-  readonly requestId?: string;
-  readonly traceId?: string;
-  readonly resultStatus: string;
-  readonly changeSummaryJson: Record<string, unknown>;
-  readonly metadataJson: Record<string, unknown>;
-  readonly ipAddress?: string;
-  readonly userAgent?: string;
-}
-
+/** Append only: there is no update and no delete. */
 export interface AuditRepository {
-  listAuditLogs(params: ListAuditLogsParams): Promise<{
-    readonly items: readonly AuditLogRecord[];
+  list(params: ListAuditEventsParams): Promise<{
+    readonly items: readonly AuditEventRecord[];
     readonly total: number;
   }>;
-  createAuditLog(data: CreateAuditLogInput): Promise<AuditLogRecord>;
-  /** Inserts the event unless a row with the same id exists; false for a duplicate. */
-  storeAuditEvent(data: StoreAuditEventInput): Promise<boolean>;
-  /** Deletes at most `limit` rows created before `cutoff`, oldest first; returns the count. */
-  deleteCreatedBefore(cutoff: Date, limit: number): Promise<number>;
+  /** Stores the event unless its id exists; false for a repeat. */
+  store(event: AuditEventInput & { readonly id: string }): Promise<boolean>;
 }

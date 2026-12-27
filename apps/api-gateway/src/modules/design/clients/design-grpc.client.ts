@@ -9,12 +9,9 @@ import type {
   CartServiceClient,
   ClaimGuestCartRequest,
   ClaimGuestCartResponse,
-  IssueDesignCodeRequest,
   DesignCodeRequest,
   PreviewDesignCodeResponse,
   RedeemDesignCodeResponse,
-  CreateDesignShareLinkRequest,
-  CreateDesignShareLinkResponse,
   DuplicateDesignDraftRequest,
   DuplicateDesignDraftResponse,
   GetCartRequest,
@@ -23,8 +20,6 @@ import type {
   GetDesignDraftResponse,
   RemoveCartItemRequest,
   RemoveCartItemResponse,
-  RevokeDesignShareLinkRequest,
-  RevokeDesignShareLinkResponse,
   UpdateCartItemRequest,
   UpdateCartItemResponse,
   ValidateCheckoutRequest,
@@ -58,14 +53,6 @@ export class DesignGrpcClient extends DomainGrpcClient implements OnModuleInit {
   ): Promise<ClaimGuestCartResponse> {
     return this.unary((metadata) =>
       this.cartService.claimGuestCart(request, metadata),
-    );
-  }
-
-  issueDesignCode(
-    request: IssueDesignCodeRequest,
-  ): Promise<CreateDesignShareLinkResponse> {
-    return this.unary((metadata) =>
-      this.cartService.issueDesignCode(request, metadata),
     );
   }
 
@@ -140,22 +127,6 @@ export class DesignGrpcClient extends DomainGrpcClient implements OnModuleInit {
   ): Promise<DuplicateDesignDraftResponse> {
     return this.unary((metadata) =>
       this.cartService.duplicateDesignDraft(request, metadata),
-    );
-  }
-
-  createDesignShareLink(
-    request: CreateDesignShareLinkRequest,
-  ): Promise<CreateDesignShareLinkResponse> {
-    return this.unary((metadata) =>
-      this.cartService.createDesignShareLink(request, metadata),
-    );
-  }
-
-  revokeDesignShareLink(
-    request: RevokeDesignShareLinkRequest,
-  ): Promise<RevokeDesignShareLinkResponse> {
-    return this.unary((metadata) =>
-      this.cartService.revokeDesignShareLink(request, metadata),
     );
   }
 }

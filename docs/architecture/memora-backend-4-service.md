@@ -59,7 +59,7 @@ The domain names and proposed table counts follow **MEMORA Database Master Track
 | Operations | `fulfillment` | 3 | Delivery/pickup, recipient verification, handover proof |
 | Operations | `after_sales` | 4 | Claims, custody, maintenance plans and claim history |
 | Experience | `memory` | 3 | Memory cards, content and access grants |
-| Experience | `platform` | 8 | LightRAG, AI consultation, audit, notifications, evidence, sharing, configurations |
+| Experience | `platform` | 8 (V3: 6) | LightRAG, AI consultation, audit, notifications, files, settings |
 | **TOTAL** | **12 domains** | **74** | **73 core + 1 optional table** |
 
 **By deployable service:** IAM **6**, Commerce **27**, Operations **30**, Experience **11** proposed tables. The source tracker reports **956 proposed fields**. The tracker explicitly says the schema is a **proposed logical baseline, not deployed DDL**. ERD/physical schema and pending schema changes require separate sign-off.
@@ -117,7 +117,7 @@ Key tables: `users` (accounts and guests, `account_type` REGISTERED or GUEST), `
 
 - **Memory:** Memory Card, Memory Content and Access Grants; enforce activation, PIN and verified-owner policy.
 - **AI / LightRAG:** governed knowledge documents, AI conversations and messages.
-- **Platform:** evidence metadata, notifications, audit aggregation, sanitized share links and operational configuration.
+- **Platform:** files (`assets`), notifications, audit events and settings. The table below uses the V3 names (`memora_v3`, 2026-12-27).
 
 Platform table ownership is **explicit**, not an invitation for all services to write shared tables:
 
@@ -125,11 +125,10 @@ Platform table ownership is **explicit**, not an invitation for all services to 
 |---|---|
 | `lightrag_knowledge_documents` | Experience: approved knowledge/version/ingestion |
 | `ai_conversations`, `ai_messages` | Experience: AI sessions, messages and retrieval trace |
-| `evidence_assets` | Experience: common evidence metadata; Operations submits references/events |
-| `notifications` | Experience: dispatch and delivery history; other services produce events |
-| `audit_logs` | Experience: central audit store; producers persist critical audit evidence reliably before publication |
-| `share_links` | Experience: sanitized read-only links; Commerce exposes approved projections |
-| `system_configurations` | Experience: typed/versioned runtime configurations, **never secrets** |
+| `assets` | Experience: one row per file; the file itself goes straight to object storage. Every domain points to it by id |
+| `notifications` | Experience: one row per person and event, in-app and email; other services send events |
+| `audit_events` | Experience: append-only store of important actions; other services send them through the `platform-audit` queue |
+| `settings` | Experience: 14 business settings with defaults in code, **never secrets** |
 
 **Important:** An Experience outage must not allow an unsafe financial, consent or production transition, nor silently lose a business-critical audit event. Use locally persisted outbox/audit evidence, retry and reconciliation.
 
@@ -144,7 +143,7 @@ The business flows follow the **post-Review 2 baseline** in [`docs/requirements/
 | **MF03 — Complete Payment & Handover Order** | S01 Verify readiness · S02 Final balance · S03 Final payment (P3) · S04 Final Invoice & receipts · S05 Prepare fulfillment · S06 Verify recipient (QR) · S07 Full-Order handover · S08 `COMPLETED` · S09 Post-handover benefits (warranty, Maintenance Plan, Digital Memory) | Operations + Commerce + Experience | Commerce for P3, payment ledger, invoice and receipts; Operations for pickup/delivery, recipient verification, handover proof and plan activation; Experience for memory card activation and grants |
 | **MF04 — Manage After-sales Services** | S01 Submit issue · S02 Identity & triage · S03 Inspect & Manager decision · S04 Authorize resolution · S05 Intake & custody · S06 Execute · S07 QC / refund settlement · S08 Handback · S09 Close claim | Operations | Commerce for SERVICE quotes, payments and refunds; IAM for identity; Experience for Memory entitlement changes |
 
-**DATA_RIGHTS** (export or delete personalization data, delete Digital Memory, revoke shared access) is a separate supporting use case handled by an Administrator. It is not an MF04 claim type (MF04-BR34).
+**DATA_RIGHTS** is not an MF04 claim type (MF04-BR34). V3 has no request form for it (decided 2026-12-27): the customer contacts the store and an Administrator sets the account to `INACTIVE`. An app in the App Store or Google Play would need account deletion inside the app.
 
 ### 4.0 Legacy six-flow numbering
 
