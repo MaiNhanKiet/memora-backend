@@ -5,7 +5,7 @@ import {
   type RpcExceptionFilter,
 } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
-import { status as GrpcStatus } from '@grpc/grpc-js';
+import { status as GrpcStatus, type Metadata } from '@grpc/grpc-js';
 import { Observable, throwError } from 'rxjs';
 import { SAFE_INTERNAL_MESSAGE } from '../exceptions/error-codes';
 import {
@@ -14,10 +14,15 @@ import {
   isSafePublicMessage,
   mapHttpStatusToGrpc,
 } from '../exceptions/grpc-error.mapper';
+import {
+  ReasonedException,
+  writeErrorReasons,
+} from '../exceptions/reasoned.exception';
 
 export interface GrpcErrorPayload {
   readonly code: GrpcStatus;
   readonly message: string;
+  readonly metadata?: Metadata;
 }
 
 @Catch()
@@ -40,6 +45,10 @@ export class GrpcExceptionFilter implements RpcExceptionFilter {
           httpStatus >= 500
             ? SAFE_INTERNAL_MESSAGE
             : readHttpExceptionMessage(exception),
+        ...(exception instanceof ReasonedException &&
+          httpStatus < 500 && {
+            metadata: writeErrorReasons(exception.reasons),
+          }),
       };
     }
 

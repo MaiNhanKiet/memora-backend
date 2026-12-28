@@ -1,0 +1,126 @@
+syntax = "proto3";
+
+package memora.inventory.v1;
+
+import "common/v1/actor.proto";
+import "common/v1/pagination.proto";
+
+// Stock lots and their movements in the V3 inventory schema (docs/plans/active/selling-v3.md, section 6).
+// The caller has checked `inventory.manage`. Moments are ISO 8601.
+// Errors carry a stable code as the message: STOCK_REASONS in libs/contracts/src/inventory/inventory.grpc.ts.
+
+service StockService {
+  rpc ListStockLots (StockLotListRequest) returns (StockLotListResponse);
+  // Writes the lot and its RECEIVE movement in one transaction.
+  rpc ReceiveStockLot (StockLotReceiveRequest) returns (StockLot);
+  // Same state again: the lot as it is, nothing written. What is reserved stays reserved.
+  rpc BlockStockLot (StockLotStatusRequest) returns (StockLot);
+  rpc UnblockStockLot (StockLotStatusRequest) returns (StockLot);
+  rpc ListStockMovements (StockMovementListRequest) returns (StockMovementListResponse);
+  // Changes the quantity on hand and writes an ADJUST movement in one transaction.
+  rpc AdjustStockLot (StockAdjustmentRequest) returns (StockLot);
+}
+
+message StockLot {
+  string lot_id = 1;
+  string lot_code = 2;
+  // BLANK, GEMSTONE.
+  string kind = 3;
+  optional string ring_variant_id = 4;
+  optional string gemstone_id = 5;
+  string sku = 6;
+  string name = 7;
+  // Reserved pieces are still on hand.
+  int32 quantity_on_hand = 8;
+  int32 quantity_reserved = 9;
+  // On hand minus reserved. A BLOCKED lot gives nothing out, whatever this says.
+  int32 quantity_available = 10;
+  // Purchase cost of one piece, not a selling price. Absent: not recorded.
+  optional int64 unit_cost_vnd = 11;
+  optional string supplier_name = 12;
+  // ACTIVE, BLOCKED.
+  string status = 13;
+  string received_at = 14;
+  string updated_at = 15;
+}
+
+message StockLotListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+  optional string kind = 3;
+  optional string ring_variant_id = 4;
+  optional string gemstone_id = 5;
+  optional string status = 6;
+  // Lot code or SKU.
+  optional string search = 7;
+}
+
+message StockLotListResponse {
+  repeated StockLot data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+// Exactly one of ring_variant_id and gemstone_id.
+message StockLotReceiveRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string ring_variant_id = 2;
+  optional string gemstone_id = 3;
+  int32 quantity = 4;
+  // Absent: <SKU>-<YYMM>-<NN>, the next number of the month of receipt (Vietnam time).
+  optional string lot_code = 5;
+  optional int64 unit_cost_vnd = 6;
+  optional string supplier_name = 7;
+  // Absent: now. Never in the future.
+  optional string received_at = 8;
+}
+
+message StockLotStatusRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string lot_id = 2;
+  // Required to block.
+  optional string reason = 3;
+}
+
+message StockMovementPerformer {
+  string user_id = 1;
+  string full_name = 2;
+}
+
+message StockMovement {
+  string movement_id = 1;
+  string lot_id = 2;
+  string lot_code = 3;
+  string sku = 4;
+  // RECEIVE, ISSUE, RETURN, ADJUST.
+  string movement_type = 5;
+  // Signed change of the quantity on hand.
+  int32 quantity_change = 6;
+  optional string reason = 7;
+  StockMovementPerformer performed_by = 8;
+  string created_at = 9;
+}
+
+message StockMovementListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+  optional string lot_id = 3;
+  optional string ring_variant_id = 4;
+  optional string gemstone_id = 5;
+  optional string movement_type = 6;
+  // Both inclusive.
+  optional string from_date = 7;
+  optional string to_date = 8;
+}
+
+message StockMovementListResponse {
+  repeated StockMovement data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message StockAdjustmentRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string lot_id = 2;
+  // Signed, never 0.
+  int32 quantity_change = 3;
+  string reason = 4;
+}

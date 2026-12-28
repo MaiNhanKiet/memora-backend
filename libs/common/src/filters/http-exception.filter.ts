@@ -11,10 +11,12 @@ import {
   ERROR_CODES,
   SAFE_INTERNAL_MESSAGE,
   type ErrorCode,
+  type ErrorReason,
   type HttpErrorResponse,
   type ValidationFieldError,
 } from '../exceptions/error-codes';
 import { isRecord } from '../exceptions/grpc-error.mapper';
+import { toErrorReason } from '../exceptions/reasoned.exception';
 
 export interface HttpExceptionFilterOptions {
   /**
@@ -191,12 +193,14 @@ function readPublicMessage(
 
 function readDetails(
   payload: string | object,
-): ValidationFieldError[] | undefined {
+): (ValidationFieldError | ErrorReason)[] | undefined {
   if (!isRecord(payload) || !Array.isArray(payload.details)) {
     return undefined;
   }
 
-  const details = payload.details.filter(isValidationFieldError);
+  const details = payload.details.flatMap((item: unknown) =>
+    isValidationFieldError(item) ? item : (toErrorReason(item) ?? []),
+  );
   return details.length > 0 ? details : undefined;
 }
 

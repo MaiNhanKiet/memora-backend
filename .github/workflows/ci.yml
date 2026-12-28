@@ -97,6 +97,8 @@ jobs:
         run: |
           npm run prisma:iam:validate
           npm run prisma:iam:generate
+          npm run prisma:commerce:validate
+          npm run prisma:commerce:generate
           npm run prisma:commerce:legacy:validate
           npm run prisma:commerce:legacy:generate
           npm run prisma:experience:validate
@@ -178,7 +180,7 @@ jobs:
               echo \"${service} image structure ok\"
             "
           }
-          verify_image memora-commerce-service:ci commerce-service legacy
+          verify_image memora-commerce-service:ci commerce-service prisma
           verify_image memora-experience-service:ci experience-service prisma
 
       - name: Smoke test service images
@@ -443,7 +445,7 @@ jobs:
           set -euo pipefail
           service="${{ matrix.app }}"
           case "$service" in
-            commerce-service) client="legacy" ;;
+            commerce-service) client="prisma" ;;
             experience-service) client="prisma" ;;
             *)
               echo "FAIL unexpected publish app" >&2

@@ -1,8 +1,6 @@
 import { Module } from '@nestjs/common';
-import { PricingCoreModule } from './pricing-core/pricing-core.module';
+import { EstimatesModule } from './estimates/estimates.module';
+import { PriceListModule } from './price-list/price-list.module';
 
-@Module({
-  imports: [PricingCoreModule],
-  exports: [PricingCoreModule],
-})
+@Module({ imports: [PriceListModule, EstimatesModule] })
 export class PricingModule {}

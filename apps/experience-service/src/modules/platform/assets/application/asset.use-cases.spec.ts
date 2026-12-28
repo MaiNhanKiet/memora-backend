@@ -47,7 +47,7 @@ const STORED: Asset = {
 };
 
 function setup(available = true) {
-  const assets = { create: jest.fn(), find: jest.fn() };
+  const assets = { create: jest.fn(), find: jest.fn(), findMany: jest.fn() };
   const storage = {
     available,
     presignUpload: jest
@@ -57,6 +57,7 @@ function setup(available = true) {
       .fn()
       .mockResolvedValue({ url: 'https://s3/get', expiresAt: EXPIRES }),
     exists: jest.fn().mockResolvedValue(true),
+    readRange: jest.fn(),
   };
   return { assets, storage, useCases: new AssetUseCases(assets, storage) };
 }
@@ -171,5 +172,78 @@ describe('AssetUseCases', () => {
     );
     storage.exists.mockRejectedValueOnce(new Error('timeout'));
     expect(await sentError(useCases.getUrl(request))).toEqual(NO_STORAGE);
+  });
+
+  describe('resolve', () => {
+    const PUBLIC: Asset = { ...STORED, id: OTHER, isPrivate: false };
+
+    it('signs public files at the start of the hour and never gives a link to a private one', async () => {
+      const { assets, storage, useCases } = setup();
+      jest.useFakeTimers({ now: new Date('2026-12-28T09:42:10.500Z') });
+      try {
+        assets.findMany.mockResolvedValue([
+          STORED,
+          PUBLIC,
+          { ...PUBLIC, id: OWNER, assetType: 'FINGERPRINT' },
+        ]);
+        const { items = [] } = await useCases.resolve({
+          ids: [ID, OTHER, OTHER.toUpperCase(), OWNER, 'not-an-id'],
+          verifyStored: false,
+        });
+        expect(assets.findMany).toHaveBeenCalledWith([ID, OTHER, OWNER]);
+        expect(items.map(({ url }) => url)).toEqual([
+          undefined,
+          'https://s3/get',
+          undefined,
+        ]);
+        expect(items[0]).not.toHaveProperty('stored');
+        expect(storage.exists).not.toHaveBeenCalled();
+        expect(storage.presignRead.mock.calls).toEqual([
+          [PUBLIC.storageKey, PUBLIC, 7200, new Date('2026-12-28T09:00:00Z')],
+        ]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('says which files were really uploaded', async () => {
+      const { assets, storage, useCases } = setup();
+      assets.findMany.mockResolvedValue([PUBLIC]);
+      storage.exists.mockResolvedValue(false);
+      await expect(
+        useCases.resolve({ ids: [OTHER], verifyStored: true }),
+      ).resolves.toMatchObject({ items: [{ id: OTHER, stored: false }] });
+    });
+
+    it('answers without links when storage is off, but cannot verify', async () => {
+      const { assets, useCases } = setup(false);
+      assets.findMany.mockResolvedValue([PUBLIC]);
+      const { items } = await useCases.resolve({
+        ids: [OTHER],
+        verifyStored: false,
+      });
+      expect(items).toHaveLength(1);
+      expect(items?.[0]).not.toHaveProperty('url');
+      expect(
+        await sentError(useCases.resolve({ ids: [OTHER], verifyStored: true })),
+      ).toEqual(NO_STORAGE);
+    });
+  });
+
+  it('reads the nodes only of a stored 3D model', async () => {
+    const { assets, storage, useCases } = setup();
+    assets.find.mockResolvedValueOnce(STORED);
+    await expect(useCases.readGlbStructure({ assetId: ID })).rejects.toThrow(
+      new NotFoundException('ASSET_NOT_FOUND'),
+    );
+    assets.find.mockResolvedValue({ ...STORED, assetType: 'MODEL_3D' });
+    storage.readRange.mockResolvedValueOnce(undefined);
+    await expect(useCases.readGlbStructure({ assetId: ID })).rejects.toThrow(
+      new ConflictException('ASSET_NOT_UPLOADED'),
+    );
+    storage.readRange.mockRejectedValueOnce(new Error('timeout'));
+    expect(await sentError(useCases.readGlbStructure({ assetId: ID }))).toEqual(
+      NO_STORAGE,
+    );
   });
 });

@@ -1,8 +1,5 @@
 import { Module } from '@nestjs/common';
-import { InventoryCoreModule } from './inventory-core/inventory-core.module';
+import { StockModule } from './stock/stock.module';
 
-@Module({
-  imports: [InventoryCoreModule],
-  exports: [InventoryCoreModule],
-})
+@Module({ imports: [StockModule] })
 export class InventoryModule {}

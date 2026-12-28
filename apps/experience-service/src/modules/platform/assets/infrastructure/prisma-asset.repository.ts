@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { AssetType } from '@app/contracts';
+import type { assets } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import type {
   Asset,
@@ -30,16 +31,26 @@ export class PrismaAssetRepository implements AssetRepository {
     const row = await this.prisma.assets.findFirst({
       where: { id: assetId, deleted_at: null },
     });
-    if (row === null) return undefined;
-    return {
-      id: row.id,
-      assetType: row.asset_type as AssetType,
-      storageKey: row.storage_key,
-      fileName: row.file_name,
-      mimeType: row.mime_type,
-      sizeBytes: Number(row.size_bytes),
-      isPrivate: row.is_private,
-      uploadedByUserId: row.uploaded_by_user_id ?? undefined,
-    };
+    return row === null ? undefined : toAsset(row);
   }
+
+  async findMany(assetIds: readonly string[]): Promise<Asset[]> {
+    const rows = await this.prisma.assets.findMany({
+      where: { id: { in: [...assetIds] }, deleted_at: null },
+    });
+    return rows.map(toAsset);
+  }
+}
+
+function toAsset(row: assets): Asset {
+  return {
+    id: row.id,
+    assetType: row.asset_type as AssetType,
+    storageKey: row.storage_key,
+    fileName: row.file_name,
+    mimeType: row.mime_type,
+    sizeBytes: Number(row.size_bytes),
+    isPrivate: row.is_private,
+    uploadedByUserId: row.uploaded_by_user_id ?? undefined,
+  };
 }

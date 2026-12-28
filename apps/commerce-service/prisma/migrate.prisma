@@ -1,0 +1,8 @@
+// Only `prisma migrate` uses this file (prisma.migrate.config.ts). schema.prisma also lists iam, platform
+// and memory for the foreign keys; with those, migrate would refuse a database where the IAM and Experience
+// migrations already ran ("database schema is not empty"). Here: the schemas Commerce owns, no models.
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["after_sales", "catalog", "design", "fulfillment", "inventory", "ordering", "personalization", "pricing", "production"]
+}

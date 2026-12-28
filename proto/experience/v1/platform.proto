@@ -102,6 +102,10 @@ service PlatformAssetService {
   rpc CreateAssetUpload (CreateAssetUploadRequest) returns (CreateAssetUploadResponse);
   // A public file, or a file the actor uploaded. Never a fingerprint.
   rpc GetAssetUrl (GetAssetUrlRequest) returns (GetAssetUrlResponse);
+  // For other services, no person behind it. Missing and deleted files are left out of the answer.
+  rpc ResolveAssets (ResolveAssetsRequest) returns (ResolveAssetsResponse);
+  // Node names of a stored GLB, read without the whole file. Also ASSET_NOT_FOUND and ASSET_NOT_UPLOADED.
+  rpc ReadGlbStructure (ReadGlbStructureRequest) returns (ReadGlbStructureResponse);
 }
 
 message CreateAssetUploadRequest {
@@ -127,6 +131,39 @@ message CreateAssetUploadResponse {
 message GetAssetUrlRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string asset_id = 2;
+}
+
+message ResolveAssetsRequest {
+  // At most 500.
+  repeated string ids = 1;
+  // Also ask the object storage whether each file was really uploaded.
+  bool verify_stored = 2;
+}
+
+message ResolvedAsset {
+  string id = 1;
+  string asset_type = 2;
+  string mime_type = 3;
+  uint64 size_bytes = 4;
+  bool is_private = 5;
+  // Only with verify_stored.
+  optional bool stored = 6;
+  // Only for a public file. The same link for an hour, so browsers can cache the file.
+  optional string url = 7;
+}
+
+message ResolveAssetsResponse {
+  repeated ResolvedAsset items = 1;
+}
+
+message ReadGlbStructureRequest {
+  string asset_id = 1;
+}
+
+message ReadGlbStructureResponse {
+  repeated string node_names = 1;
+  // NOT_GLB, TOO_LARGE, CORRUPT. Absent: node_names is complete.
+  optional string problem = 2;
 }
 
 message GetAssetUrlResponse {

@@ -7,6 +7,10 @@ import {
   type GetAssetUrlRequest,
   type GetAssetUrlResponse,
   type PlatformAssetServiceGrpcController,
+  type ReadGlbStructureRequest,
+  type ReadGlbStructureResponse,
+  type ResolveAssetsRequest,
+  type ResolveAssetsResponse,
 } from '@app/contracts';
 import { ExperienceInternalGrpcAuthGuard } from '../../../../grpc/experience-internal-grpc-auth.guard';
 import { AssetUseCases } from '../application/asset.use-cases';
@@ -30,5 +34,17 @@ export class AssetGrpcController implements PlatformAssetServiceGrpcController {
   @GrpcMethod(PLATFORM_ASSET_SERVICE_NAME, 'GetAssetUrl')
   getAssetUrl(request: GetAssetUrlRequest): Promise<GetAssetUrlResponse> {
     return this.assets.getUrl(request);
+  }
+
+  @GrpcMethod(PLATFORM_ASSET_SERVICE_NAME, 'ResolveAssets')
+  resolveAssets(request: ResolveAssetsRequest): Promise<ResolveAssetsResponse> {
+    return this.assets.resolve(request);
+  }
+
+  @GrpcMethod(PLATFORM_ASSET_SERVICE_NAME, 'ReadGlbStructure')
+  readGlbStructure(
+    request: ReadGlbStructureRequest,
+  ): Promise<ReadGlbStructureResponse> {
+    return this.assets.readGlbStructure(request);
   }
 }

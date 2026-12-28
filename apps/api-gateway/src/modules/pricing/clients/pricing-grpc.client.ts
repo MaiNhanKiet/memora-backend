@@ -1,39 +1,43 @@
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
-import type {
-  ActivatePricingRuleRequest,
-  ArchivePricingRuleRequest,
-  DeletePricingRuleRequest,
-  DeletePricingRuleResponse,
-  ApprovePriceVersionRequest,
-  CreatePriceItemRequest,
-  CreatePriceVersionRequest,
-  CreatePricingRuleRequest,
-  EstimatePriceRequest,
-  EstimatePriceResponse,
-  ListPriceItemsRequest,
-  ListPriceItemsResponse,
-  ListPriceVersionsRequest,
-  ListPriceVersionsResponse,
-  ListPricingRulesRequest,
-  ListPricingRulesResponse,
-  PriceItemResponse,
-  PriceVersionResponse,
-  PricingRuleResponse,
-  PricingServiceClient,
-  RejectPriceVersionRequest,
+import {
+  PRICE_SERVICE_NAME,
+  PRICING_PACKAGE,
+  type PaginatedGrpcResult,
+  type PriceEstimate,
+  type PriceEstimateRequest,
+  type PriceItem,
+  type PriceItemCreateRequest,
+  type PriceItemListRequest,
+  type PriceServiceClient,
+  type PriceVersion,
+  type PriceVersionCreateRequest,
+  type PriceVersionListRequest,
 } from '@app/contracts';
-import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
+import {
+  DomainGrpcClient,
+  domainGrpcClientOptions,
+} from '../../../common/grpc/domain-grpc';
 
-export const COMMERCE_PRICING_GRPC_CLIENT = 'COMMERCE_PRICING_GRPC_CLIENT';
+const COMMERCE_PRICING_GRPC_CLIENT = 'COMMERCE_PRICING_GRPC_CLIENT';
+
+export function commercePricingGrpcClientOptions() {
+  return domainGrpcClientOptions({
+    name: COMMERCE_PRICING_GRPC_CLIENT,
+    urlConfigKey: 'apiGateway.commerceGrpcUrl',
+    protoPackage: PRICING_PACKAGE,
+    protoFile: 'pricing/v1/pricing.proto',
+    optional: true,
+  });
+}
 
 @Injectable()
 export class PricingGrpcClient
   extends DomainGrpcClient
   implements OnModuleInit
 {
-  private pricingService!: PricingServiceClient;
+  private service!: PriceServiceClient;
 
   constructor(
     @Inject(COMMERCE_PRICING_GRPC_CLIENT)
@@ -46,99 +50,43 @@ export class PricingGrpcClient
   }
 
   onModuleInit(): void {
-    this.pricingService =
-      this.grpcClient.getService<PricingServiceClient>('PricingService');
+    this.service =
+      this.grpcClient.getService<PriceServiceClient>(PRICE_SERVICE_NAME);
   }
 
-  estimatePrice(request: EstimatePriceRequest): Promise<EstimatePriceResponse> {
+  estimatePrice(request: PriceEstimateRequest): Promise<PriceEstimate> {
     return this.unary((metadata) =>
-      this.pricingService.estimatePrice(request, metadata),
+      this.service.estimatePrice(request, metadata),
     );
   }
 
   listPriceItems(
-    request: ListPriceItemsRequest,
-  ): Promise<ListPriceItemsResponse> {
+    request: PriceItemListRequest,
+  ): Promise<PaginatedGrpcResult<PriceItem>> {
     return this.unary((metadata) =>
-      this.pricingService.listPriceItems(request, metadata),
+      this.service.listPriceItems(request, metadata),
     );
   }
 
-  createPriceItem(request: CreatePriceItemRequest): Promise<PriceItemResponse> {
+  createPriceItem(request: PriceItemCreateRequest): Promise<PriceItem> {
     return this.unary((metadata) =>
-      this.pricingService.createPriceItem(request, metadata),
+      this.service.createPriceItem(request, metadata),
     );
   }
 
   listPriceVersions(
-    request: ListPriceVersionsRequest,
-  ): Promise<ListPriceVersionsResponse> {
+    request: PriceVersionListRequest,
+  ): Promise<PaginatedGrpcResult<PriceVersion>> {
     return this.unary((metadata) =>
-      this.pricingService.listPriceVersions(request, metadata),
+      this.service.listPriceVersions(request, metadata),
     );
   }
 
   createPriceVersion(
-    request: CreatePriceVersionRequest,
-  ): Promise<PriceVersionResponse> {
+    request: PriceVersionCreateRequest,
+  ): Promise<PriceVersion> {
     return this.unary((metadata) =>
-      this.pricingService.createPriceVersion(request, metadata),
-    );
-  }
-
-  approvePriceVersion(
-    request: ApprovePriceVersionRequest,
-  ): Promise<PriceVersionResponse> {
-    return this.unary((metadata) =>
-      this.pricingService.approvePriceVersion(request, metadata),
-    );
-  }
-
-  rejectPriceVersion(
-    request: RejectPriceVersionRequest,
-  ): Promise<PriceVersionResponse> {
-    return this.unary((metadata) =>
-      this.pricingService.rejectPriceVersion(request, metadata),
-    );
-  }
-
-  listPricingRules(
-    request: ListPricingRulesRequest,
-  ): Promise<ListPricingRulesResponse> {
-    return this.unary((metadata) =>
-      this.pricingService.listPricingRules(request, metadata),
-    );
-  }
-
-  createPricingRule(
-    request: CreatePricingRuleRequest,
-  ): Promise<PricingRuleResponse> {
-    return this.unary((metadata) =>
-      this.pricingService.createPricingRule(request, metadata),
-    );
-  }
-
-  activatePricingRule(
-    request: ActivatePricingRuleRequest,
-  ): Promise<PricingRuleResponse> {
-    return this.unary((metadata) =>
-      this.pricingService.activatePricingRule(request, metadata),
-    );
-  }
-
-  deletePricingRule(
-    request: DeletePricingRuleRequest,
-  ): Promise<DeletePricingRuleResponse> {
-    return this.unary((metadata) =>
-      this.pricingService.deletePricingRule(request, metadata),
-    );
-  }
-
-  archivePricingRule(
-    request: ArchivePricingRuleRequest,
-  ): Promise<PricingRuleResponse> {
-    return this.unary((metadata) =>
-      this.pricingService.archivePricingRule(request, metadata),
+      this.service.createPriceVersion(request, metadata),
     );
   }
 }

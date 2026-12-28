@@ -25,6 +25,7 @@ import {
   clientIpOf,
   createTrustedClientIpMiddleware,
 } from './common/http/trusted-client-ip';
+import { variantBatchBodyMiddleware } from './modules/catalog/middleware/variant-batch-body.middleware';
 import { captureAttemptBodyMiddleware } from './modules/personalization/fingerprint-capture/middleware/capture-attempt-body.middleware';
 
 async function bootstrap() {
@@ -83,6 +84,7 @@ async function bootstrap() {
   });
   // PERSO-045: raw body with its own 300 KB limit, read before Nest's JSON parser (100 KB).
   app.use(captureAttemptBodyMiddleware);
+  app.use(variantBatchBodyMiddleware);
   app.setGlobalPrefix('api/v1', {
     exclude: [
       { path: 'health/live', method: RequestMethod.GET },

@@ -187,7 +187,7 @@ export class DesignReviewTemplateResponseDto {
   @ApiProperty({
     format: 'uuid',
     description:
-      'Load the published model with the public GET /api/v1/catalog/templates/{ringTemplateId}/3d-assets (glbUrl).',
+      'Load the published model with the public GET /api/v1/catalog/templates/{ringTemplateId} (glb.url).',
   })
   ringTemplateId!: string;
 

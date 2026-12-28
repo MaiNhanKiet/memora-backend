@@ -62,7 +62,7 @@ export class MemoryRingDisplayDto {
   @ApiProperty({
     format: 'uuid',
     description:
-      'GLB: GET /api/v1/catalog/templates/{ringTemplateId}/3d-assets (public)',
+      'GLB: GET /api/v1/catalog/templates/{ringTemplateId}, field glb (public)',
   })
   ringTemplateId!: string;
 
