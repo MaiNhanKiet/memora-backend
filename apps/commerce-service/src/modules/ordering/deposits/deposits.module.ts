@@ -24,5 +24,6 @@ import { DepositGrpcController } from './presentation/deposit.grpc.controller';
     { provide: DEPOSIT_REPOSITORY, useClass: PrismaDepositRepository },
     { provide: DEPOSIT_CLAIMS, useClass: RedisDepositClaims },
   ],
+  exports: [DepositSettlement],
 })
 export class DepositsModule {}

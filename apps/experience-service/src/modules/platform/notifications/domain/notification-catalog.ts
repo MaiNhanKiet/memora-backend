@@ -58,6 +58,19 @@ function capitalized(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+function refundCause(v: Variables): string {
+  switch (v.cause) {
+    case 'LATE_MONEY':
+      return `Đơn ${v.orderCode} nhận được ${v.amount} sau khi đã hết hạn cọc hoặc đã hủy.`;
+    case 'WRONG_AMOUNT':
+      return `Đơn ${v.orderCode} nhận được ${v.amount}, không đúng số tiền cần cọc.`;
+    case 'OVERPAID':
+      return `Khách đổi sang viên đá rẻ hơn nên đơn ${v.orderCode} đã trả dư ${v.amount}.`;
+    default:
+      return `Khách hủy đơn ${v.orderCode} vì thiếu nguyên liệu và được hoàn ${v.amount}.`;
+  }
+}
+
 /**
  * Every notice: its text, its link and whether it is also an email. Texts are for the app and the
  * email alike, so they never mention "the link below".
@@ -182,6 +195,43 @@ export const NOTIFICATION_CATALOG: Readonly<
         'Cần làm',
         v.task === 'FINGERPRINT' ? 'Lấy vân tay' : 'Xác nhận khắc',
       ),
+  },
+  // A part of a paid order ran out. `reminder`: the customer did not choose for that many days.
+  MATERIAL_DELAYED: {
+    required: ['orderCode', 'situation', 'partName', 'actionPath'],
+    choices: {
+      situation: ['NO_ANSWER', 'DATE_KNOWN', 'UNAVAILABLE'],
+      reminder: ['3', '7'],
+    },
+    requiredFor: (v) => (v.situation === 'DATE_KNOWN' ? ['expectedDate'] : []),
+    email: true,
+    title: (v) =>
+      v.reminder
+        ? `Đơn ${v.orderCode} vẫn đang chờ bạn chọn cách xử lý`
+        : v.situation === 'NO_ANSWER'
+          ? `Đơn ${v.orderCode} cần chờ thêm nguyên liệu`
+          : v.situation === 'DATE_KNOWN'
+            ? `Đơn ${v.orderCode} đã có ngày dự kiến có nguyên liệu`
+            : `Đơn ${v.orderCode} cần bạn chọn cách xử lý`,
+    body: (v) => [
+      v.situation === 'NO_ANSWER'
+        ? `Rất tiếc, ${v.partName} cho nhẫn của bạn vừa hết. Cửa hàng đang tìm nguồn và sẽ báo bạn ngay khi biết ngày có hàng.`
+        : v.situation === 'DATE_KNOWN'
+          ? `${v.partName} cho nhẫn của bạn dự kiến có vào ngày ${v.expectedDate}.`
+          : `Rất tiếc, cửa hàng không mua được ${v.partName} cho nhẫn của bạn.`,
+      v.situation === 'NO_ANSWER'
+        ? 'Bạn chưa cần làm gì. Nếu không muốn chờ, bạn có thể hủy đơn và được hoàn đủ số tiền đã trả.'
+        : 'Mở đơn hàng để xem các lựa chọn của bạn. Nếu bạn hủy đơn, cửa hàng hoàn đủ số tiền đã trả.',
+    ],
+    facts: (v) =>
+      v.situation === 'DATE_KNOWN'
+        ? facts('Dự kiến có hàng', v.expectedDate, 'Đơn hàng', v.orderCode)
+        : facts(
+            'Đơn hàng',
+            v.orderCode,
+            v.situation === 'NO_ANSWER' ? 'Đang chờ' : 'Không mua được',
+            v.partName,
+          ),
   },
   // `remainingAmount` is absent when the order is already paid in full.
   ORDER_READY: {
@@ -537,6 +587,15 @@ export const NOTIFICATION_CATALOG: Readonly<
         : 'Mở đơn hàng để chuẩn bị sản xuất.',
     ],
   },
+  MATERIAL_SHORTAGE: {
+    required: ['orderCode', 'parts', 'actionPath'],
+    email: false,
+    title: (v) => `Đơn ${v.orderCode} thiếu nguyên liệu`,
+    body: (v) => [
+      `Kho không đủ cho đơn ${v.orderCode}: ${v.parts}.`,
+      'Nhập ngày dự kiến có hàng, hoặc báo không mua được, để khách chọn.',
+    ],
+  },
   PRODUCTION_ISSUE_REPORTED: {
     required: ['workOrderNo', 'actionPath'],
     email: false,
@@ -602,7 +661,9 @@ export const NOTIFICATION_CATALOG: Readonly<
   // Without `cause`: a refund that failed, or whose result is not known.
   REFUND_NEEDS_REVIEW: {
     required: ['orderCode', 'amount', 'actionPath'],
-    choices: { cause: ['LATE_MONEY', 'WRONG_AMOUNT'] },
+    choices: {
+      cause: ['LATE_MONEY', 'WRONG_AMOUNT', 'OVERPAID', 'CUSTOMER_CANCELLED'],
+    },
     email: true,
     title: (v) =>
       v.cause
@@ -610,12 +671,7 @@ export const NOTIFICATION_CATALOG: Readonly<
         : `Hoàn tiền đơn ${v.orderCode} cần kiểm tra`,
     body: (v) =>
       v.cause
-        ? [
-            v.cause === 'LATE_MONEY'
-              ? `Đơn ${v.orderCode} nhận được ${v.amount} sau khi đã hết hạn cọc hoặc đã hủy.`
-              : `Đơn ${v.orderCode} nhận được ${v.amount}, không đúng số tiền cần cọc.`,
-            'Mở đơn để kiểm tra và hoàn lại cho khách.',
-          ]
+        ? [refundCause(v), 'Mở đơn để kiểm tra và hoàn lại cho khách.']
         : [
             `Lệnh hoàn ${v.amount} của đơn ${v.orderCode} bị lỗi hoặc chưa rõ kết quả.`,
             'Kiểm tra trước khi chuyển lại để tránh hoàn hai lần.',

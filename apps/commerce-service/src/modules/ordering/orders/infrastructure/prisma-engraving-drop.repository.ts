@@ -69,6 +69,8 @@ export class PrismaEngravingDropRepository implements EngravingDropRepository {
           orderId,
           payments,
           amountVnd: overpaidVnd,
+          // The order goes on, so this is not the refund of a cancel.
+          limitVnd: overpaidVnd,
           reason,
           actorUserId,
           now,

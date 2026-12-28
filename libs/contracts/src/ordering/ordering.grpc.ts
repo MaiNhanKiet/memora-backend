@@ -12,6 +12,7 @@ import type {
 import type { CartItemStone } from '../design/cart.grpc';
 import type { DesignType } from '../design/design.grpc';
 import type { PriceEstimateLine } from '../pricing/pricing.grpc';
+import type { OrderShortage } from './shortage.grpc';
 
 export const ORDERING_PACKAGE = 'memora.ordering.v1';
 export const ORDER_SERVICE_NAME = 'OrderService';
@@ -73,6 +74,7 @@ export const CUSTOMER_ACTIONS = [
   'GIVE_FINGERPRINT',
   /** A ring with all its prints waits for the choice or the confirmation of the customer. */
   'CONFIRM_ENGRAVING',
+  'DECIDE_SHORTAGE',
 ] as const;
 export type CustomerAction = (typeof CUSTOMER_ACTIONS)[number];
 
@@ -149,6 +151,10 @@ export const ORDER_REASONS = {
   REFUND_SOURCE_INVALID: 'ORDER_REFUND_SOURCE_INVALID',
   /** 412: only when the customer agreed to a ring without this engraving. */
   DROP_NOT_AGREED: 'ORDER_DROP_NOT_AGREED',
+  /** 409: the order is over, or a refund is on its way. */
+  CANCEL_NOT_POSSIBLE: 'ORDER_CANCEL_NOT_POSSIBLE',
+  /** 412: less goes back than could, and the customer has to agree. */
+  CANCEL_NEEDS_CUSTOMER_AGREEMENT: 'CANCEL_NEEDS_CUSTOMER_AGREEMENT',
   /** 400: the signature of a webhook is wrong. */
   WEBHOOK_INVALID: 'PAYOS_WEBHOOK_INVALID',
 } as const;
@@ -357,6 +363,8 @@ export interface OrderDetail {
   updatedAt: string;
   /** Staff only. */
   customer?: OrderCustomer;
+  /** Parts that are missing now, the oldest first. */
+  shortages?: OrderShortage[];
 }
 
 export interface OrderListRequest {

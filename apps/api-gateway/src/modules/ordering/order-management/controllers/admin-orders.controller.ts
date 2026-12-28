@@ -20,7 +20,9 @@ import { toGrpcPagination } from '../../../../common/mappers/grpc-pagination.map
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
 import { RingEngravingParamsDto } from '../../../personalization/ring-engravings/dto/ring-engravings.request.dto';
 import { OrdersGrpcClient } from '../../clients/orders-grpc.client';
+import { ShortagesGrpcClient } from '../../clients/shortages-grpc.client';
 import {
+  ApiCancelAdminOrderDocs,
   ApiDropOrderEngravingDocs,
   ApiGetAdminOrderDocs,
   ApiListAdminOrdersDocs,
@@ -28,6 +30,7 @@ import {
   ApiOrderActionCountsDocs,
   ApiOrderStageCountsDocs,
 } from '../docs/admin-orders.swagger';
+import { CancelAdminOrderBodyDto } from '../dto/admin-orders.body.dto';
 import { ListAdminOrdersQueryDto } from '../dto/admin-orders.query.dto';
 import { DropOrderEngravingBodyDto } from '../dto/engraving-drop.body.dto';
 import type {
@@ -49,7 +52,10 @@ import {
 @Controller('admin/orders')
 @RequirePermissions(PERMISSIONS.ORDER_READ)
 export class AdminOrdersController {
-  constructor(private readonly orders: OrdersGrpcClient) {}
+  constructor(
+    private readonly orders: OrdersGrpcClient,
+    private readonly shortages: ShortagesGrpcClient,
+  ) {}
 
   @Get()
   @Header('Cache-Control', 'private, no-store')
@@ -119,6 +125,27 @@ export class AdminOrdersController {
         zoneCode,
         reason,
         customerAgreed,
+      }),
+    );
+  }
+
+  @Post(':orderId/cancel')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE)
+  @HttpCode(HttpStatus.OK)
+  @ApiCancelAdminOrderDocs()
+  async cancel(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body()
+    { reason, refundAmountVnd, customerAgreed }: CancelAdminOrderBodyDto,
+  ): Promise<AdminOrderDto> {
+    return toAdminOrderDto(
+      await this.shortages.cancelOrderByStaff({
+        actor: toVerifiedActor(user),
+        orderId,
+        reason,
+        refundAmountVnd: String(refundAmountVnd),
+        customerAgreed: customerAgreed ?? false,
       }),
     );
   }

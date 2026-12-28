@@ -14,7 +14,7 @@ import {
   STUDIO_CATALOG,
   type StudioCatalogReader,
 } from '../../shared/application/studio-catalog.port';
-import { vietnamDate } from '../../shared/domain/vietnam-day';
+import { vietnamDate } from '../../../shared/vietnam-day';
 import { blankRefusal } from '../domain/blank-refusal';
 import {
   continueTalk,

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { vnd } from '../../../shared/experience-grpc/notice-text';
 import { Notices } from '../../../shared/experience-grpc/notices';
 import type { NoticedOrder } from './deposit.repository';
 
@@ -75,8 +76,4 @@ export class DepositNotices {
       },
     });
   }
-}
-
-function vnd(amount: bigint): string {
-  return `${amount.toLocaleString('vi-VN')}đ`;
 }

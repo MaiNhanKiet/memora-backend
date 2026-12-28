@@ -3,6 +3,7 @@ import type {
   StockLotStatus,
   StockMovementType,
 } from '@app/contracts';
+import type { ShortOrder } from '../../../shared/stock-levels/write-shortages';
 
 export const STOCK_REPOSITORY = Symbol('STOCK_REPOSITORY');
 
@@ -25,6 +26,12 @@ export interface StoredStockLot {
   readonly status: StockLotStatus;
   readonly receivedAt: Date;
   readonly updatedAt: Date;
+}
+
+/** The lot after a change, and the orders that miss a part because of it. */
+export interface StockChange {
+  readonly lot: StoredStockLot;
+  readonly shortOrders: readonly ShortOrder[];
 }
 
 export interface StoredStockMovement {
@@ -74,21 +81,21 @@ export interface StockRepository {
     readonly supplierName: string | undefined;
     readonly receivedAt: Date;
     readonly actorUserId: string;
-  }): Promise<StoredStockLot>;
+  }): Promise<StockChange>;
   /** Writes nothing when the lot already has this status. */
   setStatus(input: {
     readonly lotId: string;
     readonly status: StockLotStatus;
     readonly reason: string | undefined;
     readonly actorUserId: string;
-  }): Promise<StoredStockLot>;
+  }): Promise<StockChange>;
   /** The quantity and its ADJUST movement in one transaction, never below what is reserved (INV-13). */
   adjust(input: {
     readonly lotId: string;
     readonly quantityChange: number;
     readonly reason: string;
     readonly actorUserId: string;
-  }): Promise<StoredStockLot>;
+  }): Promise<StockChange>;
   listMovements(
     query: Page & {
       readonly lotId: string | undefined;

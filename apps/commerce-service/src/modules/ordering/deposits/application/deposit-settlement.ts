@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ORDER_REASONS } from '@app/contracts';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { outage } from '../../../shared/outage';
+import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
 import {
   PAYMENT_LINKS,
   type PaymentLinks,
@@ -30,6 +31,7 @@ export class DepositSettlement {
     @Inject(PAYMENT_LINKS) private readonly links: PaymentLinks,
     private readonly files: AssetFiles,
     private readonly notices: DepositNotices,
+    private readonly shortages: ShortageNotices,
   ) {}
 
   async receive(money: ReceivedMoney, now: Date): Promise<Receipt> {
@@ -39,6 +41,7 @@ export class DepositSettlement {
       if (receipt.engravingTask) {
         this.notices.engravingRequired(receipt.order, receipt.engravingTask);
       }
+      this.shortages.opened(receipt.shortOrders);
     } else if (receipt.kind === 'LATE' || receipt.kind === 'OTHER_AMOUNT') {
       this.notices.refundNeeded(
         receipt.order,
@@ -62,18 +65,20 @@ export class DepositSettlement {
     if (state?.status === 'OPEN' || state?.status === 'BUSY') {
       throw outage(ORDER_REASONS.PAYMENT_UNAVAILABLE);
     }
-    if (state && state.paidVnd > 0n) {
-      const { kind } = await this.receive(
-        { requestCode, amountVnd: state.paidVnd, ...state.transfer },
-        now,
-      );
-      // Part of the money keeps no order alive: the Manager was told and gives it back.
+    const received =
+      state && state.paidVnd > 0n
+        ? { amountVnd: state.paidVnd, ...state.transfer }
+        : undefined;
+    if (received) {
+      const { kind } = await this.receive({ requestCode, ...received }, now);
+      // Another amount keeps no order alive: the Manager was told and gives it back.
       if (kind !== 'OTHER_AMOUNT') return 'PAID';
     }
     const cancelled = await this.deposits.cancelUnpaid({
       orderId,
       reason,
       actorUserId,
+      received,
       now,
     });
     if (cancelled) {

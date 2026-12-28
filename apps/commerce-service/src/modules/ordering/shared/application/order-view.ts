@@ -1,12 +1,19 @@
 import type {
   CustomerAction,
+  OrderAmounts,
   OrderDetail,
   OrderEngraving,
   OrderPayment,
   OrderRing,
+  OrderShortage,
 } from '@app/contracts';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { orderAmounts } from '../domain/order-amounts';
+import {
+  choicesFor,
+  isAnswered,
+  type StoredShortage,
+} from '../domain/shortage';
 import {
   depositOfOrder,
   heldOf,
@@ -39,13 +46,7 @@ export function toOrderDetail(
     recipientName: order.recipientName,
     recipientPhone: order.recipientPhone,
     deliveryAddress: order.address && { ...order.address },
-    amounts: orderAmounts({
-      ringsVnd: order.rings.reduce((sum, { priceVnd }) => sum + priceVnd, 0n),
-      deliveryFeeVnd: order.deliveryFeeVnd,
-      extraFeeVnd: order.extraFeeVnd,
-      depositVnd: depositOfOrder(order)?.amountVnd ?? 0n,
-      paidVnd: paidOf(order),
-    }),
+    amounts: amountsOf(order),
     rings: order.rings.map((ring) => toOrderRing(order, ring, viewer)),
     payments: order.payments.map((payment) =>
       toOrderPayment(payment, viewer.isStaff),
@@ -56,7 +57,20 @@ export function toOrderDetail(
     completedAt: order.completedAt?.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
     customer: viewer.isStaff ? { ...customer } : undefined,
+    shortages: order.shortages.map((shortage) =>
+      toOrderShortage(shortage, viewer.isStaff),
+    ),
   };
+}
+
+export function amountsOf(order: StoredOrder): OrderAmounts {
+  return orderAmounts({
+    ringsVnd: order.rings.reduce((sum, { priceVnd }) => sum + priceVnd, 0n),
+    deliveryFeeVnd: order.deliveryFeeVnd,
+    extraFeeVnd: order.extraFeeVnd,
+    depositVnd: depositOfOrder(order)?.amountVnd ?? 0n,
+    paidVnd: paidOf(order),
+  });
 }
 
 export function toOrderRing(
@@ -127,6 +141,27 @@ export function toOrderPayment(
   };
 }
 
+function toOrderShortage(
+  shortage: StoredShortage,
+  isStaff: boolean,
+): OrderShortage {
+  return {
+    shortageId: shortage.id,
+    ringItemId: shortage.ringItemId,
+    itemNo: shortage.itemNo,
+    kind: shortage.kind,
+    name: shortage.name,
+    positionCode: shortage.positionCode,
+    expectedAt: shortage.expectedAt,
+    unavailable: shortage.isUnavailable,
+    managerNote: shortage.note,
+    customerChoice: shortage.choice,
+    choices: choicesFor(shortage),
+    createdAt: shortage.createdAt.toISOString(),
+    missingQuantity: isStaff ? shortage.missingQuantity : undefined,
+  };
+}
+
 function toEngraving(
   engraving: StoredEngraving,
   links: AssetLinks,
@@ -160,6 +195,9 @@ function customerActions(order: StoredOrder, now: Date): CustomerAction[] {
     actions.push('GIVE_FINGERPRINT');
   }
   if (order.rings.some(canConfirm)) actions.push('CONFIRM_ENGRAVING');
+  if (order.shortages.some((item) => isAnswered(item) && !item.choice)) {
+    actions.push('DECIDE_SHORTAGE');
+  }
   return actions;
 }
 

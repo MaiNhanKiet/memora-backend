@@ -109,3 +109,24 @@ export function ApiDropOrderEngravingDocs() {
     }),
   );
 }
+
+export function ApiCancelAdminOrderDocs() {
+  return applyDecorators(
+    ApiStaffRoute(
+      'Cancel an order',
+      'The whole order, also after the deposit. What is held for it goes to the orders that wait. With a refund the order is REFUND_PENDING and a Manager still has to send the money; without one it is CANCELLED at once. Before the deposit the refund is 0 and the link of PayOS is closed.',
+      'order.manage',
+    ),
+    ApiSuccessResponse({ type: AdminOrderDto }),
+    ApiBadRequestResponse({ description: 'The body is not valid' }),
+    orderNotFound(),
+    ApiConflictResponse({
+      description:
+        '`ORDER_CANCEL_NOT_POSSIBLE`: the order is over or already being refunded. `ORDER_REFUND_TOO_MUCH`: more than can go back. `ORDER_REFUND_OPEN`: a refund is on its way. `ORDER_ALREADY_PAID`: the deposit came this very moment; read the order again.',
+    }),
+    ApiPreconditionFailedResponse({
+      description:
+        '`CANCEL_NEEDS_CUSTOMER_AGREEMENT`: less than everything goes back; send `customerAgreed`',
+    }),
+  );
+}
