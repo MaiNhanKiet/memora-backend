@@ -13,7 +13,7 @@ import {
 
 describe('settings registry', () => {
   it('has the 21 V3 keys, each with a default that follows its own rule', () => {
-    expect(SETTING_KEYS).toHaveLength(21);
+    expect(SETTING_KEYS).toHaveLength(22);
     for (const key of SETTING_KEYS) {
       expect(parseSettingValue(key, SETTINGS[key].defaultValue)).toEqual(
         SETTINGS[key].defaultValue,

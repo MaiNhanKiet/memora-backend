@@ -40,7 +40,9 @@ export interface NotificationDefinition {
 }
 
 const REMINDER_DAYS = { reminderDay: ['3', '7', '14'] } as const;
-const SESSIONS = { deliverySession: ['sáng', 'chiều'] } as const;
+const SESSIONS = {
+  deliverySession: ['sáng', 'chiều', 'sáng hoặc chiều'],
+} as const;
 
 function facts(
   mainLabel: string,
