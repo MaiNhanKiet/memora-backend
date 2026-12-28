@@ -1,81 +1,39 @@
-import { applyDecorators, type Type } from '@nestjs/common';
+import { applyDecorators } from '@nestjs/common';
+import { ApiConflictResponse } from '@nestjs/swagger';
+import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
-  ApiExtraModels,
-  ApiOperation,
-  ApiParam,
-  ApiResponse,
-  getSchemaPath,
-} from '@nestjs/swagger';
-import { DEFAULT_SUCCESS_MESSAGE } from '@app/common';
-import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
-import { OrderInvoiceDetailDto, PaymentReceiptDetailDto } from '../dto';
-
-function ApiSalesDocumentResponse(type: Type<unknown>) {
-  return applyDecorators(
-    ApiExtraModels(type),
-    ApiResponse({
-      status: 200,
-      description:
-        'Issued document details by default, PDF attachment with format=pdf',
-      content: {
-        'application/json': {
-          schema: {
-            type: 'object',
-            required: ['statusCode', 'message', 'data'],
-            properties: {
-              statusCode: { type: 'number', example: 200 },
-              message: { type: 'string', example: DEFAULT_SUCCESS_MESSAGE },
-              data: { $ref: getSchemaPath(type) },
-            },
-          },
-        },
-        'application/pdf': { schema: { type: 'string', format: 'binary' } },
-      },
-    }),
-    ApiResponse({
-      status: 403,
-      description: 'Caller has no verified customer identity',
-    }),
-    ApiResponse({
-      status: 404,
-      description: 'Order or issued document not found',
-    }),
-    ApiResponse({ status: 503, description: 'PDF is temporarily unavailable' }),
-  );
-}
+  ApiBuyerRoute,
+  orderNotFound,
+} from '../../checkout-orders/docs/checkout-orders.swagger';
+import {
+  OrderInvoiceDto,
+  PaymentReceiptDto,
+} from '../dto/receipts-invoices.dto';
 
 export function ApiGetPaymentReceiptDocs() {
   return applyDecorators(
-    ApiAllowGuest({ verified: true }),
-    ApiOperation({
-      summary: '[ORDER-021] Get Immutable PayOS Payment Receipt',
-      description:
-        'The order owner can read or download the receipt for an issued PayOS payment.',
-    }),
-    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
-    ApiParam({
-      name: 'transactionId',
-      description: 'Payment transaction UUID',
-      type: String,
-    }),
-    ApiSalesDocumentResponse(PaymentReceiptDetailDto),
-    ApiResponse({
-      status: 400,
-      description: 'Invalid UUID or format, or payment cannot have a receipt',
+    ApiBuyerRoute(
+      'The receipt of one payment or refund',
+      'Made from the order each time it is read.',
+    ),
+    ApiSuccessResponse({ type: PaymentReceiptDto }),
+    orderNotFound('`ORDER_PAYMENT_NOT_FOUND`: not a payment of this order.'),
+    ApiConflictResponse({
+      description: '`ORDER_RECEIPT_NOT_READY`: the money has not come yet',
     }),
   );
 }
 
 export function ApiGetOrderInvoiceDocs() {
   return applyDecorators(
-    ApiAllowGuest({ verified: true }),
-    ApiOperation({
-      summary: '[ORDER-022] Get Issued Order Invoice',
-      description:
-        'The order owner can read or download the invoice issued after final payment is satisfied and before handover.',
+    ApiBuyerRoute(
+      'The invoice of an order',
+      'Made from the order each time it is read, so it also shows what was paid or given back later.',
+    ),
+    ApiSuccessResponse({ type: OrderInvoiceDto }),
+    orderNotFound(),
+    ApiConflictResponse({
+      description: '`ORDER_INVOICE_NOT_READY`: the deposit is not paid',
     }),
-    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
-    ApiSalesDocumentResponse(OrderInvoiceDetailDto),
-    ApiResponse({ status: 400, description: 'Invalid order UUID or format' }),
   );
 }

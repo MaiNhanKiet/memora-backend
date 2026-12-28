@@ -170,6 +170,12 @@ export class CommerceEnvironment extends OperationsSettingsEnvironment {
   @EnvSecret(1)
   VIETQR_API_KEY?: string;
 
+  /** Only to talk to a stand-in of VietQR: the bank list, and the lookup of a name. */
+  @Expose()
+  @IsOptional()
+  @EnvHttpUrl()
+  VIETQR_BASE_URL?: string;
+
   @Expose()
   @IsOptional()
   @EnvHttpUrl()
@@ -281,6 +287,7 @@ export interface CommerceEnv extends OperationsSettings {
   CASSO_APP_SECRET?: string;
   VIETQR_CLIENT_ID?: string;
   VIETQR_API_KEY?: string;
+  VIETQR_BASE_URL?: string;
   COMMERCE_SALES_STORAGE_ENDPOINT?: string;
   COMMERCE_SALES_STORAGE_BUCKET?: string;
   COMMERCE_SALES_STORAGE_ACCESS_KEY_ID?: string;
@@ -330,6 +337,7 @@ export function validateCommerceEnv(
     CASSO_APP_SECRET: optionalText(source.CASSO_APP_SECRET),
     VIETQR_CLIENT_ID: optionalText(source.VIETQR_CLIENT_ID),
     VIETQR_API_KEY: optionalText(source.VIETQR_API_KEY),
+    VIETQR_BASE_URL: optionalText(source.VIETQR_BASE_URL),
     COMMERCE_SALES_STORAGE_ENDPOINT: optionalText(
       source.COMMERCE_SALES_STORAGE_ENDPOINT,
     ),
@@ -439,6 +447,7 @@ export function validateCommerceEnv(
     CASSO_APP_SECRET: validated.CASSO_APP_SECRET,
     VIETQR_CLIENT_ID: validated.VIETQR_CLIENT_ID,
     VIETQR_API_KEY: validated.VIETQR_API_KEY,
+    VIETQR_BASE_URL: validated.VIETQR_BASE_URL,
     COMMERCE_SALES_STORAGE_ENDPOINT: validated.COMMERCE_SALES_STORAGE_ENDPOINT,
     COMMERCE_SALES_STORAGE_BUCKET: validated.COMMERCE_SALES_STORAGE_BUCKET,
     COMMERCE_SALES_STORAGE_ACCESS_KEY_ID:
@@ -502,6 +511,7 @@ export function loadCommerceRuntimeConfig(): CommerceEnv {
 }
 
 const PAYOS_DEFAULT_BASE_URL = 'https://api-merchant.payos.vn';
+const VIETQR_DEFAULT_BASE_URL = 'https://api.vietqr.io';
 
 export const commerceConfig = registerAs('commerce', () => {
   const env = validateCommerceEnv(process.env);
@@ -599,6 +609,8 @@ export interface PayosPayoutConfig {
   };
   /** Half-configured or both lookup pairs set: payouts are blocked, the service still boots. */
   readonly lookup: AccountLookupConfig;
+  readonly baseUrl: string;
+  readonly vietqrBaseUrl: string;
 }
 
 /** C3 (WP10). Read once; a partial group does not stop the service, it blocks payouts. */
@@ -613,6 +625,8 @@ export function readPayosPayoutConfig(
     | 'CASSO_APP_SECRET'
     | 'VIETQR_CLIENT_ID'
     | 'VIETQR_API_KEY'
+    | 'PAYOS_BASE_URL'
+    | 'VIETQR_BASE_URL'
   >,
 ): PayosPayoutConfig {
   const {
@@ -627,6 +641,8 @@ export function readPayosPayoutConfig(
         ? { clientId, apiKey, checksumKey }
         : undefined,
     lookup: readAccountLookupConfig(env),
+    baseUrl: env.PAYOS_BASE_URL ?? PAYOS_DEFAULT_BASE_URL,
+    vietqrBaseUrl: env.VIETQR_BASE_URL ?? VIETQR_DEFAULT_BASE_URL,
   };
 }
 

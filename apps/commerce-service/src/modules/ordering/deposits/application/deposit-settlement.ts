@@ -62,18 +62,20 @@ export class DepositSettlement {
     if (state?.status === 'OPEN' || state?.status === 'BUSY') {
       throw outage(ORDER_REASONS.PAYMENT_UNAVAILABLE);
     }
-    if (state && state.paidVnd > 0n) {
-      const { kind } = await this.receive(
-        { requestCode, amountVnd: state.paidVnd, ...state.transfer },
-        now,
-      );
-      // Part of the money keeps no order alive: the Manager was told and gives it back.
+    const received =
+      state && state.paidVnd > 0n
+        ? { amountVnd: state.paidVnd, ...state.transfer }
+        : undefined;
+    if (received) {
+      const { kind } = await this.receive({ requestCode, ...received }, now);
+      // Another amount keeps no order alive: the Manager was told and gives it back.
       if (kind !== 'OTHER_AMOUNT') return 'PAID';
     }
     const cancelled = await this.deposits.cancelUnpaid({
       orderId,
       reason,
       actorUserId,
+      received,
       now,
     });
     if (cancelled) {

@@ -1,5 +1,6 @@
 import type {
   CustomerAction,
+  OrderAmounts,
   OrderDetail,
   OrderEngraving,
   OrderPayment,
@@ -45,13 +46,7 @@ export function toOrderDetail(
     recipientName: order.recipientName,
     recipientPhone: order.recipientPhone,
     deliveryAddress: order.address && { ...order.address },
-    amounts: orderAmounts({
-      ringsVnd: order.rings.reduce((sum, { priceVnd }) => sum + priceVnd, 0n),
-      deliveryFeeVnd: order.deliveryFeeVnd,
-      extraFeeVnd: order.extraFeeVnd,
-      depositVnd: depositOfOrder(order)?.amountVnd ?? 0n,
-      paidVnd: paidOf(order),
-    }),
+    amounts: amountsOf(order),
     rings: order.rings.map((ring) => toOrderRing(order, ring, viewer)),
     payments: order.payments.map((payment) =>
       toOrderPayment(payment, viewer.isStaff),
@@ -66,6 +61,16 @@ export function toOrderDetail(
       toOrderShortage(shortage, viewer.isStaff),
     ),
   };
+}
+
+export function amountsOf(order: StoredOrder): OrderAmounts {
+  return orderAmounts({
+    ringsVnd: order.rings.reduce((sum, { priceVnd }) => sum + priceVnd, 0n),
+    deliveryFeeVnd: order.deliveryFeeVnd,
+    extraFeeVnd: order.extraFeeVnd,
+    depositVnd: depositOfOrder(order)?.amountVnd ?? 0n,
+    paidVnd: paidOf(order),
+  });
 }
 
 export function toOrderRing(

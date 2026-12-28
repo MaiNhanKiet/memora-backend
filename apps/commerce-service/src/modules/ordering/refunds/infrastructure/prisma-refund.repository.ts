@@ -1,0 +1,304 @@
+import { Injectable } from '@nestjs/common';
+import { REFUND_REASONS, type OrderStatus } from '@app/contracts';
+import type {
+  orders,
+  payments,
+  Prisma,
+} from '../../../../../generated/prisma/client';
+import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import {
+  recordAudit,
+  recordAuditOnce,
+} from '../../../shared/audit-trail/record-audit';
+import { refundableOf } from '../../shared/domain/refundable';
+import { lockOrder } from '../../shared/infrastructure/lock-order';
+import {
+  agreedRefundId,
+  openRefund,
+  toStored,
+} from '../../shared/infrastructure/open-refund';
+import type {
+  NoticedRefund,
+  RefundChange,
+  RefundRepository,
+} from '../application/refund.repository';
+import type { PayoutOutcome } from '../domain/payout';
+import type { PayoutRecord } from '../domain/payment-record';
+import { refundLimit } from '../domain/refund-limit';
+import { payoutJson } from './payout-json';
+
+type Transaction = Prisma.TransactionClient;
+type PaidByHand = ReturnType<RefundRepository['payByHand']>;
+
+/** A refund with its order, both locked. */
+interface Locked {
+  readonly tx: Transaction;
+  readonly order: orders;
+  readonly payments: readonly payments[];
+  readonly refund: payments;
+}
+
+@Injectable()
+export class PrismaRefundRepository implements RefundRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  open(
+    input: Parameters<RefundRepository['open']>[0],
+  ): ReturnType<RefundRepository['open']> {
+    return this.prisma.$transaction(async (tx) => {
+      const { order, payments } = await lockOrder(tx, input.orderId);
+      const { _sum } = await tx.ring_items.aggregate({
+        where: { order_id: order.id },
+        _sum: { price_vnd: true },
+      });
+      const limitVnd = refundLimit({
+        status: order.status as OrderStatus,
+        totalVnd:
+          (_sum.price_vnd ?? 0n) + order.delivery_fee_vnd + order.extra_fee_vnd,
+        payments: toStored(payments),
+      });
+      return openRefund(tx, { ...input, payments, limitVnd });
+    });
+  }
+
+  async begin(
+    refundId: string,
+    payout: PayoutRecord,
+    actorUserId: string,
+  ): Promise<boolean> {
+    const isBegun = await this.locked(refundId, async ({ tx, refund }) => {
+      if (
+        refund.status !== 'PENDING' ||
+        refund.payout_snapshot !== null ||
+        refund.evidence_asset_id !== null
+      ) {
+        return false;
+      }
+      await tx.payments.update({
+        where: { id: refundId },
+        data: { payout_snapshot: payoutJson(payout) },
+      });
+      await recordAudit(tx, {
+        actorUserId,
+        action: 'ORDER_REFUND_SENT',
+        entityType: 'orders',
+        entityId: refund.order_id,
+        changes: {
+          refund_id: [null, refundId],
+          amount_vnd: [null, Number(refund.amount_vnd)],
+          bank_name: [null, payout.bankName],
+          account_last4: [null, payout.accountLast4],
+        },
+      });
+      return true;
+    });
+    return isBegun === true;
+  }
+
+  async apply(
+    refundId: string,
+    outcome: PayoutOutcome,
+    { now, actorUserId }: Parameters<RefundRepository['apply']>[2],
+  ): Promise<RefundChange | undefined> {
+    if (outcome.kind === 'UNCLEAR') return undefined;
+    return this.locked(refundId, async (locked) => {
+      const { tx, refund } = locked;
+      if (refund.status !== 'PENDING') return contradict(locked, outcome);
+      if (outcome.kind === 'PROCESSING') {
+        if (refund.payout_id === null) {
+          await tx.payments.update({
+            where: { id: refundId },
+            data: { payout_id: outcome.payoutId },
+          });
+        }
+        return undefined;
+      }
+      if (outcome.kind === 'SUCCEEDED') {
+        return succeed(
+          locked,
+          {
+            payout_id: outcome.payoutId,
+            transaction_code: outcome.transactionCode,
+            paid_at: outcome.paidAt ?? now,
+          },
+          { now, actorUserId },
+        );
+      }
+      // Somebody heard of the payout after this was asked: it was made.
+      if (refund.payout_id !== null && refund.payout_id !== outcome.payoutId) {
+        return undefined;
+      }
+      await tx.payments.update({
+        where: { id: refundId },
+        data: {
+          status: 'FAILED',
+          payout_id: outcome.payoutId,
+          failure_reason: outcome.reason,
+        },
+      });
+      await recordAudit(tx, {
+        actorUserId,
+        action: 'ORDER_REFUND_FAILED',
+        entityType: 'orders',
+        entityId: refund.order_id,
+        changes: {
+          refund_id: [null, refundId],
+          failure_reason: [null, outcome.reason],
+        },
+      });
+      return { kind: 'FAILED', refund: noticed(locked) };
+    });
+  }
+
+  async payByHand({
+    refundId,
+    transactionCode,
+    evidenceAssetId,
+    actorUserId,
+    now,
+  }: Parameters<RefundRepository['payByHand']>[0]): PaidByHand {
+    const paid = await this.locked(refundId, async (locked): PaidByHand => {
+      const { refund } = locked;
+      if (refund.payout_snapshot !== null) {
+        return { refused: REFUND_REASONS.PAYOUT_SENT };
+      }
+      if (refund.status !== 'PENDING') {
+        return { refused: REFUND_REASONS.CLOSED };
+      }
+      return succeed(
+        locked,
+        {
+          evidence_asset_id: evidenceAssetId,
+          transaction_code: transactionCode,
+          paid_at: now,
+        },
+        { now, actorUserId },
+      );
+    });
+    return paid ?? { refused: REFUND_REASONS.NOT_A_REFUND };
+  }
+
+  /** Undefined: no such refund. */
+  private async locked<T>(
+    refundId: string,
+    work: (locked: Locked) => Promise<T>,
+  ): Promise<T | undefined> {
+    // The order of a payment never changes, so it can be read before the lock.
+    const found = await this.prisma.payments.findFirst({
+      where: { id: refundId, payment_type: 'REFUND' },
+      select: { order_id: true },
+    });
+    if (!found) return undefined;
+    return this.prisma.$transaction(async (tx) => {
+      const { order, payments } = await lockOrder(tx, found.order_id);
+      const refund = payments.find(({ id }) => id === refundId);
+      return refund && work({ tx, order, payments, refund });
+    });
+  }
+}
+
+/** The money is back. Of an order that is being cancelled this can be the end. */
+async function succeed(
+  { tx, order, payments, refund }: Locked,
+  data: Pick<
+    Prisma.paymentsUncheckedUpdateInput,
+    'payout_id' | 'evidence_asset_id' | 'transaction_code' | 'paid_at'
+  >,
+  { now, actorUserId }: { readonly now: Date; readonly actorUserId?: string },
+): Promise<RefundChange> {
+  await tx.payments.update({
+    where: { id: refund.id },
+    data: { ...data, status: 'SUCCEEDED' },
+  });
+  const paid = { ...refund, status: 'SUCCEEDED' };
+  const isOver =
+    order.status === 'REFUND_PENDING' &&
+    (await isAllBack(
+      tx,
+      order.id,
+      payments.map((item) => (item === refund ? paid : item)),
+    ));
+  if (isOver) {
+    await tx.orders.update({
+      where: { id: order.id },
+      data: {
+        status: 'CANCELLED',
+        // Of a cancel it is there already.
+        cancel_reason: order.cancel_reason ?? refund.reason,
+        updated_at: now,
+      },
+    });
+  }
+  await recordAudit(tx, {
+    actorUserId,
+    action: 'ORDER_REFUND_PAID',
+    entityType: 'orders',
+    entityId: order.id,
+    changes: {
+      refund_id: [null, refund.id],
+      amount_vnd: [null, Number(refund.amount_vnd)],
+      ...(isOver && { status: [order.status, 'CANCELLED'] }),
+    },
+  });
+  return { kind: 'SUCCEEDED', refund: noticed({ order, refund }) };
+}
+
+/**
+ * Nothing is left, or as much as the cancel agreed on was paid: by that refund, or by the ones a
+ * Manager opened after it failed.
+ */
+async function isAllBack(
+  tx: Transaction,
+  orderId: string,
+  payments: readonly payments[],
+): Promise<boolean> {
+  if (refundableOf(toStored(payments)) === 0n) return true;
+  const agreedId = await agreedRefundId(tx, orderId);
+  const agreed = payments.find(({ id }) => id === agreedId);
+  if (!agreed) return false;
+  const paidVnd = payments
+    .filter(
+      ({ payment_type, status, created_at }) =>
+        payment_type === 'REFUND' &&
+        status === 'SUCCEEDED' &&
+        created_at >= agreed.created_at,
+    )
+    .reduce((sum, { amount_vnd }) => sum + amount_vnd, 0n);
+  return paidVnd >= agreed.amount_vnd;
+}
+
+/**
+ * A refund that is closed stays as it is: another one may be open or paid by now. What PayOS says
+ * against it is written down once, and a Manager looks at it.
+ */
+async function contradict(
+  { tx, order, refund }: Locked,
+  outcome: Exclude<PayoutOutcome, { kind: 'UNCLEAR' }>,
+): Promise<RefundChange | undefined> {
+  const isAgainst =
+    (refund.status === 'SUCCEEDED') === (outcome.kind === 'FAILED');
+  if (!isAgainst) return undefined;
+  await recordAuditOnce(tx, {
+    action: 'ORDER_REFUND_CONTRADICTED',
+    entityType: 'orders',
+    entityId: order.id,
+    changes: {
+      refund_id: [null, refund.id],
+      payout_state: [refund.status, outcome.kind],
+    },
+  });
+  return { kind: 'CONTRADICTED', refund: noticed({ order, refund }) };
+}
+
+function noticed({
+  order,
+  refund,
+}: Pick<Locked, 'order' | 'refund'>): NoticedRefund {
+  return {
+    refundId: refund.id,
+    orderId: order.id,
+    orderCode: order.order_code,
+    customerId: order.customer_id,
+    amountVnd: refund.amount_vnd,
+  };
+}
