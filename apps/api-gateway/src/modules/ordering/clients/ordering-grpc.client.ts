@@ -9,10 +9,6 @@ import type { ClientGrpc } from '@nestjs/microservices';
 import type {
   AcceptServiceQuoteRequest,
   AcceptServiceQuoteResponse,
-  RequestOrderCancellationRequest,
-  DecideOrderCancellationRequest,
-  ResumeOrderCancellationRequest,
-  GetOrderCancellationRequest,
   CommerceOrderingServiceClient,
   CreateClaimPaymentLinkRequest,
   ListAdminClaimQuotesRequest,
@@ -26,8 +22,6 @@ import type {
 import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
 
 export const COMMERCE_ORDERING_GRPC_CLIENT = 'COMMERCE_ORDERING_GRPC_CLIENT';
-/** A request to cancel reads the payment at PayOS. */
-const CANCELLATION_RPC_TIMEOUT_MS = 20_000;
 
 @Injectable()
 export class OrderingGrpcClient
@@ -51,32 +45,6 @@ export class OrderingGrpcClient
       this.grpcClient.getService<CommerceOrderingServiceClient>(
         'OrderingService',
       );
-  }
-
-  requestOrderCancellation(request: RequestOrderCancellationRequest) {
-    return this.unary(
-      (metadata) =>
-        this.orderingService.requestOrderCancellation(request, metadata),
-      CANCELLATION_RPC_TIMEOUT_MS,
-    );
-  }
-
-  decideOrderCancellation(request: DecideOrderCancellationRequest) {
-    return this.unary((metadata) =>
-      this.orderingService.decideOrderCancellation(request, metadata),
-    );
-  }
-
-  resumeOrderCancellation(request: ResumeOrderCancellationRequest) {
-    return this.unary((metadata) =>
-      this.orderingService.resumeOrderCancellation(request, metadata),
-    );
-  }
-
-  getOrderCancellation(request: GetOrderCancellationRequest) {
-    return this.unary((metadata) =>
-      this.orderingService.getOrderCancellation(request, metadata),
-    );
   }
 
   manageClaimServiceQuote(request: ManageClaimServiceQuoteRequest) {

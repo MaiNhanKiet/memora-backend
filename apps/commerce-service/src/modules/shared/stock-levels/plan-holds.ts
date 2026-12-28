@@ -48,3 +48,32 @@ export function planHolds(
     return holds;
   });
 }
+
+/**
+ * How many pieces have to be bought for each part of the rings that get nothing, by component id.
+ * Each ring keeps a claim on what is there for it, the first ring first, so the numbers of one SKU add
+ * up to what is missing of it. A part that only waits for the others of its ring is not in it.
+ */
+export function shortParts(
+  rings: readonly (readonly PartNeed[])[],
+  lots: readonly OpenLot[],
+  holds: readonly Hold[],
+): Map<string, number> {
+  const left = new Map<string, number>();
+  const held = new Set(holds.map(({ componentId }) => componentId));
+  for (const { lotId, skuId, available } of lots) {
+    const taken = holds.reduce(
+      (sum, hold) => (hold.lotId === lotId ? sum + hold.quantity : sum),
+      0,
+    );
+    left.set(skuId, (left.get(skuId) ?? 0) + available - taken);
+  }
+  const short = new Map<string, number>();
+  for (const { componentId, skuId, quantity } of rings.flat()) {
+    if (held.has(componentId)) continue;
+    const claimed = Math.min(quantity, left.get(skuId) ?? 0);
+    left.set(skuId, (left.get(skuId) ?? 0) - claimed);
+    if (claimed < quantity) short.set(componentId, quantity - claimed);
+  }
+  return short;
+}

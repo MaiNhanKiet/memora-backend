@@ -27,6 +27,7 @@ import {
   type StockMovement,
   type StockMovementListRequest,
 } from '@app/contracts';
+import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
 import {
   LotCodeExistsError,
   STOCK_REPOSITORY,
@@ -34,6 +35,7 @@ import {
   StockLotNotFoundError,
   StockTargetNotFoundError,
   type Paged,
+  type StockChange,
   type StockRepository,
   type StockTarget,
   type StoredStockLot,
@@ -49,6 +51,7 @@ export class StockUseCases {
   constructor(
     @Inject(STOCK_REPOSITORY)
     private readonly stock: StockRepository,
+    private readonly shortages: ShortageNotices,
   ) {}
 
   async listLots(
@@ -73,7 +76,7 @@ export class StockUseCases {
     if (!isWithin(quantity, 1, STOCK_LIMITS.QUANTITY)) {
       throw new BadRequestException(STOCK_REASONS.QUANTITY_INVALID);
     }
-    const lot = await refuse(
+    return this.changed(
       this.stock.receive({
         target: toTarget(request),
         quantity,
@@ -92,7 +95,6 @@ export class StockUseCases {
         actorUserId: userId,
       }),
     );
-    return toStockLot(lot);
   }
 
   async block(request: StockLotStatusRequest): Promise<StockLot> {
@@ -113,7 +115,7 @@ export class StockUseCases {
     if (!isWithin(Math.abs(quantityChange), 1, STOCK_LIMITS.QUANTITY)) {
       throw new BadRequestException(STOCK_REASONS.QUANTITY_INVALID);
     }
-    const lot = await refuse(
+    return this.changed(
       this.stock.adjust({
         lotId: requireUuid(request.lotId, 'lotId'),
         quantityChange,
@@ -121,7 +123,6 @@ export class StockUseCases {
         actorUserId: userId,
       }),
     );
-    return toStockLot(lot);
   }
 
   async listMovements(
@@ -147,7 +148,7 @@ export class StockUseCases {
     reason: string | undefined,
   ): Promise<StockLot> {
     const { userId } = requireUserActor(parseVerifiedActor(request.actor));
-    const lot = await refuse(
+    return this.changed(
       this.stock.setStatus({
         lotId: requireUuid(request.lotId, 'lotId'),
         status,
@@ -155,6 +156,12 @@ export class StockUseCases {
         actorUserId: userId,
       }),
     );
+  }
+
+  /** Whatever changed the stock: an order that misses a part now is told after the commit. */
+  private async changed(work: Promise<StockChange>): Promise<StockLot> {
+    const { lot, shortOrders } = await refuse(work);
+    this.shortages.opened(shortOrders);
     return toStockLot(lot);
   }
 }

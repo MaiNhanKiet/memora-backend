@@ -10,6 +10,7 @@ import type {
   RingEngravingStatus,
   RingItemStatus,
 } from '@app/contracts';
+import type { StoredShortage } from './shortage';
 
 export interface DeliveryPoint {
   readonly address: string;
@@ -116,6 +117,8 @@ export interface StoredOrder {
   readonly rings: readonly StoredRing[];
   /** Oldest first. */
   readonly payments: readonly StoredPayment[];
+  /** The open ones, oldest first. */
+  readonly shortages: readonly StoredShortage[];
 }
 
 /** The open or paid one; of an order that is over, the last one. */

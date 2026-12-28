@@ -6,6 +6,7 @@ import {
   OrderRingDto,
 } from '../../checkout-orders/dto/orders.response.dto';
 import { OrderPaymentDto } from '../../payments/dto/order-payment.dto';
+import { AdminOrderShortageDto } from '../../shortages/dto/shortages.response.dto';
 
 export class AdminOrderListItemDto extends OrderListItemDto {
   @ApiProperty({ example: 'Lan Anh' })
@@ -117,6 +118,12 @@ export class AdminOrderDto extends OrderFieldsDto {
 
   @ApiProperty({ type: [AdminOrderPaymentDto], description: 'Oldest first' })
   payments!: AdminOrderPaymentDto[];
+
+  @ApiProperty({
+    type: [AdminOrderShortageDto],
+    description: 'Parts that are missing now, the oldest first',
+  })
+  shortages!: AdminOrderShortageDto[];
 }
 
 export class OrderStageCountsDto {

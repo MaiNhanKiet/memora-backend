@@ -127,6 +127,33 @@ Known limits:
 - Money of another amount closes nothing by itself: when the time ends the order is cancelled as unpaid, and the Manager has the notice and the audit row. 5c makes it refundable.
 - An engraving source that is deleted at the very moment it is ordered can lose its file; the drawing of the order stays.
 
+### Part 5b (2026-12-29)
+
+| Check | Result |
+|---|---|
+| Typecheck of the root project, the Gateway, Commerce and Experience, lint of the changed files, proto check, boundaries, guardrails | PASS |
+| Unit and integration tests, whole suite in 4 shards | 2,273 passed, 5 skipped, 1 failed: `pickup-holiday.spec.ts`, which failed before this work |
+| Shortages on the V3 migrations in an in-process PostgreSQL: opening, closing and updating by a deposit, a new lot, a blocked and an unblocked lot, the CHECKs and the UNIQUE, list per part, answers and asking again, wait, cheaper and dearer stone, stones that do not fit, overpaid, cancel, two choices at once, a part that arrives first, reminders once | PASS, 29 of 29 |
+| Cancelling by the shop on the same database: three states, less than all with and without the agreement, no refund, balance and an earlier refund, an open refund, twice at once, before the deposit, money that came this moment, PayOS that is down | PASS, 18 of 18 |
+| H1 to H4 and C1 over HTTP at the Gateway, with the real proto; the old `cancel-requests` routes are gone | PASS |
+| Two connections at the same moment on a real PostgreSQL, several instances of the reminder timer, the migration on `memora_v3` | NOT RUN |
+| Build, the whole stack, real PayOS, Redis and Resend | NOT RUN |
+
+How it works where section 8 leaves it open:
+
+- One function, `serveWaitingRings`, holds stock for all waiting rings and then writes what is missing. Every waiting ring keeps a claim on what is there for it, the earliest deposit first, so the numbers of one part add up to what has to be bought. A part that is there but waits for the others of its ring is not a shortage.
+- The Manager is told of every new shortage of an order, the customer only of the first one.
+- `customerActions` holds `DECIDE_SHORTAGE` when the Manager has answered and the customer has not chosen.
+- `ORDER_STALE` 10 days after the answer. The days start again with a new answer; the moment of the answer is read from the audit log.
+- WAIT can become SUBSTITUTE or CANCEL later. SUBSTITUTE needs `gemstoneId` and `expectedPriceVnd`, the price of the ring with that stone; another price is 409 `ORDER_PRICE_CHANGED`.
+- Substitutes for a Custom ring are of the same gemstone type, because a Custom ring has no stone rules.
+
+Known limits:
+
+- One answer belongs to one part of one ring. Two rings of an order that miss the same stone need two answers, and the customer gets a notice for each.
+- A day that passes without the part, and a Manager who never answers, trigger no notice.
+- A deposit that C1 finds at PayOS is not told over the stream.
+
 ### Part 5c (2026-12-29)
 
 | Check | Result |

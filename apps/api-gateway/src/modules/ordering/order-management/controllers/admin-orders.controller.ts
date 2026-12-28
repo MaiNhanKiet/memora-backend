@@ -1,25 +1,34 @@
 import {
+  Body,
   Controller,
   Get,
   Header,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
+  Post,
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { RequirePermissions } from '@app/auth';
+import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
 import type { SuccessResponse } from '@app/common';
 import { PERMISSIONS } from '@app/contracts';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
+import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { toGrpcPagination } from '../../../../common/mappers/grpc-pagination.mapper';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
 import { OrdersGrpcClient } from '../../clients/orders-grpc.client';
+import { ShortagesGrpcClient } from '../../clients/shortages-grpc.client';
 import {
+  ApiCancelAdminOrderDocs,
   ApiGetAdminOrderDocs,
   ApiListAdminOrdersDocs,
   ApiListOrderEventsDocs,
   ApiOrderActionCountsDocs,
   ApiOrderStageCountsDocs,
 } from '../docs/admin-orders.swagger';
+import { CancelAdminOrderBodyDto } from '../dto/admin-orders.body.dto';
 import { ListAdminOrdersQueryDto } from '../dto/admin-orders.query.dto';
 import type {
   AdminOrderDto,
@@ -40,7 +49,10 @@ import {
 @Controller('admin/orders')
 @RequirePermissions(PERMISSIONS.ORDER_READ)
 export class AdminOrdersController {
-  constructor(private readonly orders: OrdersGrpcClient) {}
+  constructor(
+    private readonly orders: OrdersGrpcClient,
+    private readonly shortages: ShortagesGrpcClient,
+  ) {}
 
   @Get()
   @Header('Cache-Control', 'private, no-store')
@@ -90,5 +102,26 @@ export class AdminOrdersController {
   ): Promise<OrderEventDto[]> {
     const { items = [] } = await this.orders.listOrderEvents({ orderId });
     return items.map(toOrderEventDto);
+  }
+
+  @Post(':orderId/cancel')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE)
+  @HttpCode(HttpStatus.OK)
+  @ApiCancelAdminOrderDocs()
+  async cancel(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body()
+    { reason, refundAmountVnd, customerAgreed }: CancelAdminOrderBodyDto,
+  ): Promise<AdminOrderDto> {
+    return toAdminOrderDto(
+      await this.shortages.cancelOrderByStaff({
+        actor: toVerifiedActor(user),
+        orderId,
+        reason,
+        refundAmountVnd: String(refundAmountVnd),
+        customerAgreed: customerAgreed ?? false,
+      }),
+    );
   }
 }

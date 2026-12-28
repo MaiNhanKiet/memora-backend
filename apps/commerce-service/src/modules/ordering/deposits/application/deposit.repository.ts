@@ -1,4 +1,5 @@
 import type { ErrorReason } from '@app/common';
+import type { ShortOrder } from '../../../shared/stock-levels/write-shortages';
 
 export const DEPOSIT_REPOSITORY = Symbol('DEPOSIT_REPOSITORY');
 
@@ -25,6 +26,8 @@ export type Receipt =
       readonly paymentId: string;
       readonly order: NoticedOrder;
       readonly remainingVnd: bigint;
+      /** This one, or one that waits longer and lost a stone to it. */
+      readonly shortOrders: readonly ShortOrder[];
     }
   /** Known already. */
   | { readonly kind: 'REPEATED' }

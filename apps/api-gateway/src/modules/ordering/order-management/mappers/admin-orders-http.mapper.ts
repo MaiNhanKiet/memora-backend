@@ -13,6 +13,7 @@ import {
   toOrderRingDto,
 } from '../../checkout-orders/mappers/orders-http.mapper';
 import { toOrderPaymentDto } from '../../payments/mappers/order-payment-http.mapper';
+import { toAdminOrderShortageDto } from '../../shortages/mappers/shortages-http.mapper';
 import type {
   AdminOrderDto,
   AdminOrderListItemDto,
@@ -49,6 +50,7 @@ export function toAdminOrderDto(order: OrderDetail): AdminOrderDto {
       : null,
     rings: (order.rings ?? []).map(toAdminOrderRingDto),
     payments: (order.payments ?? []).map(toAdminOrderPaymentDto),
+    shortages: (order.shortages ?? []).map(toAdminOrderShortageDto),
   };
 }
 

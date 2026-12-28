@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { vnd } from '../../../shared/experience-grpc/notice-text';
 import { Notices } from '../../../shared/experience-grpc/notices';
-import { vnd } from '../../shared/application/vnd';
 import type { NoticedRefund, RefundChange } from './refund.repository';
 
 /** Sent after the commit. Nobody waits for a notice, and a lost one fails nothing. */

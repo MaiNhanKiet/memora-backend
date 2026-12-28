@@ -66,7 +66,7 @@ describe('notification catalog', () => {
     expect(emailStatus).toBe('NONE');
   });
 
-  it('emails 16 of the 44 types of V3, each with two facts', () => {
+  it('emails 17 of the 46 types of V3, each with two facts', () => {
     const drafts = NOTIFICATION_TYPES.map(
       (type) =>
         parseNotificationRequest(
@@ -85,6 +85,7 @@ describe('notification catalog', () => {
       'REFUND_PAID',
       'ORDER_CANCELLED',
       'ENGRAVING_REQUIRED',
+      'MATERIAL_DELAYED',
       'ORDER_READY',
       'DELIVERY_DATE_CONFIRMED',
       'DELIVERY_ETA_ANNOUNCED',
@@ -97,11 +98,11 @@ describe('notification catalog', () => {
       'CLAIM_SERVICE_READY',
       'REFUND_NEEDS_REVIEW',
     ]);
-    // The other emails are the types of the old flows, which follow the 44.
+    // The other emails are the types of the old flows, which follow the 46.
     for (const draft of emailed.filter((d) => !d.facts)) {
       expect(
         NOTIFICATION_TYPES.indexOf(draft.notificationType),
-      ).toBeGreaterThanOrEqual(44);
+      ).toBeGreaterThanOrEqual(46);
     }
     for (const { facts } of emailed) {
       for (const { label, value } of facts ?? []) {
