@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { CART_LIMITS, type DesignStatus } from '@app/contracts';
+import {
+  CART_LIMITS,
+  type DesignStatus,
+  type QuoteStatus,
+} from '@app/contracts';
 import type {
   Prisma,
   ring_designs,
@@ -11,11 +15,19 @@ import {
   toStoredConfig,
 } from '../../shared/infrastructure/design-config-json';
 import { lockDesign } from '../../shared/infrastructure/lock-design';
+import { readStoredLines } from '../../shared/infrastructure/price-lines-json';
+import { releaseAcceptedQuote } from '../../shared/infrastructure/quote-rows';
 import type { CustomerCarts, SavedDesign } from '../application/cart.store';
-import { staysAsDesign, takesMoreOf, type CartLine } from '../domain/cart-line';
+import {
+  staysAsDesign,
+  takesMoreOf,
+  type CartLine,
+  type CustomLine,
+  type LineQuote,
+  type PresetLine,
+} from '../domain/cart-line';
 
-/** Custom rings enter the cart with their accepted quote, in a later step. */
-const IN_CART = { design_type: 'PRESET', status: 'IN_CART' } as const;
+const PRESET_IN_CART = { design_type: 'PRESET', status: 'IN_CART' } as const;
 
 @Injectable()
 export class PrismaCustomerCarts implements CustomerCarts {
@@ -25,7 +37,7 @@ export class PrismaCustomerCarts implements CustomerCarts {
     return listLines(this.prisma, customerId);
   }
 
-  async insert(customerId: string, line: CartLine): Promise<void> {
+  async insert(customerId: string, line: PresetLine): Promise<void> {
     await this.prisma.ring_designs.create({ data: toRow(customerId, line) });
   }
 
@@ -36,14 +48,18 @@ export class PrismaCustomerCarts implements CustomerCarts {
   ): Promise<boolean> {
     const { count } = await this.prisma.ring_designs.updateMany({
       where: {
-        ...IN_CART,
         id: line.id,
         customer_id: customerId,
+        design_type: line.designType ?? 'PRESET',
+        status: 'IN_CART',
         updated_at: sameMillisecond(readAt),
       },
       data: {
-        ring_variant_id: line.ringVariantId,
-        design_config: toConfig(line),
+        // The price of a Custom ring is for the ring as it is, so only how many can change here.
+        ...(line.designType !== 'CUSTOM' && {
+          ring_variant_id: line.ringVariantId,
+          design_config: toConfig(line),
+        }),
         quantity: line.quantity,
         updated_at: line.updatedAt,
       },
@@ -54,15 +70,17 @@ export class PrismaCustomerCarts implements CustomerCarts {
   remove(customerId: string, lineId: string): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {
       const row = await lockDesign(tx, customerId, lineId);
-      const line = row?.status === 'IN_CART' ? toLine(row) : undefined;
-      if (!line) return false;
+      if (row?.status !== 'IN_CART') return false;
+      const line = toPresetLine(row);
       const where = { id: lineId };
-      if (staysAsDesign(line)) {
-        const data = { status: 'DRAFT', updated_at: new Date() };
-        await tx.ring_designs.update({ where, data });
-      } else {
+      if (line && !staysAsDesign(line)) {
         await tx.ring_designs.delete({ where });
+        return true;
       }
+      const now = new Date();
+      if (!line) await releaseAcceptedQuote(tx, row.id, now);
+      const data = { status: 'DRAFT', updated_at: now };
+      await tx.ring_designs.update({ where, data });
       return true;
     });
   }
@@ -75,24 +93,24 @@ export class PrismaCustomerCarts implements CustomerCarts {
       where: { id: designId, customer_id: customerId },
     });
     if (!row) return undefined;
-    return { status: row.status as DesignStatus, line: toLine(row) };
+    return { status: row.status as DesignStatus, line: toPresetLine(row) };
   }
 
   async takeIn(
     customerId: string,
-    line: CartLine,
+    line: PresetLine,
     readAt: Date,
   ): Promise<boolean> {
     const { count } = await this.prisma.ring_designs.updateMany({
       where: {
         id: line.id,
         customer_id: customerId,
-        design_type: IN_CART.design_type,
+        design_type: 'PRESET',
         status: 'DRAFT',
         updated_at: sameMillisecond(readAt),
       },
       data: {
-        status: IN_CART.status,
+        status: 'IN_CART',
         quantity: line.quantity,
         updated_at: line.updatedAt,
       },
@@ -100,7 +118,10 @@ export class PrismaCustomerCarts implements CustomerCarts {
     return count > 0;
   }
 
-  async addAll(customerId: string, lines: readonly CartLine[]): Promise<void> {
+  async addAll(
+    customerId: string,
+    lines: readonly PresetLine[],
+  ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       // Already here when an earlier claim was saved but its answer was lost.
       const moved = await tx.ring_designs.findMany({
@@ -123,7 +144,11 @@ export class PrismaCustomerCarts implements CustomerCarts {
           CART_LIMITS.QUANTITY,
         );
         await tx.ring_designs.updateMany({
-          where: { ...IN_CART, id: cart[index].id, customer_id: customerId },
+          where: {
+            ...PRESET_IN_CART,
+            id: cart[index].id,
+            customer_id: customerId,
+          },
           data: { quantity, updated_at: updatedAt },
         });
         cart[index] = { ...cart[index], quantity };
@@ -137,14 +162,58 @@ async function listLines(
   customerId: string,
 ): Promise<CartLine[]> {
   const rows = await client.ring_designs.findMany({
-    where: { ...IN_CART, customer_id: customerId },
+    where: { status: 'IN_CART', customer_id: customerId },
     orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
   });
-  return rows.flatMap((row) => toLine(row) ?? []);
+  const quotes = await acceptedQuotes(
+    client,
+    rows.flatMap((row) => (row.design_type === 'CUSTOM' ? [row.id] : [])),
+  );
+  return rows.map(
+    (row) => toPresetLine(row) ?? toCustomLine(row, quotes.get(row.id)),
+  );
+}
+
+/** The quote each of these designs is in the cart with, by design id. It may have expired since. */
+async function acceptedQuotes(
+  client: V3Client,
+  designIds: string[],
+): Promise<Map<string, LineQuote>> {
+  if (designIds.length === 0) return new Map();
+  const rows = await client.quotes.findMany({
+    where: {
+      quote_requests: { ring_design_id: { in: designIds } },
+      status: { in: ['ACCEPTED', 'EXPIRED'] },
+      responded_at: { not: null },
+    },
+    include: {
+      quote_requests: {
+        select: { ring_design_id: true, approved_variant_id: true },
+      },
+    },
+    // The last one wins below.
+    orderBy: { responded_at: 'asc' },
+  });
+  return new Map(
+    rows.map((row) => [
+      row.quote_requests.ring_design_id,
+      {
+        id: row.id,
+        code: row.quote_code,
+        status: row.status as QuoteStatus,
+        validUntil: row.valid_until,
+        priceVnd: row.price_vnd,
+        lines: readStoredLines(
+          (row.price_snapshot as { lines?: unknown }).lines,
+        ),
+        approvedVariantId: row.quote_requests.approved_variant_id ?? undefined,
+      },
+    ]),
+  );
 }
 
 /** Undefined for a Custom ring. The table requires a blank for PRESET. */
-function toLine(row: ring_designs): CartLine | undefined {
+function toPresetLine(row: ring_designs): PresetLine | undefined {
   if (row.design_type !== 'PRESET' || row.ring_variant_id === null) {
     return undefined;
   }
@@ -164,7 +233,30 @@ function toLine(row: ring_designs): CartLine | undefined {
   };
 }
 
-function toConfig(line: CartLine): Prisma.InputJsonObject {
+function toCustomLine(
+  row: ring_designs,
+  quote: LineQuote | undefined,
+): CustomLine {
+  const { materialId, ringSizeId, stones, engravings, memoryEnabled } =
+    readStoredConfig(row.design_config);
+  return {
+    designType: 'CUSTOM',
+    id: row.id,
+    name: row.name ?? undefined,
+    ringVariantId: row.ring_variant_id ?? undefined,
+    materialId,
+    ringSizeId,
+    stones,
+    engravings,
+    memoryEnabled,
+    quote,
+    quantity: row.quantity,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toConfig(line: PresetLine): Prisma.InputJsonObject {
   return toStoredConfig({
     changes: {},
     stones: line.stones.map((stone) => ({ ...stone, placements: [] })),
@@ -175,10 +267,10 @@ function toConfig(line: CartLine): Prisma.InputJsonObject {
 
 function toRow(
   customerId: string,
-  line: CartLine,
+  line: PresetLine,
 ): Prisma.ring_designsUncheckedCreateInput {
   return {
-    ...IN_CART,
+    ...PRESET_IN_CART,
     id: line.id,
     customer_id: customerId,
     ring_variant_id: line.ringVariantId,

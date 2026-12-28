@@ -38,7 +38,10 @@ import type {
   Placement,
   Vector,
 } from '../../shared/domain/design-config';
-import type { DesignContent, DesignEdit } from '../domain/ring-design';
+import type {
+  DesignContent,
+  DesignEdit,
+} from '../../shared/domain/ring-design';
 
 /** No control character and no line break: it is engraved on one line. */
 const ONE_LINE = /^[^\p{Cc}\p{Zl}\p{Zp}]*$/u;

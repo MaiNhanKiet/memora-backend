@@ -212,6 +212,41 @@ describe('AssetUseCases', () => {
       }
     });
 
+    it('opens private models for ten minutes when asked', async () => {
+      const { assets, storage, useCases } = setup();
+      const model: Asset = { ...STORED, assetType: 'MODEL_3D' };
+      assets.findMany.mockResolvedValue([model]);
+      await expect(
+        useCases.resolve({
+          ids: [ID],
+          verifyStored: false,
+          withPrivateLinks: true,
+        }),
+      ).resolves.toMatchObject({ items: [{ id: ID, url: 'https://s3/get' }] });
+      expect(storage.presignRead.mock.calls).toEqual([
+        [model.storageKey, model, 600],
+      ]);
+    });
+
+    it.each(['AUDIO', 'FINGERPRINT', 'IMAGE'] as const)(
+      'never opens a private %s, not even next to a model',
+      async (assetType) => {
+        const { assets, storage, useCases } = setup();
+        assets.findMany.mockResolvedValue([
+          { ...STORED, assetType: 'MODEL_3D' },
+          { ...STORED, id: OTHER, assetType },
+        ]);
+        await expect(
+          useCases.resolve({
+            ids: [ID, OTHER],
+            verifyStored: false,
+            withPrivateLinks: true,
+          }),
+        ).rejects.toThrow(BadRequestException);
+        expect(storage.presignRead).not.toHaveBeenCalled();
+      },
+    );
+
     it('says which files were really uploaded', async () => {
       const { assets, storage, useCases } = setup();
       assets.findMany.mockResolvedValue([PUBLIC]);

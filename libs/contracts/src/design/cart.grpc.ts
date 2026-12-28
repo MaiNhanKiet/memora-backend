@@ -35,7 +35,7 @@ export const CART_REASONS = {
   ITEM_CHANGED: 'CART_ITEM_CHANGED',
   /** 412 with details: the ring cannot be ordered as chosen. */
   ITEM_NOT_AVAILABLE: 'CART_ITEM_NOT_AVAILABLE',
-  /** 412: the ring is engraved. Change its design instead. */
+  /** 412: the ring is engraved or Custom. Change its design instead. */
   EDIT_DESIGN: 'CART_EDIT_DESIGN',
   /** 412: a Custom ring enters the cart with its accepted quote. */
   QUOTE_REQUIRED: 'CART_QUOTE_REQUIRED',
@@ -46,6 +46,9 @@ export const CART_STOCK_ISSUES = {
   VARIANT: 'VARIANT_OUT_OF_STOCK',
   GEMSTONE: 'GEMSTONE_OUT_OF_STOCK',
 } as const;
+
+/** Code in `issues` of a Custom ring whose quote is over. */
+export const CART_QUOTE_EXPIRED = 'QUOTE_EXPIRED';
 
 export interface CartStone {
   positionCode: string;
@@ -77,7 +80,7 @@ export interface CartItem {
   coverImage?: CatalogAssetLink;
   stones?: CartItemStone[];
   quantity: number;
-  /** Absent when the ring cannot be priced. */
+  /** Absent when the ring cannot be priced, or its quote has expired. */
   unitPriceVnd?: string;
   subtotalVnd?: string;
   priceLines?: PriceEstimateLine[];
@@ -88,6 +91,14 @@ export interface CartItem {
   designName?: string;
   engravings?: DesignEngraving[];
   memoryEnabled: boolean;
+  /** Custom only: where the price comes from. */
+  quote?: CartQuote;
+}
+
+export interface CartQuote {
+  quoteId: string;
+  quoteCode: string;
+  validUntil: string;
 }
 
 export interface Cart {

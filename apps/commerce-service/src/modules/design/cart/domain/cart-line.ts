@@ -1,11 +1,12 @@
+import type { PriceEstimateLine, QuoteStatus } from '@app/contracts';
 import type { RingSelection } from '../../../shared/ring-configuration';
 import type { PresetRing } from '../../shared/domain/review';
+import type { DesignedRing } from '../../shared/domain/ring-design';
 
 /** A blank and its stones, as chosen in the shop. */
 export type ChosenRing = Pick<RingSelection, 'ringVariantId' | 'stones'>;
 
-/** One Preset ring in a cart. */
-export interface CartLine extends PresetRing {
+interface LineBase {
   readonly id: string;
   /** Of a saved design. */
   readonly name?: string;
@@ -14,26 +15,69 @@ export interface CartLine extends PresetRing {
   readonly updatedAt: Date;
 }
 
+export interface PresetLine extends PresetRing, LineBase {
+  /** The lines of a guest do not say it: they are always PRESET (DES-09). */
+  readonly designType?: 'PRESET';
+}
+
+/** The quote the customer accepted. Its price is for one ring and does not follow the price list. */
+export interface LineQuote {
+  readonly id: string;
+  readonly code: string;
+  /** As stored: ask `quoteStatusAt` for the one of this moment. */
+  readonly status: QuoteStatus;
+  readonly validUntil: Date;
+  readonly priceVnd: bigint;
+  readonly lines: readonly PriceEstimateLine[];
+  /** Absent: a workshop makes the blank. */
+  readonly approvedVariantId?: string;
+}
+
+type CustomParts = Pick<ChosenRing, 'stones'> &
+  Pick<
+    DesignedRing,
+    | 'ringVariantId'
+    | 'materialId'
+    | 'ringSizeId'
+    | 'engravings'
+    | 'memoryEnabled'
+  >;
+
+export interface CustomLine extends LineBase, CustomParts {
+  readonly designType: 'CUSTOM';
+  readonly quote?: LineQuote;
+}
+
+/** One ring in a cart. */
+export type CartLine = PresetLine | CustomLine;
+
 export function isEngraved({ engravings = [] }: CartLine): boolean {
   return engravings.length > 0;
 }
 
+/** Such a ring is changed in its design, not in the cart. */
+export function isDesigned(line: CartLine): boolean {
+  return line.designType === 'CUSTOM' || isEngraved(line);
+}
+
 /** More of the same ring, instead of a second line. What is engraved may be meant for one person. */
 export function takesMoreOf(line: CartLine, ring: ChosenRing): boolean {
-  return !isEngraved(line) && isSameRing(line, ring);
+  return !isDesigned(line) && isSameRing(line, ring);
 }
 
 /** A ring somebody gave a name or an engraving is a design worth keeping. */
 export function staysAsDesign(line: CartLine): boolean {
-  return line.name !== undefined || isEngraved(line);
+  return line.name !== undefined || isDesigned(line);
 }
 
+type BlankAndStones = Partial<ChosenRing> & Pick<ChosenRing, 'stones'>;
+
 /** The same blank with the same stones in the same groups, in any order. */
-export function isSameRing(a: ChosenRing, b: ChosenRing): boolean {
+export function isSameRing(a: BlankAndStones, b: BlankAndStones): boolean {
   return ringKey(a) === ringKey(b);
 }
 
-function ringKey({ ringVariantId, stones }: ChosenRing): string {
+function ringKey({ ringVariantId, stones }: BlankAndStones): string {
   const quantities = new Map<string, number>();
   for (const { positionCode, gemstoneId, quantity } of stones) {
     const key = JSON.stringify([positionCode, gemstoneId]);

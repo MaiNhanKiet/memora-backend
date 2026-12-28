@@ -171,6 +171,8 @@ export interface ResolveAssetsRequest {
   ids: string[];
   /** Also ask the object storage whether each file was really uploaded. */
   verifyStored: boolean;
+  /** Also a link of ten minutes for private files, which must all be MODEL_3D. */
+  withPrivateLinks?: boolean;
 }
 
 export interface ResolvedAsset {
@@ -182,7 +184,10 @@ export interface ResolvedAsset {
   isPrivate: boolean;
   /** Only with `verifyStored`. */
   stored?: boolean;
-  /** Only for a public file. The same link for an hour, so browsers can cache the file. */
+  /**
+   * Of a public file: the same link for an hour, so browsers can cache the file. Of a private one:
+   * only with `withPrivateLinks`.
+   */
   url?: string;
   /** Absent: made by the system. */
   uploadedByUserId?: string;

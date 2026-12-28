@@ -9,7 +9,7 @@ import { PrismaCustomerCarts } from './infrastructure/prisma-customer-carts';
 import { RedisGuestCarts } from './infrastructure/redis-guest-carts';
 import { CartGrpcController } from './presentation/cart.grpc.controller';
 
-/** The cart of Preset rings. It holds no stock and stores no price. */
+/** The cart. It holds no stock, and stores no price: a Custom ring has that of its quote. */
 @Module({
   imports: [RedisModule, ExperienceGrpcModule],
   controllers: [CartGrpcController],

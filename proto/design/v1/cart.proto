@@ -7,10 +7,10 @@ import "common/v1/actor.proto";
 import "design/v1/design.proto";
 import "pricing/v1/pricing.proto";
 
-// The cart of Preset rings (docs/plans/active/design-v3-cart.md), engraved ones included. Custom
-// rings join it with their quote.
+// The cart (docs/plans/active/design-v3-cart.md): Preset rings, engraved ones included, and Custom
+// rings with their accepted quote.
 // The cart of a customer or a verified guest is in design.ring_designs; the one of a guest session is
-// in Redis. No price is stored and no stock is held: both are read again for every answer.
+// in Redis. No stock is held. It and the price of a Preset are read again for every answer.
 // Errors carry a stable code as the message: CART_REASONS in libs/contracts/src/design/cart.grpc.ts.
 
 service CartService {
@@ -19,7 +19,8 @@ service CartService {
   // of the two is engraved. A saved design becomes a line of its own.
   rpc AddCartItem (CartItemAddRequest) returns (Cart);
   rpc UpdateCartItem (CartItemUpdateRequest) returns (Cart);
-  // A ring with a name or an engraving stays among the saved designs.
+  // A ring with a name or an engraving stays among the saved designs, and so does a Custom one. Its
+  // quote can be accepted again while it is in time.
   rpc RemoveCartItem (CartItemRemoveRequest) returns (Cart);
   // The cart as if it only held the chosen items.
   rpc CheckCart (CartCheckRequest) returns (Cart);
@@ -61,7 +62,8 @@ message CartItem {
   optional memora.catalog.v1.CatalogAssetLink cover_image = 9;
   repeated CartItemStone stones = 10;
   int32 quantity = 11;
-  // One ring, with the prices in effect now. Absent when the ring cannot be priced.
+  // One ring: the prices in effect now, or the quote of a Custom ring. Absent when the ring cannot
+  // be priced, or the quote has expired.
   optional int64 unit_price_vnd = 12;
   optional int64 subtotal_vnd = 13;
   // The price of one ring.
@@ -75,6 +77,14 @@ message CartItem {
   optional string design_name = 19;
   repeated DesignEngraving engravings = 20;
   bool memory_enabled = 21;
+  // Custom only: where the price comes from.
+  optional CartQuote quote = 22;
+}
+
+message CartQuote {
+  string quote_id = 1;
+  string quote_code = 2;
+  string valid_until = 3;
 }
 
 message Cart {
@@ -106,7 +116,7 @@ message CartItemAddRequest {
 message CartItemUpdateRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string item_id = 2;
-  // Replaces the blank and all the stones. Not for an engraved ring: edit its design.
+  // Replaces the blank and all the stones. Not for an engraved or Custom ring: edit its design.
   optional CartRing ring = 3;
   optional int32 quantity = 4;
 }

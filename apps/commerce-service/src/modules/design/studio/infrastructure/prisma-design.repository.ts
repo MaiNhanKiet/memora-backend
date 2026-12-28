@@ -1,21 +1,19 @@
 import { Injectable } from '@nestjs/common';
-import type { DesignStatus, DesignType } from '@app/contracts';
-import type {
-  Prisma,
-  ring_designs,
-} from '../../../../../generated/prisma/client';
+import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import {
-  readStoredConfig,
-  toStoredConfig,
-} from '../../shared/infrastructure/design-config-json';
+import { toStoredConfig } from '../../shared/infrastructure/design-config-json';
+import { toRingDesign } from '../../shared/infrastructure/design-row';
 import { lockDesign } from '../../shared/infrastructure/lock-design';
+import { releaseAcceptedQuote } from '../../shared/infrastructure/quote-rows';
 import type {
   DeleteRefusal,
   DesignPage,
   DesignRepository,
 } from '../application/design.repository';
-import type { DesignContent, RingDesign } from '../domain/ring-design';
+import type {
+  DesignContent,
+  RingDesign,
+} from '../../shared/domain/ring-design';
 
 @Injectable()
 export class PrismaDesignRepository implements DesignRepository {
@@ -39,7 +37,7 @@ export class PrismaDesignRepository implements DesignRepository {
       }),
       this.prisma.ring_designs.count({ where }),
     ]);
-    return { items: rows.map(toDesign), total };
+    return { items: rows.map(toRingDesign), total };
   }
 
   async find(
@@ -49,7 +47,7 @@ export class PrismaDesignRepository implements DesignRepository {
     const row = await this.prisma.ring_designs.findFirst({
       where: { id: designId, customer_id: customerId },
     });
-    return row ? toDesign(row) : undefined;
+    return row ? toRingDesign(row) : undefined;
   }
 
   insert(
@@ -76,7 +74,7 @@ export class PrismaDesignRepository implements DesignRepository {
           updated_at: now,
         },
       });
-      return toDesign(row);
+      return toRingDesign(row);
     });
   }
 
@@ -88,6 +86,10 @@ export class PrismaDesignRepository implements DesignRepository {
     return this.prisma.$transaction(async (tx) => {
       const stored = await lockDesign(tx, customerId, design.id);
       if (stored?.updated_at.getTime() !== readAt.getTime()) return false;
+      // The accepted price was for the ring as it was.
+      if (stored.status === 'IN_CART' && design.status === 'DRAFT') {
+        await releaseAcceptedQuote(tx, design.id, new Date());
+      }
       await tx.ring_designs.update({
         where: { id: design.id },
         data: {
@@ -129,19 +131,4 @@ function toColumns(design: DesignContent) {
     ring_variant_id: design.ringVariantId ?? null,
     quantity: design.quantity,
   } satisfies Partial<Prisma.ring_designsUncheckedCreateInput>;
-}
-
-function toDesign(row: ring_designs): RingDesign {
-  return {
-    ...readStoredConfig(row.design_config),
-    id: row.id,
-    name: row.name ?? undefined,
-    designType: row.design_type as DesignType,
-    status: row.status as DesignStatus,
-    ringVariantId: row.ring_variant_id ?? undefined,
-    glbAssetId: row.glb_asset_id ?? undefined,
-    quantity: row.quantity,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
 }

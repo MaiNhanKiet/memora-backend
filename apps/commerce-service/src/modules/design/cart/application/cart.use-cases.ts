@@ -32,11 +32,12 @@ import {
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { requireSignedInCustomer } from '../../../shared/signed-in-customer';
 import {
-  isEngraved,
+  isDesigned,
   isSameRing,
   takesMoreOf,
   type CartLine,
   type ChosenRing,
+  type PresetLine,
 } from '../domain/cart-line';
 import { checkLines } from '../domain/check-lines';
 import { CART_MARKET, type CartMarketReader } from './cart-market.port';
@@ -95,7 +96,7 @@ export class CartUseCases {
     }
     const lines = await store.list(ownerId);
     const current = requireLine(lines, request.itemId);
-    if (ring && isEngraved(current)) {
+    if (ring && isDesigned(current)) {
       throw new PreconditionFailedException(CART_REASONS.EDIT_DESIGN);
     }
     const line: CartLine = {
@@ -172,7 +173,7 @@ export class CartUseCases {
     }
 
     requireWithin(lines.length + 1, CART_LIMITS.ITEMS);
-    const line: CartLine = {
+    const line: PresetLine = {
       ...ring,
       id: randomUUID(),
       quantity,
@@ -206,7 +207,7 @@ export class CartUseCases {
 
     requireWithin(lines.length + 1, CART_LIMITS.ITEMS);
     const { line: draft } = design;
-    const line: CartLine = {
+    const line: PresetLine = {
       ...draft,
       quantity: quantity ?? draft.quantity,
       updatedAt: new Date(),

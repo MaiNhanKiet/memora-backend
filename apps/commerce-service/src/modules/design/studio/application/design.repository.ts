@@ -1,5 +1,8 @@
 import type { DesignStatus, DesignType } from '@app/contracts';
-import type { DesignContent, RingDesign } from '../domain/ring-design';
+import type {
+  DesignContent,
+  RingDesign,
+} from '../../shared/domain/ring-design';
 
 export const DESIGN_REPOSITORY = Symbol('DESIGN_REPOSITORY');
 

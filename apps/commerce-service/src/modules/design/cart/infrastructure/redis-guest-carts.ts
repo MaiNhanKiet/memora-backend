@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '../../../../persistence/redis/redis.service';
 import type { GuestCarts } from '../application/cart.store';
-import type { CartLine } from '../domain/cart-line';
+import type { PresetLine } from '../domain/cart-line';
 
 /** A guest session lives at most this long (IAM). */
 const CART_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -30,20 +30,20 @@ export class RedisGuestCarts implements GuestCarts {
 
   constructor(private readonly redis: RedisService) {}
 
-  async list(sessionId: string): Promise<CartLine[]> {
+  async list(sessionId: string): Promise<PresetLine[]> {
     const lines = await this.redis.run((client) =>
       client.hvals(cartKey(sessionId)),
     );
     return this.parse(lines);
   }
 
-  insert(sessionId: string, line: CartLine): Promise<void> {
+  insert(sessionId: string, line: PresetLine): Promise<void> {
     return this.putBack(sessionId, [line]);
   }
 
   async replace(
     sessionId: string,
-    line: CartLine,
+    line: PresetLine,
     readAt: Date,
   ): Promise<boolean> {
     const saved = await this.redis.run((client) =>
@@ -67,14 +67,17 @@ export class RedisGuestCarts implements GuestCarts {
     return removed > 0;
   }
 
-  async take(sessionId: string): Promise<CartLine[]> {
+  async take(sessionId: string): Promise<PresetLine[]> {
     const lines = await this.redis.run((client) =>
       client.eval(TAKE_SCRIPT, 1, cartKey(sessionId)),
     );
     return this.parse(lines as string[]);
   }
 
-  async putBack(sessionId: string, lines: readonly CartLine[]): Promise<void> {
+  async putBack(
+    sessionId: string,
+    lines: readonly PresetLine[],
+  ): Promise<void> {
     const key = cartKey(sessionId);
     const fields = lines.flatMap((line) => [line.id, JSON.stringify(line)]);
     await this.redis.run((client) =>
@@ -86,7 +89,7 @@ export class RedisGuestCarts implements GuestCarts {
     );
   }
 
-  private parse(lines: readonly string[]): CartLine[] {
+  private parse(lines: readonly string[]): PresetLine[] {
     return lines
       .flatMap((raw) => {
         const line = parseLine(raw);
@@ -106,9 +109,9 @@ function cartKey(sessionId: string): string {
   return `commerce:guest-cart:${sessionId}`;
 }
 
-function parseLine(raw: string): CartLine | null {
+function parseLine(raw: string): PresetLine | null {
   try {
-    const line = JSON.parse(raw) as CartLine;
+    const line = JSON.parse(raw) as PresetLine;
     const createdAt = new Date(line.createdAt);
     const updatedAt = new Date(line.updatedAt);
     if (!Array.isArray(line.stones) || Number.isNaN(createdAt.getTime())) {

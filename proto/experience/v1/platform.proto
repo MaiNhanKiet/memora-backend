@@ -141,6 +141,9 @@ message ResolveAssetsRequest {
   repeated string ids = 1;
   // Also ask the object storage whether each file was really uploaded.
   bool verify_stored = 2;
+  // Also a link of ten minutes for private files. Only for MODEL_3D: with any other type the whole
+  // request is refused. The caller has checked who may open them.
+  bool with_private_links = 3;
 }
 
 message ResolvedAsset {
@@ -151,7 +154,8 @@ message ResolvedAsset {
   bool is_private = 5;
   // Only with verify_stored.
   optional bool stored = 6;
-  // Only for a public file. The same link for an hour, so browsers can cache the file.
+  // Of a public file: the same link for an hour, so browsers can cache the file. Of a private one:
+  // only with with_private_links.
   optional string url = 7;
   // Absent: made by the system.
   optional string uploaded_by_user_id = 8;

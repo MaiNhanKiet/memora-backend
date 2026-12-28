@@ -28,7 +28,7 @@ import {
 } from '@app/contracts';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { requireSignedInCustomer } from '../../../shared/signed-in-customer';
-import { reviewDesign } from '../domain/review-design';
+import { reviewDesign } from '../../shared/domain/review-design';
 import {
   changesRing,
   customOnlyParts,
@@ -36,7 +36,7 @@ import {
   NEW_DESIGN,
   type DesignContent,
   type RingDesign,
-} from '../domain/ring-design';
+} from '../../shared/domain/ring-design';
 import { readDesignFields, requireComplete } from './design-input';
 import { toDesign } from './design-view';
 import {
@@ -48,7 +48,7 @@ import {
   STUDIO_CATALOG,
   type ShownCatalog,
   type StudioCatalogReader,
-} from './studio-catalog.port';
+} from '../../shared/application/studio-catalog.port';
 
 @Injectable()
 export class DesignUseCases {

@@ -7,14 +7,14 @@ import {
 } from '@app/contracts';
 import { CustomRingEstimates } from '../../../shared/price-book/custom-ring-estimates';
 import { requireSignedInCustomer } from '../../../shared/signed-in-customer';
-import { reviewCustom } from '../domain/review-custom';
-import { editDesign, NEW_DESIGN } from '../domain/ring-design';
+import { reviewCustom } from '../../shared/domain/review-custom';
+import { editDesign, NEW_DESIGN } from '../../shared/domain/ring-design';
 import { readDesignFields } from './design-input';
 import {
   STUDIO_CATALOG,
   type StudioCatalogReader,
-} from './studio-catalog.port';
-import { toCustomRing } from './to-custom-ring';
+} from '../../shared/application/studio-catalog.port';
+import { toCustomRing } from '../../shared/application/to-custom-ring';
 
 @Injectable()
 export class EstimateUseCase {

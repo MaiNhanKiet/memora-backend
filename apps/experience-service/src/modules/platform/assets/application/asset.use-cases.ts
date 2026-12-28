@@ -145,17 +145,23 @@ export class AssetUseCases {
   /**
    * For other services: which of these files exist, and a link for the public ones. Without
    * `verifyStored` it still answers when the storage is off, only without links.
+   * `withPrivateLinks` also opens private models. Never another type: a recording or a fingerprint is
+   * for its owner only (PER-03, PER-09).
    */
   async resolve(request: ResolveAssetsRequest): Promise<ResolveAssetsResponse> {
     const ids = readIds(request.ids);
     const verify = request.verifyStored === true;
     if (verify && !this.storage.available) throw storageUnavailable();
     const found = ids.length === 0 ? [] : await this.assets.findMany(ids);
+    const withPrivate = request.withPrivateLinks === true;
+    if (withPrivate && found.some((asset) => asset.assetType !== 'MODEL_3D')) {
+      throw new BadRequestException('Private links are only for MODEL_3D');
+    }
     const signedAt = new Date();
     signedAt.setUTCMinutes(0, 0, 0);
 
     const items = await inBatches(found, (asset) =>
-      this.toResolved(asset, verify, signedAt),
+      this.toResolved(asset, { verify, withPrivate, signedAt }),
     );
     return { items };
   }
@@ -199,19 +205,25 @@ export class AssetUseCases {
 
   private async toResolved(
     asset: Asset,
-    verify: boolean,
-    signedAt: Date,
+    options: { verify: boolean; withPrivate: boolean; signedAt: Date },
   ): Promise<ResolvedAsset> {
+    const { verify, withPrivate, signedAt } = options;
     const isPublic = !asset.isPrivate && asset.assetType !== 'FINGERPRINT';
     const link =
-      isPublic && this.storage.available
+      (isPublic || withPrivate) && this.storage.available
         ? await this.fromStorage(() =>
-            this.storage.presignRead(
-              asset.storageKey,
-              asset,
-              PUBLIC_LINK_SECONDS,
-              signedAt,
-            ),
+            isPublic
+              ? this.storage.presignRead(
+                  asset.storageKey,
+                  asset,
+                  PUBLIC_LINK_SECONDS,
+                  signedAt,
+                )
+              : this.storage.presignRead(
+                  asset.storageKey,
+                  asset,
+                  READ_LINK_SECONDS,
+                ),
           )
         : undefined;
     return {

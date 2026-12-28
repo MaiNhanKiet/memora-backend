@@ -1,6 +1,6 @@
 import type { ErrorReason } from '@app/common';
 import type { DesignStatus, DesignType } from '@app/contracts';
-import { MEASURES, type DesignConfig } from '../../shared/domain/design-config';
+import { MEASURES, type DesignConfig } from './design-config';
 
 /** What a customer decides about one ring. */
 export interface DesignContent extends DesignConfig {
@@ -19,6 +19,12 @@ export interface RingDesign extends DesignContent {
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
+
+/** The ring itself, whatever becomes of the design. */
+export type DesignedRing = Omit<
+  RingDesign,
+  'id' | 'designType' | 'status' | 'quantity' | 'createdAt' | 'updatedAt'
+>;
 
 /** An absent field stays, `null` removes it. */
 export type DesignEdit = {
