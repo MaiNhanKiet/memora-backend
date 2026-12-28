@@ -41,6 +41,15 @@ export const SHORTAGE_REASONS = {
 /** Code of the only detail of ORDER_PRICE_CHANGED after SUBSTITUTE; `message` is the new price. */
 export const SHORTAGE_CURRENT_PRICE = 'CURRENT_RING_PRICE_VND';
 
+export const ISSUED_PART_ACTIONS = ['RETURN', 'SCRAP'] as const;
+export type IssuedPartAction = (typeof ISSUED_PART_ACTIONS)[number];
+
+/** What happens to a part a Jeweler has when the order is cancelled. */
+export interface IssuedPartDecision {
+  allocationId: string;
+  action: IssuedPartAction;
+}
+
 /** An open shortage in an order. Those that are over are not shown. */
 export interface OrderShortage {
   shortageId: string;
@@ -137,6 +146,8 @@ export interface OrderStaffCancelRequest extends OrderRequest {
   /** 0 is not on the wire. */
   refundAmountVnd?: string;
   customerAgreed?: boolean;
+  /** Every part a Jeweler has. */
+  issuedParts?: IssuedPartDecision[];
 }
 
 type Call<Request, Response> = (

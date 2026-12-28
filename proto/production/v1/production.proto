@@ -1,0 +1,300 @@
+syntax = "proto3";
+
+package memora.production.v1;
+
+import "catalog/v1/catalog.proto";
+import "common/v1/actor.proto";
+import "common/v1/pagination.proto";
+
+// Work orders and quality checks in the V3 production schema (docs/plans/active/production-v3.md,
+// section 3). Moments are ISO 8601, days YYYY-MM-DD.
+// Errors carry a stable code as the message: WORK_ORDER_REASONS in
+// libs/contracts/src/production/work-order.grpc.ts.
+
+// The Gateway has checked `production.assign`, or `production.qc` for RecordQcCheck; one of the two is
+// enough for ListWorkOrders and GetWorkOrder.
+service WorkOrderStaffService {
+  // Rings of PROCESSING orders without an open work order: those that can be given out first.
+  rpc ListRingsToMake (RingToMakeListRequest) returns (RingToMakeListResponse);
+  // Active Jewelers, the one with the least open work first.
+  rpc ListJewelers (JewelerListRequest) returns (JewelerListResponse);
+  rpc AssignWorkOrder (WorkOrderAssignRequest) returns (WorkOrderDetail);
+  rpc ListWorkOrders (WorkOrderListRequest) returns (WorkOrderListResponse);
+  rpc GetWorkOrder (WorkOrderRequest) returns (WorkOrderDetail);
+  rpc ChangeWorkOrder (WorkOrderChangeRequest) returns (WorkOrderDetail);
+  rpc ResolveWorkOrderIssue (WorkOrderNoteRequest) returns (WorkOrderDetail);
+  rpc RecordQcCheck (QcCheckRequest) returns (WorkOrderDetail);
+  rpc GetProductionCounts (ProductionCountsRequest) returns (ProductionCounts);
+}
+
+// Only the work of the caller: a work order of another Jeweler is not found. No price, no customer.
+// The Gateway has checked `production.execute`.
+service JewelerWorkService {
+  rpc ListOwnWorkOrders (OwnWorkOrderListRequest) returns (WorkOrderListResponse);
+  rpc GetOwnWorkOrder (WorkOrderRequest) returns (WorkOrderDetail);
+  // All parts were received: they leave the stock. Also for parts that came later.
+  rpc StartWork (WorkOrderRequest) returns (WorkOrderDetail);
+  rpc ReportWorkIssue (WorkOrderNoteRequest) returns (WorkOrderDetail);
+  rpc CompleteWork (WorkOrderRequest) returns (WorkOrderDetail);
+}
+
+message ProductionPerson {
+  string user_id = 1;
+  string full_name = 2;
+}
+
+// What keeps a ring from being made. The same as a detail of an error.
+message RingBlock {
+  string code = 1;
+  string message = 2;
+  // Id of the part or of the engraving.
+  string field = 3;
+}
+
+message RingToMakeListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+}
+
+message RingToMake {
+  string ring_item_id = 1;
+  int32 item_no = 2;
+  string order_id = 3;
+  string order_code = 4;
+  string deposit_paid_at = 5;
+  MadeRing ring = 6;
+  // The day the customer was told, only for a ring with a quote.
+  optional string promised_date = 7;
+  bool ready = 8;
+  // Empty exactly when it is ready.
+  repeated RingBlock blocks = 9;
+}
+
+message RingToMakeListResponse {
+  repeated RingToMake data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message JewelerListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+}
+
+message JewelerLoad {
+  string user_id = 1;
+  string full_name = 2;
+  int32 assigned = 3;
+  int32 in_progress = 4;
+  int32 pending_qc = 5;
+}
+
+message JewelerListResponse {
+  repeated JewelerLoad items = 1;
+}
+
+message WorkOrderAssignRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string ring_item_id = 2;
+  string jeweler_user_id = 3;
+  // Today or later.
+  optional string due_date = 4;
+  optional string instructions = 5;
+  // Required when due_date is later than the day the customer was told; the customer is told then.
+  optional string delay_reason = 6;
+}
+
+message WorkOrderRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string work_order_id = 2;
+}
+
+// Only what is sent changes.
+message WorkOrderChangeRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string work_order_id = 2;
+  optional string jeweler_user_id = 3;
+  optional string due_date = 4;
+  // Empty: removes them.
+  optional string instructions = 5;
+  // As in WorkOrderAssignRequest.
+  optional string delay_reason = 6;
+}
+
+message WorkOrderNoteRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string work_order_id = 2;
+  // Required to report an issue.
+  optional string note = 3;
+}
+
+message WorkOrderListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+  // ASSIGNED, IN_PROGRESS, PENDING_QC, COMPLETED, CANCELLED.
+  optional string status = 3;
+  optional string jeweler_user_id = 4;
+  // True: only open ones that are late.
+  bool overdue = 5;
+  // Part of the code of the work order or of the order.
+  optional string search = 6;
+}
+
+message OwnWorkOrderListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+  optional string status = 3;
+}
+
+message WorkOrderSummary {
+  string work_order_id = 1;
+  string work_order_code = 2;
+  // PRODUCTION, REWORK, WARRANTY.
+  string work_type = 3;
+  string status = 4;
+  // Staff only.
+  optional string order_id = 5;
+  string order_code = 6;
+  string ring_item_id = 7;
+  int32 item_no = 8;
+  MadeRing ring = 9;
+  ProductionPerson jeweler = 10;
+  optional string due_date = 11;
+  // Open, and the day it had to be done is over.
+  bool late = 12;
+  // Work stands still while there is one.
+  optional string issue_note = 13;
+  int32 failed_checks = 14;
+  string created_at = 15;
+  optional string started_at = 16;
+  optional string completed_at = 17;
+  string updated_at = 18;
+  // Staff only: the day the customer was told.
+  optional string promised_date = 19;
+}
+
+message WorkOrderListResponse {
+  repeated WorkOrderSummary data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+// As it was ordered: a later change of the catalog changes nothing here.
+message MadeRing {
+  // PRESET, CUSTOM.
+  string design_type = 1;
+  string template_name = 2;
+  string material_name = 3;
+  string ring_size_code = 4;
+  optional double weight_g = 5;
+  // Only in a detail.
+  optional memora.catalog.v1.CatalogAssetLink model = 6;
+}
+
+message WorkOrderAllocation {
+  string allocation_id = 1;
+  string lot_code = 2;
+  int32 quantity = 3;
+  // RESERVED: to be received. ISSUED: the Jeweler has it.
+  string status = 4;
+  // A RESERVED part of a blocked lot is not given out.
+  bool lot_blocked = 5;
+}
+
+message WorkOrderWorkshopBlank {
+  // ORDERED, QC_PASSED, ISSUED.
+  string status = 1;
+  optional string cad_reference = 2;
+  // Staff only.
+  optional string supplier_name = 3;
+}
+
+message WorkOrderPart {
+  string component_id = 1;
+  // PRESET_BLANK, CUSTOM_BLANK, GEMSTONE.
+  string component_type = 2;
+  optional string sku = 3;
+  optional string name = 4;
+  optional string position_code = 5;
+  int32 quantity = 6;
+  repeated WorkOrderAllocation allocations = 7;
+  // Of a CUSTOM_BLANK that is ordered.
+  optional WorkOrderWorkshopBlank workshop_blank = 8;
+}
+
+// Only the artwork: which recording or print it is made from is never told (PER-09).
+message WorkOrderEngraving {
+  string engraving_id = 1;
+  string engraving_type = 2;
+  string zone_code = 3;
+  string status = 4;
+  optional string text = 5;
+  optional string font = 6;
+  optional double height_mm = 7;
+  optional string style = 8;
+  optional memora.catalog.v1.CatalogAssetLink artwork = 9;
+}
+
+// What a Jeweler approved for a ring with a quote.
+message ApprovedSpec {
+  double weight_g = 1;
+  double band_width_mm = 2;
+  double band_thickness_mm = 3;
+  optional double face_width_mm = 4;
+}
+
+// The last two are absent for a ring without stones or without an engraving.
+message QcChecklist {
+  optional bool size = 1;
+  optional bool material = 2;
+  optional bool surface = 3;
+  optional bool stones = 4;
+  optional bool engraving = 5;
+}
+
+message QcCheck {
+  string check_id = 1;
+  // PASSED, FAILED.
+  string result = 2;
+  QcChecklist checklist = 3;
+  optional string note = 4;
+  ProductionPerson checked_by = 5;
+  string checked_at = 6;
+}
+
+message WorkOrderDetail {
+  WorkOrderSummary summary = 1;
+  optional string instructions = 2;
+  // PREPARING, ASSIGNED, IN_PRODUCTION, PENDING_QC, QC_PASSED.
+  string ring_status = 3;
+  optional string serial_no = 4;
+  optional ApprovedSpec approved_spec = 5;
+  repeated WorkOrderPart parts = 6;
+  repeated WorkOrderEngraving engravings = 7;
+  // Oldest first.
+  repeated QcCheck checks = 8;
+  // Staff only. Absent: the system.
+  optional ProductionPerson assigned_by = 9;
+}
+
+message QcCheckRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string work_order_id = 2;
+  string result = 3;
+  QcChecklist checklist = 4;
+  // Required when it failed.
+  optional string note = 5;
+}
+
+message ProductionCountsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+}
+
+message ProductionCounts {
+  // Rings without a work order.
+  int32 ready_to_assign = 1;
+  int32 blocked = 2;
+  // Work orders.
+  int32 assigned = 3;
+  int32 in_progress = 4;
+  int32 pending_qc = 5;
+  int32 late = 6;
+  int32 with_issue = 7;
+}

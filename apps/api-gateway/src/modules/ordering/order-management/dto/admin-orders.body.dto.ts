@@ -1,15 +1,40 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
-import { ORDER_LIMITS } from '@app/contracts';
+import {
+  ISSUED_PART_ACTIONS,
+  ORDER_LIMITS,
+  type IssuedPartAction,
+} from '@app/contracts';
+
+const MAX_ISSUED_PARTS = 500;
+
+class IssuedPartBodyDto {
+  @ApiProperty({ format: 'uuid', description: 'Of the parts of the order' })
+  @IsUUID()
+  allocationId!: string;
+
+  @ApiProperty({
+    enum: ISSUED_PART_ACTIONS,
+    description: 'RETURN: back in its lot. SCRAP: broken or used up.',
+  })
+  @IsIn(ISSUED_PART_ACTIONS)
+  action!: IssuedPartAction;
+}
 
 export class CancelAdminOrderBodyDto {
   @ApiProperty({
@@ -41,4 +66,17 @@ export class CancelAdminOrderBodyDto {
   @IsOptional()
   @IsBoolean()
   customerAgreed?: boolean;
+
+  @ApiPropertyOptional({
+    type: [IssuedPartBodyDto],
+    description:
+      'What happens to each part a Jeweler has: every `allocations` of the order that is ISSUED, and no other. Leave it out when there is none.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_ISSUED_PARTS)
+  @ArrayUnique((part: IssuedPartBodyDto) => part?.allocationId)
+  @ValidateNested({ each: true })
+  @Type(() => IssuedPartBodyDto)
+  issuedParts?: IssuedPartBodyDto[];
 }

@@ -1,60 +1,29 @@
 import { Module } from '@nestjs/common';
 import { ClientsModule } from '@nestjs/microservices';
-import { PRODUCTION_PACKAGE } from '@app/contracts';
-import { domainGrpcClientOptions } from '../../common/grpc/domain-grpc';
-import { IamClientsModule } from '../iam/clients/iam-clients.module';
-import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permission.resolver';
+import { ClaimQcController } from './claim-qc/controllers/claim-qc.controller';
 import {
-  PRODUCTION_GRPC_CLIENT,
-  FinalQcGrpcClient,
-} from './clients/final-qc-grpc.client';
-import { ProductionLockController } from './locks/controllers/production-lock.controller';
-import { ProductionLockGrpcClient } from './clients/production-lock-grpc.client';
+  ClaimQcGrpcClient,
+  claimQcGrpcClientOptions,
+} from './clients/claim-qc-grpc.client';
 import {
-  ClaimQcController,
-  FinalQcController,
-} from './final-qc/controllers/final-qc.controller';
-import { WorkOrdersGrpcClient } from './clients/work-orders-grpc.client';
-import { ProductionSetupGrpcClient } from './clients/production-setup-grpc.client';
-import { ProductionPackagesController } from './setup/controllers/production-packages.controller';
-import { LaserProfilesController } from './setup/controllers/laser-profiles.controller';
-import { ProductionRoutesController } from './setup/controllers/production-routes.controller';
-import { ProductionDashboardController } from './setup/controllers/production-dashboard.controller';
-import { JewelerSkillsController } from './setup/controllers/jeweler-skills.controller';
-import { WorkOrdersController } from './work-orders/controllers/work-orders.controller';
-import { WorkOrderAccessService } from './work-orders/services/work-order-access.service';
+  WorkOrdersGrpcClient,
+  workOrdersGrpcClientOptions,
+} from './clients/work-orders-grpc.client';
+import { AdminWorkOrdersController } from './work-orders/controllers/admin-work-orders.controller';
+import { JewelerWorkController } from './work-orders/controllers/jeweler-work.controller';
 
 @Module({
   imports: [
-    IamClientsModule,
     ClientsModule.registerAsync([
-      domainGrpcClientOptions({
-        name: PRODUCTION_GRPC_CLIENT,
-        urlConfigKey: 'apiGateway.commerceGrpcUrl',
-        protoPackage: PRODUCTION_PACKAGE,
-        protoFile: 'operations/v1/production.proto',
-        optional: true,
-      }),
+      workOrdersGrpcClientOptions(),
+      claimQcGrpcClientOptions(),
     ]),
   ],
   controllers: [
+    AdminWorkOrdersController,
+    JewelerWorkController,
     ClaimQcController,
-    FinalQcController,
-    WorkOrdersController,
-    ProductionLockController,
-    ProductionPackagesController,
-    LaserProfilesController,
-    ProductionRoutesController,
-    ProductionDashboardController,
-    JewelerSkillsController,
   ],
-  providers: [
-    ProductionLockGrpcClient,
-    FinalQcGrpcClient,
-    WorkOrdersGrpcClient,
-    ProductionSetupGrpcClient,
-    IamGrpcPermissionResolver,
-    WorkOrderAccessService,
-  ],
+  providers: [WorkOrdersGrpcClient, ClaimQcGrpcClient],
 })
 export class ProductionModule {}

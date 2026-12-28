@@ -217,6 +217,8 @@ async function cancel(
   const cancelled = await cancelPaidOrder(tx, locked, {
     reason: CANCELLED_BY_CUSTOMER,
     actorUserId,
+    // The customer does not wait for a Manager to look at what the Jeweler has.
+    issuedParts: 'LATER',
     now,
   });
   if ('refused' in cancelled) return cancelled;
@@ -224,6 +226,7 @@ async function cancel(
   return {
     orderCode: locked.order.order_code,
     shortOrders: cancelled.shortOrders,
+    endedWork: cancelled.endedWork,
     refund: { cause: 'CUSTOMER_CANCELLED', amountVnd: cancelled.refundVnd },
   };
 }

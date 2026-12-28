@@ -9,6 +9,7 @@ import {
 } from '@app/contracts';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import { WithdrawnWorkNotices } from '../../../shared/ring-production/withdrawn-work-notices';
 import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
 import { requireBuyer } from '../../shared/application/buyer';
 import { OrderViews } from '../../shared/application/order-views';
@@ -31,6 +32,7 @@ export class CustomerShortagesUseCases {
     private readonly files: AssetFiles,
     private readonly notices: ChoiceNotices,
     private readonly shortageNotices: ShortageNotices,
+    private readonly workNotices: WithdrawnWorkNotices,
   ) {}
 
   async substitutes(request: ShortageRequest): Promise<SubstituteListResponse> {
@@ -62,6 +64,7 @@ export class CustomerShortagesUseCases {
     if ('refused' in chosen) throw shortageRefusal(chosen);
     this.shortageNotices.opened(chosen.shortOrders);
     this.notices.refundNeeded(key, chosen);
+    this.workNotices.orderCancelled(chosen.endedWork ?? []);
     return this.orders.detail(
       await this.orders.require(key.orderId, customerId),
     );

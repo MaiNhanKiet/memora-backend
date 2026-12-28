@@ -1,3 +1,6 @@
+import type { ErrorReason } from '@app/common';
+import type { IssuedPartDecision } from '@app/contracts';
+import type { EndedWork } from '../../../shared/ring-production/end-production';
 import type { ShortOrder } from '../../../shared/stock-levels/write-shortages';
 
 export const PAID_ORDERS = Symbol('PAID_ORDERS');
@@ -7,6 +10,7 @@ export interface StaffCancel {
   readonly reason: string;
   readonly refundVnd: bigint;
   readonly customerAgreed: boolean;
+  readonly issuedParts: readonly IssuedPartDecision[];
   readonly actorUserId: string;
   readonly now: Date;
 }
@@ -17,7 +21,8 @@ export interface PaidOrders {
     | {
         readonly paidVnd: bigint;
         readonly shortOrders: readonly ShortOrder[];
+        readonly endedWork: readonly EndedWork[];
       }
-    | { readonly refused: string }
+    | { readonly refused: string; readonly details?: readonly ErrorReason[] }
   >;
 }

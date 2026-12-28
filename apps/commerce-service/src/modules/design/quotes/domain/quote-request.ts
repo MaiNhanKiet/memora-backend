@@ -9,18 +9,15 @@ import {
   type QuoteStatus,
   type TechnicalSpec,
 } from '@app/contracts';
+import type { WorkshopCost } from '../../../shared/ring-designs/quote-figures-json';
 import { quoteStatusAt } from '../../../shared/ring-designs/quote-status';
 import type { DesignedRing } from '../../shared/domain/ring-design';
+
+export type { WorkshopCost };
 
 /** `design.quote_requests.status` */
 export type QuoteRequestStatus =
   'PENDING' | 'APPROVED' | 'NEEDS_CHANGES' | 'REJECTED' | 'CANCELLED';
-
-export interface WorkshopCost {
-  readonly supplierName: string;
-  readonly blankCostVnd: bigint;
-  readonly leadTimeDays: number;
-}
 
 /** What a Manager decided about one version. */
 export interface QuoteTerms {

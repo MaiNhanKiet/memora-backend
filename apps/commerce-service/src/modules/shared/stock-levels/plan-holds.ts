@@ -3,6 +3,8 @@ export interface PartNeed {
   readonly componentId: string;
   readonly skuId: string;
   readonly quantity: number;
+  /** A lot of this SKU that must not be used. */
+  readonly exceptLotId?: string;
 }
 
 export interface OpenLot {
@@ -28,10 +30,11 @@ export function planHolds(
   const left = new Map(lots.map(({ lotId, available }) => [lotId, available]));
   return rings.flatMap((parts) => {
     const holds: Hold[] = [];
-    for (const { componentId, skuId, quantity } of parts) {
+    for (const { componentId, skuId, quantity, exceptLotId } of parts) {
       let missing = quantity;
       for (const lot of lots) {
         if (lot.skuId !== skuId || missing === 0) continue;
+        if (lot.lotId === exceptLotId) continue;
         const taken = Math.min(missing, left.get(lot.lotId) ?? 0);
         if (taken === 0) continue;
         holds.push({ componentId, lotId: lot.lotId, quantity: taken });

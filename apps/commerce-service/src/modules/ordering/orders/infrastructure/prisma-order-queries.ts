@@ -29,7 +29,7 @@ const WAITS_FOR_FINGERPRINT = Prisma.sql`(
     WHERE r.order_id = o.id
       AND e.engraving_type = 'FINGERPRINT' AND e.engraving_source_id IS NULL))`;
 
-/** A ring has all its parts and its last engraving, and nobody works on it yet. */
+/** As `ringBlocks` of Production says it: a ring waits for nothing but a Jeweler. */
 const READY_TO_ASSIGN = Prisma.sql`(
   o.status = 'PROCESSING' AND EXISTS (
     SELECT 1 FROM ordering.ring_items r
@@ -37,6 +37,12 @@ const READY_TO_ASSIGN = Prisma.sql`(
       AND NOT EXISTS (
         SELECT 1 FROM ordering.ring_item_components c
         WHERE c.ring_item_id = r.id AND ${MISSING_STOCK})
+      AND NOT EXISTS (
+        SELECT 1 FROM ordering.ring_item_components c
+        JOIN inventory.stock_allocations a
+          ON a.ring_item_component_id = c.id AND a.status = 'RESERVED'
+        JOIN inventory.stock_lots l ON l.id = a.stock_lot_id AND l.status = 'BLOCKED'
+        WHERE c.ring_item_id = r.id)
       AND NOT EXISTS (
         SELECT 1 FROM ordering.ring_item_components c
         WHERE c.ring_item_id = r.id AND c.component_type = 'CUSTOM_BLANK'

@@ -1,6 +1,17 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
-import { parseVerifiedActor, requireUserActor } from '@app/common';
 import {
+  BadRequestException,
+  HttpStatus,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
+import { isUUID } from 'class-validator';
+import {
+  parseVerifiedActor,
+  ReasonedException,
+  requireUserActor,
+} from '@app/common';
+import {
+  ISSUED_PART_ACTIONS,
   ORDER_LIMITS,
   ORDER_REASONS,
   type OrderDetail,
@@ -8,6 +19,7 @@ import {
 } from '@app/contracts';
 import { vnd } from '../../../shared/experience-grpc/notice-text';
 import { Notices } from '../../../shared/experience-grpc/notices';
+import { WithdrawnWorkNotices } from '../../../shared/ring-production/withdrawn-work-notices';
 import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
 import { DepositSettlement } from '../../deposits/application/deposit-settlement';
 import { refusal } from '../../shared/application/order-errors';
@@ -31,17 +43,19 @@ export class CancelOrderUseCase {
     @Inject(PAID_ORDERS) private readonly paidOrders: PaidOrders,
     private readonly notices: Notices,
     private readonly shortageNotices: ShortageNotices,
+    private readonly workNotices: WithdrawnWorkNotices,
   ) {}
 
   async run(request: OrderStaffCancelRequest): Promise<OrderDetail> {
     const { userId } = requireUserActor(parseVerifiedActor(request.actor));
-    const { reason, refundVnd } = readCancel(request);
+    const { reason, refundVnd, issuedParts } = readCancel(request);
     const order = await this.orders.require(request.orderId);
     const cancel: StaffCancel = {
       orderId: order.id,
       reason,
       refundVnd,
       customerAgreed: request.customerAgreed ?? false,
+      issuedParts,
       actorUserId: userId,
       now: new Date(),
     };
@@ -76,9 +90,17 @@ export class CancelOrderUseCase {
     cancel: StaffCancel,
   ): Promise<void> {
     const cancelled = await this.paidOrders.cancel(cancel);
-    if ('refused' in cancelled) throw refusal(cancelled.refused);
+    if ('refused' in cancelled) {
+      if (!cancelled.details) throw refusal(cancelled.refused);
+      throw new ReasonedException(
+        HttpStatus.PRECONDITION_FAILED,
+        cancelled.refused,
+        cancelled.details,
+      );
+    }
     this.tell(order, cancelled.paidVnd);
     this.shortageNotices.opened(cancelled.shortOrders);
+    this.workNotices.orderCancelled(cancelled.endedWork);
   }
 
   /** With an email when the customer had paid. */
@@ -107,5 +129,17 @@ function readCancel(request: OrderStaffCancelRequest) {
   if (!/^\d{1,15}$/.test(refundAmountVnd)) {
     throw new BadRequestException('The refund is not an amount');
   }
-  return { reason, refundVnd: BigInt(refundAmountVnd) };
+  const issuedParts = (request.issuedParts ?? []).map((part) => ({
+    ...part,
+    allocationId: part.allocationId.toLowerCase(),
+  }));
+  const isValid = issuedParts.every(
+    ({ allocationId, action }) =>
+      isUUID(allocationId) && ISSUED_PART_ACTIONS.includes(action),
+  );
+  const ids = new Set(issuedParts.map(({ allocationId }) => allocationId));
+  if (!isValid || ids.size !== issuedParts.length) {
+    throw new BadRequestException('A part is not valid or decided twice');
+  }
+  return { reason, refundVnd: BigInt(refundAmountVnd), issuedParts };
 }

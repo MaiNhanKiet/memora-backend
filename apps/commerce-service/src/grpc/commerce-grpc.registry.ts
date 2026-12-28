@@ -9,6 +9,10 @@ export const COMMERCE_GRPC_PROTOS = [
   { package: 'memora.catalog.v1', file: 'catalog/v1/catalog.proto' },
   { package: 'memora.pricing.v1', file: 'pricing/v1/pricing.proto' },
   { package: 'memora.inventory.v1', file: 'inventory/v1/inventory.proto' },
+  {
+    package: 'memora.inventory.v1',
+    file: 'inventory/v1/workshop-blank.proto',
+  },
   { package: 'memora.design.v1', file: 'design/v1/blank.proto' },
   { package: 'memora.design.v1', file: 'design/v1/cart.proto' },
   { package: 'memora.design.v1', file: 'design/v1/design.proto' },
@@ -19,4 +23,5 @@ export const COMMERCE_GRPC_PROTOS = [
   },
   { package: 'memora.ordering.v1', file: 'ordering/v1/ordering.proto' },
   { package: 'memora.ordering.v1', file: 'ordering/v1/shortage.proto' },
+  { package: 'memora.production.v1', file: 'production/v1/production.proto' },
 ] as const;

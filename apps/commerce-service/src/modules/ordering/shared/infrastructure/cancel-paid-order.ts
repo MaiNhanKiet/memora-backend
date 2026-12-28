@@ -1,4 +1,5 @@
-import { ORDER_REASONS } from '@app/contracts';
+import type { ErrorReason } from '@app/common';
+import { ORDER_REASONS, type IssuedPartDecision } from '@app/contracts';
 import type {
   orders,
   payments,
@@ -6,10 +7,18 @@ import type {
 } from '../../../../../generated/prisma/client';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
 import {
+  endProduction,
+  type EndedWork,
+} from '../../../shared/ring-production/end-production';
+import {
   lockStock,
   releaseStock,
   serveWaitingRings,
 } from '../../../shared/stock-levels/hold-stock';
+import {
+  issuedPartsOf,
+  undecidedParts,
+} from '../../../shared/stock-levels/issued-parts';
 import type { ShortOrder } from '../../../shared/stock-levels/write-shortages';
 import { refundableOf } from '../domain/refundable';
 import { openRefund, toStored } from './open-refund';
@@ -28,6 +37,8 @@ export interface PaidOrderCancel {
   readonly refundVnd?: bigint;
   /** The customer agreed to get less than everything. */
   readonly customerAgreed?: boolean;
+  /** What happens to every part a Jeweler has. LATER: a Manager says it part by part afterwards. */
+  readonly issuedParts: readonly IssuedPartDecision[] | 'LATER';
   readonly now: Date;
 }
 
@@ -37,6 +48,13 @@ export interface CancelledPaidOrder {
   readonly refundVnd: bigint;
   /** Orders that miss a part since the stock of this one was given out. */
   readonly shortOrders: readonly ShortOrder[];
+  readonly endedWork: readonly EndedWork[];
+}
+
+/** `details`: with CANCEL_NEEDS_PARTS_DECISION. */
+export interface CancelRefused {
+  readonly refused: string;
+  readonly details?: readonly ErrorReason[];
 }
 
 /**
@@ -49,8 +67,15 @@ export interface CancelledPaidOrder {
 export async function cancelPaidOrder(
   tx: Prisma.TransactionClient,
   { order, payments: known }: { order: orders; payments: payments[] },
-  { reason, actorUserId, refundVnd, customerAgreed, now }: PaidOrderCancel,
-): Promise<CancelledPaidOrder | { readonly refused: string }> {
+  {
+    reason,
+    actorUserId,
+    refundVnd,
+    customerAgreed,
+    issuedParts,
+    now,
+  }: PaidOrderCancel,
+): Promise<CancelledPaidOrder | CancelRefused> {
   if (!CANCELLABLE.has(order.status)) {
     return { refused: ORDER_REASONS.CANCEL_NOT_POSSIBLE };
   }
@@ -63,6 +88,13 @@ export async function cancelPaidOrder(
   const amountVnd = refundVnd ?? paidVnd;
   if (amountVnd < paidVnd && !customerAgreed) {
     return { refused: ORDER_REASONS.CANCEL_NEEDS_CUSTOMER_AGREEMENT };
+  }
+  await lockStock(tx);
+  const issued = await issuedPartsOf(tx, order.id);
+  const details =
+    issuedParts === 'LATER' ? [] : undecidedParts(issued, issuedParts);
+  if (details.length > 0) {
+    return { refused: ORDER_REASONS.CANCEL_NEEDS_PARTS_DECISION, details };
   }
   if (amountVnd > 0n) {
     const refund = await openRefund(tx, {
@@ -98,10 +130,16 @@ export async function cancelPaidOrder(
       }),
     },
   });
-  await lockStock(tx);
-  // Production (step 6) ends its part here: work orders, blanks from the workshop and issued parts.
+  const endedWork = await endProduction(tx, {
+    orderId: order.id,
+    issued,
+    decisions: issuedParts,
+    reason,
+    actorUserId,
+    now,
+  });
   await releaseStock(tx, order.id, now);
   // The order is not PROCESSING any more, so this closes its shortages too.
   const shortOrders = await serveWaitingRings(tx, now);
-  return { paidVnd, refundVnd: amountVnd, shortOrders };
+  return { paidVnd, refundVnd: amountVnd, shortOrders, endedWork };
 }

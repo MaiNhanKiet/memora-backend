@@ -1,187 +1,248 @@
-import { applyDecorators, type Type } from '@nestjs/common';
+import { applyDecorators } from '@nestjs/common';
 import {
-  ApiExtraModels,
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOperation,
+  ApiPreconditionFailedResponse,
   ApiServiceUnavailableResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
-  ProductionWorkOrderDto,
-  WorkOrderPlanningOptionsResponseDto,
-  ActiveProductionRoutesResponseDto,
-  LaserAuthorizationResponseDto,
-  LaserExecutionResponseDto,
-  ProductionAssignmentDto,
-  AssignedWorkOrdersDto,
-  ProductionStepResultDto,
-  ManagedWorkOrderSummaryDto,
-  ReportedProductionIncidentDto,
-  WorkOrderPreviewDto,
-  WorkOrderMaterialsDto,
-  WorkOrderHistoryListDto,
-  WorkOrderHistoryDetailDto,
-} from '../dto/work-orders.dto';
+  AdminWorkOrderDto,
+  AdminWorkOrderSummaryDto,
+  JewelerLoadDto,
+  ProductionCountsDto,
+  RingToMakeDto,
+  WorkOrderDto,
+  WorkOrderSummaryDto,
+} from '../dto/work-orders.response.dto';
 
-function workOrderDocs(
-  summary: string,
-  type: Type<unknown>,
-  status = 200,
-  paginated = false,
-  conflict = 'The production requirements are not satisfied',
-) {
+function ApiWorkRoute(summary: string, needs: string, description = '') {
   return applyDecorators(
-    ApiBearerAuth(),
-    ApiOperation({ summary }),
-    ApiSuccessResponse({ type, status, paginated, isArray: paginated }),
-    ApiBadRequestResponse({ description: 'Invalid production inputs' }),
-    ApiUnauthorizedResponse({ description: 'Authentication is required' }),
-    ApiForbiddenResponse({
-      description: 'The required permission is missing',
-    }),
-    ApiNotFoundResponse({ description: 'Work order or step not found' }),
-    ApiConflictResponse({ description: conflict }),
-    ApiServiceUnavailableResponse({
-      description: 'A service required for production is unavailable',
-    }),
+    ApiBearerAuth('bearer'),
+    ApiOperation({ summary, description: `Requires ${needs}. ${description}` }),
+    ApiUnauthorizedResponse(),
+    ApiForbiddenResponse(),
+    ApiServiceUnavailableResponse(),
   );
 }
 
-export function ApiPreviewWorkOrder() {
-  return workOrderDocs(
-    '[PRODU-012] Preview a Work Order: route version, lock and the materials the system would take. Writes nothing',
-    WorkOrderPreviewDto,
-    200,
-  );
-}
+const ASSIGN = '`production.assign`';
+const ASSIGN_OR_QC = '`production.assign` or `production.qc`';
+const EXECUTE = '`production.execute`';
 
-export function ApiCreateWorkOrder() {
-  return workOrderDocs(
-    '[PRODU-012] Plan a work order for an authorized ring',
-    ProductionWorkOrderDto,
-    201,
-  );
-}
+const NOT_FOUND = '`WORK_ORDER_NOT_FOUND`';
+const STATE_CHANGED = '`WORK_ORDER_STATE_CHANGED`: read it again.';
+const NOT_A_JEWELER =
+  '`WORK_ORDER_JEWELER_NOT_AVAILABLE`: not an active Jeweler.';
+const DELAY_REASON =
+  '`WORK_ORDER_DELAY_REASON_REQUIRED`: `dueDate` is later than the day the customer was told, which is the `message` of the detail `PROMISED_DATE`; send `delayReason`.';
 
-export function ApiAssignWorkOrder() {
-  return workOrderDocs(
-    '[PRODU-016] Assign a qualified jeweler to a work order',
-    ProductionAssignmentDto,
-  );
-}
+const invalidBody = () =>
+  ApiBadRequestResponse({
+    description: '`WORK_ORDER_DATA_INVALID` with `details`',
+  });
 
-export function ApiListWorkOrder() {
-  return workOrderDocs(
-    '[PRODU-014] List work orders currently assigned to the signed-in jeweler (sales: ACTIVE assignment, CURRENT package, ACTIVE lock; claim: ACTIVE assignment). Sorted by assignedAt desc, then assignment id. Only current assignments are listed; there is no deadline field',
-    AssignedWorkOrdersDto,
-  );
-}
-
-export function ApiDetailsWorkOrder() {
-  return workOrderDocs(
-    '[PRODU-015] Read an authorized work order, its steps, incidents and locked engraving (FINGERPRINT / SOUNDWAVE: placement, hash and a 300 s presigned SVG URL; the response is sent with Cache-Control: no-store). A jeweler sees exactly the Work Orders of the assigned list (same scope); any other id answers 404 without revealing whether it exists. Jeweler view only: steps[] carry completedAt, result, note, completedByUserId (only when the jeweler completed it) and, on the LASER_ENGRAVE step, laser.activeAuthorization (own unexpired one) and laser.executions[], so a lost response can be read back. Plan C jeweler read-back: incidents[] lists open and resolved incidents (status, resolution, resolvedAt, canContinue); completedAt and qcRound; orderStatus from Commerce (UNKNOWN when Commerce does not answer); originalPackage (409 ORIGINAL_PACKAGE_MISSING when the Work Order has no package); claimContext on a CLAIM Work Order. A material step whose completion was started but not finished (lost response) carries completionPending: true and, for the jeweler who started it, pendingCompletionNote: resend POST .../steps/{stepId}/complete with that same note. J-BE-09: canResumePendingCompletion (jeweler view, with completionPending) says whether the signed-in jeweler may resend it now; when true and pendingCompletionNote is absent, resend without a note',
-    ProductionWorkOrderDto,
-  );
-}
-
-export function ApiWorkOrderMaterials() {
-  return workOrderDocs(
-    '[Plan C J-01] Materials of an assigned Work Order for its current production attempt: planned (step plan), allocated (additional allocations included), consumed and missing quantities, and MATERIAL_SHORTAGE reports with their resolution. No stock levels. Same scope as the assigned detail (ACTIVE assignment); any other id answers 404. When Commerce does not answer the read fails with 503 instead of returning an empty list',
-    WorkOrderMaterialsDto,
-  );
-}
-
-export function ApiWorkOrderHistory() {
-  return workOrderDocs(
-    "[Plan C J-03] Read-only history of the signed-in jeweler's Work Orders (own ACTIVE or ENDED assignments) active in the last 90 days, newest Work Order first. After a reassignment away from the jeweler, the live status and later work are hidden",
-    WorkOrderHistoryListDto,
-  );
-}
-
-export function ApiWorkOrderHistoryDetail() {
-  return workOrderDocs(
-    '[Plan C J-03] Read-only history of one Work Order of the history list: own assignments, only the steps the signed-in jeweler completed, QC results of this Work Order with their round, and the linked source / follow-up REWORK or REMAKE Work Orders. Any Work Order outside the history answers 404. Grants no write access',
-    WorkOrderHistoryDetailDto,
-  );
-}
-
-export function ApiListManagedWorkOrders() {
-  return workOrderDocs(
-    '[PRODU-013] List sales work orders for production managers',
-    ManagedWorkOrderSummaryDto,
-    200,
-    true,
-  );
-}
-
-export function ApiReportProductionIncident() {
-  return workOrderDocs(
-    '[PRODU-025] Report an incident on the current assigned work step',
-    ReportedProductionIncidentDto,
-    201,
-    false,
-    'REQUEST_ID_IN_USE: the requestId was already used for another incident report (other step, type, evidence or jeweler); the same requestId with the same data returns the incident created the first time. Other 409s: the step cannot accept an incident, or an incident is already open',
-  );
-}
-
-export function ApiStartWorkOrder() {
-  return workOrderDocs(
-    '[PRODU-017] Start an assigned work order',
-    ProductionWorkOrderDto,
-  );
-}
-
-export function ApiStepWorkOrder() {
-  return workOrderDocs(
-    '[PRODU-018] Complete the next production step',
-    ProductionStepResultDto,
-    200,
-    false,
-    'Retry is by state (no requestId): sending the same completion again (same jeweler, same note) returns the first result. STEP_ALREADY_COMPLETED: the step was completed by another jeweler or with another note. STEP_COMPLETION_PENDING: a material step completion with other data is in progress. Read GET /production/work-orders/{workOrderId} (steps[].completedAt, note, result) to see what was saved. Other 409s: steps out of sequence, open incident, laser step',
-  );
-}
-
-export function ApiCompleteWorkOrder() {
-  return workOrderDocs(
-    '[PRODU-019] Complete a work order and submit the attempt for Final QC',
-    ProductionWorkOrderDto,
-  );
-}
-
-export function ApiWorkOrderPlanningOptions() {
+export function ApiListRingsToMakeDocs() {
   return applyDecorators(
-    workOrderDocs(
-      'Read route options for a locked ring (orderId + ringItemId), or the ACTIVE route versions of a ring template (templateId, optional routeCode)',
-      WorkOrderPlanningOptionsResponseDto,
+    ApiWorkRoute(
+      'Rings that wait for a Jeweler',
+      ASSIGN,
+      'Rings of paid orders without an open work order: those that are ready first, then the oldest deposit.',
     ),
-    ApiExtraModels(ActiveProductionRoutesResponseDto),
-    ApiOperation({
-      summary:
-        'Read route options for a locked ring (orderId + ringItemId), or the ACTIVE route versions of a ring template (templateId, optional routeCode)',
-      description:
-        'Requires permission PRODUCTION_PLAN. Two modes: (1) orderId + ringItemId returns the routes and eligible jewelers for a Work Order; (2) templateId (+ routeCode) returns the ACTIVE route versions a new POST would replace, including steps and effectiveFrom; pass the routeId as expectedActiveRouteId on POST. Sending both modes, routeCode without templateId, or neither mode returns 400. The data is the Work Order planning shape in mode 1 and ActiveProductionRoutesResponseDto in mode 2.',
+    ApiSuccessResponse({ type: RingToMakeDto, isArray: true, paginated: true }),
+  );
+}
+
+export function ApiListJewelersDocs() {
+  return applyDecorators(
+    ApiWorkRoute(
+      'Jewelers and what they have to do',
+      ASSIGN,
+      'Active ones only, the one with the least open work first. `503 STAFF_UNAVAILABLE`: try again.',
+    ),
+    ApiSuccessResponse({ type: JewelerLoadDto, isArray: true }),
+  );
+}
+
+export function ApiAssignWorkOrderDocs() {
+  return applyDecorators(
+    ApiWorkRoute(
+      'Give a ring to a Jeweler',
+      ASSIGN,
+      'The Jeweler is told. A `dueDate` that is later than the day the customer was told needs a `delayReason`, and the customer is told too. `503 STAFF_UNAVAILABLE`: nobody was given the ring, try again.',
+    ),
+    ApiSuccessResponse({ type: AdminWorkOrderDto, status: 201 }),
+    invalidBody(),
+    ApiNotFoundResponse({ description: '`WORK_ORDER_RING_NOT_FOUND`' }),
+    ApiConflictResponse({
+      description: `\`WORK_ORDER_ALREADY_OPEN\`: somebody has the ring. \`WORK_ORDER_RING_NOT_WAITING\`: the order is not being made, or the ring is done. ${NOT_A_JEWELER}`,
+    }),
+    ApiPreconditionFailedResponse({
+      description: `\`WORK_ORDER_RING_NOT_READY\`: \`details\` has everything that is missing, as \`blocks\` of the list of rings. ${DELAY_REASON}`,
     }),
   );
 }
 
-export function ApiAuthorizeLaserExecution() {
-  return workOrderDocs(
-    '[PRODU-020] Authorize the matching locked engraving',
-    LaserAuthorizationResponseDto,
+export function ApiListWorkOrdersDocs() {
+  return applyDecorators(
+    ApiWorkRoute('Work orders', ASSIGN_OR_QC, 'Newest first.'),
+    ApiSuccessResponse({
+      type: AdminWorkOrderSummaryDto,
+      isArray: true,
+      paginated: true,
+    }),
+    ApiBadRequestResponse({ description: 'A filter is not valid' }),
   );
 }
 
-export function ApiRecordLaserExecution() {
-  return workOrderDocs(
-    '[PRODU-021] Record an authorized engraving result',
-    LaserExecutionResponseDto,
-    201,
-    false,
-    'REQUEST_ID_IN_USE: the authorizationId already has a recorded run with another result, evidence, depth, method, machine, jeweler or Work Order; the same authorizationId with the same data returns the first result (including exceptionId). Other 409s: authorization not found, expired or of another jeweler, laser file or profile changed',
+export function ApiGetWorkOrderDocs() {
+  return applyDecorators(
+    ApiWorkRoute(
+      'One work order',
+      ASSIGN_OR_QC,
+      'The ring, its parts and lots, the artwork and every check. Links of files end after ten minutes.',
+    ),
+    ApiSuccessResponse({ type: AdminWorkOrderDto }),
+    ApiNotFoundResponse({ description: NOT_FOUND }),
+  );
+}
+
+export function ApiChangeWorkOrderDocs() {
+  return applyDecorators(
+    ApiWorkRoute(
+      'Change the Jeweler, the day or the instructions',
+      ASSIGN,
+      'Only what is sent. Another Jeweler: ASSIGNED and IN_PROGRESS only, and both are told. A later day than the customer was told needs a `delayReason`, and the customer is told too. Empty `instructions` remove them. Nothing changes when all is as before.',
+    ),
+    ApiSuccessResponse({ type: AdminWorkOrderDto }),
+    invalidBody(),
+    ApiNotFoundResponse({ description: NOT_FOUND }),
+    ApiConflictResponse({ description: `${STATE_CHANGED} ${NOT_A_JEWELER}` }),
+    ApiPreconditionFailedResponse({ description: DELAY_REASON }),
+  );
+}
+
+export function ApiResolveWorkOrderIssueDocs() {
+  return applyDecorators(
+    ApiWorkRoute(
+      'Resolve the issue of a work order',
+      ASSIGN,
+      'The Jeweler is told and can go on. A broken part is scrapped first with `POST /admin/inventory/allocations/:allocationId/scrap`.',
+    ),
+    ApiSuccessResponse({ type: AdminWorkOrderDto }),
+    invalidBody(),
+    ApiNotFoundResponse({ description: NOT_FOUND }),
+    ApiConflictResponse({
+      description: `\`WORK_ORDER_NO_ISSUE\`: it has none. ${STATE_CHANGED}`,
+    }),
+  );
+}
+
+export function ApiRecordQcCheckDocs() {
+  return applyDecorators(
+    ApiWorkRoute(
+      'Check a ring',
+      '`production.qc`',
+      'PENDING_QC only. PASSED: the ring gets its serial number, and the order is READY_FOR_FULFILLMENT when it was the last ring. FAILED needs a note: the same work order goes back to the Jeweler, and the parts stay with them.',
+    ),
+    ApiSuccessResponse({ type: AdminWorkOrderDto }),
+    invalidBody(),
+    ApiForbiddenResponse({
+      description:
+        '`WORK_ORDER_OWN_WORK`: nobody checks a ring they made. Or no permission.',
+    }),
+    ApiNotFoundResponse({ description: NOT_FOUND }),
+    ApiConflictResponse({ description: STATE_CHANGED }),
+  );
+}
+
+export function ApiProductionDashboardDocs() {
+  return applyDecorators(
+    ApiWorkRoute('How much is to be made', ASSIGN),
+    ApiSuccessResponse({ type: ProductionCountsDto }),
+  );
+}
+
+export function ApiListOwnWorkOrdersDocs() {
+  return applyDecorators(
+    ApiWorkRoute(
+      'My work, now and before',
+      EXECUTE,
+      'Newest first. No price and no customer.',
+    ),
+    ApiSuccessResponse({
+      type: WorkOrderSummaryDto,
+      isArray: true,
+      paginated: true,
+    }),
+    ApiBadRequestResponse({ description: 'A filter is not valid' }),
+  );
+}
+
+export function ApiGetOwnWorkOrderDocs() {
+  return applyDecorators(
+    ApiWorkRoute(
+      'What to make',
+      EXECUTE,
+      'The parts with their lots, the artwork and every check. The work of another Jeweler is not found. Links of files end after ten minutes.',
+    ),
+    ApiSuccessResponse({ type: WorkOrderDto }),
+    ApiNotFoundResponse({ description: NOT_FOUND }),
+  );
+}
+
+export function ApiStartWorkDocs() {
+  return applyDecorators(
+    ApiWorkRoute(
+      'All parts were received',
+      EXECUTE,
+      'The parts leave the stock and the work begins. Pressed again: the same answer, and only parts that came later are taken.',
+    ),
+    ApiSuccessResponse({ type: WorkOrderDto }),
+    ApiNotFoundResponse({ description: NOT_FOUND }),
+    ApiConflictResponse({
+      description: `\`WORK_ORDER_ISSUE_OPEN\`: a Manager has to resolve the issue first. ${STATE_CHANGED}`,
+    }),
+    ApiPreconditionFailedResponse({
+      description: '`WORK_ORDER_PARTS_MISSING` with all of them in `details`',
+    }),
+  );
+}
+
+export function ApiReportWorkIssueDocs() {
+  return applyDecorators(
+    ApiWorkRoute(
+      'Something is wrong',
+      EXECUTE,
+      'ASSIGNED and IN_PROGRESS. The Managers are told, and the work cannot be finished until one of them resolves it.',
+    ),
+    ApiSuccessResponse({ type: WorkOrderDto }),
+    invalidBody(),
+    ApiNotFoundResponse({ description: NOT_FOUND }),
+    ApiConflictResponse({ description: STATE_CHANGED }),
+  );
+}
+
+export function ApiCompleteWorkDocs() {
+  return applyDecorators(
+    ApiWorkRoute(
+      'The ring is made and checked by its Jeweler',
+      EXECUTE,
+      'It waits for the check of a Manager, who is told. Pressed again: the same answer.',
+    ),
+    ApiSuccessResponse({ type: WorkOrderDto }),
+    ApiNotFoundResponse({ description: NOT_FOUND }),
+    ApiConflictResponse({
+      description: `\`WORK_ORDER_ISSUE_OPEN\`: a Manager has to resolve the issue first. ${STATE_CHANGED}`,
+    }),
+    ApiPreconditionFailedResponse({
+      description:
+        '`WORK_ORDER_PARTS_MISSING`: a part is missing or was not received; `details` has all of them',
+    }),
   );
 }

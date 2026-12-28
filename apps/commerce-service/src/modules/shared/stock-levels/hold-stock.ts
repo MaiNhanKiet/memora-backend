@@ -1,6 +1,7 @@
 import { Prisma } from '../../../../generated/prisma/client';
 import type { V3Client } from '../v3-client';
 import { availableStock } from './available-stock';
+import { releaseHeld, sumBy } from './move-stock';
 import { planHolds, shortParts, type Hold, type PartNeed } from './plan-holds';
 import { writeShortages, type ShortOrder } from './write-shortages';
 
@@ -36,12 +37,22 @@ export async function lockStock(tx: Transaction): Promise<void> {
  * Every ring of a paid order that waits gets what it needs, the earliest deposit first: the blank and
  * all stones, or nothing of that ring. The oldest lot is used first. Then `material_shortages` says
  * what is still missing. Gives the orders with something newly missing, for `ShortageNotices`.
+ *
+ * `except`: a part of a ring does not get its pieces from this lot again.
  */
 export async function serveWaitingRings(
   tx: Transaction,
   now: Date,
+  except?: { readonly componentId: string; readonly lotId: string },
 ): Promise<ShortOrder[]> {
-  const rings = await waitingRings(tx);
+  const waiting = await waitingRings(tx);
+  const rings = waiting.map((parts) =>
+    parts.map((part) =>
+      part.componentId === except?.componentId
+        ? { ...part, exceptLotId: except.lotId }
+        : part,
+    ),
+  );
   const lots = await openLots(tx, rings);
   const holds = planHolds(rings, lots);
   await reserve(tx, holds, now);
@@ -63,17 +74,7 @@ export async function releaseStock(
       ring_item_components: { ring_items: { order_id: orderId } },
     },
   });
-  await tx.stock_allocations.updateMany({
-    where: { id: { in: held.map(({ id }) => id) } },
-    data: { status: 'RELEASED', updated_at: now },
-  });
-  const perLot = sumBy(held, ({ stock_lot_id }) => stock_lot_id);
-  for (const [lotId, quantity] of perLot) {
-    await tx.stock_lots.update({
-      where: { id: lotId },
-      data: { quantity_reserved: { decrement: quantity }, updated_at: now },
-    });
-  }
+  await releaseHeld(tx, held, now);
 }
 
 /** By gemstone id: free, and not needed by a paid ring that waits for something else. */
@@ -167,8 +168,31 @@ async function reserve(
   holds: readonly Hold[],
   now: Date,
 ): Promise<void> {
+  // A part that misses more pieces than before may still have some of the same lot to be issued. The
+  // table allows one such row per part and lot.
+  const held = await tx.stock_allocations.findMany({
+    where: {
+      status: 'RESERVED',
+      ring_item_component_id: { in: holds.map((hold) => hold.componentId) },
+    },
+  });
+  const rowOf = ({ componentId, lotId }: Hold) =>
+    held.find(
+      (row) =>
+        row.ring_item_component_id === componentId &&
+        row.stock_lot_id === lotId,
+    );
+  for (const hold of holds) {
+    const row = rowOf(hold);
+    if (!row) continue;
+    await tx.stock_allocations.update({
+      where: { id: row.id },
+      data: { quantity: { increment: hold.quantity }, updated_at: now },
+    });
+  }
+  const added = holds.filter((hold) => !rowOf(hold));
   await tx.stock_allocations.createMany({
-    data: holds.map(({ componentId, lotId, quantity }) => ({
+    data: added.map(({ componentId, lotId, quantity }) => ({
       ring_item_component_id: componentId,
       stock_lot_id: lotId,
       quantity,
@@ -183,15 +207,4 @@ async function reserve(
       data: { quantity_reserved: { increment: quantity }, updated_at: now },
     });
   }
-}
-
-function sumBy<T extends { readonly quantity: number }>(
-  items: readonly T[],
-  keyOf: (item: T) => string,
-): Map<string, number> {
-  const sums = new Map<string, number>();
-  for (const item of items) {
-    sums.set(keyOf(item), (sums.get(keyOf(item)) ?? 0) + item.quantity);
-  }
-  return sums;
 }
