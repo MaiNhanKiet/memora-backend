@@ -175,13 +175,17 @@ Known limits:
 
 ### Part 6b (2026-12-29)
 
-Before the merge with parts 5c and 6a:
+After the merge with parts 5c and 6a:
 
 | Check | Result |
 |---|---|
-| Typecheck of the root project, the Gateway, Commerce and Experience, lint of the changed files, proto check, boundaries, guardrails (16) | PASS, except the formatting of `quote-input.spec.ts`, a file of an earlier part |
-| Whole jest suite | 2,355 passed, 6 skipped, 1 failed: `pickup-holiday.spec.ts`, known from before |
-| Real PostgreSQL (empty database with the V3 migrations): `production-work-orders`, `production-parts`, `ordering-cancel`, `ordering-shortage`. With races: two assignments, two starts, two passes, start against cancel, scrap against a new lot | PASS, 99 of 99 |
-| `production-random` on the same database: people press at random, five at once, and after every step the lots, movements, parts, rings, work orders, orders and shortages have to agree. 8 seeds of 90 steps | PASS. Cancels came up in 4 of the 8 seeds, blanks of the workshop in none |
-| The Gateway routes over HTTP with the real protos and a stand-in for Commerce: `production.module.spec.ts`, `ordering.module.spec.ts` | PASS |
-| The servers together, IAM and Experience for real | NOT RUN |
+| Typecheck of the root project, the Gateway, Commerce and Experience, lint of the changed files, proto check, boundaries (2,026 files), guardrails (16), builds of the four services | PASS |
+| Whole jest suite | 2,547 passed, 52 skipped, 1 failed: `pickup-holiday.spec.ts`, known from before |
+| Real PostgreSQL: `production-work-orders` (27), `production-parts` (25), `ordering-cancel` (18), `ordering-shortage` (29), `ordering-refunds` (39), with races | PASS |
+| `production-random` on the same database: people press at random, five at once, and after every step the lots, movements, parts, rings, work orders, orders and shortages have to agree. 6 seeds | PASS. Few cancels came up, no blanks of the workshop |
+| Everything together: two Gateways, two Commerce, IAM, Experience, stand-ins for PayOS and the storage. A quoted ring from the blank of the workshop to a ready order; two rings that end at once; a broken stone with and without stock; a damaged part and a blocked lot; cancelling before, during and after the work and by the customer; permissions, notices, and the lots against their movements after every step | PASS, 118 of 118. The live checks of 5b (59) and 5c (75) again: PASS |
+| Experience hangs: start, finish and check still go through, each about 1.6 s slower, the notices come later | PASS |
+| IAM hangs: nothing is assigned | PASS, but as 504: the Gateway cannot check the login any more. The 503 of Commerce itself is only in the unit tests |
+| Jobs that run by the hour, real PayOS and Resend | NOT RUN |
+
+Known gap: the customer reads the later day only in the notice, the order itself shows no day.
