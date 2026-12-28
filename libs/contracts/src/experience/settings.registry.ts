@@ -1,5 +1,5 @@
 /**
- * The 15 keys of `platform.settings` (V3): default, meaning and rule. This list is the only
+ * The 21 keys of `platform.settings` (V3): default, meaning and rule. This list is the only
  * place that knows them; a key that was never saved has its default. Never a secret here.
  */
 export interface CustomEstimateSetting {
@@ -12,15 +12,23 @@ export interface DeliveryFeeBand {
   readonly fee_vnd: number;
 }
 
+/** Working days. */
+export interface ClaimSlaSetting {
+  readonly decision: number;
+  readonly inspection: number;
+}
+
 export interface SettingValues {
   deposit_percent: number;
   deposit_payment_minutes: number;
   quote_valid_days: number;
   quote_request_daily_limit: number;
   ai_generation_daily_limit: number;
+  ai_generation_design_limit: number;
   custom_estimate: CustomEstimateSetting;
   delivery_fee_bands: readonly DeliveryFeeBand[];
   delivery_cutoff_time: string;
+  delivery_same_day_cutoff_time: string;
   delivery_booking_days: number;
   delivery_hold_minutes: number;
   delivery_max_customer_failures: number;
@@ -28,6 +36,10 @@ export interface SettingValues {
   memory_pin_max_attempts: number;
   warranty_months: number;
   service_warranty_days: number;
+  direct_return_days: number;
+  claim_sla_days: ClaimSlaSetting;
+  claim_pickup_qr_days: number;
+  store_holidays: readonly string[];
 }
 
 export type SettingKey = keyof SettingValues;
@@ -56,6 +68,21 @@ function integer(
   };
 }
 
+function timeOfDay(
+  defaultValue: string,
+  description: string,
+): SettingDefinition<string> {
+  return {
+    defaultValue,
+    description,
+    rule: 'HH:mm, Vietnam time',
+    parse: (value) =>
+      typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+        ? value
+        : undefined,
+  };
+}
+
 export const SETTINGS: {
   readonly [K in SettingKey]: SettingDefinition<SettingValues[K]>;
 } = {
@@ -74,6 +101,12 @@ export const SETTINGS: {
     100,
     'Số lần tạo phôi AI mỗi khách mỗi ngày',
   ),
+  ai_generation_design_limit: integer(
+    3,
+    0,
+    20,
+    'Số lần tạo phôi AI cho mỗi thiết kế',
+  ),
   custom_estimate: {
     defaultValue: { ai_min_weight_g: 3, ai_min_labor_vnd: 500_000 },
     description: 'Mức tối thiểu khi ước tính giá phôi tạo bằng AI',
@@ -90,15 +123,14 @@ export const SETTINGS: {
     rule: '1 to 10 bands { max_km, fee_vnd }: max_km rises and is at most 1000, fee_vnd is an integer from 0 to 100000000',
     parse: parseFeeBands,
   },
-  delivery_cutoff_time: {
-    defaultValue: '16:00',
-    description: 'Giờ chốt đặt lịch giao cho ngày hôm sau',
-    rule: 'HH:mm, Vietnam time',
-    parse: (value) =>
-      typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
-        ? value
-        : undefined,
-  },
+  delivery_cutoff_time: timeOfDay(
+    '16:00',
+    'Giờ chốt đặt lịch giao cho ngày hôm sau',
+  ),
+  delivery_same_day_cutoff_time: timeOfDay(
+    '10:00',
+    'Giờ ngừng nhận yêu cầu giao trong ngày',
+  ),
   delivery_booking_days: integer(
     30,
     1,
@@ -126,6 +158,31 @@ export const SETTINGS: {
     3650,
     'Bảo hành của lần sửa tính phí (ngày)',
   ),
+  direct_return_days: integer(
+    7,
+    0,
+    365,
+    'Số ngày được trả hàng khi lỗi lớn do MEMORA',
+  ),
+  claim_sla_days: {
+    defaultValue: { decision: 2, inspection: 3 },
+    description:
+      'Số ngày làm việc để đánh giá yêu cầu hậu mãi và kiểm tra nhẫn',
+    rule: '{ decision, inspection }: integers from 1 to 60',
+    parse: parseClaimSla,
+  },
+  claim_pickup_qr_days: integer(
+    7,
+    1,
+    30,
+    'Số ngày mã QR nhận nhẫn hậu mãi còn hiệu lực',
+  ),
+  store_holidays: {
+    defaultValue: [],
+    description: 'Các ngày nghỉ lễ của cửa hàng, dạng YYYY-MM-DD',
+    rule: 'at most 366 different dates YYYY-MM-DD, saved in order',
+    parse: parseHolidays,
+  },
 };
 
 export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];
@@ -177,6 +234,34 @@ function parseCustomEstimate(
     isInteger(labor, 0, 1_000_000_000)
     ? { ai_min_weight_g: weight, ai_min_labor_vnd: labor }
     : undefined;
+}
+
+function parseClaimSla(value: unknown): ClaimSlaSetting | undefined {
+  const input = record(value, ['decision', 'inspection']);
+  if (input === undefined) return undefined;
+  const { decision, inspection } = input;
+  return isInteger(decision, 1, 60) && isInteger(inspection, 1, 60)
+    ? { decision, inspection }
+    : undefined;
+}
+
+function parseHolidays(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value) || value.length > 366) return undefined;
+  const days: string[] = [];
+  for (const item of value as unknown[]) {
+    if (!isDate(item) || days.includes(item)) return undefined;
+    days.push(item);
+  }
+  return days.sort();
+}
+
+/** A real calendar day, so 2027-02-30 is refused. */
+function isDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
 function parseFeeBands(value: unknown): readonly DeliveryFeeBand[] | undefined {

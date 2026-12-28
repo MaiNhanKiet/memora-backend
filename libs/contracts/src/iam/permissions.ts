@@ -25,7 +25,11 @@ export const PERMISSION_DEFINITIONS = [
   { code: 'production.assign', description: 'Giao việc cho Jeweler' },
   { code: 'delivery.manage', description: 'Quản lý lịch và chuyến giao' },
   { code: 'store.handover', description: 'Bàn giao nhẫn tại cửa hàng' },
-  { code: 'claim.manage', description: 'Quản lý bảo hành, bảo trì, đổi trả' },
+  {
+    code: 'claim.manage',
+    description:
+      'Quyết định ca khó sau bán: làm lại, trả hàng, hoàn tiền, tranh chấp',
+  },
   { code: 'catalog.manage', description: 'Quản lý mẫu nhẫn, phôi, đá' },
   { code: 'price.manage', description: 'Quản lý bảng giá' },
   { code: 'setting.manage', description: 'Sửa cấu hình hệ thống' },
@@ -33,7 +37,7 @@ export const PERMISSION_DEFINITIONS = [
   { code: 'order.read', description: 'Xem đơn, thanh toán, tiến độ' },
   {
     code: 'claim.intake',
-    description: 'Tiếp nhận yêu cầu sau bán tại cửa hàng',
+    description: 'Tiếp nhận và quyết định yêu cầu sau bán thông thường',
   },
   { code: 'audit.read', description: 'Xem nhật ký hệ thống' },
 ] as const;

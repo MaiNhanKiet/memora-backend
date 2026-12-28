@@ -4,7 +4,7 @@ import { SettingsUseCases } from './application/settings.use-cases';
 import { PrismaSettingsRepository } from './infrastructure/prisma-settings.repository';
 import { SettingsGrpcController } from './presentation/settings.grpc.controller';
 
-/** `platform.settings`: the 15 keys of `settings.registry.ts` in `@app/contracts`. */
+/** `platform.settings`: the 21 keys of `settings.registry.ts` in `@app/contracts`. */
 @Module({
   controllers: [SettingsGrpcController],
   providers: [

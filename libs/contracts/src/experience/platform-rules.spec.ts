@@ -12,8 +12,8 @@ import {
 } from './settings.registry';
 
 describe('settings registry', () => {
-  it('has the 15 V3 keys, each with a default that follows its own rule', () => {
-    expect(SETTING_KEYS).toHaveLength(15);
+  it('has the 21 V3 keys, each with a default that follows its own rule', () => {
+    expect(SETTING_KEYS).toHaveLength(21);
     for (const key of SETTING_KEYS) {
       expect(parseSettingValue(key, SETTINGS[key].defaultValue)).toEqual(
         SETTINGS[key].defaultValue,
@@ -35,6 +35,10 @@ describe('settings registry', () => {
     ['quote_request_daily_limit', 1],
     ['quote_request_daily_limit', 100],
     ['delivery_cutoff_time', '23:59'],
+    ['delivery_same_day_cutoff_time', '00:00'],
+    ['ai_generation_design_limit', 0],
+    ['claim_sla_days', { decision: 1, inspection: 60 }],
+    ['store_holidays', ['2027-02-05', '2028-02-29']],
     ['custom_estimate', { ai_min_weight_g: 2.5, ai_min_labor_vnd: 0 }],
     ['delivery_fee_bands', [{ max_km: 0.5, fee_vnd: 0 }]],
   ])('accepts %s = %j', (key, value) => {
@@ -51,6 +55,15 @@ describe('settings registry', () => {
     ['quote_request_daily_limit', 101],
     ['delivery_cutoff_time', '24:00'],
     ['delivery_cutoff_time', '9:00'],
+    ['delivery_same_day_cutoff_time', '10h'],
+    ['ai_generation_design_limit', 21],
+    ['claim_pickup_qr_days', 0],
+    ['claim_sla_days', { decision: 0, inspection: 3 }],
+    ['claim_sla_days', { decision: 2 }],
+    ['store_holidays', '2027-02-05'],
+    ['store_holidays', ['2027-02-30']],
+    ['store_holidays', ['05/02/2027']],
+    ['store_holidays', ['2027-02-05', '2027-02-05']],
     ['custom_estimate', { ai_min_weight_g: 0, ai_min_labor_vnd: 1 }],
     ['custom_estimate', { ai_min_weight_g: 3 }],
     ['custom_estimate', { ai_min_weight_g: 3, ai_min_labor_vnd: 1, x: 1 }],
