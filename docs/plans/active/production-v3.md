@@ -129,7 +129,10 @@ Filled in per part.
 | Older worker calls against the version before this work, 24 images | PASS, byte for byte the same |
 | Drawings of a synthetic print, whole and partial, in all four frames, looked at | PASS after a correction, see below |
 | Build of the Gateway, Commerce and Experience; start of the built Gateway and of two built Commerce instances | PASS |
-| The stack with IAM, Experience and S3; permissions of real accounts; notices that arrive | NOT RUN |
+| After the merge with parts 5b and 5c: typecheck, lint, proto check, boundaries, guardrails, build of the four services | PASS |
+| Whole jest suite after the merge | 2,465 passed, 51 skipped (they need a test database), 1 failed: `pickup-holiday.spec.ts`, known from before |
+| The local stack with IAM, Experience, a stand-in for S3 and PayOS, the Python worker in its container, two Commerce instances and two Gateways, accounts of each role: 73 checks, with races, a stopped worker, images that disappear, notices, and a refund after a dropped engraving | PASS, 73 of 73 |
+| The same for shortages (59) and refunds (75) of `ordering-v3.md` | PASS |
 | Real fingerprint device, MQTT broker, prints of real fingers | NOT RUN |
 
 Known limits:
