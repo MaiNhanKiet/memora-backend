@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Notices } from '../../../shared/experience-grpc/notices';
+import { vnd } from '../../shared/application/vnd';
 import type { NoticedOrder } from './deposit.repository';
 
 /** Sent after the commit. Nobody waits for a notice, and a lost one fails nothing. */
@@ -62,8 +63,4 @@ export class DepositNotices {
       },
     });
   }
-}
-
-function vnd(amount: bigint): string {
-  return `${amount.toLocaleString('vi-VN')}đ`;
 }

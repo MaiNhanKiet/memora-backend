@@ -1,3 +1,5 @@
+import type { PaidLink } from '../domain/paid-link';
+
 export const PAYMENT_LINKS = Symbol('PAYMENT_LINKS');
 
 export interface PaymentLink {
@@ -45,6 +47,8 @@ export interface PaymentLinks {
   }): Promise<PaymentLink>;
   /** Undefined: no link was ever made. */
   find(requestCode: string): Promise<LinkState | undefined>;
+  /** With the bank accounts that paid it, only for a refund. Undefined: no link was ever made. */
+  findPaid(requestCode: string): Promise<PaidLink | undefined>;
   cancel(requestCode: string, reason: string): Promise<LinkState | undefined>;
   /** Undefined: signed, but not about a payment. 400 `PAYOS_WEBHOOK_INVALID` without a signature. */
   readNotice(dataJson: string, signature: string): PaidNotice | undefined;

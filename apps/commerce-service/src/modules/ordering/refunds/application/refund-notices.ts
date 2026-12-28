@@ -1,0 +1,44 @@
+import { Injectable } from '@nestjs/common';
+import { Notices } from '../../../shared/experience-grpc/notices';
+import { vnd } from '../../shared/application/vnd';
+import type { NoticedRefund, RefundChange } from './refund.repository';
+
+/** Sent after the commit. Nobody waits for a notice, and a lost one fails nothing. */
+@Injectable()
+export class RefundNotices {
+  constructor(private readonly notices: Notices) {}
+
+  changed({ kind, refund }: RefundChange): void {
+    if (kind !== 'SUCCEEDED') {
+      this.needsReview(refund, kind);
+      return;
+    }
+    void this.notices.send({
+      eventKey: `refund:${refund.refundId}:paid`,
+      notificationType: 'REFUND_PAID',
+      userId: refund.customerId,
+      variables: {
+        orderCode: refund.orderCode,
+        amount: vnd(refund.amountVnd),
+        actionPath: `/orders/${refund.orderId}`,
+      },
+    });
+  }
+
+  /** The key makes it one notice, however often it is sent. */
+  needsReview(
+    refund: Omit<NoticedRefund, 'customerId'>,
+    why: 'FAILED' | 'CONTRADICTED' | 'NO_RESULT',
+  ): void {
+    void this.notices.send({
+      eventKey: `refund:${refund.refundId}:${why.toLowerCase()}`,
+      notificationType: 'REFUND_NEEDS_REVIEW',
+      roleCode: 'MANAGER',
+      variables: {
+        orderCode: refund.orderCode,
+        amount: vnd(refund.amountVnd),
+        actionPath: `/admin/orders/${refund.orderId}`,
+      },
+    });
+  }
+}

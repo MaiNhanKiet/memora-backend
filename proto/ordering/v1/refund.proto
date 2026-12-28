@@ -1,0 +1,272 @@
+syntax = "proto3";
+
+package memora.ordering.v1;
+
+import "common/v1/actor.proto";
+import "common/v1/pagination.proto";
+import "ordering/v1/ordering.proto";
+import "pricing/v1/pricing.proto";
+
+// Payments as the staff see them, refunds, and the documents of a buyer
+// (docs/plans/active/ordering-v3.md, section 9).
+// The Gateway checks the permission of the staff methods.
+// Errors carry a stable code as the message: REFUND_REASONS in
+// libs/contracts/src/ordering/refund.grpc.ts, or ORDER_REASONS.
+
+service PaymentStaffService {
+  // Newest first.
+  rpc ListPayments (PaymentListRequest) returns (PaymentListResponse);
+  rpc GetPaymentSummary (PaymentSummaryRequest) returns (PaymentSummary);
+  // The bank accounts that paid the order. Asks PayOS.
+  rpc GetRefundDestinations (OrderStaffRequest) returns (RefundDestinations);
+  // Writes a refund that waits. Sends nothing.
+  rpc OpenRefund (RefundOpenRequest) returns (StaffPayment);
+  // What SendPayout would do now. Writes and sends nothing.
+  rpc PreviewPayout (StaffPaymentRequest) returns (PayoutPreview);
+  // The only method that sends money, once per refund. Again: what became of it.
+  rpc SendPayout (PayoutSendRequest) returns (StaffPayment);
+  // Asks PayOS what became of a deposit or of a payout that was sent.
+  rpc RefreshPayment (StaffPaymentRequest) returns (StaffPayment);
+  // The Manager has transferred the money by hand.
+  rpc ConfirmManualRefund (ManualRefundRequest) returns (StaffPayment);
+  // PayOS does not know a payout that was sent more than seven days ago.
+  rpc MarkPayoutFailed (PayoutFailedRequest) returns (StaffPayment);
+  // The account the payouts are paid from.
+  rpc GetPayoutAccount (PayoutAccountRequest) returns (PayoutAccount);
+}
+
+// A buyer as in OrderService.
+service OrderDocumentService {
+  rpc GetPaymentReceipt (OrderPaymentRequest) returns (PaymentReceipt);
+  rpc GetOrderInvoice (OrderRequest) returns (OrderInvoice);
+}
+
+message StaffPayment {
+  string payment_id = 1;
+  string order_id = 2;
+  string order_code = 3;
+  string order_status = 4;
+  // DEPOSIT, BALANCE, REFUND, SERVICE_FEE.
+  string payment_type = 5;
+  int64 amount_vnd = 6;
+  // PENDING, SUCCEEDED, FAILED, EXPIRED.
+  string status = 7;
+  optional int64 request_code = 8;
+  // Of the bank. Not unique.
+  optional string transaction_code = 9;
+  optional string expires_at = 10;
+  optional string paid_at = 11;
+  string created_at = 12;
+  // Only of a REFUND.
+  optional RefundProgress refund = 13;
+}
+
+message RefundProgress {
+  // WAITING, SENT, PROCESSING, SUCCEEDED, FAILED.
+  string stage = 1;
+  string reason = 2;
+  // The payment whose bank account gets the money.
+  string source_payment_id = 3;
+  OrderEventActor opened_by = 4;
+  // Once it was sent.
+  optional SentPayout payout = 5;
+  optional string failure_reason = 6;
+  // Paid by hand: the picture of the transfer.
+  optional string evidence_asset_id = 7;
+}
+
+message SentPayout {
+  string bank_name = 1;
+  string account_last4 = 2;
+  optional string recipient_name = 3;
+  // The bank said the same name. False: a Manager confirmed it.
+  bool name_verified = 4;
+  optional int64 estimated_fee_vnd = 5;
+  string submitted_at = 6;
+  // Of PayOS. Absent: it has not answered yet.
+  optional string payout_id = 7;
+}
+
+message PaymentListRequest {
+  memora.common.v1.PaginationRequest pagination = 1;
+  optional string payment_type = 2;
+  optional string status = 3;
+  // Part of the order code or of the transaction code.
+  optional string search = 4;
+  // Days of Vietnam, YYYY-MM-DD, both included. Of the money, or of the row while nothing was paid.
+  optional string from = 5;
+  optional string to = 6;
+}
+
+message PaymentListResponse {
+  repeated StaffPayment data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message PaymentSummaryRequest {
+  // Days of Vietnam, YYYY-MM-DD, both included.
+  string from = 1;
+  string to = 2;
+}
+
+message PaymentTotal {
+  int32 count = 1;
+  int64 amount_vnd = 2;
+}
+
+message PaymentSummary {
+  // SUCCEEDED in the period.
+  PaymentTotal deposits = 1;
+  PaymentTotal balances = 2;
+  PaymentTotal service_fees = 3;
+  PaymentTotal refunds = 4;
+  int64 in_vnd = 5;
+  int64 out_vnd = 6;
+  // Negative: more went out.
+  int64 net_vnd = 7;
+  // Now, whatever the period: refunds a Manager has to send, and those without a result.
+  PaymentTotal refunds_to_send = 8;
+  PaymentTotal refunds_sent = 9;
+}
+
+message RefundDestinations {
+  // What a new refund can be at most.
+  int64 refundable_vnd = 1;
+  // The refund that is open: no other can be opened.
+  optional string open_refund_id = 2;
+  // The payments that came in, oldest first.
+  repeated RefundDestinationItem items = 3;
+}
+
+message RefundDestinationItem {
+  string payment_id = 1;
+  string payment_type = 2;
+  int64 amount_vnd = 3;
+  string paid_at = 4;
+  // Absent when the account is not known: `problem` says why.
+  optional BankAccount account = 5;
+  // PAYER_PROBLEMS.
+  optional string problem = 6;
+}
+
+message BankAccount {
+  string bank_name = 1;
+  string account_last4 = 2;
+  // As PayOS received it.
+  optional string account_name = 3;
+}
+
+message RefundOpenRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  int64 amount_vnd = 3;
+  string reason = 4;
+  // Absent: the last payment that came in.
+  optional string source_payment_id = 5;
+}
+
+message StaffPaymentRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string payment_id = 2;
+}
+
+message PayoutPreview {
+  StaffPayment payment = 1;
+  optional BankAccount account = 2;
+  // MATCHED: the bank says the same name. TO_CONFIRM: a Manager has to. Absent: see `blockers`.
+  optional string name_check = 3;
+  // What the bank calls the holder of the account, when it was asked.
+  optional string name_at_bank = 4;
+  // MEMORA pays it.
+  optional int64 fee_vnd = 5;
+  optional int64 balance_vnd = 6;
+  // PAYOUT_BLOCKERS and PAYER_PROBLEMS.
+  repeated PayoutBlocker blockers = 7;
+  bool can_send = 8;
+}
+
+message PayoutBlocker {
+  string code = 1;
+  string message = 2;
+}
+
+message PayoutSendRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string payment_id = 2;
+  // Needed when `name_check` of the preview is TO_CONFIRM.
+  bool confirm_account_name = 3;
+}
+
+message ManualRefundRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string payment_id = 2;
+  string transaction_code = 3;
+  // A private picture the same Manager uploaded.
+  string evidence_asset_id = 4;
+}
+
+message PayoutFailedRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string payment_id = 2;
+  string note = 3;
+}
+
+message PayoutAccountRequest {}
+
+message PayoutAccount {
+  int64 balance_vnd = 1;
+  optional string account_name = 2;
+  optional string account_last4 = 3;
+  // False: payouts are switched off, SendPayout answers PAYOUT_UNAVAILABLE.
+  bool can_send = 4;
+}
+
+message PaymentReceipt {
+  string payment_id = 1;
+  string payment_type = 2;
+  int64 amount_vnd = 3;
+  string paid_at = 4;
+  string order_id = 5;
+  string order_code = 6;
+  string buyer_name = 7;
+  // Of a REFUND.
+  optional string reason = 8;
+  // Of a REFUND through PayOS.
+  optional string bank_name = 9;
+  optional string account_last4 = 10;
+}
+
+message OrderInvoice {
+  string order_id = 1;
+  string order_code = 2;
+  string order_status = 3;
+  string ordered_at = 4;
+  string buyer_name = 5;
+  string recipient_name = 6;
+  string recipient_phone = 7;
+  string fulfillment_method = 8;
+  optional string delivery_address = 9;
+  repeated InvoiceRing rings = 10;
+  OrderAmounts amounts = 11;
+  // SUCCEEDED, oldest first.
+  repeated InvoicePayment payments = 12;
+}
+
+message InvoiceRing {
+  int32 item_no = 1;
+  string template_name = 2;
+  string material_name = 3;
+  string ring_size_code = 4;
+  // TEXT, SOUNDWAVE, FINGERPRINT.
+  repeated string engraving_types = 5;
+  int64 price_vnd = 6;
+  repeated memora.pricing.v1.PriceEstimateLine price_lines = 7;
+  optional string serial_no = 8;
+}
+
+message InvoicePayment {
+  string payment_id = 1;
+  string payment_type = 2;
+  int64 amount_vnd = 3;
+  string paid_at = 4;
+}

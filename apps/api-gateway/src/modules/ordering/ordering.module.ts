@@ -16,12 +16,17 @@ import {
   OrdersGrpcClient,
   ordersGrpcClientOptions,
 } from './clients/orders-grpc.client';
+import {
+  RefundsGrpcClient,
+  refundsGrpcClientOptions,
+} from './clients/refunds-grpc.client';
 import { AdminOrdersController } from './order-management/controllers/admin-orders.controller';
 import {
   AdminOrderCancellationsController,
   OrderCancellationsController,
 } from './order-management/controllers/order-cancellations.controller';
 import { AdminPaymentsController } from './payments/controllers/admin-payments.controller';
+import { AdminRefundsController } from './payments/controllers/admin-refunds.controller';
 import { OrderPaymentsSseController } from './payments/controllers/order-payments-sse.controller';
 import { OrderPaymentsController } from './payments/controllers/order-payments.controller';
 import { PaymentsWebhookController } from './payments/controllers/payments-webhook.controller';
@@ -35,6 +40,7 @@ import { OrderBuyers } from './shared/order-buyers';
     IamClientsModule,
     ClientsModule.registerAsync([
       ordersGrpcClientOptions(),
+      refundsGrpcClientOptions(),
       domainGrpcClientOptions({
         name: COMMERCE_ORDERING_GRPC_CLIENT,
         urlConfigKey: 'apiGateway.commerceGrpcUrl',
@@ -53,6 +59,7 @@ import { OrderBuyers } from './shared/order-buyers';
     OrderPaymentsSseController,
     OrderPaymentsController,
     AdminPaymentsController,
+    AdminRefundsController,
     PaymentsWebhookController,
     ReceiptsInvoicesController,
     AdminClaimQuotesController,
@@ -61,6 +68,7 @@ import { OrderBuyers } from './shared/order-buyers';
   providers: [
     OrderingGrpcClient,
     OrdersGrpcClient,
+    RefundsGrpcClient,
     OrderBuyers,
     PaymentEventsService,
     FoundDepositsService,

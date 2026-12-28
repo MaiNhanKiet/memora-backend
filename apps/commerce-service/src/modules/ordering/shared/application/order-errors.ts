@@ -4,7 +4,7 @@ import {
   PreconditionFailedException,
   type HttpException,
 } from '@nestjs/common';
-import { ORDER_REASONS } from '@app/contracts';
+import { ORDER_REASONS, REFUND_REASONS } from '@app/contracts';
 
 const NOT_FOUND: ReadonlySet<string> = new Set([
   ORDER_REASONS.NOT_FOUND,
@@ -14,6 +14,8 @@ const NOT_FOUND: ReadonlySet<string> = new Set([
 const NOT_AGREED: ReadonlySet<string> = new Set([
   ORDER_REASONS.ENGRAVING_NOT_CONFIRMED,
   ORDER_REASONS.STORE_VISIT_NOT_ACCEPTED,
+  REFUND_REASONS.NAME_NOT_CONFIRMED,
+  REFUND_REASONS.EVIDENCE_NOT_USABLE,
 ]);
 
 export function refusal(code: string): HttpException {

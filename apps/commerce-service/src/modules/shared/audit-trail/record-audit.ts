@@ -28,3 +28,20 @@ export async function recordAudit(
     },
   });
 }
+
+/** For what others may tell again and again: the same row is written once. */
+export async function recordAuditOnce(
+  tx: Prisma.TransactionClient,
+  entry: AuditEntry & { changes: Prisma.InputJsonObject },
+): Promise<void> {
+  const known = await tx.audit_events.findFirst({
+    where: {
+      entity_type: entry.entityType,
+      entity_id: entry.entityId,
+      action: entry.action,
+      changes: { equals: entry.changes },
+    },
+    select: { id: true },
+  });
+  if (!known) await recordAudit(tx, entry);
+}

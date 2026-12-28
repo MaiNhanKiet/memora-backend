@@ -10,6 +10,8 @@ import type {
   PaymentLinks,
   Transfer,
 } from '../application/payment-links.port';
+import type { PaidLink, PayerTransfer } from '../domain/paid-link';
+import { isCount, readMoment } from './payos-values';
 import { isPayosSignature, payosSignature } from './payos-signature';
 
 const TIMEOUT_MS = 5000;
@@ -82,6 +84,12 @@ export class PayosPaymentLinks implements PaymentLinks {
   find(requestCode: string): Promise<LinkState | undefined> {
     return this.guarded(async () =>
       readState(requestCode, await this.call(`/${requestCode}`)),
+    );
+  }
+
+  findPaid(requestCode: string): Promise<PaidLink | undefined> {
+    return this.guarded(async () =>
+      readPaidLink(requestCode, await this.call(`/${requestCode}`)),
     );
   }
 
@@ -188,6 +196,36 @@ function readState(
   };
 }
 
+function readPaidLink(
+  requestCode: string,
+  data: Record<string, unknown> | undefined,
+): PaidLink | undefined {
+  if (!data) return undefined;
+  const { orderCode, amountPaid, transactions } = data;
+  if (String(orderCode) !== requestCode || !isCount(amountPaid)) {
+    throw new Error('PayOS answered something else');
+  }
+  const transfers: unknown[] = Array.isArray(transactions) ? transactions : [];
+  return { paidVnd: BigInt(amountPaid), transfers: transfers.map(readPayer) };
+}
+
+function readPayer(value: unknown): PayerTransfer {
+  const transfer = isRecord(value) ? value : {};
+  const textOf = (key: string) => {
+    const text = transfer[key];
+    return typeof text === 'string' || typeof text === 'number'
+      ? String(text)
+      : undefined;
+  };
+  return {
+    amountVnd: isCount(transfer.amount) ? BigInt(transfer.amount) : 0n,
+    bankId: textOf('counterAccountBankId'),
+    bankName: textOf('counterAccountBankName'),
+    accountNumber: textOf('counterAccountNumber'),
+    accountName: textOf('counterAccountName'),
+  };
+}
+
 function readTransfer({
   reference,
   transactionDateTime,
@@ -199,18 +237,6 @@ function readTransfer({
   };
 }
 
-/** Only with an offset: PayOS also sends times without one and does not say which zone they are in. */
-function readMoment(value: unknown): Date | undefined {
-  if (
-    typeof value !== 'string' ||
-    !/^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/.test(value)
-  ) {
-    return undefined;
-  }
-  const moment = new Date(value.replace(' ', 'T'));
-  return Number.isNaN(moment.getTime()) ? undefined : moment;
-}
-
 function readObject(json: string): Record<string, unknown> | undefined {
   try {
     const value: unknown = JSON.parse(json);
@@ -218,8 +244,4 @@ function readObject(json: string): Record<string, unknown> | undefined {
   } catch {
     return undefined;
   }
-}
-
-function isCount(value: unknown): value is number {
-  return Number.isSafeInteger(value) && (value as number) >= 0;
 }

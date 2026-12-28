@@ -127,6 +127,29 @@ Known limits:
 - Money of another amount closes nothing by itself: when the time ends the order is cancelled as unpaid, and the Manager has the notice and the audit row. 5c makes it refundable.
 - An engraving source that is deleted at the very moment it is ordered can lose its file; the drawing of the order stays.
 
+### Part 5c (2026-12-29)
+
+| Check | Result |
+|---|---|
+| Typecheck of the root project, the Gateway, Commerce and Experience, lint of the changed files, proto check, boundaries, guardrails | PASS |
+| Unit and integration tests, whole suite in 4 shards | 2,359 passed, 5 skipped, 1 failed: `pickup-holiday.spec.ts`, which failed before this work |
+| Refunds on the V3 migrations in an in-process PostgreSQL, with stand-ins for PayOS, VietQR, Redis and Experience: late money, another amount, an overpaid order, the end of a cancelled order, two presses at once, sending and paying by hand at once, a lost answer, a refusal, money the bank gave back, a payout PayOS does not know before and after 7 days, PayOS saying the opposite later, lists, sums, receipt, invoice, no account number in the database, the log or a notice | PASS, 39 of 39 |
+| Signatures compared with the library of PayOS | PASS |
+| Routes R1 to R12 of the Gateway over HTTP, with the real proto | PASS |
+| R1 to R12 over HTTP through the Gateway mappers, the proto and Commerce on the test database | PASS |
+| Build of the Gateway and Commerce | PASS |
+| Two instances on a real PostgreSQL and Redis, a crash between the commit and the call to PayOS | NOT RUN |
+| Real PayOS payouts and VietQR | NOT RUN |
+
+Known limits:
+
+- A transfer to a QR code that is already paid or closed with money is not a payment of its own: it is in the audit log and the notice to the Manager only, so R4 cannot give it back.
+- A CANCELLED order cannot get another refund.
+- An answer of PayOS about another amount than the one that was sent changes nothing; the refund stays PENDING until R9 or an answer that fits.
+- `refundsToSend` of R2 counts refunds that are open. An order that is REFUND_PENDING without one (late money, a refund that failed) is in `GET /admin/orders/action-counts`.
+- The evidence of R8 can only be opened by the Manager who uploaded it.
+- A crash between the commit and the notice loses the notice.
+
 ## 8. Part 5b: stock that ran out after the deposit, cancelling after the deposit
 
 Approved 2026-12-29. Branch `refactor/ordering-v3-cancel`.

@@ -177,7 +177,7 @@ export function toOrderListItemDto(order: OrderListItem): OrderListItemDto {
   };
 }
 
-function toAmountsDto(amounts: OrderAmounts): OrderAmountsDto {
+export function toAmountsDto(amounts: OrderAmounts): OrderAmountsDto {
   return {
     ringsVnd: toSafeInt64(amounts.ringsVnd),
     deliveryFeeVnd: toSafeInt64(amounts.deliveryFeeVnd),
