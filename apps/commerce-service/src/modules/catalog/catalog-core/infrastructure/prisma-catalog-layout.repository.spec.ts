@@ -1,5 +1,5 @@
-import { Prisma } from '../../../../../generated/prisma/client';
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { Prisma } from '../../../../../generated/legacy/client';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import {
   gemstoneLayoutRevision,
   parseGemstoneLayout,
@@ -67,7 +67,7 @@ describe('PrismaCatalogRepository.replaceGemstoneLayout', () => {
     return {
       tx,
       repository: new PrismaCatalogRepository(
-        prisma as unknown as PrismaService,
+        prisma as unknown as LegacyPrismaService,
       ),
     };
   }

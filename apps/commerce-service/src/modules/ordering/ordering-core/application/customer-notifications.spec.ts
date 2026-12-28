@@ -7,8 +7,8 @@ import {
   type OutboundGrpcConnection,
 } from '@app/common';
 import type { EnqueueNotificationRequest } from '@app/contracts';
-import { Prisma } from '../../../../../generated/prisma/client';
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { Prisma } from '../../../../../generated/legacy/client';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { ExperienceCustomerNotificationSender } from '../infrastructure/experience-customer-notifier.adapter';
 import {
   CustomerNotificationRelayWorker,
@@ -85,7 +85,7 @@ function fakeDatabase(
     },
   };
   return {
-    prisma: prisma as unknown as PrismaService,
+    prisma: prisma as unknown as LegacyPrismaService,
     rows: () => [...committed.values()],
     failCommits: () => (failCommit = true),
   };
@@ -438,7 +438,7 @@ describe('relay sender (ExperienceCustomerNotificationSender)', () => {
   function sender(enqueue: jest.Mock, configured = true) {
     return new ExperienceCustomerNotificationSender(
       fakeConnection(enqueue, configured),
-      prisma as unknown as PrismaService,
+      prisma as unknown as LegacyPrismaService,
       claims as unknown as OperationsClaimAccess,
     );
   }
@@ -551,7 +551,7 @@ describe('PrismaCustomerNotificationOutboxStore', () => {
       ),
     };
     const rows = await new PrismaCustomerNotificationOutboxStore(
-      prisma as unknown as PrismaService,
+      prisma as unknown as LegacyPrismaService,
     ).claimDue(20, 300_000);
     expect(sql).toContain(
       "WHERE status = 'PENDING' AND next_attempt_at <= now()",
@@ -581,7 +581,7 @@ describe('PrismaCustomerNotificationOutboxStore', () => {
     };
     const store = new PrismaCustomerNotificationOutboxStore({
       notification_outbox: outbox,
-    } as unknown as PrismaService);
+    } as unknown as LegacyPrismaService);
     const row = await storedRow(orderPaymentExpiredNotice(ORDER_ID));
     const at = new Date();
     await store.markSent(row, at);

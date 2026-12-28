@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { Prisma } from '../../../../../generated/prisma/client';
+import { Prisma } from '../../../../../generated/legacy/client';
 import type { ClaimExecutionContext } from '@app/contracts';
 
 const FIXED_PRICES = new Set([

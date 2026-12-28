@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { OutboxRelayRow, OutboxRelayStore } from '@app/common';
-import type { Prisma } from '../../../../../generated/prisma/client';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { Prisma } from '../../../../../generated/legacy/client';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import type {
   CustomerNotice,
   CustomerNotifier,
@@ -64,7 +64,7 @@ interface RawOutboxRow {
  */
 @Injectable()
 export class PrismaCustomerNotificationOutboxStore implements OutboxRelayStore<CustomerNotificationOutboxRow> {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   async claimDue(
     limit: number,

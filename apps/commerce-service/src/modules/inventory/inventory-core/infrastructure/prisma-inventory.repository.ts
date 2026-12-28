@@ -23,15 +23,15 @@ import type {
   ProductionMaterialAllocation,
   ProductionMaterialAllocations,
 } from '@app/contracts';
-import { Prisma } from '../../../../../generated/prisma/client';
+import { Prisma } from '../../../../../generated/legacy/client';
 import type {
   allocations,
   certified_gemstones,
   inventory_movements,
   ring_item_version_gemstones,
   stock_lots,
-} from '../../../../../generated/prisma/client';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+} from '../../../../../generated/legacy/client';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { findActiveCertifiedGemstonePriceVersions } from '../../../shared/pricing/infrastructure/active-prices';
 import type {
   AllocationListFilter,
@@ -255,7 +255,7 @@ export function nextLotStatus(current: string, nextOnHand: number): string {
 
 @Injectable()
 export class PrismaInventoryRepository implements InventoryRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   async previewProductionMaterials(
     request: PreviewProductionMaterialsRequest,
@@ -1292,7 +1292,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
   private async createOnce<T>(
     requestId: string | undefined,
     replay: (
-      db: Prisma.TransactionClient | PrismaService,
+      db: Prisma.TransactionClient | LegacyPrismaService,
       requestId: string,
     ) => Promise<T | undefined>,
     create: (tx: Prisma.TransactionClient) => Promise<T>,
@@ -1316,7 +1316,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
 
   /** Same request id and same fields return the lot already received; anything else is a conflict. */
   private async replayStockReceipt(
-    db: Prisma.TransactionClient | PrismaService,
+    db: Prisma.TransactionClient | LegacyPrismaService,
     requestId: string,
     expected: {
       stockType: 'RING_BLANK' | 'GEMSTONE';
@@ -1617,7 +1617,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
       purchaseCost?: number;
       locationCode?: string;
     },
-    db: Prisma.TransactionClient | PrismaService = this.prisma,
+    db: Prisma.TransactionClient | LegacyPrismaService = this.prisma,
   ): Promise<CertifiedGemstoneRecord | undefined> {
     const row = await db.certified_gemstones.findUnique({
       where: { id: requestId },

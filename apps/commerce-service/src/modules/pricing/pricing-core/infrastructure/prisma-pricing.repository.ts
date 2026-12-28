@@ -3,14 +3,14 @@ import type {
   EstimatePriceRequest,
   GemstoneSelectionItem,
 } from '@app/contracts';
-import type { Prisma } from '../../../../../generated/prisma/client';
+import type { Prisma } from '../../../../../generated/legacy/client';
 import type {
   price_items,
   price_versions,
   pricing_rules,
   template_variants,
-} from '../../../../../generated/prisma/client';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+} from '../../../../../generated/legacy/client';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { activeAt } from '../../../shared/pricing/infrastructure/active-prices';
 import { resolveGemstoneSelections } from '../../../shared/gemstone-configuration/infrastructure/resolve-gemstone-selections';
 import { EstimatePriceUseCase } from '../application/estimate-price.use-case';
@@ -307,7 +307,7 @@ export class PrismaPricingRepository
   extends PrismaPricingEstimateReader
   implements PricingRepository
 {
-  constructor(private readonly prisma: PrismaService) {
+  constructor(private readonly prisma: LegacyPrismaService) {
     super(prisma);
   }
 

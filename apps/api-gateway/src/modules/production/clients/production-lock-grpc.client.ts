@@ -19,7 +19,7 @@ export class ProductionLockGrpcClient
     config: ConfigService,
     @Inject(PRODUCTION_GRPC_CLIENT) private readonly client: ClientGrpc,
   ) {
-    super(config, 'apiGateway.operationsInternalGrpcSecret', {
+    super(config, 'apiGateway.commerceInternalGrpcSecret', {
       optional: true,
     });
   }

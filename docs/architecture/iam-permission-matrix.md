@@ -51,7 +51,7 @@ A guest (`users.account_type = GUEST`) has no role and no JWT. Guest routes chec
 
 ## Old names (temporary)
 
-Routes of Commerce, Operations and Experience still use the RBAC v1 names. `libs/contracts/src/iam/legacy-permissions.ts` maps each one to its V3 code. Every domain drops its own names in its V3 step, and the file goes with the last one. New code uses only V3 names.
+Routes of Commerce and Experience still use the RBAC v1 names. `libs/contracts/src/iam/legacy-permissions.ts` maps each one to its V3 code. Every domain drops its own names in its V3 step, and the file goes with the last one. New code uses only V3 names.
 
 | V3 code | Old names that map to it |
 |---|---|

@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { PRICING_RULE_MISSING } from '@app/contracts';
-import type { Prisma } from '../../../../../generated/prisma/client';
+import type { Prisma } from '../../../../../generated/legacy/client';
 
 export type ScopedFeeRuleType =
   'DELIVERY_FEE' | 'CANCELLATION_FEE' | 'REDELIVERY_FEE';

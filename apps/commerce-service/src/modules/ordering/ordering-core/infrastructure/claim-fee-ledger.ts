@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Prisma } from '../../../../../generated/prisma/client';
+import { Prisma } from '../../../../../generated/legacy/client';
 
 export async function readClaimFeeLedger(
   tx: Prisma.TransactionClient,

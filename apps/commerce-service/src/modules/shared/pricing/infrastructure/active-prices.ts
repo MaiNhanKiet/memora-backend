@@ -1,4 +1,4 @@
-import type { Prisma } from '../../../../../generated/prisma/client';
+import type { Prisma } from '../../../../../generated/legacy/client';
 
 export function activeAt(at: Date) {
   return {

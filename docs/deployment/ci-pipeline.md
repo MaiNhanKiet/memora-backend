@@ -17,9 +17,9 @@ Concurrency cancels superseded runs on the same PR or branch.
 
 | Job | What it proves |
 |---|---|
-| **Quality gates** | Kit, boundaries, proto load, Prisma validate/generate for IAM, Commerce, Operations, and Experience, IAM migrate on CI Postgres, ESLint, `tsc`, Nest builds for Gateway and the four business services, image smoke for the three newer services, Jest unit + IAM refresh mocks, then live Redis cache/queue tests |
+| **Quality gates** | Kit, boundaries, proto load, Prisma validate/generate for IAM, Commerce and Experience, IAM migrate on CI Postgres, ESLint, `tsc`, Nest builds for Gateway and the three business services, image smoke for the two newer services, Jest unit + IAM refresh mocks, then live Redis cache/queue tests |
 | **Security** | No tracked `.env` / key material; production `npm audit` with allowlisted Prisma transitive highs only; **critical always fails** |
-| **Publish GHCR** | After both jobs PASS, **push to `main` only** (not PRs, not `dev`): build `linux/amd64` images, Trivy CRITICAL, push Gateway, IAM, IAM migrate, Commerce, Operations, and Experience at `ghcr.io/mainhankiet/memora-<name>:<sha>`. This document does not claim a registry publish has succeeded. |
+| **Publish GHCR** | After both jobs PASS, **push to `main` only** (not PRs, not `dev`): build `linux/amd64` images, Trivy CRITICAL, push Gateway, IAM, IAM migrate, Commerce and Experience at `ghcr.io/mainhankiet/memora-<name>:<sha>`. This document does not claim a registry publish has succeeded. |
 
 Required checks to enable after the workflow has run once on GitHub:
 

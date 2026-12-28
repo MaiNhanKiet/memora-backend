@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '../../../../../generated/prisma/client';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { Prisma } from '../../../../../generated/legacy/client';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import {
   FINAL_PAYMENT_CREDIT_STAGES,
   finalPaymentTransactions,
@@ -317,7 +317,7 @@ function toIssuedDocument<K extends SalesDocumentSnapshot['kind']>(
 
 @Injectable()
 export class PrismaSalesDocumentsRepository implements SalesDocumentsRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   async claim(): Promise<SalesDocumentJob | undefined> {
     const leaseId = randomUUID();

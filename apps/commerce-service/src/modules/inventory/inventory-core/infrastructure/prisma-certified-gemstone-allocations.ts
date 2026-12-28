@@ -1,5 +1,5 @@
-import { Prisma } from '../../../../../generated/prisma/client';
-import type { allocations } from '../../../../../generated/prisma/client';
+import { Prisma } from '../../../../../generated/legacy/client';
+import type { allocations } from '../../../../../generated/legacy/client';
 
 const CERTIFIED_HOLD_MS = 15 * 60 * 1000;
 const CERTIFIED_RESERVATION_MS = 7 * 24 * 60 * 60 * 1000;

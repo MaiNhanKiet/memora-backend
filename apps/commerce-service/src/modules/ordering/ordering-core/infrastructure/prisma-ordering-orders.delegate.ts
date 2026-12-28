@@ -15,8 +15,8 @@ import {
   type AdminOrderEvent,
   type RingItemSummary,
 } from '@app/contracts';
-import { Prisma } from '../../../../../generated/prisma/client';
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { Prisma } from '../../../../../generated/legacy/client';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import {
   extractCertifiedPriceVersionIds,
   extractMaintenancePlan,
@@ -274,7 +274,7 @@ const URGENCY_BUCKETS: readonly {
 ];
 
 export class PrismaOrderingOrdersDelegate {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   async findDraftsByIds(
     draftIds: readonly string[],

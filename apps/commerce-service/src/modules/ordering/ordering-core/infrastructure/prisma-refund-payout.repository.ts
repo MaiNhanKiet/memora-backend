@@ -3,8 +3,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '../../../../../generated/prisma/client';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { Prisma } from '../../../../../generated/legacy/client';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import type { RefundTarget } from '../application/claim-finance.repository';
 import type {
   NewRefundPayout,
@@ -38,7 +38,7 @@ const withRefundStatus = {
 type PayoutRow = Prisma.refund_payoutsGetPayload<{
   include: typeof withRefundStatus;
 }>;
-type Client = Prisma.TransactionClient | PrismaService;
+type Client = Prisma.TransactionClient | LegacyPrismaService;
 
 function toRecord(row: PayoutRow): RefundPayoutRecord {
   return {
@@ -124,7 +124,7 @@ function isUniqueViolation(error: unknown): boolean {
 
 @Injectable()
 export class PrismaRefundPayoutRepository implements RefundPayoutRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   async orderExists(orderId: string): Promise<boolean> {
     return Boolean(

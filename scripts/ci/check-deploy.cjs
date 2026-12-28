@@ -20,10 +20,8 @@ const required = [
   'deploy/host/sudoers.memora-deploy.example',
   'docker/iam-migrate.Dockerfile',
   'docker/commerce-service.Dockerfile',
-  'docker/operations-service.Dockerfile',
   'docker/experience-service.Dockerfile',
   'deploy/secrets/commerce.env.example',
-  'deploy/secrets/operations.env.example',
   'deploy/secrets/experience.env.example',
   'deploy/postgres/proposals/service-roles.sql',
   'deploy/postgres/proposals/service-roles-review.sql',
@@ -122,10 +120,8 @@ const releaseExample = readFileSync(
 for (const token of [
   'profiles: [\'domain-services\']',
   'memora-commerce-service',
-  'memora-operations-service',
   'memora-experience-service',
   'COMMERCE_IMAGE',
-  'OPERATIONS_IMAGE',
   'EXPERIENCE_IMAGE',
 ]) {
   if (!compose.includes(token)) {
@@ -141,7 +137,7 @@ if (compose.includes('privileged:')) {
   process.stderr.write('FAIL compose.yaml must not use privileged containers\n');
   process.exit(1);
 }
-for (const token of ['GATEWAY_IMAGE', 'IAM_IMAGE', 'MIGRATE_IMAGE', 'COMMERCE_IMAGE', 'OPERATIONS_IMAGE', 'EXPERIENCE_IMAGE']) {
+for (const token of ['GATEWAY_IMAGE', 'IAM_IMAGE', 'MIGRATE_IMAGE', 'COMMERCE_IMAGE', 'EXPERIENCE_IMAGE']) {
   if (!releaseExample.includes(token)) {
     process.stderr.write(`FAIL release example missing ${token}\n`);
     process.exit(1);

@@ -13,8 +13,8 @@ import type {
   PickupOrderRingVersion,
 } from '@app/contracts';
 import { addHoChiMinhCalendarMonths } from '@app/common';
-import type { Prisma } from '../../../../../generated/prisma/client';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { Prisma } from '../../../../../generated/legacy/client';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import type {
   HandoverStatusVersion,
   OrderHandoverRepository,
@@ -71,7 +71,7 @@ function snapshotDeliveryAddress(
 
 @Injectable()
 export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   async getOrderNumbers(
     orderIds: readonly string[],

@@ -1,4 +1,4 @@
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { PrismaPricingRepository } from './prisma-pricing.repository';
 
 /** Price item list: variant/template filters and versions read explicitly (not the 1:1 include). */
@@ -45,7 +45,7 @@ describe('PrismaPricingRepository.findPriceItems', () => {
     return {
       prisma,
       repository: new PrismaPricingRepository(
-        prisma as unknown as PrismaService,
+        prisma as unknown as LegacyPrismaService,
       ),
     };
   }

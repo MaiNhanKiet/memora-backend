@@ -10,7 +10,6 @@ const APPLICATIONS = [
   'api-gateway',
   'iam-service',
   'commerce-service',
-  'operations-service',
   'experience-service',
 ];
 const SHARED_ALIAS = /^@app\/(?:auth|common|config|contracts|observability|logger|cache|queue)(?:\/.*)?$/;
@@ -46,7 +45,18 @@ function targetApp(candidate) {
 function isPrisma(candidate) {
   return candidate === '@prisma/client'
     || candidate.startsWith('@prisma/client/')
-    || /(?:^|\/)generated\/prisma(?:\/|$)/.test(candidate);
+    || /(?:^|\/)generated\/(?:prisma|legacy)(?:\/|$)/.test(candidate);
+}
+// commerce-service hosts the domains of the former operations-service. The two groups were separate
+// applications, so they still must not import each other; they call each other over gRPC
+// (modules/shared/operations-grpc, modules/shared/commerce-grpc) until a domain is rewritten for V3.
+const COMMERCE_DOMAIN_GROUPS = [
+  new Set(['catalog', 'pricing', 'inventory', 'design', 'ordering']),
+  new Set(['personalization', 'production', 'fulfillment', 'after-sales']),
+];
+function commerceDomainGroup(candidate) {
+  const match = candidate.match(/(?:^|\/)apps\/commerce-service\/src\/modules\/([^/]+)(?:\/|$)/);
+  return match ? COMMERCE_DOMAIN_GROUPS.findIndex((group) => group.has(match[1])) : -1;
 }
 function finding(file, rule, imported, message) {
   return { file, rule, import: imported, message };
@@ -68,6 +78,16 @@ function checkSource(rel, source) {
         'application-must-not-import-other-application',
         imported,
         `${owner} must not import ${other} application code.`,
+      ));
+    }
+    const fromGroup = commerceDomainGroup(normalized);
+    const toGroup = commerceDomainGroup(candidate);
+    if (fromGroup !== -1 && toGroup !== -1 && fromGroup !== toGroup) {
+      errors.push(finding(
+        normalized,
+        'commerce-domain-group-must-not-import-other-group',
+        imported,
+        'Catalog/pricing/inventory/design/ordering and personalization/production/fulfillment/after-sales must not import each other; use the gRPC adapters.',
       ));
     }
     if (owner === 'api-gateway' && prisma) {

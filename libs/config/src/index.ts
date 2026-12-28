@@ -6,7 +6,6 @@ export {
 } from './env/api-gateway.env';
 export { iamConfig, loadIamRuntimeConfig, validateIamEnv } from './env/iam.env';
 export {
-  COMMERCE_DATABASE_NAME,
   COMMERCE_FORBIDDEN_SCHEMAS,
   COMMERCE_OWNED_SCHEMAS,
   assertCommerceDatabaseUrl,
@@ -20,18 +19,6 @@ export {
   type CommerceOwnedSchema,
   type PayosPayoutConfig,
 } from './env/commerce.env';
-export {
-  OPERATIONS_DATABASE_NAME,
-  OPERATIONS_FORBIDDEN_SCHEMAS,
-  OPERATIONS_OWNED_SCHEMAS,
-  assertOperationsDatabaseUrl,
-  loadOperationsRuntimeConfig,
-  operationsConfig,
-  toOperationsPoolConnectionString,
-  validateOperationsEnv,
-  type OperationsEnv,
-  type OperationsOwnedSchema,
-} from './env/operations.env';
 export {
   DEFAULT_CONSULTATION_TURN_BUDGET_MS,
   DEFAULT_LIGHTRAG_ANALYZE_TIMEOUT_MS,

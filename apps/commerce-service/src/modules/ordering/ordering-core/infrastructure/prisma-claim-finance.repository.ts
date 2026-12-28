@@ -4,8 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { Prisma } from '../../../../../generated/prisma/client';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { Prisma } from '../../../../../generated/legacy/client';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import type {
   ClaimFinanceRepository,
   ClaimQuoteCommand,
@@ -56,7 +56,7 @@ function text(value: Prisma.JsonValue | undefined) {
 
 @Injectable()
 export class PrismaClaimFinanceRepository implements ClaimFinanceRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   manageQuote(command: ClaimQuoteCommand) {
     return this.prisma.$transaction(async (tx) => {

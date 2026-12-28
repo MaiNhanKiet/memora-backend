@@ -6,7 +6,7 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
-import { CommerceDatabaseService } from '../../../../persistence/prisma/commerce-database.service';
+import { CommerceDatabaseService } from '../../../../persistence/commerce-database.service';
 import { ORDER_PAYMENT_ACTION_CHANNEL } from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import {
   ORDER_PAYMENT_ACTIONS_REPOSITORY,

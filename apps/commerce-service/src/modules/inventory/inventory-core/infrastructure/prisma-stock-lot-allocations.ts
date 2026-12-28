@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common';
-import { Prisma } from '../../../../../generated/prisma/client';
-import type { allocations } from '../../../../../generated/prisma/client';
+import { Prisma } from '../../../../../generated/legacy/client';
+import type { allocations } from '../../../../../generated/legacy/client';
 
 export async function lockStockLots(
   tx: Prisma.TransactionClient,

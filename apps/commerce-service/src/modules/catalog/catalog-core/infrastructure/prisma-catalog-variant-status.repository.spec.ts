@@ -1,5 +1,5 @@
-import { Prisma } from '../../../../../generated/prisma/client';
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { Prisma } from '../../../../../generated/legacy/client';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { PrismaCatalogRepository } from './prisma-catalog.repository';
 
 /** CAT-VARIANT-STATUS R1-R5 and Q4, checked under the template lock. */
@@ -64,7 +64,7 @@ describe('PrismaCatalogRepository variant status', () => {
     return {
       tx,
       repository: new PrismaCatalogRepository(
-        prisma as unknown as PrismaService,
+        prisma as unknown as LegacyPrismaService,
       ),
     };
   }

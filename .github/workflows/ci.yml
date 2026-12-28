@@ -93,15 +93,12 @@ jobs:
       - name: Prisma validate and generate
         env:
           COMMERCE_DATABASE_URL: postgresql://prisma_generate:unused@127.0.0.1:1/prisma_generate
-          OPERATIONS_DATABASE_URL: postgresql://prisma_generate:unused@127.0.0.1:1/prisma_generate
           EXPERIENCE_DATABASE_URL: postgresql://prisma_generate:unused@127.0.0.1:1/prisma_generate
         run: |
           npm run prisma:iam:validate
           npm run prisma:iam:generate
-          npm run prisma:commerce:validate
-          npm run prisma:commerce:generate
-          npm run prisma:operations:validate
-          npm run prisma:operations:generate
+          npm run prisma:commerce:legacy:validate
+          npm run prisma:commerce:legacy:generate
           npm run prisma:experience:validate
           npm run prisma:experience:generate
 
@@ -120,12 +117,10 @@ jobs:
           npm run build
           npm run build:iam
           npm run build:commerce
-          npm run build:operations
           npm run build:experience
           test -f dist/apps/api-gateway/main.js
           test -f dist/apps/iam-service/main.js
           test -f dist/apps/commerce-service/main.js
-          test -f dist/apps/operations-service/main.js
           test -f dist/apps/experience-service/main.js
 
       - name: Unit and IAM refresh regression tests
@@ -143,9 +138,6 @@ jobs:
             -f docker/commerce-service.Dockerfile \
             -t memora-commerce-service:ci .
           docker build --platform linux/amd64 \
-            -f docker/operations-service.Dockerfile \
-            -t memora-operations-service:ci .
-          docker build --platform linux/amd64 \
             -f docker/experience-service.Dockerfile \
             -t memora-experience-service:ci .
 
@@ -155,6 +147,7 @@ jobs:
           verify_image() {
             image="$1"
             service="$2"
+            client="$3"
             arch="$(docker image inspect "$image" --format '{{.Architecture}}')"
             user="$(docker image inspect "$image" --format '{{.Config.User}}')"
             if [ "$arch" != "amd64" ]; then
@@ -170,8 +163,8 @@ jobs:
               test \"\$(id -u)\" != 0
               test -f /app/dist/apps/${service}/main.js
               test -f /app/proto/grpc/health/v1/health.proto
-              test -f /app/apps/${service}/generated/prisma/client.ts
-              set -- /app/apps/${service}/generated/prisma/models/*.ts
+              test -f /app/apps/${service}/generated/${client}/client.ts
+              set -- /app/apps/${service}/generated/${client}/models/*.ts
               test -f \"\$1\"
               if [ -e /app/.env ] || [ -e /.env ]; then
                 echo 'FAIL: .env present in image' >&2
@@ -185,9 +178,8 @@ jobs:
               echo \"${service} image structure ok\"
             "
           }
-          verify_image memora-commerce-service:ci commerce-service
-          verify_image memora-operations-service:ci operations-service
-          verify_image memora-experience-service:ci experience-service
+          verify_image memora-commerce-service:ci commerce-service legacy
+          verify_image memora-experience-service:ci experience-service prisma
 
       - name: Smoke test service images
         run: |
@@ -283,7 +275,6 @@ jobs:
             echo "${name} smoke ok live=200 ready=503"
           }
           smoke memora-commerce-service:ci memora-commerce-smoke COMMERCE_DATABASE_URL COMMERCE_HEALTH_HOST 5052 COMMERCE_INTERNAL_GRPC_SECRET
-          smoke memora-operations-service:ci memora-operations-smoke OPERATIONS_DATABASE_URL OPERATIONS_HEALTH_HOST 5053 OPERATIONS_INTERNAL_GRPC_SECRET
           smoke memora-experience-service:ci memora-experience-smoke EXPERIENCE_DATABASE_URL EXPERIENCE_HEALTH_HOST 5054 EXPERIENCE_INTERNAL_GRPC_SECRET
 
   security:
@@ -335,9 +326,6 @@ jobs:
           - app: commerce-service
             image: memora-commerce-service
             file: docker/commerce-service.Dockerfile
-          - app: operations-service
-            image: memora-operations-service
-            file: docker/operations-service.Dockerfile
           - app: experience-service
             image: memora-experience-service
             file: docker/experience-service.Dockerfile
@@ -450,12 +438,13 @@ jobs:
           '
 
       - name: Verify service entrypoint and Prisma client
-        if: matrix.app == 'commerce-service' || matrix.app == 'operations-service' || matrix.app == 'experience-service'
+        if: matrix.app == 'commerce-service' || matrix.app == 'experience-service'
         run: |
           set -euo pipefail
           service="${{ matrix.app }}"
           case "$service" in
-            commerce-service|operations-service|experience-service) ;;
+            commerce-service) client="legacy" ;;
+            experience-service) client="prisma" ;;
             *)
               echo "FAIL unexpected publish app" >&2
               exit 1
@@ -476,8 +465,8 @@ jobs:
             test \"\$(id -u)\" != 0
             test -f /app/dist/apps/${service}/main.js
             test -f /app/proto/grpc/health/v1/health.proto
-            test -f /app/apps/${service}/generated/prisma/client.ts
-            set -- /app/apps/${service}/generated/prisma/models/*.ts
+            test -f /app/apps/${service}/generated/${client}/client.ts
+            set -- /app/apps/${service}/generated/${client}/models/*.ts
             test -f \"\$1\"
             if [ -e /app/.env ] || [ -e /.env ]; then
               echo 'FAIL: .env present in image' >&2

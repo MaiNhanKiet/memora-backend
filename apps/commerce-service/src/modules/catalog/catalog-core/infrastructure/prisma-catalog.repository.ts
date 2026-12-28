@@ -16,7 +16,7 @@ import {
   type GemstoneLayoutGroupValue,
   type StoredGemstoneGroup,
 } from '../application/gemstone-layout';
-import { Prisma } from '../../../../../generated/prisma/client';
+import { Prisma } from '../../../../../generated/legacy/client';
 import type {
   gemstone_options,
   gemstone_slots,
@@ -24,9 +24,9 @@ import type {
   ring_templates,
   template_compatibilities,
   template_variants,
-} from '../../../../../generated/prisma/client';
+} from '../../../../../generated/legacy/client';
 import { activeAt } from '../../../shared/pricing/infrastructure/active-prices';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import type {
   CatalogRepository,
   CreateGemstoneOptionInput,
@@ -250,7 +250,7 @@ function toCompatibilityRecord(
 
 @Injectable()
 export class PrismaCatalogRepository implements CatalogRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   async findManyTemplates(
     filter: FindTemplatesFilter,

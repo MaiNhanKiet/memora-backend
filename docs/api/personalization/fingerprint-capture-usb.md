@@ -3,7 +3,7 @@
 The USB path is the fallback for when MQTT fails: the broker is down, the `mqtt.memora.style` tunnel is broken, or the Wi-Fi at the device is down. The device (ESP32-S3 + AS608) is connected to the staff browser over USB serial. The browser forwards its frames to the API Gateway over HTTP. No MQTT broker is involved.
 
 ```text
-Device ──USB──► staff browser ──HTTP──► api-gateway ──gRPC──► operations-service ──► PostgreSQL
+Device ──USB──► staff browser ──HTTP──► api-gateway ──gRPC──► commerce-service ──► PostgreSQL
                 (bridge page)  ◄──HTTP long-poll── api-gateway ◄──gRPC── outbox table
 ```
 

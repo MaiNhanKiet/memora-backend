@@ -4,7 +4,7 @@ package memora.personalization.v1;
 
 import "common/v1/actor.proto";
 
-// Hosted by operations-service. Plan: docs/plans/active/operations-personalization.md
+// Hosted by commerce-service. Plan: docs/plans/active/operations-personalization.md
 // (PERSO-001..003, approved 2026-11-15). The Gateway checks CONSENT_MANAGE_OWN and
 // fills `actor`; Operations checks resource ownership.
 service ConsentService {

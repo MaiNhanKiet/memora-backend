@@ -24,23 +24,23 @@ Re-run the **CI** workflow job **Deploy Mini PC**, or on the Mini PC:
 
 Optional omit `--confirm-migrate` if that SHA has no new Prisma migrations.
 
-## Commerce, Operations and Experience migrations (manual)
+## Commerce and Experience migrations (manual)
 
 `--confirm-migrate` runs **IAM migrations only** (image `memora-iam-migrate`). The helper has no
-migrate step for Commerce, Operations or Experience: their migration roles
-(`commerce_migrate`, `operations_migrate`, `experience_migrate` in
+migrate step for Commerce or Experience: their migration roles
+(`commerce_migrate`, `experience_migrate` in
 `deploy/postgres/proposals/service-roles.sql`) are still a proposal and no migrate image exists
 for them. Until that is decided, a developer applies them by hand **before** deploying a release
-that contains a new folder under `apps/<service>/prisma/migrations/`:
+that contains a new folder under `apps/<service>/prisma/migrations/`. The old Commerce and Operations
+histories in `apps/commerce-service/prisma/legacy/` are frozen and are never applied again:
 
 1. Connect to the Mini PC network (Tailscale) and use a local `.env` whose
-   `COMMERCE_DATABASE_URL`, `OPERATIONS_DATABASE_URL` and `EXPERIENCE_DATABASE_URL` point at the
+   `COMMERCE_DATABASE_URL` and `EXPERIENCE_DATABASE_URL` point at the
    server `memora` database with a role that may run DDL on that schema.
 2. Check out the release commit, then check what is pending (read-only):
 
    ```bash
    npm run prisma:commerce:migrate:status
-   npm run prisma:operations:migrate:status
    npm run prisma:experience:migrate:status
    ```
 
@@ -49,7 +49,6 @@ that contains a new folder under `apps/<service>/prisma/migrations/`:
 
    ```bash
    npm run prisma:commerce:migrate:deploy
-   npm run prisma:operations:migrate:deploy
    npm run prisma:experience:migrate:deploy
    ```
 
@@ -63,7 +62,8 @@ With `--enable-domain-services`, `memora-deploy deploy` checks this **before any
 change**:
 
 - **Shipped:** the migration names in the pinned `memora-iam-migrate` image, which now also
-  carries `apps/{commerce,operations,experience}-service/prisma/migrations`.
+  carries `apps/commerce-service/prisma/legacy/migrations-{commerce,operations}` and
+  `apps/experience-service/prisma/migrations`.
 - **Applied:** the finished, not rolled-back rows of `catalog._prisma_migrations`,
   `after_sales._prisma_migrations` and `memory._prisma_migrations`.
 
@@ -98,7 +98,7 @@ On application health failure the helper rolls **images** back to `previous-rele
 | IAM | `ghcr.io/mainhankiet/memora-iam-service@sha256:…` |
 | Migrate job | `ghcr.io/mainhankiet/memora-iam-migrate@sha256:…` |
 
-The publish matrix also builds Commerce, Operations, and Experience. Those containers are not part of this default deploy. Profile `domain-services` stays disabled until a separate approved change removes the helper blocker.
+The publish matrix also builds Commerce and Experience. Those containers are not part of this default deploy. Profile `domain-services` stays disabled until a separate approved change removes the helper blocker.
 
 Copy digests from the CI **Publish GHCR** job summary for the chosen SHA.
 

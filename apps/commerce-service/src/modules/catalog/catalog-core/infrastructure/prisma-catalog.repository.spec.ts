@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import type { PendingGlbRecord } from '../application/catalog.repository';
 import { PrismaCatalogRepository } from './prisma-catalog.repository';
 
@@ -53,7 +53,9 @@ function setup(pendingRevision?: string) {
   };
   return {
     tx,
-    repository: new PrismaCatalogRepository(prisma as unknown as PrismaService),
+    repository: new PrismaCatalogRepository(
+      prisma as unknown as LegacyPrismaService,
+    ),
   };
 }
 

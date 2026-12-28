@@ -1,6 +1,6 @@
 # MEMORA container images (GHCR)
 
-Push to `main` is configured to publish application images and then deploy Gateway and IAM. Push to `dev` runs Quality and Security only. PostgreSQL, Redis, Cloudflare Tunnel, and RBAC bootstrap stay outside the image build. Commerce, Operations, and Experience images are part of the publish matrix. They are not started by the default Mini PC deploy.
+Push to `main` is configured to publish application images and then deploy Gateway and IAM. Push to `dev` runs Quality and Security only. PostgreSQL, Redis, Cloudflare Tunnel, and RBAC bootstrap stay outside the image build. Commerce and Experience images are part of the publish matrix. They are not started by the default Mini PC deploy.
 
 ## Images
 
@@ -10,7 +10,6 @@ Push to `main` is configured to publish application images and then deploy Gatew
 | IAM Service | `ghcr.io/mainhankiet/memora-iam-service` | `linux/amd64` | Yes |
 | IAM migrate/seed/RBAC job | `ghcr.io/mainhankiet/memora-iam-migrate` | `linux/amd64` | Job only, not a service |
 | Commerce Service | `ghcr.io/mainhankiet/memora-commerce-service` | `linux/amd64` | No. Profile `domain-services` is blocked |
-| Operations Service | `ghcr.io/mainhankiet/memora-operations-service` | `linux/amd64` | No. Profile `domain-services` is blocked |
 | Experience Service | `ghcr.io/mainhankiet/memora-experience-service` | `linux/amd64` | No. Profile `domain-services` is blocked |
 
 **Tag:** Git commit SHA (`github.sha`). Do **not** rely on `latest`.
@@ -25,7 +24,6 @@ Push to `main` is configured to publish application images and then deploy Gatew
 - `docker/iam-service.Dockerfile`
 - `docker/iam-migrate.Dockerfile`
 - `docker/commerce-service.Dockerfile`
-- `docker/operations-service.Dockerfile`
 - `docker/experience-service.Dockerfile`
 
 Multi-stage:

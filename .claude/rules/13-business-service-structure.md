@@ -1,14 +1,13 @@
 ---
-description: Domain, feature, and layer placement for Commerce, Operations, and Experience.
+description: Domain, feature, and layer placement for Commerce and Experience.
 paths:
   - "apps/commerce-service/**/*.ts"
-  - "apps/operations-service/**/*.ts"
   - "apps/experience-service/**/*.ts"
 ---
 
 # Business service: Domain -> Feature -> Layer
 
-Applies to Commerce, Operations, and Experience. Read `docs/architecture/business-service-structure.md`. IAM is not the folder template for these services.
+Applies to Commerce and Experience. Read `docs/architecture/business-service-structure.md`. IAM is not the folder template for these services.
 
 - Place new business code at `src/modules/<domain>/<feature>/{presentation,application,domain,infrastructure}` for the layers that feature actually needs. Do not scaffold the other layers, empty modules, or unused providers.
 - The domain module only composes its feature modules. The feature module is the Nest wiring for that feature.

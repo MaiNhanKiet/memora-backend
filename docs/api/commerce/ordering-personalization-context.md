@@ -6,7 +6,7 @@
   `proto/commerce/v1/ordering.proto` (branch `DuyPQ`). Do not create a second
   `OrderingService`.
 - **Caller:** Operations service (Personalization). Not exposed through the Gateway.
-- **Consumer code:** `apps/operations-service/src/modules/personalization/shared/order-context/`
+- **Consumer code:** `apps/commerce-service/src/modules/personalization/shared/order-context/`
   (`OrderPersonalizationContextPort`). Operations uses a fake until this RPC ships.
 
 ## Why

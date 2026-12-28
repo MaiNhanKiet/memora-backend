@@ -11,8 +11,8 @@ import {
   type ClaimGuestCartResponse,
   type GemstoneSelectionItem,
 } from '@app/contracts';
-import type { Prisma } from '../../../../../generated/prisma/client';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { Prisma } from '../../../../../generated/legacy/client';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { resolveGemstoneSelections } from '../../../shared/gemstone-configuration/infrastructure/resolve-gemstone-selections';
 import { inspectVariantChange } from './inspect-variant-change';
 import { findSellableStock } from '../../../shared/sellable-stock/infrastructure/find-sellable-stock';
@@ -360,7 +360,7 @@ function toCartRecord(row: CartRow): CartRecord {
 
 @Injectable()
 export class PrismaCartRepository implements CartRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   validateGemstoneSelections(
     variantId: string,

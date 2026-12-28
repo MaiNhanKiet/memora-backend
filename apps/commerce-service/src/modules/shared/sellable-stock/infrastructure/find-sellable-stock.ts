@@ -1,4 +1,4 @@
-import type { Prisma } from '../../../../../generated/prisma/client';
+import type { Prisma } from '../../../../../generated/legacy/client';
 import type { SellableStock } from '../domain/sellable-stock';
 
 /** Orders whose rings no longer need stock from the customer check. */

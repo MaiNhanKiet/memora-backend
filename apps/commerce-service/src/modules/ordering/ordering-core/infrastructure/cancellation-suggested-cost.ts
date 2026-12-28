@@ -1,4 +1,4 @@
-import type { Prisma } from '../../../../../generated/prisma/client';
+import type { Prisma } from '../../../../../generated/legacy/client';
 import type { CancellationSuggestedCost } from '@app/contracts';
 
 export const SUGGESTED_COST_CURRENCY = 'VND';

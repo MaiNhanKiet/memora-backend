@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import type {
   CreateOrderTransactionInput,
   OrderingDraftRecord,
@@ -122,7 +122,7 @@ describe('PrismaOrderingOrdersDelegate.createOrderTransaction expectedTotal', ()
       ),
     };
     const delegate = new PrismaOrderingOrdersDelegate(
-      prisma as unknown as PrismaService,
+      prisma as unknown as LegacyPrismaService,
     );
     return { tx, delegate };
   }

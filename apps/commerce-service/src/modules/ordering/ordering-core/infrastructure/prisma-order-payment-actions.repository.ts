@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import type { Prisma } from '../../../../../generated/prisma/client';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
+import type { Prisma } from '../../../../../generated/legacy/client';
 import {
   findCertifiedGemstoneAssignments,
   releaseCertifiedGemstoneAssignments,
@@ -29,7 +29,7 @@ const CLAIM_LEASE_SECONDS = 120;
 
 @Injectable()
 export class PrismaOrderPaymentActionsRepository implements OrderPaymentActionsRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   async claimNext() {
     const [action] = await this.prisma.$queryRaw<OrderPaymentAction[]>`

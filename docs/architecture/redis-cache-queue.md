@@ -5,7 +5,7 @@ Shared infrastructure for MEMORA services. Gateway and IAM never load cache or q
 Current consumers:
 
 - **Cache:** Commerce public catalog reads (see [Catalog read cache](#catalog-read-cache)).
-- **BullMQ:** Operations (personalization source processing, claim SLA scan) and Experience (audit events, knowledge indexing).
+- **BullMQ:** Commerce (personalization source processing, claim SLA scan) and Experience (audit events, knowledge indexing).
 
 IAM refresh sessions stay on `IAM_REDIS_*` and `iam:rt:*` keys. Do not move them into `RedisCacheModule`.
 

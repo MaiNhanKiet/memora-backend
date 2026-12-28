@@ -1,12 +1,12 @@
 # MEMORA Backend
 
-NestJS 11 monorepo: 4 microservices (`iam`, `commerce`, `operations`, `experience`) + 1 API Gateway. Converted from the former `.cursor/` kit.
+NestJS 11 monorepo: 3 microservices (`iam`, `commerce`, `experience`) + 1 API Gateway. Converted from the former `.cursor/` kit.
 
 ## Where the guidance lives
 - `.claude/rules/00-memora-core.md` — always-on core rules (scope, security, verification, Vietnamese summaries). Other files in `.claude/rules/` load automatically when you touch matching paths (Gateway, business services, proto/gRPC, IAM auth, Prisma/RBAC, ops/deploy, HTTP contracts, TypeScript quality).
 - `.claude/skills/` — task workflows: `plan-api`, `implement-api`, `review-api`, `create-grpc-rpc`, `prisma-migration-seed`, `auth-change-review`, `debug-and-fix`, `refactor-structure`, `implement-business-api`, `git-workflow`.
 - `.claude/settings.json` — hooks: env files (`.env`, `.env.*`, `*.env`) need the developer's approval on each read/edit, private keys and credential JSON are always blocked; advisory architecture-boundary check after edits.
-- Docs: `docs/architecture/` (start with `memora-backend-4-service.md`). To add an API to Commerce, Operations or Experience, follow `docs/architecture/business-service-api-recipe.md` (skill `implement-business-api`).
+- Docs: `docs/architecture/` (start with `memora-backend-4-service.md`). To add an API to Commerce or Experience, follow `docs/architecture/business-service-api-recipe.md` (skill `implement-business-api`).
 - Database baseline: `db/` (BM04, 74 tables). No foreign keys across services; verify cross-service ids through contracts.
 
 ## Commands
