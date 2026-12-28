@@ -157,12 +157,15 @@ The flow of the local project `test/test-glb`, moved to the server.
 
 - **Talk**: LightRAG `POST /v1/ring-design/analyze` (`docs/plans/active/ring-design-prompt-analyzer.md`), called by Commerce. `history` and `spec` live in Redis per design (7 days after the last message), at most 12 turns are sent. A READY answer keeps `meshyPrompt` and `summary`; the customer reads both. Only the shape is discussed: size, metal, stones and text have their own steps.
 - **Generation** (one attempt): 1. picture of the ring (text-to-image, or image-to-image from the customer's reference picture); 2. front, side and back views (`generate_multi_view`); 3. `multi-image-to-3d`, GLB only, no texture, remeshed to 30,000 triangles. Models and base URL come from the environment with the defaults of `test-glb`.
-- A BullMQ job per stage polls Meshy, so closing the page does not stop it. State, stage, percent and error are in Redis. A restart goes on with the task ids it stored and never pays twice for one stage.
+- One BullMQ job per attempt (`commerce-ai-blanks`), put back with a delay between two polls, so closing the page does not stop it. State, stage, percent and error are in Redis. A restart goes on with the task ids it stored and never pays twice for one stage: `orderedAt` is written before the paid request, `taskId` right after it, and an attempt with the first and without the second fails after 2 minutes as `BLANK_INTERRUPTED`.
+- An attempt ends after 30 minutes. A failed order is never repeated; a poll, a download or an upload without an answer is, with a pause of 10 to 60 seconds.
 - The GLB is copied to our storage at once (Meshy links expire): private MODEL_3D of the customer, checked as a GLB of at most 25 MB. Then `ai_versions` gets the entry of section 4.1 of the Design document and `glb_asset_id` points at it, in one transaction.
-- Limits: `ai_generation_design_limit` (finished versions of the design plus the one running) and `ai_generation_daily_limit` (Redis, Vietnam day). An attempt that fails for a technical reason is given back. One running attempt per design. Double click: the same attempt.
-- A design with a running attempt can be edited; the result is added to it. Deleted in between: the file is deleted.
+- Limits: `ai_generation_design_limit` (finished versions of the design plus the one running) and `ai_generation_daily_limit` (Redis, Vietnam day). An attempt that fails for a technical reason is given back, in the same script that ends it. It is not given back when the customer deleted or ordered the design or chose another blank. One running attempt per design. Double click: the same attempt. At the limits: 409 `AI_GENERATION_DESIGN_LIMIT_REACHED`, `AI_GENERATION_DAILY_LIMIT_REACHED`.
+- A design with a running attempt can be edited; the result is added to it. Deleted in between: the file is deleted. A new version or another choice takes an IN_CART design out of the cart, as every edit does (section 5).
 - Only for CUSTOM without `ringVariantId`. `glbScale` comes from the page (inner hole of the model against the size); a new version clears it.
-- Without a Meshy key or the LightRAG address the routes answer 503 `AI_BLANK_UNAVAILABLE`; everything else works.
+- The reference picture is an own IMAGE (jpg or png), sent to Meshy as a data URI: our storage cannot be reached from outside.
+- Deleting a design also deletes the files of its AI blanks, after the commit. A design with a quote request is never deleted, so no snapshot or ordered ring loses its model.
+- Without a Meshy key or the LightRAG address A2, A3 and A4 answer 503 `AI_BLANK_UNAVAILABLE`; A1, A5 and everything else work. `AI_BLANK_TRY_AGAIN`: configured, but no answer now.
 - Never logged: the key, prompts, messages, links.
 
 ## 7. Checks
@@ -202,3 +205,22 @@ Known limits:
 
 - An ordered design keeps its open requests and quotes. Commerce refuses to change them; ordering has to close them.
 - Notes are free text: nothing stops a Manager from writing a cost in `managerNote` (DES-15).
+
+### Part C (2026-12-28)
+
+| Check | Result |
+|---|---|
+| Typecheck of the root project and the four apps, lint, proto check, boundaries, guardrails | PASS |
+| Unit tests, whole suite in 4 shards | 1,945 passed, 5 skipped, 1 failed: `pickup-holiday.spec.ts`, which failed before this work |
+| Talk, two generations, choosing a version and deleting the design on the V3 migrations in an in-process PostgreSQL, with a local HTTP stand-in for Meshy, LightRAG and the storage, and Redis replaced by a map | PASS, one temporary test |
+| Build of the changed apps | PASS |
+| Live calls through HTTP on the local V3 database and a real Redis, with a stand-in for Meshy, LightRAG and the storage: talk, three stages, three clicks at once (one attempt, three paid orders), edit and delete while it runs, failure given back, reference picture, choosing a version, deleted files | PASS, 35 of 35 |
+| All services stopped in the middle of a stage and started again: the attempt goes on, no order is repeated | PASS |
+| Upload to Garage, the real Meshy and the real LightRAG | NOT RUN |
+
+Known limits:
+
+- An order whose answer was lost may still be paid at Meshy. It is not repeated, and the attempt is given back to the customer.
+- A process that stops between writing the row of a file and storing its id leaves that row, and at most one file, in the storage.
+- The talk of a deleted design stays in Redis until its 7 days are over.
+- The rate limits of A2 (20 per minute) and A3 (10 per minute) are per client IP, as everywhere in the Gateway.

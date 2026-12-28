@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { readAiVersions } from '../../shared/infrastructure/ai-versions-json';
 import { toStoredConfig } from '../../shared/infrastructure/design-config-json';
 import { toRingDesign } from '../../shared/infrastructure/design-row';
 import { lockDesign } from '../../shared/infrastructure/lock-design';
 import { releaseAcceptedQuote } from '../../shared/infrastructure/quote-rows';
 import type {
+  DeletedDesign,
   DeleteRefusal,
   DesignPage,
   DesignRepository,
@@ -106,7 +108,7 @@ export class PrismaDesignRepository implements DesignRepository {
   delete(
     customerId: string,
     designId: string,
-  ): Promise<DeleteRefusal | undefined> {
+  ): Promise<DeletedDesign | DeleteRefusal> {
     return this.prisma.$transaction(async (tx) => {
       const stored = await lockDesign(tx, customerId, designId);
       if (!stored) return 'MISSING';
@@ -119,7 +121,12 @@ export class PrismaDesignRepository implements DesignRepository {
       });
       if (request) return 'QUOTED';
       await tx.ring_designs.delete({ where: { id: designId } });
-      return undefined;
+      // Quotes and ordered rings show a model only of a design with a request, which is refused above.
+      return {
+        modelIds: readAiVersions(stored.design_config).map(
+          ({ glb_asset_id }) => glb_asset_id,
+        ),
+      };
     });
   }
 }

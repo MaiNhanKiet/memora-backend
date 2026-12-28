@@ -22,7 +22,7 @@ import {
   type JsonIssue,
 } from '../../../shared/ring-configuration';
 import type { WorkshopCost } from '../domain/quote-request';
-import { vietnamDate } from '../domain/vietnam-day';
+import { vietnamDate } from '../../shared/domain/vietnam-day';
 
 /** Lines and tabs are fine in a note, other control characters are not. */
 const WRITTEN = /^(?=[^]*\S)(?:[^\p{Cc}]|[\r\n\t])*$/u;

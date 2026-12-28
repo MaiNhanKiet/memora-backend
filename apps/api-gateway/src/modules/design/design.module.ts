@@ -2,7 +2,12 @@ import { Module } from '@nestjs/common';
 import { ClientsModule } from '@nestjs/microservices';
 import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permission.resolver';
 import { IamClientsModule } from '../iam/clients/iam-clients.module';
+import { BlanksController } from './blanks/controllers/blanks.controller';
 import { CartController } from './cart/controllers/cart.controller';
+import {
+  BlankGrpcClient,
+  blankGrpcClientOptions,
+} from './clients/blank-grpc.client';
 import {
   CartGrpcClient,
   designCartGrpcClientOptions,
@@ -23,18 +28,21 @@ import { QuotesController } from './quotes/controllers/quotes.controller';
   imports: [
     IamClientsModule,
     ClientsModule.registerAsync([
+      blankGrpcClientOptions(),
       designCartGrpcClientOptions(),
       designGrpcClientOptions(),
       quoteGrpcClientOptions(),
     ]),
   ],
   controllers: [
+    BlanksController,
     CartController,
     DesignsController,
     QuotesController,
     AdminQuoteRequestsController,
   ],
   providers: [
+    BlankGrpcClient,
     CartGrpcClient,
     DesignGrpcClient,
     QuoteGrpcClient,

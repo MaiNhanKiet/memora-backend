@@ -1,0 +1,114 @@
+syntax = "proto3";
+
+package memora.design.v1;
+
+import "common/v1/actor.proto";
+import "design/v1/design.proto";
+
+// The blank of a Custom ring made by AI: a talk about its shape, then a model made from the prompt
+// that came out of it (docs/plans/active/design-v3-studio-quotes.md, part C).
+// Only a signed-in customer has designs. A design of somebody else is "not found".
+// Errors carry a stable code as the message: BLANK_REASONS in libs/contracts/src/design/blank.grpc.ts.
+
+service BlankService {
+  rpc GetShapeTalk (DesignRequest) returns (ShapeTalk);
+  // `message` and/or `answers`.
+  rpc SendShapeMessage (ShapeMessageRequest) returns (ShapeTalk);
+  // From the prompt of the talk, never from one of the client. A running attempt is answered as it is.
+  rpc StartBlankGeneration (BlankGenerationRequest) returns (BlankGeneration);
+  // The running or the last attempt.
+  rpc GetBlankGeneration (DesignRequest) returns (BlankGeneration);
+  // Uses an earlier version again.
+  rpc SelectBlankVersion (BlankVersionRequest) returns (Design);
+}
+
+message ShapeLine {
+  // user, assistant.
+  string role = 1;
+  string content = 2;
+}
+
+message ShapeOption {
+  string label = 1;
+  string value = 2;
+}
+
+message ShapeQuestion {
+  // One of SHAPE_FIELDS.
+  string field = 1;
+  string text = 2;
+  repeated ShapeOption options = 3;
+}
+
+// An option the customer picked.
+message ShapeAnswer {
+  string field = 1;
+  string value = 2;
+  // What the customer read.
+  optional string label = 3;
+}
+
+message BlankVersion {
+  string glb_asset_id = 1;
+  // Of ten minutes. Absent: the file service did not answer.
+  optional string url = 2;
+  string created_at = 3;
+}
+
+message GenerationsLeft {
+  int32 design = 1;
+  int32 today = 2;
+}
+
+message ShapeTalk {
+  // NEED_INFO, READY, OUT_OF_SCOPE. Absent: nothing was said yet.
+  optional string status = 1;
+  // Oldest first.
+  repeated ShapeLine history = 2;
+  optional string reply = 3;
+  optional string notice = 4;
+  repeated ShapeQuestion questions = 5;
+  // Only when READY, with `meshy_prompt`.
+  optional string summary = 6;
+  optional string meshy_prompt = 7;
+  GenerationsLeft generations_left = 8;
+  // Oldest first.
+  repeated BlankVersion versions = 9;
+}
+
+message ShapeMessageRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string design_id = 2;
+  optional string message = 3;
+  repeated ShapeAnswer answers = 4;
+}
+
+message BlankGenerationRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string design_id = 2;
+  // A picture of the ring the customer uploaded: IMAGE, jpg or png.
+  optional string reference_asset_id = 3;
+}
+
+message BlankFailure {
+  string code = 1;
+  // Vietnamese.
+  string message = 2;
+}
+
+message BlankGeneration {
+  // RUNNING, SUCCEEDED, FAILED.
+  string state = 1;
+  // IMAGE, VIEWS, MODEL.
+  string stage = 2;
+  // Of the whole attempt, 0 to 100.
+  int32 percent = 3;
+  // Only when FAILED.
+  optional BlankFailure error = 4;
+}
+
+message BlankVersionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string design_id = 2;
+  string glb_asset_id = 3;
+}

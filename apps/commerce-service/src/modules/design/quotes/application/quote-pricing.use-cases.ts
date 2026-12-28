@@ -28,7 +28,7 @@ import {
 import { toCustomRing } from '../../shared/application/to-custom-ring';
 import { neededStock, stockIssues } from '../../shared/domain/stock-issues';
 import { whyNotQuotable, type QuoteRequest } from '../domain/quote-request';
-import { vietnamDayEnd } from '../domain/vietnam-day';
+import { vietnamDayEnd } from '../../shared/domain/vietnam-day';
 import { refusal, requireChanged } from './quote-errors';
 import { readDraft, readReturnReason, type QuoteDraft } from './quote-input';
 import { QUOTE_MARKET, type QuoteMarketReader } from './quote-market.port';

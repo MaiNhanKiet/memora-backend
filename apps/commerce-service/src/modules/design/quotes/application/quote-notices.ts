@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { EnqueueNotificationRequest } from '@app/contracts';
 import { Notices } from '../../../shared/experience-grpc/notices';
 import type { QuoteRequest } from '../domain/quote-request';
-import { vietnamDate } from '../domain/vietnam-day';
+import { vietnamDate } from '../../shared/domain/vietnam-day';
 
 /**
  * Tells the next person that a request waits for them. Nobody waits for a notice, and a lost one

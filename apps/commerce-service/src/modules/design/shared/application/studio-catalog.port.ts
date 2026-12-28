@@ -26,6 +26,6 @@ export interface StudioCatalogReader {
   ): Promise<ShownCatalog>;
   /** Sets `url` on the links of public files. Without an answer they stay as they are. */
   attachUrls(links: readonly CatalogAssetLink[]): Promise<void>;
-  /** The same for models, private ones included. For staff only. */
+  /** The same for models, private ones included. For their owner and for staff only. */
   attachModelUrls(links: readonly CatalogAssetLink[]): Promise<void>;
 }
