@@ -136,6 +136,12 @@ export const ORDER_REASONS = {
   PAYMENT_UNAVAILABLE: 'PAYMENT_UNAVAILABLE',
   /** 503: the road distance cannot be measured. STORE_PICKUP works. */
   ROUTING_UNAVAILABLE: 'DELIVERY_ROUTING_UNAVAILABLE',
+  /** 409: another refund of the order waits or was sent. One at a time (ORD-14). */
+  REFUND_OPEN: 'ORDER_REFUND_OPEN',
+  /** 409: more than what was paid minus what went back or is on its way (ORD-10). */
+  REFUND_TOO_MUCH: 'ORDER_REFUND_TOO_MUCH',
+  /** 409: the money did not come with this payment of the order. */
+  REFUND_SOURCE_INVALID: 'ORDER_REFUND_SOURCE_INVALID',
   /** 400: the signature of a webhook is wrong. */
   WEBHOOK_INVALID: 'PAYOS_WEBHOOK_INVALID',
 } as const;

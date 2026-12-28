@@ -3,7 +3,7 @@
 - Branches, each from local `dev`: `refactor/ordering-v3-deposit` (5a), `refactor/ordering-v3-cancel` (5b), `refactor/ordering-v3-refunds` (5c)
 - Domains: `ordering`, with small parts in `inventory`, `personalization`, `design` (Commerce service, contracts, Gateway)
 - Sources: `MEMORA_V3_ORDERING_FINAL.md`, `MEMORA_V3_INVENTORY_FINAL.md` section 4, `MEMORA_V3_PERSONALIZATION_FINAL.md` sections 3.2 to 4, MF01 sections 12 to 14, `docs/V3_API_AUDIT.md` section 4.10
-- Status: APPROVED 2026-12-28 (overview table, points A to D). 5a is planned below in full; 5b and 5c get their details when their turn comes.
+- Status: APPROVED 2026-12-28 (overview table, points A to D), 5b and 5c in full 2026-12-29 (sections 8 and 9).
 
 V3 is a new database. Nothing is migrated from `memora`, and nothing in this plan may run against it. 5a changes no table.
 
@@ -124,5 +124,91 @@ Known limits:
 
 - Money that the expiry sweep finds is not told over the stream; the page has to read the order again when the time is over.
 - The sweep needs Redis. While it is down nothing expires, and a webhook is still taken.
-- Money of another amount closes nothing by itself: when the time ends the order is cancelled as unpaid, and the Manager has the notice and the audit row.
+- Money of another amount closes nothing by itself: when the time ends the order is cancelled as unpaid, and the Manager has the notice and the audit row. 5c makes it refundable.
 - An engraving source that is deleted at the very moment it is ordered can lose its file; the drawing of the order stays.
+
+## 8. Part 5b: stock that ran out after the deposit, cancelling after the deposit
+
+Approved 2026-12-29. Branch `refactor/ordering-v3-cancel`.
+
+### 8.1. Table
+
+`ordering.material_shortages`, one row per part of a ring that is short. New migration of the Commerce service, only for `memora_v3`.
+
+| Field | Type | Rule |
+|---|---|---|
+| id | UUID | PK |
+| ring_item_component_id | UUID | FK, never a CUSTOM_BLANK. At most one row with `closed_at` NULL per component (partial UNIQUE) |
+| missing_quantity | INTEGER | > 0, updated while open |
+| expected_at | DATE | NULL until the Manager enters it; NULL when `unavailable` |
+| unavailable | BOOLEAN | DEFAULT false. The Manager says it cannot be bought |
+| manager_note | TEXT | For the customer. No supplier, no cost |
+| customer_choice | TEXT | NULL / WAIT / SUBSTITUTE / CANCEL |
+| chosen_at | TIMESTAMPTZ | With `customer_choice`, both or none |
+| closed_at | TIMESTAMPTZ | Part held, stone swapped or order cancelled |
+| created_at, updated_at | TIMESTAMPTZ | |
+
+### 8.2. Rules
+
+- A row opens in the transaction of the deposit when a ring could not be held, for each stock blank and gemstone that is short. It also opens when a scrapped or blocked part cannot be replaced (step 6 uses the same function). It closes in the transaction that holds the part.
+- After the commit: `MATERIAL_SHORTAGE` to the Manager (order, part, how many, in the app) and `MATERIAL_DELAYED` to the customer (app and email; a guest gets the email). One notice per order, not per part.
+- The Manager enters an expected date or "cannot be bought", with an optional note. Both can be changed while the row is open. The customer is told each time the answer changes, and an earlier WAIT is asked again when the part became unavailable or the date moved later.
+- The customer chooses while the row is open and the Manager has answered:
+  - WAIT: not when `unavailable`. The earliest deposit is served first when stock arrives (already in 5a).
+  - SUBSTITUTE: gemstones only. Same shape and size, active, allowed by the stone rules at that position, enough free stock for all missing pieces of that position. In one transaction: component, the stone in `design_snapshot`, price when it is cheaper, stock held, row closed, audit with old and new. A dearer stone costs the customer nothing. The deposit does not change; the balance becomes smaller. When more was paid than the new total, the Manager gets `REFUND_NEEDS_REVIEW` for the difference.
+  - CANCEL: the whole order (V3 has no cancelling of one ring), 100% of what was paid. Allowed as soon as the row is open, also before the Manager answers.
+- No choice: the order keeps waiting. Reminder to the customer 3 and 7 days after the Manager's answer, then `ORDER_STALE` to the Manager. Never cancelled automatically. A reminder is never sent twice (event key).
+- Races: stock arriving while the customer cancels or swaps, two choices at once, the Manager answering while the row closes: the order is locked first, then the lots in the fixed order of 5a; the loser gets 409.
+
+### 8.3. API
+
+| # | API | Who | Notes |
+|---|---|---|---|
+| H1 | `GET /admin/inventory/shortages` | `inventory.manage` | Open rows, earliest deposit first, grouped per part with the total missing. `kind`, `page`, `limit` |
+| H2 | `PUT /admin/inventory/shortages/:shortageId/answer` | `inventory.manage` | `{ expectedAt }` or `{ unavailable: true }`, `note?`. Date today or later |
+| H3 | `GET /orders/:orderId/shortages/:shortageId/substitutes` | Buyer | Equivalent stones with picture, price difference for the customer (0 or minus) |
+| H4 | `POST /orders/:orderId/shortages/:shortageId/choice` | Buyer | `{ choice, gemstoneId?, expectedPriceVnd? }` |
+| C1 | `POST /admin/orders/:orderId/cancel` | `order.manage` | `{ reason, refundAmountVnd, customerAgreed? }` |
+
+Open shortages are part of `GET /orders/:orderId` and `GET /admin/orders/:orderId`. H4 CANCEL and C1 share one function.
+
+### 8.4. Cancelling after the deposit (C1, H4)
+
+- From PROCESSING, READY_FOR_FULFILLMENT, DELIVERY_FAILED. PENDING_DEPOSIT: cancelled like O7, no refund. Others 409.
+- `refundAmountVnd` from 0 to what can be refunded. Less than all of it needs `customerAgreed: true` (412 `CANCEL_NEEDS_CUSTOMER_AGREEMENT`); the agreement goes to the audit log.
+- In one transaction: RESERVED stock released (waiting rings served), open shortages closed, workshop blanks and work orders by step 6, order REFUND_PENDING with one PENDING refund (source: the paid deposit), or CANCELLED at once when nothing is refunded. Rings keep their last status, designs stay ORDERED.
+- A refund that is already open: 409.
+- Order CANCELLED when the refund succeeded (5c). `ORDER_CANCELLED` to the customer when the shop cancels (email because they paid), `REFUND_PAID` when the money is back.
+- The old routes `cancel-requests*` (A148, A158, A159, A161) go.
+
+## 9. Part 5c: refunds and payments
+
+Approved 2026-12-29. Branch `refactor/ordering-v3-refunds`. No table changes. The rules of `docs/V3_API_AUDIT.md` 5.6 point 2 and section 5.1 of the Ordering document; the working rules of the old code (`legacy/ordering/ordering-core`: `domain/refund-destination.ts`, `domain/refund-payout-status.ts`, payout adapter) are carried over, not invented again.
+
+| # | API | Who | Notes |
+|---|---|---|---|
+| R1 | `GET /admin/payments` | `order.read` | `type`, `status`, `search` (order code, transaction code), `from`, `to`, `page`, `limit`. Refunds show how far they are |
+| R2 | `GET /admin/payments/summary` | `order.read` | In and out per type in a period, refunds waiting |
+| R3 | `GET /admin/orders/:orderId/refund-destinations` | `order.manage` | Accounts that paid, last 4 digits only, what can still be refunded |
+| R4 | `POST /admin/orders/:orderId/refunds` | `order.manage` | `{ amountVnd, reason, sourcePaymentId }`. For money that came late or twice, for an overpaid order, and again after FAILED |
+| R5 | `GET /admin/payments/:paymentId/payout-preview` | `order.manage` | Bank, last 4 digits, name, name checked or not, fee, balance, what blocks it |
+| R6 | `POST /admin/payments/:paymentId/payouts` | `order.manage` | `{ confirmAccountName }`. Sends once; again gives the stored result |
+| R7 | `POST /admin/payments/:paymentId/refresh` | `order.manage` | Asks PayOS again. A deposit too (A191 reconcile is merged here) |
+| R8 | `POST /admin/payments/:paymentId/confirm-settlement` | `order.manage` | Paid by hand: `{ transactionCode, evidenceAssetId }`, never after a payout was sent |
+| R9 | `POST /admin/payments/:paymentId/mark-failed` | `order.manage` | Only 7 days after sending and only when PayOS answers that it does not know the payout. `{ note }` |
+| R10 | `GET /admin/payments/payout-balance` | `order.manage` | |
+| R11 | `GET /orders/:orderId/payments/:paymentId/receipt` | Buyer | Built from the data. SUCCEEDED only |
+| R12 | `GET /orders/:orderId/invoice` | Buyer | Built from the data, from the deposit on |
+
+Dropped: `GET /orders/:orderId/refund-destinations` and `GET /admin/payments/refund-destinations` (R3), `payouts` list (R1), `refund-limit` (R3), `settlement-evidence` (R8 with the common file upload), `refund-requests` (R4), `payouts/:id/refresh` and `reconcile` (R7).
+
+- Nobody sends money but a Manager pressing R6 or R8.
+- The amount that can be refunded: paid DEPOSIT and BALANCE minus refunds done and open. Checked with the order locked.
+- R6: `payout_snapshot` is written and committed first, then PayOS is called with a reference and idempotency key made from `payments.id`. Rejected for certain: FAILED with a reason. No answer: stays PENDING, asked again by reference, never sent again.
+- Asked again every 2 minutes in the first hour, then less often, at most 7 days, then `REFUND_NEEDS_REVIEW`. The plan of asking survives a restart (rows sent and PENDING are swept).
+- Success: SUCCEEDED, order REFUND_PENDING becomes CANCELLED when nothing is left to refund or the agreed amount is paid, audit, `REFUND_PAID`. An order that is not being cancelled (difference of a stone) keeps its status.
+- Account numbers: read from PayOS each time, never from a client, never stored in full, never logged.
+- Payout keys are separate (`PAYOS_PAYOUT_*`, as today). Without them R6 is 503 `PAYOUT_UNAVAILABLE` and only R8 works.
+- Money of another amount (5a, W1) has no payment of its own yet, so nothing could be refunded. When such a deposit is closed by the sweep or by a cancel, the payment takes the amount that really came, SUCCEEDED, the order goes to REFUND_PENDING and the audit log keeps the amount that was asked for. From there it is refunded like late money.
+- `openRefund` and `refundableOf` in `ordering/shared` are the only way to make a REFUND row; 5b uses them too.
+- `PAYOS_BASE_URL` of 5a is used for payouts too; `VIETQR_BASE_URL` optional for the bank list. Tests use the local stand-ins only.
