@@ -13,7 +13,10 @@ import {
 } from '../../../shared/cart-rings/stock-issues';
 import { lockDesigns } from '../../../shared/ring-designs/lock-design';
 import { availableStock } from '../../../shared/stock-levels/available-stock';
-import { holdStock, lockStock } from '../../../shared/stock-levels/hold-stock';
+import {
+  lockStock,
+  serveWaitingRings,
+} from '../../../shared/stock-levels/hold-stock';
 import { newRequestCode } from '../../shared/domain/order-codes';
 import { lockOrder } from '../../shared/infrastructure/lock-order';
 import { readSnapshot } from '../../shared/infrastructure/stored-order-json';
@@ -230,15 +233,10 @@ async function startOrder(
   await closeQuotes(tx, designIds);
   const rings = await tx.ring_items.findMany({
     where: { order_id: order.id },
-    select: { id: true, price_vnd: true },
-    orderBy: { item_no: 'asc' },
+    select: { price_vnd: true },
   });
   await lockStock(tx);
-  await holdStock(
-    tx,
-    rings.map(({ id }) => id),
-    now,
-  );
+  const shortOrders = await serveWaitingRings(tx, now);
   const ringsVnd = rings.reduce((sum, { price_vnd }) => sum + price_vnd, 0n);
   return {
     kind: 'APPLIED',
@@ -249,6 +247,7 @@ async function startOrder(
       order.delivery_fee_vnd +
       order.extra_fee_vnd -
       deposit.amount_vnd,
+    shortOrders,
   };
 }
 

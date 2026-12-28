@@ -137,7 +137,7 @@ export function ApiCancelOrderDocs() {
   return applyDecorators(
     ApiBuyerRoute(
       'Cancel an order before the deposit',
-      'Closes the link of PayOS; the rings are in the cart again. Repeated: the same answer. After the deposit only the store can cancel.',
+      'Closes the link of PayOS; the rings are in the cart again. Repeated: the same answer. After the deposit only the store can cancel, or the customer while a part of the order is missing (`shortages`).',
       '`PAYMENT_UNAVAILABLE`: PayOS does not say whether the deposit is paid. Nothing was changed.',
     ),
     ApiSuccessResponse({ type: OrderDto }),

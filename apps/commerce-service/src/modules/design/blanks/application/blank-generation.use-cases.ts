@@ -13,7 +13,7 @@ import {
   requireSignedInCustomer,
   type SignedInCustomer,
 } from '../../../shared/signed-in-customer';
-import { vietnamDate } from '../../shared/domain/vietnam-day';
+import { vietnamDate } from '../../../shared/vietnam-day';
 import {
   firstStage,
   isOverdue,

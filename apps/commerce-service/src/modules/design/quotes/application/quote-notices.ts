@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { EnqueueNotificationRequest } from '@app/contracts';
+import { dayMonthYear, vnd } from '../../../shared/experience-grpc/notice-text';
 import { Notices } from '../../../shared/experience-grpc/notices';
+import { vietnamDate } from '../../../shared/vietnam-day';
 import type { QuoteRequest } from '../domain/quote-request';
-import { vietnamDate } from '../../shared/domain/vietnam-day';
 
 /**
  * Tells the next person that a request waits for them. Nobody waits for a notice, and a lost one
@@ -34,8 +35,8 @@ export class QuoteNotices {
     const [quote] = request.quotes;
     this.toCustomer(request, `quote:${quote.id}:sent`, {
       result: 'QUOTED',
-      price: `${quote.priceVnd.toLocaleString('vi-VN')}đ`,
-      validUntil: dayMonthYear(quote.validUntil),
+      price: vnd(quote.priceVnd),
+      validUntil: dayMonthYear(vietnamDate(quote.validUntil)),
     });
   }
 
@@ -75,13 +76,9 @@ export class QuoteNotices {
 }
 
 function nameOf({ ring, createdAt, versionNo }: QuoteRequest) {
-  const day = dayMonthYear(createdAt).slice(0, 5);
+  const day = dayMonthYear(vietnamDate(createdAt)).slice(0, 5);
   return {
     designName: ring.name ?? `Thiết kế ${day}`,
     versionNo: String(versionNo),
   };
-}
-
-function dayMonthYear(at: Date): string {
-  return vietnamDate(at).split('-').reverse().join('/');
 }

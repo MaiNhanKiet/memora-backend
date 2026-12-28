@@ -30,7 +30,7 @@ import {
   type QuoteRequest,
   type SentQuote,
 } from '../domain/quote-request';
-import { vietnamDayStart } from '../../shared/domain/vietnam-day';
+import { vietnamDayStart } from '../../../shared/vietnam-day';
 import {
   toPriceSnapshot,
   toSnapshot,

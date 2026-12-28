@@ -26,6 +26,7 @@ import {
   DepositDto,
   OrderPaymentDto,
 } from '../../payments/dto/order-payment.dto';
+import { OrderShortageDto } from '../../shortages/dto/shortages.response.dto';
 
 export class OrderAmountsDto {
   @ApiProperty({ example: 1380000 })
@@ -380,6 +381,12 @@ export class OrderDto extends OrderFieldsDto {
 
   @ApiProperty({ type: [OrderPaymentDto], description: 'Oldest first' })
   payments!: OrderPaymentDto[];
+
+  @ApiProperty({
+    type: [OrderShortageDto],
+    description: 'Parts that are missing now, the oldest first',
+  })
+  shortages!: OrderShortageDto[];
 }
 
 export class PlacedOrderDto {

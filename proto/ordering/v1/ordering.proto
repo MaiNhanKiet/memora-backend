@@ -255,7 +255,7 @@ message OrderDetail {
   OrderAmounts amounts = 8;
   repeated OrderRing rings = 9;
   repeated OrderPayment payments = 10;
-  // What the customer has to do now: PAY_DEPOSIT, GIVE_FINGERPRINT.
+  // What the customer has to do now: PAY_DEPOSIT, GIVE_FINGERPRINT, DECIDE_SHORTAGE.
   repeated string customer_actions = 11;
   optional string cancel_reason = 12;
   string created_at = 13;
@@ -263,6 +263,29 @@ message OrderDetail {
   string updated_at = 15;
   // Staff only.
   optional OrderCustomer customer = 16;
+  // Parts that are missing now, the oldest first.
+  repeated OrderShortage shortages = 17;
+}
+
+message OrderShortage {
+  string shortage_id = 1;
+  string ring_item_id = 2;
+  int32 item_no = 3;
+  // BLANK, GEMSTONE.
+  string kind = 4;
+  string name = 5;
+  optional string position_code = 6;
+  // YYYY-MM-DD. Without it and without `unavailable`: the Manager did not answer yet.
+  optional string expected_at = 7;
+  bool unavailable = 8;
+  optional string manager_note = 9;
+  // WAIT, SUBSTITUTE, CANCEL.
+  optional string customer_choice = 10;
+  // What the customer can choose now.
+  repeated string choices = 11;
+  string created_at = 12;
+  // Staff only: it says how many are left.
+  optional int32 missing_quantity = 13;
 }
 
 message OrderCustomer {

@@ -7,6 +7,16 @@ export function vietnamDate(at: Date): string {
   return new Date(at.getTime() + OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** `YYYY-MM-DD` of a day that exists. */
+export function isDay(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const date = new Date(`${value}T00:00:00Z`);
+  // 2026-02-30 would silently become another day.
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
 export function vietnamDayStart(at: Date): Date {
   return new Date(`${vietnamDate(at)}T00:00:00+07:00`);
 }

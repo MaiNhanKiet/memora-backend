@@ -22,6 +22,7 @@ import {
   toDepositDto,
   toOrderPaymentDto,
 } from '../../payments/mappers/order-payment-http.mapper';
+import { toOrderShortageDto } from '../../shortages/mappers/shortages-http.mapper';
 import type {
   ChangeFulfillmentBodyDto,
   PlaceOrderBodyDto,
@@ -107,6 +108,7 @@ export function toOrderDto(order: OrderDetail): OrderDto {
     ...toOrderFieldsDto(order),
     rings: (order.rings ?? []).map(toOrderRingDto),
     payments: (order.payments ?? []).map(toOrderPaymentDto),
+    shortages: (order.shortages ?? []).map(toOrderShortageDto),
   };
 }
 
