@@ -1,0 +1,115 @@
+syntax = "proto3";
+
+package memora.design.v1;
+
+import "catalog/v1/catalog.proto";
+import "common/v1/actor.proto";
+import "pricing/v1/pricing.proto";
+
+// The cart of Preset rings (docs/plans/active/design-v3-cart.md). Custom rings join it with their quote.
+// The cart of a customer or a verified guest is in design.ring_designs; the one of a guest session is
+// in Redis. No price is stored and no stock is held: both are read again for every answer.
+// Errors carry a stable code as the message: CART_REASONS in libs/contracts/src/design/cart.grpc.ts.
+
+service CartService {
+  rpc GetCart (CartRequest) returns (Cart);
+  // A ring with the same blank and stones gets a higher quantity instead of a second line.
+  rpc AddCartItem (CartItemAddRequest) returns (Cart);
+  rpc UpdateCartItem (CartItemUpdateRequest) returns (Cart);
+  rpc RemoveCartItem (CartItemRemoveRequest) returns (Cart);
+  // The cart as if it only held the chosen items.
+  rpc CheckCart (CartCheckRequest) returns (Cart);
+  // Moves the cart of a guest session to the actor. Called again, there is nothing left to move.
+  rpc ClaimGuestCart (CartClaimRequest) returns (Cart);
+}
+
+message CartStone {
+  string position_code = 1;
+  string gemstone_id = 2;
+  // Stones of this kind in the group, for one ring.
+  int32 quantity = 3;
+}
+
+message CartRing {
+  string ring_variant_id = 1;
+  repeated CartStone stones = 2;
+}
+
+message CartItemStone {
+  string position_code = 1;
+  string gemstone_id = 2;
+  int32 quantity = 3;
+  // Absent: the gemstone no longer exists.
+  optional string sku = 4;
+  optional string name = 5;
+}
+
+message CartItem {
+  string item_id = 1;
+  string ring_variant_id = 2;
+  string sku = 3;
+  string template_id = 4;
+  string template_name = 5;
+  string material_name = 6;
+  string ring_size_code = 7;
+  double inner_diameter_mm = 8;
+  optional memora.catalog.v1.CatalogAssetLink cover_image = 9;
+  repeated CartItemStone stones = 10;
+  int32 quantity = 11;
+  // One ring, with the prices in effect now. Absent when the ring cannot be priced.
+  optional int64 unit_price_vnd = 12;
+  optional int64 subtotal_vnd = 13;
+  // The price of one ring.
+  repeated memora.pricing.v1.PriceEstimateLine price_lines = 14;
+  // Why the item cannot be ordered now. Empty when it can.
+  repeated memora.catalog.v1.CatalogIssue issues = 15;
+  string created_at = 16;
+  string updated_at = 17;
+}
+
+message Cart {
+  // Oldest first.
+  repeated CartItem items = 1;
+  // Of the items that can be ordered now.
+  int64 total_vnd = 2;
+  // There is an item, and every item can be ordered now.
+  bool can_checkout = 3;
+  string priced_at = 4;
+}
+
+// In every request: a customer, a verified guest or a guest session.
+message CartRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+}
+
+message CartItemAddRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  CartRing ring = 2;
+  int32 quantity = 3;
+}
+
+// At least one of ring and quantity.
+message CartItemUpdateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string item_id = 2;
+  // Replaces the blank and all the stones.
+  optional CartRing ring = 3;
+  optional int32 quantity = 4;
+}
+
+message CartItemRemoveRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string item_id = 2;
+}
+
+message CartCheckRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  repeated string item_ids = 2;
+}
+
+message CartClaimRequest {
+  // A customer or a verified guest.
+  memora.common.v1.VerifiedActor actor = 1;
+  // The caller has checked the session with IAM.
+  string guest_session_id = 2;
+}

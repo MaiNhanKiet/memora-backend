@@ -27,7 +27,7 @@ import {
   availableStock,
   type AvailableStock,
 } from '../../../shared/stock-levels/available-stock';
-import { AssetLinks } from '../../shared/application/catalog-assets.port';
+import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import {
   toGemstone,
   toGemstoneType,

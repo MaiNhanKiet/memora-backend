@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { CartItemDraftDto } from '../../cart/dto';
+import { CartItemDraftDto } from './cart-item-draft.dto';
 
 export class GetDesignDraftResponseDto {
   @ApiProperty({ type: CartItemDraftDto })

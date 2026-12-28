@@ -2,33 +2,20 @@ import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import type {
-  AbandonCartRequest,
-  AbandonCartResponse,
-  AddCartItemRequest,
-  AddCartItemResponse,
   CartServiceClient,
-  ClaimGuestCartRequest,
-  ClaimGuestCartResponse,
   DesignCodeRequest,
   PreviewDesignCodeResponse,
   RedeemDesignCodeResponse,
   DuplicateDesignDraftRequest,
   DuplicateDesignDraftResponse,
-  GetCartRequest,
-  GetCartResponse,
   GetDesignDraftRequest,
   GetDesignDraftResponse,
-  RemoveCartItemRequest,
-  RemoveCartItemResponse,
-  UpdateCartItemRequest,
-  UpdateCartItemResponse,
-  ValidateCheckoutRequest,
-  ValidateCheckoutResponse,
 } from '@app/contracts';
 import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
 
 export const COMMERCE_CART_GRPC_CLIENT = 'COMMERCE_CART_GRPC_CLIENT';
 
+/** The routes of `drafts`. Their RPCs are in the legacy Commerce code until the Design step. */
 @Injectable()
 export class DesignGrpcClient extends DomainGrpcClient implements OnModuleInit {
   private cartService!: CartServiceClient;
@@ -48,14 +35,6 @@ export class DesignGrpcClient extends DomainGrpcClient implements OnModuleInit {
       this.grpcClient.getService<CartServiceClient>('CartService');
   }
 
-  claimGuestCart(
-    request: ClaimGuestCartRequest,
-  ): Promise<ClaimGuestCartResponse> {
-    return this.unary((metadata) =>
-      this.cartService.claimGuestCart(request, metadata),
-    );
-  }
-
   previewDesignCode(
     request: DesignCodeRequest,
   ): Promise<PreviewDesignCodeResponse> {
@@ -69,48 +48,6 @@ export class DesignGrpcClient extends DomainGrpcClient implements OnModuleInit {
   ): Promise<RedeemDesignCodeResponse> {
     return this.unary((metadata) =>
       this.cartService.redeemDesignCode(request, metadata),
-    );
-  }
-
-  getCart(request: GetCartRequest): Promise<GetCartResponse> {
-    return this.unary((metadata) =>
-      this.cartService.getCart(request, metadata),
-    );
-  }
-
-  addCartItem(request: AddCartItemRequest): Promise<AddCartItemResponse> {
-    return this.unary((metadata) =>
-      this.cartService.addCartItem(request, metadata),
-    );
-  }
-
-  updateCartItem(
-    request: UpdateCartItemRequest,
-  ): Promise<UpdateCartItemResponse> {
-    return this.unary((metadata) =>
-      this.cartService.updateCartItem(request, metadata),
-    );
-  }
-
-  removeCartItem(
-    request: RemoveCartItemRequest,
-  ): Promise<RemoveCartItemResponse> {
-    return this.unary((metadata) =>
-      this.cartService.removeCartItem(request, metadata),
-    );
-  }
-
-  validateCheckout(
-    request: ValidateCheckoutRequest,
-  ): Promise<ValidateCheckoutResponse> {
-    return this.unary((metadata) =>
-      this.cartService.validateCheckout(request, metadata),
-    );
-  }
-
-  abandonCart(request: AbandonCartRequest): Promise<AbandonCartResponse> {
-    return this.unary((metadata) =>
-      this.cartService.abandonCart(request, metadata),
     );
   }
 

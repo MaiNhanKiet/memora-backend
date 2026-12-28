@@ -12,11 +12,11 @@ import {
   type PriceEstimate,
   type PriceEstimateRequest,
 } from '@app/contracts';
+import { priceRing } from '../../../shared/price-book/price-ring';
 import {
   checkConfiguration,
   type RingSelection,
 } from '../../../shared/ring-configuration';
-import { priceRing } from './price-ring';
 import {
   RING_PRICE_SOURCE,
   type RingPriceSource,
