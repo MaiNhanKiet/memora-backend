@@ -7,6 +7,7 @@ export * from './decorators/skip-response-transform.decorator';
 export * from './exceptions/error-codes';
 export * from './exceptions/validation-errors';
 export * from './exceptions/grpc-error.mapper';
+export * from './exceptions/reasoned.exception';
 export * from './pipes/validation.pipe';
 export * from './filters/http-exception.filter';
 export * from './filters/grpc-exception.filter';

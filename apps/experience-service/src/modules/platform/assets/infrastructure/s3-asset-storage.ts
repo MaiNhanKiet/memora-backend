@@ -9,6 +9,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type {
   AssetStorage,
   PresignedLink,
+  StoredRange,
 } from '../application/asset-storage.port';
 
 export interface S3AssetStorageConfig {
@@ -62,8 +63,9 @@ export class S3AssetStorage implements AssetStorage {
     key: string,
     file: { readonly mimeType: string; readonly fileName: string },
     expiresInSeconds: number,
+    signedAt = new Date(),
   ): Promise<PresignedLink> {
-    const expiresAt = new Date(Date.now() + expiresInSeconds * 1000);
+    const expiresAt = new Date(signedAt.getTime() + expiresInSeconds * 1000);
     const url = await getSignedUrl(
       this.signer,
       new GetObjectCommand({
@@ -72,9 +74,39 @@ export class S3AssetStorage implements AssetStorage {
         ResponseContentType: file.mimeType,
         ResponseContentDisposition: `inline; filename*=UTF-8''${encodeFileName(file.fileName)}`,
       }),
-      { expiresIn: expiresInSeconds },
+      { expiresIn: expiresInSeconds, signingDate: signedAt },
     );
     return { url, expiresAt };
+  }
+
+  async readRange(
+    key: string,
+    start: number,
+    end: number,
+  ): Promise<StoredRange | undefined> {
+    try {
+      const { Body, ContentRange } = await this.client.send(
+        new GetObjectCommand({
+          Bucket: this.config.bucket,
+          Key: key,
+          Range: `bytes=${start}-${end}`,
+        }),
+      );
+      const objectSize = Number(ContentRange?.split('/')[1]);
+      // Without it the server sent the whole object: do not read that into memory.
+      if (Body === undefined || !Number.isSafeInteger(objectSize)) {
+        throw new Error('Object storage ignored the range request');
+      }
+      return { bytes: await Body.transformToByteArray(), objectSize };
+    } catch (error: unknown) {
+      if (error instanceof S3ServiceException) {
+        const status = error.$metadata.httpStatusCode;
+        if (status === 404) return undefined;
+        // An empty object has no range at all.
+        if (status === 416) return { bytes: new Uint8Array(), objectSize: 0 };
+      }
+      throw error;
+    }
   }
 
   async exists(key: string): Promise<boolean> {
@@ -118,6 +150,10 @@ export class UnconfiguredAssetStorage implements AssetStorage {
   }
 
   presignRead(): Promise<PresignedLink> {
+    return this.unavailable();
+  }
+
+  readRange(): Promise<StoredRange | undefined> {
     return this.unavailable();
   }
 

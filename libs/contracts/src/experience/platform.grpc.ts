@@ -3,7 +3,7 @@
 import type { Metadata } from '@grpc/grpc-js';
 import type { Observable } from 'rxjs';
 import type { VerifiedActor } from '../common/actor';
-import type { UploadableAssetType } from './asset.rules';
+import type { AssetType, UploadableAssetType } from './asset.rules';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -162,6 +162,46 @@ export interface GetAssetUrlResponse {
   sizeBytes: number | string;
 }
 
+/** Ids in one ResolveAssets call. */
+export const RESOLVE_ASSETS_MAX = 500;
+
+export interface ResolveAssetsRequest {
+  ids: string[];
+  /** Also ask the object storage whether each file was really uploaded. */
+  verifyStored: boolean;
+}
+
+export interface ResolvedAsset {
+  id: string;
+  assetType: AssetType;
+  mimeType: string;
+  /** uint64: a string on the wire (`longs: String`). */
+  sizeBytes: number | string;
+  isPrivate: boolean;
+  /** Only with `verifyStored`. */
+  stored?: boolean;
+  /** Only for a public file. The same link for an hour, so browsers can cache the file. */
+  url?: string;
+}
+
+/** Missing and deleted files are left out. */
+export interface ResolveAssetsResponse {
+  items?: ResolvedAsset[];
+}
+
+export const GLB_PROBLEMS = ['NOT_GLB', 'TOO_LARGE', 'CORRUPT'] as const;
+export type GlbProblem = (typeof GLB_PROBLEMS)[number];
+
+export interface ReadGlbStructureRequest {
+  assetId: string;
+}
+
+export interface ReadGlbStructureResponse {
+  nodeNames?: string[];
+  /** Absent: `nodeNames` is complete. */
+  problem?: GlbProblem;
+}
+
 export interface PlatformAssetServiceClient {
   createAssetUpload(
     request: CreateAssetUploadRequest,
@@ -171,6 +211,14 @@ export interface PlatformAssetServiceClient {
     request: GetAssetUrlRequest,
     metadata?: Metadata,
   ): Observable<GetAssetUrlResponse>;
+  resolveAssets(
+    request: ResolveAssetsRequest,
+    metadata?: Metadata,
+  ): Observable<ResolveAssetsResponse>;
+  readGlbStructure(
+    request: ReadGlbStructureRequest,
+    metadata?: Metadata,
+  ): Observable<ReadGlbStructureResponse>;
 }
 
 export interface PlatformAssetServiceGrpcController {
@@ -178,4 +226,8 @@ export interface PlatformAssetServiceGrpcController {
     request: CreateAssetUploadRequest,
   ): Promise<CreateAssetUploadResponse>;
   getAssetUrl(request: GetAssetUrlRequest): Promise<GetAssetUrlResponse>;
+  resolveAssets(request: ResolveAssetsRequest): Promise<ResolveAssetsResponse>;
+  readGlbStructure(
+    request: ReadGlbStructureRequest,
+  ): Promise<ReadGlbStructureResponse>;
 }

@@ -1,42 +1,42 @@
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
-import type {
-  AdjustInventoryRequest,
-  AllocateInventoryRequest,
-  AllocationResponse,
-  CertifiedGemstoneResponse,
-  ConsumeInventoryRequest,
-  CreateCertifiedGemstoneRequest,
-  HoldInventoryRequest,
-  InventoryServiceClient,
-  ListCertifiedGemstoneAvailabilityRequest,
-  ListCertifiedGemstoneAvailabilityResponse,
-  ListGemstoneBatchesRequest,
-  ListGemstoneBatchesResponse,
-  ListInventoryAllocationsRequest,
-  ListInventoryAllocationsResponse,
-  ListInventoryMovementsRequest,
-  ListInventoryMovementsResponse,
-  ListRingBlankStocksRequest,
-  ListRingBlankStocksResponse,
-  ReceiveGemstoneBatchRequest,
-  ReceiveRingBlankStockRequest,
-  ReleaseInventoryRequest,
-  ReserveInventoryRequest,
-  ExtendCertifiedGemstoneReservationRequest,
-  StockLotResponse,
+import {
+  INVENTORY_PACKAGE,
+  STOCK_SERVICE_NAME,
+  type PaginatedGrpcResult,
+  type StockAdjustmentRequest,
+  type StockLot,
+  type StockLotListRequest,
+  type StockLotReceiveRequest,
+  type StockLotStatusRequest,
+  type StockMovement,
+  type StockMovementListRequest,
+  type StockServiceClient,
 } from '@app/contracts';
-import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
+import {
+  DomainGrpcClient,
+  domainGrpcClientOptions,
+} from '../../../common/grpc/domain-grpc';
 
-export const COMMERCE_INVENTORY_GRPC_CLIENT = 'COMMERCE_INVENTORY_GRPC_CLIENT';
+const COMMERCE_INVENTORY_GRPC_CLIENT = 'COMMERCE_INVENTORY_GRPC_CLIENT';
+
+export function commerceInventoryGrpcClientOptions() {
+  return domainGrpcClientOptions({
+    name: COMMERCE_INVENTORY_GRPC_CLIENT,
+    urlConfigKey: 'apiGateway.commerceGrpcUrl',
+    protoPackage: INVENTORY_PACKAGE,
+    protoFile: 'inventory/v1/inventory.proto',
+    optional: true,
+  });
+}
 
 @Injectable()
 export class InventoryGrpcClient
   extends DomainGrpcClient
   implements OnModuleInit
 {
-  private inventoryService!: InventoryServiceClient;
+  private service!: StockServiceClient;
 
   constructor(
     @Inject(COMMERCE_INVENTORY_GRPC_CLIENT)
@@ -49,129 +49,47 @@ export class InventoryGrpcClient
   }
 
   onModuleInit(): void {
-    this.inventoryService =
-      this.grpcClient.getService<InventoryServiceClient>('InventoryService');
+    this.service =
+      this.grpcClient.getService<StockServiceClient>(STOCK_SERVICE_NAME);
   }
 
-  listRingBlankStocks(
-    request: ListRingBlankStocksRequest,
-  ): Promise<ListRingBlankStocksResponse> {
+  listStockLots(
+    request: StockLotListRequest,
+  ): Promise<PaginatedGrpcResult<StockLot>> {
     return this.unary((metadata) =>
-      this.inventoryService.listRingBlankStocks(request, metadata),
+      this.service.listStockLots(request, metadata),
     );
   }
 
-  receiveRingBlankStock(
-    request: ReceiveRingBlankStockRequest,
-  ): Promise<StockLotResponse> {
+  receiveStockLot(request: StockLotReceiveRequest): Promise<StockLot> {
     return this.unary((metadata) =>
-      this.inventoryService.receiveRingBlankStock(request, metadata),
+      this.service.receiveStockLot(request, metadata),
     );
   }
 
-  listGemstoneBatches(
-    request: ListGemstoneBatchesRequest,
-  ): Promise<ListGemstoneBatchesResponse> {
+  blockStockLot(request: StockLotStatusRequest): Promise<StockLot> {
     return this.unary((metadata) =>
-      this.inventoryService.listGemstoneBatches(request, metadata),
+      this.service.blockStockLot(request, metadata),
     );
   }
 
-  receiveGemstoneBatch(
-    request: ReceiveGemstoneBatchRequest,
-  ): Promise<StockLotResponse> {
+  unblockStockLot(request: StockLotStatusRequest): Promise<StockLot> {
     return this.unary((metadata) =>
-      this.inventoryService.receiveGemstoneBatch(request, metadata),
+      this.service.unblockStockLot(request, metadata),
     );
   }
 
-  listCertifiedGemstoneAvailability(
-    request: ListCertifiedGemstoneAvailabilityRequest,
-  ): Promise<ListCertifiedGemstoneAvailabilityResponse> {
+  listStockMovements(
+    request: StockMovementListRequest,
+  ): Promise<PaginatedGrpcResult<StockMovement>> {
     return this.unary((metadata) =>
-      this.inventoryService.listCertifiedGemstoneAvailability(
-        request,
-        metadata,
-      ),
+      this.service.listStockMovements(request, metadata),
     );
   }
 
-  createCertifiedGemstone(
-    request: CreateCertifiedGemstoneRequest,
-  ): Promise<CertifiedGemstoneResponse> {
+  adjustStockLot(request: StockAdjustmentRequest): Promise<StockLot> {
     return this.unary((metadata) =>
-      this.inventoryService.createCertifiedGemstone(request, metadata),
-    );
-  }
-
-  listInventoryMovements(
-    request: ListInventoryMovementsRequest,
-  ): Promise<ListInventoryMovementsResponse> {
-    return this.unary((metadata) =>
-      this.inventoryService.listInventoryMovements(request, metadata),
-    );
-  }
-
-  listInventoryAllocations(
-    request: ListInventoryAllocationsRequest,
-  ): Promise<ListInventoryAllocationsResponse> {
-    return this.unary((metadata) =>
-      this.inventoryService.listInventoryAllocations(request, metadata),
-    );
-  }
-
-  adjustInventory(request: AdjustInventoryRequest): Promise<StockLotResponse> {
-    return this.unary((metadata) =>
-      this.inventoryService.adjustInventory(request, metadata),
-    );
-  }
-
-  holdInventory(request: HoldInventoryRequest): Promise<AllocationResponse> {
-    return this.unary((metadata) =>
-      this.inventoryService.holdInventory(request, metadata),
-    );
-  }
-
-  reserveInventory(
-    request: ReserveInventoryRequest,
-  ): Promise<AllocationResponse> {
-    return this.unary((metadata) =>
-      this.inventoryService.reserveInventory(request, metadata),
-    );
-  }
-
-  extendCertifiedGemstoneReservation(
-    request: ExtendCertifiedGemstoneReservationRequest,
-  ) {
-    return this.unary((metadata) =>
-      this.inventoryService.extendCertifiedGemstoneReservation(
-        request,
-        metadata,
-      ),
-    );
-  }
-
-  allocateInventory(
-    request: AllocateInventoryRequest,
-  ): Promise<AllocationResponse> {
-    return this.unary((metadata) =>
-      this.inventoryService.allocateInventory(request, metadata),
-    );
-  }
-
-  consumeInventory(
-    request: ConsumeInventoryRequest,
-  ): Promise<AllocationResponse> {
-    return this.unary((metadata) =>
-      this.inventoryService.consumeInventory(request, metadata),
-    );
-  }
-
-  releaseInventory(
-    request: ReleaseInventoryRequest,
-  ): Promise<AllocationResponse> {
-    return this.unary((metadata) =>
-      this.inventoryService.releaseInventory(request, metadata),
+      this.service.adjustStockLot(request, metadata),
     );
   }
 }

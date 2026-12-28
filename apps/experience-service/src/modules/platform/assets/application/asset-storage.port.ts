@@ -6,6 +6,12 @@ export interface PresignedLink {
   readonly expiresAt: Date;
 }
 
+export interface StoredRange {
+  /** Shorter than asked when the object ends before `end`. */
+  readonly bytes: Uint8Array;
+  readonly objectSize: number;
+}
+
 /** The private Experience bucket. Files travel between the client and the bucket directly. */
 export interface AssetStorage {
   /** False: EXPERIENCE_OBJECT_STORAGE_* is not set and every call rejects. */
@@ -20,6 +26,14 @@ export interface AssetStorage {
     key: string,
     file: { readonly mimeType: string; readonly fileName: string },
     expiresInSeconds: number,
+    /** Default: now. The same moment gives the same link. */
+    signedAt?: Date,
   ): Promise<PresignedLink>;
+  /** Bytes `start` to `end`, both included. Undefined: the object does not exist. */
+  readRange(
+    key: string,
+    start: number,
+    end: number,
+  ): Promise<StoredRange | undefined>;
   exists(key: string): Promise<boolean>;
 }

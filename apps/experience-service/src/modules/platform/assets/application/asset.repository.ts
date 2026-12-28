@@ -23,4 +23,6 @@ export interface AssetRepository {
   create(asset: NewAsset): Promise<void>;
   /** Undefined also when the file was deleted. */
   find(assetId: string): Promise<Asset | undefined>;
+  /** Missing and deleted files are left out. */
+  findMany(assetIds: readonly string[]): Promise<Asset[]>;
 }

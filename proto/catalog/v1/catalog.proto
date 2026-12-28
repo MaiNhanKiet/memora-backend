@@ -1,0 +1,418 @@
+syntax = "proto3";
+
+package memora.catalog.v1;
+
+import "common/v1/actor.proto";
+import "common/v1/pagination.proto";
+
+// Ring templates, blanks, materials, sizes and gemstones of the V3 catalog schema
+// (docs/plans/active/selling-v3.md, sections 3 and 4).
+// Millimetres and grams have at most 3 decimals. Money is a whole number of VND. Moments are ISO 8601.
+// `*_json` fields are the JSON columns with their stored snake_case keys.
+// Errors carry a stable code as the message: CATALOG_REASONS in libs/contracts/src/catalog/catalog.grpc.ts.
+// Several reasons for one refusal travel in the trailers (ReasonedException of @app/common).
+
+// Public reads: only what can be chosen now.
+service CatalogBrowseService {
+  rpc ListTemplates (CatalogTemplateListRequest) returns (CatalogTemplateListResponse);
+  rpc GetTemplate (CatalogTemplateRequest) returns (CatalogTemplateDetail);
+  rpc ListTemplateVariants (CatalogVariantListRequest) returns (CatalogVariantListResponse);
+  rpc ListMaterials (CatalogEmptyRequest) returns (CatalogMaterialListResponse);
+  rpc ListRingSizes (CatalogEmptyRequest) returns (CatalogRingSizeListResponse);
+  rpc ListGemstones (CatalogGemstoneListRequest) returns (CatalogGemstoneListResponse);
+  rpc CheckConfiguration (CatalogConfigurationRequest) returns (CatalogConfigurationResponse);
+}
+
+// The caller has checked `catalog.manage`. Reads include what is switched off.
+service CatalogAdminService {
+  rpc ListTemplates (CatalogTemplateListRequest) returns (CatalogTemplateListResponse);
+  rpc GetTemplate (CatalogTemplateRequest) returns (CatalogTemplateDetail);
+  // Created NOT published.
+  rpc CreateTemplate (CatalogTemplateCreateRequest) returns (CatalogTemplateDetail);
+  // Also publishes (`is_active` true) and takes off sale.
+  rpc UpdateTemplate (CatalogTemplateUpdateRequest) returns (CatalogTemplateDetail);
+  // All or nothing.
+  rpc CreateVariants (CatalogVariantsCreateRequest) returns (CatalogVariantList);
+  rpc UpdateVariant (CatalogVariantUpdateRequest) returns (CatalogVariant);
+  rpc ListMaterials (CatalogEmptyRequest) returns (CatalogMaterialListResponse);
+  rpc CreateMaterial (CatalogMaterialCreateRequest) returns (CatalogMaterial);
+  rpc UpdateMaterial (CatalogMaterialUpdateRequest) returns (CatalogMaterial);
+  rpc ListGemstones (CatalogGemstoneListRequest) returns (CatalogGemstoneListResponse);
+  rpc CreateGemstone (CatalogGemstoneCreateRequest) returns (CatalogGemstone);
+  rpc UpdateGemstone (CatalogGemstoneUpdateRequest) returns (CatalogGemstone);
+  rpc ListGemstoneTypes (CatalogEmptyRequest) returns (CatalogGemstoneTypeListResponse);
+  rpc CreateGemstoneType (CatalogGemstoneTypeCreateRequest) returns (CatalogGemstoneType);
+  rpc UpdateGemstoneType (CatalogGemstoneTypeUpdateRequest) returns (CatalogGemstoneType);
+}
+
+message CatalogEmptyRequest {}
+
+message CatalogIssue {
+  string code = 1;
+  // Vietnamese, ready to show.
+  string message = 2;
+  // Path in the request body.
+  optional string field = 3;
+}
+
+message CatalogAssetLink {
+  string asset_id = 1;
+  // Absent: the file service does not answer, or the file is not public.
+  optional string url = 2;
+}
+
+// Only in answers of CatalogAdminService.
+message CatalogRowState {
+  bool is_active = 1;
+  string created_at = 2;
+  // Echo it in `expected_updated_at` to refuse a change made on old data.
+  string updated_at = 3;
+}
+
+// ---------------------------------------------------------------------------
+// Materials and sizes
+// ---------------------------------------------------------------------------
+
+message CatalogMaterialRef {
+  string material_id = 1;
+  string code = 2;
+  string name = 3;
+  string render_color_hex = 4;
+}
+
+message CatalogMaterial {
+  string material_id = 1;
+  string code = 2;
+  string name = 3;
+  string render_color_hex = 4;
+  string display_info_json = 5;
+  // Absent: no price in effect.
+  optional int64 price_per_gram_vnd = 6;
+  optional CatalogRowState state = 7;
+}
+
+message CatalogMaterialListResponse {
+  repeated CatalogMaterial data = 1;
+}
+
+message CatalogMaterialCreateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string code = 2;
+  string name = 3;
+  string render_color_hex = 4;
+  // Absent: nothing to show.
+  optional string display_info_json = 5;
+}
+
+message CatalogMaterialUpdateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string material_id = 2;
+  optional string expected_updated_at = 3;
+  optional string name = 4;
+  optional string render_color_hex = 5;
+  optional string display_info_json = 6;
+  optional bool is_active = 7;
+}
+
+message CatalogRingSize {
+  string ring_size_id = 1;
+  string code = 2;
+  double inner_diameter_mm = 3;
+}
+
+message CatalogRingSizeListResponse {
+  repeated CatalogRingSize data = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Gemstones
+// ---------------------------------------------------------------------------
+
+message CatalogGemstoneType {
+  string code = 1;
+  string name = 2;
+  string display_info_json = 3;
+  optional CatalogRowState state = 4;
+}
+
+message CatalogGemstoneTypeListResponse {
+  repeated CatalogGemstoneType data = 1;
+}
+
+message CatalogGemstoneTypeCreateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string code = 2;
+  string name = 3;
+  optional string display_info_json = 4;
+}
+
+message CatalogGemstoneTypeUpdateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string code = 2;
+  optional string expected_updated_at = 3;
+  optional string name = 4;
+  optional string display_info_json = 5;
+  optional bool is_active = 6;
+}
+
+// One SKU, not one stone.
+message CatalogGemstone {
+  string gemstone_id = 1;
+  string sku = 2;
+  string name = 3;
+  string gemstone_type = 4;
+  // NATURAL, LAB_GROWN, SYNTHETIC.
+  string origin = 5;
+  string shape = 6;
+  double length_mm = 7;
+  double width_mm = 8;
+  double height_mm = 9;
+  string color = 10;
+  optional CatalogAssetLink glb = 11;
+  // Absent: no price in effect.
+  optional int64 unit_price_vnd = 12;
+  bool in_stock = 13;
+  optional CatalogRowState state = 14;
+  // Only for the admin.
+  optional int32 quantity_available = 15;
+}
+
+message CatalogGemstoneListRequest {
+  memora.common.v1.PaginationRequest pagination = 1;
+  optional string gemstone_type = 2;
+  optional string shape = 3;
+  optional string color = 4;
+  // SKU or name.
+  optional string search = 5;
+}
+
+message CatalogGemstoneListResponse {
+  repeated CatalogGemstone data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message CatalogGemstoneCreateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string sku = 2;
+  string name = 3;
+  string gemstone_type = 4;
+  string origin = 5;
+  string shape = 6;
+  double length_mm = 7;
+  double width_mm = 8;
+  double height_mm = 9;
+  string color = 10;
+  optional string glb_asset_id = 11;
+}
+
+message CatalogGemstoneUpdateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string gemstone_id = 2;
+  optional string expected_updated_at = 3;
+  optional string name = 4;
+  // Empty: remove it.
+  optional string glb_asset_id = 5;
+  optional bool is_active = 6;
+}
+
+// ---------------------------------------------------------------------------
+// Variants (blank SKUs)
+// ---------------------------------------------------------------------------
+
+message CatalogVariant {
+  string variant_id = 1;
+  string template_id = 2;
+  string sku = 3;
+  // PRESET, CUSTOM (a plain blank of a ring with stones: only a starting point for Custom).
+  string usage = 4;
+  CatalogMaterialRef material = 5;
+  CatalogRingSize ring_size = 6;
+  double standard_weight_g = 7;
+  int32 stone_count = 8;
+  // The file in effect: its own, else the one of the template.
+  CatalogAssetLink glb = 9;
+  string geometry_spec_json = 10;
+  // Template rules with the override merged in.
+  string stone_rules_json = 11;
+  // Files of engraving zones that are not in the GLB of the ring.
+  repeated CatalogAssetLink engraving_files = 12;
+  // Material plus labor. Absent: one of the two has no price in effect.
+  optional int64 blank_price_vnd = 13;
+  bool in_stock = 14;
+  optional CatalogVariantAdmin admin = 15;
+}
+
+message CatalogVariantAdmin {
+  CatalogRowState state = 1;
+  // Absent: inherits.
+  optional string stone_rules_override_json = 2;
+  optional string glb_asset_id = 3;
+  // VARIANT, TEMPLATE. Absent: no labor price in effect.
+  optional string labor_source = 4;
+  int32 quantity_available = 5;
+}
+
+message CatalogVariantListRequest {
+  memora.common.v1.PaginationRequest pagination = 1;
+  string template_id = 2;
+  optional string material_id = 3;
+  optional string ring_size_id = 4;
+  optional string usage = 5;
+}
+
+message CatalogVariantListResponse {
+  repeated CatalogVariant data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message CatalogVariantDraft {
+  string material_id = 1;
+  string ring_size_id = 2;
+  string sku = 3;
+  double standard_weight_g = 4;
+  optional string glb_asset_id = 5;
+  string geometry_spec_json = 6;
+  optional string stone_rules_override_json = 7;
+  // Absent: active.
+  optional bool is_active = 8;
+}
+
+message CatalogVariantsCreateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string template_id = 2;
+  repeated CatalogVariantDraft variants = 3;
+}
+
+message CatalogVariantUpdateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string variant_id = 2;
+  optional string expected_updated_at = 3;
+  optional double standard_weight_g = 4;
+  // Empty: inherit the file of the template.
+  optional string glb_asset_id = 5;
+  optional string geometry_spec_json = 6;
+  // `null`: inherit the rules of the template.
+  optional string stone_rules_override_json = 7;
+  optional bool is_active = 8;
+}
+
+message CatalogVariantList {
+  repeated CatalogVariant data = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Templates
+// ---------------------------------------------------------------------------
+
+message CatalogTemplate {
+  string template_id = 1;
+  string code = 2;
+  string name = 3;
+  optional string description = 4;
+  // The first gallery image.
+  optional CatalogAssetLink cover_image = 5;
+  // CLOSED, OPEN.
+  string ring_type = 6;
+  bool has_stones = 7;
+  bool has_engraving = 8;
+  // The cheapest ring that can be ordered. Absent: none has all its prices.
+  optional int64 price_from_vnd = 9;
+  bool in_stock = 10;
+  // Of the Preset variants on sale.
+  repeated CatalogMaterialRef materials = 11;
+  optional CatalogRowState state = 12;
+  // Only for the admin: every variant, also the inactive ones.
+  optional int32 variant_count = 13;
+}
+
+message CatalogTemplateDetail {
+  CatalogTemplate template = 1;
+  repeated CatalogAssetLink gallery = 2;
+  CatalogAssetLink glb = 3;
+  string geometry_schema_json = 4;
+  string stone_rules_json = 5;
+  repeated CatalogMaterial materials = 6;
+  repeated CatalogRingSize ring_sizes = 7;
+  repeated CatalogGemstoneType gemstone_types = 8;
+  // Those that fit at least one stone group.
+  repeated CatalogGemstone gemstones = 9;
+  // Only for the admin.
+  repeated CatalogVariant variants = 10;
+  // Only for the admin: what is missing before it can be published.
+  repeated CatalogIssue publish_issues = 11;
+}
+
+message CatalogTemplateListRequest {
+  memora.common.v1.PaginationRequest pagination = 1;
+  // Code or name.
+  optional string search = 2;
+  optional string material_id = 3;
+  optional string ring_size_id = 4;
+  // Only for the admin.
+  optional bool is_active = 5;
+}
+
+message CatalogTemplateListResponse {
+  repeated CatalogTemplate data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message CatalogTemplateRequest {
+  string template_id = 1;
+}
+
+message CatalogAssetIds {
+  repeated string ids = 1;
+}
+
+message CatalogTemplateCreateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string code = 2;
+  string name = 3;
+  optional string description = 4;
+  repeated string gallery_asset_ids = 5;
+  string glb_asset_id = 6;
+  string geometry_schema_json = 7;
+  string stone_rules_json = 8;
+}
+
+message CatalogTemplateUpdateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string template_id = 2;
+  optional string expected_updated_at = 3;
+  optional string name = 4;
+  // Empty: remove it.
+  optional string description = 5;
+  // The whole gallery in order.
+  optional CatalogAssetIds gallery = 6;
+  optional string glb_asset_id = 7;
+  optional string geometry_schema_json = 8;
+  optional string stone_rules_json = 9;
+  optional bool is_active = 10;
+}
+
+// ---------------------------------------------------------------------------
+// Check a configuration
+// ---------------------------------------------------------------------------
+
+message CatalogConfigurationStone {
+  string position_code = 1;
+  string gemstone_id = 2;
+  int32 quantity = 3;
+}
+
+message CatalogConfigurationEngraving {
+  string zone_code = 1;
+  string engraving_type = 2;
+}
+
+message CatalogConfigurationRequest {
+  string ring_variant_id = 1;
+  repeated CatalogConfigurationStone stones = 2;
+  repeated CatalogConfigurationEngraving engravings = 3;
+}
+
+message CatalogConfigurationResponse {
+  // Empty: it can be ordered. Stock is not checked.
+  repeated CatalogIssue errors = 1;
+}

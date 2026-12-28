@@ -1,136 +1,111 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Param,
-  ParseUUIDPipe,
-  Post,
-  Query,
-} from '@nestjs/common';
+import { Body, Controller, Get, Header, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { RequirePermissions } from '@app/auth';
+import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
+import { SuccessResponse } from '@app/common';
 import { PERMISSIONS } from '@app/contracts';
-import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
+import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import { toGrpcPagination } from '../../../../common/mappers/grpc-pagination.mapper';
+import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
 import { PricingGrpcClient } from '../../clients/pricing-grpc.client';
 import {
-  ApprovePriceVersionBodyDto,
-  CreatePriceItemBodyDto,
-  CreatePriceVersionBodyDto,
-  ListPriceItemsQueryDto,
-  ListPriceVersionsQueryDto,
-  RejectPriceVersionBodyDto,
-} from '../dto';
-import {
-  ApiApprovePriceVersionDocs,
   ApiCreatePriceItemDocs,
   ApiCreatePriceVersionDocs,
   ApiListPriceItemsDocs,
   ApiListPriceVersionsDocs,
-  ApiRejectPriceVersionDocs,
 } from '../docs/admin-price-item.swagger';
 import {
-  toApprovePriceVersionGrpcRequest,
-  toCreatePriceItemGrpcRequest,
-  toCreatePriceVersionGrpcRequest,
-  toListPriceItemsGrpcRequest,
-  toListPriceVersionsGrpcRequest,
-  toRejectPriceVersionGrpcRequest,
+  CreatePriceItemBodyDto,
+  CreatePriceVersionBodyDto,
+  ListPriceItemsQueryDto,
+  ListPriceVersionsQueryDto,
+  type PriceItemDto,
+  type PriceVersionDto,
+} from '../dto/price-item.dto';
+import {
+  toPriceItemDto,
+  toPriceVersionDto,
 } from '../mappers/price-item-http.mapper';
 
 @ApiTags('commerce-admin-pricing')
 @Controller('admin/pricing')
 export class AdminPriceItemController {
-  constructor(private readonly pricingClient: PricingGrpcClient) {}
+  constructor(private readonly pricing: PricingGrpcClient) {}
 
-  // ---------------------------------------------------------------------------
-  // [PRICI-002] GET /api/v1/admin/pricing/items
-  // ---------------------------------------------------------------------------
-  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
   @Get('items')
-  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.PRICE_MANAGE)
+  @Header('Cache-Control', 'private, no-store')
   @ApiListPriceItemsDocs()
-  async listPriceItems(@Query() query: ListPriceItemsQueryDto) {
-    return this.pricingClient.listPriceItems(
-      toListPriceItemsGrpcRequest(query),
-    );
+  async listPriceItems(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Query() query: ListPriceItemsQueryDto,
+  ): Promise<SuccessResponse<PriceItemDto[]>> {
+    const { data = [], pagination } = await this.pricing.listPriceItems({
+      actor: toVerifiedActor(user),
+      pagination: toGrpcPagination(query),
+      priceType: query.priceType,
+      ringTemplateId: query.templateId,
+      search: query.search,
+    });
+    return toPaginatedSuccessResponse({
+      data: data.map(toPriceItemDto),
+      pagination,
+    });
   }
 
-  // ---------------------------------------------------------------------------
-  // [PRICI-003] POST /api/v1/admin/pricing/items
-  // ---------------------------------------------------------------------------
-  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
   @Post('items')
-  @HttpCode(HttpStatus.CREATED)
+  @RequirePermissions(PERMISSIONS.PRICE_MANAGE)
   @ApiCreatePriceItemDocs()
-  async createPriceItem(@Body() body: CreatePriceItemBodyDto) {
-    return this.pricingClient.createPriceItem(
-      toCreatePriceItemGrpcRequest(body),
-    );
+  async createPriceItem(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Body() body: CreatePriceItemBodyDto,
+  ): Promise<PriceItemDto> {
+    const item = await this.pricing.createPriceItem({
+      actor: toVerifiedActor(user),
+      priceType: body.priceType,
+      materialId: body.materialId,
+      ringTemplateId: body.ringTemplateId,
+      ringVariantId: body.ringVariantId,
+      gemstoneId: body.gemstoneId,
+      engravingType: body.engravingType,
+      amountVnd: body.amountVnd?.toString(),
+      effectiveFrom: body.effectiveFrom,
+    });
+    return toPriceItemDto(item);
   }
 
-  // ---------------------------------------------------------------------------
-  // [PRICI-004] GET /api/v1/admin/pricing/versions
-  // ---------------------------------------------------------------------------
-  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
   @Get('versions')
-  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.PRICE_MANAGE)
+  @Header('Cache-Control', 'private, no-store')
   @ApiListPriceVersionsDocs()
-  async listPriceVersions(@Query() query: ListPriceVersionsQueryDto) {
-    return this.pricingClient.listPriceVersions(
-      toListPriceVersionsGrpcRequest(query),
-    );
+  async listPriceVersions(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Query() query: ListPriceVersionsQueryDto,
+  ): Promise<SuccessResponse<PriceVersionDto[]>> {
+    const { data = [], pagination } = await this.pricing.listPriceVersions({
+      actor: toVerifiedActor(user),
+      pagination: toGrpcPagination(query),
+      priceItemId: query.priceItemId,
+    });
+    return toPaginatedSuccessResponse({
+      data: data.map(toPriceVersionDto),
+      pagination,
+    });
   }
 
-  // ---------------------------------------------------------------------------
-  // [PRICI-005] POST /api/v1/admin/pricing/versions
-  // ---------------------------------------------------------------------------
-  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
   @Post('versions')
-  @HttpCode(HttpStatus.CREATED)
+  @RequirePermissions(PERMISSIONS.PRICE_MANAGE)
   @ApiCreatePriceVersionDocs()
   async createPriceVersion(
+    @CurrentUser() user: AuthenticatedPrincipal,
     @Body() body: CreatePriceVersionBodyDto,
-    @CurrentUser() actor?: AuthenticatedPrincipal,
-  ) {
-    return this.pricingClient.createPriceVersion(
-      toCreatePriceVersionGrpcRequest(body, actor?.userId),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // [PRICI-006] POST /api/v1/admin/pricing/versions/:versionId/approve
-  // ---------------------------------------------------------------------------
-  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
-  @Post('versions/:versionId/approve')
-  @HttpCode(HttpStatus.OK)
-  @ApiApprovePriceVersionDocs()
-  async approvePriceVersion(
-    @Param('versionId', ParseUUIDPipe) versionId: string,
-    @Body() body: ApprovePriceVersionBodyDto,
-    @CurrentUser() actor?: AuthenticatedPrincipal,
-  ) {
-    return this.pricingClient.approvePriceVersion(
-      toApprovePriceVersionGrpcRequest(versionId, body, actor?.userId),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // [PRICI-007] POST /api/v1/admin/pricing/versions/:versionId/reject
-  // ---------------------------------------------------------------------------
-  @RequirePermissions(PERMISSIONS.PRICING_MANAGE)
-  @Post('versions/:versionId/reject')
-  @HttpCode(HttpStatus.OK)
-  @ApiRejectPriceVersionDocs()
-  async rejectPriceVersion(
-    @Param('versionId', ParseUUIDPipe) versionId: string,
-    @Body() body: RejectPriceVersionBodyDto,
-    @CurrentUser() actor?: AuthenticatedPrincipal,
-  ) {
-    return this.pricingClient.rejectPriceVersion(
-      toRejectPriceVersionGrpcRequest(versionId, body, actor?.userId),
-    );
+  ): Promise<PriceVersionDto> {
+    const version = await this.pricing.createPriceVersion({
+      actor: toVerifiedActor(user),
+      priceItemId: body.priceItemId,
+      amountVnd: body.amountVnd.toString(),
+      effectiveFrom: body.effectiveFrom,
+    });
+    return toPriceVersionDto(version);
   }
 }

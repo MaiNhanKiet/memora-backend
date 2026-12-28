@@ -6,4 +6,7 @@
  */
 export const COMMERCE_GRPC_PROTOS = [
   { package: 'grpc.health.v1', file: 'grpc/health/v1/health.proto' },
+  { package: 'memora.catalog.v1', file: 'catalog/v1/catalog.proto' },
+  { package: 'memora.pricing.v1', file: 'pricing/v1/pricing.proto' },
+  { package: 'memora.inventory.v1', file: 'inventory/v1/inventory.proto' },
 ] as const;

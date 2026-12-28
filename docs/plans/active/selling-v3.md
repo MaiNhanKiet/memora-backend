@@ -61,7 +61,7 @@ Removed: `GET /catalog/collections`, `GET /catalog/collections/:code`, `GET /cat
 - Millimetres and grams are JSON numbers with at most 3 decimals. Money is an integer number of VND. Timestamps are ISO.
 - Lists: `page` (1), `limit` (20, at most 100), `meta` like the other lists. Materials, sizes and gemstone types are short: no paging.
 - Every `PATCH` takes optional `expectedUpdatedAt`; another stored value is `409 <ENTITY>_CHANGED`. Only fields that are sent change. An empty body is `400`.
-- Errors carry a stable code as the gRPC message, as in IAM and Platform V3. A business rule is `422` when the existing mapping has it, otherwise the status the mapping gives to `FAILED_PRECONDITION`. A failed check with several reasons returns them all in `details: [{ code, message, field? }]`, Vietnamese messages.
+- Errors carry a stable code as the gRPC message, as in IAM and Platform V3. A refused business rule is `412` (the gRPC mapping has no 422); a bad JSON column is `400 CATALOG_DATA_INVALID`. A failed check with several reasons returns them all in `details: [{ code, message, field? }]`, Vietnamese messages: throw `ReasonedException` (`libs/common`). gRPC carries at most 4 KB of reasons; what does not fit is counted in a last `MORE_ERRORS`.
 - Nothing is deleted. `isActive = false` hides it from new choices (CAT-23, CAT-24).
 - Money, weight and mm use decimals or integers, never binary floating point sums. Material amount = weight × price per gram, rounded half up to 1 VND.
 - Audit (`platform.audit_events`) is inserted in the SAME transaction through one shared helper. Actions: `TEMPLATE_PUBLISHED`, `TEMPLATE_UNPUBLISHED` (entity `ring_templates`), `PRICE_CHANGED` (`price_versions`, changes `{ "price_item": id, "amount_vnd": [old, new] }`), `STOCK_LOT_BLOCKED`, `STOCK_LOT_UNBLOCKED` (`stock_lots`). Receipts and adjustments are already in `stock_movements`.
@@ -98,9 +98,9 @@ A file that is missing, private, deleted, not uploaded or of another type is `AS
 
 - `POST` `{ code, name, description?, galleryAssetIds?, glbAssetId, geometrySchema, stoneRules }` creates it NOT published. `409 TEMPLATE_CODE_EXISTS`. Code: upper case letters, digits, `-`, `_`.
 - `PATCH` takes the same fields except `code`, plus `isActive`. Changing the GLB, the schema or the stone rules re-validates every active variant that inherits it; one that breaks refuses the change with its SKU.
-- Publishing (`isActive: true`) checks and lists everything that is missing at once: GLB usable, at least 1 gallery image, at least 1 active PRESET variant with active material and size, each such variant has a material price and a labor price in effect, each group with `min_quantity` > 0 has at least one active gemstone that fits and has a price. Stock is not needed. Error `TEMPLATE_NOT_READY` with details `GLB_MISSING, GALLERY_EMPTY, NO_PRESET_VARIANT, MATERIAL_PRICE_MISSING, LABOR_PRICE_MISSING, GEMSTONE_PRICE_MISSING, …`.
+- Publishing (`isActive: true`) checks and lists everything that is missing at once: GLB usable, at least 1 gallery image, at least 1 active PRESET variant with active material and size, each such variant has a material price and a labor price in effect, each group with slots has at least one active gemstone that fits and has a price. Stock is not needed. Error `TEMPLATE_NOT_READY` with details `GLB_MISSING, GALLERY_EMPTY, NO_PRESET_VARIANT, MATERIAL_PRICE_MISSING, LABOR_PRICE_MISSING, GEMSTONE_PRICE_MISSING, …`.
 - Public list item: `{ templateId, code, name, description, coverImage: { assetId, url }|null, ringType, hasStones, hasEngraving, priceFromVnd|null, inStock, materials: [{ materialId, name, renderColorHex }] }`. Filters: `search` (code, name), `materialId`, `ringSizeId`. Published templates with at least one visible PRESET variant, newest first. A ring that is sold out stays in the list with `inStock: false`.
-- `priceFromVnd`: the cheapest visible PRESET variant plus, for each group, `min_quantity` of its cheapest fitting active gemstone. Without all prices the variant is skipped; none left: `null`.
+- `priceFromVnd`: the cheapest visible PRESET variant plus, for each group, one of its cheapest fitting active gemstone per slot (the anchors of the variant, as in 4.6). Without all prices the variant is skipped; none left: `null`.
 - Public detail: list fields plus `gallery: [{ assetId, url }]`, `glb`, `geometrySchema`, `stoneRules`, `materials` (with `displayInfo`), `ringSizes`, `gemstoneTypes` (with `displayInfo`) and `gemstones` that fit any group (as C6). Unpublished or unknown: `404 TEMPLATE_NOT_FOUND`.
 - Admin list: filters `search`, `isActive`; item adds `isActive, variantCount, updatedAt`. Admin detail adds every variant (admin form) and `publishIssues` (the same check, so the screen shows what is missing before the click).
 
@@ -166,4 +166,22 @@ Domains do not import each other's internals. What more than one of them needs i
 
 ## 8. Checks
 
-Recorded at the end of the step.
+2026-12-28, on the development machine:
+
+| Check | Result |
+|---|---|
+| Typecheck, lint, proto check, boundaries (1620 files), guardrails (16), build of the four services | PASS |
+| Jest | 1,703 passed, 5 skipped, 1 failed: the legacy `pickup-holiday.spec.ts` books the fixed date 2026-12-17, now in the past |
+| Local stack, 29 live checks over HTTP | PASS: guest, customer, store staff and Manager; publish and unpublish; two edits at once; estimate; price change; receipt, adjustment and block |
+| Real GLB files: 4 templates, 54 variants, 14 gemstones created and published through the API | PASS |
+| Real PostgreSQL: 8 price changes, 8 automatic lot codes and 8 adjustments at once | PASS |
+| Public template list | 10 queries with 4 and with 12 templates; 200 variants saved in 275 ms |
+| CI, Docker image builds, real Garage storage, the server | NOT RUN |
+
+Open:
+
+- A body over the size limit answers 500 instead of 413 on every route (`HttpExceptionFilter`, older than this step).
+- The demo row RV02 has 3 stones per side and the Pricing document 2; the document's numbers were checked in a unit test.
+- A demo variant with an empty geometry (SOL-A) blocks changes of the GLB, schema or stone rules of its template until it gets one.
+- `test/automation/**` and `docs/api/*.md` still call the removed routes; they change with their flows (step 5 on).
+- Web, portal and mobile still call the old routes.

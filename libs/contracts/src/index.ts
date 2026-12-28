@@ -27,3 +27,6 @@ export * from './experience/platform-audit.queue';
 export * from './experience/asset.rules';
 export * from './experience/settings.registry';
 export * from './experience/notification.grpc';
+export * from './pricing/pricing.grpc';
+export * from './inventory/inventory.grpc';
+export * from './catalog/catalog.grpc';

@@ -2,218 +2,148 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Public } from '@app/common';
+import { Public, SuccessResponse } from '@app/common';
+import { toGrpcPagination } from '../../../../common/mappers/grpc-pagination.mapper';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
 import { CatalogGrpcClient } from '../../clients/catalog-grpc.client';
+import type {
+  CatalogGemstoneDto,
+  CatalogMaterialDto,
+  CatalogRingSizeDto,
+  CatalogTemplateDetailDto,
+  CatalogTemplateDto,
+  CatalogVariantDto,
+} from '../../shared/dto/catalog.response.dto';
 import {
-  ListGemstoneOptionsQueryDto,
-  ListTemplatesQueryDto,
-  ListVariantsQueryDto,
-  ValidateConfigurationBodyDto,
-} from '../dto';
+  toGemstoneDto,
+  toIssueDto,
+  toMaterialDto,
+  toRingSizeDto,
+  toTemplateDetailDto,
+  toTemplateDto,
+  toVariantDto,
+} from '../../shared/mappers/catalog-http.mapper';
 import {
-  ApiGetCollectionByCodeDocs,
-  ApiGetTemplate3DAssetsDocs,
-  ApiGetTemplateByIdDocs,
-  ApiGetTemplateConfigurationOptionsDocs,
-  ApiListCollectionsDocs,
-  ApiListGemstoneOptionsDocs,
-  ApiListGemstoneSlotsDocs,
+  ApiGetTemplateDocs,
+  ApiListGemstonesDocs,
   ApiListMaterialsDocs,
+  ApiListRingSizesDocs,
   ApiListTemplatesDocs,
-  ApiListTemplateVariantsDocs,
+  ApiListVariantsDocs,
   ApiValidateConfigurationDocs,
 } from '../docs/catalog-browse.swagger';
 import {
-  toGetCollectionByCodeGrpcRequest,
-  toGetGemstoneSlotsGrpcRequest,
-  toGetResizePoliciesGrpcRequest,
-  toGetTemplate3DAssetsGrpcRequest,
-  toGetTemplateByIdGrpcRequest,
-  toGetTemplateConfigurationOptionsGrpcRequest,
-  toListGemstoneOptionsGrpcRequest,
-  toListMaterialsGrpcRequest,
-  toListTemplatesGrpcRequest,
-  toListTemplateVariantsGrpcRequest,
-  toValidateConfigurationGrpcRequest,
-} from '../mappers/catalog-browse-http.mapper';
+  ListCatalogGemstonesQueryDto,
+  ListCatalogTemplatesQueryDto,
+  ListCatalogVariantsQueryDto,
+  ValidateConfigurationBodyDto,
+} from '../dto/catalog-browse.request.dto';
+import type { ConfigurationCheckDto } from '../dto/configuration-check.response.dto';
 
+@Public()
 @ApiTags('commerce-catalog')
 @Controller('catalog')
 export class CatalogBrowseController {
-  constructor(private readonly catalogClient: CatalogGrpcClient) {}
+  constructor(private readonly catalog: CatalogGrpcClient) {}
 
-  // ---------------------------------------------------------------------------
-  // [CATAL-001] GET /api/v1/catalog/templates
-  // ---------------------------------------------------------------------------
-  @Public()
   @Get('templates')
   @ApiListTemplatesDocs()
-  async listTemplates(@Query() query: ListTemplatesQueryDto) {
-    const res = await this.catalogClient.listTemplates(
-      toListTemplatesGrpcRequest(query),
-    );
+  async listTemplates(
+    @Query() query: ListCatalogTemplatesQueryDto,
+  ): Promise<SuccessResponse<CatalogTemplateDto[]>> {
+    const { data = [], pagination } = await this.catalog.browse.listTemplates({
+      pagination: toGrpcPagination(query),
+      search: query.search,
+      materialId: query.materialId,
+      ringSizeId: query.ringSizeId,
+    });
     return toPaginatedSuccessResponse({
-      data: res.data ?? [],
-      pagination: res.pagination,
+      data: data.map(toTemplateDto),
+      pagination,
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // [CATAL-009] GET /api/v1/catalog/materials (Placed before :templateId)
-  // ---------------------------------------------------------------------------
-  @Public()
+  @Get('templates/:templateId')
+  @ApiGetTemplateDocs()
+  async getTemplate(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+  ): Promise<CatalogTemplateDetailDto> {
+    return toTemplateDetailDto(
+      await this.catalog.browse.getTemplate({ templateId }),
+    );
+  }
+
+  @Get('templates/:templateId/variants')
+  @ApiListVariantsDocs()
+  async listVariants(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Query() query: ListCatalogVariantsQueryDto,
+  ): Promise<SuccessResponse<CatalogVariantDto[]>> {
+    const { data = [], pagination } =
+      await this.catalog.browse.listTemplateVariants({
+        pagination: toGrpcPagination(query),
+        templateId,
+        materialId: query.materialId,
+        ringSizeId: query.ringSizeId,
+        usage: query.usage,
+      });
+    return toPaginatedSuccessResponse({
+      data: data.map(toVariantDto),
+      pagination,
+    });
+  }
+
   @Get('materials')
   @ApiListMaterialsDocs()
-  async listMaterials() {
-    const res = await this.catalogClient.listMaterials(
-      toListMaterialsGrpcRequest('ACTIVE'),
-    );
-    return res.data ?? [];
+  async listMaterials(): Promise<CatalogMaterialDto[]> {
+    const { data = [] } = await this.catalog.browse.listMaterials({});
+    return data.map(toMaterialDto);
   }
 
-  // ---------------------------------------------------------------------------
-  // [MOB-CAT-02] GET /api/v1/catalog/collections
-  // ---------------------------------------------------------------------------
-  @Public()
-  @Get('collections')
-  @ApiListCollectionsDocs()
-  async listCollections() {
-    const res = await this.catalogClient.listCollections({});
-    return res.data ?? [];
+  @Get('ring-sizes')
+  @ApiListRingSizesDocs()
+  async listRingSizes(): Promise<CatalogRingSizeDto[]> {
+    const { data = [] } = await this.catalog.browse.listRingSizes({});
+    return data.map(toRingSizeDto);
   }
 
-  // ---------------------------------------------------------------------------
-  // [MOB-CAT-02] GET /api/v1/catalog/collections/:code
-  // ---------------------------------------------------------------------------
-  @Public()
-  @Get('collections/:code')
-  @ApiGetCollectionByCodeDocs()
-  async getCollectionByCode(@Param('code') code: string) {
-    return this.catalogClient.getCollectionByCode(
-      toGetCollectionByCodeGrpcRequest(code),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // [CATAL-015] GET /api/v1/catalog/gemstone-options (Placed before :templateId)
-  // ---------------------------------------------------------------------------
-  @Public()
-  @Get('gemstone-options')
-  @ApiListGemstoneOptionsDocs()
-  async listGemstoneOptions(@Query() query: ListGemstoneOptionsQueryDto) {
-    const res = await this.catalogClient.listGemstoneOptions(
-      toListGemstoneOptionsGrpcRequest(query),
-    );
+  @Get('gemstones')
+  @ApiListGemstonesDocs()
+  async listGemstones(
+    @Query() query: ListCatalogGemstonesQueryDto,
+  ): Promise<SuccessResponse<CatalogGemstoneDto[]>> {
+    const { data = [], pagination } = await this.catalog.browse.listGemstones({
+      pagination: toGrpcPagination(query),
+      gemstoneType: query.gemstoneType,
+      shape: query.shape,
+      color: query.color,
+      search: query.search,
+    });
     return toPaginatedSuccessResponse({
-      data: res.data ?? [],
-      pagination: res.pagination,
+      data: data.map(toGemstoneDto),
+      pagination,
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // [CATAL-021] POST /api/v1/catalog/configurations/validate
-  // ---------------------------------------------------------------------------
-  @Public()
   @Post('configurations/validate')
+  @HttpCode(HttpStatus.OK)
   @ApiValidateConfigurationDocs()
-  async validateConfiguration(@Body() body: ValidateConfigurationBodyDto) {
-    return this.catalogClient.validateConfiguration(
-      toValidateConfigurationGrpcRequest(body),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // [CATAL-002] GET /api/v1/catalog/templates/:templateId
-  // ---------------------------------------------------------------------------
-  @Public()
-  @Get('templates/:templateId')
-  @ApiGetTemplateByIdDocs()
-  async getTemplateById(
-    @Param('templateId', ParseUUIDPipe) templateId: string,
-  ) {
-    return this.catalogClient.getTemplateById(
-      toGetTemplateByIdGrpcRequest(templateId),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // [CATAL-003] GET /api/v1/catalog/templates/:templateId/configuration-options
-  // ---------------------------------------------------------------------------
-  @Public()
-  @Get('templates/:templateId/configuration-options')
-  @ApiGetTemplateConfigurationOptionsDocs()
-  async getTemplateConfigurationOptions(
-    @Param('templateId', ParseUUIDPipe) templateId: string,
-  ) {
-    return this.catalogClient.getTemplateConfigurationOptions(
-      toGetTemplateConfigurationOptionsGrpcRequest(templateId),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // [CATAL-004] GET /api/v1/catalog/templates/:templateId/3d-assets
-  // ---------------------------------------------------------------------------
-  @Public()
-  @Get('templates/:templateId/3d-assets')
-  @ApiGetTemplate3DAssetsDocs()
-  async getTemplate3DAssets(
-    @Param('templateId', ParseUUIDPipe) templateId: string,
-  ) {
-    return this.catalogClient.getTemplate3DAssets(
-      toGetTemplate3DAssetsGrpcRequest(templateId),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // [CATAL-012] GET /api/v1/catalog/templates/:templateId/variants
-  // ---------------------------------------------------------------------------
-  @Public()
-  @Get('templates/:templateId/variants')
-  @ApiListTemplateVariantsDocs()
-  async listTemplateVariants(
-    @Param('templateId', ParseUUIDPipe) templateId: string,
-    @Query() query: ListVariantsQueryDto,
-  ) {
-    const res = await this.catalogClient.listTemplateVariants(
-      toListTemplateVariantsGrpcRequest(templateId, query),
-    );
-    return res.data ?? [];
-  }
-
-  // ---------------------------------------------------------------------------
-  // [CATAL-016] GET /api/v1/catalog/templates/:templateId/gemstone-slots
-  // ---------------------------------------------------------------------------
-  @Public()
-  @Get('templates/:templateId/gemstone-slots')
-  @ApiListGemstoneSlotsDocs()
-  async listGemstoneSlots(
-    @Param('templateId', ParseUUIDPipe) templateId: string,
-  ) {
-    const res = await this.catalogClient.listGemstoneSlots(
-      toGetGemstoneSlotsGrpcRequest(templateId),
-    );
-    return res.data ?? [];
-  }
-
-  // ---------------------------------------------------------------------------
-  // [CATAL-019] GET /api/v1/catalog/resize-policies
-  // ---------------------------------------------------------------------------
-  @Public()
-  @Get('resize-policies')
-  async getResizePolicies(
-    @Query('templateVariantId') templateVariantId?: string,
-    @Query('templateId') templateId?: string,
-  ) {
-    const res = await this.catalogClient.getResizePolicies(
-      toGetResizePoliciesGrpcRequest(templateVariantId, templateId),
-    );
-    return res.data ?? [];
+  async validateConfiguration(
+    @Body() body: ValidateConfigurationBodyDto,
+  ): Promise<ConfigurationCheckDto> {
+    const { errors = [] } = await this.catalog.browse.checkConfiguration({
+      ringVariantId: body.ringVariantId,
+      stones: body.stones,
+      engravings: body.engravings,
+    });
+    return { isValid: errors.length === 0, errors: errors.map(toIssueDto) };
   }
 }

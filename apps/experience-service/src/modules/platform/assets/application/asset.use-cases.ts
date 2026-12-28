@@ -15,17 +15,31 @@ import {
   ASSET_FILE_NAME_MAX_LENGTH,
   ASSET_REASONS,
   ASSET_UPLOAD_RULES,
+  RESOLVE_ASSETS_MAX,
   assetUploadProblem,
   type CreateAssetUploadRequest,
   type CreateAssetUploadResponse,
   type GetAssetUrlRequest,
   type GetAssetUrlResponse,
+  type ReadGlbStructureRequest,
+  type ReadGlbStructureResponse,
+  type ResolveAssetsRequest,
+  type ResolveAssetsResponse,
+  type ResolvedAsset,
 } from '@app/contracts';
-import { ASSET_REPOSITORY, type AssetRepository } from './asset.repository';
+import {
+  ASSET_REPOSITORY,
+  type Asset,
+  type AssetRepository,
+} from './asset.repository';
 import { ASSET_STORAGE, type AssetStorage } from './asset-storage.port';
+import { readGlbNodeNames } from './glb-structure';
 
 const UPLOAD_LINK_SECONDS = 15 * 60;
 const READ_LINK_SECONDS = 10 * 60;
+/** Signed at the start of the hour, so a link always has at least one hour left. */
+const PUBLIC_LINK_SECONDS = 2 * 60 * 60;
+const STORAGE_CONCURRENCY = 20;
 /** Control characters and path separators. */
 // eslint-disable-next-line no-control-regex
 const BAD_FILE_NAME = /[\u0000-\u001f\u007f/\\]/;
@@ -123,6 +137,94 @@ export class AssetUseCases {
       fileName: asset.fileName,
       mimeType: asset.mimeType,
       sizeBytes: asset.sizeBytes,
+    };
+  }
+
+  /**
+   * For other services: which of these files exist, and a link for the public ones. Without
+   * `verifyStored` it still answers when the storage is off, only without links.
+   */
+  async resolve(request: ResolveAssetsRequest): Promise<ResolveAssetsResponse> {
+    const ids = [
+      ...new Set(
+        (request.ids ?? [])
+          .filter((id) => isUUID(id))
+          .map((id) => id.toLowerCase()),
+      ),
+    ];
+    if (ids.length > RESOLVE_ASSETS_MAX) {
+      throw new BadRequestException(
+        `ids must have at most ${RESOLVE_ASSETS_MAX} items`,
+      );
+    }
+    const verify = request.verifyStored === true;
+    if (verify && !this.storage.available) throw storageUnavailable();
+    const found = ids.length === 0 ? [] : await this.assets.findMany(ids);
+    const signedAt = new Date();
+    signedAt.setUTCMinutes(0, 0, 0);
+
+    const items: ResolvedAsset[] = [];
+    for (let start = 0; start < found.length; start += STORAGE_CONCURRENCY) {
+      const batch = found.slice(start, start + STORAGE_CONCURRENCY);
+      items.push(
+        ...(await Promise.all(
+          batch.map((asset) => this.toResolved(asset, verify, signedAt)),
+        )),
+      );
+    }
+    return { items };
+  }
+
+  async readGlbStructure(
+    request: ReadGlbStructureRequest,
+  ): Promise<ReadGlbStructureResponse> {
+    const asset = isUUID(request.assetId)
+      ? await this.assets.find(request.assetId.toLowerCase())
+      : undefined;
+    if (asset?.assetType !== 'MODEL_3D') {
+      throw new NotFoundException(ASSET_REASONS.NOT_FOUND);
+    }
+    if (!this.storage.available) throw storageUnavailable();
+    const structure = await this.fromStorage(() =>
+      readGlbNodeNames((start, end) =>
+        this.storage.readRange(asset.storageKey, start, end),
+      ),
+    );
+    if (structure === undefined) {
+      throw new ConflictException(ASSET_REASONS.NOT_UPLOADED);
+    }
+    return structure;
+  }
+
+  private async toResolved(
+    asset: Asset,
+    verify: boolean,
+    signedAt: Date,
+  ): Promise<ResolvedAsset> {
+    const isPublic = !asset.isPrivate && asset.assetType !== 'FINGERPRINT';
+    const link =
+      isPublic && this.storage.available
+        ? await this.fromStorage(() =>
+            this.storage.presignRead(
+              asset.storageKey,
+              asset,
+              PUBLIC_LINK_SECONDS,
+              signedAt,
+            ),
+          )
+        : undefined;
+    return {
+      id: asset.id,
+      assetType: asset.assetType,
+      mimeType: asset.mimeType,
+      sizeBytes: asset.sizeBytes,
+      isPrivate: asset.isPrivate,
+      ...(verify && {
+        stored: await this.fromStorage(() =>
+          this.storage.exists(asset.storageKey),
+        ),
+      }),
+      ...(link !== undefined && { url: link.url }),
     };
   }
 

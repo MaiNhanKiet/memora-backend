@@ -37,4 +37,18 @@ describe('S3AssetStorage links', () => {
       "inline; filename*=UTF-8''Nh%E1%BA%ABn%20%27An%27.jpg",
     );
   });
+
+  it('gives the same link for the same signing moment', async () => {
+    const signedAt = new Date('2026-12-28T09:00:00.000Z');
+    const link = () =>
+      storage.presignRead(
+        'k',
+        { mimeType: 'model/gltf-binary', fileName: 'ring.glb' },
+        7200,
+        signedAt,
+      );
+    const first = await link();
+    expect(first.expiresAt).toEqual(new Date('2026-12-28T11:00:00.000Z'));
+    expect((await link()).url).toBe(first.url);
+  });
 });

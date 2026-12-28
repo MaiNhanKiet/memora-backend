@@ -1,97 +1,54 @@
+import { toSafeInt64 } from '@app/common';
 import type {
-  ApprovePriceVersionRequest,
-  CreatePriceItemRequest,
-  CreatePriceVersionRequest,
-  ListPriceItemsRequest,
-  ListPriceVersionsRequest,
-  RejectPriceVersionRequest,
+  PriceItem,
+  PricePeriod,
+  PriceType,
+  PriceVersion,
 } from '@app/contracts';
 import type {
-  ApprovePriceVersionBodyDto,
-  CreatePriceItemBodyDto,
-  CreatePriceVersionBodyDto,
-  ListPriceItemsQueryDto,
-  ListPriceVersionsQueryDto,
-  RejectPriceVersionBodyDto,
-} from '../dto';
+  PriceItemDto,
+  PricePeriodDto,
+  PriceUnit,
+  PriceVersionDto,
+} from '../dto/price-item.dto';
 
-export function toListPriceItemsGrpcRequest(
-  query: ListPriceItemsQueryDto,
-): ListPriceItemsRequest {
+const UNIT_OF: Readonly<Record<PriceType, PriceUnit>> = {
+  MATERIAL_PER_GRAM: 'VND_PER_GRAM',
+  TEMPLATE_LABOR_FEE: 'VND_PER_RING',
+  VARIANT_LABOR_FEE: 'VND_PER_RING',
+  GEMSTONE_UNIT: 'VND_PER_STONE',
+  ENGRAVING_FEE: 'VND_PER_ENGRAVING',
+};
+
+export function toPriceItemDto(item: PriceItem): PriceItemDto {
+  const { type, id, code, name } = item.target;
   return {
-    templateVariantId: query.templateVariantId,
-    ringTemplateId: query.ringTemplateId,
-    priceType: query.priceType,
-    status: query.status,
-    limit: query.limit,
-    offset: query.offset,
+    priceItemId: item.priceItemId,
+    priceType: item.priceType,
+    target: { type, id, code, name },
+    unit: UNIT_OF[item.priceType],
+    isActive: item.isActive ?? false,
+    currentPrice: item.currentPrice ? toPeriodDto(item.currentPrice) : null,
+    nextPrice: item.nextPrice ? toPeriodDto(item.nextPrice) : null,
   };
 }
 
-export function toCreatePriceItemGrpcRequest(
-  body: CreatePriceItemBodyDto,
-): CreatePriceItemRequest {
+export function toPriceVersionDto(version: PriceVersion): PriceVersionDto {
+  const { userId, fullName } = version.createdBy;
   return {
-    priceType: body.priceType,
-    code: body.code,
-    templateVariantId: body.templateVariantId,
-    gemstoneOptionId: body.gemstoneOptionId,
-    certifiedGemstoneId: body.certifiedGemstoneId,
-    personalizationPackage: body.personalizationPackage,
-    status: body.status,
+    ...toPeriodDto(version),
+    priceItemId: version.priceItemId,
+    state: version.state,
+    createdBy: { userId, fullName },
+    createdAt: version.createdAt,
   };
 }
 
-export function toListPriceVersionsGrpcRequest(
-  query: ListPriceVersionsQueryDto,
-): ListPriceVersionsRequest {
+function toPeriodDto(period: PricePeriod): PricePeriodDto {
   return {
-    priceItemId: query.priceItemId,
-    status: query.status,
-    limit: query.limit,
-    offset: query.offset,
-  };
-}
-
-export function toCreatePriceVersionGrpcRequest(
-  body: CreatePriceVersionBodyDto,
-  userId?: string,
-): CreatePriceVersionRequest {
-  return {
-    priceItemId: body.priceItemId,
-    amount: body.amount,
-    currency: body.currency,
-    effectiveFrom: body.effectiveFrom,
-    effectiveTo: body.effectiveTo,
-    sourceType: body.sourceType,
-    marketSnapshotJson: body.marketSnapshot
-      ? JSON.stringify(body.marketSnapshot)
-      : undefined,
-    createdByUserId: userId,
-  };
-}
-
-export function toApprovePriceVersionGrpcRequest(
-  versionId: string,
-  body: ApprovePriceVersionBodyDto,
-  userId?: string,
-): ApprovePriceVersionRequest {
-  return {
-    versionId,
-    reviewNote: body.reviewNote,
-    reviewedByUserId: userId,
-    expectedActiveVersionId: body.expectedActiveVersionId,
-  };
-}
-
-export function toRejectPriceVersionGrpcRequest(
-  versionId: string,
-  body: RejectPriceVersionBodyDto,
-  userId?: string,
-): RejectPriceVersionRequest {
-  return {
-    versionId,
-    reviewNote: body.reviewNote ?? '',
-    reviewedByUserId: userId,
+    priceVersionId: period.priceVersionId,
+    amountVnd: toSafeInt64(period.amountVnd),
+    effectiveFrom: period.effectiveFrom,
+    effectiveTo: period.effectiveTo ?? null,
   };
 }
