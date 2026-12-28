@@ -162,6 +162,7 @@ A guest access token is valid only while its row is still GUEST and ACTIVE, so a
 
 - `schema.prisma` describes the 5 V3 tables only, schema `iam`. Partial indexes and checks stay in SQL.
 - V3 migrations go in a new folder `apps/iam-service/prisma/migrations-v3`, used by `prisma.config.ts`. The old folder is not edited. The first statement stops with a clear error when `iam.customer_identities` exists, so it can never run on the old database. The DDL equals the `iam` part of `MEMORA_V3_SCHEMA.sql`; a database built from that file is marked with `migrate resolve --applied`.
+- `20261228100000_iam_v3_guest_email` lets a guest be known by a verified phone or a verified email (claims made at the store). It is safe on a database that already has the new rule.
 - Seed: 6 roles and 24 permissions, upserted by code. Grants are inserted only for a permission this run created, so a grant an Admin removed never comes back. No default ADMIN account.
 - Emails are looked up lower-case and only among verified emails.
 
