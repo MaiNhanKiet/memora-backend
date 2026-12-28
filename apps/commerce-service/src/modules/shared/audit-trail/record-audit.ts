@@ -1,0 +1,29 @@
+import type { Prisma } from '../../../../generated/prisma/client';
+
+export interface AuditEntry {
+  actorUserId: string;
+  action: string;
+  entityType: string;
+  entityId?: string;
+  /** `{ field: [before, after] }`, never a secret or a full record. */
+  changes?: Prisma.InputJsonObject;
+}
+
+/**
+ * Writes one row of the audit log in the caller's transaction, so the change
+ * and its trace are saved together or not at all.
+ */
+export async function recordAudit(
+  tx: Prisma.TransactionClient,
+  entry: AuditEntry,
+): Promise<void> {
+  await tx.audit_events.create({
+    data: {
+      actor_user_id: entry.actorUserId,
+      action: entry.action,
+      entity_type: entry.entityType,
+      entity_id: entry.entityId,
+      changes: entry.changes,
+    },
+  });
+}

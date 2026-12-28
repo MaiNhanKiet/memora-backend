@@ -158,9 +158,9 @@ Domains do not import each other's internals. What more than one of them needs i
 | Folder | Built by | Content |
 |---|---|---|
 | `ring-configuration/` | catalog | JSON types and parsers, `mergeStoneRules`, `variantUsage`, `gemstoneFits`, `checkConfiguration` (pure) and `RingConfigurationReader` (loads a variant with template, material, size and the chosen gemstones) |
-| `price-book/` | pricing | `PriceBook.load(client, { at, materialIds?, templateIds?, variantIds?, gemstoneIds?, engravingTypes? })` → prices in effect in ONE query; pure `blankPrice`, `materialAmount` |
-| `stock-levels/` | inventory | `availableStock(client, { variantIds?, gemstoneIds? })` → available quantity per SKU from ACTIVE lots |
-| `audit-trail/` | pricing | `recordAudit(tx, { actorUserId, action, entityType, entityId?, changes? })` |
+| `price-book/` | done | `PriceBook.load(client, { at, materialIds?, templateIds?, variantIds?, gemstoneIds?, engravingTypes? })` → prices in effect in ONE query, with `materialPerGram`, `labor`, `gemstone`, `engraving`, `blankPrice`; pure `materialAmount` |
+| `stock-levels/` | done | `availableStock(client, { variantIds?, gemstoneIds? })` → available quantity per SKU from ACTIVE lots |
+| `audit-trail/` | done | `recordAudit(tx, { actorUserId, action, entityType, entityId?, changes? })` |
 
 `client` is the V3 `PrismaService` or a transaction. These readers are what Design, Ordering and Production use later.
 
