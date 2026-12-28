@@ -244,6 +244,8 @@ message OrderRing {
   // Staff only.
   repeated OrderComponent components = 17;
   bool waiting_for_stock = 18;
+  // YYYY-MM-DD. The day the customer was told: of the quote, or a later one that was announced.
+  optional string expected_completion_date = 19;
 }
 
 message OrderDetail {
@@ -333,6 +335,8 @@ message OrderListItem {
   optional string recipient_phone = 11;
   bool waiting_for_stock = 12;
   bool waiting_for_fingerprint = 13;
+  // As in OrderDetail, for the customer and for staff.
+  repeated string customer_actions = 14;
 }
 
 message OrderListResponse {

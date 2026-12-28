@@ -143,7 +143,7 @@ How it works where section 8 leaves it open:
 
 - One function, `serveWaitingRings`, holds stock for all waiting rings and then writes what is missing. Every waiting ring keeps a claim on what is there for it, the earliest deposit first, so the numbers of one part add up to what has to be bought. A part that is there but waits for the others of its ring is not a shortage.
 - The Manager is told of every new shortage of an order, the customer only of the first one.
-- `customerActions` holds `DECIDE_SHORTAGE` when the Manager has answered and the customer has not chosen.
+- `customerActions` holds `DECIDE_SHORTAGE` when the Manager has answered and the customer has not chosen. The lists of the customer and of the staff carry it too (added with part 6b), so a list can say which order waits for its customer.
 - `ORDER_STALE` 10 days after the answer. The days start again with a new answer; the moment of the answer is read from the audit log.
 - WAIT can become SUBSTITUTE or CANCEL later. SUBSTITUTE needs `gemstoneId` and `expectedPriceVnd`, the price of the ring with that stone; another price is 409 `ORDER_PRICE_CHANGED`.
 - Substitutes for a Custom ring are of the same gemstone type, because a Custom ring has no stone rules.

@@ -80,6 +80,8 @@ export interface StoredRing {
   readonly priceLines: readonly PriceEstimateLine[];
   readonly quoteId?: string;
   readonly serialNo?: string;
+  /** `YYYY-MM-DD`. The day the customer was told; a ring without a quote has none. */
+  readonly promisedDay?: string;
   readonly components: readonly StoredComponent[];
   readonly engravings: readonly StoredEngraving[];
 }

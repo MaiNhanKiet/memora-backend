@@ -313,6 +313,16 @@ export class OrderRingDto {
 
   @ApiProperty({ type: String, nullable: true })
   serialNo!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    example: '2027-01-15',
+    description:
+      'When the ring should be finished: the day of the quote, or a later one the customer was told. Null for a ring without a quote.',
+  })
+  expectedCompletionDate!: string | null;
 }
 
 export class OrderDeliveryAddressDto {
@@ -431,6 +441,13 @@ export class OrderListItemDto {
     description: 'Until when the open deposit can be paid',
   })
   depositExpiresAt!: string | null;
+
+  @ApiProperty({
+    enum: CUSTOMER_ACTIONS,
+    isArray: true,
+    description: 'What the customer has to do now, as in the order',
+  })
+  customerActions!: CustomerAction[];
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;

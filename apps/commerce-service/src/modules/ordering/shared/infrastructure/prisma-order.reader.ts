@@ -11,6 +11,7 @@ import type {
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { readStoredLines } from '../../../shared/ring-designs/price-lines-json';
+import { promisedDay } from '../../../shared/ring-production/promised-day';
 import { PART_NAMES, partName } from '../../../shared/stock-levels/part-name';
 import type { OrderReader } from '../application/order-reader.port';
 import type {
@@ -24,6 +25,7 @@ import { SHORTAGE_PARTS, toStoredShortage } from './shortage-row';
 import { readAddress, readSnapshot } from './stored-order-json';
 
 const RING_PARTS = {
+  quotes: { select: { expected_completion_date: true } },
   ring_engravings: {
     include: {
       engraving_sources: { select: { name: true, deleted_at: true } },
@@ -48,7 +50,7 @@ type ComponentRow = Prisma.ring_item_componentsGetPayload<{
 }>;
 
 /**
- * Payments, components and shortages have a partial unique index on what they belong to, which Prisma
+ * Payments, components, shortages and work orders have a partial unique index on what they belong to, which Prisma
  * takes for "at most one". They are read by themselves, never through the order.
  */
 @Injectable()
@@ -74,7 +76,7 @@ export class PrismaOrderReader implements OrderReader {
       },
     });
     if (!row) return undefined;
-    const [components, payments, shortages] = await Promise.all([
+    const [components, payments, shortages, works] = await Promise.all([
       this.prisma.ring_item_components.findMany({
         where: { ring_items: { order_id: orderId } },
         include: COMPONENT_PARTS,
@@ -100,6 +102,14 @@ export class PrismaOrderReader implements OrderReader {
           { ring_item_components: { position_code: 'asc' } },
         ],
       }),
+      this.prisma.work_orders.findMany({
+        where: {
+          work_type: 'PRODUCTION',
+          status: { not: 'CANCELLED' },
+          ring_items: { order_id: orderId },
+        },
+        select: { ring_item_id: true, due_date: true },
+      }),
     ]);
     const { users } = row;
     return {
@@ -122,7 +132,13 @@ export class PrismaOrderReader implements OrderReader {
       createdAt: row.created_at,
       completedAt: row.completed_at ?? undefined,
       updatedAt: row.updated_at,
-      rings: row.ring_items.map((ring) => toRing(ring, components)),
+      rings: row.ring_items.map((ring) =>
+        toRing(
+          ring,
+          components,
+          works.find(({ ring_item_id }) => ring_item_id === ring.id)?.due_date,
+        ),
+      ),
       payments: payments.map((payment) => ({
         ...toStoredPayment(payment),
         refundOf: payment.payments?.payment_type as
@@ -164,7 +180,11 @@ function toStoredPayment(
   };
 }
 
-function toRing(row: RingRow, components: readonly ComponentRow[]): StoredRing {
+function toRing(
+  row: RingRow,
+  components: readonly ComponentRow[],
+  dueDate: Date | null | undefined,
+): StoredRing {
   return {
     id: row.id,
     itemNo: row.item_no,
@@ -176,11 +196,19 @@ function toRing(row: RingRow, components: readonly ComponentRow[]): StoredRing {
     ),
     quoteId: row.quote_id ?? undefined,
     serialNo: row.serial_no ?? undefined,
+    promisedDay: promisedDay({
+      quotedDate: dayOf(row.quotes?.expected_completion_date),
+      dueDate: dayOf(dueDate),
+    }),
     components: components
       .filter(({ ring_item_id }) => ring_item_id === row.id)
       .map(toComponent),
     engravings: row.ring_engravings.map(toEngraving),
   };
+}
+
+function dayOf(date: Date | null | undefined): string | undefined {
+  return date?.toISOString().slice(0, 10);
 }
 
 function toComponent(row: ComponentRow): StoredComponent {

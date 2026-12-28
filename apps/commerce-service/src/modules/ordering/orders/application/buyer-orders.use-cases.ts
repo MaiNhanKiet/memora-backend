@@ -31,6 +31,7 @@ import {
 import { refusal } from '../../shared/application/order-errors';
 import { toOrderRing } from '../../shared/application/order-view';
 import { OrderViews } from '../../shared/application/order-views';
+import { customerActions } from '../../shared/domain/customer-actions';
 import { isFulfillmentOpen } from '../domain/fulfillment-lock';
 import { orderTimeline } from '../domain/order-timeline';
 import {
@@ -68,7 +69,7 @@ export class BuyerOrdersUseCases {
       getPaginationOffset(page, limit),
     );
     return {
-      data: items.map(toListItem),
+      data: items.map((order) => toListItem(order)),
       pagination: {
         page,
         limit,
@@ -140,7 +141,10 @@ export class BuyerOrdersUseCases {
   }
 }
 
-export function toListItem(order: ListedOrder): OrderListItem {
+export function toListItem(
+  order: ListedOrder,
+  now = new Date(),
+): OrderListItem {
   return {
     orderId: order.id,
     orderCode: order.orderCode,
@@ -151,5 +155,9 @@ export function toListItem(order: ListedOrder): OrderListItem {
     totalVnd: String(order.totalVnd),
     createdAt: order.createdAt.toISOString(),
     depositExpiresAt: order.depositExpiresAt?.toISOString(),
+    customerActions: customerActions(
+      { ...order, waitsForFingerprint: order.waitingForFingerprint },
+      now,
+    ),
   };
 }
