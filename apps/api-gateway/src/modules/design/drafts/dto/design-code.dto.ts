@@ -10,8 +10,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { GemstoneSelectionDto } from '../../cart/dto/add-cart-item.request.dto';
-import { CartItemDraftDto } from '../../cart/dto/cart.response.dto';
+import { CartItemDraftDto, GemstoneSelectionDto } from './cart-item-draft.dto';
 
 export class DesignCodeBodyDto {
   @ApiProperty({

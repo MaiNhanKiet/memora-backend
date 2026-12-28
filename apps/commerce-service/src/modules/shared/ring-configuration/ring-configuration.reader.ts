@@ -1,3 +1,4 @@
+import type { Prisma } from '../../../../generated/prisma/client';
 import type { V3Client } from '../v3-client';
 import {
   readGeometrySpec,
@@ -11,6 +12,10 @@ import type {
   RingConfiguration,
 } from './ring-configuration.types';
 
+type VariantRow = Prisma.ring_variantsGetPayload<{
+  include: { ring_templates: true; materials: true; ring_sizes: true };
+}>;
+
 /** Loads what `checkConfiguration` and a price estimate need, inactive rows included. */
 export class RingConfigurationReader {
   constructor(private readonly client: V3Client) {}
@@ -19,17 +24,37 @@ export class RingConfigurationReader {
     ringVariantId: string,
     gemstoneIds: readonly string[],
   ): Promise<RingConfiguration> {
-    const variant = await this.variant(ringVariantId);
-    const gemstones = await this.gemstones(gemstoneIds);
-    return { variant, gemstones };
+    const { variants, gemstones } = await this.loadMany(
+      [ringVariantId],
+      gemstoneIds,
+    );
+    return { variant: variants.get(ringVariantId) ?? null, gemstones };
   }
 
-  private async variant(id: string): Promise<ConfiguredVariant | null> {
-    const row = await this.client.ring_variants.findUnique({
-      where: { id },
+  async loadMany(
+    ringVariantIds: readonly string[],
+    gemstoneIds: readonly string[],
+  ): Promise<{
+    variants: ReadonlyMap<string, ConfiguredVariant>;
+    gemstones: ReadonlyMap<string, ConfiguredGemstone>;
+  }> {
+    const variants = await this.variants(ringVariantIds);
+    const gemstones = await this.gemstones(gemstoneIds);
+    return { variants, gemstones };
+  }
+
+  private async variants(
+    ids: readonly string[],
+  ): Promise<Map<string, ConfiguredVariant>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.client.ring_variants.findMany({
+      where: { id: { in: [...new Set(ids)] } },
       include: { ring_templates: true, materials: true, ring_sizes: true },
     });
-    if (row === null) return null;
+    return new Map(rows.map((row) => [row.id, this.toVariant(row)]));
+  }
+
+  private toVariant(row: VariantRow): ConfiguredVariant {
     const spec = readGeometrySpec(row.geometry_spec);
     const stoneRules = mergeStoneRules(
       readStoneRules(row.ring_templates.stone_rules),

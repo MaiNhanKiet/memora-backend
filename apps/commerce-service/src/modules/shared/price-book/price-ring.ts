@@ -1,16 +1,13 @@
 import type { ErrorReason } from '@app/common';
 import type { PricedEngravingType, PriceEstimateLine } from '@app/contracts';
-import { materialAmount } from '../../../shared/price-book/material-amount';
-import type {
-  PriceBook,
-  PriceInEffect,
-} from '../../../shared/price-book/price-book';
+import { materialAmount } from './material-amount';
+import type { PriceBook, PriceInEffect } from './price-book';
 import type {
   ConfiguredGemstone,
   ConfiguredVariant,
   RingSelection,
-} from '../../../shared/ring-configuration';
-import { ENGRAVING_NAMES } from '../../shared/engraving-names';
+} from '../ring-configuration';
+import { ENGRAVING_NAMES } from './engraving-names';
 
 export interface PricedRing {
   readonly lines: PriceEstimateLine[];

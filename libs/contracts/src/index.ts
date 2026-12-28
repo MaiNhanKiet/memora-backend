@@ -30,3 +30,4 @@ export * from './experience/notification.grpc';
 export * from './pricing/pricing.grpc';
 export * from './inventory/inventory.grpc';
 export * from './catalog/catalog.grpc';
+export * from './design/cart.grpc';

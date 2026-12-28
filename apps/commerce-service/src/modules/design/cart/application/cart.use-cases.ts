@@ -1,0 +1,257 @@
+import { randomUUID } from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { isUUID } from 'class-validator';
+import {
+  parseVerifiedActor,
+  ReasonedException,
+  type ParsedVerifiedActor,
+} from '@app/common';
+import {
+  CART_LIMITS,
+  CART_REASONS,
+  type Cart,
+  type CartCheckRequest,
+  type CartClaimRequest,
+  type CartItemAddRequest,
+  type CartItemRemoveRequest,
+  type CartItemUpdateRequest,
+  type CartRequest,
+  type CartRing,
+  type VerifiedActor,
+} from '@app/contracts';
+import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import type { RingSelection } from '../../../shared/ring-configuration';
+import { isSameRing, type CartLine } from '../domain/cart-line';
+import { checkLines } from '../domain/check-lines';
+import { CART_MARKET, type CartMarketReader } from './cart-market.port';
+import { toCart } from './cart-view';
+import {
+  CUSTOMER_CARTS,
+  GUEST_CARTS,
+  type CartStore,
+  type CustomerCarts,
+  type GuestCarts,
+} from './cart.store';
+
+/** The cart of one owner, wherever it is kept. */
+interface OwnedCart {
+  readonly store: CartStore;
+  readonly ownerId: string;
+}
+
+@Injectable()
+export class CartUseCases {
+  constructor(
+    @Inject(CUSTOMER_CARTS) private readonly customerCarts: CustomerCarts,
+    @Inject(GUEST_CARTS) private readonly guestCarts: GuestCarts,
+    @Inject(CART_MARKET) private readonly market: CartMarketReader,
+  ) {}
+
+  async get({ actor }: CartRequest): Promise<Cart> {
+    const { store, ownerId } = this.cartOf(actor);
+    return this.answer(await store.list(ownerId));
+  }
+
+  async add(request: CartItemAddRequest): Promise<Cart> {
+    const { store, ownerId } = this.cartOf(request.actor);
+    const ring = toSelection(request.ring);
+    const quantity = requireQuantity(request.quantity);
+    const lines = await store.list(ownerId);
+    const now = new Date();
+    const same = lines.find((line) => isSameRing(line, ring));
+    if (same) {
+      const line = {
+        ...same,
+        quantity: same.quantity + quantity,
+        updatedAt: now,
+      };
+      requireWithin(line.quantity, CART_LIMITS.QUANTITY);
+      const next = lines.map((item) => (item === same ? line : item));
+      return this.save(next, line, () =>
+        store.replace(ownerId, line, same.updatedAt),
+      );
+    }
+
+    requireWithin(lines.length + 1, CART_LIMITS.ITEMS);
+    const line: CartLine = {
+      ...ring,
+      id: randomUUID(),
+      quantity,
+      createdAt: now,
+      updatedAt: now,
+    };
+    return this.save([...lines, line], line, async () => {
+      await store.insert(ownerId, line);
+      return true;
+    });
+  }
+
+  async update(request: CartItemUpdateRequest): Promise<Cart> {
+    const { store, ownerId } = this.cartOf(request.actor);
+    // `null` is what an absent optional message can be on the wire.
+    const ring = request.ring ? toSelection(request.ring) : undefined;
+    const quantity =
+      request.quantity === undefined
+        ? undefined
+        : requireQuantity(request.quantity);
+    if (ring === undefined && quantity === undefined) {
+      throw new BadRequestException(CART_REASONS.NOTHING_TO_CHANGE);
+    }
+    const lines = await store.list(ownerId);
+    const current = requireLine(lines, request.itemId);
+    const line: CartLine = {
+      ...current,
+      ...ring,
+      quantity: quantity ?? current.quantity,
+      updatedAt: new Date(),
+    };
+    const next = lines.map((item) => (item === current ? line : item));
+    const save = () => store.replace(ownerId, line, current.updatedAt);
+    // Fewer of the same ring is always allowed: it is how a customer solves a shortage.
+    const isReduction =
+      isSameRing(line, current) && line.quantity <= current.quantity;
+    if (!isReduction) return this.save(next, line, save);
+    requireSaved(await save());
+    return this.answer(next);
+  }
+
+  async remove({ actor, itemId }: CartItemRemoveRequest): Promise<Cart> {
+    const { store, ownerId } = this.cartOf(actor);
+    if (!isUUID(itemId) || !(await store.remove(ownerId, itemId))) {
+      throw new NotFoundException(CART_REASONS.ITEM_NOT_FOUND);
+    }
+    return this.answer(await store.list(ownerId));
+  }
+
+  async check({ actor, itemIds = [] }: CartCheckRequest): Promise<Cart> {
+    const { store, ownerId } = this.cartOf(actor);
+    const lines = await store.list(ownerId);
+    const chosen = new Set(itemIds.map((id) => requireLine(lines, id)));
+    return this.answer(lines.filter((line) => chosen.has(line)));
+  }
+
+  async claim({ actor, guestSessionId }: CartClaimRequest): Promise<Cart> {
+    if (!isUUID(guestSessionId)) {
+      throw new BadRequestException('Invalid guest session id');
+    }
+    const customerId = requireCustomer(parseVerifiedActor(actor));
+    const lines = await this.guestCarts.take(guestSessionId);
+    if (lines.length > 0) {
+      try {
+        await this.customerCarts.addAll(customerId, lines);
+      } catch (error: unknown) {
+        await this.guestCarts.putBack(guestSessionId, lines);
+        throw error;
+      }
+    }
+    return this.answer(await this.customerCarts.list(customerId));
+  }
+
+  private cartOf(actor: VerifiedActor): OwnedCart {
+    const parsed = parseVerifiedActor(actor);
+    return parsed.kind === 'GUEST_SESSION'
+      ? { store: this.guestCarts, ownerId: parsed.guestSessionId }
+      : { store: this.customerCarts, ownerId: requireCustomer(parsed) };
+  }
+
+  private async answer(lines: readonly CartLine[]): Promise<Cart> {
+    const { cart, links } = await this.inspect(lines);
+    await this.market.attachUrls(links);
+    return cart;
+  }
+
+  /** Saves the changed line only when it can be ordered together with the rest of the cart. */
+  private async save(
+    lines: readonly CartLine[],
+    changed: CartLine,
+    write: () => Promise<boolean>,
+  ): Promise<Cart> {
+    const { checked, cart, links } = await this.inspect(lines);
+    const issues = checked.find(({ line }) => line === changed)?.issues ?? [];
+    if (issues.length > 0) {
+      throw new ReasonedException(
+        HttpStatus.PRECONDITION_FAILED,
+        CART_REASONS.ITEM_NOT_AVAILABLE,
+        issues,
+      );
+    }
+    requireSaved(await write());
+    await this.market.attachUrls(links);
+    return cart;
+  }
+
+  private async inspect(lines: readonly CartLine[]) {
+    const catalog = await this.market.read(lines);
+    const checked = checkLines(lines, catalog);
+    const links = new AssetLinks();
+    return { checked, cart: toCart(checked, catalog, links), links: links.all };
+  }
+}
+
+/** The `users.id` of a customer or a verified guest. Staff have no cart. */
+function requireCustomer(actor: ParsedVerifiedActor): string {
+  if (actor.kind === 'GUEST_SESSION' || !actor.customerIdentityId) {
+    throw new ForbiddenException(CART_REASONS.CUSTOMER_ONLY);
+  }
+  return actor.customerIdentityId;
+}
+
+function requireLine(lines: readonly CartLine[], id: string): CartLine {
+  const line = lines.find((item) => item.id === id.toLowerCase());
+  if (!line) throw new NotFoundException(CART_REASONS.ITEM_NOT_FOUND);
+  return line;
+}
+
+function requireSaved(saved: boolean): void {
+  if (!saved) throw new ConflictException(CART_REASONS.ITEM_CHANGED);
+}
+
+function requireWithin(count: number, limit: number): void {
+  if (count > limit) {
+    throw new ConflictException(CART_REASONS.LIMIT_REACHED);
+  }
+}
+
+function requireQuantity(quantity: number): number {
+  if (
+    !Number.isInteger(quantity) ||
+    quantity < 1 ||
+    quantity > CART_LIMITS.QUANTITY
+  ) {
+    throw new BadRequestException('Invalid quantity');
+  }
+  return quantity;
+}
+
+/** Empty lists are not sent over gRPC. */
+function toSelection(ring: CartRing | undefined): RingSelection {
+  const stones = ring?.stones ?? [];
+  const isValid =
+    isUUID(ring?.ringVariantId) &&
+    stones.length <= CART_LIMITS.STONES &&
+    stones.every(
+      ({ positionCode, gemstoneId, quantity }) =>
+        positionCode &&
+        isUUID(gemstoneId) &&
+        Number.isInteger(quantity) &&
+        quantity > 0 &&
+        quantity <= CART_LIMITS.STONE_QUANTITY,
+    );
+  if (!ring || !isValid) throw new BadRequestException('Invalid ring');
+  return {
+    ringVariantId: ring.ringVariantId.toLowerCase(),
+    stones: stones.map(({ positionCode, gemstoneId, quantity }) => ({
+      positionCode,
+      gemstoneId: gemstoneId.toLowerCase(),
+      quantity,
+    })),
+  };
+}

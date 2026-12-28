@@ -2,12 +2,8 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OutboundGrpcConnection, type OutboundGrpcTarget } from '@app/common';
 import { EXPERIENCE_PACKAGE } from '@app/contracts';
-
-/**
- * The gRPC connection from Commerce to Experience. Optional: without EXPERIENCE_GRPC_URL and
- * EXPERIENCE_INTERNAL_GRPC_SECRET each caller uses its own fallback.
- */
-export const EXPERIENCE_GRPC = Symbol('EXPERIENCE_GRPC');
+import { AssetFiles } from './asset-files';
+import { EXPERIENCE_GRPC } from './experience-grpc.token';
 
 @Module({
   providers: [
@@ -23,7 +19,8 @@ export const EXPERIENCE_GRPC = Symbol('EXPERIENCE_GRPC');
           protoFiles: ['experience/v1/platform.proto'],
         }),
     },
+    AssetFiles,
   ],
-  exports: [EXPERIENCE_GRPC],
+  exports: [EXPERIENCE_GRPC, AssetFiles],
 })
 export class ExperienceGrpcModule {}

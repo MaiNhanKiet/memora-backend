@@ -3,7 +3,7 @@ import type { gemstones, Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { PriceBook } from '../../../shared/price-book/price-book';
 import { availableStock } from '../../../shared/stock-levels/available-stock';
-import { AssetLinks } from '../../shared/application/catalog-assets.port';
+import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { CatalogKeyExistsError } from '../../shared/application/catalog-errors';
 import {
   toGemstone,

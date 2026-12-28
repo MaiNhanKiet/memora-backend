@@ -10,7 +10,7 @@ import {
   variantUsage,
 } from '../../../shared/ring-configuration';
 import type { AvailableStock } from '../../../shared/stock-levels/available-stock';
-import type { AssetLinks } from '../../shared/application/catalog-assets.port';
+import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import {
   toMaterialRef,
   toRingSize,

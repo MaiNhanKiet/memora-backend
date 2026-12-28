@@ -15,7 +15,7 @@ import type {
 } from '../../../../../generated/prisma/client';
 import type { PriceBook } from '../../../shared/price-book/price-book';
 import type { AvailableStock } from '../../../shared/stock-levels/available-stock';
-import type { AssetLinks } from '../application/catalog-assets.port';
+import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 
 /** Who reads: a customer never sees the state or a quantity. */
 export type Audience = 'PUBLIC' | 'ADMIN';

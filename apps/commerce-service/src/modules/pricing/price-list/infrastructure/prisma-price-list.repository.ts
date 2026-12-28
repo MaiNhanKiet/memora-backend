@@ -11,7 +11,7 @@ import {
 } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
-import { ENGRAVING_NAMES } from '../../shared/engraving-names';
+import { ENGRAVING_NAMES } from '../../../shared/price-book/engraving-names';
 import {
   PriceChangedConcurrentlyError,
   PriceItemExistsError,

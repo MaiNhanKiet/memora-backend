@@ -147,7 +147,7 @@ export function toJson(json: string): JsonObject {
   return JSON.parse(json) as JsonObject;
 }
 
-function toFileDto(link: CatalogAssetLink): CatalogFileDto {
+export function toFileDto(link: CatalogAssetLink): CatalogFileDto {
   return { assetId: link.assetId, url: link.url ?? null };
 }
 

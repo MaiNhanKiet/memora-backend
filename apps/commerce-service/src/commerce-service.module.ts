@@ -10,6 +10,7 @@ import { LoggingInterceptor } from '@app/logger';
 import { ObservabilityModule } from '@app/observability';
 import { HealthModule } from './health/health.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
+import { DesignModule } from './modules/design/design.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { PricingModule } from './modules/pricing/pricing.module';
 import { DatabaseModule } from './persistence/database.module';
@@ -33,6 +34,7 @@ import { PrismaModule } from './persistence/prisma/prisma.module';
     CatalogModule,
     PricingModule,
     InventoryModule,
+    DesignModule,
   ],
   providers: [
     {

@@ -2,24 +2,24 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { status as GrpcStatus } from '@grpc/grpc-js';
 import { firstValueFrom, timeout, type Observable } from 'rxjs';
-import { isRecord, type OutboundGrpcConnection } from '@app/common';
+import type { OutboundGrpcConnection } from '@app/common';
 import {
   CATALOG_REASONS,
   PLATFORM_ASSET_SERVICE_NAME,
-  RESOLVE_ASSETS_MAX,
   type CatalogAssetLink,
   type PlatformAssetServiceClient,
-  type ResolvedAsset,
 } from '@app/contracts';
-import { EXPERIENCE_GRPC } from '../../../shared/experience-grpc/experience-grpc.module';
+import {
+  AssetFiles,
+  codeOf,
+} from '../../../shared/experience-grpc/asset-files';
+import { EXPERIENCE_GRPC } from '../../../shared/experience-grpc/experience-grpc.token';
 import type {
   AssetUse,
   CatalogAssets,
   GlbNodes,
 } from '../application/catalog-assets.port';
 
-/** A catalog page must not wait for files: it is shown without them. */
-const LINK_TIMEOUT_MS = 1500;
 const CHECK_TIMEOUT_MS = 10_000;
 const GLB_CONCURRENCY = 10;
 
@@ -30,30 +30,18 @@ export class ExperienceCatalogAssetsAdapter implements CatalogAssets {
   constructor(
     @Inject(EXPERIENCE_GRPC)
     private readonly connection: OutboundGrpcConnection,
+    private readonly files: AssetFiles,
   ) {}
 
-  async attachUrls(links: readonly CatalogAssetLink[]): Promise<void> {
-    try {
-      const files = await this.resolve(
-        links.map(({ assetId }) => assetId),
-        false,
-        LINK_TIMEOUT_MS,
-      );
-      for (const link of links) {
-        const url = files.get(link.assetId)?.url;
-        if (url) link.url = url;
-      }
-    } catch (error: unknown) {
-      this.logger.warn(`Catalog answers without file links (${codeOf(error)})`);
-    }
+  attachUrls(links: readonly CatalogAssetLink[]): Promise<void> {
+    return this.files.attachUrls(links);
   }
 
   async findUnusable(uses: readonly AssetUse[]): Promise<AssetUse[]> {
     const files = await this.check(() =>
-      this.resolve(
+      this.files.resolve(
         uses.map(({ assetId }) => assetId),
-        true,
-        CHECK_TIMEOUT_MS,
+        { verifyStored: true, timeoutMs: CHECK_TIMEOUT_MS },
       ),
     );
     return uses.filter(({ assetId, type }) => {
@@ -94,27 +82,6 @@ export class ExperienceCatalogAssetsAdapter implements CatalogAssets {
     }
   }
 
-  private async resolve(
-    assetIds: readonly string[],
-    verifyStored: boolean,
-    timeoutMs: number,
-  ): Promise<Map<string, ResolvedAsset>> {
-    const ids = [...new Set(assetIds)];
-    const files = new Map<string, ResolvedAsset>();
-    for (let start = 0; start < ids.length; start += RESOLVE_ASSETS_MAX) {
-      const { items } = await this.call(
-        (client, metadata) =>
-          client.resolveAssets(
-            { ids: ids.slice(start, start + RESOLVE_ASSETS_MAX), verifyStored },
-            metadata,
-          ),
-        timeoutMs,
-      );
-      for (const file of items ?? []) files.set(file.id, file);
-    }
-    return files;
-  }
-
   private call<T>(
     send: (
       client: PlatformAssetServiceClient,
@@ -142,9 +109,4 @@ export class ExperienceCatalogAssetsAdapter implements CatalogAssets {
       });
     }
   }
-}
-
-function codeOf(error: unknown): string | number {
-  if (isRecord(error) && typeof error.code === 'number') return error.code;
-  return error instanceof Error ? error.name : 'unknown';
 }
