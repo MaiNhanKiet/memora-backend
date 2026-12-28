@@ -63,6 +63,9 @@ service IamService {
   // Finds or creates the GUEST user of a phone proven through Firebase.
   rpc ConfirmGuestIdentityVerification (ConfirmGuestIdentityVerificationRequest) returns (ConfirmGuestIdentityVerificationResponse);
 
+  // The address of a guest for the messages about their orders. Not verified; a verified one stays.
+  rpc SetGuestEmail (SetGuestEmailRequest) returns (SetGuestEmailResponse);
+
   rpc CreateGuestSession (CreateGuestSessionRequest) returns (CreateGuestSessionResponse);
   rpc ValidateGuestSession (ValidateGuestSessionRequest) returns (ValidateGuestSessionResponse);
   rpc ValidateGuestAccessToken (ValidateGuestAccessTokenRequest) returns (ValidateGuestAccessTokenResponse);
@@ -595,6 +598,16 @@ message ConfirmGuestIdentityVerificationResponse {
   // ACCOUNT_EXISTS only, when the caller sent no guest session.
   optional string guest_session_token = 9;
   optional string guest_session_expires_at = 10;
+}
+
+message SetGuestEmailRequest {
+  // users.id of the GUEST user, from the verified guest token.
+  string guest_user_id = 1;
+  string email = 2;
+}
+
+message SetGuestEmailResponse {
+  string email = 1;
 }
 
 message CreateGuestSessionRequest {

@@ -16,6 +16,8 @@ function setup(owner = guestUser()) {
   const spent: boolean[] = [];
   const users = {
     findOrCreateByVerifiedPhone: jest.fn().mockResolvedValue(owner),
+    setUnverifiedGuestEmail: jest.fn().mockResolvedValue(true),
+    findById: jest.fn().mockResolvedValue(owner),
   };
   const proofs = {
     withProof: jest.fn(
@@ -141,5 +143,39 @@ describe('GuestIdentityService.confirmVerification', () => {
       }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
     expect(t.proofs.withProof).not.toHaveBeenCalled();
+  });
+});
+
+describe('GuestIdentityService.setEmail', () => {
+  it('stores the address in the form every email has', async () => {
+    const t = setup();
+    await expect(t.service.setEmail(GUEST_ID, ' Lan@Shop.Test ')).resolves.toBe(
+      'lan@shop.test',
+    );
+    expect(t.users.setUnverifiedGuestEmail).toHaveBeenCalledWith(
+      GUEST_ID,
+      'lan@shop.test',
+    );
+  });
+
+  it('keeps a verified address, and knows no account', async () => {
+    const verified = setup(guestUser({ email: 'old@shop.test' }));
+    verified.users.setUnverifiedGuestEmail.mockResolvedValue(false);
+    await expect(
+      verified.service.setEmail(GUEST_ID, 'new@shop.test'),
+    ).resolves.toBe('old@shop.test');
+
+    const account = setup(accountUser());
+    account.users.setUnverifiedGuestEmail.mockResolvedValue(false);
+    await expect(
+      account.service.setEmail(GUEST_ID, 'new@shop.test'),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('refuses what is no address', async () => {
+    const t = setup();
+    await expect(t.service.setEmail(GUEST_ID, 'lan')).rejects.toMatchObject({
+      status: 400,
+    });
   });
 });

@@ -27,7 +27,7 @@ Decisions of the user on top of the V3 documents:
 
 ## 2. API list (5a)
 
-All paths are under `/api/v1`. "Buyer" is a signed-in customer or a guest with a verified email, permission as today (`order.create` where the routes have it). An order of somebody else is 404.
+All paths are under `/api/v1`. "Buyer" is a signed-in customer or a guest with a verified phone, permission as today (`order.create` where the routes have it). An order of somebody else is 404.
 
 | # | API | Who | Notes |
 |---|---|---|---|
@@ -59,7 +59,8 @@ Input of both: `itemIds` (cart items, 1 to 20), `fulfillmentMethod` (`DELIVERY`,
 - The cart is read and checked by the rules of `GET /cart` (shared code, not a copy): issues, prices, stock of blanks and stones summed over all chosen rings. A Custom ring takes the price of its ACCEPTED quote that is still valid.
 - O1 answers issues in `issues`. O2 refuses them: 412 `ORDER_ITEMS_NOT_AVAILABLE` with all of them. A total other than `expectedTotalVnd`: 409 `ORDER_PRICE_CHANGED` with the new total.
 - A design with quantity 2 becomes two rings, each with its own components and engravings.
-- Guest: only Preset without an engraving, email verified (ORD-18). Staff cannot order.
+- A guest also sends `guestEmail` (400 `ORDER_GUEST_EMAIL_REQUIRED`). IAM keeps it in `users.email`, not verified; a verified address stays. Emails to a guest go there.
+- Guest: only Preset without an engraving, phone verified (ORD-18). Staff cannot order.
 - Amounts: section 4 of the Ordering document. Deposit: `deposit_percent` of the rings, rounded up, without the delivery fee.
 - Delivery fee: road distance store to address (OSRM, settings as today) through `delivery_fee_bands`. Beyond the last band: `DELIVERY_POINT_TOO_FAR`. No answer of the routing service: 503, only for DELIVERY.
 - `order_code`: `MEM` and 8 characters without look-alikes, unique, retried on a clash.
@@ -79,7 +80,7 @@ Input of both: `itemIds` (cart items, 1 to 20), `fulfillmentMethod` (`DELIVERY`,
 ## 4. Deposit
 
 - W1: signature, then the payment by `request_code`. Paid in full and PENDING: in one transaction, with the order locked, the payment is SUCCEEDED, the order PROCESSING, engravings CONFIRMED, open quote requests and SENT quotes of the ordered designs closed, stock held (section 5), audit. Repeated: nothing changes. Never looked up by the bank reference (it can be 4 digits).
-- Another amount: nothing succeeds; audit and `REFUND_NEEDS_REVIEW` to the Manager.
+- Another amount: nothing succeeds; audit and `REFUND_NEEDS_REVIEW` to the Manager, with `cause` WRONG_AMOUNT (LATE_MONEY below), which gives the notice its own text.
 - The payment is EXPIRED or the order CANCELLED: the payment is SUCCEEDED all the same, the order goes to REFUND_PENDING, nothing is held, `REFUND_NEEDS_REVIEW`. The designs stay in the cart.
 - Expiry: a sweep every 30 seconds takes PENDING deposits past `expires_at`, asks PayOS, and only when it says unpaid cancels the link, sets EXPIRED and the order CANCELLED (`Quá hạn cọc`), designs IN_CART again. Paid: as W1. No answer: tried again, nothing changes. Several instances never take the same one.
 - O7: cancels the link first. Paid meanwhile: the deposit is applied and the answer is 409 `ORDER_ALREADY_PAID`. No answer of PayOS: 503.
@@ -110,13 +111,14 @@ Filled in per part.
 | Check | Result |
 |---|---|
 | Typecheck of the root project, the Gateway, Commerce and Experience, lint of the changed files, proto check, boundaries, guardrails | PASS |
-| Unit and integration tests, whole suite in 4 shards | 2,184 passed, 5 skipped, 1 failed: `pickup-holiday.spec.ts`, which failed before this work |
+| Unit and integration tests, whole suite in 4 shards | 2,191 passed, 5 skipped, 1 failed: `pickup-holiday.spec.ts`, which failed before this work |
 | Orders on the V3 migrations in an in-process PostgreSQL, with stand-ins for PayOS, OSRM, Redis and Experience: placing, deposit, the same notice twice, another amount, expiry, late money, cancelling, PayOS that is down or late, a renewed link, the last stone, the earliest deposit first, new lots, change of the way to receive, lists, counts, events | PASS, 55 of 55 |
 | Signatures compared with the library of PayOS | PASS |
 | Routes of the Gateway over HTTP, with the real proto, the stream included | PASS |
 | Build of the Gateway and Commerce | PASS |
-| Two real connections at once (two orders for one cart, two webhooks, webhook against sweep and cancel, the last stone), two instances, a crash after the commit | NOT RUN: the in-process database has one connection |
-| Real PayOS, OSRM, Garage and Redis | NOT RUN |
+| The whole stack on this machine with real PostgreSQL 17, Redis and the Python worker, stand-ins for PayOS, OSRM, S3, Resend and Firebase: the flow, engravings, a guest, five orders of one cart at once, six webhooks at once, three cancels at once, payment against cancel, the last blank with two payments at once, a new lot for the ring that waits, late money, another amount, a lost notice, PayOS that is down, a lost answer of PayOS, twelve deposits that end with two Commerce instances | PASS, 102 of 102 |
+| A crash between the commit and the notice | NOT RUN |
+| Real PayOS, OSRM, Garage, Firebase and Resend | NOT RUN |
 
 Known limits:
 

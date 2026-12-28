@@ -20,29 +20,34 @@ describe('IamNotificationRecipients', () => {
 
   it('gives the email of an active account with a verified address only', async () => {
     iam.getUserById.mockReturnValueOnce(of({ user }));
-    await expect(recipients.verifiedEmail('u')).resolves.toBe(user.email);
+    await expect(recipients.emailOf('u')).resolves.toBe(user.email);
     for (const change of [
       { status: 'LOCKED' },
-      { status: 'GUEST' },
       { emailVerifiedAt: undefined },
       { email: '' },
     ]) {
       iam.getUserById.mockReturnValueOnce(of({ user: { ...user, ...change } }));
-      await expect(recipients.verifiedEmail('u')).resolves.toBeUndefined();
+      await expect(recipients.emailOf('u')).resolves.toBeUndefined();
     }
+  });
+
+  it('gives the address a guest left with an order, verified or not', async () => {
+    const guest = { ...user, accountType: 'GUEST', emailVerifiedAt: undefined };
+    iam.getUserById.mockReturnValueOnce(of({ user: guest }));
+    await expect(recipients.emailOf('u')).resolves.toBe(user.email);
   });
 
   it('tells a missing account from an IAM that is down', async () => {
     iam.getUserById.mockReturnValueOnce(
       throwError(() => Object.assign(new Error(), { code: status.NOT_FOUND })),
     );
-    await expect(recipients.verifiedEmail('u')).resolves.toBeUndefined();
+    await expect(recipients.emailOf('u')).resolves.toBeUndefined();
     iam.getUserById.mockReturnValueOnce(
       throwError(() =>
         Object.assign(new Error(), { code: status.UNAVAILABLE }),
       ),
     );
-    await expect(recipients.verifiedEmail('u')).rejects.toMatchObject({
+    await expect(recipients.emailOf('u')).rejects.toMatchObject({
       status: 503,
     });
   });

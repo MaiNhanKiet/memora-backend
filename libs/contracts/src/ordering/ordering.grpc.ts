@@ -104,8 +104,10 @@ export const ORDER_LIMITS = {
 export const RECIPIENT_PHONE_PATTERN = /^(?:\+84|0)\d{9,10}$/;
 
 export const ORDER_REASONS = {
-  /** 403: staff, or a guest without a verified email. */
+  /** 403: staff, or a guest without a verified phone. */
   CUSTOMER_ONLY: 'ORDER_CUSTOMER_ONLY',
+  /** 400: a guest has no account to read notices in, so an order needs their email (ORD-18). */
+  GUEST_EMAIL_REQUIRED: 'ORDER_GUEST_EMAIL_REQUIRED',
   /** 404: also for an order of somebody else. */
   NOT_FOUND: 'ORDER_NOT_FOUND',
   RING_NOT_FOUND: 'ORDER_RING_NOT_FOUND',

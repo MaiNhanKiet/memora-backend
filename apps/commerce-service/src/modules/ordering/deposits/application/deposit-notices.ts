@@ -32,7 +32,11 @@ export class DepositNotices {
   }
 
   /** Money came that the order cannot use. */
-  refundNeeded(order: NoticedOrder, amountVnd: bigint): void {
+  refundNeeded(
+    order: NoticedOrder,
+    amountVnd: bigint,
+    cause: 'LATE_MONEY' | 'WRONG_AMOUNT',
+  ): void {
     void this.notices.send({
       eventKey: `order:${order.orderId}:unexpected-money:${amountVnd}`,
       notificationType: 'REFUND_NEEDS_REVIEW',
@@ -40,6 +44,7 @@ export class DepositNotices {
       variables: {
         orderCode: order.orderCode,
         amount: vnd(amountVnd),
+        cause,
         actionPath: `/admin/orders/${order.orderId}`,
       },
     });

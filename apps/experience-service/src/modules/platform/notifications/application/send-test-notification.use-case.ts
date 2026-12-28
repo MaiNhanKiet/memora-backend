@@ -96,7 +96,7 @@ export class SendTestNotificationUseCase {
       };
     }
     try {
-      const to = await this.recipients.verifiedEmail(userId).catch(() => {
+      const to = await this.recipients.emailOf(userId).catch(() => {
         throw new EmailSendError('BUSY', 'IAM_UNAVAILABLE');
       });
       if (to === undefined) {

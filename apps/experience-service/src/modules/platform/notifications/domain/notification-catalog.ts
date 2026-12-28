@@ -590,14 +590,27 @@ export const NOTIFICATION_CATALOG: Readonly<
       'Mở yêu cầu để xem.',
     ],
   },
+  // Without `cause`: a refund that failed, or whose result is not known.
   REFUND_NEEDS_REVIEW: {
     required: ['orderCode', 'amount', 'actionPath'],
+    choices: { cause: ['LATE_MONEY', 'WRONG_AMOUNT'] },
     email: true,
-    title: (v) => `Hoàn tiền đơn ${v.orderCode} cần kiểm tra`,
-    body: (v) => [
-      `Lệnh hoàn ${v.amount} của đơn ${v.orderCode} bị lỗi hoặc chưa rõ kết quả.`,
-      'Kiểm tra trước khi chuyển lại để tránh hoàn hai lần.',
-    ],
+    title: (v) =>
+      v.cause
+        ? `Đơn ${v.orderCode} có tiền cần hoàn lại khách`
+        : `Hoàn tiền đơn ${v.orderCode} cần kiểm tra`,
+    body: (v) =>
+      v.cause
+        ? [
+            v.cause === 'LATE_MONEY'
+              ? `Đơn ${v.orderCode} nhận được ${v.amount} sau khi đã hết hạn cọc hoặc đã hủy.`
+              : `Đơn ${v.orderCode} nhận được ${v.amount}, không đúng số tiền cần cọc.`,
+            'Mở đơn để kiểm tra và hoàn lại cho khách.',
+          ]
+        : [
+            `Lệnh hoàn ${v.amount} của đơn ${v.orderCode} bị lỗi hoặc chưa rõ kết quả.`,
+            'Kiểm tra trước khi chuyển lại để tránh hoàn hai lần.',
+          ],
     facts: (v) => facts('Số tiền hoàn', v.amount, 'Đơn hàng', v.orderCode),
   },
   CLAIM_SUBMITTED: {

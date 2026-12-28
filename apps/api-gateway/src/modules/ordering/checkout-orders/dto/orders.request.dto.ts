@@ -9,6 +9,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsEmail,
   IsIn,
   IsInt,
   IsLatitude,
@@ -145,6 +146,18 @@ export class PlaceOrderBodyDto extends IntersectionType(
   @Min(0)
   @Max(Number.MAX_SAFE_INTEGER)
   expectedTotalVnd!: number;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'lan.anh@example.com',
+    description:
+      'Required from a guest: the messages about the order go there. Ignored for an account.',
+  })
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(255)
+  guestEmail?: string | null;
 
   @ApiPropertyOptional({
     type: String,

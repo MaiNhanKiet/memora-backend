@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { AccountType } from '@app/contracts';
+import { ACCOUNT_TYPE } from '../application/constants/iam-status';
 import { Prisma, type User } from '../../generated/prisma/client';
 import { PrismaService } from '../persistence/prisma/prisma.service';
 import {
@@ -229,6 +230,15 @@ export class UserRepository {
       }
       return raced;
     }
+  }
+
+  /** False when there is no such guest, or their address is verified. */
+  async setUnverifiedGuestEmail(id: string, email: string): Promise<boolean> {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id, accountType: ACCOUNT_TYPE.GUEST, emailVerifiedAt: null },
+      data: { email },
+    });
+    return count === 1;
   }
 
   updateById(id: string, data: Prisma.UserUncheckedUpdateInput): Promise<User> {

@@ -37,7 +37,11 @@ export class DepositSettlement {
     if (receipt.kind === 'APPLIED') {
       this.notices.paid(receipt.order, money.amountVnd, receipt.remainingVnd);
     } else if (receipt.kind === 'LATE' || receipt.kind === 'OTHER_AMOUNT') {
-      this.notices.refundNeeded(receipt.order, money.amountVnd);
+      this.notices.refundNeeded(
+        receipt.order,
+        money.amountVnd,
+        receipt.kind === 'LATE' ? 'LATE_MONEY' : 'WRONG_AMOUNT',
+      );
     }
     return receipt;
   }

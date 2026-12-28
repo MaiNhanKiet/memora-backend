@@ -97,7 +97,7 @@ export class SendPendingEmailsUseCase {
   }
 
   private addressOf(userId: string): Promise<string | undefined> {
-    return this.recipients.verifiedEmail(userId).catch(() => {
+    return this.recipients.emailOf(userId).catch(() => {
       throw new EmailSendError('BUSY', 'IAM_UNAVAILABLE');
     });
   }

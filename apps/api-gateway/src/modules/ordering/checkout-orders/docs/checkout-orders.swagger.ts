@@ -27,11 +27,11 @@ export function ApiBuyerRoute(
   return applyDecorators(
     ApiOperation({
       summary,
-      description: `A signed-in customer or a guest with a verified email. ${description}`,
+      description: `A signed-in customer or a guest with a verified phone. ${description}`,
     }),
     ApiForbiddenResponse({
       description:
-        '`ORDER_CUSTOMER_ONLY`: a staff account, or a guest without a verified email',
+        '`ORDER_CUSTOMER_ONLY`: a staff account, or a guest without a verified phone',
     }),
     ApiServiceUnavailableResponse({ description: unavailable }),
   );
@@ -74,7 +74,7 @@ export function ApiPlaceOrderDocs() {
     ApiSuccessResponse({ type: PlacedOrderDto, status: 201 }),
     ApiBadRequestResponse({
       description:
-        'The body is not valid. `PAYMENT_REDIRECT_URL_NOT_ALLOWED`: an app address that is not in MOBILE_REDIRECT_URIS.',
+        'The body is not valid. `ORDER_GUEST_EMAIL_REQUIRED`: a guest without `guestEmail`. `PAYMENT_REDIRECT_URL_NOT_ALLOWED`: an app address that is not in MOBILE_REDIRECT_URIS.',
     }),
     ApiNotFoundResponse({
       description: '`CART_ITEM_NOT_FOUND`: an item is not in the cart',

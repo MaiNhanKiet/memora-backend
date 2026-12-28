@@ -8,7 +8,7 @@ export interface Buyer {
   readonly isGuest: boolean;
 }
 
-/** A customer or a guest with a verified email (ORD-18). Staff cannot order. */
+/** A customer or a guest with a verified phone (ORD-18). Staff cannot order. */
 export function requireBuyer(actor: VerifiedActor): Buyer {
   const parsed = parseVerifiedActor(actor);
   if (parsed.kind === 'GUEST_SESSION' || !parsed.customerIdentityId) {

@@ -9,7 +9,7 @@ import "design/v1/cart.proto";
 import "pricing/v1/pricing.proto";
 
 // Orders and their deposit (docs/plans/active/ordering-v3.md, part 5a).
-// A buyer is a customer or a guest with a verified email; an order of somebody else is not found.
+// A buyer is a customer or a guest with a verified phone; an order of somebody else is not found.
 // The Gateway checks the permission of the staff methods.
 // Errors carry a stable code as the message: ORDER_REASONS in
 // libs/contracts/src/ordering/ordering.grpc.ts.
