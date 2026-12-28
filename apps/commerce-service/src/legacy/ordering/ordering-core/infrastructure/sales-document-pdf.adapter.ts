@@ -8,7 +8,7 @@ import type {
 
 const fontPath = join(
   __dirname,
-  'modules/ordering/ordering-core/assets/fonts/NotoSans-Regular.ttf',
+  'legacy/ordering/ordering-core/assets/fonts/NotoSans-Regular.ttf',
 );
 const money = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 const quantity = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });

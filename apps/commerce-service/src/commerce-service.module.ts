@@ -9,18 +9,17 @@ import {
 import { LoggingInterceptor } from '@app/logger';
 import { ObservabilityModule } from '@app/observability';
 import { HealthModule } from './health/health.module';
-import { AfterSalesModule } from './modules/after-sales/after-sales.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
-import { DesignModule } from './modules/design/design.module';
-import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
-import { OrderingModule } from './modules/ordering/ordering.module';
-import { PersonalizationModule } from './modules/personalization/personalization.module';
 import { PricingModule } from './modules/pricing/pricing.module';
-import { ProductionModule } from './modules/production/production.module';
 import { DatabaseModule } from './persistence/database.module';
-import { LegacyPrismaModule } from './persistence/legacy-prisma/legacy-prisma.module';
+import { PrismaModule } from './persistence/prisma/prisma.module';
 
+/**
+ * Only the domains that run on the V3 database are loaded. The code of the other ones is in `src/legacy`:
+ * it compiles and its tests run, but its tables do not exist in V3. Each V3 step adds its domain here
+ * and removes the legacy code nothing needs any more.
+ */
 @Module({
   imports: [
     createServiceConfigModule({
@@ -29,17 +28,11 @@ import { LegacyPrismaModule } from './persistence/legacy-prisma/legacy-prisma.mo
     }),
     ObservabilityModule,
     DatabaseModule,
-    LegacyPrismaModule,
+    PrismaModule,
     HealthModule,
     CatalogModule,
     PricingModule,
     InventoryModule,
-    DesignModule,
-    OrderingModule,
-    PersonalizationModule,
-    ProductionModule,
-    FulfillmentModule,
-    AfterSalesModule,
   ],
   providers: [
     {

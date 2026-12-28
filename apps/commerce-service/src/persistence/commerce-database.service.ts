@@ -10,6 +10,8 @@ import {
 interface DatabaseProbeRow {
   database: string;
   superuser: boolean;
+  isV3: boolean;
+  isLegacy: boolean;
 }
 
 interface SchemaProbeRow {
@@ -20,6 +22,8 @@ export interface CommerceDatabaseProbe {
   readonly connected: boolean;
   readonly database?: string;
   readonly superuser?: boolean;
+  /** Has the V3 catalog tables and none of the old ones. */
+  readonly isV3?: boolean;
   readonly presentSchemas?: readonly string[];
 }
 
@@ -56,7 +60,9 @@ export class CommerceDatabaseService implements OnModuleDestroy {
       await this.pool.query('SELECT 1');
       const meta = await this.pool.query<DatabaseProbeRow>(
         `SELECT current_database()::text AS database,
-                r.rolsuper AS superuser
+                r.rolsuper AS superuser,
+                to_regclass('catalog.ring_variants') IS NOT NULL AS "isV3",
+                to_regclass('catalog.template_variants') IS NOT NULL AS "isLegacy"
          FROM pg_catalog.pg_roles r
          WHERE r.rolname = current_user`,
       );
@@ -75,6 +81,7 @@ export class CommerceDatabaseService implements OnModuleDestroy {
         connected: true,
         database: row.database,
         superuser: row.superuser,
+        isV3: row.isV3 && !row.isLegacy,
         presentSchemas: schemas.rows.map((schema) => schema.name),
       };
     } catch (error) {

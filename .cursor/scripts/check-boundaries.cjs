@@ -49,14 +49,28 @@ function isPrisma(candidate) {
 }
 // commerce-service hosts the domains of the former operations-service. The two groups were separate
 // applications, so they still must not import each other; they call each other over gRPC
-// (modules/shared/operations-grpc, modules/shared/commerce-grpc) until a domain is rewritten for V3.
+// (legacy/shared/operations-grpc, legacy/shared/commerce-grpc) until a domain is rewritten for V3.
 const COMMERCE_DOMAIN_GROUPS = [
   new Set(['catalog', 'pricing', 'inventory', 'design', 'ordering']),
   new Set(['personalization', 'production', 'fulfillment', 'after-sales']),
 ];
 function commerceDomainGroup(candidate) {
-  const match = candidate.match(/(?:^|\/)apps\/commerce-service\/src\/modules\/([^/]+)(?:\/|$)/);
+  const match = candidate.match(/(?:^|\/)apps\/commerce-service\/src\/legacy\/([^/]+)(?:\/|$)/);
   return match ? COMMERCE_DOMAIN_GROUPS.findIndex((group) => group.has(match[1])) : -1;
+}
+// V3 code: src/modules/<domain> uses itself and modules/shared. Old code: src/legacy. Neither uses the other.
+function commerceArea(candidate) {
+  const match = candidate.match(/(?:^|\/)apps\/commerce-service\/(?:src\/(modules|legacy)\/([^/]+)|(?:generated|src\/persistence)\/(legacy)[^/]*)(?:\/|$)/);
+  if (!match) return null;
+  return { area: match[1] || match[3], domain: match[2] || null };
+}
+function commerceAreaIssue(from, to) {
+  if (!from || !to) return null;
+  if (from.area !== to.area) return 'V3 code (src/modules) and old code (src/legacy, the legacy Prisma client) must not import each other.';
+  if (from.area === 'modules' && to.domain !== 'shared' && from.domain !== to.domain) {
+    return 'A V3 domain must not import another domain; put what several domains need in modules/shared.';
+  }
+  return null;
 }
 function finding(file, rule, imported, message) {
   return { file, rule, import: imported, message };
@@ -89,6 +103,10 @@ function checkSource(rel, source) {
         imported,
         'Catalog/pricing/inventory/design/ordering and personalization/production/fulfillment/after-sales must not import each other; use the gRPC adapters.',
       ));
+    }
+    const areaIssue = commerceAreaIssue(commerceArea(normalized), commerceArea(candidate));
+    if (areaIssue) {
+      errors.push(finding(normalized, 'commerce-v3-domain-isolation', imported, areaIssue));
     }
     if (owner === 'api-gateway' && prisma) {
       errors.push(finding(

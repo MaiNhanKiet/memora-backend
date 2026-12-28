@@ -38,6 +38,7 @@ export class CommerceReadinessService implements OnModuleInit {
   private toReport(probe: CommerceDatabaseProbe): CommerceHealthReport {
     if (
       !probe.connected ||
+      probe.isV3 === undefined ||
       probe.superuser === undefined ||
       probe.presentSchemas === undefined
     ) {
@@ -45,11 +46,12 @@ export class CommerceReadinessService implements OnModuleInit {
     }
 
     const report = buildCommerceReadinessReport({
+      isV3: probe.isV3,
       superuser: probe.superuser,
       presentSchemas: probe.presentSchemas,
       nodeEnv: this.config.getOrThrow<NodeEnvName>('commerce.nodeEnv'),
     });
-    this.logReport(report);
+    this.logReport(report, probe.database);
     return report;
   }
 
@@ -58,7 +60,12 @@ export class CommerceReadinessService implements OnModuleInit {
     return report.ready;
   }
 
-  private logReport(report: CommerceHealthReport): void {
+  private logReport(report: CommerceHealthReport, database?: string): void {
+    if (report.database === 'rejected') {
+      this.logger.warn(
+        `Database "${database}" is not a V3 database; run npm run prisma:commerce:migrate:deploy on the V3 one`,
+      );
+    }
     if (report.runtimeRole === 'rejected') {
       this.logger.warn(
         'Commerce PostgreSQL runtime must not be a superuser in production',

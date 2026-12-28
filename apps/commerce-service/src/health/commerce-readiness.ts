@@ -7,6 +7,8 @@ import {
 export interface CommerceHealthReport {
   readonly ready: boolean;
   readonly postgres: 'up' | 'down';
+  /** `rejected`: not a V3 database (the old `memora`, or the V3 migration was not run). */
+  readonly database?: 'ok' | 'rejected';
   readonly runtimeRole?: 'ok' | 'rejected';
   readonly schemas?: Readonly<
     Record<CommerceOwnedSchema, 'present' | 'missing'>
@@ -14,6 +16,7 @@ export interface CommerceHealthReport {
 }
 
 export interface CommerceProbeFacts {
+  readonly isV3: boolean;
   readonly superuser: boolean;
   readonly presentSchemas: readonly string[];
   readonly nodeEnv: NodeEnvName;
@@ -23,6 +26,7 @@ export function buildCommerceReadinessReport(
   facts: CommerceProbeFacts,
 ): CommerceHealthReport {
   const schemas = schemaPresence(facts.presentSchemas);
+  const database = facts.isV3 ? 'ok' : 'rejected';
   const runtimeRole =
     facts.nodeEnv === 'production' && facts.superuser ? 'rejected' : 'ok';
   const schemasReady = COMMERCE_OWNED_SCHEMAS.every(
@@ -30,8 +34,9 @@ export function buildCommerceReadinessReport(
   );
 
   return {
-    ready: runtimeRole === 'ok' && schemasReady,
+    ready: database === 'ok' && runtimeRole === 'ok' && schemasReady,
     postgres: 'up',
+    database,
     runtimeRole,
     schemas,
   };

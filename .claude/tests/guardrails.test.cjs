@@ -38,10 +38,20 @@ test('reject an outbound adapter without the .adapter.ts name',()=>{
 });
 test('reject imports between the two commerce-service domain groups',()=>{
  const rule='commerce-domain-group-must-not-import-other-group';
- assert.deepEqual(checkSource('apps/commerce-service/src/modules/ordering/x/application/a.ts',"import { W } from '../../../production/work-orders/application/w';").map(x=>x.rule),[rule]);
- assert.deepEqual(checkSource('apps/commerce-service/src/modules/after-sales/x/application/a.ts',"import { O } from '../../../ordering/ordering-core/application/o';").map(x=>x.rule),[rule]);
- assert.equal(checkSource('apps/commerce-service/src/modules/ordering/x/application/a.ts',"import { P } from '../../../pricing/pricing-core/application/p';").length,0);
- assert.equal(checkSource('apps/commerce-service/src/modules/after-sales/x/application/a.ts',"import { F } from '../../../fulfillment/handover/application/f'; import { M } from '../../../shared/order-milestones/order-milestones.port';").length,0);
+ assert.deepEqual(checkSource('apps/commerce-service/src/legacy/ordering/x/application/a.ts',"import { W } from '../../../production/work-orders/application/w';").map(x=>x.rule),[rule]);
+ assert.deepEqual(checkSource('apps/commerce-service/src/legacy/after-sales/x/application/a.ts',"import { O } from '../../../ordering/ordering-core/application/o';").map(x=>x.rule),[rule]);
+ assert.equal(checkSource('apps/commerce-service/src/legacy/ordering/x/application/a.ts',"import { P } from '../../../pricing/pricing-core/application/p';").length,0);
+ assert.equal(checkSource('apps/commerce-service/src/legacy/after-sales/x/application/a.ts',"import { F } from '../../../fulfillment/handover/application/f'; import { M } from '../../../shared/order-milestones/order-milestones.port';").length,0);
+});
+test('isolate V3 commerce domains from each other and from the old code',()=>{
+ const rule='commerce-v3-domain-isolation';
+ const from='apps/commerce-service/src/modules/pricing/price-lists/infrastructure/a.ts';
+ assert.deepEqual(checkSource(from,"import { C } from '../../../catalog/templates/application/c';").map(x=>x.rule),[rule]);
+ assert.deepEqual(checkSource(from,"import { C } from '../../../../legacy/pricing/pricing-core/application/c';").map(x=>x.rule),[rule]);
+ assert.deepEqual(checkSource(from,"import { L } from '../../../../persistence/legacy-prisma/legacy-prisma.service';").map(x=>x.rule),[rule]);
+ assert.deepEqual(checkSource('apps/commerce-service/src/modules/shared/price-book/a.ts',"import { C } from '../../catalog/templates/application/c';").map(x=>x.rule),[rule]);
+ assert.equal(checkSource(from,"import { S } from '../../../shared/price-book/price-book'; import { P } from '../../../../persistence/prisma/prisma.service';").length,0);
+ assert.equal(checkSource('apps/commerce-service/src/legacy/ordering/x/infrastructure/a.ts',"import { L } from '../../../../persistence/legacy-prisma/legacy-prisma.service';").length,0);
 });
 test('reject a shared library importing the legacy Prisma client',()=>{
  assert.equal(checkSource('libs/common/src/x.ts',"import { Prisma } from '../../../apps/commerce-service/generated/legacy/client';").length,1);

@@ -73,7 +73,7 @@
       "compilerOptions": {
         "webpackConfigPath": "apps/commerce-service/webpack.config.js",
         "tsConfigPath": "apps/commerce-service/tsconfig.app.json",
-        "assets": ["modules/ordering/ordering-core/assets/fonts/*"]
+        "assets": ["legacy/ordering/ordering-core/assets/fonts/*"]
       }
     },
     "experience-service": {

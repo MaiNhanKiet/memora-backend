@@ -10,6 +10,7 @@ paths:
 Applies to Commerce and Experience. Read `docs/architecture/business-service-structure.md`. IAM is not the folder template for these services.
 
 - Place new business code at `src/modules/<domain>/<feature>/{presentation,application,domain,infrastructure}` for the layers that feature actually needs. Do not scaffold the other layers, empty modules, or unused providers.
+- Commerce: V3 code is in `src/modules` (`PrismaService`, `prisma/schema.prisma`); `src/legacy` is the old code (`LegacyPrismaService`), not loaded, never extended, deleted domain by domain. They never import each other, and a V3 domain imports only itself and `modules/shared`.
 - The domain module only composes its feature modules. The feature module is the Nest wiring for that feature.
 - gRPC controllers and event consumers stay in `presentation/`. Use cases stay in `application/`. Invariants stay in `domain/`. Prisma repositories and external adapters stay in `infrastructure/`.
 - Dependency direction is presentation → application → domain. Infrastructure implements an application or domain port. Domain code does not import Nest, Prisma, or gRPC.
