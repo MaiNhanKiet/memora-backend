@@ -63,7 +63,7 @@ export class PlacementRequestDto {
   rotationDeg?: number;
 
   @ApiPropertyOptional({
-    description: `SOUNDWAVE only: start of this ring's ${SOUNDWAVE_SEGMENT_MS} ms segment. Optional: defaults to the segment of the shared source (PERSO-010 / PERSO-035). Must be >= 0 and segmentStartMs + ${SOUNDWAVE_SEGMENT_MS} must not exceed the audio duration (else SEGMENT_OUT_OF_RANGE).`,
+    description: `SOUNDWAVE only: start of this ring's ${SOUNDWAVE_SEGMENT_MS} ms segment. Optional: defaults to the segment of the shared source (PERSO-035). Must be >= 0 and segmentStartMs + ${SOUNDWAVE_SEGMENT_MS} must not exceed the audio duration (else SEGMENT_OUT_OF_RANGE).`,
     minimum: 0,
   })
   @IsOptional()

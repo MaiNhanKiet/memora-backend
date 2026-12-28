@@ -1,0 +1,198 @@
+syntax = "proto3";
+
+package memora.design.v1;
+
+import "catalog/v1/catalog.proto";
+import "common/v1/actor.proto";
+import "common/v1/pagination.proto";
+import "pricing/v1/pricing.proto";
+
+// The saved ring designs of a customer (docs/plans/active/design-v3-studio-quotes.md, part A).
+// Only a signed-in customer has designs. A design of somebody else is "not found".
+// Errors carry a stable code as the message: DESIGN_REASONS in libs/contracts/src/design/design.grpc.ts.
+// Lengths are millimetres, angles are degrees.
+
+service DesignService {
+  // Newest change first.
+  rpc ListDesigns (DesignListRequest) returns (DesignListResponse);
+  rpc CreateDesign (DesignCreateRequest) returns (Design);
+  rpc GetDesign (DesignRequest) returns (Design);
+  rpc UpdateDesign (DesignUpdateRequest) returns (Design);
+  // A draft without quote requests.
+  rpc DeleteDesign (DesignRequest) returns (DesignDeleteResponse);
+  // What a Custom ring costs from. Nothing is saved.
+  rpc EstimateCustomRing (CustomRingEstimateRequest) returns (CustomRingEstimate);
+}
+
+// Where one stone sits on a Custom ring. Both lists have 3 numbers: x, y, z.
+message StonePlacement {
+  repeated double position = 1;
+  repeated double rotation = 2;
+}
+
+message DesignStone {
+  // A stone group: MAIN, LEFT, SIDE…
+  string position_code = 1;
+  string gemstone_id = 2;
+  // Stones of this kind in the group, for one ring.
+  int32 quantity = 3;
+  // Custom only: one per stone, or none.
+  repeated StonePlacement placements = 4;
+  // Only in answers. Absent: the gemstone no longer exists.
+  optional string sku = 5;
+  optional string name = 6;
+}
+
+// Where an engraving is on a Custom ring. Both lists have 3 numbers: x, y, z.
+message EngravingPlacement {
+  repeated double position = 1;
+  repeated double rotation = 2;
+  double width_mm = 3;
+}
+
+message DesignEngraving {
+  // TEXT, SOUNDWAVE, FINGERPRINT.
+  string engraving_type = 1;
+  string zone_code = 2;
+  // TEXT only, up to `height_mm`.
+  optional string text = 3;
+  optional string font = 4;
+  optional double height_mm = 5;
+  // SOUNDWAVE only, up to `segment_start_ms`.
+  optional string engraving_source_id = 6;
+  optional string style = 7;
+  // The segment is always SOUNDWAVE_SEGMENT_MS long.
+  optional int32 segment_start_ms = 8;
+  // Custom only.
+  optional EngravingPlacement placement = 9;
+  // Only in answers. Absent: the recording was deleted.
+  optional string source_name = 10;
+}
+
+// Measures of a Custom ring that differ from its blank.
+message DesignChanges {
+  optional double band_width_mm = 1;
+  optional double band_thickness_mm = 2;
+  optional double face_width_mm = 3;
+}
+
+message DesignStones {
+  repeated DesignStone items = 1;
+}
+
+message DesignEngravings {
+  repeated DesignEngraving items = 1;
+}
+
+// What a customer sends. Each field replaces the saved one as a whole; an absent one stays.
+message DesignFields {
+  // PRESET, CUSTOM.
+  optional string design_type = 1;
+  // Empty: remove it. The same for the three ids.
+  optional string name = 2;
+  optional string ring_variant_id = 3;
+  optional string material_id = 4;
+  optional string ring_size_id = 5;
+  optional DesignChanges changes = 6;
+  // 0: remove it.
+  optional double glb_scale = 7;
+  optional DesignStones stones = 8;
+  optional DesignEngravings engravings = 9;
+  optional bool memory_enabled = 10;
+  optional int32 quantity = 11;
+}
+
+// The blank a design starts from.
+message DesignRing {
+  string sku = 1;
+  string template_id = 2;
+  string template_name = 3;
+  string material_name = 4;
+  string ring_size_code = 5;
+  double inner_diameter_mm = 6;
+  optional memora.catalog.v1.CatalogAssetLink cover_image = 7;
+}
+
+message Design {
+  string design_id = 1;
+  optional string name = 2;
+  // PRESET, CUSTOM.
+  string design_type = 3;
+  // DRAFT, IN_CART, ORDERED.
+  string status = 4;
+  optional string ring_variant_id = 5;
+  // Custom only: when it differs from the blank, or there is no blank.
+  optional string material_id = 6;
+  optional string material_name = 7;
+  optional string ring_size_id = 8;
+  optional string ring_size_code = 9;
+  DesignChanges changes = 10;
+  optional double glb_scale = 11;
+  repeated DesignStone stones = 12;
+  repeated DesignEngraving engravings = 13;
+  bool memory_enabled = 14;
+  int32 quantity = 15;
+  // The blank made by AI. Private: `url` stays absent.
+  optional memora.catalog.v1.CatalogAssetLink glb = 16;
+  // Absent when there is no `ring_variant_id`.
+  optional DesignRing ring = 17;
+  // What is missing or no longer sold. Always empty for ORDERED.
+  repeated memora.catalog.v1.CatalogIssue issues = 18;
+  string created_at = 19;
+  string updated_at = 20;
+}
+
+message DesignListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+  optional string status = 3;
+  optional string design_type = 4;
+}
+
+message DesignListResponse {
+  repeated Design data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message DesignRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string design_id = 2;
+}
+
+message DesignCreateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // `design_type` is required.
+  DesignFields fields = 2;
+}
+
+message DesignUpdateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string design_id = 2;
+  // The `updated_at` the customer last saw. Absent: no check.
+  optional string expected_updated_at = 3;
+  DesignFields fields = 4;
+}
+
+message DesignDeleteResponse {}
+
+message CustomRingEstimateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // Absent: a blank made by AI.
+  optional string ring_variant_id = 2;
+  optional string material_id = 3;
+  optional string ring_size_id = 4;
+  repeated DesignStone stones = 5;
+  repeated DesignEngraving engravings = 6;
+}
+
+message CustomRingEstimate {
+  // PLAIN_VARIANT, BASE_VARIANT, AI_MINIMUM.
+  string weight_source = 1;
+  double weight_g = 2;
+  repeated memora.pricing.v1.PriceEstimateLine lines = 3;
+  // Absent when a part has no price.
+  optional int64 total_vnd = 4;
+  // The parts without a price.
+  repeated memora.catalog.v1.CatalogIssue missing = 5;
+  string priced_at = 6;
+}

@@ -2,19 +2,13 @@ import type { ErrorReason } from '@app/common';
 import { CART_STOCK_ISSUES, type PriceEstimateLine } from '@app/contracts';
 import type { PriceBook } from '../../../shared/price-book/price-book';
 import { priceRing } from '../../../shared/price-book/price-ring';
-import {
-  checkConfiguration,
-  type ConfiguredGemstone,
-  type ConfiguredVariant,
-} from '../../../shared/ring-configuration';
 import type { AvailableStock } from '../../../shared/stock-levels/available-stock';
+import { reviewPreset, type RingCatalog } from '../../shared/domain/review';
 import type { CartLine } from './cart-line';
 
 /** The catalog, prices and stock a cart is checked against, read at one moment. */
-export interface CartMarket {
+export interface CartMarket extends RingCatalog {
   readonly at: Date;
-  readonly variants: ReadonlyMap<string, ConfiguredVariant>;
-  readonly gemstones: ReadonlyMap<string, ConfiguredGemstone>;
   readonly prices: PriceBook;
   readonly stock: AvailableStock;
 }
@@ -37,12 +31,11 @@ export function checkLines(
 ): CheckedLine[] {
   const needed = neededStock(lines);
   return lines.map((line) => {
-    const variant = market.variants.get(line.ringVariantId) ?? null;
-    const { gemstones, prices } = market;
-    const issues = checkConfiguration(line, { variant, gemstones });
-    if (issues.length > 0 || variant === null) return { line, issues };
+    const variant = market.variants.get(line.ringVariantId);
+    const issues = reviewPreset(line, market).all;
+    if (issues.length > 0 || !variant) return { line, issues };
 
-    const priced = priceRing(line, variant, gemstones, prices);
+    const priced = priceRing(line, variant, market.gemstones, market.prices);
     return {
       line,
       ...(priced.missing.length === 0 && {

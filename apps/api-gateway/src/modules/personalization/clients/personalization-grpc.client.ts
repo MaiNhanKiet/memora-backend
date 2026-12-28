@@ -18,18 +18,7 @@ import {
 } from '@app/common';
 import {
   PERSONALIZATION_CONSENT_SERVICE_NAME,
-  PERSONALIZATION_POLICY_SERVICE_NAME,
   PERSONALIZATION_DESIGN_PLACEMENT_SERVICE_NAME,
-  PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME,
-  type DecideDesignReviewRequest,
-  type DesignReviewDetail,
-  type GetDesignReviewRequest,
-  type ScanDesignReviewArRequest,
-  type ArFrameMatch,
-  type ListDesignReviewsRequest,
-  type ListDesignReviewsResponse,
-  type StartDesignReviewRequest,
-  type PersonalizationDesignReviewServiceClient,
   type ApproveDesignRequest,
   type DesignTransitionResponse,
   type GetPlacementRequest,
@@ -40,15 +29,8 @@ import {
   type ValidatePlacementRequest,
   type ValidatePlacementResponse,
   PERSONALIZATION_FINGERPRINT_CAPTURE_SERVICE_NAME,
-  PERSONALIZATION_SOUNDWAVE_UPLOAD_SERVICE_NAME,
   PERSONALIZATION_SOURCE_SERVICE_NAME,
   type AcceptConsentRequest,
-  type CompleteSoundwaveUploadRequest,
-  type CompleteSoundwaveUploadResponse,
-  type InitiateSoundwaveUploadRequest,
-  type InitiateSoundwaveUploadResponse,
-  type ListSoundwaveStylesResponse,
-  type SoundwaveUploadServiceClient,
   type AcceptWavecodeStyleRequest,
   type AcceptFingerprintArtworkRequest,
   type CreateFingerprintCropRequest,
@@ -84,8 +66,6 @@ import {
   type ListConsentsResponse,
   type NextCaptureAttemptRequest,
   type PersonalizationConsentServiceClient,
-  type CurrentPolicies,
-  type PersonalizationPolicyServiceClient,
   type PersonalizationFingerprintCaptureServiceClient,
   type PersonalizationSourceServiceClient,
   type RejectCaptureAttemptRequest,
@@ -105,25 +85,17 @@ const DEVICE_ATTEMPT_RPC_TIMEOUT_MS = 15_000;
  * (Operations allows the worker 90 s). Stays under the 100 s Cloudflare edge limit.
  */
 const SAVE_PLACEMENT_RPC_TIMEOUT_MS = 95_000;
-/** AR scan test: the worker answers within 10 s (first read of the artwork included). */
-const AR_SCAN_RPC_TIMEOUT_MS = 15_000;
 
 export const OPERATIONS_PERSONALIZATION_GRPC_CLIENT =
   'OPERATIONS_PERSONALIZATION_GRPC_CLIENT';
 
 const FAILED_PRECONDITION_MESSAGE = 'Failed precondition';
-/** PERSO-010: the uploaded object failed verification. Sent as INVALID_ARGUMENT, answered 422. */
-const UPLOAD_INVALID_REASON = 'UPLOAD_INVALID';
 /** PERSO-038: the worker refused the crop. Sent as INVALID_ARGUMENT, answered 422. */
-/** PERSO-010: the object is not in storage yet; the upload stays PENDING. INVALID_ARGUMENT, answered 422. */
-const UPLOAD_FILE_MISSING_REASON = 'UPLOAD_FILE_MISSING';
 const UNPROCESSABLE_REASONS: readonly string[] = [
-  UPLOAD_INVALID_REASON,
-  UPLOAD_FILE_MISSING_REASON,
   'ERASE_AREA_TOO_LARGE',
   'FRAME_COVERAGE_TOO_LOW',
 ];
-/** PERSO-031: no style list from the worker and nothing cached. Answered 503 with this reason. */
+/** PERSO-036: no frame list from the worker and nothing cached. Answered 503 with this reason. */
 const WORKER_UNAVAILABLE_REASON = 'PROCESSING_WORKER_UNAVAILABLE';
 /** PERSO-016: the placement breaks the template constraints. INVALID_ARGUMENT, answered 422. */
 const PLACEMENT_INVALID_REASON = 'PLACEMENT_INVALID';
@@ -142,12 +114,9 @@ export class PersonalizationGrpcClient
   implements OnModuleInit
 {
   private consentService!: PersonalizationConsentServiceClient;
-  private policyService!: PersonalizationPolicyServiceClient;
   private captureService!: PersonalizationFingerprintCaptureServiceClient;
   private sourceService!: PersonalizationSourceServiceClient;
-  private soundwaveUploadService!: SoundwaveUploadServiceClient;
   private placementService!: PersonalizationDesignPlacementServiceClient;
-  private designReviewService!: PersonalizationDesignReviewServiceClient;
 
   constructor(
     @Inject(OPERATIONS_PERSONALIZATION_GRPC_CLIENT)
@@ -164,10 +133,6 @@ export class PersonalizationGrpcClient
       this.grpcClient.getService<PersonalizationConsentServiceClient>(
         PERSONALIZATION_CONSENT_SERVICE_NAME,
       );
-    this.policyService =
-      this.grpcClient.getService<PersonalizationPolicyServiceClient>(
-        PERSONALIZATION_POLICY_SERVICE_NAME,
-      );
     this.captureService =
       this.grpcClient.getService<PersonalizationFingerprintCaptureServiceClient>(
         PERSONALIZATION_FINGERPRINT_CAPTURE_SERVICE_NAME,
@@ -176,17 +141,9 @@ export class PersonalizationGrpcClient
       this.grpcClient.getService<PersonalizationSourceServiceClient>(
         PERSONALIZATION_SOURCE_SERVICE_NAME,
       );
-    this.soundwaveUploadService =
-      this.grpcClient.getService<SoundwaveUploadServiceClient>(
-        PERSONALIZATION_SOUNDWAVE_UPLOAD_SERVICE_NAME,
-      );
     this.placementService =
       this.grpcClient.getService<PersonalizationDesignPlacementServiceClient>(
         PERSONALIZATION_DESIGN_PLACEMENT_SERVICE_NAME,
-      );
-    this.designReviewService =
-      this.grpcClient.getService<PersonalizationDesignReviewServiceClient>(
-        PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME,
       );
   }
 
@@ -380,12 +337,6 @@ export class PersonalizationGrpcClient
     );
   }
 
-  getCurrentPolicies(): Promise<CurrentPolicies> {
-    return this.unary((metadata) =>
-      this.policyService.getCurrentPolicies({}, metadata),
-    );
-  }
-
   listFingerprintFrames(): Promise<ListFingerprintFramesResponse> {
     return this.unary((metadata) =>
       this.sourceService.listFingerprintFrames({}, metadata),
@@ -424,30 +375,6 @@ export class PersonalizationGrpcClient
     );
   }
 
-  initiateSoundwaveUpload(
-    request: InitiateSoundwaveUploadRequest,
-  ): Promise<InitiateSoundwaveUploadResponse> {
-    return this.unary((metadata) =>
-      this.soundwaveUploadService.initiateSoundwaveUpload(request, metadata),
-    );
-  }
-
-  completeSoundwaveUpload(
-    request: CompleteSoundwaveUploadRequest,
-  ): Promise<CompleteSoundwaveUploadResponse> {
-    return this.unary((metadata) =>
-      this.soundwaveUploadService.completeSoundwaveUpload(request, metadata),
-    );
-  }
-
-  listSoundwaveStyles(
-    request: Record<string, never>,
-  ): Promise<ListSoundwaveStylesResponse> {
-    return this.unary((metadata) =>
-      this.soundwaveUploadService.listSoundwaveStyles(request, metadata),
-    );
-  }
-
   getPlacement(request: GetPlacementRequest): Promise<PlacementView> {
     return this.unary((metadata) =>
       this.placementService.getPlacement(request, metadata),
@@ -482,56 +409,6 @@ export class PersonalizationGrpcClient
   ): Promise<DesignTransitionResponse> {
     return this.unary((metadata) =>
       this.placementService.submitDesignForReview(request, metadata),
-    );
-  }
-
-  listDesignReviews(
-    request: ListDesignReviewsRequest,
-  ): Promise<ListDesignReviewsResponse> {
-    return this.unary((metadata) =>
-      this.designReviewService.listDesignReviews(request, metadata),
-    );
-  }
-
-  getDesignReview(
-    request: GetDesignReviewRequest,
-  ): Promise<DesignReviewDetail> {
-    return this.unary((metadata) =>
-      this.designReviewService.getDesignReview(request, metadata),
-    );
-  }
-
-  checkDesignReviewAr(
-    request: GetDesignReviewRequest,
-  ): Promise<DesignReviewDetail> {
-    return this.unary((metadata) =>
-      this.designReviewService.checkDesignReviewAr(request, metadata),
-    );
-  }
-
-  scanDesignReviewAr(
-    request: ScanDesignReviewArRequest,
-  ): Promise<ArFrameMatch> {
-    return this.unary(
-      (metadata) =>
-        this.designReviewService.scanDesignReviewAr(request, metadata),
-      AR_SCAN_RPC_TIMEOUT_MS,
-    );
-  }
-
-  decideDesignReview(
-    request: DecideDesignReviewRequest,
-  ): Promise<DesignTransitionResponse> {
-    return this.unary((metadata) =>
-      this.designReviewService.decideDesignReview(request, metadata),
-    );
-  }
-
-  startDesignReview(
-    request: StartDesignReviewRequest,
-  ): Promise<DesignTransitionResponse> {
-    return this.unary((metadata) =>
-      this.designReviewService.startDesignReview(request, metadata),
     );
   }
 

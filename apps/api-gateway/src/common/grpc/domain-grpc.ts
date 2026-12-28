@@ -1,8 +1,14 @@
-import { HttpException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ClientsProviderAsyncOptions, Transport } from '@nestjs/microservices';
 import {
+  ERROR_CODES,
   INTERNAL_GRPC_AUTH_METADATA_KEY,
+  isRecord,
   mapGrpcErrorToHttpException,
 } from '@app/common';
 import { createOutgoingGrpcMetadata } from '@app/logger';
@@ -74,8 +80,16 @@ export abstract class DomainGrpcClient {
   protected constructor(
     configService: ConfigService,
     secretConfigKey: string,
-    options?: { readonly optional?: boolean },
+    options?: {
+      readonly optional?: boolean;
+      /**
+       * Codes of a 503 the screen must tell apart from "the service is down", also listed in
+       * `PUBLIC_SERVER_ERROR_MESSAGES`. The shared mapper drops the message of every other 5xx.
+       */
+      readonly outageReasons?: readonly string[];
+    },
   ) {
+    this.outageReasons = options?.outageReasons ?? [];
     this.internalSecret =
       options?.optional === true
         ? configService.get<string>(secretConfigKey)
@@ -83,10 +97,22 @@ export abstract class DomainGrpcClient {
   }
 
   private readonly internalSecret: string | undefined;
+  private readonly outageReasons: readonly string[];
 
   /** Override to adapt gRPC failures of one domain; default is the shared mapper. */
   protected mapError(error: unknown): HttpException {
-    return mapGrpcErrorToHttpException(error);
+    const reason = isRecord(error)
+      ? this.outageReasons.find((code) => code === error.details)
+      : undefined;
+    if (reason === undefined) return mapGrpcErrorToHttpException(error);
+    return new HttpException(
+      {
+        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+        code: ERROR_CODES.SERVICE_UNAVAILABLE,
+        message: reason,
+      },
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
   }
 
   protected async unary<T>(

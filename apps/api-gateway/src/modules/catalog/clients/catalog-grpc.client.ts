@@ -1,13 +1,6 @@
-import {
-  HttpException,
-  HttpStatus,
-  Inject,
-  Injectable,
-  OnModuleInit,
-} from '@nestjs/common';
+import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
-import { ERROR_CODES, isRecord } from '@app/common';
 import {
   CATALOG_ADMIN_SERVICE_NAME,
   CATALOG_BROWSE_SERVICE_NAME,
@@ -56,6 +49,7 @@ export class CatalogGrpcClient
   ) {
     super(configService, 'apiGateway.commerceInternalGrpcSecret', {
       optional: true,
+      outageReasons: [CATALOG_REASONS.ASSET_CHECK_UNAVAILABLE],
     });
   }
 
@@ -64,24 +58,6 @@ export class CatalogGrpcClient
       CATALOG_BROWSE_SERVICE_NAME,
     );
     this.adminService = this.grpcClient.getService(CATALOG_ADMIN_SERVICE_NAME);
-  }
-
-  /** The shared mapper drops the message of every 5xx; the screen must say why a save has to wait. */
-  protected override mapError(error: unknown): HttpException {
-    if (
-      isRecord(error) &&
-      error.details === CATALOG_REASONS.ASSET_CHECK_UNAVAILABLE
-    ) {
-      return new HttpException(
-        {
-          statusCode: HttpStatus.SERVICE_UNAVAILABLE,
-          code: ERROR_CODES.SERVICE_UNAVAILABLE,
-          message: CATALOG_REASONS.ASSET_CHECK_UNAVAILABLE,
-        },
-        HttpStatus.SERVICE_UNAVAILABLE,
-      );
-    }
-    return super.mapError(error);
   }
 
   /** What a customer may see: only what is on sale. */

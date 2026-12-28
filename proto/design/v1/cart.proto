@@ -4,18 +4,22 @@ package memora.design.v1;
 
 import "catalog/v1/catalog.proto";
 import "common/v1/actor.proto";
+import "design/v1/design.proto";
 import "pricing/v1/pricing.proto";
 
-// The cart of Preset rings (docs/plans/active/design-v3-cart.md). Custom rings join it with their quote.
+// The cart of Preset rings (docs/plans/active/design-v3-cart.md), engraved ones included. Custom
+// rings join it with their quote.
 // The cart of a customer or a verified guest is in design.ring_designs; the one of a guest session is
 // in Redis. No price is stored and no stock is held: both are read again for every answer.
 // Errors carry a stable code as the message: CART_REASONS in libs/contracts/src/design/cart.grpc.ts.
 
 service CartService {
   rpc GetCart (CartRequest) returns (Cart);
-  // A ring with the same blank and stones gets a higher quantity instead of a second line.
+  // A ring with the same blank and stones gets a higher quantity instead of a second line, unless one
+  // of the two is engraved. A saved design becomes a line of its own.
   rpc AddCartItem (CartItemAddRequest) returns (Cart);
   rpc UpdateCartItem (CartItemUpdateRequest) returns (Cart);
+  // A ring with a name or an engraving stays among the saved designs.
   rpc RemoveCartItem (CartItemRemoveRequest) returns (Cart);
   // The cart as if it only held the chosen items.
   rpc CheckCart (CartCheckRequest) returns (Cart);
@@ -46,6 +50,7 @@ message CartItemStone {
 
 message CartItem {
   string item_id = 1;
+  // Empty for a Custom ring that did not start from a blank of the catalog.
   string ring_variant_id = 2;
   string sku = 3;
   string template_id = 4;
@@ -65,6 +70,11 @@ message CartItem {
   repeated memora.catalog.v1.CatalogIssue issues = 15;
   string created_at = 16;
   string updated_at = 17;
+  // PRESET, CUSTOM.
+  string design_type = 18;
+  optional string design_name = 19;
+  repeated DesignEngraving engravings = 20;
+  bool memory_enabled = 21;
 }
 
 message Cart {
@@ -82,17 +92,21 @@ message CartRequest {
   memora.common.v1.VerifiedActor actor = 1;
 }
 
+// Exactly one of ring and design_id.
 message CartItemAddRequest {
   memora.common.v1.VerifiedActor actor = 1;
-  CartRing ring = 2;
-  int32 quantity = 3;
+  optional CartRing ring = 2;
+  // Absent: 1 for a ring, the quantity of the design for a design.
+  optional int32 quantity = 3;
+  // A saved Preset design of a signed-in customer.
+  optional string design_id = 4;
 }
 
 // At least one of ring and quantity.
 message CartItemUpdateRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string item_id = 2;
-  // Replaces the blank and all the stones.
+  // Replaces the blank and all the stones. Not for an engraved ring: edit its design.
   optional CartRing ring = 3;
   optional int32 quantity = 4;
 }

@@ -8,7 +8,7 @@ export function ApiListSoundwaveStylesDocs() {
     ApiOperation({
       summary: '[PERSO-031] List WAVECODE visual styles (public)',
       description:
-        'No authentication. The styles (CLASSIC, HAIRLINE, OSCILLOSCOPE) come from the processing worker and are cached by Operations for 10 minutes. Send the chosen code as wavecodeStyle in PERSO-010 complete; it defaults to defaultStyle.',
+        'No authentication. The styles (CLASSIC, HAIRLINE, OSCILLOSCOPE) come from the processing worker and are cached by Commerce for 10 minutes. Send the chosen code as `style` of a SOUNDWAVE engraving of a design; without one it is CLASSIC.',
     }),
     ApiSuccessResponse({
       type: SoundwaveStylesResponseDto,

@@ -11,7 +11,7 @@ export class SourceProcessingResponseDto {
   @ApiProperty({
     enum: ['PENDING', 'ACCEPTED', 'PROCESSING', 'READY', 'PROCESSING_FAILED'],
     description:
-      'PENDING: a SoundWave upload was initiated but its file is not complete yet (PERSO-009/010). It does not appear in PERSO-011 until completed.',
+      'PENDING: the file of a SoundWave is not complete yet. It does not appear in PERSO-011 until completed.',
   })
   status!: string;
 

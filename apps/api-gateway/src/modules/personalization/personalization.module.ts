@@ -9,19 +9,23 @@ import {
 import { ConsentController } from './consent/controllers/consent.controller';
 import { CaptureDeviceBridgeController } from './fingerprint-capture/controllers/capture-device-bridge.controller';
 import { FingerprintCaptureController } from './fingerprint-capture/controllers/fingerprint-capture.controller';
-import { DesignReviewsController } from './design-reviews/controllers/design-reviews.controller';
+import {
+  EngravingGrpcClient,
+  engravingGrpcClientOptions,
+} from './clients/engraving-grpc.client';
+import { EngravingSourcesController } from './engraving-sources/controllers/engraving-sources.controller';
 import { PlacementController } from './placement/controllers/placement.controller';
 import { PoliciesController } from './policies/controllers/policies.controller';
 import { SourceRecaptureController } from './sources/controllers/source-recapture.controller';
 import { FingerprintArtworkController } from './sources/controllers/fingerprint-artwork.controller';
 import { FingerprintFramesController } from './sources/controllers/fingerprint-frames.controller';
 import { SoundwaveStylesController } from './sources/controllers/soundwave-styles.controller';
-import { SoundwaveUploadController } from './sources/controllers/soundwave-upload.controller';
 import { SourcesController } from './sources/controllers/sources.controller';
 
 @Module({
   imports: [
     ClientsModule.registerAsync([
+      engravingGrpcClientOptions(),
       domainGrpcClientOptions({
         name: OPERATIONS_PERSONALIZATION_GRPC_CLIENT,
         urlConfigKey: 'apiGateway.commerceGrpcUrl',
@@ -36,16 +40,15 @@ import { SourcesController } from './sources/controllers/sources.controller';
     PoliciesController,
     FingerprintCaptureController,
     CaptureDeviceBridgeController,
+    EngravingSourcesController,
     SourcesController,
-    SoundwaveUploadController,
     SoundwaveStylesController,
     FingerprintFramesController,
     FingerprintArtworkController,
     PlacementController,
-    DesignReviewsController,
     SourceRecaptureController,
   ],
-  providers: [PersonalizationGrpcClient],
+  providers: [PersonalizationGrpcClient, EngravingGrpcClient],
   exports: [PersonalizationGrpcClient],
 })
 export class PersonalizationModule {}

@@ -36,4 +36,6 @@ export interface AssetStorage {
     end: number,
   ): Promise<StoredRange | undefined>;
   exists(key: string): Promise<boolean>;
+  /** An object that does not exist is not an error. */
+  delete(key: string): Promise<void>;
 }

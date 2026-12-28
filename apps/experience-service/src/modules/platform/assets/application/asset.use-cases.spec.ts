@@ -47,7 +47,12 @@ const STORED: Asset = {
 };
 
 function setup(available = true) {
-  const assets = { create: jest.fn(), find: jest.fn(), findMany: jest.fn() };
+  const assets = {
+    create: jest.fn(),
+    find: jest.fn(),
+    findMany: jest.fn().mockResolvedValue([]),
+    markDeleted: jest.fn(),
+  };
   const storage = {
     available,
     presignUpload: jest
@@ -58,6 +63,7 @@ function setup(available = true) {
       .mockResolvedValue({ url: 'https://s3/get', expiresAt: EXPIRES }),
     exists: jest.fn().mockResolvedValue(true),
     readRange: jest.fn(),
+    delete: jest.fn().mockResolvedValue(undefined),
   };
   return { assets, storage, useCases: new AssetUseCases(assets, storage) };
 }
@@ -215,6 +221,22 @@ describe('AssetUseCases', () => {
       ).resolves.toMatchObject({ items: [{ id: OTHER, stored: false }] });
     });
 
+    it('says who uploaded a file', async () => {
+      const { assets, useCases } = setup();
+      assets.findMany.mockResolvedValue([
+        STORED,
+        { ...STORED, id: OTHER, uploadedByUserId: undefined },
+      ]);
+      const { items = [] } = await useCases.resolve({
+        ids: [ID, OTHER],
+        verifyStored: false,
+      });
+      expect(items.map(({ uploadedByUserId }) => uploadedByUserId)).toEqual([
+        OWNER,
+        undefined,
+      ]);
+    });
+
     it('answers without links when storage is off, but cannot verify', async () => {
       const { assets, useCases } = setup(false);
       assets.findMany.mockResolvedValue([PUBLIC]);
@@ -227,6 +249,38 @@ describe('AssetUseCases', () => {
       expect(
         await sentError(useCases.resolve({ ids: [OTHER], verifyStored: true })),
       ).toEqual(NO_STORAGE);
+    });
+  });
+
+  describe('delete', () => {
+    it('deletes the objects, then the rows', async () => {
+      const { assets, storage, useCases } = setup();
+      assets.findMany.mockResolvedValue([STORED]);
+      await useCases.delete({ ids: [ID, ID.toUpperCase(), 'not-an-id'] });
+      expect(assets.findMany).toHaveBeenCalledWith([ID]);
+      expect(storage.delete).toHaveBeenCalledWith(STORED.storageKey);
+      expect(assets.markDeleted).toHaveBeenCalledWith([ID]);
+    });
+
+    it('does nothing for files that are gone', async () => {
+      const { assets, storage, useCases } = setup(false);
+      await expect(useCases.delete({ ids: [ID] })).resolves.toEqual({});
+      expect(storage.delete).not.toHaveBeenCalled();
+      expect(assets.markDeleted).not.toHaveBeenCalled();
+    });
+
+    it('keeps the rows when the storage fails or is off', async () => {
+      const failing = setup();
+      failing.assets.findMany.mockResolvedValue([STORED]);
+      failing.storage.delete.mockRejectedValue(new Error('timeout'));
+      const off = setup(false);
+      off.assets.findMany.mockResolvedValue([STORED]);
+      for (const { assets, useCases } of [failing, off]) {
+        expect(await sentError(useCases.delete({ ids: [ID] }))).toEqual(
+          NO_STORAGE,
+        );
+        expect(assets.markDeleted).not.toHaveBeenCalled();
+      }
     });
   });
 

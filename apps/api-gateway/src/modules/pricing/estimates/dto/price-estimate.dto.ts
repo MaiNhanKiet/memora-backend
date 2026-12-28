@@ -82,8 +82,12 @@ export class PriceEstimateLineDto {
   @ApiProperty({ example: 'Bạc 925', description: 'Vietnamese, ready to show' })
   label!: string;
 
-  @ApiProperty({ format: 'uuid' })
-  priceVersionId!: string;
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Absent: an amount that is not in the price list, only in the estimate of an AI blank',
+  })
+  priceVersionId?: string;
 
   @ApiProperty({ example: 4, description: 'Grams for MATERIAL, else a count' })
   quantity!: number;

@@ -4,6 +4,8 @@ import {
   PLATFORM_ASSET_SERVICE_NAME,
   type CreateAssetUploadRequest,
   type CreateAssetUploadResponse,
+  type DeleteAssetsRequest,
+  type DeleteAssetsResponse,
   type GetAssetUrlRequest,
   type GetAssetUrlResponse,
   type PlatformAssetServiceGrpcController,
@@ -39,6 +41,11 @@ export class AssetGrpcController implements PlatformAssetServiceGrpcController {
   @GrpcMethod(PLATFORM_ASSET_SERVICE_NAME, 'ResolveAssets')
   resolveAssets(request: ResolveAssetsRequest): Promise<ResolveAssetsResponse> {
     return this.assets.resolve(request);
+  }
+
+  @GrpcMethod(PLATFORM_ASSET_SERVICE_NAME, 'DeleteAssets')
+  deleteAssets(request: DeleteAssetsRequest): Promise<DeleteAssetsResponse> {
+    return this.assets.delete(request);
   }
 
   @GrpcMethod(PLATFORM_ASSET_SERVICE_NAME, 'ReadGlbStructure')

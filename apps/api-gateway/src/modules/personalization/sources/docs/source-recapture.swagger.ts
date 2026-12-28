@@ -37,7 +37,7 @@ export function ApiListOrderSourcesForReviewDocs() {
       summary:
         '[PERSO-042] Staff read of the personalization sources bound to an order',
       description:
-        'Requires Bearer auth and permission DESIGN_REVIEW. Read-only staff view of the personalization sources bound to the ring items of the order. Each item returns sourceId, sourceType, status, failureCode (null unless processing failed), acceptedAt (null until accepted), ringItemIds (the ring items bound to the source) and bindingMode (null while the source has no active binding). The body has the same shape as the customer route PERSO-011. It returns no images or files and changes nothing. This is not the Manager design review queue (PERSO-020, not built yet). Use it to find the sourceId needed by PERSO-041.',
+        'Requires Bearer auth and permission DESIGN_REVIEW. Read-only staff view of the personalization sources bound to the ring items of the order. Each item returns sourceId, sourceType, status, failureCode (null unless processing failed), acceptedAt (null until accepted), ringItemIds (the ring items bound to the source) and bindingMode (null while the source has no active binding). The body has the same shape as the customer route PERSO-011. It returns no images or files and changes nothing. Use it to find the sourceId needed by PERSO-041.',
     }),
     ApiBearerAuth(),
     ApiBadRequestResponse({ description: 'Validation failed' }),

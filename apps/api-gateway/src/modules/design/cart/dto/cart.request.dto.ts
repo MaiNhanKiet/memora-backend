@@ -40,26 +40,43 @@ export class CartStoneBodyDto {
   quantity!: number;
 }
 
-export class AddCartItemBodyDto {
-  @ApiProperty({ format: 'uuid' })
-  @IsUUID()
-  ringVariantId!: string;
+const isRing = ({ designId, ringVariantId, stones }: AddCartItemBodyDto) =>
+  designId === undefined || ringVariantId !== undefined || stones !== undefined;
 
-  @ApiProperty({
-    type: [CartStoneBodyDto],
-    description: 'Empty for a ring without stones',
+export class AddCartItemBodyDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'A ring from the shop. Needs `stones` too.',
   })
+  @ValidateIf(isRing)
+  @IsUUID()
+  ringVariantId?: string;
+
+  @ApiPropertyOptional({
+    type: [CartStoneBodyDto],
+    description: 'Empty for a ring without stones. Needs `ringVariantId` too.',
+  })
+  @ValidateIf(isRing)
   @IsArray()
   @ArrayMaxSize(CART_LIMITS.STONES)
   @ValidateNested({ each: true })
   @Type(() => CartStoneBodyDto)
-  stones!: CartStoneBodyDto[];
+  stones?: CartStoneBodyDto[];
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'A saved PRESET design of the signed-in customer, instead of `ringVariantId` with `stones`',
+  })
+  @ValidateIf(({ designId }: AddCartItemBodyDto) => designId !== undefined)
+  @IsUUID()
+  designId?: string;
 
   @ApiPropertyOptional({
     example: 1,
-    default: 1,
     minimum: 1,
     maximum: CART_LIMITS.QUANTITY,
+    description: 'Default: 1 for a ring, the quantity of the design for one',
   })
   @IsOptional()
   @IsInt()
