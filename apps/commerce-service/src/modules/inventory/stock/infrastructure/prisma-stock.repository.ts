@@ -7,12 +7,14 @@ import {
   lockStock,
   serveWaitingRings,
 } from '../../../shared/stock-levels/hold-stock';
+import { PART_NAMES, partName } from '../../../shared/stock-levels/part-name';
 import {
   LotCodeExistsError,
   StockBelowReservedError,
   StockLotNotFoundError,
   StockTargetNotFoundError,
   type Paged,
+  type StockChange,
   type StockRepository,
   type StockTarget,
   type StoredStockLot,
@@ -24,18 +26,6 @@ type Input<K extends keyof StockRepository> = Parameters<StockRepository[K]>[0];
 
 /** In each round one of the receipts that collide gets its number. */
 const LOT_CODE_ATTEMPTS = 10;
-
-const LOT_INCLUDE = {
-  ring_variants: {
-    select: {
-      sku: true,
-      ring_templates: { select: { name: true } },
-      materials: { select: { name: true } },
-      ring_sizes: { select: { code: true } },
-    },
-  },
-  gemstones: { select: { sku: true, name: true } },
-} satisfies Prisma.stock_lotsInclude;
 
 const MOVEMENT_INCLUDE = {
   users: { select: { id: true, full_name: true } },
@@ -73,7 +63,7 @@ export class PrismaStockRepository implements StockRepository {
     const [rows, total] = await Promise.all([
       this.prisma.stock_lots.findMany({
         where,
-        include: LOT_INCLUDE,
+        include: PART_NAMES,
         orderBy: [{ received_at: 'desc' }, { id: 'desc' }],
         skip: query.skip,
         take: query.take,
@@ -83,7 +73,7 @@ export class PrismaStockRepository implements StockRepository {
     return { items: rows.map(toStoredLot), total };
   }
 
-  async receive(input: Input<'receive'>): Promise<StoredStockLot> {
+  async receive(input: Input<'receive'>): Promise<StockChange> {
     const sku = await this.skuOf(input.target);
     if (input.lotCode !== undefined) {
       return this.createLot(input, input.lotCode);
@@ -111,10 +101,12 @@ export class PrismaStockRepository implements StockRepository {
     }
   }
 
-  setStatus(input: Input<'setStatus'>): Promise<StoredStockLot> {
+  setStatus(input: Input<'setStatus'>): Promise<StockChange> {
     return this.prisma.$transaction(async (tx) => {
       const lot = await lockLot(tx, input.lotId);
-      if (lot.status === input.status) return toStoredLot(lot);
+      if (lot.status === input.status) {
+        return { lot: toStoredLot(lot), shortOrders: [] };
+      }
       const now = new Date();
       await tx.stock_lots.update({
         where: { id: lot.id },
@@ -133,14 +125,11 @@ export class PrismaStockRepository implements StockRepository {
           ...(input.reason !== undefined && { reason: input.reason }),
         },
       });
-      if (input.status === 'ACTIVE') {
-        await serveWaitingRings(tx, skuIdOf(lot), now);
-      }
-      return toStoredLot(await readLot(tx, lot.id));
+      return servedBy(tx, lot.id, now);
     });
   }
 
-  adjust(input: Input<'adjust'>): Promise<StoredStockLot> {
+  adjust(input: Input<'adjust'>): Promise<StockChange> {
     return this.prisma.$transaction(async (tx) => {
       const lot = await lockLot(tx, input.lotId);
       const quantity = lot.quantity_on_hand + input.quantityChange;
@@ -160,10 +149,7 @@ export class PrismaStockRepository implements StockRepository {
           created_at: now,
         },
       });
-      if (input.quantityChange > 0) {
-        await serveWaitingRings(tx, skuIdOf(lot), now);
-      }
-      return toStoredLot(await readLot(tx, lot.id));
+      return servedBy(tx, lot.id, now);
     });
   }
 
@@ -206,7 +192,7 @@ export class PrismaStockRepository implements StockRepository {
   private async createLot(
     input: Input<'receive'>,
     lotCode: string,
-  ): Promise<StoredStockLot> {
+  ): Promise<StockChange> {
     const { target } = input;
     const now = new Date();
     try {
@@ -233,8 +219,7 @@ export class PrismaStockRepository implements StockRepository {
             created_at: now,
           },
         });
-        await serveWaitingRings(tx, target.id, now);
-        return toStoredLot(await readLot(tx, lot.id));
+        return servedBy(tx, lot.id, now);
       });
     } catch (error: unknown) {
       // `lot_code` is the only unique column a receipt can hit.
@@ -249,7 +234,7 @@ export class PrismaStockRepository implements StockRepository {
   }
 }
 
-type LotRow = Prisma.stock_lotsGetPayload<{ include: typeof LOT_INCLUDE }>;
+type LotRow = Prisma.stock_lotsGetPayload<{ include: typeof PART_NAMES }>;
 
 /** Read after the lock, so the caller decides on what the transaction before it left. */
 async function lockLot(
@@ -266,30 +251,31 @@ async function readLot(
 ): Promise<LotRow> {
   const lot = await tx.stock_lots.findUnique({
     where: { id: lotId },
-    include: LOT_INCLUDE,
+    include: PART_NAMES,
   });
   if (lot === null) throw new StockLotNotFoundError();
   return lot;
 }
 
-/** CHECK stock_lots_target_ck: exactly one of them is set. */
-function skuIdOf(lot: LotRow): string {
-  return lot.ring_variant_id ?? lot.gemstone_id ?? '';
+/** The last step of every change: the rings that wait get what they can, and the lot as it is then. */
+async function servedBy(
+  tx: Prisma.TransactionClient,
+  lotId: string,
+  now: Date,
+): Promise<StockChange> {
+  const shortOrders = await serveWaitingRings(tx, now);
+  return { lot: toStoredLot(await readLot(tx, lotId)), shortOrders };
 }
 
 // CHECK stock_lots_target_ck: exactly one of ring_variant_id and gemstone_id is set.
 function toStoredLot(row: LotRow): StoredStockLot {
-  const blank = row.ring_variants;
   return {
     id: row.id,
     lotCode: row.lot_code,
-    target: blank
+    target: row.ring_variants
       ? { kind: 'BLANK', id: row.ring_variant_id as string }
       : { kind: 'GEMSTONE', id: row.gemstone_id as string },
-    sku: blank?.sku ?? row.gemstones?.sku ?? '',
-    name: blank
-      ? `${blank.ring_templates.name}, ${blank.materials.name}, size ${blank.ring_sizes.code}`
-      : (row.gemstones?.name ?? ''),
+    ...partName(row),
     quantityOnHand: row.quantity_on_hand,
     quantityReserved: row.quantity_reserved,
     unitCostVnd: row.unit_cost_vnd,

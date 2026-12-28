@@ -36,3 +36,4 @@ export * from './design/cart.grpc';
 export * from './design/design.grpc';
 export * from './design/quote.grpc';
 export * from './ordering/ordering.grpc';
+export * from './ordering/shortage.grpc';

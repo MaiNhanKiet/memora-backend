@@ -561,6 +561,24 @@ model memory_templates {
   @@schema("memory")
 }
 
+model material_shortages {
+  id                     String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ring_item_component_id String               @unique(map: "material_shortages_open_uq", where: raw("(closed_at IS NULL)")) @db.Uuid
+  missing_quantity       Int
+  expected_at            DateTime?            @db.Date
+  unavailable            Boolean              @default(false)
+  manager_note           String?
+  customer_choice        String?
+  chosen_at              DateTime?            @db.Timestamptz(6)
+  closed_at              DateTime?            @db.Timestamptz(6)
+  created_at             DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime             @default(now()) @db.Timestamptz(6)
+  ring_item_components   ring_item_components @relation(fields: [ring_item_component_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([ring_item_component_id], map: "material_shortages_component_idx")
+  @@schema("ordering")
+}
+
 model orders {
   id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   order_code         String             @unique
@@ -627,6 +645,7 @@ model ring_item_components {
   quantity            Int
   custom_blank_orders custom_blank_orders?
   stock_allocations   stock_allocations[]
+  material_shortages  material_shortages?
   gemstones           gemstones?           @relation(fields: [gemstone_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   ring_items          ring_items           @relation(fields: [ring_item_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   ring_variants       ring_variants?       @relation(fields: [ring_variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)

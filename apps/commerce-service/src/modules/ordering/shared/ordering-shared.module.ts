@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { RedisModule } from '../../../persistence/redis/redis.module';
 import { ExperienceGrpcModule } from '../../shared/experience-grpc/experience-grpc.module';
+import { ShortageNotices } from '../../shared/stock-levels/shortage-notices';
 import { DeliveryFees } from './application/delivery-fees';
 import { DEPOSIT_LINK_STORE } from './application/deposit-link.store';
 import { DepositLinks } from './application/deposit-links';
@@ -20,6 +21,7 @@ import { RedisDepositLinks } from './infrastructure/redis-deposit-links';
     DeliveryFees,
     DepositLinks,
     OrderViews,
+    ShortageNotices,
     { provide: ORDER_READER, useClass: PrismaOrderReader },
     { provide: PAYMENT_LINKS, useClass: PayosPaymentLinks },
     { provide: DEPOSIT_LINK_STORE, useClass: RedisDepositLinks },
@@ -31,6 +33,7 @@ import { RedisDepositLinks } from './infrastructure/redis-deposit-links';
     DeliveryFees,
     DepositLinks,
     OrderViews,
+    ShortageNotices,
     PAYMENT_LINKS,
   ],
 })

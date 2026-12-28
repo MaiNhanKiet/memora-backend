@@ -16,11 +16,12 @@ import {
   OrdersGrpcClient,
   ordersGrpcClientOptions,
 } from './clients/orders-grpc.client';
-import { AdminOrdersController } from './order-management/controllers/admin-orders.controller';
 import {
-  AdminOrderCancellationsController,
-  OrderCancellationsController,
-} from './order-management/controllers/order-cancellations.controller';
+  ShortagesGrpcClient,
+  shortagesGrpcClientOptions,
+} from './clients/shortages-grpc.client';
+import { AdminOrdersController } from './order-management/controllers/admin-orders.controller';
+import { OrderCancellationsController } from './order-management/controllers/order-cancellations.controller';
 import { AdminPaymentsController } from './payments/controllers/admin-payments.controller';
 import { OrderPaymentsSseController } from './payments/controllers/order-payments-sse.controller';
 import { OrderPaymentsController } from './payments/controllers/order-payments.controller';
@@ -29,12 +30,15 @@ import { FoundDepositsService } from './payments/services/found-deposits.service
 import { PaymentEventsService } from './payments/services/payment-events.service';
 import { ReceiptsInvoicesController } from './receipts-invoices/controllers/receipts-invoices.controller';
 import { OrderBuyers } from './shared/order-buyers';
+import { AdminShortagesController } from './shortages/controllers/admin-shortages.controller';
+import { OrderShortagesController } from './shortages/controllers/order-shortages.controller';
 
 @Module({
   imports: [
     IamClientsModule,
     ClientsModule.registerAsync([
       ordersGrpcClientOptions(),
+      shortagesGrpcClientOptions(),
       domainGrpcClientOptions({
         name: COMMERCE_ORDERING_GRPC_CLIENT,
         urlConfigKey: 'apiGateway.commerceGrpcUrl',
@@ -47,8 +51,9 @@ import { OrderBuyers } from './shared/order-buyers';
   controllers: [
     CheckoutOrdersController,
     AdminOrdersController,
+    OrderShortagesController,
+    AdminShortagesController,
     OrderCancellationsController,
-    AdminOrderCancellationsController,
     // Before the payments: `payments/:paymentId` would take `payments/stream`.
     OrderPaymentsSseController,
     OrderPaymentsController,
@@ -61,6 +66,7 @@ import { OrderBuyers } from './shared/order-buyers';
   providers: [
     OrderingGrpcClient,
     OrdersGrpcClient,
+    ShortagesGrpcClient,
     OrderBuyers,
     PaymentEventsService,
     FoundDepositsService,

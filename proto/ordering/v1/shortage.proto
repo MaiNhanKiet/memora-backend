@@ -1,0 +1,135 @@
+syntax = "proto3";
+
+package memora.ordering.v1;
+
+import "catalog/v1/catalog.proto";
+import "common/v1/actor.proto";
+import "common/v1/pagination.proto";
+import "ordering/v1/ordering.proto";
+
+// Parts that are missing for a paid order, and cancelling an order after the deposit
+// (docs/plans/active/ordering-v3.md, part 5b).
+// The Gateway checks the permission of the staff methods.
+// Errors carry a stable code as the message: SHORTAGE_REASONS and ORDER_REASONS in
+// libs/contracts/src/ordering.
+
+// A buyer is a customer or a guest with a verified phone; an order of somebody else is not found.
+service OrderShortageService {
+  // Stones that can take the place of the missing one. Empty for a blank.
+  rpc ListSubstitutes (ShortageRequest) returns (SubstituteListResponse);
+  // WAIT, SUBSTITUTE or CANCEL. Gives the order as it is then.
+  rpc ChooseForShortage (ShortageChoiceRequest) returns (OrderDetail);
+}
+
+service ShortageStaffService {
+  // Per blank or gemstone, the earliest deposit first.
+  rpc ListShortages (ShortageListRequest) returns (ShortageListResponse);
+  // When the part comes, or that it cannot be bought. The same answer again changes nothing.
+  rpc AnswerShortage (ShortageAnswerRequest) returns (MissingRingPart);
+}
+
+service OrderCancellationService {
+  // Before the deposit without a refund, after it with one that a Manager sends.
+  rpc CancelOrderByStaff (OrderStaffCancelRequest) returns (OrderDetail);
+}
+
+message ShortageRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string shortage_id = 3;
+}
+
+message ShortageChoiceRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string shortage_id = 3;
+  // WAIT, SUBSTITUTE, CANCEL.
+  string choice = 4;
+  // The next two exactly with SUBSTITUTE.
+  optional string gemstone_id = 5;
+  // Price of the ring with this stone, as the customer saw it. Only compared.
+  optional int64 expected_price_vnd = 6;
+}
+
+message SubstituteStone {
+  string gemstone_id = 1;
+  string sku = 2;
+  string name = 3;
+  string gemstone_type = 4;
+  string origin = 5;
+  string shape = 6;
+  double length_mm = 7;
+  double width_mm = 8;
+  string color = 9;
+  optional memora.catalog.v1.CatalogAssetLink model = 10;
+  // 0 or less: a dearer stone costs the customer nothing.
+  int64 price_difference_vnd = 11;
+  // Of the ring with this stone.
+  int64 ring_price_vnd = 12;
+}
+
+message SubstituteListResponse {
+  repeated SubstituteStone items = 1;
+}
+
+message ShortageListRequest {
+  memora.common.v1.PaginationRequest pagination = 1;
+  // BLANK, GEMSTONE.
+  optional string kind = 2;
+}
+
+// One part of one ring that cannot be made yet.
+message MissingRingPart {
+  string shortage_id = 1;
+  string order_id = 2;
+  string order_code = 3;
+  string ring_item_id = 4;
+  int32 item_no = 5;
+  // Of a gemstone.
+  optional string position_code = 6;
+  int32 missing_quantity = 7;
+  string deposit_paid_at = 8;
+  // YYYY-MM-DD
+  optional string expected_at = 9;
+  bool unavailable = 10;
+  optional string manager_note = 11;
+  optional string customer_choice = 12;
+  optional string chosen_at = 13;
+  string created_at = 14;
+}
+
+message MissingPart {
+  string kind = 1;
+  // Exactly one of the two.
+  optional string ring_variant_id = 2;
+  optional string gemstone_id = 3;
+  string sku = 4;
+  string name = 5;
+  int32 total_missing = 6;
+  repeated MissingRingPart shortages = 7;
+}
+
+message ShortageListResponse {
+  repeated MissingPart data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message ShortageAnswerRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string shortage_id = 2;
+  // YYYY-MM-DD, today or later. Either this or `unavailable`.
+  optional string expected_at = 3;
+  bool unavailable = 4;
+  // The customer reads it.
+  optional string note = 5;
+}
+
+message OrderStaffCancelRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  // The customer reads it.
+  string reason = 3;
+  int64 refund_amount_vnd = 4;
+  // Required when it is less than everything that can go back.
+  bool customer_agreed = 5;
+}

@@ -4,9 +4,15 @@ import type {
   OrderEngraving,
   OrderPayment,
   OrderRing,
+  OrderShortage,
 } from '@app/contracts';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { orderAmounts } from '../domain/order-amounts';
+import {
+  choicesFor,
+  isAnswered,
+  type StoredShortage,
+} from '../domain/shortage';
 import {
   depositOfOrder,
   heldOf,
@@ -56,6 +62,9 @@ export function toOrderDetail(
     completedAt: order.completedAt?.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
     customer: viewer.isStaff ? { ...customer } : undefined,
+    shortages: order.shortages.map((shortage) =>
+      toOrderShortage(shortage, viewer.isStaff),
+    ),
   };
 }
 
@@ -127,6 +136,27 @@ export function toOrderPayment(
   };
 }
 
+function toOrderShortage(
+  shortage: StoredShortage,
+  isStaff: boolean,
+): OrderShortage {
+  return {
+    shortageId: shortage.id,
+    ringItemId: shortage.ringItemId,
+    itemNo: shortage.itemNo,
+    kind: shortage.kind,
+    name: shortage.name,
+    positionCode: shortage.positionCode,
+    expectedAt: shortage.expectedAt,
+    unavailable: shortage.isUnavailable,
+    managerNote: shortage.note,
+    customerChoice: shortage.choice,
+    choices: choicesFor(shortage),
+    createdAt: shortage.createdAt.toISOString(),
+    missingQuantity: isStaff ? shortage.missingQuantity : undefined,
+  };
+}
+
 function toEngraving(
   engraving: StoredEngraving,
   links: AssetLinks,
@@ -154,8 +184,13 @@ function customerActions(order: StoredOrder, now: Date): CustomerAction[] {
     const { expiresAt } = depositOfOrder(order) ?? {};
     return expiresAt && expiresAt > now ? ['PAY_DEPOSIT'] : [];
   }
-  const isWaiting =
-    order.status === 'PROCESSING' &&
-    order.rings.some(({ engravings }) => engravings.some(needsStoreVisit));
-  return isWaiting ? ['GIVE_FINGERPRINT'] : [];
+  if (order.status !== 'PROCESSING') return [];
+  const actions: CustomerAction[] = [];
+  if (order.rings.some(({ engravings }) => engravings.some(needsStoreVisit))) {
+    actions.push('GIVE_FINGERPRINT');
+  }
+  if (order.shortages.some((item) => isAnswered(item) && !item.choice)) {
+    actions.push('DECIDE_SHORTAGE');
+  }
+  return actions;
 }

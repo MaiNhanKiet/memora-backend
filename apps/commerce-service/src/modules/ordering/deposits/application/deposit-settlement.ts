@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ORDER_REASONS } from '@app/contracts';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { outage } from '../../../shared/outage';
+import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
 import {
   PAYMENT_LINKS,
   type PaymentLinks,
@@ -30,12 +31,14 @@ export class DepositSettlement {
     @Inject(PAYMENT_LINKS) private readonly links: PaymentLinks,
     private readonly files: AssetFiles,
     private readonly notices: DepositNotices,
+    private readonly shortages: ShortageNotices,
   ) {}
 
   async receive(money: ReceivedMoney, now: Date): Promise<Receipt> {
     const receipt = await this.deposits.receive(money, now);
     if (receipt.kind === 'APPLIED') {
       this.notices.paid(receipt.order, money.amountVnd, receipt.remainingVnd);
+      this.shortages.opened(receipt.shortOrders);
     } else if (receipt.kind === 'LATE' || receipt.kind === 'OTHER_AMOUNT') {
       this.notices.refundNeeded(
         receipt.order,

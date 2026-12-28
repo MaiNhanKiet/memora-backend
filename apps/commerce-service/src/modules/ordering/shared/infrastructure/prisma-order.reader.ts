@@ -11,6 +11,7 @@ import type {
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { readStoredLines } from '../../../shared/ring-designs/price-lines-json';
+import { PART_NAMES, partName } from '../../../shared/stock-levels/part-name';
 import type { OrderReader } from '../application/order-reader.port';
 import type {
   StoredComponent,
@@ -19,6 +20,7 @@ import type {
   StoredPayment,
   StoredRing,
 } from '../domain/stored-order';
+import { SHORTAGE_PARTS, toStoredShortage } from './shortage-row';
 import { readAddress, readSnapshot } from './stored-order-json';
 
 const RING_PARTS = {
@@ -31,15 +33,7 @@ const RING_PARTS = {
 } satisfies Prisma.ring_itemsInclude;
 
 const COMPONENT_PARTS = {
-  ring_variants: {
-    select: {
-      sku: true,
-      ring_templates: { select: { name: true } },
-      materials: { select: { name: true } },
-      ring_sizes: { select: { code: true } },
-    },
-  },
-  gemstones: { select: { sku: true, name: true } },
+  ...PART_NAMES,
   stock_allocations: {
     where: { status: { in: ['RESERVED', 'ISSUED'] } },
     include: { stock_lots: { select: { lot_code: true } } },
@@ -54,8 +48,8 @@ type ComponentRow = Prisma.ring_item_componentsGetPayload<{
 }>;
 
 /**
- * Payments and components have a partial unique index on their order or ring, which Prisma takes for
- * "at most one". They are read by themselves, never through the order.
+ * Payments, components and shortages have a partial unique index on what they belong to, which Prisma
+ * takes for "at most one". They are read by themselves, never through the order.
  */
 @Injectable()
 export class PrismaOrderReader implements OrderReader {
@@ -80,7 +74,7 @@ export class PrismaOrderReader implements OrderReader {
       },
     });
     if (!row) return undefined;
-    const [components, payments] = await Promise.all([
+    const [components, payments, shortages] = await Promise.all([
       this.prisma.ring_item_components.findMany({
         where: { ring_items: { order_id: orderId } },
         include: COMPONENT_PARTS,
@@ -91,6 +85,20 @@ export class PrismaOrderReader implements OrderReader {
         where: { order_id: orderId },
         include: { payments: { select: { payment_type: true } } },
         orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+      }),
+      this.prisma.material_shortages.findMany({
+        where: {
+          closed_at: null,
+          ring_item_components: { ring_items: { order_id: orderId } },
+        },
+        include: SHORTAGE_PARTS,
+        // Those of one moment as the rings show them.
+        orderBy: [
+          { created_at: 'asc' },
+          { ring_item_components: { ring_items: { item_no: 'asc' } } },
+          { ring_item_components: { component_type: 'desc' } },
+          { ring_item_components: { position_code: 'asc' } },
+        ],
       }),
     ]);
     const { users } = row;
@@ -120,6 +128,7 @@ export class PrismaOrderReader implements OrderReader {
         refundOf: payment.payments?.payment_type as
           OrderPaymentType | undefined,
       })),
+      shortages: shortages.map(toStoredShortage),
     };
   }
 
@@ -175,18 +184,11 @@ function toRing(row: RingRow, components: readonly ComponentRow[]): StoredRing {
 }
 
 function toComponent(row: ComponentRow): StoredComponent {
-  const { ring_variants: blank, gemstones: gemstone } = row;
   const id = row.ring_variant_id ?? row.gemstone_id;
-  const name = blank
-    ? `${blank.ring_templates.name}, ${blank.materials.name}, size ${blank.ring_sizes.code}`
-    : (gemstone?.name ?? '');
   return {
     id: row.id,
     componentType: row.component_type as StoredComponent['componentType'],
-    item:
-      id === null
-        ? undefined
-        : { id, sku: blank?.sku ?? gemstone?.sku ?? '', name },
+    item: id === null ? undefined : { id, ...partName(row) },
     positionCode: row.position_code ?? undefined,
     quantity: row.quantity,
     allocations: row.stock_allocations.map((item) => ({

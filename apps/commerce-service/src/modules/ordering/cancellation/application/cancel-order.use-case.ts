@@ -1,0 +1,111 @@
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { parseVerifiedActor, requireUserActor } from '@app/common';
+import {
+  ORDER_LIMITS,
+  ORDER_REASONS,
+  type OrderDetail,
+  type OrderStaffCancelRequest,
+} from '@app/contracts';
+import { vnd } from '../../../shared/experience-grpc/notice-text';
+import { Notices } from '../../../shared/experience-grpc/notices';
+import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
+import { DepositSettlement } from '../../deposits/application/deposit-settlement';
+import { refusal } from '../../shared/application/order-errors';
+import { OrderViews } from '../../shared/application/order-views';
+import {
+  depositOfOrder,
+  type StoredOrder,
+} from '../../shared/domain/stored-order';
+import {
+  PAID_ORDERS,
+  type PaidOrders,
+  type StaffCancel,
+} from './paid-orders.port';
+
+/** The shop cancels an order. The Gateway has checked `order.manage`. */
+@Injectable()
+export class CancelOrderUseCase {
+  constructor(
+    private readonly orders: OrderViews,
+    private readonly settlement: DepositSettlement,
+    @Inject(PAID_ORDERS) private readonly paidOrders: PaidOrders,
+    private readonly notices: Notices,
+    private readonly shortageNotices: ShortageNotices,
+  ) {}
+
+  async run(request: OrderStaffCancelRequest): Promise<OrderDetail> {
+    const { userId } = requireUserActor(parseVerifiedActor(request.actor));
+    const { reason, refundVnd } = readCancel(request);
+    const order = await this.orders.require(request.orderId);
+    const cancel: StaffCancel = {
+      orderId: order.id,
+      reason,
+      refundVnd,
+      customerAgreed: request.customerAgreed ?? false,
+      actorUserId: userId,
+      now: new Date(),
+    };
+    if (order.status === 'PENDING_DEPOSIT') {
+      await this.cancelUnpaid(order, cancel);
+    } else {
+      await this.cancelPaid(order, cancel);
+    }
+    return this.orders.detail(await this.orders.require(order.id), true);
+  }
+
+  /** As the customer does it: first the link of PayOS, so nobody pays an order that is over. */
+  private async cancelUnpaid(
+    order: StoredOrder,
+    { reason, refundVnd, actorUserId, now }: StaffCancel,
+  ): Promise<void> {
+    if (refundVnd > 0n) throw refusal(ORDER_REASONS.REFUND_TOO_MUCH);
+    const requestCode = depositOfOrder(order)?.requestCode;
+    if (!requestCode) throw refusal(ORDER_REASONS.CANCEL_NOT_POSSIBLE);
+    await this.settlement.close(
+      { orderId: order.id, requestCode, reason, actorUserId },
+      now,
+    );
+    const { status } = await this.orders.require(order.id);
+    // It was paid this very moment: the Manager decides again, now with a refund.
+    if (status !== 'CANCELLED') throw refusal(ORDER_REASONS.ALREADY_PAID);
+    if (order.customer.accountType === 'REGISTERED') this.tell(order);
+  }
+
+  private async cancelPaid(
+    order: StoredOrder,
+    cancel: StaffCancel,
+  ): Promise<void> {
+    const cancelled = await this.paidOrders.cancel(cancel);
+    if ('refused' in cancelled) throw refusal(cancelled.refused);
+    this.tell(order, cancelled.paidVnd);
+    this.shortageNotices.opened(cancelled.shortOrders);
+  }
+
+  /** With an email when the customer had paid. */
+  private tell({ id, orderCode, customer }: StoredOrder, paidVnd?: bigint) {
+    void this.notices.send({
+      eventKey: `order:${id}:cancelled`,
+      notificationType: 'ORDER_CANCELLED',
+      userId: customer.userId,
+      variables: {
+        orderCode,
+        actionPath: `/orders/${id}`,
+        ...(paidVnd !== undefined && { paidAmount: vnd(paidVnd) }),
+      },
+    });
+  }
+}
+
+/** The Gateway has already told the Manager which field is wrong. */
+function readCancel(request: OrderStaffCancelRequest) {
+  const reason = request.reason?.trim() ?? '';
+  // 0 is not on the wire.
+  const { refundAmountVnd = '0' } = request;
+  if (reason === '' || reason.length > ORDER_LIMITS.REASON_LENGTH) {
+    throw new BadRequestException('The reason is empty or too long');
+  }
+  if (!/^\d{1,15}$/.test(refundAmountVnd)) {
+    throw new BadRequestException('The refund is not an amount');
+  }
+  return { reason, refundVnd: BigInt(refundAmountVnd) };
+}

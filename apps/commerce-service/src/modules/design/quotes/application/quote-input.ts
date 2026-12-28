@@ -22,7 +22,7 @@ import {
   type JsonIssue,
 } from '../../../shared/ring-configuration';
 import type { WorkshopCost } from '../domain/quote-request';
-import { vietnamDate } from '../../shared/domain/vietnam-day';
+import { isDay, vietnamDate } from '../../../shared/vietnam-day';
 
 /** Lines and tabs are fine in a note, other control characters are not. */
 const WRITTEN = /^(?=[^]*\S)(?:[^\p{Cc}]|[\r\n\t])*$/u;
@@ -130,7 +130,7 @@ export function readDraft(
   const days = request.validDays ?? undefined;
   const issues: JsonIssue[] = [];
   amount(laborVnd, 'laborVnd', issues);
-  if (!isDate(expectedCompletionDate)) {
+  if (!isDay(expectedCompletionDate)) {
     issues.push(
       invalid('expectedCompletionDate', 'phải là ngày dạng YYYY-MM-DD'),
     );
@@ -208,15 +208,6 @@ function withoutEmpty<T extends object>(
       ([, item]) => (item ?? undefined) !== undefined,
     ),
   ) as T;
-}
-
-function isDate(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-  const date = new Date(`${value}T00:00:00Z`);
-  // 2026-02-30 would silently become another day.
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
 function missing(field: string): JsonIssue {
