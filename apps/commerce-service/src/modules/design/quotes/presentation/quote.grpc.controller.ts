@@ -3,6 +3,7 @@ import { GrpcMethod } from '@nestjs/microservices';
 import {
   QUOTE_SERVICE_NAME,
   type DesignRequest,
+  type EngravingWave,
   type PaginatedGrpcResult,
   type QuoteAnswerRequest,
   type QuoteAssessRequest,
@@ -16,11 +17,13 @@ import {
   type QuoteStaffListRequest,
   type QuoteVersion,
   type QuoteVersionListResponse,
+  type QuoteWaveRequest,
 } from '@app/contracts';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
 import { CustomerQuotesUseCases } from '../application/customer-quotes.use-cases';
 import { QuotePricingUseCases } from '../application/quote-pricing.use-cases';
 import { QuoteReviewUseCases } from '../application/quote-review.use-cases';
+import { QuoteWaveUseCase } from '../application/quote-wave.use-case';
 
 @Controller()
 @UseGuards(CommerceInternalGrpcAuthGuard)
@@ -29,6 +32,7 @@ export class QuoteGrpcController {
     private readonly customer: CustomerQuotesUseCases,
     private readonly review: QuoteReviewUseCases,
     private readonly pricing: QuotePricingUseCases,
+    private readonly waves: QuoteWaveUseCase,
   ) {}
 
   @GrpcMethod(QUOTE_SERVICE_NAME, 'RequestQuote')
@@ -73,6 +77,11 @@ export class QuoteGrpcController {
   @GrpcMethod(QUOTE_SERVICE_NAME, 'AssessQuoteRequest')
   assessQuoteRequest(request: QuoteAssessRequest): Promise<QuoteReview> {
     return this.review.assess(request);
+  }
+
+  @GrpcMethod(QUOTE_SERVICE_NAME, 'DrawQuoteWave')
+  drawQuoteWave(request: QuoteWaveRequest): Promise<EngravingWave> {
+    return this.waves.draw(request);
   }
 
   @GrpcMethod(QUOTE_SERVICE_NAME, 'ListQuotePricings')

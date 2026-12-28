@@ -10,10 +10,16 @@ export interface UploadedFile {
 }
 
 /**
- * The files Experience keeps. Both calls answer 503 `ASSET_STORAGE_UNAVAILABLE` when they cannot be
- * sure. Never call them inside a transaction.
+ * The files Experience keeps. Every call but `discard` answers 503 `ASSET_STORAGE_UNAVAILABLE` when
+ * it cannot be sure. Never call them inside a transaction.
  */
 export interface SourceFiles {
   find(assetId: string): Promise<UploadedFile | undefined>;
+  /** Of the account that uploaded it. */
+  read(userId: string, assetId: string): Promise<Buffer>;
+  /** Keeps a canonical recording as a private file of this account, and answers its asset id. */
+  storeRecording(userId: string, file: Buffer): Promise<string>;
   delete(assetIds: readonly string[]): Promise<void>;
+  /** For a file nothing points at: not waited for, and a failure is only logged. */
+  discard(assetId: string): void;
 }

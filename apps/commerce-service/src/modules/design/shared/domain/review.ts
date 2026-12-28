@@ -1,5 +1,6 @@
 import type { ErrorReason } from '@app/common';
-import { DESIGN_LIMITS } from '@app/contracts';
+import { DESIGN_LIMITS, type SourceType } from '@app/contracts';
+import { hasSegment } from '../../../shared/engraving-sources/canonical-recording';
 import type { OwnEngravingSource } from '../../../shared/engraving-sources/own-engraving-sources';
 import {
   checkConfiguration,
@@ -7,7 +8,7 @@ import {
   type ConfiguredVariant,
   type RingSelection,
 } from '../../../shared/ring-configuration';
-import type { Engraving } from './design-config';
+import type { Engraving, SoundwaveEngraving } from './design-config';
 
 /** What is wrong with a ring. */
 export class Review {
@@ -98,7 +99,16 @@ export function reviewEngravings(
     if (engraving.engravingType === 'TEXT') {
       reviewText(engraving, variant, field, review);
     } else if (engraving.engravingType === 'SOUNDWAVE') {
-      reviewSource(engraving.engravingSourceId, sources, field, review);
+      reviewSoundwave(engraving, sources, field, review);
+    } else if (engraving.engravingSourceId !== undefined) {
+      // Without one the store takes the fingerprint after the deposit.
+      usableSource(
+        engraving.engravingSourceId,
+        { sourceType: 'FINGERPRINT', name: 'vân tay', other: 'vân tay khác' },
+        sources,
+        `${field}.engravingSourceId`,
+        review,
+      );
     }
   });
   const hasMemory = engravings.some(
@@ -139,14 +149,14 @@ function reviewText(
   }
 }
 
-function reviewSource(
-  sourceId: string | undefined,
+function reviewSoundwave(
+  { engravingSourceId, segmentStartMs }: SoundwaveEngraving,
   sources: RingCatalog['sources'],
   field: string,
   review: Review,
 ): void {
   const path = `${field}.engravingSourceId`;
-  if (sourceId === undefined) {
+  if (engravingSourceId === undefined) {
     review.warn(
       'ENGRAVING_SOURCE_MISSING',
       'Bạn chưa chọn đoạn ghi âm để khắc',
@@ -154,18 +164,58 @@ function reviewSource(
     );
     return;
   }
-  const source = sources.get(sourceId);
-  if (source?.sourceType !== 'SOUNDWAVE') {
-    review.refuse(
-      'ENGRAVING_SOURCE_UNKNOWN',
-      'Không tìm thấy đoạn ghi âm này',
+  const source = usableSource(
+    engravingSourceId,
+    { sourceType: 'SOUNDWAVE', name: 'đoạn ghi âm', other: 'đoạn khác' },
+    sources,
+    path,
+    review,
+  );
+  if (!source) return;
+  if (!source.recording) {
+    review.warn(
+      'ENGRAVING_SOURCE_NOT_READY',
+      'Đoạn ghi âm này chưa dùng để khắc được, hãy tải lên lại',
       path,
     );
-  } else if (source.isDeleted) {
+  } else if (!hasSegment(source.recording.durationMs, segmentStartMs)) {
     review.warn(
-      'ENGRAVING_SOURCE_DELETED',
-      'Đoạn ghi âm này đã bị xóa, hãy chọn đoạn khác',
-      path,
+      'ENGRAVING_SEGMENT_OUT_OF_RANGE',
+      'Đoạn 3 giây bạn chọn dài quá đoạn ghi âm, hãy chọn lại',
+      `${field}.segmentStartMs`,
     );
   }
+}
+
+interface SourceKind {
+  readonly sourceType: SourceType;
+  readonly name: string;
+  readonly other: string;
+}
+
+/** Undefined, with the reason in `review`, when it cannot be engraved. */
+function usableSource(
+  sourceId: string,
+  { sourceType, name, other }: SourceKind,
+  sources: RingCatalog['sources'],
+  path: string,
+  review: Review,
+): OwnEngravingSource | undefined {
+  const source = sources.get(sourceId);
+  if (source?.sourceType !== sourceType) {
+    review.refuse(
+      'ENGRAVING_SOURCE_UNKNOWN',
+      `Không tìm thấy ${name} này`,
+      path,
+    );
+    return undefined;
+  }
+  if (!source.isDeleted) return source;
+  const label = name.charAt(0).toUpperCase() + name.slice(1);
+  review.warn(
+    'ENGRAVING_SOURCE_DELETED',
+    `${label} này đã bị xóa, hãy chọn ${other}`,
+    path,
+  );
+  return undefined;
 }

@@ -9,8 +9,10 @@ export interface StoredSource {
   readonly id: string;
   readonly sourceType: SourceType;
   readonly name: string;
-  /** Empty when the source was deleted. */
+  /** The uploaded file first. Empty when the source was deleted. */
   readonly assetIds: readonly string[];
+  /** Of a sound wave that was cleaned. */
+  readonly durationMs?: number;
   readonly consentVersion: string;
   readonly consentedAt: Date;
   readonly createdAt: Date;
@@ -20,6 +22,8 @@ export interface StoredSource {
 export interface NewRecording {
   readonly name: string;
   readonly assetId: string;
+  /** The canonical recording made from it. */
+  readonly processedAssetId: string;
   readonly consentVersion: string;
 }
 
@@ -28,6 +32,7 @@ export interface EngravingSourceRepository {
   list(customerId: string, sourceType?: SourceType): Promise<StoredSource[]>;
   /** Deleted ones too. */
   find(customerId: string, sourceId: string): Promise<StoredSource | undefined>;
+  /** The source this file belongs to, as the uploaded or as the cleaned one. */
   findByAsset(
     customerId: string,
     assetId: string,

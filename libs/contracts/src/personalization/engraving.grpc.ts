@@ -4,8 +4,11 @@ import type { Metadata } from '@grpc/grpc-js';
 import type { Observable } from 'rxjs';
 import type { VerifiedActor } from '../common/actor';
 import type { CurrentPolicies } from './policy.grpc';
-import type { SourceType } from './source.grpc';
-import type { ListSoundwaveStylesResponse } from './soundwave-upload.grpc';
+import type { ListFingerprintFramesResponse, SourceType } from './source.grpc';
+import type {
+  ListSoundwaveStylesResponse,
+  SoundwaveWavecodeStyle,
+} from './soundwave-upload.grpc';
 
 export const ENGRAVING_SERVICE_NAME = 'EngravingService';
 
@@ -24,7 +27,17 @@ export const ENGRAVING_REASONS = {
   ASSET_NOT_USABLE: 'ENGRAVING_ASSET_NOT_USABLE',
   /** 409: ENGRAVING_SOURCE_LIMITS.SOURCES. */
   LIMIT_REACHED: 'ENGRAVING_SOURCE_LIMIT_REACHED',
-  /** 503: the Python worker, which knows the styles, does not answer. */
+  /** 412, and an issue of a design: the recording was never cleaned. Upload it again. */
+  SOURCE_NOT_READY: 'ENGRAVING_SOURCE_NOT_READY',
+  /** 422, and an issue of a design: the chosen part ends after the recording. */
+  SEGMENT_OUT_OF_RANGE: 'ENGRAVING_SEGMENT_OUT_OF_RANGE',
+  /** 422: the file is not a recording. The uploaded file is deleted, as for the next two. */
+  AUDIO_UNREADABLE: 'ENGRAVING_AUDIO_UNREADABLE',
+  /** 422: not 3 to 30 seconds long. */
+  AUDIO_DURATION: 'ENGRAVING_AUDIO_DURATION',
+  /** 422: nothing to hear in the whole recording, or in the part to draw. */
+  AUDIO_SILENT: 'ENGRAVING_AUDIO_SILENT',
+  /** 503: the Python worker does not answer. */
   WORKER_UNAVAILABLE: 'PROCESSING_WORKER_UNAVAILABLE',
 } as const;
 
@@ -37,6 +50,8 @@ export interface EngravingSource {
   consentVersion: string;
   consentedAt: string;
   createdAt: string;
+  /** Of a sound wave. Absent: it was never cleaned. */
+  durationMs?: number;
 }
 
 export interface EngravingSourceListRequest {
@@ -68,6 +83,20 @@ export interface EngravingSourceDeleteRequest {
 
 export type EngravingSourceDeleteResponse = Record<string, never>;
 
+export interface EngravingWaveRequest {
+  actor: VerifiedActor;
+  sourceId: string;
+  style?: SoundwaveWavecodeStyle;
+  segmentStartMs?: number;
+}
+
+/** What will be engraved. It never says which recording it is made from. */
+export interface EngravingWave {
+  svg: string;
+  style: SoundwaveWavecodeStyle;
+  segmentStartMs: number;
+}
+
 export interface EngravingServiceClient {
   listEngravingSources(
     request: EngravingSourceListRequest,
@@ -85,6 +114,10 @@ export interface EngravingServiceClient {
     request: EngravingSourceDeleteRequest,
     metadata?: Metadata,
   ): Observable<EngravingSourceDeleteResponse>;
+  drawEngravingWave(
+    request: EngravingWaveRequest,
+    metadata?: Metadata,
+  ): Observable<EngravingWave>;
   getEngravingPolicies(
     request: Record<string, never>,
     metadata?: Metadata,
@@ -93,4 +126,8 @@ export interface EngravingServiceClient {
     request: Record<string, never>,
     metadata?: Metadata,
   ): Observable<ListSoundwaveStylesResponse>;
+  listPrintFrames(
+    request: Record<string, never>,
+    metadata?: Metadata,
+  ): Observable<ListFingerprintFramesResponse>;
 }

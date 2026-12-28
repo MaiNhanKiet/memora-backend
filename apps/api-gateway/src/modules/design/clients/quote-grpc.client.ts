@@ -2,10 +2,13 @@ import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
+  ASSET_REASONS,
   DESIGN_PACKAGE,
+  ENGRAVING_REASONS,
   QUOTE_SERVICE_NAME,
   SETTING_REASONS,
   type DesignRequest,
+  type EngravingWave,
   type PaginatedGrpcResult,
   type QuoteAnswerRequest,
   type QuoteAssessRequest,
@@ -20,6 +23,7 @@ import {
   type QuoteStaffListRequest,
   type QuoteVersion,
   type QuoteVersionListResponse,
+  type QuoteWaveRequest,
 } from '@app/contracts';
 import {
   DomainGrpcClient,
@@ -27,6 +31,11 @@ import {
 } from '../../../common/grpc/domain-grpc';
 
 const QUOTE_GRPC_CLIENT = 'QUOTE_GRPC_CLIENT';
+
+/** Commerce fetches the recording and has it drawn: 23 s at most. */
+const WAVE_TIMEOUT_MS = 30_000;
+/** Every sound wave of the ring is drawn once, at the same time. */
+const REQUEST_TIMEOUT_MS = 40_000;
 
 export function quoteGrpcClientOptions() {
   return domainGrpcClientOptions({
@@ -49,7 +58,15 @@ export class QuoteGrpcClient extends DomainGrpcClient implements OnModuleInit {
   ) {
     super(configService, 'apiGateway.commerceInternalGrpcSecret', {
       optional: true,
-      outageReasons: [SETTING_REASONS.UNAVAILABLE],
+      outageReasons: [
+        SETTING_REASONS.UNAVAILABLE,
+        ASSET_REASONS.STORAGE_UNAVAILABLE,
+        ENGRAVING_REASONS.WORKER_UNAVAILABLE,
+      ],
+      unprocessableReasons: [
+        ENGRAVING_REASONS.SEGMENT_OUT_OF_RANGE,
+        ENGRAVING_REASONS.AUDIO_SILENT,
+      ],
     });
   }
 
@@ -59,8 +76,9 @@ export class QuoteGrpcClient extends DomainGrpcClient implements OnModuleInit {
   }
 
   requestQuote(request: QuoteCreateRequest): Promise<QuoteVersion> {
-    return this.unary((metadata) =>
-      this.service.requestQuote(request, metadata),
+    return this.unary(
+      (metadata) => this.service.requestQuote(request, metadata),
+      REQUEST_TIMEOUT_MS,
     );
   }
 
@@ -107,6 +125,13 @@ export class QuoteGrpcClient extends DomainGrpcClient implements OnModuleInit {
   assessQuoteRequest(request: QuoteAssessRequest): Promise<QuoteReview> {
     return this.unary((metadata) =>
       this.service.assessQuoteRequest(request, metadata),
+    );
+  }
+
+  drawQuoteWave(request: QuoteWaveRequest): Promise<EngravingWave> {
+    return this.unary(
+      (metadata) => this.service.drawQuoteWave(request, metadata),
+      WAVE_TIMEOUT_MS,
     );
   }
 

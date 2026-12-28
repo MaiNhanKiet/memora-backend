@@ -50,6 +50,10 @@ function typeFields(engraving: DesignEngraving): Partial<DesignEngravingDto> {
         segmentStartMs: engraving.segmentStartMs ?? 0,
       };
     case 'FINGERPRINT':
-      return {};
+      return {
+        engravingSourceId: engraving.engravingSourceId ?? null,
+        sourceName: engraving.sourceName ?? null,
+        style: engraving.style,
+      };
   }
 }

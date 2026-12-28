@@ -1,13 +1,22 @@
 import { Injectable } from '@nestjs/common';
 import type { SourceType } from '@app/contracts';
-import type { engraving_sources } from '../../../../../generated/prisma/client';
+import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
+import { recordingDurationMs } from '../../../shared/engraving-sources/canonical-recording';
 import type {
   EngravingSourceRepository,
   NewRecording,
   StoredSource,
 } from '../application/engraving-source.repository';
+
+const PARTS = {
+  assets_engraving_sources_processed_asset_idToassets: {
+    select: { size_bytes: true },
+  },
+} satisfies Prisma.engraving_sourcesInclude;
+
+type SourceRow = Prisma.engraving_sourcesGetPayload<{ include: typeof PARTS }>;
 
 @Injectable()
 export class PrismaEngravingSourceRepository implements EngravingSourceRepository {
@@ -23,6 +32,7 @@ export class PrismaEngravingSourceRepository implements EngravingSourceRepositor
         source_type: sourceType,
         deleted_at: null,
       },
+      include: PARTS,
       orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     });
     return rows.map(toStoredSource);
@@ -34,6 +44,7 @@ export class PrismaEngravingSourceRepository implements EngravingSourceRepositor
   ): Promise<StoredSource | undefined> {
     const row = await this.prisma.engraving_sources.findFirst({
       where: { id: sourceId, customer_id: customerId },
+      include: PARTS,
     });
     return row ? toStoredSource(row) : undefined;
   }
@@ -43,14 +54,18 @@ export class PrismaEngravingSourceRepository implements EngravingSourceRepositor
     assetId: string,
   ): Promise<StoredSource | undefined> {
     const row = await this.prisma.engraving_sources.findFirst({
-      where: { customer_id: customerId, raw_asset_id: assetId },
+      where: {
+        customer_id: customerId,
+        OR: [{ raw_asset_id: assetId }, { processed_asset_id: assetId }],
+      },
+      include: PARTS,
     });
     return row ? toStoredSource(row) : undefined;
   }
 
   addRecording(
     customerId: string,
-    { name, assetId, consentVersion }: NewRecording,
+    { name, assetId, processedAssetId, consentVersion }: NewRecording,
     limit: number,
   ): Promise<StoredSource | undefined> {
     return this.prisma.$transaction(async (tx) => {
@@ -59,6 +74,7 @@ export class PrismaEngravingSourceRepository implements EngravingSourceRepositor
         SELECT pg_advisory_xact_lock(hashtextextended('engraving-sources:' || ${customerId}, 0))`;
       const owned = await tx.engraving_sources.findMany({
         where: { customer_id: customerId, deleted_at: null },
+        include: PARTS,
       });
       const existing = owned.find((row) => row.raw_asset_id === assetId);
       if (existing) return toStoredSource(existing);
@@ -70,10 +86,12 @@ export class PrismaEngravingSourceRepository implements EngravingSourceRepositor
           source_type: 'SOUNDWAVE' satisfies SourceType,
           name,
           raw_asset_id: assetId,
+          processed_asset_id: processedAssetId,
           consent_version: consentVersion,
           consented_at: now,
           created_at: now,
         },
+        include: PARTS,
       });
       return toStoredSource(row);
     });
@@ -87,6 +105,7 @@ export class PrismaEngravingSourceRepository implements EngravingSourceRepositor
     const [row] = await this.prisma.engraving_sources.updateManyAndReturn({
       where: { id: sourceId, customer_id: customerId, deleted_at: null },
       data: { name },
+      include: PARTS,
     });
     return row && toStoredSource(row);
   }
@@ -116,14 +135,20 @@ export class PrismaEngravingSourceRepository implements EngravingSourceRepositor
   }
 }
 
-function toStoredSource(row: engraving_sources): StoredSource {
+function toStoredSource(row: SourceRow): StoredSource {
+  const cleaned = row.assets_engraving_sources_processed_asset_idToassets;
+  const sourceType = row.source_type as SourceType;
   return {
     id: row.id,
-    sourceType: row.source_type as SourceType,
+    sourceType,
     name: row.name,
     assetIds: [row.raw_asset_id, row.processed_asset_id].filter(
       (id) => id !== null,
     ),
+    durationMs:
+      cleaned && sourceType === 'SOUNDWAVE'
+        ? recordingDurationMs(Number(cleaned.size_bytes))
+        : undefined,
     consentVersion: row.consent_version,
     consentedAt: row.consented_at,
     createdAt: row.created_at,

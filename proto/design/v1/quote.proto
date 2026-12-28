@@ -6,6 +6,7 @@ import "catalog/v1/catalog.proto";
 import "common/v1/actor.proto";
 import "common/v1/pagination.proto";
 import "design/v1/design.proto";
+import "personalization/v1/engraving.proto";
 import "pricing/v1/pricing.proto";
 
 // The price of a Custom ring (docs/plans/active/design-v3-studio-quotes.md, part B): the customer
@@ -29,6 +30,9 @@ service QuoteService {
   rpc ListQuoteReviews (QuoteStaffListRequest) returns (QuoteReviewListResponse);
   rpc GetQuoteReview (QuoteRequestActionRequest) returns (QuoteReview);
   rpc AssessQuoteRequest (QuoteAssessRequest) returns (QuoteReview);
+
+  // A Jeweler or a Manager: a sound wave of a version as it will be engraved. Never the recording.
+  rpc DrawQuoteWave (QuoteWaveRequest) returns (memora.personalization.v1.EngravingWave);
 
   // The Manager.
   rpc ListQuotePricings (QuoteStaffListRequest) returns (QuotePricingListResponse);
@@ -196,6 +200,13 @@ message QuoteCreateRequest {
 message QuoteRequestActionRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string request_id = 2;
+}
+
+message QuoteWaveRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string request_id = 2;
+  // Of the design as it was sent.
+  string zone_code = 3;
 }
 
 message QuoteAnswerRequest {

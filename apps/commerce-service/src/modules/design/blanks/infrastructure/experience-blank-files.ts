@@ -1,6 +1,10 @@
 import { isUUID } from 'class-validator';
 import { ASSET_UPLOAD_RULES, type ResolvedAsset } from '@app/contracts';
 import type { AssetFiles } from '../../../shared/experience-grpc/asset-files';
+import {
+  receiveFile,
+  sendFile,
+} from '../../../shared/experience-grpc/file-transfer';
 import type { BlankFiles, BlankUpload } from '../application/ai-blanks.port';
 import { isGlb } from '../domain/glb-file';
 import { downloadFile, DownloadRefused } from './safe-download';
@@ -29,8 +33,7 @@ export class ExperienceBlankFiles implements BlankFiles {
     const file = await this.findReference(userId, assetId);
     if (!file) return undefined;
     const { url } = await this.assets.getUrl(userId, file.id);
-    const response = await transfer(url);
-    const bytes = Buffer.from(await response.arrayBuffer());
+    const bytes = await receiveFile(url, TRANSFER_TIMEOUT_MS);
     return `data:${file.mimeType};base64,${bytes.toString('base64')}`;
   }
 
@@ -60,12 +63,8 @@ export class ExperienceBlankFiles implements BlankFiles {
     return { assetId, url: uploadUrl, headers };
   }
 
-  async store({ url, headers }: BlankUpload, file: Buffer): Promise<void> {
-    await transfer(url, {
-      method: 'PUT',
-      headers: { ...headers },
-      body: new Uint8Array(file),
-    });
+  store({ url, headers }: BlankUpload, file: Buffer): Promise<void> {
+    return sendFile({ uploadUrl: url, headers }, file, TRANSFER_TIMEOUT_MS);
   }
 
   private async findReference(
@@ -86,18 +85,4 @@ export class ExperienceBlankFiles implements BlankFiles {
       ? file
       : undefined;
   }
-}
-
-/** With our own storage, by a link of Experience. */
-async function transfer(url: string, init?: RequestInit): Promise<Response> {
-  const response = await fetch(url, {
-    ...init,
-    redirect: 'error',
-    signal: AbortSignal.timeout(TRANSFER_TIMEOUT_MS),
-  });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new Error(`The storage answered ${response.status}`);
-  }
-  return response;
 }

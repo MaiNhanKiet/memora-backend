@@ -23,9 +23,12 @@ import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { toGrpcPagination } from '../../../../common/mappers/grpc-pagination.mapper';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
 import { IamGrpcPermissionResolver } from '../../../iam/authorization/iam-grpc-permission.resolver';
+import type { EngravingWaveDto } from '../../../personalization/engraving-sources/dto/engraving-wave.dto';
+import { toEngravingWaveDto } from '../../../personalization/engraving-sources/mappers/engraving-sources-http.mapper';
 import { QuoteGrpcClient } from '../../clients/quote-grpc.client';
 import {
   ApiAssessQuoteRequestDocs,
+  ApiDrawQuoteWaveDocs,
   ApiGetQuoteRequestDocs,
   ApiListQuoteRequestsDocs,
   ApiPreviewQuoteDocs,
@@ -102,6 +105,21 @@ export class AdminQuoteRequestsController {
     return (await this.seesMoney(user))
       ? toPricingDto(await this.quotes.getQuotePricing(request))
       : toReviewDto(await this.quotes.getQuoteReview(request));
+  }
+
+  @Get(':requestId/waves/:zoneCode')
+  @RequireAnyPermissions(PERMISSIONS.QUOTE_ASSESS, PERMISSIONS.QUOTE_APPROVE)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiDrawQuoteWaveDocs()
+  async drawWave(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+    @Param('zoneCode') zoneCode: string,
+  ): Promise<EngravingWaveDto> {
+    const actor = toVerifiedActor(user);
+    return toEngravingWaveDto(
+      await this.quotes.drawQuoteWave({ actor, requestId, zoneCode }),
+    );
   }
 
   @Post(':requestId/assess')

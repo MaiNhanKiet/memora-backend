@@ -45,7 +45,7 @@ export function ApiListFingerprintFramesDocs() {
     ApiOperation({
       summary: '[PERSO-036] List the fingerprint frames (public)',
       description:
-        'No authentication. The frames (NATURAL, CIRCLE, HEART, SQUARE) come from the processing worker and are cached by Operations for 10 minutes. Send the chosen code as shape in PERSO-038.',
+        'No authentication. The frames (NATURAL, CIRCLE, HEART, SQUARE) come from the processing worker and are cached by Commerce for 10 minutes. Send the chosen code as `style` of a FINGERPRINT engraving of a design; without one it is NATURAL.',
     }),
     ApiSuccessResponse({
       type: FingerprintFramesResponseDto,

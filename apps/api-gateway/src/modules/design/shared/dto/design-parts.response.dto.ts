@@ -1,7 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  FINGERPRINT_SHAPES,
   PRICED_ENGRAVING_TYPES,
   SOUNDWAVE_WAVECODE_STYLES,
+  type FingerprintShape,
   type PricedEngravingType,
   type SoundwaveWavecodeStyle,
 } from '@app/contracts';
@@ -61,7 +63,8 @@ export class DesignEngravingDto {
     type: String,
     format: 'uuid',
     nullable: true,
-    description: 'SOUNDWAVE. Null: no recording chosen yet',
+    description:
+      'SOUNDWAVE. Null: no recording chosen yet. FINGERPRINT. Null: it is taken in the store. Absent for staff.',
   })
   engravingSourceId?: string | null;
 
@@ -69,15 +72,16 @@ export class DesignEngravingDto {
     type: String,
     nullable: true,
     example: 'Lời hứa',
-    description: 'SOUNDWAVE. Null: none chosen, or it was deleted',
+    description: 'SOUNDWAVE, FINGERPRINT. Null: none chosen, or it was deleted',
   })
   sourceName?: string | null;
 
   @ApiPropertyOptional({
-    enum: SOUNDWAVE_WAVECODE_STYLES,
-    description: 'SOUNDWAVE',
+    enum: [...SOUNDWAVE_WAVECODE_STYLES, ...FINGERPRINT_SHAPES],
+    description:
+      'SOUNDWAVE: the first three. FINGERPRINT: the others, the frame of the print',
   })
-  style?: SoundwaveWavecodeStyle;
+  style?: SoundwaveWavecodeStyle | FingerprintShape;
 
   @ApiPropertyOptional({ example: 1200, description: 'SOUNDWAVE' })
   segmentStartMs?: number;

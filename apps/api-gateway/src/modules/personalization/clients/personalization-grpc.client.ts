@@ -36,7 +36,6 @@ import {
   type CreateFingerprintCropRequest,
   type FingerprintArtwork,
   type GetFingerprintArtworkRequest,
-  type ListFingerprintFramesResponse,
   type GetSoundwaveWavecodeRequest,
   type ResegmentSoundwaveSourceRequest,
   type SelectWavecodeStyleRequest,
@@ -95,7 +94,7 @@ const UNPROCESSABLE_REASONS: readonly string[] = [
   'ERASE_AREA_TOO_LARGE',
   'FRAME_COVERAGE_TOO_LOW',
 ];
-/** PERSO-036: no frame list from the worker and nothing cached. Answered 503 with this reason. */
+/** The worker does not answer. Answered 503 with this reason. */
 const WORKER_UNAVAILABLE_REASON = 'PROCESSING_WORKER_UNAVAILABLE';
 /** PERSO-016: the placement breaks the template constraints. INVALID_ARGUMENT, answered 422. */
 const PLACEMENT_INVALID_REASON = 'PLACEMENT_INVALID';
@@ -334,12 +333,6 @@ export class PersonalizationGrpcClient
   ): Promise<SoundwaveWavecode> {
     return this.unary((metadata) =>
       this.sourceService.acceptWavecodeStyle(request, metadata),
-    );
-  }
-
-  listFingerprintFrames(): Promise<ListFingerprintFramesResponse> {
-    return this.unary((metadata) =>
-      this.sourceService.listFingerprintFrames({}, metadata),
     );
   }
 

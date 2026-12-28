@@ -1,4 +1,4 @@
-import type { SoundwaveWavecodeStyle } from '@app/contracts';
+import type { FingerprintShape, SoundwaveWavecodeStyle } from '@app/contracts';
 
 /** x, y, z: millimetres for a position, degrees for a rotation. */
 export type Vector = readonly [number, number, number];
@@ -42,9 +42,11 @@ export interface SoundwaveEngraving extends EngravingPosition {
   readonly segmentStartMs: number;
 }
 
-/** A sample only: the real fingerprint is taken in the store after the deposit. */
 export interface FingerprintEngraving extends EngravingPosition {
   readonly engravingType: 'FINGERPRINT';
+  /** Absent: it is taken in the store after the deposit. */
+  readonly engravingSourceId?: string;
+  readonly style: FingerprintShape;
 }
 
 export type Engraving =
@@ -71,7 +73,7 @@ export interface DesignConfig {
 
 export function sourceIdsOf(engravings: readonly Engraving[]): string[] {
   return engravings.flatMap((engraving) =>
-    engraving.engravingType === 'SOUNDWAVE' && engraving.engravingSourceId
+    engraving.engravingType !== 'TEXT' && engraving.engravingSourceId
       ? [engraving.engravingSourceId]
       : [],
   );

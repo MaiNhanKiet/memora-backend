@@ -1,5 +1,7 @@
 import {
+  FINGERPRINT_DEFAULT_SHAPE,
   SOUNDWAVE_SEGMENT_MS,
+  type FingerprintShape,
   type SoundwaveWavecodeStyle,
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
@@ -58,7 +60,12 @@ type StoredEngraving = {
         segment_end_ms: number;
       };
     }
-  | { type: 'FINGERPRINT' }
+  | {
+      type: 'FINGERPRINT';
+      engraving_source_id?: string;
+      /** Absent in a design from before there was a choice. */
+      config?: { style: FingerprintShape };
+    }
 );
 
 /** `stored`: the value it replaces, whose `ai_versions` stay. */
@@ -147,7 +154,12 @@ function toStoredEngraving(engraving: Engraving): StoredEngraving {
         },
       };
     case 'FINGERPRINT':
-      return { ...position, type: 'FINGERPRINT' };
+      return {
+        ...position,
+        type: 'FINGERPRINT',
+        engraving_source_id: engraving.engravingSourceId,
+        config: { style: engraving.style },
+      };
   }
 }
 
@@ -174,7 +186,12 @@ function readEngraving(stored: StoredEngraving): Engraving {
         segmentStartMs: stored.config.segment_start_ms,
       };
     case 'FINGERPRINT':
-      return { ...position, engravingType: 'FINGERPRINT' };
+      return {
+        ...position,
+        engravingType: 'FINGERPRINT',
+        engravingSourceId: stored.engraving_source_id,
+        style: stored.config?.style ?? FINGERPRINT_DEFAULT_SHAPE,
+      };
   }
 }
 

@@ -10,11 +10,15 @@ import {
   type EngravingSourceListRequest,
   type EngravingSourceListResponse,
   type EngravingSourceRenameRequest,
+  type EngravingWave,
+  type EngravingWaveRequest,
+  type ListFingerprintFramesResponse,
   type ListSoundwaveStylesResponse,
 } from '@app/contracts';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
 import { CURRENT_POLICIES } from '../application/current-policies';
 import { EngravingSourceUseCases } from '../application/engraving-source.use-cases';
+import { PrintFramesUseCase } from '../application/print-frames.use-case';
 import { WaveStylesUseCase } from '../application/wave-styles.use-case';
 
 @Controller()
@@ -23,6 +27,7 @@ export class EngravingGrpcController {
   constructor(
     private readonly sources: EngravingSourceUseCases,
     private readonly styles: WaveStylesUseCase,
+    private readonly frames: PrintFramesUseCase,
     @Inject(CURRENT_POLICIES) private readonly policies: CurrentPolicies,
   ) {}
 
@@ -55,6 +60,11 @@ export class EngravingGrpcController {
     return {};
   }
 
+  @GrpcMethod(ENGRAVING_SERVICE_NAME, 'DrawEngravingWave')
+  drawEngravingWave(request: EngravingWaveRequest): Promise<EngravingWave> {
+    return this.sources.draw(request);
+  }
+
   @GrpcMethod(ENGRAVING_SERVICE_NAME, 'GetEngravingPolicies')
   getEngravingPolicies(): CurrentPolicies {
     return this.policies;
@@ -63,5 +73,10 @@ export class EngravingGrpcController {
   @GrpcMethod(ENGRAVING_SERVICE_NAME, 'ListWaveStyles')
   listWaveStyles(): Promise<ListSoundwaveStylesResponse> {
     return this.styles.list();
+  }
+
+  @GrpcMethod(ENGRAVING_SERVICE_NAME, 'ListPrintFrames')
+  listPrintFrames(): Promise<ListFingerprintFramesResponse> {
+    return this.frames.list();
   }
 }

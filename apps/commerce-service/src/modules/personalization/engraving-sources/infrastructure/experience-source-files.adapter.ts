@@ -1,11 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { RpcException } from '@nestjs/microservices';
-import { status as GrpcStatus } from '@grpc/grpc-js';
 import { ASSET_REASONS } from '@app/contracts';
+import { RECORDING_TRANSFER_MS } from '../../../shared/engraving-sources/canonical-recording';
+import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import {
-  AssetFiles,
-  codeOf,
-} from '../../../shared/experience-grpc/asset-files';
+  receiveFile,
+  sendFile,
+} from '../../../shared/experience-grpc/file-transfer';
+import { orOutage } from '../../../shared/outage';
 import type {
   SourceFiles,
   UploadedFile,
@@ -36,20 +37,42 @@ export class ExperienceSourceFilesAdapter implements SourceFiles {
     });
   }
 
+  read(userId: string, assetId: string): Promise<Buffer> {
+    return this.sure(async () => {
+      const { url } = await this.files.getUrl(userId, assetId);
+      return receiveFile(url, RECORDING_TRANSFER_MS);
+    });
+  }
+
+  storeRecording(userId: string, file: Buffer): Promise<string> {
+    return this.sure(async () => {
+      const upload = await this.files.createUpload({
+        actor: { userId },
+        assetType: 'AUDIO',
+        fileName: 'ghi-am-chuan.wav',
+        mimeType: 'audio/wav',
+        sizeBytes: file.length,
+        isPrivate: true,
+      });
+      try {
+        await sendFile(upload, file, RECORDING_TRANSFER_MS);
+      } catch (error: unknown) {
+        this.discard(upload.assetId);
+        throw error;
+      }
+      return upload.assetId;
+    });
+  }
+
   delete(assetIds: readonly string[]): Promise<void> {
     return this.sure(() => this.files.delete(assetIds));
   }
 
-  private async sure<T>(work: () => Promise<T>): Promise<T> {
-    try {
-      return await work();
-    } catch (error: unknown) {
-      this.logger.error(`Experience did not answer (${codeOf(error)})`);
-      // An `RpcException`, because `GrpcExceptionFilter` drops the message of an HTTP 5xx.
-      throw new RpcException({
-        code: GrpcStatus.UNAVAILABLE,
-        message: ASSET_REASONS.STORAGE_UNAVAILABLE,
-      });
-    }
+  discard(assetId: string): void {
+    void this.files.discard([assetId]);
+  }
+
+  private sure<T>(work: () => Promise<T>): Promise<T> {
+    return orOutage(ASSET_REASONS.STORAGE_UNAVAILABLE, this.logger, work);
   }
 }
