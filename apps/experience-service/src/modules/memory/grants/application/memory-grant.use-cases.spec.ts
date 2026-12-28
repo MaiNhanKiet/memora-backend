@@ -1,7 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { EnqueueNotificationUseCase } from '../../../platform/notifications/application/enqueue-notification.use-case';
 import { MEMORY_PIN_RESET_OTP } from '../../cards/application/memory-pin-reset-otp.port';
 import {
   MEMORY_CARD_REPOSITORY,
@@ -28,11 +27,21 @@ import {
   RedeemInvitationUseCase,
 } from './memory-grant.use-cases';
 import { MemoryCardTemplateReader } from '../../templates/application/memory-card-template.reader';
+import { AR_FRAME_MATCHER } from '../../ar-scan/application/ar-frame-matcher.port';
+import { RING_DISPLAY_READER } from '../../ar-scan/application/ring-display-reader.port';
+import {
+  ArScanCardAccessUseCase,
+  ScanMemoryArUseCase,
+} from '../../ar-scan/application/ar-scan.use-cases';
 
 describe('MemoryGrant UseCases', () => {
   let createAccessGrantUseCase: CreateAccessGrantUseCase;
   let redeemInvitationUseCase: RedeemInvitationUseCase;
   let getMemoryBySessionUseCase: GetMemoryBySessionUseCase;
+  let scanMemoryArUseCase: ScanMemoryArUseCase;
+  let arScanAccessUseCase: ArScanCardAccessUseCase;
+  const mockFrameMatcher = { match: jest.fn() };
+  const mockRingDisplay = { read: jest.fn() };
 
   const mockGrantRepository = {
     createGrant: jest.fn(),
@@ -48,6 +57,7 @@ describe('MemoryGrant UseCases', () => {
   const mockCardRepository = {
     findById: jest.fn(),
     applyPinVerification: jest.fn(),
+    listArScanTargets: jest.fn(),
   };
 
   const mockContentRepository = {
@@ -64,7 +74,6 @@ describe('MemoryGrant UseCases', () => {
     verify: jest.fn(),
   };
   const mockOtp = { issueInvitation: jest.fn(), consumeInvitation: jest.fn() };
-  const mockNotifications = { execute: jest.fn() };
   const invitationProof = {
     challengeId: '66666666-6666-4666-8666-666666666666',
     otp: '123456',
@@ -117,6 +126,10 @@ describe('MemoryGrant UseCases', () => {
         CreateAccessGrantUseCase,
         RedeemInvitationUseCase,
         GetMemoryBySessionUseCase,
+        ScanMemoryArUseCase,
+        ArScanCardAccessUseCase,
+        { provide: AR_FRAME_MATCHER, useValue: mockFrameMatcher },
+        { provide: RING_DISPLAY_READER, useValue: mockRingDisplay },
         { provide: MEMORY_GRANT_REPOSITORY, useValue: mockGrantRepository },
         { provide: MEMORY_CARD_REPOSITORY, useValue: mockCardRepository },
         { provide: MEMORY_CONTENT_REPOSITORY, useValue: mockContentRepository },
@@ -127,7 +140,6 @@ describe('MemoryGrant UseCases', () => {
           provide: AR_TARGET_SIGNER,
           useValue: { sign: jest.fn().mockResolvedValue(undefined) },
         },
-        { provide: EnqueueNotificationUseCase, useValue: mockNotifications },
         {
           provide: ConfigService,
           useValue: { get: () => 'https://memory.test' },
@@ -147,6 +159,8 @@ describe('MemoryGrant UseCases', () => {
     getMemoryBySessionUseCase = module.get<GetMemoryBySessionUseCase>(
       GetMemoryBySessionUseCase,
     );
+    scanMemoryArUseCase = module.get(ScanMemoryArUseCase);
+    arScanAccessUseCase = module.get(ArScanCardAccessUseCase);
   });
 
   describe('CreateAccessGrantUseCase', () => {
@@ -180,12 +194,6 @@ describe('MemoryGrant UseCases', () => {
       expect(res.grantId).toBe(sampleGrant.id);
       expect(res.invitationToken).toBeDefined();
       expect(res.inviteUrl).toContain('/memory/redeem?token=');
-      expect(mockNotifications.execute).toHaveBeenCalledWith(
-        expect.objectContaining({
-          recipientEmail: sampleGrant.granteeEmail,
-          dedupeKey: `memory-invitation:${sampleGrant.id}`,
-        }),
-      );
       expect(mockGrantRepository.createGrant).toHaveBeenCalled();
     });
 
@@ -420,6 +428,128 @@ describe('MemoryGrant UseCases', () => {
         expect.objectContaining({ templateId: template.id }),
       );
       expect(res.template).toEqual(template);
+    });
+  });
+
+  describe('AR scan (public ring scan)', () => {
+    const arCard = {
+      ...sampleCard,
+      pinHash: 'pin-v1',
+      arTargetAssetKey: `personalization/ar/${sampleCard.ringItemId}/${sampleCard.ringItemId}/target.png`,
+    };
+    const frame = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+
+    it('opens a scan session for the matched card; the PIN still guards it', async () => {
+      mockCardRepository.listArScanTargets.mockResolvedValue([arCard]);
+      mockFrameMatcher.match.mockResolvedValue({
+        matched: true,
+        targetId: arCard.id,
+        confidence: 0.8,
+        quad: [1, 2, 3, 4, 5, 6, 7, 8],
+        frameWidth: 1280,
+        frameHeight: 960,
+        checkerVersion: 'ar-sift-1',
+      });
+      const ring = {
+        ringItemId: arCard.ringItemId,
+        ringTemplateId: 'template-1',
+        materialName: 'Bạc 925',
+        targetSize: 13,
+        gemstones: [],
+        personalizationPackage: 'FINGERPRINT',
+      };
+      mockRingDisplay.read.mockResolvedValue(ring);
+      const scanned = await scanMemoryArUseCase.execute({ frame });
+      // AR scan 3D: the ring is shown before the PIN, read for the matched card's ring item.
+      expect(mockRingDisplay.read).toHaveBeenCalledWith(arCard.ringItemId);
+      expect(scanned.ring).toEqual(ring);
+      expect(mockFrameMatcher.match).toHaveBeenCalledWith(frame, [
+        { id: arCard.id, arTargetAssetKey: arCard.arTargetAssetKey },
+      ]);
+      expect(scanned).toMatchObject({ matched: true, confidence: 0.8 });
+      expect(scanned.scanToken).toMatch(/^[a-f0-9]{64}$/);
+      expect(JSON.stringify(scanned)).not.toContain(arCard.id);
+      const scanToken = scanned.scanToken ?? '';
+
+      mockCardRepository.findById.mockResolvedValue(arCard);
+      mockContentRepository.listContentsByCardId.mockResolvedValue([]);
+      await expect(
+        arScanAccessUseCase.getContents({ scanToken }),
+      ).rejects.toThrow('MEMORY_UNLOCK_REQUIRED');
+      // A scan token is not an unlock token, and an unlock token is not a scan token.
+      await expect(
+        arScanAccessUseCase.getContents({ scanToken, unlockToken: scanToken }),
+      ).rejects.toThrow('MEMORY_UNLOCK_REQUIRED');
+
+      mockPinHasher.verify.mockResolvedValue(true);
+      mockCardRepository.applyPinVerification.mockResolvedValue({
+        kind: 'verified',
+      });
+      const unlocked = await arScanAccessUseCase.unlockContents({
+        scanToken,
+        pin: '1234',
+      });
+      await expect(
+        arScanAccessUseCase.getContents({
+          scanToken,
+          unlockToken: unlocked.unlockToken,
+        }),
+      ).resolves.toMatchObject({ cardId: arCard.id });
+      await expect(
+        arScanAccessUseCase.getContents({
+          scanToken: unlocked.unlockToken,
+          unlockToken: unlocked.unlockToken,
+        }),
+      ).rejects.toThrow('AR_SCAN_SESSION_NOT_FOUND');
+      // The unlock belongs to this scan session only.
+      const other = await scanMemoryArUseCase.execute({ frame });
+      await expect(
+        arScanAccessUseCase.getContents({
+          scanToken: other.scanToken ?? '',
+          unlockToken: unlocked.unlockToken,
+        }),
+      ).rejects.toThrow('MEMORY_UNLOCK_REQUIRED');
+      mockCardRepository.findById.mockResolvedValue({
+        ...arCard,
+        status: 'SUSPENDED',
+      });
+      await expect(
+        arScanAccessUseCase.getContents({
+          scanToken,
+          unlockToken: unlocked.unlockToken,
+        }),
+      ).rejects.toThrow('AR_SCAN_SESSION_NOT_FOUND');
+    });
+
+    it('answers not matched without a session, and skips the worker with no targets', async () => {
+      mockCardRepository.listArScanTargets.mockResolvedValue([arCard]);
+      mockFrameMatcher.match.mockResolvedValue({
+        matched: false,
+        quad: [],
+        frameWidth: 640,
+        frameHeight: 480,
+        checkerVersion: 'ar-sift-1',
+      });
+      await expect(scanMemoryArUseCase.execute({ frame })).resolves.toEqual({
+        matched: false,
+        quad: [],
+        frameWidth: 640,
+        frameHeight: 480,
+      });
+      expect(unlockStore.save).not.toHaveBeenCalled();
+
+      mockFrameMatcher.match.mockClear();
+      mockCardRepository.listArScanTargets.mockResolvedValue([]);
+      await expect(
+        scanMemoryArUseCase.execute({ frame }),
+      ).resolves.toMatchObject({ matched: false });
+      expect(mockFrameMatcher.match).not.toHaveBeenCalled();
+      await expect(
+        scanMemoryArUseCase.execute({ frame: new Uint8Array() }),
+      ).rejects.toThrow('AR_FRAME_INVALID');
+      await expect(
+        arScanAccessUseCase.unlockContents({ scanToken: 'nope', pin: '1234' }),
+      ).rejects.toThrow('AR_SCAN_SESSION_NOT_FOUND');
     });
   });
 });

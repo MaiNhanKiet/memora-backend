@@ -7,6 +7,7 @@ import {
   ApiServiceUnavailableResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import { PickupDayDto } from '../dto/pickup-day.dto';
 import {
   DeliveryAppointmentDto,
   DeliveryChangeListDto,
@@ -110,5 +111,20 @@ export function ApiRespondDeliveryWindow() {
       description:
         'WINDOW_RESPONSE_CLOSED after 20:00 on D-1; APPOINTMENT_CHANGED:<currentId> when expectedAppointmentId differs from the current scheduled delivery; WINDOW_NOTICE_CHANGED:<currentNoticeId|NONE> when expectedNoticeId is not the current D-1 notice (the trip was re-planned, or no notice was sent); or the order has no scheduled delivery; or the same request ID carries different data',
     }),
+  );
+}
+
+export function ApiListPickupDay() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Store pickups booked on one date',
+      description:
+        'Requires PICKUP_HANDOVER. SCHEDULED and COMPLETED Store pickup appointments of the date, oldest booking first, with the order number, ring count, readiness, payment, invoice, latest handover session status and whether an open cancellation blocks the handover. A row whose order cannot be read now has orderKnown = false.',
+    }),
+    ApiBadRequestResponse({
+      description: 'Invalid date, page or limit (limit at most 50)',
+    }),
+    ApiServiceUnavailableResponse({ description: 'Operations unavailable' }),
+    ApiSuccessResponse({ type: PickupDayDto }),
   );
 }

@@ -3,6 +3,7 @@ import type {
   DeclineClaimServiceQuoteRequest,
   PreviewClaimServiceQuoteRequest,
   ListAdminPaymentsRequest,
+  GetAdminPaymentSummaryRequest,
   RecordRefundSettlementEvidenceRequest,
   ConfirmRefundSettlementRequest,
   CreateRefundPayoutRequest,
@@ -10,6 +11,8 @@ import type {
   ListRefundDestinationsResponse,
   PreviewRefundPayoutRequest,
   RefreshRefundPayoutRequest,
+  GetPayoutWalletBalanceRequest,
+  ListRefundPayoutsRequest,
   RefundPayoutPreview,
   RefundPayoutView,
 } from '@app/contracts';
@@ -65,7 +68,6 @@ import type {
   ListOrderPaymentsResponse,
   ListOrderQuotesRequest,
   ListOrderQuotesResponse,
-  ListGuestIdentityOrdersRequest,
   ListOrdersRequest,
   ListOrdersResponse,
   ListRingItemVersionsRequest,
@@ -90,8 +92,6 @@ import type {
   RingItemVersionStatusResponse,
   UpdateCurrentRingItemVersionResponse,
   UpdateFinalQuoteRequest,
-  UpdateOrderStatusRequest,
-  UpdateOrderStatusResponse,
 } from '@app/contracts';
 import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
 
@@ -140,14 +140,6 @@ export class OrderingGrpcClient
     );
   }
 
-  listGuestIdentityOrders(
-    request: ListGuestIdentityOrdersRequest,
-  ): Promise<ListOrdersResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.listGuestIdentityOrders(request, metadata),
-    );
-  }
-
   getOrderById(request: GetOrderByIdRequest): Promise<GetOrderByIdResponse> {
     return this.unary((metadata) =>
       this.orderingService.getOrderById(request, metadata),
@@ -186,11 +178,15 @@ export class OrderingGrpcClient
     );
   }
 
-  updateOrderStatus(
-    request: UpdateOrderStatusRequest,
-  ): Promise<UpdateOrderStatusResponse> {
+  getAdminOrderActionCounts() {
     return this.unary((metadata) =>
-      this.orderingService.updateOrderStatus(request, metadata),
+      this.orderingService.getAdminOrderActionCounts({}, metadata),
+    );
+  }
+
+  listAdminOrderEvents(orderId: string) {
+    return this.unary((metadata) =>
+      this.orderingService.listAdminOrderEvents({ orderId }, metadata),
     );
   }
 
@@ -425,6 +421,18 @@ export class OrderingGrpcClient
     );
   }
 
+  getPayoutWalletBalance(request: GetPayoutWalletBalanceRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.getPayoutWalletBalance(request, metadata),
+    );
+  }
+
+  listRefundPayouts(request: ListRefundPayoutsRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.listRefundPayouts(request, metadata),
+    );
+  }
+
   refreshRefundPayout(
     request: RefreshRefundPayoutRequest,
   ): Promise<RefundPayoutView> {
@@ -461,6 +469,12 @@ export class OrderingGrpcClient
   listAdminPayments(request: ListAdminPaymentsRequest) {
     return this.unary((metadata) =>
       this.orderingService.listAdminPayments(request, metadata),
+    );
+  }
+
+  getAdminPaymentSummary(request: GetAdminPaymentSummaryRequest) {
+    return this.unary((metadata) =>
+      this.orderingService.getAdminPaymentSummary(request, metadata),
     );
   }
 

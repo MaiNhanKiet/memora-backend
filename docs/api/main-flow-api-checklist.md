@@ -105,7 +105,7 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | MF01-S01 | Xem catalog, tư vấn AI | F-01, F-11 | catalog.ring_templates, template_variants, materials, gemstone_options, gemstone_slots; platform.ai_conversations, ai_messages, lightrag_knowledge_documents |
 | MF01-S02 | Cấu hình nhẫn, xem 3D | F-01 | catalog.*, inventory.certified_gemstones |
 | MF01-S03 | Ước tính giá, giỏ hàng, chia sẻ, chọn gói bảo dưỡng | F-01, F-03 | pricing.price_items, price_versions, pricing_rules; design.carts, ring_design_drafts, design_codes; platform.share_links |
-| MF01-S04 | Checkout, xác minh danh tính | F-03, F-02 | iam.customer_identities; design.carts |
+| MF01-S04 | Checkout, xác minh danh tính | F-03, F-02 | iam.users (V3); design.carts |
 | MF01-S05 | Tạo đơn, báo giá tạm | F-03 | ordering.orders, ring_items, ring_item_versions, ring_item_version_gemstones, quotes, quote_items; inventory.allocations; memory.memory_cards |
 | MF01-S06 | Thanh toán cọc P1 (chỉ đơn có FP/SW) | F-02, F-03 | ordering.payment_transactions, payment_item_allocations |
 | MF01-S07a | Consent | F-02, F-13 | personalization.consents, consent_ring_items |
@@ -157,19 +157,19 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | 23 | **DESIG-006**<br>POST `/cart/abandon` | Bỏ giỏ hàng hiện tại | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** design.carts | Commerce | — | ✅ dev |
 | 24 | **DESIG-007**<br>GET `/design/drafts/:draftId` | Xem chi tiết một bản thiết kế | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Đọc:** design.ring_design_drafts | Commerce | — | ✅ dev |
 | 25 | **DESIG-008**<br>POST `/design/drafts/:draftId/duplicate` | Nhân bản thiết kế vào giỏ đang mở | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** design.ring_design_drafts, design.carts<br>**Đọc:** catalog.template_variants, catalog.template_compatibilities, inventory.certified_gemstones, pricing.price_versions, pricing.pricing_rules | Commerce | — | ✅ dev |
-| 26 | **DESIG-009**<br>POST `/design/drafts/:draftId`<br>`/share-links` | Tạo mã và link chia sẻ thiết kế | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** design.design_codes<br>**Đọc:** design.ring_design_drafts | Commerce | Sinh mã và link chia sẻ (bảng `design_codes`) | ✅ dev |
-| 27 | **DESIG-010**<br>DELETE `/design/drafts/:draftId`<br>`/share-links/:linkId` | Thu hồi link chia sẻ thiết kế | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** design.design_codes<br>**Đọc:** design.ring_design_drafts | Commerce | — | ✅ dev |
-| 28 | **PLATF-010**<br>GET `/shares/:shareToken` | Mở link chia sẻ xem trước 3D chỉ đọc (MF01-BR23): bản đã cắt bớt dữ liệu, thu hồi được. Link tạo bằng `POST /design/drafts/:draftId/share-links` (xem dòng PLATF-010 ở MF03-S10) | Public (không cần đăng nhập) | **Ghi:** platform.share_links | Experience | — | ✅ dev |
+| 26 | ~~**DESIG-009**<br>POST `/design/drafts/:draftId`<br>`/share-links`~~ | Bỏ ở V3: không còn link chia sẻ. Đây cũng là chỗ duy nhất cấp mã thiết kế (`purpose=DESIGN_CODE`), nên V3 không cấp mã mới | — | — | Commerce | — | ❌ Bỏ ở V3 |
+| 27 | ~~**DESIG-010**<br>DELETE `/design/drafts/:draftId`<br>`/share-links/:linkId`~~ | Bỏ ở V3 cùng DESIG-009 | — | — | Commerce | — | ❌ Bỏ ở V3 |
+| 28 | ~~**PLATF-010**<br>GET `/shares/:shareToken`~~ | Bỏ ở V3: không còn link chia sẻ xem trước 3D | — | — | Experience | — | ❌ Bỏ ở V3 |
 | 29 | Nhập Design Code để chép thiết kế vào giỏ trên thiết bị khác (MF01-AF15, BR29, BR30) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** design.ring_design_drafts, design.carts<br>**Đọc:** design.design_codes | Commerce | — | ✅ dev (`POST /design/drafts/design-code/preview`, `.../redeem`) |
 
 ### MF01-S04 · Checkout, xác minh danh tính
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 30 | **IAM-024**<br>POST `/identities/guest/sessions` | Tạo phiên khách vãng lai ẩn danh | Public (không cần đăng nhập) | Redis (phiên khách) | IAM | — | ✅ dev |
-| 31 | **IAM-011**<br>POST `/identities/guest/verify/request` | Gửi mã xác minh email cho khách | Public (không cần đăng nhập) | Redis (mã xác minh) + gửi email | IAM | — | ✅ dev |
-| 32 | **IAM-012**<br>POST `/identities/guest/verify/confirm` | Xác nhận mã email, tạo danh tính khách | Public (không cần đăng nhập) | **Ghi:** iam.customer_identities | IAM | — | ✅ dev |
-| 33 | **IAM-014**<br>POST `/identities/link-account` | Gắn danh tính khách đã xác minh vào tài khoản | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** iam.customer_identities, platform.audit_logs (qua queue `platform-audit`)<br>**Đọc:** iam.users, iam.user_roles, iam.role_permissions | IAM | — | ✅ dev |
+| 30 | **IAM-024**<br>POST `/guest/sessions` | Tạo phiên khách vãng lai ẩn danh | Public (không cần đăng nhập) | Redis (phiên khách) | IAM | — | ✅ dev |
+| 31 | ~~**IAM-011**<br>POST `/identities/guest/verify/request`~~ | Bỏ ở V3: client nhận SMS qua Firebase, không cần API gửi mã | — | — | IAM | — | ❌ Bỏ ở V3 |
+| 32 | **IAM-012**<br>POST `/guest/phone/verify` | V3: kiểm Firebase ID token của số điện thoại, tìm hoặc tạo hồ sơ khách | Public (không cần đăng nhập) | **Ghi:** iam.users; Redis (guest access) | IAM | Firebase Auth | 🟡 Chờ nghiệm thu |
+| 33 | ~~**IAM-014**<br>POST `/identities/link-account`~~<br>POST `/me/phone/verify` | V3 thay liên kết bằng xác minh SĐT của tài khoản; số của khách thì hỏi rồi chuyển dữ liệu | User đã đăng nhập, chỉ dữ liệu của mình | **Ghi:** iam.users; khi khách đồng ý: design, ordering, personalization, platform | IAM | Firebase Auth | 🟡 Chờ nghiệm thu |
 | 34 | Gộp giỏ khách vào giỏ tài khoản sau khi đăng nhập (MF01-AF01, BR31). Đề xuất `POST /cart/claim-guest` (Bearer + `X-Guest-Session`, idempotent), FE gọi song song với AI-005 | _(xem cột API)_ | — | _chưa xác định_ | Commerce | Gateway → IAM `ValidateGuestSession` | ✅ dev (`POST /cart/claim-guest`) |
 | 35 | **DESIG-005**<br>POST `/cart/validate-checkout` | Kiểm tra giỏ đủ điều kiện checkout (giá, tồn, cấu hình); trả thêm `priceLines` (kèm dòng `DELIVERY_FEE` 0đ), `deliveryAmount`, `finalTotal` (gửi làm `expectedTotal`) và `autoFinalQuoteEligible` | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Đọc:** design.carts, catalog.template_variants, catalog.template_compatibilities, inventory.certified_gemstones, pricing.price_versions, pricing.pricing_rules | Commerce | — | ✅ dev |
 | 36 | **PERSO-004**<br>Source plan SHARED/SEPARATE | Chọn dùng chung hay tách nguồn FP/SW cho 2 nhẫn, gửi kèm lúc tạo đơn | Như ORDER-001 | **Ghi:** ordering.orders | Commerce | Nằm trong payload ORDER-001 (`sourcePlanMode`), không có route riêng | ✅ dev |
@@ -499,9 +499,9 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | 43 | **MEMOR-013**<br>POST `/memory/invitations/redeem` | Người được mời đổi token lấy phiên xem | Public (không cần đăng nhập) | **Ghi:** memory.access_grants | Experience | — | ✅ dev |
 | 44 | **MEMOR-014**<br>GET `/memory/access/:accessSessionId` | Xem nội dung ký ức qua phiên xem | Public (không cần đăng nhập) | **Ghi:** memory.access_grants, memory.memory_cards<br>**Đọc:** memory.memory_contents | Experience | Trang ký ức (FP) hoặc WebAR (SW) | ✅ dev |
 | 45 | Ảnh nhận diện AR của nhẫn (`ar_target_asset_key`, MF03-BR36): Operations tạo `target.png` và `target.json` khi lập Work Order (worker 1.1.0 `ar/target`), ghi key vào thẻ qua `SetCardArTarget`. MEMOR-005 (chi tiết thẻ) và MEMOR-014 trả `arTarget { imageUrl, manifestUrl, expiresAt }` (URL ký 900 giây) | _(nội bộ; đọc qua MEMOR-005, MEMOR-014)_ | — | **Ghi:** memory.memory_cards | Experience, Operations | → Python worker `ar/target`; Experience → Operations `ArTargetService` | ✅ dev (release `main@c83291d`; cần worker 1.1.0 và bật `OPERATIONS_AR_TARGET_ENABLED`) |
-| 46 | **PLATF-011**<br>POST `/shares` | Tạo link chia sẻ xem trước 3D | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** platform.share_links | Experience | — | ✅ dev |
-| 47 | **PLATF-010**<br>GET `/shares/:shareToken` | Xem bản 3D công khai qua link chia sẻ | Public (không cần đăng nhập) | **Ghi:** platform.share_links | Experience | — | ✅ dev |
-| 48 | DELETE `/shares/:shareLinkId` | Thu hồi link chia sẻ 3D | User đã đăng nhập, chỉ dữ liệu của mình<br>hoặc khách vãng lai (phiên guest) | **Ghi:** platform.share_links | Experience | — | ✅ dev |
+| 46 | ~~**PLATF-011**<br>POST `/shares`~~ | Bỏ ở V3 | — | — | Experience | — | ❌ Bỏ ở V3 |
+| 47 | ~~**PLATF-010**<br>GET `/shares/:shareToken`~~ | Bỏ ở V3 | — | — | Experience | — | ❌ Bỏ ở V3 |
+| 48 | ~~DELETE `/shares/:shareLinkId`~~ | Bỏ ở V3 | — | — | Experience | — | ❌ Bỏ ở V3 |
 
 ## MF04 · Hậu mãi (WF-04)
 
@@ -599,7 +599,7 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | Bước | Nghiệp vụ | BM04 | Bảng BM04 chính |
 | --- | --- | --- | --- |
 | F-11 | Quản lý tri thức cho LightRAG | F-11, F-13 | platform.lightrag_knowledge_documents |
-| F-13 | Audit, quyền dữ liệu cá nhân | F-13 | platform.audit_logs, privacy_requests |
+| F-13 | Audit (quyền dữ liệu cá nhân: khách liên hệ cửa hàng, không có API) | F-13 | platform.audit_events |
 | Thông báo | Email hoặc thông báo trong app cho khách | F-06, F-07, F-08 | platform.notifications |
 | Quản trị | Catalog, giá, kho, đơn | — | catalog.*, pricing.*, inventory.*, ordering.orders |
 
@@ -619,16 +619,16 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 8 | **PLATF-017**<br>GET `/admin/audit-logs` | Tra cứu nhật ký kiểm toán | ADMIN<br>`IAM_SECURITY_AUDIT_READ` | **Đọc:** platform.audit_logs | Experience | — | ✅ dev |
-| 9 | **PLATF-018**<br>gRPC `RecordAuditEvent` | Các service ghi sự kiện kiểm toán | Hệ thống | **Ghi:** platform.audit_logs | Experience | Các service → Experience | ✅ dev (nội bộ) |
-| 10 | **AFTER-017**<br>POST `/data-rights/requests` | Tiếp nhận hồ sơ quyền dữ liệu của chính khách, dùng lại `requestId` khi gửi lại | CUSTOMER có `DATA_RIGHTS_REQUEST_OWN`, hoặc guest đã xác minh | **Ghi:** platform.privacy_requests, platform.audit_logs | Experience | `DataRightsService.Submit` | ✅ dev (release 08/12) |
-| 11 | **AFTER-018**<br>GET `/admin/data-rights/requests`<br>GET `/admin/data-rights/requests/:caseId`<br>POST `/admin/data-rights/requests/:caseId/decisions` | Hàng đợi, chi tiết và ghi quyết định/xác minh/tạm giữ/kết quả xử lý thủ công | ADMIN có `DATA_RIGHTS_PROCESS` | **Đọc/ghi:** platform.privacy_requests, platform.audit_logs | Experience | `DataRightsService.List`, `Get`, `Decide` | ✅ dev (release 08/12) |
+| 8 | **PLATF-017**<br>GET `/admin/audit-logs` | Tra cứu nhật ký kiểm toán, gồm cả lịch sử cài đặt (`entityType=settings&field=<key>`) | ADMIN<br>`audit.read` | **Đọc:** platform.audit_events | Experience | — | 🟡 Chờ nghiệm thu |
+| 9 | **PLATF-018**<br>Queue `platform-audit` | Các service gửi sự kiện kiểm toán, Experience ghi | Hệ thống | **Ghi:** platform.audit_events | Experience | IAM → Experience (service khác thêm ở bước của mình) | 🟡 Chờ nghiệm thu (nội bộ) |
+| 10 | ~~**AFTER-017**<br>POST `/data-rights/requests`~~ | Bỏ ở V3: khách liên hệ cửa hàng, Admin chuyển tài khoản sang `INACTIVE` | — | — | Experience | — | ❌ Bỏ ở V3 |
+| 11 | ~~**AFTER-018**<br>GET `/admin/data-rights/requests`<br>GET `/admin/data-rights/requests/:caseId`<br>POST `/admin/data-rights/requests/:caseId/decisions`~~ | Bỏ ở V3 | — | — | Experience | — | ❌ Bỏ ở V3 |
 
 ### Thông báo · Email hoặc thông báo trong app cho khách
 
 | # | API | Làm gì | Role | Bảng truy vấn | Service | Gọi sang service khác | Nhánh |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 12 | Gửi thông báo: đơn sẵn sàng, nhắc nhận hàng, hoá đơn, yêu cầu hậu mãi (MF03-AF17, BR21) | _(xem cột API)_ | — | _Dự kiến._ **Ghi:** platform.notifications | Experience | Các service → Experience `EnqueueNotification` (RPC đã có, chưa service nào gọi) | ✅ dev (`EnqueueNotification`; `GET /notifications`, `PATCH /notifications/:id/read`) |
+| 12 | Gửi thông báo: đơn sẵn sàng, nhắc nhận hàng, hoá đơn, yêu cầu hậu mãi (MF03-AF17, BR21) | _(xem cột API)_ | — | **Ghi:** platform.notifications | Experience | Commerce, Operations → Experience `EnqueueNotification` (gửi cho một user hoặc mọi user của một vai trò) | 🟡 Chờ nghiệm thu (`EnqueueNotification`; `GET /notifications`, `PATCH /notifications/:id/read`) |
 
 ### Quản trị · Catalog, giá, kho, đơn
 
@@ -640,7 +640,7 @@ Chốt với Kiệt ngày 07/12 khi xử lý báo cáo đối chiếu của FE. 
 | 16 | **INVEN-001..004, 006, 012, 013**<br>Phôi, lô đá, đá kiểm định, lịch sử, điều chỉnh kho | Quản trị kho | MANAGER<br>`INVENTORY_MANAGE` | **Ghi:** inventory.stock_lots, inventory.certified_gemstones, inventory.inventory_movements | Commerce | — | ✅ dev |
 | 17 | **ORDER-006**<br>GET `/admin/orders` | Nhân viên liệt kê đơn | STORE_STAFF, MANAGER<br>`ORDER_READ_OPERATIONS` | **Đọc:** ordering.orders | Commerce | — | ✅ dev |
 | 18 | GET `/admin/orders/:orderId` | Nhân viên xem chi tiết đơn | STORE_STAFF, MANAGER<br>`ORDER_READ_OPERATIONS` | **Đọc:** ordering.orders, ordering.payment_transactions | Commerce | — | ✅ dev |
-| 19 | PATCH `/admin/orders/:orderId/status` | Nhân viên đổi trạng thái sản xuất của đơn | STORE_STAFF, MANAGER<br>`ORDER_MANAGE_OPERATIONS` | **Ghi:** ordering.orders, inventory.allocations, inventory.certified_gemstones, inventory.inventory_movements, inventory.stock_lots<br>**Đọc:** ordering.ring_items | Commerce | — | ✅ dev |
+| 19 | ~~PATCH `/admin/orders/:orderId/status`~~ | **Đã bỏ (2026-12-11, Kiệt duyệt):** đổi trạng thái tay đi tắt qua quy trình huỷ/hoàn tiền/nhả đá. Huỷ: `POST /orders/:orderId/cancel` (chưa trả) hoặc cancel-requests (đã trả). | — | — | — | — | Removed |
 
 ## Route bổ sung chưa có mã API (cập nhật 09/12, R55–R57 mới)
 
@@ -807,6 +807,39 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 - Gói `POLISHING_3Y`: 2 lượt mỗi kỳ 12 tháng tính từ kích hoạt, hết sau 3 năm. Lượt chỉ bị trừ khi Claim `CLOSED`.
 - QC sau sửa: `POST /admin/claims/:claimId/qc` (`FINAL_QC`, người QC không được là người đã làm). FAIL thì Manager chọn REWORK hoặc REMAKE.
 - Nhận và trả nhẫn hậu mãi **chỉ tại Store**, trả bằng QR (khách hoặc guest lấy QR qua `GET /claims/:claimId/handback-session`). Đóng Claim cần QC PASS, đã trả nhẫn và đã thanh toán đủ (nếu trả phí).
+
+### Thay đổi hợp đồng ngày 27/12 · Platform V3 (nhánh `refactor/platform-v3-shared`, chưa release, kế hoạch [platform-v3-shared.md](../plans/active/platform-v3-shared.md))
+
+Chỉ dùng với database mới `memora_v3`. Web, portal và mobile phải sửa trước khi dùng bản này.
+
+- **Cài đặt:** `GET /admin/system-configurations` → `GET /admin/settings`; `PUT /admin/system-configurations/{key}` → `PUT /admin/settings/{key}` `{ value, expectedUpdatedAt? }`. 14 khoá mới của V3 thay 13 khoá cũ; `value` có thể là số, chuỗi, object hoặc mảng. Mỗi mục là `{ key, value, default, description, updatedAt?, updatedByUserId? }`. Lỗi: 404 `SETTING_NOT_FOUND`, 400 `SETTING_INVALID_VALUE`, 409 `SETTING_CHANGED`. Quyền đọc `setting.manage` hoặc `delivery.manage`, quyền sửa `setting.manage`.
+- **Lịch sử cài đặt:** bỏ `GET /admin/system-configurations/{key}/history`. Dùng `GET /admin/audit-logs?entityType=settings&field={key}`.
+- **Nhật ký:** mỗi dòng của `GET /admin/audit-logs` là `{ id, actorUserId?, action, entityType, entityId?, changes?, ipAddress?, createdAt }`; `changes` ghi `{ "tên": [trước, sau] }`. Lọc bằng `actorUserId, entityType, entityId, action, field, fromDate, toDate, page, limit`. Gateway không còn ghi mọi request sửa dữ liệu, chỉ ghi các việc quan trọng.
+- **Thông báo:** bỏ `POST /notifications/read-all` (dùng `PATCH`), `DELETE /notifications/{id}`, `POST /notifications/devices`, `DELETE /notifications/devices/{installationId}`. Không còn push xuống điện thoại; còn trong app và email. Bỏ hai trường `referenceType`, `referenceId`: mở màn hình theo `actionPath`. SSE không còn sự kiện `notification.deleted`.
+- **Gửi thử thông báo (mới):** `POST /admin/notifications/test` `{ notificationType }` (quyền `setting.manage`) → 201, gửi dữ liệu mẫu cho chính người gọi. Trả thêm `emailStatus` (`SENT`, `FAILED`, `NONE`) và `emailReason` (`APP_ONLY_TYPE`, `EMAIL_NOT_CONFIGURED`, `NO_VERIFIED_EMAIL`, hoặc mã lỗi của Resend).
+- **Thêm email cho 7 loại:** `PAYMENT_SUCCEEDED`, `ORDER_CANCELLED`, `ORDER_CANCELLATION_APPROVED`, `ORDER_CANCELLATION_REJECTED`, `REFUND_PAID`, `FINAL_QUOTE_READY`, `DESIGN_CHANGES_REQUESTED`.
+- **Cảnh báo cho Manager** gửi tới mọi tài khoản MANAGER đang hoạt động (trong app và email), không gửi vào một hộp thư chung nữa.
+- **Tệp (mới):** `POST /assets/uploads` `{ assetType, fileName, mimeType, sizeBytes, isPrivate? }` → 201 `{ assetId, uploadUrl, method, headers, expiresAt }`; client `PUT` tệp thẳng lên `uploadUrl` với đúng `headers`, link sống 15 phút. `GET /assets/{assetId}/url` → `{ url, expiresAt, fileName, mimeType, sizeBytes }`, link sống 10 phút, cho tệp công khai hoặc tệp do chính mình tải lên. Lỗi: 404 `ASSET_NOT_FOUND`, 409 `ASSET_NOT_UPLOADED`, 503 `ASSET_STORAGE_UNAVAILABLE`.
+- **Bỏ link chia sẻ:** `POST /shares`, `GET /shares/{shareToken}`, `DELETE /shares/{shareLinkId}`, `POST /design/drafts/{draftId}/share-links`, `DELETE /design/drafts/{draftId}/share-links/{linkId}`. Không còn cách cấp mã thiết kế mới; hai route `design-code/preview` và `design-code/redeem` giữ tới bước Design.
+- **Bỏ yêu cầu quyền dữ liệu:** `POST /data-rights/requests` và ba route `/admin/data-rights/requests*`. Khách liên hệ cửa hàng, Admin chuyển tài khoản sang `INACTIVE`.
+- **Mời xem Memory** không còn gửi email; chủ Memory tự gửi link mà API trả về.
+- **Giờ chốt đặt lịch giao** mặc định 16:00 (trước là 15:00), theo `delivery_cutoff_time`.
+- **Cần làm trước khi dùng:** Resend có template `memora-notification` đã publish, biến `TITLE`, `BODY`, `LINK_URL`. Experience cần `IAM_GRPC_URL`, `IAM_INTERNAL_GRPC_SECRET` và database `memora_v3`. Bỏ `API_GATEWAY_WEB_PUBLIC_BASE_URL`, `OPERATIONS_PICKUP_MANAGER_EMAIL`, `PUSH_ENABLED`, `FIREBASE_SERVICE_ACCOUNT_FILE`.
+
+### Thay đổi hợp đồng ngày 27/12 · IAM V3 (nhánh `refactor/iam-v3-auth`, chưa release, kế hoạch [iam-v3-auth.md](../plans/active/iam-v3-auth.md))
+
+Chỉ dùng với database mới `memora_v3`. Web, portal và mobile phải sửa trước khi dùng bản này.
+
+- **Đăng ký:** `POST /auth/register` trả 202 `{ registrationId, expiresInSeconds }`, chưa tạo user. `POST /auth/register/confirm` và `POST /auth/register/resend` nhận `registrationId` thay cho email. Mã sai hoặc hết hạn → 400 `REGISTRATION_CODE_INVALID`. Khách đã xác minh SĐT gửi kèm `X-Guest-Access` thì giữ nguyên hồ sơ và id.
+- **Số điện thoại:** chỉ Firebase phone token mới xác minh được số. `POST /guest/phone/verify` `{ firebaseIdToken, fullName? }` trả `outcome: GUEST_VERIFIED | ACCOUNT_EXISTS`. Mới `POST /me/phone/verify` `{ firebaseIdToken, mergeGuestData? }` trả `status: VERIFIED | CONSENT_REQUIRED`. `PATCH /me` chỉ còn `fullName`.
+- **User object:** bỏ `authProvider`; thêm `accountType`, `emailVerified`, `phoneVerified`, `hasPassword`, `googleLinked`.
+- **Đổi đường dẫn:** `POST /identities/guest/sessions` → `POST /guest/sessions`; `POST /identities/guest/verify/confirm` → `POST /guest/phone/verify`; `POST /auth/resend-verification` → `POST /auth/register/resend`.
+- **Bỏ route:** `POST /identities/guest/verify/request`, `GET /identities/me`, `GET /identities/me/guest-orders`, `POST /identities/me/guest-orders/sync`, `POST /identities/link-account`, `GET /admin/users/{userId}/roles`, `GET /admin/users/{userId}/security-audit-events`. Không còn lỗi 409 `GUEST_ORDER_SYNC_REQUIRED`.
+- **Admin:** gỡ role bằng `DELETE /admin/users/{userId}/roles/{roleCode}`. Trạng thái `DISABLED` đổi thành `INACTIVE`. Lọc nhân viên bằng `isStaff=true|false`, thêm `accountType` và `roleCode`. Mới `PATCH /admin/users/{userId}` `{ fullName?, email? }` (chỉ nhân viên). `POST /admin/users` và `POST /admin/users/{userId}/password/reset` nhận `password` tùy chọn; có gửi thì response không trả lại mật khẩu. Không dùng được trên tài khoản của chính mình (403 `CANNOT_MANAGE_OWN_ACCOUNT`, thay `CANNOT_RESET_OWN_PASSWORD`); chỉ ADMIN sửa hoặc khóa được ADMIN (403 `ADMIN_ROLE_REQUIRED`). Chi tiết: [iam/admin.md](iam/admin.md).
+- **Phiên đăng nhập:** đăng xuất, đổi hoặc đặt lại mật khẩu, khóa tài khoản làm access token mất hiệu lực ngay (401), không đợi hết 15 phút. Token cấp trước bản này không dùng được nữa, người dùng đăng nhập lại một lần.
+- **Mã quyền:** `GET /me/permissions` và các API phân quyền trả 24 mã V3 (`order.manage`…). Bảng đối chiếu: [iam-permission-matrix.md](../architecture/iam-permission-matrix.md). Cột Role trong checklist này vẫn ghi tên cũ cho tới khi từng domain chuyển.
+- `GET /admin/audit-logs` cần `audit.read` (chỉ ADMIN).
+- `POST /admin/payments/{refundTransactionId}/settlement-evidence` tạm thời không role nào gọi được: route đòi STORE_STAFF cùng quyền quản lý đơn, mà V3 chỉ cấp quyền đó cho MANAGER. Sẽ gộp vào `confirm-settlement` ở bước Commerce.
 
 ### Thay đổi hợp đồng từ 08/12 (xử lý FE_RES, kế hoạch `docs/plans/archive/fe-res-remediation.md`)
 
@@ -1265,8 +1298,10 @@ Sinh từ DTO trong code Gateway (06/12); phần đổi hợp đồng từ 07/12
 | POST | `/admin/production/laser-profiles/:profileId/approve` | `expectedUpdatedAt` | — | — | — | — |
 | POST | `/admin/production/work-orders` | `expectedRouteVersion` | `requestId` | — | — | — |
 | POST | `/admin/production/work-orders/:workOrderId/assignments` | `expectedAssignment` | — | — | — | — |
-| POST | `/admin/users/:userId/roles/:roleCode/revoke` | `expectedAssignmentId` | — | — | — | — |
+| DELETE | `/admin/users/:userId/roles/:roleCode` | — | — | — | — | — |
 | PATCH | `/admin/users/:userId/status` | `expectedStatus` | — | — | — | — |
+| POST | `/admin/users` | — | — | — | — | có |
+| POST | `/admin/users/:userId/password/reset` | — | — | — | — | có |
 | POST | `/ai/conversations/claim-guest` | — | — | — | `x-guest-session` | — |
 | GET | `/cart` | — | — | — | — | — |
 | POST | `/cart/abandon` | `expectedCartId` | — | — | — | — |
@@ -1288,7 +1323,6 @@ Sinh từ DTO trong code Gateway (06/12); phần đổi hợp đồng từ 07/12
 | POST | `/claims/:claimId/quotes/:quoteId/decline` | — | — | — | — | — |
 | GET | `/design/drafts/:draftId` | — | — | — | — | — |
 | POST | `/design/drafts/:draftId/duplicate` | — | — | — | `idempotency-key` | — |
-| POST | `/design/drafts/:draftId/share-links` | — | — | — | — | — |
 | POST | `/design/drafts/design-code/preview` | — | — | — | — | — |
 | POST | `/design/drafts/design-code/redeem` | — | — | — | — | — |
 | GET | `/fingerprint/capture-sessions/:sessionId/attempts/:attemptNo/image` | — | — | — | — | có |
@@ -1300,7 +1334,7 @@ Sinh từ DTO trong code Gateway (06/12); phần đổi hợp đồng từ 07/12
 | POST | `/fulfillment/delivery-trips/:tripId/actions` | `expectedRevision` | `requestId` | — | — | — |
 | GET | `/fulfillment/handover-sessions/:sessionId` | — | — | — | — | có |
 | POST | `/fulfillment/handover-sessions/:sessionId/complete` | — | — | — | — | — |
-| POST | `/identities/guest/verify/confirm` | — | — | — | `x-guest-session` | — |
+| POST | `/guest/phone/verify` | — | — | — | `x-guest-session` | — |
 | GET | `/memory/access/:accessSessionId` | — | — | — | `x-memory-unlock` | có |
 | POST | `/memory/access/:accessSessionId/unlock` | — | — | — | — | có |
 | GET | `/memory/cards/:cardId/contents` | — | — | — | `x-memory-unlock` | có |
@@ -1341,8 +1375,6 @@ Sinh từ DTO trong code Gateway (06/12); phần đổi hợp đồng từ 07/12
 | GET | `/production/work-orders/:workOrderId` | — | — | — | — | có |
 | POST | `/production/work-orders/:workOrderId/exceptions` | — | `requestId` | — | — | — |
 | POST | `/production/work-orders/:workOrderId/laser/authorize` | — | — | — | — | có |
-| POST | `/shares` | — | — | — | — | — |
-| GET | `/shares/:shareToken` | — | — | — | — | — |
 
 ## Contract giữa các service
 
@@ -1495,7 +1527,7 @@ Kiểm thử PostgreSQL tạm đã xác nhận báo giá cũ bị chặn, đóng
 - **Chủ đơn cũ đã sửa** (09/12, `server-scripts/owner-identity-fix/`): 79 dòng của 28 đơn cũ đang lưu user id được đổi sang customer identity id, nên khách thấy lại đơn của mình. Lỗi này có từ trước commit `41ea5d9`.
 - **Tồn kho**: server đang dùng lô mẫu `[SEED-SAMPLE]` (20 phôi mỗi biến thể, 100 viên mỗi tùy chọn đá thiếu); cần thay bằng số thật. Từ `main@7054628` thiếu lô thì đơn không được Lock, nên số tồn phải đúng trước khi nhận đơn thật. Script rollback ở `server-scripts/stock-seed/`.
 - **Đá và gói trên catalog** (FE CAT-DATA-01): Aurelia chưa gán đá tương thích; `POLISHING_3Y` của Bar / Yellow Gold 18K chưa có giá.
-- **Email Manager**: `operations.env` trên server đã có dòng `OPERATIONS_PICKUP_MANAGER_EMAIL=` (09/12) nhưng còn trống. Khi trống, email case đơn không đến nhận ngày 30 và email chuyển cấp SLA cho Manager không được gửi. Cần điền hộp thư Manager.
+- **Email Manager**: `operations.env` trên server đã có dòng `OPERATIONS_PICKUP_MANAGER_EMAIL=` (09/12) nhưng còn trống. Bản V3 bỏ biến này và báo cho mọi tài khoản MANAGER. Ở bản đang chạy, khi trống, email case đơn không đến nhận ngày 30 và email chuyển cấp SLA cho Manager không được gửi. Cần điền hộp thư Manager.
 - **URL localhost trong cấu hình server**: theo cấu hình hiện tại, các URL sau trỏ `http://localhost:5176`:
   - link trong email thông báo (`EXPERIENCE_NOTIFICATION_WEB_BASE_URL`)
   - URL sau đăng nhập Google (`FRONTEND_AUTH_SUCCESS_URL`, `FRONTEND_AUTH_FAILURE_URL`)

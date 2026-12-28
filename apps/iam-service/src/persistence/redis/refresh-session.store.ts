@@ -21,12 +21,16 @@ export type RotateSessionResult =
 const SESSION_KEY_PREFIX = 'iam:rt:session:';
 const USER_SESSIONS_KEY_PREFIX = 'iam:rt:user:';
 
+// A rotated session can outlive the first TTL of the user's set, so the set is renewed too:
+// `revokeAllForUser` finds the sessions only through it.
 const ROTATE_SCRIPT = `
 local key = KEYS[1]
+local userKey = KEYS[2]
 local expected = ARGV[1]
 local nextJson = ARGV[2]
 local ttl = tonumber(ARGV[3])
 local now = tonumber(ARGV[4])
+local sessionId = ARGV[5]
 local current = redis.call('GET', key)
 if not current then
   return 'missing'
@@ -37,6 +41,10 @@ if session.revoked then
 end
 if session.tokenHash == expected then
   redis.call('SET', key, nextJson, 'EX', ttl)
+  redis.call('SADD', userKey, sessionId)
+  if redis.call('TTL', userKey) < ttl then
+    redis.call('EXPIRE', userKey, ttl)
+  end
   return 'rotated'
 end
 if session.previousTokenHash == expected
@@ -92,12 +100,14 @@ export class RedisRefreshSessionStore {
         .getClient()
         .eval(
           ROTATE_SCRIPT,
-          1,
+          2,
           sessionKey(sessionId),
+          userSessionsKey(next.userId),
           expectedHash,
           serialize(next),
           String(ttlSeconds),
           String(nowMs),
+          sessionId,
         );
 
       if (typeof result !== 'string') {
@@ -147,7 +157,8 @@ export class RedisRefreshSessionStore {
       for (const sessionId of sessionIds) {
         pipeline.del(sessionKey(sessionId));
       }
-      pipeline.del(userSessionsKey(userId));
+      // Not DEL: a session saved since the read above stays listed.
+      pipeline.srem(userSessionsKey(userId), ...sessionIds);
       await pipeline.exec();
     } catch (error) {
       throwToUnavailable(error);

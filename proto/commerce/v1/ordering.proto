@@ -49,7 +49,12 @@ service OrderingService {
   rpc GetMemoryContentEligibility (GetMemoryContentEligibilityRequest) returns (GetMemoryContentEligibilityResponse);
   rpc ListAdminOrders (ListAdminOrdersRequest) returns (ListAdminOrdersResponse);
   rpc GetAdminOrderDetails (GetAdminOrderDetailsRequest) returns (GetAdminOrderDetailsResponse);
-  rpc UpdateOrderStatus (UpdateOrderStatusRequest) returns (UpdateOrderStatusResponse);
+  // order-list-actions: counts of the Manager work queues (same conditions as needs_action).
+  rpc GetAdminOrderActionCounts (GetAdminOrderActionCountsRequest) returns (GetAdminOrderActionCountsResponse);
+  // order-list-actions: business events of one order recorded in Commerce, oldest first.
+  rpc ListAdminOrderEvents (ListAdminOrderEventsRequest) returns (ListAdminOrderEventsResponse);
+  // UpdateOrderStatus was removed (2026-12-11): it cancelled orders around the cancellation,
+  // refund and stone release flow. Do not reuse the name.
   rpc ListRingItemVersions (ListRingItemVersionsRequest) returns (ListRingItemVersionsResponse);
   rpc UpdateCurrentRingItemVersion (UpdateCurrentRingItemVersionRequest) returns (UpdateCurrentRingItemVersionResponse);
   // V1/V2 (2026-12-07): customer design revision lifecycle for FINGERPRINT / SOUNDWAVE ring items.
@@ -86,6 +91,8 @@ service OrderingService {
   rpc PreviewClaimServiceQuote (PreviewClaimServiceQuoteRequest) returns (ClaimServiceQuotePreview);
   rpc DeclineClaimServiceQuote (DeclineClaimServiceQuoteRequest) returns (FullQuoteDetail);
   rpc ListAdminPayments (ListAdminPaymentsRequest) returns (ListAdminPaymentsResponse);
+  // receipts-summary: settled receipts and refunds per Vietnam date range (Manager dashboard).
+  rpc GetAdminPaymentSummary (GetAdminPaymentSummaryRequest) returns (AdminPaymentSummary);
   rpc GetClaimFinanceStatus (GetClaimFinanceStatusRequest) returns (GetClaimFinanceStatusResponse);
   rpc RecordRefundSettlementEvidence (RecordRefundSettlementEvidenceRequest) returns (RefundSettlementResponse);
   rpc ConfirmRefundSettlement (ConfirmRefundSettlementRequest) returns (RefundSettlementResponse);
@@ -98,6 +105,8 @@ service OrderingService {
   rpc CreateClaimPaymentLink (CreateClaimPaymentLinkRequest) returns (PaymentLinkResponse);
   rpc ListClaimPayments (ListClaimPaymentsRequest) returns (ListClaimPaymentsResponse);
   rpc GetPickupOrderContext (GetPickupOrderContextRequest) returns (GetPickupOrderContextResponse);
+  // D-GAP-02, internal (Operations): business order numbers of up to 200 orders, in one call.
+  rpc GetOrderNumbers (GetOrderNumbersRequest) returns (GetOrderNumbersResponse);
   rpc CheckDeliveryPaymentCutoff (CheckDeliveryPaymentCutoffRequest) returns (CheckDeliveryPaymentCutoffResponse);
   rpc SwitchReturnedDeliveryToPickup (DeliveryPickupFallbackRequest) returns (OrderHandoverTransitionResponse);
   rpc GetOrderDeliveryContext (GetOrderDeliveryContextRequest) returns (GetOrderDeliveryContextResponse);
@@ -112,10 +121,27 @@ service OrderingService {
   rpc PreviewRefundPayout (PreviewRefundPayoutRequest) returns (RefundPayoutPreview);
   rpc CreateRefundPayout (CreateRefundPayoutRequest) returns (RefundPayoutView);
   rpc RefreshRefundPayout (RefreshRefundPayoutRequest) returns (RefundPayoutView);
+  // payout-wallet-and-reconcile (2026-12-11): read-only payout wallet balance and payout list.
+  rpc GetPayoutWalletBalance (GetPayoutWalletBalanceRequest) returns (PayoutWalletBalance);
+  rpc ListRefundPayouts (ListRefundPayoutsRequest) returns (ListRefundPayoutsResponse);
 }
 
 message GetPickupOrderContextRequest {
   string order_id = 1;
+}
+
+message GetOrderNumbersRequest {
+  repeated string order_ids = 1;
+}
+
+message OrderNumber {
+  string order_id = 1;
+  string order_no = 2;
+}
+
+// Unknown ids are left out.
+message GetOrderNumbersResponse {
+  repeated OrderNumber items = 1;
 }
 
 message CheckDeliveryPaymentCutoffRequest {
@@ -183,6 +209,8 @@ message ProductionOrderRing {
   // Display names for staff screens (dispatch manifest); not used for production rules.
   optional string template_name = 12;
   optional string material_name = 13;
+  // J-BE-03: public CDN URL of the template's primary catalog image (reference picture only).
+  optional string template_image_url = 14;
 }
 
 message ProductionOrderGemstone {
@@ -559,6 +587,53 @@ message ListAdminOrdersRequest {
   string date_from = 5;
   string date_to = 6;
   repeated string order_ids = 7;
+  // order-list-actions: DECIDE_CANCELLATION | RESOLVE_PRODUCTION | RECONCILE_PAYMENT | CREATE_FINAL_QUOTE
+  optional string needs_action = 8;
+  // orders.payment_attention_reason equals this value.
+  optional string attention = 9;
+  optional bool cancellation_requested = 10;
+  // createdAt (default) | urgency
+  optional string sort = 11;
+  // order-stage-filter: DEPOSIT_DESIGN | QUOTE_PAYMENT | PRODUCTION | HANDOVER | CLOSED
+  optional string stage = 12;
+}
+
+message AdminOrderDeadline {
+  // P1_DUE | FINAL_QUOTE_EXPIRES
+  string kind = 1;
+  string at = 2;
+}
+
+message AdminOrderActionCount {
+  string code = 1;
+  int32 count = 2;
+}
+
+message GetAdminOrderActionCountsRequest {
+  optional string scope = 1;
+}
+
+message GetAdminOrderActionCountsResponse {
+  repeated AdminOrderActionCount counts = 1;
+  // order-stage-filter: orders per stage code.
+  repeated AdminOrderActionCount stage_counts = 2;
+}
+
+message AdminOrderEvent {
+  string at = 1;
+  string type = 2;
+  optional string actor_role = 3;
+  optional string actor_user_id = 4;
+  optional double amount = 5;
+  optional string detail = 6;
+}
+
+message ListAdminOrderEventsRequest {
+  string order_id = 1;
+}
+
+message ListAdminOrderEventsResponse {
+  repeated AdminOrderEvent events = 1;
 }
 
 message AdminOrderSummaryItem {
@@ -577,6 +652,12 @@ message AdminOrderSummaryItem {
   string updated_at = 13;
   optional OrderCancellationSummary cancellation_request = 14;
   optional string fulfillment_mode = 15;
+  // order-list-actions
+  optional string attention_reason = 16;
+  optional double paid_amount = 17;
+  optional double due_amount = 18;
+  optional string next_action = 19;
+  optional AdminOrderDeadline next_deadline = 20;
 }
 
 message ListAdminOrdersResponse {
@@ -626,21 +707,6 @@ message GetAdminOrderDetailsResponse {
 message StockShortage {
   optional string template_variant_id = 1;
   repeated string gemstone_option_ids = 2;
-}
-
-message UpdateOrderStatusRequest {
-  string order_id = 1;
-  string target_status = 2;
-  string reason = 3;
-  string staff_user_id = 4;
-}
-
-message UpdateOrderStatusResponse {
-  string order_id = 1;
-  string order_no = 2;
-  string previous_status = 3;
-  string current_status = 4;
-  string updated_at = 5;
 }
 
 // -----------------------------------------------------------------------------
@@ -1048,6 +1114,10 @@ message PersonalizationRingItem {
   optional int32 version_no = 6;
   optional string revision_kind = 7;
   optional string customer_confirmed_at = 8;
+  // design-review-3d: template of the current version, for the Manager 3D view.
+  optional string template_variant_id = 9;
+  optional string ring_template_id = 10;
+  optional string template_code = 11;
 }
 
 message GetOrderPersonalizationContextResponse {
@@ -1374,6 +1444,8 @@ message DecideOrderCancellationRequest {
   string reason = 5;
   optional double approved_cost = 6;
   optional string cost_evidence = 7;
+  // Pricing rules: MEMORA's fault; approved_cost must be 0 and no rule is needed.
+  optional bool memora_fault = 8;
 }
 // MF02-CANCEL01: no cost, evidence or reason; the stored decision and approver are kept.
 message ResumeOrderCancellationRequest {
@@ -1435,6 +1507,14 @@ message OrderCancellationDetail {
   optional string suggested_cost_note = 9;
   // Evidence stored with the approved cost.
   optional string cost_evidence = 10;
+  // Pricing rules: BEFORE_PRODUCTION_LOCK | IN_PRODUCTION | READY_FOR_HANDOVER.
+  optional string cancellation_stage = 11;
+  // CANCELLATION_FEE of the stage: stored at decision, live while REQUESTED.
+  optional double suggested_fee = 12;
+  optional string suggested_fee_pricing_rule_id = 13;
+  // AVAILABLE | RULE_MISSING | NOT_APPLICABLE (MEMORA fault).
+  optional string suggested_fee_status = 14;
+  optional bool memora_fault = 15;
 }
 
 message CancellationSuggestedCostItem {
@@ -1588,6 +1668,43 @@ message ListAdminPaymentsResponse {
   int32 limit = 3;
   int32 total = 4;
 }
+// receipts-summary. from / to: inclusive YYYY-MM-DD dates in Asia/Ho_Chi_Minh; group_by day | week | month.
+message GetAdminPaymentSummaryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string from = 2;
+  string to = 3;
+  string group_by = 4;
+}
+message AdminPaymentStageAmount {
+  string stage = 1;
+  double amount = 2;
+}
+message AdminPaymentSummaryTotals {
+  double received = 1;
+  double refunded = 2;
+  double net = 3;
+  int32 transactions = 4;
+  // Received PAYMENT amounts by payment stage (every stage, 0 when none).
+  repeated AdminPaymentStageAmount by_stage = 5;
+  // Received PAYMENT amounts of after-sales claims (included in received).
+  double after_sales = 6;
+}
+message AdminPaymentSummaryBucket {
+  string start = 1;
+  string end = 2;
+  double received = 3;
+  double refunded = 4;
+  double net = 5;
+  int32 transactions = 6;
+}
+message AdminPaymentSummary {
+  string currency = 1;
+  string from = 2;
+  string to = 3;
+  string group_by = 4;
+  AdminPaymentSummaryTotals totals = 5;
+  repeated AdminPaymentSummaryBucket buckets = 6;
+}
 message GetClaimFinanceStatusRequest {
   string claim_id = 1;
 }
@@ -1720,6 +1837,40 @@ message RefundPayoutView {
   optional string completed_at = 22;
   string created_at = 23;
   string updated_at = 24;
+  // payout-wallet-and-reconcile: the refund's order (or claim) and the bank short name.
+  optional string order_id = 25;
+  optional string claim_id = 26;
+  optional string bank_name = 27;
+}
+message GetPayoutWalletBalanceRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+}
+// Read only: never creates, tops up or moves money; never the full account number or keys.
+message PayoutWalletBalance {
+  bool configured = 1;
+  bool enabled = 2;
+  // Set when configured and PayOS answered.
+  optional double balance = 3;
+  optional string currency = 4;
+  optional string account_name = 5;
+  optional string account_last4 = 6;
+  string checked_at = 7;
+}
+message ListRefundPayoutsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // Any of SUBMITTING, PROCESSING, UNKNOWN, SUCCEEDED, FAILED, CANCELLED, REJECTED, REVERSED;
+  // empty = the unresolved ones (SUBMITTING, PROCESSING, UNKNOWN).
+  repeated string statuses = 2;
+  int32 page = 3;
+  int32 limit = 4;
+}
+message ListRefundPayoutsResponse {
+  repeated RefundPayoutView items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+  // Payouts still SUBMITTING / PROCESSING / UNKNOWN, whatever the filter (badge).
+  int32 unresolved_count = 5;
 }
 message RefundPayoutPreview {
   string refund_transaction_id = 1;

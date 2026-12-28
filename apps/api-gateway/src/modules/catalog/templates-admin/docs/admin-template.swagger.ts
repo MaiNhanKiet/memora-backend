@@ -10,6 +10,7 @@ import {
   AdminTemplateDetailResponseDto,
   TemplateResponseDto,
 } from '../../browse/dto/catalog-response.dto';
+import { AdminGemstoneLayoutResponseDto } from '../dto/gemstone-layout.dto';
 
 export function ApiListAdminTemplatesDocs() {
   return applyDecorators(
@@ -17,7 +18,7 @@ export function ApiListAdminTemplatesDocs() {
     ApiOperation({
       summary: 'List ring templates for catalog administration',
       description:
-        'Requires CATALOG_TEMPLATE_MANAGE. Omitting status includes DRAFT, ACTIVE and ARCHIVED templates.',
+        'Requires CATALOG_TEMPLATE_MANAGE. Omitting status includes DRAFT, ACTIVE, PAUSED and ARCHIVED templates.',
     }),
     ApiSuccessResponse({
       type: TemplateResponseDto,
@@ -105,7 +106,46 @@ export function ApiPublishTemplateDocs() {
     ApiResponse({
       status: 409,
       description:
-        'TEMPLATE_ASSET_REQUIRED, TEMPLATE_ASSET_UNAVAILABLE:<url>, TEMPLATE_PRIMARY_IMAGE_REQUIRED or TEMPLATE_CHANGED:<updatedAt>',
+        'TEMPLATE_ASSET_REQUIRED, TEMPLATE_ASSET_UNAVAILABLE:<url>, TEMPLATE_PRIMARY_IMAGE_REQUIRED, TEMPLATE_GEMSTONES_REQUIRED:<groupCode>[,<groupCode>...] (a required gemstone group has no ACTIVE stone for some ACTIVE variant), TEMPLATE_CHANGED:<updatedAt>, or TEMPLATE_PAUSED (use POST .../resume)',
+    }),
+  );
+}
+
+export function ApiPauseTemplateDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[CAT-PAUSE] Pause a ring template (ACTIVE -> PAUSED)',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. Hides the template from the public catalog and blocks new quotes, carts and checkouts; orders already placed go on (Final Quote, payment, production). Prices, stock, variants and the gemstone layout stay editable as for an ACTIVE template. Pausing a PAUSED template returns it unchanged.',
+    }),
+    ApiBearerAuth(),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiSuccessResponse({ type: TemplateResponseDto }),
+    ApiResponse({ status: 404, description: 'Template not found' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'TEMPLATE_NOT_ACTIVE (DRAFT), TEMPLATE_ARCHIVED, TEMPLATE_CHANGED:<updatedAt>',
+    }),
+  );
+}
+
+export function ApiResumeTemplateDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary:
+        '[CAT-PAUSE] Sell a paused ring template again (PAUSED -> ACTIVE)',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. No new publish: GLB, images and gemstone layout are kept. Same rules as publish. Resuming an ACTIVE template returns it unchanged.',
+    }),
+    ApiBearerAuth(),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiSuccessResponse({ type: TemplateResponseDto }),
+    ApiResponse({ status: 404, description: 'Template not found' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'TEMPLATE_NO_SELLABLE_VARIANT, TEMPLATE_ASSET_REQUIRED, TEMPLATE_ASSET_UNAVAILABLE:<url>, TEMPLATE_PRIMARY_IMAGE_REQUIRED, TEMPLATE_GEMSTONES_REQUIRED:<groupCode>[,<groupCode>...], TEMPLATE_NOT_PAUSED (DRAFT), TEMPLATE_ARCHIVED, TEMPLATE_CHANGED:<updatedAt>',
     }),
   );
 }
@@ -152,7 +192,7 @@ export function ApiReplaceTemplateGalleryDocs() {
     ApiResponse({
       status: 503,
       description:
-        'CATALOG_STORAGE_UNAVAILABLE: catalog storage not configured',
+        'CATALOG_STORAGE_UNAVAILABLE: catalog storage not configured. STORAGE_UNREACHABLE: the uploaded objects could not be checked right now (timeout, refused); nothing was saved, retry.',
     }),
   );
 }
@@ -273,5 +313,44 @@ export function ApiArchiveTemplateDocs() {
     ApiBearerAuth(),
     ApiParam({ name: 'templateId', description: 'Template UUID' }),
     ApiResponse({ status: 200, description: 'Template archived successfully' }),
+  );
+}
+
+export function ApiGetGemstoneLayoutDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary:
+        '[CAT-LAYOUT] Gemstone groups, slots and allowed stones of a template',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. Works for DRAFT, ACTIVE and ARCHIVED templates (the public configuration-options read only serves ACTIVE ones). compatibilities lists every variant x group with the revision PUT /admin/catalog/compatibilities expects.',
+    }),
+    ApiBearerAuth(),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiSuccessResponse({ type: AdminGemstoneLayoutResponseDto }),
+    ApiResponse({ status: 404, description: 'Template not found' }),
+  );
+}
+
+export function ApiReplaceGemstoneLayoutDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[CAT-LAYOUT] Replace the gemstone layout of a template',
+      description:
+        'Requires CATALOG_TEMPLATE_MANAGE. Sends the whole layout. DRAFT: groups are matched by code and slots by slotIndex; a removed group also loses its allowed stones. ACTIVE: only glbNodeName may change, so orders keep their slots. Slot code defaults to GEM_SLOT_<GROUP>_<slotIndex>, glbNodeName to the slot code. Refreshes the public catalog cache.',
+    }),
+    ApiBearerAuth(),
+    ApiParam({ name: 'templateId', description: 'Template UUID' }),
+    ApiSuccessResponse({ type: AdminGemstoneLayoutResponseDto }),
+    ApiResponse({
+      status: 400,
+      description:
+        'GEMSTONE_LAYOUT_INVALID:<field>: duplicate group/slot code, slotIndex or glbNodeName, a group without slots, more than 20 groups or 50 slots',
+    }),
+    ApiResponse({ status: 404, description: 'Template not found' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'GEMSTONE_LAYOUT_CHANGED:<revision> (stale expectedRevision), GEMSTONE_LAYOUT_LOCKED (ACTIVE template, more than glbNodeName changed), GEMSTONE_SLOT_IN_USE (an order uses a removed slot), TEMPLATE_ARCHIVED',
+    }),
   );
 }

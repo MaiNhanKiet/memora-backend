@@ -63,6 +63,48 @@ export function ApiCreatePricingRuleDocs() {
   );
 }
 
+export function ApiDeletePricingRuleDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PR-07] Delete a DRAFT pricing rule',
+      description:
+        'Requires permission PRICING_MANAGE. Only a DRAFT rule can be deleted (a draft is never used by a quote). 409 PRICING_RULE_NOT_DRAFT otherwise.',
+    }),
+    bearer,
+    ApiParam({ name: 'ruleId', type: 'string', format: 'uuid' }),
+    ApiResponse({ status: 204, description: 'Draft deleted' }),
+    ApiResponse({ status: 409, description: 'PRICING_RULE_NOT_DRAFT' }),
+    notFound('Pricing rule'),
+    unauthorized,
+    forbidden,
+  );
+}
+
+export function ApiArchivePricingRuleDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[PR-08] Stop an ACTIVE pricing rule without a replacement',
+      description:
+        'Requires permission PRICING_MANAGE. ACTIVE -> ARCHIVED (effectiveTo = now). For DELIVERY_FEE, CANCELLATION_FEE and REDELIVERY_FEE the scope then has no rule, so the flows that charge it answer 409 PRICING_RULE_MISSING:<ruleType>:<scope> until a new rule is activated. For RESIZE_FEE that variant and direction has no resize fee.',
+    }),
+    bearer,
+    ApiParam({ name: 'ruleId', type: 'string', format: 'uuid' }),
+    ApiSuccessResponse({
+      type: PricingRuleResponseDto,
+      status: 200,
+      description: 'The archived rule',
+    }),
+    ApiResponse({
+      status: 409,
+      description:
+        'ACTIVE_RULE_CHANGED:<current active id or NONE>: the rule is no longer ACTIVE or expectedActiveRuleId differs',
+    }),
+    notFound('Pricing rule'),
+    unauthorized,
+    forbidden,
+  );
+}
+
 export function ApiActivatePricingRuleDocs() {
   return applyDecorators(
     ApiOperation({

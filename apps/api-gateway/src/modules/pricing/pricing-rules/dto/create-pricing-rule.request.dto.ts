@@ -14,6 +14,17 @@ import {
   type ValidatorConstraintInterface,
 } from 'class-validator';
 
+export {
+  CANCELLATION_STAGES,
+  DELIVERY_ZONE_CODES,
+  REDELIVERY_REASONS,
+} from '@app/contracts';
+import {
+  CANCELLATION_STAGES,
+  DELIVERY_ZONE_CODES,
+  REDELIVERY_REASONS,
+} from '@app/contracts';
+
 /**
  * Same values as the `pricing.pricing_rules.rule_type` CHECK constraint, which is also what
  * the Commerce calculator reads (RESIZE_FEE drives the price estimate).
@@ -48,6 +59,32 @@ function isResizeFeeConfig(config: unknown): boolean {
         value >= 0,
     )
   );
+}
+
+/** PR-06: DELIVERY_FEE, CANCELLATION_FEE and REDELIVERY_FEE take exactly `{ base_fee }`. */
+function isBaseFeeConfig(config: unknown): boolean {
+  if (typeof config !== 'object' || config === null || Array.isArray(config))
+    return false;
+  const entries = Object.entries(config);
+  return (
+    entries.length === 1 &&
+    entries[0][0] === 'base_fee' &&
+    typeof entries[0][1] === 'number' &&
+    Number.isSafeInteger(entries[0][1]) &&
+    entries[0][1] >= 0
+  );
+}
+
+@ValidatorConstraint({ name: 'feeRuleConfig', async: false })
+class FeeRuleConfigConstraint implements ValidatorConstraintInterface {
+  validate(config: unknown, args: ValidationArguments): boolean {
+    const body = args.object as { ruleType?: string };
+    return body.ruleType === 'RESIZE_FEE' || isBaseFeeConfig(config);
+  }
+
+  defaultMessage(): string {
+    return 'config for DELIVERY_FEE, CANCELLATION_FEE and REDELIVERY_FEE must be { base_fee: <non-negative whole VND> }';
+  }
 }
 
 @ValidatorConstraint({ name: 'resizeFeeConfig', async: false })
@@ -116,55 +153,53 @@ export class CreatePricingRuleBodyDto {
   resizeDirection?: string;
 
   @ApiPropertyOptional({
-    description: 'Delivery zone code. Required when ruleType is DELIVERY_FEE',
-    example: 'VN-SG-Q1',
+    description:
+      'Delivery zone code. Required when ruleType is DELIVERY_FEE. STORE_AREA = the whole delivery area.',
+    enum: DELIVERY_ZONE_CODES,
+    example: 'STORE_AREA',
   })
   @ValidateIf(
     (body: CreatePricingRuleBodyDto) =>
       body.ruleType === 'DELIVERY_FEE' || body.deliveryZoneCode !== undefined,
   )
-  @IsString()
-  @IsNotEmpty()
+  @IsIn(DELIVERY_ZONE_CODES)
   deliveryZoneCode?: string;
 
   @ApiPropertyOptional({
     description:
-      'Cancellation stage. Required when ruleType is CANCELLATION_FEE',
-    example: 'BEFORE_PRODUCTION',
+      'Cancellation stage. Required when ruleType is CANCELLATION_FEE. BEFORE_PRODUCTION_LOCK: request after P1, before the Production Lock. IN_PRODUCTION: after the Lock, not READY_FOR_HANDOVER yet. READY_FOR_HANDOVER: finished, awaiting handover (also an unclaimed order).',
+    enum: CANCELLATION_STAGES,
+    example: 'IN_PRODUCTION',
   })
   @ValidateIf(
     (body: CreatePricingRuleBodyDto) =>
       body.ruleType === 'CANCELLATION_FEE' ||
       body.cancellationStage !== undefined,
   )
-  @IsString()
-  @IsNotEmpty()
+  @IsIn(CANCELLATION_STAGES)
   cancellationStage?: string;
 
   @ApiPropertyOptional({
     description:
-      'Redelivery reason code. Required when ruleType is REDELIVERY_FEE',
-    example: 'RECIPIENT_UNAVAILABLE',
+      "Redelivery reason. Required when ruleType is REDELIVERY_FEE. Matches the Manager's redelivery decision: CUSTOMER_AT_FAULT, NO_CUSTOMER_FAULT (Store or shipper), MEMORA_FAULT (confirmed MEMORA-fault failure).",
+    enum: REDELIVERY_REASONS,
+    example: 'CUSTOMER_AT_FAULT',
   })
   @ValidateIf(
     (body: CreatePricingRuleBodyDto) =>
       body.ruleType === 'REDELIVERY_FEE' || body.redeliveryReason !== undefined,
   )
-  @IsString()
-  @IsNotEmpty()
+  @IsIn(REDELIVERY_REASONS)
   redeliveryReason?: string;
 
   @ApiPropertyOptional({
     description:
-      'Rule calculation payload. For RESIZE_FEE (required) use non-negative numbers under base_fee (fixed part) and fee_per_unit_delta (per size step); fixedFee and feePerStep are accepted aliases. Other keys are rejected because the calculator would ignore them.',
+      'Rule calculation payload, required. RESIZE_FEE: non-negative numbers under base_fee (fixed part) and fee_per_unit_delta (per size step); fixedFee and feePerStep are accepted aliases. DELIVERY_FEE, CANCELLATION_FEE, REDELIVERY_FEE: exactly { base_fee: <non-negative whole VND> } (0 = free). Other keys are rejected.',
     example: { base_fee: 200000, fee_per_unit_delta: 50000 },
   })
-  @ValidateIf(
-    (body: CreatePricingRuleBodyDto) =>
-      body.ruleType === 'RESIZE_FEE' || body.config !== undefined,
-  )
   @IsObject()
   @Validate(ResizeFeeConfigConstraint)
+  @Validate(FeeRuleConfigConstraint)
   config?: Record<string, unknown>;
 
   @ApiPropertyOptional({

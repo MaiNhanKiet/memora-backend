@@ -27,6 +27,8 @@ export const CROP_TIMEOUT_MS = 45_000;
 export const AR_CHECK_TIMEOUT_MS = 5_000;
 /** AR target: runs after the Work Order commit, off the request path. */
 export const AR_TARGET_TIMEOUT_MS = 30_000;
+/** AR scan of one camera frame (a person is waiting with the camera open). */
+export const AR_SCAN_TIMEOUT_MS = 10_000;
 
 /** Output prefix every worker request uses (contract section 4). */
 export function sourceOutputPrefix(

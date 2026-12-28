@@ -1,22 +1,19 @@
 import { Module } from '@nestjs/common';
+import { AssetsModule } from './assets/assets.module';
+import { AuditModule } from './audit/audit.module';
 import { ConsultationModule } from './consultation/consultation.module';
 import { KnowledgeModule } from './knowledge/knowledge.module';
-import { SharingModule } from './sharing/sharing.module';
-import { AuditModule } from './audit/audit.module';
 import { NotificationsModule } from './notifications/notifications.module';
-import { DataRightsModule } from './data-rights/data-rights.module';
-import { SystemConfigurationsModule } from './configurations/system-configurations.module';
+import { SettingsModule } from './settings/settings.module';
 
 @Module({
   imports: [
-    KnowledgeModule,
-    ConsultationModule,
-    SharingModule,
+    AssetsModule,
     AuditModule,
+    ConsultationModule,
+    KnowledgeModule,
     NotificationsModule,
-    DataRightsModule,
-    SystemConfigurationsModule,
+    SettingsModule,
   ],
-  exports: [ConsultationModule, SharingModule, AuditModule],
 })
 export class PlatformModule {}

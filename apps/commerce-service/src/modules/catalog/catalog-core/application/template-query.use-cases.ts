@@ -78,7 +78,7 @@ export class ListTemplatesUseCase {
   ): Promise<ListTemplatesResponse> {
     if (
       status !== undefined &&
-      !['DRAFT', 'ACTIVE', 'ARCHIVED'].includes(status)
+      !['DRAFT', 'ACTIVE', 'PAUSED', 'ARCHIVED'].includes(status)
     ) {
       throw new BadRequestException('Invalid template status');
     }

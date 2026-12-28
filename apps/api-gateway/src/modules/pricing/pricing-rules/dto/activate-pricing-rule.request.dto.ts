@@ -1,5 +1,15 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, Matches } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsOptional, IsUUID, Matches } from 'class-validator';
+
+export class ArchivePricingRuleBodyDto {
+  @ApiProperty({
+    description:
+      'Id of the ACTIVE rule the manager is stopping (must equal ruleId). If the rule is no longer ACTIVE: 409 ACTIVE_RULE_CHANGED:<current active id or NONE>.',
+    format: 'uuid',
+  })
+  @IsUUID()
+  expectedActiveRuleId!: string;
+}
 
 export class ActivatePricingRuleBodyDto {
   @ApiPropertyOptional({

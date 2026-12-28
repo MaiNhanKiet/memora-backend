@@ -17,6 +17,7 @@ import type {
   DeliveryPickupFallbackRequest,
   DeliveryPickupFallbackReason,
   SwitchReturnedDeliveryToPickupRequest,
+  GetOrderNumbersRequest,
 } from '@app/contracts';
 import { DELIVERY_PICKUP_FALLBACK_REASONS } from '@app/contracts';
 import {
@@ -37,6 +38,8 @@ export interface OperationsOrderProofs {
     request: CompleteOrderAfterHandoverRequest,
   ): Promise<GetFullOrderHandoverForRingItemResponse>;
 }
+
+const ORDER_NUMBERS_MAX = 200;
 
 @Injectable()
 export class OrderHandoverUseCases {
@@ -79,6 +82,16 @@ export class OrderHandoverUseCases {
   getContext({ orderId }: GetPickupOrderContextRequest) {
     this.validateIds(orderId);
     return this.repository.getContext(orderId);
+  }
+
+  /** D-GAP-02, internal: business order numbers for the shipper reads (at most 200 ids). */
+  async getOrderNumbers({ orderIds }: GetOrderNumbersRequest) {
+    const ids = [...new Set((orderIds ?? []).map((id) => id.toLowerCase()))];
+    if (ids.length > ORDER_NUMBERS_MAX || ids.some((id) => !isUUID(id))) {
+      throw new BadRequestException('Invalid order ids');
+    }
+    if (!ids.length) return { items: [] };
+    return { items: await this.repository.getOrderNumbers(ids) };
   }
 
   getDeliveryContext(orderId: string) {

@@ -110,6 +110,7 @@ export function mergeMaterialLines(
       ...(actual?.gemstoneOptionId && {
         gemstoneOptionId: actual.gemstoneOptionId,
       }),
+      ...(actual && identityOf(actual)),
     });
   }
   for (const actual of allocated) {
@@ -131,7 +132,34 @@ export function mergeMaterialLines(
       ...(actual.gemstoneOptionId && {
         gemstoneOptionId: actual.gemstoneOptionId,
       }),
+      ...identityOf(actual),
     });
   }
   return lines;
+}
+
+/** J-BE-04: the Commerce identity of the allocation, copied as is (absent fields stay absent). */
+function identityOf(
+  actual: ProductionAttemptMaterial,
+): Pick<
+  WorkOrderMaterialLine,
+  | 'displayName'
+  | 'specification'
+  | 'quantityUnit'
+  | 'stockCode'
+  | 'certificateProvider'
+  | 'certificateNumber'
+> {
+  return {
+    ...(actual.displayName && { displayName: actual.displayName }),
+    ...(actual.specification && { specification: actual.specification }),
+    ...(actual.quantityUnit && { quantityUnit: actual.quantityUnit }),
+    ...(actual.stockCode && { stockCode: actual.stockCode }),
+    ...(actual.certificateProvider && {
+      certificateProvider: actual.certificateProvider,
+    }),
+    ...(actual.certificateNumber && {
+      certificateNumber: actual.certificateNumber,
+    }),
+  };
 }

@@ -39,7 +39,34 @@ export interface ServiceAreaCheck {
 
 export const DELIVERY_FEASIBILITY = Symbol('DELIVERY_FEASIBILITY');
 
+/** SHIP-MAP: the single Store as shippers see it. */
+export interface StoreProfile {
+  readonly name: string;
+  readonly address: string;
+  readonly phone?: string;
+  readonly latitude: number;
+  readonly longitude: number;
+}
+
+/** SHIP-MAP: road route Store -> points in order -> Store. */
+export interface RouteGeometry {
+  /** Google encoded polyline, precision 5. */
+  readonly polyline: string;
+  readonly distanceMeters: number;
+  readonly durationSeconds: number;
+}
+
 export interface DeliveryFeasibility {
+  /** SHIP-MAP: the configured Store; undefined when name, address or coordinates are missing. */
+  store(): StoreProfile | undefined;
+  /**
+   * SHIP-MAP: road route Store -> points -> Store, cached by `cacheKey`. Undefined when routing
+   * is unconfigured, down or finds no route: a map is optional, it never fails a read.
+   */
+  route(
+    cacheKey: string,
+    points: readonly DeliveryPoint[],
+  ): Promise<RouteGeometry | undefined>;
   /** Throws ServiceUnavailableException when routing is unconfigured or down. */
   checkServiceArea(point: DeliveryPoint): Promise<ServiceAreaCheck>;
   canFit(

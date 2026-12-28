@@ -1,22 +1,20 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
-import type { Permission, Role, User } from '../../../generated/prisma/client';
+import { Injectable } from '@nestjs/common';
+import type { RoleSummaryMessage } from '@app/contracts';
 import { RolePermissionRepository } from '../../repositories/role-permission.repository';
-import { UserRoleRepository } from '../../repositories/user-role.repository';
 import { UserRepository } from '../../repositories/user.repository';
+import { UserRoleRepository } from '../../repositories/user-role.repository';
 import { isActiveUserStatus } from '../constants/iam-status';
 
 export type EffectiveAuthorization = {
-  userId: string;
-  roles: Role[];
+  /** Sorted by code. */
+  roles: RoleSummaryMessage[];
   roleCodes: string[];
-  permissions: Permission[];
   permissionCodes: string[];
 };
 
-const EMPTY_AUTHORIZATION: Omit<EffectiveAuthorization, 'userId'> = {
+const NO_ACCESS: EffectiveAuthorization = {
   roles: [],
   roleCodes: [],
-  permissions: [],
   permissionCodes: [],
 };
 
@@ -28,96 +26,40 @@ export class AuthorizationService {
     private readonly rolePermissions: RolePermissionRepository,
   ) {}
 
-  async getAccountStatus(userId: string): Promise<string | null> {
-    const user = await this.users.findById(userId);
-    return user?.status ?? null;
-  }
-
-  async canPerformProtectedActions(userId: string): Promise<boolean> {
-    const user = await this.loadUser(userId);
-    return user !== null && isActiveUserStatus(user.status);
-  }
-
-  async assertCanPerformProtectedActions(userId: string): Promise<void> {
-    const allowed = await this.canPerformProtectedActions(userId);
-    if (!allowed) {
-      throw new ForbiddenException();
-    }
-  }
-
-  async getActiveRoles(userId: string): Promise<Role[]> {
-    const access = await this.getEffectiveAuthorization(userId);
-    return access.roles;
-  }
-
-  async getActivePermissions(userId: string): Promise<Permission[]> {
-    const access = await this.getEffectiveAuthorization(userId);
-    return access.permissions;
-  }
-
-  async hasRole(userId: string, roleCode: string): Promise<boolean> {
-    const access = await this.getEffectiveAuthorization(userId);
-    return access.roleCodes.includes(roleCode);
-  }
-
   async hasAnyRole(userId: string, roleCodes: string[]): Promise<boolean> {
     const access = await this.getEffectiveAuthorization(userId);
     return roleCodes.some((code) => access.roleCodes.includes(code));
-  }
-
-  async hasPermission(
-    userId: string,
-    permissionCode: string,
-  ): Promise<boolean> {
-    const access = await this.getEffectiveAuthorization(userId);
-    return access.permissionCodes.includes(permissionCode);
   }
 
   async hasAllPermissions(
     userId: string,
     permissionCodes: string[],
   ): Promise<boolean> {
-    const uniqueCodes = [...new Set(permissionCodes)];
-    if (uniqueCodes.length === 0) {
+    if (permissionCodes.length === 0) {
       return false;
     }
     const access = await this.getEffectiveAuthorization(userId);
-    return uniqueCodes.every((code) => access.permissionCodes.includes(code));
+    return permissionCodes.every((code) =>
+      access.permissionCodes.includes(code),
+    );
   }
 
+  /** A user who is not ACTIVE has no roles and no permissions, whatever the tables say. */
   async getEffectiveAuthorization(
     userId: string,
   ): Promise<EffectiveAuthorization> {
-    const user = await this.loadUser(userId);
+    const user = await this.users.findById(userId);
     if (user === null || !isActiveUserStatus(user.status)) {
-      return { userId, ...EMPTY_AUTHORIZATION };
+      return NO_ACCESS;
     }
-
-    const assignments = await this.userRoles.findActiveWithRoleByUserId(userId);
-    const roles = assignments.map((assignment) => assignment.role);
-    if (roles.length === 0) {
-      return { userId, ...EMPTY_AUTHORIZATION };
-    }
-
-    const grants = await this.rolePermissions.findActivePermissionsByRoleIds(
+    const roles = await this.userRoles.findRolesByUserId(userId);
+    const permissions = await this.rolePermissions.findPermissionsByRoleIds(
       roles.map((role) => role.id),
     );
-    const permissionsByCode = new Map<string, Permission>();
-    for (const grant of grants) {
-      permissionsByCode.set(grant.permission.code, grant.permission);
-    }
-
-    const permissions = [...permissionsByCode.values()];
     return {
-      userId,
-      roles,
+      roles: roles.map(({ code, name }) => ({ code, name })),
       roleCodes: roles.map((role) => role.code),
-      permissions,
       permissionCodes: permissions.map((permission) => permission.code),
     };
-  }
-
-  private loadUser(userId: string): Promise<User | null> {
-    return this.users.findById(userId);
   }
 }

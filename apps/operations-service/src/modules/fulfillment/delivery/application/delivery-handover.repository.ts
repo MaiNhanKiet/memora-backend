@@ -1,3 +1,4 @@
+import type { RedeliveryFee } from './redelivery-fees.port';
 import type {
   PickupOrderRingVersion,
   ReportDeliveryFailedRequest,
@@ -61,6 +62,7 @@ export interface DeliveryHandoverRepository {
   prepareRedelivery(
     request: Omit<PrepareRedeliveryRequest, 'actor'>,
     actorId: string,
+    fee: RedeliveryFee,
   ): Promise<PrepareRedeliveryResponse>;
   getRedeliveryPaymentContext(
     orderId: string,

@@ -10,7 +10,7 @@ import {
   UnconfiguredSecurityAuditPublisher,
 } from './bullmq-security-audit.publisher';
 
-/** Queue Redis producer of security events (plan platform-audit B4); optional at boot. */
+/** Queue Redis producer of security events; optional at boot. */
 @Module({
   providers: [
     {

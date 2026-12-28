@@ -16,6 +16,7 @@ import type {
   ClaimCertifiedStoneDecision,
   ConsumeProductionMaterialsRequest,
   ListProductionAttemptMaterialsRequest,
+  MaterialIdentity,
   ProductionAttemptMaterial,
   WriteOffProductionMaterialsRequest,
   WriteOffProductionMaterialsResponse,
@@ -1741,9 +1742,24 @@ export class PrismaInventoryRepository implements InventoryRepository {
             certified_gemstone_id: true,
             created_at: true,
             stock_lots: {
-              select: { stock_type: true, gemstone_option_id: true },
+              select: {
+                stock_type: true,
+                gemstone_option_id: true,
+                stock_code: true,
+                lot_code: true,
+                template_variants: { select: BLANK_IDENTITY_SELECT },
+                gemstone_options: { select: GEMSTONE_IDENTITY_SELECT },
+              },
             },
-            certified_gemstones: { select: { gemstone_option_id: true } },
+            certified_gemstones: {
+              select: {
+                gemstone_option_id: true,
+                internal_code: true,
+                certificate_provider: true,
+                certificate_number: true,
+                gemstone_options: { select: GEMSTONE_IDENTITY_SELECT },
+              },
+            },
           },
           orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
         }),
@@ -1779,6 +1795,8 @@ export class PrismaInventoryRepository implements InventoryRepository {
         ...(gemstoneOptionId && { gemstoneOptionId }),
         consumedQuantity: used.get(row.id) ?? 0,
         allocatedAt: row.created_at.toISOString(),
+        ...materialIdentity(row),
+        quantityUnit: 'PIECE' as const,
       };
     });
   }
@@ -2526,4 +2544,81 @@ export class PrismaInventoryRepository implements InventoryRepository {
     }
     return { variantIds: variants, gemstoneOptionIds: stones };
   }
+}
+
+const BLANK_IDENTITY_SELECT = {
+  standard_size: true,
+  ring_templates: { select: { name: true } },
+  materials: { select: { name: true } },
+} as const satisfies Prisma.template_variantsSelect;
+
+const GEMSTONE_IDENTITY_SELECT = {
+  name: true,
+  stone_type: true,
+  shape: true,
+  length_mm: true,
+  width_mm: true,
+  color_grade: true,
+  clarity_grade: true,
+} as const satisfies Prisma.gemstone_optionsSelect;
+
+type BlankIdentityRow = Prisma.template_variantsGetPayload<{
+  select: typeof BLANK_IDENTITY_SELECT;
+}>;
+type GemstoneIdentityRow = Prisma.gemstone_optionsGetPayload<{
+  select: typeof GEMSTONE_IDENTITY_SELECT;
+}>;
+
+/** J-BE-04: business identification of an allocation (names, codes, certificate), never costs. */
+function materialIdentity(row: {
+  stock_lots: {
+    stock_code: string;
+    lot_code: string | null;
+    template_variants: BlankIdentityRow | null;
+    gemstone_options: GemstoneIdentityRow | null;
+  } | null;
+  certified_gemstones: {
+    internal_code: string;
+    certificate_provider: string | null;
+    certificate_number: string | null;
+    gemstone_options: GemstoneIdentityRow;
+  } | null;
+}): MaterialIdentity {
+  const certified = row.certified_gemstones;
+  const blank = row.stock_lots?.template_variants;
+  const gemstone =
+    certified?.gemstone_options ?? row.stock_lots?.gemstone_options;
+  const stockCode =
+    certified?.internal_code ??
+    row.stock_lots?.lot_code ??
+    row.stock_lots?.stock_code;
+  return {
+    ...(blank && {
+      displayName: `${blank.ring_templates.name} - ${blank.materials.name}`,
+      specification: `${blank.materials.name}, size ${Number(blank.standard_size)}`,
+    }),
+    ...(gemstone && {
+      displayName: gemstone.name,
+      specification: gemstoneSpecification(gemstone),
+    }),
+    ...(stockCode && { stockCode }),
+    ...(certified?.certificate_provider && {
+      certificateProvider: certified.certificate_provider,
+    }),
+    ...(certified?.certificate_number && {
+      certificateNumber: certified.certificate_number,
+    }),
+  };
+}
+
+function gemstoneSpecification(option: GemstoneIdentityRow): string {
+  return [
+    option.stone_type,
+    option.shape,
+    `${Number(option.length_mm)}x${Number(option.width_mm)} mm`,
+    option.color_grade && `color ${option.color_grade}`,
+    option.clarity_grade && `clarity ${option.clarity_grade}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
 }

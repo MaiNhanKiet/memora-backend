@@ -102,11 +102,13 @@ export class UpdateVariantBodyDto {
   maxSafeEngravingDepthMm?: number;
 
   @ApiPropertyOptional({
-    description: 'Variant status (DRAFT, ACTIVE, ARCHIVED)',
-    example: 'ACTIVE',
+    enum: ['ACTIVE', 'INACTIVE'],
+    example: 'INACTIVE',
+    description:
+      'ACTIVE sells the variant, INACTIVE stops selling it (stock, prices and stones stay). Resending the stored status alone is a no-op (200, updatedAt unchanged).',
   })
   @IsOptional()
-  @IsString()
+  @IsIn(['ACTIVE', 'INACTIVE'])
   status?: string;
 
   @ApiPropertyOptional({

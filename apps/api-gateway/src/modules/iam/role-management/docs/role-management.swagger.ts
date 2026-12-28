@@ -19,14 +19,13 @@ export function ApiListRolesDocs() {
     ApiOperation({
       summary: 'List the role catalog',
       description:
-        'Requires `IAM_USER_ROLE_ASSIGN` or `IAM_RBAC_MANAGE`. Either permission is enough.',
+        'Requires `user.manage` or `role.manage`. Either permission is enough.',
     }),
     ApiSuccessResponse({ type: RoleCatalogItemResponseDto, isArray: true }),
     unauthorized,
     ApiResponse({
       status: 403,
-      description:
-        'Caller has neither IAM_USER_ROLE_ASSIGN nor IAM_RBAC_MANAGE',
+      description: 'Caller has neither user.manage nor role.manage',
     }),
   );
 }
@@ -36,11 +35,11 @@ export function ApiListRolePermissionsDocs() {
     bearer,
     ApiOperation({
       summary: 'List permission codes granted to one role',
-      description: 'Requires permission `IAM_RBAC_MANAGE`.',
+      description: 'Requires permission `role.manage`.',
     }),
     ApiSuccessResponse({ type: RolePermissionsResponseDto }),
     unauthorized,
-    ApiResponse({ status: 403, description: 'Caller lacks IAM_RBAC_MANAGE' }),
+    ApiResponse({ status: 403, description: 'Caller lacks role.manage' }),
     ApiResponse({ status: 404, description: 'Role not found' }),
   );
 }
@@ -50,7 +49,7 @@ export function ApiGrantRolePermissionDocs() {
     bearer,
     ApiOperation({
       summary: 'Grant one catalog permission to a role',
-      description: 'Requires permission `IAM_RBAC_MANAGE`.',
+      description: 'Requires permission `role.manage`.',
     }),
     ApiSuccessResponse({ type: RolePermissionGrantResponseDto, status: 201 }),
     unauthorized,
@@ -58,7 +57,7 @@ export function ApiGrantRolePermissionDocs() {
       status: 400,
       description: 'Invalid role or permission code',
     }),
-    ApiResponse({ status: 403, description: 'Caller lacks IAM_RBAC_MANAGE' }),
+    ApiResponse({ status: 403, description: 'Caller lacks role.manage' }),
     ApiResponse({
       status: 404,
       description: 'Role, permission, or actor not found',
@@ -72,8 +71,7 @@ export function ApiRevokeRolePermissionDocs() {
     bearer,
     ApiOperation({
       summary: 'Remove one permission grant from a role',
-      description:
-        'Requires permission `IAM_RBAC_MANAGE`. Deletes the grant row.',
+      description: 'Requires permission `role.manage`. Deletes the grant row.',
     }),
     ApiSuccessResponse({ type: RolePermissionGrantResponseDto }),
     unauthorized,
@@ -81,7 +79,7 @@ export function ApiRevokeRolePermissionDocs() {
       status: 400,
       description: 'Invalid role or permission code',
     }),
-    ApiResponse({ status: 403, description: 'Caller lacks IAM_RBAC_MANAGE' }),
+    ApiResponse({ status: 403, description: 'Caller lacks role.manage' }),
     ApiResponse({
       status: 404,
       description: 'Role, permission, or grant not found',

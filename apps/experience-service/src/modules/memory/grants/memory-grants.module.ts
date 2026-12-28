@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../../persistence/prisma/prisma.module';
 import { IamGrpcModule } from '../../shared/iam-grpc/iam-grpc.module';
-import { NotificationsModule } from '../../platform/notifications/notifications.module';
 import { MemoryCardsModule } from '../cards/memory-cards.module';
 import { MemoryContentsModule } from '../contents/memory-contents.module';
 import { MemoryPinUnlockModule } from '../shared/pin-unlock/memory-pin-unlock.module';
@@ -29,7 +28,6 @@ import { MemoryGrantGrpcController } from './presentation/memory-grant.grpc.cont
     MemoryCardsModule,
     MemoryContentsModule,
     MemoryPinUnlockModule,
-    NotificationsModule,
     IamGrpcModule,
     MemoryTemplatesModule,
   ],

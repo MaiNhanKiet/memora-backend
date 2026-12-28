@@ -480,7 +480,9 @@ describe('04 / 04b use case', () => {
 
 describe('04 D-1 notice link', () => {
   it('Operations sends the notice id in the D-1 action path, unchanged by an email retry', async () => {
-    const enqueue = jest.fn().mockResolvedValue({ notificationId: 'n-1' });
+    const enqueue = jest
+      .fn()
+      .mockResolvedValue({ notificationIds: ['n-1'], createdCount: 1 });
     const repository = {
       hasHandover: jest.fn().mockResolvedValue(false),
       getCurrentDeliveryDate: jest.fn().mockResolvedValue('2026-12-15'),
@@ -498,7 +500,6 @@ describe('04 D-1 notice link', () => {
         order({
           fulfillmentMode: 'DELIVERY',
           orderNumber: 'MEM-1',
-          recipientEmail: 'customer@example.com',
         }),
       ),
     };
@@ -510,7 +511,6 @@ describe('04 D-1 notice link', () => {
       {} as PickupCalendar,
       {} as DeliveryFeasibility,
       {} as FinalQcUseCases,
-      {} as SystemConfigurationReader,
     );
     for (const noticeAttempt of [undefined, 2])
       await target.process(
@@ -534,7 +534,8 @@ describe('04 D-1 notice link', () => {
       `/orders/${ORDER}/delivery?notice=${NOTICE_NEW}`,
       `/orders/${ORDER}/delivery?notice=${NOTICE_NEW}`,
     ]);
-    expect(sent[1].dedupeKey).toMatch(/:retry:2$/);
-    expect(sent[0].recipientCustomerIdentityId).toBe(OWNER);
+    expect(sent[1].eventKey).toMatch(/:retry:2$/);
+    expect(sent[0].userId).toBe(OWNER);
+    expect(delivery.status).toHaveBeenCalledWith('n-1');
   });
 });

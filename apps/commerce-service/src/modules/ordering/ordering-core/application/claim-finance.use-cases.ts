@@ -20,7 +20,10 @@ import {
   type ManageClaimServiceQuoteRequest,
   type PreviewClaimServiceQuoteRequest,
   type RecordRefundSettlementEvidenceRequest,
+  type AdminPaymentSummary,
+  type GetAdminPaymentSummaryRequest,
 } from '@app/contracts';
+import { paymentSummaryRange, summarizePayments } from './payment-summary';
 import { Inject } from '@nestjs/common';
 import { GrpcOperationsClaimAccess } from '../infrastructure/operations-claim-access.adapter';
 import {
@@ -158,6 +161,23 @@ export class ClaimFinanceUseCases {
         note(request.reason),
       ),
     );
+  }
+
+  /** receipts-summary: settled receipts and refunds of a Vietnam date range, bucketed. */
+  async summary(
+    request: GetAdminPaymentSummaryRequest,
+  ): Promise<AdminPaymentSummary> {
+    requireUserActor(parseVerifiedActor(request.actor));
+    const range = paymentSummaryRange(
+      request.from,
+      request.to,
+      request.groupBy,
+    );
+    const rows = await this.repository.summarizePayments(
+      range.startUtc,
+      range.endUtc,
+    );
+    return summarizePayments(rows, range);
   }
 
   async list({

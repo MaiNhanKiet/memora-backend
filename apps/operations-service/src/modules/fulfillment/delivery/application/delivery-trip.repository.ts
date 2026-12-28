@@ -11,6 +11,7 @@ import type {
   RecordDeliveryCustodyRequest,
 } from '@app/contracts';
 import type { DeliveryPoint } from '../../appointments/application/delivery-feasibility.port';
+import type { HandoverChecks } from './shipper-eligibility';
 
 export const DELIVERY_TRIP_REPOSITORY = Symbol('DELIVERY_TRIP_REPOSITORY');
 
@@ -61,6 +62,8 @@ export interface ShipperDeliveryRecord extends Omit<
 > {
   /** Ring items of the order's active design lock, ordered by ring item id. */
   readonly ringItemIds: readonly string[];
+  /** DEL-BE-01: Operations reasons for the QR and handover actions; trip still open only. */
+  readonly handoverChecks?: HandoverChecks;
 }
 
 export interface ShipperHistoryQuery {
@@ -100,6 +103,10 @@ export interface DeliveryTripRepository {
   cancel(
     input: PublishDeliveryTrip & { reason?: string },
   ): Promise<DeliveryTripSummary>;
+  /** Gives the trip to another (already verified eligible) courier. */
+  reassignShipper(
+    input: PublishDeliveryTrip & { shipperId: string; reason?: string },
+  ): Promise<DeliveryTripSummary>;
   recordCustody(input: RecordDeliveryCustody): Promise<DeliveryCustodyResponse>;
   actAsManager(input: ManagedDeliveryTrip): Promise<DeliveryTripSummary>;
   /** Read-only: what RESOLVE_INCIDENT would change right now. */
@@ -116,6 +123,14 @@ export interface DeliveryTripRepository {
     deliveryId: string,
     shipperId: string,
   ): Promise<ShipperDeliveryRecord | undefined>;
+  /**
+   * SHIP-MAP / DEL-BE-06: the point the customer pinned for each delivery, from the newest
+   * not-cancelled DELIVERY appointment booked for that attempt, else the attempt's own address
+   * snapshot. Never from another attempt's booking. Deliveries without one are left out.
+   */
+  findDeliveryPoints(
+    deliveryIds: readonly string[],
+  ): Promise<Map<string, DeliveryPoint>>;
   /** D-R3: the shipper's own published trips in the range, newest first, without customer data. */
   listShipperHistory(
     input: ShipperHistoryQuery,

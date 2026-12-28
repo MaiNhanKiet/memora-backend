@@ -24,6 +24,8 @@ import {
   type CatalogRepository,
 } from './catalog.repository';
 
+export const VARIANT_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
+
 @Injectable()
 export class ListTemplateVariantsUseCase {
   constructor(
@@ -132,6 +134,14 @@ export class UpdateVariantUseCase {
       throw new NotFoundException(
         `Variant with ID '${request.variantId}' not found`,
       );
+    }
+
+    // Q1: a variant is sold (ACTIVE) or stopped (INACTIVE); nothing else is written.
+    if (
+      request.status !== undefined &&
+      !(VARIANT_STATUSES as readonly string[]).includes(request.status)
+    ) {
+      throw new BadRequestException('VARIANT_STATUS_INVALID');
     }
 
     const collectionCodes = request.collectionCodes?.codes;

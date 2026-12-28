@@ -102,6 +102,7 @@ describe('mergeMaterialLines (J-01)', () => {
     gemstoneOptionId: randomUUID(),
     consumedQuantity,
     allocatedAt: '2026-12-10T00:00:00Z',
+    quantityUnit: 'PIECE',
   });
 
   it('compares the plan with Commerce and keeps later allocations as ADDITIONAL', () => {
@@ -146,6 +147,33 @@ describe('mergeMaterialLines (J-01)', () => {
     const [line] = mergeMaterialLines([planned(id)], []);
     expect(line).toMatchObject({ allocatedQuantity: 0, missingQuantity: 1 });
     expect(line).not.toHaveProperty('allocationStatus');
+    expect(line).not.toHaveProperty('quantityUnit');
+  });
+
+  it('J-BE-04: copies the Commerce identity of a certified stone, planned or additional', () => {
+    const [plannedId, extraId] = [randomUUID(), randomUUID()];
+    const stone = {
+      ...actual(plannedId, 'ALLOCATED'),
+      kind: 'CERTIFIED_GEMSTONE',
+      displayName: 'Kim cương tròn 3 ly',
+      specification: 'Diamond, Round, 3x3 mm, color F, clarity VS1',
+      stockCode: 'CG-0001',
+      certificateProvider: 'GIA',
+      certificateNumber: '2141234567',
+    };
+    const lines = mergeMaterialLines(
+      [planned(plannedId)],
+      [stone, { ...stone, allocationId: extraId }],
+    );
+    for (const line of lines)
+      expect(line).toMatchObject({
+        displayName: 'Kim cương tròn 3 ly',
+        specification: 'Diamond, Round, 3x3 mm, color F, clarity VS1',
+        quantityUnit: 'PIECE',
+        stockCode: 'CG-0001',
+        certificateProvider: 'GIA',
+        certificateNumber: '2141234567',
+      });
   });
 });
 
@@ -170,6 +198,54 @@ describe('claimWorkContext (J-04)', () => {
       holderIsMe: true,
       blockers: [],
     });
+  });
+
+  it('J-BE-05: adds the approved decision, the original size of a resize and QC sizes', () => {
+    expect(
+      claimWorkContext({
+        claim: {
+          ...base,
+          decisionCode: 'WARRANTY_APPROVED',
+          decisionReason: 'Lỗi chế tác, nới size miễn phí',
+        },
+        claimType: 'WARRANTY',
+        jewelerId: ME,
+        packageSize: 11,
+        qcSizes: { measuredSizeBefore: 11, measuredSizeAfter: 12 },
+      }),
+    ).toEqual({
+      claimType: 'WARRANTY',
+      serviceCode: 'RESIZE',
+      approvedDecisionCode: 'WARRANTY_APPROVED',
+      approvedDecisionReason: 'Lỗi chế tác, nới size miễn phí',
+      targetSize: 12,
+      originalSize: 11,
+      measuredSizeBefore: 11,
+      measuredSizeAfter: 12,
+      custodyHolder: 'JEWELER',
+      holderIsMe: true,
+      blockers: [],
+    });
+  });
+
+  it('J-BE-05: no size data for a service that is not a resize', () => {
+    const context = claimWorkContext({
+      claim: {
+        ...base,
+        serviceCode: 'STANDARD_POLISHING',
+        requestedSize: undefined,
+        decisionCode: 'WARRANTY_APPROVED',
+      },
+      claimType: 'WARRANTY',
+      jewelerId: ME,
+      packageSize: 11,
+    });
+    expect(context).toMatchObject({
+      serviceCode: 'STANDARD_POLISHING',
+      approvedDecisionCode: 'WARRANTY_APPROVED',
+    });
+    expect(context).not.toHaveProperty('originalSize');
+    expect(context).not.toHaveProperty('targetSize');
   });
 
   it('lists the claim gates of requireClaimWork with stable codes and no amounts', () => {

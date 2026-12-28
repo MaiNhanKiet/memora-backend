@@ -1,13 +1,16 @@
 import { Metadata } from '@grpc/grpc-js';
 import {
   getActorContext,
+  getClientIp,
   getRequestId,
+  normalizeIp,
   parseActorContext,
   type ActorContext,
 } from '../correlation/correlation-context';
 import {
   ACTOR_ID_METADATA_KEY,
   ACTOR_TYPE_METADATA_KEY,
+  CLIENT_IP_METADATA_KEY,
   CUSTOMER_IDENTITY_METADATA_KEY,
   REQUEST_ID_METADATA_KEY,
   firstHeaderValue,
@@ -26,7 +29,15 @@ export function createOutgoingGrpcMetadata(): Metadata {
   if (actor.customerIdentityId !== undefined) {
     metadata.set(CUSTOMER_IDENTITY_METADATA_KEY, actor.customerIdentityId);
   }
+  const clientIp = getClientIp();
+  if (clientIp !== undefined) {
+    metadata.set(CLIENT_IP_METADATA_KEY, clientIp);
+  }
   return metadata;
+}
+
+export function readIncomingClientIp(metadata: unknown): string | undefined {
+  return normalizeIp(readMetadataValue(metadata, CLIENT_IP_METADATA_KEY));
 }
 
 export function readIncomingGrpcRequestId(metadata: unknown): string {

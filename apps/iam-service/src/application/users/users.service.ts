@@ -1,16 +1,8 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client';
 import { UserRepository } from '../../repositories/user.repository';
-import {
-  toPublicUser,
-  toUserAuthRecord,
-  type PublicUser,
-  type UserAuthRecord,
-} from './users.mapper';
+import { normalizeFullName } from '../auth/identity-input';
+import { toPublicUser, type PublicUser } from './users.mapper';
 
 @Injectable()
 export class UsersService {
@@ -21,43 +13,14 @@ export class UsersService {
     return user === null ? null : toPublicUser(user);
   }
 
-  async findByEmail(email: string): Promise<PublicUser | null> {
-    const user = await this.users.findByEmail(email);
-    return user === null ? null : toPublicUser(user);
-  }
-
-  async findAuthByEmail(email: string): Promise<UserAuthRecord | null> {
-    const user = await this.users.findByEmail(email);
-    return user === null ? null : toUserAuthRecord(user);
-  }
-
+  /** The phone is not a profile field: it changes only through a phone proof. */
   async updateOwnProfile(
     userId: string,
-    input: { fullName?: string; phone?: string | null },
+    input: { fullName: string },
   ): Promise<PublicUser> {
-    const data: Prisma.UserUncheckedUpdateInput = {};
-    if (input.fullName !== undefined) {
-      const fullName = input.fullName.trim();
-      if (fullName.length < 1 || fullName.length > 150) {
-        throw new BadRequestException('fullName is invalid');
-      }
-      data.fullName = fullName;
-    }
-    if (input.phone === null) {
-      data.phone = null;
-    } else if (input.phone !== undefined) {
-      const phone = input.phone.trim();
-      if (phone.length < 1 || phone.length > 30) {
-        throw new BadRequestException('phone is invalid');
-      }
-      data.phone = phone;
-    }
-    if (Object.keys(data).length === 0) {
-      throw new BadRequestException('At least one profile field is required');
-    }
+    const fullName = normalizeFullName(input.fullName);
     try {
-      const updated = await this.users.updateById(userId, data);
-      return toPublicUser(updated);
+      return toPublicUser(await this.users.updateById(userId, { fullName }));
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -67,10 +30,5 @@ export class UsersService {
       }
       throw error;
     }
-  }
-
-  async findAuthByGoogleSub(googleSub: string): Promise<UserAuthRecord | null> {
-    const user = await this.users.findByGoogleSub(googleSub);
-    return user === null ? null : toUserAuthRecord(user);
   }
 }

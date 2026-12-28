@@ -4,6 +4,7 @@
 import type { Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
 import type { VerifiedActor } from '../common/actor';
+import type { ArFrameMatch } from './ar-target.grpc';
 
 export const PERSONALIZATION_DESIGN_PLACEMENT_SERVICE_NAME =
   'DesignPlacementService';
@@ -276,6 +277,14 @@ export interface GetDesignReviewRequest {
   reviewId: string;
 }
 
+/** AR scan test of the placement under review; the frame is never stored. */
+export interface ScanDesignReviewArRequest {
+  actor: VerifiedActor;
+  reviewId: string;
+  /** JPEG or PNG camera frame, at most AR_FRAME_MAX_BYTES. */
+  frame: Uint8Array;
+}
+
 export interface DesignReviewApproval {
   approvedAt: string;
   placementHash: string;
@@ -304,6 +313,15 @@ export interface DesignReviewDetail {
   revisionKind?: string;
   arCheck?: ArCheck;
   arWarning?: ArWarning;
+  /** design-review-3d: the template of the reviewed version, to load its published GLB. */
+  template?: DesignReviewTemplate;
+}
+
+export interface DesignReviewTemplate {
+  ringTemplateId: string;
+  templateVariantId: string;
+  /** e.g. SIGNET_001_FP; the GLB embeds the same engraving JSON (convention v1). */
+  templateCode: string;
 }
 
 export interface DesignReviewPreview {
@@ -338,6 +356,10 @@ export interface DesignReviewServiceHandler {
   startDesignReview(
     request: StartDesignReviewRequest,
   ): Promise<DesignTransitionResponse>;
+  checkDesignReviewAr(
+    request: GetDesignReviewRequest,
+  ): Promise<DesignReviewDetail>;
+  scanDesignReviewAr(request: ScanDesignReviewArRequest): Promise<ArFrameMatch>;
 }
 
 export interface PersonalizationDesignReviewServiceClient {
@@ -357,4 +379,12 @@ export interface PersonalizationDesignReviewServiceClient {
     request: StartDesignReviewRequest,
     metadata?: Metadata,
   ): Observable<DesignTransitionResponse>;
+  checkDesignReviewAr(
+    request: GetDesignReviewRequest,
+    metadata?: Metadata,
+  ): Observable<DesignReviewDetail>;
+  scanDesignReviewAr(
+    request: ScanDesignReviewArRequest,
+    metadata?: Metadata,
+  ): Observable<ArFrameMatch>;
 }

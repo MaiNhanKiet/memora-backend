@@ -19,6 +19,8 @@ export function toListPriceItemsGrpcRequest(
   query: ListPriceItemsQueryDto,
 ): ListPriceItemsRequest {
   return {
+    templateVariantId: query.templateVariantId,
+    ringTemplateId: query.ringTemplateId,
     priceType: query.priceType,
     status: query.status,
     limit: query.limit,

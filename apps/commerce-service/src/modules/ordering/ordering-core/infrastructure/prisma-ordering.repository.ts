@@ -91,6 +91,11 @@ export class PrismaOrderingRepository implements OrderingRepository {
     search?: string;
     dateFrom?: string;
     dateTo?: string;
+    needsAction?: string;
+    attention?: string;
+    cancellationRequested?: boolean;
+    sort?: string;
+    stage?: string;
   }): Promise<{
     items: OrderingListItemRecord[];
     total: number;
@@ -100,23 +105,22 @@ export class PrismaOrderingRepository implements OrderingRepository {
     return this.orders.listAdminOrders(params);
   }
 
+  countAdminOrderStages(): Promise<Record<string, number>> {
+    return this.orders.countAdminOrderStages();
+  }
+
+  countAdminOrderActions(): Promise<Record<string, number>> {
+    return this.orders.countAdminOrderActions();
+  }
+
+  listAdminOrderEvents(orderId: string) {
+    return this.orders.listAdminOrderEvents(orderId);
+  }
+
   findAdminOrderById(
     orderId: string,
   ): Promise<OrderingDetailRecord | undefined> {
     return this.orders.findAdminOrderById(orderId);
-  }
-
-  updateOrderStatus(params: {
-    orderId: string;
-    targetStatus: string;
-    reason?: string;
-  }): Promise<{
-    id: string;
-    orderNo: string;
-    status: string;
-    updatedAt: Date;
-  }> {
-    return this.orders.updateOrderStatus(params);
   }
 
   listRingItemVersions(

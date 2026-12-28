@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, Min } from 'class-validator';
 import { PRICING_RULE_TYPES } from './create-pricing-rule.request.dto';
 
 export class ListPricingRulesQueryDto {
@@ -14,10 +14,10 @@ export class ListPricingRulesQueryDto {
 
   @ApiPropertyOptional({
     description: 'Filter by status',
-    enum: ['ACTIVE', 'INACTIVE'],
+    enum: ['DRAFT', 'ACTIVE', 'ARCHIVED'],
   })
   @IsOptional()
-  @IsString()
+  @IsIn(['DRAFT', 'ACTIVE', 'ARCHIVED'])
   status?: string;
 
   @ApiPropertyOptional({

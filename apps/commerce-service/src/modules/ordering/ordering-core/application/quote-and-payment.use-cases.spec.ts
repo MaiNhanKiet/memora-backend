@@ -6,6 +6,10 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import {
+  acceptFinalQuoteByPaymentInTransaction,
+  PrismaOrderingQuotesDelegate,
+} from '../infrastructure/prisma-ordering-quotes.delegate';
 import { ClaimQuoteAction } from '@app/contracts';
 import { AcceptServiceQuoteUseCase } from './claim-quote.use-cases';
 import { CloseSupersededOrderPaymentsUseCase } from './close-superseded-order-payments.use-case';
@@ -904,5 +908,163 @@ describe('Quote & Payment UseCases', () => {
       expect(mockPayosGateway.createPaymentLink).not.toHaveBeenCalled();
       expect(mockRepository.closeClaimPaymentAttempt).not.toHaveBeenCalled();
     });
+  });
+});
+
+// final-quote-pay-to-confirm (Kiệt, 2026-12-11): the paid P2 records the Final Confirmation.
+describe('acceptFinalQuoteByPaymentInTransaction', () => {
+  const ORDER = '11111111-1111-4111-8111-111111111111';
+  const OWNER = '22222222-2222-4222-8222-222222222222';
+  const QUOTE = '33333333-3333-4333-8333-333333333333';
+  const RING = '44444444-4444-4444-8444-444444444444';
+  const VERSION = '55555555-5555-4555-8555-555555555555';
+  function tx(orderStatus = 'AWAITING_P2', quoteStatus = 'ISSUED') {
+    return {
+      orders: {
+        findUnique: jest.fn().mockResolvedValue({
+          status: orderStatus,
+          current_quote_id: QUOTE,
+          owner_customer_identity_id: OWNER,
+        }),
+      },
+      quotes: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: QUOTE,
+          quote_type: 'FINAL',
+          status: quoteStatus,
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      ring_items: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: RING,
+            current_version_id: VERSION,
+            ring_item_versions_ring_items_current_version_idToring_item_versions:
+              {
+                id: VERSION,
+                ring_item_id: RING,
+                status: 'MANAGER_APPROVED',
+                version_no: 1,
+                customer_confirmed_at: null, // two-step: Confirm design was skipped
+                personalization_package: 'FINGERPRINT',
+                template_variant_id: 'tv',
+                target_size: 12,
+                preview_snapshot_json: null,
+                ring_item_version_gemstones: [],
+              },
+          },
+        ]),
+      },
+      quote_items: {
+        findFirst: jest.fn().mockResolvedValue({
+          metadata_json: { finalQuoteRingItemVersions: { [RING]: VERSION } },
+        }),
+      },
+      final_confirmations: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        create: jest.fn().mockResolvedValue({}),
+      },
+      ring_item_versions: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+  }
+
+  it('accepts the ISSUED quote for the order owner and records the confirmation', async () => {
+    const t = tx();
+    await acceptFinalQuoteByPaymentInTransaction(t as never, ORDER);
+    expect(t.quotes.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: QUOTE, order_id: ORDER, status: 'ISSUED' },
+        data: expect.objectContaining({
+          status: 'ACCEPTED',
+          accepted_by_customer_identity_id: OWNER,
+        }) as unknown,
+      }),
+    );
+    const confirmation: unknown = expect.objectContaining({
+      order_id: ORDER,
+      quote_id: QUOTE,
+      confirmed_by_customer_identity_id: OWNER,
+      status: 'ACTIVE',
+      final_confirmation_items: {
+        create: [{ ring_item_id: RING, ring_item_version_id: VERSION }],
+      },
+    });
+    expect(t.final_confirmations.create).toHaveBeenCalledWith({
+      data: confirmation,
+    });
+    // final-quote-two-step: the paid P2 also confirms the design of each ring.
+    expect(t.ring_item_versions.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: { in: [VERSION] }, customer_confirmed_at: null },
+      }),
+    );
+  });
+
+  it('leaves an already accepted quote and other statuses alone', async () => {
+    for (const t of [
+      tx('AWAITING_P2', 'ACCEPTED'),
+      tx('AWAITING_FINAL_CONFIRMATION'),
+    ]) {
+      await acceptFinalQuoteByPaymentInTransaction(t as never, ORDER);
+      expect(t.quotes.updateMany).not.toHaveBeenCalled();
+      expect(t.final_confirmations.create).not.toHaveBeenCalled();
+    }
+  });
+
+  it('lets the customer reject in AWAITING_P2 only before a P2 payment starts', async () => {
+    const reject = (paymentStarted: boolean) => {
+      const t = {
+        ...tx(),
+        orders: {
+          findUnique: jest.fn().mockResolvedValue({
+            status: 'AWAITING_P2',
+            current_quote_id: QUOTE,
+          }),
+          update: jest.fn().mockResolvedValue({}),
+        },
+        payment_transactions: {
+          findFirst: jest
+            .fn()
+            .mockResolvedValue(paymentStarted ? { id: 'p2' } : null),
+        },
+      };
+      const prisma = {
+        $transaction: (run: (client: unknown) => unknown) => run(t),
+      };
+      return {
+        t,
+        run: new PrismaOrderingQuotesDelegate(prisma as never).rejectFinalQuote(
+          ORDER,
+          QUOTE,
+          'Giá cao',
+          OWNER,
+        ),
+      };
+    };
+    const started = reject(true);
+    await expect(started.run).rejects.toThrow('P2_PAYMENT_STARTED');
+    expect(started.t.quotes.updateMany).not.toHaveBeenCalled();
+    const open = reject(false);
+    await expect(open.run).resolves.toBe('DESIGN_IN_PROGRESS');
+    expect(open.t.quotes.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'REJECTED' }) as unknown,
+      }),
+    );
+  });
+
+  it('refuses a quote that no longer matches the current ring versions', async () => {
+    const t = tx();
+    t.quote_items.findFirst.mockResolvedValue({
+      metadata_json: { finalQuoteRingItemVersions: { [RING]: 'old' } },
+    });
+    await expect(
+      acceptFinalQuoteByPaymentInTransaction(t as never, ORDER),
+    ).rejects.toThrow('does not match');
+    expect(t.final_confirmations.create).not.toHaveBeenCalled();
   });
 });

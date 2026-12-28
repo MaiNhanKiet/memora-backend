@@ -17,6 +17,9 @@ export interface PayoutRequest {
 export interface PayoutBalance {
   readonly balance: number;
   readonly currency: string;
+  /** payout-wallet-and-reconcile: the wallet holder and the last 4 digits only. */
+  readonly accountName?: string;
+  readonly accountLast4?: string;
 }
 
 export interface PayoutGateway {

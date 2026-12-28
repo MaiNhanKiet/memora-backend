@@ -18,15 +18,53 @@ import { RegisterChallengeResponseDto } from '../dto/response/register-challenge
 import { ResendVerificationResponseDto } from '../dto/response/resend-verification.response.dto';
 import { CSRF_HEADER_NAME } from '../cookies/auth-cookie.service';
 
+const tooManyRequests = ApiResponse({
+  status: 429,
+  description: 'Rate limit, or the cooldown between two codes for one email',
+});
+const emailUnavailable = ApiResponse({
+  status: 503,
+  description: 'Email or session store unavailable',
+});
+
 export function ApiRegisterChallengeDocs() {
   return applyDecorators(
     ApiOperation({
       summary: 'Start local registration and email a 6-digit code',
+      description:
+        'No account exists until POST /auth/register/confirm. With X-Guest-Access the guest profile itself becomes the account: same id, orders and verified phone.',
+    }),
+    ApiHeader({
+      name: 'X-Guest-Access',
+      required: false,
+      description:
+        'Guest access token of a verified guest. An invalid one is refused, never ignored.',
     }),
     ApiSuccessResponse({
       type: RegisterChallengeResponseDto,
       status: 202,
       description: 'Verification code sent',
+    }),
+    ApiResponse({ status: 400, description: 'Invalid body' }),
+    ApiResponse({ status: 401, description: 'GUEST_ACCESS_INVALID' }),
+    ApiResponse({ status: 409, description: 'EMAIL_ALREADY_REGISTERED' }),
+    tooManyRequests,
+    emailUnavailable,
+  );
+}
+
+export function ApiConfirmRegistrationDocs() {
+  return applyDecorators(
+    ApiAuthSessionDocs('Confirm registration with the emailed code'),
+    ApiResponse({
+      status: 400,
+      description:
+        'REGISTRATION_CODE_INVALID: wrong, used or expired code. 5 wrong codes delete the registration.',
+    }),
+    ApiResponse({
+      status: 409,
+      description:
+        'EMAIL_ALREADY_REGISTERED: another registration took the email first. GUEST_PROFILE_CHANGED: the guest profile is no longer an active guest; register again.',
     }),
   );
 }
@@ -58,8 +96,17 @@ export function ApiAcceptedDocs(summary: string) {
 
 export function ApiResendVerificationDocs() {
   return applyDecorators(
-    ApiOperation({ summary: 'Resend the registration verification code' }),
+    ApiOperation({
+      summary: 'Resend the registration verification code',
+      description: 'The previous code stops working.',
+    }),
     ApiSuccessResponse({ type: ResendVerificationResponseDto }),
+    ApiResponse({
+      status: 400,
+      description: 'REGISTRATION_CODE_INVALID: unknown or expired registration',
+    }),
+    tooManyRequests,
+    emailUnavailable,
   );
 }
 
@@ -83,10 +130,10 @@ export function ApiLinkGoogleDocs() {
         'When the Google email differs, the browser is redirected to `FRONTEND_AUTH_FAILURE_URL` with `error=google_email_confirmation_required` and `confirmationId`.',
         '',
         '**2. Confirm a different Google email.** Body is `{ "confirmationId": "..." }`.',
-        'Use the `confirmationId` from that redirect. The API returns `data.user` with `authProvider` `HYBRID`.',
+        'Use the `confirmationId` from that redirect. The API returns `data.user` with `googleLinked` `true`.',
         'The id is one-time and expires after 5 minutes.',
         '',
-        'An account with an active staff role (any role other than `CUSTOMER`) cannot link Google: steps 1 and 2 return 403, and the Google callback redirects to `FRONTEND_AUTH_FAILURE_URL` with `error=STAFF_GOOGLE_LINK_FORBIDDEN`. An existing link is kept.',
+        'An account with an staff role (any role other than `CUSTOMER`) cannot link Google: steps 1 and 2 return 403, and the Google callback redirects to `FRONTEND_AUTH_FAILURE_URL` with `error=STAFF_GOOGLE_LINK_FORBIDDEN`. An existing link is kept.',
       ].join('\n'),
     }),
     ApiBody({
@@ -143,10 +190,15 @@ export function ApiLinkGoogleDocs() {
                 data: {
                   user: {
                     id: '11111111-1111-4111-8111-111111111111',
-                    email: 'member@example.com',
                     fullName: 'Member',
-                    authProvider: 'HYBRID',
+                    accountType: 'REGISTERED',
                     status: 'ACTIVE',
+                    email: 'member@example.com',
+                    emailVerified: true,
+                    emailVerifiedAt: '2026-10-19T02:00:00.000Z',
+                    phoneVerified: false,
+                    hasPassword: true,
+                    googleLinked: true,
                     createdAt: '2026-10-19T02:00:00.000Z',
                     updatedAt: '2026-10-19T02:05:00.000Z',
                   },
@@ -160,7 +212,7 @@ export function ApiLinkGoogleDocs() {
     ApiResponse({
       status: 403,
       description:
-        'message STAFF_GOOGLE_LINK_FORBIDDEN (code FORBIDDEN): the account holds an active staff role (any role other than CUSTOMER); staff sign in with password only. Returned by the password step after the password check and by the confirmationId step.',
+        'message STAFF_GOOGLE_LINK_FORBIDDEN (code FORBIDDEN): the account holds an staff role (any role other than CUSTOMER); staff sign in with password only. Returned by the password step after the password check and by the confirmationId step.',
     }),
   );
 }

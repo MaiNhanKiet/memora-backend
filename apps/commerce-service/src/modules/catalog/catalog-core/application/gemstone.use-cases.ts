@@ -156,6 +156,14 @@ export class UpdateCompatibilitiesUseCase {
         `Variant with ID '${request.templateVariantId}' not found`,
       );
     }
+    // The group must belong to the variant's own template (any template status).
+    const groupTemplateId = await this.repository.findGemstoneGroupTemplateId(
+      request.gemstoneGroupId,
+    );
+    if (groupTemplateId !== variant.ringTemplateId) {
+      throw new NotFoundException('GEMSTONE_GROUP_NOT_IN_TEMPLATE');
+    }
+    await this.requireStoneForRequiredGroup(request, variant);
 
     const result = await this.repository.updateCompatibilities(
       request.templateVariantId,
@@ -172,5 +180,29 @@ export class UpdateCompatibilitiesUseCase {
       updatedCount: result.gemstoneOptionIds.length,
       revision: result.revision,
     };
+  }
+
+  /**
+   * Decided 2026-12-11 (with PS-01..03): on an ACTIVE or PAUSED template, a required group of an
+   * ACTIVE variant must keep at least one ACTIVE stone, else the customer cannot configure the
+   * ring. A DRAFT template changes freely (publish checks it).
+   */
+  private async requireStoneForRequiredGroup(
+    request: UpdateCompatibilitiesRequest,
+    variant: { readonly ringTemplateId: string; readonly status: string },
+  ): Promise<void> {
+    if (variant.status !== 'ACTIVE') return;
+    const [group, template] = await Promise.all([
+      this.repository.findGemstoneGroup(request.gemstoneGroupId),
+      this.repository.findTemplateById(variant.ringTemplateId),
+    ]);
+    if (!group?.isRequired) return;
+    if (template?.status !== 'ACTIVE' && template?.status !== 'PAUSED') return;
+    const active = await this.repository.countActiveGemstoneOptions(
+      request.gemstoneOptionIds ?? [],
+    );
+    if (active === 0) {
+      throw new ConflictException(`GEMSTONE_GROUP_REQUIRED:${group.code}`);
+    }
   }
 }

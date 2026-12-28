@@ -6,7 +6,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
-import type { SetPickupAppointmentRequest } from '@app/contracts';
+import {
+  PICKUP_DAY_MAX_LIMIT,
+  type ListPickupAppointmentsOnDateRequest,
+  type ListPickupAppointmentsOnDateResponse,
+  type PickupDayItem,
+  type SetPickupAppointmentRequest,
+} from '@app/contracts';
 import {
   ORDER_MILESTONES,
   type OrderMilestones,
@@ -27,6 +33,73 @@ export class PickupAppointmentUseCases {
     private readonly finalQc: FinalQcUseCases,
     private readonly calendar: PickupCalendar,
   ) {}
+
+  /**
+   * Day view (2026-12-11, Kiệt): Store pickups booked on one date with the order state staff need
+   * at the counter. One order context read per row; an order Commerce cannot answer for stays in
+   * the list with orderKnown = false.
+   */
+  async listOnDate({
+    date,
+    page = 1,
+    limit = 20,
+  }: ListPickupAppointmentsOnDateRequest): Promise<ListPickupAppointmentsOnDateResponse> {
+    const pageNo = page || 1;
+    const size = limit || 20;
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') ||
+      Number.isNaN(new Date(`${date}T00:00:00.000Z`).getTime()) ||
+      !Number.isInteger(pageNo) ||
+      pageNo < 1 ||
+      !Number.isInteger(size) ||
+      size < 1 ||
+      size > PICKUP_DAY_MAX_LIMIT
+    )
+      throw new BadRequestException('Invalid pickup day query');
+    const { rows, total } = await this.repository.listOnDate(
+      date,
+      (pageNo - 1) * size,
+      size,
+    );
+    const items = await Promise.all(
+      rows.map(async (row): Promise<PickupDayItem> => {
+        const base = {
+          appointmentId: row.appointmentId,
+          orderId: row.orderId,
+          date: row.date,
+          appointmentStatus: row.status,
+          handoverStatus: row.handoverStatus,
+        };
+        try {
+          const order = await this.orders.getContext(row.orderId);
+          return {
+            ...base,
+            orderNo: order.orderNumber,
+            ringCount: order.items?.length ?? 0,
+            readyForPickup: order.status === 'READY_FOR_HANDOVER',
+            fullyPaid: order.finalPaymentSatisfied,
+            invoiceIssued: order.invoiceIssued,
+            pickupBlocked: order.pickupBlocked === true,
+            orderStatus: order.status,
+            orderKnown: true,
+          };
+        } catch {
+          return {
+            ...base,
+            orderNo: '',
+            ringCount: 0,
+            readyForPickup: false,
+            fullyPaid: false,
+            invoiceIssued: false,
+            pickupBlocked: false,
+            orderStatus: '',
+            orderKnown: false,
+          };
+        }
+      }),
+    );
+    return { items, page: pageNo, limit: size, total };
+  }
 
   async listFollowUps(orderIds: string[]) {
     if (

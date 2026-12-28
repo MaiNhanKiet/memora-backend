@@ -55,7 +55,12 @@ export class RegisterRequestDto {
   })
   confirmPassword!: string;
 
-  @ApiPropertyOptional({ example: '0912345678', maxLength: 30 })
+  @ApiPropertyOptional({
+    example: '0912345678',
+    maxLength: 30,
+    description:
+      'Stored as unverified. Ignored when the X-Guest-Access header is sent.',
+  })
   @Transform(({ value }: { value: unknown }) => {
     if (typeof value !== 'string') {
       return value;

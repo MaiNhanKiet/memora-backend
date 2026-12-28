@@ -48,16 +48,18 @@ import {
   PublishFinalQuoteBodyDto,
   RecordStoreCashPaymentDto,
   UpdateFinalQuoteBodyDto,
-  UpdateOrderStatusBodyDto,
 } from '../dto';
 import {
   ApiCreateFinalQuoteDocs,
   ApiGetAdminOrderDetailsDocs,
   ApiListAdminOrdersDocs,
+  ApiOrderActionCountsDocs,
+  ApiOrderStageCountsDocs,
+  ApiAdminQuoteDetailDocs,
+  ApiOrderEventsDocs,
   ApiPreviewFinalQuoteDocs,
   ApiPublishFinalQuoteDocs,
   ApiUpdateFinalQuoteDocs,
-  ApiUpdateOrderStatusDocs,
 } from '../docs/order-management.swagger';
 import {
   toCreateFinalQuoteGrpcRequest,
@@ -66,7 +68,6 @@ import {
   toPreviewFinalQuoteGrpcRequest,
   toPublishFinalQuoteGrpcRequest,
   toUpdateFinalQuoteGrpcRequest,
-  toUpdateOrderStatusGrpcRequest,
 } from '../mappers/order-management-http.mapper';
 
 @ApiTags('commerce-admin-orders')
@@ -137,8 +138,10 @@ export class AdminOrdersController {
   ) {
     const actor = toVerifiedActor(user);
     const request = toListAdminOrdersGrpcRequest(query);
+    // order-list-actions: needsAction=CALL_DELIVERY_DATE is the same queue as deliveryContactRequired.
     const pending =
-      query.deliveryContactRequired === 'true'
+      query.deliveryContactRequired === 'true' ||
+      query.needsAction === 'CALL_DELIVERY_DATE'
         ? await this.pickup.pendingDeliveries(actor)
         : undefined;
     if (pending && !pending.length)
@@ -166,11 +169,19 @@ export class AdminOrdersController {
         : this.pickup.forDeliveryOrders(orders, actor),
     ]);
     return toPaginatedSuccessResponse({
-      data: orders.map((order) => ({
-        ...order,
-        pickupFollowUp: followUps.get(order.id),
-        deliveryFollowUp: deliveryFollowUps.get(order.id),
-      })),
+      data: orders.map((order) => {
+        const deliveryFollowUp = deliveryFollowUps.get(order.id);
+        return {
+          ...order,
+          pickupFollowUp: followUps.get(order.id),
+          deliveryFollowUp,
+          // A pending delivery date call outranks the waiting states only.
+          ...(deliveryFollowUp &&
+            (order.nextAction ?? 'NONE').startsWith('NONE') && {
+              nextAction: 'CALL_DELIVERY_DATE',
+            }),
+        };
+      }),
       pagination: {
         page,
         limit,
@@ -178,6 +189,65 @@ export class AdminOrdersController {
         totalPages,
       },
     });
+  }
+
+  // order-list-actions: GET /api/v1/admin/orders/action-counts (declared before :orderId).
+  @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
+  @Get('action-counts')
+  @HttpCode(HttpStatus.OK)
+  @ApiOrderActionCountsDocs()
+  async getActionCounts(@CurrentUser() user: AuthenticatedPrincipal) {
+    const actor = toVerifiedActor(user);
+    const [commerce, pending] = await Promise.all([
+      this.orderingClient.getAdminOrderActionCounts(),
+      this.pickup.pendingDeliveries(actor),
+    ]);
+    // Same filter as needsAction=CALL_DELIVERY_DATE: pending follow-ups of READY_FOR_HANDOVER
+    // delivery orders.
+    const callDeliveryDate = pending.length
+      ? ((
+          await this.orderingClient.listAdminOrders({
+            orderIds: pending.map(({ orderId }) => orderId),
+            limit: 1,
+          })
+        ).total ?? 0)
+      : 0;
+    const counts: Record<string, number> = {};
+    for (const { code, count } of commerce.counts ?? []) counts[code] = count;
+    counts.CALL_DELIVERY_DATE = callDeliveryDate;
+    return counts;
+  }
+
+  // order-stage-filter: GET /api/v1/admin/orders/stage-counts (declared before :orderId).
+  @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
+  @Get('stage-counts')
+  @HttpCode(HttpStatus.OK)
+  @ApiOrderStageCountsDocs()
+  async getStageCounts() {
+    const { stageCounts } =
+      await this.orderingClient.getAdminOrderActionCounts();
+    const counts: Record<string, number> = {};
+    for (const { code, count } of stageCounts ?? []) counts[code] = count;
+    return counts;
+  }
+
+  // order-list-actions: GET /api/v1/admin/orders/:orderId/events
+  @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
+  @Get(':orderId/events')
+  @HttpCode(HttpStatus.OK)
+  @ApiOrderEventsDocs()
+  async listOrderEvents(@Param('orderId', ParseUUIDPipe) orderId: string) {
+    const [commerce, operations] = await Promise.all([
+      this.orderingClient.listAdminOrderEvents(orderId),
+      this.handover
+        .listOrderOperationsEvents(orderId)
+        .then((res) => ({ events: res.events ?? [], available: true }))
+        .catch(() => ({ events: [], available: false })),
+    ]);
+    const events = [...(commerce.events ?? []), ...operations.events].sort(
+      (a, b) => a.at.localeCompare(b.at),
+    );
+    return { events, operationsEventsAvailable: operations.available };
   }
 
   // ---------------------------------------------------------------------------
@@ -335,20 +405,6 @@ export class AdminOrdersController {
     });
   }
 
-  @RequirePermissions(PERMISSIONS.ORDER_MANAGE_OPERATIONS)
-  @Patch(':orderId/status')
-  @HttpCode(HttpStatus.OK)
-  @ApiUpdateOrderStatusDocs()
-  async updateOrderStatus(
-    @Param('orderId', ParseUUIDPipe) orderId: string,
-    @Body() body: UpdateOrderStatusBodyDto,
-    @CurrentUser() user: AuthenticatedPrincipal,
-  ) {
-    return this.orderingClient.updateOrderStatus(
-      toUpdateOrderStatusGrpcRequest(orderId, body, user?.userId),
-    );
-  }
-
   // ---------------------------------------------------------------------------
   // GET /api/v1/admin/orders/:orderId/quotes/preview (read-only, same permission as ORDER-011)
   // ---------------------------------------------------------------------------
@@ -362,6 +418,23 @@ export class AdminOrdersController {
     return this.orderingClient.previewFinalQuote(
       toPreviewFinalQuoteGrpcRequest(orderId),
     );
+  }
+
+  // admin-quote-detail: GET /api/v1/admin/orders/:orderId/quotes/:quoteId (declared after
+  // quotes/preview). Staff read of one quote of any order, with its lines.
+  @RequirePermissions(PERMISSIONS.ORDER_READ_OPERATIONS)
+  @Get(':orderId/quotes/:quoteId')
+  @HttpCode(HttpStatus.OK)
+  @ApiAdminQuoteDetailDocs()
+  async getAdminOrderQuote(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('quoteId', ParseUUIDPipe) quoteId: string,
+  ) {
+    // No actor: Commerce skips the owner check and still requires the quote to belong to the
+    // order (404 otherwise). The customer who rejected a quote is not shown.
+    const { rejectedByCustomerIdentityId: _rejectedBy, ...quote } =
+      await this.orderingClient.getOrderQuoteById({ orderId, quoteId });
+    return quote;
   }
 
   // ---------------------------------------------------------------------------

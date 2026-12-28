@@ -26,7 +26,12 @@ import {
   type UpdateMemoryTemplateRequest,
   type GetCardByRingItemIdRequest,
   type GetCardDetailRequest,
+  type GetMemoryByArScanRequest,
   type GetMemoryBySessionRequest,
+  type MemoryUnlockResponse,
+  type ScanMemoryArRequest,
+  type ScanMemoryArResponse,
+  type UnlockMemoryByArScanRequest,
   type GetMemoryBySessionResponse,
   type InitiateMediaUploadRequest,
   type InitiateMediaUploadResponse,
@@ -72,6 +77,9 @@ export function experienceMemoryGrpcClientOptions() {
     optional: true,
   });
 }
+
+/** Worker 10 s + Experience -> Operations 12 s; the camera client waits for one frame. */
+const AR_SCAN_RPC_TIMEOUT_MS = 15_000;
 
 @Injectable()
 export class MemoryGrpcClient extends DomainGrpcClient implements OnModuleInit {
@@ -237,6 +245,30 @@ export class MemoryGrpcClient extends DomainGrpcClient implements OnModuleInit {
   unlockMemoryBySession(request: UnlockMemoryBySessionRequest) {
     return this.unary((metadata) =>
       this.memoryService.unlockMemoryBySession(request, metadata),
+    );
+  }
+
+  // AR scan (2026-12-11): public ring scan with a PIN-protected scan session.
+  scanMemoryAr(request: ScanMemoryArRequest): Promise<ScanMemoryArResponse> {
+    return this.unary(
+      (metadata) => this.memoryService.scanMemoryAr(request, metadata),
+      AR_SCAN_RPC_TIMEOUT_MS,
+    );
+  }
+
+  unlockMemoryByArScan(
+    request: UnlockMemoryByArScanRequest,
+  ): Promise<MemoryUnlockResponse> {
+    return this.unary((metadata) =>
+      this.memoryService.unlockMemoryByArScan(request, metadata),
+    );
+  }
+
+  getMemoryByArScan(
+    request: GetMemoryByArScanRequest,
+  ): Promise<GetMemoryBySessionResponse> {
+    return this.unary((metadata) =>
+      this.memoryService.getMemoryByArScan(request, metadata),
     );
   }
 

@@ -1,6 +1,7 @@
 import {
   ProcessingWorkerError,
   type ArCheckResult,
+  type ArScanResult,
   type ArTargetResult,
   type FingerprintCropRendered,
   type FingerprintFramesCatalog,
@@ -55,6 +56,10 @@ export class UnconfiguredProcessingWorkerAdapter implements ProcessingWorkerPort
   }
 
   createArTarget(): Promise<ArTargetResult> {
+    return Promise.reject(unconfigured());
+  }
+
+  scanArFrame(): Promise<ArScanResult> {
     return Promise.reject(unconfigured());
   }
 }

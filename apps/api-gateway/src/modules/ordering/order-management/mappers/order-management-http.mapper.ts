@@ -5,14 +5,12 @@ import type {
   PreviewFinalQuoteRequest,
   PublishFinalQuoteRequest,
   UpdateFinalQuoteRequest,
-  UpdateOrderStatusRequest,
 } from '@app/contracts';
 import type {
   CreateFinalQuoteBodyDto,
   ListAdminOrdersQueryDto,
   PublishFinalQuoteBodyDto,
   UpdateFinalQuoteBodyDto,
-  UpdateOrderStatusBodyDto,
 } from '../dto';
 
 export function toPreviewFinalQuoteGrpcRequest(
@@ -40,6 +38,17 @@ export function toListAdminOrdersGrpcRequest(
     search: query.search,
     dateFrom: query.dateFrom,
     dateTo: query.dateTo,
+    // CALL_DELIVERY_DATE is resolved in the Gateway from Operations follow-ups.
+    ...(query.needsAction &&
+      query.needsAction !== 'CALL_DELIVERY_DATE' && {
+        needsAction: query.needsAction,
+      }),
+    ...(query.attention && { attention: query.attention }),
+    ...(query.cancellationRequested === 'true' && {
+      cancellationRequested: true,
+    }),
+    ...(query.sort && { sort: query.sort }),
+    ...(query.stage && { stage: query.stage }),
   };
 }
 
@@ -47,19 +56,6 @@ export function toGetAdminOrderDetailsGrpcRequest(
   orderId: string,
 ): GetAdminOrderDetailsRequest {
   return { orderId };
-}
-
-export function toUpdateOrderStatusGrpcRequest(
-  orderId: string,
-  body: UpdateOrderStatusBodyDto,
-  staffUserId?: string,
-): UpdateOrderStatusRequest {
-  return {
-    orderId,
-    targetStatus: body.targetStatus,
-    reason: body.reason,
-    staffUserId,
-  };
 }
 
 export function toCreateFinalQuoteGrpcRequest(

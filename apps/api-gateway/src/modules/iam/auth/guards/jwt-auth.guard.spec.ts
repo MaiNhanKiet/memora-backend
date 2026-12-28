@@ -1,83 +1,114 @@
-import type { ExecutionContext } from '@nestjs/common';
+import { UnauthorizedException, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { AUTH_METADATA } from '@app/common';
+import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
 import type { IamGrpcClient } from '../../clients/iam-grpc.client';
 import type { GatewayAuthenticatedPrincipal } from '../gateway-principal';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
-// Plan iam-guest-order-sync: the principal exposes IAM's pending flag; nothing comes from the client.
-describe('JwtAuthGuard guest order sync flag', () => {
-  const userId = '11111111-1111-4111-8111-111111111111';
-  const identityId = '22222222-2222-4222-8222-222222222222';
+const USER_ID = '11111111-1111-4111-8111-111111111111';
+const GUEST_ID = '22222222-2222-4222-8222-222222222222';
 
-  let validateAccessToken: jest.Mock;
-  let guard: JwtAuthGuard;
+class CustomerRoute {
+  handle(this: void): void {}
+}
+class GuestRoute {
+  handle(this: void): void {}
+}
+Reflect.defineMetadata(
+  AUTH_METADATA.ALLOW_GUEST,
+  { verified: true },
+  GuestRoute.prototype.handle,
+);
 
-  beforeEach(() => {
-    validateAccessToken = jest.fn();
-    guard = new JwtAuthGuard(new Reflector(), {
-      validateAccessToken,
-    } as unknown as IamGrpcClient);
-  });
+describe('JwtAuthGuard', () => {
+  const iam = {
+    validateAccessToken: jest.fn(),
+    validateGuestAccessToken: jest.fn(),
+  };
+  const guard = new JwtAuthGuard(
+    new Reflector(),
+    iam as unknown as IamGrpcClient,
+  );
 
-  async function authenticate(
+  async function run(
+    route: typeof CustomerRoute | typeof GuestRoute,
     headers: Record<string, string>,
-  ): Promise<GatewayAuthenticatedPrincipal | undefined> {
+  ) {
     const request: {
       headers: Record<string, string>;
       user?: GatewayAuthenticatedPrincipal;
+      guest?: GatewayGuest;
     } = { headers };
-    const context = {
+    await guard.canActivate({
       getType: () => 'http',
-      getHandler: () => authenticate,
-      getClass: () => JwtAuthGuardSpecRoute,
+      getHandler: () => route.prototype.handle,
+      getClass: () => route,
       switchToHttp: () => ({ getRequest: () => request }),
-    } as unknown as ExecutionContext;
-    await guard.canActivate(context);
-    return request.user;
+    } as unknown as ExecutionContext);
+    return request;
   }
 
-  it('sets guestOrderSyncPending when IAM reports it', async () => {
-    validateAccessToken.mockResolvedValue({
-      userId,
+  beforeEach(() => jest.resetAllMocks());
+
+  it('puts the customer id IAM returned on the principal', async () => {
+    iam.validateAccessToken.mockResolvedValue({
+      userId: USER_ID,
       tokenId: 'jti',
       emailVerified: true,
-      guestOrderSyncPending: true,
+      customerIdentityId: USER_ID,
     });
 
-    const user = await authenticate({ authorization: 'Bearer token' });
+    const { user } = await run(CustomerRoute, {
+      authorization: 'Bearer token',
+    });
 
-    expect(user).toMatchObject({ userId, guestOrderSyncPending: true });
+    expect(user).toEqual({
+      userId: USER_ID,
+      accessCredential: 'token',
+      emailVerified: true,
+      tokenId: 'jti',
+      customerIdentityId: USER_ID,
+    });
+  });
+
+  it('leaves the customer id out for staff', async () => {
+    iam.validateAccessToken.mockResolvedValue({
+      userId: USER_ID,
+      tokenId: 'jti',
+      emailVerified: true,
+    });
+
+    const { user } = await run(CustomerRoute, {
+      authorization: 'Bearer token',
+    });
+
     expect(user).not.toHaveProperty('customerIdentityId');
   });
 
-  it('carries the customer identity IAM read at this request (after a sync) without the flag', async () => {
-    validateAccessToken.mockResolvedValue({
-      userId,
-      tokenId: 'jti',
-      emailVerified: true,
-      customerIdentityId: identityId,
+  it('accepts a verified guest only where the route allows guests', async () => {
+    iam.validateGuestAccessToken.mockResolvedValue({
+      customerIdentityId: GUEST_ID,
+      expiresAt: 'later',
     });
 
-    const user = await authenticate({ authorization: 'Bearer token' });
-
-    expect(user).toMatchObject({ customerIdentityId: identityId });
-    expect(user).not.toHaveProperty('guestOrderSyncPending');
+    const { guest } = await run(GuestRoute, { 'x-guest-access': 'ga_token' });
+    expect(guest).toEqual({
+      kind: 'VERIFIED_GUEST',
+      customerIdentityId: GUEST_ID,
+    });
+    await expect(
+      run(CustomerRoute, { 'x-guest-access': 'ga_token' }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
-  it('ignores a client header that claims the flag', async () => {
-    validateAccessToken.mockResolvedValue({
-      userId,
-      tokenId: 'jti',
-      emailVerified: true,
-    });
+  it('401 when IAM no longer accepts the guest token', async () => {
+    iam.validateGuestAccessToken.mockRejectedValue(
+      new UnauthorizedException('Invalid guest credential'),
+    );
 
-    const user = await authenticate({
-      authorization: 'Bearer token',
-      'x-guest-order-sync-pending': 'true',
-    });
-
-    expect(user).not.toHaveProperty('guestOrderSyncPending');
+    await expect(
+      run(GuestRoute, { 'x-guest-access': 'ga_token' }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 });
-
-class JwtAuthGuardSpecRoute {}

@@ -25,6 +25,7 @@ export const PICKUP_EMAIL_TYPES = [
   // Q09: in-app notices to the shipper of a published trip that Operations changed.
   'SHIPPER_DELIVERY_RESCHEDULED',
   'SHIPPER_ASSIGNMENT_REVOKED',
+  'SHIPPER_TRIP_REASSIGNED',
   'PICKUP_REMINDER_3',
   'PICKUP_REMINDER_7',
   'PICKUP_REMINDER_14',
@@ -40,6 +41,7 @@ export const PICKUP_EMAIL_TYPES = [
   'ORDER_IN_PRODUCTION',
   'WORK_ORDER_ASSIGNED',
   'QC_REWORK_REQUIRED',
+  'PRODUCTION_INCIDENT_RESOLVED',
 ] as const;
 export type PickupEmailEventType = (typeof PICKUP_EMAIL_TYPES)[number];
 
@@ -69,7 +71,7 @@ export interface PickupEmailEvent {
   readonly waitingDays?: number;
   /** DELIVERY_UNBOOKED_SUMMARY: orders flagged by the first-run backfill (B11). */
   readonly orderCount?: number;
-  /** WORK_ORDER_ASSIGNED / QC_REWORK_REQUIRED: recipient and Work Order. */
+  /** WORK_ORDER_ASSIGNED / QC_REWORK_REQUIRED / PRODUCTION_INCIDENT_RESOLVED: recipient and Work Order. */
   readonly jewelerUserId?: string;
   readonly workOrderId?: string;
   readonly workOrderNo?: string;

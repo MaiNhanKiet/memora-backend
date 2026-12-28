@@ -9,10 +9,7 @@ import { ApiSuccessResponse } from '../../../../common/docs/api-success-response
 import { AdminOrderSummaryDto } from '../../checkout-orders/dto';
 import { AdminOrderPaymentAttentionResponseDto } from '../dto/admin-order-payment-attention.response.dto';
 import { FullQuoteDetailDto } from '../../quotes/dto/quote-response.dto';
-import {
-  FinalQuotePreviewResponseDto,
-  UpdateOrderStatusResponseDto,
-} from '../dto';
+import { FinalQuotePreviewResponseDto } from '../dto';
 
 const bearer = ApiBearerAuth('bearer');
 const unauthorized = ApiResponse({
@@ -50,6 +47,70 @@ export function ApiListAdminOrdersDocs() {
   );
 }
 
+export function ApiAdminQuoteDetailDocs() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'Staff read of one quote of an order, with its lines',
+      description:
+        'Requires permission ORDER_READ_OPERATIONS. Any quote of the order (PROVISIONAL or FINAL, any status), the same shape as GET /orders/{orderId}/quotes/{quoteId} without rejectedByCustomerIdentityId. 404 when the order or quote does not exist or the quote belongs to another order.',
+    }),
+    ApiParam({ name: 'orderId', type: String }),
+    ApiParam({ name: 'quoteId', type: String }),
+    ApiSuccessResponse({
+      type: FullQuoteDetailDto,
+      description: 'The quote with its items',
+    }),
+    unauthorized,
+    forbidden('Caller lacks the required permission'),
+    notFound('Quote'),
+  );
+}
+
+export function ApiOrderStageCountsDocs() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'Order counts per stage (Manager sidebar)',
+      description:
+        'Requires permission ORDER_READ_OPERATIONS. Returns { DEPOSIT_DESIGN, QUOTE_PAYMENT, PRODUCTION, HANDOVER, CLOSED }; each number equals the total of GET /admin/orders?stage=<code> with no other filter.',
+    }),
+    ApiResponse({ status: 200, description: 'Counts by stage code' }),
+    unauthorized,
+    forbidden('Caller lacks the required permission'),
+  );
+}
+
+export function ApiOrderActionCountsDocs() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'Counts of the Manager order work queues',
+      description:
+        'Requires permission ORDER_READ_OPERATIONS. Returns { DECIDE_CANCELLATION, CONFIRM_REFUND, RESOLVE_PRODUCTION, RECONCILE_PAYMENT, CREATE_FINAL_QUOTE, CALL_DELIVERY_DATE }. Each number equals the total of GET /admin/orders?needsAction=<code>.',
+    }),
+    ApiResponse({ status: 200, description: 'Counts by queue code' }),
+    unauthorized,
+    forbidden('Caller lacks the required permission'),
+  );
+}
+
+export function ApiOrderEventsDocs() {
+  return applyDecorators(
+    bearer,
+    ApiOperation({
+      summary: 'Business events of one order (history tab)',
+      description:
+        'Requires permission ORDER_READ_OPERATIONS. { events: [{ at, type, actorRole?, actorUserId?, amount?, detail? }], operationsEventsAvailable }, oldest first. Commerce types: ORDER_CREATED, PAYMENT_SUCCEEDED, REFUND_SUCCEEDED (detail = payment stage), QUOTE_ISSUED, QUOTE_ACCEPTED, QUOTE_REJECTED (detail = quote type), CANCELLATION_REQUESTED, CANCELLATION_APPROVED, CANCELLATION_REJECTED, FULFILLMENT_MODE_CHANGED, ORDER_CANCELLED. Operations types: PRODUCTION_LOCKED, QC_PASSED, QC_FAILED, OUT_FOR_DELIVERY, DELIVERY_FAILED (detail = reason code), DELIVERED, HANDED_OVER (detail = handover type). Only real records; no free text. operationsEventsAvailable=false when Operations could not be read (Commerce events are still returned).',
+    }),
+    ApiParam({ name: 'orderId', type: String }),
+    ApiResponse({ status: 200, description: 'Events, oldest first' }),
+    unauthorized,
+    forbidden('Caller lacks the required permission'),
+    notFound('Order'),
+  );
+}
+
 export function ApiGetAdminOrderDetailsDocs() {
   return applyDecorators(
     bearer,
@@ -62,29 +123,6 @@ export function ApiGetAdminOrderDetailsDocs() {
     ApiSuccessResponse({
       type: AdminOrderPaymentAttentionResponseDto,
       description: 'Admin order details returned successfully',
-    }),
-    unauthorized,
-    forbidden('Caller lacks the required permission'),
-    notFound('Order'),
-  );
-}
-
-export function ApiUpdateOrderStatusDocs() {
-  return applyDecorators(
-    bearer,
-    ApiOperation({
-      summary: '[ORDER-ADMIN-02] Update Order Production Status',
-      description:
-        'Requires permission ORDER_MANAGE_OPERATIONS. Validates state transition machine.',
-    }),
-    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
-    ApiSuccessResponse({
-      type: UpdateOrderStatusResponseDto,
-      description: 'Order status updated successfully',
-    }),
-    ApiResponse({
-      status: 400,
-      description: 'Invalid state machine transition',
     }),
     unauthorized,
     forbidden('Caller lacks the required permission'),
@@ -181,7 +219,7 @@ export function ApiPublishFinalQuoteDocs() {
     ApiOperation({
       summary: '[ORDER-013 Part A] Publish Final Quote to Customer (Staff)',
       description:
-        'Validates the draft totals and saved maintenance plan terms, then issues the quote and sets the order to AWAITING_FINAL_CONFIRMATION.',
+        'Validates the draft totals and saved maintenance plan terms, then issues the quote. final-quote-pay-to-confirm (2026-12-11): an order with fingerprint or soundwave rings goes straight to AWAITING_P2 (the customer pays P2 against the ISSUED quote; the paid P2 records the Final Confirmation and starts the Production Lock; the customer may still reject the quote until a P2 payment starts). An All-NONE order goes to AWAITING_FINAL_CONFIRMATION for the customer to confirm.',
     }),
     ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
     ApiParam({ name: 'quoteId', description: 'Quote UUID', type: String }),

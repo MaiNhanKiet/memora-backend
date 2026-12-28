@@ -1,5 +1,8 @@
-// Introspected from database memora (BM04 baseline, db/). No cross-service FKs exist (db/MEMORA_BM04_Drop_Cross_Service_FKs.sql). DDL history: prisma/migrations (0_baseline = db/ for this service). Experience owns memory and platform only.
-// Logical IDs such as user_id and order_id are not foreign keys to other services.
+// The V3 tables of `platform` are at the end of this file: assets, notifications, audit_events, settings.
+// They live in the V3 database (prisma/migrations-v3, docs/plans/active/platform-v3-shared.md).
+// Every other model still describes the old database `memora` (prisma/migrations). They keep the chat,
+// knowledge and memory code compiling until their own V3 step and match no table of the V3 database.
+// Ids of users point to iam.users; the foreign keys are in the migration only, IAM owns that table.
 
 generator client {
   provider        = "prisma-client"
@@ -139,47 +142,7 @@ model ai_messages {
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
-model audit_logs {
-  id                         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  actor_user_id              String?  @db.Uuid
-  action                     String   @db.VarChar(100)
-  entity_type                String   @db.VarChar(50)
-  entity_id                  String?  @db.Uuid
-  request_id                 String?  @db.VarChar(120)
-  trace_id                   String?  @db.VarChar(120)
-  result_status              String?  @db.VarChar(20)
-  change_summary_json        Json?    @default("{}")
-  metadata_json              Json?    @default("{}")
-  ip_address                 String?  @db.Inet
-  user_agent                 String?
-  created_at                 DateTime @default(now()) @db.Timestamptz(6)
-  actor_customer_identity_id String?  @db.Uuid
-
-  @@index([created_at], map: "platform_audit_logs_created_at_idx")
-  @@index([actor_user_id, created_at], map: "platform_audit_logs_actor_user_id_created_at_idx")
-  @@index([actor_customer_identity_id, created_at], map: "platform_audit_logs_actor_customer_identity_id_created_at_idx")
-  @@index([entity_type, entity_id, created_at], map: "platform_audit_logs_entity_type_entity_id_created_at_idx")
-  @@schema("platform")
-}
-
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
-model evidence_assets {
-  id                              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  owner_type                      String    @db.VarChar(40)
-  owner_id                        String    @db.Uuid
-  evidence_type                   String    @db.VarChar(50)
-  storage_key                     String
-  mime_type                       String?   @db.VarChar(120)
-  checksum                        String?   @db.VarChar(128)
-  metadata_json                   Json?     @default("{}")
-  created_by_user_id              String?   @db.Uuid
-  created_at                      DateTime  @default(now()) @db.Timestamptz(6)
-  deleted_at                      DateTime? @db.Timestamptz(6)
-  created_by_customer_identity_id String?   @db.Uuid
-
-  @@schema("platform")
-}
-
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model lightrag_knowledge_documents {
   id                                 String                         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -215,167 +178,76 @@ model lightrag_knowledge_documents {
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
-model notifications {
-  id                             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  recipient_user_id              String?   @db.Uuid
-  recipient_email                String?   @db.Citext
-  notification_type              String    @db.VarChar(60)
-  title                          String    @db.VarChar(200)
-  body                           String
-  channel                        String    @default("IN_APP") @db.VarChar(20)
-  reference_type                 String?   @db.VarChar(40)
-  reference_id                   String?   @db.Uuid
-  status                         String    @default("PENDING") @db.VarChar(20)
-  scheduled_at                   DateTime? @db.Timestamptz(6)
-  sent_at                        DateTime? @db.Timestamptz(6)
-  read_at                        DateTime? @db.Timestamptz(6)
-  failure_reason                 String?
-  created_at                     DateTime  @default(dbgenerated("date_trunc('milliseconds'::text, now())")) @db.Timestamptz(6)
-  recipient_customer_identity_id String?   @db.Uuid
-  dedupe_key                     String?   @db.VarChar(160)
-  attempt_count                  Int       @default(0)
-  event_id                       String    @db.VarChar(160)
-  data_json                      Json      @default("{}")
-  deleted_at                     DateTime? @db.Timestamptz(6)
-  inbox_visible                  Boolean   @default(false)
-  notification_deliveries        notification_deliveries[]
-  notification_outbox            notification_outbox[]
-
-  @@unique([dedupe_key], map: "platform_notifications_dedupe_key_uq", where: raw("(dedupe_key IS NOT NULL)"))
-  @@unique([event_id], map: "platform_notifications_event_id_uq")
-  @@index([recipient_user_id, created_at(sort: Desc), id(sort: Desc)], map: "platform_notifications_user_inbox_idx", where: raw("((deleted_at IS NULL) AND inbox_visible)"))
-  @@index([recipient_customer_identity_id, created_at(sort: Desc), id(sort: Desc)], map: "platform_notifications_customer_inbox_idx", where: raw("((deleted_at IS NULL) AND inbox_visible)"))
-  @@index([recipient_user_id], map: "platform_notifications_user_unread_idx", where: raw("((read_at IS NULL) AND (deleted_at IS NULL) AND inbox_visible)"))
-  @@index([recipient_customer_identity_id], map: "platform_notifications_customer_unread_idx", where: raw("((read_at IS NULL) AND (deleted_at IS NULL) AND inbox_visible)"))
-  @@index([created_at], map: "platform_notifications_created_at_idx")
-  @@schema("platform")
-}
-
 /// One send attempt series per channel of a notification (EMAIL now; PUSH per device later).
-model notification_deliveries {
-  id                  String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  notification_id     String        @db.Uuid
-  channel             String        @db.VarChar(20)
-  push_device_id      String?       @db.Uuid
-  status              String        @default("PENDING") @db.VarChar(20)
-  attempt_count       Int           @default(0)
-  last_error          String?       @db.VarChar(200)
-  provider_message_id String?       @db.VarChar(200)
-  scheduled_at        DateTime?     @db.Timestamptz(6)
-  sent_at             DateTime?     @db.Timestamptz(6)
-  created_at          DateTime      @default(now()) @db.Timestamptz(6)
-  updated_at          DateTime      @default(now()) @db.Timestamptz(6)
-  notifications       notifications @relation(fields: [notification_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "platform_notification_deliveries_notification_id_fk")
-  push_devices        push_devices? @relation(fields: [push_device_id], references: [id], onDelete: SetNull, onUpdate: Restrict, map: "platform_notification_deliveries_push_device_id_fk")
-
-  @@unique([notification_id, channel], map: "platform_notification_deliveries_channel_uq", where: raw("(push_device_id IS NULL)"))
-  @@unique([notification_id, channel, push_device_id], map: "platform_notification_deliveries_device_uq", where: raw("(push_device_id IS NOT NULL)"))
-  @@index([channel, status, scheduled_at], map: "platform_notification_deliveries_pending_sweep_idx", where: raw("((status)::text = 'PENDING'::text)"))
-  @@index([notification_id], map: "platform_notification_deliveries_pending_notification_idx", where: raw("((status)::text = 'PENDING'::text)"))
-  @@index([updated_at], map: "platform_notification_deliveries_failed_idx", where: raw("((status)::text = 'FAILED'::text)"))
-  @@schema("platform")
-}
-
 /// Mobile installations that receive push (phase 3). One row per installation.
-model push_devices {
-  id                      String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id                 String                    @db.Uuid
-  installation_id         String                    @db.VarChar(100)
-  fcm_token               String                    @db.VarChar(4096)
-  platform                String                    @db.VarChar(10)
-  app_version             String?                   @db.VarChar(40)
-  active                  Boolean                   @default(true)
-  last_seen_at            DateTime                  @default(now()) @db.Timestamptz(6)
-  created_at              DateTime                  @default(now()) @db.Timestamptz(6)
-  updated_at              DateTime                  @default(now()) @db.Timestamptz(6)
-  customer_identity_id    String?                   @db.Uuid
-  notification_deliveries notification_deliveries[]
-
-  @@unique([installation_id], map: "platform_push_devices_installation_id_uq")
-  @@unique([fcm_token], map: "platform_push_devices_fcm_token_uq")
-  @@index([user_id], map: "platform_push_devices_active_user_idx", where: raw("active"))
-  @@index([customer_identity_id], map: "platform_push_devices_active_customer_idx", where: raw("(active AND (customer_identity_id IS NOT NULL))"))
-  @@schema("platform")
-}
-
 /// Transactional outbox of notification side effects (phase 4 dispatcher).
-model notification_outbox {
-  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  notification_id String?        @db.Uuid
-  kind            String         @db.VarChar(30)
-  payload_json    Json           @default("{}")
-  status          String         @default("PENDING") @db.VarChar(20)
-  attempts        Int            @default(0)
-  available_at    DateTime       @default(now()) @db.Timestamptz(6)
-  locked_by       String?        @db.VarChar(100)
-  locked_until    DateTime?      @db.Timestamptz(6)
-  created_at      DateTime       @default(now()) @db.Timestamptz(6)
-  last_error      String?        @db.VarChar(200)
-  processed_at    DateTime?      @db.Timestamptz(6)
-  notifications   notifications? @relation(fields: [notification_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "platform_notification_outbox_notification_id_fk")
-
-  @@index([status, available_at], map: "platform_notification_outbox_status_available_idx")
-  @@index([processed_at], map: "platform_notification_outbox_done_idx", where: raw("((status)::text = 'DONE'::text)"))
-  @@schema("platform")
-}
-
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
-model share_links {
-  id                      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  created_by_user_id      String?   @db.Uuid
-  guest_session_id        String?   @db.VarChar(120)
-  ring_template_id        String?   @db.Uuid
-  ring_design_draft_id    String?   @db.Uuid
-  token_hash              String    @unique(map: "platform_share_links_token_hash_5ce3596_uq") @db.VarChar(128)
-  status                  String    @default("ACTIVE") @db.VarChar(20)
-  sanitized_snapshot_json Json      @default("{}")
-  expires_at              DateTime? @db.Timestamptz(6)
-  revoked_at              DateTime? @db.Timestamptz(6)
-  last_accessed_at        DateTime? @db.Timestamptz(6)
-  created_at              DateTime  @default(now()) @db.Timestamptz(6)
-
-  @@schema("platform")
-}
-
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
-model system_configurations {
-  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  config_key         String    @db.VarChar(120)
-  config_value_json  Json
-  value_type         String    @db.VarChar(30)
-  version_no         Int       @default(1)
-  status             String    @default("ACTIVE") @db.VarChar(20)
-  description        String?
-  effective_from     DateTime? @db.Timestamptz(6)
-  effective_to       DateTime? @db.Timestamptz(6)
-  updated_by_user_id String?   @db.Uuid
-  updated_at         DateTime  @default(now()) @db.Timestamptz(6)
-  created_at         DateTime  @default(now()) @db.Timestamptz(6)
-  request_id         String?   @db.Uuid
-
-  @@unique([config_key, version_no], map: "platform_system_configurations_config_key_version_no_de4f45d1")
-  @@unique([config_key], map: "platform_system_configurations_active_key_uq", where: raw("((status)::text = 'ACTIVE'::text)"))
-  @@unique([request_id], map: "platform_system_configurations_request_id_uq", where: raw("(request_id IS NOT NULL)"))
-  @@schema("platform")
-}
-
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
-model privacy_requests {
-  id                             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  request_no                     String    @unique(map: "platform_privacy_requests_request_no_8ef5662_uq") @db.VarChar(50)
-  requester_customer_identity_id String    @db.Uuid
-  request_type                   String    @db.VarChar(50)
-  target_type                    String    @db.VarChar(50)
-  target_id                      String?   @db.Uuid
-  status                         String    @default("SUBMITTED") @db.VarChar(25)
-  assigned_admin_user_id         String?   @db.Uuid
-  scope_snapshot_json            Json      @default("{}")
-  resolution_summary_json        Json?
-  submitted_at                   DateTime  @default(now()) @db.Timestamptz(6)
-  decided_at                     DateTime? @db.Timestamptz(6)
-  completed_at                   DateTime? @db.Timestamptz(6)
-  created_at                     DateTime  @default(now()) @db.Timestamptz(6)
-  updated_at                     DateTime  @default(now()) @db.Timestamptz(6)
+
+/// CHECK in SQL: the six asset types, size_bytes > 0, AUDIO and FINGERPRINT always private.
+model assets {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  asset_type          String
+  storage_key         String    @unique
+  file_name           String
+  mime_type           String
+  size_bytes          BigInt
+  is_private          Boolean   @default(true)
+  /// NULL = created by the system.
+  uploaded_by_user_id String?   @db.Uuid
+  created_at          DateTime  @default(now()) @db.Timestamptz(6)
+  /// Set when the file itself is gone.
+  deleted_at          DateTime? @db.Timestamptz(6)
+
+  @@schema("platform")
+}
+
+/// CHECK in SQL: email_status NONE, PENDING, SENT or FAILED. PENDING rows are the email queue.
+model notifications {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id           String    @db.Uuid
+  notification_type String
+  title             String
+  body              String
+  link_url          String?
+  event_key         String?
+  /// The two facts that the email shows large. Only for types with an email.
+  email_facts       Json?
+  email_status      String    @default("NONE")
+  read_at           DateTime? @db.Timestamptz(6)
+  created_at        DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([user_id, event_key])
+  @@index([user_id, created_at], map: "notifications_user_idx")
+  @@index([created_at], map: "notifications_email_pending_idx", where: raw("(email_status = 'PENDING'::text)"))
+  @@schema("platform")
+}
+
+/// Append only.
+model audit_events {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// NULL = the system.
+  actor_user_id String?  @db.Uuid
+  action        String
+  /// Table name.
+  entity_type   String
+  entity_id     String?  @db.Uuid
+  changes       Json?
+  ip_address    String?  @db.Inet
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([entity_type, entity_id, created_at], map: "audit_events_entity_idx")
+  @@index([actor_user_id, created_at], map: "audit_events_actor_idx")
+  @@schema("platform")
+}
+
+model settings {
+  key                String   @id
+  value              Json
+  description        String?
+  updated_by_user_id String?  @db.Uuid
+  updated_at         DateTime @default(now()) @db.Timestamptz(6)
 
   @@schema("platform")
 }

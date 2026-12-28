@@ -10,6 +10,8 @@ export type AccessTokenClaims = {
   iat: number;
   exp: number;
   jti: string;
+  /** Id of the refresh session the token belongs to. */
+  sid: string;
 };
 
 export type SignedAccessToken = {
@@ -33,8 +35,8 @@ export class AccessTokenService {
     );
   }
 
-  sign(userId: string): SignedAccessToken {
-    const token = jwt.sign({}, this.secret, {
+  sign(userId: string, sessionId: string): SignedAccessToken {
+    const token = jwt.sign({ sid: sessionId }, this.secret, {
       algorithm: 'HS256',
       subject: userId,
       issuer: this.issuer,
@@ -69,16 +71,18 @@ function toAccessTokenClaims(payload: string | JwtPayload): AccessTokenClaims {
   }
 
   const { sub, iss, aud, iat, exp, jti } = payload;
+  const sid: unknown = payload.sid;
   if (
     typeof sub !== 'string' ||
     typeof iss !== 'string' ||
     typeof aud !== 'string' ||
     typeof iat !== 'number' ||
     typeof exp !== 'number' ||
-    typeof jti !== 'string'
+    typeof jti !== 'string' ||
+    typeof sid !== 'string'
   ) {
     throw new UnauthorizedException('Unauthenticated');
   }
 
-  return { sub, iss, aud, iat, exp, jti };
+  return { sub, iss, aud, iat, exp, jti, sid };
 }

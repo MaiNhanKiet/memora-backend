@@ -7,6 +7,15 @@ import {
   compatibilityRevision,
   galleryRevision,
 } from '../application/catalog.mapper';
+import {
+  GEMSTONE_GROUP_SELECTION_MODE,
+  GEMSTONE_LAYOUT_ERRORS,
+  gemstoneLayoutRevision,
+  isNodeOnlyChange,
+  planGemstoneLayout,
+  type GemstoneLayoutGroupValue,
+  type StoredGemstoneGroup,
+} from '../application/gemstone-layout';
 import { Prisma } from '../../../../../generated/prisma/client';
 import type {
   gemstone_options,
@@ -488,18 +497,7 @@ export class PrismaCatalogRepository implements CatalogRepository {
     templateId: string,
     at: Date,
   ): Promise<number> {
-    return this.prisma.template_variants.count({
-      where: {
-        ring_template_id: templateId,
-        status: 'ACTIVE',
-        materials: { status: 'ACTIVE' },
-        price_items: {
-          status: 'ACTIVE',
-          price_type: 'RING_BLANK',
-          price_versions: { ...activeAt(at), currency: 'VND' },
-        },
-      },
-    });
+    return countSellableVariants(this.prisma, templateId, at);
   }
 
   async findSellableCollectionVariants(
@@ -672,6 +670,20 @@ export class PrismaCatalogRepository implements CatalogRepository {
         data.expectedTemplateUpdatedAt,
         true,
       );
+      // Q4: under the template lock, so two creates of the same row cannot both pass.
+      const duplicate = await tx.template_variants.findFirst({
+        where: {
+          ring_template_id: data.ringTemplateId,
+          material_id: data.materialId,
+          standard_size: new Prisma.Decimal(data.standardSize),
+        },
+        select: { id: true, status: true },
+      });
+      if (duplicate) {
+        throw new ConflictException(
+          `VARIANT_EXISTS:${duplicate.id}:${duplicate.status}`,
+        );
+      }
       return tx.template_variants.create({
         data: {
           ring_templates: { connect: { id: data.ringTemplateId } },
@@ -752,6 +764,47 @@ export class PrismaCatalogRepository implements CatalogRepository {
     };
 
     const row = await this.prisma.$transaction(async (tx) => {
+      // CAT-VARIANT-STATUS (R1-R5): checked under the template row lock, so two editors
+      // cannot stop the last two sellable variants at the same time.
+      let stopsSellableVariantOf: string | undefined;
+      if (data.status !== undefined) {
+        const variant = await tx.template_variants.findUnique({
+          where: { id },
+          select: {
+            status: true,
+            ring_template_id: true,
+            materials: { select: { status: true } },
+          },
+        });
+        if (!variant) throw new NotFoundException(`Variant '${id}' not found`);
+        await tx.$queryRaw`SELECT id FROM catalog.ring_templates WHERE id = ${variant.ring_template_id}::uuid FOR UPDATE`;
+        const template = await tx.ring_templates.findUniqueOrThrow({
+          where: { id: variant.ring_template_id },
+          select: { status: true },
+        });
+        // R5: resending the stored status alone is a no-op that keeps updated_at.
+        const onlyStatus = Object.keys(updateData).length === 1;
+        if (onlyStatus && variant.status === data.status) {
+          return tx.template_variants.findUniqueOrThrow({ where: { id } });
+        }
+        if (template.status === 'ARCHIVED') {
+          throw new ConflictException('TEMPLATE_ARCHIVED'); // R1
+        }
+        if (
+          data.status === 'ACTIVE' &&
+          variant.status !== 'ACTIVE' &&
+          variant.materials.status !== 'ACTIVE'
+        ) {
+          throw new ConflictException('MATERIAL_INACTIVE'); // R3
+        }
+        if (
+          data.status !== 'ACTIVE' &&
+          variant.status === 'ACTIVE' &&
+          template.status === 'ACTIVE'
+        ) {
+          stopsSellableVariantOf = variant.ring_template_id; // R2, checked after the write
+        }
+      }
       if (data.expectedTemplateUpdatedAt) {
         const owner = await tx.template_variants.findUnique({
           where: { id },
@@ -779,10 +832,22 @@ export class PrismaCatalogRepository implements CatalogRepository {
           );
         }
       }
-      return tx.template_variants.update({
+      const updated = await tx.template_variants.update({
         where: { id },
         data: { ...updateData, updated_at: new Date() },
       });
+      if (
+        stopsSellableVariantOf &&
+        (await countSellableVariants(
+          tx,
+          stopsSellableVariantOf,
+          new Date(),
+        )) === 0
+      ) {
+        // An ACTIVE template must keep one sellable variant (same rule as publish).
+        throw new ConflictException('VARIANT_LAST_ACTIVE');
+      }
+      return updated;
     });
     return toVariantRecord(row);
   }
@@ -943,6 +1008,202 @@ export class PrismaCatalogRepository implements CatalogRepository {
     }
   }
 
+  async findCompatibilityRows(
+    variantIds: readonly string[],
+  ): Promise<TemplateCompatibilityRecord[]> {
+    if (variantIds.length === 0) return [];
+    const rows = await this.prisma.template_compatibilities.findMany({
+      where: { template_variant_id: { in: [...variantIds] } },
+      select: {
+        template_variant_id: true,
+        gemstone_group_id: true,
+        gemstone_option_id: true,
+      },
+    });
+    return rows.map((r) => ({
+      templateVariantId: r.template_variant_id,
+      gemstoneGroupId: r.gemstone_group_id,
+      gemstoneOptionId: r.gemstone_option_id,
+    }));
+  }
+
+  async findGemstoneGroup(
+    gemstoneGroupId: string,
+  ): Promise<{ code: string; isRequired: boolean } | undefined> {
+    const row = await this.prisma.gemstone_groups.findUnique({
+      where: { id: gemstoneGroupId },
+      select: { code: true, is_required: true },
+    });
+    return row ? { code: row.code, isRequired: row.is_required } : undefined;
+  }
+
+  countActiveGemstoneOptions(optionIds: readonly string[]): Promise<number> {
+    if (optionIds.length === 0) return Promise.resolve(0);
+    return this.prisma.gemstone_options.count({
+      where: { id: { in: [...optionIds] }, status: 'ACTIVE' },
+    });
+  }
+
+  async findGemstoneGroupTemplateId(
+    gemstoneGroupId: string,
+  ): Promise<string | undefined> {
+    const row = await this.prisma.gemstone_groups.findUnique({
+      where: { id: gemstoneGroupId },
+      select: { ring_template_id: true },
+    });
+    return row?.ring_template_id;
+  }
+
+  async findRequiredGroupsWithoutStones(templateId: string): Promise<string[]> {
+    const [groups, variants] = await Promise.all([
+      this.prisma.gemstone_groups.findMany({
+        where: { ring_template_id: templateId, is_required: true },
+        select: { id: true, code: true },
+        orderBy: [{ sequence_no: 'asc' }, { code: 'asc' }],
+      }),
+      this.prisma.template_variants.findMany({
+        where: { ring_template_id: templateId, status: 'ACTIVE' },
+        select: { id: true },
+      }),
+    ]);
+    if (groups.length === 0 || variants.length === 0) return [];
+    const allowed = await this.prisma.template_compatibilities.findMany({
+      where: {
+        gemstone_group_id: { in: groups.map(({ id }) => id) },
+        template_variant_id: { in: variants.map(({ id }) => id) },
+        // Only options the customer can actually pick (configuration-options shows ACTIVE ones).
+        gemstone_options: { status: 'ACTIVE' },
+      },
+      select: { gemstone_group_id: true, template_variant_id: true },
+    });
+    const covered = new Set(
+      allowed.map((r) => `${r.gemstone_group_id}:${r.template_variant_id}`),
+    );
+    return groups
+      .filter((group) =>
+        variants.some(({ id }) => !covered.has(`${group.id}:${id}`)),
+      )
+      .map(({ code }) => code);
+  }
+
+  findGemstoneLayout(templateId: string): Promise<StoredGemstoneGroup[]> {
+    return readGemstoneLayout(this.prisma, templateId);
+  }
+
+  replaceGemstoneLayout(
+    templateId: string,
+    expectedRevision: string,
+    groups: readonly GemstoneLayoutGroupValue[],
+  ): Promise<StoredGemstoneGroup[]> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.assertTemplateWritable(tx, templateId, undefined, true);
+      const template = await tx.ring_templates.findUniqueOrThrow({
+        where: { id: templateId },
+        select: { status: true },
+      });
+      const stored = await readGemstoneLayout(tx, templateId);
+      const storedRevision = gemstoneLayoutRevision(stored);
+      if (storedRevision !== expectedRevision) {
+        throw new ConflictException(
+          `${GEMSTONE_LAYOUT_ERRORS.changed}:${storedRevision}`,
+        );
+      }
+      if (template.status !== 'DRAFT' && !isNodeOnlyChange(stored, groups)) {
+        throw new ConflictException(GEMSTONE_LAYOUT_ERRORS.locked);
+      }
+
+      const plan = planGemstoneLayout(stored, groups);
+      const now = new Date();
+      try {
+        // D4: a removed group takes its compatibilities and slots with it.
+        if (plan.deleteGroupIds.length > 0) {
+          await tx.template_compatibilities.deleteMany({
+            where: { gemstone_group_id: { in: [...plan.deleteGroupIds] } },
+          });
+          await tx.gemstone_slots.deleteMany({
+            where: { gemstone_group_id: { in: [...plan.deleteGroupIds] } },
+          });
+          await tx.gemstone_groups.deleteMany({
+            where: { id: { in: [...plan.deleteGroupIds] } },
+          });
+        }
+        if (plan.deleteSlotIds.length > 0) {
+          await tx.gemstone_slots.deleteMany({
+            where: { id: { in: [...plan.deleteSlotIds] } },
+          });
+        }
+      } catch (error: unknown) {
+        // ring_item_version_gemstones references the slot: an order uses it.
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2003'
+        ) {
+          throw new ConflictException(GEMSTONE_LAYOUT_ERRORS.slotInUse);
+        }
+        throw error;
+      }
+
+      for (const { id, value } of plan.updateGroups) {
+        await tx.gemstone_groups.update({
+          where: { id },
+          data: {
+            name: value.name ?? null,
+            is_required: value.isRequired,
+            sequence_no: value.sequenceNo,
+            updated_at: now,
+          },
+        });
+      }
+      // Two passes so slot codes can be swapped without hitting (group, code) uniqueness.
+      for (const { id } of plan.updateSlots) {
+        await tx.gemstone_slots.update({
+          where: { id },
+          data: { code: `~${id}` },
+        });
+      }
+      for (const { id, value } of plan.updateSlots) {
+        await tx.gemstone_slots.update({
+          where: { id },
+          data: {
+            code: value.code,
+            glb_node_name: value.glbNodeName,
+            updated_at: now,
+          },
+        });
+      }
+      if (plan.createSlots.length > 0) {
+        await tx.gemstone_slots.createMany({
+          data: plan.createSlots.map(({ groupId, value }) => ({
+            gemstone_group_id: groupId,
+            code: value.code,
+            slot_index: value.slotIndex,
+            glb_node_name: value.glbNodeName,
+          })),
+        });
+      }
+      for (const group of plan.createGroups) {
+        await tx.gemstone_groups.create({
+          data: {
+            ring_template_id: templateId,
+            code: group.code,
+            name: group.name ?? null,
+            selection_mode: GEMSTONE_GROUP_SELECTION_MODE,
+            is_required: group.isRequired,
+            sequence_no: group.sequenceNo,
+            gemstone_slots: {
+              create: group.slots.map((slot) => ({
+                code: slot.code,
+                slot_index: slot.slotIndex,
+                glb_node_name: slot.glbNodeName,
+              })),
+            },
+          },
+        });
+      }
+      return readGemstoneLayout(tx, templateId);
+    });
+  }
+
   async findCompatibilityRevisions(
     variantIds: readonly string[],
   ): Promise<Map<string, string>> {
@@ -1082,4 +1343,50 @@ export class PrismaCatalogRepository implements CatalogRepository {
       },
     });
   }
+}
+
+type LayoutReader = Pick<Prisma.TransactionClient, 'gemstone_groups'>;
+
+async function readGemstoneLayout(
+  db: LayoutReader,
+  templateId: string,
+): Promise<StoredGemstoneGroup[]> {
+  const rows = await db.gemstone_groups.findMany({
+    where: { ring_template_id: templateId },
+    include: { gemstone_slots: { orderBy: { slot_index: 'asc' } } },
+    orderBy: [{ sequence_no: 'asc' }, { code: 'asc' }],
+  });
+  return rows.map((group) => ({
+    id: group.id,
+    code: group.code,
+    ...(group.name ? { name: group.name } : {}),
+    isRequired: group.is_required,
+    sequenceNo: group.sequence_no,
+    slots: group.gemstone_slots.map((slot) => ({
+      id: slot.id,
+      code: slot.code,
+      slotIndex: slot.slot_index,
+      glbNodeName: slot.glb_node_name,
+    })),
+  }));
+}
+
+/** ACTIVE variants with an ACTIVE material and an effective VND ring blank price (publish rule). */
+function countSellableVariants(
+  db: Pick<Prisma.TransactionClient, 'template_variants'>,
+  templateId: string,
+  at: Date,
+): Promise<number> {
+  return db.template_variants.count({
+    where: {
+      ring_template_id: templateId,
+      status: 'ACTIVE',
+      materials: { status: 'ACTIVE' },
+      price_items: {
+        status: 'ACTIVE',
+        price_type: 'RING_BLANK',
+        price_versions: { ...activeAt(at), currency: 'VND' },
+      },
+    },
+  });
 }

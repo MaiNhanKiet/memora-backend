@@ -1,3 +1,8 @@
+import {
+  ListOrderOperationsEventsUseCase,
+  ORDER_OPERATIONS_EVENTS,
+} from './application/order-operations-events';
+import { PrismaOrderOperationsEventsReader } from './infrastructure/prisma-order-operations-events.reader';
 import { Module } from '@nestjs/common';
 import {
   PICKUP_CANCELLATION_CONTROL,
@@ -40,6 +45,11 @@ import { PrismaPickupExceptionRepository } from './infrastructure/prisma-pickup-
   controllers: [HandoverProofGrpcController, PickupHandoverGrpcController],
   providers: [
     StopOrderForCancellationUseCase,
+    ListOrderOperationsEventsUseCase,
+    {
+      provide: ORDER_OPERATIONS_EVENTS,
+      useClass: PrismaOrderOperationsEventsReader,
+    },
     {
       provide: PICKUP_CANCELLATION_CONTROL,
       useClass: PrismaPickupCancellationRepository,

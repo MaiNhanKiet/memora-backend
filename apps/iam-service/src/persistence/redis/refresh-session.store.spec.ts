@@ -36,6 +36,28 @@ describe('RedisRefreshSessionStore', () => {
     );
   });
 
+  it('renews the list of sessions on rotation, so revoking all still finds it', async () => {
+    const evalFn = jest.fn().mockResolvedValue('rotated');
+    const store = new RedisRefreshSessionStore({
+      getClient: () => ({ eval: evalFn }),
+    } as unknown as RedisService);
+
+    await store.rotate(session.sessionId, 'current-hash', session, 60, 1);
+
+    const [script, ...args] = evalFn.mock.calls[0] as unknown[];
+    expect(script).toContain("redis.call('SADD', userKey, sessionId)");
+    expect(args).toEqual([
+      2,
+      `iam:rt:session:${session.sessionId}`,
+      `iam:rt:user:${session.userId}`,
+      'current-hash',
+      JSON.stringify(session),
+      '60',
+      '1',
+      session.sessionId,
+    ]);
+  });
+
   it('maps rotate lua results without changing script semantics', async () => {
     const evalFn = jest
       .fn()

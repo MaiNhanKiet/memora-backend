@@ -2,7 +2,7 @@ import type {
   FulfillmentModeChange,
   OrderCancellationSummary,
 } from '@app/contracts';
-import type { RingItemSummary } from '@app/contracts';
+import type { AdminOrderEvent, RingItemSummary } from '@app/contracts';
 import type { RingItemVersionGemstoneContent } from './ring-item-version-revision';
 import type { FinalQuoteMaintenancePlan } from '../domain/final-quote-maintenance-plan';
 
@@ -139,6 +139,12 @@ export interface OrderingListItemRecord {
   readonly currentQuote?: OrderingQuoteSummaryRecord;
   readonly createdAt: Date;
   readonly updatedAt: Date;
+  /** order-list-actions (admin list only). */
+  readonly attentionReason?: string;
+  readonly cancellationOpen?: boolean;
+  /** confirm-refund-queue (admin list only). */
+  readonly refundAwaitingConfirmation?: boolean;
+  readonly paidAmount?: number;
 }
 
 export interface OrderingRingItemCurrentVersionRecord {
@@ -318,6 +324,9 @@ export interface OrderingPersonalizationContextRecord {
     readonly versionNo?: number;
     readonly revisionKind?: string;
     readonly customerConfirmedAt?: string;
+    readonly templateVariantId?: string;
+    readonly ringTemplateId?: string;
+    readonly templateCode?: string;
   }[];
 }
 
@@ -406,21 +415,26 @@ export interface OrderingRepository {
     search?: string;
     dateFrom?: string;
     dateTo?: string;
+    needsAction?: string;
+    attention?: string;
+    cancellationRequested?: boolean;
+    sort?: string;
+    stage?: string;
   }): Promise<{
     items: OrderingListItemRecord[];
     total: number;
     page: number;
     limit: number;
   }>;
+  /** order-stage-filter: orders per stage. */
+  countAdminOrderStages(): Promise<Record<string, number>>;
+  /** order-list-actions: size of each Manager work queue (same conditions as needsAction). */
+  countAdminOrderActions(): Promise<Record<string, number>>;
+  /** order-list-actions: business events of one order recorded in Commerce, oldest first. */
+  listAdminOrderEvents(orderId: string): Promise<AdminOrderEvent[] | undefined>;
   findAdminOrderById(
     orderId: string,
   ): Promise<OrderingDetailRecord | undefined>;
-  /** Records ORDER_CANCELLED in the outbox when the order becomes CANCELLED (same transaction). */
-  updateOrderStatus(params: {
-    orderId: string;
-    targetStatus: string;
-    reason?: string;
-  }): Promise<{ id: string; orderNo: string; status: string; updatedAt: Date }>;
   listRingItemVersions(
     orderId: string,
     ringItemId: string,

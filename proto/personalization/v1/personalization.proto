@@ -761,6 +761,20 @@ service DesignReviewService {
   rpc DecideDesignReview (DecideDesignReviewRequest) returns (DesignTransitionResponse);
   // V1/V2 (2026-12-07): SUBMITTED -> IN_REVIEW; from then on the customer cannot edit or withdraw.
   rpc StartDesignReview (StartDesignReviewRequest) returns (DesignTransitionResponse);
+  // Manager AR check (2026-12-11): measures the placement under review again when its AR result
+  // is missing, PENDING or stale, then returns the review detail. UNAVAILABLE AR_CHECK_DISABLED
+  // when the AR worker is off; ALREADY_EXISTS VERSION_STATUS_CONFLICT / SOURCE_NOT_READY.
+  rpc CheckDesignReviewAr (GetDesignReviewRequest) returns (DesignReviewDetail);
+  // AR scan test (2026-12-11): one camera frame of a sample engraving against the artwork of the
+  // placement under review (SUBMITTED / IN_REVIEW only). The frame is never stored.
+  rpc ScanDesignReviewAr (ScanDesignReviewArRequest) returns (ArFrameMatch);
+}
+
+message ScanDesignReviewArRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string review_id = 2;
+  // JPEG or PNG, at most 3 MB.
+  bytes frame = 3;
 }
 
 message ListDesignReviewsRequest {
@@ -831,6 +845,14 @@ message DesignReviewDetail {
   optional string revision_kind = 14;
   optional ArCheck ar_check = 15;
   optional ArWarning ar_warning = 16;
+  // design-review-3d: template of the reviewed version (load its GLB from the public catalog).
+  optional DesignReviewTemplate template = 17;
+}
+
+message DesignReviewTemplate {
+  string ring_template_id = 1;
+  string template_variant_id = 2;
+  string template_code = 3;
 }
 
 message StartDesignReviewRequest {
@@ -861,6 +883,101 @@ message DecideDesignReviewRequest {
 // ring's AR target written by Operations; the key must sit under personalization/ar/.
 service ArTargetService {
   rpc GetArTargetUrls (GetArTargetUrlsRequest) returns (GetArTargetUrlsResponse);
+  // MK-SIG: the processed engraving artwork (SVG) of a ring's production-locked design version,
+  // for the memory poster signature. NOT_FOUND when the ring has no locked FP/SW artwork.
+  rpc GetSignatureArtworkUrl (GetSignatureArtworkUrlRequest) returns (GetSignatureArtworkUrlResponse);
+  // AR scan (2026-12-11): which ring AR target (target.png keys only) one camera frame shows.
+  // The frame is never stored. INVALID_ARGUMENT AR_FRAME_INVALID / INVALID_AR_TARGET_KEY,
+  // UNAVAILABLE AR_SCAN_UNAVAILABLE.
+  rpc MatchArFrame (MatchArFrameRequest) returns (ArFrameMatch);
+  // AR scan 3D (2026-12-11): what the scanner draws after a match: the production-locked design of
+  // one ring (template, configuration, engraving placement and a signed SVG of the artwork).
+  // NOT_FOUND RING_DISPLAY_NOT_FOUND when the ring has no ACTIVE design lock.
+  rpc GetRingDisplay (GetRingDisplayRequest) returns (RingDisplay);
+}
+
+message GetRingDisplayRequest {
+  string ring_item_id = 1;
+}
+
+message RingDisplayGemstone {
+  string gemstone_option_id = 1;
+  int32 quantity = 2;
+}
+
+message RingDisplayEngraving {
+  // FINGERPRINT | SOUNDWAVE
+  string kind = 1;
+  // Signed read URL of the processed engraving SVG (300 s), the same artwork the laser engraves.
+  string svg_url = 2;
+  string expires_at = 3;
+  string surface_id = 4;
+  // PLANE | CYLINDER
+  string surface_type = 5;
+  optional double center_u_mm = 6;
+  optional double center_angle_deg = 7;
+  double center_v_mm = 8;
+  double width_mm = 9;
+  double height_mm = 10;
+  double rotation_deg = 11;
+  string mapping_version = 12;
+  optional string wave_style = 13;
+}
+
+message RingDisplay {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+  string ring_template_id = 3;
+  string template_variant_id = 4;
+  optional string template_code = 5;
+  optional string template_name = 6;
+  optional string template_image_url = 7;
+  optional string material_id = 8;
+  optional string material_name = 9;
+  double standard_size = 10;
+  double target_size = 11;
+  repeated RingDisplayGemstone gemstones = 12;
+  // NONE | FINGERPRINT | SOUNDWAVE
+  string personalization_package = 13;
+  // Absent when the ring has no engraving or the artwork cannot be signed now.
+  optional RingDisplayEngraving engraving = 14;
+}
+
+message ArFrameTarget {
+  // Caller's id for the target, echoed back as target_id.
+  string id = 1;
+  string ar_target_asset_key = 2;
+}
+
+message MatchArFrameRequest {
+  // JPEG or PNG, at most 3 MB.
+  bytes frame = 1;
+  // 1..200 targets.
+  repeated ArFrameTarget targets = 2;
+}
+
+message ArFrameMatch {
+  bool matched = 1;
+  optional string target_id = 2;
+  optional double confidence = 3;
+  optional int32 inliers = 4;
+  optional double correlation = 5;
+  // Corners of the match in frame pixels: x0, y0, x1, y1, x2, y2, x3, y3 (empty when not matched).
+  repeated double quad = 6;
+  int32 frame_width = 7;
+  int32 frame_height = 8;
+  string checker_version = 9;
+}
+
+message GetSignatureArtworkUrlRequest {
+  string ring_item_id = 1;
+}
+
+message GetSignatureArtworkUrlResponse {
+  string svg_url = 1;
+  // FINGERPRINT | SOUNDWAVE
+  string kind = 2;
+  string expires_at = 3;
 }
 
 message GetArTargetUrlsRequest {

@@ -238,6 +238,8 @@ export class WorkOrdersController {
   }
 
   @Get('production/work-orders/:workOrderId/history-detail')
+  // J-BE-08: QC rounds carry presigned photo URLs.
+  @Header('Cache-Control', 'private, no-store')
   @RequirePermissions(PERMISSIONS.PRODUCTION_STEP_EXECUTE)
   @ApiWorkOrderHistoryDetail()
   historyDetail(

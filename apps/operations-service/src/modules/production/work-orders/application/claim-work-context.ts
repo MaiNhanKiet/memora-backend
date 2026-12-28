@@ -1,3 +1,4 @@
+import type { ClaimQcSizes } from './work-order.repository';
 import type {
   ClaimExecutionContext,
   ClaimWorkBlocker,
@@ -44,14 +45,25 @@ export type ClaimFinanceRead =
   | Pick<GetClaimFinanceStatusResponse, 'paid' | 'decisionEventId'>
   | 'UNAVAILABLE';
 
-/** J-04: what the jeweler sees about the claim of the Work Order. Never amounts. */
+/**
+ * J-04 / J-BE-05: what the jeweler sees about the claim of the Work Order. Never amounts. The
+ * approved scope is the Manager's decision (code, service, reason); the original size is the
+ * size of the ring's package and is shown only for a resize (targetSize set); measured sizes
+ * come from the after-sales QC of this Work Order once it recorded them.
+ */
 export function claimWorkContext(input: {
   readonly claim: ClaimGate &
-    Pick<ClaimExecutionContext, 'serviceCode' | 'requestedSize'>;
+    Pick<
+      ClaimExecutionContext,
+      'serviceCode' | 'requestedSize' | 'decisionCode' | 'decisionReason'
+    >;
   readonly claimType: string;
   readonly jewelerId: string;
   /** Read only when `requiresPaidServiceQuote`. */
   readonly finance?: ClaimFinanceRead;
+  /** Target size of the ring's Production Package (the size it was made in). */
+  readonly packageSize?: number;
+  readonly qcSizes?: ClaimQcSizes;
 }): ProductionClaimContext {
   const { claim, jewelerId, finance } = input;
   const holderIsMe =
@@ -68,12 +80,18 @@ export function claimWorkContext(input: {
     if (quotePaid === undefined) blockers.push('SERVICE_QUOTE_STATUS_UNKNOWN');
     else if (!quotePaid) blockers.push('SERVICE_QUOTE_UNPAID');
   }
+  const resize = claim.requestedSize !== undefined;
   return {
     claimType: input.claimType,
     ...(claim.serviceCode && { serviceCode: claim.serviceCode }),
-    ...(claim.requestedSize !== undefined && {
-      targetSize: claim.requestedSize,
-    }),
+    ...(claim.decisionCode && { approvedDecisionCode: claim.decisionCode }),
+    ...(claim.decisionCode &&
+      claim.decisionReason && { approvedDecisionReason: claim.decisionReason }),
+    ...(resize && { targetSize: claim.requestedSize }),
+    ...(resize &&
+      input.packageSize !== undefined &&
+      input.packageSize > 0 && { originalSize: input.packageSize }),
+    ...input.qcSizes,
     custodyHolder: claim.holder ?? 'NONE',
     holderIsMe,
     ...(quotePaid !== undefined && { quotePaid }),

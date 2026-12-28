@@ -6,94 +6,83 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 
 export class ListAuditLogsQueryDto {
-  @ApiPropertyOptional({
-    description: 'Lọc theo ID người dùng thực hiện (UUID)',
-    example: '11111111-1111-4111-8111-111111111111',
-  })
+  @ApiPropertyOptional({ format: 'uuid', description: 'Người thực hiện' })
   @IsOptional()
   @IsUUID()
   actorUserId?: string;
 
   @ApiPropertyOptional({
-    description:
-      'Lọc theo danh tính khách hàng thực hiện (UUID; khách vãng lai đã xác minh hoặc tài khoản có danh tính chính)',
-    example: '44444444-4444-4444-8444-444444444444',
+    maxLength: 50,
+    example: 'users',
+    description: 'Tên bảng bị tác động (users, roles, settings...)',
   })
   @IsOptional()
-  @IsUUID()
-  actorCustomerIdentityId?: string;
+  @IsString()
+  @Matches(/^[a-z_]{1,50}$/)
+  entityType?: string;
 
   @ApiPropertyOptional({
-    description:
-      'Lọc theo ID thực thể chịu tác động (UUID). Ví dụ entityType=orders&entityId=<orderId>, hoặc entityType=iam_user cho sự kiện bảo mật IAM',
-    example: '33333333-3333-4333-8333-333333333333',
+    format: 'uuid',
+    description: 'ID bản ghi bị tác động',
   })
   @IsOptional()
   @IsUUID()
   entityId?: string;
 
   @ApiPropertyOptional({
-    description: 'Lọc theo loại thực thể (ORDER, USER, PAYMENT, DELIVERY...)',
-    example: 'ORDER',
+    maxLength: 100,
+    example: 'ROLE_ASSIGNED',
+    description: 'Việc đã làm',
   })
   @IsOptional()
   @IsString()
-  entityType?: string;
-
-  @ApiPropertyOptional({
-    description: 'Lọc theo mã hành vi (USER_ROLE_ASSIGNED, ORDER_PAID...)',
-    example: 'USER_ROLE_ASSIGNED',
-  })
-  @IsOptional()
-  @IsString()
+  @Matches(/^[A-Z0-9_]{1,100}$/)
   action?: string;
 
   @ApiPropertyOptional({
-    description: 'Lọc theo trạng thái kết quả (SUCCESS, FAILED, REJECTED)',
-    example: 'SUCCESS',
+    maxLength: 100,
+    example: 'deposit_percent',
+    description:
+      'Chỉ lấy bản ghi có đổi trường này. Lịch sử một cài đặt: `entityType=settings&field=<key>`.',
   })
   @IsOptional()
   @IsString()
-  resultStatus?: string;
+  @MaxLength(100)
+  @Matches(/^[A-Za-z0-9_]+$/)
+  field?: string;
 
   @ApiPropertyOptional({
-    description: 'Thời điểm bắt đầu (ISO 8601 string)',
-    example: '2026-11-01T00:00:00.000Z',
+    description: 'Từ thời điểm (ISO 8601)',
+    example: '2026-12-01T00:00:00.000Z',
   })
   @IsOptional()
   @IsDateString()
   fromDate?: string;
 
   @ApiPropertyOptional({
-    description: 'Thời điểm kết thúc (ISO 8601 string)',
-    example: '2026-11-30T23:59:59.999Z',
+    description: 'Đến thời điểm (ISO 8601)',
+    example: '2026-12-31T23:59:59.999Z',
   })
   @IsOptional()
   @IsDateString()
   toDate?: string;
 
-  @ApiPropertyOptional({
-    description: 'Số trang (bắt đầu từ 1)',
-    default: 1,
-    minimum: 1,
-  })
+  @ApiPropertyOptional({ default: 1, minimum: 1 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(1_000_000)
   page?: number = 1;
 
-  @ApiPropertyOptional({
-    description: 'Số bản ghi trên mỗi trang (1-100)',
-    default: 20,
-    minimum: 1,
-    maximum: 100,
-  })
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()

@@ -3,9 +3,13 @@ import type {
   PreviewClaimServiceQuoteRequest,
   DeclineClaimServiceQuoteRequest,
   ListAdminPaymentsRequest,
+  GetAdminPaymentSummaryRequest,
   GetClaimFinanceStatusRequest,
   RecordRefundSettlementEvidenceRequest,
   ConfirmRefundSettlementRequest,
+  GetAdminOrderActionCountsResponse,
+  ListAdminOrderEventsRequest,
+  ListAdminOrderEventsResponse,
 } from '@app/contracts';
 import { OrderCancellationUseCases } from '../application/order-cancellation.use-cases';
 import { Controller, UseGuards } from '@nestjs/common';
@@ -44,6 +48,8 @@ import type {
   RecordStoreCashPaymentRequest,
   CompleteOrderAfterHandoverRequest,
   GetOrderDeliveryContextRequest,
+  GetOrderNumbersRequest,
+  GetOrderNumbersResponse,
   GetPickupOrderContextRequest,
   GetPickupOrderContextResponse,
   GetSoldRingEntitlementContextRequest,
@@ -112,8 +118,6 @@ import type {
   UpdateCurrentRingItemVersionRequest,
   UpdateCurrentRingItemVersionResponse,
   UpdateFinalQuoteRequest,
-  UpdateOrderStatusRequest,
-  UpdateOrderStatusResponse,
 } from '@app/contracts';
 import { RecordStoreCashPaymentUseCase } from '../application/store-cash-payment.use-cases';
 import { OrderPaymentActionsUseCases } from '../application/order-payment-actions.use-cases';
@@ -138,16 +142,15 @@ import {
   RejectFinalQuoteUseCase,
   UpdateFinalQuoteUseCase,
 } from '../application/final-quote.use-cases';
-import {
-  CancelOrderUseCase,
-  UpdateOrderStatusUseCase,
-} from '../application/order-lifecycle.use-cases';
+import { CancelOrderUseCase } from '../application/order-lifecycle.use-cases';
 import {
   GetAdminOrderDetailsUseCase,
   GetOrderByIdUseCase,
   GetOrderPersonalizationContextUseCase,
   GetOrderTimelineUseCase,
   ListAdminOrdersUseCase,
+  GetAdminOrderActionCountsUseCase,
+  ListAdminOrderEventsUseCase,
   ListGuestIdentityOrdersUseCase,
   ListOrdersUseCase,
 } from '../application/order-query.use-cases';
@@ -200,8 +203,9 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     private readonly getOrderTimelineUseCase: GetOrderTimelineUseCase,
     private readonly getRingItemDetailsUseCase: GetRingItemDetailsUseCase,
     private readonly listAdminOrdersUseCase: ListAdminOrdersUseCase,
+    private readonly getAdminOrderActionCountsUseCase: GetAdminOrderActionCountsUseCase,
+    private readonly listAdminOrderEventsUseCase: ListAdminOrderEventsUseCase,
     private readonly getAdminOrderDetailsUseCase: GetAdminOrderDetailsUseCase,
-    private readonly updateOrderStatusUseCase: UpdateOrderStatusUseCase,
     private readonly listRingItemVersionsUseCase: ListRingItemVersionsUseCase,
     private readonly updateCurrentRingItemVersionUseCase: UpdateCurrentRingItemVersionUseCase,
     private readonly applyRingItemReviewTransitionUseCase: ApplyRingItemReviewTransitionUseCase,
@@ -253,6 +257,13 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     request: GetPickupOrderContextRequest,
   ): Promise<GetPickupOrderContextResponse> {
     return this.orderHandover.getContext(request);
+  }
+
+  @GrpcMethod('OrderingService', 'GetOrderNumbers')
+  getOrderNumbers(
+    request: GetOrderNumbersRequest,
+  ): Promise<GetOrderNumbersResponse> {
+    return this.orderHandover.getOrderNumbers(request);
   }
 
   @GrpcMethod('OrderingService', 'GetOrderDeliveryContext')
@@ -333,6 +344,18 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     return this.getRingItemDetailsUseCase.execute(request);
   }
 
+  @GrpcMethod('OrderingService', 'GetAdminOrderActionCounts')
+  getAdminOrderActionCounts(): Promise<GetAdminOrderActionCountsResponse> {
+    return this.getAdminOrderActionCountsUseCase.execute();
+  }
+
+  @GrpcMethod('OrderingService', 'ListAdminOrderEvents')
+  listAdminOrderEvents(
+    request: ListAdminOrderEventsRequest,
+  ): Promise<ListAdminOrderEventsResponse> {
+    return this.listAdminOrderEventsUseCase.execute(request);
+  }
+
   @GrpcMethod('OrderingService', 'ListAdminOrders')
   listAdminOrders(
     request: ListAdminOrdersRequest,
@@ -345,13 +368,6 @@ export class OrderingGrpcController implements OrderingServiceHandler {
     request: GetAdminOrderDetailsRequest,
   ): Promise<GetAdminOrderDetailsResponse> {
     return this.getAdminOrderDetailsUseCase.execute(request);
-  }
-
-  @GrpcMethod('OrderingService', 'UpdateOrderStatus')
-  updateOrderStatus(
-    request: UpdateOrderStatusRequest,
-  ): Promise<UpdateOrderStatusResponse> {
-    return this.updateOrderStatusUseCase.execute(request);
   }
 
   @GrpcMethod('OrderingService', 'ListRingItemVersions')
@@ -572,6 +588,11 @@ export class OrderingGrpcController implements OrderingServiceHandler {
   @GrpcMethod('OrderingService', 'ListAdminPayments')
   listAdminPayments(request: ListAdminPaymentsRequest) {
     return this.claimFinance.list(request);
+  }
+
+  @GrpcMethod('OrderingService', 'GetAdminPaymentSummary')
+  getAdminPaymentSummary(request: GetAdminPaymentSummaryRequest) {
+    return this.claimFinance.summary(request);
   }
 
   @GrpcMethod('OrderingService', 'GetClaimFinanceStatus')

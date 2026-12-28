@@ -47,6 +47,8 @@ export interface ProductionOrderRing {
   /** Display names for staff screens (dispatch manifest); not used for production rules. */
   templateName?: string;
   materialName?: string;
+  /** J-BE-03: public CDN URL of the template's primary catalog image (reference only). */
+  templateImageUrl?: string;
 }
 
 export interface ProductionOrderGemstone {
@@ -67,6 +69,21 @@ export interface GetOrderProductionContextResponse {
 export interface MarkOrderProductionStartedRequest {
   orderId: string;
   workOrderId: string;
+}
+
+/** D-GAP-02, internal (Operations): up to 200 order ids. */
+export interface GetOrderNumbersRequest {
+  orderIds: string[];
+}
+
+export interface OrderNumber {
+  orderId: string;
+  orderNo: string;
+}
+
+/** Unknown ids are left out. */
+export interface GetOrderNumbersResponse {
+  items?: OrderNumber[];
 }
 
 export interface GetPickupOrderContextRequest {
@@ -514,6 +531,103 @@ export interface ListAdminOrdersRequest {
   search?: string;
   dateFrom?: string;
   dateTo?: string;
+  /** order-list-actions: one of ADMIN_ORDER_NEEDS_ACTIONS (Commerce codes only). */
+  needsAction?: string;
+  /** order-list-actions: orders.payment_attention_reason equals this value. */
+  attention?: string;
+  /** order-list-actions: only orders with a cancellation request waiting for the Manager. */
+  cancellationRequested?: boolean;
+  /** createdAt (default, newest first) | urgency (work bucket, then oldest first). */
+  sort?: string;
+  /** order-stage-filter: one of ADMIN_ORDER_STAGES; combined with status by AND (empty when outside). */
+  stage?: string;
+}
+
+/** order-stage-filter (Kiệt, 2026-12-11): order stages of the Manager sidebar. BE owns the mapping. */
+export const ADMIN_ORDER_STAGES = {
+  DEPOSIT_DESIGN: ['AWAITING_P1', 'DESIGN_IN_PROGRESS'],
+  QUOTE_PAYMENT: [
+    'PENDING_FINAL_QUOTE',
+    'AWAITING_FINAL_CONFIRMATION',
+    'AWAITING_P2',
+  ],
+  PRODUCTION: ['PRODUCTION_AUTHORIZED', 'IN_PRODUCTION'],
+  HANDOVER: ['READY_FOR_HANDOVER'],
+  CLOSED: ['COMPLETED', 'DELIVERED', 'CANCELLED', 'EXPIRED_UNPAID'],
+} as const satisfies Record<string, readonly string[]>;
+export type AdminOrderStage = keyof typeof ADMIN_ORDER_STAGES;
+export const ADMIN_ORDER_STAGE_CODES = Object.keys(
+  ADMIN_ORDER_STAGES,
+) as AdminOrderStage[];
+
+/** order-list-actions (Kiệt, 2026-12-11): the Manager work queues of the order list. */
+export const ADMIN_ORDER_NEEDS_ACTIONS = [
+  'DECIDE_CANCELLATION',
+  // confirm-refund-queue: a cancellation refund with bank evidence waits for the Manager.
+  'CONFIRM_REFUND',
+  'RESOLVE_PRODUCTION',
+  'RECONCILE_PAYMENT',
+  'CREATE_FINAL_QUOTE',
+] as const;
+export type AdminOrderNeedsAction = (typeof ADMIN_ORDER_NEEDS_ACTIONS)[number];
+
+/** nextAction of a row: a queue code, CALL_DELIVERY_DATE (set by the Gateway) or a waiting state. */
+export const ADMIN_ORDER_NEXT_ACTIONS = [
+  ...ADMIN_ORDER_NEEDS_ACTIONS,
+  'CALL_DELIVERY_DATE',
+  'NONE_WAITING_CUSTOMER',
+  'NONE_IN_PRODUCTION',
+  'NONE',
+] as const;
+
+export const ADMIN_ORDER_ATTENTION_REASONS = [
+  'STOCK_UNAVAILABLE',
+  'PRODUCTION_LOCK_RETRY_EXHAUSTED',
+  'CERTIFIED_GEMSTONE_RESERVATION_REQUIRED',
+  'P1_PAID_LATE',
+  'P1_RECONCILIATION_REQUIRED',
+] as const;
+
+export interface AdminOrderDeadline {
+  /** P1_DUE | FINAL_QUOTE_EXPIRES */
+  kind: string;
+  at: string;
+}
+
+export interface AdminOrderActionCount {
+  code: string;
+  count: number;
+}
+
+export interface GetAdminOrderActionCountsRequest {
+  /** Present for symmetry; no filter is applied. */
+  readonly scope?: string;
+}
+
+export interface GetAdminOrderActionCountsResponse {
+  counts: AdminOrderActionCount[];
+  /** order-stage-filter: orders per ADMIN_ORDER_STAGES code (same conditions as stage). */
+  stageCounts?: AdminOrderActionCount[];
+}
+
+/** order-list-actions: one business event of an order, from records that exist. */
+export interface AdminOrderEvent {
+  at: string;
+  type: string;
+  /** Staff or customer role that caused it, when the record says. */
+  actorRole?: string;
+  actorUserId?: string;
+  amount?: number;
+  /** Short machine detail: payment stage, quote type, decision, reason code. */
+  detail?: string;
+}
+
+export interface ListAdminOrderEventsRequest {
+  orderId: string;
+}
+
+export interface ListAdminOrderEventsResponse {
+  events: AdminOrderEvent[];
 }
 
 export interface AdminOrderSummaryItem {
@@ -532,6 +646,14 @@ export interface AdminOrderSummaryItem {
   currency: string;
   createdAt: string;
   updatedAt: string;
+  /** order-list-actions: orders.payment_attention_reason. */
+  attentionReason?: string;
+  /** Succeeded payments minus succeeded refunds of the order (VND). */
+  paidAmount?: number;
+  /** max(current quote total - paidAmount, 0); 0 once cancelled. */
+  dueAmount?: number;
+  nextAction?: string;
+  nextDeadline?: AdminOrderDeadline;
 }
 
 export interface ListAdminOrdersResponse {
@@ -574,21 +696,6 @@ export interface GetAdminOrderDetailsResponse {
   cancelledAt?: string;
   cancellationReason?: string;
   createdAt: string;
-  updatedAt: string;
-}
-
-export interface UpdateOrderStatusRequest {
-  orderId: string;
-  targetStatus: string;
-  reason?: string;
-  staffUserId?: string;
-}
-
-export interface UpdateOrderStatusResponse {
-  orderId: string;
-  orderNo: string;
-  previousStatus: string;
-  currentStatus: string;
   updatedAt: string;
 }
 
@@ -1236,6 +1343,10 @@ export interface PersonalizationRingItem {
   versionNo?: number;
   revisionKind?: string;
   customerConfirmedAt?: string;
+  /** design-review-3d: template of the current version (Manager 3D view; read-only facts). */
+  templateVariantId?: string;
+  ringTemplateId?: string;
+  templateCode?: string;
 }
 
 export interface GetOrderPersonalizationContextResponse {
@@ -1297,6 +1408,9 @@ export interface OrderingServiceHandler {
   getPickupOrderContext(
     request: GetPickupOrderContextRequest,
   ): Promise<GetPickupOrderContextResponse>;
+  getOrderNumbers(
+    request: GetOrderNumbersRequest,
+  ): Promise<GetOrderNumbersResponse>;
   getSoldRingEntitlementContext(
     request: GetSoldRingEntitlementContextRequest,
   ): Promise<GetSoldRingEntitlementContextResponse>;
@@ -1333,9 +1447,12 @@ export interface OrderingServiceHandler {
   getAdminOrderDetails(
     request: GetAdminOrderDetailsRequest,
   ): Promise<GetAdminOrderDetailsResponse>;
-  updateOrderStatus(
-    request: UpdateOrderStatusRequest,
-  ): Promise<UpdateOrderStatusResponse>;
+  getAdminOrderActionCounts(
+    request: GetAdminOrderActionCountsRequest,
+  ): Promise<GetAdminOrderActionCountsResponse>;
+  listAdminOrderEvents(
+    request: ListAdminOrderEventsRequest,
+  ): Promise<ListAdminOrderEventsResponse>;
   listRingItemVersions(
     request: ListRingItemVersionsRequest,
   ): Promise<ListRingItemVersionsResponse>;
@@ -1538,6 +1655,49 @@ export interface ListAdminPaymentsResponse {
   readonly limit: number;
   readonly total: number;
 }
+
+/** receipts-summary: bucket size of GET /admin/payments/summary. */
+export const ADMIN_PAYMENT_SUMMARY_GROUPS = ['day', 'week', 'month'] as const;
+export type AdminPaymentSummaryGroup =
+  (typeof ADMIN_PAYMENT_SUMMARY_GROUPS)[number];
+/** receipts-summary: the longest range one summary covers, in days. */
+export const ADMIN_PAYMENT_SUMMARY_MAX_DAYS = 366;
+
+export interface GetAdminPaymentSummaryRequest {
+  readonly actor: VerifiedActor;
+  /** Inclusive YYYY-MM-DD dates in Asia/Ho_Chi_Minh. */
+  readonly from: string;
+  readonly to: string;
+  readonly groupBy: AdminPaymentSummaryGroup;
+}
+export interface AdminPaymentStageAmount {
+  readonly stage: string;
+  readonly amount: number;
+}
+export interface AdminPaymentSummaryTotals {
+  readonly received: number;
+  readonly refunded: number;
+  readonly net: number;
+  readonly transactions: number;
+  readonly byStage: AdminPaymentStageAmount[];
+  readonly afterSales: number;
+}
+export interface AdminPaymentSummaryBucket {
+  readonly start: string;
+  readonly end: string;
+  readonly received: number;
+  readonly refunded: number;
+  readonly net: number;
+  readonly transactions: number;
+}
+export interface AdminPaymentSummary {
+  readonly currency: string;
+  readonly from: string;
+  readonly to: string;
+  readonly groupBy: string;
+  readonly totals: AdminPaymentSummaryTotals;
+  readonly buckets?: AdminPaymentSummaryBucket[];
+}
 export interface GetClaimFinanceStatusRequest {
   readonly claimId: string;
 }
@@ -1588,6 +1748,10 @@ export interface CommerceOrderingServiceClient {
     request: ListAdminPaymentsRequest,
     metadata?: Metadata,
   ): Observable<ListAdminPaymentsResponse>;
+  getAdminPaymentSummary(
+    request: GetAdminPaymentSummaryRequest,
+    metadata?: Metadata,
+  ): Observable<AdminPaymentSummary>;
   getClaimFinanceStatus(
     request: GetClaimFinanceStatusRequest,
     metadata?: Metadata,
@@ -1616,6 +1780,14 @@ export interface CommerceOrderingServiceClient {
     request: CreateRefundPayoutRequest,
     metadata?: Metadata,
   ): Observable<RefundPayoutView>;
+  getPayoutWalletBalance(
+    request: GetPayoutWalletBalanceRequest,
+    metadata?: Metadata,
+  ): Observable<PayoutWalletBalance>;
+  listRefundPayouts(
+    request: ListRefundPayoutsRequest,
+    metadata?: Metadata,
+  ): Observable<ListRefundPayoutsResponse>;
   refreshRefundPayout(
     request: RefreshRefundPayoutRequest,
     metadata?: Metadata,
@@ -1640,6 +1812,10 @@ export interface CommerceOrderingServiceClient {
     request: GetPickupOrderContextRequest,
     metadata?: Metadata,
   ): Observable<GetPickupOrderContextResponse>;
+  getOrderNumbers(
+    request: GetOrderNumbersRequest,
+    metadata?: Metadata,
+  ): Observable<GetOrderNumbersResponse>;
   getSoldRingEntitlementContext(
     request: GetSoldRingEntitlementContextRequest,
     metadata?: Metadata,
@@ -1696,10 +1872,14 @@ export interface CommerceOrderingServiceClient {
     request: GetAdminOrderDetailsRequest,
     metadata?: Metadata,
   ): Observable<GetAdminOrderDetailsResponse>;
-  updateOrderStatus(
-    request: UpdateOrderStatusRequest,
+  getAdminOrderActionCounts(
+    request: GetAdminOrderActionCountsRequest,
     metadata?: Metadata,
-  ): Observable<UpdateOrderStatusResponse>;
+  ): Observable<GetAdminOrderActionCountsResponse>;
+  listAdminOrderEvents(
+    request: ListAdminOrderEventsRequest,
+    metadata?: Metadata,
+  ): Observable<ListAdminOrderEventsResponse>;
   listRingItemVersions(
     request: ListRingItemVersionsRequest,
     metadata?: Metadata,
@@ -1877,6 +2057,8 @@ export interface DecideOrderCancellationRequest {
   reason: string;
   approvedCost?: number;
   costEvidence?: string;
+  /** Pricing rules: the cancellation is MEMORA's fault; approvedCost must be 0, no rule needed. */
+  memoraFault?: boolean;
 }
 /** MF02-CANCEL01: continue a PROCESSING request with its stored decision (no new input). */
 export interface ResumeOrderCancellationRequest {
@@ -1913,6 +2095,15 @@ export interface OrderCancellationDetail {
   suggestedCostNote?: string;
   /** Evidence stored with the approved cost. */
   costEvidence?: string;
+  /** Pricing rules: BEFORE_PRODUCTION_LOCK | IN_PRODUCTION | READY_FOR_HANDOVER. */
+  cancellationStage?: string;
+  /** CANCELLATION_FEE of the stage (stored at decision; live while REQUESTED). */
+  suggestedFee?: number;
+  suggestedFeePricingRuleId?: string;
+  /** AVAILABLE | RULE_MISSING (no ACTIVE rule for the stage) | NOT_APPLICABLE (MEMORA fault). */
+  suggestedFeeStatus?: string;
+  /** Stored with the decision. */
+  memoraFault?: boolean;
 }
 export interface CancellationSuggestedCostItem {
   kind: 'STOCK_LOT' | 'CERTIFIED_GEMSTONE';
@@ -2004,6 +2195,44 @@ export interface RefreshRefundPayoutRequest {
   readonly actor: VerifiedActor;
   readonly payoutId: string;
 }
+/** payout-wallet-and-reconcile: read-only PayOS payout wallet. */
+export interface GetPayoutWalletBalanceRequest {
+  readonly actor: VerifiedActor;
+}
+export interface PayoutWalletBalance {
+  readonly configured: boolean;
+  readonly enabled: boolean;
+  readonly balance?: number;
+  readonly currency?: string;
+  readonly accountName?: string;
+  readonly accountLast4?: string;
+  readonly checkedAt: string;
+}
+export const REFUND_PAYOUT_LIST_STATUSES = [
+  'SUBMITTING',
+  'PROCESSING',
+  'UNKNOWN',
+  'SUCCEEDED',
+  'FAILED',
+  'CANCELLED',
+  'REJECTED',
+  'REVERSED',
+] as const;
+export const REFUND_PAYOUT_LIST_MAX_LIMIT = 50;
+export interface ListRefundPayoutsRequest {
+  readonly actor: VerifiedActor;
+  /** Empty: the unresolved ones (SUBMITTING, PROCESSING, UNKNOWN). */
+  readonly statuses?: readonly string[];
+  readonly page: number;
+  readonly limit: number;
+}
+export interface ListRefundPayoutsResponse {
+  readonly items?: RefundPayoutView[];
+  readonly page: number;
+  readonly limit: number;
+  readonly total: number;
+  readonly unresolvedCount: number;
+}
 export interface RefundPayoutDestination {
   readonly sourceTransactionId: string;
   readonly selection: string;
@@ -2056,6 +2285,10 @@ export interface RefundPayoutView {
   readonly completedAt?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /** payout-wallet-and-reconcile: the refund's order or claim, and the bank short name. */
+  readonly orderId?: string;
+  readonly claimId?: string;
+  readonly bankName?: string;
 }
 export interface RefundPayoutPreview {
   readonly refundTransactionId: string;

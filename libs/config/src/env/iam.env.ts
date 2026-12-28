@@ -140,10 +140,22 @@ export class IamEnvironment extends NodeEnvironment {
   IAM_EMAIL_RATE_LIMIT_WINDOW_SECONDS!: number;
 }
 
+class IamNotificationTemplateEnvironment {
+  @Expose()
+  @EnvNonEmptyText()
+  RESEND_TEMPLATE_NOTIFICATION!: string;
+}
+
 export class IamGoogleEnvironment {
   @Expose()
   @EnvNonEmptyText(512)
   GOOGLE_CLIENT_ID!: string;
+}
+
+export class IamFirebaseEnvironment {
+  @Expose()
+  @EnvNonEmptyText(128)
+  FIREBASE_PROJECT_ID!: string;
 }
 
 export interface IamEnv {
@@ -171,6 +183,7 @@ export interface IamEnv {
   RESEND_EMAIL_API_KEY: string;
   RESEND_TEMPLATE_VERIFY: string;
   RESEND_TEMPLATE_RESET: string;
+  RESEND_TEMPLATE_NOTIFICATION: string;
   EMAIL_FROM: string;
   IAM_EMAIL_VERIFICATION_TTL_SECONDS: number;
   IAM_EMAIL_VERIFICATION_COOLDOWN_SECONDS: number;
@@ -179,6 +192,8 @@ export interface IamEnv {
   IAM_EMAIL_RATE_LIMIT_MAX: number;
   IAM_EMAIL_RATE_LIMIT_WINDOW_SECONDS: number;
   GOOGLE_CLIENT_ID: string | undefined;
+  /** Project that signs the phone ID tokens; undefined turns phone verification off. */
+  FIREBASE_PROJECT_ID: string | undefined;
   /** Queue Redis (QUEUE_REDIS_*) for security events sent to platform audit; undefined turns it off. */
   QUEUE_REDIS: QueueRedisEnv | undefined;
 }
@@ -216,6 +231,15 @@ export function validateIamEnv(
     );
   }
 
+  if (
+    validated.NODE_ENV === 'production' &&
+    !isEmpty(source.FIREBASE_AUTH_EMULATOR_HOST)
+  ) {
+    throw new Error(
+      'Environment validation failed: FIREBASE_AUTH_EMULATOR_HOST must not be set in production, it accepts unsigned phone tokens',
+    );
+  }
+
   return {
     NODE_ENV: validated.NODE_ENV,
     IAM_GRPC_HOST: validated.IAM_GRPC_HOST,
@@ -242,6 +266,9 @@ export function validateIamEnv(
     RESEND_EMAIL_API_KEY: validated.RESEND_EMAIL_API_KEY,
     RESEND_TEMPLATE_VERIFY: validated.RESEND_TEMPLATE_VERIFY,
     RESEND_TEMPLATE_RESET: validated.RESEND_TEMPLATE_RESET,
+    RESEND_TEMPLATE_NOTIFICATION: parseNotificationTemplate(
+      source.RESEND_TEMPLATE_NOTIFICATION,
+    ),
     EMAIL_FROM: validated.EMAIL_FROM,
     IAM_EMAIL_VERIFICATION_TTL_SECONDS:
       validated.IAM_EMAIL_VERIFICATION_TTL_SECONDS,
@@ -254,6 +281,9 @@ export function validateIamEnv(
     IAM_EMAIL_RATE_LIMIT_WINDOW_SECONDS:
       validated.IAM_EMAIL_RATE_LIMIT_WINDOW_SECONDS,
     GOOGLE_CLIENT_ID: parseOptionalGoogleClientId(source.GOOGLE_CLIENT_ID),
+    FIREBASE_PROJECT_ID: parseOptionalFirebaseProjectId(
+      source.FIREBASE_PROJECT_ID,
+    ),
     QUEUE_REDIS: readOptionalQueueRedisEnv(source),
   };
 }
@@ -291,6 +321,7 @@ export const iamConfig = registerAs('iam', () => {
     resendApiKey: env.RESEND_EMAIL_API_KEY,
     resendTemplateVerify: env.RESEND_TEMPLATE_VERIFY,
     resendTemplateReset: env.RESEND_TEMPLATE_RESET,
+    resendTemplateNotification: env.RESEND_TEMPLATE_NOTIFICATION,
     emailFrom: env.EMAIL_FROM,
     emailVerificationTtlSeconds: env.IAM_EMAIL_VERIFICATION_TTL_SECONDS,
     emailVerificationCooldownSeconds:
@@ -300,14 +331,37 @@ export const iamConfig = registerAs('iam', () => {
     emailRateLimitMax: env.IAM_EMAIL_RATE_LIMIT_MAX,
     emailRateLimitWindowSeconds: env.IAM_EMAIL_RATE_LIMIT_WINDOW_SECONDS,
     googleClientId: env.GOOGLE_CLIENT_ID,
+    firebaseProjectId: env.FIREBASE_PROJECT_ID,
     queueRedis: env.QUEUE_REDIS,
   };
 });
 
+/** Same template as Experience notices; used for the Google link and unlink notice. */
+function parseNotificationTemplate(value: unknown): string {
+  if (isEmpty(value)) {
+    return 'memora-notification';
+  }
+  return validateEnv(IamNotificationTemplateEnvironment, {
+    RESEND_TEMPLATE_NOTIFICATION: value,
+  }).RESEND_TEMPLATE_NOTIFICATION;
+}
+
 function parseOptionalGoogleClientId(value: unknown): string | undefined {
-  if (value === undefined || value === null || value === '') {
+  if (isEmpty(value)) {
     return undefined;
   }
   return validateEnv(IamGoogleEnvironment, { GOOGLE_CLIENT_ID: value })
     .GOOGLE_CLIENT_ID;
+}
+
+function parseOptionalFirebaseProjectId(value: unknown): string | undefined {
+  if (isEmpty(value)) {
+    return undefined;
+  }
+  return validateEnv(IamFirebaseEnvironment, { FIREBASE_PROJECT_ID: value })
+    .FIREBASE_PROJECT_ID;
+}
+
+function isEmpty(value: unknown): boolean {
+  return value === undefined || value === null || value === '';
 }

@@ -25,7 +25,6 @@ import type {
   RevokeAccessGrantResponse,
   UnlockMemoryBySessionRequest,
 } from '@app/contracts';
-import { EnqueueNotificationUseCase } from '../../../platform/notifications/application/enqueue-notification.use-case';
 import {
   MEMORY_CARD_REPOSITORY,
   type MemoryCardRepository,
@@ -97,7 +96,6 @@ export class CreateAccessGrantUseCase {
     private readonly grantRepository: MemoryGrantRepository,
     @Inject(MEMORY_CARD_REPOSITORY)
     private readonly cardRepository: MemoryCardRepository,
-    private readonly notifications: EnqueueNotificationUseCase,
     private readonly config: ConfigService,
   ) {}
 
@@ -151,21 +149,11 @@ export class CreateAccessGrantUseCase {
       );
     }
 
-    const actionPath = `/memory/redeem?token=${rawToken}`;
-    const inviteUrl = new URL(actionPath, webBase).toString();
-    await this.notifications.execute({
-      notificationType: 'MEMORY_INVITATION',
-      dedupeKey: `memory-invitation:${grant.id}`,
-      recipientEmail: grant.granteeEmail,
-      referenceType: 'MEMORY_ACCESS_GRANT',
-      referenceId: grant.id,
-      variables: {
-        inviterName: 'Chủ thẻ',
-        ringLabel: 'đã chia sẻ',
-        actionPath,
-      },
-    });
-
+    // The owner shares this link: a notice needs an account and the invited person may have none.
+    const inviteUrl = new URL(
+      `/memory/redeem?token=${rawToken}`,
+      webBase,
+    ).toString();
     return {
       grantId: grant.id,
       memoryCardId: card.id,

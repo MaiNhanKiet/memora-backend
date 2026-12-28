@@ -1,0 +1,147 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { RpcException } from '@nestjs/microservices';
+import { status as GrpcStatus } from '@grpc/grpc-js';
+import { isUUID } from 'class-validator';
+import { randomUUID } from 'node:crypto';
+import { parseVerifiedActor, requireUserActor } from '@app/common';
+import {
+  ASSET_FILE_NAME_MAX_LENGTH,
+  ASSET_REASONS,
+  ASSET_UPLOAD_RULES,
+  assetUploadProblem,
+  type CreateAssetUploadRequest,
+  type CreateAssetUploadResponse,
+  type GetAssetUrlRequest,
+  type GetAssetUrlResponse,
+} from '@app/contracts';
+import { ASSET_REPOSITORY, type AssetRepository } from './asset.repository';
+import { ASSET_STORAGE, type AssetStorage } from './asset-storage.port';
+
+const UPLOAD_LINK_SECONDS = 15 * 60;
+const READ_LINK_SECONDS = 10 * 60;
+/** Control characters and path separators. */
+// eslint-disable-next-line no-control-regex
+const BAD_FILE_NAME = /[\u0000-\u001f\u007f/\\]/;
+
+@Injectable()
+export class AssetUseCases {
+  private readonly logger = new Logger(AssetUseCases.name);
+
+  constructor(
+    @Inject(ASSET_REPOSITORY) private readonly assets: AssetRepository,
+    @Inject(ASSET_STORAGE) private readonly storage: AssetStorage,
+  ) {}
+
+  /** The Gateway has checked the permission of the file type. */
+  async createUpload(
+    request: CreateAssetUploadRequest,
+  ): Promise<CreateAssetUploadResponse> {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    const { assetType, mimeType, sizeBytes, isPrivate = true } = request;
+    const problem = assetUploadProblem({
+      assetType,
+      mimeType,
+      sizeBytes,
+      isPrivate,
+    });
+    if (problem !== undefined) throw new BadRequestException(problem);
+    const fileName = request.fileName.trim();
+    if (
+      fileName === '' ||
+      fileName.length > ASSET_FILE_NAME_MAX_LENGTH ||
+      BAD_FILE_NAME.test(fileName)
+    ) {
+      throw new BadRequestException('fileName is not valid');
+    }
+    if (!this.storage.available) throw storageUnavailable();
+
+    const id = randomUUID();
+    const extension = ASSET_UPLOAD_RULES[assetType].mimeTypes[mimeType];
+    // Never the name the user gave: it may say something about them.
+    const storageKey = `assets/${assetType.toLowerCase()}/${new Date().getUTCFullYear()}/${id}.${extension}`;
+    await this.assets.create({
+      id,
+      assetType,
+      storageKey,
+      fileName,
+      mimeType,
+      sizeBytes,
+      isPrivate,
+      uploadedByUserId: actor.userId,
+    });
+    const link = await this.fromStorage(() =>
+      this.storage.presignUpload(
+        storageKey,
+        { mimeType, sizeBytes },
+        UPLOAD_LINK_SECONDS,
+      ),
+    );
+    return {
+      assetId: id,
+      uploadUrl: link.url,
+      method: 'PUT',
+      headers: { 'Content-Type': mimeType },
+      expiresAt: link.expiresAt.toISOString(),
+    };
+  }
+
+  /**
+   * A public file, or a file the caller uploaded. Everything else is "not found", so an id tells
+   * nothing. A fingerprint is never opened here (PER-03).
+   */
+  async getUrl(request: GetAssetUrlRequest): Promise<GetAssetUrlResponse> {
+    const actor = requireUserActor(parseVerifiedActor(request.actor));
+    const asset = isUUID(request.assetId)
+      ? await this.assets.find(request.assetId.toLowerCase())
+      : undefined;
+    if (
+      asset === undefined ||
+      asset.assetType === 'FINGERPRINT' ||
+      (asset.isPrivate && asset.uploadedByUserId !== actor.userId)
+    ) {
+      throw new NotFoundException(ASSET_REASONS.NOT_FOUND);
+    }
+    if (!this.storage.available) throw storageUnavailable();
+    if (
+      !(await this.fromStorage(() => this.storage.exists(asset.storageKey)))
+    ) {
+      throw new ConflictException(ASSET_REASONS.NOT_UPLOADED);
+    }
+    const link = await this.fromStorage(() =>
+      this.storage.presignRead(asset.storageKey, asset, READ_LINK_SECONDS),
+    );
+    return {
+      url: link.url,
+      expiresAt: link.expiresAt.toISOString(),
+      fileName: asset.fileName,
+      mimeType: asset.mimeType,
+      sizeBytes: asset.sizeBytes,
+    };
+  }
+
+  private async fromStorage<T>(call: () => Promise<T>): Promise<T> {
+    try {
+      return await call();
+    } catch (error: unknown) {
+      this.logger.error(
+        `Object storage failed (${error instanceof Error ? error.name : 'unknown'})`,
+      );
+      throw storageUnavailable();
+    }
+  }
+}
+
+/** An `RpcException`, because `GrpcExceptionFilter` drops the message of an HTTP 5xx. */
+function storageUnavailable(): RpcException {
+  return new RpcException({
+    code: GrpcStatus.UNAVAILABLE,
+    message: ASSET_REASONS.STORAGE_UNAVAILABLE,
+  });
+}

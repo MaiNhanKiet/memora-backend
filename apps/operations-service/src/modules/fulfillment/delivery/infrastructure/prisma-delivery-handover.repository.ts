@@ -1,3 +1,4 @@
+import type { RedeliveryFee } from '../application/redelivery-fees.port';
 import {
   BadRequestException,
   ConflictException,
@@ -564,14 +565,15 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
   async prepareRedelivery(
     request: Omit<PrepareRedeliveryRequest, 'actor'>,
     actorId: string,
+    fee: RedeliveryFee,
   ): Promise<PrepareRedeliveryResponse> {
     const parent = await this.prisma.deliveries.findUnique({
       where: { id: request.deliveryId },
       select: { order_id: true },
     });
     if (!parent) throw new NotFoundException('Delivery not found');
-    // Plan A4: the fee in force is read before the transaction.
-    const { REDELIVERY_FEE_VND: redeliveryFee } = await this.settings.get();
+    // Pricing rules (2026-12-11): the REDELIVERY_FEE rule of the decision's reason was read by
+    // the use case before the transaction; REDELIVERY_FEE_VND is no longer read.
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('pickup:' || ${parent.order_id}::uuid::text, 0))`;
       const key = `redelivery-prepared:${request.deliveryId}:${request.requestId}`;
@@ -740,9 +742,17 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
           pickupFallback: true,
         };
       }
-      // B8: the fee in force now is fixed into this redelivery (adjustment_amount); a later
-      // change of REDELIVERY_FEE_VND does not affect a redelivery that is already open.
-      const amountDue = decision.feeApplies ? redeliveryFee : 0;
+      // B8: the fee in force now is fixed into this redelivery (adjustment_amount, and the rule
+      // id in REDELIVERY_PREPARED); a later rule change does not affect an open redelivery.
+      const reason =
+        decision.faultReviewed && !decision.attemptCounted
+          ? 'MEMORA_FAULT'
+          : request.customerAtFault
+            ? 'CUSTOMER_AT_FAULT'
+            : 'NO_CUSTOMER_FAULT';
+      if (reason !== fee.reason)
+        throw new ConflictException('The redelivery fee reason changed');
+      const amountDue = fee.amount;
       // Keep the pin the customer confirmed on the failed attempt's appointment, so the redelivery snapshot is complete.
       const failedBooking = await tx.appointments.findFirst({
         where: {
@@ -767,12 +777,7 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
             ? address
             : { ...address, ...pin },
           adjustment_amount: amountDue,
-          adjustment_reason:
-            decision.faultReviewed && !decision.attemptCounted
-              ? 'MEMORA_FAULT'
-              : request.customerAtFault
-                ? 'CUSTOMER_AT_FAULT'
-                : 'NO_CUSTOMER_FAULT',
+          adjustment_reason: reason,
         },
       });
       await tx.appointments.updateMany({
@@ -791,7 +796,13 @@ export class PrismaDeliveryHandoverRepository implements DeliveryHandoverReposit
             event_type: 'REDELIVERY_PREPARED',
             dedupe_key: key,
             processed_at: now,
-            payload_json: { previousDeliveryId: source.id, ...decisionData },
+            payload_json: {
+              previousDeliveryId: source.id,
+              ...decisionData,
+              redeliveryReason: reason,
+              pricingRuleId: fee.pricingRuleId,
+              amountDue,
+            },
           },
           {
             order_id: source.order_id,

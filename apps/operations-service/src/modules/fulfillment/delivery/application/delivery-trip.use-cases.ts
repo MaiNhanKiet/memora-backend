@@ -33,6 +33,8 @@ import {
   type OwnDeliveryDashboard,
   type PreviewIncidentResolutionRequest,
   type DeliveryTripRevisionRequest,
+  type ReassignDeliveryTripShipperRequest,
+  type DeliveryTripSummary,
   type SetDraftDeliveryTripRequest,
   type SetDeliveryTripManifestRequest,
 } from '@app/contracts';
@@ -49,6 +51,7 @@ import {
   type DeliveryFeasibility,
 } from '../../appointments/application/delivery-feasibility.port';
 import { DeliveryUseCases } from './delivery.use-cases';
+import { withOrderReadiness } from './shipper-eligibility';
 import {
   DELIVERY_STAFF_AUTHORIZATION,
   type DeliveryStaffAuthorization,
@@ -94,6 +97,9 @@ function parseDate(value: string): Date {
   }
   return new Date(value);
 }
+
+const MANAGER_MAP_MAX_DAYS = 7;
+const CLOSED_MAP_DAYS = 30;
 
 function parseDateRange(
   request: { from: string; to: string },
@@ -424,6 +430,36 @@ export class DeliveryTripUseCases {
     });
   }
 
+  /**
+   * 2026-12-11 (Kiệt): a courier absent at short notice. The trip keeps its stops, windows and
+   * customer answers; the new courier must pass the trip creation check.
+   */
+  async reassignShipper(
+    request: ReassignDeliveryTripShipperRequest,
+    actorId: string,
+  ) {
+    const reason = request.reason?.trim();
+    if (
+      !isUUID(request.tripId) ||
+      !isUUID(request.requestId) ||
+      !isUUID(request.shipperId) ||
+      !Number.isInteger(request.expectedRevision) ||
+      request.expectedRevision < 1 ||
+      (reason?.length ?? 0) > 1000
+    )
+      throw new BadRequestException('Invalid delivery trip reassignment');
+    const shipperId = request.shipperId.toLowerCase();
+    await this.deliveryStaff.requireEligible(shipperId);
+    return this.trips.reassignShipper({
+      tripId: request.tripId.toLowerCase(),
+      requestId: request.requestId.toLowerCase(),
+      expectedRevision: request.expectedRevision,
+      actorId,
+      shipperId,
+      reason,
+    });
+  }
+
   cancel(request: DeliveryTripRevisionRequest, actorId: string) {
     const reason = request.reason?.trim();
     if (
@@ -454,12 +490,151 @@ export class DeliveryTripUseCases {
       throw new BadRequestException('Invalid assigned delivery status');
     }
     const { from, to } = parseDateRange(request, 7);
-    return this.trips.getShipperDashboard({
+    const dashboard = await this.trips.getShipperDashboard({
       from,
       to,
       shipperId,
       assignedOnly: request.status === 'ASSIGNED',
     });
+    return this.withOrderNumbers(
+      await this.withPlannedDeparture(await this.withShipperMap(dashboard)),
+    );
+  }
+
+  /**
+   * DEL-BE-04: when each trip is planned to leave, from the configured ROUTE_DEPARTURE_TIME
+   * (Vietnam time). The value follows the current setting; a settings failure leaves it out.
+   */
+  private async withPlannedDeparture(
+    dashboard: OwnDeliveryDashboard,
+  ): Promise<OwnDeliveryDashboard> {
+    if (!dashboard.trips?.length) return dashboard;
+    const time = await this.settings
+      .get()
+      .then(({ ROUTE_DEPARTURE_TIME }) => ROUTE_DEPARTURE_TIME)
+      .catch(() => undefined);
+    if (!time || !/^\d{2}:\d{2}$/.test(time)) return dashboard;
+    return {
+      ...dashboard,
+      trips: dashboard.trips.map((trip) => ({
+        ...trip,
+        plannedDepartureAt: new Date(
+          `${trip.date}T${time}:00+07:00`,
+        ).toISOString(),
+      })),
+    };
+  }
+
+  /**
+   * D-GAP-02: business order numbers in one Commerce call. A Commerce failure keeps the read
+   * and only leaves `orderNo` out.
+   */
+  private async orderNumbers(
+    orderIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    if (!orderIds.length) return new Map();
+    return this.orders
+      .getOrderNumbers([...new Set(orderIds)])
+      .catch(() => new Map<string, string>());
+  }
+
+  private async withOrderNumbers(
+    dashboard: OwnDeliveryDashboard,
+  ): Promise<OwnDeliveryDashboard> {
+    const numbers = await this.orderNumbers([
+      ...(dashboard.deliveries ?? []).map(({ summary }) => summary.orderId),
+      ...(dashboard.trips ?? []).flatMap(({ stops }) =>
+        (stops ?? []).flatMap(({ orderId }) => (orderId ? [orderId] : [])),
+      ),
+    ]);
+    if (!numbers.size) return dashboard;
+    return {
+      ...dashboard,
+      ...(dashboard.deliveries && {
+        deliveries: dashboard.deliveries.map((delivery) => {
+          const orderNo = numbers.get(delivery.summary.orderId);
+          return orderNo
+            ? { ...delivery, summary: { ...delivery.summary, orderNo } }
+            : delivery;
+        }),
+      }),
+      ...(dashboard.trips && {
+        trips: dashboard.trips.map((trip) => ({
+          ...trip,
+          ...(trip.stops && {
+            stops: trip.stops.map((stop) => {
+              const orderNo = stop.orderId && numbers.get(stop.orderId);
+              return orderNo ? { ...stop, orderNo } : stop;
+            }),
+          }),
+        })),
+      }),
+    };
+  }
+
+  /**
+   * SHIP-MAP (docs/plans/active/shipper-store-and-stop-coordinates.md): the Store, the pinned
+   * point of each stop and the road route of every trip still open. A CLOSED or CANCELLED trip
+   * shows no customer point (D3, same rule as the hidden recipient data). The map is optional:
+   * a missing point or an OSRM failure only leaves the field out.
+   */
+  private async withShipperMap(
+    dashboard: OwnDeliveryDashboard,
+  ): Promise<OwnDeliveryDashboard> {
+    const { trips, store } = await this.withTripMap(dashboard.trips ?? []);
+    return { ...dashboard, trips, ...(store ? { store } : {}) };
+  }
+
+  /**
+   * SHIP-MAP for a list of trips (shipper dashboard, and the Manager list with includeMap):
+   * stop locations of open trips and their road route, cached per revision and points.
+   */
+  private async withTripMap(
+    trips: readonly DeliveryTripSummary[],
+    closedSince?: string,
+  ) {
+    const store = this.routes.store();
+    const open = trips.filter(
+      ({ status, date }) =>
+        (status !== 'CLOSED' && status !== 'CANCELLED') ||
+        (status === 'CLOSED' &&
+          closedSince !== undefined &&
+          date >= closedSince),
+    );
+    const points = await this.trips.findDeliveryPoints(
+      open.flatMap(({ stops }) => (stops ?? []).map((s) => s.deliveryId)),
+    );
+    const mapped = await Promise.all(
+      trips.map(async (trip) => {
+        if (!open.includes(trip)) return trip;
+        const stops = (trip.stops ?? []).map((stop) => {
+          const point = points.get(stop.deliveryId);
+          return point ? { ...stop, location: { ...point } } : stop;
+        });
+        const ordered = [...stops]
+          .sort((a, b) => a.sequence - b.sequence)
+          .flatMap(({ location }) => (location ? [location] : []));
+        // DEL-BE-06: the cache key carries the points, so a changed pin never reuses an old route.
+        const key = [
+          trip.tripId,
+          trip.revision,
+          ...ordered.map(
+            ({ latitude, longitude }) => `${latitude},${longitude}`,
+          ),
+        ].join(':');
+        const route = ordered.length
+          ? await this.routes.route(key, ordered)
+          : undefined;
+        const missingStopCount = stops.length - ordered.length;
+        const routeGeometry = route && {
+          ...route,
+          complete: missingStopCount === 0,
+          missingStopCount,
+        };
+        return { ...trip, stops, ...(routeGeometry ? { routeGeometry } : {}) };
+      }),
+    );
+    return { trips: mapped, store };
   }
 
   /**
@@ -479,8 +654,15 @@ export class DeliveryTripUseCases {
       shipperId,
     );
     if (!record) throw new NotFoundException('Delivery not found');
-    const { ringItemIds, ...detail } = record;
+    const { ringItemIds, handoverChecks, ...detail } = record;
     const orderId = detail.delivery.orderId;
+    // SHIP-MAP D3: no customer point once the recipient data is hidden.
+    const point = detail.delivery.piiHidden
+      ? undefined
+      : (await this.trips.findDeliveryPoints([detail.delivery.deliveryId])).get(
+          detail.delivery.deliveryId,
+        );
+    const store = this.routes.store();
     const [production, order] = await Promise.allSettled([
       ringItemIds.length
         ? this.orders.getProductionContext(orderId)
@@ -491,8 +673,31 @@ export class DeliveryTripUseCases {
       order.status === 'fulfilled'
         ? order.value.fulfillmentModeChange
         : undefined;
+    const orderNo =
+      order.status === 'fulfilled' ? order.value.orderNumber : undefined;
+    // DEL-BE-01: Operations reasons plus the order checks; UNKNOWN when Commerce failed.
+    const orderFacts = order.status === 'fulfilled' ? order.value : undefined;
+    const eligibility = handoverChecks && {
+      verifyEligibility: withOrderReadiness(
+        handoverChecks.verify,
+        orderFacts,
+        false,
+      ),
+      completeEligibility: withOrderReadiness(
+        handoverChecks.complete,
+        orderFacts,
+        true,
+      ),
+    };
     return {
       ...detail,
+      delivery: {
+        ...detail.delivery,
+        ...(point && { location: { ...point } }),
+        ...(orderNo && { orderNo }),
+        ...eligibility,
+      },
+      ...(store ? { store } : {}),
       rings: describeRings(
         ringItemIds,
         production.status === 'fulfilled' ? production.value : undefined,
@@ -501,6 +706,7 @@ export class DeliveryTripUseCases {
         itemNo: ring.itemNo,
         ...(ring.materialName && { materialName: ring.materialName }),
         ...(ring.targetSize !== undefined && { size: ring.targetSize }),
+        ...(ring.templateName && { templateName: ring.templateName }),
       })),
       ...(change && {
         fulfillmentModeChange: {
@@ -546,10 +752,52 @@ export class DeliveryTripUseCases {
       page,
       limit,
     });
-    return { trips, total, from: range.from, to: range.to };
+    const numbers = await this.orderNumbers(
+      (trips ?? []).flatMap(({ stops }) =>
+        (stops ?? []).map(({ orderId }) => orderId),
+      ),
+    );
+    return {
+      trips: numbers.size
+        ? trips?.map((trip) => ({
+            ...trip,
+            ...(trip.stops && {
+              stops: trip.stops.map((stop) => {
+                const orderNo = numbers.get(stop.orderId);
+                return orderNo ? { ...stop, orderNo } : stop;
+              }),
+            }),
+          }))
+        : trips,
+      total,
+      from: range.from,
+      to: range.to,
+    };
   }
 
   async list(
+    request: ListDeliveryTripsRequest,
+    shipperId?: string,
+  ): Promise<ListDeliveryTripsResponse> {
+    if (shipperId || !request.includeMap)
+      return this.listTrips(request, shipperId);
+    // Manager planning map (2026-12-11): routes only on request, for at most 7 days.
+    parseDateRange(request, MANAGER_MAP_MAX_DAYS);
+    const { trips = [] } = await this.listTrips(request);
+    // Delivered routes (2026-12-11, Kiệt): CLOSED trips of the last 30 days, Manager only.
+    const closedSince = request.includeClosedMap
+      ? new Date(Date.now() + 7 * 60 * 60_000 - CLOSED_MAP_DAYS * DAY_MS)
+          .toISOString()
+          .slice(0, 10)
+      : undefined;
+    const mapped = await this.withTripMap(trips, closedSince);
+    return {
+      trips: mapped.trips,
+      ...(mapped.store ? { store: mapped.store } : {}),
+    };
+  }
+
+  private async listTrips(
     request: ListDeliveryTripsRequest,
     shipperId?: string,
   ): Promise<ListDeliveryTripsResponse> {

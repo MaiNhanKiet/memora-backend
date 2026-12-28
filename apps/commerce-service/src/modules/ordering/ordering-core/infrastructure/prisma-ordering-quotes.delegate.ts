@@ -2,6 +2,7 @@ import {
   readClaimFeeLedger,
   reserveServiceFeeRefund,
 } from './claim-fee-ledger';
+import { requireActiveFeeRule } from '../../../shared/pricing/infrastructure/active-fee-rules';
 import { scheduleOrderPaymentAction } from '../../../shared/order-payment-scheduling/infrastructure/prisma-order-payment-schedule';
 import { p1DeadlineFrom } from '../domain/p1-payment-time';
 import {
@@ -177,13 +178,33 @@ function selectedMaintenancePlans(
   return plans;
 }
 
-/** Home delivery is free inside the delivery area (decided 2026-12-07); redelivery fees use REDELIVERY_FEE payments. */
-function assertFreeDelivery(deliveryAmount: number | undefined) {
-  if (deliveryAmount !== undefined && deliveryAmount !== 0) {
+/** Pricing rules (Kiệt, 2026-12-11): the one delivery scope, the whole delivery area. */
+export const DELIVERY_FEE_SCOPE = 'STORE_AREA';
+
+/**
+ * Pricing rules: the delivery fee of an order, from the ACTIVE DELIVERY_FEE rule of STORE_AREA
+ * (409 PRICING_RULE_MISSING when none). A Store pickup is 0 and reads no rule. The amount and
+ * the rule id are frozen on the quote. A deliveryAmount sent by the caller must equal it.
+ */
+async function deliveryFeeFor(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  requested: number | undefined,
+): Promise<{ amount: number; ruleId: string | null }> {
+  const order = await tx.orders.findUnique({
+    where: { id: orderId },
+    select: { fulfillment_mode: true },
+  });
+  const fee =
+    order?.fulfillment_mode === 'DELIVERY'
+      ? await requireActiveFeeRule(tx, 'DELIVERY_FEE', DELIVERY_FEE_SCOPE)
+      : undefined;
+  const amount = fee?.amount ?? 0;
+  if (requested !== undefined && requested !== amount)
     throw new BadRequestException(
-      'DELIVERY_IS_FREE: deliveryAmount must be 0 or omitted',
+      `DELIVERY_FEE_NOT_FROM_RULE: deliveryAmount must be omitted or equal ${amount}`,
     );
-  }
+  return { amount, ruleId: fee?.id ?? null };
 }
 
 function calculateFinalQuoteAmounts(
@@ -433,10 +454,14 @@ export async function createFinalQuoteDraftInTransaction(
     selectedMaintenancePlans(lockedItems),
     currency,
   );
-  assertFreeDelivery(params.deliveryAmount);
+  const delivery = await deliveryFeeFor(
+    tx,
+    params.orderId,
+    params.deliveryAmount,
+  );
   const amounts = calculateFinalQuoteAmounts(
     lines,
-    params.deliveryAmount ?? 0,
+    delivery.amount,
     params.adjustmentAmount ?? 0,
   );
 
@@ -456,6 +481,7 @@ export async function createFinalQuoteDraftInTransaction(
       version_no: versionNo,
       status: 'DRAFT',
       ...amounts,
+      delivery_pricing_rule_id: delivery.ruleId,
       currency,
       valid_until: params.validUntil ? new Date(params.validUntil) : null,
       created_by_user_id: params.staffUserId ?? null,
@@ -465,7 +491,12 @@ export async function createFinalQuoteDraftInTransaction(
   });
 }
 
-/** Publishes a DRAFT Final Quote (ISSUED, order AWAITING_FINAL_CONFIRMATION). */
+/**
+ * Publishes a DRAFT Final Quote (ISSUED). final-quote-pay-to-confirm (Kiệt, 2026-12-11): an FP/SW
+ * order goes straight to AWAITING_P2 (paying P2 stands for the customer's confirmation, recorded
+ * by acceptFinalQuoteByPaymentInTransaction); an All-NONE order still waits in
+ * AWAITING_FINAL_CONFIRMATION for the customer.
+ */
 export async function publishFinalQuoteInTransaction(
   tx: Prisma.TransactionClient,
   orderId: string,
@@ -510,15 +541,100 @@ export async function publishFinalQuoteInTransaction(
     include: { quote_items: { orderBy: { created_at: 'asc' } } },
   });
 
+  const personalized =
+    resolveFinalQuotePreparationStatus(lockedItems) === 'DESIGN_IN_PROGRESS';
   await tx.orders.update({
     where: { id: orderId },
     data: {
       current_quote_id: quoteId,
-      status: 'AWAITING_FINAL_CONFIRMATION',
+      status: personalized ? 'AWAITING_P2' : 'AWAITING_FINAL_CONFIRMATION',
     },
   });
+  if (personalized)
+    await scheduleOrderPaymentAction(
+      tx,
+      orderId,
+      'AWAITING_P2',
+      new Date(),
+      true,
+    );
 
   return quote;
+}
+
+/**
+ * final-quote-pay-to-confirm: once P2 of an FP/SW order is fully paid, accept its ISSUED Final
+ * Quote and record the customer's Final Confirmation (the order owner, who paid). Runs inside the
+ * Production Lock transaction, under the order lock. A quote that is already ACCEPTED (an order
+ * confirmed before this rule) is left as it is. The caller owns the transaction.
+ */
+export async function acceptFinalQuoteByPaymentInTransaction(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+): Promise<void> {
+  const order = await tx.orders.findUnique({
+    where: { id: orderId },
+    select: {
+      status: true,
+      current_quote_id: true,
+      owner_customer_identity_id: true,
+    },
+  });
+  if (order?.status !== 'AWAITING_P2' || !order.current_quote_id) return;
+  const quote = await tx.quotes.findUnique({
+    where: { id: order.current_quote_id },
+    select: { id: true, quote_type: true, status: true },
+  });
+  if (quote?.quote_type !== 'FINAL' || quote.status !== 'ISSUED') return;
+  const items = await lockQuoteRingItems(tx, orderId);
+  // The payment stands for the confirmation: same version checks as the customer's confirm.
+  const versions = resolveFinalQuoteVersions(
+    'AWAITING_FINAL_CONFIRMATION',
+    'confirm',
+    items,
+  );
+  await assertFinalQuoteSnapshotMatches(tx, quote.id, versions);
+  const confirmedAt = new Date();
+  const accepted = await tx.quotes.updateMany({
+    where: { id: quote.id, order_id: orderId, status: 'ISSUED' },
+    data: {
+      status: 'ACCEPTED',
+      accepted_by_customer_identity_id: order.owner_customer_identity_id,
+      accepted_at: confirmedAt,
+    },
+  });
+  if (accepted.count !== 1)
+    throw new ConflictException('The final quote can no longer be accepted');
+  await tx.final_confirmations.updateMany({
+    where: { order_id: orderId, status: 'ACTIVE' },
+    data: {
+      status: 'INVALIDATED',
+      invalidated_at: confirmedAt,
+      invalidation_reason: 'Superseded by new confirmation',
+    },
+  });
+  // final-quote-two-step: the paid P2 also confirms each ring's design (it skipped Confirm design).
+  await tx.ring_item_versions.updateMany({
+    where: { id: { in: Object.values(versions) }, customer_confirmed_at: null },
+    data: { customer_confirmed_at: confirmedAt },
+  });
+  await tx.final_confirmations.create({
+    data: {
+      order_id: orderId,
+      quote_id: quote.id,
+      confirmed_by_customer_identity_id: order.owner_customer_identity_id,
+      status: 'ACTIVE',
+      confirmed_at: confirmedAt,
+      final_confirmation_items: {
+        create: Object.entries(versions).map(
+          ([ring_item_id, ring_item_version_id]) => ({
+            ring_item_id,
+            ring_item_version_id,
+          }),
+        ),
+      },
+    },
+  });
 }
 
 /** Thrown when the confirmed certified stones cannot move to RESERVED. */
@@ -723,7 +839,6 @@ export async function issueAllNoneFinalQuoteInTransaction(
     try {
       draft = await createFinalQuoteDraftInTransaction(tx, order, {
         orderId: params.orderId,
-        deliveryAmount: 0,
         items: await generateFinalQuoteCatalogInput(tx, rings, new Date()),
       });
     } catch (error: unknown) {
@@ -837,7 +952,8 @@ export class PrismaOrderingQuotesDelegate {
           if (
             replay.order_id !== params.orderId ||
             replay.quote_type !== 'FINAL' ||
-            Number(replay.delivery_amount) !== (params.deliveryAmount ?? 0) ||
+            (params.deliveryAmount !== undefined &&
+              Number(replay.delivery_amount) !== params.deliveryAmount) ||
             Number(replay.adjustment_amount) !==
               (params.adjustmentAmount ?? 0) ||
             !sameValidUntil ||
@@ -902,11 +1018,12 @@ export class PrismaOrderingQuotesDelegate {
           priceSourceType: 'PRICE_VERSION',
         }),
       );
+      const delivery = await deliveryFeeFor(tx, orderId, undefined);
       const amounts = calculateFinalQuoteAmounts(
         [...items, ...maintenanceItems].map(({ lineAmount }) => ({
           line_amount: new Prisma.Decimal(lineAmount),
         })),
-        0,
+        delivery.amount,
         0,
       );
       return {
@@ -986,10 +1103,15 @@ export class PrismaOrderingQuotesDelegate {
           'Update the final quote with verified catalog price lines',
         );
       }
-      assertFreeDelivery(params.deliveryAmount);
+      // A DRAFT is re-priced with the rule in force now.
+      const delivery = await deliveryFeeFor(
+        tx,
+        params.orderId,
+        params.deliveryAmount,
+      );
       const amounts = calculateFinalQuoteAmounts(
         replacementLines ?? existing.quote_items,
-        params.deliveryAmount ?? existing.delivery_amount,
+        delivery.amount,
         params.adjustmentAmount ?? existing.adjustment_amount,
       );
 
@@ -1009,6 +1131,7 @@ export class PrismaOrderingQuotesDelegate {
         where: { id: params.quoteId },
         data: {
           ...amounts,
+          delivery_pricing_rule_id: delivery.ruleId,
           ...(params.validUntil !== undefined
             ? { valid_until: new Date(params.validUntil) }
             : {}),
@@ -1090,12 +1213,30 @@ export class PrismaOrderingQuotesDelegate {
     return this.prisma.$transaction(async (tx) => {
       const order = await lockQuoteOrder(tx, orderId);
       if (
-        order?.status !== 'AWAITING_FINAL_CONFIRMATION' ||
-        order.current_quote_id !== quoteId
+        !['AWAITING_FINAL_CONFIRMATION', 'AWAITING_P2'].includes(
+          order?.status ?? '',
+        ) ||
+        order?.current_quote_id !== quoteId
       ) {
         throw new ConflictException(
           'This quote is no longer the active final quote',
         );
+      }
+      // final-quote-pay-to-confirm: an FP/SW Final Quote may be rejected in AWAITING_P2 until a
+      // P2 payment starts (the ISSUED check below also refuses an already accepted quote).
+      if (
+        order.status === 'AWAITING_P2' &&
+        (await tx.payment_transactions.findFirst({
+          where: {
+            order_id: orderId,
+            payment_stage: 'MILESTONE_P2',
+            transaction_type: 'PAYMENT',
+            status: { in: ['PENDING', 'SUCCEEDED'] },
+          },
+          select: { id: true },
+        }))
+      ) {
+        throw new ConflictException('P2_PAYMENT_STARTED');
       }
 
       const rejected = await tx.quotes.updateMany({

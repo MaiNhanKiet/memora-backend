@@ -182,6 +182,26 @@ export class DesignReviewPreviewResponseDto {
   matchesCustomerApproval!: boolean;
 }
 
+/** design-review-3d: the template of the reviewed version. */
+export class DesignReviewTemplateResponseDto {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'Load the published model with the public GET /api/v1/catalog/templates/{ringTemplateId}/3d-assets (glbUrl).',
+  })
+  ringTemplateId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  templateVariantId!: string;
+
+  @ApiProperty({
+    example: 'SIGNET_001_FP',
+    description:
+      'Template code. The GLB embeds the engraving JSON (ENGRAVE_SURFACE userData memora_engrave_json, convention v1).',
+  })
+  templateCode!: string;
+}
+
 export class DesignReviewDetailResponseDto extends DesignReviewSummaryResponseDto {
   @ApiPropertyOptional({ type: StoredPlacementResponseDto })
   placement?: StoredPlacementResponseDto;
@@ -204,6 +224,13 @@ export class DesignReviewDetailResponseDto extends DesignReviewSummaryResponseDt
       'Preview of the engraving under review. Omitted when the version has no stored vector asset or the file is missing.',
   })
   preview?: DesignReviewPreviewResponseDto;
+
+  @ApiPropertyOptional({
+    type: DesignReviewTemplateResponseDto,
+    description:
+      'design-review-3d: the ring template of the reviewed version. Absent when Commerce did not send it.',
+  })
+  template?: DesignReviewTemplateResponseDto;
 }
 
 export class DecideDesignReviewResponseDto {
@@ -220,4 +247,43 @@ export class StartDesignReviewResponseDto {
 
   @ApiProperty({ enum: ['IN_REVIEW'] })
   status!: string;
+}
+
+export class DesignReviewArScanResponseDto {
+  @ApiProperty({
+    description:
+      'true when the scanner recognised the artwork under review in the frame',
+  })
+  matched!: boolean;
+
+  @ApiPropertyOptional({ example: 0.82 })
+  confidence?: number;
+
+  @ApiPropertyOptional({
+    example: 64,
+    description: 'RANSAC inliers of the match',
+  })
+  inliers?: number;
+
+  @ApiPropertyOptional({
+    example: 0.71,
+    description: 'Template correlation of the match',
+  })
+  correlation?: number;
+
+  @ApiProperty({
+    type: [Number],
+    description:
+      'Corners of the artwork in frame pixels: x0, y0, x1, y1, x2, y2, x3, y3 (empty when not matched)',
+  })
+  quad!: number[];
+
+  @ApiProperty({ example: 1280 })
+  frameWidth!: number;
+
+  @ApiProperty({ example: 960 })
+  frameHeight!: number;
+
+  @ApiProperty({ example: 'ar-sift-1' })
+  checkerVersion!: string;
 }

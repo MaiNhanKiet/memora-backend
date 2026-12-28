@@ -3,33 +3,41 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
+import { IAM_ERROR } from '@app/contracts';
 import type { Prisma } from '../../../generated/prisma/client';
-
-const ACTIVE_USER_STATUS = 'ACTIVE';
-const ADMIN_ROLE_CODE = 'ADMIN';
-
-const CUSTOMER_ROLE_CODE = 'CUSTOMER';
+import { ROLE_CODE } from '../constants/iam-auth';
+import { USER_STATUS } from '../constants/iam-status';
 
 /** Role assignment policy (G02c). Messages are stable codes for the Gateway and the UI. */
 @Injectable()
 export class IamAdminPolicyService {
   /** CUSTOMER comes from registration; nobody assigns or revokes it by hand. */
   assertRoleIsManual(roleCode: string): void {
-    if (roleCode === CUSTOMER_ROLE_CODE) {
+    if (roleCode === ROLE_CODE.CUSTOMER) {
       throw new ForbiddenException('CUSTOMER_ROLE_NOT_MANUAL');
     }
   }
 
-  /** Only a caller who holds an active ADMIN role may assign or revoke ADMIN. */
+  /** Only a caller who holds the ADMIN role may assign or revoke ADMIN. */
   assertCanManageRole(
     roleCode: string,
     actorRoleCodes: readonly string[],
   ): void {
     if (
-      roleCode === ADMIN_ROLE_CODE &&
-      !actorRoleCodes.includes(ADMIN_ROLE_CODE)
+      roleCode === ROLE_CODE.ADMIN &&
+      !actorRoleCodes.includes(ROLE_CODE.ADMIN)
     ) {
       throw new ForbiddenException('ADMIN_ROLE_REQUIRED');
+    }
+  }
+
+  /**
+   * The admin routes that change an account never apply to the caller's own one, so nobody locks
+   * themselves out or skips the check of the current password.
+   */
+  assertNotOwnAccount(actorUserId: string, targetUserId: string): void {
+    if (actorUserId === targetUserId) {
+      throw new ForbiddenException(IAM_ERROR.CANNOT_MANAGE_OWN_ACCOUNT);
     }
   }
 
@@ -48,29 +56,18 @@ export class IamAdminPolicyService {
     userId: string,
     tx: Prisma.TransactionClient,
   ): Promise<void> {
-    const assignment = await tx.userRole.findFirst({
-      where: {
-        userId,
-        revokedAt: null,
-        role: { code: ADMIN_ROLE_CODE, isActive: true },
-      },
-      select: { id: true },
+    const activeAdmin = {
+      status: USER_STATUS.ACTIVE,
+      userRoles: { some: { role: { code: ROLE_CODE.ADMIN } } },
+    } satisfies Prisma.UserWhereInput;
+    const removesActiveAdmin = await tx.user.count({
+      where: { id: userId, ...activeAdmin },
     });
-    if (assignment === null) {
+    if (removesActiveAdmin === 0) {
       return;
     }
 
-    const activeAdmins = await tx.user.count({
-      where: {
-        status: ACTIVE_USER_STATUS,
-        userRoles: {
-          some: {
-            revokedAt: null,
-            role: { code: ADMIN_ROLE_CODE, isActive: true },
-          },
-        },
-      },
-    });
+    const activeAdmins = await tx.user.count({ where: activeAdmin });
     if (activeAdmins <= 1) {
       throw new ConflictException('LAST_ACTIVE_ADMIN');
     }

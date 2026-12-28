@@ -64,3 +64,21 @@ export function preLockFinishConflict(orderStatus: string): string | undefined {
     ? cancellationNotAllowed(orderStatus)
     : undefined;
 }
+
+/**
+ * Pricing rules (Kiệt, 2026-12-11): the CANCELLATION_FEE stage of a request at decision time.
+ * A pre-lock request is BEFORE_PRODUCTION_LOCK; after the lock, a finished order waiting for
+ * handover (also an unclaimed one) is READY_FOR_HANDOVER, anything else IN_PRODUCTION.
+ */
+export function cancellationStageOf(
+  preLock: boolean,
+  orderStatus: string,
+): 'BEFORE_PRODUCTION_LOCK' | 'IN_PRODUCTION' | 'READY_FOR_HANDOVER' {
+  if (preLock) return 'BEFORE_PRODUCTION_LOCK';
+  return orderStatus === 'READY_FOR_HANDOVER'
+    ? 'READY_FOR_HANDOVER'
+    : 'IN_PRODUCTION';
+}
+
+export const CANCELLATION_STAGE_CHANGED = 'CANCELLATION_STAGE_CHANGED';
+export const MEMORA_FAULT_COST_NOT_ZERO = 'MEMORA_FAULT_COST_NOT_ZERO';

@@ -11,26 +11,10 @@ import type {
   ValidateGuestSessionResponse,
   ConfirmGuestIdentityVerificationRequest,
   ConfirmGuestIdentityVerificationResponse,
-  CustomerIdentityProjectionMessage,
-  GetMyCustomerIdentityRequest,
-  GetMyCustomerIdentityResponse,
-  GetMyGuestOrderSyncRequest,
-  GetMyGuestOrderSyncResponse,
-  LinkGuestIdentityToMyAccountRequest,
-  LinkGuestIdentityToMyAccountResponse,
-  RequestGuestIdentityVerificationRequest,
-  RequestGuestIdentityVerificationResponse,
-  SyncMyGuestOrdersRequest,
 } from '@app/contracts';
-import type { CustomerIdentity } from '../../../generated/prisma/client';
 import { GuestAccessService } from '../../application/users/guest-access.service';
 import { GuestIdentityService } from '../../application/users/guest-identity.service';
-import { GuestOrderSyncService } from '../../application/users/guest-order-sync.service';
-import {
-  requireCredential,
-  requireRequestId,
-  requireText,
-} from './grpc-request';
+import { optionalText, requireFirebaseIdToken } from './grpc-request';
 import { InternalGrpcAuthGuard } from './internal-grpc-auth.guard';
 
 @Controller()
@@ -39,70 +23,18 @@ export class GuestIdentityGrpcController {
   constructor(
     private readonly guests: GuestIdentityService,
     private readonly guestAccess: GuestAccessService,
-    private readonly guestOrderSync: GuestOrderSyncService,
   ) {}
-
-  @GrpcMethod('IamService', 'RequestGuestIdentityVerification')
-  requestGuestIdentityVerification(
-    request: RequestGuestIdentityVerificationRequest,
-  ): Promise<RequestGuestIdentityVerificationResponse> {
-    return this.guests.requestVerification(
-      requireText(request.contactEmail, 'contact_email', 320),
-      clientIp(request.clientIp),
-    );
-  }
 
   @GrpcMethod('IamService', 'ConfirmGuestIdentityVerification')
   confirmGuestIdentityVerification(
     request: ConfirmGuestIdentityVerificationRequest,
   ): Promise<ConfirmGuestIdentityVerificationResponse> {
-    return this.guests.confirmVerification(
-      requireText(request.challengeId, 'challenge_id', 128),
-      requireText(request.otp, 'otp', 16),
-      request.guestSessionToken,
-    );
-  }
-
-  @GrpcMethod('IamService', 'GetMyCustomerIdentity')
-  async getMyCustomerIdentity(
-    request: GetMyCustomerIdentityRequest,
-  ): Promise<GetMyCustomerIdentityResponse> {
-    const primary = await this.guests.getPrimary(
-      requireCredential(request.accessCredential),
-    );
-    if (primary === null) {
-      return {};
-    }
-    return { primary: toProjection(primary) };
-  }
-
-  @GrpcMethod('IamService', 'LinkGuestIdentityToMyAccount')
-  linkGuestIdentityToMyAccount(
-    request: LinkGuestIdentityToMyAccountRequest,
-  ): Promise<LinkGuestIdentityToMyAccountResponse> {
-    return this.guests.linkToMyAccount(
-      requireCredential(request.accessCredential),
-      requireText(request.guestProof, 'guest_proof', 256),
-    );
-  }
-
-  @GrpcMethod('IamService', 'GetMyGuestOrderSync')
-  getMyGuestOrderSync(
-    request: GetMyGuestOrderSyncRequest,
-  ): Promise<GetMyGuestOrderSyncResponse> {
-    return this.guestOrderSync.getMyState(
-      requireCredential(request.accessCredential),
-    );
-  }
-
-  @GrpcMethod('IamService', 'SyncMyGuestOrders')
-  syncMyGuestOrders(
-    request: SyncMyGuestOrdersRequest,
-  ): Promise<LinkGuestIdentityToMyAccountResponse> {
-    return this.guestOrderSync.syncMyGuestOrders(
-      requireCredential(request.accessCredential),
-      requireRequestId(request.requestId),
-    );
+    return this.guests.confirmVerification({
+      firebaseIdToken: requireFirebaseIdToken(request.firebaseIdToken),
+      fullName: optionalText(request.fullName, 'Full name', 150),
+      guestSessionToken: request.guestSessionToken,
+      clientIp: clientIp(request.clientIp),
+    });
   }
 
   @GrpcMethod('IamService', 'CreateGuestSession')
@@ -120,10 +52,14 @@ export class GuestIdentityGrpcController {
   }
 
   @GrpcMethod('IamService', 'ValidateGuestAccessToken')
-  validateGuestAccessToken(
+  async validateGuestAccessToken(
     request: ValidateGuestAccessTokenRequest,
   ): Promise<ValidateGuestAccessTokenResponse> {
-    return this.guestAccess.validateAccessToken(request.guestAccessToken ?? '');
+    const { guestUserId, ...access } =
+      await this.guestAccess.validateAccessToken(
+        request.guestAccessToken ?? '',
+      );
+    return { customerIdentityId: guestUserId, ...access };
   }
 
   @GrpcMethod('IamService', 'RevokeGuestSession')
@@ -142,23 +78,4 @@ function clientIp(value: string | undefined): string {
     throw new BadRequestException('client_ip is invalid');
   }
   return value.trim();
-}
-
-function toProjection(
-  identity: CustomerIdentity,
-): CustomerIdentityProjectionMessage {
-  return {
-    id: identity.id,
-    ...(identity.displayName === null
-      ? {}
-      : { displayName: identity.displayName }),
-    contactEmail: identity.contactEmail,
-    ...(identity.emailVerifiedAt === null
-      ? {}
-      : { emailVerifiedAt: identity.emailVerifiedAt.toISOString() }),
-    isPrimaryForUser: identity.isPrimaryForUser,
-    ...(identity.accountLinkedAt === null
-      ? {}
-      : { accountLinkedAt: identity.accountLinkedAt.toISOString() }),
-  };
 }

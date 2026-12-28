@@ -34,6 +34,10 @@ import type {
   MaterialResponse,
   PublishTemplateRequest,
   ReplaceTemplateGalleryRequest,
+  AdminGemstoneLayoutResponse,
+  GetAdminGemstoneLayoutRequest,
+  TemplateLifecycleRequest,
+  ReplaceGemstoneLayoutRequest,
   ApplyPendingTemplateGlbRequest,
   CreateTemplateGlbUploadUrlRequest,
   GetPendingTemplateGlbRequest,
@@ -204,6 +208,18 @@ export class CatalogGrpcClient
     );
   }
 
+  pauseTemplate(request: TemplateLifecycleRequest): Promise<TemplateResponse> {
+    return this.unary((metadata) =>
+      this.catalogService.pauseTemplate(request, metadata),
+    );
+  }
+
+  resumeTemplate(request: TemplateLifecycleRequest): Promise<TemplateResponse> {
+    return this.unary((metadata) =>
+      this.catalogService.resumeTemplate(request, metadata),
+    );
+  }
+
   createTemplateGalleryUploadUrls(
     request: CreateTemplateGalleryUploadUrlsRequest,
   ): Promise<CreateTemplateGalleryUploadUrlsResponse> {
@@ -249,6 +265,22 @@ export class CatalogGrpcClient
   ): Promise<TemplateResponse> {
     return this.unary((metadata) =>
       this.catalogService.applyPendingTemplateGlb(request, metadata),
+    );
+  }
+
+  getAdminGemstoneLayout(
+    request: GetAdminGemstoneLayoutRequest,
+  ): Promise<AdminGemstoneLayoutResponse> {
+    return this.unary((metadata) =>
+      this.catalogService.getAdminGemstoneLayout(request, metadata),
+    );
+  }
+
+  replaceGemstoneLayout(
+    request: ReplaceGemstoneLayoutRequest,
+  ): Promise<AdminGemstoneLayoutResponse> {
+    return this.unary((metadata) =>
+      this.catalogService.replaceGemstoneLayout(request, metadata),
     );
   }
 

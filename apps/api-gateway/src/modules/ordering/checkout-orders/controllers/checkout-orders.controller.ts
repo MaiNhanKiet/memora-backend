@@ -23,7 +23,6 @@ import { ApiOrderCancellation } from '../../order-management/docs/order-cancella
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
-import { RequiresGuestOrderSync } from '../../../../common/decorators/requires-guest-order-sync.decorator';
 import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
 import {
   toActorFromUserOrGuest,
@@ -84,7 +83,6 @@ export class CheckoutOrdersController {
   // ---------------------------------------------------------------------------
   @AllowGuest({ verified: true })
   @Post()
-  @RequiresGuestOrderSync()
   @HttpCode(HttpStatus.CREATED)
   @ApiCreateOrderDocs()
   async createOrder(

@@ -3,6 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import type {
   ActivatePricingRuleRequest,
+  ArchivePricingRuleRequest,
+  DeletePricingRuleRequest,
+  DeletePricingRuleResponse,
   ApprovePriceVersionRequest,
   CreatePriceItemRequest,
   CreatePriceVersionRequest,
@@ -120,6 +123,22 @@ export class PricingGrpcClient
   ): Promise<PricingRuleResponse> {
     return this.unary((metadata) =>
       this.pricingService.activatePricingRule(request, metadata),
+    );
+  }
+
+  deletePricingRule(
+    request: DeletePricingRuleRequest,
+  ): Promise<DeletePricingRuleResponse> {
+    return this.unary((metadata) =>
+      this.pricingService.deletePricingRule(request, metadata),
+    );
+  }
+
+  archivePricingRule(
+    request: ArchivePricingRuleRequest,
+  ): Promise<PricingRuleResponse> {
+    return this.unary((metadata) =>
+      this.pricingService.archivePricingRule(request, metadata),
     );
   }
 }

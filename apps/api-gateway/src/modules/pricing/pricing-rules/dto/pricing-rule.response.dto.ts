@@ -55,6 +55,21 @@ export class PricingRuleResponseDto {
   @ApiProperty({ example: '2026-11-14T09:00:00.000Z' })
   createdAt!: string;
 
+  @ApiPropertyOptional({
+    description: 'PR-11, RESIZE_FEE rules: template code of the variant',
+    example: 'SOLITAIRE-01',
+  })
+  templateCode?: string;
+
+  @ApiPropertyOptional({ description: 'PR-11, RESIZE_FEE rules' })
+  templateName?: string;
+
+  @ApiPropertyOptional({ description: 'PR-11, RESIZE_FEE rules' })
+  materialName?: string;
+
+  @ApiPropertyOptional({ description: 'PR-11, RESIZE_FEE rules', example: 12 })
+  standardSize?: number;
+
   @ApiProperty({ example: '2026-11-14T09:00:00.000Z' })
   updatedAt!: string;
 }

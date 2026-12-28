@@ -18,6 +18,11 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   DELIVERY_LIST_STATUSES,
   DELIVERY_PACKAGE_CONDITIONS,
+  DELIVERY_DISPATCH_ISSUES,
+  OWN_DELIVERY_TIMELINE_ACTORS,
+  OWN_DELIVERY_TIMELINE_TYPES,
+  DISPATCH_EXCEPTION_STATUSES,
+  OWN_DELIVERY_CUSTODY_EVENT_TYPES,
   DELIVERY_FAILURE_REASONS,
   DELIVERY_PICKUP_FALLBACK_REASONS,
   FULFILLMENT_MODE_CHANGE_STATUSES,
@@ -26,7 +31,13 @@ import {
   OWN_DELIVERY_SESSION_STATUSES,
   type DeliveryListStatus,
 } from '@app/contracts';
-import { DeliveryReturnReceiptDto, DeliveryTripDto } from './delivery-trip.dto';
+import {
+  DeliveryReturnReceiptDto,
+  DeliveryTripDto,
+  GeoPointDto,
+  ShipperEligibilityDto,
+  ShipperStoreDto,
+} from './delivery-trip.dto';
 import { DeliveryWindowResponseDto } from '../../appointments/dto/pickup-appointment.dto';
 
 export class DeliveryWindowDto {
@@ -252,6 +263,15 @@ export class DeliverySummaryDto {
       'B10: the attempt failed (DELIVERY_FAILED, RETURN_TO_STORE or RETURNED_TO_STORE) with a MEMORA-fault reason the Manager has not reviewed yet; opening its redelivery needs confirmMemoraFault.',
   })
   requiresMemoraFaultConfirmation?: boolean;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'ORD-1731580000000-ABCD',
+    description:
+      'D-GAP-02, shipper read (GET /fulfillment/deliveries/assigned) only: business order number for display. Null when Commerce cannot answer.',
+  })
+  orderNo?: string | null;
 }
 
 export class DeliveryAssignmentDto {
@@ -296,6 +316,14 @@ export class AssignedDeliveriesDto {
       'Time of the single database snapshot both `deliveries` and `trips` were read from',
   })
   asOf!: string;
+
+  @ApiProperty({
+    type: ShipperStoreDto,
+    nullable: true,
+    description:
+      'The Store; null when its name, address or coordinates are not configured.',
+  })
+  store!: ShipperStoreDto | null;
 }
 
 export class OwnDeliveryAreaDto {
@@ -359,19 +387,61 @@ export class OwnDeliveryStopDto {
 
   @ApiProperty({
     description:
-      'True once the trip is CLOSED: recipient name and phone, the detailed address and the actual recipient name are hidden. No coordinates are ever returned to the shipper.',
+      'True once the trip is CLOSED: recipient name and phone, the detailed address, the actual recipient name and the pinned location are hidden.',
   })
   piiHidden!: boolean;
+
+  @ApiProperty({
+    type: GeoPointDto,
+    nullable: true,
+    description:
+      'The point the customer pinned; null once piiHidden is true or when there is none.',
+  })
+  location!: GeoPointDto | null;
+
+  @ApiProperty({
+    type: ShipperEligibilityDto,
+    nullable: true,
+    description:
+      'D-GAP-01: may the shipper receive this package from the Store now (STAFF_RECEIVE). Present while the trip is PUBLISHED; null otherwise. A hint only: the write checks again.',
+  })
+  pickupEligibility!: ShipperEligibilityDto | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'ORD-1731580000000-ABCD',
+    description:
+      'D-GAP-02: business order number for display. Null when Commerce cannot answer.',
+  })
+  orderNo!: string | null;
+
+  @ApiProperty({
+    type: ShipperEligibilityDto,
+    nullable: true,
+    description:
+      'DEL-BE-01: may the shipper scan the recipient QR now (VERIFY_RECIPIENT). Present while the trip is PUBLISHED or IN_PROGRESS; null otherwise. A hint only: the write checks again.',
+  })
+  verifyEligibility!: ShipperEligibilityDto | null;
+
+  @ApiProperty({
+    type: ShipperEligibilityDto,
+    nullable: true,
+    description:
+      'DEL-BE-01: may the shipper complete the handover now (COMPLETE_DELIVERY). Present while the trip is PUBLISHED or IN_PROGRESS; null otherwise. The write also re-checks the latest Final QC proof, which this hint does not read.',
+  })
+  completeEligibility!: ShipperEligibilityDto | null;
 }
 
-export class OwnDeliveryCustodyDto {
-  @ApiPropertyOptional({
-    format: 'date-time',
-    description:
-      'When the shipper scanned the package (STAFF_RECEIVE) on the current trip; absent when they only reported a dispatch exception',
-  })
-  scannedAt?: string;
+export class OwnDeliveryPackageCodesDto {
+  @ApiProperty()
+  packageCode!: string;
 
+  @ApiProperty()
+  sealCode!: string;
+}
+
+export class OwnDeliveryCustodyReceiptDto {
   @ApiProperty()
   packageCode!: string;
 
@@ -380,6 +450,136 @@ export class OwnDeliveryCustodyDto {
 
   @ApiProperty({ enum: DELIVERY_PACKAGE_CONDITIONS })
   condition!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  at!: string;
+}
+
+export class OwnDeliveryCustodyReportDto {
+  @ApiProperty({ format: 'uuid' })
+  exceptionId!: string;
+
+  @ApiPropertyOptional({ enum: DELIVERY_DISPATCH_ISSUES })
+  issueCode?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Code the shipper observed; absent for MISSING_PACKAGE (no physical package)',
+  })
+  packageCode?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Seal the shipper observed; absent for MISSING_PACKAGE (no physical package)',
+  })
+  sealCode?: string;
+
+  @ApiProperty({ enum: DELIVERY_PACKAGE_CONDITIONS })
+  condition!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  at!: string;
+
+  @ApiProperty({
+    enum: DISPATCH_EXCEPTION_STATUSES,
+    description:
+      'OPEN until the exception is processed (resolved by the Store or Manager, or the package returned)',
+  })
+  status!: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  resolvedAt?: string;
+}
+
+export class OwnDeliveryCustodyEventDto {
+  @ApiProperty({ enum: OWN_DELIVERY_CUSTODY_EVENT_TYPES })
+  type!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  at!: string;
+
+  @ApiPropertyOptional({
+    enum: DELIVERY_DISPATCH_ISSUES,
+    description: 'DISPATCH_EXCEPTION only',
+  })
+  issueCode?: string;
+
+  @ApiPropertyOptional({ enum: DELIVERY_PACKAGE_CONDITIONS })
+  condition?: string;
+
+  @ApiPropertyOptional({
+    enum: DISPATCH_EXCEPTION_STATUSES,
+    description: 'DISPATCH_EXCEPTION only',
+  })
+  status?: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description: 'DISPATCH_EXCEPTION only, once RESOLVED',
+  })
+  resolvedAt?: string;
+}
+
+export class OwnDeliveryCustodyDto {
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'When the shipper scanned the package (STAFF_RECEIVE) on the current trip; absent until then',
+  })
+  scannedAt?: string;
+
+  @ApiProperty({
+    description:
+      'Legacy: code from the scan, else from the report; empty until the shipper observed the package. Prefer received / reported.',
+  })
+  packageCode!: string;
+
+  @ApiProperty({
+    description:
+      'Legacy: seal from the scan, else from the report; empty until observed. Prefer received / reported.',
+  })
+  sealCode!: string;
+
+  @ApiProperty({
+    description:
+      'Legacy: one of ' +
+      DELIVERY_PACKAGE_CONDITIONS.join(', ') +
+      ' from the scan, else from the report; empty until observed.',
+  })
+  condition!: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'D-GAP-04: when the Store released the package on the current trip (STORE_RELEASE); absent until released',
+  })
+  releasedAt?: string;
+
+  @ApiPropertyOptional({
+    type: OwnDeliveryPackageCodesDto,
+    description: 'D-GAP-04: package and seal codes from the trip manifest',
+  })
+  expected?: OwnDeliveryPackageCodesDto;
+
+  @ApiPropertyOptional({
+    type: OwnDeliveryCustodyReceiptDto,
+    description: 'D-GAP-04: what the shipper scanned on receipt',
+  })
+  received?: OwnDeliveryCustodyReceiptDto;
+
+  @ApiPropertyOptional({
+    type: OwnDeliveryCustodyReportDto,
+    description:
+      "D-GAP-04: the shipper's latest dispatch exception on the current trip",
+  })
+  reported?: OwnDeliveryCustodyReportDto;
+
+  @ApiProperty({
+    type: [OwnDeliveryCustodyEventDto],
+    description:
+      'D-GAP-04: STORE_RELEASE, STAFF_RECEIVE, DISPATCH_EXCEPTION and STORE_RETURN_RECEIVE of this attempt on its current trip, oldest first. Never earlier attempts or other trips.',
+  })
+  events!: OwnDeliveryCustodyEventDto[];
 
   @ApiPropertyOptional({
     format: 'uuid',
@@ -445,6 +645,21 @@ export class OwnDeliveryFailureDto {
   note?: string;
 }
 
+export class OwnDeliveryTimelineEventDto {
+  @ApiProperty({ enum: OWN_DELIVERY_TIMELINE_TYPES })
+  type!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  at!: string;
+
+  @ApiPropertyOptional({
+    enum: OWN_DELIVERY_TIMELINE_ACTORS,
+    description:
+      'Role only, never a person; absent when the record does not say',
+  })
+  actorRole?: string;
+}
+
 export class AppliedDeliveryRequestDto {
   @ApiProperty({ enum: OWN_DELIVERY_APPLIED_ACTIONS })
   action!: string;
@@ -503,6 +718,12 @@ export class OwnDeliveryRingDto {
     description: 'Ring size; absent when Commerce could not be read',
   })
   size?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'D-GAP-06: ring template name; absent when Commerce could not be read',
+  })
+  templateName?: string;
 }
 
 export class OwnDeliveryFulfillmentModeChangeDto {
@@ -538,6 +759,13 @@ export class OwnDeliveryDetailDto {
       "The signed-in shipper's own requests applied to this delivery and its current trip, oldest first",
   })
   appliedRequests!: AppliedDeliveryRequestDto[];
+
+  @ApiProperty({
+    type: [OwnDeliveryTimelineEventDto],
+    description:
+      'DEL-BE-03: milestones that really happened to this attempt on its current trip, oldest first (Store release, receipt, dispatch exception, trip start, QR verification, handover, failure, operational return, Store receipt, trip close). A missing record leaves its milestone out; empty when the delivery is not on a trip.',
+  })
+  timeline!: OwnDeliveryTimelineEventDto[];
 
   @ApiProperty({
     type: OwnDeliveryPreviousAttemptDto,
@@ -595,6 +823,13 @@ export class OwnDeliveryDetailDto {
       'UNKNOWN: Commerce could not be read, so fulfillmentModeChange is not known (the rest of the read is complete)',
   })
   fulfillmentModeChangeStatus!: string;
+
+  @ApiProperty({
+    type: ShipperStoreDto,
+    nullable: true,
+    description: 'The Store; null when not configured.',
+  })
+  store!: ShipperStoreDto | null;
 }
 
 export class ListOwnDeliveryHistoryQueryDto {
@@ -683,6 +918,39 @@ export class OwnDeliveryHistoryStopDto {
       'Ward, district and city only: history never carries recipient name, phone or detailed address',
   })
   area!: OwnDeliveryAreaDto;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'ORD-1731580000000-ABCD',
+    description:
+      'D-GAP-02: business order number for display. Null when Commerce cannot answer.',
+  })
+  orderNo!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'DEL-BE-03: when this attempt was handed over; null otherwise',
+  })
+  handedOverAt!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'DEL-BE-03: handover record (receipt) id; null otherwise',
+  })
+  handoverRecordId!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'DEL-BE-03: when this attempt failed; null otherwise',
+  })
+  failedAt!: string | null;
 }
 
 export class OwnDeliveryHistoryTripDto {

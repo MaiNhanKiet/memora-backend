@@ -4,8 +4,13 @@ import type {
   OwnDeliveryAppointment,
   OwnDeliveryArea,
   OwnDeliveryCustody,
+  OwnDeliveryCustodyEvent,
+  OwnDeliveryCustodyEventType,
+  OwnDeliveryTimelineEvent,
+  OwnDeliveryTimelineType,
   OwnDeliveryHistoryTrip,
   OwnDeliveryReturnReceipt,
+  ShipperEligibility,
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import type {
@@ -17,7 +22,16 @@ import {
   redeliveryFeeState,
   verificationExpiresAt,
 } from '../application/shipper-read-rules';
-import { isRedeliveryAttempt } from '../../shared/delivery-attempts/delivery-attempts';
+import {
+  handoverChecks,
+  pickupEligibility,
+  type HandoverChecks,
+} from '../application/shipper-eligibility';
+import { DELIVERY_VERIFICATION_MS } from '../application/delivery-handover.repository';
+import {
+  bookingBelongsTo,
+  isRedeliveryAttempt,
+} from '../../shared/delivery-attempts/delivery-attempts';
 import {
   DELIVERY_DETAILS,
   toDelivery,
@@ -32,6 +46,13 @@ const DELIVERY_COMMANDS = {
   'delivery-failed': 'REPORT_FAILED',
 } as const satisfies Record<string, OwnDeliveryAppliedAction | undefined>;
 const TRIP_COMMAND = 'delivery-trip-action';
+/** D-GAP-04: custody events the shipper may see on the delivery's current trip. */
+const LOGGED_CUSTODY_EVENTS: readonly string[] = [
+  'STORE_RELEASE',
+  'STAFF_RECEIVE',
+  'DISPATCH_EXCEPTION',
+  'STORE_RETURN_RECEIVE',
+] satisfies readonly OwnDeliveryCustodyEventType[];
 const SHIPPER_CUSTODY_ACTIONS: readonly string[] = [
   'STAFF_RECEIVE',
   'REPORT_DISPATCH_EXCEPTION',
@@ -52,6 +73,73 @@ type Db = Pick<
   | 'appointments'
   | 'design_locks'
 >;
+
+/** D-GAP-01: one stop of a PUBLISHED trip, as the write guards see it. */
+export interface BlockerKey {
+  readonly deliveryId: string;
+  readonly tripId: string;
+  readonly orderId: string;
+}
+
+export interface OpenBlockers {
+  /** `${tripId}:${deliveryId}` with a STAFF_RECEIVE on that trip (any actor, as recordCustody). */
+  readonly received: ReadonlySet<string>;
+  /** `${tripId}:${deliveryId}` with a DISPATCH_EXCEPTION not processed yet. */
+  readonly dispatch: ReadonlySet<string>;
+  /** Order ids with a HANDOVER_DAMAGE_EXCEPTION not processed yet. */
+  readonly handover: ReadonlySet<string>;
+}
+
+/**
+ * D-GAP-01: the facts behind requireDispatchUnblocked, requireHandoverUnblocked and the
+ * already-scanned check, read for many stops at once.
+ */
+export async function readOpenBlockers(
+  db: Pick<Prisma.TransactionClient, 'fulfillment_events'>,
+  keys: readonly BlockerKey[],
+): Promise<OpenBlockers> {
+  if (keys.length === 0) {
+    return { received: new Set(), dispatch: new Set(), handover: new Set() };
+  }
+  const deliveryIds = [...new Set(keys.map(({ deliveryId }) => deliveryId))];
+  const orderIds = [...new Set(keys.map(({ orderId }) => orderId))];
+  const [custody, recoveries] = await Promise.all([
+    db.fulfillment_events.findMany({
+      where: {
+        delivery_id: { in: deliveryIds },
+        OR: [
+          { event_type: 'STAFF_RECEIVE' },
+          { event_type: 'DISPATCH_EXCEPTION', processed_at: null },
+        ],
+      },
+      select: { delivery_id: true, event_type: true, payload_json: true },
+    }),
+    db.fulfillment_events.findMany({
+      where: {
+        order_id: { in: orderIds },
+        event_type: 'HANDOVER_DAMAGE_EXCEPTION',
+        processed_at: null,
+      },
+      select: { order_id: true },
+    }),
+  ]);
+  const received = new Set<string>();
+  const dispatch = new Set<string>();
+  for (const event of custody) {
+    const tripId = text(jsonObject(event.payload_json)?.tripId);
+    if (!tripId || !event.delivery_id) continue;
+    const key = `${tripId}:${event.delivery_id}`;
+    if (event.event_type === 'STAFF_RECEIVE') received.add(key);
+    else dispatch.add(key);
+  }
+  return {
+    received,
+    dispatch,
+    handover: new Set(
+      recoveries.flatMap(({ order_id }) => (order_id ? [order_id] : [])),
+    ),
+  };
+}
 
 function jsonObject(
   value: Prisma.JsonValue | undefined,
@@ -146,7 +234,16 @@ export async function readShipperDelivery(
         select: {
           trip_id: true,
           stop_sequence: true,
-          trip: { select: { shipper_user_id: true, status: true } },
+          package_code: true,
+          seal_code: true,
+          trip: {
+            select: {
+              shipper_user_id: true,
+              status: true,
+              started_at: true,
+              closed_at: true,
+            },
+          },
         },
         take: 1,
       },
@@ -171,7 +268,16 @@ export async function readShipperDelivery(
           })),
         },
         ...(stop
-          ? [{ dedupe_key: { startsWith: `${TRIP_COMMAND}:${stop.trip_id}:` } }]
+          ? [
+              {
+                dedupe_key: { startsWith: `${TRIP_COMMAND}:${stop.trip_id}:` },
+              },
+              // DEL-BE-03: the Manager's operational return of this attempt.
+              {
+                delivery_id: row.id,
+                event_type: 'DELIVERY_OPERATIONAL_RETURN',
+              },
+            ]
           : []),
       ],
     },
@@ -190,6 +296,8 @@ export async function readShipperDelivery(
   let scan: (typeof events)[number] | undefined;
   let report: (typeof events)[number] | undefined;
   let returnReceipt: (typeof events)[number] | undefined;
+  let release: (typeof events)[number] | undefined;
+  const logged: (typeof events)[number][] = [];
   let failureNote: string | undefined;
   for (const event of events) {
     const payload = jsonObject(event.payload_json);
@@ -206,6 +314,16 @@ export async function readShipperDelivery(
       payload?.tripId === stop.trip_id
     )
       returnReceipt = event;
+    // D-GAP-04: every custody event of this attempt on its current trip, whoever recorded it.
+    if (
+      prefix === 'delivery-custody' &&
+      stop &&
+      payload?.tripId === stop.trip_id &&
+      LOGGED_CUSTODY_EVENTS.includes(event.event_type)
+    ) {
+      logged.push(event);
+      if (event.event_type === 'STORE_RELEASE') release = event;
+    }
     if (payload?.actorId !== shipperId) continue;
     let action: string | undefined;
     if (prefix === 'delivery-custody') {
@@ -255,6 +373,47 @@ export async function readShipperDelivery(
   const proof = jsonObject(receipt?.handed_over_items_snapshot_json);
   const window = toDeliveryWindow(row);
   const piiHidden = stop?.trip.status === 'CLOSED';
+  // D-GAP-01: only a PUBLISHED trip still has a package to receive.
+  // DEL-BE-01: the QR and handover checks while the trip is still open.
+  let pickup: ShipperEligibility | undefined;
+  let checks: HandoverChecks | undefined;
+  if (stop && ['PUBLISHED', 'IN_PROGRESS'].includes(stop.trip.status)) {
+    const blockers = await readOpenBlockers(db, [
+      { deliveryId: row.id, tripId: stop.trip_id, orderId: row.order_id },
+    ]);
+    const key = `${stop.trip_id}:${row.id}`;
+    const dispatchOpen = blockers.dispatch.has(key);
+    const handoverOpen = blockers.handover.has(row.order_id);
+    if (stop.trip.status === 'PUBLISHED')
+      pickup = pickupEligibility({
+        deliveryStatus: row.status,
+        scanned: blockers.received.has(key),
+        dispatchOpen,
+        handoverOpen,
+      });
+    checks = handoverChecks(
+      {
+        tripStatus: stop.trip.status,
+        deliveryStatus: row.status,
+        handedOver: Boolean(row.handover_records),
+        session: session && {
+          status: session.status,
+          expiresAt: session.expires_at,
+          verifiedAt: session.verified_at ?? undefined,
+          verifiedVia: session.verified_via ?? undefined,
+          verifiedByShipper: session.verified_by_user_id === shipperId,
+        },
+        appointmentValid:
+          appointment?.status === 'SCHEDULED' &&
+          appointment.date === row.scheduled_date?.toISOString().slice(0, 10),
+        redeliveryFeeUnpaid: redeliveryFee === 'UNPAID',
+        dispatchOpen,
+        handoverOpen,
+        now,
+      },
+      DELIVERY_VERIFICATION_MS,
+    );
+  }
   const assigned = piiHidden ? undefined : toDelivery(row);
   const previous = row.deliveries;
   return {
@@ -270,8 +429,15 @@ export async function readShipperDelivery(
       address: assigned?.address,
       area: readArea(row.address_snapshot_json),
       piiHidden,
+      ...(pickup ? { pickupEligibility: pickup } : {}),
     },
-    custody: toCustody(scan, report),
+    custody: toCustody(
+      scan,
+      report,
+      release,
+      stop && { packageCode: stop.package_code, sealCode: stop.seal_code },
+      logged,
+    ),
     handoverSession: session && {
       sessionId: session.id,
       status:
@@ -332,7 +498,102 @@ export async function readShipperDelivery(
     ringItemIds: (lock?.design_lock_items ?? [])
       .map((item) => item.ring_item_id)
       .sort(),
+    ...(checks && { handoverChecks: checks }),
+    timeline: stop
+      ? buildTimeline({
+          logged,
+          tripId: stop.trip_id,
+          operationalReturns: events.filter(
+            (event) =>
+              event.event_type === 'DELIVERY_OPERATIONAL_RETURN' &&
+              jsonObject(event.payload_json)?.tripId === stop.trip_id,
+          ),
+          startedAt: stop.trip.started_at ?? undefined,
+          closedAt: stop.trip.closed_at ?? undefined,
+          verifiedAt: session?.verified_at ?? undefined,
+          handedOverAt: receipt?.completed_at,
+          failedAt: row.failed_at ?? undefined,
+        })
+      : [],
   };
+}
+
+const LOGGED_ACTORS: Record<string, OwnDeliveryTimelineEvent['actorRole']> = {
+  STORE_RELEASE: 'STORE',
+  STAFF_RECEIVE: 'SHIPPER',
+  STORE_RETURN_RECEIVE: 'STORE',
+};
+
+/**
+ * DEL-BE-03: milestones that really happened to this attempt on its current trip, oldest first.
+ * Nothing is inferred: a missing record leaves its milestone out.
+ */
+function buildTimeline(input: {
+  logged: readonly CustodyEventRow[];
+  tripId: string;
+  operationalReturns: readonly { created_at: Date }[];
+  startedAt?: Date;
+  closedAt?: Date;
+  verifiedAt?: Date;
+  handedOverAt?: Date;
+  failedAt?: Date;
+}): OwnDeliveryTimelineEvent[] {
+  const timeline: {
+    type: OwnDeliveryTimelineType;
+    at: Date;
+    actorRole?: OwnDeliveryTimelineEvent['actorRole'];
+  }[] = [];
+  for (const event of input.logged) {
+    const payload = jsonObject(event.payload_json);
+    const actorRole =
+      event.event_type === 'DISPATCH_EXCEPTION'
+        ? payload?.reporterScope === 'SHIPPER'
+          ? 'SHIPPER'
+          : payload?.reporterScope === 'STORE'
+            ? 'STORE'
+            : undefined
+        : LOGGED_ACTORS[event.event_type];
+    timeline.push({
+      type: event.event_type as OwnDeliveryTimelineType,
+      at: event.created_at,
+      ...(actorRole && { actorRole }),
+    });
+  }
+  if (input.startedAt)
+    timeline.push({
+      type: 'TRIP_STARTED',
+      at: input.startedAt,
+      actorRole: 'SHIPPER',
+    });
+  if (input.verifiedAt)
+    timeline.push({
+      type: 'QR_VERIFIED',
+      at: input.verifiedAt,
+      actorRole: 'SHIPPER',
+    });
+  if (input.handedOverAt)
+    timeline.push({
+      type: 'HANDED_OVER',
+      at: input.handedOverAt,
+      actorRole: 'SHIPPER',
+    });
+  if (input.failedAt)
+    timeline.push({
+      type: 'DELIVERY_FAILED',
+      at: input.failedAt,
+      actorRole: 'SHIPPER',
+    });
+  for (const event of input.operationalReturns)
+    timeline.push({
+      type: 'OPERATIONAL_RETURN',
+      at: event.created_at,
+      actorRole: 'MANAGER',
+    });
+  if (input.closedAt)
+    timeline.push({ type: 'TRIP_CLOSED', at: input.closedAt });
+  return timeline
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .map(({ at, ...rest }) => ({ ...rest, at: at.toISOString() }));
 }
 
 /**
@@ -364,15 +625,15 @@ async function readAppointment(
         },
         select,
       });
-  if (appointment && !sessionAppointmentId) {
-    const redeliveryId = jsonObject(
-      appointment.delivery_snapshot_json,
-    )?.redeliveryId;
-    const ownsBooking = isRedeliveryAttempt(row.attempt_no)
-      ? redeliveryId === row.id
-      : typeof redeliveryId !== 'string';
-    if (!ownsBooking) appointment = null;
-  }
+  if (
+    appointment &&
+    !sessionAppointmentId &&
+    !bookingBelongsTo(appointment.delivery_snapshot_json, {
+      id: row.id,
+      attemptNo: row.attempt_no,
+    })
+  )
+    appointment = null;
   return appointment
     ? {
         appointmentId: appointment.id,
@@ -397,20 +658,88 @@ async function isPaymentGatePaid(
   );
 }
 
+type CustodyEventRow = {
+  id: string;
+  event_type: string;
+  payload_json: Prisma.JsonValue;
+  created_at: Date;
+  processed_at: Date | null;
+};
+
+/** D-GAP-04: an unprocessed DISPATCH_EXCEPTION is still open (the same rule the writes use). */
+function exceptionState(event: CustodyEventRow) {
+  return event.processed_at
+    ? {
+        status: 'RESOLVED' as const,
+        resolvedAt: event.processed_at.toISOString(),
+      }
+    : { status: 'OPEN' as const };
+}
+
+function toCustodyEvent(event: CustodyEventRow): OwnDeliveryCustodyEvent {
+  const payload = jsonObject(event.payload_json);
+  const type = event.event_type as OwnDeliveryCustodyEventType;
+  const issueCode = text(payload?.issueCode);
+  const condition = text(payload?.condition);
+  return {
+    type,
+    at: event.created_at.toISOString(),
+    ...(issueCode && { issueCode }),
+    ...(condition && { condition }),
+    ...(type === 'DISPATCH_EXCEPTION' && exceptionState(event)),
+  };
+}
+
+/**
+ * Legacy fields (scannedAt, packageCode, sealCode, condition) come from the scan, else from the
+ * report, and stay empty until the shipper observed the package. D-GAP-04 adds the manifest codes
+ * (`expected`), the scan (`received`), the report (`reported`) and the event log separately, so a
+ * reported code is never mistaken for the code received.
+ */
 function toCustody(
-  scan: { payload_json: Prisma.JsonValue; created_at: Date } | undefined,
-  report: { id: string; payload_json: Prisma.JsonValue } | undefined,
+  scan: CustodyEventRow | undefined,
+  report: CustodyEventRow | undefined,
+  release: CustodyEventRow | undefined,
+  expected: { packageCode: string; sealCode: string } | undefined,
+  logged: readonly CustodyEventRow[],
 ): OwnDeliveryCustody | undefined {
+  if (!scan && !report && !release && !logged.length) return undefined;
   const source = jsonObject((scan ?? report)?.payload_json);
-  if (!source) return undefined;
+  const scanned = jsonObject(scan?.payload_json);
   const reported = jsonObject(report?.payload_json);
+  const issueCode = text(reported?.issueCode);
+  const missing = issueCode === 'MISSING_PACKAGE';
   return {
     scannedAt: scan?.created_at.toISOString(),
-    packageCode: text(source.packageCode) ?? '',
-    sealCode: text(source.sealCode) ?? '',
-    condition: text(source.condition) ?? '',
+    packageCode: text(source?.packageCode) ?? '',
+    sealCode: text(source?.sealCode) ?? '',
+    condition: text(source?.condition) ?? '',
     exceptionId: report?.id,
     recoveryId: text(reported?.recoveryId),
+    releasedAt: release?.created_at.toISOString(),
+    ...(expected && { expected }),
+    ...(scan && {
+      received: {
+        packageCode: text(scanned?.packageCode) ?? '',
+        sealCode: text(scanned?.sealCode) ?? '',
+        condition: text(scanned?.condition) ?? '',
+        at: scan.created_at.toISOString(),
+      },
+    }),
+    ...(report && {
+      reported: {
+        exceptionId: report.id,
+        ...(issueCode && { issueCode }),
+        ...(!missing && {
+          packageCode: text(reported?.packageCode),
+          sealCode: text(reported?.sealCode),
+        }),
+        condition: text(reported?.condition) ?? '',
+        at: report.created_at.toISOString(),
+        ...exceptionState(report),
+      },
+    }),
+    events: logged.map(toCustodyEvent),
   };
 }
 
@@ -514,7 +843,9 @@ export async function readShipperHistory(
               attempt_no: true,
               status: true,
               failure_reason: true,
+              failed_at: true,
               address_snapshot_json: true,
+              handover_records: { select: { id: true, completed_at: true } },
             },
           },
         },
@@ -581,6 +912,13 @@ export async function readShipperHistory(
             : (stop.delivery.failure_reason ?? undefined),
           returnReceipt: receipt && toReceipt(receipt),
           area: readArea(stop.delivery.address_snapshot_json),
+          // DEL-BE-03: outcome times and the handover receipt of this attempt.
+          ...(!removed && {
+            handedOverAt:
+              stop.delivery.handover_records?.completed_at.toISOString(),
+            handoverRecordId: stop.delivery.handover_records?.id,
+            failedAt: stop.delivery.failed_at?.toISOString(),
+          }),
         };
       }),
     })),

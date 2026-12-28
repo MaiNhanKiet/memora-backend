@@ -9,7 +9,17 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { parseVerifiedActor, requireUserActor } from '@app/common';
-import { GUEST_ORDER_SYNC_ERROR } from '@app/contracts';
+import {
+  ADMIN_ORDER_ATTENTION_REASONS,
+  ADMIN_ORDER_NEEDS_ACTIONS,
+  ADMIN_ORDER_STAGE_CODES,
+  GUEST_ORDER_SYNC_ERROR,
+  type GetAdminOrderActionCountsResponse,
+  type ListAdminOrderEventsRequest,
+  type ListAdminOrderEventsResponse,
+} from '@app/contracts';
+import { isUUID } from 'class-validator';
+import { adminOrderWork } from './admin-order-work';
 import type {
   GetAdminOrderDetailsRequest,
   GetAdminOrderDetailsResponse,
@@ -252,6 +262,20 @@ export class ListAdminOrdersUseCase {
   async execute(
     request: ListAdminOrdersRequest,
   ): Promise<ListAdminOrdersResponse> {
+    if (
+      (request.needsAction &&
+        !(ADMIN_ORDER_NEEDS_ACTIONS as readonly string[]).includes(
+          request.needsAction,
+        )) ||
+      (request.attention &&
+        !(ADMIN_ORDER_ATTENTION_REASONS as readonly string[]).includes(
+          request.attention,
+        )) ||
+      (request.sort && !['createdAt', 'urgency'].includes(request.sort)) ||
+      (request.stage &&
+        !(ADMIN_ORDER_STAGE_CODES as readonly string[]).includes(request.stage))
+    )
+      throw new BadRequestException('Invalid order list filter');
     const { items, total, page, limit } = await this.repository.listAdminOrders(
       {
         page: request.page,
@@ -261,11 +285,32 @@ export class ListAdminOrdersUseCase {
         dateFrom: request.dateFrom,
         dateTo: request.dateTo,
         orderIds: request.orderIds,
+        needsAction: request.needsAction || undefined,
+        attention: request.attention || undefined,
+        cancellationRequested: request.cancellationRequested === true,
+        sort: request.sort || undefined,
+        stage: request.stage || undefined,
       },
     );
 
     return {
-      items: items.map((o) => mapAdminOrderSummary(o)),
+      items: items.map((o) => {
+        const paidAmount = o.paidAmount ?? 0;
+        return {
+          ...mapAdminOrderSummary(o),
+          ...(o.attentionReason && { attentionReason: o.attentionReason }),
+          paidAmount,
+          ...adminOrderWork({
+            status: o.status,
+            attentionReason: o.attentionReason,
+            cancellationOpen: o.cancellationOpen === true,
+            refundAwaitingConfirmation: o.refundAwaitingConfirmation === true,
+            createdAt: o.createdAt,
+            paidAmount,
+            currentQuote: o.currentQuote,
+          }),
+        };
+      }),
       total,
       page,
       limit,
@@ -386,5 +431,52 @@ export class GetOrderPersonalizationContextUseCase {
       sourcePlanMode: order.sourcePlanMode,
       ringItems: [...order.ringItems],
     };
+  }
+}
+
+/** order-list-actions: the size of each Manager work queue (CALL_DELIVERY_DATE comes from the Gateway). */
+@Injectable()
+export class GetAdminOrderActionCountsUseCase {
+  constructor(
+    @Inject(ORDERING_REPOSITORY)
+    private readonly repository: OrderingRepository,
+  ) {}
+
+  async execute(): Promise<GetAdminOrderActionCountsResponse> {
+    const [counts, stages] = await Promise.all([
+      this.repository.countAdminOrderActions(),
+      this.repository.countAdminOrderStages(),
+    ]);
+    return {
+      counts: ADMIN_ORDER_NEEDS_ACTIONS.map((code) => ({
+        code,
+        count: counts[code] ?? 0,
+      })),
+      stageCounts: ADMIN_ORDER_STAGE_CODES.map((code) => ({
+        code,
+        count: stages[code] ?? 0,
+      })),
+    };
+  }
+}
+
+/** order-list-actions: the Commerce events of one order (Operations events are added by the Gateway). */
+@Injectable()
+export class ListAdminOrderEventsUseCase {
+  constructor(
+    @Inject(ORDERING_REPOSITORY)
+    private readonly repository: OrderingRepository,
+  ) {}
+
+  async execute(
+    request: ListAdminOrderEventsRequest,
+  ): Promise<ListAdminOrderEventsResponse> {
+    if (!isUUID(request.orderId))
+      throw new BadRequestException('Invalid order id');
+    const events = await this.repository.listAdminOrderEvents(
+      request.orderId.toLowerCase(),
+    );
+    if (!events) throw new NotFoundException('Order not found');
+    return { events };
   }
 }

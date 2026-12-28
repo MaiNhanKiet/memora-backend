@@ -8,6 +8,24 @@ service FulfillmentService {
   rpc GetFullOrderHandoverForRingItem (GetFullOrderHandoverForRingItemRequest) returns (GetFullOrderHandoverForRingItemResponse);
   rpc GetCancellationProductionSnapshot (GetCancellationProductionSnapshotRequest) returns (CancellationProductionSnapshot);
   rpc StopOrderForCancellation (StopOrderForCancellationRequest) returns (CancellationProductionSnapshot);
+  // order-list-actions: Production Lock, Final QC, delivery attempts and handovers of one order.
+  rpc ListOrderOperationsEvents (ListOrderOperationsEventsRequest) returns (ListOrderOperationsEventsResponse);
+}
+
+message ListOrderOperationsEventsRequest {
+  string order_id = 1;
+}
+
+message OrderOperationsEvent {
+  string at = 1;
+  // PRODUCTION_LOCKED | QC_PASSED | QC_FAILED | OUT_FOR_DELIVERY | DELIVERY_FAILED | DELIVERED | HANDED_OVER
+  string type = 2;
+  optional string actor_role = 3;
+  optional string detail = 4;
+}
+
+message ListOrderOperationsEventsResponse {
+  repeated OrderOperationsEvent events = 1;
 }
 
 service PickupHandoverService {
@@ -26,6 +44,9 @@ service PickupHandoverService {
   rpc RecordDeliveryFollowUp (RecordDeliveryFollowUpRequest) returns (DeliveryFollowUp);
   rpc SetManagedPickupAppointment (SetPickupAppointmentRequest) returns (PickupAppointment);
   rpc ListPickupFollowUps (ListPickupFollowUpsRequest) returns (ListPickupFollowUpsResponse);
+  // Day view (2026-12-11): Store pickups booked on one date (SCHEDULED or COMPLETED), with the
+  // order state staff need at the counter. Gateway checks the permission.
+  rpc ListPickupAppointmentsOnDate (ListPickupAppointmentsOnDateRequest) returns (ListPickupAppointmentsOnDateResponse);
   rpc RespondDeliveryWindow (RespondDeliveryWindowRequest) returns (DeliveryWindowResponse);
   rpc ListDeliveryChanges (ListDeliveryChangesRequest) returns (ListDeliveryChangesResponse);
   rpc GetPickupHandoverSessionForStaff (GetPickupHandoverSessionRequest) returns (PickupHandoverSessionDetail);
@@ -224,6 +245,9 @@ service DeliveryTripService {
   rpc ActOnManagedDeliveryTrip (ActOnManagedDeliveryTripRequest) returns (DeliveryTripSummary);
   rpc PreviewIncidentResolution (PreviewIncidentResolutionRequest) returns (IncidentResolutionPreview);
   rpc CancelDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
+  // 2026-12-11: give a DRAFT trip, or a PUBLISHED trip before any package left the Store, to another
+  // eligible courier. Stops, windows and customer answers stay; both couriers are told when PUBLISHED.
+  rpc ReassignDeliveryTripShipper (ReassignDeliveryTripShipperRequest) returns (DeliveryTripSummary);
   rpc CloseDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
   rpc ActOnOwnDeliveryTrip (ActOnOwnDeliveryTripRequest) returns (DeliveryTripSummary);
   rpc PublishDeliveryTrip (DeliveryTripRevisionRequest) returns (DeliveryTripSummary);
@@ -326,6 +350,15 @@ message DeliveryTripRevisionRequest {
   string request_id = 3;
   int32 expected_revision = 4;
   optional string reason = 5;
+}
+
+message ReassignDeliveryTripShipperRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string trip_id = 2;
+  string request_id = 3;
+  int32 expected_revision = 4;
+  string shipper_id = 5;
+  optional string reason = 6;
 }
 
 message RecordDeliveryCustodyRequest {
@@ -440,10 +473,18 @@ message ListDeliveryTripsRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string from = 2;
   string to = 3;
+  // Manager list only (2026-12-11, at most 7 days): stop locations and road routes of open trips,
+  // and the Store, as on the shipper dashboard (SHIP-MAP).
+  optional bool include_map = 4;
+  // With include_map, Manager only (Gateway: DELIVERY_ASSIGN, 2026-12-11): also map CLOSED trips
+  // dated within the last 30 days. CANCELLED trips never get a map.
+  optional bool include_closed_map = 5;
 }
 
 message ListDeliveryTripsResponse {
   repeated DeliveryTripSummary trips = 1;
+  // include_map only; absent when the Store is not configured.
+  optional ShipperStore store = 2;
 }
 
 message GetOwnDeliveryDashboardRequest {
@@ -459,6 +500,40 @@ message OwnDeliveryDashboard {
   repeated DeliveryTripSummary trips = 2;
   // Database time of the snapshot both lists were read from.
   string as_of = 3;
+  // SHIP-MAP: the Store the trips start from and return to; absent when not configured.
+  optional ShipperStore store = 4;
+}
+
+// D-GAP-01: ALLOWED | BLOCKED with the reasons (a hint; every write checks again).
+message ShipperEligibility {
+  // ALLOWED | BLOCKED | UNKNOWN (DEL-BE-01: Commerce could not be read)
+  string state = 1;
+  // One of SHIPPER_ELIGIBILITY_REASONS in libs/contracts.
+  repeated string reasons = 2;
+}
+
+message ShipperStore {
+  string name = 1;
+  string address = 2;
+  optional string phone = 3;
+  double latitude = 4;
+  double longitude = 5;
+}
+
+message GeoPoint {
+  double latitude = 1;
+  double longitude = 2;
+}
+
+// OSRM road route Store -> stops in sequence -> Store (Google encoded polyline, precision 5).
+message TripRouteGeometry {
+  string polyline = 1;
+  double distance_meters = 2;
+  double duration_seconds = 3;
+  // DEL-BE-06: false when some current stop has no pinned point (the route skips it).
+  bool complete = 4;
+  // DEL-BE-06: current stops the route does not pass through.
+  int32 missing_stop_count = 5;
 }
 
 message ListOwnDeliveryHistoryRequest {
@@ -485,6 +560,12 @@ message OwnDeliveryHistoryStop {
   optional string failure_reason = 9;
   optional OwnDeliveryReturnReceipt return_receipt = 10;
   OwnDeliveryArea area = 11;
+  // D-GAP-02: business order number from Commerce.
+  optional string order_no = 12;
+  // DEL-BE-03: absent for a removed stop.
+  optional string handed_over_at = 13;
+  optional string handover_record_id = 14;
+  optional string failed_at = 15;
 }
 
 message OwnDeliveryHistoryTrip {
@@ -534,6 +615,12 @@ message DeliveryTripSummary {
   optional bool overdue = 14;
   // D-S7/S8, GetOwnDeliveryDashboard only.
   optional DeliveryTripReconciliation reconciliation = 15;
+  // SHIP-MAP, GetOwnDeliveryDashboard only: open trips; absent when OSRM cannot answer.
+  optional TripRouteGeometry route_geometry = 16;
+  // D-GAP-01, dashboard only, PUBLISHED trips.
+  optional ShipperEligibility start_trip_eligibility = 17;
+  // DEL-BE-04, shipper dashboard only: trip date at ROUTE_DEPARTURE_TIME (Vietnam time).
+  optional string planned_departure_at = 18;
 }
 
 // Counts over the trip's current (not removed) stops, the set CloseDeliveryTrip checks:
@@ -558,6 +645,14 @@ message DeliveryTripIncident {
   optional string recovery_id = 8;
   repeated string production_exception_ids = 9;
   repeated string ring_item_ids = 10;
+  // DEL-BE-02: OPEN | RETURN_DECIDED | RETURNED | CLEARED
+  optional string status = 11;
+  // DEL-BE-02: WAIT_FOR_OPERATIONS | RETURN_TO_STORE; absent when nothing is asked.
+  optional string next_action = 12;
+  optional string decided_at = 13;
+  optional string resolved_at = 14;
+  repeated string affected_delivery_ids = 15;
+  repeated string pending_return_delivery_ids = 16;
 }
 
 message DeliveryTripPreview {
@@ -616,6 +711,12 @@ message DeliveryTripStopSummary {
   optional bool has_handover_record = 17;
   // GetOwnDeliveryDashboard only (D-S7/S8): the Store received the package back on this trip.
   optional OwnDeliveryReturnReceipt return_receipt = 18;
+  // SHIP-MAP, GetOwnDeliveryDashboard only: the pinned delivery point; absent once the trip is CLOSED.
+  optional GeoPoint location = 19;
+  // D-GAP-01, dashboard only, PUBLISHED trips.
+  optional ShipperEligibility pickup_eligibility = 20;
+  // D-GAP-02: business order number from Commerce.
+  optional string order_no = 21;
 }
 
 message RequeueEligibility {
@@ -675,6 +776,8 @@ message DeliverySummary {
   optional bool attempt_counted = 15;
   optional bool fault_reviewed = 16;
   optional bool requires_memora_fault_confirmation = 17;
+  // D-GAP-02, shipper reads only: business order number from Commerce.
+  optional string order_no = 18;
 }
 
 message DeliveryWindowNotice {
@@ -743,6 +846,16 @@ message OwnDeliveryStop {
   // D-PRIV: ward, district and city, always present.
   optional OwnDeliveryArea area = 10;
   optional bool pii_hidden = 11;
+  // SHIP-MAP: the pinned delivery point; absent when pii_hidden.
+  optional GeoPoint location = 12;
+  // D-GAP-01: only while the trip is PUBLISHED.
+  optional ShipperEligibility pickup_eligibility = 13;
+  // D-GAP-02: business order number from Commerce.
+  optional string order_no = 14;
+  // DEL-BE-01, detail only: may the shipper scan the recipient QR now (VERIFY_RECIPIENT).
+  optional ShipperEligibility verify_eligibility = 15;
+  // DEL-BE-01, detail only: may the shipper complete the handover now (COMPLETE_DELIVERY).
+  optional ShipperEligibility complete_eligibility = 16;
 }
 
 message OwnDeliveryArea {
@@ -759,6 +872,52 @@ message OwnDeliveryCustody {
   string condition = 4;
   optional string exception_id = 5;
   optional string recovery_id = 6;
+  // D-GAP-04: when the Store released the package on this trip (STORE_RELEASE).
+  optional string released_at = 7;
+  // D-GAP-04: package and seal codes from the trip manifest.
+  optional OwnDeliveryPackageCodes expected = 8;
+  // D-GAP-04: what the shipper scanned on receipt (STAFF_RECEIVE).
+  optional OwnDeliveryCustodyReceipt received = 9;
+  // D-GAP-04: the shipper's latest dispatch exception on this trip.
+  optional OwnDeliveryCustodyReport reported = 10;
+  // D-GAP-04: custody events of this delivery on its current trip, oldest first.
+  repeated OwnDeliveryCustodyEvent events = 11;
+}
+
+message OwnDeliveryPackageCodes {
+  string package_code = 1;
+  string seal_code = 2;
+}
+
+message OwnDeliveryCustodyReceipt {
+  string package_code = 1;
+  string seal_code = 2;
+  string condition = 3;
+  string at = 4;
+}
+
+message OwnDeliveryCustodyReport {
+  string exception_id = 1;
+  optional string issue_code = 2;
+  // Absent for MISSING_PACKAGE: no physical package was observed.
+  optional string package_code = 3;
+  optional string seal_code = 4;
+  string condition = 5;
+  string at = 6;
+  // OPEN | RESOLVED
+  string status = 7;
+  optional string resolved_at = 8;
+}
+
+message OwnDeliveryCustodyEvent {
+  // STORE_RELEASE | STAFF_RECEIVE | DISPATCH_EXCEPTION | STORE_RETURN_RECEIVE
+  string type = 1;
+  string at = 2;
+  optional string issue_code = 3;
+  optional string condition = 4;
+  // DISPATCH_EXCEPTION only: OPEN | RESOLVED
+  optional string status = 5;
+  optional string resolved_at = 6;
 }
 
 message OwnDeliveryHandoverSession {
@@ -813,6 +972,19 @@ message OwnDeliveryDetail {
   optional OwnDeliveryFulfillmentModeChange fulfillment_mode_change = 13;
   // KNOWN | UNKNOWN (Commerce could not be read).
   optional string fulfillment_mode_change_status = 14;
+  // SHIP-MAP: the Store; absent when not configured.
+  optional ShipperStore store = 15;
+  // DEL-BE-03: milestones of this attempt on its current trip, oldest first.
+  repeated OwnDeliveryTimelineEvent timeline = 16;
+}
+
+message OwnDeliveryTimelineEvent {
+  // STORE_RELEASE | STAFF_RECEIVE | DISPATCH_EXCEPTION | TRIP_STARTED | QR_VERIFIED |
+  // HANDED_OVER | DELIVERY_FAILED | OPERATIONAL_RETURN | STORE_RETURN_RECEIVE | TRIP_CLOSED
+  string type = 1;
+  string at = 2;
+  // STORE | SHIPPER | MANAGER; a role only, never a person.
+  optional string actor_role = 3;
 }
 
 message OwnDeliveryPreviousAttempt {
@@ -839,6 +1011,8 @@ message OwnDeliveryRing {
   int32 item_no = 2;
   optional string material_name = 3;
   optional double size = 4;
+  // D-GAP-06: ring template name; absent when Commerce cannot answer.
+  optional string template_name = 5;
 }
 
 message OwnDeliveryFulfillmentModeChange {
@@ -1101,6 +1275,38 @@ message UnclaimedCaseDecisionResponse {
 }
 
 message ListPickupFollowUpsRequest { repeated string order_ids = 1; }
+message ListPickupAppointmentsOnDateRequest {
+  string date = 1;
+  int32 page = 2;
+  int32 limit = 3;
+}
+message PickupDayItem {
+  string appointment_id = 1;
+  string order_id = 2;
+  string order_no = 3;
+  string date = 4;
+  // SCHEDULED | COMPLETED (the appointment).
+  string appointment_status = 5;
+  int32 ring_count = 6;
+  // The order is READY_FOR_HANDOVER.
+  bool ready_for_pickup = 7;
+  bool fully_paid = 8;
+  bool invoice_issued = 9;
+  // NONE, or the status of the latest SALE_PICKUP handover session (CREATED, VERIFIED, COMPLETED...).
+  string handover_status = 10;
+  // An open cancellation blocks the handover.
+  bool pickup_blocked = 11;
+  // Order status as Commerce reports it.
+  string order_status = 12;
+  // False when Commerce could not answer for this order (the other order fields are then empty).
+  bool order_known = 13;
+}
+message ListPickupAppointmentsOnDateResponse {
+  repeated PickupDayItem items = 1;
+  int32 page = 2;
+  int32 limit = 3;
+  int32 total = 4;
+}
 message ListPickupFollowUpsResponse { repeated PickupFollowUp items = 1; }
 message PickupFollowUp {
   string order_id = 1;

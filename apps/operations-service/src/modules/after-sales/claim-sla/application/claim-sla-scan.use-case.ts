@@ -2,10 +2,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   CLAIM_SLA_NOTIFIER,
   CLAIM_SLA_QUOTES,
-  CLAIM_SLA_RECIPIENTS,
   type ClaimSlaNotifier,
   type ClaimSlaQuotes,
-  type ClaimSlaRecipients,
 } from './claim-sla.ports';
 import {
   CLAIM_SLA_REPOSITORY,
@@ -34,7 +32,7 @@ export interface ClaimSlaScanSummary {
 
 /**
  * L6: derives the milestones of every open claim from its own data, flags the overdue ones and
- * escalates by email. Idempotent: a second run with the same data writes and sends nothing.
+ * escalates by notification. Idempotent: a second run with the same data writes and sends nothing.
  * It never closes a claim and never edits an event or a claim timestamp.
  */
 @Injectable()
@@ -45,8 +43,6 @@ export class ClaimSlaScanUseCase {
     @Inject(CLAIM_SLA_REPOSITORY)
     private readonly repository: ClaimSlaRepository,
     @Inject(CLAIM_SLA_QUOTES) private readonly quotes: ClaimSlaQuotes,
-    @Inject(CLAIM_SLA_RECIPIENTS)
-    private readonly recipients: ClaimSlaRecipients,
     @Inject(CLAIM_SLA_NOTIFIER) private readonly notifier: ClaimSlaNotifier,
   ) {}
 
@@ -248,37 +244,16 @@ export class ClaimSlaScanUseCase {
     row: StoredSlaMilestone,
     level: 'OWNER' | 'MANAGERS',
   ): Promise<boolean> {
-    const base = {
+    const ownerId = claim.assignedManagerId;
+    if (level === 'OWNER' && ownerId === undefined) return false;
+    return await this.notifier.notifyOverdue({
       level,
       claimId: claim.claimId,
       claimNo: claim.claimNo,
       milestone: row.milestone,
       dueAt: row.dueAt,
-    };
-    if (level === 'OWNER') {
-      const ownerId = claim.assignedManagerId;
-      const email =
-        ownerId === undefined
-          ? undefined
-          : await this.recipients.ownerEmail(ownerId);
-      if (ownerId === undefined || email === undefined) return false;
-      await this.notifier.notifyOverdue({
-        ...base,
-        recipientEmail: email,
-        recipientUserId: ownerId,
-      });
-      return true;
-    }
-    const emails = await this.recipients.managerEmails();
-    if (emails.length === 0) return false;
-    for (const email of emails) {
-      await this.notifier.notifyOverdue({
-        ...base,
-        recipientEmail: email,
-        recipientUserId: undefined,
-      });
-    }
-    return true;
+      ...(level === 'OWNER' && { recipientUserId: ownerId }),
+    });
   }
 }
 

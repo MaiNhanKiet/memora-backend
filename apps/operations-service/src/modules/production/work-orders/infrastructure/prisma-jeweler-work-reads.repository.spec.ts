@@ -28,6 +28,11 @@ function historyRow(assignment: {
       attempt_type: 'ORIGINAL',
       parent_attempt_id: null,
     },
+    production_packages: {
+      ring_item_version_id: randomUUID(),
+      laser_svg_asset_key: 'production/laser.svg',
+      placement_snapshot_json: { sourceType: 'FINGERPRINT' },
+    },
     work_order_assignments: [{ id: randomUUID(), ...assignment }],
     work_order_steps: [
       {
@@ -74,6 +79,7 @@ function setup(row: ReturnType<typeof historyRow> | null) {
         {
           id: randomUUID(),
           work_order_id: randomUUID(),
+          production_attempt_id: ATTEMPT,
           qc_type: 'FINAL',
           result: 'FAIL',
           disposition: 'REWORK',
@@ -82,6 +88,7 @@ function setup(row: ReturnType<typeof historyRow> | null) {
         {
           id: qcId,
           work_order_id: WORK,
+          production_attempt_id: ATTEMPT,
           qc_type: 'FINAL',
           result: 'FAIL',
           disposition: 'REWORK',
@@ -121,6 +128,14 @@ describe('PrismaJewelerWorkReadsRepository history (J-03)', () => {
       assignmentStatus: 'ACTIVE',
       status: 'COMPLETED',
       stepsCompletedByMe: 2,
+      // J-BE-06: package facts and the latest visible QC of this Work Order.
+      personalizationPackage: 'FINGERPRINT',
+      qcSummary: {
+        round: 2,
+        result: 'FAIL',
+        disposition: 'REWORK',
+        qcType: 'FINAL',
+      },
     });
     expect(detail.steps).toHaveLength(2);
     expect(detail.qcRounds).toEqual([
@@ -149,6 +164,8 @@ describe('PrismaJewelerWorkReadsRepository history (J-03)', () => {
     expect(detail.workOrder).not.toHaveProperty('status');
     expect(detail.workOrder).not.toHaveProperty('completedAt');
     expect(detail.workOrder.stepsCompletedByMe).toBe(1);
+    // J-BE-06: the QC inspected after the assignment ended is not summarised either.
+    expect(detail.workOrder).not.toHaveProperty('qcSummary');
     expect(detail.steps.map((step) => step.code)).toEqual(['CASTING']);
     expect(detail.qcRounds).toEqual([]);
     expect(detail.lineage).toEqual([]);

@@ -1,0 +1,254 @@
+import {
+  NOTIFICATION_TYPES,
+  type EnqueueNotificationRequest,
+  type NotificationType,
+} from '@app/contracts';
+import { decodeInboxCursor, encodeInboxCursor } from './inbox-cursor';
+import {
+  NOTIFICATION_CATALOG,
+  parseNotificationFacts,
+} from './notification-catalog';
+import {
+  NOTIFICATION_REASONS,
+  parseNotificationRequest,
+} from './notification-request';
+import { sampleDraft } from './notification-samples';
+
+const USER = '11111111-1111-4111-8111-111111111111';
+
+/** The required variables; the first value of the ones with choices. */
+function sample(type: NotificationType): Record<string, string> {
+  const { required, choices, requiredFor } = NOTIFICATION_CATALOG[type];
+  const fill = (keys: readonly string[]) =>
+    Object.fromEntries(
+      keys.map((key) => [key, choices?.[key]?.[0] ?? `[${key}]`]),
+    );
+  const variables = { ...fill(required), actionPath: '/orders/1' };
+  return { ...variables, ...fill(requiredFor?.(variables) ?? []) };
+}
+
+function request(
+  change: Partial<EnqueueNotificationRequest> = {},
+): EnqueueNotificationRequest {
+  return {
+    eventKey: 'ORDER_CANCELLED:1',
+    notificationType: 'ORDER_CANCELLED',
+    userId: USER,
+    variables: { orderCode: 'MEM-1', actionPath: '/orders/1' },
+    ...change,
+  };
+}
+
+describe('notification catalog', () => {
+  it.each(NOTIFICATION_TYPES)('%s has a complete text', (type) => {
+    const { draft } = parseNotificationRequest(
+      request({ notificationType: type, variables: sample(type) }),
+    );
+    expect(`${draft.title} ${draft.body}`).not.toMatch(/undefined|null/);
+    expect(draft.title.length).toBeLessThanOrEqual(200);
+    expect(draft.actionPath).toBe('/orders/1');
+    // Every variable but the path is really used, so a caller never sends one for nothing.
+    const shown = `${draft.title} ${draft.body} ${JSON.stringify(draft.facts)}`;
+    for (const [key, value] of Object.entries(sample(type))) {
+      if (value === `[${key}]`) expect(shown).toContain(value);
+    }
+  });
+
+  it.each(NOTIFICATION_TYPES)('%s has a sample for its test notice', (type) => {
+    const { title, body, actionPath, emailStatus } = sampleDraft(
+      type,
+      'test:1',
+    );
+    expect(title).toMatch(/^\[Thử\] ./);
+    expect(`${title} ${body}`).not.toMatch(/undefined|null/);
+    expect(actionPath).toBe('/');
+    // The email job must not send it a second time.
+    expect(emailStatus).toBe('NONE');
+  });
+
+  it('emails 16 of the 44 types of V3, each with two facts', () => {
+    const drafts = NOTIFICATION_TYPES.map(
+      (type) =>
+        parseNotificationRequest(
+          request({
+            notificationType: type,
+            variables: { ...sample(type), paidAmount: '640.000đ' },
+          }),
+        ).draft,
+    );
+    const emailed = drafts.filter((draft) => draft.emailStatus === 'PENDING');
+    expect(
+      emailed.filter((draft) => draft.facts).map((d) => d.notificationType),
+    ).toEqual([
+      'QUOTE_RESULT',
+      'PAYMENT_SUCCEEDED',
+      'REFUND_PAID',
+      'ORDER_CANCELLED',
+      'ENGRAVING_REQUIRED',
+      'ORDER_READY',
+      'DELIVERY_DATE_CONFIRMED',
+      'DELIVERY_ETA_ANNOUNCED',
+      'DELIVERY_ETA_CHANGED',
+      'DELIVERY_REBOOK',
+      'DELIVERY_PROPOSAL',
+      'PICKUP_REMINDER',
+      'CLAIM_ACTION_NEEDED',
+      'CLAIM_DECISION_READY',
+      'CLAIM_SERVICE_READY',
+      'REFUND_NEEDS_REVIEW',
+    ]);
+    // The other emails are the types of the old flows, which follow the 44.
+    for (const draft of emailed.filter((d) => !d.facts)) {
+      expect(
+        NOTIFICATION_TYPES.indexOf(draft.notificationType),
+      ).toBeGreaterThanOrEqual(44);
+    }
+    for (const { facts } of emailed) {
+      for (const { label, value } of facts ?? []) {
+        expect(label && value).toBeTruthy();
+        expect(value).not.toContain('undefined');
+      }
+    }
+  });
+
+  it('reads stored facts back, and nothing else', () => {
+    const facts = [
+      { label: 'Giá báo', value: '3.850.000đ' },
+      { label: 'Giữ giá đến', value: '31/12/2026' },
+    ];
+    expect(parseNotificationFacts(facts)).toEqual(facts);
+    for (const stored of [null, {}, [], [facts[0]], [facts[0], { label: 1 }]]) {
+      expect(parseNotificationFacts(stored)).toBeUndefined();
+    }
+  });
+
+  it('emails a cancelled order only when the customer has paid', () => {
+    const status = (paidAmount?: string) =>
+      parseNotificationRequest(
+        request({
+          variables: {
+            orderCode: 'MEM-1',
+            actionPath: '/orders/1',
+            ...(paidAmount && { paidAmount }),
+          },
+        }),
+      ).draft;
+    expect(status('640.000đ')).toMatchObject({
+      emailStatus: 'PENDING',
+      facts: [{ value: 'MEM-1' }, { value: '640.000đ' }],
+    });
+    expect(status().emailStatus).toBe('NONE');
+    expect(status().facts).toBeUndefined();
+  });
+
+  // Every value of every variable with choices, with and without the optional ones.
+  it.each(NOTIFICATION_TYPES)('%s has a text for every choice', (type) => {
+    const { choices = {}, requiredFor } = NOTIFICATION_CATALOG[type];
+    for (const [key, values] of Object.entries(choices)) {
+      for (const value of values) {
+        const base = { ...sample(type), [key]: value };
+        for (const key2 of requiredFor?.(base) ?? []) base[key2] = `[${key2}]`;
+        const { draft } = parseNotificationRequest(
+          request({ notificationType: type, variables: base }),
+        );
+        expect(JSON.stringify(draft)).not.toMatch(/undefined|null/);
+      }
+      expect(() =>
+        parseNotificationRequest(
+          request({
+            notificationType: type,
+            variables: { ...sample(type), [key]: 'OTHER' },
+          }),
+        ),
+      ).toThrow(NOTIFICATION_REASONS.INVALID_VARIABLES);
+    }
+  });
+
+  it('says in the booking notice until when it is held, when that is known', () => {
+    const text = (holdDeadline?: string) =>
+      parseNotificationRequest(
+        request({
+          notificationType: 'DELIVERY_DATE_CONFIRMED',
+          variables: {
+            ...sample('DELIVERY_DATE_CONFIRMED'),
+            ...(holdDeadline && { holdDeadline }),
+          },
+        }),
+      ).draft.body;
+    expect(text('16:00 30/12/2026')).toContain('16:00 30/12/2026');
+    expect(text()).not.toContain('trước');
+  });
+});
+
+describe('parseNotificationRequest', () => {
+  it('reads a request for one user and for a role', () => {
+    expect(parseNotificationRequest(request()).recipient).toEqual({
+      userId: USER,
+    });
+    expect(
+      parseNotificationRequest(request({ userId: '', roleCode: 'MANAGER' }))
+        .recipient,
+    ).toEqual({ roleCode: 'MANAGER' });
+  });
+
+  it.each<[string, Partial<EnqueueNotificationRequest>]>([
+    ['INVALID_EVENT_KEY', { eventKey: '' }],
+    ['INVALID_EVENT_KEY', { eventKey: 'a b' }],
+    ['INVALID_EVENT_KEY', { eventKey: 'x'.repeat(161) }],
+    ['INVALID_TYPE', { notificationType: 'toString' as NotificationType }],
+    ['INVALID_RECIPIENT', { userId: undefined }],
+    ['INVALID_RECIPIENT', { roleCode: 'MANAGER' }],
+    ['INVALID_RECIPIENT', { userId: 'someone@example.test' }],
+    ['MISSING_VARIABLE', { variables: { actionPath: '/orders/1' } }],
+    ['MISSING_VARIABLE', { variables: { orderCode: ' ', actionPath: '/' } }],
+    [
+      'MISSING_VARIABLE',
+      {
+        notificationType: 'QUOTE_RESULT',
+        variables: { ...sample('QUOTE_RESULT'), price: '' },
+      },
+    ],
+    [
+      'INVALID_VARIABLES',
+      { variables: { orderCode: 'a\nb', actionPath: '/' } },
+    ],
+    [
+      'INVALID_VARIABLES',
+      { variables: { orderCode: 'x'.repeat(501), actionPath: '/' } },
+    ],
+    [
+      'INVALID_VARIABLES',
+      {
+        notificationType: 'UNCLAIMED_REMINDER',
+        variables: { ...sample('UNCLAIMED_REMINDER'), reminderDay: '5' },
+      },
+    ],
+    ...['https://evil.test', '//evil.test', 'orders/1', '/a b', '/\\evil'].map(
+      (actionPath): [string, Partial<EnqueueNotificationRequest>] => [
+        'INVALID_ACTION_PATH',
+        { variables: { orderCode: 'MEM-1', actionPath } },
+      ],
+    ),
+  ])('answers %s for %j', (reason, change) => {
+    expect(() => parseNotificationRequest(request(change))).toThrow(
+      NOTIFICATION_REASONS[reason as keyof typeof NOTIFICATION_REASONS],
+    );
+  });
+});
+
+describe('inbox cursor', () => {
+  it('comes back as it was', () => {
+    const cursor = {
+      createdAt: new Date('2026-12-27T08:00:00.123Z'),
+      id: USER,
+    };
+    expect(decodeInboxCursor(encodeInboxCursor(cursor))).toEqual(cursor);
+  });
+
+  it.each(['', 'abc', '%', Buffer.from(`x.${USER}`).toString('base64url')])(
+    'refuses %j',
+    (value) => {
+      expect(decodeInboxCursor(value)).toBeUndefined();
+    },
+  );
+});

@@ -152,6 +152,12 @@ export class RefreshTokenService {
     }
   }
 
+  /** False once the session is signed out, revoked or expired. */
+  async isSessionActive(sessionId: string, userId: string): Promise<boolean> {
+    const session = await this.sessions.getBySessionId(sessionId);
+    return session !== null && !session.revoked && session.userId === userId;
+  }
+
   private async readSession(sessionId: string): Promise<RefreshSessionRecord> {
     let current: RefreshSessionRecord | null;
     try {

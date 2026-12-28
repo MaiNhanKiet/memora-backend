@@ -1,82 +1,121 @@
 import { Logger } from '@nestjs/common';
-import { SECURITY_AUDIT_ACTION, toPlatformAuditJob } from './security-audit';
-import type { SecurityAuditPublisher } from './security-audit.publisher';
+import { runWithCorrelation, ANONYMOUS_ACTOR } from '@app/logger';
+import type { PlatformAuditJob } from '@app/contracts';
+import {
+  SECURITY_AUDIT_ACTION,
+  safeAuditChanges,
+  toPlatformAuditJob,
+} from './security-audit';
 import { SecurityAuditService } from './security-audit.service';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const ADMIN = '22222222-2222-4222-8222-222222222222';
-const EVENT = '55555555-5555-4555-8555-555555555555';
+const ROLE = '33333333-3333-4333-8333-333333333333';
+const EVENT = {
+  auditId: '55555555-5555-4555-8555-555555555555',
+  occurredAt: new Date('2026-12-27T01:00:00.000Z'),
+};
 
-describe('IAM security audit to platform audit', () => {
-  it('maps a self action with the user as actor and entity', () => {
+describe('IAM security audit', () => {
+  it('names the user as actor of what they did to their own account', () => {
     expect(
-      toPlatformAuditJob({
-        id: EVENT,
-        userId: USER,
-        action: SECURITY_AUDIT_ACTION.LOGIN,
-        outcome: 'success',
-        occurredAt: new Date('2026-12-10T01:00:00.000Z'),
-        metadata: { method: 'google', email: 'a@b.c', token: 'x' },
-      }),
+      toPlatformAuditJob(
+        {
+          userId: USER,
+          action: SECURITY_AUDIT_ACTION.LOGIN,
+          changes: { method: 'google' },
+        },
+        { ...EVENT, ipAddress: '203.0.113.7' },
+      ),
     ).toEqual({
-      auditId: EVENT,
-      source: 'iam',
-      occurredAt: '2026-12-10T01:00:00.000Z',
+      auditId: EVENT.auditId,
+      occurredAt: '2026-12-27T01:00:00.000Z',
       actorUserId: USER,
-      action: 'login',
-      entityType: 'iam_user',
+      action: 'LOGIN',
+      entityType: 'users',
       entityId: USER,
-      resultStatus: 'SUCCESS',
-      changeSummary: {},
-      metadata: { outcome: 'success', details: { method: 'google' } },
+      changes: { method: 'google' },
+      ipAddress: '203.0.113.7',
     });
   });
 
-  it('uses the Admin as actor for a status change and none when unknown', () => {
-    const statusChange = toPlatformAuditJob({
-      id: EVENT,
-      userId: USER,
-      action: SECURITY_AUDIT_ACTION.USER_STATUS_CHANGED,
-      outcome: 'success',
-      occurredAt: new Date(),
-      metadata: {
-        previousStatus: 'ACTIVE',
-        nextStatus: 'LOCKED',
-        actorUserId: ADMIN,
+  it('names the Admin as actor of a change to somebody else', () => {
+    expect(
+      toPlatformAuditJob(
+        {
+          userId: USER,
+          actorUserId: ADMIN,
+          action: SECURITY_AUDIT_ACTION.USER_STATUS_CHANGED,
+          changes: { status: ['ACTIVE', 'LOCKED'] },
+        },
+        EVENT,
+      ),
+    ).toMatchObject({
+      actorUserId: ADMIN,
+      entityId: USER,
+      changes: { status: ['ACTIVE', 'LOCKED'] },
+    });
+  });
+
+  it('has no actor when the system gave the role', () => {
+    const job = toPlatformAuditJob(
+      {
+        userId: USER,
+        action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,
+        changes: { role: [null, 'CUSTOMER'] },
       },
-    });
-    expect(statusChange.actorUserId).toBe(ADMIN);
-    expect(statusChange.entityId).toBe(USER);
-
-    const legacyRoleAssigned = toPlatformAuditJob({
-      id: EVENT,
-      userId: USER,
-      action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,
-      outcome: 'success',
-      occurredAt: new Date(),
-      metadata: { roleId: 'r-1' },
-    });
-    expect(legacyRoleAssigned.actorUserId).toBeUndefined();
-    expect(legacyRoleAssigned.resultStatus).toBe('SUCCESS');
+      EVENT,
+    );
+    expect(job.actorUserId).toBeUndefined();
   });
 
-  it('keeps the event id as auditId and filters metadata (resend safe)', () => {
-    const event = {
-      id: EVENT,
-      userId: USER,
-      action: 'google_account_linked',
-      outcome: 'success',
-      occurredAt: new Date('2026-01-02T03:04:05.000Z'),
-      metadata: { emailDiffers: 'true', primary: 'true' },
-    };
-    const first = toPlatformAuditJob(event);
-    expect(first).toMatchObject({
-      auditId: EVENT,
-      occurredAt: '2026-01-02T03:04:05.000Z',
-      // e-mail keys are filtered out.
-      metadata: { outcome: 'success', details: { primary: 'true' } },
+  it('points at the role when its permissions change', () => {
+    expect(
+      toPlatformAuditJob(
+        {
+          roleId: ROLE,
+          actorUserId: ADMIN,
+          action: SECURITY_AUDIT_ACTION.ROLE_PERMISSION_GRANTED,
+          changes: { role: 'MANAGER', permission: [null, 'order.manage'] },
+        },
+        EVENT,
+      ),
+    ).toMatchObject({
+      actorUserId: ADMIN,
+      entityType: 'roles',
+      entityId: ROLE,
+      changes: { role: 'MANAGER', permission: [null, 'order.manage'] },
     });
-    expect(toPlatformAuditJob(event)).toEqual(first);
+  });
+
+  it('drops keys and values that look like personal data or secrets', () => {
+    expect(
+      safeAuditChanges({
+        method: 'local',
+        email: ['old', 'new'],
+        phoneNumber: '0900000000',
+        resetToken: 'x',
+        note: [null, 'someone@example.test'],
+        changed: ['fullName', 'email'],
+      }),
+    ).toEqual({ method: 'local', changed: ['fullName', 'email'] });
+    expect(safeAuditChanges({ email: 'a@b.co' })).toBeUndefined();
+    expect(safeAuditChanges(undefined)).toBeUndefined();
+  });
+
+  it('adds the client address of the request', () => {
+    const publish = jest.fn<void, [PlatformAuditJob]>();
+    const service = new SecurityAuditService({ publish });
+    runWithCorrelation(
+      {
+        requestId: 'r-1',
+        actor: { ...ANONYMOUS_ACTOR },
+        clientIp: '203.0.113.7',
+      },
+      () =>
+        service.record({ userId: USER, action: SECURITY_AUDIT_ACTION.LOGIN }),
+    );
+    expect(publish.mock.calls[0][0].ipAddress).toBe('203.0.113.7');
   });
 
   it('never throws into the auth flow when publishing fails', () => {
@@ -84,8 +123,7 @@ describe('IAM security audit to platform audit', () => {
     const publish = jest.fn(() => {
       throw new Error('redis down');
     });
-    const publisher: SecurityAuditPublisher = { publish };
-    const service = new SecurityAuditService(publisher);
+    const service = new SecurityAuditService({ publish });
     expect(() =>
       service.record({ userId: USER, action: SECURITY_AUDIT_ACTION.LOGIN }),
     ).not.toThrow();

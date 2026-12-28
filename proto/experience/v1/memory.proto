@@ -43,6 +43,13 @@ service MemoryService {
   rpc UnlockSharedCardContents (UnlockSharedCardContentsRequest) returns (MemoryUnlockResponse);
   rpc ListSharedCardContents (ListSharedCardContentsRequest) returns (GetMemoryBySessionResponse);
 
+  // AR scan (2026-12-11): anyone points a camera at a ring. Only ACTIVE cards with an AR target
+  // and a PIN can match; a match opens a short scan session that still needs the card's PIN
+  // (same lockout as every other unlock). The frame is never stored.
+  rpc ScanMemoryAr (ScanMemoryArRequest) returns (ScanMemoryArResponse);
+  rpc UnlockMemoryByArScan (UnlockMemoryByArScanRequest) returns (MemoryUnlockResponse);
+  rpc GetMemoryByArScan (GetMemoryByArScanRequest) returns (GetMemoryBySessionResponse);
+
   // Memory templates, Admin catalog (Gateway checks MEMORY_TEMPLATE_MANAGE).
   rpc ListMemoryTemplates (ListMemoryTemplatesRequest) returns (ListMemoryTemplatesResponse);
   rpc GetMemoryTemplate (GetMemoryTemplateRequest) returns (MemoryTemplateItem);
@@ -406,6 +413,75 @@ message GetMemoryBySessionResponse {
   optional MemoryCardTemplate template = 5;
 }
 
+message ScanMemoryArRequest {
+  // JPEG or PNG camera frame, at most 3 MB.
+  bytes frame = 1;
+}
+
+message ScanMemoryArResponse {
+  bool matched = 1;
+  // Present when matched: opaque scan session token (15 minutes).
+  optional string scan_token = 2;
+  optional string expires_at = 3;
+  optional double confidence = 4;
+  // Corners of the match in frame pixels: x0, y0, ..., x3, y3 (empty when not matched).
+  repeated double quad = 5;
+  int32 frame_width = 6;
+  int32 frame_height = 7;
+  // AR scan 3D (2026-12-11): the recognised ring's locked design, shown before the PIN (no
+  // memory content). Absent when not matched or when it cannot be read now.
+  optional MemoryRingDisplay ring = 8;
+}
+
+// Mirrors memora.personalization.v1.RingDisplay (same field names and numbers).
+message MemoryRingDisplayGemstone {
+  string gemstone_option_id = 1;
+  int32 quantity = 2;
+}
+
+message MemoryRingDisplayEngraving {
+  string kind = 1;
+  string svg_url = 2;
+  string expires_at = 3;
+  string surface_id = 4;
+  string surface_type = 5;
+  optional double center_u_mm = 6;
+  optional double center_angle_deg = 7;
+  double center_v_mm = 8;
+  double width_mm = 9;
+  double height_mm = 10;
+  double rotation_deg = 11;
+  string mapping_version = 12;
+  optional string wave_style = 13;
+}
+
+message MemoryRingDisplay {
+  string ring_item_id = 1;
+  string ring_item_version_id = 2;
+  string ring_template_id = 3;
+  string template_variant_id = 4;
+  optional string template_code = 5;
+  optional string template_name = 6;
+  optional string template_image_url = 7;
+  optional string material_id = 8;
+  optional string material_name = 9;
+  double standard_size = 10;
+  double target_size = 11;
+  repeated MemoryRingDisplayGemstone gemstones = 12;
+  string personalization_package = 13;
+  optional MemoryRingDisplayEngraving engraving = 14;
+}
+
+message UnlockMemoryByArScanRequest {
+  string scan_token = 1;
+  string pin = 2;
+}
+
+message GetMemoryByArScanRequest {
+  string scan_token = 1;
+  optional string unlock_token = 2;
+}
+
 message ClaimInvitationRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string invitation_token = 2;
@@ -503,6 +579,17 @@ message MemoryCardTemplate {
   int32 template_version = 7;
   // Card setting: show the processed FP/SW signature on the memory artwork.
   bool signature_visible = 8;
+  // MK-SIG: the processed engraving artwork for the signature slot; single-card reads only, absent
+  // when the ring has no production-locked FP/SW design or it cannot be signed now.
+  optional MemorySignatureArtwork signature_artwork = 9;
+}
+
+message MemorySignatureArtwork {
+  // Signed read URL of the engraving SVG, about 15 minutes.
+  string svg_url = 1;
+  // FINGERPRINT | SOUNDWAVE
+  string kind = 2;
+  string expires_at = 3;
 }
 
 message ListMemoryTemplatesRequest {

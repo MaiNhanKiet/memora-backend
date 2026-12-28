@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../persistence/prisma/prisma.module';
-import { CustomerIdentityRepository } from './customer-identity.repository';
+import { GuestMergeRepository } from './guest-merge.repository';
 import { PermissionRepository } from './permission.repository';
 import { RolePermissionRepository } from './role-permission.repository';
 import { RoleRepository } from './role.repository';
@@ -11,7 +11,7 @@ import { UserRepository } from './user.repository';
   imports: [PrismaModule],
   providers: [
     UserRepository,
-    CustomerIdentityRepository,
+    GuestMergeRepository,
     RoleRepository,
     PermissionRepository,
     UserRoleRepository,
@@ -20,7 +20,7 @@ import { UserRepository } from './user.repository';
   exports: [
     PrismaModule,
     UserRepository,
-    CustomerIdentityRepository,
+    GuestMergeRepository,
     RoleRepository,
     PermissionRepository,
     UserRoleRepository,

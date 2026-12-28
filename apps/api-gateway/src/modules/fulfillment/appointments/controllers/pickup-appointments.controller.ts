@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
@@ -28,7 +29,12 @@ import {
   ApiDeliveryChange,
   ApiListDeliveryChanges,
   ApiRespondDeliveryWindow,
+  ApiListPickupDay,
 } from '../docs/pickup-appointment.swagger';
+import {
+  ListPickupDayQueryDto,
+  type PickupDayDto,
+} from '../dto/pickup-day.dto';
 import {
   SetDeliveryAppointmentDto,
   SetManagedPickupAppointmentDto,
@@ -45,6 +51,21 @@ export class PickupAppointmentsController {
     private readonly client: PickupHandoverGrpcClient,
     private readonly access: PickupCustomerAccess,
   ) {}
+
+  // Day view (2026-12-11): Store pickups of one date for the Manager / Store Staff "Today" list.
+  @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
+  @Get('admin/fulfillment/pickup-appointments')
+  @ApiListPickupDay()
+  async listPickupDay(
+    @Query() query: ListPickupDayQueryDto,
+  ): Promise<PickupDayDto> {
+    const result = await this.client.listPickupDay({
+      date: query.date,
+      page: query.page ?? 1,
+      limit: query.limit ?? 20,
+    });
+    return { ...result, items: result.items ?? [] };
+  }
 
   @AllowGuest({ verified: true })
   @Post('orders/:orderId/delivery-appointment/change-requests')

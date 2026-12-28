@@ -2,6 +2,7 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -14,7 +15,8 @@ import {
   GUEST_SESSION_SLIDING_TTL_SECONDS,
   RedisGuestAccessStore,
 } from '../../persistence/redis/guest-access.store';
-import { CustomerIdentitiesService } from './customer-identities.service';
+import { UserRepository } from '../../repositories/user.repository';
+import { ACCOUNT_TYPE, isActiveUserStatus } from '../constants/iam-status';
 
 const SESSION_TOKEN_PATTERN = /^gs_[A-Za-z0-9_-]{43}$/;
 const ACCESS_TOKEN_PATTERN = /^ga_[A-Za-z0-9_-]{43}$/;
@@ -36,16 +38,19 @@ export type GuestAccessIssued = {
 };
 
 export type GuestAccessValidated = {
-  customerIdentityId: string;
+  /** `users.id` of the GUEST user. */
+  guestUserId: string;
   expiresAt: string;
   checkoutGuestSessionId?: string;
 };
 
 @Injectable()
 export class GuestAccessService {
+  private readonly logger = new Logger(GuestAccessService.name);
+
   constructor(
     private readonly store: RedisGuestAccessStore,
-    private readonly identities: CustomerIdentitiesService,
+    private readonly users: UserRepository,
   ) {}
 
   async createSession(clientIp: string): Promise<GuestSessionIssued> {
@@ -110,14 +115,14 @@ export class GuestAccessService {
   }
 
   async issueAccessToken(
-    customerIdentityId: string,
+    guestUserId: string,
     guestSessionToken?: string,
   ): Promise<GuestAccessIssued> {
     const token = `ga_${randomBytes(32).toString('base64url')}`;
     await this.store.saveAccess(
       sha256(token),
       {
-        customerIdentityId,
+        guestUserId,
         scope: GUEST_ACCESS_SCOPE,
         expiresAtMs: Date.now() + GUEST_ACCESS_TTL_SECONDS * 1000,
         ...(guestSessionToken === undefined
@@ -132,6 +137,10 @@ export class GuestAccessService {
     };
   }
 
+  /**
+   * Reads the user on every call: a guest who was locked, upgraded to an account or merged
+   * loses the token at once.
+   */
   async validateAccessToken(token: string): Promise<GuestAccessValidated> {
     if (!ACCESS_TOKEN_PATTERN.test(token)) {
       throw invalidCredential();
@@ -140,11 +149,11 @@ export class GuestAccessService {
     if (record === null || record.expiresAtMs <= Date.now()) {
       throw invalidCredential();
     }
-    const identity = await this.identities.findById(record.customerIdentityId);
+    const guest = await this.users.findById(record.guestUserId);
     if (
-      identity === null ||
-      identity.emailVerifiedAt === null ||
-      identity.userId !== null
+      guest === null ||
+      guest.accountType !== ACCOUNT_TYPE.GUEST ||
+      !isActiveUserStatus(guest.status)
     ) {
       throw invalidCredential();
     }
@@ -155,7 +164,7 @@ export class GuestAccessService {
         )
       : null;
     return {
-      customerIdentityId: identity.id,
+      guestUserId: guest.id,
       expiresAt: new Date(record.expiresAtMs).toISOString(),
       ...(checkoutSession
         ? { checkoutGuestSessionId: checkoutSession.guestSessionId }
@@ -163,8 +172,13 @@ export class GuestAccessService {
     };
   }
 
-  revokeAccessForIdentity(customerIdentityId: string): Promise<number> {
-    return this.store.deleteAccessForIdentity(customerIdentityId);
+  /** Redis cleanup only: `validateAccessToken` already refuses these tokens. */
+  async revokeAccessForGuest(guestUserId: string): Promise<void> {
+    try {
+      await this.store.deleteAccessForGuest(guestUserId);
+    } catch {
+      this.logger.error('Guest access token cleanup failed');
+    }
   }
 }
 

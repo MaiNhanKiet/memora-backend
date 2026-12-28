@@ -3,7 +3,7 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiExtraModels,
-  ApiNoContentResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -19,12 +19,12 @@ import {
   InAppNotificationDto,
   MarkAllNotificationsReadDto,
   NotificationListMetaDto,
-  PushDeviceDto,
+  TestNotificationDto,
   UnreadNotificationCountDto,
 } from '../dto/notification.dto';
 
 const OWNER_ONLY =
-  'Any signed-in user, own notifications only (recipient user, or the linked customer identity). Another user’s notification id answers 404.';
+  'Any signed-in user, own notifications only. Another user’s notification id answers 404.';
 
 const notFound = () =>
   ApiNotFoundResponse({
@@ -112,68 +112,33 @@ export function ApiMarkOwnNotificationUnread() {
   );
 }
 
-export function ApiMarkAllOwnNotificationsRead(options?: {
-  deprecated?: boolean;
-}) {
+export function ApiMarkAllOwnNotificationsRead() {
   return applyDecorators(
     ApiBearerAuth(),
     ApiOperation({
       summary:
         'Mark every unread notification of the current user as read (idempotent)',
-      description:
-        options?.deprecated === true
-          ? 'Deprecated alias of PATCH /notifications/read-all, kept one release for the shipper app.'
-          : OWNER_ONLY,
-      deprecated: options?.deprecated === true,
+      description: OWNER_ONLY,
     }),
     ApiSuccessResponse({ type: MarkAllNotificationsReadDto }),
     ApiUnauthorizedResponse(),
   );
 }
 
-export function ApiDeleteOwnNotification() {
+export function ApiSendTestNotification() {
   return applyDecorators(
     ApiBearerAuth(),
     ApiOperation({
-      summary:
-        'Delete one of the current user’s notifications (soft delete, idempotent)',
-      description: OWNER_ONLY,
+      summary: 'Send yourself a sample of one notification type',
+      description:
+        'Requires `setting.manage`. Goes only to the caller, with made-up values and a title that starts with `[Thử]`. A type that also has an email sends it at once, and `emailStatus` and `emailReason` say how it went: use it to check the Resend template and key.',
     }),
-    ApiNoContentResponse({ description: 'Deleted (or already deleted)' }),
+    ApiSuccessResponse({ type: TestNotificationDto, status: 201 }),
+    ApiBadRequestResponse({ description: 'Unknown notification type' }),
     ApiUnauthorizedResponse(),
-    notFound(),
-  );
-}
-
-const DEVICE_OWNER =
-  'Any signed-in user. The device is always registered to the current user (from the access token, never from the body).';
-
-export function ApiRegisterOwnPushDevice() {
-  return applyDecorators(
-    ApiBearerAuth(),
-    ApiOperation({
-      summary: 'Register this app installation for push notifications (FCM)',
-      description: `${DEVICE_OWNER} Upsert by \`installationId\`: call after every sign-in and whenever FCM issues a new token. An installation registered by another account moves to the current user. Push is sent only for inbox notifications and only while the server has push enabled; registering works either way.`,
-    }),
-    ApiSuccessResponse({ type: PushDeviceDto }),
-    ApiBadRequestResponse({
-      description: 'Invalid installation id, token, platform or app version',
-    }),
-    ApiUnauthorizedResponse(),
-  );
-}
-
-export function ApiUnregisterOwnPushDevice() {
-  return applyDecorators(
-    ApiBearerAuth(),
-    ApiOperation({
-      summary: 'Stop push notifications to this app installation',
-      description: `${DEVICE_OWNER} Call on sign-out or before switching account. Idempotent for the owner.`,
-    }),
-    ApiNoContentResponse({ description: 'Push stopped for the installation' }),
-    ApiUnauthorizedResponse(),
-    ApiNotFoundResponse({
-      description: 'Unknown installation, or registered by another user',
+    ApiForbiddenResponse({ description: 'Missing `setting.manage`' }),
+    ApiServiceUnavailableResponse({
+      description: 'Experience does not answer',
     }),
   );
 }
@@ -187,7 +152,7 @@ export function ApiNotificationStream() {
       description: [
         'Open with a fetch-based SSE client and the Bearer header (never a token in the URL).',
         'Events: `unread_count` on open, `notification.created`, `notification.read`, `notification.unread`,',
-        '`notification.read_all`, `notification.deleted`, `resync` (re-read through REST), `heartbeat` every 25 s,',
+        '`notification.read_all`, `resync` (re-read through REST), `heartbeat` every 25 s,',
         'and `close` before the server ends the stream (reason TOKEN_INVALID: refresh the token then reconnect;',
         'STREAM_LIMIT: more than 5 streams for the user, the oldest is closed; SHUTDOWN: reconnect).',
         'Signals are hints only: the inbox REST routes stay the source of truth.',

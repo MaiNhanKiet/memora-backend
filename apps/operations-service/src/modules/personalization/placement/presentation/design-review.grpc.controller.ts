@@ -2,6 +2,7 @@ import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import {
   PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME,
+  type ArFrameMatch,
   type DecideDesignReviewRequest,
   type DesignReviewDetail,
   type DesignReviewServiceHandler,
@@ -9,13 +10,16 @@ import {
   type GetDesignReviewRequest,
   type ListDesignReviewsRequest,
   type ListDesignReviewsResponse,
+  type ScanDesignReviewArRequest,
   type StartDesignReviewRequest,
 } from '@app/contracts';
 import { OperationsInternalGrpcAuthGuard } from '../../../../grpc/operations-internal-grpc-auth.guard';
 import {
+  CheckDesignReviewArUseCase,
   DecideDesignReviewUseCase,
   GetDesignReviewUseCase,
   ListDesignReviewsUseCase,
+  ScanDesignReviewArUseCase,
   StartDesignReviewUseCase,
 } from '../application/design-review.use-cases';
 
@@ -28,6 +32,8 @@ export class DesignReviewGrpcController implements DesignReviewServiceHandler {
     private readonly getUseCase: GetDesignReviewUseCase,
     private readonly decideUseCase: DecideDesignReviewUseCase,
     private readonly startUseCase: StartDesignReviewUseCase,
+    private readonly arCheckUseCase: CheckDesignReviewArUseCase,
+    private readonly arScanUseCase: ScanDesignReviewArUseCase,
   ) {}
 
   @GrpcMethod(PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME, 'ListDesignReviews')
@@ -56,5 +62,19 @@ export class DesignReviewGrpcController implements DesignReviewServiceHandler {
     request: StartDesignReviewRequest,
   ): Promise<DesignTransitionResponse> {
     return this.startUseCase.execute(request);
+  }
+
+  @GrpcMethod(PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME, 'CheckDesignReviewAr')
+  checkDesignReviewAr(
+    request: GetDesignReviewRequest,
+  ): Promise<DesignReviewDetail> {
+    return this.arCheckUseCase.execute(request);
+  }
+
+  @GrpcMethod(PERSONALIZATION_DESIGN_REVIEW_SERVICE_NAME, 'ScanDesignReviewAr')
+  scanDesignReviewAr(
+    request: ScanDesignReviewArRequest,
+  ): Promise<ArFrameMatch> {
+    return this.arScanUseCase.execute(request);
   }
 }

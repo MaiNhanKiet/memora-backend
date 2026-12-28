@@ -9,7 +9,8 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { Prisma, type User } from '../../../generated/prisma/client';
+import type { User } from '../../../generated/prisma/client';
+import { isUniqueViolation } from '../../persistence/prisma/unique-violation';
 import {
   GOOGLE_LINK_OAUTH_STATE_TTL_MAX_SECONDS,
   RedisGoogleLinkIntentStore,
@@ -17,26 +18,23 @@ import {
 } from '../../persistence/redis/google-link-intent.store';
 import { RoleRepository } from '../../repositories/role.repository';
 import { UserRepository } from '../../repositories/user.repository';
-import { AUTH_PROVIDER, ROLE_CODE } from '../constants/iam-auth';
-import { isActiveUserStatus, USER_STATUS } from '../constants/iam-status';
-import { PrimaryIdentityService } from '../users/primary-identity.service';
-import { toPublicUser, type PublicUser } from '../users/users.mapper';
-import { UsersService } from '../users/users.service';
-import { AccessTokenService } from './access-token.service';
-import type { AuthSession } from './authentication.service';
+import { ROLE_CODE } from '../constants/iam-auth';
+import { canHoldSession } from '../constants/iam-status';
+import {
+  AuthenticationService,
+  type AuthSession,
+} from './authentication.service';
 import { EMAIL_SENDER, type EmailSender } from './email-sender';
-import { PasswordHasher } from './password-hasher';
 import {
   GoogleIdTokenVerifier,
   type VerifiedGoogleIdentity,
 } from './google-id-token.verifier';
-import {
-  RefreshTokenService,
-  type IssuedRefreshSession,
-} from './refresh-token.service';
+import { normalizeEmail } from './identity-input';
+import { PasswordHasher } from './password-hasher';
 import { SECURITY_AUDIT_ACTION } from './security-audit';
 import { SecurityAuditService } from './security-audit.service';
 
+/** The Gateway maps this text to a redirect code (auth-failure-redirect.ts). */
 const EMAIL_ALREADY_REGISTERED =
   'This email is already registered. Sign in with your existing account.';
 const UNABLE_TO_SIGN_IN = 'Unable to sign in';
@@ -44,32 +42,33 @@ const UNABLE_TO_SIGN_IN = 'Unable to sign in';
 export const STAFF_GOOGLE_LOGIN_FORBIDDEN = 'STAFF_GOOGLE_LOGIN_FORBIDDEN';
 export const STAFF_GOOGLE_LINK_FORBIDDEN = 'STAFF_GOOGLE_LINK_FORBIDDEN';
 
+/** An account that can sign in with email and password. */
+type PasswordAccount = User & { email: string; passwordHash: string };
+
 @Injectable()
 export class GoogleAuthService {
   private readonly logger = new Logger(GoogleAuthService.name);
 
   constructor(
     private readonly tokens: GoogleIdTokenVerifier,
-    private readonly users: UsersService,
     private readonly userRepository: UserRepository,
     private readonly roles: RoleRepository,
-    private readonly accessTokens: AccessTokenService,
-    private readonly refreshTokens: RefreshTokenService,
+    private readonly authentication: AuthenticationService,
     private readonly passwords: PasswordHasher,
     @Inject(EMAIL_SENDER) private readonly emailSender: EmailSender,
     private readonly linkIntents: RedisGoogleLinkIntentStore,
     private readonly securityAudit: SecurityAuditService,
-    private readonly primaryIdentity: PrimaryIdentityService,
   ) {}
 
   async authenticate(idToken: string): Promise<AuthSession> {
-    return this.issueSession(await this.resolveGoogleUser(idToken));
+    return this.startSession(await this.resolveGoogleUser(idToken));
   }
 
   /**
    * Verifies the Google ID token and applies the same account rules as the
    * Web login (locked user, email clash, CUSTOMER-only registration) without
-   * issuing a session.
+   * issuing a session. The match is on the Google subject; an account that has the same
+   * email is never linked here.
    */
   async resolveGoogleUser(idToken: string): Promise<User> {
     const identity = await this.tokens.verify(idToken);
@@ -82,9 +81,9 @@ export class GoogleAuthService {
     return this.registerGoogleCustomer(identity);
   }
 
-  /** Issues a normal login session (refresh session in Redis + access JWT). */
-  async startSession(user: User): Promise<AuthSession> {
-    return this.issueSession(user);
+  /** Issues a normal login session. */
+  startSession(user: User): Promise<AuthSession> {
+    return this.authentication.startSession(user);
   }
 
   /** Staff sign in with password only; call only after the Google identity was verified. */
@@ -187,7 +186,7 @@ export class GoogleAuthService {
     if (owner !== null && owner.id !== user.id) {
       throw new ConflictException('This Google account is already linked');
     }
-    const emailOwner = await this.users.findAuthByEmail(
+    const emailOwner = await this.userRepository.findByVerifiedEmail(
       confirmation.googleEmail,
     );
     if (emailOwner !== null && emailOwner.id !== user.id) {
@@ -211,59 +210,56 @@ export class GoogleAuthService {
 
   async unlinkAccount(userId: string, password: string): Promise<User> {
     const user = await this.userRepository.findById(userId);
-    if (user === null || !isActiveUserStatus(user.status)) {
-      throw new BadRequestException('Google linking is unavailable');
-    }
-    if (user.passwordHash === null) {
+    if (user !== null && canHoldSession(user) && user.passwordHash === null) {
       throw new ConflictException('Cannot remove the last sign-in method');
+    }
+    if (user === null || !isPasswordAccount(user)) {
+      throw new BadRequestException('Google linking is unavailable');
     }
     await this.assertCurrentPassword(user, password);
     if (user.googleSub === null) {
       return user;
     }
 
-    const unlinked = await this.userRepository.detachGoogleAccount(user.id);
+    const unlinked = await this.userRepository.updateById(user.id, {
+      googleSub: null,
+    });
     this.securityAudit.record({
       userId: user.id,
       action: SECURITY_AUDIT_ACTION.GOOGLE_ACCOUNT_UNLINKED,
     });
     await this.sendSecurityNotice(
       user.email,
-      'MEMORA - Tài khoản Google đã được hủy liên kết',
-      'Tài khoản Google vừa được hủy liên kết khỏi tài khoản MEMORA của bạn. Nếu bạn không thực hiện thao tác này, hãy đổi mật khẩu ngay.',
+      'Tài khoản Google đã được hủy liên kết',
+      'Tài khoản Google vừa được hủy liên kết khỏi tài khoản MEMORA của bạn. Nếu bạn không thực hiện, hãy đổi mật khẩu ngay.',
+      'Đã hủy liên kết',
     );
     return unlinked;
   }
 
-  private async requirePasswordAccount(userId: string): Promise<User> {
+  private async requirePasswordAccount(
+    userId: string,
+  ): Promise<PasswordAccount> {
     const user = await this.userRepository.findById(userId);
-    if (
-      user === null ||
-      !isActiveUserStatus(user.status) ||
-      user.passwordHash === null
-    ) {
+    if (user === null || !isPasswordAccount(user)) {
       throw new BadRequestException('Google linking is unavailable');
     }
     return user;
   }
 
   private async assertCurrentPassword(
-    user: User,
+    user: PasswordAccount,
     password: string,
   ): Promise<void> {
-    if (user.passwordHash === null) {
-      throw new BadRequestException('Google linking is unavailable');
-    }
     const matches = await this.passwords.verify(user.passwordHash, password);
     if (!matches) {
       throw new UnauthorizedException('Current credential is incorrect');
     }
   }
 
-  /** "Staff" = any open non-CUSTOMER role, the same rule as `accountType = STAFF`. */
+  /** "Staff" = any role other than CUSTOMER, the same rule as the Admin `isStaff` filter. */
   private async assertNotStaff(userId: string, code: string): Promise<void> {
-    const accountType = await this.userRepository.findAccountTypeById(userId);
-    if (accountType === 'STAFF') {
+    if (await this.userRepository.hasStaffRole(userId)) {
       throw new ForbiddenException(code);
     }
   }
@@ -276,7 +272,7 @@ export class GoogleAuthService {
     if (owner !== null && owner.id !== user.id) {
       throw new ConflictException('This Google account is already linked');
     }
-    const emailOwner = await this.users.findAuthByEmail(
+    const emailOwner = await this.userRepository.findByVerifiedEmail(
       normalizeEmail(identity.email),
     );
     if (emailOwner !== null && emailOwner.id !== user.id) {
@@ -288,25 +284,25 @@ export class GoogleAuthService {
   }
 
   private async linkVerifiedGoogle(
-    user: User,
+    user: PasswordAccount,
     googleSub: string,
     emailDiffers: boolean,
   ): Promise<User> {
     try {
-      const linked = await this.userRepository.attachGoogleAccount(
-        user.id,
+      const linked = await this.userRepository.updateById(user.id, {
         googleSub,
-      );
+      });
       this.securityAudit.record({
         userId: user.id,
         action: SECURITY_AUDIT_ACTION.GOOGLE_ACCOUNT_LINKED,
-        // Key without "email": the metadata filter drops e-mail keys.
-        metadata: { addressDiffers: String(emailDiffers) },
+        // Key without "email": the filter drops e-mail keys.
+        changes: { addressDiffers: emailDiffers },
       });
       await this.sendSecurityNotice(
         user.email,
-        'MEMORA - Tài khoản Google đã được liên kết',
-        'Tài khoản Google vừa được liên kết với tài khoản MEMORA của bạn. Nếu bạn không thực hiện thao tác này, hãy đổi mật khẩu ngay.',
+        'Tài khoản Google đã được liên kết',
+        'Tài khoản Google vừa được liên kết với tài khoản MEMORA của bạn. Nếu bạn không thực hiện, hãy đổi mật khẩu ngay.',
+        'Đã liên kết',
       );
       return linked;
     } catch (error) {
@@ -319,15 +315,21 @@ export class GoogleAuthService {
 
   private async sendSecurityNotice(
     to: string,
-    subject: string,
-    text: string,
+    title: string,
+    body: string,
+    state: string,
   ): Promise<void> {
     try {
       await this.emailSender.send({
         to,
         template: 'security-notice',
-        subject,
-        text,
+        title,
+        body,
+        actionPath: '/account',
+        facts: [
+          { label: 'Tài khoản', value: 'Google' },
+          { label: 'Trạng thái', value: state },
+        ],
       });
     } catch (error) {
       this.logger.error(
@@ -337,7 +339,7 @@ export class GoogleAuthService {
   }
 
   private async signInExisting(user: User): Promise<User> {
-    if (!isActiveUserStatus(user.status)) {
+    if (!canHoldSession(user)) {
       throw new UnauthorizedException(UNABLE_TO_SIGN_IN);
     }
     await this.assertGoogleSignInAllowed(user.id);
@@ -347,7 +349,7 @@ export class GoogleAuthService {
     this.securityAudit.record({
       userId: updated.id,
       action: SECURITY_AUDIT_ACTION.LOGIN,
-      metadata: { method: 'google' },
+      changes: { method: 'google' },
     });
     return updated;
   }
@@ -355,16 +357,16 @@ export class GoogleAuthService {
   private async registerGoogleCustomer(
     identity: VerifiedGoogleIdentity,
   ): Promise<User> {
-    const email = identity.email.trim().toLowerCase();
-    const colliding = await this.users.findAuthByEmail(email);
+    const email = normalizeEmail(identity.email);
+    const colliding = await this.userRepository.findByVerifiedEmail(email);
     if (colliding !== null) {
       throw new ConflictException(EMAIL_ALREADY_REGISTERED);
     }
 
     const customerRole = await this.roles.findByCode(ROLE_CODE.CUSTOMER);
-    if (customerRole === null || !customerRole.isActive) {
+    if (customerRole === null) {
       this.logger.error(
-        'IAM configuration error: system role CUSTOMER is missing or inactive; Google registration cannot proceed',
+        'IAM configuration error: system role CUSTOMER is missing; run the IAM seed',
       );
       throw new ServiceUnavailableException(
         'Customer registration is unavailable',
@@ -372,28 +374,24 @@ export class GoogleAuthService {
     }
 
     try {
-      const created = await this.userRepository.createWithRoleAssignment(
+      const created = await this.userRepository.createAccount(
         {
           email,
           fullName: identity.fullName,
           googleSub: identity.googleSub,
-          authProvider: AUTH_PROVIDER.GOOGLE,
-          status: USER_STATUS.ACTIVE,
-          emailVerifiedAt: new Date(),
           lastLoginAt: new Date(),
-          passwordHash: null,
         },
         customerRole.id,
       );
       this.securityAudit.record({
         userId: created.id,
         action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,
-        metadata: { roleId: customerRole.id },
+        changes: { role: [null, customerRole.code] },
       });
       this.securityAudit.record({
         userId: created.id,
         action: SECURITY_AUDIT_ACTION.LOGIN,
-        metadata: { method: 'google' },
+        changes: { method: 'google' },
       });
       return created;
     } catch (error) {
@@ -409,36 +407,10 @@ export class GoogleAuthService {
       throw new ConflictException(EMAIL_ALREADY_REGISTERED);
     }
   }
-
-  private async issueSession(user: User): Promise<AuthSession> {
-    await this.primaryIdentity.ensureForSession(user);
-    const refresh = await this.refreshTokens.createSession(user.id);
-    return this.toAuthSession(toPublicUser(user), refresh);
-  }
-
-  private toAuthSession(
-    user: PublicUser,
-    refresh: IssuedRefreshSession,
-  ): AuthSession {
-    const signed = this.accessTokens.sign(user.id);
-    return {
-      user,
-      accessToken: signed.token,
-      refreshToken: refresh.refreshToken,
-      tokenType: 'Bearer',
-      expiresInSeconds: signed.expiresInSeconds,
-      refreshExpiresInSeconds: refresh.refreshExpiresInSeconds,
-    };
-  }
 }
 
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
-
-function isUniqueViolation(error: unknown): boolean {
+function isPasswordAccount(user: User): user is PasswordAccount {
   return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === 'P2002'
+    canHoldSession(user) && user.email !== null && user.passwordHash !== null
   );
 }

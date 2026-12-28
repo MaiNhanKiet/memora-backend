@@ -321,24 +321,6 @@ describe('outbox rows are written in the transition transaction', () => {
     expect(refused.db.rows()).toEqual([]);
   });
 
-  it('ORDER_CANCELLED only when the admin status change is a cancel', async () => {
-    const cancel = ordersDatabase('PENDING_FINAL_QUOTE');
-    await cancel.delegate.updateOrderStatus({
-      orderId: ORDER_ID,
-      targetStatus: 'CANCELLED',
-    });
-    expect(cancel.db.rows().map((row) => row.event_id)).toEqual([
-      `ORDER_CANCELLED:${ORDER_ID}`,
-    ]);
-
-    const other = ordersDatabase('MANUFACTURING');
-    await other.delegate.updateOrderStatus({
-      orderId: ORDER_ID,
-      targetStatus: 'READY_FOR_DELIVERY',
-    });
-    expect(other.db.rows()).toEqual([]);
-  });
-
   function paymentDatabase(updatedCount: () => number) {
     const payment = {
       id: 'pay-1',
@@ -469,11 +451,9 @@ describe('relay sender (ExperienceCustomerNotificationSender)', () => {
     await sender(enqueue).send(toCustomerNotice(row));
     const request = (enqueue.mock.calls[0] as unknown[])[0];
     expect(request).toEqual({
-      dedupeKey: 'FINAL_QUOTE_READY:q-1',
+      eventKey: 'FINAL_QUOTE_READY:q-1',
       notificationType: 'FINAL_QUOTE_READY',
-      recipientCustomerIdentityId: OWNER_ID,
-      referenceType: 'ORDER',
-      referenceId: ORDER_ID,
+      userId: OWNER_ID,
       variables: { orderCode: 'MEM-001', actionPath: `/orders/${ORDER_ID}` },
     } satisfies EnqueueNotificationRequest);
     expect(request).not.toHaveProperty('recipientEmail');
@@ -497,11 +477,9 @@ describe('relay sender (ExperienceCustomerNotificationSender)', () => {
     );
     await sender(enqueue).send(toCustomerNotice(row));
     expect((enqueue.mock.calls[0] as unknown[])[0]).toEqual({
-      dedupeKey: 'PAYMENT_SUCCEEDED:t-1',
+      eventKey: 'PAYMENT_SUCCEEDED:t-1',
       notificationType: 'PAYMENT_SUCCEEDED',
-      recipientCustomerIdentityId: claimOwner,
-      referenceType: 'CLAIM',
-      referenceId: claimId,
+      userId: claimOwner,
       variables: {
         orderCode: 'MEM-001',
         paymentLabel: 'phí dịch vụ hậu mãi',

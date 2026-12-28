@@ -1,5 +1,6 @@
 // gRPC contract for Experience Memory Cards & Digital Memories, mirrors proto/experience/v1/memory.proto.
 
+import type { RingDisplay } from '../personalization/ar-target.grpc';
 import type { Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
 import type { VerifiedActor } from '../common/actor';
@@ -135,6 +136,18 @@ export interface MemoryCardTemplate {
   templateVersion: number;
   /** Card setting: show the processed FP/SW signature on the memory artwork (MK-03). */
   signatureVisible: boolean;
+  /**
+   * MK-SIG: the processed engraving artwork (SVG) for the signature slot. Single-card reads only;
+   * absent when the ring has no production-locked FP/SW design or it cannot be signed now.
+   */
+  signatureArtwork?: MemorySignatureArtwork;
+}
+
+export interface MemorySignatureArtwork {
+  /** Signed read URL of the engraving SVG, about 15 minutes. */
+  svgUrl: string;
+  kind: 'FINGERPRINT' | 'SOUNDWAVE';
+  expiresAt: string;
 }
 
 export interface ListMemoryTemplatesRequest {
@@ -565,6 +578,34 @@ export interface GetMemoryBySessionResponse {
   template?: MemoryCardTemplate;
 }
 
+/** AR scan (2026-12-11): public, PIN-protected cards only; the frame is never stored. */
+export interface ScanMemoryArRequest {
+  frame: Uint8Array;
+}
+
+export interface ScanMemoryArResponse {
+  matched: boolean;
+  scanToken?: string;
+  expiresAt?: string;
+  confidence?: number;
+  /** x0, y0, ..., x3, y3 in frame pixels; empty when not matched. */
+  quad: number[];
+  frameWidth: number;
+  frameHeight: number;
+  /** AR scan 3D: the recognised ring's locked design (no memory content), before the PIN. */
+  ring?: RingDisplay;
+}
+
+export interface UnlockMemoryByArScanRequest {
+  scanToken: string;
+  pin: string;
+}
+
+export interface GetMemoryByArScanRequest {
+  scanToken: string;
+  unlockToken?: string;
+}
+
 export interface ClaimInvitationRequest {
   actor: VerifiedActor;
   invitationToken: string;
@@ -681,6 +722,13 @@ export interface MemoryServiceHandler {
   setCardTemplate(
     request: SetCardTemplateRequest,
   ): Promise<SetCardTemplateResponse>;
+  scanMemoryAr(request: ScanMemoryArRequest): Promise<ScanMemoryArResponse>;
+  unlockMemoryByArScan(
+    request: UnlockMemoryByArScanRequest,
+  ): Promise<MemoryUnlockResponse>;
+  getMemoryByArScan(
+    request: GetMemoryByArScanRequest,
+  ): Promise<GetMemoryBySessionResponse>;
 }
 
 export interface MemoryServiceClient {
@@ -816,6 +864,18 @@ export interface MemoryServiceClient {
     request: SetCardTemplateRequest,
     metadata?: Metadata,
   ): Observable<SetCardTemplateResponse>;
+  scanMemoryAr(
+    request: ScanMemoryArRequest,
+    metadata?: Metadata,
+  ): Observable<ScanMemoryArResponse>;
+  unlockMemoryByArScan(
+    request: UnlockMemoryByArScanRequest,
+    metadata?: Metadata,
+  ): Observable<MemoryUnlockResponse>;
+  getMemoryByArScan(
+    request: GetMemoryByArScanRequest,
+    metadata?: Metadata,
+  ): Observable<GetMemoryBySessionResponse>;
 }
 
 export interface ActivateMemoryAfterHandoverRequest {

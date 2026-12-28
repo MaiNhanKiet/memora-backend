@@ -99,11 +99,63 @@ describe('WorkOrderPlanningUseCases.get (Plan C jeweler read-back)', () => {
       claims as unknown as ClaimResolutionRepository,
       {} as JewelerAuthorization,
       engraving as unknown as EngravingAssetPort,
-      {} as ObjectStoragePort,
+      storage as unknown as ObjectStoragePort,
       {} as RingArTargetPort,
     );
     return { useCases, orders, claims };
   }
+  const storage = {
+    presignGet: jest.fn((key: string) =>
+      Promise.resolve({
+        url: `https://storage.example/${key}`,
+        expiresAt: new Date('2026-12-11T10:05:00.000Z'),
+      }),
+    ),
+  };
+
+  it('J-BE-08: presigns the photos of the QC round and of the corrective source', async () => {
+    const photo = (id: string) => ({
+      evidenceId: id,
+      key: `production/qc-evidence/${id}`,
+      contentType: 'image/jpeg' as const,
+      sizeBytes: 10,
+      checksum: 'c',
+    });
+    const { useCases, orders } = setup({
+      ...record(),
+      qcRound: {
+        attemptId: 'a',
+        attemptNo: 1,
+        round: 1,
+        awaitingQc: false,
+        qcResultId: 'q1',
+        result: 'FAIL',
+      },
+      correctiveContext: {
+        kind: 'REWORK',
+        sourceType: 'QC',
+        sourceQcResultId: 'q0',
+      },
+      qcEvidence: { round: [photo('r1')], source: [photo('s1')] },
+    });
+    orders.getProductionContext.mockResolvedValue({
+      status: 'IN_PRODUCTION',
+      items: [],
+    });
+    const detail = await useCases.get(WORK_ORDER, JEWELER);
+    expect(detail.qcRound?.evidence).toEqual([
+      expect.objectContaining({
+        evidenceId: 'r1',
+        url: 'https://storage.example/production/qc-evidence/r1',
+        expiresAt: '2026-12-11T10:05:00.000Z',
+      }),
+    ]);
+    expect(detail.correctiveContext?.evidence).toEqual([
+      expect.objectContaining({ evidenceId: 's1' }),
+    ]);
+    expect(detail).not.toHaveProperty('qcEvidence');
+    expect(JSON.stringify(detail)).not.toContain('"key"');
+  });
 
   it('reads the order status from Commerce and marks it UNKNOWN when Commerce does not answer', async () => {
     const { useCases, orders } = setup(record());
@@ -240,12 +292,25 @@ describe('JewelerWorkReadsUseCases', () => {
       getHistory: jest.fn(),
     };
     const materials = { listAttemptMaterials: jest.fn() };
+    const orders = { getProductionContext: jest.fn() };
+    const storage = {
+      presignGet: jest.fn((key: string) =>
+        Promise.resolve({
+          url: `https://storage.example/${key}?sig=1`,
+          expiresAt: new Date('2026-12-11T10:05:00.000Z'),
+        }),
+      ),
+    };
     return {
       reads,
       materials,
+      orders,
+      storage,
       useCases: new JewelerWorkReadsUseCases(
         reads,
         materials as unknown as ProductionMaterials,
+        orders as unknown as OrderMilestones,
+        storage as unknown as ObjectStoragePort,
       ),
     };
   }
@@ -333,11 +398,172 @@ describe('JewelerWorkReadsUseCases', () => {
       10,
     );
     expect(historySince(now).toISOString()).toBe('2026-09-11T00:00:00.000Z');
-    expect(() => useCases.history({ page: 0, limit: 10 }, JEWELER)).toThrow(
-      'Invalid Work Order history page',
-    );
-    expect(() => useCases.historyDetail('nope', JEWELER)).toThrow(
+    await expect(
+      useCases.history({ page: 0, limit: 10 }, JEWELER),
+    ).rejects.toThrow('Invalid Work Order history page');
+    await expect(useCases.historyDetail('nope', JEWELER)).rejects.toThrow(
       'Invalid Work Order id',
     );
+  });
+
+  it('J-BE-06: labels items from one Commerce read per order and drops the version id', async () => {
+    const { useCases, reads, orders } = setup();
+    const [orderId, ringItemId, version] = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ];
+    const item = {
+      workOrderId: randomUUID(),
+      orderId,
+      ringItemId,
+      ringItemVersionId: version,
+      personalizationPackage: 'SOUNDWAVE',
+      qcSummary: {
+        qcResultId: 'q1',
+        round: 1,
+        qcType: 'FINAL',
+        result: 'PASS',
+        inspectedAt: 't',
+      },
+    };
+    reads.listHistory.mockResolvedValue({
+      items: [item, { ...item, workOrderId: randomUUID() }],
+      page: 1,
+      limit: 20,
+      total: 2,
+    });
+    orders.getProductionContext.mockResolvedValue({
+      orderNumber: 'ORD-1',
+      items: [
+        {
+          ringItemId,
+          ringItemVersionId: version,
+          templateName: 'Memora Bar Ring',
+          materialName: 'Yellow Gold 18K',
+          templateImageUrl:
+            'https://cdn.memora.style/templates/t/gallery/a.png',
+        },
+      ],
+    });
+    const result = await useCases.history({ page: 1, limit: 20 }, JEWELER);
+    expect(orders.getProductionContext).toHaveBeenCalledTimes(1);
+    expect(result.items[0]).toMatchObject({
+      orderNo: 'ORD-1',
+      templateName: 'Memora Bar Ring',
+      materialName: 'Yellow Gold 18K',
+      // J-BE-03: catalog reference picture of the template.
+      thumbnailUrl: 'https://cdn.memora.style/templates/t/gallery/a.png',
+      thumbnailKind: 'CATALOG_REFERENCE',
+      personalizationPackage: 'SOUNDWAVE',
+      qcSummary: { round: 1, result: 'PASS' },
+    });
+    expect(result.items[0]).not.toHaveProperty('ringItemVersionId');
+  });
+
+  it('J-BE-08: presigns the photos of visible QC rounds and never returns the keys', async () => {
+    const { useCases, reads, orders, storage } = setup();
+    orders.getProductionContext.mockRejectedValue(new Error('down'));
+    const stored = {
+      evidenceId: 'e1',
+      key: 'production/qc-evidence/a/r/e1.jpg/abc',
+      contentType: 'image/jpeg',
+      sizeBytes: 1200,
+      checksum: 'abc',
+    };
+    reads.getHistory.mockResolvedValue({
+      workOrder: { workOrderId: WORK_ORDER, orderId: 'o', ringItemId: 'r' },
+      assignments: [],
+      steps: [],
+      qcRounds: [
+        {
+          qcResultId: 'q1',
+          round: 1,
+          qcType: 'FINAL',
+          result: 'FAIL',
+          inspectedAt: 't',
+          storedEvidence: [stored],
+        },
+        {
+          qcResultId: 'q2',
+          round: 2,
+          qcType: 'FINAL',
+          result: 'PASS',
+          inspectedAt: 't',
+        },
+      ],
+      lineage: [],
+    });
+    const detail = await useCases.historyDetail(WORK_ORDER, JEWELER);
+    expect(detail.qcRounds[0].evidence).toEqual([
+      {
+        evidenceId: 'e1',
+        contentType: 'image/jpeg',
+        sizeBytes: 1200,
+        url: `https://storage.example/${stored.key}?sig=1`,
+        expiresAt: '2026-12-11T10:05:00.000Z',
+      },
+    ]);
+    expect(detail.qcRounds[1]).not.toHaveProperty('evidence');
+    expect(JSON.stringify(detail)).not.toContain('storedEvidence');
+    expect(storage.presignGet).toHaveBeenCalledWith(stored.key, {
+      contentType: 'image/jpeg',
+      expiresInSeconds: 300,
+    });
+  });
+
+  it('J-BE-08: drops the photos, not the read, when storage fails', async () => {
+    const { useCases, reads, orders, storage } = setup();
+    orders.getProductionContext.mockRejectedValue(new Error('down'));
+    storage.presignGet.mockRejectedValue(new Error('storage down'));
+    reads.getHistory.mockResolvedValue({
+      workOrder: { workOrderId: WORK_ORDER, orderId: 'o', ringItemId: 'r' },
+      assignments: [],
+      steps: [],
+      qcRounds: [
+        {
+          qcResultId: 'q1',
+          round: 1,
+          qcType: 'FINAL',
+          result: 'FAIL',
+          inspectedAt: 't',
+          storedEvidence: [
+            {
+              evidenceId: 'e1',
+              key: 'k',
+              contentType: 'image/png',
+              sizeBytes: 1,
+              checksum: 'c',
+            },
+          ],
+        },
+      ],
+      lineage: [],
+    });
+    const detail = await useCases.historyDetail(WORK_ORDER, JEWELER);
+    expect(detail.qcRounds[0]).not.toHaveProperty('evidence');
+    expect(detail.qcRounds[0]).toMatchObject({ round: 1, result: 'FAIL' });
+  });
+
+  it('J-BE-06: keeps the items when Commerce does not answer', async () => {
+    const { useCases, reads, orders } = setup();
+    reads.listHistory.mockResolvedValue({
+      items: [
+        {
+          workOrderId: 'w',
+          orderId: 'o',
+          ringItemId: 'r',
+          ringItemVersionId: 'v',
+        },
+      ],
+      page: 1,
+      limit: 20,
+      total: 1,
+    });
+    orders.getProductionContext.mockRejectedValue(new Error('down'));
+    const result = await useCases.history({ page: 1, limit: 20 }, JEWELER);
+    expect(result.items).toEqual([
+      { workOrderId: 'w', orderId: 'o', ringItemId: 'r' },
+    ]);
   });
 });

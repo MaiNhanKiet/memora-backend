@@ -28,6 +28,7 @@ import {
   type ReportDeliveryFailedRequest,
   type PrepareRedeliveryRequest,
   type DeliveryTripRevisionRequest,
+  type ReassignDeliveryTripShipperRequest,
   type SetDraftDeliveryTripRequest,
   type SetDeliveryTripManifestRequest,
 } from '@app/contracts';
@@ -145,6 +146,12 @@ export class DeliveryGrpcClient
   closeTrip(request: DeliveryTripRevisionRequest) {
     return this.unary((metadata) =>
       this.trips.closeDeliveryTrip(request, metadata),
+    );
+  }
+
+  reassignTripShipper(request: ReassignDeliveryTripShipperRequest) {
+    return this.unary((metadata) =>
+      this.trips.reassignDeliveryTripShipper(request, metadata),
     );
   }
 

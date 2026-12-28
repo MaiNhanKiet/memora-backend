@@ -25,6 +25,7 @@ import type {
   ProductionMaterialAllocation,
   VerifiedActor,
 } from '@app/contracts';
+import { qcEvidenceViews } from './qc-evidence-views';
 import {
   ENGRAVING_ASSET_PORT,
   type EngravingAssetPort,
@@ -56,6 +57,7 @@ import {
   type ProductionPreparation,
   type RemakePreparation,
   type JewelerAuthorization,
+  type ClaimQcSizes,
 } from './work-order.repository';
 
 import {
@@ -575,14 +577,19 @@ export class WorkOrderPlanningUseCases {
   ): Promise<ProductionWorkOrder> {
     if (!isUUID(workOrderId))
       throw new BadRequestException('Invalid Work Order id');
-    const { claimType, ...work } = await this.workOrders.get(
-      workOrderId,
-      jewelerId,
-    );
+    const { claimType, claimQcSizes, qcEvidence, ...work } =
+      await this.workOrders.get(workOrderId, jewelerId);
+    const [roundEvidence, sourceEvidence] = await Promise.all([
+      qcEvidenceViews(this.storage, qcEvidence?.round),
+      qcEvidenceViews(this.storage, qcEvidence?.source),
+    ]);
     const contexts = await this.productionContexts([work.orderId]);
     const claimContext =
       work.claimId && claimType
-        ? await this.claimContext(work.claimId, claimType, jewelerId)
+        ? await this.claimContext(work.claimId, claimType, jewelerId, {
+            packageSize: work.targetSize,
+            qcSizes: claimQcSizes,
+          })
         : undefined;
     const detail = await withEngravingUrl(
       {
@@ -590,6 +597,18 @@ export class WorkOrderPlanningUseCases {
         ...orderLabels(contexts)(work),
         orderStatus: contexts.get(work.orderId)?.status ?? ORDER_STATUS_UNKNOWN,
         ...(claimContext && { claimContext }),
+        // J-BE-08: QC photos of the round and of the corrective source, 300 s URLs.
+        ...(work.qcRound &&
+          roundEvidence && {
+            qcRound: { ...work.qcRound, evidence: roundEvidence },
+          }),
+        ...(work.correctiveContext &&
+          sourceEvidence && {
+            correctiveContext: {
+              ...work.correctiveContext,
+              evidence: sourceEvidence,
+            },
+          }),
       },
       this.engraving,
     );
@@ -613,6 +632,7 @@ export class WorkOrderPlanningUseCases {
     claimId: string,
     claimType: string,
     jewelerId: string,
+    sizes: { packageSize?: number; qcSizes?: ClaimQcSizes } = {},
   ): Promise<ProductionClaimContext | undefined> {
     let claim: Awaited<ReturnType<ClaimResolutionRepository['getContext']>>;
     try {
@@ -630,28 +650,41 @@ export class WorkOrderPlanningUseCases {
         .getClaimFinanceStatus(claimId)
         .catch((): ClaimFinanceRead => 'UNAVAILABLE');
     }
-    return claimWorkContext({ claim, claimType, jewelerId, finance });
+    return claimWorkContext({
+      claim,
+      claimType,
+      jewelerId,
+      finance,
+      ...sizes,
+    });
   }
 
-  /** Commerce production contexts by order; an order Commerce does not answer is left out. */
-  private async productionContexts(
+  private productionContexts(
     orderIds: string[],
   ): Promise<Map<string, GetOrderProductionContextResponse>> {
-    return new Map(
-      (
-        await Promise.allSettled(
-          [...new Set(orderIds)].map(async (orderId) => ({
-            orderId,
-            context: await this.orders.getProductionContext(orderId),
-          })),
-        )
-      ).flatMap((result) =>
-        result.status === 'fulfilled'
-          ? [[result.value.orderId, result.value.context] as const]
-          : [],
-      ),
-    );
+    return productionContextsOf(this.orders, orderIds);
   }
+}
+
+/** Commerce production contexts by order; an order Commerce does not answer is left out. */
+export async function productionContextsOf(
+  orders: Pick<OrderMilestones, 'getProductionContext'>,
+  orderIds: readonly string[],
+): Promise<Map<string, GetOrderProductionContextResponse>> {
+  return new Map(
+    (
+      await Promise.allSettled(
+        [...new Set(orderIds)].map(async (orderId) => ({
+          orderId,
+          context: await orders.getProductionContext(orderId),
+        })),
+      )
+    ).flatMap((result) =>
+      result.status === 'fulfilled'
+        ? [[result.value.orderId, result.value.context] as const]
+        : [],
+    ),
+  );
 }
 
 /**
@@ -660,7 +693,9 @@ export class WorkOrderPlanningUseCases {
  * Commerce failure, or a ring whose version differs from the Work Order package, only
  * drops these optional fields.
  */
-function orderLabels(contexts: Map<string, GetOrderProductionContextResponse>) {
+export function orderLabels(
+  contexts: Map<string, GetOrderProductionContextResponse>,
+) {
   return (work: {
     orderId: string;
     ringItemId: string;
@@ -676,6 +711,11 @@ function orderLabels(contexts: Map<string, GetOrderProductionContextResponse>) {
       ...(context?.orderNumber && { orderNo: context.orderNumber }),
       ...(ring?.templateName && { templateName: ring.templateName }),
       ...(ring?.materialName && { materialName: ring.materialName }),
+      // J-BE-03: a catalog reference picture of the template, never the final design.
+      ...(ring?.templateImageUrl && {
+        thumbnailUrl: ring.templateImageUrl,
+        thumbnailKind: 'CATALOG_REFERENCE' as const,
+      }),
     };
   };
 }

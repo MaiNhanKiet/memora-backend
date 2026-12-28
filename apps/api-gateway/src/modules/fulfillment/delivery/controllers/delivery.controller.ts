@@ -300,15 +300,37 @@ export class DeliveryController {
       status: query.status,
     });
     return {
-      deliveries: dashboard.deliveries ?? [],
+      deliveries: (dashboard.deliveries ?? []).map((delivery) => ({
+        ...delivery,
+        summary: {
+          ...delivery.summary,
+          orderNo: delivery.summary.orderNo ?? null,
+        },
+      })),
       trips: (dashboard.trips ?? []).map((trip) => ({
         ...trip,
+        stops: (trip.stops ?? []).map((stop) => ({
+          ...stop,
+          location: stop.location ?? null,
+          pickupEligibility: stop.pickupEligibility ?? null,
+          orderNo: stop.orderNo ?? null,
+        })),
+        routeGeometry: trip.routeGeometry
+          ? {
+              ...trip.routeGeometry,
+              complete: trip.routeGeometry.complete === true,
+              missingStopCount: trip.routeGeometry.missingStopCount ?? 0,
+            }
+          : null,
+        startTripEligibility: trip.startTripEligibility ?? null,
+        plannedDepartureAt: trip.plannedDepartureAt ?? null,
         publishedAt: trip.publishedAt ?? null,
         startedAt: trip.startedAt ?? null,
         closedAt: trip.closedAt ?? null,
         overdue: trip.overdue === true,
       })),
       asOf: dashboard.asOf,
+      store: dashboard.store ?? null,
     };
   }
 
@@ -350,6 +372,10 @@ export class DeliveryController {
           failureReason: stop.failureReason ?? null,
           returnReceipt: stop.returnReceipt ?? null,
           area: stop.area ?? {},
+          orderNo: stop.orderNo ?? null,
+          handedOverAt: stop.handedOverAt ?? null,
+          handoverRecordId: stop.handoverRecordId ?? null,
+          failedAt: stop.failedAt ?? null,
         })),
       })),
       pagination: { page, limit, total: result.total ?? 0 },
@@ -378,8 +404,15 @@ export class DeliveryController {
         address: detail.delivery.address ?? null,
         area: detail.delivery.area ?? {},
         piiHidden: detail.delivery.piiHidden === true,
+        location: detail.delivery.location ?? null,
+        pickupEligibility: detail.delivery.pickupEligibility ?? null,
+        orderNo: detail.delivery.orderNo ?? null,
+        verifyEligibility: detail.delivery.verifyEligibility ?? null,
+        completeEligibility: detail.delivery.completeEligibility ?? null,
       },
-      custody: detail.custody ?? null,
+      custody: detail.custody
+        ? { ...detail.custody, events: detail.custody.events ?? [] }
+        : null,
       handoverSession: session
         ? {
             ...session,
@@ -390,6 +423,7 @@ export class DeliveryController {
       handover: detail.handover ?? null,
       failure: detail.failure ?? null,
       appliedRequests: detail.appliedRequests ?? [],
+      timeline: detail.timeline ?? [],
       previousAttempt: detail.previousAttempt ?? null,
       nextDeliveryId: detail.nextDeliveryId ?? null,
       appointment: detail.appointment ?? null,
@@ -399,6 +433,7 @@ export class DeliveryController {
       fulfillmentModeChange: detail.fulfillmentModeChange ?? null,
       fulfillmentModeChangeStatus:
         detail.fulfillmentModeChangeStatus ?? 'UNKNOWN',
+      store: detail.store ?? null,
     };
   }
 }

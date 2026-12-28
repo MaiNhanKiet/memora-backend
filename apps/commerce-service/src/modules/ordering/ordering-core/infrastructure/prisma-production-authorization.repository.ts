@@ -2,8 +2,14 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
+import {
+  DEFAULT_CATALOG_CDN_BASE_URL,
+  resolveGlbUrl,
+} from '../../../catalog/catalog-core/application/catalog.mapper';
 import type { WorkOrderStartProof, ProductionOrderRing } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
@@ -24,7 +30,12 @@ import {
 } from '../../../shared/sellable-stock/domain/sellable-stock';
 import { findSellableStock } from '../../../shared/sellable-stock/infrastructure/find-sellable-stock';
 import { resolveOrderNextPayment } from '../application/ordering-state';
+import { acceptFinalQuoteByPaymentInTransaction } from './prisma-ordering-quotes.delegate';
 import { readP1PaymentTiming } from '../domain/p1-payment-time';
+import { setCertifiedGemstoneAssignments } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
+
+/** order-flow-gaps 1: a renewed certified stone reservation lasts as long as a new one (7 days). */
+const RESERVATION_RENEWAL_MS = 7 * 24 * 60 * 60 * 1000;
 import {
   ORDER_WITH_RELATIONS_INCLUDE,
   toOrderDetailRecord,
@@ -46,7 +57,7 @@ const RING_INCLUDE = {
       include: {
         template_variants: {
           include: {
-            ring_templates: { select: { name: true } },
+            ring_templates: { select: { name: true, gallery_images: true } },
             materials: { select: { name: true } },
           },
         },
@@ -58,7 +69,45 @@ const RING_INCLUDE = {
 
 @Injectable()
 export class PrismaProductionAuthorizationRepository implements ProductionAuthorizationRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly config?: ConfigService,
+  ) {}
+
+  /**
+   * J-BE-03: the primary catalog image of the template (else the first by sort order), as a
+   * public CDN URL. A reference picture of the template, never the customer's final design.
+   */
+  private templateImage(gallery: Prisma.JsonValue): {
+    templateImageUrl?: string;
+  } {
+    const images = Array.isArray(gallery)
+      ? gallery.flatMap((image) =>
+          image &&
+          typeof image === 'object' &&
+          !Array.isArray(image) &&
+          typeof image.asset_key === 'string' &&
+          image.asset_key
+            ? [
+                {
+                  key: image.asset_key,
+                  primary: image.is_primary === true,
+                  order:
+                    typeof image.sort_order === 'number' ? image.sort_order : 0,
+                },
+              ]
+            : [],
+        )
+      : [];
+    const chosen =
+      images.find((image) => image.primary) ??
+      [...images].sort((a, b) => a.order - b.order)[0];
+    if (!chosen) return {};
+    const base =
+      this.config?.get<string>('commerce.catalogCdnBaseUrl') ??
+      DEFAULT_CATALOG_CDN_BASE_URL;
+    return { templateImageUrl: resolveGlbUrl(chosen.key, base) };
+  }
 
   getContext(orderId: string) {
     return this.prisma.$transaction((tx) => this.readContext(tx, orderId), {
@@ -82,6 +131,8 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrder(tx, orderId);
       if (!(await this.isPaidMilestone(tx, orderId, claimId))) return undefined;
+      // final-quote-pay-to-confirm: the paid P2 is the customer's Final Confirmation.
+      await acceptFinalQuoteByPaymentInTransaction(tx, orderId);
       const candidate = await this.readContext(tx, orderId);
       await this.requireReservation(tx, candidate);
       return { ...candidate, paymentActionClaimId: claimId };
@@ -329,6 +380,7 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
         }),
         templateName: variant.ring_templates.name,
         materialName: variant.materials.name,
+        ...this.templateImage(variant.ring_templates.gallery_images),
         maxResizeUp: variant.max_up_delta?.toNumber(),
         maxResizeDown: variant.max_down_delta?.toNumber(),
         standardSize: Number(variant.standard_size),
@@ -388,7 +440,13 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
     const gems = candidate.items.flatMap((item) =>
       (item.gemstones ?? []).flatMap((gem) =>
         gem.certifiedGemstoneId
-          ? [{ gemId: gem.certifiedGemstoneId, ringItemId: item.ringItemId }]
+          ? [
+              {
+                gemId: gem.certifiedGemstoneId,
+                ringItemId: item.ringItemId,
+                optionId: gem.gemstoneOptionId,
+              },
+            ]
           : [],
       ),
     );
@@ -396,15 +454,45 @@ export class PrismaProductionAuthorizationRepository implements ProductionAuthor
       throw new ConflictException('Certified stone assigned more than once');
     const ids: string[] = [];
     for (const gem of gems.sort((a, b) => a.gemId.localeCompare(b.gemId))) {
-      const [row] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT a.id FROM inventory.certified_gemstones g
+      const [row] = await tx.$queryRaw<{ id: string; fresh: boolean }[]>`
+        SELECT a.id, (a.expires_at > clock_timestamp()) AS fresh
+        FROM inventory.certified_gemstones g
         JOIN inventory.allocations a ON a.certified_gemstone_id = g.id
         WHERE g.id = ${gem.gemId}::uuid AND a.ring_item_id = ${gem.ringItemId}::uuid
-          AND g.status = 'RESERVED' AND a.status = 'RESERVED' AND a.expires_at > clock_timestamp()
+          AND g.status = 'RESERVED' AND a.status = 'RESERVED'
         FOR NO KEY UPDATE OF g, a
       `;
-      if (!row) throw new CertifiedStoneReservationRequired();
-      ids.push(row.id);
+      if (row) {
+        // order-flow-gaps 1: a RESERVED stone is never released by time, so a reservation past
+        // its 7 days still belongs to this ring and nobody else can hold it. Renew it instead of
+        // leaving the paid order stuck.
+        if (!row.fresh)
+          await tx.allocations.update({
+            where: { id: row.id },
+            data: {
+              expires_at: new Date(Date.now() + RESERVATION_RENEWAL_MS),
+              updated_at: new Date(),
+            },
+          });
+        ids.push(row.id);
+        continue;
+      }
+      // The stone was released by staff and is free again: reserve the confirmed stone back for
+      // this ring. Held or allocated elsewhere, damaged or sold: the order still needs the store.
+      const reserved = await setCertifiedGemstoneAssignments(
+        tx,
+        [
+          {
+            certifiedGemstoneId: gem.gemId,
+            ringItemId: gem.ringItemId,
+            gemstoneOptionId: gem.optionId,
+          },
+        ],
+        'RESERVED',
+      );
+      const allocation = reserved?.[0];
+      if (!allocation) throw new CertifiedStoneReservationRequired();
+      ids.push(allocation.id);
     }
     return ids;
   }

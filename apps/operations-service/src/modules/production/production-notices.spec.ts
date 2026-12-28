@@ -16,7 +16,6 @@ import type {
 } from '../fulfillment/appointments/application/pickup-notification.repository';
 import { queueProductionNotice } from '../fulfillment/shared/production-notices/production-notice-events';
 import type { OrderMilestones } from '../shared/order-milestones/order-milestones.port';
-import type { SystemConfigurationReader } from '../shared/system-configurations/system-configuration.reader';
 import type { FinalQcUseCases } from './final-qc/application/final-qc.use-cases';
 import { WorkOrderExecutionUseCases } from './work-orders/application/work-order-execution.use-cases';
 import type {
@@ -74,9 +73,8 @@ describe('ProcessPickupNotificationUseCase production notices', () => {
       enqueue: jest.fn((request: EnqueueNotificationRequest) => {
         sent.push(request);
         return Promise.resolve({
-          notificationId: randomUUID(),
-          status: 'SKIPPED',
-          created: true,
+          notificationIds: [randomUUID()],
+          createdCount: 1,
         });
       }),
     };
@@ -86,7 +84,6 @@ describe('ProcessPickupNotificationUseCase production notices', () => {
         orderId: ORDER_ID,
         orderNumber: 'MEM-001',
         ownerIdentityId: OWNER_ID,
-        recipientEmail: 'alice@example.com',
         status: 'IN_PRODUCTION',
         fulfillmentMode: 'PICKUP',
         ...order,
@@ -100,7 +97,6 @@ describe('ProcessPickupNotificationUseCase production notices', () => {
       {} as PickupCalendar,
       {} as DeliveryFeasibility,
       {} as FinalQcUseCases,
-      {} as SystemConfigurationReader,
     );
     return { useCase, sent, delivery, repository, orders };
   }
@@ -125,16 +121,42 @@ describe('ProcessPickupNotificationUseCase production notices', () => {
     );
     expect(t.sent).toEqual([
       {
-        dedupeKey: `WORK_ORDER_ASSIGNED:${assignmentId}`,
+        eventKey: `WORK_ORDER_ASSIGNED:${assignmentId}`,
         notificationType: 'WORK_ORDER_ASSIGNED',
-        recipientUserId: JEWELER_ID,
-        referenceType: 'WORK_ORDER',
-        referenceId: WORK_ORDER_ID,
-        variables: { workOrderNo: 'WO-1' },
+        userId: JEWELER_ID,
+        variables: {
+          workOrderNo: 'WO-1',
+          actionPath: `/work-orders/${WORK_ORDER_ID}`,
+        },
       },
     ]);
-    expect(t.sent[0]).not.toHaveProperty('recipientEmail');
     expect(t.orders.getContext).not.toHaveBeenCalled();
+    expect(t.repository.finish).toHaveBeenCalledTimes(1);
+  });
+
+  it('J-BE-07: sends PRODUCTION_INCIDENT_RESOLVED to the jeweler holding the Work Order', async () => {
+    const t = setup();
+    const exceptionId = randomUUID();
+    await t.useCase.process(
+      event({
+        eventType: 'PRODUCTION_INCIDENT_RESOLVED',
+        dedupeKey: `PRODUCTION_INCIDENT_RESOLVED:${exceptionId}`,
+        jewelerUserId: JEWELER_ID,
+        workOrderId: WORK_ORDER_ID,
+        workOrderNo: 'WO-1',
+      }),
+    );
+    expect(t.sent).toEqual([
+      {
+        eventKey: `PRODUCTION_INCIDENT_RESOLVED:${exceptionId}`,
+        notificationType: 'PRODUCTION_INCIDENT_RESOLVED',
+        userId: JEWELER_ID,
+        variables: {
+          workOrderNo: 'WO-1',
+          actionPath: `/work-orders/${WORK_ORDER_ID}`,
+        },
+      },
+    ]);
     expect(t.repository.finish).toHaveBeenCalledTimes(1);
   });
 
@@ -152,7 +174,7 @@ describe('ProcessPickupNotificationUseCase production notices', () => {
     expect(t.repository.finish).toHaveBeenCalledTimes(1);
   });
 
-  it('sends ORDER_IN_PRODUCTION to the order owner customer identity, not for a cancelled order', async () => {
+  it('sends ORDER_IN_PRODUCTION to the order owner, not for a cancelled order', async () => {
     const t = setup();
     await t.useCase.process(
       event({
@@ -162,11 +184,9 @@ describe('ProcessPickupNotificationUseCase production notices', () => {
     );
     expect(t.sent).toEqual([
       {
-        dedupeKey: `ORDER_IN_PRODUCTION:${ORDER_ID}`,
+        eventKey: `ORDER_IN_PRODUCTION:${ORDER_ID}`,
         notificationType: 'ORDER_IN_PRODUCTION',
-        recipientCustomerIdentityId: OWNER_ID,
-        referenceType: 'ORDER',
-        referenceId: ORDER_ID,
+        userId: OWNER_ID,
         variables: { orderCode: 'MEM-001', actionPath: `/orders/${ORDER_ID}` },
       },
     ]);
@@ -180,6 +200,79 @@ describe('ProcessPickupNotificationUseCase production notices', () => {
     );
     expect(cancelled.sent).toHaveLength(0);
     expect(cancelled.repository.finish).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the shipper about a trip, a reassignment, a reschedule and a revoked stop', async () => {
+    const t = setup();
+    const tripId = randomUUID();
+    const deliveryId = randomUUID();
+    const shipperUserId = randomUUID();
+    Object.assign(t.repository, {
+      isTripPublished: jest.fn().mockResolvedValue(true),
+    });
+    for (const eventType of [
+      'SHIPPER_TRIP_PUBLISHED',
+      'SHIPPER_TRIP_REASSIGNED',
+      'SHIPPER_DELIVERY_RESCHEDULED',
+      'SHIPPER_ASSIGNMENT_REVOKED',
+    ] as const)
+      await t.useCase.process(
+        event({
+          eventType,
+          tripId,
+          deliveryId,
+          shipperUserId,
+          tripDate: '2026-12-30',
+        }),
+      );
+    expect(
+      t.sent.map(({ notificationType, eventKey }) => [
+        notificationType,
+        eventKey,
+      ]),
+    ).toEqual([
+      [
+        'DELIVERY_TRIP_ASSIGNED',
+        `delivery-trip-announced:${tripId}:${shipperUserId}`,
+      ],
+      [
+        'DELIVERY_TRIP_REASSIGNED',
+        `delivery-trip-reassigned:${tripId}:${shipperUserId}`,
+      ],
+      ['DELIVERY_RESCHEDULED', `delivery-trip-rescheduled:${tripId}`],
+      [
+        'DELIVERY_ASSIGNMENT_REVOKED',
+        `delivery-assignment-revoked:${tripId}:${deliveryId}`,
+      ],
+    ]);
+    for (const request of t.sent) {
+      expect(request.userId).toBe(shipperUserId);
+      expect(request.variables).toEqual({
+        tripDate: '2026-12-30',
+        actionPath: `/shipper/trips/${tripId}`,
+      });
+    }
+  });
+
+  it('sends the unclaimed review to every active Manager', async () => {
+    const t = setup({ status: 'READY_FOR_HANDOVER' });
+    Object.assign(t.repository, {
+      hasHandover: jest.fn().mockResolvedValue(false),
+      openReview: jest.fn().mockResolvedValue(undefined),
+    });
+    await t.useCase.process(event({ eventType: 'PICKUP_REVIEW_30' }));
+    expect(t.sent).toEqual([
+      {
+        eventKey: `PICKUP_REVIEW_30:${ORDER_ID}`,
+        notificationType: 'UNCLAIMED_MANAGER_REVIEW',
+        roleCode: 'MANAGER',
+        variables: {
+          orderCode: 'MEM-001',
+          ringLabel: 'nhẫn trong đơn MEM-001',
+          actionPath: `/admin/orders/${ORDER_ID}`,
+        },
+      },
+    ]);
   });
 
   it('keeps the outbox row for a retry when Experience fails', async () => {

@@ -29,8 +29,24 @@ export class PriceItemResponseDto {
   @ApiProperty({ enum: ['ACTIVE', 'INACTIVE'], example: 'ACTIVE' })
   status!: string;
 
-  @ApiPropertyOptional({ type: PriceVersionResponseDto })
-  activeVersion?: PriceVersionResponseDto;
+  @ApiPropertyOptional({
+    type: PriceVersionResponseDto,
+    description: 'The ACTIVE version, if any.',
+  })
+  activePriceVersion?: PriceVersionResponseDto;
+
+  @ApiProperty({
+    type: [PriceVersionResponseDto],
+    description: 'DRAFT versions waiting for review, newest first.',
+  })
+  pendingPriceVersions!: PriceVersionResponseDto[];
+
+  @ApiPropertyOptional({
+    example: '44444444-4444-4444-8444-444444444444',
+    description:
+      'Newest version in any status (highest versionNo). Empty when the item has no version yet.',
+  })
+  latestPriceVersionId?: string;
 
   @ApiProperty({ example: '2026-11-14T09:00:00.000Z' })
   createdAt!: string;

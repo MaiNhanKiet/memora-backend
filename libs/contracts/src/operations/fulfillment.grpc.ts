@@ -73,6 +73,8 @@ export interface DeliverySummary {
   readonly faultReviewed?: boolean;
   /** ListDeliveries only (B10): failed with a MEMORA-fault reason the Manager has not reviewed yet. */
   readonly requiresMemoraFaultConfirmation?: boolean;
+  /** D-GAP-02, shipper reads only: business order number from Commerce; absent when unavailable. */
+  readonly orderNo?: string;
 }
 
 export interface DeliveryWindowNotice {
@@ -171,6 +173,16 @@ export interface OwnDeliveryStop {
   readonly area?: OwnDeliveryArea;
   /** D-PRIV: recipient name, phone and detailed address are hidden. */
   readonly piiHidden?: boolean;
+  /** SHIP-MAP: the pinned delivery point; absent when piiHidden. */
+  readonly location?: GeoPoint;
+  /** D-GAP-01: only while the trip is PUBLISHED. */
+  readonly pickupEligibility?: ShipperEligibility;
+  /** D-GAP-02: business order number; absent when Commerce cannot answer. */
+  readonly orderNo?: string;
+  /** DEL-BE-01, detail only: may the shipper scan the recipient QR now. */
+  readonly verifyEligibility?: ShipperEligibility;
+  /** DEL-BE-01, detail only: may the shipper complete the handover now. */
+  readonly completeEligibility?: ShipperEligibility;
 }
 
 export interface OwnDeliveryCustody {
@@ -181,6 +193,91 @@ export interface OwnDeliveryCustody {
   readonly condition: string;
   readonly exceptionId?: string;
   readonly recoveryId?: string;
+  /** D-GAP-04: when the Store released the package on this trip (STORE_RELEASE). */
+  readonly releasedAt?: string;
+  /** D-GAP-04: package and seal codes from the trip manifest. */
+  readonly expected?: OwnDeliveryPackageCodes;
+  /** D-GAP-04: what the shipper scanned on receipt (STAFF_RECEIVE). */
+  readonly received?: OwnDeliveryCustodyReceipt;
+  /** D-GAP-04: the shipper's latest dispatch exception on this trip. */
+  readonly reported?: OwnDeliveryCustodyReport;
+  /** D-GAP-04: custody events of this delivery on its current trip, oldest first. */
+  readonly events?: readonly OwnDeliveryCustodyEvent[];
+}
+
+export interface OwnDeliveryPackageCodes {
+  readonly packageCode: string;
+  readonly sealCode: string;
+}
+
+export interface OwnDeliveryCustodyReceipt {
+  readonly packageCode: string;
+  readonly sealCode: string;
+  readonly condition: string;
+  readonly at: string;
+}
+
+export const DISPATCH_EXCEPTION_STATUSES = ['OPEN', 'RESOLVED'] as const;
+export type DispatchExceptionStatus =
+  (typeof DISPATCH_EXCEPTION_STATUSES)[number];
+
+export interface OwnDeliveryCustodyReport {
+  readonly exceptionId: string;
+  readonly issueCode?: string;
+  /** Absent for MISSING_PACKAGE: no physical package was observed. */
+  readonly packageCode?: string;
+  readonly sealCode?: string;
+  readonly condition: string;
+  readonly at: string;
+  readonly status: DispatchExceptionStatus;
+  readonly resolvedAt?: string;
+}
+
+export const OWN_DELIVERY_CUSTODY_EVENT_TYPES = [
+  'STORE_RELEASE',
+  'STAFF_RECEIVE',
+  'DISPATCH_EXCEPTION',
+  'STORE_RETURN_RECEIVE',
+] as const;
+export type OwnDeliveryCustodyEventType =
+  (typeof OWN_DELIVERY_CUSTODY_EVENT_TYPES)[number];
+
+export interface OwnDeliveryCustodyEvent {
+  readonly type: OwnDeliveryCustodyEventType;
+  readonly at: string;
+  readonly issueCode?: string;
+  readonly condition?: string;
+  /** DISPATCH_EXCEPTION only. */
+  readonly status?: DispatchExceptionStatus;
+  readonly resolvedAt?: string;
+}
+
+export const OWN_DELIVERY_TIMELINE_TYPES = [
+  'STORE_RELEASE',
+  'STAFF_RECEIVE',
+  'DISPATCH_EXCEPTION',
+  'TRIP_STARTED',
+  'QR_VERIFIED',
+  'HANDED_OVER',
+  'DELIVERY_FAILED',
+  'OPERATIONAL_RETURN',
+  'STORE_RETURN_RECEIVE',
+  'TRIP_CLOSED',
+] as const;
+export type OwnDeliveryTimelineType =
+  (typeof OWN_DELIVERY_TIMELINE_TYPES)[number];
+
+export const OWN_DELIVERY_TIMELINE_ACTORS = [
+  'STORE',
+  'SHIPPER',
+  'MANAGER',
+] as const;
+
+export interface OwnDeliveryTimelineEvent {
+  readonly type: OwnDeliveryTimelineType;
+  readonly at: string;
+  /** Role only, never a person. Absent when the record does not say. */
+  readonly actorRole?: (typeof OWN_DELIVERY_TIMELINE_ACTORS)[number];
 }
 
 export interface OwnDeliveryHandoverSession {
@@ -248,6 +345,8 @@ export interface OwnDeliveryRing {
   readonly itemNo: number;
   readonly materialName?: string;
   readonly size?: number;
+  /** D-GAP-06: ring template name; absent when Commerce cannot answer. */
+  readonly templateName?: string;
 }
 
 /** D-B1: KNOWN when Commerce answered, UNKNOWN when it could not be read. */
@@ -269,6 +368,8 @@ export interface OwnDeliveryDetail {
   readonly handover?: OwnDeliveryHandover;
   readonly failure?: OwnDeliveryFailure;
   readonly appliedRequests: readonly AppliedDeliveryRequest[];
+  /** DEL-BE-03: business milestones of this attempt on its current trip, oldest first. */
+  readonly timeline?: readonly OwnDeliveryTimelineEvent[];
   readonly previousAttempt?: OwnDeliveryPreviousAttempt;
   readonly nextDeliveryId?: string;
   readonly appointment?: OwnDeliveryAppointment;
@@ -278,6 +379,8 @@ export interface OwnDeliveryDetail {
   readonly rings?: readonly OwnDeliveryRing[];
   readonly fulfillmentModeChange?: OwnDeliveryFulfillmentModeChange;
   readonly fulfillmentModeChangeStatus?: FulfillmentModeChangeStatus;
+  /** SHIP-MAP: absent when the Store is not configured. */
+  readonly store?: ShipperStore;
 }
 
 export interface DeliveryServiceHandler {
@@ -684,6 +787,33 @@ export interface ListPickupFollowUpsRequest {
 export interface ListPickupFollowUpsResponse {
   items: PickupFollowUp[];
 }
+export const PICKUP_DAY_MAX_LIMIT = 50;
+export interface ListPickupAppointmentsOnDateRequest {
+  date: string;
+  page?: number;
+  limit?: number;
+}
+export interface PickupDayItem {
+  appointmentId: string;
+  orderId: string;
+  orderNo: string;
+  date: string;
+  appointmentStatus: string;
+  ringCount: number;
+  readyForPickup: boolean;
+  fullyPaid: boolean;
+  invoiceIssued: boolean;
+  handoverStatus: string;
+  pickupBlocked: boolean;
+  orderStatus: string;
+  orderKnown: boolean;
+}
+export interface ListPickupAppointmentsOnDateResponse {
+  items: PickupDayItem[];
+  page: number;
+  limit: number;
+  total: number;
+}
 export const UNCLAIMED_CASE_DECISIONS = [
   'EXTEND',
   'FOLLOW_UP',
@@ -813,6 +943,9 @@ export interface PickupHandoverServiceHandler {
   listPickupFollowUps(
     request: ListPickupFollowUpsRequest,
   ): Promise<ListPickupFollowUpsResponse>;
+  listPickupAppointmentsOnDate(
+    request: ListPickupAppointmentsOnDateRequest,
+  ): Promise<ListPickupAppointmentsOnDateResponse>;
   setOwnPickupAppointment(
     request: SetPickupAppointmentRequest,
   ): Promise<PickupAppointment>;
@@ -905,6 +1038,10 @@ export interface PickupHandoverServiceClient {
     request: ListPickupFollowUpsRequest,
     metadata?: Metadata,
   ): Observable<ListPickupFollowUpsResponse>;
+  listPickupAppointmentsOnDate(
+    request: ListPickupAppointmentsOnDateRequest,
+    metadata?: Metadata,
+  ): Observable<ListPickupAppointmentsOnDateResponse>;
   setOwnPickupAppointment(
     request: SetPickupAppointmentRequest,
     metadata?: Metadata,
@@ -1014,7 +1151,27 @@ export interface CancellationProductionSnapshot {
   /** C2: the order has no Production Lock (lockId and finalConfirmationId are empty). */
   preLock?: boolean;
 }
+/** order-list-actions: an Operations milestone of one order (staff history). */
+export interface OrderOperationsEvent {
+  at: string;
+  /** PRODUCTION_LOCKED | QC_PASSED | QC_FAILED | OUT_FOR_DELIVERY | DELIVERY_FAILED | DELIVERED | HANDED_OVER */
+  type: string;
+  actorRole?: string;
+  detail?: string;
+}
+
+export interface ListOrderOperationsEventsRequest {
+  orderId: string;
+}
+
+export interface ListOrderOperationsEventsResponse {
+  events: OrderOperationsEvent[];
+}
+
 export interface FulfillmentServiceHandler {
+  listOrderOperationsEvents(
+    request: ListOrderOperationsEventsRequest,
+  ): Promise<ListOrderOperationsEventsResponse>;
   getCancellationProductionSnapshot(
     request: GetCancellationProductionSnapshotRequest,
   ): Promise<CancellationProductionSnapshot>;
@@ -1027,6 +1184,10 @@ export interface FulfillmentServiceHandler {
 }
 
 export interface FulfillmentServiceClient {
+  listOrderOperationsEvents(
+    request: ListOrderOperationsEventsRequest,
+    metadata?: Metadata,
+  ): Observable<ListOrderOperationsEventsResponse>;
   getCancellationProductionSnapshot(
     request: GetCancellationProductionSnapshotRequest,
     metadata?: Metadata,
@@ -1046,6 +1207,10 @@ export interface ListDeliveryTripsRequest {
   actor: VerifiedActor;
   from: string;
   to: string;
+  /** Manager list only (at most 7 days): stop locations, road routes and the Store. */
+  includeMap?: boolean;
+  /** With includeMap, Manager only: also CLOSED trips dated within the last 30 days. */
+  includeClosedMap?: boolean;
 }
 
 export interface SetDraftDeliveryTripRequest {
@@ -1083,6 +1248,12 @@ export interface DeliveryTripStopSummary {
   hasHandoverRecord?: boolean;
   /** GetOwnDeliveryDashboard only: the Store received the package back on this trip. */
   returnReceipt?: OwnDeliveryReturnReceipt;
+  /** SHIP-MAP, dashboard only: the pinned delivery point; absent once the trip is CLOSED. */
+  location?: GeoPoint;
+  /** D-GAP-01, dashboard only, PUBLISHED trips: may the shipper receive this package (STAFF_RECEIVE). */
+  pickupEligibility?: ShipperEligibility;
+  /** D-GAP-02: business order number from Commerce; absent when Commerce cannot answer. */
+  orderNo?: string;
 }
 
 /**
@@ -1128,6 +1299,12 @@ export interface DeliveryTripSummary {
   stops?: readonly DeliveryTripStopSummary[];
   preview?: DeliveryTripPreview;
   incidents?: readonly DeliveryTripIncident[];
+  /** SHIP-MAP, dashboard only: open trips; absent when OSRM cannot answer. */
+  routeGeometry?: TripRouteGeometry;
+  /** D-GAP-01, dashboard only, PUBLISHED trips: may the shipper start the trip (START_TRIP). */
+  startTripEligibility?: ShipperEligibility;
+  /** DEL-BE-04, shipper dashboard only: trip date at ROUTE_DEPARTURE_TIME (Vietnam time). */
+  plannedDepartureAt?: string;
   publishedAt?: string;
   startedAt?: string;
   closedAt?: string;
@@ -1150,7 +1327,35 @@ export interface DeliveryTripIncident {
   recoveryId?: string;
   productionExceptionIds?: readonly string[];
   ringItemIds?: readonly string[];
+  /** DEL-BE-02: OPEN | RETURN_DECIDED | RETURNED | CLEARED. */
+  status?: DeliveryIncidentStatus;
+  /** DEL-BE-02: absent when there is nothing the shipper must do or no decision exists. */
+  nextAction?: DeliveryIncidentNextAction;
+  /** DEL-BE-02: when the Manager decided the operational return. */
+  decidedAt?: string;
+  /** DEL-BE-02: when the Store received every affected package, or the exception was cleared. */
+  resolvedAt?: string;
+  /** DEL-BE-02: deliveries of this trip the decision sends back to the Store. */
+  affectedDeliveryIds?: readonly string[];
+  /** DEL-BE-02: affected deliveries the Store has not received back yet. */
+  pendingReturnDeliveryIds?: readonly string[];
 }
+
+export const DELIVERY_INCIDENT_STATUSES = [
+  'OPEN',
+  'RETURN_DECIDED',
+  'RETURNED',
+  'CLEARED',
+] as const;
+export type DeliveryIncidentStatus =
+  (typeof DELIVERY_INCIDENT_STATUSES)[number];
+
+export const DELIVERY_INCIDENT_NEXT_ACTIONS = [
+  'WAIT_FOR_OPERATIONS',
+  'RETURN_TO_STORE',
+] as const;
+export type DeliveryIncidentNextAction =
+  (typeof DELIVERY_INCIDENT_NEXT_ACTIONS)[number];
 
 export const UNPLANNED_DELIVERY_REASONS = [
   'CAPACITY',
@@ -1172,6 +1377,8 @@ export interface DeliveryTripPreview {
 
 export interface ListDeliveryTripsResponse {
   trips?: readonly DeliveryTripSummary[];
+  /** includeMap only; absent when the Store is not configured. */
+  store?: ShipperStore;
 }
 
 export interface GetOwnDeliveryDashboardRequest {
@@ -1208,6 +1415,14 @@ export interface OwnDeliveryHistoryStop {
   returnReceipt?: OwnDeliveryReturnReceipt;
   /** D-PRIV: history never carries recipient name, phone or detailed address. */
   area: OwnDeliveryArea;
+  /** D-GAP-02: business order number (not personal data); absent when Commerce cannot answer. */
+  orderNo?: string;
+  /** DEL-BE-03: when this attempt was handed over; absent for a removed stop. */
+  handedOverAt?: string;
+  /** DEL-BE-03: the handover record (receipt) id; absent for a removed stop. */
+  handoverRecordId?: string;
+  /** DEL-BE-03: when this attempt failed; absent for a removed stop. */
+  failedAt?: string;
 }
 
 export interface OwnDeliveryHistoryTrip {
@@ -1233,6 +1448,72 @@ export interface OwnDeliveryDashboard {
   deliveries?: readonly AssignedDelivery[];
   trips?: readonly DeliveryTripSummary[];
   asOf: string;
+  /** SHIP-MAP: absent when the Store is not configured. */
+  store?: ShipperStore;
+}
+
+/** D-GAP-01: why a shipper action is blocked right now (a hint; the write checks again). */
+export const SHIPPER_ELIGIBILITY_REASONS = [
+  'NOT_RELEASED',
+  'DELIVERY_NOT_READY',
+  'ALREADY_RECEIVED',
+  'NOT_TRIP_DATE',
+  'EMPTY_MANIFEST',
+  'PACKAGES_NOT_RECEIVED',
+  'DISPATCH_EXCEPTION_OPEN',
+  'HANDOVER_RECOVERY_OPEN',
+  // DEL-BE-01: VERIFY_RECIPIENT and COMPLETE_DELIVERY.
+  'TRIP_NOT_IN_PROGRESS',
+  'NOT_OUT_FOR_DELIVERY',
+  'ALREADY_HANDED_OVER',
+  'APPOINTMENT_NOT_VALID',
+  'REDELIVERY_FEE_UNPAID',
+  'QR_SESSION_UNAVAILABLE',
+  'QR_SESSION_EXPIRED',
+  'QR_ALREADY_VERIFIED',
+  'QR_VERIFICATION_REQUIRED',
+  'QR_VERIFICATION_EXPIRED',
+  'ORDER_NOT_READY',
+  'ORDER_STATUS_UNKNOWN',
+] as const;
+export type ShipperEligibilityReason =
+  (typeof SHIPPER_ELIGIBILITY_REASONS)[number];
+
+export const SHIPPER_ELIGIBILITY_STATES = [
+  'ALLOWED',
+  'BLOCKED',
+  'UNKNOWN',
+] as const;
+
+export interface ShipperEligibility {
+  /** UNKNOWN (DEL-BE-01 only): Commerce could not be read; never treat as ALLOWED. */
+  state: (typeof SHIPPER_ELIGIBILITY_STATES)[number];
+  reasons: ShipperEligibilityReason[];
+}
+
+/** SHIP-MAP: the single Store shippers start from and return to. */
+export interface ShipperStore {
+  name: string;
+  address: string;
+  phone?: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface GeoPoint {
+  latitude: number;
+  longitude: number;
+}
+
+/** OSRM road route Store -> stops in sequence -> Store, Google encoded polyline (precision 5). */
+export interface TripRouteGeometry {
+  polyline: string;
+  distanceMeters: number;
+  durationSeconds: number;
+  /** DEL-BE-06: false when some current stop has no pinned point (the route skips it). */
+  complete?: boolean;
+  /** DEL-BE-06: current stops the route does not pass through. */
+  missingStopCount?: number;
 }
 
 export interface GetDeliveryDispatchManifestRequest {
@@ -1278,6 +1559,10 @@ export interface DeliveryTripServiceClient {
     request: DeliveryTripRevisionRequest,
     metadata?: Metadata,
   ): Observable<DeliveryTripSummary>;
+  reassignDeliveryTripShipper(
+    request: ReassignDeliveryTripShipperRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryTripSummary>;
   closeDeliveryTrip(
     request: DeliveryTripRevisionRequest,
     metadata?: Metadata,
@@ -1321,6 +1606,15 @@ export interface DeliveryTripRevisionRequest {
   tripId: string;
   requestId: string;
   expectedRevision: number;
+  reason?: string;
+}
+/** Give a trip to another eligible courier (DRAFT, or PUBLISHED before any package left the Store). */
+export interface ReassignDeliveryTripShipperRequest {
+  actor: VerifiedActor;
+  tripId: string;
+  requestId: string;
+  expectedRevision: number;
+  shipperId: string;
   reason?: string;
 }
 

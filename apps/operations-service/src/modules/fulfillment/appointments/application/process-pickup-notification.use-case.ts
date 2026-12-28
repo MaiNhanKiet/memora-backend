@@ -24,7 +24,6 @@ import {
   DELIVERY_FEASIBILITY,
   type DeliveryFeasibility,
 } from './delivery-feasibility.port';
-import { SystemConfigurationReader } from '../../../shared/system-configurations/system-configuration.reader';
 
 const VIETNAM_DATE_TIME = new Intl.DateTimeFormat('vi-VN', {
   hour: '2-digit',
@@ -51,6 +50,14 @@ export function deliveryWindowNoticePath(orderId: string, noticeId: string) {
   return `/orders/${orderId}/delivery?notice=${noticeId}`;
 }
 
+/** The trip in the shipper app. A front-end path assumption, like the other links. */
+function shipperTripPath(tripId: string) {
+  return '/shipper/trips/' + tripId;
+}
+
+/** Manager notices go to every active user of this role. */
+const MANAGER_ROLE = 'MANAGER';
+
 /** B2: payments completed up to this long before now are counted by the reminder check. */
 const HOLD_REMINDER_PAYMENT_MARGIN_MS = 60_000;
 
@@ -66,8 +73,6 @@ export class ProcessPickupNotificationUseCase {
     private readonly calendar: PickupCalendar,
     @Inject(DELIVERY_FEASIBILITY) private readonly routes: DeliveryFeasibility,
     private readonly finalQc: FinalQcUseCases,
-    // MANAGER_ALERT_EMAIL (central configuration), else OPERATIONS_PICKUP_MANAGER_EMAIL.
-    private readonly settings: SystemConfigurationReader,
   ) {}
 
   get configured() {
@@ -107,10 +112,24 @@ export class ProcessPickupNotificationUseCase {
         tripDate &&
         (await this.repository.isTripPublished(tripId))
       )
-        await this.delivery.announceTrip({
-          tripId,
-          shipperUserId,
-          date: tripDate,
+        await this.delivery.enqueue({
+          eventKey: `delivery-trip-announced:${tripId}:${shipperUserId}`,
+          notificationType: 'DELIVERY_TRIP_ASSIGNED',
+          userId: shipperUserId,
+          variables: { tripDate, actionPath: shipperTripPath(tripId) },
+        });
+      return this.repository.finish(event, now);
+    }
+
+    // 2026-12-11: the published trip was given to another courier (notice to the previous one).
+    if (event.eventType === 'SHIPPER_TRIP_REASSIGNED') {
+      const { tripId, shipperUserId, tripDate } = event;
+      if (tripId && shipperUserId && tripDate)
+        await this.delivery.enqueue({
+          eventKey: `delivery-trip-reassigned:${tripId}:${shipperUserId}`,
+          notificationType: 'DELIVERY_TRIP_REASSIGNED',
+          userId: shipperUserId,
+          variables: { tripDate, actionPath: shipperTripPath(tripId) },
         });
       return this.repository.finish(event, now);
     }
@@ -122,14 +141,15 @@ export class ProcessPickupNotificationUseCase {
       const { tripId, shipperUserId, tripDate, deliveryId } = event;
       const revoked = event.eventType === 'SHIPPER_ASSIGNMENT_REVOKED';
       if (tripId && shipperUserId && tripDate && (!revoked || deliveryId))
-        await this.delivery.announceShipperChange({
-          changeType: revoked
+        await this.delivery.enqueue({
+          eventKey: revoked
+            ? `delivery-assignment-revoked:${tripId}:${deliveryId}`
+            : `delivery-trip-rescheduled:${tripId}`,
+          notificationType: revoked
             ? 'DELIVERY_ASSIGNMENT_REVOKED'
             : 'DELIVERY_RESCHEDULED',
-          tripId,
-          shipperUserId,
-          date: tripDate,
-          ...(revoked && { deliveryId }),
+          userId: shipperUserId,
+          variables: { tripDate, actionPath: shipperTripPath(tripId) },
         });
       return this.repository.finish(event, now);
     }
@@ -167,7 +187,8 @@ export class ProcessPickupNotificationUseCase {
       return this.processUnbookedSummary(event, now);
     if (
       event.eventType === 'WORK_ORDER_ASSIGNED' ||
-      event.eventType === 'QC_REWORK_REQUIRED'
+      event.eventType === 'QC_REWORK_REQUIRED' ||
+      event.eventType === 'PRODUCTION_INCIDENT_RESOLVED'
     )
       return this.processJewelerNotice(event, now);
     const order = await this.orders.getContext(event.orderId);
@@ -260,19 +281,15 @@ export class ProcessPickupNotificationUseCase {
     };
     if (event.eventType === 'PICKUP_REVIEW_30') {
       await this.repository.openReview(event, now);
-      const managerEmail = await this.settings.managerAlertEmail();
-      if (managerEmail)
-        await this.delivery.enqueue({
-          dedupeKey: event.eventType + ':' + order.orderId,
-          notificationType: 'UNCLAIMED_MANAGER_REVIEW',
-          recipientEmail: managerEmail,
-          referenceType: 'ORDER',
-          referenceId: order.orderId,
-          variables: {
-            ...variables,
-            actionPath: '/admin/orders/' + order.orderId,
-          },
-        });
+      await this.delivery.enqueue({
+        eventKey: event.eventType + ':' + order.orderId,
+        notificationType: 'UNCLAIMED_MANAGER_REVIEW',
+        roleCode: MANAGER_ROLE,
+        variables: {
+          ...variables,
+          actionPath: '/admin/orders/' + order.orderId,
+        },
+      });
       return stop();
     }
     if (
@@ -283,22 +300,17 @@ export class ProcessPickupNotificationUseCase {
       const extension =
         await this.repository.findCurrentUnclaimedExtension(event);
       if (!extension) return stop();
-      const dedupeKey =
-        event.dedupeKey ?? event.eventType + ':' + order.orderId;
+      const eventKey = event.dedupeKey ?? event.eventType + ':' + order.orderId;
       if (event.eventType === 'UNCLAIMED_EXTENSION_REVIEW') {
-        const managerEmail = await this.settings.managerAlertEmail();
-        if (managerEmail)
-          await this.delivery.enqueue({
-            dedupeKey,
-            notificationType: 'UNCLAIMED_MANAGER_REVIEW',
-            recipientEmail: managerEmail,
-            referenceType: 'ORDER',
-            referenceId: order.orderId,
-            variables: {
-              ...variables,
-              actionPath: '/admin/orders/' + order.orderId,
-            },
-          });
+        await this.delivery.enqueue({
+          eventKey,
+          notificationType: 'UNCLAIMED_MANAGER_REVIEW',
+          roleCode: MANAGER_ROLE,
+          variables: {
+            ...variables,
+            actionPath: '/admin/orders/' + order.orderId,
+          },
+        });
         return stop();
       }
       const notice = this.base(event, order);
@@ -307,7 +319,7 @@ export class ProcessPickupNotificationUseCase {
       if (!extension.extendedUntil) return stop();
       await this.delivery.enqueue({
         ...notice,
-        dedupeKey,
+        eventKey,
         notificationType: 'UNCLAIMED_EXTENSION_REMINDER',
         variables: {
           ...variables,
@@ -341,7 +353,7 @@ export class ProcessPickupNotificationUseCase {
         return stop();
       await this.delivery.enqueue({
         ...message,
-        dedupeKey:
+        eventKey:
           event.eventType === 'DELIVERY_ETA_NEAR'
             ? 'DELIVERY_ETA_NEAR:' + event.stopId
             : (event.dedupeKey ?? event.id),
@@ -367,7 +379,7 @@ export class ProcessPickupNotificationUseCase {
         return stop();
       await this.delivery.enqueue({
         ...message,
-        dedupeKey: event.eventType + ':' + event.deliveryId,
+        eventKey: event.eventType + ':' + event.deliveryId,
         notificationType: 'DELIVERY_DEPARTED',
         variables: { orderCode, actionPath: variables.actionPath },
       });
@@ -385,7 +397,7 @@ export class ProcessPickupNotificationUseCase {
         if (storeUnscheduled)
           await this.delivery.enqueue({
             ...message,
-            dedupeKey: event.dedupeKey ?? event.eventType + ':' + event.id,
+            eventKey: event.dedupeKey ?? event.eventType + ':' + event.id,
             notificationType: 'DELIVERY_STORE_UNSCHEDULED',
             variables: {
               orderCode,
@@ -395,9 +407,9 @@ export class ProcessPickupNotificationUseCase {
           });
         return stop();
       }
-      const notice = await this.delivery.enqueue({
+      const noticeId = await this.notifyUser({
         ...message,
-        dedupeKey: event.dedupeKey ?? event.eventType + ':' + event.deliveryId,
+        eventKey: event.dedupeKey ?? event.eventType + ':' + event.deliveryId,
         notificationType: storeUnscheduled
           ? 'DELIVERY_STORE_UNSCHEDULED'
           : customerDeclined
@@ -411,10 +423,7 @@ export class ProcessPickupNotificationUseCase {
           }),
         },
       });
-      const status = await this.delivery.status(
-        notice.notificationId,
-        order.orderId,
-      );
+      const status = await this.delivery.status(noticeId);
       const sentAt = status.sentAt && new Date(status.sentAt);
       if (!sentAt || !Number.isFinite(sentAt.getTime()))
         return wait(status.status === 'FAILED' ? 30 : 2);
@@ -424,7 +433,7 @@ export class ProcessPickupNotificationUseCase {
       if (!event.deliveryId) return stop();
       await this.delivery.enqueue({
         ...message,
-        dedupeKey: 'DELIVERY_FAILED:' + event.deliveryId,
+        eventKey: 'DELIVERY_FAILED:' + event.deliveryId,
         notificationType: 'DELIVERY_FAILED',
         variables: { orderCode, actionPath: variables.actionPath },
       });
@@ -462,9 +471,9 @@ export class ProcessPickupNotificationUseCase {
           .slice(0, 10) !== date
       )
         return stop();
-      const notice = await this.delivery.enqueue({
+      const noticeId = await this.notifyUser({
         ...message,
-        dedupeKey:
+        eventKey:
           (event.dedupeKey ?? event.eventType + ':' + event.appointmentId) +
           (event.noticeAttempt ? ':retry:' + event.noticeAttempt : ''),
         notificationType: event.eventType,
@@ -483,10 +492,7 @@ export class ProcessPickupNotificationUseCase {
         },
       });
       if (event.eventType === 'DELIVERY_REMINDER_D1') {
-        const status = await this.delivery.status(
-          notice.notificationId,
-          order.orderId,
-        );
+        const status = await this.delivery.status(noticeId);
         if (status.status === 'FAILED')
           return this.repository.markDeliveryWindowFailed(event, now);
         const sentAt = status.sentAt && new Date(status.sentAt);
@@ -499,7 +505,7 @@ export class ProcessPickupNotificationUseCase {
       event.eventType === 'PICKUP_READY_EMAIL' ||
       event.eventType === 'DELIVERY_PICKUP_READY'
     ) {
-      const queued = await this.delivery.enqueue({
+      const noticeId = await this.notifyUser({
         ...message,
         notificationType:
           event.eventType === 'DELIVERY_PICKUP_READY'
@@ -510,10 +516,7 @@ export class ProcessPickupNotificationUseCase {
             : 'QC_PASSED_READY_TO_SCHEDULE',
         variables,
       });
-      const status = await this.delivery.status(
-        queued.notificationId,
-        order.orderId,
-      );
+      const status = await this.delivery.status(noticeId);
       if (!status.sentAt) return wait(status.status === 'FAILED' ? 30 : 2);
       const sentAt = new Date(status.sentAt);
       if (Number.isNaN(sentAt.getTime())) return wait(5);
@@ -525,7 +528,7 @@ export class ProcessPickupNotificationUseCase {
       );
       return this.repository.markInvitationSent(
         event,
-        queued.notificationId,
+        noticeId,
         sentAt,
         !delivery,
         delivery
@@ -556,54 +559,37 @@ export class ProcessPickupNotificationUseCase {
     }
     const wait = (minutes: number) =>
       this.repository.defer(event, new Date(now.getTime() + minutes * 60_000));
-    const reference = {
-      dedupeKey: event.eventType + ':' + event.claimId,
-      referenceType: 'ORDER',
-      referenceId: order.orderId,
-    };
+    const eventKey = event.eventType + ':' + event.claimId;
     const variables = {
       orderCode: order.orderNumber,
       actionPath: '/claims/' + event.claimId,
     };
     if (event.eventType === 'CLAIM_PICKUP_REVIEW_30') {
       await this.repository.openReview(event, now);
-      const managerEmail = await this.settings.managerAlertEmail();
-      if (managerEmail)
-        await this.delivery.enqueue({
-          ...reference,
-          recipientEmail: managerEmail,
-          notificationType: 'CLAIM_PICKUP_MANAGER_REVIEW',
-          variables: {
-            ...variables,
-            actionPath: '/admin/claims/' + event.claimId,
-          },
-        });
+      await this.delivery.enqueue({
+        eventKey,
+        roleCode: MANAGER_ROLE,
+        notificationType: 'CLAIM_PICKUP_MANAGER_REVIEW',
+        variables: {
+          ...variables,
+          actionPath: '/admin/claims/' + event.claimId,
+        },
+      });
       return this.repository.finish(event, now);
     }
-    if (!order.recipientEmail || !order.orderNumber) return wait(30);
-    const destination = {
-      ...reference,
-      recipientEmail: order.recipientEmail,
-      recipientCustomerIdentityId: order.ownerIdentityId,
-    };
+    if (!order.ownerIdentityId || !order.orderNumber) return wait(30);
+    const destination = { eventKey, userId: order.ownerIdentityId };
     if (event.eventType === 'CLAIM_READY_EMAIL') {
-      const queued = await this.delivery.enqueue({
+      const noticeId = await this.notifyUser({
         ...destination,
         notificationType: 'CLAIM_SERVICE_READY',
         variables,
       });
-      const status = await this.delivery.status(
-        queued.notificationId,
-        order.orderId,
-      );
+      const status = await this.delivery.status(noticeId);
       const sentAt = status.sentAt && new Date(status.sentAt);
       if (!sentAt || Number.isNaN(sentAt.getTime()))
         return wait(status.status === 'FAILED' ? 30 : 2);
-      return this.repository.markInvitationSent(
-        event,
-        queued.notificationId,
-        sentAt,
-      );
+      return this.repository.markInvitationSent(event, noticeId, sentAt);
     }
     await this.delivery.enqueue({
       ...destination,
@@ -646,7 +632,7 @@ export class ProcessPickupNotificationUseCase {
     if (!message) return this.repository.defer(event, retryAt);
     await this.delivery.enqueue({
       ...message,
-      dedupeKey: 'DELIVERY_DATE_RELEASED:' + event.appointmentId,
+      eventKey: 'DELIVERY_DATE_RELEASED:' + event.appointmentId,
       notificationType: 'DELIVERY_DATE_RELEASED',
       variables: {
         orderCode: order.orderNumber,
@@ -699,7 +685,7 @@ export class ProcessPickupNotificationUseCase {
       );
     await this.delivery.enqueue({
       ...message,
-      dedupeKey:
+      eventKey:
         'DELIVERY_HOLD_REMINDER:' +
         order.orderId +
         ':' +
@@ -719,7 +705,7 @@ export class ProcessPickupNotificationUseCase {
     return this.config.get<boolean>('operations.unbookedClockEnabled') === true;
   }
 
-  /** B11: one Manager email for an order flagged after 30 days without a valid booking. */
+  /** B11: one Manager notice for an order flagged after 30 days without a valid booking. */
   private async processUnbookedEscalation(
     event: PickupEmailEvent,
     order: GetPickupOrderContextResponse,
@@ -730,19 +716,15 @@ export class ProcessPickupNotificationUseCase {
         event,
         new Date(now.getTime() + 60 * 60_000),
       );
-    const managerEmail = await this.settings.managerAlertEmail();
     if (
-      managerEmail &&
       order.orderNumber &&
       order.fulfillmentMode === 'DELIVERY' &&
       order.status === 'READY_FOR_HANDOVER'
     )
       await this.delivery.enqueue({
-        dedupeKey: 'DELIVERY_UNBOOKED_ESCALATION:' + order.orderId,
+        eventKey: 'DELIVERY_UNBOOKED_ESCALATION:' + order.orderId,
         notificationType: 'DELIVERY_UNBOOKED_MANAGER_REVIEW',
-        recipientEmail: managerEmail,
-        referenceType: 'ORDER',
-        referenceId: order.orderId,
+        roleCode: MANAGER_ROLE,
         variables: {
           orderCode: order.orderNumber,
           waitingDays: String(event.waitingDays ?? 30),
@@ -752,19 +734,18 @@ export class ProcessPickupNotificationUseCase {
     return this.repository.finish(event, now);
   }
 
-  /** B11: the first-run backfill sends one summary instead of one email per order. */
+  /** B11: the first-run backfill sends one summary instead of one notice per order. */
   private async processUnbookedSummary(event: PickupEmailEvent, now: Date) {
     if (!this.unbookedClockEnabled())
       return this.repository.defer(
         event,
         new Date(now.getTime() + 60 * 60_000),
       );
-    const managerEmail = await this.settings.managerAlertEmail();
-    if (managerEmail && event.orderCount)
+    if (event.orderCount)
       await this.delivery.enqueue({
-        dedupeKey: event.dedupeKey ?? 'DELIVERY_UNBOOKED_SUMMARY:' + event.id,
+        eventKey: event.dedupeKey ?? 'DELIVERY_UNBOOKED_SUMMARY:' + event.id,
         notificationType: 'DELIVERY_UNBOOKED_MANAGER_SUMMARY',
-        recipientEmail: managerEmail,
+        roleCode: MANAGER_ROLE,
         variables: {
           orderCount: String(event.orderCount),
           actionPath: UNBOOKED_OVERDUE_ADMIN_PATH,
@@ -781,18 +762,18 @@ export class ProcessPickupNotificationUseCase {
     const { jewelerUserId, workOrderId, workOrderNo, dedupeKey } = event;
     if (jewelerUserId && workOrderId && workOrderNo && dedupeKey)
       await this.delivery.enqueue({
-        dedupeKey,
+        eventKey: dedupeKey,
         notificationType: event.eventType as
-          'WORK_ORDER_ASSIGNED' | 'QC_REWORK_REQUIRED',
-        recipientUserId: jewelerUserId,
-        referenceType: 'WORK_ORDER',
-        referenceId: workOrderId,
-        variables: { workOrderNo },
+          | 'WORK_ORDER_ASSIGNED'
+          | 'QC_REWORK_REQUIRED'
+          | 'PRODUCTION_INCIDENT_RESOLVED',
+        userId: jewelerUserId,
+        variables: { workOrderNo, actionPath: '/work-orders/' + workOrderId },
       });
     return this.repository.finish(event, now);
   }
 
-  /** Phase 5 customer inbox notice (no email) to the order owner's customer identity. */
+  /** Phase 5 customer inbox notice (no email) to the order owner. */
   private async processInProduction(
     event: PickupEmailEvent,
     order: GetPickupOrderContextResponse,
@@ -804,11 +785,9 @@ export class ProcessPickupNotificationUseCase {
       !['CANCELLED', 'EXPIRED_UNPAID'].includes(order.status)
     )
       await this.delivery.enqueue({
-        dedupeKey: event.dedupeKey ?? 'ORDER_IN_PRODUCTION:' + order.orderId,
+        eventKey: event.dedupeKey ?? 'ORDER_IN_PRODUCTION:' + order.orderId,
         notificationType: 'ORDER_IN_PRODUCTION',
-        recipientCustomerIdentityId: order.ownerIdentityId,
-        referenceType: 'ORDER',
-        referenceId: order.orderId,
+        userId: order.ownerIdentityId,
         variables: {
           orderCode: order.orderNumber,
           actionPath: '/orders/' + order.orderId,
@@ -823,13 +802,18 @@ export class ProcessPickupNotificationUseCase {
   ):
     | Omit<EnqueueNotificationRequest, 'notificationType' | 'variables'>
     | undefined {
-    if (!order.recipientEmail || !order.orderNumber) return undefined;
+    if (!order.ownerIdentityId || !order.orderNumber) return undefined;
     return {
-      dedupeKey: event.eventType + ':' + order.orderId,
-      recipientEmail: order.recipientEmail,
-      recipientCustomerIdentityId: order.ownerIdentityId,
-      referenceType: 'ORDER',
-      referenceId: order.orderId,
+      eventKey: event.eventType + ':' + order.orderId,
+      userId: order.ownerIdentityId,
     };
+  }
+
+  /** The id of the one notice a user gets, also when the event was sent before. */
+  private async notifyUser(
+    request: EnqueueNotificationRequest,
+  ): Promise<string> {
+    const { notificationIds } = await this.delivery.enqueue(request);
+    return notificationIds[0];
   }
 }

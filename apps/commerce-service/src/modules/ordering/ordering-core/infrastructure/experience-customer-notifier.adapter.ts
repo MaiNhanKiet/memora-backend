@@ -1,11 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Metadata } from '@grpc/grpc-js';
-import { firstValueFrom, timeout, type Observable } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 import { PermanentOutboxError, type OutboundGrpcConnection } from '@app/common';
 import {
   PLATFORM_NOTIFICATION_SERVICE_NAME,
-  type EnqueueNotificationRequest,
-  type EnqueueNotificationResponse,
+  type NotificationSenderClient,
 } from '@app/contracts';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { EXPERIENCE_GRPC } from '../../../shared/experience-grpc/experience-grpc.module';
@@ -15,18 +13,9 @@ import {
   type OperationsClaimAccess,
 } from '../application/operations-claim-access.port';
 
-interface NotificationClient {
-  enqueueNotification(
-    request: EnqueueNotificationRequest,
-    metadata?: Metadata,
-  ): Observable<EnqueueNotificationResponse>;
-}
-
 interface ResolvedRecipient {
-  readonly customerIdentityId: string;
+  readonly userId: string;
   readonly orderCode: string;
-  readonly referenceType: 'ORDER' | 'CLAIM';
-  readonly referenceId: string;
   readonly actionPath: string;
 }
 
@@ -59,14 +48,12 @@ export class ExperienceCustomerNotificationSender {
     }
     await firstValueFrom(
       this.connection
-        .service<NotificationClient>(PLATFORM_NOTIFICATION_SERVICE_NAME)
+        .service<NotificationSenderClient>(PLATFORM_NOTIFICATION_SERVICE_NAME)
         .enqueueNotification(
           {
-            dedupeKey: notice.eventId,
+            eventKey: notice.eventId,
             notificationType: notice.type,
-            recipientCustomerIdentityId: recipient.customerIdentityId,
-            referenceType: recipient.referenceType,
-            referenceId: recipient.referenceId,
+            userId: recipient.userId,
             variables: {
               ...notice.variables,
               orderCode: recipient.orderCode,
@@ -108,10 +95,8 @@ export class ExperienceCustomerNotificationSender {
     return order === null
       ? undefined
       : {
-          customerIdentityId: order.owner_customer_identity_id,
+          userId: order.owner_customer_identity_id,
           orderCode: order.order_no,
-          referenceType: 'ORDER',
-          referenceId: orderId,
           actionPath: `/orders/${orderId}`,
         };
   }
@@ -129,10 +114,8 @@ export class ExperienceCustomerNotificationSender {
       return undefined;
     }
     return {
-      customerIdentityId: claim.ownerIdentityId,
+      userId: claim.ownerIdentityId,
       orderCode: order.order_no,
-      referenceType: 'CLAIM',
-      referenceId: claimId,
       actionPath: `/claims/${claimId}`,
     };
   }

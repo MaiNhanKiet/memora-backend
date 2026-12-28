@@ -69,9 +69,6 @@ function readinessChecks(
   if (report.runtimeRole !== undefined) {
     checks.runtimeRole = report.runtimeRole;
   }
-  if (report.schemas !== undefined) {
-    checks.schemas = report.schemas;
-  }
   return checks;
 }
 

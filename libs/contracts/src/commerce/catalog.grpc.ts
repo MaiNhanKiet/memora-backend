@@ -481,6 +481,13 @@ export interface ArchiveTemplateRequest {
   templateId: string;
 }
 
+/** Pause (ACTIVE -> PAUSED) or resume (PAUSED -> ACTIVE) a template. */
+export interface TemplateLifecycleRequest {
+  templateId: string;
+  /** Template updatedAt (ISO) as last read; mismatch -> 409 TEMPLATE_CHANGED. */
+  expectedUpdatedAt?: string;
+}
+
 // -----------------------------------------------------------------------------
 // Template GLB (CAT-GLB01)
 // -----------------------------------------------------------------------------
@@ -643,6 +650,77 @@ export interface UpdateCompatibilitiesResponse {
   revision: string;
 }
 
+// ---------------------------------------------------------------------------
+// Gemstone layout of a template, admin side (CAT-LAYOUT,
+// docs/plans/active/catalog-gemstone-layout.md)
+// ---------------------------------------------------------------------------
+
+export interface GemstoneLayoutSlot {
+  id: string;
+  code: string;
+  slotIndex: number;
+  glbNodeName: string;
+}
+
+export interface GemstoneLayoutGroup {
+  id: string;
+  code: string;
+  name?: string;
+  isRequired: boolean;
+  selectionMode: string;
+  sequenceNo: number;
+  slots: GemstoneLayoutSlot[];
+}
+
+/** Allowed options of one (variant, group); revision feeds PUT compatibilities expectedRevision. */
+export interface GemstoneLayoutCompatibility {
+  templateVariantId: string;
+  gemstoneGroupId: string;
+  gemstoneOptionIds: string[];
+  revision: string;
+}
+
+export interface AdminGemstoneLayoutResponse {
+  templateId: string;
+  templateStatus: string;
+  /** Send back as expectedRevision on ReplaceGemstoneLayout. */
+  revision: string;
+  groups: GemstoneLayoutGroup[];
+  /** Every variant of the template (any status) x every group. */
+  compatibilities: GemstoneLayoutCompatibility[];
+}
+
+export interface GetAdminGemstoneLayoutRequest {
+  actor: VerifiedActor;
+  templateId: string;
+}
+
+export interface GemstoneLayoutSlotInput {
+  /** Default GEM_SLOT_<GROUP>_<slotIndex>. */
+  code?: string;
+  /** Default: position in the list, from 1. */
+  slotIndex?: number;
+  /** Default: the slot code. */
+  glbNodeName?: string;
+}
+
+export interface GemstoneLayoutGroupInput {
+  code: string;
+  name?: string;
+  isRequired?: boolean;
+  /** Default: position in the list, from 1. */
+  sequenceNo?: number;
+  slots: GemstoneLayoutSlotInput[];
+}
+
+/** Replaces the whole layout. ACTIVE templates may only change glbNodeName. */
+export interface ReplaceGemstoneLayoutRequest {
+  actor: VerifiedActor;
+  templateId: string;
+  expectedRevision: string;
+  groups: GemstoneLayoutGroupInput[];
+}
+
 export interface GetResizePoliciesRequest {
   templateVariantId?: string;
   templateId?: string;
@@ -663,6 +741,8 @@ export interface ResizePolicyItem {
   localWallThicknessMm: number;
   minRemainingWallThicknessMm: number;
   maxSafeEngravingDepthMm: number;
+  /** ACTIVE (sold) or INACTIVE (stopped). */
+  status: string;
   updatedAt: string;
 }
 
@@ -764,6 +844,14 @@ export interface CatalogServiceClient {
     request: ArchiveTemplateRequest,
     metadata?: Metadata,
   ): Observable<TemplateResponse>;
+  pauseTemplate(
+    request: TemplateLifecycleRequest,
+    metadata?: Metadata,
+  ): Observable<TemplateResponse>;
+  resumeTemplate(
+    request: TemplateLifecycleRequest,
+    metadata?: Metadata,
+  ): Observable<TemplateResponse>;
   createTemplateGalleryUploadUrls(
     request: CreateTemplateGalleryUploadUrlsRequest,
     metadata?: Metadata,
@@ -812,6 +900,14 @@ export interface CatalogServiceClient {
     request: UpdateCompatibilitiesRequest,
     metadata?: Metadata,
   ): Observable<UpdateCompatibilitiesResponse>;
+  getAdminGemstoneLayout(
+    request: GetAdminGemstoneLayoutRequest,
+    metadata?: Metadata,
+  ): Observable<AdminGemstoneLayoutResponse>;
+  replaceGemstoneLayout(
+    request: ReplaceGemstoneLayoutRequest,
+    metadata?: Metadata,
+  ): Observable<AdminGemstoneLayoutResponse>;
   getResizePolicies(
     request: GetResizePoliciesRequest,
     metadata?: Metadata,
@@ -862,6 +958,8 @@ export interface CatalogServiceHandler {
   updateTemplate(request: UpdateTemplateRequest): Promise<TemplateResponse>;
   publishTemplate(request: PublishTemplateRequest): Promise<TemplateResponse>;
   archiveTemplate(request: ArchiveTemplateRequest): Promise<TemplateResponse>;
+  pauseTemplate(request: TemplateLifecycleRequest): Promise<TemplateResponse>;
+  resumeTemplate(request: TemplateLifecycleRequest): Promise<TemplateResponse>;
   createTemplateGalleryUploadUrls(
     request: CreateTemplateGalleryUploadUrlsRequest,
   ): Promise<CreateTemplateGalleryUploadUrlsResponse>;
@@ -894,6 +992,12 @@ export interface CatalogServiceHandler {
   updateCompatibilities(
     request: UpdateCompatibilitiesRequest,
   ): Promise<UpdateCompatibilitiesResponse>;
+  getAdminGemstoneLayout(
+    request: GetAdminGemstoneLayoutRequest,
+  ): Promise<AdminGemstoneLayoutResponse>;
+  replaceGemstoneLayout(
+    request: ReplaceGemstoneLayoutRequest,
+  ): Promise<AdminGemstoneLayoutResponse>;
   getResizePolicies(
     request: GetResizePoliciesRequest,
   ): Promise<ResizePoliciesResponse>;

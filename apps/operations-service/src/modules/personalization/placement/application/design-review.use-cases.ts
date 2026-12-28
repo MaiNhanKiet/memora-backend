@@ -1,4 +1,8 @@
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import {
   parseVerifiedActor,
   requireUserActor,
@@ -15,6 +19,8 @@ import {
   type GetDesignReviewRequest,
   type ListDesignReviewsRequest,
   type ListDesignReviewsResponse,
+  type ArFrameMatch,
+  type ScanDesignReviewArRequest,
   type StartDesignReviewRequest,
 } from '@app/contracts';
 import {
@@ -39,7 +45,14 @@ import {
   type PlacementRepository,
 } from './placement.repository';
 import { arOf } from './ar-check.rules';
-import { requireId, storedOf } from './placement-support';
+import {
+  PlacementSupport,
+  requireId,
+  storedOf,
+  type ItemContext,
+} from './placement-support';
+import { ArCheckService } from './ar-check.service';
+import { ArFrameScanService } from '../../shared/source-processing/application/ar-frame-scan.service';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -283,6 +296,9 @@ export class GetDesignReviewUseCase {
               },
             ],
       ...(preview === undefined ? {} : { preview }),
+      ...(located.item.template === undefined
+        ? {}
+        : { template: { ...located.item.template } }),
     };
   }
 
@@ -494,4 +510,88 @@ function positiveInt(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1
     ? value
     : fallback;
+}
+
+/**
+ * Manager AR check (2026-12-11, Kiệt): measures the placement under review again when its AR
+ * result is missing, PENDING or stale (same rule as the customer's submit, A2), then returns the
+ * review detail. A fresh result is kept as it is (no second worker run). Only for a version the
+ * Manager can act on. The worker writes under the order's own prefix: an artwork stored
+ * elsewhere stays PENDING. The decision rules do not change (YEU / KHONG_QUET_DUOC still warn).
+ */
+@Injectable()
+export class CheckDesignReviewArUseCase {
+  constructor(
+    private readonly support: DesignReviewSupport,
+    private readonly placements: PlacementSupport,
+    private readonly arChecks: ArCheckService,
+    private readonly detail: GetDesignReviewUseCase,
+  ) {}
+
+  async execute(request: GetDesignReviewRequest): Promise<DesignReviewDetail> {
+    this.support.requireUserId(request.actor);
+    if (!this.arChecks.isEnabled()) {
+      throw new ServiceUnavailableException('AR_CHECK_DISABLED');
+    }
+    const { item, placement } = await reviewableItem(this.support, request);
+    const source = await this.placements.resolveSource(item);
+    await this.arChecks.recheckIfNeeded(item, source, placement);
+    return this.detail.execute({
+      actor: request.actor,
+      reviewId: request.reviewId,
+    });
+  }
+}
+
+/** The review's ring as the owner sees it, only while the Manager can still act on it. */
+async function reviewableItem(
+  support: DesignReviewSupport,
+  request: GetDesignReviewRequest,
+): Promise<{ item: ItemContext; placement: PlacementRecord }> {
+  const review = await support.requireReview(request.reviewId);
+  const located = await support.locate(review, new Map());
+  if (located === undefined) {
+    throw placementErrors.notFound(PlacementReason.REVIEW_NOT_FOUND);
+  }
+  if (!REVIEWABLE_STATUSES.has(located.item.versionStatus)) {
+    throw placementErrors.conflict(PlacementReason.VERSION_STATUS_CONFLICT);
+  }
+  // The customer's ring and source: the Manager acts on the owner's design, read-only here.
+  return {
+    item: {
+      customerIdentityId: located.order.ownerCustomerIdentityId,
+      actor: request.actor,
+      orderId: located.order.orderId,
+      ringItemId: located.item.ringItemId,
+      versionId: review.ringItemVersionId,
+      versionStatus: located.item.versionStatus,
+      package: located.package,
+    },
+    placement: located.placement,
+  };
+}
+
+/**
+ * AR scan test (2026-12-11, Kiệt): staff photograph a sample engraving before production and see
+ * whether the scanner recognises the artwork of the placement under review (the same artwork the
+ * AR check measures). Read-only; the frame is never stored.
+ */
+@Injectable()
+export class ScanDesignReviewArUseCase {
+  constructor(
+    private readonly support: DesignReviewSupport,
+    private readonly placements: PlacementSupport,
+    private readonly arChecks: ArCheckService,
+    private readonly scanner: ArFrameScanService,
+  ) {}
+
+  async execute(request: ScanDesignReviewArRequest): Promise<ArFrameMatch> {
+    this.support.requireUserId(request.actor);
+    const { item, placement } = await reviewableItem(this.support, request);
+    const source = await this.placements.resolveSource(item);
+    const artwork = this.arChecks.artworkOfStored(item, source, placement);
+    return this.scanner.scan(request.frame, [
+      { id: item.ringItemId, key: artwork.key },
+    ]);
+  }
 }

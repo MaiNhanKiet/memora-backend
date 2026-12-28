@@ -118,7 +118,7 @@ async function collectExpectedCatalogLines(
         gemstoneOptionIds,
       },
       at,
-      { allowInactiveTemplate: true },
+      { existingOrder: true },
     );
     expected.push({
       ringItemId: ring.id,

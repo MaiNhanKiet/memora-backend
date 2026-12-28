@@ -10,20 +10,27 @@ import {
 import { createHash, randomUUID } from 'node:crypto';
 import { isUUID } from 'class-validator';
 import { parseVerifiedActor, requireUserActor } from '@app/common';
-import type {
-  CreateRefundPayoutRequest,
-  PreviewRefundPayoutRequest,
-  RefreshRefundPayoutRequest,
-  RefundPayoutDestination,
-  RefundPayoutLookup,
-  RefundPayoutPreview,
-  RefundPayoutView,
+import {
+  REFUND_PAYOUT_LIST_MAX_LIMIT,
+  REFUND_PAYOUT_LIST_STATUSES,
+  type CreateRefundPayoutRequest,
+  type GetPayoutWalletBalanceRequest,
+  type ListRefundPayoutsRequest,
+  type ListRefundPayoutsResponse,
+  type PayoutWalletBalance,
+  type PreviewRefundPayoutRequest,
+  type RefreshRefundPayoutRequest,
+  type RefundPayoutDestination,
+  type RefundPayoutLookup,
+  type RefundPayoutPreview,
+  type RefundPayoutView,
 } from '@app/contracts';
 import { accountLast4, namesMatch } from '../domain/refund-destination';
 import {
   RECONCILE_TICK_MS,
   SUBMITTING_GRACE_MS,
   isUnresolvedPayout,
+  UNRESOLVED_PAYOUT_STATUSES,
   mapPayoutSnapshot,
   reconcileSchedule,
   type PayoutSnapshot,
@@ -87,6 +94,8 @@ export function toRefundPayoutView(
     completedAt: record.completedAt?.toISOString(),
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
+    ...(record.orderId && { orderId: record.orderId }),
+    ...(record.claimId && { claimId: record.claimId }),
   };
 }
 
@@ -345,6 +354,77 @@ export class RefundPayoutUseCases {
       countCheck: false,
     });
     return toRefundPayoutView(saved);
+  }
+
+  /**
+   * payout-wallet-and-reconcile: the PayOS payout wallet, read only. Not configured answers
+   * configured: false without a balance; PayOS unavailable is 503. Never the full account number.
+   */
+  async walletBalance(
+    request: GetPayoutWalletBalanceRequest,
+  ): Promise<PayoutWalletBalance> {
+    requireUserActor(parseVerifiedActor(request.actor));
+    const checkedAt = new Date().toISOString();
+    const { configured, enabled } = this.payouts;
+    if (!configured) return { configured, enabled, checkedAt };
+    const balance = await this.payouts.balance().catch(() => {
+      throw new ServiceUnavailableException('PAYOUT_BALANCE_UNAVAILABLE');
+    });
+    return {
+      configured,
+      enabled,
+      balance: balance.balance,
+      currency: balance.currency,
+      ...(balance.accountName && { accountName: balance.accountName }),
+      ...(balance.accountLast4 && { accountLast4: balance.accountLast4 }),
+      checkedAt,
+    };
+  }
+
+  /**
+   * payout-wallet-and-reconcile: payouts to reconcile, oldest first (default: the unresolved
+   * ones). Read only: each row is checked with RefreshRefundPayout, never sent again from here.
+   */
+  async listPayouts(
+    request: ListRefundPayoutsRequest,
+  ): Promise<ListRefundPayoutsResponse> {
+    requireUserActor(parseVerifiedActor(request.actor));
+    const statuses = request.statuses?.length
+      ? [...new Set(request.statuses)]
+      : [...UNRESOLVED_PAYOUT_STATUSES];
+    const { page, limit } = request;
+    if (
+      statuses.some(
+        (status) =>
+          !(REFUND_PAYOUT_LIST_STATUSES as readonly string[]).includes(status),
+      ) ||
+      !Number.isInteger(page) ||
+      page < 1 ||
+      page > 100000 ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > REFUND_PAYOUT_LIST_MAX_LIMIT
+    )
+      throw new BadRequestException('Invalid payout filters');
+    const [result, unresolvedCount, banks] = await Promise.all([
+      this.repository.listPayouts(statuses, (page - 1) * limit, limit),
+      this.repository.countPayouts(UNRESOLVED_PAYOUT_STATUSES),
+      // Best effort: the bank short name only labels the row.
+      this.banks.getBanks().catch(() => undefined),
+    ]);
+    return {
+      items: result.items.map((record) => {
+        const bank = banks?.find(({ bin }) => bin === record.toBin);
+        return {
+          ...toRefundPayoutView(record),
+          ...(bank && { bankName: bank.shortName || bank.name }),
+        };
+      }),
+      page,
+      limit,
+      total: result.total,
+      unresolvedCount,
+    };
   }
 
   /** Manager refresh: read the payout from PayOS now and apply it. */

@@ -125,7 +125,7 @@ export class CreateFinalQuoteBodyDto {
 
   @ApiPropertyOptional({
     description:
-      'Home delivery is free inside the delivery area: omit or send 0. Any other value returns 400 DELIVERY_IS_FREE.',
+      'Omit it: home delivery is priced by the ACTIVE DELIVERY_FEE rule of STORE_AREA (409 PRICING_RULE_MISSING:DELIVERY_FEE:STORE_AREA when none); Store pickup is 0. A value that differs from that fee returns 400 DELIVERY_FEE_NOT_FROM_RULE.',
     example: 0,
     default: 0,
   })
@@ -264,7 +264,7 @@ export class UpdateFinalQuoteBodyDto {
 
   @ApiPropertyOptional({
     description:
-      'Home delivery is free inside the delivery area: omit or send 0. Any other value returns 400 DELIVERY_IS_FREE.',
+      'Omit it: home delivery is priced by the ACTIVE DELIVERY_FEE rule of STORE_AREA (409 PRICING_RULE_MISSING:DELIVERY_FEE:STORE_AREA when none); Store pickup is 0. A value that differs from that fee returns 400 DELIVERY_FEE_NOT_FROM_RULE.',
     example: 0,
     default: 0,
   })

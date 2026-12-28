@@ -80,6 +80,10 @@ export function toPriceItemResponse(item: PriceItemRecord): PriceItemResponse {
     activePriceVersion: item.activePriceVersion
       ? toPriceVersionResponse(item.activePriceVersion)
       : undefined,
+    pendingPriceVersions: item.pendingPriceVersions.map((version) =>
+      toPriceVersionResponse(version),
+    ),
+    latestPriceVersionId: item.latestPriceVersionId,
   };
 }
 
@@ -105,5 +109,11 @@ export function toPricingRuleResponse(
     approvedByUserId: rule.approvedByUserId,
     approvedAt: rule.approvedAt?.toISOString(),
     createdAt: rule.createdAt.toISOString(),
+    ...(rule.variant && {
+      templateCode: rule.variant.templateCode,
+      templateName: rule.variant.templateName,
+      materialName: rule.variant.materialName,
+      standardSize: rule.variant.standardSize,
+    }),
   };
 }

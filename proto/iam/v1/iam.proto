@@ -37,15 +37,18 @@ service IamService {
 
   rpc GetCurrentUser (GetCurrentUserRequest) returns (UserResponse);
   rpc UpdateMyProfile (UpdateMyProfileRequest) returns (UserResponse);
+  // Sets the caller's verified phone from a Firebase phone proof. When a guest profile owns the
+  // phone, nothing changes until the caller agrees to move that guest's data (merge_guest_data).
+  rpc VerifyMyPhone (VerifyMyPhoneRequest) returns (VerifyMyPhoneResponse);
   rpc GetMyAuthorization (GetMyAuthorizationRequest) returns (GetUserAuthorizationResponse);
   rpc GetUserById (GetUserByIdRequest) returns (UserResponse);
   rpc ListUsers (ListUsersRequest) returns (ListUsersResponse);
+  rpc UpdateUser (UpdateUserRequest) returns (UserResponse);
   rpc UpdateUserStatus (UpdateUserStatusRequest) returns (UpdateUserStatusResponse);
   rpc ProvisionUser (ProvisionUserRequest) returns (ProvisionUserResponse);
   rpc ResetUserPassword (ResetUserPasswordRequest) returns (ResetUserPasswordResponse);
   rpc ListRoles (ListRolesRequest) returns (ListRolesResponse);
   rpc ListPermissions (ListPermissionsRequest) returns (ListPermissionsResponse);
-  rpc ListUserRoles (ListUserRolesRequest) returns (ListUserRolesResponse);
   rpc AssignUserRole (AssignUserRoleRequest) returns (AssignUserRoleResponse);
   rpc RevokeUserRole (RevokeUserRoleRequest) returns (RevokeUserRoleResponse);
   rpc GetUserAuthorization (GetUserAuthorizationRequest) returns (GetUserAuthorizationResponse);
@@ -57,23 +60,16 @@ service IamService {
   rpc CheckRoles (CheckRolesRequest) returns (AuthorizationDecisionResponse);
   rpc CheckPermissions (CheckPermissionsRequest) returns (AuthorizationDecisionResponse);
 
-  rpc RequestGuestIdentityVerification (RequestGuestIdentityVerificationRequest) returns (RequestGuestIdentityVerificationResponse);
+  // Finds or creates the GUEST user of a phone proven through Firebase.
   rpc ConfirmGuestIdentityVerification (ConfirmGuestIdentityVerificationRequest) returns (ConfirmGuestIdentityVerificationResponse);
-  rpc GetMyCustomerIdentity (GetMyCustomerIdentityRequest) returns (GetMyCustomerIdentityResponse);
-  rpc LinkGuestIdentityToMyAccount (LinkGuestIdentityToMyAccountRequest) returns (LinkGuestIdentityToMyAccountResponse);
-  // Plan iam-guest-order-sync: the caller's pending guest identity (from the verified access
-  // credential only) and the consent-based link of it as the caller's primary identity.
-  rpc GetMyGuestOrderSync (GetMyGuestOrderSyncRequest) returns (GetMyGuestOrderSyncResponse);
-  rpc SyncMyGuestOrders (SyncMyGuestOrdersRequest) returns (LinkGuestIdentityToMyAccountResponse);
 
   rpc CreateGuestSession (CreateGuestSessionRequest) returns (CreateGuestSessionResponse);
   rpc ValidateGuestSession (ValidateGuestSessionRequest) returns (ValidateGuestSessionResponse);
   rpc ValidateGuestAccessToken (ValidateGuestAccessTokenRequest) returns (ValidateGuestAccessTokenResponse);
   rpc RevokeGuestSession (RevokeGuestSessionRequest) returns (RevokeGuestSessionResponse);
 
-  // DATA-01 (WP-C3): internal, read-only. Called only by the Experience data-rights job after an
-  // Admin approved the request; scoped to the requester's customer identity.
-  rpc ExportDataSubjectProfile (ExportDataSubjectProfileRequest) returns (DataSubjectProfileExport);
+  // Internal: who gets a notice sent to a role. Only ACTIVE users.
+  rpc ListActiveUserIdsByRole (ListActiveUserIdsByRoleRequest) returns (ListActiveUserIdsByRoleResponse);
 }
 
 message DeliveryQrOtpRequest {
@@ -128,16 +124,23 @@ message RegisterRequest {
   string full_name = 1;
   string email = 2;
   string password = 3;
+  // Unverified. Ignored when guest_access_token is set: the guest's verified phone is kept.
   optional string phone = 4;
+  // Raw X-Guest-Access value. Binds the registration to that GUEST user.
+  optional string guest_access_token = 5;
 }
 
 message RegisterChallengeResponse {
   int32 expires_in_seconds = 1;
+  // Random id of the pending registration. No user exists until ConfirmRegistration.
+  string registration_id = 2;
 }
 
 message ConfirmRegistrationRequest {
-  string email = 1;
+  reserved 1;
+  reserved "email";
   string otp = 2;
+  string registration_id = 3;
 }
 
 message LoginRequest {
@@ -164,13 +167,15 @@ message LogoutAllRequest {
 message LogoutResponse {}
 
 message ResendVerificationEmailRequest {
-  reserved 1;
-  reserved "access_credential";
-  string email = 2;
+  reserved 1, 2;
+  reserved "access_credential", "email";
+  string registration_id = 3;
 }
 
 message ResendVerificationEmailResponse {
-  bool already_verified = 1;
+  reserved 1;
+  reserved "already_verified";
+  int32 expires_in_seconds = 2;
 }
 
 message ForgotPasswordRequest {
@@ -289,10 +294,33 @@ message GetCurrentUserRequest {
 }
 
 message UpdateMyProfileRequest {
+  reserved 3, 4;
+  reserved "phone", "clear_phone";
   string access_credential = 1;
   optional string full_name = 2;
-  optional string phone = 3;
-  bool clear_phone = 4;
+}
+
+message VerifyMyPhoneRequest {
+  string access_credential = 1;
+  string firebase_id_token = 2;
+  // Consent to move the data of the guest profile that owns this phone.
+  bool merge_guest_data = 3;
+}
+
+message GuestDataSummary {
+  int32 order_count = 1;
+  int32 design_count = 2;
+}
+
+message VerifyMyPhoneResponse {
+  // VERIFIED or CONSENT_REQUIRED.
+  string status = 1;
+  string phone = 2;
+  bool merged_guest_data = 3;
+  // Only when status is CONSENT_REQUIRED.
+  GuestDataSummary guest_data = 4;
+  // Only when status is VERIFIED.
+  PublicUser user = 5;
 }
 
 message GetMyAuthorizationRequest {
@@ -312,13 +340,13 @@ message ValidateAccessTokenRequest {
 }
 
 message AccessPrincipalResponse {
+  reserved 5;
+  reserved "guest_order_sync_pending";
   string user_id = 1;
   string token_id = 2;
   bool email_verified = 3;
+  // users.id of a customer account until every service moves to V3; empty for staff accounts.
   string customer_identity_id = 4;
-  // Plan iam-guest-order-sync: true when the user has no primary identity and must first sync
-  // the verified guest identity of the account email. Absent otherwise.
-  optional bool guest_order_sync_pending = 5;
 }
 
 message CheckRolesRequest {
@@ -346,34 +374,53 @@ message AuthSessionResponse {
 }
 
 message PublicUser {
+  reserved 5, 11;
+  reserved "auth_provider";
   string id = 1;
+  // Empty when the user has no email (guest).
   string email = 2;
   string full_name = 3;
   optional string phone = 4;
-  string auth_provider = 5;
+  // ACTIVE, INACTIVE or LOCKED.
   string status = 6;
   optional string email_verified_at = 7;
   optional string last_login_at = 8;
   string created_at = 9;
   string updated_at = 10;
-  // Admin user list only: STAFF, FORMER_STAFF or CUSTOMER, and the active role codes.
-  optional string account_type = 11;
+  // Admin user list only.
   repeated string role_codes = 12;
+  // GUEST or REGISTERED.
+  string account_type = 13;
+  bool has_password = 14;
+  bool google_linked = 15;
+  optional string phone_verified_at = 16;
 }
 
 message ListUsersRequest {
+  reserved 4;
   memora.common.v1.PaginationRequest pagination = 1;
   optional string status = 2;
-  // Case-insensitive partial match on email or full name (2-100 chars).
+  // Case-insensitive partial match on email, full name or phone (2-100 chars).
   optional string query = 3;
-  // STAFF (an active non-CUSTOMER role), FORMER_STAFF (no active non-CUSTOMER role but a revoked
-  // one) or CUSTOMER (never had a non-CUSTOMER role). Applied before counting and paging.
-  optional string account_type = 4;
+  // Only users holding this role, e.g. DELIVERY_STAFF for the courier picker.
+  optional string role_code = 5;
+  // GUEST or REGISTERED.
+  optional string account_type = 6;
+  // true: has a role other than CUSTOMER. false: has none.
+  optional bool is_staff = 7;
 }
 
 message ListUsersResponse {
   repeated PublicUser users = 1;
   memora.common.v1.PaginationMeta pagination = 2;
+}
+
+// Name and email of a staff account. At least one of them is set.
+message UpdateUserRequest {
+  string user_id = 1;
+  string actor_user_id = 2;
+  optional string full_name = 3;
+  optional string email = 4;
 }
 
 message UpdateUserStatusRequest {
@@ -394,6 +441,8 @@ message ProvisionUserRequest {
   string full_name = 2;
   string role_code = 3;
   string created_by_user_id = 4;
+  // Absent: IAM generates one and returns it once.
+  optional string password = 5;
 }
 
 message ProvisionUserResponse {
@@ -401,6 +450,7 @@ message ProvisionUserResponse {
   string email = 2;
   string status = 3;
   string role_code = 4;
+  // Empty when the Admin chose the password.
   string initial_password = 5;
 }
 
@@ -409,18 +459,22 @@ message ProvisionUserResponse {
 message ResetUserPasswordRequest {
   string user_id = 1;
   string actor_user_id = 2;
+  // Absent: IAM generates one and returns it once.
+  optional string password = 3;
 }
 
 message ResetUserPasswordResponse {
   string user_id = 1;
+  // Empty when the Admin chose the password.
   string temporary_password = 2;
 }
 
 message RoleCatalogItem {
+  reserved 4;
+  reserved "is_active";
   string code = 1;
   string name = 2;
   optional string description = 3;
-  bool is_active = 4;
 }
 
 message ListRolesRequest {}
@@ -430,31 +484,16 @@ message ListRolesResponse {
 }
 
 message PermissionCatalogItem {
+  reserved 2, 4;
+  reserved "name", "is_active";
   string code = 1;
-  string name = 2;
   optional string description = 3;
-  bool is_active = 4;
 }
 
 message ListPermissionsRequest {}
 
 message ListPermissionsResponse {
   repeated PermissionCatalogItem permissions = 1;
-}
-
-message UserRoleAssignmentItem {
-  string assignment_id = 1;
-  string role_code = 2;
-  string role_name = 3;
-  string assigned_at = 4;
-}
-
-message ListUserRolesRequest {
-  string user_id = 1;
-}
-
-message ListUserRolesResponse {
-  repeated UserRoleAssignmentItem assignments = 1;
 }
 
 message AssignUserRoleRequest {
@@ -464,28 +503,34 @@ message AssignUserRoleRequest {
 }
 
 message AssignUserRoleResponse {
-  string assignment_id = 1;
+  reserved 1, 3;
+  reserved "assignment_id", "assigned_at";
   string role_code = 2;
-  string assigned_at = 3;
+  string user_id = 4;
 }
 
 message RevokeUserRoleRequest {
+  reserved 3, 5;
+  reserved "reason", "expected_assignment_id";
   string user_id = 1;
   string role_code = 2;
-  optional string reason = 3;
   string actor_user_id = 4;
-  // Optional guard: revoke only this assignment (from the user's role list).
-  optional string expected_assignment_id = 5;
 }
 
 message RevokeUserRoleResponse {
-  string assignment_id = 1;
+  reserved 1, 3;
+  reserved "assignment_id", "revoked_at";
   string role_code = 2;
-  string revoked_at = 3;
+  string user_id = 4;
 }
 
 message GetUserAuthorizationRequest {
   string user_id = 1;
+}
+
+message RoleSummary {
+  string code = 1;
+  string name = 2;
 }
 
 message GetUserAuthorizationResponse {
@@ -493,6 +538,10 @@ message GetUserAuthorizationResponse {
   string status = 2;
   repeated string role_codes = 3;
   repeated string permission_codes = 4;
+  // GUEST or REGISTERED.
+  string account_type = 5;
+  // Same roles as role_codes, with their display names.
+  repeated RoleSummary roles = 6;
 }
 
 message ListRolePermissionsRequest {
@@ -521,79 +570,31 @@ message RolePermissionGrantResponse {
   string permission_code = 2;
 }
 
-// Removed 2026-12-11: RPC ListUserSecurityAuditEvents and its messages SecurityAuditEventItem,
-// ListUserSecurityAuditEventsRequest, ListUserSecurityAuditEventsResponse (table
-// iam.security_audit_events dropped). IAM security events live in Experience platform.audit_logs
-// (experience/v1/platform.proto). Do not reuse these RPC or message names.
-
-message RequestGuestIdentityVerificationRequest {
-  string contact_email = 1;
-  string client_ip = 2;
-}
-
-message RequestGuestIdentityVerificationResponse {
-  string challenge_id = 1;
-  int32 expires_in_seconds = 2;
-}
-
 message ConfirmGuestIdentityVerificationRequest {
-  string challenge_id = 1;
-  string otp = 2;
+  reserved 1, 2;
+  reserved "challenge_id", "otp";
+  // Raw X-Guest-Session value of the guest cart to bind at checkout.
   optional string guest_session_token = 3;
+  string firebase_id_token = 4;
+  // Used only when the guest profile is created.
+  optional string full_name = 5;
+  string client_ip = 6;
 }
 
 message ConfirmGuestIdentityVerificationResponse {
-  string customer_identity_id = 1;
-  string guest_proof = 2;
-  int32 expires_in_seconds = 3;
+  reserved 1, 2, 3;
+  reserved "customer_identity_id", "guest_proof", "expires_in_seconds";
+  // GUEST_VERIFIED only.
   string guest_access_token = 4;
   int32 guest_access_expires_in_seconds = 5;
-}
-
-message GetMyCustomerIdentityRequest {
-  string access_credential = 1;
-}
-
-message CustomerIdentityProjection {
-  string id = 1;
-  optional string display_name = 2;
-  string contact_email = 3;
-  optional string email_verified_at = 4;
-  bool is_primary_for_user = 5;
-  optional string account_linked_at = 6;
-}
-
-message GetMyCustomerIdentityResponse {
-  optional CustomerIdentityProjection primary = 1;
-}
-
-message LinkGuestIdentityToMyAccountRequest {
-  string access_credential = 1;
-  string guest_proof = 2;
-}
-
-message LinkGuestIdentityToMyAccountResponse {
-  string customer_identity_id = 1;
-  string user_id = 2;
-  bool is_primary_for_user = 3;
-  string account_linked_at = 4;
-}
-
-message GetMyGuestOrderSyncRequest {
-  string access_credential = 1;
-}
-
-message GetMyGuestOrderSyncResponse {
-  // PENDING or NONE.
-  string status = 1;
-  // Only when status is PENDING: the guest identity IAM matched to the account email.
-  optional string guest_customer_identity_id = 2;
-}
-
-message SyncMyGuestOrdersRequest {
-  string access_credential = 1;
-  // Client idempotency key (UUID): a replay after success answers the same linked identity.
-  string request_id = 2;
+  // GUEST_VERIFIED or ACCOUNT_EXISTS.
+  string outcome = 6;
+  // GUEST_VERIFIED only.
+  string user_id = 7;
+  string phone = 8;
+  // ACCOUNT_EXISTS only, when the caller sent no guest session.
+  optional string guest_session_token = 9;
+  optional string guest_session_expires_at = 10;
 }
 
 message CreateGuestSessionRequest {
@@ -619,6 +620,7 @@ message ValidateGuestAccessTokenRequest {
 }
 
 message ValidateGuestAccessTokenResponse {
+  // users.id of the GUEST user (name kept until every service moves to V3).
   string customer_identity_id = 1;
   string expires_at = 2;
   optional string checkout_guest_session_id = 3;
@@ -632,13 +634,10 @@ message RevokeGuestSessionResponse {
   bool revoked = 1;
 }
 
-message ExportDataSubjectProfileRequest {
-  string customer_identity_id = 1;
+message ListActiveUserIdsByRoleRequest {
+  string role_code = 1;
 }
 
-message DataSubjectProfileExport {
-  // JSON document of the customer identity and, when linked, the account profile.
-  string data_json = 1;
-  // The requester's verified email (account email or verified contact email); empty when none.
-  optional string verified_email = 2;
+message ListActiveUserIdsByRoleResponse {
+  repeated string user_ids = 1;
 }

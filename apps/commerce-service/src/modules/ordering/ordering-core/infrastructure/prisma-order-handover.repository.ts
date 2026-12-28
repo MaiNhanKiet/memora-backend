@@ -73,6 +73,17 @@ function snapshotDeliveryAddress(
 export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  async getOrderNumbers(
+    orderIds: readonly string[],
+  ): Promise<{ orderId: string; orderNo: string }[]> {
+    if (orderIds.length === 0) return [];
+    const rows = await this.prisma.orders.findMany({
+      where: { id: { in: [...orderIds] } },
+      select: { id: true, order_no: true },
+    });
+    return rows.map((row) => ({ orderId: row.id, orderNo: row.order_no }));
+  }
+
   getContext(orderId: string): Promise<GetPickupOrderContextResponse> {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrder(tx, orderId);
@@ -526,22 +537,16 @@ export class PrismaOrderHandoverRepository implements OrderHandoverRepository {
         recipient_name: true,
         recipient_phone: true,
         delivery_address_json: true,
-        quotes_orders_current_quote_idToquotes: {
-          select: { delivery_amount: true },
-        },
       },
     });
     const address = snapshotDeliveryAddress(order.delivery_address_json);
     const recipientName = order.recipient_name?.trim();
     const recipientPhone = order.recipient_phone?.trim();
-    if (
-      !address ||
-      !recipientName ||
-      !recipientPhone ||
-      !order.quotes_orders_current_quote_idToquotes?.delivery_amount.eq(0)
-    ) {
+    // Pricing rules (2026-12-11): the delivery fee comes from the DELIVERY_FEE rule and is paid
+    // with the last payment, so a non-zero fee no longer blocks the delivery.
+    if (!address || !recipientName || !recipientPhone) {
       throw new ConflictException(
-        'Delivery requires a confirmed recipient, Ho Chi Minh City address and zero delivery fee',
+        'Delivery requires a confirmed recipient and Ho Chi Minh City address',
       );
     }
     return { address, recipientName, recipientPhone };

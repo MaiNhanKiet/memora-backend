@@ -80,12 +80,12 @@ export function resolveFinalQuoteRingItemBlocker(
     return version.status === 'REVIEW_NOT_REQUIRED'
       ? undefined
       : 'VERSION_STATUS_NOT_READY';
-  if (version.status !== 'MANAGER_APPROVED')
-    return 'DESIGN_NOT_MANAGER_APPROVED';
-  // V1/V2: a reviewed design also needs the customer's Confirm.
-  return version.customerConfirmedAt
+  // final-quote-two-step (Kiệt, 2026-12-11): the Manager's approval is enough. The customer
+  // already approved this exact placement before submitting it; paying P2 records the design
+  // confirmation (customer_confirmed_at) together with the Final Confirmation.
+  return version.status === 'MANAGER_APPROVED'
     ? undefined
-    : 'AWAITING_CUSTOMER_CONFIRMATION';
+    : 'DESIGN_NOT_MANAGER_APPROVED';
 }
 
 export function resolveFinalQuotePreparationStatus(
@@ -339,6 +339,9 @@ export function resolveOrderNextPayment(
   );
   let stage: string;
   let target: number;
+  // Pricing rules (Q3, 2026-12-11): the delivery fee is not part of P1; it is collected with
+  // the last payment before handover (P2 for FP/SW, P3 for All-NONE).
+  const ringsTotal = quote.totalAmount - quote.deliveryAmount;
   if (
     order.status === 'AWAITING_P1' &&
     ((hasPersonalization &&
@@ -351,11 +354,19 @@ export function resolveOrderNextPayment(
         quote.status === 'ACCEPTED'))
   ) {
     stage = 'DEPOSIT_P1';
-    target = Math.round(quote.totalAmount * 0.3);
-  } else if (quote.quoteType === 'FINAL' && quote.status === 'ACCEPTED') {
+    target = Math.round(ringsTotal * 0.3);
+  } else if (
+    quote.quoteType === 'FINAL' &&
+    (quote.status === 'ACCEPTED' ||
+      // final-quote-pay-to-confirm: an FP/SW Final Quote is payable once ISSUED; paying P2
+      // records the customer's confirmation.
+      (quote.status === 'ISSUED' &&
+        order.status === 'AWAITING_P2' &&
+        hasPersonalization))
+  ) {
     if (order.status === 'AWAITING_P2' && hasPersonalization) {
       stage = 'MILESTONE_P2';
-      target = Math.ceil(quote.totalAmount * 0.7);
+      target = Math.ceil(ringsTotal * 0.7) + quote.deliveryAmount;
     } else if (order.status === 'READY_FOR_HANDOVER') {
       // All-NONE pays the remainder (total minus P1) as P3, PayOS only.
       stage = 'FINAL_P3';

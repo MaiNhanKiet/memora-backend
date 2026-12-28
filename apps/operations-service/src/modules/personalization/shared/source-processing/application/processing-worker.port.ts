@@ -252,6 +252,33 @@ export interface ArTargetResult {
   readonly targetJson: WorkerObject;
 }
 
+/** One reference image the frame is compared with (the worker reads it from storage). */
+export interface ArScanTarget {
+  readonly id: string;
+  readonly key: string;
+}
+
+/** POST /v1/ar/scan: one camera frame (JPEG/PNG, base64) against up to 200 references. */
+export interface ArScanInput {
+  readonly frameBase64: string;
+  readonly targets: readonly ArScanTarget[];
+}
+
+export interface ArScanResult {
+  readonly checkerVersion: string;
+  readonly matched: boolean;
+  readonly targetId?: string;
+  readonly confidence?: number;
+  readonly inliers?: number;
+  readonly correlation?: number;
+  /** Four [x, y] corners of the match in the frame's own pixels. */
+  readonly quad?: readonly (readonly [number, number])[];
+  readonly frameWidth: number;
+  readonly frameHeight: number;
+  /** Targets that were missing, unreadable or without ink. */
+  readonly skipped: readonly string[];
+}
+
 /**
  * DATA: the input is bad, retrying cannot help (4xx except 401/408/429).
  * UNAUTHORIZED: secret mismatch (401).
@@ -297,6 +324,8 @@ export interface ProcessingWorkerPort {
   checkArScannability(input: ArCheckInput): Promise<ArCheckResult>;
   /** POST /v1/ar/target (worker 1.1.0): the scanner reference image of one ring item. */
   createArTarget(input: ArTargetInput): Promise<ArTargetResult>;
+  /** POST /v1/ar/scan (worker 1.2.0): which reference one camera frame shows. */
+  scanArFrame(input: ArScanInput): Promise<ArScanResult>;
 }
 
 export const PROCESSING_WORKER_PORT = Symbol('PROCESSING_WORKER_PORT');
