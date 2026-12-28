@@ -143,6 +143,7 @@ export class AdminQuoteRequestsController {
               bandWidthMm: spec.bandWidthMm,
               bandThicknessMm: spec.bandThicknessMm,
               faceWidthMm: spec.faceWidthMm ?? undefined,
+              craftDays: spec.craftDays,
             }
           : undefined,
         approvedVariantId: body.approvedVariantId ?? undefined,

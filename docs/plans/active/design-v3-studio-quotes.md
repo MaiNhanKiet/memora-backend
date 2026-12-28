@@ -142,6 +142,7 @@ Design document 3.2, 3.3, 5.1, 5.2 and DES-04 to DES-19. Decisions on top of it:
 - Q3: PENDING, or APPROVED without a quote. Repeated: 200.
 - What the customer sees per request: `versionNo`, `stage` (`WAITING_REVIEW`, `WAITING_PRICE`, `NEEDS_CHANGES`, `REJECTED`, `CANCELLED`, `QUOTED`), the snapshot, `reviewNote` only for NEEDS_CHANGES and REJECTED, and quotes with `priceVnd`, `lines`, `managerNote`, `expectedCompletionDate`, `validUntil`, `status`. Never `workshopQuote`, a supplier, a cost, the reason of a return, or who did it.
 - M3: `{ result: "APPROVED"|"NEEDS_CHANGES"|"REJECTED", technicalSpec: { weightG, bandWidthMm, bandThicknessMm, faceWidthMm? }, approvedVariantId?, reviewNote? }`. Only PENDING; two at once: the second gets 409. No money anywhere in the request or the answer to a Jeweler: M1 and M2 leave `estimate`, lines and quotes out without `quote.approve`.
+- M3 also needs `technicalSpec.craftDays` (1 to 365, added 2026-12-28): the days the Jeweler needs, without waiting for a workshop. M2 gives it to the Manager, and `defaultValidDays` (`quote_valid_days`). The page suggests the completion date: today + days the price is held + `leadTimeDays` of the workshop + `craftDays`. The Manager may choose another one; the customer reads only the date. A review from before has no `craftDays`.
 - M4 and M5: `{ laborVnd, expectedCompletionDate, managerNote?, workshopQuote?, validDays? }`. Material from `weightG` and the current price of the chosen material, stones and engravings from the current prices, labor typed by the Manager. `workshopQuote` is required exactly when there is no `approvedVariantId` (DES-17). Stock of the stones, and of the approved blank, is checked. `validUntil`: 23:59:59 Vietnam time, `quote_valid_days` days later. `quote_code` is `BG` and at least 6 digits or letters, unique, retried on a clash.
 - A SENT or ACCEPTED quote past `valid_until` reads as EXPIRED everywhere. It is written as EXPIRED by the next change that touches it, so the unique index never blocks a new quote. A new quote on the same request needs no new review.
 - Q4 in one transaction with the design locked: the quote is SENT and in time, the design is not ORDERED; the design gets the config, name excepted, blank and model of that version, `ai_versions` kept, and IN_CART; other open quotes of the design become CANCELLED with a reason. Accepted twice: 200.
@@ -277,3 +278,11 @@ Known limits:
 - Recordings saved before part D were never cleaned. The customer has to upload them again.
 - `GET /cart` does not tell that the chosen seconds are silent; the quote request does, and step 5 has to for a Preset ring.
 - The worker change lives in `memora-python-services`, branch `feat/worker-v3-soundwave`. V3 needs worker 1.2.0.
+
+### Days to make a Custom ring (2026-12-28)
+
+| Check | Result |
+|---|---|
+| Typecheck, lint of the changed files, proto check, boundaries, guardrails, build of the Gateway and Commerce | PASS |
+| Unit tests: whole suite before the test data had the new field (only those tests and `pickup-holiday.spec.ts` failed), then the tests of quotes | 94 of 94 in the tests of quotes |
+| Live calls: review without days or with 0 refused, both numbers for the Manager, quote sent, only the date for the customer | PASS, 7 of 7 |
