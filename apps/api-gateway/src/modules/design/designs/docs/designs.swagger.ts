@@ -81,7 +81,7 @@ export function ApiUpdateDesignDocs() {
   return applyDecorators(
     ApiDesignRoute(
       'Change a design',
-      'Only the fields that are sent change; `stones`, `engravings` and `changes` are replaced as a whole. A Preset in the cart stays there. A Custom ring, also one that was a Preset, leaves the cart. A new name never does anything else.',
+      'Only the fields that are sent change; `stones`, `engravings` and `changes` are replaced as a whole. A Preset in the cart stays there. A Custom ring, also one that was a Preset, leaves the cart; the quote it had can be accepted again until it expires, and then the design becomes that version again. A new name or quantity never does anything else.',
     ),
     ApiSuccessResponse({ type: DesignDto }),
     invalidBody(),

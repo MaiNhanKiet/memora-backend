@@ -30,9 +30,9 @@ function toCartItemDto(item: CartItem): CartItemDto {
     designType: item.designType,
     designName: item.designName ?? null,
     ringVariantId: item.ringVariantId || null,
-    sku: item.sku,
-    templateId: item.templateId,
-    templateName: item.templateName,
+    sku: item.sku || null,
+    templateId: item.templateId || null,
+    templateName: item.templateName || null,
     materialName: item.materialName,
     ringSizeCode: item.ringSizeCode,
     innerDiameterMm: item.innerDiameterMm,
@@ -55,6 +55,13 @@ function toCartItemDto(item: CartItem): CartItemDto {
       message,
       field: field ?? null,
     })),
+    quote: item.quote
+      ? {
+          quoteId: item.quote.quoteId,
+          quoteCode: item.quote.quoteCode,
+          validUntil: item.quote.validUntil,
+        }
+      : null,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   };

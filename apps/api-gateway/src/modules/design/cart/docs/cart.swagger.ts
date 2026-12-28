@@ -61,7 +61,7 @@ export function ApiGetCartDocs() {
   return applyDecorators(
     ApiCartRoute(
       '[DESIG-001] The cart',
-      'Price and stock are the ones of this moment: no price is stored and no stock is held. An item that can no longer be ordered stays, with its `issues`. An empty cart is an answer, not an error.',
+      'Stock and the price of a Preset ring are the ones of this moment, a Custom ring has the price of its quote. No stock is held. An item that can no longer be ordered stays, with its `issues`. An empty cart is an answer, not an error.',
     ),
     guestSession(),
   );
@@ -86,7 +86,7 @@ export function ApiAddCartItemDocs() {
     itemRefused({
       conflict: '`DESIGN_ORDERED`: this design was already ordered.',
       precondition:
-        '`CART_QUOTE_REQUIRED`: a Custom ring enters the cart with its accepted quote.',
+        '`CART_QUOTE_REQUIRED`: a Custom ring enters the cart with `POST /quotes/:quoteId/accept`.',
     }),
   );
 }
@@ -104,7 +104,7 @@ export function ApiUpdateCartItemDocs() {
     itemNotFound(),
     itemRefused({
       precondition:
-        '`CART_EDIT_DESIGN`: the blank and stones of an engraved ring change with `PATCH /designs/:designId`.',
+        '`CART_EDIT_DESIGN`: the blank and stones of an engraved or Custom ring change with `PATCH /designs/:designId`.',
     }),
   );
 }
@@ -113,7 +113,7 @@ export function ApiRemoveCartItemDocs() {
   return applyDecorators(
     ApiCartRoute(
       '[DESIG-004] Remove an item',
-      'A ring with a name or an engraving stays among the designs, as a draft. Answers the rest of the cart.',
+      'A ring with a name or an engraving stays among the designs, as a draft. So does a Custom ring, whose quote can be accepted again until it expires. Answers the rest of the cart.',
     ),
     guestSession(),
     itemNotFound(),

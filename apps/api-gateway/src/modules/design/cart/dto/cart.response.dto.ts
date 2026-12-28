@@ -8,7 +8,21 @@ import { PriceEstimateLineDto } from '../../../pricing/estimates/dto/price-estim
 import { DesignEngravingDto } from '../../shared/dto/design-parts.response.dto';
 
 const NO_PRICE =
-  'Null: the ring cannot be made as chosen, or a part has no price. `issues` says why.';
+  'Null: the ring cannot be made as chosen, a part has no price, or the quote has expired. `issues` says why.';
+
+const NO_BLANK =
+  'Null: a Custom ring that did not start from a blank of the catalog';
+
+export class CartQuoteDto {
+  @ApiProperty({ format: 'uuid' })
+  quoteId!: string;
+
+  @ApiProperty({ example: 'BG7K2M9P' })
+  quoteCode!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  validUntil!: string;
+}
 
 export class CartItemStoneDto {
   @ApiProperty({ example: 'MAIN' })
@@ -44,19 +58,32 @@ export class CartItemDto {
     type: String,
     format: 'uuid',
     nullable: true,
-    description:
-      'Null: a Custom ring that did not start from a blank of the catalog',
+    description: NO_BLANK,
   })
   ringVariantId!: string | null;
 
-  @ApiProperty({ description: 'SKU of the blank' })
-  sku!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: `SKU of the blank. ${NO_BLANK}`,
+  })
+  sku!: string | null;
 
-  @ApiProperty({ format: 'uuid' })
-  templateId!: string;
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: NO_BLANK,
+  })
+  templateId!: string | null;
 
-  @ApiProperty({ example: 'Nhẫn solitaire' })
-  templateName!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Nhẫn solitaire',
+    description: NO_BLANK,
+  })
+  templateName!: string | null;
 
   @ApiProperty({ example: 'Bạc 925' })
   materialName!: string;
@@ -89,7 +116,7 @@ export class CartItemDto {
     type: Number,
     nullable: true,
     example: 1380000,
-    description: `One ring, with the prices in effect now. ${NO_PRICE}`,
+    description: `One ring: the prices in effect now, or the quote of a Custom ring. ${NO_PRICE}`,
   })
   unitPriceVnd!: number | null;
 
@@ -105,9 +132,16 @@ export class CartItemDto {
   @ApiProperty({
     type: [CatalogIssueDto],
     description:
-      'Why the item cannot be ordered now; empty when it can. Codes of `POST /catalog/configurations/validate` and `POST /pricing/estimates`, of a design, `VARIANT_OUT_OF_STOCK` and `GEMSTONE_OUT_OF_STOCK`.',
+      'Why the item cannot be ordered now; empty when it can. Codes of `POST /catalog/configurations/validate` and `POST /pricing/estimates`, of a design, `VARIANT_OUT_OF_STOCK`, `GEMSTONE_OUT_OF_STOCK` and `QUOTE_EXPIRED`.',
   })
   issues!: CatalogIssueDto[];
+
+  @ApiProperty({
+    type: CartQuoteDto,
+    nullable: true,
+    description: 'CUSTOM only: where the price comes from',
+  })
+  quote!: CartQuoteDto | null;
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;

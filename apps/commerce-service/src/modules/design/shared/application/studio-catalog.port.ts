@@ -16,11 +16,16 @@ export type CatalogNeeds = Pick<
 >;
 
 export interface StudioCatalogReader {
-  /** The same number of queries for one design and for a page of them. */
+  /**
+   * The same number of queries for one design and for a page of them. `customerId`: whose recordings
+   * the engravings may use.
+   */
   read(
     customerId: string,
     designs: readonly CatalogNeeds[],
   ): Promise<ShownCatalog>;
   /** Sets `url` on the links of public files. Without an answer they stay as they are. */
   attachUrls(links: readonly CatalogAssetLink[]): Promise<void>;
+  /** The same for models, private ones included. For staff only. */
+  attachModelUrls(links: readonly CatalogAssetLink[]): Promise<void>;
 }

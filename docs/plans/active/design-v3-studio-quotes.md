@@ -185,3 +185,20 @@ Known limits:
 - Measures can be changed only on a blank with both a minimum and a maximum in `geometry_spec.limits`.
 - `GET /personalization/fingerprint/frames` still calls an RPC that V3 does not host.
 
+
+### Part B (2026-12-28)
+
+| Check | Result |
+|---|---|
+| Typecheck of the root project and the four apps, lint, proto check, boundaries, guardrails | PASS |
+| Unit tests, whole suite in 4 shards | 1,789 passed, 5 skipped, 1 failed: `pickup-holiday.spec.ts`, which failed before this work |
+| The use cases of quotes, designs and cart on the V3 migrations in an in-process PostgreSQL | PASS |
+| Build of the four apps | PASS |
+| Live calls through HTTP on the local V3 database with a customer, a Jeweler and a Manager: request, review, return, price preview, quote with a workshop blank and with a stock blank, accept, cart, edit, new version, expiry, rejection, cancel, daily limit, notices, and no amount in an answer to a Jeweler | PASS, 59 of 59 |
+| Two calls at the same moment: request, assess, send, accept, last request of the day | PASS |
+| Garage storage, private link of an AI model | NOT RUN |
+
+Known limits:
+
+- An ordered design keeps its open requests and quotes. Commerce refuses to change them; ordering has to close them.
+- Notes are free text: nothing stops a Manager from writing a cost in `managerNote` (DES-15).

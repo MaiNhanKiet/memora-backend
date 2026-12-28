@@ -4,8 +4,8 @@ import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { ownEngravingSources } from '../../../shared/engraving-sources/own-engraving-sources';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { RingConfigurationReader } from '../../../shared/ring-configuration';
-import { sourceIdsOf } from '../../shared/domain/design-config';
-import { templateCovers } from '../../shared/infrastructure/template-covers';
+import { sourceIdsOf } from '../domain/design-config';
+import { templateCovers } from './template-covers';
 import type {
   CatalogNeeds,
   ShownCatalog,
@@ -49,6 +49,10 @@ export class PrismaStudioCatalogReader implements StudioCatalogReader {
 
   attachUrls(links: readonly CatalogAssetLink[]): Promise<void> {
     return this.files.attachUrls(links);
+  }
+
+  attachModelUrls(links: readonly CatalogAssetLink[]): Promise<void> {
+    return this.files.attachModelUrls(links);
   }
 
   private async materials(

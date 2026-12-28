@@ -1,0 +1,33 @@
+import { Module } from '@nestjs/common';
+import { ExperienceGrpcModule } from '../../shared/experience-grpc/experience-grpc.module';
+import { CustomRingEstimates } from '../../shared/price-book/custom-ring-estimates';
+import { STUDIO_CATALOG } from '../shared/application/studio-catalog.port';
+import { PrismaStudioCatalogReader } from '../shared/infrastructure/prisma-studio-catalog.reader';
+import { CustomerQuotesUseCases } from './application/customer-quotes.use-cases';
+import { QUOTE_MARKET } from './application/quote-market.port';
+import { QuoteNotices } from './application/quote-notices';
+import { QuotePricingUseCases } from './application/quote-pricing.use-cases';
+import { QuoteReviewUseCases } from './application/quote-review.use-cases';
+import { QuoteViews } from './application/quote-views';
+import { QUOTE_REPOSITORY } from './application/quote.repository';
+import { PrismaQuoteMarketReader } from './infrastructure/prisma-quote-market.reader';
+import { PrismaQuoteRepository } from './infrastructure/prisma-quote.repository';
+import { QuoteGrpcController } from './presentation/quote.grpc.controller';
+
+/** The price of a Custom ring: request, review by a Jeweler, quote by a Manager, answer. */
+@Module({
+  imports: [ExperienceGrpcModule],
+  controllers: [QuoteGrpcController],
+  providers: [
+    CustomerQuotesUseCases,
+    QuoteReviewUseCases,
+    QuotePricingUseCases,
+    QuoteViews,
+    QuoteNotices,
+    CustomRingEstimates,
+    { provide: QUOTE_REPOSITORY, useClass: PrismaQuoteRepository },
+    { provide: QUOTE_MARKET, useClass: PrismaQuoteMarketReader },
+    { provide: STUDIO_CATALOG, useClass: PrismaStudioCatalogReader },
+  ],
+})
+export class QuotesModule {}

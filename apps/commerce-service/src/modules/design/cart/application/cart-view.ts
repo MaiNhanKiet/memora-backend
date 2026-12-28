@@ -26,25 +26,32 @@ export function toCart(
 
 function toItem(
   { line, price, issues }: CheckedLine,
-  { variants, gemstones, sources, covers }: CartCatalog,
+  catalog: CartCatalog,
   links: AssetLinks,
 ): CartItem {
+  const { variants, gemstones, sources, covers } = catalog;
+  const custom = line.designType === 'CUSTOM' ? line : undefined;
   // A blank of a cart is never deleted: `ring_designs` refers to it. A guest cart may outlive one.
-  const variant = variants.get(line.ringVariantId);
+  // A Custom ring may have none.
+  const { ringVariantId = '' } = line;
+  const variant = variants.get(ringVariantId);
   const cover = variant && covers.get(variant.templateId);
+  const material = catalog.materialNames.get(custom?.materialId ?? '');
+  const ringSize = catalog.ringSizes.get(custom?.ringSizeId ?? '');
   return {
     itemId: line.id,
-    ringVariantId: line.ringVariantId,
+    ringVariantId,
     sku: variant?.sku ?? '',
     templateId: variant?.templateId ?? '',
     templateName: variant?.templateName ?? '',
-    materialName: variant?.materialName ?? '',
-    ringSizeCode: variant?.ringSizeCode ?? '',
-    innerDiameterMm: variant?.innerDiameterMm ?? 0,
+    materialName: material ?? variant?.materialName ?? '',
+    ringSizeCode: ringSize?.code ?? variant?.ringSizeCode ?? '',
+    innerDiameterMm: ringSize?.innerDiameterMm ?? variant?.innerDiameterMm ?? 0,
     coverImage: cover === undefined ? undefined : links.to(cover),
-    stones: line.stones.map((stone) => {
-      const gemstone = gemstones.get(stone.gemstoneId);
-      return { ...stone, sku: gemstone?.sku, name: gemstone?.name };
+    stones: line.stones.map(({ positionCode, gemstoneId, quantity }) => {
+      const gemstone = gemstones.get(gemstoneId);
+      const { sku, name } = gemstone ?? {};
+      return { positionCode, gemstoneId, quantity, sku, name };
     }),
     quantity: line.quantity,
     unitPriceVnd: price?.unitVnd.toString(),
@@ -53,11 +60,16 @@ function toItem(
     issues: [...issues],
     createdAt: line.createdAt.toISOString(),
     updatedAt: line.updatedAt.toISOString(),
-    designType: 'PRESET',
+    designType: line.designType ?? 'PRESET',
     designName: line.name,
     engravings: line.engravings?.map((engraving) =>
       toWireEngraving(engraving, sources),
     ),
     memoryEnabled: line.memoryEnabled ?? false,
+    quote: custom?.quote && {
+      quoteId: custom.quote.id,
+      quoteCode: custom.quote.code,
+      validUntil: custom.quote.validUntil.toISOString(),
+    },
   };
 }

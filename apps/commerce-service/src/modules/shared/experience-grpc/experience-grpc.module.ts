@@ -4,6 +4,7 @@ import { OutboundGrpcConnection, type OutboundGrpcTarget } from '@app/common';
 import { EXPERIENCE_PACKAGE } from '@app/contracts';
 import { AssetFiles } from './asset-files';
 import { EXPERIENCE_GRPC } from './experience-grpc.token';
+import { Notices } from './notices';
 import { PlatformSettings } from './platform-settings';
 
 @Module({
@@ -17,12 +18,16 @@ import { PlatformSettings } from './platform-settings';
             'commerce.experienceNotifications',
           ),
           packages: [EXPERIENCE_PACKAGE],
-          protoFiles: ['experience/v1/platform.proto'],
+          protoFiles: [
+            'experience/v1/platform.proto',
+            'experience/v1/notification.proto',
+          ],
         }),
     },
     AssetFiles,
+    Notices,
     PlatformSettings,
   ],
-  exports: [EXPERIENCE_GRPC, AssetFiles, PlatformSettings],
+  exports: [EXPERIENCE_GRPC, AssetFiles, Notices, PlatformSettings],
 })
 export class ExperienceGrpcModule {}

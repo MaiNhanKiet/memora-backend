@@ -1,10 +1,21 @@
 import type { ErrorReason } from '@app/common';
-import { CART_STOCK_ISSUES, type PriceEstimateLine } from '@app/contracts';
+import { CART_QUOTE_EXPIRED, type PriceEstimateLine } from '@app/contracts';
 import type { PriceBook } from '../../../shared/price-book/price-book';
 import { priceRing } from '../../../shared/price-book/price-ring';
 import type { AvailableStock } from '../../../shared/stock-levels/available-stock';
-import { reviewPreset, type RingCatalog } from '../../shared/domain/review';
-import type { CartLine } from './cart-line';
+import { quoteStatusAt } from '../../shared/domain/quote-status';
+import {
+  Review,
+  reviewEngravings,
+  reviewPreset,
+  type RingCatalog,
+} from '../../shared/domain/review';
+import {
+  neededStock,
+  stockIssues,
+  type StockUse,
+} from '../../shared/domain/stock-issues';
+import type { CartLine, CustomLine, PresetLine } from './cart-line';
 
 /** The catalog, prices and stock a cart is checked against, read at one moment. */
 export interface CartMarket extends RingCatalog {
@@ -29,74 +40,66 @@ export function checkLines(
   lines: readonly CartLine[],
   market: CartMarket,
 ): CheckedLine[] {
-  const needed = neededStock(lines);
+  const needed = neededStock(lines.map(stockUse));
   return lines.map((line) => {
-    const variant = market.variants.get(line.ringVariantId);
-    const issues = reviewPreset(line, market).all;
-    if (issues.length > 0 || !variant) return { line, issues };
-
-    const priced = priceRing(line, variant, market.gemstones, market.prices);
-    return {
-      line,
-      ...(priced.missing.length === 0 && {
-        price: { unitVnd: priced.totalVnd, lines: priced.lines },
-      }),
-      issues: [...priced.missing, ...stockIssues(line, market, needed)],
-    };
+    const shortages = stockIssues(stockUse(line), market, needed);
+    return line.designType === 'CUSTOM'
+      ? checkCustom(line, market, shortages)
+      : checkPreset(line, market, shortages);
   });
 }
 
-interface NeededStock {
-  readonly variants: ReadonlyMap<string, number>;
-  readonly gemstones: ReadonlyMap<string, number>;
+/** Of a Custom ring the blank the Jeweler approved, not the one it was designed from. */
+function stockUse(line: CartLine): StockUse {
+  const { stones, quantity } = line;
+  const blankId =
+    line.designType === 'CUSTOM'
+      ? line.quote?.approvedVariantId
+      : line.ringVariantId;
+  return { blankId, stones, quantity };
 }
 
-function neededStock(lines: readonly CartLine[]): NeededStock {
-  const variants = new Map<string, number>();
-  const gemstones = new Map<string, number>();
-  const add = (counts: Map<string, number>, id: string, quantity: number) =>
-    counts.set(id, (counts.get(id) ?? 0) + quantity);
-  for (const line of lines) {
-    add(variants, line.ringVariantId, line.quantity);
-    for (const { gemstoneId, quantity } of line.stones) {
-      add(gemstones, gemstoneId, quantity * line.quantity);
-    }
-  }
-  return { variants, gemstones };
-}
+function checkPreset(
+  line: PresetLine,
+  market: CartMarket,
+  shortages: readonly ErrorReason[],
+): CheckedLine {
+  const variant = market.variants.get(line.ringVariantId);
+  const issues = reviewPreset(line, market).all;
+  if (issues.length > 0 || !variant) return { line, issues };
 
-function stockIssues(
-  line: CartLine,
-  { stock, gemstones }: CartMarket,
-  needed: NeededStock,
-): ErrorReason[] {
-  const issues: ErrorReason[] = [];
-  const check = (
-    kind: keyof NeededStock,
-    id: string,
-    issue: { code: string; name: string; field: string },
-  ) => {
-    const available = stock[kind].get(id) ?? 0;
-    if (available >= (needed[kind].get(id) ?? 0)) return;
-    const { code, name, field } = issue;
-    // A customer never sees how many are left.
-    const state = available > 0 ? 'không đủ số lượng bạn chọn' : 'đã hết hàng';
-    issues.push({ code, message: `${name} ${state}`, field });
+  const priced = priceRing(line, variant, market.gemstones, market.prices);
+  return {
+    line,
+    ...(priced.missing.length === 0 && {
+      price: { unitVnd: priced.totalVnd, lines: priced.lines },
+    }),
+    issues: [...priced.missing, ...shortages],
   };
-  check('variants', line.ringVariantId, {
-    code: CART_STOCK_ISSUES.VARIANT,
-    name: 'Mẫu nhẫn này',
-    field: 'ringVariantId',
-  });
-  line.stones.forEach(({ gemstoneId }, index) => {
-    if (line.stones.findIndex((s) => s.gemstoneId === gemstoneId) !== index) {
-      return;
-    }
-    check('gemstones', gemstoneId, {
-      code: CART_STOCK_ISSUES.GEMSTONE,
-      name: gemstones.get(gemstoneId)?.name ?? 'Đá đã chọn',
-      field: `stones[${index}].gemstoneId`,
-    });
-  });
-  return issues;
+}
+
+/** A Jeweler and a Manager already said that the ring can be made, and for how much. */
+function checkCustom(
+  line: CustomLine,
+  { at, variants, sources }: CartMarket,
+  shortages: readonly ErrorReason[],
+): CheckedLine {
+  const { quote, ringVariantId = '' } = line;
+  const review = new Review();
+  // The recording may have been deleted since.
+  reviewEngravings(line, variants.get(ringVariantId), sources, review);
+  const issues = [...review.all, ...shortages];
+  if (
+    quote &&
+    quoteStatusAt(quote.status, quote.validUntil, at) === 'ACCEPTED'
+  ) {
+    const price = { unitVnd: quote.priceVnd, lines: quote.lines };
+    return { line, price, issues };
+  }
+  const expired = {
+    code: CART_QUOTE_EXPIRED,
+    message: 'Báo giá của nhẫn này đã hết hạn, hãy gửi lại yêu cầu báo giá',
+    field: 'quote',
+  };
+  return { line, issues: [expired, ...issues] };
 }

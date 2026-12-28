@@ -7,6 +7,7 @@ import type {
   DesignFields,
   DesignRing,
   DesignStone,
+  QuotedDesign,
 } from '@app/contracts';
 import {
   toFileDto,
@@ -23,6 +24,7 @@ import type {
   DesignStoneBodyDto,
   UpdateDesignBodyDto,
 } from '../dto/designs.request.dto';
+import type { QuotedDesignDto } from '../../quotes/dto/quotes.response.dto';
 import type {
   CustomRingEstimateDto,
   DesignDto,
@@ -77,10 +79,21 @@ export function toEngraving(
 
 export function toDesignDto(design: Design): DesignDto {
   return {
+    ...toQuotedDesignDto(design),
     designId: design.designId,
-    name: design.name ?? null,
     designType: design.designType,
     status: design.status,
+    quantity: design.quantity,
+    issues: (design.issues ?? []).map(toIssueDto),
+    createdAt: design.createdAt,
+    updatedAt: design.updatedAt,
+  };
+}
+
+/** The ring of a design, or of one version of it. */
+export function toQuotedDesignDto(design: QuotedDesign): QuotedDesignDto {
+  return {
+    name: design.name ?? null,
     ringVariantId: design.ringVariantId ?? null,
     materialId: design.materialId ?? null,
     materialName: design.materialName ?? null,
@@ -91,12 +104,8 @@ export function toDesignDto(design: Design): DesignDto {
     stones: (design.stones ?? []).map(toStoneDto),
     engravings: (design.engravings ?? []).map(toDesignEngravingDto),
     memoryEnabled: design.memoryEnabled ?? false,
-    quantity: design.quantity,
     glb: design.glb ? toFileDto(design.glb) : null,
     ring: design.ring ? toRingDto(design.ring) : null,
-    issues: (design.issues ?? []).map(toIssueDto),
-    createdAt: design.createdAt,
-    updatedAt: design.updatedAt,
   };
 }
 
@@ -137,7 +146,7 @@ function toStoneDto(stone: DesignStone): DesignStoneDto {
   };
 }
 
-function toRingDto(ring: DesignRing): DesignRingDto {
+export function toRingDto(ring: DesignRing): DesignRingDto {
   return {
     sku: ring.sku,
     templateId: ring.templateId,

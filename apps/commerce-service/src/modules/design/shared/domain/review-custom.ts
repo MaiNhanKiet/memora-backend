@@ -1,11 +1,11 @@
 import type { ConfiguredVariant } from '../../../shared/ring-configuration';
-import type { Measure } from '../../shared/domain/design-config';
+import type { Measure } from './design-config';
 import {
   Review,
   reviewEngravings,
   reviewIds,
   type RingCatalog,
-} from '../../shared/domain/review';
+} from './review';
 import type { DesignContent } from './ring-design';
 import { overlappingStones } from './overlapping-stones';
 

@@ -73,7 +73,7 @@ export function basisOfBlank(
 
 export function priceCustomRing(
   ring: CustomRing,
-  { weightG, labor }: EstimateBasis,
+  { weightG, labor }: Pick<EstimateBasis, 'weightG' | 'labor'>,
   prices: PriceBook,
 ): PricedCustomRing {
   const price = new RingPriceLines(prices);

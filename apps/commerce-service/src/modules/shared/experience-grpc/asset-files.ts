@@ -25,11 +25,27 @@ export class AssetFiles {
   ) {}
 
   /** Sets `url` on the links of public files. Without an answer they stay as they are. */
-  async attachUrls(links: readonly CatalogAssetLink[]): Promise<void> {
+  attachUrls(links: readonly CatalogAssetLink[]): Promise<void> {
+    return this.attach(links, false);
+  }
+
+  /**
+   * The same for models, private ones included: for staff who work on the ring of a customer. The
+   * links end after ten minutes.
+   */
+  attachModelUrls(links: readonly CatalogAssetLink[]): Promise<void> {
+    return this.attach(links, true);
+  }
+
+  private async attach(
+    links: readonly CatalogAssetLink[],
+    withPrivateLinks: boolean,
+  ): Promise<void> {
+    if (links.length === 0) return;
     try {
       const files = await this.resolve(
         links.map(({ assetId }) => assetId),
-        { verifyStored: false, timeoutMs: LINK_TIMEOUT_MS },
+        { verifyStored: false, withPrivateLinks, timeoutMs: LINK_TIMEOUT_MS },
       );
       for (const link of links) {
         const url = files.get(link.assetId)?.url;
@@ -42,7 +58,11 @@ export class AssetFiles {
 
   async resolve(
     assetIds: readonly string[],
-    options: { verifyStored: boolean; timeoutMs: number },
+    options: {
+      verifyStored: boolean;
+      withPrivateLinks?: boolean;
+      timeoutMs: number;
+    },
   ): Promise<Map<string, ResolvedAsset>> {
     const ids = [...new Set(assetIds)];
     const files = new Map<string, ResolvedAsset>();
@@ -53,6 +73,7 @@ export class AssetFiles {
             {
               ids: ids.slice(start, start + RESOLVE_ASSETS_MAX),
               verifyStored: options.verifyStored,
+              withPrivateLinks: options.withPrivateLinks,
             },
             metadata,
           ),

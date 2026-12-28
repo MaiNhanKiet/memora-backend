@@ -1,5 +1,5 @@
 import type { ConfiguredGemstone } from '../../../shared/ring-configuration';
-import type { DesignStone, Vector } from '../../shared/domain/design-config';
+import type { DesignStone, Vector } from './design-config';
 
 /** Stones that touch do not overlap, whatever the last digit of a computed position says. */
 const TOLERANCE_MM = 0.001;
