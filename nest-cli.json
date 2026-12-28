@@ -76,16 +76,6 @@
         "assets": ["modules/ordering/ordering-core/assets/fonts/*"]
       }
     },
-    "operations-service": {
-      "type": "application",
-      "root": "apps/operations-service",
-      "entryFile": "main",
-      "sourceRoot": "apps/operations-service/src",
-      "compilerOptions": {
-        "webpackConfigPath": "apps/operations-service/webpack.config.js",
-        "tsConfigPath": "apps/operations-service/tsconfig.app.json"
-      }
-    },
     "experience-service": {
       "type": "application",
       "root": "apps/experience-service",

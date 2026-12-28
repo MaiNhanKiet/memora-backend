@@ -1,5 +1,5 @@
 import type { GemstoneSelectionItem } from '@app/contracts';
-import type { Prisma } from '../../../../../generated/prisma/client';
+import type { Prisma } from '../../../../../generated/legacy/client';
 import { validateGemstoneSlotSelections } from '../../../catalog/catalog-core/application/gemstone-selection.validation';
 import type {
   VariantChangeGemstoneConflict,

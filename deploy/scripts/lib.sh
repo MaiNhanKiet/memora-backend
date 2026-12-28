@@ -13,7 +13,7 @@ RELEASE_ENV="${RELEASE_ENV:-${MEMORA_ROOT}/backend/release.env}"
 BACKUP_RETAIN_DAYS="${MEMORA_BACKUP_RETAIN_DAYS:-7}"
 
 RESERVED_CONTAINERS=(memora-postgres memora-redis memora-api-gateway memora-iam-service)
-DOMAIN_CONTAINERS=(memora-commerce-service memora-operations-service memora-experience-service)
+DOMAIN_CONTAINERS=(memora-commerce-service memora-experience-service)
 RESERVED_VOLUMES=(memora-infra_pgdata memora-infra_redisdata)
 LEGACY_VOLUMES=(memora_pgdata memora_redisdata)
 
@@ -209,16 +209,14 @@ write_release_env() {
   local iam="$3"
   local migrate="$4"
   local commerce="${5:-}"
-  local operations="${6:-}"
-  local experience="${7:-}"
+  local experience="${6:-}"
   validate_digest "$gateway" gateway
   validate_digest "$iam" iam
   validate_digest "$migrate" migrate
   local domain_services=0
-  if [[ -n "$commerce" || -n "$operations" || -n "$experience" ]]; then
-    [[ -n "$commerce" && -n "$operations" && -n "$experience" ]] || die "domain release requires commerce, operations, and experience digests"
+  if [[ -n "$commerce" || -n "$experience" ]]; then
+    [[ -n "$commerce" && -n "$experience" ]] || die "domain release requires commerce and experience digests"
     validate_digest "$commerce" commerce
-    validate_digest "$operations" operations
     validate_digest "$experience" experience
     domain_services=1
   fi
@@ -232,7 +230,6 @@ EOF
   if [[ "$domain_services" == "1" ]]; then
     cat >> "${RELEASE_ENV}" <<EOF
 COMMERCE_IMAGE=ghcr.io/mainhankiet/memora-commerce-service@${commerce}
-OPERATIONS_IMAGE=ghcr.io/mainhankiet/memora-operations-service@${operations}
 EXPERIENCE_IMAGE=ghcr.io/mainhankiet/memora-experience-service@${experience}
 EOF
   fi
@@ -250,13 +247,11 @@ record_release() {
   local migrate="$4"
   local kind="$5"
   local commerce="${6:-}"
-  local operations="${7:-}"
-  local experience="${8:-}"
+  local experience="${7:-}"
   local domain_services=0
-  if [[ -n "$commerce" || -n "$operations" || -n "$experience" ]]; then
-    [[ -n "$commerce" && -n "$operations" && -n "$experience" ]] || die "domain release requires commerce, operations, and experience digests"
+  if [[ -n "$commerce" || -n "$experience" ]]; then
+    [[ -n "$commerce" && -n "$experience" ]] || die "domain release requires commerce and experience digests"
     validate_digest "$commerce" commerce
-    validate_digest "$operations" operations
     validate_digest "$experience" experience
     domain_services=1
   fi
@@ -277,7 +272,6 @@ EOF
   if [[ "$domain_services" == "1" ]]; then
     cat >> "${MEMORA_STATE_DIR}/current-release" <<EOF
 commerce=${commerce}
-operations=${operations}
 experience=${experience}
 EOF
   fi

@@ -30,7 +30,7 @@ import { WorkOrderAccessService } from './work-orders/services/work-order-access
     ClientsModule.registerAsync([
       domainGrpcClientOptions({
         name: PRODUCTION_GRPC_CLIENT,
-        urlConfigKey: 'apiGateway.operationsGrpcUrl',
+        urlConfigKey: 'apiGateway.commerceGrpcUrl',
         protoPackage: PRODUCTION_PACKAGE,
         protoFile: 'operations/v1/production.proto',
         optional: true,

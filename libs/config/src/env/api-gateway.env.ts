@@ -86,8 +86,6 @@ export interface ApiGatewayEnv {
   IAM_INTERNAL_GRPC_SECRET: string;
   COMMERCE_GRPC_URL: string | undefined;
   COMMERCE_INTERNAL_GRPC_SECRET: string | undefined;
-  OPERATIONS_GRPC_URL: string | undefined;
-  OPERATIONS_INTERNAL_GRPC_SECRET: string | undefined;
   EXPERIENCE_GRPC_URL: string | undefined;
   EXPERIENCE_INTERNAL_GRPC_SECRET: string | undefined;
   AUTH_REFRESH_COOKIE_NAME: string;
@@ -159,7 +157,6 @@ export function validateApiGatewayEnv(
     IAM_GRPC_URL: validated.IAM_GRPC_URL,
     IAM_INTERNAL_GRPC_SECRET: validated.IAM_INTERNAL_GRPC_SECRET,
     ...parseDomainServiceTarget(source, 'COMMERCE'),
-    ...parseDomainServiceTarget(source, 'OPERATIONS'),
     ...parseDomainServiceTarget(source, 'EXPERIENCE'),
     AUTH_REFRESH_COOKIE_NAME: optionalCookieName(
       source.AUTH_REFRESH_COOKIE_NAME,
@@ -211,8 +208,6 @@ export const apiGatewayConfig = registerAs('apiGateway', () => {
     internalGrpcSecret: env.IAM_INTERNAL_GRPC_SECRET,
     commerceGrpcUrl: env.COMMERCE_GRPC_URL,
     commerceInternalGrpcSecret: env.COMMERCE_INTERNAL_GRPC_SECRET,
-    operationsGrpcUrl: env.OPERATIONS_GRPC_URL,
-    operationsInternalGrpcSecret: env.OPERATIONS_INTERNAL_GRPC_SECRET,
     experienceGrpcUrl: env.EXPERIENCE_GRPC_URL,
     experienceInternalGrpcSecret: env.EXPERIENCE_INTERNAL_GRPC_SECRET,
     refreshCookieName: env.AUTH_REFRESH_COOKIE_NAME,
@@ -240,7 +235,7 @@ export const apiGatewayConfig = registerAs('apiGateway', () => {
   };
 });
 
-type DomainServicePrefix = 'COMMERCE' | 'OPERATIONS' | 'EXPERIENCE';
+type DomainServicePrefix = 'COMMERCE' | 'EXPERIENCE';
 
 /**
  * Optional Gateway -> domain service target. Both `<PREFIX>_GRPC_URL` and

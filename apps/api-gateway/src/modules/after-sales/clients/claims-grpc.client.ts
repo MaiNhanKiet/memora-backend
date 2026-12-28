@@ -43,7 +43,7 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
     config: ConfigService,
     @Inject(AFTER_SALES_GRPC_CLIENT) private readonly client: ClientGrpc,
   ) {
-    super(config, 'apiGateway.operationsInternalGrpcSecret', {
+    super(config, 'apiGateway.commerceInternalGrpcSecret', {
       optional: true,
     });
   }

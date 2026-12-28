@@ -11,8 +11,8 @@ import type {
 import {
   Prisma,
   type order_cancellation_requests,
-} from '../../../../../generated/prisma/client';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+} from '../../../../../generated/legacy/client';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { releaseCertifiedGemstoneAssignments } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
 import { releaseOrderStockLotAllocations } from '../../../inventory/inventory-core/infrastructure/prisma-stock-lot-allocations';
 import { readSuggestedCost } from './cancellation-suggested-cost';
@@ -152,7 +152,7 @@ function storedFee(snapshot: Prisma.JsonValue) {
 
 @Injectable()
 export class PrismaOrderCancellationRepository implements OrderCancellationRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   saveRequest(
     orderId: string,

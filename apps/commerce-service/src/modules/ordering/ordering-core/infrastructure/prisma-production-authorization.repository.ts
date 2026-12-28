@@ -11,8 +11,8 @@ import {
   resolveGlbUrl,
 } from '../../../catalog/catalog-core/application/catalog.mapper';
 import type { WorkOrderStartProof, ProductionOrderRing } from '@app/contracts';
-import type { Prisma } from '../../../../../generated/prisma/client';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { Prisma } from '../../../../../generated/legacy/client';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import {
   CertifiedStoneReservationRequired,
   MilestoneEligibilityChanged,
@@ -70,7 +70,7 @@ const RING_INCLUDE = {
 @Injectable()
 export class PrismaProductionAuthorizationRepository implements ProductionAuthorizationRepository {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prisma: LegacyPrismaService,
     @Optional() private readonly config?: ConfigService,
   ) {}
 

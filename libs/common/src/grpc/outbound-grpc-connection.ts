@@ -19,6 +19,11 @@ export interface OutboundGrpcConnectionOptions {
   readonly packages: readonly string[];
   /** Proto files relative to `proto/`, for example `commerce/v1/ordering.proto`. */
   readonly protoFiles: readonly string[];
+  /**
+   * Calls wait for the target to accept connections instead of failing at once; each adapter's own
+   * timeout still applies. For a service that calls itself: its workers start before it listens.
+   */
+  readonly waitForReady?: boolean;
 }
 
 /**
@@ -30,8 +35,10 @@ export interface OutboundGrpcConnectionOptions {
 export class OutboundGrpcConnection implements OnModuleDestroy {
   private readonly proxy?: ClientGrpcProxy;
   private readonly secret?: string;
+  private readonly waitForReady: boolean;
 
   constructor(options: OutboundGrpcConnectionOptions) {
+    this.waitForReady = options.waitForReady ?? false;
     if (options.target === undefined) {
       return;
     }
@@ -65,6 +72,9 @@ export class OutboundGrpcConnection implements OnModuleDestroy {
     const metadata = createOutgoingGrpcMetadata();
     if (this.secret !== undefined) {
       metadata.set(INTERNAL_GRPC_AUTH_METADATA_KEY, this.secret);
+    }
+    if (this.waitForReady) {
+      metadata.setOptions({ waitForReady: true });
     }
     return metadata;
   }

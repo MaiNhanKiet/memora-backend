@@ -12,7 +12,6 @@ DIGEST_GATEWAY="sha256:$(printf 'a%.0s' {1..64})"
 DIGEST_IAM="sha256:$(printf 'b%.0s' {1..64})"
 DIGEST_MIGRATE="sha256:$(printf 'c%.0s' {1..64})"
 DIGEST_COMMERCE="sha256:$(printf 'd%.0s' {1..64})"
-DIGEST_OPERATIONS="sha256:$(printf 'e%.0s' {1..64})"
 DIGEST_EXPERIENCE="sha256:$(printf 'f%.0s' {1..64})"
 DIGEST_GATEWAY_NEW="sha256:$(printf '1%.0s' {1..64})"
 DIGEST_IAM_NEW="sha256:$(printf '2%.0s' {1..64})"
@@ -29,10 +28,6 @@ printf 'NODE_ENV=production\n' > "$TMP/secrets/iam.env"
 cat > "$TMP/secrets/commerce.env" <<'EOF'
 NODE_ENV=production
 COMMERCE_DATABASE_URL=postgresql://commerce_app:not-a-real-password@postgres:5432/memora
-EOF
-cat > "$TMP/secrets/operations.env" <<'EOF'
-NODE_ENV=production
-OPERATIONS_DATABASE_URL=postgresql://operations_app:not-a-real-password@postgres:5432/memora
 EOF
 cat > "$TMP/secrets/experience.env" <<'EOF'
 NODE_ENV=production
@@ -54,28 +49,27 @@ default_services="$(
 )"
 printf '%s\n' "$default_services" | grep -qx 'api-gateway'
 printf '%s\n' "$default_services" | grep -qx 'iam-service'
-if printf '%s\n' "$default_services" | grep -Eq 'commerce-service|operations-service|experience-service'; then
+if printf '%s\n' "$default_services" | grep -Eq 'commerce-service|experience-service'; then
   echo "FAIL default compose enables a domain service" >&2
   exit 1
 fi
 
 cat >> "$TMP/backend/release.env" <<EOF
 COMMERCE_IMAGE=ghcr.io/mainhankiet/memora-commerce-service@${DIGEST_COMMERCE}
-OPERATIONS_IMAGE=ghcr.io/mainhankiet/memora-operations-service@${DIGEST_OPERATIONS}
 EXPERIENCE_IMAGE=ghcr.io/mainhankiet/memora-experience-service@${DIGEST_EXPERIENCE}
 EOF
 opt_in_services="$(
   docker compose --env-file "$TMP/backend/release.env" --profile domain-services \
     -f "$ROOT/deploy/backend/compose.yaml" config --services | sort
 )"
-for service in api-gateway iam-service commerce-service operations-service experience-service; do
+for service in api-gateway iam-service commerce-service experience-service; do
   printf '%s\n' "$opt_in_services" | grep -qx "$service"
 done
 opt_in_config="$(
   docker compose --env-file "$TMP/backend/release.env" --profile domain-services \
     -f "$ROOT/deploy/backend/compose.yaml" config
 )"
-if printf '%s\n' "$opt_in_config" | grep -Eq '50052:50052|50053:50053|50054:50054|5052:5052|5053:5053|5054:5054'; then
+if printf '%s\n' "$opt_in_config" | grep -Eq '50052:50052|50054:50054|5052:5052|5054:5054'; then
   echo "FAIL domain compose publishes an internal port" >&2
   exit 1
 fi
@@ -133,10 +127,9 @@ grep -q "^IAM_IMAGE=ghcr.io/mainhankiet/memora-iam-service@${DIGEST_IAM}$" "$REL
 grep -q "^MIGRATE_IMAGE=ghcr.io/mainhankiet/memora-iam-migrate@${DIGEST_MIGRATE}$" "$RELEASE_ENV"
 
 write_release_env "$SHA_NEW" "$DIGEST_GATEWAY" "$DIGEST_IAM" "$DIGEST_MIGRATE" \
-  "$DIGEST_COMMERCE" "$DIGEST_OPERATIONS" "$DIGEST_EXPERIENCE"
+  "$DIGEST_COMMERCE" "$DIGEST_EXPERIENCE"
 for image in \
   "COMMERCE_IMAGE=ghcr.io/mainhankiet/memora-commerce-service@${DIGEST_COMMERCE}" \
-  "OPERATIONS_IMAGE=ghcr.io/mainhankiet/memora-operations-service@${DIGEST_OPERATIONS}" \
   "EXPERIENCE_IMAGE=ghcr.io/mainhankiet/memora-experience-service@${DIGEST_EXPERIENCE}"
 do
   grep -qx "$image" "$RELEASE_ENV"
@@ -219,9 +212,9 @@ grep -q 'restored the last recorded release' "$TMP/stderr"
 grep -q "^MEMORA_RELEASE_SHA=${SHA_OLD}$" "$RELEASE_ENV"
 
 record_release "$SHA_NEW" "$DIGEST_GATEWAY" "$DIGEST_IAM" "$DIGEST_MIGRATE" deploy \
-  "$DIGEST_COMMERCE" "$DIGEST_OPERATIONS" "$DIGEST_EXPERIENCE"
+  "$DIGEST_COMMERCE" "$DIGEST_EXPERIENCE"
 write_release_env "$SHA_NEW" "$DIGEST_GATEWAY" "$DIGEST_IAM" "$DIGEST_MIGRATE" \
-  "$DIGEST_COMMERCE" "$DIGEST_OPERATIONS" "$DIGEST_EXPERIENCE"
+  "$DIGEST_COMMERCE" "$DIGEST_EXPERIENCE"
 echo 0 > "$TMP/health-fails"
 : > "$TMP/compose.log"
 docker() {
@@ -253,7 +246,7 @@ iam=${DIGEST_IAM}
 migrate=${DIGEST_MIGRATE}
 EOF
 write_release_env "$SHA_NEW" "$DIGEST_GATEWAY" "$DIGEST_IAM" "$DIGEST_MIGRATE" \
-  "$DIGEST_COMMERCE" "$DIGEST_OPERATIONS" "$DIGEST_EXPERIENCE"
+  "$DIGEST_COMMERCE" "$DIGEST_EXPERIENCE"
 : > "$TMP/compose.log"
 restore_recorded_release "$TMP/legacy-without-flag"
 if grep -q '^COMMERCE_IMAGE=' "$RELEASE_ENV"; then
@@ -268,7 +261,6 @@ fi
 : > "$TMP/compose.log"
 restore_recorded_release "$MEMORA_STATE_DIR/current-release"
 grep -q "^COMMERCE_IMAGE=ghcr.io/mainhankiet/memora-commerce-service@${DIGEST_COMMERCE}$" "$RELEASE_ENV"
-grep -q "^OPERATIONS_IMAGE=ghcr.io/mainhankiet/memora-operations-service@${DIGEST_OPERATIONS}$" "$RELEASE_ENV"
 grep -q "^EXPERIENCE_IMAGE=ghcr.io/mainhankiet/memora-experience-service@${DIGEST_EXPERIENCE}$" "$RELEASE_ENV"
 grep -q -- '--profile domain-services' "$TMP/compose.log"
 

@@ -37,7 +37,7 @@ Commands:
   rollback
   bootstrap   (infra + optional migrate/seed + backend)
   deploy      (backup + optional migrate + backend + health)
-  deploy --enable-domain-services   (also starts commerce/operations/experience after a read-only PostgreSQL grant check)
+  deploy --enable-domain-services   (also starts commerce/experience after a read-only PostgreSQL grant check)
 EOF
 }
 
@@ -201,9 +201,8 @@ cmd_pull() {
   docker pull "${IAM_IMAGE}" || die "failed to pull iam image"
   docker pull "${MIGRATE_IMAGE}" || die "failed to pull migrate image"
   if [[ "${MEMORA_DOMAIN_SERVICES:-0}" == "1" ]]; then
-    [[ -n "${COMMERCE_IMAGE:-}" && -n "${OPERATIONS_IMAGE:-}" && -n "${EXPERIENCE_IMAGE:-}" ]] || die "domain image refs missing from release.env"
+    [[ -n "${COMMERCE_IMAGE:-}" && -n "${EXPERIENCE_IMAGE:-}" ]] || die "domain image refs missing from release.env"
     docker pull "${COMMERCE_IMAGE}" || die "failed to pull commerce image"
-    docker pull "${OPERATIONS_IMAGE}" || die "failed to pull operations image"
     docker pull "${EXPERIENCE_IMAGE}" || die "failed to pull experience image"
   fi
   docker image inspect "${GATEWAY_IMAGE}" >/dev/null || die "gateway image is not present after pull"
@@ -211,9 +210,8 @@ cmd_pull() {
   docker image inspect "${MIGRATE_IMAGE}" >/dev/null || die "migrate image is not present after pull"
   if [[ "${MEMORA_DOMAIN_SERVICES:-0}" == "1" ]]; then
     docker image inspect "${COMMERCE_IMAGE}" >/dev/null || die "commerce image is not present after pull"
-    docker image inspect "${OPERATIONS_IMAGE}" >/dev/null || die "operations image is not present after pull"
     docker image inspect "${EXPERIENCE_IMAGE}" >/dev/null || die "experience image is not present after pull"
-    log "pulled gateway/iam/migrate/commerce/operations/experience images"
+    log "pulled gateway/iam/migrate/commerce/experience images"
     return 0
   fi
   log "pulled gateway/iam/migrate images"
@@ -235,7 +233,6 @@ cmd_deploy_backend() {
   wait_healthy memora-api-gateway 36
   if [[ "${MEMORA_DOMAIN_SERVICES:-0}" == "1" ]]; then
     wait_healthy memora-commerce-service 48
-    wait_healthy memora-operations-service 48
     wait_healthy memora-experience-service 48
   fi
   cmd_health_check
@@ -246,7 +243,6 @@ cmd_health_check() {
   docker exec memora-api-gateway node -e "fetch('http://127.0.0.1:3000/health/ready').then(async(r)=>{const t=await r.text(); if(!r.ok){console.error(t); process.exit(1)} console.log(t)})"
   if [[ "${MEMORA_DOMAIN_SERVICES:-0}" == "1" ]]; then
     docker exec memora-commerce-service node -e "fetch('http://127.0.0.1:5052/health/ready').then(async(r)=>{const t=await r.text(); if(!r.ok){console.error(t); process.exit(1)} console.log(t)})"
-    docker exec memora-operations-service node -e "fetch('http://127.0.0.1:5053/health/ready').then(async(r)=>{const t=await r.text(); if(!r.ok){console.error(t); process.exit(1)} console.log(t)})"
     docker exec memora-experience-service node -e "fetch('http://127.0.0.1:5054/health/ready').then(async(r)=>{const t=await r.text(); if(!r.ok){console.error(t); process.exit(1)} console.log(t)})"
   fi
   log "health checks passed"
@@ -299,7 +295,6 @@ restore_recorded_release() {
   validate_digest "${migrate}" migrate
   if [[ "${domain_services:-0}" == "1" ]]; then
     validate_digest "${commerce}" commerce
-    validate_digest "${operations}" operations
     validate_digest "${experience}" experience
   fi
   backup="$(mktemp)"
@@ -308,7 +303,7 @@ restore_recorded_release() {
   fi
   if [[ "${domain_services:-0}" == "1" ]]; then
     export MEMORA_DOMAIN_SERVICES=1
-    write_release_env "${sha}" "${gateway}" "${iam}" "${migrate}" "${commerce}" "${operations}" "${experience}"
+    write_release_env "${sha}" "${gateway}" "${iam}" "${migrate}" "${commerce}" "${experience}"
   else
     export MEMORA_DOMAIN_SERVICES=0
     write_release_env "${sha}" "${gateway}" "${iam}" "${migrate}"
@@ -324,7 +319,6 @@ restore_recorded_release() {
     wait_healthy memora-api-gateway 36
     if [[ "${MEMORA_DOMAIN_SERVICES}" == "1" ]]; then
       wait_healthy memora-commerce-service 48
-      wait_healthy memora-operations-service 48
       wait_healthy memora-experience-service 48
     else
       stop_domain_services_if_present
@@ -409,21 +403,18 @@ resolve_digests_from_sha_tags() {
   MIGRATE_DIGEST="$(image_digest_after_pull "ghcr.io/mainhankiet/memora-iam-migrate:${RELEASE_SHA}" migrate)"
   if [[ "${MEMORA_DOMAIN_SERVICES:-0}" == "1" ]]; then
     COMMERCE_DIGEST="$(image_digest_after_pull "ghcr.io/mainhankiet/memora-commerce-service:${RELEASE_SHA}" commerce)"
-    OPERATIONS_DIGEST="$(image_digest_after_pull "ghcr.io/mainhankiet/memora-operations-service:${RELEASE_SHA}" operations)"
     EXPERIENCE_DIGEST="$(image_digest_after_pull "ghcr.io/mainhankiet/memora-experience-service:${RELEASE_SHA}" experience)"
   fi
 }
 
 preflight_domain_services() {
   local file
-  for file in commerce.env operations.env experience.env; do
+  for file in commerce.env experience.env; do
     [[ -f "${MEMORA_SECRETS_DIR}/${file}" ]] || die "missing ${MEMORA_SECRETS_DIR}/${file}"
   done
   load_env_file "${MEMORA_SECRETS_DIR}/commerce.env"
-  load_env_file "${MEMORA_SECRETS_DIR}/operations.env"
   load_env_file "${MEMORA_SECRETS_DIR}/experience.env"
   assert_domain_database_url "${COMMERCE_DATABASE_URL}" commerce_app commerce
-  assert_domain_database_url "${OPERATIONS_DATABASE_URL}" operations_app operations
   assert_domain_database_url "${EXPERIENCE_DATABASE_URL}" experience_app experience
   verify_domain_grants || die "BLOCKER: domain services stay disabled. PostgreSQL roles, schema privileges, and schema presence did not verify. Apply deploy/postgres/proposals/service-roles.sql, set the *_app passwords, and check with service-roles-review.sql."
   log "domain service PostgreSQL roles and grants verified"
@@ -438,8 +429,7 @@ verify_domain_grants() {
   problems="$(docker exec -i memora-postgres sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d memora' 2>/dev/null <<'SQL'
 BEGIN TRANSACTION READ ONLY;
 WITH svc(service, role_name, schemas) AS (VALUES
-  ('commerce', 'commerce_app', ARRAY['catalog','pricing','inventory','design','ordering']),
-  ('operations', 'operations_app', ARRAY['personalization','production','fulfillment','after_sales']),
+  ('commerce', 'commerce_app', ARRAY['catalog','pricing','inventory','design','ordering','personalization','production','fulfillment','after_sales']),
   ('experience', 'experience_app', ARRAY['memory','platform'])
 ),
 schema_owner(schema_name, service) AS (
@@ -478,19 +468,21 @@ SQL
   [[ "${problems}" == "0" ]] || { err "domain grant check found ${problems:-unknown} problem(s)"; return 1; }
 }
 
-# Release gate (2026-12-11): the deploy runs only IAM migrations. Commerce, Operations and
-# Experience migrations are applied separately, so before any container changes every migration
+# Release gate (2026-12-11): the deploy runs only IAM migrations. Commerce and Experience
+# migrations are applied separately, so before any container changes every migration
 # shipped in this release must already be applied (finished, not rolled back). The migration
-# names come from the pinned migrate image; the applied ones from each service's
-# _prisma_migrations table. Read-only.
+# names come from the pinned migrate image; the applied ones from the _prisma_migrations table
+# of each migration set (Commerce keeps two legacy sets). Read-only.
 verify_business_migrations() {
   local migrate_image="ghcr.io/mainhankiet/memora-iam-migrate@${MIGRATE_DIGEST}"
-  local pending="" pair service schema shipped applied missing
-  for pair in commerce:catalog operations:after_sales experience:memory; do
-    service="${pair%%:*}"
-    schema="${pair##*:}"
+  local pending="" entry service path schema shipped applied missing
+  for entry in \
+    commerce:commerce-service/prisma/legacy/migrations-commerce:catalog \
+    commerce-operations:commerce-service/prisma/legacy/migrations-operations:after_sales \
+    experience:experience-service/prisma/migrations:memory; do
+    IFS=: read -r service path schema <<<"${entry}"
     shipped="$(docker run --rm --entrypoint sh "${migrate_image}" -c \
-      "ls -1 apps/${service}-service/prisma/migrations" 2>/dev/null | grep -v '\.toml$' | sort)" \
+      "ls -1 apps/${path}" 2>/dev/null | grep -v '\.toml$' | sort)" \
       || die "migrate image has no ${service} migrations; rebuild it with the migration manifest"
     [[ -n "${shipped}" ]] || die "migrate image lists no ${service} migrations"
     applied="$(docker exec -i memora-postgres sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d memora' 2>/dev/null <<SQL | sort
@@ -508,7 +500,7 @@ SQL
     printf '%s' "${pending}" >&2
     die "deploy stopped before any container change: business migrations are not applied"
   fi
-  log "business migrations applied (commerce, operations, experience)"
+  log "business migrations applied (commerce, experience)"
 }
 
 cmd_deploy() {
@@ -527,7 +519,6 @@ cmd_deploy() {
     validate_digest "${MIGRATE_DIGEST}" migrate
     if [[ "${MEMORA_DOMAIN_SERVICES}" == "1" ]]; then
       validate_digest "${COMMERCE_DIGEST:-}" commerce
-      validate_digest "${OPERATIONS_DIGEST:-}" operations
       validate_digest "${EXPERIENCE_DIGEST:-}" experience
     fi
   fi
@@ -538,13 +529,13 @@ cmd_deploy() {
   fi
   cmd_backup
   if [[ "${MEMORA_DOMAIN_SERVICES}" == "1" ]]; then
-    write_release_env "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}" "${COMMERCE_DIGEST}" "${OPERATIONS_DIGEST}" "${EXPERIENCE_DIGEST}"
+    write_release_env "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}" "${COMMERCE_DIGEST}" "${EXPERIENCE_DIGEST}"
   else
     write_release_env "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}"
   fi
   deploy_backend_or_restore
   if [[ "${MEMORA_DOMAIN_SERVICES}" == "1" ]]; then
-    record_release "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}" deploy "${COMMERCE_DIGEST}" "${OPERATIONS_DIGEST}" "${EXPERIENCE_DIGEST}"
+    record_release "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}" deploy "${COMMERCE_DIGEST}" "${EXPERIENCE_DIGEST}"
   else
     record_release "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}" deploy
   fi

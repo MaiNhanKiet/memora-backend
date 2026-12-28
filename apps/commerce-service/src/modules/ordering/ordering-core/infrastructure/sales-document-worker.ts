@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { PoolClient } from 'pg';
-import { CommerceDatabaseService } from '../../../../persistence/prisma/commerce-database.service';
+import { CommerceDatabaseService } from '../../../../persistence/commerce-database.service';
 import {
   SALES_DOCUMENTS_REPOSITORY,
   type SalesDocumentsRepository,

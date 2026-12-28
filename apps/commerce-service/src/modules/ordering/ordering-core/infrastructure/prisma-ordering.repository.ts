@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import type {
   CreateOrderTransactionInput,
   CreateOrderTransactionResult,
@@ -28,7 +28,7 @@ export class PrismaOrderingRepository implements OrderingRepository {
   private readonly quotes: PrismaOrderingQuotesDelegate;
   private readonly payments: PrismaOrderingPaymentsDelegate;
 
-  constructor(prisma: PrismaService) {
+  constructor(prisma: LegacyPrismaService) {
     this.orders = new PrismaOrderingOrdersDelegate(prisma);
     this.ringItems = new PrismaOrderingRingItemsDelegate(prisma);
     this.quotes = new PrismaOrderingQuotesDelegate(prisma);

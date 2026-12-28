@@ -1,6 +1,6 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
-import { Prisma } from '../../../../../generated/prisma/client';
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { Prisma } from '../../../../../generated/legacy/client';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import type {
   OrderingRingItemDetailRecord,
   OrderingRingItemVersionRecord,
@@ -13,7 +13,7 @@ import { customerNotificationOutbox } from './prisma-customer-notification-outbo
 import { toGemstoneDetailRecords } from './prisma-ordering.mappers';
 
 export class PrismaOrderingRingItemsDelegate {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   async findRingItemWithDetails(
     orderId: string,

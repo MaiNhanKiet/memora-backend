@@ -3,8 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import { OutboundGrpcConnection, type OutboundGrpcTarget } from '@app/common';
 
 /**
- * The shared gRPC connection from Commerce to Experience (platform notifications).
- * Optional: unset EXPERIENCE_GRPC_URL / EXPERIENCE_INTERNAL_GRPC_SECRET means notifications are skipped.
+ * The shared gRPC connection from Commerce to Experience (notifications, memory cards, settings).
+ * Optional: unset EXPERIENCE_GRPC_URL / EXPERIENCE_INTERNAL_GRPC_SECRET means notifications are
+ * skipped and each other caller uses its own fallback.
  */
 export const EXPERIENCE_GRPC = Symbol('EXPERIENCE_GRPC');
 
@@ -19,7 +20,11 @@ export const EXPERIENCE_GRPC = Symbol('EXPERIENCE_GRPC');
             'commerce.experienceNotifications',
           ),
           packages: ['memora.experience.v1'],
-          protoFiles: ['experience/v1/notification.proto'],
+          protoFiles: [
+            'experience/v1/notification.proto',
+            'experience/v1/memory.proto',
+            'experience/v1/platform.proto',
+          ],
         }),
     },
   ],

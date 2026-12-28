@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import type { Prisma } from '../../../../../generated/prisma/client';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
+import type { Prisma } from '../../../../../generated/legacy/client';
 import type {
   ConfirmDesignOutcome,
   CreateFromCurrentInput,
@@ -17,7 +17,7 @@ import {
 
 @Injectable()
 export class PrismaRingItemVersionRepository implements RingItemVersionRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   createFromCurrent(
     input: CreateFromCurrentInput,

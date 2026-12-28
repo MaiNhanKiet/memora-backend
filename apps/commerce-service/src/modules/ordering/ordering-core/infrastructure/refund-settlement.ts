@@ -1,5 +1,5 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
-import { Prisma } from '../../../../../generated/prisma/client';
+import { Prisma } from '../../../../../generated/legacy/client';
 import { UNRESOLVED_PAYOUT_STATUSES } from '../domain/refund-payout-status';
 
 /**

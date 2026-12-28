@@ -64,9 +64,6 @@ function readinessChecks(
   const checks: Record<string, unknown> = {
     postgres: report.postgres,
   };
-  if (report.database !== undefined) {
-    checks.database = report.database;
-  }
   if (report.runtimeRole !== undefined) {
     checks.runtimeRole = report.runtimeRole;
   }

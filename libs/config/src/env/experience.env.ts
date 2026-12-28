@@ -189,18 +189,6 @@ export class ExperienceEnvironment extends NodeEnvironment {
   // D-AI-02 phase 2). Optional: without both, the chat answers without product data.
   @Expose()
   @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @IsOptional()
-  @Validate(GrpcUrlConstraint)
-  OPERATIONS_GRPC_URL?: string;
-
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @IsOptional()
-  @EnvSecret(32)
-  OPERATIONS_INTERNAL_GRPC_SECRET?: string;
-
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
   @ValidateIf(isPresent)
   @Validate(GrpcUrlConstraint)
   COMMERCE_GRPC_URL?: string;
@@ -336,8 +324,6 @@ export interface ExperienceEnv {
   EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET: string | undefined;
   /** Shared BullMQ Redis (QUEUE_REDIS_*). Undefined when QUEUE_REDIS_HOST is not set. */
   knowledgeQueue: QueueRedisEnv | undefined;
-  OPERATIONS_GRPC_URL?: string;
-  OPERATIONS_INTERNAL_GRPC_SECRET?: string;
   EXPERIENCE_OBJECT_STORAGE_ENDPOINT?: string;
   EXPERIENCE_OBJECT_STORAGE_PUBLIC_ENDPOINT?: string;
   EXPERIENCE_OBJECT_STORAGE_REGION?: string;
@@ -392,15 +378,6 @@ export function validateExperienceEnv(
       'Environment validation failed: IAM_GRPC_URL and IAM_INTERNAL_GRPC_SECRET must be set together',
     );
   }
-  if (
-    (validated.OPERATIONS_GRPC_URL &&
-      !validated.OPERATIONS_INTERNAL_GRPC_SECRET) ||
-    (validated.COMMERCE_GRPC_URL && !validated.COMMERCE_INTERNAL_GRPC_SECRET)
-  ) {
-    throw new Error(
-      'Configured Memory activation gRPC targets require their internal secrets',
-    );
-  }
   assertExperienceDatabaseUrl(
     validated.EXPERIENCE_DATABASE_URL,
     validated.NODE_ENV,
@@ -440,8 +417,6 @@ export function validateExperienceEnv(
     EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET:
       validated.EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET,
     knowledgeQueue: readKnowledgeQueue(source),
-    OPERATIONS_GRPC_URL: validated.OPERATIONS_GRPC_URL,
-    OPERATIONS_INTERNAL_GRPC_SECRET: validated.OPERATIONS_INTERNAL_GRPC_SECRET,
     EXPERIENCE_OBJECT_STORAGE_ENDPOINT:
       validated.EXPERIENCE_OBJECT_STORAGE_ENDPOINT,
     EXPERIENCE_OBJECT_STORAGE_PUBLIC_ENDPOINT:
@@ -467,7 +442,7 @@ export function validateExperienceEnv(
 /**
  * The knowledge queue is optional: QUEUE_REDIS_HOST unset leaves Experience bootable and
  * knowledge activation answers 503. Once the host is set, the whole QUEUE_REDIS_* group is
- * validated (same names and defaults as Operations), so a half-set group fails at boot.
+ * validated (same names and defaults as Commerce), so a half-set group fails at boot.
  */
 function readKnowledgeQueue(
   source: NodeJS.ProcessEnv | Record<string, unknown>,
@@ -544,22 +519,6 @@ export const experienceConfig = registerAs('experience', () => {
     iamInternalGrpcSecret: env.IAM_INTERNAL_GRPC_SECRET,
     knowledgeUploadTokenSecret: env.EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET,
     knowledgeQueue: env.knowledgeQueue,
-    memoryActivation: {
-      fulfillment:
-        env.OPERATIONS_GRPC_URL && env.OPERATIONS_INTERNAL_GRPC_SECRET
-          ? {
-              url: env.OPERATIONS_GRPC_URL,
-              secret: env.OPERATIONS_INTERNAL_GRPC_SECRET,
-            }
-          : undefined,
-      ordering:
-        env.COMMERCE_GRPC_URL && env.COMMERCE_INTERNAL_GRPC_SECRET
-          ? {
-              url: env.COMMERCE_GRPC_URL,
-              secret: env.COMMERCE_INTERNAL_GRPC_SECRET,
-            }
-          : undefined,
-    },
     storage: {
       endpoint: env.EXPERIENCE_OBJECT_STORAGE_ENDPOINT,
       publicEndpoint: env.EXPERIENCE_OBJECT_STORAGE_PUBLIC_ENDPOINT,

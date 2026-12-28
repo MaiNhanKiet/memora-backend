@@ -1,4 +1,4 @@
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { CertifiedStoneReservationRequired } from '../application/production-authorization.repository';
 import { PrismaProductionAuthorizationRepository } from './prisma-production-authorization.repository';
 import { setCertifiedGemstoneAssignments } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
@@ -31,7 +31,7 @@ function setup(rows: { id: string; fresh: boolean }[]) {
     allocations: { update: jest.fn() },
   };
   const repository = new PrismaProductionAuthorizationRepository(
-    {} as PrismaService,
+    {} as LegacyPrismaService,
   ) as unknown as Private;
   return { tx, repository };
 }
@@ -94,7 +94,7 @@ describe('production context template image', () => {
   };
   const repository = (base?: string) =>
     new PrismaProductionAuthorizationRepository(
-      {} as PrismaService,
+      {} as LegacyPrismaService,
       base === undefined
         ? undefined
         : ({ get: () => base } as unknown as ConstructorParameters<

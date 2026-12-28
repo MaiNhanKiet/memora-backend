@@ -154,7 +154,7 @@ export class PersonalizationGrpcClient
     private readonly grpcClient: ClientGrpc,
     configService: ConfigService,
   ) {
-    super(configService, 'apiGateway.operationsInternalGrpcSecret', {
+    super(configService, 'apiGateway.commerceInternalGrpcSecret', {
       optional: true,
     });
   }

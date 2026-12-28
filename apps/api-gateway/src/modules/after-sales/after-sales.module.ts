@@ -20,7 +20,7 @@ import { ClaimQueueAccessService } from './claims/services/claim-queue-access.se
     ClientsModule.registerAsync([
       domainGrpcClientOptions({
         name: AFTER_SALES_GRPC_CLIENT,
-        urlConfigKey: 'apiGateway.operationsGrpcUrl',
+        urlConfigKey: 'apiGateway.commerceGrpcUrl',
         protoPackage: AFTER_SALES_PACKAGE,
         protoFile: 'operations/v1/after-sales.proto',
         optional: true,

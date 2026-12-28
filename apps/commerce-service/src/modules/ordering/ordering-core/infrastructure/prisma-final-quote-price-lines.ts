@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { Prisma } from '../../../../../generated/prisma/client';
+import { Prisma } from '../../../../../generated/legacy/client';
 import { estimatePriceInTransaction } from '../../../pricing/pricing-core/infrastructure/prisma-pricing.repository';
 import {
   gemstoneLineMetadata,

@@ -4,8 +4,8 @@
 -- live owner is different. It does not remove existing grants and does not change owners.
 -- Set passwords from the secret store after review. Do not put passwords in this file.
 --
--- Runtime roles: commerce_app, operations_app, experience_app.
--- Migration roles: commerce_migrate, operations_migrate, experience_migrate.
+-- Runtime roles: commerce_app, experience_app.
+-- Migration roles: commerce_migrate, experience_migrate.
 -- Migration roles can create new objects in their schemas. They cannot ALTER or DROP
 -- existing objects until ownership is reviewed in service-roles-ownership.sql.
 
@@ -13,8 +13,10 @@ BEGIN;
 
 DO $$
 DECLARE
-  commerce_schemas text[] := ARRAY['catalog', 'pricing', 'inventory', 'design', 'ordering'];
-  operations_schemas text[] := ARRAY['personalization', 'production', 'fulfillment', 'after_sales'];
+  commerce_schemas text[] := ARRAY[
+    'catalog', 'pricing', 'inventory', 'design', 'ordering',
+    'personalization', 'production', 'fulfillment', 'after_sales'
+  ];
   experience_schemas text[] := ARRAY['memory', 'platform'];
   service_schemas text[];
   foreign_keys integer;
@@ -28,7 +30,7 @@ BEGIN
     RAISE EXCEPTION 'apply as the bootstrap superuser';
   END IF;
 
-  service_schemas := commerce_schemas || operations_schemas || experience_schemas;
+  service_schemas := commerce_schemas || experience_schemas;
 
   IF (
     SELECT count(*)
@@ -76,10 +78,6 @@ BEGIN
         AND NOT (referenced_schema.nspname = ANY (commerce_schemas))
       )
       OR (
-        source_schema.nspname = ANY (operations_schemas)
-        AND NOT (referenced_schema.nspname = ANY (operations_schemas))
-      )
-      OR (
         source_schema.nspname = ANY (experience_schemas)
         AND NOT (referenced_schema.nspname = ANY (experience_schemas))
       )
@@ -94,10 +92,8 @@ BEGIN
     FROM pg_roles
     WHERE rolname IN (
       'commerce_app',
-      'operations_app',
       'experience_app',
       'commerce_migrate',
-      'operations_migrate',
       'experience_migrate'
     )
       AND rolsuper
@@ -113,10 +109,8 @@ DECLARE
 BEGIN
   FOREACH role_name IN ARRAY ARRAY[
     'commerce_app',
-    'operations_app',
     'experience_app',
     'commerce_migrate',
-    'operations_migrate',
     'experience_migrate'
   ]
   LOOP
@@ -130,14 +124,17 @@ BEGIN
 END
 $$;
 
-GRANT CONNECT ON DATABASE memora TO commerce_app, operations_app, experience_app;
-GRANT CONNECT ON DATABASE memora TO commerce_migrate, operations_migrate, experience_migrate;
+GRANT CONNECT ON DATABASE memora TO commerce_app, experience_app;
+GRANT CONNECT ON DATABASE memora TO commerce_migrate, experience_migrate;
 
 DO $$
 DECLARE
   schema_name text;
 BEGIN
-  FOREACH schema_name IN ARRAY ARRAY['catalog', 'pricing', 'inventory', 'design', 'ordering']
+  FOREACH schema_name IN ARRAY ARRAY[
+    'catalog', 'pricing', 'inventory', 'design', 'ordering',
+    'personalization', 'production', 'fulfillment', 'after_sales'
+  ]
   LOOP
     EXECUTE format('GRANT USAGE ON SCHEMA %I TO commerce_app', schema_name);
     EXECUTE format(
@@ -171,44 +168,6 @@ BEGIN
     );
     EXECUTE format(
       'ALTER DEFAULT PRIVILEGES FOR ROLE commerce_migrate IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO commerce_app',
-      schema_name
-    );
-  END LOOP;
-
-  FOREACH schema_name IN ARRAY ARRAY['personalization', 'production', 'fulfillment', 'after_sales']
-  LOOP
-    EXECUTE format('GRANT USAGE ON SCHEMA %I TO operations_app', schema_name);
-    EXECUTE format(
-      'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO operations_app',
-      schema_name
-    );
-    EXECUTE format(
-      'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO operations_app',
-      schema_name
-    );
-    EXECUTE format('GRANT USAGE, CREATE ON SCHEMA %I TO operations_migrate', schema_name);
-    EXECUTE format(
-      'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO operations_migrate',
-      schema_name
-    );
-    EXECUTE format(
-      'GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA %I TO operations_migrate',
-      schema_name
-    );
-    EXECUTE format(
-      'ALTER DEFAULT PRIVILEGES FOR ROLE memora IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO operations_app',
-      schema_name
-    );
-    EXECUTE format(
-      'ALTER DEFAULT PRIVILEGES FOR ROLE memora IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO operations_app',
-      schema_name
-    );
-    EXECUTE format(
-      'ALTER DEFAULT PRIVILEGES FOR ROLE operations_migrate IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO operations_app',
-      schema_name
-    );
-    EXECUTE format(
-      'ALTER DEFAULT PRIVILEGES FOR ROLE operations_migrate IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO operations_app',
       schema_name
     );
   END LOOP;

@@ -11,8 +11,8 @@ import {
   HttpException,
 } from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
-import { Prisma } from '../../../../../generated/prisma/client';
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { Prisma } from '../../../../../generated/legacy/client';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { extractMaintenancePlan } from '../../../design/cart/application/cart.mapper';
 import {
   findCertifiedGemstoneAssignments,
@@ -880,7 +880,7 @@ export async function issueAllNoneFinalQuoteInTransaction(
 }
 
 export class PrismaOrderingQuotesDelegate {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   private async withGemstones(row: QuoteWithItemsRow) {
     const [record] = await attachQuoteLineGemstones(

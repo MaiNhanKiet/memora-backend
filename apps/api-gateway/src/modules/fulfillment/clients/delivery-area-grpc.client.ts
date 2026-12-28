@@ -30,7 +30,7 @@ export class DeliveryAreaGrpcClient
     config: ConfigService,
     @Inject(PICKUP_HANDOVER_GRPC_CLIENT) private readonly client: ClientGrpc,
   ) {
-    super(config, 'apiGateway.operationsInternalGrpcSecret', {
+    super(config, 'apiGateway.commerceInternalGrpcSecret', {
       optional: true,
     });
   }

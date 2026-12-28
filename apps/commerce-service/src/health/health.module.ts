@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
-import { PrismaModule } from '../persistence/prisma/prisma.module';
+import { DatabaseModule } from '../persistence/database.module';
 import { GrpcHealthController } from './grpc-health.controller';
 import { CommerceReadinessService } from './readiness.service';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [DatabaseModule],
   controllers: [GrpcHealthController],
   providers: [CommerceReadinessService],
   exports: [CommerceReadinessService],

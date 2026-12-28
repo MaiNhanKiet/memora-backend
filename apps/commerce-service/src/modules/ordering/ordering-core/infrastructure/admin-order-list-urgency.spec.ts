@@ -1,4 +1,4 @@
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { PrismaOrderingOrdersDelegate } from './prisma-ordering-orders.delegate';
 
 function row(id: string) {
@@ -49,7 +49,7 @@ describe('order-list-actions: sort=urgency pages across the work buckets', () =>
       },
     };
     const delegate = new PrismaOrderingOrdersDelegate(
-      prisma as unknown as PrismaService,
+      prisma as unknown as LegacyPrismaService,
     );
     const page = await delegate.listAdminOrders({
       page: 1,
@@ -76,7 +76,7 @@ describe('order-list-actions: sort=urgency pages across the work buckets', () =>
       payment_transactions: { groupBy: jest.fn().mockResolvedValue([]) },
     };
     await new PrismaOrderingOrdersDelegate(
-      prisma as unknown as PrismaService,
+      prisma as unknown as LegacyPrismaService,
     ).listAdminOrders({ sort: 'urgency' });
     // The "rest" bucket: excluded from the reason buckets also when the reason is NULL.
     const rest = JSON.stringify(count.mock.calls[5]);
@@ -91,7 +91,7 @@ describe('order-list-actions: sort=urgency pages across the work buckets', () =>
       payment_transactions: { groupBy: jest.fn().mockResolvedValue([]) },
     };
     await new PrismaOrderingOrdersDelegate(
-      prisma as unknown as PrismaService,
+      prisma as unknown as LegacyPrismaService,
     ).listAdminOrders({ sort: 'urgency' });
     const refundBucket = JSON.stringify(count.mock.calls[1]);
     expect(refundBucket).toContain('"REFUND_PENDING"');
@@ -135,7 +135,7 @@ describe('order-list-actions: sort=urgency pages across the work buckets', () =>
       },
     };
     const page = await new PrismaOrderingOrdersDelegate(
-      prisma as unknown as PrismaService,
+      prisma as unknown as LegacyPrismaService,
     ).listAdminOrders({ needsAction: 'CONFIRM_REFUND' });
     expect(page.items.map((item) => item.refundAwaitingConfirmation)).toEqual([
       true,

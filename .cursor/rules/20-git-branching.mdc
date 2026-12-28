@@ -6,11 +6,10 @@ alwaysApply: false
 # MEMORA — Git Branching & Commit Rules
 
 ## 1. Architecture Context
-- MEMORA uses a NestJS monorepo with **4 microservices + 1 API Gateway**.
+- MEMORA uses a NestJS monorepo with **3 microservices + 1 API Gateway**.
 - Domain ownership:
   - `iam-service`: `iam`
-  - `commerce-service`: `catalog`, `pricing`, `inventory`, `design`, `ordering`
-  - `operations-service`: `personalization`, `production`, `fulfillment`, `after_sales`
+  - `commerce-service`: `catalog`, `pricing`, `inventory`, `design`, `ordering`, `personalization`, `production`, `fulfillment`, `after_sales`
   - `experience-service`: `memory`, `platform`
 - `api-gateway` is an entry point, not a business microservice.
 - Follow `docs/architecture/memora-backend-architecture.md` for architecture decisions.

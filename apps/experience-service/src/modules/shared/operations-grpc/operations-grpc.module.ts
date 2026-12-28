@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { OutboundGrpcConnection, type OutboundGrpcTarget } from '@app/common';
+import { OutboundGrpcConnection, readOutboundGrpcTarget } from '@app/common';
 import { FULFILLMENT_PACKAGE, PERSONALIZATION_PACKAGE } from '@app/contracts';
 
 /**
- * The one gRPC connection from Experience to Operations (fulfillment). Optional: unset
- * OPERATIONS_GRPC_URL / OPERATIONS_INTERNAL_GRPC_SECRET means callers answer 503.
+ * The one gRPC connection from Experience to the operations protos (fulfillment, personalization),
+ * which commerce-service hosts. Optional: unset COMMERCE_GRPC_URL / COMMERCE_INTERNAL_GRPC_SECRET
+ * means callers answer 503.
  */
 export const OPERATIONS_GRPC = Symbol('OPERATIONS_GRPC');
 
@@ -16,8 +17,10 @@ export const OPERATIONS_GRPC = Symbol('OPERATIONS_GRPC');
       inject: [ConfigService],
       useFactory: (config: ConfigService) =>
         new OutboundGrpcConnection({
-          target: config.get<OutboundGrpcTarget>(
-            'experience.memoryActivation.fulfillment',
+          target: readOutboundGrpcTarget(
+            config,
+            'experience.commerceGrpcUrl',
+            'experience.commerceInternalGrpcSecret',
           ),
           packages: [FULFILLMENT_PACKAGE, PERSONALIZATION_PACKAGE],
           protoFiles: [

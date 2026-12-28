@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { CART_ALREADY_CLAIMED, CART_CLAIM_IN_PROGRESS } from '@app/contracts';
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import type { CartDraftRecord } from '../application/cart.repository';
 import { PrismaCartRepository } from './prisma-cart.repository';
 
@@ -103,7 +103,9 @@ function setup(options: {
   return {
     tx,
     queryRaw,
-    repository: new PrismaCartRepository(prisma as unknown as PrismaService),
+    repository: new PrismaCartRepository(
+      prisma as unknown as LegacyPrismaService,
+    ),
   };
 }
 

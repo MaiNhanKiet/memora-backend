@@ -1,4 +1,4 @@
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { PrismaOrderingOrdersDelegate } from './prisma-ordering-orders.delegate';
 
 describe('order-stage-filter', () => {
@@ -9,7 +9,7 @@ describe('order-stage-filter', () => {
       payment_transactions: { groupBy: jest.fn().mockResolvedValue([]) },
     };
     await new PrismaOrderingOrdersDelegate(
-      prisma as unknown as PrismaService,
+      prisma as unknown as LegacyPrismaService,
     ).listAdminOrders({ stage: 'QUOTE_PAYMENT' });
     expect(JSON.stringify(findMany.mock.calls[0])).toContain(
       '{"status":{"in":["PENDING_FINAL_QUOTE","AWAITING_FINAL_CONFIRMATION","AWAITING_P2"]}}',
@@ -30,7 +30,7 @@ describe('order-stage-filter', () => {
     };
     await expect(
       new PrismaOrderingOrdersDelegate(
-        prisma as unknown as PrismaService,
+        prisma as unknown as LegacyPrismaService,
       ).countAdminOrderStages(),
     ).resolves.toEqual({
       DEPOSIT_DESIGN: 12,

@@ -99,6 +99,8 @@ describe('S3TemplateGalleryStorageAdapter storage errors', () => {
 
 describe('commerce catalog storage config', () => {
   const keys = [
+    'NODE_ENV',
+    'COMMERCE_GRPC_URL',
     'COMMERCE_CATALOG_STORAGE_ENDPOINT',
     'COMMERCE_CATALOG_STORAGE_PUBLIC_ENDPOINT',
     'COMMERCE_CATALOG_STORAGE_BUCKET',
@@ -108,6 +110,9 @@ describe('commerce catalog storage config', () => {
   const saved = { ...process.env };
 
   beforeEach(() => {
+    // Outside development the OPERATIONS_* storage, MQTT and worker settings are required too.
+    process.env.NODE_ENV = 'development';
+    process.env.COMMERCE_GRPC_URL ??= '127.0.0.1:50052';
     process.env.COMMERCE_DATABASE_URL ??=
       'postgresql://user:pass@localhost:5432/memora';
     process.env.COMMERCE_INTERNAL_GRPC_SECRET ??=

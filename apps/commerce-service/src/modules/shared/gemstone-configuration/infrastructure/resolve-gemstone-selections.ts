@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { GemstoneSelectionItem } from '@app/contracts';
-import type { Prisma } from '../../../../../generated/prisma/client';
+import type { Prisma } from '../../../../../generated/legacy/client';
 import { validateGemstoneSlotSelections } from '../../../catalog/catalog-core/application/gemstone-selection.validation';
 import { availableCertifiedGemstones } from '../../../inventory/inventory-core/infrastructure/prisma-certified-gemstone-allocations';
 import { findActiveCertifiedGemstonePriceVersions } from '../../pricing/infrastructure/active-prices';

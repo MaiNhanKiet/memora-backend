@@ -1,4 +1,4 @@
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { PRE_LOCK_CANCELLATION } from '../domain/pre-lock-cancellation';
 import { PrismaOrderCancellationRepository } from './prisma-order-cancellation.repository';
 
@@ -52,7 +52,7 @@ describe('PrismaOrderCancellationRepository.saveRequest before the Production Lo
       ),
     };
     const repository = new PrismaOrderCancellationRepository(
-      prisma as unknown as PrismaService,
+      prisma as unknown as LegacyPrismaService,
     );
 
     const summary = await repository.saveRequest(

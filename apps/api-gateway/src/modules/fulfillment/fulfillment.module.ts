@@ -25,7 +25,7 @@ import { PickupHandoverController } from './handover/controllers/pickup-handover
     ClientsModule.registerAsync([
       domainGrpcClientOptions({
         name: PICKUP_HANDOVER_GRPC_CLIENT,
-        urlConfigKey: 'apiGateway.operationsGrpcUrl',
+        urlConfigKey: 'apiGateway.commerceGrpcUrl',
         protoPackage: FULFILLMENT_PACKAGE,
         protoFile: 'operations/v1/fulfillment.proto',
         optional: true,

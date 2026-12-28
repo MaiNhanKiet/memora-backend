@@ -5,7 +5,7 @@ import {
   PLATFORM_NOTIFICATION_SERVICE_NAME,
   type NotificationSenderClient,
 } from '@app/contracts';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { EXPERIENCE_GRPC } from '../../../shared/experience-grpc/experience-grpc.module';
 import type { CustomerNotice } from '../application/customer-notifier.port';
 import {
@@ -31,7 +31,7 @@ export class ExperienceCustomerNotificationSender {
   constructor(
     @Inject(EXPERIENCE_GRPC)
     private readonly connection: OutboundGrpcConnection,
-    private readonly prisma: PrismaService,
+    private readonly prisma: LegacyPrismaService,
     @Inject(OPERATIONS_CLAIM_ACCESS)
     private readonly claims: OperationsClaimAccess,
   ) {}

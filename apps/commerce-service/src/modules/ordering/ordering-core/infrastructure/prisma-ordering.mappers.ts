@@ -3,13 +3,13 @@ import {
   type FulfillmentModeChange,
 } from '@app/contracts';
 import { orderCancellationSummary } from './prisma-order-cancellation.repository';
-import type { order_cancellation_requests } from '../../../../../generated/prisma/client';
-import type { Prisma } from '../../../../../generated/prisma/client';
+import type { order_cancellation_requests } from '../../../../../generated/legacy/client';
+import type { Prisma } from '../../../../../generated/legacy/client';
 import type {
   payment_transactions,
   quote_items,
   quotes,
-} from '../../../../../generated/prisma/client';
+} from '../../../../../generated/legacy/client';
 import type {
   OrderingDetailRecord,
   OrderingGemstoneDetailRecord,

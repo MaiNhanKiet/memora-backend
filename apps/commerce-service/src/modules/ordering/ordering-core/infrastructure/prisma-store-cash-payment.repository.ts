@@ -4,8 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { StoreCashPaymentResponse } from '@app/contracts';
-import { Prisma } from '../../../../../generated/prisma/client';
-import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { Prisma } from '../../../../../generated/legacy/client';
+import { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { resolveOrderNextPayment } from '../application/ordering-state';
 import type {
   StoreCashPaymentCommand,
@@ -23,7 +23,7 @@ const CASH_NOT_ALLOWED = 'CASH_NOT_ALLOWED';
 
 @Injectable()
 export class PrismaStoreCashPaymentRepository implements StoreCashPaymentRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   record(command: StoreCashPaymentCommand): Promise<StoreCashPaymentResponse> {
     return this.prisma.$transaction(async (tx) => {

@@ -1,4 +1,4 @@
-import type { Prisma } from '../../../../../generated/prisma/client';
+import type { Prisma } from '../../../../../generated/legacy/client';
 
 export const ORDER_PAYMENT_ACTION_CHANNEL = 'order_payment_actions';
 

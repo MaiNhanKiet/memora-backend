@@ -3,17 +3,17 @@
 > **ADR-001 · Status: ACCEPTED (service topology)**  
 > **Decision date:** 2026-10-17  
 > **Scope:** NestJS backend monorepo, API Gateway, PostgreSQL domain schemas, microservice boundaries, integration and deployment  
-> **Target:** **4 business microservices + 1 API Gateway**  
-> **Implementation status:** ADR-001 is accepted. Source now contains all four business services plus the Gateway. Business behavior, database roles, and production rollout are not at the same stage. See [Current source and rollout](#11-current-source-and-rollout) and [business-service-structure.md](business-service-structure.md).
+> **Target:** **3 business microservices + 1 API Gateway** (4 until 2026-12-28)  
+> **Amendment 2026-12-28 (V3):** `operations-service` was merged into `commerce-service`, so orders, production and delivery can commit in one database transaction on `memora_v3`. `commerce-service` keeps its name, port and image and owns nine domains. The four former Operations domains keep their RPC names, proto packages and `OPERATIONS_*` settings. Until each domain is rewritten for V3, calls between the two former halves still go over gRPC, from the service to itself.  
+> **Implementation status:** ADR-001 is accepted. Source now contains all three business services plus the Gateway. Business behavior, database roles, and production rollout are not at the same stage. See [Current source and rollout](#11-current-source-and-rollout) and [business-service-structure.md](business-service-structure.md).
 
 ## 1. Architectural decision
 
-MEMORA adopts **four independently deployable business microservices**:
+MEMORA adopts **three independently deployable business microservices**:
 
 1. **IAM Service** (`iam-service`): identity, authentication, authorization and verified customer/guest identity.
-2. **Commerce Service** (`commerce-service`): product catalog, pricing, inventory, pre-order design, orders and payments.
-3. **Operations Service** (`operations-service`): personalization, production, fulfillment and after-sales.
-4. **Experience Service** (`experience-service`): digital memory, AI consultation and shared platform capabilities.
+2. **Commerce Service** (`commerce-service`): product catalog, pricing, inventory, pre-order design, orders, payments, personalization, production, fulfillment and after-sales.
+3. **Experience Service** (`experience-service`): digital memory, AI consultation and shared platform capabilities.
 
 A separate **API Gateway** (`api-gateway`) exposes public HTTP endpoints, applies request-level security and forwards commands/queries to their owning service. **The Gateway is not counted as a business microservice** and does not own business tables.
 
@@ -27,24 +27,20 @@ flowchart TB
     CF --> GW[API Gateway - REST / Swagger]
     GW --> IAM[IAM Service]
     GW --> COM[Commerce Service]
-    GW --> OPS[Operations Service]
     GW --> EXP[Experience Service]
-    COM <-->|Contracts / events| OPS
-    OPS <-->|Events / queries| EXP
+    COM <-->|Events / queries| EXP
     IAM <-->|Identity contracts| COM
-    IAM <-->|Identity contracts| OPS
     IAM <-->|Identity contracts| EXP
     IAM --> PG[(PostgreSQL 17 - iam)]
     COM --> PG2[(PostgreSQL 17 - commerce schemas)]
-    OPS --> PG3[(PostgreSQL 17 - operations schemas)]
     EXP --> PG4[(PostgreSQL 17 - experience schemas)]
 ```
 
-The four PostgreSQL nodes in the diagram represent **logical schema ownership, not four running PostgreSQL servers**. Initially they may reside in **one PostgreSQL instance/database** with separate credentials and schema privileges. Redis, object storage and approved AI/search infrastructure are shared *infrastructure*, not additional business microservices.
+The three PostgreSQL nodes in the diagram represent **logical schema ownership, not four running PostgreSQL servers**. Initially they may reside in **one PostgreSQL instance/database** with separate credentials and schema privileges. Redis, object storage and approved AI/search infrastructure are shared *infrastructure*, not additional business microservices.
 
-## 2. Canonical mapping: 12 domains → 4 services
+## 2. Canonical mapping: 12 domains → 3 services
 
-The domain names and proposed table counts follow **MEMORA Database Master Tracker — Guest v1.0**. The service mapping is the architectural decision accepted on 2026-10-17.
+The domain names and proposed table counts follow **MEMORA Database Master Tracker — Guest v1.0**. The service mapping is the architectural decision accepted on 2026-10-17 and amended on 2026-12-28.
 
 | Microservice | Owned database domain | Proposed tables | Primary responsibility |
 |---|---|---:|---|
@@ -54,15 +50,15 @@ The domain names and proposed table counts follow **MEMORA Database Master Track
 | Commerce | `inventory` | 5 | Ring blanks, gemstones, reservations and inventory ledger |
 | Commerce | `design` | 2 | Carts and pre-order ring design drafts |
 | Commerce | `ordering` | 9 | Orders, ring item versions, quotes, payments and final confirmation |
-| Operations | `personalization` | 9 | Consents, sources, capture, design review and change requests |
-| Operations | `production` | 14 | Production lock, work orders, laser, remake and QC |
-| Operations | `fulfillment` | 3 | Delivery/pickup, recipient verification, handover proof |
-| Operations | `after_sales` | 4 | Claims, custody, maintenance plans and claim history |
+| Commerce | `personalization` | 9 | Consents, sources, capture, design review and change requests |
+| Commerce | `production` | 14 | Production lock, work orders, laser, remake and QC |
+| Commerce | `fulfillment` | 3 | Delivery/pickup, recipient verification, handover proof |
+| Commerce | `after_sales` | 4 | Claims, custody, maintenance plans and claim history |
 | Experience | `memory` | 3 | Memory cards, content and access grants |
 | Experience | `platform` | 8 (V3: 6) | LightRAG, AI consultation, audit, notifications, files, settings |
 | **TOTAL** | **12 domains** | **74** | **73 core + 1 optional table** |
 
-**By deployable service:** IAM **6**, Commerce **27**, Operations **30**, Experience **11** proposed tables. The source tracker reports **956 proposed fields**. The tracker explicitly says the schema is a **proposed logical baseline, not deployed DDL**. ERD/physical schema and pending schema changes require separate sign-off.
+**By deployable service:** IAM **6**, Commerce **57**, Experience **11** proposed tables. The source tracker reports **956 proposed fields**. The tracker explicitly says the schema is a **proposed logical baseline, not deployed DDL**. ERD/physical schema and pending schema changes require separate sign-off.
 
 ### 2.1 API Gateway — not a data owner
 
@@ -89,29 +85,24 @@ Key tables: `users` (accounts and guests, `account_type` REGISTERED or GUEST), `
 
 ### 3.2 `commerce-service`
 
-**Domains:** `catalog` (8), `pricing` (3), `inventory` (5), `design` (2), `ordering` (9) — **27 tables**.
+**Domains:** `catalog` (8), `pricing` (3), `inventory` (5), `design` (2), `ordering` (9), `personalization` (9), `production` (14), `fulfillment` (3), `after_sales` (4) — **57 tables**.
 
 - **Catalog:** Ring Templates, GLB/engraving constraints, materials, template variants, gemstones and compatibility.
 - **Pricing:** price items, approved price versions, pricing rules and price snapshots used in commercial quotes.
 - **Inventory:** stocks, allocations, reservation/consumption and immutable movements ledger.
 - **Design:** Cart and Ring Design Draft **before** order creation.
 - **Ordering:** Orders, Ring Items/Versions, Quotes, Final Confirmation, payment/refund ledger and P1/P2/P3 financial gates.
-- Owns payments and financial idempotency. Payment callback/webhook processing must not be duplicated in Operations.
-- **Operations never writes inventory directly**: reserve/allocate/consume/release must go through Commerce-owned contract(s).
-
-### 3.3 `operations-service`
-
-**Domains:** `personalization` (9), `production` (14), `fulfillment` (3), `after_sales` (4) — **30 tables**.
-
+- `ordering` owns payments and financial idempotency. Payment callback/webhook processing must not be duplicated in another domain.
+- **Only `inventory` writes stock**: reserve/allocate/consume/release go through its contract(s).
 - **Personalization:** consents, source bindings, fingerprint/soundwave capture sessions and attempts, protected source metadata, placements, design reviews and change requests.
 - **Production:** Production Lock, packages, laser process profiles, work orders/steps, jeweler assignments, laser executions, remake lineage and final QC.
 - **Fulfillment:** handover session and immutable proof, delivery/redelivery attempts, recipient verification.
 - **After-sales:** claims, claim events, maintenance policy and chain of custody.
-- Must verify upstream Commerce and IAM conditions; it may not accept a frontend assertion that P2 was paid or consent approved.
+- Production, fulfillment and after-sales must verify the upstream order and IAM conditions; they may not accept a frontend assertion that P2 was paid or consent approved.
 
 **Production Lock preconditions:** Manager Approval **and** verified Customer Final Confirmation for the exact Ring Item Versions **and** valid Final Quote **and** P2 satisfied. The resulting lock is immutable.
 
-### 3.4 `experience-service`
+### 3.3 `experience-service`
 
 **Domains:** `memory` (3), `platform` (8) — **11 tables**.
 
@@ -133,6 +124,8 @@ Platform table ownership is **explicit**, not an invitation for all services to 
 **Important:** An Experience outage must not allow an unsafe financial, consent or production transition, nor silently lose a business-critical audit event. Use locally persisted outbox/audit evidence, retry and reconciliation.
 
 ## 4. Main Flow ownership (MF01–MF04)
+
+In this table "Operations" means the personalization, production, fulfillment and after-sales domains, which are part of `commerce-service` since 2026-12-28.
 
 The business flows follow the **post-Review 2 baseline** in [`docs/requirements/`](../requirements/) (`MF01.md`–`MF04.md`, BM04 Review 2 Commitment). Those files are snapshots; the Drive file linked in each header wins if they differ. Step IDs use the form `MF0x-Snn`.
 
@@ -176,8 +169,7 @@ Use **one PostgreSQL 17 instance** for MEMORA initially, organizing logical owne
 | Service DB role | Schemas permitted for writes |
 |---|---|
 | IAM DB role | `iam` |
-| Commerce DB role | `catalog`, `pricing`, `inventory`, `design`, `ordering` |
-| Operations DB role | `personalization`, `production`, `fulfillment`, `after_sales` |
+| Commerce DB role | `catalog`, `pricing`, `inventory`, `design`, `ordering`, `personalization`, `production`, `fulfillment`, `after_sales` |
 | Experience DB role | `memory`, `platform` |
 
 Mandatory guardrails:
@@ -186,7 +178,7 @@ Mandatory guardrails:
 2. **One schema has one write owner.** The service owning a domain also owns its Prisma models, migration files and schema rollout.
 3. Transactions/FKs **within the same service's schemas** may be used where appropriate.
 4. Review all proposed **cross-service foreign keys** in the logical ERD. Do not treat the tracker as authorization for cross-service runtime SQL/repository access. Prefer stable UUID references plus contract checks where service boundaries require independence.
-5. No distributed ACID transaction across Commerce/Operations/Experience. Use persisted state transitions, idempotent commands, outbox/events, retries and compensating workflows.
+5. No distributed ACID transaction across Commerce/Experience. Use persisted state transitions, idempotent commands, outbox/events, retries and compensating workflows.
 6. Preserve migration backward compatibility during rolling releases; schema changes need a migration checklist, preflight and rollback/recovery plan.
 7. Redis is for ephemeral sessions/locks/cache/queues, not the authoritative ledger. Protected Fingerprint/Soundwave files belong in access-controlled object storage; PostgreSQL stores metadata. Qdrant contains approved LightRAG knowledge only (DB Decision D16).
 
@@ -196,10 +188,9 @@ Mandatory guardrails:
 
 | Link | Preferred mechanism | Example purpose | Status |
 |---|---|---|---|
-| Gateway → IAM/Commerce/Operations/Experience | gRPC request/response | Public API queries and commands | Architectural guideline; contracts per feature |
-| Operations → Commerce | gRPC command/query | Check financial gate, inventory reservation, reconcile | Contract TBD |
-| Commerce → Operations | Transactional outbox + asynchronous event | Payment succeeded, order created, confirmation invalidated | Event transport TBD |
-| Operations → Experience | Transactional outbox + asynchronous event | Handover completed, evidence/notification, memory activation | Event transport TBD |
+| Gateway → IAM/Commerce/Experience | gRPC request/response | Public API queries and commands | Architectural guideline; contracts per feature |
+| Commerce → itself (former Operations → Commerce and back) | gRPC command/query through `COMMERCE_GRPC_URL` | Check financial gate, inventory reservation, reconcile, claim and production checks | Temporary; removed domain by domain in the V3 rewrite |
+| Commerce → Experience | Transactional outbox + asynchronous event | Handover completed, evidence/notification, memory activation | Event transport TBD |
 | Domain services → IAM | gRPC + selected events | Ownership / permissions verification | IAM contract evolution TBD |
 
 Rules: document **timeout, retries, idempotency key, error semantics, correlation ID and contract version** for every integration. A message broker is not chosen solely by this ADR; evaluate BullMQ/Redis or a dedicated broker against ordering, delivery and recovery requirements.
@@ -216,9 +207,7 @@ apps/
 │       ├── pricing/
 │       ├── inventory/
 │       ├── design/
-│       └── ordering/
-├── operations-service/
-│   └── src/modules/
+│       ├── ordering/
 │       ├── personalization/
 │       ├── production/
 │       ├── fulfillment/
@@ -238,7 +227,7 @@ deploy/
 └── backend/          # Gateway and independently built service images
 ```
 
-The domain folders above exist. Commerce, Operations, and Experience domain modules are empty. Feature folders and the four layers are the target in [business-service-structure.md](business-service-structure.md), not code that has been written. IAM is organized as `application/`, `presentation/`, and `repositories/`; do not copy that tree into the other three services.
+The domain folders above exist. Feature folders and the four layers follow [business-service-structure.md](business-service-structure.md). IAM is organized as `application/`, `presentation/`, and `repositories/`; do not copy that tree into the other two services.
 
 ### 6.1 Gateway modules are domain/feature based
 
@@ -263,7 +252,7 @@ apps/api-gateway/src/modules/
 
 ### 7.1 Deployment target
 
-- **Five application runtimes at full rollout:** `api-gateway`, `iam-service`, `commerce-service`, `operations-service`, `experience-service`.
+- **Four application runtimes at full rollout:** `api-gateway`, `iam-service`, `commerce-service`, `experience-service`.
 - One-shot Prisma migration containers/jobs are **not** additional microservices.
 - Each runtime has its own Docker image, health/readiness probes, logs, environment configuration and migration version.
 - Run on the existing MEMORA Mini PC using Docker Compose and Cloudflare Tunnel until operational needs justify changing orchestration.
@@ -287,7 +276,7 @@ infra/mini-pc-bootstrap
 ci/ghcr-publish
 ```
 
-A feature branch may change Gateway, owning microservice, contracts, tests and migrations together. **Do not** create long-lived branches named only `iam-service`, `commerce-service`, `operations-service`, etc. PRs should identify associated MF01–MF04 (step `MF0x-Snn` when useful), impacted domains, schema/proto changes and automated test evidence.
+A feature branch may change Gateway, owning microservice, contracts, tests and migrations together. **Do not** create long-lived branches named only `iam-service`, `commerce-service`, etc. PRs should identify associated MF01–MF04 (step `MF0x-Snn` when useful), impacted domains, schema/proto changes and automated test evidence.
 
 ## 8. Implementation stages
 
@@ -305,9 +294,9 @@ The stage order describes **ownership and priorities**, not a strict requirement
 
 ### Accepted in this ADR
 
-- **4 microservices + 1 API Gateway**.
-- Domain allocation: IAM `iam`; Commerce `catalog`, `pricing`, `inventory`, `design`, `ordering`; Operations `personalization`, `production`, `fulfillment`, `after_sales`; Experience `memory`, `platform`.
-- **Inventory stays in Commerce**; Operations modifies inventory only via Commerce contracts.
+- **3 microservices + 1 API Gateway** (amended 2026-12-28; the 2026-10-17 decision had 4).
+- Domain allocation: IAM `iam`; Commerce `catalog`, `pricing`, `inventory`, `design`, `ordering`, `personalization`, `production`, `fulfillment`, `after_sales`; Experience `memory`, `platform`.
+- **Only the `inventory` domain modifies stock**; production uses its contracts.
 - **Digital Memory and platform tables stay in Experience**, with explicitly controlled cross-service events and access.
 - Gateway organized by **Domain → Feature**, not backend service names.
 
@@ -325,8 +314,8 @@ The stage order describes **ownership and priorities**, not a strict requirement
 - [`docs/requirements/`](../requirements/): post-Review 2 Main Flows `MF01.md`–`MF04.md` and `MEMORA_BM04_Review2_Commitment.md` (WF-xx, F-xx). Current business baseline.
 - [MEMORA Business Flow Decision Tracker](https://docs.google.com/spreadsheets/d/1czN5EyjeTFN3wAwguPuk-Boh4YBlKmjdeOCUVx_C_cE/edit): decision summary in the legacy six-flow numbering (see section 4.0).
 - MEMORA `REPORT 3.docx` and `REPORT 7.docx`: business behavior, requirements and architecture context.
-- MEMORA architecture decision made 2026-10-17: four service topology and domain ownership.
-- [Business service structure](business-service-structure.md): target Domain → Feature → Layer convention for Commerce, Operations, and Experience.
+- MEMORA architecture decision made 2026-10-17: service topology and domain ownership (amended 2026-12-28).
+- [Business service structure](business-service-structure.md): target Domain → Feature → Layer convention for Commerce and Experience.
 
 ## 11. Current source and rollout
 
@@ -335,15 +324,14 @@ Labels mean different things. **Accepted** is still section 9. **Implemented** m
 | Area | State |
 |---|---|
 | IAM business behavior | **Implemented.** Auth, guest identity, RBAC, and admin gRPC/HTTP exist. Prisma migrations exist. The V3 schema has 5 models (`prisma/migrations-v3`); `prisma/migrations` is the history of the old `memora` database. |
-| Commerce | **Foundation implemented.** Five domain modules (`catalog`, `pricing`, `inventory`, `design`, `ordering`) and **27** Prisma models. Modules are empty. No business RPC. No Prisma migration directory. |
-| Operations | **Foundation implemented.** Four domain modules (`personalization`, `production`, `fulfillment`, `after_sales`) and **30** Prisma models. Modules are empty. No business RPC. No Prisma migration directory. |
-| Experience | **Foundation implemented.** Two domain modules (`memory`, `platform`) and **11** Prisma models. Platform is this domain, not a separate service. Modules are empty. No business RPC. No Prisma migration directory. |
-| Health | **Implemented** on Gateway and all four business services. |
-| Business gRPC for Commerce, Operations, Experience | **Not implemented.** No service proto beyond IAM, health, and pagination. |
-| GHCR | **Configured.** Push to `main` is set up to publish six images: Gateway, IAM, IAM migrate, Commerce, Operations, and Experience. Push to `dev` runs Quality and Security only. This ADR does not claim those packages exist in the registry. |
-| Compose | **Configured.** Default backend project starts Gateway and IAM. Commerce, Operations, and Experience are in profile `domain-services` and are not started by a normal deploy. |
+| Commerce | **Implemented** on the old `memora` tables. Nine domain modules. `prisma/legacy/schema.prisma` (71 models) and the two old migration histories next to it are never migrated again. The V3 schema takes the free names `prisma/schema.prisma` and `generated/prisma`. |
+| Experience | **Implemented.** Two domain modules (`memory`, `platform`) and **11** Prisma models. Platform is this domain, not a separate service. Both domains have business RPCs. |
+| Health | **Implemented** on Gateway and all three business services. |
+| Business gRPC for Commerce and Experience | **Implemented.** One proto per domain under `proto/`. |
+| GHCR | **Configured.** Push to `main` is set up to publish five images: Gateway, IAM, IAM migrate, Commerce and Experience. Push to `dev` runs Quality and Security only. This ADR does not claim those packages exist in the registry. |
+| Compose | **Configured.** Default backend project starts Gateway and IAM. Commerce and Experience are in profile `domain-services` and are not started by a normal deploy. |
 | PostgreSQL roles | **Proposed.** `deploy/postgres/proposals/` is review SQL. It has not been applied. The deploy helper still refuses `--enable-domain-services` until grants are verified, and that refusal stays in place. |
-| Production domain services | **Not deployed.** A default release does not start them and must not be described as a five-application production rollout. |
+| Production domain services | **Not deployed.** A default release does not start them and must not be described as a four-application production rollout. |
 
 ---
 

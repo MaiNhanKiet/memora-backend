@@ -3,9 +3,9 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '../../../../../generated/prisma/client';
+import { Prisma } from '../../../../../generated/legacy/client';
 import type { ReturnRefundLimit } from '@app/contracts';
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import {
   findCertifiedGemstoneAssignments,
   setCertifiedGemstoneAssignments,
@@ -53,7 +53,7 @@ function assertExpectedAmountDue(
 }
 
 export class PrismaOrderingPaymentsDelegate {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: LegacyPrismaService) {}
 
   async findOrderPayments(
     orderId: string,

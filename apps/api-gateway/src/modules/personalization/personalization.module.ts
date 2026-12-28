@@ -24,7 +24,7 @@ import { SourcesController } from './sources/controllers/sources.controller';
     ClientsModule.registerAsync([
       domainGrpcClientOptions({
         name: OPERATIONS_PERSONALIZATION_GRPC_CLIENT,
-        urlConfigKey: 'apiGateway.operationsGrpcUrl',
+        urlConfigKey: 'apiGateway.commerceGrpcUrl',
         protoPackage: PERSONALIZATION_PACKAGE,
         protoFile: 'personalization/v1/personalization.proto',
         optional: true,

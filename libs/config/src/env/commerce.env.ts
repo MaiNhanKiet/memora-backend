@@ -14,9 +14,14 @@ import {
 import { validateEnv } from '../validation/validate-env';
 import { type CacheRedisEnv, validateCacheRedisEnv } from './cache-redis.env';
 import { loadEnvFile } from './load-env-file';
-import { NodeEnvironment, type NodeEnvName } from './node-environment';
-
-export const COMMERCE_DATABASE_NAME = 'memora';
+import type { NodeEnvName } from './node-environment';
+import {
+  OperationsSettingsEnvironment,
+  operationsSettingsDefaults,
+  readOperationsSettings,
+  toOperationsSettingsConfig,
+  type OperationsSettings,
+} from './operations-settings.env';
 
 export const COMMERCE_OWNED_SCHEMAS = [
   'catalog',
@@ -24,23 +29,23 @@ export const COMMERCE_OWNED_SCHEMAS = [
   'inventory',
   'design',
   'ordering',
+  'personalization',
+  'production',
+  'fulfillment',
+  'after_sales',
 ] as const;
 
 export type CommerceOwnedSchema = (typeof COMMERCE_OWNED_SCHEMAS)[number];
 
 export const COMMERCE_FORBIDDEN_SCHEMAS = [
   'iam',
-  'personalization',
-  'production',
-  'fulfillment',
-  'after_sales',
   'memory',
   'platform',
 ] as const;
 
 const POSTGRES_SUPERUSER_ROLES = new Set(['postgres']);
 
-export class CommerceEnvironment extends NodeEnvironment {
+export class CommerceEnvironment extends OperationsSettingsEnvironment {
   @Expose()
   @EnvHostname()
   COMMERCE_GRPC_HOST!: string;
@@ -65,15 +70,25 @@ export class CommerceEnvironment extends NodeEnvironment {
   @EnvSecret(32)
   COMMERCE_INTERNAL_GRPC_SECRET!: string;
 
+  /**
+   * This service's own gRPC address (host:port). The domains of the former operations-service and
+   * the older Commerce domains still call each other over gRPC until each one is rewritten.
+   */
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => parseEnvText(value))
+  @Validate(GrpcUrlConstraint)
+  COMMERCE_GRPC_URL!: string;
+
+  /** Optional: IAM profile checks and the pickup and delivery QR codes. */
   @Expose()
   @IsOptional()
   @Validate(GrpcUrlConstraint)
-  OPERATIONS_GRPC_URL?: string;
+  IAM_GRPC_URL?: string;
 
   @Expose()
   @IsOptional()
   @EnvSecret(32)
-  OPERATIONS_INTERNAL_GRPC_SECRET?: string;
+  IAM_INTERNAL_GRPC_SECRET?: string;
 
   /** Optional: Experience notifications (phase 5 inbox events). Unset = events are skipped. */
   @Expose()
@@ -195,7 +210,7 @@ export class CommerceEnvironment extends NodeEnvironment {
   COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY?: string;
 }
 
-export interface CommerceEnv {
+export interface CommerceEnv extends OperationsSettings {
   NODE_ENV: NodeEnvName;
   COMMERCE_GRPC_HOST: string;
   COMMERCE_GRPC_PORT: number;
@@ -203,8 +218,9 @@ export interface CommerceEnv {
   COMMERCE_HEALTH_PORT: number;
   COMMERCE_DATABASE_URL: string;
   COMMERCE_INTERNAL_GRPC_SECRET: string;
-  OPERATIONS_GRPC_URL?: string;
-  OPERATIONS_INTERNAL_GRPC_SECRET?: string;
+  COMMERCE_GRPC_URL: string;
+  IAM_GRPC_URL?: string;
+  IAM_INTERNAL_GRPC_SECRET?: string;
   EXPERIENCE_GRPC_URL?: string;
   EXPERIENCE_INTERNAL_GRPC_SECRET?: string;
   CATALOG_CDN_BASE_URL: string;
@@ -237,6 +253,7 @@ export function validateCommerceEnv(
 ): CommerceEnv {
   const validated = validateEnv(CommerceEnvironment, {
     ...source,
+    ...operationsSettingsDefaults(source),
     COMMERCE_GRPC_HOST: defaultText(source.COMMERCE_GRPC_HOST, '0.0.0.0'),
     COMMERCE_GRPC_PORT: defaultText(source.COMMERCE_GRPC_PORT, '50052'),
     COMMERCE_HEALTH_HOST: defaultText(source.COMMERCE_HEALTH_HOST, '127.0.0.1'),
@@ -245,10 +262,8 @@ export function validateCommerceEnv(
       source.CATALOG_CDN_BASE_URL,
       'https://cdn.memora.style',
     ),
-    OPERATIONS_GRPC_URL: optionalText(source.OPERATIONS_GRPC_URL),
-    OPERATIONS_INTERNAL_GRPC_SECRET: optionalText(
-      source.OPERATIONS_INTERNAL_GRPC_SECRET,
-    ),
+    IAM_GRPC_URL: optionalText(source.IAM_GRPC_URL),
+    IAM_INTERNAL_GRPC_SECRET: optionalText(source.IAM_INTERNAL_GRPC_SECRET),
     EXPERIENCE_GRPC_URL: optionalText(source.EXPERIENCE_GRPC_URL),
     EXPERIENCE_INTERNAL_GRPC_SECRET: optionalText(
       source.EXPERIENCE_INTERNAL_GRPC_SECRET,
@@ -317,12 +332,9 @@ export function validateCommerceEnv(
       'Commerce catalog gallery storage requires all COMMERCE_CATALOG_STORAGE_* settings',
     );
   }
-  if (
-    validated.OPERATIONS_GRPC_URL &&
-    !validated.OPERATIONS_INTERNAL_GRPC_SECRET
-  ) {
+  if (validated.IAM_GRPC_URL && !validated.IAM_INTERNAL_GRPC_SECRET) {
     throw new Error(
-      'OPERATIONS_GRPC_URL requires OPERATIONS_INTERNAL_GRPC_SECRET',
+      'IAM_GRPC_URL requires IAM_INTERNAL_GRPC_SECRET for Commerce',
     );
   }
   if (
@@ -338,6 +350,7 @@ export function validateCommerceEnv(
     validated.NODE_ENV,
   );
   return {
+    ...readOperationsSettings(validated),
     NODE_ENV: validated.NODE_ENV,
     COMMERCE_GRPC_HOST: validated.COMMERCE_GRPC_HOST,
     COMMERCE_GRPC_PORT: validated.COMMERCE_GRPC_PORT,
@@ -345,8 +358,9 @@ export function validateCommerceEnv(
     COMMERCE_HEALTH_PORT: validated.COMMERCE_HEALTH_PORT,
     COMMERCE_DATABASE_URL: validated.COMMERCE_DATABASE_URL,
     COMMERCE_INTERNAL_GRPC_SECRET: validated.COMMERCE_INTERNAL_GRPC_SECRET,
-    OPERATIONS_GRPC_URL: validated.OPERATIONS_GRPC_URL,
-    OPERATIONS_INTERNAL_GRPC_SECRET: validated.OPERATIONS_INTERNAL_GRPC_SECRET,
+    COMMERCE_GRPC_URL: validated.COMMERCE_GRPC_URL,
+    IAM_GRPC_URL: validated.IAM_GRPC_URL,
+    IAM_INTERNAL_GRPC_SECRET: validated.IAM_INTERNAL_GRPC_SECRET,
     EXPERIENCE_GRPC_URL: validated.EXPERIENCE_GRPC_URL,
     EXPERIENCE_INTERNAL_GRPC_SECRET: validated.EXPERIENCE_INTERNAL_GRPC_SECRET,
     CATALOG_CDN_BASE_URL: validated.CATALOG_CDN_BASE_URL,
@@ -411,6 +425,7 @@ export const commerceConfig = registerAs('commerce', () => {
     COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY: catalogSecretAccessKey,
   } = env;
   return {
+    ...toOperationsSettingsConfig(env),
     nodeEnv: env.NODE_ENV,
     grpcHost: env.COMMERCE_GRPC_HOST,
     grpcPort: env.COMMERCE_GRPC_PORT,
@@ -418,13 +433,12 @@ export const commerceConfig = registerAs('commerce', () => {
     healthPort: env.COMMERCE_HEALTH_PORT,
     databaseUrl: env.COMMERCE_DATABASE_URL,
     internalGrpcSecret: env.COMMERCE_INTERNAL_GRPC_SECRET,
-    operationsClaimAccess:
-      env.OPERATIONS_GRPC_URL && env.OPERATIONS_INTERNAL_GRPC_SECRET
-        ? {
-            url: env.OPERATIONS_GRPC_URL,
-            secret: env.OPERATIONS_INTERNAL_GRPC_SECRET,
-          }
-        : undefined,
+    selfGrpc: {
+      url: env.COMMERCE_GRPC_URL,
+      secret: env.COMMERCE_INTERNAL_GRPC_SECRET,
+    },
+    iamGrpcUrl: env.IAM_GRPC_URL,
+    iamInternalGrpcSecret: env.IAM_INTERNAL_GRPC_SECRET,
     experienceNotifications:
       env.EXPERIENCE_GRPC_URL && env.EXPERIENCE_INTERNAL_GRPC_SECRET
         ? {
@@ -567,9 +581,9 @@ export function assertCommerceDatabaseUrl(
   const database = decodeURIComponent(
     parsed.pathname.replace(/^\/+|\/+$/g, ''),
   );
-  if (database !== COMMERCE_DATABASE_NAME) {
+  if (database === '') {
     throw new Error(
-      'Environment validation failed: COMMERCE_DATABASE_URL: must use database memora',
+      'Environment validation failed: COMMERCE_DATABASE_URL: must name a database',
     );
   }
 

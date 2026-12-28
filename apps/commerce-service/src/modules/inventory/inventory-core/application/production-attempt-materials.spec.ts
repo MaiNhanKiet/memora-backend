@@ -3,7 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 import { ProductionMaterialsUseCases } from './allocation.use-cases';
 import type { ClaimMaterialContext } from './claim-material-context.port';
 import type { InventoryRepository } from './inventory.repository';
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { PrismaInventoryRepository } from '../infrastructure/prisma-inventory.repository';
 
 // Plan C J-01: read-only allocations of one production attempt for the jeweler app.
@@ -119,7 +119,7 @@ describe('PrismaInventoryRepository.findProductionAttemptMaterials identity', ()
         ]),
     };
     const materials = await new PrismaInventoryRepository(
-      prisma as unknown as PrismaService,
+      prisma as unknown as LegacyPrismaService,
     ).findProductionAttemptMaterials({
       orderId: randomUUID(),
       ringItemId: randomUUID(),

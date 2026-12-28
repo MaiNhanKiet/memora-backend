@@ -32,7 +32,7 @@ if ($Name -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') {
 $Repo = (git rev-parse --show-toplevel).Trim()
 $WtRoot = Join-Path (Split-Path $Repo -Parent) 'wt'
 $Wt = Join-Path $WtRoot $Name
-$Services = @('iam-service', 'commerce-service', 'operations-service', 'experience-service')
+$Services = @('iam-service', 'commerce-service', 'experience-service')
 $Links = @('node_modules') + ($Services | ForEach-Object { "apps/$_/generated" })
 
 function Test-Junction([string]$Path) {

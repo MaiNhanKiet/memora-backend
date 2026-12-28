@@ -9,8 +9,9 @@ import {
 } from '@app/contracts';
 
 /**
- * The shared gRPC connection from Commerce to Operations.
- * Optional: unset OPERATIONS_GRPC_URL / OPERATIONS_INTERNAL_GRPC_SECRET means callers answer 503.
+ * Commerce domains -> after-sales, production, fulfillment and personalization. Those domains now
+ * run in this same process, so the connection targets this service (COMMERCE_GRPC_URL). A call goes
+ * away when its domain is rewritten to call the other one directly.
  */
 export const OPERATIONS_GRPC = Symbol('OPERATIONS_GRPC');
 
@@ -21,9 +22,8 @@ export const OPERATIONS_GRPC = Symbol('OPERATIONS_GRPC');
       inject: [ConfigService],
       useFactory: (config: ConfigService) =>
         new OutboundGrpcConnection({
-          target: config.get<OutboundGrpcTarget>(
-            'commerce.operationsClaimAccess',
-          ),
+          target: config.getOrThrow<OutboundGrpcTarget>('commerce.selfGrpc'),
+          waitForReady: true,
           packages: [
             AFTER_SALES_PACKAGE,
             PRODUCTION_PACKAGE,

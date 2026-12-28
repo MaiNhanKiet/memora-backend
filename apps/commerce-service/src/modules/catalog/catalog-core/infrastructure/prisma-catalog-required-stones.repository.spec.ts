@@ -1,4 +1,4 @@
-import type { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import type { LegacyPrismaService } from '../../../../persistence/legacy-prisma/legacy-prisma.service';
 import { PrismaCatalogRepository } from './prisma-catalog.repository';
 
 /** PS-01..03: required groups missing an ACTIVE stone for some ACTIVE variant. */
@@ -18,7 +18,7 @@ describe('PrismaCatalogRepository.findRequiredGroupsWithoutStones', () => {
     return {
       prisma,
       repository: new PrismaCatalogRepository(
-        prisma as unknown as PrismaService,
+        prisma as unknown as LegacyPrismaService,
       ),
     };
   }
