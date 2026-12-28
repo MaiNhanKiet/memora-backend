@@ -6,7 +6,7 @@ import { StockUseCases } from './application/stock.use-cases';
 import { PrismaStockRepository } from './infrastructure/prisma-stock.repository';
 import { StockGrpcController } from './presentation/stock.grpc.controller';
 
-/** `inventory.stock_lots` and `inventory.stock_movements`. Holding and issuing stock come with Ordering. */
+/** `inventory.stock_lots` and `inventory.stock_movements`. */
 @Module({
   imports: [ExperienceGrpcModule],
   controllers: [StockGrpcController],

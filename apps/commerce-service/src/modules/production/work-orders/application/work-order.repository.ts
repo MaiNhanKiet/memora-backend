@@ -1,0 +1,82 @@
+import type { EndedWork } from '../../../shared/ring-production/end-production';
+import type { OrderedDesign } from '../../../shared/orders/design-snapshot';
+import type { ChangedWork } from '../../shared/application/production-notices';
+import type {
+  Person,
+  RingEngraving,
+  RingPart,
+} from '../../shared/domain/stored-work-order';
+
+export const WORK_ORDER_REPOSITORY = Symbol('WORK_ORDER_REPOSITORY');
+export const PRODUCTION_QUERIES = Symbol('PRODUCTION_QUERIES');
+
+interface Change {
+  readonly actorUserId: string;
+  readonly now: Date;
+}
+
+/** Days are `YYYY-MM-DD`. */
+export interface WorkOrderTerms {
+  readonly dueDate?: string;
+  readonly instructions?: string;
+  /** Why the ring is finished later than the customer was told. */
+  readonly delayReason?: string;
+}
+
+/** Each throws a `Refusal` with a code of WORK_ORDER_REASONS. */
+export interface WorkOrderRepository {
+  assign(
+    input: Change &
+      WorkOrderTerms & {
+        readonly ringItemId: string;
+        readonly jewelerUserId: string;
+      },
+  ): Promise<{ readonly work: ChangedWork; readonly tellDelayTo?: string }>;
+  /** Only what is given changes. Empty instructions remove them. */
+  change(
+    input: Change &
+      WorkOrderTerms & {
+        readonly workOrderId: string;
+        readonly jewelerUserId?: string;
+      },
+  ): Promise<{
+    readonly work: ChangedWork;
+    /** The work went from this Jeweler to another one. */
+    readonly takenFrom?: EndedWork;
+    readonly tellDelayTo?: string;
+  }>;
+  resolveIssue(
+    input: Change & { readonly workOrderId: string; readonly note?: string },
+  ): Promise<ChangedWork>;
+}
+
+export interface WaitingRing {
+  readonly id: string;
+  readonly itemNo: number;
+  readonly orderId: string;
+  readonly orderCode: string;
+  readonly depositPaidAt: Date;
+  readonly design: OrderedDesign;
+  readonly quotedDate?: string;
+  readonly parts: readonly RingPart[];
+  readonly engravings: readonly RingEngraving[];
+}
+
+export interface OpenWorkCounts {
+  readonly assigned: number;
+  readonly inProgress: number;
+  readonly pendingQc: number;
+}
+
+export interface ProductionQueries {
+  /** Rings of PROCESSING orders without a work order, the earliest deposit first. */
+  waitingRings(): Promise<WaitingRing[]>;
+  /** The names of these people, whether they have work or not. */
+  loads(userIds: readonly string[]): Promise<(Person & OpenWorkCounts)[]>;
+  /** `today`: `YYYY-MM-DD`. */
+  counts(
+    today: string,
+  ): Promise<
+    OpenWorkCounts & { readonly late: number; readonly withIssue: number }
+  >;
+}

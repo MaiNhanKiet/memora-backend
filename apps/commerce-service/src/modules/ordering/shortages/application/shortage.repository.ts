@@ -3,6 +3,7 @@ import type {
   ShortageChoice,
   StockLotKind,
 } from '@app/contracts';
+import type { EndedWork } from '../../../shared/ring-production/end-production';
 import type { ShortOrder } from '../../../shared/stock-levels/write-shortages';
 import type { ManagerAnswer } from '../../shared/domain/shortage';
 
@@ -95,6 +96,8 @@ export interface Refused {
 export interface Chosen {
   readonly orderCode: string;
   readonly shortOrders: readonly ShortOrder[];
+  /** With CANCEL: what the Jewelers have to stop. */
+  readonly endedWork?: readonly EndedWork[];
   /** What goes back to the customer, and why a Manager has to look at it. */
   readonly refund?: {
     readonly cause: 'OVERPAID' | 'CUSTOMER_CANCELLED';

@@ -192,6 +192,7 @@ function toComponent(row: ComponentRow): StoredComponent {
     positionCode: row.position_code ?? undefined,
     quantity: row.quantity,
     allocations: row.stock_allocations.map((item) => ({
+      allocationId: item.id,
       lotId: item.stock_lot_id,
       lotCode: item.stock_lots.lot_code,
       quantity: item.quantity,

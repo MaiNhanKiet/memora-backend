@@ -1,0 +1,118 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { readSnapshot } from '../../../shared/orders/design-snapshot';
+import { OPEN_WORK } from '../../../shared/ring-production/end-production';
+import type { Person } from '../../shared/domain/stored-work-order';
+import { lateOn } from '../../shared/infrastructure/prisma-work-order.reader';
+import { readContents } from '../../shared/infrastructure/ring-contents';
+import { dayOf, personOf } from '../../shared/infrastructure/work-order-row';
+import type {
+  OpenWorkCounts,
+  ProductionQueries,
+  WaitingRing,
+} from '../application/work-order.repository';
+
+@Injectable()
+export class PrismaProductionQueries implements ProductionQueries {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** All of them: whether one is ready is decided by `ringBlocks`, not by the database. */
+  async waitingRings(): Promise<WaitingRing[]> {
+    const rings = await this.prisma.ring_items.findMany({
+      // A ring leaves PREPARING together with its first work order.
+      where: { status: 'PREPARING', orders: { status: 'PROCESSING' } },
+      include: {
+        orders: { select: { order_code: true } },
+        quotes: { select: { expected_completion_date: true } },
+      },
+    });
+    const [contents, deposits] = await Promise.all([
+      readContents(
+        this.prisma,
+        rings.map(({ id }) => id),
+      ),
+      this.prisma.payments.findMany({
+        where: {
+          payment_type: 'DEPOSIT',
+          status: 'SUCCEEDED',
+          order_id: { in: rings.map(({ order_id }) => order_id) },
+        },
+        select: { order_id: true, paid_at: true },
+      }),
+    ]);
+    return rings
+      .map((ring): WaitingRing => {
+        const deposit = deposits.find((row) => row.order_id === ring.order_id);
+        return {
+          id: ring.id,
+          itemNo: ring.item_no,
+          orderId: ring.order_id,
+          orderCode: ring.orders.order_code,
+          depositPaidAt: deposit?.paid_at ?? ring.created_at,
+          design: readSnapshot(ring.design_snapshot),
+          quotedDate: dayOf(ring.quotes?.expected_completion_date),
+          parts: contents.get(ring.id)?.parts ?? [],
+          engravings: contents.get(ring.id)?.engravings ?? [],
+        };
+      })
+      .sort(
+        (a, b) =>
+          a.depositPaidAt.getTime() - b.depositPaidAt.getTime() ||
+          a.orderCode.localeCompare(b.orderCode) ||
+          a.itemNo - b.itemNo,
+      );
+  }
+
+  async loads(
+    userIds: readonly string[],
+  ): Promise<(Person & OpenWorkCounts)[]> {
+    const ids = [...userIds];
+    const [users, groups] = await Promise.all([
+      this.prisma.users.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, full_name: true },
+      }),
+      this.prisma.work_orders.groupBy({
+        by: ['jeweler_user_id', 'status'],
+        where: { jeweler_user_id: { in: ids }, status: { in: [...OPEN_WORK] } },
+        _count: { _all: true },
+      }),
+    ]);
+    return users.map((user) => ({
+      ...personOf(user),
+      ...toOpenCounts(
+        groups.filter(({ jeweler_user_id }) => jeweler_user_id === user.id),
+      ),
+    }));
+  }
+
+  async counts(
+    today: string,
+  ): Promise<OpenWorkCounts & { late: number; withIssue: number }> {
+    const [groups, late, withIssue] = await Promise.all([
+      this.prisma.work_orders.groupBy({
+        by: ['status'],
+        where: { status: { in: [...OPEN_WORK] } },
+        _count: { _all: true },
+      }),
+      this.prisma.work_orders.count({ where: lateOn(today) }),
+      this.prisma.work_orders.count({ where: { issue_note: { not: null } } }),
+    ]);
+    return { ...toOpenCounts(groups), late, withIssue };
+  }
+}
+
+function toOpenCounts(
+  groups: readonly {
+    readonly status: string;
+    readonly _count: { readonly _all: number };
+  }[],
+): OpenWorkCounts {
+  const countOf = (status: (typeof OPEN_WORK)[number]) =>
+    groups.find((group) => group.status === status)?._count._all ?? 0;
+  return {
+    assigned: countOf('ASSIGNED'),
+    inProgress: countOf('IN_PROGRESS'),
+    pendingQc: countOf('PENDING_QC'),
+  };
+}

@@ -15,6 +15,7 @@ import { InventoryModule } from './modules/inventory/inventory.module';
 import { OrderingModule } from './modules/ordering/ordering.module';
 import { PersonalizationModule } from './modules/personalization/personalization.module';
 import { PricingModule } from './modules/pricing/pricing.module';
+import { ProductionModule } from './modules/production/production.module';
 import { DatabaseModule } from './persistence/database.module';
 import { PrismaModule } from './persistence/prisma/prisma.module';
 
@@ -39,6 +40,7 @@ import { PrismaModule } from './persistence/prisma/prisma.module';
     DesignModule,
     PersonalizationModule,
     OrderingModule,
+    ProductionModule,
   ],
   providers: [
     {

@@ -13,7 +13,16 @@ import {
   readStoredLines,
   toStoredLines,
 } from '../../../shared/ring-designs/price-lines-json';
+import type {
+  StoredSpec,
+  StoredWorkshop,
+} from '../../../shared/ring-designs/quote-figures-json';
 import type { QuoteTerms, WorkshopCost } from '../domain/quote-request';
+
+export {
+  readStoredSpec,
+  readStoredWorkshop,
+} from '../../../shared/ring-designs/quote-figures-json';
 
 /**
  * The JSON columns of `design.quote_requests` and `design.quotes` with their stored snake_case keys
@@ -34,20 +43,6 @@ interface StoredEstimate {
   total_vnd?: number;
   missing?: { code: string; message: string; field?: string }[];
   priced_at: string;
-}
-
-interface StoredSpec {
-  weight_g?: number;
-  band_width_mm: number;
-  band_thickness_mm: number;
-  face_width_mm?: number;
-  craft_days?: number;
-}
-
-interface StoredWorkshop {
-  supplier_name?: string;
-  blank_cost_vnd: number;
-  lead_time_days: number;
 }
 
 /** `stored`: the config of the design. Of its AI versions only the one in use is kept. */
@@ -118,20 +113,6 @@ export function toStoredSpec(spec: TechnicalSpec): Prisma.InputJsonObject {
   return compact(stored);
 }
 
-export function readStoredSpec(
-  value: Prisma.JsonValue,
-): TechnicalSpec | undefined {
-  const stored = value as StoredSpec | null;
-  if (stored?.weight_g === undefined) return undefined;
-  return {
-    weightG: stored.weight_g,
-    bandWidthMm: stored.band_width_mm,
-    bandThicknessMm: stored.band_thickness_mm,
-    faceWidthMm: stored.face_width_mm,
-    craftDays: stored.craft_days,
-  };
-}
-
 export function toPriceSnapshot({
   lines,
   priceVnd,
@@ -147,18 +128,6 @@ export function toStoredWorkshop(
     blank_cost_vnd: Number(workshop.blankCostVnd),
     lead_time_days: workshop.leadTimeDays,
   } satisfies StoredWorkshop;
-}
-
-export function readStoredWorkshop(
-  value: Prisma.JsonValue,
-): WorkshopCost | undefined {
-  const stored = value as StoredWorkshop | null;
-  if (stored?.supplier_name === undefined) return undefined;
-  return {
-    supplierName: stored.supplier_name,
-    blankCostVnd: BigInt(stored.blank_cost_vnd),
-    leadTimeDays: stored.lead_time_days,
-  };
 }
 
 /** Drops the keys without a value: Prisma refuses `undefined` inside JSON. */

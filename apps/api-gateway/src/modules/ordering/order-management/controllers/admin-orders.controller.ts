@@ -136,16 +136,19 @@ export class AdminOrdersController {
   async cancel(
     @CurrentUser() user: AuthenticatedPrincipal,
     @Param('orderId', ParseUUIDPipe) orderId: string,
-    @Body()
-    { reason, refundAmountVnd, customerAgreed }: CancelAdminOrderBodyDto,
+    @Body() body: CancelAdminOrderBodyDto,
   ): Promise<AdminOrderDto> {
     return toAdminOrderDto(
       await this.shortages.cancelOrderByStaff({
         actor: toVerifiedActor(user),
         orderId,
-        reason,
-        refundAmountVnd: String(refundAmountVnd),
-        customerAgreed: customerAgreed ?? false,
+        reason: body.reason,
+        refundAmountVnd: String(body.refundAmountVnd),
+        customerAgreed: body.customerAgreed ?? false,
+        issuedParts: body.issuedParts?.map(({ allocationId, action }) => ({
+          allocationId,
+          action,
+        })),
       }),
     );
   }

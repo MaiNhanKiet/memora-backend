@@ -1,0 +1,79 @@
+import type { ErrorReason } from '@app/common';
+import type { IssuedPartDecision } from '@app/contracts';
+import type { Prisma } from '../../../../generated/prisma/client';
+import type { HeldPieces } from './move-stock';
+import { PART_NAMES, partName } from './part-name';
+
+/** Pieces a Jeweler has. */
+export interface IssuedPart extends HeldPieces {
+  readonly name: string;
+  readonly positionCode?: string;
+  readonly itemNo: number;
+  readonly lotCode: string;
+}
+
+/** Everything a Jeweler has of an order. The stock must be locked. */
+export async function issuedPartsOf(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+): Promise<IssuedPart[]> {
+  const rows = await tx.stock_allocations.findMany({
+    where: {
+      status: 'ISSUED',
+      ring_item_components: { ring_items: { order_id: orderId } },
+    },
+    include: {
+      stock_lots: { select: { lot_code: true } },
+      ring_item_components: {
+        include: { ...PART_NAMES, ring_items: { select: { item_no: true } } },
+      },
+    },
+    orderBy: [
+      { ring_item_components: { ring_items: { item_no: 'asc' } } },
+      { ring_item_components: { component_type: 'desc' } },
+      { ring_item_components: { position_code: 'asc' } },
+      { id: 'asc' },
+    ],
+  });
+  return rows.map(({ ring_item_components: part, stock_lots, ...row }) => ({
+    id: row.id,
+    stock_lot_id: row.stock_lot_id,
+    quantity: row.quantity,
+    name: partName(part).name,
+    positionCode: part.position_code ?? undefined,
+    itemNo: part.ring_items.item_no,
+    lotCode: stock_lots.lot_code,
+  }));
+}
+
+/**
+ * What stands between the decisions of the Manager and what the Jeweler really has: every issued part
+ * when one of them has no decision, else the decisions about something that is not issued.
+ */
+export function undecidedParts(
+  issued: readonly IssuedPart[],
+  decisions: readonly IssuedPartDecision[],
+): ErrorReason[] {
+  const decided = new Set(decisions.map(({ allocationId }) => allocationId));
+  if (issued.some(({ id }) => !decided.has(id))) {
+    return issued.map((part) => ({
+      code: 'PART_ISSUED',
+      message: describePart(part),
+      field: part.id,
+    }));
+  }
+  const known = new Set(issued.map(({ id }) => id));
+  return [...decided]
+    .filter((id) => !known.has(id))
+    .map((id) => ({
+      code: 'PART_NOT_ISSUED',
+      message: 'Vật tư này không còn ở chỗ thợ',
+      field: id,
+    }));
+}
+
+/** `Nhẫn 1: 2 × CZ tròn 5 mm (MAIN), lô CZ-01` */
+export function describePart(part: IssuedPart): string {
+  const position = part.positionCode ? ` (${part.positionCode})` : '';
+  return `Nhẫn ${part.itemNo}: ${part.quantity} × ${part.name}${position}, lô ${part.lotCode}`;
+}

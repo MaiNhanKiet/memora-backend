@@ -1,5 +1,4 @@
 import type {
-  DesignType,
   PricedEngravingType,
   FulfillmentMethod,
   OrderComponentType,
@@ -10,6 +9,7 @@ import type {
   RingEngravingStatus,
   RingItemStatus,
 } from '@app/contracts';
+import type { OrderedDesign } from '../../../shared/orders/design-snapshot';
 import type { StoredShortage } from './shortage';
 
 export interface DeliveryPoint {
@@ -63,22 +63,12 @@ export interface StoredComponent {
   readonly quantity: number;
   /** Reserved or issued. */
   readonly allocations: readonly {
+    readonly allocationId: string;
     readonly lotId: string;
     readonly lotCode: string;
     readonly quantity: number;
     readonly status: 'RESERVED' | 'ISSUED';
   }[];
-}
-
-/** `design_snapshot`: what was ordered, whatever happens to the catalog. */
-export interface OrderedDesign {
-  readonly designId: string;
-  readonly designType: DesignType;
-  readonly templateName: string;
-  readonly materialName: string;
-  readonly ringSizeCode: string;
-  readonly weightG?: number;
-  readonly glbAssetId?: string;
 }
 
 export interface StoredRing {

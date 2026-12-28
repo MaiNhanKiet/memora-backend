@@ -104,6 +104,7 @@ function toAdminOrderRingDto(ring: OrderRing): AdminOrderRingDto {
       quantity: component.quantity,
       quantityHeld: component.quantityHeld ?? 0,
       allocations: (component.allocations ?? []).map((allocation) => ({
+        allocationId: allocation.allocationId,
         lotId: allocation.lotId,
         lotCode: allocation.lotCode,
         quantity: allocation.quantity,

@@ -544,23 +544,40 @@ export const NOTIFICATION_CATALOG: Readonly<
       'Vui lòng xem chi tiết trong danh sách việc của bạn.',
     ],
   },
+  // Another Jeweler has it now, or its order was cancelled.
+  WORK_ORDER_WITHDRAWN: {
+    required: ['workOrderNo', 'cause', 'actionPath'],
+    choices: { cause: ['REASSIGNED', 'ORDER_CANCELLED'] },
+    email: false,
+    title: (v) => `Lệnh ${v.workOrderNo} không còn là việc của bạn`,
+    body: (v) =>
+      v.cause === 'REASSIGNED'
+        ? [
+            `Quản lý đã giao lệnh sản xuất ${v.workOrderNo} cho thợ khác.`,
+            'Vui lòng bàn giao vật tư và nhẫn đang làm, nếu có.',
+          ]
+        : [
+            `Đơn hàng của lệnh sản xuất ${v.workOrderNo} đã bị hủy.`,
+            'Vui lòng dừng làm và trả vật tư đã nhận cho Quản lý.',
+          ],
+  },
   QC_REWORK_REQUIRED: {
     required: ['workOrderNo', 'actionPath'],
     email: false,
     title: (v) => `Lệnh ${v.workOrderNo} không đạt kiểm định, cần làm lại`,
     body: (v) => [
-      `Sản phẩm của lệnh sản xuất ${v.workOrderNo} không đạt kiểm định chất lượng và Quản lý đã quyết định làm lại.`,
-      'Lệnh làm lại sẽ xuất hiện trong danh sách việc khi được giao.',
+      `Nhẫn của lệnh sản xuất ${v.workOrderNo} không đạt kiểm định chất lượng.`,
+      'Mở lệnh để xem lý do, sửa lại rồi gửi kiểm tra lần nữa.',
     ],
   },
-  // A resolution is not a permission to continue: the app reads canContinue again.
   PRODUCTION_INCIDENT_RESOLVED: {
     required: ['workOrderNo', 'actionPath'],
     email: false,
     title: (v) => `Sự cố của lệnh ${v.workOrderNo} đã được xử lý`,
     body: (v) => [
       `Quản lý đã xử lý sự cố bạn báo trên lệnh sản xuất ${v.workOrderNo}.`,
-      'Mở lệnh để xem kết quả xử lý và kiểm tra công đoạn đã có thể tiếp tục hay chưa.',
+      ...(v.note ? [`Lời nhắn: ${v.note}`] : []),
+      'Mở lệnh để nhận vật tư mới, nếu có, và làm tiếp.',
     ],
   },
   QUOTE_PRICING_NEEDED: {

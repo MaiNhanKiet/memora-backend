@@ -132,4 +132,12 @@ message OrderStaffCancelRequest {
   int64 refund_amount_vnd = 4;
   // Required when it is less than everything that can go back.
   bool customer_agreed = 5;
+  // Exactly the parts a Jeweler has: 412 CANCEL_NEEDS_PARTS_DECISION with all of them otherwise.
+  repeated IssuedPartDecision issued_parts = 8;
+}
+
+message IssuedPartDecision {
+  string allocation_id = 1;
+  // RETURN: back in its lot. SCRAP: broken or used up.
+  string action = 2;
 }

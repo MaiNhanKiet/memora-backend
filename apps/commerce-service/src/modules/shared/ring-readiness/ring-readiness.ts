@@ -4,13 +4,20 @@ import type { V3Client } from '../v3-client';
 
 /**
  * Condition on a ring `r` of a PROCESSING order: it has all its parts, its workshop blank and its
- * confirmed engravings, and nobody works on it yet. The lists, the counts and the notices use it.
+ * confirmed engravings, and nobody works on it yet. The lists, the counts and the notices use it;
+ * `ringBlocks` of Production says the same with what is missing.
  */
 export const RING_IS_READY = Prisma.sql`(
   r.status = 'PREPARING'
   AND NOT EXISTS (
     SELECT 1 FROM ordering.ring_item_components c
     WHERE c.ring_item_id = r.id AND ${MISSING_STOCK})
+  AND NOT EXISTS (
+    SELECT 1 FROM ordering.ring_item_components c
+    JOIN inventory.stock_allocations a
+      ON a.ring_item_component_id = c.id AND a.status = 'RESERVED'
+    JOIN inventory.stock_lots l ON l.id = a.stock_lot_id AND l.status = 'BLOCKED'
+    WHERE c.ring_item_id = r.id)
   AND NOT EXISTS (
     SELECT 1 FROM ordering.ring_item_components c
     WHERE c.ring_item_id = r.id AND c.component_type = 'CUSTOM_BLANK'

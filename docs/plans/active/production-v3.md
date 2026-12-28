@@ -112,6 +112,35 @@ Confirmation (E1 to E5):
 - Work orders of type REWORK (step 7) and WARRANTY (step 8) are not made here, but the code must not assume PRODUCTION only.
 - Dropped: laser, routes, steps, skills, packages, QC evidence upload, disposition, production lock (A262, A264, A267, A270 to A274, A276 to A280, A292).
 
+### 3.1. Details
+
+Workshop blanks and parts (B1 to B7):
+
+- B1: figures of the quote in `quoted`: supplier, cost, days, weight, widths and the day the customer was told. The quote has no CAD file, so none is suggested.
+- B2: order PROCESSING, a ring with a workshop quote, no open one. It only records what was agreed; nothing is sent to the workshop. The price of the customer does not change.
+- B7 takes `{ reason, damagedQuantity? }`. On RESERVED, so that the ring does not get the same broken pieces again:
+  - with `damagedQuantity`: those pieces are written off (ADJUST), and any lot can be used, also the same one;
+  - without: the ring gets nothing of this lot. No other lot has enough: 409 `ALLOCATION_NO_OTHER_LOT` and nothing changes. A BLOCKED lot is always given up, the ring then waits with a shortage.
+- B6 and B7 on ISSUED: only while the work order is IN_PROGRESS (409 `ALLOCATION_RING_NOT_IN_WORK`), or when the order is over and only its parts are left to settle.
+- B6 also takes a part of the quantity. It is not repeatable: sent twice, it scraps twice. The answer shows what the ring has then.
+- Not possible yet: another blank when the one of the workshop breaks in the hands of the Jeweler. The plan has no route for it; the order can only be cancelled.
+
+Work orders and checks (W1 to W9, J1 to J5):
+
+- What is missing is one function (`ringBlocks`) for W1, W3 and W9: `PART_MISSING`, `PART_LOT_BLOCKED` (held in a lot that is blocked: B7 first), `WORKSHOP_BLANK_NOT_ORDERED`, `WORKSHOP_BLANK_NOT_READY`, `ENGRAVING_NOT_CONFIRMED`.
+- Who is a Jeweler comes from IAM, as for the quotes. IAM away: 503 `STAFF_UNAVAILABLE`.
+- The day the customer knows is `quotes.expected_completion_date`, or a later one that was announced. A later `dueDate` needs `delayReason` in W3 and W6: 412 `WORK_ORDER_DELAY_REASON_REQUIRED` with that day. A Preset ring has no such day: the reason is optional, and the customer is told only when one is given.
+- W6: another Jeweler in ASSIGNED and IN_PROGRESS. The new one gets `WORK_ORDER_ASSIGNED`, the old one `WORK_ORDER_WITHDRAWN` (new type, also used when an order is cancelled). Date and instructions also during the check.
+- J4: a new note takes the place of the old one. J3 and J5 are refused while an issue is open. J5 also needs every part received; it sends `QC_PENDING` to the Managers.
+- W8: own work is 403 `WORK_ORDER_OWN_WORK`. `checklist`: `size`, `material`, `surface`, and `stones` or `engraving` when the ring has them; PASSED needs all of them.
+
+Cancelling and shortages:
+
+- `issuedParts` has to be exact: a part that is not issued is refused too. It is also needed for a finished ring.
+- A customer cannot cancel after the deposit, except for a shortage (5b), also while the ring is made. That cancel does not wait for the Manager: held parts are free at once, issued ones stay ISSUED until the Manager settles each with B6 or B7.
+- Another stone for a shortage (5b) is offered for a ring in work only when nothing of the first one is in it any more.
+- `POST /admin/claims/:claimId/qc` stays on the old proto until step 8. It has no service behind it now, as the other claim routes.
+
 ## 4. Checks
 
 Filled in per part.
@@ -143,3 +172,20 @@ Known limits:
 - A source that is deleted at the very moment it is chosen (E2) can leave an order that names a deleted source; its drawing stays.
 - When a capture session is open for an engraving that the Manager drops, F10 answers 404 `RING_ENGRAVING_NOT_FOUND`: the session has to be closed.
 - A dropped engraving can make a ring ready to assign. The Manager who dropped it sees that in the order; there is no notice.
+
+### Part 6b (2026-12-29)
+
+After the merge with parts 5c and 6a:
+
+| Check | Result |
+|---|---|
+| Typecheck of the root project, the Gateway, Commerce and Experience, lint of the changed files, proto check, boundaries (2,026 files), guardrails (16), builds of the four services | PASS |
+| Whole jest suite | 2,547 passed, 52 skipped, 1 failed: `pickup-holiday.spec.ts`, known from before |
+| Real PostgreSQL: `production-work-orders` (27), `production-parts` (25), `ordering-cancel` (18), `ordering-shortage` (29), `ordering-refunds` (39), with races | PASS |
+| `production-random` on the same database: people press at random, five at once, and after every step the lots, movements, parts, rings, work orders, orders and shortages have to agree. 6 seeds | PASS. Few cancels came up, no blanks of the workshop |
+| Everything together: two Gateways, two Commerce, IAM, Experience, stand-ins for PayOS and the storage. A quoted ring from the blank of the workshop to a ready order; two rings that end at once; a broken stone with and without stock; a damaged part and a blocked lot; cancelling before, during and after the work and by the customer; permissions, notices, and the lots against their movements after every step | PASS, 118 of 118. The live checks of 5b (59) and 5c (75) again: PASS |
+| Experience hangs: start, finish and check still go through, each about 1.6 s slower, the notices come later | PASS |
+| IAM hangs: nothing is assigned | PASS, but as 504: the Gateway cannot check the login any more. The 503 of Commerce itself is only in the unit tests |
+| Jobs that run by the hour, real PayOS and Resend | NOT RUN |
+
+Known gap: the customer reads the later day only in the notice, the order itself shows no day.

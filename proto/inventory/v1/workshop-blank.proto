@@ -1,0 +1,162 @@
+syntax = "proto3";
+
+package memora.inventory.v1;
+
+import "catalog/v1/catalog.proto";
+import "common/v1/actor.proto";
+import "common/v1/pagination.proto";
+
+// Blanks a workshop makes for one ring, and parts that are held for a ring or in the hands of a Jeweler
+// (docs/plans/active/production-v3.md, section 2).
+// The Gateway has checked `inventory.manage`. Moments are ISO 8601, days YYYY-MM-DD.
+// Errors carry a stable code as the message: WORKSHOP_BLANK_REASONS and ALLOCATION_REASONS in
+// libs/contracts/src/inventory/workshop-blank.grpc.ts.
+
+service WorkshopBlankService {
+  // The newest first; TO_ORDER: rings that need one, the earliest deposit first.
+  rpc ListWorkshopBlanks (WorkshopBlankListRequest) returns (WorkshopBlankListResponse);
+  rpc OrderWorkshopBlank (WorkshopBlankOrderRequest) returns (WorkshopBlank);
+  // Only what is sent changes, and only until it is received.
+  rpc ChangeWorkshopBlank (WorkshopBlankChangeRequest) returns (WorkshopBlank);
+  // Received and checked. FAILED: another one can be ordered.
+  rpc CheckWorkshopBlank (WorkshopBlankCheckRequest) returns (WorkshopBlank);
+  rpc CancelWorkshopBlank (WorkshopBlankCancelRequest) returns (WorkshopBlank);
+}
+
+service AllocationService {
+  // Broken in the hands of the Jeweler. What is free then takes its place, the earliest deposit first.
+  rpc ScrapAllocation (AllocationScrapRequest) returns (RingStock);
+  // Not issued yet: free again, and the ring gets the same from another lot. Issued: back in its lot.
+  rpc ReleaseAllocation (AllocationReleaseRequest) returns (RingStock);
+}
+
+message WorkshopPerson {
+  string user_id = 1;
+  string full_name = 2;
+}
+
+// The figures of the quote the customer accepted.
+message WorkshopBlankFigures {
+  optional string supplier_name = 1;
+  optional int64 unit_cost_vnd = 2;
+  optional int32 lead_time_days = 3;
+  optional double weight_g = 4;
+  optional double band_width_mm = 5;
+  optional double band_thickness_mm = 6;
+  optional double face_width_mm = 7;
+  // The day the customer was told.
+  optional string promised_date = 8;
+}
+
+message WorkshopBlank {
+  // Absent with TO_ORDER, as everything from supplier_name to updated_at.
+  optional string workshop_blank_id = 1;
+  // TO_ORDER, ORDERED, QC_PASSED, QC_FAILED, ISSUED, SCRAPPED, CANCELLED.
+  string status = 2;
+  string ring_item_component_id = 3;
+  string order_id = 4;
+  string order_code = 5;
+  string ring_item_id = 6;
+  int32 item_no = 7;
+  string template_name = 8;
+  string material_name = 9;
+  string ring_size_code = 10;
+  optional memora.catalog.v1.CatalogAssetLink model = 11;
+  WorkshopBlankFigures quoted = 12;
+  optional string supplier_name = 13;
+  // What the shop pays, not a selling price.
+  optional int64 unit_cost_vnd = 14;
+  optional string cad_reference = 15;
+  optional string expected_at = 16;
+  optional string checked_at = 17;
+  optional WorkshopPerson checked_by = 18;
+  // Why it failed, was scrapped or cancelled.
+  optional string reason = 19;
+  optional WorkshopPerson ordered_by = 20;
+  optional string created_at = 21;
+  optional string updated_at = 22;
+}
+
+message WorkshopBlankListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+  optional string status = 3;
+}
+
+message WorkshopBlankListResponse {
+  repeated WorkshopBlank data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message WorkshopBlankOrderRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string ring_item_component_id = 2;
+  string supplier_name = 3;
+  optional int64 unit_cost_vnd = 4;
+  optional string cad_reference = 5;
+  // Today or later.
+  optional string expected_at = 6;
+}
+
+message WorkshopBlankChangeRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string workshop_blank_id = 2;
+  optional string supplier_name = 3;
+  optional int64 unit_cost_vnd = 4;
+  // Empty: removes it.
+  optional string cad_reference = 5;
+  optional string expected_at = 6;
+}
+
+message WorkshopBlankCheckRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string workshop_blank_id = 2;
+  // PASSED, FAILED.
+  string result = 3;
+  // Required when it failed.
+  optional string reason = 4;
+}
+
+message WorkshopBlankCancelRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string workshop_blank_id = 2;
+  string reason = 3;
+}
+
+message AllocationScrapRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string allocation_id = 2;
+  int32 quantity = 3;
+  string reason = 4;
+}
+
+message AllocationReleaseRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string allocation_id = 2;
+  string reason = 3;
+  // Only for what is not issued: pieces that are broken and leave the lot. 0: none.
+  int32 damaged_quantity = 4;
+}
+
+message RingStockAllocation {
+  string allocation_id = 1;
+  string lot_id = 2;
+  string lot_code = 3;
+  int32 quantity = 4;
+  // RESERVED, ISSUED.
+  string status = 5;
+}
+
+// The part of the ring after the change.
+message RingStock {
+  string ring_item_component_id = 1;
+  string ring_item_id = 2;
+  string order_id = 3;
+  string sku = 4;
+  string name = 5;
+  optional string position_code = 6;
+  int32 quantity = 7;
+  // More than 0: a shortage is open, or the ring waits for its other parts.
+  int32 quantity_missing = 8;
+  repeated RingStockAllocation allocations = 9;
+}

@@ -27,6 +27,12 @@ export class AdminOrderListItemDto extends OrderListItemDto {
 }
 
 class OrderAllocationDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'To scrap or release it, and for `issuedParts` of a cancel',
+  })
+  allocationId!: string;
+
   @ApiProperty({ format: 'uuid' })
   lotId!: string;
 
@@ -38,7 +44,7 @@ class OrderAllocationDto {
 
   @ApiProperty({
     enum: ['RESERVED', 'ISSUED'],
-    description: 'RESERVED: held for this ring. ISSUED: taken to the workshop.',
+    description: 'RESERVED: held for this ring. ISSUED: a Jeweler has it.',
   })
   status!: 'RESERVED' | 'ISSUED';
 }

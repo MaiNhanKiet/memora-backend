@@ -114,7 +114,7 @@ export function ApiCancelAdminOrderDocs() {
   return applyDecorators(
     ApiStaffRoute(
       'Cancel an order',
-      'The whole order, also after the deposit. What is held for it goes to the orders that wait. With a refund the order is REFUND_PENDING and a Manager still has to send the money; without one it is CANCELLED at once. Before the deposit the refund is 0 and the link of PayOS is closed.',
+      'The whole order, also after the deposit. What is held for it goes to the orders that wait, its work orders and workshop blanks end, and `issuedParts` says what happens to the parts a Jeweler has. With a refund the order is REFUND_PENDING and a Manager still has to send the money; without one it is CANCELLED at once. Before the deposit the refund is 0 and the link of PayOS is closed.',
       'order.manage',
     ),
     ApiSuccessResponse({ type: AdminOrderDto }),
@@ -126,7 +126,7 @@ export function ApiCancelAdminOrderDocs() {
     }),
     ApiPreconditionFailedResponse({
       description:
-        '`CANCEL_NEEDS_CUSTOMER_AGREEMENT`: less than everything goes back; send `customerAgreed`',
+        '`CANCEL_NEEDS_CUSTOMER_AGREEMENT`: less than everything goes back; send `customerAgreed`. `CANCEL_NEEDS_PARTS_DECISION`: `issuedParts` is not exactly what the Jewelers have; the `field` of each detail `PART_ISSUED` is an `allocationId`, and `PART_NOT_ISSUED` is one that was sent and is not one of them.',
     }),
   );
 }

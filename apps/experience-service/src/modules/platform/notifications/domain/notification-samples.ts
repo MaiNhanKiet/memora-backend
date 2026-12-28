@@ -24,6 +24,7 @@ const SAMPLE_VARIABLES: Readonly<Record<string, string>> = {
   holdDeadline: '16:00 30/12/2026',
   invoiceNumber: 'HD-000123',
   milestoneLabel: 'Kiểm tra nhẫn',
+  note: 'Đã đổi viên đá khác.',
   orderCode: 'MEM-000123',
   orderCount: '2',
   paidAmount: '640.000đ',
@@ -52,6 +53,7 @@ const SAMPLE_OVERRIDES: Partial<
   Record<NotificationType, Readonly<Record<string, string>>>
 > = {
   DELIVERY_SAME_DAY_RESULT: { result: 'APPROVED' },
+  WORK_ORDER_WITHDRAWN: { cause: 'REASSIGNED' },
 };
 
 function sampleVariables(

@@ -197,6 +197,7 @@ message OrderAllocation {
   int32 quantity = 3;
   // RESERVED, ISSUED.
   string status = 4;
+  string allocation_id = 6;
 }
 
 message OrderComponent {

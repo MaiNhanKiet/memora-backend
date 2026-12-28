@@ -1,146 +1,157 @@
-import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
-  WORK_ORDERS_SERVICE_NAME,
-  type WorkOrdersServiceClient,
-  type CreateWorkOrderRequest,
-  type ListWorkOrderPlanningOptionsRequest,
-  type PreviewWorkOrderRequest,
-  type AuthorizeLaserExecutionRequest,
-  type RecordLaserExecutionRequest,
-  type AssignWorkOrderRequest,
-  type ListAssignedWorkOrdersRequest,
-  type ListManagedWorkOrdersRequest,
-  type ListWorkOrderHistoryRequest,
-  type ReportProductionExceptionRequest,
-  type WorkOrderActorRequest,
-  type CompleteWorkOrderStepRequest,
+  JEWELER_WORK_SERVICE_NAME,
+  PRODUCTION_PACKAGE,
+  WORK_ORDER_REASONS,
+  WORK_ORDER_STAFF_SERVICE_NAME,
+  type JewelerListRequest,
+  type JewelerListResponse,
+  type JewelerWorkServiceClient,
+  type OwnWorkOrderListRequest,
+  type PaginatedGrpcResult,
+  type ProductionCounts,
+  type ProductionCountsRequest,
+  type QcCheckRequest,
+  type RingToMake,
+  type RingToMakeListRequest,
+  type WorkOrderAssignRequest,
+  type WorkOrderChangeRequest,
+  type WorkOrderDetail,
+  type WorkOrderListRequest,
+  type WorkOrderNoteRequest,
+  type WorkOrderRequest,
+  type WorkOrderStaffServiceClient,
+  type WorkOrderSummary,
 } from '@app/contracts';
-import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
-import { PRODUCTION_GRPC_CLIENT } from './final-qc-grpc.client';
+import {
+  DomainGrpcClient,
+  domainGrpcClientOptions,
+} from '../../../common/grpc/domain-grpc';
 
+const WORK_ORDERS_GRPC_CLIENT = 'WORK_ORDERS_GRPC_CLIENT';
+
+export function workOrdersGrpcClientOptions() {
+  return domainGrpcClientOptions({
+    name: WORK_ORDERS_GRPC_CLIENT,
+    urlConfigKey: 'apiGateway.commerceGrpcUrl',
+    protoPackage: PRODUCTION_PACKAGE,
+    protoFile: 'production/v1/production.proto',
+    optional: true,
+  });
+}
+
+/** Giving out and checking work, and the own work of a Jeweler. */
 @Injectable()
 export class WorkOrdersGrpcClient
   extends DomainGrpcClient
   implements OnModuleInit
 {
-  private service!: WorkOrdersServiceClient;
+  private staff!: WorkOrderStaffServiceClient;
+  private jeweler!: JewelerWorkServiceClient;
 
   constructor(
-    config: ConfigService,
-    @Inject(PRODUCTION_GRPC_CLIENT) private readonly client: ClientGrpc,
+    @Inject(WORK_ORDERS_GRPC_CLIENT)
+    private readonly grpcClient: ClientGrpc,
+    configService: ConfigService,
   ) {
-    super(config, 'apiGateway.commerceInternalGrpcSecret', {
+    super(configService, 'apiGateway.commerceInternalGrpcSecret', {
       optional: true,
+      outageReasons: [WORK_ORDER_REASONS.STAFF_UNAVAILABLE],
     });
   }
 
-  onModuleInit() {
-    this.service = this.client.getService<WorkOrdersServiceClient>(
-      WORK_ORDERS_SERVICE_NAME,
+  onModuleInit(): void {
+    this.staff = this.grpcClient.getService(WORK_ORDER_STAFF_SERVICE_NAME);
+    this.jeweler = this.grpcClient.getService(JEWELER_WORK_SERVICE_NAME);
+  }
+
+  listRingsToMake(
+    request: RingToMakeListRequest,
+  ): Promise<PaginatedGrpcResult<RingToMake>> {
+    return this.unary((metadata) =>
+      this.staff.listRingsToMake(request, metadata),
     );
   }
 
-  listWorkOrderPlanningOptions(request: ListWorkOrderPlanningOptionsRequest) {
+  listJewelers(request: JewelerListRequest): Promise<JewelerListResponse> {
+    return this.unary((metadata) => this.staff.listJewelers(request, metadata));
+  }
+
+  assignWorkOrder(request: WorkOrderAssignRequest): Promise<WorkOrderDetail> {
     return this.unary((metadata) =>
-      this.service.listWorkOrderPlanningOptions(request, metadata),
+      this.staff.assignWorkOrder(request, metadata),
     );
   }
 
-  authorizeLaserExecution(request: AuthorizeLaserExecutionRequest) {
+  listWorkOrders(
+    request: WorkOrderListRequest,
+  ): Promise<PaginatedGrpcResult<WorkOrderSummary>> {
     return this.unary((metadata) =>
-      this.service.authorizeLaserExecution(request, metadata),
+      this.staff.listWorkOrders(request, metadata),
     );
   }
 
-  recordLaserExecution(request: RecordLaserExecutionRequest) {
+  getWorkOrder(request: WorkOrderRequest): Promise<WorkOrderDetail> {
+    return this.unary((metadata) => this.staff.getWorkOrder(request, metadata));
+  }
+
+  changeWorkOrder(request: WorkOrderChangeRequest): Promise<WorkOrderDetail> {
     return this.unary((metadata) =>
-      this.service.recordLaserExecution(request, metadata),
+      this.staff.changeWorkOrder(request, metadata),
     );
   }
 
-  previewWorkOrder(request: PreviewWorkOrderRequest) {
+  resolveWorkOrderIssue(
+    request: WorkOrderNoteRequest,
+  ): Promise<WorkOrderDetail> {
     return this.unary((metadata) =>
-      this.service.previewWorkOrder(request, metadata),
+      this.staff.resolveWorkOrderIssue(request, metadata),
     );
   }
 
-  createWorkOrder(request: CreateWorkOrderRequest) {
+  recordQcCheck(request: QcCheckRequest): Promise<WorkOrderDetail> {
     return this.unary((metadata) =>
-      this.service.createWorkOrder(request, metadata),
+      this.staff.recordQcCheck(request, metadata),
     );
   }
 
-  assignWorkOrder(request: AssignWorkOrderRequest) {
+  getProductionCounts(
+    request: ProductionCountsRequest,
+  ): Promise<ProductionCounts> {
     return this.unary((metadata) =>
-      this.service.assignWorkOrder(request, metadata),
+      this.staff.getProductionCounts(request, metadata),
     );
   }
 
-  listAssignedWorkOrders(request: ListAssignedWorkOrdersRequest) {
+  listOwnWorkOrders(
+    request: OwnWorkOrderListRequest,
+  ): Promise<PaginatedGrpcResult<WorkOrderSummary>> {
     return this.unary((metadata) =>
-      this.service.listAssignedWorkOrders(request, metadata),
+      this.jeweler.listOwnWorkOrders(request, metadata),
     );
   }
 
-  getAssignedWorkOrder(request: WorkOrderActorRequest) {
+  getOwnWorkOrder(request: WorkOrderRequest): Promise<WorkOrderDetail> {
     return this.unary((metadata) =>
-      this.service.getAssignedWorkOrder(request, metadata),
+      this.jeweler.getOwnWorkOrder(request, metadata),
     );
   }
 
-  startWorkOrder(request: WorkOrderActorRequest) {
+  startWork(request: WorkOrderRequest): Promise<WorkOrderDetail> {
+    return this.unary((metadata) => this.jeweler.startWork(request, metadata));
+  }
+
+  reportWorkIssue(request: WorkOrderNoteRequest): Promise<WorkOrderDetail> {
     return this.unary((metadata) =>
-      this.service.startWorkOrder(request, metadata),
+      this.jeweler.reportWorkIssue(request, metadata),
     );
   }
 
-  completeWorkOrderStep(request: CompleteWorkOrderStepRequest) {
+  completeWork(request: WorkOrderRequest): Promise<WorkOrderDetail> {
     return this.unary((metadata) =>
-      this.service.completeWorkOrderStep(request, metadata),
-    );
-  }
-
-  completeWorkOrder(request: WorkOrderActorRequest) {
-    return this.unary((metadata) =>
-      this.service.completeWorkOrder(request, metadata),
-    );
-  }
-
-  listManagedWorkOrders(request: ListManagedWorkOrdersRequest) {
-    return this.unary((metadata) =>
-      this.service.listManagedWorkOrders(request, metadata),
-    );
-  }
-
-  getManagedWorkOrder(request: WorkOrderActorRequest) {
-    return this.unary((metadata) =>
-      this.service.getManagedWorkOrder(request, metadata),
-    );
-  }
-
-  reportProductionException(request: ReportProductionExceptionRequest) {
-    return this.unary((metadata) =>
-      this.service.reportProductionException(request, metadata),
-    );
-  }
-
-  getAssignedWorkOrderMaterials(request: WorkOrderActorRequest) {
-    return this.unary((metadata) =>
-      this.service.getAssignedWorkOrderMaterials(request, metadata),
-    );
-  }
-
-  listWorkOrderHistory(request: ListWorkOrderHistoryRequest) {
-    return this.unary((metadata) =>
-      this.service.listWorkOrderHistory(request, metadata),
-    );
-  }
-
-  getWorkOrderHistory(request: WorkOrderActorRequest) {
-    return this.unary((metadata) =>
-      this.service.getWorkOrderHistory(request, metadata),
+      this.jeweler.completeWork(request, metadata),
     );
   }
 }

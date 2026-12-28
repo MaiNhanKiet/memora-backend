@@ -155,6 +155,8 @@ export const ORDER_REASONS = {
   CANCEL_NOT_POSSIBLE: 'ORDER_CANCEL_NOT_POSSIBLE',
   /** 412: less goes back than could, and the customer has to agree. */
   CANCEL_NEEDS_CUSTOMER_AGREEMENT: 'CANCEL_NEEDS_CUSTOMER_AGREEMENT',
+  /** 412 with details: every part a Jeweler has, `field` is its allocation id. */
+  CANCEL_NEEDS_PARTS_DECISION: 'CANCEL_NEEDS_PARTS_DECISION',
   /** 400: the signature of a webhook is wrong. */
   WEBHOOK_INVALID: 'PAYOS_WEBHOOK_INVALID',
 } as const;
@@ -291,6 +293,7 @@ export interface OrderEngraving extends EngravingContent {
 }
 
 export interface OrderAllocation {
+  allocationId: string;
   lotId: string;
   lotCode: string;
   quantity: number;

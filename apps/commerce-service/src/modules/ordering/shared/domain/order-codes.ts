@@ -1,15 +1,8 @@
 import { randomInt } from 'node:crypto';
-
-/** Customers read these codes aloud: no letter or digit looks like another one. */
-const CHARACTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-const LENGTH = 8;
+import { readableCode } from '../../../shared/readable-code';
 
 export function newOrderCode(): string {
-  const characters = Array.from(
-    { length: LENGTH },
-    () => CHARACTERS[randomInt(CHARACTERS.length)],
-  );
-  return `MEM${characters.join('')}`;
+  return readableCode('MEM');
 }
 
 /** `orderCode` of PayOS: a new integer for every link, at most 2^53. */
