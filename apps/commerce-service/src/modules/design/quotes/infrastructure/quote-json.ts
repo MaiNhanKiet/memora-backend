@@ -41,6 +41,7 @@ interface StoredSpec {
   band_width_mm: number;
   band_thickness_mm: number;
   face_width_mm?: number;
+  craft_days?: number;
 }
 
 interface StoredWorkshop {
@@ -112,6 +113,7 @@ export function toStoredSpec(spec: TechnicalSpec): Prisma.InputJsonObject {
     band_width_mm: spec.bandWidthMm,
     band_thickness_mm: spec.bandThicknessMm,
     face_width_mm: spec.faceWidthMm,
+    craft_days: spec.craftDays,
   };
   return compact(stored);
 }
@@ -126,6 +128,7 @@ export function readStoredSpec(
     bandWidthMm: stored.band_width_mm,
     bandThicknessMm: stored.band_thickness_mm,
     faceWidthMm: stored.face_width_mm,
+    craftDays: stored.craft_days,
   };
 }
 

@@ -88,6 +88,16 @@ export class TechnicalSpecBodyDto {
   @IsOptional()
   @IsDecimal(QUOTE_LIMITS.MEASURE_MM)
   faceWidthMm?: number;
+
+  @ApiProperty({
+    example: 5,
+    minimum: 1,
+    maximum: QUOTE_LIMITS.CRAFT_DAYS,
+    description:
+      'Days the Jeweler needs, without waiting for a workshop. The Manager sets the date from it.',
+  })
+  @IsWhole(1, QUOTE_LIMITS.CRAFT_DAYS)
+  craftDays!: number;
 }
 
 export class AssessQuoteRequestBodyDto {

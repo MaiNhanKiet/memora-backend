@@ -35,6 +35,7 @@ const technicalSpec = object(
     weightG: number({ above: 0, max: QUOTE_LIMITS.WEIGHT_G, decimals: 3 }),
     bandWidthMm: measure,
     bandThicknessMm: measure,
+    craftDays: number({ min: 1, max: QUOTE_LIMITS.CRAFT_DAYS, decimals: 0 }),
   },
   { faceWidthMm: measure },
 );

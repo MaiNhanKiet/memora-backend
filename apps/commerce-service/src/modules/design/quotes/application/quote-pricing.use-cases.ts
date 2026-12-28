@@ -72,7 +72,12 @@ export class QuotePricingUseCases {
     requestId,
   }: QuoteRequestActionRequest): Promise<QuotePricing> {
     requireUserActor(parseVerifiedActor(actor));
-    return this.show(await requireRequest(this.quotes, requestId));
+    const request = await requireRequest(this.quotes, requestId);
+    const [pricing, defaultValidDays] = await Promise.all([
+      this.show(request),
+      this.settings.get('quote_valid_days'),
+    ]);
+    return { ...pricing, defaultValidDays };
   }
 
   async preview(request: QuoteDraftRequest): Promise<QuotePreview> {
