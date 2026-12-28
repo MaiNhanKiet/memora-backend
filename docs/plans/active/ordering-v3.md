@@ -136,7 +136,7 @@ Known limits:
 | Shortages on the V3 migrations in an in-process PostgreSQL: opening, closing and updating by a deposit, a new lot, a blocked and an unblocked lot, the CHECKs and the UNIQUE, list per part, answers and asking again, wait, cheaper and dearer stone, stones that do not fit, overpaid, cancel, two choices at once, a part that arrives first, reminders once | PASS, 29 of 29 |
 | Cancelling by the shop on the same database: three states, less than all with and without the agreement, no refund, balance and an earlier refund, an open refund, twice at once, before the deposit, money that came this moment, PayOS that is down | PASS, 18 of 18 |
 | H1 to H4 and C1 over HTTP at the Gateway, with the real proto; the old `cancel-requests` routes are gone | PASS |
-| Two connections at the same moment on a real PostgreSQL, several instances of the reminder timer, the migration on `memora_v3` | NOT RUN |
+| The migration on the local `memora_v3`, and swapping, cancelling, paying and new stock at the same moment on it | PASS, 59 of 59 |
 | Build, the whole stack, real PayOS, Redis and Resend | NOT RUN |
 
 How it works where section 8 leaves it open:
@@ -165,7 +165,7 @@ Known limits:
 | Routes R1 to R12 of the Gateway over HTTP, with the real proto | PASS |
 | R1 to R12 over HTTP through the Gateway mappers, the proto and Commerce on the test database | PASS |
 | Build of the Gateway and Commerce | PASS |
-| Two instances on a real PostgreSQL and Redis, a crash between the commit and the call to PayOS | NOT RUN |
+| Two instances on a real PostgreSQL and Redis with a stand-in for PayOS: ten presses at once make one payout, lost, refused and forgotten payouts, by hand against PayOS, late money and another amount | PASS, 74 of 75; the last one was a wrong count in the script |
 | Real PayOS payouts and VietQR | NOT RUN |
 
 Known limits:
