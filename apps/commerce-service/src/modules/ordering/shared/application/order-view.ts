@@ -1,5 +1,4 @@
 import type {
-  CustomerAction,
   OrderAmounts,
   OrderDetail,
   OrderEngraving,
@@ -8,6 +7,7 @@ import type {
   OrderShortage,
 } from '@app/contracts';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import { customerActions, type OrderTodo } from '../domain/customer-actions';
 import { orderAmounts } from '../domain/order-amounts';
 import {
   choicesFor,
@@ -51,7 +51,7 @@ export function toOrderDetail(
     payments: order.payments.map((payment) =>
       toOrderPayment(payment, viewer.isStaff),
     ),
-    customerActions: customerActions(order, viewer.now),
+    customerActions: customerActions(todoOf(order), viewer.now),
     cancelReason: order.cancelReason,
     createdAt: order.createdAt.toISOString(),
     completedAt: order.completedAt?.toISOString(),
@@ -108,6 +108,7 @@ export function toOrderRing(
     priceLines: [...ring.priceLines],
     quoteId: ring.quoteId,
     serialNo: ring.serialNo,
+    expectedCompletionDate: ring.promisedDay,
     ...(isStaff && {
       waitingForStock: order.status === 'PROCESSING' && isMissingStock(ring),
       components: components.map((part) => ({
@@ -184,21 +185,18 @@ function toEngraving(
   };
 }
 
-function customerActions(order: StoredOrder, now: Date): CustomerAction[] {
-  if (order.status === 'PENDING_DEPOSIT') {
-    const { expiresAt } = depositOfOrder(order) ?? {};
-    return expiresAt && expiresAt > now ? ['PAY_DEPOSIT'] : [];
-  }
-  if (order.status !== 'PROCESSING') return [];
-  const actions: CustomerAction[] = [];
-  if (order.rings.some(({ engravings }) => engravings.some(needsStoreVisit))) {
-    actions.push('GIVE_FINGERPRINT');
-  }
-  if (order.rings.some(canConfirm)) actions.push('CONFIRM_ENGRAVING');
-  if (order.shortages.some((item) => isAnswered(item) && !item.choice)) {
-    actions.push('DECIDE_SHORTAGE');
-  }
-  return actions;
+function todoOf(order: StoredOrder): OrderTodo {
+  return {
+    status: order.status,
+    depositExpiresAt: depositOfOrder(order)?.expiresAt,
+    waitsForFingerprint: order.rings.some(({ engravings }) =>
+      engravings.some(needsStoreVisit),
+    ),
+    hasEngravingToConfirm: order.rings.some(canConfirm),
+    hasShortageToDecide: order.shortages.some(
+      (item) => isAnswered(item) && !item.choice,
+    ),
+  };
 }
 
 /** Once for the ring, so not while a print of it is missing. */

@@ -188,4 +188,4 @@ After the merge with parts 5c and 6a:
 | IAM hangs: nothing is assigned | PASS, but as 504: the Gateway cannot check the login any more. The 503 of Commerce itself is only in the unit tests |
 | Jobs that run by the hour, real PayOS and Resend | NOT RUN |
 
-Known gap: the customer reads the later day only in the notice, the order itself shows no day.
+The order shows `expectedCompletionDate` for each ring: the day of the quote, or the later one the customer was told. A Preset ring has no such day: when staff announce one, it is only in the notice.

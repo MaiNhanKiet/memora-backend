@@ -32,6 +32,8 @@ export interface ListedOrder {
   readonly depositExpiresAt?: Date;
   readonly waitingForStock: boolean;
   readonly waitingForFingerprint: boolean;
+  readonly hasEngravingToConfirm: boolean;
+  readonly hasShortageToDecide: boolean;
 }
 
 export interface RecordedEvent {

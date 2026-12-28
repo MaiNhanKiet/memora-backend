@@ -1,4 +1,5 @@
 import type { RingWorkType, WorkOrderState } from '@app/contracts';
+import { promisedDay } from '../../../shared/ring-production/promised-day';
 
 /** `YYYY-MM-DD`, so they compare as text. */
 interface WorkDates {
@@ -7,17 +8,15 @@ interface WorkDates {
   readonly quotedDate?: string;
 }
 
-/**
- * The day the customer was told: that of the quote, or a later one that was announced with a reason.
- * A Preset ring has none, and later work on a ring has nothing to do with its quote.
- */
+/** Later work on a ring has nothing to do with its quote. */
 export function promisedDate({
   workType,
   dueDate,
   quotedDate,
 }: WorkDates): string | undefined {
-  if (workType !== 'PRODUCTION' || !quotedDate) return undefined;
-  return dueDate && dueDate > quotedDate ? dueDate : quotedDate;
+  return workType === 'PRODUCTION'
+    ? promisedDay({ quotedDate, dueDate })
+    : undefined;
 }
 
 /** The list of late work orders asks the database the same (`lateOn`). */

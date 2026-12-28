@@ -30,6 +30,25 @@ const WAITS_FOR_FINGERPRINT = Prisma.sql`(
     WHERE r.order_id = o.id
       AND e.engraving_type = 'FINGERPRINT' AND e.engraving_source_id IS NULL))`;
 
+/** The same as `canConfirm` of the order: once for a ring, so not while a print of it is missing. */
+const HAS_ENGRAVING_TO_CONFIRM = Prisma.sql`(
+  o.status = 'PROCESSING' AND EXISTS (
+    SELECT 1 FROM ordering.ring_items r
+    JOIN personalization.ring_engravings e ON e.ring_item_id = r.id
+    WHERE r.order_id = o.id
+    GROUP BY r.id
+    HAVING bool_or(e.status <> 'CONFIRMED')
+      AND NOT bool_or(e.engraving_type = 'FINGERPRINT' AND e.engraving_source_id IS NULL)))`;
+
+/** Answered by the Manager, not chosen by the customer. */
+const HAS_SHORTAGE_TO_DECIDE = Prisma.sql`(
+  o.status = 'PROCESSING' AND EXISTS (
+    SELECT 1 FROM ordering.ring_items r
+    JOIN ordering.ring_item_components c ON c.ring_item_id = r.id
+    JOIN ordering.material_shortages s ON s.ring_item_component_id = c.id
+    WHERE r.order_id = o.id AND s.closed_at IS NULL AND s.customer_choice IS NULL
+      AND (s.unavailable OR s.expected_at IS NOT NULL)))`;
+
 const READY_TO_ASSIGN = Prisma.sql`(
   o.status = 'PROCESSING' AND EXISTS (
     SELECT 1 FROM ordering.ring_items r
@@ -49,6 +68,8 @@ interface ListedRow {
   deposit_expires_at: Date | null;
   waiting_for_stock: boolean;
   waiting_for_fingerprint: boolean;
+  has_engraving_to_confirm: boolean;
+  has_shortage_to_decide: boolean;
 }
 
 @Injectable()
@@ -70,7 +91,9 @@ export class PrismaOrderQueries implements OrderQueries {
             WHERE p.order_id = o.id AND p.payment_type = 'DEPOSIT' AND p.status = 'PENDING'
           ) AS deposit_expires_at,
           ${WAITS_FOR_STOCK} AS waiting_for_stock,
-          ${WAITS_FOR_FINGERPRINT} AS waiting_for_fingerprint
+          ${WAITS_FOR_FINGERPRINT} AS waiting_for_fingerprint,
+          ${HAS_ENGRAVING_TO_CONFIRM} AS has_engraving_to_confirm,
+          ${HAS_SHORTAGE_TO_DECIDE} AS has_shortage_to_decide
         FROM ordering.orders o
         CROSS JOIN LATERAL (
           SELECT count(*)::int AS ring_count,
@@ -176,5 +199,7 @@ function toListed(row: ListedRow): ListedOrder {
     depositExpiresAt: row.deposit_expires_at ?? undefined,
     waitingForStock: row.waiting_for_stock,
     waitingForFingerprint: row.waiting_for_fingerprint,
+    hasEngravingToConfirm: row.has_engraving_to_confirm,
+    hasShortageToDecide: row.has_shortage_to_decide,
   };
 }

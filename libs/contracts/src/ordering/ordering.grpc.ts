@@ -336,6 +336,8 @@ export interface OrderRing {
   priceLines?: PriceEstimateLine[];
   quoteId?: string;
   serialNo?: string;
+  /** `YYYY-MM-DD`. The day the customer was told; a ring without a quote has none. */
+  expectedCompletionDate?: string;
   /** This and `waitingForStock` are for staff only. */
   components?: OrderComponent[];
   waitingForStock?: boolean;
@@ -393,6 +395,8 @@ export interface OrderListItem {
   totalVnd: string;
   createdAt: string;
   depositExpiresAt?: string;
+  /** As in `OrderDetail`. */
+  customerActions?: CustomerAction[];
   /** The next ones are for staff only. */
   recipientName?: string;
   recipientPhone?: string;

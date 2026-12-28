@@ -162,6 +162,7 @@ export function toOrderRingDto(ring: OrderRing): OrderRingDto {
     priceLines: (ring.priceLines ?? []).map(toPriceEstimateLineDto),
     quoteId: ring.quoteId ?? null,
     serialNo: ring.serialNo ?? null,
+    expectedCompletionDate: ring.expectedCompletionDate ?? null,
   };
 }
 
@@ -175,6 +176,7 @@ export function toOrderListItemDto(order: OrderListItem): OrderListItemDto {
     firstRingName: order.firstRingName,
     totalVnd: toSafeInt64(order.totalVnd),
     depositExpiresAt: order.depositExpiresAt ?? null,
+    customerActions: order.customerActions ?? [],
     createdAt: order.createdAt,
   };
 }
