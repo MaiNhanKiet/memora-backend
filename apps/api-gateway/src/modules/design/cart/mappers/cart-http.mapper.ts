@@ -2,14 +2,16 @@ import { toSafeInt64 } from '@app/common';
 import type { Cart, CartItem, CartRing } from '@app/contracts';
 import { toFileDto } from '../../../catalog/shared/mappers/catalog-http.mapper';
 import { toPriceEstimateLineDto } from '../../../pricing/estimates/mappers/price-estimate-http.mapper';
+import { toDesignEngravingDto } from '../../shared/mappers/design-parts-http.mapper';
 import type { UpdateCartItemBodyDto } from '../dto/cart.request.dto';
 import type { CartDto, CartItemDto } from '../dto/cart.response.dto';
 
 export function toCartRing({
   ringVariantId,
   stones,
-}: UpdateCartItemBodyDto): CartRing | undefined {
-  // The DTO accepts both or neither.
+}: Pick<UpdateCartItemBodyDto, 'ringVariantId' | 'stones'>):
+  CartRing | undefined {
+  // Both bodies accept both or neither.
   return ringVariantId === undefined ? undefined : { ringVariantId, stones };
 }
 
@@ -25,7 +27,9 @@ export function toCartDto(cart: Cart): CartDto {
 function toCartItemDto(item: CartItem): CartItemDto {
   return {
     itemId: item.itemId,
-    ringVariantId: item.ringVariantId,
+    designType: item.designType,
+    designName: item.designName ?? null,
+    ringVariantId: item.ringVariantId || null,
     sku: item.sku,
     templateId: item.templateId,
     templateName: item.templateName,
@@ -40,6 +44,8 @@ function toCartItemDto(item: CartItem): CartItemDto {
       sku: stone.sku ?? null,
       name: stone.name ?? null,
     })),
+    engravings: (item.engravings ?? []).map(toDesignEngravingDto),
+    memoryEnabled: item.memoryEnabled ?? false,
     quantity: item.quantity,
     unitPriceVnd: toPrice(item.unitPriceVnd),
     subtotalVnd: toPrice(item.subtotalVnd),

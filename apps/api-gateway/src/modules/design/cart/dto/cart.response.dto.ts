@@ -1,9 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { DESIGN_TYPES, type DesignType } from '@app/contracts';
 import {
   CatalogFileDto,
   CatalogIssueDto,
 } from '../../../catalog/shared/dto/catalog.response.dto';
 import { PriceEstimateLineDto } from '../../../pricing/estimates/dto/price-estimate.dto';
+import { DesignEngravingDto } from '../../shared/dto/design-parts.response.dto';
 
 const NO_PRICE =
   'Null: the ring cannot be made as chosen, or a part has no price. `issues` says why.';
@@ -26,11 +28,26 @@ export class CartItemStoneDto {
 }
 
 export class CartItemDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Of a saved design: its `designId`',
+  })
   itemId!: string;
 
-  @ApiProperty({ format: 'uuid' })
-  ringVariantId!: string;
+  @ApiProperty({ enum: DESIGN_TYPES })
+  designType!: DesignType;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Lá xanh' })
+  designName!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Null: a Custom ring that did not start from a blank of the catalog',
+  })
+  ringVariantId!: string | null;
 
   @ApiProperty({ description: 'SKU of the blank' })
   sku!: string;
@@ -56,6 +73,15 @@ export class CartItemDto {
   @ApiProperty({ type: [CartItemStoneDto] })
   stones!: CartItemStoneDto[];
 
+  @ApiProperty({
+    type: [DesignEngravingDto],
+    description: 'Changed with `PATCH /designs/:designId`, not in the cart',
+  })
+  engravings!: DesignEngravingDto[];
+
+  @ApiProperty({ description: 'With a Digital Memory' })
+  memoryEnabled!: boolean;
+
   @ApiProperty({ example: 1 })
   quantity!: number;
 
@@ -79,7 +105,7 @@ export class CartItemDto {
   @ApiProperty({
     type: [CatalogIssueDto],
     description:
-      'Why the item cannot be ordered now; empty when it can. Codes of `POST /catalog/configurations/validate` and `POST /pricing/estimates`, `VARIANT_OUT_OF_STOCK` and `GEMSTONE_OUT_OF_STOCK`.',
+      'Why the item cannot be ordered now; empty when it can. Codes of `POST /catalog/configurations/validate` and `POST /pricing/estimates`, of a design, `VARIANT_OUT_OF_STOCK` and `GEMSTONE_OUT_OF_STOCK`.',
   })
   issues!: CatalogIssueDto[];
 

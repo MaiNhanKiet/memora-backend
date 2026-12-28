@@ -47,15 +47,13 @@ const guestSession = () =>
 const itemNotFound = () =>
   ApiNotFoundResponse({ description: '`CART_ITEM_NOT_FOUND`' });
 
-const itemRefused = () =>
+const itemRefused = (more: { conflict?: string; precondition: string }) =>
   applyDecorators(
     ApiConflictResponse({
-      description:
-        '`CART_ITEM_CHANGED`: another change of the item was saved first. `CART_LIMIT_REACHED`: at most 50 items, and 100 rings of one item.',
+      description: `\`CART_ITEM_CHANGED\`: another change of the item was saved first. \`CART_LIMIT_REACHED\`: at most 50 items, and 100 rings of one item. ${more.conflict ?? ''}`,
     }),
     ApiPreconditionFailedResponse({
-      description:
-        '`CART_ITEM_NOT_AVAILABLE`: nothing is saved. `details` holds every reason, the same as `issues` of an item.',
+      description: `\`CART_ITEM_NOT_AVAILABLE\`: nothing is saved. \`details\` holds every reason, the same as \`issues\` of an item. ${more.precondition}`,
     }),
   );
 
@@ -73,12 +71,23 @@ export function ApiAddCartItemDocs() {
   return applyDecorators(
     ApiCartRoute(
       '[DESIG-002] Add a Preset ring',
-      'Without engraving. A ring with the same blank and stones gets a higher quantity instead of a second item. Answers the whole cart.',
+      'Either `ringVariantId` with `stones`, or `designId`. A ring with the same blank and stones gets a higher quantity instead of a second item, unless that item is engraved. A saved design becomes an item of its own; one that is already in the cart stays as it is. Answers the whole cart.',
       201,
     ),
     guestSession(),
     ApiBadRequestResponse({ description: 'The body is not valid' }),
-    itemRefused(),
+    ApiForbiddenResponse({
+      description:
+        '`CART_CUSTOMER_ONLY`: a staff account has no cart. `DESIGN_CUSTOMER_ONLY`: `designId` without a signed-in customer.',
+    }),
+    ApiNotFoundResponse({
+      description: '`DESIGN_NOT_FOUND`: also for a design of somebody else',
+    }),
+    itemRefused({
+      conflict: '`DESIGN_ORDERED`: this design was already ordered.',
+      precondition:
+        '`CART_QUOTE_REQUIRED`: a Custom ring enters the cart with its accepted quote.',
+    }),
   );
 }
 
@@ -93,13 +102,19 @@ export function ApiUpdateCartItemDocs() {
       description: 'The body is not valid. `CART_NOTHING_TO_CHANGE`',
     }),
     itemNotFound(),
-    itemRefused(),
+    itemRefused({
+      precondition:
+        '`CART_EDIT_DESIGN`: the blank and stones of an engraved ring change with `PATCH /designs/:designId`.',
+    }),
   );
 }
 
 export function ApiRemoveCartItemDocs() {
   return applyDecorators(
-    ApiCartRoute('[DESIG-004] Remove an item', 'Answers the rest of the cart.'),
+    ApiCartRoute(
+      '[DESIG-004] Remove an item',
+      'A ring with a name or an engraving stays among the designs, as a draft. Answers the rest of the cart.',
+    ),
     guestSession(),
     itemNotFound(),
   );

@@ -1,0 +1,187 @@
+# Design V3: Studio, quotes and AI blanks on `memora_v3`
+
+- Branches, each from local `dev`: `refactor/design-v3-studio` (part A), `refactor/design-v3-quotes` (part B), `feat/design-v3-ai-blanks` (part C)
+- Domains: `design`, `personalization` (Commerce service, contracts, Gateway; small additions in Experience)
+- Sources: `MEMORA_V3_DESIGN_FINAL.md`, `MEMORA_V3_PERSONALIZATION_FINAL.md`, `MEMORA_V3_PRICING_FINAL.md` section 7.1, MF01 sections 02 to 12, `docs/V3_API_AUDIT.md` sections 4.9 to 4.11
+- Status: APPROVED 2026-12-28 (overview table, parts A, B and C)
+
+V3 is a new database. Nothing is migrated from `memora`, and nothing in this plan may run against it. No table or column changes.
+
+## 1. Scope
+
+In: saved designs, engraving text and sound wave at design time, engraved Preset rings in the cart, Custom rings from a blank, the estimate, the quote flow, blanks made by AI.
+
+Out: orders and the deposit (step 5); capturing fingerprints, drawing the artwork with the Python worker, the last confirmation of the engraving (`ring_engravings`, steps 5 and 6); Digital Memory content.
+
+Where MF01 and the V3 documents differ, the user chose V3 (2026-12-28): editing a design keeps the quotes of older versions; a Custom ring goes through the cart; the price of a workshop is a cost, never plus 20 %.
+
+## 2. API list
+
+All paths are under `/api/v1`. Every route needs a signed-in customer unless stated. Another customer's id is `404`. Staff get `403 DESIGN_CUSTOMER_ONLY`.
+
+### Part A: designs and engraving sources
+
+| # | API | Permission | Notes |
+|---|---|---|---|
+| D1 | `GET /designs` | signed in | `status`, `designType`, `page`, `limit`. Newest change first |
+| D2 | `POST /designs` | signed in | 201 |
+| D3 | `GET /designs/:designId` | signed in | |
+| D4 | `PATCH /designs/:designId` | signed in | Only sent fields change. `expectedUpdatedAt` optional |
+| D5 | `DELETE /designs/:designId` | signed in | DRAFT without quote requests |
+| D6 | `POST /designs/estimates` | signed in | "Ước tính từ" of a Custom ring that need not be saved |
+| E1 | `GET /engraving-sources` | `source.manage` | My SRC, `sourceType` |
+| E2 | `POST /engraving-sources` | `source.manage` | After `POST /assets/uploads` (AUDIO) |
+| E3 | `PATCH /engraving-sources/:sourceId` | `source.manage` | `name` |
+| E4 | `DELETE /engraving-sources/:sourceId` | `source.manage` | Deletes the stored files |
+| E5 | `GET /personalization/policies/current` | public | Kept, served by V3 |
+| E6 | `GET /personalization/soundwave/styles` | public | Kept, served by V3 |
+| G2 | `POST /cart/items` | as today | Also `{ designId }` instead of `ringVariantId` with `stones` |
+
+Removed: `GET /design/drafts/:id`, `POST /design/drafts/:id/duplicate`, `POST /design/drafts/design-code/{preview,redeem}`, the share-link routes of a draft, `/admin/design/reviews*`, `POST /orders/:id/soundwave/uploads/{initiate,complete}`.
+
+### Part B: quotes
+
+| # | API | Permission |
+|---|---|---|
+| Q1 | `POST /designs/:designId/quote-requests` | `quote.request` |
+| Q2 | `GET /designs/:designId/quote-requests` | `quote.request` |
+| Q3 | `POST /quote-requests/:requestId/cancel` | `quote.request` |
+| Q4 | `POST /quotes/:quoteId/accept` | `quote.request` |
+| Q5 | `POST /quotes/:quoteId/reject` | `quote.request` |
+| M1 | `GET /admin/quote-requests` | `quote.assess` or `quote.approve` |
+| M2 | `GET /admin/quote-requests/:requestId` | `quote.assess` or `quote.approve` |
+| M3 | `POST /admin/quote-requests/:requestId/assess` | `quote.assess` |
+| M4 | `POST /admin/quote-requests/:requestId/price-preview` | `quote.approve` |
+| M5 | `POST /admin/quote-requests/:requestId/quotes` | `quote.approve` |
+| M6 | `POST /admin/quote-requests/:requestId/return` | `quote.approve` |
+
+### Part C: AI blanks
+
+| # | API | Notes |
+|---|---|---|
+| A1 | `GET /designs/:designId/shape-chat` | The talk so far, and what is left of the two limits |
+| A2 | `POST /designs/:designId/shape-chat` | `message` and/or `answers` |
+| A3 | `POST /designs/:designId/blank-generations` | 202. Sends the prompt the server kept, never one from the client |
+| A4 | `GET /designs/:designId/blank-generations/current` | Stage, percent, error |
+| A5 | `POST /designs/:designId/blank-versions/:glbAssetId/select` | Uses an earlier version again |
+
+## 3. Common rules
+
+As in `selling-v3.md` section 3. Fields of a design are camelCase and typed in HTTP and gRPC; the stored JSON keeps the snake_case keys of section 4 of the Design document. Stored JSON never leaves as a string.
+
+Two kinds of problems:
+
+- **Refused** (400 or 412, nothing saved): what can never be right. Wrong types, unknown ids, a measure outside the limits of the blank, `memoryEnabled` without a fingerprint or sound wave, a Preset with something only a Custom ring may have.
+- **`issues`** (`{ code, message, field }`, Vietnamese messages): what is missing or no longer sold. A draft is saved with them. The cart (Preset) and a quote request (Custom) need an empty list, else 412 with all of them in `details`.
+
+## 4. Designs (part A)
+
+### 4.1. Shape
+
+```jsonc
+{
+  "name": "Lá xanh",              // optional, 1 to 100
+  "designType": "PRESET",         // or CUSTOM
+  "ringVariantId": "…",           // PRESET: required. CUSTOM: the blank it starts from, or absent
+  "materialId": "…", "ringSizeId": "…",   // CUSTOM only: when they differ from the blank, or there is none
+  "changes": { "bandWidthMm": 4, "bandThicknessMm": 2, "faceWidthMm": 10 },   // CUSTOM only
+  "glbScale": 0.92,               // CUSTOM with an AI blank only
+  "stones": [{ "positionCode": "MAIN", "gemstoneId": "…", "quantity": 1,
+               "placements": [{ "position": [0, 10.2, 0], "rotation": [0, 0, 0] }] }],   // placements: CUSTOM only
+  "engravings": [
+    { "engravingType": "TEXT", "zoneCode": "INNER_TEXT", "text": "A & B", "font": "Great Vibes", "heightMm": 2 },
+    { "engravingType": "SOUNDWAVE", "zoneCode": "…", "engravingSourceId": "…", "style": "CLASSIC", "segmentStartMs": 1200 },
+    { "engravingType": "FINGERPRINT", "zoneCode": "…" }
+  ],                              // each may have "placement": { position, rotation, widthMm }, CUSTOM only
+  "memoryEnabled": false,
+  "quantity": 1
+}
+```
+
+The answer adds `designId`, `status`, `glb` (`{ assetId, url }` of an AI blank), `ring` (SKU, template, material and size names, cover) when there is a blank, names of stones and sources, `issues`, `createdAt`, `updatedAt`. Lists and answers never say how many are in stock.
+
+### 4.2. Rules
+
+- A design belongs to `users.id` of the customer (`customerIdentityId` of the actor, like the cart). A guest, verified or not, cannot use these routes (DES-09).
+- PRESET: `checkConfiguration` with the engravings. `changes`, `placements`, `placement`, `materialId`, `ringSizeId`, `glbScale` are refused with 412 `DESIGN_NEEDS_CUSTOM` and every reason, so the page can ask first (DES-20). The page then sends `designType: "CUSTOM"`. CUSTOM never goes back to PRESET.
+- CUSTOM from a blank: any active variant, `usage` CUSTOM included. `changes` keys map to `geometry_spec.limits`: `band_width_mm` to BAND width, `band_thickness_mm` to BAND thickness, `face_width_mm` to FACE width. A key is allowed only when the blank has both the minimum and the maximum of it.
+- CUSTOM without a blank and without an AI model: the draft is allowed, with the issue `BLANK_MISSING`. It is where part C starts.
+- Stones of a CUSTOM ring: active gemstones. Either `placements` (as many as `quantity`), or none when the group exists on the blank and has enough anchors. Positions are finite and within 60 mm of the origin. Two placed stones nearer than the sum of their radii: issue `STONES_OVERLAP`. Everything else about feasibility is the Jeweler's decision.
+- Engravings: one per zone. PRESET: only zones of the blank with that type. CUSTOM: such a zone, or a `placement`. TEXT: issue when empty; at most `max_chars` of the zone, else 50; no control characters or line breaks. SOUNDWAVE: a source of this customer, type SOUNDWAVE, not deleted; a missing one is an issue (DES-21). The segment is `SOUNDWAVE_SEGMENT_MS` long and ends within 30 s. FINGERPRINT: a sample only, no source.
+- `ai_versions` is never read from or written by these routes, and is kept when a design changes.
+- Editing: DRAFT and IN_CART. ORDERED: 409 `DESIGN_ORDERED`. An IN_CART Preset stays in the cart and the cart shows its issues. Turning it into CUSTOM takes it out of the cart (DRAFT). Renaming never does anything else.
+- Two edits at once: the later one gets 409 `DESIGN_CHANGED`.
+- At most 100 designs in DRAFT per customer (technical limit).
+
+### 4.3. Cart
+
+- `POST /cart/items { designId }`: own DRAFT Preset without issues, priced and in stock, becomes IN_CART. A Custom design: 412 `CART_QUOTE_REQUIRED`. Already IN_CART: the cart as it is.
+- An item adds `designType`, `designName`, `engravings`, `memoryEnabled`. The price includes ENGRAVING_FEE per engraving.
+- An engraved line never merges with another line. `PATCH /cart/items/:id` changes its quantity; `ringVariantId` with `stones` on an engraved line is 412 `CART_EDIT_DESIGN`: edit the design.
+- `DELETE`: a line with a name or an engraving goes back to DRAFT, another one is deleted.
+
+### 4.4. Estimate
+
+Section 7.1 of the Pricing document, in `modules/shared` so part B stores the same numbers. Weight: the plain blank (`usage` CUSTOM) of the same template, material and size, else the blank itself; `weightSource` PLAIN_VARIANT, BASE_VARIANT or AI_MINIMUM (`custom_estimate`). When material or size differ from the blank: the variant of the same template with them, else the weight of the blank with the price of the chosen material. A part without a price is in `missing`, never 0, and then there is no total. Answer: `{ weightSource, weightG, lines, totalVnd?, missing, pricedAt }`.
+
+### 4.5. Engraving sources
+
+- E2 `{ assetId, name, consentVersion }`. The file: AUDIO, uploaded by this customer, really stored, not used by another source. `consentVersion` must be the current one, else 412 `CONSENT_VERSION_OUTDATED`. `consented_at` is the time of the server. The same file again: the same source.
+- E4 deletes the objects in the storage, empties both columns, sets `deleted_at`, and writes `ENGRAVING_SOURCE_DELETED` to the audit log in the same transaction. Repeated: 204. When the storage fails nothing changes and the answer is 503. Designs keep the id and get an issue.
+- `processed_asset_id` stays NULL here. The Python worker cuts and draws one style of one segment, which is the artwork of a ring (after the deposit); the page draws the preview from the audio itself.
+- The recording is played with `GET /assets/:assetId/url`, only for its owner. Staff never get it (PER-09).
+
+Experience: `DeleteAssets(ids)` on `PlatformAssetService` (object and `deleted_at`, idempotent), `uploaded_by_user_id` in `ResolvedAsset`.
+
+## 5. Quotes (part B)
+
+Design document 3.2, 3.3, 5.1, 5.2 and DES-04 to DES-19. Decisions on top of it:
+
+- The version number of a request is its place among the requests of the design by `created_at`.
+- Q1 locks the design. No other PENDING request (409 `QUOTE_REQUEST_PENDING`). The daily limit counts under an advisory lock of the customer, Vietnam days (409 `QUOTE_REQUEST_LIMIT_REACHED`). The snapshot is the stored config with `name`, `ring_variant_id`, `glb_asset_id` and `estimate`; of `ai_versions` only the one in use. An incomplete estimate is stored with its `missing`.
+- Q3: PENDING, or APPROVED without a quote. Repeated: 200.
+- What the customer sees per request: `versionNo`, `stage` (`WAITING_REVIEW`, `WAITING_PRICE`, `NEEDS_CHANGES`, `REJECTED`, `CANCELLED`, `QUOTED`), the snapshot, `reviewNote` only for NEEDS_CHANGES and REJECTED, and quotes with `priceVnd`, `lines`, `managerNote`, `expectedCompletionDate`, `validUntil`, `status`. Never `workshopQuote`, a supplier, a cost, the reason of a return, or who did it.
+- M3: `{ result: "APPROVED"|"NEEDS_CHANGES"|"REJECTED", technicalSpec: { weightG, bandWidthMm, bandThicknessMm, faceWidthMm? }, approvedVariantId?, reviewNote? }`. Only PENDING; two at once: the second gets 409. No money anywhere in the request or the answer to a Jeweler: M1 and M2 leave `estimate`, lines and quotes out without `quote.approve`.
+- M4 and M5: `{ laborVnd, expectedCompletionDate, managerNote?, workshopQuote?, validDays? }`. Material from `weightG` and the current price of the chosen material, stones and engravings from the current prices, labor typed by the Manager. `workshopQuote` is required exactly when there is no `approvedVariantId` (DES-17). Stock of the stones, and of the approved blank, is checked. `validUntil`: 23:59:59 Vietnam time, `quote_valid_days` days later. `quote_code` is `BG` and at least 6 digits or letters, unique, retried on a clash.
+- A SENT or ACCEPTED quote past `valid_until` reads as EXPIRED everywhere. It is written as EXPIRED by the next change that touches it, so the unique index never blocks a new quote. A new quote on the same request needs no new review.
+- Q4 in one transaction with the design locked: the quote is SENT and in time, the design is not ORDERED; the design gets the config, name excepted, blank and model of that version, `ai_versions` kept, and IN_CART; other open quotes of the design become CANCELLED with a reason. Accepted twice: 200.
+- Leaving the cart (DELETE, or an edit of the design): the ACCEPTED quote is SENT again with `responded_at` NULL, or EXPIRED, and the design is DRAFT. A Custom line of the cart takes its price from the quote; issues: `QUOTE_EXPIRED`, stock of stones and approved blank.
+- Q5 `{ reason? }`, only SENT.
+- M6 `{ reason }`: APPROVED without any quote and no other PENDING request; `technical_spec` is kept; audit `QUOTE_REQUEST_RETURNED` with the old numbers. Also audited: `QUOTE_REQUEST_ASSESSED`, `QUOTE_SENT`.
+- Notices after the commit, one event key each, a failure is only logged: `QUOTE_REVIEW_NEEDED` to JEWELER (Q1, M6), `QUOTE_PRICING_NEEDED` to MANAGER (M3 approved), `QUOTE_RESULT` to the customer (M3 not approved, M5).
+- Staff see the model of a customer through a short link from Experience (`with_private_links` on `ResolveAssets`, never for FINGERPRINT), only MODEL_3D.
+
+## 6. AI blanks (part C)
+
+The flow of the local project `test/test-glb`, moved to the server.
+
+- **Talk**: LightRAG `POST /v1/ring-design/analyze` (`docs/plans/active/ring-design-prompt-analyzer.md`), called by Commerce. `history` and `spec` live in Redis per design (7 days after the last message), at most 12 turns are sent. A READY answer keeps `meshyPrompt` and `summary`; the customer reads both. Only the shape is discussed: size, metal, stones and text have their own steps.
+- **Generation** (one attempt): 1. picture of the ring (text-to-image, or image-to-image from the customer's reference picture); 2. front, side and back views (`generate_multi_view`); 3. `multi-image-to-3d`, GLB only, no texture, remeshed to 30,000 triangles. Models and base URL come from the environment with the defaults of `test-glb`.
+- A BullMQ job per stage polls Meshy, so closing the page does not stop it. State, stage, percent and error are in Redis. A restart goes on with the task ids it stored and never pays twice for one stage.
+- The GLB is copied to our storage at once (Meshy links expire): private MODEL_3D of the customer, checked as a GLB of at most 25 MB. Then `ai_versions` gets the entry of section 4.1 of the Design document and `glb_asset_id` points at it, in one transaction.
+- Limits: `ai_generation_design_limit` (finished versions of the design plus the one running) and `ai_generation_daily_limit` (Redis, Vietnam day). An attempt that fails for a technical reason is given back. One running attempt per design. Double click: the same attempt.
+- A design with a running attempt can be edited; the result is added to it. Deleted in between: the file is deleted.
+- Only for CUSTOM without `ringVariantId`. `glbScale` comes from the page (inner hole of the model against the size); a new version clears it.
+- Without a Meshy key or the LightRAG address the routes answer 503 `AI_BLANK_UNAVAILABLE`; everything else works.
+- Never logged: the key, prompts, messages, links.
+
+## 7. Checks
+
+### Part A (2026-12-28)
+
+| Check | Result |
+|---|---|
+| Typecheck of the root project and the four apps, lint, proto check, boundaries, guardrails | PASS |
+| Unit tests, whole suite in 4 shards | 1,679 passed, 5 skipped, 1 failed: `pickup-holiday.spec.ts`, which failed before this work |
+| Build of the four apps | PASS |
+| Live calls through HTTP, Gateway, gRPC, Commerce and Experience on the local V3 database: designs, estimates, engraving sources with a real upload and delete, engraved Preset ring in the cart | PASS, 39 of 39 |
+| Two real connections changing one design at the same moment | NOT RUN |
+| Garage storage, Python worker (`GET /personalization/soundwave/styles` answered 503 without it) | NOT RUN |
+
+Known limits:
+
+- The estimate uses the weight of the original blank when no variant exists in the chosen material, so
+  it is too low for a denser metal. The page shows it as an estimate; the quote decides.
+- Measures can be changed only on a blank with both a minimum and a maximum in `geometry_spec.limits`.
+- `GET /personalization/fingerprint/frames` still calls an RPC that V3 does not host.
+

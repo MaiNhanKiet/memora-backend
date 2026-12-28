@@ -12,8 +12,14 @@ import type {
   RingConfiguration,
 } from './ring-configuration.types';
 
+const VARIANT_PARTS = {
+  ring_templates: true,
+  materials: true,
+  ring_sizes: true,
+} as const;
+
 type VariantRow = Prisma.ring_variantsGetPayload<{
-  include: { ring_templates: true; materials: true; ring_sizes: true };
+  include: typeof VARIANT_PARTS;
 }>;
 
 /** Loads what `checkConfiguration` and a price estimate need, inactive rows included. */
@@ -49,9 +55,28 @@ export class RingConfigurationReader {
     if (ids.length === 0) return new Map();
     const rows = await this.client.ring_variants.findMany({
       where: { id: { in: [...new Set(ids)] } },
-      include: { ring_templates: true, materials: true, ring_sizes: true },
+      include: VARIANT_PARTS,
     });
     return new Map(rows.map((row) => [row.id, this.toVariant(row)]));
+  }
+
+  /** The blanks on sale of one template in one material and size, the lightest first. */
+  async activeBlanks(blank: {
+    templateId: string;
+    materialId: string;
+    ringSizeId: string;
+  }): Promise<ConfiguredVariant[]> {
+    const rows = await this.client.ring_variants.findMany({
+      where: {
+        template_id: blank.templateId,
+        material_id: blank.materialId,
+        ring_size_id: blank.ringSizeId,
+        is_active: true,
+      },
+      include: VARIANT_PARTS,
+      orderBy: [{ standard_weight_g: 'asc' }, { sku: 'asc' }],
+    });
+    return rows.map((row) => this.toVariant(row));
   }
 
   private toVariant(row: VariantRow): ConfiguredVariant {
@@ -78,6 +103,7 @@ export class RingConfigurationReader {
       stoneAnchors,
       blockedPairs: spec.blocked_pairs ?? [],
       engravingZones: spec.engraving_zones ?? [],
+      limits: spec.limits ?? {},
       isActive: row.is_active,
       isTemplateActive: row.ring_templates.is_active,
       isMaterialActive: row.materials.is_active,

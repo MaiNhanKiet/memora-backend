@@ -1,0 +1,90 @@
+syntax = "proto3";
+
+package memora.personalization.v1;
+
+import "common/v1/actor.proto";
+
+// The recordings a customer may engrave ("My SRC"), and what the engraving screens must show first
+// (docs/plans/active/design-v3-studio-quotes.md, section 4.5). V3 of what personalization.proto
+// describes for `src/legacy`; no message name is shared with it.
+// Errors carry a stable code as the message: ENGRAVING_REASONS in
+// libs/contracts/src/personalization/engraving.grpc.ts. The caller has checked `source.manage`.
+
+service EngravingService {
+  // Newest first, without the deleted ones.
+  rpc ListEngravingSources (EngravingSourceListRequest) returns (EngravingSourceListResponse);
+  // The file was uploaded through Experience. The same file again gives the same source.
+  rpc CreateEngravingSource (EngravingSourceCreateRequest) returns (EngravingSource);
+  rpc RenameEngravingSource (EngravingSourceRenameRequest) returns (EngravingSource);
+  // Deletes the stored files and keeps the row as a trace. Can be repeated.
+  rpc DeleteEngravingSource (EngravingSourceDeleteRequest) returns (EngravingSourceDeleteResponse);
+  // Public.
+  rpc GetEngravingPolicies (EngravingPoliciesRequest) returns (EngravingPolicies);
+  // Public. The looks of an engraved sound wave.
+  rpc ListWaveStyles (WaveStyleListRequest) returns (WaveStyleListResponse);
+}
+
+message EngravingSource {
+  string source_id = 1;
+  // SOUNDWAVE, FINGERPRINT.
+  string source_type = 2;
+  string name = 3;
+  // To play the recording. Absent for a fingerprint, which is never opened.
+  optional string asset_id = 4;
+  string consent_version = 5;
+  string consented_at = 6;
+  string created_at = 7;
+}
+
+message EngravingSourceListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  optional string source_type = 2;
+}
+
+message EngravingSourceListResponse {
+  repeated EngravingSource data = 1;
+}
+
+message EngravingSourceCreateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string asset_id = 2;
+  string name = 3;
+  // The version of the consent policy the customer has agreed to.
+  string consent_version = 4;
+}
+
+message EngravingSourceRenameRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string source_id = 2;
+  string name = 3;
+}
+
+message EngravingSourceDeleteRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string source_id = 2;
+}
+
+message EngravingSourceDeleteResponse {}
+
+message EngravingPoliciesRequest {}
+
+message EngravingPolicies {
+  string consent_policy_version = 1;
+  string privacy_notice_version = 2;
+}
+
+message WaveStyleListRequest {}
+
+message WaveStyle {
+  string code = 1;
+  string name = 2;
+  string description = 3;
+  // How a scan reads the wave: BAR_HEIGHT, PEAK_HEIGHT.
+  string decoder = 4;
+  string sample_svg = 5;
+}
+
+message WaveStyleListResponse {
+  string default_style = 1;
+  repeated WaveStyle styles = 2;
+}

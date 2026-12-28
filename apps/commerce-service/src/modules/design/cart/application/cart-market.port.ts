@@ -11,7 +11,7 @@ export interface CartCatalog extends CartMarket {
 }
 
 export interface CartMarketReader {
-  read(lines: readonly CartLine[]): Promise<CartCatalog>;
+  read(ownerId: string, lines: readonly CartLine[]): Promise<CartCatalog>;
   /** Sets `url` on the links. Without an answer they stay as they are. */
   attachUrls(links: readonly CatalogAssetLink[]): Promise<void>;
 }

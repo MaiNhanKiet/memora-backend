@@ -18,6 +18,8 @@ export const SETTING_REASONS = {
   INVALID_VALUE: 'SETTING_INVALID_VALUE',
   /** 409: somebody saved the key after the caller read it. */
   CHANGED: 'SETTING_CHANGED',
+  /** 503 of a service that needs a setting and cannot read it. */
+  UNAVAILABLE: 'SETTINGS_UNAVAILABLE',
 } as const;
 
 export interface Setting {
@@ -162,7 +164,7 @@ export interface GetAssetUrlResponse {
   sizeBytes: number | string;
 }
 
-/** Ids in one ResolveAssets call. */
+/** Ids in one ResolveAssets or DeleteAssets call. */
 export const RESOLVE_ASSETS_MAX = 500;
 
 export interface ResolveAssetsRequest {
@@ -182,12 +184,21 @@ export interface ResolvedAsset {
   stored?: boolean;
   /** Only for a public file. The same link for an hour, so browsers can cache the file. */
   url?: string;
+  /** Absent: made by the system. */
+  uploadedByUserId?: string;
 }
 
 /** Missing and deleted files are left out. */
 export interface ResolveAssetsResponse {
   items?: ResolvedAsset[];
 }
+
+/** Missing and deleted files are skipped. */
+export interface DeleteAssetsRequest {
+  ids: string[];
+}
+
+export type DeleteAssetsResponse = Record<string, never>;
 
 export const GLB_PROBLEMS = ['NOT_GLB', 'TOO_LARGE', 'CORRUPT'] as const;
 export type GlbProblem = (typeof GLB_PROBLEMS)[number];
@@ -215,6 +226,10 @@ export interface PlatformAssetServiceClient {
     request: ResolveAssetsRequest,
     metadata?: Metadata,
   ): Observable<ResolveAssetsResponse>;
+  deleteAssets(
+    request: DeleteAssetsRequest,
+    metadata?: Metadata,
+  ): Observable<DeleteAssetsResponse>;
   readGlbStructure(
     request: ReadGlbStructureRequest,
     metadata?: Metadata,
@@ -227,6 +242,7 @@ export interface PlatformAssetServiceGrpcController {
   ): Promise<CreateAssetUploadResponse>;
   getAssetUrl(request: GetAssetUrlRequest): Promise<GetAssetUrlResponse>;
   resolveAssets(request: ResolveAssetsRequest): Promise<ResolveAssetsResponse>;
+  deleteAssets(request: DeleteAssetsRequest): Promise<DeleteAssetsResponse>;
   readGlbStructure(
     request: ReadGlbStructureRequest,
   ): Promise<ReadGlbStructureResponse>;

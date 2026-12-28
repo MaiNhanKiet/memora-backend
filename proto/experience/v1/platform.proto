@@ -104,6 +104,9 @@ service PlatformAssetService {
   rpc GetAssetUrl (GetAssetUrlRequest) returns (GetAssetUrlResponse);
   // For other services, no person behind it. Missing and deleted files are left out of the answer.
   rpc ResolveAssets (ResolveAssetsRequest) returns (ResolveAssetsResponse);
+  // For other services, which decide who may delete what. Deletes the stored objects and marks the
+  // rows. Missing and deleted files are skipped, so a call can be repeated.
+  rpc DeleteAssets (DeleteAssetsRequest) returns (DeleteAssetsResponse);
   // Node names of a stored GLB, read without the whole file. Also ASSET_NOT_FOUND and ASSET_NOT_UPLOADED.
   rpc ReadGlbStructure (ReadGlbStructureRequest) returns (ReadGlbStructureResponse);
 }
@@ -150,11 +153,20 @@ message ResolvedAsset {
   optional bool stored = 6;
   // Only for a public file. The same link for an hour, so browsers can cache the file.
   optional string url = 7;
+  // Absent: made by the system.
+  optional string uploaded_by_user_id = 8;
 }
 
 message ResolveAssetsResponse {
   repeated ResolvedAsset items = 1;
 }
+
+message DeleteAssetsRequest {
+  // At most 500.
+  repeated string ids = 1;
+}
+
+message DeleteAssetsResponse {}
 
 message ReadGlbStructureRequest {
   string asset_id = 1;

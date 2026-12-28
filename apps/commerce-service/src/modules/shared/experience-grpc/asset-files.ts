@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { firstValueFrom, timeout } from 'rxjs';
+import { firstValueFrom, timeout, type Observable } from 'rxjs';
 import { isRecord, type OutboundGrpcConnection } from '@app/common';
 import {
   PLATFORM_ASSET_SERVICE_NAME,
@@ -12,6 +12,7 @@ import { EXPERIENCE_GRPC } from './experience-grpc.token';
 
 /** A page must not wait for its files: it is shown without them. */
 const LINK_TIMEOUT_MS = 1500;
+const DELETE_TIMEOUT_MS = 15_000;
 
 /** The stored files of Experience, by asset id. */
 @Injectable()
@@ -46,23 +47,43 @@ export class AssetFiles {
     const ids = [...new Set(assetIds)];
     const files = new Map<string, ResolvedAsset>();
     for (let start = 0; start < ids.length; start += RESOLVE_ASSETS_MAX) {
-      const client = this.connection.service<PlatformAssetServiceClient>(
-        PLATFORM_ASSET_SERVICE_NAME,
-      );
-      const { items } = await firstValueFrom(
-        client
-          .resolveAssets(
+      const { items } = await this.call(
+        (client, metadata) =>
+          client.resolveAssets(
             {
               ids: ids.slice(start, start + RESOLVE_ASSETS_MAX),
               verifyStored: options.verifyStored,
             },
-            this.connection.metadata(),
-          )
-          .pipe(timeout(options.timeoutMs)),
+            metadata,
+          ),
+        options.timeoutMs,
       );
       for (const file of items ?? []) files.set(file.id, file);
     }
     return files;
+  }
+
+  /** At most RESOLVE_ASSETS_MAX ids. Rejects when a file may still be stored; can be repeated. */
+  async delete(ids: readonly string[]): Promise<void> {
+    await this.call(
+      (client, metadata) => client.deleteAssets({ ids: [...ids] }, metadata),
+      DELETE_TIMEOUT_MS,
+    );
+  }
+
+  private call<T>(
+    send: (
+      client: PlatformAssetServiceClient,
+      metadata: ReturnType<OutboundGrpcConnection['metadata']>,
+    ) => Observable<T>,
+    timeoutMs: number,
+  ): Promise<T> {
+    const client = this.connection.service<PlatformAssetServiceClient>(
+      PLATFORM_ASSET_SERVICE_NAME,
+    );
+    return firstValueFrom(
+      send(client, this.connection.metadata()).pipe(timeout(timeoutMs)),
+    );
   }
 }
 

@@ -66,14 +66,15 @@ export class CartController {
   async addCartItem(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
-    @Body() { ringVariantId, stones, quantity = 1 }: AddCartItemBodyDto,
+    @Body() body: AddCartItemBodyDto,
   ): Promise<CartDto> {
     const actor = toActorFromUserOrGuest(user, guest);
     return toCartDto(
       await this.cart.addCartItem({
         actor,
-        ring: { ringVariantId, stones },
-        quantity,
+        ring: toCartRing(body),
+        designId: body.designId,
+        quantity: body.quantity ?? undefined,
       }),
     );
   }

@@ -7,6 +7,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  PreconditionFailedException,
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import {
@@ -17,6 +18,7 @@ import {
 import {
   CART_LIMITS,
   CART_REASONS,
+  DESIGN_REASONS,
   type Cart,
   type CartCheckRequest,
   type CartClaimRequest,
@@ -28,8 +30,14 @@ import {
   type VerifiedActor,
 } from '@app/contracts';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
-import type { RingSelection } from '../../../shared/ring-configuration';
-import { isSameRing, type CartLine } from '../domain/cart-line';
+import { requireSignedInCustomer } from '../../../shared/signed-in-customer';
+import {
+  isEngraved,
+  isSameRing,
+  takesMoreOf,
+  type CartLine,
+  type ChosenRing,
+} from '../domain/cart-line';
 import { checkLines } from '../domain/check-lines';
 import { CART_MARKET, type CartMarketReader } from './cart-market.port';
 import { toCart } from './cart-view';
@@ -57,41 +65,21 @@ export class CartUseCases {
 
   async get({ actor }: CartRequest): Promise<Cart> {
     const { store, ownerId } = this.cartOf(actor);
-    return this.answer(await store.list(ownerId));
+    return this.answer(ownerId, await store.list(ownerId));
   }
 
   async add(request: CartItemAddRequest): Promise<Cart> {
-    const { store, ownerId } = this.cartOf(request.actor);
-    const ring = toSelection(request.ring);
-    const quantity = requireQuantity(request.quantity);
-    const lines = await store.list(ownerId);
-    const now = new Date();
-    const same = lines.find((line) => isSameRing(line, ring));
-    if (same) {
-      const line = {
-        ...same,
-        quantity: same.quantity + quantity,
-        updatedAt: now,
-      };
-      requireWithin(line.quantity, CART_LIMITS.QUANTITY);
-      const next = lines.map((item) => (item === same ? line : item));
-      return this.save(next, line, () =>
-        store.replace(ownerId, line, same.updatedAt),
-      );
+    const { actor, ring, designId } = request;
+    if (!ring === !designId) {
+      throw new BadRequestException('Exactly one of ring and design id');
     }
-
-    requireWithin(lines.length + 1, CART_LIMITS.ITEMS);
-    const line: CartLine = {
-      ...ring,
-      id: randomUUID(),
-      quantity,
-      createdAt: now,
-      updatedAt: now,
-    };
-    return this.save([...lines, line], line, async () => {
-      await store.insert(ownerId, line);
-      return true;
-    });
+    const quantity =
+      request.quantity === undefined
+        ? undefined
+        : requireQuantity(request.quantity);
+    return designId
+      ? this.addDesign(actor, designId, quantity)
+      : this.addRing(actor, toSelection(ring), quantity ?? 1);
   }
 
   async update(request: CartItemUpdateRequest): Promise<Cart> {
@@ -107,6 +95,9 @@ export class CartUseCases {
     }
     const lines = await store.list(ownerId);
     const current = requireLine(lines, request.itemId);
+    if (ring && isEngraved(current)) {
+      throw new PreconditionFailedException(CART_REASONS.EDIT_DESIGN);
+    }
     const line: CartLine = {
       ...current,
       ...ring,
@@ -118,9 +109,9 @@ export class CartUseCases {
     // Fewer of the same ring is always allowed: it is how a customer solves a shortage.
     const isReduction =
       isSameRing(line, current) && line.quantity <= current.quantity;
-    if (!isReduction) return this.save(next, line, save);
+    if (!isReduction) return this.save(ownerId, next, line, save);
     requireSaved(await save());
-    return this.answer(next);
+    return this.answer(ownerId, next);
   }
 
   async remove({ actor, itemId }: CartItemRemoveRequest): Promise<Cart> {
@@ -128,14 +119,17 @@ export class CartUseCases {
     if (!isUUID(itemId) || !(await store.remove(ownerId, itemId))) {
       throw new NotFoundException(CART_REASONS.ITEM_NOT_FOUND);
     }
-    return this.answer(await store.list(ownerId));
+    return this.answer(ownerId, await store.list(ownerId));
   }
 
   async check({ actor, itemIds = [] }: CartCheckRequest): Promise<Cart> {
     const { store, ownerId } = this.cartOf(actor);
     const lines = await store.list(ownerId);
     const chosen = new Set(itemIds.map((id) => requireLine(lines, id)));
-    return this.answer(lines.filter((line) => chosen.has(line)));
+    return this.answer(
+      ownerId,
+      lines.filter((line) => chosen.has(line)),
+    );
   }
 
   async claim({ actor, guestSessionId }: CartClaimRequest): Promise<Cart> {
@@ -152,7 +146,74 @@ export class CartUseCases {
         throw error;
       }
     }
-    return this.answer(await this.customerCarts.list(customerId));
+    return this.answer(customerId, await this.customerCarts.list(customerId));
+  }
+
+  private async addRing(
+    actor: VerifiedActor,
+    ring: ChosenRing,
+    quantity: number,
+  ): Promise<Cart> {
+    const { store, ownerId } = this.cartOf(actor);
+    const lines = await store.list(ownerId);
+    const now = new Date();
+    const same = lines.find((line) => takesMoreOf(line, ring));
+    if (same) {
+      const line = {
+        ...same,
+        quantity: same.quantity + quantity,
+        updatedAt: now,
+      };
+      requireWithin(line.quantity, CART_LIMITS.QUANTITY);
+      const next = lines.map((item) => (item === same ? line : item));
+      return this.save(ownerId, next, line, () =>
+        store.replace(ownerId, line, same.updatedAt),
+      );
+    }
+
+    requireWithin(lines.length + 1, CART_LIMITS.ITEMS);
+    const line: CartLine = {
+      ...ring,
+      id: randomUUID(),
+      quantity,
+      createdAt: now,
+      updatedAt: now,
+    };
+    return this.save(ownerId, [...lines, line], line, async () => {
+      await store.insert(ownerId, line);
+      return true;
+    });
+  }
+
+  private async addDesign(
+    actor: VerifiedActor,
+    designId: string,
+    quantity: number | undefined,
+  ): Promise<Cart> {
+    const { customerId } = requireSignedInCustomer(actor);
+    const design = isUUID(designId)
+      ? await this.customerCarts.findDesign(customerId, designId.toLowerCase())
+      : undefined;
+    if (!design) throw new NotFoundException(DESIGN_REASONS.NOT_FOUND);
+    if (design.status === 'ORDERED') {
+      throw new ConflictException(DESIGN_REASONS.ORDERED);
+    }
+    const lines = await this.customerCarts.list(customerId);
+    if (design.status === 'IN_CART') return this.answer(customerId, lines);
+    if (!design.line) {
+      throw new PreconditionFailedException(CART_REASONS.QUOTE_REQUIRED);
+    }
+
+    requireWithin(lines.length + 1, CART_LIMITS.ITEMS);
+    const { line: draft } = design;
+    const line: CartLine = {
+      ...draft,
+      quantity: quantity ?? draft.quantity,
+      updatedAt: new Date(),
+    };
+    return this.save(customerId, inCartOrder([...lines, line]), line, () =>
+      this.customerCarts.takeIn(customerId, line, draft.updatedAt),
+    );
   }
 
   private cartOf(actor: VerifiedActor): OwnedCart {
@@ -162,19 +223,23 @@ export class CartUseCases {
       : { store: this.customerCarts, ownerId: requireCustomer(parsed) };
   }
 
-  private async answer(lines: readonly CartLine[]): Promise<Cart> {
-    const { cart, links } = await this.inspect(lines);
+  private async answer(
+    ownerId: string,
+    lines: readonly CartLine[],
+  ): Promise<Cart> {
+    const { cart, links } = await this.inspect(ownerId, lines);
     await this.market.attachUrls(links);
     return cart;
   }
 
   /** Saves the changed line only when it can be ordered together with the rest of the cart. */
   private async save(
+    ownerId: string,
     lines: readonly CartLine[],
     changed: CartLine,
     write: () => Promise<boolean>,
   ): Promise<Cart> {
-    const { checked, cart, links } = await this.inspect(lines);
+    const { checked, cart, links } = await this.inspect(ownerId, lines);
     const issues = checked.find(({ line }) => line === changed)?.issues ?? [];
     if (issues.length > 0) {
       throw new ReasonedException(
@@ -188,8 +253,8 @@ export class CartUseCases {
     return cart;
   }
 
-  private async inspect(lines: readonly CartLine[]) {
-    const catalog = await this.market.read(lines);
+  private async inspect(ownerId: string, lines: readonly CartLine[]) {
+    const catalog = await this.market.read(ownerId, lines);
     const checked = checkLines(lines, catalog);
     const links = new AssetLinks();
     return { checked, cart: toCart(checked, catalog, links), links: links.all };
@@ -202,6 +267,13 @@ function requireCustomer(actor: ParsedVerifiedActor): string {
     throw new ForbiddenException(CART_REASONS.CUSTOMER_ONLY);
   }
   return actor.customerIdentityId;
+}
+
+/** As a store lists them: a design may be older than what is already in the cart. */
+function inCartOrder(lines: readonly CartLine[]): CartLine[] {
+  return [...lines].sort(
+    (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+  );
 }
 
 function requireLine(lines: readonly CartLine[], id: string): CartLine {
@@ -232,7 +304,7 @@ function requireQuantity(quantity: number): number {
 }
 
 /** Empty lists are not sent over gRPC. */
-function toSelection(ring: CartRing | undefined): RingSelection {
+function toSelection(ring: CartRing | undefined): ChosenRing {
   const stones = ring?.stones ?? [];
   const isValid =
     isUUID(ring?.ringVariantId) &&

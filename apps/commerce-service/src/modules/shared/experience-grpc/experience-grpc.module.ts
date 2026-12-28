@@ -4,6 +4,7 @@ import { OutboundGrpcConnection, type OutboundGrpcTarget } from '@app/common';
 import { EXPERIENCE_PACKAGE } from '@app/contracts';
 import { AssetFiles } from './asset-files';
 import { EXPERIENCE_GRPC } from './experience-grpc.token';
+import { PlatformSettings } from './platform-settings';
 
 @Module({
   providers: [
@@ -20,7 +21,8 @@ import { EXPERIENCE_GRPC } from './experience-grpc.token';
         }),
     },
     AssetFiles,
+    PlatformSettings,
   ],
-  exports: [EXPERIENCE_GRPC, AssetFiles],
+  exports: [EXPERIENCE_GRPC, AssetFiles, PlatformSettings],
 })
 export class ExperienceGrpcModule {}

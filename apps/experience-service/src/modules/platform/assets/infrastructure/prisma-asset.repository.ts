@@ -40,6 +40,13 @@ export class PrismaAssetRepository implements AssetRepository {
     });
     return rows.map(toAsset);
   }
+
+  async markDeleted(assetIds: readonly string[]): Promise<void> {
+    await this.prisma.assets.updateMany({
+      where: { id: { in: [...assetIds] }, deleted_at: null },
+      data: { deleted_at: new Date() },
+    });
+  }
 }
 
 function toAsset(row: assets): Asset {

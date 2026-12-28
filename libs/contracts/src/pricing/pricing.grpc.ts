@@ -146,7 +146,8 @@ export interface PriceEstimateRequest {
 export interface PriceEstimateLine {
   kind: PriceLineKind;
   label: string;
-  priceVersionId: string;
+  /** Absent: an amount that is not in the price list. */
+  priceVersionId?: string;
   quantity: number;
   unit?: 'GRAM';
   unitPriceVnd: string;

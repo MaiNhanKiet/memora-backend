@@ -1,5 +1,6 @@
 import type { Cart, CartItem } from '@app/contracts';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import { toWireEngraving } from '../../shared/application/wire-parts';
 import type { CheckedLine } from '../domain/check-lines';
 import type { CartCatalog } from './cart-market.port';
 
@@ -25,7 +26,7 @@ export function toCart(
 
 function toItem(
   { line, price, issues }: CheckedLine,
-  { variants, gemstones, covers }: CartCatalog,
+  { variants, gemstones, sources, covers }: CartCatalog,
   links: AssetLinks,
 ): CartItem {
   // A blank of a cart is never deleted: `ring_designs` refers to it. A guest cart may outlive one.
@@ -52,5 +53,11 @@ function toItem(
     issues: [...issues],
     createdAt: line.createdAt.toISOString(),
     updatedAt: line.updatedAt.toISOString(),
+    designType: 'PRESET',
+    designName: line.name,
+    engravings: line.engravings?.map((engraving) =>
+      toWireEngraving(engraving, sources),
+    ),
+    memoryEnabled: line.memoryEnabled ?? false,
   };
 }

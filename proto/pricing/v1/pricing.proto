@@ -138,7 +138,8 @@ message PriceEstimateLine {
   // MATERIAL, LABOR, GEMSTONE, ENGRAVING.
   string kind = 1;
   string label = 2;
-  string price_version_id = 3;
+  // Absent: an amount that is not in the price list, such as the minimum labor of an AI blank.
+  optional string price_version_id = 3;
   // Grams for MATERIAL (at most 3 decimals), else a whole number.
   double quantity = 4;
   // GRAM for MATERIAL, else absent.

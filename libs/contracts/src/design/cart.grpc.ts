@@ -6,6 +6,7 @@ import type { Observable } from 'rxjs';
 import type { CatalogAssetLink, CatalogIssue } from '../catalog/catalog.grpc';
 import type { VerifiedActor } from '../common/actor';
 import type { PriceEstimateLine } from '../pricing/pricing.grpc';
+import type { DesignEngraving, DesignType } from './design.grpc';
 
 export const DESIGN_PACKAGE = 'memora.design.v1';
 export const CART_SERVICE_NAME = 'CartService';
@@ -34,6 +35,10 @@ export const CART_REASONS = {
   ITEM_CHANGED: 'CART_ITEM_CHANGED',
   /** 412 with details: the ring cannot be ordered as chosen. */
   ITEM_NOT_AVAILABLE: 'CART_ITEM_NOT_AVAILABLE',
+  /** 412: the ring is engraved. Change its design instead. */
+  EDIT_DESIGN: 'CART_EDIT_DESIGN',
+  /** 412: a Custom ring enters the cart with its accepted quote. */
+  QUOTE_REQUIRED: 'CART_QUOTE_REQUIRED',
 } as const;
 
 /** Codes in `issues` besides those of `configurations/validate` and `pricing/estimates`. */
@@ -61,6 +66,7 @@ export interface CartItemStone extends CartStone {
 
 export interface CartItem {
   itemId: string;
+  /** '' for a Custom ring that did not start from a blank of the catalog. */
   ringVariantId: string;
   sku: string;
   templateId: string;
@@ -78,6 +84,10 @@ export interface CartItem {
   issues?: CatalogIssue[];
   createdAt: string;
   updatedAt: string;
+  designType: DesignType;
+  designName?: string;
+  engravings?: DesignEngraving[];
+  memoryEnabled: boolean;
 }
 
 export interface Cart {
@@ -91,10 +101,13 @@ export interface CartRequest {
   actor: VerifiedActor;
 }
 
+/** Exactly one of `ring` and `designId`. */
 export interface CartItemAddRequest {
   actor: VerifiedActor;
-  ring: CartRing;
-  quantity: number;
+  ring?: CartRing;
+  /** Absent: 1 for a ring, the quantity of the design for a design. */
+  quantity?: number;
+  designId?: string;
 }
 
 export interface CartItemUpdateRequest {

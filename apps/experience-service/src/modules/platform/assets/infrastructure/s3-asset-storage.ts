@@ -1,4 +1,5 @@
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
@@ -126,6 +127,12 @@ export class S3AssetStorage implements AssetStorage {
     }
   }
 
+  async delete(key: string): Promise<void> {
+    await this.client.send(
+      new DeleteObjectCommand({ Bucket: this.config.bucket, Key: key }),
+    );
+  }
+
   private createClient(endpoint: string): S3Client {
     return new S3Client({
       endpoint,
@@ -158,6 +165,10 @@ export class UnconfiguredAssetStorage implements AssetStorage {
   }
 
   exists(): Promise<boolean> {
+    return this.unavailable();
+  }
+
+  delete(): Promise<void> {
     return this.unavailable();
   }
 

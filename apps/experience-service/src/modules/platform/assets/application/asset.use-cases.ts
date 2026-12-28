@@ -19,6 +19,8 @@ import {
   assetUploadProblem,
   type CreateAssetUploadRequest,
   type CreateAssetUploadResponse,
+  type DeleteAssetsRequest,
+  type DeleteAssetsResponse,
   type GetAssetUrlRequest,
   type GetAssetUrlResponse,
   type ReadGlbStructureRequest,
@@ -145,34 +147,33 @@ export class AssetUseCases {
    * `verifyStored` it still answers when the storage is off, only without links.
    */
   async resolve(request: ResolveAssetsRequest): Promise<ResolveAssetsResponse> {
-    const ids = [
-      ...new Set(
-        (request.ids ?? [])
-          .filter((id) => isUUID(id))
-          .map((id) => id.toLowerCase()),
-      ),
-    ];
-    if (ids.length > RESOLVE_ASSETS_MAX) {
-      throw new BadRequestException(
-        `ids must have at most ${RESOLVE_ASSETS_MAX} items`,
-      );
-    }
+    const ids = readIds(request.ids);
     const verify = request.verifyStored === true;
     if (verify && !this.storage.available) throw storageUnavailable();
     const found = ids.length === 0 ? [] : await this.assets.findMany(ids);
     const signedAt = new Date();
     signedAt.setUTCMinutes(0, 0, 0);
 
-    const items: ResolvedAsset[] = [];
-    for (let start = 0; start < found.length; start += STORAGE_CONCURRENCY) {
-      const batch = found.slice(start, start + STORAGE_CONCURRENCY);
-      items.push(
-        ...(await Promise.all(
-          batch.map((asset) => this.toResolved(asset, verify, signedAt)),
-        )),
-      );
-    }
+    const items = await inBatches(found, (asset) =>
+      this.toResolved(asset, verify, signedAt),
+    );
     return { items };
+  }
+
+  /**
+   * The objects first: when the storage fails the rows still say that there is something to delete,
+   * and the call can be repeated.
+   */
+  async delete(request: DeleteAssetsRequest): Promise<DeleteAssetsResponse> {
+    const ids = readIds(request.ids);
+    const found = ids.length === 0 ? [] : await this.assets.findMany(ids);
+    if (found.length === 0) return {};
+    if (!this.storage.available) throw storageUnavailable();
+    await inBatches(found, ({ storageKey }) =>
+      this.fromStorage(() => this.storage.delete(storageKey)),
+    );
+    await this.assets.markDeleted(found.map(({ id }) => id));
+    return {};
   }
 
   async readGlbStructure(
@@ -225,6 +226,7 @@ export class AssetUseCases {
         ),
       }),
       ...(link !== undefined && { url: link.url }),
+      uploadedByUserId: asset.uploadedByUserId,
     };
   }
 
@@ -238,6 +240,31 @@ export class AssetUseCases {
       throw storageUnavailable();
     }
   }
+}
+
+/** An id that is not a UUID belongs to no file. */
+function readIds(ids: readonly string[] = []): string[] {
+  const unique = new Set(
+    ids.filter((id) => isUUID(id)).map((id) => id.toLowerCase()),
+  );
+  if (unique.size > RESOLVE_ASSETS_MAX) {
+    throw new BadRequestException(
+      `ids must have at most ${RESOLVE_ASSETS_MAX} items`,
+    );
+  }
+  return [...unique];
+}
+
+async function inBatches<T, R>(
+  items: readonly T[],
+  work: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  for (let start = 0; start < items.length; start += STORAGE_CONCURRENCY) {
+    const batch = items.slice(start, start + STORAGE_CONCURRENCY);
+    results.push(...(await Promise.all(batch.map(work))));
+  }
+  return results;
 }
 
 /** An `RpcException`, because `GrpcExceptionFilter` drops the message of an HTTP 5xx. */

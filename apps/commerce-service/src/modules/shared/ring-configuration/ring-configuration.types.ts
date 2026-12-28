@@ -105,6 +105,8 @@ export interface ConfiguredVariant {
   stoneAnchors: Readonly<Record<string, readonly string[]>>;
   blockedPairs: readonly BlockedPair[];
   engravingZones: readonly EngravingZone[];
+  /** Zone code to `min_…` and `max_…` of the measures a Custom ring may change. */
+  limits: Readonly<Record<string, Readonly<Record<string, number>>>>;
   isActive: boolean;
   isTemplateActive: boolean;
   isMaterialActive: boolean;
