@@ -7,6 +7,7 @@ import type {
 } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { RING_IS_READY } from '../../../shared/ring-readiness/ring-readiness';
 import { MISSING_STOCK } from '../../../shared/stock-levels/hold-stock';
 import type {
   ListedOrder,
@@ -29,23 +30,10 @@ const WAITS_FOR_FINGERPRINT = Prisma.sql`(
     WHERE r.order_id = o.id
       AND e.engraving_type = 'FINGERPRINT' AND e.engraving_source_id IS NULL))`;
 
-/** A ring has all its parts and its last engraving, and nobody works on it yet. */
 const READY_TO_ASSIGN = Prisma.sql`(
   o.status = 'PROCESSING' AND EXISTS (
     SELECT 1 FROM ordering.ring_items r
-    WHERE r.order_id = o.id AND r.status = 'PREPARING'
-      AND NOT EXISTS (
-        SELECT 1 FROM ordering.ring_item_components c
-        WHERE c.ring_item_id = r.id AND ${MISSING_STOCK})
-      AND NOT EXISTS (
-        SELECT 1 FROM ordering.ring_item_components c
-        WHERE c.ring_item_id = r.id AND c.component_type = 'CUSTOM_BLANK'
-          AND NOT EXISTS (
-            SELECT 1 FROM inventory.custom_blank_orders b
-            WHERE b.ring_item_component_id = c.id AND b.status = 'QC_PASSED'))
-      AND NOT EXISTS (
-        SELECT 1 FROM personalization.ring_engravings e
-        WHERE e.ring_item_id = r.id AND e.status <> 'CONFIRMED')))`;
+    WHERE r.order_id = o.id AND ${RING_IS_READY}))`;
 
 interface ListedRow {
   id: string;

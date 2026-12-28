@@ -190,6 +190,32 @@ describe('AssetUseCases', () => {
     expect(storage.exists).not.toHaveBeenCalled();
   });
 
+  it('opens a fingerprint for one minute, only when a service asks for one', async () => {
+    const { assets, storage, useCases } = setup();
+    const print: Asset = { ...STORED, assetType: 'FINGERPRINT' };
+    const request = {
+      actor: { userId: OWNER },
+      assetId: ID,
+      fingerprint: true,
+    };
+    assets.find.mockResolvedValue(print);
+    await expect(useCases.getUrl(request)).resolves.toMatchObject({
+      url: 'https://s3/get',
+    });
+    expect(storage.presignRead).toHaveBeenCalledWith(
+      print.storageKey,
+      print,
+      60,
+    );
+    // Of somebody else, or another file than was asked for.
+    const notFound = new NotFoundException('ASSET_NOT_FOUND');
+    await expect(
+      useCases.getUrl({ ...request, actor: { userId: OTHER } }),
+    ).rejects.toThrow(notFound);
+    assets.find.mockResolvedValue(STORED);
+    await expect(useCases.getUrl(request)).rejects.toThrow(notFound);
+  });
+
   it('answers 409 when the file was never sent and 503 when storage fails', async () => {
     const { assets, storage, useCases } = setup();
     assets.find.mockResolvedValue(STORED);

@@ -2,9 +2,11 @@ import { applyDecorators } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOperation,
+  ApiPreconditionFailedResponse,
   ApiServiceUnavailableResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -17,12 +19,16 @@ import {
   OrderStageCountsDto,
 } from '../dto/admin-orders.response.dto';
 
-function ApiStaffRoute(summary: string, description = '') {
+function ApiStaffRoute(
+  summary: string,
+  description = '',
+  permission = 'order.read',
+) {
   return applyDecorators(
     ApiBearerAuth('bearer'),
     ApiOperation({
       summary,
-      description: `Requires \`order.read\`. ${description}`,
+      description: `Requires \`${permission}\`. ${description}`,
     }),
     ApiUnauthorizedResponse(),
     ApiForbiddenResponse(),
@@ -78,5 +84,28 @@ export function ApiListOrderEventsDocs() {
     ApiStaffRoute('What was done to an order, and by whom', 'Newest first.'),
     ApiSuccessResponse({ type: OrderEventDto, isArray: true }),
     orderNotFound(),
+  );
+}
+
+export function ApiDropOrderEngravingDocs() {
+  return applyDecorators(
+    ApiStaffRoute(
+      'Make a ring without one of its fingerprints',
+      'For a finger that gives no usable print. The ring costs the fee of this engraving less. What the customer has then paid too much waits as a REFUND in `payments`.',
+      'order.manage',
+    ),
+    ApiSuccessResponse({ type: AdminOrderDto }),
+    ApiBadRequestResponse({ description: 'The path or the body is not valid' }),
+    ApiNotFoundResponse({
+      description:
+        '`ORDER_NOT_FOUND`, `ORDER_RING_NOT_FOUND`. `RING_ENGRAVING_NOT_FOUND`: nothing is engraved in this zone, or it was dropped before.',
+    }),
+    ApiConflictResponse({
+      description:
+        '`ORDER_NOT_PROCESSING`: the deposit is not paid, or the order is ready or over. `RING_ENGRAVING_NOT_A_FINGERPRINT`. `RING_ENGRAVING_CONFIRMED`: the customer has confirmed it. `ORDER_REFUND_OPEN`: a refund is needed and another one is not finished yet.',
+    }),
+    ApiPreconditionFailedResponse({
+      description: '`ORDER_DROP_NOT_AGREED`: `customerAgreed` is false',
+    }),
   );
 }

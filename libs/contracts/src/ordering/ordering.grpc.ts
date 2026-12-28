@@ -68,7 +68,12 @@ export type RingItemStatus = (typeof RING_ITEM_STATUSES)[number];
 export const ORDER_WAITS = ['STOCK', 'FINGERPRINT'] as const;
 export type OrderWait = (typeof ORDER_WAITS)[number];
 
-export const CUSTOMER_ACTIONS = ['PAY_DEPOSIT', 'GIVE_FINGERPRINT'] as const;
+export const CUSTOMER_ACTIONS = [
+  'PAY_DEPOSIT',
+  'GIVE_FINGERPRINT',
+  /** A ring with all its prints waits for the choice or the confirmation of the customer. */
+  'CONFIRM_ENGRAVING',
+] as const;
 export type CustomerAction = (typeof CUSTOMER_ACTIONS)[number];
 
 export const ORDER_COMPONENT_TYPES = [
@@ -142,6 +147,8 @@ export const ORDER_REASONS = {
   REFUND_TOO_MUCH: 'ORDER_REFUND_TOO_MUCH',
   /** 409: the money did not come with this payment of the order. */
   REFUND_SOURCE_INVALID: 'ORDER_REFUND_SOURCE_INVALID',
+  /** 412: only when the customer agreed to a ring without this engraving. */
+  DROP_NOT_AGREED: 'ORDER_DROP_NOT_AGREED',
   /** 400: the signature of a webhook is wrong. */
   WEBHOOK_INVALID: 'PAYOS_WEBHOOK_INVALID',
 } as const;
@@ -391,6 +398,13 @@ export interface OrderStaffRequest {
   orderId: string;
 }
 
+export interface OrderEngravingDropRequest extends OrderRequest {
+  ringItemId: string;
+  zoneCode: string;
+  reason: string;
+  customerAgreed?: boolean;
+}
+
 export interface OrderRingRequest extends OrderRequest {
   ringItemId: string;
 }
@@ -499,4 +513,5 @@ export interface OrderStaffServiceClient {
   getOrderActionCounts: Call<Record<string, never>, OrderActionCounts>;
   getStaffOrder: Call<OrderStaffRequest, OrderDetail>;
   listOrderEvents: Call<OrderStaffRequest, OrderEventListResponse>;
+  dropOrderEngraving: Call<OrderEngravingDropRequest, OrderDetail>;
 }

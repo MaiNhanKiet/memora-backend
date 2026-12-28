@@ -25,6 +25,8 @@ export type Receipt =
       readonly paymentId: string;
       readonly order: NoticedOrder;
       readonly remainingVnd: bigint;
+      /** What the customer still has to do for the engravings. */
+      readonly engravingTask?: 'FINGERPRINT' | 'CONFIRM';
     }
   /** Known already. */
   | { readonly kind: 'REPEATED' }

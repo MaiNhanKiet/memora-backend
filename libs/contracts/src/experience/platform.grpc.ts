@@ -153,6 +153,8 @@ export interface CreateAssetUploadResponse {
 export interface GetAssetUrlRequest {
   actor: VerifiedActor;
   assetId: string;
+  /** Opens a FINGERPRINT, and nothing else, for one minute. Never set by the Gateway. */
+  fingerprint?: boolean;
 }
 
 export interface GetAssetUrlResponse {

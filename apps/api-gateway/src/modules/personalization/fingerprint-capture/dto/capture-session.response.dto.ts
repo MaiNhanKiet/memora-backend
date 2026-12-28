@@ -1,10 +1,16 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
-  CAPTURE_ATTEMPT_RESULTS,
-  CAPTURE_PENDING_COMMAND_STATUSES,
-  CAPTURE_SUGGESTIONS,
   CAPTURE_MAX_ATTEMPTS,
   CAPTURE_SESSION_STATUSES,
+  CAPTURE_SUGGESTIONS,
+  PRINT_ATTEMPT_RESULTS,
+  PRINT_COMMAND_STATUSES,
+  PRINT_FAILURE_REASONS,
+  type CaptureSessionStatus,
+  type CaptureSuggestion,
+  type PrintAttemptResult,
+  type PrintCommandStatus,
+  type PrintFailureReason,
 } from '@app/contracts';
 
 export class CaptureAttemptResponseDto {
@@ -12,13 +18,13 @@ export class CaptureAttemptResponseDto {
   attemptNo!: number;
 
   @ApiProperty({
-    enum: CAPTURE_ATTEMPT_RESULTS,
+    enum: PRINT_ATTEMPT_RESULTS,
     description:
-      'PENDING_REVIEW waits for the staff to reject it or complete the session with this attemptNo',
+      'PENDING_REVIEW: the staff reject it, or complete the session with it',
   })
-  result!: string;
+  result!: PrintAttemptResult;
 
-  @ApiProperty({ nullable: true, type: Number })
+  @ApiProperty({ nullable: true, type: Number, example: 187 })
   qualityScore!: number | null;
 
   @ApiProperty({ format: 'date-time' })
@@ -28,43 +34,40 @@ export class CaptureAttemptResponseDto {
     enum: CAPTURE_SUGGESTIONS,
     nullable: true,
     type: String,
-    description:
-      'Quality threshold suggestion only; the staff decides. Null when absent',
+    description: 'From the quality score alone; the staff decide',
   })
-  suggestion!: string | null;
+  suggestion!: CaptureSuggestion | null;
 
   @ApiProperty({
+    enum: PRINT_FAILURE_REASONS,
     nullable: true,
     type: String,
-    example: 'NOT_SELECTED',
     description:
-      'Why a REJECTED / ERROR attempt ended: CAPTURE_FAILED (no usable image), STAFF_REJECTED, ' +
-      'NOT_SELECTED (another attempt was picked or the session was closed), EXPIRED. Null otherwise',
+      'Of a REJECTED one. CAPTURE_FAILED: no usable image. NOT_SELECTED: another attempt was accepted, or the session was closed.',
   })
-  failureReason!: string | null;
+  failureReason!: PrintFailureReason | null;
 }
 
 export class CapturePendingCommandResponseDto {
-  @ApiProperty({ example: 2, description: 'The attempt the command asks for' })
+  @ApiProperty({ example: 2, description: 'The attempt the device makes' })
   attemptNo!: number;
 
   @ApiProperty({
-    enum: CAPTURE_PENDING_COMMAND_STATUSES,
-    description:
-      'PUBLISHED: the command was published and no sample for that attempt is stored yet. SAMPLE_RECEIVED: the sample for that attempt is stored. DELIVERED is reserved for a device acknowledgement and is not produced yet (the device sends none).',
+    enum: PRINT_COMMAND_STATUSES,
+    description: 'PUBLISHED: the device was asked and has sent nothing yet',
   })
-  status!: string;
+  status!: PrintCommandStatus;
 
   @ApiProperty({ format: 'date-time' })
   issuedAt!: string;
+}
 
-  @ApiProperty({
-    format: 'date-time',
-    nullable: true,
-    type: String,
-    description: 'Always null until a device acknowledgement exists',
-  })
-  deliveredAt!: string | null;
+export class CaptureEngravingResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({ example: 'INNER_PRINT' })
+  zoneCode!: string;
 }
 
 export class CaptureSessionResponseDto {
@@ -74,69 +77,55 @@ export class CaptureSessionResponseDto {
   @ApiProperty({ format: 'uuid' })
   orderId!: string;
 
-  @ApiProperty({ format: 'uuid' })
-  consentId!: string;
+  @ApiProperty({ type: [CaptureEngravingResponseDto] })
+  engravings!: CaptureEngravingResponseDto[];
 
   @ApiProperty({ example: 'store-hcm-01' })
   deviceCode!: string;
 
-  @ApiProperty({ enum: CAPTURE_SESSION_STATUSES })
-  status!: string;
-
-  @ApiProperty({ example: 0 })
-  attemptCount!: number;
+  @ApiProperty({
+    enum: CAPTURE_SESSION_STATUSES,
+    description:
+      'Open while CREATED or IN_PROGRESS. FAILED: every attempt was used.',
+  })
+  status!: CaptureSessionStatus;
 
   @ApiProperty({ example: CAPTURE_MAX_ATTEMPTS })
   maxAttempts!: number;
 
-  @ApiProperty({ format: 'date-time' })
-  expiresAt!: string;
-
-  @ApiProperty({ format: 'date-time' })
-  createdAt!: string;
-
-  @ApiProperty({
-    format: 'uuid',
-    nullable: true,
-    type: String,
-    description: 'Set once the session is COMPLETED',
-  })
-  acceptedSourceId!: string | null;
-
-  @ApiProperty({
-    nullable: true,
-    type: String,
-    enum: ['ACCEPTED', 'PROCESSING', 'READY', 'PROCESSING_FAILED', 'DELETED'],
-    description:
-      'Processing status of the accepted source. Null before the session is COMPLETED',
-  })
-  sourceStatus!: string | null;
-
-  @ApiProperty({
-    nullable: true,
-    type: String,
-    example: 'WORKER_UNAVAILABLE',
-    description:
-      'Set when sourceStatus is PROCESSING_FAILED. WORKER_UNAVAILABLE / WORKER_UNAUTHORIZED / QUEUE_UNAVAILABLE: retry (PERSO-040); other codes: capture again',
-  })
-  sourceFailureCode!: string | null;
+  @ApiProperty({ type: [CaptureAttemptResponseDto] })
+  attempts!: CaptureAttemptResponseDto[];
 
   @ApiProperty({
     type: CapturePendingCommandResponseDto,
     nullable: true,
     description:
-      'The command the device was last asked for, while the session is open (CREATED / IN_PROGRESS). Null when the session is closed or no command is recorded. While it is PUBLISHED, next-attempt answers 409 ATTEMPT_PENDING.',
+      'What the device was last asked for, while the session is open. While it is PUBLISHED, `next-attempt` answers 409 `ATTEMPT_PENDING`.',
   })
   pendingCommand!: CapturePendingCommandResponseDto | null;
 
-  @ApiProperty({ type: [CaptureAttemptResponseDto] })
-  attempts!: CaptureAttemptResponseDto[];
+  @ApiProperty({ example: 'v1' })
+  consentVersion!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+
+  @ApiProperty({
+    format: 'uuid',
+    nullable: true,
+    type: String,
+    description: 'The new engraving source of the customer. Set by COMPLETED.',
+  })
+  sourceId!: string | null;
 }
 
 export class NextCaptureAttemptResponseDto extends CaptureSessionResponseDto {
   @ApiProperty({
     description:
-      'false when the next-attempt command could not be published to the device (the session state is valid; call again or check the device). true when it was published',
+      'False: the device did not get the command. The session is valid; look at the device and call again.',
   })
   commandDelivered!: boolean;
 }

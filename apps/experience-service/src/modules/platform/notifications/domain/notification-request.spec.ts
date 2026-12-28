@@ -164,6 +164,25 @@ describe('notification catalog', () => {
     }
   });
 
+  it('tells the Manager that an order is paid, or that a ring can be made', () => {
+    const titleOf = (stage?: string) =>
+      parseNotificationRequest(
+        request({
+          notificationType: 'ORDER_DEPOSITED',
+          variables: {
+            orderCode: 'MEM-1',
+            actionPath: '/admin/orders/1',
+            ...(stage && { stage }),
+          },
+        }),
+      ).draft.title;
+    expect(titleOf()).toBe('Đơn MEM-1 đã được đặt cọc');
+    expect(titleOf('READY_TO_ASSIGN')).toBe(
+      'Đơn MEM-1 có nhẫn sẵn sàng giao thợ',
+    );
+    expect(() => titleOf('OTHER')).toThrow();
+  });
+
   it('says in the booking notice until when it is held, when that is known', () => {
     const text = (holdDeadline?: string) =>
       parseNotificationRequest(

@@ -2,7 +2,7 @@ import { HttpStatus } from '@nestjs/common';
 import { ERROR_CODES, type HttpErrorResponse } from '@app/common';
 import type { NextFunction, Request, Response } from 'express';
 
-/** PERSO-045: an attempt with a real 256x288 BMP is about 100 KB; the device limit is 256 KB. */
+/** An attempt with a real 256x288 BMP is about 100 KB; the device limit is 256 KB. */
 export const CAPTURE_ATTEMPT_MAX_BODY_BYTES = 300 * 1024;
 
 export const CAPTURE_ATTEMPT_TOO_LARGE = 'CAPTURE_ATTEMPT_TOO_LARGE';
@@ -13,7 +13,7 @@ const ATTEMPT_PATH =
 /**
  * Reads the raw body of `POST /api/v1/fingerprint/capture-devices/:deviceCode/attempts`
  * with its own 300 KB limit, so the global 100 KB JSON limit stays unchanged and the
- * Gateway forwards the exact bytes (Operations parses them like an MQTT payload).
+ * Gateway forwards the exact bytes (Commerce reads them like an MQTT payload).
  * Must be registered before Nest's body parsers (they skip a request already read).
  * The body is never logged.
  */

@@ -17,5 +17,13 @@ export const COMMERCE_GRPC_PROTOS = [
     package: 'memora.personalization.v1',
     file: 'personalization/v1/engraving.proto',
   },
+  {
+    package: 'memora.personalization.v1',
+    file: 'personalization/v1/print-capture.proto',
+  },
+  {
+    package: 'memora.personalization.v1',
+    file: 'personalization/v1/ring-engraving.proto',
+  },
   { package: 'memora.ordering.v1', file: 'ordering/v1/ordering.proto' },
 ] as const;

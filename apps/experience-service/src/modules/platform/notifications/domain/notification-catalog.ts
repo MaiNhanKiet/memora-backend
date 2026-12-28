@@ -522,11 +522,20 @@ export const NOTIFICATION_CATALOG: Readonly<
       'Mở thiết kế để báo giá cho khách.',
     ],
   },
+  // `stage` READY_TO_ASSIGN: later, when a ring of the order has its last confirmed engraving.
   ORDER_DEPOSITED: {
     required: ['orderCode', 'actionPath'],
+    choices: { stage: ['READY_TO_ASSIGN'] },
     email: false,
-    title: (v) => `Đơn ${v.orderCode} đã được đặt cọc`,
-    body: () => ['Mở đơn hàng để chuẩn bị sản xuất.'],
+    title: (v) =>
+      v.stage
+        ? `Đơn ${v.orderCode} có nhẫn sẵn sàng giao thợ`
+        : `Đơn ${v.orderCode} đã được đặt cọc`,
+    body: (v) => [
+      v.stage
+        ? 'Khách đã xác nhận khắc và nhẫn đã đủ vật tư. Mở đơn hàng để giao việc cho thợ.'
+        : 'Mở đơn hàng để chuẩn bị sản xuất.',
+    ],
   },
   PRODUCTION_ISSUE_REPORTED: {
     required: ['workOrderNo', 'actionPath'],

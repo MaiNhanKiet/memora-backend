@@ -50,7 +50,11 @@ export class OrderAmountsDto {
   @ApiProperty({ example: 0, description: 'Without what was given back' })
   paidVnd!: number;
 
-  @ApiProperty({ example: 1420000, description: '`totalVnd` - `paidVnd`' })
+  @ApiProperty({
+    example: 1420000,
+    description:
+      '`totalVnd` - `paidVnd`. Below 0 while the customer waits for a refund of what was paid too much.',
+  })
   remainingVnd!: number;
 }
 
@@ -217,7 +221,7 @@ export class OrderEngravingDto extends EngravingContentDto {
   @ApiProperty({
     enum: RING_ENGRAVING_STATUSES,
     description:
-      'WAITING_CONTENT: a fingerprint that is not drawn yet. WAITING_CONFIRM: the deposit confirms it.',
+      'WAITING_CONTENT: a fingerprint that is not drawn yet. WAITING_CONFIRM: the deposit confirms text and sound wave, the customer confirms a fingerprint after it.',
   })
   status!: RingEngravingStatus;
 
@@ -357,7 +361,8 @@ export class OrderFieldsDto {
   @ApiProperty({
     enum: CUSTOMER_ACTIONS,
     isArray: true,
-    description: 'What the customer has to do now',
+    description:
+      'What the customer has to do now. CONFIRM_ENGRAVING: open the engravings of the rings, `GET /orders/:orderId/items/:ringItemId/engravings`.',
   })
   customerActions!: CustomerAction[];
 

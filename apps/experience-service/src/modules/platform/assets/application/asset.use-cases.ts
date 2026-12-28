@@ -40,6 +40,7 @@ import { readGlbNodeNames } from './glb-structure';
 
 const UPLOAD_LINK_SECONDS = 15 * 60;
 const READ_LINK_SECONDS = 10 * 60;
+const FINGERPRINT_LINK_SECONDS = 60;
 /** Signed at the start of the hour, so a link always has at least one hour left. */
 const PUBLIC_LINK_SECONDS = 2 * 60 * 60;
 const STORAGE_CONCURRENCY = 20;
@@ -57,8 +58,8 @@ export class AssetUseCases {
   ) {}
 
   /**
-   * The Gateway has checked the permission of the file type, and refuses an artwork: only another
-   * service stores one.
+   * The Gateway has checked the permission of the file type, and refuses an artwork and a fingerprint:
+   * only another service stores one.
    */
   async createUpload(
     request: CreateAssetUploadRequest,
@@ -112,16 +113,17 @@ export class AssetUseCases {
 
   /**
    * A public file, or a file the caller uploaded. Everything else is "not found", so an id tells
-   * nothing. A fingerprint is never opened here (PER-03).
+   * nothing. A fingerprint is only opened when a service asks for one, never for its owner (PER-03).
    */
   async getUrl(request: GetAssetUrlRequest): Promise<GetAssetUrlResponse> {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
+    const isFingerprint = request.fingerprint === true;
     const asset = isUUID(request.assetId)
       ? await this.assets.find(request.assetId.toLowerCase())
       : undefined;
     if (
       asset === undefined ||
-      asset.assetType === 'FINGERPRINT' ||
+      (asset.assetType === 'FINGERPRINT') !== isFingerprint ||
       (asset.isPrivate && asset.uploadedByUserId !== actor.userId)
     ) {
       throw new NotFoundException(ASSET_REASONS.NOT_FOUND);
@@ -133,7 +135,11 @@ export class AssetUseCases {
       throw new ConflictException(ASSET_REASONS.NOT_UPLOADED);
     }
     const link = await this.fromStorage(() =>
-      this.storage.presignRead(asset.storageKey, asset, READ_LINK_SECONDS),
+      this.storage.presignRead(
+        asset.storageKey,
+        asset,
+        isFingerprint ? FINGERPRINT_LINK_SECONDS : READ_LINK_SECONDS,
+      ),
     );
     return {
       url: link.url,

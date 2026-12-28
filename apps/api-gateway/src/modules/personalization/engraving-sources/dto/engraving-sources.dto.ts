@@ -16,7 +16,7 @@ import {
   type SourceType,
 } from '@app/contracts';
 
-const IsSourceName = () =>
+export const IsSourceName = () =>
   applyDecorators(
     ApiProperty({
       example: 'Lời hứa',

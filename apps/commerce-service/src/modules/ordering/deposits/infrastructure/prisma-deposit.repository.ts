@@ -240,6 +240,15 @@ async function startOrder(
     now,
   );
   const ringsVnd = rings.reduce((sum, { price_vnd }) => sum + price_vnd, 0n);
+  // Only fingerprints: the others were confirmed above.
+  const waiting = await tx.ring_engravings.findMany({
+    where: {
+      ring_items: { order_id: order.id },
+      status: { not: 'CONFIRMED' },
+    },
+    select: { engraving_source_id: true },
+  });
+  const isPrintMissing = waiting.some((item) => !item.engraving_source_id);
   return {
     kind: 'APPLIED',
     paymentId: deposit.id,
@@ -249,6 +258,11 @@ async function startOrder(
       order.delivery_fee_vnd +
       order.extra_fee_vnd -
       deposit.amount_vnd,
+    engravingTask: isPrintMissing
+      ? 'FINGERPRINT'
+      : waiting.length > 0
+        ? 'CONFIRM'
+        : undefined,
   };
 }
 
