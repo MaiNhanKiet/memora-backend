@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
+import { SoundWaves } from '../../shared/engraving-sources/sound-waves';
 import { ExperienceGrpcModule } from '../../shared/experience-grpc/experience-grpc.module';
 import { CustomRingEstimates } from '../../shared/price-book/custom-ring-estimates';
+import { ProcessingWorker } from '../../shared/processing-worker/processing-worker';
 import { STUDIO_CATALOG } from '../shared/application/studio-catalog.port';
 import { PrismaStudioCatalogReader } from '../shared/infrastructure/prisma-studio-catalog.reader';
 import { CustomerQuotesUseCases } from './application/customer-quotes.use-cases';
@@ -9,6 +11,7 @@ import { QuoteNotices } from './application/quote-notices';
 import { QuotePricingUseCases } from './application/quote-pricing.use-cases';
 import { QuoteReviewUseCases } from './application/quote-review.use-cases';
 import { QuoteViews } from './application/quote-views';
+import { QuoteWaveUseCase } from './application/quote-wave.use-case';
 import { QUOTE_REPOSITORY } from './application/quote.repository';
 import { PrismaQuoteMarketReader } from './infrastructure/prisma-quote-market.reader';
 import { PrismaQuoteRepository } from './infrastructure/prisma-quote.repository';
@@ -22,8 +25,11 @@ import { QuoteGrpcController } from './presentation/quote.grpc.controller';
     CustomerQuotesUseCases,
     QuoteReviewUseCases,
     QuotePricingUseCases,
+    QuoteWaveUseCase,
     QuoteViews,
     QuoteNotices,
+    SoundWaves,
+    ProcessingWorker,
     CustomRingEstimates,
     { provide: QUOTE_REPOSITORY, useClass: PrismaQuoteRepository },
     { provide: QUOTE_MARKET, useClass: PrismaQuoteMarketReader },

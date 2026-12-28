@@ -10,9 +10,11 @@ import {
   ApiPreconditionFailedResponse,
   ApiServiceUnavailableResponse,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import { EngravingSourceDto } from '../dto/engraving-sources.dto';
+import { EngravingWaveDto } from '../dto/engraving-wave.dto';
 
 function ApiSourceRoute(summary: string, description: string) {
   return applyDecorators(
@@ -44,6 +46,11 @@ const storageDown = (result: string) =>
     description: `\`ASSET_STORAGE_UNAVAILABLE\`: the file storage does not answer. ${result}`,
   });
 
+const storageOrWorkerDown = (result: string) =>
+  ApiServiceUnavailableResponse({
+    description: `\`ASSET_STORAGE_UNAVAILABLE\`: the file storage does not answer. \`PROCESSING_WORKER_UNAVAILABLE\`: the audio worker does not. ${result}`,
+  });
+
 export function ApiListEngravingSourcesDocs() {
   return applyDecorators(
     ApiSourceRoute(
@@ -59,7 +66,7 @@ export function ApiCreateEngravingSourceDocs() {
   return applyDecorators(
     ApiSourceRoute(
       'Keep an uploaded recording as a source',
-      'Show the consent text first. The time of the consent is the one of the server. The same file again answers the same source.',
+      'Show the consent text first. The time of the consent is the one of the server. The recording is cleaned first, which can take up to a minute. The same file again answers the same source.',
     ),
     ApiSuccessResponse({ type: EngravingSourceDto, status: 201 }),
     invalidBody(),
@@ -70,7 +77,37 @@ export function ApiCreateEngravingSourceDocs() {
       description:
         '`CONSENT_VERSION_OUTDATED`: the policy changed, show the new one and ask again. `ENGRAVING_ASSET_NOT_USABLE`: not an AUDIO file of this customer, or its upload was not finished.',
     }),
-    storageDown('Nothing was saved.'),
+    ApiUnprocessableEntityResponse({
+      description:
+        '`ENGRAVING_AUDIO_UNREADABLE`: not a recording. `ENGRAVING_AUDIO_DURATION`: not 3 to 30 seconds long. `ENGRAVING_AUDIO_SILENT`: nothing to hear. The uploaded file is deleted; upload another one.',
+    }),
+    storageOrWorkerDown('Nothing was saved; the same call can be repeated.'),
+  );
+}
+
+export function ApiDrawEngravingWaveDocs() {
+  return applyDecorators(
+    ApiSourceRoute(
+      'Three seconds of a recording as they will be engraved',
+      'The same recording, style and start always give the same drawing.',
+    ),
+    ApiSuccessResponse({ type: EngravingWaveDto }),
+    ApiBadRequestResponse({
+      description: 'The style or the start is not valid',
+    }),
+    ApiNotFoundResponse({
+      description:
+        '`ENGRAVING_SOURCE_NOT_FOUND`: also for a source of somebody else, a deleted one and a fingerprint',
+    }),
+    ApiPreconditionFailedResponse({
+      description:
+        '`ENGRAVING_SOURCE_NOT_READY`: the recording was never cleaned; upload it again',
+    }),
+    ApiUnprocessableEntityResponse({
+      description:
+        '`ENGRAVING_SEGMENT_OUT_OF_RANGE`: the part ends after the recording. `ENGRAVING_AUDIO_SILENT`: nothing to hear in these three seconds.',
+    }),
+    storageOrWorkerDown('Call it again.'),
   );
 }
 

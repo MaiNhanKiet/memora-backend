@@ -1,9 +1,9 @@
 # Design V3: Studio, quotes and AI blanks on `memora_v3`
 
-- Branches, each from local `dev`: `refactor/design-v3-studio` (part A), `refactor/design-v3-quotes` (part B), `feat/design-v3-ai-blanks` (part C)
+- Branches, each from local `dev`: `refactor/design-v3-studio` (part A), `refactor/design-v3-quotes` (part B), `feat/design-v3-ai-blanks` (part C), `feat/design-v3-engraving-lock` (part D)
 - Domains: `design`, `personalization` (Commerce service, contracts, Gateway; small additions in Experience)
 - Sources: `MEMORA_V3_DESIGN_FINAL.md`, `MEMORA_V3_PERSONALIZATION_FINAL.md`, `MEMORA_V3_PRICING_FINAL.md` section 7.1, MF01 sections 02 to 12, `docs/V3_API_AUDIT.md` sections 4.9 to 4.11
-- Status: APPROVED 2026-12-28 (overview table, parts A, B and C)
+- Status: APPROVED 2026-12-28 (overview table, parts A, B and C; part D the same day)
 
 V3 is a new database. Nothing is migrated from `memora`, and nothing in this plan may run against it. No table or column changes.
 
@@ -128,7 +128,7 @@ Section 7.1 of the Pricing document, in `modules/shared` so part B stores the sa
 
 - E2 `{ assetId, name, consentVersion }`. The file: AUDIO, uploaded by this customer, really stored, not used by another source. `consentVersion` must be the current one, else 412 `CONSENT_VERSION_OUTDATED`. `consented_at` is the time of the server. The same file again: the same source.
 - E4 deletes the objects in the storage, empties both columns, sets `deleted_at`, and writes `ENGRAVING_SOURCE_DELETED` to the audit log in the same transaction. Repeated: 204. When the storage fails nothing changes and the answer is 503. Designs keep the id and get an issue.
-- `processed_asset_id` stays NULL here. The Python worker cuts and draws one style of one segment, which is the artwork of a ring (after the deposit); the page draws the preview from the audio itself.
+- Until part D (section 7) `processed_asset_id` stayed NULL. The Python worker cuts and draws one style of one segment, which is the artwork of a ring (after the deposit); the page draws the preview from the audio itself.
 - The recording is played with `GET /assets/:assetId/url`, only for its owner. Staff never get it (PER-09).
 
 Experience: `DeleteAssets(ids)` on `PlatformAssetService` (object and `deleted_at`, idempotent), `uploaded_by_user_id` in `ResolvedAsset`.
@@ -168,7 +168,41 @@ The flow of the local project `test/test-glb`, moved to the server.
 - Without a Meshy key or the LightRAG address A2, A3 and A4 answer 503 `AI_BLANK_UNAVAILABLE`; A1, A5 and everything else work. `AI_BLANK_TRY_AGAIN`: configured, but no answer now.
 - Never logged: the key, prompts, messages, links.
 
-## 7. Checks
+## 7. Engraving content before the quote (part D, approved 2026-12-28)
+
+Branch `feat/design-v3-engraving-lock`. Decision of the team: text and sound wave are complete before a quote request (Custom) or an order (Preset) and are locked by the deposit. A fingerprint is taken in the store after the deposit, or chosen from the account while designing. This replaces "keep or replace after the deposit" of MF01, MF02 and the V3 documents. No table or column changes.
+
+Parts of the decision that belong to later steps: the last look and the lock at the deposit, and refusing to delete a source an order uses (step 5); taking the fingerprint, drawing it, reminders (step 6).
+
+### 7.1. Python worker
+
+Two new calls, section 2.9 of `docs/api/personalization/processing-worker.md`. They get bytes and answer bytes: no storage, no order, no keys. The old calls stay as they are.
+
+- `POST /v1/soundwave/clean { audioBase64 }` answers the canonical recording: WAV, 44-byte header, mono, 16 bit, 16,000 Hz, so `durationMs = (size - 44) / 32`. Refuses with 422 `AUDIO_UNREADABLE`, `AUDIO_DURATION_INVALID` (not 3 to 30 seconds), `AUDIO_SILENT`.
+- `POST /v1/soundwave/draw { audioBase64, segmentStartMs, style }` answers `{ svg, levels, processorVersion }` for a canonical recording. Same input, same drawing. 422 `SEGMENT_OUT_OF_RANGE`, `AUDIO_SILENT` (nothing to hear in these three seconds).
+
+### 7.2. APIs
+
+| # | API | Permission | Change |
+|---|---|---|---|
+| E2 | `POST /engraving-sources` | `source.manage` | Cleans the recording before the row is written |
+| E1, E2, E3 | answers of a sound wave | `source.manage` | `durationMs`; absent when it was never cleaned |
+| E7 | `GET /engraving-sources/:sourceId/wave?style=&segmentStartMs=` | `source.manage` | New. `{ svg, style, segmentStartMs }`, the drawing that will be engraved |
+| E8 | `GET /personalization/fingerprint/frames` | public | Served by V3, like E6 |
+| M7 | `GET /admin/quote-requests/:requestId/waves/:zoneCode` | `quote.assess` or `quote.approve` | New. The same drawing, of the snapshot. Staff never get the recording (PER-09) |
+| D1 to D6, Q1 | designs and quotes | as today | A FINGERPRINT engraving gets `style` and an optional `engravingSourceId` |
+
+### 7.3. Rules
+
+- E2: checks as today, then download, clean, store the canonical file as a private AUDIO asset of the customer, then the row with `raw_asset_id` and `processed_asset_id`. A source of a recording that cannot be used never exists. 422 `ENGRAVING_AUDIO_UNREADABLE`, `ENGRAVING_AUDIO_DURATION`, `ENGRAVING_AUDIO_SILENT`: the uploaded file is deleted, the customer uploads another one. Worker or storage without an answer: 503, nothing is deleted, the same call can be repeated. Two calls with one file: one source, and the second canonical file is discarded.
+- E4 deletes both files, as today.
+- `issues` of a design, so Q1 and the cart refuse it: `ENGRAVING_SOURCE_NOT_READY` (no `processed_asset_id`), `ENGRAVING_SEGMENT_OUT_OF_RANGE` (`segmentStartMs + 3000` is past the end; duration from `size_bytes`). Read from the database, no call to the worker.
+- Q1 also has every sound wave drawn before it writes anything: 422 `ENGRAVING_AUDIO_SILENT` when the chosen seconds are silent, 503 when the worker or the storage does not answer. Step 5 does the same before the deposit of a Preset ring.
+- FINGERPRINT: `style` is `NATURAL` (default, also for designs saved before), `CIRCLE`, `HEART` or `SQUARE`. `engravingSourceId`, when given, is an own FINGERPRINT source that is not deleted: `ENGRAVING_SOURCE_UNKNOWN` and `ENGRAVING_SOURCE_DELETED` as for a sound wave. Without one there is no issue: it is taken in the store.
+- The engraving of a snapshot is what the Jeweler judged: type, zone, text, font, height, recording, segment, style, placement.
+- The recording, its base64 and the drawing are never logged.
+
+## 8. Checks
 
 ### Part A (2026-12-28)
 
@@ -186,7 +220,7 @@ Known limits:
 - The estimate uses the weight of the original blank when no variant exists in the chosen material, so
   it is too low for a denser metal. The page shows it as an estimate; the quote decides.
 - Measures can be changed only on a blank with both a minimum and a maximum in `geometry_spec.limits`.
-- `GET /personalization/fingerprint/frames` still calls an RPC that V3 does not host.
+- `GET /personalization/fingerprint/frames` called an RPC that V3 did not host (fixed in part D).
 
 
 ### Part B (2026-12-28)
@@ -224,3 +258,22 @@ Known limits:
 - A process that stops between writing the row of a file and storing its id leaves that row, and at most one file, in the storage.
 - The talk of a deleted design stays in Redis until its 7 days are over.
 - The rate limits of A2 (20 per minute) and A3 (10 per minute) are per client IP, as everywhere in the Gateway.
+
+### Part D (2026-12-28)
+
+| Check | Result |
+|---|---|
+| Typecheck of the root project, the Gateway and Commerce, lint of the changed files, proto check, boundaries, guardrails | PASS |
+| Unit tests, whole suite in 4 shards | 2,017 passed, 5 skipped, 1 failed: `pickup-holiday.spec.ts`, which failed before this work |
+| Worker 1.2.0: its whole suite and ruff | 169 passed, 19 skipped (no potrace on this machine) |
+| Build of the Gateway and Commerce | PASS |
+| Live calls through HTTP with the real Python worker and a stand-in for the storage: webm, ogg, mp3, m4a and wav; too short, too long, silent and unreadable files; one file saved twice at once; the drawing for the customer, the Jeweler and the Manager; every new issue; deleted files | PASS, 45 of 45 |
+| A quote request with three silent seconds is refused | PASS |
+| Worker stopped while a recording is saved (503, repeat the call) | Unit test only |
+| Garage storage | NOT RUN |
+
+Known limits:
+
+- Recordings saved before part D were never cleaned. The customer has to upload them again.
+- `GET /cart` does not tell that the chosen seconds are silent; the quote request does, and step 5 has to for a Preset ring.
+- The worker change lives in `memora-python-services`, branch `feat/worker-v3-soundwave`. V3 needs worker 1.2.0.

@@ -58,14 +58,15 @@ message DesignEngraving {
   optional string text = 3;
   optional string font = 4;
   optional double height_mm = 5;
-  // SOUNDWAVE only, up to `segment_start_ms`.
+  // SOUNDWAVE and FINGERPRINT. A fingerprint without a source is taken in the store.
   optional string engraving_source_id = 6;
+  // SOUNDWAVE: CLASSIC, HAIRLINE, OSCILLOSCOPE. FINGERPRINT: NATURAL, CIRCLE, HEART, SQUARE.
   optional string style = 7;
-  // The segment is always SOUNDWAVE_SEGMENT_MS long.
+  // SOUNDWAVE only. The segment is always SOUNDWAVE_SEGMENT_MS long.
   optional int32 segment_start_ms = 8;
   // Custom only.
   optional EngravingPlacement placement = 9;
-  // Only in answers. Absent: the recording was deleted.
+  // Only in answers. Absent: the source was deleted.
   optional string source_name = 10;
 }
 

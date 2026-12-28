@@ -93,4 +93,11 @@ export class EngravingSourceDto {
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
+
+  @ApiPropertyOptional({
+    example: 12387,
+    description:
+      'Of a sound wave. Absent: it was never cleaned, so it cannot be engraved; upload it again.',
+  })
+  durationMs?: number;
 }

@@ -9,6 +9,7 @@ import type {
   GrpcPaginationRequest,
   PaginatedGrpcResult,
 } from '../common/pagination';
+import type { EngravingWave } from '../personalization/engraving.grpc';
 import type { PriceEstimateLine } from '../pricing/pricing.grpc';
 import type {
   CustomRingEstimate,
@@ -63,6 +64,8 @@ export const QUOTE_REASONS = {
   REQUEST_NOT_FOUND: 'QUOTE_REQUEST_NOT_FOUND',
   /** 404: also for a quote of somebody else. */
   NOT_FOUND: 'QUOTE_NOT_FOUND',
+  /** 404: the version has no sound wave in this zone. */
+  WAVE_NOT_FOUND: 'QUOTE_WAVE_NOT_FOUND',
   /** 400 with details. */
   DATA_INVALID: 'QUOTE_DATA_INVALID',
   /** 412: a Preset has a price already. */
@@ -224,6 +227,12 @@ export interface QuoteRequestActionRequest {
   requestId: string;
 }
 
+export interface QuoteWaveRequest {
+  actor: VerifiedActor;
+  requestId: string;
+  zoneCode: string;
+}
+
 export interface QuoteAnswerRequest {
   actor: VerifiedActor;
   quoteId: string;
@@ -295,6 +304,10 @@ export interface QuoteServiceClient {
     request: QuoteAssessRequest,
     metadata?: Metadata,
   ): Observable<QuoteReview>;
+  drawQuoteWave(
+    request: QuoteWaveRequest,
+    metadata?: Metadata,
+  ): Observable<EngravingWave>;
   listQuotePricings(
     request: QuoteStaffListRequest,
     metadata?: Metadata,

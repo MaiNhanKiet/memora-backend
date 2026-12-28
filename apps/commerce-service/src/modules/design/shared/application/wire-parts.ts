@@ -10,7 +10,9 @@ import type {
   DesignStone,
   Engraving,
   EngravingPlacement,
+  FingerprintEngraving,
   Placement,
+  SoundwaveEngraving,
 } from '../domain/design-config';
 
 /** A stone of an answer, with the name of its gemstone. */
@@ -29,7 +31,7 @@ export function toWireStone(
   };
 }
 
-/** An engraving of an answer, with the name of its recording while it exists. */
+/** An engraving of an answer, with the name of its source while it exists. */
 export function toWireEngraving(
   engraving: Engraving,
   sources: ReadonlyMap<string, OwnEngravingSource>,
@@ -48,23 +50,36 @@ export function toWireEngraving(
         font: engraving.font,
         heightMm: engraving.heightMm,
       };
-    case 'SOUNDWAVE': {
-      const { engravingSourceId, style, segmentStartMs } = engraving;
-      const source =
-        engravingSourceId === undefined
-          ? undefined
-          : sources.get(engravingSourceId);
+    case 'SOUNDWAVE':
       return {
         ...base,
-        engravingSourceId,
-        style,
-        segmentStartMs,
-        sourceName: source?.isDeleted ? undefined : source?.name,
+        ...toWireSource(engraving, sources),
+        segmentStartMs: engraving.segmentStartMs,
       };
-    }
     case 'FINGERPRINT':
-      return base;
+      return { ...base, ...toWireSource(engraving, sources) };
   }
+}
+
+function toWireSource(
+  {
+    engravingSourceId,
+    style,
+  }: Pick<
+    SoundwaveEngraving | FingerprintEngraving,
+    'engravingSourceId' | 'style'
+  >,
+  sources: ReadonlyMap<string, OwnEngravingSource>,
+): Pick<WireEngraving, 'engravingSourceId' | 'style' | 'sourceName'> {
+  const source =
+    engravingSourceId === undefined
+      ? undefined
+      : sources.get(engravingSourceId);
+  return {
+    engravingSourceId,
+    style,
+    sourceName: source?.isDeleted ? undefined : source?.name,
+  };
 }
 
 function toWirePlacement({ position, rotation }: Placement): WirePlacement {

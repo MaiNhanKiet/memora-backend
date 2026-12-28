@@ -14,6 +14,7 @@ import {
   SOUNDWAVE_SEGMENT_MS,
   type SoundwaveWavecodeStyle,
 } from '../personalization/soundwave-upload.grpc';
+import type { FingerprintShape } from '../personalization/source.grpc';
 import type {
   PricedEngravingType,
   PriceEstimateLine,
@@ -107,7 +108,8 @@ export interface DesignEngraving {
   font?: string;
   heightMm?: number;
   engravingSourceId?: string;
-  style?: SoundwaveWavecodeStyle;
+  /** A sound wave has a SoundwaveWavecodeStyle, a fingerprint a FingerprintShape. */
+  style?: SoundwaveWavecodeStyle | FingerprintShape;
   segmentStartMs?: number;
   placement?: EngravingPlacement;
   /** Only in answers. */

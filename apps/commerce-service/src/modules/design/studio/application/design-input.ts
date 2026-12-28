@@ -9,6 +9,8 @@ import {
   DESIGN_REASONS,
   DESIGN_TYPES,
   ENGRAVING_FONT_PATTERN,
+  FINGERPRINT_DEFAULT_SHAPE,
+  FINGERPRINT_SHAPES,
   SOUNDWAVE_DEFAULT_WAVECODE_STYLE,
   SOUNDWAVE_WAVECODE_STYLES,
   type DesignEngraving as WireEngraving,
@@ -120,7 +122,11 @@ const ENGRAVING_CHECKS: Readonly<Record<EngravingType, JsonCheck>> = {
       decimals: 0,
     }),
   }),
-  FINGERPRINT: object(ENGRAVING, { placement: engravingPlacement }),
+  FINGERPRINT: object(ENGRAVING, {
+    placement: engravingPlacement,
+    engravingSourceId: id,
+    style: oneOf(FINGERPRINT_SHAPES),
+  }),
 };
 /** Each type has its own fields. */
 const engraving: JsonCheck = (value, field, issues) => {
@@ -278,11 +284,20 @@ function toEngraving(wire: WireEngraving): Engraving {
         ...position,
         engravingType: 'SOUNDWAVE',
         engravingSourceId: wire.engravingSourceId?.toLowerCase(),
-        style: wire.style ?? SOUNDWAVE_DEFAULT_WAVECODE_STYLE,
+        style:
+          SOUNDWAVE_WAVECODE_STYLES.find((item) => item === wire.style) ??
+          SOUNDWAVE_DEFAULT_WAVECODE_STYLE,
         segmentStartMs: wire.segmentStartMs ?? 0,
       };
     case 'FINGERPRINT':
-      return { ...position, engravingType: 'FINGERPRINT' };
+      return {
+        ...position,
+        engravingType: 'FINGERPRINT',
+        engravingSourceId: wire.engravingSourceId?.toLowerCase(),
+        style:
+          FINGERPRINT_SHAPES.find((item) => item === wire.style) ??
+          FINGERPRINT_DEFAULT_SHAPE,
+      };
   }
 }
 

@@ -28,17 +28,21 @@ import {
   DESIGN_STATUSES,
   DESIGN_TYPES,
   ENGRAVING_FONT_PATTERN,
+  FINGERPRINT_SHAPES,
   PRICED_ENGRAVING_TYPES,
   SOUNDWAVE_SEGMENT_MS,
   SOUNDWAVE_WAVECODE_STYLES,
   type DesignStatus,
   type DesignType,
+  type FingerprintShape,
   type PricedEngravingType,
   type SoundwaveWavecodeStyle,
 } from '@app/contracts';
 import { PaginationQueryDto } from '../../../../common/dto/pagination-query.dto';
 
 // Types and sizes only. What goes together, and what the blank allows, is checked by Commerce.
+
+const ENGRAVING_STYLES = [...SOUNDWAVE_WAVECODE_STYLES, ...FINGERPRINT_SHAPES];
 
 const IsVector = (description: string, example: number[], reach: number) =>
   applyDecorators(
@@ -112,7 +116,7 @@ export class DesignEngravingBodyDto {
   @ApiProperty({
     enum: PRICED_ENGRAVING_TYPES,
     description:
-      'TEXT: `text`, `font`, `heightMm`. SOUNDWAVE: `engravingSourceId`, `style`, `segmentStartMs`. FINGERPRINT: nothing, it is a sample until the store takes the real one.',
+      'TEXT: `text`, `font`, `heightMm`. SOUNDWAVE: `engravingSourceId`, `style`, `segmentStartMs`. FINGERPRINT: `engravingSourceId`, `style`.',
   })
   @IsIn(PRICED_ENGRAVING_TYPES)
   engravingType!: PricedEngravingType;
@@ -143,19 +147,21 @@ export class DesignEngravingBodyDto {
 
   @ApiPropertyOptional({
     format: 'uuid',
-    description: 'From `GET /engraving-sources`. A draft may leave it out.',
+    description:
+      'From `GET /engraving-sources`, of the same type. A draft may leave out the one of a SOUNDWAVE. A FINGERPRINT without one is taken in the store after the deposit.',
   })
   @IsOptional()
   @IsUUID()
   engravingSourceId?: string;
 
   @ApiPropertyOptional({
-    enum: SOUNDWAVE_WAVECODE_STYLES,
-    default: 'CLASSIC',
+    enum: ENGRAVING_STYLES,
+    description:
+      'SOUNDWAVE: CLASSIC (default), HAIRLINE, OSCILLOSCOPE. FINGERPRINT: NATURAL (default), CIRCLE, HEART, SQUARE.',
   })
   @IsOptional()
-  @IsIn(SOUNDWAVE_WAVECODE_STYLES)
-  style?: SoundwaveWavecodeStyle;
+  @IsIn(ENGRAVING_STYLES)
+  style?: SoundwaveWavecodeStyle | FingerprintShape;
 
   @ApiPropertyOptional({
     example: 1200,

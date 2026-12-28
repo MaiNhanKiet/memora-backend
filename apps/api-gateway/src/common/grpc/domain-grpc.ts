@@ -87,9 +87,15 @@ export abstract class DomainGrpcClient {
        * `PUBLIC_SERVER_ERROR_MESSAGES`. The shared mapper drops the message of every other 5xx.
        */
       readonly outageReasons?: readonly string[];
+      /**
+       * Codes sent as INVALID_ARGUMENT that are answered as 422: the request is right, what it points
+       * to cannot be used. gRPC has no status of its own for it.
+       */
+      readonly unprocessableReasons?: readonly string[];
     },
   ) {
     this.outageReasons = options?.outageReasons ?? [];
+    this.unprocessableReasons = options?.unprocessableReasons ?? [];
     this.internalSecret =
       options?.optional === true
         ? configService.get<string>(secretConfigKey)
@@ -98,21 +104,34 @@ export abstract class DomainGrpcClient {
 
   private readonly internalSecret: string | undefined;
   private readonly outageReasons: readonly string[];
+  private readonly unprocessableReasons: readonly string[];
 
   /** Override to adapt gRPC failures of one domain; default is the shared mapper. */
   protected mapError(error: unknown): HttpException {
-    const reason = isRecord(error)
-      ? this.outageReasons.find((code) => code === error.details)
-      : undefined;
-    if (reason === undefined) return mapGrpcErrorToHttpException(error);
-    return new HttpException(
-      {
-        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
-        code: ERROR_CODES.SERVICE_UNAVAILABLE,
-        message: reason,
-      },
-      HttpStatus.SERVICE_UNAVAILABLE,
-    );
+    const details = isRecord(error) ? error.details : undefined;
+    const isOneOf = (codes: readonly string[]) =>
+      codes.some((code) => code === details);
+    if (isOneOf(this.outageReasons)) {
+      return new HttpException(
+        {
+          statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+          code: ERROR_CODES.SERVICE_UNAVAILABLE,
+          message: details,
+        },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    if (isOneOf(this.unprocessableReasons)) {
+      return new HttpException(
+        {
+          statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+          code: ERROR_CODES.BAD_REQUEST,
+          message: details,
+        },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+    return mapGrpcErrorToHttpException(error);
   }
 
   protected async unary<T>(

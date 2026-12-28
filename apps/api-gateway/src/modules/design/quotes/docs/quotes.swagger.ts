@@ -9,8 +9,10 @@ import {
   ApiPreconditionFailedResponse,
   ApiServiceUnavailableResponse,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import { EngravingWaveDto } from '../../../personalization/engraving-sources/dto/engraving-wave.dto';
 import {
   AdminQuoteRequestDto,
   QuotePreviewDto,
@@ -79,6 +81,10 @@ export function ApiRequestQuoteDocs() {
     ApiPreconditionFailedResponse({
       description:
         '`QUOTE_DESIGN_INCOMPLETE`: `details` holds all the `issues` of the design. `QUOTE_CUSTOM_ONLY`: a Preset has a price already.',
+    }),
+    ApiUnprocessableEntityResponse({
+      description:
+        '`ENGRAVING_AUDIO_SILENT`: nothing to hear in the three seconds of a sound wave',
     }),
     settingsUnavailable(),
   );
@@ -173,6 +179,33 @@ export function ApiGetQuoteRequestDocs() {
     ),
     ApiSuccessResponse({ type: AdminQuoteRequestDto }),
     requestNotFound(),
+  );
+}
+
+export function ApiDrawQuoteWaveDocs() {
+  return applyDecorators(
+    ApiQuoteRoute(
+      '`quote.assess` or `quote.approve`',
+      'A sound wave of a request as it will be engraved',
+      'Of the design as it was sent. The recording itself is never given to staff.',
+    ),
+    ApiSuccessResponse({ type: EngravingWaveDto }),
+    ApiNotFoundResponse({
+      description:
+        '`QUOTE_REQUEST_NOT_FOUND`. `QUOTE_WAVE_NOT_FOUND`: no sound wave in this zone. `ENGRAVING_SOURCE_NOT_FOUND`: the customer has deleted the recording.',
+    }),
+    ApiPreconditionFailedResponse({
+      description:
+        '`ENGRAVING_SOURCE_NOT_READY`: the recording was never cleaned',
+    }),
+    ApiUnprocessableEntityResponse({
+      description:
+        '`ENGRAVING_SEGMENT_OUT_OF_RANGE`: the part ends after the recording. `ENGRAVING_AUDIO_SILENT`: nothing to hear in these three seconds.',
+    }),
+    ApiServiceUnavailableResponse({
+      description:
+        '`ASSET_STORAGE_UNAVAILABLE` or `PROCESSING_WORKER_UNAVAILABLE`: call it again',
+    }),
   );
 }
 

@@ -16,6 +16,7 @@ import {
   type QuoteVersion,
   type QuoteVersionListResponse,
 } from '@app/contracts';
+import { SoundWaves } from '../../../shared/engraving-sources/sound-waves';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
 import { CustomRingEstimates } from '../../../shared/price-book/custom-ring-estimates';
 import { requireSignedInCustomer } from '../../../shared/signed-in-customer';
@@ -43,6 +44,7 @@ export class CustomerQuotesUseCases {
     @Inject(STUDIO_CATALOG) private readonly catalog: StudioCatalogReader,
     private readonly estimates: CustomRingEstimates,
     private readonly settings: PlatformSettings,
+    private readonly waves: SoundWaves,
     private readonly views: QuoteViews,
     private readonly notices: QuoteNotices,
   ) {}
@@ -64,6 +66,7 @@ export class CustomerQuotesUseCases {
         issues,
       );
     }
+    await this.requireWaves(customerId, design);
     const [estimate, dailyLimit] = await Promise.all([
       this.estimates.estimate(toCustomRing(design, catalog)),
       this.settings.get('quote_request_daily_limit'),
@@ -79,6 +82,28 @@ export class CustomerQuotesUseCases {
     );
     this.notices.reviewNeeded(created);
     return this.show(customerId, created);
+  }
+
+  /** Only a drawing shows that there is something to hear in the chosen seconds. */
+  private async requireWaves(
+    customerId: string,
+    design: RingDesign,
+  ): Promise<void> {
+    await Promise.all(
+      design.engravings.map(async (engraving) => {
+        if (
+          engraving.engravingType === 'SOUNDWAVE' &&
+          engraving.engravingSourceId !== undefined
+        ) {
+          await this.waves.draw({
+            customerId,
+            sourceId: engraving.engravingSourceId,
+            style: engraving.style,
+            segmentStartMs: engraving.segmentStartMs,
+          });
+        }
+      }),
+    );
   }
 
   async list({

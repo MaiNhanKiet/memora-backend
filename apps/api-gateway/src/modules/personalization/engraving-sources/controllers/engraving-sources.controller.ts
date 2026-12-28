@@ -21,6 +21,7 @@ import { EngravingGrpcClient } from '../../clients/engraving-grpc.client';
 import {
   ApiCreateEngravingSourceDocs,
   ApiDeleteEngravingSourceDocs,
+  ApiDrawEngravingWaveDocs,
   ApiListEngravingSourcesDocs,
   ApiRenameEngravingSourceDocs,
 } from '../docs/engraving-sources.swagger';
@@ -30,7 +31,14 @@ import {
   RenameEngravingSourceBodyDto,
   type EngravingSourceDto,
 } from '../dto/engraving-sources.dto';
-import { toEngravingSourceDto } from '../mappers/engraving-sources-http.mapper';
+import {
+  EngravingWaveQueryDto,
+  type EngravingWaveDto,
+} from '../dto/engraving-wave.dto';
+import {
+  toEngravingSourceDto,
+  toEngravingWaveDto,
+} from '../mappers/engraving-sources-http.mapper';
 
 @RequirePermissions(PERMISSIONS.SOURCE_MANAGE)
 @ApiTags('engraving-sources')
@@ -51,6 +59,20 @@ export class EngravingSourcesController {
       sourceType,
     });
     return data.map(toEngravingSourceDto);
+  }
+
+  @Get(':sourceId/wave')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiDrawEngravingWaveDocs()
+  async draw(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('sourceId', ParseUUIDPipe) sourceId: string,
+    @Query() { style, segmentStartMs }: EngravingWaveQueryDto,
+  ): Promise<EngravingWaveDto> {
+    const actor = toVerifiedActor(user);
+    return toEngravingWaveDto(
+      await this.engraving.drawWave({ actor, sourceId, style, segmentStartMs }),
+    );
   }
 
   @Post()
