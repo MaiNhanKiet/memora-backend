@@ -52,6 +52,8 @@ export interface EngravingSourceRepository {
     sourceId: string,
     name: string,
   ): Promise<StoredSource | undefined>;
+  /** An order that is not over yet has it on one of its rings. */
+  isInUse(sourceId: string): Promise<boolean>;
   /** Forgets the files and leaves a trace in the audit log. Nothing happens the second time. */
   markDeleted(
     customerId: string,

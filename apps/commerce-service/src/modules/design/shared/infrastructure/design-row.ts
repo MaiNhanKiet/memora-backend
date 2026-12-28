@@ -1,7 +1,7 @@
 import type { DesignStatus, DesignType } from '@app/contracts';
 import type { ring_designs } from '../../../../../generated/prisma/client';
 import type { RingDesign } from '../domain/ring-design';
-import { readStoredConfig } from './design-config-json';
+import { readStoredConfig } from '../../../shared/ring-designs/design-config-json';
 
 export function toRingDesign(row: ring_designs): RingDesign {
   return {

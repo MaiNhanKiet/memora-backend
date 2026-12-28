@@ -22,76 +22,28 @@ import type { ClientGrpc } from '@nestjs/microservices';
 import type {
   AcceptServiceQuoteRequest,
   AcceptServiceQuoteResponse,
-  CancelOrderRequest,
   RequestOrderCancellationRequest,
   DecideOrderCancellationRequest,
   ResumeOrderCancellationRequest,
-  RetryProductionLockRequest,
   GetOrderCancellationRequest,
-  RecordStoreCashPaymentRequest,
-  CancelOrderResponse,
   CommerceOrderingServiceClient,
-  ConfirmFinalQuoteRequest,
-  ConfirmFinalQuoteResponse,
   CreateClaimPaymentLinkRequest,
-  CreateFinalQuoteRequest,
-  CreateOrderPaymentLinkRequest,
-  CreateOrderRequest,
-  CreateOrderResponse,
   CreateRefundRequestMessage,
   CreateRefundResponse,
   GetReturnRefundLimitRequest,
-  FullQuoteDetail,
-  GetAdminOrderDetailsRequest,
-  GetAdminOrderDetailsResponse,
-  GetOrderByIdRequest,
-  GetOrderByIdResponse,
-  GetOrderFinalConfirmationsRequest,
-  GetOrderFinalConfirmationsResponse,
   GetOrderInvoiceRequest,
-  GetOrderPaymentByIdRequest,
-  GetOrderQuoteByIdRequest,
-  GetOrderTimelineRequest,
-  GetOrderTimelineResponse,
   GetPaymentReceiptRequest,
-  GetRingItemDetailsRequest,
-  GetRingItemDetailsResponse,
-  ListAdminOrdersRequest,
-  ListAdminOrdersResponse,
   ListAdminClaimQuotesRequest,
   ListAdminClaimQuotesResponse,
   ListClaimPaymentsRequest,
   ListClaimPaymentsResponse,
   ListClaimQuotesRequest,
   ListClaimQuotesResponse,
-  ListOrderPaymentsRequest,
-  ListOrderPaymentsResponse,
-  ListOrderQuotesRequest,
-  ListOrderQuotesResponse,
-  ListOrdersRequest,
-  ListOrdersResponse,
-  ListRingItemVersionsRequest,
-  ListRingItemVersionsResponse,
   OrderInvoiceDetail,
   PaymentLinkResponse,
-  PreviewFinalQuoteRequest,
-  PreviewFinalQuoteResponse,
   PaymentReceiptDetail,
   PaymentTransactionDetail,
-  PayosWebhookRequest,
-  PayosWebhookResponse,
-  PublishFinalQuoteRequest,
   ReconcilePaymentTransactionRequest,
-  RejectFinalQuoteRequest,
-  RejectFinalQuoteResponse,
-  UpdateCurrentRingItemVersionRequest,
-  OpenRingItemDesignDraftRequest,
-  DiscardRingItemDesignDraftRequest,
-  ConfirmRingItemDesignRequest,
-  ConfirmRingItemDesignResponse,
-  RingItemVersionStatusResponse,
-  UpdateCurrentRingItemVersionResponse,
-  UpdateFinalQuoteRequest,
 } from '@app/contracts';
 import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
 
@@ -128,116 +80,6 @@ export class OrderingGrpcClient
       );
   }
 
-  createOrder(request: CreateOrderRequest): Promise<CreateOrderResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.createOrder(request, metadata),
-    );
-  }
-
-  listOrders(request: ListOrdersRequest): Promise<ListOrdersResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.listOrders(request, metadata),
-    );
-  }
-
-  getOrderById(request: GetOrderByIdRequest): Promise<GetOrderByIdResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.getOrderById(request, metadata),
-    );
-  }
-
-  getOrderTimeline(
-    request: GetOrderTimelineRequest,
-  ): Promise<GetOrderTimelineResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.getOrderTimeline(request, metadata),
-    );
-  }
-
-  getRingItemDetails(
-    request: GetRingItemDetailsRequest,
-  ): Promise<GetRingItemDetailsResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.getRingItemDetails(request, metadata),
-    );
-  }
-
-  listAdminOrders(
-    request: ListAdminOrdersRequest,
-  ): Promise<ListAdminOrdersResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.listAdminOrders(request, metadata),
-    );
-  }
-
-  getAdminOrderDetails(
-    request: GetAdminOrderDetailsRequest,
-  ): Promise<GetAdminOrderDetailsResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.getAdminOrderDetails(request, metadata),
-    );
-  }
-
-  getAdminOrderActionCounts() {
-    return this.unary((metadata) =>
-      this.orderingService.getAdminOrderActionCounts({}, metadata),
-    );
-  }
-
-  listAdminOrderEvents(orderId: string) {
-    return this.unary((metadata) =>
-      this.orderingService.listAdminOrderEvents({ orderId }, metadata),
-    );
-  }
-
-  listRingItemVersions(
-    request: ListRingItemVersionsRequest,
-  ): Promise<ListRingItemVersionsResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.listRingItemVersions(request, metadata),
-    );
-  }
-
-  updateCurrentRingItemVersion(
-    request: UpdateCurrentRingItemVersionRequest,
-  ): Promise<UpdateCurrentRingItemVersionResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.updateCurrentRingItemVersion(request, metadata),
-    );
-  }
-
-  openRingItemDesignDraft(
-    request: OpenRingItemDesignDraftRequest,
-  ): Promise<RingItemVersionStatusResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.openRingItemDesignDraft(request, metadata),
-    );
-  }
-
-  discardRingItemDesignDraft(
-    request: DiscardRingItemDesignDraftRequest,
-  ): Promise<RingItemVersionStatusResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.discardRingItemDesignDraft(request, metadata),
-    );
-  }
-
-  confirmRingItemDesign(
-    request: ConfirmRingItemDesignRequest,
-  ): Promise<ConfirmRingItemDesignResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.confirmRingItemDesign(request, metadata),
-    );
-  }
-
-  listOrderQuotes(
-    request: ListOrderQuotesRequest,
-  ): Promise<ListOrderQuotesResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.listOrderQuotes(request, metadata),
-    );
-  }
-
   requestOrderCancellation(request: RequestOrderCancellationRequest) {
     return this.unary(
       (metadata) =>
@@ -258,103 +100,9 @@ export class OrderingGrpcClient
     );
   }
 
-  retryProductionLock(request: RetryProductionLockRequest) {
-    return this.unary((metadata) =>
-      this.orderingService.retryProductionLock(request, metadata),
-    );
-  }
-
   getOrderCancellation(request: GetOrderCancellationRequest) {
     return this.unary((metadata) =>
       this.orderingService.getOrderCancellation(request, metadata),
-    );
-  }
-
-  recordStoreCashPayment(request: RecordStoreCashPaymentRequest) {
-    return this.unary((metadata) =>
-      this.orderingService.recordStoreCashPayment(request, metadata),
-    );
-  }
-
-  cancelOrder(request: CancelOrderRequest): Promise<CancelOrderResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.cancelOrder(request, metadata),
-    );
-  }
-
-  previewFinalQuote(
-    request: PreviewFinalQuoteRequest,
-  ): Promise<PreviewFinalQuoteResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.previewFinalQuote(request, metadata),
-    );
-  }
-
-  createFinalQuote(request: CreateFinalQuoteRequest): Promise<FullQuoteDetail> {
-    return this.unary((metadata) =>
-      this.orderingService.createFinalQuote(request, metadata),
-    );
-  }
-
-  updateFinalQuote(request: UpdateFinalQuoteRequest): Promise<FullQuoteDetail> {
-    return this.unary((metadata) =>
-      this.orderingService.updateFinalQuote(request, metadata),
-    );
-  }
-
-  publishFinalQuote(
-    request: PublishFinalQuoteRequest,
-  ): Promise<FullQuoteDetail> {
-    return this.unary((metadata) =>
-      this.orderingService.publishFinalQuote(request, metadata),
-    );
-  }
-
-  getOrderQuoteById(
-    request: GetOrderQuoteByIdRequest,
-  ): Promise<FullQuoteDetail> {
-    return this.unary((metadata) =>
-      this.orderingService.getOrderQuoteById(request, metadata),
-    );
-  }
-
-  confirmFinalQuote(
-    request: ConfirmFinalQuoteRequest,
-  ): Promise<ConfirmFinalQuoteResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.confirmFinalQuote(request, metadata),
-    );
-  }
-
-  rejectFinalQuote(
-    request: RejectFinalQuoteRequest,
-  ): Promise<RejectFinalQuoteResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.rejectFinalQuote(request, metadata),
-    );
-  }
-
-  getOrderFinalConfirmations(
-    request: GetOrderFinalConfirmationsRequest,
-  ): Promise<GetOrderFinalConfirmationsResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.getOrderFinalConfirmations(request, metadata),
-    );
-  }
-
-  listOrderPayments(
-    request: ListOrderPaymentsRequest,
-  ): Promise<ListOrderPaymentsResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.listOrderPayments(request, metadata),
-    );
-  }
-
-  getOrderPaymentById(
-    request: GetOrderPaymentByIdRequest,
-  ): Promise<PaymentTransactionDetail> {
-    return this.unary((metadata) =>
-      this.orderingService.getOrderPaymentById(request, metadata),
     );
   }
 
@@ -521,22 +269,6 @@ export class OrderingGrpcClient
   ): Promise<AcceptServiceQuoteResponse> {
     return this.unary((metadata) =>
       this.orderingService.acceptServiceQuote(request, metadata),
-    );
-  }
-
-  createOrderPaymentLink(
-    request: CreateOrderPaymentLinkRequest,
-  ): Promise<PaymentLinkResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.createOrderPaymentLink(request, metadata),
-    );
-  }
-
-  processPayosWebhook(
-    request: PayosWebhookRequest,
-  ): Promise<PayosWebhookResponse> {
-    return this.unary((metadata) =>
-      this.orderingService.processPayosWebhook(request, metadata),
     );
   }
 

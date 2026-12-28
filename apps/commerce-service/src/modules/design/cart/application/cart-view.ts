@@ -1,8 +1,8 @@
 import type { Cart, CartItem } from '@app/contracts';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { toWireEngraving } from '../../shared/application/wire-parts';
-import type { CheckedLine } from '../domain/check-lines';
-import type { CartCatalog } from './cart-market.port';
+import type { CheckedLine } from '../../../shared/cart-rings/check-lines';
+import type { CartCatalog } from '../../../shared/cart-rings/cart-market.port';
 
 export function toCart(
   checked: readonly CheckedLine[],

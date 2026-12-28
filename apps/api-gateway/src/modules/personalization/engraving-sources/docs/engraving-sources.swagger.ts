@@ -128,6 +128,10 @@ export function ApiDeleteEngravingSourceDocs() {
     ),
     ApiNoContentResponse(),
     notFound(),
+    ApiConflictResponse({
+      description:
+        '`ENGRAVING_SOURCE_IN_USE`: a ring of an order that is not over yet is engraved with it',
+    }),
     storageDown('The source is still there; call it again.'),
   );
 }

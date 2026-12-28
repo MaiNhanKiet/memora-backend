@@ -8,11 +8,11 @@ import type { DesignedRing } from '../../shared/domain/ring-design';
 import {
   readStoredConfig,
   toStoredConfig,
-} from '../../shared/infrastructure/design-config-json';
+} from '../../../shared/ring-designs/design-config-json';
 import {
   readStoredLines,
   toStoredLines,
-} from '../../shared/infrastructure/price-lines-json';
+} from '../../../shared/ring-designs/price-lines-json';
 import type { QuoteTerms, WorkshopCost } from '../domain/quote-request';
 
 /**

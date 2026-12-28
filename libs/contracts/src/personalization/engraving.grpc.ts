@@ -39,6 +39,12 @@ export const ENGRAVING_REASONS = {
   AUDIO_SILENT: 'ENGRAVING_AUDIO_SILENT',
   /** 503: the Python worker does not answer. */
   WORKER_UNAVAILABLE: 'PROCESSING_WORKER_UNAVAILABLE',
+  /** 409: an order that is still open is engraved with it. */
+  SOURCE_IN_USE: 'ENGRAVING_SOURCE_IN_USE',
+  /** An issue of a design: MEMORA does not have this font. */
+  FONT_UNKNOWN: 'ENGRAVING_FONT_UNKNOWN',
+  /** An issue of a design: the font has no such letter. */
+  TEXT_UNSUPPORTED: 'ENGRAVING_TEXT_UNSUPPORTED',
 } as const;
 
 export interface EngravingSource {

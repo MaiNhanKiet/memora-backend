@@ -1,0 +1,264 @@
+import { toSafeInt64 } from '@app/common';
+import type {
+  OrderAddress,
+  OrderAmounts,
+  OrderDetail,
+  OrderEngraving,
+  OrderListItem,
+  OrderPlaceRequest,
+  OrderPreview,
+  OrderPreviewRequest,
+  OrderRing,
+  PlacedOrder,
+  PreviewEngraving,
+  PreviewItem,
+} from '@app/contracts';
+import {
+  toFileDto,
+  toIssueDto,
+} from '../../../catalog/shared/mappers/catalog-http.mapper';
+import { toPriceEstimateLineDto } from '../../../pricing/estimates/mappers/price-estimate-http.mapper';
+import {
+  toDepositDto,
+  toOrderPaymentDto,
+} from '../../payments/mappers/order-payment-http.mapper';
+import type {
+  ChangeFulfillmentBodyDto,
+  PlaceOrderBodyDto,
+  PreviewOrderBodyDto,
+} from '../dto/orders.request.dto';
+import type {
+  OrderAmountsDto,
+  OrderDto,
+  OrderEngravingDto,
+  OrderFieldsDto,
+  OrderListItemDto,
+  OrderPreviewDto,
+  OrderRingDto,
+  PlacedOrderDto,
+  PreviewEngravingDto,
+  PreviewItemDto,
+} from '../dto/orders.response.dto';
+
+export function toFulfillmentFields({
+  fulfillmentMethod,
+  deliveryAddress,
+}: Pick<ChangeFulfillmentBodyDto, 'fulfillmentMethod' | 'deliveryAddress'>): {
+  fulfillmentMethod: ChangeFulfillmentBodyDto['fulfillmentMethod'];
+  deliveryAddress?: OrderAddress;
+} {
+  return {
+    fulfillmentMethod,
+    deliveryAddress: deliveryAddress
+      ? {
+          address: deliveryAddress.address,
+          lat: deliveryAddress.lat,
+          lng: deliveryAddress.lng,
+          note: deliveryAddress.note ?? undefined,
+        }
+      : undefined,
+  };
+}
+
+export function toPreviewFields(
+  body: PreviewOrderBodyDto,
+): Omit<OrderPreviewRequest, 'actor'> {
+  return { itemIds: body.itemIds, ...toFulfillmentFields(body) };
+}
+
+export function toPlaceFields(
+  body: PlaceOrderBodyDto,
+): Omit<OrderPlaceRequest, 'actor'> {
+  return {
+    ...toPreviewFields(body),
+    recipientName: body.recipientName,
+    recipientPhone: body.recipientPhone,
+    expectedTotalVnd: String(body.expectedTotalVnd),
+    engravingToken: body.engravingToken ?? undefined,
+    engravingConfirmed: body.engravingConfirmed ?? false,
+    storeVisitAccepted: body.storeVisitAccepted ?? false,
+    returnUrl: body.returnUrl,
+    cancelUrl: body.cancelUrl,
+  };
+}
+
+export function toOrderPreviewDto(preview: OrderPreview): OrderPreviewDto {
+  return {
+    items: (preview.items ?? []).map(toPreviewItemDto),
+    amounts: preview.amounts ? toAmountsDto(preview.amounts) : null,
+    distanceKm: preview.distanceKm ?? null,
+    issues: (preview.issues ?? []).map(toIssueDto),
+    canOrder: preview.canOrder ?? false,
+    engravingToken: preview.engravingToken ?? null,
+    needsStoreVisit: preview.needsStoreVisit ?? false,
+    pricedAt: preview.pricedAt,
+  };
+}
+
+export function toPlacedOrderDto({
+  order,
+  deposit,
+}: PlacedOrder): PlacedOrderDto {
+  return { order: toOrderDto(order), deposit: toDepositDto(deposit) };
+}
+
+export function toOrderDto(order: OrderDetail): OrderDto {
+  return {
+    ...toOrderFieldsDto(order),
+    rings: (order.rings ?? []).map(toOrderRingDto),
+    payments: (order.payments ?? []).map(toOrderPaymentDto),
+  };
+}
+
+export function toOrderFieldsDto(order: OrderDetail): OrderFieldsDto {
+  const { deliveryAddress: to } = order;
+  return {
+    orderId: order.orderId,
+    orderCode: order.orderCode,
+    status: order.status,
+    fulfillmentMethod: order.fulfillmentMethod,
+    recipientName: order.recipientName,
+    recipientPhone: order.recipientPhone,
+    deliveryAddress: to
+      ? {
+          address: to.address,
+          lat: to.lat ?? 0,
+          lng: to.lng ?? 0,
+          note: to.note ?? null,
+        }
+      : null,
+    amounts: toAmountsDto(order.amounts),
+    customerActions: order.customerActions ?? [],
+    cancelReason: order.cancelReason ?? null,
+    createdAt: order.createdAt,
+    completedAt: order.completedAt ?? null,
+    updatedAt: order.updatedAt,
+  };
+}
+
+export function toOrderRingDto(ring: OrderRing): OrderRingDto {
+  return {
+    ringItemId: ring.ringItemId,
+    itemNo: ring.itemNo,
+    status: ring.status,
+    designId: ring.designId,
+    designType: ring.designType,
+    templateName: ring.templateName,
+    materialName: ring.materialName,
+    ringSizeCode: ring.ringSizeCode,
+    weightG: ring.weightG ?? null,
+    model: ring.model ? toFileDto(ring.model) : null,
+    stones: (ring.stones ?? []).map((stone) => ({
+      positionCode: stone.positionCode,
+      gemstoneId: stone.gemstoneId,
+      quantity: stone.quantity,
+      sku: stone.sku,
+      name: stone.name,
+    })),
+    engravings: (ring.engravings ?? []).map(toOrderEngravingDto),
+    priceVnd: toSafeInt64(ring.priceVnd),
+    priceLines: (ring.priceLines ?? []).map(toPriceEstimateLineDto),
+    quoteId: ring.quoteId ?? null,
+    serialNo: ring.serialNo ?? null,
+  };
+}
+
+export function toOrderListItemDto(order: OrderListItem): OrderListItemDto {
+  return {
+    orderId: order.orderId,
+    orderCode: order.orderCode,
+    status: order.status,
+    fulfillmentMethod: order.fulfillmentMethod,
+    ringCount: order.ringCount,
+    firstRingName: order.firstRingName,
+    totalVnd: toSafeInt64(order.totalVnd),
+    depositExpiresAt: order.depositExpiresAt ?? null,
+    createdAt: order.createdAt,
+  };
+}
+
+function toAmountsDto(amounts: OrderAmounts): OrderAmountsDto {
+  return {
+    ringsVnd: toSafeInt64(amounts.ringsVnd),
+    deliveryFeeVnd: toSafeInt64(amounts.deliveryFeeVnd),
+    extraFeeVnd: toSafeInt64(amounts.extraFeeVnd),
+    totalVnd: toSafeInt64(amounts.totalVnd),
+    depositVnd: toSafeInt64(amounts.depositVnd),
+    paidVnd: toSafeInt64(amounts.paidVnd),
+    remainingVnd: toSafeInt64(amounts.remainingVnd),
+  };
+}
+
+function toPreviewItemDto(item: PreviewItem): PreviewItemDto {
+  return {
+    itemId: item.itemId,
+    designType: item.designType,
+    designName: item.designName ?? null,
+    templateName: item.templateName,
+    materialName: item.materialName,
+    ringSizeCode: item.ringSizeCode,
+    coverImage: item.coverImage ? toFileDto(item.coverImage) : null,
+    stones: (item.stones ?? []).map((stone) => ({
+      positionCode: stone.positionCode,
+      gemstoneId: stone.gemstoneId,
+      quantity: stone.quantity,
+      sku: stone.sku ?? null,
+      name: stone.name ?? null,
+    })),
+    quantity: item.quantity,
+    unitPriceVnd: toPrice(item.unitPriceVnd),
+    subtotalVnd: toPrice(item.subtotalVnd),
+    priceLines: (item.priceLines ?? []).map(toPriceEstimateLineDto),
+    issues: (item.issues ?? []).map(toIssueDto),
+    engravings: (item.engravings ?? []).map(toPreviewEngravingDto),
+  };
+}
+
+function toPreviewEngravingDto(
+  engraving: PreviewEngraving,
+): PreviewEngravingDto {
+  return { ...toEngravingContent(engraving), svg: engraving.svg ?? null };
+}
+
+function toOrderEngravingDto(engraving: OrderEngraving): OrderEngravingDto {
+  return {
+    engravingId: engraving.engravingId,
+    ...toEngravingContent(engraving),
+    status: engraving.status,
+    artwork: engraving.artwork ? toFileDto(engraving.artwork) : null,
+    confirmedAt: engraving.confirmedAt ?? null,
+  };
+}
+
+function toEngravingContent(engraving: PreviewEngraving | OrderEngraving) {
+  const { engravingType, zoneCode } = engraving;
+  const needsStoreVisit = engraving.needsStoreVisit ?? false;
+  const both = { engravingType, zoneCode, needsStoreVisit };
+  switch (engravingType) {
+    case 'TEXT':
+      return {
+        ...both,
+        text: engraving.text ?? '',
+        font: engraving.font,
+        heightMm: engraving.heightMm,
+      };
+    case 'SOUNDWAVE':
+      return {
+        ...both,
+        style: engraving.style,
+        // 0 is not on the wire.
+        segmentStartMs: engraving.segmentStartMs ?? 0,
+        sourceName: engraving.sourceName ?? null,
+      };
+    default:
+      return {
+        ...both,
+        style: engraving.style,
+        sourceName: engraving.sourceName ?? null,
+      };
+  }
+}
+
+function toPrice(amount: string | undefined): number | null {
+  return amount === undefined ? null : toSafeInt64(amount);
+}

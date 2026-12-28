@@ -14,9 +14,10 @@ import { parseVerifiedActor, requireUserActor } from '@app/common';
 import {
   ASSET_FILE_NAME_MAX_LENGTH,
   ASSET_REASONS,
-  ASSET_UPLOAD_RULES,
   RESOLVE_ASSETS_MAX,
+  SERVICE_UPLOAD_RULES,
   assetUploadProblem,
+  type AssetType,
   type CreateAssetUploadRequest,
   type CreateAssetUploadResponse,
   type DeleteAssetsRequest,
@@ -55,18 +56,19 @@ export class AssetUseCases {
     @Inject(ASSET_STORAGE) private readonly storage: AssetStorage,
   ) {}
 
-  /** The Gateway has checked the permission of the file type. */
+  /**
+   * The Gateway has checked the permission of the file type, and refuses an artwork: only another
+   * service stores one.
+   */
   async createUpload(
     request: CreateAssetUploadRequest,
   ): Promise<CreateAssetUploadResponse> {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
     const { assetType, mimeType, sizeBytes, isPrivate = true } = request;
-    const problem = assetUploadProblem({
-      assetType,
-      mimeType,
-      sizeBytes,
-      isPrivate,
-    });
+    const problem = assetUploadProblem(
+      { assetType, mimeType, sizeBytes, isPrivate },
+      SERVICE_UPLOAD_RULES,
+    );
     if (problem !== undefined) throw new BadRequestException(problem);
     const fileName = request.fileName.trim();
     if (
@@ -79,7 +81,7 @@ export class AssetUseCases {
     if (!this.storage.available) throw storageUnavailable();
 
     const id = randomUUID();
-    const extension = ASSET_UPLOAD_RULES[assetType].mimeTypes[mimeType];
+    const extension = SERVICE_UPLOAD_RULES[assetType]?.mimeTypes[mimeType];
     // Never the name the user gave: it may say something about them.
     const storageKey = `assets/${assetType.toLowerCase()}/${new Date().getUTCFullYear()}/${id}.${extension}`;
     await this.assets.create({
@@ -145,8 +147,8 @@ export class AssetUseCases {
   /**
    * For other services: which of these files exist, and a link for the public ones. Without
    * `verifyStored` it still answers when the storage is off, only without links.
-   * `withPrivateLinks` also opens private models. Never another type: a recording or a fingerprint is
-   * for its owner only (PER-03, PER-09).
+   * `withPrivateLinks` also opens private models and artworks. Never another type: a recording or a
+   * fingerprint is for its owner only (PER-03, PER-09).
    */
   async resolve(request: ResolveAssetsRequest): Promise<ResolveAssetsResponse> {
     const ids = readIds(request.ids);
@@ -154,8 +156,13 @@ export class AssetUseCases {
     if (verify && !this.storage.available) throw storageUnavailable();
     const found = ids.length === 0 ? [] : await this.assets.findMany(ids);
     const withPrivate = request.withPrivateLinks === true;
-    if (withPrivate && found.some((asset) => asset.assetType !== 'MODEL_3D')) {
-      throw new BadRequestException('Private links are only for MODEL_3D');
+    if (
+      withPrivate &&
+      !found.every(({ assetType }) => mayBeShared(assetType))
+    ) {
+      throw new BadRequestException(
+        'Private links are only for MODEL_3D and ARTWORK',
+      );
     }
     const signedAt = new Date();
     signedAt.setUTCMinutes(0, 0, 0);
@@ -252,6 +259,11 @@ export class AssetUseCases {
       throw storageUnavailable();
     }
   }
+}
+
+/** Private files other services may show to whoever works on the ring. */
+function mayBeShared(assetType: AssetType): boolean {
+  return assetType === 'MODEL_3D' || assetType === 'ARTWORK';
 }
 
 /** An id that is not a UUID belongs to no file. */

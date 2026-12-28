@@ -12,6 +12,7 @@ import { HealthModule } from './health/health.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { DesignModule } from './modules/design/design.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
+import { OrderingModule } from './modules/ordering/ordering.module';
 import { PersonalizationModule } from './modules/personalization/personalization.module';
 import { PricingModule } from './modules/pricing/pricing.module';
 import { DatabaseModule } from './persistence/database.module';
@@ -37,6 +38,7 @@ import { PrismaModule } from './persistence/prisma/prisma.module';
     InventoryModule,
     DesignModule,
     PersonalizationModule,
+    OrderingModule,
   ],
   providers: [
     {

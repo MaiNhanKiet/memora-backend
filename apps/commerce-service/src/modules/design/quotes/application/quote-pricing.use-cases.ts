@@ -26,7 +26,10 @@ import {
   type StudioCatalogReader,
 } from '../../shared/application/studio-catalog.port';
 import { toCustomRing } from '../../shared/application/to-custom-ring';
-import { neededStock, stockIssues } from '../../shared/domain/stock-issues';
+import {
+  neededStock,
+  stockIssues,
+} from '../../../shared/cart-rings/stock-issues';
 import { whyNotQuotable, type QuoteRequest } from '../domain/quote-request';
 import { vietnamDayEnd } from '../../shared/domain/vietnam-day';
 import { refusal, requireChanged } from './quote-errors';

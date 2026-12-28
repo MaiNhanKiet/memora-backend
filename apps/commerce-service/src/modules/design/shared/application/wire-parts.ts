@@ -13,7 +13,7 @@ import type {
   FingerprintEngraving,
   Placement,
   SoundwaveEngraving,
-} from '../domain/design-config';
+} from '../../../shared/ring-designs/design-config';
 
 /** A stone of an answer, with the name of its gemstone. */
 export function toWireStone(

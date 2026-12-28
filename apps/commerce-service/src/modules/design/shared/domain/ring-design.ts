@@ -1,6 +1,9 @@
 import type { ErrorReason } from '@app/common';
 import type { DesignStatus, DesignType } from '@app/contracts';
-import { MEASURES, type DesignConfig } from './design-config';
+import {
+  MEASURES,
+  type DesignConfig,
+} from '../../../shared/ring-designs/design-config';
 
 /** What a customer decides about one ring. */
 export interface DesignContent extends DesignConfig {

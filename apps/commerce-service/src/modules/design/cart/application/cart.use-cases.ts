@@ -38,9 +38,12 @@ import {
   type CartLine,
   type ChosenRing,
   type PresetLine,
-} from '../domain/cart-line';
-import { checkLines } from '../domain/check-lines';
-import { CART_MARKET, type CartMarketReader } from './cart-market.port';
+} from '../../../shared/cart-rings/cart-line';
+import { checkLines } from '../../../shared/cart-rings/check-lines';
+import {
+  CART_MARKET,
+  type CartMarketReader,
+} from '../../../shared/cart-rings/cart-market.port';
 import { toCart } from './cart-view';
 import {
   CUSTOMER_CARTS,

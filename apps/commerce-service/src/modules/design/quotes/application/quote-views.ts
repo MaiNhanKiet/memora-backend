@@ -16,7 +16,7 @@ import {
   type ShownCatalog,
   type StudioCatalogReader,
 } from '../../shared/application/studio-catalog.port';
-import { quoteStatusAt } from '../../shared/domain/quote-status';
+import { quoteStatusAt } from '../../../shared/ring-designs/quote-status';
 import {
   stageOf,
   type QuoteRequest,

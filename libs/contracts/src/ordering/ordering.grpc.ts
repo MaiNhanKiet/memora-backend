@@ -1,0 +1,494 @@
+// gRPC contracts of the V3 orders and their deposit, mirrors proto/ordering/v1/ordering.proto.
+// int64 is a string on the wire (`longs: String`).
+
+import type { Metadata } from '@grpc/grpc-js';
+import type { Observable } from 'rxjs';
+import type { CatalogAssetLink, CatalogIssue } from '../catalog/catalog.grpc';
+import type { VerifiedActor } from '../common/actor';
+import type {
+  GrpcPaginationRequest,
+  PaginatedGrpcResult,
+} from '../common/pagination';
+import type { CartItemStone } from '../design/cart.grpc';
+import type { DesignType } from '../design/design.grpc';
+import type { PriceEstimateLine } from '../pricing/pricing.grpc';
+
+export const ORDERING_PACKAGE = 'memora.ordering.v1';
+export const ORDER_SERVICE_NAME = 'OrderService';
+export const ORDER_PAYMENT_SERVICE_NAME = 'OrderPaymentService';
+export const ORDER_STAFF_SERVICE_NAME = 'OrderStaffService';
+
+export const ORDER_STATUSES = [
+  'PENDING_DEPOSIT',
+  'PROCESSING',
+  'READY_FOR_FULFILLMENT',
+  'DELIVERY_FAILED',
+  'REFUND_PENDING',
+  'COMPLETED',
+  'CANCELLED',
+] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const FULFILLMENT_METHODS = ['DELIVERY', 'STORE_PICKUP'] as const;
+export type FulfillmentMethod = (typeof FULFILLMENT_METHODS)[number];
+
+export const ORDER_PAYMENT_TYPES = [
+  'DEPOSIT',
+  'BALANCE',
+  'REFUND',
+  'SERVICE_FEE',
+] as const;
+export type OrderPaymentType = (typeof ORDER_PAYMENT_TYPES)[number];
+
+export const ORDER_PAYMENT_STATUSES = [
+  'PENDING',
+  'SUCCEEDED',
+  'FAILED',
+  'EXPIRED',
+] as const;
+export type OrderPaymentStatus = (typeof ORDER_PAYMENT_STATUSES)[number];
+
+export const RING_ENGRAVING_STATUSES = [
+  'WAITING_CONTENT',
+  'WAITING_CONFIRM',
+  'CONFIRMED',
+] as const;
+export type RingEngravingStatus = (typeof RING_ENGRAVING_STATUSES)[number];
+
+export const RING_ITEM_STATUSES = [
+  'PREPARING',
+  'ASSIGNED',
+  'IN_PRODUCTION',
+  'PENDING_QC',
+  'QC_PASSED',
+] as const;
+export type RingItemStatus = (typeof RING_ITEM_STATUSES)[number];
+
+/** What a ring of a PROCESSING order can wait for. */
+export const ORDER_WAITS = ['STOCK', 'FINGERPRINT'] as const;
+export type OrderWait = (typeof ORDER_WAITS)[number];
+
+export const CUSTOMER_ACTIONS = ['PAY_DEPOSIT', 'GIVE_FINGERPRINT'] as const;
+export type CustomerAction = (typeof CUSTOMER_ACTIONS)[number];
+
+export const ORDER_COMPONENT_TYPES = [
+  'PRESET_BLANK',
+  'CUSTOM_BLANK',
+  'GEMSTONE',
+] as const;
+export type OrderComponentType = (typeof ORDER_COMPONENT_TYPES)[number];
+
+export const ORDER_TIMELINE_CODES = [
+  'ORDER_PLACED',
+  'DEPOSIT_PAID',
+  'FULFILLMENT_CHANGED',
+  'ORDER_CANCELLED',
+  'ORDER_COMPLETED',
+] as const;
+export type OrderTimelineCode = (typeof ORDER_TIMELINE_CODES)[number];
+
+export const ORDER_LIMITS = {
+  /** Cart items of one order. */
+  ITEMS: 20,
+  /** Technical limit: rings of one order. */
+  RINGS: 100,
+  NAME_LENGTH: 100,
+  ADDRESS_LENGTH: 300,
+  NOTE_LENGTH: 300,
+  REASON_LENGTH: 500,
+  URL_LENGTH: 500,
+  SEARCH_LENGTH: 100,
+} as const;
+
+/** A phone number of Vietnam, without spaces. */
+export const RECIPIENT_PHONE_PATTERN = /^(?:\+84|0)\d{9,10}$/;
+
+export const ORDER_REASONS = {
+  /** 403: staff, or a guest without a verified email. */
+  CUSTOMER_ONLY: 'ORDER_CUSTOMER_ONLY',
+  /** 404: also for an order of somebody else. */
+  NOT_FOUND: 'ORDER_NOT_FOUND',
+  RING_NOT_FOUND: 'ORDER_RING_NOT_FOUND',
+  PAYMENT_NOT_FOUND: 'ORDER_PAYMENT_NOT_FOUND',
+  /** 412 with details: every problem, as `issues` of the preview. */
+  ITEMS_NOT_AVAILABLE: 'ORDER_ITEMS_NOT_AVAILABLE',
+  /** 409 with details: `message` of ORDER_CURRENT_TOTAL is the new total in VND. */
+  PRICE_CHANGED: 'ORDER_PRICE_CHANGED',
+  /** 409: something in the cart changed or was ordered in the meantime. */
+  ITEMS_CHANGED: 'ORDER_ITEMS_CHANGED',
+  /** 412: the customer has to agree to the engraving as it was shown. */
+  ENGRAVING_NOT_CONFIRMED: 'ORDER_ENGRAVING_NOT_CONFIRMED',
+  /** 409: the engraving is not the one that was shown. */
+  ENGRAVING_CHANGED: 'ORDER_ENGRAVING_CHANGED',
+  /** 412: the customer has to agree to come to the store for the fingerprint. */
+  STORE_VISIT_NOT_ACCEPTED: 'ORDER_STORE_VISIT_NOT_ACCEPTED',
+  /** 409: the deposit is paid. */
+  ALREADY_PAID: 'ORDER_ALREADY_PAID',
+  /** 409: the order waits for no deposit any more. */
+  DEPOSIT_CLOSED: 'ORDER_DEPOSIT_CLOSED',
+  /** 409: the balance is paid, or the order is over. */
+  FULFILLMENT_LOCKED: 'ORDER_FULFILLMENT_LOCKED',
+  /** 412: see DELIVERY_ISSUES in the details. */
+  DELIVERY_NOT_POSSIBLE: 'ORDER_DELIVERY_NOT_POSSIBLE',
+  /** 503: PayOS is not configured or does not answer. */
+  PAYMENT_UNAVAILABLE: 'PAYMENT_UNAVAILABLE',
+  /** 503: the road distance cannot be measured. STORE_PICKUP works. */
+  ROUTING_UNAVAILABLE: 'DELIVERY_ROUTING_UNAVAILABLE',
+  /** 400: the signature of a webhook is wrong. */
+  WEBHOOK_INVALID: 'PAYOS_WEBHOOK_INVALID',
+} as const;
+
+/** Code of the only detail of PRICE_CHANGED. */
+export const ORDER_CURRENT_TOTAL = 'CURRENT_TOTAL_VND';
+
+/** Codes in `issues` of a preview besides those of the cart. */
+export const ORDER_ISSUES = {
+  /** A guest orders only Preset rings without an engraving (ORD-18). */
+  GUEST_PRESET_ONLY: 'GUEST_PRESET_ONLY',
+  /** ORDER_LIMITS.RINGS */
+  TOO_MANY_RINGS: 'ORDER_TOO_MANY_RINGS',
+} as const;
+
+export const DELIVERY_ISSUES = {
+  /** Beyond the last band of `delivery_fee_bands`, or no road leads there. */
+  TOO_FAR: 'DELIVERY_POINT_TOO_FAR',
+  /** The chosen point is too far from any road. */
+  OFF_ROAD: 'DELIVERY_POINT_OFF_ROAD',
+} as const;
+
+export interface OrderAddress {
+  address: string;
+  /** 0 is not on the wire. */
+  lat?: number;
+  lng?: number;
+  note?: string;
+}
+
+export interface OrderPreviewRequest {
+  actor: VerifiedActor;
+  itemIds?: string[];
+  fulfillmentMethod: FulfillmentMethod;
+  deliveryAddress?: OrderAddress;
+}
+
+export interface OrderPlaceRequest extends OrderPreviewRequest {
+  recipientName: string;
+  recipientPhone: string;
+  expectedTotalVnd?: string;
+  engravingToken?: string;
+  engravingConfirmed?: boolean;
+  storeVisitAccepted?: boolean;
+  returnUrl: string;
+  cancelUrl: string;
+}
+
+export interface OrderAmounts {
+  ringsVnd: string;
+  deliveryFeeVnd: string;
+  extraFeeVnd: string;
+  totalVnd: string;
+  depositVnd: string;
+  paidVnd: string;
+  remainingVnd: string;
+}
+
+interface EngravingContent {
+  engravingType: string;
+  zoneCode: string;
+  text?: string;
+  font?: string;
+  heightMm?: number;
+  style?: string;
+  segmentStartMs?: number;
+  sourceName?: string;
+  /** A fingerprint that is taken in the store after the deposit. */
+  needsStoreVisit?: boolean;
+}
+
+export interface PreviewEngraving extends EngravingContent {
+  svg?: string;
+}
+
+export interface PreviewItem {
+  itemId: string;
+  designType: DesignType;
+  designName?: string;
+  templateName: string;
+  materialName: string;
+  ringSizeCode: string;
+  coverImage?: CatalogAssetLink;
+  stones?: CartItemStone[];
+  quantity: number;
+  unitPriceVnd?: string;
+  subtotalVnd?: string;
+  priceLines?: PriceEstimateLine[];
+  issues?: CatalogIssue[];
+  engravings?: PreviewEngraving[];
+}
+
+export interface OrderPreview {
+  items?: PreviewItem[];
+  amounts?: OrderAmounts;
+  distanceKm?: number;
+  issues?: CatalogIssue[];
+  canOrder?: boolean;
+  engravingToken?: string;
+  needsStoreVisit?: boolean;
+  pricedAt: string;
+}
+
+export interface OrderPayment {
+  paymentId: string;
+  paymentType: OrderPaymentType;
+  amountVnd: string;
+  status: OrderPaymentStatus;
+  requestCode?: string;
+  /** Staff only. */
+  transactionCode?: string;
+  expiresAt?: string;
+  paidAt?: string;
+  createdAt: string;
+}
+
+export interface DepositPayment {
+  payment: OrderPayment;
+  /** A payment instruction: never log it. */
+  qrCode?: string;
+  checkoutUrl?: string;
+}
+
+export interface PlacedOrder {
+  order: OrderDetail;
+  deposit: DepositPayment;
+}
+
+export interface OrderEngraving extends EngravingContent {
+  engravingId: string;
+  status: RingEngravingStatus;
+  artwork?: CatalogAssetLink;
+  confirmedAt?: string;
+}
+
+export interface OrderAllocation {
+  lotId: string;
+  lotCode: string;
+  quantity: number;
+  status: 'RESERVED' | 'ISSUED';
+}
+
+export interface OrderComponent {
+  componentId: string;
+  componentType: OrderComponentType;
+  sku?: string;
+  name?: string;
+  positionCode?: string;
+  quantity: number;
+  quantityHeld?: number;
+  allocations?: OrderAllocation[];
+}
+
+export interface OrderStone {
+  positionCode: string;
+  gemstoneId: string;
+  quantity: number;
+  sku: string;
+  name: string;
+}
+
+export interface OrderRing {
+  ringItemId: string;
+  itemNo: number;
+  status: RingItemStatus;
+  designId: string;
+  designType: DesignType;
+  templateName: string;
+  materialName: string;
+  ringSizeCode: string;
+  weightG?: number;
+  model?: CatalogAssetLink;
+  stones?: OrderStone[];
+  engravings?: OrderEngraving[];
+  priceVnd: string;
+  priceLines?: PriceEstimateLine[];
+  quoteId?: string;
+  serialNo?: string;
+  /** This and `waitingForStock` are for staff only. */
+  components?: OrderComponent[];
+  waitingForStock?: boolean;
+}
+
+export interface OrderCustomer {
+  userId: string;
+  fullName: string;
+  accountType: 'REGISTERED' | 'GUEST';
+  email?: string;
+}
+
+export interface OrderDetail {
+  orderId: string;
+  orderCode: string;
+  status: OrderStatus;
+  fulfillmentMethod: FulfillmentMethod;
+  recipientName: string;
+  recipientPhone: string;
+  deliveryAddress?: OrderAddress;
+  amounts: OrderAmounts;
+  rings?: OrderRing[];
+  payments?: OrderPayment[];
+  customerActions?: CustomerAction[];
+  cancelReason?: string;
+  createdAt: string;
+  completedAt?: string;
+  updatedAt: string;
+  /** Staff only. */
+  customer?: OrderCustomer;
+}
+
+export interface OrderListRequest {
+  actor: VerifiedActor;
+  pagination: GrpcPaginationRequest;
+  status?: OrderStatus;
+}
+
+export interface OrderStaffListRequest {
+  pagination: GrpcPaginationRequest;
+  status?: OrderStatus;
+  search?: string;
+  waiting?: OrderWait;
+}
+
+export interface OrderListItem {
+  orderId: string;
+  orderCode: string;
+  status: OrderStatus;
+  fulfillmentMethod: FulfillmentMethod;
+  ringCount: number;
+  firstRingName: string;
+  totalVnd: string;
+  createdAt: string;
+  depositExpiresAt?: string;
+  /** The next ones are for staff only. */
+  recipientName?: string;
+  recipientPhone?: string;
+  waitingForStock?: boolean;
+  waitingForFingerprint?: boolean;
+}
+
+export interface OrderRequest {
+  actor: VerifiedActor;
+  orderId: string;
+}
+
+export interface OrderStaffRequest {
+  orderId: string;
+}
+
+export interface OrderRingRequest extends OrderRequest {
+  ringItemId: string;
+}
+
+export interface OrderPaymentRequest extends OrderRequest {
+  paymentId: string;
+}
+
+export interface OrderCancelRequest extends OrderRequest {
+  reason?: string;
+}
+
+export interface OrderFulfillmentRequest extends OrderRequest {
+  fulfillmentMethod: FulfillmentMethod;
+  deliveryAddress?: OrderAddress;
+  recipientName: string;
+  recipientPhone: string;
+}
+
+export interface OrderTimeline {
+  items?: { code: OrderTimelineCode; at: string }[];
+}
+
+export interface OrderEvent {
+  eventId: string;
+  action: string;
+  at: string;
+  /** Absent: the system. */
+  actor?: { userId: string; fullName: string };
+  changesJson?: string;
+}
+
+export interface OrderEventListResponse {
+  items?: OrderEvent[];
+}
+
+export interface OrderPaymentListResponse {
+  items?: OrderPayment[];
+}
+
+export interface DepositOpenRequest extends OrderRequest {
+  returnUrl: string;
+  cancelUrl: string;
+}
+
+export interface PayosNoticeRequest {
+  dataJson: string;
+  signature: string;
+}
+
+export interface PayosNoticeResponse {
+  applied?: boolean;
+  orderId?: string;
+  paymentId?: string;
+  amountVnd?: string;
+}
+
+/** 0 is not on the wire. */
+export interface OrderStageCounts {
+  pendingDeposit?: number;
+  processing?: number;
+  readyForFulfillment?: number;
+  deliveryFailed?: number;
+  refundPending?: number;
+  completed?: number;
+  cancelled?: number;
+}
+
+/** 0 is not on the wire. */
+export interface OrderActionCounts {
+  waitingForStock?: number;
+  waitingForFingerprint?: number;
+  readyToAssign?: number;
+  refundPending?: number;
+}
+
+type Call<Request, Response> = (
+  request: Request,
+  metadata?: Metadata,
+) => Observable<Response>;
+
+export interface OrderServiceClient {
+  previewOrder: Call<OrderPreviewRequest, OrderPreview>;
+  placeOrder: Call<OrderPlaceRequest, PlacedOrder>;
+  listOrders: Call<OrderListRequest, PaginatedGrpcResult<OrderListItem>>;
+  getOrder: Call<OrderRequest, OrderDetail>;
+  getOrderTimeline: Call<OrderRequest, OrderTimeline>;
+  getOrderRing: Call<OrderRingRequest, OrderRing>;
+  cancelOrder: Call<OrderCancelRequest, OrderDetail>;
+  changeFulfillment: Call<OrderFulfillmentRequest, OrderDetail>;
+}
+
+export interface OrderPaymentServiceClient {
+  openDeposit: Call<DepositOpenRequest, DepositPayment>;
+  listOrderPayments: Call<OrderRequest, OrderPaymentListResponse>;
+  getOrderPayment: Call<OrderPaymentRequest, OrderPayment>;
+  handlePayosWebhook: Call<PayosNoticeRequest, PayosNoticeResponse>;
+}
+
+export interface OrderStaffServiceClient {
+  listStaffOrders: Call<
+    OrderStaffListRequest,
+    PaginatedGrpcResult<OrderListItem>
+  >;
+  getOrderStageCounts: Call<Record<string, never>, OrderStageCounts>;
+  getOrderActionCounts: Call<Record<string, never>, OrderActionCounts>;
+  getStaffOrder: Call<OrderStaffRequest, OrderDetail>;
+  listOrderEvents: Call<OrderStaffRequest, OrderEventListResponse>;
+}

@@ -11,7 +11,6 @@ import {
   OrderCancellationDetailDto,
   OrderCancellationSummaryDto,
 } from '../dto/order-cancellation.dto';
-import { StoreCashPaymentDto } from '../dto/store-cash-payment.dto';
 
 export function ApiOrderCancellation(summary: string) {
   return applyDecorators(
@@ -71,23 +70,6 @@ export function ApiOrderCancellationDetail() {
     ApiSuccessResponse({ type: OrderCancellationDetailDto, status: 200 }),
     ApiNotFoundResponse({
       description: 'Order or cancellation request not found',
-    }),
-  );
-}
-
-export function ApiRecordStoreCashPayment() {
-  return applyDecorators(
-    ApiOperation({
-      summary: '[ORDER-ADMIN] Record Store cash payment (temporarily disabled)',
-      description:
-        'Needs ORDER_MANAGE_OPERATIONS. Since 09/12/2026 (D6) all store cash collection is switched off: every order is paid through PayOS only and this route always answers 409 CASH_NOT_ALLOWED. The route is kept so cash can be re-enabled later.',
-    }),
-    ApiSuccessResponse({ type: StoreCashPaymentDto, status: 201 }),
-    ApiBadRequestResponse({ description: 'Invalid amount or request id' }),
-    ApiNotFoundResponse({ description: 'Order not found' }),
-    ApiConflictResponse({
-      description:
-        'CASH_NOT_ALLOWED: cash is not accepted at the moment (PayOS only). AMOUNT_DUE_CHANGED:<amount>: amount differs from the amount due. PAYOS_PAYMENT_PENDING: an open PayOS link exists. REQUEST_ID_IN_USE: the requestId was used for another payment.',
     }),
   );
 }

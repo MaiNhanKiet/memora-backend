@@ -1,0 +1,423 @@
+syntax = "proto3";
+
+package memora.ordering.v1;
+
+import "catalog/v1/catalog.proto";
+import "common/v1/actor.proto";
+import "common/v1/pagination.proto";
+import "design/v1/cart.proto";
+import "pricing/v1/pricing.proto";
+
+// Orders and their deposit (docs/plans/active/ordering-v3.md, part 5a).
+// A buyer is a customer or a guest with a verified email; an order of somebody else is not found.
+// The Gateway checks the permission of the staff methods.
+// Errors carry a stable code as the message: ORDER_REASONS in
+// libs/contracts/src/ordering/ordering.grpc.ts.
+
+service OrderService {
+  // What the order will be: prices, delivery, problems and every engraving as it will be engraved.
+  // Writes nothing.
+  rpc PreviewOrder (OrderPreviewRequest) returns (OrderPreview);
+  // The order with its deposit, then the PayOS link. Without a link: OpenDeposit makes it.
+  rpc PlaceOrder (OrderPlaceRequest) returns (PlacedOrder);
+  rpc ListOrders (OrderListRequest) returns (OrderListResponse);
+  rpc GetOrder (OrderRequest) returns (OrderDetail);
+  rpc GetOrderTimeline (OrderRequest) returns (OrderTimeline);
+  rpc GetOrderRing (OrderRingRequest) returns (OrderRing);
+  // Only before the deposit. Again: the same answer.
+  rpc CancelOrder (OrderCancelRequest) returns (OrderDetail);
+  rpc ChangeFulfillment (OrderFulfillmentRequest) returns (OrderDetail);
+}
+
+service OrderPaymentService {
+  // The QR of the open deposit, always the same one. Makes the link when there is none.
+  rpc OpenDeposit (DepositOpenRequest) returns (DepositPayment);
+  rpc ListOrderPayments (OrderRequest) returns (OrderPaymentListResponse);
+  rpc GetOrderPayment (OrderPaymentRequest) returns (OrderPayment);
+  // Called by PayOS. The signature is the only proof. The same webhook again changes nothing.
+  rpc HandlePayosWebhook (PayosNoticeRequest) returns (PayosNoticeResponse);
+}
+
+service OrderStaffService {
+  rpc ListStaffOrders (OrderStaffListRequest) returns (OrderListResponse);
+  rpc GetOrderStageCounts (OrderCountsRequest) returns (OrderStageCounts);
+  rpc GetOrderActionCounts (OrderCountsRequest) returns (OrderActionCounts);
+  rpc GetStaffOrder (OrderStaffRequest) returns (OrderDetail);
+  rpc ListOrderEvents (OrderStaffRequest) returns (OrderEventListResponse);
+}
+
+message OrderAddress {
+  string address = 1;
+  double lat = 2;
+  double lng = 3;
+  optional string note = 4;
+}
+
+message OrderPreviewRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  repeated string item_ids = 2;
+  // DELIVERY, STORE_PICKUP.
+  string fulfillment_method = 3;
+  // Only with DELIVERY, and then required.
+  optional OrderAddress delivery_address = 4;
+}
+
+message OrderPlaceRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  repeated string item_ids = 2;
+  string fulfillment_method = 3;
+  optional OrderAddress delivery_address = 4;
+  string recipient_name = 5;
+  string recipient_phone = 6;
+  // What the customer saw. Only compared.
+  int64 expected_total_vnd = 7;
+  // Of the preview. Only with an engraving.
+  optional string engraving_token = 8;
+  bool engraving_confirmed = 9;
+  // Required when a fingerprint is taken in the store.
+  bool store_visit_accepted = 10;
+  string return_url = 11;
+  string cancel_url = 12;
+}
+
+message OrderAmounts {
+  int64 rings_vnd = 1;
+  int64 delivery_fee_vnd = 2;
+  int64 extra_fee_vnd = 3;
+  int64 total_vnd = 4;
+  int64 deposit_vnd = 5;
+  // Deposit and balance received, minus what was refunded.
+  int64 paid_vnd = 6;
+  // Negative: MEMORA owes it.
+  int64 remaining_vnd = 7;
+}
+
+message PreviewEngraving {
+  // TEXT, SOUNDWAVE, FINGERPRINT.
+  string engraving_type = 1;
+  string zone_code = 2;
+  optional string text = 3;
+  optional string font = 4;
+  optional double height_mm = 5;
+  optional string style = 6;
+  optional int32 segment_start_ms = 7;
+  optional string source_name = 8;
+  // TEXT and SOUNDWAVE of a ring without problems: exactly what will be engraved.
+  optional string svg = 9;
+  // A fingerprint that is taken in the store after the deposit.
+  bool needs_store_visit = 10;
+}
+
+message PreviewItem {
+  string item_id = 1;
+  string design_type = 2;
+  optional string design_name = 3;
+  string template_name = 4;
+  string material_name = 5;
+  string ring_size_code = 6;
+  optional memora.catalog.v1.CatalogAssetLink cover_image = 7;
+  repeated memora.design.v1.CartItemStone stones = 8;
+  int32 quantity = 9;
+  // Absent when the ring cannot be priced.
+  optional int64 unit_price_vnd = 10;
+  optional int64 subtotal_vnd = 11;
+  repeated memora.pricing.v1.PriceEstimateLine price_lines = 12;
+  repeated memora.catalog.v1.CatalogIssue issues = 13;
+  repeated PreviewEngraving engravings = 14;
+}
+
+message OrderPreview {
+  repeated PreviewItem items = 1;
+  // Nothing was paid yet: paid_vnd is 0. Absent while something has no price.
+  optional OrderAmounts amounts = 2;
+  // Road distance of a delivery.
+  optional double distance_km = 3;
+  // Every problem of the order, those of its items included (`field` starts with `itemIds[0]`).
+  repeated memora.catalog.v1.CatalogIssue issues = 4;
+  bool can_order = 5;
+  // Send it back with the order. Absent without an engraving, and while there are problems.
+  optional string engraving_token = 6;
+  bool needs_store_visit = 7;
+  string priced_at = 8;
+}
+
+message PlacedOrder {
+  OrderDetail order = 1;
+  DepositPayment deposit = 2;
+}
+
+message DepositPayment {
+  OrderPayment payment = 1;
+  // Text of the VietQR. Absent when only the address could be found again.
+  optional string qr_code = 2;
+  // Absent: PayOS did not answer. OpenDeposit tries again.
+  optional string checkout_url = 3;
+}
+
+message OrderPayment {
+  string payment_id = 1;
+  // DEPOSIT, BALANCE, REFUND, SERVICE_FEE.
+  string payment_type = 2;
+  int64 amount_vnd = 3;
+  // PENDING, SUCCEEDED, FAILED, EXPIRED.
+  string status = 4;
+  // `orderCode` of PayOS.
+  optional int64 request_code = 5;
+  // Of the bank, for staff only. Not unique.
+  optional string transaction_code = 6;
+  optional string expires_at = 7;
+  optional string paid_at = 8;
+  string created_at = 9;
+}
+
+message OrderEngraving {
+  string engraving_id = 1;
+  string engraving_type = 2;
+  string zone_code = 3;
+  // WAITING_CONTENT, WAITING_CONFIRM, CONFIRMED.
+  string status = 4;
+  optional string text = 5;
+  optional string font = 6;
+  optional double height_mm = 7;
+  optional string style = 8;
+  optional int32 segment_start_ms = 9;
+  optional string source_name = 10;
+  bool needs_store_visit = 11;
+  // The file that is engraved; its link ends after ten minutes.
+  optional memora.catalog.v1.CatalogAssetLink artwork = 12;
+  optional string confirmed_at = 13;
+}
+
+message OrderAllocation {
+  string lot_id = 1;
+  string lot_code = 2;
+  int32 quantity = 3;
+  // RESERVED, ISSUED.
+  string status = 4;
+}
+
+message OrderComponent {
+  string component_id = 1;
+  // PRESET_BLANK, CUSTOM_BLANK, GEMSTONE.
+  string component_type = 2;
+  // Absent for CUSTOM_BLANK, which a workshop makes.
+  optional string sku = 3;
+  optional string name = 4;
+  optional string position_code = 5;
+  int32 quantity = 6;
+  // Held for the ring or already issued to the Jeweler.
+  int32 quantity_held = 7;
+  repeated OrderAllocation allocations = 8;
+}
+
+message OrderStone {
+  string position_code = 1;
+  string gemstone_id = 2;
+  int32 quantity = 3;
+  string sku = 4;
+  string name = 5;
+}
+
+message OrderRing {
+  string ring_item_id = 1;
+  int32 item_no = 2;
+  // PREPARING, ASSIGNED, IN_PRODUCTION, PENDING_QC, QC_PASSED.
+  string status = 3;
+  string design_id = 4;
+  string design_type = 5;
+  // Taken from the snapshot of the design: a later change of the catalog changes nothing here.
+  string template_name = 6;
+  string material_name = 7;
+  string ring_size_code = 8;
+  optional double weight_g = 9;
+  optional memora.catalog.v1.CatalogAssetLink model = 10;
+  repeated OrderStone stones = 11;
+  repeated OrderEngraving engravings = 12;
+  int64 price_vnd = 13;
+  repeated memora.pricing.v1.PriceEstimateLine price_lines = 14;
+  optional string quote_id = 15;
+  optional string serial_no = 16;
+  // Staff only.
+  repeated OrderComponent components = 17;
+  bool waiting_for_stock = 18;
+}
+
+message OrderDetail {
+  string order_id = 1;
+  string order_code = 2;
+  // PENDING_DEPOSIT, PROCESSING, READY_FOR_FULFILLMENT, DELIVERY_FAILED, REFUND_PENDING, COMPLETED,
+  // CANCELLED.
+  string status = 3;
+  string fulfillment_method = 4;
+  string recipient_name = 5;
+  string recipient_phone = 6;
+  optional OrderAddress delivery_address = 7;
+  OrderAmounts amounts = 8;
+  repeated OrderRing rings = 9;
+  repeated OrderPayment payments = 10;
+  // What the customer has to do now: PAY_DEPOSIT, GIVE_FINGERPRINT.
+  repeated string customer_actions = 11;
+  optional string cancel_reason = 12;
+  string created_at = 13;
+  optional string completed_at = 14;
+  string updated_at = 15;
+  // Staff only.
+  optional OrderCustomer customer = 16;
+}
+
+message OrderCustomer {
+  string user_id = 1;
+  string full_name = 2;
+  // REGISTERED, GUEST.
+  string account_type = 3;
+  optional string email = 4;
+}
+
+message OrderListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+  optional string status = 3;
+}
+
+message OrderStaffListRequest {
+  memora.common.v1.PaginationRequest pagination = 1;
+  optional string status = 2;
+  // Part of the order code, the name or the phone number of the recipient.
+  optional string search = 3;
+  // STOCK, FINGERPRINT: PROCESSING orders with a ring that waits for it.
+  optional string waiting = 4;
+}
+
+message OrderListItem {
+  string order_id = 1;
+  string order_code = 2;
+  string status = 3;
+  string fulfillment_method = 4;
+  int32 ring_count = 5;
+  // Name of the template of the first ring.
+  string first_ring_name = 6;
+  int64 total_vnd = 7;
+  string created_at = 8;
+  // While the deposit is open.
+  optional string deposit_expires_at = 9;
+  // The next ones are for staff only.
+  optional string recipient_name = 10;
+  optional string recipient_phone = 11;
+  bool waiting_for_stock = 12;
+  bool waiting_for_fingerprint = 13;
+}
+
+message OrderListResponse {
+  repeated OrderListItem data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message OrderRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+
+message OrderStaffRequest {
+  string order_id = 1;
+}
+
+message OrderCountsRequest {}
+
+message OrderRingRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+}
+
+message OrderPaymentRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string payment_id = 3;
+}
+
+message OrderCancelRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  optional string reason = 3;
+}
+
+message OrderFulfillmentRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string fulfillment_method = 3;
+  optional OrderAddress delivery_address = 4;
+  string recipient_name = 5;
+  string recipient_phone = 6;
+}
+
+message OrderTimelineEntry {
+  // ORDER_PLACED, DEPOSIT_PAID, FULFILLMENT_CHANGED, ORDER_CANCELLED, ORDER_COMPLETED.
+  string code = 1;
+  string at = 2;
+}
+
+message OrderTimeline {
+  repeated OrderTimelineEntry items = 1;
+}
+
+message OrderEvent {
+  string event_id = 1;
+  string action = 2;
+  string at = 3;
+  // Absent: the system.
+  optional OrderEventActor actor = 4;
+  // JSON object of `{ field: [before, after] }`.
+  optional string changes_json = 5;
+}
+
+message OrderEventActor {
+  string user_id = 1;
+  string full_name = 2;
+}
+
+message OrderEventListResponse {
+  repeated OrderEvent items = 1;
+}
+
+message OrderPaymentListResponse {
+  repeated OrderPayment items = 1;
+}
+
+message DepositOpenRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string return_url = 3;
+  string cancel_url = 4;
+}
+
+message PayosNoticeRequest {
+  // The `data` object exactly as it came: the signature covers all of it.
+  string data_json = 1;
+  string signature = 2;
+}
+
+message PayosNoticeResponse {
+  // This call turned the deposit into SUCCEEDED.
+  bool applied = 1;
+  optional string order_id = 2;
+  optional string payment_id = 3;
+  optional int64 amount_vnd = 4;
+}
+
+message OrderStageCounts {
+  int32 pending_deposit = 1;
+  int32 processing = 2;
+  int32 ready_for_fulfillment = 3;
+  int32 delivery_failed = 4;
+  int32 refund_pending = 5;
+  int32 completed = 6;
+  int32 cancelled = 7;
+}
+
+message OrderActionCounts {
+  int32 waiting_for_stock = 1;
+  int32 waiting_for_fingerprint = 2;
+  // Orders with a ring that has everything it needs and no Jeweler.
+  int32 ready_to_assign = 3;
+  int32 refund_pending = 4;
+}

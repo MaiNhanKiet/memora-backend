@@ -79,19 +79,38 @@ export const ASSET_UPLOAD_RULES: Readonly<
   },
 };
 
+/** Also what other services store. The Gateway never uses it: a person cannot send an artwork. */
+export const SERVICE_UPLOAD_RULES: Readonly<
+  Partial<Record<string, AssetUploadRule>>
+> = {
+  ...ASSET_UPLOAD_RULES,
+  ARTWORK: {
+    mimeTypes: { 'image/svg+xml': 'svg' },
+    maxBytes: 2 * MB,
+    mayBePublic: false,
+  },
+};
+
 export const ASSET_FILE_NAME_MAX_LENGTH = 200;
 
 /** Why an upload request cannot be accepted, or undefined. */
-export function assetUploadProblem(input: {
-  readonly assetType: string;
-  readonly mimeType: string;
-  readonly sizeBytes: number;
-  readonly isPrivate: boolean;
-}): string | undefined {
-  if (!isUploadableAssetType(input.assetType)) {
-    return `assetType must be one of ${UPLOADABLE_ASSET_TYPES.join(', ')}`;
+export function assetUploadProblem(
+  input: {
+    readonly assetType: string;
+    readonly mimeType: string;
+    readonly sizeBytes: number;
+    readonly isPrivate: boolean;
+  },
+  rules: Readonly<
+    Partial<Record<string, AssetUploadRule>>
+  > = ASSET_UPLOAD_RULES,
+): string | undefined {
+  const rule = Object.hasOwn(rules, input.assetType)
+    ? rules[input.assetType]
+    : undefined;
+  if (!rule) {
+    return `assetType must be one of ${Object.keys(rules).join(', ')}`;
   }
-  const rule = ASSET_UPLOAD_RULES[input.assetType];
   if (!Object.hasOwn(rule.mimeTypes, input.mimeType)) {
     return `mimeType of ${input.assetType} must be one of ${Object.keys(rule.mimeTypes).join(', ')}`;
   }

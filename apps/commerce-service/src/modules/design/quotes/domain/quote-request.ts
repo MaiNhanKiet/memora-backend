@@ -9,7 +9,7 @@ import {
   type QuoteStatus,
   type TechnicalSpec,
 } from '@app/contracts';
-import { quoteStatusAt } from '../../shared/domain/quote-status';
+import { quoteStatusAt } from '../../../shared/ring-designs/quote-status';
 import type { DesignedRing } from '../../shared/domain/ring-design';
 
 /** `design.quote_requests.status` */

@@ -1,327 +1,172 @@
 import { applyDecorators } from '@nestjs/common';
 import {
-  ApiBearerAuth,
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOperation,
-  ApiParam,
-  ApiResponse,
+  ApiPreconditionFailedResponse,
+  ApiServiceUnavailableResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
-  AdminOrderDetailsResponseDto,
-  AdminOrderSummaryDto,
-  CancelOrderResponseDto,
-  CreateOrderResponseDto,
-  OrderDetailsResponseDto,
-  RingItemDetailResponseDto,
-  ConfirmRingItemDesignResponseDto,
-  ListRingItemVersionsResponseDto,
-  RingItemVersionStatusResponseDto,
-  UpdateCurrentRingItemVersionResponseDto,
-} from '../dto';
+  OrderDto,
+  OrderListItemDto,
+  OrderPreviewDto,
+  OrderRingDto,
+  OrderTimelineEntryDto,
+  PlacedOrderDto,
+} from '../dto/orders.response.dto';
 
-import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
-
-const bearer = ApiBearerAuth('bearer');
-const unauthorized = ApiResponse({
-  status: 401,
-  description: 'Missing or invalid access token',
-});
-const forbidden = (reason?: string) =>
-  ApiResponse({
-    status: 403,
-    description: reason ?? 'Caller lacks the required permission or ownership',
-  });
-const notFound = (resource: string) =>
-  ApiResponse({
-    status: 404,
-    description: `${resource} not found`,
-  });
-
-export function ApiCreateOrderDocs() {
+export function ApiBuyerRoute(
+  summary: string,
+  description: string,
+  unavailable?: string,
+) {
   return applyDecorators(
-    ApiAllowGuest({ verified: true }),
     ApiOperation({
-      summary: '[ORDER-001] Create Order from selected ring design drafts',
-      description:
-        'Converts 1-2 selected drafts into an Order with Ring Items, Version V1 snapshot, and Provisional Quote. ' +
-        'Sets initial status to AWAITING_P1 (for FP/SW rings) or PENDING_FINAL_QUOTE (for All-NONE rings). ' +
-        'For FP/SW, use the current privacyNoticeVersion from GET /api/v1/personalization/policies/current. ' +
-        'Certified gemstones selected in the cart are held for 15 minutes. If any cannot be held, all selected drafts remain in the cart. ' +
-        'Selected drafts are converted and detached from active cart upon success. ' +
-        'expectedTotal is required for every order: send finalTotal from POST /cart/validate-checkout. The transaction re-prices the selected drafts and, if their total differs, fails with 409 PRICE_CHANGED:<newTotal> before anything is written (no order, no P1 obligation, the drafts stay in the cart). ' +
-        'All-NONE with confirmFinalQuote=true and expectedTotal: in the same transaction the system issues the Final Quote (delivery fee 0, no expiry), records the customer confirmation and reserves certified stones, then the order waits in AWAITING_P1: pay P1 = 30% of the Final Quote through PayOS within 24 hours of this confirmation (see nextPayment, stage DEPOSIT_P1). The Production Lock is created only after P1 succeeds; an unpaid order is cancelled automatically and the stones and blanks are released. The remaining 70% (P3) is paid through PayOS when the order is READY_FOR_HANDOVER. ' +
-        'If a price, blank stock or a certified stone is unavailable the order is still created and waits for a Manager Final Quote (finalQuoteStatus PENDING_MANAGER + finalQuoteReason). Replaying the same requestId returns the same order, quote and confirmation.',
+      summary,
+      description: `A signed-in customer or a guest with a verified email. ${description}`,
     }),
-    ApiSuccessResponse({
-      type: CreateOrderResponseDto,
-      status: 201,
+    ApiForbiddenResponse({
       description:
-        'Order created. Provisional Quote by default; with confirmFinalQuote on an All-NONE order the Final Quote and confirmation are created too (finalQuoteStatus CONFIRMED, status AWAITING_P1, nextPayment DEPOSIT_P1) or the order waits for the Manager (PENDING_MANAGER; nothing is collected until the customer confirms the Manager Final Quote).',
+        '`ORDER_CUSTOMER_ONLY`: a staff account, or a guest without a verified email',
     }),
-    ApiResponse({
-      status: 400,
+    ApiServiceUnavailableResponse({ description: unavailable }),
+  );
+}
+
+export const orderNotFound = (more = '') =>
+  ApiNotFoundResponse({
+    description: `\`ORDER_NOT_FOUND\`: also for an order of somebody else. ${more}`,
+  });
+
+const audioSilent = () =>
+  ApiUnprocessableEntityResponse({
+    description:
+      '`ENGRAVING_AUDIO_SILENT`: nothing to hear in the three seconds of a sound wave. `ENGRAVING_SEGMENT_OUT_OF_RANGE`: they are outside the recording.',
+  });
+
+export function ApiPreviewOrderDocs() {
+  return applyDecorators(
+    ApiBuyerRoute(
+      'What an order would cost, and the engravings as they will be engraved',
+      'Writes nothing and holds no stock. Problems are in `issues`, not an error. Show the engravings and ask the customer to agree: they cannot change after the deposit.',
+      '`DELIVERY_ROUTING_UNAVAILABLE`: the distance cannot be measured now; `STORE_PICKUP` works. `SETTINGS_UNAVAILABLE`. `PROCESSING_WORKER_UNAVAILABLE`: a sound wave cannot be drawn now.',
+    ),
+    ApiSuccessResponse({ type: OrderPreviewDto }),
+    ApiBadRequestResponse({ description: 'The body is not valid' }),
+    ApiNotFoundResponse({
+      description: '`CART_ITEM_NOT_FOUND`: an item is not in the cart',
+    }),
+    audioSilent(),
+  );
+}
+
+export function ApiPlaceOrderDocs() {
+  return applyDecorators(
+    ApiBuyerRoute(
+      'Place the order',
+      'The rings leave the cart. Stock is held when the deposit is paid, so another customer can be first. When PayOS does not answer, the order stands and `deposit.checkoutUrl` is null: ask with `POST /orders/:orderId/payments`.',
+      '`PAYMENT_UNAVAILABLE`: PayOS is not configured. `DELIVERY_ROUTING_UNAVAILABLE`, `SETTINGS_UNAVAILABLE`, `PROCESSING_WORKER_UNAVAILABLE`, `ASSET_STORAGE_UNAVAILABLE`. Nothing was ordered.',
+    ),
+    ApiSuccessResponse({ type: PlacedOrderDto, status: 201 }),
+    ApiBadRequestResponse({
       description:
-        'Invalid payload (including a missing expectedTotal), invalid draft count, or missing Pre-P1 consent for personalized items',
+        'The body is not valid. `PAYMENT_REDIRECT_URL_NOT_ALLOWED`: an app address that is not in MOBILE_REDIRECT_URIS.',
     }),
-    unauthorized,
-    forbidden('Guest checkout is not permitted for personalized rings'),
-    notFound('One or more selected drafts not found or not in cart'),
-    ApiResponse({
-      status: 409,
+    ApiNotFoundResponse({
+      description: '`CART_ITEM_NOT_FOUND`: an item is not in the cart',
+    }),
+    ApiConflictResponse({
       description:
-        'The privacy notice changed, a selected draft or price changed, or a certified gemstone became unavailable. Reload the affected data before placing the order again. ' +
-        'Optional guards: message DRAFT_CHANGED:<draftId> when an expectedDrafts entry no longer matches; REQUEST_ID_IN_USE when requestId was already used with another payload or owner; PRICE_CHANGED:<newTotal> when the re-priced total of the selected drafts, or with confirmFinalQuote the fresh Final Quote total, differs from expectedTotal (nothing is created; validate the cart again and confirm the new total).',
+        '`ORDER_PRICE_CHANGED`: the total is not `expectedTotalVnd`; `details` holds `CURRENT_TOTAL_VND` with the new one in `message`. `ORDER_ENGRAVING_CHANGED`: the engravings are not those of `engravingToken`. `ORDER_ITEMS_CHANGED`: a ring was changed or ordered at the same time. Ask for a new preview.',
     }),
-    ApiResponse({
-      status: 503,
+    ApiPreconditionFailedResponse({
       description:
-        'The current privacy notice could not be verified for FP/SW checkout. Retry later.',
+        '`ORDER_ITEMS_NOT_AVAILABLE`: `details` holds all the `issues` of the preview. `ORDER_ENGRAVING_NOT_CONFIRMED`: send `engravingToken` and `engravingConfirmed`. `ORDER_STORE_VISIT_NOT_ACCEPTED`: send `storeVisitAccepted`.',
     }),
+    audioSilent(),
   );
 }
 
 export function ApiListOrdersDocs() {
   return applyDecorators(
-    ApiAllowGuest({ verified: true }),
-    ApiOperation({
-      summary: '[ORDER-002] List customer orders',
-      description:
-        'Returns paginated list of orders owned by the current customer or verified guest.',
-    }),
+    ApiBuyerRoute('My orders', 'Newest first.'),
     ApiSuccessResponse({
-      type: AdminOrderSummaryDto,
+      type: OrderListItemDto,
       isArray: true,
       paginated: true,
-      description: 'List of orders returned successfully',
     }),
-    ApiResponse({
-      status: 400,
-      description: 'Invalid pagination query parameters',
-    }),
-    unauthorized,
+    ApiBadRequestResponse({ description: 'A filter is not valid' }),
   );
 }
 
-export function ApiGetOrderByIdDocs() {
+export function ApiGetOrderDocs() {
   return applyDecorators(
-    ApiAllowGuest({ verified: true }),
-    ApiOperation({
-      summary: '[ORDER-003] Get Order Details by ID',
-      description:
-        'Returns complete order details including ring items, pricing, current quote, and active stage.',
-    }),
-    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
-    ApiSuccessResponse({
-      type: OrderDetailsResponseDto,
-      description: 'Order details returned successfully',
-    }),
-    unauthorized,
-    forbidden('Caller does not own this order'),
-    notFound('Order'),
+    ApiBuyerRoute(
+      'One of my orders',
+      'As it was ordered, whatever happens to the catalog. Links of files end after ten minutes.',
+    ),
+    ApiSuccessResponse({ type: OrderDto }),
+    orderNotFound(),
   );
 }
 
 export function ApiGetOrderTimelineDocs() {
   return applyDecorators(
-    bearer,
-    ApiOperation({
-      summary: '[ORDER-004] Get Order Timeline & Production Stage-Gates',
-      description:
-        'Returns historical events and current stage gates. The source is RECORDED for a stored timestamp and DERIVED for a stage inferred from the current order status.',
-    }),
-    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
-    ApiSuccessResponse({
-      type: AdminOrderDetailsResponseDto,
-      description: 'Order timeline and stage gates returned successfully',
-    }),
-    unauthorized,
-    forbidden('Caller does not own this order'),
-    notFound('Order'),
+    ApiBuyerRoute('What happened to an order', 'Oldest first.'),
+    ApiSuccessResponse({ type: OrderTimelineEntryDto, isArray: true }),
+    orderNotFound(),
   );
 }
 
-export function ApiGetRingItemDetailsDocs() {
+export function ApiGetOrderRingDocs() {
   return applyDecorators(
-    bearer,
-    ApiOperation({
-      summary: '[ORDER-007] Get Ring Item Details in Order',
-      description:
-        'Returns the locked specifications and, when ready for handover, the verified certificates of any equivalent replacement stones.',
-    }),
-    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
-    ApiParam({
-      name: 'ringItemId',
-      description: 'Ring Item UUID',
-      type: String,
-    }),
-    ApiSuccessResponse({
-      type: RingItemDetailResponseDto,
-      description: 'Ring item details returned successfully',
-    }),
-    unauthorized,
-    forbidden('Caller does not own this order item'),
-    notFound('Order or ring item'),
-  );
-}
-
-export function ApiListRingItemVersionsDocs() {
-  return applyDecorators(
-    bearer,
-    ApiOperation({
-      summary: '[ORDER-008] List Design Iteration Versions for a Ring Item',
-      description:
-        'Returns version history (V1, V2, V3...) oldest first. Each version carries id, versionNo, status, isCurrent (true only for the current version), memoryEnabled (always true or false), revision, revisionKind (INITIAL | CUSTOMER_EDIT | MANAGER_REQUESTED), submittedAt, customerConfirmedAt and parentVersionId, plus designEdit (quota 1, which buttons are allowed) for FINGERPRINT/SOUNDWAVE items. designEdit is absent for NONE items.',
-    }),
-    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
-    ApiParam({
-      name: 'ringItemId',
-      description: 'Ring Item UUID',
-      type: String,
-    }),
-    ApiSuccessResponse({
-      type: ListRingItemVersionsResponseDto,
-      description: 'List of ring item versions returned successfully',
-    }),
-    unauthorized,
-    forbidden('Caller does not own this order item'),
-    notFound('Order or ring item'),
-  );
-}
-
-export function ApiUpdateCurrentRingItemVersionDocs() {
-  return applyDecorators(
-    bearer,
-    ApiOperation({
-      summary: '[ORDER-009] Customer updates current version draft specs',
-      description:
-        'Allows customer to adjust target size, change reason or memory flag while current version is in DRAFT. gemstoneSelections may swap the option of existing ordinary stone slots (same slot and group, no stock check, certified stones untouched, 400 otherwise). memoryEnabled false is applied, and targetSize 0 returns 400 (neither is ignored). memoryEnabled sent alone changes only the Digital Memory flag of the current FINGERPRINT/SOUNDWAVE version in any version status until the Final Confirmation: no new version, the customer edit quota is not used and the price does not change. The response keeps the wire names (versionId, versionNo, updatedAt).',
-    }),
-    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
-    ApiParam({
-      name: 'ringItemId',
-      description: 'Ring Item UUID',
-      type: String,
-    }),
-    ApiSuccessResponse({
-      type: UpdateCurrentRingItemVersionResponseDto,
-      description: 'Version updated successfully',
-    }),
-    ApiResponse({
-      status: 400,
-      description:
-        'Version is not DRAFT for a size, reason or stone change; targetSize is not greater than 0; or memoryEnabled true on a NONE ring item',
-    }),
-    ApiResponse({
-      status: 409,
-      description:
-        'VERSION_CHANGED:<currentVersionId> when expectedVersionId is not the current version; VERSION_CONTENT_CHANGED:<currentRevision> when expectedRevision no longer matches the version content; MEMORY_CHANGE_LOCKED when a memory-only change comes after the Final Confirmation; or the version is no longer editable.',
-    }),
-    unauthorized,
-    forbidden('Caller does not own this order item'),
-    notFound('Current version draft not found'),
-  );
-}
-
-const designErrors = (codes: string) =>
-  ApiResponse({ status: 409, description: codes });
-
-export function ApiOpenRingItemDesignDraftDocs() {
-  return applyDecorators(
-    bearer,
-    ApiOperation({
-      summary: '[V1/V2] Customer opens a design revision draft',
-      description:
-        'FINGERPRINT/SOUNDWAVE only, while the order is in the design phase. Current SUBMITTED (not IN_REVIEW) or unconfirmed MANAGER_APPROVED opens a CUSTOMER_EDIT draft (needs the one customer edit; a SUBMITTED base becomes WITHDRAWN). CHANGES_REQUESTED opens a MANAGER_REQUESTED draft (free). The current version pointer moves to the draft.',
-    }),
-    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
-    ApiParam({
-      name: 'ringItemId',
-      description: 'Ring Item UUID',
-      type: String,
-    }),
-    ApiSuccessResponse({
-      type: RingItemVersionStatusResponseDto,
-      description: 'Draft opened (or returned on an idempotent repeat)',
-    }),
-    designErrors(
-      'DESIGN_EDIT_NOT_ALLOWED; DESIGN_EDIT_QUOTA_USED; DESIGN_IN_REVIEW; DESIGN_DRAFT_OPEN; VERSION_CHANGED:<currentVersionId>',
+    ApiBuyerRoute(
+      'One ring of an order',
+      'The same as in `rings` of the order.',
     ),
-    unauthorized,
-    forbidden('Caller does not own this order item'),
-    notFound('Order or ring item'),
-  );
-}
-
-export function ApiDiscardRingItemDesignDraftDocs() {
-  return applyDecorators(
-    bearer,
-    ApiOperation({
-      summary: '[V1/V2] Customer discards an unsubmitted revision draft',
-      description:
-        'The draft becomes DISCARDED, its parent is current again (a WITHDRAWN parent returns to SUBMITTED). Does not use the customer edit. parentVersionId in the response is the version that is current again.',
-    }),
-    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
-    ApiParam({
-      name: 'ringItemId',
-      description: 'Ring Item UUID',
-      type: String,
-    }),
-    ApiSuccessResponse({
-      type: RingItemVersionStatusResponseDto,
-      description: 'Draft discarded',
-    }),
-    designErrors('DESIGN_DRAFT_NOT_FOUND; VERSION_CHANGED:<currentVersionId>'),
-    unauthorized,
-    forbidden('Caller does not own this order item'),
-    notFound('Order or ring item'),
-  );
-}
-
-export function ApiConfirmRingItemDesignDocs() {
-  return applyDecorators(
-    bearer,
-    ApiOperation({
-      summary: '[V1/V2] Customer confirms the approved design',
-      description:
-        'The current MANAGER_APPROVED version is confirmed so the item can enter the Final Quote. Idempotent: a repeat returns changed=false. After confirming the design can no longer be edited.',
-    }),
-    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
-    ApiParam({
-      name: 'ringItemId',
-      description: 'Ring Item UUID',
-      type: String,
-    }),
-    ApiSuccessResponse({
-      type: ConfirmRingItemDesignResponseDto,
-      description: 'Design confirmed',
-    }),
-    designErrors('DESIGN_NOT_APPROVED; VERSION_CHANGED:<currentVersionId>'),
-    unauthorized,
-    forbidden('Caller does not own this order item'),
-    notFound('Order or ring item'),
+    ApiSuccessResponse({ type: OrderRingDto }),
+    orderNotFound('`ORDER_RING_NOT_FOUND`: not a ring of this order.'),
   );
 }
 
 export function ApiCancelOrderDocs() {
   return applyDecorators(
-    bearer,
-    ApiOperation({
-      summary: '[ORDER-005] Customer cancels order',
+    ApiBuyerRoute(
+      'Cancel an order before the deposit',
+      'Closes the link of PayOS; the rings are in the cart again. Repeated: the same answer. After the deposit only the store can cancel.',
+      '`PAYMENT_UNAVAILABLE`: PayOS does not say whether the deposit is paid. Nothing was changed.',
+    ),
+    ApiSuccessResponse({ type: OrderDto }),
+    ApiBadRequestResponse({ description: 'The body is not valid' }),
+    orderNotFound(),
+    ApiConflictResponse({
       description:
-        'Cancels order if in cancellable status (AWAITING_P1, PENDING_FINAL_QUOTE, AWAITING_FINAL_CONFIRMATION) and releases inventory allocations. Only for an order without a pending or successful payment; once P1 has succeeded, an order with fingerprint or soundwave rings is cancelled through POST /orders/{orderId}/cancel-requests (Manager approval).',
+        '`ORDER_ALREADY_PAID`: the deposit is paid, maybe this very moment; read the order again',
     }),
-    ApiParam({ name: 'orderId', description: 'Order UUID', type: String }),
-    ApiSuccessResponse({
-      type: CancelOrderResponseDto,
-      description: 'Order cancelled successfully and allocations released',
-    }),
-    ApiResponse({
-      status: 400,
+  );
+}
+
+export function ApiChangeFulfillmentDocs() {
+  return applyDecorators(
+    ApiBuyerRoute(
+      'Change how the order is received, the address or the recipient',
+      'Send all of it again. The delivery fee and what remains to be paid are calculated again; the deposit stays as it is.',
+      '`DELIVERY_ROUTING_UNAVAILABLE`: the distance cannot be measured now; `STORE_PICKUP` works. `SETTINGS_UNAVAILABLE`.',
+    ),
+    ApiSuccessResponse({ type: OrderDto }),
+    ApiBadRequestResponse({ description: 'The body is not valid' }),
+    orderNotFound(),
+    ApiConflictResponse({
       description:
-        'Order cannot be cancelled in current status (e.g. already manufacturing)',
+        '`ORDER_FULFILLMENT_LOCKED`: the balance is paid, or the order is over',
     }),
-    unauthorized,
-    forbidden('Caller does not own this order'),
-    notFound('Order'),
+    ApiPreconditionFailedResponse({
+      description:
+        '`ORDER_DELIVERY_NOT_POSSIBLE`: `details` holds `DELIVERY_POINT_TOO_FAR` or `DELIVERY_POINT_OFF_ROAD`',
+    }),
   );
 }

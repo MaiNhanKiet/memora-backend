@@ -1,7 +1,8 @@
 import type { Prisma } from '../../../../generated/prisma/client';
 
 export interface AuditEntry {
-  actorUserId: string;
+  /** Absent: the system did it, for example PayOS or a timer. */
+  actorUserId?: string;
   action: string;
   entityType: string;
   entityId?: string;

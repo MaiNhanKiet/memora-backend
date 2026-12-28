@@ -1,0 +1,39 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { isUUID } from 'class-validator';
+import { ORDER_REASONS, type OrderDetail } from '@app/contracts';
+import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
+import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import type { StoredOrder } from '../domain/stored-order';
+import { refusal } from './order-errors';
+import { ORDER_READER, type OrderReader } from './order-reader.port';
+import { toOrderDetail, type OrderViewer } from './order-view';
+
+/** Finds an order and shows it, the same way after every action. */
+@Injectable()
+export class OrderViews {
+  constructor(
+    @Inject(ORDER_READER) private readonly orders: OrderReader,
+    private readonly files: AssetFiles,
+  ) {}
+
+  /** 404 for an order of somebody else. `customerId` is absent for staff. */
+  async require(orderId: string, customerId?: string): Promise<StoredOrder> {
+    const order = isUUID(orderId)
+      ? await this.orders.find(orderId.toLowerCase(), customerId)
+      : undefined;
+    if (!order) throw refusal(ORDER_REASONS.NOT_FOUND);
+    return order;
+  }
+
+  detail(order: StoredOrder, isStaff = false): Promise<OrderDetail> {
+    return this.show((viewer) => toOrderDetail(order, viewer), isStaff);
+  }
+
+  /** With the links of the models and artworks it shows. */
+  async show<T>(view: (viewer: OrderViewer) => T, isStaff = false): Promise<T> {
+    const links = new AssetLinks();
+    const shown = view({ links, now: new Date(), isStaff });
+    await this.files.attachPrivateUrls(links.all);
+    return shown;
+  }
+}

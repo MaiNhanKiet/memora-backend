@@ -104,3 +104,23 @@ Until a BALANCE succeeded; PENDING_DEPOSIT, PROCESSING, READY_FOR_FULFILLMENT. T
 ## 7. Checks
 
 Filled in per part.
+
+### Part 5a (2026-12-29)
+
+| Check | Result |
+|---|---|
+| Typecheck of the root project, the Gateway, Commerce and Experience, lint of the changed files, proto check, boundaries, guardrails | PASS |
+| Unit and integration tests, whole suite in 4 shards | 2,184 passed, 5 skipped, 1 failed: `pickup-holiday.spec.ts`, which failed before this work |
+| Orders on the V3 migrations in an in-process PostgreSQL, with stand-ins for PayOS, OSRM, Redis and Experience: placing, deposit, the same notice twice, another amount, expiry, late money, cancelling, PayOS that is down or late, a renewed link, the last stone, the earliest deposit first, new lots, change of the way to receive, lists, counts, events | PASS, 55 of 55 |
+| Signatures compared with the library of PayOS | PASS |
+| Routes of the Gateway over HTTP, with the real proto, the stream included | PASS |
+| Build of the Gateway and Commerce | PASS |
+| Two real connections at once (two orders for one cart, two webhooks, webhook against sweep and cancel, the last stone), two instances, a crash after the commit | NOT RUN: the in-process database has one connection |
+| Real PayOS, OSRM, Garage and Redis | NOT RUN |
+
+Known limits:
+
+- Money that the expiry sweep finds is not told over the stream; the page has to read the order again when the time is over.
+- The sweep needs Redis. While it is down nothing expires, and a webhook is still taken.
+- Money of another amount closes nothing by itself: when the time ends the order is cancelled as unpaid, and the Manager has the notice and the audit row.
+- An engraving source that is deleted at the very moment it is ordered can lose its file; the drawing of the order stays.

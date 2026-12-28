@@ -2,9 +2,9 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { readAiVersions } from '../../shared/infrastructure/ai-versions-json';
-import { toStoredConfig } from '../../shared/infrastructure/design-config-json';
+import { toStoredConfig } from '../../../shared/ring-designs/design-config-json';
 import { toRingDesign } from '../../shared/infrastructure/design-row';
-import { lockDesign } from '../../shared/infrastructure/lock-design';
+import { lockDesign } from '../../../shared/ring-designs/lock-design';
 import { releaseAcceptedQuote } from '../../shared/infrastructure/quote-rows';
 import type {
   DeletedDesign,
