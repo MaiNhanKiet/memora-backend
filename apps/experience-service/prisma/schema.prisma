@@ -212,6 +212,8 @@ model notifications {
   body              String
   link_url          String?
   event_key         String?
+  /// The two facts that the email shows large. Only for types with an email.
+  email_facts       Json?
   email_status      String    @default("NONE")
   read_at           DateTime? @db.Timestamptz(6)
   created_at        DateTime  @default(now()) @db.Timestamptz(6)

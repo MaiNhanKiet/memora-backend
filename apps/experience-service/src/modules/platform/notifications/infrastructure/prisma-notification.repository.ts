@@ -19,6 +19,7 @@ import {
   type NotificationRepository,
   type StoredNotification,
 } from '../application/notification.repository';
+import { parseNotificationFacts } from '../domain/notification-catalog';
 import type { InboxCursor } from '../domain/inbox-cursor';
 import type { NotificationDraft } from '../domain/notification-request';
 
@@ -36,6 +37,7 @@ function toStored(row: notifications): StoredNotification {
     title: row.title,
     body: row.body,
     actionPath: row.link_url ?? undefined,
+    facts: parseNotificationFacts(row.email_facts),
     emailStatus: row.email_status as NotificationEmailStatus,
     readAt: row.read_at ?? undefined,
     createdAt: row.created_at,
@@ -66,6 +68,10 @@ export class PrismaNotificationRepository
             title: draft.title,
             body: draft.body,
             link_url: draft.actionPath,
+            email_facts: draft.facts?.map(({ label, value }) => ({
+              label,
+              value,
+            })),
             email_status: draft.emailStatus,
             created_at: now,
           })),

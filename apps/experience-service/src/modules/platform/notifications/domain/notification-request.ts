@@ -8,7 +8,11 @@ import {
   type NotificationEmailStatus,
   type NotificationType,
 } from '@app/contracts';
-import { NOTIFICATION_CATALOG, REMINDER_DAYS } from './notification-catalog';
+import {
+  NOTIFICATION_CATALOG,
+  type NotificationDefinition,
+  type NotificationFacts,
+} from './notification-catalog';
 
 export const NOTIFICATION_TITLE_MAX_LENGTH = 200;
 
@@ -52,6 +56,8 @@ export interface NotificationDraft {
   readonly title: string;
   readonly body: string;
   readonly actionPath: string | undefined;
+  /** For the email only; undefined when it has none. */
+  readonly facts?: NotificationFacts;
   /** PENDING: the email job sends it. */
   readonly emailStatus: NotificationEmailStatus;
 }
@@ -71,15 +77,7 @@ export function parseNotificationRequest(request: EnqueueNotificationRequest): {
   const recipient = parseRecipient(request);
   const variables = parseVariables(request.variables);
   const definition = NOTIFICATION_CATALOG[type];
-  if (definition.required.some((key) => !variables[key])) {
-    throw new InvalidNotificationError(NOTIFICATION_REASONS.MISSING_VARIABLE);
-  }
-  if (
-    definition.required.includes('reminderDay') &&
-    !REMINDER_DAYS.includes(variables.reminderDay)
-  ) {
-    throw new InvalidNotificationError(NOTIFICATION_REASONS.INVALID_VARIABLES);
-  }
+  assertVariables(definition, variables);
   const actionPath = variables.actionPath || undefined;
   if (actionPath !== undefined && !ACTION_PATH_PATTERN.test(actionPath)) {
     throw new InvalidNotificationError(
@@ -93,7 +91,7 @@ export function parseNotificationRequest(request: EnqueueNotificationRequest): {
       notificationType: type,
       ...noticeText(type, variables),
       actionPath,
-      emailStatus: definition.email ? 'PENDING' : 'NONE',
+      emailStatus: sendsEmail(type, variables) ? 'PENDING' : 'NONE',
     },
   };
 }
@@ -101,14 +99,43 @@ export function parseNotificationRequest(request: EnqueueNotificationRequest): {
 export function noticeText(
   type: NotificationType,
   variables: Readonly<Record<string, string>>,
-): { readonly title: string; readonly body: string } {
-  const { title, body } = NOTIFICATION_CATALOG[type];
+): Pick<NotificationDraft, 'title' | 'body' | 'facts'> {
+  const { title, body, facts } = NOTIFICATION_CATALOG[type];
   return {
     title: truncate(title(variables)),
     body: body(variables)
       .filter((line) => line !== '')
       .join(' '),
+    ...(facts !== undefined &&
+      sendsEmail(type, variables) && { facts: facts(variables) }),
   };
+}
+
+export function sendsEmail(
+  type: NotificationType,
+  variables: Readonly<Record<string, string>>,
+): boolean {
+  const { email } = NOTIFICATION_CATALOG[type];
+  return typeof email === 'function' ? email(variables) : email;
+}
+
+function assertVariables(
+  definition: NotificationDefinition,
+  variables: Readonly<Record<string, string>>,
+): void {
+  const required = [
+    ...definition.required,
+    ...(definition.requiredFor?.(variables) ?? []),
+  ];
+  if (required.some((key) => !variables[key])) {
+    throw new InvalidNotificationError(NOTIFICATION_REASONS.MISSING_VARIABLE);
+  }
+  const wrongChoice = Object.entries(definition.choices ?? {}).some(
+    ([key, values]) => variables[key] && !values.includes(variables[key]),
+  );
+  if (wrongChoice) {
+    throw new InvalidNotificationError(NOTIFICATION_REASONS.INVALID_VARIABLES);
+  }
 }
 
 export function isNotificationType(value: string): value is NotificationType {

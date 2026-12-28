@@ -54,6 +54,10 @@ function notice(id: string, createdAt = START): StoredNotification {
     title: 'Tiêu đề',
     body: 'Nội dung',
     actionPath: '/orders/1',
+    facts: [
+      { label: 'Đơn hàng', value: 'MEM-1' },
+      { label: 'Cần làm', value: 'Chọn ngày nhận' },
+    ],
     emailStatus: 'PENDING',
     createdAt: new Date(createdAt),
   };
@@ -101,6 +105,7 @@ describe('SendPendingEmailsUseCase', () => {
       to: 'user-of-a@example.test',
       title: 'Tiêu đề',
       body: 'Nội dung',
+      facts: notice('a').facts,
       actionPath: '/orders/1',
       idempotencyKey: 'a',
     });

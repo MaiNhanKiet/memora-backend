@@ -56,10 +56,11 @@ export class DeliveryQrOtpService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     await this.sender.send({
-      template: 'security-notice',
+      template: 'email-verification',
       to: subject.email,
-      subject: 'MEMORA – Mã cấp lại QR nhận nhẫn',
-      text: `Mã cấp lại QR nhận nhẫn là ${otp}. Mã có hiệu lực trong 5 phút.`,
+      code: otp,
+      title: 'Cấp lại mã QR nhận nhẫn',
+      body: 'Dùng mã dưới đây để lấy lại mã QR nhận nhẫn.',
     });
     return {
       challengeId,

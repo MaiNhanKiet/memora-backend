@@ -41,7 +41,7 @@ Answers of 2026-12-27: a customer marks notifications read and never deletes the
 
 ### 3.1. Settings
 
-- Item: `{ key, value, default, description, updatedAt?, updatedByUserId? }`. The list always has the 15 keys. A key that was never saved shows its default and no `updatedAt`.
+- Item: `{ key, value, default, description, updatedAt?, updatedByUserId? }`. The list always has the 21 keys. A key that was never saved shows its default and no `updatedAt`.
 - `PUT` body `{ value, expectedUpdatedAt? }`, returns the item. `value` is a number, a string, an object or an array, depending on the key.
   - `404 SETTING_NOT_FOUND`: unknown key. `400 SETTING_INVALID_VALUE`: the value breaks the rule of its key.
   - `409 SETTING_CHANGED`: `expectedUpdatedAt` was sent and is not the stored one. Send `null` for a key that was never saved.
@@ -65,6 +65,14 @@ Answers of 2026-12-27: a customer marks notifications read and never deletes the
 | `memory_pin_max_attempts` | 5 | integer 1 to 20 |
 | `warranty_months` | 12 | integer 0 to 120 |
 | `service_warranty_days` | 30 | integer 0 to 3650 |
+| `ai_generation_design_limit` | 3 | integer 0 to 20 |
+| `delivery_same_day_cutoff_time` | `10:00` | `HH:mm` |
+| `direct_return_days` | 7 | integer 0 to 365 |
+| `claim_sla_days` | `{decision: 2, inspection: 3}` | working days, integers 1 to 60 |
+| `claim_pickup_qr_days` | 7 | integer 1 to 30 |
+| `store_holidays` | `[]` | at most 366 different real dates `YYYY-MM-DD`, saved in order |
+
+The last 6 keys were added on 28/12/2026 with the new main flows. Design, Delivery and After-sales enforce them in their own steps.
 
 The 13 old keys are gone. Operations keeps the ones V3 has no key for as constants until the Delivery step.
 
@@ -82,13 +90,17 @@ The 13 old keys are gone. Operations keeps the ones V3 has no key for as constan
 - One event makes one notification per person (`UNIQUE (user_id, event_key)`), also when it is sent twice.
 - Every recipient is a `users` row. A notice goes to one user or to every active user of a role. The single Manager mailbox (`MANAGER_ALERT_EMAIL`) is gone: Manager alerts go to every active MANAGER, in the app and by email.
 - Titles, texts, links and "does this type send an email" live in one catalog file in Experience (`notification-catalog.ts`). The layout of the email lives in Resend. There is no API or screen to edit either: the texts depend on variables and links of the code.
-- 42 types: 32 also by email, 10 only in the app (7 for jewelers and shippers, plus `ORDER_PAYMENT_EXPIRED`, `DESIGN_APPROVED`, `ORDER_IN_PRODUCTION`). Payment received, order cancelled, cancellation approved or refused, refund paid, final quote ready and design changes requested became emails on 2026-12-27.
+- 44 types of V3, 16 also by email (updated 2026-12-28): 15 for customers and `REFUND_NEEDS_REVIEW` for the Manager. An email goes out only when the customer has to act, money moves, or the customer has to be there. `ORDER_CANCELLED` is an email only with `paidAmount`, so an unpaid order is only in the app.
+  - 26 more types belong to the old flows, whose code still sends them. Each is removed by the step that replaces its flow.
+  - 16 of the 44 names already existed. Their old callers keep working with the variables they send today; `amount`, `remainingAmount`, `paidAmount`, `deliverySession`, `feeAmount` and `claimNo` are optional for them until their step. `DELIVERY_DEPARTED`, `DELIVERY_ETA_NEAR`, `DELIVERY_FAILED` and an unpaid `ORDER_CANCELLED` are no longer emails, for the old callers too.
+  - Each of the 16 email types has two facts (label and value) that the email shows large, for example "Giá báo" and "Giữ giá đến". They are stored in `platform.notifications.email_facts` (migration `20261228150000_platform_v3_email_facts`); a row without them gets the default values of the template.
 - `POST /admin/notifications/test` body `{ notificationType }`, `201` with the notification plus `emailStatus` and `emailReason?`. It goes only to the caller, with made-up values, a title that starts with `[Thử]` and a link to the home page. The email is sent before the answer instead of through the job, so the Admin sees at once why it failed: `APP_ONLY_TYPE`, `EMAIL_NOT_CONFIGURED`, `NO_VERIFIED_EMAIL`, `IAM_UNAVAILABLE` or the error code of Resend (`RESEND_not_found`: no such template).
 - Email: the row is inserted with `email_status = PENDING`; a background job sends it.
   - The table is the queue. A worker locks the row with `FOR UPDATE SKIP LOCKED` while it sends, so two workers never send the same email. The notification id is the Resend idempotency key, for a crash between sending and saving.
   - The address is the verified email of an ACTIVE account, read from IAM at send time. No such address: `NONE`.
   - A failure is retried after 1, 5, 15, 60 and 240 minutes, then `FAILED`. Anything still pending after 24 hours is `FAILED` too, so an outage never ends in a flood of old mail.
-  - Resend templates: `memora-notification` with the variables `TITLE`, `BODY` and `LINK_URL`. It must exist and be published in the Resend account.
+  - Resend templates, all published: `memora-notification` (`TITLE`, `BODY`, `LINK_URL`, and `MAIN_LABEL`, `MAIN_VALUE`, `SIDE_LABEL`, `SIDE_VALUE` with default values), `memora-otp` (`OTP`, `TITLE`, `BODY`), `password-reset` (`RESET_LINK`). There is no `memora-receipt`.
+  - IAM sends no plain-text email any more: every code uses `RESEND_TEMPLATE_VERIFY`, the Google link and unlink notice uses `RESEND_TEMPLATE_NOTIFICATION` (optional, default `memora-notification`).
 - SSE events: `notification.created`, `.read`, `.unread`, `.read_all`. `notification.deleted` is gone.
 
 ### 3.4. Files
@@ -132,7 +144,7 @@ Also open for the Selling step: V3 has no outbox table in Commerce or Operations
 ## 6. Before this can be used
 
 - **Web, portal, mobile:** new settings routes and values, no design share links and no new design codes, no push registration, no delete of a notification. `referenceType` and `referenceId` are gone, so the portal inbox (`components/shared/notification-inbox.tsx`) has to open `actionPath`. The links `/work-orders/<id>` and `/shipper/trips/<id>` were chosen here and must exist in the portal.
-- **Resend:** publish the template `memora-notification` (`TITLE`, `BODY`, `LINK_URL`).
+- **Resend:** publish the three templates of section 3.3 and set `RESEND_TEMPLATE_VERIFY=memora-otp`. The old verification template has no `TITLE` and `BODY`.
 - **Server deploy:** `deploy/scripts/lib.sh` (`assert_domain_database_url`) and `deploy/host/memora-deploy.sh` (`verify_domain_grants`, backup) still accept only the database `memora`, and the deploy migrates only IAM. They refuse Experience on `memora_v3`. They change when the last domain is on V3; do not deploy a V3 branch before that.
 - **Database order:** IAM migrates first, then Experience.
 
@@ -155,5 +167,7 @@ Results of 2026-12-27 on a local machine:
 | Live: API 13 with all 42 types, Resend refusing, no Resend, IAM down | 22/22 |
 | Live: email sender (two workers, retry, 24 hours, worker killed while sending), no storage, Experience down | PASS |
 | Live: sign-in and admin APIs of step 1 again | PASS |
+
+Notification list of 2026-12-28, same machine: typecheck, lint, proto, boundaries, guardrails and Gateway boot PASS; Jest 1,487 passed, 5 skipped, 1 failed (`pickup-holiday.spec.ts`, same reason as above). Live test API with all 70 types against the mail stub: 16 of the 44 V3 types sent an email with two facts, 28 were only in the app. Not run: real Resend templates and a real mailbox; the Google notice and the three codes were checked only as payloads.
 
 Found by the live run and fixed: request id and client IP were lost in every service (section 5); `ASSET_STORAGE_UNAVAILABLE` was hidden by three error layers. Not changed: `AR_SCAN_UNAVAILABLE` of the Memory AR scan is thrown as an HTTP 503 in Experience, so the same filter hides it; it goes with the Memory step.

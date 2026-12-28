@@ -230,8 +230,9 @@ export class GoogleAuthService {
     });
     await this.sendSecurityNotice(
       user.email,
-      'MEMORA - Tài khoản Google đã được hủy liên kết',
-      'Tài khoản Google vừa được hủy liên kết khỏi tài khoản MEMORA của bạn. Nếu bạn không thực hiện thao tác này, hãy đổi mật khẩu ngay.',
+      'Tài khoản Google đã được hủy liên kết',
+      'Tài khoản Google vừa được hủy liên kết khỏi tài khoản MEMORA của bạn. Nếu bạn không thực hiện, hãy đổi mật khẩu ngay.',
+      'Đã hủy liên kết',
     );
     return unlinked;
   }
@@ -299,8 +300,9 @@ export class GoogleAuthService {
       });
       await this.sendSecurityNotice(
         user.email,
-        'MEMORA - Tài khoản Google đã được liên kết',
-        'Tài khoản Google vừa được liên kết với tài khoản MEMORA của bạn. Nếu bạn không thực hiện thao tác này, hãy đổi mật khẩu ngay.',
+        'Tài khoản Google đã được liên kết',
+        'Tài khoản Google vừa được liên kết với tài khoản MEMORA của bạn. Nếu bạn không thực hiện, hãy đổi mật khẩu ngay.',
+        'Đã liên kết',
       );
       return linked;
     } catch (error) {
@@ -313,15 +315,21 @@ export class GoogleAuthService {
 
   private async sendSecurityNotice(
     to: string,
-    subject: string,
-    text: string,
+    title: string,
+    body: string,
+    state: string,
   ): Promise<void> {
     try {
       await this.emailSender.send({
         to,
         template: 'security-notice',
-        subject,
-        text,
+        title,
+        body,
+        actionPath: '/account',
+        facts: [
+          { label: 'Tài khoản', value: 'Google' },
+          { label: 'Trạng thái', value: state },
+        ],
       });
     } catch (error) {
       this.logger.error(

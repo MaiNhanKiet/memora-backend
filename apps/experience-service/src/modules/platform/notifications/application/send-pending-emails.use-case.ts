@@ -89,6 +89,7 @@ export class SendPendingEmailsUseCase {
       to,
       title: notice.title,
       body: notice.body,
+      facts: notice.facts,
       actionPath: notice.actionPath,
       idempotencyKey: notice.id,
     });

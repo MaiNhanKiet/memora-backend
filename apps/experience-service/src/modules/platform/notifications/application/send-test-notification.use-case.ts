@@ -11,13 +11,12 @@ import {
   type SendTestNotificationRequest,
   type SendTestNotificationResponse,
 } from '@app/contracts';
-import { NOTIFICATION_CATALOG } from '../domain/notification-catalog';
 import {
   isNotificationType,
   NOTIFICATION_REASONS,
   type NotificationDraft,
 } from '../domain/notification-request';
-import { sampleDraft } from '../domain/notification-samples';
+import { sampleDraft, sampleSendsEmail } from '../domain/notification-samples';
 import { InboxSignals } from './inbox-signals';
 import { toInboxItem } from './inbox.use-cases';
 import {
@@ -66,7 +65,7 @@ export class SendTestNotificationUseCase {
       throw new BadRequestException(NOTIFICATION_REASONS.INVALID_TYPE);
     }
     const draft = sampleDraft(type, `test:${randomUUID()}`);
-    const email: EmailResult = NOTIFICATION_CATALOG[type].email
+    const email: EmailResult = sampleSendsEmail(type)
       ? await this.sendEmail(userId, draft)
       : { emailStatus: 'NONE', emailReason: TEST_EMAIL_REASONS.APP_ONLY_TYPE };
 
@@ -110,6 +109,7 @@ export class SendTestNotificationUseCase {
         to,
         title: draft.title,
         body: draft.body,
+        facts: draft.facts,
         actionPath: draft.actionPath,
         idempotencyKey: draft.eventKey,
       });

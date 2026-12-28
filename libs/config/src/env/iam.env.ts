@@ -140,6 +140,12 @@ export class IamEnvironment extends NodeEnvironment {
   IAM_EMAIL_RATE_LIMIT_WINDOW_SECONDS!: number;
 }
 
+class IamNotificationTemplateEnvironment {
+  @Expose()
+  @EnvNonEmptyText()
+  RESEND_TEMPLATE_NOTIFICATION!: string;
+}
+
 export class IamGoogleEnvironment {
   @Expose()
   @EnvNonEmptyText(512)
@@ -177,6 +183,7 @@ export interface IamEnv {
   RESEND_EMAIL_API_KEY: string;
   RESEND_TEMPLATE_VERIFY: string;
   RESEND_TEMPLATE_RESET: string;
+  RESEND_TEMPLATE_NOTIFICATION: string;
   EMAIL_FROM: string;
   IAM_EMAIL_VERIFICATION_TTL_SECONDS: number;
   IAM_EMAIL_VERIFICATION_COOLDOWN_SECONDS: number;
@@ -259,6 +266,9 @@ export function validateIamEnv(
     RESEND_EMAIL_API_KEY: validated.RESEND_EMAIL_API_KEY,
     RESEND_TEMPLATE_VERIFY: validated.RESEND_TEMPLATE_VERIFY,
     RESEND_TEMPLATE_RESET: validated.RESEND_TEMPLATE_RESET,
+    RESEND_TEMPLATE_NOTIFICATION: parseNotificationTemplate(
+      source.RESEND_TEMPLATE_NOTIFICATION,
+    ),
     EMAIL_FROM: validated.EMAIL_FROM,
     IAM_EMAIL_VERIFICATION_TTL_SECONDS:
       validated.IAM_EMAIL_VERIFICATION_TTL_SECONDS,
@@ -311,6 +321,7 @@ export const iamConfig = registerAs('iam', () => {
     resendApiKey: env.RESEND_EMAIL_API_KEY,
     resendTemplateVerify: env.RESEND_TEMPLATE_VERIFY,
     resendTemplateReset: env.RESEND_TEMPLATE_RESET,
+    resendTemplateNotification: env.RESEND_TEMPLATE_NOTIFICATION,
     emailFrom: env.EMAIL_FROM,
     emailVerificationTtlSeconds: env.IAM_EMAIL_VERIFICATION_TTL_SECONDS,
     emailVerificationCooldownSeconds:
@@ -324,6 +335,16 @@ export const iamConfig = registerAs('iam', () => {
     queueRedis: env.QUEUE_REDIS,
   };
 });
+
+/** Same template as Experience notices; used for the Google link and unlink notice. */
+function parseNotificationTemplate(value: unknown): string {
+  if (isEmpty(value)) {
+    return 'memora-notification';
+  }
+  return validateEnv(IamNotificationTemplateEnvironment, {
+    RESEND_TEMPLATE_NOTIFICATION: value,
+  }).RESEND_TEMPLATE_NOTIFICATION;
+}
 
 function parseOptionalGoogleClientId(value: unknown): string | undefined {
   if (isEmpty(value)) {

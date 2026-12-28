@@ -2,16 +2,61 @@ import type { NotificationType } from '@app/contracts';
 
 type Variables = Readonly<Record<string, string>>;
 
+/** One figure that the email shows large, for example "Giá báo" and "3.850.000đ". */
+export interface NotificationFact {
+  readonly label: string;
+  readonly value: string;
+}
+/** The email has exactly two places for them. */
+export type NotificationFacts = readonly [NotificationFact, NotificationFact];
+
+/** From the stored JSON. Anything else than two facts is no facts: the email still goes out. */
+export function parseNotificationFacts(
+  stored: unknown,
+): NotificationFacts | undefined {
+  return Array.isArray(stored) && stored.length === 2 && stored.every(isFact)
+    ? [stored[0], stored[1]]
+    : undefined;
+}
+
+function isFact(value: unknown): value is NotificationFact {
+  const fact = value as Partial<NotificationFact> | null;
+  return typeof fact?.label === 'string' && typeof fact.value === 'string';
+}
+
 export interface NotificationDefinition {
   /** Variables that must be there and not empty. `actionPath` becomes `link_url`. */
   readonly required: readonly string[];
+  /** Variables that accept only these values. */
+  readonly choices?: Readonly<Record<string, readonly string[]>>;
+  /** Variables that are also required for these values of the others. */
+  readonly requiredFor?: (v: Variables) => readonly string[];
   /** Also sent by email. False: only in the app. */
-  readonly email: boolean;
+  readonly email: boolean | ((v: Variables) => boolean);
   readonly title: (v: Variables) => string;
   readonly body: (v: Variables) => readonly string[];
+  /** Email only. Without them the email shows the default values of the Resend template. */
+  readonly facts?: (v: Variables) => NotificationFacts;
 }
 
-export const REMINDER_DAYS: readonly string[] = ['3', '7', '14'];
+const REMINDER_DAYS = { reminderDay: ['3', '7', '14'] } as const;
+const SESSIONS = { deliverySession: ['sáng', 'chiều'] } as const;
+
+function facts(
+  mainLabel: string,
+  mainValue: string,
+  sideLabel: string,
+  sideValue: string,
+): NotificationFacts {
+  return [
+    { label: mainLabel, value: mainValue },
+    { label: sideLabel, value: sideValue },
+  ];
+}
+
+function capitalized(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
 
 /**
  * Every notice: its text, its link and whether it is also an email. Texts are for the app and the
@@ -20,317 +65,326 @@ export const REMINDER_DAYS: readonly string[] = ['3', '7', '14'];
 export const NOTIFICATION_CATALOG: Readonly<
   Record<NotificationType, NotificationDefinition>
 > = {
-  QC_PASSED_READY_TO_SCHEDULE: {
-    required: ['orderCode', 'ringLabel', 'actionPath'],
-    email: true,
-    title: (v) => `Đơn ${v.orderCode} đã đạt kiểm định, sẵn sàng hẹn giao`,
-    body: (v) => [
-      `Nhẫn ${v.ringLabel} của đơn ${v.orderCode} đã đạt kiểm định chất lượng.`,
-      'Bạn có thể mở đơn hàng để chọn lịch nhận nhẫn.',
-    ],
-  },
-  FINAL_INVOICE_ISSUED: {
-    required: ['orderCode', 'invoiceNumber', 'actionPath'],
-    email: true,
-    title: (v) => `Hóa đơn cuối ${v.invoiceNumber} của đơn ${v.orderCode}`,
-    body: (v) => [
-      `Hóa đơn cuối ${v.invoiceNumber} của đơn ${v.orderCode} đã được phát hành.`,
-      'Bạn có thể mở đơn hàng để xem và thanh toán.',
-    ],
-  },
-  UNCLAIMED_REMINDER: {
-    required: ['orderCode', 'ringLabel', 'reminderDay', 'actionPath'],
-    email: true,
-    title: (v) => `Nhắc nhận nhẫn đơn ${v.orderCode} (ngày ${v.reminderDay})`,
-    body: (v) => [
-      `Nhẫn ${v.ringLabel} của đơn ${v.orderCode} vẫn đang chờ bạn đến nhận (nhắc lần ngày ${v.reminderDay}).`,
-      'Vui lòng mở đơn hàng để chọn lịch nhận nhẫn.',
-    ],
-  },
-  UNCLAIMED_EXTENSION_REMINDER: {
-    required: ['orderCode', 'ringLabel', 'extendedUntil', 'actionPath'],
+  // --- Customer, in the app and by email ---
+  // Every answer to a request for a price.
+  QUOTE_RESULT: {
+    required: ['designName', 'versionNo', 'result', 'actionPath'],
+    choices: { result: ['QUOTED', 'CHANGES_REQUESTED', 'REJECTED'] },
+    requiredFor: (v) => (v.result === 'QUOTED' ? ['price', 'validUntil'] : []),
     email: true,
     title: (v) =>
-      `Nhắc nhận nhẫn đơn ${v.orderCode} trước ngày ${v.extendedUntil}`,
-    body: (v) => [
-      `Nhẫn ${v.ringLabel} của đơn ${v.orderCode} đã được gia hạn thời gian chờ nhận đến hết ngày ${v.extendedUntil}.`,
-      'Vui lòng mở đơn hàng để chọn lịch và đến nhận nhẫn trước hạn mới.',
-    ],
+      v.result === 'QUOTED'
+        ? 'Thiết kế của bạn đã có báo giá'
+        : v.result === 'CHANGES_REQUESTED'
+          ? 'Thiết kế của bạn cần chỉnh sửa'
+          : 'Cửa hàng chưa thể làm thiết kế của bạn',
+    body: (v) =>
+      v.result === 'QUOTED'
+        ? [
+            `${v.designName} (phiên bản ${v.versionNo}) có giá ${v.price}, giữ đến hết ngày ${v.validUntil}.`,
+            'Mở thiết kế để xem chi tiết và thêm vào giỏ hàng.',
+          ]
+        : v.result === 'CHANGES_REQUESTED'
+          ? [
+              `Cửa hàng đã xem ${v.designName} (phiên bản ${v.versionNo}) và cần bạn sửa một số chỗ trước khi báo giá.`,
+              'Mở thiết kế để xem góp ý.',
+            ]
+          : [
+              `Cửa hàng đã xem ${v.designName} (phiên bản ${v.versionNo}) và chưa thể chế tác mẫu này.`,
+              'Mở thiết kế để xem lý do.',
+            ],
+    facts: (v) =>
+      v.result === 'QUOTED'
+        ? facts('Giá báo', v.price, 'Giữ giá đến', v.validUntil)
+        : facts('Thiết kế', v.designName, 'Phiên bản', v.versionNo),
   },
-  UNCLAIMED_MANAGER_REVIEW: {
-    required: ['orderCode', 'ringLabel', 'actionPath'],
+  // `amount` and `remainingAmount`: the old Ordering code does not send them.
+  PAYMENT_SUCCEEDED: {
+    required: ['orderCode', 'paymentLabel', 'actionPath'],
     email: true,
-    title: (v) => `Đơn ${v.orderCode} quá hạn nhận, cần quản lý xem xét`,
+    title: (v) =>
+      v.amount
+        ? `Đã nhận ${v.amount} ${v.paymentLabel} đơn ${v.orderCode}`
+        : `Đã nhận thanh toán ${v.paymentLabel} của đơn ${v.orderCode}`,
     body: (v) => [
-      `Nhẫn ${v.ringLabel} của đơn ${v.orderCode} chưa được nhận sau các lần nhắc.`,
-      'Vui lòng mở đơn hàng để xem xét xử lý.',
+      v.amount
+        ? `MEMORA đã nhận ${v.amount} ${v.paymentLabel} của đơn ${v.orderCode}.`
+        : `Khoản thanh toán ${v.paymentLabel} của đơn ${v.orderCode} đã được ghi nhận.`,
+      v.remainingAmount
+        ? `Phần còn lại là ${v.remainingAmount}, bạn thanh toán khi nhẫn hoàn thành.`
+        : '',
     ],
+    facts: (v) =>
+      v.amount && v.remainingAmount
+        ? facts('Đã nhận', v.amount, 'Còn lại', v.remainingAmount)
+        : facts(
+            'Đã nhận',
+            v.amount || capitalized(v.paymentLabel),
+            'Đơn hàng',
+            v.orderCode,
+          ),
   },
+  REFUND_PAID: {
+    required: ['orderCode', 'actionPath'],
+    email: true,
+    title: (v) =>
+      v.amount
+        ? `Đã hoàn ${v.amount} cho đơn ${v.orderCode}`
+        : `Đã chuyển khoản hoàn tiền của đơn ${v.orderCode}`,
+    body: (v) => [
+      v.amount
+        ? `MEMORA đã chuyển ${v.amount} về tài khoản bạn đã chọn.`
+        : `Khoản hoàn tiền của đơn ${v.orderCode} đã được chuyển.`,
+      'Thời gian tiền về tùy ngân hàng nhận.',
+    ],
+    facts: (v) =>
+      v.amount
+        ? facts('Số tiền hoàn', v.amount, 'Đơn hàng', v.orderCode)
+        : facts('Đơn hàng', v.orderCode, 'Hoàn tiền', 'Đã chuyển'),
+  },
+  // An email only when the customer has paid: `paidAmount` is absent for an unpaid order.
+  ORDER_CANCELLED: {
+    required: ['orderCode', 'actionPath'],
+    email: (v) => Boolean(v.paidAmount),
+    title: (v) => `Đơn ${v.orderCode} đã bị hủy`,
+    body: (v) =>
+      v.paidAmount
+        ? [
+            `Cửa hàng rất tiếc phải hủy đơn ${v.orderCode}.`,
+            'Mở đơn hàng để xem lý do và khoản tiền bạn được hoàn.',
+          ]
+        : [`Đơn ${v.orderCode} đã bị hủy.`, 'Mở đơn hàng để xem lý do.'],
+    facts: (v) =>
+      facts('Đơn hàng', v.orderCode, 'Bạn đã thanh toán', v.paidAmount),
+  },
+  ENGRAVING_REQUIRED: {
+    required: ['orderCode', 'task', 'actionPath'],
+    choices: { task: ['CONFIRM', 'FINGERPRINT'] },
+    email: true,
+    title: (v) =>
+      v.task === 'FINGERPRINT'
+        ? `Mời bạn đến cửa hàng lấy vân tay cho đơn ${v.orderCode}`
+        : `Đơn ${v.orderCode} cần bạn xác nhận nội dung khắc`,
+    body: (v) =>
+      v.task === 'FINGERPRINT'
+        ? [
+            'Nhẫn chỉ được chế tác sau khi có vân tay của bạn.',
+            'Bạn đến cửa hàng trong giờ mở cửa, không cần đặt lịch.',
+          ]
+        : [
+            'Nhẫn chỉ được chế tác sau khi bạn xác nhận nội dung khắc.',
+            'Mở đơn hàng để giữ hoặc thay nội dung, rồi bấm xác nhận.',
+          ],
+    facts: (v) =>
+      facts(
+        'Đơn hàng',
+        v.orderCode,
+        'Cần làm',
+        v.task === 'FINGERPRINT' ? 'Lấy vân tay' : 'Xác nhận khắc',
+      ),
+  },
+  // `remainingAmount` is absent when the order is already paid in full.
+  ORDER_READY: {
+    required: ['orderCode', 'actionPath'],
+    email: true,
+    title: (v) => `Nhẫn của đơn ${v.orderCode} đã hoàn thành`,
+    body: (v) => [
+      'Nhẫn đã qua kiểm tra chất lượng.',
+      v.remainingAmount
+        ? 'Mở đơn hàng để thanh toán phần còn lại và chọn ngày nhận.'
+        : 'Mở đơn hàng để chọn ngày nhận.',
+    ],
+    facts: (v) =>
+      v.remainingAmount
+        ? facts('Còn phải trả', v.remainingAmount, 'Đơn hàng', v.orderCode)
+        : facts('Đơn hàng', v.orderCode, 'Cần làm', 'Chọn ngày nhận'),
+  },
+  // V3 sends `deliverySession`, and `paidAmount` when the last payment and the booking are one step.
+  // The old flow books before the payment and may send `holdDeadline`.
   DELIVERY_DATE_CONFIRMED: {
     required: ['orderCode', 'deliveryDate', 'actionPath'],
-    email: true,
-    title: (v) => `Đã giữ lịch giao nhẫn đơn ${v.orderCode}`,
-    body: (v) => [
-      `Đơn ${v.orderCode} đã được giữ lịch giao vào ngày ${v.deliveryDate}.`,
-      ...(v.holdDeadline
-        ? [
-            `Nếu đơn chưa được thanh toán đủ, vui lòng thanh toán trước ${v.holdDeadline}. Quá hạn này, lịch giao sẽ được nhả và bạn cần chọn lại ngày.`,
-          ]
-        : []),
-      'Bạn có thể mở đơn hàng để xem người nhận, địa chỉ và hạn thanh toán.',
-    ],
-  },
-  DELIVERY_HOLD_REMINDER: {
-    required: ['orderCode', 'deliveryDate', 'holdDeadline', 'actionPath'],
-    email: true,
-    title: (v) => `Nhắc thanh toán để giữ lịch giao đơn ${v.orderCode}`,
-    body: (v) => [
-      `Lịch giao ngày ${v.deliveryDate} của đơn ${v.orderCode} chỉ được giữ đến ${v.holdDeadline}.`,
-      'Vui lòng thanh toán đủ trước thời điểm này. Quá hạn, lịch giao sẽ được nhả và bạn cần chọn lại ngày.',
-    ],
-  },
-  DELIVERY_STORE_UNSCHEDULED: {
-    required: ['orderCode', 'deliveryDate', 'actionPath'],
-    email: true,
-    title: (v) => `Mời chọn lại ngày giao đơn ${v.orderCode}`,
-    body: (v) => [
-      `Cửa hàng không thể giao nhẫn của đơn ${v.orderCode} vào ngày ${v.deliveryDate} như đã hẹn.`,
-      'Mời bạn mở đơn hàng để chọn ngày giao mới, không mất phí. Khoản bạn đã thanh toán vẫn được giữ cho đơn.',
-    ],
-  },
-  DELIVERY_UNBOOKED_MANAGER_REVIEW: {
-    required: ['orderCode', 'waitingDays', 'actionPath'],
+    choices: SESSIONS,
     email: true,
     title: (v) =>
-      `Đơn ${v.orderCode} chưa có lịch giao sau ${v.waitingDays} ngày`,
-    body: (v) => [
-      `Đơn giao tận nơi ${v.orderCode} đã ${v.waitingDays} ngày không có lịch giao hợp lệ.`,
-      'Hệ thống không tự huỷ hay xử lý đơn. Vui lòng mở đơn hàng để xem xét.',
-    ],
+      v.deliverySession
+        ? `Đơn ${v.orderCode} sẽ được giao ngày ${v.deliveryDate}`
+        : `Đã giữ lịch giao nhẫn đơn ${v.orderCode}`,
+    body: (v) =>
+      v.deliverySession
+        ? [
+            `MEMORA đã nhận ${v.paidAmount ? `${v.paidAmount}, đủ tiền của đơn,` : 'đủ tiền'} và chốt lịch giao vào buổi ${v.deliverySession} ${v.deliveryDate}.`,
+            'Chúng tôi sẽ báo giờ dự kiến sau khi xếp chuyến.',
+          ]
+        : [
+            `Đơn ${v.orderCode} đã được giữ lịch giao vào ngày ${v.deliveryDate}.`,
+            v.holdDeadline
+              ? `Nếu đơn chưa được thanh toán đủ, vui lòng thanh toán trước ${v.holdDeadline}. Quá hạn này, lịch giao sẽ được nhả và bạn cần chọn lại ngày.`
+              : '',
+            'Bạn có thể mở đơn hàng để xem người nhận, địa chỉ và hạn thanh toán.',
+          ],
+    facts: (v) =>
+      v.deliverySession
+        ? facts(
+            'Ngày giao',
+            v.deliveryDate,
+            'Buổi giao',
+            capitalized(v.deliverySession),
+          )
+        : facts('Ngày giao', v.deliveryDate, 'Đơn hàng', v.orderCode),
   },
-  DELIVERY_UNBOOKED_MANAGER_SUMMARY: {
-    required: ['orderCount', 'actionPath'],
+  DELIVERY_ETA_ANNOUNCED: {
+    required: ['orderCode', 'deliveryDate', 'timeWindow', 'actionPath'],
     email: true,
-    title: (v) => `${v.orderCount} đơn giao tận nơi chưa có lịch quá 30 ngày`,
+    title: (v) =>
+      `Đơn ${v.orderCode} giao khoảng ${v.timeWindow} ngày ${v.deliveryDate}`,
     body: (v) => [
-      `Có ${v.orderCount} đơn giao tận nơi đã quá 30 ngày không có lịch giao hợp lệ khi bắt đầu theo dõi.`,
-      'Hệ thống không tự huỷ hay xử lý đơn. Vui lòng mở danh sách để xem xét.',
+      `Shipper dự kiến đến trong khoảng ${v.timeWindow}.`,
+      'Mở đơn hàng để lấy mã nhận hàng và chỉ đưa mã khi bạn đã nhận nhẫn.',
     ],
-  },
-  DELIVERY_DATE_RELEASED: {
-    required: ['orderCode', 'deliveryDate', 'actionPath'],
-    email: true,
-    title: (v) => `Đơn ${v.orderCode} cần chọn lại ngày giao`,
-    body: (v) => [
-      `Lịch giao dự kiến ngày ${v.deliveryDate} hết hạn giữ chỗ vì chưa đủ thanh toán vào giờ chốt.`,
-      'Mời bạn mở đơn hàng để chọn ngày mới. Khoản thanh toán hợp lệ vẫn được ghi nhận cho đơn.',
-    ],
-  },
-  DELIVERY_REBOOK: {
-    required: ['orderCode', 'actionPath'],
-    email: true,
-    title: (v) => `Mời chọn ngày giao lại đơn ${v.orderCode}`,
-    body: () => [
-      'Cửa hàng đã chuẩn bị giao lại kiện. Bạn có thể mở đơn hàng để chọn ngày mới.',
-      'Nếu lần giao lại có phí, ứng dụng sẽ hiển thị khoản cần thanh toán.',
-    ],
-  },
-  DELIVERY_DEPARTED: {
-    required: ['orderCode', 'actionPath'],
-    email: true,
-    title: (v) => `Shipper đã xuất phát giao đơn ${v.orderCode}`,
-    body: (v) => [
-      `Nhẫn của đơn ${v.orderCode} đã rời cửa hàng để giao.`,
-      'Vui lòng chuẩn bị mã QR và theo dõi lịch giao trong đơn hàng.',
-    ],
+    facts: (v) => facts('Giờ giao', v.timeWindow, 'Ngày giao', v.deliveryDate),
   },
   DELIVERY_ETA_CHANGED: {
     required: ['orderCode', 'estimatedArrival', 'actionPath'],
     email: true,
-    title: (v) => `Cập nhật giờ giao đơn ${v.orderCode}`,
+    title: (v) => `Đơn ${v.orderCode} đổi giờ giao`,
     body: (v) => [
-      `Shipper dự kiến đến khoảng ${v.estimatedArrival}.`,
-      'Bạn có thể theo dõi giờ giao mới nhất trong đơn hàng.',
+      `Giờ giao mới là khoảng ${v.estimatedArrival}${v.deliveryDate ? ` ngày ${v.deliveryDate}` : ''}.`,
+      'Mở đơn hàng để theo dõi giờ giao mới nhất.',
     ],
+    facts: (v) =>
+      v.deliveryDate
+        ? facts('Giờ giao mới', v.estimatedArrival, 'Ngày giao', v.deliveryDate)
+        : facts('Giờ giao mới', v.estimatedArrival, 'Đơn hàng', v.orderCode),
   },
-  DELIVERY_ETA_NEAR: {
-    required: ['orderCode', 'estimatedArrival', 'actionPath'],
-    email: true,
-    title: (v) => `Nhẫn của đơn ${v.orderCode} sắp đến`,
-    body: (v) => [
-      `Shipper dự kiến đến khoảng ${v.estimatedArrival}.`,
-      'Vui lòng chuẩn bị mã QR để nhận nhẫn.',
-    ],
-  },
-  DELIVERY_PICKUP_READY: {
+  DELIVERY_REBOOK: {
     required: ['orderCode', 'actionPath'],
     email: true,
-    title: (v) => `Mời nhận nhẫn đơn ${v.orderCode} tại cửa hàng`,
-    body: () => [
-      'Hai lần giao chưa thành công và kiện hàng đã được kiểm nhận lại tại cửa hàng.',
-      'Bạn có thể mở đơn hàng để chọn ngày nhận tại cửa hàng.',
-    ],
-  },
-  DELIVERY_REMINDER_D3: {
-    required: ['orderCode', 'deliveryDate'],
-    email: true,
-    title: (v) => `Nhắc lịch nhận nhẫn đơn ${v.orderCode} (còn 3 ngày)`,
+    title: (v) => `Mời bạn chọn lại ngày nhận đơn ${v.orderCode}`,
     body: (v) => [
-      `Lịch nhận nhẫn của đơn ${v.orderCode} là ngày ${v.deliveryDate}.`,
-      'Vui lòng kiểm tra bạn hoặc người nhận thay có thể nhận hàng trong ngày đã chọn.',
+      `Đơn ${v.orderCode} chưa giao được và nhẫn đang ở cửa hàng.`,
+      'Mở đơn hàng để chọn ngày khác hoặc đến nhận tại cửa hàng.',
     ],
+    facts: (v) => facts('Đơn hàng', v.orderCode, 'Nhẫn đang ở', 'Cửa hàng'),
   },
-  // The path opens the window confirmation screen of this very notice.
-  DELIVERY_REMINDER_D1: {
-    required: ['orderCode', 'deliveryDate', 'timeWindow', 'actionPath'],
+  DELIVERY_PROPOSAL: {
+    required: [
+      'orderCode',
+      'deliveryDate',
+      'deliverySession',
+      'feeAmount',
+      'actionPath',
+    ],
+    choices: SESSIONS,
     email: true,
-    title: (v) => `Nhắc lịch nhận nhẫn đơn ${v.orderCode}`,
+    title: (v) => `Cửa hàng đề xuất lịch giao cho đơn ${v.orderCode}`,
     body: (v) => [
-      `Lịch nhận nhẫn của đơn ${v.orderCode} là ${v.deliveryDate}, khung giờ ${v.timeWindow}.`,
-      'Vui lòng mở thông báo để xác nhận khung giờ hoặc báo không nhận được trước 20:00 hôm nay.',
+      `Cửa hàng có thể giao vào buổi ${v.deliverySession} ${v.deliveryDate}, phí giao ${v.feeAmount}.`,
+      'Mở đơn hàng để đồng ý hoặc chọn cách nhận khác.',
     ],
+    facts: (v) =>
+      facts(
+        'Lịch đề xuất',
+        `${capitalized(v.deliverySession)} ${v.deliveryDate}`,
+        'Phí giao',
+        v.feeAmount,
+      ),
   },
-  DELIVERY_DECLINED_REBOOK: {
-    required: ['orderCode', 'deliveryDate', 'actionPath'],
+  PICKUP_REMINDER: {
+    required: ['orderCode', 'reminderDay', 'actionPath'],
+    choices: REMINDER_DAYS,
     email: true,
-    title: (v) => `Mời chọn ngày giao mới cho đơn ${v.orderCode}`,
+    title: (v) => `Nhẫn của đơn ${v.orderCode} đang chờ bạn`,
     body: (v) => [
-      `Bạn đã báo không nhận được nhẫn của đơn ${v.orderCode} vào ngày ${v.deliveryDate}, nên lịch giao này đã được huỷ.`,
-      'Mời bạn mở đơn hàng để chọn ngày giao mới, không mất phí.',
+      `Nhẫn đã sẵn sàng tại cửa hàng được ${v.reminderDay} ngày.`,
+      'Bạn đến nhận trong giờ mở cửa nhé.',
     ],
+    facts: (v) =>
+      facts('Đơn hàng', v.orderCode, 'Đã chờ', `${v.reminderDay} ngày`),
   },
-  DELIVERY_DECLINE_PICKUP_READY: {
-    required: ['orderCode', 'actionPath'],
+  CLAIM_ACTION_NEEDED: {
+    required: ['claimNo', 'task', 'actionPath'],
+    choices: { task: ['ADD_INFO', 'BRING_RING'] },
     email: true,
-    title: (v) => `Mời nhận nhẫn đơn ${v.orderCode} tại cửa hàng`,
-    body: () => [
-      'Bạn đã báo không nhận được hàng đến số lần tối đa cho phép, nên đơn chuyển sang nhận tại cửa hàng.',
-      'Bạn có thể mở đơn hàng để chọn ngày nhận tại cửa hàng.',
-    ],
+    title: (v) =>
+      v.task === 'BRING_RING'
+        ? `Mời bạn mang nhẫn đến cửa hàng cho yêu cầu ${v.claimNo}`
+        : `Yêu cầu ${v.claimNo} cần bạn bổ sung thông tin`,
+    body: (v) =>
+      v.task === 'BRING_RING'
+        ? [
+            'Cửa hàng cần kiểm tra trực tiếp chiếc nhẫn.',
+            'Bạn mang nhẫn đến trong giờ mở cửa, không cần đặt lịch.',
+          ]
+        : [
+            'Cửa hàng cần thêm thông tin để đánh giá yêu cầu của bạn.',
+            'Mở yêu cầu để xem cần bổ sung gì.',
+          ],
+    facts: (v) =>
+      facts(
+        'Yêu cầu',
+        v.claimNo,
+        'Cần làm',
+        v.task === 'BRING_RING' ? 'Mang nhẫn đến' : 'Bổ sung thông tin',
+      ),
   },
-  DELIVERY_FAILED: {
-    required: ['orderCode', 'actionPath'],
+  CLAIM_DECISION_READY: {
+    required: ['claimNo', 'decision', 'actionPath'],
+    choices: { decision: ['PROPOSED', 'REJECTED'] },
+    requiredFor: (v) =>
+      v.decision === 'PROPOSED'
+        ? ['solution', 'feeAmount', 'expectedDate']
+        : [],
     email: true,
-    title: (v) => `Giao nhẫn đơn ${v.orderCode} chưa thành công`,
-    body: (v) => [
-      `Lần giao nhẫn của đơn ${v.orderCode} chưa thành công.`,
-      'Vui lòng mở đơn hàng để xem hướng dẫn nhận lại nhẫn.',
-    ],
+    title: (v) =>
+      v.decision === 'PROPOSED'
+        ? `Yêu cầu ${v.claimNo} đã có phương án xử lý`
+        : `Yêu cầu ${v.claimNo} chưa được chấp nhận`,
+    body: (v) =>
+      v.decision === 'PROPOSED'
+        ? [
+            `Cửa hàng đề xuất ${v.solution}, phí ${v.feeAmount}, dự kiến xong ngày ${v.expectedDate}.`,
+            'Mở yêu cầu để đồng ý hoặc từ chối.',
+          ]
+        : [
+            'Cửa hàng đã xem xét và chưa thể nhận xử lý yêu cầu này.',
+            'Mở yêu cầu để xem lý do.',
+          ],
+    facts: (v) =>
+      v.decision === 'PROPOSED'
+        ? facts('Phí xử lý', v.feeAmount, 'Dự kiến xong', v.expectedDate)
+        : facts('Yêu cầu', v.claimNo, 'Kết quả', 'Chưa chấp nhận'),
   },
+  // V3 sends `claimNo`, and `feeAmount` when there is something to pay. The old flow sends neither.
   CLAIM_SERVICE_READY: {
     required: ['orderCode', 'actionPath'],
     email: true,
-    title: () => 'Nhẫn hậu mãi đã sẵn sàng nhận',
-    body: (v) => [
-      `Nhẫn hậu mãi của đơn ${v.orderCode} đã qua kiểm tra và có thể nhận tại cửa hàng.`,
-    ],
+    title: (v) =>
+      v.claimNo
+        ? `Nhẫn của yêu cầu ${v.claimNo} đã sửa xong`
+        : 'Nhẫn hậu mãi đã sẵn sàng nhận',
+    body: (v) =>
+      v.claimNo
+        ? [
+            `Nhẫn của đơn ${v.orderCode} đã qua kiểm tra chất lượng.`,
+            v.feeAmount
+              ? `Mở yêu cầu để thanh toán ${v.feeAmount}, sau đó bạn sẽ nhận mã QR để lấy nhẫn.`
+              : 'Mở yêu cầu để lấy mã QR nhận nhẫn.',
+          ]
+        : [
+            `Nhẫn hậu mãi của đơn ${v.orderCode} đã qua kiểm tra và có thể nhận tại cửa hàng.`,
+          ],
+    facts: (v) =>
+      v.feeAmount && v.claimNo
+        ? facts('Cần thanh toán', v.feeAmount, 'Yêu cầu', v.claimNo)
+        : facts('Đơn hàng', v.orderCode, 'Tình trạng', 'Sẵn sàng nhận'),
   },
-  CLAIM_PICKUP_REMINDER: {
-    required: ['orderCode', 'reminderDay', 'actionPath'],
-    email: true,
-    title: (v) => `Nhắc nhận nhẫn sau hậu mãi (ngày ${v.reminderDay})`,
-    body: (v) => [
-      `Nhẫn hậu mãi của đơn ${v.orderCode} vẫn đang chờ bạn tại cửa hàng.`,
-    ],
-  },
-  CLAIM_PICKUP_MANAGER_REVIEW: {
-    required: ['orderCode', 'actionPath'],
-    email: true,
-    title: () => 'Cần xem xét nhẫn hậu mãi chưa nhận',
-    body: (v) => [
-      `Nhẫn hậu mãi của đơn ${v.orderCode} chưa được nhận sau 30 ngày.`,
-    ],
-  },
-  CLAIM_SLA_OVERDUE: {
-    required: [
-      'claimNo',
-      'milestoneLabel',
-      'dueAt',
-      'escalationNote',
-      'actionPath',
-    ],
-    email: true,
-    title: (v) => `Claim ${v.claimNo} quá hạn bước ${v.milestoneLabel}`,
-    body: (v) => [
-      `Claim ${v.claimNo} đã quá hạn xử lý bước "${v.milestoneLabel}" (hạn ${v.dueAt}).`,
-      v.escalationNote ?? '',
-      'Vui lòng mở claim để xem và xử lý.',
-    ],
-  },
-  PAYMENT_SUCCEEDED: {
-    required: ['orderCode', 'paymentLabel', 'actionPath'],
-    email: true,
-    title: (v) => `Đã nhận thanh toán ${v.paymentLabel} của đơn ${v.orderCode}`,
-    body: (v) => [
-      `Khoản thanh toán ${v.paymentLabel} của đơn ${v.orderCode} đã được ghi nhận.`,
-    ],
-  },
+  // --- Customer, only in the app ---
   ORDER_PAYMENT_EXPIRED: {
     required: ['orderCode', 'actionPath'],
     email: false,
     title: (v) => `Đơn ${v.orderCode} đã hết hạn thanh toán đặt cọc`,
     body: (v) => [
       `Đơn ${v.orderCode} chưa được thanh toán đặt cọc trong thời hạn nên đã hết hiệu lực.`,
-    ],
-  },
-  ORDER_CANCELLED: {
-    required: ['orderCode', 'actionPath'],
-    email: true,
-    title: (v) => `Đơn ${v.orderCode} đã được huỷ`,
-    body: (v) => [`Đơn ${v.orderCode} đã được huỷ.`],
-  },
-  ORDER_CANCELLATION_APPROVED: {
-    required: ['orderCode', 'actionPath'],
-    email: true,
-    title: (v) => `Yêu cầu huỷ đơn ${v.orderCode} đã được duyệt`,
-    body: (v) => [
-      `Yêu cầu huỷ đơn ${v.orderCode} đã được cửa hàng duyệt.`,
-      'Thông tin hoàn tiền (nếu có) được cập nhật trong đơn hàng.',
-    ],
-  },
-  ORDER_CANCELLATION_REJECTED: {
-    required: ['orderCode', 'actionPath'],
-    email: true,
-    title: (v) => `Yêu cầu huỷ đơn ${v.orderCode} chưa được chấp nhận`,
-    body: (v) => [
-      `Cửa hàng đã từ chối yêu cầu huỷ đơn ${v.orderCode}. Đơn hàng tiếp tục được xử lý.`,
-      'Bạn có thể mở đơn hàng để xem lý do.',
-    ],
-  },
-  REFUND_PAID: {
-    required: ['orderCode', 'actionPath'],
-    email: true,
-    title: (v) => `Đã chuyển khoản hoàn tiền của đơn ${v.orderCode}`,
-    body: (v) => [
-      `Khoản hoàn tiền của đơn ${v.orderCode} đã được chuyển.`,
-      'Thời gian tiền về tài khoản tuỳ theo ngân hàng nhận.',
-    ],
-  },
-  DESIGN_APPROVED: {
-    required: ['orderCode', 'actionPath'],
-    email: false,
-    title: (v) => `Thiết kế nhẫn của đơn ${v.orderCode} đã được duyệt`,
-    body: (v) => [
-      `Cửa hàng đã duyệt thiết kế nhẫn của đơn ${v.orderCode}.`,
-      'Bạn có thể theo dõi các bước tiếp theo trong đơn hàng.',
-    ],
-  },
-  DESIGN_CHANGES_REQUESTED: {
-    required: ['orderCode', 'actionPath'],
-    email: true,
-    title: (v) => `Thiết kế nhẫn của đơn ${v.orderCode} cần chỉnh sửa`,
-    body: (v) => [
-      `Cửa hàng đã xem thiết kế nhẫn của đơn ${v.orderCode} và đề nghị chỉnh sửa.`,
-      'Vui lòng mở đơn hàng để xem góp ý và cập nhật thiết kế.',
-    ],
-  },
-  FINAL_QUOTE_READY: {
-    required: ['orderCode', 'actionPath'],
-    email: true,
-    title: (v) => `Báo giá cuối của đơn ${v.orderCode} đã sẵn sàng`,
-    body: (v) => [
-      `Báo giá cuối của đơn ${v.orderCode} đã sẵn sàng.`,
-      'Vui lòng mở đơn hàng để xem báo giá và thực hiện bước tiếp theo (thanh toán hoặc xác nhận).',
     ],
   },
   ORDER_IN_PRODUCTION: {
@@ -340,6 +394,95 @@ export const NOTIFICATION_CATALOG: Readonly<
     body: (v) => [
       `Nhẫn của đơn ${v.orderCode} đã được chuyển sang chế tác.`,
       'Bạn có thể theo dõi tiến độ trong đơn hàng.',
+    ],
+  },
+  PRODUCTION_DELAYED: {
+    required: ['orderCode', 'expectedDate', 'actionPath'],
+    email: false,
+    title: (v) => `Đơn ${v.orderCode} sẽ xong muộn hơn dự kiến`,
+    body: (v) => [
+      `Nhẫn dự kiến hoàn thành vào ngày ${v.expectedDate}.`,
+      'Chúng tôi sẽ báo bạn khi nhẫn xong.',
+    ],
+  },
+  DELIVERY_SAME_DAY_RESULT: {
+    required: ['orderCode', 'result', 'actionPath'],
+    choices: { result: ['APPROVED', 'DECLINED'] },
+    email: false,
+    title: (v) =>
+      v.result === 'APPROVED'
+        ? `Đơn ${v.orderCode} được giao trong ngày`
+        : `Đơn ${v.orderCode} chưa giao được trong ngày`,
+    body: (v) => [
+      v.result === 'APPROVED'
+        ? 'Cửa hàng đã nhận giao nhẫn trong hôm nay. Chúng tôi sẽ báo giờ dự kiến sau khi xếp chuyến.'
+        : 'Hôm nay cửa hàng không còn chuyến phù hợp. Mở đơn hàng để chọn ngày khác.',
+    ],
+  },
+  DELIVERY_DEPARTED: {
+    required: ['orderCode', 'actionPath'],
+    email: false,
+    title: (v) => `Shipper đã xuất phát giao đơn ${v.orderCode}`,
+    body: (v) => [
+      `Nhẫn của đơn ${v.orderCode} đã rời cửa hàng để giao.`,
+      'Vui lòng chuẩn bị mã QR và theo dõi lịch giao trong đơn hàng.',
+    ],
+  },
+  DELIVERY_ETA_NEAR: {
+    required: ['orderCode', 'estimatedArrival', 'actionPath'],
+    email: false,
+    title: (v) => `Nhẫn của đơn ${v.orderCode} sắp đến`,
+    body: (v) => [
+      `Shipper dự kiến đến khoảng ${v.estimatedArrival}.`,
+      'Vui lòng chuẩn bị mã QR để nhận nhẫn.',
+    ],
+  },
+  DELIVERY_FAILED: {
+    required: ['orderCode', 'actionPath'],
+    email: false,
+    title: (v) => `Giao nhẫn đơn ${v.orderCode} chưa thành công`,
+    body: (v) => [
+      `Lần giao nhẫn của đơn ${v.orderCode} chưa thành công.`,
+      'Vui lòng mở đơn hàng để xem hướng dẫn nhận lại nhẫn.',
+    ],
+  },
+  ORDER_COMPLETED: {
+    required: ['orderCode', 'warrantyUntil', 'actionPath'],
+    email: false,
+    title: (v) => `Đơn ${v.orderCode} đã hoàn tất`,
+    body: (v) => [
+      'Cảm ơn bạn đã nhận nhẫn.',
+      `Nhẫn được bảo hành đến hết ngày ${v.warrantyUntil}.`,
+    ],
+  },
+  CLAIM_RECEIVED: {
+    required: ['claimNo', 'actionPath'],
+    email: false,
+    title: (v) => `MEMORA đã nhận yêu cầu ${v.claimNo}`,
+    body: () => [
+      'Cửa hàng sẽ xem và trả lời bạn sớm.',
+      'Mở yêu cầu để theo dõi.',
+    ],
+  },
+  CLAIM_ETA_CHANGED: {
+    required: ['claimNo', 'expectedDate', 'actionPath'],
+    email: false,
+    title: (v) => `Yêu cầu ${v.claimNo} đổi ngày sửa xong`,
+    body: (v) => [`Nhẫn dự kiến sửa xong vào ngày ${v.expectedDate}.`],
+  },
+  CLAIM_CLOSED: {
+    required: ['claimNo', 'actionPath'],
+    email: false,
+    title: (v) => `Yêu cầu ${v.claimNo} đã hoàn tất`,
+    body: () => ['Cảm ơn bạn. Mở yêu cầu để xem lại kết quả xử lý.'],
+  },
+  // --- Staff ---
+  QUOTE_REVIEW_NEEDED: {
+    required: ['designName', 'versionNo', 'actionPath'],
+    email: false,
+    title: () => 'Có thiết kế cần bạn xem',
+    body: (v) => [
+      `${v.designName} (phiên bản ${v.versionNo}) đang chờ bạn xem có chế tác được không.`,
     ],
   },
   WORK_ORDER_ASSIGNED: {
@@ -370,6 +513,99 @@ export const NOTIFICATION_CATALOG: Readonly<
       'Mở lệnh để xem kết quả xử lý và kiểm tra công đoạn đã có thể tiếp tục hay chưa.',
     ],
   },
+  QUOTE_PRICING_NEEDED: {
+    required: ['designName', 'versionNo', 'actionPath'],
+    email: false,
+    title: () => 'Có thiết kế cần báo giá',
+    body: (v) => [
+      `Thợ đã xem xong ${v.designName} (phiên bản ${v.versionNo}).`,
+      'Mở thiết kế để báo giá cho khách.',
+    ],
+  },
+  ORDER_DEPOSITED: {
+    required: ['orderCode', 'actionPath'],
+    email: false,
+    title: (v) => `Đơn ${v.orderCode} đã được đặt cọc`,
+    body: () => ['Mở đơn hàng để chuẩn bị sản xuất.'],
+  },
+  PRODUCTION_ISSUE_REPORTED: {
+    required: ['workOrderNo', 'actionPath'],
+    email: false,
+    title: (v) => `Phiếu ${v.workOrderNo} có vấn đề cần xử lý`,
+    body: () => [
+      'Thợ vừa báo lỗi hoặc thiếu vật tư.',
+      'Mở phiếu để xem và xử lý.',
+    ],
+  },
+  QC_PENDING: {
+    required: ['workOrderNo', 'actionPath'],
+    email: false,
+    title: (v) => `Phiếu ${v.workOrderNo} đang chờ kiểm định`,
+    body: () => ['Thợ đã làm xong. Mở phiếu để kiểm tra chất lượng.'],
+  },
+  DELIVERY_REQUEST_RECEIVED: {
+    required: ['orderCode', 'actionPath'],
+    email: false,
+    title: (v) => `Đơn ${v.orderCode} có yêu cầu giao hàng`,
+    body: () => [
+      'Khách xin giao trong ngày hoặc cần cửa hàng hỗ trợ lịch giao.',
+      'Mở đơn hàng để trả lời khách.',
+    ],
+  },
+  DELIVERY_TRIP_LATE: {
+    required: ['tripDate', 'actionPath'],
+    email: false,
+    title: (v) => `Chuyến giao ngày ${v.tripDate} đang trễ hoặc chưa đóng`,
+    body: () => ['Mở chuyến giao để kiểm tra với shipper.'],
+  },
+  DELIVERY_EXCEPTION: {
+    required: ['orderCode', 'actionPath'],
+    email: false,
+    title: (v) => `Đơn ${v.orderCode} gặp vấn đề khi giao`,
+    body: () => [
+      'Giao chưa thành công hoặc kiện hàng có vấn đề.',
+      'Mở đơn hàng để xử lý.',
+    ],
+  },
+  CLAIM_ESCALATED: {
+    required: ['claimNo', 'actionPath'],
+    email: false,
+    title: (v) => `Yêu cầu ${v.claimNo} cần quản lý quyết định`,
+    body: () => ['Mở yêu cầu để xem và quyết định.'],
+  },
+  ORDER_STALE: {
+    required: ['orderCode', 'waitingDays', 'actionPath'],
+    email: false,
+    title: (v) => `Đơn ${v.orderCode} đứng yên ${v.waitingDays} ngày`,
+    body: (v) => [
+      `Đơn không có thay đổi nào trong ${v.waitingDays} ngày. Mở đơn hàng để kiểm tra.`,
+    ],
+  },
+  CLAIM_OVERDUE: {
+    required: ['claimNo', 'actionPath'],
+    email: false,
+    title: (v) => `Yêu cầu ${v.claimNo} đã quá hạn`,
+    body: () => [
+      'Yêu cầu quá hạn xử lý hoặc khách chưa đến nhận nhẫn.',
+      'Mở yêu cầu để xem.',
+    ],
+  },
+  REFUND_NEEDS_REVIEW: {
+    required: ['orderCode', 'amount', 'actionPath'],
+    email: true,
+    title: (v) => `Hoàn tiền đơn ${v.orderCode} cần kiểm tra`,
+    body: (v) => [
+      `Lệnh hoàn ${v.amount} của đơn ${v.orderCode} bị lỗi hoặc chưa rõ kết quả.`,
+      'Kiểm tra trước khi chuyển lại để tránh hoàn hai lần.',
+    ],
+    facts: (v) => facts('Số tiền hoàn', v.amount, 'Đơn hàng', v.orderCode),
+  },
+  CLAIM_SUBMITTED: {
+    required: ['claimNo', 'actionPath'],
+    email: false,
+    title: (v) => `Có yêu cầu hậu mãi mới ${v.claimNo}`,
+    body: () => ['Mở yêu cầu để xem và trả lời khách.'],
+  },
   DELIVERY_TRIP_ASSIGNED: {
     required: ['tripDate', 'actionPath'],
     email: false,
@@ -377,6 +613,232 @@ export const NOTIFICATION_CATALOG: Readonly<
     body: (v) => [
       `Chuyến giao ngày ${v.tripDate} đã được phát hành.`,
       'Bạn có thể xem kiện hàng và lịch giao trong ứng dụng.',
+    ],
+  },
+  DELIVERY_TRIP_CHANGED: {
+    required: ['tripDate', 'actionPath'],
+    email: false,
+    title: (v) => `Chuyến giao ngày ${v.tripDate} đã thay đổi`,
+    body: () => [
+      'Chuyến đã được đổi hoặc hủy. Mở chuyến giao để xem lịch mới.',
+    ],
+  },
+  // --- Old flows, see NOTIFICATION_TYPES ---
+  QC_PASSED_READY_TO_SCHEDULE: {
+    required: ['orderCode', 'ringLabel', 'actionPath'],
+    email: true,
+    title: (v) => `Đơn ${v.orderCode} đã đạt kiểm định, sẵn sàng hẹn giao`,
+    body: (v) => [
+      `Nhẫn ${v.ringLabel} của đơn ${v.orderCode} đã đạt kiểm định chất lượng.`,
+      'Bạn có thể mở đơn hàng để chọn lịch nhận nhẫn.',
+    ],
+  },
+  FINAL_INVOICE_ISSUED: {
+    required: ['orderCode', 'invoiceNumber', 'actionPath'],
+    email: true,
+    title: (v) => `Hóa đơn cuối ${v.invoiceNumber} của đơn ${v.orderCode}`,
+    body: (v) => [
+      `Hóa đơn cuối ${v.invoiceNumber} của đơn ${v.orderCode} đã được phát hành.`,
+      'Bạn có thể mở đơn hàng để xem và thanh toán.',
+    ],
+  },
+  UNCLAIMED_REMINDER: {
+    required: ['orderCode', 'ringLabel', 'reminderDay', 'actionPath'],
+    choices: REMINDER_DAYS,
+    email: true,
+    title: (v) => `Nhắc nhận nhẫn đơn ${v.orderCode} (ngày ${v.reminderDay})`,
+    body: (v) => [
+      `Nhẫn ${v.ringLabel} của đơn ${v.orderCode} vẫn đang chờ bạn đến nhận (nhắc lần ngày ${v.reminderDay}).`,
+      'Vui lòng mở đơn hàng để chọn lịch nhận nhẫn.',
+    ],
+  },
+  UNCLAIMED_EXTENSION_REMINDER: {
+    required: ['orderCode', 'ringLabel', 'extendedUntil', 'actionPath'],
+    email: true,
+    title: (v) =>
+      `Nhắc nhận nhẫn đơn ${v.orderCode} trước ngày ${v.extendedUntil}`,
+    body: (v) => [
+      `Nhẫn ${v.ringLabel} của đơn ${v.orderCode} đã được gia hạn thời gian chờ nhận đến hết ngày ${v.extendedUntil}.`,
+      'Vui lòng mở đơn hàng để chọn lịch và đến nhận nhẫn trước hạn mới.',
+    ],
+  },
+  UNCLAIMED_MANAGER_REVIEW: {
+    required: ['orderCode', 'ringLabel', 'actionPath'],
+    email: true,
+    title: (v) => `Đơn ${v.orderCode} quá hạn nhận, cần quản lý xem xét`,
+    body: (v) => [
+      `Nhẫn ${v.ringLabel} của đơn ${v.orderCode} chưa được nhận sau các lần nhắc.`,
+      'Vui lòng mở đơn hàng để xem xét xử lý.',
+    ],
+  },
+  DELIVERY_DATE_RELEASED: {
+    required: ['orderCode', 'deliveryDate', 'actionPath'],
+    email: true,
+    title: (v) => `Đơn ${v.orderCode} cần chọn lại ngày giao`,
+    body: (v) => [
+      `Lịch giao dự kiến ngày ${v.deliveryDate} hết hạn giữ chỗ vì chưa đủ thanh toán vào giờ chốt.`,
+      'Mời bạn mở đơn hàng để chọn ngày mới. Khoản thanh toán hợp lệ vẫn được ghi nhận cho đơn.',
+    ],
+  },
+  DELIVERY_PICKUP_READY: {
+    required: ['orderCode', 'actionPath'],
+    email: true,
+    title: (v) => `Mời nhận nhẫn đơn ${v.orderCode} tại cửa hàng`,
+    body: () => [
+      'Hai lần giao chưa thành công và kiện hàng đã được kiểm nhận lại tại cửa hàng.',
+      'Bạn có thể mở đơn hàng để chọn ngày nhận tại cửa hàng.',
+    ],
+  },
+  DELIVERY_REMINDER_D3: {
+    required: ['orderCode', 'deliveryDate'],
+    email: true,
+    title: (v) => `Nhắc lịch nhận nhẫn đơn ${v.orderCode} (còn 3 ngày)`,
+    body: (v) => [
+      `Lịch nhận nhẫn của đơn ${v.orderCode} là ngày ${v.deliveryDate}.`,
+      'Vui lòng kiểm tra bạn hoặc người nhận thay có thể nhận hàng trong ngày đã chọn.',
+    ],
+  },
+  // The path opens the window confirmation screen of this very notice.
+  DELIVERY_REMINDER_D1: {
+    required: ['orderCode', 'deliveryDate', 'timeWindow', 'actionPath'],
+    email: true,
+    title: (v) => `Nhắc lịch nhận nhẫn đơn ${v.orderCode}`,
+    body: (v) => [
+      `Lịch nhận nhẫn của đơn ${v.orderCode} là ${v.deliveryDate}, khung giờ ${v.timeWindow}.`,
+      'Vui lòng mở thông báo để xác nhận khung giờ hoặc báo không nhận được trước 20:00 hôm nay.',
+    ],
+  },
+  DELIVERY_HOLD_REMINDER: {
+    required: ['orderCode', 'deliveryDate', 'holdDeadline', 'actionPath'],
+    email: true,
+    title: (v) => `Nhắc thanh toán để giữ lịch giao đơn ${v.orderCode}`,
+    body: (v) => [
+      `Lịch giao ngày ${v.deliveryDate} của đơn ${v.orderCode} chỉ được giữ đến ${v.holdDeadline}.`,
+      'Vui lòng thanh toán đủ trước thời điểm này. Quá hạn, lịch giao sẽ được nhả và bạn cần chọn lại ngày.',
+    ],
+  },
+  DELIVERY_STORE_UNSCHEDULED: {
+    required: ['orderCode', 'deliveryDate', 'actionPath'],
+    email: true,
+    title: (v) => `Mời chọn lại ngày giao đơn ${v.orderCode}`,
+    body: (v) => [
+      `Cửa hàng không thể giao nhẫn của đơn ${v.orderCode} vào ngày ${v.deliveryDate} như đã hẹn.`,
+      'Mời bạn mở đơn hàng để chọn ngày giao mới, không mất phí. Khoản bạn đã thanh toán vẫn được giữ cho đơn.',
+    ],
+  },
+  DELIVERY_DECLINED_REBOOK: {
+    required: ['orderCode', 'deliveryDate', 'actionPath'],
+    email: true,
+    title: (v) => `Mời chọn ngày giao mới cho đơn ${v.orderCode}`,
+    body: (v) => [
+      `Bạn đã báo không nhận được nhẫn của đơn ${v.orderCode} vào ngày ${v.deliveryDate}, nên lịch giao này đã được huỷ.`,
+      'Mời bạn mở đơn hàng để chọn ngày giao mới, không mất phí.',
+    ],
+  },
+  DELIVERY_DECLINE_PICKUP_READY: {
+    required: ['orderCode', 'actionPath'],
+    email: true,
+    title: (v) => `Mời nhận nhẫn đơn ${v.orderCode} tại cửa hàng`,
+    body: () => [
+      'Bạn đã báo không nhận được hàng đến số lần tối đa cho phép, nên đơn chuyển sang nhận tại cửa hàng.',
+      'Bạn có thể mở đơn hàng để chọn ngày nhận tại cửa hàng.',
+    ],
+  },
+  DELIVERY_UNBOOKED_MANAGER_REVIEW: {
+    required: ['orderCode', 'waitingDays', 'actionPath'],
+    email: true,
+    title: (v) =>
+      `Đơn ${v.orderCode} chưa có lịch giao sau ${v.waitingDays} ngày`,
+    body: (v) => [
+      `Đơn giao tận nơi ${v.orderCode} đã ${v.waitingDays} ngày không có lịch giao hợp lệ.`,
+      'Hệ thống không tự huỷ hay xử lý đơn. Vui lòng mở đơn hàng để xem xét.',
+    ],
+  },
+  DELIVERY_UNBOOKED_MANAGER_SUMMARY: {
+    required: ['orderCount', 'actionPath'],
+    email: true,
+    title: (v) => `${v.orderCount} đơn giao tận nơi chưa có lịch quá 30 ngày`,
+    body: (v) => [
+      `Có ${v.orderCount} đơn giao tận nơi đã quá 30 ngày không có lịch giao hợp lệ khi bắt đầu theo dõi.`,
+      'Hệ thống không tự huỷ hay xử lý đơn. Vui lòng mở danh sách để xem xét.',
+    ],
+  },
+  CLAIM_PICKUP_REMINDER: {
+    required: ['orderCode', 'reminderDay', 'actionPath'],
+    choices: REMINDER_DAYS,
+    email: true,
+    title: (v) => `Nhắc nhận nhẫn sau hậu mãi (ngày ${v.reminderDay})`,
+    body: (v) => [
+      `Nhẫn hậu mãi của đơn ${v.orderCode} vẫn đang chờ bạn tại cửa hàng.`,
+    ],
+  },
+  CLAIM_PICKUP_MANAGER_REVIEW: {
+    required: ['orderCode', 'actionPath'],
+    email: true,
+    title: () => 'Cần xem xét nhẫn hậu mãi chưa nhận',
+    body: (v) => [
+      `Nhẫn hậu mãi của đơn ${v.orderCode} chưa được nhận sau 30 ngày.`,
+    ],
+  },
+  CLAIM_SLA_OVERDUE: {
+    required: [
+      'claimNo',
+      'milestoneLabel',
+      'dueAt',
+      'escalationNote',
+      'actionPath',
+    ],
+    email: true,
+    title: (v) => `Claim ${v.claimNo} quá hạn bước ${v.milestoneLabel}`,
+    body: (v) => [
+      `Claim ${v.claimNo} đã quá hạn xử lý bước "${v.milestoneLabel}" (hạn ${v.dueAt}).`,
+      v.escalationNote ?? '',
+      'Vui lòng mở claim để xem và xử lý.',
+    ],
+  },
+  ORDER_CANCELLATION_APPROVED: {
+    required: ['orderCode', 'actionPath'],
+    email: true,
+    title: (v) => `Yêu cầu huỷ đơn ${v.orderCode} đã được duyệt`,
+    body: (v) => [
+      `Yêu cầu huỷ đơn ${v.orderCode} đã được cửa hàng duyệt.`,
+      'Thông tin hoàn tiền (nếu có) được cập nhật trong đơn hàng.',
+    ],
+  },
+  ORDER_CANCELLATION_REJECTED: {
+    required: ['orderCode', 'actionPath'],
+    email: true,
+    title: (v) => `Yêu cầu huỷ đơn ${v.orderCode} chưa được chấp nhận`,
+    body: (v) => [
+      `Cửa hàng đã từ chối yêu cầu huỷ đơn ${v.orderCode}. Đơn hàng tiếp tục được xử lý.`,
+      'Bạn có thể mở đơn hàng để xem lý do.',
+    ],
+  },
+  DESIGN_APPROVED: {
+    required: ['orderCode', 'actionPath'],
+    email: false,
+    title: (v) => `Thiết kế nhẫn của đơn ${v.orderCode} đã được duyệt`,
+    body: (v) => [
+      `Cửa hàng đã duyệt thiết kế nhẫn của đơn ${v.orderCode}.`,
+      'Bạn có thể theo dõi các bước tiếp theo trong đơn hàng.',
+    ],
+  },
+  DESIGN_CHANGES_REQUESTED: {
+    required: ['orderCode', 'actionPath'],
+    email: true,
+    title: (v) => `Thiết kế nhẫn của đơn ${v.orderCode} cần chỉnh sửa`,
+    body: (v) => [
+      `Cửa hàng đã xem thiết kế nhẫn của đơn ${v.orderCode} và đề nghị chỉnh sửa.`,
+      'Vui lòng mở đơn hàng để xem góp ý và cập nhật thiết kế.',
+    ],
+  },
+  FINAL_QUOTE_READY: {
+    required: ['orderCode', 'actionPath'],
+    email: true,
+    title: (v) => `Báo giá cuối của đơn ${v.orderCode} đã sẵn sàng`,
+    body: (v) => [
+      `Báo giá cuối của đơn ${v.orderCode} đã sẵn sàng.`,
+      'Vui lòng mở đơn hàng để xem báo giá và thực hiện bước tiếp theo (thanh toán hoặc xác nhận).',
     ],
   },
   DELIVERY_RESCHEDULED: {

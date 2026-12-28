@@ -2,6 +2,7 @@ import type {
   NotificationEmailStatus,
   OwnNotificationStatusFilter,
 } from '@app/contracts';
+import type { NotificationFacts } from '../domain/notification-catalog';
 import type { InboxCursor } from '../domain/inbox-cursor';
 import type { NotificationDraft } from '../domain/notification-request';
 
@@ -14,6 +15,7 @@ export interface StoredNotification {
   readonly title: string;
   readonly body: string;
   readonly actionPath?: string;
+  readonly facts?: NotificationFacts;
   readonly emailStatus: NotificationEmailStatus;
   readonly readAt?: Date;
   readonly createdAt: Date;

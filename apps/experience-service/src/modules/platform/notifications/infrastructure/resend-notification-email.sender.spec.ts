@@ -1,5 +1,8 @@
 import { EmailSendError } from '../application/notification-email.sender';
-import { ResendNotificationEmailSender } from './resend-notification-email.sender';
+import {
+  ResendNotificationEmailSender,
+  type ResendNotificationPayload,
+} from './resend-notification-email.sender';
 
 const EMAIL = {
   to: 'alice@example.test',
@@ -42,6 +45,28 @@ describe('ResendNotificationEmailSender', () => {
       },
       { idempotencyKey: 'n-1' },
     );
+  });
+
+  it('sends the two facts, and leaves them out when the notice has none', async () => {
+    send.mockResolvedValue({ error: null });
+    await sender.send({
+      ...EMAIL,
+      facts: [
+        { label: 'Giá báo', value: '<b>3.850.000đ' },
+        { label: 'Giữ giá đến', value: '31/12/2026' },
+      ],
+    });
+    await sender.send(EMAIL);
+    const variables = send.mock.calls.map(
+      ([payload]: [ResendNotificationPayload]) => payload.template.variables,
+    );
+    expect(variables[0]).toMatchObject({
+      MAIN_LABEL: 'Giá báo',
+      MAIN_VALUE: '‹b›3.850.000đ',
+      SIDE_LABEL: 'Giữ giá đến',
+      SIDE_VALUE: '31/12/2026',
+    });
+    expect(Object.keys(variables[1])).toEqual(['TITLE', 'BODY', 'LINK_URL']);
   });
 
   it('links to the home page when the notice has no page', async () => {

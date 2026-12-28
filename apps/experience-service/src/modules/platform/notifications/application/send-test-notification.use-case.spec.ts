@@ -57,6 +57,7 @@ describe('SendTestNotificationUseCase', () => {
       to: 'admin@example.test',
       title: draft.title,
       body: draft.body,
+      facts: draft.facts,
       actionPath: '/',
       idempotencyKey: draft.eventKey,
     });

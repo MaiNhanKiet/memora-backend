@@ -1,9 +1,13 @@
+import type { NotificationFacts } from '../domain/notification-catalog';
+
 export const NOTIFICATION_EMAIL_SENDER = Symbol('NOTIFICATION_EMAIL_SENDER');
 
 export interface OutboundNotificationEmail {
   readonly to: string;
   readonly title: string;
   readonly body: string;
+  /** Without them the template shows its default values. */
+  readonly facts?: NotificationFacts;
   readonly actionPath?: string;
   /** The notification id: the provider ignores a second send with the same key. */
   readonly idempotencyKey: string;

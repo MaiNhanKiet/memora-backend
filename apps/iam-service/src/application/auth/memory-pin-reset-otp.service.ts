@@ -53,10 +53,11 @@ export class MemoryPinResetOtpService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     await this.sender.send({
-      template: 'security-notice',
+      template: 'email-verification',
       to: subject.email,
-      subject: 'MEMORA – Mã đặt lại PIN Ký Ức Số',
-      text: `Mã đặt lại PIN của bạn là ${otp}. Mã có hiệu lực trong 5 phút.`,
+      code: otp,
+      title: 'Đặt lại PIN Ký Ức Số',
+      body: 'Dùng mã dưới đây để đặt lại mã PIN của bạn.',
     });
     return {
       challengeId,
@@ -87,10 +88,11 @@ export class MemoryPinResetOtpService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     await this.sender.send({
-      template: 'security-notice',
+      template: 'email-verification',
       to: invitation.granteeEmail,
-      subject: 'MEMORA – Mã xác minh lời mời Ký Ức Số',
-      text: `Mã xác minh lời mời của bạn là ${otp}. Mã có hiệu lực trong 5 phút.`,
+      code: otp,
+      title: 'Xác minh lời mời Ký Ức Số',
+      body: 'Dùng mã dưới đây để mở Ký Ức Số được chia sẻ với bạn.',
     });
     return {
       challengeId,

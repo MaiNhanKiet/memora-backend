@@ -4,7 +4,10 @@ import {
   type NotificationType,
 } from '@app/contracts';
 import { decodeInboxCursor, encodeInboxCursor } from './inbox-cursor';
-import { NOTIFICATION_CATALOG } from './notification-catalog';
+import {
+  NOTIFICATION_CATALOG,
+  parseNotificationFacts,
+} from './notification-catalog';
 import {
   NOTIFICATION_REASONS,
   parseNotificationRequest,
@@ -13,15 +16,15 @@ import { sampleDraft } from './notification-samples';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
+/** The required variables; the first value of the ones with choices. */
 function sample(type: NotificationType): Record<string, string> {
-  const variables = Object.fromEntries(
-    NOTIFICATION_CATALOG[type].required.map((key) => [key, `[${key}]`]),
-  );
-  return {
-    ...variables,
-    actionPath: '/orders/1',
-    ...('reminderDay' in variables && { reminderDay: '7' }),
-  };
+  const { required, choices, requiredFor } = NOTIFICATION_CATALOG[type];
+  const fill = (keys: readonly string[]) =>
+    Object.fromEntries(
+      keys.map((key) => [key, choices?.[key]?.[0] ?? `[${key}]`]),
+    );
+  const variables = { ...fill(required), actionPath: '/orders/1' };
+  return { ...variables, ...fill(requiredFor?.(variables) ?? []) };
 }
 
 function request(
@@ -45,11 +48,9 @@ describe('notification catalog', () => {
     expect(draft.title.length).toBeLessThanOrEqual(200);
     expect(draft.actionPath).toBe('/orders/1');
     // Every variable but the path is really used, so a caller never sends one for nothing.
-    for (const key of NOTIFICATION_CATALOG[type].required) {
-      if (key === 'actionPath') continue;
-      expect(`${draft.title} ${draft.body}`).toContain(
-        key === 'reminderDay' ? '7' : `[${key}]`,
-      );
+    const shown = `${draft.title} ${draft.body} ${JSON.stringify(draft.facts)}`;
+    for (const [key, value] of Object.entries(sample(type))) {
+      if (value === `[${key}]`) expect(shown).toContain(value);
     }
   });
 
@@ -65,22 +66,102 @@ describe('notification catalog', () => {
     expect(emailStatus).toBe('NONE');
   });
 
-  it('emails what a customer has to know or do, not the work lists of staff', () => {
-    const appOnly = NOTIFICATION_TYPES.filter(
-      (type) => !NOTIFICATION_CATALOG[type].email,
+  it('emails 16 of the 44 types of V3, each with two facts', () => {
+    const drafts = NOTIFICATION_TYPES.map(
+      (type) =>
+        parseNotificationRequest(
+          request({
+            notificationType: type,
+            variables: { ...sample(type), paidAmount: '640.000đ' },
+          }),
+        ).draft,
     );
-    expect([...appOnly].sort()).toEqual([
-      'DELIVERY_ASSIGNMENT_REVOKED',
-      'DELIVERY_RESCHEDULED',
-      'DELIVERY_TRIP_ASSIGNED',
-      'DELIVERY_TRIP_REASSIGNED',
-      'DESIGN_APPROVED',
-      'ORDER_IN_PRODUCTION',
-      'ORDER_PAYMENT_EXPIRED',
-      'PRODUCTION_INCIDENT_RESOLVED',
-      'QC_REWORK_REQUIRED',
-      'WORK_ORDER_ASSIGNED',
+    const emailed = drafts.filter((draft) => draft.emailStatus === 'PENDING');
+    expect(
+      emailed.filter((draft) => draft.facts).map((d) => d.notificationType),
+    ).toEqual([
+      'QUOTE_RESULT',
+      'PAYMENT_SUCCEEDED',
+      'REFUND_PAID',
+      'ORDER_CANCELLED',
+      'ENGRAVING_REQUIRED',
+      'ORDER_READY',
+      'DELIVERY_DATE_CONFIRMED',
+      'DELIVERY_ETA_ANNOUNCED',
+      'DELIVERY_ETA_CHANGED',
+      'DELIVERY_REBOOK',
+      'DELIVERY_PROPOSAL',
+      'PICKUP_REMINDER',
+      'CLAIM_ACTION_NEEDED',
+      'CLAIM_DECISION_READY',
+      'CLAIM_SERVICE_READY',
+      'REFUND_NEEDS_REVIEW',
     ]);
+    // The other emails are the types of the old flows, which follow the 44.
+    for (const draft of emailed.filter((d) => !d.facts)) {
+      expect(
+        NOTIFICATION_TYPES.indexOf(draft.notificationType),
+      ).toBeGreaterThanOrEqual(44);
+    }
+    for (const { facts } of emailed) {
+      for (const { label, value } of facts ?? []) {
+        expect(label && value).toBeTruthy();
+        expect(value).not.toContain('undefined');
+      }
+    }
+  });
+
+  it('reads stored facts back, and nothing else', () => {
+    const facts = [
+      { label: 'Giá báo', value: '3.850.000đ' },
+      { label: 'Giữ giá đến', value: '31/12/2026' },
+    ];
+    expect(parseNotificationFacts(facts)).toEqual(facts);
+    for (const stored of [null, {}, [], [facts[0]], [facts[0], { label: 1 }]]) {
+      expect(parseNotificationFacts(stored)).toBeUndefined();
+    }
+  });
+
+  it('emails a cancelled order only when the customer has paid', () => {
+    const status = (paidAmount?: string) =>
+      parseNotificationRequest(
+        request({
+          variables: {
+            orderCode: 'MEM-1',
+            actionPath: '/orders/1',
+            ...(paidAmount && { paidAmount }),
+          },
+        }),
+      ).draft;
+    expect(status('640.000đ')).toMatchObject({
+      emailStatus: 'PENDING',
+      facts: [{ value: 'MEM-1' }, { value: '640.000đ' }],
+    });
+    expect(status().emailStatus).toBe('NONE');
+    expect(status().facts).toBeUndefined();
+  });
+
+  // Every value of every variable with choices, with and without the optional ones.
+  it.each(NOTIFICATION_TYPES)('%s has a text for every choice', (type) => {
+    const { choices = {}, requiredFor } = NOTIFICATION_CATALOG[type];
+    for (const [key, values] of Object.entries(choices)) {
+      for (const value of values) {
+        const base = { ...sample(type), [key]: value };
+        for (const key2 of requiredFor?.(base) ?? []) base[key2] = `[${key2}]`;
+        const { draft } = parseNotificationRequest(
+          request({ notificationType: type, variables: base }),
+        );
+        expect(JSON.stringify(draft)).not.toMatch(/undefined|null/);
+      }
+      expect(() =>
+        parseNotificationRequest(
+          request({
+            notificationType: type,
+            variables: { ...sample(type), [key]: 'OTHER' },
+          }),
+        ),
+      ).toThrow(NOTIFICATION_REASONS.INVALID_VARIABLES);
+    }
   });
 
   it('says in the booking notice until when it is held, when that is known', () => {
@@ -120,6 +201,13 @@ describe('parseNotificationRequest', () => {
     ['INVALID_RECIPIENT', { userId: 'someone@example.test' }],
     ['MISSING_VARIABLE', { variables: { actionPath: '/orders/1' } }],
     ['MISSING_VARIABLE', { variables: { orderCode: ' ', actionPath: '/' } }],
+    [
+      'MISSING_VARIABLE',
+      {
+        notificationType: 'QUOTE_RESULT',
+        variables: { ...sample('QUOTE_RESULT'), price: '' },
+      },
+    ],
     [
       'INVALID_VARIABLES',
       { variables: { orderCode: 'a\nb', actionPath: '/' } },

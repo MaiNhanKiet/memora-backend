@@ -24,6 +24,10 @@ export interface ResendNotificationPayload {
       readonly TITLE: string;
       readonly BODY: string;
       readonly LINK_URL: string;
+      readonly MAIN_LABEL?: string;
+      readonly MAIN_VALUE?: string;
+      readonly SIDE_LABEL?: string;
+      readonly SIDE_VALUE?: string;
     };
   };
 }
@@ -43,7 +47,7 @@ export interface ResendNotificationConfig {
   readonly webBaseUrl: string;
 }
 
-/** One Resend template for every notice: TITLE, BODY and LINK_URL. */
+/** One Resend template for every notice: TITLE, BODY, LINK_URL and two facts with default values. */
 export class ResendNotificationEmailSender implements NotificationEmailSender {
   readonly configured = true;
   private readonly client: ResendNotificationClient;
@@ -100,6 +104,12 @@ export class ResendNotificationEmailSender implements NotificationEmailSender {
           TITLE: plainText(email.title),
           BODY: plainText(email.body),
           LINK_URL: `${this.config.webBaseUrl}${email.actionPath ?? '/'}`,
+          ...(email.facts && {
+            MAIN_LABEL: plainText(email.facts[0].label),
+            MAIN_VALUE: plainText(email.facts[0].value),
+            SIDE_LABEL: plainText(email.facts[1].label),
+            SIDE_VALUE: plainText(email.facts[1].value),
+          }),
         },
       },
     };
