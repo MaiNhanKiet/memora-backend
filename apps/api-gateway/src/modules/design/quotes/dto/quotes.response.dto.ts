@@ -141,6 +141,15 @@ export class TechnicalSpecDto {
 
   @ApiProperty({ type: Number, nullable: true, example: 10 })
   faceWidthMm!: number | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 5,
+    description:
+      'Days the Jeweler needs, without waiting for a workshop. Null in an older review.',
+  })
+  craftDays!: number | null;
 }
 
 export class ApprovedBlankDto {
@@ -256,6 +265,13 @@ export class AdminQuoteRequestDto {
       'Newest first. Only with `quote.approve`; else the field is absent.',
   })
   quotes?: AdminQuoteDto[];
+
+  @ApiPropertyOptional({
+    example: 3,
+    description:
+      'Days a quote is valid when `validDays` is not sent. Only for one request and with `quote.approve`; else the field is absent.',
+  })
+  defaultValidDays?: number;
 }
 
 export class QuotePreviewDto {

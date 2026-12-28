@@ -55,6 +55,7 @@ export const QUOTE_LIMITS = {
   WEIGHT_G: 1000,
   MEASURE_MM: 100,
   LEAD_TIME_DAYS: 365,
+  CRAFT_DAYS: 365,
   /** The same limit as the setting `quote_valid_days`. */
   VALID_DAYS: 90,
 } as const;
@@ -156,6 +157,8 @@ export interface TechnicalSpec {
   bandWidthMm: number;
   bandThicknessMm: number;
   faceWidthMm?: number;
+  /** Without waiting for a workshop. Absent in a review from before 2026-12-28. */
+  craftDays?: number;
 }
 
 export interface QuotePerson {
@@ -205,6 +208,8 @@ export interface QuotePricing {
   review: QuoteReview;
   estimate?: CustomRingEstimate;
   quotes?: SentQuote[];
+  /** Days a quote is valid when none are typed. Only for one request, not in a list. */
+  defaultValidDays?: number;
 }
 
 export interface QuotePreview {

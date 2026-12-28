@@ -111,6 +111,8 @@ message TechnicalSpec {
   double band_width_mm = 2;
   double band_thickness_mm = 3;
   optional double face_width_mm = 4;
+  // Days the Jeweler needs, without waiting for a workshop. Always there in a new review.
+  optional int32 craft_days = 5;
 }
 
 message QuotePerson {
@@ -174,6 +176,8 @@ message QuotePricing {
   optional CustomRingEstimate estimate = 2;
   // Newest first.
   repeated SentQuote quotes = 3;
+  // Days a quote is valid when none are typed. Only for one request, not in a list.
+  optional int32 default_valid_days = 4;
 }
 
 message QuotePricingListResponse {

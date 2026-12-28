@@ -57,6 +57,7 @@ export function toReviewDto(review: QuoteReview): AdminQuoteRequestDto {
           bandWidthMm: spec.bandWidthMm,
           bandThicknessMm: spec.bandThicknessMm,
           faceWidthMm: spec.faceWidthMm ?? null,
+          craftDays: spec.craftDays ?? null,
         }
       : null,
     approvedBlank: blank
@@ -80,6 +81,7 @@ export function toPricingDto(pricing: QuotePricing): AdminQuoteRequestDto {
       ? toCustomRingEstimateDto(pricing.estimate)
       : null,
     quotes: (pricing.quotes ?? []).map(toAdminQuoteDto),
+    defaultValidDays: pricing.defaultValidDays ?? undefined,
   };
 }
 
