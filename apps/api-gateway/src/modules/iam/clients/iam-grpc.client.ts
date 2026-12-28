@@ -47,6 +47,8 @@ import type {
   GetUserAuthorizationResponse,
   ConfirmGuestIdentityVerificationRequest,
   ConfirmGuestIdentityVerificationResponse,
+  SetGuestEmailRequest,
+  SetGuestEmailResponse,
   CreateGuestSessionRequest,
   CreateGuestSessionResponse,
   ValidateGuestSessionRequest,
@@ -196,6 +198,10 @@ interface IamServiceClient {
     request: ConfirmGuestIdentityVerificationRequest,
     metadata?: Metadata,
   ): Observable<ConfirmGuestIdentityVerificationResponse>;
+  setGuestEmail(
+    request: SetGuestEmailRequest,
+    metadata?: Metadata,
+  ): Observable<SetGuestEmailResponse>;
   createGuestSession(
     request: CreateGuestSessionRequest,
     metadata?: Metadata,
@@ -528,6 +534,12 @@ export class IamGrpcClient implements OnModuleInit {
   ): Promise<ConfirmGuestIdentityVerificationResponse> {
     return this.unary((metadata) =>
       this.iamService.confirmGuestIdentityVerification(request, metadata),
+    );
+  }
+
+  setGuestEmail(request: SetGuestEmailRequest): Promise<SetGuestEmailResponse> {
+    return this.unary((metadata) =>
+      this.iamService.setGuestEmail(request, metadata),
     );
   }
 

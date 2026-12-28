@@ -46,7 +46,7 @@ describe('SendNotificationUseCase', () => {
   const recipients = {
     configured: true,
     activeUserIdsByRole: jest.fn(),
-    verifiedEmail: jest.fn(),
+    emailOf: jest.fn(),
   };
   const signals = { created: jest.fn() };
   const emails = { wake: jest.fn() };

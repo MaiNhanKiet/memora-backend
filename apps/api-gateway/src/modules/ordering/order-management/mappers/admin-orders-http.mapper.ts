@@ -1,0 +1,120 @@
+import type {
+  OrderActionCounts,
+  OrderDetail,
+  OrderEvent,
+  OrderListItem,
+  OrderPayment,
+  OrderRing,
+  OrderStageCounts,
+} from '@app/contracts';
+import {
+  toOrderFieldsDto,
+  toOrderListItemDto,
+  toOrderRingDto,
+} from '../../checkout-orders/mappers/orders-http.mapper';
+import { toOrderPaymentDto } from '../../payments/mappers/order-payment-http.mapper';
+import type {
+  AdminOrderDto,
+  AdminOrderListItemDto,
+  AdminOrderPaymentDto,
+  AdminOrderRingDto,
+  OrderActionCountsDto,
+  OrderEventDto,
+  OrderStageCountsDto,
+} from '../dto/admin-orders.response.dto';
+
+export function toAdminOrderListItemDto(
+  order: OrderListItem,
+): AdminOrderListItemDto {
+  return {
+    ...toOrderListItemDto(order),
+    recipientName: order.recipientName ?? '',
+    recipientPhone: order.recipientPhone ?? '',
+    waitingForStock: order.waitingForStock ?? false,
+    waitingForFingerprint: order.waitingForFingerprint ?? false,
+  };
+}
+
+export function toAdminOrderDto(order: OrderDetail): AdminOrderDto {
+  const { customer } = order;
+  return {
+    ...toOrderFieldsDto(order),
+    customer: customer
+      ? {
+          userId: customer.userId,
+          fullName: customer.fullName,
+          accountType: customer.accountType,
+          email: customer.email ?? null,
+        }
+      : null,
+    rings: (order.rings ?? []).map(toAdminOrderRingDto),
+    payments: (order.payments ?? []).map(toAdminOrderPaymentDto),
+  };
+}
+
+export function toOrderStageCountsDto(
+  counts: OrderStageCounts,
+): OrderStageCountsDto {
+  return {
+    pendingDeposit: counts.pendingDeposit ?? 0,
+    processing: counts.processing ?? 0,
+    readyForFulfillment: counts.readyForFulfillment ?? 0,
+    deliveryFailed: counts.deliveryFailed ?? 0,
+    refundPending: counts.refundPending ?? 0,
+    completed: counts.completed ?? 0,
+    cancelled: counts.cancelled ?? 0,
+  };
+}
+
+export function toOrderActionCountsDto(
+  counts: OrderActionCounts,
+): OrderActionCountsDto {
+  return {
+    waitingForStock: counts.waitingForStock ?? 0,
+    waitingForFingerprint: counts.waitingForFingerprint ?? 0,
+    readyToAssign: counts.readyToAssign ?? 0,
+    refundPending: counts.refundPending ?? 0,
+  };
+}
+
+export function toOrderEventDto(event: OrderEvent): OrderEventDto {
+  const { actor, changesJson } = event;
+  return {
+    eventId: event.eventId,
+    action: event.action,
+    at: event.at,
+    actor: actor ? { userId: actor.userId, fullName: actor.fullName } : null,
+    changes: changesJson
+      ? (JSON.parse(changesJson) as Record<string, unknown>)
+      : null,
+  };
+}
+
+function toAdminOrderRingDto(ring: OrderRing): AdminOrderRingDto {
+  return {
+    ...toOrderRingDto(ring),
+    components: (ring.components ?? []).map((component) => ({
+      componentId: component.componentId,
+      componentType: component.componentType,
+      sku: component.sku ?? null,
+      name: component.name ?? null,
+      positionCode: component.positionCode ?? null,
+      quantity: component.quantity,
+      quantityHeld: component.quantityHeld ?? 0,
+      allocations: (component.allocations ?? []).map((allocation) => ({
+        lotId: allocation.lotId,
+        lotCode: allocation.lotCode,
+        quantity: allocation.quantity,
+        status: allocation.status,
+      })),
+    })),
+    waitingForStock: ring.waitingForStock ?? false,
+  };
+}
+
+function toAdminOrderPaymentDto(payment: OrderPayment): AdminOrderPaymentDto {
+  return {
+    ...toOrderPaymentDto(payment),
+    transactionCode: payment.transactionCode ?? null,
+  };
+}

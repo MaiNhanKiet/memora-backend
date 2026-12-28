@@ -1,5 +1,8 @@
 import type { DesignStatus } from '@app/contracts';
-import type { CartLine, PresetLine } from '../domain/cart-line';
+import type {
+  CartLine,
+  PresetLine,
+} from '../../../shared/cart-rings/cart-line';
 
 export const CUSTOMER_CARTS = Symbol('CUSTOMER_CARTS');
 export const GUEST_CARTS = Symbol('GUEST_CARTS');

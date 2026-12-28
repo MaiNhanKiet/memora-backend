@@ -49,14 +49,15 @@ export class IamNotificationRecipients implements NotificationRecipients {
     return response.userIds ?? [];
   }
 
-  async verifiedEmail(userId: string): Promise<string | undefined> {
+  async emailOf(userId: string): Promise<string | undefined> {
     try {
       const { user } = await this.call((iam, metadata) =>
         iam.getUserById({ userId }, metadata),
       );
-      return user.status === 'ACTIVE' && user.emailVerifiedAt && user.email
-        ? user.email
-        : undefined;
+      const isUsable =
+        user.status === 'ACTIVE' &&
+        (user.emailVerifiedAt || user.accountType === 'GUEST');
+      return isUsable && user.email ? user.email : undefined;
     } catch (error: unknown) {
       // The account is gone. Anything else means that IAM did not answer.
       if (error instanceof HttpException && error.getStatus() === NOT_FOUND) {

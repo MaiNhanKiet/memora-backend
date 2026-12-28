@@ -99,6 +99,7 @@ message ListAuditLogsResponse {
 
 service PlatformAssetService {
   // Creates the assets row and a presigned PUT. The caller has checked the permission of the type.
+  // ARTWORK is for services only, the Gateway refuses it.
   rpc CreateAssetUpload (CreateAssetUploadRequest) returns (CreateAssetUploadResponse);
   // A public file, or a file the actor uploaded. Never a fingerprint.
   rpc GetAssetUrl (GetAssetUrlRequest) returns (GetAssetUrlResponse);
@@ -141,8 +142,8 @@ message ResolveAssetsRequest {
   repeated string ids = 1;
   // Also ask the object storage whether each file was really uploaded.
   bool verify_stored = 2;
-  // Also a link of ten minutes for private files. Only for MODEL_3D: with any other type the whole
-  // request is refused. The caller has checked who may open them.
+  // Also a link of ten minutes for private files. Only for MODEL_3D and ARTWORK: with any other type
+  // the whole request is refused. The caller has checked who may open them.
   bool with_private_links = 3;
 }
 

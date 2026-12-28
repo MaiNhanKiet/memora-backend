@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { QuoteLineItemDto } from '../../quotes/dto/quote-response.dto';
+import { QuoteLineItemDto } from './quote-line-item.dto';
 
 export class ClaimQuoteSummaryDto {
   @ApiProperty({

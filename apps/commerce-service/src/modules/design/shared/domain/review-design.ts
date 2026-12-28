@@ -1,4 +1,4 @@
-import { type Review, reviewPreset } from './review';
+import { type Review, reviewPreset } from '../../../shared/ring-designs/review';
 import { reviewCustom, type StudioCatalog } from './review-custom';
 import type { RingDesign } from './ring-design';
 

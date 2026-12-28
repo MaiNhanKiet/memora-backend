@@ -110,6 +110,19 @@ export class PrismaEngravingSourceRepository implements EngravingSourceRepositor
     return row && toStoredSource(row);
   }
 
+  async isInUse(sourceId: string): Promise<boolean> {
+    const engraving = await this.prisma.ring_engravings.findFirst({
+      where: {
+        engraving_source_id: sourceId,
+        ring_items: {
+          orders: { status: { notIn: ['CANCELLED', 'COMPLETED'] } },
+        },
+      },
+      select: { id: true },
+    });
+    return engraving !== null;
+  }
+
   async markDeleted(
     customerId: string,
     sourceId: string,

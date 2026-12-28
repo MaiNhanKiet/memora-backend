@@ -7,6 +7,7 @@ import {
   CONSULTATION_ERROR_CODES,
   ENGRAVING_REASONS,
   IAM_ERROR,
+  ORDER_REASONS,
   SETTING_REASONS,
 } from '@app/contracts';
 import { MOBILE_LOGIN_UNAVAILABLE } from '../modules/iam/auth/mobile/google-mobile-links';
@@ -14,7 +15,8 @@ import { MOBILE_LOGIN_UNAVAILABLE } from '../modules/iam/auth/mobile/google-mobi
 /**
  * 503/504 of the consultation chat and 503 of address lookups, mobile login, the AR scan, phone
  * verification, file storage, catalog file checks, the settings a price needs, the styles of a sound
- * wave and the blanks made by AI keep their stable code so clients can retry or fall back. Every other 5xx is masked by `HttpExceptionFilter`.
+ * wave, the blanks made by AI, PayOS and the road distance keep their stable code so clients can
+ * retry or fall back. Every other 5xx is masked by `HttpExceptionFilter`.
  */
 export const PUBLIC_SERVER_ERROR_MESSAGES: readonly string[] = [
   ...CONSULTATION_ERROR_CODES,
@@ -28,4 +30,6 @@ export const PUBLIC_SERVER_ERROR_MESSAGES: readonly string[] = [
   ENGRAVING_REASONS.WORKER_UNAVAILABLE,
   BLANK_REASONS.UNAVAILABLE,
   BLANK_REASONS.TRY_AGAIN,
+  ORDER_REASONS.PAYMENT_UNAVAILABLE,
+  ORDER_REASONS.ROUTING_UNAVAILABLE,
 ];

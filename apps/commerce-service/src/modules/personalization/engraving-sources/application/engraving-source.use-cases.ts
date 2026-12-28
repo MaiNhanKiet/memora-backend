@@ -147,6 +147,9 @@ export class EngravingSourceUseCases {
     const source = await this.sources.find(customerId, sourceId);
     if (!source) throw sourceNotFound();
     if (source.isDeleted) return;
+    if (await this.sources.isInUse(sourceId)) {
+      throw new ConflictException(ENGRAVING_REASONS.SOURCE_IN_USE);
+    }
     // The files first: a source is never "deleted" while its recording is still stored.
     await this.files.delete(source.assetIds);
     await this.sources.markDeleted(customerId, sourceId, userId);

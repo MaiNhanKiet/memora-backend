@@ -1,4 +1,4 @@
-import type { AssetType, UploadableAssetType } from '@app/contracts';
+import type { AssetType } from '@app/contracts';
 
 export const ASSET_REPOSITORY = Symbol('ASSET_REPOSITORY');
 
@@ -15,7 +15,7 @@ export interface Asset {
 }
 
 export interface NewAsset extends Asset {
-  readonly assetType: UploadableAssetType;
+  readonly assetType: AssetType;
   readonly uploadedByUserId: string;
 }
 

@@ -260,6 +260,17 @@ export const GUEST_ORDER_SYNC_ERROR = {
   NOT_PENDING: 'GUEST_ORDER_SYNC_NOT_PENDING',
 } as const;
 
+export interface SetGuestEmailRequest {
+  /** `users.id` of the GUEST user, from the verified guest token. */
+  guestUserId: string;
+  email: string;
+}
+
+export interface SetGuestEmailResponse {
+  /** The one that is used: a verified address is never replaced. */
+  email: string;
+}
+
 export interface CreateGuestSessionRequest {
   clientIp: string;
 }
@@ -635,6 +646,7 @@ export interface IamServiceHandler {
   confirmGuestIdentityVerification(
     request: ConfirmGuestIdentityVerificationRequest,
   ): Promise<ConfirmGuestIdentityVerificationResponse>;
+  setGuestEmail(request: SetGuestEmailRequest): Promise<SetGuestEmailResponse>;
   createGuestSession(
     request: CreateGuestSessionRequest,
   ): Promise<CreateGuestSessionResponse>;

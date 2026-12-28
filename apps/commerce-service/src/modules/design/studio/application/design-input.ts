@@ -39,7 +39,7 @@ import type {
   Engraving,
   Placement,
   Vector,
-} from '../../shared/domain/design-config';
+} from '../../../shared/ring-designs/design-config';
 import type {
   DesignContent,
   DesignEdit,

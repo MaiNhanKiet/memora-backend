@@ -3,7 +3,7 @@
 import type { Metadata } from '@grpc/grpc-js';
 import type { Observable } from 'rxjs';
 import type { VerifiedActor } from '../common/actor';
-import type { AssetType, UploadableAssetType } from './asset.rules';
+import type { AssetType } from './asset.rules';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -131,7 +131,8 @@ export const ASSET_REASONS = {
 
 export interface CreateAssetUploadRequest {
   actor: VerifiedActor;
-  assetType: UploadableAssetType;
+  /** A key of SERVICE_UPLOAD_RULES. */
+  assetType: AssetType;
   fileName: string;
   mimeType: string;
   sizeBytes: number;
@@ -171,7 +172,7 @@ export interface ResolveAssetsRequest {
   ids: string[];
   /** Also ask the object storage whether each file was really uploaded. */
   verifyStored: boolean;
-  /** Also a link of ten minutes for private files, which must all be MODEL_3D. */
+  /** Also a link of ten minutes for private files, which must all be MODEL_3D or ARTWORK. */
   withPrivateLinks?: boolean;
 }
 

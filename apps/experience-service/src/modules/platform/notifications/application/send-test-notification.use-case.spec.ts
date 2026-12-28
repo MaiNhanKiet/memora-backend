@@ -26,7 +26,7 @@ function setup(configured = true) {
   const recipients = {
     configured: true,
     activeUserIdsByRole: jest.fn(),
-    verifiedEmail: jest.fn().mockResolvedValue('admin@example.test'),
+    emailOf: jest.fn().mockResolvedValue('admin@example.test'),
   };
   const sender = { configured, send: jest.fn().mockResolvedValue(undefined) };
   const signals = { created: jest.fn() };
@@ -48,7 +48,7 @@ describe('SendTestNotificationUseCase', () => {
       emailStatus: 'SENT',
     });
     expect(result.emailReason).toBeUndefined();
-    expect(recipients.verifiedEmail).toHaveBeenCalledWith(ADMIN);
+    expect(recipients.emailOf).toHaveBeenCalledWith(ADMIN);
     const [draft, userIds] = repository.create.mock.calls[0];
     expect(userIds).toEqual([ADMIN]);
     // Not PENDING: the email job would send it again.
@@ -88,12 +88,12 @@ describe('SendTestNotificationUseCase', () => {
     });
 
     const { recipients, sender, repository, useCase } = setup();
-    recipients.verifiedEmail.mockResolvedValueOnce(undefined);
+    recipients.emailOf.mockResolvedValueOnce(undefined);
     await expect(useCase.execute(REFUND)).resolves.toMatchObject({
       emailStatus: 'NONE',
       emailReason: 'NO_VERIFIED_EMAIL',
     });
-    recipients.verifiedEmail.mockRejectedValueOnce(new Error('down'));
+    recipients.emailOf.mockRejectedValueOnce(new Error('down'));
     await expect(useCase.execute(REFUND)).resolves.toMatchObject({
       emailStatus: 'FAILED',
       emailReason: 'IAM_UNAVAILABLE',

@@ -12,9 +12,9 @@ import {
 import {
   readStoredConfig,
   toStoredConfig,
-} from '../../shared/infrastructure/design-config-json';
+} from '../../../shared/ring-designs/design-config-json';
 import { toRingDesign } from '../../shared/infrastructure/design-row';
-import { lockDesign } from '../../shared/infrastructure/lock-design';
+import { lockDesign } from '../../../shared/ring-designs/lock-design';
 import { releaseAcceptedQuote } from '../../shared/infrastructure/quote-rows';
 import type {
   BlankDesign,

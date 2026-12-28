@@ -1,11 +1,15 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   GUEST_VERIFICATION_OUTCOME,
   IAM_ERROR,
   type ConfirmGuestIdentityVerificationResponse,
 } from '@app/contracts';
 import { UserRepository } from '../../repositories/user.repository';
-import { normalizeFullName } from '../auth/identity-input';
+import { normalizeEmail, normalizeFullName } from '../auth/identity-input';
 import { PhoneProofService } from '../auth/phone-proof.service';
 import { ACCOUNT_TYPE, isActiveUserStatus } from '../constants/iam-status';
 import { GuestAccessService } from './guest-access.service';
@@ -66,6 +70,24 @@ export class GuestIdentityService {
         },
       };
     });
+  }
+
+  /**
+   * A guest has no account to read notices in, so an order needs an address (ORD-18). It proves
+   * nothing: no login, no merge and no access depend on it. A verified one stays.
+   */
+  async setEmail(guestUserId: string, email: string): Promise<string> {
+    const normalized = normalizeEmail(email);
+    const saved = await this.users.setUnverifiedGuestEmail(
+      guestUserId,
+      normalized,
+    );
+    if (saved) return normalized;
+    const guest = await this.users.findById(guestUserId);
+    if (!guest?.email || guest.accountType !== ACCOUNT_TYPE.GUEST) {
+      throw new NotFoundException('Guest not found');
+    }
+    return guest.email;
   }
 
   /** The person can still shop as an anonymous guest, so they need a guest session. */

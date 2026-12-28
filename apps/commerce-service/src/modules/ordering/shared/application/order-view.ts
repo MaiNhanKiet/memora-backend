@@ -1,0 +1,161 @@
+import type {
+  CustomerAction,
+  OrderDetail,
+  OrderEngraving,
+  OrderPayment,
+  OrderRing,
+} from '@app/contracts';
+import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import { orderAmounts } from '../domain/order-amounts';
+import {
+  depositOfOrder,
+  heldOf,
+  isMissingStock,
+  needsStoreVisit,
+  paidOf,
+  type StoredEngraving,
+  type StoredOrder,
+  type StoredPayment,
+  type StoredRing,
+} from '../domain/stored-order';
+
+export interface OrderViewer {
+  readonly links: AssetLinks;
+  readonly now: Date;
+  /** Staff also see the customer, the stock and the codes of the bank. */
+  readonly isStaff: boolean;
+}
+
+export function toOrderDetail(
+  order: StoredOrder,
+  viewer: OrderViewer,
+): OrderDetail {
+  const { customer } = order;
+  return {
+    orderId: order.id,
+    orderCode: order.orderCode,
+    status: order.status,
+    fulfillmentMethod: order.fulfillmentMethod,
+    recipientName: order.recipientName,
+    recipientPhone: order.recipientPhone,
+    deliveryAddress: order.address && { ...order.address },
+    amounts: orderAmounts({
+      ringsVnd: order.rings.reduce((sum, { priceVnd }) => sum + priceVnd, 0n),
+      deliveryFeeVnd: order.deliveryFeeVnd,
+      extraFeeVnd: order.extraFeeVnd,
+      depositVnd: depositOfOrder(order)?.amountVnd ?? 0n,
+      paidVnd: paidOf(order),
+    }),
+    rings: order.rings.map((ring) => toOrderRing(order, ring, viewer)),
+    payments: order.payments.map((payment) =>
+      toOrderPayment(payment, viewer.isStaff),
+    ),
+    customerActions: customerActions(order, viewer.now),
+    cancelReason: order.cancelReason,
+    createdAt: order.createdAt.toISOString(),
+    completedAt: order.completedAt?.toISOString(),
+    updatedAt: order.updatedAt.toISOString(),
+    customer: viewer.isStaff ? { ...customer } : undefined,
+  };
+}
+
+export function toOrderRing(
+  order: StoredOrder,
+  ring: StoredRing,
+  { links, isStaff }: OrderViewer,
+): OrderRing {
+  const { design, components } = ring;
+  return {
+    ringItemId: ring.id,
+    itemNo: ring.itemNo,
+    status: ring.status,
+    designId: design.designId,
+    designType: design.designType,
+    templateName: design.templateName,
+    materialName: design.materialName,
+    ringSizeCode: design.ringSizeCode,
+    weightG: design.weightG,
+    model: design.glbAssetId ? links.to(design.glbAssetId) : undefined,
+    stones: components.flatMap(({ item, positionCode, quantity }) =>
+      item && positionCode !== undefined
+        ? [
+            {
+              positionCode,
+              gemstoneId: item.id,
+              quantity,
+              sku: item.sku,
+              name: item.name,
+            },
+          ]
+        : [],
+    ),
+    engravings: ring.engravings.map((item) => toEngraving(item, links)),
+    priceVnd: String(ring.priceVnd),
+    priceLines: [...ring.priceLines],
+    quoteId: ring.quoteId,
+    serialNo: ring.serialNo,
+    ...(isStaff && {
+      waitingForStock: order.status === 'PROCESSING' && isMissingStock(ring),
+      components: components.map((part) => ({
+        componentId: part.id,
+        componentType: part.componentType,
+        sku: part.item?.sku,
+        name: part.item?.name,
+        positionCode: part.positionCode,
+        quantity: part.quantity,
+        quantityHeld: heldOf(part),
+        allocations: part.allocations.map((item) => ({ ...item })),
+      })),
+    }),
+  };
+}
+
+export function toOrderPayment(
+  payment: StoredPayment,
+  isStaff = false,
+): OrderPayment {
+  return {
+    paymentId: payment.id,
+    paymentType: payment.type,
+    amountVnd: String(payment.amountVnd),
+    status: payment.status,
+    requestCode: payment.requestCode,
+    transactionCode: isStaff ? payment.transactionCode : undefined,
+    expiresAt: payment.expiresAt?.toISOString(),
+    paidAt: payment.paidAt?.toISOString(),
+    createdAt: payment.createdAt.toISOString(),
+  };
+}
+
+function toEngraving(
+  engraving: StoredEngraving,
+  links: AssetLinks,
+): OrderEngraving {
+  const { artworkAssetId } = engraving;
+  return {
+    engravingId: engraving.id,
+    engravingType: engraving.engravingType,
+    zoneCode: engraving.zoneCode,
+    status: engraving.status,
+    text: engraving.text,
+    font: engraving.font,
+    heightMm: engraving.heightMm,
+    style: engraving.style,
+    segmentStartMs: engraving.segmentStartMs,
+    sourceName: engraving.sourceName,
+    needsStoreVisit: needsStoreVisit(engraving),
+    artwork: artworkAssetId ? links.to(artworkAssetId) : undefined,
+    confirmedAt: engraving.confirmedAt?.toISOString(),
+  };
+}
+
+function customerActions(order: StoredOrder, now: Date): CustomerAction[] {
+  if (order.status === 'PENDING_DEPOSIT') {
+    const { expiresAt } = depositOfOrder(order) ?? {};
+    return expiresAt && expiresAt > now ? ['PAY_DEPOSIT'] : [];
+  }
+  const isWaiting =
+    order.status === 'PROCESSING' &&
+    order.rings.some(({ engravings }) => engravings.some(needsStoreVisit));
+  return isWaiting ? ['GIVE_FINGERPRINT'] : [];
+}

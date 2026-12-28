@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '../../../../persistence/redis/redis.service';
 import type { GuestCarts } from '../application/cart.store';
-import type { PresetLine } from '../domain/cart-line';
+import type { PresetLine } from '../../../shared/cart-rings/cart-line';
 
 /** A guest session lives at most this long (IAM). */
 const CART_TTL_SECONDS = 30 * 24 * 60 * 60;

@@ -1,0 +1,433 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  CUSTOMER_ACTIONS,
+  DESIGN_TYPES,
+  FULFILLMENT_METHODS,
+  ORDER_STATUSES,
+  ORDER_TIMELINE_CODES,
+  PRICED_ENGRAVING_TYPES,
+  RING_ENGRAVING_STATUSES,
+  RING_ITEM_STATUSES,
+  type CustomerAction,
+  type DesignType,
+  type FulfillmentMethod,
+  type OrderStatus,
+  type OrderTimelineCode,
+  type RingEngravingStatus,
+  type RingItemStatus,
+} from '@app/contracts';
+import {
+  CatalogFileDto,
+  CatalogIssueDto,
+} from '../../../catalog/shared/dto/catalog.response.dto';
+import { CartItemStoneDto } from '../../../design/cart/dto/cart.response.dto';
+import { PriceEstimateLineDto } from '../../../pricing/estimates/dto/price-estimate.dto';
+import {
+  DepositDto,
+  OrderPaymentDto,
+} from '../../payments/dto/order-payment.dto';
+
+export class OrderAmountsDto {
+  @ApiProperty({ example: 1380000 })
+  ringsVnd!: number;
+
+  @ApiProperty({ example: 40000 })
+  deliveryFeeVnd!: number;
+
+  @ApiProperty({ example: 0, description: 'For example a second delivery' })
+  extraFeeVnd!: number;
+
+  @ApiProperty({ example: 1420000 })
+  totalVnd!: number;
+
+  @ApiProperty({
+    example: 690000,
+    description:
+      'A part of `ringsVnd`, rounded up. The delivery fee is not in it.',
+  })
+  depositVnd!: number;
+
+  @ApiProperty({ example: 0, description: 'Without what was given back' })
+  paidVnd!: number;
+
+  @ApiProperty({ example: 1420000, description: '`totalVnd` - `paidVnd`' })
+  remainingVnd!: number;
+}
+
+/** Only the fields of its type are there. */
+class EngravingContentDto {
+  @ApiProperty({ enum: PRICED_ENGRAVING_TYPES })
+  engravingType!: string;
+
+  @ApiProperty({ example: 'INNER_TEXT' })
+  zoneCode!: string;
+
+  @ApiPropertyOptional({ example: 'Mãi yêu', description: 'TEXT' })
+  text?: string;
+
+  @ApiPropertyOptional({ example: 'Cormorant Garamond', description: 'TEXT' })
+  font?: string;
+
+  @ApiPropertyOptional({ example: 2, description: 'TEXT' })
+  heightMm?: number;
+
+  @ApiPropertyOptional({
+    example: 'BARS',
+    description: 'SOUNDWAVE: how it is drawn. FINGERPRINT: the frame.',
+  })
+  style?: string;
+
+  @ApiPropertyOptional({ example: 1200, description: 'SOUNDWAVE' })
+  segmentStartMs?: number;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'Lời hứa',
+    description: 'SOUNDWAVE, FINGERPRINT. Null: none yet, or it was deleted.',
+  })
+  sourceName?: string | null;
+
+  @ApiProperty({
+    description: 'A fingerprint that is taken in the store after the deposit',
+  })
+  needsStoreVisit!: boolean;
+}
+
+export class PreviewEngravingDto extends EngravingContentDto {
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '<svg xmlns="http://www.w3.org/2000/svg" ...',
+    description:
+      'Exactly what will be engraved, in millimetres. Null: a fingerprint, which is drawn later, or a ring with `issues`.',
+  })
+  svg!: string | null;
+}
+
+export class PreviewItemDto {
+  @ApiProperty({ format: 'uuid' })
+  itemId!: string;
+
+  @ApiProperty({ enum: DESIGN_TYPES })
+  designType!: DesignType;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Lá xanh' })
+  designName!: string | null;
+
+  @ApiProperty({ example: 'Nhẫn solitaire' })
+  templateName!: string;
+
+  @ApiProperty({ example: 'Bạc 925' })
+  materialName!: string;
+
+  @ApiProperty({ example: '12' })
+  ringSizeCode!: string;
+
+  @ApiProperty({ type: CatalogFileDto, nullable: true })
+  coverImage!: CatalogFileDto | null;
+
+  @ApiProperty({ type: [CartItemStoneDto] })
+  stones!: CartItemStoneDto[];
+
+  @ApiProperty({ example: 1 })
+  quantity!: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 1380000,
+    description: 'Of one ring. Null: `issues` says why there is no price.',
+  })
+  unitPriceVnd!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true, example: 1380000 })
+  subtotalVnd!: number | null;
+
+  @ApiProperty({
+    type: [PriceEstimateLineDto],
+    description: 'The price of one ring',
+  })
+  priceLines!: PriceEstimateLineDto[];
+
+  @ApiProperty({
+    type: [CatalogIssueDto],
+    description: 'Why this ring cannot be ordered now, as in the cart',
+  })
+  issues!: CatalogIssueDto[];
+
+  @ApiProperty({ type: [PreviewEngravingDto] })
+  engravings!: PreviewEngravingDto[];
+}
+
+export class OrderPreviewDto {
+  @ApiProperty({
+    type: [PreviewItemDto],
+    description: 'In the order they were asked for',
+  })
+  items!: PreviewItemDto[];
+
+  @ApiProperty({
+    type: OrderAmountsDto,
+    nullable: true,
+    description: 'Null: a ring has no price, or it cannot be delivered there',
+  })
+  amounts!: OrderAmountsDto | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 7.4,
+    description: 'By road from the store. Null: collected at the store.',
+  })
+  distanceKm!: number | null;
+
+  @ApiProperty({
+    type: [CatalogIssueDto],
+    description:
+      'Everything that keeps this from being an order: those of the rings with `field` `itemIds[0]...`, `GUEST_PRESET_ONLY`, `ORDER_TOO_MANY_RINGS`, `DELIVERY_POINT_TOO_FAR`, `DELIVERY_POINT_OFF_ROAD`',
+  })
+  issues!: CatalogIssueDto[];
+
+  @ApiProperty({ description: '`issues` is empty' })
+  canOrder!: boolean;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Stands for the engravings as they are shown here: send it with the order. Null: nothing is engraved, or `canOrder` is false.',
+  })
+  engravingToken!: string | null;
+
+  @ApiProperty({
+    description:
+      'A fingerprint is still to be taken in the store: ask for `storeVisitAccepted`',
+  })
+  needsStoreVisit!: boolean;
+
+  @ApiProperty({ format: 'date-time' })
+  pricedAt!: string;
+}
+
+export class OrderEngravingDto extends EngravingContentDto {
+  @ApiProperty({ format: 'uuid' })
+  engravingId!: string;
+
+  @ApiProperty({
+    enum: RING_ENGRAVING_STATUSES,
+    description:
+      'WAITING_CONTENT: a fingerprint that is not drawn yet. WAITING_CONFIRM: the deposit confirms it.',
+  })
+  status!: RingEngravingStatus;
+
+  @ApiProperty({
+    type: CatalogFileDto,
+    nullable: true,
+    description: 'The SVG for the machine. The link ends after ten minutes.',
+  })
+  artwork!: CatalogFileDto | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  confirmedAt!: string | null;
+}
+
+export class OrderStoneDto {
+  @ApiProperty({ example: 'MAIN' })
+  positionCode!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  gemstoneId!: string;
+
+  @ApiProperty({ example: 1 })
+  quantity!: number;
+
+  @ApiProperty({ example: 'CZ-RD-5' })
+  sku!: string;
+
+  @ApiProperty({ example: 'CZ tròn 5 mm' })
+  name!: string;
+}
+
+export class OrderRingDto {
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({ example: 1 })
+  itemNo!: number;
+
+  @ApiProperty({ enum: RING_ITEM_STATUSES })
+  status!: RingItemStatus;
+
+  @ApiProperty({ format: 'uuid' })
+  designId!: string;
+
+  @ApiProperty({ enum: DESIGN_TYPES })
+  designType!: DesignType;
+
+  @ApiProperty({
+    example: 'Nhẫn solitaire',
+    description: 'As it was ordered, whatever happens to the catalog',
+  })
+  templateName!: string;
+
+  @ApiProperty({ example: 'Bạc 925' })
+  materialName!: string;
+
+  @ApiProperty({ example: '12' })
+  ringSizeCode!: string;
+
+  @ApiProperty({ type: Number, nullable: true, example: 4.5 })
+  weightG!: number | null;
+
+  @ApiProperty({ type: CatalogFileDto, nullable: true, description: 'GLB' })
+  model!: CatalogFileDto | null;
+
+  @ApiProperty({ type: [OrderStoneDto] })
+  stones!: OrderStoneDto[];
+
+  @ApiProperty({
+    type: [OrderEngravingDto],
+    description: 'Empty after the order was cancelled before the deposit',
+  })
+  engravings!: OrderEngravingDto[];
+
+  @ApiProperty({ example: 1380000 })
+  priceVnd!: number;
+
+  @ApiProperty({ type: [PriceEstimateLineDto] })
+  priceLines!: PriceEstimateLineDto[];
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'CUSTOM: where the price comes from',
+  })
+  quoteId!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  serialNo!: string | null;
+}
+
+export class OrderDeliveryAddressDto {
+  @ApiProperty({ example: '1 Lê Lợi, Phường Sài Gòn, TP. Hồ Chí Minh' })
+  address!: string;
+
+  @ApiProperty({ example: 10.7731 })
+  lat!: number;
+
+  @ApiProperty({ example: 106.7031 })
+  lng!: number;
+
+  @ApiProperty({ type: String, nullable: true })
+  note!: string | null;
+}
+
+/** What the buyer and the staff both see of an order. */
+export class OrderFieldsDto {
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  @ApiProperty({ example: 'MEM7K2M9PAB' })
+  orderCode!: string;
+
+  @ApiProperty({ enum: ORDER_STATUSES })
+  status!: OrderStatus;
+
+  @ApiProperty({ enum: FULFILLMENT_METHODS })
+  fulfillmentMethod!: FulfillmentMethod;
+
+  @ApiProperty({ example: 'Lan Anh' })
+  recipientName!: string;
+
+  @ApiProperty({ example: '0901234567' })
+  recipientPhone!: string;
+
+  @ApiProperty({
+    type: OrderDeliveryAddressDto,
+    nullable: true,
+    description: 'Null: collected at the store',
+  })
+  deliveryAddress!: OrderDeliveryAddressDto | null;
+
+  @ApiProperty({ type: OrderAmountsDto })
+  amounts!: OrderAmountsDto;
+
+  @ApiProperty({
+    enum: CUSTOMER_ACTIONS,
+    isArray: true,
+    description: 'What the customer has to do now',
+  })
+  customerActions!: CustomerAction[];
+
+  @ApiProperty({ type: String, nullable: true, example: 'Quá hạn cọc' })
+  cancelReason!: string | null;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  completedAt!: string | null;
+
+  @ApiProperty({ format: 'date-time' })
+  updatedAt!: string;
+}
+
+export class OrderDto extends OrderFieldsDto {
+  @ApiProperty({ type: [OrderRingDto] })
+  rings!: OrderRingDto[];
+
+  @ApiProperty({ type: [OrderPaymentDto], description: 'Oldest first' })
+  payments!: OrderPaymentDto[];
+}
+
+export class PlacedOrderDto {
+  @ApiProperty({ type: OrderDto })
+  order!: OrderDto;
+
+  @ApiProperty({ type: DepositDto })
+  deposit!: DepositDto;
+}
+
+export class OrderListItemDto {
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  @ApiProperty({ example: 'MEM7K2M9PAB' })
+  orderCode!: string;
+
+  @ApiProperty({ enum: ORDER_STATUSES })
+  status!: OrderStatus;
+
+  @ApiProperty({ enum: FULFILLMENT_METHODS })
+  fulfillmentMethod!: FulfillmentMethod;
+
+  @ApiProperty({ example: 2 })
+  ringCount!: number;
+
+  @ApiProperty({ example: 'Nhẫn solitaire' })
+  firstRingName!: string;
+
+  @ApiProperty({ example: 1420000 })
+  totalVnd!: number;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Until when the open deposit can be paid',
+  })
+  depositExpiresAt!: string | null;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+}
+
+export class OrderTimelineEntryDto {
+  @ApiProperty({ enum: ORDER_TIMELINE_CODES })
+  code!: OrderTimelineCode;
+
+  @ApiProperty({ format: 'date-time' })
+  at!: string;
+}

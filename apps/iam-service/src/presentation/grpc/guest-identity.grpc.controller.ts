@@ -11,10 +11,17 @@ import type {
   ValidateGuestSessionResponse,
   ConfirmGuestIdentityVerificationRequest,
   ConfirmGuestIdentityVerificationResponse,
+  SetGuestEmailRequest,
+  SetGuestEmailResponse,
 } from '@app/contracts';
 import { GuestAccessService } from '../../application/users/guest-access.service';
 import { GuestIdentityService } from '../../application/users/guest-identity.service';
-import { optionalText, requireFirebaseIdToken } from './grpc-request';
+import {
+  optionalText,
+  requireFirebaseIdToken,
+  requireText,
+  requireUserId,
+} from './grpc-request';
 import { InternalGrpcAuthGuard } from './internal-grpc-auth.guard';
 
 @Controller()
@@ -35,6 +42,18 @@ export class GuestIdentityGrpcController {
       guestSessionToken: request.guestSessionToken,
       clientIp: clientIp(request.clientIp),
     });
+  }
+
+  @GrpcMethod('IamService', 'SetGuestEmail')
+  async setGuestEmail(
+    request: SetGuestEmailRequest,
+  ): Promise<SetGuestEmailResponse> {
+    return {
+      email: await this.guests.setEmail(
+        requireUserId(request.guestUserId),
+        requireText(request.email, 'Email', 255),
+      ),
+    };
   }
 
   @GrpcMethod('IamService', 'CreateGuestSession')

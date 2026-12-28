@@ -34,10 +34,10 @@ export class AssetFiles {
   }
 
   /**
-   * The same for models, private ones included: for the customer who owns them and for staff who
-   * work on the ring. The links end after ten minutes.
+   * The same for models and artworks, private ones included: for the customer who owns them and for
+   * staff who work on the ring. The links end after ten minutes.
    */
-  attachModelUrls(links: readonly CatalogAssetLink[]): Promise<void> {
+  attachPrivateUrls(links: readonly CatalogAssetLink[]): Promise<void> {
     return this.attach(links, true);
   }
 

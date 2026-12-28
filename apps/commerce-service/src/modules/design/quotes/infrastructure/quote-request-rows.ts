@@ -1,7 +1,7 @@
 import type { DesignStatus, QuotePerson, QuoteStatus } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import type { V3Client } from '../../../shared/v3-client';
-import { readStoredLines } from '../../shared/infrastructure/price-lines-json';
+import { readStoredLines } from '../../../shared/ring-designs/price-lines-json';
 import type {
   QuoteRequest,
   QuoteRequestStatus,

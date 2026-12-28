@@ -4,6 +4,10 @@ import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
 import {
+  lockStock,
+  serveWaitingRings,
+} from '../../../shared/stock-levels/hold-stock';
+import {
   LotCodeExistsError,
   StockBelowReservedError,
   StockLotNotFoundError,
@@ -111,10 +115,10 @@ export class PrismaStockRepository implements StockRepository {
     return this.prisma.$transaction(async (tx) => {
       const lot = await lockLot(tx, input.lotId);
       if (lot.status === input.status) return toStoredLot(lot);
-      const saved = await tx.stock_lots.update({
+      const now = new Date();
+      await tx.stock_lots.update({
         where: { id: lot.id },
-        data: { status: input.status, updated_at: new Date() },
-        include: LOT_INCLUDE,
+        data: { status: input.status, updated_at: now },
       });
       await recordAudit(tx, {
         actorUserId: input.actorUserId,
@@ -129,7 +133,10 @@ export class PrismaStockRepository implements StockRepository {
           ...(input.reason !== undefined && { reason: input.reason }),
         },
       });
-      return toStoredLot(saved);
+      if (input.status === 'ACTIVE') {
+        await serveWaitingRings(tx, skuIdOf(lot), now);
+      }
+      return toStoredLot(await readLot(tx, lot.id));
     });
   }
 
@@ -139,10 +146,9 @@ export class PrismaStockRepository implements StockRepository {
       const quantity = lot.quantity_on_hand + input.quantityChange;
       if (quantity < lot.quantity_reserved) throw new StockBelowReservedError();
       const now = new Date();
-      const saved = await tx.stock_lots.update({
+      await tx.stock_lots.update({
         where: { id: lot.id },
         data: { quantity_on_hand: quantity, updated_at: now },
-        include: LOT_INCLUDE,
       });
       await tx.stock_movements.create({
         data: {
@@ -154,7 +160,10 @@ export class PrismaStockRepository implements StockRepository {
           created_at: now,
         },
       });
-      return toStoredLot(saved);
+      if (input.quantityChange > 0) {
+        await serveWaitingRings(tx, skuIdOf(lot), now);
+      }
+      return toStoredLot(await readLot(tx, lot.id));
     });
   }
 
@@ -202,6 +211,7 @@ export class PrismaStockRepository implements StockRepository {
     const now = new Date();
     try {
       return await this.prisma.$transaction(async (tx) => {
+        await lockStock(tx);
         const lot = await tx.stock_lots.create({
           data: {
             lot_code: lotCode,
@@ -213,7 +223,6 @@ export class PrismaStockRepository implements StockRepository {
             received_at: input.receivedAt,
             updated_at: now,
           },
-          include: LOT_INCLUDE,
         });
         await tx.stock_movements.create({
           data: {
@@ -224,7 +233,8 @@ export class PrismaStockRepository implements StockRepository {
             created_at: now,
           },
         });
-        return toStoredLot(lot);
+        await serveWaitingRings(tx, target.id, now);
+        return toStoredLot(await readLot(tx, lot.id));
       });
     } catch (error: unknown) {
       // `lot_code` is the only unique column a receipt can hit.
@@ -246,14 +256,25 @@ async function lockLot(
   tx: Prisma.TransactionClient,
   lotId: string,
 ): Promise<LotRow> {
-  await tx.$queryRaw`
-    SELECT id FROM inventory.stock_lots WHERE id = ${lotId}::uuid FOR UPDATE`;
+  await lockStock(tx);
+  return readLot(tx, lotId);
+}
+
+async function readLot(
+  tx: Prisma.TransactionClient,
+  lotId: string,
+): Promise<LotRow> {
   const lot = await tx.stock_lots.findUnique({
     where: { id: lotId },
     include: LOT_INCLUDE,
   });
   if (lot === null) throw new StockLotNotFoundError();
   return lot;
+}
+
+/** CHECK stock_lots_target_ck: exactly one of them is set. */
+function skuIdOf(lot: LotRow): string {
+  return lot.ring_variant_id ?? lot.gemstone_id ?? '';
 }
 
 // CHECK stock_lots_target_ck: exactly one of ring_variant_id and gemstone_id is set.

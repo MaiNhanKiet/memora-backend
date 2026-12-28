@@ -121,6 +121,12 @@ export class CommerceEnvironment extends OperationsSettingsEnvironment {
   @EnvSecret(1)
   PAYOS_CHECKSUM_KEY?: string;
 
+  /** Only to talk to a stand-in of PayOS. Absent: the real one. */
+  @Expose()
+  @IsOptional()
+  @EnvHttpUrl()
+  PAYOS_BASE_URL?: string;
+
   // C3 (WP10): PayOS Payout ("chi ho") channel, separate from the collection keys above.
   @Expose()
   @IsOptional()
@@ -266,6 +272,7 @@ export interface CommerceEnv extends OperationsSettings {
   PAYOS_CLIENT_ID?: string;
   PAYOS_API_KEY?: string;
   PAYOS_CHECKSUM_KEY?: string;
+  PAYOS_BASE_URL?: string;
   PAYOS_PAYOUT_CLIENT_ID?: string;
   PAYOS_PAYOUT_API_KEY?: string;
   PAYOS_PAYOUT_CHECKSUM_KEY?: string;
@@ -311,6 +318,7 @@ export function validateCommerceEnv(
     PAYOS_CLIENT_ID: optionalText(source.PAYOS_CLIENT_ID),
     PAYOS_API_KEY: optionalText(source.PAYOS_API_KEY),
     PAYOS_CHECKSUM_KEY: optionalText(source.PAYOS_CHECKSUM_KEY),
+    PAYOS_BASE_URL: optionalText(source.PAYOS_BASE_URL),
     PAYOS_PAYOUT_CLIENT_ID: optionalText(source.PAYOS_PAYOUT_CLIENT_ID),
     PAYOS_PAYOUT_API_KEY: optionalText(source.PAYOS_PAYOUT_API_KEY),
     PAYOS_PAYOUT_CHECKSUM_KEY: optionalText(source.PAYOS_PAYOUT_CHECKSUM_KEY),
@@ -422,6 +430,7 @@ export function validateCommerceEnv(
     PAYOS_CLIENT_ID: validated.PAYOS_CLIENT_ID,
     PAYOS_API_KEY: validated.PAYOS_API_KEY,
     PAYOS_CHECKSUM_KEY: validated.PAYOS_CHECKSUM_KEY,
+    PAYOS_BASE_URL: validated.PAYOS_BASE_URL,
     PAYOS_PAYOUT_CLIENT_ID: validated.PAYOS_PAYOUT_CLIENT_ID,
     PAYOS_PAYOUT_API_KEY: validated.PAYOS_PAYOUT_API_KEY,
     PAYOS_PAYOUT_CHECKSUM_KEY: validated.PAYOS_PAYOUT_CHECKSUM_KEY,
@@ -492,6 +501,8 @@ export function loadCommerceRuntimeConfig(): CommerceEnv {
   return validateCommerceEnv(process.env);
 }
 
+const PAYOS_DEFAULT_BASE_URL = 'https://api-merchant.payos.vn';
+
 export const commerceConfig = registerAs('commerce', () => {
   const env = validateCommerceEnv(process.env);
   const { PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY } = env;
@@ -554,6 +565,7 @@ export const commerceConfig = registerAs('commerce', () => {
             clientId: PAYOS_CLIENT_ID,
             apiKey: PAYOS_API_KEY,
             checksumKey: PAYOS_CHECKSUM_KEY,
+            baseUrl: env.PAYOS_BASE_URL ?? PAYOS_DEFAULT_BASE_URL,
           }
         : undefined,
     payosPayout: readPayosPayoutConfig(env),

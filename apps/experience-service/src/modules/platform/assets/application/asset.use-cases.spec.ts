@@ -100,6 +100,28 @@ describe('AssetUseCases', () => {
     });
   });
 
+  it('takes the drawing of an engraving from a service', async () => {
+    const { assets, useCases } = setup();
+    const drawing = {
+      actor: { userId: OWNER },
+      assetType: 'ARTWORK',
+      fileName: 'khac.svg',
+      mimeType: 'image/svg+xml',
+      sizeBytes: 1000,
+    } as const;
+    await useCases.createUpload(drawing);
+    expect(assets.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assetType: 'ARTWORK',
+        isPrivate: true,
+        storageKey: expect.stringMatching(/\.svg$/) as string,
+      }),
+    );
+    await expect(
+      useCases.createUpload({ ...drawing, mimeType: 'text/html' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('keeps a file public only when asked', async () => {
     const { assets, useCases } = setup();
     await useCases.createUpload({ ...PHOTO, isPrivate: false });
@@ -212,21 +234,26 @@ describe('AssetUseCases', () => {
       }
     });
 
-    it('opens private models for ten minutes when asked', async () => {
-      const { assets, storage, useCases } = setup();
-      const model: Asset = { ...STORED, assetType: 'MODEL_3D' };
-      assets.findMany.mockResolvedValue([model]);
-      await expect(
-        useCases.resolve({
-          ids: [ID],
-          verifyStored: false,
-          withPrivateLinks: true,
-        }),
-      ).resolves.toMatchObject({ items: [{ id: ID, url: 'https://s3/get' }] });
-      expect(storage.presignRead.mock.calls).toEqual([
-        [model.storageKey, model, 600],
-      ]);
-    });
+    it.each(['MODEL_3D', 'ARTWORK'] as const)(
+      'opens a private %s for ten minutes when asked',
+      async (assetType) => {
+        const { assets, storage, useCases } = setup();
+        const model: Asset = { ...STORED, assetType };
+        assets.findMany.mockResolvedValue([model]);
+        await expect(
+          useCases.resolve({
+            ids: [ID],
+            verifyStored: false,
+            withPrivateLinks: true,
+          }),
+        ).resolves.toMatchObject({
+          items: [{ id: ID, url: 'https://s3/get' }],
+        });
+        expect(storage.presignRead.mock.calls).toEqual([
+          [model.storageKey, model, 600],
+        ]);
+      },
+    );
 
     it.each(['AUDIO', 'FINGERPRINT', 'IMAGE'] as const)(
       'never opens a private %s, not even next to a model',

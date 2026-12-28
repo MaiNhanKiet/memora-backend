@@ -69,7 +69,7 @@ function setup(
 ) {
   const queue = new FakeQueue(rows);
   const send = jest.fn().mockResolvedValue(undefined);
-  const verifiedEmail = jest.fn((userId: string) =>
+  const emailOf = jest.fn((userId: string) =>
     Promise.resolve<string | undefined>(`${userId}@example.test`),
   );
   const useCase = new SendPendingEmailsUseCase(
@@ -78,13 +78,13 @@ function setup(
     {
       configured: configured.recipients,
       activeUserIdsByRole: jest.fn(),
-      verifiedEmail,
+      emailOf,
     },
   );
   return {
     queue,
     send,
-    verifiedEmail,
+    emailOf,
     run: (at: number) => useCase.run(() => at),
   };
 }
@@ -114,7 +114,7 @@ describe('SendPendingEmailsUseCase', () => {
 
   it('marks a person without a verified email NONE', async () => {
     const t = setup([notice('a')]);
-    t.verifiedEmail.mockResolvedValue(undefined);
+    t.emailOf.mockResolvedValue(undefined);
     await t.run(START);
     expect(t.send).not.toHaveBeenCalled();
     expect(t.queue.status.get('a')).toBe('NONE');
@@ -161,7 +161,7 @@ describe('SendPendingEmailsUseCase', () => {
     for (let i = 0; i < 10; i += 1) await t.run(START + i);
     expect(t.queue.status.get('a')).toBe('PENDING');
 
-    t.verifiedEmail.mockRejectedValueOnce(new Error('IAM down'));
+    t.emailOf.mockRejectedValueOnce(new Error('IAM down'));
     await t.run(START);
     t.send.mockResolvedValue(undefined);
     await t.run(START);
