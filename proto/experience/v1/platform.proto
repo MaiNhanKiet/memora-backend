@@ -135,6 +135,9 @@ message CreateAssetUploadResponse {
 message GetAssetUrlRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string asset_id = 2;
+  // Opens a FINGERPRINT, and nothing else, for one minute. Only Commerce sets it, for the staff who
+  // take the print and to draw it. Without it a fingerprint is not found.
+  bool fingerprint = 3;
 }
 
 message ResolveAssetsRequest {

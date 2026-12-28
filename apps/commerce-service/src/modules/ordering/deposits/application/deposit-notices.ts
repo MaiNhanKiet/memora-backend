@@ -32,6 +32,19 @@ export class DepositNotices {
     });
   }
 
+  /** A print is missing, or one that was chosen has to be drawn and confirmed. */
+  engravingRequired(
+    { orderId, orderCode, customerId }: NoticedOrder,
+    task: 'FINGERPRINT' | 'CONFIRM',
+  ): void {
+    void this.notices.send({
+      eventKey: `order:${orderId}:engraving:deposit`,
+      notificationType: 'ENGRAVING_REQUIRED',
+      userId: customerId,
+      variables: { orderCode, task, actionPath: `/orders/${orderId}` },
+    });
+  }
+
   /** Money came that the order cannot use. */
   refundNeeded(
     order: NoticedOrder,

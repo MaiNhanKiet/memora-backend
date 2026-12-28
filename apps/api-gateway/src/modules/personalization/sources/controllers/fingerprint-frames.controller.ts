@@ -2,11 +2,11 @@ import { Controller, Get } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Public } from '@app/common';
 import { EngravingGrpcClient } from '../../clients/engraving-grpc.client';
-import { ApiListFingerprintFramesDocs } from '../docs/fingerprint-artwork.swagger';
-import type { FingerprintFramesResponseDto } from '../dto/fingerprint-artwork.dto';
-import { toFingerprintFramesResponse } from '../mappers/fingerprint-artwork-http.mapper';
+import { ApiListFingerprintFramesDocs } from '../docs/fingerprint-frames.swagger';
+import type { FingerprintFramesResponseDto } from '../dto/fingerprint-frames.response.dto';
+import { toFingerprintFramesResponse } from '../mappers/fingerprint-frames-http.mapper';
 
-@ApiTags('fingerprint-artwork')
+@ApiTags('engraving-sources')
 @Controller('personalization/fingerprint')
 export class FingerprintFramesController {
   constructor(private readonly engraving: EngravingGrpcClient) {}

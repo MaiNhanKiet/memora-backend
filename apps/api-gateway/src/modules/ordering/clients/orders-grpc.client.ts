@@ -15,6 +15,7 @@ import {
   type OrderActionCounts,
   type OrderCancelRequest,
   type OrderDetail,
+  type OrderEngravingDropRequest,
   type OrderEventListResponse,
   type OrderFulfillmentRequest,
   type OrderListItem,
@@ -201,6 +202,12 @@ export class OrdersGrpcClient extends DomainGrpcClient implements OnModuleInit {
   listOrderEvents(request: OrderStaffRequest): Promise<OrderEventListResponse> {
     return this.unary((metadata) =>
       this.staff.listOrderEvents(request, metadata),
+    );
+  }
+
+  dropOrderEngraving(request: OrderEngravingDropRequest): Promise<OrderDetail> {
+    return this.unary((metadata) =>
+      this.staff.dropOrderEngraving(request, metadata),
     );
   }
 }

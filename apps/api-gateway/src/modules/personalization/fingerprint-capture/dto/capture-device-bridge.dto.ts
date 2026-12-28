@@ -8,7 +8,6 @@ import {
   CAPTURE_DEVICE_TRANSPORTS,
 } from '@app/contracts';
 
-/** PERSO-046 query. */
 export class PullDeviceMessagesQueryDto {
   @ApiPropertyOptional({
     description:
@@ -87,7 +86,7 @@ export class DeviceAttemptAcceptedResponseDto {
   accepted!: true;
 }
 
-/** PERSO-047: the open session occupying a device. No customer data. */
+/** The open session of a device, without data of the customer. */
 export class CaptureDeviceOpenSessionDto {
   @ApiProperty({ format: 'uuid' })
   sessionId!: string;
@@ -108,7 +107,7 @@ export class CaptureDeviceDto {
 
   @ApiProperty({
     example: 'Quầy 1',
-    description: 'OPERATIONS_CAPTURE_DEVICE_LABELS, or the device code',
+    description: 'Its name in the settings of Commerce, or the device code',
   })
   label!: string;
 

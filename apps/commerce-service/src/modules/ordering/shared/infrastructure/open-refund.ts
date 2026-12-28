@@ -17,6 +17,11 @@ export interface NewRefund {
   readonly actorUserId: string;
   /** Whose bank account gets it. Absent: the last DEPOSIT or BALANCE that was paid. */
   readonly sourcePaymentId?: string;
+  /**
+   * The most a Manager may give back on an order as it is. Absent: a cancel or a change agreed on the
+   * amount, and everything that came in can go back.
+   */
+  readonly limitVnd?: bigint;
   readonly now: Date;
 }
 
@@ -33,6 +38,7 @@ export async function openRefund(
     reason,
     actorUserId,
     sourcePaymentId,
+    limitVnd,
     now,
   }: NewRefund,
 ): Promise<{ readonly refundId: string } | { readonly refused: string }> {
@@ -53,7 +59,8 @@ export async function openRefund(
     ? paid.find(({ id }) => id === sourcePaymentId)
     : paid.at(-1);
   if (!source) return { refused: ORDER_REASONS.REFUND_SOURCE_INVALID };
-  if (amountVnd <= 0n || amountVnd > refundableOf(toStored(known))) {
+  const mostVnd = limitVnd ?? refundableOf(toStored(known));
+  if (amountVnd <= 0n || amountVnd > mostVnd) {
     return { refused: ORDER_REASONS.REFUND_TOO_MUCH };
   }
   const { id: refundId } = await tx.payments.create({
@@ -78,9 +85,34 @@ export async function openRefund(
       refund_id: [null, refundId],
       amount_vnd: [null, Number(amountVnd)],
       reason: [null, reason],
+      ...(limitVnd !== undefined && { limit_vnd: [null, Number(limitVnd)] }),
     },
   });
   return { refundId };
+}
+
+/** The refund a cancel agreed on. When it is paid the order is over, whatever the customer left. */
+export async function agreedRefundId(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+): Promise<string | undefined> {
+  const opened = await tx.audit_events.findMany({
+    where: {
+      entity_type: 'orders',
+      entity_id: orderId,
+      action: 'ORDER_REFUND_OPENED',
+    },
+    select: { changes: true },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+  });
+  for (const { changes } of opened) {
+    const { refund_id, limit_vnd } = changes as {
+      refund_id: [null, string];
+      limit_vnd?: unknown;
+    };
+    if (limit_vnd === undefined) return refund_id[1];
+  }
+  return undefined;
 }
 
 /** The payments of one order in the form the rules read. */

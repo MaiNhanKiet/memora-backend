@@ -13,7 +13,7 @@ import {
 } from '../dto/claim-quotes.dto';
 import { ListClaimPaymentsResponseDto } from '../dto/claim-payments.dto';
 import { ClaimServiceQuotePreviewDto } from '../dto/manage-claim-service-quote.dto';
-import { PaymentLinkResponseDto } from '../../payments/dto';
+import { PaymentLinkResponseDto } from '../../payments/dto/payment-link.dto';
 
 const bearer = ApiBearerAuth('bearer');
 const unauthorized = ApiResponse({

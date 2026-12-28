@@ -79,7 +79,10 @@ export const ASSET_UPLOAD_RULES: Readonly<
   },
 };
 
-/** Also what other services store. The Gateway never uses it: a person cannot send an artwork. */
+/**
+ * Also what other services store. The Gateway never uses it: a person cannot send an artwork or a
+ * fingerprint.
+ */
 export const SERVICE_UPLOAD_RULES: Readonly<
   Partial<Record<string, AssetUploadRule>>
 > = {
@@ -87,6 +90,12 @@ export const SERVICE_UPLOAD_RULES: Readonly<
   ARTWORK: {
     mimeTypes: { 'image/svg+xml': 'svg' },
     maxBytes: 2 * MB,
+    mayBePublic: false,
+  },
+  /** As the device sent it, and cleaned. */
+  FINGERPRINT: {
+    mimeTypes: { 'image/bmp': 'bmp', 'image/png': 'png' },
+    maxBytes: 4 * MB,
     mayBePublic: false,
   },
 };

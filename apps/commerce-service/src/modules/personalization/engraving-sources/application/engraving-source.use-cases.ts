@@ -28,6 +28,7 @@ import {
 import { SoundWaves } from '../../../shared/engraving-sources/sound-waves';
 import { codeOf } from '../../../shared/experience-grpc/asset-files';
 import { requireSignedInCustomer } from '../../../shared/signed-in-customer';
+import { requireName } from '../../shared/application/source-name';
 import { CURRENT_POLICIES } from './current-policies';
 import {
   ENGRAVING_SOURCE_REPOSITORY,
@@ -40,8 +41,6 @@ import {
   type RecordingCleaner,
 } from './recording-cleaner.port';
 import { SOURCE_FILES, type SourceFiles } from './source-files.port';
-
-const CONTROL_CHARACTER = /\p{Cc}/u;
 
 @Injectable()
 export class EngravingSourceUseCases {
@@ -236,18 +235,6 @@ function toEngravingSource(source: StoredSource): EngravingSource {
     createdAt: source.createdAt.toISOString(),
     durationMs: source.durationMs,
   };
-}
-
-function requireName(value: string | undefined): string {
-  const name = value?.trim() ?? '';
-  if (
-    name === '' ||
-    name.length > ENGRAVING_SOURCE_LIMITS.NAME_LENGTH ||
-    CONTROL_CHARACTER.test(name)
-  ) {
-    throw new BadRequestException('Invalid name');
-  }
-  return name;
 }
 
 function requireSourceId(sourceId: string): string {

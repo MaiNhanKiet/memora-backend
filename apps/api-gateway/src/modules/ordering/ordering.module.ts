@@ -17,12 +17,16 @@ import {
   ordersGrpcClientOptions,
 } from './clients/orders-grpc.client';
 import {
+  RefundsGrpcClient,
+  refundsGrpcClientOptions,
+} from './clients/refunds-grpc.client';
+import {
   ShortagesGrpcClient,
   shortagesGrpcClientOptions,
 } from './clients/shortages-grpc.client';
 import { AdminOrdersController } from './order-management/controllers/admin-orders.controller';
-import { OrderCancellationsController } from './order-management/controllers/order-cancellations.controller';
 import { AdminPaymentsController } from './payments/controllers/admin-payments.controller';
+import { AdminRefundsController } from './payments/controllers/admin-refunds.controller';
 import { OrderPaymentsSseController } from './payments/controllers/order-payments-sse.controller';
 import { OrderPaymentsController } from './payments/controllers/order-payments.controller';
 import { PaymentsWebhookController } from './payments/controllers/payments-webhook.controller';
@@ -38,6 +42,7 @@ import { OrderShortagesController } from './shortages/controllers/order-shortage
     IamClientsModule,
     ClientsModule.registerAsync([
       ordersGrpcClientOptions(),
+      refundsGrpcClientOptions(),
       shortagesGrpcClientOptions(),
       domainGrpcClientOptions({
         name: COMMERCE_ORDERING_GRPC_CLIENT,
@@ -53,11 +58,11 @@ import { OrderShortagesController } from './shortages/controllers/order-shortage
     AdminOrdersController,
     OrderShortagesController,
     AdminShortagesController,
-    OrderCancellationsController,
     // Before the payments: `payments/:paymentId` would take `payments/stream`.
     OrderPaymentsSseController,
     OrderPaymentsController,
     AdminPaymentsController,
+    AdminRefundsController,
     PaymentsWebhookController,
     ReceiptsInvoicesController,
     AdminClaimQuotesController,
@@ -66,6 +71,7 @@ import { OrderShortagesController } from './shortages/controllers/order-shortage
   providers: [
     OrderingGrpcClient,
     OrdersGrpcClient,
+    RefundsGrpcClient,
     ShortagesGrpcClient,
     OrderBuyers,
     PaymentEventsService,

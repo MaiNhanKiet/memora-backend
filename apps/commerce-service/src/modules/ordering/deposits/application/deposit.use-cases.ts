@@ -16,6 +16,7 @@ import {
   type OrderPaymentListResponse,
   type OrderPaymentRequest,
   type OrderRequest,
+  type OrderStatus,
   type PayosNoticeRequest,
   type PayosNoticeResponse,
 } from '@app/contracts';
@@ -45,6 +46,8 @@ import {
 } from './deposit.repository';
 
 const CANCELLED_BY_CUSTOMER = 'Khách hủy trước khi đặt cọc';
+/** With REFUND_PENDING there is money that goes back. */
+const OVER: ReadonlySet<OrderStatus> = new Set(['CANCELLED', 'REFUND_PENDING']);
 
 @Injectable()
 export class DepositUseCases {
@@ -97,7 +100,7 @@ export class DepositUseCases {
       throw new BadRequestException('The reason is too long');
     }
     const order = await this.orders.require(request.orderId, customerId);
-    if (order.status === 'CANCELLED') return this.orders.detail(order);
+    if (OVER.has(order.status)) return this.orders.detail(order);
     const requestCode = depositOfOrder(order)?.requestCode;
     if (order.status !== 'PENDING_DEPOSIT' || !requestCode) {
       throw refusal(ORDER_REASONS.ALREADY_PAID);
@@ -107,7 +110,7 @@ export class DepositUseCases {
       new Date(),
     );
     const after = await this.orders.require(order.id, customerId);
-    if (after.status !== 'CANCELLED') throw refusal(ORDER_REASONS.ALREADY_PAID);
+    if (!OVER.has(after.status)) throw refusal(ORDER_REASONS.ALREADY_PAID);
     return this.orders.detail(after);
   }
 
@@ -147,7 +150,12 @@ export class DepositUseCases {
         { requestCode, amountVnd: state.paidVnd, ...state.transfer },
         now,
       );
-      if (kind !== 'OTHER_AMOUNT') throw refusal(ORDER_REASONS.ALREADY_PAID);
+      // With a new code nobody would find that money again. It goes back when the order is closed.
+      throw refusal(
+        kind === 'OTHER_AMOUNT'
+          ? ORDER_REASONS.DEPOSIT_CLOSED
+          : ORDER_REASONS.ALREADY_PAID,
+      );
     }
     const shortages = await this.deposits.shortages(orderId);
     if (shortages.length > 0) {

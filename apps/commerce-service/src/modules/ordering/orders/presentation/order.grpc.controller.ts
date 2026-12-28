@@ -5,6 +5,7 @@ import {
   ORDER_STAFF_SERVICE_NAME,
   type OrderActionCounts,
   type OrderDetail,
+  type OrderEngravingDropRequest,
   type OrderEventListResponse,
   type OrderFulfillmentRequest,
   type OrderListItem,
@@ -20,6 +21,7 @@ import {
 } from '@app/contracts';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
 import { BuyerOrdersUseCases } from '../application/buyer-orders.use-cases';
+import { DropEngravingUseCase } from '../application/drop-engraving.use-case';
 import { StaffOrdersUseCases } from '../application/staff-orders.use-cases';
 
 @Controller()
@@ -28,6 +30,7 @@ export class OrderGrpcController {
   constructor(
     private readonly buyer: BuyerOrdersUseCases,
     private readonly staff: StaffOrdersUseCases,
+    private readonly engravings: DropEngravingUseCase,
   ) {}
 
   @GrpcMethod(ORDER_SERVICE_NAME, 'ListOrders')
@@ -82,5 +85,10 @@ export class OrderGrpcController {
   @GrpcMethod(ORDER_STAFF_SERVICE_NAME, 'ListOrderEvents')
   listOrderEvents(request: OrderStaffRequest): Promise<OrderEventListResponse> {
     return this.staff.events(request);
+  }
+
+  @GrpcMethod(ORDER_STAFF_SERVICE_NAME, 'DropOrderEngraving')
+  dropOrderEngraving(request: OrderEngravingDropRequest): Promise<OrderDetail> {
+    return this.engravings.drop(request);
   }
 }

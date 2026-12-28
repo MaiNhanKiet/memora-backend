@@ -1,15 +1,54 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsUUID, Matches } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
+import {
+  CATALOG_CODE_PATTERN,
+  CATALOG_LIMITS,
+  PRINT_CAPTURE_LIMITS,
+} from '@app/contracts';
 
 export const DEVICE_CODE_PATTERN = /^[A-Za-z0-9_-]{1,80}$/;
 
+export class CaptureEngravingBodyDto {
+  @ApiProperty({ format: 'uuid', description: 'A ring of the order' })
+  @IsUUID()
+  ringItemId!: string;
+
+  @ApiProperty({
+    example: 'INNER_PRINT',
+    description: 'Of a FINGERPRINT engraving that is not confirmed',
+  })
+  @IsString()
+  @MaxLength(CATALOG_LIMITS.CODE_LENGTH)
+  @Matches(CATALOG_CODE_PATTERN)
+  zoneCode!: string;
+}
+
 export class CreateCaptureSessionRequestDto {
   @ApiProperty({
-    description: 'Accepted FINGERPRINT_PROCESSING consent of the order',
-    format: 'uuid',
+    type: [CaptureEngravingBodyDto],
+    minItems: 1,
+    maxItems: PRINT_CAPTURE_LIMITS.ENGRAVINGS,
+    description: 'All of them get the one print of this session',
   })
-  @IsUUID('all')
-  consentId!: string;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(PRINT_CAPTURE_LIMITS.ENGRAVINGS)
+  @ValidateNested({ each: true })
+  @Type(() => CaptureEngravingBodyDto)
+  engravings!: CaptureEngravingBodyDto[];
 
   @ApiProperty({
     description: 'Registered capture device code',
@@ -21,23 +60,38 @@ export class CreateCaptureSessionRequestDto {
   @Matches(DEVICE_CODE_PATTERN)
   deviceCode!: string;
 
-  @ApiPropertyOptional({
+  @ApiProperty({
+    example: 'v1',
+    description:
+      '`consentPolicyVersion` of `GET /personalization/policies/current` the customer has just read',
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(50)
+  consentVersion!: string;
+
+  @ApiProperty({
+    description: 'The customer agreed, in front of the staff, before the scan',
+  })
+  @IsBoolean()
+  consentAccepted!: boolean;
+
+  @ApiProperty({
     format: 'uuid',
     description:
-      'Idempotency key. The same requestId with the same data returns the same session and publishes no new start command; the same requestId with other data is 409 REQUEST_ID_IN_USE.',
+      'Made by the client. The same id with the same body gives the same session and does not start the device again.',
   })
-  @IsOptional()
-  @IsUUID('all')
-  requestId?: string;
+  @IsUUID()
+  requestId!: string;
 }
 
 export class NextCaptureAttemptRequestDto {
   @ApiPropertyOptional({
     format: 'uuid',
     description:
-      'Idempotency key. The same requestId on the same session returns the session and publishes no new next command; on another session it is 409 REQUEST_ID_IN_USE.',
+      'Made by the client. The same id again in this session does not ask the device again.',
   })
   @IsOptional()
-  @IsUUID('all')
+  @IsUUID()
   requestId?: string;
 }

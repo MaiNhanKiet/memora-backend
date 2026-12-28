@@ -37,6 +37,10 @@ export const ENGRAVING_REASONS = {
   AUDIO_DURATION: 'ENGRAVING_AUDIO_DURATION',
   /** 422: nothing to hear in the whole recording, or in the part to draw. */
   AUDIO_SILENT: 'ENGRAVING_AUDIO_SILENT',
+  /** 422: no fingerprint can be seen in the image. Take it again. */
+  PRINT_UNREADABLE: 'ENGRAVING_PRINT_UNREADABLE',
+  /** 422: too little of the finger for the frame, or its lines get too thin at this size. */
+  PRINT_UNUSABLE: 'ENGRAVING_PRINT_UNUSABLE',
   /** 503: the Python worker does not answer. */
   WORKER_UNAVAILABLE: 'PROCESSING_WORKER_UNAVAILABLE',
   /** 409: an order that is still open is engraved with it. */
