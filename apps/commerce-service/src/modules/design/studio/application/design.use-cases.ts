@@ -26,6 +26,7 @@ import {
   type DesignUpdateRequest,
   type PaginatedGrpcResult,
 } from '@app/contracts';
+import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { requireSignedInCustomer } from '../../../shared/signed-in-customer';
 import { reviewDesign } from '../../shared/domain/review-design';
@@ -38,7 +39,7 @@ import {
   type RingDesign,
 } from '../../shared/domain/ring-design';
 import { readDesignFields, requireComplete } from './design-input';
-import { toDesign } from './design-view';
+import { toDesign } from '../../shared/application/design-view';
 import {
   DESIGN_REPOSITORY,
   type DeleteRefusal,
@@ -55,6 +56,7 @@ export class DesignUseCases {
   constructor(
     @Inject(DESIGN_REPOSITORY) private readonly designs: DesignRepository,
     @Inject(STUDIO_CATALOG) private readonly catalog: StudioCatalogReader,
+    private readonly files: AssetFiles,
   ) {}
 
   async list(request: DesignListRequest): Promise<PaginatedGrpcResult<Design>> {
@@ -119,10 +121,12 @@ export class DesignUseCases {
 
   async delete({ actor, designId }: DesignRequest): Promise<void> {
     const { customerId } = requireSignedInCustomer(actor);
-    const refusal = isUUID(designId)
+    const deleted = isUUID(designId)
       ? await this.designs.delete(customerId, designId.toLowerCase())
       : 'MISSING';
-    if (refusal) throw deleteRefused(refusal);
+    if (typeof deleted === 'string') throw deleteRefused(deleted);
+    // Not awaited: the design is gone whatever the storage answers.
+    void this.files.discard(deleted.modelIds);
   }
 
   private async requireDesign(

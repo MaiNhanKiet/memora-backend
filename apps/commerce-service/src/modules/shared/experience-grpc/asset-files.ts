@@ -5,6 +5,9 @@ import {
   PLATFORM_ASSET_SERVICE_NAME,
   RESOLVE_ASSETS_MAX,
   type CatalogAssetLink,
+  type CreateAssetUploadRequest,
+  type CreateAssetUploadResponse,
+  type GetAssetUrlResponse,
   type PlatformAssetServiceClient,
   type ResolvedAsset,
 } from '@app/contracts';
@@ -13,6 +16,7 @@ import { EXPERIENCE_GRPC } from './experience-grpc.token';
 /** A page must not wait for its files: it is shown without them. */
 const LINK_TIMEOUT_MS = 1500;
 const DELETE_TIMEOUT_MS = 15_000;
+const SIGN_TIMEOUT_MS = 5000;
 
 /** The stored files of Experience, by asset id. */
 @Injectable()
@@ -30,8 +34,8 @@ export class AssetFiles {
   }
 
   /**
-   * The same for models, private ones included: for staff who work on the ring of a customer. The
-   * links end after ten minutes.
+   * The same for models, private ones included: for the customer who owns them and for staff who
+   * work on the ring. The links end after ten minutes.
    */
   attachModelUrls(links: readonly CatalogAssetLink[]): Promise<void> {
     return this.attach(links, true);
@@ -89,6 +93,37 @@ export class AssetFiles {
     await this.call(
       (client, metadata) => client.deleteAssets({ ids: [...ids] }, metadata),
       DELETE_TIMEOUT_MS,
+    );
+  }
+
+  /** Never rejects: for files that nothing points at any more. What stays is only logged. */
+  async discard(ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return;
+    try {
+      await this.delete(ids);
+    } catch (error: unknown) {
+      this.logger.warn(
+        `${ids.length} unused files may still be stored (${codeOf(error)})`,
+      );
+    }
+  }
+
+  /** The row of a new file and the link to send it to. */
+  createUpload(
+    request: CreateAssetUploadRequest,
+  ): Promise<CreateAssetUploadResponse> {
+    return this.call(
+      (client, metadata) => client.createAssetUpload(request, metadata),
+      SIGN_TIMEOUT_MS,
+    );
+  }
+
+  /** A short link to a file of this account. */
+  getUrl(userId: string, assetId: string): Promise<GetAssetUrlResponse> {
+    return this.call(
+      (client, metadata) =>
+        client.getAssetUrl({ actor: { userId }, assetId }, metadata),
+      SIGN_TIMEOUT_MS,
     );
   }
 

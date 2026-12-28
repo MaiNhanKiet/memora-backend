@@ -4,6 +4,7 @@ import { registerAs } from '@nestjs/config';
 import {
   EnvHostname,
   EnvHttpUrl,
+  EnvNonEmptyText,
   EnvPort,
   EnvPostgresUrl,
   EnvSecret,
@@ -208,6 +209,44 @@ export class CommerceEnvironment extends OperationsSettingsEnvironment {
   @IsOptional()
   @EnvSecret(1)
   COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY?: string;
+
+  // Optional: blanks made by AI. The key, the address of LightRAG and its secret go together.
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  COMMERCE_MESHY_API_KEY?: string;
+
+  @Expose()
+  @EnvHttpUrl()
+  COMMERCE_MESHY_BASE_URL!: string;
+
+  @Expose()
+  @EnvNonEmptyText()
+  COMMERCE_MESHY_IMAGE_MODEL!: string;
+
+  @Expose()
+  @EnvNonEmptyText()
+  COMMERCE_MESHY_3D_MODEL!: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvHttpUrl()
+  COMMERCE_LIGHTRAG_URL?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvSecret(16)
+  COMMERCE_LIGHTRAG_SECRET?: string;
+}
+
+/** Meshy makes the model of a blank, LightRAG turns the talk with the customer into its prompt. */
+export interface AiBlanksConfig {
+  readonly meshyApiKey: string;
+  readonly meshyBaseUrl: string;
+  readonly imageModel: string;
+  readonly model3d: string;
+  readonly lightragUrl: string;
+  readonly lightragSecret: string;
 }
 
 export interface CommerceEnv extends OperationsSettings {
@@ -244,6 +283,7 @@ export interface CommerceEnv extends OperationsSettings {
   COMMERCE_CATALOG_STORAGE_BUCKET?: string;
   COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID?: string;
   COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY?: string;
+  aiBlanks: AiBlanksConfig | undefined;
   /** Cache Redis for public catalog reads (`CACHE_REDIS_*`). Undefined when CACHE_REDIS_HOST is not set. */
   catalogCache: CacheRedisEnv | undefined;
 }
@@ -309,6 +349,21 @@ export function validateCommerceEnv(
     COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY: optionalText(
       source.COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY,
     ),
+    COMMERCE_MESHY_API_KEY: optionalText(source.COMMERCE_MESHY_API_KEY),
+    COMMERCE_MESHY_BASE_URL: defaultText(
+      source.COMMERCE_MESHY_BASE_URL,
+      'https://api.meshy.ai/openapi/v2',
+    ),
+    COMMERCE_MESHY_IMAGE_MODEL: defaultText(
+      source.COMMERCE_MESHY_IMAGE_MODEL,
+      'nano-banana-2-lite',
+    ),
+    COMMERCE_MESHY_3D_MODEL: defaultText(
+      source.COMMERCE_MESHY_3D_MODEL,
+      'meshy-7.5',
+    ),
+    COMMERCE_LIGHTRAG_URL: optionalText(source.COMMERCE_LIGHTRAG_URL),
+    COMMERCE_LIGHTRAG_SECRET: optionalText(source.COMMERCE_LIGHTRAG_SECRET),
   });
   const storage = [
     validated.COMMERCE_SALES_STORAGE_ENDPOINT,
@@ -390,8 +445,35 @@ export function validateCommerceEnv(
       validated.COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID,
     COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY:
       validated.COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY,
+    aiBlanks: readAiBlanks(validated),
     catalogCache: readCatalogCache(source),
   };
+}
+
+function readAiBlanks(env: CommerceEnvironment): AiBlanksConfig | undefined {
+  const {
+    COMMERCE_MESHY_API_KEY: meshyApiKey,
+    COMMERCE_LIGHTRAG_URL: lightragUrl,
+    COMMERCE_LIGHTRAG_SECRET: lightragSecret,
+  } = env;
+  if (!meshyApiKey && !lightragUrl && !lightragSecret) return undefined;
+  if (!meshyApiKey || !lightragUrl || !lightragSecret) {
+    throw new Error(
+      'AI blanks require COMMERCE_MESHY_API_KEY, COMMERCE_LIGHTRAG_URL and COMMERCE_LIGHTRAG_SECRET together',
+    );
+  }
+  return {
+    meshyApiKey,
+    meshyBaseUrl: withoutEndSlash(env.COMMERCE_MESHY_BASE_URL),
+    imageModel: env.COMMERCE_MESHY_IMAGE_MODEL,
+    model3d: env.COMMERCE_MESHY_3D_MODEL,
+    lightragUrl: withoutEndSlash(lightragUrl),
+    lightragSecret,
+  };
+}
+
+function withoutEndSlash(url: string): string {
+  return url.replace(/\/+$/, '');
 }
 
 /** Optional; once CACHE_REDIS_HOST is set the whole group is validated, so a half-set group fails at boot. */
@@ -448,6 +530,7 @@ export const commerceConfig = registerAs('commerce', () => {
         : undefined,
     catalogCdnBaseUrl: env.CATALOG_CDN_BASE_URL,
     catalogCache: env.catalogCache,
+    aiBlanks: env.aiBlanks,
     salesStorage:
       endpoint && bucket && accessKeyId && secretAccessKey
         ? { endpoint, bucket, accessKeyId, secretAccessKey }

@@ -6,7 +6,7 @@ Current consumers:
 
 - **Cache:** Commerce public catalog reads (see [Catalog read cache](#catalog-read-cache)).
 - **BullMQ:** Commerce (personalization source processing, claim SLA scan) and Experience (audit events, knowledge indexing).
-- **Kept data on the queue instance:** Commerce carts of guest sessions, keys `commerce:guest-cart:*`, 30 days ([plan](../plans/active/design-v3-cart.md)). Not on the cache instance, which evicts keys.
+- **Kept data on the queue instance:** Commerce carts of guest sessions, keys `commerce:guest-cart:*`, 30 days ([plan](../plans/active/design-v3-cart.md)); the talks and attempts of AI blanks, keys `commerce:shape-talk:*` and `commerce:blank-generation:*`, 7 days, and `commerce:blank-daily:*`, 2 days ([plan](../plans/active/design-v3-studio-quotes.md)). Not on the cache instance, which evicts keys.
 
 IAM refresh sessions stay on `IAM_REDIS_*` and `iam:rt:*` keys. Do not move them into `RedisCacheModule`.
 

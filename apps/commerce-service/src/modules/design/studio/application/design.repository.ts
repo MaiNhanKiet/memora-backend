@@ -16,7 +16,12 @@ export interface DesignPage {
 /** Why a design was not deleted. */
 export type DeleteRefusal = 'MISSING' | 'IN_CART' | 'ORDERED' | 'QUOTED';
 
-/** `design.ring_designs`. The `ai_versions` of a row are neither read nor changed. */
+export interface DeletedDesign {
+  /** Files of the blanks made by AI. Nothing uses them any more. */
+  readonly modelIds: readonly string[];
+}
+
+/** `design.ring_designs`. The `ai_versions` of a row are never changed. */
 export interface DesignRepository {
   /** Newest change first. */
   list(
@@ -36,9 +41,8 @@ export interface DesignRepository {
     design: RingDesign,
     readAt: Date,
   ): Promise<boolean>;
-  /** Undefined: deleted. */
   delete(
     customerId: string,
     designId: string,
-  ): Promise<DeleteRefusal | undefined>;
+  ): Promise<DeletedDesign | DeleteRefusal>;
 }

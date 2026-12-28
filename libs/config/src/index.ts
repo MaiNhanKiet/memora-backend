@@ -15,6 +15,7 @@ export {
   readPayosPayoutConfig,
   validateCommerceEnv,
   type AccountLookupConfig,
+  type AiBlanksConfig,
   type CommerceEnv,
   type CommerceOwnedSchema,
   type PayosPayoutConfig,

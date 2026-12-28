@@ -1,9 +1,9 @@
 import type { Design } from '@app/contracts';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
-import { toDesignParts } from '../../shared/application/design-parts';
-import type { ShownCatalog } from '../../shared/application/studio-catalog.port';
-import { reviewDesign } from '../../shared/domain/review-design';
-import type { RingDesign } from '../../shared/domain/ring-design';
+import { toDesignParts } from './design-parts';
+import type { ShownCatalog } from './studio-catalog.port';
+import { reviewDesign } from '../domain/review-design';
+import type { RingDesign } from '../domain/ring-design';
 
 export function toDesign(
   design: RingDesign,
