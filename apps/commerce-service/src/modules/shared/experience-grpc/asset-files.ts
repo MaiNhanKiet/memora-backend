@@ -127,6 +127,21 @@ export class AssetFiles {
     );
   }
 
+  /** One minute, for the staff who take the print and to draw it. Never for its owner (PER-03). */
+  getFingerprintUrl(
+    userId: string,
+    assetId: string,
+  ): Promise<GetAssetUrlResponse> {
+    return this.call(
+      (client, metadata) =>
+        client.getAssetUrl(
+          { actor: { userId }, assetId, fingerprint: true },
+          metadata,
+        ),
+      SIGN_TIMEOUT_MS,
+    );
+  }
+
   private call<T>(
     send: (
       client: PlatformAssetServiceClient,

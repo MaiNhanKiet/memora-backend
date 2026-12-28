@@ -194,8 +194,17 @@ function customerActions(order: StoredOrder, now: Date): CustomerAction[] {
   if (order.rings.some(({ engravings }) => engravings.some(needsStoreVisit))) {
     actions.push('GIVE_FINGERPRINT');
   }
+  if (order.rings.some(canConfirm)) actions.push('CONFIRM_ENGRAVING');
   if (order.shortages.some((item) => isAnswered(item) && !item.choice)) {
     actions.push('DECIDE_SHORTAGE');
   }
   return actions;
+}
+
+/** Once for the ring, so not while a print of it is missing. */
+function canConfirm({ engravings }: StoredRing): boolean {
+  return (
+    !engravings.some(needsStoreVisit) &&
+    engravings.some(({ status }) => status !== 'CONFIRMED')
+  );
 }

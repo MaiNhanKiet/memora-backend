@@ -1,0 +1,207 @@
+syntax = "proto3";
+
+package memora.personalization.v1;
+
+import "common/v1/actor.proto";
+
+// Fingerprints taken in the store after the deposit (docs/plans/active/production-v3.md, section 1).
+// V3 of FingerprintCaptureService in personalization.proto; no message name is shared with it.
+// The caller has checked `fingerprint.capture`. Errors carry a stable code as the message:
+// PRINT_CAPTURE_REASONS in libs/contracts/src/personalization/print-capture.grpc.ts.
+
+service PrintCaptureService {
+  rpc ListPrintDevices (PrintDeviceListRequest) returns (PrintDeviceListResponse);
+  // The three calls of a browser that stands between a USB device and MEMORA. Their payloads are
+  // the MQTT messages of the device (docs/api/personalization/fingerprint-capture-usb.md).
+  rpc SendPrintDeviceHello (PrintDeviceHelloRequest) returns (PrintDeviceDone);
+  rpc SendPrintDeviceAttempt (PrintDeviceAttemptRequest) returns (PrintDeviceDone);
+  // Waits up to `wait_seconds` for something new.
+  rpc PullPrintDeviceMessages (PrintDevicePullRequest) returns (PrintDevicePullResponse);
+
+  // The same request_id again gives the same session.
+  rpc OpenPrintSession (PrintSessionOpenRequest) returns (PrintSession);
+  // Only the open one of an order.
+  rpc ListPrintSessions (PrintSessionListRequest) returns (PrintSessionListResponse);
+  rpc GetPrintSession (PrintSessionRequest) returns (PrintSession);
+  // A link of one minute to the image of an attempt that waits for the decision of the staff.
+  rpc GetPrintAttemptImage (PrintAttemptRequest) returns (PrintAttemptImage);
+  rpc RejectPrintAttempt (PrintAttemptRequest) returns (PrintSession);
+  // Asks the device for another print.
+  rpc RequestPrintAttempt (PrintAttemptNextRequest) returns (PrintSession);
+  // Ends a session without a print. Can be repeated.
+  rpc ClosePrintSession (PrintSessionRequest) returns (PrintSession);
+  // Cleans and draws the print, then stores everything or nothing: a caller waits a minute at
+  // least. While the worker is away it is 503 and the session stays open. Can be repeated.
+  rpc CompletePrintSession (PrintSessionCompleteRequest) returns (PrintSession);
+}
+
+message PrintDeviceListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+}
+
+// The session that keeps a device busy. Nothing about the customer.
+message PrintDeviceSession {
+  string session_id = 1;
+  string status = 2;
+  string order_id = 3;
+  string expires_at = 4;
+}
+
+message PrintDevice {
+  string device_code = 1;
+  string label = 2;
+  // ONLINE, OFFLINE, UNKNOWN.
+  string presence = 3;
+  // MQTT, USB. Absent: never seen.
+  optional string transport = 4;
+  optional string firmware_version = 5;
+  optional string last_seen_at = 6;
+  // Only of an OFFLINE device.
+  optional string offline_since = 7;
+  // Absent: the device is free.
+  optional PrintDeviceSession open_session = 8;
+}
+
+message PrintDeviceListResponse {
+  repeated PrintDevice devices = 1;
+  string server_time = 2;
+}
+
+message PrintDeviceHelloRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string device_code = 2;
+  // Ignored when it is not one.
+  optional string firmware_version = 3;
+}
+
+message PrintDeviceAttemptRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string device_code = 2;
+  // The message of the device as it came, with the image: never log it.
+  bytes payload = 3;
+}
+
+message PrintDeviceDone {}
+
+message PrintDevicePullRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string device_code = 2;
+  // The last seq that was received. -1: from now on.
+  int64 after = 3;
+  int32 wait_seconds = 4;
+}
+
+message PrintDeviceMessage {
+  int64 seq = 1;
+  // Name of the MQTT topic: commands, results.
+  string kind = 2;
+  string payload_json = 3;
+  string created_at = 4;
+}
+
+message PrintDevicePullResponse {
+  repeated PrintDeviceMessage messages = 1;
+  int64 next_after = 2;
+  string server_time = 3;
+}
+
+message PrintPlace {
+  string ring_item_id = 1;
+  string zone_code = 2;
+}
+
+message PrintSessionOpenRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  // Every engraving that gets this print.
+  repeated PrintPlace engravings = 3;
+  string device_code = 4;
+  // The version of the consent policy the customer has read in the store.
+  string consent_version = 5;
+  bool consent_accepted = 6;
+  string request_id = 7;
+}
+
+message PrintSessionListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+
+message PrintSessionListResponse {
+  repeated PrintSession items = 1;
+}
+
+message PrintSessionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string session_id = 2;
+}
+
+message PrintAttemptRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string session_id = 2;
+  int32 attempt_no = 3;
+}
+
+message PrintAttemptNextRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string session_id = 2;
+  // The same one again does not ask the device again.
+  optional string request_id = 3;
+}
+
+message PrintSessionCompleteRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string session_id = 2;
+  int32 attempt_no = 3;
+  // Of the new engraving source, as the customer will find it in their account.
+  string name = 4;
+}
+
+message PrintAttempt {
+  int32 attempt_no = 1;
+  // PENDING_REVIEW, ACCEPTED, REJECTED.
+  string result = 2;
+  // Of the device. Absent: it could not read the finger.
+  optional double quality_score = 3;
+  // PASS, LOW_QUALITY: only an advice, the staff decides.
+  optional string suggestion = 4;
+  // Of a REJECTED one: CAPTURE_FAILED, STAFF_REJECTED, NOT_SELECTED.
+  optional string failure_reason = 5;
+  string attempted_at = 6;
+}
+
+message PrintCommand {
+  // The attempt the device was asked for.
+  int32 attempt_no = 1;
+  // PUBLISHED, SAMPLE_RECEIVED.
+  string status = 2;
+  string issued_at = 3;
+}
+
+message PrintSession {
+  string session_id = 1;
+  string order_id = 2;
+  repeated PrintPlace engravings = 3;
+  string device_code = 4;
+  // CREATED, IN_PROGRESS, COMPLETED, FAILED, CANCELLED, EXPIRED.
+  string status = 5;
+  int32 max_attempts = 6;
+  repeated PrintAttempt attempts = 7;
+  // Only of an open session.
+  optional PrintCommand pending_command = 8;
+  string consent_version = 9;
+  string created_at = 10;
+  string expires_at = 11;
+  // Of a COMPLETED one.
+  optional string source_id = 12;
+  // Only after RequestPrintAttempt. False: the device could not be asked, press again.
+  optional bool command_delivered = 13;
+}
+
+message PrintAttemptImage {
+  int32 attempt_no = 1;
+  // A credential for one minute: never log it.
+  string image_url = 2;
+  string expires_at = 3;
+  string content_type = 4;
+}

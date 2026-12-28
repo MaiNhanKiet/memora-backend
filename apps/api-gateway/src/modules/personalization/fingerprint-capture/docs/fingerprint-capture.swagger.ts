@@ -6,222 +6,167 @@ import {
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOperation,
+  ApiPreconditionFailedResponse,
   ApiServiceUnavailableResponse,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
-import { ConsentListResponseDto } from '../../consent/dto/consent.response.dto';
 import { CaptureAttemptImageResponseDto } from '../dto/capture-attempt-image.response.dto';
 import {
   CaptureSessionResponseDto,
   NextCaptureAttemptResponseDto,
 } from '../dto/capture-session.response.dto';
 
-function commonErrors(badRequest: string, notFound: string, conflict: string) {
-  return [
-    ApiBearerAuth(),
-    ApiBadRequestResponse({ description: badRequest }),
-    ApiUnauthorizedResponse({ description: 'Missing or invalid credentials' }),
-    ApiForbiddenResponse({ description: 'Missing SOURCE_CAPTURE' }),
-    ApiNotFoundResponse({ description: notFound }),
-    ApiConflictResponse({ description: conflict }),
-    ApiServiceUnavailableResponse({
-      description: 'Operations or Commerce is unavailable',
+function ApiCaptureRoute(summary: string, description: string) {
+  return applyDecorators(
+    ApiBearerAuth('bearer'),
+    ApiOperation({
+      summary,
+      description: `Requires \`fingerprint.capture\`. ${description}`,
     }),
-  ];
+    ApiBadRequestResponse({ description: 'The path or the body is not valid' }),
+    ApiUnauthorizedResponse(),
+    ApiForbiddenResponse(),
+    ApiServiceUnavailableResponse(),
+  );
 }
+
+const sessionNotFound = (more = '') =>
+  ApiNotFoundResponse({
+    description: `\`SESSION_NOT_FOUND\`: also for one that ended more than a day ago. ${more}`,
+  });
+
+const ATTEMPT_NOT_FOUND = '`ATTEMPT_NOT_FOUND`: no attempt has this number.';
+const NOT_OPEN =
+  '`SESSION_NOT_OPEN`, `SESSION_EXPIRED`: the session is over. `SESSION_BUSY`: its print is being stored right now.';
+
+const ORDER_CONFLICTS =
+  '`ORDER_NOT_PROCESSING`: the deposit is not paid, or the order is ready or over. `RING_ENGRAVING_NOT_A_FINGERPRINT`. `RING_ENGRAVING_CONFIRMED`: the customer has confirmed it, which is final.';
 
 export function ApiCreateCaptureSessionDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary: '[PERSO-005] Create a fingerprint capture session (Store Staff)',
-      description:
-        'Requires Bearer auth and permission SOURCE_CAPTURE. Status starts as CREATED; the device is told to start over MQTT. Optional requestId (UUID) makes a retry safe: the same requestId with the same data returns the same session without a new start command; with other data it is 409 REQUEST_ID_IN_USE. The response carries pendingCommand (PUBLISHED after the start command).',
-    }),
-    ...commonErrors(
-      'Validation failed, or reason UNKNOWN_DEVICE in the message',
-      'Message carries the reason: ORDER_NOT_FOUND, CONSENT_NOT_FOUND',
-      'Message carries the reason: P1_NOT_PAID, CONSENT_NOT_ACCEPTED, CONSENT_TYPE_MISMATCH, PACKAGE_MISMATCH, SESSION_ALREADY_OPEN, SOURCE_ALREADY_CAPTURED, REQUEST_ID_IN_USE',
+    ApiCaptureRoute(
+      'Start taking the print of a customer',
+      'Show the consent text to the customer first. The device is told to start. `expiresAt` is the end of the session; its images are deleted however it ends.',
     ),
-    ApiSuccessResponse({
-      type: CaptureSessionResponseDto,
-      status: 201,
-      description: 'Capture session created',
+    ApiSuccessResponse({ type: CaptureSessionResponseDto, status: 201 }),
+    ApiBadRequestResponse({
+      description:
+        'The body is not valid. `UNKNOWN_DEVICE`: not a device of the store.',
     }),
+    ApiNotFoundResponse({
+      description:
+        '`ORDER_NOT_FOUND`. `RING_ENGRAVING_NOT_FOUND`: no engraving in this zone of this ring.',
+    }),
+    ApiConflictResponse({
+      description: `\`SESSION_ALREADY_OPEN\`: the device or the order has another one; close it first. \`REQUEST_ID_IN_USE\`: the same id with another body. ${ORDER_CONFLICTS}`,
+    }),
+    ApiPreconditionFailedResponse({
+      description:
+        '`CONSENT_REQUIRED`: `consentAccepted` is false. `CONSENT_VERSION_OUTDATED`: the policy changed, show the new one and ask again.',
+    }),
+  );
+}
+
+export function ApiListOrderCaptureSessionsDocs() {
+  return applyDecorators(
+    ApiCaptureRoute(
+      'The open session of an order',
+      'None or one: to go on after the page was closed.',
+    ),
+    ApiSuccessResponse({ type: CaptureSessionResponseDto, isArray: true }),
   );
 }
 
 export function ApiGetCaptureSessionDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary: '[PERSO-006] Get a fingerprint capture session (Store Staff)',
-      description:
-        'Requires Bearer auth and permission SOURCE_CAPTURE. Polled by the store tablet; several attempts can be PENDING_REVIEW at once (up to 3); applies lazy expiry. Attempts show result (PENDING_REVIEW while waiting for the staff), qualityScore and a threshold suggestion. Never returns images or biometric data. pendingCommand { attemptNo, status, issuedAt, deliveredAt } shows the command the device was last asked for while the session is open: PUBLISHED (no sample yet) then SAMPLE_RECEIVED; DELIVERED is not produced (the device sends no acknowledgement).',
-    }),
-    ...commonErrors(
-      'Validation failed',
-      'Message carries the reason: SESSION_NOT_FOUND',
-      'Conflict',
+    ApiCaptureRoute(
+      'One session',
+      'Ask again every second or two while the customer is at the device. Never holds an image.',
     ),
-    ApiSuccessResponse({
-      type: CaptureSessionResponseDto,
-      description: 'Capture session',
-    }),
-  );
-}
-
-export function ApiCompleteCaptureSessionDocs() {
-  return applyDecorators(
-    ApiOperation({
-      summary:
-        '[PERSO-008] Complete a fingerprint capture session by choosing an attempt (Store Staff)',
-      description:
-        'Requires Bearer auth and permission SOURCE_CAPTURE. Body attemptNo (1..3) names the PENDING_REVIEW attempt the staff accepts after viewing its image; the quality threshold is only a suggestion. The other PENDING_REVIEW attempts become not selected (NOT_SELECTED) and their images are deleted. Idempotent with the same attemptNo when already COMPLETED; another attemptNo returns 409 SESSION_NOT_OPEN.',
-    }),
-    ...commonErrors(
-      'Validation failed (attemptNo must be an integer 1..3)',
-      'Message carries the reason: SESSION_NOT_FOUND, ATTEMPT_NOT_FOUND',
-      'Message carries the reason: ATTEMPT_NOT_REVIEWABLE, SESSION_NOT_OPEN, SESSION_EXPIRED, CONSENT_NOT_ACCEPTED, RING_ITEM_ALREADY_BOUND',
-    ),
-    ApiSuccessResponse({
-      type: CaptureSessionResponseDto,
-      description: 'Session COMPLETED with acceptedSourceId',
-    }),
+    ApiSuccessResponse({ type: CaptureSessionResponseDto }),
+    sessionNotFound(),
   );
 }
 
 export function ApiGetCaptureAttemptImageDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary:
-        '[PERSO-026] Get a capture attempt image URL for staff review (Store Staff)',
-      description:
-        'Requires Bearer auth and permission SOURCE_CAPTURE. Returns a presigned URL valid 60 seconds for the image of a PENDING_REVIEW attempt (attemptNo 1..3) of an open (IN_PROGRESS, not expired) session. Several attempts can be PENDING_REVIEW at once: the staff reviews their images, then picks one by completing the session with that attemptNo (the others become NOT_SELECTED), or rejects attempts one by one. The response is sent with Cache-Control: no-store; the URL must not be cached or logged.',
-    }),
-    ...commonErrors(
-      'Validation failed (sessionId must be a UUID, attemptNo an integer 1..3)',
-      'Message carries the reason: SESSION_NOT_FOUND, ATTEMPT_NOT_FOUND',
-      'Message carries the reason: ATTEMPT_NOT_REVIEWABLE, SESSION_NOT_OPEN, SESSION_EXPIRED',
+    ApiCaptureRoute(
+      'The image of an attempt',
+      'A link for one minute, while the session is open. Never keep or log it.',
     ),
-    ApiSuccessResponse({
-      type: CaptureAttemptImageResponseDto,
-      description: 'Short-lived image URL (Cache-Control: no-store)',
+    ApiSuccessResponse({ type: CaptureAttemptImageResponseDto }),
+    sessionNotFound(ATTEMPT_NOT_FOUND),
+    ApiConflictResponse({
+      description: `\`ATTEMPT_NOT_REVIEWABLE\`: it has no image any more. ${NOT_OPEN}`,
+    }),
+    ApiServiceUnavailableResponse({
+      description: '`ASSET_STORAGE_UNAVAILABLE`: call it again',
     }),
   );
 }
 
 export function ApiRejectCaptureAttemptDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary: '[PERSO-027] Reject a pending capture attempt (Store Staff)',
-      description:
-        'Requires Bearer auth and permission SOURCE_CAPTURE. No body. The PENDING_REVIEW attempt becomes REJECTED (STAFF_REJECTED), its image is deleted and it still counts as used; the session becomes FAILED when no attempts remain, otherwise it stays IN_PROGRESS.',
-    }),
-    ...commonErrors(
-      'Validation failed (sessionId must be a UUID, attemptNo an integer 1..3)',
-      'Message carries the reason: SESSION_NOT_FOUND, ATTEMPT_NOT_FOUND',
-      'Message carries the reason: ATTEMPT_NOT_REVIEWABLE, SESSION_NOT_OPEN, SESSION_EXPIRED',
+    ApiCaptureRoute(
+      'Reject an attempt',
+      'Its image is deleted and it counts as used. After the last one the session is FAILED.',
     ),
-    ApiSuccessResponse({
-      type: CaptureSessionResponseDto,
-      description: 'Updated capture session',
+    ApiSuccessResponse({ type: CaptureSessionResponseDto }),
+    sessionNotFound(ATTEMPT_NOT_FOUND),
+    ApiConflictResponse({
+      description: `\`ATTEMPT_NOT_REVIEWABLE\`. ${NOT_OPEN}`,
     }),
   );
 }
 
 export function ApiNextCaptureAttemptDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary:
-        '[PERSO-028] Ask the device for the next capture attempt (Store Staff)',
-      description:
-        'Requires Bearer auth and permission SOURCE_CAPTURE. Optional body { requestId (UUID) }: the same requestId on the same session returns the session without publishing a new command, on another session it is 409 REQUEST_ID_IN_USE. While the previous command still waits for its sample (pendingCommand.status PUBLISHED) the answer is 409 ATTEMPT_PENDING. A revoked consent is 409 CONSENT_REVOKED: no command is published and the session is cancelled. Asks the device over MQTT to capture another attempt while earlier attempts stay PENDING_REVIEW for the staff to compare. Returns the session plus commandDelivered: false when the command could not be published to the device (the session is still valid).',
-    }),
-    ...commonErrors(
-      'Validation failed (sessionId must be a UUID)',
-      'Message carries the reason: SESSION_NOT_FOUND',
-      'Message carries the reason: SESSION_NOT_OPEN, SESSION_EXPIRED, ATTEMPT_ALREADY_ACCEPTED, MAX_ATTEMPTS_REACHED, CONSENT_REVOKED, ATTEMPT_PENDING, REQUEST_ID_IN_USE',
+    ApiCaptureRoute(
+      'Ask the device for one more attempt',
+      'Earlier attempts stay, so the staff can compare them.',
     ),
-    ApiSuccessResponse({
-      type: NextCaptureAttemptResponseDto,
-      description: 'Capture session after the next attempt was requested',
+    ApiSuccessResponse({ type: NextCaptureAttemptResponseDto }),
+    sessionNotFound(),
+    ApiConflictResponse({
+      description: `\`ATTEMPT_PENDING\`: the device was asked and has not answered. \`MAX_ATTEMPTS_REACHED\`. ${NOT_OPEN}`,
     }),
   );
 }
 
 export function ApiCloseCaptureSessionDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary:
-        '[PERSO-029] Close a capture session without choosing (Store Staff)',
-      description:
-        'Requires Bearer auth and permission SOURCE_CAPTURE. No body. Ends the session without choosing an attempt: status becomes CANCELLED and pending attempt images are deleted. Idempotent for an already CANCELLED session.',
-    }),
-    ...commonErrors(
-      'Validation failed (sessionId must be a UUID)',
-      'Message carries the reason: SESSION_NOT_FOUND',
-      'Message carries the reason: SESSION_NOT_OPEN',
+    ApiCaptureRoute(
+      'End a session without a print',
+      'Its images are deleted. Again: the same answer.',
     ),
-    ApiSuccessResponse({
-      type: CaptureSessionResponseDto,
-      description: 'Session CANCELLED',
-    }),
+    ApiSuccessResponse({ type: CaptureSessionResponseDto }),
+    sessionNotFound(),
+    ApiConflictResponse({ description: NOT_OPEN }),
   );
 }
 
-export function ApiRetrySourceProcessingDocs() {
+export function ApiCompleteCaptureSessionDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary: '[PERSO-040] Re-run processing of a failed fingerprint source',
-      description:
-        'Requires Bearer auth and permission SOURCE_CAPTURE. For a temporary processing failure: the stored image is processed again, at most 3 times per source. For a bad image open a new capture session instead. The sourceId is acceptedSourceId of the capture session.',
-    }),
-    ApiBearerAuth(),
-    ApiBadRequestResponse({ description: 'Validation failed' }),
-    ApiUnauthorizedResponse({ description: 'Missing or invalid credentials' }),
-    ApiForbiddenResponse({ description: 'Missing SOURCE_CAPTURE' }),
-    ApiNotFoundResponse({ description: 'SOURCE_NOT_FOUND' }),
+    ApiCaptureRoute(
+      'Accept an attempt',
+      'The print is cleaned, drawn with the frame and size of each engraving, and kept as a source of the customer. All engravings of the session then wait for the confirmation of the customer. This can take up to a minute. Again with the same attempt: the same answer.',
+    ),
+    ApiSuccessResponse({ type: CaptureSessionResponseDto }),
+    sessionNotFound(
+      `${ATTEMPT_NOT_FOUND} \`RING_ENGRAVING_NOT_FOUND\`: an engraving was dropped since.`,
+    ),
     ApiConflictResponse({
-      description:
-        'SOURCE_NOT_READY, CONSENT_NOT_ACCEPTED, SESSION_ALREADY_OPEN or RETRY_LIMIT_REACHED',
+      description: `\`ATTEMPT_NOT_REVIEWABLE\`. \`ATTEMPT_ALREADY_ACCEPTED\`: another one was. ${NOT_OPEN} ${ORDER_CONFLICTS}`,
     }),
-    ApiServiceUnavailableResponse({ description: 'Operations is unavailable' }),
-  );
-}
-
-export function ApiListOrderCaptureSessionsDocs() {
-  return applyDecorators(
-    ApiOperation({
-      summary: '[PERSO-043] List the capture sessions of an order',
+    ApiUnprocessableEntityResponse({
       description:
-        'Requires Bearer auth and permission SOURCE_CAPTURE. Newest first, at most 50, same body as PERSO-006 including sourceStatus. No images or files.',
+        '`ENGRAVING_PRINT_UNREADABLE`: no fingerprint in the image. `ENGRAVING_PRINT_UNUSABLE`: too little of the finger for the frame, or the engraving is too small for its lines. Nothing was stored; reject the attempt and take another one.',
     }),
-    ApiBearerAuth(),
-    ApiBadRequestResponse({ description: 'Validation failed' }),
-    ApiUnauthorizedResponse({ description: 'Missing or invalid credentials' }),
-    ApiForbiddenResponse({ description: 'Missing SOURCE_CAPTURE' }),
-    ApiNotFoundResponse({ description: 'ORDER_NOT_FOUND' }),
     ApiServiceUnavailableResponse({
-      description: 'Operations or Commerce is unavailable',
-    }),
-  );
-}
-
-export function ApiListActiveOrderConsentsDocs() {
-  return applyDecorators(
-    ApiOperation({
-      summary: '[PERSO-044] Staff read of the active consents of an order',
       description:
-        'Requires Bearer auth and permission SOURCE_CAPTURE (the one that opens a capture session). Returns only ACCEPTED consents, newest first: consentId, consentType, policyVersion, acceptedAt and ringItemIds (the ring items allowed for capture). No evidence or biometric data. An order without active consent returns an empty list.',
+        '`PROCESSING_WORKER_UNAVAILABLE`, `ASSET_STORAGE_UNAVAILABLE`. Nothing was stored and the session stays open; call it again.',
     }),
-    ApiBearerAuth(),
-    ApiBadRequestResponse({ description: 'Validation failed' }),
-    ApiUnauthorizedResponse({ description: 'Missing or invalid credentials' }),
-    ApiForbiddenResponse({ description: 'Missing SOURCE_CAPTURE' }),
-    ApiSuccessResponse({
-      type: ConsentListResponseDto,
-      description: 'Active consents of the order',
-    }),
-    ApiServiceUnavailableResponse({ description: 'Operations is unavailable' }),
   );
 }

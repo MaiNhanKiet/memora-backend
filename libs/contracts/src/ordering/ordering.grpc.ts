@@ -72,6 +72,8 @@ export type OrderWait = (typeof ORDER_WAITS)[number];
 export const CUSTOMER_ACTIONS = [
   'PAY_DEPOSIT',
   'GIVE_FINGERPRINT',
+  /** A ring with all its prints waits for the choice or the confirmation of the customer. */
+  'CONFIRM_ENGRAVING',
   'DECIDE_SHORTAGE',
 ] as const;
 export type CustomerAction = (typeof CUSTOMER_ACTIONS)[number];
@@ -147,6 +149,8 @@ export const ORDER_REASONS = {
   REFUND_TOO_MUCH: 'ORDER_REFUND_TOO_MUCH',
   /** 409: the money did not come with this payment of the order. */
   REFUND_SOURCE_INVALID: 'ORDER_REFUND_SOURCE_INVALID',
+  /** 412: only when the customer agreed to a ring without this engraving. */
+  DROP_NOT_AGREED: 'ORDER_DROP_NOT_AGREED',
   /** 409: the order is over, or a refund is on its way. */
   CANCEL_NOT_POSSIBLE: 'ORDER_CANCEL_NOT_POSSIBLE',
   /** 412: less goes back than could, and the customer has to agree. */
@@ -402,6 +406,13 @@ export interface OrderStaffRequest {
   orderId: string;
 }
 
+export interface OrderEngravingDropRequest extends OrderRequest {
+  ringItemId: string;
+  zoneCode: string;
+  reason: string;
+  customerAgreed?: boolean;
+}
+
 export interface OrderRingRequest extends OrderRequest {
   ringItemId: string;
 }
@@ -510,4 +521,5 @@ export interface OrderStaffServiceClient {
   getOrderActionCounts: Call<Record<string, never>, OrderActionCounts>;
   getStaffOrder: Call<OrderStaffRequest, OrderDetail>;
   listOrderEvents: Call<OrderStaffRequest, OrderEventListResponse>;
+  dropOrderEngraving: Call<OrderEngravingDropRequest, OrderDetail>;
 }

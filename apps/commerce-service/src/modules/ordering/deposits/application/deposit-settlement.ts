@@ -38,6 +38,9 @@ export class DepositSettlement {
     const receipt = await this.deposits.receive(money, now);
     if (receipt.kind === 'APPLIED') {
       this.notices.paid(receipt.order, money.amountVnd, receipt.remainingVnd);
+      if (receipt.engravingTask) {
+        this.notices.engravingRequired(receipt.order, receipt.engravingTask);
+      }
       this.shortages.opened(receipt.shortOrders);
     } else if (receipt.kind === 'LATE' || receipt.kind === 'OTHER_AMOUNT') {
       this.notices.refundNeeded(

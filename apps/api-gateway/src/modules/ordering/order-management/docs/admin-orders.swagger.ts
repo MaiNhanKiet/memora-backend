@@ -87,6 +87,29 @@ export function ApiListOrderEventsDocs() {
   );
 }
 
+export function ApiDropOrderEngravingDocs() {
+  return applyDecorators(
+    ApiStaffRoute(
+      'Make a ring without one of its fingerprints',
+      'For a finger that gives no usable print. The ring costs the fee of this engraving less. What the customer has then paid too much waits as a REFUND in `payments`.',
+      'order.manage',
+    ),
+    ApiSuccessResponse({ type: AdminOrderDto }),
+    ApiBadRequestResponse({ description: 'The path or the body is not valid' }),
+    ApiNotFoundResponse({
+      description:
+        '`ORDER_NOT_FOUND`, `ORDER_RING_NOT_FOUND`. `RING_ENGRAVING_NOT_FOUND`: nothing is engraved in this zone, or it was dropped before.',
+    }),
+    ApiConflictResponse({
+      description:
+        '`ORDER_NOT_PROCESSING`: the deposit is not paid, or the order is ready or over. `RING_ENGRAVING_NOT_A_FINGERPRINT`. `RING_ENGRAVING_CONFIRMED`: the customer has confirmed it. `ORDER_REFUND_OPEN`: a refund is needed and another one is not finished yet.',
+    }),
+    ApiPreconditionFailedResponse({
+      description: '`ORDER_DROP_NOT_AGREED`: `customerAgreed` is false',
+    }),
+  );
+}
+
 export function ApiCancelAdminOrderDocs() {
   return applyDecorators(
     ApiStaffRoute(

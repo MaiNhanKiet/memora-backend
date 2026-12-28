@@ -18,10 +18,12 @@ import { CurrentUser } from '../../../../common/decorators/current-user.decorato
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { toGrpcPagination } from '../../../../common/mappers/grpc-pagination.mapper';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
+import { RingEngravingParamsDto } from '../../../personalization/ring-engravings/dto/ring-engravings.request.dto';
 import { OrdersGrpcClient } from '../../clients/orders-grpc.client';
 import { ShortagesGrpcClient } from '../../clients/shortages-grpc.client';
 import {
   ApiCancelAdminOrderDocs,
+  ApiDropOrderEngravingDocs,
   ApiGetAdminOrderDocs,
   ApiListAdminOrdersDocs,
   ApiListOrderEventsDocs,
@@ -30,6 +32,7 @@ import {
 } from '../docs/admin-orders.swagger';
 import { CancelAdminOrderBodyDto } from '../dto/admin-orders.body.dto';
 import { ListAdminOrdersQueryDto } from '../dto/admin-orders.query.dto';
+import { DropOrderEngravingBodyDto } from '../dto/engraving-drop.body.dto';
 import type {
   AdminOrderDto,
   AdminOrderListItemDto,
@@ -102,6 +105,28 @@ export class AdminOrdersController {
   ): Promise<OrderEventDto[]> {
     const { items = [] } = await this.orders.listOrderEvents({ orderId });
     return items.map(toOrderEventDto);
+  }
+
+  @Post(':orderId/items/:ringItemId/engravings/:zoneCode/drop')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE)
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiDropOrderEngravingDocs()
+  async dropEngraving(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param() { orderId, ringItemId, zoneCode }: RingEngravingParamsDto,
+    @Body() { reason, customerAgreed }: DropOrderEngravingBodyDto,
+  ): Promise<AdminOrderDto> {
+    return toAdminOrderDto(
+      await this.orders.dropOrderEngraving({
+        actor: toVerifiedActor(user),
+        orderId,
+        ringItemId,
+        zoneCode,
+        reason,
+        customerAgreed,
+      }),
+    );
   }
 
   @Post(':orderId/cancel')

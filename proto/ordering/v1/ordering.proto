@@ -44,6 +44,9 @@ service OrderStaffService {
   rpc GetOrderActionCounts (OrderCountsRequest) returns (OrderActionCounts);
   rpc GetStaffOrder (OrderStaffRequest) returns (OrderDetail);
   rpc ListOrderEvents (OrderStaffRequest) returns (OrderEventListResponse);
+  // No usable fingerprint: takes the engraving and its fee off the ring. What the customer has paid
+  // too much becomes a refund that waits for a Manager.
+  rpc DropOrderEngraving (OrderEngravingDropRequest) returns (OrderDetail);
 }
 
 message OrderAddress {
@@ -255,7 +258,8 @@ message OrderDetail {
   OrderAmounts amounts = 8;
   repeated OrderRing rings = 9;
   repeated OrderPayment payments = 10;
-  // What the customer has to do now: PAY_DEPOSIT, GIVE_FINGERPRINT, DECIDE_SHORTAGE.
+  // What the customer has to do now: PAY_DEPOSIT, GIVE_FINGERPRINT, CONFIRM_ENGRAVING,
+  // DECIDE_SHORTAGE.
   repeated string customer_actions = 11;
   optional string cancel_reason = 12;
   string created_at = 13;
@@ -342,6 +346,15 @@ message OrderRequest {
 
 message OrderStaffRequest {
   string order_id = 1;
+}
+
+message OrderEngravingDropRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string zone_code = 4;
+  string reason = 5;
+  bool customer_agreed = 6;
 }
 
 message OrderCountsRequest {}

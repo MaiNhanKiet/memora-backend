@@ -16,6 +16,8 @@ export * from './personalization/source.grpc';
 export * from './personalization/soundwave-upload.grpc';
 export * from './personalization/data-rights.grpc';
 export * from './personalization/engraving.grpc';
+export * from './personalization/print-capture.grpc';
+export * from './personalization/ring-engraving.grpc';
 export * from './operations/fulfillment.grpc';
 export * from './operations/production.grpc';
 export * from './operations/after-sales.grpc';

@@ -22,7 +22,7 @@ import {
 } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
-import { PersonalizationGrpcClient } from '../../clients/personalization-grpc.client';
+import { PrintCaptureGrpcClient } from '../../clients/print-capture-grpc.client';
 import {
   ApiDeviceHelloDocs,
   ApiListCaptureDevicesDocs,
@@ -52,36 +52,31 @@ export class DeviceCodePipe implements PipeTransform<string, string> {
   }
 }
 
-/** 30 requests per minute per client and route (USB bridge spec section 6). */
+/** 30 requests per minute for each client and route. */
 const BridgeRateLimit = () =>
   Throttle({ default: { limit: 30, ttl: minutes(1) } });
 
 /**
- * Capture devices: the device picker (PERSO-047) and the USB fallback (PERSO-044..046),
- * where the staff browser bridges the USB serial line to these routes instead of the MQTT
- * broker. The device code comes only from the path; any device code in the body is ignored.
+ * The device picker, and the calls of the staff browser when it connects a device over USB instead
+ * of the MQTT broker. The device code comes only from the path; one in the body is ignored.
  */
 @ApiTags('fingerprint-capture')
 @Controller('fingerprint/capture-devices')
-@RequirePermissions(PERMISSIONS.SOURCE_CAPTURE)
+@RequirePermissions(PERMISSIONS.FINGERPRINT_CAPTURE)
 export class CaptureDeviceBridgeController {
-  constructor(
-    private readonly personalizationClient: PersonalizationGrpcClient,
-  ) {}
+  constructor(private readonly prints: PrintCaptureGrpcClient) {}
 
-  // [PERSO-047] GET /api/v1/fingerprint/capture-devices
   @Get()
   @ApiListCaptureDevicesDocs()
   async listDevices(
     @CurrentUser() principal: AuthenticatedPrincipal,
   ): Promise<ListCaptureDevicesResponseDto> {
-    const response = await this.personalizationClient.listCaptureDevices({
+    const response = await this.prints.listDevices({
       actor: toVerifiedActor(principal),
     });
     return toListCaptureDevicesResponse(response);
   }
 
-  // [PERSO-044] POST /api/v1/fingerprint/capture-devices/:deviceCode/hello
   @Post(':deviceCode/hello')
   @HttpCode(HttpStatus.NO_CONTENT)
   @BridgeRateLimit()
@@ -91,14 +86,13 @@ export class CaptureDeviceBridgeController {
     @Param('deviceCode', DeviceCodePipe) deviceCode: string,
     @Req() request: Request,
   ): Promise<void> {
-    await this.personalizationClient.deviceHello({
+    await this.prints.sendHello({
       actor: toVerifiedActor(principal),
       deviceCode,
       firmwareVersion: helloFirmwareVersion(request.body),
     });
   }
 
-  // [PERSO-045] POST /api/v1/fingerprint/capture-devices/:deviceCode/attempts
   @Post(':deviceCode/attempts')
   @HttpCode(HttpStatus.ACCEPTED)
   @BridgeRateLimit()
@@ -108,9 +102,9 @@ export class CaptureDeviceBridgeController {
     @Param('deviceCode', DeviceCodePipe) deviceCode: string,
     @Req() request: Request,
   ): Promise<DeviceAttemptAcceptedResponseDto> {
-    // Raw bytes from captureAttemptBodyMiddleware; Operations parses them like MQTT.
+    // Raw bytes from captureAttemptBodyMiddleware; Commerce reads them like MQTT.
     const body: unknown = request.body;
-    await this.personalizationClient.recordDeviceAttempt({
+    await this.prints.sendAttempt({
       actor: toVerifiedActor(principal),
       deviceCode,
       payload: Buffer.isBuffer(body) ? body : Buffer.alloc(0),
@@ -118,7 +112,6 @@ export class CaptureDeviceBridgeController {
     return { accepted: true };
   }
 
-  // [PERSO-046] GET /api/v1/fingerprint/capture-devices/:deviceCode/messages
   @Get(':deviceCode/messages')
   @ApiPullDeviceMessagesDocs()
   async pullMessages(
@@ -126,12 +119,11 @@ export class CaptureDeviceBridgeController {
     @Param('deviceCode', DeviceCodePipe) deviceCode: string,
     @Query() query: PullDeviceMessagesQueryDto,
   ): Promise<PullDeviceMessagesResponseDto> {
-    const response = await this.personalizationClient.pullDeviceMessages({
+    const response = await this.prints.pullMessages({
       actor: toVerifiedActor(principal),
       deviceCode,
       after: String(query.after ?? -1),
       waitSeconds: query.wait ?? CAPTURE_DEVICE_PULL_MAX_WAIT_SECONDS,
-      limit: 0,
     });
     return toPullDeviceMessagesResponse(response);
   }
@@ -139,15 +131,15 @@ export class CaptureDeviceBridgeController {
 
 /**
  * The device hello body, e.g. {"firmwareVersion":"1.0.0"}: optional, never required.
- * Anything that is not a short string is dropped ("" = not sent).
+ * Anything that is not a short string is dropped.
  */
-function helloFirmwareVersion(body: unknown): string {
+function helloFirmwareVersion(body: unknown): string | undefined {
   if (typeof body !== 'object' || body === null) {
-    return '';
+    return undefined;
   }
   const value = (body as Record<string, unknown>).firmwareVersion;
   return typeof value === 'string' &&
     value.length <= CAPTURE_FIRMWARE_VERSION_MAX_LENGTH
     ? value
-    : '';
+    : undefined;
 }

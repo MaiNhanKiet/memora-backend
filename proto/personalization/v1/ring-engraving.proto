@@ -1,0 +1,84 @@
+syntax = "proto3";
+
+package memora.personalization.v1;
+
+import "catalog/v1/catalog.proto";
+import "common/v1/actor.proto";
+
+// The engravings of an ordered ring and the one confirmation of the customer
+// (docs/plans/active/production-v3.md, section 1). Text and sound wave were confirmed with the
+// deposit; only a fingerprint is still open after it.
+// An order of somebody else is not found. Errors carry a stable code as the message:
+// RING_ENGRAVING_REASONS in libs/contracts/src/personalization/ring-engraving.grpc.ts.
+
+service RingEngravingService {
+  // Also for a guest, whose rings have no engraving.
+  rpc GetRingEngravings (RingEngravingsRequest) returns (RingEngravings);
+  // Uses a fingerprint the customer already has, and draws it. Takes as long as the worker.
+  rpc UseRingEngravingSource (RingEngravingSourceRequest) returns (RingEngravings);
+  // Final. The same confirmation again changes nothing.
+  rpc ConfirmRingEngravings (RingEngravingConfirmRequest) returns (RingEngravings);
+  // Takes a print away before the confirmation, so that another one can be taken or chosen.
+  rpc RetakeRingEngraving (RingEngravingRetakeRequest) returns (RingEngravings);
+}
+
+message RingEngravingsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+}
+
+message RingEngravingSourceRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string zone_code = 4;
+  string source_id = 5;
+}
+
+message RingEngravingConfirmRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  // Of the answer the customer saw.
+  string engraving_token = 4;
+}
+
+message RingEngravingRetakeRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string ring_item_id = 3;
+  string zone_code = 4;
+}
+
+message RingEngraving {
+  string engraving_id = 1;
+  // TEXT, SOUNDWAVE, FINGERPRINT.
+  string engraving_type = 2;
+  string zone_code = 3;
+  // WAITING_CONTENT, WAITING_CONFIRM, CONFIRMED.
+  string status = 4;
+  // What the customer has to do: GIVE_FINGERPRINT, CHOOSE_PRINT, CONFIRM. Absent: nothing.
+  optional string next_step = 5;
+  optional string text = 6;
+  optional string font = 7;
+  optional double height_mm = 8;
+  optional string style = 9;
+  optional int32 segment_start_ms = 10;
+  // The source that is engraved. Its name is absent when the customer has deleted it.
+  optional string source_id = 11;
+  optional string source_name = 12;
+  // The file that is engraved; its link ends after ten minutes.
+  optional memora.catalog.v1.CatalogAssetLink artwork = 13;
+  optional string confirmed_at = 14;
+}
+
+message RingEngravings {
+  string ring_item_id = 1;
+  repeated RingEngraving engravings = 2;
+  // Stands for exactly this answer. Absent while there is nothing to confirm, content is missing,
+  // or a drawing cannot be shown.
+  optional string engraving_token = 3;
+  // The ring has its parts and all its engravings are confirmed.
+  bool ready_to_assign = 4;
+}
