@@ -3,7 +3,7 @@
 - Branches, each from local `dev`: `refactor/fulfillment-v3-booking` and `refactor/ordering-v3-balance` (7a), `refactor/fulfillment-v3-trips` (7b), `refactor/fulfillment-v3-delivery` (7c), `feat/fulfillment-v3-requests` (7d)
 - Domains: `fulfillment` (new V3 domain), `ordering`; small parts in `production` (Commerce service, contracts, Gateway) and the notice texts of Experience
 - Sources: `MEMORA_V3_FULFILLMENT_FINAL.md`, `MEMORA_V3_ORDERING_FINAL.md` sections 4 to 5.2, MF03, `docs/V3_API_AUDIT.md` section 4.14
-- Status: APPROVED 2026-12-29 with points A to D. No table changes: `deliveries`, `delivery_trips`, `shipper_schedules` and `delivery_requests` are in the V3 schema already.
+- Status: APPROVED 2026-12-29 with points A to D. The tables `deliveries`, `delivery_trips`, `shipper_schedules` and `delivery_requests` are in the V3 schema already; one column is new, approved the same day: `delivery_requests.delivery_address` (section 6).
 
 V3 is a new database. Nothing is migrated from `memora`, and nothing in this plan may run against it.
 
@@ -164,7 +164,7 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 
 | # | API | Who | Notes |
 |---|---|---|---|
-| Q1 | `POST /orders/:orderId/delivery-requests` | Buyer | `{ requestType, customerNote? }` |
+| Q1 | `POST /orders/:orderId/delivery-requests` | Buyer | `{ requestType, customerNote?, deliveryAddress? }` |
 | Q2 | `POST /orders/:orderId/delivery-requests/:requestId/cancel` | Buyer | PENDING |
 | Q3 | `POST /orders/:orderId/delivery-requests/:requestId/respond` | Buyer | `{ accept }` to a proposal |
 | Q4 | `GET /admin/fulfillment/delivery-requests` | `delivery.manage` | `requestType`, `status`, `page`, `limit` |
@@ -175,6 +175,8 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 
 - Same day (FUL-15): before `delivery_same_day_cutoff_time`, BOOKED from tomorrow on, paid, same address. The old booking stays until Q8. Approved: BOOKED for this afternoon, old row CANCELLED, on a DRAFT trip, in one transaction. Not decided at 11:00: rejected, the old day stays.
 - Support (FUL-16): the proposal is a PROPOSED row. Accepted: HOLD, or BOOKED when nothing is left to pay. Never outside the city, never without a road. Not after the last allowed failure (FUL-17).
+
+- An order takes no address beyond the last band of `delivery_fee_bands` (30 km). A SUPPORT request can name one inside the city: it is kept in `delivery_requests.delivery_address` (JSONB, NULL is the address of the order), and Q5 then needs `feeVnd`. Address and fee go to the order when the customer accepts, in the same transaction. Only while the balance is not paid (FUL-13).
 
 ## 7. Checks
 
