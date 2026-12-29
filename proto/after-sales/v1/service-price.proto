@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package memora.aftersales.v1;
+
+import "common/v1/actor.proto";
+
+// The price list of the after-sales services (docs/plans/active/after-sales-v3.md, section 3).
+// Amounts are VND. Errors carry a stable code as the message: CARE_SERVICE_REASONS in
+// libs/contracts/src/after-sales/service-price.grpc.ts.
+
+service ServicePriceService {
+  rpc ListServices (CareServiceListRequest) returns (CareServiceListResponse);
+  // The Gateway has checked `claim.manage` for the rest.
+  rpc CreateService (CareServiceCreateRequest) returns (CareService);
+  rpc UpdateService (CareServiceUpdateRequest) returns (CareService);
+}
+
+message CareService {
+  string service_id = 1;
+  string code = 2;
+  string name = 3;
+  // WARRANTY, FREE_MAINTENANCE, PAID_MAINTENANCE.
+  string service_type = 4;
+  // Absent: not priced yet, so it is switched off.
+  optional string price_vnd = 5;
+  // Working days. 0: while the customer waits.
+  int32 duration_days = 6;
+  optional string price_note = 7;
+  bool active = 8;
+}
+
+message CareServiceListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // Also those that are switched off.
+  bool all = 2;
+}
+
+message CareServiceListResponse {
+  repeated CareService items = 1;
+}
+
+message CareServiceCreateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string code = 2;
+  string name = 3;
+  string service_type = 4;
+  // Needed for PAID_MAINTENANCE, refused for the others.
+  optional string price_vnd = 5;
+  int32 duration_days = 6;
+  optional string price_note = 7;
+}
+
+// Absent fields stay. The code and the type never change.
+message CareServiceUpdateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string service_id = 2;
+  optional string name = 3;
+  optional string price_vnd = 4;
+  optional int32 duration_days = 5;
+  // Empty removes it.
+  optional string price_note = 6;
+  optional bool active = 7;
+}

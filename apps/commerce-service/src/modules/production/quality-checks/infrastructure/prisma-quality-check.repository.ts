@@ -14,7 +14,7 @@ import {
   toChangedWork,
   type LockedWork,
 } from '../../shared/infrastructure/change-work-order';
-import { withNewCode } from '../../shared/infrastructure/with-new-code';
+import { withNewCode } from '../../../shared/with-new-code';
 import type { QualityCheckRepository } from '../application/quality-check.repository';
 
 type Transaction = Prisma.TransactionClient;

@@ -1,17 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ClientsModule } from '@nestjs/microservices';
-import { domainGrpcClientOptions } from '../../common/grpc/domain-grpc';
 import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permission.resolver';
 import { IamClientsModule } from '../iam/clients/iam-clients.module';
 import { CheckoutOrdersController } from './checkout-orders/controllers/checkout-orders.controller';
-import {
-  AdminClaimQuotesController,
-  ClaimQuotesController,
-} from './claims/controllers/claim-quotes.controller';
-import {
-  COMMERCE_ORDERING_GRPC_CLIENT,
-  OrderingGrpcClient,
-} from './clients/ordering-grpc.client';
 import {
   OrdersGrpcClient,
   ordersGrpcClientOptions,
@@ -45,13 +36,6 @@ import { OrderShortagesController } from './shortages/controllers/order-shortage
       ordersGrpcClientOptions(),
       refundsGrpcClientOptions(),
       shortagesGrpcClientOptions(),
-      domainGrpcClientOptions({
-        name: COMMERCE_ORDERING_GRPC_CLIENT,
-        urlConfigKey: 'apiGateway.commerceGrpcUrl',
-        protoPackage: 'memora.commerce.v1',
-        protoFile: 'commerce/v1/ordering.proto',
-        optional: true,
-      }),
     ]),
   ],
   controllers: [
@@ -67,11 +51,8 @@ import { OrderShortagesController } from './shortages/controllers/order-shortage
     AdminRefundsController,
     PaymentsWebhookController,
     ReceiptsInvoicesController,
-    AdminClaimQuotesController,
-    ClaimQuotesController,
   ],
   providers: [
-    OrderingGrpcClient,
     OrdersGrpcClient,
     RefundsGrpcClient,
     ShortagesGrpcClient,
@@ -80,6 +61,6 @@ import { OrderShortagesController } from './shortages/controllers/order-shortage
     FoundDepositsService,
     IamGrpcPermissionResolver,
   ],
-  exports: [OrderingGrpcClient, PaymentEventsService],
+  exports: [PaymentEventsService],
 })
 export class OrderingModule {}

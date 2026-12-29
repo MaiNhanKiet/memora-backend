@@ -81,6 +81,13 @@ function refundCause(v: Variables): string {
   }
 }
 
+function claimDuration(v: Variables): string {
+  if (v.expectedDate) return `dự kiến xong ngày ${v.expectedDate}`;
+  return v.workingDays === '0'
+    ? 'làm ngay tại cửa hàng trong lúc bạn chờ'
+    : `dự kiến làm trong ${v.workingDays} ngày làm việc từ khi cửa hàng nhận nhẫn`;
+}
+
 /**
  * Every notice: its text, its link and whether it is also an email. Texts are for the app and the
  * email alike, so they never mention "the link below".
@@ -419,12 +426,17 @@ export const NOTIFICATION_CATALOG: Readonly<
         v.task === 'BRING_RING' ? 'Mang nhẫn đến' : 'Bổ sung thông tin',
       ),
   },
+  // `workingDays` instead of `expectedDate`: the store does not have the ring yet.
   CLAIM_DECISION_READY: {
     required: ['claimNo', 'decision', 'actionPath'],
     choices: { decision: ['PROPOSED', 'REJECTED'] },
     requiredFor: (v) =>
       v.decision === 'PROPOSED'
-        ? ['solution', 'feeAmount', 'expectedDate']
+        ? [
+            'solution',
+            'feeAmount',
+            v.workingDays ? 'workingDays' : 'expectedDate',
+          ]
         : [],
     email: true,
     title: (v) =>
@@ -434,7 +446,7 @@ export const NOTIFICATION_CATALOG: Readonly<
     body: (v) =>
       v.decision === 'PROPOSED'
         ? [
-            `Cửa hàng đề xuất ${v.solution}, phí ${v.feeAmount}, dự kiến xong ngày ${v.expectedDate}.`,
+            `Cửa hàng đề xuất ${v.solution}, phí ${v.feeAmount}, ${claimDuration(v)}.`,
             'Mở yêu cầu để đồng ý hoặc từ chối.',
           ]
         : [
@@ -443,7 +455,15 @@ export const NOTIFICATION_CATALOG: Readonly<
           ],
     facts: (v) =>
       v.decision === 'PROPOSED'
-        ? facts('Phí xử lý', v.feeAmount, 'Dự kiến xong', v.expectedDate)
+        ? facts(
+            'Phí xử lý',
+            v.feeAmount,
+            'Dự kiến xong',
+            v.expectedDate ||
+              (v.workingDays === '0'
+                ? 'Trong lúc bạn chờ'
+                : `${v.workingDays} ngày làm việc`),
+          )
         : facts('Yêu cầu', v.claimNo, 'Kết quả', 'Chưa chấp nhận'),
   },
   // V3 sends `claimNo`, and `feeAmount` when there is something to pay. The old flow sends neither.
@@ -790,11 +810,35 @@ export const NOTIFICATION_CATALOG: Readonly<
           ],
     facts: (v) => facts('Số tiền hoàn', v.amount, 'Đơn hàng', v.orderCode),
   },
+  // `news`: what the customer did. The old flow does not send it.
   CLAIM_SUBMITTED: {
     required: ['claimNo', 'actionPath'],
+    choices: { news: ['NEW', 'ANSWERED', 'AGREED', 'REFUSED'] },
     email: false,
-    title: (v) => `Có yêu cầu hậu mãi mới ${v.claimNo}`,
-    body: () => ['Mở yêu cầu để xem và trả lời khách.'],
+    title: (v) => {
+      switch (v.news) {
+        case 'ANSWERED':
+          return `Khách đã bổ sung thông tin cho yêu cầu ${v.claimNo}`;
+        case 'AGREED':
+          return `Khách đồng ý phương án của yêu cầu ${v.claimNo}`;
+        case 'REFUSED':
+          return `Khách từ chối phương án của yêu cầu ${v.claimNo}`;
+        default:
+          return `Có yêu cầu hậu mãi mới ${v.claimNo}`;
+      }
+    },
+    body: (v) => {
+      switch (v.news) {
+        case 'ANSWERED':
+          return ['Mở yêu cầu để xem thông tin và xử lý tiếp.'];
+        case 'AGREED':
+          return ['Mở yêu cầu để làm bước tiếp theo.'];
+        case 'REFUSED':
+          return ['Mở yêu cầu để xem lý do và đề xuất lại.'];
+        default:
+          return ['Mở yêu cầu để xem và trả lời khách.'];
+      }
+    },
   },
   DELIVERY_TRIP_ASSIGNED: {
     required: ['tripDate', 'actionPath'],

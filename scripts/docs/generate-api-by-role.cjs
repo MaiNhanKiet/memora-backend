@@ -120,13 +120,13 @@ function authOf(decs, consts, issues) {
   const r = {};
   for (const d of decs) {
     if (d.name === 'Public') r.public = true;
-    else if (d.name === 'AllowGuest') {
+    else if (d.name === 'AllowGuest' || d.name === 'ApiAllowGuest') {
       let o = d.args[0];
       if (o && ts.isIdentifier(o) && consts.objects.has(o.text)) o = consts.objects.get(o.text);
-      const g = { session: false, verified: false };
+      const g = { session: false, verified: false, claims: false };
       if (o && ts.isObjectLiteralExpression(o)) {
         for (const p of o.properties) {
-          if (ts.isPropertyAssignment(p) && (p.name.getText() === 'session' || p.name.getText() === 'verified')) {
+          if (ts.isPropertyAssignment(p) && p.name.getText() in g) {
             g[p.name.getText()] = p.initializer.kind === ts.SyntaxKind.TrueKeyword;
           }
         }
@@ -247,7 +247,7 @@ function classify(r, rbac) {
   }
   if (a.guest && hasRbac) return { kind: 'unclassified', reason: '@AllowGuest kết hợp RBAC' };
   if (a.guest) {
-    const k = [a.guest.session ? 'session' : null, a.guest.verified ? 'verified' : null].filter(Boolean).join(' + ');
+    const k = [a.guest.session ? 'session' : null, a.guest.verified ? 'verified' : null, a.guest.claims ? 'chỉ email' : null].filter(Boolean).join(' + ');
     r.check = `khách (${k || 'không có'}) hoặc đã đăng nhập (chủ sở hữu)`;
     return { kind: 'guest' };
   }
@@ -302,7 +302,7 @@ function render(routes, rbac, date) {
   o.push('- Quyền của role trên một route = quyền route yêu cầu ∩ quyền của role trong `SYSTEM_ROLE_PERMISSIONS` (`libs/contracts/src/iam/permissions.ts`). `@RequirePermissions` = cần đủ tất cả; `@RequireAnyPermissions` = cần một trong các quyền. Tên quyền cũ trong code được đổi sang mã V3 (`legacy-permissions.ts`).');
   o.push('- `@Roles(...)` thu hẹp thêm: role phải nằm trong danh sách VÀ có quyền. Decorator ở method ghi đè decorator cùng loại ở class.');
   o.push('- Route chỉ yêu cầu đăng nhập (không có quyền) nằm ở mục "Mọi user đã đăng nhập (service kiểm chủ sở hữu)", không lặp lại ở từng role; service sở hữu dữ liệu kiểm tra chủ sở hữu.');
-  o.push('- Route `@AllowGuest` nhận khách (`X-Guest-Session` / `X-Guest-Access` đã xác minh) và cả user đã đăng nhập (Bearer).');
+  o.push('- Route `@AllowGuest` nhận khách (`X-Guest-Session` / `X-Guest-Access` đã xác minh) và cả user đã đăng nhập (Bearer). `chỉ email`: nhận cả khách mới xác minh email, dành cho hậu mãi.');
   o.push('- Route `@Public` không cần xác thực. Prefix toàn cục `/api/v1`, trừ `GET /health/live` và `GET /health/ready`.');
   o.push('- Một route có thể xuất hiện ở nhiều role nếu nhiều role cùng thỏa quyền; tổng theo role vì vậy lớn hơn số route phân biệt.');
   o.push('');

@@ -9,6 +9,7 @@ import {
 import { LoggingInterceptor } from '@app/logger';
 import { ObservabilityModule } from '@app/observability';
 import { HealthModule } from './health/health.module';
+import { AfterSalesModule } from './modules/after-sales/after-sales.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { DesignModule } from './modules/design/design.module';
 import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
@@ -43,6 +44,7 @@ import { PrismaModule } from './persistence/prisma/prisma.module';
     OrderingModule,
     ProductionModule,
     FulfillmentModule,
+    AfterSalesModule,
   ],
   providers: [
     {

@@ -51,3 +51,5 @@ export * from './fulfillment/shipper-schedule.grpc';
 export * from './fulfillment/shipper-trip.grpc';
 export * from './fulfillment/staff-delivery.grpc';
 export * from './fulfillment/trip-planning.grpc';
+export * from './after-sales/claim.grpc';
+export * from './after-sales/service-price.grpc';

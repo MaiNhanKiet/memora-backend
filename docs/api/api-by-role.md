@@ -9,7 +9,7 @@
 - Quyền của role trên một route = quyền route yêu cầu ∩ quyền của role trong `SYSTEM_ROLE_PERMISSIONS` (`libs/contracts/src/iam/permissions.ts`). `@RequirePermissions` = cần đủ tất cả; `@RequireAnyPermissions` = cần một trong các quyền. Tên quyền cũ trong code được đổi sang mã V3 (`legacy-permissions.ts`).
 - `@Roles(...)` thu hẹp thêm: role phải nằm trong danh sách VÀ có quyền. Decorator ở method ghi đè decorator cùng loại ở class.
 - Route chỉ yêu cầu đăng nhập (không có quyền) nằm ở mục "Mọi user đã đăng nhập (service kiểm chủ sở hữu)", không lặp lại ở từng role; service sở hữu dữ liệu kiểm tra chủ sở hữu.
-- Route `@AllowGuest` nhận khách (`X-Guest-Session` / `X-Guest-Access` đã xác minh) và cả user đã đăng nhập (Bearer).
+- Route `@AllowGuest` nhận khách (`X-Guest-Session` / `X-Guest-Access` đã xác minh) và cả user đã đăng nhập (Bearer). `chỉ email`: nhận cả khách mới xác minh email, dành cho hậu mãi.
 - Route `@Public` không cần xác thực. Prefix toàn cục `/api/v1`, trừ `GET /health/live` và `GET /health/ready`.
 - Một route có thể xuất hiện ở nhiều role nếu nhiều role cùng thỏa quyền; tổng theo role vì vậy lớn hơn số route phân biệt.
 
@@ -17,13 +17,13 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 320 |
-| Public | 37 |
-| Khách vãng lai | 14 |
-| Mọi user đã đăng nhập | 81 |
+| Tổng route phân biệt | 307 |
+| Public | 39 |
+| Khách vãng lai | 37 |
+| Mọi user đã đăng nhập | 50 |
 | CUSTOMER (chỉ route có quyền riêng) | 18 |
-| STORE_STAFF (chỉ route có quyền riêng) | 27 |
-| MANAGER (chỉ route có quyền riêng) | 118 |
+| STORE_STAFF (chỉ route có quyền riêng) | 36 |
+| MANAGER (chỉ route có quyền riêng) | 113 |
 | JEWELER (chỉ route có quyền riêng) | 9 |
 | DELIVERY_STAFF (chỉ route có quyền riêng) | 7 |
 | ADMIN (chỉ route có quyền riêng) | 31 |
@@ -54,6 +54,8 @@
 | GET | `/api/v1/catalog/templates/:templateId` | công khai | `apps/api-gateway/src/modules/catalog/browse/controllers/catalog-browse.controller.ts` |
 | GET | `/api/v1/catalog/templates/:templateId/variants` | công khai | `apps/api-gateway/src/modules/catalog/browse/controllers/catalog-browse.controller.ts` |
 | GET | `/api/v1/delivery-areas/wards` | công khai | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
+| POST | `/api/v1/guest/email/code` | công khai | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
+| POST | `/api/v1/guest/email/verify` | công khai | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
 | POST | `/api/v1/guest/phone/verify` | công khai | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
 | POST | `/api/v1/guest/sessions` | công khai | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
 | GET | `/api/v1/memory/access/:accessSessionId` | công khai | `apps/api-gateway/src/modules/memory/grants/controllers/memory-grants.controller.ts` |
@@ -75,28 +77,48 @@
 
 | Method | Route | Quyền kiểm tra | Controller |
 |---|---|---|---|
+| GET | `/api/v1/after-sales/services` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/services/controllers/services.controller.ts` |
 | GET | `/api/v1/cart` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/cart/controllers/cart.controller.ts` |
 | POST | `/api/v1/cart/claim-guest` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/cart/controllers/cart.controller.ts` |
 | POST | `/api/v1/cart/items` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/cart/controllers/cart.controller.ts` |
 | DELETE | `/api/v1/cart/items/:itemId` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/cart/controllers/cart.controller.ts` |
 | PATCH | `/api/v1/cart/items/:itemId` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/cart/controllers/cart.controller.ts` |
 | POST | `/api/v1/cart/validate-checkout` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/cart/controllers/cart.controller.ts` |
-| GET | `/api/v1/claims/:claimId/payments` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
-| POST | `/api/v1/claims/:claimId/payments` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
-| GET | `/api/v1/claims/:claimId/quotes` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
-| POST | `/api/v1/claims/:claimId/quotes/:quoteId/accept` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
-| POST | `/api/v1/claims/:claimId/quotes/:quoteId/decline` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
+| GET | `/api/v1/claims` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| GET | `/api/v1/claims/:claimId` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| POST | `/api/v1/claims/:claimId/cancel` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| POST | `/api/v1/claims/:claimId/consent` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| POST | `/api/v1/claims/:claimId/evidence` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | GET | `/api/v1/delivery-addresses/places/:refId` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
 | GET | `/api/v1/delivery-addresses/reverse` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
 | GET | `/api/v1/delivery-addresses/suggestions` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
+| GET | `/api/v1/orders` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
+| POST | `/api/v1/orders` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
+| GET | `/api/v1/orders/:orderId` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
+| POST | `/api/v1/orders/:orderId/cancel` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
+| PUT | `/api/v1/orders/:orderId/delivery-appointment` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-booking/controllers/delivery-booking.controller.ts` |
+| POST | `/api/v1/orders/:orderId/delivery-requests` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-requests/controllers/own-delivery-requests.controller.ts` |
+| POST | `/api/v1/orders/:orderId/delivery-requests/:requestId/cancel` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-requests/controllers/own-delivery-requests.controller.ts` |
+| POST | `/api/v1/orders/:orderId/delivery-requests/:requestId/respond` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-requests/controllers/own-delivery-requests.controller.ts` |
+| GET | `/api/v1/orders/:orderId/delivery-slots` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-booking/controllers/delivery-booking.controller.ts` |
+| PUT | `/api/v1/orders/:orderId/fulfillment-method` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
+| GET | `/api/v1/orders/:orderId/handover` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/handover-code/controllers/handover-code.controller.ts` |
+| GET | `/api/v1/orders/:orderId/invoice` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/receipts-invoices/controllers/receipts-invoices.controller.ts` |
+| GET | `/api/v1/orders/:orderId/items/:ringItemId` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
+| GET | `/api/v1/orders/:orderId/items/:ringItemId/engravings` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/personalization/ring-engravings/controllers/ring-engravings.controller.ts` |
+| GET | `/api/v1/orders/:orderId/payments` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/payments/controllers/order-payments.controller.ts` |
+| POST | `/api/v1/orders/:orderId/payments` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/payments/controllers/order-payments.controller.ts` |
+| GET | `/api/v1/orders/:orderId/payments/:paymentId` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/payments/controllers/order-payments.controller.ts` |
+| GET | `/api/v1/orders/:orderId/payments/:paymentId/receipt` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/receipts-invoices/controllers/receipts-invoices.controller.ts` |
+| POST | `/api/v1/orders/:orderId/shortages/:shortageId/choice` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/shortages/controllers/order-shortages.controller.ts` |
+| GET | `/api/v1/orders/:orderId/shortages/:shortageId/substitutes` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/shortages/controllers/order-shortages.controller.ts` |
+| GET | `/api/v1/orders/:orderId/timeline` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
+| POST | `/api/v1/orders/preview` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
 
 ## Mọi user đã đăng nhập (service kiểm chủ sở hữu)
 
 | Method | Route | Quyền kiểm tra | Controller |
 |---|---|---|---|
-| GET | `/api/v1/admin/claims` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| GET | `/api/v1/admin/claims/:claimId/timeline` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/triage` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | GET | `/api/v1/ai/conversations` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/consultation/controllers/consultation.controller.ts` |
 | POST | `/api/v1/ai/conversations` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/consultation/controllers/consultation.controller.ts` |
 | GET | `/api/v1/ai/conversations/:conversationId/messages` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/consultation/controllers/consultation.controller.ts` |
@@ -108,14 +130,8 @@
 | POST | `/api/v1/auth/google/link` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/auth/controllers/auth.controller.ts` |
 | POST | `/api/v1/auth/logout-all` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/auth/controllers/auth.controller.ts` |
 | POST | `/api/v1/auth/password/change` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/auth/controllers/auth.controller.ts` |
-| GET | `/api/v1/claims` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | POST | `/api/v1/claims` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| GET | `/api/v1/claims/:claimId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/claims/:claimId/cancel` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/claims/:claimId/evidence` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/claims/:claimId/evidence/uploads` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| GET | `/api/v1/claims/:claimId/handback-session` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| GET | `/api/v1/claims/:claimId/maintenance-eligibility` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| GET | `/api/v1/claims/rings` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | GET | `/api/v1/designs` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/design/designs/controllers/designs.controller.ts` |
 | POST | `/api/v1/designs` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/design/designs/controllers/designs.controller.ts` |
 | DELETE | `/api/v1/designs/:designId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/design/designs/controllers/designs.controller.ts` |
@@ -152,29 +168,7 @@
 | PATCH | `/api/v1/notifications/read-all` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
 | GET | `/api/v1/notifications/stream` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/sse/notification-stream.controller.ts` |
 | GET | `/api/v1/notifications/unread-count` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
-| GET | `/api/v1/orders` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
-| POST | `/api/v1/orders` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
-| GET | `/api/v1/orders/:orderId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
-| POST | `/api/v1/orders/:orderId/cancel` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
-| PUT | `/api/v1/orders/:orderId/delivery-appointment` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/fulfillment/delivery-booking/controllers/delivery-booking.controller.ts` |
-| POST | `/api/v1/orders/:orderId/delivery-requests` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/fulfillment/delivery-requests/controllers/own-delivery-requests.controller.ts` |
-| POST | `/api/v1/orders/:orderId/delivery-requests/:requestId/cancel` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/fulfillment/delivery-requests/controllers/own-delivery-requests.controller.ts` |
-| POST | `/api/v1/orders/:orderId/delivery-requests/:requestId/respond` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/fulfillment/delivery-requests/controllers/own-delivery-requests.controller.ts` |
-| GET | `/api/v1/orders/:orderId/delivery-slots` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/fulfillment/delivery-booking/controllers/delivery-booking.controller.ts` |
-| PUT | `/api/v1/orders/:orderId/fulfillment-method` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
-| GET | `/api/v1/orders/:orderId/handover` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/fulfillment/handover-code/controllers/handover-code.controller.ts` |
-| GET | `/api/v1/orders/:orderId/invoice` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/receipts-invoices/controllers/receipts-invoices.controller.ts` |
-| GET | `/api/v1/orders/:orderId/items/:ringItemId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
-| GET | `/api/v1/orders/:orderId/items/:ringItemId/engravings` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/personalization/ring-engravings/controllers/ring-engravings.controller.ts` |
-| GET | `/api/v1/orders/:orderId/payments` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/payments/controllers/order-payments.controller.ts` |
-| POST | `/api/v1/orders/:orderId/payments` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/payments/controllers/order-payments.controller.ts` |
-| GET | `/api/v1/orders/:orderId/payments/:paymentId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/payments/controllers/order-payments.controller.ts` |
-| GET | `/api/v1/orders/:orderId/payments/:paymentId/receipt` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/receipts-invoices/controllers/receipts-invoices.controller.ts` |
 | GET | `/api/v1/orders/:orderId/payments/stream` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/payments/controllers/order-payments-sse.controller.ts` |
-| POST | `/api/v1/orders/:orderId/shortages/:shortageId/choice` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/shortages/controllers/order-shortages.controller.ts` |
-| GET | `/api/v1/orders/:orderId/shortages/:shortageId/substitutes` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/shortages/controllers/order-shortages.controller.ts` |
-| GET | `/api/v1/orders/:orderId/timeline` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
-| POST | `/api/v1/orders/preview` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
 
 ## CUSTOMER
 
@@ -203,12 +197,21 @@
 
 | Method | Route | Quyền kiểm tra | Controller |
 |---|---|---|---|
-| POST | `/api/v1/admin/claims` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/custody-events` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/evidence/uploads` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| GET | `/api/v1/admin/claims/:claimId/handback-session` | store.handover | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/handback-sessions` | store.handover | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/intake` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| GET | `/api/v1/admin/after-sales/rings` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/ring-lookup.controller.ts` |
+| GET | `/api/v1/admin/after-sales/services` | claim.intake | `apps/api-gateway/src/modules/after-sales/services/controllers/manage-services.controller.ts` |
+| GET | `/api/v1/admin/claims` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| GET | `/api/v1/admin/claims/:claimId` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/confirm-plan` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/consent` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/escalate` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/handover` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/intake` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/proposal` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| GET | `/api/v1/admin/claims/:claimId/timeline` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/triage` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/requester-codes` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| GET | `/api/v1/admin/claims/stage-counts` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | GET | `/api/v1/admin/orders` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/events` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
@@ -235,9 +238,10 @@
 
 | Method | Route | Quyền kiểm tra | Controller |
 |---|---|---|---|
-| GET | `/api/v1/admin/after-sales/holidays` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claim-sla.controller.ts` |
-| POST | `/api/v1/admin/after-sales/holidays` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claim-sla.controller.ts` |
-| DELETE | `/api/v1/admin/after-sales/holidays/:holiday` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claim-sla.controller.ts` |
+| GET | `/api/v1/admin/after-sales/rings` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/ring-lookup.controller.ts` |
+| GET | `/api/v1/admin/after-sales/services` | claim.intake | `apps/api-gateway/src/modules/after-sales/services/controllers/manage-services.controller.ts` |
+| POST | `/api/v1/admin/after-sales/services` | claim.manage | `apps/api-gateway/src/modules/after-sales/services/controllers/manage-services.controller.ts` |
+| PATCH | `/api/v1/admin/after-sales/services/:serviceId` | claim.manage | `apps/api-gateway/src/modules/after-sales/services/controllers/manage-services.controller.ts` |
 | GET | `/api/v1/admin/catalog/gemstone-types` | catalog.manage | `apps/api-gateway/src/modules/catalog/materials-admin/controllers/admin-materials.controller.ts` |
 | POST | `/api/v1/admin/catalog/gemstone-types` | catalog.manage | `apps/api-gateway/src/modules/catalog/materials-admin/controllers/admin-materials.controller.ts` |
 | PATCH | `/api/v1/admin/catalog/gemstone-types/:code` | catalog.manage | `apps/api-gateway/src/modules/catalog/materials-admin/controllers/admin-materials.controller.ts` |
@@ -253,23 +257,19 @@
 | PATCH | `/api/v1/admin/catalog/templates/:templateId` | catalog.manage | `apps/api-gateway/src/modules/catalog/rings-admin/controllers/admin-rings.controller.ts` |
 | POST | `/api/v1/admin/catalog/variants` | catalog.manage | `apps/api-gateway/src/modules/catalog/rings-admin/controllers/admin-rings.controller.ts` |
 | PATCH | `/api/v1/admin/catalog/variants/:variantId` | catalog.manage | `apps/api-gateway/src/modules/catalog/rings-admin/controllers/admin-rings.controller.ts` |
-| POST | `/api/v1/admin/claims` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/close` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/custody-events` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/decisions` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| GET | `/api/v1/admin/claims/:claimId/eligibility` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/evidence/uploads` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/intake` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/qc` | production.qc; @Roles(MANAGER) | `apps/api-gateway/src/modules/production/claim-qc/controllers/claim-qc.controller.ts` |
-| GET | `/api/v1/admin/claims/:claimId/quotes` | claim.manage | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/refund-authorization` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/service-quotes` | claim.manage | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/service-quotes/preview` | claim.manage | `apps/api-gateway/src/modules/ordering/claims/controllers/claim-quotes.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/sla/:milestone/pause` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claim-sla.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/sla/:milestone/resume` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claim-sla.controller.ts` |
-| PUT | `/api/v1/admin/claims/:claimId/target-completion` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claim-sla.controller.ts` |
-| GET | `/api/v1/admin/claims/:claimId/work-order-options` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/admin/claims/:claimId/work-orders` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| GET | `/api/v1/admin/claims` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| GET | `/api/v1/admin/claims/:claimId` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/confirm-plan` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/consent` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/escalate` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/handover` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/intake` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/proposal` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| GET | `/api/v1/admin/claims/:claimId/timeline` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/triage` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/requester-codes` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| GET | `/api/v1/admin/claims/stage-counts` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | GET | `/api/v1/admin/fulfillment/deliveries` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/deliveries/controllers/deliveries.controller.ts` |
 | POST | `/api/v1/admin/fulfillment/deliveries/:deliveryId/cancel` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/deliveries/controllers/deliveries.controller.ts` |
 | POST | `/api/v1/admin/fulfillment/deliveries/:deliveryId/new-code` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/deliveries/controllers/deliveries.controller.ts` |
@@ -313,8 +313,6 @@
 | POST | `/api/v1/admin/knowledge/documents/:documentId/deactivate` | knowledge.manage | `apps/api-gateway/src/modules/platform/knowledge-admin/controllers/knowledge-admin.controller.ts` |
 | POST | `/api/v1/admin/knowledge/documents/:documentId/reindex` | knowledge.manage | `apps/api-gateway/src/modules/platform/knowledge-admin/controllers/knowledge-admin.controller.ts` |
 | POST | `/api/v1/admin/knowledge/documents/uploads` | knowledge.manage | `apps/api-gateway/src/modules/platform/knowledge-admin/controllers/knowledge-admin.controller.ts` |
-| GET | `/api/v1/admin/maintenance-plans` | claim.manage; @Roles(MANAGER) | `apps/api-gateway/src/modules/after-sales/maintenance/controllers/maintenance.controller.ts` |
-| POST | `/api/v1/admin/maintenance-plans` | claim.manage; @Roles(MANAGER) | `apps/api-gateway/src/modules/after-sales/maintenance/controllers/maintenance.controller.ts` |
 | GET | `/api/v1/admin/orders` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/cancel` | order.manage | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |

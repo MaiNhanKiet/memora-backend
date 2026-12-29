@@ -66,6 +66,15 @@ service IamService {
   // The address of a guest for the messages about their orders. Not verified; a verified one stays.
   rpc SetGuestEmail (SetGuestEmailRequest) returns (SetGuestEmailResponse);
 
+  // A code to an email address, so a guest can see their claims. The answer never says who has the address.
+  rpc SendGuestEmailCode (SendGuestEmailCodeRequest) returns (EmailCodeChallenge);
+  rpc VerifyGuestEmail (VerifyGuestEmailRequest) returns (VerifyGuestEmailResponse);
+
+  // The same for a person at the counter of the store. Only the staff member who asked can use the code.
+  rpc SendRequesterCode (SendRequesterCodeRequest) returns (EmailCodeChallenge);
+  // Internal, called by Commerce: uses the code and gives the user of the proven address.
+  rpc ConfirmRequester (ConfirmRequesterRequest) returns (ConfirmRequesterResponse);
+
   rpc CreateGuestSession (CreateGuestSessionRequest) returns (CreateGuestSessionResponse);
   rpc ValidateGuestSession (ValidateGuestSessionRequest) returns (ValidateGuestSessionResponse);
   rpc ValidateGuestAccessToken (ValidateGuestAccessTokenRequest) returns (ValidateGuestAccessTokenResponse);
@@ -73,6 +82,9 @@ service IamService {
 
   // Internal: who gets a notice sent to a role. Only ACTIVE users.
   rpc ListActiveUserIdsByRole (ListActiveUserIdsByRoleRequest) returns (ListActiveUserIdsByRoleResponse);
+
+  // Internal: a service that decides by the state of its own data who may do a step.
+  rpc CheckUserPermissions (CheckUserPermissionsRequest) returns (AuthorizationDecisionResponse);
 }
 
 message DeliveryQrOtpRequest {
@@ -313,6 +325,7 @@ message VerifyMyPhoneRequest {
 message GuestDataSummary {
   int32 order_count = 1;
   int32 design_count = 2;
+  int32 claim_count = 3;
 }
 
 message VerifyMyPhoneResponse {
@@ -610,6 +623,49 @@ message SetGuestEmailResponse {
   string email = 1;
 }
 
+message SendGuestEmailCodeRequest {
+  string email = 1;
+}
+
+message EmailCodeChallenge {
+  string challenge_id = 1;
+  int32 expires_in_seconds = 2;
+  int32 retry_after_seconds = 3;
+}
+
+message VerifyGuestEmailRequest {
+  string challenge_id = 1;
+  string code = 2;
+}
+
+message VerifyGuestEmailResponse {
+  // GUEST_VERIFIED, ACCOUNT_EXISTS or NO_CLAIMS.
+  string outcome = 1;
+  // GUEST_VERIFIED only. Opens claims and nothing else.
+  optional string guest_access_token = 2;
+  optional int32 guest_access_expires_in_seconds = 3;
+}
+
+message SendRequesterCodeRequest {
+  string staff_user_id = 1;
+  string email = 2;
+}
+
+message ConfirmRequesterRequest {
+  string staff_user_id = 1;
+  string challenge_id = 2;
+  string code = 3;
+  // Both only for a new guest.
+  string full_name = 4;
+  optional string phone = 5;
+  // Buyer of the ring. A guest whose order has the proven address is the same person.
+  string buyer_user_id = 6;
+}
+
+message ConfirmRequesterResponse {
+  string user_id = 1;
+}
+
 message CreateGuestSessionRequest {
   string client_ip = 1;
 }
@@ -637,6 +693,8 @@ message ValidateGuestAccessTokenResponse {
   string customer_identity_id = 1;
   string expires_at = 2;
   optional string checkout_guest_session_id = 3;
+  // guest-order (proven phone) or guest-claim (proven email, claims only).
+  string scope = 4;
 }
 
 message RevokeGuestSessionRequest {
@@ -653,4 +711,9 @@ message ListActiveUserIdsByRoleRequest {
 
 message ListActiveUserIdsByRoleResponse {
   repeated string user_ids = 1;
+}
+
+message CheckUserPermissionsRequest {
+  string user_id = 1;
+  repeated string permission_codes = 2;
 }

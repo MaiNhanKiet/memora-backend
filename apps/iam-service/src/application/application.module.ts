@@ -21,6 +21,7 @@ import { SecurityAuditService } from './auth/security-audit.service';
 import { RefreshTokenService } from './auth/refresh-token.service';
 import { AuthorizationService } from './authorization/authorization.service';
 import { GuestAccessService } from './users/guest-access.service';
+import { GuestEmailService } from './users/guest-email.service';
 import { GuestIdentityService } from './users/guest-identity.service';
 import { PhoneVerificationService } from './users/phone-verification.service';
 import { UsersService } from './users/users.service';
@@ -35,6 +36,7 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
     UsersService,
     GuestAccessService,
     GuestIdentityService,
+    GuestEmailService,
     PhoneProofService,
     {
       provide: PHONE_PROOF_VERIFIER,
@@ -69,6 +71,7 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
     UsersService,
     GuestAccessService,
     GuestIdentityService,
+    GuestEmailService,
     PhoneVerificationService,
     AuthorizationService,
     AuthenticationService,

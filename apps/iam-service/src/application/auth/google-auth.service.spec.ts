@@ -1,5 +1,11 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
-import { ROLE_ID, USER_ID, accountUser } from '../../../test/user.fixture';
+import {
+  GUEST_ID,
+  ROLE_ID,
+  USER_ID,
+  accountUser,
+  guestUser,
+} from '../../../test/user.fixture';
 import { uniqueViolation } from '../../../test/unique-violation.fixture';
 import type { RedisGoogleLinkIntentStore } from '../../persistence/redis/google-link-intent.store';
 import type { RoleRepository } from '../../repositories/role.repository';
@@ -25,6 +31,7 @@ function setup() {
     findByVerifiedEmail: jest.fn().mockResolvedValue(null),
     hasStaffRole: jest.fn().mockResolvedValue(false),
     createAccount: jest.fn().mockResolvedValue(linked),
+    upgradeGuest: jest.fn().mockResolvedValue(linked),
     updateById: jest.fn().mockResolvedValue(linked),
   };
   const service = new GoogleAuthService(
@@ -73,6 +80,24 @@ describe('GoogleAuthService', () => {
     );
     expect(t.users.updateById).not.toHaveBeenCalled();
     expect(t.users.createAccount).not.toHaveBeenCalled();
+  });
+
+  it('upgrades the guest who proved the same address, and refuses a locked one', async () => {
+    const t = setup();
+    t.users.findByVerifiedEmail.mockResolvedValue(guestUser());
+
+    await expect(t.service.resolveGoogleUser('token')).resolves.toBe(linked);
+    expect(t.users.createAccount).not.toHaveBeenCalled();
+    expect(t.users.upgradeGuest).toHaveBeenCalledWith(
+      GUEST_ID,
+      expect.objectContaining({ googleSub: IDENTITY.googleSub }),
+      ROLE_ID,
+    );
+
+    t.users.upgradeGuest.mockResolvedValue(null);
+    await expect(t.service.resolveGoogleUser('token')).rejects.toThrow(
+      'Unable to sign in',
+    );
   });
 
   it('creates a CUSTOMER account without a password for a new person', async () => {

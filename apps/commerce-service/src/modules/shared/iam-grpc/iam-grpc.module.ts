@@ -2,7 +2,9 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OutboundGrpcConnection, readOutboundGrpcTarget } from '@app/common';
 import { IAM_GRPC } from './iam-grpc.token';
+import { CounterPeople } from './counter-people';
 import { StaffDirectory } from './staff-directory';
+import { StaffPermissions } from './staff-permissions';
 
 @Module({
   providers: [
@@ -21,7 +23,9 @@ import { StaffDirectory } from './staff-directory';
         }),
     },
     StaffDirectory,
+    StaffPermissions,
+    CounterPeople,
   ],
-  exports: [StaffDirectory],
+  exports: [StaffDirectory, StaffPermissions, CounterPeople],
 })
 export class IamGrpcModule {}

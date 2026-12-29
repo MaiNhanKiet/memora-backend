@@ -8,6 +8,8 @@ export interface AuditEntry {
   entityId?: string;
   /** `{ field: [before, after] }`, never a secret or a full record. */
   changes?: Prisma.InputJsonObject;
+  /** For entries whose order matters, also inside one transaction. Absent: when the transaction began. */
+  at?: Date;
 }
 
 /**
@@ -25,6 +27,7 @@ export async function recordAudit(
       entity_type: entry.entityType,
       entity_id: entry.entityId,
       changes: entry.changes,
+      created_at: entry.at,
     },
   });
 }

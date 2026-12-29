@@ -186,6 +186,26 @@ export const GUEST_VERIFICATION_OUTCOME = {
   ACCOUNT_EXISTS: 'ACCOUNT_EXISTS',
 } as const;
 
+export const GUEST_EMAIL_OUTCOME = {
+  ...GUEST_VERIFICATION_OUTCOME,
+  /** Nobody has this address as a verified one, so there is nothing to show. */
+  NO_CLAIMS: 'NO_CLAIMS',
+} as const;
+
+export type GuestEmailOutcome =
+  (typeof GUEST_EMAIL_OUTCOME)[keyof typeof GUEST_EMAIL_OUTCOME];
+
+/** What a guest access opens. */
+export const GUEST_ACCESS_SCOPE = {
+  /** A proven phone: orders and claims. */
+  ORDERS: 'guest-order',
+  /** A proven email: claims only (AFT-16). */
+  CLAIMS: 'guest-claim',
+} as const;
+
+export type GuestAccessScope =
+  (typeof GUEST_ACCESS_SCOPE)[keyof typeof GUEST_ACCESS_SCOPE];
+
 export type GuestVerificationOutcome =
   (typeof GUEST_VERIFICATION_OUTCOME)[keyof typeof GUEST_VERIFICATION_OUTCOME];
 
@@ -227,6 +247,7 @@ export interface VerifyMyPhoneRequest {
 export interface GuestDataSummaryMessage {
   orderCount: number;
   designCount: number;
+  claimCount: number;
 }
 
 export interface VerifyMyPhoneResponse {
@@ -246,6 +267,8 @@ export const IAM_ERROR = {
   GUEST_ACCESS_INVALID: 'GUEST_ACCESS_INVALID',
   GUEST_PROFILE_CHANGED: 'GUEST_PROFILE_CHANGED',
   GUEST_PROFILE_LOCKED: 'GUEST_PROFILE_LOCKED',
+  /** 400: wrong, used, too old, or made for something else. */
+  EMAIL_CODE_INVALID: 'EMAIL_CODE_INVALID',
   PHONE_PROOF_INVALID: 'PHONE_PROOF_INVALID',
   PHONE_VERIFICATION_UNAVAILABLE: 'PHONE_VERIFICATION_UNAVAILABLE',
   PHONE_IN_USE: 'PHONE_IN_USE',
@@ -269,6 +292,48 @@ export interface SetGuestEmailRequest {
 export interface SetGuestEmailResponse {
   /** The one that is used: a verified address is never replaced. */
   email: string;
+}
+
+export interface SendGuestEmailCodeRequest {
+  email: string;
+}
+
+export interface EmailCodeChallenge {
+  challengeId: string;
+  expiresInSeconds: number;
+  retryAfterSeconds: number;
+}
+
+export interface VerifyGuestEmailRequest {
+  challengeId: string;
+  code: string;
+}
+
+export interface VerifyGuestEmailResponse {
+  outcome: GuestEmailOutcome;
+  /** GUEST_VERIFIED only. Opens claims and nothing else. */
+  guestAccessToken?: string;
+  guestAccessExpiresInSeconds?: number;
+}
+
+export interface SendRequesterCodeRequest {
+  staffUserId: string;
+  email: string;
+}
+
+export interface ConfirmRequesterRequest {
+  staffUserId: string;
+  challengeId: string;
+  code: string;
+  /** Used only when the guest is created, as `phone`. */
+  fullName: string;
+  phone?: string;
+  /** Buyer of the ring. A guest whose order has the proven address is the same person. */
+  buyerUserId: string;
+}
+
+export interface ConfirmRequesterResponse {
+  userId: string;
 }
 
 export interface CreateGuestSessionRequest {
@@ -298,6 +363,7 @@ export interface ValidateGuestAccessTokenResponse {
   customerIdentityId: string;
   expiresAt: string;
   checkoutGuestSessionId?: string;
+  scope: GuestAccessScope;
 }
 
 export interface RevokeGuestSessionRequest {
@@ -316,6 +382,12 @@ export interface ListActiveUserIdsByRoleRequest {
 export interface ListActiveUserIdsByRoleResponse {
   /** Empty when nobody active has the role. */
   userIds: string[];
+}
+
+/** Internal: a service that decides by the state of its own data who may do a step. */
+export interface CheckUserPermissionsRequest {
+  userId: string;
+  permissionCodes: string[];
 }
 
 export interface GetUserByIdRequest {
@@ -647,6 +719,18 @@ export interface IamServiceHandler {
     request: ConfirmGuestIdentityVerificationRequest,
   ): Promise<ConfirmGuestIdentityVerificationResponse>;
   setGuestEmail(request: SetGuestEmailRequest): Promise<SetGuestEmailResponse>;
+  sendGuestEmailCode(
+    request: SendGuestEmailCodeRequest,
+  ): Promise<EmailCodeChallenge>;
+  verifyGuestEmail(
+    request: VerifyGuestEmailRequest,
+  ): Promise<VerifyGuestEmailResponse>;
+  sendRequesterCode(
+    request: SendRequesterCodeRequest,
+  ): Promise<EmailCodeChallenge>;
+  confirmRequester(
+    request: ConfirmRequesterRequest,
+  ): Promise<ConfirmRequesterResponse>;
   createGuestSession(
     request: CreateGuestSessionRequest,
   ): Promise<CreateGuestSessionResponse>;
@@ -662,6 +746,9 @@ export interface IamServiceHandler {
   listActiveUserIdsByRole(
     request: ListActiveUserIdsByRoleRequest,
   ): Promise<ListActiveUserIdsByRoleResponse>;
+  checkUserPermissions(
+    request: CheckUserPermissionsRequest,
+  ): Promise<AuthorizationDecisionResponse>;
 }
 import type { VerifiedActor } from '../common/actor';
 

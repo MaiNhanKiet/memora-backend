@@ -62,9 +62,9 @@ function accessOf(handler: object): string {
   return all?.join(' AND ') ?? any?.join(' OR ') ?? 'user';
 }
 
-// docs/plans/active/iam-v3-auth.md section 2.
+// docs/plans/active/iam-v3-auth.md section 2, and E1 and E2 of docs/plans/active/after-sales-v3.md.
 describe('IAM routes', () => {
-  it('are exactly the 37 approved APIs with their access rule', () => {
+  it('are exactly the 39 approved APIs with their access rule', () => {
     expect(Object.fromEntries(CONTROLLERS.flatMap(routesOf))).toEqual({
       'POST /auth/register': 'public',
       'POST /auth/register/confirm': 'public',
@@ -85,6 +85,8 @@ describe('IAM routes', () => {
       'DELETE /auth/google/link': 'user',
       'POST /guest/sessions': 'public',
       'POST /guest/phone/verify': 'public',
+      'POST /guest/email/code': 'public',
+      'POST /guest/email/verify': 'public',
       'GET /me': 'user',
       'PATCH /me': 'user',
       'GET /me/permissions': 'user',

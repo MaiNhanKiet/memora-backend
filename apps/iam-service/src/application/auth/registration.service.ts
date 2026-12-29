@@ -1,8 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
-  HttpException,
-  HttpStatus,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -21,14 +20,17 @@ import {
   RedisPendingRegistrationStore,
   type PendingRegistration,
 } from '../../persistence/redis/pending-registration.store';
-import {
-  PURPOSE_EMAIL_VERIFICATION,
-  RedisPurposeTokenStore,
-} from '../../persistence/redis/purpose-token.store';
+import { RedisPurposeTokenStore } from '../../persistence/redis/purpose-token.store';
 import { RoleRepository } from '../../repositories/role.repository';
 import { UserRepository } from '../../repositories/user.repository';
 import { ROLE_CODE } from '../constants/iam-auth';
+import { ACCOUNT_TYPE, isActiveUserStatus } from '../constants/iam-status';
 import { GuestAccessService } from '../users/guest-access.service';
+import {
+  enforceEmailCodeLimits,
+  readEmailCodeLimits,
+  type EmailCodeLimits,
+} from './email-code-limits';
 import { EMAIL_SENDER, type EmailSender } from './email-sender';
 import {
   assertValidPassword,
@@ -40,6 +42,8 @@ import { PasswordHasher } from './password-hasher';
 import { SECURITY_AUDIT_ACTION } from './security-audit';
 import { SecurityAuditService } from './security-audit.service';
 
+/** The owner of an address can change between the read and the write; read it again this often. */
+const MAX_ATTEMPTS = 3;
 const REGISTRATION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 export type RegisterCustomerInput = {
@@ -65,9 +69,7 @@ export class RegistrationService {
   private readonly logger = new Logger(RegistrationService.name);
   private readonly pepper: string;
   private readonly ttlSeconds: number;
-  private readonly cooldownSeconds: number;
-  private readonly rateMax: number;
-  private readonly rateWindowSeconds: number;
+  private readonly sendLimits: EmailCodeLimits;
 
   constructor(
     private readonly users: UserRepository,
@@ -84,13 +86,7 @@ export class RegistrationService {
     this.ttlSeconds = configService.getOrThrow<number>(
       'iam.emailVerificationTtlSeconds',
     );
-    this.cooldownSeconds = configService.getOrThrow<number>(
-      'iam.emailVerificationCooldownSeconds',
-    );
-    this.rateMax = configService.getOrThrow<number>('iam.emailRateLimitMax');
-    this.rateWindowSeconds = configService.getOrThrow<number>(
-      'iam.emailRateLimitWindowSeconds',
-    );
+    this.sendLimits = readEmailCodeLimits(configService);
   }
 
   async register(input: RegisterCustomerInput): Promise<RegistrationChallenge> {
@@ -103,11 +99,12 @@ export class RegistrationService {
         ? toUnverifiedPhone(input.phone)
         : { guestUserId: await this.requireGuest(input.guestAccessToken) };
 
-    if ((await this.users.findByVerifiedEmail(email)) !== null) {
-      throw new ConflictException(IAM_ERROR.EMAIL_ALREADY_REGISTERED);
+    const guest = await this.findGuestByEmail(email);
+    if (guest !== null && !isActiveUserStatus(guest.status)) {
+      throw new ForbiddenException(IAM_ERROR.GUEST_PROFILE_LOCKED);
     }
     await this.customerRoleId();
-    await this.enforceSendLimits(email);
+    await enforceEmailCodeLimits(this.limits, this.sendLimits, email);
 
     const registrationId = randomBytes(32).toString('base64url');
     const idHash = hashRegistrationId(registrationId);
@@ -140,7 +137,7 @@ export class RegistrationService {
     if (email === null) {
       throw codeInvalid();
     }
-    await this.enforceSendLimits(email);
+    await enforceEmailCodeLimits(this.limits, this.sendLimits, email);
     const code = newCode();
     const replaced = await this.pending.replaceCode(
       idHash,
@@ -167,7 +164,7 @@ export class RegistrationService {
       throw codeInvalid();
     }
 
-    const user = await this.persist(registration, roleId);
+    const { user, guestIds } = await this.persist(registration, roleId);
     this.securityAudit.record({
       userId: user.id,
       action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,
@@ -178,50 +175,70 @@ export class RegistrationService {
       action: SECURITY_AUDIT_ACTION.REGISTER,
       changes: {
         method: 'local',
-        guestUpgraded: registration.guestUserId !== undefined,
+        guestUpgraded: guestIds.length > 0,
       },
     });
-    if (registration.guestUserId !== undefined) {
-      await this.guestAccess.revokeAccessForGuest(registration.guestUserId);
+    if (guestIds.length > 1) {
+      this.securityAudit.record({
+        userId: user.id,
+        action: SECURITY_AUDIT_ACTION.GUEST_PROFILE_MERGED,
+        changes: { method: 'registration' },
+      });
+    }
+    for (const guestId of guestIds) {
+      await this.guestAccess.revokeAccessForGuest(guestId);
     }
     return user;
   }
 
+  /**
+   * Creates the account, or upgrades a guest who proved something: the one of the guest access, the one
+   * who has the address as a verified one, or both as one row.
+   */
   private async persist(
     registration: PendingRegistration,
     roleId: string,
-  ): Promise<User> {
-    const { email, fullName, passwordHash, phone, guestUserId } = registration;
+  ): Promise<{ user: User; guestIds: string[] }> {
+    const { guestUserId, ...account } = registration;
     // The confirmation also signs the person in.
-    const lastLoginAt = new Date();
-    try {
-      if (guestUserId === undefined) {
-        return await this.users.createAccount(
-          {
-            email,
-            fullName,
-            passwordHash,
-            lastLoginAt,
-            ...(phone === undefined ? {} : { phone }),
-          },
-          roleId,
-        );
+    const newAccount = { ...account, lastLoginAt: new Date() };
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+      const emailGuest = await this.findGuestByEmail(account.email);
+      const guestIds = [
+        ...new Set([guestUserId, emailGuest?.id].filter((id) => id != null)),
+      ];
+      try {
+        const [upgradedId, absorbedId] = guestIds;
+        const user =
+          upgradedId === undefined
+            ? await this.users.createAccount(newAccount, roleId)
+            : await this.users.upgradeGuest(
+                upgradedId,
+                newAccount,
+                roleId,
+                absorbedId,
+              );
+        if (user === null) {
+          throw new ConflictException(IAM_ERROR.GUEST_PROFILE_CHANGED);
+        }
+        return { user, guestIds };
+      } catch (error) {
+        // Somebody proved the address just now: a guest at the counter, or another registration.
+        if (violatedUniqueConstraint(error) !== IAM_UNIQUE.VERIFIED_EMAIL) {
+          throw error;
+        }
       }
-      const upgraded = await this.users.upgradeGuest(
-        guestUserId,
-        { email, fullName, passwordHash, lastLoginAt },
-        roleId,
-      );
-      if (upgraded === null) {
-        throw new ConflictException(IAM_ERROR.GUEST_PROFILE_CHANGED);
-      }
-      return upgraded;
-    } catch (error) {
-      if (violatedUniqueConstraint(error) === IAM_UNIQUE.VERIFIED_EMAIL) {
-        throw new ConflictException(IAM_ERROR.EMAIL_ALREADY_REGISTERED);
-      }
-      throw error;
     }
+    throw new ConflictException(IAM_ERROR.EMAIL_ALREADY_REGISTERED);
+  }
+
+  /** Null when nobody has the address. An account has it: 409. */
+  private async findGuestByEmail(email: string): Promise<User | null> {
+    const owner = await this.users.findByVerifiedEmail(email);
+    if (owner !== null && owner.accountType !== ACCOUNT_TYPE.GUEST) {
+      throw new ConflictException(IAM_ERROR.EMAIL_ALREADY_REGISTERED);
+    }
+    return owner;
   }
 
   private async requireGuest(guestAccessToken: string): Promise<string> {
@@ -248,29 +265,6 @@ export class RegistrationService {
       );
     }
     return role.id;
-  }
-
-  /** Per email, shared by register and resend, so neither can flood an inbox. */
-  private async enforceSendLimits(email: string): Promise<void> {
-    const subject = createHash('sha256').update(email).digest('hex');
-    const count = await this.limits.incrementRate(
-      PURPOSE_EMAIL_VERIFICATION,
-      subject,
-      this.rateWindowSeconds,
-    );
-    if (
-      count > this.rateMax ||
-      !(await this.limits.acquireCooldown(
-        PURPOSE_EMAIL_VERIFICATION,
-        subject,
-        this.cooldownSeconds,
-      ))
-    ) {
-      throw new HttpException(
-        'Please try again later',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
   }
 
   private async sendCode(email: string, code: string): Promise<void> {
