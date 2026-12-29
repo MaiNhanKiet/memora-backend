@@ -38,7 +38,7 @@ export function tripsOf(
 
 /** A booking that takes either half is in both of them. */
 export function unassignedOf(
-  { waiting, leftOut }: StoredDay,
+  { waiting, leftOut, hadTrip }: StoredDay,
   date: string,
   shift: TripShift | undefined,
   now: Date,
@@ -47,7 +47,8 @@ export function unassignedOf(
   const causeOf = (booking: WaitingBooking) =>
     isTooLate(booking.shift, toCome)
       ? 'TOO_LATE'
-      : (leftOut.get(booking.deliveryId) ?? 'NEW');
+      : (leftOut?.get(booking.deliveryId) ??
+        (hadTrip.has(booking.deliveryId) ? 'TAKEN_OFF' : 'NEW'));
   return waiting
     .filter((booking) => !shift || takesShift(booking.shift, shift))
     .map((booking) => ({ ...booking, cause: causeOf(booking) }));
@@ -72,16 +73,25 @@ export function toDeliveryTrip(
   };
 }
 
-export function toTripStop({
-  point,
-  arrivesAt,
-  ...stop
-}: StoredStop): TripStop {
+export function toTripStop(
+  {
+    point,
+    arrivesAt,
+    deliveredAt,
+    returnedAt,
+    evidence: _evidence,
+    ...stop
+  }: StoredStop,
+  evidenceUrl: string | undefined,
+): TripStop {
   const arrival = arrivesAt && arrivalWindow(arrivesAt);
   return {
     ...stop,
     ...point,
     estimatedFrom: arrival?.from.toISOString(),
     estimatedTo: arrival?.to.toISOString(),
+    deliveredAt: deliveredAt?.toISOString(),
+    returnedAt: returnedAt?.toISOString(),
+    evidenceUrl,
   };
 }

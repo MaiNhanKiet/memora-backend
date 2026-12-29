@@ -11,6 +11,7 @@ import type {
   DeliveryTripDetailDto,
   DeliveryTripDto,
   DeliveryTripStopDto,
+  ListedDeliveryDayDto,
   PlannedDeliveryDayDto,
   UnassignedDeliveryDto,
 } from '../dto/delivery-trips.response.dto';
@@ -39,6 +40,7 @@ function toUnassignedDeliveryDto(
     orderId: booking.orderId,
     orderCode: booking.orderCode,
     recipientName: booking.recipientName,
+    recipientPhone: booking.recipientPhone,
     address: booking.address,
     shift: booking.shift,
     cause: booking.cause,
@@ -62,13 +64,32 @@ function toStopDto(stop: TripStop): DeliveryTripStopDto {
     ringCount: stop.ringCount,
     status: stop.status,
     isPaid: stop.isPaid ?? false,
+    deliveredAt: stop.deliveredAt ?? null,
+    failureReason: stop.failureReason ?? null,
+    faultParty: stop.faultParty ?? null,
+    failureNote: stop.failureNote ?? null,
+    evidenceUrl: stop.evidenceUrl ?? null,
+    returnedAt: stop.returnedAt ?? null,
+    parcelIssue: stop.parcelIssue ?? null,
   };
 }
 
-export function toDeliveryTripDayDto({
+export function toListedDeliveryDayDto({
+  isPlanned = false,
+  plannedFrom,
+  ...day
+}: TripListResponse): ListedDeliveryDayDto {
+  return {
+    ...toDeliveryTripDayDto(day),
+    isPlanned,
+    plannedFrom: plannedFrom ?? null,
+  };
+}
+
+function toDeliveryTripDayDto({
   items = [],
   unassigned = [],
-}: TripListResponse): DeliveryTripDayDto {
+}: Pick<TripListResponse, 'items' | 'unassigned'>): DeliveryTripDayDto {
   return {
     trips: items.map(toDeliveryTripDto),
     unassigned: unassigned.map(toUnassignedDeliveryDto),

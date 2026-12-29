@@ -1,14 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { windowText } from '../../../shared/deliveries/arrival-window';
 import {
   SESSIONS,
   SHIPPER_TRIPS_PATH,
 } from '../../../shared/deliveries/delivery-notices';
 import { dayMonthYear } from '../../../shared/experience-grpc/notice-text';
 import { Notices } from '../../../shared/experience-grpc/notices';
-import { vietnamDate } from '../../../shared/vietnam-day';
 import type { UntoldBookings } from './day-plan.repository';
-import type { ToldTime, TripDuty } from './trip.repository';
+import type { LateTrip } from './late-trips.port';
+import type { TripDuty } from './trip.repository';
 
 /** A variable of a notice has at most 500 characters. */
 const CODES_SHOWN = 20;
@@ -27,26 +26,6 @@ export class TripNotices {
     this.tellShipper('DELIVERY_TRIP_CHANGED', duty);
   }
 
-  times(tripId: string, told: readonly ToldTime[]): void {
-    for (const time of told) {
-      const window = windowText(time.arrivesAt);
-      void this.notices.send({
-        eventKey: `delivery:${time.deliveryId}:time:${tripId}`,
-        notificationType:
-          time.kind === 'FIRST'
-            ? 'DELIVERY_ETA_ANNOUNCED'
-            : 'DELIVERY_ETA_CHANGED',
-        userId: time.customerId,
-        variables: {
-          orderCode: time.orderCode,
-          deliveryDate: dayMonthYear(vietnamDate(time.arrivesAt)),
-          [time.kind === 'FIRST' ? 'timeWindow' : 'estimatedArrival']: window,
-          actionPath: `/orders/${time.orderId}`,
-        },
-      });
-    }
-  }
-
   withoutTrip({ date, deliveryIds, orderCodes }: UntoldBookings): void {
     if (!deliveryIds.length) return;
     const more = orderCodes.length - CODES_SHOWN;
@@ -60,6 +39,19 @@ export class TripNotices {
         orderCode: more > 0 ? `${codes} và ${more} đơn khác` : codes,
         cause: 'NO_TRIP',
         deliveryDate: dayMonthYear(date),
+        actionPath: `/admin/fulfillment/delivery-trips?date=${date}`,
+      },
+    });
+  }
+
+  late({ tripId, date, cause }: LateTrip): void {
+    void this.notices.send({
+      eventKey: `delivery-trip:${tripId}:late:${cause}`,
+      notificationType: 'DELIVERY_TRIP_LATE',
+      roleCode: 'MANAGER',
+      variables: {
+        tripDate: dayMonthYear(date),
+        ...(cause === 'NOT_PUBLISHED' && { cause }),
         actionPath: `/admin/fulfillment/delivery-trips?date=${date}`,
       },
     });

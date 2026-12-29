@@ -4,13 +4,14 @@ import type {
   OrderActionCounts,
   OrderStageCounts,
   OrderStatus,
+  OrderTimelineCode,
 } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { RING_IS_READY } from '../../../shared/ring-readiness/ring-readiness';
 import { MISSING_STOCK } from '../../../shared/stock-levels/hold-stock';
 import { deliveryProgress } from '../../shared/domain/delivery-progress';
-import { paidOf } from '../../shared/domain/stored-order';
+import { paidOf, type StoredDelivery } from '../../shared/domain/stored-order';
 import { toStored } from '../../shared/infrastructure/open-refund';
 import { storedDeliveries } from '../../shared/infrastructure/stored-deliveries';
 import {
@@ -24,6 +25,7 @@ import type {
   RecordedEvent,
   WaitFilter,
 } from '../application/order-queries.port';
+import type { TimelineStep } from '../domain/order-timeline';
 
 /** Conditions on an order `o`. The numbers of the staff and their lists use the same ones. */
 const WAITS_FOR_STOCK = Prisma.sql`(
@@ -131,6 +133,7 @@ export class PrismaOrderQueries implements OrderQueries {
         ),
       }),
       delivery: deliveryProgress(deliveries.get(row.id) ?? []),
+      booked: bookedOf(deliveries.get(row.id) ?? []),
     }));
     return { items, total };
   }
@@ -181,6 +184,53 @@ export class PrismaOrderQueries implements OrderQueries {
       changes: changes ?? undefined,
     }));
   }
+
+  async deliverySteps(orderId: string): Promise<TimelineStep[]> {
+    const rows = await this.prisma.deliveries.findMany({
+      where: { order_id: orderId },
+      select: {
+        id: true,
+        delivered_at: true,
+        returned_at: true,
+        delivery_trips: { select: { started_at: true } },
+      },
+    });
+    const written = await this.prisma.audit_events.findMany({
+      where: {
+        entity_type: 'deliveries',
+        entity_id: { in: rows.map(({ id }) => id) },
+        action: { in: [...WRITTEN_STEPS.keys()] },
+      },
+      select: { action: true, created_at: true },
+    });
+    const step = (code?: OrderTimelineCode, at?: Date | null) =>
+      code && at ? [{ code, at }] : [];
+    return [
+      ...written.flatMap((row) =>
+        step(WRITTEN_STEPS.get(row.action), row.created_at),
+      ),
+      ...rows.flatMap((row) => [
+        ...step('OUT_FOR_DELIVERY', row.delivery_trips?.started_at),
+        ...step('DELIVERED', row.delivered_at),
+        ...step('BACK_AT_STORE', row.returned_at),
+      ]),
+    ];
+  }
+}
+
+/** Steps of a delivery that only the audit log has a time of. */
+const WRITTEN_STEPS: ReadonlyMap<string, OrderTimelineCode> = new Map([
+  ['DELIVERY_BOOKED', 'DELIVERY_BOOKED'],
+  ['DELIVERY_NOT_DELIVERED', 'DELIVERY_FAILED'],
+]);
+
+function bookedOf(
+  deliveries: readonly StoredDelivery[],
+): ListedOrder['booked'] {
+  const booked = deliveries.find(
+    ({ status }) => status === 'BOOKED' || status === 'OUT_FOR_DELIVERY',
+  );
+  return booked && { date: booked.deliveryDate, shift: booked.shift };
 }
 
 function toWhere({

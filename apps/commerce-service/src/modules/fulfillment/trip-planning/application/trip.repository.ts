@@ -1,6 +1,7 @@
 import type { TripShift } from '@app/contracts';
 import type { KnownRoads } from '../../../shared/roads/driving-times';
 import type { RoadPoint } from '../../../shared/roads/road-point';
+import type { ToldTime } from '../../shared/domain/told-times';
 
 export const TRIP_REPOSITORY = Symbol('TRIP_REPOSITORY');
 
@@ -11,15 +12,6 @@ export interface TripDuty {
   readonly date: string;
   readonly shift: TripShift;
   readonly shipperUserId: string;
-}
-
-export interface ToldTime {
-  readonly deliveryId: string;
-  readonly orderId: string;
-  readonly orderCode: string;
-  readonly customerId: string;
-  readonly arrivesAt: Date;
-  readonly kind: 'FIRST' | 'MOVED';
 }
 
 interface TripChange {
@@ -66,4 +58,6 @@ export interface TripRepository {
   cancel(
     input: TripChange & { readonly reason: string },
   ): Promise<TripDuty | undefined>;
+  /** Every parcel is delivered or back in the store (FUL-11). It can be closed before. */
+  close(input: TripChange): Promise<void>;
 }

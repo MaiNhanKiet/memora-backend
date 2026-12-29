@@ -4,7 +4,7 @@ import {
   type StoredOrder,
 } from '../../shared/domain/stored-order';
 
-interface Entry {
+export interface TimelineStep {
   readonly code: OrderTimelineCode;
   readonly at: Date;
 }
@@ -20,10 +20,19 @@ const SHOWN: ReadonlyMap<string, OrderTimelineCode> = new Map([
 export function orderTimeline(
   order: Pick<StoredOrder, 'createdAt' | 'completedAt' | 'payments'>,
   events: readonly { readonly action: string; readonly at: Date }[],
-): Entry[] {
-  const entries: Entry[] = [{ code: 'ORDER_PLACED', at: order.createdAt }];
+  deliverySteps: readonly TimelineStep[],
+): TimelineStep[] {
+  const entries: TimelineStep[] = [
+    { code: 'ORDER_PLACED', at: order.createdAt },
+  ];
   const { paidAt } = depositOfOrder(order) ?? {};
   if (paidAt) entries.push({ code: 'DEPOSIT_PAID', at: paidAt });
+  for (const { type, status, paidAt: at } of order.payments) {
+    if (type === 'BALANCE' && status === 'SUCCEEDED' && at) {
+      entries.push({ code: 'BALANCE_PAID', at });
+    }
+  }
+  entries.push(...deliverySteps);
   for (const { action, at } of events) {
     const code = SHOWN.get(action);
     if (code) entries.push({ code, at });

@@ -73,6 +73,9 @@ export class UnassignedDeliveryDto {
   @ApiProperty()
   recipientName!: string;
 
+  @ApiProperty({ example: '0901234567' })
+  recipientPhone!: string;
+
   @ApiProperty()
   address!: string;
 
@@ -82,7 +85,7 @@ export class UnassignedDeliveryDto {
   @ApiProperty({
     enum: NO_TRIP_CAUSES,
     description:
-      'NEW: no plan has looked at it yet, or it was taken off its trip. NO_SHIPPER, NO_ROOM: the last plan found nobody free in its shift, or no room in a trip. TOO_LATE: its shift has left.',
+      'NEW: no plan has looked at it yet. TAKEN_OFF: its trip was cancelled, or its stop was left out. NO_SHIPPER, NO_ROOM: the last plan found nobody free in its shift, or no room in a trip. TOO_LATE: its shift has left.',
   })
   cause!: NoTripCause;
 }
@@ -101,6 +104,20 @@ export class DeliveryTripDayDto {
     description: 'Bookings without a trip, whatever `status` was asked',
   })
   unassigned!: UnassignedDeliveryDto[];
+}
+
+export class ListedDeliveryDayDto extends DeliveryTripDayDto {
+  @ApiProperty({ description: 'A plan was made for this day' })
+  isPlanned!: boolean;
+
+  @ApiProperty({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description:
+      'From then on no customer books the day, so it can be planned. `null` while the settings cannot be asked.',
+  })
+  plannedFrom!: string | null;
 }
 
 export class PlannedDeliveryDayDto extends DeliveryTripDayDto {
@@ -162,6 +179,49 @@ export class DeliveryTripStopDto {
 
   @ApiProperty({ description: 'The order is paid in full' })
   isPaid!: boolean;
+
+  @ApiProperty({ format: 'date-time', nullable: true, type: String })
+  deliveredAt!: string | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  failureReason!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'CUSTOMER or MEMORA; `null` while nobody has said it',
+  })
+  faultParty!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'What the shipper wrote about a delivery that failed',
+  })
+  failureNote!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description:
+      'The photo of the shipper. The link ends after ten minutes; `null` also while it cannot be made.',
+  })
+  evidenceUrl!: string | null;
+
+  @ApiProperty({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description: 'The rings are back in the store',
+  })
+  returnedAt!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'What the shipper last said about the parcel before the start',
+  })
+  parcelIssue!: string | null;
 }
 
 export class TripCandidateDto {

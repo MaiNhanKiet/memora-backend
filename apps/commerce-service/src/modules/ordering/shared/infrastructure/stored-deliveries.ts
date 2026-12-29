@@ -17,7 +17,9 @@ export async function storedDeliveries(
 ): Promise<ReadonlyMap<string, StoredDelivery[]>> {
   const rows = await client.deliveries.findMany({
     where: { order_id: { in: [...orderIds] }, status: { not: 'CANCELLED' } },
-    include: { delivery_trips: { select: { status: true } } },
+    include: {
+      delivery_trips: { select: { id: true, trip_code: true, status: true } },
+    },
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
   });
   const deliveries = new Map<string, StoredDelivery[]>(
@@ -31,6 +33,9 @@ export async function storedDeliveries(
       status: row.status as DeliveryState,
       holdExpiresAt:
         row.status === 'HOLD' ? (row.hold_expires_at ?? undefined) : undefined,
+      trip: row.delivery_trips
+        ? { id: row.delivery_trips.id, code: row.delivery_trips.trip_code }
+        : undefined,
       announcedAt: ANNOUNCED.has(row.delivery_trips?.status)
         ? (row.estimated_arrival_at ?? undefined)
         : undefined,

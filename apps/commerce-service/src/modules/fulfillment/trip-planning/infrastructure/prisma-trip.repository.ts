@@ -1,6 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
 import { Injectable } from '@nestjs/common';
-import type { ErrorReason } from '@app/common';
 import { TRIP_REASONS, type TripShift } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
@@ -18,6 +17,7 @@ import {
   type Driving,
   type TimedRoute,
 } from '../../shared/domain/plan-day';
+import type { Arrival, ToldTime } from '../../shared/domain/told-times';
 import {
   leavesAt,
   minutesLater,
@@ -25,15 +25,12 @@ import {
 } from '../../shared/domain/trip-times';
 import { worksIn } from '../../shared/domain/work-schedule';
 import { readPoint } from '../../shared/infrastructure/delivery-stops';
+import { requireReady } from '../../shared/infrastructure/ready-orders';
+import { takeTimesToTell } from '../../shared/infrastructure/told-times';
 import { readSchedules } from '../../shared/infrastructure/work-schedules';
-import type {
-  ToldTime,
-  TripDuty,
-  TripRepository,
-} from '../application/trip.repository';
+import type { TripDuty, TripRepository } from '../application/trip.repository';
 import { readFreeShippers } from './free-shippers';
 import { requireStops } from './require-stops';
-import { takeTimesToTell } from './told-times';
 import {
   cancelTrip,
   idsOf,
@@ -44,7 +41,6 @@ import {
   type StopRow,
   type TripRow,
 } from './trip-rows';
-import { readUnpaid } from './unpaid-orders';
 
 type Input<K extends keyof TripRepository> = Parameters<TripRepository[K]>[0];
 
@@ -146,12 +142,9 @@ export class PrismaTripRepository implements TripRepository {
         now < momentOn(trip.date, sameDayCutoffTime);
       if (isEarly) throw new Refusal(TRIP_REASONS.TOO_EARLY);
       await requireShipper(tx, trip, shipperUserIds);
-      const arrivals = await requireReady(tx, trip);
+      const arrivals = await readyArrivals(tx, trip);
       await setStatus(tx, trip, 'PUBLISHED', { now, actorUserId });
-      const told = await takeTimesToTell(
-        tx,
-        arrivals.map((arrival) => ({ ...arrival, actorUserId })),
-      );
+      const told = await takeTimesToTell(tx, arrivals, actorUserId);
       return { duty: dutyOf(trip), told };
     });
   }
@@ -202,6 +195,33 @@ export class PrismaTripRepository implements TripRepository {
     });
   }
 
+  close({ tripId, actorUserId, clock }: Input<'close'>): Promise<void> {
+    return this.change(tripId, async (tx, trip) => {
+      if (trip.status === 'CLOSED') return;
+      if (trip.status !== 'IN_PROGRESS') {
+        throw new Refusal(TRIP_REASONS.NOT_STARTED);
+      }
+      await requireParcelsHome(tx, tripId);
+      const now = clock();
+      await tx.delivery_trips.update({
+        where: { id: tripId },
+        data: {
+          status: 'CLOSED',
+          closed_at: now,
+          closed_by_user_id: actorUserId,
+          updated_at: now,
+        },
+      });
+      await recordAudit(tx, {
+        actorUserId,
+        action: 'DELIVERY_TRIP_CLOSED',
+        entityType: 'delivery_trips',
+        entityId: tripId,
+        changes: { status: [trip.status, 'CLOSED'] },
+      });
+    });
+  }
+
   /** With the plan locked, so the trip is as it was read until the end. */
   private change<T>(
     tripId: string,
@@ -226,6 +246,31 @@ function requireOpen({ status }: TripRow): void {
   if (status !== 'DRAFT' && status !== 'PUBLISHED') {
     throw new Refusal(TRIP_REASONS.NOT_CHANGEABLE);
   }
+}
+
+/** Each one is with its customer or back in the store. */
+async function requireParcelsHome(
+  tx: Prisma.TransactionClient,
+  tripId: string,
+): Promise<void> {
+  const open = await tx.deliveries.findMany({
+    where: { trip_id: tripId, status: { not: 'DELIVERED' }, returned_at: null },
+    select: { status: true, orders: { select: { order_code: true } } },
+    orderBy: { stop_no: 'asc' },
+  });
+  if (!open.length) return;
+  const { PARCELS_OPEN: code } = TRIP_REASONS;
+  throw new Refusal(
+    code,
+    open.map(({ status, orders: { order_code } }) => ({
+      code,
+      message:
+        status === 'OUT_FOR_DELIVERY'
+          ? `Đơn ${order_code} chưa có kết quả giao.`
+          : `Nhẫn của đơn ${order_code} chưa về cửa hàng.`,
+      field: order_code,
+    })),
+  );
 }
 
 function requireTime(route: TimedRoute<unknown>, shift: TripShift): void {
@@ -253,33 +298,19 @@ async function requireShipper(
 }
 
 /** When the shipper comes to each order. An order cancelled meanwhile waits for the plan and finds it published. */
-async function requireReady(
+async function readyArrivals(
   tx: Prisma.TransactionClient,
   { stops }: TripRow,
-): Promise<Omit<ToldTime, 'kind'>[]> {
+): Promise<Arrival[]> {
   const rows = await tx.deliveries.findMany({
     where: { id: { in: idsOf(stops) } },
     include: { orders: true },
     orderBy: { stop_no: 'asc' },
   });
-  const orders = rows.map((row) => row.orders);
-  const unpaid = await readUnpaid(tx, orders);
-  const problems = orders.flatMap((order): ErrorReason[] => {
-    const isReady = order.status === 'READY_FOR_FULFILLMENT';
-    if (isReady && !unpaid.has(order.id)) return [];
-    return [
-      {
-        code: TRIP_REASONS.ORDER_NOT_READY,
-        message: isReady
-          ? `Đơn ${order.order_code} chưa được thanh toán đủ.`
-          : `Đơn ${order.order_code} chưa sẵn sàng giao.`,
-        field: order.order_code,
-      },
-    ];
-  });
-  if (problems.length) {
-    throw new Refusal(TRIP_REASONS.ORDER_NOT_READY, problems);
-  }
+  await requireReady(
+    tx,
+    rows.map((row) => row.orders),
+  );
   return rows.map((row) => ({
     deliveryId: row.id,
     orderId: row.order_id,

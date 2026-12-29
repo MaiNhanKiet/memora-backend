@@ -8,7 +8,6 @@ import {
   BANK_DIRECTORY,
 } from './application/bank-accounts.port';
 import { DocumentUseCases } from './application/document.use-cases';
-import { EvidenceFiles } from './application/evidence-files';
 import { Payers } from './application/payers';
 import { PaymentListsUseCases } from './application/payment-lists.use-cases';
 import { PAYMENT_RECORDS } from './application/payment-records.port';
@@ -41,7 +40,6 @@ import { RefundGrpcController } from './presentation/refund.grpc.controller';
     PayoutSettlement,
     PayoutCheck,
     Payers,
-    EvidenceFiles,
     RefundNotices,
     { provide: PAYMENT_RECORDS, useClass: PrismaPaymentRecords },
     { provide: REFUND_REPOSITORY, useClass: PrismaRefundRepository },

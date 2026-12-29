@@ -49,7 +49,7 @@ const TEXTS: RefusalTexts = {
   [TRIP_REASONS.TOO_EARLY]: {
     status: CONFLICT,
     message:
-      'Chuyến chiều chỉ phát hành sau giờ chốt nhận đơn giao trong ngày.',
+      'Chuyến chiều chỉ công bố được sau giờ chốt nhận đơn giao trong ngày.',
   },
   [TRIP_REASONS.SHIPPER_OFF]: {
     status: CONFLICT,
@@ -59,6 +59,14 @@ const TEXTS: RefusalTexts = {
   [TRIP_REASONS.SHIPPER_NOT_FREE]: {
     status: CONFLICT,
     message: 'Nhân viên này không làm buổi đó hoặc đã có chuyến khác.',
+  },
+  [TRIP_REASONS.NOT_STARTED]: {
+    status: CONFLICT,
+    message: 'Chỉ đóng được chuyến đã xuất phát.',
+  },
+  [TRIP_REASONS.PARCELS_OPEN]: {
+    status: CONFLICT,
+    message: 'Còn đơn chưa giao xong hoặc nhẫn chưa về cửa hàng.',
   },
   [TRIP_REASONS.TRY_AGAIN]: {
     status: CONFLICT,

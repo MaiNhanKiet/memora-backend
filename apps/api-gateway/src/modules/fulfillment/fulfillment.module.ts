@@ -12,9 +12,17 @@ import {
   deliveryBookingGrpcClientOptions,
 } from './clients/delivery-booking-grpc.client';
 import {
+  HandoverCodeGrpcClient,
+  handoverCodeGrpcClientOptions,
+} from './clients/handover-code-grpc.client';
+import {
   ShipperSchedulesGrpcClient,
   shipperSchedulesGrpcClientOptions,
 } from './clients/shipper-schedules-grpc.client';
+import {
+  ShipperTripsGrpcClient,
+  shipperTripsGrpcClientOptions,
+} from './clients/shipper-trips-grpc.client';
 import {
   StaffDeliveriesGrpcClient,
   staffDeliveriesGrpcClientOptions,
@@ -27,7 +35,9 @@ import { DeliveriesController } from './deliveries/controllers/deliveries.contro
 import { DeliveryAreasController } from './delivery-areas/controllers/delivery-areas.controller';
 import { DeliveryBookingController } from './delivery-booking/controllers/delivery-booking.controller';
 import { DeliveryTripsController } from './delivery-trips/controllers/delivery-trips.controller';
+import { HandoverCodeController } from './handover-code/controllers/handover-code.controller';
 import { ShipperSchedulesController } from './shipper-schedules/controllers/shipper-schedules.controller';
+import { ShipperTripsController } from './shipper-trips/controllers/shipper-trips.controller';
 
 @Module({
   imports: [
@@ -35,7 +45,9 @@ import { ShipperSchedulesController } from './shipper-schedules/controllers/ship
     ClientsModule.registerAsync([
       deliveryAreaGrpcClientOptions(),
       deliveryBookingGrpcClientOptions(),
+      handoverCodeGrpcClientOptions(),
       shipperSchedulesGrpcClientOptions(),
+      shipperTripsGrpcClientOptions(),
       staffDeliveriesGrpcClientOptions(),
       tripPlanningGrpcClientOptions(),
     ]),
@@ -45,12 +57,16 @@ import { ShipperSchedulesController } from './shipper-schedules/controllers/ship
     DeliveryAreasController,
     DeliveryBookingController,
     DeliveryTripsController,
+    HandoverCodeController,
     ShipperSchedulesController,
+    ShipperTripsController,
   ],
   providers: [
     DeliveryAreaGrpcClient,
     DeliveryBookingGrpcClient,
+    HandoverCodeGrpcClient,
     ShipperSchedulesGrpcClient,
+    ShipperTripsGrpcClient,
     StaffDeliveriesGrpcClient,
     TripPlanningGrpcClient,
     OrderBuyers,

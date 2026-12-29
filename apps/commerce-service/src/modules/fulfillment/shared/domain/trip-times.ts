@@ -24,6 +24,16 @@ export function backBy(date: string, shift: TripShift): Date {
   return minutesLater(leavesAt(date, shift), ROAD_MINUTES[shift]);
 }
 
+/** Vietnam time. A trip that is not closed then is looked into (FUL-11). */
+const CLOSED_BY: Readonly<Record<TripShift, string>> = {
+  MORNING: '12:00',
+  AFTERNOON: '18:00',
+};
+
+export function closedBy(date: string, shift: TripShift): Date {
+  return momentOn(date, CLOSED_BY[shift]);
+}
+
 /** The shifts of the day that have not left the store. */
 export function shiftsToCome(date: string, now: Date): TripShift[] {
   return TRIP_SHIFTS.filter((shift) => now < leavesAt(date, shift));

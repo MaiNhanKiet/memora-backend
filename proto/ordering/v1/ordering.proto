@@ -56,6 +56,9 @@ service OrderStaffService {
   rpc DropOrderEngraving (OrderEngravingDropRequest) returns (OrderDetail);
   // The customer has the rings: the order is COMPLETED and the warranty starts. Again: the same answer.
   rpc HandOverOrder (OrderHandoverRequest) returns (OrderDetail);
+  // The rings of a delivery that failed are in the store: they are delivered again, or worked on first.
+  // Again: the same answer.
+  rpc ResolveDeliveryFailure (DeliveryFailureResolveRequest) returns (OrderDetail);
 }
 
 message OrderAddress {
@@ -256,6 +259,8 @@ message OrderRing {
   bool waiting_for_stock = 18;
   // YYYY-MM-DD. The day the customer was told: of the quote, or a later one that was announced.
   optional string expected_completion_date = 19;
+  // From the day the customer has the ring.
+  optional string warranty_expires_at = 20;
 }
 
 message OrderDetail {
@@ -284,6 +289,8 @@ message OrderDetail {
   repeated OrderShortage shortages = 17;
   // Newest first, without those that were cancelled.
   repeated memora.fulfillment.v1.OrderDelivery deliveries = 18;
+  // COMPLETED: who took the rings.
+  optional string received_by = 19;
 }
 
 message OrderShortage {
@@ -350,6 +357,9 @@ message OrderListItem {
   bool waiting_for_fingerprint = 13;
   // As in OrderDetail, for the customer and for staff.
   repeated string customer_actions = 14;
+  // YYYY-MM-DD and MORNING, AFTERNOON, ALL_DAY of a delivery that is booked or on its way.
+  optional string delivery_date = 15;
+  optional string delivery_shift = 16;
 }
 
 message OrderListResponse {
@@ -405,7 +415,8 @@ message OrderFulfillmentRequest {
 }
 
 message OrderTimelineEntry {
-  // ORDER_PLACED, DEPOSIT_PAID, FULFILLMENT_CHANGED, ORDER_CANCELLED, ORDER_COMPLETED.
+  // ORDER_PLACED, DEPOSIT_PAID, FULFILLMENT_CHANGED, BALANCE_PAID, DELIVERY_BOOKED, OUT_FOR_DELIVERY,
+  // DELIVERED, DELIVERY_FAILED, BACK_AT_STORE, ORDER_CANCELLED, ORDER_COMPLETED.
   string code = 1;
   string at = 2;
 }
@@ -460,6 +471,18 @@ message PayosNoticeRequest {
   // The `data` object exactly as it came: the signature covers all of it.
   string data_json = 1;
   string signature = 2;
+}
+
+message DeliveryFailureResolveRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  // REDELIVER, REWORK.
+  string action = 3;
+  // CUSTOMER, MEMORA. The final one.
+  string fault_party = 4;
+  string note = 5;
+  // REWORK, when the order has more than one ring.
+  repeated string ring_item_ids = 6;
 }
 
 message PayosNoticeResponse {

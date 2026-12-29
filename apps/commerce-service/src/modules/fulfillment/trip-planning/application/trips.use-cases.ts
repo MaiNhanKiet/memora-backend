@@ -19,6 +19,7 @@ import { PlatformSettings } from '../../../shared/experience-grpc/platform-setti
 import { StaffDirectory } from '../../../shared/iam-grpc/staff-directory';
 import { Refusal } from '../../../shared/refusal';
 import { DrivingTimes } from '../../../shared/roads/driving-times';
+import { ArrivalNotices } from '../../shared/application/arrival-notices';
 import {
   refused,
   requireDay,
@@ -51,6 +52,7 @@ export class TripsUseCases {
     private readonly drivingTimes: DrivingTimes,
     private readonly views: TripViews,
     private readonly notices: TripNotices,
+    private readonly arrivals: ArrivalNotices,
   ) {}
 
   async list(
@@ -114,7 +116,7 @@ export class TripsUseCases {
       });
       if (!published) return;
       this.notices.assigned(published.duty);
-      this.notices.times(work.tripId, published.told);
+      this.arrivals.send(work.tripId, published.told);
     });
   }
 
@@ -163,6 +165,16 @@ export class TripsUseCases {
       });
       if (duty) this.notices.takenAway(duty);
     });
+  }
+
+  /** Again: the same answer. */
+  async close(
+    request: TripRequest,
+    clock = () => new Date(),
+  ): Promise<DeliveryTripDetail> {
+    return this.answer(request, ({ tripId, actorUserId }) =>
+      this.trips.close({ tripId, actorUserId, clock }),
+    );
   }
 
   private answer(

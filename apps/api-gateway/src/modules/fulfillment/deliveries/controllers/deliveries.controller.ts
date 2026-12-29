@@ -21,11 +21,14 @@ import { StaffDeliveriesGrpcClient } from '../../clients/staff-deliveries-grpc.c
 import {
   ApiCancelDeliveryDocs,
   ApiListDeliveriesDocs,
+  ApiRenewDeliveryCodeDocs,
+  ApiReturnDeliveryDocs,
 } from '../docs/deliveries.swagger';
 import {
   CancelDeliveryBodyDto,
   DeliveryParamDto,
   ListDeliveriesQueryDto,
+  ReturnDeliveryBodyDto,
 } from '../dto/deliveries.request.dto';
 import type { StaffDeliveryDto } from '../dto/deliveries.response.dto';
 import { toStaffDeliveryDto } from '../mappers/deliveries-http.mapper';
@@ -70,6 +73,40 @@ export class DeliveriesController {
         actor: toVerifiedActor(user),
         deliveryId,
         reason,
+      }),
+    );
+  }
+
+  @Post(':deliveryId/new-code')
+  @HttpCode(HttpStatus.OK)
+  @ApiRenewDeliveryCodeDocs()
+  async renewCode(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param() { deliveryId }: DeliveryParamDto,
+  ): Promise<StaffDeliveryDto> {
+    return toStaffDeliveryDto(
+      await this.deliveries.renewCode({
+        actor: toVerifiedActor(user),
+        deliveryId,
+      }),
+    );
+  }
+
+  @Post(':deliveryId/return')
+  @HttpCode(HttpStatus.OK)
+  @ApiReturnDeliveryDocs()
+  async takeBack(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param() { deliveryId }: DeliveryParamDto,
+    @Body() { condition, faultParty, note }: ReturnDeliveryBodyDto,
+  ): Promise<StaffDeliveryDto> {
+    return toStaffDeliveryDto(
+      await this.deliveries.takeBack({
+        actor: toVerifiedActor(user),
+        deliveryId,
+        condition,
+        faultParty: faultParty ?? undefined,
+        note: note ?? undefined,
       }),
     );
   }

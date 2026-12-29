@@ -11,7 +11,11 @@ import type {
 } from '../common/pagination';
 import type { CartItemStone } from '../design/cart.grpc';
 import type { DesignType } from '../design/design.grpc';
-import type { OrderDelivery } from '../fulfillment/order-delivery.grpc';
+import type {
+  DeliveryShift,
+  FaultParty,
+  OrderDelivery,
+} from '../fulfillment/order-delivery.grpc';
 import type { PriceEstimateLine } from '../pricing/pricing.grpc';
 import type { OrderShortage } from './shortage.grpc';
 
@@ -101,10 +105,20 @@ export const ORDER_TIMELINE_CODES = [
   'ORDER_PLACED',
   'DEPOSIT_PAID',
   'FULFILLMENT_CHANGED',
+  'BALANCE_PAID',
+  'DELIVERY_BOOKED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'DELIVERY_FAILED',
+  'BACK_AT_STORE',
   'ORDER_CANCELLED',
   'ORDER_COMPLETED',
 ] as const;
 export type OrderTimelineCode = (typeof ORDER_TIMELINE_CODES)[number];
+
+/** What happens to an order whose delivery failed. Cancelling is CancelPaidOrder. */
+export const DELIVERY_FAILURE_ACTIONS = ['REDELIVER', 'REWORK'] as const;
+export type DeliveryFailureAction = (typeof DELIVERY_FAILURE_ACTIONS)[number];
 
 export const ORDER_LIMITS = {
   /** Cart items of one order. */
@@ -157,6 +171,12 @@ export const ORDER_REASONS = {
   NOT_PAID: 'ORDER_NOT_PAID',
   /** 409: the rings are delivered; the store gives them only after a delivery that failed. */
   HANDOVER_IS_DELIVERY: 'HANDOVER_IS_DELIVERY',
+  /** 409: the order is not DELIVERY_FAILED, or it was decided in another way. */
+  NOT_DELIVERY_FAILED: 'ORDER_NOT_DELIVERY_FAILED',
+  /** 409: the shipper has not brought the rings back. */
+  PARCEL_NOT_BACK: 'ORDER_PARCEL_NOT_BACK',
+  /** 412: which of the rings are worked on again. */
+  REWORK_RINGS_REQUIRED: 'ORDER_REWORK_RINGS_REQUIRED',
   /** 409: the balance is paid, a delivery is booked, or the order is over. */
   FULFILLMENT_LOCKED: 'ORDER_FULFILLMENT_LOCKED',
   /** 412: see DELIVERY_ISSUES in the details. */
@@ -365,6 +385,8 @@ export interface OrderRing {
   serialNo?: string;
   /** `YYYY-MM-DD`. The day the customer was told; a ring without a quote has none. */
   expectedCompletionDate?: string;
+  /** From the day the customer has the ring. */
+  warrantyExpiresAt?: string;
   /** This and `waitingForStock` are for staff only. */
   components?: OrderComponent[];
   waitingForStock?: boolean;
@@ -399,6 +421,8 @@ export interface OrderDetail {
   shortages?: OrderShortage[];
   /** Newest first, without those that were cancelled. */
   deliveries?: OrderDelivery[];
+  /** COMPLETED: who took the rings. */
+  receivedBy?: string;
 }
 
 export interface OrderListRequest {
@@ -426,6 +450,9 @@ export interface OrderListItem {
   depositExpiresAt?: string;
   /** As in `OrderDetail`. */
   customerActions?: CustomerAction[];
+  /** `YYYY-MM-DD` and half of the day of a delivery that is booked or on its way. */
+  deliveryDate?: string;
+  deliveryShift?: DeliveryShift;
   /** The next ones are for staff only. */
   recipientName?: string;
   recipientPhone?: string;
@@ -501,6 +528,15 @@ export interface OrderHandoverRequest extends OrderRequest {
   note?: string;
 }
 
+export interface DeliveryFailureResolveRequest extends OrderRequest {
+  action: DeliveryFailureAction;
+  /** The final one: it takes the place of what was written before. */
+  faultParty: FaultParty;
+  note: string;
+  /** REWORK, when the order has more than one ring. */
+  ringItemIds?: string[];
+}
+
 export interface PayosNoticeRequest {
   dataJson: string;
   signature: string;
@@ -567,4 +603,5 @@ export interface OrderStaffServiceClient {
   listOrderEvents: Call<OrderStaffRequest, OrderEventListResponse>;
   dropOrderEngraving: Call<OrderEngravingDropRequest, OrderDetail>;
   handOverOrder: Call<OrderHandoverRequest, OrderDetail>;
+  resolveDeliveryFailure: Call<DeliveryFailureResolveRequest, OrderDetail>;
 }

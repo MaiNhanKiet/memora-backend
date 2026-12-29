@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { RpcException } from '@nestjs/microservices';
 import { isUUID } from 'class-validator';
 import { ORDER_REASONS, type OrderDetail } from '@app/contracts';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
@@ -33,10 +34,24 @@ export class OrderViews {
     const maxFailures = await failureLimit(this.settings, [
       deliveryProgress(order.deliveries),
     ]);
+    const cutoffTime = await this.cutoffTime(order);
     return this.show(
-      (viewer) => toOrderDetail(order, { ...viewer, maxFailures }),
+      (viewer) => toOrderDetail(order, { ...viewer, maxFailures, cutoffTime }),
       isStaff,
     );
+  }
+
+  /** Only until when the day can change needs it: without the settings the order is still worth showing. */
+  private async cutoffTime({
+    deliveries,
+  }: StoredOrder): Promise<string | undefined> {
+    if (!deliveries.some(({ status }) => status === 'BOOKED')) return undefined;
+    try {
+      return await this.settings.get('delivery_cutoff_time');
+    } catch (error: unknown) {
+      if (!(error instanceof RpcException)) throw error;
+      return undefined;
+    }
   }
 
   /** With the links of the models and artworks it shows. */

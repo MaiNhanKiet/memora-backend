@@ -23,7 +23,8 @@ export const RING_IS_READY = Prisma.sql`(
     WHERE c.ring_item_id = r.id AND c.component_type = 'CUSTOM_BLANK'
       AND NOT EXISTS (
         SELECT 1 FROM inventory.custom_blank_orders b
-        WHERE b.ring_item_component_id = c.id AND b.status = 'QC_PASSED'))
+        WHERE b.ring_item_component_id = c.id
+          AND b.status IN ('QC_PASSED', 'ISSUED')))
   AND NOT EXISTS (
     SELECT 1 FROM personalization.ring_engravings e
     WHERE e.ring_item_id = r.id AND e.status <> 'CONFIRMED'))`;

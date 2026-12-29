@@ -6,6 +6,7 @@ import type {
   TripState,
 } from '@app/contracts';
 import type { RoadPoint } from '../../../shared/roads/road-point';
+import type { Evidence } from '../../shared/domain/delivery-record';
 
 export interface StoredTrip {
   readonly id: string;
@@ -38,6 +39,13 @@ export interface StoredStop {
   readonly ringCount: number;
   readonly status: DeliveryState;
   readonly isPaid: boolean;
+  readonly deliveredAt?: Date;
+  readonly failureReason?: string;
+  readonly faultParty?: string;
+  readonly failureNote?: string;
+  readonly evidence?: Evidence;
+  readonly returnedAt?: Date;
+  readonly parcelIssue?: string;
 }
 
 /** A booking without a trip. */
@@ -46,6 +54,7 @@ export interface WaitingBooking {
   readonly orderId: string;
   readonly orderCode: string;
   readonly recipientName: string;
+  readonly recipientPhone: string;
   readonly address: string;
   readonly shift: DeliveryShift;
 }
@@ -53,6 +62,8 @@ export interface WaitingBooking {
 export interface StoredDay {
   readonly trips: readonly StoredTrip[];
   readonly waiting: readonly WaitingBooking[];
-  /** By delivery, what the last plan of the day had no place for. */
-  readonly leftOut: ReadonlyMap<string, NoTripCause>;
+  /** By delivery, what the last plan of the day had no place for. Absent: the day is not planned. */
+  readonly leftOut?: ReadonlyMap<string, NoTripCause>;
+  /** Deliveries that were a stop of a trip of the day once. */
+  readonly hadTrip: ReadonlySet<string>;
 }

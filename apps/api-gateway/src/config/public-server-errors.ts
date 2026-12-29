@@ -11,6 +11,7 @@ import {
   ORDER_REASONS,
   REFUND_REASONS,
   SETTING_REASONS,
+  SHIPPER_TRIP_REASONS,
   WORK_ORDER_REASONS,
 } from '@app/contracts';
 import { MOBILE_LOGIN_UNAVAILABLE } from '../modules/iam/auth/mobile/google-mobile-links';
@@ -18,8 +19,8 @@ import { MOBILE_LOGIN_UNAVAILABLE } from '../modules/iam/auth/mobile/google-mobi
 /**
  * 503/504 of the consultation chat and 503 of address lookups, mobile login, the AR scan, phone
  * verification, file storage, catalog file checks, the settings a price needs, the styles of a sound
- * wave, the blanks made by AI, PayOS, its payouts, the road distance, the driving times and who is a
- * Jeweler or a shipper keep their stable code so clients can retry or fall back. Every other 5xx is
+ * wave, the blanks made by AI, PayOS, its payouts, the road distance, the driving times, who is a
+ * Jeweler or a shipper and the codes of the deliveries keep their stable code so clients can retry or fall back. Every other 5xx is
  * masked by `HttpExceptionFilter`.
  */
 export const PUBLIC_SERVER_ERROR_MESSAGES: readonly string[] = [
@@ -39,4 +40,5 @@ export const PUBLIC_SERVER_ERROR_MESSAGES: readonly string[] = [
   REFUND_REASONS.PAYOUT_UNAVAILABLE,
   WORK_ORDER_REASONS.STAFF_UNAVAILABLE,
   DELIVERY_REASONS.ROUTE_UNAVAILABLE,
+  SHIPPER_TRIP_REASONS.CODES_UNAVAILABLE,
 ];

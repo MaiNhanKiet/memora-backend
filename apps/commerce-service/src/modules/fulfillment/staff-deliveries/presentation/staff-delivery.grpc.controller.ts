@@ -6,6 +6,8 @@ import {
   type StaffDelivery,
   type StaffDeliveryCancelRequest,
   type StaffDeliveryListRequest,
+  type StaffDeliveryRequest,
+  type StaffDeliveryReturnRequest,
   type StaffDeliveryServiceHandler,
 } from '@app/contracts';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
@@ -28,5 +30,15 @@ export class StaffDeliveryGrpcController implements StaffDeliveryServiceHandler 
     request: StaffDeliveryCancelRequest,
   ): Promise<StaffDelivery> {
     return this.deliveries.cancel(request);
+  }
+
+  @GrpcMethod(STAFF_DELIVERY_SERVICE_NAME, 'RenewDeliveryCode')
+  renewDeliveryCode(request: StaffDeliveryRequest): Promise<StaffDelivery> {
+    return this.deliveries.renewCode(request);
+  }
+
+  @GrpcMethod(STAFF_DELIVERY_SERVICE_NAME, 'ReturnDelivery')
+  returnDelivery(request: StaffDeliveryReturnRequest): Promise<StaffDelivery> {
+    return this.deliveries.takeBack(request);
   }
 }

@@ -1,4 +1,5 @@
 import type {
+  DeliveryNextStep,
   OrderAmounts,
   OrderDelivery,
   OrderDetail,
@@ -8,6 +9,7 @@ import type {
   OrderShortage,
 } from '@app/contracts';
 import { arrivalWindow } from '../../../shared/deliveries/arrival-window';
+import { cutoffOf } from '../../../shared/deliveries/delivery-days';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { customerActions, type OrderTodo } from '../domain/customer-actions';
 import { deliveryProgress, isStoreOnly } from '../domain/delivery-progress';
@@ -40,6 +42,8 @@ export interface OrderViewer {
 export interface OrderDetailViewer extends OrderViewer {
   /** See `failureLimit`. */
   readonly maxFailures: number;
+  /** `delivery_cutoff_time`, when a day is booked and the setting can be read. */
+  readonly cutoffTime?: string;
 }
 
 export function toOrderDetail(
@@ -47,6 +51,7 @@ export function toOrderDetail(
   viewer: OrderDetailViewer,
 ): OrderDetail {
   const { customer } = order;
+  const todo = todoOf(order, viewer.maxFailures);
   return {
     orderId: order.id,
     orderCode: order.orderCode,
@@ -60,10 +65,7 @@ export function toOrderDetail(
     payments: order.payments.map((payment) =>
       toOrderPayment(payment, viewer.isStaff),
     ),
-    customerActions: customerActions(
-      todoOf(order, viewer.maxFailures),
-      viewer.now,
-    ),
+    customerActions: customerActions(todo, viewer.now),
     cancelReason: order.cancelReason,
     createdAt: order.createdAt.toISOString(),
     completedAt: order.completedAt?.toISOString(),
@@ -72,7 +74,12 @@ export function toOrderDetail(
     shortages: order.shortages.map((shortage) =>
       toOrderShortage(shortage, viewer.isStaff),
     ),
-    deliveries: order.deliveries.map(toOrderDelivery),
+    deliveries: order.deliveries.map((delivery, index) => ({
+      ...toOrderDelivery(delivery, viewer.isStaff),
+      changeableUntil: changeableUntil(delivery, viewer)?.toISOString(),
+      nextStep: index === 0 ? nextStepOf(delivery, todo) : undefined,
+    })),
+    receivedBy: order.receivedBy,
   };
 }
 
@@ -122,6 +129,7 @@ export function toOrderRing(
     quoteId: ring.quoteId,
     serialNo: ring.serialNo,
     expectedCompletionDate: ring.promisedDay,
+    warrantyExpiresAt: ring.warrantyExpiresAt?.toISOString(),
     ...(isStaff && {
       waitingForStock: order.status === 'PROCESSING' && isMissingStock(ring),
       components: components.map((part) => ({
@@ -176,7 +184,10 @@ function toOrderShortage(
   };
 }
 
-function toOrderDelivery(delivery: StoredDelivery): OrderDelivery {
+function toOrderDelivery(
+  delivery: StoredDelivery,
+  isStaff: boolean,
+): OrderDelivery {
   const { announcedAt } = delivery;
   const arrival = announcedAt && arrivalWindow(announcedAt);
   return {
@@ -190,7 +201,38 @@ function toOrderDelivery(delivery: StoredDelivery): OrderDelivery {
     deliveredAt: delivery.deliveredAt?.toISOString(),
     failureReason: delivery.failureReason,
     returnedAt: delivery.returnedAt?.toISOString(),
+    tripId: isStaff ? delivery.trip?.id : undefined,
+    tripCode: isStaff ? delivery.trip?.code : undefined,
   };
+}
+
+/** The same rule as for picking a day (FUL-06). */
+function changeableUntil(
+  { status, trip, deliveryDate }: StoredDelivery,
+  { cutoffTime, now }: OrderDetailViewer,
+): Date | undefined {
+  if (status !== 'BOOKED' || trip || !cutoffTime) return undefined;
+  const until = cutoffOf(deliveryDate, cutoffTime);
+  return now < until ? until : undefined;
+}
+
+/** Of the last delivery. */
+function nextStepOf(
+  { status, returnedAt }: StoredDelivery,
+  order: OrderTodo,
+): DeliveryNextStep | undefined {
+  if (status !== 'FAILED' && status !== 'REJECTED') return undefined;
+  switch (order.status) {
+    case 'DELIVERY_FAILED':
+      return returnedAt ? 'STORE_DECIDES' : 'WAIT_FOR_RETURN';
+    case 'PROCESSING':
+      return 'REWORK';
+    case 'READY_FOR_FULFILLMENT':
+      if (!returnedAt) return 'WAIT_FOR_RETURN';
+      return order.isStoreOnly ? 'COLLECT_AT_STORE' : 'CHOOSE_DATE';
+    default:
+      return undefined;
+  }
 }
 
 function toEngraving(

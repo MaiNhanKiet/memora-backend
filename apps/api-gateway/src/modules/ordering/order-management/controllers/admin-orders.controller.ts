@@ -18,6 +18,7 @@ import { CurrentUser } from '../../../../common/decorators/current-user.decorato
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { toGrpcPagination } from '../../../../common/mappers/grpc-pagination.mapper';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
+import { IamGrpcPermissionResolver } from '../../../iam/authorization/iam-grpc-permission.resolver';
 import { RingEngravingParamsDto } from '../../../personalization/ring-engravings/dto/ring-engravings.request.dto';
 import { OrdersGrpcClient } from '../../clients/orders-grpc.client';
 import { ShortagesGrpcClient } from '../../clients/shortages-grpc.client';
@@ -29,9 +30,11 @@ import {
   ApiListOrderEventsDocs,
   ApiOrderActionCountsDocs,
   ApiOrderStageCountsDocs,
+  ApiResolveDeliveryFailureDocs,
 } from '../docs/admin-orders.swagger';
 import { CancelAdminOrderBodyDto } from '../dto/admin-orders.body.dto';
 import { ListAdminOrdersQueryDto } from '../dto/admin-orders.query.dto';
+import { ResolveDeliveryFailureBodyDto } from '../dto/delivery-failure.body.dto';
 import { DropOrderEngravingBodyDto } from '../dto/engraving-drop.body.dto';
 import type {
   AdminOrderDto,
@@ -55,6 +58,7 @@ export class AdminOrdersController {
   constructor(
     private readonly orders: OrdersGrpcClient,
     private readonly shortages: ShortagesGrpcClient,
+    private readonly permissions: IamGrpcPermissionResolver,
   ) {}
 
   @Get()
@@ -92,9 +96,12 @@ export class AdminOrdersController {
   @Header('Cache-Control', 'private, no-store')
   @ApiGetAdminOrderDocs()
   async get(
+    @CurrentUser() user: AuthenticatedPrincipal,
     @Param('orderId', ParseUUIDPipe) orderId: string,
   ): Promise<AdminOrderDto> {
-    return toAdminOrderDto(await this.orders.getStaffOrder({ orderId }));
+    const order = await this.orders.getStaffOrder({ orderId });
+    const hasTrip = order.deliveries?.some(({ tripId }) => tripId) ?? false;
+    return toAdminOrderDto(order, hasTrip && (await this.seesTrips(user)));
   }
 
   @Get(':orderId/events')
@@ -126,6 +133,7 @@ export class AdminOrdersController {
         reason,
         customerAgreed,
       }),
+      true,
     );
   }
 
@@ -150,6 +158,39 @@ export class AdminOrdersController {
           action,
         })),
       }),
+      true,
     );
+  }
+
+  @Post(':orderId/delivery-failure/resolve')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE)
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiResolveDeliveryFailureDocs()
+  async resolveDeliveryFailure(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body()
+    { action, faultParty, note, ringItemIds }: ResolveDeliveryFailureBodyDto,
+  ): Promise<AdminOrderDto> {
+    return toAdminOrderDto(
+      await this.orders.resolveDeliveryFailure({
+        actor: toVerifiedActor(user),
+        orderId,
+        action,
+        faultParty,
+        note,
+        ringItemIds,
+      }),
+      true,
+    );
+  }
+
+  /** People who only read orders have no page of a trip. */
+  private seesTrips(user: AuthenticatedPrincipal): Promise<boolean> {
+    return this.permissions.hasAnyPermission(user, [
+      PERMISSIONS.DELIVERY_MANAGE,
+      PERMISSIONS.ORDER_MANAGE,
+    ]);
   }
 }

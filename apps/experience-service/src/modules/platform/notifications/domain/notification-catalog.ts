@@ -321,11 +321,16 @@ export const NOTIFICATION_CATALOG: Readonly<
         ? facts('Giờ giao mới', v.estimatedArrival, 'Ngày giao', v.deliveryDate)
         : facts('Giờ giao mới', v.estimatedArrival, 'Đơn hàng', v.orderCode),
   },
-  // `cancelledDate`: the store cannot keep that day. Without it the rings came back from a delivery.
+  // `cancelledDate`: the store cannot keep that day. Without it the rings came back from a delivery, and
+  // COLLECT_AT_STORE is for a customer who cannot pick another day.
   DELIVERY_REBOOK: {
     required: ['orderCode', 'actionPath'],
+    choices: { nextStep: ['COLLECT_AT_STORE'] },
     email: true,
-    title: (v) => `Mời bạn chọn lại ngày nhận đơn ${v.orderCode}`,
+    title: (v) =>
+      v.nextStep === 'COLLECT_AT_STORE'
+        ? `Mời bạn đến cửa hàng nhận đơn ${v.orderCode}`
+        : `Mời bạn chọn lại ngày nhận đơn ${v.orderCode}`,
     body: (v) =>
       v.cancelledDate
         ? [
@@ -334,7 +339,9 @@ export const NOTIFICATION_CATALOG: Readonly<
           ]
         : [
             `Đơn ${v.orderCode} chưa giao được và nhẫn đang ở cửa hàng.`,
-            'Mở đơn hàng để chọn ngày khác hoặc đến nhận tại cửa hàng.',
+            v.nextStep === 'COLLECT_AT_STORE'
+              ? 'Mời bạn đến nhận tại cửa hàng trong giờ mở cửa.'
+              : 'Mở đơn hàng để chọn ngày khác hoặc đến nhận tại cửa hàng.',
           ],
     facts: (v) => facts('Đơn hàng', v.orderCode, 'Nhẫn đang ở', 'Cửa hàng'),
   },
@@ -500,7 +507,7 @@ export const NOTIFICATION_CATALOG: Readonly<
     title: (v) => `Shipper đã xuất phát giao đơn ${v.orderCode}`,
     body: (v) => [
       `Nhẫn của đơn ${v.orderCode} đã rời cửa hàng để giao.`,
-      'Vui lòng chuẩn bị mã QR và theo dõi lịch giao trong đơn hàng.',
+      'Vui lòng chuẩn bị mã nhận hàng và theo dõi lịch giao trong đơn hàng.',
     ],
   },
   DELIVERY_ETA_NEAR: {
@@ -509,7 +516,7 @@ export const NOTIFICATION_CATALOG: Readonly<
     title: (v) => `Nhẫn của đơn ${v.orderCode} sắp đến`,
     body: (v) => [
       `Shipper dự kiến đến khoảng ${v.estimatedArrival}.`,
-      'Vui lòng chuẩn bị mã QR để nhận nhẫn.',
+      'Vui lòng chuẩn bị mã nhận hàng để nhận nhẫn.',
     ],
   },
   DELIVERY_FAILED: {
@@ -664,30 +671,54 @@ export const NOTIFICATION_CATALOG: Readonly<
   },
   DELIVERY_TRIP_LATE: {
     required: ['tripDate', 'actionPath'],
+    choices: { cause: ['NOT_PUBLISHED'] },
     email: false,
-    title: (v) => `Chuyến giao ngày ${v.tripDate} đang trễ hoặc chưa đóng`,
-    body: () => ['Mở chuyến giao để kiểm tra với shipper.'],
+    title: (v) =>
+      v.cause === 'NOT_PUBLISHED'
+        ? `Chuyến giao ngày ${v.tripDate} chưa công bố`
+        : `Chuyến giao ngày ${v.tripDate} đang trễ hoặc chưa đóng`,
+    body: (v) =>
+      v.cause === 'NOT_PUBLISHED'
+        ? [
+            'Sắp đến giờ xuất phát, khách và người giao chưa được báo.',
+            'Mở chuyến giao để kiểm tra và công bố.',
+          ]
+        : ['Mở chuyến giao để kiểm tra với shipper.'],
   },
-  // `NO_TRIP`: `orderCode` can name several orders of that day.
+  // `NO_TRIP`: `orderCode` can name several orders of that day. Without a cause the delivery failed.
   DELIVERY_EXCEPTION: {
     required: ['orderCode', 'actionPath'],
-    choices: { cause: ['NO_TRIP'] },
+    choices: { cause: ['NO_TRIP', 'PARCEL_ISSUE', 'CODE_LOCKED'] },
     requiredFor: (v) => (v.cause === 'NO_TRIP' ? ['deliveryDate'] : []),
     email: false,
     title: (v) =>
       v.cause === 'NO_TRIP'
         ? `Có đơn giao ngày ${v.deliveryDate} chưa có chuyến`
         : `Đơn ${v.orderCode} gặp vấn đề khi giao`,
-    body: (v) =>
-      v.cause === 'NO_TRIP'
-        ? [
+    body: (v) => {
+      switch (v.cause) {
+        case 'NO_TRIP':
+          return [
             `Chưa xếp được chuyến cho: ${v.orderCode}.`,
             'Mở lịch chuyến giao để xếp chuyến, đổi người giao hoặc hẹn khách ngày khác.',
-          ]
-        : [
+          ];
+        case 'PARCEL_ISSUE':
+          return [
+            'Người giao báo kiện hàng có vấn đề trước khi xuất phát.',
+            'Mở chuyến giao để xem và xử lý, chuyến chưa thể xuất phát.',
+          ];
+        case 'CODE_LOCKED':
+          return [
+            'Mã nhận hàng bị nhập sai quá số lần cho phép nên đã bị khóa.',
+            'Liên hệ người giao và khách, rồi tạo mã mới trong đơn hàng.',
+          ];
+        default:
+          return [
             'Giao chưa thành công hoặc kiện hàng có vấn đề.',
             'Mở đơn hàng để xử lý.',
-          ],
+          ];
+      }
+    },
   },
   CLAIM_ESCALATED: {
     required: ['claimNo', 'actionPath'],
@@ -748,9 +779,9 @@ export const NOTIFICATION_CATALOG: Readonly<
     required: ['tripDate', 'actionPath'],
     choices: SESSIONS,
     email: false,
-    title: () => 'Chuyến giao đã được phát hành',
+    title: () => 'Chuyến giao đã được công bố',
     body: (v) => [
-      `Chuyến giao ${tripDay(v)} đã được phát hành.`,
+      `Chuyến giao ${tripDay(v)} đã được công bố.`,
       'Bạn có thể xem kiện hàng và lịch giao trong ứng dụng.',
     ],
   },

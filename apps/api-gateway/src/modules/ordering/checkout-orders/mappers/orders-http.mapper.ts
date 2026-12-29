@@ -137,6 +137,7 @@ export function toOrderFieldsDto(order: OrderDetail): OrderFieldsDto {
     cancelReason: order.cancelReason ?? null,
     createdAt: order.createdAt,
     completedAt: order.completedAt ?? null,
+    receivedBy: order.receivedBy ?? null,
     updatedAt: order.updatedAt,
   };
 }
@@ -153,6 +154,8 @@ export function toOrderDeliveryDto(delivery: OrderDelivery): OrderDeliveryDto {
     deliveredAt: delivery.deliveredAt ?? null,
     failureReason: delivery.failureReason ?? null,
     returnedAt: delivery.returnedAt ?? null,
+    changeableUntil: delivery.changeableUntil ?? null,
+    nextStep: delivery.nextStep ?? null,
   };
 }
 
@@ -181,6 +184,7 @@ export function toOrderRingDto(ring: OrderRing): OrderRingDto {
     quoteId: ring.quoteId ?? null,
     serialNo: ring.serialNo ?? null,
     expectedCompletionDate: ring.expectedCompletionDate ?? null,
+    warrantyExpiresAt: ring.warrantyExpiresAt ?? null,
   };
 }
 
@@ -195,6 +199,8 @@ export function toOrderListItemDto(order: OrderListItem): OrderListItemDto {
     totalVnd: toSafeInt64(order.totalVnd),
     depositExpiresAt: order.depositExpiresAt ?? null,
     customerActions: order.customerActions ?? [],
+    deliveryDate: order.deliveryDate ?? null,
+    deliveryShift: order.deliveryShift ?? null,
     createdAt: order.createdAt,
   };
 }

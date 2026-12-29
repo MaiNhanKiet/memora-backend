@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package memora.fulfillment.v1;
+
+import "common/v1/actor.proto";
+
+// The code a customer gives the shipper for the rings (docs/plans/active/fulfillment-v3.md, section 5).
+
+service HandoverCodeService {
+  // Only for the buyer, while the rings are on the way. Makes a code when there is none.
+  rpc GetHandoverCode (HandoverCodeRequest) returns (HandoverCode);
+}
+
+message HandoverCodeRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+
+message HandoverCode {
+  // Six digits. Absent while it is locked.
+  optional string code = 1;
+  // Too many wrong tries: the store makes a new one.
+  bool is_locked = 2;
+}

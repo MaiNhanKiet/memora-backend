@@ -14,12 +14,13 @@ export function toShipperScheduleDto({
       effectiveFrom,
       days: week.map(({ weekday, shift }) => ({ weekday, shift })),
     })),
-    days: days.map(({ date, weekday, shift, isSpecial, reason }) => ({
-      date,
-      weekday,
-      shift,
-      isSpecial: isSpecial ?? false,
-      reason: reason ?? null,
+    days: days.map((day) => ({
+      date: day.date,
+      weekday: day.weekday,
+      shift: day.shift,
+      isSpecial: day.isSpecial ?? false,
+      reason: day.reason ?? null,
+      isHoliday: day.isHoliday ?? false,
     })),
   };
 }

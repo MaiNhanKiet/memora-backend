@@ -77,7 +77,7 @@ export class PrismaOrderReader implements OrderReader {
       },
     });
     if (!row) return undefined;
-    const [components, payments, shortages, works, deliveries] =
+    const [components, payments, shortages, works, deliveries, receivedBy] =
       await Promise.all([
         this.prisma.ring_item_components.findMany({
           where: { ring_items: { order_id: orderId } },
@@ -113,6 +113,9 @@ export class PrismaOrderReader implements OrderReader {
           select: { ring_item_id: true, due_date: true },
         }),
         deliveriesOf(this.prisma, orderId),
+        row.status === 'COMPLETED'
+          ? readReceiver(this.prisma, orderId)
+          : undefined,
       ]);
     const { users } = row;
     return {
@@ -149,8 +152,26 @@ export class PrismaOrderReader implements OrderReader {
       })),
       shortages: shortages.map(toStoredShortage),
       deliveries,
+      receivedBy,
     };
   }
+}
+
+/** An order has no column for it: `completeOrder` writes it into the audit log. */
+async function readReceiver(
+  prisma: PrismaService,
+  orderId: string,
+): Promise<string | undefined> {
+  const row = await prisma.audit_events.findFirst({
+    where: {
+      entity_type: 'orders',
+      entity_id: orderId,
+      action: 'ORDER_COMPLETED',
+    },
+    select: { changes: true },
+  });
+  const changes = row?.changes as { received_by?: [null, string] } | undefined;
+  return changes?.received_by?.[1];
 }
 
 function toStoredPayment(
@@ -185,6 +206,7 @@ function toRing(
     ),
     quoteId: row.quote_id ?? undefined,
     serialNo: row.serial_no ?? undefined,
+    warrantyExpiresAt: row.warranty_expires_at ?? undefined,
     promisedDay: promisedDay({
       quotedDate: dayOf(row.quotes?.expected_completion_date),
       dueDate: dayOf(dueDate),

@@ -59,4 +59,9 @@ export class TripPlanningGrpcController implements TripPlanningServiceHandler {
   cancelTrip(request: TripCancelRequest): Promise<DeliveryTripDetail> {
     return this.trips.cancel(request);
   }
+
+  @GrpcMethod(TRIP_PLANNING_SERVICE_NAME, 'CloseTrip')
+  closeTrip(request: TripRequest): Promise<DeliveryTripDetail> {
+    return this.trips.close(request);
+  }
 }

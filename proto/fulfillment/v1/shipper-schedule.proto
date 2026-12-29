@@ -45,6 +45,8 @@ message ShipperDay {
   string shift = 3;
   bool is_special = 4;
   optional string reason = 5;
+  // The shop delivers nothing on this day, whoever works.
+  bool is_holiday = 6;
 }
 
 message ShipperSchedule {

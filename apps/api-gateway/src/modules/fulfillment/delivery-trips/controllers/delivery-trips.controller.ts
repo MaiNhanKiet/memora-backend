@@ -19,6 +19,7 @@ import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { TripPlanningGrpcClient } from '../../clients/trip-planning-grpc.client';
 import {
   ApiCancelDeliveryTripDocs,
+  ApiCloseDeliveryTripDocs,
   ApiGetDeliveryTripDocs,
   ApiListDeliveryTripsDocs,
   ApiPlanDeliveryTripsDocs,
@@ -35,12 +36,12 @@ import {
   SetTripStopsBodyDto,
 } from '../dto/delivery-trips.request.dto';
 import type {
-  DeliveryTripDayDto,
+  ListedDeliveryDayDto,
   DeliveryTripDetailDto,
   PlannedDeliveryDayDto,
 } from '../dto/delivery-trips.response.dto';
 import {
-  toDeliveryTripDayDto,
+  toListedDeliveryDayDto,
   toDeliveryTripDetailDto,
   toPlannedDeliveryDayDto,
 } from '../mappers/delivery-trips-http.mapper';
@@ -57,8 +58,8 @@ export class DeliveryTripsController {
   async list(
     @CurrentUser() user: AuthenticatedPrincipal,
     @Query() { date, shift, status }: ListDeliveryTripsQueryDto,
-  ): Promise<DeliveryTripDayDto> {
-    return toDeliveryTripDayDto(
+  ): Promise<ListedDeliveryDayDto> {
+    return toListedDeliveryDayDto(
       await this.trips.list({
         actor: toVerifiedActor(user),
         date,
@@ -147,6 +148,18 @@ export class DeliveryTripsController {
   ): Promise<DeliveryTripDetailDto> {
     return toDeliveryTripDetailDto(
       await this.trips.cancel({ actor: toVerifiedActor(user), tripId, reason }),
+    );
+  }
+
+  @Post(':tripId/close')
+  @HttpCode(HttpStatus.OK)
+  @ApiCloseDeliveryTripDocs()
+  async close(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param() { tripId }: DeliveryTripParamDto,
+  ): Promise<DeliveryTripDetailDto> {
+    return toDeliveryTripDetailDto(
+      await this.trips.close({ actor: toVerifiedActor(user), tripId }),
     );
   }
 }

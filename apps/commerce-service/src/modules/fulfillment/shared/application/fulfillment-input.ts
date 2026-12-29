@@ -38,6 +38,19 @@ export function requireReason(
   return reason;
 }
 
+/** Nothing for an empty one. */
+export function readNote(
+  value: string | undefined,
+  maxLength: number,
+  dataInvalid: string,
+): string | undefined {
+  const note = value?.trim();
+  if (note && note.length > maxLength) {
+    throw refused('note', `tối đa ${maxLength} ký tự`, dataInvalid);
+  }
+  return note || undefined;
+}
+
 /** 400 `dataInvalid` with what is wrong. */
 export function refused(
   field: string,

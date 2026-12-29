@@ -2,8 +2,10 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
   DELIVERY_SHIFTS,
   DELIVERY_STATES,
+  PARCEL_CONDITIONS,
   type DeliveryShift,
   type DeliveryState,
+  type ParcelCondition,
 } from '@app/contracts';
 
 export class StaffDeliveryDto {
@@ -79,6 +81,31 @@ export class StaffDeliveryDto {
     description: 'The rings are back in the store',
   })
   returnedAt!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'What the shipper wrote about a delivery that failed',
+  })
+  failureNote!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description:
+      'The photo of the shipper. The link ends after ten minutes; `null` also while it cannot be made.',
+  })
+  evidenceUrl!: string | null;
+
+  @ApiProperty({
+    enum: PARCEL_CONDITIONS,
+    nullable: true,
+    description: 'How the rings came back',
+  })
+  returnCondition!: ParcelCondition | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  returnNote!: string | null;
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;

@@ -40,6 +40,7 @@ export interface StoredDelivery extends DeliveryTry {
   /** `YYYY-MM-DD` */
   readonly deliveryDate: string;
   readonly shift: DeliveryShift;
+  readonly trip?: { readonly id: string; readonly code: string };
   /** When it is expected to arrive, once the customer was told. */
   readonly announcedAt?: Date;
   readonly deliveredAt?: Date;
@@ -93,6 +94,7 @@ export interface StoredRing {
   readonly priceLines: readonly PriceEstimateLine[];
   readonly quoteId?: string;
   readonly serialNo?: string;
+  readonly warrantyExpiresAt?: Date;
   /** `YYYY-MM-DD`. The day the customer was told; a ring without a quote has none. */
   readonly promisedDay?: string;
   readonly components: readonly StoredComponent[];
@@ -126,6 +128,8 @@ export interface StoredOrder {
   readonly shortages: readonly StoredShortage[];
   /** Newest first, without those that were cancelled. */
   readonly deliveries: readonly StoredDelivery[];
+  /** COMPLETED: who took the rings. */
+  readonly receivedBy?: string;
 }
 
 /** The QR of a balance that can still be paid. */

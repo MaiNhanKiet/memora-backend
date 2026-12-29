@@ -6,6 +6,8 @@ import type { Shipper } from './shipper-schedule.repository';
 export function toShipperSchedule(
   { id, fullName }: Shipper,
   schedules: WorkSchedules,
+  /** `store_holidays` of the settings. */
+  holidays: readonly string[],
   from: string,
   days: number,
 ): ShipperSchedule {
@@ -22,6 +24,7 @@ export function toShipperSchedule(
         shift,
         isSpecial: special !== undefined,
         reason: special?.reason,
+        isHoliday: holidays.includes(date),
       };
     }),
   };

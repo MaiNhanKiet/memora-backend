@@ -9,20 +9,24 @@ import type {
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { dayOf, toDateColumn } from '../../../shared/deliveries/delivery-days';
+import type { DeliveryRecord } from '../../shared/domain/delivery-record';
+import { readDeliveryRecords } from '../../shared/infrastructure/delivery-records';
 import {
   readAddress,
   readPoint,
 } from '../../shared/infrastructure/delivery-stops';
+import { readUnpaid } from '../../shared/infrastructure/ready-orders';
 import { readShippers } from '../../shared/infrastructure/shippers';
 import type { TripReader } from '../application/trip.reader';
 import type {
   StoredDay,
+  StoredStop,
   StoredTrip,
   TripWithStops,
 } from '../domain/stored-trip';
 import { lastLeftOut } from './day-plans';
+import { readFormerStops } from './former-stops';
 import { readFreeShippers } from './free-shippers';
-import { readUnpaid } from './unpaid-orders';
 
 const SHIPPER = {
   users_delivery_trips_shipper_user_idTousers: { select: { full_name: true } },
@@ -66,10 +70,17 @@ export class PrismaTripReader implements TripReader {
         orderId: order.id,
         orderCode: order.order_code,
         recipientName: order.recipient_name,
+        recipientPhone: order.recipient_phone,
         address: readAddress(order.delivery_address).address,
         shift: row.shift as DeliveryShift,
       })),
       leftOut,
+      hadTrip: waiting.length
+        ? await readFormerStops(
+            this.prisma,
+            trips.map(({ id }) => id),
+          )
+        : new Set(),
     };
   }
 
@@ -94,6 +105,10 @@ export class PrismaTripReader implements TripReader {
       this.prisma,
       deliveries.map(({ orders }) => orders),
     );
+    const records = await readDeliveryRecords(
+      this.prisma,
+      deliveries.map(({ id }) => id),
+    );
     return {
       ...toStored(trip),
       stops: deliveries.map(({ orders: order, ...stop }) => ({
@@ -109,6 +124,11 @@ export class PrismaTripReader implements TripReader {
         ringCount: order._count.ring_items,
         status: stop.status as DeliveryState,
         isPaid: !unpaid.has(order.id),
+        deliveredAt: stop.delivered_at ?? undefined,
+        failureReason: stop.failure_reason ?? undefined,
+        faultParty: stop.fault_party ?? undefined,
+        returnedAt: stop.returned_at ?? undefined,
+        ...said(tripId, records.get(stop.id)),
       })),
     };
   }
@@ -124,6 +144,19 @@ export class PrismaTripReader implements TripReader {
       fullName,
     }));
   }
+}
+
+/** An issue of an earlier trip was put right, or it would not be on this one. */
+function said(
+  tripId: string,
+  record: DeliveryRecord | undefined,
+): Pick<StoredStop, 'failureNote' | 'evidence' | 'parcelIssue'> {
+  const { failure, parcelIssue: issue } = record ?? {};
+  return {
+    failureNote: failure?.note,
+    evidence: failure?.evidence,
+    parcelIssue: issue?.tripId === tripId ? issue.note : undefined,
+  };
 }
 
 function toStored(row: TripRow): Omit<StoredTrip, 'stops'> {

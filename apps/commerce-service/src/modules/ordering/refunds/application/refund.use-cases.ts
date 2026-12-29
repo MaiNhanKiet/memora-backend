@@ -28,6 +28,7 @@ import {
   type StaffPaymentRequest,
   type VerifiedActor,
 } from '@app/contracts';
+import { EvidenceFiles } from '../../../shared/experience-grpc/evidence-files';
 import { outage } from '../../../shared/outage';
 import { BalanceSettlement } from '../../balances/application/balance-settlement';
 import { DepositSettlement } from '../../deposits/application/deposit-settlement';
@@ -47,7 +48,6 @@ import {
 import { ASK_FOR_MS, payoutReference } from '../domain/payout';
 import { last4 } from '../domain/refund-destination';
 import { refundLimit } from '../domain/refund-limit';
-import { EvidenceFiles } from './evidence-files';
 import { Payers } from './payers';
 import { PAYMENT_RECORDS, type PaymentRecords } from './payment-records.port';
 import { toBankAccount, toBlocker, toStaffPayment } from './payment-view';
