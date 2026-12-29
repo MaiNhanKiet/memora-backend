@@ -5,6 +5,7 @@ import type {
   ClaimedRing,
   ClaimLine,
   ClaimListItem,
+  ClaimPickupCode,
   ClaimProposal,
 } from '@app/contracts';
 import { toFileDto } from '../../../catalog/shared/mappers/catalog-http.mapper';
@@ -13,6 +14,7 @@ import type {
   ClaimDto,
   ClaimedRingDto,
   ClaimLineDto,
+  ClaimPickupCodeDto,
   ClaimSummaryDto,
   OwnClaimListItemDto,
 } from '../dto/claims.response.dto';
@@ -85,12 +87,25 @@ export function toClaimDto(claim: ClaimDetail): ClaimDto {
     proposal: claim.proposal
       ? toProposalDto(claim.proposal, toClaimLineDto)
       : null,
+    fee: claim.fee
+      ? {
+          amountVnd: toSafeInt64(claim.fee.amountVnd),
+          paidAt: claim.fee.paidAt ?? null,
+        }
+      : null,
     pictures: (claim.pictures ?? []).map(toFileDto),
     timeline: (claim.timeline ?? []).map(({ code, at }) => ({ code, at })),
     createdAt: claim.createdAt,
     updatedAt: claim.updatedAt,
     closedAt: claim.closedAt ?? null,
   };
+}
+
+export function toClaimPickupCodeDto({
+  code,
+  expiresAt,
+}: ClaimPickupCode): ClaimPickupCodeDto {
+  return { code, expiresAt };
 }
 
 export function toClaimSummaryDto(claim: ClaimListItem): ClaimSummaryDto {

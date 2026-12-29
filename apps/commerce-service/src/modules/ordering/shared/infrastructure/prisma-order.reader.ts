@@ -26,6 +26,7 @@ import type {
   StoredPayment,
   StoredRing,
 } from '../domain/stored-order';
+import { claimOfFee, extraOfFee } from './claim-fees';
 import { findSubstitutes, PART_OF_RING } from './find-substitutes';
 import { toStoredShortage } from './shortage-row';
 import { deliveriesOf } from './stored-deliveries';
@@ -59,6 +60,9 @@ type EngravingRow = RingRow['ring_engravings'][number];
 type ComponentRow = Prisma.ring_item_componentsGetPayload<{
   include: typeof COMPONENT_PARTS;
 }>;
+
+type PaymentRow = Prisma.paymentsGetPayload<object>;
+type ClaimRow = Prisma.claimsGetPayload<object>;
 
 /**
  * Payments, components, shortages, work orders, deliveries and what was asked about them have a partial
@@ -96,6 +100,7 @@ export class PrismaOrderReader implements OrderReader {
       deliveries,
       deliveryRequest,
       receivedBy,
+      claims,
     ] = await Promise.all([
       this.prisma.ring_item_components.findMany({
         where: { ring_items: { order_id: orderId } },
@@ -139,6 +144,11 @@ export class PrismaOrderReader implements OrderReader {
       row.status === 'COMPLETED'
         ? readReceiver(this.prisma, orderId)
         : undefined,
+      row.status === 'COMPLETED'
+        ? this.prisma.claims.findMany({
+            where: { ring_items: { order_id: orderId } },
+          })
+        : [],
     ]);
     const { users } = row;
     return {
@@ -168,11 +178,16 @@ export class PrismaOrderReader implements OrderReader {
           works.find(({ ring_item_id }) => ring_item_id === ring.id)?.due_date,
         ),
       ),
-      payments: payments.map((payment) => ({
-        ...toStoredPayment(payment),
-        refundOf: payment.payments?.payment_type as
-          OrderPaymentType | undefined,
-      })),
+      payments: payments
+        .map((payment) => ({
+          ...toStoredPayment(payment),
+          refundOf: payment.payments?.payment_type as
+            OrderPaymentType | undefined,
+          fee: feeOf(payment, payments, claims),
+        }))
+        .filter(
+          ({ fee }) => !fee || !customerId || fee.requesterId === customerId,
+        ),
       shortages: await withSubstitutes(this.prisma, shortages),
       deliveries,
       deliveryRequest: deliveryRequest
@@ -216,6 +231,21 @@ async function readReceiver(
   });
   const changes = row?.changes as { received_by?: [null, string] } | undefined;
   return changes?.received_by?.[1];
+}
+
+function feeOf(
+  payment: PaymentRow,
+  known: readonly PaymentRow[],
+  claims: readonly ClaimRow[],
+): StoredPayment['fee'] {
+  const source = known.find(({ id }) => id === payment.source_payment_id);
+  const fee = source ?? payment;
+  if (fee.payment_type !== 'SERVICE_FEE') return undefined;
+  const claim = claimOfFee(claims, fee);
+  return {
+    requesterId: claim?.requester_user_id,
+    extraVnd: extraOfFee(payment, claim, known),
+  };
 }
 
 function toStoredPayment(

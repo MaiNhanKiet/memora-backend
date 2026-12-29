@@ -1,5 +1,6 @@
 import type { ClaimState, ClaimWish } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
+import { CLAIM_ENTITY } from '../../../shared/claims/claim-log';
 import type { V3Client } from '../../../shared/v3-client';
 import type {
   ClaimCounts,
@@ -7,7 +8,6 @@ import type {
   ListedClaim,
 } from '../application/claim-store.port';
 import { CLAIM_ACTION } from '../domain/stored-claim';
-import { CLAIM_ENTITY } from './claim-rows';
 
 /** Conditions on a claim `c`. The numbers and the lists use the same ones. */
 const IS_OPEN = Prisma.sql`c.status NOT IN ('CLOSED', 'REJECTED', 'CANCELLED')`;
@@ -29,6 +29,9 @@ interface ListedRow {
   status: string;
   requested_type: string;
   resolution: string | null;
+  amount_vnd: bigint;
+  is_fee_paid: boolean;
+  has_work_order: boolean;
   serial_no: string;
   new_serial_no: string | null;
   ring_name: string;
@@ -52,6 +55,10 @@ export async function listClaims(
 ): Promise<ListedClaim[]> {
   const rows = await client.$queryRaw<ListedRow[]>`
     SELECT c.id, c.ring_item_id, c.claim_code, c.status, c.requested_type, c.resolution,
+      c.amount_vnd, c.work_order_id IS NOT NULL AS has_work_order,
+      EXISTS (
+        SELECT 1 FROM ordering.payments p
+        WHERE p.id = c.payment_id AND p.status = 'SUCCEEDED') AS is_fee_paid,
       c.serial_no, c.new_serial_no,
       coalesce(r.design_snapshot->>'template', '') AS ring_name,
       c.received_at IS NOT NULL AS is_ring_in_store,
@@ -69,6 +76,9 @@ export async function listClaims(
     status: row.status as ClaimState,
     requestedType: row.requested_type as ClaimWish,
     resolution: row.resolution ?? undefined,
+    amountVnd: row.amount_vnd,
+    isFeePaid: row.is_fee_paid,
+    hasWorkOrder: row.has_work_order,
     serialNo: row.serial_no,
     newSerialNo: row.new_serial_no ?? undefined,
     ringName: row.ring_name,

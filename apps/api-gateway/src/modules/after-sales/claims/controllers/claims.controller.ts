@@ -9,6 +9,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import type { SuccessResponse } from '@app/common';
@@ -22,14 +23,20 @@ import {
 } from '../../../../common/grpc/verified-actor';
 import { toGrpcPagination } from '../../../../common/mappers/grpc-pagination.mapper';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
+import type { DepositDto } from '../../../ordering/payments/dto/order-payment.dto';
+import { toDepositDto } from '../../../ordering/payments/mappers/order-payment-http.mapper';
+import { assertPaymentRedirectUrlsAllowed } from '../../../ordering/payments/payment-redirect-url';
 import { ClaimsGrpcClient } from '../../clients/claims-grpc.client';
 import {
   ApiAnswerOwnProposalDocs,
   ApiCancelClaimDocs,
   ApiCreateClaimDocs,
   ApiGetOwnClaimDocs,
+  ApiGetPickupCodeDocs,
   ApiListClaimableRingsDocs,
   ApiListOwnClaimsDocs,
+  ApiPayClaimFeeDocs,
+  ApiRenewPickupCodeDocs,
   ApiSendClaimInfoDocs,
 } from '../docs/claims.swagger';
 import {
@@ -38,16 +45,19 @@ import {
   ClaimParamDto,
   CreateClaimBodyDto,
   ListOwnClaimsQueryDto,
+  PayClaimFeeBodyDto,
   SendClaimInfoBodyDto,
 } from '../dto/claims.request.dto';
 import type {
   ClaimableRingDto,
   ClaimDto,
+  ClaimPickupCodeDto,
   OwnClaimListItemDto,
 } from '../dto/claims.response.dto';
 import {
   toClaimableRingDto,
   toClaimDto,
+  toClaimPickupCodeDto,
   toOwnClaimListItemDto,
 } from '../mappers/claims-http.mapper';
 
@@ -55,7 +65,10 @@ import {
 @ApiTags('after-sales-claims')
 @Controller('claims')
 export class ClaimsController {
-  constructor(private readonly claims: ClaimsGrpcClient) {}
+  constructor(
+    private readonly claims: ClaimsGrpcClient,
+    private readonly config: ConfigService,
+  ) {}
 
   @Get('rings')
   @Header('Cache-Control', 'private, no-store')
@@ -177,6 +190,61 @@ export class ClaimsController {
         claimId,
         reason: reason ?? undefined,
       }),
+    );
+  }
+
+  @Post(':claimId/payments')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiAllowGuest({ verified: true, claims: true })
+  @ApiPayClaimFeeDocs()
+  async payFee(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param() { claimId }: ClaimParamDto,
+    @Body() { returnUrl, cancelUrl }: PayClaimFeeBodyDto,
+  ): Promise<DepositDto> {
+    assertPaymentRedirectUrlsAllowed(
+      { returnUrl, cancelUrl },
+      this.config.get<string[]>('apiGateway.mobileRedirectUris') ?? [],
+    );
+    return toDepositDto(
+      await this.claims.openPayment({
+        actor: toActorFromUserOrGuest(user, guest),
+        claimId,
+        returnUrl,
+        cancelUrl,
+      }),
+    );
+  }
+
+  @Get(':claimId/pickup-code')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiAllowGuest({ verified: true, claims: true })
+  @ApiGetPickupCodeDocs()
+  async pickupCode(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param() { claimId }: ClaimParamDto,
+  ): Promise<ClaimPickupCodeDto> {
+    const actor = toActorFromUserOrGuest(user, guest);
+    return toClaimPickupCodeDto(
+      await this.claims.pickupCode({ actor, claimId }),
+    );
+  }
+
+  @Post(':claimId/pickup-code')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiAllowGuest({ verified: true, claims: true })
+  @ApiRenewPickupCodeDocs()
+  async renewPickupCode(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param() { claimId }: ClaimParamDto,
+  ): Promise<ClaimPickupCodeDto> {
+    const actor = toActorFromUserOrGuest(user, guest);
+    return toClaimPickupCodeDto(
+      await this.claims.renewPickupCode({ actor, claimId }),
     );
   }
 }

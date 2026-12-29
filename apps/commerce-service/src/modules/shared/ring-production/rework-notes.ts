@@ -7,6 +7,8 @@ export interface ReworkNote {
   readonly ringItemIds: readonly string[];
   readonly note: string;
   readonly decidedAt: Date;
+  /** The parcel was lost, so all of it is made again. Else the customer did not take it. */
+  readonly isLost: boolean;
 }
 
 /** Why rings of these orders are worked on again, the last decision first. */
@@ -26,11 +28,16 @@ export async function readReworkNotes(
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
   });
   return rows.map(({ changes, created_at }) => {
-    const said = changes as { ring_item_ids: string[]; note: string };
+    const said = changes as {
+      ring_item_ids: string[];
+      note: string;
+      parcel_lost?: boolean;
+    };
     return {
       ringItemIds: said.ring_item_ids,
       note: said.note,
       decidedAt: created_at,
+      isLost: said.parcel_lost === true,
     };
   });
 }

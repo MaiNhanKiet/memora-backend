@@ -2,8 +2,14 @@ import { HttpStatus } from '@nestjs/common';
 import { CLAIM_REASONS, IAM_ERROR } from '@app/contracts';
 import { answerRefusals, type RefusalTexts } from '../../../shared/refusal';
 
-const { BAD_REQUEST, CONFLICT, FORBIDDEN, NOT_FOUND, PRECONDITION_FAILED } =
-  HttpStatus;
+const {
+  BAD_REQUEST,
+  CONFLICT,
+  FORBIDDEN,
+  NOT_FOUND,
+  PRECONDITION_FAILED,
+  TOO_MANY_REQUESTS,
+} = HttpStatus;
 
 const TEXTS: RefusalTexts = {
   // Comes with details.
@@ -71,6 +77,36 @@ const TEXTS: RefusalTexts = {
   [CLAIM_REASONS.PRICE_CHANGED]: {
     status: CONFLICT,
     message: 'Giá vừa thay đổi. Mời bạn xem lại số tiền mới.',
+  },
+  // Comes with details.
+  [CLAIM_REASONS.PARTS_NOT_DECIDED]: {
+    status: PRECONDITION_FAILED,
+    message: 'Chọn trả kho hoặc hủy cho từng vật liệu thợ đang giữ.',
+  },
+  [CLAIM_REASONS.FEE_NOT_OPEN]: {
+    status: CONFLICT,
+    message: 'Yêu cầu này không còn khoản phí nào cần thanh toán.',
+  },
+  [CLAIM_REASONS.FEE_NOT_PAID]: {
+    status: CONFLICT,
+    message: 'Cần thanh toán phí dịch vụ trước khi nhận nhẫn.',
+  },
+  [CLAIM_REASONS.NO_PICKUP_CODE]: {
+    status: CONFLICT,
+    message: 'Yêu cầu này hiện không có mã nhận nhẫn.',
+  },
+  [CLAIM_REASONS.PICKUP_CODE_REQUIRED]: {
+    status: PRECONDITION_FAILED,
+    message: 'Cần quét mã nhận nhẫn của khách.',
+  },
+  [CLAIM_REASONS.PICKUP_CODE_INVALID]: {
+    status: NOT_FOUND,
+    message:
+      'Mã nhận nhẫn không đúng, đã dùng hoặc đã hết hạn. Mời khách mở lại trang yêu cầu.',
+  },
+  [CLAIM_REASONS.PICKUP_CODE_LOCKED]: {
+    status: TOO_MANY_REQUESTS,
+    message: 'Bạn đã nhập sai quá nhiều lần. Mời bạn thử lại sau 15 phút.',
   },
   // From IAM, for the person at the counter.
   [IAM_ERROR.EMAIL_CODE_INVALID]: {

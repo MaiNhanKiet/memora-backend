@@ -19,6 +19,10 @@ export class ClaimSettings {
     return this.settings.get('store_holidays');
   }
 
+  pickupCodeDays(): Promise<number> {
+    return this.settings.get('claim_pickup_qr_days');
+  }
+
   serviceWarrantyDays(): Promise<number> {
     return this.settings.get('service_warranty_days');
   }

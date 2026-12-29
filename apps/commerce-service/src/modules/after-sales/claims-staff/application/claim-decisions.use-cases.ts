@@ -17,6 +17,8 @@ import {
 } from '@app/contracts';
 import { StaffPermissions } from '../../../shared/iam-grpc/staff-permissions';
 import { Refusal } from '../../../shared/refusal';
+import { PickupCodeUseCases } from '../../claims-handover/application/pickup-code.use-cases';
+import { StartRepairsUseCase } from '../../claims-repairs/application/start-repairs.use-case';
 import {
   readAmount,
   readPictureIds,
@@ -47,7 +49,11 @@ import {
   takeRing,
   triage,
 } from '../../claims-shared/domain/claim-decisions';
-import { requireStep } from '../../claims-shared/domain/claim-steps';
+import {
+  handoverOf,
+  hasPickupCode,
+  requireStep,
+} from '../../claims-shared/domain/claim-steps';
 import { priceProposal } from '../../claims-shared/domain/price-proposal';
 import {
   isEscalated,
@@ -73,6 +79,8 @@ export class ClaimDecisionsUseCases {
     private readonly pictures: ClaimPictures,
     private readonly views: ClaimViews,
     private readonly notices: ClaimNotices,
+    private readonly repairs: StartRepairsUseCase,
+    private readonly codes: PickupCodeUseCases,
   ) {}
 
   triage(request: ClaimTriageRequest, clock = now): Promise<ClaimStaffDetail> {
@@ -171,7 +179,7 @@ export class ClaimDecisionsUseCases {
         },
       );
       if (isNew && !isAgreed) this.notices.proposed(claim, holidays);
-      return this.views.forStaff(claim, clock());
+      return this.showStarted(claim, clock);
     });
   }
 
@@ -204,7 +212,7 @@ export class ClaimDecisionsUseCases {
             at,
           ),
       );
-      return this.views.forStaff(claim, clock());
+      return this.showStarted(claim, clock);
     });
   }
 
@@ -216,7 +224,7 @@ export class ClaimDecisionsUseCases {
         clock,
         confirmPlan,
       );
-      return this.views.forStaff(claim, clock());
+      return this.showStarted(claim, clock);
     });
   }
 
@@ -246,23 +254,42 @@ export class ClaimDecisionsUseCases {
         throw refused('ringChecked', 'cần kiểm tra nhẫn cùng khách trước');
       }
       const note = readText('note', request.note);
+      const { code } = request;
+      let isCodeTaken = false;
       const { claim, isNew } = await this.decide(
         request,
-        ['HAND_BACK', note],
+        // Not the code itself: this is kept.
+        ['HAND_BACK', note, Boolean(code)],
         clock,
-        (found) => handBack(found, note),
+        (found) => handBack(found, note, isCodeTaken),
+        async (found, byUserId) => {
+          if (!hasPickupCode(handoverOf(found))) return;
+          await this.codes.take(found, code, byUserId);
+          isCodeTaken = true;
+        },
       );
       if (isNew) this.notices.closed(claim);
       return this.views.forStaff(claim, clock());
     });
   }
 
-  /** After an escalation only a Manager decides. IAM is asked before the claim is locked. */
+  private async showStarted(
+    claim: StoredClaim,
+    clock: Clock,
+  ): Promise<ClaimStaffDetail> {
+    return this.views.forStaff(await this.repairs.after(claim, clock), clock());
+  }
+
+  /**
+   * After an escalation only a Manager decides. IAM is asked before the claim is locked, and so is what
+   * `prepare` asks for; it runs only for somebody who may decide.
+   */
   private async decide(
     { actor, claimId }: ClaimRequest,
     request: readonly unknown[],
     clock: Clock,
     decide: Decide,
+    prepare?: (claim: StoredClaim, actorUserId: string) => Promise<void>,
   ): ReturnType<ClaimStore['change']> {
     const actorUserId = staffOf(actor);
     const id = requireId(claimId);
@@ -270,12 +297,21 @@ export class ClaimDecisionsUseCases {
       actorUserId,
       PERMISSIONS.CLAIM_MANAGE,
     );
+    const requireRight = (found: StoredClaim) => {
+      if (!isManager && isEscalated(found)) {
+        throw new Refusal(CLAIM_REASONS.NEEDS_MANAGER);
+      }
+    };
+    if (prepare) {
+      const found = await this.claims.find({ claimId: id });
+      if (!found) throw new Refusal(CLAIM_REASONS.NOT_FOUND);
+      requireRight(found);
+      await prepare(found, actorUserId);
+    }
     return this.claims.change(
       { claimId: id, actorUserId, request, clock },
       (found, tools) => {
-        if (!isManager && isEscalated(found)) {
-          throw new Refusal(CLAIM_REASONS.NEEDS_MANAGER);
-        }
+        requireRight(found);
         return decide(found, tools);
       },
     );

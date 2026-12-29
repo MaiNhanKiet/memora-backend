@@ -6,6 +6,7 @@ import {
   CLAIM_REASONS,
   CLAIM_STAFF_SERVICE_NAME,
   CLAIMS_PACKAGE,
+  ORDER_REASONS,
   SETTING_REASONS,
   type ClaimAnswerRequest,
   type ClaimCallerRequest,
@@ -14,6 +15,8 @@ import {
   type ClaimHandBackRequest,
   type ClaimIntakeRequest,
   type ClaimListItem,
+  type ClaimPaymentRequest,
+  type ClaimPickupCodeCheckRequest,
   type ClaimProposeRequest,
   type ClaimRequest,
   type ClaimRingLookup,
@@ -22,8 +25,10 @@ import {
   type ClaimStaffListRequest,
   type ClaimStaffServiceClient,
   type ClaimStageCounts,
+  type ClaimStopRepairRequest,
   type ClaimTriageRequest,
   type CounterClaimCreateRequest,
+  type DepositPayment,
   type PaginatedGrpcResult,
 } from '@app/contracts';
 import {
@@ -35,6 +40,8 @@ const CLAIMS_STAFF_GRPC_CLIENT = 'CLAIMS_STAFF_GRPC_CLIENT';
 
 /** IAM, the settings and the pictures are asked for, and another step of the same claim is waited for. */
 const STEP_TIMEOUT_MS = 15_000;
+/** A few calls to PayOS, each 5 s at most. */
+const PAYMENT_TIMEOUT_MS = 40_000;
 
 export function claimsStaffGrpcClientOptions() {
   return domainGrpcClientOptions({
@@ -64,6 +71,8 @@ export class ClaimsStaffGrpcClient
         SETTING_REASONS.UNAVAILABLE,
         ASSET_REASONS.STORAGE_UNAVAILABLE,
         CLAIM_REASONS.IDENTITY_UNAVAILABLE,
+        CLAIM_REASONS.PICKUP_CODE_UNAVAILABLE,
+        ORDER_REASONS.PAYMENT_UNAVAILABLE,
       ],
     });
   }
@@ -149,6 +158,28 @@ export class ClaimsStaffGrpcClient
     return this.unary(
       (metadata) => this.claims.handBack(request, metadata),
       STEP_TIMEOUT_MS,
+    );
+  }
+
+  stopRepair(request: ClaimStopRepairRequest): Promise<ClaimStaffDetail> {
+    return this.unary(
+      (metadata) => this.claims.stopRepair(request, metadata),
+      STEP_TIMEOUT_MS,
+    );
+  }
+
+  openPayment(request: ClaimPaymentRequest): Promise<DepositPayment> {
+    return this.unary(
+      (metadata) => this.claims.openCounterPayment(request, metadata),
+      PAYMENT_TIMEOUT_MS,
+    );
+  }
+
+  checkPickupCode(
+    request: ClaimPickupCodeCheckRequest,
+  ): Promise<ClaimStaffDetail> {
+    return this.unary((metadata) =>
+      this.claims.checkPickupCode(request, metadata),
     );
   }
 }

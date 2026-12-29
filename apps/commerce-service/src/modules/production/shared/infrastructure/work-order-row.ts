@@ -1,10 +1,18 @@
 import type { Prisma } from '../../../../../generated/prisma/client';
 import type { Person } from '../domain/stored-work-order';
 
-/** A work order with its ring, its order and the quote of the ring. */
+/** A work order with its ring, its order, the quote of the ring and the claim it repairs. */
 export const WITH_RING = {
   users_work_orders_jeweler_user_idTousers: {
     select: { id: true, full_name: true },
+  },
+  claims: {
+    select: {
+      id: true,
+      claim_code: true,
+      requester_user_id: true,
+      evidence_asset_ids: true,
+    },
   },
   ring_items: {
     include: {

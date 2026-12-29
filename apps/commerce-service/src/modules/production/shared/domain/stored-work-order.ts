@@ -3,6 +3,7 @@ import type {
   PricedEngravingType,
   QcChecklist,
   QcResult,
+  ReworkReason,
   RingEngravingStatus,
   RingItemStatus,
   RingWorkType,
@@ -71,6 +72,12 @@ export interface ListedWorkOrder {
   readonly quotedDate?: string;
   readonly issueNote?: string;
   readonly failedChecks: number;
+  /** WARRANTY: the claim it is for. */
+  readonly claim?: { readonly id: string; readonly code: string };
+  /** The open one of the ring. */
+  readonly workshopBlankId?: string;
+  /** REWORK after a delivery that failed. */
+  readonly reworkReason?: ReworkReason;
   readonly createdAt: Date;
   readonly startedAt?: Date;
   readonly completedAt?: Date;
@@ -97,4 +104,6 @@ export interface StoredWorkOrder extends ListedWorkOrder {
     readonly checkedAt: Date;
   }[];
   readonly assignedBy?: Person;
+  /** WARRANTY: what the staff photographed when they took the ring. */
+  readonly pictureIds: readonly string[];
 }

@@ -3,9 +3,16 @@ import {
   CLAIM_REASONS,
   type ClaimTriageAction,
 } from '@app/contracts';
+import { dueAfter } from '../../../shared/claims/working-days';
 import { Refusal } from '../../../shared/refusal';
 import { amountOf, type ClaimChange, type NewProposal } from './claim-change';
-import { isQuickService, requireStep } from './claim-steps';
+import {
+  handoverOf,
+  isFeeOpen,
+  isQuickService,
+  needsPickupCode,
+  requireStep,
+} from './claim-steps';
 import { atCurrentPrice } from './price-proposal';
 import { toProposalJson } from './proposal-json';
 import {
@@ -13,7 +20,6 @@ import {
   type StoredClaim,
   type StoredLine,
 } from './stored-claim';
-import { dueAfter } from './working-days';
 
 /** `claim_sla_days` and `store_holidays` of the settings. */
 export interface ClaimDays {
@@ -226,11 +232,18 @@ export function escalate(claim: StoredClaim, reason: string): ClaimChange {
   };
 }
 
+/** `isCodeTaken`: the code of this claim was shown, and is used up. */
 export function handBack(
   claim: StoredClaim,
   note: string | undefined,
+  isCodeTaken: boolean,
 ): ClaimChange {
+  const handover = handoverOf(claim);
+  if (isFeeOpen(handover)) throw new Refusal(CLAIM_REASONS.FEE_NOT_PAID);
   requireStep('HAND_BACK', claim);
+  if (needsPickupCode(handover) && !isCodeTaken) {
+    throw new Refusal(CLAIM_REASONS.PICKUP_CODE_REQUIRED);
+  }
   return {
     status: 'CLOSED',
     events: [{ action: CLAIM_ACTION.CLOSED, ...(note && { facts: { note } }) }],

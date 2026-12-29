@@ -9,6 +9,12 @@ export interface NoticedRefund {
   readonly orderId: string;
   readonly orderCode: string;
   readonly customerId: string;
+  /** Of a fee: the money goes to the requester, who can be somebody else than the buyer. */
+  readonly claim?: {
+    readonly id: string;
+    readonly code: string;
+    readonly requesterId: string;
+  };
   readonly amountVnd: bigint;
 }
 

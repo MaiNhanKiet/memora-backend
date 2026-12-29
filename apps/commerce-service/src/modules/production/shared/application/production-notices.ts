@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { EnqueueNotificationRequest } from '@app/contracts';
 import { Notices } from '../../../shared/experience-grpc/notices';
+import { assignedNotice } from '../../../shared/ring-production/assigned-notice';
 import { dayMonthYear, vnd } from '../../../shared/experience-grpc/notice-text';
 
 /** A work order after a change, for who has to hear of it. */
@@ -13,6 +14,16 @@ export interface ChangedWork {
   readonly customerId: string;
 }
 
+/** A claim after its work order changed it. */
+export interface RepairedClaim {
+  readonly id: string;
+  readonly code: string;
+  readonly requesterId: string;
+  /** What the customer pays before the ring is handed back. */
+  readonly amountVnd: bigint;
+  readonly updatedAt: Date;
+}
+
 /**
  * Send them after the commit; nobody waits for a notice. `at` is part of a key when the same can happen
  * again to one work order.
@@ -22,7 +33,7 @@ export class ProductionNotices {
   constructor(private readonly notices: Notices) {}
 
   assigned(work: ChangedWork, at: Date): void {
-    this.toJeweler(work, 'WORK_ORDER_ASSIGNED', `assigned:${at.getTime()}`);
+    void this.notices.send(assignedNotice(work, at));
   }
 
   issueReported(work: ChangedWork, at: Date): void {
@@ -70,6 +81,22 @@ export class ProductionNotices {
     );
   }
 
+  repairReady(claim: RepairedClaim): void {
+    this.toClaimant(
+      claim,
+      'CLAIM_SERVICE_READY',
+      'service-ready',
+      claim.amountVnd > 0n ? { feeAmount: vnd(claim.amountVnd) } : {},
+    );
+  }
+
+  /** `day`: `YYYY-MM-DD`. */
+  repairMoved(claim: RepairedClaim, day: string): void {
+    this.toClaimant(claim, 'CLAIM_ETA_CHANGED', 'moved', {
+      expectedDate: dayMonthYear(day),
+    });
+  }
+
   private toJeweler(
     work: ChangedWork,
     notificationType: EnqueueNotificationRequest['notificationType'],
@@ -100,6 +127,24 @@ export class ProductionNotices {
       variables: {
         workOrderNo: work.workOrderCode,
         actionPath: `/admin/production/work-orders/${work.workOrderId}`,
+      },
+    });
+  }
+
+  private toClaimant(
+    { id, code, requesterId, updatedAt }: RepairedClaim,
+    notificationType: EnqueueNotificationRequest['notificationType'],
+    event: string,
+    variables: Record<string, string> = {},
+  ): void {
+    void this.notices.send({
+      eventKey: `claim:${id}:${event}:${updatedAt.getTime()}`,
+      notificationType,
+      userId: requesterId,
+      variables: {
+        claimNo: code,
+        ...variables,
+        actionPath: `/claims/${id}`,
       },
     });
   }

@@ -1,6 +1,9 @@
 import type { EndedWork } from '../../../shared/ring-production/end-production';
 import type { OrderedDesign } from '../../../shared/orders/design-snapshot';
-import type { ChangedWork } from '../../shared/application/production-notices';
+import type {
+  ChangedWork,
+  RepairedClaim,
+} from '../../shared/application/production-notices';
 import type {
   Person,
   RingEngraving,
@@ -44,6 +47,11 @@ export interface WorkOrderRepository {
     /** The work went from this Jeweler to another one. */
     readonly takenFrom?: EndedWork;
     readonly tellDelayTo?: string;
+    /** The day of a repair is what its claim promises. */
+    readonly movedClaim?: {
+      readonly claim: RepairedClaim;
+      readonly day: string;
+    };
   }>;
   resolveIssue(
     input: Change & { readonly workOrderId: string; readonly note?: string },

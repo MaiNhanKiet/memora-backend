@@ -15,6 +15,12 @@ import type {
 type Transaction = Prisma.TransactionClient;
 type Amount = Pick<ReceivedMoney, 'amountVnd'>;
 
+const AMOUNT_FIELDS: Readonly<Record<string, string>> = {
+  DEPOSIT: 'deposit_vnd',
+  BALANCE: 'balance_vnd',
+  SERVICE_FEE: 'fee_vnd',
+};
+
 /** The payment is what came, so that this can be given back. */
 export async function takeMoney(
   tx: Transaction,
@@ -38,8 +44,9 @@ export function amountChange(
   { payment_type, amount_vnd }: payments,
   { amountVnd }: Amount,
 ): Record<string, [number, number]> {
-  const field = payment_type === 'DEPOSIT' ? 'deposit_vnd' : 'balance_vnd';
-  return { [field]: [Number(amount_vnd), Number(amountVnd)] };
+  return {
+    [AMOUNT_FIELDS[payment_type]]: [Number(amount_vnd), Number(amountVnd)],
+  };
 }
 
 /**

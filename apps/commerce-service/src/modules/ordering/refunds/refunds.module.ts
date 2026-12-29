@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { BalancesModule } from '../balances/balances.module';
+import { ClaimFeesModule } from '../claim-fees/claim-fees.module';
 import { DepositsModule } from '../deposits/deposits.module';
 import { OrderingSharedModule } from '../shared/ordering-shared.module';
 import { AskPayoutsUseCase } from './application/ask-payouts.use-case';
@@ -29,7 +30,12 @@ import { RefundGrpcController } from './presentation/refund.grpc.controller';
 
 /** Money that goes back, the payments the staff see, and the documents of a buyer. */
 @Module({
-  imports: [OrderingSharedModule, DepositsModule, BalancesModule],
+  imports: [
+    OrderingSharedModule,
+    DepositsModule,
+    BalancesModule,
+    ClaimFeesModule,
+  ],
   controllers: [RefundGrpcController],
   providers: [
     PaymentListsUseCases,

@@ -14,6 +14,7 @@ import {
   toChangedWork,
   type LockedWork,
 } from '../../shared/infrastructure/change-work-order';
+import { finishRepair } from '../../shared/infrastructure/repair-claim';
 import { withNewCode } from '../../../shared/with-new-code';
 import type { QualityCheckRepository } from '../application/quality-check.repository';
 
@@ -66,7 +67,18 @@ async function recordCheck(
     });
     return { work: toChangedWork(work), checkId };
   }
-  // A ring has one serial number for its whole life, also after it was repaired.
+  if (work.work_type === 'WARRANTY') {
+    const repaired = await finishRepair(tx, work, checkedByUserId, now);
+    await moveWork(tx, work, {
+      to: 'COMPLETED',
+      ring: { from: 'QC_PASSED', to: 'QC_PASSED' },
+      data: { completed_at: now },
+      now,
+    });
+    await recordWork(tx, work, 'ORDER_RING_CHECK_PASSED', checkedByUserId);
+    return { work: toChangedWork(work), checkId, repaired };
+  }
+  // A ring has one serial number for its whole life, also after it was made again.
   const serialNo = work.ring_items.serial_no ?? newSerialNo;
   await moveWork(tx, work, {
     to: 'COMPLETED',
@@ -87,7 +99,7 @@ async function recordCheck(
   };
 }
 
-/** The last ring makes the whole order ready (PRO-10). Work under warranty changes no order. */
+/** The last ring makes the whole order ready (PRO-10). */
 async function finishOrder(
   tx: Transaction,
   order: orders,

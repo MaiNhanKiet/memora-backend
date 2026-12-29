@@ -9,6 +9,7 @@ import type {
   ClaimServiceOption,
   ClaimStaffDetail,
   ClaimStageCounts,
+  ClaimWorkOrder,
   ProposedService,
 } from '@app/contracts';
 import {
@@ -24,6 +25,7 @@ import type {
   ClaimPersonDto,
   ClaimServiceOptionDto,
   ClaimStageCountsDto,
+  ClaimWorkOrderDto,
   RingLookupDto,
   StaffClaimDto,
   StaffClaimLineDto,
@@ -70,6 +72,8 @@ export function toStaffClaimDto(detail: ClaimStaffDetail): StaffClaimDto {
         }
       : null,
     readyToStart: detail.readyToStart ?? false,
+    startBlockedBy: detail.startBlockedBy ?? null,
+    workOrder: detail.workOrder ? toWorkOrderDto(detail.workOrder) : null,
     staffActions: detail.staffActions ?? [],
     underWarranty: detail.underWarranty ?? false,
     services: (detail.services ?? []).map(toServiceOptionDto),
@@ -84,6 +88,7 @@ export function toStaffClaimDto(detail: ClaimStaffDetail): StaffClaimDto {
       name: stone.name,
       positionCode: stone.positionCode,
       quantity: stone.quantity,
+      missing: stone.missing ?? 0,
       priceVnd: toVnd(stone.priceVnd),
     })),
   };
@@ -185,6 +190,23 @@ function toServiceOptionDto(option: ClaimServiceOption): ClaimServiceOptionDto {
     durationDays: option.durationDays ?? 0,
     coverages: option.coverages ?? [],
     serviceWarrantyUntil: option.serviceWarrantyUntil ?? null,
+  };
+}
+
+function toWorkOrderDto(work: ClaimWorkOrder): ClaimWorkOrderDto {
+  return {
+    workOrderId: work.workOrderId,
+    workOrderCode: work.workOrderCode,
+    status: work.status,
+    jewelerName: work.jewelerName,
+    dueDate: work.dueDate ?? null,
+    issuedParts: (work.issuedParts ?? []).map((part) => ({
+      allocationId: part.allocationId,
+      name: part.name,
+      positionCode: part.positionCode ?? null,
+      quantity: part.quantity,
+      lotCode: part.lotCode,
+    })),
   };
 }
 

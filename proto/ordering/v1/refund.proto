@@ -147,6 +147,8 @@ message RefundDestinationItem {
   optional BankAccount account = 5;
   // PAYER_PROBLEMS.
   optional string problem = 6;
+  // Only of a SERVICE_FEE: what of it nobody asked for. That of the order does not count it.
+  optional int64 refundable_vnd = 7;
 }
 
 message BankAccount {

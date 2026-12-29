@@ -75,6 +75,8 @@ message WorkshopBlank {
   optional WorkshopPerson ordered_by = 20;
   optional string created_at = 21;
   optional string updated_at = 22;
+  // A Jeweler is making the ring now: only then an issued blank can be reported as broken.
+  bool ring_in_work = 23;
 }
 
 message WorkshopBlankListRequest {

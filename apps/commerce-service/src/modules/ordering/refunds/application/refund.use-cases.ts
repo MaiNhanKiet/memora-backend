@@ -31,6 +31,7 @@ import {
 import { EvidenceFiles } from '../../../shared/experience-grpc/evidence-files';
 import { outage } from '../../../shared/outage';
 import { BalanceSettlement } from '../../balances/application/balance-settlement';
+import { ClaimFeeSettlement } from '../../claim-fees/application/claim-fee-settlement';
 import { DepositSettlement } from '../../deposits/application/deposit-settlement';
 import { refusal } from '../../shared/application/order-errors';
 import { amountsOf } from '../../shared/application/order-view';
@@ -70,6 +71,7 @@ export class RefundUseCases {
     private readonly settlement: PayoutSettlement,
     private readonly deposits: DepositSettlement,
     private readonly balances: BalanceSettlement,
+    private readonly fees: ClaimFeeSettlement,
     private readonly evidence: EvidenceFiles,
   ) {}
 
@@ -81,7 +83,9 @@ export class RefundUseCases {
     const received = payments.filter(
       (payment) =>
         payment.status === 'SUCCEEDED' &&
-        (payment.type === 'DEPOSIT' || payment.type === 'BALANCE'),
+        (payment.type === 'DEPOSIT' ||
+          payment.type === 'BALANCE' ||
+          (payment.type === 'SERVICE_FEE' && extraOf(payment) > 0n)),
     );
     return {
       refundableVnd: String(
@@ -204,6 +208,7 @@ export class RefundUseCases {
     const payment = await this.requirePayment(request.paymentId);
     if (payment.type === 'DEPOSIT') await this.askForDeposit(payment);
     else if (payment.type === 'BALANCE') await this.askForBalance(payment);
+    else if (payment.type === 'SERVICE_FEE') await this.askForFee(payment);
     else if (isRefund(payment)) await this.askForPayout(payment);
     else throw refusal(REFUND_REASONS.NOT_REFRESHABLE);
     return this.show(payment.id);
@@ -279,6 +284,8 @@ export class RefundUseCases {
       paymentType: payment.type,
       amountVnd: String(payment.amountVnd),
       paidAt: payment.paidAt?.toISOString() ?? '',
+      refundableVnd:
+        payment.type === 'SERVICE_FEE' ? String(extraOf(payment)) : undefined,
       ...('problem' in found
         ? { problem: found.problem }
         : { account: toBankAccount(found) }),
@@ -297,6 +304,10 @@ export class RefundUseCases {
 
   private async askForBalance({ requestCode }: PaymentRecord): Promise<void> {
     if (requestCode) await this.balances.ask(requestCode, new Date());
+  }
+
+  private async askForFee({ requestCode }: PaymentRecord): Promise<void> {
+    if (requestCode) await this.fees.ask(requestCode, new Date());
   }
 
   private async askForPayout(refund: Refund): Promise<void> {
@@ -330,6 +341,10 @@ export class RefundUseCases {
     if (!payment) throw refusal(ORDER_REASONS.PAYMENT_NOT_FOUND);
     return payment;
   }
+}
+
+function extraOf({ fee }: StoredPayment): bigint {
+  return fee?.extraVnd ?? 0n;
 }
 
 function managerOf(actor: VerifiedActor): string {

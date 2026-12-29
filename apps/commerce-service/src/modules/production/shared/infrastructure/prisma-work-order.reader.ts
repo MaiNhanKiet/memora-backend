@@ -10,7 +10,10 @@ import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { readSnapshot } from '../../../shared/orders/design-snapshot';
 import { readStoredSpec } from '../../../shared/ring-designs/quote-figures-json';
-import { readReworkNotes } from '../../../shared/ring-production/rework-notes';
+import {
+  readReworkNotes,
+  type ReworkNote,
+} from '../../../shared/ring-production/rework-notes';
 import { OPEN_WORK } from '../../../shared/ring-production/end-production';
 import type {
   WorkOrderFilter,
@@ -49,30 +52,31 @@ export class PrismaWorkOrderReader implements WorkOrderReader {
     });
     if (!row) return undefined;
     const ring = row.ring_items;
-    const [contents, checks, reworkNotes] = await Promise.all([
-      readContents(this.prisma, [ring.id]),
-      this.prisma.qc_checks.findMany({
-        where: { work_order_id: id },
-        include: { users: PERSON },
-        orderBy: [{ checked_at: 'asc' }, { id: 'asc' }],
-      }),
-      readReworkNotes(
-        this.prisma,
-        row.work_type === 'REWORK' ? [ring.order_id] : [],
-      ),
-    ]);
+    const [contents, checks, reworkNotes, blanks, pictureIds] =
+      await Promise.all([
+        readContents(this.prisma, [ring.id]),
+        this.prisma.qc_checks.findMany({
+          where: { work_order_id: id },
+          include: { users: PERSON },
+          orderBy: [{ checked_at: 'asc' }, { id: 'asc' }],
+        }),
+        readReworkNotes(
+          this.prisma,
+          row.work_type === 'REWORK' ? [ring.order_id] : [],
+        ),
+        this.openBlanks([ring.id]),
+        this.picturesOf(row),
+      ]);
     const assignedBy = row.users_work_orders_assigned_by_user_idTousers;
     return {
-      ...toListed(
-        row,
-        checks.filter(({ result }) => result === 'FAILED').length,
-      ),
+      ...toListed(row, {
+        failedChecks: checks.filter(({ result }) => result === 'FAILED').length,
+        reworkNotes,
+        blanks,
+      }),
       instructions: row.instructions ?? undefined,
-      // It can come back once more afterwards.
-      reworkNote: reworkNotes.find(
-        ({ ringItemIds, decidedAt }) =>
-          ringItemIds.includes(ring.id) && decidedAt <= row.created_at,
-      )?.note,
+      reworkNote: noteFor(row, reworkNotes)?.note,
+      pictureIds,
       ringStatus: ring.status as RingItemStatus,
       serialNo: ring.serial_no ?? undefined,
       spec: readStoredSpec(ring.quotes?.quote_requests.technical_spec ?? null),
@@ -104,25 +108,82 @@ export class PrismaWorkOrderReader implements WorkOrderReader {
       }),
       this.prisma.work_orders.count({ where }),
     ]);
-    const failed = await this.prisma.qc_checks.groupBy({
-      by: ['work_order_id'],
-      where: {
-        work_order_id: { in: rows.map(({ id }) => id) },
-        result: 'FAILED',
-      },
-      _count: { _all: true },
-    });
+    const [failed, reworkNotes, blanks] = await Promise.all([
+      this.prisma.qc_checks.groupBy({
+        by: ['work_order_id'],
+        where: {
+          work_order_id: { in: rows.map(({ id }) => id) },
+          result: 'FAILED',
+        },
+        _count: { _all: true },
+      }),
+      readReworkNotes(
+        this.prisma,
+        rows
+          .filter(({ work_type }) => work_type === 'REWORK')
+          .map(({ ring_items }) => ring_items.order_id),
+      ),
+      this.openBlanks(rows.map(({ ring_item_id }) => ring_item_id)),
+    ]);
     return {
       items: rows.map((row) =>
-        toListed(
-          row,
-          failed.find((item) => item.work_order_id === row.id)?._count._all ??
+        toListed(row, {
+          failedChecks:
+            failed.find((item) => item.work_order_id === row.id)?._count._all ??
             0,
-        ),
+          reworkNotes,
+          blanks,
+        }),
       ),
       total,
     };
   }
+
+  /** By ring id. */
+  private async openBlanks(
+    ringItemIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    const rows = await this.prisma.custom_blank_orders.findMany({
+      where: {
+        status: { in: ['ORDERED', 'QC_PASSED', 'ISSUED'] },
+        ring_item_components: { ring_item_id: { in: [...ringItemIds] } },
+      },
+      select: {
+        id: true,
+        ring_item_components: { select: { ring_item_id: true } },
+      },
+    });
+    return new Map(
+      rows.map(({ id, ring_item_components: part }) => [part.ring_item_id, id]),
+    );
+  }
+
+  /** Not those of the customer: they can show more than the ring. */
+  private async picturesOf({ claims: [claim] }: WorkOrderRow) {
+    if (!claim?.evidence_asset_ids.length) return [];
+    const rows = await this.prisma.assets.findMany({
+      where: {
+        id: { in: claim.evidence_asset_ids },
+        uploaded_by_user_id: { not: claim.requester_user_id },
+      },
+      select: { id: true },
+    });
+    const ids = new Set(rows.map(({ id }) => id));
+    return claim.evidence_asset_ids.filter((id) => ids.has(id));
+  }
+}
+
+/** The last decision before this work: the ring can come back once more afterwards. */
+function noteFor(
+  { ring_item_id, work_type, created_at }: WorkOrderRow,
+  notes: readonly ReworkNote[],
+): ReworkNote | undefined {
+  return work_type === 'REWORK'
+    ? notes.find(
+        ({ ringItemIds, decidedAt }) =>
+          ringItemIds.includes(ring_item_id) && decidedAt <= created_at,
+      )
+    : undefined;
 }
 
 /** `isLate` in the database. `today`: `YYYY-MM-DD`. */
@@ -158,6 +219,7 @@ function toWhere({
             OR: [
               { work_order_code: text },
               { ring_items: { orders: { order_code: text } } },
+              { claims: { some: { claim_code: text } } },
             ],
           }
         : {},
@@ -165,8 +227,23 @@ function toWhere({
   };
 }
 
-function toListed(row: WorkOrderRow, failedChecks: number): ListedWorkOrder {
-  const { ring_items: ring } = row;
+function toListed(
+  row: WorkOrderRow,
+  {
+    failedChecks,
+    reworkNotes,
+    blanks,
+  }: {
+    readonly failedChecks: number;
+    readonly reworkNotes: readonly ReworkNote[];
+    readonly blanks: ReadonlyMap<string, string>;
+  },
+): ListedWorkOrder {
+  const {
+    ring_items: ring,
+    claims: [claim],
+  } = row;
+  const rework = noteFor(row, reworkNotes);
   return {
     id: row.id,
     code: row.work_order_code,
@@ -182,6 +259,9 @@ function toListed(row: WorkOrderRow, failedChecks: number): ListedWorkOrder {
     quotedDate: dayOf(ring.quotes?.expected_completion_date),
     issueNote: row.issue_note ?? undefined,
     failedChecks,
+    claim: claim && { id: claim.id, code: claim.claim_code },
+    workshopBlankId: blanks.get(ring.id),
+    reworkReason: rework && (rework.isLost ? 'LOST' : 'REFUSED'),
     createdAt: row.created_at,
     startedAt: row.started_at ?? undefined,
     completedAt: row.completed_at ?? undefined,

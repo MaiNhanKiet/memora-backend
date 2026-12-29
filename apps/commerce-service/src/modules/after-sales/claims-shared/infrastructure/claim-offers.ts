@@ -6,6 +6,7 @@ import type { V3Client } from '../../../shared/v3-client';
 import { vietnamDate } from '../../../shared/vietnam-day';
 import type { OfferedStone, RepairOffers } from '../domain/repair-offers';
 import type { StoredRing } from '../domain/stored-claim';
+import { missingStones } from './repair-stones';
 
 /** One query after the other: `client` can be a transaction, which has one connection. */
 export async function readOffers(
@@ -23,7 +24,13 @@ export async function readOffers(
   const metal = await readMetal(client, ring);
   const stones = await client.ring_item_components.findMany({
     where: { ring_item_id: ring.id, component_type: 'GEMSTONE' },
-    include: { gemstones: { select: { name: true } } },
+    include: {
+      gemstones: { select: { name: true } },
+      stock_allocations: {
+        where: { status: { in: ['ISSUED', 'SCRAPPED'] } },
+        select: { status: true, quantity: true },
+      },
+    },
     orderBy: { position_code: 'asc' },
   });
   const prices = await PriceBook.load(client, {
@@ -57,6 +64,7 @@ export async function readOffers(
       name: row.gemstones?.name ?? '',
       positionCode: row.position_code ?? '',
       quantity: row.quantity,
+      missing: missingStones(row),
       priceVnd: row.gemstone_id
         ? prices.gemstone(row.gemstone_id)?.amountVnd
         : undefined,

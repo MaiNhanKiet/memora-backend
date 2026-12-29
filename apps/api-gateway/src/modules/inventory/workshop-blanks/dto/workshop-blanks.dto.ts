@@ -226,6 +226,12 @@ export class WorkshopBlankDto {
   })
   status!: WorkshopBlankFilter;
 
+  @ApiProperty({
+    description:
+      'A Jeweler is making the ring now: only then an ISSUED blank can be reported as broken',
+  })
+  ringInWork!: boolean;
+
   @ApiProperty({ format: 'uuid' })
   ringItemComponentId!: string;
 

@@ -3,9 +3,13 @@ import {
   CARE_SERVICE_TYPES,
   CLAIM_COVERAGES,
   CLAIM_STAFF_ACTIONS,
+  CLAIM_START_BLOCKS,
+  WORK_ORDER_STATES,
   type CareServiceType,
   type ClaimCoverage,
   type ClaimStaffAction,
+  type ClaimStartBlock,
+  type WorkOrderState,
 } from '@app/contracts';
 import {
   ClaimDto,
@@ -117,6 +121,12 @@ export class ClaimStonePriceDto {
   @ApiProperty({ description: 'Stones the ring has at this place' })
   quantity!: number;
 
+  @ApiProperty({
+    description:
+      'Of those, the ones that are gone since a repair was stopped: the next proposal should replace them',
+  })
+  missing!: number;
+
   @ApiProperty({ type: Number, nullable: true, description: NO_PRICE })
   priceVnd!: number | null;
 }
@@ -159,6 +169,47 @@ export class ClaimEscalationDto {
 
   @ApiProperty({ type: String, nullable: true })
   by!: string | null;
+}
+
+export class ClaimIssuedPartDto {
+  @ApiProperty({ format: 'uuid' })
+  allocationId!: string;
+
+  @ApiProperty({ example: 'CZ tròn 5 mm' })
+  name!: string;
+
+  @ApiProperty({ type: String, nullable: true, example: 'MAIN' })
+  positionCode!: string | null;
+
+  @ApiProperty({ example: 1 })
+  quantity!: number;
+
+  @ApiProperty({ example: 'LOT-CZ-01' })
+  lotCode!: string;
+}
+
+export class ClaimWorkOrderDto {
+  @ApiProperty({ format: 'uuid' })
+  workOrderId!: string;
+
+  @ApiProperty({ example: 'WO-4H8M2QXT' })
+  workOrderCode!: string;
+
+  @ApiProperty({ enum: WORK_ORDER_STATES })
+  status!: WorkOrderState;
+
+  @ApiProperty({ example: 'Trần Văn B' })
+  jewelerName!: string;
+
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  dueDate!: string | null;
+
+  @ApiProperty({
+    type: [ClaimIssuedPartDto],
+    description:
+      'What the Jeweler has. STOP_REPAIR needs RETURN or SCRAP for each.',
+  })
+  issuedParts!: ClaimIssuedPartDto[];
 }
 
 export class StaffClaimDto extends OmitType(ClaimDto, ['proposal']) {
@@ -232,6 +283,21 @@ export class StaffClaimDto extends OmitType(ClaimDto, ['proposal']) {
     description: 'Agreed and the ring is here: the work order comes next',
   })
   readyToStart!: boolean;
+
+  @ApiProperty({
+    enum: CLAIM_START_BLOCKS,
+    nullable: true,
+    description:
+      'Why `readyToStart` has no work order yet. It starts by itself as soon as a Jeweler and the stones are there.',
+  })
+  startBlockedBy!: ClaimStartBlock | null;
+
+  @ApiProperty({
+    type: ClaimWorkOrderDto,
+    nullable: true,
+    description: 'The last work order of the claim, also after it ended',
+  })
+  workOrder!: ClaimWorkOrderDto | null;
 
   @ApiProperty({
     enum: CLAIM_STAFF_ACTIONS,

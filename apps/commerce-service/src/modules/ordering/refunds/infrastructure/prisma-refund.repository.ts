@@ -12,6 +12,10 @@ import {
 } from '../../../shared/audit-trail/record-audit';
 import { totalOf } from '../../../shared/orders/remaining';
 import { refundableOf } from '../../shared/domain/refundable';
+import {
+  extraOfFee,
+  readClaimOfFee,
+} from '../../shared/infrastructure/claim-fees';
 import { lockOrder } from '../../shared/infrastructure/lock-order';
 import {
   agreedRefundId,
@@ -48,11 +52,16 @@ export class PrismaRefundRepository implements RefundRepository {
   ): ReturnType<RefundRepository['open']> {
     return this.prisma.$transaction(async (tx) => {
       const { order, payments } = await lockOrder(tx, input.orderId);
-      const limitVnd = refundLimit({
-        status: order.status as OrderStatus,
-        totalVnd: await totalOf(tx, order),
-        payments: toStored(payments),
-      });
+      const source = payments.find(({ id }) => id === input.sourcePaymentId);
+      // Money for a fee is no money of the order: only what is too much of that one payment goes back.
+      const limitVnd =
+        source?.payment_type === 'SERVICE_FEE'
+          ? extraOfFee(source, await readClaimOfFee(tx, source), payments)
+          : refundLimit({
+              status: order.status as OrderStatus,
+              totalVnd: await totalOf(tx, order),
+              payments: toStored(payments),
+            });
       return openRefund(tx, { ...input, payments, limitVnd });
     });
   }
@@ -142,7 +151,7 @@ export class PrismaRefundRepository implements RefundRepository {
           failure_reason: [null, outcome.reason],
         },
       });
-      return { kind: 'FAILED', refund: noticed(locked) };
+      return { kind: 'FAILED', refund: await noticed(locked) };
     });
   }
 
@@ -236,7 +245,10 @@ async function succeed(
       ...(isOver && { status: [order.status, 'CANCELLED'] }),
     },
   });
-  return { kind: 'SUCCEEDED', refund: noticed({ order, refund }) };
+  return {
+    kind: 'SUCCEEDED',
+    refund: await noticed({ tx, order, payments, refund }),
+  };
 }
 
 /**
@@ -279,9 +291,10 @@ function sumOf(payments: readonly payments[]): bigint {
  * against it is written down once, and a Manager looks at it.
  */
 async function contradict(
-  { tx, order, refund }: Locked,
+  locked: Locked,
   outcome: Exclude<PayoutOutcome, { kind: 'UNCLEAR' }>,
 ): Promise<RefundChange | undefined> {
+  const { tx, order, refund } = locked;
   const isAgainst =
     (refund.status === 'SUCCEEDED') === (outcome.kind === 'FAILED');
   if (!isAgainst) return undefined;
@@ -294,18 +307,27 @@ async function contradict(
       payout_state: [refund.status, outcome.kind],
     },
   });
-  return { kind: 'CONTRADICTED', refund: noticed({ order, refund }) };
+  return { kind: 'CONTRADICTED', refund: await noticed(locked) };
 }
 
-function noticed({
+async function noticed({
+  tx,
   order,
+  payments,
   refund,
-}: Pick<Locked, 'order' | 'refund'>): NoticedRefund {
+}: Locked): Promise<NoticedRefund> {
+  const source = payments.find(({ id }) => id === refund.source_payment_id);
+  const claim = source && (await readClaimOfFee(tx, source));
   return {
     refundId: refund.id,
     orderId: order.id,
     orderCode: order.order_code,
     customerId: order.customer_id,
+    claim: claim && {
+      id: claim.id,
+      code: claim.claim_code,
+      requesterId: claim.requester_user_id,
+    },
     amountVnd: refund.amount_vnd,
   };
 }

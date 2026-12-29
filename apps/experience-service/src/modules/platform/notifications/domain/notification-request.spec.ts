@@ -307,6 +307,47 @@ describe('notification catalog', () => {
     },
   );
 
+  it('names the claim for money and a pickup that belong to none of the orders', () => {
+    const draft = (
+      notificationType: NotificationType,
+      more: Record<string, string> = {},
+    ) =>
+      parseNotificationRequest(
+        request({
+          notificationType,
+          variables: { claimNo: 'BH1', actionPath: '/claims/1', ...more },
+        }),
+      ).draft;
+    const paid = draft('PAYMENT_SUCCEEDED', {
+      paymentLabel: 'phí dịch vụ',
+      amount: '350.000đ',
+    });
+    expect(paid.title).toBe('Đã nhận 350.000đ phí dịch vụ yêu cầu BH1');
+    expect(paid.body).toContain('mã QR nhận nhẫn');
+    expect(paid.facts).toContainEqual({ label: 'Yêu cầu', value: 'BH1' });
+    expect(draft('REFUND_PAID', { amount: '1đ' }).title).toContain('BH1');
+    const reminder = draft('PICKUP_REMINDER', { reminderDay: '3' });
+    expect(reminder.title).toBe('Nhẫn của yêu cầu BH1 đang chờ bạn');
+    expect(reminder.body).not.toContain('thanh toán');
+    expect(
+      draft('PICKUP_REMINDER', { reminderDay: '3', feeAmount: '350.000đ' })
+        .body,
+    ).toContain('thanh toán 350.000đ');
+    expect(draft('CLAIM_OVERDUE', { cause: 'NOT_COLLECTED' }).body).toContain(
+      '30 ngày',
+    );
+    expect(draft('CLAIM_OVERDUE').title).toBe('Yêu cầu BH1 đã quá hạn');
+    // One of the two has to be named.
+    for (const type of ['PICKUP_REMINDER', 'REFUND_PAID'] as const) {
+      const { claimNo: _no, orderCode: _code, ...rest } = sample(type);
+      expect(() =>
+        parseNotificationRequest(
+          request({ notificationType: type, variables: rest }),
+        ),
+      ).toThrow(NOTIFICATION_REASONS.MISSING_VARIABLE);
+    }
+  });
+
   it('says when the work of a claim is done, and what the customer did', () => {
     const draft = (
       notificationType: NotificationType,

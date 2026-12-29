@@ -22,6 +22,7 @@ import {
 } from '@app/contracts';
 import { BalanceSettlement } from '../../balances/application/balance-settlement';
 import { BalanceUseCases } from '../../balances/application/balance.use-cases';
+import { ClaimFeeSettlement } from '../../claim-fees/application/claim-fee-settlement';
 import { requireBuyer } from '../../../shared/buyer';
 import { refusal } from '../../shared/application/order-errors';
 import { toOrderPayment } from '../../shared/application/order-view';
@@ -36,6 +37,7 @@ import {
   type PaymentToPay,
   type ReturnUrls,
 } from '../../shared/application/payment-qrs';
+import type { ReceivedMoney } from '../../shared/application/received-money';
 import {
   depositOfOrder,
   type StoredOrder,
@@ -58,6 +60,7 @@ export class DepositUseCases {
     private readonly settlement: DepositSettlement,
     private readonly balances: BalanceUseCases,
     private readonly balanceSettlement: BalanceSettlement,
+    private readonly feeSettlement: ClaimFeeSettlement,
     @Inject(DEPOSIT_REPOSITORY) private readonly deposits: DepositRepository,
     @Inject(PAYMENT_LINKS) private readonly links: PaymentLinks,
   ) {}
@@ -130,11 +133,7 @@ export class DepositUseCases {
     const notice = this.links.readNotice(dataJson, signature);
     if (!notice) return { applied: false };
     const now = new Date();
-    const deposit = await this.settlement.receive(notice, now);
-    const receipt =
-      deposit.kind === 'UNKNOWN'
-        ? await this.balanceSettlement.receive(notice, now)
-        : deposit;
+    const receipt = await this.receive(notice, now);
     if (receipt.kind !== 'APPLIED') return { applied: false };
     return {
       applied: true,
@@ -142,6 +141,15 @@ export class DepositUseCases {
       paymentId: receipt.paymentId,
       amountVnd: String(notice.amountVnd),
     };
+  }
+
+  /** A code belongs to one payment; only the right kind knows it. */
+  private async receive(money: ReceivedMoney, now: Date) {
+    const deposit = await this.settlement.receive(money, now);
+    if (deposit.kind !== 'UNKNOWN') return deposit;
+    const balance = await this.balanceSettlement.receive(money, now);
+    if (balance.kind !== 'UNKNOWN') return balance;
+    return this.feeSettlement.receive(money, now);
   }
 
   private async linkOf(

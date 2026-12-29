@@ -9,6 +9,7 @@ import {
   ORDER_COMPONENT_TYPES,
   PRICED_ENGRAVING_TYPES,
   QC_RESULTS,
+  REWORK_REASONS,
   RING_BLOCK_CODES,
   RING_ENGRAVING_STATUSES,
   RING_ITEM_STATUSES,
@@ -18,6 +19,7 @@ import {
   type OrderComponentType,
   type PricedEngravingType,
   type QcResult,
+  type ReworkReason,
   type RingEngravingStatus,
   type RingItemStatus,
   type RingWorkType,
@@ -153,6 +155,22 @@ export class WorkOrderSummaryDto {
   @ApiProperty({ example: 'MEM7K2M9PAB' })
   orderCode!: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'BH7K2M9PAB',
+    description: 'WARRANTY: the after-sales claim it repairs',
+  })
+  claimCode!: string | null;
+
+  @ApiProperty({
+    enum: REWORK_REASONS,
+    nullable: true,
+    description:
+      'REWORK: why the ring is made again. LOST: its parcel is gone. REFUSED: the customer did not take it.',
+  })
+  reworkReason!: ReworkReason | null;
+
   @ApiProperty({ format: 'uuid' })
   ringItemId!: string;
 
@@ -201,6 +219,22 @@ export class WorkOrderSummaryDto {
 export class AdminWorkOrderSummaryDto extends WorkOrderSummaryDto {
   @ApiProperty({ format: 'uuid' })
   orderId!: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'WARRANTY: opens `GET /admin/claims/:claimId`',
+  })
+  claimId!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'The blank from a workshop the ring has now',
+  })
+  workshopBlankId!: string | null;
 
   @ApiProperty({
     type: String,
@@ -445,6 +479,12 @@ export class WorkOrderDto extends WorkOrderSummaryDto {
   })
   approvedSpec!: ApprovedSpecDto | null;
 
+  @ApiProperty({
+    type: [CatalogFileDto],
+    description: `WARRANTY: what the staff photographed when they took the ring. ${LINK_ENDS}`,
+  })
+  pictures!: CatalogFileDto[];
+
   @ApiProperty({ type: [WorkOrderPartDto] })
   parts!: WorkOrderPartDto[];
 
@@ -457,7 +497,12 @@ export class WorkOrderDto extends WorkOrderSummaryDto {
 
 export class AdminWorkOrderDto extends IntersectionType(
   WorkOrderDto,
-  PickType(AdminWorkOrderSummaryDto, ['orderId', 'promisedDate'] as const),
+  PickType(AdminWorkOrderSummaryDto, [
+    'orderId',
+    'claimId',
+    'workshopBlankId',
+    'promisedDate',
+  ] as const),
 ) {
   @ApiProperty({ type: [AdminWorkOrderPartDto] })
   declare parts: AdminWorkOrderPartDto[];

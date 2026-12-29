@@ -1,6 +1,7 @@
 import type {
   CatalogAssetLink,
   ClaimDetail,
+  ClaimFee,
   ClaimedRing,
   ClaimLine,
   ClaimListItem,
@@ -10,8 +11,8 @@ import type {
   ClaimTimelineEntry,
 } from '@app/contracts';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
-import { amountOf, lineTotal } from '../domain/claim-change';
-import { claimantActions } from '../domain/claim-steps';
+import { amountOf, daysOf, lineTotal } from '../domain/claim-change';
+import { claimantActions, handoverOf } from '../domain/claim-steps';
 import { atCurrentPrice } from '../domain/price-proposal';
 import type { OfferedStone } from '../domain/repair-offers';
 import {
@@ -35,6 +36,10 @@ const TIMELINE: Readonly<Record<string, ClaimTimelineCode>> = {
   [CLAIM_ACTION.PROPOSED]: 'PROPOSED',
   [CLAIM_ACTION.AGREED]: 'AGREED',
   [CLAIM_ACTION.DECLINED]: 'DECLINED',
+  [CLAIM_ACTION.WORK_STARTED]: 'WORK_STARTED',
+  [CLAIM_ACTION.WORK_STOPPED]: 'WORK_STOPPED',
+  [CLAIM_ACTION.WORK_PASSED]: 'READY',
+  [CLAIM_ACTION.FEE_PAID]: 'FEE_PAID',
   [CLAIM_ACTION.REJECTED]: 'REJECTED',
   [CLAIM_ACTION.CANCELLED]: 'CANCELLED',
   [CLAIM_ACTION.CLOSED]: 'CLOSED',
@@ -61,7 +66,7 @@ export function toDetail(
     description: claim.description,
     ring,
     ringInStore: isRingInStore,
-    actions: claimantActions({ status: claim.status, isRingInStore }),
+    actions: claimantActions({ ...handoverOf(claim), isRingInStore }),
     storeMessage: storeMessage(claim),
     answers: claim.history
       .filter(({ action }) => action === CLAIM_ACTION.INFO_SENT)
@@ -72,6 +77,7 @@ export function toDetail(
     createdAt: claim.createdAt.toISOString(),
     updatedAt: claim.updatedAt.toISOString(),
     closedAt: claim.closedAt?.toISOString(),
+    fee: toFee(claim),
   };
 }
 
@@ -180,10 +186,6 @@ export function linesToAgree({
   return acceptedAt ? lines : lines.map(atCurrentPrice);
 }
 
-export function daysOf(lines: readonly StoredLine[]): number {
-  return lines.reduce((sum, { durationDays }) => sum + durationDays, 0);
-}
-
 function toProposal(
   claim: StoredClaim,
   expectedDate: string | undefined,
@@ -199,6 +201,21 @@ function toProposal(
     durationDays: daysOf(lines),
     expectedDate,
     acceptedAt: claim.acceptedAt?.toISOString(),
+  };
+}
+
+/** Money back is an amount too, but nobody pays it here. */
+function toFee({
+  status,
+  resolution,
+  amountVnd,
+  payment,
+}: StoredClaim): ClaimFee | undefined {
+  const isAsked = status === 'READY_FOR_HANDOVER' || status === 'CLOSED';
+  if (!isAsked || resolution !== 'REPAIR' || amountVnd === 0n) return undefined;
+  return {
+    amountVnd: String(amountVnd),
+    paidAt: payment?.paidAt?.toISOString(),
   };
 }
 

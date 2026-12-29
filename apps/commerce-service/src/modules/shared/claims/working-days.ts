@@ -1,12 +1,8 @@
-import {
-  addDays,
-  momentOn,
-  weekdayOf,
-} from '../../../shared/deliveries/delivery-days';
-import { vietnamDate } from '../../../shared/vietnam-day';
+import { addDays, momentOn, weekdayOf } from '../deliveries/delivery-days';
+import { vietnamDate } from '../vietnam-day';
 
 /** Days are `YYYY-MM-DD` of Vietnam. */
-const CLOSING_TIME = '21:00';
+export const CLOSING_TIME = '21:00';
 const SUNDAY = 7;
 
 /** The day of the last of `days` working days after `from`; `from` itself for 0. */

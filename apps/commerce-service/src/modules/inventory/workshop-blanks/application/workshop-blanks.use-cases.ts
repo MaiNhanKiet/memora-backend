@@ -221,5 +221,6 @@ function toWorkshopBlank(
     orderedBy: ordered?.orderedBy,
     createdAt: ordered?.createdAt.toISOString(),
     updatedAt: ordered?.updatedAt.toISOString(),
+    ringInWork: blank.isRingInWork,
   };
 }

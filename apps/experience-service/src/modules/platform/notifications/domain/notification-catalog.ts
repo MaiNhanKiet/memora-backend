@@ -60,6 +60,19 @@ function capitalized(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+/** Money and a pickup belong to an order, or to a claim: then no order is named. */
+function subject(v: Variables): string {
+  return v.orderCode ? `đơn ${v.orderCode}` : `yêu cầu ${v.claimNo}`;
+}
+
+function subjectFact(v: Variables): readonly [string, string] {
+  return v.orderCode ? ['Đơn hàng', v.orderCode] : ['Yêu cầu', v.claimNo];
+}
+
+function orderUnlessClaim(v: Variables): readonly string[] {
+  return v.claimNo ? [] : ['orderCode'];
+}
+
 /** A shipper can have a trip in each half of a day. */
 function tripDay(v: Variables): string {
   const session = v.deliverySession ? `buổi ${v.deliverySession} ` : '';
@@ -74,10 +87,27 @@ function refundCause(v: Variables): string {
       return `Đơn ${v.orderCode} nhận được ${v.amount}, không đúng số tiền cần cọc.`;
     case 'BALANCE_OVERPAID':
       return `Khách chuyển nhiều hơn số còn phải trả nên đơn ${v.orderCode} đã trả dư ${v.amount}.`;
+    case 'FEE_PAID_TWICE':
+      return `Phí dịch vụ hậu mãi trên đơn ${v.orderCode} đã được trả rồi mà nhận thêm ${v.amount}.`;
+    case 'FEE_WRONG_AMOUNT':
+      return `Đơn ${v.orderCode} nhận được ${v.amount} không khớp với phí dịch vụ hậu mãi.`;
     case 'OVERPAID':
       return `Khách đổi sang viên đá rẻ hơn nên đơn ${v.orderCode} đã trả dư ${v.amount}.`;
     default:
       return `Khách hủy đơn ${v.orderCode} vì thiếu nguyên liệu và được hoàn ${v.amount}.`;
+  }
+}
+
+function claimHoldUp(v: Variables): string {
+  switch (v.cause) {
+    case 'NO_JEWELER':
+      return 'Khách đã đồng ý nhưng chưa có thợ nào nhận được việc.';
+    case 'STONE_MISSING':
+      return 'Khách đã đồng ý nhưng kho không đủ đá để thay. Nhẫn được sửa ngay khi có hàng.';
+    case 'NOT_COLLECTED':
+      return 'Nhẫn đã sẵn sàng 30 ngày mà khách chưa đến nhận.';
+    default:
+      return 'Yêu cầu quá hạn xử lý hoặc khách chưa đến nhận nhẫn.';
   }
 }
 
@@ -131,17 +161,19 @@ export const NOTIFICATION_CATALOG: Readonly<
   // `amount` and `remainingAmount`: the old Ordering code does not send them.
   // `nextStep`: what a customer with rings that are ready does now.
   PAYMENT_SUCCEEDED: {
-    required: ['orderCode', 'paymentLabel', 'actionPath'],
+    required: ['paymentLabel', 'actionPath'],
+    requiredFor: orderUnlessClaim,
     choices: { nextStep: ['PAY_REST', 'CHOOSE_DATE'] },
     email: true,
     title: (v) =>
       v.amount
-        ? `Đã nhận ${v.amount} ${v.paymentLabel} đơn ${v.orderCode}`
-        : `Đã nhận thanh toán ${v.paymentLabel} của đơn ${v.orderCode}`,
+        ? `Đã nhận ${v.amount} ${v.paymentLabel} ${subject(v)}`
+        : `Đã nhận thanh toán ${v.paymentLabel} của ${subject(v)}`,
     body: (v) => [
       v.amount
-        ? `MEMORA đã nhận ${v.amount} ${v.paymentLabel} của đơn ${v.orderCode}.`
-        : `Khoản thanh toán ${v.paymentLabel} của đơn ${v.orderCode} đã được ghi nhận.`,
+        ? `MEMORA đã nhận ${v.amount} ${v.paymentLabel} của ${subject(v)}.`
+        : `Khoản thanh toán ${v.paymentLabel} của ${subject(v)} đã được ghi nhận.`,
+      v.orderCode ? '' : 'Mở yêu cầu để lấy mã QR nhận nhẫn.',
       v.remainingAmount
         ? `Phần còn lại là ${v.remainingAmount}, ${v.nextStep === 'PAY_REST' ? 'bạn mở đơn hàng để thanh toán tiếp' : 'bạn thanh toán khi nhẫn hoàn thành'}.`
         : '',
@@ -155,27 +187,27 @@ export const NOTIFICATION_CATALOG: Readonly<
         : facts(
             'Đã nhận',
             v.amount || capitalized(v.paymentLabel),
-            'Đơn hàng',
-            v.orderCode,
+            ...subjectFact(v),
           ),
   },
   REFUND_PAID: {
-    required: ['orderCode', 'actionPath'],
+    required: ['actionPath'],
+    requiredFor: orderUnlessClaim,
     email: true,
     title: (v) =>
       v.amount
-        ? `Đã hoàn ${v.amount} cho đơn ${v.orderCode}`
-        : `Đã chuyển khoản hoàn tiền của đơn ${v.orderCode}`,
+        ? `Đã hoàn ${v.amount} cho ${subject(v)}`
+        : `Đã chuyển khoản hoàn tiền của ${subject(v)}`,
     body: (v) => [
       v.amount
         ? `MEMORA đã chuyển ${v.amount} về tài khoản bạn đã chọn.`
-        : `Khoản hoàn tiền của đơn ${v.orderCode} đã được chuyển.`,
+        : `Khoản hoàn tiền của ${subject(v)} đã được chuyển.`,
       'Thời gian tiền về tùy ngân hàng nhận.',
     ],
     facts: (v) =>
       v.amount
-        ? facts('Số tiền hoàn', v.amount, 'Đơn hàng', v.orderCode)
-        : facts('Đơn hàng', v.orderCode, 'Hoàn tiền', 'Đã chuyển'),
+        ? facts('Số tiền hoàn', v.amount, ...subjectFact(v))
+        : facts(...subjectFact(v), 'Hoàn tiền', 'Đã chuyển'),
   },
   // An email only when the customer has paid: `paidAmount` is absent for an unpaid order.
   ORDER_CANCELLED: {
@@ -386,19 +418,22 @@ export const NOTIFICATION_CATALOG: Readonly<
           ),
   },
   // `nextStep`: the order is delivered, and no day is chosen yet.
+  // `feeAmount`: only of a claim, when its fee is not paid yet.
   PICKUP_REMINDER: {
-    required: ['orderCode', 'reminderDay', 'actionPath'],
+    required: ['reminderDay', 'actionPath'],
+    requiredFor: orderUnlessClaim,
     choices: { ...REMINDER_DAYS, nextStep: ['CHOOSE_DATE'] },
     email: true,
-    title: (v) => `Nhẫn của đơn ${v.orderCode} đang chờ bạn`,
+    title: (v) => `Nhẫn của ${subject(v)} đang chờ bạn`,
     body: (v) => [
       `Nhẫn đã sẵn sàng tại cửa hàng được ${v.reminderDay} ngày.`,
       v.nextStep === 'CHOOSE_DATE'
         ? 'Bạn mở đơn hàng để chọn ngày giao nhé.'
-        : 'Bạn đến nhận trong giờ mở cửa nhé.',
+        : !v.orderCode && v.feeAmount
+          ? `Bạn mở yêu cầu để thanh toán ${v.feeAmount}, rồi đến nhận trong giờ mở cửa nhé.`
+          : 'Bạn đến nhận trong giờ mở cửa nhé.',
     ],
-    facts: (v) =>
-      facts('Đơn hàng', v.orderCode, 'Đã chờ', `${v.reminderDay} ngày`),
+    facts: (v) => facts(...subjectFact(v), 'Đã chờ', `${v.reminderDay} ngày`),
   },
   CLAIM_ACTION_NEEDED: {
     required: ['claimNo', 'task', 'actionPath'],
@@ -468,7 +503,8 @@ export const NOTIFICATION_CATALOG: Readonly<
   },
   // V3 sends `claimNo`, and `feeAmount` when there is something to pay. The old flow sends neither.
   CLAIM_SERVICE_READY: {
-    required: ['orderCode', 'actionPath'],
+    required: ['actionPath'],
+    requiredFor: orderUnlessClaim,
     email: true,
     title: (v) =>
       v.claimNo
@@ -477,7 +513,9 @@ export const NOTIFICATION_CATALOG: Readonly<
     body: (v) =>
       v.claimNo
         ? [
-            `Nhẫn của đơn ${v.orderCode} đã qua kiểm tra chất lượng.`,
+            v.orderCode
+              ? `Nhẫn của đơn ${v.orderCode} đã qua kiểm tra chất lượng.`
+              : 'Nhẫn của bạn đã qua kiểm tra chất lượng.',
             v.feeAmount
               ? `Mở yêu cầu để thanh toán ${v.feeAmount}, sau đó bạn sẽ nhận mã QR để lấy nhẫn.`
               : 'Mở yêu cầu để lấy mã QR nhận nhẫn.',
@@ -488,7 +526,7 @@ export const NOTIFICATION_CATALOG: Readonly<
     facts: (v) =>
       v.feeAmount && v.claimNo
         ? facts('Cần thanh toán', v.feeAmount, 'Yêu cầu', v.claimNo)
-        : facts('Đơn hàng', v.orderCode, 'Tình trạng', 'Sẵn sàng nhận'),
+        : facts(...subjectFact(v), 'Tình trạng', 'Sẵn sàng nhận'),
   },
   // --- Customer, only in the app ---
   ORDER_PAYMENT_EXPIRED: {
@@ -620,7 +658,7 @@ export const NOTIFICATION_CATALOG: Readonly<
   // Another Jeweler has it now, or its order was cancelled.
   WORK_ORDER_WITHDRAWN: {
     required: ['workOrderNo', 'cause', 'actionPath'],
-    choices: { cause: ['REASSIGNED', 'ORDER_CANCELLED'] },
+    choices: { cause: ['REASSIGNED', 'ORDER_CANCELLED', 'REPAIR_STOPPED'] },
     email: false,
     title: (v) => `Lệnh ${v.workOrderNo} không còn là việc của bạn`,
     body: (v) =>
@@ -630,7 +668,9 @@ export const NOTIFICATION_CATALOG: Readonly<
             'Vui lòng bàn giao vật tư và nhẫn đang làm, nếu có.',
           ]
         : [
-            `Đơn hàng của lệnh sản xuất ${v.workOrderNo} đã bị hủy.`,
+            v.cause === 'REPAIR_STOPPED'
+              ? `Quản lý đã dừng việc sửa nhẫn của lệnh ${v.workOrderNo}.`
+              : `Đơn hàng của lệnh sản xuất ${v.workOrderNo} đã bị hủy.`,
             'Vui lòng dừng làm và trả vật tư đã nhận cho Quản lý.',
           ],
   },
@@ -775,14 +815,18 @@ export const NOTIFICATION_CATALOG: Readonly<
       `Đơn không có thay đổi nào trong ${v.waitingDays} ngày. Mở đơn hàng để kiểm tra.`,
     ],
   },
+  // Without `cause`: its due time is over.
   CLAIM_OVERDUE: {
     required: ['claimNo', 'actionPath'],
+    choices: { cause: ['NO_JEWELER', 'STONE_MISSING', 'NOT_COLLECTED'] },
     email: false,
-    title: (v) => `Yêu cầu ${v.claimNo} đã quá hạn`,
-    body: () => [
-      'Yêu cầu quá hạn xử lý hoặc khách chưa đến nhận nhẫn.',
-      'Mở yêu cầu để xem.',
-    ],
+    title: (v) =>
+      v.cause === 'NOT_COLLECTED'
+        ? `Khách chưa nhận nhẫn của yêu cầu ${v.claimNo}`
+        : v.cause
+          ? `Yêu cầu ${v.claimNo} chưa bắt đầu sửa được`
+          : `Yêu cầu ${v.claimNo} đã quá hạn`,
+    body: (v) => [claimHoldUp(v), 'Mở yêu cầu để xem.'],
   },
   // Without `cause`: a refund that failed, or whose result is not known.
   REFUND_NEEDS_REVIEW: {
@@ -793,6 +837,8 @@ export const NOTIFICATION_CATALOG: Readonly<
         'WRONG_AMOUNT',
         'BALANCE_OVERPAID',
         'OVERPAID',
+        'FEE_PAID_TWICE',
+        'FEE_WRONG_AMOUNT',
         'CUSTOMER_CANCELLED',
       ],
     },

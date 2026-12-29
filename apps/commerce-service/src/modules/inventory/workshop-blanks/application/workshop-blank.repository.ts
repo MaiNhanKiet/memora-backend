@@ -29,6 +29,8 @@ export interface OrderedBlank extends WorkshopTerms {
 
 export interface StoredWorkshopBlank {
   readonly status: WorkshopBlankFilter;
+  /** A Jeweler is making the ring now: only then an issued blank can be reported as broken. */
+  readonly isRingInWork: boolean;
   readonly componentId: string;
   readonly orderId: string;
   readonly orderCode: string;

@@ -166,8 +166,8 @@ export class StaffClaimsQueries {
       if (!history) throw new Refusal(CLAIM_REASONS.NOT_FOUND);
       return {
         items: history.map(({ id, action, at, actor, changes }) => {
-          // Only for the check that a step was sent twice.
-          const { request: _request, ...shown } = changes;
+          // For the check that a step was sent twice, and for a repair that is stopped.
+          const { request: _request, taken_out: _rows, ...shown } = changes;
           return {
             eventId: id,
             action,

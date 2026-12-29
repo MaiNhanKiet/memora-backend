@@ -13,14 +13,15 @@ export class RefundNotices {
       this.needsReview(refund, kind);
       return;
     }
+    const { claim } = refund;
     void this.notices.send({
       eventKey: `refund:${refund.refundId}:paid`,
       notificationType: 'REFUND_PAID',
-      userId: refund.customerId,
+      userId: claim?.requesterId ?? refund.customerId,
       variables: {
-        orderCode: refund.orderCode,
+        ...(claim ? { claimNo: claim.code } : { orderCode: refund.orderCode }),
         amount: vnd(refund.amountVnd),
-        actionPath: `/orders/${refund.orderId}`,
+        actionPath: claim ? `/claims/${claim.id}` : `/orders/${refund.orderId}`,
       },
     });
   }

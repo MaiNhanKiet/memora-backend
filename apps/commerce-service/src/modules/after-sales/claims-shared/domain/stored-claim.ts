@@ -3,8 +3,15 @@ import type {
   ClaimResolution,
   ClaimState,
   ClaimWish,
+  WorkOrderState,
 } from '@app/contracts';
+import { CLAIM_ACTION } from '../../../shared/claims/claim-log';
 import type { OrderedDesign } from '../../../shared/orders/design-snapshot';
+
+export {
+  CLAIM_ACTION,
+  type ClaimAction,
+} from '../../../shared/claims/claim-log';
 
 export interface Person {
   readonly userId: string;
@@ -67,12 +74,24 @@ export interface StoredClaim {
   readonly lines: readonly StoredLine[];
   readonly acceptedAt?: Date;
   readonly dueAt?: Date;
-  readonly workOrderId?: string;
+  /** Of the last repair, also when it is over. */
+  readonly work?: ClaimWork;
+  /** Its fee when that was asked for. */
+  readonly payment?: { readonly id: string; readonly paidAt?: Date };
   readonly closedAt?: Date;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly ring: StoredRing;
   readonly history: readonly ClaimHistoryEntry[];
+}
+
+export interface ClaimWork {
+  readonly id: string;
+  readonly code: string;
+  readonly status: WorkOrderState;
+  readonly jewelerName: string;
+  /** `YYYY-MM-DD`. */
+  readonly dueDate?: string;
 }
 
 export interface StoredRing {
@@ -103,23 +122,3 @@ export function lastOf(
 export function isEscalated(claim: Pick<StoredClaim, 'history'>): boolean {
   return lastOf(claim, CLAIM_ACTION.ESCALATED) !== undefined;
 }
-
-/** `audit_events.action` of a claim. */
-export const CLAIM_ACTION = {
-  SUBMITTED: 'CLAIM_SUBMITTED',
-  INFO_ASKED: 'CLAIM_INFO_ASKED',
-  INFO_SENT: 'CLAIM_INFO_SENT',
-  RING_ASKED: 'CLAIM_RING_ASKED',
-  RING_RECEIVED: 'CLAIM_RING_RECEIVED',
-  PROPOSED: 'CLAIM_PROPOSED',
-  REPRICED: 'CLAIM_REPRICED',
-  AGREED: 'CLAIM_AGREED',
-  DECLINED: 'CLAIM_DECLINED',
-  PLAN_CONFIRMED: 'CLAIM_PLAN_CONFIRMED',
-  REJECTED: 'CLAIM_REJECTED',
-  CANCELLED: 'CLAIM_CANCELLED',
-  ESCALATED: 'CLAIM_ESCALATED',
-  OVERDUE: 'CLAIM_OVERDUE',
-  CLOSED: 'CLAIM_CLOSED',
-} as const;
-export type ClaimAction = (typeof CLAIM_ACTION)[keyof typeof CLAIM_ACTION];

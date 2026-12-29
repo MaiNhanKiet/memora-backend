@@ -12,6 +12,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import { DepositDto } from '../../../ordering/payments/dto/order-payment.dto';
 import { EmailCodeChallengeDto } from '../../../iam/guest-identity/dto/response/guest-email.response.dto';
 import {
   ClaimEventDto,
@@ -29,6 +30,16 @@ const INVALID = (more = '') =>
   });
 const NOT_FOUND = () =>
   ApiNotFoundResponse({ description: '`CLAIM_NOT_FOUND`' });
+const WRONG_CODE = () =>
+  ApiNotFoundResponse({
+    description:
+      '`CLAIM_PICKUP_CODE_INVALID`: wrong, replaced, used, expired, or of another claim. `CLAIM_NOT_FOUND`.',
+  });
+const LOCKED = () =>
+  ApiTooManyRequestsResponse({
+    description:
+      '`CLAIM_PICKUP_CODE_LOCKED`: ten wrong codes from this account. Wait 15 minutes.',
+  });
 const UNAVAILABLE = (more = '') =>
   ApiServiceUnavailableResponse({
     description: `\`SETTINGS_UNAVAILABLE\`, \`ASSET_STORAGE_UNAVAILABLE\`${more}. Send it again: a step that was saved is not done twice.`,
@@ -230,9 +241,76 @@ export function ApiEscalateClaimDocs() {
 export function ApiHandBackDocs() {
   return applyDecorators(
     ApiDecisionRoute(
-      'Give the ring back after a free service at the counter',
-      'Only for free services without a work order. The claim is CLOSED.',
+      'Give the ring back',
+      'With `code`, which is used up; only a free service at the counter goes without. The claim is CLOSED. When it was not saved, the page of the customer shows a new code.',
     ),
+    ApiPreconditionFailedResponse({
+      description:
+        '`CLAIM_PICKUP_CODE_REQUIRED`: scan the code of the customer',
+    }),
+    ApiConflictResponse({
+      description: `\`CLAIM_FEE_NOT_PAID\`. ${STATE_CHANGED}`,
+    }),
+    WRONG_CODE(),
+    LOCKED(),
+    UNAVAILABLE(
+      ', `CLAIM_IDENTITY_UNAVAILABLE`, `CLAIM_PICKUP_CODE_UNAVAILABLE`: nothing is handed over',
+    ),
+  );
+}
+
+export function ApiCheckPickupCodeDocs() {
+  return applyDecorators(
+    ApiStaffRoute(
+      'The claim of a scanned code',
+      'Changes nothing. Compare the ring, then use the same code for the hand-over.',
+    ),
+    ApiSuccessResponse({ type: StaffClaimDto }),
+    INVALID(),
+    WRONG_CODE(),
+    LOCKED(),
+    UNAVAILABLE(', `CLAIM_PICKUP_CODE_UNAVAILABLE`'),
+  );
+}
+
+export function ApiShowFeeQrDocs() {
+  return applyDecorators(
+    ApiStaffRoute(
+      'The QR code of the fee, at the counter',
+      'The same one the customer has on their own page.',
+    ),
+    ApiSuccessResponse({ type: DepositDto, status: 201 }),
+    INVALID('`PAYMENT_REDIRECT_URL_NOT_ALLOWED`.'),
+    NOT_FOUND(),
+    ApiConflictResponse({
+      description:
+        '`CLAIM_FEE_NOT_OPEN`: nothing is to be paid now, or it is paid already',
+    }),
+    ApiServiceUnavailableResponse({
+      description:
+        '`PAYMENT_UNAVAILABLE`: PayOS does not answer, try again. `SETTINGS_UNAVAILABLE`.',
+    }),
+  );
+}
+
+export function ApiStopRepairDocs() {
+  return applyDecorators(
+    ApiBearerAuth('bearer'),
+    ApiOperation({
+      summary: 'The repair cannot be done',
+      description:
+        'Requires `claim.manage`. While the Jeweler has not finished: the work order is CANCELLED, the parts that are held go back, and the claim waits for another proposal, which the customer has to agree to. Repeated: the same answer.',
+    }),
+    ApiUnauthorizedResponse(),
+    ApiForbiddenResponse(),
+    ApiSuccessResponse({ type: StaffClaimDto }),
+    INVALID(),
+    NOT_FOUND(),
+    ApiPreconditionFailedResponse({
+      description:
+        '`CLAIM_PARTS_NOT_DECIDED`: `issuedParts` is not exactly what the Jeweler has; `details` names each part, `field` is its `allocationId`',
+    }),
     ApiConflictResponse({ description: STATE_CHANGED }),
+    UNAVAILABLE(),
   );
 }

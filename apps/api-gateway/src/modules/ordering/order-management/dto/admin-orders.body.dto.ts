@@ -21,10 +21,10 @@ import {
   type IssuedPartAction,
 } from '@app/contracts';
 
-const MAX_ISSUED_PARTS = 500;
+export const MAX_ISSUED_PARTS = 500;
 
-class IssuedPartBodyDto {
-  @ApiProperty({ format: 'uuid', description: 'Of the parts of the order' })
+export class IssuedPartBodyDto {
+  @ApiProperty({ format: 'uuid', description: 'Of a part a Jeweler has' })
   @IsUUID()
   allocationId!: string;
 

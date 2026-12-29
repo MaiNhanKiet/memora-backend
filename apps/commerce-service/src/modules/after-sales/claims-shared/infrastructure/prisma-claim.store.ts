@@ -1,11 +1,14 @@
-import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { CLAIM_LIMITS, CLAIM_REASONS } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import { recordAudit } from '../../../shared/audit-trail/record-audit';
+import { lockClaim, recordClaim } from '../../../shared/claims/claim-log';
 import { readableCode } from '../../../shared/readable-code';
 import { Refusal } from '../../../shared/refusal';
+import {
+  issuedForWork,
+  type IssuedPart,
+} from '../../../shared/stock-levels/issued-parts';
 import { withNewCode } from '../../../shared/with-new-code';
 import type {
   ClaimCounts,
@@ -31,9 +34,10 @@ import {
   type StoredRing,
 } from '../domain/stored-claim';
 import { readOffers } from './claim-offers';
-import { CLAIM_ENTITY, readClaim, readHistory } from './claim-rows';
+import { readClaim, readHistory } from './claim-rows';
 import { countClaims, countStages, listClaims, toWhere } from './listed-claims';
 import { readRings } from './prisma-claim-rings';
+import { hashOf, isSentAgain } from './sent-again';
 
 type Change = ClaimStore['change'];
 
@@ -57,12 +61,9 @@ export class PrismaClaimStore implements ClaimStore {
   ): ReturnType<Change> {
     const { refusal, ...answer } = await this.prisma.$transaction(
       async (tx) => {
-        const claim = await lockClaim(tx, input);
-        const request = hashOf(input.request);
-        const last = claim.history.findLast(
-          ({ action }) => action !== CLAIM_ACTION.OVERDUE,
-        );
-        if (last?.changes.request === request) return { claim, isNew: false };
+        await lockClaim(tx, { id: input.claimId });
+        const claim = await requireClaim(tx, input);
+        if (isSentAgain(claim, input.request)) return { claim, isNew: false };
         const now = input.clock();
         const change = await decide(claim, {
           now,
@@ -73,7 +74,7 @@ export class PrismaClaimStore implements ClaimStore {
         await writeEvents(tx, claim, change, {
           actorUserId: input.actorUserId,
           // A refused step can be sent again: it was not done.
-          request: change.refusal ? undefined : request,
+          request: change.refusal ? undefined : hashOf(input.request),
           now,
         });
         return {
@@ -138,16 +139,7 @@ export class PrismaClaimStore implements ClaimStore {
               ]
             : []),
         ];
-        for (const [index, { action, facts }] of events.entries()) {
-          await recordAudit(tx, {
-            actorUserId,
-            action,
-            entityType: CLAIM_ENTITY,
-            entityId: id,
-            changes: facts,
-            at: new Date(now.getTime() + index),
-          });
-        }
+        await recordClaim(tx, id, events, { actorUserId, now });
         return requireClaim(tx, { claimId: id });
       }),
     );
@@ -158,6 +150,15 @@ export class PrismaClaimStore implements ClaimStore {
     at: Parameters<ClaimStore['offers']>[1],
   ): Promise<RepairOffers> {
     return readOffers(this.prisma, ring, at);
+  }
+
+  async issuedParts(workOrderId: string): Promise<IssuedPart[]> {
+    return issuedForWork(
+      this.prisma,
+      await this.prisma.work_orders.findUniqueOrThrow({
+        where: { id: workOrderId },
+      }),
+    );
   }
 
   async uploaders(assetIds: readonly string[]): Promise<Map<string, string>> {
@@ -195,16 +196,6 @@ export class PrismaClaimStore implements ClaimStore {
   }
 }
 
-async function lockClaim(
-  tx: Prisma.TransactionClient,
-  target: ClaimTarget,
-): Promise<StoredClaim> {
-  await tx.$queryRaw`
-    SELECT id FROM after_sales.claims
-    WHERE id = ${target.claimId}::uuid FOR UPDATE`;
-  return requireClaim(tx, target);
-}
-
 async function requireClaim(
   tx: Prisma.TransactionClient,
   { claimId, requesterId }: ClaimTarget,
@@ -215,10 +206,6 @@ async function requireClaim(
   });
   if (!claim) throw new Refusal(CLAIM_REASONS.NOT_FOUND);
   return claim;
-}
-
-function hashOf(request: readonly unknown[]): string {
-  return createHash('sha256').update(JSON.stringify(request)).digest('hex');
 }
 
 async function save(
@@ -306,7 +293,6 @@ function toPlan(
   };
 }
 
-/** Each one later than the one before it: the order is what the claim is read by. */
 async function writeEvents(
   tx: Prisma.TransactionClient,
   claim: StoredClaim,
@@ -321,22 +307,17 @@ async function writeEvents(
     readonly now: Date;
   },
 ): Promise<void> {
-  const last = claim.history.at(-1)?.at.getTime() ?? 0;
-  const first = Math.max(now.getTime(), last + 1);
-  for (const [index, { action, facts }] of events.entries()) {
+  const entries = events.map(({ action, facts }, index) => {
     const isLast = index === events.length - 1;
-    await recordAudit(tx, {
-      actorUserId,
+    return {
       action,
-      entityType: CLAIM_ENTITY,
-      entityId: claim.id,
-      changes: {
+      facts: {
         ...facts,
         ...(isLast &&
           status !== claim.status && { status: [claim.status, status] }),
         ...(isLast && request && { request }),
       },
-      at: new Date(first + index),
-    });
-  }
+    };
+  });
+  await recordClaim(tx, claim.id, entries, { actorUserId, now });
 }

@@ -205,6 +205,15 @@ export class RefundDestinationDto {
   paidAt!: string;
 
   @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 150000,
+    description:
+      'Only of a SERVICE_FEE: what of it nobody asked for. It is not a part of `refundableVnd` of the order.',
+  })
+  refundableVnd!: number | null;
+
+  @ApiProperty({
     type: BankAccountDto,
     nullable: true,
     description: 'Null: `problem` says why it is not known',

@@ -10,12 +10,17 @@ import {
   type ClaimDetail,
   type ClaimEvidenceRequest,
   type ClaimListItem,
+  type ClaimPaymentRequest,
+  type ClaimPickupCode,
   type ClaimRequest,
   type ClaimServiceHandler,
+  type DepositPayment,
   type OwnClaimListRequest,
   type PaginatedGrpcResult,
 } from '@app/contracts';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
+import { ClaimPaymentsUseCases } from '../../claims-handover/application/claim-payments.use-cases';
+import { PickupCodeUseCases } from '../../claims-handover/application/pickup-code.use-cases';
 import { OwnClaimsQueries } from '../application/own-claims.queries';
 import { OwnClaimsUseCases } from '../application/own-claims.use-cases';
 
@@ -25,6 +30,8 @@ export class ClaimGrpcController implements ClaimServiceHandler {
   constructor(
     private readonly queries: OwnClaimsQueries,
     private readonly claims: OwnClaimsUseCases,
+    private readonly payments: ClaimPaymentsUseCases,
+    private readonly codes: PickupCodeUseCases,
   ) {}
 
   @GrpcMethod(CLAIM_SERVICE_NAME, 'ListClaimableRings')
@@ -64,5 +71,20 @@ export class ClaimGrpcController implements ClaimServiceHandler {
   @GrpcMethod(CLAIM_SERVICE_NAME, 'CancelClaim')
   cancelClaim(request: ClaimCancelRequest): Promise<ClaimDetail> {
     return this.claims.cancel(request);
+  }
+
+  @GrpcMethod(CLAIM_SERVICE_NAME, 'OpenClaimPayment')
+  openClaimPayment(request: ClaimPaymentRequest): Promise<DepositPayment> {
+    return this.payments.openOwn(request);
+  }
+
+  @GrpcMethod(CLAIM_SERVICE_NAME, 'GetPickupCode')
+  getPickupCode(request: ClaimRequest): Promise<ClaimPickupCode> {
+    return this.codes.show(request);
+  }
+
+  @GrpcMethod(CLAIM_SERVICE_NAME, 'RenewPickupCode')
+  renewPickupCode(request: ClaimRequest): Promise<ClaimPickupCode> {
+    return this.codes.renew(request);
   }
 }

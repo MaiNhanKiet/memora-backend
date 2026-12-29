@@ -16,6 +16,7 @@ import {
 } from 'class-validator';
 import { CLAIM_LIMITS, CLAIM_WISHES, type ClaimWish } from '@app/contracts';
 import { PaginationQueryDto } from '../../../../common/dto/pagination-query.dto';
+import { OpenDepositBodyDto } from '../../../ordering/payments/dto/order-payment.dto';
 
 const { NOTE_LENGTH, PICTURES, PICTURES_AT_ONCE, TEXT_LENGTH } = CLAIM_LIMITS;
 
@@ -129,6 +130,9 @@ export class AnswerOwnProposalBodyDto extends ClaimAnswerBodyDto {
   @MaxLength(NOTE_LENGTH)
   reason?: string | null;
 }
+
+/** Where PayOS sends the customer after the fee. */
+export class PayClaimFeeBodyDto extends OpenDepositBodyDto {}
 
 export class CancelClaimBodyDto {
   @ApiPropertyOptional({

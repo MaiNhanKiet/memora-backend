@@ -65,6 +65,8 @@ export function toWorkOrderSummaryDto(
     workType: work.workType,
     status: work.status,
     orderCode: work.orderCode,
+    claimCode: work.claimCode ?? null,
+    reworkReason: work.reworkReason ?? null,
     ringItemId: work.ringItemId,
     itemNo: work.itemNo,
     ring: toMadeRingDto(work.ring),
@@ -86,6 +88,8 @@ export function toAdminWorkOrderSummaryDto(
   return {
     ...toWorkOrderSummaryDto(work),
     orderId: work.orderId ?? '',
+    claimId: work.claimId ?? null,
+    workshopBlankId: work.workshopBlankId ?? null,
     promisedDate: work.promisedDate ?? null,
   };
 }
@@ -106,6 +110,7 @@ export function toWorkOrderDto(work: WorkOrderDetail): WorkOrderDto {
           faceWidthMm: approvedSpec.faceWidthMm ?? null,
         }
       : null,
+    pictures: (work.pictures ?? []).map(toFileDto),
     parts: (work.parts ?? []).map(toPartDto),
     engravings: (work.engravings ?? []).map(toEngravingDto),
     checks: (work.checks ?? []).map(toCheckDto),

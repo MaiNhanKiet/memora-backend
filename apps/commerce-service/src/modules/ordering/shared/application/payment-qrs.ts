@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ORDER_REASONS } from '@app/contracts';
+import { CLAIM_REASONS, ORDER_REASONS } from '@app/contracts';
 import { outage } from '../../../shared/outage';
 import { OPEN_PAYMENTS, type OpenPayments } from './open-payments.port';
 import { refusal } from './order-errors';
@@ -12,8 +12,9 @@ import { PAYMENT_QR_STORE, type PaymentQrStore } from './payment-qr.store';
 import type { ReceivedMoney } from './received-money';
 
 export interface PaymentToPay {
-  readonly type: 'DEPOSIT' | 'BALANCE';
+  readonly type: 'DEPOSIT' | 'BALANCE' | 'SERVICE_FEE';
   readonly paymentId: string;
+  /** Of the claim for a SERVICE_FEE. The bank statement shows it. */
   readonly orderCode: string;
   readonly requestCode: string;
   readonly amountVnd: bigint;
@@ -26,15 +27,16 @@ export interface ReturnUrls {
   readonly cancelUrl: string;
 }
 
-/** On the bank statement, before the code of the order. */
-const LABELS = { DEPOSIT: 'COC', BALANCE: 'TT' } as const;
+/** On the bank statement, before the code. */
+const LABELS = { DEPOSIT: 'COC', BALANCE: 'TT', SERVICE_FEE: 'PHI' } as const;
 /** It was closed while its link was made. */
 const CLOSED = {
   DEPOSIT: ORDER_REASONS.DEPOSIT_CLOSED,
   BALANCE: ORDER_REASONS.BALANCE_CHANGED,
+  SERVICE_FEE: CLAIM_REASONS.FEE_NOT_OPEN,
 } as const;
 
-/** The QR of a deposit and of a balance: made once, found again, closed. */
+/** The QR of a deposit, of a balance and of a fee: made once, found again, closed. */
 @Injectable()
 export class PaymentQrs {
   constructor(

@@ -24,6 +24,7 @@ import {
   toChangedWork,
 } from '../../shared/infrastructure/change-work-order';
 import { madeRings } from '../../shared/infrastructure/made-rings';
+import { moveRepair } from '../../shared/infrastructure/repair-claim';
 import { readContents } from '../../shared/infrastructure/ring-contents';
 import { withNewCode } from '../../../shared/with-new-code';
 import {
@@ -166,17 +167,23 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       const quotedDate = dayOf(
         work.ring_items.quotes?.expected_completion_date,
       );
-      const tellDelayTo = isMoved
-        ? checkDelay({
-            promised: promisedDate({
-              workType: work.work_type as RingWorkType,
-              dueDate: before.due_date ?? undefined,
-              quotedDate,
-            }),
-            dueDate,
-            reason: delayReason,
-          })
-        : undefined;
+      const isRepair = work.work_type === 'WARRANTY';
+      const tellDelayTo =
+        isMoved && !isRepair
+          ? checkDelay({
+              promised: promisedDate({
+                workType: work.work_type as RingWorkType,
+                dueDate: before.due_date ?? undefined,
+                quotedDate,
+              }),
+              dueDate,
+              reason: delayReason,
+            })
+          : undefined;
+      const movedClaim =
+        isMoved && isRepair && after.due_date
+          ? await moveRepair(tx, work, after.due_date, actorUserId, now)
+          : undefined;
       const { count } = await tx.work_orders.updateMany({
         where: { id: work.id, status: work.status },
         data: {
@@ -203,6 +210,10 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         work: toChangedWork(work, after.jeweler_user_id),
         takenFrom: isReassigned ? toEndedWork(toChangedWork(work)) : undefined,
         tellDelayTo,
+        movedClaim: movedClaim && {
+          claim: movedClaim,
+          day: after.due_date ?? '',
+        },
       };
     });
   }

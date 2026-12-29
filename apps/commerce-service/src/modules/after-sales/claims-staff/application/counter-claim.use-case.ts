@@ -7,6 +7,7 @@ import {
   type ClaimStaffDetail,
   type CounterClaimCreateRequest,
 } from '@app/contracts';
+import { dueAfter } from '../../../shared/claims/working-days';
 import { CounterPeople } from '../../../shared/iam-grpc/counter-people';
 import { Refusal } from '../../../shared/refusal';
 import {
@@ -31,7 +32,6 @@ import {
   requireClaimable,
   requireSerial,
 } from '../../claims-shared/domain/ring-refusal';
-import { dueAfter } from '../../claims-shared/domain/working-days';
 import { readSerial } from './staff-claims.queries';
 
 /** A claim for the person at the counter: an account, a guest, or somebody who was given the ring. */

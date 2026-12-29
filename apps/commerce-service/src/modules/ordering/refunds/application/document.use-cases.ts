@@ -91,5 +91,10 @@ export class DocumentUseCases {
 function isDone(
   payment: StoredPayment,
 ): payment is StoredPayment & { readonly paidAt: Date } {
-  return payment.status === 'SUCCEEDED' && payment.paidAt !== undefined;
+  // A fee of a claim is not a part of what the order costs.
+  return (
+    payment.status === 'SUCCEEDED' &&
+    payment.paidAt !== undefined &&
+    !payment.fee
+  );
 }

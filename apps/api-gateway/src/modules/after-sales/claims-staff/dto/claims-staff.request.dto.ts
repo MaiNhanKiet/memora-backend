@@ -7,6 +7,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   Equals,
   IsArray,
   IsBoolean,
@@ -42,6 +43,10 @@ import {
 } from '@app/contracts';
 import { PaginationQueryDto } from '../../../../common/dto/pagination-query.dto';
 import {
+  IssuedPartBodyDto,
+  MAX_ISSUED_PARTS,
+} from '../../../ordering/order-management/dto/admin-orders.body.dto';
+import {
   ClaimAnswerBodyDto,
   ClaimPicturesBodyDto,
   Trim,
@@ -57,6 +62,9 @@ const {
   SERVICES,
   TEXT_LENGTH,
 } = CLAIM_LIMITS;
+
+/** Longer than a code with everything a person can put between its characters. */
+const CODE_LENGTH = 50;
 
 export class RingLookupQueryDto {
   @ApiProperty({
@@ -378,7 +386,61 @@ export class EscalateClaimBodyDto {
   reason!: string;
 }
 
+export class StopRepairBodyDto {
+  @ApiProperty({
+    maxLength: NOTE_LENGTH,
+    example: 'Đai nứt sâu, không gia công tiếp được',
+    description: 'For the staff. The customer reads the next proposal.',
+  })
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(NOTE_LENGTH)
+  reason!: string;
+
+  @ApiPropertyOptional({
+    type: [IssuedPartBodyDto],
+    nullable: true,
+    description:
+      'Every one of `workOrder.issuedParts`, and no other. Leave it out when there is none.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_ISSUED_PARTS)
+  @ArrayUnique((part: IssuedPartBodyDto) => part?.allocationId)
+  @ValidateNested({ each: true })
+  @Type(() => IssuedPartBodyDto)
+  issuedParts?: IssuedPartBodyDto[] | null;
+}
+
+export class CheckPickupCodeBodyDto {
+  @ApiProperty({
+    maxLength: CODE_LENGTH,
+    example: '7K2M-9PABC-DEF23',
+    description: 'Scanned or typed. Small letters and spaces work as well.',
+  })
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(CODE_LENGTH)
+  code!: string;
+}
+
 export class HandBackBodyDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: CODE_LENGTH,
+    example: '7K2M-9PABC-DEF23',
+    description:
+      'The code of the customer. Needed for everything but a free service at the counter.',
+  })
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MaxLength(CODE_LENGTH)
+  code?: string | null;
+
   @ApiProperty({
     enum: [true],
     description: 'The customer looked at the ring together with the staff',

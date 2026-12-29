@@ -3,8 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
   ASSET_REASONS,
+  CLAIM_REASONS,
   CLAIM_SERVICE_NAME,
   CLAIMS_PACKAGE,
+  ORDER_REASONS,
   SETTING_REASONS,
   type ClaimableRingListResponse,
   type ClaimAnswerRequest,
@@ -14,8 +16,11 @@ import {
   type ClaimDetail,
   type ClaimEvidenceRequest,
   type ClaimListItem,
+  type ClaimPaymentRequest,
+  type ClaimPickupCode,
   type ClaimRequest,
   type ClaimServiceClient,
+  type DepositPayment,
   type OwnClaimListRequest,
   type PaginatedGrpcResult,
 } from '@app/contracts';
@@ -28,6 +33,8 @@ const CLAIMS_GRPC_CLIENT = 'CLAIMS_GRPC_CLIENT';
 
 /** The settings and the pictures are asked for, and another step of the same claim is waited for. */
 const STEP_TIMEOUT_MS = 15_000;
+/** A few calls to PayOS, each 5 s at most. */
+const PAYMENT_TIMEOUT_MS = 40_000;
 
 export function claimsGrpcClientOptions() {
   return domainGrpcClientOptions({
@@ -53,6 +60,8 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
       outageReasons: [
         SETTING_REASONS.UNAVAILABLE,
         ASSET_REASONS.STORAGE_UNAVAILABLE,
+        CLAIM_REASONS.PICKUP_CODE_UNAVAILABLE,
+        ORDER_REASONS.PAYMENT_UNAVAILABLE,
       ],
     });
   }
@@ -104,6 +113,25 @@ export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
     return this.unary(
       (metadata) => this.claims.cancelClaim(request, metadata),
       STEP_TIMEOUT_MS,
+    );
+  }
+
+  openPayment(request: ClaimPaymentRequest): Promise<DepositPayment> {
+    return this.unary(
+      (metadata) => this.claims.openClaimPayment(request, metadata),
+      PAYMENT_TIMEOUT_MS,
+    );
+  }
+
+  pickupCode(request: ClaimRequest): Promise<ClaimPickupCode> {
+    return this.unary((metadata) =>
+      this.claims.getPickupCode(request, metadata),
+    );
+  }
+
+  renewPickupCode(request: ClaimRequest): Promise<ClaimPickupCode> {
+    return this.unary((metadata) =>
+      this.claims.renewPickupCode(request, metadata),
     );
   }
 }

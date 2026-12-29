@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { BalancesModule } from './balances/balances.module';
 import { OpenBalancesModule } from './balances/open-balances.module';
+import { ClaimFeesModule } from './claim-fees/claim-fees.module';
+import { OpenClaimFeesModule } from './claim-fees/open-claim-fees.module';
 import { CancellationModule } from './cancellation/cancellation.module';
 import { CheckoutModule } from './checkout/checkout.module';
 import { DeliveryFailuresModule } from './delivery-failures/delivery-failures.module';
@@ -16,6 +18,8 @@ import { ShortagesModule } from './shortages/shortages.module';
     DepositsModule,
     BalancesModule,
     OpenBalancesModule,
+    ClaimFeesModule,
+    OpenClaimFeesModule,
     OrdersModule,
     HandoverModule,
     DeliveryFailuresModule,

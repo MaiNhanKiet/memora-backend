@@ -172,6 +172,13 @@ message WorkOrderSummary {
   string updated_at = 18;
   // Staff only: the day the customer was told.
   optional string promised_date = 19;
+  // WARRANTY: the claim it repairs. The id is for staff only.
+  optional string claim_code = 20;
+  optional string claim_id = 21;
+  // Staff only: the open one of the ring.
+  optional string workshop_blank_id = 22;
+  // REWORK: LOST or REFUSED, why the ring is made again.
+  optional string rework_reason = 23;
 }
 
 message WorkOrderListResponse {
@@ -277,6 +284,8 @@ message WorkOrderDetail {
   optional ProductionPerson assigned_by = 9;
   // REWORK: what the Manager wrote when the ring came back.
   optional string rework_note = 10;
+  // WARRANTY: what the staff photographed when they took the ring.
+  repeated memora.catalog.v1.CatalogAssetLink pictures = 11;
 }
 
 message QcCheckRequest {

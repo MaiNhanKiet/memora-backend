@@ -5,7 +5,7 @@ import type {
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import type { Refusal } from '../../../shared/refusal';
-import type { ClaimAction, UsedStone } from './stored-claim';
+import type { ClaimAction, StoredLine, UsedStone } from './stored-claim';
 
 export interface NewLine {
   readonly serviceId: string;
@@ -60,6 +60,13 @@ export function amountOf(
   >[],
 ): bigint {
   return lines.reduce((sum, line) => sum + lineTotal(line), 0n);
+}
+
+/** Working days of all services. */
+export function daysOf(
+  lines: readonly Pick<StoredLine, 'durationDays'>[],
+): number {
+  return lines.reduce((sum, { durationDays }) => sum + durationDays, 0);
 }
 
 export function lineTotal({
