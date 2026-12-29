@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
+import { RingMemories } from '../../../shared/experience-grpc/ring-memories';
 import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
 import { PaymentQrs } from '../../shared/application/payment-qrs';
 import type { ReceivedMoney } from '../../shared/application/received-money';
@@ -27,6 +28,7 @@ export class DepositSettlement {
     private readonly files: AssetFiles,
     private readonly notices: DepositNotices,
     private readonly shortages: ShortageNotices,
+    private readonly memories: RingMemories,
   ) {}
 
   async receive(money: ReceivedMoney, now: Date): Promise<Receipt> {
@@ -37,6 +39,7 @@ export class DepositSettlement {
         this.notices.engravingRequired(receipt.order, receipt.engravingTask);
       }
       this.shortages.opened(receipt.shortOrders);
+      void this.memories.follow(receipt.order.orderId);
     } else if (receipt.kind === 'LATE' || receipt.kind === 'OTHER_AMOUNT') {
       this.notices.refundNeeded(
         receipt.order,

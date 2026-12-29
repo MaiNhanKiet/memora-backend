@@ -9,6 +9,7 @@ import {
 } from '@app/contracts';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import { RingMemories } from '../../../shared/experience-grpc/ring-memories';
 import { WithdrawnWorkNotices } from '../../../shared/ring-production/withdrawn-work-notices';
 import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
 import { requireBuyer } from '../../../shared/buyer';
@@ -33,6 +34,7 @@ export class CustomerShortagesUseCases {
     private readonly notices: ChoiceNotices,
     private readonly shortageNotices: ShortageNotices,
     private readonly workNotices: WithdrawnWorkNotices,
+    private readonly memories: RingMemories,
   ) {}
 
   async substitutes(request: ShortageRequest): Promise<SubstituteListResponse> {
@@ -65,6 +67,8 @@ export class CustomerShortagesUseCases {
     this.shortageNotices.opened(chosen.shortOrders);
     this.notices.refundNeeded(key, chosen);
     this.workNotices.orderCancelled(chosen.endedWork ?? []);
+    // The choice can be to cancel the order.
+    void this.memories.follow(key.orderId);
     return this.orders.detail(
       await this.orders.require(key.orderId, customerId),
     );

@@ -7,6 +7,7 @@ import { EvidenceFiles } from './evidence-files';
 import { EXPERIENCE_GRPC } from './experience-grpc.token';
 import { Notices } from './notices';
 import { PlatformSettings } from './platform-settings';
+import { RingMemories } from './ring-memories';
 
 @Module({
   providers: [
@@ -22,6 +23,7 @@ import { PlatformSettings } from './platform-settings';
           protoFiles: [
             'experience/v1/platform.proto',
             'experience/v1/notification.proto',
+            'experience/v1/memory.proto',
           ],
         }),
     },
@@ -29,6 +31,7 @@ import { PlatformSettings } from './platform-settings';
     EvidenceFiles,
     Notices,
     PlatformSettings,
+    RingMemories,
   ],
   exports: [
     EXPERIENCE_GRPC,
@@ -36,6 +39,7 @@ import { PlatformSettings } from './platform-settings';
     EvidenceFiles,
     Notices,
     PlatformSettings,
+    RingMemories,
   ],
 })
 export class ExperienceGrpcModule {}

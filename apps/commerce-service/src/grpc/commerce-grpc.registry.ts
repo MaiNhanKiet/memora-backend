@@ -29,6 +29,7 @@ export const COMMERCE_GRPC_PROTOS = [
     package: 'memora.personalization.v1',
     file: 'personalization/v1/ring-engraving.proto',
   },
+  { package: 'memora.ordering.v1', file: 'ordering/v1/memory-ring.proto' },
   { package: 'memora.ordering.v1', file: 'ordering/v1/ordering.proto' },
   { package: 'memora.ordering.v1', file: 'ordering/v1/refund.proto' },
   { package: 'memora.ordering.v1', file: 'ordering/v1/shortage.proto' },

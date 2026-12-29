@@ -11,5 +11,6 @@ import { SettingsGrpcController } from './presentation/settings.grpc.controller'
     SettingsUseCases,
     { provide: SETTINGS_REPOSITORY, useClass: PrismaSettingsRepository },
   ],
+  exports: [SettingsUseCases],
 })
 export class SettingsModule {}

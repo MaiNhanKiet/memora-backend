@@ -16,6 +16,7 @@ import {
   type OrderHandoverRequest,
 } from '@app/contracts';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
+import { RingMemories } from '../../../shared/experience-grpc/ring-memories';
 import { refusal } from '../../shared/application/order-errors';
 import { OrderViews } from '../../shared/application/order-views';
 import { HandoverNotices } from './handover-notices';
@@ -32,6 +33,7 @@ export class HandOverOrderUseCase {
     private readonly settings: PlatformSettings,
     private readonly notices: HandoverNotices,
     @Inject(HANDOVER_REPOSITORY) private readonly handovers: HandoverRepository,
+    private readonly memories: RingMemories,
   ) {}
 
   async run(
@@ -60,7 +62,10 @@ export class HandOverOrderUseCase {
         },
       ]);
     }
-    if (handed) this.notices.completed(handed.order, handed.warrantyUntil);
+    if (handed) {
+      this.notices.completed(handed.order, handed.warrantyUntil);
+      void this.memories.follow(orderId);
+    }
     return this.orders.detail(await this.orders.require(orderId), true);
   }
 }
