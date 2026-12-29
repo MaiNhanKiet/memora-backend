@@ -1,0 +1,434 @@
+syntax = "proto3";
+
+package memora.aftersales.v1;
+
+import "catalog/v1/catalog.proto";
+import "common/v1/actor.proto";
+import "common/v1/pagination.proto";
+
+// After-sales claims (docs/plans/active/after-sales-v3.md, section 3). Moments are ISO 8601, days
+// YYYY-MM-DD, amounts VND. The codes of states, coverages and actions are in
+// libs/contracts/src/after-sales/claim.grpc.ts, and so are the errors: CLAIM_REASONS, a stable code as
+// the message. A step that is sent twice gives the same answer.
+
+// For the person who asks: an account or a guest who proved their phone or email. A claim of somebody else
+// is NOT_FOUND.
+service ClaimService {
+  // Rings of the completed orders of this account.
+  rpc ListClaimableRings (ClaimCallerRequest) returns (ClaimableRingListResponse);
+  // Accounts only: a guest comes to the store.
+  rpc CreateClaim (ClaimCreateRequest) returns (ClaimDetail);
+  rpc ListOwnClaims (OwnClaimListRequest) returns (ClaimListResponse);
+  rpc GetOwnClaim (ClaimRequest) returns (ClaimDetail);
+  rpc AddClaimEvidence (ClaimEvidenceRequest) returns (ClaimDetail);
+  rpc AnswerClaimProposal (ClaimAnswerRequest) returns (ClaimDetail);
+  rpc CancelClaim (ClaimCancelRequest) returns (ClaimDetail);
+}
+
+// The Gateway has checked `claim.intake`. After EscalateClaim the steps that decide need `claim.manage`,
+// which this service asks IAM for.
+service ClaimStaffService {
+  rpc LookUpRing (ClaimRingLookupRequest) returns (ClaimRingLookup);
+  // For the person at the counter, who proves an email with the code of SendRequesterCode of IAM.
+  rpc CreateCounterClaim (CounterClaimCreateRequest) returns (ClaimStaffDetail);
+  rpc ListClaims (ClaimStaffListRequest) returns (ClaimListResponse);
+  rpc CountClaims (ClaimCallerRequest) returns (ClaimStageCounts);
+  rpc GetClaim (ClaimRequest) returns (ClaimStaffDetail);
+  rpc ListClaimEvents (ClaimRequest) returns (ClaimEventListResponse);
+  rpc TriageClaim (ClaimTriageRequest) returns (ClaimStaffDetail);
+  rpc TakeRing (ClaimIntakeRequest) returns (ClaimStaffDetail);
+  rpc ProposeResolution (ClaimProposeRequest) returns (ClaimStaffDetail);
+  // What the customer said in the store.
+  rpc RecordAnswer (ClaimAnswerRequest) returns (ClaimStaffDetail);
+  rpc ConfirmPlan (ClaimRequest) returns (ClaimStaffDetail);
+  rpc EscalateClaim (ClaimEscalateRequest) returns (ClaimStaffDetail);
+  // A free quick service only.
+  rpc HandBack (ClaimHandBackRequest) returns (ClaimStaffDetail);
+}
+
+message ClaimedRing {
+  string serial_no = 1;
+  string name = 2;
+  // From here on only for the owner of the ring and the staff.
+  optional string material_name = 3;
+  optional string ring_size_code = 4;
+  optional memora.catalog.v1.CatalogAssetLink model = 5;
+  optional string order_id = 6;
+  optional string order_code = 7;
+  // Absent: this ring has no warranty.
+  optional string warranty_expires_at = 8;
+}
+
+message ClaimableRing {
+  string ring_item_id = 1;
+  ClaimedRing ring = 2;
+  optional string received_at = 3;
+  bool under_warranty = 4;
+  // Only a claim of the same person.
+  optional string open_claim_id = 5;
+  // What a new claim is refused with now.
+  optional string refusal = 6;
+}
+
+message ClaimableRingListResponse {
+  repeated ClaimableRing items = 1;
+}
+
+message ClaimLineStone {
+  string component_id = 1;
+  string name = 2;
+  string position_code = 3;
+  int32 quantity = 4;
+}
+
+message ClaimLine {
+  string service_id = 1;
+  string service_name = 2;
+  string coverage_type = 3;
+  int32 quantity = 4;
+  string unit_price_vnd = 5;
+  string material_fee_vnd = 6;
+  string total_vnd = 7;
+  optional string note = 8;
+  // Both for staff only.
+  optional double metal_grams = 9;
+  repeated ClaimLineStone stones = 10;
+}
+
+message ClaimProposal {
+  string resolution = 1;
+  string note = 2;
+  repeated ClaimLine lines = 3;
+  string amount_vnd = 4;
+  // Working days of all services.
+  int32 duration_days = 5;
+  // Only with the ring in the store; no promise.
+  optional string expected_date = 6;
+  optional string accepted_at = 7;
+}
+
+message ClaimTimelineEntry {
+  string code = 1;
+  string at = 2;
+}
+
+message ClaimDetail {
+  string claim_id = 1;
+  string claim_code = 2;
+  string status = 3;
+  string requested_type = 4;
+  string description = 5;
+  ClaimedRing ring = 6;
+  bool ring_in_store = 7;
+  repeated string actions = 8;
+  // What the store asks for, or why it says no.
+  optional string store_message = 9;
+  // What the customer sent afterwards, the oldest first.
+  repeated string answers = 10;
+  optional ClaimProposal proposal = 11;
+  repeated memora.catalog.v1.CatalogAssetLink pictures = 12;
+  // Oldest first.
+  repeated ClaimTimelineEntry timeline = 13;
+  string created_at = 14;
+  string updated_at = 15;
+  optional string closed_at = 16;
+}
+
+message ClaimListStaffPart {
+  string requester_name = 1;
+  optional string requester_phone = 2;
+  optional string requester_email = 3;
+  // Absent while the store waits for the customer.
+  optional string due_at = 4;
+  bool overdue = 5;
+  bool needs_manager = 6;
+}
+
+message ClaimListItem {
+  string claim_id = 1;
+  string claim_code = 2;
+  string status = 3;
+  string requested_type = 4;
+  string serial_no = 5;
+  string ring_name = 6;
+  bool ring_in_store = 7;
+  // Not for the staff.
+  repeated string actions = 8;
+  string created_at = 9;
+  string updated_at = 10;
+  optional string closed_at = 11;
+  optional ClaimListStaffPart staff = 12;
+}
+
+message ClaimListResponse {
+  repeated ClaimListItem data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message ClaimPerson {
+  string user_id = 1;
+  string full_name = 2;
+  optional string phone = 3;
+  optional string email = 4;
+  // False: a guest.
+  bool has_account = 5;
+}
+
+message ClaimServiceOption {
+  string service_id = 1;
+  string code = 2;
+  string name = 3;
+  string service_type = 4;
+  string price_vnd = 5;
+  int32 duration_days = 6;
+  // What may cover it for this ring and this claim.
+  repeated string coverages = 7;
+  // Until when the last time this was done is under warranty.
+  optional string service_warranty_until = 8;
+}
+
+message ClaimMetalPrice {
+  string material_name = 1;
+  // Absent: no price now, so no metal can be added.
+  optional string price_per_gram_vnd = 2;
+}
+
+message ClaimStonePrice {
+  string component_id = 1;
+  string name = 2;
+  string position_code = 3;
+  int32 quantity = 4;
+  optional string price_vnd = 5;
+}
+
+message ClaimEscalation {
+  string reason = 1;
+  string at = 2;
+  optional string by = 3;
+}
+
+message ClaimStaffDetail {
+  // As the owner of the ring would see it.
+  ClaimDetail claim = 1;
+  string ring_item_id = 2;
+  // Another one than of the claim when the ring was made again.
+  optional string current_serial_no = 3;
+  ClaimPerson requester = 4;
+  ClaimPerson owner = 5;
+  // Only when the requester is not the owner.
+  optional string relation = 6;
+  optional string received_at = 7;
+  optional string received_condition = 8;
+  optional string received_by = 9;
+  optional string due_at = 10;
+  bool overdue = 11;
+  optional ClaimEscalation escalation = 12;
+  // Agreed and the ring is here: the work order can be made.
+  bool ready_to_start = 13;
+  repeated string staff_actions = 14;
+  bool under_warranty = 15;
+  repeated ClaimServiceOption services = 16;
+  optional ClaimMetalPrice metal = 17;
+  repeated ClaimStonePrice stones = 18;
+  // A proposal that no longer waits for an answer and that nobody agreed to.
+  optional ClaimProposal last_proposal = 19;
+}
+
+message ClaimRingLookup {
+  string ring_item_id = 1;
+  ClaimedRing ring = 2;
+  string owner_name = 3;
+  optional string received_at = 4;
+  bool under_warranty = 5;
+  // Services that are still under their own warranty.
+  repeated ClaimServiceOption services = 6;
+  // What a new claim is refused with now.
+  optional string refusal = 7;
+  // Set when the number was replaced by another one.
+  optional string current_serial_no = 8;
+  // Newest first, the open one too.
+  repeated ClaimListItem claims = 9;
+}
+
+message ClaimStageCounts {
+  int32 submitted = 1;
+  int32 needs_info = 2;
+  int32 waiting_product = 3;
+  int32 under_review = 4;
+  int32 waiting_confirmation = 5;
+  int32 in_process = 6;
+  int32 refund_pending = 7;
+  int32 ready_for_handover = 8;
+  int32 closed = 9;
+  int32 rejected = 10;
+  int32 cancelled = 11;
+  int32 overdue = 12;
+  int32 needs_manager = 13;
+}
+
+message ClaimEventActor {
+  string user_id = 1;
+  string full_name = 2;
+}
+
+message ClaimEvent {
+  string event_id = 1;
+  string action = 2;
+  string at = 3;
+  // Absent: the system.
+  optional ClaimEventActor actor = 4;
+  // JSON object of `{ field: [before, after] }` and plain facts.
+  optional string changes_json = 5;
+}
+
+message ClaimEventListResponse {
+  repeated ClaimEvent items = 1;
+}
+
+message ClaimCallerRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+}
+
+message ClaimCreateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string ring_item_id = 2;
+  string requested_type = 3;
+  string description = 4;
+  repeated string evidence_asset_ids = 5;
+}
+
+message OwnClaimListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+  // Absent: all. False: only those that are over.
+  optional bool open = 3;
+}
+
+message ClaimRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+}
+
+// At least one of the two. A guest sends text only.
+message ClaimEvidenceRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  optional string text = 3;
+  repeated string evidence_asset_ids = 4;
+}
+
+message ClaimAnswerRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  bool accepted = 3;
+  // Needed for a yes: the amount the person saw.
+  optional string expected_amount_vnd = 4;
+  // Of the customer, or what the staff heard.
+  optional string note = 5;
+}
+
+message ClaimCancelRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  optional string reason = 3;
+}
+
+message ClaimRingLookupRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string serial_no = 2;
+}
+
+// The person at the counter.
+message CounterRequester {
+  string challenge_id = 1;
+  string code = 2;
+  string full_name = 3;
+  optional string phone = 4;
+}
+
+message RingIntake {
+  // The staff compared the number in the ring with the one of the claim.
+  bool serial_checked = 1;
+  string received_condition = 2;
+}
+
+message CounterClaimCreateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string serial_no = 2;
+  string requested_type = 3;
+  string description = 4;
+  CounterRequester requester = 5;
+  // Needed when the person is not the buyer.
+  optional string relation = 6;
+  // Absent: the ring is not here.
+  optional RingIntake received = 7;
+  repeated string evidence_asset_ids = 8;
+}
+
+message ClaimStaffListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+  optional string status = 3;
+  // Code, serial number, name, phone or email of the requester.
+  optional string search = 4;
+  // OVERDUE, MANAGER, STORE.
+  optional string waiting = 5;
+}
+
+message ClaimTriageRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  // ASK_INFO, ASK_RING, REJECT.
+  string action = 3;
+  // The customer reads it.
+  string note = 4;
+}
+
+message ClaimIntakeRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  RingIntake intake = 3;
+  repeated string evidence_asset_ids = 4;
+}
+
+message ProposedStone {
+  string component_id = 1;
+  int32 quantity = 2;
+}
+
+message ProposedService {
+  string service_id = 1;
+  string coverage_type = 2;
+  // 1 when absent.
+  optional int32 quantity = 3;
+  optional string note = 4;
+  // Decimal text, at most 3 decimals.
+  optional string metal_grams = 5;
+  repeated ProposedStone stones = 6;
+}
+
+message ClaimProposeRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  // REPAIR, RETURN_AS_IS.
+  string resolution = 3;
+  // The customer reads it.
+  string note = 4;
+  // Needed for REPAIR, refused for RETURN_AS_IS.
+  repeated ProposedService services = 5;
+  // The customer stands at the counter and said yes. Only with the ring in the store.
+  bool customer_agreed = 6;
+}
+
+message ClaimEscalateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string reason = 3;
+}
+
+message ClaimHandBackRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  bool ring_checked = 3;
+  optional string note = 4;
+}

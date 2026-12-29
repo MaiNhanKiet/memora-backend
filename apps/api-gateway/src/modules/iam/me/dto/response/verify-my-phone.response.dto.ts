@@ -11,6 +11,9 @@ export class GuestDataSummaryDto {
 
   @ApiProperty()
   designCount!: number;
+
+  @ApiProperty({ description: 'After-sales claims' })
+  claimCount!: number;
 }
 
 export class VerifyMyPhoneResponseDto {

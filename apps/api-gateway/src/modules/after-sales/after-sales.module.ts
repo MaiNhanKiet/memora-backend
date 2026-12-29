@@ -1,37 +1,45 @@
 import { Module } from '@nestjs/common';
 import { ClientsModule } from '@nestjs/microservices';
-import { AFTER_SALES_PACKAGE } from '@app/contracts';
-import { domainGrpcClientOptions } from '../../common/grpc/domain-grpc';
 import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permission.resolver';
 import { IamClientsModule } from '../iam/clients/iam-clients.module';
-import {
-  AFTER_SALES_GRPC_CLIENT,
-  ClaimsGrpcClient,
-} from './clients/claims-grpc.client';
+import { ClaimsStaffController } from './claims-staff/controllers/claims-staff.controller';
+import { RingLookupController } from './claims-staff/controllers/ring-lookup.controller';
 import { ClaimsController } from './claims/controllers/claims.controller';
-import { ClaimSlaController } from './claims/controllers/claim-sla.controller';
-import { MaintenanceController } from './maintenance/controllers/maintenance.controller';
-import { ClaimOwnerAccessService } from './claims/services/claim-owner-access.service';
-import { ClaimQueueAccessService } from './claims/services/claim-queue-access.service';
+import {
+  ClaimsGrpcClient,
+  claimsGrpcClientOptions,
+} from './clients/claims-grpc.client';
+import {
+  ClaimsStaffGrpcClient,
+  claimsStaffGrpcClientOptions,
+} from './clients/claims-staff-grpc.client';
+import {
+  ServicePricesGrpcClient,
+  servicePricesGrpcClientOptions,
+} from './clients/service-prices-grpc.client';
+import { ManageServicesController } from './services/controllers/manage-services.controller';
+import { ServicesController } from './services/controllers/services.controller';
 
 @Module({
   imports: [
     IamClientsModule,
     ClientsModule.registerAsync([
-      domainGrpcClientOptions({
-        name: AFTER_SALES_GRPC_CLIENT,
-        urlConfigKey: 'apiGateway.commerceGrpcUrl',
-        protoPackage: AFTER_SALES_PACKAGE,
-        protoFile: 'operations/v1/after-sales.proto',
-        optional: true,
-      }),
+      claimsGrpcClientOptions(),
+      claimsStaffGrpcClientOptions(),
+      servicePricesGrpcClientOptions(),
     ]),
   ],
-  controllers: [ClaimsController, ClaimSlaController, MaintenanceController],
+  controllers: [
+    ClaimsController,
+    ClaimsStaffController,
+    ManageServicesController,
+    RingLookupController,
+    ServicesController,
+  ],
   providers: [
     ClaimsGrpcClient,
-    ClaimQueueAccessService,
-    ClaimOwnerAccessService,
+    ClaimsStaffGrpcClient,
+    ServicePricesGrpcClient,
     IamGrpcPermissionResolver,
   ],
 })

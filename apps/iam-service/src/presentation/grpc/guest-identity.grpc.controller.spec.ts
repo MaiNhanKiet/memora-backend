@@ -1,4 +1,5 @@
 import type { GuestAccessService } from '../../application/users/guest-access.service';
+import type { GuestEmailService } from '../../application/users/guest-email.service';
 import type { GuestIdentityService } from '../../application/users/guest-identity.service';
 import { GuestIdentityGrpcController } from './guest-identity.grpc.controller';
 
@@ -12,6 +13,7 @@ describe('GuestIdentityGrpcController', () => {
         validateAccessToken: () =>
           Promise.resolve({ guestUserId, expiresAt: 'later' }),
       } as unknown as GuestAccessService,
+      {} as GuestEmailService,
     );
 
     await expect(
@@ -24,6 +26,7 @@ describe('GuestIdentityGrpcController', () => {
     const controller = new GuestIdentityGrpcController(
       { confirmVerification } as unknown as GuestIdentityService,
       {} as GuestAccessService,
+      {} as GuestEmailService,
     );
 
     await controller.confirmGuestIdentityVerification({

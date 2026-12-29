@@ -6,7 +6,12 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { GUEST_ID, ROLE_ID, accountUser } from '../../../test/user.fixture';
+import {
+  GUEST_ID,
+  ROLE_ID,
+  accountUser,
+  guestUser,
+} from '../../../test/user.fixture';
 import { uniqueViolation } from '../../../test/unique-violation.fixture';
 import type {
   PendingRegistration,
@@ -274,8 +279,45 @@ describe('RegistrationService.confirm', () => {
       GUEST_ID,
       expect.objectContaining({ email: 'ada@example.test' }),
       ROLE_ID,
+      undefined,
     );
     expect(t.guestAccess.revokeAccessForGuest).toHaveBeenCalledWith(GUEST_ID);
+  });
+
+  it('upgrades the guest who proved the address, also when that happened just now', async () => {
+    const t = setup();
+    const { registrationId } = await t.service.register(FORM);
+    t.users.createAccount.mockRejectedValue(
+      uniqueViolation('users_email_verified_uq'),
+    );
+    t.users.findByVerifiedEmail
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(guestUser());
+
+    const user = await t.service.confirm(registrationId, t.codes[0]);
+
+    expect(user.id).toBe(GUEST_ID);
+    expect(t.guestAccess.revokeAccessForGuest).toHaveBeenCalledWith(GUEST_ID);
+  });
+
+  it('merges the guest of the address into the guest of the access', async () => {
+    const t = setup();
+    const emailGuest = guestUser({ id: ROLE_ID });
+    t.users.findByVerifiedEmail.mockResolvedValue(emailGuest);
+    const { registrationId } = await t.service.register({
+      ...FORM,
+      guestAccessToken: 'ga_token',
+    });
+
+    await t.service.confirm(registrationId, t.codes[0]);
+
+    expect(t.users.upgradeGuest).toHaveBeenCalledWith(
+      GUEST_ID,
+      expect.anything(),
+      ROLE_ID,
+      emailGuest.id,
+    );
+    expect(t.guestAccess.revokeAccessForGuest).toHaveBeenCalledTimes(2);
   });
 
   it('409 GUEST_PROFILE_CHANGED when the row is no longer an active guest', async () => {

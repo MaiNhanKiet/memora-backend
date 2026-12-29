@@ -34,7 +34,7 @@ return 1
 `;
 
 /** One script, so of two confirmations at once only one gets the record. */
-const CONSUME_SCRIPT = `
+export const CONSUME_SCRIPT = `
 local raw = redis.call('GET', KEYS[1])
 if not raw then
   return false
@@ -145,7 +145,7 @@ function keyOf(idHash: string): string {
   return `${KEY_PREFIX}${idHash}`;
 }
 
-async function guard<T>(operation: () => Promise<T>): Promise<T> {
+export async function guard<T>(operation: () => Promise<T>): Promise<T> {
   try {
     return await operation();
   } catch {

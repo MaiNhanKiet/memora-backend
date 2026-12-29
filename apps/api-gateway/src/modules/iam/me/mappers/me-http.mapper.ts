@@ -16,6 +16,7 @@ export function toVerifyMyPhoneResponse(
       guestData: {
         orderCount: guestData?.orderCount ?? 0,
         designCount: guestData?.designCount ?? 0,
+        claimCount: guestData?.claimCount ?? 0,
       },
     };
   }

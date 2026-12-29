@@ -1,6 +1,8 @@
 import { BadRequestException, Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import type {
+  ConfirmRequesterRequest,
+  ConfirmRequesterResponse,
   CreateGuestSessionRequest,
   CreateGuestSessionResponse,
   RevokeGuestSessionRequest,
@@ -13,12 +15,20 @@ import type {
   ConfirmGuestIdentityVerificationResponse,
   SetGuestEmailRequest,
   SetGuestEmailResponse,
+  EmailCodeChallenge,
+  SendGuestEmailCodeRequest,
+  SendRequesterCodeRequest,
+  VerifyGuestEmailRequest,
+  VerifyGuestEmailResponse,
 } from '@app/contracts';
 import { GuestAccessService } from '../../application/users/guest-access.service';
+import { GuestEmailService } from '../../application/users/guest-email.service';
 import { GuestIdentityService } from '../../application/users/guest-identity.service';
 import {
   optionalText,
+  requireChallengeId,
   requireFirebaseIdToken,
+  requireOtp,
   requireText,
   requireUserId,
 } from './grpc-request';
@@ -30,6 +40,7 @@ export class GuestIdentityGrpcController {
   constructor(
     private readonly guests: GuestIdentityService,
     private readonly guestAccess: GuestAccessService,
+    private readonly guestEmails: GuestEmailService,
   ) {}
 
   @GrpcMethod('IamService', 'ConfirmGuestIdentityVerification')
@@ -53,6 +64,51 @@ export class GuestIdentityGrpcController {
         requireUserId(request.guestUserId),
         requireText(request.email, 'Email', 255),
       ),
+    };
+  }
+
+  @GrpcMethod('IamService', 'SendGuestEmailCode')
+  sendGuestEmailCode(
+    request: SendGuestEmailCodeRequest,
+  ): Promise<EmailCodeChallenge> {
+    return this.guestEmails.sendAccessCode(
+      requireText(request.email, 'Email', 255),
+    );
+  }
+
+  @GrpcMethod('IamService', 'VerifyGuestEmail')
+  verifyGuestEmail(
+    request: VerifyGuestEmailRequest,
+  ): Promise<VerifyGuestEmailResponse> {
+    return this.guestEmails.verifyAccessCode(
+      requireChallengeId(request.challengeId),
+      requireOtp(request.code),
+    );
+  }
+
+  @GrpcMethod('IamService', 'SendRequesterCode')
+  sendRequesterCode(
+    request: SendRequesterCodeRequest,
+  ): Promise<EmailCodeChallenge> {
+    return this.guestEmails.sendRequesterCode(
+      requireUserId(request.staffUserId),
+      requireText(request.email, 'Email', 255),
+    );
+  }
+
+  @GrpcMethod('IamService', 'ConfirmRequester')
+  async confirmRequester(
+    request: ConfirmRequesterRequest,
+  ): Promise<ConfirmRequesterResponse> {
+    return {
+      userId: await this.guestEmails.confirmRequester({
+        staffUserId: requireUserId(request.staffUserId),
+        challengeId: requireChallengeId(request.challengeId),
+        code: requireOtp(request.code),
+        fullName: requireText(request.fullName, 'Full name', 150),
+        phone: optionalText(request.phone, 'Phone', 30),
+        buyerUserId: requireUserId(request.buyerUserId),
+      }),
     };
   }
 

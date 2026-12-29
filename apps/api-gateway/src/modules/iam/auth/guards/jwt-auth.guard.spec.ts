@@ -21,6 +21,15 @@ Reflect.defineMetadata(
   GuestRoute.prototype.handle,
 );
 
+class ClaimRoute {
+  handle(this: void): void {}
+}
+Reflect.defineMetadata(
+  AUTH_METADATA.ALLOW_GUEST,
+  { verified: true, claims: true },
+  ClaimRoute.prototype.handle,
+);
+
 describe('JwtAuthGuard', () => {
   const iam = {
     validateAccessToken: jest.fn(),
@@ -32,7 +41,7 @@ describe('JwtAuthGuard', () => {
   );
 
   async function run(
-    route: typeof CustomerRoute | typeof GuestRoute,
+    route: typeof CustomerRoute | typeof GuestRoute | typeof ClaimRoute,
     headers: Record<string, string>,
   ) {
     const request: {
@@ -100,6 +109,29 @@ describe('JwtAuthGuard', () => {
     await expect(
       run(CustomerRoute, { 'x-guest-access': 'ga_token' }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('takes a proven email for claims only, a proven phone for both', async () => {
+    const as = (scope: string) =>
+      iam.validateGuestAccessToken.mockResolvedValue({
+        customerIdentityId: GUEST_ID,
+        expiresAt: 'later',
+        scope,
+      });
+    const headers = { 'x-guest-access': 'ga_token' };
+
+    as('guest-claim');
+    await expect(run(GuestRoute, headers)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect((await run(ClaimRoute, headers)).guest).toEqual({
+      kind: 'VERIFIED_GUEST',
+      customerIdentityId: GUEST_ID,
+    });
+
+    as('guest-order');
+    expect((await run(GuestRoute, headers)).guest).toBeDefined();
+    expect((await run(ClaimRoute, headers)).guest).toBeDefined();
   });
 
   it('401 when IAM no longer accepts the guest token', async () => {

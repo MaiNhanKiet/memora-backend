@@ -1,4 +1,5 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { GUEST_ACCESS_SCOPE, type GuestAccessScope } from '@app/contracts';
 import { RedisService } from './redis.service';
 
 export const GUEST_SESSION_SLIDING_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -6,7 +7,6 @@ export const GUEST_SESSION_ABSOLUTE_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const GUEST_ACCESS_TTL_SECONDS = 24 * 60 * 60;
 export const GUEST_SESSION_RATE_MAX = 20;
 export const GUEST_SESSION_RATE_WINDOW_SECONDS = 60 * 60;
-export const GUEST_ACCESS_SCOPE = 'guest-order';
 
 const SESSION_PREFIX = 'iam:guest:session:';
 const ACCESS_PREFIX = 'iam:guest:access:';
@@ -51,7 +51,7 @@ export type GuestSessionRecord = {
 export type GuestAccessRecord = {
   /** `users.id` of the GUEST user. */
   guestUserId: string;
-  scope: typeof GUEST_ACCESS_SCOPE;
+  scope: GuestAccessScope;
   expiresAtMs: number;
   checkoutSessionHash?: string;
 };
@@ -217,19 +217,23 @@ function parseSession(raw: string): GuestSessionRecord | null {
   }
 }
 
+function isScope(value: unknown): value is GuestAccessScope {
+  return Object.values(GUEST_ACCESS_SCOPE).some((scope) => scope === value);
+}
+
 function parseAccess(raw: string): GuestAccessRecord | null {
   try {
     const value = JSON.parse(raw) as Partial<GuestAccessRecord>;
     if (
       typeof value.guestUserId !== 'string' ||
-      value.scope !== GUEST_ACCESS_SCOPE ||
+      !isScope(value.scope) ||
       typeof value.expiresAtMs !== 'number'
     ) {
       return null;
     }
     return {
       guestUserId: value.guestUserId,
-      scope: GUEST_ACCESS_SCOPE,
+      scope: value.scope,
       expiresAtMs: value.expiresAtMs,
       ...(typeof value.checkoutSessionHash === 'string'
         ? { checkoutSessionHash: value.checkoutSessionHash }

@@ -3,7 +3,11 @@ import { Prisma, type User } from '../../generated/prisma/client';
 import { PrismaService } from '../persistence/prisma/prisma.service';
 
 /** What a guest profile owns, shown to the customer before they agree to the merge. */
-export type GuestDataSummary = { orderCount: number; designCount: number };
+export type GuestDataSummary = {
+  orderCount: number;
+  designCount: number;
+  claimCount: number;
+};
 
 /** Rows moved per table; the only merge data the audit event may hold. */
 export type GuestMergeCounts = {
@@ -11,6 +15,7 @@ export type GuestMergeCounts = {
   orders: number;
   engravingSources: number;
   payments: number;
+  claims: number;
   notifications: number;
   notificationsDropped: number;
   chatMessages: number;
@@ -30,9 +35,10 @@ type LockedUser = {
  * The single approved exception to schema ownership (docs/plans/active/iam-v3-auth.md
  * section 3.4): when a customer proves the phone of a guest profile, IAM moves the guest's
  * rows in the other schemas of `memora_v3`, because the move and the deletion of the guest
- * must be one transaction. Keep every cross-schema statement of IAM in this file. A new table
- * that points to a customer in `iam.users` needs a line in `moveGuestData`: until then its
- * foreign key makes the merge fail and roll back, it never loses data.
+ * must be one transaction. `UserRepository.upgradeGuest` uses `moveGuestData` for the same
+ * reason. Keep every cross-schema statement of IAM in this file. A new table that points to a
+ * customer in `iam.users` needs a line in `moveGuestData`: until then its foreign key makes
+ * the merge fail and roll back, it never loses data.
  */
 @Injectable()
 export class GuestMergeRepository {
@@ -44,9 +50,11 @@ export class GuestMergeRepository {
         (SELECT count(*)::int FROM ordering.orders
           WHERE customer_id = ${guestUserId}::uuid) AS "orderCount",
         (SELECT count(*)::int FROM design.ring_designs
-          WHERE customer_id = ${guestUserId}::uuid) AS "designCount"
+          WHERE customer_id = ${guestUserId}::uuid) AS "designCount",
+        (SELECT count(*)::int FROM after_sales.claims
+          WHERE requester_user_id = ${guestUserId}::uuid) AS "claimCount"
     `;
-    return row ?? { orderCount: 0, designCount: 0 };
+    return row ?? { orderCount: 0, designCount: 0, claimCount: 0 };
   }
 
   /**
@@ -102,7 +110,8 @@ function lockUsers(
   `;
 }
 
-async function moveGuestData(
+/** Everything of `guestUserId` belongs to `accountUserId` afterwards. */
+export async function moveGuestData(
   tx: Prisma.TransactionClient,
   guestUserId: string,
   accountUserId: string,
@@ -118,6 +127,8 @@ async function moveGuestData(
     UPDATE personalization.engraving_sources SET customer_id = ${account} WHERE customer_id = ${guest}`;
   const payments = await tx.$executeRaw`
     UPDATE ordering.payments SET created_by_user_id = ${account} WHERE created_by_user_id = ${guest}`;
+  const claims = await tx.$executeRaw`
+    UPDATE after_sales.claims SET requester_user_id = ${account} WHERE requester_user_id = ${guest}`;
   // UNIQUE (user_id, event_key): the account already has this notification.
   const notificationsDropped = await tx.$executeRaw`
     DELETE FROM platform.notifications AS mine
@@ -126,8 +137,13 @@ async function moveGuestData(
       AND theirs.event_key = mine.event_key`;
   const notifications = await tx.$executeRaw`
     UPDATE platform.notifications SET user_id = ${account} WHERE user_id = ${guest}`;
-  const chatMessages = await tx.$executeRaw`
-    UPDATE platform.chat_messages SET user_id = ${account} WHERE user_id = ${guest}`;
+  // The table comes with the chatbot step; a database without it has nothing to move.
+  const [chat] = await tx.$queryRaw<{ exists: boolean }[]>`
+    SELECT to_regclass('platform.chat_messages') IS NOT NULL AS "exists"`;
+  const chatMessages = chat?.exists
+    ? await tx.$executeRaw`
+        UPDATE platform.chat_messages SET user_id = ${account} WHERE user_id = ${guest}`
+    : 0;
   const assets = await tx.$executeRaw`
     UPDATE platform.assets SET uploaded_by_user_id = ${account} WHERE uploaded_by_user_id = ${guest}`;
   const auditEvents = await tx.$executeRaw`
@@ -138,6 +154,7 @@ async function moveGuestData(
     orders,
     engravingSources,
     payments,
+    claims,
     notifications,
     notificationsDropped,
     chatMessages,

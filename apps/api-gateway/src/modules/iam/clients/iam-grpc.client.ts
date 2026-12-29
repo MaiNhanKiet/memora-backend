@@ -47,6 +47,8 @@ import type {
   GetUserAuthorizationResponse,
   ConfirmGuestIdentityVerificationRequest,
   ConfirmGuestIdentityVerificationResponse,
+  EmailCodeChallenge,
+  SendRequesterCodeRequest,
   SetGuestEmailRequest,
   SetGuestEmailResponse,
   CreateGuestSessionRequest,
@@ -89,6 +91,8 @@ import type {
   ResendVerificationEmailResponse,
   ResetPasswordRequest,
   UserResponse,
+  VerifyGuestEmailRequest,
+  VerifyGuestEmailResponse,
   VerifyMyPhoneRequest,
   VerifyMyPhoneResponse,
 } from '@app/contracts';
@@ -202,6 +206,18 @@ interface IamServiceClient {
     request: SetGuestEmailRequest,
     metadata?: Metadata,
   ): Observable<SetGuestEmailResponse>;
+  sendGuestEmailCode(
+    request: { email: string },
+    metadata?: Metadata,
+  ): Observable<EmailCodeChallenge>;
+  verifyGuestEmail(
+    request: VerifyGuestEmailRequest,
+    metadata?: Metadata,
+  ): Observable<VerifyGuestEmailResponse>;
+  sendRequesterCode(
+    request: SendRequesterCodeRequest,
+    metadata?: Metadata,
+  ): Observable<EmailCodeChallenge>;
   createGuestSession(
     request: CreateGuestSessionRequest,
     metadata?: Metadata,
@@ -540,6 +556,28 @@ export class IamGrpcClient implements OnModuleInit {
   setGuestEmail(request: SetGuestEmailRequest): Promise<SetGuestEmailResponse> {
     return this.unary((metadata) =>
       this.iamService.setGuestEmail(request, metadata),
+    );
+  }
+
+  sendGuestEmailCode(email: string): Promise<EmailCodeChallenge> {
+    return this.unary((metadata) =>
+      this.iamService.sendGuestEmailCode({ email }, metadata),
+    );
+  }
+
+  verifyGuestEmail(
+    request: VerifyGuestEmailRequest,
+  ): Promise<VerifyGuestEmailResponse> {
+    return this.unary((metadata) =>
+      this.iamService.verifyGuestEmail(request, metadata),
+    );
+  }
+
+  sendRequesterCode(
+    request: SendRequesterCodeRequest,
+  ): Promise<EmailCodeChallenge> {
+    return this.unary((metadata) =>
+      this.iamService.sendRequesterCode(request, metadata),
     );
   }
 

@@ -1,0 +1,252 @@
+import type {
+  CatalogAssetLink,
+  ClaimDetail,
+  ClaimedRing,
+  ClaimLine,
+  ClaimListItem,
+  ClaimPerson,
+  ClaimProposal,
+  ClaimTimelineCode,
+  ClaimTimelineEntry,
+} from '@app/contracts';
+import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import { amountOf, lineTotal } from '../domain/claim-change';
+import { claimantActions } from '../domain/claim-steps';
+import { atCurrentPrice } from '../domain/price-proposal';
+import type { OfferedStone } from '../domain/repair-offers';
+import {
+  CLAIM_ACTION,
+  lastOf,
+  type Person,
+  type StoredClaim,
+  type StoredLine,
+  type StoredRing,
+} from '../domain/stored-claim';
+import type { ListedClaim } from './claim-store.port';
+
+/** Plain objects of the contracts. Nothing here asks anybody. */
+
+const TIMELINE: Readonly<Record<string, ClaimTimelineCode>> = {
+  [CLAIM_ACTION.SUBMITTED]: 'SUBMITTED',
+  [CLAIM_ACTION.INFO_ASKED]: 'INFO_ASKED',
+  [CLAIM_ACTION.INFO_SENT]: 'INFO_SENT',
+  [CLAIM_ACTION.RING_ASKED]: 'RING_ASKED',
+  [CLAIM_ACTION.RING_RECEIVED]: 'RING_RECEIVED',
+  [CLAIM_ACTION.PROPOSED]: 'PROPOSED',
+  [CLAIM_ACTION.AGREED]: 'AGREED',
+  [CLAIM_ACTION.DECLINED]: 'DECLINED',
+  [CLAIM_ACTION.REJECTED]: 'REJECTED',
+  [CLAIM_ACTION.CANCELLED]: 'CANCELLED',
+  [CLAIM_ACTION.CLOSED]: 'CLOSED',
+};
+
+export function toDetail(
+  claim: StoredClaim,
+  {
+    ring,
+    pictures,
+    expectedDate,
+  }: {
+    readonly ring: ClaimedRing;
+    readonly pictures: CatalogAssetLink[];
+    readonly expectedDate?: string;
+  },
+): ClaimDetail {
+  const isRingInStore = claim.received !== undefined;
+  return {
+    claimId: claim.id,
+    claimCode: claim.code,
+    status: claim.status,
+    requestedType: claim.requestedType,
+    description: claim.description,
+    ring,
+    ringInStore: isRingInStore,
+    actions: claimantActions({ status: claim.status, isRingInStore }),
+    storeMessage: storeMessage(claim),
+    answers: claim.history
+      .filter(({ action }) => action === CLAIM_ACTION.INFO_SENT)
+      .flatMap(({ changes }) => textOf(changes.text) ?? []),
+    proposal: toProposal(claim, expectedDate),
+    pictures,
+    timeline: toTimeline(claim),
+    createdAt: claim.createdAt.toISOString(),
+    updatedAt: claim.updatedAt.toISOString(),
+    closedAt: claim.closedAt?.toISOString(),
+  };
+}
+
+/** Somebody who is not the buyer sees the ring, and nothing of the order or its owner (AFT-16). */
+export function toClaimedRing(
+  ring: StoredRing,
+  serialNo: string,
+  isOwner: boolean,
+  links: AssetLinks,
+): ClaimedRing {
+  const { design } = ring;
+  return {
+    serialNo,
+    name: design.templateName,
+    ...(isOwner && {
+      materialName: design.materialName,
+      ringSizeCode: design.ringSizeCode,
+      model: design.glbAssetId ? links.to(design.glbAssetId) : undefined,
+      orderId: ring.orderId,
+      orderCode: ring.orderCode,
+      warrantyExpiresAt: ring.warrantyExpiresAt?.toISOString(),
+    }),
+  };
+}
+
+export function toListItem(claim: ListedClaim): ClaimListItem {
+  return {
+    claimId: claim.id,
+    claimCode: claim.code,
+    status: claim.status,
+    requestedType: claim.requestedType,
+    serialNo: claim.serialNo,
+    ringName: claim.ringName,
+    ringInStore: claim.isRingInStore,
+    createdAt: claim.createdAt.toISOString(),
+    updatedAt: claim.updatedAt.toISOString(),
+    closedAt: claim.closedAt?.toISOString(),
+  };
+}
+
+export function toPerson({
+  userId,
+  fullName,
+  phone,
+  email,
+  hasAccount,
+}: Person): ClaimPerson {
+  return { userId, fullName, phone, email, hasAccount };
+}
+
+/** With the stones and the metal of each line, which only the staff see. */
+export function withParts(
+  proposal: ClaimProposal,
+  lines: readonly Pick<StoredLine, 'metalGrams' | 'stones'>[],
+  stones: readonly OfferedStone[],
+): ClaimProposal {
+  return {
+    ...proposal,
+    lines: proposal.lines?.map((line, index) => ({
+      ...line,
+      metalGrams: lines[index].metalGrams
+        ? Number(lines[index].metalGrams)
+        : undefined,
+      stones: lines[index].stones.map(({ componentId, quantity }) => {
+        const place = stones.find((stone) => stone.componentId === componentId);
+        return {
+          componentId,
+          quantity,
+          name: place?.name ?? '',
+          positionCode: place?.positionCode ?? '',
+        };
+      }),
+    })),
+  };
+}
+
+export function toClaimLine(
+  line: Pick<
+    StoredLine,
+    | 'serviceId'
+    | 'serviceName'
+    | 'coverage'
+    | 'quantity'
+    | 'unitPriceVnd'
+    | 'materialFeeVnd'
+    | 'note'
+  >,
+): ClaimLine {
+  return {
+    serviceId: line.serviceId,
+    serviceName: line.serviceName,
+    coverageType: line.coverage,
+    quantity: line.quantity,
+    unitPriceVnd: String(line.unitPriceVnd),
+    materialFeeVnd: String(line.materialFeeVnd),
+    totalVnd: String(lineTotal(line)),
+    note: line.note,
+  };
+}
+
+/** The lines as the customer would agree to them now (AFT-12). */
+export function linesToAgree({
+  lines,
+  acceptedAt,
+}: Pick<StoredClaim, 'lines' | 'acceptedAt'>): readonly StoredLine[] {
+  return acceptedAt ? lines : lines.map(atCurrentPrice);
+}
+
+export function daysOf(lines: readonly StoredLine[]): number {
+  return lines.reduce((sum, { durationDays }) => sum + durationDays, 0);
+}
+
+function toProposal(
+  claim: StoredClaim,
+  expectedDate: string | undefined,
+): ClaimProposal | undefined {
+  if (!claim.resolution) return undefined;
+  const lines = linesToAgree(claim);
+  return {
+    resolution: claim.resolution,
+    note: claim.note ?? '',
+    lines: lines.map(toClaimLine),
+    // A refund has an amount and no lines.
+    amountVnd: String(lines.length > 0 ? amountOf(lines) : claim.amountVnd),
+    durationDays: daysOf(lines),
+    expectedDate,
+    acceptedAt: claim.acceptedAt?.toISOString(),
+  };
+}
+
+function storeMessage(claim: StoredClaim): string | undefined {
+  switch (claim.status) {
+    case 'NEEDS_INFO':
+      return textOf(lastOf(claim, CLAIM_ACTION.INFO_ASKED)?.changes.note);
+    case 'WAITING_PRODUCT': {
+      // After a yes the proposal says why the ring is needed.
+      const last = lastOf(claim, CLAIM_ACTION.RING_ASKED, CLAIM_ACTION.AGREED);
+      return last?.action === CLAIM_ACTION.RING_ASKED
+        ? textOf(last.changes.note)
+        : undefined;
+    }
+    case 'REJECTED':
+      return claim.note;
+    default:
+      return undefined;
+  }
+}
+
+/** The columns fill in what a claim without an audit log cannot tell. */
+function toTimeline(claim: StoredClaim): ClaimTimelineEntry[] {
+  const entries = claim.history.flatMap(({ action, at }) => {
+    const code = TIMELINE[action];
+    return code ? [{ code, at }] : [];
+  });
+  const columns: readonly (readonly [ClaimTimelineCode, Date | undefined])[] = [
+    ['SUBMITTED', claim.createdAt],
+    ['RING_RECEIVED', claim.received?.at],
+    ['AGREED', claim.acceptedAt],
+    [
+      claim.status === 'REJECTED' || claim.status === 'CANCELLED'
+        ? claim.status
+        : 'CLOSED',
+      claim.closedAt,
+    ],
+  ];
+  for (const [code, at] of columns) {
+    if (at && !entries.some((entry) => entry.code === code)) {
+      entries.push({ code, at });
+    }
+  }
+  return entries
+    .toSorted((a, b) => a.at.getTime() - b.at.getTime())
+    .map(({ code, at }) => ({ code, at: at.toISOString() }));
+}
+
+export function textOf(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? value : undefined;
+}

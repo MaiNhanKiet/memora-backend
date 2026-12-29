@@ -65,6 +65,10 @@ export function requireRegistrationId(value: string | undefined): string {
   return requireText(value, 'Registration id', 128);
 }
 
+export function requireChallengeId(value: string | undefined): string {
+  return requireText(value, 'Challenge id', 128);
+}
+
 export function requireUserId(value: string | undefined): string {
   const userId = requireText(value, 'User id', 36);
   if (!USER_ID_PATTERN.test(userId)) {

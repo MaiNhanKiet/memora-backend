@@ -6,6 +6,11 @@ export interface AllowGuestOptions {
   readonly session?: boolean;
   /** Chấp nhận `X-Guest-Access` (khách đã xác minh email, đơn All-NONE). */
   readonly verified?: boolean;
+  /**
+   * With `verified`: also a guest who only proved an email (POST /guest/email/verify). For the routes of
+   * after-sales claims, never for orders (AFT-16).
+   */
+  readonly claims?: boolean;
 }
 
 /**
@@ -17,4 +22,5 @@ export const AllowGuest = (options: AllowGuestOptions = {}) =>
   SetMetadata(AUTH_METADATA.ALLOW_GUEST, {
     session: options.session === true,
     verified: options.verified === true,
-  } satisfies Required<AllowGuestOptions>);
+    ...(options.claims === true ? { claims: true } : {}),
+  } satisfies AllowGuestOptions);

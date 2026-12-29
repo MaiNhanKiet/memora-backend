@@ -66,7 +66,7 @@ export function ordersGrpcClientOptions() {
   });
 }
 
-/** The V3 orders. `OrderingGrpcClient` is left for what has not moved yet. */
+/** The orders. */
 @Injectable()
 export class OrdersGrpcClient extends DomainGrpcClient implements OnModuleInit {
   private orders!: OrderServiceClient;

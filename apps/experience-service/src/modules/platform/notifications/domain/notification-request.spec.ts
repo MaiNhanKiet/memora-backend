@@ -307,6 +307,44 @@ describe('notification catalog', () => {
     },
   );
 
+  it('says when the work of a claim is done, and what the customer did', () => {
+    const draft = (
+      notificationType: NotificationType,
+      more: Record<string, string>,
+    ) =>
+      parseNotificationRequest(
+        request({
+          notificationType,
+          variables: { claimNo: 'BH1', actionPath: '/claims/1', ...more },
+        }),
+      ).draft;
+    const offer = (more: Record<string, string>) =>
+      draft('CLAIM_DECISION_READY', {
+        decision: 'PROPOSED',
+        solution: 'Đánh bóng',
+        feeAmount: '350.000đ',
+        ...more,
+      });
+    expect(offer({ expectedDate: '05/01/2027' }).body).toContain(
+      'dự kiến xong ngày 05/01/2027',
+    );
+    expect(offer({ workingDays: '3' })).toMatchObject({
+      body: expect.stringContaining(
+        '3 ngày làm việc từ khi cửa hàng nhận nhẫn',
+      ) as string,
+      facts: [{ value: '350.000đ' }, { value: '3 ngày làm việc' }],
+    });
+    expect(offer({ workingDays: '0' }).body).toContain('trong lúc bạn chờ');
+    expect(() => offer({})).toThrow(NOTIFICATION_REASONS.MISSING_VARIABLE);
+
+    const news = (value?: string) =>
+      draft('CLAIM_SUBMITTED', value ? { news: value } : {}).title;
+    expect(news()).toBe(news('NEW'));
+    expect(news('ANSWERED')).toContain('bổ sung');
+    expect(news('AGREED')).toContain('đồng ý');
+    expect(news('REFUSED')).toContain('từ chối');
+  });
+
   it('offers a day, or says why there is none', () => {
     const draft = (
       notificationType: NotificationType,

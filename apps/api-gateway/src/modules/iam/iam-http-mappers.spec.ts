@@ -141,12 +141,12 @@ describe('toVerifyMyPhoneResponse', () => {
         status: 'CONSENT_REQUIRED',
         phone: '+84912345678',
         mergedGuestData: false,
-        guestData: { orderCount: 2, designCount: 0 },
+        guestData: { orderCount: 2, designCount: 0, claimCount: 1 },
       }),
     ).toEqual({
       status: 'CONSENT_REQUIRED',
       phone: '+84912345678',
-      guestData: { orderCount: 2, designCount: 0 },
+      guestData: { orderCount: 2, designCount: 0, claimCount: 1 },
     });
   });
 

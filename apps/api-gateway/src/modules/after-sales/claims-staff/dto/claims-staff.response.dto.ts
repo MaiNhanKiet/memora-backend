@@ -1,0 +1,381 @@
+import { ApiProperty, OmitType } from '@nestjs/swagger';
+import {
+  CARE_SERVICE_TYPES,
+  CLAIM_COVERAGES,
+  CLAIM_STAFF_ACTIONS,
+  type CareServiceType,
+  type ClaimCoverage,
+  type ClaimStaffAction,
+} from '@app/contracts';
+import {
+  ClaimDto,
+  ClaimedRingDto,
+  ClaimLineDto,
+  ClaimProposalDto,
+  ClaimSummaryDto,
+  NEW_CLAIM_REFUSALS,
+} from '../../claims/dto/claims.response.dto';
+
+const NO_PRICE = 'Null: no price is in effect, so it cannot be proposed';
+
+export class ClaimPersonDto {
+  @ApiProperty({ format: 'uuid' })
+  userId!: string;
+
+  @ApiProperty()
+  fullName!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  phone!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  email!: string | null;
+
+  @ApiProperty({ description: 'False: a guest' })
+  hasAccount!: boolean;
+}
+
+export class StaffClaimListItemDto extends ClaimSummaryDto {
+  @ApiProperty()
+  requesterName!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  requesterPhone!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  requesterEmail!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Null while the store waits for the customer',
+  })
+  dueAt!: string | null;
+
+  @ApiProperty()
+  overdue!: boolean;
+
+  @ApiProperty({ description: 'Only a Manager decides' })
+  needsManager!: boolean;
+}
+
+export class ClaimServiceOptionDto {
+  @ApiProperty({ format: 'uuid' })
+  serviceId!: string;
+
+  @ApiProperty({ example: 'PM_POLISH' })
+  code!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ enum: CARE_SERVICE_TYPES })
+  serviceType!: CareServiceType;
+
+  @ApiProperty({ example: 300000 })
+  priceVnd!: number;
+
+  @ApiProperty({ example: 3, description: 'Working days' })
+  durationDays!: number;
+
+  @ApiProperty({
+    enum: CLAIM_COVERAGES,
+    isArray: true,
+    description: 'What a line with this service can be for this ring',
+  })
+  coverages!: ClaimCoverage[];
+
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description:
+      'The work of an earlier claim is under its own warranty until then',
+  })
+  serviceWarrantyUntil!: string | null;
+}
+
+export class ClaimMetalPriceDto {
+  @ApiProperty({ example: 'Vàng trắng 18K' })
+  materialName!: string;
+
+  @ApiProperty({ type: Number, nullable: true, description: NO_PRICE })
+  pricePerGramVnd!: number | null;
+}
+
+export class ClaimStonePriceDto {
+  @ApiProperty({ format: 'uuid' })
+  componentId!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ example: 'MAIN' })
+  positionCode!: string;
+
+  @ApiProperty({ description: 'Stones the ring has at this place' })
+  quantity!: number;
+
+  @ApiProperty({ type: Number, nullable: true, description: NO_PRICE })
+  priceVnd!: number | null;
+}
+
+export class ClaimLineStoneDto {
+  @ApiProperty({ format: 'uuid' })
+  componentId!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ example: 'MAIN' })
+  positionCode!: string;
+
+  @ApiProperty()
+  quantity!: number;
+}
+
+export class StaffClaimLineDto extends ClaimLineDto {
+  @ApiProperty({ type: Number, nullable: true, example: 0.35 })
+  metalGrams!: number | null;
+
+  @ApiProperty({ type: [ClaimLineStoneDto] })
+  stones!: ClaimLineStoneDto[];
+}
+
+export class StaffClaimProposalDto extends OmitType(ClaimProposalDto, [
+  'lines',
+]) {
+  @ApiProperty({ type: [StaffClaimLineDto] })
+  lines!: StaffClaimLineDto[];
+}
+
+export class ClaimEscalationDto {
+  @ApiProperty()
+  reason!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  at!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  by!: string | null;
+}
+
+export class StaffClaimDto extends OmitType(ClaimDto, ['proposal']) {
+  @ApiProperty({ type: StaffClaimProposalDto, nullable: true })
+  proposal!: StaffClaimProposalDto | null;
+
+  @ApiProperty({
+    type: StaffClaimProposalDto,
+    nullable: true,
+    description:
+      'A proposal nobody agreed to that no longer waits for an answer, to send again',
+  })
+  lastProposal!: StaffClaimProposalDto | null;
+
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The number the ring has now, when it was made again',
+  })
+  currentSerialNo!: string | null;
+
+  @ApiProperty({ type: ClaimPersonDto })
+  requester!: ClaimPersonDto;
+
+  @ApiProperty({ type: ClaimPersonDto, description: 'The buyer' })
+  owner!: ClaimPersonDto;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Set when the requester is not the buyer',
+  })
+  relation!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the store took the ring',
+  })
+  receivedAt!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  receivedCondition!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  receivedBy!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Null while the store waits for the customer',
+  })
+  dueAt!: string | null;
+
+  @ApiProperty()
+  overdue!: boolean;
+
+  @ApiProperty({
+    type: ClaimEscalationDto,
+    nullable: true,
+    description: 'From then on only a Manager decides',
+  })
+  escalation!: ClaimEscalationDto | null;
+
+  @ApiProperty({
+    description: 'Agreed and the ring is here: the work order comes next',
+  })
+  readyToStart!: boolean;
+
+  @ApiProperty({
+    enum: CLAIM_STAFF_ACTIONS,
+    isArray: true,
+    description:
+      'What the state allows. With `escalation` only TAKE_RING is for the staff, the rest for a Manager.',
+  })
+  staffActions!: ClaimStaffAction[];
+
+  @ApiProperty()
+  underWarranty!: boolean;
+
+  @ApiProperty({
+    type: [ClaimServiceOptionDto],
+    description: 'What a proposal can use',
+  })
+  services!: ClaimServiceOptionDto[];
+
+  @ApiProperty({ type: ClaimMetalPriceDto, nullable: true })
+  metal!: ClaimMetalPriceDto | null;
+
+  @ApiProperty({ type: [ClaimStonePriceDto] })
+  stones!: ClaimStonePriceDto[];
+}
+
+export class RingLookupDto {
+  @ApiProperty({ format: 'uuid' })
+  ringItemId!: string;
+
+  @ApiProperty({ type: ClaimedRingDto })
+  ring!: ClaimedRingDto;
+
+  @ApiProperty({ description: 'The buyer' })
+  ownerName!: string;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  receivedAt!: string | null;
+
+  @ApiProperty()
+  underWarranty!: boolean;
+
+  @ApiProperty({
+    type: [ClaimServiceOptionDto],
+    description: 'Services that are still under their own warranty',
+  })
+  services!: ClaimServiceOptionDto[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    enum: NEW_CLAIM_REFUSALS,
+    description: 'Why a new claim is not possible now. Null: it is.',
+  })
+  refusal!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Set when this number was replaced by another one',
+  })
+  currentSerialNo!: string | null;
+
+  @ApiProperty({
+    type: [StaffClaimListItemDto],
+    description: 'Newest first, the open one too',
+  })
+  claims!: StaffClaimListItemDto[];
+}
+
+export class ClaimStageCountsDto {
+  @ApiProperty()
+  submitted!: number;
+
+  @ApiProperty()
+  needsInfo!: number;
+
+  @ApiProperty()
+  waitingProduct!: number;
+
+  @ApiProperty()
+  underReview!: number;
+
+  @ApiProperty()
+  waitingConfirmation!: number;
+
+  @ApiProperty()
+  inProcess!: number;
+
+  @ApiProperty()
+  refundPending!: number;
+
+  @ApiProperty()
+  readyForHandover!: number;
+
+  @ApiProperty()
+  closed!: number;
+
+  @ApiProperty()
+  rejected!: number;
+
+  @ApiProperty()
+  cancelled!: number;
+
+  @ApiProperty({ description: 'Also counted in their state' })
+  overdue!: number;
+
+  @ApiProperty({
+    description: 'Open and handed to a Manager. Also counted in their state.',
+  })
+  needsManager!: number;
+}
+
+export class ClaimEventActorDto {
+  @ApiProperty({ format: 'uuid' })
+  userId!: string;
+
+  @ApiProperty()
+  fullName!: string;
+}
+
+export class ClaimEventDto {
+  @ApiProperty({ format: 'uuid' })
+  eventId!: string;
+
+  @ApiProperty({ example: 'CLAIM_PROPOSED' })
+  action!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  at!: string;
+
+  @ApiProperty({
+    type: ClaimEventActorDto,
+    nullable: true,
+    description: 'Null: the system',
+  })
+  actor!: ClaimEventActorDto | null;
+
+  @ApiProperty({
+    type: 'object',
+    nullable: true,
+    additionalProperties: true,
+    example: { status: ['UNDER_REVIEW', 'WAITING_CONFIRMATION'] },
+    description:
+      'Fields that changed as `[before, after]`, and what was written with the step',
+  })
+  changes!: Record<string, unknown> | null;
+}

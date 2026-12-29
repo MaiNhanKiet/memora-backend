@@ -19,7 +19,7 @@ import {
 import { RoleRepository } from '../../repositories/role.repository';
 import { UserRepository } from '../../repositories/user.repository';
 import { ROLE_CODE } from '../constants/iam-auth';
-import { canHoldSession } from '../constants/iam-status';
+import { ACCOUNT_TYPE, canHoldSession } from '../constants/iam-status';
 import {
   AuthenticationService,
   type AuthSession,
@@ -358,8 +358,8 @@ export class GoogleAuthService {
     identity: VerifiedGoogleIdentity,
   ): Promise<User> {
     const email = normalizeEmail(identity.email);
-    const colliding = await this.userRepository.findByVerifiedEmail(email);
-    if (colliding !== null) {
+    const owner = await this.userRepository.findByVerifiedEmail(email);
+    if (owner !== null && owner.accountType !== ACCOUNT_TYPE.GUEST) {
       throw new ConflictException(EMAIL_ALREADY_REGISTERED);
     }
 
@@ -374,15 +374,24 @@ export class GoogleAuthService {
     }
 
     try {
-      const created = await this.userRepository.createAccount(
-        {
-          email,
-          fullName: identity.fullName,
-          googleSub: identity.googleSub,
-          lastLoginAt: new Date(),
-        },
-        customerRole.id,
-      );
+      const account = {
+        email,
+        fullName: identity.fullName,
+        googleSub: identity.googleSub,
+        lastLoginAt: new Date(),
+      };
+      // A guest who proved this address keeps their id and their claims, as in a plain registration.
+      const created =
+        owner === null
+          ? await this.userRepository.createAccount(account, customerRole.id)
+          : await this.userRepository.upgradeGuest(
+              owner.id,
+              account,
+              customerRole.id,
+            );
+      if (created === null) {
+        throw new UnauthorizedException(UNABLE_TO_SIGN_IN);
+      }
       this.securityAudit.record({
         userId: created.id,
         action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,

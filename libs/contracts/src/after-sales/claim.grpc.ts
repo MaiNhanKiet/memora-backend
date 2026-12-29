@@ -1,0 +1,601 @@
+// gRPC contracts of the after-sales claims, mirrors proto/after-sales/v1/claim.proto. The package name is
+// CLAIMS_PACKAGE. `false`, 0 and an empty list are not on the wire. Amounts are VND, moments ISO 8601.
+
+import type { Metadata } from '@grpc/grpc-js';
+import type { Observable } from 'rxjs';
+import type { CatalogAssetLink } from '../catalog/catalog.grpc';
+import type { VerifiedActor } from '../common/actor';
+import type {
+  GrpcPaginationRequest,
+  PaginatedGrpcResult,
+} from '../common/pagination';
+import type { CareServiceType } from './service-price.grpc';
+
+export const CLAIM_SERVICE_NAME = 'ClaimService';
+export const CLAIM_STAFF_SERVICE_NAME = 'ClaimStaffService';
+
+export const CLAIM_STATES = [
+  'SUBMITTED',
+  'NEEDS_INFO',
+  'WAITING_PRODUCT',
+  'UNDER_REVIEW',
+  'WAITING_CONFIRMATION',
+  'IN_PROCESS',
+  'REFUND_PENDING',
+  'READY_FOR_HANDOVER',
+  'CLOSED',
+  'REJECTED',
+  'CANCELLED',
+] as const;
+export type ClaimState = (typeof CLAIM_STATES)[number];
+
+/** What the customer asks for. The staff choose the services. */
+export const CLAIM_WISHES = [
+  'WARRANTY',
+  'MAINTENANCE',
+  'EXCHANGE',
+  'RETURN',
+] as const;
+export type ClaimWish = (typeof CLAIM_WISHES)[number];
+
+export const CLAIM_RESOLUTIONS = [
+  'REPAIR',
+  'EXCHANGE',
+  'REFUND',
+  'RETURN_AS_IS',
+] as const;
+export type ClaimResolution = (typeof CLAIM_RESOLUTIONS)[number];
+
+/** Those the staff can propose now. */
+export const CLAIM_PROPOSALS = ['REPAIR', 'RETURN_AS_IS'] as const;
+export type ClaimProposalKind = (typeof CLAIM_PROPOSALS)[number];
+
+/** Who pays for a service. Only PAID_MAINTENANCE costs the customer something. */
+export const CLAIM_COVERAGES = [
+  'WARRANTY',
+  'FREE_MAINTENANCE',
+  'PAID_MAINTENANCE',
+  'SERVICE_WARRANTY',
+] as const;
+export type ClaimCoverage = (typeof CLAIM_COVERAGES)[number];
+
+export const CLAIM_TRIAGE_ACTIONS = ['ASK_INFO', 'ASK_RING', 'REJECT'] as const;
+export type ClaimTriageAction = (typeof CLAIM_TRIAGE_ACTIONS)[number];
+
+/** OVERDUE: the store should have acted. MANAGER: only a Manager decides. STORE: it is the turn of the store. */
+export const CLAIM_WAITS = ['OVERDUE', 'MANAGER', 'STORE'] as const;
+export type ClaimWait = (typeof CLAIM_WAITS)[number];
+
+/** What the claimant can do now. */
+export const CLAIMANT_ACTIONS = [
+  'SEND_INFO',
+  'BRING_RING',
+  'ANSWER_PROPOSAL',
+  'CANCEL',
+] as const;
+export type ClaimantAction = (typeof CLAIMANT_ACTIONS)[number];
+
+/** What the state of the claim allows the staff. After an escalation most of it is for a Manager. */
+export const CLAIM_STAFF_ACTIONS = [
+  ...CLAIM_TRIAGE_ACTIONS,
+  'TAKE_RING',
+  'PROPOSE',
+  'RECORD_ANSWER',
+  'CONFIRM_PLAN',
+  'ESCALATE',
+  'HAND_BACK',
+] as const;
+export type ClaimStaffAction = (typeof CLAIM_STAFF_ACTIONS)[number];
+
+/** The timeline a claimant sees. Never who of the staff did it. */
+export const CLAIM_TIMELINE_CODES = [
+  'SUBMITTED',
+  'INFO_ASKED',
+  'INFO_SENT',
+  'RING_ASKED',
+  'RING_RECEIVED',
+  'PROPOSED',
+  'AGREED',
+  'DECLINED',
+  'REJECTED',
+  'CANCELLED',
+  'CLOSED',
+] as const;
+export type ClaimTimelineCode = (typeof CLAIM_TIMELINE_CODES)[number];
+
+export const CLAIM_LIMITS = {
+  TEXT_LENGTH: 2000,
+  NOTE_LENGTH: 1000,
+  RELATION_LENGTH: 150,
+  SERIAL_LENGTH: 100,
+  SEARCH_LENGTH: 100,
+  PICTURES_AT_ONCE: 5,
+  PICTURES: 10,
+  /** Technical limits of one proposal. */
+  SERVICES: 20,
+  QUANTITY: 100,
+  METAL_GRAMS: 1000,
+} as const;
+
+/**
+ * A step answers with one of these when it is refused. An `EMAIL_CODE_INVALID` or a `GUEST_PROFILE_LOCKED`
+ * of IAM_ERROR comes from IAM as it is.
+ */
+export const CLAIM_REASONS = {
+  /** 400 with details. */
+  DATA_INVALID: 'CLAIM_DATA_INVALID',
+  /** 403: staff without a customer profile, or a guest who proved nothing. */
+  CUSTOMER_ONLY: 'CLAIM_CUSTOMER_ONLY',
+  /** 404: also for a claim of somebody else. */
+  NOT_FOUND: 'CLAIM_NOT_FOUND',
+  /** 404: also for a ring of somebody else. */
+  RING_NOT_FOUND: 'CLAIM_RING_NOT_FOUND',
+  /** 409: the order of the ring is not completed. */
+  RING_NOT_DELIVERED: 'CLAIM_RING_NOT_DELIVERED',
+  /** 409: the ring was given back for a refund. */
+  RING_REFUNDED: 'CLAIM_RING_REFUNDED',
+  /** 409 with details: `message` of CLAIM_CURRENT_SERIAL is the number the ring has now (AFT-17). */
+  SERIAL_REPLACED: 'SERIAL_REPLACED',
+  /** 409: one open claim for a ring. */
+  ALREADY_OPEN: 'CLAIM_ALREADY_OPEN',
+  /** 412: the person is not the buyer, so the store writes down who they are. */
+  RELATION_REQUIRED: 'CLAIM_RELATION_REQUIRED',
+  /** 409: another step was faster. Load the claim again. */
+  STATE_CHANGED: 'CLAIM_STATE_CHANGED',
+  /** 403: the claim was handed to a Manager. */
+  NEEDS_MANAGER: 'CLAIM_NEEDS_MANAGER',
+  /** 409: first take the ring (A9). */
+  RING_NOT_IN_STORE: 'CLAIM_RING_NOT_IN_STORE',
+  /** 409: a claim holds at most 10 pictures. */
+  TOO_MANY_PICTURES: 'CLAIM_TOO_MANY_PICTURES',
+  /** 409 with details, one for each service: CLAIM_SERVICE_REFUSALS. */
+  SERVICE_NOT_POSSIBLE: 'CLAIM_SERVICE_NOT_POSSIBLE',
+  /** 409 with details: the metal or the stones without a price. */
+  MATERIAL_PRICE_MISSING: 'MATERIAL_PRICE_MISSING',
+  /** 409 with details: `message` of CLAIM_CURRENT_AMOUNT is the new amount. Agree again with it. */
+  PRICE_CHANGED: 'CLAIM_PRICE_CHANGED',
+  /** 503: IAM does not answer, so nobody knows who the person is or what they may do. */
+  IDENTITY_UNAVAILABLE: 'CLAIM_IDENTITY_UNAVAILABLE',
+} as const;
+
+/** Codes in the details of SERVICE_NOT_POSSIBLE. */
+export const CLAIM_SERVICE_REFUSALS = {
+  NOT_ACTIVE: 'SERVICE_NOT_ACTIVE',
+  /** The service is of another type than the coverage. */
+  OTHER_TYPE: 'COVERAGE_OTHER_TYPE',
+  WARRANTY_ENDED: 'WARRANTY_ENDED',
+  /** This ring never had the service, or only a free one. */
+  NOT_DONE_BEFORE: 'SERVICE_NOT_DONE_BEFORE',
+  SERVICE_WARRANTY_ENDED: 'SERVICE_WARRANTY_ENDED',
+} as const;
+
+export const CLAIM_CURRENT_SERIAL = 'CURRENT_SERIAL_NO';
+export const CLAIM_CURRENT_AMOUNT = 'CURRENT_AMOUNT_VND';
+
+/** A claimant who is not the buyer gets the first two only (AFT-16). */
+export interface ClaimedRing {
+  serialNo: string;
+  /** Name of the template. */
+  name: string;
+  materialName?: string;
+  ringSizeCode?: string;
+  /** Absent as long as there is no 3D file. */
+  model?: CatalogAssetLink;
+  orderId?: string;
+  orderCode?: string;
+  /** Absent: this ring has no warranty. */
+  warrantyExpiresAt?: string;
+}
+
+/** A ring of a completed order. */
+export interface ClaimableRing {
+  ringItemId: string;
+  ring: ClaimedRing;
+  receivedAt?: string;
+  underWarranty?: boolean;
+  /** Only a claim of the same person. */
+  openClaimId?: string;
+  /** What a new claim is refused with now: one of CLAIM_REASONS. */
+  refusal?: string;
+}
+
+export interface ClaimableRingListResponse {
+  items?: ClaimableRing[];
+}
+
+export interface ClaimLine {
+  serviceId: string;
+  serviceName: string;
+  coverageType: ClaimCoverage;
+  quantity: number;
+  unitPriceVnd: string;
+  materialFeeVnd: string;
+  totalVnd: string;
+  note?: string;
+  /** Both for staff only. */
+  metalGrams?: number;
+  stones?: ClaimLineStone[];
+}
+
+export interface ClaimLineStone {
+  componentId: string;
+  name: string;
+  positionCode: string;
+  quantity: number;
+}
+
+export interface ClaimProposal {
+  resolution: ClaimResolution;
+  note: string;
+  lines?: ClaimLine[];
+  amountVnd: string;
+  /** Working days of all services. */
+  durationDays?: number;
+  /** `YYYY-MM-DD`. Only with the ring in the store; no promise. */
+  expectedDate?: string;
+  acceptedAt?: string;
+}
+
+export interface ClaimTimelineEntry {
+  code: ClaimTimelineCode;
+  at: string;
+}
+
+export interface ClaimDetail {
+  claimId: string;
+  claimCode: string;
+  status: ClaimState;
+  requestedType: ClaimWish;
+  description: string;
+  ring: ClaimedRing;
+  /** The store has the ring. */
+  ringInStore?: boolean;
+  actions?: ClaimantAction[];
+  /** What the store asks for, or why it says no. */
+  storeMessage?: string;
+  /** What the customer sent afterwards, the oldest first. */
+  answers?: string[];
+  proposal?: ClaimProposal;
+  pictures?: CatalogAssetLink[];
+  /** Oldest first. */
+  timeline?: ClaimTimelineEntry[];
+  createdAt: string;
+  updatedAt: string;
+  closedAt?: string;
+}
+
+export interface ClaimListItem {
+  claimId: string;
+  claimCode: string;
+  status: ClaimState;
+  requestedType: ClaimWish;
+  serialNo: string;
+  ringName: string;
+  ringInStore?: boolean;
+  /** Not for the staff. */
+  actions?: ClaimantAction[];
+  createdAt: string;
+  updatedAt: string;
+  closedAt?: string;
+  staff?: ClaimListStaffPart;
+}
+
+export interface ClaimListStaffPart {
+  requesterName: string;
+  requesterPhone?: string;
+  requesterEmail?: string;
+  /** Absent while the store waits for the customer. */
+  dueAt?: string;
+  overdue?: boolean;
+  needsManager?: boolean;
+}
+
+export interface ClaimPerson {
+  userId: string;
+  fullName: string;
+  phone?: string;
+  email?: string;
+  /** False: a guest. */
+  hasAccount?: boolean;
+}
+
+/** One service and what may cover it for this ring and this claim. */
+export interface ClaimServiceOption {
+  serviceId: string;
+  code: string;
+  name: string;
+  serviceType: CareServiceType;
+  priceVnd: string;
+  durationDays?: number;
+  coverages?: ClaimCoverage[];
+  /** Until when the last time this was done is under warranty (`YYYY-MM-DD`). */
+  serviceWarrantyUntil?: string;
+}
+
+export interface ClaimMetalPrice {
+  materialName: string;
+  /** Absent: no price now, so no metal can be added. */
+  pricePerGramVnd?: string;
+}
+
+/** A place of the ring with its stones. A repair can put in the same stone again. */
+export interface ClaimStonePrice {
+  componentId: string;
+  name: string;
+  positionCode: string;
+  quantity: number;
+  priceVnd?: string;
+}
+
+export interface ClaimEscalation {
+  reason: string;
+  at: string;
+  by?: string;
+}
+
+/** Everything the staff need. `claim` is as the owner of the ring would see it. */
+export interface ClaimStaffDetail {
+  claim: ClaimDetail;
+  ringItemId: string;
+  /** Another one than of the claim when the ring was made again. */
+  currentSerialNo?: string;
+  requester: ClaimPerson;
+  owner: ClaimPerson;
+  /** Only when the requester is not the owner. */
+  relation?: string;
+  receivedAt?: string;
+  receivedCondition?: string;
+  receivedBy?: string;
+  dueAt?: string;
+  overdue?: boolean;
+  escalation?: ClaimEscalation;
+  /** Agreed and the ring is here: the work order can be made. */
+  readyToStart?: boolean;
+  staffActions?: ClaimStaffAction[];
+  underWarranty?: boolean;
+  services?: ClaimServiceOption[];
+  metal?: ClaimMetalPrice;
+  stones?: ClaimStonePrice[];
+  /** A proposal that no longer waits for an answer and that nobody agreed to. */
+  lastProposal?: ClaimProposal;
+}
+
+/** What the store finds for a serial number. */
+export interface ClaimRingLookup {
+  ringItemId: string;
+  ring: ClaimedRing;
+  ownerName: string;
+  receivedAt?: string;
+  underWarranty?: boolean;
+  /** Services that are still under their own warranty. */
+  services?: ClaimServiceOption[];
+  /** What a new claim is refused with now: one of CLAIM_REASONS. */
+  refusal?: string;
+  /** Set when the number was replaced by another one. */
+  currentSerialNo?: string;
+  /** Newest first, the open one too. */
+  claims?: ClaimListItem[];
+}
+
+export interface ClaimStageCounts {
+  submitted?: number;
+  needsInfo?: number;
+  waitingProduct?: number;
+  underReview?: number;
+  waitingConfirmation?: number;
+  inProcess?: number;
+  refundPending?: number;
+  readyForHandover?: number;
+  closed?: number;
+  rejected?: number;
+  cancelled?: number;
+  overdue?: number;
+  needsManager?: number;
+}
+
+export interface ClaimEvent {
+  eventId: string;
+  action: string;
+  at: string;
+  /** Absent: the system. */
+  actor?: { userId: string; fullName: string };
+  changesJson?: string;
+}
+
+export interface ClaimEventListResponse {
+  items?: ClaimEvent[];
+}
+
+export interface ClaimCallerRequest {
+  actor: VerifiedActor;
+}
+
+export interface ClaimCreateRequest {
+  actor: VerifiedActor;
+  ringItemId: string;
+  requestedType: ClaimWish;
+  description: string;
+  evidenceAssetIds?: string[];
+}
+
+export interface OwnClaimListRequest {
+  actor: VerifiedActor;
+  pagination: GrpcPaginationRequest;
+  /** Absent: all. False: only those that are over. */
+  open?: boolean;
+}
+
+export interface ClaimRequest {
+  actor: VerifiedActor;
+  claimId: string;
+}
+
+/** At least one of the two. A guest sends text only. */
+export interface ClaimEvidenceRequest extends ClaimRequest {
+  text?: string;
+  evidenceAssetIds?: string[];
+}
+
+export interface ClaimAnswerRequest extends ClaimRequest {
+  accepted?: boolean;
+  /** Needed for a yes: the amount the person saw. */
+  expectedAmountVnd?: string;
+  /** Of the customer, or what the staff heard. */
+  note?: string;
+}
+
+export interface ClaimCancelRequest extends ClaimRequest {
+  reason?: string;
+}
+
+export interface ClaimRingLookupRequest {
+  actor: VerifiedActor;
+  serialNo: string;
+}
+
+/** The person at the counter. */
+export interface CounterRequester {
+  challengeId: string;
+  /** Read to the staff from the email of the person. */
+  code: string;
+  fullName: string;
+  phone?: string;
+}
+
+export interface RingIntake {
+  /** The staff compared the number in the ring with the one of the claim. */
+  serialChecked?: boolean;
+  receivedCondition: string;
+}
+
+export interface CounterClaimCreateRequest {
+  actor: VerifiedActor;
+  serialNo: string;
+  requestedType: ClaimWish;
+  description: string;
+  requester: CounterRequester;
+  /** Needed when the person is not the buyer. */
+  relation?: string;
+  /** Absent: the ring is not here. */
+  received?: RingIntake;
+  evidenceAssetIds?: string[];
+}
+
+export interface ClaimStaffListRequest {
+  actor: VerifiedActor;
+  pagination: GrpcPaginationRequest;
+  status?: ClaimState;
+  /** Code, serial number, name, phone or email of the requester. */
+  search?: string;
+  waiting?: ClaimWait;
+}
+
+export interface ClaimTriageRequest extends ClaimRequest {
+  action: ClaimTriageAction;
+  /** The customer reads it. */
+  note: string;
+}
+
+export interface ClaimIntakeRequest extends ClaimRequest {
+  intake: RingIntake;
+  evidenceAssetIds?: string[];
+}
+
+export interface ProposedStone {
+  componentId: string;
+  quantity: number;
+}
+
+export interface ProposedService {
+  serviceId: string;
+  coverageType: ClaimCoverage;
+  /** 1 when absent. */
+  quantity?: number;
+  note?: string;
+  /** Decimal text, at most 3 decimals. */
+  metalGrams?: string;
+  stones?: ProposedStone[];
+}
+
+export interface ClaimProposeRequest extends ClaimRequest {
+  resolution: ClaimProposalKind;
+  /** The customer reads it. */
+  note: string;
+  /** Needed for REPAIR, refused for RETURN_AS_IS. */
+  services?: ProposedService[];
+  /** The customer stands at the counter and said yes. Only with the ring in the store. */
+  customerAgreed?: boolean;
+}
+
+export interface ClaimEscalateRequest extends ClaimRequest {
+  reason: string;
+}
+
+export interface ClaimHandBackRequest extends ClaimRequest {
+  ringChecked?: boolean;
+  note?: string;
+}
+
+type Handler<Request, Answer> = (request: Request) => Promise<Answer>;
+type Call<Request, Answer> = (
+  request: Request,
+  metadata?: Metadata,
+) => Observable<Answer>;
+
+export interface ClaimServiceHandler {
+  listClaimableRings: Handler<ClaimCallerRequest, ClaimableRingListResponse>;
+  createClaim: Handler<ClaimCreateRequest, ClaimDetail>;
+  listOwnClaims: Handler<
+    OwnClaimListRequest,
+    PaginatedGrpcResult<ClaimListItem>
+  >;
+  getOwnClaim: Handler<ClaimRequest, ClaimDetail>;
+  addClaimEvidence: Handler<ClaimEvidenceRequest, ClaimDetail>;
+  answerClaimProposal: Handler<ClaimAnswerRequest, ClaimDetail>;
+  cancelClaim: Handler<ClaimCancelRequest, ClaimDetail>;
+}
+
+export interface ClaimServiceClient {
+  listClaimableRings: Call<ClaimCallerRequest, ClaimableRingListResponse>;
+  createClaim: Call<ClaimCreateRequest, ClaimDetail>;
+  listOwnClaims: Call<OwnClaimListRequest, PaginatedGrpcResult<ClaimListItem>>;
+  getOwnClaim: Call<ClaimRequest, ClaimDetail>;
+  addClaimEvidence: Call<ClaimEvidenceRequest, ClaimDetail>;
+  answerClaimProposal: Call<ClaimAnswerRequest, ClaimDetail>;
+  cancelClaim: Call<ClaimCancelRequest, ClaimDetail>;
+}
+
+export interface ClaimStaffServiceHandler {
+  lookUpRing: Handler<ClaimRingLookupRequest, ClaimRingLookup>;
+  createCounterClaim: Handler<CounterClaimCreateRequest, ClaimStaffDetail>;
+  listClaims: Handler<
+    ClaimStaffListRequest,
+    PaginatedGrpcResult<ClaimListItem>
+  >;
+  countClaims: Handler<ClaimCallerRequest, ClaimStageCounts>;
+  getClaim: Handler<ClaimRequest, ClaimStaffDetail>;
+  listClaimEvents: Handler<ClaimRequest, ClaimEventListResponse>;
+  triageClaim: Handler<ClaimTriageRequest, ClaimStaffDetail>;
+  takeRing: Handler<ClaimIntakeRequest, ClaimStaffDetail>;
+  proposeResolution: Handler<ClaimProposeRequest, ClaimStaffDetail>;
+  recordAnswer: Handler<ClaimAnswerRequest, ClaimStaffDetail>;
+  confirmPlan: Handler<ClaimRequest, ClaimStaffDetail>;
+  escalateClaim: Handler<ClaimEscalateRequest, ClaimStaffDetail>;
+  handBack: Handler<ClaimHandBackRequest, ClaimStaffDetail>;
+}
+
+export interface ClaimStaffServiceClient {
+  lookUpRing: Call<ClaimRingLookupRequest, ClaimRingLookup>;
+  createCounterClaim: Call<CounterClaimCreateRequest, ClaimStaffDetail>;
+  listClaims: Call<ClaimStaffListRequest, PaginatedGrpcResult<ClaimListItem>>;
+  countClaims: Call<ClaimCallerRequest, ClaimStageCounts>;
+  getClaim: Call<ClaimRequest, ClaimStaffDetail>;
+  listClaimEvents: Call<ClaimRequest, ClaimEventListResponse>;
+  triageClaim: Call<ClaimTriageRequest, ClaimStaffDetail>;
+  takeRing: Call<ClaimIntakeRequest, ClaimStaffDetail>;
+  proposeResolution: Call<ClaimProposeRequest, ClaimStaffDetail>;
+  recordAnswer: Call<ClaimAnswerRequest, ClaimStaffDetail>;
+  confirmPlan: Call<ClaimRequest, ClaimStaffDetail>;
+  escalateClaim: Call<ClaimEscalateRequest, ClaimStaffDetail>;
+  handBack: Call<ClaimHandBackRequest, ClaimStaffDetail>;
+}

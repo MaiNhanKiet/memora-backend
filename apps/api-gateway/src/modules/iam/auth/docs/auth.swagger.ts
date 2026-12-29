@@ -32,7 +32,7 @@ export function ApiRegisterChallengeDocs() {
     ApiOperation({
       summary: 'Start local registration and email a 6-digit code',
       description:
-        'No account exists until POST /auth/register/confirm. With X-Guest-Access the guest profile itself becomes the account: same id, orders and verified phone.',
+        'No account exists until POST /auth/register/confirm. With X-Guest-Access the guest profile itself becomes the account: same id, orders and verified phone. A guest who verified this email (POST /guest/email/verify, or at the counter) becomes the account as well, with their claims; with both, the two guests become one account.',
     }),
     ApiHeader({
       name: 'X-Guest-Access',
@@ -47,6 +47,10 @@ export function ApiRegisterChallengeDocs() {
     }),
     ApiResponse({ status: 400, description: 'Invalid body' }),
     ApiResponse({ status: 401, description: 'GUEST_ACCESS_INVALID' }),
+    ApiResponse({
+      status: 403,
+      description: 'GUEST_PROFILE_LOCKED: the guest with this email is locked',
+    }),
     ApiResponse({ status: 409, description: 'EMAIL_ALREADY_REGISTERED' }),
     tooManyRequests,
     emailUnavailable,

@@ -6,8 +6,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { GUEST_ACCESS_SCOPE, type GuestAccessScope } from '@app/contracts';
 import {
-  GUEST_ACCESS_SCOPE,
   GUEST_ACCESS_TTL_SECONDS,
   GUEST_SESSION_ABSOLUTE_TTL_SECONDS,
   GUEST_SESSION_RATE_MAX,
@@ -42,6 +42,7 @@ export type GuestAccessValidated = {
   guestUserId: string;
   expiresAt: string;
   checkoutGuestSessionId?: string;
+  scope: GuestAccessScope;
 };
 
 @Injectable()
@@ -117,13 +118,14 @@ export class GuestAccessService {
   async issueAccessToken(
     guestUserId: string,
     guestSessionToken?: string,
+    scope: GuestAccessScope = GUEST_ACCESS_SCOPE.ORDERS,
   ): Promise<GuestAccessIssued> {
     const token = `ga_${randomBytes(32).toString('base64url')}`;
     await this.store.saveAccess(
       sha256(token),
       {
         guestUserId,
-        scope: GUEST_ACCESS_SCOPE,
+        scope,
         expiresAtMs: Date.now() + GUEST_ACCESS_TTL_SECONDS * 1000,
         ...(guestSessionToken === undefined
           ? {}
@@ -166,6 +168,7 @@ export class GuestAccessService {
     return {
       guestUserId: guest.id,
       expiresAt: new Date(record.expiresAtMs).toISOString(),
+      scope: record.scope,
       ...(checkoutSession
         ? { checkoutGuestSessionId: checkoutSession.guestSessionId }
         : {}),

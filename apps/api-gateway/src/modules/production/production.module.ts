@@ -1,10 +1,5 @@
 import { Module } from '@nestjs/common';
 import { ClientsModule } from '@nestjs/microservices';
-import { ClaimQcController } from './claim-qc/controllers/claim-qc.controller';
-import {
-  ClaimQcGrpcClient,
-  claimQcGrpcClientOptions,
-} from './clients/claim-qc-grpc.client';
 import {
   WorkOrdersGrpcClient,
   workOrdersGrpcClientOptions,
@@ -13,17 +8,8 @@ import { AdminWorkOrdersController } from './work-orders/controllers/admin-work-
 import { JewelerWorkController } from './work-orders/controllers/jeweler-work.controller';
 
 @Module({
-  imports: [
-    ClientsModule.registerAsync([
-      workOrdersGrpcClientOptions(),
-      claimQcGrpcClientOptions(),
-    ]),
-  ],
-  controllers: [
-    AdminWorkOrdersController,
-    JewelerWorkController,
-    ClaimQcController,
-  ],
-  providers: [WorkOrdersGrpcClient, ClaimQcGrpcClient],
+  imports: [ClientsModule.registerAsync([workOrdersGrpcClientOptions()])],
+  controllers: [AdminWorkOrdersController, JewelerWorkController],
+  providers: [WorkOrdersGrpcClient],
 })
 export class ProductionModule {}

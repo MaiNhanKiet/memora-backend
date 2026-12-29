@@ -2,239 +2,108 @@ import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
-  AFTER_SALES_CLAIMS_SERVICE_NAME,
-  type AddOwnClaimEvidenceRequest,
-  type AfterSalesClaimsServiceClient,
-  type CancelOwnClaimRequest,
-  type CreateBusinessHolidayRequest,
-  type DeleteBusinessHolidayRequest,
-  type ListBusinessHolidaysRequest,
-  type PauseClaimSlaRequest,
-  type ResumeClaimSlaRequest,
-  type UpdateClaimTargetCompletionRequest,
-  type ClaimActorRequest,
-  type GetClaimMaintenanceEligibilityRequest,
-  type ListPurchasedMaintenancePlansRequest,
-  type EnsurePurchasedMaintenancePlanRequest,
-  type RecordClaimDecisionRequest,
-  type ReceiveClaimRingRequest,
-  type RecordClaimCustodyEventRequest,
-  type CloseClaimRequest,
-  type GetClaimEligibilityRequest,
-  type InitiateClaimEvidenceUploadRequest,
-  type ListClaimTriageQueueRequest,
-  type ListOwnClaimsRequest,
-  type AuthorizeClaimRefundRequest,
-  type CreateClaimHandbackSessionRequest,
-  type StartClaimRepairRequest,
-  type SubmitClaimOnBehalfRequest,
-  type SubmitOwnClaimRequest,
-  type TriageClaimRequest,
+  ASSET_REASONS,
+  CLAIM_SERVICE_NAME,
+  CLAIMS_PACKAGE,
+  SETTING_REASONS,
+  type ClaimableRingListResponse,
+  type ClaimAnswerRequest,
+  type ClaimCallerRequest,
+  type ClaimCancelRequest,
+  type ClaimCreateRequest,
+  type ClaimDetail,
+  type ClaimEvidenceRequest,
+  type ClaimListItem,
+  type ClaimRequest,
+  type ClaimServiceClient,
+  type OwnClaimListRequest,
+  type PaginatedGrpcResult,
 } from '@app/contracts';
-import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
+import {
+  DomainGrpcClient,
+  domainGrpcClientOptions,
+} from '../../../common/grpc/domain-grpc';
 
-export const AFTER_SALES_GRPC_CLIENT = 'AFTER_SALES_GRPC_CLIENT';
+const CLAIMS_GRPC_CLIENT = 'CLAIMS_GRPC_CLIENT';
 
+/** The settings and the pictures are asked for, and another step of the same claim is waited for. */
+const STEP_TIMEOUT_MS = 15_000;
+
+export function claimsGrpcClientOptions() {
+  return domainGrpcClientOptions({
+    name: CLAIMS_GRPC_CLIENT,
+    urlConfigKey: 'apiGateway.commerceGrpcUrl',
+    protoPackage: CLAIMS_PACKAGE,
+    protoFile: 'after-sales/v1/claim.proto',
+    optional: true,
+  });
+}
+
+/** What people do with their own claims. */
 @Injectable()
 export class ClaimsGrpcClient extends DomainGrpcClient implements OnModuleInit {
-  private service!: AfterSalesClaimsServiceClient;
+  private claims!: ClaimServiceClient;
 
   constructor(
-    config: ConfigService,
-    @Inject(AFTER_SALES_GRPC_CLIENT) private readonly client: ClientGrpc,
+    @Inject(CLAIMS_GRPC_CLIENT) private readonly grpcClient: ClientGrpc,
+    configService: ConfigService,
   ) {
-    super(config, 'apiGateway.commerceInternalGrpcSecret', {
+    super(configService, 'apiGateway.commerceInternalGrpcSecret', {
       optional: true,
+      outageReasons: [
+        SETTING_REASONS.UNAVAILABLE,
+        ASSET_REASONS.STORAGE_UNAVAILABLE,
+      ],
     });
   }
 
   onModuleInit(): void {
-    this.service = this.client.getService<AfterSalesClaimsServiceClient>(
-      AFTER_SALES_CLAIMS_SERVICE_NAME,
+    this.claims = this.grpcClient.getService(CLAIM_SERVICE_NAME);
+  }
+
+  listRings(request: ClaimCallerRequest): Promise<ClaimableRingListResponse> {
+    return this.unary((metadata) =>
+      this.claims.listClaimableRings(request, metadata),
     );
   }
 
-  submit(request: SubmitOwnClaimRequest) {
-    return this.unary((metadata) =>
-      this.service.submitOwnClaim(request, metadata),
+  create(request: ClaimCreateRequest): Promise<ClaimDetail> {
+    return this.unary(
+      (metadata) => this.claims.createClaim(request, metadata),
+      STEP_TIMEOUT_MS,
     );
   }
 
-  submitOnBehalf(request: SubmitClaimOnBehalfRequest) {
+  list(
+    request: OwnClaimListRequest,
+  ): Promise<PaginatedGrpcResult<ClaimListItem>> {
     return this.unary((metadata) =>
-      this.service.submitClaimOnBehalf(request, metadata),
+      this.claims.listOwnClaims(request, metadata),
     );
   }
 
-  cancel(request: CancelOwnClaimRequest) {
-    return this.unary((metadata) =>
-      this.service.cancelOwnClaim(request, metadata),
+  get(request: ClaimRequest): Promise<ClaimDetail> {
+    return this.unary((metadata) => this.claims.getOwnClaim(request, metadata));
+  }
+
+  sendInfo(request: ClaimEvidenceRequest): Promise<ClaimDetail> {
+    return this.unary(
+      (metadata) => this.claims.addClaimEvidence(request, metadata),
+      STEP_TIMEOUT_MS,
     );
   }
 
-  initiateEvidenceUpload(request: InitiateClaimEvidenceUploadRequest) {
-    return this.unary((metadata) =>
-      this.service.initiateClaimEvidenceUpload(request, metadata),
+  answer(request: ClaimAnswerRequest): Promise<ClaimDetail> {
+    return this.unary(
+      (metadata) => this.claims.answerClaimProposal(request, metadata),
+      STEP_TIMEOUT_MS,
     );
   }
 
-  getEligibility(request: GetClaimEligibilityRequest) {
-    return this.unary((metadata) =>
-      this.service.getClaimEligibility(request, metadata),
-    );
-  }
-
-  listOwn(request: ListOwnClaimsRequest) {
-    return this.unary((metadata) =>
-      this.service.listOwnClaims(request, metadata),
-    );
-  }
-
-  getOwn(request: ClaimActorRequest) {
-    return this.unary((metadata) =>
-      this.service.getOwnClaim(request, metadata),
-    );
-  }
-
-  addEvidence(request: AddOwnClaimEvidenceRequest) {
-    return this.unary((metadata) =>
-      this.service.addOwnClaimEvidence(request, metadata),
-    );
-  }
-
-  listQueue(request: ListClaimTriageQueueRequest) {
-    return this.unary((metadata) =>
-      this.service.listClaimTriageQueue(request, metadata),
-    );
-  }
-
-  maintenanceEligibility(request: GetClaimMaintenanceEligibilityRequest) {
-    return this.unary((metadata) =>
-      this.service.getClaimMaintenanceEligibility(request, metadata),
-    );
-  }
-
-  listMaintenancePlans(request: ListPurchasedMaintenancePlansRequest) {
-    return this.unary((metadata) =>
-      this.service.listPurchasedMaintenancePlans(request, metadata),
-    );
-  }
-
-  ensureMaintenancePlan(request: EnsurePurchasedMaintenancePlanRequest) {
-    return this.unary((metadata) =>
-      this.service.ensurePurchasedMaintenancePlan(request, metadata),
-    );
-  }
-
-  recordClaimDecision(request: RecordClaimDecisionRequest) {
-    return this.unary((metadata) =>
-      this.service.recordClaimDecision(request, metadata),
-    );
-  }
-
-  triage(request: TriageClaimRequest) {
-    return this.unary((metadata) =>
-      this.service.triageClaim(request, metadata),
-    );
-  }
-
-  initiateStaffEvidenceUpload(request: InitiateClaimEvidenceUploadRequest) {
-    return this.unary((metadata) =>
-      this.service.initiateStaffClaimEvidenceUpload(request, metadata),
-    );
-  }
-
-  receiveClaimRing(request: ReceiveClaimRingRequest) {
-    return this.unary((metadata) =>
-      this.service.receiveClaimRing(request, metadata),
-    );
-  }
-
-  recordCustodyEvent(request: RecordClaimCustodyEventRequest) {
-    return this.unary((metadata) =>
-      this.service.recordClaimCustodyEvent(request, metadata),
-    );
-  }
-
-  startRepair(request: StartClaimRepairRequest) {
-    return this.unary((metadata) =>
-      this.service.startClaimRepair(request, metadata),
-    );
-  }
-
-  listWorkOrderOptions(request: ClaimActorRequest) {
-    return this.unary((metadata) =>
-      this.service.listClaimWorkOrderOptions(request, metadata),
-    );
-  }
-
-  getTimeline(request: ClaimActorRequest) {
-    return this.unary((metadata) =>
-      this.service.getClaimTimeline(request, metadata),
-    );
-  }
-
-  authorizeRefund(request: AuthorizeClaimRefundRequest) {
-    return this.unary((metadata) =>
-      this.service.authorizeClaimRefund(request, metadata),
-    );
-  }
-
-  createHandbackSession(request: CreateClaimHandbackSessionRequest) {
-    return this.unary((metadata) =>
-      this.service.createClaimHandbackSession(request, metadata),
-    );
-  }
-
-  close(request: CloseClaimRequest) {
-    return this.unary((metadata) => this.service.closeClaim(request, metadata));
-  }
-
-  getHandbackSession(request: ClaimActorRequest) {
-    return this.unary((metadata) =>
-      this.service.getClaimHandbackSession(request, metadata),
-    );
-  }
-
-  getOwnHandbackSession(request: ClaimActorRequest) {
-    return this.unary((metadata) =>
-      this.service.getOwnClaimHandbackSession(request, metadata),
-    );
-  }
-
-  pauseSla(request: PauseClaimSlaRequest) {
-    return this.unary((metadata) =>
-      this.service.pauseClaimSla(request, metadata),
-    );
-  }
-
-  updateTargetCompletion(request: UpdateClaimTargetCompletionRequest) {
-    return this.unary((metadata) =>
-      this.service.updateClaimTargetCompletion(request, metadata),
-    );
-  }
-
-  resumeSla(request: ResumeClaimSlaRequest) {
-    return this.unary((metadata) =>
-      this.service.resumeClaimSla(request, metadata),
-    );
-  }
-
-  listHolidays(request: ListBusinessHolidaysRequest) {
-    return this.unary((metadata) =>
-      this.service.listBusinessHolidays(request, metadata),
-    );
-  }
-
-  createHoliday(request: CreateBusinessHolidayRequest) {
-    return this.unary((metadata) =>
-      this.service.createBusinessHoliday(request, metadata),
-    );
-  }
-
-  deleteHoliday(request: DeleteBusinessHolidayRequest) {
-    return this.unary((metadata) =>
-      this.service.deleteBusinessHoliday(request, metadata),
+  cancel(request: ClaimCancelRequest): Promise<ClaimDetail> {
+    return this.unary(
+      (metadata) => this.claims.cancelClaim(request, metadata),
+      STEP_TIMEOUT_MS,
     );
   }
 }

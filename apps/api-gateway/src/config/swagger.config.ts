@@ -39,7 +39,7 @@ export function setupSwagger(
         in: 'header',
         name: 'X-Guest-Access',
         description:
-          'Verified guest access token (guestAccessToken from POST /api/v1/guest/phone/verify). Only on routes marked @AllowGuest({ verified: true }).',
+          'Verified guest access token: guestAccessToken from POST /api/v1/guest/phone/verify, or from POST /api/v1/guest/email/verify for the after-sales claims only. Only on routes marked @AllowGuest({ verified: true }).',
       },
       'guest-access',
     )

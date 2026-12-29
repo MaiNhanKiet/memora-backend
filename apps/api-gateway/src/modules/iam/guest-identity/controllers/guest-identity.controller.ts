@@ -8,13 +8,27 @@ import { IamGrpcClient } from '../../clients/iam-grpc.client';
 import {
   ApiConfirmGuestVerificationDocs,
   ApiCreateGuestSessionDocs,
+  ApiSendGuestEmailCodeDocs,
+  ApiVerifyGuestEmailDocs,
 } from '../docs/guest-identity.swagger';
 import { ConfirmGuestVerificationRequestDto } from '../dto/request/confirm-guest-verification.request.dto';
+import {
+  SendGuestEmailCodeRequestDto,
+  VerifyGuestEmailRequestDto,
+} from '../dto/request/guest-email.request.dto';
+import type {
+  EmailCodeChallengeDto,
+  GuestEmailResponseDto,
+} from '../dto/response/guest-email.response.dto';
 import type {
   GuestSessionResponseDto,
   GuestVerificationResponseDto,
 } from '../dto/response/guest-verification.response.dto';
-import { toGuestVerificationResponse } from '../mappers/guest-identity-http.mapper';
+import {
+  toEmailCodeChallengeDto,
+  toGuestEmailResponse,
+  toGuestVerificationResponse,
+} from '../mappers/guest-identity-http.mapper';
 
 @ApiTags('Guest identity')
 @Controller('guest')
@@ -47,6 +61,30 @@ export class GuestIdentityController {
         ...(guestSessionToken === undefined ? {} : { guestSessionToken }),
         clientIp: clientIpOf(request) ?? '',
       }),
+    );
+  }
+
+  @Post('email/code')
+  @Public()
+  @AuthRateLimit(5, 15)
+  @HttpCode(200)
+  @ApiSendGuestEmailCodeDocs()
+  async sendEmailCode(
+    @Body() { email }: SendGuestEmailCodeRequestDto,
+  ): Promise<EmailCodeChallengeDto> {
+    return toEmailCodeChallengeDto(await this.iam.sendGuestEmailCode(email));
+  }
+
+  @Post('email/verify')
+  @Public()
+  @AuthRateLimit(10, 15)
+  @HttpCode(200)
+  @ApiVerifyGuestEmailDocs()
+  async verifyEmail(
+    @Body() { challengeId, code }: VerifyGuestEmailRequestDto,
+  ): Promise<GuestEmailResponseDto> {
+    return toGuestEmailResponse(
+      await this.iam.verifyGuestEmail({ challengeId, code }),
     );
   }
 }

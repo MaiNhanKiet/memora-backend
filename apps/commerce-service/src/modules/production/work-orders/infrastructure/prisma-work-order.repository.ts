@@ -25,7 +25,7 @@ import {
 } from '../../shared/infrastructure/change-work-order';
 import { madeRings } from '../../shared/infrastructure/made-rings';
 import { readContents } from '../../shared/infrastructure/ring-contents';
-import { withNewCode } from '../../shared/infrastructure/with-new-code';
+import { withNewCode } from '../../../shared/with-new-code';
 import {
   dateOf,
   dayOf,

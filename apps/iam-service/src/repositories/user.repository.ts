@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import type { AccountType } from '@app/contracts';
-import { ACCOUNT_TYPE } from '../application/constants/iam-status';
+import { ACCOUNT_TYPE, USER_STATUS } from '../application/constants/iam-status';
 import { Prisma, type User } from '../../generated/prisma/client';
 import { PrismaService } from '../persistence/prisma/prisma.service';
 import {
   IAM_UNIQUE,
   violatedUniqueConstraint,
 } from '../persistence/prisma/unique-violation';
+import { moveGuestData } from './guest-merge.repository';
 
 const CUSTOMER_ROLE_CODE = 'CUSTOMER';
 /** Staff = has a role other than CUSTOMER. V3 keeps no revoked role rows. */
@@ -82,13 +83,6 @@ export type NewAccount = {
   passwordHash?: string;
   googleSub?: string;
   lastLoginAt?: Date;
-};
-
-export type GuestUpgrade = {
-  fullName: string;
-  email: string;
-  passwordHash: string;
-  lastLoginAt: Date;
 };
 
 @Injectable()
@@ -169,28 +163,40 @@ export class UserRepository {
   }
 
   /**
-   * Turns a GUEST row into an account; id and verified phone stay. Returns null when the row
-   * is no longer an ACTIVE guest (merged, upgraded or locked since the registration started).
+   * Turns a GUEST row into an account; id and verified phone stay. `absorbedGuestId`: the guest who
+   * proved the email of the account, when that is another row; it is merged into this one. Returns null
+   * when a row is no longer an ACTIVE guest (merged, upgraded or locked since the registration started).
    */
   upgradeGuest(
     guestUserId: string,
-    account: GuestUpgrade,
+    { phone, ...account }: NewAccount,
     roleId: string,
+    absorbedGuestId?: string,
   ): Promise<User | null> {
+    const ids = [guestUserId, ...(absorbedGuestId ? [absorbedGuestId] : [])];
     return this.prisma.$transaction(async (tx) => {
-      const [guest] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM iam.users
-        WHERE id = ${guestUserId}::uuid
+      const locked = await tx.$queryRaw<
+        { id: string; phoneVerified: boolean }[]
+      >`
+        SELECT id, phone_verified_at IS NOT NULL AS "phoneVerified" FROM iam.users
+        WHERE id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
           AND account_type = 'GUEST' AND status = 'ACTIVE'
+        ORDER BY id
         FOR UPDATE
       `;
-      if (guest === undefined) {
+      const guest = locked.find(({ id }) => id === guestUserId);
+      if (guest === undefined || locked.length !== ids.length) {
         return null;
+      }
+      if (absorbedGuestId !== undefined) {
+        await moveGuestData(tx, absorbedGuestId, guestUserId);
+        await tx.$executeRaw`DELETE FROM iam.users WHERE id = ${absorbedGuestId}::uuid`;
       }
       return tx.user.update({
         where: { id: guest.id },
         data: {
           ...account,
+          ...(phone !== undefined && !guest.phoneVerified ? { phone } : {}),
           accountType: 'REGISTERED',
           emailVerifiedAt: new Date(),
           userRoles: { create: { roleId } },
@@ -239,6 +245,44 @@ export class UserRepository {
       data: { email },
     });
     return count === 1;
+  }
+
+  /** False when the guest changed meanwhile: another address, verified, locked or upgraded. */
+  async markGuestEmailVerified(id: string, email: string): Promise<boolean> {
+    const { count } = await this.prisma.user.updateMany({
+      where: {
+        id,
+        email,
+        accountType: ACCOUNT_TYPE.GUEST,
+        status: USER_STATUS.ACTIVE,
+        emailVerifiedAt: null,
+      },
+      data: { emailVerifiedAt: new Date() },
+    });
+    return count === 1;
+  }
+
+  /** For a guest without a phone. What the person said, not proven. */
+  async fillGuestPhone(id: string, phone: string): Promise<void> {
+    await this.prisma.user.updateMany({
+      where: { id, accountType: ACCOUNT_TYPE.GUEST, phone: null },
+      data: { phone },
+    });
+  }
+
+  /** `phone` is what the person said, not proven. */
+  createGuestByVerifiedEmail(guest: {
+    email: string;
+    fullName: string;
+    phone?: string;
+  }): Promise<User> {
+    return this.prisma.user.create({
+      data: {
+        ...guest,
+        accountType: ACCOUNT_TYPE.GUEST,
+        emailVerifiedAt: new Date(),
+      },
+    });
   }
 
   updateById(id: string, data: Prisma.UserUncheckedUpdateInput): Promise<User> {

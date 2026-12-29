@@ -61,7 +61,7 @@ export function ApiVerifyMyPhoneDocs() {
       description: [
         'The client gets the SMS code through Firebase and sends the Firebase ID token here.',
         '',
-        'When a guest profile owns the phone, the first call answers `CONSENT_REQUIRED` with the number of orders and designs. Send the same token again with `mergeGuestData: true` to move them into the account; the guest profile is then deleted.',
+        'When a guest profile owns the phone, the first call answers `CONSENT_REQUIRED` with the number of orders, designs and after-sales claims. Send the same token again with `mergeGuestData: true` to move them into the account; the guest profile is then deleted.',
       ].join('\n'),
     }),
     ApiSuccessResponse({ type: VerifyMyPhoneResponseDto }),
