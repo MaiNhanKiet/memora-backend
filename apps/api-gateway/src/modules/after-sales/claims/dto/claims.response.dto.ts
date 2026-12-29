@@ -160,6 +160,31 @@ export class ClaimProposalDto {
   acceptedAt!: string | null;
 }
 
+export class ClaimFeeDto {
+  @ApiProperty({ example: 350000 })
+  amountVnd!: number;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Null: not paid yet',
+  })
+  paidAt!: string | null;
+}
+
+export class ClaimPickupCodeDto {
+  @ApiProperty({
+    example: '7K2M-9PABC-DEF23',
+    description:
+      'To draw as a QR code and to show as text. Whoever shows it at the store gets the ring.',
+  })
+  code!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
+}
+
 export class ClaimTimelineEntryDto {
   @ApiProperty({ enum: CLAIM_TIMELINE_CODES })
   code!: ClaimTimelineCode;
@@ -212,6 +237,13 @@ export class ClaimDto {
 
   @ApiProperty({ type: ClaimProposalDto, nullable: true })
   proposal!: ClaimProposalDto | null;
+
+  @ApiProperty({
+    type: ClaimFeeDto,
+    nullable: true,
+    description: 'Once the ring is ready, when the work costs something',
+  })
+  fee!: ClaimFeeDto | null;
 
   @ApiProperty({ type: [CatalogFileDto] })
   pictures!: CatalogFileDto[];

@@ -28,7 +28,7 @@ export class StaffDirectory {
 
   /** 503 `STAFF_UNAVAILABLE` when IAM is not configured or does not answer. */
   async activeUserIds(
-    roleCode: 'JEWELER' | 'DELIVERY_STAFF',
+    roleCode: 'JEWELER' | 'DELIVERY_STAFF' | 'MANAGER',
   ): Promise<string[]> {
     return orOutage(
       WORK_ORDER_REASONS.STAFF_UNAVAILABLE,

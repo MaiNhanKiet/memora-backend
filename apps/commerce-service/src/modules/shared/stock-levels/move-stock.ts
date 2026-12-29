@@ -98,18 +98,18 @@ export async function scrapIssued(
   await setStatus(tx, issued, 'ISSUED', 'SCRAPPED', now);
 }
 
-/** Some of an allocation: the row keeps the rest, a new one says what was scrapped. */
+/** Some of an allocation: the row keeps the rest, a new one says what was scrapped. Gives its id. */
 export async function scrapSomeIssued(
   tx: Transaction,
   issued: HeldPieces & { readonly ring_item_component_id: string },
   quantity: number,
   now: Date,
-): Promise<void> {
+): Promise<string> {
   await tx.stock_allocations.update({
     where: { id: issued.id, status: 'ISSUED' },
     data: { quantity: { decrement: quantity }, updated_at: now },
   });
-  await tx.stock_allocations.create({
+  const { id } = await tx.stock_allocations.create({
     data: {
       ring_item_component_id: issued.ring_item_component_id,
       stock_lot_id: issued.stock_lot_id,
@@ -118,6 +118,20 @@ export async function scrapSomeIssued(
       created_at: now,
       updated_at: now,
     },
+    select: { id: true },
+  });
+  return id;
+}
+
+/** They were to be taken out of the ring, and never were. */
+export async function keepScrapped(
+  tx: Transaction,
+  allocationIds: readonly string[],
+  now: Date,
+): Promise<void> {
+  await tx.stock_allocations.updateMany({
+    where: { id: { in: [...allocationIds] }, status: 'SCRAPPED' },
+    data: { status: 'ISSUED', updated_at: now },
   });
 }
 

@@ -3,13 +3,17 @@ import type {
   ClaimResolution,
   ClaimState,
   ClaimWish,
+  WorkOrderState,
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
+import { CLAIM_ENTITY } from '../../../shared/claims/claim-log';
 import { readSnapshot } from '../../../shared/orders/design-snapshot';
+import { dayOf } from '../../../shared/deliveries/delivery-days';
 import type { V3Client } from '../../../shared/v3-client';
 import {
   CLAIM_ACTION,
   type ClaimHistoryEntry,
+  type ClaimWork,
   type Person,
   type StoredClaim,
   type StoredLine,
@@ -36,13 +40,17 @@ const WITH_ALL = {
   users_claims_requester_user_idTousers: PERSON,
   users_claims_received_by_user_idTousers: { select: { full_name: true } },
   ring_items: { include: WITH_ORDER },
+  work_orders: {
+    include: {
+      users_work_orders_jeweler_user_idTousers: { select: { full_name: true } },
+    },
+  },
+  payments: { select: { id: true, status: true, paid_at: true } },
 } satisfies Prisma.claimsInclude;
 
 type ClaimRow = Prisma.claimsGetPayload<{ include: typeof WITH_ALL }>;
 type RingRow = Prisma.ring_itemsGetPayload<{ include: typeof WITH_ORDER }>;
 type PersonRow = Prisma.usersGetPayload<typeof PERSON>;
-
-export const CLAIM_ENTITY = 'claims';
 
 export async function readClaim(
   client: V3Client,
@@ -113,12 +121,31 @@ function toClaim(
     lines: toLines(row, history),
     acceptedAt: row.accepted_at ?? undefined,
     dueAt: row.due_at ?? undefined,
-    workOrderId: row.work_order_id ?? undefined,
+    work: row.work_orders ? toWork(row.work_orders) : undefined,
+    payment: row.payments
+      ? {
+          id: row.payments.id,
+          paidAt:
+            row.payments.status === 'SUCCEEDED'
+              ? (row.payments.paid_at ?? undefined)
+              : undefined,
+        }
+      : undefined,
     closedAt: row.closed_at ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     ring: toRing(row.ring_items),
     history,
+  };
+}
+
+function toWork(row: NonNullable<ClaimRow['work_orders']>): ClaimWork {
+  return {
+    id: row.id,
+    code: row.work_order_code,
+    status: row.status as WorkOrderState,
+    jewelerName: row.users_work_orders_jeweler_user_idTousers.full_name,
+    dueDate: row.due_date ? dayOf(row.due_date) : undefined,
   };
 }
 

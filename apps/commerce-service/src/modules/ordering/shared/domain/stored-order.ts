@@ -23,6 +23,13 @@ export interface DeliveryPoint {
   readonly note?: string;
 }
 
+/** The claim can be of somebody who was given the ring: the buyer sees nothing of that payment. */
+export interface PaidFee {
+  readonly requesterId?: string;
+  /** What came with it and nobody asked for, and still has to go back. */
+  readonly extraVnd: bigint;
+}
+
 export interface StoredPayment {
   readonly id: string;
   readonly type: OrderPaymentType;
@@ -34,6 +41,8 @@ export interface StoredPayment {
   readonly paidAt?: Date;
   /** Of a REFUND: what kind of payment it gives back. */
   readonly refundOf?: OrderPaymentType;
+  /** Of a SERVICE_FEE and of a refund of one. */
+  readonly fee?: PaidFee;
   readonly createdAt: Date;
 }
 

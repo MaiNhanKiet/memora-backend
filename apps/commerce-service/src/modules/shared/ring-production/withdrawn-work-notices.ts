@@ -18,9 +18,13 @@ export class WithdrawnWorkNotices {
     this.send(work, 'REASSIGNED', `reassigned:${at.getTime()}`);
   }
 
+  repairStopped(work: EndedWork): void {
+    this.send(work, 'REPAIR_STOPPED', 'repair-stopped');
+  }
+
   private send(
     { workOrderId, workOrderCode, jewelerUserId }: EndedWork,
-    cause: 'REASSIGNED' | 'ORDER_CANCELLED',
+    cause: 'REASSIGNED' | 'ORDER_CANCELLED' | 'REPAIR_STOPPED',
     event: string,
   ): void {
     void this.notices.send({

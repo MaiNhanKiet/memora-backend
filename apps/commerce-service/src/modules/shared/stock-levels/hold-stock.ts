@@ -77,6 +77,28 @@ export async function releaseStock(
   await releaseHeld(tx, held, now);
 }
 
+/**
+ * All of these stones for the repair of one ring, or nothing: false. A stone that a paid ring waits for is
+ * not free. A ring of a completed order is never one of the waiting ones, so nobody else holds them for it.
+ * The stock must be locked.
+ */
+export async function holdStones(
+  tx: Transaction,
+  stones: readonly PartNeed[],
+  now: Date,
+): Promise<boolean> {
+  if (stones.length === 0) return true;
+  const wanted = sumBy(stones, ({ skuId }) => skuId);
+  const free = await unclaimedStones(tx, [...wanted.keys()]);
+  if ([...wanted].some(([id, quantity]) => (free.get(id) ?? 0) < quantity)) {
+    return false;
+  }
+  // Nothing when only a lot is left that must not be used.
+  const holds = planHolds([stones], await openLots(tx, [stones]));
+  await reserve(tx, holds, now);
+  return holds.length > 0;
+}
+
 /** By gemstone id: free, and not needed by a paid ring that waits for something else. */
 export async function unclaimedStones(
   client: V3Client,

@@ -1,10 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import { recordAudit } from '../../../shared/audit-trail/record-audit';
+import {
+  CLAIM_ACTION,
+  CLAIM_ENTITY,
+  lockClaim,
+  recordClaim,
+} from '../../../shared/claims/claim-log';
 import type { V3Client } from '../../../shared/v3-client';
-import { CLAIM_ACTION } from '../../claims-shared/domain/stored-claim';
-import { CLAIM_ENTITY } from '../../claims-shared/infrastructure/claim-rows';
 import type {
   OverdueClaim,
   OverdueClaims,
@@ -24,25 +27,25 @@ export class PrismaOverdueClaims implements OverdueClaims {
 
   mark(claimId: string, clock: () => Date): Promise<OverdueClaim | undefined> {
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`
-        SELECT id FROM after_sales.claims
-        WHERE id = ${claimId}::uuid FOR UPDATE`;
+      await lockClaim(tx, { id: claimId });
       const [claim] = await readUntold(
         tx,
         clock(),
         Prisma.sql`c.id = ${claimId}::uuid`,
       );
       if (!claim) return undefined;
-      const { id, claim_code, due_at, last_at } = claim;
-      await recordAudit(tx, {
-        action: CLAIM_ACTION.OVERDUE,
-        entityType: CLAIM_ENTITY,
-        entityId: id,
-        changes: { due_at: due_at.toISOString() },
-        at: new Date(
-          Math.max(clock().getTime(), (last_at?.getTime() ?? 0) + 1),
-        ),
-      });
+      const { id, claim_code, due_at } = claim;
+      await recordClaim(
+        tx,
+        id,
+        [
+          {
+            action: CLAIM_ACTION.OVERDUE,
+            facts: { due_at: due_at.toISOString() },
+          },
+        ],
+        { now: clock() },
+      );
       return { id, code: claim_code, dueAt: due_at };
     });
   }
@@ -52,7 +55,6 @@ interface UntoldRow {
   id: string;
   claim_code: string;
   due_at: Date;
-  last_at: Date | null;
 }
 
 /** Each due time has its own mark: a claim that got a new one is told again. */
@@ -62,9 +64,7 @@ function readUntold(
   which: Prisma.Sql,
 ): Promise<UntoldRow[]> {
   return client.$queryRaw<UntoldRow[]>`
-    SELECT c.id, c.claim_code, c.due_at,
-      (SELECT max(e.created_at) FROM platform.audit_events e
-        WHERE e.entity_type = ${CLAIM_ENTITY} AND e.entity_id = c.id) AS last_at
+    SELECT c.id, c.claim_code, c.due_at
     FROM after_sales.claims c
     WHERE ${which}
       AND c.status NOT IN ('CLOSED', 'REJECTED', 'CANCELLED')

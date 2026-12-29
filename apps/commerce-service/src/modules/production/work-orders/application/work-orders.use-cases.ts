@@ -105,15 +105,19 @@ export class WorkOrdersUseCases {
     const now = new Date();
     return answerWork(async () => {
       const { jewelerUserId } = request;
-      const { work, takenFrom, tellDelayTo } = await this.workOrders.change({
-        ...readTerms(request, now),
-        workOrderId: requireWorkOrderId(request.workOrderId),
-        jewelerUserId: jewelerUserId
-          ? await this.requireJeweler(jewelerUserId)
-          : undefined,
-        actorUserId: userId,
-        now,
-      });
+      const { work, takenFrom, tellDelayTo, movedClaim } =
+        await this.workOrders.change({
+          ...readTerms(request, now),
+          workOrderId: requireWorkOrderId(request.workOrderId),
+          jewelerUserId: jewelerUserId
+            ? await this.requireJeweler(jewelerUserId)
+            : undefined,
+          actorUserId: userId,
+          now,
+        });
+      if (movedClaim) {
+        this.notices.repairMoved(movedClaim.claim, movedClaim.day);
+      }
       if (takenFrom) {
         this.withdrawn.givenToAnother(takenFrom, now);
         this.notices.assigned(work, now);

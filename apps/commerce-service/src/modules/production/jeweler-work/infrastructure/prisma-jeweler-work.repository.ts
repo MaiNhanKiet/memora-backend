@@ -9,7 +9,7 @@ import {
 } from '../../../shared/stock-levels/move-stock';
 import type { V3Client } from '../../../shared/v3-client';
 import type { ChangedWork } from '../../shared/application/production-notices';
-import { partBlocks } from '../../shared/domain/ring-blocks';
+import { partBlocks, repairBlocks } from '../../shared/domain/ring-blocks';
 import type { RingPart } from '../../shared/domain/stored-work-order';
 import {
   changeWorkOrder,
@@ -39,7 +39,7 @@ export class PrismaJewelerWorkRepository implements JewelerWorkRepository {
       requireNoIssue(work);
       await lockStock(tx);
       const parts = await readParts(tx, work.ring_item_id);
-      requireParts(parts, false);
+      requireParts(work, parts, false);
       const held = parts.flatMap(({ allocations }) =>
         allocations
           .filter(({ status }) => status === 'RESERVED')
@@ -132,7 +132,7 @@ export class PrismaJewelerWorkRepository implements JewelerWorkRepository {
       requireState(work, 'IN_PROGRESS');
       requireNoIssue(work);
       await lockStock(tx);
-      requireParts(await readParts(tx, work.ring_item_id), true);
+      requireParts(work, await readParts(tx, work.ring_item_id), true);
       await moveWork(tx, work, {
         to: 'PENDING_QC',
         ring: { from: 'IN_PRODUCTION', to: 'PENDING_QC' },
@@ -150,8 +150,13 @@ function requireNoIssue(work: WorkOrderRow): void {
   }
 }
 
-function requireParts(parts: readonly RingPart[], mustBeReceived: boolean) {
-  const blocks = partBlocks(parts, { mustBeReceived });
+function requireParts(
+  { work_type }: WorkOrderRow,
+  parts: readonly RingPart[],
+  mustBeReceived: boolean,
+): void {
+  const blocksOf = work_type === 'WARRANTY' ? repairBlocks : partBlocks;
+  const blocks = blocksOf(parts, { mustBeReceived });
   if (blocks.length > 0) {
     throw new Refusal(WORK_ORDER_REASONS.PARTS_MISSING, blocks);
   }

@@ -15,7 +15,10 @@ export interface NewRefund {
   readonly reason: string;
   /** Who wants it: a Manager, or the customer who cancels because of a shortage. */
   readonly actorUserId: string;
-  /** Whose bank account gets it. Absent: the last DEPOSIT or BALANCE that was paid. */
+  /**
+   * Whose bank account gets it. Absent: the last DEPOSIT or BALANCE that was paid. For a SERVICE_FEE the
+   * caller says the limit: it is no money of the order.
+   */
   readonly sourcePaymentId?: string;
   /**
    * The most a Manager may give back on an order as it is. Absent: a cancel or a change agreed on the
@@ -56,7 +59,12 @@ export async function openRefund(
     )
     .sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
   const source = sourcePaymentId
-    ? paid.find(({ id }) => id === sourcePaymentId)
+    ? known.find(
+        ({ id, payment_type, status }) =>
+          id === sourcePaymentId &&
+          payment_type !== 'REFUND' &&
+          status === 'SUCCEEDED',
+      )
     : paid.at(-1);
   if (!source) return { refused: ORDER_REASONS.REFUND_SOURCE_INVALID };
   const mostVnd = limitVnd ?? refundableOf(toStored(known));

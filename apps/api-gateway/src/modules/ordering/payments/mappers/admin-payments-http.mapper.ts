@@ -63,6 +63,9 @@ export function toRefundDestinationsDto({
       paymentType: item.paymentType,
       amountVnd: toSafeInt64(item.amountVnd),
       paidAt: item.paidAt,
+      refundableVnd: item.refundableVnd
+        ? toSafeInt64(item.refundableVnd)
+        : null,
       account: item.account ? toBankAccountDto(item.account) : null,
       problem: item.problem ?? null,
     })),

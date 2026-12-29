@@ -41,7 +41,7 @@ export class RecordCheckUseCase {
           ? requireNote('note', request.note)
           : readNote('note', request.note);
       const stored = await this.views.require(request.workOrderId);
-      const { work, checkId, orderReady } = await this.checks.record({
+      const { work, checkId, orderReady, repaired } = await this.checks.record({
         workOrderId: stored.id,
         result,
         checklist: readChecklist(stored, result, request.checklist),
@@ -50,6 +50,7 @@ export class RecordCheckUseCase {
         now: new Date(),
       });
       if (result === 'FAILED') this.notices.checkFailed(work, checkId);
+      if (repaired) this.notices.repairReady(repaired);
       if (orderReady) this.notices.orderReady(work, orderReady.remainingVnd);
       return this.views.staffDetail(stored.id);
     });

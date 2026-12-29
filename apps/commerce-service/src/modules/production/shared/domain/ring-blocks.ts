@@ -43,6 +43,17 @@ export function partBlocks(
   return parts.flatMap((part) => partBlock(part, mustBeReceived));
 }
 
+/**
+ * A ring that is repaired is whole apart from what the repair changes, also when its old parts were never
+ * written down: only what is held for the repair can be in the way.
+ */
+export function repairBlocks(
+  parts: readonly RingPart[],
+  { mustBeReceived }: { readonly mustBeReceived: boolean },
+): ErrorReason[] {
+  return parts.flatMap((part) => heldBlock(part, mustBeReceived));
+}
+
 function partBlock(part: RingPart, mustBeReceived: boolean): ErrorReason[] {
   const block = (code: string, message: string) => [
     { code, message, field: part.componentId },
@@ -70,7 +81,6 @@ function partBlock(part: RingPart, mustBeReceived: boolean): ErrorReason[] {
         return [];
     }
   }
-  const name = nameOf(part);
   const covered = part.allocations.reduce(
     (sum, item) => sum + item.quantity,
     0,
@@ -78,9 +88,17 @@ function partBlock(part: RingPart, mustBeReceived: boolean): ErrorReason[] {
   if (covered < part.quantity) {
     return block(
       RING_BLOCK_CODES.PART_MISSING,
-      `Chưa giữ được ${part.quantity - covered} × ${name}`,
+      `Chưa giữ được ${part.quantity - covered} × ${nameOf(part)}`,
     );
   }
+  return heldBlock(part, mustBeReceived);
+}
+
+function heldBlock(part: RingPart, mustBeReceived: boolean): ErrorReason[] {
+  const block = (code: string, message: string) => [
+    { code, message, field: part.componentId },
+  ];
+  const name = nameOf(part);
   const held = part.allocations.filter(({ status }) => status === 'RESERVED');
   const blocked = held.find(({ isLotBlocked }) => isLotBlocked);
   if (blocked) {

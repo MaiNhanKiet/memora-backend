@@ -184,6 +184,8 @@ export interface RefundDestinationItem {
   paymentType: OrderPaymentType;
   amountVnd: string;
   paidAt: string;
+  /** Only of a SERVICE_FEE: what of it nobody asked for. `refundableVnd` of the order does not count it. */
+  refundableVnd?: string;
   account?: BankAccount;
   problem?: PayerProblem;
 }

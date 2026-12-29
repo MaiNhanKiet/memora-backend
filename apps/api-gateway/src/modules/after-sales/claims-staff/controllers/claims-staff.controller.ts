@@ -9,6 +9,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiTags } from '@nestjs/swagger';
 import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
 import type { SuccessResponse } from '@app/common';
@@ -20,9 +21,16 @@ import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated
 import { IamGrpcClient } from '../../../iam/clients/iam-grpc.client';
 import type { EmailCodeChallengeDto } from '../../../iam/guest-identity/dto/response/guest-email.response.dto';
 import { toEmailCodeChallengeDto } from '../../../iam/guest-identity/mappers/guest-identity-http.mapper';
-import { ClaimParamDto } from '../../claims/dto/claims.request.dto';
+import type { DepositDto } from '../../../ordering/payments/dto/order-payment.dto';
+import { toDepositDto } from '../../../ordering/payments/mappers/order-payment-http.mapper';
+import { assertPaymentRedirectUrlsAllowed } from '../../../ordering/payments/payment-redirect-url';
+import {
+  ClaimParamDto,
+  PayClaimFeeBodyDto,
+} from '../../claims/dto/claims.request.dto';
 import { ClaimsStaffGrpcClient } from '../../clients/claims-staff-grpc.client';
 import {
+  ApiCheckPickupCodeDocs,
   ApiConfirmPlanDocs,
   ApiCountClaimsDocs,
   ApiCreateCounterClaimDocs,
@@ -34,10 +42,13 @@ import {
   ApiProposeResolutionDocs,
   ApiRecordAnswerDocs,
   ApiSendRequesterCodeDocs,
+  ApiShowFeeQrDocs,
+  ApiStopRepairDocs,
   ApiTakeRingDocs,
   ApiTriageClaimDocs,
 } from '../docs/claims-staff.swagger';
 import {
+  CheckPickupCodeBodyDto,
   CreateCounterClaimBodyDto,
   EscalateClaimBodyDto,
   HandBackBodyDto,
@@ -45,6 +56,7 @@ import {
   ProposeResolutionBodyDto,
   RecordAnswerBodyDto,
   SendRequesterCodeBodyDto,
+  StopRepairBodyDto,
   TakeRingBodyDto,
   TriageClaimBodyDto,
 } from '../dto/claims-staff.request.dto';
@@ -70,6 +82,7 @@ export class ClaimsStaffController {
   constructor(
     private readonly claims: ClaimsStaffGrpcClient,
     private readonly iam: IamGrpcClient,
+    private readonly config: ConfigService,
   ) {}
 
   @Post('requester-codes')
@@ -284,14 +297,72 @@ export class ClaimsStaffController {
   async handBack(
     @CurrentUser() user: AuthenticatedPrincipal,
     @Param() { claimId }: ClaimParamDto,
-    @Body() { ringChecked, note }: HandBackBodyDto,
+    @Body() { code, ringChecked, note }: HandBackBodyDto,
   ): Promise<StaffClaimDto> {
     return toStaffClaimDto(
       await this.claims.handBack({
         actor: toVerifiedActor(user),
         claimId,
+        code: code ?? undefined,
         ringChecked,
         note: note ?? undefined,
+      }),
+    );
+  }
+
+  @Post('pickup-codes/check')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiCheckPickupCodeDocs()
+  async checkPickupCode(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Body() { code }: CheckPickupCodeBodyDto,
+  ): Promise<StaffClaimDto> {
+    return toStaffClaimDto(
+      await this.claims.checkPickupCode({ actor: toVerifiedActor(user), code }),
+    );
+  }
+
+  @Post(':claimId/payments')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiShowFeeQrDocs()
+  async openPayment(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param() { claimId }: ClaimParamDto,
+    @Body() { returnUrl, cancelUrl }: PayClaimFeeBodyDto,
+  ): Promise<DepositDto> {
+    assertPaymentRedirectUrlsAllowed(
+      { returnUrl, cancelUrl },
+      this.config.get<string[]>('apiGateway.mobileRedirectUris') ?? [],
+    );
+    return toDepositDto(
+      await this.claims.openPayment({
+        actor: toVerifiedActor(user),
+        claimId,
+        returnUrl,
+        cancelUrl,
+      }),
+    );
+  }
+
+  @Post(':claimId/stop-repair')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.CLAIM_MANAGE)
+  @ApiStopRepairDocs()
+  async stopRepair(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param() { claimId }: ClaimParamDto,
+    @Body() { reason, issuedParts }: StopRepairBodyDto,
+  ): Promise<StaffClaimDto> {
+    return toStaffClaimDto(
+      await this.claims.stopRepair({
+        actor: toVerifiedActor(user),
+        claimId,
+        reason,
+        issuedParts: issuedParts?.map(({ allocationId, action }) => ({
+          allocationId,
+          action,
+        })),
       }),
     );
   }

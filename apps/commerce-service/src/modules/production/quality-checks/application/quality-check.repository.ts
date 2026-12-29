@@ -1,5 +1,8 @@
 import type { QcChecklist, QcResult } from '@app/contracts';
-import type { ChangedWork } from '../../shared/application/production-notices';
+import type {
+  ChangedWork,
+  RepairedClaim,
+} from '../../shared/application/production-notices';
 
 export const QUALITY_CHECK_REPOSITORY = Symbol('QUALITY_CHECK_REPOSITORY');
 
@@ -17,5 +20,7 @@ export interface QualityCheckRepository {
     readonly checkId: string;
     /** Every ring of the order is made now, and this is still to be paid. */
     readonly orderReady?: { readonly remainingVnd: bigint };
+    /** The claim whose repair is done now. */
+    readonly repaired?: RepairedClaim;
   }>;
 }

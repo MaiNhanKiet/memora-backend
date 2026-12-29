@@ -5,15 +5,18 @@ import type {
   ClaimServiceOption,
   ClaimStaffDetail,
 } from '@app/contracts';
+import { workingDayAfter } from '../../../shared/claims/working-days';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import type { IssuedPart } from '../../../shared/stock-levels/issued-parts';
 import { vietnamDate } from '../../../shared/vietnam-day';
-import { amountOf } from '../domain/claim-change';
+import { amountOf, daysOf } from '../domain/claim-change';
 import {
   canDo,
   isOverdue,
   isReadyToStart,
   staffActions,
+  startBlockOf,
 } from '../domain/claim-steps';
 import { readProposalJson } from '../domain/proposal-json';
 import {
@@ -23,12 +26,10 @@ import {
   type RepairOffers,
 } from '../domain/repair-offers';
 import { CLAIM_ACTION, lastOf, type StoredClaim } from '../domain/stored-claim';
-import { workingDayAfter } from '../domain/working-days';
 import { ClaimPictures } from './claim-pictures';
 import { ClaimSettings } from './claim-settings';
 import { CLAIM_STORE, type ClaimStore } from './claim-store.port';
 import {
-  daysOf,
   textOf,
   toClaimedRing,
   toClaimLine,
@@ -54,13 +55,16 @@ export class ClaimViews {
   }
 
   async forStaff(claim: StoredClaim, now: Date): Promise<ClaimStaffDetail> {
-    const [detail, offers] = await Promise.all([
+    const [detail, offers, issuedParts] = await Promise.all([
       this.detail(claim, true, now),
       this.settings
         .serviceWarrantyDays()
         .then((serviceWarrantyDays) =>
           this.claims.offers(claim.ring, { now, serviceWarrantyDays }),
         ),
+      claim.work && canDo('STOP_REPAIR', claim)
+        ? this.claims.issuedParts(claim.work.id)
+        : ([] as IssuedPart[]),
     ]);
     const { requester, ring, received } = claim;
     const escalation = lastOf(claim, CLAIM_ACTION.ESCALATED);
@@ -104,6 +108,21 @@ export class ClaimViews {
         })),
       }),
       lastProposal: lastProposal(claim, offers),
+      startBlockedBy: startBlockOf(claim),
+      workOrder: claim.work && {
+        workOrderId: claim.work.id,
+        workOrderCode: claim.work.code,
+        status: claim.work.status,
+        jewelerName: claim.work.jewelerName,
+        dueDate: claim.work.dueDate,
+        issuedParts: issuedParts.map((part) => ({
+          allocationId: part.id,
+          name: part.name,
+          positionCode: part.positionCode,
+          quantity: part.quantity,
+          lotCode: part.lotCode,
+        })),
+      },
     };
   }
 
@@ -122,11 +141,12 @@ export class ClaimViews {
     return toDetail(claim, { ring, pictures, expectedDate });
   }
 
-  /** If the work began today. Without the ring nobody knows, and with a work order that one says it. */
+  /** The day of the work order, or as if the work began today. Without the ring nobody knows. */
   private async expectedDate(
-    { status, received, resolution, lines }: StoredClaim,
+    { status, received, resolution, lines, work }: StoredClaim,
     now: Date,
   ): Promise<string | undefined> {
+    if (status === 'IN_PROCESS') return work?.dueDate;
     const isWaiting =
       status === 'WAITING_CONFIRMATION' || status === 'UNDER_REVIEW';
     if (!isWaiting || !received || !resolution) return undefined;

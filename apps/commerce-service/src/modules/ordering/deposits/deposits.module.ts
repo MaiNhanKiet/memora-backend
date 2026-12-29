@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { BalancesModule } from '../balances/balances.module';
+import { ClaimFeesModule } from '../claim-fees/claim-fees.module';
 import { OrderingSharedModule } from '../shared/ordering-shared.module';
 import { DepositNotices } from './application/deposit-notices';
 import { DepositSettlement } from './application/deposit-settlement';
@@ -12,7 +13,7 @@ import { DepositGrpcController } from './presentation/deposit.grpc.controller';
 
 /** The deposit: paid, expired or cancelled, and what each of them does to the order. */
 @Module({
-  imports: [OrderingSharedModule, BalancesModule],
+  imports: [OrderingSharedModule, BalancesModule, ClaimFeesModule],
   controllers: [DepositGrpcController],
   providers: [
     DepositUseCases,

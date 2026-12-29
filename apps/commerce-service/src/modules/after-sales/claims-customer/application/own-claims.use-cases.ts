@@ -9,7 +9,9 @@ import {
   type ClaimDetail,
   type ClaimEvidenceRequest,
 } from '@app/contracts';
+import { dueAfter } from '../../../shared/claims/working-days';
 import { Refusal } from '../../../shared/refusal';
+import { StartRepairsUseCase } from '../../claims-repairs/application/start-repairs.use-case';
 import {
   readAmount,
   readPictureIds,
@@ -40,7 +42,6 @@ import {
   sendInfo,
 } from '../../claims-shared/domain/claim-decisions';
 import { requireClaimable } from '../../claims-shared/domain/ring-refusal';
-import { dueAfter } from '../../claims-shared/domain/working-days';
 
 /** What a requester does with their own claims. */
 @Injectable()
@@ -52,6 +53,7 @@ export class OwnClaimsUseCases {
     private readonly pictures: ClaimPictures,
     private readonly views: ClaimViews,
     private readonly notices: ClaimNotices,
+    private readonly repairs: StartRepairsUseCase,
   ) {}
 
   create(
@@ -167,7 +169,10 @@ export class OwnClaimsUseCases {
           ),
       );
       if (isNew) this.notices.toStore(claim, accepted ? 'AGREED' : 'REFUSED');
-      return this.views.forClaimant(claim, clock());
+      return this.views.forClaimant(
+        await this.repairs.after(claim, clock),
+        clock(),
+      );
     });
   }
 

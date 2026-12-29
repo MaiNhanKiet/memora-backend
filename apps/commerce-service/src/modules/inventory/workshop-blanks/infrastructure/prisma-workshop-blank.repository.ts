@@ -41,6 +41,11 @@ const PART_OF_RING = {
   },
 } satisfies Prisma.ring_item_componentsInclude;
 
+const BEING_MADE = {
+  status: 'IN_PROGRESS',
+  work_type: { not: 'WARRANTY' },
+} satisfies Prisma.work_ordersWhereInput;
+
 const PERSON = { select: { id: true, full_name: true } } as const;
 
 const WITH_RING = {
@@ -81,7 +86,7 @@ export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
       }),
       this.prisma.custom_blank_orders.count({ where }),
     ]);
-    return { items: rows.map(toStoredBlank), total };
+    return { items: await toStoredBlanks(this.prisma, rows), total };
   }
 
   async order({
@@ -243,7 +248,7 @@ export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
           ([, [before, after]]) => before !== after,
         ),
       );
-      if (Object.keys(changed).length === 0) return toStoredBlank(row);
+      if (Object.keys(changed).length === 0) return readBlank(tx, blankId);
       await tx.custom_blank_orders.update({
         where: { id: blankId, status: row.status },
         data: { ...data, updated_at: now },
@@ -289,18 +294,23 @@ export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
     });
     const items = ids.flatMap(({ id }): StoredWorkshopBlank[] => {
       const part = parts.find((row) => row.id === id);
-      return part ? [{ status: 'TO_ORDER', ...toRing(part) }] : [];
+      return part
+        ? [{ status: 'TO_ORDER', isRingInWork: false, ...toRing(part) }]
+        : [];
     });
     return { items, total };
   }
 }
 
-/** As for the other parts a Jeweler has: a ring that is checked or finished keeps what it is made of. */
+/**
+ * As for the other parts a Jeweler has: a ring that is checked or finished keeps what it is made of. A repair
+ * does not change the blank either: nobody orders another one for a completed order.
+ */
 async function requireRingInWork(tx: Transaction, row: BlankRow) {
   const work = await tx.work_orders.findFirst({
     where: {
       ring_item_id: row.ring_item_components.ring_item_id,
-      status: 'IN_PROGRESS',
+      ...BEING_MADE,
     },
   });
   if (!work) throw new Refusal(WORKSHOP_BLANK_REASONS.RING_NOT_IN_WORK);
@@ -310,17 +320,36 @@ async function readBlank(
   client: V3Client | Transaction,
   id: string,
 ): Promise<StoredWorkshopBlank> {
-  return toStoredBlank(
-    await client.custom_blank_orders.findUniqueOrThrow({
-      where: { id },
-      include: WITH_RING,
-    }),
+  const row = await client.custom_blank_orders.findUniqueOrThrow({
+    where: { id },
+    include: WITH_RING,
+  });
+  return (await toStoredBlanks(client, [row]))[0];
+}
+
+/** Work orders have a partial unique index on their ring, so they are read by themselves. */
+async function toStoredBlanks(
+  client: V3Client,
+  rows: readonly BlankRow[],
+): Promise<StoredWorkshopBlank[]> {
+  const work = await client.work_orders.findMany({
+    where: {
+      ring_item_id: {
+        in: rows.map((row) => row.ring_item_components.ring_item_id),
+      },
+      ...BEING_MADE,
+    },
+    select: { ring_item_id: true },
+  });
+  const inWork = new Set(work.map(({ ring_item_id }) => ring_item_id));
+  return rows.map((row) =>
+    toStoredBlank(row, inWork.has(row.ring_item_components.ring_item_id)),
   );
 }
 
 function toRing(
   part: PartRow,
-): Omit<StoredWorkshopBlank, 'status' | 'ordered'> {
+): Omit<StoredWorkshopBlank, 'status' | 'ordered' | 'isRingInWork'> {
   const { ring_items: ring } = part;
   const { orders: order, quotes: quote } = ring;
   const workshop = readStoredWorkshop(quote?.workshop_quote ?? null);
@@ -345,11 +374,15 @@ function toRing(
   };
 }
 
-function toStoredBlank(row: BlankRow): StoredWorkshopBlank {
+function toStoredBlank(
+  row: BlankRow,
+  isRingInWork: boolean,
+): StoredWorkshopBlank {
   const orderedBy = row.users_custom_blank_orders_ordered_by_user_idTousers;
   const checkedBy = row.users_custom_blank_orders_qc_by_user_idTousers;
   return {
     status: row.status as WorkshopBlankFilter,
+    isRingInWork,
     ...toRing(row.ring_item_components),
     ordered: {
       id: row.id,

@@ -1,5 +1,7 @@
 import type { ClaimState, ClaimWait, ClaimWish } from '@app/contracts';
+import type { IssuedPart } from '../../../shared/stock-levels/issued-parts';
 import type { ClaimChange } from '../domain/claim-change';
+import type { Handover } from '../domain/claim-steps';
 import type { RepairOffers } from '../domain/repair-offers';
 import type {
   ClaimHistoryEntry,
@@ -46,13 +48,11 @@ export interface RingToClaim {
   readonly claims: readonly ListedClaim[];
 }
 
-export interface ListedClaim {
+export interface ListedClaim extends Handover {
   readonly id: string;
   readonly ringItemId: string;
   readonly code: string;
-  readonly status: ClaimState;
   readonly requestedType: ClaimWish;
-  readonly resolution?: string;
   readonly serialNo: string;
   readonly newSerialNo?: string;
   readonly ringName: string;
@@ -101,6 +101,8 @@ export interface ClaimStore {
     ring: StoredRing,
     at: { readonly now: Date; readonly serviceWarrantyDays: number },
   ): Promise<RepairOffers>;
+  /** What the Jeweler has for this repair now. */
+  issuedParts(workOrderId: string): Promise<IssuedPart[]>;
   /** Who uploaded each picture, by asset id. */
   uploaders(assetIds: readonly string[]): Promise<Map<string, string>>;
   list(

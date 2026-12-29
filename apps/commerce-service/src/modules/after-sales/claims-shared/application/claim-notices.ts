@@ -1,15 +1,25 @@
 import { Injectable } from '@nestjs/common';
-import type { NotificationType } from '@app/contracts';
+import type { ClaimStartBlock, NotificationType } from '@app/contracts';
+import { workingDayAfter } from '../../../shared/claims/working-days';
 import { dayMonthYear, vnd } from '../../../shared/experience-grpc/notice-text';
 import { Notices } from '../../../shared/experience-grpc/notices';
+import { assignedNotice } from '../../../shared/ring-production/assigned-notice';
+import type { EndedWork } from '../../../shared/ring-production/end-production';
 import { vietnamDate } from '../../../shared/vietnam-day';
-import { amountOf } from '../domain/claim-change';
+import { amountOf, daysOf } from '../domain/claim-change';
 import { isEscalated, type StoredClaim } from '../domain/stored-claim';
-import { workingDayAfter } from '../domain/working-days';
-import { daysOf } from './claim-view';
 
 /** A list of services longer than this is counted instead. A variable holds 500 characters. */
 const SOLUTION_LENGTH = 200;
+
+/** Its ring is ready. */
+export interface WaitingClaim {
+  readonly id: string;
+  readonly code: string;
+  readonly requesterId: string;
+  readonly openFeeVnd?: bigint;
+  readonly since: Date;
+}
 
 /** Sent after the commit, once for each change. No serial number, no phone and no code in them. */
 @Injectable()
@@ -76,6 +86,51 @@ export class ClaimNotices {
       'MANAGER',
       'CLAIM_OVERDUE',
       'overdue',
+    );
+  }
+
+  /** `since`: a ring that is ready again is waited for from the start. */
+  remindPickup(claim: WaitingClaim, day: number): void {
+    const { id, code, requesterId, openFeeVnd, since } = claim;
+    void this.notices.send({
+      eventKey: keyOf({ id, updatedAt: since }, `pickup-${day}`),
+      notificationType: 'PICKUP_REMINDER',
+      userId: requesterId,
+      variables: {
+        claimNo: code,
+        reminderDay: String(day),
+        ...(openFeeVnd !== undefined && { feeAmount: vnd(openFeeVnd) }),
+        actionPath: `/claims/${id}`,
+      },
+    });
+  }
+
+  notCollected({ id, code, since }: WaitingClaim): void {
+    this.toStaff(
+      { id, code, updatedAt: since },
+      'MANAGER',
+      'CLAIM_OVERDUE',
+      'not-collected',
+      { cause: 'NOT_COLLECTED' },
+    );
+  }
+
+  workAssigned(work: EndedWork, at: Date): void {
+    void this.notices.send(assignedNotice(work, at));
+  }
+
+  /** The repair is agreed and cannot start. The caller tells each reason once. */
+  workWaits(
+    claim: Pick<StoredClaim, 'id' | 'code'>,
+    cause: ClaimStartBlock,
+    at: Date,
+  ): void {
+    this.toStaff(
+      { ...claim, updatedAt: at },
+      'MANAGER',
+      'CLAIM_OVERDUE',
+      `waits-${cause.toLowerCase()}`,
+      { cause },
     );
   }
 

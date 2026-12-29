@@ -1,11 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { ALLOCATION_REASONS } from '@app/contracts';
-import { Prisma, type orders } from '../../../../../generated/prisma/client';
+import {
+  Prisma,
+  type orders,
+  type work_orders,
+} from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
 import { lockOrder } from '../../../shared/orders/lock-order';
 import { Refusal } from '../../../shared/refusal';
+import { OPEN_WORK } from '../../../shared/ring-production/end-production';
 import {
+  holdStones,
   lockStock,
   serveWaitingRings,
 } from '../../../shared/stock-levels/hold-stock';
@@ -47,7 +53,7 @@ export class PrismaAllocationRepository implements AllocationRepository {
       if (held.status !== 'ISSUED') {
         throw new Refusal(ALLOCATION_REASONS.STATE_CHANGED);
       }
-      await requireOpenRing(tx, order, held);
+      const work = await requireOpenRing(tx, order, held);
       if (quantity > held.quantity) {
         throw new Refusal(ALLOCATION_REASONS.QUANTITY_TOO_LARGE);
       }
@@ -57,6 +63,7 @@ export class PrismaAllocationRepository implements AllocationRepository {
         await scrapSomeIssued(tx, held, quantity, input.now);
       }
       await record(tx, order, held, 'ORDER_PART_SCRAPPED', input, quantity);
+      if (isRepair(work)) await replace(tx, held, quantity, input.now);
       return serveWaitingRings(tx, input.now);
     });
   }
@@ -71,7 +78,11 @@ export class PrismaAllocationRepository implements AllocationRepository {
         if (damagedQuantity > 0) {
           throw new Refusal(ALLOCATION_REASONS.STATE_CHANGED);
         }
-        await requireOpenRing(tx, order, held);
+        const work = await requireOpenRing(tx, order, held);
+        // The parts the ring was made of belong to the customer.
+        if (isRepair(work) && held.created_at < work.created_at) {
+          throw new Refusal(ALLOCATION_REASONS.STATE_CHANGED);
+        }
         await returnIssued(tx, [held], input);
         await record(
           tx,
@@ -81,6 +92,9 @@ export class PrismaAllocationRepository implements AllocationRepository {
           input,
           held.quantity,
         );
+        if (isRepair(work)) {
+          await replace(tx, held, held.quantity, input.now);
+        }
         return serveWaitingRings(tx, input.now);
       }
       if (held.status !== 'RESERVED') {
@@ -99,6 +113,16 @@ export class PrismaAllocationRepository implements AllocationRepository {
         { ...input, damagedQuantity },
         held.quantity,
       );
+      if (isRepair(await openWorkOf(tx, held))) {
+        await replace(
+          tx,
+          held,
+          held.quantity,
+          input.now,
+          damagedQuantity > 0 ? undefined : held.stock_lot_id,
+        );
+        return serveWaitingRings(tx, input.now);
+      }
       // What is left of the lot is good once the broken pieces are gone. Without broken pieces the
       // Manager does not want this lot for the ring at all.
       if (damagedQuantity > 0) return serveWaitingRings(tx, input.now);
@@ -158,15 +182,59 @@ async function requireOpenRing(
   tx: Transaction,
   order: orders,
   held: AllocationRow,
-): Promise<void> {
-  if (order.status === 'REFUND_PENDING' || order.status === 'CANCELLED') return;
-  const work = await tx.work_orders.findFirst({
+): Promise<work_orders | null> {
+  if (order.status === 'REFUND_PENDING' || order.status === 'CANCELLED') {
+    return null;
+  }
+  const work = await openWorkOf(tx, held);
+  if (work?.status !== 'IN_PROGRESS') {
+    throw new Refusal(ALLOCATION_REASONS.RING_NOT_IN_WORK);
+  }
+  return work;
+}
+
+function openWorkOf(
+  tx: Transaction,
+  held: AllocationRow,
+): Promise<work_orders | null> {
+  return tx.work_orders.findFirst({
     where: {
       ring_item_id: held.ring_item_components.ring_item_id,
-      status: 'IN_PROGRESS',
+      status: { in: [...OPEN_WORK] },
     },
   });
-  if (!work) throw new Refusal(ALLOCATION_REASONS.RING_NOT_IN_WORK);
+}
+
+function isRepair(work: work_orders | null): work is work_orders {
+  return work?.work_type === 'WARRANTY';
+}
+
+/**
+ * The order of a repaired ring is over, so nobody serves it later: the same stone from another lot is held
+ * at once, or nothing changes and the repair is stopped instead. The ring itself has no replacement.
+ */
+async function replace(
+  tx: Transaction,
+  { ring_item_component_id, ring_item_components: part }: AllocationRow,
+  quantity: number,
+  now: Date,
+  exceptLotId?: string,
+): Promise<void> {
+  const isHeld =
+    part.gemstone_id !== null &&
+    (await holdStones(
+      tx,
+      [
+        {
+          componentId: ring_item_component_id,
+          skuId: part.gemstone_id,
+          quantity,
+          exceptLotId,
+        },
+      ],
+      now,
+    ));
+  if (!isHeld) throw new Refusal(ALLOCATION_REASONS.NO_OTHER_LOT);
 }
 
 /** Broken in the store room: they leave the lot (Inventory document, 4.2). */

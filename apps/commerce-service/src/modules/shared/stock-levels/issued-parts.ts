@@ -1,6 +1,7 @@
 import type { ErrorReason } from '@app/common';
 import type { IssuedPartDecision } from '@app/contracts';
-import type { Prisma } from '../../../../generated/prisma/client';
+import type { Prisma, work_orders } from '../../../../generated/prisma/client';
+import type { V3Client } from '../v3-client';
 import type { HeldPieces } from './move-stock';
 import { PART_NAMES, partName } from './part-name';
 
@@ -13,15 +14,45 @@ export interface IssuedPart extends HeldPieces {
 }
 
 /** Everything a Jeweler has of an order. The stock must be locked. */
-export async function issuedPartsOf(
+export function issuedPartsOf(
   tx: Prisma.TransactionClient,
   orderId: string,
 ): Promise<IssuedPart[]> {
-  const rows = await tx.stock_allocations.findMany({
-    where: {
-      status: 'ISSUED',
-      ring_item_components: { ring_items: { order_id: orderId } },
-    },
+  return readIssued(tx, {
+    ring_item_components: { ring_items: { order_id: orderId } },
+  });
+}
+
+/**
+ * What was given out for this one work order. A ring that is repaired keeps the parts it was made of, and
+ * they are ISSUED too: those are older than the work order.
+ */
+export function issuedForWork(
+  client: V3Client,
+  work: Pick<work_orders, 'ring_item_id' | 'created_at'>,
+): Promise<IssuedPart[]> {
+  return readIssued(client, partsForWork(work));
+}
+
+export function partsForWork({
+  ring_item_id,
+  created_at,
+}: Pick<
+  work_orders,
+  'ring_item_id' | 'created_at'
+>): Prisma.stock_allocationsWhereInput {
+  return {
+    ring_item_components: { ring_item_id },
+    created_at: { gte: created_at },
+  };
+}
+
+async function readIssued(
+  client: V3Client,
+  where: Prisma.stock_allocationsWhereInput,
+): Promise<IssuedPart[]> {
+  const rows = await client.stock_allocations.findMany({
+    where: { status: 'ISSUED', ...where },
     include: {
       stock_lots: { select: { lot_code: true } },
       ring_item_components: {

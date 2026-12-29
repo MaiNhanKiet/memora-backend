@@ -8,6 +8,8 @@ import {
   type ClaimHandBackRequest,
   type ClaimIntakeRequest,
   type ClaimListItem,
+  type ClaimPaymentRequest,
+  type ClaimPickupCodeCheckRequest,
   type ClaimProposeRequest,
   type ClaimRequest,
   type ClaimRingLookup,
@@ -16,11 +18,16 @@ import {
   type ClaimStaffListRequest,
   type ClaimStaffServiceHandler,
   type ClaimStageCounts,
+  type ClaimStopRepairRequest,
   type ClaimTriageRequest,
   type CounterClaimCreateRequest,
+  type DepositPayment,
   type PaginatedGrpcResult,
 } from '@app/contracts';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
+import { ClaimPaymentsUseCases } from '../../claims-handover/application/claim-payments.use-cases';
+import { PickupCodeUseCases } from '../../claims-handover/application/pickup-code.use-cases';
+import { StopRepairUseCase } from '../../claims-repairs/application/stop-repair.use-case';
 import { ClaimDecisionsUseCases } from '../application/claim-decisions.use-cases';
 import { CounterClaimUseCase } from '../application/counter-claim.use-case';
 import { StaffClaimsQueries } from '../application/staff-claims.queries';
@@ -32,6 +39,9 @@ export class ClaimStaffGrpcController implements ClaimStaffServiceHandler {
     private readonly queries: StaffClaimsQueries,
     private readonly counter: CounterClaimUseCase,
     private readonly decisions: ClaimDecisionsUseCases,
+    private readonly repairs: StopRepairUseCase,
+    private readonly payments: ClaimPaymentsUseCases,
+    private readonly codes: PickupCodeUseCases,
   ) {}
 
   @GrpcMethod(CLAIM_STAFF_SERVICE_NAME, 'LookUpRing')
@@ -101,5 +111,22 @@ export class ClaimStaffGrpcController implements ClaimStaffServiceHandler {
   @GrpcMethod(CLAIM_STAFF_SERVICE_NAME, 'HandBack')
   handBack(request: ClaimHandBackRequest): Promise<ClaimStaffDetail> {
     return this.decisions.handBack(request);
+  }
+
+  @GrpcMethod(CLAIM_STAFF_SERVICE_NAME, 'StopRepair')
+  stopRepair(request: ClaimStopRepairRequest): Promise<ClaimStaffDetail> {
+    return this.repairs.stop(request);
+  }
+
+  @GrpcMethod(CLAIM_STAFF_SERVICE_NAME, 'OpenCounterPayment')
+  openCounterPayment(request: ClaimPaymentRequest): Promise<DepositPayment> {
+    return this.payments.openAtCounter(request);
+  }
+
+  @GrpcMethod(CLAIM_STAFF_SERVICE_NAME, 'CheckPickupCode')
+  checkPickupCode(
+    request: ClaimPickupCodeCheckRequest,
+  ): Promise<ClaimStaffDetail> {
+    return this.codes.check(request);
   }
 }

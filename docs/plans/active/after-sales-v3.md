@@ -170,6 +170,7 @@ The code is `message` of the answer; `details` has what is wrong, in Vietnamese.
 | 404 | `CLAIM_NOT_FOUND` | claims | Also a claim of somebody else |
 | 404 | `CLAIM_RING_NOT_FOUND` | C2, A1, A3 | Also a ring of somebody else |
 | 404 | `SERVICE_NOT_FOUND` | V4 | |
+| 404 | `CLAIM_PICKUP_CODE_INVALID` | R6, A14 | Wrong, used, expired, replaced, or of another claim |
 | 409 | `CLAIM_ALREADY_OPEN` | C2, A3 | One open claim for a ring |
 | 409 | `CLAIM_RING_NOT_DELIVERED`, `CLAIM_RING_REFUNDED` | C2, A3 | No claim for this ring |
 | 409 | `SERIAL_REPLACED` | A3 | `details`: `CURRENT_SERIAL_NO` with the new number in `message` |
@@ -179,12 +180,20 @@ The code is `message` of the answer; `details` has what is wrong, in Vietnamese.
 | 409 | `CLAIM_SERVICE_NOT_POSSIBLE` | A10 | `details`, one for each service: `SERVICE_NOT_ACTIVE`, `COVERAGE_OTHER_TYPE`, `WARRANTY_ENDED`, `SERVICE_NOT_DONE_BEFORE`, `SERVICE_WARRANTY_ENDED` |
 | 409 | `MATERIAL_PRICE_MISSING` | A10 | `details`: the metal or the stones without a price |
 | 409 | `CLAIM_PRICE_CHANGED` | C6, A11 | `details`: `CURRENT_AMOUNT_VND` with the new amount in `message` |
+| 409 | `CLAIM_FEE_NOT_OPEN` | R2, R3 | Nothing to pay: the ring is not ready, the work is free, or the fee is paid |
+| 409 | `CLAIM_FEE_NOT_PAID` | R4, R5, A14 | The fee comes first |
+| 409 | `CLAIM_NO_PICKUP_CODE` | R4, R5 | The ring is not ready to be fetched, or it is a free quick service |
 | 409 | `SERVICE_CODE_TAKEN` | V3 | |
 | 409 | `GUEST_PROFILE_CHANGED` | A3 | Send a new code |
+| 412 | `CLAIM_PARTS_NOT_DECIDED` | R1 | `details`: the parts the Jeweler has that need RETURN or SCRAP |
+| 412 | `CLAIM_PICKUP_CODE_REQUIRED` | A14 | This ring is only handed over for a code |
 | 412 | `CLAIM_RELATION_REQUIRED` | A3 | Not the buyer. The code is used up |
 | 412 | `SERVICE_PRICE_REQUIRED` | V4 | A paid service without a price cannot be switched on |
 | 429 | | E1, A2 | Too many codes for this email |
+| 429 | `CLAIM_PICKUP_CODE_LOCKED` | R6, A14 | 10 wrong codes of this staff account in 15 minutes |
 | 503 | `CLAIM_IDENTITY_UNAVAILABLE` | A3, A8, A10, A11, A12, A14 | IAM does not answer |
+| 503 | `CLAIM_PICKUP_CODE_UNAVAILABLE` | R4, R5, R6, A14 | Redis does not answer. Nothing is handed over |
+| 503 | `PAYMENT_UNAVAILABLE` | R2, R3 | PayOS does not answer. The same call again makes the missing link |
 | 503 | `SETTINGS_UNAVAILABLE`, `ASSET_STORAGE_UNAVAILABLE` | claims | Experience does not answer. Send it again: a step that was saved is not done twice |
 
 ## 4. Part 8b
@@ -206,34 +215,38 @@ W4 to W8 and J1 to J5 of `production-v3.md` work for a repair as they are, with 
 ### 4.2. The work order
 
 - It is made when the plan is agreed and the ring is here (`readyToStart` of 8a), in one transaction with the parts and the claim: type WARRANTY, no `assigned_by_user_id`, claim IN_PROCESS with `work_order_id` and `due_at`. Right after C6, A10, A11 and A12, and again by a timer for the claims that still wait.
-- Jeweler: an active one (IAM, asked before the lock) with the fewest open work orders, then the one whose last work order is the oldest. The Manager changes it with W6.
-- Parts: the stones of the proposal (`stones` in its audit row). All of them are held or none. A stone that a paid order waits for is not free. The old stone in the ring becomes SCRAPPED in the same transaction. J3 issues the new ones as today.
+- Jeweler: an active one (IAM, asked before the lock) with the fewest open work orders, then the one whose last work order is the oldest. The Manager changes it with W6. Nobody checks their own work, so the only Manager is taken last.
+- Parts: the stones of the proposal (`stones` in its audit row). All of them are held or none. A stone that a paid order waits for is not free. The old stone in the ring becomes SCRAPPED in the same transaction. J3 issues the new ones as today. What a ring missed before its repair (the demo rings have no parts) does not hold up J3 or W8: only the parts of this repair are checked.
+- A broken new stone (B6 for a stone, B7): its replacement is held at once or the answer is 409 `ALLOCATION_NO_OTHER_LOT`; a repair is not a paid order that waits for stock. A part that was in the ring before the repair is not taken back into stock.
 - No Jeweler, IAM away or no stone: the claim stays UNDER_REVIEW and says what it waits for (`startBlockedBy`: `NO_JEWELER`, `STONE_MISSING`). The Manager is told once for each reason. The timer tries again; stock that comes in is used at the next run.
-- `due_date`: the sum of `duration_days` in working days. `due_at` of the claim: 21:00 of that day. When W6 moves it, the claim moves too and the customer gets `CLAIM_ETA_CHANGED`.
-- `instructions`: the services with their notes, grams of metal and stones. The Jeweler sees the claim code and what to do, not the customer.
+- `due_date`: the sum of `duration_days` in working days. `due_at` of the claim: 21:00 of that day. When W6 moves it, the claim moves too and the customer gets `CLAIM_ETA_CHANGED`. A later day needs no reason: that rule belongs to the promised day of an order.
+- `instructions`: the services with their notes, grams of metal and stones. The Jeweler sees the claim code, the code of the order as for every work order, the pictures the store took and what to do; not the customer and no price. The note of the whole proposal is written for the customer and is not there.
 - A repair never changes `ring_items.status`, the order or the serial number.
 - W8 PASSED: work order COMPLETED, claim READY_FOR_HANDOVER, `CLAIM_SERVICE_READY`. FAILED: the same work order again.
 - R1: ASSIGNED or IN_PROGRESS. Parts that are held go back, `issuedParts` says RETURN or SCRAP for every issued one (412 with the list otherwise). A new proposal needs a new yes of the customer; RETURN_AS_IS is one of them.
+- R1 and the old stones: before J3 they were never taken out, so they are the stones of the ring again. After J3 they are gone, and the new ones too with RETURN or SCRAP. The ring then has fewer stones than it should: A6 says how many (`stones[].missing`), the audit row too, and the next proposal can replace them.
 
 ### 4.3. The fee
 
 - Only in READY_FOR_HANDOVER with `amount_vnd` above 0 (AFT-06). Type SERVICE_FEE, on the order of the ring, for the whole amount, `claims.payment_id` points to it. One open QR at a time; an expired one is replaced and `payment_id` moves on. Same link, webhook, expiry and check with PayOS as the balance.
 - It never counts as money of the order (`remainingOf`, `refundableOf`), and the order stays COMPLETED.
-- Money after the QR expired is still recorded and counts as the fee. Money for a fee that is paid already is recorded and the Manager is told; it goes back with a REFUND whose source is that payment, to the account that paid it. Another amount than asked: as in step 5.
+- Money after the QR expired is still recorded and counts as the fee. Money for a fee that is paid already is recorded and the Manager is told; it goes back with a REFUND whose source is that payment, to the account that paid it. Another amount is settled when its QR ends, as for a balance, because the rest may still come. Less than asked pays nothing, and all of it can go back. More than asked pays the fee, and the rest can go back (`refundableVnd` of that payment in the destinations of a refund). The Manager is told once (`REFUND_NEEDS_REVIEW`: `FEE_PAID_TWICE`, `FEE_WRONG_AMOUNT`).
+- The claim of a fee is in `payments.reason` (its claim code): `claims.payment_id` only knows the newest QR. The text of the bank transfer is `PHI <claim code>`.
+- The notices of a fee and of its refund go to the claimant and name the claim, not the order.
 - The person who pays can be somebody else than the buyer: a claimant sees only the payments of their claim, and the buyer does not see the fee of a person who was given the ring in the payments of the order.
 
 ### 4.4. The pickup code
 
 - There is one when the claim is READY_FOR_HANDOVER and nothing is left to pay. The page of the claim shows it as a QR and as text, never an email, a notice, a log, the audit log or an answer to the staff.
-- Random, kept in Redis, `claim_pickup_qr_days` (7) days; the page makes a new one when it is gone. The scanner finds the claim with it, so it is long enough that nobody guesses one, and wrong ones are limited for each staff account.
-- Whoever shows a valid code gets the ring (V3 4.2). A14 takes the code again and ends it in the same step as CLOSED, so a second scan hands over nothing. With the code in the same request the 15 minutes of the documents have nothing to measure: not built.
+- Random, kept in Redis, `claim_pickup_qr_days` (7) days; the page makes a new one when it is gone. The scanner finds the claim with it, so it is long enough that nobody guesses one, and wrong ones are limited for each staff account. 14 readable characters (69 bits), shown as `4-5-5`; 10 wrong ones in 15 minutes. Redis knows it by its hash; the code itself is kept only for the page of the claimant.
+- Whoever shows a valid code gets the ring (V3 4.2). A14 takes the code again and ends it in the same step as CLOSED, so a second scan hands over nothing. The code ends just before the commit: when that fails, the ring stays here and the page makes a new code. The same request sent again gets the same answer. With the code in the same request the 15 minutes of the documents have nothing to measure: not built.
 - Redis away: 503, nothing is handed over.
-- RETURN_AS_IS uses the code too. A free quick service does not.
+- RETURN_AS_IS uses the code too. A free quick service (only free services, no work order) does not.
 
 ### 4.5. Closing and reminders
 
 - A14: CLOSED, `closed_at`, `CLAIM_CLOSED`. The 30 days of the service start here. The warranty of the ring does not change (AFT-08).
-- Not collected or not paid: `PICKUP_REMINDER` after 3, 7 and 14 days, `CLAIM_OVERDUE` to the Manager after 30. Never closed by itself, no fee for keeping it.
+- Not collected or not paid: `PICKUP_REMINDER` after 3, 7 and 14 days, `CLAIM_OVERDUE` to the Manager after 30. Never closed by itself, no fee for keeping it. The days count from the last time the ring became ready.
 
 ## 5. Part 8c
 
@@ -303,8 +316,14 @@ Gone: activate, `POST …/pin`, PIN reset and its code, grants and invitations, 
 
 ### 8b
 
-- [ ] Typecheck, lint, contracts, boundaries, guardrails, unit tests, real PostgreSQL and Redis
-- [ ] Live run on the local stack, with the local stand-in of PayOS
+- [x] `tsc` for the root, `eslint` on the changed files, `proto:check`, boundaries (2378 files, 0 findings), guardrails (16 of 16), `docs:api-by-role -- --check`: PASS
+- [x] Jest for the whole repository: 3227 PASS, and the known `pickup-holiday.spec.ts`
+- [x] The specs of commerce-service that touch orders, claims, work orders, stock and deliveries, against a real PostgreSQL 17 and Redis, each with an empty database: PASS
+- [x] `nest build` of the four apps: PASS
+- [x] Live on the local stack with two instances and the local stand-in of PayOS: 159 of 159 PASS. The consent sent three times at once makes one repair, stones held and written off, a failed check, a moved day, no Jeweler and no stone told once each, the fee online and at the counter, late, twice, too little and too much, its refund, the pickup code scanned twice at once and guessed, a stopped repair before and after the parts were taken, a guest who was given the ring, given back as it is, a free service, the seven demo claims. For this run the timer of the reminders ran every 20 seconds instead of every hour
+- [x] No pickup code in a log, a notice or the audit log: PASS
+- [x] The live checks of 3, 5b, 5c, 6b, 7a to 7e and 8a again: 900 of 900 PASS
+- [ ] Real PayOS: NOT RUN
 
 ### 8c
 

@@ -16,6 +16,7 @@ import {
 import { remainingOf } from '../../../shared/orders/remaining';
 import type { ReceivedMoney } from '../../shared/application/received-money';
 import { deliveryProgress } from '../../shared/domain/delivery-progress';
+import { withNewCode } from '../../../shared/with-new-code';
 import { newRequestCode } from '../../shared/domain/order-codes';
 import type { OpenBalance } from '../../../shared/orders/open-balances.port';
 import { lockOrder } from '../../shared/infrastructure/lock-order';
@@ -58,51 +59,53 @@ export class PrismaBalanceRepository implements BalanceRepository {
   }: Parameters<BalanceRepository['open']>[0]): ReturnType<
     BalanceRepository['open']
   > {
-    return this.prisma.$transaction(async (tx) => {
-      const { order, payments } = await lockOrder(tx, orderId);
-      if (order.status !== 'READY_FOR_FULFILLMENT') {
-        return { refused: ORDER_REASONS.NOT_READY };
-      }
-      const remainingVnd = await remainingOf(tx, { order, payments });
-      if (remainingVnd <= 0n) return { refused: ORDER_REASONS.ALREADY_PAID };
-      const expiresAt =
-        order.fulfillment_method === 'DELIVERY'
-          ? (await holdOf(tx, orderId))?.hold_expires_at
-          : new Date(now.getTime() + minutes * MINUTE_MS);
-      const known = payments.find(isOpen);
-      if (known) {
-        const isCurrent =
-          known.amount_vnd === remainingVnd &&
-          isAfter(known.expires_at, now) &&
-          isAfter(expiresAt, now);
-        return isCurrent
-          ? { payment: toPay(order, known) }
-          : { outdated: toOpenBalance(known) };
-      }
-      // Nobody pays in less than a minute.
-      if (!expiresAt || +expiresAt - +now < MINUTE_MS) {
-        return { refused: ORDER_REASONS.DELIVERY_DATE_REQUIRED };
-      }
-      const balance = await tx.payments.create({
-        data: {
-          order_id: orderId,
-          ...OPEN,
-          amount_vnd: remainingVnd,
-          request_code: BigInt(newRequestCode(now)),
-          expires_at: expiresAt,
-          created_by_user_id: isStaff ? actorUserId : undefined,
-          created_at: now,
-        },
-      });
-      await recordAudit(tx, {
-        actorUserId,
-        action: 'ORDER_BALANCE_OPENED',
-        entityType: 'orders',
-        entityId: orderId,
-        changes: { balance_vnd: [null, Number(remainingVnd)] },
-      });
-      return { payment: toPay(order, balance) };
-    });
+    return withNewCode(() =>
+      this.prisma.$transaction(async (tx) => {
+        const { order, payments } = await lockOrder(tx, orderId);
+        if (order.status !== 'READY_FOR_FULFILLMENT') {
+          return { refused: ORDER_REASONS.NOT_READY };
+        }
+        const remainingVnd = await remainingOf(tx, { order, payments });
+        if (remainingVnd <= 0n) return { refused: ORDER_REASONS.ALREADY_PAID };
+        const expiresAt =
+          order.fulfillment_method === 'DELIVERY'
+            ? (await holdOf(tx, orderId))?.hold_expires_at
+            : new Date(now.getTime() + minutes * MINUTE_MS);
+        const known = payments.find(isOpen);
+        if (known) {
+          const isCurrent =
+            known.amount_vnd === remainingVnd &&
+            isAfter(known.expires_at, now) &&
+            isAfter(expiresAt, now);
+          return isCurrent
+            ? { payment: toPay(order, known) }
+            : { outdated: toOpenBalance(known) };
+        }
+        // Nobody pays in less than a minute.
+        if (!expiresAt || +expiresAt - +now < MINUTE_MS) {
+          return { refused: ORDER_REASONS.DELIVERY_DATE_REQUIRED };
+        }
+        const balance = await tx.payments.create({
+          data: {
+            order_id: orderId,
+            ...OPEN,
+            amount_vnd: remainingVnd,
+            request_code: BigInt(newRequestCode(now)),
+            expires_at: expiresAt,
+            created_by_user_id: isStaff ? actorUserId : undefined,
+            created_at: now,
+          },
+        });
+        await recordAudit(tx, {
+          actorUserId,
+          action: 'ORDER_BALANCE_OPENED',
+          entityType: 'orders',
+          entityId: orderId,
+          changes: { balance_vnd: [null, Number(remainingVnd)] },
+        });
+        return { payment: toPay(order, balance) };
+      }),
+    );
   }
 
   async receive(

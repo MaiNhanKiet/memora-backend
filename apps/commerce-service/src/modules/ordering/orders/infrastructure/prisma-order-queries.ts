@@ -8,7 +8,10 @@ import type {
 } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import { readLostParcels } from '../../../shared/deliveries/lost-parcels';
+import {
+  PARCEL_SETTLED,
+  readLostParcels,
+} from '../../../shared/deliveries/lost-parcels';
 import { RING_IS_READY } from '../../../shared/ring-readiness/ring-readiness';
 import { MISSING_STOCK } from '../../../shared/stock-levels/hold-stock';
 import { deliveryProgress } from '../../shared/domain/delivery-progress';
@@ -169,9 +172,27 @@ export class PrismaOrderQueries implements OrderQueries {
     return counts;
   }
 
+  /** A parcel that was written off is told with its order. Its other rows belong to the trips. */
   async events(orderId: string): Promise<RecordedEvent[]> {
+    const deliveries = await this.prisma.deliveries.findMany({
+      where: { order_id: orderId, returned_at: { not: null } },
+      select: { id: true },
+    });
+    const lost = await readLostParcels(
+      this.prisma,
+      deliveries.map(({ id }) => id),
+    );
     const rows = await this.prisma.audit_events.findMany({
-      where: { entity_type: 'orders', entity_id: orderId },
+      where: {
+        OR: [
+          { entity_type: 'orders', entity_id: orderId },
+          {
+            entity_type: 'deliveries',
+            entity_id: { in: [...lost] },
+            action: PARCEL_SETTLED,
+          },
+        ],
+      },
       include: { users: { select: { id: true, full_name: true } } },
       orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     });

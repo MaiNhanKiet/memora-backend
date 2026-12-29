@@ -5,6 +5,8 @@ package memora.aftersales.v1;
 import "catalog/v1/catalog.proto";
 import "common/v1/actor.proto";
 import "common/v1/pagination.proto";
+import "ordering/v1/ordering.proto";
+import "ordering/v1/shortage.proto";
 
 // After-sales claims (docs/plans/active/after-sales-v3.md, section 3). Moments are ISO 8601, days
 // YYYY-MM-DD, amounts VND. The codes of states, coverages and actions are in
@@ -23,6 +25,12 @@ service ClaimService {
   rpc AddClaimEvidence (ClaimEvidenceRequest) returns (ClaimDetail);
   rpc AnswerClaimProposal (ClaimAnswerRequest) returns (ClaimDetail);
   rpc CancelClaim (ClaimCancelRequest) returns (ClaimDetail);
+  // The QR of the fee. The same one as long as it is open.
+  rpc OpenClaimPayment (ClaimPaymentRequest) returns (memora.ordering.v1.DepositPayment);
+  // The code that is valid now; makes one when there is none.
+  rpc GetPickupCode (ClaimRequest) returns (ClaimPickupCode);
+  // The code before it ends.
+  rpc RenewPickupCode (ClaimRequest) returns (ClaimPickupCode);
 }
 
 // The Gateway has checked `claim.intake`. After EscalateClaim the steps that decide need `claim.manage`,
@@ -42,8 +50,14 @@ service ClaimStaffService {
   rpc RecordAnswer (ClaimAnswerRequest) returns (ClaimStaffDetail);
   rpc ConfirmPlan (ClaimRequest) returns (ClaimStaffDetail);
   rpc EscalateClaim (ClaimEscalateRequest) returns (ClaimStaffDetail);
-  // A free quick service only.
+  // With the pickup code, except for a free quick service. The code ends with it.
   rpc HandBack (ClaimHandBackRequest) returns (ClaimStaffDetail);
+  // `claim.manage` always. Ends the work order; the claim waits for another proposal.
+  rpc StopRepair (ClaimStopRepairRequest) returns (ClaimStaffDetail);
+  // The same QR as the customer has.
+  rpc OpenCounterPayment (ClaimPaymentRequest) returns (memora.ordering.v1.DepositPayment);
+  // The claim of a scanned code. Changes nothing.
+  rpc CheckPickupCode (ClaimPickupCodeCheckRequest) returns (ClaimStaffDetail);
 }
 
 message ClaimedRing {
@@ -132,6 +146,14 @@ message ClaimDetail {
   string created_at = 14;
   string updated_at = 15;
   optional string closed_at = 16;
+  // Only when the agreed work costs something and the ring is ready.
+  optional ClaimFee fee = 17;
+}
+
+message ClaimFee {
+  string amount_vnd = 1;
+  // Absent: not paid yet.
+  optional string paid_at = 2;
 }
 
 message ClaimListStaffPart {
@@ -199,6 +221,26 @@ message ClaimStonePrice {
   string position_code = 3;
   int32 quantity = 4;
   optional string price_vnd = 5;
+  // Stones this place of the ring has lost in a repair that was stopped.
+  int32 missing = 6;
+}
+
+message ClaimIssuedPart {
+  string allocation_id = 1;
+  string name = 2;
+  optional string position_code = 3;
+  int32 quantity = 4;
+  string lot_code = 5;
+}
+
+message ClaimWorkOrder {
+  string work_order_id = 1;
+  string work_order_code = 2;
+  string status = 3;
+  string jeweler_name = 4;
+  optional string due_date = 5;
+  // What the Jeweler has for this repair: StopRepair needs a decision for each.
+  repeated ClaimIssuedPart issued_parts = 6;
 }
 
 message ClaimEscalation {
@@ -232,6 +274,10 @@ message ClaimStaffDetail {
   repeated ClaimStonePrice stones = 18;
   // A proposal that no longer waits for an answer and that nobody agreed to.
   optional ClaimProposal last_proposal = 19;
+  // Only while `ready_to_start`. Absent: the work order is about to be made.
+  optional string start_blocked_by = 20;
+  // The last one, also after it ended.
+  optional ClaimWorkOrder work_order = 21;
 }
 
 message ClaimRingLookup {
@@ -431,4 +477,32 @@ message ClaimHandBackRequest {
   string claim_id = 2;
   bool ring_checked = 3;
   optional string note = 4;
+  // The pickup code. Never log it.
+  optional string code = 5;
+}
+
+message ClaimStopRepairRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  string reason = 3;
+  repeated memora.ordering.v1.IssuedPartDecision issued_parts = 4;
+}
+
+message ClaimPaymentRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string claim_id = 2;
+  // Where PayOS sends the customer afterwards.
+  string return_url = 3;
+  string cancel_url = 4;
+}
+
+message ClaimPickupCodeCheckRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string code = 2;
+}
+
+// Whoever shows it gets the ring: never log it.
+message ClaimPickupCode {
+  string code = 1;
+  string expires_at = 2;
 }

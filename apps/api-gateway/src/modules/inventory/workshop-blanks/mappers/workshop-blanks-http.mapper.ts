@@ -11,6 +11,7 @@ export function toWorkshopBlankDto(blank: WorkshopBlank): WorkshopBlankDto {
   return {
     workshopBlankId: blank.workshopBlankId ?? null,
     status: blank.status,
+    ringInWork: blank.ringInWork ?? false,
     ringItemComponentId: blank.ringItemComponentId,
     orderId: blank.orderId,
     orderCode: blank.orderCode,

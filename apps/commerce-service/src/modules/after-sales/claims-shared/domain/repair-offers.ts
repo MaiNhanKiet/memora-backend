@@ -36,6 +36,8 @@ export interface OfferedStone {
   readonly positionCode: string;
   readonly quantity: number;
   readonly priceVnd?: bigint;
+  /** Lost in a repair that was stopped. */
+  readonly missing: number;
 }
 
 /** Why `coverage` does not cover the service, or nothing. `sentAt`: when the claim was first sent. */

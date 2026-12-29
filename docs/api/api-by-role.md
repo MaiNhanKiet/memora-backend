@@ -17,13 +17,13 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 307 |
+| Tổng route phân biệt | 313 |
 | Public | 39 |
-| Khách vãng lai | 37 |
+| Khách vãng lai | 40 |
 | Mọi user đã đăng nhập | 50 |
 | CUSTOMER (chỉ route có quyền riêng) | 18 |
-| STORE_STAFF (chỉ route có quyền riêng) | 36 |
-| MANAGER (chỉ route có quyền riêng) | 113 |
+| STORE_STAFF (chỉ route có quyền riêng) | 38 |
+| MANAGER (chỉ route có quyền riêng) | 116 |
 | JEWELER (chỉ route có quyền riêng) | 9 |
 | DELIVERY_STAFF (chỉ route có quyền riêng) | 7 |
 | ADMIN (chỉ route có quyền riêng) | 31 |
@@ -89,6 +89,9 @@
 | POST | `/api/v1/claims/:claimId/cancel` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | POST | `/api/v1/claims/:claimId/consent` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | POST | `/api/v1/claims/:claimId/evidence` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| POST | `/api/v1/claims/:claimId/payments` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| GET | `/api/v1/claims/:claimId/pickup-code` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| POST | `/api/v1/claims/:claimId/pickup-code` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | GET | `/api/v1/delivery-addresses/places/:refId` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
 | GET | `/api/v1/delivery-addresses/reverse` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
 | GET | `/api/v1/delivery-addresses/suggestions` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
@@ -207,9 +210,11 @@
 | POST | `/api/v1/admin/claims/:claimId/escalate` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/handover` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/intake` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/payments` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/proposal` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | GET | `/api/v1/admin/claims/:claimId/timeline` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/triage` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/pickup-codes/check` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | POST | `/api/v1/admin/claims/requester-codes` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | GET | `/api/v1/admin/claims/stage-counts` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | GET | `/api/v1/admin/orders` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
@@ -265,9 +270,12 @@
 | POST | `/api/v1/admin/claims/:claimId/escalate` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/handover` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/intake` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/payments` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/proposal` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/:claimId/stop-repair` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | GET | `/api/v1/admin/claims/:claimId/timeline` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/triage` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/claims/pickup-codes/check` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | POST | `/api/v1/admin/claims/requester-codes` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | GET | `/api/v1/admin/claims/stage-counts` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | GET | `/api/v1/admin/fulfillment/deliveries` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/deliveries/controllers/deliveries.controller.ts` |

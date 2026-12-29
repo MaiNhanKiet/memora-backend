@@ -111,6 +111,8 @@ export interface WorkshopBlank {
   orderedBy?: WorkshopPerson;
   createdAt?: string;
   updatedAt?: string;
+  /** A Jeweler is making the ring now: only then an issued blank can be reported as broken. */
+  ringInWork?: boolean;
 }
 
 export interface WorkshopBlankListRequest {

@@ -10,9 +10,11 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import { DepositDto } from '../../../ordering/payments/dto/order-payment.dto';
 import {
   ClaimableRingDto,
   ClaimDto,
+  ClaimPickupCodeDto,
   OwnClaimListItemDto,
 } from '../dto/claims.response.dto';
 
@@ -136,6 +138,58 @@ export function ApiAnswerOwnProposalDocs() {
       description: `\`CLAIM_PRICE_CHANGED\`: the price list changed. \`details\` has \`CURRENT_AMOUNT_VND\` with the new amount in \`message\`; show it and ask again. ${STATE_CHANGED}`,
     }),
     UNAVAILABLE(),
+  );
+}
+
+export function ApiPayClaimFeeDocs() {
+  return applyDecorators(
+    ApiClaimantRoute(
+      'The QR code of the fee',
+      'Only when the ring is ready and the work costs something (`actions` has PAY_FEE). The same one until it closes; then a new one for the same amount.',
+    ),
+    ApiSuccessResponse({ type: DepositDto, status: 201 }),
+    ApiBadRequestResponse({
+      description:
+        'The body is not valid. `PAYMENT_REDIRECT_URL_NOT_ALLOWED`: an app address that is not in MOBILE_REDIRECT_URIS.',
+    }),
+    NOT_FOUND(),
+    ApiConflictResponse({
+      description:
+        '`CLAIM_FEE_NOT_OPEN`: nothing is to be paid now, or it is paid already. Load the claim again.',
+    }),
+    ApiServiceUnavailableResponse({
+      description:
+        '`PAYMENT_UNAVAILABLE`: PayOS does not answer, try again. `SETTINGS_UNAVAILABLE`.',
+    }),
+  );
+}
+
+function ApiPickupCodeRoute(summary: string, description: string) {
+  return applyDecorators(
+    ApiClaimantRoute(summary, description),
+    ApiSuccessResponse({ type: ClaimPickupCodeDto }),
+    NOT_FOUND(),
+    ApiConflictResponse({
+      description:
+        '`CLAIM_FEE_NOT_PAID`: pay first. `CLAIM_NO_PICKUP_CODE`: the ring is not ready, it was handed over, or it is a free service at the counter.',
+    }),
+    ApiServiceUnavailableResponse({
+      description: '`CLAIM_PICKUP_CODE_UNAVAILABLE`, `SETTINGS_UNAVAILABLE`',
+    }),
+  );
+}
+
+export function ApiGetPickupCodeDocs() {
+  return ApiPickupCodeRoute(
+    'The code to get the ring with',
+    'The one that is valid now (`actions` has SHOW_PICKUP_CODE). One is made when there is none, so load it again when `expiresAt` is over.',
+  );
+}
+
+export function ApiRenewPickupCodeDocs() {
+  return ApiPickupCodeRoute(
+    'Another code to get the ring with',
+    'The one before it ends at once: for a code somebody else has seen.',
   );
 }
 

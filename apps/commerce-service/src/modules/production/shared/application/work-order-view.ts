@@ -45,7 +45,14 @@ export function toWorkOrderSummary(
     startedAt: work.startedAt?.toISOString(),
     completedAt: work.completedAt?.toISOString(),
     updatedAt: work.updatedAt.toISOString(),
-    ...(isStaff && { orderId: work.orderId, promisedDate: promisedDate(work) }),
+    claimCode: work.claim?.code,
+    reworkReason: work.reworkReason,
+    ...(isStaff && {
+      orderId: work.orderId,
+      promisedDate: promisedDate(work),
+      claimId: work.claim?.id,
+      workshopBlankId: work.workshopBlankId,
+    }),
   };
 }
 
@@ -84,6 +91,7 @@ export function toWorkOrderDetail(
       checkedBy: { ...check.checkedBy },
       checkedAt: check.checkedAt.toISOString(),
     })),
+    pictures: work.pictureIds.map((id) => links.to(id)),
     assignedBy: isStaff && work.assignedBy ? { ...work.assignedBy } : undefined,
   };
 }

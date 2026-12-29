@@ -88,6 +88,10 @@ export const WORK_ORDER_REASONS = {
 /** Code of the only detail of DELAY_REASON_REQUIRED. */
 export const PROMISED_DATE = 'PROMISED_DATE';
 
+/** LOST: the parcel is gone. REFUSED: the customer did not take the ring. */
+export const REWORK_REASONS = ['LOST', 'REFUSED'] as const;
+export type ReworkReason = (typeof REWORK_REASONS)[number];
+
 export interface ProductionPerson {
   userId: string;
   fullName: string;
@@ -201,6 +205,14 @@ export interface WorkOrderSummary {
   updatedAt: string;
   /** Staff only. */
   promisedDate?: string;
+  /** WARRANTY: the claim it repairs. */
+  claimCode?: string;
+  /** Staff only. */
+  claimId?: string;
+  /** Staff only: the open one of the ring. */
+  workshopBlankId?: string;
+  /** REWORK: why the ring is made again. */
+  reworkReason?: ReworkReason;
 }
 
 export interface WorkOrderAllocation {
@@ -275,6 +287,8 @@ export interface WorkOrderDetail {
   parts?: WorkOrderPart[];
   engravings?: WorkOrderEngraving[];
   checks?: QcCheck[];
+  /** WARRANTY: what the staff photographed when they took the ring. */
+  pictures?: CatalogAssetLink[];
   /** Staff only. Absent: the system. */
   assignedBy?: ProductionPerson;
 }
