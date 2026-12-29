@@ -273,6 +273,7 @@ function toListed(
     issueNote: row.issue_note ?? undefined,
     failedChecks,
     claim: claim && { id: claim.id, code: claim.claim_code },
+    isExchange: isExchange(row),
     workshopBlankId: blanks.get(ring.id),
     reworkReason: rework && (rework.isLost ? 'LOST' : 'REFUSED'),
     createdAt: row.created_at,

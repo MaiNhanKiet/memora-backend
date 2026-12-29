@@ -47,6 +47,7 @@ export function toStaffClaimListItemDto(
     overdue: staff?.overdue ?? false,
     needsManager: staff?.needsManager ?? false,
     fee: toFeeDto(staff?.fee),
+    resolution: staff?.resolution ?? null,
   };
 }
 

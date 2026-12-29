@@ -21,6 +21,8 @@ export interface MissingRingPartRow extends ManagerAnswer {
   readonly choice?: ShortageChoice;
   readonly chosenAt?: Date;
   readonly createdAt: Date;
+  /** The ring is made again for it. */
+  readonly claim?: { readonly id: string; readonly code: string };
 }
 
 export interface MissingPartRow {

@@ -222,5 +222,7 @@ function toWorkshopBlank(
     createdAt: ordered?.createdAt.toISOString(),
     updatedAt: ordered?.updatedAt.toISOString(),
     ringInWork: blank.isRingInWork,
+    claimId: blank.exchange?.claimId,
+    claimCode: blank.exchange?.claimCode,
   };
 }

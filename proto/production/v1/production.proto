@@ -179,6 +179,8 @@ message WorkOrderSummary {
   optional string workshop_blank_id = 22;
   // REWORK: LOST or REFUSED, why the ring is made again.
   optional string rework_reason = 23;
+  // WARRANTY: the ring is made again, not repaired.
+  bool is_exchange = 24;
 }
 
 message WorkOrderListResponse {

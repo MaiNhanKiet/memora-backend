@@ -213,6 +213,8 @@ export interface WorkOrderSummary {
   workshopBlankId?: string;
   /** REWORK: why the ring is made again. */
   reworkReason?: ReworkReason;
+  /** WARRANTY: the ring is made again, not repaired. */
+  isExchange?: boolean;
 }
 
 export interface WorkOrderAllocation {

@@ -15,15 +15,16 @@ const IS_EXCHANGE_IN_WORK = Prisma.sql`(
  * Joins a ring `r` of an order `o` with `made`, one row when the shop has to make it: the deposit of its
  * order is paid, or it is made again for an agreed exchange. `made.since` is its age in every waiting list.
  * An exchange is as old as the day it was agreed, not as its order: it never goes before an order that was
- * paid earlier than that.
+ * paid earlier than that. `made.claim_id` and `made.claim_code` are null for a ring of a paid order.
  */
 export const RINGS_TO_MAKE = Prisma.sql`
   JOIN LATERAL (
-    SELECT p.paid_at AS since FROM ordering.payments p
+    SELECT p.paid_at AS since, NULL::uuid AS claim_id, NULL::text AS claim_code
+    FROM ordering.payments p
     WHERE o.status = 'PROCESSING' AND p.order_id = o.id
       AND p.payment_type = 'DEPOSIT' AND p.status = 'SUCCEEDED'
     UNION ALL
-    SELECT x.accepted_at FROM after_sales.claims x
+    SELECT x.accepted_at, x.id, x.claim_code FROM after_sales.claims x
     WHERE o.status = 'COMPLETED' AND x.ring_item_id = r.id
       AND ${IS_EXCHANGE_IN_WORK}
   ) made ON TRUE`;

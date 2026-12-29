@@ -111,5 +111,7 @@ function toMissingRingPart(row: MissingRingPartRow): MissingRingPart {
     customerChoice: row.choice,
     chosenAt: row.chosenAt?.toISOString(),
     createdAt: row.createdAt.toISOString(),
+    claimId: row.claim?.id,
+    claimCode: row.claim?.code,
   };
 }

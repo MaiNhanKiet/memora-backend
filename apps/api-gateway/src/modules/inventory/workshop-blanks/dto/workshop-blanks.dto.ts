@@ -232,6 +232,17 @@ export class WorkshopBlankDto {
   })
   ringInWork!: boolean;
 
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'The after-sales claim the ring is made again for now',
+  })
+  claimId!: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'BH7K2M9PAB' })
+  claimCode!: string | null;
+
   @ApiProperty({ format: 'uuid' })
   ringItemComponentId!: string;
 

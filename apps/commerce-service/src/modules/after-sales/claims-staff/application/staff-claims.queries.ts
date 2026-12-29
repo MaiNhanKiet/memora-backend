@@ -8,6 +8,7 @@ import {
   type ClaimEventListResponse,
   type ClaimListItem,
   type ClaimRequest,
+  type ClaimResolution,
   type ClaimRingLookup,
   type ClaimRingLookupRequest,
   type ClaimStaffDetail,
@@ -204,6 +205,7 @@ function toStaffItem(claim: ListedClaim, now: Date): ClaimListItem {
       overdue: isOverdue(claim, now),
       needsManager: claim.isEscalated,
       fee: toFee(claim, claim.feePaidAt),
+      resolution: claim.resolution as ClaimResolution | undefined,
     },
   };
 }

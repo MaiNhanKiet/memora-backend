@@ -66,6 +66,7 @@ export function toWorkOrderSummaryDto(
     status: work.status,
     orderCode: work.orderCode,
     claimCode: work.claimCode ?? null,
+    isExchange: work.isExchange ?? false,
     reworkReason: work.reworkReason ?? null,
     ringItemId: work.ringItemId,
     itemNo: work.itemNo,
