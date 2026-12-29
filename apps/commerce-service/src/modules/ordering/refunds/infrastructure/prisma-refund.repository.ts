@@ -10,6 +10,7 @@ import {
   recordAudit,
   recordAuditOnce,
 } from '../../../shared/audit-trail/record-audit';
+import { totalOf } from '../../../shared/orders/remaining';
 import { refundableOf } from '../../shared/domain/refundable';
 import { lockOrder } from '../../shared/infrastructure/lock-order';
 import {
@@ -47,14 +48,9 @@ export class PrismaRefundRepository implements RefundRepository {
   ): ReturnType<RefundRepository['open']> {
     return this.prisma.$transaction(async (tx) => {
       const { order, payments } = await lockOrder(tx, input.orderId);
-      const { _sum } = await tx.ring_items.aggregate({
-        where: { order_id: order.id },
-        _sum: { price_vnd: true },
-      });
       const limitVnd = refundLimit({
         status: order.status as OrderStatus,
-        totalVnd:
-          (_sum.price_vnd ?? 0n) + order.delivery_fee_vnd + order.extra_fee_vnd,
+        totalVnd: await totalOf(tx, order),
         payments: toStored(payments),
       });
       return openRefund(tx, { ...input, payments, limitVnd });
@@ -245,7 +241,7 @@ async function succeed(
 
 /**
  * Nothing is left, or as much as the cancel agreed on was paid: by that refund, or by the ones a
- * Manager opened after it failed.
+ * Manager opened after it failed. Money that came in after the cancel was not part of it and goes back too.
  */
 async function isAllBack(
   tx: Transaction,
@@ -256,15 +252,26 @@ async function isAllBack(
   const agreedId = await agreedRefundId(tx, orderId);
   const agreed = payments.find(({ id }) => id === agreedId);
   if (!agreed) return false;
-  const paidVnd = payments
-    .filter(
-      ({ payment_type, status, created_at }) =>
-        payment_type === 'REFUND' &&
-        status === 'SUCCEEDED' &&
-        created_at >= agreed.created_at,
-    )
-    .reduce((sum, { amount_vnd }) => sum + amount_vnd, 0n);
-  return paidVnd >= agreed.amount_vnd;
+  const paid = payments.filter(({ status }) => status === 'SUCCEEDED');
+  const backVnd = sumOf(
+    paid.filter(
+      ({ payment_type, created_at }) =>
+        payment_type === 'REFUND' && created_at >= agreed.created_at,
+    ),
+  );
+  const lateVnd = sumOf(
+    paid.filter(
+      ({ payment_type, paid_at }) =>
+        payment_type === 'BALANCE' &&
+        paid_at !== null &&
+        paid_at > agreed.created_at,
+    ),
+  );
+  return backVnd >= agreed.amount_vnd + lateVnd;
+}
+
+function sumOf(payments: readonly payments[]): bigint {
+  return payments.reduce((sum, { amount_vnd }) => sum + amount_vnd, 0n);
 }
 
 /**

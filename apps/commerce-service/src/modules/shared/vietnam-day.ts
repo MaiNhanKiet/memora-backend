@@ -26,3 +26,13 @@ export function vietnamDayEnd(at: Date, days: number): Date {
   const start = vietnamDayStart(at).getTime();
   return new Date(start + (days + 1) * DAY_MS - 1000);
 }
+
+/** The same day and time some months later, or the last day of a month that is shorter. */
+export function addMonths(at: Date, months: number): Date {
+  const local = new Date(at.getTime() + OFFSET_MS);
+  const day = local.getUTCDate();
+  local.setUTCMonth(local.getUTCMonth() + months);
+  // 31/01 and one month would be a day of March.
+  if (local.getUTCDate() !== day) local.setUTCDate(0);
+  return new Date(local.getTime() - OFFSET_MS);
+}

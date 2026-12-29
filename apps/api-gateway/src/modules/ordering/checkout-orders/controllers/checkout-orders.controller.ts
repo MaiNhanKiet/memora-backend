@@ -198,15 +198,17 @@ export class CheckoutOrdersController {
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() body: ChangeFulfillmentBodyDto,
   ): Promise<OrderDto> {
-    const actor = await this.buyers.require(user, guest);
+    const order = { actor: await this.buyers.require(user, guest), orderId };
     return toOrderDto(
-      await this.orders.changeFulfillment({
-        actor,
-        orderId,
-        ...toFulfillmentFields(body),
-        recipientName: body.recipientName,
-        recipientPhone: body.recipientPhone,
-      }),
+      await this.foundDeposits.watch(
+        order,
+        this.orders.changeFulfillment({
+          ...order,
+          ...toFulfillmentFields(body),
+          recipientName: body.recipientName,
+          recipientPhone: body.recipientPhone,
+        }),
+      ),
     );
   }
 }

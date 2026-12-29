@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { isRecord } from '@app/common';
 import { RedisService } from '../../../../persistence/redis/redis.service';
-import type { DepositLinkStore } from '../application/deposit-link.store';
 import type { PaymentLink } from '../application/payment-links.port';
+import type { PaymentQrStore } from '../application/payment-qr.store';
 
 @Injectable()
-export class RedisDepositLinks implements DepositLinkStore {
+export class RedisPaymentQrs implements PaymentQrStore {
   constructor(private readonly redis: RedisService) {}
 
   async get(paymentId: string): Promise<PaymentLink | undefined> {
@@ -38,7 +38,7 @@ export class RedisDepositLinks implements DepositLinkStore {
 }
 
 function keyOf(paymentId: string): string {
-  return `ordering:deposit-link:${paymentId}`;
+  return `ordering:payment-qr:${paymentId}`;
 }
 
 function readLink(value: unknown): PaymentLink | undefined {

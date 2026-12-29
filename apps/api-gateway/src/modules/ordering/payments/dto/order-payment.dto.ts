@@ -66,6 +66,7 @@ export class OrderPaymentDto {
   createdAt!: string;
 }
 
+/** The QR of a deposit or of a balance. */
 export class DepositDto {
   @ApiProperty({ type: OrderPaymentDto })
   payment!: OrderPaymentDto;

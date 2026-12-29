@@ -155,13 +155,13 @@ export function ApiSendPayoutDocs() {
 
 export function ApiRefreshPaymentDocs() {
   return ApiPaymentRoute({
-    summary: 'Ask PayOS what became of a deposit or a payout',
+    summary: 'Ask PayOS what became of a deposit, a balance or a payout',
     description:
       'Applies what PayOS says, as its webhook would. It never sends money. A payout is also asked for by itself, every two minutes in the first hour, then less often, for seven days.',
     unavailable:
-      '`PAYMENT_UNAVAILABLE` for a deposit, `PAYOUT_UNAVAILABLE` for a refund: PayOS does not answer. Nothing was changed.',
+      '`PAYMENT_UNAVAILABLE` for a deposit or a balance, `PAYOUT_UNAVAILABLE` for a refund: PayOS does not answer. Nothing was changed.',
     conflicts:
-      '`PAYMENT_NOT_REFRESHABLE`: neither a deposit nor a refund. `REFUND_PAYOUT_NOT_SENT`: nothing was sent yet. `REFUND_CLOSED`: it was paid by hand. `REFUND_PAYOUT_UNKNOWN`: PayOS has no such payout, or not yet; it stays open.',
+      '`PAYMENT_NOT_REFRESHABLE`: the fee of a claim. `REFUND_PAYOUT_NOT_SENT`: nothing was sent yet. `REFUND_CLOSED`: it was paid by hand. `REFUND_PAYOUT_UNKNOWN`: PayOS has no such payout, or not yet; it stays open.',
   });
 }
 

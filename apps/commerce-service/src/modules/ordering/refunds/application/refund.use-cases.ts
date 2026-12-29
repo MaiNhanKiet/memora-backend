@@ -29,6 +29,7 @@ import {
   type VerifiedActor,
 } from '@app/contracts';
 import { outage } from '../../../shared/outage';
+import { BalanceSettlement } from '../../balances/application/balance-settlement';
 import { DepositSettlement } from '../../deposits/application/deposit-settlement';
 import { refusal } from '../../shared/application/order-errors';
 import { amountsOf } from '../../shared/application/order-view';
@@ -68,6 +69,7 @@ export class RefundUseCases {
     private readonly check: PayoutCheck,
     private readonly settlement: PayoutSettlement,
     private readonly deposits: DepositSettlement,
+    private readonly balances: BalanceSettlement,
     private readonly evidence: EvidenceFiles,
   ) {}
 
@@ -201,6 +203,7 @@ export class RefundUseCases {
     managerOf(request.actor);
     const payment = await this.requirePayment(request.paymentId);
     if (payment.type === 'DEPOSIT') await this.askForDeposit(payment);
+    else if (payment.type === 'BALANCE') await this.askForBalance(payment);
     else if (isRefund(payment)) await this.askForPayout(payment);
     else throw refusal(REFUND_REASONS.NOT_REFRESHABLE);
     return this.show(payment.id);
@@ -290,6 +293,10 @@ export class RefundUseCases {
       { requestCode, amountVnd: state.paidVnd, ...state.transfer },
       new Date(),
     );
+  }
+
+  private async askForBalance({ requestCode }: PaymentRecord): Promise<void> {
+    if (requestCode) await this.balances.ask(requestCode, new Date());
   }
 
   private async askForPayout(refund: Refund): Promise<void> {

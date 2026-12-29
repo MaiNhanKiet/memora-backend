@@ -19,7 +19,7 @@ import {
   OrderStageCountsDto,
 } from '../dto/admin-orders.response.dto';
 
-function ApiStaffRoute(
+export function ApiStaffRoute(
   summary: string,
   description = '',
   permission = 'order.read',
@@ -36,7 +36,7 @@ function ApiStaffRoute(
   );
 }
 
-const orderNotFound = () =>
+export const orderNotFound = () =>
   ApiNotFoundResponse({ description: '`ORDER_NOT_FOUND`' });
 
 export function ApiListAdminOrdersDocs() {
@@ -114,7 +114,7 @@ export function ApiCancelAdminOrderDocs() {
   return applyDecorators(
     ApiStaffRoute(
       'Cancel an order',
-      'The whole order, also after the deposit. What is held for it goes to the orders that wait, its work orders and workshop blanks end, and `issuedParts` says what happens to the parts a Jeweler has. With a refund the order is REFUND_PENDING and a Manager still has to send the money; without one it is CANCELLED at once. Before the deposit the refund is 0 and the link of PayOS is closed.',
+      'The whole order, also after the deposit. What is held for it goes to the orders that wait, its work orders and workshop blanks end, and `issuedParts` says what happens to the parts a Jeweler has. With a refund the order is REFUND_PENDING and a Manager still has to send the money; without one it is CANCELLED at once. Before the deposit the refund is 0. An open QR is closed at PayOS first, and a delivery day that is held or booked is given back.',
       'order.manage',
     ),
     ApiSuccessResponse({ type: AdminOrderDto }),
@@ -122,7 +122,7 @@ export function ApiCancelAdminOrderDocs() {
     orderNotFound(),
     ApiConflictResponse({
       description:
-        '`ORDER_CANCEL_NOT_POSSIBLE`: the order is over or already being refunded. `ORDER_REFUND_TOO_MUCH`: more than can go back. `ORDER_REFUND_OPEN`: a refund is on its way. `ORDER_ALREADY_PAID`: the deposit came this very moment; read the order again.',
+        '`ORDER_CANCEL_NOT_POSSIBLE`: the order is out for delivery, over or already being refunded. `ORDER_REFUND_TOO_MUCH`: more than can go back. `ORDER_REFUND_OPEN`: a refund is on its way. `ORDER_ALREADY_PAID`: the deposit or the balance came this very moment; read the order again. `ORDER_BALANCE_CHANGED`: a new QR was made at the same time; try again.',
     }),
     ApiPreconditionFailedResponse({
       description:

@@ -3,7 +3,10 @@ import { isUUID } from 'class-validator';
 import { ORDER_REASONS, type OrderDetail } from '@app/contracts';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
+import { deliveryProgress } from '../domain/delivery-progress';
 import type { StoredOrder } from '../domain/stored-order';
+import { failureLimit } from './failure-limit';
 import { refusal } from './order-errors';
 import { ORDER_READER, type OrderReader } from './order-reader.port';
 import { toOrderDetail, type OrderViewer } from './order-view';
@@ -14,6 +17,7 @@ export class OrderViews {
   constructor(
     @Inject(ORDER_READER) private readonly orders: OrderReader,
     private readonly files: AssetFiles,
+    private readonly settings: PlatformSettings,
   ) {}
 
   /** 404 for an order of somebody else. `customerId` is absent for staff. */
@@ -25,8 +29,14 @@ export class OrderViews {
     return order;
   }
 
-  detail(order: StoredOrder, isStaff = false): Promise<OrderDetail> {
-    return this.show((viewer) => toOrderDetail(order, viewer), isStaff);
+  async detail(order: StoredOrder, isStaff = false): Promise<OrderDetail> {
+    const maxFailures = await failureLimit(this.settings, [
+      deliveryProgress(order.deliveries),
+    ]);
+    return this.show(
+      (viewer) => toOrderDetail(order, { ...viewer, maxFailures }),
+      isStaff,
+    );
   }
 
   /** With the links of the models and artworks it shows. */

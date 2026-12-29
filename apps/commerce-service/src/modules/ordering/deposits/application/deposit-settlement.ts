@@ -1,18 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ORDER_REASONS } from '@app/contracts';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
-import { outage } from '../../../shared/outage';
 import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
-import {
-  PAYMENT_LINKS,
-  type PaymentLinks,
-} from '../../shared/application/payment-links.port';
+import { PaymentQrs } from '../../shared/application/payment-qrs';
+import type { ReceivedMoney } from '../../shared/application/received-money';
 import { DepositNotices } from './deposit-notices';
 import {
   DEPOSIT_REPOSITORY,
   type DepositRepository,
   type Receipt,
-  type ReceivedMoney,
 } from './deposit.repository';
 
 interface DepositToClose {
@@ -28,7 +23,7 @@ interface DepositToClose {
 export class DepositSettlement {
   constructor(
     @Inject(DEPOSIT_REPOSITORY) private readonly deposits: DepositRepository,
-    @Inject(PAYMENT_LINKS) private readonly links: PaymentLinks,
+    private readonly qrs: PaymentQrs,
     private readonly files: AssetFiles,
     private readonly notices: DepositNotices,
     private readonly shortages: ShortageNotices,
@@ -58,19 +53,9 @@ export class DepositSettlement {
    */
   async close(deposit: DepositToClose, now: Date): Promise<'PAID' | 'CLOSED'> {
     const { requestCode, orderId, reason, actorUserId } = deposit;
-    let state = await this.links.find(requestCode);
-    if (state?.status === 'OPEN') {
-      state = await this.links.cancel(requestCode, reason);
-    }
-    if (state?.status === 'OPEN' || state?.status === 'BUSY') {
-      throw outage(ORDER_REASONS.PAYMENT_UNAVAILABLE);
-    }
-    const received =
-      state && state.paidVnd > 0n
-        ? { amountVnd: state.paidVnd, ...state.transfer }
-        : undefined;
+    const received = await this.qrs.close(requestCode, reason);
     if (received) {
-      const { kind } = await this.receive({ requestCode, ...received }, now);
+      const { kind } = await this.receive(received, now);
       // Another amount keeps no order alive: the Manager was told and gives it back.
       if (kind !== 'OTHER_AMOUNT') return 'PAID';
     }

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { BalancesModule } from '../balances/balances.module';
 import { DepositsModule } from '../deposits/deposits.module';
 import { OrderingSharedModule } from '../shared/ordering-shared.module';
 import { CancelOrderUseCase } from './application/cancel-order.use-case';
@@ -8,7 +9,7 @@ import { CancellationGrpcController } from './presentation/cancellation.grpc.con
 
 /** The shop cancels an order, before or after the deposit. */
 @Module({
-  imports: [OrderingSharedModule, DepositsModule],
+  imports: [OrderingSharedModule, DepositsModule, BalancesModule],
   controllers: [CancellationGrpcController],
   providers: [
     CancelOrderUseCase,

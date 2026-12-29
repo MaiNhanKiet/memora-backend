@@ -21,6 +21,7 @@ import {
 } from '@app/contracts';
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
 import { BuyerOrdersUseCases } from '../application/buyer-orders.use-cases';
+import { ChangeFulfillmentUseCase } from '../application/change-fulfillment.use-case';
 import { DropEngravingUseCase } from '../application/drop-engraving.use-case';
 import { StaffOrdersUseCases } from '../application/staff-orders.use-cases';
 
@@ -31,6 +32,7 @@ export class OrderGrpcController {
     private readonly buyer: BuyerOrdersUseCases,
     private readonly staff: StaffOrdersUseCases,
     private readonly engravings: DropEngravingUseCase,
+    private readonly fulfillment: ChangeFulfillmentUseCase,
   ) {}
 
   @GrpcMethod(ORDER_SERVICE_NAME, 'ListOrders')
@@ -57,7 +59,7 @@ export class OrderGrpcController {
 
   @GrpcMethod(ORDER_SERVICE_NAME, 'ChangeFulfillment')
   changeFulfillment(request: OrderFulfillmentRequest): Promise<OrderDetail> {
-    return this.buyer.changeFulfillment(request);
+    return this.fulfillment.run(request);
   }
 
   @GrpcMethod(ORDER_STAFF_SERVICE_NAME, 'ListStaffOrders')

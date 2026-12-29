@@ -8,6 +8,7 @@ import { Prisma, type payments } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
 import { toStoredLines } from '../../../shared/ring-designs/price-lines-json';
+import { totalOf } from '../../../shared/orders/remaining';
 import {
   lockStock,
   serveWaitingRings,
@@ -318,15 +319,7 @@ async function overpaid(
   order: Locked['order'],
   known: readonly payments[],
 ): Promise<bigint> {
-  const rings = await tx.ring_items.findMany({
-    where: { order_id: order.id },
-    select: { price_vnd: true },
-  });
-  const totalVnd = rings.reduce(
-    (sum, { price_vnd }) => sum + price_vnd,
-    order.delivery_fee_vnd + order.extra_fee_vnd,
-  );
-  return refundableOf(toStored(known)) - totalVnd;
+  return refundableOf(toStored(known)) - (await totalOf(tx, order));
 }
 
 async function saveChoice(

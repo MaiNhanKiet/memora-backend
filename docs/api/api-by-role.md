@@ -2,7 +2,7 @@
 
 > File này được SINH TỰ ĐỘNG từ code, không sửa tay.
 > Lệnh: `npm run docs:api-by-role` (kiểm tra lỗi thời: `npm run docs:api-by-role -- --check`)
-> Ngày sinh: 2026-12-28
+> Ngày sinh: 2026-12-29
 
 ## Cách tính quyền
 
@@ -17,12 +17,12 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 324 |
+| Tổng route phân biệt | 326 |
 | Public | 37 |
 | Khách vãng lai | 22 |
 | Mọi user đã đăng nhập | 75 |
 | CUSTOMER (chỉ route có quyền riêng) | 18 |
-| STORE_STAFF (chỉ route có quyền riêng) | 34 |
+| STORE_STAFF (chỉ route có quyền riêng) | 36 |
 | MANAGER (chỉ route có quyền riêng) | 113 |
 | JEWELER (chỉ route có quyền riêng) | 9 |
 | DELIVERY_STAFF (chỉ route có quyền riêng) | 8 |
@@ -218,6 +218,8 @@
 | GET | `/api/v1/admin/orders` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/events` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
+| POST | `/api/v1/admin/orders/:orderId/handover` | store.handover | `apps/api-gateway/src/modules/ordering/order-handover/controllers/order-handover.controller.ts` |
+| POST | `/api/v1/admin/orders/:orderId/payments` | store.handover | `apps/api-gateway/src/modules/ordering/order-handover/controllers/order-handover.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/pickup-exceptions` | store.handover | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/pickup-exceptions` | store.handover | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/pickup-exceptions/:exceptionId` | store.handover | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |

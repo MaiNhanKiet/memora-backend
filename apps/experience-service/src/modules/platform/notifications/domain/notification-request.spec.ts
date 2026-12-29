@@ -184,6 +184,35 @@ describe('notification catalog', () => {
     expect(() => titleOf('OTHER')).toThrow();
   });
 
+  it('says what a customer with rings that are ready does next', () => {
+    const text = (
+      notificationType: NotificationType,
+      more: Record<string, string>,
+    ) =>
+      parseNotificationRequest(
+        request({
+          notificationType,
+          variables: { ...sample(notificationType), ...more },
+        }),
+      ).draft.body;
+    const paid = (more: Record<string, string>) =>
+      text('PAYMENT_SUCCEEDED', { amount: '100.000đ', ...more });
+    const rest = { remainingAmount: '520.000đ' };
+    expect(paid(rest)).toContain('khi nhẫn hoàn thành');
+    expect(paid({ ...rest, nextStep: 'PAY_REST' })).toContain(
+      'Phần còn lại là 520.000đ, bạn mở đơn hàng để thanh toán tiếp.',
+    );
+    expect(paid({ nextStep: 'CHOOSE_DATE' })).toContain('chọn lại ngày giao');
+    expect(paid({})).not.toContain('ngày giao');
+    expect(text('PICKUP_REMINDER', {})).toContain('đến nhận');
+    expect(text('PICKUP_REMINDER', { nextStep: 'CHOOSE_DATE' })).toContain(
+      'chọn ngày giao',
+    );
+    expect(
+      text('REFUND_NEEDS_REVIEW', { cause: 'BALANCE_OVERPAID' }),
+    ).toContain('nhiều hơn số còn phải trả');
+  });
+
   it('says in the booking notice until when it is held, when that is known', () => {
     const text = (holdDeadline?: string) =>
       parseNotificationRequest(

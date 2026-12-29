@@ -11,17 +11,25 @@ import {
   type OrderStaffListRequest,
   type OrderStaffRequest,
   type OrderStageCounts,
+  type OrderWait,
   type PaginatedGrpcResult,
 } from '@app/contracts';
+import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
+import { failureLimit } from '../../shared/application/failure-limit';
 import { OrderViews } from '../../shared/application/order-views';
 import { toListItem } from './buyer-orders.use-cases';
-import { ORDER_QUERIES, type OrderQueries } from './order-queries.port';
+import {
+  ORDER_QUERIES,
+  type OrderQueries,
+  type WaitFilter,
+} from './order-queries.port';
 
 /** The Gateway has checked `order.read`. */
 @Injectable()
 export class StaffOrdersUseCases {
   constructor(
     private readonly orders: OrderViews,
+    private readonly settings: PlatformSettings,
     @Inject(ORDER_QUERIES) private readonly queries: OrderQueries,
   ) {}
 
@@ -42,14 +50,18 @@ export class StaffOrdersUseCases {
     const { items, total } = await this.queries.list(
       {
         status: status || undefined,
-        waiting: waiting || undefined,
+        waiting: waiting ? await this.waitFilter(waiting) : undefined,
         search: text || undefined,
       },
       getPaginationOffset(page, limit),
     );
+    const maxFailures = await failureLimit(
+      this.settings,
+      items.map(({ delivery }) => delivery),
+    );
     return {
       data: items.map((order) => ({
-        ...toListItem(order),
+        ...toListItem(order, maxFailures),
         recipientName: order.recipientName,
         recipientPhone: order.recipientPhone,
         waitingForStock: order.waitingForStock,
@@ -89,6 +101,16 @@ export class StaffOrdersUseCases {
         actor: event.actor && { ...event.actor },
         changesJson: event.changes ? JSON.stringify(event.changes) : undefined,
       })),
+    };
+  }
+
+  private async waitFilter(waiting: OrderWait): Promise<WaitFilter> {
+    if (waiting === 'STOCK' || waiting === 'FINGERPRINT') {
+      return { for: waiting };
+    }
+    return {
+      for: waiting,
+      maxFailures: await this.settings.get('delivery_max_customer_failures'),
     };
   }
 }
