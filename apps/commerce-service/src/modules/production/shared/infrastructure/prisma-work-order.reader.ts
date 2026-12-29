@@ -22,6 +22,7 @@ import type {
 import type {
   ListedWorkOrder,
   StoredWorkOrder,
+  TakenPicture,
 } from '../domain/stored-work-order';
 import { readContents } from './ring-contents';
 import {
@@ -52,8 +53,8 @@ export class PrismaWorkOrderReader implements WorkOrderReader {
     });
     if (!row) return undefined;
     const ring = row.ring_items;
-    const [contents, checks, reworkNotes, blanks, pictureIds] =
-      await Promise.all([
+    const [contents, checks, reworkNotes, blanks, pictures] = await Promise.all(
+      [
         readContents(this.prisma, [ring.id]),
         this.prisma.qc_checks.findMany({
           where: { work_order_id: id },
@@ -66,7 +67,8 @@ export class PrismaWorkOrderReader implements WorkOrderReader {
         ),
         this.openBlanks([ring.id]),
         this.picturesOf(row),
-      ]);
+      ],
+    );
     const assignedBy = row.users_work_orders_assigned_by_user_idTousers;
     return {
       ...toListed(row, {
@@ -76,7 +78,7 @@ export class PrismaWorkOrderReader implements WorkOrderReader {
       }),
       instructions: row.instructions ?? undefined,
       reworkNote: noteFor(row, reworkNotes)?.note,
-      pictureIds,
+      pictures,
       ringStatus: ring.status as RingItemStatus,
       serialNo: ring.serial_no ?? undefined,
       spec: readStoredSpec(ring.quotes?.quote_requests.technical_spec ?? null),
@@ -159,17 +161,24 @@ export class PrismaWorkOrderReader implements WorkOrderReader {
   }
 
   /** Not those of the customer: they can show more than the ring. */
-  private async picturesOf({ claims: [claim] }: WorkOrderRow) {
+  private async picturesOf({
+    claims: [claim],
+  }: WorkOrderRow): Promise<TakenPicture[]> {
     if (!claim?.evidence_asset_ids.length) return [];
     const rows = await this.prisma.assets.findMany({
       where: {
         id: { in: claim.evidence_asset_ids },
         uploaded_by_user_id: { not: claim.requester_user_id },
       },
-      select: { id: true },
+      select: { id: true, uploaded_by_user_id: true },
     });
-    const ids = new Set(rows.map(({ id }) => id));
-    return claim.evidence_asset_ids.filter((id) => ids.has(id));
+    const uploaders = new Map(
+      rows.map(({ id, uploaded_by_user_id }) => [id, uploaded_by_user_id]),
+    );
+    return claim.evidence_asset_ids.flatMap((assetId): TakenPicture[] => {
+      const uploadedBy = uploaders.get(assetId);
+      return uploadedBy ? [{ assetId, uploadedBy }] : [];
+    });
   }
 }
 

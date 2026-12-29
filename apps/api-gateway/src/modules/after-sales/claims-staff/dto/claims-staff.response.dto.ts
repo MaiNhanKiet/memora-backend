@@ -295,7 +295,8 @@ export class StaffClaimDto extends OmitType(ClaimDto, ['proposal']) {
   @ApiProperty({
     type: ClaimWorkOrderDto,
     nullable: true,
-    description: 'The last work order of the claim, also after it ended',
+    description:
+      'The work order of the claim, also after it is COMPLETED. Null again after the repair was stopped.',
   })
   workOrder!: ClaimWorkOrderDto | null;
 

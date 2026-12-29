@@ -276,7 +276,7 @@ message ClaimStaffDetail {
   optional ClaimProposal last_proposal = 19;
   // Only while `ready_to_start`. Absent: the work order is about to be made.
   optional string start_blocked_by = 20;
-  // The last one, also after it ended.
+  // Also after it is COMPLETED. Absent after the repair was stopped.
   optional ClaimWorkOrder work_order = 21;
 }
 
