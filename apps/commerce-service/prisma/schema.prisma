@@ -301,6 +301,7 @@ model delivery_requests {
   order_id           String      @unique(map: "delivery_requests_one_open_uq", where: raw("(status = ANY (ARRAY['PENDING'::text, 'PROPOSED'::text]))")) @db.Uuid
   request_type       String
   customer_note      String?
+  delivery_address   Json?
   status             String      @default("PENDING")
   delivery_id        String?     @db.Uuid
   proposed_fee_vnd   BigInt?
